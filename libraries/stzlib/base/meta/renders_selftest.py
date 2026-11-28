@@ -48,6 +48,17 @@ check('drops the profiler line',
       R.strip_noise(['value', 'Executed in 0.43 second(s)']), ['value'])
 check('drops the pf() success banner',
       R.strip_noise(['value', 'STOPPED!']), ['value'])
+# THE WORDING THAT WAS MISSED. The numeric case above passed from the first day
+# and this one did not exist, so 131 baselines stored a line whose wording
+# depends on how busy the machine is. Both wordings are now cases, and so is
+# the direction that must NOT be stripped.
+check('drops the profiler line in its worded form',
+      R.strip_noise(['value', 'Executed in almost 0 second(s)']), ['value'])
+check('drops the profiler line with a number and the second(s) suffix',
+      R.strip_noise(['value', 'Executed in 2.75 second(s)']), ['value'])
+check('KEEPS a sentence that merely starts the same way',
+      R.strip_noise(['Executed in haste, the query returned nothing']),
+      ['Executed in haste, the query returned nothing'])
 check('drops a pf() stack trace',
       R.strip_noise(['value', 'In raise()', 'In function stop() in file x',
                      'Called from line 18 In function pf() in file y']), ['value'])
@@ -169,6 +180,37 @@ check('a key nobody holds is absent',
       'calendar/22_test_15_stats.ring' in EXP, False)
 check('it holds ONE key, so a slip that matched everything would fail here',
       len(EXP), 1)
+
+print('=== known_wrong: the verdict the judged column cannot hold ===')
+KW = R.known_wrong()
+# FOUR, not two. The register was written with two entries after three renders
+# had been read, and reading the other nineteen found two more -- 09 and 42
+# reach the same defect through the display paths. An incomplete known-wrong
+# register is worse than none: it implies the ones it omits were checked.
+check('all four calendar baselines carrying the defect are listed', len(KW), 4)
+for k in ('22_test_15_stats', '49_stats_method',
+          '09_test_8_display_options', '42_display_variants'):
+    check('%s is listed' % k, 'calendar/%s.ring' % k in KW, True)
+# The control, and it must stay OUT: both of these state the figure correctly,
+# because neither configures a holiday on a weekend.
+check('the no-holiday control 01_pr is NOT listed',
+      'calendar/01_pr.ring' in KW, False)
+check('the no-holiday control 24_timeline_integration is NOT listed',
+      'calendar/24_timeline_integration.ring' in KW, False)
+check('they name the row that holds the defect',
+      set(v['row'] for v in KW.values()), set(['CALENDARWEEK-01']))
+check('every entry carries all four fields',
+      all(set(v) == set(['row', 'who', 'date', 'note']) for v in KW.values()), True)
+# THE FAILING DIRECTIONS, same reasoning as the expectation register: a register
+# that grew to cover the corpus would be a store that agrees with everything.
+check('the header line is not read as a key', 'key' in KW, False)
+check('a render verified CORRECT is not listed',
+      'calendar/01_pr.ring' in KW, False)
+check('the two registers are separate questions and share no key',
+      set(KW) & set(R.expected_diffs()), set())
+# One reader serves both registers, so the column lists must not be interchangeable.
+check('the readers disagree about shape, which is why each names its columns',
+      len(R.read_register(R.KNOWN_WRONG_FILE, ['row', 'who', 'date', 'note'])), 4)
 
 print('=== store paths stay inside the tree ===')
 p = R.store_path('09_test_8_display_options.ring')

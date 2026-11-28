@@ -1,0 +1,33 @@
+# Baselines whose stored output somebody has looked at and found WRONG.
+#
+# A baseline records what the code DOES. The manifest's `judged` column is a
+# boolean meaning "a human looked", with no room for the verdict, so marking a
+# defective baseline judged clears its warning and leaves a clean-looking entry
+# certifying a wrong answer. This register carries the verdict that column
+# cannot hold, and the two are meant to be used together: judged says somebody
+# looked, this says what they found.
+#
+# A key here is reported on EVERY run, drift or no drift, naming the row that
+# holds the defect. It suppresses nothing and it fixes nothing. The baseline
+# goes on reproducing the wrong answer by design, because the gate's question
+# is whether the output CHANGED, and that question still has to work while a
+# defect is open. The register's whole job is that nobody reads the unchanged
+# verdict as agreement.
+#
+# Drop the row when the defect is fixed, in the same act as accepting the new
+# baseline.
+#
+# CALENDARWEEK-01 has its control inside this same store, which is the strongest
+# evidence available for whoever fixes it. Six calendar renders state a Weekend
+# Days figure. The four listed below configure a holiday on Saturday 2024-10-05
+# and all four read 7. The two that configure NO holiday -- calendar/01_pr.ring
+# and calendar/24_timeline_integration.ring, verified correct against an
+# independent calendar -- both read 8. Wrong exactly when a holiday falls on a
+# weekend, right otherwise, with nothing else differing.
+#
+# Columns are tab-separated: key, row, who, date, note.
+key	row	who	date	note
+calendar/22_test_15_stats.ring	CALENDARWEEK-01	stzlib, ruled a defect by the author	2026-11-28	Weekend Days reads 7 where October 2024 has 8: Saturdays 5, 12, 19, 26 and Sundays 6, 13, 20, 27. The row is derived as TotalDays minus AvailableDaysN minus the holiday count, and AvailableDaysN already omits every weekend day, so the holiday on Saturday 2024-10-05 is subtracted twice. Routed in stzCalendar.ring on Stats() and ToStringXT(). Every other figure in this render is right, verified against an independent calendar: 31 days, 23 working, 161 hours at 7 per day.
+calendar/49_stats_method.ring	CALENDARWEEK-01	stzlib, ruled a defect by the author	2026-11-28	The same Weekend Days defect, same month and same holiday, reached through the Stats() method rather than the test block.
+calendar/09_test_8_display_options.ring	CALENDARWEEK-01	stzlib, ruled a defect by the author	2026-11-28	The same Weekend Days defect, reached through the display options rather than Stats(). Its other figures are right: 31 days, 23 working, 161 hours at 7 per day, with the lunch break configured.
+calendar/42_display_variants.ring	CALENDARWEEK-01	stzlib, ruled a defect by the author	2026-11-28	The same Weekend Days defect, reached through the display variants. Its other figures are right: 31 days, 23 working, 184 hours at 8 per day, with no break configured.
