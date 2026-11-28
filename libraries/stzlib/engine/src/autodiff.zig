@@ -520,6 +520,149 @@ pub fn value(prog: *const Program, x: []const f64, val: []f64) f64 {
     return val[prog.root];
 }
 
+// ─── forward mode: a tangent carried beside every value (MATH-FORWARD-AD-01) ───
+//
+// Reverse mode answers "how does the ONE output depend on EVERY input" in one
+// backward pass. Forward mode answers the other question -- "how does EVERY
+// output move when the inputs move ALONG ONE DIRECTION" -- in one forward pass:
+// each node carries, beside its value, its TANGENT, the derivative of that value
+// along the direction. The two are not the same algorithm run twice: the reverse
+// pass propagates adjoints from the root down, this one propagates tangents from
+// the variables up, and agreeing with each other is evidence neither has the
+// other's mistake. The directional derivative along `dir` equals the reverse
+// gradient dotted with `dir`, which is the identity the tests below hold them to.
+//
+// EVERY RULE MIRRORS ITS REVERSE RULE, DEFECTS AND CHOICES INCLUDED, because two
+// derivatives that disagree at a tie or a boundary are a bug in whichever the
+// caller did not expect: at a tie of min or max the tangent goes LEFT, as the
+// gradient does; the exponent's contribution to a power exists only for a base
+// above zero; a constant exponent contributes nothing, and is not multiplied
+// through an overflowed value to manufacture a NaN out of nothing.
+
+pub const ValueTangent = struct { value: f64, tangent: f64 };
+
+/// Value and directional derivative at `x` along `dir` (n_vars entries each).
+/// `val` and `tan` are scratch of nodes.len each.
+pub fn valueAndTangent(
+    prog: *const Program,
+    x: []const f64,
+    dir: []const f64,
+    val: []f64,
+    tan: []f64,
+) ValueTangent {
+    const nodes = prog.nodes.items;
+    for (nodes, 0..) |nd, i| {
+        switch (nd.op) {
+            .constant => {
+                val[i] = nd.k;
+                tan[i] = 0;
+            },
+            .variable => {
+                val[i] = x[nd.a];
+                tan[i] = dir[nd.a];
+            },
+            .add => {
+                val[i] = val[nd.a] + val[nd.b];
+                tan[i] = tan[nd.a] + tan[nd.b];
+            },
+            .sub => {
+                val[i] = val[nd.a] - val[nd.b];
+                tan[i] = tan[nd.a] - tan[nd.b];
+            },
+            .mul => {
+                val[i] = val[nd.a] * val[nd.b];
+                tan[i] = tan[nd.a] * val[nd.b] + val[nd.a] * tan[nd.b];
+            },
+            .div => {
+                val[i] = val[nd.a] / val[nd.b];
+                tan[i] = tan[nd.a] / val[nd.b] - tan[nd.b] * val[nd.a] / (val[nd.b] * val[nd.b]);
+            },
+            .neg => {
+                val[i] = -val[nd.a];
+                tan[i] = -tan[nd.a];
+            },
+            .pow => {
+                const a = val[nd.a];
+                const b = val[nd.b];
+                val[i] = std.math.pow(f64, a, b);
+                var t = tan[nd.a] * b * std.math.pow(f64, a, b - 1);
+                // the exponent's tangent, a^b * ln(a), exists only for a > 0, and only
+                // when the exponent MOVES: a constant exponent has tangent 0, and
+                // multiplying that through an overflowed a^b would make a NaN
+                if (a > 0 and tan[nd.b] != 0) t += tan[nd.b] * val[i] * @log(a);
+                tan[i] = t;
+            },
+            .exp => {
+                val[i] = @exp(val[nd.a]);
+                tan[i] = tan[nd.a] * val[i];
+            },
+            .log => {
+                val[i] = @log(val[nd.a]);
+                tan[i] = tan[nd.a] / val[nd.a];
+            },
+            .sqrt => {
+                val[i] = @sqrt(val[nd.a]);
+                tan[i] = tan[nd.a] / (2 * val[i]);
+            },
+            .sin => {
+                val[i] = @sin(val[nd.a]);
+                tan[i] = tan[nd.a] * @cos(val[nd.a]);
+            },
+            .cos => {
+                val[i] = @cos(val[nd.a]);
+                tan[i] = -(tan[nd.a] * @sin(val[nd.a]));
+            },
+            .tan => {
+                val[i] = @tan(val[nd.a]);
+                const c = @cos(val[nd.a]);
+                tan[i] = tan[nd.a] / (c * c);
+            },
+            .tanh => {
+                val[i] = std.math.tanh(val[nd.a]);
+                tan[i] = tan[nd.a] * (1 - val[i] * val[i]);
+            },
+            .abs => {
+                val[i] = @abs(val[nd.a]);
+                tan[i] = if (val[nd.a] >= 0) tan[nd.a] else -tan[nd.a];
+            },
+            // AT A TIE THE TANGENT GOES LEFT, as the reverse pass sends the gradient left
+            .min => {
+                val[i] = @min(val[nd.a], val[nd.b]);
+                tan[i] = if (val[nd.a] <= val[nd.b]) tan[nd.a] else tan[nd.b];
+            },
+            .max => {
+                val[i] = @max(val[nd.a], val[nd.b]);
+                tan[i] = if (val[nd.a] >= val[nd.b]) tan[nd.a] else tan[nd.b];
+            },
+        }
+    }
+    return .{ .value = val[prog.root], .tangent = tan[prog.root] };
+}
+
+/// The gradient by n forward passes, one per variable along its unit direction: the
+/// same numbers the reverse pass gives, at n times the work -- which is the point of
+/// having both. `dir` is scratch of n_vars; `grad` receives n_vars entries; returns the
+/// value.
+pub fn gradientForward(
+    prog: *const Program,
+    x: []const f64,
+    val: []f64,
+    tan: []f64,
+    dir: []f64,
+    grad: []f64,
+) f64 {
+    if (prog.n_vars == 0) return value(prog, x, val);
+    var v: f64 = 0;
+    for (0..prog.n_vars) |k| {
+        @memset(dir[0..prog.n_vars], 0);
+        dir[k] = 1;
+        const r = valueAndTangent(prog, x, dir, val, tan);
+        grad[k] = r.tangent;
+        v = r.value;
+    }
+    return v;
+}
+
 // ─── tests ───────────────────────────────────────────────────────────────────
 
 const testing = std.testing;
@@ -788,4 +931,176 @@ test "min and max send the gradient to the argument that won" {
     _ = try gradOf("max(x, y)", &.{ "x", "y" }, &.{ 2.0, 2.0 }, &g);
     try testing.expectApproxEqAbs(@as(f64, 1), g[0], 1e-12);
     try testing.expectApproxEqAbs(@as(f64, 0), g[1], 1e-12);
+}
+
+// ─── forward mode, against oracles computed OUTSIDE the engine (MATH-FORWARD-AD-01) ───
+//
+// The closed-form derivative of each of the sixteen operations, evaluated by Python's
+// `math` at the points below (a different library from Zig's own @cos and @exp), and the
+// reverse pass of THIS file as the second, independent algorithm: the two must agree
+// everywhere, and the directional derivative must equal the reverse gradient dotted with
+// the direction.
+
+const fwd_names = [_][]const u8{ "x", "y" };
+
+fn forwardGradOf(src: []const u8, x: []const f64, out: []f64) !f64 {
+    const alloc = testing.allocator;
+    const prog = try compile(alloc, src, &fwd_names);
+    defer prog.deinit();
+    const n = prog.nodes.items.len;
+    const val = try alloc.alloc(f64, n);
+    defer alloc.free(val);
+    const tn = try alloc.alloc(f64, n);
+    defer alloc.free(tn);
+    const dir = try alloc.alloc(f64, prog.n_vars);
+    defer alloc.free(dir);
+    return gradientForward(prog, x, val, tn, dir, out);
+}
+
+fn tangentOf(src: []const u8, x: []const f64, d: []const f64) !ValueTangent {
+    const alloc = testing.allocator;
+    const prog = try compile(alloc, src, &fwd_names);
+    defer prog.deinit();
+    const n = prog.nodes.items.len;
+    const val = try alloc.alloc(f64, n);
+    defer alloc.free(val);
+    const tn = try alloc.alloc(f64, n);
+    defer alloc.free(tn);
+    return valueAndTangent(prog, x, d, val, tn);
+}
+
+test "forward: each of the sixteen operations has its closed-form derivative" {
+    const cases = [_]struct { []const u8, f64, f64, f64, f64 }{
+        .{ "x + y", 1.5, 2.5, 1.0, 1.0 },
+        .{ "x - y", 1.5, 2.5, 1.0, -1.0 },
+        .{ "x * y", 1.5, 2.5, 2.5, 1.5 },
+        .{ "x / y", 1.5, 2.5, 0.4, -0.24 },
+        .{ "-x", 1.5, 2.5, -1.0, 0.0 },
+        .{ "x ^ y", 1.5, 2.5, 4.592793267718459, 1.1173304512883486 },
+        .{ "exp(x)", 0.7, 2.5, 2.0137527074704766, 0.0 },
+        .{ "log(x)", 2.5, 2.5, 0.4, 0.0 },
+        .{ "sqrt(x)", 6.25, 2.5, 0.2, 0.0 },
+        .{ "sin(x)", 1.1, 2.5, 0.4535961214255773, 0.0 },
+        .{ "cos(x)", 1.1, 2.5, -0.8912073600614354, 0.0 },
+        .{ "tan(x)", 0.6, 2.5, 1.4680431725279575, 0.0 },
+        .{ "tanh(x)", 0.6, 2.5, 0.7115777625872228, 0.0 },
+        .{ "abs(x)", -1.7, 2.5, -1.0, 0.0 },
+        .{ "abs(x)", 1.7, 2.5, 1.0, 0.0 },
+        .{ "min(x, y)", 1.5, 2.5, 1.0, 0.0 },
+        .{ "min(x, y)", 3.0, 2.5, 0.0, 1.0 },
+        .{ "max(x, y)", 1.5, 2.5, 0.0, 1.0 },
+        .{ "max(x, y)", 3.0, 2.5, 1.0, 0.0 },
+    };
+    for (cases) |c| {
+        var g: [2]f64 = undefined;
+        _ = try forwardGradOf(c[0], &.{ c[1], c[2] }, &g);
+        try testing.expectApproxEqRel(c[3], g[0], 1e-14);
+        try testing.expectApproxEqAbs(c[4], g[1], 1e-14);
+        if (c[4] != 0) try testing.expectApproxEqRel(c[4], g[1], 1e-14);
+    }
+}
+
+test "forward: a composite with a hand-derived gradient" {
+    // f = exp(x*y) + x^2 * sin(y) at (0.8, 1.3): derived by hand, evaluated by Python
+    var g: [2]f64 = undefined;
+    const v = try forwardGradOf("exp(x * y) + x ^ 2 * sin(y)", &.{ 0.8, 1.3 }, &g);
+    try testing.expectApproxEqRel(@as(f64, 3.4458942530185634), v, 1e-14);
+    try testing.expectApproxEqRel(@as(f64, 5.2196752153245365), g[0], 1e-14);
+    try testing.expectApproxEqRel(@as(f64, 2.4345728618009836), g[1], 1e-14);
+}
+
+test "forward: agrees with the reverse pass on composites that use every operation" {
+    const exprs = [_][]const u8{
+        "exp(sin(x) * y) + log(x * x + 1) - sqrt(abs(x * y)) / (1 + tanh(y))",
+        "x ^ 3 - y ^ 2 + min(x, y) * max(x, 2 * y) + tan(x / 4) * cos(y)",
+        "(x + y) / (1 + x * x) - -(x - y) * exp(-y * y) + abs(x) ^ 2.5",
+        "tanh(x * y) * log(2 + sin(x)) + sqrt(1 + y * y) - max(x, 0) * min(y, 1)",
+    };
+    const points = [_][2]f64{ .{ 0.7, 1.3 }, .{ 1.9, -0.4 }, .{ -1.2, 0.8 }, .{ 0.05, -2.2 } };
+    for (exprs) |src| {
+        for (points) |pt| {
+            var rev: [2]f64 = undefined;
+            var fw: [2]f64 = undefined;
+            const vr = try gradOf(src, &fwd_names, &pt, &rev);
+            const vf = try forwardGradOf(src, &pt, &fw);
+            try testing.expectApproxEqRel(vr, vf, 1e-14);
+            for (0..2) |k| {
+                try testing.expectApproxEqAbs(rev[k], fw[k], 1e-12 * (1 + @abs(rev[k])));
+            }
+        }
+    }
+}
+
+test "forward: the directional derivative is the reverse gradient dotted with the direction" {
+    const src = "exp(sin(x) * y) + log(x * x + 1) - sqrt(abs(x * y)) / (1 + tanh(y))";
+    const dirs = [_][2]f64{ .{ 0.3, -0.7 }, .{ 1.1, 0.4 }, .{ -2.0, 5.0 } };
+    const pt = [_]f64{ 0.9, 1.4 };
+    var rev: [2]f64 = undefined;
+    _ = try gradOf(src, &fwd_names, &pt, &rev);
+    for (dirs) |d| {
+        const r = try tangentOf(src, &pt, &d);
+        const dot = rev[0] * d[0] + rev[1] * d[1];
+        try testing.expectApproxEqAbs(dot, r.tangent, 1e-12 * (1 + @abs(dot)));
+    }
+}
+
+test "forward: the directional derivative is linear in the direction" {
+    const src = "x ^ 3 - y ^ 2 + min(x, y) * max(x, 2 * y) + tan(x / 4) * cos(y)";
+    const pt = [_]f64{ 1.1, 0.6 };
+    const a = try tangentOf(src, &pt, &.{ 1.0, 0.0 });
+    const b = try tangentOf(src, &pt, &.{ 0.0, 1.0 });
+    const c = try tangentOf(src, &pt, &.{ 2.5, -1.5 });
+    try testing.expectApproxEqAbs(2.5 * a.tangent - 1.5 * b.tangent, c.tangent, 1e-12);
+}
+
+test "forward: against a central finite difference of the value, along an awkward direction" {
+    const alloc = testing.allocator;
+    const src = "exp(sin(x) * y) + log(x * x + 1)";
+    const prog = try compile(alloc, src, &fwd_names);
+    defer prog.deinit();
+    const n = prog.nodes.items.len;
+    const val = try alloc.alloc(f64, n);
+    defer alloc.free(val);
+    const d = [_]f64{ 0.6, -0.8 };
+    const pt = [_]f64{ 0.9, 1.4 };
+    const h = 1e-6;
+    const fp = value(prog, &.{ pt[0] + h * d[0], pt[1] + h * d[1] }, val);
+    const fm = value(prog, &.{ pt[0] - h * d[0], pt[1] - h * d[1] }, val);
+    const fd = (fp - fm) / (2 * h);
+    const r = try tangentOf(src, &pt, &d);
+    try testing.expectApproxEqAbs(fd, r.tangent, 1e-7);
+}
+
+test "forward: at a tie, min and max send the tangent left, as the gradient goes left" {
+    var rev: [2]f64 = undefined;
+    var fw: [2]f64 = undefined;
+    for ([_][]const u8{ "min(x, y)", "max(x, y)" }) |src| {
+        _ = try gradOf(src, &fwd_names, &.{ 2.0, 2.0 }, &rev);
+        _ = try forwardGradOf(src, &.{ 2.0, 2.0 }, &fw);
+        try testing.expectEqual(@as(f64, 1), fw[0]);
+        try testing.expectEqual(@as(f64, 0), fw[1]);
+        try testing.expectEqual(rev[0], fw[0]);
+        try testing.expectEqual(rev[1], fw[1]);
+    }
+    // and abs at zero takes the non-negative branch, as the reverse pass does
+    _ = try gradOf("abs(x)", &fwd_names, &.{ 0.0, 0.0 }, &rev);
+    _ = try forwardGradOf("abs(x)", &.{ 0.0, 0.0 }, &fw);
+    try testing.expectEqual(rev[0], fw[0]);
+}
+
+test "forward: a constant exponent never manufactures a NaN from an overflowed value" {
+    // 1e200 squared overflows to inf; the tangent of x^2 is 2x, finite, and must stay so
+    const r = try tangentOf("x ^ 2", &.{ 1e200, 0.0 }, &.{ 1.0, 0.0 });
+    try testing.expect(std.math.isInf(r.value));
+    try testing.expect(std.math.isFinite(r.tangent));
+    try testing.expectApproxEqRel(@as(f64, 2e200), r.tangent, 1e-14);
+    // a base below zero has no exponent tangent, in both passes alike: (-2)^3 -> (12, 0)
+    var rev: [2]f64 = undefined;
+    var fw: [2]f64 = undefined;
+    _ = try gradOf("x ^ y", &fwd_names, &.{ -2.0, 3.0 }, &rev);
+    _ = try forwardGradOf("x ^ y", &.{ -2.0, 3.0 }, &fw);
+    try testing.expectEqual(@as(f64, 12), fw[0]);
+    try testing.expectEqual(@as(f64, 0), fw[1]);
+    try testing.expectEqual(rev[0], fw[0]);
+    try testing.expectEqual(rev[1], fw[1]);
 }
