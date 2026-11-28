@@ -1,0 +1,76 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzString.IsCurrencySymbol -- HR2 row 6 (DEFECTS.md).
+#
+# The method was a stub that answered FALSE for every text ("waits for the locale data"). The engine's Unicode
+# data already carries the general category of every character, and the currency signs are exactly the category
+# Symbol_Currency (Sc), the one stzChar.UnicodeCategory reports. So it now answers TRUE for a text of ONE
+# character of that category and FALSE for anything else: an empty text, a letter, a digit, another symbol, and a
+# text of two or more characters (letters such as USD are an ISO code, which is IsCurrencyName's business).
+#
+# Run from base/test/string on haro.exe with STZ_ENGINE_DIR set.
+
+func CsIs(tText)
+	return (new stzString(tText)).IsCurrencySymbol()
+end
+
+Scenario("1. the currency signs answer TRUE")
+	Then("dollar", CsIs("$"), true)
+	Then("euro", CsIs("€"), true)
+	Then("pound", CsIs("£"), true)
+	Then("yen", CsIs("¥"), true)
+	Then("cent", CsIs("¢"), true)
+	Then("rupee", CsIs("₹"), true)
+	Then("shekel", CsIs("₪"), true)
+	Then("ruble", CsIs("₽"), true)
+	Then("Arabic afghani", CsIs("؋"), true)
+	Then("Bengali taka", CsIs("৳"), true)
+	Then("Thai baht", CsIs("฿"), true)
+	Then("Iranian rial", CsIs("﷼"), true)
+	Then("bitcoin sign", CsIs("₿"), true)
+EndScenario()
+
+Scenario("2. everything else answers FALSE")
+	Then("an empty text", CsIs(""), false)
+	Then("a letter", CsIs("a"), false)
+	Then("a Hebrew letter", CsIs("ש"), false)
+	Then("a digit", CsIs("1"), false)
+	Then("a plus sign, a math symbol", CsIs("+"), false)
+	Then("a percent sign", CsIs("%"), false)
+	Then("a space", CsIs(" "), false)
+	Then("the copyright sign, an other symbol", CsIs("©"), false)
+	Then("an emoji", CsIs("😀"), false)
+	Then("the ISO code USD", CsIs("USD"), false)
+	Then("two dollar signs are two characters", CsIs("$$"), false)
+	Then("R and a dollar sign", CsIs("R$"), false)
+	Then("a dollar sign and a space", CsIs("$ "), false)
+EndScenario()
+
+Scenario("3. it agrees with the Unicode category the engine reports")
+	vChars = [ "$", "€", "a", "+", "1", "©", "£", "₹", "ש", "😀" ]
+	nChars = Len(vChars)
+	nDisagree = 0
+	for i = 1 to nChars
+		bCat = ((new stzChar(vChars[i])).UnicodeCategory() = "Symbol_Currency")
+		bIs = (CsIs(vChars[i]) = 1)
+		if bCat != bIs
+			nDisagree++
+		end
+	end
+	Then("stzChar.UnicodeCategory = Symbol_Currency exactly when the method says TRUE", nDisagree, 0)
+	Then("the euro's category is Symbol_Currency", (new stzChar("€")).UnicodeCategory(), "Symbol_Currency")
+	Then("the plus sign's is not", (new stzChar("+")).UnicodeCategory() != "Symbol_Currency", true)
+EndScenario()
+
+Scenario("4. the text is untouched and the answer is 1 or 0")
+	oStr = new stzString("€")
+	bAns = oStr.IsCurrencySymbol()
+	Then("the content is kept", oStr.Content(), "€")
+	Then("TRUE is the number 1", bAns, 1)
+	Then("FALSE is the number 0", CsIs("x"), 0)
+	Then("asking twice answers the same", oStr.IsCurrencySymbol(), 1)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
