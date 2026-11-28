@@ -205,7 +205,7 @@ oPlan = StzModelRegistryQ().ResolveQ(oReq)
 
 1. **Candidates**: implementations of the faculty whose types match.
 2. **Hard filters**, each one recorded when it removes a candidate: not installed (file absent); locality; licence policy; language not covered; memory budget; capability not permitted in this context (§10); `Deterministic(1)` and the implementation is not.
-3. **Quality gate**: an implementation is eligible only if the registry holds a **measurement** for it on this faculty's golden set (§9.2) and it is **≥ the requested quality and ≥ the floor's own measured score.** An implementation with no measurement is *unknown*, not *good*: it is never auto-selected. (This is the rule *a model that does not beat its floor earns no place*, enforced by the registry rather than by taste.)
+3. **Quality gate**: an implementation is eligible only if the registry holds a **measurement** for it on this faculty's golden set (§9.2) and it is **≥ the requested quality and upheld against the floor by the court** (an exact one-sided sign test at 0.05 on the same golden set, the default gate since the author's ruling of 2026-11-05; `stzModelRegistry`, step 5b). An implementation with no measurement is *unknown*, not *good*: it is never auto-selected. (This is the rule *a model that does not beat its floor earns no place*, enforced by the registry rather than by taste.)
 4. **Rank** the survivors: higher measured quality; then lower resident memory; then lower latency; then name (a stable tie-break — LAW 3: a tie is reported, not hidden).
 5. **Fall back** to `:floor` if nothing survives, **and say so**, unless the requirement says `RefuseBelow(:good)`, in which case the plan is a **refusal** naming the filter that emptied the list.
 
@@ -370,7 +370,7 @@ Owed from Part A: **A3's measurement** (what each option buys and hurts on the K
 
 ## 13. The faculty catalogue — domain by domain, floor beside model
 
-*Verified on live model cards 2026-10-21 by the survey agents; sizes are the cards' file sizes; "engine" says whether the engine runs it today. **No model below has yet been measured against its floor** — the golden sets are specified, not built, and downloads need the author's yes. A model earns its row in the registry only by that measurement.*
+*Verified on live model cards 2026-10-21 by the survey agents; sizes are the cards' file sizes; "engine" says whether the engine runs it today. This table is the candidate list of 2026-10-21. The measurements taken since are in `SOFTANZA_SMALL_MODELS_SURVEY.md`: seven models measured against a floor on the built golden sets. A model earns its row in the registry only by that measurement.*
 
 Legend — **E1 — DONE (98d5eb732)**: Qwen3 now runs. It needed two things, not one: the per-head Q/K RMSNorm *and* a head width that is not hidden/heads (Qwen3-0.6B: hidden 1024, 16 heads, head_dim 128 — the engine derived 64 and aborted). Qwen3-0.6B-Q8_0 answers correctly (13/13 narrated, behavioural; a numeric reference is still owed). **E2 — DONE (703cfc051)**: `granite` runs (llama graph + four scalars); Granite-4.0-350m-Q8_0 9/9. It also taught the decoder to read a per-layer array of one repeated value and to **refuse**, rather than crash on, a mixture-of-experts, hybrid or irregular stack — the granite family shares the arch string across all of these. **E3** read chosen-token logits + last-token/CLS pooling. **E4** SentencePiece-unigram tokenizer (Viterbi). **E5** N-class sequence-classification head. **E6** per-arch ports (phi3, mistral3, smollm3, …). **E7 — NOT NEEDED**: k-quants run (see §17).
 
@@ -477,3 +477,4 @@ The author asked to *decide on my behalf for the best of Softanza robustness and
 | Version | Date | Change |
 |---|---|---|
 | `0.1` | 2026-10-21 | First design. No code. Read-only claims verified against the tree at the ref above; model facts from live cards read 2026-10-21; **no model measured against a floor yet.** |
+| `0.1a` | 2026-11-28 | Two sentences brought to date, found by the Aicha desk's reading: section 13's table is the candidate list and the measurements are the survey's (seven models); the quality gate of section 5.1 is the court. The design is unchanged. |

@@ -4,13 +4,13 @@
 #~~~~~~~~~~~~~#
 
 
-func FindMin(viNumbers)
+func FindMin(vnNumbers)
 
-	if not IsList(viNumbers)
+	if not IsList(vnNumbers)
 		StzRaise("Incorrect param type! anNumbers must be a list.")
 	end
 
-	nLen = Len(viNumbers)
+	nLen = Len(vnNumbers)
 
 	# Early check
 
@@ -22,27 +22,38 @@ func FindMin(viNumbers)
 	end
 
 	nResult = 1
-	nTempNumber = viNumbers[1]
+	nTempNumber = vnNumbers[1]
+
+	# Two numbers Haro orders are compared as they are, so integers stay exact past 2^53.
+	# Haro refuses to order a float against an integer or a decimal (NUMBER_MIX), and no
+	# built-in tells an integer from a float (Type() answers NUMBER for both): the
+	# comparison itself is asked, and only the pair it refuses is widened with Float()
 
 	for i = 2 to nLen
-		if viNumbers[i] < nTempNumber
+		try
+			bLess = vnNumbers[i] < nTempNumber
+		catch
+			bLess = Float(vnNumbers[i]) < Float(nTempNumber)
+		end
+
+		if bLess
 			nResult = i
-			nTempNumber = viNumbers[i]
+			nTempNumber = vnNumbers[i]
 		end
 	end
 
 	return nResult
 end
-	func @FindMin(viNumbers)
-		return FindMin(viNumbers)
+	func @FindMin(vnNumbers)
+		return FindMin(vnNumbers)
 	end
-func FindMax(viNumbers)
+func FindMax(vnNumbers)
 
-	if not IsList(viNumbers)
+	if not IsList(vnNumbers)
 		StzRaise("Incorrect param type! anNumbers must be a list.")
 	end
 
-	nLen = Len(viNumbers)
+	nLen = Len(vnNumbers)
 
 	# Early check
 
@@ -54,19 +65,28 @@ func FindMax(viNumbers)
 	end
 
 	nResult = 1
-	nTempNumber = viNumbers[1]
+	nTempNumber = vnNumbers[1]
+
+	# The same rule as FindMin: compared as they are, widened with Float() only where
+	# Haro refuses the pair (a float against an integer or a decimal)
 
 	for i = 2 to nLen
-		if viNumbers[i] > nTempNumber
+		try
+			bMore = vnNumbers[i] > nTempNumber
+		catch
+			bMore = Float(vnNumbers[i]) > Float(nTempNumber)
+		end
+
+		if bMore
 			nResult = i
-			nTempNumber = viNumbers[i]
+			nTempNumber = vnNumbers[i]
 		end
 	end
 
 	return nResult
 end
-	func @FindMax(viNumbers)
-		return FindMax(viNumbers)
+	func @FindMax(vnNumbers)
+		return FindMax(vnNumbers)
 	end
 func Max(pxNumbers)
 	return pxNumbers[ FindMax(pxNumbers) ]
