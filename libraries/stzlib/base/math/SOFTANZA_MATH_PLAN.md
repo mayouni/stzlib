@@ -1196,6 +1196,41 @@ reason closes a row here; an acceptance turns the picture column into a
 figure kind or a chapter section this plane then builds. Nothing was built
 in M5, by design.
 
+### M7 -- The six rows that came back (base/number is this plane's)
+
+Central ruled on 2026-09-28 (CENTRAL-MATHOWNER-01; SCOPES.md line 24) that
+`base/number/` belongs to this plane, so six of M5's ten requests are this
+plane's own backlog. A reasoned decision to leave one unbuilt is this
+plane's to make, and closes it. **Not started**: the port desk moves
+`base/number` to `.haro` first (its module 6), and no line of these is
+written in the retired syntax; every new line is `.haro`. What the engine
+holds behind each row, read 2026-11-29 from `engine/src` on main:
+
+| # | row | the engine today | what to build | oracle | picture |
+|---|---|---|---|---|---|
+| 1 | `MATH-FACTORS-01` LU and QR accessors | `linalg.zig` returns a `Cholesky` and a `QR` factor; LU exists only inside `luInverse` and its workers | a bridge and face for QR and Cholesky; ONE new engine function for a pivoted LU | `A = LU`, `A = QR`, `A = LL'` to `kappa * eps`; the pivot permutation checked | the factor panels of a `:Matrix` figure |
+| 2 | `MATH-FORWARD-AD-01` | `autodiff.zig` is reverse mode over a tape: 17 mentions of reverse, 6 of forward | a tangent pass over the SAME tape, one engine function | agreement with the reverse pass to 8 decimals on the 16 existing ops | the tangent under a slider |
+| 3 | `MATH-DISCRETE-RANDOM-01` | `geo_process.zig` holds `poissonCount`; `stzRandom` has no Poisson or binomial draw | Poisson and binomial draws in `stzRandom`, reusing the one engine sampler | mean and variance over 1e6 draws inside bands derived from the parameters; the chi-square test already in the tree | the histogram against the mass function |
+| 4 | `MATH-EXACT-LU-01` | the exact tower is `StzExactQ` over `arith.zig`; no solver | LU and Cholesky over the tower, in `.haro`, on row 1's shape | a 4 x 4 rational system solved with ZERO residual, against `_gen_numpy_reference.py` lines 24-46 | every pivot as a fraction |
+| 5 | `MATH-RK45-01` | none: no integrator of any order in the engine | a new engine module, Dormand-Prince with error control, a bridge, a face | the harmonic oscillator's energy over 1,000 periods; a stiff problem against a published table | the phase portrait, a `:Function` figure |
+| 6 | `MATH-BRANCH-CUT-01` | `stzComplex` says in its header that a policy is owed and nothing asks for one | a written policy, then code | `exp(log z) = z` on both sides of the cut, with the negative sibling that crosses it | the complex plane with the cut drawn |
+
+**The order, and why.** 1 first: the engine already factors, the accessors
+are small, and chapter 8's panels and row 4 both stand on them. 2 next: a
+second pass over a tape that exists, with an independent oracle (the reverse
+pass), and chapter 14 gets its second route. 3 is small and gives chapter 10
+its draws. 4 needs row 1's LU shape. 5 is the only row with no engine
+ground and the only one to cost an engine module. 6 last, and the likeliest
+to be closed unbuilt: it is a convention to choose, and the file that owes it
+says nothing asks for one.
+
+**Costs named, not hidden**: rows 1, 2, 3 and 5 touch the engine, so each
+owes one `zig build -j2` in the foreground with nothing else running (a full
+rebuild took 39 minutes on 2026-11-28; one module is a fraction of that);
+each row owes a narrated guard in Haro whose oracle is independent of the
+code it judges; and each is announced in the mailbox before it lands in a
+file another desk touches.
+
 ### M6 -- A bridge to formal proof
 
 **Deliverable**: `stzMathClaim.ToLean()` emits a Lean 4 statement against
