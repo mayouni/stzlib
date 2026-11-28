@@ -188,6 +188,26 @@ fn ring_LuInverse(p: *anyopaque) callconv(.c) void {
     const ptr = matrix.stz_matrix_lu_inverse(getMC(p, 1));
     if (ptr) |m| rcp(p, @ptrCast(m), MH) else rcp(p, @ptrFromInt(0), MH);
 }
+fn ring_LuL(p: *anyopaque) callconv(.c) void {
+    const ptr = matrix.stz_matrix_lu_l(getMC(p, 1));
+    if (ptr) |m| rcp(p, @ptrCast(m), MH) else rcp(p, @ptrFromInt(0), MH);
+}
+fn ring_LuU(p: *anyopaque) callconv(.c) void {
+    const ptr = matrix.stz_matrix_lu_u(getMC(p, 1));
+    if (ptr) |m| rcp(p, @ptrCast(m), MH) else rcp(p, @ptrFromInt(0), MH);
+}
+fn ring_LuP(p: *anyopaque) callconv(.c) void {
+    const ptr = matrix.stz_matrix_lu_p(getMC(p, 1));
+    if (ptr) |m| rcp(p, @ptrCast(m), MH) else rcp(p, @ptrFromInt(0), MH);
+}
+fn ring_QrQ(p: *anyopaque) callconv(.c) void {
+    const ptr = matrix.stz_matrix_qr_q(getMC(p, 1));
+    if (ptr) |m| rcp(p, @ptrCast(m), MH) else rcp(p, @ptrFromInt(0), MH);
+}
+fn ring_QrR(p: *anyopaque) callconv(.c) void {
+    const ptr = matrix.stz_matrix_qr_r(getMC(p, 1));
+    if (ptr) |m| rcp(p, @ptrCast(m), MH) else rcp(p, @ptrFromInt(0), MH);
+}
 fn ring_SqrtGeneral(p: *anyopaque) callconv(.c) void {
     const ptr = matrix.stz_matrix_sqrt_general(getMC(p, 1));
     if (ptr) |m| rcp(p, @ptrCast(m), MH) else rcp(p, @ptrFromInt(0), MH);
@@ -555,6 +575,11 @@ pub fn ringlib_init(p: *anyopaque) callconv(.c) void {
         .{ .name = "stzengine" ++ "matrixcholeskyinverse", .func = &ring_CholeskyInverse },
         .{ .name = "stzengine" ++ "matrixqrinverse", .func = &ring_QrInverse },
         .{ .name = "stzengine" ++ "matrixluinverse", .func = &ring_LuInverse },
+        .{ .name = "stzengine" ++ "matrixlul", .func = &ring_LuL },
+        .{ .name = "stzengine" ++ "matrixluu", .func = &ring_LuU },
+        .{ .name = "stzengine" ++ "matrixlup", .func = &ring_LuP },
+        .{ .name = "stzengine" ++ "matrixqrq", .func = &ring_QrQ },
+        .{ .name = "stzengine" ++ "matrixqrr", .func = &ring_QrR },
         .{ .name = "stzengine" ++ "matrixschurq", .func = &ring_SchurQ },
         .{ .name = "stzengine" ++ "matrixsqrtgeneral", .func = &ring_SqrtGeneral },
         .{ .name = "stzengine" ++ "matrixexp", .func = &ring_MatrixExp },

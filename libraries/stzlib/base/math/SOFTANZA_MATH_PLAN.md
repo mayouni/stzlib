@@ -1208,12 +1208,19 @@ holds behind each row, read 2026-11-29 from `engine/src` on main:
 
 | # | row | the engine today | what to build | oracle | picture |
 |---|---|---|---|---|---|
-| 1 | `MATH-FACTORS-01` LU and QR accessors | `linalg.zig` returns a `Cholesky` and a `QR` factor; LU exists only inside `luInverse` and its workers | a bridge and face for QR and Cholesky; ONE new engine function for a pivoted LU | `A = LU`, `A = QR`, `A = LL'` to `kappa * eps`; the pivot permutation checked | the factor panels of a `:Matrix` figure |
+| 1 | `MATH-FACTORS-01` LU and QR accessors | `linalg.zig` has `decompose` (a pivoted LU with its permutation and sign), `qr` (Householder) and `cholesky`; `stzMatrix.CholeskyFactor` already hands out one factor; LU and QR factors reach nobody | bridge calls for L, U, P, Q and R (built 2026-11-29, see below), then the faces in `.haro` after the port | `P*A = L*U` EXACT against a rational elimination, `A = Q*R` against NumPy, both to `kappa * eps` on seeded matrices | the factor panels of a `:Matrix` figure |
 | 2 | `MATH-FORWARD-AD-01` | `autodiff.zig` is reverse mode over a tape: 17 mentions of reverse, 6 of forward | a tangent pass over the SAME tape, one engine function | agreement with the reverse pass to 8 decimals on the 16 existing ops | the tangent under a slider |
 | 3 | `MATH-DISCRETE-RANDOM-01` | `geo_process.zig` holds `poissonCount`; `stzRandom` has no Poisson or binomial draw | Poisson and binomial draws in `stzRandom`, reusing the one engine sampler | mean and variance over 1e6 draws inside bands derived from the parameters; the chi-square test already in the tree | the histogram against the mass function |
 | 4 | `MATH-EXACT-LU-01` | the exact tower is `StzExactQ` over `arith.zig`; no solver | LU and Cholesky over the tower, in `.haro`, on row 1's shape | a 4 x 4 rational system solved with ZERO residual, against `_gen_numpy_reference.py` lines 24-46 | every pivot as a fraction |
 | 5 | `MATH-RK45-01` | none: no integrator of any order in the engine | a new engine module, Dormand-Prince with error control, a bridge, a face | the harmonic oscillator's energy over 1,000 periods; a stiff problem against a published table | the phase portrait, a `:Function` figure |
 | 6 | `MATH-BRANCH-CUT-01` | `stzComplex` says in its header that a policy is owed and nothing asks for one | a written policy, then code | `exp(log z) = z` on both sides of the cut, with the negative sibling that crosses it | the complex plane with the cut drawn |
+
+**A correction to the first draft of this table (2026-11-29)**: it said LU
+existed in the engine only inside `luInverse` and that a new engine function
+would be needed. It exists as `decompose`, with the permutation and the sign;
+my search looked for names beginning with `lu` and missed it. Row 1 needs
+no new factorisation, only the bridge. It also said Cholesky needed a
+bridge, and `CholeskyFactor` already is one.
 
 **The order, and why.** 1 first: the engine already factors, the accessors
 are small, and chapter 8's panels and row 4 both stand on them. 2 next: a
@@ -1223,6 +1230,31 @@ its draws. 4 needs row 1's LU shape. 5 is the only row with no engine
 ground and the only one to cost an engine module. 6 last, and the likeliest
 to be closed unbuilt: it is a convention to choose, and the file that owes it
 says nothing asks for one.
+
+**Row 1, engine half, built 2026-11-29**: `linalg.zig` gains `luSplit`,
+`luPermutation`, `qrFormQ` and `qrFormR`; `matrix.zig` gains the exports
+`stz_matrix_lu_l`, `_lu_u`, `_lu_p`, `_qr_q`, `_qr_r`; `ring_bridge_matrix.zig`
+registers `StzEngineMatrixLuL`, `LuU`, `LuP`, `QrQ`, `QrR`. Nothing existing
+changed. LU of a singular matrix answers null (the refusal `luInverse`
+makes, for the same reason); QR of a rank-deficient tall matrix is NOT
+refused, because `A = Q*R` holds with a zero on R's diagonal and a lesson
+on why a matrix has no inverse wants exactly that R; a wide matrix answers
+null. **Proved**: seven new engine tests (six in `linalg.zig`, one in `matrix.zig`; the
+whole suites read 68 of 68 and 81 of 81, the existing tests included) against oracles computed outside the
+engine -- an exact rational LU by Python `Fraction` (`PA = LU` entry by
+entry on a 3 x 3 and a 4 x 4 with a zero pivot) and NumPy's reduced QR
+sign-normalised -- plus reconstruction and orthonormality on seeded
+matrices of eleven LU sizes and five QR shapes, and a zero column. **The
+tests can fail**: transposing the permutation turned two red, dropping the
+reflection's sign in `qrFormQ` turned three red, and both were restored byte
+for byte. **Not proved, said plainly**: the bridge handlers were type-checked
+by a scratch test that references every declaration (it caught a deliberate
+typo by name, then passed to the link step) but NOT built into a DLL and NOT
+called from Haro -- C: has 4 GB free and D: 11 GB, the estate's floor, so no
+engine build was run. The first call from Haro happens when the shared
+engine is next rebuilt from main; the face and its Haro guard (the same
+oracles through `stzMatrix`) follow the `base/number` port, and that guard
+is the one that closes this row.
 
 **Costs named, not hidden**: rows 1, 2, 3 and 5 touch the engine, so each
 owes one `zig build -j2` in the foreground with nothing else running (a full
