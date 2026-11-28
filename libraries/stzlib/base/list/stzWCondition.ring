@@ -534,6 +534,14 @@ class stzMethodExpr
 	@nPos = 1
 	@tText = ""
 
+	# Builds a reader for one expression about an object's methods and cuts the text into tokens.
+	#
+	#   poObject   the object whose methods the expression calls
+	#   pcExpr     the expression text; braces around the whole are dropped
+	#   paNamed    the values a name may read, as [ [ "$name", value ], ... ]; [ ] for none
+	#   returns    nothing; a text that does not fit the grammar raises
+	#   warning    a non-text expression, an unclosed quote or a character outside the grammar raises
+	#   see        Value, StzMethodExprValue
 	def init(poObject, pcExpr, paNamed)
 		if NOT isString(pcExpr)
 			StzRaise("Can't read the expression! It must be a text.")
@@ -546,6 +554,13 @@ class stzMethodExpr
 		ok
 		This._Tokenize()
 
+	# Evaluates the expression against the object and answers what it comes to.
+	#
+	#   returns    what the expression comes to
+	#   note       nothing in the text reaches eval: a method is called by its checked name with the
+	#              values of its arguments
+	#   warning    an empty expression, or a token left over after the expression, raises
+	#   see        init, StzMethodExprValue
 	def Value()
 		@nPos = 1
 		if len(@aTokens) = 0

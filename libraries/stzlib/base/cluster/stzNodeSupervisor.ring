@@ -225,6 +225,16 @@ class stzNodeSupervisor from stzObject
 		ok
 		return This
 
+	# Sets the governance that judges every call a bounded child asks through its door.
+	#
+	#   oGov      the governance; the actor it judges is the child's name, the act "broker:<grant>"
+	#   returns   the supervisor itself, so calls chain
+	#   note      the door is the :broker entry in the child's grant
+	#   warning   without a governance the door refuses every call
+	def BrokerGovernance(oGov)
+		@oDoorGov = oGov
+		return This
+
 	# Sets how many restarts are allowed within a sliding time window before the supervisor escalates.
 	#
 	#   nMax        the restarts allowed in the window, 3 by default
@@ -232,12 +242,6 @@ class stzNodeSupervisor from stzObject
 	#   returns     the supervisor itself, so calls chain
 	#   warning     under :AllForOne one death counts as one restart per child
 	#   see         Escalated, Strategy
-	# Sets the governance that judges every call a bounded child asks through its door (:broker in its
-	# grant): the actor is the child's name, the act "broker:<grant>". Without one the door refuses every call.
-	def BrokerGovernance(oGov)
-		@oDoorGov = oGov
-		return This
-
 	def RestartBudget(nMax, nWindowMs)
 		@nBudgetMax = 0 + nMax
 		@nBudgetWindowMs = 0 + nWindowMs

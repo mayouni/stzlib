@@ -1849,7 +1849,7 @@ class stzGpu from stzObject
 		end
 		return ring_sort(pxValues)
 	end
-	# Measures the library's own sort against the device for lists of several sizes and stores, for this adapter, where the device wins at sorting.
+	# Measures the library's own ordering against the device on lists of several sizes and stores where the device wins.
 	#
 	#   returns    the hashlist CalibrateScan returns, for the key "sort"
 	#   warning    writes the calibration file; raises an error when no GPU device is available

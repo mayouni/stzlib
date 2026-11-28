@@ -1448,14 +1448,28 @@ class stzDeclaredSkill from stzAgentSkill
 	@aTarget = []		# [ kind, subject, predicate ] (pia 3), [ ] for none
 	@cTargetValue = ""	# the target the gate admitted for this firing
 
-	# the target clause (pia 3), resolved at the gate by stzPIAgent.Cycle
+	# Stores the clause naming what the skill aims at, resolved at the gate by stzPIAgent.Cycle.
+	#
+	#   paTarget   the clause as a list [ kind, subject, predicate ]; [ ] for none
+	#   returns    the skill itself, so calls chain
+	#   note       the clause belongs to the pia 3 declaration form
+	#   see        TargetSpec, SetTargetValue
 	def SetTarget(paTarget)
 		@aTarget = paTarget
 		return This
 
+	# Returns the clause naming what the skill aims at, as stored by SetTarget.
+	#
+	#   returns    a list [ kind, subject, predicate ]; [ ] when none was given
+	#   see        SetTarget, SetTargetValue
 	def TargetSpec()
 		return @aTarget
 
+	# Stores the value the gate admitted for this firing of the skill.
+	#
+	#   pcValue    the admitted value, kept as a string
+	#   returns    the skill itself, so calls chain
+	#   see        SetTarget, TargetSpec
 	def SetTargetValue(pcValue)
 		@cTargetValue = "" + pcValue
 		return This
