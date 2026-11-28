@@ -16,8 +16,8 @@
 # operation to every item, Filter keeps the items that pass a named test, Reduce folds the list to
 # one value. The result of Map and Filter is a new list and the held list is unchanged, unless the Q
 # form (MapQ, FilterQ) is used, which keeps the result and returns the object for chaining. A name
-# that is not known does nothing and raises no error. MapIndexed is broken today (it answers the
-# text <list> for each item).
+# that is not known does nothing and raises no error. MapIndexed pairs each result with its position,
+# as [ position, value ].
 #
 #   receiver   o1 = new stzYielder([1, -2, 3, -4, 5])
 #   example    ? @@( o1.Map(:Abs) )
@@ -95,19 +95,25 @@ class stzYielder from stzObject
 		@aContent = This.Map(pcOp)
 		return This
 
-	# Returns the text <list> for every item today, instead of applying an operation together with each item position.
+	# Returns each result of one named operation together with its position, as a pair in a new list.
 	#
 	#   pcOp       the operation name, as for Map
-	#   returns    a list of texts, each the text <list>
-	#   note       do not rely on it until it answers real values
-	#   warning    defect: the result holds the text "<list>" in place of the values, for every
-	#              operation tried (:Square, :Abs, :Negate, :Increment) and every input; the engine
-	#              call returns its items in a form the Ring side shows only as that text
+	#   returns    a list of pairs [ position, value ], positions from 1; the content unchanged when
+	#              the operation name is unknown
+	#   note       [1, -2, 3] with :Square gives [ [ 1, 1 ], [ 2, 4 ], [ 3, 9 ] ]; the values are
+	#              those of Map, and the held list is not changed; an empty list gives [ ]
 	#   see        Map, MapIndexedQ
 	def MapIndexed(pcOp)
 		_nMiOp_ = _TransformOpCode(pcOp)
 		if _nMiOp_ = -1 return @aContent ok
-		return StzEngineYielderMapIndexedDirect(@aContent, _nMiOp_)
+		# the values come from the engine's Map; its own indexed call hands nested pairs back as <list>
+		_aMiValues_ = StzEngineYielderMapDirect(@aContent, _nMiOp_)
+		_nMiLen_ = len(_aMiValues_)
+		_aMiResult_ = []
+		for _iMi_ = 1 to _nMiLen_
+			@AddItem(_aMiResult_, [ _iMi_, _aMiValues_[_iMi_] ])
+		next
+		return _aMiResult_
 
 	def MapIndexedQ(pcOp)
 		@aContent = This.MapIndexed(pcOp)
