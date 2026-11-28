@@ -594,8 +594,9 @@ func _StzDocScanRange(pacLines, pnStart, pnEnd)
 			_bGap_ = 0
 			loop
 		ok
-		# a code line of the method body
-		if _nCur_ > 0
+		# a code line of the method body (the `end` that closes a Haro block is not one: a body of one
+		# forwarding statement is that statement and its `end`)
+		if _nCur_ > 0 and lower(_cT_) != "end"
 			_nCode_++
 			if _nCode_ = 1
 				_cFirst_ = _cT_
@@ -697,7 +698,7 @@ func _StzDocScanLibrary(pcBase)
 	next
 	return _aOut_
 
-# Every .ring file under pcBase (relative paths), skipping archive/, test/,
+# Every .ring and .haro file under pcBase (relative paths), skipping archive/, test/,
 # doc/ and the temporary folders: the live library, not its history.
 func _StzDocListRing(pcBase, pcRel, pacOut)
 	_cDir_ = pcBase
@@ -723,7 +724,7 @@ func _StzDocListRing(pcBase, pcRel, pacOut)
 			ok
 			_StzDocListRing(pcBase, _cRel_, pacOut)
 		else
-			if right(lower(_cN_), 5) = ".ring"
+			if right(lower(_cN_), 5) = ".ring" or right(lower(_cN_), 5) = ".haro"
 				pacOut + _cRel_
 			ok
 		ok
