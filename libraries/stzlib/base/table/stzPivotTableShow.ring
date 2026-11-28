@@ -453,33 +453,42 @@ Class TableDisplayConfig
         
         aCalculatedLayout[:BorderWidthOffsets] = _aBorderOffsets_
     
-    # Raises error R5 today instead of returning the width of one group of columns.
+    # Returns the width of the data columns under one value of the first column dimension, separators between them included.
     #
-    #   nDimIndex   the column dimension to measure, which the body does not read
-    #   returns     nothing; it raises Can't access the list item, Object is not list
-    #   warning     it reads a variable that belongs to CalculateLayout and is empty here; the same
-    #               error for 1 and for 2
+    #   nDimIndex   the position, from 1, of a value of the first column dimension, such as 2 for
+    #               the second year of the pivot
+    #   returns     a number: the widths of the group's columns, each with its padding, plus 1 for
+    #               each separator between two of them
+    #   warning     a position that is not a whole number from 1 to the number of values raises an
+    #               error that names the range
     #   see         GetCellWidth, CalculateLayout
     #@ aka  Helper: Get the overall width for a specific column dimension group
     func GetDimensionGroupWidth(nDimIndex)
         _aColDimValues_ = aContentDimensions[:ColumnDimValues]
+        _nGroups_ = 0
+        if len(_aColDimValues_) > 0
+            _nGroups_ = len(_aColDimValues_[1])
+        ok
+        if NOT isNumber(nDimIndex) or nDimIndex < 1 or nDimIndex > _nGroups_ or nDimIndex != floor(nDimIndex)
+            stzRaise("TableDisplayConfig.GetDimensionGroupWidth: the group must be a whole number from 1 to " +
+                _nGroups_ + ", the number of values of the first column dimension.")
+        ok
+
         _nGroupWidth_ = 0
-        
-        _aColDimValues15_ = _aColDimValues_[1]
-        _nColDimValues15Len_ = len(_aColDimValues15_)
-        for _iLoopColDimValues15_ = 1 to _nColDimValues15Len_
-        	_dim1_ = _aColDimValues15_[_iLoopColDimValues15_]
-            _aColDimValues27_ = _aColDimValues_[2]
-            _nColDimValues27Len_ = len(_aColDimValues27_)
-            for _iLoopColDimValues27_ = 1 to _nColDimValues27Len_
-            	_dim2_ = _aColDimValues27_[_iLoopColDimValues27_]
-                _cKey_ = _dim1_ + "|" + _dim2_
-                _nGroupWidth_ += _aFinalDataWidths_[_cKey_]
-            next
+        _dim1_ = _aColDimValues_[1][nDimIndex]
+        _aColDimValues27_ = _aColDimValues_[2]
+        _nColDimValues27Len_ = len(_aColDimValues27_)
+        for _iLoopColDimValues27_ = 1 to _nColDimValues27Len_
+            _dim2_ = _aColDimValues27_[_iLoopColDimValues27_]
+            _cKey_ = _dim1_ + "|" + _dim2_
+            _nGroupWidth_ += aCalculatedLayout[:DataColumnWidths][_cKey_]
         next
-        
+        if _nColDimValues27Len_ > 1
+            _nGroupWidth_ += (_nColDimValues27Len_ - 1)
+        ok
+
         return _nGroupWidth_
-    
+
     # Returns the MinCellWidth setting, whatever the pair of values, instead of the width computed for that data column.
     #
     #   _dim1_     the value of the first column dimension, such as 2024
