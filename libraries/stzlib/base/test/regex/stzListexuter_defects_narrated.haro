@@ -1,0 +1,128 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzListexuter.GetDependencyChain -- register row HR1-6, narrated.
+#
+# Every log entry lists, in dependson, the trigger that was being computed when it was written, and an
+# entry's own trigger is always in that list. GetDependencyChain followed every name of the list with a
+# call on that name, so it called itself on the same trigger without end: stack overflow (R4) as soon as
+# the log held one entry of the trigger.
+#
+# Contract chosen: the chain of a trigger is the flat list of the triggers it depends on, directly and
+# through the entries of those triggers, each name once, in the order first met. The trigger itself is
+# NOT in its own chain (it always depends on itself while it runs, which says nothing), so a trigger that
+# depends on nothing else has the chain [ ]. A cycle ends the walk: a visited name is never queued again.
+# An unknown trigger and an empty log give [ ]. The log is never changed.
+#
+# Edges that name two different triggers cannot come out of Process (it runs one trigger at a time), so
+# the guard makes them the way the class makes any entry: the code of a trigger calls AddStateEntry while
+# that trigger is active.
+#
+# Run from base/test/regex on haro.exe with STZ_ENGINE_DIR set.
+
+$oLxu = ""
+$vEdges = []
+
+func AddEdgesOf(tFrom, vMatch)
+	nEdges = Len($vEdges)
+	for nEdge = 1 to nEdges
+		if $vEdges[nEdge][1] = tFrom
+			$oLxu.AddStateEntry($vEdges[nEdge][2], "[@N, @S]", vMatch, [ 0 ])
+		end
+	end
+	return vMatch
+end
+func CodeA(vMatch)
+	return AddEdgesOf("a", vMatch)
+end
+func CodeB(vMatch)
+	return AddEdgesOf("b", vMatch)
+end
+func CodeC(vMatch)
+	return AddEdgesOf("c", vMatch)
+end
+func TenFirst(vList)
+	vOut = [ vList[1] * 10 ]
+	nItems = Len(vList)
+	for nAt = 2 to nItems
+		vOut + vList[nAt]
+	end
+	return vOut
+end
+
+# a computer with the triggers a, b and c, each running one of the codes, over [ 1, "a" ], where the
+# edge [ x, y ] is "the code of x writes an entry for y"
+func ComputerWith(vTheEdges)
+	$vEdges = vTheEdges
+	$oLxu = StzLxuter()
+	$oLxu.AddTrigger([ "a", "[@N, @S]" ])
+	$oLxu.AddTrigger([ "b", "[@N, @S]" ])
+	$oLxu.AddTrigger([ "c", "[@N, @S]" ])
+	$oLxu.AddCode("a", "CodeA")
+	$oLxu.AddCode("b", "CodeB")
+	$oLxu.AddCode("c", "CodeC")
+	$oLxu.Process([ 1, "a" ])
+	return $oLxu
+end
+
+Scenario("1. the register's case: a trigger with entries of its own")
+	oPair = StzLxuter()
+	oPair.AddTrigger([ "pair", "[@N, @S]" ])
+	oPair.AddCode("pair", "TenFirst")
+	oPair.Process([ 1, "a", 2, "b" ])
+	Then("the log holds entries of the trigger", Len(oPair.State()) >= 2, true)
+	Then("every entry lists its own trigger", @@(oPair.State()[1][7][2]), '[ "pair" ]')
+	Then("the chain is returned, not a stack overflow", @@(oPair.GetDependencyChain("pair")), "[ ]")
+	Then("an unknown trigger has no chain", @@(oPair.GetDependencyChain("nosuch")), "[ ]")
+	Then("the empty log has no chain", @@(StzLxuter().GetDependencyChain("pair")), "[ ]")
+	Then("the log is not changed by the question", Len(oPair.State()) >= 2, true)
+EndScenario()
+
+Scenario("2. a chain a, b, c: c depends on b and b on a")
+	oChain = ComputerWith([ [ "a", "b" ], [ "b", "c" ] ])
+	Then("c depends on b, then on a", @@(oChain.GetDependencyChain("c")), '[ "b", "a" ]')
+	Then("b depends on a", @@(oChain.GetDependencyChain("b")), '[ "a" ]')
+	Then("a depends on nothing but itself", @@(oChain.GetDependencyChain("a")), "[ ]")
+	Then("the chain is a flat list of texts", IsString(oChain.GetDependencyChain("c")[1]), true)
+	Then("no name is in its own chain", StzFindFirst("c", @@(oChain.GetDependencyChain("c"))), 0)
+	Then("getAffectedTriggers of a is b", @@(oChain.getAffectedTriggers("a")), '[ "b" ]')
+EndScenario()
+
+Scenario("3. a cycle ends the walk")
+	oCycle = ComputerWith([ [ "a", "b" ], [ "b", "a" ] ])
+	Then("a depends on b", @@(oCycle.GetDependencyChain("a")), '[ "b" ]')
+	Then("b depends on a", @@(oCycle.GetDependencyChain("b")), '[ "a" ]')
+	oThree = ComputerWith([ [ "a", "b" ], [ "b", "c" ], [ "c", "a" ] ])
+	Then("a three-cycle: a reaches c then b", @@(oThree.GetDependencyChain("a")), '[ "c", "b" ]')
+	Then("... and each other trigger reaches the other two", Len(oThree.GetDependencyChain("b")), 2)
+EndScenario()
+
+Scenario("4. a diamond lists each trigger once")
+	oDiamond = ComputerWith([ [ "a", "b" ], [ "a", "c" ], [ "b", "c" ] ])
+	Then("c depends on a and b, once each", @@(oDiamond.GetDependencyChain("c")), '[ "a", "b" ]')
+	Then("b depends on a", @@(oDiamond.GetDependencyChain("b")), '[ "a" ]')
+EndScenario()
+
+Scenario("5. names: case, unknown, empty text")
+	oNames = ComputerWith([ [ "a", "b" ] ])
+	Then("a name is looked up as the log wrote it", @@(oNames.GetDependencyChain("b")), '[ "a" ]')
+	Then("an empty name has no chain", @@(oNames.GetDependencyChain("")), "[ ]")
+	Then("a Hebrew trigger name that is not in the log", @@(oNames.GetDependencyChain("שלום")), "[ ]")
+EndScenario()
+
+Scenario("6. the neighbours are unchanged")
+	oLast = StzLxuter()
+	oLast.AddTrigger([ "pair", "[@N, @S]" ])
+	oLast.AddCode("pair", "TenFirst")
+	oLast.Process([ 1, "a", 2, "b" ])
+	Then("Matches", @@(oLast.Matches()), '[ [ 1, "a" ], [ 2, "b" ] ]')
+	Then("Results", @@(oLast.Results()), '[ [ 10, "a" ], [ 20, "b" ] ]')
+	Then("Triggers", @@(oLast.Triggers()), '[ "pair", "pair" ]')
+	Then("getAffectedTriggers answers the trigger itself once it has logged", @@(oLast.getAffectedTriggers("pair")), '[ "pair" ]')
+	oLast.ResetState()
+	Then("ResetState empties the log", Len(oLast.State()), 0)
+	Then("... and the chain", @@(oLast.GetDependencyChain("pair")), "[ ]")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
