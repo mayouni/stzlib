@@ -3244,8 +3244,10 @@ class stzOrgChartReporter from stzObject
 
 # Tries changes on a copy of an org chart and reports the average span and vacancy rate before and after.
 #
-# The copy holds the records of the original (positions, people, departments) but no graph nodes, so
-# a change_reporting change raises today. The original chart is never touched.
+# The copy holds the records of the original (positions, people, departments) and its nodes and
+# edges, so every kind of change applies to it. A change that cannot apply is not applied and is
+# listed in the results with its place in the list and the reason, so nothing raises and nothing is
+# skipped without a word. The original chart is never touched.
 #
 #   receiver   oc = new stzOrgChart("TechCo"); oc.AddExecutiveXT("ceo", "CEO");
 #              oc.AddManagerXT("vp", "VP Sales"); oc.ReportsTo("vp", "ceo"); oc.AddPersonXT("p1",
@@ -3253,6 +3255,8 @@ class stzOrgChartReporter from stzObject
 #   example    o1.ApplyChanges([ [ :type = "add_position", :id = "n1", :title = "New" ] ])
 #              ? o1.Results()[:after][:vacancyrate]
 #              #--> 66.67
+#              ? len( o1.Results()[:rejected] )
+#              #--> 0
 #   see        stzOrgChart
 class stzOrgChartSimulation from stzObject
 
@@ -3260,13 +3264,15 @@ class stzOrgChartSimulation from stzObject
 	@oSimulatedChart
 	@aChanges = []
 	@aResults = []
+	@aRejected = []
+	@nApplied = 0
 
 	# Builds a what-if simulation over an org chart by copying its positions, people and departments into a second chart.
 	#
 	#   poOrgChart   The stzOrgChart to simulate changes on
 	#   returns      nothing; the simulation is built
-	#   warning      the copy is named after the original with _sim added and holds no graph nodes,
-	#                so only the records are copied
+	#   note         the copy is named after the original with _sim added; its records, nodes and
+	#                edges are those of the original at this moment
 	#   see          ApplyChanges, SimulatedChartQ
 	def init(poOrgChart)
 		@oOriginalChart = poOrgChart
@@ -3277,38 +3283,142 @@ class stzOrgChartSimulation from stzObject
 		_oClone_.@aPositions = poChart.@aPositions
 		_oClone_.@aPeople = poChart.@aPeople
 		_oClone_.@aDepartments = poChart.@aDepartments
+		_oClone_.@aNodes = poChart.@aNodes
+		_oClone_.@aEdges = poChart.@aEdges
+		_oClone_.@bNodeIdxStale = 1
+		_oClone_.@bEdgeIdxStale = 1
+		_oClone_.@bEngineStale = 1
 		return _oClone_
 
 	# Applies a list of changes to the copy, never to the original, then records the before and after spans and vacancy rates.
 	#
 	#   paChanges   A list of hash lists, each with :type, one of reassign (:person, :newPosition),
 	#               remove_position (:position), add_position (:id, :title) or change_reporting
-	#               (:subordinate, :supervisor)
+	#               (:subordinate, :supervisor); the type is read in any case
 	#   returns     nothing; the results are stored
-	#   warning     known defect: a change_reporting change raises "Cannot add edge: one or both
-	#               nodes do not exist!", since the copy has no nodes; an unknown :type is skipped
-	#               without a word
+	#   note        a change that cannot apply is left out and listed in Results under :rejected,
+	#               each row holding :index, :change and :reason; the others still apply, in order,
+	#               each judged against the copy as the earlier ones left it; :applied counts the
+	#               changes that applied. A reporting line that would make a cycle is rejected
+	#   warning     a value that is not a list raises an error naming the call
 	#   see         Results, SimulatedChartQ
 	def ApplyChanges(paChanges)
+		if NOT isList(paChanges)
+			stzraise("stzOrgChartSimulation.ApplyChanges: the changes must be a list of hash lists.")
+		ok
 		@aChanges = paChanges
-		
+		@aRejected = []
+		@nApplied = 0
+
 		_nChangeCount_ = len(paChanges)
 		for iChange = 1 to _nChangeCount_
 			_aChange_ = paChanges[iChange]
-			
-			switch _aChange_[:type]
-			on "reassign"
-				@oSimulatedChart.ReassignPerson(_aChange_[:person], _aChange_[:newPosition])
-			on "remove_position"
-				@oSimulatedChart.RemovePosition(_aChange_[:position])
-			on "add_position"
-				@oSimulatedChart.AddPositionXT(_aChange_[:id], _aChange_[:title])
-			on "change_reporting"
-				@oSimulatedChart.ChangeReportingLine(_aChange_[:subordinate], _aChange_[:supervisor])
-			off
+			_cWhy_ = This._WhyNotApplicable(_aChange_)
+			if _cWhy_ = ""
+				try
+					This._ApplyOne(_aChange_)
+					@nApplied++
+				catch
+					_cWhy_ = "the chart refused it: " + ring_trim("" + cCatchError)
+				done
+			ok
+			if _cWhy_ != ""
+				@aRejected + [ :index = iChange, :change = _aChange_, :reason = _cWhy_ ]
+			ok
 		end
-		
+
 		This._AnalyzeResults()
+
+	def _TypeOfChange(paChange)
+		if NOT (isList(paChange) and HasKey(paChange, "type"))
+			return ""
+		ok
+		return StzLower(ring_trim("" + paChange[:type]))
+
+	def _FieldOf(paChange, pcKey)
+		if HasKey(paChange, pcKey)
+			return ring_trim("" + paChange[pcKey])
+		ok
+		return ""
+
+	def _WhyNotApplicable(paChange)
+		_cType_ = This._TypeOfChange(paChange)
+		if _cType_ = ""
+			return "a change is a hash list with a :type"
+		ok
+		if _cType_ = "reassign"
+			_cPerson_ = This._FieldOf(paChange, "person")
+			_cPos_ = This._FieldOf(paChange, "newPosition")
+			if _cPerson_ = "" or _cPos_ = ""
+				return "reassign needs :person and :newPosition"
+			ok
+			if len(@oSimulatedChart.Person(_cPerson_)) = 0
+				return "the person '" + _cPerson_ + "' is not in the chart"
+			ok
+			if len(@oSimulatedChart.Position(_cPos_)) = 0
+				return "the position '" + _cPos_ + "' is not in the chart"
+			ok
+		but _cType_ = "remove_position"
+			_cPos_ = This._FieldOf(paChange, "position")
+			if _cPos_ = ""
+				return "remove_position needs :position"
+			ok
+			if len(@oSimulatedChart.Position(_cPos_)) = 0
+				return "the position '" + _cPos_ + "' is not in the chart"
+			ok
+		but _cType_ = "add_position"
+			_cId_ = This._FieldOf(paChange, "id")
+			_cTitle_ = This._FieldOf(paChange, "title")
+			if _cId_ = "" or _cTitle_ = ""
+				return "add_position needs :id and :title"
+			ok
+			if len(@oSimulatedChart.Position(_cId_)) > 0
+				return "the position '" + _cId_ + "' is already in the chart"
+			ok
+		but _cType_ = "change_reporting"
+			_cSub_ = This._FieldOf(paChange, "subordinate")
+			_cSup_ = This._FieldOf(paChange, "supervisor")
+			if _cSub_ = "" or _cSup_ = ""
+				return "change_reporting needs :subordinate and :supervisor"
+			ok
+			if len(@oSimulatedChart.Position(_cSub_)) = 0
+				return "the position '" + _cSub_ + "' is not in the chart"
+			ok
+			if len(@oSimulatedChart.Position(_cSup_)) = 0
+				return "the position '" + _cSup_ + "' is not in the chart"
+			ok
+			if _cSub_ = _cSup_
+				return "a position cannot report to itself"
+			ok
+			_cUp_ = _cSup_
+			_nSteps_ = len(@oSimulatedChart.Positions())
+			while _cUp_ != "" and _nSteps_ >= 0
+				if _cUp_ = _cSub_
+					return "'" + _cSup_ + "' already reports, directly or not, to '" + _cSub_ + "': a cycle"
+				ok
+				_aUp_ = @oSimulatedChart.Position(_cUp_)
+				_cUp_ = ""
+				if len(_aUp_) > 0 and HasKey(_aUp_, "reportsTo")
+					_cUp_ = ring_trim("" + _aUp_[:reportsTo])
+				ok
+				_nSteps_--
+			end
+		else
+			return "unknown type '" + _cType_ + "' (use reassign, remove_position, add_position or change_reporting)"
+		ok
+		return ""
+
+	def _ApplyOne(paChange)
+		_cType_ = This._TypeOfChange(paChange)
+		if _cType_ = "reassign"
+			@oSimulatedChart.ReassignPerson(paChange[:person], paChange[:newPosition])
+		but _cType_ = "remove_position"
+			@oSimulatedChart.RemovePosition(paChange[:position])
+		but _cType_ = "add_position"
+			@oSimulatedChart.AddPositionXT(paChange[:id], paChange[:title])
+		but _cType_ = "change_reporting"
+			@oSimulatedChart.ChangeReportingLine(paChange[:subordinate], paChange[:supervisor])
+		ok
 
 	def _AnalyzeResults()
 		@aResults = [
@@ -3320,12 +3430,15 @@ class stzOrgChartSimulation from stzObject
 				:spanOfControl = @oSimulatedChart.AverageSpanOfControl(),
 				:vacancyRate = @oSimulatedChart.VacancyRate()
 			],
-			:changes = @aChanges
+			:changes = @aChanges,
+			:rejected = @aRejected,
+			:applied = @nApplied
 		]
 
-	# Returns the before and after average span of control and vacancy rate, and the changes applied; [ ] before ApplyChanges.
+	# Returns the before and after average span of control and vacancy rate, the changes given and those rejected; [ ] before ApplyChanges.
 	#
-	#   returns    a hash list [ :before, :after, :changes ], or [ ]
+	#   returns    a hash list [ :before, :after, :changes, :rejected, :applied ], or [ ]; each
+	#              row of :rejected is a hash list [ :index, :change, :reason ]
 	#   see        ApplyChanges
 	def Results()
 		return @aResults
