@@ -19,10 +19,10 @@ func StzRxuter()
 # held in @value, then Process a text. Matches, Triggers, Positions and Results describe the last
 # run, trigger by trigger, and State is a log of the matches whose computed value differs, with
 # timestamp, order, pattern, position, dependson and affects. Build one with StzRxuter(), rxuter()
-# or StzRxu(). Positions count characters and the Hebrew class [א-ת] and emoji patterns work. Found
-# today: GetDependencyChain overflows the stack once the log holds an entry; Positions gives the
-# first occurrence for every copy of a repeated match; only the first code attached to a trigger
-# runs; and a code that raises is silently ignored.
+# or StzRxu(). Positions count characters and the Hebrew class [א-ת] and emoji patterns work.
+# GetDependencyChain returns the triggers a trigger depends on, without itself. Found today:
+# Positions gives the first occurrence for every copy of a repeated match; only the first code
+# attached to a trigger runs; and a code that raises is silently ignored.
 #
 #   receiver   o1 = StzRxuter()
 #   example    o1.AddTrigger([ "num", "[0-9]+" ])
@@ -385,34 +385,44 @@ class stzRegexuter from stzObject
 
 		return _aSorted_
 
-	# Raises a stack overflow today instead of returning the triggers a trigger depends on.
+	# Returns the triggers a trigger depends on, directly and through the entries of those triggers, without repeats.
 	#
 	#   _cTriggerName_   the trigger whose chain is wanted
-	#   returns          nothing; the call raises R4 Stack Overflow
-	#   note             an unknown trigger or an empty log gives [ ]
-	#   warning          every log entry lists its own trigger in dependson, so the method calls
-	#                    itself on that same trigger without end; confirmed with the trigger num and
-	#                    the trigger d
+	#   returns          a flat list of trigger names, in the order they are first met; the trigger
+	#                    itself is not in its own chain, and an unknown trigger or an empty log
+	#                    gives [ ]
+	#   note             every log entry lists the trigger being computed in its dependson, so a
+	#                    trigger always depends on itself and that is left out; each name is met
+	#                    once, so two triggers that depend on each other end the walk
 	#   see              getAffectedTriggers
 	def GetDependencyChain(_cTriggerName_)
 		_aChain_ = []
-		
-		_nState1Len_ = len(@aState)
-		for _iLoopState1_ = 1 to _nState1Len_
-			_entry_ = @aState[_iLoopState1_]
-			if _entry_[:triggerName] = _cTriggerName_
-				_aChain_ + _entry_[:dependsOn]
-				
-				_aEntrydependsOn1_ = _entry_[:dependsOn]
-				_nEntrydependsOn1Len_ = len(_aEntrydependsOn1_)
-				for _iLoopEntrydependsOn1_ = 1 to _nEntrydependsOn1Len_
-					_depTrigger_ = _aEntrydependsOn1_[_iLoopEntrydependsOn1_]
-					_aChain_ + This.GetDependencyChain(_depTrigger_)
-				next
-			ok
-		next
+		_aQueue_ = [ _cTriggerName_ ]
+		_nQueueAt_ = 1
 
-		return unique(_aChain_)
+		# a name is queued once, so a cycle of triggers ends the walk
+		while _nQueueAt_ <= len(_aQueue_)
+			_cCurrent_ = _aQueue_[_nQueueAt_]
+			_nQueueAt_ += 1
+
+			_nState1Len_ = len(@aState)
+			for _iLoopState1_ = 1 to _nState1Len_
+				_entry_ = @aState[_iLoopState1_]
+				if _entry_[:triggerName] = _cCurrent_
+					_aEntrydependsOn1_ = _entry_[:dependsOn]
+					_nEntrydependsOn1Len_ = len(_aEntrydependsOn1_)
+					for _iLoopEntrydependsOn1_ = 1 to _nEntrydependsOn1Len_
+						_depTrigger_ = _aEntrydependsOn1_[_iLoopEntrydependsOn1_]
+						if _depTrigger_ != _cTriggerName_ and find(_aChain_, _depTrigger_) = 0
+							_aChain_ + _depTrigger_
+							_aQueue_ + _depTrigger_
+						ok
+					next
+				ok
+			next
+		end
+
+		return _aChain_
 
 	#------------------#
 	# Result Methods   #
