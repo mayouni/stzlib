@@ -1,0 +1,166 @@
+# stzTukeyLine.Fit -- the pass count is pinned against R's line(), and a line with no slope is refused by name.
+# HR3 row 5. Run from inside test/math on haro.exe:  STZ_ENGINE_DIR=<engine> haro stzTukeyLine_defects_narrated.haro
+#
+# Two decisions, both written in the doc block of Fit:
+#  1. THE COUNT IS DOCUMENTED, NOT ALIGNED. Fit(n) makes n passes over the residuals AFTER the first fit,
+#     so Fit(n) is R's line(x, y, iter = n + 1). The engine's Iterations() reports n. Aligning the count
+#     would change the meaning of every existing Fit(n) call; the offset is stated and pinned here.
+#  2. POINTS WITH NO SLOPE ARE REFUSED. Points whose lowest third and highest third have the same median
+#     x (all points on one x included) gave slope 0 and intercept 0 without an error; Fit raises a named
+#     error now, as it does for an x or a y that is not a number.
+#
+# THE ORACLE IS R 4.5.1, RUN ON THIS MACHINE (Rscript, line(x, y, iter = k), coef printed to 17 digits).
+# No value below is typed from memory. The data sets whose count of points is a multiple of 3 (12, 9, 6,
+# 15) are compared; a count that is not a multiple of 3 is NOT compared, see "SKIPPED" at the end.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func Close(xA, xB)
+	fD = Float(xA) - Float(xB)
+	return (fD < 0.000000001f) and ((0.0f - fD) < 0.000000001f)
+end
+
+func FitOf(vX, vY, nN)
+	oL = new stzTukeyLine(vX, vY)
+	oL.Fit(nN)
+	return oL
+end
+
+func ErrOfFit(vX, vY, xN)
+	oL = new stzTukeyLine(vX, vY)
+	try
+		oL.Fit(xN)
+	catch
+		return cCatchError
+	end
+	return ""
+end
+
+func SlopeOf(oL)
+	return Float(oL.Slope())
+end
+
+func ErrOfInit(vX, vY)
+	try
+		oL = new stzTukeyLine(vX, vY)
+	catch
+		return cCatchError
+	end
+	return ""
+end
+
+# one R line: the engine's Fit(k - 1) against R's iter = k, slope and intercept to 1e-9
+func AgainstR(tName, vX, vY, nIter, xIntercept, xSlope)
+	oL = FitOf(vX, vY, nIter - 1)
+	bS = Close(oL.Slope(), xSlope)
+	bI = Close(oL.Intercept(), xIntercept)
+	Then(tName + ": Fit(" + String(nIter - 1) + ") is R's iter " + String(nIter) + ", slope", bS, true)
+	Then(tName + ": Fit(" + String(nIter - 1) + ") is R's iter " + String(nIter) + ", intercept", bI, true)
+end
+
+vXB = [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ]
+vYB = [ 2.1, 3.9, 6.2, 7.8, 10.1, 12.2, 13.8, 16.1, 18.0, 19.9, 22.2, 24.1 ]
+vYC = [ 2.1, 3.9, 6.2, 7.8, 10.1, 12.2, 13.8, 16.1, 18.0, 19.9, 22.2, 100 ]
+
+Scenario("the count: Fit(n) is R's iter = n + 1, on the doc example (12 points)")
+	AgainstR("B", vXB, vYB, 1, 0.10000000000000098, 1.9999999999999996)
+	AgainstR("B", vXB, vYB, 2, 0.037499999999999645, 2.00625)
+	AgainstR("B", vXB, vYB, 3, 0.045312500000003197, 2.00546875)
+	AgainstR("B", vXB, vYB, 4, 0.044335937499999645, 2.0055664062500003)
+	AgainstR("B", vXB, vYB, 5, 0.044458007812501421, 2.00555419921875)
+	AgainstR("B", vXB, vYB, 6, 0.044442749023437145, 2.0055557250976563)
+	oL0 = FitOf(vXB, vYB, 0)
+	Then("NOT aligned: Fit(1) is not R's iter 1 (its slope is the second estimate)", Close(FitOf(vXB, vYB, 1).Slope(), 1.9999999999999996), false)
+	Then("the doc's own claim: slope 2.00 after Fit(0), 0 passes", (Close(oL0.Slope(), 2) and (oL0.Iterations() = 0)), true)
+	Then("the doc's number after 5 passes: slope 2.0056, intercept 0.0444", Close(FitOf(vXB, vYB, 5).Slope(), 2.0055557250976563) and Close(FitOf(vXB, vYB, 5).Intercept(), 0.044442749023437145), true)
+EndScenario()
+
+Scenario("the same offset on other data whose count is a multiple of 3")
+	vX9 = [ 1, 2, 3, 4, 5, 6, 7, 8, 9 ]
+	vY9 = [ 2, 1, 4, 3, 6, 9, 7, 8, 12 ]
+	AgainstR("D1 (9 points)", vX9, vY9, 1, 1, 1)
+	AgainstR("D1 (9 points)", vX9, vY9, 2, 1.333333333333333, 0.83333333333333337)
+	AgainstR("D1 (9 points)", vX9, vY9, 3, 1.1388888888888888, 0.86111111111111116)
+	AgainstR("D1 (9 points)", vX9, vY9, 4, 1.1481481481481479, 0.85648148148148151)
+	vX6 = [ 1, 2, 3, 4, 5, 6 ]
+	vY6 = [ 5, 3, 4, 1, 2, 0.5 ]
+	AgainstR("D2 (6 points)", vX6, vY6, 1, 5.03125, -0.6875)
+	vX15 = [ 5, 3, 9, 1, 15, 7, 2, 12, 4, 10, 8, 6, 14, 11, 13 ]
+	vY15 = [ 3.1, 2.2, 6.0, 1.0, 9.5, 5.2, 1.4, 8.1, 2.8, 6.6, 5.0, 3.9, 8.8, 7.4, 8.2 ]
+	AgainstR("D3 (15 points, x not sorted)", vX15, vY15, 1, 0.40000000000000124, 0.59999999999999987)
+	AgainstR("D3 (15 points, x not sorted)", vX15, vY15, 2, 0.35999999999999988, 0.61)
+	AgainstR("D3 (15 points, x not sorted)", vX15, vY15, 3, 0.36500000000000021, 0.60899999999999999)
+	AgainstR("D3 (15 points, x not sorted)", vX15, vY15, 4, 0.36359999999999992, 0.60909999999999997)
+EndScenario()
+
+Scenario("a wild point barely moves the line, and an exact line is recovered")
+	AgainstR("C (one wild y = 100)", vXB, vYC, 1, 0.10000000000000098, 1.9999999999999996)
+	AgainstR("C (one wild y = 100)", vXB, vYC, 2, 0.018750000000002487, 2.0124999999999997)
+	AgainstR("C (one wild y = 100)", vXB, vYC, 3, 0.023828125000000533, 2.01171875)
+	vXE = [ 1, 2, 3, 4, 5, 6, 7, 8, 9 ]
+	vYE = [ 5, 8, 11, 14, 17, 20, 23, 26, 29 ]
+	oE = FitOf(vXE, vYE, 5)
+	Then("y = 2 + 3x: slope 3", Close(oE.Slope(), 3), true)
+	Then("...intercept 2", Close(oE.Intercept(), 2), true)
+	Then("...residuals all zero", Close(oE.Residuals()[5], 0), true)
+	Then("NEGATIVE: the wild point is NOT followed (a least-squares slope would be near 3.5)", SlopeOf(FitOf(vXB, vYC, 5)) < 2.1f, true)
+EndScenario()
+
+Scenario("the passes reported: what is asked, what is capped, what is defaulted")
+	Then("Fit(0) made 0 passes", FitOf(vXB, vYB, 0).Iterations(), 0)
+	Then("Fit(3) made 3", FitOf(vXB, vYB, 3).Iterations(), 3)
+	Then("Fit(100) stops when a pass corrects nothing, never past the cap of 50", FitOf(vXB, vYB, 100).Iterations() <= 50, true)
+	Then("a count above 50 is a count of 50: the same line", Close(FitOf(vXB, vYB, 1000).Slope(), FitOf(vXB, vYB, 50).Slope()) and Close(FitOf(vXB, vYB, 1000).Intercept(), FitOf(vXB, vYB, 50).Intercept()), true)
+	Then("...and the same number of passes", FitOf(vXB, vYB, 1000).Iterations(), FitOf(vXB, vYB, 50).Iterations())
+	Then("a negative count counts as 5", FitOf(vXB, vYB, -1).Iterations(), 5)
+	oT = new stzTukeyLine(vXB, vYB)
+	oT.Fit("many")
+	Then("a text counts as 5", oT.Iterations(), 5)
+	Then("...and fits the same line as Fit(5)", Close(oT.Slope(), FitOf(vXB, vYB, 5).Slope()), true)
+	Then("Fit chains", new stzTukeyLine(vXB, vYB).FitQ(2).Iterations(), 2)
+EndScenario()
+
+Scenario("points with no slope are refused by name")
+	tE1 = ErrOfFit([ 1, 1, 1, 1 ], [ 1, 2, 3, 4 ], 0)
+	Then("all on x = 1", StzFindFirst("stzTukeyLine.Fit: every x is the same (1), so the slope is undefined.", tE1) > 0, true)
+	Then("three points on x = 5, with passes asked", StzFindFirst("every x is the same (5)", ErrOfFit([ 5, 5, 5 ], [ 1, 2, 3 ], 2)) > 0, true)
+	Then("all on x = -2.5", StzFindFirst("every x is the same (-2.5", ErrOfFit([ -2.5, -2.5, -2.5, -2.5 ], [ 1, 2, 3, 4 ], 1)) > 0, true)
+	tE2 = ErrOfFit([ 1, 2, 2, 2, 2, 2, 2, 2, 3 ], [ 1, 2, 3, 4, 5, 6, 7, 8, 9 ], 0)
+	Then("lowest and highest thirds on the same median x", StzFindFirst("the lowest third and the highest third of the points have the same median x (2)", tE2) > 0, true)
+	Then("an x that is a text", StzFindFirst("every x and every y must be a number (point 2 is not)", ErrOfFit([ 1, "two", 3 ], [ 1, 2, 3 ], 0)) > 0, true)
+	Then("a y that is a text", StzFindFirst("(point 3 is not)", ErrOfFit([ 1, 2, 3 ], [ 1, 2, "three" ], 0)) > 0, true)
+	oNone = new stzTukeyLine([ 1, 1, 1, 1 ], [ 1, 2, 3, 4 ])
+	try
+		oNone.Fit(0)
+	catch
+		tSwallow = cCatchError
+	end
+	tE3 = ""
+	try
+		oNone.Slope()
+	catch
+		tE3 = cCatchError
+	end
+	Then("a refused fit leaves the line unfitted: Slope raises Fit() first", StzFindFirst("Slope: Fit() first.", tE3) > 0, true)
+EndScenario()
+
+Scenario("the negative siblings: points that DO have a slope still fit")
+	Then("two distinct x values, three points each, fit (slope 4)", Close(FitOf([ 1, 1, 1, 2, 2, 2 ], [ 1, 2, 3, 4, 5, 6 ], 0).Slope(), 4), true)
+	Then("pairs of equal x fit (slope 2)", Close(FitOf([ 1, 1, 2, 2, 3, 3 ], [ 1, 2, 3, 4, 5, 6 ], 0).Slope(), 2), true)
+	Then("unsorted x fits as sorted x does", Close(FitOf([ 3, 2, 1, 6, 5, 4 ], [ 6, 4, 2, 12, 10, 8 ], 0).Slope(), 2), true)
+	Then("a lopsided x (ten at 1, two at 2) fits: its outer thirds are cut at 4 points, 1 and 1.5", ErrOfFit([ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2 ], [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ], 0), "")
+	Then("a true slope of 0 is a line, not a refusal", ErrOfFit([ 1, 2, 3, 4, 5, 6 ], [ 7, 7, 7, 7, 7, 7 ], 0), "")
+	Then("...with intercept 7", Close(FitOf([ 1, 2, 3, 4, 5, 6 ], [ 7, 7, 7, 7, 7, 7 ], 0).Intercept(), 7), true)
+	Then("the class still refuses fewer than three points", StzFindFirst("at least three points", ErrOfInit([ 1, 2 ], [ 1, 2 ])) > 0, true)
+	Then("Why before Fit says not yet fitted", StzFindFirst("not yet fitted", new stzTukeyLine(vXB, vYB).Why()) > 0, true)
+EndScenario()
+
+? ""
+? "SKIPPED -- DEFERRED to the engine owner (engine/src/eda.zig resistantLine): for a count of points that is not a multiple of 3"
+? "the engine cuts the three groups by rank (a third each); R 4.5.1 cuts at the 1/3 and 2/3 quantiles. On x = 1:10,"
+? "y = c(2,4,3,6,8,7,12,11,14,20) R's line(iter = 1) is intercept -0.083333333333333037, slope 1.5833333333333333;"
+oA = FitOf([ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ], [ 2, 4, 3, 6, 8, 7, 12, 11, 14, 20 ], 0)
+? "the engine's Fit(0) answers intercept " + String(oA.Intercept()) + ", slope " + String(oA.Slope()) + ". Not asserted."
+
+Summary()
+Shutdown($nZstFail)
