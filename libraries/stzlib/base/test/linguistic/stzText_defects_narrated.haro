@@ -1,0 +1,67 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzText.SummarizedAbstractively -- HR2 row 7 (DEFECTS.md).
+#
+# Without a generative model the method is documented to fall back to the extractive summary, but the fallback
+# called Summary with no sentence count, so it raised R19 ("less number of parameters") for every text. The
+# fallback is now SummarizedIn(1): the one most important sentence. THIS GUARD NEVER LOADS OR RUNS A MODEL: it
+# runs only when no generative model is loaded, and prints that it skipped everything when one is.
+#
+# Run from base/test/linguistic on haro.exe with STZ_ENGINE_DIR set.
+
+func TxSum(tText)
+	return (new stzText(tText)).SummarizedAbstractively()
+end
+func TxOne(tText)
+	return (new stzText(tText)).SummarizedIn(1)
+end
+
+$tTxThree = "Cats sleep a lot. Dogs bark. The sun rose over the hills."
+
+if StzHasGenerativeModel() = 1
+	? "SKIPPED: a generative model is loaded here, and this guard never runs a model"
+else
+
+Scenario("1. without a model the summary is the extractive one-sentence summary")
+	Given("no generative model is loaded")
+	Then("the check says so", StzHasGenerativeModel(), 0)
+	Then("three sentences give the first", TxSum($tTxThree), "Cats sleep a lot.")
+	Then("it equals SummarizedIn(1)", TxSum($tTxThree), TxOne($tTxThree))
+	Then("a one-sentence text gives itself", TxSum("One sentence only."), "One sentence only.")
+	Then("an empty text gives an empty text", TxSum(""), "")
+	Then("two sentences give the first", TxSum("Cats sleep a lot. Dogs bark."), "Cats sleep a lot.")
+EndScenario()
+
+Scenario("2. it never raises R19, whatever the text")
+	vTexts = [ "", "x", "No full stop here", "Hi! Bye? Fine.", "שלום עולם. מה שלומך?", "😀 happy. 😢 sad.", "  spaced   out.  " ]
+	nTexts = Len(vTexts)
+	nRaised = 0
+	for i = 1 to nTexts
+		try
+			tIgnore = TxSum(vTexts[i])
+		catch e
+			nRaised++
+			? "    raised on text " + String(i) + ": " + String(e)
+		end
+	end
+	Then("seven different texts, no error", nRaised, 0)
+	Then("a Hebrew text answers its first sentence", TxSum("שלום עולם. מה שלומך?"), TxOne("שלום עולם. מה שלומך?"))
+	Then("the answer is text, not a list", IsString(TxSum("Hi! Bye? Fine.")), true)
+EndScenario()
+
+Scenario("3. the Q form and the neighbours")
+	oQ = (new stzText($tTxThree)).SummarizedAbstractivelyQ()
+	Then("the Q form wraps the same sentence", oQ.Content(), "Cats sleep a lot.")
+	Then("SummarizedIn(2) keeps two sentences", TxOne($tTxThree) + " Dogs bark.", (new stzText($tTxThree)).SummarizedIn(2))
+	Then("Summary(1) is SummarizedIn(1)", (new stzText($tTxThree)).Summary(1), "Cats sleep a lot.")
+	Then("AnswerAbout answers empty without a model", (new stzText($tTxThree)).AnswerAbout("what?"), "")
+	oText = new stzText($tTxThree)
+	tIgnore = oText.SummarizedAbstractively()
+	Then("the text is untouched", oText.Content(), $tTxThree)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
+
+end

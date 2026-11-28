@@ -1304,20 +1304,18 @@ class stzText from stzStringText
 		def SemanticSimilarityTo(pcOther)
 			return This.SemanticSimilarityWith(pcOther)
 
-	# Raises error R19 today when no generative model is loaded, instead of falling back to the extractive summary.
+	# Returns a one-sentence summary of the text, written by a loaded generative model or, without one, the most important sentence.
 	#
-	#   returns    a one-sentence text from a loaded generative model; nothing without one, as error
-	#              R19 is raised
-	#   note       With a model it asks the model for one short sentence; that path was read from
-	#              the body and not run
-	#   warning    Raises error R19 without a generative model (checked on three texts): the
-	#              fallback calls Summary without its sentence count
+	#   returns    a text; the extractive one-sentence summary when no generative model is loaded
+	#   note       With a model it asks the model for one short sentence; without one it answers
+	#              SummarizedIn(1), so Cats sleep a lot. Dogs bark. gives Cats sleep a lot. and an
+	#              empty text gives an empty text; StzHasGenerativeModel decides, and the model path
+	#              is not run by the guard of this class
 	#   see        SummarizedIn, AnswerAbout
-	# --- ABSTRACTIVE ops (generative decoder; falls back to extractive) ---
-	#@ aka  IsSemanticallySimilarTo(other, threshold) -- TRUE if the meaning-similarity meets the threshold (default 0.5). GENERATE a fresh summary of the text (not sentence extraction). When no generative model is loaded, degrades to the extractive Summary.
+	#@ aka  GENERATE a fresh summary of the text (not sentence extraction). When no generative model is loaded, degrades to the extractive one-sentence summary.
 	def SummarizedAbstractively()
 		if StzHasGenerativeModel() = 0
-			return This.Summary()
+			return This.SummarizedIn(1)
 		ok
 		_cP_ = "Summarize the following text in one short sentence:" +
 			char(10) + char(10) + This.Content()
