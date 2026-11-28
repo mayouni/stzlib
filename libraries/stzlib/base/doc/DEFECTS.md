@@ -5,11 +5,11 @@ They were found by calling every method once with real data before its block was
 and each was checked with a second call on different data. **None is fixed yet.** The register is generated from
 `reference.json` by `doc/tools/wave/mk_defects.py`: fix the method, fix its block (or drop the warning), regenerate.
 
-**At least 26 methods in 26 classes** (the register only catches the blocks worded as defects; the per-wave notes with the evidence list more, for instance stzTimeLine.HasMoment): `doc/tools/wave/data/w*_defects*.md`.
+**At least 27 methods in 27 classes** (the register only catches the blocks worded as defects; the per-wave notes with the evidence list more, for instance stzTimeLine.HasMoment): `doc/tools/wave/data/w*_defects*.md`.
 
 | file | class | defects |
 |---|---|---|
-| common/stzEngineTimeline.ring | stzEngineTimeline | 1 |
+| common/stzEngineTimeline.haro | stzEngineTimeline | 1 |
 | geo/stzGeoProjection.ring | stzGeoProjection | 1 |
 | graph/stzGraphRule.ring | stzGraphRule | 1 |
 | graph/stzMathDiagram.ring | stzMathSubstance | 1 |
@@ -26,6 +26,7 @@ and each was checked with a second call on different data. **None is fixed yet.*
 | regex/stzListex.ring | stzListex | 1 |
 | regex/stzListexUter.ring | stzListexuter | 1 |
 | regex/stzRegexUter.ring | stzRegexuter | 1 |
+| security/stzFederationAdmission.haro | stzFederationAdmission | 1 |
 | security/stzOidcProvider.ring | stzOidcProvider | 1 |
 | sound/stzSoundGraph.ring | stzSoundGraph | 1 |
 | string/stzString.ring | stzString | 1 |
@@ -36,9 +37,9 @@ and each was checked with a second call on different data. **None is fixed yet.*
 | string/stzStringSubString.ring | stzStringSubStringCS | 1 |
 | table/stzPivotTableShow.ring | TableDisplayConfig | 1 |
 
-## stzEngineTimeline -- common/stzEngineTimeline.ring (1)
+## stzEngineTimeline -- common/stzEngineTimeline.haro (1)
 
-- `Duration` (line 161): Returns 0 on every call today, whatever the events are. -- answered 0 for timestamps 100, 200, 300, then 1000 and 5000, then 2.5 and 9, then 1700000000 and 1700000060, sorted or not; the span between the first and the last event is not computed
+- `Duration` (line 162): Returns 0 on every call today, whatever the events are. -- answered 0 for timestamps 100, 200, 300, then 1000 and 5000, then 2.5 and 9, then 1700000000 and 1700000060, sorted or not; the span between the first and the last event is not computed
 
 ## stzGeoProjection -- geo/stzGeoProjection.ring (1)
 
@@ -58,7 +59,7 @@ and each was checked with a second call on different data. **None is fixed yet.*
 
 ## stzText -- linguistic/stzText.ring (1)
 
-- `SummarizedAbstractively` (line 1317): Raises error R19 today when no generative model is loaded, instead of falling back to the extractive summary. -- Raises error R19 without a generative model (checked on three texts): the fallback calls Summary without its sentence count
+- `SummarizedAbstractively` (line 1318): Raises error R19 today when no generative model is loaded, instead of falling back to the extractive summary. -- Raises error R19 without a generative model (checked on three texts): the fallback calls Summary without its sentence count
 
 ## stzListBounder -- list/stzListBounder.ring (1)
 
@@ -98,11 +99,15 @@ and each was checked with a second call on different data. **None is fixed yet.*
 
 ## stzListexuter -- regex/stzListexUter.ring (1)
 
-- `GetDependencyChain` (line 461): Raises a stack overflow today instead of returning the triggers a trigger depends on. -- every log entry lists its own trigger in dependson, so the method calls itself on that same trigger without end; confirmed with the triggers pair and t1
+- `GetDependencyChain` (line 448): Raises a stack overflow today instead of returning the triggers a trigger depends on. -- every log entry lists its own trigger in dependson, so the method calls itself on that same trigger without end; confirmed with the triggers pair and t1
 
 ## stzRegexuter -- regex/stzRegexUter.ring (1)
 
-- `GetDependencyChain` (line 410): Raises a stack overflow today instead of returning the triggers a trigger depends on. -- every log entry lists its own trigger in dependson, so the method calls itself on that same trigger without end; confirmed with the trigger num and the trigger d
+- `GetDependencyChain` (line 397): Raises a stack overflow today instead of returning the triggers a trigger depends on. -- every log entry lists its own trigger in dependson, so the method calls itself on that same trigger without end; confirmed with the trigger num and the trigger d
+
+## stzFederationAdmission -- security/stzFederationAdmission.haro (1)
+
+- `MemberEvidence` (line 253): Returns the kind of proof a member was admitted on: "declared" today, and a TEE's kind takes the same seat.
 
 ## stzOidcProvider -- security/stzOidcProvider.ring (1)
 

@@ -1,11 +1,11 @@
 {
- "count": 26,
+ "count": 27,
  "defects": [
   {
    "class": "stzEngineTimeline",
-   "file": "common/stzEngineTimeline.ring",
+   "file": "common/stzEngineTimeline.haro",
    "method": "Duration",
-   "line": 161,
+   "line": 162,
    "symptom": "Returns 0 on every call today, whatever the events are.",
    "cause": "answered 0 for timestamps 100, 200, 300, then 1000 and 5000, then 2.5 and 9, then 1700000000 and 1700000060, sorted or not; the span between the first and the last event is not computed"
   },
@@ -45,7 +45,7 @@
    "class": "stzText",
    "file": "linguistic/stzText.ring",
    "method": "SummarizedAbstractively",
-   "line": 1317,
+   "line": 1318,
    "symptom": "Raises error R19 today when no generative model is loaded, instead of falling back to the extractive summary.",
    "cause": "Raises error R19 without a generative model (checked on three texts): the fallback calls Summary without its sentence count"
   },
@@ -125,7 +125,7 @@
    "class": "stzListexuter",
    "file": "regex/stzListexUter.ring",
    "method": "GetDependencyChain",
-   "line": 461,
+   "line": 448,
    "symptom": "Raises a stack overflow today instead of returning the triggers a trigger depends on.",
    "cause": "every log entry lists its own trigger in dependson, so the method calls itself on that same trigger without end; confirmed with the triggers pair and t1"
   },
@@ -133,9 +133,17 @@
    "class": "stzRegexuter",
    "file": "regex/stzRegexUter.ring",
    "method": "GetDependencyChain",
-   "line": 410,
+   "line": 397,
    "symptom": "Raises a stack overflow today instead of returning the triggers a trigger depends on.",
    "cause": "every log entry lists its own trigger in dependson, so the method calls itself on that same trigger without end; confirmed with the trigger num and the trigger d"
+  },
+  {
+   "class": "stzFederationAdmission",
+   "file": "security/stzFederationAdmission.haro",
+   "method": "MemberEvidence",
+   "line": 253,
+   "symptom": "Returns the kind of proof a member was admitted on: \"declared\" today, and a TEE's kind takes the same seat.",
+   "cause": ""
   },
   {
    "class": "stzOidcProvider",
