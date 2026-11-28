@@ -1,0 +1,149 @@
+# stzMultiObjectiveSolver.exportParetoFrontCSV -- the front is written as CSV through the engine file helper.
+# HR3 row 6. Run from inside test/optim on haro.exe:  STZ_ENGINE_DIR=<engine> haro stzMultiObjectiveSolver_defects_narrated.haro
+#
+# Before: a variable value, a number, was joined to a comma with + and the call raised R41 for the front
+# of every problem tried. The contract now:
+#   - one header row: Solution, the variable names, the objective expressions;
+#   - one row per solution: Sol1, Sol2, ..., the value of each variable, the value of each objective (a
+#     maximize objective is given back as it was stated, not negated);
+#   - numbers are written with 15 significant digits at most (up to 14 decimals), trailing zeros dropped, a
+#     point, whatever the decimals() setting of the process (a .haro file cannot set it, so it is not varied here);
+#   - the file is written by StzFileWrite (the engine) and replaces an existing one; the call returns the
+#     number of rows written after the header;
+#   - an empty path, a problem never solved, and a file that cannot be written each raise a named error
+#     and leave no file.
+#
+# THE FRONT IS SET BY HAND here (its attribute), not solved: on this staging engine the solver raises in
+# stzCoeffExtractor on the very first evaluation, which is a separate defect (see the HR3 report), and a
+# hand-made front is what makes every cell of the file checkable by eye.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func ErrOfExport(oS, tPath)
+	try
+		oS.exportParetoFrontCSV(tPath)
+	catch
+		return cCatchError
+	end
+	return ""
+end
+
+func ErrOfSolve(nMode)
+	oS = new stzMultiObjectiveSolver()
+	oS.addVariable("x", 0, 10)
+	oS.maximize("x")
+	try
+		oS.solve("nsga_ii")
+	catch
+		return cCatchError
+	end
+	return ""
+end
+
+func Problem
+	oS = new stzMultiObjectiveSolver()
+	oS.addVariable("x", 0, 10)
+	oS.addVariable("y", 0, 5)
+	oS.maximize("x")
+	oS.minimize("y")
+	return oS
+end
+
+func Front(xA, xB, xC, xD)
+	return [ [ [ :solution, [ [ "x", xA ], [ "y", xB ] ] ], [ :objectives, [ 0 - xA, xB ] ], [ :rank, 1 ] ],
+	         [ [ :solution, [ [ "x", xC ], [ "y", xD ] ] ], [ :objectives, [ 0 - xC, xD ] ], [ :rank, 1 ] ] ]
+end
+
+tDir = CurrentDir() + "/"
+tOut = tDir + "_hr3_front.csv"
+tNL = Char(10)
+tQ = Char(34)
+
+Scenario("a front is written: header, one row per solution, numbers as numbers")
+	oS = Problem()
+	oS.@aParetoSolutions = Front(2.5, 1, 7, 0.1)
+	oS.@cStatus = "optimal"
+	Remove(tOut)
+	nRows = oS.exportParetoFrontCSV(tOut)
+	Then("the call returns the number of rows written", nRows, 2)
+	tFile = Read(tOut)
+	Then("the file is exactly the table", tFile, "Solution,x,y,x,y" + tNL + "Sol1,2.5,1,2.5,1" + tNL + "Sol2,7,0.1,7,0.1" + tNL)
+	Then("a header row and two data rows", Len(StzSplit(tFile, tNL)) - 1, 3)
+	Then("the maximize objective is given back as stated, not negated", StzFindFirst(",-", tFile), 0)
+	Remove(tOut)
+EndScenario()
+
+Scenario("numbers: negative, large, tiny, whole, with float noise left out")
+	oS = Problem()
+	oS.@aParetoSolutions = Front(1234567.891, 0 - 3, 0.00000001, 100)
+	oS.@cStatus = "optimal"
+	Remove(tOut)
+	oS.exportParetoFrontCSV(tOut)
+	tFile = Read(tOut)
+	Then("no thousands separator, a point, a negative sign, no trailing zeros, a small number kept",
+		tFile, "Solution,x,y,x,y" + tNL + "Sol1,1234567.891,-3,1234567.891,-3" + tNL + "Sol2,0.00000001,100,0.00000001,100" + tNL)
+	Remove(tOut)
+	Then("_CsvNumber of 2.5 is 2.5 and of 7 is 7", oS._CsvNumber(2.5) + "/" + oS._CsvNumber(7), "2.5/7")
+	Then("negative zero is 0", oS._CsvNumber(0 - 0.0), "0")
+	Then("float noise is not written: 0.1 + 0.2 is 0.3", oS._CsvNumber(0.1f + 0.2f), "0.3")
+	Then("a large whole number keeps every digit", oS._CsvNumber(1000000000000), "1000000000000")
+	Then("a number with 7 integer digits keeps 8 decimals", oS._CsvNumber(1234567.12345678f), "1234567.12345678")
+	Then("1/3 is written with 14 decimals, not with the process setting", oS._CsvNumber(1.0f / 3.0f), "0.33333333333333")
+EndScenario()
+
+Scenario("names: a comma or a quote in a name is quoted, a UTF-8 name is written byte for byte")
+	oS = new stzMultiObjectiveSolver()
+	oS.addVariable("température", 0, 10)
+	oS.addVariable("קוד", 0, 10)
+	oS.maximize("température")
+	oS.minimize("קוד")
+	oS.@aParetoSolutions = [ [ [ :solution, [ [ "température", 4 ], [ "קוד", 6 ] ] ], [ :objectives, [ -4, 6 ] ], [ :rank, 1 ] ] ]
+	oS.@cStatus = "optimal"
+	Remove(tOut)
+	oS.exportParetoFrontCSV(tOut)
+	tFile = Read(tOut)
+	Then("UTF-8 names and values", tFile, "Solution,température,קוד,température,קוד" + tNL + "Sol1,4,6,4,6" + tNL)
+	Then("...and the byte length is exact", Len(tFile), Len("Solution,température,קוד,température,קוד" + tNL + "Sol1,4,6,4,6" + tNL))
+	Remove(tOut)
+	Then("a plain name stays bare", oS._CsvField("x"), "x")
+	Then("a name with a comma is quoted", oS._CsvField("max(x,y)"), tQ + "max(x,y)" + tQ)
+	Then("a name with a quote is quoted and the quote doubled", oS._CsvField("say " + tQ + "hi" + tQ), tQ + "say " + tQ + tQ + "hi" + tQ + tQ + tQ)
+EndScenario()
+
+Scenario("an existing file is replaced, and an empty front is a header alone")
+	oS = Problem()
+	oS.@aParetoSolutions = Front(2.5, 1, 7, 0.1)
+	oS.@cStatus = "optimal"
+	Remove(tOut)
+	oS.exportParetoFrontCSV(tOut)
+	oS.@aParetoSolutions = [ ]
+	Then("a solved problem with an empty front writes 0 rows", oS.exportParetoFrontCSV(tOut), 0)
+	Then("...and the file is the header alone, the earlier rows gone", Read(tOut), "Solution,x,y,x,y" + tNL)
+	Remove(tOut)
+EndScenario()
+
+Scenario("what is refused, by name, and no file is left")
+	oS = Problem()
+	Then("a problem never solved", StzFindFirst("there is no front to write, call solve first.", ErrOfExport(oS, tOut)) > 0, true)
+	Then("...writes no file", FExists(tOut), false)
+	oS.@aParetoSolutions = Front(2.5, 1, 7, 0.1)
+	oS.@cStatus = "optimal"
+	Then("an empty path", StzFindFirst("give the path of the file to write.", ErrOfExport(oS, "")) > 0, true)
+	Then("a path of spaces", StzFindFirst("give the path of the file to write.", ErrOfExport(oS, "   ")) > 0, true)
+	Then("a folder that does not exist: the write fails by name", StzFindFirst("could not write", ErrOfExport(oS, tDir + "no_such_folder_hr3/front.csv")) > 0, true)
+	Then("...and no file appeared", FExists(tDir + "no_such_folder_hr3/front.csv"), false)
+	Then("the empty problem is refused as unsolved", StzFindFirst("call solve first", ErrOfExport(new stzMultiObjectiveSolver(), tOut)) > 0, true)
+EndScenario()
+
+Scenario("the neighbours are unchanged")
+	oS = Problem()
+	Then("paretoSolutions before any front", Len(oS.paretoSolutions()), 0)
+	Then("status before any solve", oS.status(), "")
+	Then("VariableNames", Len(oS.VariableNames()), 2)
+	oS.@aParetoSolutions = Front(2.5, 1, 7, 0.1)
+	Then("paretoSolutions after a front is set", Len(oS.paretoSolutions()), 2)
+	Then("a solve still refuses a problem with one objective by name", StzFindFirst("Use stzLinearSolver", ErrOfSolve(1)) > 0, true)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

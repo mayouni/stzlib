@@ -13,9 +13,9 @@
 # bounds the secondary objectives and solves for the first. The search is deterministic: the same
 # seed gives the same front, and SetSeed changes it. NSGA-II refuses a problem that has constraints,
 # and the epsilon-constraint method is only a rough tool today: its greedy sub-solver reads a lower
-# bound as an upper bound, so the front repeats the same few points. exportParetoFrontCSV raises
-# R41. Objective values of a maximize goal are stored negated, so smaller is always better inside
-# the individuals.
+# bound as an upper bound, so the front repeats the same few points. exportParetoFrontCSV writes
+# the front to a CSV file. Objective values of a maximize goal are stored negated, so smaller is
+# always better inside the individuals.
 #
 #   receiver   o1 = new stzMultiObjectiveSolver()
 #   example    o1.addVariable("x", 0, 10)
@@ -1143,50 +1143,106 @@ class stzMultiObjectiveSolver from stzObject
             ok
         ok
 
-    # Raises error R41 today instead of writing the front to a file, one row per solution.
+    # Writes the front of the last solve to a file as CSV, one row per solution, and returns the number of rows written.
     #
-    #   cFileName   the path of the file to write
-    #   returns     nothing; raises R41 Invalid numeric string
-    #   warning     a variable value, a number, is joined to a comma with + and Ring cannot add a
-    #               number to a text; it raises for the front of every problem tried (two problems,
-    #               epsilon-constraint method)
+    #   cFileName   the path of the file to write; an existing file is replaced
+    #   returns     the number of solutions written, that is the number of rows after the header
+    #   note        the header holds Solution, the variable names and the objective expressions;
+    #               a row holds Sol1, Sol2 and so on, the value of each variable and the value
+    #               of each objective, a maximize objective given back as it was stated; numbers
+    #               are written with 15 significant digits at most, up to 14 decimals, the zeros at
+    #               the end dropped, a point and no thousands separator, whatever the decimals
+    #               setting of the process; a name that holds a comma or a quote is quoted
+    #   warning     an empty path, a problem that was not solved and a file that cannot be written
+    #               each raise an error that names the cause
     #   see         paretoSolutions, show
     def exportParetoFrontCSV(cFileName)
-        _oFile_ = new stzFile(cFileName)
-        _cContent_ = "Solution,"
-        
+        if NOT isString(cFileName) or ring_trim(cFileName) = ""
+            stzRaise("stzMultiObjectiveSolver.exportParetoFrontCSV: give the path of the file to write.")
+        ok
+        if @cStatus = ""
+            stzRaise("stzMultiObjectiveSolver.exportParetoFrontCSV: there is no front to write, call solve first.")
+        ok
+
+        _cContent_ = "Solution"
+
         # Headers for variables
         _nVarLen_ = len(@aVariables)
         for i = 1 to _nVarLen_
-            _cContent_ += @aVariables[i][:name] + ","
+            _cContent_ += "," + This._CsvField(@aVariables[i][:name])
         next
-        
+
         # Headers for objectives
         _nObjLen_ = len(@aObjectives)
         for i = 1 to _nObjLen_
-            _cContent_ += @aObjectives[i][:expression] + ","
+            _cContent_ += "," + This._CsvField(@aObjectives[i][:expression])
         next
         _cContent_ += char(10)
-        
+
         # Data rows
         _nParetoLen_ = len(@aParetoSolutions)
         for i = 1 to _nParetoLen_
-            _cContent_ += "Sol" + i + ","
-            
+            _cContent_ += "Sol" + i
+
             # Variable values
             _nSolLen_ = len(@aParetoSolutions[i][:solution])
             for j = 1 to _nSolLen_
-                _cContent_ += @aParetoSolutions[i][:solution][j][2] + ","
+                _cContent_ += "," + This._CsvNumber(@aParetoSolutions[i][:solution][j][2])
             next
-            
+
             # Objective values
             _nObjLen_ = len(@aParetoSolutions[i][:objectives])
             for j = 1 to _nObjLen_
                 _nValue_ = @aParetoSolutions[i][:objectives][j]
                 if @aObjectives[j][:type] = "maximize" _nValue_ = -_nValue_ ok
-                _cContent_ += _nValue_ + ","
+                _cContent_ += "," + This._CsvNumber(_nValue_)
             next
             _cContent_ += char(10)
         next
-        
-        _oFile_.write(_cContent_)
+
+        if StzFileWrite(cFileName, _cContent_) != 1
+            stzRaise("stzMultiObjectiveSolver.exportParetoFrontCSV: could not write '" + cFileName + "'.")
+        ok
+        return _nParetoLen_
+
+    def _CsvField(pcText)
+        _c_ = "" + pcText
+        if StzFindFirst(",", _c_) > 0 or StzFindFirst('"', _c_) > 0 or StzFindFirst(char(10), _c_) > 0
+            return '"' + StzReplace(_c_, '"', '""') + '"'
+        ok
+        return _c_
+
+    def _CsvNumber(pn)
+        if NOT isNumber(pn)
+            return This._CsvField(pn)
+        ok
+        # the digits a number is written with follow the process-wide decimals() setting, which
+        # a caller may have changed; read it, write with as many decimals as keep 15 significant
+        # digits (at most 14), give it back, then drop the zeros at the end so 2.5 reads 2.5 and
+        # 7 reads 7
+        _nAbs_ = fabs(pn)
+        _nInt_ = 1
+        while _nAbs_ >= 10
+            _nAbs_ = _nAbs_ / 10
+            _nInt_++
+        end
+        _nDec_ = 15 - _nInt_
+        if _nDec_ < 0  _nDec_ = 0  ok
+        if _nDec_ > 14  _nDec_ = 14  ok
+        _cP_ = "" + (1 / 3)
+        _nDot_ = StzFindFirst(".", _cP_)
+        _nOld_ = 0
+        if _nDot_ > 0  _nOld_ = len(_cP_) - _nDot_  ok
+        decimals(_nDec_)
+        _c_ = "" + pn
+        decimals(_nOld_)
+        if StzFindFirst(".", _c_) > 0
+            while StzRight(_c_, 1) = "0"
+                _c_ = StzStringSection(_c_, 1, len(_c_) - 1)
+            end
+            if StzRight(_c_, 1) = "."
+                _c_ = StzStringSection(_c_, 1, len(_c_) - 1)
+            ok
+        ok
+        if _c_ = "-0"  _c_ = "0"  ok
+        return _c_
