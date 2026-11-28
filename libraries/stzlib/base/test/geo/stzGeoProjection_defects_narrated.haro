@@ -1,0 +1,81 @@
+# stzGeoProjection.Caption -- a south parallel is written with S, the way a north one is written with N.
+# HR3 row 1. Run from inside test/geo on haro.exe:  STZ_ENGINE_DIR=<engine> haro stzGeoProjection_defects_narrated.haro
+#
+# The caption of a conic named its two standard parallels with a fixed N, so 22.78 degrees south read
+# -22.78N. The contract now: a parallel south of the equator prints with S and its absolute value, a
+# north one with N, the equator as 0N. The rotation text keeps its signs (a yaw, a pitch and a roll are
+# angles, not places) and there is no longitude in a caption, so there is no E or W to write.
+#
+# Every positive has a negative sibling: the north case reads as before, a non-conic names no
+# parallel, the rotation text is unchanged, and the call changes nothing in the projection.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func ConicCaption(tKind, vPar, vRot)
+	oP = new stzGeoProjection(tKind)
+	oP.Parallels(vPar)
+	if Len(vRot) = 3
+		oP.Rotate(vRot)
+	end
+	return oP.Caption()
+end
+
+Scenario("a south parallel prints with S and its absolute value")
+	Then("22.78 south and 40 south", ConicCaption("ConicEqualArea", [ -22.78, -40 ], []), "ConicEqualArea (22.78S, 40S)")
+	Then("one south and one north", ConicCaption("ConicEqualArea", [ -10, 20 ], []), "ConicEqualArea (10S, 20N)")
+	Then("a parallel under one degree", ConicCaption("ConicEqualArea", [ -0.5, 0.25 ], []), "ConicEqualArea (0.5S, 0.25N)")
+	Then("the sign is gone from the text", StzFindFirst("-", ConicCaption("ConicEqualArea", [ -22.78, -40 ], [])), 0)
+EndScenario()
+
+Scenario("a north parallel and the equator read as they did")
+	Then("13.67 and 21.56 north", ConicCaption("ConicEqualArea", [ 13.67, 21.56 ], []), "ConicEqualArea (13.67N, 21.56N)")
+	Then("the default 30 and 30", ConicCaption("ConicEqualArea", [ 30, 30 ], []), "ConicEqualArea (30N, 30N)")
+	Then("the equator is 0N, never 0S", ConicCaption("ConicEqualArea", [ 0, 0 ], []), "ConicEqualArea (0N, 0N)")
+EndScenario()
+
+Scenario("every conic of the engine writes its south parallels with S")
+	vKinds = StzGeoProjectionKinds()
+	nKinds = Len(vKinds)
+	nConic = 0
+	nGood = 0
+	for nK = 1 to nKinds
+		oP = new stzGeoProjection(vKinds[nK])
+		if oP.IsConic()
+			nConic++
+			oP.Parallels([ -33, -45 ])
+			if oP.Caption() = (vKinds[nK] + " (33S, 45S)")
+				nGood++
+			end
+		end
+	end
+	Then("the engine has more than one conic", nConic > 1, true)
+	Then("every one of them writes (33S, 45S)", nGood, nConic)
+EndScenario()
+
+Scenario("the rotation text keeps its signs, and a non-conic names no parallel")
+	Then("a yaw of -8.08 after the parallels", ConicCaption("ConicEqualArea", [ 13.67, 21.56 ], [ -8.08, 0, 0 ]),
+		"ConicEqualArea (13.67N, 21.56N) rotated -8.08, 0, 0")
+	Then("south parallels and a rotation together", ConicCaption("ConicEqualArea", [ -22.78, -40 ], [ 8, -3, 20 ]),
+		"ConicEqualArea (22.78S, 40S) rotated 8, -3, 20")
+	oM = new stzGeoProjection("Mercator")
+	oM.Parallels([ -22.78, -40 ])
+	Then("Mercator writes its name only, parallels set or not", oM.Caption(), "Mercator")
+	oM.Rotate([ -200, 0, 0 ])
+	Then("...and its rotation as given", oM.Caption(), "Mercator rotated -200, 0, 0")
+EndScenario()
+
+Scenario("the call changes nothing in the projection")
+	oC = new stzGeoProjection("ConicEqualArea")
+	oC.Parallels([ -22.78, -40 ])
+	oC.Rotate([ -8, 2, 0 ])
+	vBefore = oC.Params()
+	tOne = oC.Caption()
+	tTwo = oC.Caption()
+	Then("two calls agree", tOne, tTwo)
+	Then("the eleven numbers are the same after it", @@(oC.Params()), @@(vBefore))
+	Then("the parallels are still negative numbers", (vBefore[5] < 0) and (vBefore[6] < 0), true)
+	Then("the name is unchanged", oC.Name(), "ConicEqualArea")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
