@@ -20,9 +20,9 @@ $nFail = 0
 
 Scenario("1. the library's own agent files gain no finding")
 vFiles = [
-    "../agentic/agents/kitchen-bot.pia",
-    "../agentic/agents/summarizer.pia",
-    "../agentic/agents/badverb.pia",
+    "../agentic/agents/kitchen-bot.zpia",
+    "../agentic/agents/summarizer.zpia",
+    "../agentic/agents/badverb.zpia",
     "../../education/program/courses/governed-agents/exercises/gov-01/right/01-stock-watcher.pia",
     "../../education/program/courses/governed-agents/exercises/gov-01/wrong/01-says-nothing-of-its-reach.pia",
     "../../education/program/courses/governed-agents/exercises/gov-01/wrong/02-cannot-be-undone-cleanly.pia",

@@ -7,8 +7,8 @@
 
 	    <host root>/
 	      agents/
-	        kitchen-bot.pia      a declaration (stzAgentDeclaration)
-	        summarizer.pia       a proposer
+	        kitchen-bot.zpia     a declaration (stzAgentDeclaration)
+	        summarizer.zpia      a proposer
 	        watcher.ring         a Ring-defined agent
 
 	    oFolder = StzAgentFolderQ("agents")
@@ -16,7 +16,7 @@
 	    oFolder.MountOn(oHost)        # supervised on its declared schedule
 	    oHost.RunFor(200)
 
-	TWO NOTATIONS, ONE SET OF GATES. A `.pia` file is judged by
+	TWO NOTATIONS, ONE SET OF GATES. A `.zpia` file is judged by
 	stzAgentDeclaration. A `.ring` file must define a function named after
 	itself -- `watcher.ring` defines `func watcherAgent()` -- returning an
 	agent object, and it passes THE SAME gates: it is refused unless it
@@ -24,7 +24,7 @@
 	"Ring for the rest" does not mean "Ring escapes the rules"; it means
 	the rest is written in Ring and judged identically.
 
-	AND ONE ASYMMETRY, STATED RATHER THAN GLOSSED: a .pia file is DATA, so
+	AND ONE ASYMMETRY, STATED RATHER THAN GLOSSED: a .zpia file is DATA, so
 	the folder reads it. A .ring file is a PROGRAM, and the folder does
 	NOT execute it -- the app carries `load "agents/watcher.ring"` and the
 	folder discovers, gates, mounts and supervises what that defines. The
@@ -66,7 +66,7 @@ func _StzAgentFolderEntryName(pcBase)
 
 # Reads a folder of agent files, gates each one, and mounts the accepted agents on a host so that dropping a file in the folder deploys it.
 #
-# A .pia file is data: it is judged by stzAgentDeclaration and turned into an agent. A .ring file is
+# A .zpia file is data: it is judged by stzAgentDeclaration and turned into an agent. A .ring file is
 # a program: the folder does not execute it, the application loads it, and the folder finds its
 # <name>Agent() function and holds the object to the same four gates (it must answer Name_, Cycle,
 # CoverageStatement and ReversibilityClass). A bad file does not stop the others: it is refused,
@@ -94,7 +94,7 @@ class stzAgentFolder from stzObject
 
 	# Builds a folder reader on a path; nothing is read until ReadAgents is called.
 	#
-	#   pcPath     the folder that holds the agent files (.pia declarations and .ring agents)
+	#   pcPath     the folder that holds the agent files (.zpia declarations and .ring agents)
 	#   returns    nothing; the object is built
 	#   see        ReadAgents, Path
 	def init(pcPath)
@@ -114,7 +114,7 @@ class stzAgentFolder from stzObject
 	def Why()
 		return @cWhy
 
-	# Reads and gates every .pia and .ring file of the folder, and returns how many were accepted; the rest go to Refusals.
+	# Reads and gates every .zpia and .ring file of the folder, and returns how many were accepted; the rest go to Refusals.
 	#
 	#   returns    a number, the agents accepted; 0 when the folder does not exist, with the cause
 	#              in Why
@@ -330,7 +330,7 @@ class stzAgentFolder from stzObject
 	# Reads the folder again whole and returns what moved since the previous read, so a host can mount what arrived and retire what left.
 	#
 	#   returns    a list [ :added, :changed, :removed ], as Changes answered before the read
-	#   note       a changed .pia file is re-read
+	#   note       a changed .zpia file is re-read
 	#   warning    a changed .ring file is not re-evaluated, because Ring cannot unload a function:
 	#              the old code keeps running and a ring-agent-restart refusal names the file
 	#   see        Changes, MountOn
@@ -353,7 +353,7 @@ class stzAgentFolder from stzObject
 				:message = "this Ring agent file changed on disk and the " +
 					"RUNNING CODE IS STILL THE OLD ONE. Ring cannot unload a " +
 					"function, so a rescan cannot pick the change up -- " +
-					"restart the process. A .pia declaration would have been " +
+					"restart the process. A .zpia declaration would have been " +
 					"re-read here." ]
 		next
 		return _a_
@@ -386,6 +386,8 @@ class stzAgentFolder from stzObject
 
 	#-- the private half -------------------------------------------------
 
+	# An agent declaration is a .zpia file (AICHA-EXT-01, 2026-11-28). The earlier extension, .pia, is read the
+	# same way until no tracked .pia file remains in the estate's repositories.
 	def _AgentFiles()
 		_ac_ = StzListFiles(@cPath)
 		_aOut_ = []
@@ -393,7 +395,7 @@ class stzAgentFolder from stzObject
 		for _i_ = 1 to _n_
 			_f_ = "" + _ac_[_i_]
 			_cE_ = StzLower(This._ExtensionOf(_f_))
-			if _cE_ = "pia" or _cE_ = "ring"
+			if _cE_ = "zpia" or _cE_ = "pia" or _cE_ = "ring"
 				_aOut_ + _f_
 			ok
 		next
@@ -468,7 +470,7 @@ class stzAgentFolder from stzObject
 		#     oFolder = StzAgentFolderQ("agents")
 		#     oFolder.ReadAgents()           # finds it, gates it, mounts it
 		#
-		# The .pia notation is the drop-in one, because it is DATA. A .ring
+		# The .zpia notation is the drop-in one, because it is DATA. A .ring
 		# agent is discovered, judged and supervised by the same folder
 		# under the same gates -- it just is not executed by it. That also
 		# means reading a folder never runs anything, which is a better
@@ -509,7 +511,7 @@ class stzAgentFolder from stzObject
 				:subject = "ring-agent", :where = pcFile, :severity = :error,
 				:message = "this agent does not answer " +
 					StzJoinWith(_aBad_, ", ") + ". A Ring-defined agent passes " +
-					"the SAME gates a .pia declaration passes -- writing it in " +
+					"the SAME gates a .zpia declaration passes -- writing it in " +
 					"Ring is a change of notation, not an exemption." ] ])
 			return
 		ok

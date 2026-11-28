@@ -73,6 +73,7 @@
   [OK] a new file is noticed
   [OK] ...and reported as ADDED
   [OK] ...and the host now supervises it
+  [OK] ...a file with the earlier extension, .pia, is read like a .zpia one
   [OK] ...alongside the ones it already had
   [OK] ...and it really ticks
   [OK] a changed file is reported as CHANGED
@@ -103,5 +104,5 @@
   [OK] the version is a gate: the build writes v3 (pia 3, the target) and still reads v1
 
 ==========================================
-TOTAL: 88 assertions, 88 pass, 0 fail
+TOTAL: 89 assertions, 89 pass, 0 fail
 ==========================================
