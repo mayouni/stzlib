@@ -29,8 +29,8 @@ acDeclared = oP.Courses()
 acOnDisk = StzEngineDirListDirs(cProg + "/courses")
 ? "    declared: " + @@(acDeclared)
 ? "    on disk:  " + @@(acOnDisk)
-Then("at least the three courses of the first slices are declared", StzFindFirst("elementary-introduction", acDeclared) > 0 and
-	StzFindFirst("zindara-missions", acDeclared) > 0 and StzFindFirst("governed-agents", acDeclared) > 0, 1)
+Then("the elementary course and the two courses written after it are declared", StzFindFirst("elementary-introduction", acDeclared) > 0 and
+	StzFindFirst("governed-agents", acDeclared) > 0 and StzFindFirst("math", acDeclared) > 0, 1)
 acNoFolder = []
 for i = 1 to len(acDeclared)
 	if StzFindFirst(acDeclared[i], acOnDisk) = 0

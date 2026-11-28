@@ -33,10 +33,10 @@ for nRun = 1 to 2
 	Then("the demo process exited cleanly", aR[2], 0)
 	Then("all eight scenes were shown", len(StzFind("=== Minute ", aR[1])), 8)
 	Then("no claim was left unproved", len(StzFind("NOT PROVED", aR[1])), 0)
-	Then("the closing count proves every claim", StzFindFirst("DEMO: 20 proved, 0 not proved", aR[1]) > 0, 1)
+	Then("the closing count proves every claim", StzFindFirst("DEMO: 19 proved, 0 not proved", aR[1]) > 0, 1)
 	Then("the reader page exists", fexists(cWs + "/elementary-introduction.html"), 1)
 	Then("the learners' progress exists as plain text",
-		fexists(cWs + "/learners/amina/progress.zknw") and fexists(cWs + "/learners/zara/progress.zknw"), 1)
+		fexists(cWs + "/learners/amina/progress.zknw"), 1)
 	Then("the institution's folder was copied whole",
 		fexists(cWs + "/institution/program/program.zknw") and
 		fexists(cWs + "/institution/overlays/bank/worlds/workplace.zknw"), 1)

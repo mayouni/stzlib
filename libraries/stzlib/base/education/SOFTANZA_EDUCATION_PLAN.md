@@ -139,7 +139,7 @@ from a clean workspace (17 of 17) and asserts the two transcripts are identical 
 one clock reading in a learner's progress file. One run takes 35–40 s; the guard takes about 75 s and is
 E2's gate, run once per change to the demo. The presenter's guide is `demo/DEMO.md`.
 
-**What E2 added to the program:** two more courses, so scene 7 is real. `zindara-missions` holds a child's
+**What E2 added to the program** (the children's course it names was removed in E11b): two more courses, so scene 7 is real. `zindara-missions` holds a child's
 mission (Amina's customers, answerable in Hausa) and `governed-agents` holds a professional's exercise
 whose submission is a `.pia` declaration judged by the library's own court. That needed one new exercise
 form: a **harness** exercise, where `check.ring` names what the court runs on `%SUBMISSION%` and the
@@ -161,7 +161,7 @@ E3 ships in slices, each with its own gate:
 | **E3b** | Chapters 2–6, the Formulate and Express families, each in four languages with one exercise proved by wrong and right answers, and `course_narrated.ring`, the gate over every shipped chapter | **DONE 2026-09-24**, 90 of 90 |
 | **E3c** | Chapters 7–11, Patterns and See (conditions as data, patterns in text, in lists and numbers, tables, drawn answers), each in four languages with proved exercises; a chapter menu in the reader | **DONE 2026-09-24** |
 | **E3d** | Chapters 12–15, Know, Govern and Craft (teach a world, the gap question, an agent that cannot hurt, write a narration), each in four languages with proved exercises; all fifteen chapters now ship | **DONE 2026-09-24** |
-| **E3e** | The missions of Zindara Village (3 missions × 3 steps, each a checked exercise, one answerable in Hausa) and the five level projects, each with a `guard.ring` proved against wrong and right sample folders; a learner earns a level only when every exercise of its chapters and its project have passed with matching evidence | **DONE 2026-09-24**, missions 32/32 · levels 35/35 |
+| **E3e** | The missions of Zindara Village (removed in E11b) (3 missions × 3 steps, each a checked exercise, one answerable in Hausa) and the five level projects, each with a `guard.ring` proved against wrong and right sample folders; a learner earns a level only when every exercise of its chapters and its project have passed with matching evidence | **DONE 2026-09-24**, missions 32/32 · levels 35/35 |
 
 **What E3a settled.** The curriculum is the PLAN and `course.zknw` is what SHIPS; the spine guard prints
 the planned chapters not yet written by name (14 of 15) and never counts them as shipped. A skill's text
@@ -512,7 +512,7 @@ What changed, row by row:
   the raw bytes, holds while its file is byte for byte the same; it is never widened.
 - **EDU-ARGS-01, answered.** `learn ask <exercise> --file <path>` reads the question from a UTF-8 file, so a
   learner asks in Arabic or Hausa (a Windows command line carries only ASCII safely). Ids stay ASCII.
-- **EDU-VILLAGE-NAME-01, done.** The village is *Zindara Village* in the eleven task sentences that said
+- **EDU-VILLAGE-NAME-01, done, then reversed the same evening (E11b: the village was removed).** The village is *Zindara Village* in the eleven task sentences that said
   "Zindara" alone (the twelfth, in Arabic, already read قرية زِندارا), in the missions guard, and in the
   charter and the plan. The course has a display name per language (`course.<lang>.md`,
   `stzCourse.DisplayName`). The name travels untranslated in English, French and Hausa, as the Principal
@@ -526,7 +526,7 @@ What changed, row by row:
 - **EDU-EXPORTS-01, decided**: `<learner>/record/`. **EDU-SITE-OVERSTATE-LIB-01, done** in the charter's
   section 0.8. **ZINDARA-PROTEGE-01, accepted** as E12.
 - **Commands name the runtime a person starts**: the four tools' usage and the three guides say `haro`.
-- **The first guard written in Haro**: `zindara_narrated.haro`, 36 assertions, about 7 s, each positive with
+- **The first guard written in Haro**: `zindara_narrated.haro`, 36 assertions (28 after E11b), about 7 s, each positive with
   a negative sibling. It loads the narration that Testoor's Haro guards share.
 
 **Three things found on the way.**
@@ -550,8 +550,43 @@ lessons court.
 
 **Not claimed.** That a fresh checkout on Linux behaves the same; that the engine build used here
 (`stzlib 5bb8697d2, C:/haro-engine`) equals `main`'s engine source (eight engine files changed since it was built; none is
-loaded by this module); that a native reader has read "Zindara Village" in any language; that the display
+loaded by this module); that a native reader has read "Zindara Village" in any language (moot after E11b); that the display
 name of a course is a unit of the review coverage (it is not yet).
+
+### E11b · The village leaves the program
+
+The author asked, on the evening E11 shipped, why a village named Zindara sat beside the offering named Zindara: "Zindara
+Village confuses me ... I think it should be removed from Softanza", adding that if testing needs a simulated world it
+should belong to Testoor. The answer, from the files before anything was touched, and the word that followed ("remove"):
+
+- **The village was a children's learning game, not a test tool.** Its source is Zin's `zinaland-game.html`, titled
+  "ZinLand Junior -- Learn to Speak the Language of the World", "a village that runs on declarations"; its only mentions of
+  simulation are its own prototype mocks (a fake download, a fake project scanner). Zin's `DEFINE SIMULATION_TEST` (a
+  seed and timed faults) is a different construct, and Testoor's plan already adopts its vocabulary.
+- **Testoor is not its home.** Testoor reads every test as a tour, runs them from one runner, and controls the clock and
+  the seed. A simulated world for testing programs already exists as the service ports and sandboxes under `base/service/`
+  and Testoor's clock, seed and declared faults; a visual game of it would be a face over those, never a village.
+
+**Status: DONE, 2026-11-28.** What was removed and what changed:
+
+- **The course** `program/courses/zindara-missions/` (9 exercises, 95 files) and its manifest line; the program declares
+  four courses. **The guard** `missions_narrated.ring` (32 assertions). **`stzCourse.DisplayName`**, which existed only for
+  the village, and the four `course.<lang>.md` files. `zindara_narrated.haro` loses its fourth scenario (36 to 28).
+- **The demo's seventh scene keeps its governance half** (a bank analyst's agent, refused until it states what it covers)
+  and loses the child's Hausa mission: 19 claims proved, not 20; the script's row reads "Governance".
+- **Skill ex-02, "ask before acting", lost its only foundation evidence**, and the spine says so: 24 skills backed, 1
+  named and not written (`elementary-introduction/ex-01-02`). Mission 1 only counted distinct customers, so it was a
+  loose proof of that skill in any case. Writing ex-01-02 would add an exercise to chapter 1 and so change what level s0
+  asks (the desk guard states it), which is a decision for a later slice, not a side effect of a removal.
+- **Files in the retired syntax**: 422 under `base/education` (467 before), 386 samples and promises (431).
+
+**What it cost, said plainly.** There is no track for children under 12 (ratified as D3, ages 8 to 11). The protégé (E12)
+does not need the village: it starts in the cooperative world. Other desks' text still names it, and each owns its own
+edit: the site's education pages, Zindara's request `ZINDARA-PROTEGE-01` ("Zindara Village first") and its sweep net,
+and the documentation system's generated `reference.json`, which regenerates from the doc blocks on its next export.
+
+**Not claimed.** That the children's track is not wanted: it was removed because of the name and its Zin lineage, and a
+new course in a world that is not a Zin game could carry it. Git history holds the course at `8f67cdc9c`.
 
 ## D. The demo script, 15 minutes
 
@@ -563,7 +598,7 @@ name of a course is a unit of the review coverage (it is not yet).
 | 6–8 | **Nothing is faked.** A wrong answer fails, and the right one passes. | the checker, in a fresh process |
 | 8–10 | **A tutor that asks.** A vague question gets a question back, and "just tell me the answer" does not work. | the tutor scenes |
 | 10–12 | **Safe AI.** A student's agent tries to delete the folder. It proposes, the gate refuses, and the plan shows exactly what it would have done. | `GiveWorkbench`, `stzAgentGraph.IsSound` |
-| 12–14 | **All levels.** A child's mission in Zindara Village and a professional's governance exercise run on the same engine. | two guards, one runtime |
+| 12–14 | **Governance.** A bank analyst's agent is declared, and the court refuses it until it states what it covers. (The child's mission that shared this scene was removed in E11b.) | one guard, one runtime |
 | 14–15 | **They own everything.** `git diff` on a learner's `progress.zknw`. | plain text |
 
 ## E. Requests to other planes (routed through Central)

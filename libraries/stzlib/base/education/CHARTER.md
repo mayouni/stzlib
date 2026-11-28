@@ -5,7 +5,7 @@
 > `base/education/` · plane `stzlib-education` · task `COMPASS-CT-LEARNING-01`
 > Status: **the mission was rewritten on 2026-11-28 (section 0): this module is the engine of Zindara, and it
 > runs on Haro.** Before that: **E0 RATIFIED by the author on 2026-09-23, as proposed (D1–D5 accepted). E1a, E2, E3 (a–e)
-> and E4 shipped by 2026-09-24**: fifteen chapters in four languages, the nine missions of Zindara Village, five level
+> and E4 shipped by 2026-09-24**: fifteen chapters in four languages, nine children's missions (removed on 2026-11-28, E11b), five level
 > projects with guards, the institution kit (overlay guide and court, two reference overlays, cohorts with
 > narrated reports), E5 (the tutor's rule 2, tested against the course: ahead is named, behind is
 > recalled, only the current chapter is explained), E6 (three teaching worlds a learner can choose:
@@ -49,17 +49,21 @@
    engine's public calls and its court agrees with this one on 196 of 199 cells, disagreeing on none; the
    documentation system documented the twelve classes (216 roots pass its gate).
 
-### 0.2 Three names, never mixed
+### 0.2 Two names, never mixed
 
 | name | means | where it is written |
 |---|---|---|
 | **Zindara** | the offering: everything a person meets when they learn or teach Softanza | the Zindara charter; the site |
-| **Zindara Village** | the village of the nine children's missions (Arabic: قرية زِندارا) | the course's `course.<lang>.md`, its tasks |
 | **the engine** (Zindara's engine) | this module: `base/education/`, its guards, its desk commands | here |
 
-The folder `base/education/`, the class names and the course slug `zindara-missions` are **keys**, not display
-names, and they stay as they are: a program record, a skill record, two class files and three guards read them.
-"Zindara" alone never names the village in a text a reader sees; the guard `zindara_narrated.haro` holds that at 0.
+The folder `base/education/` and the class names are **keys**, not display names, and they stay as they are.
+
+**There is no village.** Until 2026-11-28 the program held a third thing beside these two: *Zindara Village*, nine
+children's missions for ages 8 to 11, set in a village that came from Zin's children's game (ZinLand Junior, a
+learning game about declarations, not a test tool). The author removed it the same day ("remove") because a second
+thing carrying Zindara's name beside the offering confused: in Softanza, **Zindara means the education offering and
+nothing else.** The game stays in Zin's own repository. The program's git history holds the whole course (95 files, the
+tree at `8f67cdc9c`). What the removal cost is in section 0.8.
 
 ### 0.3 Two desks, and the line between them
 
@@ -94,8 +98,9 @@ syntax, from the first cell to the last project.
 
 | rung | what | serves | stage |
 |---|---|---|---|
-| **E11** | the engine wakes on Haro under Zindara's name: Fifteen guards, 752 assertions, all green on haro.exe, 498 s in all; the library's own folder found apart from the engine; evidence free of line endings; a question read from a file; the village named in full | Campus, Studio | **built** 2026-11-28 |
-| **E12** | **the protégé**: an exercise in which the learner teaches a young Aïcha (a knowledge base that starts empty, or holds one planted misconception, and its domain language model), judged by which of the designer's questions it can then answer; Zindara Village first, in four languages. Born in Haro: its samples and its guard are `.haro` | the Principal's ruling of 2026-11-13; Campus | **designed** (request `ZINDARA-PROTEGE-01`) |
+| **E11** | the engine wakes on Haro under Zindara's name: Fifteen guards, 752 assertions, all green on haro.exe, 498 s in all; the library's own folder found apart from the engine; evidence free of line endings; a question read from a file | Campus, Studio | **built** 2026-11-28 |
+| **E11b** | **the village leaves**: the course `zindara-missions` (9 exercises, 95 files), its guard, its demo scene's child half, and the display-name code that existed only for it; the program declares four courses | the author's word, 2026-11-28 | **built** 2026-11-28 |
+| **E12** | **the protégé**: an exercise in which the learner teaches a young Aïcha (a knowledge base that starts empty, or holds one planted misconception, and its domain language model), judged by which of the designer's questions it can then answer; the cooperative world first, in four languages. Born in Haro: its samples and its guard are `.haro` | the Principal's ruling of 2026-11-13; Campus | **designed** (request `ZINDARA-PROTEGE-01`) |
 | **E13** | **the desk in Haro**: `learn`, `build_reader`, `overlay_check`, `review_sheet` and a `cohort` command as `.haro` programs; a `warm` verb that builds the library image when it is stale | Campus, Studio | **designed**; a cohort prototype is built in Zindara's repository |
 | **E14** | **the course speaks Haro**: every cell, sample, promise and project guard of this plane's three courses in Haro's spelling; the runner starts `.haro` programs; chapters fence their cells as Haro | every learner; the no-Ring ruling | **designed**; counted in 0.6 |
 | **E15** | **the classes in Haro**: the eleven class and function files and the guards, at the module's turn in the library's bottom-up order | the no-Ring ruling | **designed** |
@@ -108,7 +113,7 @@ What is still written in the retired syntax under `base/education/`, counted on 
 
 | what | files | whose |
 |---|---|---|
-| exercise samples (200 wrong, 156 right) and 75 promise files | 431 | this plane 164 (elementary 117, Zindara Village 45, governed agents 2); mathematics 76; the GPU desk 177; overlays 15 |
+| exercise samples (182 wrong, 138 right) and 66 promise files | 386 | this plane 119 (elementary 117, governed agents 2); mathematics 76; the GPU desk 177; overlays 15 |
 | project guards, promises and sample folders | 19 | this plane |
 | class and function files | 11 | this plane |
 | desk tools | 4 | this plane |
@@ -141,8 +146,6 @@ The courses `math` and `kernel-puzzles` are their owners' to move; this plane gi
   **Ids stay ASCII**: a learner's and a cohort's id is a folder name and a node of a `.zknw` file, so it is made of
   the letters a to z, digits and the hyphen. A name in any script is a display name, written in a file beside the
   facts, as a course's is.
-- **A course has a display name per language**: the first heading of `courses/<slug>/course.<lang>.md`
-  (`stzCourse.DisplayName`); the slug stays the key.
 - **Speed comes from the library image, not from a resident process.** A learner's program is judged in a fresh
   process, always (section 5.4). On Haro that process starts on the library's compiled image (`haro prefix
   stzBase.ring`, built once in 22 to 41 s): a submission then takes 1.1 to 1.5 s where it took about 21 s without the image. A
@@ -172,13 +175,18 @@ The courses `math` and `kernel-puzzles` are their owners' to move; this plane gi
 - **Nothing ludic is built**: no score, badge, point or rank exists in the engine; the move that would make
   education the first user of the estate's gamification doctrine is held (ledger line 136).
 - **Seven agent declarations still end in `.pia`**; they are renamed `.zpia` with the estate's table.
+- **There is no track for children under 12.** The only one, the nine missions of Zindara Village, was removed on
+  2026-11-28. The decision that ratified it (D3, ages 8 to 11) is therefore not met, and the skill **ex-02**
+  ("ask before acting") has lost its only foundation evidence: it names `elementary-introduction/ex-01-02`, an
+  exercise that is **not written yet**, and the spine reports 24 skills backed and 1 named. A children's track, if
+  wanted again, is a new course in a world that is not a Zin game.
 
 ## 1. What this module is
 
 Education is a **first-class domain of Softanza**, loaded by `stzBase.ring` like strings, graphs or neural.
 It makes all of Softanza learnable by three audiences at once:
 
-- **learners**, from a child's first mission to a professional's governance exercise;
+- **learners**, from a first chapter to a professional's governance exercise;
 - **educational designers**, who author courses, exercises and worlds in Softanza itself;
 - **institutions**, which adapt the program to their own world and run cohorts.
 
@@ -449,12 +457,12 @@ Zin's documents disagree with each other and with themselves. The full table is 
 | **Skill format** | question, levels, study/practice/build, anchors, with no evidence field | Zin's format **plus an evidence field**: the guard that proves each level | law 9 needs one, and Zin had none |
 | **Stages** | 3 in the pedagogical model; 4 in path E, which contradicts it | **3: Encounter, Expression, Governance**. Zin's middle stage, "Declaration", is renamed because Softanza declares at every stage. **Designed, not built**: nothing in the engine reads a stage. | **D1** names |
 | **Profiles** | 5, 5 different, 6, 7 and 6 | **5: Young, Student, Professional, Designer, Decision maker.** A profile changes the **depth and the examples**, not only a one-line note, which was Zin's shortfall. **Designed, not built**: nothing in the engine reads a profile. | the audiences in the launch prompt |
-| **Age bands** | 7–12, 10–15, 12+, 13–19, 14+ | proposed **8–11** missions · **12–15** junior course · **16+** core course · professional | **D3** |
+| **Age bands** | 7–12, 10–15, 12+, 13–19, 14+ | proposed **8–11** missions (removed 2026-11-28) · **12–15** junior course · **16+** core course · professional | **D3** (not met: section 0.8) |
 | **Chapter families** | 5 in the programme, 6 in the book, varying by domain | **one sequence; families are the seven skill families** | one vocabulary, not two |
 | **Recap cell** | Achieved / Why it matters / Coming next | **adopted as is** | the one element every Zin document agrees on |
 | **Gentle dialect** | Zina, a subset that exports to Zin | **none needed.** Near-natural chains and `NaturallyIn` *are* Softanza, so nothing needs exporting | |
 | **Tutor** | Zai-Jr, design only | **its three rules, as law 6** | |
-| **Kids' missions** | the kids' book has no grounding; the game is set in Zindara Village, Niger, with Amina, Ibrahim and VillageBank | **the missions of Zindara Village**, rebuilt so each step runs real code. Wizards and dragons are dropped. | West African grounding is a Zin design standard |
+| **Kids' missions** | the kids' book has no grounding; the game is set in Zindara Village, Niger, with Amina, Ibrahim and VillageBank | **the missions of Zindara Village**, rebuilt so each step ran real code. Wizards and dragons were dropped. **Removed on 2026-11-28** (section 0.2). | West African grounding is a Zin design standard |
 
 ## 8. Boundaries
 

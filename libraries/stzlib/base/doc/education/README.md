@@ -38,7 +38,7 @@ haro overlay_check.ring ../overlays/<name>        # the court an institution's o
 
 ## What the guards prove, and what nothing proves yet
 
-Fourteen narrated guards (`base/test/education/*_narrated.ring`, 716 assertions at the date above), run in
+Fourteen narrated guards (`base/test/education/*_narrated.*`, 712 assertions on 2026-11-28), run in
 a fresh checkout. The fastest way in is `demo_narrated.ring` (17 assertions, about 2 minutes), which plays
 the fifteen-minute demo twice from a clean folder.
 

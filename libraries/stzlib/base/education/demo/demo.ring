@@ -231,14 +231,8 @@ func DemoScene6()
 
 #=============================================================================
 func DemoScene7()
-	DemoHeader("12-14", "All levels: a child's mission and a professional's governance, one engine")
+	DemoHeader("12-14", "Governance: a bank analyst's agent, judged by the court")
 	_oP_ = StzProgramQ($cEduDemoWs + "/institution/program")
-	_oKid_ = _oP_.CourseQ("zindara-missions").ExerciseQ("mission-01")
-	_cKid_ = "? len( NaturallyIn(" + '"ha", ' + "'" + 'Yi jeri dauke [ "Ibrahim", "Fatima", "Ibrahim", "Moussa", "Fatima" ] cire maimaitattu' + "'" + ").Result() )"
-	? "  Zara, 9, answers Mission 1 (Amina's customers) in Hausa:"
-	? "    " + _cKid_
-	_oK_ = StzLearnerQ($cEduDemoWs + "/learners/zara").Submit(_oKid_, _cKid_)
-	? "  -> " + _oK_.Why()
 	_oGov_ = _oP_.CourseQ("governed-agents").ExerciseQ("gov-01")
 	_cRight_ = read(_oGov_.RightAnswers()[1])
 	_cNoReach_ = read(_oGov_.WrongAnswers()[1])
@@ -247,7 +241,6 @@ func DemoScene7()
 	? "  -> " + StzLeft(_aK_[1].Why(), 160) + " ..."
 	? "  ...then with its coverage stated:"
 	? "  -> " + _aK_[2].Why()
-	DemoProved("the child's Hausa program passed, checked by running it", _oK_.Passed())
 	DemoProved("the court refused the declaration that states no reach", _aK_[1].Passed() = 0)
 	DemoProved("the court admitted the complete declaration", _aK_[2].Passed())
 	DemoPause()

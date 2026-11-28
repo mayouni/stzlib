@@ -150,8 +150,8 @@ class stzProgram from stzObject
 
 	# Returns the slugs of the courses the manifest declares, in the order it lists them.
 	#
-	#   returns    a list of text, such as [ "elementary-introduction", "zindara-missions",
-	#              "governed-agents", "math" ]
+	#   returns    a list of text, such as [ "elementary-introduction", "governed-agents",
+	#              "math", "kernel-puzzles" ]
 	#   note       a slug is the name of the course's folder under courses/; CourseQ takes it
 	#   see        CourseQ, Languages
 	def Courses()
@@ -846,32 +846,6 @@ class stzCourse from stzObject
 	def Slug()
 		return @cSlug
 
-	# Returns the name a reader sees for the course in a language, or its slug when no name is written.
-	#
-	# The name is the first heading of courses/<slug>/course.<lang>.md, a sentence beside the facts: a
-	# .zknw object cannot hold a space, and the slug stays the key every record reads.
-	#
-	#   pcLang     the language code, such as "en", "fr", "ar" or "ha"
-	#   returns    a text, such as Zindara Village; the slug when the course has no course.<lang>.md
-	#   note       an overlay's own course.<lang>.md is read first, as for every file
-	#   example    ? StzProgramQ("program").CourseQ("zindara-missions").DisplayName("en")
-	#              #--> Zindara Village
-	#   see        Slug
-	def DisplayName(pcLang)
-		_cF_ = @oProgram.FileFor("courses/" + @cSlug + "/course." + StzLower(pcLang) + ".md")
-		if _cF_ = ""
-			return @cSlug
-		ok
-		_acL_ = StzSplit(StzReplace(read(_cF_), char(13), ""), char(10))
-		_nL_ = len(_acL_)
-		for _i_ = 1 to _nL_
-			_c_ = ring_trim(_acL_[_i_])
-			if StzLeft(_c_, 2) = "# "
-				return ring_trim(StzRight(_c_, StzLen(_c_) - 2))
-			ok
-		next
-		return @cSlug
-
 	# Returns the program the course reads its files from.
 	#
 	#   returns    a stzProgram, the copy taken when the course was opened
@@ -897,7 +871,7 @@ class stzCourse from stzObject
 	# TRUE if the course has a curriculum file with at least one fact.
 	#
 	#   returns    TRUE or FALSE
-	#   note       zindara-missions has none
+	#   note       governed-agents has none
 	#   see        CurriculumFacts
 	def HasCurriculum()
 		return len(This.CurriculumFacts()) > 0

@@ -10,7 +10,7 @@ cd libraries/stzlib/base/education/demo
 haro demo.ring rehearsal
 ```
 
-The last line must read `DEMO: 20 proved, 0 not proved`. If any line reads `NOT PROVED`, do not present. The
+The last line must read `DEMO: 19 proved, 0 not proved`. If any line reads `NOT PROVED`, do not present. The
 demo is telling you something is broken, and it would say so in front of the audience too.
 
 ## In the meeting
@@ -30,7 +30,7 @@ browser at minute 2, and switch it to العربية to show the right-to-left l
 | 6–8 | Nothing faked | "A wrong answer fails and a right answer passes, because the program was run, not read." |
 | 8–10 | The tutor | "It will not give the answer. It asks the one question the learner is missing." |
 | 10–12 | Safe AI | "A student's agent tried to delete the whole course. It could only propose; nothing was deleted." |
-| 12–14 | All levels | "A nine-year-old's mission in Hausa, and a bank analyst's governance exercise, on the same engine." |
+| 12–14 | Governance | "A bank analyst declares an agent. The court refuses it until it says what it covers, then admits it." |
 | 14–15 | Ownership | "Progress is a text file the institution keeps forever, and a pass cannot be forged." |
 
 ## What to say if asked

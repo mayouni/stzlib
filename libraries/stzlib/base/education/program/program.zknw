@@ -3,7 +3,6 @@ knowledge "softanza-education"
 facts
     softanza-education | is-a | program
     softanza-education | has-course | elementary-introduction
-    softanza-education | has-course | zindara-missions
     softanza-education | has-course | governed-agents
     softanza-education | has-course | math
     softanza-education | has-course | kernel-puzzles
