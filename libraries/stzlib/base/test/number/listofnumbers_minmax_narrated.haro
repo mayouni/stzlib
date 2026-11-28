@@ -1,0 +1,220 @@
+# THE MIN AND MAX GUARD OF THE CORE'S LIST OF NUMBERS -- FindMin, FindMax, Min
+# and Max take any list of numbers: integers, decimals, floats, and a list that
+# mixes them.
+#
+# When the core moved to Haro (b65accf4c, 2026-11-12) the four functions were
+# lettered vi, a vector of integers: Min([ 0.5, 0.25 ]) was refused, TYPE_LETTER,
+# and with the letter widened a whole number beside a float was refused at the
+# comparison, NUMBER_MIX. For sixteen days no function figure, number line or
+# stacked notation of the mathematics plane could be built, and no gate that
+# reports to a desk said so (MATH-FINDING-CORE-MINMAX-01).
+#
+# The rule this guard holds: two numbers Haro orders are compared as they are,
+# so two integers past 2^53 that differ by 1 are told apart; only a pair Haro
+# refuses to order -- a float against an integer or a decimal -- is widened with
+# Float(). Haro has no built-in that tells an integer from a float (Type()
+# answers NUMBER for both), so the functions ask the comparison itself.
+#
+# In this file a literal with a point is a decimal and one ending in f is a
+# float. A float is the kind a fraction has in a list that unmoved code hands
+# over, so the f cases are the ones the library's own callers make.
+#
+#   cd libraries/stzlib/base/test/number
+#   haro listofnumbers_minmax_narrated.haro      (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+
+? "-- 1. FLOATS ONLY"
+is_float("Min([ 0.5f, 0.25f ]) is the float 0.25", GotMin([ 0.5f, 0.25f ]), 0.25f)
+is_float("Max([ 0.5f, 0.25f ]) is the float 0.5", GotMax([ 0.5f, 0.25f ]), 0.5f)
+is_exact("FindMin([ 0.5f, 0.25f, 0.75f ]) is the index 2", GotFindMin([ 0.5f, 0.25f, 0.75f ]), 2)
+is_exact("FindMax([ 0.5f, 0.25f, 0.75f ]) is the index 3", GotFindMax([ 0.5f, 0.25f, 0.75f ]), 3)
+
+? "-- 2. A WHOLE NUMBER BESIDE A FLOAT"
+is_float("Max([ 34, 41.5f ]) is the float 41.5", GotMax([ 34, 41.5f ]), 41.5f)
+is_exact("Min([ 34, 41.5f ]) is the integer 34, as it was given", GotMin([ 34, 41.5f ]), 34)
+is_exact("FindMax([ 34, 41.5f ]) is the index 2", GotFindMax([ 34, 41.5f ]), 2)
+is_exact("FindMin([ 34, 41.5f ]) is the index 1", GotFindMin([ 34, 41.5f ]), 1)
+is_exact("Min([ 41.5f, 34 ]) is the integer 34: the float first changes nothing", GotMin([ 41.5f, 34 ]), 34)
+is_float("Max([ 41.5f, 34 ]) is the float 41.5", GotMax([ 41.5f, 34 ]), 41.5f)
+is_exact("Max([ 2.5f, 3, 2.75f, 1 ]) is the integer 3", GotMax([ 2.5f, 3, 2.75f, 1 ]), 3)
+is_exact("FindMin([ 2.5f, 3, 2.75f, 1 ]) is the index 4", GotFindMin([ 2.5f, 3, 2.75f, 1 ]), 4)
+
+? "-- 3. INTEGERS ONLY"
+is_exact("Min([ 7, 3, 5 ]) is 3", GotMin([ 7, 3, 5 ]), 3)
+is_exact("Max([ 7, 3, 5 ]) is 7", GotMax([ 7, 3, 5 ]), 7)
+is_exact("FindMin([ 7, 3, 5 ]) is the index 2", GotFindMin([ 7, 3, 5 ]), 2)
+is_exact("FindMax([ 7, 3, 5 ]) is the index 1", GotFindMax([ 7, 3, 5 ]), 1)
+
+? "-- 4. INTEGERS PAST 2^53 STAY EXACT"
+# 2^53 is 9007199254740992: a float holds it, and holds 2^53 + 1 as the same value
+is_exact("Max([ 9007199254740993, 9007199254740992 ]) is 9007199254740993, exactly", GotMax([ 9007199254740993, 9007199254740992 ]), 9007199254740993)
+is_exact("Min([ 9007199254740993, 9007199254740992 ]) is 9007199254740992, exactly", GotMin([ 9007199254740993, 9007199254740992 ]), 9007199254740992)
+is_exact("FindMax([ 9007199254740992, 9007199254740993 ]) is the index 2: two floats would tie, and answer 1", GotFindMax([ 9007199254740992, 9007199254740993 ]), 2)
+is_exact("FindMin([ 9007199254740993, 9007199254740992 ]) is the index 2", GotFindMin([ 9007199254740993, 9007199254740992 ]), 2)
+is_exact("FindMax([ 9007199254740992, 9007199254740993, 0.5f ]) is the index 2: a float in the list does not widen the two integers", GotFindMax([ 9007199254740992, 9007199254740993, 0.5f ]), 2)
+is_exact("FindMin([ 9007199254740993, 9007199254740992, 36028797018963968f ]) is the index 2", GotFindMin([ 9007199254740993, 9007199254740992, 36028797018963968f ]), 2)
+
+? "-- 5. DECIMALS, AND AN INTEGER BESIDE A DECIMAL"
+is_exact("Min([ 0.5, 0.25 ]) is the decimal 0.25", GotMin([ 0.5, 0.25 ]), 0.25)
+is_exact("Max([ 34, 41.5 ]) is the decimal 41.5", GotMax([ 34, 41.5 ]), 41.5)
+is_exact("Min([ 34, 41.5 ]) is 34", GotMin([ 34, 41.5 ]), 34)
+is_exact("FindMax([ 9007199254740992.5, 9007199254740993 ]) is the index 2: an integer and a decimal are compared exactly", GotFindMax([ 9007199254740992.5, 9007199254740993 ]), 2)
+is_float("Max([ 0.5, 0.75f ]) is the float 0.75: a decimal beside a float", GotMax([ 0.5, 0.75f ]), 0.75f)
+is_exact("Min([ 0.5, 0.75f ]) is the decimal 0.5", GotMin([ 0.5, 0.75f ]), 0.5)
+
+? "-- 6. NEGATIVE NUMBERS"
+is_exact("Min([ -3, -7, 2 ]) is -7", GotMin([ -3, -7, 2 ]), -7)
+is_exact("Max([ -3, -7, -5 ]) is -3", GotMax([ -3, -7, -5 ]), -3)
+is_exact("Min([ -0.5f, -2, 1 ]) is the integer -2", GotMin([ -0.5f, -2, 1 ]), -2)
+is_float("Max([ -0.5f, -2 ]) is the float -0.5", GotMax([ -0.5f, -2 ]), -0.5f)
+
+? "-- 7. A TIE KEEPS THE FIRST INDEX"
+is_exact("FindMin([ 4, 2, 2, 9 ]) is the index 2", GotFindMin([ 4, 2, 2, 9 ]), 2)
+is_exact("FindMax([ 9, 4, 9 ]) is the index 1", GotFindMax([ 9, 4, 9 ]), 1)
+is_exact("FindMin([ 2.5f, 2.5f ]) is the index 1", GotFindMin([ 2.5f, 2.5f ]), 1)
+is_exact("FindMax([ 2.5f, 2.5f ]) is the index 1", GotFindMax([ 2.5f, 2.5f ]), 1)
+is_exact("FindMax([ 2, 2f ]) is the index 1: a tie across two kinds", GotFindMax([ 2, 2f ]), 1)
+is_exact("FindMin([ 2f, 2 ]) is the index 1", GotFindMin([ 2f, 2 ]), 1)
+
+? "-- 8. ONE ITEM, AND NONE"
+is_exact("FindMin([ 41.5f ]) is the index 1", GotFindMin([ 41.5f ]), 1)
+is_exact("FindMax([ 41.5f ]) is the index 1", GotFindMax([ 41.5f ]), 1)
+is_float("Min([ 41.5f ]) is the float 41.5", GotMin([ 41.5f ]), 41.5f)
+is_exact("Max([ 7 ]) is 7", GotMax([ 7 ]), 7)
+is_exact("FindMin([]) is 0: no index", GotFindMin([]), 0)
+is_exact("FindMax([]) is 0: no index", GotFindMax([]), 0)
+
+? "-- 9. THE @ FORMS ANSWER THE SAME"
+xA = "not run"
+xB = "not run"
+xC = "not run"
+xD = "not run"
+try
+	xA = @FindMin([ 34, 41.5f ])
+	xB = @FindMax([ 34, 41.5f ])
+	xC = @Min([ 34, 41.5f ])
+	xD = @Max([ 34, 41.5f ])
+catch eX
+	? "        refused: " + String(eX)
+end
+is_exact("@FindMin([ 34, 41.5f ]) is the index 1", xA, 1)
+is_exact("@FindMax([ 34, 41.5f ]) is the index 2", xB, 2)
+is_exact("@Min([ 34, 41.5f ]) is the integer 34", xC, 34)
+is_float("@Max([ 34, 41.5f ]) is the float 41.5", xD, 41.5f)
+
+? "-- 10. WHAT IS NO NUMBER IS STILL REFUSED, BY NAME"
+is_text("NEGATIVE: Max([ 3, 'a' ]) is refused, TYPE_LETTER: the letter is a vector of numbers, not of anything", GotMax([ 3, "a" ]), "REFUSED TYPE_LETTER")
+is_text("NEGATIVE: FindMin([ 0.5f, [ 1 ] ]) is refused, TYPE_LETTER", GotFindMin([ 0.5f, [ 1 ] ]), "REFUSED TYPE_LETTER")
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown($nFail)
+end
+
+func chk(tLabel, xCond)
+	if _StzB(xCond)
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+func _StzB(xV)
+	if IsNumber(xV)
+		return xV != 0
+	end
+	return xV
+end
+
+# the answer is an integer or a decimal, and equals the expected one exactly.
+# A float where an integer was expected is refused by Haro's own = and fails here
+func is_exact(tLabel, xGot, nWant)
+	bSame = false
+	try
+		bSame = xGot = nWant
+	catch
+		bSame = false
+	end
+	chk(tLabel + _Got(xGot, bSame), bSame)
+end
+
+# the answer is a float, and the very float expected: at a distance of nothing
+func is_float(tLabel, xGot, fWant)
+	bSame = false
+	try
+		bSame = _IsAFloat(xGot) and Near(xGot, fWant, 0f)
+	catch
+		bSame = false
+	end
+	chk(tLabel + _Got(xGot, bSame), bSame)
+end
+
+func is_text(tLabel, xGot, tWant)
+	bSame = false
+	if IsString(xGot)
+		bSame = xGot = tWant
+	end
+	chk(tLabel + _Got(xGot, bSame), bSame)
+end
+
+# what was answered, said only beside a failure
+func _Got(xGot, bSame)
+	if bSame
+		return ""
+	end
+	if IsList(xGot)
+		return "  [answered a list]"
+	end
+	return "  [answered " + String(xGot) + "]"
+end
+
+# Haro orders a float against no integer: the refusal is the only test there is
+func _IsAFloat(xV)
+	try
+		bBelow = xV < 0
+		return false
+	catch eMix
+		return eMix.Code() = "NUMBER_MIX"
+	end
+end
+
+# each call answers its value, or the refusal's code as a text: a refusal is a
+# failed assertion with its reason, never a guard that stops
+func GotMin(vList)
+	try
+		return Min(vList)
+	catch eX
+		return "REFUSED " + eX.Code()
+	end
+end
+
+func GotMax(vList)
+	try
+		return Max(vList)
+	catch eX
+		return "REFUSED " + eX.Code()
+	end
+end
+
+func GotFindMin(vList)
+	try
+		return FindMin(vList)
+	catch eX
+		return "REFUSED " + eX.Code()
+	end
+end
+
+func GotFindMax(vList)
+	try
+		return FindMax(vList)
+	catch eX
+		return "REFUSED " + eX.Code()
+	end
+end
