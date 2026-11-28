@@ -30,5 +30,3 @@ SCENARIO: A commit scope refuses more than it was told to allow
 TOTAL: 14 assertions, 14 pass, 0 fail
 ================================================
 STATUS: OK
-
-Executed in almost 0 second(s)

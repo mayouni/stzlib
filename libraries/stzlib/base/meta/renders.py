@@ -121,6 +121,7 @@ STORE = os.path.join(BASE_DIR, 'test', '_renders')
 TOPIC_STORE = os.path.join(STORE, TOPIC)
 MANIFEST = os.path.join(STORE, 'MANIFEST.tsv')
 EXPECTED_FILE = os.path.join(STORE, 'EXPECTED-DIFFS.tsv')
+KNOWN_WRONG_FILE = os.path.join(STORE, 'KNOWN-WRONG.tsv')
 
 
 # ------------------------------------------------------------ expected diffs
@@ -152,25 +153,59 @@ EXPECTED_FILE = os.path.join(STORE, 'EXPECTED-DIFFS.tsv')
 #
 # Columns: key, row, digest, who, date, note. A line starting with # is a
 # comment and a blank line is ignored.
-def expected_diffs():
+def read_register(path, cols):
+    """Read one of the store's TSV registers: {key: {col: value}}.
+
+    One reader for both registers on purpose. The second one was three lines
+    from being a copy of the first, and duplicated logic diverges in cost --
+    the copy gets the fix the original got six months later, or never.
+    """
     found = {}
-    if not os.path.isfile(EXPECTED_FILE):
+    if not os.path.isfile(path):
         return found
-    with io.open(EXPECTED_FILE, encoding='utf-8') as fh:
+    with io.open(path, encoding='utf-8') as fh:
         for raw in fh:
             line = raw.rstrip(NL).rstrip(CR)
             if not line.strip() or line.lstrip().startswith('#'):
                 continue
             parts = line.split(TAB)
-            if len(parts) < 6 or parts[0] == 'key':
+            if len(parts) < len(cols) + 1 or parts[0] == 'key':
                 continue
-            found[parts[0]] = {'row': parts[1], 'digest': parts[2],
-                               'who': parts[3], 'date': parts[4],
-                               'note': parts[5]}
+            found[parts[0]] = dict(zip(cols, parts[1:]))
     return found
 
 
+def expected_diffs():
+    return read_register(EXPECTED_FILE, ['row', 'digest', 'who', 'date', 'note'])
+
+
+# ------------------------------------------------------------- known wrong
+#
+# A baseline records what the code DOES. When somebody has looked and found
+# that what it does is WRONG, the store has nowhere to say so -- `judged` is a
+# boolean meaning "a human looked", with no room for the verdict. So marking a
+# defective baseline judged CLEARS its warning and leaves a clean-looking
+# entry certifying a wrong answer, which is worse than leaving it unjudged.
+#
+# Found on the calendar family, 2026-11-28: 2 of its 22 baselines record a
+# Weekend Days figure of 7 for a month with 8, and nothing in the store said
+# so -- the defect was routed in stzCalendar.ring's doc blocks, which the
+# store does not read. Two true records that could not be joined.
+#
+# So a key here is reported EVERY run, drift or no drift, naming the row that
+# holds the defect. It suppresses nothing and it fixes nothing: the baseline
+# goes on reproducing the wrong answer, by design, because the gate's question
+# is whether the output CHANGED and that question still has to work while a
+# defect is open. The register's whole job is that nobody reads the green as
+# agreement.
+#
+# Columns: key, row, who, date, note.
+def known_wrong():
+    return read_register(KNOWN_WRONG_FILE, ['row', 'who', 'date', 'note'])
+
+
 EXPECTED = expected_diffs()
+KNOWN_WRONG = known_wrong()
 
 
 # ---------------------------------------------------------------- volatility
@@ -189,8 +224,23 @@ EXPECTED = expected_diffs()
 #     the image cache's state rather than on the code, and a gate that answers
 #     differently on a cold run is not a gate. Found by renders_selftest.py
 #     before this ever touched a file.
+#     AND THE PROFILER LINE HAS A SECOND WORDING THAT THIS PATTERN MISSED FOR
+#     THE WHOLE OF THE FIRST SWEEP. `Executed in [0-9.]+` does not match
+#     "Executed in almost 0 second(s)", which is what the profiler prints when
+#     the elapsed time rounds to nothing -- so the wording depends on how BUSY
+#     THE MACHINE IS, and the corpus was seeded while two other desks were
+#     working. 131 of 1,265 baselines stored the line, every one of them
+#     load-flaky in both directions: it disappears when the machine is busy
+#     enough to measure a number, and reappears when the machine is idle.
+#     Found 2026-11-28 because two calendar baselines drifted twelve hours
+#     after being seeded and the diff was one line long.
+#
+#     The lesson is not "add the second wording". It is that a noise pattern
+#     anchored to a FORMAT is anchored to the wrong thing: the line is noise
+#     because of what it MEANS, so the match is on the sentence, not on the
+#     digits inside it.
 NOISE = re.compile(
-    r'^(Executed in [0-9.]+|STOPPED!|'
+    r'^(Executed in .*second\(s\)|Executed in [0-9.]+|STOPPED!|'
     r'In raise\(\)|In (method|function) |Called from line |'
     r'Line [0-9]+\s*$|'
     r'note: the top level|'
@@ -630,6 +680,19 @@ def main():
             finding('render-gone', fn, 'error',
                     'the manifest has this entry and its artefact file is missing')
             continue
+        # Reported on EVERY run, whether it drifted or not, because the point is
+        # that nobody reads an unchanged baseline as an agreeing one. See
+        # known_wrong().
+        if key in KNOWN_WRONG:
+            kw = KNOWN_WRONG[key]
+            finding('render-known-wrong', fn, 'warning',
+                    'this baseline records output somebody has looked at and found '
+                    'WRONG: %s, recorded %s by %s -- %s. It is reproduced on purpose '
+                    'while that row is open, because the gate asks whether the output '
+                    'changed and that question still has to work. Do not read an '
+                    'unchanged verdict here as agreement.'
+                    % (kw['row'], kw['date'], kw['who'], kw['note']))
+
         if cur == stored:
             unchanged += 1
             # An expectation that outlived its cause. See expected_diffs().
@@ -680,6 +743,34 @@ def main():
         if fn not in files:
             finding('render-gone', fn, 'error',
                     'the baseline has this entry and the test file no longer exists')
+
+    # AND THE OTHER DIRECTION, which went unchecked until 2026-11-28 and cost 5
+    # ungated artefacts. The loop above walks the manifest and asks whether the
+    # test file is still there; nothing walked the STORE and asked whether the
+    # artefact has a manifest row. An artefact without one is invisible to this
+    # gate: every comparison above iterates the manifest, so an orphan is never
+    # read, never compared, and never reported -- while still sitting in the
+    # store looking exactly like coverage, and still counted by anybody who
+    # measures the store with `find -name '*.out'`.
+    #
+    # The five were diagram's. Its first run was killed after two hours, having
+    # written artefacts for part of the topic; the manifest is written when a
+    # topic finishes, so those artefacts never got rows. The re-sweep then
+    # SKIPPED them, because --seed refuses to overwrite an artefact that exists,
+    # and the skip is what made the gap permanent rather than temporary. Two
+    # reasonable behaviours -- write the manifest at the end, never overwrite an
+    # artefact -- meeting at an interruption.
+    if os.path.isdir(TOPIC_STORE):
+        for art in sorted(os.listdir(TOPIC_STORE)):
+            if not art.endswith('.out'):
+                continue
+            fn = art[:-4] + '.ring'
+            if '%s/%s' % (TOPIC, fn) not in manifest:
+                finding('render-orphan', fn, 'error',
+                        'the store holds this artefact and the manifest has no row '
+                        'for it, so the gate never compares it: it looks like '
+                        'coverage and is none. Delete the artefact and re-seed the '
+                        'topic, which will run this file because nothing claims it.')
 
     if MODE == 'seed':
         write_manifest(manifest)
