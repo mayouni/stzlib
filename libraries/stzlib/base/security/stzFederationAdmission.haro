@@ -19,8 +19,10 @@
 #
 # THE RULE'S STRENGTH, said where it is used: a statement is DECLARED by the host. It proves the host holds its key
 # and says these digests; a host that lies about what it runs passes. Hardware evidence (Intel TDX, AMD SEV-SNP, an
-# NVIDIA confidential GPU) is the stronger form and takes the same seat -- MemberEvidence() names the kind a member
-# was admitted on, "declared" for every member today. And a valid proof of any kind shows WHICH code runs: whether
+# NVIDIA confidential GPU) is the stronger form and takes the same seat (the "evidence=" line of the statement), but no
+# verifier for it exists in this rule: a statement that names any kind but "declared" is refused by name, so
+# MemberEvidence() answers "declared" for every host this rule admits (hardware verification is the security desk's).
+# And a valid proof of any kind shows WHICH code runs: whether
 # that code is safe, whether its outputs stay private, and whether the host stays available are separate questions.
 
 # --- the host's side ------------------------------------------------------------------------------------------------
@@ -172,7 +174,8 @@ class stzFederationAdmission from stzObject
     #   tStatement   the statement the host built with StzHostStatement
     #   tSig         the host's ES256 signature over tStatement
     #   returns      1 when the host was joined, 0 when a check failed; Why() says which
-    #   note         the host is recorded with the time of this check, so Due can find it later
+    #   note         the host is recorded with the time of this check, so Due can find it later; a statement
+    #                whose evidence line names any kind but declared is refused, since no other kind is verified
     #   warning      the challenge is used up by the check even when a later check refuses the statement; a refusal goes to the security ledger
     #   see          Challenge, Recheck, Why
     def Admit(oFed, tHost, tEndpoint, vFacets, tStatement, tSig)
@@ -245,11 +248,13 @@ class stzFederationAdmission from stzObject
         return this
     end
 
-    # Returns the kind of proof a member was admitted on: "declared" today, and a TEE's kind takes the same seat.
+    # Returns the kind of proof an admitted host stands on, the one kind this rule verifies.
     #
-    #   tHost     the member's name
-    #   returns   the evidence kind as a text; empty when the host was not admitted by this rule
-    #   see       Admit
+    #   tHost     the host's name, matched without regard to case
+    #   returns   the text declared for a host this rule admitted; an empty text for any other host
+    #   note      a hardware kind (TDX, SEV-SNP, a confidential GPU) has no verifier here, so a statement
+    #             naming one is refused at Admit and Recheck rather than recorded as that kind
+    #   see       Admit, Recheck
     def MemberEvidence(tHost)
         nI = this._AdmittedIndex(tHost)
         if nI = 0
@@ -293,6 +298,11 @@ class stzFederationAdmission from stzObject
         end
         if Lower(this._One(tStatement, "host")) != Lower(tHost)
             tWhy = "the statement names another host"
+            return false
+        end
+        tKind = this._One(tStatement, "evidence")
+        if tKind != "declared"
+            tWhy = "evidence kind '" + tKind + "' has no verifier in this rule: only 'declared' is accepted"
             return false
         end
         tNonce = this._One(tStatement, "nonce")
