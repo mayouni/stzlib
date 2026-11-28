@@ -861,6 +861,86 @@ pub fn stz_matrix_lu_inverse(m: ?*const StzMatrix) callconv(.c) ?*StzMatrix {
     return out;
 }
 
+/// THE FACTORS OF A PIVOTED LU, as matrices (MATH-FACTORS-01): P*A = L*U with L unit
+/// lower triangular, U upper triangular and P the permutation matrix. One factorisation
+/// per call: a caller wanting all three asks three times, which costs less than the
+/// bookkeeping of a record handle and keeps every answer a plain matrix.
+///
+/// Null when the matrix is not square, is empty, or is SINGULAR: a numerically zero
+/// pivot leaves a factorisation that is only the best available, and P*A = L*U then
+/// no longer holds to rounding -- the refusal `stz_matrix_lu_inverse` makes, for the
+/// same reason.
+const LuPart = enum { l, u, p };
+
+fn luPart(m: ?*const StzMatrix, which: LuPart) ?*StzMatrix {
+    const mat = m orelse return null;
+    const n = mat.rows;
+    if (n == 0 or n != mat.cols) return null;
+    var f = linalg.decompose(gpa, mat.data, n) catch return null;
+    defer f.deinit();
+    if (f.singular) return null;
+    const out = StzMatrix.init(gpa, n, n) catch return null;
+    switch (which) {
+        .p => linalg.luPermutation(&f, out.data),
+        .l, .u => {
+            const other = gpa.alloc(f64, n * n) catch {
+                out.deinit();
+                return null;
+            };
+            defer gpa.free(other);
+            if (which == .l) linalg.luSplit(&f, out.data, other) else linalg.luSplit(&f, other, out.data);
+        },
+    }
+    return out;
+}
+
+pub fn stz_matrix_lu_l(m: ?*const StzMatrix) callconv(.c) ?*StzMatrix {
+    return luPart(m, .l);
+}
+pub fn stz_matrix_lu_u(m: ?*const StzMatrix) callconv(.c) ?*StzMatrix {
+    return luPart(m, .u);
+}
+pub fn stz_matrix_lu_p(m: ?*const StzMatrix) callconv(.c) ?*StzMatrix {
+    return luPart(m, .p);
+}
+
+/// THE FACTORS OF A QR, as matrices (MATH-FACTORS-01): A = Q*R, thin -- Q is m*n with
+/// orthonormal columns, R is n*n upper triangular. Null when the matrix is empty or
+/// WIDE (m < n): the factorisation is of a tall or square matrix.
+///
+/// A rank-deficient A is NOT refused: A = Q*R holds for it, with a zero on R's
+/// diagonal, and a lesson showing why a matrix has no inverse wants exactly that R.
+/// R's diagonal may be negative (the reflection's sign avoids cancellation).
+const QrPart = enum { q, r };
+
+fn qrPart(m: ?*const StzMatrix, which: QrPart) ?*StzMatrix {
+    const mat = m orelse return null;
+    const rows = mat.rows;
+    const cols = mat.cols;
+    if (cols == 0 or rows < cols) return null;
+    var f = linalg.qr(gpa, mat.data, rows, cols) catch return null;
+    defer f.deinit();
+    switch (which) {
+        .q => {
+            const out = StzMatrix.init(gpa, rows, cols) catch return null;
+            linalg.qrFormQ(&f, out.data);
+            return out;
+        },
+        .r => {
+            const out = StzMatrix.init(gpa, cols, cols) catch return null;
+            linalg.qrFormR(&f, out.data);
+            return out;
+        },
+    }
+}
+
+pub fn stz_matrix_qr_q(m: ?*const StzMatrix) callconv(.c) ?*StzMatrix {
+    return qrPart(m, .q);
+}
+pub fn stz_matrix_qr_r(m: ?*const StzMatrix) callconv(.c) ?*StzMatrix {
+    return qrPart(m, .r);
+}
+
 /// A INVERSE THROUGH ITS QR FACTORS -- the route for a matrix that is merely
 /// invertible, with no symmetry to exploit.
 ///
@@ -1306,4 +1386,49 @@ test "threaded matmul is bit-identical to the serial kernel" {
             try std.testing.expect(x == y);
         }
     }
+}
+
+test "factors: the exports hand back the factors as matrices, and refuse what has none" {
+    const a = try StzMatrix.init(gpa, 3, 3);
+    defer a.deinit();
+    @memcpy(a.data, &[_]f64{ 2, 1, 1, 4, 3, 3, 8, 7, 9 });
+    const l = stz_matrix_lu_l(a) orelse return error.TestUnexpectedResult;
+    defer l.deinit();
+    const u = stz_matrix_lu_u(a) orelse return error.TestUnexpectedResult;
+    defer u.deinit();
+    const p = stz_matrix_lu_p(a) orelse return error.TestUnexpectedResult;
+    defer p.deinit();
+    // the exact rational oracle: L[1][0] = 1/4, L[2][1] = 2/3, U[2][2] = -2/3, P[0][2] = 1
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), l.data[3], 1e-15);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), l.data[7], 1e-15);
+    try std.testing.expectApproxEqAbs(@as(f64, -2.0 / 3.0), u.data[8], 1e-15);
+    try std.testing.expectEqual(@as(f64, 1), p.data[2]);
+    // a singular matrix has no usable LU: row 3 = row 1 + row 2
+    const sing = try StzMatrix.init(gpa, 3, 3);
+    defer sing.deinit();
+    @memcpy(sing.data, &[_]f64{ 1, 2, 3, 4, 5, 6, 5, 7, 9 });
+    try std.testing.expect(stz_matrix_lu_l(sing) == null);
+    // QR: a 4 x 3 gives Q 4 x 3 and R 3 x 3; a WIDE matrix gives nothing
+    const t = try StzMatrix.init(gpa, 4, 3);
+    defer t.deinit();
+    @memcpy(t.data, &[_]f64{ 1, 2, 3, 4, 5, 6, 7, 8, 10, 2, 1, 0 });
+    const q = stz_matrix_qr_q(t) orelse return error.TestUnexpectedResult;
+    defer q.deinit();
+    const r = stz_matrix_qr_r(t) orelse return error.TestUnexpectedResult;
+    defer r.deinit();
+    try std.testing.expectEqual(@as(usize, 4), q.rows);
+    try std.testing.expectEqual(@as(usize, 3), q.cols);
+    try std.testing.expectEqual(@as(usize, 3), r.rows);
+    try std.testing.expectApproxEqAbs(@as(f64, 8.366600265341), @abs(r.data[0]), 1e-11);
+    const wide = try StzMatrix.init(gpa, 2, 3);
+    defer wide.deinit();
+    @memset(wide.data, 1);
+    try std.testing.expect(stz_matrix_qr_q(wide) == null);
+    // a rank-deficient tall matrix still factors: A = Q*R with a zero on R's diagonal
+    const rd = try StzMatrix.init(gpa, 3, 2);
+    defer rd.deinit();
+    @memcpy(rd.data, &[_]f64{ 1, 0, 2, 0, 3, 0 });
+    const rr = stz_matrix_qr_r(rd) orelse return error.TestUnexpectedResult;
+    defer rr.deinit();
+    try std.testing.expectEqual(@as(f64, 0), rr.data[3]);
 }

@@ -731,6 +731,75 @@ pub fn leastSquares(allocator: std.mem.Allocator, data: []const f64, m: usize, n
     return qrSolve(&f, b, x, scratch);
 }
 
+// ─── The factors themselves, handed out as matrices (MATH-FACTORS-01) ───
+//
+// Everything above FACTORISES and then SOLVES; nothing handed the factors to a
+// caller, so a lesson that states A = LU, or A = QR, had nothing to show for L and
+// U or for Q and R. These write them into caller-owned buffers and compute
+// NOTHING new: the split of a stored LU and the accumulation of a stored set of
+// Householder reflections are the same arithmetic `solveWith` and `qrSolve`
+// already apply, run on the identity instead of on a right-hand side.
+
+/// L and U of a factorisation, into two caller-owned n*n row-major buffers: L unit
+/// lower triangular (ones on the diagonal, zeros above), U upper triangular (zeros
+/// below). With `luPermutation`, P*A = L*U.
+pub fn luSplit(f: *const LU, l: []f64, u: []f64) void {
+    const n = f.n;
+    for (0..n) |r| {
+        for (0..n) |c| {
+            const v = f.lu[r * n + c];
+            l[r * n + c] = if (c < r) v else if (c == r) 1.0 else 0.0;
+            u[r * n + c] = if (c >= r) v else 0.0;
+        }
+    }
+}
+
+/// The permutation matrix P with P*A = L*U, into a caller-owned n*n buffer. `perm[i]`
+/// is the original row now sitting at row i, so row i of P has its one in column
+/// perm[i].
+pub fn luPermutation(f: *const LU, p: []f64) void {
+    const n = f.n;
+    @memset(p[0 .. n * n], 0);
+    for (0..n) |i| p[i * n + f.perm[i]] = 1.0;
+}
+
+/// Q of a QR factorisation, thin: m*n with orthonormal columns, into a caller-owned
+/// m*n row-major buffer. The reflections are accumulated BACKWARDS from the last,
+/// which is what keeps the work at the cost of one factorisation. A column whose
+/// reflection was skipped (it was already zero below the diagonal) leaves its unit
+/// vector in place, so Q has orthonormal columns even for a rank-deficient A.
+pub fn qrFormQ(f: *const QR, q: []f64) void {
+    const m = f.m;
+    const n = f.n;
+    @memset(q[0 .. m * n], 0);
+    var k = n;
+    while (k > 0) {
+        k -= 1;
+        q[k * n + k] = 1.0;
+        for (k..n) |j| {
+            if (f.qr[k * n + k] != 0.0) {
+                var s: f64 = 0;
+                for (k..m) |i| s += f.qr[i * n + k] * q[i * n + j];
+                s = -s / f.qr[k * n + k];
+                for (k..m) |i| q[i * n + j] += s * f.qr[i * n + k];
+            }
+        }
+    }
+}
+
+/// R of a QR factorisation: n*n upper triangular, into a caller-owned buffer. Its
+/// diagonal is `rdiag` (whose entries may be negative: the sign was chosen to avoid
+/// cancellation, not to make R positive), the cells above are stored in `qr`, the
+/// cells below are zero.
+pub fn qrFormR(f: *const QR, r: []f64) void {
+    const n = f.n;
+    for (0..n) |i| {
+        for (0..n) |j| {
+            r[i * n + j] = if (i < j) f.qr[i * n + j] else if (i == j) f.rdiag[i] else 0.0;
+        }
+    }
+}
+
 // ─── Symmetric eigenvalues by cyclic Jacobi rotations ───
 //
 // The last decomposition phase 4 needs, and the one that EXPLAINS the others. A
@@ -3305,4 +3374,205 @@ test "parallel decompose is bit-identical to serial, pivots included" {
     try std.testing.expect(s_ser.singular);
     try std.testing.expectEqual(s_ser.singular, s_par.singular);
     for (s_ser.lu, s_par.lu) |x, y| try std.testing.expect(x == y);
+}
+
+// ─── The factors, against oracles computed OUTSIDE the engine (MATH-FACTORS-01) ───
+//
+// The expected L and U are an exact rational Gaussian elimination with partial pivoting
+// (Python's Fraction, written separately, the largest magnitude and the FIRST on ties,
+// which is `decompose`'s rule); the expected Q and R are NumPy's reduced QR with each
+// column's sign normalised so that R's diagonal is positive. Neither shares a line with
+// this file, so neither can agree with it by being the same code.
+
+test "factors: LU of [2 1 1; 4 3 3; 8 7 9] is the exact L, U and permutation" {
+    const alloc = testing.allocator;
+    const a = [_]f64{ 2, 1, 1, 4, 3, 3, 8, 7, 9 };
+    var f = try decompose(alloc, &a, 3);
+    defer f.deinit();
+    try testing.expect(!f.singular);
+    var l: [9]f64 = undefined;
+    var u: [9]f64 = undefined;
+    var p: [9]f64 = undefined;
+    luSplit(&f, &l, &u);
+    luPermutation(&f, &p);
+    const want_l = [_]f64{ 1, 0, 0, 0.25, 1, 0, 0.5, 2.0 / 3.0, 1 };
+    const want_u = [_]f64{ 8, 7, 9, 0, -0.75, -1.25, 0, 0, -2.0 / 3.0 };
+    for (want_l, l) |w, g| try testing.expectApproxEqAbs(w, g, 1e-15);
+    for (want_u, u) |w, g| try testing.expectApproxEqAbs(w, g, 1e-15);
+    // perm [2, 0, 1]: row 0 of P*A is row 2 of A
+    const want_p = [_]f64{ 0, 0, 1, 1, 0, 0, 0, 1, 0 };
+    for (want_p, p) |w, g| try testing.expectEqual(w, g);
+    // L is unit lower and U is upper: the zeros are zeros, not small
+    try testing.expectEqual(@as(f64, 0), l[1]);
+    try testing.expectEqual(@as(f64, 0), l[2]);
+    try testing.expectEqual(@as(f64, 0), u[3]);
+    try testing.expectEqual(@as(f64, 0), u[6]);
+    try testing.expectEqual(@as(f64, 0), u[7]);
+}
+
+test "factors: LU of a 4 x 4 with a zero where a naive pivot divides by it" {
+    const alloc = testing.allocator;
+    const a = [_]f64{ 0, 2, 1, 3, 1, 1, 0, 2, 3, 0, 2, 1, 2, 1, 1, 0 };
+    var f = try decompose(alloc, &a, 4);
+    defer f.deinit();
+    var l: [16]f64 = undefined;
+    var u: [16]f64 = undefined;
+    luSplit(&f, &l, &u);
+    // exact: perm [2, 0, 1, 3]; U's diagonal 3, 2, -7/6, -16/7
+    try testing.expectEqual(@as(usize, 2), f.perm[0]);
+    try testing.expectEqual(@as(usize, 0), f.perm[1]);
+    try testing.expectEqual(@as(usize, 1), f.perm[2]);
+    try testing.expectEqual(@as(usize, 3), f.perm[3]);
+    const want_u = [_]f64{ 3, 0, 2, 1, 0, 2, 1, 3, 0, 0, -7.0 / 6.0, 1.0 / 6.0, 0, 0, 0, -16.0 / 7.0 };
+    const want_l = [_]f64{ 1, 0, 0, 0, 0, 1, 0, 0, 1.0 / 3.0, 0.5, 1, 0, 2.0 / 3.0, 0.5, 5.0 / 7.0, 1 };
+    for (want_u, u) |w, g| try testing.expectApproxEqAbs(w, g, 1e-14);
+    for (want_l, l) |w, g| try testing.expectApproxEqAbs(w, g, 1e-14);
+}
+
+test "factors: P*A = L*U to rounding, on a seeded matrix of every size from 2 to 12" {
+    const alloc = testing.allocator;
+    var seed: u64 = 20261129;
+    var n: usize = 2;
+    while (n <= 12) : (n += 1) {
+        const a = try alloc.alloc(f64, n * n);
+        defer alloc.free(a);
+        for (a) |*v| {
+            seed = seed *% 6364136223846793005 +% 1442695040888963407;
+            v.* = @as(f64, @floatFromInt((seed >> 33) % 2001)) / 100.0 - 10.0;
+        }
+        var f = try decompose(alloc, a, n);
+        defer f.deinit();
+        if (f.singular) continue;
+        const l = try alloc.alloc(f64, n * n);
+        defer alloc.free(l);
+        const u = try alloc.alloc(f64, n * n);
+        defer alloc.free(u);
+        const p = try alloc.alloc(f64, n * n);
+        defer alloc.free(p);
+        luSplit(&f, l, u);
+        luPermutation(&f, p);
+        var worst: f64 = 0;
+        for (0..n) |i| {
+            for (0..n) |j| {
+                var lu_ij: f64 = 0;
+                var pa_ij: f64 = 0;
+                for (0..n) |k| {
+                    lu_ij += l[i * n + k] * u[k * n + j];
+                    pa_ij += p[i * n + k] * a[k * n + j];
+                }
+                worst = @max(worst, @abs(lu_ij - pa_ij));
+            }
+        }
+        // a few hundred eps on entries of size ten: the bound is loose on purpose, the
+        // exact-entry tests above are the sharp ones
+        try testing.expect(worst < 1e-11);
+    }
+}
+
+test "factors: QR of a 4 x 3 matrix is NumPy's Q and R, column signs aside" {
+    const alloc = testing.allocator;
+    const a = [_]f64{ 1, 2, 3, 4, 5, 6, 7, 8, 10, 2, 1, 0 };
+    var f = try qr(alloc, &a, 4, 3);
+    defer f.deinit();
+    var q: [12]f64 = undefined;
+    var r: [9]f64 = undefined;
+    qrFormQ(&f, &q);
+    qrFormR(&f, &r);
+    // the sign of each reflection is the engine's choice; normalise so R's diagonal is positive
+    for (0..3) |k| {
+        if (r[k * 3 + k] < 0) {
+            for (0..4) |i| q[i * 3 + k] = -q[i * 3 + k];
+            for (0..3) |j| r[k * 3 + j] = -r[k * 3 + j];
+        }
+    }
+    const want_q = [_]f64{
+        0.119522860933, 0.534522483825,  -0.182574185835,
+        0.478091443734, 0.267261241912,  -0.73029674334,
+        0.836660026534, 0.0,             0.547722557505,
+        0.239045721867, -0.801783725737, -0.36514837167,
+    };
+    const want_r = [_]f64{
+        8.366600265341, 9.561828874675, 11.593717510544,
+        0.0,            1.603567451475, 3.207134902949,
+        0.0,            0.0,            0.547722557505,
+    };
+    for (want_q, q) |w, g| try testing.expectApproxEqAbs(w, g, 1e-11);
+    for (want_r, r) |w, g| try testing.expectApproxEqAbs(w, g, 1e-11);
+}
+
+test "factors: Q has orthonormal columns and Q*R = A, over tall seeded matrices" {
+    const alloc = testing.allocator;
+    var seed: u64 = 1129;
+    const shapes = [_][2]usize{ .{ 3, 3 }, .{ 5, 2 }, .{ 7, 4 }, .{ 12, 5 }, .{ 20, 9 } };
+    for (shapes) |sh| {
+        const m = sh[0];
+        const n = sh[1];
+        const a = try alloc.alloc(f64, m * n);
+        defer alloc.free(a);
+        for (a) |*v| {
+            seed = seed *% 6364136223846793005 +% 1442695040888963407;
+            v.* = @as(f64, @floatFromInt((seed >> 33) % 2001)) / 100.0 - 10.0;
+        }
+        var f = try qr(alloc, a, m, n);
+        defer f.deinit();
+        const q = try alloc.alloc(f64, m * n);
+        defer alloc.free(q);
+        const r = try alloc.alloc(f64, n * n);
+        defer alloc.free(r);
+        qrFormQ(&f, q);
+        qrFormR(&f, r);
+        var worst_orth: f64 = 0;
+        var worst_rec: f64 = 0;
+        for (0..n) |i| {
+            for (0..n) |j| {
+                var dot: f64 = 0;
+                for (0..m) |k| dot += q[k * n + i] * q[k * n + j];
+                const want: f64 = if (i == j) 1.0 else 0.0;
+                worst_orth = @max(worst_orth, @abs(dot - want));
+            }
+        }
+        for (0..m) |i| {
+            for (0..n) |j| {
+                var qr_ij: f64 = 0;
+                for (0..n) |k| qr_ij += q[i * n + k] * r[k * n + j];
+                worst_rec = @max(worst_rec, @abs(qr_ij - a[i * n + j]));
+            }
+        }
+        try testing.expect(worst_orth < 1e-13);
+        try testing.expect(worst_rec < 1e-12);
+        // R is upper triangular: below the diagonal is zero, exactly
+        for (0..n) |i| {
+            for (0..i) |j| try testing.expectEqual(@as(f64, 0), r[i * n + j]);
+        }
+    }
+}
+
+test "factors: a zero column leaves Q orthonormal and Q*R = A, with a zero on R's diagonal" {
+    const alloc = testing.allocator;
+    const a = [_]f64{ 1, 0, 2, 0, 3, 0 };
+    var f = try qr(alloc, &a, 3, 2);
+    defer f.deinit();
+    var q: [6]f64 = undefined;
+    var r: [4]f64 = undefined;
+    qrFormQ(&f, &q);
+    qrFormR(&f, &r);
+    try testing.expectEqual(@as(f64, 0), r[3]);
+    var dot00: f64 = 0;
+    var dot01: f64 = 0;
+    var dot11: f64 = 0;
+    for (0..3) |k| {
+        dot00 += q[k * 2] * q[k * 2];
+        dot01 += q[k * 2] * q[k * 2 + 1];
+        dot11 += q[k * 2 + 1] * q[k * 2 + 1];
+    }
+    try testing.expectApproxEqAbs(@as(f64, 1), dot00, 1e-14);
+    try testing.expectApproxEqAbs(@as(f64, 0), dot01, 1e-14);
+    try testing.expectApproxEqAbs(@as(f64, 1), dot11, 1e-14);
+    for (0..3) |i| {
+        for (0..2) |j| {
+            var v: f64 = 0;
+            for (0..2) |k| v += q[i * 2 + k] * r[k * 2 + j];
+            try testing.expectApproxEqAbs(a[i * 2 + j], v, 1e-14);
+        }
+    }
 }
