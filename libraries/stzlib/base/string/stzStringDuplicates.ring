@@ -19,8 +19,9 @@
 # are case-sensitive. The Remove verbs change the text held (RemoveConsecutiveDuplicateChars
 # collapses runs, RemoveAllDuplicateChars keeps the first of each character,
 # RemoveDuplicateSubString keeps the first occurrence of a substring) and each has a passive twin
-# that returns the result. Do not pass a stzString object you still need: the first in-place edit
-# empties it. RemoveDuplicateSubString mishandles overlapping matches.
+# that returns the result, and the occurrences it counts are the non-overlapping ones, left to right,
+# as Count counts them. Do not pass a stzString object you still need: the first in-place edit
+# empties it.
 #
 #   receiver   o1 = new stzStringDuplicates("banana")
 #   example    ? @@( o1.DuplicatedChars() )
@@ -240,9 +241,21 @@ class stzStringDuplicates from stzObject
 
 		_nLenSub_ = StzLen(pcSubStr)
 
+		# The finder lists overlapping matches: keep the ones that start after the end of
+		# the previous kept match, which are the occurrences Count counts
+		_anKept_ = []
+		_nNextFree_ = 0
+		_nPosLen_ = len(_anPos_)
+		for i = 1 to _nPosLen_
+			if _anPos_[i] >= _nNextFree_
+				_anKept_ + _anPos_[i]
+				_nNextFree_ = _anPos_[i] + _nLenSub_
+			ok
+		next
+
 		# Remove from end to start to preserve earlier positions
-		for i = len(_anPos_) to 2 step -1
-			_nPos_ = _anPos_[i]
+		for i = len(_anKept_) to 2 step -1
+			_nPos_ = _anKept_[i]
 			@oString.RemoveSection(_nPos_, _nPos_ + _nLenSub_ - 1)
 		next
 
@@ -255,9 +268,10 @@ class stzStringDuplicates from stzObject
 	#   pcSubStr   the substring whose repeats are removed
 	#   returns    nothing; use RemoveDuplicateSubStringQ to chain
 	#   note       RemoveDuplicateSubStringCS(pcSubStr, 0) ignores case
-	#   warning    Occurrences that overlap are all counted, so the removal can eat more than the
-	#              repeats: "aaa" with "aa" becomes "a", and "xaaaax" with "aa" becomes "xa", losing
-	#              the final x; a substring that occurs once or not at all changes nothing
+	#   note       occurrences are the non-overlapping ones counted from the left, so aaaa with aa
+	#              becomes aa, xaaaax with aa becomes xaax, and aaa with aa stays aaa because the
+	#              second aa overlaps the first; a substring that occurs once, not at all, or is
+	#              empty changes nothing
 	#   see        DuplicateSubStringRemoved
 	def RemoveDuplicateSubString(pcSubStr)
 		This.RemoveDuplicateSubStringCS(pcSubStr, 1)
@@ -275,8 +289,9 @@ class stzStringDuplicates from stzObject
 	#
 	#   pcSubStr   the substring whose repeats are removed
 	#   returns    a text
-	#   note       "banana" with "an" gives "bana"
-	#   warning    the same overlap defect
+	#   note       "banana" with "an" gives "bana"; the occurrences are the non-overlapping ones,
+	#              so xaaaax with aa gives xaax and aaa with aa gives aaa; the case flag 0 of
+	#              DuplicateSubStringRemovedCS ignores case
 	#   see        RemoveDuplicateSubString
 	def DuplicateSubStringRemoved(pcSubStr)
 		return This.DuplicateSubStringRemovedCS(pcSubStr, 1)
