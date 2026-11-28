@@ -456,7 +456,7 @@ class stzExerciseCheck from stzObject
 		if _aM_[:kept] = 1 and (@nExit = 0 or _bExpectsError_ = 1)
 			@bPassed = 1
 		ok
-		@cHash = StzEngineCryptoSha256(pcCode)
+		@cHash = StzEduEvidenceHash(pcCode)
 		@nCheckedAtMs = StzEngineTimeNowMs()
 
 	# Returns the id of the exercise this verdict belongs to.

@@ -2,10 +2,10 @@
 # submit, what the tutor says, and the project that earns a level.
 #
 #   cd base/education/tools
-#   ring learn.ring <learner folder> status
-#   ring learn.ring <learner folder> submit <exercise id> <your .ring file>
-#   ring learn.ring <learner folder> ask <exercise id> "<your question>"
-#   ring learn.ring <learner folder> project <project id>
+#   haro learn.ring <learner folder> status
+#   haro learn.ring <learner folder> submit <exercise id> <your program file>
+#   haro learn.ring <learner folder> ask <exercise id> "<your question>"
+#   haro learn.ring <learner folder> project <project id>
 #         (judges <learner folder>/projects/<project id>, your own folder)
 #
 #   options, anywhere after the folder:
@@ -70,20 +70,31 @@ func main
 			ok
 
 		on "ask"
-			if len(_acRest_) < 4
+			if len(_acRest_) < 3 or (len(_acRest_) < 4 and _aA_[:file] = "")
 				EduDeskUsage()
 				shutdown(1)
 			ok
 			_oEx_ = _oC_.ExerciseQ(_acRest_[3])
 			_oT_ = StzTutorQ(_oEx_, _cLearner_, _cLang_).WithCourseQ(_oC_)
-			# the question may arrive as one quoted argument or as its words
 			_cQ_ = ""
-			for _k_ = 4 to len(_acRest_)
-				if _k_ > 4
-					_cQ_ += " "
+			if _aA_[:file] != ""
+				# the question read from a UTF-8 file: a command line carries only
+				# ASCII safely on Windows, and a learner asks in Arabic or Hausa
+				# (EDU-ARGS-01, asked by Zindara's Campus)
+				if NOT fexists(_aA_[:file])
+					? "ERROR: no such file: " + _aA_[:file]
+					shutdown(1)
 				ok
-				_cQ_ += _acRest_[_k_]
-			next
+				_cQ_ = ring_trim(StzReplace(StzReplace(read(_aA_[:file]), char(13), ""), char(10), " "))
+			else
+				# the question may arrive as one quoted argument or as its words
+				for _k_ = 4 to len(_acRest_)
+					if _k_ > 4
+						_cQ_ += " "
+					ok
+					_cQ_ += _acRest_[_k_]
+				next
+			ok
 			? _oT_.Ask(_cQ_)
 
 		on "project"
@@ -110,16 +121,17 @@ func main
 	done
 
 func EduDeskUsage()
-	? "usage: ring learn.ring <learner folder> status"
-	? "       ring learn.ring <learner folder> submit <exercise id> <your .ring file>"
-	? "       ring learn.ring <learner folder> ask <exercise id> " + '"<your question>"'
-	? "       ring learn.ring <learner folder> project <project id>"
+	? "usage: haro learn.ring <learner folder> status"
+	? "       haro learn.ring <learner folder> submit <exercise id> <your program file>"
+	? "       haro learn.ring <learner folder> ask <exercise id> " + '"<your question>"'
+	? "       haro learn.ring <learner folder> ask <exercise id> --file <question.txt>   (any script, UTF-8)"
+	? "       haro learn.ring <learner folder> project <project id>"
 	? "options: --program <folder> --course <slug> --overlay <folder> --world <name> --lang <en|fr|ar|ha>"
 
 # Options (--key value) anywhere after the script name; the rest in order.
 func EduDeskArgs()
-	_aOpt_ = [ :program = "../program", :course = "elementary-introduction", :overlay = "", :world = "", :lang = "en", :rest = [] ]
-	_acKeys_ = [ "program", "course", "overlay", "world", "lang" ]
+	_aOpt_ = [ :program = "../program", :course = "elementary-introduction", :overlay = "", :world = "", :lang = "en", :file = "", :rest = [] ]
+	_acKeys_ = [ "program", "course", "overlay", "world", "lang", "file" ]
 	_i_ = 3
 	_nA_ = len(sysargv)
 	while _i_ <= _nA_

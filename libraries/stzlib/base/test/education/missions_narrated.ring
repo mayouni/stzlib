@@ -1,6 +1,6 @@
-# THE ZINDARA MISSIONS -- the children's track, proved by running.
+# THE MISSIONS OF ZINDARA VILLAGE -- the children's track, proved by running.
 #
-# Three missions of three steps, set in the village of Zindara. Every step
+# Three missions of three steps, set in Zindara Village. Every step
 # is an exercise a child answers with a program, checked by running it,
 # in any of the four languages. This gate proves:
 #   - the course declares 3 missions x 3 steps, every step an exercise that exists

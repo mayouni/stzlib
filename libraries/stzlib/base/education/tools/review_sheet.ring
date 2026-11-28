@@ -4,7 +4,7 @@
 # language has read it; the reader page says so until a line is recorded.
 #
 #   cd base/education/tools
-#   ring review_sheet.ring <out.md> --lang <fr|ar|ha> [options]
+#   haro review_sheet.ring <out.md> --lang <fr|ar|ha> [options]
 #
 #   options:
 #     --program <folder>    the program (default ../program)
@@ -53,7 +53,7 @@ func main
 	done
 
 func EduSheetUsage()
-	? "usage: ring review_sheet.ring <out.md> --lang <fr|ar|ha> [--program <folder>] [--overlay <folder>]"
+	? "usage: haro review_sheet.ring <out.md> --lang <fr|ar|ha> [--program <folder>] [--overlay <folder>]"
 
 func EduSheetArgs()
 	_aOpt_ = [ :program = "../program", :overlay = "", :lang = "", :rest = [] ]
@@ -104,7 +104,7 @@ func EduSheetBuild(poP, pcLang, pacUnits)
 	_c_ += "- Send corrections as the corrected text of the file named at each unit, or as a list of `was -> now` pairs. " +
 	       "You do not need to know Softanza or Git." + char(10)
 	_c_ += "- The English edition is the original: to compare, ask for the English page " +
-	       "(`ring build_reader.ring en.html --langs en`)." + char(10) + char(10)
+	       "(`haro build_reader.ring en.html --langs en`)." + char(10) + char(10)
 	_c_ += "## When you have finished a unit, how it is recorded" + char(10) + char(10)
 	_c_ += "One line per unit, in a file `program/reviews/" + pcLang + ".zknw` (create it with the first line):" + char(10) + char(10)
 	_c_ += "    knowledge " + '"reviews-' + pcLang + '"' + char(10) + char(10) + "    facts" + char(10)

@@ -30,8 +30,21 @@ func StzProjectQ(pcFolder)
 	return new stzProject(pcFolder)
 
 # The sha256 of a folder: every file's relative path and content, in
-# sorted order, so two folders with the same files hash the same.
+# sorted order, so two folders with the same files hash the same. The
+# content is read without its CR, as StzEduEvidenceHash reads a text: a
+# project saved with CRLF and the same project with LF are one project.
 func _EduFolderHash(pcFolder)
+	_acFiles_ = sort(_EduFilesUnder(pcFolder, ""))
+	_c_ = ""
+	_nL_ = len(_acFiles_)
+	for _i_ = 1 to _nL_
+		_c_ += _acFiles_[_i_] + char(10) + StzReplace(read(pcFolder + "/" + _acFiles_[_i_]), char(13), "") + char(10)
+	next
+	return StzEngineCryptoSha256(_c_)
+
+# The folder hash this module wrote before 2026-11-28, over the raw bytes:
+# read only to keep a pass recorded then.
+func _EduFolderHashLegacy(pcFolder)
 	_acFiles_ = sort(_EduFilesUnder(pcFolder, ""))
 	_c_ = ""
 	_nL_ = len(_acFiles_)

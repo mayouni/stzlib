@@ -1,4 +1,4 @@
-### Mission 3 · Étape 3 · Enseigne Zindara
+### Mission 3 · Étape 3 · Enseigne Zindara Village
 
 > Traduction provisoire, en attente de relecture par un locuteur natif.
 

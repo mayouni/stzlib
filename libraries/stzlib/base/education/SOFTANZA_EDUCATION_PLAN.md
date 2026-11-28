@@ -161,7 +161,7 @@ E3 ships in slices, each with its own gate:
 | **E3b** | Chapters 2–6, the Formulate and Express families, each in four languages with one exercise proved by wrong and right answers, and `course_narrated.ring`, the gate over every shipped chapter | **DONE 2026-09-24**, 90 of 90 |
 | **E3c** | Chapters 7–11, Patterns and See (conditions as data, patterns in text, in lists and numbers, tables, drawn answers), each in four languages with proved exercises; a chapter menu in the reader | **DONE 2026-09-24** |
 | **E3d** | Chapters 12–15, Know, Govern and Craft (teach a world, the gap question, an agent that cannot hurt, write a narration), each in four languages with proved exercises; all fifteen chapters now ship | **DONE 2026-09-24** |
-| **E3e** | The Zindara missions (3 missions × 3 steps, each a checked exercise, one answerable in Hausa) and the five level projects, each with a `guard.ring` proved against wrong and right sample folders; a learner earns a level only when every exercise of its chapters and its project have passed with matching evidence | **DONE 2026-09-24**, missions 32/32 · levels 35/35 |
+| **E3e** | The missions of Zindara Village (3 missions × 3 steps, each a checked exercise, one answerable in Hausa) and the five level projects, each with a `guard.ring` proved against wrong and right sample folders; a learner earns a level only when every exercise of its chapters and its project have passed with matching evidence | **DONE 2026-09-24**, missions 32/32 · levels 35/35 |
 
 **What E3a settled.** The curriculum is the PLAN and `course.zknw` is what SHIPS; the spine guard prints
 the planned chapters not yet written by name (14 of 15) and never counts them as shipped. A skill's text
@@ -220,7 +220,7 @@ a space in its name (`stzwalker-beyond-loops-the -walker-metaphor.md`) and one a
 first at all.
 
 - The core course in en · fr · ar · ha: the 25 skills written out, 12–16 chapters, and a kids' track of
-  Zindara missions.
+  missions of Zindara Village.
 - Levels are earned by a project that passes its guards.
 
 **Done when** every cell of every chapter is pinned by a guard in all four languages, and every exercise
@@ -486,6 +486,69 @@ verified: it is a recorded claim by a named person, and the module cannot check 
 language. That the unit is the right size: a whole chapter is one unit, so a reviewer who read half of
 it cannot say so.
 
+### E11 · The engine wakes on Haro, under Zindara's name
+
+The plane was closed from 2026-10-06 to 2026-11-27. In those 54 days the education system of all Softanza
+was named **Zindara**, a second desk built two of its four faces over this engine, Ring was retired for
+Haro, the Principal ruled that Softanza's own intelligence enters education, and fourteen blocks arrived
+in this desk's mailbox, nine of them requests. The mission is rewritten in the charter's section 0; this
+is the record of the day it was rewritten.
+
+**Status: DONE, 2026-11-28.** Fifteen guards, 752 assertions, all green on haro.exe in 498 s in all; the doc gate reports no error in this module's classes.
+
+What changed, row by row:
+
+- **The baseline came first.** Before a word of the new mission was written, the fourteen guards of E10
+  were run on `haro.exe` at `ed80b7f16`, untouched but for one fix they could not run without (the next
+  row). They pass as they passed on the retired runtime, and faster: with the library's compiled image in
+  place (`haro prefix stzBase.ring`), the fifteen guards, the new one included, run in 498 s in all against about 17 minutes for the fourteen on the retired runtime on 2026-10-05, the course guard alone in 107 s against 210 to 288 s (different loads on different days: indicative, not a controlled comparison).
+- **EDU-BASEFILE-19, fixed.** `StzEduBaseFile()` derived the library from the engine's parent folder. Since
+  Ring's retirement the engine a run uses is a build made for Haro and usually lives outside the tree, so
+  every fresh child loaded a missing library, or an older one. The library records its own folder at load
+  (`$tStzLibDir`); the runner reads that.
+- **EDU-NEWLINE-EVIDENCE-01, fixed.** Zindara's Campus found that the same program saved with CRLF and
+  typed in a page with LF earned two evidence hashes. Evidence is now the hash of the text without its CR
+  (`StzEduEvidenceHash`), for a work file and for a project folder. A pass recorded before the rule, over
+  the raw bytes, holds while its file is byte for byte the same; it is never widened.
+- **EDU-ARGS-01, answered.** `learn ask <exercise> --file <path>` reads the question from a UTF-8 file, so a
+  learner asks in Arabic or Hausa (a Windows command line carries only ASCII safely). Ids stay ASCII.
+- **EDU-VILLAGE-NAME-01, done.** The village is *Zindara Village* in the eleven task sentences that said
+  "Zindara" alone (the twelfth, in Arabic, already read قرية زِندارا), in the missions guard, and in the
+  charter and the plan. The course has a display name per language (`course.<lang>.md`,
+  `stzCourse.DisplayName`). The name travels untranslated in English, French and Hausa, as the Principal
+  said ("identical and simple"), and is written in Arabic in Arabic. The slug and the graph keys did not
+  move. All four are drafts until a native reader signs them.
+- **EDU-HARO-SUBMIT-01 and EDU-RESIDENT-01, answered by a measurement.** No resident process: a learner's
+  program is judged in a fresh process, always. On Haro that process starts on the library's image, and a
+  submission takes 1.1 to 1.5 s where Zindara measured about 21 s without the image.
+- **EDU-COHORT-CMD-01, accepted for E13**: Zindara's prototype (`campus/cohort.haro`) becomes the engine's
+  `cohort` command, and Zindara's Campus guard stays its acceptance.
+- **EDU-EXPORTS-01, decided**: `<learner>/record/`. **EDU-SITE-OVERSTATE-LIB-01, done** in the charter's
+  section 0.8. **ZINDARA-PROTEGE-01, accepted** as E12.
+- **Commands name the runtime a person starts**: the four tools' usage and the three guides say `haro`.
+- **The first guard written in Haro**: `zindara_narrated.haro`, 36 assertions, about 7 s, each positive with
+  a negative sibling. It loads the narration that Testoor's Haro guards share.
+
+**Three things found on the way.**
+- A guard chain was running while its library files were edited. Haro drops the library image, in
+  silence, when any file of the library changes, so every child of the chain began compiling the whole
+  library and the run became both slow and a measure of nothing. The chain was stopped and run again
+  whole. **Finish the edits, rebuild the image, then run.**
+- `Then()` does not compare two lists on Haro either: three assertions read `[ 1, 0 ]` expected and
+  `[ 1, 0 ]` got, and failed. One value per assertion.
+- `haro prefix` rebuilds the image every time it is called, in about 40 s, changed or not. A face cannot
+  call it at every start; a `warm` verb that builds it only when stale is E13's.
+
+**PX.** Fifteen guards are owned (`ls base/test/education/*_narrated.*`) and all fifteen were run, on `haro.exe`,
+in the working tree. The documentation gate was run once (7 errors on main, none in this module's classes). Not run: Zindara's own gates
+(they execute in its repository; its desk runs them on the commit this slice lands as) and the Atelier's
+lessons court.
+
+**Not claimed.** That a fresh checkout on Linux behaves the same; that the engine build used here
+(`stzlib 5bb8697d2, C:/haro-engine`) equals `main`'s engine source (eight engine files changed since it was built; none is
+loaded by this module); that a native reader has read "Zindara Village" in any language; that the display
+name of a course is a unit of the review coverage (it is not yet).
+
 ## D. The demo script, 15 minutes
 
 | Minute | What the decision maker sees | What proves it |
@@ -496,7 +559,7 @@ it cannot say so.
 | 6–8 | **Nothing is faked.** A wrong answer fails, and the right one passes. | the checker, in a fresh process |
 | 8–10 | **A tutor that asks.** A vague question gets a question back, and "just tell me the answer" does not work. | the tutor scenes |
 | 10–12 | **Safe AI.** A student's agent tries to delete the folder. It proposes, the gate refuses, and the plan shows exactly what it would have done. | `GiveWorkbench`, `stzAgentGraph.IsSound` |
-| 12–14 | **All levels.** A child's Zindara mission and a professional's governance exercise run on the same engine. | two guards, one runtime |
+| 12–14 | **All levels.** A child's mission in Zindara Village and a professional's governance exercise run on the same engine. | two guards, one runtime |
 | 14–15 | **They own everything.** `git diff` on a learner's `progress.zknw`. | plain text |
 
 ## E. Requests to other planes (routed through Central)

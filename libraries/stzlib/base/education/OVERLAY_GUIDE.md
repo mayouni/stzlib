@@ -9,6 +9,18 @@ that tells you, by name, what is still wrong. The guard `base/test/education/ins
 follows these steps literally and must arrive at a valid overlay; if it does not, this guide is wrong, not
 you.
 
+## 0. How the commands of this guide are started
+
+Every command below is a Softanza program started by Haro, from `base/education/tools`:
+
+```
+haro <command> <arguments>
+```
+
+`haro` is the Haro runtime (`haro.exe` on Windows). The first command after an installation or an update
+takes longer than the others, because Haro compiles the library once; build that image yourself with
+`haro prefix stzBase.ring`, from `base/`, and every later check starts in about a second.
+
 ## 1. Copy the template
 
 ```
@@ -132,7 +144,7 @@ oGov.Save("governance/regime.zgov")
 From `base/education/tools`:
 
 ```
-ring overlay_check.ring ../overlays/<your-name>
+haro overlay_check.ring ../overlays/<your-name>
 ```
 
 It prints `OVERLAY OK` with what your overlay adds and what it shadows, or one line per finding:
@@ -181,11 +193,11 @@ Two tools in `base/education/tools`, for a learner and for whoever publishes the
 `--overlay <your folder>`, `--world <name>` and `--lang <en|fr|ar|ha>`:
 
 ```
-ring learn.ring cohorts/<cohort>/<learner> status
-ring learn.ring cohorts/<cohort>/<learner> submit ex-01-01 my-answer.ring      --overlay ../overlays/<your-name>
-ring learn.ring cohorts/<cohort>/<learner> ask ex-01-01 "what is missing?"     --lang fr
-ring learn.ring cohorts/<cohort>/<learner> project project-s0
-ring build_reader.ring pages/<your-name>.html --overlay ../overlays/<your-name> --langs fr,ar
+haro learn.ring cohorts/<cohort>/<learner> status
+haro learn.ring cohorts/<cohort>/<learner> submit ex-01-01 my-answer.ring      --overlay ../overlays/<your-name>
+haro learn.ring cohorts/<cohort>/<learner> ask ex-01-01 "what is missing?"     --lang fr
+haro learn.ring cohorts/<cohort>/<learner> project project-s0
+haro build_reader.ring pages/<your-name>.html --overlay ../overlays/<your-name> --langs fr,ar
 ```
 
 Every verdict is the checker's: it ran the file. A scoped build prints what it skipped, by name.
@@ -203,7 +215,7 @@ facts
     aminu | reviewed | chapter:elementary-introduction.find-then-apply
 ```
 
-`ring review_sheet.ring sheet.md --lang fr --overlay ../overlays/<your-name>` writes everything a
+`haro review_sheet.ring sheet.md --lang fr --overlay ../overlays/<your-name>` writes everything a
 reviewer reads, in one file, with the line to record the sign-off.
 
 ## What an overlay may not do

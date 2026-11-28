@@ -1,4 +1,4 @@
-### Aiki na 3 · Mataki na 3 · Koyar da Zindara
+### Aiki na 3 · Mataki na 3 · Koyar da Zindara Village
 
 > Fassarar farko ce, tana jiran bita daga mai magana da Hausa a matsayin harshen uwa.
 

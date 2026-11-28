@@ -207,7 +207,15 @@ class stzLearner from stzObject
 		if len(_acE_) = 0 or NOT fexists(This.WorkFile(pcExerciseId))
 			return 0
 		ok
-		return StzLower(_acE_[1]) = "sha256:" + StzLower(StzEngineCryptoSha256(read(This.WorkFile(pcExerciseId))))
+		# the evidence does not depend on the newline convention (2026-11-28);
+		# a pass recorded before, over the raw bytes, holds while the file is
+		# byte for byte the same
+		_cText_ = read(This.WorkFile(pcExerciseId))
+		_cHave_ = StzLower(_acE_[1])
+		if _cHave_ = "sha256:" + StzLower(StzEduEvidenceHash(_cText_))
+			return 1
+		ok
+		return _cHave_ = "sha256:" + StzLower(StzEduLegacyHash(_cText_))
 
 	# Returns the first chapter of the course, in course order, that still has an exercise not passed with evidence.
 	#
@@ -288,7 +296,11 @@ class stzLearner from stzObject
 		if len(_acE_) = 0 or NOT StzEngineDirExists(_cDir_)
 			return 0
 		ok
-		return StzLower(_acE_[1]) = "folder:" + StzLower(_EduFolderHash(_cDir_))
+		_cHave_ = StzLower(_acE_[1])
+		if _cHave_ = "folder:" + StzLower(_EduFolderHash(_cDir_))
+			return 1
+		ok
+		return _cHave_ = "folder:" + StzLower(_EduFolderHashLegacy(_cDir_))
 
 	# TRUE if every exercise of the chapters a level needs is passed and its project has passed, each with evidence that still matches.
 	#

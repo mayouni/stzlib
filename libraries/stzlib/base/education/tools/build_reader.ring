@@ -4,7 +4,7 @@
 # cell, and the build is red if any cell raised or any promise was not kept.
 #
 #   cd base/education/tools
-#   ring build_reader.ring <out.html> [options]
+#   haro build_reader.ring <out.html> [options]
 #
 #   options:
 #     --program <folder>       the program (default ../program)
@@ -106,7 +106,7 @@ func main
 	ok
 
 func EduBuildUsage()
-	? "usage: ring build_reader.ring <out.html> [--program <folder>] [--course <slug>] [--overlay <folder>]"
+	? "usage: haro build_reader.ring <out.html> [--program <folder>] [--course <slug>] [--overlay <folder>]"
 	? "                              [--world <name>] [--langs en,fr] [--chapters all|1-3|1,4] [--worlds all|none|a,b]"
 
 func EduBuildArgs()

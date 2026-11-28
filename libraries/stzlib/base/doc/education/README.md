@@ -1,10 +1,11 @@
-# The Softanza Learning System, in the documentation system
+# Zindara's engine, in the documentation system
 
 *Plane `stzlib-education`. The module is `base/education/`; its guards are `base/test/education/`. This
 folder is the module's door into the documentation system: it says where each document is and which of
 the five pillars it belongs to. The documents are not copied here, so they cannot drift.*
 
-Written 2026-10-05 against `main` at `c77d159f8`.
+Written 2026-10-05 against `main` at `c77d159f8`; brought up to date on 2026-11-28 (the module is the engine of
+Zindara, Softanza's education offering, and its commands are started by Haro).
 
 ## What it is, in two sentences
 
@@ -30,9 +31,9 @@ involved.
 
 ```
 cd base/education/tools
-ring build_reader.ring course.html                # the whole course, four languages, one page (about 100 s)
-ring learn.ring <learner folder> status           # where a learner is, what is passed, what a level still needs
-ring overlay_check.ring ../overlays/<name>        # the court an institution's overlay must pass
+haro build_reader.ring course.html                # the whole course, four languages, one page (about 100 s)
+haro learn.ring <learner folder> status           # where a learner is, what is passed, what a level still needs
+haro overlay_check.ring ../overlays/<name>        # the court an institution's overlay must pass
 ```
 
 ## What the guards prove, and what nothing proves yet

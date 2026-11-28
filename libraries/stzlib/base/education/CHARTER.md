@@ -1,8 +1,11 @@
-# The Softanza Learning System -- Charter
+# Zindara's engine -- Charter of the education module
+
+*Until 2026-10-20 these documents called the whole thing "the Softanza Learning System". Zindara is the name of Softanza's education offering; this module is its engine (section 0).*
 
 > `base/education/` · plane `stzlib-education` · task `COMPASS-CT-LEARNING-01`
-> Status: **E0 RATIFIED by the author on 2026-09-23, as proposed (D1–D5 accepted). E1a, E2, E3 (a–e)
-> and E4 shipped by 2026-09-24**: fifteen chapters in four languages, nine Zindara missions, five level
+> Status: **the mission was rewritten on 2026-11-28 (section 0): this module is the engine of Zindara, and it
+> runs on Haro.** Before that: **E0 RATIFIED by the author on 2026-09-23, as proposed (D1–D5 accepted). E1a, E2, E3 (a–e)
+> and E4 shipped by 2026-09-24**: fifteen chapters in four languages, the nine missions of Zindara Village, five level
 > projects with guards, the institution kit (overlay guide and court, two reference overlays, cohorts with
 > narrated reports), E5 (the tutor's rule 2, tested against the course: ahead is named, behind is
 > recalled, only the current chapter is explained), E6 (three teaching worlds a learner can choose:
@@ -13,6 +16,162 @@
 > sheet), fourteen gates, run in a fresh checkout. Every phase of the plan is shipped; the phase record
 > is in `SOFTANZA_EDUCATION_PLAN.md`.
 > Written 2026-09-23 against stzlib `main` at `04cff1c34`.
+
+## 0. The mission since 2026-11-28: the engine of Zindara
+
+> Written 2026-11-28 against stzlib `main` at `ed80b7f16`, Haro `haro.exe` sha 21317660327e, built 2026-11-23 and the engine built for it at
+> `stzlib 5bb8697d2, C:/haro-engine`. **Where this section and the sections below disagree, this section governs.** Sections 1 to 9 are
+> kept as the record of what was ratified on 2026-09-23 and built through E10.
+> Stage words, the same as Zindara's charter uses: **built** (a file, a guard or a commit shows it), **designed**
+> (written down, not made), **absent** (neither).
+
+### 0.1 What happened while this plane was closed (2026-10-06 to 2026-11-27)
+
+1. **The education system of all Softanza is named Zindara.** Zindara is a product and a public brand, with no prefix
+   (the Principal's ledger, line 137, 2026-10-21). On 2026-11-28 the Principal said to this desk: "the Zindara concept
+   that took the name for our education system in all Softanza". What these documents called *the Softanza Learning
+   System* is therefore not a second thing beside Zindara: it is **Zindara's engine**.
+2. **A second desk builds what a person sees.** The desk `zindara` (its own private repository) builds four faces
+   over this engine: Studio (a designer authors), Campus (a learner learns, a teacher runs a cohort), Record (evidence
+   leaves as credentials) and Domains (a second subject). Campus and Studio are **built** (2026-10-22 and 2026-11-13),
+   and the Principal has used Campus.
+3. **The language is Haro.** Ring is retired (ledger line 145); every project works against `haro.exe` (line 207);
+   no new code is written in the retired syntax and no public text names it (lines 229 and 234); code still in that
+   syntax moves to `.haro` desk by desk, each desk proposing its plan, and nothing is deleted before `haro.exe` runs
+   what replaces it.
+4. **Softanza's own intelligence enters education.** The Principal's direction of 2026-11-13: the education system is
+   to be empowered by Aïcha, by the domain-language paradigm over knowledge bases, and by embedded small models where
+   needed. Two rulings the same day (ledger line 344): a small model may **phrase** a protégé's or a counterpart's
+   lines once a golden set and a named person's hearing have passed, the knowledge base deciding every answer; and
+   the learner may **teach a young Aïcha** (an exercise kind this plane builds).
+5. **Four other planes now stand on this engine.** Mathematics wrote a course inside the program (`math`, fifteen
+   chapters); the GPU desk wrote another (`kernel-puzzles`); the Atelier opens the chapters as notebooks through the
+   engine's public calls and its court agrees with this one on 196 of 199 cells, disagreeing on none; the
+   documentation system documented the twelve classes (216 roots pass its gate).
+
+### 0.2 Three names, never mixed
+
+| name | means | where it is written |
+|---|---|---|
+| **Zindara** | the offering: everything a person meets when they learn or teach Softanza | the Zindara charter; the site |
+| **Zindara Village** | the village of the nine children's missions (Arabic: قرية زِندارا) | the course's `course.<lang>.md`, its tasks |
+| **the engine** (Zindara's engine) | this module: `base/education/`, its guards, its desk commands | here |
+
+The folder `base/education/`, the class names and the course slug `zindara-missions` are **keys**, not display
+names, and they stay as they are: a program record, a skill record, two class files and three guards read them.
+"Zindara" alone never names the village in a text a reader sees; the guard `zindara_narrated.haro` holds that at 0.
+
+### 0.3 Two desks, and the line between them
+
+| | the `zindara` desk | this plane, `stzlib-education` |
+|---|---|---|
+| builds | the experience: pages a person sees and uses | the engine: file shapes, courts, evidence, the tutor's rules, the desk commands, and the core courses' text in four languages |
+| writes | the same folders a person typing them by hand would write | nothing in a face |
+| decides | how a thing is shown, in what order, to whom | whether an answer passes, what a pass is, what a course is |
+| never | makes a verdict, invents a file shape, or edits the engine | designs a page, names an adopter, or puts a price anywhere |
+
+**The desk contract**, which is what the faces rely on and what this plane may not break without saying so first:
+
+1. **Folders are the truth.** A course, a cohort, a learner and an overlay are folders of plain text. A face's bytes
+   and a person's bytes are the same bytes; Zindara's guards compare them.
+2. **The desk commands answer with an exit code**: 0 done or passed, 2 refused by the court, 1 a wrong call.
+3. **Only the checker writes progress**, and a pass carries the evidence of what was run.
+4. **Evidence does not depend on line endings.** The same program saved with CRLF or with LF is one program.
+5. **A text is read the same from a CRLF tree as from an LF tree.**
+6. **A change to a file shape, a command's name, its arguments or its exit codes is written in Zindara's mailbox
+   before it lands**, with the commit that will carry it.
+
+Courses written by other planes (`math`, `kernel-puzzles`) are theirs to write and to guard. A course is a folder
+declared by one line; adding one needs no permission (`program_narrated` counts them without a number written in).
+
+### 0.4 What this plane is for now
+
+**To keep Zindara's engine true and to make it speak Haro**: every answer judged by running it, every claim carried
+by a guard, the faces never needing to invent a shape or a verdict; and the learner writing Haro, not the retired
+syntax, from the first cell to the last project.
+
+### 0.5 The road
+
+| rung | what | serves | stage |
+|---|---|---|---|
+| **E11** | the engine wakes on Haro under Zindara's name: Fifteen guards, 752 assertions, all green on haro.exe, 498 s in all; the library's own folder found apart from the engine; evidence free of line endings; a question read from a file; the village named in full | Campus, Studio | **built** 2026-11-28 |
+| **E12** | **the protégé**: an exercise in which the learner teaches a young Aïcha (a knowledge base that starts empty, or holds one planted misconception, and its domain language model), judged by which of the designer's questions it can then answer; Zindara Village first, in four languages. Born in Haro: its samples and its guard are `.haro` | the Principal's ruling of 2026-11-13; Campus | **designed** (request `ZINDARA-PROTEGE-01`) |
+| **E13** | **the desk in Haro**: `learn`, `build_reader`, `overlay_check`, `review_sheet` and a `cohort` command as `.haro` programs; a `warm` verb that builds the library image when it is stale | Campus, Studio | **designed**; a cohort prototype is built in Zindara's repository |
+| **E14** | **the course speaks Haro**: every cell, sample, promise and project guard of this plane's three courses in Haro's spelling; the runner starts `.haro` programs; chapters fence their cells as Haro | every learner; the no-Ring ruling | **designed**; counted in 0.6 |
+| **E15** | **the classes in Haro**: the eleven class and function files and the guards, at the module's turn in the library's bottom-up order | the no-Ring ruling | **designed** |
+| **E16** | **Record's ground**: where a learner's exports live (`<learner>/record/`), each derived from progress and its evidence and never read back as truth | Record (Zindara's ZD4) | **designed** (contract in 0.7) |
+| **E17** | **Domains' ground**: a domain course ships its domain language model, checked by goldens as an exercise is checked by its samples | Domains (ZD5) | **designed** |
+
+### 0.6 The move to Haro: this desk's plan (ledger line 234, part 2)
+
+What is still written in the retired syntax under `base/education/`, counted on 2026-11-28:
+
+| what | files | whose |
+|---|---|---|
+| exercise samples (200 wrong, 156 right) and 75 promise files | 431 | this plane 164 (elementary 117, Zindara Village 45, governed agents 2); mathematics 76; the GPU desk 177; overlays 15 |
+| project guards, promises and sample folders | 19 | this plane |
+| class and function files | 11 | this plane |
+| desk tools | 4 | this plane |
+| the demo and one harness | 2 | this plane |
+| cells fenced as the retired language in Markdown | 876 cells in 141 files | elementary 336 (84 cells in 4 editions), world pages 48, mathematics 460, guides 32 |
+
+The order, and what closes each step:
+
+1. **What a learner types first** (E13): the four tools become `.haro`. Zindara's helper calls them by name, so the
+   new names are written in its mailbox first, both names answer for one step, and the old files go only when
+   Zindara's Campus guard passes on the new ones.
+2. **What a learner reads and writes** (E14): one chapter at a time. Its cells are rewritten once, in Haro's spelling,
+   and spliced into the four editions, so the editions cannot drift; its exercises' samples follow in the same commit;
+   the course guard must hold the same promises before and after. A promise file holds no code: its extension waits
+   for the estate's table of four-letter `z` extensions (ledger line 354); `.zprm` is this desk's proposal.
+3. **The classes** (E15): moved when everything they load has moved, by the library's own port pipeline or by this
+   desk, announced in CONCLUSIONS before it lands; the guards move in the same commits.
+4. **Nothing is deleted before `haro.exe` runs what replaces it**, and a count is published at each step: files left
+   in the retired syntax, cells left fenced as it.
+
+The courses `math` and `kernel-puzzles` are their owners' to move; this plane gives them the runner that accepts a
+`.haro` program (E14's first commit) and tells them when it lands.
+
+### 0.7 Decisions taken on 2026-11-28 (each answers a row another desk sent)
+
+- **Evidence is newline-independent** (`StzEduEvidenceHash`): the sha256 of the text with every CR removed. A pass
+  recorded before, over the raw bytes, holds while its file is byte for byte the same, and is never widened.
+- **The library a fresh process loads is the one this process loaded** (`$tStzLibDir`), wherever the engine lives.
+- **A question may be read from a file** (`ask <exercise> --file <path>`, UTF-8), so a learner asks in any script.
+  **Ids stay ASCII**: a learner's and a cohort's id is a folder name and a node of a `.zknw` file, so it is made of
+  the letters a to z, digits and the hyphen. A name in any script is a display name, written in a file beside the
+  facts, as a course's is.
+- **A course has a display name per language**: the first heading of `courses/<slug>/course.<lang>.md`
+  (`stzCourse.DisplayName`); the slug stays the key.
+- **Speed comes from the library image, not from a resident process.** A learner's program is judged in a fresh
+  process, always (section 5.4). On Haro that process starts on the library's compiled image (`haro prefix
+  stzBase.ring`, built once in 22 to 41 s): a submission then takes 1.1 to 1.5 s where it took about 21 s without the image. A
+  resident process keeps what one program set for the next, so a verdict would depend on what ran before it.
+- **A learner's exports live in `<learner>/record/`** (and a cohort's in `<cohort>/record/`): badges, statements and
+  any other derived file, each naming the evidence it was derived from. The engine never reads that folder as truth;
+  it can always be rebuilt from `progress.zknw`.
+- **A process that holds the GPU releases it before it proves an exercise.** The runner does not load the GPU's
+  wrapper and cannot see a lease, so the rule is the caller's (`StzEngineGpuShutdown()` first), as the GPU desk's
+  guards already do.
+- **The reader's twin is its source.** Every article of the reader page is generated from one Markdown chapter file,
+  which a person or an agent reads without the page; no second twin is written.
+
+### 0.8 What is true today and is not to be said otherwise
+
+- **No native speaker has reviewed a translation**: 0 of 35 units in each of French, Arabic and Hausa. A unit is a chapter with its exercises, a world page,
+  the skills, or the tutor's texts. The page says *draft translation* on each until a sign-off is recorded.
+- **Cells run on the desktop, not in a browser.** That work has no live owner; the future owner is the Haro line
+  (ledger line 135). Zindara keeps the acceptance test, red, for that day.
+- **No institution has adopted it.**
+- **The five profiles and the three stages of section 7 are designed, not built**: nothing in the engine reads a
+  profile or a stage.
+- **A fifth language cannot be added by an overlay**, and an overlay's skills are not mapped onto the core's: the
+  overlay court refuses both today (`overlay-language`). A new language is a data pack for the natural module.
+- **The tutor is rules** (`stzTutor`), not a model, and **Aïcha is not the tutor**. A protégé is a knowledge base
+  that answers; when a model one day phrases its lines, the knowledge base still decides every answer.
+- **Nothing ludic is built**: no score, badge, point or rank exists in the engine; the move that would make
+  education the first user of the estate's gamification doctrine is held (ledger line 136).
+- **Seven agent declarations still end in `.pia`**; they are renamed `.zpia` with the estate's table.
 
 ## 1. What this module is
 
@@ -288,14 +447,14 @@ Zin's documents disagree with each other and with themselves. The full table is 
 | **Tiers across skills** | Z0 Explorer … Z4 Master | proposed **S0–S4**, earned by a project that passes its guards | **D2** |
 | **Skill count** | 42, 43, 44, 50, 51 and 55, depending on the document | **25, in 7 families, derived from Softanza's own constructs** (plan §B). Zin's skills name Zin tools (Zml, ZinBase, Flix) and cannot be copied. | **D1** ratifies the list |
 | **Skill format** | question, levels, study/practice/build, anchors, with no evidence field | Zin's format **plus an evidence field**: the guard that proves each level | law 9 needs one, and Zin had none |
-| **Stages** | 3 in the pedagogical model; 4 in path E, which contradicts it | **3: Encounter, Expression, Governance**. Zin's middle stage, "Declaration", is renamed because Softanza declares at every stage. | **D1** names |
-| **Profiles** | 5, 5 different, 6, 7 and 6 | **5: Young, Student, Professional, Designer, Decision maker.** A profile changes the **depth and the examples**, not only a one-line note, which was Zin's shortfall. | the audiences in the launch prompt |
+| **Stages** | 3 in the pedagogical model; 4 in path E, which contradicts it | **3: Encounter, Expression, Governance**. Zin's middle stage, "Declaration", is renamed because Softanza declares at every stage. **Designed, not built**: nothing in the engine reads a stage. | **D1** names |
+| **Profiles** | 5, 5 different, 6, 7 and 6 | **5: Young, Student, Professional, Designer, Decision maker.** A profile changes the **depth and the examples**, not only a one-line note, which was Zin's shortfall. **Designed, not built**: nothing in the engine reads a profile. | the audiences in the launch prompt |
 | **Age bands** | 7–12, 10–15, 12+, 13–19, 14+ | proposed **8–11** missions · **12–15** junior course · **16+** core course · professional | **D3** |
 | **Chapter families** | 5 in the programme, 6 in the book, varying by domain | **one sequence; families are the seven skill families** | one vocabulary, not two |
 | **Recap cell** | Achieved / Why it matters / Coming next | **adopted as is** | the one element every Zin document agrees on |
 | **Gentle dialect** | Zina, a subset that exports to Zin | **none needed.** Near-natural chains and `NaturallyIn` *are* Softanza, so nothing needs exporting | |
 | **Tutor** | Zai-Jr, design only | **its three rules, as law 6** | |
-| **Kids' missions** | the kids' book has no grounding; the game is set in Zindara, Niger, with Amina, Ibrahim and VillageBank | **the game's Zindara missions**, rebuilt so each step runs real code. Wizards and dragons are dropped. | West African grounding is a Zin design standard |
+| **Kids' missions** | the kids' book has no grounding; the game is set in Zindara Village, Niger, with Amina, Ibrahim and VillageBank | **the missions of Zindara Village**, rebuilt so each step runs real code. Wizards and dragons are dropped. | West African grounding is a Zin design standard |
 
 ## 8. Boundaries
 
@@ -303,7 +462,7 @@ Zin's documents disagree with each other and with themselves. The full table is 
   `base/doc/education/`. Staged by explicit path.
 - **Consumed, requested through Central**: everything in §5's table.
 - **Requests opened at E0** (§10 of the plan):
-  - `EDU-BROWSER-STZ-01` → ringscript: run a stzlib cell in the browser, which needs the engine in the
+  - `EDU-BROWSER-STZ-01` (**withdrawn 2026-10-21**: no live owner, the future owner is the Haro line; section 0.8) → ringscript: run a stzlib cell in the browser, which needs the engine in the
     wasm or Ring fallbacks, a baked stzlib subset, and an offline `file://` loader. This is the E1
     blocker.
   - `EDU-PROMISE-RING-01` → meta plane: accept ownership of the Ring port of the `promises.py` matching

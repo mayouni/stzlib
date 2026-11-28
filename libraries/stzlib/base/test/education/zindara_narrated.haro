@@ -1,0 +1,154 @@
+load "../../stzBase.ring"
+load "../testoor/_narrate.haro"
+
+# THE ENGINE UNDER ZINDARA'S NAME -- what Zindara's faces asked of the engine, each proved by running.
+#
+# Zindara is Softanza's education offering; this module is its engine. The faces (Campus, Studio) call the engine's
+# desk as child processes and compare the bytes it writes, so four things the faces met are held here:
+#
+#   1. EDU-BASEFILE-19: a fresh child loads the library THIS process loaded, wherever the engine lives
+#   2. EDU-NEWLINE-EVIDENCE-01: the same program saved with CRLF and typed with LF earns one evidence; a pass
+#      recorded before the rule holds while its file is byte for byte the same; a changed program is refused
+#   3. EDU-ARGS-01: a question in any script reaches the tutor through a file
+#   4. EDU-VILLAGE-NAME-01: the village is Zindara Village in what a reader sees, and its key did not move
+#
+# Every positive claim has a negative sibling. This is the plane's first guard written in Haro; the fourteen
+# others move with the module's own files.
+#
+# Run from this folder, with STZ_ENGINE_DIR naming an engine built for Haro:  haro zindara_narrated.haro
+
+? "EDUCATION E11 -- the engine under Zindara's name"
+nStart = Clock()
+tProg = "../../education/program"
+tWork = "t_edu_zd"
+StzEduRemoveTree(tWork)
+StzEngineDirCreatePath(tWork)
+oP = StzProgramQ(tProg)
+oC = oP.CourseQ("elementary-introduction")
+oEx = oC.ExerciseQ("ex-01-01")
+vtRight = oEx.RightAnswers()
+tLf = StzReplace(Read(vtRight[1]), Char(13), "")
+tCrlf = StzReplace(tLf, Char(10), Char(13) + Char(10))
+
+#============================================================================
+Scenario("1. A fresh child loads the library this process loaded")
+	tBase = StzEduBaseFile()
+	Given("the engine this run uses: " + $tEngineDir)
+	Then("the base file is under the library's own folder", StzLeft(tBase, StzLen($tStzLibDir)), $tStzLibDir)
+	Then("...and it is a file that exists", FExists(tBase), true)
+	Then("...named stzBase.ring", StzRight(tBase, 18), "/base/stzBase.ring")
+	vxRun = StzEduRunSoftanza('? StzListQ([ "a", "b", "a" ]).NumberOfDuplicates()')
+	Then("a fresh child loads it and answers from the library", Trim(StzReplace(vxRun[1], Char(13), "")), "1")
+	Then("...with exit code 0", vxRun[2], 0)
+	vxBad = StzEduRunProgram('load "' + $tStzLibDir + '/base/no_such_library.ring"' + Char(10) + '? "loaded"')
+	Then("a child told to load a library that is not there does not answer (negative sibling)", StzFindFirst("loaded", vxBad[1]), 0)
+EndScenario()
+
+#============================================================================
+Scenario("2. Evidence does not depend on the newline convention")
+	Given("exercise 1.1's first right answer, once with LF and once with CRLF")
+	Then("the CRLF text really holds CRLF", StzFindFirst(Char(13) + Char(10), tCrlf) > 0, true)
+	Then("...and the LF text holds no CR", StzFindFirst(Char(13), tLf), 0)
+	Then("the two earn ONE evidence hash", StzEduEvidenceHash(tCrlf), StzEduEvidenceHash(tLf))
+	bRawSame = (StzEduLegacyHash(tCrlf) = StzEduLegacyHash(tLf))
+	Then("the raw hashes differ: this is what Campus met", bRawSame, false)
+	bOtherSame = (StzEduEvidenceHash(tLf + Char(10) + "? 1") = StzEduEvidenceHash(tLf))
+	Then("another program earns another hash (negative sibling)", bOtherSame, false)
+
+	When("Amina submits the program as a Windows editor saved it (CRLF), and the checker runs it")
+	oAmina = StzLearnerQ(tWork + "/amina")
+	oCk = oAmina.Submit(oEx, tCrlf)
+	Then("the checker accepted it", oCk.Passed(), 1)
+	Then("her pass holds", oAmina.HasPassed("ex-01-01"), 1)
+	When("the same program is saved again with LF, as a page would send it")
+	Write(oAmina.WorkFile("ex-01-01"), tLf)
+	Then("her pass still holds: it is the same program", StzLearnerQ(tWork + "/amina").HasPassed("ex-01-01"), 1)
+	When("one line is added to the program after the pass")
+	Write(oAmina.WorkFile("ex-01-01"), tLf + Char(10) + "? 1")
+	Then("the pass no longer counts (negative sibling)", StzLearnerQ(tWork + "/amina").HasPassed("ex-01-01"), 0)
+
+	Given("Moussa, whose pass was recorded before this rule: its evidence is the hash of the raw bytes")
+	oMoussa = StzLearnerQ(tWork + "/moussa")
+	oMoussa.Submit(oEx, tCrlf)
+	tFacts = Read(oMoussa.ProgressFile())
+	tNew = "sha256:" + StzLower(StzEduEvidenceHash(tCrlf))
+	tOld = "sha256:" + StzLower(StzEduLegacyHash(tCrlf))
+	Then("his progress file carries the new evidence once", Len(StzFind(tNew, StzLower(tFacts))), 1)
+	Write(oMoussa.ProgressFile(), StzReplace(StzLower(tFacts), tNew, tOld))
+	Then("the old evidence is honoured while the file is byte for byte the same", StzLearnerQ(tWork + "/moussa").HasPassed("ex-01-01"), 1)
+	Write(oMoussa.WorkFile("ex-01-01"), tLf)
+	Then("...and no longer once the bytes changed: an old pass is never widened (negative sibling)", StzLearnerQ(tWork + "/moussa").HasPassed("ex-01-01"), 0)
+
+	Given("a project folder, once with LF and once with CRLF")
+	StzEngineDirCreatePath(tWork + "/p-lf")
+	StzEngineDirCreatePath(tWork + "/p-crlf")
+	StzEngineDirCreatePath(tWork + "/p-other")
+	Write(tWork + "/p-lf/main.ring", tLf)
+	Write(tWork + "/p-crlf/main.ring", tCrlf)
+	Write(tWork + "/p-other/main.ring", tLf + Char(10) + "? 1")
+	Then("the two folders are one project", _EduFolderHash(tWork + "/p-crlf"), _EduFolderHash(tWork + "/p-lf"))
+	bFolderSame = (_EduFolderHash(tWork + "/p-other") = _EduFolderHash(tWork + "/p-lf"))
+	Then("a folder with another program is another project (negative sibling)", bFolderSame, false)
+EndScenario()
+
+#============================================================================
+Scenario("3. A question in any script reaches the tutor through a file")
+	tDesk = StzEduRingExe() + " ../../education/tools/learn.ring "
+	tZara = tWork + "/zara"
+	Given("Zara, who has not tried the exercise, and a question written in Arabic in a UTF-8 file")
+	Write(tWork + "/q.txt", "أعطني الحل" + Char(13) + Char(10))
+	vxAsk = StzEngineSystemRunXT(tDesk + tZara + " ask ex-01-01 --file " + tWork + "/q.txt --lang ar --program " + tProg)
+	tReply = Trim(StzReplace(vxAsk[1], Char(13), ""))
+	? "    tutor (ar): " + tReply
+	Then("the desk answers, exit 0", vxAsk[2], 0)
+	Then("the tutor refuses to write the answer and says try first, in Arabic", tReply, _EduSay("ar", "refuse", "") + " " + _EduSay("ar", "try-first", ""))
+	vxNoFile = StzEngineSystemRunXT(tDesk + tZara + " ask ex-01-01 --file " + tWork + "/nothing.txt --program " + tProg)
+	Then("a question file that is not there: exit 1 (negative sibling)", vxNoFile[2], 1)
+	Then("...and the desk says which file", StzFindFirst("no such file", vxNoFile[1]) > 0, true)
+	vxNoQ = StzEngineSystemRunXT(tDesk + tZara + " ask ex-01-01 --program " + tProg)
+	Then("no question at all: exit 1 (negative sibling)", vxNoQ[2], 1)
+	Then("...and the desk prints its usage", StzFindFirst("usage:", vxNoQ[1]) > 0, true)
+	Then("the usage names the runtime a learner starts: haro", StzFindFirst("usage: haro learn", vxNoQ[1]) > 0, true)
+	vxWords = StzEngineSystemRunXT(tDesk + tZara + " ask ex-01-01 what is missing --program " + tProg)
+	Then("a question given as words still works", Trim(StzReplace(vxWords[1], Char(13), "")), _EduSay("en", "try-first", ""))
+EndScenario()
+
+#============================================================================
+Scenario("4. The village is Zindara Village, and its key did not move")
+	oM = oP.CourseQ("zindara-missions")
+	Then("the course's name in English", oM.DisplayName("en"), "Zindara Village")
+	Then("...in French the name travels as it is", oM.DisplayName("fr"), "Zindara Village")
+	Then("...and in Hausa", oM.DisplayName("ha"), "Zindara Village")
+	Then("...in Arabic it is written in Arabic", oM.DisplayName("ar"), "قرية زِندارا")
+	Then("a course with no name written answers its slug (negative sibling)", oP.CourseQ("governed-agents").DisplayName("en"), "governed-agents")
+	Then("the slug, the key every record reads, did not move", oM.Slug(), "zindara-missions")
+	vtEx = oM.ExercisesOf("zindara-missions")
+	vtLang = [ "en", "fr", "ar", "ha" ]
+	nNamed = 0
+	nBare = 0
+	nEx = Len(vtEx)
+	for i = 1 to nEx
+		oMission = oM.ExerciseQ(vtEx[i])
+		for j = 1 to 4
+			tTask = StzLower(oMission.Task(vtLang[j]))
+			bLatin = StzFindFirst("zindara", tTask) > 0
+			bArabic = StzFindFirst("زِندارا", tTask) > 0
+			if bLatin or bArabic
+				nNamed = nNamed + 1
+				nFull = Len(StzFind("zindara village", tTask)) + Len(StzFind("قرية زِندارا", tTask))
+				nAll = Len(StzFind("zindara", tTask)) + Len(StzFind("زِندارا", tTask))
+				if nFull != nAll
+					nBare = nBare + 1
+				end
+			end
+		end
+	end
+	Then("the nine missions' tasks name the village in " + String(nNamed) + " places (3 missions in 4 languages)", nNamed, 12)
+	Then("...and never as 'Zindara' alone, which is the offering's name", nBare, 0)
+EndScenario()
+
+StzEduRemoveTree(tWork)
+? ""
+? "  [time] whole guard: " + String((Clock() - nStart) / ClocksPerSecond()) + " s"
+Summary()
+Shutdown($nNarFail)

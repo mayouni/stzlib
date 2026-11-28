@@ -1,6 +1,6 @@
 ### Mission 1 · Amina's customers
 
-Amina is the baker of Zindara. This morning, these people came to buy bread:
+Amina is the baker of Zindara Village. This morning, these people came to buy bread:
 
     [ "Ibrahim", "Fatima", "Ibrahim", "Moussa", "Fatima" ]
 

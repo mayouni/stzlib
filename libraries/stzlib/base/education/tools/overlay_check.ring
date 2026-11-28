@@ -1,7 +1,7 @@
 # The overlay court, at the command line (OVERLAY_GUIDE.md, step 6).
 #
 #   cd base/education/tools
-#   ring overlay_check.ring <overlay folder> [program folder]
+#   haro overlay_check.ring <overlay folder> [program folder]
 #
 # Prints OVERLAY OK with what the overlay adds and shadows, or one line per
 # finding, and exits 1 on any error so a script can stop on it.
@@ -10,7 +10,7 @@ load "../../stzBase.ring"
 
 func main
 	if len(sysargv) < 3
-		? "usage: ring overlay_check.ring <overlay folder> [program folder]"
+		? "usage: haro overlay_check.ring <overlay folder> [program folder]"
 		return
 	ok
 	_cOv_ = sysargv[3]

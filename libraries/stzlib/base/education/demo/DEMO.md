@@ -7,7 +7,7 @@ laptop, offline. Everything it shows is computed while it is shown.
 
 ```
 cd libraries/stzlib/base/education/demo
-ring demo.ring rehearsal
+haro demo.ring rehearsal
 ```
 
 The last line must read `DEMO: 20 proved, 0 not proved`. If any line reads `NOT PROVED`, do not present. The
@@ -16,7 +16,7 @@ demo is telling you something is broken, and it would say so in front of the aud
 ## In the meeting
 
 ```
-ring demo.ring meeting --pause
+haro demo.ring meeting --pause
 ```
 
 The demo stops after each scene. Press Enter to go on. Open `meeting/elementary-introduction.html` in a

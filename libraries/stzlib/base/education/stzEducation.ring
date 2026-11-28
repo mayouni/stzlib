@@ -46,9 +46,17 @@ func StzEduRingExe()
 	ok
 	return _cExe_
 
-# Absolute path of stzBase.ring, derived from the engine directory the
-# library discovered at load ($tEngineDir = .../libraries/stzlib/engine).
+# Absolute path of the stzBase.ring THIS process loaded. The library
+# records its own folder at load ($tStzLibDir, the one holding base/ and
+# engine/), apart from the engine: STZ_ENGINE_DIR may name an engine
+# outside the tree, and deriving the library from the engine's parent then
+# loaded a missing library, or an older one (EDU-BASEFILE-19, found by the
+# Atelier 2026-11-06). The engine's parent stays only as the fallback for a
+# process started outside any library tree.
 func StzEduBaseFile()
+	if isString($tStzLibDir) and $tStzLibDir != ""
+		return $tStzLibDir + "/base/stzBase.ring"
+	ok
 	_nSlash_ = 0
 	_nL_ = len($tEngineDir)
 	for _i_ = 1 to _nL_
@@ -57,6 +65,20 @@ func StzEduBaseFile()
 		ok
 	next
 	return StzLeft($tEngineDir, _nSlash_ - 1) + "/base/stzBase.ring"
+
+# THE EVIDENCE OF A TEXT. Returns the sha256 of the text with every CR
+# removed, so the same program saved with CRLF (a Windows editor, a fresh
+# checkout) and typed in a page (LF) earns ONE hash. Zindara's Campus met
+# the two (EDU-NEWLINE-EVIDENCE-01, 2026-10-21); it is the readers' rule
+# since E9: a text is the same from a CRLF tree as from an LF one.
+func StzEduEvidenceHash(pcText)
+	return StzEngineCryptoSha256(StzReplace("" + pcText, char(13), ""))
+
+# Returns the hash this module wrote before 2026-11-28, over the raw
+# bytes. A pass recorded then stays a pass while its file is byte for
+# byte the same; nothing new is written with it.
+func StzEduLegacyHash(pcText)
+	return StzEngineCryptoSha256("" + pcText)
 
 # Runs Ring source in a fresh process whose working directory is this
 # one. Returns [ stdout, exit code, stderr ]. The script file is written

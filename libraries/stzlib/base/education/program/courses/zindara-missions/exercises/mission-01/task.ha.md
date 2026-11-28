@@ -2,7 +2,7 @@
 
 > Fassarar farko ce, tana jiran bita daga mai magana da Hausa a matsayin harshen uwa.
 
-Amina ita ce mai gidan burodi a Zindara. Da safen nan, waɗannan mutane sun zo sayen burodi:
+Amina ita ce mai gidan burodi a Zindara Village. Da safen nan, waɗannan mutane sun zo sayen burodi:
 
     [ "Ibrahim", "Fatima", "Ibrahim", "Moussa", "Fatima" ]
 

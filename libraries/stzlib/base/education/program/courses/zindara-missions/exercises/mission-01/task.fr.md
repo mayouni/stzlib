@@ -2,7 +2,7 @@
 
 > Traduction provisoire, en attente de relecture par un locuteur natif.
 
-Amina est la boulangère de Zindara. Ce matin, ces personnes sont venues acheter du pain :
+Amina est la boulangère de Zindara Village. Ce matin, ces personnes sont venues acheter du pain :
 
     [ "Ibrahim", "Fatima", "Ibrahim", "Moussa", "Fatima" ]
 
