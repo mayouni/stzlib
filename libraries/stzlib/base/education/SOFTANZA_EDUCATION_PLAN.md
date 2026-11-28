@@ -540,7 +540,9 @@ What changed, row by row:
   call it at every start; a `warm` verb that builds it only when stale is E13's.
 
 **PX.** Fifteen guards are owned (`ls base/test/education/*_narrated.*`) and all fifteen were run, on `haro.exe`,
-in the working tree. The documentation gate was run once (7 errors on main, none in this module's classes). Not run: Zindara's own gates
+in the working tree and again in a fresh checkout of the commit a0e258ea8 (sparse, `core.autocrlf=true`,
+CRLF on disk, its own library image and cache): 752 of 752 assertions, 436 s. The documentation gate was run once
+(7 errors on main, none in this module's classes). Not run: Zindara's own gates
 (they execute in its repository; its desk runs them on the commit this slice lands as) and the Atelier's
 lessons court.
 
