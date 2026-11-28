@@ -39,8 +39,8 @@ end
 #
 # The store lives in the engine and is shared by every stzEngineTimeline object of the process, so
 # call Clear() first when you want a fresh one. Positions are counted from 0, in the order the
-# events were added. Timestamps are plain numbers in the unit you choose. Duration() answers 0
-# today. It is not the stzTimeLine class of the datetime module.
+# events were added. Timestamps are plain numbers in the unit you choose. Duration() answers the span
+# between the earliest and the latest event. It is not the stzTimeLine class of the datetime module.
 #
 #   receiver   o1 = new stzEngineTimeline() o1.Clear() o1.AddEvent("start", 100)
 #              o1.AddEvent("build", 200)
@@ -152,15 +152,40 @@ class stzEngineTimeline from stzObject
 		def SortedEvents
 			return this.EventsSorted()
 		end
-	# Returns 0 on every call today, whatever the events are.
+	# Returns the span from the earliest to the latest event time, whatever order the events were added in.
 	#
-	#   returns    0
-	#   warning    answered 0 for timestamps 100, 200, 300, then 1000 and 5000, then 2.5 and 9, then
-	#              1700000000 and 1700000060, sorted or not; the span between the first and the last
-	#              event is not computed
-	#   see        EventTime
+	#   returns    a number in the unit of the timestamps; 0 when the timeline holds fewer than two events
+	#   note       the engine keeps whole-number timestamps, so a fractional time is cut to its whole part
+	#              when the event is added: 2.5 and 9 span 7
+	#   see        EventTime, EventCount
 	def Duration
-		return StzEngineTimelineDuration()
+		nCount = StzEngineTimelineEventCount()
+		if nCount < 2
+			return 0
+		end
+		nSeen = 0
+		nMin = 0
+		nMax = 0
+		nSlot = 0
+		while (nSeen < nCount) and (nSlot < 256)
+			if StzEngineTimelineEventLabel(nSlot) != ""
+				nTime = StzEngineTimelineEventTime(nSlot)
+				if nSeen = 0
+					nMin = nTime
+					nMax = nTime
+				else
+					if nTime < nMin
+						nMin = nTime
+					end
+					if nTime > nMax
+						nMax = nTime
+					end
+				end
+				nSeen += 1
+			end
+			nSlot += 1
+		end
+		return nMax - nMin
 	end
 		def TotalDuration
 			return this.Duration()
