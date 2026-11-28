@@ -567,7 +567,11 @@ should belong to Testoor. The answer, from the files before anything was touched
   the seed. A simulated world for testing programs already exists as the service ports and sandboxes under `base/service/`
   and Testoor's clock, seed and declared faults; a visual game of it would be a face over those, never a village.
 
-**Status: DONE, 2026-11-28.** What was removed and what changed:
+**Status: DONE, 2026-11-28.** Fourteen guards, 712 assertions, all green on `haro.exe` in a fresh CRLF checkout of
+`4ad917279` (531 s; every guard this plane owns was run); the doc gate (`gate.haro`) reads OK with 0 errors. Not run:
+Zindara's own gates (they execute in its repository) and the Atelier's lessons court. Main gained one commit before the
+push (engine source for LU and QR; the guards run on the prebuilt Haro engine, so it cannot change them). What was
+removed and what changed:
 
 - **The course** `program/courses/zindara-missions/` (9 exercises, 95 files) and its manifest line; the program declares
   four courses. **The guard** `missions_narrated.ring` (32 assertions). **`stzCourse.DisplayName`**, which existed only for
