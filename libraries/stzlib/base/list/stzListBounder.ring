@@ -25,8 +25,9 @@
 # last items: IsBoundedBy compares them with a pair [ open, close ], and BoundsRemoved returns the
 # list without them when they match. Positions count from 1. Section raises when a position falls
 # outside the list, where stzListGetter.Section clips; NFirstItems and NLastItems clip to the list.
-# AreBoundsOf raises error R14 today, because the stzString method it calls does not exist. Hebrew,
-# Arabic and emoji items work as bounds like any other value.
+# AreBoundsOf tells whether a text sits between the list's two items inside another text, or between
+# each pair when the list holds pairs. Hebrew, Arabic and emoji items work as bounds like any other
+# value.
 #
 #   receiver   o1 = new stzListBounder([ "<", "a", "b", "c", ">" ])
 #   example    ? @@( o1.Bounds() )
@@ -281,33 +282,39 @@ class stzListBounder from stzObject
 		_aAbContent_ = This.Content()
 		_nAbLen_ = len(_aAbContent_)
 
-		_oAbSubStr_ = new stzString(pcSubStr)
+		# no bounds, nothing is bounded
+		if _nAbLen_ = 0
+			return 0
+		ok
+
+		_oAbIn_ = new stzStringBounder(pIn)
 		_bAbResult_ = 0
 
 		if This.IsListOfPairs()
 			_bAbResult_ = 1
 
 			for _iAb_ = 1 to _nAbLen_
-				_bAbResult_ = _oAbSubStr_.IsBoundedByIn(_aAbContent_[_iAb_], pIn)
+				_bAbResult_ = _oAbIn_.SubStringIsBoundedByCS(pcSubStr, _aAbContent_[_iAb_], pCaseSensitive)
 				if _bAbResult_ = 0
 					exit
 				ok
 			next
 		else
-			_bAbResult_ = _oAbSubStr_.IsBoundedByIn(_aAbContent_, pIn)
+			_bAbResult_ = _oAbIn_.SubStringIsBoundedByCS(pcSubStr, _aAbContent_, pCaseSensitive)
 		ok
 
 		return _bAbResult_
 
-	# Raises error R14 today instead of telling whether the list's two items are the bounds of a text.
+	# TRUE if a text sits between the list's two items, or between every pair of items, inside another text.
 	#
-	#   pIn        the text to look in
-	#   returns    nothing
-	#   note       the case-flag form AreBoundsOfCS raises the same error
-	#   warning    it raises error R14 Calling Method without definition: isboundedbyin, because the
-	#              stzString method it calls does not exist; tried on a pair of bounds, on a list of
-	#              pairs and with the case flag; a list that is neither a pair nor a list of pairs
-	#              raises Can't check bounds! List must be a pair or a list of pairs instead
+	#   pItem      the text that must sit between the bounds
+	#   pIn        the text to look in, also accepted as :In = text
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       the list is a pair [ open, close ] or a list of such pairs, and every pair must
+	#              hold: abc with [ "<", ">" ] is TRUE in x <abc> y and FALSE in x abc y; case
+	#              counts, and AreBoundsOfCS(pItem, pIn, 0) ignores it; an empty list answers FALSE
+	#   warning    a list that is neither a pair nor a list of pairs raises Can't check bounds! List
+	#              must be a pair or a list of pairs
 	#   see        IsBoundedBy
 	def AreBoundsOf(pItem, pIn)
 		return This.AreBoundsOfCS(pItem, pIn, 1)
