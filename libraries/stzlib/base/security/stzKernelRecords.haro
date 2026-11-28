@@ -53,10 +53,18 @@ class stzKernelRecords from stzObject
         this._MakeDir(tStaging)
     end
 
+    # Returns the directory the records are written into, the one harb reads, without a trailing separator.
+    #
+    #   returns   the path as a text
+    #   see       StateFile
     def Folder
         return tDir
     end
 
+    # Returns the path beside the records directory where the feed keeps its position and its unreached paths.
+    #
+    #   returns   the path as a text; the directory's path followed by .state
+    #   see       LastSeen, Pending, Folder
     def StateFile
         return tState
     end
@@ -67,8 +75,14 @@ class stzKernelRecords from stzObject
         return this
     end
 
-    # Reads the kernel's Atom feed and brings every record the commits since the last watch changed, and first the
-    # records an earlier watch could not reach; -> how many written
+    # Reads the kernel's Atom feed and writes every record the commits since the previous reading changed.
+    #
+    #   returns   how many records were written; 0 when the feed answered no commit
+    #   note      the records an earlier reading could not reach are fetched first, and the saved position moves
+    #             only when every new commit's page was read
+    #   warning   more commits than the feed lists since the previous reading is a gap: the older records are not
+    #             seen, Why says so and Bring takes them by name; the network is reached unless SetFixture was given
+    #   see       Bring, Pending, LastSeen, Why
     def Watch
         nT0 = StzEngineWatchTimestampMs()
         this._StartRun()
@@ -134,7 +148,13 @@ class stzKernelRecords from stzObject
         return Len(vBrought)
     end
 
-    # Fetches the named records (published, else rejected) and writes each; -> how many written
+    # Fetches the named records, published first and rejected otherwise, and writes each into the folder.
+    #
+    #   vIds      a list of CVE ids such as "CVE-2024-26925"
+    #   returns   how many records were written
+    #   note      an id that is not a CVE id is refused and nothing is fetched for it
+    #   warning   a text that is not the record asked for is refused and nothing is written for it
+    #   see       Watch, Refused, WriteRecord
     def Bring(vIds)
         nT0 = StzEngineWatchTimestampMs()
         this._StartRun()
@@ -154,7 +174,13 @@ class stzKernelRecords from stzObject
         return Len(vBrought)
     end
 
-    # Writes one record text into the folder when it is the CVE record of tId; -> 1, or 0 with Why()
+    # Places one text in the folder when it is the CVE JSON 5 record of the given id.
+    #
+    #   tId       the CVE id the text must be the record of
+    #   tText     the record text, as fetched
+    #   returns   1 when the record was placed, 0 when the text is not that record or the move failed; Why says which
+    #   note      the text is staged beside the folder and moved in by one rename, so a reader never meets half a record
+    #   see       Bring, Why
     def WriteRecord(tId, tText)
         tProblem = StzKernelRecordProblem(tId, tText)
         if tProblem != ""
@@ -169,7 +195,10 @@ class stzKernelRecords from stzObject
         return 1
     end
 
-    # The last commit the watch has seen, "" before the first watch.
+    # Returns the id of the newest commit the feed reading has reached, as saved in the state file.
+    #
+    #   returns   the commit id as a text; empty before the first reading
+    #   see       Watch, StateFile
     def LastSeen
         vL = this._StateLines()
         if Len(vL) = 0
@@ -178,7 +207,10 @@ class stzKernelRecords from stzObject
         return vL[1]
     end
 
-    # The record paths a watch could not reach, retried first by the next one.
+    # Returns the record paths a reading could not reach, which the next reading retries first.
+    #
+    #   returns   a list of paths such as published/2024/CVE-2024-26925.json; empty when none waits
+    #   see       Watch, StateFile
     def Pending
         vOut = []
         for tL in this._StateLines()
@@ -189,35 +221,62 @@ class stzKernelRecords from stzObject
         return vOut
     end
 
-    # the pause before each network fetch, in milliseconds
+    # Sets the pause taken before each network fetch, in milliseconds.
+    #
+    #   nMs       the pause in milliseconds; 250 until set
+    #   returns   the feed itself, so calls chain
+    #   note      a fixture answers without a pause
+    #   see       Fetches
     def SetPace(nMs)
         nPaceMs = nMs
         return this
     end
 
+    # Returns the ids of the records the latest reading or fetch wrote into the folder.
+    #
+    #   returns   a list of CVE ids; each run starts it empty
+    #   see       Watch, Bring, Refused
     def Brought
         return vBrought
     end
 
+    # Returns what the latest reading or fetch did not write, one row for each.
+    #
+    #   returns   a list of rows [ id or path, reason ]; each run starts it empty
+    #   see       Watch, Bring, Brought
     def Refused
         return vRefused
     end
 
+    # Returns the sentence that sums up the latest run or placement, with its reason.
+    #
+    #   returns   a text; empty before any run
+    #   see       Watch, Bring, WriteRecord
     def Why
         return tWhy
     end
 
-    # how long the last Watch or Bring took, in milliseconds, fetches included
+    # Returns how long the latest reading or fetch took, in milliseconds, network time included.
+    #
+    #   returns   a number of milliseconds; 0 before any run
+    #   see       Watch, Bring
     def LastMs
         return nLastMs
     end
 
-    # how many URLs this feed has asked for, fixture or network
+    # Returns how many URLs this feed has asked for, from the network or from a fixture.
+    #
+    #   returns   a count that only grows
+    #   see       SetFixture, SetPace
     def Fetches
         return nFetches
     end
 
-    # the agent contract: hostable on a stzAgentHost, which calls Cycle on its period
+    # Returns the agent identifier "kernel-records", which lets a stzAgentHost run the feed on its period.
+    #
+    #   returns   the text "kernel-records"
+    #   note      the host calls Cycle, which runs one Watch
+    #   see       Cycle, Watch
     def Name_
         return "kernel-records"
     end

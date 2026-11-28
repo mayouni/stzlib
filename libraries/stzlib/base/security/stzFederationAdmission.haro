@@ -123,7 +123,15 @@ class stzFederationAdmission from stzObject
         return this
     end
 
-    # Sets the reference list when the named approver's signature on it verifies; -> 1, or 0 with Why()
+    # Stores the list of accepted engine and model digests when the named signer's signature on it verifies.
+    #
+    #   tReference   the reference text built by StzFederationReference
+    #   tSig         the approver's ES256 signature over tReference
+    #   tApprover    the name the approver was registered under, matched without regard to case
+    #   returns      1 when the list was stored, 0 when the approver is unknown or the signature does not verify; Why() says which
+    #   note         a refusal goes to the security ledger as federation.admit.refused
+    #   warning      a list that is stored replaces the one held before
+    #   see          Why, RegisterApprover, Admit
     def ApproveReference(tReference, tSig, tApprover)
         vK = this._KeyIn(vApprovers, tApprover)
         if Len(vK) = 0
@@ -155,7 +163,18 @@ class stzFederationAdmission from stzObject
         return tN
     end
 
-    # Joins the host to the federation when its signed statement matches the reference; -> 1, or 0 with Why()
+    # Joins a host to the federation when its signed statement passes every check against the reference list.
+    #
+    #   oFed         the federation the host joins
+    #   tHost        the host's name
+    #   tEndpoint    the address the host is reached at
+    #   vFacets      the facets the host offers, for example [ :neural ]
+    #   tStatement   the statement the host built with StzHostStatement
+    #   tSig         the host's ES256 signature over tStatement
+    #   returns      1 when the host was joined, 0 when a check failed; Why() says which
+    #   note         the host is recorded with the time of this check, so Due can find it later
+    #   warning      the challenge is used up by the check even when a later check refuses the statement; a refusal goes to the security ledger
+    #   see          Challenge, Recheck, Why
     def Admit(oFed, tHost, tEndpoint, vFacets, tStatement, tSig)
         nT0 = StzEngineWatchTimestampMs()
         if not this._Judge(tHost, tStatement, tSig)
@@ -171,7 +190,16 @@ class stzFederationAdmission from stzObject
         return 1
     end
 
-    # Judges a fresh statement of a member; retires it from the federation when it stops matching; -> 1, or 0 with Why()
+    # Judges a fresh statement of an admitted member and retires the member from the federation when it fails.
+    #
+    #   oFed         the federation the member was joined to
+    #   tHost        the member's name
+    #   tStatement   the fresh statement, carrying a new challenge
+    #   tSig         the member's ES256 signature over tStatement
+    #   returns      1 when the statement still matches, 0 when it does not or the host was never admitted by this rule; Why() says which
+    #   note         a passing check resets the member's clock, so it leaves Due for one more period
+    #   warning      a failing check retires the member from oFed
+    #   see          Due, Admit, Why
     def Recheck(oFed, tHost, tStatement, tSig)
         nT0 = StzEngineWatchTimestampMs()
         nI = this._AdmittedIndex(tHost)
@@ -191,7 +219,11 @@ class stzFederationAdmission from stzObject
         return 1
     end
 
-    # The members whose last check is older than the period: ask each for a fresh statement and Recheck it.
+    # Returns the names of the admitted members whose last check is older than the period.
+    #
+    #   returns    a list of host names, empty when none is due
+    #   note       ask each host for a fresh statement and pass it to Recheck
+    #   see        Recheck, SetPeriod
     def Due
         vOut = []
         nNow = StzEngineWatchTimestampMs()
@@ -203,12 +235,21 @@ class stzFederationAdmission from stzObject
         return vOut
     end
 
+    # Sets how long an admitted member may go between checks.
+    #
+    #   nMs       the period in milliseconds; one hour until set
+    #   returns   the rule itself, so calls chain
+    #   see       Due
     def SetPeriod(nMs)
         nPeriodMs = Float(nMs)
         return this
     end
 
-    # The kind of evidence a member was admitted on: "declared" today; a TEE's kind takes the same seat.
+    # Returns the kind of proof a member was admitted on: "declared" today, and a TEE's kind takes the same seat.
+    #
+    #   tHost     the member's name
+    #   returns   the evidence kind as a text; empty when the host was not admitted by this rule
+    #   see       Admit
     def MemberEvidence(tHost)
         nI = this._AdmittedIndex(tHost)
         if nI = 0
@@ -217,11 +258,18 @@ class stzFederationAdmission from stzObject
         return vAdmitted[nI][2]
     end
 
+    # Returns the sentence that says what the latest approval, admission or recheck decided, and for what reason.
+    #
+    #   returns   a text; empty before any of them ran
+    #   see       Admit, Recheck, ApproveReference
     def Why
         return tWhy
     end
 
-    # how long the last Admit or Recheck took, in milliseconds
+    # Returns how long the latest admission or recheck took, in milliseconds.
+    #
+    #   returns   a number of milliseconds; 0 before any ran
+    #   see       Admit, Recheck
     def LastMs
         return nLastMs
     end
