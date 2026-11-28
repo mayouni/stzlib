@@ -22,8 +22,8 @@
 # replacer alone. Read the result with Content. Positions count characters, not bytes, so Hebrew,
 # Arabic and emoji text is cut where you expect, except in ReplaceByMany. Pass a plain text, not a
 # stzString object: apart from Replace, an edit through a replacer empties the stzString that was
-# passed in. The ranks of ReplaceNth start at 1 but the default RemoveNth starts at 0, RemoveFirst
-# removes the second occurrence and RemoveLast removes nothing, unless the case flag is given as 0.
+# passed in. The ranks of ReplaceNth and RemoveNth both start at 1 and count occurrences that
+# overlap, so RemoveFirst removes the first occurrence and RemoveLast the last one.
 #
 #   receiver   o1 = new stzStringReplacer("hello world")
 #   example    o1.Replace("world", "all")
@@ -273,7 +273,7 @@ class stzStringReplacer from stzObject
 	#
 	#   _n_        the rank of the occurrence, counted from 1
 	#   returns    nothing; the text changes. ReplaceNthQ returns the replacer for chaining
-	#   note       ReplaceNthCS("ONE", "1", 0) ignores case; unlike RemoveNth, the rank starts at 1
+	#   note       ReplaceNthCS("ONE", "1", 0) ignores case; RemoveNth counts its rank from 1 as well
 	#   see        ReplaceFirst, ReplaceLast, RemoveNth
 	def ReplaceNth(_n_, pcSubStr, pcNewSubStr)
 		This.ReplaceNthCS(_n_, pcSubStr, pcNewSubStr, 1)
@@ -445,17 +445,25 @@ class stzStringReplacer from stzObject
 
 	# RemoveNthCS: engine-backed. The Zig implementation walks the
 	# byte stream in one pass and rebuilds the string without the
-	# Nth match -- no intermediate ReplaceNthCS allocation, no
-	# Ring-side loop. Case-sensitive only at present; the CS
+	# Nth match (the rank counts from 1; the engine counts from 0, so
+	# the rank is passed as n - 1) -- no intermediate ReplaceNthCS
+	# allocation, no Ring-side loop. Case-sensitive only at present; the CS
 	# variant exists for naming consistency with the rest of the
 	# Remove* family. (Insensitive matching will route through
 	# StzEngineStringRemoveNthCI once it lands on the engine side;
 	# until then it falls back to ReplaceNthCS for pCaseSensitive=0.)
 
 	def RemoveNthCS(_n_, pcSubStr, pCaseSensitive)
+		if NOT isNumber(_n_)
+			StzRaise("Incorrect param type! _n_ must be a number.")
+		ok
+		if _n_ < 1
+			return
+		ok
+
 		if pCaseSensitive = 1
 			_pH_ = @oString.Engine()
-			_pR_ = StzEngineStringRemoveNth(_pH_, pcSubStr, _n_)
+			_pR_ = StzEngineStringRemoveNth(_pH_, pcSubStr, _n_ - 1)
 			_c_ = StzEngineStringData(_pR_)
 			StzEngineStringFree(_pR_)
 			@oString.Update(_c_)
@@ -471,10 +479,11 @@ class stzStringReplacer from stzObject
 	#
 	#   _n_        the rank of the occurrence
 	#   returns    nothing; the text changes. RemoveNthQ returns the replacer for chaining
-	#   note       prefer RemoveNthCS(n, s, 0) for a 1-based rank until the two are aligned
-	#   warning    the rank is not the same in the two calls: RemoveNth(1, "one") removes the second
-	#              one of one two one two one, while RemoveNthCS(1, "ONE", 0) removes the first, and
-	#              ReplaceNth counts from 1 as well; a rank past the last occurrence changes nothing
+	#   note       the rank counts from 1, as in ReplaceNth and in RemoveNthCS with any case flag:
+	#              RemoveNth(2, "one") removes the second one of one two one two one; occurrences
+	#              that overlap count, so the ranks of aba in ababa are 1 and 2; a rank below 1 or
+	#              past the last occurrence changes nothing
+	#   warning    a rank that is not a number raises "Incorrect param type!"
 	#   see        RemoveFirst, RemoveLast, ReplaceNth
 	def RemoveNth(_n_, pcSubStr)
 		This.RemoveNthCS(_n_, pcSubStr, 1)
@@ -485,11 +494,10 @@ class stzStringReplacer from stzObject
 
 		# Deletes one occurrence of a substring, chosen by its rank, in place.
 		#
-		#   _n_        the rank of the occurrence, counted from 0 in the default case-sensitive call
+		#   _n_        the rank of the occurrence, counted from 1
 		#   returns    nothing; the text changes
-		#   note       it is RemoveNth under a longer name
-		#   warning    same rank problem as RemoveNth: RemoveNthOccurrence(2, "one") removes the
-		#              third one of one two one two one
+		#   note       it is RemoveNth under a longer name: RemoveNthOccurrence(2, "one") removes
+		#              the second one of one two one two one
 		#   see        RemoveNth, RemoveFirst
 		#@ aka  Softanza universal naming: RemoveNthOccurrence{,CS} are the long-form aliases. The "Engine"-flavoured form that used to exist (RemoveNthOccurrenceEngine) has been folded into RemoveNthCS itself -- callers should never need to know whether the work lives in Ring or Zig.
 		def RemoveNthOccurrence(_n_, pcSubStr)
@@ -501,31 +509,28 @@ class stzStringReplacer from stzObject
 	def RemoveFirstCS(pcSubStr, pCaseSensitive)
 		This.RemoveNthCS(1, pcSubStr, pCaseSensitive)
 
-	# Deletes an occurrence of a substring, but the second one rather than the first, in place.
+	# Deletes the first occurrence of a substring, in place.
 	#
 	#   returns    nothing; the text changes. RemoveFirstQ returns the replacer for chaining
-	#   note       on a text with one occurrence it changes nothing
-	#   warning    it calls the nth removal with rank 1, which is counted from 0 in the default
-	#              case-sensitive call: RemoveFirst("one") on one two one two one gives one two  two
-	#              one, and Hebrew שלום עולם שלום loses its second שלום; with the case flag set to 0
-	#              (RemoveFirstCS(..., 0)) the first occurrence goes
+	#   note       RemoveFirst("one") on one two one two one gives " two one two one" with its
+	#              leading space, and Hebrew שלום עולם שלום keeps its second שלום; a text without
+	#              the substring is left as it is, and RemoveFirstCS with the flag 0 ignores case
 	#   see        RemoveLast, RemoveNth, ReplaceFirst
 	def RemoveFirst(pcSubStr)
 		This.RemoveFirstCS(pcSubStr, 1)
 
 	def RemoveLastCS(pcSubStr, pCaseSensitive)
 		_oFinder_ = new stzStringFinder(@oString)
-		_n_ = _oFinder_.NumberOfOccurrenceCS(pcSubStr, pCaseSensitive)
+		_n_ = len(_oFinder_.FindCS(pcSubStr, pCaseSensitive))
 		This.RemoveNthCS(_n_, pcSubStr, pCaseSensitive)
 
-	# Leaves the text unchanged today, because the occurrence it aims at is one past the last, in place.
+	# Deletes the last occurrence of a substring, in place.
 	#
-	#   returns    nothing; the text does not change in the default call
-	#   note       use RemoveLastCS(s, 0) or ReplaceLast(s, "") meanwhile
-	#   warning    it asks the nth removal for a rank equal to the number of occurrences, and that
-	#              rank counts from 0 in the default case-sensitive call, so nothing is removed: one
-	#              two one two one, aaa bbb and its b stay as they are; RemoveLastCS(..., 0) does
-	#              remove the last occurrence
+	#   returns    nothing; the text changes
+	#   note       the last occurrence is the last of the overlapping ones, so ababa with aba
+	#              becomes ab; one two one two one becomes "one two one two " and aaa bbb with b
+	#              becomes aaa bb; a text without the substring is left as it is, and
+	#              RemoveLastCS with the flag 0 ignores case
 	#   see        RemoveFirst, RemoveNth, ReplaceLast
 	def RemoveLast(pcSubStr)
 		This.RemoveLastCS(pcSubStr, 1)

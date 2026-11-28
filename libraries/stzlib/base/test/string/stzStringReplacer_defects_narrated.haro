@@ -1,0 +1,138 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzStringReplacer.RemoveLast / RemoveFirst / RemoveNth -- HR2 row 3 (DEFECTS.md).
+#
+# The engine counts the rank of RemoveNth from 0 while ReplaceNth and the case-flag-0 path count from 1. So the
+# default RemoveFirst removed the SECOND occurrence, RemoveLast asked for a rank one past the last and removed
+# nothing, and RemoveNth(0, ...) removed the first. The rank now counts from 1 on every path, occurrences that
+# overlap count as in NthPosition, a rank below 1 or past the last changes nothing, and RemoveLast removes the
+# last occurrence.
+#
+# Run from base/test/string on haro.exe with STZ_ENGINE_DIR set.
+
+func RmLast(tText, tSub)
+	oRm = new stzStringReplacer(tText)
+	oRm.RemoveLast(tSub)
+	return oRm.Content()
+end
+func RmFirst(tText, tSub)
+	oRm = new stzStringReplacer(tText)
+	oRm.RemoveFirst(tSub)
+	return oRm.Content()
+end
+func RmLastCS(tText, tSub, nCase)
+	oRm = new stzStringReplacer(tText)
+	oRm.RemoveLastCS(tSub, nCase)
+	return oRm.Content()
+end
+func RmFirstCS(tText, tSub, nCase)
+	oRm = new stzStringReplacer(tText)
+	oRm.RemoveFirstCS(tSub, nCase)
+	return oRm.Content()
+end
+func RmNth(tText, nRank, tSub)
+	oRm = new stzStringReplacer(tText)
+	oRm.RemoveNth(nRank, tSub)
+	return oRm.Content()
+end
+func RmNthCS(tText, nRank, tSub, nCase)
+	oRm = new stzStringReplacer(tText)
+	oRm.RemoveNthCS(nRank, tSub, nCase)
+	return oRm.Content()
+end
+
+$tRmOnes = "one two one two one"
+
+Scenario("1. RemoveLast removes the last occurrence")
+	Then("one two one two one", RmLast($tRmOnes, "one"), "one two one two ")
+	Then("aaa bbb with b", RmLast("aaa bbb", "b"), "aaa bb")
+	Then("a single occurrence", RmLast("hello world", "world"), "hello ")
+	Then("a text without the substring is left as it is", RmLast("abc", "z"), "abc")
+	Then("an empty text stays empty", RmLast("", "z"), "")
+	Then("an empty substring changes nothing", RmLast("abc", ""), "abc")
+	Then("ababa with aba: the last of the overlapping occurrences", RmLast("ababa", "aba"), "ab")
+	Then("abababa with aba: the last one starts at 5", RmLast("abababa", "aba"), "abab")
+	Then("aaaa with aa", RmLast("aaaa", "aa"), "aa")
+EndScenario()
+
+Scenario("2. RemoveFirst removes the first occurrence")
+	Then("one two one two one", RmFirst($tRmOnes, "one"), " two one two one")
+	Then("a single occurrence", RmFirst("hello world", "world"), "hello ")
+	Then("a text without the substring is left as it is", RmFirst("abc", "z"), "abc")
+	Then("an empty substring changes nothing", RmFirst("abc", ""), "abc")
+	Then("an empty text stays empty", RmFirst("", "z"), "")
+EndScenario()
+
+Scenario("3. RemoveNth counts its rank from 1")
+	Then("rank 1 is the first", RmNth($tRmOnes, 1, "one"), " two one two one")
+	Then("rank 2 is the second", RmNth($tRmOnes, 2, "one"), "one two  two one")
+	Then("rank 3 is the third", RmNth($tRmOnes, 3, "one"), "one two one two ")
+	Then("rank 0 changes nothing", RmNth($tRmOnes, 0, "one"), $tRmOnes)
+	Then("a negative rank changes nothing", RmNth($tRmOnes, -1, "one"), $tRmOnes)
+	Then("a rank past the last changes nothing", RmNth($tRmOnes, 4, "one"), $tRmOnes)
+	Then("overlapping occurrences count: rank 2 of aba in abababa", RmNth("abababa", 2, "aba"), "abba")
+	Then("overlapping occurrences count: rank 3 of aba in abababa", RmNth("abababa", 3, "aba"), "abab")
+	oRm = new stzStringReplacer($tRmOnes)
+	oRm.RemoveNthOccurrence(2, "one")
+	Then("RemoveNthOccurrence is the same call", oRm.Content(), "one two  two one")
+	oRm = new stzStringReplacer($tRmOnes)
+	oRm.RemoveNthQ(2, "one")
+	Then("the chaining form edits too", oRm.Content(), "one two  two one")
+EndScenario()
+
+Scenario("4. the case-sensitive and the case-blind paths now agree")
+	Then("flag 1: ONE is not one", RmNthCS($tRmOnes, 1, "ONE", 1), $tRmOnes)
+	Then("flag 0 rank 1", RmNthCS($tRmOnes, 1, "ONE", 0), " two one two one")
+	Then("flag 1 rank 1 of one equals flag 0 rank 1 of ONE", RmNthCS($tRmOnes, 1, "one", 1), RmNthCS($tRmOnes, 1, "ONE", 0))
+	Then("flag 1 rank 3 equals flag 0 rank 3", RmNthCS($tRmOnes, 3, "one", 1), RmNthCS($tRmOnes, 3, "ONE", 0))
+	Then("flag 1 rank 2 equals flag 0 rank 2", RmNthCS($tRmOnes, 2, "one", 1), RmNthCS($tRmOnes, 2, "ONE", 0))
+	Then("flag 0 rank 4 changes nothing", RmNthCS($tRmOnes, 4, "ONE", 0), $tRmOnes)
+	Then("flag 0 rank 0 changes nothing", RmNthCS($tRmOnes, 0, "ONE", 0), $tRmOnes)
+	Then("flag 1 rank 0 changes nothing", RmNthCS($tRmOnes, 0, "one", 1), $tRmOnes)
+	Then("RemoveLastCS flag 0", RmLastCS($tRmOnes, "ONE", 0), "one two one two ")
+	Then("RemoveLastCS flag 1 with the wrong case", RmLastCS($tRmOnes, "ONE", 1), $tRmOnes)
+	Then("RemoveLastCS flag 1", RmLastCS($tRmOnes, "one", 1), "one two one two ")
+	Then("RemoveFirstCS flag 0", RmFirstCS($tRmOnes, "ONE", 0), " two one two one")
+	Then("RemoveFirstCS flag 1 with the wrong case", RmFirstCS($tRmOnes, "ONE", 1), $tRmOnes)
+	Then("RemoveFirstCS flag 1", RmFirstCS($tRmOnes, "one", 1), " two one two one")
+	Then("mixed case text, flag 0, last", RmLastCS("One oNE one", "ONE", 0), "One oNE ")
+EndScenario()
+
+Scenario("5. Hebrew and emoji, counted by characters")
+	Then("RemoveLast on a Hebrew word that occurs twice", RmLast("שלום עולם שלום", "שלום"), "שלום עולם ")
+	Then("RemoveFirst on the same", RmFirst("שלום עולם שלום", "שלום"), " עולם שלום")
+	Then("RemoveNth 2 on the same", RmNth("שלום עולם שלום", 2, "שלום"), "שלום עולם ")
+	Then("RemoveLast on emoji", RmLast("a😀b😀", "😀"), "a😀b")
+	Then("RemoveFirst on emoji", RmFirst("a😀b😀", "😀"), "ab😀")
+	Then("RemoveLast keeps characters, not bytes", StzLen(RmLast("a😀b😀", "😀")), 3)
+EndScenario()
+
+Scenario("6. a rank that is not a number is refused by name")
+	tOut = ""
+	try
+		oRm = new stzStringReplacer($tRmOnes)
+		oRm.RemoveNth("x", "one")
+	catch e
+		tOut = String(e)
+	end
+	Then("the refusal is named", StzFindFirst("Incorrect param type", tOut) > 0, true)
+EndScenario()
+
+Scenario("7. the neighbours are unchanged")
+	oRm = new stzStringReplacer($tRmOnes)
+	oRm.ReplaceNth(2, "one", "1")
+	Then("ReplaceNth counted from 1 already", oRm.Content(), "one two 1 two one")
+	oRm = new stzStringReplacer($tRmOnes)
+	oRm.ReplaceLast("one", "1")
+	Then("ReplaceLast", oRm.Content(), "one two one two 1")
+	oRm = new stzStringReplacer($tRmOnes)
+	oRm.ReplaceFirst("one", "1")
+	Then("ReplaceFirst", oRm.Content(), "1 two one two one")
+	oRm = new stzStringReplacer($tRmOnes)
+	oRm.Replace("one", "1")
+	Then("Replace", oRm.Content(), "1 two 1 two 1")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
