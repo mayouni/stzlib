@@ -253,14 +253,14 @@ class stzOidcProvider from stzObject
 	#
 	#   returns    a text holding a JSON object
 	#   note       it announces the code flow only, PKCE method S256, and the current signing
-	#              algorithm
+	#              algorithm; the issuer is written as JSON text, so a quote in it keeps the document valid
 	#   see        JwksJson, Issuer
 	#@ aka  the discovery document served at /.well-known/openid-configuration.
 	def DiscoveryJson()
-		return '{"issuer":"' + @cIssuer + '",' +
-		       '"authorization_endpoint":"' + @cIssuer + '/authorize",' +
-		       '"token_endpoint":"' + @cIssuer + '/token",' +
-		       '"jwks_uri":"' + @cIssuer + '/jwks",' +
+		return '{"issuer":' + StzJsonString(@cIssuer) + ',' +
+		       '"authorization_endpoint":' + StzJsonString(@cIssuer + "/authorize") + ',' +
+		       '"token_endpoint":' + StzJsonString(@cIssuer + "/token") + ',' +
+		       '"jwks_uri":' + StzJsonString(@cIssuer + "/jwks") + ',' +
 		       '"response_types_supported":["code"],' +
 		       '"grant_types_supported":["authorization_code"],' +
 		       '"subject_types_supported":["public"],' +
@@ -505,10 +505,9 @@ class stzOidcProvider from stzObject
 	#   pcAudience   the application the token is for
 	#   pcNonce      the nonce to echo, or an empty text for none
 	#   returns      a text, the signed JWT of three dot-separated parts
-	#   warning      subject, audience and nonce are written into the payload without JSON escaping,
-	#                so a quote or backslash in them gives invalid JSON, and a nonce such as
-	#                x","sub":"y adds a second sub claim; the nonce reaches this call from the
-	#                request unchecked
+	#   note         subject, audience and nonce go into the payload as JSON text, so a quote,
+	#                a backslash, a control character or any non-ASCII text in them reads back as
+	#                exactly what was given, and a nonce cannot add a claim of its own
 	#   see          IssueIdTokenAt, ExchangeCode, TokenTTL
 	#@ aka  -- token minting ----------------------------------------------------
 	def IssueIdToken(pcSubject, pcAudience, pcNonce)
@@ -521,13 +520,14 @@ class stzOidcProvider from stzObject
 	#   pcNonce      the nonce to echo, or an empty text for none
 	#   pnNow        the issue time in epoch seconds
 	#   returns      a text, the signed JWT
-	#   warning      same escaping defect as IssueIdToken
+	#   note         the claims are escaped as IssueIdToken does
 	#   see          IssueIdToken, SetTokenTTL
 	def IssueIdTokenAt(pcSubject, pcAudience, pcNonce, pnNow)
-		_pay_ = '{"iss":"' + @cIssuer + '","sub":"' + pcSubject + '","aud":"' + pcAudience +
-		        '","exp":' + (pnNow + @nTokenTTL) + ',"iat":' + pnNow
+		_pay_ = '{"iss":' + StzJsonString(@cIssuer) + ',"sub":' + StzJsonString(pcSubject) +
+		        ',"aud":' + StzJsonString(pcAudience) +
+		        ',"exp":' + (pnNow + @nTokenTTL) + ',"iat":' + pnNow
 		if ("" + pcNonce) != ""
-			_pay_ += ',"nonce":"' + pcNonce + '"'
+			_pay_ += ',"nonce":' + StzJsonString(pcNonce)
 		ok
 		_pay_ += "}"
 		return This._Sign(_pay_)
@@ -659,8 +659,8 @@ class stzOidcProvider from stzObject
 	# an access token is a signed JWT too, so a resource server can validate it
 	# with the same JWKS -- no introspection round-trip.
 	def _IssueAccessTokenAt(pcUser, pcClientId, pnNow)
-		return This._Sign('{"iss":"' + @cIssuer + '","sub":"' + pcUser +
-		                  '","aud":"' + pcClientId + '","exp":' + (pnNow + @nTokenTTL) +
+		return This._Sign('{"iss":' + StzJsonString(@cIssuer) + ',"sub":' + StzJsonString(pcUser) +
+		                  ',"aud":' + StzJsonString(pcClientId) + ',"exp":' + (pnNow + @nTokenTTL) +
 		                  ',"iat":' + pnNow + ',"typ":"access"}')
 
 	def _RsaJwkJson(pcKid, pcN, pcE)

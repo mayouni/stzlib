@@ -1,0 +1,148 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzOidcProvider.IssueIdTokenAt (and IssueIdToken, and the access token) -- HR4 hardening, narrated
+#
+# IssueIdTokenAt wrote the issuer, subject, audience and nonce into the JWT payload by string concatenation: a quote in
+# them broke the JSON (the token then failed verification at the relying party), a newline did the same, a backslash
+# gave valid JSON that read back as another value, and a nonce such as  x","sub":"y  came from the request and tried to
+# add a claim. Every value now goes through the engine's JSON writer (StzJsonString), so the payload decodes to exactly the
+# claims given, whatever they hold, and the signature (over the same bytes) verifies with the provider's published key.
+#
+# "The provider's own verify method" does not exist: the provider signs and publishes its JWKS, and the relying
+# party that verifies it is stzOidcClient -- the guard uses that, with the provider's own generated ES256 key. No
+# fixture key, no secret typed anywhere.
+#
+# Run from base/test/security on haro.exe with STZ_ENGINE_DIR set. No network, no device.
+
+tQ = Char(34)
+tBS = Char(92)
+tNL = Char(10)
+tTab = Char(9)
+tHeb = "שלום"
+tEmoji = "😀"
+tIss = "https://id.acme.com"
+nNow = 1700000000
+
+func PayloadOf(tToken)
+    return StzB64UrlDecode(StzSplit(tToken, ".")[2])
+end
+
+func VerifiesFor(oOp, tToken, tAud, tNonce)
+    oRp = new stzOidcClient("https://id.acme.com", tAud)
+    oRp.SetJwks(oOp.JwksJson())
+    return oRp.VerifyIdTokenAt(tToken, tNonce, 1700000005)
+end
+
+func Has(tIn, tPart)
+    return SubStr(tIn, tPart) > 0
+end
+
+oOp = new stzOidcProvider(tIss)
+
+Scenario("1. an ordinary token is byte-for-byte what it was")
+tTok = oOp.IssueIdTokenAt("alice", "shop", "n-1", nNow)
+Then("three parts", Len(StzSplit(tTok, ".")), 3)
+Then("the payload keeps its claim order and shape", PayloadOf(tTok), '{"iss":"https://id.acme.com","sub":"alice","aud":"shop","exp":1700003600,"iat":1700000000,"nonce":"n-1"}')
+tNoNonce = oOp.IssueIdTokenAt("alice", "shop", "", nNow)
+Then("an empty nonce adds no nonce claim", PayloadOf(tNoNonce), '{"iss":"https://id.acme.com","sub":"alice","aud":"shop","exp":1700003600,"iat":1700000000}')
+Then("the signature verifies against the published key", VerifiesFor(oOp, tTok, "shop", "n-1")[:ok], 1)
+oOp.SetTokenTTL(60)
+Then("exp is pnNow plus the token lifetime", StzJsonGetInt(PayloadOf(oOp.IssueIdTokenAt("alice", "shop", "", nNow)), "exp"), 1700000060)
+oOp.SetTokenTTL(3600)
+Then("IssueIdToken uses the same payload shape", Has(PayloadOf(oOp.IssueIdToken("alice", "shop", "n-1")), '"sub":"alice","aud":"shop"'), true)
+
+Scenario("2. a quote, a backslash, a newline and a tab")
+tSub = "a" + tQ + "b"
+tTok = oOp.IssueIdTokenAt(tSub, "shop", "n", nNow)
+Then("a quote: the payload is valid JSON", StzJsonIsValid(PayloadOf(tTok)), 1)
+Then("...escaped as a backslash and a quote", Has(PayloadOf(tTok), '"sub":"a' + tBS + tQ + 'b"'), true)
+Then("...and decodes to the exact subject", StzJsonGet(PayloadOf(tTok), "sub"), tSub)
+Then("...and the token verifies, naming that subject", VerifiesFor(oOp, tTok, "shop", "n")[:subject], tSub)
+tSub = "a" + tBS + "b"
+tTok = oOp.IssueIdTokenAt(tSub, "shop", "n", nNow)
+Then("a backslash: written doubled", Has(PayloadOf(tTok), '"sub":"a' + tBS + tBS + 'b"'), true)
+Then("...decodes to the exact subject, not a backspace", StzJsonGet(PayloadOf(tTok), "sub"), tSub)
+Then("...and verifies", VerifiesFor(oOp, tTok, "shop", "n")[:ok], 1)
+tSub = "a" + tNL + "b"
+tTok = oOp.IssueIdTokenAt(tSub, "shop", "n", nNow)
+Then("a newline: valid JSON", StzJsonIsValid(PayloadOf(tTok)), 1)
+Then("...no raw newline left in the payload", Has(PayloadOf(tTok), tNL), false)
+Then("...decodes to the exact subject", StzJsonGet(PayloadOf(tTok), "sub"), tSub)
+Then("...and verifies", VerifiesFor(oOp, tTok, "shop", "n")[:ok], 1)
+tSub = "a" + tTab + "b"
+tTok = oOp.IssueIdTokenAt(tSub, "shop", "n", nNow)
+Then("a tab: decodes to the exact subject", StzJsonGet(PayloadOf(tTok), "sub"), tSub)
+
+Scenario("3. Hebrew and an emoji, in the subject, the audience and the nonce")
+tTok = oOp.IssueIdTokenAt(tHeb, "shop", "n", nNow)
+Then("Hebrew subject: decodes exactly", StzJsonGet(PayloadOf(tTok), "sub"), tHeb)
+Then("...with its length intact", Len(StzJsonGet(PayloadOf(tTok), "sub")), Len(tHeb))
+Then("...and verifies", VerifiesFor(oOp, tTok, "shop", "n")[:subject], tHeb)
+tTok = oOp.IssueIdTokenAt("alice", tEmoji, "n", nNow)
+Then("emoji audience: decodes exactly", StzJsonGet(PayloadOf(tTok), "aud"), tEmoji)
+Then("...with its length intact", Len(StzJsonGet(PayloadOf(tTok), "aud")), Len(tEmoji))
+Then("...and a relying party for that audience accepts it", VerifiesFor(oOp, tTok, tEmoji, "n")[:ok], 1)
+tNonce = tHeb + tEmoji
+tTok = oOp.IssueIdTokenAt("alice", "shop", tNonce, nNow)
+Then("Hebrew and emoji nonce: decodes exactly", StzJsonGet(PayloadOf(tTok), "nonce"), tNonce)
+Then("...and the nonce binding holds at the relying party", VerifiesFor(oOp, tTok, "shop", tNonce)[:ok], 1)
+Then("...a different nonce is refused", VerifiesFor(oOp, tTok, "shop", tHeb)[:ok], 0)
+
+Scenario("4. everything at once, and a nonce that tries to add a claim")
+tSub = "q" + tQ + "b" + tBS + "n" + tNL + tHeb + tEmoji
+tAud = "aud" + tQ + tBS + tNL + tHeb
+tNon = "n" + tQ + tBS + tNL + tHeb + tEmoji
+tTok = oOp.IssueIdTokenAt(tSub, tAud, tNon, nNow)
+tPay = PayloadOf(tTok)
+Then("valid JSON", StzJsonIsValid(tPay), 1)
+Then("sub exact", StzJsonGet(tPay, "sub"), tSub)
+Then("aud exact", StzJsonGet(tPay, "aud"), tAud)
+Then("nonce exact", StzJsonGet(tPay, "nonce"), tNon)
+Then("iss exact", StzJsonGet(tPay, "iss"), tIss)
+Then("exp and iat as numbers", String(StzJsonGetInt(tPay, "exp")) + "/" + String(StzJsonGetInt(tPay, "iat")), "1700003600/1700000000")
+Then("the signature verifies with the provider's key", VerifiesFor(oOp, tTok, tAud, tNon)[:ok], 1)
+tInject = "x" + tQ + "," + tQ + "sub" + tQ + ":" + tQ + "y"
+tTok = oOp.IssueIdTokenAt("alice", "shop", tInject, nNow)
+tPay = PayloadOf(tTok)
+Then("a nonce carrying ,sub: is valid JSON", StzJsonIsValid(tPay), 1)
+Then("...the subject is still alice", StzJsonGet(tPay, "sub"), "alice")
+Then("...the whole injection text is the nonce", StzJsonGet(tPay, "nonce"), tInject)
+Then("...and it verifies as alice", VerifiesFor(oOp, tTok, "shop", tInject)[:subject], "alice")
+
+Scenario("5. a tampered token is still refused")
+tTok = oOp.IssueIdTokenAt("alice", "shop", "n", nNow)
+vParts = StzSplit(tTok, ".")
+tForged = vParts[1] + "." + StzB64UrlEncode(StzReplace(PayloadOf(tTok), "alice", "carol")) + "." + vParts[3]
+Then("a changed payload under the old signature does not verify", VerifiesFor(oOp, tForged, "shop", "n")[:ok], 0)
+Then("...and the reason is the signature", Has(VerifiesFor(oOp, tForged, "shop", "n")[:why], "signature"), true)
+
+Scenario("6. the issuer is written through the same writer")
+oOdd = new stzOidcProvider("https://id.acme.com/a" + tQ + "b")
+tTok = oOdd.IssueIdTokenAt("alice", "shop", "", nNow)
+Then("an issuer with a quote keeps the payload valid JSON", StzJsonIsValid(PayloadOf(tTok)), 1)
+Then("...and reads back exactly", StzJsonGet(PayloadOf(tTok), "iss"), "https://id.acme.com/a" + tQ + "b")
+Then("the discovery document of that provider is valid JSON too", StzJsonIsValid(oOdd.DiscoveryJson()), 1)
+Then("...with the issuer exact", StzJsonGet(oOdd.DiscoveryJson(), "issuer"), "https://id.acme.com/a" + tQ + "b")
+Then("...and the token endpoint built on it", StzJsonGet(oOdd.DiscoveryJson(), "token_endpoint"), "https://id.acme.com/a" + tQ + "b/token")
+Then("an ordinary provider's discovery names its token endpoint as before", StzJsonGet(oOp.DiscoveryJson(), "token_endpoint"), "https://id.acme.com/token")
+Then("...and its jwks_uri", StzJsonGet(oOp.DiscoveryJson(), "jwks_uri"), "https://id.acme.com/jwks")
+
+Scenario("7. the access token of the code flow, same writer")
+oFlow = new stzOidcProvider(tIss)
+oFlow.RegisterClient("shop-app", "invented-secret", ["https://shop.acme.com/cb"])
+tUser = "d" + tQ + "a" + tBS + "na" + tHeb
+vAuth = oFlow.AuthorizeAt([ [:clientid, "shop-app"], [:redirecturi, "https://shop.acme.com/cb"], [:nonce, "n-9"] ], tUser, nNow)
+vTok = oFlow.ExchangeCodeAt("shop-app", "invented-secret", vAuth[:code], "https://shop.acme.com/cb", "", nNow)
+Then("the exchange succeeds", vTok[:ok], 1)
+Then("the subject read back is the user, exactly", vTok[:subject], tUser)
+Then("the id token's sub is the user, exactly", StzJsonGet(PayloadOf(vTok[:idToken]), "sub"), tUser)
+Then("the access token's payload is valid JSON", StzJsonIsValid(PayloadOf(vTok[:accessToken])), 1)
+Then("...its sub is the user, exactly", StzJsonGet(PayloadOf(vTok[:accessToken]), "sub"), tUser)
+Then("...it still carries typ access", StzJsonGet(PayloadOf(vTok[:accessToken]), "typ"), "access")
+Then("the id token verifies at a relying party for shop-app", VerifiesFor(oFlow, vTok[:idToken], "shop-app", "n-9")[:ok], 1)
+Then("the access token verifies too", VerifiesFor(oFlow, vTok[:accessToken], "shop-app", "")[:ok], 1)
+
+? "SKIPPED: none; keys are the provider's own, made for this run"
+Summary()
+Shutdown($nZstFail)
