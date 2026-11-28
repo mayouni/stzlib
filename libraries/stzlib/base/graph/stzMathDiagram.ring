@@ -3309,13 +3309,18 @@ class stzMathSubstance from stzObject
 	#   pnValue    the number
 	#   returns    the substance itself, so calls chain
 	#   note       SetDataQ is the same call
-	#   warning    an undeclared object raises no error and the number is lost: HasData and DataOf
-	#              then do not find it, which is a defect, seen with ghost and phantom; setting a
-	#              key again replaces its value
+	#   warning    an object that is not declared raises an error naming it, the way Label and
+	#              Assert do, so a number is never lost; the name is matched with its case, so G is
+	#              not g; a key is a letter or underscore then letters, digits and underscores;
+	#              setting a key again replaces its value
 	#   see        DataOf, HasData, SetDataFrom
 	#@ aka  -- data ------------------------------------------------------------------
 	def SetData(pcName, pcKey, pnValue)
 		_c_ = This._DeclaredName(pcName)
+		if _c_ = ""
+			stzraise("stzMathSubstance.SetData: '" + pcName + "' is not a " +
+				"declared object.")
+		ok
 		_k_ = ring_trim("" + pcKey)
 		if _k_ = "" or NOT This._IsIdentifier(_k_)
 			stzraise("stzMathSubstance.SetData: '" + _k_ + "' is not a key -- a " +
@@ -3358,8 +3363,8 @@ class stzMathSubstance from stzObject
 	#   paValues   the numbers in order
 	#   returns    the substance itself, so calls chain
 	#   note       the objects must have been declared as e1, e2, and so on
-	#   warning    an object that is not declared gets no error and its number is lost, as in
-	#              SetData
+	#   warning    an object that is not declared raises the error SetData raises, after the
+	#              numbers of the earlier objects were stored
 	#   see        SetData, Declare
 	def SetDataFrom(pcPrefix, pcKey, paValues)
 		_n_ = len(paValues)
