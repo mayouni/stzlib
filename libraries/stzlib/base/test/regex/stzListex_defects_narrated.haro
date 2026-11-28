@@ -1,0 +1,93 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzListex.NormalizeListString -- register row HR1-5, narrated.
+#
+# NormalizeListString called @StzReplace, a function that does not exist (the engine one is StzReplace),
+# so it stopped on Calling Function without definition: @stzreplace (R3). CompareValues for the types
+# list and any, and the parsing of a set of lists such as @L{[1, 2]; [3, 4]}, both go through it.
+#
+# Contract: it returns the written form of a list, or the text it is given, with every space, tab,
+# carriage return and line break removed; a list is first written as text; an empty text stays empty;
+# a number is written as text. CompareValues accepts a list or its text on either side (a list was a
+# type error under haro.exe) and compares them with the spaces removed.
+#
+# Run from base/test/regex on haro.exe with STZ_ENGINE_DIR set.
+
+func ErrorOfNormalize(oMatcher, xValue)
+	try
+		oMatcher.NormalizeListString(xValue)
+		return ""
+	catch
+		return cCatchError
+	end
+end
+
+Scenario("1. NormalizeListString on texts")
+	oLx = StzListexQ("[@N, @S]")
+	Then("spaces go", oLx.NormalizeListString("[1, 2 , 3]"), "[1,2,3]")
+	Then("an already normalized text is the same", oLx.NormalizeListString("[1,2,3]"), "[1,2,3]")
+	Then("the empty text stays empty", oLx.NormalizeListString(""), "")
+	Then("a text of spaces only becomes empty", oLx.NormalizeListString("   "), "")
+	Then("tabs, line breaks and carriage returns go",
+		oLx.NormalizeListString("[1," + Char(9) + "2" + Char(10) + "," + Char(13) + "3]"), "[1,2,3]")
+	Then("spaces inside a quoted text go too", oLx.NormalizeListString('[ "a b" ]'), '["ab"]')
+	Then("nested lists", oLx.NormalizeListString("[ [ 1, 2 ], [ 3 ] ]"), "[[1,2],[3]]")
+	Then("a number is written as text", oLx.NormalizeListString(5), "5")
+EndScenario()
+
+Scenario("2. NormalizeListString on a list")
+	oLx = StzListexQ("[@N, @S]")
+	Then("a list is written, then stripped", oLx.NormalizeListString([ 1, "a" ]), '[1,"a"]')
+	Then("an empty list", oLx.NormalizeListString([]), "[]")
+	Then("a nested list", oLx.NormalizeListString([ [ 1, 2 ], [ 3 ] ]), "[[1,2],[3]]")
+	Then("the list and its text give the same answer",
+		oLx.NormalizeListString([ 1, 2, 3 ]), oLx.NormalizeListString("[ 1, 2, 3 ]"))
+EndScenario()
+
+Scenario("3. Hebrew, Arabic and emoji")
+	oLx = StzListexQ("[@N, @S]")
+	Then("Hebrew and an emoji", oLx.NormalizeListString("[ שלום , 😀 ]"), "[שלום,😀]")
+	Then("... the length counts characters", StzLen(oLx.NormalizeListString("[ שלום , 😀 ]")), 8)
+	Then("Arabic in a list", oLx.NormalizeListString([ "مرحبا", 1 ]), '["مرحبا",1]')
+	Then("no named error from a good call", ErrorOfNormalize(oLx, "[ 1 ]"), "")
+EndScenario()
+
+Scenario("4. CompareValues with lists and texts")
+	oLx = StzListexQ("[@N, @S]")
+	Then("list type: spaces do not matter", oLx.CompareValues("[1, 2]", "[1,2]", "list", 1), 1)
+	Then("list type: another value", oLx.CompareValues("[1, 2]", "[1,3]", "list", 1), 0)
+	Then("list type: two lists", oLx.CompareValues([ 1, 2 ], [ 1, 2 ], "list", 1), 1)
+	Then("list type: two different lists", oLx.CompareValues([ 1, 2 ], [ 2, 1 ], "list", 1), 0)
+	Then("list type: a list and its text", oLx.CompareValues([ 1, 2 ], "[1, 2]", "list", 1), 1)
+	Then("any type: two texts of lists", oLx.CompareValues("[1, 2]", "[1,2]", "any", 1), 1)
+	Then("any type: two lists", oLx.CompareValues([ 1, 2 ], [ 1, 2 ], "any", 1), 1)
+	Then("any type: a list and another list", oLx.CompareValues([ 1, 2 ], [ 1, 9 ], "any", 1), 0)
+	Then("any type: two numbers", oLx.CompareValues(3, 3, "any", 1), 1)
+	Then("number type", oLx.CompareValues(3, 4, "number", 1), 0)
+	Then("string type with case", oLx.CompareValues("A", "a", "string", 1), 0)
+	Then("string type ignoring case", oLx.CompareValues("A", "a", "string", 0), 1)
+	Then("string type: Hebrew", oLx.CompareValues("שלום", "שלום", "string", 1), 1)
+EndScenario()
+
+Scenario("5. Match with a set of lists reaches NormalizeListString")
+	oSet = StzListexQ("[@L{[1, 2]; [3, 4]}]")
+	Then("the first listed value", oSet.Match([ [ 1, 2 ] ]), 1)
+	Then("the second listed value", oSet.Match([ [ 3, 4 ] ]), 1)
+	Then("a value outside the set", oSet.Match([ [ 5, 6 ] ]), 0)
+	Then("a set written without spaces gives the same", StzListexQ("[@L{[1,2];[3,4]}]").Match([ [ 1, 2 ] ]), 1)
+EndScenario()
+
+Scenario("6. the neighbours are unchanged")
+	oLx = StzListexQ("[@N, @S]")
+	Then("Match number then text", oLx.Match([ 1, "a" ]), 1)
+	Then("Match text then number, on a matcher of its own (the cache key ignores order)", StzListexQ("[@N, @S]").Match([ "a", 1 ]), 0)
+	Then("Pattern", oLx.Pattern(), "[@N, @S]")
+	Then("Match with a number set", StzListexQ("[@N{1; 2}]").Match([ 2 ]), 1)
+	Then("... outside the set", StzListexQ("[@N{1; 2}]").Match([ 3 ]), 0)
+	Then("Match with a text set", StzListexQ("[@S{a; b}]").Match([ "b" ]), 1)
+	Then("RemoveQuotes leaves a text without quotes as it is", oLx.RemoveQuotes("abc"), "abc")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

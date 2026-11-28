@@ -1058,9 +1058,9 @@ class stzListex from stzObject
 	#   _cType_            number, string, list or any
 	#   _bCaseSensitive_   1 to compare with case, 0 to ignore it
 	#   returns            TRUE or FALSE, as 1 or 0
-	#   note               A against a is FALSE with 1 and TRUE with 0
-	#   warning            the types list, and any when both values are lists, raise Calling
-	#                      Function without definition: @stzreplace (R3) through NormalizeListString
+	#   note               A against a is FALSE with 1 and TRUE with 0; with list, or with any when
+	#                      both values are lists, the two are compared as texts with the spaces
+	#                      removed, so [1, 2] equals [1,2], and a value may be a list or its text
 	#   see                RemoveQuotes, Match
 	def CompareValues(xValue1, xValue2, _cType_, _bCaseSensitive_)
 		switch _cType_
@@ -1078,8 +1078,8 @@ class stzListex from stzObject
 			ok
 
 		on "list"
-			_cVal1_ = This.NormalizeListString("" + xValue1)
-			_cVal2_ = This.NormalizeListString("" + xValue2)
+			_cVal1_ = This.NormalizeListString(xValue1)
+			_cVal2_ = This.NormalizeListString(xValue2)
 			return _cVal1_ = _cVal2_
 
 		on "any"
@@ -1087,8 +1087,16 @@ class stzListex from stzObject
 				return xValue1 = xValue2
 			ok
         
-			_cVal1_ = "" + xValue1
-			_cVal2_ = "" + xValue2
+			if isList(xValue1)
+				_cVal1_ = @@(xValue1)
+			else
+				_cVal1_ = "" + xValue1
+			ok
+			if isList(xValue2)
+				_cVal2_ = @@(xValue2)
+			else
+				_cVal2_ = "" + xValue2
+			ok
 			
 			# Check if both are lists
 			if ( StartsWith(_cVal1_, "[") and EndsWith(_cVal1_, "]") ) and
@@ -1109,17 +1117,20 @@ class stzListex from stzObject
 			ok
 		off
 
-	# Raises error R3 today instead of removing the spaces from the text of a list.
+	# Returns the written form of a value with every space, tab and line break removed, so equal ones read alike.
 	#
 	#   xList      the list, or its text
-	#   returns    nothing
-	#   note       strip the spaces yourself
-	#   warning    raises Calling Function without definition: @stzreplace (R3), because it calls a
-	#              function that does not exist
+	#   returns    a text; [ 1, "a b" ] gives [1,"ab"]
+	#   note       spaces inside a quoted text go too, so "a b" and "ab" read alike; a list is
+	#              first written as text, and an empty text stays empty
 	#   see        CompareValues, Match
 	def NormalizeListString(xList)
-		_cList_ = "" + xList
-		_cList_ = @StzReplace(_cList_, " ", "")
+		if isList(xList)
+			_cList_ = @@(xList)
+		else
+			_cList_ = "" + xList
+		ok
+		_cList_ = StzReplace(_cList_, " ", "")
 		_cList_ = StzReplace(_cList_, Char(9), "")
 		_cList_ = StzReplace(_cList_, Char(10), "")
 		_cList_ = StzReplace(_cList_, Char(13), "")
