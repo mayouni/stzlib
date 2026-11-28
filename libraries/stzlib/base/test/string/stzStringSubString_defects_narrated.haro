@@ -1,0 +1,78 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzStringSubStringCS.Positions / Occurrences -- HR2 row 4 (DEFECTS.md).
+#
+# Positions called FindAllCS on the finder, a method that does not exist, so Positions and Occurrences raised
+# R14 for every input. It now answers the start of every occurrence, counted from 1, overlapping ones included
+# (the same starts as Sections and NthPosition), through the finder's FindCS, with the object's case flag.
+#
+# Run from base/test/string on haro.exe with STZ_ENGINE_DIR set.
+
+func SsStarts(tSub, tText)
+	return @@((new stzStringSubString(tSub, tText)).Positions())
+end
+func SsStartsCS(tSub, tText, nCase)
+	return @@((new stzStringSubStringCS(tSub, tText, nCase)).Positions())
+end
+func SsSectionStarts(tSub, tText, nCase)
+	vSections = (new stzStringSubStringCS(tSub, tText, nCase)).Sections()
+	vStarts = []
+	nSec = Len(vSections)
+	for i = 1 to nSec
+		vStarts + vSections[i][1]
+	end
+	return @@(vStarts)
+end
+
+Scenario("1. the reported inputs no longer raise R14")
+	Then("an in Banana bandana", SsStarts("an", "Banana bandana"), "[ 2, 4, 9, 12 ]")
+	Then("ana in banana: occurrences overlap", SsStarts("ana", "banana"), "[ 2, 4 ]")
+	Then("Occurrences is the same call", @@((new stzStringSubString("an", "Banana bandana")).Occurrences()), "[ 2, 4, 9, 12 ]")
+EndScenario()
+
+Scenario("2. the case flag")
+	Then("AN is not an for the case-sensitive class", SsStarts("AN", "Banana bandana"), "[ ]")
+	Then("flag 1 respects case", SsStartsCS("AN", "Banana bandana", 1), "[ ]")
+	Then("flag 0 ignores case", SsStartsCS("AN", "Banana bandana", 0), "[ 2, 4, 9, 12 ]")
+	Then("flag 0 finds B as b", SsStartsCS("b", "Banana bandana", 0), "[ 1, 8 ]")
+	Then("flag 1 finds only the lower b", SsStartsCS("b", "Banana bandana", 1), "[ 8 ]")
+	Then("Occurrences with the flag 0", @@((new stzStringSubStringCS("AN", "Banana bandana", 0)).Occurrences()), "[ 2, 4, 9, 12 ]")
+EndScenario()
+
+Scenario("3. Hebrew and emoji, positions count characters")
+	Then("lamed in שלום עולם", SsStarts("ל", "שלום עולם"), "[ 2, 8 ]")
+	Then("the emoji in a😀b😀", SsStarts("😀", "a😀b😀"), "[ 2, 4 ]")
+	Then("two emoji in a row overlap in 😀😀😀", SsStarts("😀😀", "😀😀😀"), "[ 1, 2 ]")
+EndScenario()
+
+Scenario("4. absent, empty and boundary cases")
+	Then("a fragment that is absent", SsStarts("zz", "banana"), "[ ]")
+	Then("an empty fragment", SsStarts("", "banana"), "[ ]")
+	Then("an empty text", SsStarts("a", ""), "[ ]")
+	Then("the whole text", SsStarts("banana", "banana"), "[ 1 ]")
+	Then("a fragment longer than the text", SsStarts("bananas", "banana"), "[ ]")
+	Then("a single character at both ends", SsStarts("a", "abca"), "[ 1, 4 ]")
+EndScenario()
+
+Scenario("5. Positions agrees with Sections and NthPosition")
+	Then("same starts as Sections, case-sensitive", SsStarts("an", "Banana bandana"), SsSectionStarts("an", "Banana bandana", 1))
+	Then("same starts as Sections, overlapping", SsStarts("ana", "banana"), SsSectionStarts("ana", "banana", 1))
+	Then("same starts as Sections, flag 0", SsStartsCS("AN", "Banana bandana", 0), SsSectionStarts("AN", "Banana bandana", 0))
+	oSs = new stzStringSubString("an", "Banana bandana")
+	vPos = oSs.Positions()
+	Then("the second start is NthPosition(2)", vPos[2], oSs.NthPosition(2))
+	Then("the first start is FirstPosition", vPos[1], oSs.FirstPosition())
+EndScenario()
+
+Scenario("6. the neighbours are unchanged")
+	oSs = new stzStringSubString("an", "Banana bandana")
+	Then("NumberOfOccurrence does not count overlaps", oSs.NumberOfOccurrence(), 4)
+	Then("ana in banana counts one non-overlapping", (new stzStringSubString("ana", "banana")).NumberOfOccurrence(), 1)
+	Then("LastPosition", oSs.LastPosition(), 12)
+	Then("Removed", oSs.Removed(), "Ba bda")
+	Then("Sections", @@(oSs.Sections()), "[ [ 2, 3 ], [ 4, 5 ], [ 9, 10 ], [ 12, 13 ] ]")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
