@@ -575,29 +575,33 @@ class stzNaturalEngine from stzObject
 		
 		return _cResult_
 	
-	# Returns the {...} holes of a narration, but today only when the text starts with the hole.
+	# Returns the {...} holes of a narration, in the order they stand, each with its braces.
 	#
 	#   _cCode_    the narration to scan
 	#   returns    a list of texts; empty when none is found
-	#   note       InterpolateContext does not use it; it finds its holes by its own scan
-	#   warning    Returns [ ] today for a hole that is not at the very start: {a} answers {a}, but
-	#              x{a}, {a} x and Hello {name} from {c} all answer [ ]; the scan tests the
-	#              character at i with StzMid(text, i, i) where the third argument is a length, so
-	#              it can match only at the first character
+	#   note       Hello {name} from {c} gives [ "{name}", "{c}" ], x{a} gives [ "{a}" ] and
+	#              {a}{b} gives two holes; a hole holding a pair of braces is one hole, so {a{b}}
+	#              is a single one; an opening brace that is never closed is skipped; holes
+	#              count characters, so a Hebrew name works; InterpolateContext does not use it
 	#   see        InterpolateContext
 	def FindContextPlaceholders(_cCode_)
 		_aResult_ = []
-		_nLen_ = stzlen(_cCode_)
+		if NOT isString(_cCode_)
+			return _aResult_
+		ok
+		_oCode_ = new stzString(_cCode_)
+		_acChars_ = _oCode_.Chars()
+		_nLen_ = len(_acChars_)
 		_i_ = 1
 		
 		while _i_ <= _nLen_
-			if @StzMid(_cCode_, _i_, _i_) = "{"
+			if _acChars_[_i_] = "{"
 				# Find closing }
 				_nEnd_ = _i_ + 1
 				_nDepth_ = 1
 				
 				while _nEnd_ <= _nLen_ and _nDepth_ > 0
-					_cChar_ = @StzMid(_cCode_, _nEnd_, _nEnd_)
+					_cChar_ = _acChars_[_nEnd_]
 					if _cChar_ = "{"
 						_nDepth_++
 					but _cChar_ = "}"
@@ -607,7 +611,7 @@ class stzNaturalEngine from stzObject
 				end
 				
 				if _nDepth_ = 0
-					_cPlaceholder_ = @StzMid(_cCode_, _i_, _nEnd_ - _i_)
+					_cPlaceholder_ = _oCode_.Section(_i_, _nEnd_ - 1)
 					_aResult_ + _cPlaceholder_
 					_i_ = _nEnd_
 				else

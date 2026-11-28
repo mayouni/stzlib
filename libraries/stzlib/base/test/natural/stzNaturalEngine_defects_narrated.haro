@@ -1,0 +1,68 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzNaturalEngine.FindContextPlaceholders -- HR2 row 9 (DEFECTS.md).
+#
+# The scan tested each character with StzMid(text, i, i), whose third argument is a LENGTH, so it matched an
+# opening brace only at the very first character, and measured the closing brace the same way: {a} answered
+# {a} but x{a}, {a} x and Hello {name} from {c} all answered [ ], and {a}{b} answered one hole {a}{b}. It now
+# scans the characters of the text once and answers every {...} hole, braces included, in order; a hole holding
+# a pair of braces is one hole; an unclosed brace is skipped; positions count characters.
+#
+# Run from base/test/natural on haro.exe with STZ_ENGINE_DIR set.
+
+$oNeEngine = new stzNaturalEngine("en", "", [], "")
+
+func NeHoles(xText)
+	return @@($oNeEngine.FindContextPlaceholders(xText))
+end
+
+Scenario("1. a hole anywhere in the text")
+	Then("at the start (always worked)", NeHoles("{a}"), '[ "{a}" ]')
+	Then("after other text", NeHoles("x{a}"), '[ "{a}" ]')
+	Then("before other text", NeHoles("{a} x"), '[ "{a}" ]')
+	Then("in the middle", NeHoles("x {a} y"), '[ "{a}" ]')
+	Then("at the very end", NeHoles("hello {name}"), '[ "{name}" ]')
+EndScenario()
+
+Scenario("2. several holes, in order")
+	Then("Hello {name} from {c}", NeHoles("Hello {name} from {c}"), '[ "{name}", "{c}" ]')
+	Then("two holes side by side", NeHoles("{a}{b}"), '[ "{a}", "{b}" ]')
+	Then("a dotted path", NeHoles("{user.name} is {age}"), '[ "{user.name}", "{age}" ]')
+	Then("the same hole twice", NeHoles("{a} and {a}"), '[ "{a}", "{a}" ]')
+	Then("three holes", NeHoles("{a}-{b}-{c}"), '[ "{a}", "{b}", "{c}" ]')
+EndScenario()
+
+Scenario("3. nesting, unclosed and stray braces")
+	Then("a hole holding braces is one hole", NeHoles("{a{b}}"), '[ "{a{b}}" ]')
+	Then("an unclosed brace is skipped", NeHoles("{a{b}} {c"), '[ "{a{b}}" ]')
+	Then("an unclosed brace alone", NeHoles("{c"), "[ ]")
+	Then("a closing brace alone", NeHoles("c}"), "[ ]")
+	Then("a stray pair before a hole: the unclosed brace is skipped, the hole found", NeHoles("}{ {a}"), '[ "{a}" ]')
+	Then("an empty hole is a hole", NeHoles("{}"), '[ "{}" ]')
+	Then("an unclosed brace before a closed hole", NeHoles("{x {a}"), '[ "{a}" ]')
+EndScenario()
+
+Scenario("4. no holes, empty and bad input")
+	Then("no braces", NeHoles("plain text"), "[ ]")
+	Then("an empty text", NeHoles(""), "[ ]")
+	Then("a number answers an empty list", NeHoles(42), "[ ]")
+	Then("a list answers an empty list", NeHoles([ "{a}" ]), "[ ]")
+EndScenario()
+
+Scenario("5. Hebrew and emoji, counted by characters")
+	Then("a Hebrew hole after Hebrew text", NeHoles("שלום {שם} ו{x}"), '[ "{שם}", "{x}" ]')
+	Then("an emoji before a hole", NeHoles("😀{a}😀"), '[ "{a}" ]')
+	Then("an emoji inside a hole", NeHoles("x{😀}y"), '[ "{😀}" ]')
+	Then("an Arabic sentence", NeHoles("مرحبا {الاسم}"), '[ "{الاسم}" ]')
+EndScenario()
+
+Scenario("6. the holes agree with InterpolateContext")
+	tOut = $oNeEngine.InterpolateContext("Hi {name} x{a}", [ [ "name", "Bob" ], [ "a", 3 ] ])
+	Then("both holes are filled, the one after text too", tOut, 'Hi "Bob" x3')
+	Then("FindContextPlaceholders lists the same two holes", Len($oNeEngine.FindContextPlaceholders("Hi {name} x{a}")), 2)
+	Then("the context lookup is unchanged", $oNeEngine.GetContextValue("user.city", [ [ "user", [ [ "city", "Tunis" ] ] ] ]), "Tunis")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
