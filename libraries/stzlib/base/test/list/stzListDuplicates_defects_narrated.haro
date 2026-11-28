@@ -1,0 +1,131 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzListDuplicates.RemoveNthDuplicate -- register row HR1-2, narrated.
+#
+# The register said RemoveNthDuplicate does nothing, because it deleted from the copy that List returns.
+# Under haro.exe the row does NOT reproduce: the repeat goes. The code still leaned on that copy, though,
+# and the doc of List says it IS a copy, so the delete now goes through RemoveItemAtPosition, which edits
+# the held list on purpose. This guard pins the right behaviour.
+#
+# Contract: the nth repeat (counting from 1, the first occurrence is never a repeat) of an item is deleted
+# in place; an n below 1 or past the last repeat, an item that does not repeat, and an empty list change
+# nothing; the CS form with 0 ignores case; a stzList passed in is never changed.
+#
+# Run from base/test/list on haro.exe with STZ_ENGINE_DIR set.
+
+func AbcbAcd
+	return new stzListDuplicates([ "a", "b", "a", "c", "b", "a", "d" ])
+end
+
+Scenario("1. the first repeat of a on a b a c b a d")
+	oFirst = AbcbAcd()
+	oFirst.RemoveNthDuplicate(1, "a")
+	Then("position 3 goes", @@(oFirst.Content()), '[ "a", "b", "c", "b", "a", "d" ]')
+	Then("the repeats are found again, shifted", @@(oFirst.FindDuplicates()), "[ 4, 5 ]")
+	Then("the count follows", oFirst.NumberOfDuplicates(), 2)
+	Then("List shows the same content", @@(oFirst.List()), '[ "a", "b", "c", "b", "a", "d" ]')
+	Then("the items are one shorter", oFirst.NumberOfItems(), 6)
+EndScenario()
+
+Scenario("2. a second call, the second repeat, and a last repeat")
+	oSecond = AbcbAcd()
+	oSecond.RemoveNthDuplicate(1, "a")
+	oSecond.RemoveNthDuplicate(1, "a")
+	Then("two calls leave a b c b d", @@(oSecond.Content()), '[ "a", "b", "c", "b", "d" ]')
+	oTwo = AbcbAcd()
+	oTwo.RemoveNthDuplicate(2, "a")
+	Then("the second repeat is position 6", @@(oTwo.Content()), '[ "a", "b", "a", "c", "b", "d" ]')
+	oThird = AbcbAcd()
+	oThird.RemoveNthDuplicate(1, "b")
+	Then("the first repeat of b is position 5", @@(oThird.Content()), '[ "a", "b", "a", "c", "a", "d" ]')
+	oOnce = AbcbAcd()
+	oOnce.RemoveNthDuplicate(1, "a")
+	oOnce.RemoveNthDuplicate(1, "a")
+	oOnce.RemoveNthDuplicate(1, "a")
+	Then("when no repeat of a is left the third call changes nothing", @@(oOnce.Content()), '[ "a", "b", "c", "b", "d" ]')
+EndScenario()
+
+Scenario("3. what changes nothing")
+	oNone = AbcbAcd()
+	oNone.RemoveNthDuplicate(3, "a")
+	Then("an n past the last repeat", oNone.NumberOfItems(), 7)
+	oNone.RemoveNthDuplicate(0, "a")
+	Then("n = 0", oNone.NumberOfItems(), 7)
+	oNone.RemoveNthDuplicate(-1, "a")
+	Then("n negative", oNone.NumberOfItems(), 7)
+	oNone.RemoveNthDuplicate(1, "c")
+	Then("an item that occurs once", oNone.NumberOfItems(), 7)
+	oNone.RemoveNthDuplicate(1, "zz")
+	Then("an item that is absent", oNone.NumberOfItems(), 7)
+	Then("the content is the original", @@(oNone.Content()), '[ "a", "b", "a", "c", "b", "a", "d" ]')
+	oEmpty = new stzListDuplicates([])
+	oEmpty.RemoveNthDuplicate(1, "a")
+	Then("an empty list", @@(oEmpty.Content()), "[ ]")
+EndScenario()
+
+Scenario("4. the CS form and the Q form")
+	oCase = new stzListDuplicates([ "a", "A", "a" ])
+	oCase.RemoveNthDuplicateCS(1, "A", 0)
+	Then("ignoring case, the first repeat of A is the A at 2", @@(oCase.Content()), '[ "a", "a" ]')
+	oCaseOn = new stzListDuplicates([ "a", "A", "a" ])
+	oCaseOn.RemoveNthDuplicateCS(1, "A", 1)
+	Then("with case, A occurs once and nothing goes", @@(oCaseOn.Content()), '[ "a", "A", "a" ]')
+	oCaseA = new stzListDuplicates([ "a", "A", "a" ])
+	oCaseA.RemoveNthDuplicate(1, "a")
+	Then("the plain form counts case: the a at 3 goes", @@(oCaseA.Content()), '[ "a", "A" ]')
+	oChain = AbcbAcd()
+	oChain.RemoveNthDuplicateCSQ(1, "a", 1).RemoveNthDuplicateCSQ(1, "b", 1)
+	Then("the Q form returns the finder, so calls chain", @@(oChain.Content()), '[ "a", "b", "c", "a", "d" ]')
+EndScenario()
+
+Scenario("5. Hebrew, Arabic, emoji and mixed kinds")
+	oUtf = new stzListDuplicates([ "שלום", "😀", "שלום", "😀", "שלום" ])
+	oUtf.RemoveNthDuplicate(2, "שלום")
+	Then("the second repeat of the Hebrew word goes", @@(oUtf.Content()), '[ "שלום", "😀", "שלום", "😀" ]')
+	oUtf.RemoveNthDuplicate(1, "😀")
+	Then("the emoji repeat goes", @@(oUtf.Content()), '[ "שלום", "😀", "שלום" ]')
+	oAr = new stzListDuplicates([ "مرحبا", "x", "مرحبا" ])
+	oAr.RemoveNthDuplicate(1, "مرحبا")
+	Then("an Arabic repeat goes", @@(oAr.Content()), '[ "مرحبا", "x" ]')
+	oMixed = new stzListDuplicates([ 1, "1", 1, [ 1 ], [ 1 ] ])
+	oMixed.RemoveNthDuplicate(1, [ 1 ])
+	Then("a repeated sublist goes", @@(oMixed.Content()), '[ 1, "1", 1, [ 1 ] ]')
+	oMixed.RemoveNthDuplicate(1, 1)
+	Then("a repeated number goes and the text 1 stays", @@(oMixed.Content()), '[ 1, "1", [ 1 ] ]')
+EndScenario()
+
+Scenario("6. a stzList passed in is never changed")
+	oSource = new stzList([ "a", "b", "a" ])
+	oHeld = new stzListDuplicates(oSource)
+	oHeld.RemoveNthDuplicate(1, "a")
+	Then("the finder lost the repeat", @@(oHeld.Content()), '[ "a", "b" ]')
+	Then("the stzList kept all three", @@(oSource.Content()), '[ "a", "b", "a" ]')
+	vSource = [ "a", "b", "a" ]
+	oFromList = new stzListDuplicates(vSource)
+	oFromList.RemoveNthDuplicate(1, "a")
+	Then("the Ring list passed in is intact", @@(vSource), '[ "a", "b", "a" ]')
+EndScenario()
+
+Scenario("7. the neighbours are unchanged")
+	oBase = AbcbAcd()
+	Then("FindDuplicates", @@(oBase.FindDuplicates()), "[ 3, 5, 6 ]")
+	Then("FindDuplicatesOf a", @@(oBase.FindDuplicatesOf("a")), "[ 3, 6 ]")
+	Then("DuplicatedItems", @@(oBase.DuplicatedItems()), '[ "a", "b" ]')
+	Then("NonDuplicatedItems", @@(oBase.NonDuplicatedItems()), '[ "c", "d" ]')
+	Then("NumberOfDuplicates", oBase.NumberOfDuplicates(), 3)
+	Then("MostDuplicatedItem", oBase.MostDuplicatedItem(), "a")
+	Then("WithoutDuplication", @@(oBase.WithoutDuplication()), '[ "a", "b", "c", "d" ]')
+	Then("FindDuplicatesCS ignoring case", @@(new stzListDuplicates([ "a", "A", "b", "a" ]).FindDuplicatesCS(0)), "[ 2, 4 ]")
+	oStrip = AbcbAcd()
+	oStrip.RemoveDuplicates()
+	Then("RemoveDuplicates", @@(oStrip.Content()), '[ "a", "b", "c", "d" ]')
+	oAt = AbcbAcd()
+	oAt.RemoveItemAtPosition(3)
+	Then("RemoveItemAtPosition, the call the fix relies on", @@(oAt.Content()), '[ "a", "b", "c", "b", "a", "d" ]')
+	oAt.RemoveItemAtPosition(99)
+	Then("... and a position past the end deletes nothing", oAt.NumberOfItems(), 6)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

@@ -25,8 +25,8 @@
 # the first one of its item, so the first occurrence is never a duplicate: on a b a c b a d the
 # repeats sit at positions 3, 5 and 6, and NumberOfDuplicates is 3. Every question has a CS form
 # taking 1 to compare with case and 0 to ignore it. ItemsDuplicatedNTimes and MostDuplicatedItem
-# give the items back as texts, so the number 3 is "3". RemoveNthDuplicate does nothing today.
-# Hebrew, Arabic and emoji items repeat like any other text.
+# give the items back as texts, so the number 3 is "3". RemoveNthDuplicate deletes one chosen repeat
+# in place. Hebrew, Arabic and emoji items repeat like any other text.
 #
 #   receiver   o1 = new stzListDuplicates([ "a", "b", "a", "c", "b", "a", "d" ])
 #   example    ? @@( o1.FindDuplicates() )
@@ -466,23 +466,22 @@ class stzListDuplicates from stzObject
 	def RemoveNthDuplicateCS(n, pItem, pCaseSensitive)
 		_anPos_ = This.FindDuplicatesOfCS(pItem, pCaseSensitive)
 		if n >= 1 and n <= len(_anPos_)
-			ring_remove(This.List(), _anPos_[n])
+			This.RemoveItemAtPosition(_anPos_[n])
 		ok
 
 		def RemoveNthDuplicateCSQ(n, pItem, pCaseSensitive)
 			This.RemoveNthDuplicateCS(n, pItem, pCaseSensitive)
 			return This
 
-	# Leaves the list unchanged today, though it is meant to delete the nth repeat of an item.
+	# Deletes one chosen repeat of an item from the list, in place, and keeps its first occurrence.
 	#
 	#   n          which repeat to delete, counting from 1
 	#   pItem      the item whose repeat goes
-	#   returns    nothing
-	#   note       RemoveNthDuplicateCS(n, pItem, 0) does nothing either; use RemoveItemAtPosition
-	#              with a position from FindDuplicatesOf
-	#   warning    it does nothing: the list is unchanged on a b a c b a d for the first repeat of
-	#              a, again on a second call, and with an n past the last repeat, because the delete
-	#              is made on a copy of the list that List returns
+	#   returns    nothing; the content changes, and RemoveNthDuplicateCSQ returns the finder
+	#   note       on a b a c b a d the first repeat of a leaves a b c b a d and a second call
+	#              leaves a b c b d, the positions being read again each time; an n below 1 or
+	#              past the last repeat, and an item that does not repeat, change nothing;
+	#              RemoveNthDuplicateCS(n, pItem, 0) ignores case
 	#   see        RemoveDuplicates, FindDuplicatesOf
 	def RemoveNthDuplicate(n, pItem)
 		This.RemoveNthDuplicateCS(n, pItem, 1)
