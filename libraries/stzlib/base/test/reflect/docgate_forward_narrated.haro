@@ -1,0 +1,61 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# DOCREFORM step 5 -- the dead-forward ratchet of the doc gate. The judgement is PURE (the extractor's findings and a
+# sorted baseline in, the gate's findings out), so it runs here on made-up findings in milliseconds.
+
+tTmp = CurrentDir() + "/_fwd_baseline.tmp.txt"
+
+Scenario("A new dead forward fails the gate, a listed one is debt")
+	vX = [ [ [:rule, "doc-dead-forward"], [:subject, "stzx.old"], [:where, "x.ring:1"], [:severity, "error"], [:message, "old() forwards to nothing"] ],
+	       [ [:rule, "doc-dead-forward"], [:subject, "stzx.fresh"], [:where, "x.ring:2"], [:severity, "error"], [:message, "fresh() forwards to nothing"] ],
+	       [ [:rule, "doc-internal-shown"], [:subject, "stzx.pvtgo"], [:where, "x.ring:3"], [:severity, "warning"], [:message, "pvtGo() is public"] ],
+	       [ [:rule, "doc-typo-word"], [:subject, "stzx.wrtite"], [:where, "x.ring:4"], [:severity, "warning"], [:message, "wrtite"] ] ]
+	xF = StzDocGateForwardJudge(vX, Sort([ "stzx.old", "stzx.fixed" ]))
+	Then("a listed dead forward is let through", RuleOf(xF, "stzx.old"), "")
+	Then("a new dead forward is an ERROR", RuleOf(xF, "stzx.fresh"), "doc-dead-forward:error")
+	Then("an internal shown as public is a warning", RuleOf(xF, "stzx.pvtgo"), "doc-internal-shown:warning")
+	Then("a typo-shaped word is a warning", RuleOf(xF, "stzx.wrtite"), "doc-typo-word:warning")
+	Then("a listed name that forwards well now is reported stale", RuleOf(xF, "stzx.fixed"), "doc-forward-stale:warning")
+	Then("nothing else is reported", Len(xF), 4)
+	Then("with no baseline every dead forward is an error", Len(StzDocGateForwardJudge(vX, [])), 4)
+EndScenario()
+
+Scenario("The forward baseline shrinks and never grows")
+	Remove(tTmp)
+	vD1 = [ [ [:rule, "doc-dead-forward"], [:subject, "StzX.A"], [:where, "w"], [:severity, "error"], [:message, "m"] ],
+	        [ [:rule, "doc-dead-forward"], [:subject, "StzX.B"], [:where, "w"], [:severity, "error"], [:message, "m"] ] ]
+	xR1 = StzDocGateForwardBaselineWrite(vD1, tTmp, 0)
+	Then("with no baseline the first write seeds every dead forward, lowercase", xR1[:written], 2)
+	Then("read back sorted", StzDocGateBaseline(tTmp)[1], "stzx.a")
+	vD2 = [ [ [:rule, "doc-dead-forward"], [:subject, "StzX.B"], [:where, "w"], [:severity, "error"], [:message, "m"] ],
+	        [ [:rule, "doc-dead-forward"], [:subject, "StzX.C"], [:where, "w"], [:severity, "error"], [:message, "m"] ] ]
+	xR2 = StzDocGateForwardBaselineWrite(vD2, tTmp, 0)
+	Then("a name fixed since is dropped", xR2[:removed], 1)
+	Then("a name that went dead since is NOT added", xR2[:written], 1)
+	Then("what stays is b", StzDocGateBaseline(tTmp)[1], "stzx.b")
+	Remove(tTmp)
+EndScenario()
+
+Scenario("The findings file is a pure function of the findings")
+	vX = [ [ [:rule, "doc-typo-word"], [:subject, "b"], [:where, "w2"], [:severity, "warning"], [:message, 'say "hi"'] ],
+	       [ [:rule, "doc-dead-forward"], [:subject, "a"], [:where, "w1"], [:severity, "error"], [:message, "m"] ] ]
+	tJ = CurrentDir() + "/_findings.tmp.json"
+	Then("it reports how many it wrote", StzDocFindingsWriteJson(vX, tJ), 2)
+	tT = Read(tJ)
+	Then("rows are sorted by rule, dead forward first", StzFindFirst("doc-dead-forward", tT) < StzFindFirst("doc-typo-word", tT), true)
+	Then("a double quote in a message is escaped", StzFindFirst(Char(92) + Char(34) + "hi" + Char(92) + Char(34), tT) > 0, true)
+	Remove(tJ)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
+
+func RuleOf(xFind, tKey)
+	for i = 1 to Len(xFind)
+		if xFind[i][:subject] = tKey
+			return xFind[i][:rule] + ":" + xFind[i][:severity]
+		end
+	end
+	return ""
+end

@@ -1,0 +1,98 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# SELF-DESCRIBING OBJECTS (stzSelfDoc, base/reflect/). Harvests a class's methods
+# + doc-comments straight from source, then answers plain-English questions about
+# them (Ask) and explains them (ExplainMethod) -- powered by the neural tier's
+# embeddings, NOT a heavy LLM. Near-natural programming: describe intent, get the
+# operation. Deterministic; the knowledge lives in the library's own source.
+
+Scenario("Harvest + explain a class from its source (deterministic, no model)")
+	oSd = StzSelfDocQ("stzText")
+	Then("resolves the class to its source file",
+		oSd.Source() != "", true)
+	Then("harvests the public methods from source",
+		oSd.NumberOfMethods() >= 100, true)
+	Then("knows a method it has",
+		oSd.HasMethod("Classify"), 1)
+	Then("and rejects one it doesn't",
+		oSd.HasMethod("NoSuchThing"), 0)
+	Then("ExplainMethod returns the real doc-comment",
+		SubStr(oSd.ExplainMethod("Classify"), "labels") > 0, true)
+	Then("DescriptionOf a documented method is non-empty",
+		Len(oSd.DescriptionOf("Classify")) > 0, true)
+	Then("a class can also be opened by source path",
+		StzSelfDocQ("linguistic/stzText.ring").ClassName(), "stzText")
+EndScenario()
+
+Scenario("Ask: near-natural method discovery")
+	# Model-free here (lexical fallback), so this asserts STRUCTURE + that results
+	# are real methods. With an embedding model the ranking is semantic -- see the
+	# manual note. The escape hatch for the long tail of "how do I ...?".
+	oSd = StzSelfDocQ("stzText")
+	vR = oSd.Ask("find the named entities in the text")
+	Then("Ask returns up to 3 [name, score, description] triples",
+		(Len(vR) = 3) and (Len(vR[1]) = 3), true)
+	Then("each answer names a real method of the class",
+		oSd.HasMethod(vR[1][1]), 1)
+	Then("BestMethodFor returns a single real method name",
+		oSd.HasMethod(oSd.BestMethodFor("detect the language")), 1)
+	# MANUAL (with an embedding model -- StzNeuralModelQ(minilm.gguf)):
+	#   oSd.Ask("detect the language")                 -> DetectedLanguage / Language
+	#   oSd.Ask("classify into topics without training") -> Classify
+	#   oSd.Ask("how positive or negative is the tone") -> IsPositive / IsNegative
+	#   oSd.Ask("names of people and places")          -> PersonNames / Locations
+	# 22M embedder, instant on CPU, deterministic, zero hallucination -- no LLM.
+EndScenario()
+
+Scenario("stzLibDoc: cross-class method discovery")
+	# Harvests MANY classes into one index, so Ask() spans the whole (curated)
+	# library and the answer names the CLASS a method lives in -- fixing the
+	# single-class blind spot (e.g. a text query whose method is on stzListOfTexts).
+	# Harvest is inheritance-aware: each method is attributed to the class that
+	# DEFINES it, so the 2 curated classes pool methods from their ancestors too
+	# (stzText + stzListOfTexts + inherited stzStringList/stzListOfStrings = 4 owners).
+	oSd = StzLibDocQ([ "stzText", "stzListOfTexts" ])
+	Then("harvests across classes (owners span the inheritance chain)",
+		oSd.NumberOfClasses(), 4)
+	Then("with all their methods pooled",
+		oSd.NumberOfEntries() >= 120, true)
+	vR = oSd.AskFor("rank documents for a query", 3)
+	Then("Ask returns [class, method, score, description] quadruples",
+		Len(vR) = 3 and Len(vR[1]) = 4, true)
+	Then("BestMethodFor returns a class.method string",
+		SubStr(oSd.BestMethodFor("rank documents for a query"), ".") > 0, true)
+	# MANUAL (embedding model): "sort documents by relevance to a query" ->
+	#   stzListOfTexts.RankedForQuery (the method the SINGLE-class stzText missed).
+	# MANUAL (reranker model, e.g. jina): the lexical-narrow-then-cross-encode path
+	#   scales to a big corpus with no index -- StzLibDocQ(["stzText","stzList",
+	#   "stzNumber"]).Ask("most relevant document") -> stzListOfTexts.MostRelevantTo.
+EndScenario()
+
+Scenario("Q(obj).Ask() -- any object describes ITSELF")
+	# Doc()/Ask()/ExplainMethod() live on stzObject (-> stzString/stzList/stzNumber)
+	# and stzStringText/stzStringList (-> stzText/stzListOfTexts), so any Softanza
+	# object can answer questions about its own methods. Model-free lexical here.
+	oNum = new stzNumber(5)
+	Then("a number finds its square-root method by description",
+		oNum.AskFor("compute the square root", 1)[1][1], "SquareRoot")
+	oTxt = new stzText("The cat runs")
+	Then("a text finds its language method",
+		oTxt.AskFor("detect the language", 1)[1][1], "Language")
+	Then("ExplainMethod works off the object",
+		SubStr(oTxt.ExplainMethod("Classify"), "labels") > 0, true)
+	oLot = new stzListOfTexts([ "a", "b" ])
+	Then("a list-of-texts finds its relevance-ranking method",
+		oLot.AskFor("rank documents by relevance", 1)[1][1], "RankedForQuery")
+	oLst = new stzList([ 1, 2, 3 ])
+	Then("a list can open its own doc",
+		oLst.Doc().NumberOfMethods() >= 100, true)
+	# A class whose FILE name != class name still resolves (content scan):
+	Then("stzListOfStrings resolves (lives in stzStringList.ring)",
+		StzSelfDocQ("stzListOfStrings").NumberOfMethods() >= 50, true)
+	# MANUAL (embedding model): Q("...").TextQ().Ask("closest sentence by meaning")
+	#   -> MostSimilarSentenceTo; ranking is semantic, not just word overlap.
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

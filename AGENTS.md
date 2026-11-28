@@ -89,7 +89,7 @@ cd libraries/stzlib/base/test/render && ring markup_concat_gate_narrated.ring
 The doc gate (prints `OK` or every missing or malformed brief):
 
 ```bash
-cd libraries/stzlib/base/doc && ring gate.ring
+cd libraries/stzlib/base/doc && haro gate.haro
 ```
 
 Testoor, the runner that reads every test file as a tour. Its exit code is the runner's,

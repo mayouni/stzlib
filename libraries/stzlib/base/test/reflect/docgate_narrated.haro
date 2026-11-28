@@ -1,0 +1,70 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# DOCREFORM step 5 -- the doc gate (base/meta/stzDocGate.ring): a ratchet over the extractor's checks.
+# The judgement is PURE (a failing list and a baseline in, findings out), so it runs here on made-up
+# lists in milliseconds; the export half runs on the small fixture library, not on the whole one.
+
+tFxBase = CurrentDir() + "/docrecord_fixture"
+tBase = CurrentDir() + "/_docgate_baseline.tmp.txt"
+
+Scenario("The judgement: a new method must be documented, the debt may stay")
+	vFailing = [ [ "stzx.old", 0, 1, 1, 1 ], [ "stzx.fresh", 0, 1, 1, 1 ], [ "stzx.restates", 1, 0, 1, 1 ],
+	             [ "stzx.noparam", 1, 1, 0, 1 ], [ "stzx.noret", 1, 1, 1, 0 ] ]
+	xBase = Sort([ "stzx.old", "stzx.fixed" ])
+	xF = StzDocGateJudge(vFailing, xBase)
+	Then("a failing root that is in the baseline is let through", RuleOf(xF, "stzx.old"), "")
+	Then("a new root with no proper brief is an ERROR (doc-floor)", RuleOf(xF, "stzx.fresh"), "doc-floor:error")
+	Then("a new root whose brief restates its name is an ERROR", RuleOf(xF, "stzx.restates"), "doc-floor:error")
+	Then("a new root with an undescribed parameter is a warning (doc-complete)",
+		RuleOf(xF, "stzx.noparam"), "doc-complete:warning")
+	Then("a new root with no returns is a warning", RuleOf(xF, "stzx.noret"), "doc-complete:warning")
+	Then("a baseline root that now passes is reported stale", RuleOf(xF, "stzx.fixed"), "doc-baseline-stale:warning")
+	Then("nothing else is reported", Len(xF), 5)
+	Then("findings have the unified shape (rule, subject, where, severity, message)",
+		Len(xF[1]), 5)
+	Then("no baseline at all makes every failing root a finding, the old one too",
+		Len(StzDocGateJudge(vFailing, [])), 5)
+EndScenario()
+
+Scenario("The ratchet: the baseline can shrink and never grows")
+	Remove(tBase)
+	vFail1 = [ [ "stzx.a", 0, 1, 1, 1 ], [ "stzx.b", 0, 1, 1, 1 ], [ "stzx.c", 1, 1, 0, 1 ] ]
+	xR1 = StzDocGateBaselineWrite(vFail1, tBase, 0)
+	Then("with no baseline the first write seeds every failing root", xR1[:written], 3)
+	Then("the file is read back sorted", StzDocGateBaseline(tBase)[1], "stzx.a")
+	vFail2 = [ [ "stzx.b", 0, 1, 1, 1 ], [ "stzx.c", 1, 1, 0, 1 ], [ "stzx.d", 0, 1, 1, 1 ] ]
+	xR2 = StzDocGateBaselineWrite(vFail2, tBase, 0)
+	Then("a root that passes now is dropped", xR2[:removed], 1)
+	Then("a root that failed since the baseline was written is NOT added", xR2[:written], 2)
+	xKeys = StzDocGateBaseline(tBase)
+	Then("what stays is b and c", xKeys[1] + " " + xKeys[2], "stzx.b stzx.c")
+	Then("so the new failing root d is an error at the next judgement",
+		RuleOf(StzDocGateJudge(vFail2, xKeys), "stzx.d"), "doc-floor:error")
+	xR3 = StzDocGateBaselineWrite(vFail2, tBase, 1)
+	Then("an explicit seed rewrites the baseline from the failing list", xR3[:written], 3)
+	Remove(tBase)
+EndScenario()
+
+Scenario("The export half runs on the fixture library")
+	xFail = StzDocGateFailing(tFxBase)
+	Then("the failing roots come from the extractor, as [ key, c1, c2, c3, c4 ]", Len(xFail) > 0, true)
+	Then("each has five items", Len(xFail[1]), 5)
+	Then("a key is class.method in lowercase", StzFindFirst("stzdocfx.", xFail[1][1]) > 0, true)
+	Then("the temporary export is removed", FExists(tFxBase + "/.doc_gate_export.tmp.json"), false)
+	xF = StzDocGateFindings(tFxBase, tBase)
+	Then("with no baseline file the fixture's failing roots all show up",
+		Len(xF) > 0, true)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
+
+func RuleOf(xFind, tKey)
+	for i = 1 to Len(xFind)
+		if xFind[i][:subject] = tKey
+			return xFind[i][:rule] + ":" + xFind[i][:severity]
+		end
+	end
+	return ""
+end

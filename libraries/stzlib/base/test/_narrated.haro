@@ -1,0 +1,80 @@
+# Narrated test helper -- GIVEN / WHEN / THEN markers for Softanza
+# regression suites. Each Scenario block emits structured output and
+# tallies pass/fail; call Summary() at the end for the total.
+#
+# Narrated style names the precondition, the operation and the
+# assertion separately, so the output reads as a spec and a failure
+# cites the difference: expected, then got.
+#
+# Load AFTER stzBase.ring. The globals carry a Zst in their name so they
+# do not collide with a guard's own.
+
+$nZstTotal      = 0
+$nZstPass       = 0
+$nZstFail       = 0
+$nZstScenPass   = 0
+$nZstScenFail   = 0
+$tZstScenTitle  = ""
+
+func Scenario(tTitle)
+    $tZstScenTitle = tTitle
+    $nZstScenPass  = 0
+    $nZstScenFail  = 0
+    ? Char(10) + "SCENARIO: " + tTitle
+end
+func Given(tText)
+    ? "  GIVEN " + tText
+end
+func When(tText)
+    ? "  WHEN  " + tText
+end
+# a predicate of the library answers 1 or 0, a comparison answers true or false: Haro refuses `=` across the two, so a
+# guard written either way reads the same here. Only a number against a boolean is brought to 1 / 0; every other pair
+# is compared as it came.
+func ZstIsBoolean(xValue)
+    return not (IsNumber(xValue) or IsString(xValue) or IsList(xValue) or IsObject(xValue))
+end
+func Then(tText, xActual, xExpected)
+    xA = xActual
+    xE = xExpected
+    if IsNumber(xA) and ZstIsBoolean(xE)
+        if xE
+            xE = 1
+        else
+            xE = 0
+        end
+    elseif IsNumber(xE) and ZstIsBoolean(xA)
+        if xA
+            xA = 1
+        else
+            xA = 0
+        end
+    end
+    if xA = xE
+        ? "  THEN  " + tText + "  [PASS]"
+        $nZstScenPass++
+        $nZstPass++
+    else
+        ? "  THEN  " + tText + "  [FAIL]"
+        ? "    expected: " + @@(xExpected)
+        ? "    got:      " + @@(xActual)
+        $nZstScenFail++
+        $nZstFail++
+    end
+    $nZstTotal++
+end
+func EndScenario
+    ? "  -> " + String($nZstScenPass) + " pass, " + String($nZstScenFail) + " fail"
+end
+func Summary
+    tSep = "================================================"
+    ? Char(10) + tSep
+    ? "TOTAL: " + String($nZstTotal) + " assertions, " +
+      String($nZstPass) + " pass, " + String($nZstFail) + " fail"
+    ? tSep
+    if $nZstFail > 0
+        ? "STATUS: FAILED"
+    else
+        ? "STATUS: OK"
+    end
+end

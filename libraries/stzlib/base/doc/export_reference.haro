@@ -1,0 +1,39 @@
+load "../stzBase.ring"
+
+# Export the library's reference record (DOCREFORM, base/meta/stzDocExport.ring).
+#
+#   cd libraries/stzlib/base/doc
+#   haro export_reference.haro <commit> <date> [out.json]
+#
+# <commit> and <date> are written into the header (read them from git:
+# `git rev-parse --short HEAD`, `git show -s --format=%cI HEAD`), so the file
+# is a pure function of the sources and those two words -- no clock, no model.
+# The engine: STZ_ENGINE_DIR names the folder Haro's engine/build_engine.py built.
+# One heavy job: a single process. Run it alone.
+
+# the arguments follow this program's own name, wherever the VM puts it
+xArgs = SysArgv
+nFirst = 0
+nA = Len(xArgs)
+for i = 1 to nA
+	if StzFindFirst("export_reference.haro", xArgs[i]) > 0
+		nFirst = i + 1
+	end
+end
+tCommit = "unknown"
+tDate = "unknown"
+tOut = "reference.json"
+if nFirst > 0
+	if Len(xArgs) >= nFirst tCommit = xArgs[nFirst] end
+	if Len(xArgs) >= nFirst + 1 tDate = xArgs[nFirst + 1] end
+	if Len(xArgs) >= nFirst + 2 tOut = xArgs[nFirst + 2] end
+end
+
+# the library is the folder above this one, read by its relative name
+xR = StzReferenceExport("..", tOut, tCommit, tDate)
+? "classes " + String(xR[:classes]) + ", roots " + String(xR[:roots]) + ", names " + String(xR[:names])
+? "aliases " + String(xR[:aliases]) + ", extension forms " + String(xR[:extension_forms])
+? "brief: written " + String(xR[:brief_written]) + ", derived " + String(xR[:brief_derived])
+? "pass (checks 1-4): " + String(xR[:pass]) + ", of them written " + String(xR[:pass_written])
+? "with an example: " + String(xR[:with_example])
+? "scan " + String(xR[:scan_ms]) + " ms, total " + String(xR[:total_ms]) + " ms"

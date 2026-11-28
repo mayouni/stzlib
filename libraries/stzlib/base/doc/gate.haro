@@ -1,0 +1,84 @@
+load "../stzBase.ring"
+
+# The doc gate over the whole library (DOCREFORM step 5; meta/stzDocGate.ring).
+#
+#   cd libraries/stzlib/base/doc
+#   haro gate.haro              judge: prints the findings, then OK or FAILED, and exits 1 on FAILED (a doc-floor or
+#                               dead-forward ERROR), 0 on OK
+#   haro gate.haro --update     shrink the baselines: drop the roots that now pass and the dead forwards now fixed (never adds a key)
+#   haro gate.haro --seed       (re)write the baselines from every failing root and every dead forward -- the first time only
+#
+# Two baselines: doc_baseline.txt (roots without a passing block) and deadforward_baseline.txt (public names that
+# forward to a method no class of their chain defines). A NEW dead forward is an ERROR; a pvt name shown as public and a
+# typo-shaped word are warnings. --seed and --update also write findings.json, every finding of the extractor, sorted.
+#
+# The engine: STZ_ENGINE_DIR names the folder Haro's engine/build_engine.py built.
+# One export of the library: about a minute and a half, one process. Run it once before a commit that adds or
+# renames methods, never after every edit.
+
+# the arguments follow this program's own name, wherever the VM puts it
+xArgs = SysArgv
+nFirst = 0
+nA = Len(xArgs)
+for i = 1 to nA
+	if StzFindFirst("gate.haro", xArgs[i]) > 0
+		nFirst = i + 1
+	end
+end
+tMode = "judge"
+if nFirst > 0 and nFirst <= Len(xArgs)
+	if xArgs[nFirst] = "--update" tMode = "update" end
+	if xArgs[nFirst] = "--seed" tMode = "seed" end
+end
+tBase = ".."
+tFile = "doc_baseline.txt"
+
+tFwd = "deadforward_baseline.txt"
+if tMode = "seed"
+	xR = StzDocGateBaselineUpdate(tBase, tFile, 1)
+	? "baseline seeded: " + String(xR[:written]) + " failing roots"
+	xX = StzDocFindings(tBase)
+	xR = StzDocGateForwardBaselineWrite(xX, tFwd, 1)
+	? "forward baseline seeded: " + String(xR[:written]) + " dead forwards"
+	? "findings.json: " + String(StzDocFindingsWriteJson(xX, "findings.json")) + " findings"
+	Shutdown(0)
+end
+if tMode = "update"
+	xR = StzDocGateBaselineUpdate(tBase, tFile, 0)
+	? "baseline: " + String(xR[:removed]) + " roots dropped, " + String(xR[:kept]) + " kept"
+	xX = StzDocFindings(tBase)
+	xR = StzDocGateForwardBaselineWrite(xX, tFwd, 0)
+	? "forward baseline: " + String(xR[:removed]) + " dead forwards dropped, " + String(xR[:kept]) + " kept"
+	? "findings.json: " + String(StzDocFindingsWriteJson(xX, "findings.json")) + " findings"
+	Shutdown(0)
+end
+
+xF = StzDocGateFindings(tBase, tFile)
+xX = StzDocFindings(tBase)
+xG = StzDocGateForwardJudge(xX, StzDocGateBaseline(tFwd))
+nG = Len(xG)
+for i = 1 to nG
+	xF + xG[i]
+end
+nErr = 0
+nWarn = 0
+nStale = 0
+nF = Len(xF)
+for i = 1 to nF
+	if xF[i][:severity] = :error
+		nErr++
+		? "ERROR   " + xF[i][:rule] + "  " + xF[i][:where] + "  " + xF[i][:message]
+	elseif xF[i][:rule] = "doc-baseline-stale"
+		nStale++
+	else
+		nWarn++
+		? "warning " + xF[i][:rule] + "  " + xF[i][:where] + "  " + xF[i][:message]
+	end
+end
+? "doc gate: " + String(nErr) + " errors, " + String(nWarn) + " warnings, " + String(nStale) + " baseline roots now pass (run --update)"
+if nErr > 0
+	? "FAILED"
+	Shutdown(1)
+end
+? "OK"
+Shutdown(0)
