@@ -1,0 +1,205 @@
+# RADAR-FIRSTWORD-01 (a): the time to the FIRST TEXT of a local model's answer, beside the time to the whole answer.
+#
+#     RIG_LABEL=bolt RIG_MODEL=<model file> haro _rig/time_first_text.haro     (from the clusterbench folder, STZ_ENGINE_DIR set)
+#
+# The bench's forty tasks with no picture (text, data, agents, systems) are answered through the engine's streaming
+# generation, greedy, 24 new tokens at most, with run.haro's own system line, instruction and chat template. For each
+# task three times are read from the clock, in milliseconds since the question was handed over:
+#
+#     read    the prompt is read (StzEngineNeuralGenStart returns); what the cache already holds of it is not read again
+#     first   the first piece holding a visible character has come back: what a person sees appear
+#     whole   the stream has ended
+#
+# No library is loaded: the engine's neural module is called directly. The label chooses the chat template, as in
+# run.haro: bolt; granite (4.0); qwen3, lfm3 and granite42 with their thinking left empty; else ChatML.
+# Prints one line a task, then the medians, and writes both to results/first_text_<label>.txt.
+
+LoadLib(SysGet("STZ_ENGINE_DIR") + "/zig-out/bin/stz_neural.dll")
+tLabel = SysGet("RIG_LABEL")
+tModel = SysGet("RIG_MODEL")
+tSystem = "Answer the question. Give only the answer, with no explanation."
+nT0 = Clock()
+if StzEngineNeuralModelLoad(tModel) = 0
+	? "the model load was refused, status " + String(StzEngineNeuralModelLoadStatus())
+	Shutdown(2)
+end
+nLoad = Ms(nT0)
+
+vRows = Lines(Read("tasks.tsv"))
+vRead = []
+vFirst = []
+vWhole = []
+tOut = "RADAR-FIRSTWORD-01 (a): " + tLabel + ", " + tModel + ", loaded in " + String(nLoad) + " ms" + Char(10)
+tOut = tOut + "task" + Char(9) + "prompt tokens" + Char(9) + "reused" + Char(9) + "read ms" + Char(9) + "first ms" + Char(9) + "whole ms" + Char(9) + "pieces" + Char(9) + "reply" + Char(10)
+nRows = Len(vRows)
+for r = 2 to nRows
+	vC = Cells(vRows[r])
+	if Len(vC) < 6
+		loop
+	end
+	if vC[4] != "" or Left(vC[1], 7) = "hearing" or vC[1] = "seeing"
+		loop
+	end
+	tAsk = NewLines(vC[5]) + " " + Instruction(vC[3])
+	tPrompt = Prompt(tLabel, tSystem, tAsk)
+	nT0 = Clock()
+	nOk = StzEngineNeuralGenStart(tPrompt, 24, 0, 1, 0, 1)
+	nRead = Ms(nT0)
+	nFirst = -1
+	nPieces = 0
+	tReply = ""
+	while nOk != 0 and StzEngineNeuralGenNext() != 0
+		tPiece = StzEngineNeuralGenChunk()
+		nPieces = nPieces + 1
+		tReply = tReply + tPiece
+		if nFirst < 0 and Visible(tPiece) = 1
+			nFirst = Ms(nT0)
+		end
+	end
+	nWhole = Ms(nT0)
+	if nFirst < 0
+		nFirst = nWhole
+	end
+	vRead + nRead
+	vFirst + nFirst
+	vWhole + nWhole
+	tOut = tOut + vC[2] + Char(9) + String(StzEngineNeuralGenPromptTokens()) + Char(9) + String(StzEngineNeuralGenReusedTokens()) + Char(9) + String(nRead) + Char(9) + String(nFirst) + Char(9) + String(nWhole) + Char(9) + String(nPieces) + Char(9) + OneLine(tReply) + Char(10)
+end
+tOut = tOut + Char(10) + "tasks " + String(Len(vWhole)) + ", medians: read " + String(Median(vRead)) + " ms, first text " + String(Median(vFirst)) + " ms, whole answer " + String(Median(vWhole)) + " ms" + Char(10)
+tOut = tOut + "first task (nothing of its prompt in the cache): read " + String(vRead[1]) + " ms, first text " + String(vFirst[1]) + " ms, whole answer " + String(vWhole[1]) + " ms" + Char(10)
+? tOut
+Write("results/first_text_" + tLabel + ".txt", tOut)
+
+# milliseconds since a clock reading
+func Ms(nSince)
+	return Floor((Clock() - nSince) * 1000 / ClocksPerSecond())
+end
+
+# 1 when a piece holds a character a person sees (not a blank, a tab or a line end)
+func Visible(tPiece)
+	nLen = Len(tPiece)
+	for i = 1 to nLen
+		if tPiece[i] != " " and tPiece[i] != Char(9) and tPiece[i] != Char(10) and tPiece[i] != Char(13)
+			return 1
+		end
+	end
+	return 0
+end
+
+# the middle value of a list of numbers (the lower of the two middle ones for an even count)
+func Median(vIn)
+	vS = []
+	nLen = Len(vIn)
+	for i = 1 to nLen
+		vS + vIn[i]
+	end
+	nLen = Len(vS)
+	for i = 1 to nLen - 1
+		for j = 1 to nLen - i
+			if vS[j] > vS[j + 1]
+				nKeep = vS[j]
+				vS[j] = vS[j + 1]
+				vS[j + 1] = nKeep
+			end
+		end
+	end
+	return vS[Floor((nLen + 1) / 2)]
+end
+
+# the lines of a text, its carriage returns taken off
+func Lines(tText)
+	vOut = []
+	tCur = ""
+	nLen = Len(tText)
+	for i = 1 to nLen
+		if tText[i] = Char(10)
+			vOut + tCur
+			tCur = ""
+		elseif tText[i] != Char(13)
+			tCur = tCur + tText[i]
+		end
+	end
+	if tCur != ""
+		vOut + tCur
+	end
+	return vOut
+end
+
+# a line cut at its tabs, and only at its tabs
+func Cells(tLine)
+	vOut = []
+	tCur = ""
+	nLen = Len(tLine)
+	for i = 1 to nLen
+		if tLine[i] = Char(9)
+			vOut + tCur
+			tCur = ""
+		else
+			tCur = tCur + tLine[i]
+		end
+	end
+	vOut + tCur
+	return vOut
+end
+
+# a question, its backslash-n written as new lines
+func NewLines(tQ)
+	tOut = ""
+	nLen = Len(tQ)
+	nAt = 1
+	while nAt <= nLen
+		if tQ[nAt] = Char(92) and nAt < nLen and tQ[nAt + 1] = "n"
+			tOut = tOut + Char(10)
+			nAt = nAt + 2
+		else
+			tOut = tOut + tQ[nAt]
+			nAt = nAt + 1
+		end
+	end
+	return tOut
+end
+
+# a reply on one line
+func OneLine(tReply)
+	tOut = ""
+	nLen = Len(tReply)
+	for i = 1 to nLen
+		if tReply[i] = Char(10) or tReply[i] = Char(13) or tReply[i] = Char(9)
+			tOut = tOut + " "
+		else
+			tOut = tOut + tReply[i]
+		end
+	end
+	return tOut
+end
+
+func Instruction(tKind)
+	if tKind = "choice"
+		return "Answer with the letter only."
+	end
+	if tKind = "number"
+		return "Answer with the number only."
+	end
+	return "Answer with one word only."
+end
+
+# run.haro's chat template, chosen by the label
+func Prompt(tLab, tSys, tUser)
+	if Left(tLab, 4) = "bolt"
+		return "<|turn>system" + Char(10) + tSys + "<turn|>" + Char(10) + "<|turn>user" + Char(10) + tUser + "<turn|>" + Char(10) + "<|turn>model" + Char(10)
+	end
+	if Left(tLab, 7) = "granite" and Left(tLab, 9) != "granite42"
+		return "<|start_of_role|>system<|end_of_role|>" + tSys + "<|end_of_text|>" + Char(10) + "<|start_of_role|>user<|end_of_role|>" + tUser + "<|end_of_text|>" + Char(10) + "<|start_of_role|>assistant<|end_of_role|>"
+	end
+	tChat = "<|im_start|>system" + Char(10) + tSys + "<|im_end|>" + Char(10) + "<|im_start|>user" + Char(10) + tUser + "<|im_end|>" + Char(10) + "<|im_start|>assistant" + Char(10)
+	if Left(tLab, 5) = "qwen3"
+		return tChat + "<think>" + Char(10) + Char(10) + "</think>" + Char(10) + Char(10)
+	end
+	if Left(tLab, 4) = "lfm3"
+		return "<|startoftext|>" + tChat + "<think></think>"
+	end
+	if Left(tLab, 9) = "granite42"
+		return tChat + "<think></think>"
+	end
+	return tChat
+end
