@@ -65,6 +65,12 @@ pub const World = struct {
     /// ticks picked since the seed was set
     picks: u64 = 0,
     weather: std.ArrayList(Weather) = .empty,
+    /// V3 (TESTOOR_PROTOCOL_3.md 6.17): the ticks a schedule imposes on the picks, in order, read once from
+    /// TESTOOR_SCHEDULE ("3,1,6"); a pick past its end is the seed's, as before. A runner that walks every schedule up to
+    /// a depth sets it for each walk; a tour knows nothing of it, and prints the tick it was given as always
+    schedule: [max_schedule]f64 = undefined,
+    schedule_len: usize = 0,
+    schedule_read: bool = false,
 
     pub fn reset(w: *World) void {
         w.seed = -1;
@@ -74,6 +80,25 @@ pub const World = struct {
         w.tick = 0;
         w.picks = 0;
         w.weather.clearRetainingCapacity();
+        w.schedule_read = false;
+        w.schedule_len = 0;
+    }
+
+    /// the schedule given directly, as a test or a caller that is not a child sets it
+    pub fn setSchedule(w: *World, ticks: []const f64) void {
+        const n = @min(ticks.len, max_schedule);
+        @memcpy(w.schedule[0..n], ticks[0..n]);
+        w.schedule_len = n;
+        w.schedule_read = true;
+    }
+
+    /// the schedule a runner set for this process, read once: ticks separated by commas, each from 1 up
+    fn readSchedule(w: *World) void {
+        w.schedule_read = true;
+        var buf: [512]u8 = undefined;
+        var fba = std.heap.FixedBufferAllocator.init(&buf);
+        const v = std.process.getEnvVarOwned(fba.allocator(), schedule_var) catch return;
+        w.schedule_len = parseSchedule(v, &w.schedule);
     }
 
     pub fn deinit(w: *World, a: Allocator) void {
@@ -156,6 +181,8 @@ pub const World = struct {
     fn pick(w: *World) f64 {
         const n = w.picks;
         w.picks += 1;
+        if (!w.schedule_read) w.readSchedule();
+        if (n < w.schedule_len) return w.schedule[@intCast(n)];
         return 1 + @as(f64, @floatFromInt(mix(w.seed, n) % 6));
     }
 
@@ -174,6 +201,24 @@ pub const World = struct {
         return .{ .ordinal = w.weather.items.len - 1, .tick = 0 };
     }
 };
+
+pub const max_schedule = 32;
+pub const schedule_var = "TESTOOR_SCHEDULE";
+
+/// "3,1,6" into ticks; a part that is not a whole number from 1 ends the schedule there
+pub fn parseSchedule(text: []const u8, out: *[max_schedule]f64) usize {
+    var n: usize = 0;
+    var it = std.mem.splitScalar(u8, text, ',');
+    while (it.next()) |part| {
+        if (n >= max_schedule) break;
+        const t = std.mem.trim(u8, part, " \t\r\n");
+        const v = std.fmt.parseInt(u32, t, 10) catch break;
+        if (v < 1) break;
+        out[n] = @floatFromInt(v);
+        n += 1;
+    }
+    return n;
+}
 
 /// splitmix64 finaliser over the seed's bits and the pick's number: a tick is a function of the
 /// two and of nothing else, on any machine
@@ -522,4 +567,33 @@ test "an unknown operation is an error, not a silent answer" {
     const a = arena.allocator();
     var w: World = .{};
     try testing.expectError(error.UnknownOp, call(&w, a, a, "nonsense", "", 0, 0));
+}
+
+test "a schedule imposes the ticks of the picks, in order, and the seed picks past its end (V3)" {
+    var w = World{};
+    defer w.deinit(testing.allocator);
+    _ = w.seedSet(42);
+    w.setSchedule(&.{ 3, 3 });
+    const k1 = try w.declareKill(testing.allocator, null);
+    const k2 = try w.declareKill(testing.allocator, null);
+    try testing.expectEqual(@as(f64, 3), k1.tick);
+    try testing.expectEqual(@as(f64, 3), k2.tick);
+    // past the schedule, the seed's own third pick
+    var plain = World{};
+    defer plain.deinit(testing.allocator);
+    _ = plain.seedSet(42);
+    plain.setSchedule(&.{});
+    _ = try plain.declareKill(testing.allocator, null);
+    _ = try plain.declareKill(testing.allocator, null);
+    const p3 = try plain.declareKill(testing.allocator, null);
+    const k3 = try w.declareKill(testing.allocator, null);
+    try testing.expectEqual(p3.tick, k3.tick);
+    // a tick the tour names is the tour's, whatever the schedule
+    const named = try w.declareKill(testing.allocator, 5);
+    try testing.expectEqual(@as(f64, 5), named.tick);
+    var buf: [max_schedule]f64 = undefined;
+    try testing.expectEqual(@as(usize, 3), parseSchedule("3, 1,6", &buf));
+    try testing.expectEqual(@as(f64, 1), buf[1]);
+    try testing.expectEqual(@as(usize, 1), parseSchedule("2,x,4", &buf));
+    try testing.expectEqual(@as(usize, 0), parseSchedule("0,1", &buf));
 }

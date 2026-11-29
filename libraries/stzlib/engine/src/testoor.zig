@@ -30,6 +30,7 @@ pub const perception = @import("testoor_perception.zig");
 pub const inherit = @import("testoor_inherit.zig");
 pub const explain = @import("testoor_explain.zig");
 pub const propose = @import("testoor_propose.zig");
+pub const exhaust = @import("testoor_exhaust.zig");
 
 test {
     _ = mutant;
@@ -38,6 +39,7 @@ test {
     _ = inherit;
     _ = explain;
     _ = propose;
+    _ = exhaust;
     _ = ladder;
     _ = domain;
     _ = property;
