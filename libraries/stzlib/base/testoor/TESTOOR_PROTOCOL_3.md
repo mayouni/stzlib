@@ -601,6 +601,93 @@ reach now, so the bound selection holds 18 of the 38 tours the mutants moved; th
 `new`. The price is the reach of a file's own statements: 6,292 of the 48,998 functions are below one, and a change to any
 of them selects every tour.
 
+### 6.11 Does a tour notice a wrong answer: `testoor mutants` and `testoor mutate` (roadmap P5, TR7)
+
+    testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--into COPY] [--out PLAN.json]
+    testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]
+
+A kept tour that ran a function lifts it to `exemplified` (section 2). The grade says the function ran under a kept tour; it
+does not say that any claim depends on what the function answered. Mutation asks that: a chosen `return` is made to answer
+another value of the same kind, the tours that ran the function are walked again, and a tour whose verdict changes **kills**
+the mutant. A mutant no tour kills, though the run reached it and its value changed, **survives**: the tours run that line and
+claim nothing its answer decides. Each survivor is a finding in the court's rule shape (`engine/src/testoor_mutant.zig`).
+
+**One compile for every mutant.** A mutant is a call wrapped around the expression a `return` answers, on its own line:
+
+    return TestoorMutant("7", nCount + 1)
+
+`TestoorMutant`, in `_testoor_mutant.haro` at the copy's root, answers the value unchanged unless the variable
+`TESTOOR_MUTANT` names its number. Every mutant of a plan stands in the copy at once, so haro.exe compiles the library's image
+once (`haro prefix`), and a mutant costs only the walks of the tours that ran its function. Each file that holds a mutant loads
+the mutants' file where the probe's load goes (6.8): a .haro file on a new last line, a file of the older syntax at the start of
+its first line. No line moves.
+
+**The other value**, by its kind (`Type()`, measured on haro.exe v0.78):
+
+| the value | the mutant answers |
+|---|---|
+| a boolean | its negation |
+| a number | `1 - x`, of the same kind: an integer or a decimal takes 1, a float takes 1.0f (haro.exe refuses float + integer), tried in that order |
+| a text | `""`, or `"~"` when it was `""` |
+| a list | `[]`, or `[0]` when it was `[]` |
+| anything else (an object, a pointer) | itself: the mutant is **inert** |
+
+The first call of the mutant in a process appends one line, `[testoor mutant K changed KIND]` or `[testoor mutant K inert KIND]`,
+to the file `TESTOOR_MUTANT_LOG` names.
+
+**Which returns.** One whose expression is whole on its line: its brackets close there, no text runs past it, no operator or
+comma ends it, no keyword follows it, no `;` joins a second statement to it, and the next line of code does not begin with an
+operator, a bracket, a comma, a point, `and` or `or`. The older syntax lets an expression run on over lines, so a wrap around
+any other return could change what the code means; it is **passed**, and the plan names it with its reason. A line inside a
+text or a comment block that runs over lines is no return. A return on the line of its signature is not looked at.
+
+**Which functions.** The graph's functions the walk's tours ran, under at most `--max-tours` tours each (3): weakly walked.
+They are taken in the order of most callers in the graph first, then fewest tours, then the id, and at most `--sites` returns
+of each (4), until `--top` functions have a mutant (20). A function many others call and few tours run is where a wrong answer
+would travel furthest with the least to notice it. **One function a name**: a call by a method's name reaches every method of
+that name (haro graph), so every method of a name is counted every caller of the name; the first of them stands for the rest.
+On stzlib's library the first twenty were, before this rule, twenty classes' `Content`, with 494 to 547 callers each.
+
+**The plan** (`mutants`, to `--out` or the standard output) holds the rule, the count of `candidates`, how many were `looked` at,
+left for a name taken (`same_name`), held no return a call can wrap (`no_return`) or could not be read (`unread`); the `targets`
+with their callers, tours, returns and mutants; the `mutants`, each with its number `k`, its function, file, line, the expression
+it wraps (`text`) and the tours that ran its function; the `passed` returns; and the `tours` a mutant names, with their verdict in
+the logbook (the runner's one-line signature: the state, the ending, the first three letters of each claim's state) and their wall
+time. With `--into COPY` the calls are written into a copy, which is refused when it is in a git work tree or holds mutants already.
+
+**The walk** (`mutate`, run from the folder the logbook named the tours from, inside the copy). Each tour of the plan is walked
+once with no mutant on, its **baseline**: a tour whose verdict is not the logbook's is **unsteady**, and judges no mutant. Then
+each mutant is walked by the steady tours that ran its function, fastest in the logbook first and then by name, until one
+tour's verdict changes. The order is the plan's, never the present run's clock, so two runs of one plan name the same tour
+for each kill: ordered by the baselines, 10 of stzlib's 39 kills named another first tour from one run to the next. Each walk
+is held to three times its tour's baseline and half a minute, both until its first output and after it (6.5), since the image
+was compiled before the baselines and its load is in each of them: a mutant of
+`StzLeft`, held only after the first output, ran one tour 144 s before it printed, against a baseline of 0.9 s. A mutant's
+state:
+
+| state | when |
+|---|---|
+| `killed` | a steady tour's verdict changed: a claim's state, the tour's own state, or its ending (broke, hung); the record names the tour and both verdicts |
+| `survived` | the run reached it and changed its value, and no steady tour's verdict changed |
+| `inert` | the run reached it, and its value was of no kind it changes |
+| `unreached` | no walk reached the line, though each tour ran the function |
+| `unjudged` | no tour that ran its function is steady, or haro.exe named `TestoorMutant` in an error: the failure is the mutant's own, not the code's |
+
+**The record** (`"testoor":"mutation"`) holds the baseline of each tour (`steady`, `was`, `now`, `wall_ms`), the `counts` by
+state, each mutant with its state, and the `findings`: one for each survivor,
+`{"rule":"testoor-mutant-survived","subject":FUNCTION,"where":"FILE:LINE","severity":"warning","message":...}`, the shape
+`stzRuleReport.Ingest()` reads. Golden `haro/mutate/M1_five_returns` is a planted codebase walked on haro.exe v0.78: the plan, the
+rewritten source, the mutants' file and the record of its five mutants, one in each state but `unjudged`.
+
+**Measured on stzlib's library**, 2026-11-29, haro.exe v0.78, over the walk of the 47 tours of 6.10 with `--top 40`. Of 1,638
+functions the tours ran under at most three tours, 53 were looked at: 37 left for a name taken before them, 13 with no return
+a call can wrap, none passed. That made 49 mutants in 40 functions, walked by 30 tours, all 30 steady: **39 killed, 2
+survived**, 1 inert (`StzCharQ`, an object), 7 unreached, 0 unjudged. Of the 39 kills, 29 changed a claim's state and 10
+made the tour break or hang. A run costs a copy of the library (3 s), one compile of its image (41 to 50 s) and 78 to 82 s
+of walks; two runs wrote the same record but for the baselines' wall times. The two findings: `StzRight`
+(`base/common/stzPrimitives.haro`, 151 callers in the graph, run by one tour) answered another text, and
+`stzStringText.Chars` (34 callers, one tour) another list, and no claim of either tour changed.
+
 ## 7. Conformance
 
 Written by hand from section 2 before the code, and reproduced by the core on its first run (`zig build test-testoor`).

@@ -1,0 +1,31 @@
+# a planted codebase for mutation: one return a claim checks, one nobody checks, one never reached, one an object
+class Box
+	tName = "box"
+end
+
+func Gross(nX)
+	return TestoorMutant("1", nX * 2)
+end
+
+func Label(tX)
+	return TestoorMutant("2", "[" + tX + "]")
+end
+
+func Sign(nX)
+	if nX < 0
+		return TestoorMutant("4", -1)
+	end
+	return TestoorMutant("5", 1)
+end
+
+func Make
+	return TestoorMutant("3", new Box)
+end
+
+func Net(nX)
+	nG = Gross(nX)
+	tL = Label("net")
+	return nG +
+		1
+end
+load "_testoor_mutant.haro"

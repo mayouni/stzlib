@@ -104,8 +104,16 @@ fn sidePath(a: Allocator) ![]u8 {
 
 /// ONE walk of ONE tour, judged: the tour as the logbook writes it
 pub fn walkOnce(a: Allocator, ts: TourSpec, seed: f64, timeout_ms: f64, start_ms: f64, graph: ?G.Graph) !V.Tour {
+    return (try walkOnceSaid(a, ts, seed, timeout_ms, start_ms, graph)).tour;
+}
+
+/// a walk judged, and what the child printed on its error stream and on its output: the judge keeps neither whole, and a
+/// caller that must tell whose error ended a tour reads them (testoor_mutant.zig: an error in the mutant's own call)
+pub const Said = struct { tour: V.Tour, stderr: []const u8 = "", lines: []const V.Line = &.{} };
+
+pub fn walkOnceSaid(a: Allocator, ts: TourSpec, seed: f64, timeout_ms: f64, start_ms: f64, graph: ?G.Graph) !Said {
     if (!ts.readable or ts.argv.len == 0) {
-        return V.verdict(a, ts.record, &.{}, .{ .exit = -1, .hung = false, .stderr = "", .wall_ms = 0, .seed = null, .unreadable = true, .face = ts.face, .graph = graph, .names = ts.names });
+        return .{ .tour = try V.verdict(a, ts.record, &.{}, .{ .exit = -1, .hung = false, .stderr = "", .wall_ms = 0, .seed = null, .unreadable = true, .face = ts.face, .graph = graph, .names = ts.names }) };
     }
     const side = try sidePath(a);
     var env: std.ArrayList(W.Env) = .empty;
@@ -114,7 +122,7 @@ pub fn walkOnce(a: Allocator, ts: TourSpec, seed: f64, timeout_ms: f64, start_ms
     const w = try W.walk(a, .{ .argv = try seedArgv(a, ts.argv, seed), .cwd = ts.cwd, .env = env.items, .timeout_ms = timeout_ms, .start_ms = start_ms });
     const side_text = std.fs.cwd().readFileAlloc(a, side, 256 * 1024 * 1024) catch "";
     std.fs.cwd().deleteFile(side) catch {};
-    return V.verdict(a, ts.record, w.lines, .{
+    return .{ .stderr = w.stderr, .lines = w.lines, .tour = try V.verdict(a, ts.record, w.lines, .{
         .exit = w.exit,
         .hung = w.hung,
         .stderr = w.stderr,
@@ -126,7 +134,7 @@ pub fn walkOnce(a: Allocator, ts: TourSpec, seed: f64, timeout_ms: f64, start_ms
         .graph = graph,
         .names = ts.names,
         .side = side_text,
-    });
+    }) };
 }
 
 pub const OnTour = *const fn (V.Tour) void;

@@ -1,0 +1,100 @@
+{
+ "subject": "plant_probe",
+ "plan": "../plan.json",
+ "tours": [
+  {
+   "file": "_tours/price_narrated.haro",
+   "steady": true,
+   "was": "kept/finished,kep,kep,kep,kep,kep",
+   "now": "kept/finished,kep,kep,kep,kep,kep",
+   "wall_ms": 64
+  }
+ ],
+ "mutants": [
+  {
+   "k": 1,
+   "target": "Gross",
+   "file": "price.haro",
+   "line": 7,
+   "text": "nX * 2",
+   "steady": 1,
+   "walks": [
+    {
+     "tour": "_tours/price_narrated.haro",
+     "was": "kept/finished,kep,kep,kep,kep,kep",
+     "now": "diverged/finished,div,kep,kep,kep,div",
+     "log": "[testoor mutant 1 changed NUMBER]\n",
+     "own_error": false
+    }
+   ]
+  },
+  {
+   "k": 2,
+   "target": "Label",
+   "file": "price.haro",
+   "line": 11,
+   "text": "\"[\" + tX + \"]\"",
+   "steady": 1,
+   "walks": [
+    {
+     "tour": "_tours/price_narrated.haro",
+     "was": "kept/finished,kep,kep,kep,kep,kep",
+     "now": "kept/finished,kep,kep,kep,kep,kep",
+     "log": "[testoor mutant 2 changed STRING]\n",
+     "own_error": false
+    }
+   ]
+  },
+  {
+   "k": 3,
+   "target": "Make",
+   "file": "price.haro",
+   "line": 22,
+   "text": "new Box",
+   "steady": 1,
+   "walks": [
+    {
+     "tour": "_tours/price_narrated.haro",
+     "was": "kept/finished,kep,kep,kep,kep,kep",
+     "now": "kept/finished,kep,kep,kep,kep,kep",
+     "log": "[testoor mutant 3 inert OBJECT]\n",
+     "own_error": false
+    }
+   ]
+  },
+  {
+   "k": 4,
+   "target": "Sign",
+   "file": "price.haro",
+   "line": 16,
+   "text": "-1",
+   "steady": 1,
+   "walks": [
+    {
+     "tour": "_tours/price_narrated.haro",
+     "was": "kept/finished,kep,kep,kep,kep,kep",
+     "now": "kept/finished,kep,kep,kep,kep,kep",
+     "log": "",
+     "own_error": false
+    }
+   ]
+  },
+  {
+   "k": 5,
+   "target": "Sign",
+   "file": "price.haro",
+   "line": 18,
+   "text": "1",
+   "steady": 1,
+   "walks": [
+    {
+     "tour": "_tours/price_narrated.haro",
+     "was": "kept/finished,kep,kep,kep,kep,kep",
+     "now": "diverged/finished,kep,kep,div,kep,kep",
+     "log": "[testoor mutant 5 changed NUMBER]\n",
+     "own_error": false
+    }
+   ]
+  }
+ ]
+}

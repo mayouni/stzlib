@@ -24,8 +24,10 @@ pub const probe = @import("testoor_probe.zig");
 pub const report = @import("testoor_report.zig");
 pub const diff = @import("testoor_diff.zig");
 pub const recall = @import("testoor_recall.zig");
+pub const mutant = @import("testoor_mutant.zig");
 
 test {
+    _ = mutant;
     _ = ladder;
     _ = domain;
     _ = property;

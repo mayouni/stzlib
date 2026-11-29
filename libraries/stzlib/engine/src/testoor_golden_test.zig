@@ -24,6 +24,7 @@ const Rd = @import("testoor_reader.zig");
 const Hg = @import("testoor_harograph.zig");
 const P = @import("testoor_probe.zig");
 const Rp = @import("testoor_report.zig");
+const M = @import("testoor_mutant.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -520,6 +521,78 @@ test "the recall record: what each tour of a probed walk ran beyond what its nam
         try got.appendSlice(a, try A.recallJson(a, try b.done()));
         try got.append(a, '\n');
         try expectFile(a, dir, try std.fs.path.join(a, &.{ "haro/recall", case, "expected.json" }), got.items);
+    }
+    try std.testing.expectEqual(@as(usize, 0), failures);
+}
+
+/// a golden case's sources: the graph's path with `.txt` after it, under the case's `src`, so no sweep of `.haro` files
+/// counts a fixture
+const CaseSrc = struct {
+    fn read(ctx: *const anyopaque, a: Allocator, file: []const u8) ?[]const u8 {
+        const dir: *const []const u8 = @ptrCast(@alignCast(ctx));
+        const path = std.fs.path.join(a, &.{ dir.*, "src", std.mem.concat(a, u8, &.{ file, ".txt" }) catch return null }) catch return null;
+        return std.fs.cwd().readFileAlloc(a, path, 64 * 1024 * 1024) catch null;
+    }
+};
+
+test "mutation: the plan, the copy and the record of a planted codebase walked on haro.exe (P5, TR7)" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const dir = try goldenDir(a);
+    failures = 0;
+    const cases = try caseNames(a, dir, "haro/mutate");
+    try std.testing.expect(cases.len >= 1);
+    for (cases) |case| {
+        const case_dir = try std.fs.path.join(a, &.{ dir, "haro/mutate", case });
+        const g = try G.fromValue(a, try J.parse(a, try readAll(a, case_dir, "graph.json")));
+        const log = try J.parse(a, try readAll(a, case_dir, "logbook.json"));
+        const p = try M.plan(a, g, log, "logbook.json", .{}, .{ .ctx = @ptrCast(&case_dir), .read = CaseSrc.read });
+        try expectFile(a, dir, try std.fs.path.join(a, &.{ "haro/mutate", case, "expected_plan.json" }), try M.planJson(a, p));
+        for (try M.copies(a, p)) |c| {
+            const name = try std.mem.concat(a, u8, &.{ "expected_", std.fs.path.basename(c.file), ".txt" });
+            try expectFile(a, dir, try std.fs.path.join(a, &.{ "haro/mutate", case, name }), c.text);
+        }
+        try expectFile(a, dir, try std.fs.path.join(a, &.{ "haro/mutate", case, "expected_mutants.haro.txt" }), try M.supportSource(a, M.planCrlf(p)));
+        // the record: the walks the live run made, judged again
+        const w = try J.parse(a, try readAll(a, case_dir, "walks.json"));
+        var bases: std.ArrayList(M.BaseRow) = .empty;
+        for ((w.get("tours") orelse return error.NoTours).items()) |t| {
+            try bases.append(a, .{
+                .file = (t.get("file") orelse return error.NoFile).str_(),
+                .steady = (t.get("steady") orelse return error.NoSteady).truthy(),
+                .was = (t.get("was") orelse return error.NoWas).str_(),
+                .now = (t.get("now") orelse return error.NoNow).str_(),
+                .wall_ms = (t.get("wall_ms") orelse return error.NoWall).num_(),
+            });
+        }
+        var judged: std.ArrayList(M.Judged) = .empty;
+        for ((w.get("mutants") orelse return error.NoMutants).items()) |m| {
+            var walks: std.ArrayList(M.Walk) = .empty;
+            for ((m.get("walks") orelse return error.NoWalks).items()) |x| {
+                try walks.append(a, .{
+                    .tour = (x.get("tour") orelse return error.NoTour).str_(),
+                    .was = (x.get("was") orelse return error.NoWas).str_(),
+                    .now = (x.get("now") orelse return error.NoNow).str_(),
+                    .log = (x.get("log") orelse return error.NoLog).str_(),
+                    .own_error = (x.get("own_error") orelse return error.NoOwn).truthy(),
+                });
+            }
+            const k = (m.get("k") orelse return error.NoK).int_();
+            const v = try M.judge(a, @intCast(k), @intCast((m.get("steady") orelse return error.NoSteady).int_()), walks.items);
+            try judged.append(a, .{
+                .k = k,
+                .target = (m.get("target") orelse return error.NoTarget).str_(),
+                .file = (m.get("file") orelse return error.NoFile).str_(),
+                .line = (m.get("line") orelse return error.NoLine).int_(),
+                .text = (m.get("text") orelse return error.NoText).str_(),
+                .walked = walks.items.len,
+                .v = v,
+            });
+        }
+        const subject = (w.get("subject") orelse return error.NoSubject).str_();
+        const plan_file = (w.get("plan") orelse return error.NoPlan).str_();
+        try expectFile(a, dir, try std.fs.path.join(a, &.{ "haro/mutate", case, "expected_record.json" }), try M.recordJson(a, subject, plan_file, bases.items, judged.items));
     }
     try std.testing.expectEqual(@as(usize, 0), failures);
 }

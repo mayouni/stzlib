@@ -1,0 +1,27 @@
+load "../price.haro"
+$nPass = 0
+$nFail = 0
+
+Scenario("prices")
+Then("gross doubles", Gross(2), 4)
+tL = Label("x")
+Then("a label is made", 1, 1)
+Then("a sign is one", Sign(5), 1)
+oB = Make()
+Then("a box is made", 1, 1)
+Then("net is gross and one", Net(1), 3)
+
+func Scenario(tName)
+	? ""
+	? "SCENARIO: " + tName
+end
+
+func Then(tWhat, xGot, xExpected)
+	if xGot = xExpected
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+	end
+end
