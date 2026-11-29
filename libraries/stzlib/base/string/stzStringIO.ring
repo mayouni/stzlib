@@ -18,8 +18,8 @@
 # PrependToFile write the text held; FromFile (also LoadFrom) replaces it with a file's content,
 # read as UTF-8, and raises when the file is missing. ToJSON, ToCSV, ToXML and ToHTML only return a
 # rendering. IsFilePath, IsURL, IsEmail and IsBase64 are quick shape tests, not validations.
-# FromClipboard is a placeholder that always raises. Use an invented path of your own when you try
-# the file methods.
+# FromClipboard refuses by name, because the engine carries no clipboard access. Use an invented
+# path of your own when you try the file methods.
 #
 #   receiver   o1 = new stzStringIO("say " + char(34) + "hi" + char(34) + ", שלום")
 #   example    ? o1.ToJSON()
@@ -319,14 +319,17 @@ class stzStringIO from stzObject
 	def ToHTML()
 		return "<span>" + This.ToXML() + "</span>"
 
-	# Raises the error "Clipboard access is not supported in this environment!" today.
+	# Refuses to read the clipboard, because the engine has no clipboard access to read it with.
 	#
-	#   returns    nothing: it always raises
-	#   note       no clipboard is read
-	#   warning    Always raises, it is a placeholder
+	#   returns    nothing: it always raises the named error "stzStringIO.FromClipboard is
+	#              refused: the engine has no clipboard access (owner: engine)"
+	#   note       the text held is kept, and nothing is read; the call is the place where the
+	#              engine's clipboard bridge plugs in once one exists
+	#   warning    it raises for every input, so a caller that needs the clipboard reads it
+	#              outside the library and passes the text to the constructor
 	#   see        FromFile
 	def FromClipboard()
-		StzRaise("Clipboard access is not supported in this environment!")
+		StzRaise("stzStringIO.FromClipboard is refused: the engine has no clipboard access (owner: engine)")
 
 	# TRUE if the text is not empty and made only of letters, digits, +, / and =.
 	#

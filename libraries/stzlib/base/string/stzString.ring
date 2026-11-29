@@ -9362,13 +9362,22 @@ class stzString from stzObject
 		next
 		return 0
 
-	# Answers FALSE today: the currency symbol check is a stub that waits for the locale data.
+	# TRUE if the text is one character of the Unicode category Symbol_Currency, such as a euro or a dollar sign.
 	#
-	#   returns    FALSE
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       the engine's Unicode data decides, so the dollar, pound, yen, euro, rupee and
+	#              Arabic afghani signs answer TRUE; an empty text, a letter, a digit and a text of
+	#              two characters, such as the letters USD or a dollar sign twice, answer FALSE
 	#   see        IsCurrencyName
-	#@ aka  Currency-symbol check (stub: the monolith left it TODO; completes with the locale data).
+	#@ aka  TRUE if the text is a single currency symbol, by the Unicode general category Sc.
 	def IsCurrencySymbol()
-		# Stub (the monolith left this as TODO with no body).
+		if This.NumberOfChars() != 1
+			return 0
+		ok
+		# 20 is the engine's code for the category Symbol_Currency (see stzChar.UnicodeCategory)
+		if _CharCategoryNumber(StzEngineStringCharAt(@pEngine, 1)) = 20
+			return 1
+		ok
 		return 0
 
 	# TRUE if the string names a script.

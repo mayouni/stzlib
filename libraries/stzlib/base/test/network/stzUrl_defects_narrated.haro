@@ -1,0 +1,114 @@
+load "../../stzBase.ring"
+load "../../network/stzUrl.ring"
+load "../_narrated.haro"
+
+# stzUrl.FromLocalFile (and ToLocalFile, its inverse) -- HR2 row 8 (DEFECTS.md).
+#
+# FromLocalFile raised R19 for every path: it called ReplaceSubstring with two arguments where that method takes
+# a start, an end and a replacement. CONTRACT (RFC 8089, the "file" URI scheme):
+#   - backslashes become slashes, and a path that is not absolute is rooted;
+#   - a Windows drive path C:\dir\a b.txt gives file:///C:/dir/a%20b.txt (the drive's colon stays);
+#   - a POSIX path /tmp/y.txt gives file:///tmp/y.txt;
+#   - a network path \server\share\f.txt gives file://server/share/f.txt (the host goes in the authority);
+#   - every character other than a letter, a digit or one of - _ . ~ is written as percent escapes of its UTF-8
+#     bytes, per segment: a space is %20, a Hebrew letter two escapes, an emoji four, a percent sign %25;
+#   - an empty or non-text path gives an empty stzUrl.
+# ToLocalFile reads the same URL back: it decodes the escapes (it used to leave %20 in the path) and gives a
+# share URL back as //server/share/f.txt.
+#
+# stzUrl is in network/stzUrl.ring, which stzBase does not load, so this guard loads it itself.
+# Run from base/test/network on haro.exe with STZ_ENGINE_DIR set.
+
+$tUrBs = Char(92)
+
+func UrFile(xPath)
+	return (new stzUrl("")).FromLocalFile(xPath).Content()
+end
+func UrBack(tUrl)
+	return (new stzUrl(tUrl)).ToLocalFile()
+end
+
+Scenario("1. the reported inputs no longer raise R19")
+	Then("a drive path with backslashes and a space",
+		UrFile("C:" + $tUrBs + "dir" + $tUrBs + "a b.txt"), "file:///C:/dir/a%20b.txt")
+	Then("a POSIX path", UrFile("/tmp/y.txt"), "file:///tmp/y.txt")
+EndScenario()
+
+Scenario("2. drive and POSIX paths")
+	Then("a drive path with slashes already", UrFile("C:/dir/a b.txt"), "file:///C:/dir/a%20b.txt")
+	Then("a lower-case drive", UrFile("c:" + $tUrBs + "x.txt"), "file:///c:/x.txt")
+	Then("a drive alone", UrFile("C:" + $tUrBs), "file:///C:/")
+	Then("a trailing slash stays", UrFile("/tmp/dir/"), "file:///tmp/dir/")
+	Then("the root", UrFile("/"), "file:///")
+	Then("a path that is not absolute is rooted", UrFile("a/b.txt"), "file:///a/b.txt")
+	Then("mixed separators", UrFile("C:" + $tUrBs + "a/b" + $tUrBs + "c.txt"), "file:///C:/a/b/c.txt")
+	Then("unreserved characters stay", UrFile("/tmp/a-b_c.d~e.txt"), "file:///tmp/a-b_c.d~e.txt")
+EndScenario()
+
+Scenario("3. percent escapes, as UTF-8 bytes")
+	Then("a space is %20", UrFile("/tmp/a b"), "file:///tmp/a%20b")
+	Then("a percent sign is %25", UrFile("/tmp/100%.txt"), "file:///tmp/100%25.txt")
+	Then("a hash and a question mark are escaped", UrFile("/tmp/a#b?c"), "file:///tmp/a%23b%3Fc")
+	Then("a Hebrew name", UrFile("/tmp/שלום.txt"), "file:///tmp/%D7%A9%D7%9C%D7%95%D7%9D.txt")
+	Then("an accented letter is two bytes", UrFile("/tmp/é.txt"), "file:///tmp/%C3%A9.txt")
+	Then("an emoji is four bytes", UrFile("/tmp/😀"), "file:///tmp/%F0%9F%98%80")
+	Then("a folder with a space under a drive", UrFile("C:" + $tUrBs + "My Docs" + $tUrBs + "é.txt"), "file:///C:/My%20Docs/%C3%A9.txt")
+	Then("the escapes use capital hex digits", StzFindFirst("%c", UrFile("/tmp/é")), 0)
+EndScenario()
+
+Scenario("4. a network path puts its host in the authority")
+	Then("a share path", UrFile($tUrBs + $tUrBs + "server" + $tUrBs + "share" + $tUrBs + "f.txt"), "file://server/share/f.txt")
+	Then("a share with a space", UrFile($tUrBs + $tUrBs + "server" + $tUrBs + "sha re" + $tUrBs + "f.txt"), "file://server/sha%20re/f.txt")
+	Then("a share path written with slashes", UrFile("//server/share/f.txt"), "file://server/share/f.txt")
+	Then("a host alone", UrFile($tUrBs + $tUrBs + "server"), "file://server/")
+	oShare = (new stzUrl("")).FromLocalFile($tUrBs + $tUrBs + "server" + $tUrBs + "share" + $tUrBs + "f.txt")
+	Then("the host is read back as the host", oShare.Host(), "server")
+EndScenario()
+
+Scenario("5. the answer is a parsed stzUrl")
+	oUrl = (new stzUrl("")).FromLocalFile("C:" + $tUrBs + "dir" + $tUrBs + "a b.txt")
+	Then("the scheme is file", oUrl.Scheme(), "file")
+	Then("a local path has no host", oUrl.Host(), "")
+	Then("the path keeps its escapes and its drive", oUrl.Path(), "/C:/dir/a%20b.txt")
+	Then("Content is the URL text", oUrl.Content(), "file:///C:/dir/a%20b.txt")
+	Then("ToLocalFile gives the path back", oUrl.ToLocalFile(), "C:/dir/a b.txt")
+EndScenario()
+
+Scenario("6. bad input gives an empty URL")
+	Then("an empty path", UrFile(""), "")
+	Then("a number", UrFile(42), "")
+	Then("a list", UrFile([ "a" ]), "")
+EndScenario()
+
+Scenario("7. ToLocalFile undoes it")
+	Then("a drive path", UrBack("file:///C:/dir/a%20b.txt"), "C:/dir/a b.txt")
+	Then("a POSIX path", UrBack("file:///tmp/y.txt"), "/tmp/y.txt")
+	Then("Hebrew escapes", UrBack("file:///tmp/%D7%A9%D7%9C%D7%95%D7%9D.txt"), "/tmp/שלום.txt")
+	Then("a share URL", UrBack("file://server/share/f.txt"), "//server/share/f.txt")
+	Then("localhost is no host", UrBack("file://localhost/tmp/y.txt"), "/tmp/y.txt")
+	Then("an other scheme answers empty", UrBack("https://example.com/a%20b"), "")
+	Then("an empty URL answers empty", UrBack(""), "")
+	Then("a percent sign survives the round trip", UrBack(UrFile("/tmp/100%.txt")), "/tmp/100%.txt")
+	vPaths = [ "C:/dir/a b.txt", "/tmp/y.txt", "/tmp/שלום עולם.txt", "/tmp/a#b?c%d", "/tmp/😀/é.txt", "//server/share/a b.txt" ]
+	nPaths = Len(vPaths)
+	nBroken = 0
+	for i = 1 to nPaths
+		if UrBack(UrFile(vPaths[i])) != vPaths[i]
+			nBroken++
+			? "    round trip broke on " + vPaths[i] + " -> " + UrBack(UrFile(vPaths[i]))
+		end
+	end
+	Then("six paths survive FromLocalFile then ToLocalFile", nBroken, 0)
+EndScenario()
+
+Scenario("8. the neighbours are unchanged")
+	oHttp = new stzUrl("https://bob:pw@example.com:8080/docs/guide.html?x=1&y=2#top")
+	Then("Host", oHttp.Host(), "example.com")
+	Then("Port", oHttp.Port(), 8080)
+	Then("FileName", oHttp.FileName(), "guide.html")
+	Then("Path keeps its own escapes (it is the raw path)", (new stzUrl("https://a.com/p%20q?x=1")).Path(), "/p%20q")
+	Then("an empty object", (new stzUrl("")).Content(), "")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

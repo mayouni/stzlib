@@ -1391,6 +1391,90 @@ fn ring_GradAt(p: *anyopaque) callconv(.c) void {
     R.ring_vm_api_retlist(p, out);
 }
 
+/// (program, point, direction) -> [ value, directional derivative ]: forward mode, ONE pass
+/// along the direction. The second algorithm beside `stzenginegradat`'s reverse pass.
+fn ring_GradTangentAt(p: *anyopaque) callconv(.c) void {
+    const prog = getGrad(p, 1) orelse {
+        rn(p, 0);
+        return;
+    };
+    const xs = listToF64(p, 2) orelse {
+        rn(p, 0);
+        return;
+    };
+    defer allocator.free(xs);
+    const ds = listToF64(p, 3) orelse {
+        rn(p, 0);
+        return;
+    };
+    defer allocator.free(ds);
+    if (xs.len != prog.n_vars or ds.len != prog.n_vars) {
+        rn(p, 0);
+        return;
+    }
+    const n_nodes = prog.nodes.items.len;
+    const val = allocator.alloc(f64, n_nodes) catch {
+        rn(p, 0);
+        return;
+    };
+    defer allocator.free(val);
+    const tn = allocator.alloc(f64, n_nodes) catch {
+        rn(p, 0);
+        return;
+    };
+    defer allocator.free(tn);
+    const r = autodiff.valueAndTangent(prog, xs, ds, val, tn);
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    R.ring_list_adddouble(out, r.value);
+    R.ring_list_adddouble(out, r.tangent);
+    R.ring_vm_api_retlist(p, out);
+}
+
+/// (program, point) -> [ value, g1 .. gn ] exactly as `stzenginegradat` answers, but by n
+/// forward passes: the same numbers by the other algorithm, for a caller that wants to
+/// CHECK a gradient rather than trust one pass.
+fn ring_GradForwardAt(p: *anyopaque) callconv(.c) void {
+    const prog = getGrad(p, 1) orelse {
+        rn(p, 0);
+        return;
+    };
+    const xs = listToF64(p, 2) orelse {
+        rn(p, 0);
+        return;
+    };
+    defer allocator.free(xs);
+    if (xs.len != prog.n_vars) {
+        rn(p, 0);
+        return;
+    }
+    const n_nodes = prog.nodes.items.len;
+    const val = allocator.alloc(f64, n_nodes) catch {
+        rn(p, 0);
+        return;
+    };
+    defer allocator.free(val);
+    const tn = allocator.alloc(f64, n_nodes) catch {
+        rn(p, 0);
+        return;
+    };
+    defer allocator.free(tn);
+    const dir = allocator.alloc(f64, prog.n_vars) catch {
+        rn(p, 0);
+        return;
+    };
+    defer allocator.free(dir);
+    const grad = allocator.alloc(f64, prog.n_vars) catch {
+        rn(p, 0);
+        return;
+    };
+    defer allocator.free(grad);
+    const v = autodiff.gradientForward(prog, xs, val, tn, dir, grad);
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    R.ring_list_adddouble(out, v);
+    for (grad) |gv| R.ring_list_adddouble(out, gv);
+    R.ring_vm_api_retlist(p, out);
+}
+
 fn ring_GradValueAt(p: *anyopaque) callconv(.c) void {
     const prog = getGrad(p, 1) orelse {
         rn(p, 0);
@@ -3903,6 +3987,8 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginegradcompilext", .func = &ring_GradCompileXT },
     .{ .name = "stzenginegraddump", .func = &ring_GradDump },
     .{ .name = "stzenginegradat", .func = &ring_GradAt },
+    .{ .name = "stzenginegradtangentat", .func = &ring_GradTangentAt },
+    .{ .name = "stzenginegradforwardat", .func = &ring_GradForwardAt },
     .{ .name = "stzenginegradvalueat", .func = &ring_GradValueAt },
     .{ .name = "stzenginebayesnew", .func = &ring_BayesNew },
     .{ .name = "stzenginebayesfree", .func = &ring_BayesFree },

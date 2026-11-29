@@ -55,6 +55,13 @@ func StzGeoKindNumber(pKind)
 	stzraise("stzGeoProjection: '" + pKind + "' is not a projection the engine knows -- " +
 		"one of " + _GeoNames(_a_) + ".")
 
+# a latitude written for a caption: its absolute value, up to 4 decimals without trailing zeros, and N or S; the equator is 0N
+func _GeoLatitudeText(pnLat)
+	if pnLat < 0
+		return _FfNum(0 - pnLat, 4) + "S"
+	ok
+	return _FfNum(pnLat, 4) + "N"
+
 func _GeoNames(paList)
 	_c_ = ""
 	for _i_ = 1 to len(paList)
@@ -1075,14 +1082,15 @@ class stzGeoProjection from stzObject
 	# Returns the projection written for a picture: its name, the parallels of a conic and the rotation if any.
 	#
 	#   returns    text such as "ConicEqualArea (13.67N, 21.56N) rotated -8.08, 0, 0"
-	#   warning    Defect: the parallels of a conic always carry an N, so 22.78 degrees south prints
-	#              as -22.78N.
+	#   note       A parallel south of the equator prints with S and its absolute value, so
+	#              22.78 degrees south reads 22.78S; the equator reads 0N. The rotation keeps its
+	#              signs, since a yaw, a pitch and a roll are angles and not places
 	#   see        stzGeoMap.Caption
 	#@ aka  the projection, named on the picture: a map that does not say how it was flattened is asserting what it cannot check
 	def Caption()
 		_c_ = This.Name()
 		if This.IsConic()
-			_c_ += " (" + @aPar[1] + "N, " + @aPar[2] + "N)"
+			_c_ += " (" + _GeoLatitudeText(@aPar[1]) + ", " + _GeoLatitudeText(@aPar[2]) + ")"
 		ok
 		if @aRot[1] != 0 or @aRot[2] != 0 or @aRot[3] != 0
 			_c_ += " rotated " + @aRot[1] + ", " + @aRot[2] + ", " + @aRot[3]

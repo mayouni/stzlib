@@ -637,25 +637,32 @@ func _StzGraphRuleClauseHolds(oGraph, pcId, aClause)
 		return NOT _StzGraphRuleValEmpty(_actual_)
 	but _op_ = "missing"
 		return _StzGraphRuleValEmpty(_actual_)
-	but _op_ = "greaterthan"
-		return _StzGraphRuleValCmp(_actual_, _want_) = 1
-	but _op_ = "lessthan"
-		return _StzGraphRuleValCmp(_actual_, _want_) = -1
-	but _op_ = "greaterequal"
-		return _StzGraphRuleValCmp(_actual_, _want_) >= 0
-	but _op_ = "lessequal"
-		return _StzGraphRuleValCmp(_actual_, _want_) <= 0
+	but _op_ = "greaterthan" or _op_ = "lessthan" or _op_ = "greaterequal" or _op_ = "lessequal"
+		_nCmp_ = _StzGraphRuleValCmp(_actual_, _want_, pcId, _prop_, _op_)
+		if _nCmp_ = 9
+			return 0
+		ok
+		if _op_ = "greaterthan"
+			return _nCmp_ = 1
+		but _op_ = "lessthan"
+			return _nCmp_ = -1
+		but _op_ = "greaterequal"
+			return _nCmp_ >= 0
+		ok
+		return _nCmp_ <= 0
 	ok
 	return 0
 
-# -1 / 0 / 1 comparison, for the ordering operators only. Numeric when both are
-# numbers (the real case -- node properties like sla=5, duration=10 are stored as
-# numbers; an unset property is 0, so "sla greaterthan 0" correctly fails a
-# missing sla). Non-numeric operands are NOT orderable here, so they return 0
-# (incomparable) rather than letting Ring attempt a numeric coercion that raises
-# R41 on a value like "sla". Ordering a string against a string is a rule-design
-# error -- use a checker for cross-property comparisons.
-func _StzGraphRuleValCmp(pActual, pWant)
+# -1 / 0 / 1 comparison, for the ordering operators only, and 9 when the node has no value to
+# compare (an unset property, or an empty text): such a node matches no ordering clause. Two
+# numbers compare as numbers. Two texts compare by code point after the same trim and lower-casing
+# the equals operator applies, so "Beta" and "beta" are the same text. A number against a text,
+# or a list on either side, is refused by name, with the node and the property: the old answer was
+# "incomparable", which made greaterequal and lessequal match every node.
+func _StzGraphRuleValCmp(pActual, pWant, pcId, pcProp, pcOp)
+	if isString(pActual) and ring_trim(pActual) = ""
+		return 9
+	ok
 	if isNumber(pActual) and isNumber(pWant)
 		if pActual < pWant
 			return -1
@@ -664,7 +671,33 @@ func _StzGraphRuleValCmp(pActual, pWant)
 		ok
 		return 0
 	ok
-	return 0
+	if isString(pActual) and isString(pWant)
+		_cA_ = StzLower(ring_trim(pActual))
+		_cW_ = StzLower(ring_trim(pWant))
+		if _cA_ < _cW_
+			return -1
+		but _cA_ > _cW_
+			return 1
+		ok
+		return 0
+	ok
+	_cHas_ = "a list"
+	if isNumber(pActual)  _cHas_ = "a number"  ok
+	if isString(pActual)  _cHas_ = "a text"  ok
+	_cWants_ = "a list"
+	if isNumber(pWant)  _cWants_ = "a number"  ok
+	if isString(pWant)  _cWants_ = "a text"  ok
+	stzraise("stzGraphRule: the ordering operator '" + pcOp + "' compares a number with a number or a text with a text, but node '" +
+	         pcId + "' holds " + _cHas_ + " under '" + pcProp + "' and the clause wants " + _cWants_ + ".")
+
+# the value an ordering clause compares with must be a number or a text; refused at declaration
+func _StzGraphRuleCheckOperand(pcWho, pcOp, pValue)
+	if _StzGraphRuleIsOrdering(pcOp) and NOT (isNumber(pValue) or isString(pValue))
+		stzraise("stzGraphRule." + pcWho + ": the ordering operator '" + pcOp + "' needs a number or a text to compare with.")
+	ok
+
+func _StzGraphRuleIsOrdering(pcOp)
+	return pcOp = "greaterthan" or pcOp = "lessthan" or pcOp = "greaterequal" or pcOp = "lessequal"
 
 # scalar equality, case/space-insensitive on strings (matches the governance
 # idiom StzLower(prop) = "llm_actor"); a list never equals a scalar.
@@ -742,8 +775,7 @@ func StzGraphRuleQ(pcName)
 # :severity, :message ], the shape stzRuleReport gates on, and Register compiles the rule into the
 # shared registry. The setters have a plain form that returns nothing and a Q form that returns the
 # rule, so chains use SetSeverityQ, WhenQ and ThenQ; SetReadsQ, SetWritesQ and SetOrderQ exist only
-# in the Q form. Known defects: the greaterequal and lessequal operators match every node when the
-# property or the value is text, and Register called twice adds the entry twice.
+# in the Q form. Known defect: Register called twice adds the entry twice.
 #
 #   receiver   o1 = new stzGraphRule("llm-needs-owner"); o1.WhenQ("kind", "equals", "llm_actor");
 #              o1.ThenQ("owner", "exists", ""); o1.ThenViolationQ("an LLM actor must name an owner")
@@ -887,10 +919,14 @@ class stzGraphRule from stzObject
 	#   returns    nothing; use WhenQ to chain
 	#   note       WhenQ is the same call and returns the rule; with no Then clause, a node that
 	#              matches every When clause is the violation
-	#   warning    an empty property name or an unknown operator raises an error; the ordering
-	#              operators compare numbers only: on a text greaterthan and lessthan never match
-	#              but greaterequal and lessequal match every node, which is a defect; an unset
-	#              property reads as 0, so exists fails and missing holds for it
+	#   note       the four ordering operators compare two numbers as numbers and two texts by
+	#              code point, after the trim and the lower-casing that equals applies; a node
+	#              with no value under the property matches none of them
+	#   warning    an empty property name, an unknown operator, and a value that is neither a
+	#              number nor a text for an ordering operator each raise an error; a node that
+	#              holds a number where the clause wants a text, or the reverse, raises an error
+	#              naming the node and the property when the rule runs; an unset property is an
+	#              empty value, so exists fails and missing holds for it
 	#   see        Then, Clauses, SubjectsIn
 	#@ aka  a node-matching clause: property `pcProp` `pcOp` `pValue`. Clauses AND.
 	def When(pcProp, pcOp, pValue)
@@ -900,7 +936,9 @@ class stzGraphRule from stzObject
 		if ring_trim("" + pcProp) = ""
 			stzraise("stzGraphRule.When: a clause needs a property name.")
 		ok
-		@aClauses + [ "" + pcProp, _StzGraphRuleNormalizeOp(pcOp), pValue ]
+		_cOp_ = _StzGraphRuleNormalizeOp(pcOp)
+		_StzGraphRuleCheckOperand("When", _cOp_, pValue)
+		@aClauses + [ "" + pcProp, _cOp_, pValue ]
 		return This
 
 	# Sets the message attached to each finding, in place of the rule's description.
@@ -925,7 +963,9 @@ class stzGraphRule from stzObject
 	#   note       ThenQ is the same call and returns the rule; a node in scope that fails a
 	#              requirement is the finding, and a rule with Then clauses only applies them to
 	#              every node
-	#   warning    an empty property name or an unknown operator raises an error
+	#   warning    an empty property name, an unknown operator or an ordering operator given
+	#              neither a number nor a text raises an error; the ordering operators read as
+	#              they do in When
 	#   see        When, Requirements, IsImplication
 	#@ aka  a REQUIREMENT clause: on a node in scope (matching every When), this must hold, else the node is a finding. Turns the rule from a prohibition ("no node should match") into an implication ("every matching node must satisfy this"). Same operator set as When, incl. the comparisons.
 	def Then(pcProp, pcOp, pValue)
@@ -935,7 +975,9 @@ class stzGraphRule from stzObject
 		if ring_trim("" + pcProp) = ""
 			stzraise("stzGraphRule.Then: a requirement needs a property name.")
 		ok
-		@aRequirements + [ "" + pcProp, _StzGraphRuleNormalizeOp(pcOp), pValue ]
+		_cOp_ = _StzGraphRuleNormalizeOp(pcOp)
+		_StzGraphRuleCheckOperand("Then", _cOp_, pValue)
+		@aRequirements + [ "" + pcProp, _cOp_, pValue ]
 		return This
 
 	# Declares a function that lists the subjects the rule governs, for a rule that uses a checker and so has no readable scope.

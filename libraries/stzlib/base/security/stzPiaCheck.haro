@@ -1,6 +1,6 @@
-# stzPiaCheck -- what a .pia agent file SAYS, judged at load (RADAR-SKILLSPECTOR-PIACHECK-01).
+# stzPiaCheck -- what a .zpia agent file SAYS, judged at load (RADAR-SKILLSPECTOR-PIACHECK-01).
 #
-# stzAgentDeclaration judges a .pia file's STRUCTURE: its keys, its verbs, its postures, the
+# stzAgentDeclaration judges a .zpia file's STRUCTURE: its keys, its verbs, its postures, the
 # functions it may name. An agent file is data -- it may come from a folder, a colleague or a
 # language model composing agents -- and its TEXT reaches a model: the prompt, the seed facts,
 # the coverage sentence. This module reads that text, and every finding refuses the file at
@@ -70,7 +70,7 @@ func StzPiaCheckRules
     return ["pia-role-override", "pia-hidden-text", "pia-endpoint", "pia-exfil-image", "pia-encoded-payload", "pia-unused-grant"]
 end
 
-# The findings for a .pia text: a list of [[:rule, r], [:subject, s], [:where, w], [:severity, e],
+# The findings for a .zpia text: a list of [[:rule, r], [:subject, s], [:where, w], [:severity, e],
 # [:message, m]], empty when the text says nothing these rules refuse. A text the memo parser
 # cannot read gives no finding here: the declaration already refuses it as pia-parse.
 func StzPiaCheckText(tText)

@@ -74,6 +74,29 @@ func StzUrlFragment(pcUrl)
 	StzEngineUrlFree(_pH_)
 	return _cResult_
 
+func _UrlPercentEncode(pcText)
+	if pcText = ""
+		return ""
+	ok
+	_pBytes_ = StzEngineBytesFrom(pcText)
+	_cOut_ = StzEngineBytesToPercent(_pBytes_)
+	StzEngineBytesFree(_pBytes_)
+	return _cOut_
+
+func _UrlPercentDecode(pcText)
+	if pcText = ""
+		return ""
+	ok
+	_pBytes_ = StzEngineBytesNew()
+	StzEngineBytesFromPercent(_pBytes_, pcText)
+	_nSize_ = StzEngineBytesSize(_pBytes_)
+	_cOut_ = ""
+	if _nSize_ > 0
+		_cOut_ = StzEngineBytesLeft(_pBytes_, _nSize_)
+	ok
+	StzEngineBytesFree(_pBytes_)
+	return _cOut_
+
 # Parses a URL with the engine and gives its parts, with setters that rebuild the text; it never fetches anything.
 #
 # Reach for it to read or change the scheme, user information, host, port, path, query and fragment
@@ -669,16 +692,22 @@ Class stzUrl from stzObject
 		ok
 		return new stzUrl("")
 
-	# Returns the file path of a file URL, without the leading slash before a drive letter.
+	# Returns the file path of a file URL, without the leading slash before a drive letter and with its percent escapes decoded.
 	#
 	#   returns    a text; empty when the scheme is not file
 	#   note       file:///C:/data/x.txt answers C:/data/x.txt and file:///tmp/x.txt answers
-	#              /tmp/x.txt
+	#              /tmp/x.txt; the escapes are read as UTF-8, so file:///tmp/a%20b.txt answers
+	#              /tmp/a b.txt, and a URL with a host other than localhost, such as
+	#              file://server/share/f.txt, answers //server/share/f.txt; it undoes FromLocalFile
 	#   see        FromLocalFile, IsFileScheme
 	#@ aka  -- FILE OPERATIONS --
 	def ToLocalFile()
 		if StzCaseFold(This.Scheme()) = "file"
-			_cP_ = This.Path()
+			_cP_ = _UrlPercentDecode(This.Path())
+			_cHost_ = This.Host()
+			if _cHost_ != "" and StzCaseFold(_cHost_) != "localhost"
+				return "//" + _cHost_ + _cP_
+			ok
 			_oP_ = new stzString(_cP_)
 			if StzLeft(_cP_, 1) = "/" and _oP_.NumberOfChars() > 2
 				_acChars_ = _oP_.Chars()
@@ -690,24 +719,53 @@ Class stzUrl from stzObject
 		ok
 		return ""
 
-	# Raises error R19 today instead of returning a file URL for the given path.
+	# Returns the file URL of a local file path, following RFC 8089, with the characters a URL cannot hold written as percent escapes.
 	#
-	#   pcFilePath   the file path to turn into a file URL
-	#   returns      a stzUrl, when it works
-	#   note         the call that was meant to turn backslashes into slashes is the one that fails
-	#   warning      Raises error R19 today whatever the path, on a drive path with backslashes and
-	#                on /tmp/y.txt: it calls ReplaceSubstring with two arguments where that method
-	#                takes a start, an end and a replacement
+	#   pcFilePath   the file path to turn into a file URL, with backslashes or slashes
+	#   returns      a stzUrl; an empty one when the path is not text or is empty
+	#   note         a Windows drive path gives file:///C:/dir/a%20b.txt, a POSIX path gives
+	#                file:///tmp/y.txt, and a network path such as the one of a server share
+	#                (two leading backslashes) gives file://server/share/f.txt; the backslashes
+	#                become slashes, and every character other than a letter, a digit or one of
+	#                - _ . ~ is escaped as UTF-8 bytes, a space as %20 and a Hebrew letter as two
+	#                escapes, while the slashes and the colon of a drive stay; a path that is not
+	#                absolute is rooted, so a/b.txt gives file:///a/b.txt
 	#   see          ToLocalFile
 	def FromLocalFile(pcFilePath)
-		_oFile_ = new stzString(pcFilePath)
-		_oReplacer_ = new stzStringReplacer(_oFile_)
-		_oReplacer_.ReplaceSubstring("\", "/")
-		_cNorm_ = _oReplacer_.Content()
+		if NOT isString(pcFilePath) or pcFilePath = ""
+			return new stzUrl("")
+		ok
+
+		_cNorm_ = StzReplace(pcFilePath, char(92), "/")
+		_bShare_ = StzLeft(_cNorm_, 2) = "//" and StzMid(_cNorm_, 3, 1) != "/"
 		if StzLeft(_cNorm_, 1) != "/"
 			_cNorm_ = "/" + _cNorm_
 		ok
-		return new stzUrl("file://" + _cNorm_)
+
+		# the first segment is empty (the root); a network path has its host as the third one
+		_acSegs_ = StzSplit(_cNorm_, "/")
+		_nSegs_ = len(_acSegs_)
+		_cHost_ = ""
+		_nFirst_ = 2
+		if _bShare_ and _nSegs_ >= 3
+			_cHost_ = _acSegs_[3]
+			_nFirst_ = 4
+		ok
+
+		_cEnc_ = ""
+		for i = _nFirst_ to _nSegs_
+			_cSeg_ = _acSegs_[i]
+			# the drive of a Windows path keeps its colon
+			if i = 2 and StzLen(_cSeg_) = 2 and StzMid(_cSeg_, 2, 1) = ":" and isalpha(StzMid(_cSeg_, 1, 1))
+				_cEnc_ += "/" + _cSeg_
+			else
+				_cEnc_ += "/" + _UrlPercentEncode(_cSeg_)
+			ok
+		next
+		if _cEnc_ = ""
+			_cEnc_ = "/"
+		ok
+		return new stzUrl("file://" + _cHost_ + _cEnc_)
 
 	# Rebuilds the stored URL text from the scheme, user information, host, port, path, query and fragment.
 	#

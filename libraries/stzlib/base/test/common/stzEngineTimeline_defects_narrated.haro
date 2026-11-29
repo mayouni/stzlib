@@ -1,0 +1,98 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzEngineTimeline.Duration -- HR4 hardening, narrated
+#
+# Duration() answered 0 on every call: its body called the engine's two-index duration with no index, and the engine
+# answers 0 for an index it was not given. It now walks the live events and answers the span between the earliest and
+# the latest event time (max minus min), so unsorted input is fine, and 0 for fewer than two events.
+# The engine keeps timestamps as whole numbers: a fractional time is cut to its whole part when the event is added.
+#
+# Run from base/test/common on haro.exe with STZ_ENGINE_DIR set. No file, no network, no device.
+
+oT = new stzEngineTimeline()
+
+func AddAll(oLine, vTimes)
+    oLine.Clear()
+    nIx = 0
+    for nTime in vTimes
+        nIx += 1
+        oLine.AddEvent("e" + String(nIx), nTime)
+    end
+end
+
+Scenario("1. the five cases of the register row, sorted and not")
+AddAll(oT, [100, 200, 300])
+Then("100, 200, 300 span 200", oT.Duration(), 200)
+AddAll(oT, [1000, 5000])
+Then("1000 and 5000 span 4000", oT.Duration(), 4000)
+AddAll(oT, [1700000000, 1700000060])
+Then("two epoch seconds 60 apart span 60", oT.Duration(), 60)
+AddAll(oT, [300, 100, 200])
+Then("unsorted 300, 100, 200 span 200 (max minus min)", oT.Duration(), 200)
+AddAll(oT, [200, 300, 100])
+Then("the latest first or last changes nothing", oT.Duration(), 200)
+AddAll(oT, [5000, 1000])
+Then("a later event added first still spans 4000", oT.Duration(), 4000)
+
+Scenario("2. fewer than two events")
+oT.Clear()
+Then("an empty timeline spans 0", oT.Duration(), 0)
+oT.AddEvent("only", 42)
+Then("one event spans 0", oT.Duration(), 0)
+oT.AddEvent("twin", 42)
+Then("two events at the same time span 0", oT.Duration(), 0)
+oT.AddEvent("later", 43)
+Then("a third event one unit later spans 1", oT.Duration(), 1)
+
+Scenario("3. zero, negative and fractional times")
+AddAll(oT, [0, 7])
+Then("an event at 0 counts as an event", oT.Duration(), 7)
+AddAll(oT, [7, 0, 3])
+Then("...wherever it sits", oT.Duration(), 7)
+AddAll(oT, [-5, 5])
+Then("negative to positive spans 10", oT.Duration(), 10)
+AddAll(oT, [-9, -4, -6])
+Then("all negative spans 5", oT.Duration(), 5)
+AddAll(oT, [2.5f, 9])
+Then("2.5 and 9 span 7: the engine keeps 2", oT.Duration(), 7)
+Then("...EventTime shows the whole part kept", oT.EventTime(0), 2)
+
+# RemoveEvent(label) cannot be used here: it passes the label to an engine call that takes a slot index (found, listed, not
+# part of this row), so the holes are made with the engine's own remove-by-slot.
+Scenario("4. removing events leaves holes in the store")
+AddAll(oT, [10, 20, 30, 40])
+StzEngineTimelineRemove(0)
+Then("with the earliest removed the span shrinks to 20", oT.Duration(), 20)
+StzEngineTimelineRemove(3)
+Then("with the latest removed too it is 10", oT.Duration(), 10)
+StzEngineTimelineRemove(1)
+Then("one event left spans 0", oT.Duration(), 0)
+oT.AddEvent("back", 100)
+Then("a new event fills the freed slot and the span is 70", oT.Duration(), 70)
+
+Scenario("5. the alias, the shared store and the neighbours")
+AddAll(oT, [100, 200, 300])
+Then("TotalDuration answers what Duration answers", oT.TotalDuration(), 200)
+oOther = new stzEngineTimeline()
+Then("another object over the same store sees the same span", oOther.Duration(), 200)
+Then("Duration changed no count", oT.EventCount(), 3)
+Then("...no time", oT.EventTime(1), 200)
+Then("...no label", oT.EventLabel(2), "e3")
+Then("EventsBetween still counts the range", oT.EventsBetween(100, 200), 2)
+Then("EventsSorted still answers the count", oT.EventsSorted(), 3)
+Then("...and Duration is the same after the sort", oT.Duration(), 200)
+
+Scenario("6. a larger store, then Clear")
+oT.Clear()
+for nIx = 1 to 200
+    oT.AddEvent("n" + String(nIx), nIx * 10)
+end
+Then("200 events from 10 to 2000 span 1990", oT.Duration(), 1990)
+oT.Clear()
+Then("Clear empties it and the span is 0", oT.Duration(), 0)
+
+oT.Clear()
+? "SKIPPED: none; the timeline needs no file, device or network"
+Summary()
+Shutdown($nZstFail)

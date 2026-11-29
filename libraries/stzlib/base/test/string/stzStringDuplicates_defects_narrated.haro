@@ -1,0 +1,87 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzStringDuplicates.DuplicateSubStringRemoved / RemoveDuplicateSubString -- HR2 row 2 (DEFECTS.md).
+#
+# The removal listed every match of the substring, overlapping ones included, and cut them all but the
+# first, so it ate more than the repeats: aaa with aa became a, xaaaax with aa became xa and lost its
+# final x. The occurrences are now the NON-OVERLAPPING ones counted from the left, as Count counts
+# them; the first stays and the later ones go.
+#
+# Run from base/test/string on haro.exe with STZ_ENGINE_DIR set.
+
+func DdRemoved(tText, tSub)
+	return (new stzStringDuplicates(tText)).DuplicateSubStringRemoved(tSub)
+end
+func DdRemovedCS(tText, tSub, nCase)
+	return (new stzStringDuplicates(tText)).DuplicateSubStringRemovedCS(tSub, nCase)
+end
+func DdInPlace(tText, tSub)
+	oDd = new stzStringDuplicates(tText)
+	oDd.RemoveDuplicateSubString(tSub)
+	return oDd.Content()
+end
+func DdInPlaceCS(tText, tSub, nCase)
+	oDd = new stzStringDuplicates(tText)
+	oDd.RemoveDuplicateSubStringCS(tSub, nCase)
+	return oDd.Content()
+end
+
+Scenario("1. overlapping matches no longer eat the text")
+	Then("aaa with aa keeps aaa: the second aa overlaps the first", DdRemoved("aaa", "aa"), "aaa")
+	Then("xaaaax with aa loses one aa, not the final x", DdRemoved("xaaaax", "aa"), "xaax")
+	Then("aaaa with aa keeps one aa", DdRemoved("aaaa", "aa"), "aa")
+	Then("ababab with aba: the second aba overlaps the first", DdRemoved("ababab", "aba"), "ababab")
+	Then("abaabaaba with aba keeps the first only", DdRemoved("abaabaaba", "aba"), "aba")
+	Then("aaaaaa with aaa keeps one aaa", DdRemoved("aaaaaa", "aaa"), "aaa")
+	Then("the aaaaa case: aa twice then one a left", DdRemoved("aaaaa", "aa"), "aaa")
+EndScenario()
+
+Scenario("2. plain repeats are removed as before")
+	Then("banana with an", DdRemoved("banana", "an"), "bana")
+	Then("Banana banana with an keeps the first an only", DdRemoved("Banana banana", "an"), "Bana ba")
+	Then("a repeated word", DdRemoved("go go go", "go"), "go  ")
+	Then("a substring that occurs once changes nothing", DdRemoved("banana", "ban"), "banana")
+	Then("a substring that is absent changes nothing", DdRemoved("banana", "xyz"), "banana")
+	Then("an empty substring changes nothing", DdRemoved("abc", ""), "abc")
+	Then("an empty text stays empty", DdRemoved("", "a"), "")
+EndScenario()
+
+Scenario("3. the case flag")
+	Then("AN is not an by default", DdRemoved("Banana banana", "AN"), "Banana banana")
+	Then("the flag 0 ignores case", DdRemovedCS("Banana banana", "AN", 0), "Bana ba")
+	Then("the flag 0 with an overlap", DdRemovedCS("xAAaax", "aa", 0), "xAAx")
+	Then("the flag 1 respects case", DdRemovedCS("Banana banana", "AN", 1), "Banana banana")
+EndScenario()
+
+Scenario("4. Hebrew and emoji, counted by characters")
+	Then("a repeated Hebrew word", DdRemoved("שלום שלום שלום", "שלום"), "שלום  ")
+	Then("a Hebrew overlap: שש in ששש stays whole", DdRemoved("ששש", "שש"), "ששש")
+	Then("a Hebrew run of four keeps one pair", DdRemoved("שששש", "שש"), "שש")
+	Then("emoji repeats", DdRemoved("a😀b😀😀", "😀"), "a😀b")
+	Then("an emoji pair overlap", DdRemoved("😀😀😀", "😀😀"), "😀😀😀")
+	Then("the result holds 3 characters, not 9 bytes", StzLen(DdRemoved("😀b😀b😀", "😀b")), 3)
+	Then("and is the first pair then the last emoji", DdRemoved("😀b😀b😀", "😀b"), "😀b😀")
+EndScenario()
+
+Scenario("5. the in-place form agrees with the returning form")
+	Then("aaa with aa", DdInPlace("aaa", "aa"), "aaa")
+	Then("xaaaax with aa", DdInPlace("xaaaax", "aa"), "xaax")
+	Then("banana with an", DdInPlace("banana", "an"), "bana")
+	Then("the flagged form", DdInPlaceCS("Banana banana", "AN", 0), "Bana ba")
+	oDd = new stzStringDuplicates("xaaaax")
+	oDd.RemoveDuplicateSubStringQ("aa")
+	Then("the chaining form edits too", oDd.Content(), "xaax")
+EndScenario()
+
+Scenario("6. the returning form leaves the helper unchanged; the neighbours are intact")
+	oDd = new stzStringDuplicates("banana")
+	tOut = oDd.DuplicateSubStringRemoved("an")
+	Then("the helper still holds banana", oDd.Content(), "banana")
+	Then("AllDuplicateCharsRemoved still keeps the first of each char", oDd.AllDuplicateCharsRemoved(), "ban")
+	Then("DuplicatedChars still finds a and n", @@(oDd.DuplicatedChars()), '[ "a", "n" ]')
+	Then("RemoveConsecutiveDuplicateChars is another method", (new stzStringDuplicates("aabbb")).ConsecutiveDuplicateCharsRemoved(), "ab")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

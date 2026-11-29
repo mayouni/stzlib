@@ -1,0 +1,96 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzYielder.MapIndexed -- register row HR1-4, narrated.
+#
+# MapIndexed answered the text <list> for every item. The engine's map-indexed call builds a pair
+# [ position, value ] per item and its Ring-side writer (ring_bridge_yielder.zig, unmarshalListToRing)
+# writes every nested list as the text <list>. That is an ENGINE defect (owner: engine, one line: recurse
+# into the nested list with unmarshalValueToRing, as the generic writer above it does); the library no
+# longer depends on it: MapIndexed takes the values from Map, which the engine returns right, and pairs
+# each with its position itself.
+#
+# Contract: a list of pairs [ position, value ], positions from 1, values exactly those of Map; an unknown
+# operation name returns the content unchanged, as Map does; an empty list gives [ ]; the held list is
+# not changed, and MapIndexedQ keeps the result and returns the object.
+#
+# Run from base/test/list on haro.exe with STZ_ENGINE_DIR set.
+
+func NumbersYielder
+	return new stzYielder([ 1, -2, 3, -4, 5 ])
+end
+
+func PairsFromMap(vValues)
+	vPairs = []
+	nValues = Len(vValues)
+	for nAt = 1 to nValues
+		vPairs + [ nAt, vValues[nAt] ]
+	end
+	return vPairs
+end
+
+Scenario("1. the four operations the register tried")
+	oNum = NumbersYielder()
+	Then(":Square", @@(oNum.MapIndexed(:Square)), "[ [ 1, 1 ], [ 2, 4 ], [ 3, 9 ], [ 4, 16 ], [ 5, 25 ] ]")
+	Then(":Abs", @@(oNum.MapIndexed(:Abs)), "[ [ 1, 1 ], [ 2, 2 ], [ 3, 3 ], [ 4, 4 ], [ 5, 5 ] ]")
+	Then(":Negate", @@(oNum.MapIndexed(:Negate)), "[ [ 1, -1 ], [ 2, 2 ], [ 3, -3 ], [ 4, 4 ], [ 5, -5 ] ]")
+	Then(":Increment", @@(oNum.MapIndexed(:Increment)), "[ [ 1, 2 ], [ 2, -1 ], [ 3, 4 ], [ 4, -3 ], [ 5, 6 ] ]")
+	Then("no result is the text <list>", StzFindFirst("<list>", @@(oNum.MapIndexed(:Square))), 0)
+EndScenario()
+
+Scenario("2. every operation gives the pairs of Map, in order")
+	oNum = NumbersYielder()
+	vOps = [ :Abs, :Negate, :Double, :Square, :Increment, :Decrement, :IsEven, :Sign, :ToString, :ToInt, :ToFloat ]
+	nOps = Len(vOps)
+	for nOp = 1 to nOps
+		Then("MapIndexed(" + vOps[nOp] + ") is Map(" + vOps[nOp] + ") with positions",
+			@@(oNum.MapIndexed(vOps[nOp])), @@(PairsFromMap(oNum.Map(vOps[nOp]))))
+	end
+	Then(":Double", @@(oNum.MapIndexed(:Double)), "[ [ 1, 2 ], [ 2, -4 ], [ 3, 6 ], [ 4, -8 ], [ 5, 10 ] ]")
+	Then(":IsEven", @@(oNum.MapIndexed(:IsEven)), "[ [ 1, 0 ], [ 2, 1 ], [ 3, 0 ], [ 4, 1 ], [ 5, 0 ] ]")
+	Then(":ToString", @@(oNum.MapIndexed(:ToString)), '[ [ 1, "1" ], [ 2, "-2" ], [ 3, "3" ], [ 4, "-4" ], [ 5, "5" ] ]')
+	Then("each pair has two items", Len(oNum.MapIndexed(:Square)[3]), 2)
+	Then("the position is a number", IsNumber(oNum.MapIndexed(:Square)[3][1]), true)
+EndScenario()
+
+Scenario("3. texts, Hebrew, Arabic and emoji")
+	oTxt = new stzYielder([ "abc", " x ", "שלום", "مرحبا", "😀" ])
+	Then(":StrUpper keeps what has no case", @@(oTxt.MapIndexed(:StrUpper)),
+		'[ [ 1, "ABC" ], [ 2, " X " ], [ 3, "שלום" ], [ 4, "مرحبا" ], [ 5, "😀" ] ]')
+	Then(":StrTrim", @@(oTxt.MapIndexed(:StrTrim)),
+		'[ [ 1, "abc" ], [ 2, "x" ], [ 3, "שלום" ], [ 4, "مرحبا" ], [ 5, "😀" ] ]')
+	Then("the values hold the whole Hebrew word, byte for byte", oTxt.MapIndexed(:StrUpper)[3][2], "שלום")
+	Then("... and the emoji", oTxt.MapIndexed(:StrTrim)[5][2], "😀")
+EndScenario()
+
+Scenario("4. unknown names, codes, empty and the Q form")
+	oNum = NumbersYielder()
+	Then("an unknown name returns the content unchanged", @@(oNum.MapIndexed("NoSuchOp")), "[ 1, -2, 3, -4, 5 ]")
+	Then("an operation code gives the pairs of Map's code", @@(oNum.MapIndexed(1)), @@(PairsFromMap(oNum.Map(1))))
+	Then("an empty list gives [ ]", @@(new stzYielder([]).MapIndexed(:Square)), "[ ]")
+	Then("a list of one item", @@(new stzYielder([ 7 ]).MapIndexed(:Double)), "[ [ 1, 14 ] ]")
+	Then("the held list is not changed", @@(oNum.Content()), "[ 1, -2, 3, -4, 5 ]")
+	oKeep = new stzYielder([ 1, 2 ])
+	oKeep.MapIndexedQ(:Double)
+	Then("MapIndexedQ keeps the pairs in the object", @@(oKeep.Content()), "[ [ 1, 2 ], [ 2, 4 ] ]")
+	Then("MapIndexedQ returns the object for chaining", @@(new stzYielder([ 1, 2 ]).MapIndexedQ(:Double).Content()), "[ [ 1, 2 ], [ 2, 4 ] ]")
+EndScenario()
+
+Scenario("5. the neighbours are unchanged")
+	oNum = NumbersYielder()
+	Then("Map :Abs", @@(oNum.Map(:Abs)), "[ 1, 2, 3, 4, 5 ]")
+	Then("Map :Square", @@(oNum.Map(:Square)), "[ 1, 4, 9, 16, 25 ]")
+	Then("Map with an unknown name", @@(oNum.Map("NoSuchOp")), "[ 1, -2, 3, -4, 5 ]")
+	Then("Filter :IsPositive", @@(oNum.Filter(:IsPositive)), "[ 1, 3, 5 ]")
+	Then("Reduce :Sum", oNum.Reduce(:Sum), 3)
+	Then("MapFiltered", @@(oNum.MapFiltered(:IsPositive, :Square)), "[ 1, 9, 25 ]")
+	Then("CountWhere", oNum.CountWhere(:IsNegative), 2)
+	Then("NumberOfItems", oNum.NumberOfItems(), 5)
+	Then("ReduceConcat", oNum.ReduceConcat("-"), "1--2-3--4-5")
+	oMapQ = NumbersYielder()
+	oMapQ.MapQ(:Abs)
+	Then("MapQ keeps the values", @@(oMapQ.Content()), "[ 1, 2, 3, 4, 5 ]")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

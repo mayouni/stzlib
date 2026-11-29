@@ -1,0 +1,163 @@
+# stzGraphRule.When / Then -- the four ordering operators have one meaning for numbers and one for texts.
+# HR3 row 2. Run from inside test/graph on haro.exe:  STZ_ENGINE_DIR=<engine> haro stzGraphRule_defects_narrated.haro
+#
+# Before: greaterthan and lessthan never matched a text and greaterequal and lessequal matched EVERY
+# node, whatever it held. The contract now, both ends consistent:
+#   - two numbers compare as numbers; two texts compare by code point after the trim and lower-casing
+#     the equals operator applies ("Beta" is "beta"); a node with no value under the property (unset,
+#     or an empty text) matches none of the four;
+#   - a number against a text, or a list, is REFUSED BY NAME when the rule runs, with the node and the
+#     property; a value that is neither a number nor a text is refused when the clause is declared.
+# Negative siblings: equals, not-equals, contains, exists and missing keep their meaning.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func Ids(oRule, oGraph)
+	vS = oRule.SubjectsIn(oGraph)
+	tOut = ""
+	nS = Len(vS)
+	for nI = 1 to nS
+		if nI > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + vS[nI]
+	end
+	return tOut
+end
+
+func ErrOfClause(tProp, tOp, xWant)
+	oRule = new stzGraphRule("r")
+	try
+		oRule.WhenQ(tProp, tOp, xWant)
+	catch
+		return cCatchError
+	end
+	return ""
+end
+
+func ErrOfThen(tProp, tOp, xWant)
+	oRule = new stzGraphRule("r")
+	try
+		oRule.ThenQ(tProp, tOp, xWant)
+	catch
+		return cCatchError
+	end
+	return ""
+end
+
+func ErrOfRun(oGraph, tProp, tOp, xWant)
+	oRule = new stzGraphRule("r")
+	oRule.WhenQ(tProp, tOp, xWant)
+	try
+		oRule.SubjectsIn(oGraph)
+	catch
+		return cCatchError
+	end
+	return ""
+end
+
+func RuleOver(tProp, tOp, xWant)
+	oRule = new stzGraphRule("r")
+	oRule.WhenQ(tProp, tOp, xWant)
+	return oRule
+end
+
+oG = new stzGraph("g")
+oG.AddNode("a")
+oG.SetNodeProperty("a", "tier", "beta")
+oG.SetNodeProperty("a", "sla", 5)
+oG.AddNode("b")
+oG.SetNodeProperty("b", "tier", "alpha")
+oG.SetNodeProperty("b", "sla", 9)
+oG.AddNode("c")
+oG.AddNode("d")
+oG.SetNodeProperty("d", "tier", "Beta")
+oG.SetNodeProperty("d", "sla", 0)
+oG.AddNode("e")
+oG.SetNodeProperty("e", "tier", "")
+
+Scenario("numbers: the four operators and the node with no value")
+	Then("greaterthan 5", Ids(RuleOver("sla", "greaterthan", 5), oG), "node:b")
+	Then("greaterequal 5 holds the equal one and no unset node", Ids(RuleOver("sla", "greaterequal", 5), oG), "node:a,node:b")
+	Then("lessthan 5 holds the 0 and not the 5", Ids(RuleOver("sla", "lessthan", 5), oG), "node:d")
+	Then("lessequal 5", Ids(RuleOver("sla", "lessequal", 5), oG), "node:a,node:d")
+	Then("symbols are the same operators", Ids(RuleOver("sla", ">=", 5), oG), Ids(RuleOver("sla", "greaterequal", 5), oG))
+	Then("a number below every node matches every node that has one", Ids(RuleOver("sla", ">", -1), oG), "node:a,node:b,node:d")
+EndScenario()
+
+Scenario("texts: the four operators by code point, case and spaces ignored")
+	Then("greaterthan alpha", Ids(RuleOver("tier", "greaterthan", "alpha"), oG), "node:a,node:d")
+	Then("lessthan beta", Ids(RuleOver("tier", "lessthan", "beta"), oG), "node:b")
+	Then("greaterequal beta holds beta and Beta", Ids(RuleOver("tier", "greaterequal", "beta"), oG), "node:a,node:d")
+	Then("lessequal beta holds all three that have a tier", Ids(RuleOver("tier", "lessequal", "beta"), oG), "node:a,node:b,node:d")
+	Then("the wanted text is folded too: BETA", Ids(RuleOver("tier", "greaterequal", "BETA"), oG), "node:a,node:d")
+	Then("and trimmed: padded beta", Ids(RuleOver("tier", "lessthan", "  beta "), oG), "node:b")
+	Then("the unset node c and the empty text of e match greaterequal of the smallest text", Ids(RuleOver("tier", "greaterequal", "a"), oG), "node:a,node:b,node:d")
+	Then("...nor lessequal of a text above them all", Ids(RuleOver("tier", "lessequal", "zzz"), oG), "node:a,node:b,node:d")
+EndScenario()
+
+Scenario("texts that are not Latin: order is the code point, never the byte of an encoding slip")
+	oU = new stzGraph("u")
+	oU.AddNode("fr")
+	oU.SetNodeProperty("fr", "w", "école")
+	oU.AddNode("en")
+	oU.SetNodeProperty("en", "w", "zebra")
+	oU.AddNode("he")
+	oU.SetNodeProperty("he", "w", "אבג")
+	oU.AddNode("ar")
+	oU.SetNodeProperty("ar", "w", "كتاب")
+	Then("e-acute (233) comes after z (122)", Ids(RuleOver("w", "greaterthan", "zebra"), oU), "node:fr,node:he,node:ar")
+	Then("Hebrew (1488) comes before Arabic (1603)", Ids(RuleOver("w", "lessthan", "كتاب"), oU), "node:fr,node:en,node:he")
+	Then("the same Hebrew word is equal to itself", Ids(RuleOver("w", "greaterequal", "אבג"), oU), "node:he,node:ar")
+	Then("and not greater than itself", Ids(RuleOver("w", "greaterthan", "אבג"), oU), "node:ar")
+EndScenario()
+
+Scenario("a number against a text is refused by name, with the node and the property")
+	oM = new stzGraph("m")
+	oM.AddNode("n1")
+	oM.SetNodeProperty("n1", "tier", "beta")
+	oM.SetNodeProperty("n1", "sla", 5)
+	for tOp in [ "greaterthan", "lessthan", "greaterequal", "lessequal" ]
+		tE1 = ErrOfRun(oM, "tier", tOp, 5)
+		Then(tOp + " on a text with a number wanted is refused", StzFindFirst("the ordering operator '" + tOp + "'", tE1) > 0, true)
+		Then("...naming node n1 and the property tier", (StzFindFirst("node 'n1'", tE1) > 0) and (StzFindFirst("under 'tier'", tE1) > 0), true)
+		tE2 = ErrOfRun(oM, "sla", tOp, "5")
+		Then(tOp + " on a number with a text wanted is refused", StzFindFirst("holds a number under 'sla' and the clause wants a text", tE2) > 0, true)
+	end
+	oM.AddNode("n2")
+	oM.SetNodeProperty("n2", "bag", [ 1, 2 ])
+	Then("a list under the property is refused too", StzFindFirst("holds a list under 'bag'", ErrOfRun(oM, "bag", "greaterthan", 1)) > 0, true)
+	Then("the equality operators never refuse, whatever the types", ErrOfRun(oM, "sla", "equals", "5"), "")
+	Then("a graph whose nodes all agree with the clause does not refuse", ErrOfRun(oG, "sla", "greaterequal", 5), "")
+EndScenario()
+
+Scenario("a clause that cannot be ordered is refused when it is declared")
+	Then("a list to compare with, in When", StzFindFirst("needs a number or a text", ErrOfClause("sla", "greaterthan", [ 1, 2 ])) > 0, true)
+	Then("...and in Then", StzFindFirst("stzGraphRule.Then", ErrOfThen("sla", "lessequal", [ 1 ])) > 0, true)
+	Then("an empty property name still raises", StzFindFirst("needs a property name", ErrOfClause("", "equals", 1)) > 0, true)
+	Then("an unknown operator still raises", StzFindFirst("unknown operator 'bogus'", ErrOfClause("sla", "bogus", 1)) > 0, true)
+	Then("a list is fine for contains, which is not an ordering", ErrOfClause("bag", "contains", [ 1 ]), "")
+	Then("a number is fine", ErrOfClause("sla", "greaterthan", 5), "")
+	Then("an empty text is fine, as a text", ErrOfClause("tier", "greaterthan", ""), "")
+EndScenario()
+
+Scenario("the negative siblings keep their meaning")
+	Then("equals is folded", Ids(RuleOver("tier", "equals", "BETA"), oG), "node:a,node:d")
+	Then("not-equals", Ids(RuleOver("tier", "not-equals", "beta"), oG), "node:b,node:c,node:e")
+	Then("exists", Ids(RuleOver("tier", "exists", ""), oG), "node:a,node:b,node:d")
+	Then("missing", Ids(RuleOver("tier", "missing", ""), oG), "node:c,node:e")
+EndScenario()
+
+Scenario("as a requirement (Then) the same ordering holds, and Check reports the node that fails it")
+	oFloor = new stzGraphRule("sla-floor")
+	oFloor.WhenQ("tier", "greaterequal", "alpha")
+	oFloor.ThenQ("sla", "greaterequal", 5)
+	oFloor.ThenViolationQ("a tiered node must have an sla of at least 5")
+	vF = oFloor.Check(oG)
+	Then("one finding: d has tier Beta and sla 0", Len(vF), 1)
+	Then("...and it is d", vF[1][:where], "d")
+	Then("SubjectsIn names the three nodes in scope", Ids(oFloor, oG), "node:a,node:b,node:d")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

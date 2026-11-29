@@ -1,0 +1,117 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzListBounder.AreBoundsOf -- register row HR1-1, narrated.
+#
+# AreBoundsOf asked a stzString for IsBoundedByIn, a method it does not have, so every call stopped on
+# Calling Method without definition (R14). It asks the bounder of the text now: SubStringIsBoundedByCS
+# on the text to look in, one question for a pair [ open, close ], one for each pair of a list of pairs.
+#
+# Contract chosen: a pair or a list of pairs; EVERY pair must hold; case counts unless the CS form is
+# given 0; an empty list bounds nothing and answers 0; a list that is neither a pair nor a list of pairs
+# raises Can't check bounds!; a pair of non-texts raises Incorrect param type!.
+#
+# Run from base/test/list on haro.exe with STZ_ENGINE_DIR set.
+
+func ErrorOf(oBounder, xSub, xIn)
+	try
+		oBounder.AreBoundsOf(xSub, xIn)
+		return ""
+	catch
+		return cCatchError
+	end
+end
+
+Scenario("1. a pair of bounds around a text inside another text")
+	oPair = new stzListBounder([ "<", ">" ])
+	Then("abc is bounded by < > in x <abc> y", oPair.AreBoundsOf("abc", "x <abc> y"), 1)
+	Then("... and not in x abc y", oPair.AreBoundsOf("abc", "x abc y"), 0)
+	Then("... and not with only the opening bound", oPair.AreBoundsOf("abc", "x <abc y"), 0)
+	Then("... and not with only the closing bound", oPair.AreBoundsOf("abc", "x abc> y"), 0)
+	Then("... and not around another text", oPair.AreBoundsOf("abc", "x <abd> y"), 0)
+	Then("the bounds must touch the text: a space breaks it", oPair.AreBoundsOf("abc", "x < abc > y"), 0)
+	Then("the empty text is bounded by the bare pair", oPair.AreBoundsOf("", "x <> y"), 1)
+	Then("... and by nothing in a text without the pair", oPair.AreBoundsOf("", "x y"), 0)
+	Then("the empty text to look in holds nothing", oPair.AreBoundsOf("abc", ""), 0)
+	Then("the list is not changed by the question", @@(oPair.Content()), '[ "<", ">" ]')
+EndScenario()
+
+Scenario("2. the case flag")
+	oCase = new stzListBounder([ "<X>", "</X>" ])
+	Then("case counts by default", oCase.AreBoundsOf("abc", "<x>abc</x>"), 0)
+	Then("... and a matching case answers 1", oCase.AreBoundsOf("abc", "<X>abc</X>"), 1)
+	Then("AreBoundsOfCS with 1 is the default", oCase.AreBoundsOfCS("abc", "<x>abc</x>", 1), 0)
+	Then("AreBoundsOfCS with 0 ignores case in the bounds", oCase.AreBoundsOfCS("abc", "<x>abc</x>", 0), 1)
+	Then("... and in the text", oCase.AreBoundsOfCS("ABC", "<x>abc</x>", 0), 1)
+	Then("... and still answers 0 for another text", oCase.AreBoundsOfCS("abd", "<x>abc</x>", 0), 0)
+EndScenario()
+
+Scenario("3. a list of pairs: every pair must hold")
+	oMany = new stzListBounder([ [ "<", ">" ], [ "(", ")" ] ])
+	Then("both pairs around abc", oMany.AreBoundsOf("abc", "<abc> (abc)"), 1)
+	Then("the second pair missing", oMany.AreBoundsOf("abc", "<abc> abc"), 0)
+	Then("the first pair missing", oMany.AreBoundsOf("abc", "abc (abc)"), 0)
+	Then("both missing", oMany.AreBoundsOf("abc", "abc abc"), 0)
+	Then("the order of the pairs in the text does not matter", oMany.AreBoundsOf("abc", "(abc) <abc>"), 1)
+	oSame = new stzListBounder([ [ "<<", ">>" ], [ "__", "__" ] ])
+	Then("the same pair of one text on both sides", oSame.AreBoundsOf("word", "<<word>> and __word__"), 1)
+	Then("the named form :In = text is read", oSame.AreBoundsOf("word", [ :In, "<<word>> and __word__" ]), 1)
+	Then("... and gives the same 0", oSame.AreBoundsOf("word", [ :In, "<<word>> and word" ]), 0)
+	oOne = new stzListBounder([ [ "<", ">" ] ])
+	Then("a list of one pair is that pair", oOne.AreBoundsOf("abc", "<abc>"), 1)
+EndScenario()
+
+Scenario("4. Hebrew, Arabic and emoji")
+	oHeb = new stzListBounder([ "«", "»" ])
+	Then("a Hebrew word between guillemets", oHeb.AreBoundsOf("שלום", "x «שלום» y"), 1)
+	Then("... but not between other bounds", new stzListBounder([ "‹", "›" ]).AreBoundsOf("שלום", "x «שלום» y"), 0)
+	Then("Hebrew bounds around an Arabic word", new stzListBounder([ "שלום", "עולם" ]).AreBoundsOf("مرحبا", "שלוםمرحباעולם"), 1)
+	Then("an emoji on both sides", new stzListBounder([ "😀", "😀" ]).AreBoundsOf("abc", "x 😀abc😀 y"), 1)
+	Then("... and an emoji missing on one side", new stzListBounder([ "😀", "😀" ]).AreBoundsOf("abc", "x 😀abc y"), 0)
+	Then("a pair of emoji pairs and Hebrew", new stzListBounder([ [ "😀", "😎" ], [ "«", "»" ] ]).AreBoundsOf("שלום", "😀שלום😎 «שלום»"), 1)
+EndScenario()
+
+Scenario("5. empty and refused input")
+	Then("an empty list bounds nothing", new stzListBounder([]).AreBoundsOf("abc", "<abc>"), 0)
+	oPairB = new stzListBounder([ "<", ">" ])
+	Then("a text that is not a text raises by name",
+		StzFindFirst("pcSubStr must be a string", ErrorOf(oPairB, 5, "x")) > 0, true)
+	Then("a text to look in that is not a text raises by name",
+		StzFindFirst("pIn must be a string", ErrorOf(oPairB, "abc", 5)) > 0, true)
+	Then("three items are neither a pair nor a list of pairs",
+		StzFindFirst("Can't check bounds", ErrorOf(new stzListBounder([ "a", "b", "c" ]), "abc", "x")) > 0, true)
+	Then("a pair of numbers raises by name",
+		StzFindFirst("Incorrect param type", ErrorOf(new stzListBounder([ 1, 2 ]), "abc", "x")) > 0, true)
+	Then("no raise is an R14 any more", StzFindFirst("R14", ErrorOf(oPairB, "abc", "x <abc> y")), 0)
+EndScenario()
+
+Scenario("6. stzList builds a bounder over itself, so it answers too")
+	oList = new stzList([ "<", ">" ])
+	Then("AreBoundsOf on a stzList", oList.AreBoundsOf("abc", "x <abc> y"), 1)
+	Then("... and its CS form", oList.AreBoundsOfCS("ABC", "x <abc> y", 0), 1)
+EndScenario()
+
+Scenario("7. the neighbours are unchanged")
+	oFive = new stzListBounder([ "<", "a", "b", "c", ">" ])
+	Then("Bounds", @@(oFive.Bounds()), '[ "<", ">" ]')
+	Then("IsBoundedBy a matching pair", oFive.IsBoundedBy([ "<", ">" ]), 1)
+	Then("IsBoundedBy another pair", oFive.IsBoundedBy([ "<", "]" ]), 0)
+	Then("IsBoundedByCS ignores case when asked", new stzListBounder([ "A", "b", "C" ]).IsBoundedByCS([ "a", "c" ], 0), 1)
+	Then("Middle", @@(oFive.Middle()), '[ "a", "b", "c" ]')
+	Then("BoundsRemoved", @@(oFive.BoundsRemoved([ "<", ">" ])), '[ "a", "b", "c" ]')
+	Then("Section", @@(oFive.Section(2, 4)), '[ "a", "b", "c" ]')
+	Then("BoundsUpToNItems", @@(oFive.BoundsUpToNItems(2)), '[ [ "<", "a" ], [ "c", ">" ] ]')
+	Then("NFirstItems", @@(oFive.NFirstItems(2)), '[ "<", "a" ]')
+	Then("NLastItems", @@(oFive.NLastItems(2)), '[ "c", ">" ]')
+	Then("IsWithinBounds on a position", oFive.IsWithinBounds(5), 1)
+	Then("... one past the end", oFive.IsWithinBounds(6), 0)
+	Then("IsPair on five items", oFive.IsPair(), 0)
+	Then("IsPair on two", new stzListBounder([ "<", ">" ]).IsPair(), 1)
+	Then("IsListOfPairs on pairs", new stzListBounder([ [ 1, 2 ], [ 3, 4 ] ]).IsListOfPairs(), 1)
+	Then("IsListOfPairs on a flat list", oFive.IsListOfPairs(), 0)
+	Then("NumberOfItems", oFive.NumberOfItems(), 5)
+	Then("Hebrew bounds still bound a list", new stzListBounder([ "«", "שלום", "»" ]).IsBoundedBy([ "«", "»" ]), 1)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

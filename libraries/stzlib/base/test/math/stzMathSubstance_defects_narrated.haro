@@ -1,0 +1,98 @@
+# stzMathSubstance.SetData -- a number put on an object that is not declared is refused by name, never lost.
+# HR3 row 3. Run from inside test/math on haro.exe:  STZ_ENGINE_DIR=<engine> haro stzMathSubstance_defects_narrated.haro
+#
+# Before: SetData on an undeclared object raised nothing and HasData and DataOf then did not find the
+# number (seen with ghost and phantom); an empty name was stored under the empty name. The contract
+# now matches the class's other object-taking methods (Label, Assert, Define): an object that is not
+# declared raises "... 'name' is not a declared object." and nothing is stored. Names are matched
+# with their case, so G is not g. SetDataFrom inherits the refusal.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func ErrOfCall(oS, tCall, tName, tKey, xValue)
+	try
+		if tCall = "SetData"
+			oS.SetData(tName, tKey, xValue)
+		elseif tCall = "Label"
+			oS.Label(tName, "text")
+		elseif tCall = "DataOf"
+			oS.DataOf(tName, tKey)
+		end
+	catch
+		return cCatchError
+	end
+	return ""
+end
+
+func FreshSubstance
+	oD = new stzMathDomain("d")
+	oD.AddType("Tag")
+	oS = new stzMathSubstance(oD)
+	oS.Declare("Tag", "g")
+	oS.Declare("Tag", "h")
+	return oS
+end
+
+Scenario("an undeclared object raises a named error and nothing is stored")
+	oS = FreshSubstance()
+	tE = ErrOfCall(oS, "SetData", "ghost", "x", 5)
+	Then("ghost is refused", StzFindFirst("stzMathSubstance.SetData: 'ghost' is not a declared object.", tE) > 0, true)
+	Then("...and HasData finds nothing", oS.HasData("ghost", "x"), false)
+	Then("...and DataOf names the missing value", StzFindFirst("'ghost' carries no 'x'", ErrOfCall(oS, "DataOf", "ghost", "x", 0)) > 0, true)
+	tE2 = ErrOfCall(oS, "SetData", "phantom", "y", 7)
+	Then("phantom is refused", StzFindFirst("'phantom' is not a declared object.", tE2) > 0, true)
+	Then("...and nothing is stored under it", oS.HasData("phantom", "y"), false)
+	tE3 = ErrOfCall(oS, "SetData", "", "x", 7)
+	Then("an empty name is refused, not stored under the empty name", StzFindFirst("'' is not a declared object.", tE3) > 0, true)
+	Then("...and nothing is stored under it", oS.HasData("", "x"), false)
+	Then("G is not g: names are matched with their case", StzFindFirst("'G' is not a declared object.", ErrOfCall(oS, "SetData", "G", "x", 1)) > 0, true)
+	Then("a name with a space is refused as undeclared", StzFindFirst("is not a declared object.", ErrOfCall(oS, "SetData", "g h", "x", 1)) > 0, true)
+	Then("a UTF-8 name that was never declared is refused", StzFindFirst("'température' is not a declared object.", ErrOfCall(oS, "SetData", "température", "x", 1)) > 0, true)
+	Then("the stored data is still empty", Len(oS.Objects()), 2)
+EndScenario()
+
+Scenario("a declared object keeps working: store, read, replace")
+	oS = FreshSubstance()
+	Then("a first value", ErrOfCall(oS, "SetData", "g", "x", 5), "")
+	Then("HasData", oS.HasData("g", "x"), true)
+	Then("DataOf", oS.DataOf("g", "x"), 5)
+	Then("setting the key again replaces the value", ErrOfCall(oS, "SetData", "g", "x", 6), "")
+	Then("...the new one is read", oS.DataOf("g", "x"), 6)
+	Then("another key on the same object", ErrOfCall(oS, "SetData", "g", "y", 2.5), "")
+	Then("a decimal is kept", oS.DataOf("g", "y"), 2.5)
+	Then("a negative number is kept", ErrOfCall(oS, "SetData", "h", "x", -3), "")
+	Then("...", oS.DataOf("h", "x"), -3)
+	Then("zero is a value, not an absence", ErrOfCall(oS, "SetData", "h", "z", 0), "")
+	Then("...HasData says so", oS.HasData("h", "z"), true)
+	Then("the other object's x is untouched", oS.DataOf("g", "x"), 6)
+EndScenario()
+
+Scenario("the other refusals of SetData are unchanged")
+	oS = FreshSubstance()
+	Then("a key that starts with a digit", StzFindFirst("'1x' is not a key", ErrOfCall(oS, "SetData", "g", "1x", 1)) > 0, true)
+	Then("an empty key", StzFindFirst("is not a key", ErrOfCall(oS, "SetData", "g", "", 1)) > 0, true)
+	Then("a value that is not a number", StzFindFirst("the value under 'x' on 'g' must be a number.", ErrOfCall(oS, "SetData", "g", "x", "abc")) > 0, true)
+	Then("...stores nothing", oS.HasData("g", "x"), false)
+	Then("an undeclared object WITH a bad key names the object first", StzFindFirst("not a declared object", ErrOfCall(oS, "SetData", "ghost", "1x", 1)) > 0, true)
+EndScenario()
+
+Scenario("SetDataFrom inherits the refusal, and its siblings are unchanged")
+	oS = FreshSubstance()
+	oS.DeclareMany("Tag", "e", 2)
+	oS.SetDataFrom("e", "k", [ 10, 20 ])
+	Then("e1 holds the first value", oS.DataOf("e1", "k"), 10)
+	Then("e2 holds the second", oS.DataOf("e2", "k"), 20)
+	tE = ""
+	try
+		oS.SetDataFrom("e", "m", [ 1, 2, 3 ])
+	catch
+		tE = cCatchError
+	end
+	Then("a third value for a missing e3 is refused by name", StzFindFirst("'e3' is not a declared object.", tE) > 0, true)
+	Then("the first two were stored before the refusal", oS.DataOf("e2", "m"), 2)
+	Then("and e3 holds nothing", oS.HasData("e3", "m"), false)
+	Then("Label on an undeclared object still raises its own error", StzFindFirst("stzMathSubstance.Label: 'zz' is not a declared object.", ErrOfCall(oS, "Label", "zz", "", 0)) > 0, true)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

@@ -1,0 +1,160 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzSoundGraph.OutputNode -- HR4 hardening, narrated
+#
+# The register row: "a node added after the graph was prepared can reset this to 0". Cause: the engine refuses to add a
+# node to a prepared graph and answers node 0; AddOscillator, AddLoopingSound and AddMixOf (and AddSound, AddTimeline in
+# part) stored that 0 as "the last node" and as the output. The graph itself still rendered its frozen output, but
+# OutputNode() said 0, NameIt labelled node 0, AddMasterGain said "the graph has no output yet", and a second Prepare
+# handed the engine an output of 0.
+#
+# Contract chosen: OutputNode is the index of the node marked as the output -- the last node added, the node SetOutputTo
+# chose, or the master gain. It is 0 only when no node has been marked (nothing added yet, or after Reshape). A refused
+# Add... call (after Prepare) changes nothing: not the output, not the last node, not the names; LastError says why.
+#
+# BOOKKEEPING ONLY: no stzSoundTransport, no PlayFor, no device is opened. ToSound renders into memory.
+# Run from base/test/sound on haro.exe with STZ_ENGINE_DIR set.
+
+if not StzSoundEngineLoaded()
+    ? "NOT RUN: the sound engine (stz_sound.dll) is not loaded under STZ_ENGINE_DIR"
+    Shutdown(2)
+end
+
+func Has(tIn, tPart)
+    return SubStr(tIn, tPart) > 0
+end
+
+func PreparedGraph
+    oGraph = StzSoundGraphOfQ(1, 22050)
+    oGraph.AddOscillator("sine", 440, 0.5)
+    oGraph.NameIt("a")
+    oGraph.AddOscillator("sine", 660, 0.5)
+    oGraph.NameIt("b")
+    oGraph.Prepare()
+    return oGraph
+end
+
+# the output index after one refused call of each kind, each on its own prepared graph so one cannot hide another
+func OutputAfterRefusal(nKind, nBuffer)
+    oGraph = PreparedGraph()
+    if nKind = 1
+        oGraph.AddOscillator("square", 100, 0.2)
+    elseif nKind = 2
+        oGraph.AddSound(nBuffer)
+    elseif nKind = 3
+        oGraph.AddLoopingSound(nBuffer)
+    elseif nKind = 4
+        oGraph.AddTimeline()
+    elseif nKind = 5
+        oGraph.AddMixOf(["a", "b"])
+    elseif nKind = 6
+        oGraph.AddGainOn("a", 0.5)
+    elseif nKind = 7
+        oGraph.AddFilterOn("a", "lowpass", 800, 0.7)
+    elseif nKind = 8
+        oGraph.AddEnvelopeOn("a", 0.01, 0.1, 0.5, 0.1, 0.1)
+    elseif nKind = 9
+        oGraph.AddEchoOn("a", 0.1, 0.3, 0.3)
+    elseif nKind = 10
+        oGraph.AddPanOn("a", 0.5)
+    elseif nKind = 11
+        oGraph.AddMasterGain()
+    end
+    nOut = oGraph.OutputNode()
+    oGraph.Release()
+    return nOut
+end
+
+Scenario("1. the output follows the nodes while the graph is open")
+oG = StzSoundGraphOfQ(1, 22050)
+Then("a new graph has no output", oG.OutputNode(), 0)
+oG.AddOscillator("sine", 440, 0.5)
+Then("the first node is the output", oG.OutputNode(), 1)
+oG.NameIt("a")
+oG.AddOscillator("sine", 660, 0.5)
+Then("the second node becomes the output", oG.OutputNode(), 2)
+oG.NameIt("b")
+oG.SetOutputTo("a")
+Then("SetOutputTo chooses the first", oG.OutputNode(), 1)
+oG.AddGainOn("b", 0.5)
+Then("a node chained on b becomes the output", oG.OutputNode(), 3)
+oG.AddMixOf(["a", "b"])
+Then("a mixer becomes the output", oG.OutputNode(), 4)
+Then("AddMasterGain returns the new node", oG.AddMasterGain(), 5)
+Then("...which is the output", oG.OutputNode(), 5)
+oG.SetOutputTo("nobody")
+Then("an unknown label changes nothing", oG.OutputNode(), 5)
+Then("...and sets LastError", Has(oG.LastError(), "no node is named 'nobody'"), true)
+Then("five nodes", oG.NodeCount(), 5)
+oG.Reshape(2, 48000)
+Then("Reshape forgets every node, so the output is 0 again", oG.OutputNode(), 0)
+oG.Release()
+
+Scenario("2. the row: add a node after Prepare")
+oG = PreparedGraph()
+Then("prepared with two nodes, the output is the second", oG.OutputNode(), 2)
+oG.AddOscillator("sine", 880, 0.5)
+Then("a refused AddOscillator leaves the output at 2", oG.OutputNode(), 2)
+Then("...the count at 2", oG.NodeCount(), 2)
+Then("...and LastError says the graph is prepared", Has(oG.LastError(), "after Prepare"), true)
+oG.AddOscillator("sine", 990, 0.5)
+Then("a second refusal changes nothing either", oG.OutputNode(), 2)
+oG.NameIt("late")
+Then("NameIt after a refusal labels the node that really is last", oG.NodeNamed("late"), 2)
+Then("AddMasterGain after a refusal does not say there is no output", Has(oG.LastError(), "has no output yet"), false)
+oG.Release()
+
+Scenario("3. every way of adding a node, refused after Prepare, each on a fresh graph")
+oSrc = StzSoundGraphOfQ(1, 22050)
+oSrc.AddOscillator("sine", 300, 0.5)
+oSnd = oSrc.ToSound(0.1)
+nBuf = oSnd.BufferId()
+Then("a source buffer exists to hand to AddSound", nBuf > 0, true)
+Then("AddOscillator keeps 2", OutputAfterRefusal(1, nBuf), 2)
+Then("AddSound keeps 2", OutputAfterRefusal(2, nBuf), 2)
+Then("AddLoopingSound keeps 2", OutputAfterRefusal(3, nBuf), 2)
+Then("AddTimeline keeps 2", OutputAfterRefusal(4, nBuf), 2)
+Then("AddMixOf keeps 2", OutputAfterRefusal(5, nBuf), 2)
+Then("AddGainOn keeps 2", OutputAfterRefusal(6, nBuf), 2)
+Then("AddFilterOn keeps 2", OutputAfterRefusal(7, nBuf), 2)
+Then("AddEnvelopeOn keeps 2", OutputAfterRefusal(8, nBuf), 2)
+Then("AddEchoOn keeps 2", OutputAfterRefusal(9, nBuf), 2)
+Then("AddPanOn keeps 2", OutputAfterRefusal(10, nBuf), 2)
+Then("AddMasterGain keeps 2", OutputAfterRefusal(11, nBuf), 2)
+oSrc.Release()
+
+Scenario("4. the frozen graph still renders its output after the refusals")
+oG = PreparedGraph()
+nFramesBefore = oG.ToSound(0.1).Frames()
+oG.AddOscillator("sine", 880, 0.5)
+oG.AddLoopingSound(nBuf)
+oG.AddMixOf(["a", "b"])
+Then("the output index is still 2 after three refusals", oG.OutputNode(), 2)
+Then("Prepare answers 1 again", oG.Prepare(), 1)
+Then("...and still the output is 2", oG.OutputNode(), 2)
+oG.Rewind()
+oSound = oG.ToSound(0.1)
+Then("a render has the frames of 0.1 s at 22050 Hz", oSound.Frames(), 2205)
+Then("the frames before were the same", nFramesBefore, 2205)
+Then("the render is not silent: the output node is still wired", oSound.Peak() > 0.01, true)
+oG.Release()
+
+Scenario("5. a released graph and the negative siblings")
+oG = StzSoundGraphOfQ(1, 22050)
+oG.AddOscillator("sine", 440, 0.5)
+oG.Release()
+Then("NodeCount of a released graph is 0", oG.NodeCount(), 0)
+oG.AddOscillator("sine", 440, 0.5)
+Then("...adding to it adds nothing", oG.NodeCount(), 0)
+oEmpty = StzSoundGraphOfQ(1, 22050)
+Then("an empty graph says Prepare fails", oEmpty.Prepare(), 0)
+Then("...with output 0", oEmpty.OutputNode(), 0)
+Then("AddMasterGain on it refuses and returns 0", oEmpty.AddMasterGain(), 0)
+Then("...saying there is no output yet", Has(oEmpty.LastError(), "has no output yet"), true)
+Then("...and the output is still 0", oEmpty.OutputNode(), 0)
+oEmpty.Release()
+
+? "SKIPPED: PlayFor, the transport and any audio device (none used)"
+Summary()
+Shutdown($nZstFail)

@@ -175,9 +175,9 @@ class stzSoundGraph
 
 	# Returns the index of the node the graph hands to the world.
 	#
-	#   returns    a number; 0 when nothing has been added
-	#   warning    a node added after the graph was prepared can reset this to 0, see the defects
-	#              file
+	#   returns    a number; 0 only when no node has been marked as the output, as before the first
+	#              node is added or after Reshape
+	#   note       it stays the same when a later Add... call is refused, as after Prepare
 	#   see        SetOutputTo, AddMasterGain
 	#@ aka  Which node the graph currently hands to the world, as an index. A caller rarely needs this; a TRANSPORT does, because it has to reach behind the names and put something after whatever the output turned out to be.
 	def OutputNode()
@@ -264,14 +264,19 @@ class stzSoundGraph
 	#   pnAmplitude   the peak level, 1 being full scale
 	#   returns       nothing; use AddOscillatorQ to chain
 	#   note          after the graph is prepared nothing is added, LastError says so, and the
-	#                 output index becomes 0
+	#                 output stays the node it was
 	#   warning       an unknown waveform name sets LastError but still adds a sine
 	#   see           NameIt, AddEnvelopeOn
 	#@ aka  -- the sources ---------------------------------------------------------
 	def AddOscillator(pWave, pnHz, pnAmplitude)
 		if @nG = 0  return ok
-		@nLast = StzEngineSoundGraphAddOsc(@nG, This._WaveCode(pWave), pnHz, pnAmplitude)
-		@nOut = @nLast
+		_n_ = StzEngineSoundGraphAddOsc(@nG, This._WaveCode(pWave), pnHz, pnAmplitude)
+		if _n_ = 0
+			@tLastError = StzEngineSoundGraphLastError()
+			return
+		ok
+		@nLast = _n_
+		@nOut = _n_
 
 	def AddOscillatorQ(pWave, pnHz, pnAmplitude)
 		This.AddOscillator(pWave, pnHz, pnAmplitude)
@@ -281,7 +286,7 @@ class stzSoundGraph
 	#
 	#   poSound    a stzSound, or an engine buffer id
 	#   returns    nothing; use AddSoundQ to chain
-	#   warning    a refusal sets LastError
+	#   warning    a refusal sets LastError and leaves the output node as it was
 	#   see        AddLoopingSound, NameIt
 	#@ aka  Play an existing sound (a stzSound, or an engine buffer id) as a source.
 	def AddSound(poSound)
@@ -290,11 +295,13 @@ class stzSoundGraph
 		if isObject(poSound)
 			_id_ = poSound.BufferId()
 		ok
-		@nLast = StzEngineSoundGraphAddSource(@nG, _id_, 0)
-		if @nLast = 0
+		_n_ = StzEngineSoundGraphAddSource(@nG, _id_, 0)
+		if _n_ = 0
 			@tLastError = StzEngineSoundGraphLastError()
+			return
 		ok
-		@nOut = @nLast
+		@nLast = _n_
+		@nOut = _n_
 
 	def AddSoundQ(poSound)
 		This.AddSound(poSound)
@@ -304,7 +311,8 @@ class stzSoundGraph
 	#
 	#   poSound    a stzSound, or an engine buffer id
 	#   returns    nothing; use AddLoopingSoundQ to chain
-	#   warning    the loop makes a 0.1 s sound fill any length asked of ToSound
+	#   warning    the loop makes a 0.1 s sound fill any length asked of ToSound; a refusal sets
+	#              LastError and leaves the output node as it was
 	#   see        AddSound
 	def AddLoopingSound(poSound)
 		if @nG = 0  return ok
@@ -312,8 +320,13 @@ class stzSoundGraph
 		if isObject(poSound)
 			_id_ = poSound.BufferId()
 		ok
-		@nLast = StzEngineSoundGraphAddSource(@nG, _id_, 1)
-		@nOut = @nLast
+		_n_ = StzEngineSoundGraphAddSource(@nG, _id_, 1)
+		if _n_ = 0
+			@tLastError = StzEngineSoundGraphLastError()
+			return
+		ok
+		@nLast = _n_
+		@nOut = _n_
 
 	# Adds a node whose output is the notes placed on it, each at the frame asked, and makes it the output.
 	#
@@ -324,13 +337,14 @@ class stzSoundGraph
 	#@ aka  MU2: a node whose output is the notes placed on it, each at the frame asked -- inside a block, not at its top. It has no input. Returns the node (1-based), which StzEngineSoundGraphTimelinePlace takes.
 	def AddTimeline()
 		if @nG = 0  return 0 ok
-		@nLast = StzEngineSoundGraphAddTimeline(@nG)
-		if @nLast = 0
+		_n_ = StzEngineSoundGraphAddTimeline(@nG)
+		if _n_ = 0
 			@tLastError = StzEngineSoundGraphLastError()
 			return 0
 		ok
-		@nOut = @nLast
-		return @nLast
+		@nLast = _n_
+		@nOut = _n_
+		return _n_
 
 	def AddLoopingSoundQ(poSound)
 		This.AddLoopingSound(poSound)
@@ -452,12 +466,16 @@ class stzSoundGraph
 	#   paNames    the labels or numbers of the nodes to mix
 	#   returns    nothing; use AddMixOfQ to chain
 	#   warning    a name that is not a node is skipped and named in LastError, and the mixer is
-	#              still added with the others
+	#              still added with the others; a refused mixer leaves the output node as it was
 	#   see        SetOutputTo, NameIt
 	#@ aka  -- mixing --------------------------------------------------------------
 	def AddMixOf(paNames)
 		if @nG = 0  return ok
 		_m_ = StzEngineSoundGraphAddMix(@nG)
+		if _m_ = 0
+			@tLastError = StzEngineSoundGraphLastError()
+			return
+		ok
 		_n_ = len(paNames)
 		for _i_ = 1 to _n_
 			_node_ = This.NodeNamed(paNames[_i_])

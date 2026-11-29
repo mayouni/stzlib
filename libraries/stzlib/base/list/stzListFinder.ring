@@ -25,8 +25,7 @@
 # Arabic and emoji texts match as one item each. Case counts unless you call the CS form with 0. The
 # Next verbs look strictly after a position and count ranks forward; FindPreviousNthOccurrence
 # counts ranks backward from the position, while FindPreviousNthOccurrences counts them forward from
-# the start. Found today: AntiFind and AntiFindAsSections answer a wrong list for an empty list, and
-# CountItemsW raises R14.
+# the start. Found today: AntiFind and AntiFindAsSections answer a wrong list for an empty list.
 #
 #   receiver   o1 = new stzListFinder([ "a", "b", "a", "c", "a" ])
 #   example    ? @@( o1.Find("a") )
@@ -717,13 +716,12 @@ class stzListFinder from stzObject
 	 #  COUNTING ITEMS UNDER A CONDITION  #
 	#=====================================#
 
-	# Raises error R14 today instead of counting the items that satisfy a W condition.
+	# Returns how many entries pass a W condition, a text the engine evaluates, such as @item = 'a'.
 	#
-	#   pcCondition   the condition as text, such as @item = 'a'
-	#   returns       nothing
-	#   note          count with Find and its length, or use stzList
-	#   warning       raises Calling Method without definition: countw for every condition (two
-	#                 conditions tried), because the class it calls has no CountW
+	#   pcCondition   the condition as text, over @item, @i and @numberofitems
+	#   returns       a number; 0 for an empty list
+	#   note          a b a c with @item = 'a' gives 2 and 1 5 8 12 with @item > 4 gives 3; a value
+	#                 that is not a text raises Incorrect param type! pcCondition must be a string
 	#   see           NumberOfOccurrence, Find
 	def CountItemsW(pcCondition)
 
@@ -731,7 +729,7 @@ class stzListFinder from stzObject
 			StzRaise("Incorrect param type! pcCondition must be a string.")
 		ok
 
-		return This.CountW(pcCondition)
+		return @oList.CountW(pcCondition)
 
 	  #==============================#
 	 #  CONTAINS                    #

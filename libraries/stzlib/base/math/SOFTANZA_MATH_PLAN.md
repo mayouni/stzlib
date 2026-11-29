@@ -1209,7 +1209,7 @@ holds behind each row, read 2026-11-29 from `engine/src` on main:
 | # | row | the engine today | what to build | oracle | picture |
 |---|---|---|---|---|---|
 | 1 | `MATH-FACTORS-01` LU and QR accessors | `linalg.zig` has `decompose` (a pivoted LU with its permutation and sign), `qr` (Householder) and `cholesky`; `stzMatrix.CholeskyFactor` already hands out one factor; LU and QR factors reach nobody | bridge calls for L, U, P, Q and R (built 2026-11-29, see below), then the faces in `.haro` after the port | `P*A = L*U` EXACT against a rational elimination, `A = Q*R` against NumPy, both to `kappa * eps` on seeded matrices | the factor panels of a `:Matrix` figure |
-| 2 | `MATH-FORWARD-AD-01` | `autodiff.zig` is reverse mode over a tape: 17 mentions of reverse, 6 of forward | a tangent pass over the SAME tape, one engine function | agreement with the reverse pass to 8 decimals on the 16 existing ops | the tangent under a slider |
+| 2 | `MATH-FORWARD-AD-01` | `autodiff.zig` is reverse mode over a tape of exactly sixteen operations plus constants and variables | a tangent pass over the SAME tape, two engine functions and two bridge calls (built 2026-11-29, see below), then the face in `.haro` after the port | agreement with the reverse pass, and closed-form derivatives from Python's `math`, on all 16 ops | the tangent under a slider |
 | 3 | `MATH-DISCRETE-RANDOM-01` | `geo_process.zig` holds `poissonCount`; `stzRandom` has no Poisson or binomial draw | Poisson and binomial draws in `stzRandom`, reusing the one engine sampler | mean and variance over 1e6 draws inside bands derived from the parameters; the chi-square test already in the tree | the histogram against the mass function |
 | 4 | `MATH-EXACT-LU-01` | the exact tower is `StzExactQ` over `arith.zig`; no solver | LU and Cholesky over the tower, in `.haro`, on row 1's shape | a 4 x 4 rational system solved with ZERO residual, against `_gen_numpy_reference.py` lines 24-46 | every pivot as a fraction |
 | 5 | `MATH-RK45-01` | none: no integrator of any order in the engine | a new engine module, Dormand-Prince with error control, a bridge, a face | the harmonic oscillator's energy over 1,000 periods; a stiff problem against a published table | the phase portrait, a `:Function` figure |
@@ -1255,6 +1255,33 @@ engine build was run. The first call from Haro happens when the shared
 engine is next rebuilt from main; the face and its Haro guard (the same
 oracles through `stzMatrix`) follow the `base/number` port, and that guard
 is the one that closes this row.
+
+**Row 2, engine half, built 2026-11-29**: `autodiff.zig` gains
+`valueAndTangent` (a tangent carried beside every value, one forward pass
+along a direction) and `gradientForward` (the gradient by n such passes);
+`ring_bridge_stats.zig` registers `StzEngineGradTangentAt` (value and
+directional derivative) and `StzEngineGradForwardAt` (the same list
+`StzEngineGradAt` answers, by the other algorithm). Every forward rule
+mirrors its reverse rule, defects and choices included: a tie in `min` or
+`max` sends the tangent left as the gradient goes left; the exponent's term
+exists only for a base above zero AND only when the exponent moves, so a
+constant exponent is never multiplied through an overflowed value to make a
+NaN. **Proved**: eight new tests -- the closed-form derivative of each of the
+sixteen operations, evaluated by Python's `math` (a different library from
+Zig's `@cos`), a composite with a hand-derived gradient, four composites
+using every operation agreeing with the reverse pass to 1e-12 at four points
+each, the identity that the forward derivative along a direction equals the
+reverse gradient dotted with it (two independent algorithms held to one
+identity), linearity in the direction, a central finite difference, ties, and
+the overflow guard -- and the whole suite reads 25 of 25 with the existing
+tests. **The tests can fail**: dividing by `c` instead of `c * c` in the
+tangent rule turned two red, dropping the exponent guard turned the overflow
+test red, and making a tie go right turned the tie test red; each restored
+byte for byte. **Not proved, said plainly**: the two bridge handlers were
+type-checked by lifting their text verbatim into a scratch file against the
+real `autodiff.zig` with stand-ins for the helpers (it caught a deliberate
+typo by name), NOT built into a DLL and NOT called from Haro; the face
+(`stzMathFunction`, in `base/number`) and its Haro guard follow the port.
 
 **Costs named, not hidden**: rows 1, 2, 3 and 5 touch the engine, so each
 owes one `zig build -j2` in the foreground with nothing else running (a full

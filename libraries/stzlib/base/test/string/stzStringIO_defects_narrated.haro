@@ -1,0 +1,62 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzStringIO.FromClipboard -- HR2 row 5 (DEFECTS.md): DEFERRED, owner: engine.
+#
+# FromClipboard always raised "Clipboard access is not supported in this environment!", a placeholder. The
+# engine has no clipboard access at all (no stz_system, stz_gui or window function reads one), so the method
+# cannot be made to work in the library. It now refuses BY NAME: the error says which method refused, why, and
+# who owns the missing piece, and the text held is kept. This guard pins that refusal and the neighbours; the day
+# the engine offers a clipboard read, the guard's scenario 1 is the one to rewrite.
+#
+# Run from base/test/string on haro.exe with STZ_ENGINE_DIR set.
+
+func IoRaised(oIo)
+	try
+		oIo.FromClipboard()
+	catch e
+		return String(e)
+	end
+	return "no error"
+end
+
+Scenario("1. the refusal is named, with its owner")
+	oIo = new stzStringIO("kept text")
+	tOut = IoRaised(oIo)
+	Then("it names the method", StzFindFirst("stzStringIO.FromClipboard is refused", tOut) > 0, true)
+	Then("it names the cause", StzFindFirst("the engine has no clipboard access", tOut) > 0, true)
+	Then("it names the owner", StzFindFirst("(owner: engine)", tOut) > 0, true)
+	Then("it is not a bare VM error R3", StzFindFirst("R3", tOut), 0)
+	Then("it is not a bare VM error R14", StzFindFirst("R14", tOut), 0)
+	Then("the old placeholder wording is gone", StzFindFirst("not supported in this environment", tOut), 0)
+EndScenario()
+
+Scenario("2. the text held is kept")
+	oIo = new stzStringIO("kept text")
+	tOut = IoRaised(oIo)
+	Then("the content is unchanged", oIo.Content(), "kept text")
+	tOut = IoRaised(oIo)
+	Then("a second call refuses the same way", StzFindFirst("(owner: engine)", tOut) > 0, true)
+	oEmpty = new stzStringIO("")
+	tOut = IoRaised(oEmpty)
+	Then("an empty text refuses the same way", StzFindFirst("(owner: engine)", tOut) > 0, true)
+	Then("and stays empty", oEmpty.Content(), "")
+EndScenario()
+
+Scenario("3. the neighbours are unchanged")
+	oIo = new stzStringIO("a&b")
+	Then("ToXML escapes the ampersand", oIo.ToXML(), "a&amp;b")
+	Then("ToHTML wraps in a span", oIo.ToHTML(), "<span>a&amp;b</span>")
+	Then("IsBase64 on YWJj", (new stzStringIO("YWJj")).IsBase64(), true)
+	Then("IsBase64 on a text with a space", (new stzStringIO("a b")).IsBase64(), false)
+	tMissing = ""
+	try
+		(new stzStringIO("")).FromFile("Z:/no/such/dir/missing.txt")
+	catch e
+		tMissing = String(e)
+	end
+	Then("FromFile still raises File not found for a missing path", StzFindFirst("File not found!", tMissing) > 0, true)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

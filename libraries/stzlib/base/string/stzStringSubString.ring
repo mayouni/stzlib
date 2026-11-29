@@ -58,10 +58,9 @@ class stzStringSubString from stzStringSubStringCS
 # Built with a fragment, a text and a flag that says whether comparisons respect case (1) or ignore
 # it (0); stzStringSubString is the same class with the flag fixed at 1. Nothing here changes either
 # text: the Replaced, Removed, Uppercased and Lowercased forms return a new text. Positions count
-# characters, so Hebrew, Arabic and emoji text is located where you expect. Found today: Positions
-# and Occurrences raise R14 because they call a finder method that does not exist;
-# NumberOfOccurrence and Replaced do not count overlapping occurrences while Sections and
-# NthPosition do; and IsBoundedBy compares the enclosed stretch with the fragment exactly, so the
+# characters, so Hebrew, Arabic and emoji text is located where you expect. Positions lists where
+# every occurrence starts. Found today: NumberOfOccurrence and Replaced do not count overlapping
+# occurrences while Positions, Sections and NthPosition do; and IsBoundedBy compares the enclosed stretch with the fragment exactly, so the
 # flag 0 does not reach that last step.
 #
 #   receiver   o1 = new stzStringSubStringCS("an", "Banana bandana", 1)
@@ -172,17 +171,17 @@ class stzStringSubStringCS from stzObject
 		_oFinder_ = new stzStringFinder(_oStr_)
 		return _oFinder_.NumberOfOccurrenceCS(@tSubStr, @bCaseSensitive)
 
-	# Raises error R14 today instead of returning the position of every occurrence.
+	# Returns where each occurrence of the fragment starts, counted from 1, overlapping ones included.
 	#
-	#   returns    nothing; the call raises R14
-	#   note       use Sections for [ start, end ] pairs or NthPosition one by one
-	#   warning    it calls FindAllCS on the finder, a method that does not exist, so Positions and
-	#              Occurrences raise for every input; confirmed with Banana bandana and with banana
+	#   returns    a list of numbers, in text order; [ ] when the fragment is absent or empty
+	#   note       Occurrences is the same call; an in Banana bandana gives [2, 4, 9, 12] and ana
+	#              in banana gives [2, 4], the same starts as Sections; positions count
+	#              characters, so ל in שלום עולם gives [2, 8]
 	#   see        Sections, NthPosition, FirstPosition
 	def Positions()
 		_oStr_ = new stzString(@tStr)
 		_oFinder_ = new stzStringFinder(_oStr_)
-		return _oFinder_.FindAllCS(@tSubStr, @bCaseSensitive)
+		return _oFinder_.FindCS(@tSubStr, @bCaseSensitive)
 
 		def Occurrences()
 			return This.Positions()

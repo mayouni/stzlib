@@ -1,0 +1,100 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzFederationAdmission.MemberEvidence -- HR4 hardening, narrated
+#
+# The register line said the evidence kind is "declared" today and that a TEE's kind "takes the same seat". The class
+# models no TEE kind, but it did something worse than omit one: Admit stored whatever text the host's own signed
+# statement put on its "evidence=" line, so a host could write evidence=tdx and MemberEvidence answered "tdx" for a
+# host that had proved nothing but its key. Now the one kind this rule verifies is "declared", a statement naming any
+# other kind (or none) is refused by name, and MemberEvidence answers "declared" for every host the rule admitted and an
+# empty text for any other. Hardware verification is DEFERRED to the security desk; no TEE kind is invented here.
+#
+# Run from base/test/security on haro.exe with STZ_ENGINE_DIR set. No network; keys are made by the engine for this run.
+
+func NewKeys
+    return StzSplit(StzEngineCryptoEs256KeyPair(""), "|")
+end
+
+func StatementOf(oAdm, tHost, tEngine, tModel, tKind)
+    tSt = StzHostStatementOf(tHost, oAdm.Challenge(tHost), tEngine, [tModel])
+    return StzReplace(tSt, "evidence=declared", "evidence=" + tKind)
+end
+
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(1000)
+vOps = NewKeys()
+vGpu = NewKeys()
+vMath = NewKeys()
+tEng = StzEngineCryptoSha256("engine build")
+tMod = StzEngineCryptoSha256("model")
+oFed = new stzComputeFederation("hr4-grid")
+oAdm = new stzFederationAdmission()
+oAdm.RegisterApprover("ops", vOps[2], vOps[3])
+oAdm.RegisterHostKey("gpu-farm", vGpu[2], vGpu[3])
+oAdm.RegisterHostKey("math-farm", vMath[2], vMath[3])
+tRef = StzFederationReference([tEng], [tMod])
+oAdm.ApproveReference(tRef, StzSignStatement(tRef, vOps[1]), "ops")
+
+Scenario("1. a statement that claims a hardware kind is refused by name")
+tSt = StatementOf(oAdm, "gpu-farm", tEng, tMod, "tdx")
+Then("evidence=tdx, signed by the host's own key, is refused", oAdm.Admit(oFed, "gpu-farm", "10.0.0.7:8080", [:neural], tSt, StzSignStatement(tSt, vGpu[1])), 0)
+Then("...Why names the kind and the only one accepted", oAdm.Why(), "evidence kind 'tdx' has no verifier in this rule: only 'declared' is accepted")
+Then("...the host never joined", oFed.NumberOfMembers(), 0)
+Then("...and MemberEvidence has nothing to say about it", oAdm.MemberEvidence("gpu-farm"), "")
+Then("the refusal is in the security ledger", Len(StzSecurityLedgerQ().OfKind("federation.admit.refused")), 1)
+tSt = StatementOf(oAdm, "gpu-farm", tEng, tMod, "sev-snp")
+Then("another hardware name, sev-snp, is refused too", oAdm.Admit(oFed, "gpu-farm", "10.0.0.7:8080", [:neural], tSt, StzSignStatement(tSt, vGpu[1])), 0)
+tSt = StatementOf(oAdm, "gpu-farm", tEng, tMod, "")
+Then("an empty evidence line is refused", oAdm.Admit(oFed, "gpu-farm", "10.0.0.7:8080", [:neural], tSt, StzSignStatement(tSt, vGpu[1])), 0)
+Then("...saying that kind is empty", oAdm.Why(), "evidence kind '' has no verifier in this rule: only 'declared' is accepted")
+tSt = StatementOf(oAdm, "gpu-farm", tEng, tMod, "Declared")
+Then("the kind is exact: Declared with a capital is not declared", oAdm.Admit(oFed, "gpu-farm", "10.0.0.7:8080", [:neural], tSt, StzSignStatement(tSt, vGpu[1])), 0)
+tSt = StzHostStatementOf("gpu-farm", oAdm.Challenge("gpu-farm"), tEng, [tMod])
+tSt = StzReplace(tSt, "evidence=declared" + Char(10), "")
+Then("a statement with no evidence line at all is refused", oAdm.Admit(oFed, "gpu-farm", "10.0.0.7:8080", [:neural], tSt, StzSignStatement(tSt, vGpu[1])), 0)
+Then("nobody joined through any of them", oFed.NumberOfMembers(), 0)
+
+Scenario("2. a refused kind does not burn the challenge")
+tNonce = oAdm.Challenge("gpu-farm")
+tBad = StzReplace(StzHostStatementOf("gpu-farm", tNonce, tEng, [tMod]), "evidence=declared", "evidence=tdx")
+oAdm.Admit(oFed, "gpu-farm", "10.0.0.7:8080", [:neural], tBad, StzSignStatement(tBad, vGpu[1]))
+tGood = StzHostStatementOf("gpu-farm", tNonce, tEng, [tMod])
+Then("the same challenge still serves the honest statement", oAdm.Admit(oFed, "gpu-farm", "10.0.0.7:8080", [:neural], tGood, StzSignStatement(tGood, vGpu[1])), 1)
+
+Scenario("3. the one kind the rule verifies")
+Then("the host is a member", oFed.IsActive("gpu-farm"), 1)
+Then("MemberEvidence answers declared", oAdm.MemberEvidence("gpu-farm"), "declared")
+Then("...whatever the case of the name asked", oAdm.MemberEvidence("GPU-Farm"), "declared")
+Then("a host never admitted gets an empty text", oAdm.MemberEvidence("math-farm"), "")
+Then("an unknown host gets an empty text", oAdm.MemberEvidence("nobody"), "")
+Then("an empty name gets an empty text", oAdm.MemberEvidence(""), "")
+Then("the rule still says what declared means", Has(oAdm.Why(), "admitted on a declared statement") and Has(oAdm.Why(), "a host that lies passes"), true)
+
+Scenario("4. a recheck holds the same line")
+tSt2 = StatementOf(oAdm, "gpu-farm", tEng, tMod, "declared")
+Then("a fresh declared statement passes the recheck", oAdm.Recheck(oFed, "gpu-farm", tSt2, StzSignStatement(tSt2, vGpu[1])), 1)
+Then("...and the kind is still declared", oAdm.MemberEvidence("gpu-farm"), "declared")
+tSt3 = StatementOf(oAdm, "gpu-farm", tEng, tMod, "tdx")
+Then("a recheck statement claiming tdx is refused", oAdm.Recheck(oFed, "gpu-farm", tSt3, StzSignStatement(tSt3, vGpu[1])), 0)
+Then("...with the same named reason", oAdm.Why(), "evidence kind 'tdx' has no verifier in this rule: only 'declared' is accepted")
+Then("...and the member is retired, as for any failed check", oFed.IsActive("gpu-farm"), 0)
+
+Scenario("5. neighbours unchanged")
+vEve = NewKeys()
+tSt4 = StatementOf(oAdm, "math-farm", tEng, tMod, "declared")
+Then("a declared statement under another key is refused", oAdm.Admit(oFed, "math-farm", "10.0.0.8:8080", [:math], tSt4, StzSignStatement(tSt4, vEve[1])), 0)
+Then("...for its signature", Has(oAdm.Why(), "does not verify"), true)
+Then("the same statement under the host's own key is admitted", oAdm.Admit(oFed, "math-farm", "10.0.0.8:8080", [:math], tSt4, StzSignStatement(tSt4, vMath[1])), 1)
+Then("...as declared", oAdm.MemberEvidence("math-farm"), "declared")
+Then("replaying it is refused as a replay", oAdm.Admit(oFed, "math-farm", "10.0.0.8:8080", [:math], tSt4, StzSignStatement(tSt4, vMath[1])), 0)
+Then("...Why says so", Has(oAdm.Why(), "a replay, or no challenge"), true)
+Then("Due lists nobody inside the period", Len(oAdm.Due()), 0)
+
+? "SKIPPED: none; no network, no device"
+Summary()
+Shutdown($nZstFail)
+
+func Has(tIn, tPart)
+    return SubStr(tIn, tPart) > 0
+end

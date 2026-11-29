@@ -1,0 +1,85 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzListFinder.CountItemsW -- register row HR1-3, narrated.
+#
+# CountItemsW called This.CountW, a method the finder does not have, so every condition stopped on
+# Calling Method without definition: countw (R14). It asks the stzList the finder holds, whose CountW is
+# the engine's W counter.
+#
+# Contract: a W condition (text over @item, @i, @numberofitems) answers how many items satisfy it; a
+# condition that is not a text raises Incorrect param type!; an empty list answers 0; the list is never
+# changed. A condition in braces is accepted, as for stzList.CountW.
+#
+# Run from base/test/list on haro.exe with STZ_ENGINE_DIR set.
+
+func ErrorOfCount(oFinder, xCondition)
+	try
+		oFinder.CountItemsW(xCondition)
+		return ""
+	catch
+		return cCatchError
+	end
+end
+
+Scenario("1. counting texts")
+	oTexts = new stzListFinder([ "a", "b", "a", "c" ])
+	Then("a b a c with @item = 'a'", oTexts.CountItemsW("@item = 'a'"), 2)
+	Then("... with @item = 'c'", oTexts.CountItemsW("@item = 'c'"), 1)
+	Then("... with an item that is absent", oTexts.CountItemsW("@item = 'z'"), 0)
+	Then("... with a condition that holds for all", oTexts.CountItemsW("isString(@item)"), 4)
+	Then("... with a condition that holds for none", oTexts.CountItemsW("isNumber(@item)"), 0)
+	Then("the list is not changed", @@(oTexts.Content()), '[ "a", "b", "a", "c" ]')
+EndScenario()
+
+Scenario("2. counting numbers, with @i and @numberofitems")
+	oNumbers = new stzListFinder([ 1, 5, 8, 12 ])
+	Then("1 5 8 12 with @item > 4", oNumbers.CountItemsW("@item > 4"), 3)
+	Then("... with @item > 100", oNumbers.CountItemsW("@item > 100"), 0)
+	Then("... with an even test", oNumbers.CountItemsW("@item % 2 = 0"), 2)
+	Then("@i reads the position", oNumbers.CountItemsW("@i > 2"), 2)
+	Then("@numberofitems reads the length", oNumbers.CountItemsW("@numberofitems = 4"), 4)
+	Then("a condition in braces is the same", oNumbers.CountItemsW("{ @item > 4 }"), 3)
+EndScenario()
+
+Scenario("3. Hebrew, Arabic and emoji")
+	oUtf = new stzListFinder([ "שלום", "مرحبا", "😀", "שלום", "😀" ])
+	Then("the Hebrew word twice", oUtf.CountItemsW("@item = 'שלום'"), 2)
+	Then("the Arabic word once", oUtf.CountItemsW("@item = 'مرحبا'"), 1)
+	Then("the emoji twice", oUtf.CountItemsW("@item = '😀'"), 2)
+EndScenario()
+
+Scenario("4. empty list and refused input")
+	Then("an empty list gives 0", new stzListFinder([]).CountItemsW("@item = 'a'"), 0)
+	oAny = new stzListFinder([ "a" ])
+	Then("a number as the condition raises by name",
+		StzFindFirst("pcCondition must be a string", ErrorOfCount(oAny, 5)) > 0, true)
+	Then("a list as the condition raises by name",
+		StzFindFirst("pcCondition must be a string", ErrorOfCount(oAny, [ "a" ])) > 0, true)
+	Then("a good condition raises nothing", ErrorOfCount(oAny, "@item = 'a'"), "")
+EndScenario()
+
+Scenario("5. a stzList passed in is shared for reading and never changed")
+	oSource = new stzList([ 3, 4, 5, 6 ])
+	oFromObject = new stzListFinder(oSource)
+	Then("counting through a stzList", oFromObject.CountItemsW("@item > 3"), 3)
+	Then("the stzList is intact", @@(oSource.Content()), "[ 3, 4, 5, 6 ]")
+	Then("stzList.CountW gives the same answer", oSource.CountW("@item > 3"), 3)
+	Then("and its alias NumberOfItemsW", oSource.NumberOfItemsW("@item > 3"), 3)
+EndScenario()
+
+Scenario("6. the neighbours are unchanged")
+	oBase = new stzListFinder([ "a", "b", "a", "c", "a" ])
+	Then("Find", @@(oBase.Find("a")), "[ 1, 3, 5 ]")
+	Then("AntiFind", @@(oBase.AntiFind("a")), "[ 2, 4 ]")
+	Then("FindNextOccurrence", oBase.FindNextOccurrence("a", 1), 3)
+	Then("FindPreviousOccurrence", oBase.FindPreviousOccurrence("a", 5), 3)
+	Then("Contains", oBase.Contains("c"), 1)
+	Then("NumberOfOccurrence", oBase.NumberOfOccurrence("a"), 3)
+	Then("Find on Hebrew and emoji",
+		@@(new stzListFinder([ "שלום", "مرحبا", "😀", "שלום", "😀" ]).Find("😀")), "[ 3, 5 ]")
+	Then("a W count agrees with the count of Find", oBase.CountItemsW("@item = 'a'"), Len(oBase.Find("a")))
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

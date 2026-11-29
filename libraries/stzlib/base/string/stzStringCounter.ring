@@ -19,8 +19,8 @@
 # one with new stzStringCounter("text") when you only need to count. Every count is by characters,
 # so Hebrew, Arabic and emoji text counts as you expect, and every method answers a number and
 # leaves the text alone. The script counts (CountHebrew, CountCyrillic, CountCjk, CountDevanagari,
-# CountThai) and CountMarks, CountControls and GraphemeCount look at the whole text. Found today:
-# CountBetween and CountBetweenCS raise R3 because they call a function that does not exist;
+# CountThai) and CountMarks, CountControls and GraphemeCount look at the whole text. CountBetween
+# counts a fragment inside a section of the text given by two positions. Found today:
 # CountOverlappingCS ignores its case flag; NumberOfCharsCS with 0 counts distinct letters;
 # CountLeadingChar and CountTrailingChar stop the Ring process on an empty text; and a counter built
 # from a stzString object reads an empty text once that string is appended to or replaced.
@@ -197,19 +197,27 @@ class stzStringCounter from stzObject
 	#======================================================#
 
 	def CountBetweenCS(pcSubStr, n1, n2, pCaseSensitive)
-		_cSection_ = @oString.Section(n1, n2)
-		return StringNumberOfOccurrenceCS(_cSection_, pcSubStr, pCaseSensitive)
+		if NOT isString(pcSubStr)
+			StzRaise("Incorrect param type! pcSubStr must be a string.")
+		ok
+		if NOT (isNumber(n1) and isNumber(n2))
+			StzRaise("Incorrect param type! n1 and n2 must be numbers.")
+		ok
 
-	# Raises an error today instead of counting a fragment inside a section of the text.
+		_oSection_ = new stzStringCounter(@oString.Section(n1, n2))
+		return _oSection_.NumberOfOccurrenceCS(pcSubStr, pCaseSensitive)
+
+	# Returns how many times a fragment occurs in the section between two positions, leaving overlaps out.
 	#
-	#   pcSubStr   the fragment meant to be counted
-	#   n1         the first position of the section
-	#   n2         the last position of the section
-	#   returns    nothing; the call raises R3
-	#   note       cut the section with stzString.Section, then Count it, until this is repaired
-	#   warning    it calls the function StringNumberOfOccurrenceCS, which does not exist, so
-	#              CountBetween and CountBetweenCS raise R3 for every input; confirmed with Banana
-	#              banana and with xyzxyz
+	#   pcSubStr   the fragment to count
+	#   n1         the first position of the section, counted from 1
+	#   n2         the last position of the section, which may come before n1
+	#   returns    a number; 0 when the fragment is absent or empty
+	#   note       positions count characters, both ends included: an in the first 6 characters
+	#              of Banana banana gives 2, and the section is cut before counting, so an
+	#              occurrence that crosses its edge is not seen; CountBetweenCS with the flag 0
+	#              ignores case; a position outside the text, or a value that is not a number,
+	#              raises a named error and a fragment that is not text raises one too
 	#   see        Count, CountOverlapping
 	def CountBetween(pcSubStr, n1, n2)
 		return This.CountBetweenCS(pcSubStr, n1, n2, 1)

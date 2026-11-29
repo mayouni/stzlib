@@ -1,0 +1,114 @@
+# TableDisplayConfig.GetDimensionGroupWidth -- the width of one group of data columns, read from the layout.
+# HR3 row 7. Run from inside test/table on haro.exe:  STZ_ENGINE_DIR=<engine> haro TableDisplayConfig_defects_narrated.haro
+#
+# Before: the method read a variable that belongs to CalculateLayout (_aFinalDataWidths_) and is empty
+# in a method of its own, so it raised R24 for 1 and for 2 alike, and the parameter was never read.
+# The contract now: nDimIndex is the position, from 1, of a value of the FIRST column dimension (the
+# group, such as the second year); the answer is the widths of that group's data columns, each with its
+# padding, as the layout holds them, plus 1 for each separator between two of them -- the very sum
+# CalculateLayout adds into the table width. A position that is not a whole number from 1 to the
+# number of groups raises a named error that gives the range.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func ErrOfWidth(oConfig, xIndex)
+	try
+		oConfig.GetDimensionGroupWidth(xIndex)
+	catch
+		return cCatchError
+	end
+	return ""
+end
+
+func OneYear
+	return new TableDisplayConfig([ [ "Dept", "2024|Q1", "2024|Q2", "Total" ], [ "Sales", 100, 200, 300 ], [ "Support", 50, 60, 110 ], [ "Total", 150, 260, 410 ] ],
+		[ "Dept" ], [ "Year", "Quarter" ], "Total")
+end
+
+func TwoYears
+	return new TableDisplayConfig([ [ "Dept", "2024|Q1", "2024|Q2", "2025|Q1", "2025|Q2", "2025|Q3", "Total" ], [ "Sales", 100, 200, 1, 2, 3, 306 ],
+		[ "Total", 100, 200, 1, 2, 3, 306 ] ], [ "Dept" ], [ "Year", "Quarter" ], "Total")
+end
+
+func OneQuarter
+	return new TableDisplayConfig([ [ "Dept", "2024|Q1", "2025|Q1", "Total" ], [ "Sales", 100, 200, 300 ], [ "Total", 100, 200, 300 ] ],
+		[ "Dept" ], [ "Year", "Quarter" ], "Total")
+end
+
+# the table width the layout holds, rebuilt from the groups: row labels, groups, separators between them,
+# the total column with its separator, and the two borders
+func WidthFromGroups(oConfig)
+	nG = Len(oConfig.aContentDimensions[:columnDimValues][1])
+	nSum = oConfig.aCalculatedLayout[:rowLabelSectionWidth]
+	for nI = 1 to nG
+		nSum = nSum + oConfig.GetDimensionGroupWidth(nI)
+		if nI < nG
+			nSum = nSum + 1
+		end
+	end
+	return nSum + oConfig.aCalculatedLayout[:totalColumnWidth] + 1 + 2
+end
+
+Scenario("one year of two quarters: 2 columns of 8 and one separator")
+	oC = OneYear()
+	Then("group 1 is 8 + 8 + 1", oC.GetDimensionGroupWidth(1), 17)
+	Then("2 is no group: the range is named", StzFindFirst("a whole number from 1 to 1", ErrOfWidth(oC, 2)) > 0, true)
+	Then("the call is a name, not R24", StzFindFirst("R24", ErrOfWidth(oC, 2)), 0)
+	Then("the message names the method", StzFindFirst("TableDisplayConfig.GetDimensionGroupWidth:", ErrOfWidth(oC, 2)) > 0, true)
+EndScenario()
+
+Scenario("two years: every group is read from the layout, and the groups add up to the table width")
+	oC = TwoYears()
+	Then("2024: three quarters, 3 x 8 + 2 separators", oC.GetDimensionGroupWidth(1), 26)
+	Then("2025: three quarters, 3 x 8 + 2 separators", oC.GetDimensionGroupWidth(2), 26)
+	Then("the groups, the labels and the borders give the table width the layout holds", WidthFromGroups(oC), oC.aCalculatedLayout[:tableWidth])
+	Then("...which is 72", oC.aCalculatedLayout[:tableWidth], 72)
+	Then("1.5 is not a group, though it lies between group 1 and group 2", StzFindFirst("a whole number from 1 to 2", ErrOfWidth(oC, 1.5)) > 0, true)
+	Then("a third group does not exist", StzFindFirst("a whole number from 1 to 2", ErrOfWidth(oC, 3)) > 0, true)
+EndScenario()
+
+Scenario("the answer follows the settings, as the layout does")
+	oC = TwoYears()
+	oC.SetSetting("MinCellWidth", 8)
+	Then("MinCellWidth 8: ceil(8 x 1.2) = 10, + 2 padding = 12 a column, 3 columns + 2 separators", oC.GetDimensionGroupWidth(1), 38)
+	Then("...and the groups still add up to the table width", WidthFromGroups(oC), oC.aCalculatedLayout[:tableWidth])
+	oC.SetSetting("DefaultPadding", 0)
+	Then("no padding: 10 a column", oC.GetDimensionGroupWidth(2), 32)
+	Then("...and the groups still add up", WidthFromGroups(oC), oC.aCalculatedLayout[:tableWidth])
+	oC.Recalculate()
+	Then("Recalculate keeps the answer", oC.GetDimensionGroupWidth(1), 32)
+EndScenario()
+
+Scenario("one quarter under each year: no separator inside a group")
+	oC = OneQuarter()
+	Then("group 1 is one column of 8", oC.GetDimensionGroupWidth(1), 8)
+	Then("group 2 is one column of 8", oC.GetDimensionGroupWidth(2), 8)
+	Then("the groups add up to the table width", WidthFromGroups(oC), oC.aCalculatedLayout[:tableWidth])
+EndScenario()
+
+Scenario("a position that is not a group is refused by name")
+	oC = OneYear()
+	Then("0", StzFindFirst("a whole number from 1 to 1", ErrOfWidth(oC, 0)) > 0, true)
+	Then("-1", StzFindFirst("a whole number from 1 to 1", ErrOfWidth(oC, -1)) > 0, true)
+	Then("1.5", StzFindFirst("a whole number from 1 to 1", ErrOfWidth(oC, 1.5)) > 0, true)
+	Then("a text", StzFindFirst("a whole number from 1 to 1", ErrOfWidth(oC, "2024")) > 0, true)
+	Then("a list", StzFindFirst("a whole number from 1 to 1", ErrOfWidth(oC, [ 1 ])) > 0, true)
+	Then("the valid one still answers after the refusals", oC.GetDimensionGroupWidth(1), 17)
+EndScenario()
+
+Scenario("the call changes nothing: the layout is the same after it, and the neighbours are unchanged")
+	oC = TwoYears()
+	tLayout = @@(oC.aCalculatedLayout)
+	tContent = @@(oC.aContentDimensions)
+	oC.GetDimensionGroupWidth(1)
+	oC.GetDimensionGroupWidth(2)
+	Then("the calculated layout is unchanged", @@(oC.aCalculatedLayout), tLayout)
+	Then("the measured content is unchanged", @@(oC.aContentDimensions), tContent)
+	Then("the unique column values: 2 years", Len(oC.GetUniqueColumnDimensionValues()[1]), 2)
+	Then("...and 3 quarters", Len(oC.GetUniqueColumnDimensionValues()[2]), 3)
+	Then("the total column width is still 8", oC.aCalculatedLayout[:totalColumnWidth], 8)
+	Then("the left padding is still 24", oC.aCalculatedLayout[:leftPadding], 24)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

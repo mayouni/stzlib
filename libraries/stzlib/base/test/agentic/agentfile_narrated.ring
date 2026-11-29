@@ -1,10 +1,10 @@
-# AGENTS AS FILES -- the .pia declaration, its court, and the folder
+# AGENTS AS FILES -- the .zpia declaration, its court, and the folder
 #
 # The vision this answers: an agent is CREATED DECLARATIVELY, DROPPED IN A
 # FOLDER, AND RUNS IN THE LOOP. Everything below is that sentence, taken
 # apart and checked.
 #
-# WHAT IS NEW HERE AND WHAT IS NOT. New: a notation (.pia), a court that
+# WHAT IS NEW HERE AND WHAT IS NOT. New: a notation (.zpia), a court that
 # judges it, and a folder that mounts what passes. NOT new: stzPIAgent,
 # stzAgentSkill, stzAgentMemory, stzGovernance, stzAgentHost. This is a
 # front-end, and the proof of that is scene 4 -- a declared agent ticks on
@@ -268,7 +268,7 @@ chk("...the Ring agent kept the schedule it declared for itself",
 # ONE BAD FILE DOES NOT STOP THE FOLDER, AND IT DOES NOT VANISH EITHER
 chk("the one bad file was refused", oF.NumberOfRefusedFiles() = 1)
 chk("...and the refusal names the file it came from",
-	len(StzFind("badverb.pia", oF.CiteRefusals())) > 0)
+	len(StzFind("badverb.zpia", oF.CiteRefusals())) > 0)
 chk("...and the rule that produced it",
 	len(StzFind("pia-clause", oF.CiteRefusals())) > 0)
 chk("...while the agents that were fine are loaded", oF.Has("kitchen-bot") = 1)
@@ -289,7 +289,7 @@ chk("...and supervises them by name", oHost.IsSupervising("kitchen-bot") = 1)
 # out of four and said nothing is the shape this exists to prevent
 chk("the host carries the folder's refusals", len(oHost.AgentLoadRefusals()) > 0)
 chk("...printable, from the host itself",
-	len(StzFind("badverb.pia", oHost.CiteAgentLoadRefusals())) > 0)
+	len(StzFind("badverb.zpia", oHost.CiteAgentLoadRefusals())) > 0)
 
 oHost.RunFor(120)
 chk("the declared agent really ticked on the host's loop",
@@ -329,6 +329,7 @@ StzResetEngineAgentLoop()
 # -- StzFileModifTime answers 0 in this build, so a time-based watch would
 # say "nothing changed" forever, which is the quietest way to be broken.
 
+# The probe carries the EARLIER extension, .pia, on purpose: the folder still reads it (AICHA-EXT-01).
 cTmp = "agents/_rescan-probe.pia"
 if fexists(cTmp)
 	remove(cTmp)
@@ -357,6 +358,8 @@ chk("a new file is noticed", oHost2.AgentFolderQ().HasChanged() = 1)
 aMoved = oHost2.RescanAgents()
 chk("...and reported as ADDED", len(aMoved[:added]) = 1)
 chk("...and the host now supervises it", oHost2.IsSupervising("probe") = 1)
+chk("...a file with the earlier extension, .pia, is read like a .zpia one",
+	oHost2.AgentFolderQ().NotationOf("probe") = "pia")
 chk("...alongside the ones it already had",
 	oHost2.NumberOfAgents() = nBefore + 1)
 

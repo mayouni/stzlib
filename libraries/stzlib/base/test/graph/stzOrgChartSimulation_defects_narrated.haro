@@ -1,0 +1,156 @@
+# stzOrgChartSimulation.ApplyChanges -- a change that cannot apply is REPORTED, never raised and never skipped in silence.
+# HR3 row 4. Run from inside test/graph on haro.exe:  STZ_ENGINE_DIR=<engine> haro stzOrgChartSimulation_defects_narrated.haro
+#
+# Before: the copy of the chart held the records and no graph nodes, so a change_reporting change raised
+# "Cannot add edge: one or both nodes do not exist!", and a change with an unknown :type was skipped
+# without a word. The contract now:
+#   - the copy holds the nodes and the edges of the original too, so all four kinds of change apply;
+#   - a change that cannot apply (unknown type, a missing field, a person or a position that is not in
+#     the chart, a repeated id, a reporting line to itself or in a cycle) is left out and listed in
+#     Results()[:rejected] as [ :index, :change, :reason ]; the others still apply, in order, each judged
+#     against the copy as the earlier ones left it; :applied counts the ones that did;
+#   - the original chart is never touched: its records, its nodes and its edges stay as they were.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func MakeChart
+	oChart = new stzOrgChart("TechCo")
+	oChart.AddExecutiveXT("ceo", "CEO")
+	oChart.AddManagerXT("vp", "VP Sales")
+	oChart.AddManagerXT("vp2", "VP Ops")
+	oChart.ReportsTo("vp", "ceo")
+	oChart.ReportsTo("vp2", "ceo")
+	oChart.AddPersonXT("p1", "Alice")
+	oChart.AssignPerson("p1", "ceo")
+	return oChart
+end
+
+func ChangeOf(tType, tA, tB)
+	if tType = "reassign"
+		return [ [ :type, "reassign" ], [ :person, tA ], [ :newPosition, tB ] ]
+	elseif tType = "remove_position"
+		return [ [ :type, "remove_position" ], [ :position, tA ] ]
+	elseif tType = "add_position"
+		return [ [ :type, "add_position" ], [ :id, tA ], [ :title, tB ] ]
+	elseif tType = "change_reporting"
+		return [ [ :type, "change_reporting" ], [ :subordinate, tA ], [ :supervisor, tB ] ]
+	end
+	return [ [ :type, tType ] ]
+end
+
+# the simulation after one list of changes, over a fresh chart
+func Simulate(vChanges)
+	oS = new stzOrgChartSimulation(MakeChart())
+	oS.ApplyChanges(vChanges)
+	return oS
+end
+
+func ReasonOf(oS, nRow)
+	return oS.Results()[:rejected][nRow][:reason]
+end
+
+func Near(nA, nB)
+	fD = Float(nA) - Float(nB)
+	return (fD < 0.001f) and ((0.0f - fD) < 0.001f)
+end
+
+func ChartFingerprint(oChart)
+	return @@(oChart.Positions()) + "|" + @@(oChart.People()) + "|" + String(Len(oChart.Nodes())) + "|" + String(Len(oChart.Edges())) + "|" + @@(oChart.Edges())
+end
+
+Scenario("the copy holds the nodes and the edges, so change_reporting applies")
+	oChart = MakeChart()
+	oS = new stzOrgChartSimulation(oChart)
+	Then("the copy has the 3 nodes of the original", Len(oS.SimulatedChartQ().Nodes()), 3)
+	Then("...and its 2 edges", Len(oS.SimulatedChartQ().Edges()), 2)
+	tBefore = ChartFingerprint(oChart)
+	oS.ApplyChanges([ ChangeOf("change_reporting", "vp2", "vp") ])
+	xR = oS.Results()
+	Then("one change applied", xR[:applied], 1)
+	Then("none rejected", Len(xR[:rejected]), 0)
+	Then("vp2 now reports to vp: the average span falls from 2 to 1", Near(xR[:after][:spanOfControl], 1), true)
+	Then("the span before is the original's 2", Near(xR[:before][:spanOfControl], 2), true)
+	Then("the copy still has 2 edges, one of them moved", Len(oS.SimulatedChartQ().Edges()), 2)
+	Then("vp2 is under vp in the copy", oS.SimulatedChartQ().DirectReports("vp")[1], "vp2")
+	Then("...and not under ceo", Len(oS.SimulatedChartQ().DirectReports("ceo")), 1)
+	Then("the original chart is untouched: records, nodes, edges", ChartFingerprint(oChart), tBefore)
+	Then("...vp2 still reports to ceo there", Len(oChart.DirectReports("ceo")), 2)
+EndScenario()
+
+Scenario("an unknown or missing type is reported with its place and the reason")
+	oS = Simulate([ ChangeOf("bogus", "", "") ])
+	xR = oS.Results()
+	Then("nothing applied", xR[:applied], 0)
+	Then("one row rejected", Len(xR[:rejected]), 1)
+	Then("its place in the list", xR[:rejected][1][:index], 1)
+	Then("its reason names the type and the cure", ReasonOf(oS, 1), "unknown type 'bogus' (use reassign, remove_position, add_position or change_reporting)")
+	Then("the change is given back as it was", xR[:rejected][1][:change][1][2], "bogus")
+	Then("after equals before: nothing moved", Near(xR[:after][:vacancyRate], xR[:before][:vacancyRate]), true)
+	oS2 = Simulate([ [ [ :person, "p1" ] ] ])
+	Then("a change with no :type", ReasonOf(oS2, 1), "a change is a hash list with a :type")
+	oS3 = Simulate([ "not a change" ])
+	Then("an element that is not a hash list", ReasonOf(oS3, 1), "a change is a hash list with a :type")
+	oS4 = Simulate([ [ [ :type, "Add_Position" ], [ :id, "n9" ], [ :title, "Late" ] ] ])
+	Then("the type is read in any case: Add_Position applies", oS4.Results()[:applied], 1)
+EndScenario()
+
+Scenario("a change that names something absent, or lacks a field, is reported")
+	Then("reassign an unknown person", ReasonOf(Simulate([ ChangeOf("reassign", "nobody", "vp") ]), 1), "the person 'nobody' is not in the chart")
+	Then("reassign to an unknown position", ReasonOf(Simulate([ ChangeOf("reassign", "p1", "zz") ]), 1), "the position 'zz' is not in the chart")
+	Then("reassign with a field missing", ReasonOf(Simulate([ ChangeOf("reassign", "p1", "") ]), 1), "reassign needs :person and :newPosition")
+	Then("remove an unknown position", ReasonOf(Simulate([ ChangeOf("remove_position", "zz", "") ]), 1), "the position 'zz' is not in the chart")
+	Then("remove with no position", ReasonOf(Simulate([ ChangeOf("remove_position", "", "") ]), 1), "remove_position needs :position")
+	Then("add a repeated id", ReasonOf(Simulate([ ChangeOf("add_position", "vp", "Again") ]), 1), "the position 'vp' is already in the chart")
+	Then("add with no title", ReasonOf(Simulate([ ChangeOf("add_position", "n1", "") ]), 1), "add_position needs :id and :title")
+	Then("change_reporting to an unknown supervisor", ReasonOf(Simulate([ ChangeOf("change_reporting", "vp", "zz") ]), 1), "the position 'zz' is not in the chart")
+	Then("change_reporting of an unknown subordinate", ReasonOf(Simulate([ ChangeOf("change_reporting", "zz", "vp") ]), 1), "the position 'zz' is not in the chart")
+	Then("a position reporting to itself", ReasonOf(Simulate([ ChangeOf("change_reporting", "vp", "vp") ]), 1), "a position cannot report to itself")
+	Then("a cycle: the ceo under a vp that reports to the ceo", ReasonOf(Simulate([ ChangeOf("change_reporting", "ceo", "vp") ]), 1),
+		"'vp' already reports, directly or not, to 'ceo': a cycle")
+	Then("a UTF-8 id that is absent is named exactly", ReasonOf(Simulate([ ChangeOf("remove_position", "directrice-générale", "") ]), 1), "the position 'directrice-générale' is not in the chart")
+EndScenario()
+
+Scenario("a list mixes applied and rejected changes: order, indexes, counts")
+	oS = Simulate([ ChangeOf("add_position", "n1", "New"), ChangeOf("bogus", "", ""), ChangeOf("reassign", "p1", "n1"),
+	                ChangeOf("remove_position", "zz", ""), ChangeOf("remove_position", "vp2", "") ])
+	xR = oS.Results()
+	Then("three applied", xR[:applied], 3)
+	Then("two rejected", Len(xR[:rejected]), 2)
+	Then("the first rejected is change 2", xR[:rejected][1][:index], 2)
+	Then("the second is change 4", xR[:rejected][2][:index], 4)
+	Then("every change is still in :changes", Len(xR[:changes]), 5)
+	Then("a later change sees an earlier one: p1 now sits in the position n1 added before", oS.SimulatedChartQ().Person("p1")[:position], "n1")
+	Then("vp2 was removed from the copy", Len(oS.SimulatedChartQ().Position("vp2")), 0)
+	Then("the positions: ceo, vp, n1", Len(oS.SimulatedChartQ().Positions()), 3)
+EndScenario()
+
+Scenario("the original is never touched, whatever is applied or rejected")
+	oChart = MakeChart()
+	tBefore = ChartFingerprint(oChart)
+	oS = new stzOrgChartSimulation(oChart)
+	oS.ApplyChanges([ ChangeOf("add_position", "n1", "New"), ChangeOf("reassign", "p1", "vp"), ChangeOf("remove_position", "vp2", ""),
+	                  ChangeOf("change_reporting", "vp", "n1"), ChangeOf("bogus", "", ""), ChangeOf("change_reporting", "ceo", "vp") ])
+	Then("the original's fingerprint is the same", ChartFingerprint(oChart), tBefore)
+	Then("p1 still sits at the ceo in the original", oChart.Person("p1")[:position], "ceo")
+	Then("the vacancy of the original is unchanged", Near(oS.Results()[:before][:vacancyRate], 66.667), true)
+EndScenario()
+
+Scenario("the neighbours: an empty list, no call yet, and a value that is not a list")
+	oS = new stzOrgChartSimulation(MakeChart())
+	Then("before ApplyChanges Results is empty", Len(oS.Results()), 0)
+	oS.ApplyChanges([ ])
+	Then("an empty list applies nothing and rejects nothing", (oS.Results()[:applied] = 0) and (Len(oS.Results()[:rejected]) = 0), true)
+	Then("after equals before", Near(oS.Results()[:after][:spanOfControl], oS.Results()[:before][:spanOfControl]), true)
+	tE = ""
+	try
+		oS.ApplyChanges("add it")
+	catch
+		tE = cCatchError
+	end
+	Then("a text instead of a list raises a named error", StzFindFirst("stzOrgChartSimulation.ApplyChanges: the changes must be a list", tE) > 0, true)
+	oS5 = Simulate([ ChangeOf("add_position", "n1", "New") ])
+	Then("add_position's vacancy: 3 vacant of 4 positions", Near(oS5.Results()[:after][:vacancyRate], 75), true)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

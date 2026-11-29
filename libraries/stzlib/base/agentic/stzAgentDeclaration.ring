@@ -1,6 +1,6 @@
 #=====================================================================#
 #  STZAGENTDECLARATION -- AN AGENT IS A FILE                          #
-#  the .pia format, and the court that judges it at LOAD               #
+#  the .zpia format, and the court that judges it at LOAD               #
 #=====================================================================#
 /*
 	An agent is CREATED DECLARATIVELY, DROPPED IN A FOLDER, AND RUNS IN
@@ -9,7 +9,7 @@
 	and stzAgentHost are the runtime, unchanged. NO NEW AGENT RUNTIME
 	LIVES HERE -- this is a front-end onto classes that already work.
 
-	A .pia file, whole:
+	A .zpia file, whole:
 
 		pia: 2
 		name: kitchen-bot
@@ -265,7 +265,7 @@ func StzAgentDeclarationFromFileQ(pcPath)
 #  THE DECLARATION                                                     #
 #---------------------------------------------------------------------#
 
-# Reads and judges a .pia agent file at load, then builds the runnable agent it declares if, and only if, no rule is broken.
+# Reads and judges a .zpia agent file at load, then builds the runnable agent it declares if, and only if, no rule is broken.
 #
 # An agent is a file: name, kind (pi acts, llm proposes), a coverage sentence, a reversibility
 # class, a schedule, optional seed facts, governance, skills in a small closed vocabulary (always,
@@ -278,7 +278,7 @@ func StzAgentDeclarationFromFileQ(pcPath)
 #              "coverage: watches stock" + char(10) + "reversibility: compensable" + char(10) +
 #              "schedule:" + char(10) + "  timer: 20" + char(10) + "skills:" + char(10) + "  - name:
 #              restock" + char(10) + "    does: learn stock level ordered" o1 = new
-#              stzAgentDeclaration(c, "kitchen.pia")
+#              stzAgentDeclaration(c, "kitchen.zpia")
 #   example    ? o1.IsValid()
 #              #--> 1
 #              ? o1.Name_()
@@ -309,7 +309,7 @@ class stzAgentDeclaration from stzObject
 	@aSkills = []              # [ :name, :when, :does, :verify, :effect ]
 	@aProposes = []
 
-	# Reads and judges the text of a .pia agent declaration at once, keeping the findings of every rule it breaks.
+	# Reads and judges the text of a .zpia agent declaration at once, keeping the findings of every rule it breaks.
 	#
 	#   pcText     the declaration text, such as "pia: 2" followed by name, kind, coverage and the
 	#              rest

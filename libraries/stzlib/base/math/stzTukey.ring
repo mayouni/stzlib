@@ -881,8 +881,9 @@ class stzTukeyFit from stzObject
 #
 # The line is R's line(): the points are split into three groups by x, the slope comes from the
 # medians of the outer groups, and passes over the residuals refine it. Call Fit first; Slope,
-# Intercept, Iterations and Residuals raise an error until then. Fit(n) matches R's iter = n + 1.
-# Known defect: points that all share one x give slope 0 and intercept 0 without an error.
+# Intercept, Iterations and Residuals raise an error until then. Fit(n) makes n passes after the
+# first fit, so it matches R's iter = n + 1. Points whose outer groups share one x have no slope
+# and Fit refuses them by name.
 #
 #   receiver   o1 = new stzTukeyLine([ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ], [ 2.1, 3.9, 6.2,
 #              7.8, 10.1, 12.2, 13.8, 16.1, 18.0, 19.9, 22.2, 24.1 ]); o1.Fit(0)
@@ -915,18 +916,25 @@ class stzTukeyLine from stzObject
 
 	# Fits Tukey's three-group line, then improves it with passes over the residuals, as R's line does.
 	#
-	#   pnIterations   the number of passes over the residuals after the first fit
+	#   pnIterations   the number of passes over the residuals after the first fit; a negative
+	#                  number or a text counts as 5, and more than 50 counts as 50; the fitting
+	#                  stops early when a pass corrects nothing, and Iterations says how many ran
 	#   returns        the line itself, so calls chain
 	#   note           on x 1 to 12 with y near twice x it gives slope 2.0056 and intercept 0.0444
-	#                  after 5 passes, and one wild y barely moves it
-	#   warning        Fit(0) equals R's line with iter 1 and Fit(1) equals iter 2, so the count
-	#                  here is one less than R's; points that all share one x give slope 0 and
-	#                  intercept 0 with no error, which is a defect
+	#                  after 5 passes, and one wild y barely moves it. The count is the passes
+	#                  AFTER the first fit: Fit(0) is R's line with iter = 1, Fit(1) is iter = 2,
+	#                  so R's iter is the count plus one. The three groups are cut by rank, a third
+	#                  of the points each, which is R's cut when the number of points is a multiple
+	#                  of 3
+	#   warning        an x or a y that is not a number raises an error, and so do points whose
+	#                  lowest third and highest third have the same median x, such as points that
+	#                  all share one x, since their slope is undefined
 	#   see            Slope, Intercept, Residuals
 	#@ aka  Tukey's three-group line, with pnIterations passes over the residuals
 	def Fit(pnIterations)
 		_n_ = pnIterations
 		if NOT isNumber(_n_) or _n_ < 0  _n_ = 5  ok
+		This._RequireSlope()
 		_a_ = StzEngineTukeyLine(@aX, @aY, _n_)
 		if NOT isList(_a_) or ring_len(_a_) < 3
 			stzraise("stzTukeyLine.Fit: the engine refused the points (fewer than three, or the outer groups share an x).")
@@ -939,6 +947,31 @@ class stzTukeyLine from stzObject
 
 		def FitQ(pnIterations)
 			return This.Fit(pnIterations)
+
+	def _RequireSlope()
+		_nN_ = ring_len(@aX)
+		for _i_ = 1 to _nN_
+			if NOT isNumber(@aX[_i_]) or NOT isNumber(@aY[_i_])
+				stzraise("stzTukeyLine.Fit: every x and every y must be a number (point " + _i_ + " is not).")
+			ok
+		next
+		_aS_ = sort(@aX)
+		_nG_ = floor(_nN_ / 3)
+		_aL_ = []
+		_aR_ = []
+		for _i_ = 1 to _nG_
+			_aL_ + _aS_[_i_]
+			_aR_ + _aS_[_nN_ - _nG_ + _i_]
+		next
+		_nXL_ = StzEngineStatsMedian(StzEngineStatsCreate(_aL_))
+		_nXR_ = StzEngineStatsMedian(StzEngineStatsCreate(_aR_))
+		if _nXL_ = _nXR_
+			if _aS_[1] = _aS_[_nN_]
+				stzraise("stzTukeyLine.Fit: every x is the same (" + _aS_[1] + "), so the slope is undefined.")
+			ok
+			stzraise("stzTukeyLine.Fit: the lowest third and the highest third of the points have the same median x (" +
+				_nXL_ + "), so the slope is undefined.")
+		ok
 
 	def _RequireFitted(pcWhat)
 		if NOT @bFitted

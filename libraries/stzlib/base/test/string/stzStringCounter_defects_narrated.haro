@@ -1,0 +1,112 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzStringCounter.CountBetween / CountBetweenCS -- HR2 row 1 (DEFECTS.md).
+#
+# Both methods called StringNumberOfOccurrenceCS, a function that does not exist, so they raised R3 for
+# every input. They now cut the section between two positions with stzString.Section and count the
+# fragment in it as Count does: non-overlapping, case-sensitive by default. A position outside the text
+# or a value of the wrong type raises a NAMED error, never R3.
+#
+# Run from base/test/string on haro.exe with STZ_ENGINE_DIR set.
+
+func CbRaised(tCode)
+	try
+		Eval("return " + tCode)
+	catch e
+		return String(e)
+	end
+	return "no error"
+end
+
+$oCbBanana = new stzStringCounter("Banana banana")
+$oCbXyz = new stzStringCounter("xyzxyz")
+$oCbHeb = new stzStringCounter("שלום עולם abc")
+$oCbEmoji = new stzStringCounter("a😀b😀😀")
+$oCbRuns = new stzStringCounter("aaaa")
+$oCbEmpty = new stzStringCounter("")
+
+Scenario("1. the reported inputs no longer raise R3")
+	Given("Banana banana and xyzxyz")
+	Then("an in the first 6 characters of Banana banana", $oCbBanana.CountBetween("an", 1, 6), 2)
+	Then("xy in all of xyzxyz", $oCbXyz.CountBetween("xy", 1, 6), 2)
+	Then("the flagged form answers the same", $oCbBanana.CountBetweenCS("an", 1, 6, 1), 2)
+EndScenario()
+
+Scenario("2. the section decides what is counted")
+	Then("the last 7 characters of Banana banana", $oCbBanana.CountBetween("an", 7, 13), 2)
+	Then("all of it equals Count", $oCbBanana.CountBetween("an", 1, 13), $oCbBanana.Count("an"))
+	Then("all of it is 4", $oCbBanana.CountBetween("an", 1, 13), 4)
+	Then("Ban holds one an", $oCbBanana.CountBetween("an", 1, 3), 1)
+	Then("Ba holds none", $oCbBanana.CountBetween("an", 1, 2), 0)
+	Then("na holds none: the section is cut before counting", $oCbBanana.CountBetween("an", 3, 4), 0)
+	Then("a section of one character", $oCbBanana.CountBetween("a", 2, 2), 1)
+	Then("n2 before n1 reads the same section", $oCbBanana.CountBetween("an", 6, 1), 2)
+	Then("xyzxyz from position 2", $oCbXyz.CountBetween("xy", 2, 6), 1)
+	Then("xyzxyz the last three", $oCbXyz.CountBetween("xy", 4, 6), 1)
+	Then("xyzxyz the middle two", $oCbXyz.CountBetween("xy", 3, 4), 0)
+EndScenario()
+
+Scenario("3. occurrences never overlap, as in Count")
+	Then("aa in aaaa", $oCbRuns.CountBetween("aa", 1, 4), 2)
+	Then("aa in the first three of aaaa", $oCbRuns.CountBetween("aa", 1, 3), 1)
+	Then("it agrees with Count", $oCbRuns.Count("aa"), 2)
+EndScenario()
+
+Scenario("4. the case flag")
+	Then("AN is not an by default", $oCbBanana.CountBetween("AN", 1, 13), 0)
+	Then("the flag 0 ignores case", $oCbBanana.CountBetweenCS("AN", 1, 13, 0), 4)
+	Then("the flag 0 in a section", $oCbBanana.CountBetweenCS("AN", 1, 6, 0), 2)
+	Then("the flag 1 respects it", $oCbBanana.CountBetweenCS("AN", 1, 13, 1), 0)
+	Then("the flag 1 with the right case", $oCbBanana.CountBetweenCS("an", 1, 13, 1), 4)
+	Then("B is found with the flag 0 as b", $oCbBanana.CountBetweenCS("b", 1, 6, 0), 1)
+	Then("B alone is case-sensitive: one B", $oCbBanana.CountBetween("B", 1, 13), 1)
+EndScenario()
+
+Scenario("5. Hebrew, emoji and positions that count characters")
+	Then("lamed in the whole Hebrew text", $oCbHeb.CountBetween("ל", 1, 13), 2)
+	Then("lamed from position 3", $oCbHeb.CountBetween("ל", 3, 13), 1)
+	Then("lamed in the first word", $oCbHeb.CountBetween("ל", 1, 4), 1)
+	Then("the Hebrew text has 13 characters", $oCbHeb.NumberOfChars(), 13)
+	Then("emoji: three in all", $oCbEmoji.CountBetween("😀", 1, 5), 3)
+	Then("emoji: two from position 3", $oCbEmoji.CountBetween("😀", 3, 5), 2)
+	Then("emoji: none in a", $oCbEmoji.CountBetween("😀", 1, 1), 0)
+	Then("the emoji text has 5 characters, not bytes", $oCbEmoji.NumberOfChars(), 5)
+EndScenario()
+
+Scenario("6. absent and empty fragments count nothing")
+	Then("a fragment that is absent", $oCbBanana.CountBetween("zz", 1, 13), 0)
+	Then("an empty fragment", $oCbBanana.CountBetween("", 1, 13), 0)
+	Then("an empty fragment with the flag 0", $oCbBanana.CountBetweenCS("", 1, 13, 0), 0)
+EndScenario()
+
+Scenario("7. a bad position or type refuses by name")
+	tOut = CbRaised('$oCbBanana.CountBetween("an", 0, 3)')
+	Then("position 0 is refused as out of range", StzFindFirst("Indexes out of range", tOut) > 0, true)
+	tOut = CbRaised('$oCbBanana.CountBetween("an", 1, 99)')
+	Then("a position past the end is refused as out of range", StzFindFirst("Indexes out of range", tOut) > 0, true)
+	tOut = CbRaised('$oCbBanana.CountBetween("an", -3, -1)')
+	Then("negative positions are refused as out of range", StzFindFirst("Indexes out of range", tOut) > 0, true)
+	tOut = CbRaised('$oCbEmpty.CountBetween("an", 1, 3)')
+	Then("an empty text has no section to count in", StzFindFirst("Indexes out of range", tOut) > 0, true)
+	tOut = CbRaised('$oCbBanana.CountBetween("an", "x", 3)')
+	Then("a position that is not a number is refused by name", StzFindFirst("Incorrect param type", tOut) > 0, true)
+	tOut = CbRaised('$oCbBanana.CountBetween(5, 1, 3)')
+	Then("a fragment that is not text is refused by name", StzFindFirst("Incorrect param type", tOut) > 0, true)
+	Then("no refusal says R3", StzFindFirst("R3", tOut), 0)
+EndScenario()
+
+Scenario("8. the neighbours and the text are unchanged")
+	Then("Count an", $oCbBanana.Count("an"), 4)
+	Then("CountOverlapping ana", $oCbBanana.CountOverlapping("ana"), 4)
+	Then("CountAnyChar of a and n", $oCbBanana.CountAnyChar("an"), 10)
+	Then("CountBetweenMarkers is another method and still counts pairs",
+		(new stzStringCounter("a(b) c(d) (e")).CountBetweenMarkers("(", ")"), 2)
+	Then("the text is untouched", $oCbBanana.Content(), "Banana banana")
+	Given("a counter built over a stzString object")
+	oCbOver = new stzStringCounter(new stzString("Banana banana"))
+	Then("the section is counted there too", oCbOver.CountBetween("an", 1, 6), 2)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

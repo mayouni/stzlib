@@ -21,7 +21,7 @@ $nFail = 0
 Scenario("1. seed facts are the declaration's")
 oPi = StzAgentDeclarationQ(PiText()).ToAgent()
 Then("a seed fact from text", SourceOf(oPi, "stock", "level", "low"), "declared:(text)")
-tFile = "../agentic/agents/kitchen-bot.pia"
+tFile = "../agentic/agents/kitchen-bot.zpia"
 oPiF = StzAgentDeclarationFromFileQ(tFile).ToAgent()
 Then("a seed fact from a file names the file", SourceOf(oPiF, "stock", "level", "low"), "declared:" + tFile)
 
