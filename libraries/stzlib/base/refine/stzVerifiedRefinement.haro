@@ -88,30 +88,54 @@ class stzVerifiedRefinement from stzObject
 		StzRefineEnsureHaroFace()
 	end
 
-	# the refinable code as it stands
+	# Returns the refinable object under verification, in its present state.
+	#
+	#   returns    the stzRefinableCode this verifier wraps
 	def Code
 		return @oCode
 	end
+	# Returns the reason the latest proposal was admitted or refused.
+	#
+	#   returns    the reason as text, empty before any proposal
 	def Why
 		return @tWhy
 	end
+	# Returns how many times the tours have been run since this verifier was built.
+	#
+	#   returns    a whole number
 	def Walks
 		return @nWalks
 	end
+	# Sets the number each tour starts from, so a run can be repeated, and returns this verifier.
+	#
+	#   nSeed      the starting number handed to every tour (5 until set)
+	#   returns    this verifier
 	def Seed(nSeed)
 		@nSeed = nSeed
 		return this
 	end
+	# Sets how long one tour may run before it is stopped, and returns this verifier.
+	#
+	#   nMs        the limit in milliseconds (60000 until set)
+	#   returns    this verifier
 	def Timeout(nMs)
 		@nTimeout = nMs
 		return this
 	end
+	# Sets the file name the changed program is installed under beside each tour, and returns this verifier.
+	#
+	#   tName      the file name a tour loads the program from (_subject.haro until set)
+	#   returns    this verifier
 	def SubjectAs(tName)
 		@tSubjectAs = "" + tName
 		return this
 	end
 
-	# a tour that walks only for a change reaching one of these points
+	# Limits a tour to the changes that reach one of the given points, and returns this verifier.
+	#
+	#   tTour      the tour file, added to the list when it is not there yet
+	#   vPoints    the point names the tour is run for, matched without regard to case
+	#   returns    this verifier
 	def WalkFor(tTour, vPoints)
 		vP = []
 		for nI = 1 to Len(vPoints)
@@ -130,8 +154,11 @@ class stzVerifiedRefinement from stzObject
 		return this
 	end
 
-	# the tours a change to a point walks: those declared for every point, and those declared for the point or for a
-	# point its cascade names
+	# Returns the tours that apply to a change at one point, those reaching it through its cascade included.
+	#
+	#   tPoint     the point being changed
+	#   returns    the tour names: every tour declared for no point, and every tour declared for this point or
+	#              for a point its cascade names
 	def ToursFor(tPoint)
 		vNear = [ StzLower("" + tPoint) ]
 		vC = @oCode.Cascade(tPoint)
@@ -162,7 +189,11 @@ class stzVerifiedRefinement from stzObject
 		return vOut
 	end
 
-	# a point's risk tier, as the floor reads it (0 when none is declared)
+	# Records how risky a change to a point is, which the evidence floor reads, and returns this verifier.
+	#
+	#   tPoint     the point, matched without regard to case
+	#   nTier      the risk level, a whole number; a level at or above the policy's limit needs every claim kept
+	#   returns    this verifier
 	def Tier(tPoint, nTier)
 		tP = StzLower("" + tPoint)
 		for nI = 1 to Len(@vTiers)
@@ -174,6 +205,10 @@ class stzVerifiedRefinement from stzObject
 		@vTiers + [ tP, nTier ]
 		return this
 	end
+	# Returns the risk level recorded for a point, or 0 when none was declared.
+	#
+	#   tPoint     the point, matched without regard to case
+	#   returns    a whole number
 	def TierOf(tPoint)
 		tP = StzLower("" + tPoint)
 		for nI = 1 to Len(@vTiers)
@@ -184,25 +219,44 @@ class stzVerifiedRefinement from stzObject
 		return 0
 	end
 
-	# the floor's policy, a refinable code; a change to it goes through its own gate, a trust floor of :trusted on both
+	# Returns the floor's policy, a refinable object whose own changes need a trusted posture.
+	#
+	#   returns    the stzRefinableCode that holds the two knobs of the floor
 	def Policy
 		return @oPolicy
 	end
+	# Proposes a new value for one of the floor's two knobs under a posture, and returns the gate's answer.
+	#
+	#   tName      the knob: llm_kept_from_tier or trusted_unjudged
+	#   xValue     the value proposed
+	#   tPosture   who proposes it: trusted, llm, sandboxed or external; below trusted the gate refuses
+	#   returns    the answer of the policy's own gate, [ :admitted, :why ]
 	def RefinePolicy(tName, xValue, tPosture)
 		@oPolicy.As(tPosture)
 		return @oPolicy.Refine(tName).To(xValue)
 	end
 
+	# Sets who makes the next proposal, and returns this verifier.
+	#
+	#   tPosture   trusted, llm, sandboxed or external, matched without regard to case; trusted after each proposal
+	#   returns    this verifier
 	def As(tPosture)
 		@tPendingPosture = StzLower("" + tPosture)
 		return this
 	end
+	# Selects the point the next proposal will change, and returns this verifier.
+	#
+	#   tName      the point's name
+	#   returns    this verifier; the value is given next with To
 	def Refine(tName)
 		@tPending = "" + tName
 		return this
 	end
 
-	# The proposal through the five stages of the gate, then through the evidence: [ :admitted, :why, :evidence ].
+	# Runs a proposal through the gate's five stages and then the evidence floor, keeping or reverting it.
+	#
+	#   xValue     the value proposed for the point named by Refine
+	#   returns    [ :admitted, :why, :evidence ]; a refusal at the evidence stage reverts the change and says why
 	def To(xValue)
 		tName = @tPending
 		@tPending = ""
@@ -236,15 +290,22 @@ class stzVerifiedRefinement from stzObject
 		return [ [:admitted, 1], [:why, @tWhy], [:evidence, vE] ]
 	end
 
-	# the evidence of every admitted step, in order: what verified it, and the seed and logbook to walk it again
+	# Returns the evidence of every admitted step, in order, with what is needed to run it again.
+	#
+	#   returns    one row per step: the tours run, the claims by state, the seed and the logbook file
 	def Timeline
 		return @vEvidence
 	end
+	# Returns the findings recorded for the latest proposal, kept or refused.
+	#
+	#   returns    the row of the latest proposal, empty before any
 	def LastEvidence
 		return @vLast
 	end
 
-	# undoes the last admitted step and its evidence
+	# Undoes the last admitted step together with its evidence, and returns this verifier.
+	#
+	#   note       does nothing when no step can be undone
 	def Revert
 		if @oCode.CanRevert() = 1
 			@oCode.Revert()
