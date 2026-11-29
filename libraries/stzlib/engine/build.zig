@@ -876,7 +876,12 @@ fn discoverRingDir(b: *std.Build) ?[]const u8 {
     }
     if (findRingViaPath(b)) |d| return d;
     if (scanRootsForRing(b)) |d| return d;
-    return null;
+    // The older runtime is retired and its install removed from this machine (PRINCIPAL-NORING-01, 2026-11-29). With none
+    // found, the build goes on: every step that links nothing of it (the Testoor runner, the tests of the Zig modules)
+    // builds, and a library that would link it fails at its own link, by its name. Haro's engine is built by Haro's
+    // engine/build_engine.py, which searches for no installation at all.
+    std.debug.print("[softanza] no installation of the older runtime found: building the steps that need none\n", .{});
+    return "_no_older_runtime";
 }
 
 // Read RING_VERSION_MINOR from <ring_dir>/language/include/state.h so the
