@@ -13,193 +13,193 @@
 #--------------------------------------------------------------#
 
 
-  /////////////////////
- ///   FUNCTIONS   ///
-/////////////////////
+  #///////////////////
+ #/   FUNCTIONS   ///
+#///////////////////
 
-func StzStringCharListQ(p)
-	return new stzStringCharList(p)
-
-func StzAreChars(pacChars)
-	if CheckingParams()
-		if NOT isList(pacChars)
+func StzStringCharListQ(pxP)
+	return new stzStringCharList(pxP)
+end
+func StzAreChars(pxChars)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pxChars)
 			StzRaise("Incorrect param type! pacChars must be a list.")
-		ok
-	ok
+		end
+	end
 
-	_nLen_ = len(pacChars)
-	for i = 1 to _nLen_
-		if NOT ( isString(pacChars[i]) and @IsChar(pacChars[i]) )
-			return 0
-		ok
-	next
-	return 1
-
-	func AreChars(pacChars)
-		return StzAreChars(pacChars)
-
-	func @AreChars(pacChars)
-		return StzAreChars(pacChars)
-
-func StzAreBothChars(p1, p2)
-	return StzAreChars([ p1, p2 ])
-
-	func AreBothChars(p1, p2)
-		return StzAreBothChars(p1, p2)
-
-	func BothAreChars(p1, p2)
-		return StzAreBothChars(p1, p2)
-
-	func @AreBothChars(p1, p2)
-		return StzAreBothChars(p1, p2)
-
-	func @BothAreChars(p1, p2)
-		return StzAreBothChars(p1, p2)
-
-func StzAreLetters(pacLetters)
-	if CheckingParams()
-		if NOT isList(pacLetters)
+	nLen = Len(pxChars)
+	for i = 1 to nLen
+		if not ( IsString(pxChars[i]) and @IsChar(pxChars[i]) )
+			return false
+		end
+	end
+	return true
+end
+	func AreChars(pvtChars)
+		return StzAreChars(pvtChars)
+	end
+	func @AreChars(pvtChars)
+		return StzAreChars(pvtChars)
+	end
+func StzAreBothChars(pxP1, pxP2)
+	return StzAreChars([ pxP1, pxP2 ])
+end
+	func AreBothChars(pxP1, pxP2)
+		return StzAreBothChars(pxP1, pxP2)
+	end
+	func BothAreChars(pxP1, pxP2)
+		return StzAreBothChars(pxP1, pxP2)
+	end
+	func @AreBothChars(pxP1, pxP2)
+		return StzAreBothChars(pxP1, pxP2)
+	end
+	func @BothAreChars(pxP1, pxP2)
+		return StzAreBothChars(pxP1, pxP2)
+	end
+func StzAreLetters(pxLetters)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pxLetters)
 			StzRaise("Incorrect param type! pacLetters must be a list.")
-		ok
-	ok
+		end
+	end
 
-	_nLen_ = len(pacLetters)
-	for i = 1 to _nLen_
-		if NOT ( isString(pacLetters[i]) and @IsLetter(pacLetters[i]) )
-			return 0
-		ok
-	next
-	return 1
+	nLen = Len(pxLetters)
+	for i = 1 to nLen
+		if not ( IsString(pxLetters[i]) and @IsLetter(pxLetters[i]) )
+			return false
+		end
+	end
+	return true
+end
+	func AreLetters(pvtLetters)
+		return StzAreLetters(pvtLetters)
+	end
+	func @AreLetters(pvtLetters)
+		return StzAreLetters(pvtLetters)
+	end
+func StzAreBothLetters(pxP1, pxP2)
+	return StzAreLetters([ pxP1, pxP2 ])
+end
+	func AreBothLetters(pxP1, pxP2)
+		return StzAreBothLetters(pxP1, pxP2)
+	end
+	func BothAreLetters(pxP1, pxP2)
+		return StzAreBothLetters(pxP1, pxP2)
+	end
+	func @AreBothLetters(pxP1, pxP2)
+		return StzAreBothLetters(pxP1, pxP2)
+	end
+	func @BothAreLetters(pxP1, pxP2)
+		return StzAreBothLetters(pxP1, pxP2)
+	end
+func StzCharsBetween(pxC1, pxC2)
+	if StzIsTrue(CheckingParams())
+		if IsList(pxC2) and Len(pxC2) = 2 and IsString(pxC2[1]) and pxC2[1] = "and"
+			pxC2 = pxC2[2]
+		end
 
-	func AreLetters(pacLetters)
-		return StzAreLetters(pacLetters)
-
-	func @AreLetters(pacLetters)
-		return StzAreLetters(pacLetters)
-
-func StzAreBothLetters(p1, p2)
-	return StzAreLetters([ p1, p2 ])
-
-	func AreBothLetters(p1, p2)
-		return StzAreBothLetters(p1, p2)
-
-	func BothAreLetters(p1, p2)
-		return StzAreBothLetters(p1, p2)
-
-	func @AreBothLetters(p1, p2)
-		return StzAreBothLetters(p1, p2)
-
-	func @BothAreLetters(p1, p2)
-		return StzAreBothLetters(p1, p2)
-
-func StzCharsBetween(c1, _c2_)
-	if CheckingParams()
-		if isList(_c2_) and len(_c2_) = 2 and isString(_c2_[1]) and _c2_[1] = "and"
-			_c2_ = _c2_[2]
-		ok
-
-		if NOT @BothAreChars(c1, _c2_)
+		if not @BothAreChars(pxC1, pxC2)
 			StzRaise("Incorrect param type!")
-		ok
-	ok
+		end
+	end
 
-	_nUnicode1_ = Unicode(c1)
-	_nUnicode2_ = Unicode(_c2_)
+	nUnicode1 = Unicode(pxC1)
+	nUnicode2 = Unicode(pxC2)
 
-	_nStep_ = 1
-	if _nUnicode1_ > _nUnicode2_
-		_nStep_ = -1
-	ok
+	nStep = 1
+	if nUnicode1 > nUnicode2
+		nStep = -1
+	end
 
-	_acResult_ = []
-	for i = _nUnicode1_ to _nUnicode2_ step _nStep_
-		_acResult_ + StzCharQ(i).Content()
-	next
+	vtResult = []
+	for i = nUnicode1 to nUnicode2 step nStep
+		vtResult + StzCharQ(i).Content()
+	end
 
-	return _acResult_
-
-	func CharsBetween(c1, _c2_)
-		return StzCharsBetween(c1, _c2_)
-
-func StzNumberOfCharsBetween(c1, _c2_)
-	if CheckingParams()
-		if NOT @BothAreChars(c1, _c2_)
+	return vtResult
+end
+	func CharsBetween(pxC1, pxC2)
+		return StzCharsBetween(pxC1, pxC2)
+	end
+func StzNumberOfCharsBetween(pxC1, pxC2)
+	if StzIsTrue(CheckingParams())
+		if not @BothAreChars(pxC1, pxC2)
 			StzRaise("Incorrect param type!")
-		ok
-	ok
+		end
+	end
 
-	_nUnicode1_ = Unicode(c1)
-	_nUnicode2_ = Unicode(_c2_)
+	nUnicode1 = Unicode(pxC1)
+	nUnicode2 = Unicode(pxC2)
 
-	return Abs(_nUnicode2_ - _nUnicode1_) + 1
+	return Abs(nUnicode2 - nUnicode1) + 1
+end
+	func NumberOfCharsBetween(pxC1, pxC2)
+		return StzNumberOfCharsBetween(pxC1, pxC2)
+	end
+func StzCharsToUnicodes(pvList)
+	return StzStringCharListQ(pvList).Unicodes()
+end
+	func CharsToUnicodes(pvList)
+		return StzCharsToUnicodes(pvList)
+	end
 
-	func NumberOfCharsBetween(c1, _c2_)
-		return StzNumberOfCharsBetween(c1, _c2_)
+func CharsNames(pxChars)
+	viUnicodes = Unicodes(pxChars)
+	nLen = Len(viUnicodes)
+	vtResult = []
 
-func StzCharsToUnicodes(paList)
-	return StzStringCharListQ(paList).Unicodes()
+	for i = 1 to nLen
+		vtResult + CharName(viUnicodes[i])
+	end
 
-	func CharsToUnicodes(paList)
-		return StzCharsToUnicodes(paList)
+	return vtResult
+end
+	func @CharsNames(pxChars)
+		return CharsNames(pxChars)
+	end
+	func StzCharsNames(pxChars)
+		return CharsNames(pxChars)
+	end
+	func @StzCharsNames(pxChars)
+		return CharsNames(pxChars)
+	end
+func StzListOfChars(pxList)
+	if StzIsTrue(@IsListOfChars(pxList))
+		return pxList
+	end
+end
+	func ListOfChars(pvList)
+		return StzListOfChars(pvList)
+	end
+func StzListOfCharsQ(pvList)
+	return new stzStringCharList(pvList)
+end
+	func ListOfCharsQ(pvList)
+		return StzListOfCharsQ(pvList)
+	end
+func StzListOfLetters(pxList)
+	if StzIsTrue(@IsListOfLetters(pxList))
+		return StzStringCharListQ(pxList).Uppercased()
+	end
+end
+	func ListOfLetters(pvList)
+		return StzListOfLetters(pvList)
+	end
+	func UnicodesNames(pxUnicodes)
+		nLen = Len(pxUnicodes)
+		vResult = []
+		for i = 1 to nLen
+			vResult + StzCharNameByUnicode(pxUnicodes[i])
+		end
+		return vResult
+	end
 
-
-func CharsNames(acChars)
-	_anUnicodes_ = Unicodes(acChars)
-	_nLen_ = len(_anUnicodes_)
-	_acResult_ = []
-
-	for i = 1 to _nLen_
-		_acResult_ + CharName(_anUnicodes_[i])
-	next
-
-	return _acResult_
-
-	func @CharsNames(acChars)
-		return CharsNames(acChars)
-
-	func StzCharsNames(acChars)
-		return CharsNames(acChars)
-
-	func @StzCharsNames(acChars)
-		return CharsNames(acChars)
-
-func StzListOfChars(paList)
-	if @IsListOfChars(paList)
-		return paList
-	ok
-
-	func ListOfChars(paList)
-		return StzListOfChars(paList)
-
-func StzListOfCharsQ(paList)
-	return new stzStringCharList(paList)
-
-	func ListOfCharsQ(paList)
-		return StzListOfCharsQ(paList)
-
-func StzListOfLetters(paList)
-	if @IsListOfLetters(paList)
-		return StzStringCharListQ(paList).Uppercased()
-	ok
-
-	func ListOfLetters(paList)
-		return StzListOfLetters(paList)
-
-	func UnicodesNames(anUnicodes)
-		_nLen_ = len(anUnicodes)
-		_aResult_ = []
-		for _i_ = 1 to _nLen_
-			_aResult_ + StzCharNameByUnicode(anUnicodes[_i_])
-		next
-		return _aResult_
-
-
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
 class stzListOfChars from stzStringCharList
-
+end
 # Holds a text as a list of single characters, so that each character can be sorted, reversed, looked up or named on its own.
 #
 # Build it with a text, with a list of single characters or with a list of Unicode code points; the
@@ -225,7 +225,7 @@ class stzListOfChars from stzStringCharList
 #   see        stzString, stzList, stzListOfNumbers
 class stzStringCharList from stzObject
 
-	@acChars = []
+	@vtChars = []
 
 	  #===================#
 	 #   INITIALIZATION  #
@@ -238,32 +238,32 @@ class stzStringCharList from stzObject
 	#   returns    nothing; the object is built
 	#   note       stzListOfChars is the same class under another name
 	#   see        Content, Unicodes
-	def init(pValue)
+	def init(pxValue)
 
-		if isString(pValue)
+		if IsString(pxValue)
 			# Auto-split a string into its chars via the engine
-			pHandle = StzEngineString(pValue)
-			pSplit = StzEngineStringCharsSplit(pHandle)
-			_cJoined_ = StzEngineStringData(pSplit)
-			StzEngineStringFree(pSplit)
-			StzEngineStringFree(pHandle)
+			nHandle = StzEngineString(pxValue)
+			xSplit = StzEngineStringCharsSplit(nHandle)
+			tJoined = StzEngineStringData(xSplit)
+			StzEngineStringFree(xSplit)
+			StzEngineStringFree(nHandle)
 
-			@acChars = _SplitNullDelimited(_cJoined_)
+			@vtChars = _SplitNullDelimited(tJoined)
 
-		but isList(pValue) and @IsListOfNumbers(pValue)
+		elseif IsList(pxValue) and StzIsTrue(@IsListOfNumbers(pxValue))
 			# List of unicode codepoints
-			_nLen_ = len(pValue)
-			for i = 1 to _nLen_
-				@acChars + StzCharQ(pValue[i]).Content()
-			next
+			nLen = Len(pxValue)
+			for i = 1 to nLen
+				@vtChars + StzCharQ(pxValue[i]).Content()
+			end
 
-		but isList(pValue) and @IsListOfChars(pValue)
-			@acChars = pValue
+		elseif IsList(pxValue) and StzIsTrue(@IsListOfChars(pxValue))
+			@vtChars = pxValue
 
 		else
 			StzRaise("Can't create stzStringCharList! pValue must be a string, a list of chars, or a list of unicode numbers.")
-		ok
-
+		end
+	end
 	  #===============================#
 	 #   CONTENT ACCESS              #
 	#===============================#
@@ -273,59 +273,59 @@ class stzStringCharList from stzObject
 	#   returns    a list of text, one character per item
 	#   note       ToList and Chars return the same list
 	#   see        Join, Unicodes
-	def Content()
-		return @acChars
-
+	def Content
+		return @vtChars
+	end
 		# Returns the held characters as a plain list, one single-character text per item.
 		#
 		#   returns    a list of text
 		#   note       same answer as Content, under a name that says the type
 		#   see        Content, Join
-		def ToList()
-			return @acChars
-
+		def ToList
+			return @vtChars
+		end
 		# Returns the held characters as a plain list, one single-character text per item.
 		#
 		#   returns    a list of text
 		#   note       same answer as Content, under the name used when a text is split into
 		#              characters
 		#   see        Content, Join
-		def Chars()
-			return @acChars
-
+		def Chars
+			return @vtChars
+		end
 	# Returns the official Unicode name of each character, in order.
 	#
 	#   returns    a list of text, one name per character
 	#   note       the space is named SPACE and the emoji 😀 is GRINNING FACE
 	#   see        Unicodes, NthCharUnicode
-	def Names()
-		_acResult_ = []
-		_anUnicodes_ = This.Unicodes()
-		_nLen_ = len(_anUnicodes_)
+	def Names
+		vtResult = []
+		viUnicodes = this.Unicodes()
+		nLen = Len(viUnicodes)
 
-		for i = 1 to _nLen_
-			_acResult_ + StzCharNameByUnicode(_anUnicodes_[i])
-		next
+		for i = 1 to nLen
+			vtResult + StzCharNameByUnicode(viUnicodes[i])
+		end
 
-		return _acResult_
-
+		return vtResult
+	end
 	# RemoveSpaces / RemoveSpacesQ: drop every " " char from the list.
-	def RemoveSpaces()
-		_aOut_ = []
-		_nLen_ = len(@acChars)
-		for _i_ = 1 to _nLen_
-			if @acChars[_i_] != " "
-				_aOut_ + @acChars[_i_]
-			ok
-		next
-		@acChars = _aOut_
-
-		def RemoveSpacesQ()
-			_StzHistoOpen(This.Content())
-			This.RemoveSpaces()
-			_StzHistoAdd(This.Content())
-			return This
-
+	def RemoveSpaces
+		vOut = []
+		nLen = Len(@vtChars)
+		for i = 1 to nLen
+			if @vtChars[i] != " "
+				vOut + @vtChars[i]
+			end
+		end
+		@vtChars = vOut
+	end
+		def RemoveSpacesQ
+			_StzHistoOpen(this.Content())
+			this.RemoveSpaces()
+			_StzHistoAdd(this.Content())
+			return this
+		end
 	# Changes every character to its capital form, in place, leaving the other characters as they are.
 	#
 	#   returns    nothing; the list changes. UppercaseQ returns the object for chaining
@@ -333,84 +333,84 @@ class stzStringCharList from stzObject
 	#              it is
 	#   see        Lowercase, ToUpper, Uppercased
 	#@ aka  Uppercase / UppercaseQ / Lowercase / LowercaseQ: case-map.
-	def Uppercase()
+	def Uppercase
 		# the whole text at once, split again: a character whose capital is two (ß is SS) becomes two
 		# items, so every item stays one character and Uppercased answers the same (FINDINGS.md of the excursions)
-		This.ToUpper()
-
-		def UppercaseQ()
-			_StzHistoOpen(This.Content())
-			This.Uppercase()
-			_StzHistoAdd(This.Content())
-			return This
-
+		this.ToUpper()
+	end
+		def UppercaseQ
+			_StzHistoOpen(this.Content())
+			this.Uppercase()
+			_StzHistoAdd(this.Content())
+			return this
+		end
 	# Changes every character to its small form, in place, leaving the other characters as they are.
 	#
 	#   returns    nothing; the list changes. LowercaseQ returns the object for chaining
 	#   see        Uppercase, ToLower, Lowercased
-	def Lowercase()
-		_nLen_ = len(@acChars)
-		for _i_ = 1 to _nLen_
-			if isString(@acChars[_i_])
+	def Lowercase
+		nLen = Len(@vtChars)
+		for i = 1 to nLen
+			if IsString(@vtChars[i])
 				# StzLower is codepoint-aware (see Uppercase).
-				@acChars[_i_] = StzLower(@acChars[_i_])
-			ok
-		next
-
-		def LowercaseQ()
-			This.Lowercase()
-			return This
-
+				@vtChars[i] = StzLower(@vtChars[i])
+			end
+		end
+	end
+		def LowercaseQ
+			this.Lowercase()
+			return this
+		end
 	# Returns the characters glued together into one text, leaving the list unchanged.
 	#
 	#   returns    a text; JoinQ returns it as a stzString
 	#   see        Concatenated, Content
 	#@ aka  JoinQ / Join: concatenate the chars into a single string, wrapped in stzString for the Q form.
-	def Join()
-		_cOut_ = ""
-		_nLen_ = len(@acChars)
-		for _i_ = 1 to _nLen_
-			_cOut_ += @acChars[_i_]
-		next
-		return _cOut_
-
-		def JoinQ()
-			_cJq_ = This.Join()
-			_StzHistoAdd(_cJq_)
-			return new stzString( _cJq_ )
-
+	def Join
+		tOut = ""
+		nLen = Len(@vtChars)
+		for i = 1 to nLen
+			tOut += @vtChars[i]
+		end
+		return tOut
+	end
+		def JoinQ
+			tJq = this.Join()
+			_StzHistoAdd(tJq)
+			return new stzString( tJq )
+		end
 	# Returns how many characters the list holds.
 	#
 	#   returns    a number
 	#   note       an emoji counts as one character
 	#   see        Count, Unicodes
-	def NumberOfChars()
-		return len(@acChars)
-
+	def NumberOfChars
+		return Len(@vtChars)
+	end
 		# Returns how many characters the list holds.
 		#
 		#   returns    a number
 		#   note       same answer as NumberOfChars
 		#   see        NumberOfChars, Size
-		def Count()
-			return len(@acChars)
-
+		def Count
+			return Len(@vtChars)
+		end
 		# Returns how many characters the list holds.
 		#
 		#   returns    a number
 		#   note       same answer as NumberOfChars
 		#   see        NumberOfChars, Length
-		def Size()
-			return len(@acChars)
-
+		def Size
+			return Len(@vtChars)
+		end
 		# Returns how many characters the list holds.
 		#
 		#   returns    a number
 		#   note       same answer as NumberOfChars
 		#   see        NumberOfChars, Size
-		def Length()
-			return len(@acChars)
-
+		def Length
+			return Len(@vtChars)
+		end
 	# Returns the characters between two positions, both included, as a list.
 	#
 	#   p1         the start: a position, or a pair such as [ :From, "e" ] naming the first
@@ -422,75 +422,75 @@ class stzStringCharList from stzObject
 	#              one; a character that is not found gives an empty list as end
 	#   see        NthChar, Find
 	#@ aka  Section(:From = pcA, :To = pcB) -- return the slice of chars between the first occurrence of pcA and the first occurrence of pcB (both inclusive). Also accepts numeric positions Section(n1, n2). Returns a plain list of chars.
-	def Section(p1, p2)
-		_nLen_ = len(@acChars)
-		_n1_ = p1; _n2_ = p2
-		if isList(p1) and len(p1) = 2 and isString(p1[1]) and
-		   lower(p1[1]) = "from"
-			_vF_ = p1[2]
-			if isString(_vF_)
-				_n1_ = 0
-				for _i_ = 1 to _nLen_
-					if @acChars[_i_] = _vF_ _n1_ = _i_ exit ok
-				next
+	def Section(pxP1, pxP2)
+		nLen = Len(@vtChars)
+		xN1 = pxP1; xN2 = pxP2
+		if IsList(pxP1) and Len(pxP1) = 2 and IsString(pxP1[1]) and
+		   Lower(pxP1[1]) = "from"
+			xF = pxP1[2]
+			if IsString(xF)
+				xN1 = 0
+				for i = 1 to nLen
+					if @vtChars[i] = xF xN1 = i exit end
+				end
 			else
-				_n1_ = _vF_
-			ok
-		ok
-		if isList(p2) and len(p2) = 2 and isString(p2[1]) and
-		   lower(p2[1]) = "to"
-			_vT_ = p2[2]
-			if isString(_vT_)
-				_n2_ = 0
-				for _i_ = 1 to _nLen_
-					if @acChars[_i_] = _vT_ _n2_ = _i_ exit ok
-				next
+				xN1 = xF
+			end
+		end
+		if IsList(pxP2) and Len(pxP2) = 2 and IsString(pxP2[1]) and
+		   Lower(pxP2[1]) = "to"
+			xT = pxP2[2]
+			if IsString(xT)
+				xN2 = 0
+				for i = 1 to nLen
+					if @vtChars[i] = xT xN2 = i exit end
+				end
 			else
-				_n2_ = _vT_
-			ok
-		ok
-		if NOT (isNumber(_n1_) and isNumber(_n2_)) return [] ok
-		if _n1_ < 1 _n1_ = 1 ok
-		if _n2_ > _nLen_ _n2_ = _nLen_ ok
-		if _n1_ > _n2_ return [] ok
-		_aRes_ = []
-		for _i_ = _n1_ to _n2_
-			_aRes_ + @acChars[_i_]
-		next
-		return _aRes_
-
+				xN2 = xT
+			end
+		end
+		if not (IsNumber(xN1) and IsNumber(xN2)) return [] end
+		if xN1 < 1 xN1 = 1 end
+		if xN2 > nLen xN2 = nLen end
+		if xN1 > xN2 return [] end
+		vRes = []
+		for i = xN1 to xN2
+			vRes + @vtChars[i]
+		end
+		return vRes
+	end
 	# Returns the character at the given position, counted from 1.
 	#
 	#   n          the position of the character, counted from 1
 	#   returns    a text of one character
 	#   see        Section, NthCharUnicode
-	def NthChar(n)
-		if n < 1 or n > len(@acChars)
+	def NthChar(pxN)
+		if pxN < 1 or pxN > Len(@vtChars)
 			StzRaise("Index out of range!")
-		ok
-		return @acChars[n]
-
+		end
+		return @vtChars[pxN]
+	end
 	# Returns a new, independent list holding the same characters.
 	#
 	#   returns    a stzStringCharList
 	#   note       changing the copy does not change the original
 	#   see        Content, ToStzListOfStrings
-	def Copy()
-		return new stzStringCharList(@acChars)
-
+	def Copy
+		return new stzStringCharList(@vtChars)
+	end
 	# Returns the characters glued together into one text, leaving the list unchanged.
 	#
 	#   returns    a text
 	#   note       same answer as Join
 	#   see        Join, Content
-	def Concatenated()
-		_cResult_ = ""
-		_nLen_ = len(@acChars)
-		for i = 1 to _nLen_
-			_cResult_ += @acChars[i]
-		next
-		return _cResult_
-
+	def Concatenated
+		tResult = ""
+		nLen = Len(@vtChars)
+		for i = 1 to nLen
+			tResult += @vtChars[i]
+		end
+		return tResult
+	end
 	  #===============================#
 	 #   CONTAINS / FIND             #
 	#===============================#
@@ -501,30 +501,30 @@ class stzStringCharList from stzObject
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       case counts: l is not L
 	#   see        Find, NumberOfUniqueChars
-	def Contains(cChar)
-		_nLen_ = len(@acChars)
-		for i = 1 to _nLen_
-			if @acChars[i] = cChar
-				return 1
-			ok
-		next
-		return 0
-
+	def Contains(pxChar)
+		nLen = Len(@vtChars)
+		for i = 1 to nLen
+			if @vtChars[i] = pxChar
+				return true
+			end
+		end
+		return false
+	end
 	# Returns the positions at which the given character occurs, in order.
 	#
 	#   cChar      the character to look for
 	#   returns    a list of numbers; an empty list when the character is absent
 	#   see        Contains, Section
-	def Find(cChar)
-		_anResult_ = []
-		_nLen_ = len(@acChars)
-		for i = 1 to _nLen_
-			if @acChars[i] = cChar
-				_anResult_ + i
-			ok
-		next
-		return _anResult_
-
+	def Find(pxChar)
+		viResult = []
+		nLen = Len(@vtChars)
+		for i = 1 to nLen
+			if @vtChars[i] = pxChar
+				viResult + i
+			end
+		end
+		return viResult
+	end
 	  #===============================#
 	 #   UNIQUE CHARS (ENGINE)       #
 	#===============================#
@@ -538,32 +538,32 @@ class stzStringCharList from stzObject
 	#              "h", "e", "l", "o" ], and the same happens for Hebrew, emoji and a list given as
 	#              input; the engine hands back one text and the splitting finds no separator in it
 	#   see        NumberOfUniqueChars, RemoveDuplicatesQ
-	def Unique()
-		_cStr_ = This.Concatenated()
-		pHandle = StzEngineString(_cStr_)
-		pUniq = StzEngineStringUniqueChars(pHandle)
-		_cJoined_ = StzEngineStringData(pUniq)
-		StzEngineStringFree(pUniq)
-		StzEngineStringFree(pHandle)
+	def Unique
+		tStr = this.Concatenated()
+		nHandle = StzEngineString(tStr)
+		xUniq = StzEngineStringUniqueChars(nHandle)
+		tJoined = StzEngineStringData(xUniq)
+		StzEngineStringFree(xUniq)
+		StzEngineStringFree(nHandle)
 
-		if _cJoined_ = ""
+		if tJoined = ""
 			return []
-		ok
+		end
 
-		return _SplitNullDelimited(_cJoined_)
-
+		return _SplitNullDelimited(tJoined)
+	end
 	# Returns how many different characters the list holds.
 	#
 	#   returns    a number
 	#   note       hello gives 4
 	#   see        Unique, NumberOfChars
-	def NumberOfUniqueChars()
-		_cStr_ = This.Concatenated()
-		pHandle = StzEngineString(_cStr_)
-		_nResult_ = StzEngineStringUniqueCharsCount(pHandle)
-		StzEngineStringFree(pHandle)
-		return _nResult_
-
+	def NumberOfUniqueChars
+		tStr = this.Concatenated()
+		nHandle = StzEngineString(tStr)
+		nResult = StzEngineStringUniqueCharsCount(nHandle)
+		StzEngineStringFree(nHandle)
+		return nResult
+	end
 	  #===============================#
 	 #   SORT (ENGINE)               #
 	#===============================#
@@ -576,21 +576,21 @@ class stzStringCharList from stzObject
 	#              afterwards: hello becomes [ "ehllo" ] and not [ "e", "h", "l", "l", "o" ]; the
 	#              engine hands back one text and the splitting finds no separator in it
 	#   see        SortDesc, SortedAsc, Sort
-	def SortAsc()
-		_cStr_ = This.Concatenated()
-		pHandle = StzEngineString(_cStr_)
-		pSorted = StzEngineStringSortCharsAsc(pHandle)
-		_cJoined_ = StzEngineStringData(pSorted)
-		StzEngineStringFree(pSorted)
-		StzEngineStringFree(pHandle)
+	def SortAsc
+		tStr = this.Concatenated()
+		nHandle = StzEngineString(tStr)
+		xSorted = StzEngineStringSortCharsAsc(nHandle)
+		tJoined = StzEngineStringData(xSorted)
+		StzEngineStringFree(xSorted)
+		StzEngineStringFree(nHandle)
 
-		if _cJoined_ = ""
-			@acChars = []
+		if tJoined = ""
+			@vtChars = []
 			return
-		ok
+		end
 
-		@acChars = _SplitNullDelimited(_cJoined_)
-
+		@vtChars = _SplitNullDelimited(tJoined)
+	end
 	# Returns the characters in ascending code point order, as a one-item list, leaving the object unchanged.
 	#
 	#   returns    a list holding one text
@@ -598,11 +598,11 @@ class stzStringCharList from stzObject
 	#   warning    the answer is one text inside a list: hello gives [ "ehllo" ], not a list of
 	#              single characters
 	#   see        SortAsc, SortedDesc
-	def SortedAsc()
-		_oCopy_ = This.Copy()
-		_oCopy_.SortAsc()
-		return _oCopy_.Content()
-
+	def SortedAsc
+		oCopy = this.Copy()
+		oCopy.SortAsc()
+		return oCopy.Content()
+	end
 	# Reorders the characters in descending code point order, in place, but leaves them joined in one item.
 	#
 	#   returns    nothing; the list changes
@@ -611,21 +611,21 @@ class stzStringCharList from stzObject
 	#              and not [ "o", "l", "l", "h", "e" ]; the engine hands back one text and the
 	#              splitting finds no separator in it
 	#   see        SortAsc, SortedDesc
-	def SortDesc()
-		_cStr_ = This.Concatenated()
-		pHandle = StzEngineString(_cStr_)
-		pSorted = StzEngineStringSortCharsDesc(pHandle)
-		_cJoined_ = StzEngineStringData(pSorted)
-		StzEngineStringFree(pSorted)
-		StzEngineStringFree(pHandle)
+	def SortDesc
+		tStr = this.Concatenated()
+		nHandle = StzEngineString(tStr)
+		xSorted = StzEngineStringSortCharsDesc(nHandle)
+		tJoined = StzEngineStringData(xSorted)
+		StzEngineStringFree(xSorted)
+		StzEngineStringFree(nHandle)
 
-		if _cJoined_ = ""
-			@acChars = []
+		if tJoined = ""
+			@vtChars = []
 			return
-		ok
+		end
 
-		@acChars = _SplitNullDelimited(_cJoined_)
-
+		@vtChars = _SplitNullDelimited(tJoined)
+	end
 	# Returns the characters in descending code point order, as a one-item list, leaving the object unchanged.
 	#
 	#   returns    a list holding one text
@@ -633,23 +633,23 @@ class stzStringCharList from stzObject
 	#   warning    the answer is one text inside a list: hello gives [ "ollhe" ], not a list of
 	#              single characters
 	#   see        SortDesc, SortedAsc
-	def SortedDesc()
-		_oCopy_ = This.Copy()
-		_oCopy_.SortDesc()
-		return _oCopy_.Content()
-
+	def SortedDesc
+		oCopy = this.Copy()
+		oCopy.SortDesc()
+		return oCopy.Content()
+	end
 	# Reorders the characters in ascending code point order, in place, but leaves them joined in one item.
 	#
 	#   returns    nothing; the list changes
 	#   note       it calls SortAsc
 	#   warning    the list then holds ONE item, the whole sorted text, exactly as SortAsc does
 	#   see        SortAsc, SortDesc
-	def Sort()
-		This.SortAsc()
-
-	def Sorted()
-		return This.SortedAsc()
-
+	def Sort
+		this.SortAsc()
+	end
+	def Sorted
+		return this.SortedAsc()
+	end
 	  #===============================#
 	 #   REVERSE                     #
 	#===============================#
@@ -659,24 +659,24 @@ class stzStringCharList from stzObject
 	#   returns    nothing; the list changes
 	#   note       Hebrew, Arabic and emoji characters stay whole
 	#   see        Reversed, Join
-	def Reverse()
-		_nLen_ = len(@acChars)
-		_acNew_ = []
-		for i = _nLen_ to 1 step -1
-			_acNew_ + @acChars[i]
-		next
-		@acChars = _acNew_
-
+	def Reverse
+		nLen = Len(@vtChars)
+		vtNew = []
+		for i = nLen to 1 step -1
+			vtNew + @vtChars[i]
+		end
+		@vtChars = vtNew
+	end
 	# Returns the characters in the opposite order as a list, leaving the object unchanged.
 	#
 	#   returns    a list of text
 	#   note       a😀b😀 gives 😀, b, 😀, a
 	#   see        Reverse, Join
-	def Reversed()
-		_oCopy_ = This.Copy()
-		_oCopy_.Reverse()
-		return _oCopy_.Content()
-
+	def Reversed
+		oCopy = this.Copy()
+		oCopy.Reverse()
+		return oCopy.Content()
+	end
 	  #===============================#
 	 #   CASE CHANGE                 #
 	#===============================#
@@ -687,61 +687,61 @@ class stzStringCharList from stzObject
 	#   note       the result is split again into single characters, so every item is one character; a
 	#              character whose capital is two (ß is SS) becomes two items
 	#   see        ToLower, Uppercase, Uppercased
-	def ToUpper()
-		_cStr_ = This.Concatenated()
-		_cUpper_ = StzUpper(_cStr_)
-		pHandle = StzEngineString(_cUpper_)
-		pSplit = StzEngineStringCharsSplit(pHandle)
-		_cJoined_ = StzEngineStringData(pSplit)
-		StzEngineStringFree(pSplit)
-		StzEngineStringFree(pHandle)
+	def ToUpper
+		tStr = this.Concatenated()
+		tUpper = StzUpper(tStr)
+		nHandle = StzEngineString(tUpper)
+		xSplit = StzEngineStringCharsSplit(nHandle)
+		tJoined = StzEngineStringData(xSplit)
+		StzEngineStringFree(xSplit)
+		StzEngineStringFree(nHandle)
 
-		if _cJoined_ = ""
-			@acChars = []
+		if tJoined = ""
+			@vtChars = []
 			return
-		ok
+		end
 
-		@acChars = _SplitNullDelimited(_cJoined_)
-
+		@vtChars = _SplitNullDelimited(tJoined)
+	end
 	# Returns the characters in their capital form as a list, leaving the object unchanged.
 	#
 	#   returns    a list of text
 	#   see        ToUpper, Lowercased
-	def Uppercased()
-		_oCopy_ = This.Copy()
-		_oCopy_.ToUpper()
-		return _oCopy_.Content()
-
+	def Uppercased
+		oCopy = this.Copy()
+		oCopy.ToUpper()
+		return oCopy.Content()
+	end
 	# Changes every character to its small form, in place, by converting the whole text at once.
 	#
 	#   returns    nothing; the list changes
 	#   note       the result is split again into single characters, so the list keeps its length
 	#   see        ToUpper, Lowercase, Lowercased
-	def ToLower()
-		_cStr_ = This.Concatenated()
-		_cLower_ = StzLower(_cStr_)
-		pHandle = StzEngineString(_cLower_)
-		pSplit = StzEngineStringCharsSplit(pHandle)
-		_cJoined_ = StzEngineStringData(pSplit)
-		StzEngineStringFree(pSplit)
-		StzEngineStringFree(pHandle)
+	def ToLower
+		tStr = this.Concatenated()
+		tLower = StzLower(tStr)
+		nHandle = StzEngineString(tLower)
+		xSplit = StzEngineStringCharsSplit(nHandle)
+		tJoined = StzEngineStringData(xSplit)
+		StzEngineStringFree(xSplit)
+		StzEngineStringFree(nHandle)
 
-		if _cJoined_ = ""
-			@acChars = []
+		if tJoined = ""
+			@vtChars = []
 			return
-		ok
+		end
 
-		@acChars = _SplitNullDelimited(_cJoined_)
-
+		@vtChars = _SplitNullDelimited(tJoined)
+	end
 	# Returns the characters in their small form as a list, leaving the object unchanged.
 	#
 	#   returns    a list of text
 	#   see        ToLower, Uppercased
-	def Lowercased()
-		_oCopy_ = This.Copy()
-		_oCopy_.ToLower()
-		return _oCopy_.Content()
-
+	def Lowercased
+		oCopy = this.Copy()
+		oCopy.ToLower()
+		return oCopy.Content()
+	end
 	  #===============================#
 	 #   UNICODES (ENGINE)           #
 	#===============================#
@@ -751,49 +751,49 @@ class stzStringCharList from stzObject
 	#   returns    a list of numbers
 	#   note       the emoji 😀 is 128512 and the Hebrew letter ש is 1513
 	#   see        NthCharUnicode, Names
-	def Unicodes()
-		_nLen_ = len(@acChars)
-		_anResult_ = []
-		for i = 1 to _nLen_
-			_anResult_ + StzEngineCharUnicode(@acChars[i])
-		next
-		return _anResult_
-
+	def Unicodes
+		nLen = Len(@vtChars)
+		viResult = []
+		for i = 1 to nLen
+			viResult + StzEngineCharUnicode(@vtChars[i])
+		end
+		return viResult
+	end
 		# The RETURN-TYPE routing twin, the house form used by
 		# stzHashList.KeysQRT, stzNumber.MultiplesUntilQRT and the rest:
 		# the caller names the Softanza class the answer should arrive as.
 		#
 		# Written because a test already chained
 		# .UnicodesQRT(:stzListOfNumbers).Sum() and there was nothing there.
-		def UnicodesQRT(pcReturnType)
+		def UnicodesQRT(pxReturnType)
 
-			if isList(pcReturnType) and Q(pcReturnType).IsReturnedAsNamedParam()
-				pcReturnType = pcReturnType[2]
-			ok
+			if IsList(pxReturnType) and Q(pxReturnType).IsReturnedAsNamedParam()
+				pxReturnType = pxReturnType[2]
+			end
 
-			if NOT ( isString(pcReturnType) and Q(pcReturnType).IsStzType() )
+			if not ( IsString(pxReturnType) and Q(pxReturnType).IsStzType() )
 				StzRaise("Incorrect param! pcReturnType must be a string containing the name of a Softanza class.")
-			ok
+			end
 
-			switch pcReturnType
-			on :stzList
-				return new stzList( This.Unicodes() )
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.Unicodes() )
 
-			on :stzListOfNumbers
-				return new stzListOfNumbers( This.Unicodes() )
+			case :stzlistofnumbers
+				return new stzListOfNumbers( this.Unicodes() )
 
-			other
+			else
 				StzRaise("Unsupported return type! Use :stzList or :stzListOfNumbers.")
-			off
-
+			end
+		end
 	# Returns the Unicode code point of the character at the given position.
 	#
 	#   n          the position of the character, counted from 1
 	#   returns    a number
 	#   see        Unicodes, NthChar
-	def NthCharUnicode(n)
-		return StzEngineCharUnicode(This.NthChar(n))
-
+	def NthCharUnicode(pxN)
+		return StzEngineCharUnicode(this.NthChar(pxN))
+	end
 	  #===============================#
 	 #   CHAR CLASSIFICATION         #
 	#===============================#
@@ -803,39 +803,39 @@ class stzStringCharList from stzObject
 	#   n          the position of the character, counted from 1
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        IsDigitAt, IsUpperAt
-	def IsLetterAt(n)
-		_nUnicode_ = This.NthCharUnicode(n)
-		return StzEngineCharIsLetter(_nUnicode_) = 1
-
+	def IsLetterAt(pxN)
+		nUnicode = this.NthCharUnicode(pxN)
+		return StzEngineCharIsLetter(nUnicode) = 1
+	end
 	# TRUE if the character at the given position is a digit.
 	#
 	#   n          the position of the character, counted from 1
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        IsLetterAt, IsLowerAt
-	def IsDigitAt(n)
-		_nUnicode_ = This.NthCharUnicode(n)
-		return StzEngineCharIsDigit(_nUnicode_) = 1
-
+	def IsDigitAt(pxN)
+		nUnicode = this.NthCharUnicode(pxN)
+		return StzEngineCharIsDigit(nUnicode) = 1
+	end
 	# TRUE if the character at the given position is a capital letter.
 	#
 	#   n          the position of the character, counted from 1
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a letter of a script without capitals, such as Hebrew, answers FALSE
 	#   see        IsLowerAt, IsLetterAt
-	def IsUpperAt(n)
-		_nUnicode_ = This.NthCharUnicode(n)
-		return StzEngineCharIsUpper(_nUnicode_) = 1
-
+	def IsUpperAt(pxN)
+		nUnicode = this.NthCharUnicode(pxN)
+		return StzEngineCharIsUpper(nUnicode) = 1
+	end
 	# TRUE if the character at the given position is a small letter.
 	#
 	#   n          the position of the character, counted from 1
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a letter of a script without capitals, such as Hebrew, answers FALSE
 	#   see        IsUpperAt, IsLetterAt
-	def IsLowerAt(n)
-		_nUnicode_ = This.NthCharUnicode(n)
-		return StzEngineCharIsLower(_nUnicode_) = 1
-
+	def IsLowerAt(pxN)
+		nUnicode = this.NthCharUnicode(pxN)
+		return StzEngineCharIsLower(nUnicode) = 1
+	end
 	  #===============================#
 	 #   UPDATE                      #
 	#===============================#
@@ -845,19 +845,19 @@ class stzStringCharList from stzObject
 	#   paNewChars   a list of single characters, or a pair [ :With, list ]
 	#   returns      nothing; the list changes
 	#   see          Content, init
-	def Update(paNewChars)
-		if CheckingParams()
-			if isList(paNewChars) and Q(paNewChars).IsWithOrByOrUsingNamedParam()
-				paNewChars = paNewChars[2]
-			ok
+	def Update(pxNewChars)
+		if StzIsTrue(CheckingParams())
+			if IsList(pxNewChars) and Q(pxNewChars).IsWithOrByOrUsingNamedParam()
+				pxNewChars = pxNewChars[2]
+			end
 
-			if NOT @IsListOfChars(paNewChars)
+			if not StzIsTrue(@IsListOfChars(pxNewChars))
 				StzRaise("Incorrect param type! paNewChars must be a list of chars.")
-			ok
-		ok
+			end
+		end
 
-		@acChars = paNewChars
-
+		@vtChars = pxNewChars
+	end
 	# _SplitNullDelimited() is provided globally by stzStringFunc.ring
 
 	#-------#
@@ -865,85 +865,86 @@ class stzStringCharList from stzObject
 	#-------#
 
 	# Long-tail aliases used by Q("...").CharsQ() chains.
-	def NumbrifyQ()
-		_l_ = This.Content()
-		_nL_ = len(_l_)
-		_aR_ = []
-		for _i_ = 1 to _nL_
-			_v_ = _l_[_i_]
-			if isString(_v_)
-				_aR_ + (0 + _v_)
-			but isNumber(_v_)
-				_aR_ + _v_
-			ok
-		next
-		return new stzList(_aR_)
-
-	def NumbrifiedQ()
-		return This.NumbrifyQ()
-
-	def NumberifiedQ()
-		return This.NumbrifyQ()
-
-	def NumberifyQ()
-		return This.NumbrifyQ()
-
+	def NumbrifyQ
+		xL = this.Content()
+		nL = Len(xL)
+		vR = []
+		for i = 1 to nL
+			xV = xL[i]
+			if IsString(xV)
+				vR + (StzNumberOf(xV))
+			elseif IsNumber(xV)
+				vR + xV
+			end
+		end
+		return new stzList(vR)
+	end
+	def NumbrifiedQ
+		return this.NumbrifyQ()
+	end
+	def NumberifiedQ
+		return this.NumbrifyQ()
+	end
+	def NumberifyQ
+		return this.NumbrifyQ()
+	end
 	# Returns a new list holding the characters without their repeats, first occurrences kept, and leaves the object unchanged.
 	#
 	#   returns    a stzListOfChars
 	#   note       unlike Unique it answers a proper list of single characters: x, y, x, x gives x,
 	#              y
 	#   see        Unique, NumberOfUniqueChars
-	def RemoveDuplicatesQ()
-		_l_ = This.Content()
-		_nL_ = len(_l_)
-		_aR_ = []
-		for _i_ = 1 to _nL_
-			_v_ = _l_[_i_]
-			_bSeen_ = 0
-			_nRL_ = len(_aR_)
-			for _j_ = 1 to _nRL_
-				if _aR_[_j_] = _v_ _bSeen_ = 1 exit ok
-			next
-			if NOT _bSeen_ _aR_ + _v_ ok
-		next
-		return new stzListOfChars(_aR_)
-
+	def RemoveDuplicatesQ
+		xL = this.Content()
+		nL = Len(xL)
+		vR = []
+		for i = 1 to nL
+			xV = xL[i]
+			bSeen = false
+			nRL = Len(vR)
+			for j = 1 to nRL
+				if vR[j] = xV bSeen = true exit end
+			end
+			if not bSeen vR + xV end
+		end
+		return new stzListOfChars(vR)
+	end
 	# Returns the characters wrapped in a stzList, one single-character text per item.
 	#
 	#   returns    a stzList
 	#   see        Content, Copy
-	def ToStzListOfStrings()
-		return new stzList( This.Content() )
-
+	def ToStzListOfStrings
+		return new stzList( this.Content() )
+	end
 	# Returns the characters drawn as a table of boxed cells on one row.
 	#
 	#   returns    a text of three lines made of box-drawing characters
 	#   note       meant for display; the cell borders are not ASCII
 	#   see        BoxDash, Join
 	#@ aka  (the Are(p) stub was removed 2026-07-10: it answered TRUE for any non-empty list; the repaired stzList.Are is inherited instead)
-	def Boxify()
-		_o_ = new stzString(This._JoinedChars())
-		return _o_._BoxRender([ :EachChar = 1 ])
-
-	def Box()
-		return This.Boxify()
-
+	def Boxify
+		oO = new stzString(this._JoinedChars())
+		return oO._BoxRender([ [:eachchar, 1] ])
+	end
+	def Box
+		return this.Boxify()
+	end
 	# Returns the characters drawn as a table of boxed cells on one row, with dashed borders.
 	#
 	#   returns    a text of three lines made of box-drawing characters
 	#   note       meant for display; the cell borders are not ASCII
 	#   see        Boxify, Join
-	def BoxDash()
-		_o_ = new stzString(This._JoinedChars())
-		return _o_._BoxRender([ :EachChar = 1, :Line = :Dashed ])
-
-	def _JoinedChars()
-		_l_ = This.Content()
-		_nL_ = len(_l_)
-		_c_ = ""
-		for _i_ = 1 to _nL_
-			if isString(_l_[_i_]) _c_ += _l_[_i_] ok
-		next
-		return _c_
-
+	def BoxDash
+		oO = new stzString(this._JoinedChars())
+		return oO._BoxRender([ [:eachchar, 1], [:line, :dashed] ])
+	end
+	def _JoinedChars
+		xL = this.Content()
+		nL = Len(xL)
+		tC = ""
+		for i = 1 to nL
+			if IsString(xL[i]) tC += xL[i] end
+		end
+		return tC
+end
+	end

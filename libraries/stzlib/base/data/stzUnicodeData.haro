@@ -477,7 +477,7 @@ end
 			return new stzListOfChars(MathChars())
 
 		case :stzlistofstrings
-			return new stzListOfstrings(MathChars())
+			return new stzListOfStrings(MathChars())
 
 		else
 			StzRaise("Unsupported return type!")

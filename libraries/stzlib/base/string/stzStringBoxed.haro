@@ -12,21 +12,21 @@
 #--------------------------------------------------------------#
 
 
-  /////////////////////
- ///   FUNCTIONS   ///
-/////////////////////
+  #///////////////////
+ #/   FUNCTIONS   ///
+#///////////////////
 
-func StzBoxedString(str)
-	_oStr_ = new stzStringBoxed(str)
-	return _oStr_.Boxed()
+func StzBoxedString(pxStr)
+	oStr = new stzStringBoxed(pxStr)
+	return oStr.Boxed()
+end
+	func BoxedString(pxStr)
+		return StzBoxedString(pxStr)
+	end
 
-	func BoxedString(str)
-		return StzBoxedString(str)
-
-
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
 # Draws a text inside a box made of Unicode line characters, the whole text in one box or each character in its own cell.
 #
@@ -58,30 +58,30 @@ class stzStringBoxed from stzObject
 	#   warning           any other kind of value raises "Can't create stzStringBoxed! Parameter
 	#                     must be a string or stzString object."
 	#   see               Boxed, BoxedChars
-	def init(pStrOrStzStrObj)
-		if isString(pStrOrStzStrObj)
-			@oString = new stzString(pStrOrStzStrObj)
-		but isObject(pStrOrStzStrObj)
-			@oString = pStrOrStzStrObj
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
 		else
 			StzRaise("Can't create stzStringBoxed! Parameter must be a string or stzString object.")
-		ok
-
+		end
+	end
 	# Returns the text the helper holds, unchanged by drawing.
 	#
 	#   returns    a text
 	#   note       Boxed and BoxedChars only return drawings, they never change it
 	#   see        NumberOfChars
-	def Content()
+	def Content
 		return @oString.Content()
-
+	end
 	# Returns how many characters the text holds, counting letters and not bytes.
 	#
 	#   returns    a number
 	#   see        Content
-	def NumberOfChars()
+	def NumberOfChars
 		return @oString.NumberOfChars()
-
+	end
 	  #======================================================#
 	 #   BOXED -- FULL STRING IN A BOX                      #
 	#======================================================#
@@ -93,46 +93,46 @@ class stzStringBoxed from stzObject
 	#              characters, so Hebrew, Arabic and emoji are measured by letter, and a wide emoji
 	#              may still look misaligned on a console
 	#   see        BoxedChars, Content
-	def Boxed()
-		_cContent_ = @oString.Content()
+	def Boxed
+		tContent = @oString.Content()
 
 		# Split into lines using engine
-		_oLines_ = new stzStringLines(@oString)
-		_nLines_ = _oLines_.NumberOfLines()
+		oLines = new stzStringLines(@oString)
+		nLines = oLines.NumberOfLines()
 
 		# Find max line length (codepoint-aware)
-		_nMaxLen_ = 0
-		for i = 1 to _nLines_
-			_cLine_ = _oLines_.NthLine(i)
-			_oLine_ = new stzString(_cLine_)
-			_nLen_ = _oLine_.NumberOfChars()
-			if _nLen_ > _nMaxLen_
-				_nMaxLen_ = _nLen_
-			ok
-		next
+		nMaxLen = 0
+		for i = 1 to nLines
+			tLine = oLines.NthLine(i)
+			oLine = new stzString(tLine)
+			nLen = oLine.NumberOfChars()
+			if nLen > nMaxLen
+				nMaxLen = nLen
+			end
+		end
 
 		# Build box using Unicode box-drawing chars
-		_cHBar_ = ""
-		for i = 1 to _nMaxLen_ + 2
-			_cHBar_ += "─"
-		next
+		tHBar = ""
+		for i = 1 to nMaxLen + 2
+			tHBar += "─"
+		end
 
-		_cResult_ = "╭" + _cHBar_ + "╮" + StzChar(10)
+		tResult = "╭" + tHBar + "╮" + StzChar(10)
 
-		for i = 1 to _nLines_
-			_cLine_ = _oLines_.NthLine(i)
-			_oLine_ = new stzString(_cLine_)
-			_nLen_ = _oLine_.NumberOfChars()
-			_cPad_ = ""
-			for j = 1 to _nMaxLen_ - _nLen_
-				_cPad_ += " "
-			next
-			_cResult_ += "│ " + _cLine_ + _cPad_ + " │" + StzChar(10)
-		next
+		for i = 1 to nLines
+			tLine = oLines.NthLine(i)
+			oLine = new stzString(tLine)
+			nLen = oLine.NumberOfChars()
+			tPad = ""
+			for j = 1 to nMaxLen - nLen
+				tPad += " "
+			end
+			tResult += "│ " + tLine + tPad + " │" + StzChar(10)
+		end
 
-		_cResult_ += "╰" + _cHBar_ + "╯"
-		return _cResult_
-
+		tResult += "╰" + tHBar + "╯"
+		return tResult
+	end
 	  #======================================================#
 	 #   BOXED CHARS -- EACH CHAR IN ITS OWN CELL           #
 	#======================================================#
@@ -145,35 +145,37 @@ class stzStringBoxed from stzObject
 	#              each text cell is 3 characters wide, so the top and bottom lines are longer than
 	#              the middle one and the dividers do not line up; an empty text falls back to Boxed
 	#   see        Boxed
-	def BoxedChars()
-		_cContent_ = @oString.Content()
-		if _cContent_ = ""
-			return This.Boxed()
-		ok
+	def BoxedChars
+		tContent = @oString.Content()
+		if tContent = ""
+			return this.Boxed()
+		end
 
-		_nLen_ = @oString.NumberOfChars()
+		nLen = @oString.NumberOfChars()
 
 		# Build middle line: │ c1 │ c2 │ c3 │
-		_cMiddle_ = "│ "
-		for i = 1 to _nLen_
-			_cMiddle_ += @oString.NthChar(i) + " │"
-			if i < _nLen_
-				_cMiddle_ += " "
-			ok
-		next
+		tMiddle = "│ "
+		for i = 1 to nLen
+			tMiddle += @oString.NthChar(i) + " │"
+			if i < nLen
+				tMiddle += " "
+			end
+		end
 
 		# Build top/bottom lines with separators
-		_cTop_ = "╭"
-		_cBottom_ = "╰"
-		for i = 1 to _nLen_
-			_cTop_ += "────"
-			_cBottom_ += "────"
-			if i < _nLen_
-				_cTop_ += "┬"
-				_cBottom_ += "┴"
-			ok
-		next
-		_cTop_ += "╮"
-		_cBottom_ += "╯"
+		tTop = "╭"
+		tBottom = "╰"
+		for i = 1 to nLen
+			tTop += "────"
+			tBottom += "────"
+			if i < nLen
+				tTop += "┬"
+				tBottom += "┴"
+			end
+		end
+		tTop += "╮"
+		tBottom += "╯"
 
-		return _cTop_ + StzChar(10) + _cMiddle_ + StzChar(10) + _cBottom_
+		return tTop + StzChar(10) + tMiddle + StzChar(10) + tBottom
+	end
+end

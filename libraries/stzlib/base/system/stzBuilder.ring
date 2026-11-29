@@ -300,7 +300,7 @@ class stzBuilder from stzObject
 
 	@tName = ""
 	@aSources = []
-	@cLanguage = "c"       # c / cpp / zig / ring
+	@tLanguage = "c"       # c / cpp / zig / ring
 	@cKind = "exe"         # exe / lib
 	@cTriple = ""          # "" = host (native)
 	@cOptimize = "debug"   # debug / safe / fast / small
@@ -380,7 +380,7 @@ class stzBuilder from stzObject
 		This.SetLanguageQ(pcLang)
 
 	def SetLanguageQ(pcLang)
-		@cLanguage = StzLower(ring_trim("" + pcLang))
+		@tLanguage = StzLower(ring_trim("" + pcLang))
 		return This
 
 		# Sets the language to C, the default.
@@ -735,7 +735,7 @@ class stzBuilder from stzObject
 		if @bLowered
 			return
 		ok
-		if @cLanguage = "ring"
+		if @tLanguage = "ring"
 			This._LowerRing()
 			@bLowered = 1
 		ok
@@ -792,7 +792,7 @@ class stzBuilder from stzObject
 	def Args()
 		This._EnsureLowered()
 		_a_ = []
-		if @cLanguage = "zig"
+		if @tLanguage = "zig"
 			if @cKind = "lib"
 				_a_ + "build-lib"
 			else
@@ -804,7 +804,7 @@ class stzBuilder from stzObject
 				_a_ + "-shared"
 			ok
 		ok
-		if @cLanguage = "ring"
+		if @tLanguage = "ring"
 			_aSrc_ = @aLoweredSources
 		else
 			_aSrc_ = @aSources
@@ -813,7 +813,7 @@ class stzBuilder from stzObject
 		for _i_ = 1 to _n_
 			_a_ + _aSrc_[_i_]
 		next
-		if @cLanguage = "zig"
+		if @tLanguage = "zig"
 			_a_ + ("-femit-bin=" + This.OutputPath())
 		else
 			_a_ + "-o"
@@ -823,7 +823,7 @@ class stzBuilder from stzObject
 			_a_ + "-target"
 			_a_ + @cTriple
 		ok
-		if @cLanguage = "zig"
+		if @tLanguage = "zig"
 			_a_ + "-O"
 			_a_ + This._ZigOptMode()
 		else
@@ -831,7 +831,7 @@ class stzBuilder from stzObject
 			# The generated C + the Ring VM source warn a lot; silence it. Beyond
 			# noise, a large warning stream can fill the managed child's stderr
 			# pipe and deadlock the drain, so this keeps lowered builds safe.
-			if @cLanguage = "ring"
+			if @tLanguage = "ring"
 				_a_ + "-w"
 			ok
 			if @bWeb
@@ -854,7 +854,7 @@ class stzBuilder from stzObject
 			for _i_ = 1 to _nI_
 				_a_ + ("-I" + @aIncludes[_i_])
 			next
-			if @cLanguage = "ring"
+			if @tLanguage = "ring"
 				_nLI_ = len(@aLoweredIncludes)
 				for _i_ = 1 to _nLI_
 					_a_ + ("-I" + @aLoweredIncludes[_i_])
@@ -864,7 +864,7 @@ class stzBuilder from stzObject
 			for _i_ = 1 to _nL_
 				_a_ + ("-l" + @aLibs[_i_])
 			next
-			if @cLanguage = "ring"
+			if @tLanguage = "ring"
 				_nLL_ = len(@aLoweredLibs)
 				for _i_ = 1 to _nLL_
 					_a_ + ("-l" + @aLoweredLibs[_i_])

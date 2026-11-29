@@ -14,65 +14,65 @@
 #                                                              #
 #--------------------------------------------------------------#
 
-  ///////////////////
- ///   GLOBALS   ///
-///////////////////
+  #/////////////////
+ #/   GLOBALS   ///
+#/////////////////
 
-$_cSentenceSeparator = "."
-$_cParagraphSeparator = char(10)
-$_cDefaultLanguage = :English
+$tSentenceSeparator = "."
+$tParagraphSeparator = Char(10)
+$tDefaultLanguage = :english
 
-$_cWordIdentificationMode = :Quick	# or :Strict
+$tWordIdentificationMode = :quick	# or :Strict
 
-  /////////////////////
- ///   FUNCTIONS   ///
-/////////////////////
+  #///////////////////
+ #/   FUNCTIONS   ///
+#///////////////////
 
-func StzSentenceSeparator()
-	return $_cSentenceSeparator
-
-	func SentenceSeparator()
+func StzSentenceSeparator
+	return $tSentenceSeparator
+end
+	func SentenceSeparator
 		return StzSentenceSeparator()
-
-func StzParagraphSeparator()
-	return $_cParagraphSeparator
-
-	func ParagraphSeparator()
+	end
+func StzParagraphSeparator
+	return $tParagraphSeparator
+end
+	func ParagraphSeparator
 		return StzParagraphSeparator()
-
-func StzDefaultLanguage()
-	return $_cDefaultLanguage
-
-	func DefaultLanguage()
+	end
+func StzDefaultLanguage
+	return $tDefaultLanguage
+end
+	func DefaultLanguage
 		return StzDefaultLanguage()
-
-func StzStringTextQ(pcStr)
-	return new stzStringText(pcStr)
-
-func IsStzStringText(p)
-	return IsObject(p) and classname(p) = "stzstringtext"
-
-func StzWordIdentificationMode()
-	return $_cWordIdentificationMode
-
-	func WordIdentificationMode()
+	end
+func StzStringTextQ(ptStr)
+	return new stzStringText(ptStr)
+end
+func IsStzStringText(pxP)
+	return IsObject(pxP) and ClassName(pxP) = "stzstringtext"
+end
+func StzWordIdentificationMode
+	return $tWordIdentificationMode
+end
+	func WordIdentificationMode
 		return StzWordIdentificationMode()
-
-func StzIdentifyWordsInQuickMode()
-	$_cWordIdentificationMode = :Quick
-
-	func IdentifyWordsInQuickMode()
+	end
+func StzIdentifyWordsInQuickMode
+	$tWordIdentificationMode = :quick
+end
+	func IdentifyWordsInQuickMode
 		StzIdentifyWordsInQuickMode()
-
-func StzIdentifyWordsInStrictMode()
-	$_cWordIdentificationMode = :Strict
-
-	func IdentifyWordsInStrictMode()
+	end
+func StzIdentifyWordsInStrictMode
+	$tWordIdentificationMode = :strict
+end
+	func IdentifyWordsInStrictMode
 		StzIdentifyWordsInStrictMode()
-
-  /////////////////
- ///   CLASS   ///
-/////////////////
+	end
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
 # Answers questions about a text as prose: its words, sentences, paragraphs and lines, its writing systems, and common clean-ups.
 #
@@ -106,7 +106,7 @@ func StzIdentifyWordsInStrictMode()
 class stzStringText from stzObject
 
 	@oString
-	@cLanguage
+	@tLanguage
 
 	  #===================#
 	 #   INITIALIZATION  #
@@ -123,15 +123,15 @@ class stzStringText from stzObject
 	#                     empty text, while the text object keeps the right text (two datasets)
 	#   see               Content, Copy
 	#@ aka  Build the text object from a string or a stzString.
-	def init(pStrOrStzStrObj)
-		if isString(pStrOrStzStrObj)
-			@oString = new stzString(pStrOrStzStrObj)
-		but isObject(pStrOrStzStrObj)
-			@oString = pStrOrStzStrObj
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
 		else
 			StzRaise("Can't create stzStringText! Parameter must be a string or stzString object.")
-		ok
-
+		end
+	end
 	  #===============================#
 	 #     CONTENT ACCESS            #
 	#===============================#
@@ -141,63 +141,63 @@ class stzStringText from stzObject
 	#   returns    a text
 	#   see        Copy, Chars
 	#@ aka  (Doc()/Ask()/AskFor()/ExplainMethod() are inherited from stzObject -- the common ground for every Softanza object.)
-	def Content()
+	def Content
 		return @oString.Content()
-
-	def Text()
-		return This.Content()
-
+	end
+	def Text
+		return this.Content()
+	end
 	# Returns how many characters the text holds, counting an emoji or a Hebrew letter as one.
 	#
 	#   returns    a number
 	#   note       Hello followed by a blank and an emoji gives 7
 	#   see        NumberOfChars2, Chars
 	#@ aka  How many chars the text holds.
-	def NumberOfChars()
+	def NumberOfChars
 		return @oString.NumberOfChars()
-
+	end
 	# TRUE if the text is empty.
-	def IsEmpty()
+	def IsEmpty
 		return @oString.IsEmpty()
-
+	end
 	# Returns a new, independent text object with the same content.
 	#
 	#   returns    a stzStringText
 	#   note       changing the copy does not change the original
 	#   see        Content, ToStzString
 	#@ aka  A new stzStringText with the same content.
-	def Copy()
-		return new stzStringText(This.Content())
-
+	def Copy
+		return new stzStringText(this.Content())
+	end
 	# Returns the same text wrapped as a stzString, for the character-level methods.
 	#
 	#   returns    a stzString
 	#   see        Copy, Content
 	#@ aka  The text wrapped as a stzString object.
-	def ToStzString()
-		return new stzString(This.Content())
-
+	def ToStzString
+		return new stzString(this.Content())
+	end
 	# Returns the handle of the engine string that holds the text.
 	#
 	#   returns    a number, the engine handle
 	#   note       an internal handle for engine calls, not the text
 	#   see        Content
 	#@ aka  The engine handle of the underlying string.
-	def Engine()
+	def Engine
 		return @oString.Engine()
-
+	end
 	# Replaces the whole text by a new one.
 	#
 	#   pcStr      the new text, or a pair [ :With, text ]
 	#   returns    nothing; the text changes
 	#   see        UpdateWith, Content
 	#@ aka  Replace the content with the given string (mutating).
-	def Update(pcStr)
-		if isList(pcStr) and IsWithOrByOrUsingNamedParamList(pcStr)
-			pcStr = pcStr[2]
-		ok
-		@oString.Update(pcStr)
-
+	def Update(pxStr)
+		if IsList(pxStr) and StzIsTrue(IsWithOrByOrUsingNamedParamList(pxStr))
+			pxStr = pxStr[2]
+		end
+		@oString.Update(pxStr)
+	end
 		# Replaces the whole text by a new one.
 		#
 		#   pcStr      the new text, or a pair [ :With, text ]
@@ -205,9 +205,9 @@ class stzStringText from stzObject
 		#   note       same effect as Update
 		#   see        Update, Content
 		#@ aka  Same as Update: replace the content (mutating).
-		def UpdateWith(pcStr)
-			This.Update(pcStr)
-
+		def UpdateWith(ptStr)
+			this.Update(ptStr)
+		end
 	  #===============================#
 	 #     LANGUAGE                   #
 	#===============================#
@@ -220,16 +220,16 @@ class stzStringText from stzObject
 	#                language
 	#   see          Language
 	#@ aka  Set the working language of the text.
-	def SetLanguage(pcLanguage)
-		@cLanguage = pcLanguage
-
+	def SetLanguage(ptLanguage)
+		@tLanguage = ptLanguage
+	end
 	# Returns the language set with SetLanguage.
 	#
 	#   returns    the language given, or NULL when none was set
 	#   see        SetLanguage
-	def Language()
-		return @cLanguage
-
+	def Language
+		return @tLanguage
+	end
 	  #===============================#
 	 #     SCRIPT                    #
 	#===============================#
@@ -242,40 +242,40 @@ class stzStringText from stzObject
 	#   warning    an empty text raises an error (Information about script is unavailable)
 	#   see        Scripts, ScriptIs, ContainsScript
 	#@ aka  The (dominant) script of the string.
-	def Script()
-		if This.NumberOfScripts() = 0
+	def Script
+		if this.NumberOfScripts() = 0
 			StzRaise("Information about script is unavailable!")
 
-		but This.NumberOfScripts() = 1
-			return This.Scripts()[1]
+		elseif this.NumberOfScripts() = 1
+			return this.Scripts()[1]
 
-		but This.NumberOfScripts() = 2 and StzFindFirst(:Common, This.Scripts()) > 0
-			_cResult_ = StzListQ(This.Scripts()).AllItemsExcept(:Common)[1]
-			return _cResult_
+		elseif this.NumberOfScripts() = 2 and StzFindFirst(:common, this.Scripts()) > 0
+			tResult = StzListQ(this.Scripts()).AllItemsExcept(:common)[1]
+			return tResult
 
-		but This.NumberOfScripts() > 1
-			_cResult_ = :Hybrid
+		elseif this.NumberOfScripts() > 1
+			tResult = :hybrid
 
-			if This.NumberOfScripts() <= 3
-				_oScripts_ = StzListQ(This.Scripts())
-				_oScripts_ - [ :Common, :Inherited ]
-				_cScript_ = _oScripts_[1]
+			if this.NumberOfScripts() <= 3
+				oScripts = StzListQ(this.Scripts())
+				oScripts - [ :common, :inherited ]
+				tScript = oScripts[1]
 
-				if StzListQ(This.Scripts()).EachItemExistsIn([ _cScript_, :Common, :Inherited ])
-					_cResult_ = _cScript_
-				ok
-			ok
+				if StzListQ(this.Scripts()).EachItemExistsIn([ tScript, :common, :inherited ])
+					tResult = tScript
+				end
+			end
 
-			return _cResult_
-		ok
-
+			return tResult
+		end
+	end
 	# Returns the writing systems used by the text, in order of first appearance.
 	#
 	#   returns    a list of lower-case text
 	#   note       the blank counts as common: the Hebrew text שלום עולם gives hebrew, common
 	#   see        Script, NumberOfScripts, ContainsScript
 	#@ aka  The scripts used in the string.
-	def Scripts()
+	def Scripts
 		# One engine pass over the codepoints.
 		#
 		# This used to build a stzChar OBJECT for every character just to ask
@@ -292,84 +292,84 @@ class stzStringText from stzObject
 		# hiragana, katakana, armenian and gujarati into one bucket.
 
 		return StzEngineStringScriptNamesList(@oString.Engine())
-
+	end
 	# Returns how many different writing systems the text uses.
 	#
 	#   returns    a number
 	#   note       blanks and punctuation count as one more script, common
 	#   see        Scripts, CountScripts
 	#@ aka  How many scripts the string uses.
-	def NumberOfScripts()
-		return len(This.Scripts())
-
+	def NumberOfScripts
+		return Len(this.Scripts())
+	end
 	# Returns how many different writing systems the text uses.
 	#
 	#   returns    a number
 	#   note       same answer as NumberOfScripts
 	#   see        NumberOfScripts, Scripts
 	#@ aka  How many scripts the text uses.
-	def CountScripts()
-		return len(This.Scripts())
-
+	def CountScripts
+		return Len(this.Scripts())
+	end
 	# Returns how many different writing systems the text uses.
 	#
 	#   returns    a number
 	#   note       same answer as NumberOfScripts
 	#   see        NumberOfScripts, Scripts
 	#@ aka  How many distinct scripts the text uses.
-	def NumberOfDistinctScripts()
-		return len(This.Scripts())
-
+	def NumberOfDistinctScripts
+		return Len(this.Scripts())
+	end
 	# TRUE if the dominant writing system of the text is the given one.
 	#
 	#   _cScript_   the script name, such as :Latin, :Hebrew or :Hybrid
 	#   returns     TRUE or FALSE, as 1 or 0
 	#   see         Script, ContainsScript
 	#@ aka  TRUE if the text's dominant script is the given one.
-	def ScriptIs(_cScript_)
-		return This.Script() = _cScript_
-
+	def ScriptIs(pxScript)
+		return this.Script() = pxScript
+	end
 	# TRUE if at least one character of the text belongs to the given writing system.
 	#
 	#   _cScript_   the script name, such as :Arabic
 	#   returns     TRUE or FALSE, as 1 or 0
 	#   see         ScriptIs, Scripts
 	#@ aka  TRUE if the text uses the given script.
-	def ContainsScript(_cScript_)
-		return StzFindFirst(_cScript_, This.Scripts()) > 0
-
+	def ContainsScript(pxScript)
+		return StzFindFirst(pxScript, this.Scripts()) > 0
+	end
 	# TRUE if the text contains Arabic-script content.
-	def ContainsArabicScript()
-		return This.ContainsScript(:Arabic)
-
+	def ContainsArabicScript
+		return this.ContainsScript(:arabic)
+	end
 	# TRUE if the text contains Latin-script content.
-	def ContainsLatinScript()
-		return This.ContainsScript(:Latin)
-
+	def ContainsLatinScript
+		return this.ContainsScript(:latin)
+	end
 	# TRUE if the string is written in the Latin script.
-	def IsLatinScript()
-		return This.ScriptIs(:Latin)
-
+	def IsLatinScript
+		return this.ScriptIs(:latin)
+	end
 	# TRUE if the string is written in the Arabic script.
-	def IsArabicScript()
-		return This.ScriptIs(:Arabic)
-
+	def IsArabicScript
+		return this.ScriptIs(:arabic)
+	end
 	# TRUE if the string is written in the Han script.
-	def IsHanScript()
-		return This.ScriptIs(:Han)
-
+	def IsHanScript
+		return this.ScriptIs(:han)
+	end
 	# TRUE if the string mixes several scripts.
-	def IsHybridScript()
-		return This.ScriptIs(:Hybrid)
-
+	def IsHybridScript
+		return this.ScriptIs(:hybrid)
+	end
 	# TRUE if the chars belong to the Common script.
-	def IsCommonScript()
-		return This.ScriptIs(:Common)
-
+	def IsCommonScript
+		return this.ScriptIs(:common)
+	end
 	# TRUE if the chars belong to the Inherited script.
-	def IsInheritedScript()
-		return This.ScriptIs(:Inherited)
-
+	def IsInheritedScript
+		return this.ScriptIs(:inherited)
+	end
 	  #------------------------------------------#
 	 #     FILTERING TEXT BY SCRIPT             #
 	#------------------------------------------#
@@ -390,10 +390,10 @@ class stzStringText from stzObject
 	#   warning    raises when the script is not a text
 	#   see        OnlyLatin, OnlyArabic, Scripts, ContainsScript
 	#@ aka  The characters of the text that belong to the given script.
-	def OnlyScript(pcScript)
-		_cWanted_ = pcScript
-		return This._ScriptPart(_cWanted_, 0)
-
+	def OnlyScript(pxScript)
+		xWanted = pxScript
+		return this._ScriptPart(xWanted, false)
+	end
 	# Returns the Arabic-script part of the text, with the blanks, digits and punctuation kept.
 	#
 	#   returns    a text; the Arabic letters and diacritics in order, the common characters (blank,
@@ -405,10 +405,10 @@ class stzStringText from stzObject
 	#              For the Arabic characters alone, with nothing else kept, use OnlyScript with :Arabic
 	#   see        OnlyScript, OnlyLatin, ContainsArabicScript
 	#@ aka  The Arabic words of the text, with the common characters kept.
-	def OnlyArabic()
-		_cArabic_ = :Arabic
-		return This._ScriptPart(_cArabic_, 1)
-
+	def OnlyArabic
+		tArabic = :arabic
+		return this._ScriptPart(tArabic, true)
+	end
 	# Returns the Latin-script part of the text, with the blanks, digits and punctuation kept.
 	#
 	#   returns    a text; the Latin letters, accented ones included, in order, the common characters
@@ -420,10 +420,10 @@ class stzStringText from stzObject
 	#              For the Latin characters alone, with nothing else kept, use OnlyScript with :Latin
 	#   see        OnlyScript, OnlyArabic, ContainsLatinScript
 	#@ aka  The Latin words of the text, with the common characters kept.
-	def OnlyLatin()
-		_cLatin_ = :Latin
-		return This._ScriptPart(_cLatin_, 1)
-
+	def OnlyLatin
+		tLatin = :latin
+		return this._ScriptPart(tLatin, true)
+	end
 	# Filters the text by script: the characters of the given script, plus the common ones when asked.
 	#
 	#   pcScript      the script name, in any letter case
@@ -432,57 +432,57 @@ class stzStringText from stzObject
 	#   note          internal: one engine lookup per character, then one join; an inherited mark
 	#                 follows the character before it, kept or not
 	#   see           OnlyScript, OnlyArabic, OnlyLatin
-	def _ScriptPart(pcScript, pbKeepCommon)
-		if NOT isString(pcScript)
+	def _ScriptPart(pxScript, pbKeepCommon)
+		if not IsString(pxScript)
 			StzRaise("Incorrect param type! pcScript must be a string.")
-		ok
-		_cWant_ = StzCaseFold(pcScript)
-		_aHas_ = This.Scripts()
-		if StzFindFirst(_cWant_, _aHas_) = 0
+		end
+		tWant = StzCaseFold(pxScript)
+		xHas = this.Scripts()
+		if StzFindFirst(tWant, xHas) = 0
 			return ""
-		ok
-		_cResult_ = ""
-		if ring_len(_aHas_) = 1
-			_cResult_ = This.Content()
+		end
+		tResult = ""
+		if ring_len(xHas) = 1
+			tResult = this.Content()
 		else
-			_aChars_ = StzEngineStringCharsList(This.Engine())
-			_nLen_ = ring_len(_aChars_)
-			_aKept_ = []
-			_bPrev_ = 0
-			for _i_ = 1 to _nLen_
-				_pHnd_ = StzEngineString(_aChars_[_i_])
-				_acNames_ = StzEngineStringScriptNamesList(_pHnd_)
-				StzEngineStringFree(_pHnd_)
-				_cName_ = "unknown"
-				if ring_len(_acNames_) > 0
-					_cName_ = _acNames_[1]
-				ok
-				_bKeep_ = 0
-				if _cName_ = _cWant_
-					_bKeep_ = 1
-				but pbKeepCommon and _cName_ = "common"
-					_bKeep_ = 1
-				but _cName_ = "inherited" and _bPrev_
-					_bKeep_ = 1
-				ok
-				if _bKeep_
-					_aKept_ + _aChars_[_i_]
-				ok
-				_bPrev_ = _bKeep_
-			next
+			xChars = StzEngineStringCharsList(this.Engine())
+			nLen = ring_len(xChars)
+			vKept = []
+			bPrev = false
+			for i = 1 to nLen
+				xHnd = StzEngineString(xChars[i])
+				vtNames = StzEngineStringScriptNamesList(xHnd)
+				StzEngineStringFree(xHnd)
+				tName = "unknown"
+				if ring_len(vtNames) > 0
+					tName = vtNames[1]
+				end
+				bKeep = false
+				if tName = tWant
+					bKeep = true
+				elseif pbKeepCommon and tName = "common"
+					bKeep = true
+				elseif tName = "inherited" and bPrev
+					bKeep = true
+				end
+				if bKeep
+					vKept + xChars[i]
+				end
+				bPrev = bKeep
+			end
 
-			_cResult_ = StzJoinWith(_aKept_, "")
-		ok
+			tResult = StzJoinWith(vKept, "")
+		end
 
 		if pbKeepCommon
-			_pRes_ = StzEngineString(_cResult_)
-			_pSimple_ = StzEngineStringSimplify(_pRes_)
-			_cResult_ = StzEngineStringData(_pSimple_)
-			StzEngineStringFree(_pSimple_)
-			StzEngineStringFree(_pRes_)
-		ok
-		return _cResult_
-
+			xRes = StzEngineString(tResult)
+			xSimple = StzEngineStringSimplify(xRes)
+			tResult = StzEngineStringData(xSimple)
+			StzEngineStringFree(xSimple)
+			StzEngineStringFree(xRes)
+		end
+		return tResult
+	end
 	  #===============================#
 	 #     WORDS (Engine-backed)     #
 	#===============================#
@@ -493,15 +493,15 @@ class stzStringText from stzObject
 	#   note       punctuation and emoji are not words; each Chinese character is one word
 	#   see        Words, NumberOfUniqueWords
 	#@ aka  How many words the text holds.
-	def NumberOfWords()
-		return StzEngineStringCountWords(This.Engine())
-
-		def CountWords()
-			return This.NumberOfWords()
-
-		def HowManyWords()
-			return This.NumberOfWords()
-
+	def NumberOfWords
+		return StzEngineStringCountWords(this.Engine())
+	end
+		def CountWords
+			return this.NumberOfWords()
+		end
+		def HowManyWords
+			return this.NumberOfWords()
+		end
 	# Returns the word at the given rank, counted from 1.
 	#
 	#   _n_        the rank of the word, counted from 1
@@ -509,38 +509,38 @@ class stzStringText from stzObject
 	#   note       the second word of the quick brown fox is quick
 	#   see        FirstWord, LastWord, Words
 	#@ aka  The nth word of the text.
-	def NthWord(_n_)
+	def NthWord(pxN)
 		# Engine uses INDEX_BASE=1, no manual adjustment needed
-		pResult = StzEngineStringNthWord(This.Engine(), _n_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
-		def Word(_n_)
-			return This.NthWord(_n_)
-
+		xResult = StzEngineStringNthWord(this.Engine(), pxN)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
+		def Word(pxN)
+			return this.NthWord(pxN)
+		end
 	# Returns the first word of the text.
 	#
 	#   returns    a text; an empty text when there is no word
 	#   see        LastWord, NthWord
 	#@ aka  The first word of the string.
-	def FirstWord()
-		pResult = StzEngineStringFirstWord(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def FirstWord
+		xResult = StzEngineStringFirstWord(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Returns the last word of the text.
 	#
 	#   returns    a text; an empty text when there is no word
 	#   see        FirstWord, NthWord
 	#@ aka  The last word of the string.
-	def LastWord()
-		pResult = StzEngineStringLastWord(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def LastWord
+		xResult = StzEngineStringLastWord(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Returns the words of the text, in order, as a list.
 	#
 	#   returns    a list of text; an empty list when there is no word
@@ -549,33 +549,33 @@ class stzStringText from stzObject
 	#              positions
 	#   see        NumberOfWords, UniqueWords, WordsAndTheirPositions
 	#@ aka  The words of the text, as a list (engine-extracted).
-	def Words()
-		pResult = StzEngineStringExtractWords(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
+	def Words
+		xResult = StzEngineStringExtractWords(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
 
-		if _cResult_ = ""
+		if tResult = ""
 			return []
-		ok
+		end
 
-		return StzStringQ(_cResult_).Split(" ")
-
-		def WordsQ()
-			return new stzList(This.Words())
-
+		return StzStringQ(tResult).Split(" ")
+	end
+		def WordsQ
+			return new stzList(this.Words())
+		end
 	# The unique words of the string.
-	def UniqueWordsCS(pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		pResult = StzEngineStringUniqueWordsCS(This.Engine(), _bCase_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
+	def UniqueWordsCS(pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xResult = StzEngineStringUniqueWordsCS(this.Engine(), bCase)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
 
-		if _cResult_ = ""
+		if tResult = ""
 			return []
-		ok
+		end
 
-		return StzStringQ(_cResult_).Split(" ")
-
+		return StzStringQ(tResult).Split(" ")
+	end
 	# Returns each distinct word once, in order of first appearance, with the punctuation stuck to it.
 	#
 	#   returns    a list of text
@@ -585,15 +585,15 @@ class stzStringText from stzObject
 	#              ContainsWord, ContainsEachWord and NumberOfUniqueWords read this list and are
 	#              wrong for the words that touch a punctuation mark
 	#   see        Words, NumberOfUniqueWords, ContainsWord
-	def UniqueWords()
-		return This.UniqueWordsCS(1)
-
-		def SetOfWords()
-			return This.UniqueWords()
-
-		def WordsU()
-			return This.UniqueWords()
-
+	def UniqueWords
+		return this.UniqueWordsCS(1)
+	end
+		def SetOfWords
+			return this.UniqueWords()
+		end
+		def WordsU
+			return this.UniqueWords()
+		end
 	# Returns how many different words the text holds.
 	#
 	#   returns    a number
@@ -602,65 +602,65 @@ class stzStringText from stzObject
 	#              world, are two
 	#   see        UniqueWords, NumberOfWords
 	#@ aka  How many distinct words the text holds.
-	def NumberOfUniqueWords()
-		return len(This.UniqueWords())
-
+	def NumberOfUniqueWords
+		return Len(this.UniqueWords())
+	end
 	  #------------------------------------------#
 	 #     WORD CHECKS                          #
 	#------------------------------------------#
 
 	# TRUE if the text is a single word.
-	def IsWord()
+	def IsWord
 		if @oString.IsEmpty()
 			return 0
-		ok
-		_pH_ = @oString.Engine()
-		return StzEngineStringIsWord(_pH_)
-
+		end
+		xH = @oString.Engine()
+		return StzEngineStringIsWord(xH)
+	end
 	# TRUE if the text is a single Arabic-script word.
-	def IsArabicWord()
-		if This.IsWord() and This.ScriptIs(:Arabic)
-			return 1
+	def IsArabicWord
+		if StzIsTrue(this.IsWord()) and this.ScriptIs(:arabic)
+			return true
 		else
-			return 0
-		ok
-
+			return false
+		end
+	end
 	# TRUE if the text is a single Latin-script word.
-	def IsLatinWord()
-		if This.IsWord() and This.ScriptIs(:Latin)
-			return 1
+	def IsLatinWord
+		if StzIsTrue(this.IsWord()) and this.ScriptIs(:latin)
+			return true
 		else
-			return 0
-		ok
-
+			return false
+		end
+	end
 	# TRUE if the string contains the given WORD (word-boundary
 	# aware).
-	def ContainsWordCS(pcWord, pCaseSensitive)
-		if NOT isString(pcWord)
+	def ContainsWordCS(pxWord, pxCaseSensitive)
+		if not IsString(pxWord)
 			StzRaise("Incorrect param type! pcWord must be a string.")
-		ok
+		end
 
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		_acWords_ = This.UniqueWordsCS(_bCase_)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		vtWords = this.UniqueWordsCS(bCase)
 
-		if _bCase_ = 1
-			_nLen_ = len(_acWords_)
-			for i = 1 to _nLen_
-				if _acWords_[i] = pcWord
-					return 1
-				ok
-			next
+		if bCase = true
+			nLen = Len(vtWords)
+			for i = 1 to nLen
+				if vtWords[i] = pxWord
+					return true
+				end
+			end
 		else
-			_cLower_ = StzCaseFold(pcWord)
-			_nLen_ = len(_acWords_)
-			for i = 1 to _nLen_
-				if StzCaseFold(_acWords_[i]) = _cLower_
-					return 1
-				ok
-			next
-		ok
-		return 0
-
+			tLower = StzCaseFold(pxWord)
+			nLen = Len(vtWords)
+			for i = 1 to nLen
+				if StzCaseFold(vtWords[i]) = tLower
+					return true
+				end
+			end
+		end
+		return false
+	end
 	# TRUE if the given word occurs as a whole word in the text.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
@@ -671,32 +671,32 @@ class stzStringText from stzObject
 	#              sentence where that word is followed by a full stop; a non-text argument raises
 	#              an error
 	#   see        ContainsEachWord, NumberOfOccurrenceOfWord, Words
-	def ContainsWord(pcWord)
-		return This.ContainsWordCS(pcWord, 1)
-
+	def ContainsWord(ptWord)
+		return this.ContainsWordCS(ptWord, 1)
+	end
 		# TRUE if the text contains NONE of the given words.
-		def ContainsNoWord(pcWord)
-			return NOT This.ContainsWord(pcWord)
-
+		def ContainsNoWord(ptWord)
+			return not StzIsTrue(this.ContainsWord(ptWord))
+		end
 	# TRUE if the text contains EVERY one of the given words.
-	def ContainsEachWordCS(pacWords, pCaseSensitive)
-		_nLen_ = len(pacWords)
-		for i = 1 to _nLen_
-			if NOT This.ContainsWordCS(pacWords[i], pCaseSensitive)
-				return 0
-			ok
-		next
-		return 1
-
+	def ContainsEachWordCS(pvtWords, pxCaseSensitive)
+		nLen = Len(pvtWords)
+		for i = 1 to nLen
+			if not StzIsTrue(this.ContainsWordCS(pvtWords[i], pxCaseSensitive))
+				return false
+			end
+		end
+		return true
+	end
 	# TRUE if every word of the given list occurs as a whole word in the text.
 	#
 	#   pacWords   the list of words that must all be present
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   warning    it uses ContainsWord, so a word followed by a punctuation mark is not found
 	#   see        ContainsWord, Words
-	def ContainsEachWord(pacWords)
-		return This.ContainsEachWordCS(pacWords, 1)
-
+	def ContainsEachWord(pvtWords)
+		return this.ContainsEachWordCS(pvtWords, 1)
+	end
 	  #------------------------------------------#
 	 #     WORD TRANSFORMS (Engine-backed)      #
 	#------------------------------------------#
@@ -708,69 +708,69 @@ class stzStringText from stzObject
 	#              blanks gives three two one
 	#   see        WordsReversed, ReverseEachWord
 	#@ aka  Reverse the ORDER of the words in place (mutating).
-	def ReverseWords()
-		pResult = StzEngineStringReverseWords(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def ReverseWordsQ()
-			This.ReverseWords()
-			return This
-
+	def ReverseWords
+		xResult = StzEngineStringReverseWords(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def ReverseWordsQ
+			this.ReverseWords()
+			return this
+		end
 	# Returns the text with the order of its words reversed, leaving the object unchanged.
 	#
 	#   returns    a text
 	#   note       Hebrew and Arabic words keep their letters: שלום עולם gives עולם שלום
 	#   see        ReverseWords, EachWordReversed
 	#@ aka  The words in reverse order, as a copy.
-	def WordsReversed()
-		pResult = StzEngineStringReverseWords(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def WordsReversed
+		xResult = StzEngineStringReverseWords(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Sort the words in place (mutating).
-	def SortWordsCS(pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		pResult = StzEngineStringSortWordsCS(This.Engine(), _bCase_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def SortWordsCSQ(pCaseSensitive)
-			This.SortWordsCS(pCaseSensitive)
-			return This
-
+	def SortWordsCS(pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xResult = StzEngineStringSortWordsCS(this.Engine(), bCase)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def SortWordsCSQ(pxCaseSensitive)
+			this.SortWordsCS(pxCaseSensitive)
+			return this
+		end
 	# Sorts the words alphabetically, in place, with capitals first.
 	#
 	#   returns    nothing; the text changes. SortWordsQ returns the object for chaining
 	#   note       the order is by code point: The the THE cat Cat gives Cat THE The cat the, and
 	#              SortWordsCS(0) ignores case and gives cat Cat The the THE
 	#   see        WordsSorted, ReverseWords
-	def SortWords()
-		This.SortWordsCS(1)
-
-		def SortWordsQ()
-			This.SortWords()
-			return This
-
+	def SortWords
+		this.SortWordsCS(1)
+	end
+		def SortWordsQ
+			this.SortWords()
+			return this
+		end
 	# The words sorted, as a copy; the original is unchanged.
-	def WordsSortedCS(pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		pResult = StzEngineStringSortWordsCS(This.Engine(), _bCase_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def WordsSortedCS(pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xResult = StzEngineStringSortWordsCS(this.Engine(), bCase)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Returns the words sorted alphabetically as one text, leaving the object unchanged.
 	#
 	#   returns    a text
 	#   note       WordsSortedInAscending returns the same words as a list
 	#   see        SortWords, WordsSortedInAscending
-	def WordsSorted()
-		return This.WordsSortedCS(1)
-
+	def WordsSorted
+		return this.WordsSortedCS(1)
+	end
 	# Corrupts any non-ASCII word today: it reverses the bytes of each word, in place, and the text ends up empty.
 	#
 	#   returns    nothing; the text changes
@@ -781,16 +781,16 @@ class stzStringText from stzObject
 	#              (the quick gives eht kciuq)
 	#   see        EachWordReversed, ReverseWords
 	#@ aka  Reverse the CHARS of each word in place (mutating).
-	def ReverseEachWord()
-		pResult = StzEngineStringReverseEachWord(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def ReverseEachWordQ()
-			This.ReverseEachWord()
-			return This
-
+	def ReverseEachWord
+		xResult = StzEngineStringReverseEachWord(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def ReverseEachWordQ
+			this.ReverseEachWord()
+			return this
+		end
 	# Returns the text with the bytes of each word reversed, which is only right for ASCII words.
 	#
 	#   returns    a text; garbled bytes for a word with non-ASCII characters
@@ -799,12 +799,12 @@ class stzStringText from stzObject
 	#              gives garbage followed by trev, while the quick gives eht kciuq
 	#   see        ReverseEachWord, WordsReversed
 	#@ aka  Each word with its chars reversed, as a copy.
-	def EachWordReversed()
-		pResult = StzEngineStringReverseEachWord(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def EachWordReversed
+		xResult = StzEngineStringReverseEachWord(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Deletes the word at the given rank, in place.
 	#
 	#   _n_        the rank of the word, counted from 1
@@ -812,29 +812,29 @@ class stzStringText from stzObject
 	#   note       the quick brown fox with 2 gives the brown fox
 	#   see        NthWordRemoved, InsertWordAt, TruncateWords
 	#@ aka  Remove the nth word (mutating).
-	def RemoveNthWord(_n_)
+	def RemoveNthWord(pxN)
 		# Engine uses INDEX_BASE=1, no manual adjustment needed
-		pResult = StzEngineStringRemoveNthWord(This.Engine(), _n_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def RemoveNthWordQ(_n_)
-			This.RemoveNthWord(_n_)
-			return This
-
+		xResult = StzEngineStringRemoveNthWord(this.Engine(), pxN)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def RemoveNthWordQ(pxN)
+			this.RemoveNthWord(pxN)
+			return this
+		end
 	# Returns the text without the word at the given rank, leaving the object unchanged.
 	#
 	#   _n_        the rank of the word, counted from 1
 	#   returns    a text
 	#   see        RemoveNthWord, WordsTruncated
 	#@ aka  A copy with the nth word removed.
-	def NthWordRemoved(_n_)
-		pResult = StzEngineStringRemoveNthWord(This.Engine(), _n_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def NthWordRemoved(pxN)
+		xResult = StzEngineStringRemoveNthWord(this.Engine(), pxN)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Inserts a word so that it takes the given rank, in place.
 	#
 	#   _n_        the rank the new word takes, counted from 1, 0 meaning the start
@@ -843,17 +843,17 @@ class stzStringText from stzObject
 	#   note       Hello world with 2 and x gives Hello x world
 	#   see        RemoveNthWord, SwapWords
 	#@ aka  Insert the given word at word-position n (mutating).
-	def InsertWordAt(_n_, pcWord)
+	def InsertWordAt(pxN, ptWord)
 		# Engine uses INDEX_BASE=1, no manual adjustment needed
-		pResult = StzEngineStringInsertWordAt(This.Engine(), _n_, pcWord)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def InsertWordAtQ(_n_, pcWord)
-			This.InsertWordAt(_n_, pcWord)
-			return This
-
+		xResult = StzEngineStringInsertWordAt(this.Engine(), pxN, ptWord)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def InsertWordAtQ(pxN, ptWord)
+			this.InsertWordAt(pxN, ptWord)
+			return this
+		end
 	# Exchanges two words, given by their ranks, in place.
 	#
 	#   n1         the rank of the first word, counted from 1
@@ -862,17 +862,17 @@ class stzStringText from stzObject
 	#   note       the words are joined by single blanks afterwards
 	#   see        InsertWordAt, ReverseWords
 	#@ aka  Exchange the words at the two given word-positions (mutating).
-	def SwapWords(n1, n2)
+	def SwapWords(pxN1, pxN2)
 		# Engine uses INDEX_BASE=1, no manual adjustment needed
-		pResult = StzEngineStringSwapWords(This.Engine(), n1, n2)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def SwapWordsQ(n1, n2)
-			This.SwapWords(n1, n2)
-			return This
-
+		xResult = StzEngineStringSwapWords(this.Engine(), pxN1, pxN2)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def SwapWordsQ(pxN1, pxN2)
+			this.SwapWords(pxN1, pxN2)
+			return this
+		end
 	# Keeps only the first words, in place.
 	#
 	#   _n_        how many words to keep
@@ -880,56 +880,56 @@ class stzStringText from stzObject
 	#   note       the quick brown fox with 3 gives the quick brown
 	#   see        WordsTruncated, RemoveNthWord
 	#@ aka  Keep only the first n words (mutating).
-	def TruncateWords(_n_)
-		pResult = StzEngineStringTruncateWords(This.Engine(), _n_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def TruncateWordsQ(_n_)
-			This.TruncateWords(_n_)
-			return This
-
+	def TruncateWords(pxN)
+		xResult = StzEngineStringTruncateWords(this.Engine(), pxN)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def TruncateWordsQ(pxN)
+			this.TruncateWords(pxN)
+			return this
+		end
 	# Returns the first words of the text, leaving the object unchanged.
 	#
 	#   _n_        how many words to keep
 	#   returns    a text
 	#   see        TruncateWords, NthWordRemoved
 	#@ aka  A copy keeping only the first n words.
-	def WordsTruncated(_n_)
-		pResult = StzEngineStringTruncateWords(This.Engine(), _n_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def WordsTruncated(pxN)
+		xResult = StzEngineStringTruncateWords(this.Engine(), pxN)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Deletes the words that already appeared earlier, keeping the first of each, in place.
 	#
 	#   returns    nothing; the text changes. RemoveDuplicateWordsQ returns the object for chaining
 	#   note       case counts: The the THE stay three words
 	#   see        DuplicateWordsRemoved, UniqueWords
 	#@ aka  Remove the repeated words, keeping first occurrences (mutating).
-	def RemoveDuplicateWords()
-		pResult = StzEngineStringRemoveDuplicateWords(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def RemoveDuplicateWordsQ()
-			This.RemoveDuplicateWords()
-			return This
-
+	def RemoveDuplicateWords
+		xResult = StzEngineStringRemoveDuplicateWords(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def RemoveDuplicateWordsQ
+			this.RemoveDuplicateWords()
+			return this
+		end
 	# Returns the text with each repeated word kept once, leaving the object unchanged.
 	#
 	#   returns    a text
 	#   note       the quick brown fox jumps over the lazy dog loses its second the
 	#   see        RemoveDuplicateWords, UniqueWords
 	#@ aka  A copy with the repeated words removed.
-	def DuplicateWordsRemoved()
-		pResult = StzEngineStringRemoveDuplicateWords(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def DuplicateWordsRemoved
+		xResult = StzEngineStringRemoveDuplicateWords(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Returns how many words in the text are exactly the given text.
 	#
 	#   pcPattern   the text a word must equal, case counted, taken as it is written and not as a
@@ -942,21 +942,21 @@ class stzStringText from stzObject
 	#               count 0
 	#   see         NumberOfOccurrenceOfWord, ContainsWord
 	#@ aka  How many words match the given pattern.
-	def CountWordsMatching(pcPattern)
-		return StzEngineStringCountWordsMatching(This.Engine(), pcPattern)
-
+	def CountWordsMatching(ptPattern)
+		return StzEngineStringCountWordsMatching(this.Engine(), ptPattern)
+	end
 	  #------------------------------------------#
 	 #     WORD FREQUENCY (Ring logic)          #
 	#------------------------------------------#
 
-	def NumberOfOccurrenceOfWordCS(pcWord, pCaseSensitive)
+	def NumberOfOccurrenceOfWordCS(pxWord, pxCaseSensitive)
 		# ENGINE-DIRECT one-pass whole-word count. Was Words() (materialize
 		# EVERY word into a Ring list) + a Ring compare loop -- O(n) alloc + O(n)
 		# compares per call. Now a single engine scan, no materialization.
-		if NOT isString(pcWord) return 0 ok
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		return StzEngineStringCountWordCS(This.Engine(), pcWord, _bCase_)
-
+		if not IsString(pxWord) return 0 end
+		bCase = @CaseSensitive(pxCaseSensitive)
+		return StzEngineStringCountWordCS(this.Engine(), pxWord, bCase)
+	end
 	# Returns how many times the given word occurs as a whole word.
 	#
 	#   returns    a number
@@ -964,12 +964,12 @@ class stzStringText from stzObject
 	#              count: he is 0 in the quick brown fox jumps over the lazy dog, and the is 2;
 	#              NumberOfOccurrenceOfWordCS("THE", 0) ignores case
 	#   see        WordFrequency, ContainsWord, WordsAndTheirCounts
-	def NumberOfOccurrenceOfWord(pcWord)
-		return This.NumberOfOccurrenceOfWordCS(pcWord, 1)
-
-		def NumberOfOccurrencesOfWord(pcWord)
-			return This.NumberOfOccurrenceOfWord(pcWord)
-
+	def NumberOfOccurrenceOfWord(ptWord)
+		return this.NumberOfOccurrenceOfWordCS(ptWord, 1)
+	end
+		def NumberOfOccurrencesOfWord(ptWord)
+			return this.NumberOfOccurrenceOfWord(ptWord)
+		end
 	# Returns the share of the words of the text that are the given word, as a fraction between 0 and 1.
 	#
 	#   pcWord     the word whose share is wanted
@@ -980,49 +980,49 @@ class stzStringText from stzObject
 	#              WordsAndTheirFrequencies
 	#   see        NumberOfOccurrenceOfWord, WordsAndTheirFrequencies
 	#@ aka  Each word paired with its frequency.
-	def WordFrequency(pcWord)
-		_n_ = This.NumberOfWords()
-		if _n_ = 0
+	def WordFrequency(ptWord)
+		xN = this.NumberOfWords()
+		if xN = 0
 			StzRaise("Can't compute WordFrequency()! Text contains no words.")
-		ok
-		return This.NumberOfOccurrenceOfWord(pcWord) / _n_
-
-		def FrequencyOfWord(pcWord)
-			return This.WordFrequency(pcWord)
-
+		end
+		return StzQuotient(this.NumberOfOccurrenceOfWord(ptWord), xN)
+	end
+		def FrequencyOfWord(ptWord)
+			return this.WordFrequency(ptWord)
+		end
 	# Drain an engine word-frequency result into [[word, count], ...].
-	def _DrainWordFreq(pRes)
-		_aOut_ = []
-		_n_ = StzEngineWordFreqCount(pRes)
-		for i = 1 to _n_
-			pW = StzEngineWordFreqWord(pRes, i)
-			_cW_ = StzEngineStringData(pW)
-			StzEngineStringFree(pW)
-			_aOut_ + [ _cW_, StzEngineWordFreqNum(pRes, i) ]
-		next
-		StzEngineWordFreqFree(pRes)
-		return _aOut_
-
+	def _DrainWordFreq(pxRes)
+		vOut = []
+		xN = StzEngineWordFreqCount(pxRes)
+		for i = 1 to xN
+			xW = StzEngineWordFreqWord(pxRes, i)
+			tW = StzEngineStringData(xW)
+			StzEngineStringFree(xW)
+			vOut + [ tW, StzEngineWordFreqNum(pxRes, i) ]
+		end
+		StzEngineWordFreqFree(pxRes)
+		return vOut
+	end
 	# [[word, count], ...] in first-appearance order. ENGINE-DIRECT, ONE pass.
-	def WordsAndTheirCountsCS(pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		return This._DrainWordFreq( StzEngineStringWordFreq(This.Engine(), _bCase_, 0) )
-
+	def WordsAndTheirCountsCS(pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		return this._DrainWordFreq( StzEngineStringWordFreq(this.Engine(), bCase, 0) )
+	end
 	# Returns each distinct word with the number of times it occurs, in order of first appearance.
 	#
 	#   returns    a list of [ word, count ] pairs
 	#   note       punctuation is dropped, and case counts: The the THE gives three entries,
 	#              WordsAndTheirCountsCS(0) gives The with 3
 	#   see        MostFrequentWords, WordsAndTheirFrequencies, UniqueWords
-	def WordsAndTheirCounts()
-		return This.WordsAndTheirCountsCS(1)
-
+	def WordsAndTheirCounts
+		return this.WordsAndTheirCountsCS(1)
+	end
 	# The top-N most frequent words as [[word, count], ...], count descending
 	# (ties by first appearance). ENGINE-DIRECT, ONE pass + partial rank.
-	def MostFrequentWordsCS(_n_, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		return This._DrainWordFreq( StzEngineStringWordFreq(This.Engine(), _bCase_, _n_) )
-
+	def MostFrequentWordsCS(pxN, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		return this._DrainWordFreq( StzEngineStringWordFreq(this.Engine(), bCase, pxN) )
+	end
 	# Returns the most frequent words with their counts, the highest count first.
 	#
 	#   _n_        how many words to return
@@ -1030,118 +1030,118 @@ class stzStringText from stzObject
 	#   note       the quick brown fox jumps over the lazy dog with 2 gives the with 2 and quick
 	#              with 1
 	#   see        MostFrequentWord, NMostFrequentWords, WordsAndTheirCounts
-	def MostFrequentWords(_n_)
-		return This.MostFrequentWordsCS(_n_, 1)
-
+	def MostFrequentWords(pxN)
+		return this.MostFrequentWordsCS(pxN, 1)
+	end
 	# Returns each distinct word with its share of all the words, in order of first appearance.
 	#
 	#   returns    a list of [ word, fraction ] pairs; an empty list when there is no word
 	#   note       the shares add up to 1
 	#   see        WordFrequency, WordsAndTheirCounts
-	def WordsAndTheirFrequencies()
+	def WordsAndTheirFrequencies
 		# ENGINE-DIRECT one-pass: was UniqueWords() then a full-text rescan PER
 		# unique word (NumberOfOccurrenceOfWord), i.e. O(unique x length) --
 		# quadratic on any real document. Now every word is counted in a single
 		# hashmap pass; frequency = count / total. First-appearance order kept.
-		_aCounts_ = This.WordsAndTheirCounts()
-		_nTotal_ = This.NumberOfWords()
-		if _nTotal_ = 0 return [] ok
-		_aResult_ = []
-		_nLen_ = len(_aCounts_)
-		for i = 1 to _nLen_
-			_aResult_ + [ _aCounts_[i][1], _aCounts_[i][2] / _nTotal_ ]
-		next
-		return _aResult_
-
+		xCounts = this.WordsAndTheirCounts()
+		nTotal = this.NumberOfWords()
+		if nTotal = 0 return [] end
+		vResult = []
+		nLen = Len(xCounts)
+		for i = 1 to nLen
+			vResult + [ xCounts[i][1], StzQuotient(xCounts[i][2], nTotal) ]
+		end
+		return vResult
+	end
 	# Returns the word that occurs most often, the first one met in case of a tie.
 	#
 	#   returns    a text; an empty text when there is no word
 	#   note       case counts: The the THE gives The
 	#   see        LessFrequentWord, MostFrequentWords
 	#@ aka  The word that occurs most often in the string.
-	def MostFrequentWord()
-		_aWordsFreqs_ = This.WordsAndTheirFrequencies()
-		_nLen_ = len(_aWordsFreqs_)
-		if _nLen_ = 0
+	def MostFrequentWord
+		xWordsFreqs = this.WordsAndTheirFrequencies()
+		nLen = Len(xWordsFreqs)
+		if nLen = 0
 			return ""
-		ok
+		end
 
-		_cBest_ = _aWordsFreqs_[1][1]
-		_nBest_ = _aWordsFreqs_[1][2]
+		tBest = xWordsFreqs[1][1]
+		nBest = xWordsFreqs[1][2]
 
-		for i = 2 to _nLen_
-			if _aWordsFreqs_[i][2] > _nBest_
-				_nBest_ = _aWordsFreqs_[i][2]
-				_cBest_ = _aWordsFreqs_[i][1]
-			ok
-		next
+		for i = 2 to nLen
+			if xWordsFreqs[i][2] > nBest
+				nBest = xWordsFreqs[i][2]
+				tBest = xWordsFreqs[i][1]
+			end
+		end
 
-		return _cBest_
-
+		return tBest
+	end
 	# Returns the word that occurs least often, the first one met in case of a tie.
 	#
 	#   returns    a text; an empty text when there is no word
 	#   note       in the quick brown fox jumps over the lazy dog every word but the occurs once, so
 	#              it gives quick
 	#   see        MostFrequentWord, WordsAndTheirCounts
-	def LessFrequentWord()
-		_aWordsFreqs_ = This.WordsAndTheirFrequencies()
-		_nLen_ = len(_aWordsFreqs_)
-		if _nLen_ = 0
+	def LessFrequentWord
+		xWordsFreqs = this.WordsAndTheirFrequencies()
+		nLen = Len(xWordsFreqs)
+		if nLen = 0
 			return ""
-		ok
+		end
 
-		_cBest_ = _aWordsFreqs_[1][1]
-		_nBest_ = _aWordsFreqs_[1][2]
+		tBest = xWordsFreqs[1][1]
+		nBest = xWordsFreqs[1][2]
 
-		for i = 2 to _nLen_
-			if _aWordsFreqs_[i][2] < _nBest_
-				_nBest_ = _aWordsFreqs_[i][2]
-				_cBest_ = _aWordsFreqs_[i][1]
-			ok
-		next
+		for i = 2 to nLen
+			if xWordsFreqs[i][2] < nBest
+				nBest = xWordsFreqs[i][2]
+				tBest = xWordsFreqs[i][1]
+			end
+		end
 
-		return _cBest_
-
+		return tBest
+	end
 	# Returns the most frequent words, without their counts, the highest count first.
 	#
 	#   _n_        how many words to return
 	#   returns    a list of text, at most as many as asked
 	#   note       the quick brown fox jumps over the lazy dog with 2 gives the and quick
 	#   see        MostFrequentWords, MostFrequentWord
-	def NMostFrequentWords(_n_)
-		_aWordsFreqs_ = This.WordsAndTheirFrequencies()
-		_nLen_ = len(_aWordsFreqs_)
+	def NMostFrequentWords(pxN)
+		xWordsFreqs = this.WordsAndTheirFrequencies()
+		nLen = Len(xWordsFreqs)
 
 		# Sort by frequency descending (simple selection sort)
-		for i = 1 to _nLen_ - 1
-			_nMaxIdx_ = i
-			for j = i + 1 to _nLen_
-				if _aWordsFreqs_[j][2] > _aWordsFreqs_[_nMaxIdx_][2]
-					_nMaxIdx_ = j
-				ok
-			next
-			if _nMaxIdx_ != i
-				_aTemp_ = _aWordsFreqs_[i]
-				_aWordsFreqs_[i] = _aWordsFreqs_[_nMaxIdx_]
-				_aWordsFreqs_[_nMaxIdx_] = _aTemp_
-			ok
-		next
+		for i = 1 to nLen - 1
+			nMaxIdx = i
+			for j = i + 1 to nLen
+				if xWordsFreqs[j][2] > xWordsFreqs[nMaxIdx][2]
+					nMaxIdx = j
+				end
+			end
+			if nMaxIdx != i
+				xTemp = xWordsFreqs[i]
+				xWordsFreqs[i] = xWordsFreqs[nMaxIdx]
+				xWordsFreqs[nMaxIdx] = xTemp
+			end
+		end
 
-		_aResult_ = []
-		_nMax_ = _n_
-		if _nMax_ > _nLen_
-			_nMax_ = _nLen_
-		ok
-		for i = 1 to _nMax_
-			_aResult_ + _aWordsFreqs_[i][1]
-		next
+		vResult = []
+		nMax = pxN
+		if nMax > nLen
+			nMax = nLen
+		end
+		for i = 1 to nMax
+			vResult + xWordsFreqs[i][1]
+		end
 
-		return _aResult_
-
-		def TopNFrequentWords(_n_)
-			return This.NMostFrequentWords(_n_)
-
+		return vResult
+	end
+		def TopNFrequentWords(pxN)
+			return this.NMostFrequentWords(pxN)
+		end
 	  #------------------------------------------#
 	 #     WORD POSITIONS (Ring logic)          #
 	#------------------------------------------#
@@ -1152,33 +1152,33 @@ class stzStringText from stzObject
 	#   note       the quick brown fox jumps over the lazy dog gives 1, 5, 11, 17, 21, 27, 32, 36,
 	#              41
 	#   see        WordsAndTheirPositions, Words
-	def WordsPositions()
-		_acWordsU_ = This.UniqueWords()
-		_oTempStr_ = new stzString(This.Content())
-		_anResult_ = _oTempStr_.FindMany(_acWordsU_)
-		return _anResult_
-
+	def WordsPositions
+		vtWordsU = this.UniqueWords()
+		oTempStr = new stzString(this.Content())
+		viResult = oTempStr.FindMany(vtWordsU)
+		return viResult
+	end
 	# Returns each distinct word with the start positions of all its occurrences.
 	#
 	#   returns    a list of [ word, positions ] pairs
 	#   note       positions count characters, and the positions of a word are found without regard
 	#              to case
 	#   see        WordsPositions, Words
-	def WordsAndTheirPositions()
-		_aResult_ = []
-		_acWords_ = This.UniqueWords()
-		_oStr_ = This.ToStzString()
-		_nLen_ = len(_acWords_)
+	def WordsAndTheirPositions
+		vResult = []
+		vtWords = this.UniqueWords()
+		oStr = this.ToStzString()
+		nLen = Len(vtWords)
 
-		for i = 1 to _nLen_
-			_aResult_ + [ _acWords_[i], _oStr_.FindAllCS(_acWords_[i], 0) ]
-		next
+		for i = 1 to nLen
+			vResult + [ vtWords[i], oStr.FindAllCS(vtWords[i], false) ]
+		end
 
-		return _aResult_
-
-		def WordsZ()
-			return This.WordsAndTheirPositions()
-
+		return vResult
+	end
+		def WordsZ
+			return this.WordsAndTheirPositions()
+		end
 	  #------------------------------------------#
 	 #     WORD SORTING CHECKS (Ring logic)     #
 	#------------------------------------------#
@@ -1189,101 +1189,101 @@ class stzStringText from stzObject
 	#   note       the comparison is by code point, capitals first; apple banana cherry gives
 	#              ascending
 	#   see        WordsAreSorted, SortWords
-	def WordsSortingOrder()
-		_cResult_ = :Unsorted
+	def WordsSortingOrder
+		tResult = :unsorted
 
-		if This.WordsAreSortedInAscending()
-			_cResult_ = :Ascending
-		but This.WordsAreSortedInDescending()
-			_cResult_ = :Descending
-		ok
+		if this.WordsAreSortedInAscending()
+			tResult = :ascending
+		elseif this.WordsAreSortedInDescending()
+			tResult = :descending
+		end
 
-		return _cResult_
-
+		return tResult
+	end
 	# TRUE if the words are already in ascending or in descending order.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       one word or none counts as sorted
 	#   see        WordsSortingOrder, WordsAreSortedInAscending
-	def WordsAreSorted()
-		return This.WordsAreSortedInAscending() or This.WordsAreSortedInDescending()
-
+	def WordsAreSorted
+		return this.WordsAreSortedInAscending() or this.WordsAreSortedInDescending()
+	end
 	# TRUE if each word comes before or equals the next, by code point.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       apple banana cherry answers TRUE; a capital comes before every small letter
 	#   see        WordsAreSortedInDescending, WordsSortingOrder
-	def WordsAreSortedInAscending()
-		_acWords_ = This.Words()
-		_nLen_ = len(_acWords_)
-		if _nLen_ <= 1
-			return 1
-		ok
-		for i = 1 to _nLen_ - 1
-			if strcmp(_acWords_[i], _acWords_[i + 1]) > 0
-				return 0
-			ok
-		next
-		return 1
-
+	def WordsAreSortedInAscending
+		vtWords = this.Words()
+		nLen = Len(vtWords)
+		if nLen <= 1
+			return true
+		end
+		for i = 1 to nLen - 1
+			if StrCmp(vtWords[i], vtWords[i + 1]) > 0
+				return false
+			end
+		end
+		return true
+	end
 	# TRUE if each word comes after or equals the next, by code point.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       cherry banana apple answers TRUE
 	#   see        WordsAreSortedInAscending, WordsSortingOrder
-	def WordsAreSortedInDescending()
-		_acWords_ = This.Words()
-		_nLen_ = len(_acWords_)
-		if _nLen_ <= 1
-			return 1
-		ok
-		for i = 1 to _nLen_ - 1
-			if strcmp(_acWords_[i], _acWords_[i + 1]) < 0
-				return 0
-			ok
-		next
-		return 1
-
+	def WordsAreSortedInDescending
+		vtWords = this.Words()
+		nLen = Len(vtWords)
+		if nLen <= 1
+			return true
+		end
+		for i = 1 to nLen - 1
+			if StrCmp(vtWords[i], vtWords[i + 1]) < 0
+				return false
+			end
+		end
+		return true
+	end
 	# Returns the words sorted from the smallest to the largest, as a list, leaving the text unchanged.
 	#
 	#   returns    a list of text
 	#   note       repeated words are kept
 	#   see        WordsSortedInDescending, WordsSorted
-	def WordsSortedInAscending()
-		_acResult_ = This.Words()
-		return StzListOfStringsQ(_acResult_).SortedInAscending()
-
+	def WordsSortedInAscending
+		vtResult = this.Words()
+		return StzListOfStringsQ(vtResult).SortedInAscending()
+	end
 	# Returns the words sorted from the largest to the smallest, as a list, leaving the text unchanged.
 	#
 	#   returns    a list of text
 	#   note       repeated words are kept
 	#   see        WordsSortedInAscending, WordsSorted
-	def WordsSortedInDescending()
-		_acResult_ = This.Words()
-		return StzListOfStringsQ(_acResult_).SortedInDescending()
-
+	def WordsSortedInDescending
+		vtResult = this.Words()
+		return StzListOfStringsQ(vtResult).SortedInDescending()
+	end
 	  #------------------------------------------#
 	 #     WORD EXCLUSION (Ring logic)          #
 	#------------------------------------------#
 
-	def WordsExcept(pacWords)
-		if NOT (isList(pacWords) and IsListOfStrings(pacWords))
+	def WordsExcept(pxWords)
+		if not (IsList(pxWords) and StzIsTrue(IsListOfStrings(pxWords)))
 			StzRaise("Incorrect param type!")
-		ok
+		end
 
-		_acExclude_ = StzListOfStringsQ(pacWords).Lowercased()
-		_acWords_ = This.Words()
-		_aResult_ = []
-		_nLen_ = len(_acWords_)
+		vtExclude = StzListOfStringsQ(pxWords).Lowercased()
+		vtWords = this.Words()
+		vResult = []
+		nLen = Len(vtWords)
 
-		for i = 1 to _nLen_
-			if StzFindFirst(StzCaseFold(_acWords_[i]), _acExclude_) = 0
-				_aResult_ + _acWords_[i]
-			ok
-		next
+		for i = 1 to nLen
+			if StzFindFirst(StzCaseFold(vtWords[i]), vtExclude) = 0
+				vResult + vtWords[i]
+			end
+		end
 
-		return _aResult_
-
+		return vResult
+	end
 	  #===============================#
 	 #     SENTENCES (Engine-backed) #
 	#===============================#
@@ -1294,25 +1294,25 @@ class stzStringText from stzObject
 	#   note       a full stop followed by a lower-case letter does not end a sentence
 	#   see        Sentences, NumberOfParagraphs
 	#@ aka  How many sentences the string holds.
-	def NumberOfSentences()
-		return StzEngineStringCountSentences(This.Engine())
-
-		def CountSentences()
-			return This.NumberOfSentences()
-
-		def SentenceCount()
-			return This.NumberOfSentences()
-
-		def HowManySentences()
-			return This.NumberOfSentences()
-
+	def NumberOfSentences
+		return StzEngineStringCountSentences(this.Engine())
+	end
+		def CountSentences
+			return this.NumberOfSentences()
+		end
+		def SentenceCount
+			return this.NumberOfSentences()
+		end
+		def HowManySentences
+			return this.NumberOfSentences()
+		end
 	# Returns the sentences of the text, in order, as a list.
 	#
 	#   returns    a list of text; an empty list when the text is empty
 	#   note       a line break also ends a sentence; Hello there. How are you? Fine! gives three
 	#   see        NumberOfSentences, NthSentence
 	#@ aka  The sentences of the text, as a list.
-	def Sentences()
+	def Sentences
 		# Route through the engine's UAX#29 SentenceIter -- the same seam
 		# NumberOfSentences() beside it already uses, and the same one
 		# stzString.Sentences() uses.
@@ -1337,41 +1337,41 @@ class stzStringText from stzObject
 		# It also walked Chars(), exploding the whole text into a Ring list of
 		# one-character strings before doing any work.
 
-		return StzEngineStringSentencesList(This.Engine())
-
+		return StzEngineStringSentencesList(this.Engine())
+	end
 	# Returns the sentence at the given rank, counted from 1.
 	#
 	#   _n_        the rank of the sentence, counted from 1
 	#   returns    a text
 	#   see        FirstSentence, LastSentence, Sentences
 	#@ aka  The nth sentence of the text.
-	def NthSentence(_n_)
-		_acSentences_ = This.Sentences()
-		if _n_ >= 1 and _n_ <= len(_acSentences_)
-			return _acSentences_[_n_]
-		ok
+	def NthSentence(pxN)
+		vtSentences = this.Sentences()
+		if pxN >= 1 and pxN <= Len(vtSentences)
+			return vtSentences[pxN]
+		end
 		StzRaise("Index out of range!")
-
-		def Sentence(_n_)
-			return This.NthSentence(_n_)
-
+	end
+		def Sentence(pxN)
+			return this.NthSentence(pxN)
+		end
 	# Returns the first sentence of the text.
 	#
 	#   returns    a text; an empty text raises an error
 	#   note       Hello there. How are you? Fine! gives Hello there.
 	#   see        LastSentence, NthSentence
 	#@ aka  The first sentence of the text.
-	def FirstSentence()
-		return This.NthSentence(1)
-
+	def FirstSentence
+		return this.NthSentence(1)
+	end
 	# Returns the last sentence of the text.
 	#
 	#   returns    a text; an empty text raises an error
 	#   see        FirstSentence, NthSentence
 	#@ aka  The last sentence of the text.
-	def LastSentence()
-		return This.NthSentence(len(This.Sentences()))
-
+	def LastSentence
+		return this.NthSentence(Len(this.Sentences()))
+	end
 	  #===============================#
 	 #     PARAGRAPHS (Engine-backed)#
 	#===============================#
@@ -1382,72 +1382,72 @@ class stzStringText from stzObject
 	#   note       a line holding only blanks does not cut a paragraph
 	#   see        Paragraphs, NumberOfLines
 	#@ aka  How many paragraphs the string holds.
-	def NumberOfParagraphs()
-		return StzEngineStringCountParagraphs(This.Engine())
-
-		def CountParagraphs()
-			return This.NumberOfParagraphs()
-
-		def HowManyParagraphs()
-			return This.NumberOfParagraphs()
-
+	def NumberOfParagraphs
+		return StzEngineStringCountParagraphs(this.Engine())
+	end
+		def CountParagraphs
+			return this.NumberOfParagraphs()
+		end
+		def HowManyParagraphs
+			return this.NumberOfParagraphs()
+		end
 	# Returns the paragraphs of the text, trimmed, as a list.
 	#
 	#   returns    a list of text; an empty list when the text is empty
 	#   note       the text is cut at each empty line, so line breaks stay inside a paragraph
 	#   see        NumberOfParagraphs, NthParagraph
 	#@ aka  The paragraphs of the string, as a list.
-	def Paragraphs()
-		_cContent_ = This.Content()
-		if _cContent_ = ""
+	def Paragraphs
+		tContent = this.Content()
+		if tContent = ""
 			return []
-		ok
+		end
 
 		# Split on double newlines (paragraph boundary)
-		_aRaw_ = StzStringQ(_cContent_).Split(char(10) + char(10))
-		_aResult_ = []
-		_nLen_ = len(_aRaw_)
+		xRaw = StzStringQ(tContent).Split(Char(10) + Char(10))
+		vResult = []
+		nLen = Len(xRaw)
 
-		for i = 1 to _nLen_
-			_cTrimmed_ = trim(_aRaw_[i])
-			if _cTrimmed_ != ""
-				_aResult_ + _cTrimmed_
-			ok
-		next
+		for i = 1 to nLen
+			tTrimmed = Trim(xRaw[i])
+			if tTrimmed != ""
+				vResult + tTrimmed
+			end
+		end
 
-		return _aResult_
-
+		return vResult
+	end
 	# Returns the paragraph at the given rank, counted from 1.
 	#
 	#   _n_        the rank of the paragraph, counted from 1
 	#   returns    a text
 	#   see        FirstParagraph, LastParagraph, Paragraphs
 	#@ aka  The nth paragraph of the string.
-	def NthParagraph(_n_)
-		_acParas_ = This.Paragraphs()
-		if _n_ >= 1 and _n_ <= len(_acParas_)
-			return _acParas_[_n_]
-		ok
+	def NthParagraph(pxN)
+		vtParas = this.Paragraphs()
+		if pxN >= 1 and pxN <= Len(vtParas)
+			return vtParas[pxN]
+		end
 		StzRaise("Index out of range!")
-
-		def Paragraph(_n_)
-			return This.NthParagraph(_n_)
-
+	end
+		def Paragraph(pxN)
+			return this.NthParagraph(pxN)
+		end
 	# Returns the first paragraph of the text.
 	#
 	#   returns    a text; an empty text raises an error
 	#   see        LastParagraph, NthParagraph
-	def FirstParagraph()
-		return This.NthParagraph(1)
-
+	def FirstParagraph
+		return this.NthParagraph(1)
+	end
 	# Returns the last paragraph of the text.
 	#
 	#   returns    a text; an empty text raises an error
 	#   see        FirstParagraph, NthParagraph
 	#@ aka  The last paragraph of the text.
-	def LastParagraph()
-		return This.NthParagraph(len(This.Paragraphs()))
-
+	def LastParagraph
+		return this.NthParagraph(Len(this.Paragraphs()))
+	end
 	  #===============================#
 	 #     LINES (Engine-backed)     #
 	#===============================#
@@ -1459,171 +1459,171 @@ class stzStringText from stzObject
 	#              give 3
 	#   see        Lines, NumberOfParagraphs
 	#@ aka  How many lines the text holds.
-	def NumberOfLines()
-		return StzEngineStringCountLines(This.Engine())
-
-		def CountLines()
-			return This.NumberOfLines()
-
-		def HowManyLines()
-			return This.NumberOfLines()
-
+	def NumberOfLines
+		return StzEngineStringCountLines(this.Engine())
+	end
+		def CountLines
+			return this.NumberOfLines()
+		end
+		def HowManyLines
+			return this.NumberOfLines()
+		end
 	# Returns the lines of the text, in order, as a list.
 	#
 	#   returns    a list of text; the empty text gives one empty line
 	#   note       empty lines are kept
 	#   see        NumberOfLines, NthLine
 	#@ aka  The lines of the text, as a list.
-	def Lines()
-		return @SplitCS(@oString.Content(), char(10), 1)
-
+	def Lines
+		return @SplitCS(@oString.Content(), Char(10), 1)
+	end
 	# Returns the line at the given rank, counted from 1.
 	#
 	#   _n_        the rank of the line, counted from 1
 	#   returns    a text; an empty text when the rank is outside the text
 	#   see        FirstLine, LastLine, Lines
 	#@ aka  The nth line of the text.
-	def NthLine(_n_)
+	def NthLine(pxN)
 		# Engine uses INDEX_BASE=1, no manual adjustment needed
-		pResult = StzEngineStringLineAt(This.Engine(), _n_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
-		def Line(_n_)
-			return This.NthLine(_n_)
-
+		xResult = StzEngineStringLineAt(this.Engine(), pxN)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
+		def Line(pxN)
+			return this.NthLine(pxN)
+		end
 	# Returns the first line of the text.
 	#
 	#   returns    a text
 	#   see        LastLine, NthLine
 	#@ aka  The first line of the text.
-	def FirstLine()
-		return This.NthLine(1)
-
+	def FirstLine
+		return this.NthLine(1)
+	end
 	# Returns the last line of the text.
 	#
 	#   returns    a text; empty when the text ends with a line break
 	#   see        FirstLine, NthLine
 	#@ aka  The last line of the text.
-	def LastLine()
-		return This.NthLine(This.NumberOfLines())
-
+	def LastLine
+		return this.NthLine(this.NumberOfLines())
+	end
 	  #------------------------------------------#
 	 #     LINE TRANSFORMS (Engine-backed)      #
 	#------------------------------------------#
 
 	# Remove the repeated lines, keeping first occurrences
 	# (mutating).
-	def DeduplicateLinesCS(pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		pResult = StzEngineStringDeduplicateLinesCS(This.Engine(), _bCase_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def DeduplicateLinesCSQ(pCaseSensitive)
-			This.DeduplicateLinesCS(pCaseSensitive)
-			return This
-
+	def DeduplicateLinesCS(pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xResult = StzEngineStringDeduplicateLinesCS(this.Engine(), bCase)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def DeduplicateLinesCSQ(pxCaseSensitive)
+			this.DeduplicateLinesCS(pxCaseSensitive)
+			return this
+		end
 	# Deletes the lines that already appeared earlier, keeping the first of each, in place.
 	#
 	#   returns    nothing; the text changes. DeduplicateLinesQ returns the object for chaining
 	#   note       case counts by default: one, One, one, two keeps one, One, two, and
 	#              DeduplicateLinesCS(0) keeps one, two
 	#   see        LinesDeduplicated, RemoveBlankLines
-	def DeduplicateLines()
-		return This.DeduplicateLinesCS(1)
-
-		def DeduplicateLinesQ()
-			This.DeduplicateLines()
-			return This
-
+	def DeduplicateLines
+		return this.DeduplicateLinesCS(1)
+	end
+		def DeduplicateLinesQ
+			this.DeduplicateLines()
+			return this
+		end
 	# A copy with the repeated lines removed.
-	def LinesDeduplicatedCS(pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		pResult = StzEngineStringDeduplicateLinesCS(This.Engine(), _bCase_)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def LinesDeduplicatedCS(pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xResult = StzEngineStringDeduplicateLinesCS(this.Engine(), bCase)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Returns the text with each repeated line kept once, leaving the object unchanged.
 	#
 	#   returns    a text
 	#   note       LinesDeduplicatedCS(0) ignores case
 	#   see        DeduplicateLines, BlankLinesRemoved
-	def LinesDeduplicated()
-		return This.LinesDeduplicatedCS(1)
-
+	def LinesDeduplicated
+		return this.LinesDeduplicatedCS(1)
+	end
 	# Deletes the empty lines and the lines holding only blanks, in place.
 	#
 	#   returns    nothing; the text changes. RemoveBlankLinesQ returns the object for chaining
 	#   note       the other lines keep their text and their order
 	#   see        BlankLinesRemoved, DeduplicateLines
 	#@ aka  Remove the blank lines (mutating).
-	def RemoveBlankLines()
-		pResult = StzEngineStringRemoveBlankLines(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def RemoveBlankLinesQ()
-			This.RemoveBlankLines()
-			return This
-
+	def RemoveBlankLines
+		xResult = StzEngineStringRemoveBlankLines(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def RemoveBlankLinesQ
+			this.RemoveBlankLines()
+			return this
+		end
 		# Deletes the empty lines and the lines holding only blanks, in place.
 		#
 		#   returns    nothing; the text changes. RemoveEmptyLinesQ returns the object for chaining
 		#   note       same effect as RemoveBlankLines
 		#   see        RemoveBlankLines, BlankLinesRemoved
-		def RemoveEmptyLines()
-			This.RemoveBlankLines()
-
-		def RemoveEmptyLinesQ()
-			This.RemoveBlankLines()
-			return This
-
+		def RemoveEmptyLines
+			this.RemoveBlankLines()
+		end
+		def RemoveEmptyLinesQ
+			this.RemoveBlankLines()
+			return this
+		end
 	# Returns the text without its empty and blank-only lines, leaving the object unchanged.
 	#
 	#   returns    a text
 	#   see        RemoveBlankLines, LinesDeduplicated
 	#@ aka  A copy with the blank lines removed.
-	def BlankLinesRemoved()
-		pResult = StzEngineStringRemoveBlankLines(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
-		def EmptyLinesRemoved()
-			return This.BlankLinesRemoved()
-
+	def BlankLinesRemoved
+		xResult = StzEngineStringRemoveBlankLines(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
+		def EmptyLinesRemoved
+			return this.BlankLinesRemoved()
+		end
 	# Puts the line number and a colon in front of every line, in place.
 	#
 	#   returns    nothing; the text changes. NumberLinesQ returns the object for chaining
 	#   note       empty lines are numbered too: the first line becomes 1: followed by the line
 	#   see        LinesNumbered, Lines
 	#@ aka  Prefix each line with its number (mutating).
-	def NumberLines()
-		pResult = StzEngineStringNumberLines(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def NumberLinesQ()
-			This.NumberLines()
-			return This
-
+	def NumberLines
+		xResult = StzEngineStringNumberLines(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def NumberLinesQ
+			this.NumberLines()
+			return this
+		end
 	# Returns the text with every line prefixed by its number and a colon, leaving the object unchanged.
 	#
 	#   returns    a text
 	#   see        NumberLines, Lines
 	#@ aka  A copy with each line prefixed by its number.
-	def LinesNumbered()
-		pResult = StzEngineStringNumberLines(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def LinesNumbered
+		xResult = StzEngineStringNumberLines(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	  #===============================#
 	 #     TEXT TRANSFORMS           #
 	 #     (Engine-backed)           #
@@ -1636,27 +1636,27 @@ class stzStringText from stzObject
 	#              b c d
 	#   see        Simplified, NormalizeSpaces, CollapseSpaces
 	#@ aka  Collapse the whitespace runs to single spaces (mutating).
-	def Simplify()
-		pResult = StzEngineStringSimplify(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
-		def SimplifyQ()
-			This.Simplify()
-			return This
-
+	def Simplify
+		xResult = StzEngineStringSimplify(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
+		def SimplifyQ
+			this.Simplify()
+			return this
+		end
 	# Returns the text with every run of blanks, tabs and line breaks collapsed into one blank and the ends trimmed, leaving the object unchanged.
 	#
 	#   returns    a text
 	#   see        Simplify, SpacesNormalized
 	#@ aka  A copy with the whitespace runs collapsed to single spaces.
-	def Simplified()
-		pResult = StzEngineStringSimplify(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def Simplified
+		xResult = StzEngineStringSimplify(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Collapses every run of blanks, tabs and line breaks into one blank and trims the ends, in place.
 	#
 	#   returns    nothing; the text changes. CollapseSpacesQ returns the object for chaining
@@ -1664,56 +1664,56 @@ class stzStringText from stzObject
 	#              too many
 	#   see        SpacesCollapsed, Simplify, NormalizeSpaces
 	#@ aka  Collapse the space runs to single spaces (mutating, engine-backed).
-	def CollapseSpaces()
-		pResult = StzEngineStringCollapseSpaces(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
+	def CollapseSpaces
+		xResult = StzEngineStringCollapseSpaces(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
 		# Collapse the space runs, chainable.
-		def CollapseSpacesQ()
-			This.CollapseSpaces()
-			return This
-
+		def CollapseSpacesQ
+			this.CollapseSpaces()
+			return this
+		end
 	# Returns the text with every run of blanks, tabs and line breaks collapsed into one blank and the ends trimmed, leaving the object unchanged.
 	#
 	#   returns    a text
 	#   see        CollapseSpaces, SpacesNormalized
 	#@ aka  A copy with the space runs collapsed; the original is unchanged.
-	def SpacesCollapsed()
-		pResult = StzEngineStringCollapseSpaces(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def SpacesCollapsed
+		xResult = StzEngineStringCollapseSpaces(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Collapses the runs of blanks and tabs into one blank and trims the ends, keeping the line breaks, in place.
 	#
 	#   returns    nothing; the text changes. NormalizeSpacesQ returns the object for chaining
 	#   note       a, tabs, b, two line breaks, c, two blanks, d gives a b, the two line breaks, c d
 	#   see        SpacesNormalized, Simplify, CollapseSpaces
 	#@ aka  Normalize the whitespace (trim + collapse) in place (mutating).
-	def NormalizeSpaces()
-		pResult = StzEngineStringNormalizeSpaces(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
+	def NormalizeSpaces
+		xResult = StzEngineStringNormalizeSpaces(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
 		# Normalize the whitespace, chainable.
-		def NormalizeSpacesQ()
-			This.NormalizeSpaces()
-			return This
-
+		def NormalizeSpacesQ
+			this.NormalizeSpaces()
+			return this
+		end
 	# Returns a copy where each run of blanks or tabs is one blank and the ends are trimmed, line breaks kept.
 	#
 	#   returns    a text
 	#   see        NormalizeSpaces, Simplified
 	#@ aka  A copy with the whitespace normalized; the original is unchanged.
-	def SpacesNormalized()
-		pResult = StzEngineStringNormalizeSpaces(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def SpacesNormalized
+		xResult = StzEngineStringNormalizeSpaces(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Capitalizes the first letter of the text, in place.
 	#
 	#   returns    nothing; the text changes. ToSentenceCaseQ returns the object for chaining
@@ -1725,17 +1725,17 @@ class stzStringText from stzObject
 	#              It works! really? yes.
 	#   see        SentenceCased, Sentences
 	#@ aka  Sentence-case the text (each sentence's first letter capitalized) -- mutating.
-	def ToSentenceCase()
-		pResult = StzEngineStringToSentenceCase(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
+	def ToSentenceCase
+		xResult = StzEngineStringToSentenceCase(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
 		# Sentence-case the text, chainable.
-		def ToSentenceCaseQ()
-			This.ToSentenceCase()
-			return This
-
+		def ToSentenceCaseQ
+			this.ToSentenceCase()
+			return this
+		end
 	# Returns the text with its first letter capitalized, leaving the object unchanged.
 	#
 	#   returns    a text
@@ -1743,12 +1743,12 @@ class stzStringText from stzObject
 	#              ToSentenceCase
 	#   see        ToSentenceCase, Sentences
 	#@ aka  A sentence-cased copy; the original is unchanged.
-	def SentenceCased()
-		pResult = StzEngineStringToSentenceCase(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def SentenceCased
+		xResult = StzEngineStringToSentenceCase(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Turns the text into its English plural, in place, as if it were one word.
 	#
 	#   returns    nothing; the text changes. PluralizeQ returns the object for chaining
@@ -1756,17 +1756,17 @@ class stzStringText from stzObject
 	#              but child gives childs; a non-English word just receives an s
 	#   see        Pluralized, Simplify
 	#@ aka  Pluralize the (English) word in place (mutating).
-	def Pluralize()
-		pResult = StzEngineStringPluralize(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		This.Update(_cResult_)
-
+	def Pluralize
+		xResult = StzEngineStringPluralize(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		this.Update(tResult)
+	end
 		# Pluralize the word, chainable.
-		def PluralizeQ()
-			This.Pluralize()
-			return This
-
+		def PluralizeQ
+			this.Pluralize()
+			return this
+		end
 	# Returns the English plural of the text, leaving the object unchanged.
 	#
 	#   returns    a text
@@ -1774,12 +1774,12 @@ class stzStringText from stzObject
 	#              lazy dog gives a text ending in dogs
 	#   see        Pluralize, ToSlug
 	#@ aka  The pluralized form, as a copy; the original is unchanged.
-	def Pluralized()
-		pResult = StzEngineStringPluralize(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def Pluralized
+		xResult = StzEngineStringPluralize(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Returns the text as a URL slug: lower case, words joined by hyphens, and only ASCII letters and digits kept.
 	#
 	#   returns    a text
@@ -1788,15 +1788,15 @@ class stzStringText from stzObject
 	#              trs-bien, and Hebrew or Arabic text gives an empty text
 	#   see        Initials, Simplified
 	#@ aka  The string turned into a URL slug (lowercase, hyphens).
-	def ToSlug()
-		pResult = StzEngineStringToSlug(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
-		def Slugified()
-			return This.ToSlug()
-
+	def ToSlug
+		xResult = StzEngineStringToSlug(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
+		def Slugified
+			return this.ToSlug()
+		end
 	# Returns the text cut so that it fits the given length, ending in three dots, and does not change the text.
 	#
 	#   nMaxLen    the greatest length of the result, in characters
@@ -1807,16 +1807,16 @@ class stzStringText from stzObject
 	#              answer, and call Update with it to keep it
 	#   see        ToSlug, WordsTruncated
 	#@ aka  Abbreviate the text in place (mutating).
-	def Abbreviate(nMaxLen)
-		pResult = StzEngineStringAbbreviate(This.Engine(), nMaxLen)
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def Abbreviate(pxMaxLen)
+		xResult = StzEngineStringAbbreviate(this.Engine(), pxMaxLen)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 		# An abbreviated copy; the original is unchanged.
-		def Abbreviated(nMaxLen)
-			return This.Abbreviate(nMaxLen)
-
+		def Abbreviated(pxMaxLen)
+			return this.Abbreviate(pxMaxLen)
+		end
 	# Returns the first letter of every word, joined in one text.
 	#
 	#   returns    a text
@@ -1824,65 +1824,66 @@ class stzStringText from stzObject
 	#              an emoji counts as a word here
 	#   see        Words, ToSlug
 	#@ aka  The initial letter of each word.
-	def Initials()
-		pResult = StzEngineStringInitials(This.Engine())
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
+	def Initials
+		xResult = StzEngineStringInitials(this.Engine())
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
 	# Returns the text with its accents and other combining marks taken off, leaving the object unchanged.
 	#
 	#   returns    a text
 	#   note       Café déjà vu, Ça gives Cafe deja vu, Ca
 	#   see        RemoveDiacritics, Chars
 	#@ aka  Delegate-thin wrappers so stzText/stzStringText consumers can reach common stzString helpers without juggling .ToStzString().
-	def DiacriticsRemoved()
+	def DiacriticsRemoved
 		return @oString.DiacriticsRemoved()
-
+	end
 	# Takes the accents and other combining marks off the text, in place.
 	#
 	#   returns    nothing; the text changes
 	#   note       Café déjà vu, Ça becomes Cafe deja vu, Ca
 	#   see        DiacriticsRemoved, Chars
 	#@ aka  Remove the diacritics (accents) in place (mutating).
-	def RemoveDiacritics()
+	def RemoveDiacritics
 		@oString.RemoveDiacritics()
-
+	end
 	# Changes the whole text to lower case, in place.
 	#
 	#   returns    nothing; the text changes
 	#   see        Uppercase, Simplify
 	#@ aka  Lowercase the text in place (mutating).
-	def Lowercase()
+	def Lowercase
 		return @oString.Lowercase()
-
+	end
 	# Changes the whole text to capitals, in place.
 	#
 	#   returns    nothing; the text changes
 	#   note       Hello world becomes HELLO WORLD; scripts without capitals are left as they are
 	#   see        Lowercase, SentenceCased
 	#@ aka  Uppercase the text in place (mutating).
-	def Uppercase()
+	def Uppercase
 		return @oString.Uppercase()
-
+	end
 	# Returns the characters of the text, in order, as a list.
 	#
 	#   returns    a list of text, one character per item
 	#   note       an emoji or a Hebrew letter is one item
 	#   see        NumberOfChars, Words
 	#@ aka  The chars of the text, as a list.
-	def Chars()
+	def Chars
 		return @oString.Chars()
-
+	end
 	# Returns how many characters the text holds, counting an emoji or a Hebrew letter as one.
 	#
 	#   returns    a number
 	#   note       same answer as NumberOfChars
 	#   see        NumberOfChars, Chars
 	#@ aka  Engine twin of NumberOfChars (codepoint count).
-	def NumberOfChars2()
+	def NumberOfChars2
 		return @oString.NumberOfChars()
-
+end
+	end
 # NOTE: class stzText moved to base/natural/stzText.ring -- it is now the
 # text-meaning DOMAIN class (still 'from stzStringText', so a superset).
 

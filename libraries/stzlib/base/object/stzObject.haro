@@ -6046,7 +6046,7 @@ class stzObject
 
 		elseif IsList(pxIn)
 			if StzIsTrue(@IsListOfStrings(pxIn))
-				oListStr = new stzListOfstrings(pxIn)
+				oListStr = new stzListOfStrings(pxIn)
 
 				nThis  = oListStr.FindFirstCS( this.Content(), bCaseSensitive )
 				nOther = oListStr.FindFirstCS( pxBeforeOrAfter, bCaseSensitive )
@@ -6223,7 +6223,7 @@ class stzObject
 
 		elseif IsList(pxIn)
 			if StzIsTrue(@IsListOfStrings(pxIn))
-				oListStr = new stzListOfstrings(pxIn)
+				oListStr = new stzListOfStrings(pxIn)
 				nOccurrence  = oListStr.NumberOfOccurrenceCS( this.Content(), bCaseSensitive )
 
 			else
@@ -6319,7 +6319,7 @@ class stzObject
 	
 		elseif IsList(pxIn)
 			if StzIsTrue(@IsListOfStrings(pxIn))
-				oListStr = new stzListOfstrings(pxIn)
+				oListStr = new stzListOfStrings(pxIn)
 				nNthOccurrence  = oListStr.FindNthOccurrenceCS( xN, xNeedle, bCaseSensitive )
 
 			else

@@ -1810,7 +1810,7 @@ func _StzDefName(pcDefLine)   # "def Name(pa, pb)" -> "Name"
 	return _cName_
 
 func _StzLooksLikePath(pcT)
-	return substr(pcT, ".ring") > 0 or substr(pcT, "/") > 0 or substr(pcT, "\") > 0
+	return substr(pcT, ".ring") > 0 or substr(pcT, ".haro") > 0 or substr(pcT, "/") > 0 or substr(pcT, "\") > 0
 
 func _StzNameFromPath(pcPath)
 	# last path segment without extension
@@ -1818,6 +1818,7 @@ func _StzNameFromPath(pcPath)
 	_p_ = max([ _StzLastPos(_c_, "/"), _StzLastPos(_c_, "\") ])
 	if _p_ > 0 _c_ = substr(_c_, _p_ + 1, len(_c_) - _p_) ok
 	_e_ = substr(_c_, ".ring")
+	if _e_ = 0 _e_ = substr(_c_, ".haro") ok
 	if _e_ > 0 _c_ = left(_c_, _e_ - 1) ok
 	return _c_
 
@@ -1965,12 +1966,16 @@ func _StzResolveSourceScan(pcName)
 	if _cBase_ = "" return "" ok
 	_cRoot_ = _cBase_ + "/" + pcName + ".ring"
 	if fexists(_cRoot_) return _cRoot_ ok
+	_cRoot_ = _cBase_ + "/" + pcName + ".haro"
+	if fexists(_cRoot_) return _cRoot_ ok
 	_aEntries_ = dir(_cBase_)
 	_n_ = len(_aEntries_)
 	# fast path: file named exactly like the class
 	for _i_ = 1 to _n_
 		if _aEntries_[_i_][2] = 1
 			_cCand_ = _cBase_ + "/" + _aEntries_[_i_][1] + "/" + pcName + ".ring"
+			if fexists(_cCand_) return _cCand_ ok
+			_cCand_ = _cBase_ + "/" + _aEntries_[_i_][1] + "/" + pcName + ".haro"
 			if fexists(_cCand_) return _cCand_ ok
 		ok
 	next
@@ -1988,7 +1993,7 @@ func _StzScanFolderForClass(pcFolder, pcNameLower)
 	_aF_ = dir(pcFolder)
 	_n_ = len(_aF_)
 	for _i_ = 1 to _n_
-		if _aF_[_i_][2] = 0 and _StzEndsWith(lower(_aF_[_i_][1]), ".ring")
+		if _aF_[_i_][2] = 0 and (_StzEndsWith(lower(_aF_[_i_][1]), ".ring") or _StzEndsWith(lower(_aF_[_i_][1]), ".haro"))
 			_cPath_ = pcFolder + "/" + _aF_[_i_][1]
 			if _StzFileHasClass(lower(read(_cPath_)), pcNameLower)
 				return _cPath_

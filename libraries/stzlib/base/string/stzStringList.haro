@@ -14,64 +14,64 @@
 #--------------------------------------------------------------#
 
 
-  /////////////////////
- ///   FUNCTIONS   ///
-/////////////////////
+  #///////////////////
+ #/   FUNCTIONS   ///
+#///////////////////
 
-func StzStringListQ(paList)
-	return new stzStringList(paList)
+func StzStringListQ(pvList)
+	return new stzStringList(pvList)
+end
+func StzConcatenate(pvtListOfStr)
+	return StzConcatenateXT(pvtListOfStr, "")
+end
+	func Concatenate(pvtListOfStr)
+		return StzConcatenate(pvtListOfStr)
+	end
+func StzConcatenateXT(pxListOfStr, pxSep)
+	if StzIsTrue(CheckingParams())
+		if IsList(pxSep) and Len(pxSep) = 2 and IsString(pxSep[1]) and
+		   (StzCaseFold(pxSep[1]) = "with" or StzCaseFold(pxSep[1]) = "using")
+			pxSep = pxSep[2]
+		end
 
-func StzConcatenate(pacListOfStr)
-	return StzConcatenateXT(pacListOfStr, "")
-
-	func Concatenate(pacListOfStr)
-		return StzConcatenate(pacListOfStr)
-
-func StzConcatenateXT(pacListOfStr, pcSep)
-	if CheckingParams()
-		if isList(pcSep) and len(pcSep) = 2 and isString(pcSep[1]) and
-		   (StzCaseFold(pcSep[1]) = "with" or StzCaseFold(pcSep[1]) = "using")
-			pcSep = pcSep[2]
-		ok
-
-		if NOT (isList(pacListOfStr) and IsListOfStrings(pacListOfStr))
+		if not (IsList(pxListOfStr) and StzIsTrue(IsListOfStrings(pxListOfStr)))
 			StzRaise("Incorrect param type! pacListOfStr must be a list of strings.")
-		ok
+		end
 
-		if NOT isString(pcSep)
+		if not IsString(pxSep)
 			StzRaise("Incorrect param type! pcSep must be a string.")
-		ok
-	ok
+		end
+	end
 
-	_nLen_ = len(pacListOfStr)
-	_cResult_ = ""
-	for _i_ = 1 to _nLen_
-		if _i_ > 1
-			_cResult_ += pcSep
-		ok
-		_cResult_ += pacListOfStr[_i_]
-	next
+	nLen = Len(pxListOfStr)
+	tResult = ""
+	for i = 1 to nLen
+		if i > 1
+			tResult += pxSep
+		end
+		tResult += pxListOfStr[i]
+	end
 
-	return _cResult_
+	return tResult
+end
+	func ConcatenateXT(pvtListOfStr, ptSep)
+		return StzConcatenateXT(pvtListOfStr, ptSep)
+	end
+	func ConcatXT(pxListOfStr, pxSep)
+		return StzConcatenateXT(pxListOfStr, pxSep)
+	end
+func stzListOfStrings(pxList)
+	if StzIsTrue(@IsListOfStrings(pxList))
+		return pxList
+	end
+end
+	func ListOfStrings(pvList)
+		return stzListOfStrings(pvList)
+	end
 
-	func ConcatenateXT(pacListOfStr, pcSep)
-		return StzConcatenateXT(pacListOfStr, pcSep)
-
-	func ConcatXT(acListOfStr, _cSep_)
-		return StzConcatenateXT(acListOfStr, _cSep_)
-
-func StzListOfStrings(paList)
-	if @IsListOfStrings(paList)
-		return paList
-	ok
-
-	func ListOfStrings(paList)
-		return StzListOfStrings(paList)
-
-
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
 # Gives stzStringList its other name: the class that holds a list of strings.
 #
@@ -82,8 +82,8 @@ func StzListOfStrings(paList)
 #   example    ? o1.NumberOfStrings()
 #              #--> 3
 #   see        stzStringList, stzList
-class stzListOfstrings from stzStringList
-
+class stzListOfStrings from stzStringList
+end
 # Holds a list of strings and answers questions about it: find, count, sort, filter, replace, split and change case.
 #
 # Reach for it when the strings of a list are the subject and a stzList is more than you need. It
@@ -98,7 +98,7 @@ class stzListOfstrings from stzStringList
 #   see        stzListOfstrings, stzList, stzString
 class stzStringList from stzObject
 
-	@acContent = []
+	@vtContent = []
 
 	  #===================#
 	 #   INITIALIZATION  #
@@ -112,19 +112,19 @@ class stzStringList from stzObject
 	#              a string
 	#   see        Update, Content
 	#@ aka  Build the string-list object from the given list of strings.
-	def init(paList)
-		if NOT isList(paList)
+	def init(pxList)
+		if not IsList(pxList)
 			StzRaise("Can't create stzStringList! Parameter must be a list of strings.")
-		ok
+		end
 
-		_nLen_ = len(paList)
-		for i = 1 to _nLen_
-			if NOT isString(paList[i])
+		nLen = Len(pxList)
+		for i = 1 to nLen
+			if not IsString(pxList[i])
 				StzRaise("Can't create stzStringList! All items must be strings.")
-			ok
-			@acContent + paList[i]
-		next
-
+			end
+			@vtContent + pxList[i]
+		end
+	end
 	  #===============================#
 	 #     CONTENT ACCESS            #
 	#===============================#
@@ -134,27 +134,27 @@ class stzStringList from stzObject
 	#   returns    a list of strings
 	#   see        Copy, ToStzList
 	#@ aka  (Doc()/Ask()/AskFor()/ExplainMethod() are inherited from stzObject.)
-	def Content()
-		return @acContent
-
+	def Content
+		return @vtContent
+	end
 	# Returns a new stzStringList holding the same strings, so changing the copy leaves the original alone.
 	#
 	#   returns    a stzStringList object
 	#   see        Content
 	#@ aka  A new stzStringList with the same strings.
-	def Copy()
-		return new stzStringList(@acContent)
-
+	def Copy
+		return new stzStringList(@vtContent)
+	end
 	# Returns how many strings the list holds.
 	#
 	#   returns    a number
 	#@ aka  How many strings the list holds.
-	def NumberOfStrings()
-		return len(@acContent)
-
-		def Size()
-			return This.NumberOfStrings()
-
+	def NumberOfStrings
+		return Len(@vtContent)
+	end
+		def Size
+			return this.NumberOfStrings()
+		end
 	  #===============================#
 	 #     NTH STRING ACCESS         #
 	#===============================#
@@ -165,28 +165,28 @@ class stzStringList from stzObject
 	#   returns    a string
 	#   see        FirstString, LastString
 	#@ aka  The string at position n.
-	def NthString(n)
-		return @acContent[n]
-
-		def String(n)
-			return This.NthString(n)
-
+	def NthString(pxN)
+		return @vtContent[pxN]
+	end
+		def String(pxN)
+			return this.NthString(pxN)
+		end
 	# Returns the first string of the list; it raises R2 on an empty list.
 	#
 	#   returns    a string
 	#   see        LastString, NthString
 	#@ aka  The first string of the list.
-	def FirstString()
-		return @acContent[1]
-
+	def FirstString
+		return @vtContent[1]
+	end
 	# Returns the last string of the list; it raises R2 on an empty list.
 	#
 	#   returns    a string
 	#   see        FirstString, NthString
 	#@ aka  The last string of the list.
-	def LastString()
-		return @acContent[len(@acContent)]
-
+	def LastString
+		return @vtContent[Len(@vtContent)]
+	end
 	  #===============================#
 	 #     ADD / REMOVE              #
 	#===============================#
@@ -197,32 +197,32 @@ class stzStringList from stzObject
 	#   returns    nothing; the list changes
 	#   see        Prepend
 	#@ aka  Add the given string at the end of the list (mutating).
-	def Add(pcStr)
-		if NOT isString(pcStr)
+	def Add(pxStr)
+		if not IsString(pxStr)
 			StzRaise("Incorrect param type! pcStr must be a string.")
-		ok
-		@acContent + pcStr
-
-		def AddQ(pcStr)
-			This.Add(pcStr)
-			return This
-
+		end
+		@vtContent + pxStr
+	end
+		def AddQ(ptStr)
+			this.Add(ptStr)
+			return this
+		end
 	# Puts the string at the start of the list, in place; it raises for a value that is not a string.
 	#
 	#   pcStr      the string to put first
 	#   returns    nothing; the list changes
 	#   see        Add
 	#@ aka  Insert the given string at the start of the list (mutating).
-	def Prepend(pcStr)
-		if NOT isString(pcStr)
+	def Prepend(pxStr)
+		if not IsString(pxStr)
 			StzRaise("Incorrect param type! pcStr must be a string.")
-		ok
-		insert(@acContent, 0, pcStr)
-
-		def PrependQ(pcStr)
-			This.Prepend(pcStr)
-			return This
-
+		end
+		Insert(@vtContent, 0, pxStr)
+	end
+		def PrependQ(ptStr)
+			this.Prepend(ptStr)
+			return this
+		end
 	# Removes the string at position n, in place; it raises "error in range" when n is out of range.
 	#
 	#   n          the position of the string to remove
@@ -230,13 +230,13 @@ class stzStringList from stzObject
 	#   note       RemoveStringAtPosition does the same but ignores a bad position silently
 	#   see        RemoveStringAtPosition
 	#@ aka  Remove the string at position n (mutating).
-	def RemoveAt(n)
-		del(@acContent, n)
-
-		def RemoveAtQ(n)
-			This.RemoveAt(n)
-			return This
-
+	def RemoveAt(pxN)
+		Del(@vtContent, pxN)
+	end
+		def RemoveAtQ(pxN)
+			this.RemoveAt(pxN)
+			return this
+		end
 	# Replaces the string at position n with the new one, in place; it raises R2 when n is 0 or past the end.
 	#
 	#   n          the position of the string to replace
@@ -244,30 +244,30 @@ class stzStringList from stzObject
 	#   returns    nothing; the list changes
 	#   see        ReplaceString
 	#@ aka  Replace the string at position n with the given one (mutating).
-	def ReplaceAt(n, pcNewStr)
-		@acContent[n] = pcNewStr
-
-		def ReplaceAtQ(n, pcNewStr)
-			This.ReplaceAt(n, pcNewStr)
-			return This
-
+	def ReplaceAt(pxN, ptNewStr)
+		@vtContent[pxN] = ptNewStr
+	end
+		def ReplaceAtQ(pxN, ptNewStr)
+			this.ReplaceAt(pxN, ptNewStr)
+			return this
+		end
 	# Replaces the whole content with a new list of strings, in place; it raises unless every item is a string.
 	#
 	#   paNewList   the new strings, all of them text
 	#   returns     nothing; the list changes
 	#   see         Content
 	#@ aka  Replace the whole content with the given list of strings (mutating; the single update point).
-	def Update(paNewList)
-		if isList(paNewList) and @IsListOfStrings(paNewList)
-			@acContent = paNewList
+	def Update(pxNewList)
+		if IsList(pxNewList) and StzIsTrue(@IsListOfStrings(pxNewList))
+			@vtContent = pxNewList
 		else
 			StzRaise("Parameter must be a list of strings!")
-		ok
-
-		def UpdateQ(paNewList)
-			This.Update(paNewList)
-			return This
-
+		end
+	end
+		def UpdateQ(pxNewList)
+			this.Update(pxNewList)
+			return this
+		end
 	  #======================================================#
 	 #   CONCATENATION                                      #
 	#======================================================#
@@ -277,35 +277,35 @@ class stzStringList from stzObject
 	#   returns    a string
 	#   see        ConcatUsing, Concatenate
 	#@ aka  All the strings concatenated into one string.
-	def Concat()
+	def Concat
 		# Engine-backed: build result by concatenating
 		# engine handles pairwise
 
-		_nLen_ = len(@acContent)
-		if _nLen_ = 0
+		nLen = Len(@vtContent)
+		if nLen = 0
 			return ""
-		ok
+		end
 
-		if _nLen_ = 1
-			return @acContent[1]
-		ok
+		if nLen = 1
+			return @vtContent[1]
+		end
 
-		pResult = StzEngineString(@acContent[1])
-		for i = 2 to _nLen_
-			pOther = StzEngineString(@acContent[i])
-			pNew = StzEngineStringConcat(pResult, pOther)
-			StzEngineStringFree(pResult)
-			StzEngineStringFree(pOther)
-			pResult = pNew
-		next
+		xResult = StzEngineString(@vtContent[1])
+		for i = 2 to nLen
+			xOther = StzEngineString(@vtContent[i])
+			xNew = StzEngineStringConcat(xResult, xOther)
+			StzEngineStringFree(xResult)
+			StzEngineStringFree(xOther)
+			xResult = xNew
+		end
 
-		_cResult_ = StzEngineStringData(pResult)
-		StzEngineStringFree(pResult)
-		return _cResult_
-
-		def Concatenated()
-			return This.Concat()
-
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		return tResult
+	end
+		def Concatenated
+			return this.Concat()
+		end
 	  #------------------------------------------------------#
 	 #   CONCATENATION WITH SEPARATOR                       #
 	#------------------------------------------------------#
@@ -317,167 +317,167 @@ class stzStringList from stzObject
 	#   note       an empty list answers an empty string
 	#   see        Concat
 	#@ aka  The strings concatenated with the given separator between them.
-	def ConcatUsing(pcSep)
-		_nLen_ = len(@acContent)
-		if _nLen_ = 0
+	def ConcatUsing(ptSep)
+		nLen = Len(@vtContent)
+		if nLen = 0
 			return ""
-		ok
+		end
 
-		_cResult_ = ""
-		for i = 1 to _nLen_
+		tResult = ""
+		for i = 1 to nLen
 			if i > 1
-				_cResult_ += pcSep
-			ok
-			_cResult_ += @acContent[i]
-		next
-		return _cResult_
-
-		def ConcatenatedUsing(pcSep)
-			return This.ConcatUsing(pcSep)
-
+				tResult += ptSep
+			end
+			tResult += @vtContent[i]
+		end
+		return tResult
+	end
+		def ConcatenatedUsing(ptSep)
+			return this.ConcatUsing(ptSep)
+		end
 	  #------------------------------------------------------#
 	 #   CONCATENATION -- EXTENDED                          #
 	#------------------------------------------------------#
 
-	def ConcatXT(p)
-		if isString(p)
-			return This.ConcatUsing(p)
+	def ConcatXT(pxP)
+		if IsString(pxP)
+			return this.ConcatUsing(pxP)
 
-		but isList(p)
-			_oList_ = new stzList(p)
-			if _oList_.IsUsingNamedParam()
-				return This.ConcatUsing(p[2])
-			ok
-		ok
+		elseif IsList(pxP)
+			oList = new stzList(pxP)
+			if StzIsTrue(oList.IsUsingNamedParam())
+				return this.ConcatUsing(pxP[2])
+			end
+		end
 
-		return This.Concat()
-
-		def ConcatenatedXT(p)
-			return This.ConcatXT(p)
-
+		return this.Concat()
+	end
+		def ConcatenatedXT(pxP)
+			return this.ConcatXT(pxP)
+		end
 	  #======================================================#
 	 #   CONTAINS (engine-backed)                           #
 	#======================================================#
 
 	# TRUE if one of the strings equals pcStr.
-	def ContainsCS(pcStr, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
+	def ContainsCS(ptStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
 
-		_nLen_ = len(@acContent)
-		if _bCase_
-			for i = 1 to _nLen_
-				if @acContent[i] = pcStr
-					return 1
-				ok
-			next
+		nLen = Len(@vtContent)
+		if bCase
+			for i = 1 to nLen
+				if @vtContent[i] = ptStr
+					return true
+				end
+			end
 		else
-			_cTarget_ = StzCaseFold(pcStr)
-			for i = 1 to _nLen_
-				if StzCaseFold(@acContent[i]) = _cTarget_
-					return 1
-				ok
-			next
-		ok
-		return 0
-
+			tTarget = StzCaseFold(ptStr)
+			for i = 1 to nLen
+				if StzCaseFold(@vtContent[i]) = tTarget
+					return true
+				end
+			end
+		end
+		return false
+	end
 	# TRUE if one string of the list equals the given string as a whole, case-sensitive.
 	#
 	#   pcStr      the string to look for, matched against whole items
 	#   returns    TRUE or FALSE
 	#   note       Contains("") is FALSE unless an item is empty
 	#   see        ContainsCS, ContainsSubString
-	def Contains(pcStr)
-		return This.ContainsCS(pcStr, 1)
-
+	def Contains(ptStr)
+		return this.ContainsCS(ptStr, true)
+	end
 	  #------------------------------------------------------#
 	 #   CONTAINS SUBSTRING IN ANY STRING                   #
 	#------------------------------------------------------#
 
-	def ContainsSubStringCS(pcSubStr, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
+	def ContainsSubStringCS(ptSubStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
 
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_pH_ = StzEngineString(@acContent[i])
-			_nFound_ = StzEngineStringContainsCS(_pH_, pcSubStr, _bCase_)
-			StzEngineStringFree(_pH_)
-			if _nFound_
-				return 1
-			ok
-		next
-		return 0
-
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			xH = StzEngineString(@vtContent[i])
+			nFound = StzEngineStringContainsCS(xH, ptSubStr, bCase)
+			StzEngineStringFree(xH)
+			if nFound
+				return true
+			end
+		end
+		return false
+	end
 	# TRUE if the text occurs inside at least one string of the list, case-sensitive.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Contains, ContainsSubstringInEachString
-	def ContainsSubString(pcSubStr)
-		return This.ContainsSubStringCS(pcSubStr, 1)
-
+	def ContainsSubString(ptSubStr)
+		return this.ContainsSubStringCS(ptSubStr, 1)
+	end
 	  #======================================================#
 	 #   FIND (engine-backed equality)                      #
 	#======================================================#
 
 	# The positions of every string equal to pcStr, as a list.
-	def FindCS(pcStr, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
+	def FindCS(ptStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
 
-		_anResult_ = []
-		_nLen_ = len(@acContent)
+		viResult = []
+		nLen = Len(@vtContent)
 
-		if _bCase_
+		if bCase
 			# Case-sensitive: direct string comparison (no FFI needed)
-			for i = 1 to _nLen_
-				if @acContent[i] = pcStr
-					_anResult_ + i
-				ok
-			next
+			for i = 1 to nLen
+				if @vtContent[i] = ptStr
+					viResult + i
+				end
+			end
 		else
 			# Case-insensitive: use engine casefold comparison
-			_cTarget_ = StzCaseFold(pcStr)
-			for i = 1 to _nLen_
-				if StzCaseFold(@acContent[i]) = _cTarget_
-					_anResult_ + i
-				ok
-			next
-		ok
-		return _anResult_
-
+			tTarget = StzCaseFold(ptStr)
+			for i = 1 to nLen
+				if StzCaseFold(@vtContent[i]) = tTarget
+					viResult + i
+				end
+			end
+		end
+		return viResult
+	end
 	# Returns the positions of every string equal to the given one, case-sensitive.
 	#
 	#   pcStr      the string to look for, matched against whole items
 	#   returns    a list of numbers; an empty list when none match
 	#   see        FindCS, FindFirst, FindLast
-	def Find(pcStr)
-		return This.FindCS(pcStr, 1)
-
+	def Find(ptStr)
+		return this.FindCS(ptStr, true)
+	end
 	# Returns the position of the first string equal to the given one, or 0 when none is.
 	#
 	#   pcStr      the string to look for, matched against whole items
 	#   returns    a number
 	#   see        FindLast, Find
 	#@ aka  The position of the first string equal to pcStr (0 if none).
-	def FindFirst(pcStr)
-		_anAll_ = This.Find(pcStr)
-		if len(_anAll_) > 0
-			return _anAll_[1]
-		ok
+	def FindFirst(ptStr)
+		viAll = this.Find(ptStr)
+		if Len(viAll) > 0
+			return viAll[1]
+		end
 		return 0
-
+	end
 	# Returns the position of the last string equal to the given one, or 0 when none is.
 	#
 	#   pcStr      the string to look for, matched against whole items
 	#   returns    a number
 	#   see        FindFirst, Find
 	#@ aka  The position of the last string equal to pcStr (0 if none).
-	def FindLast(pcStr)
-		_anAll_ = This.Find(pcStr)
-		_nLen_ = len(_anAll_)
-		if _nLen_ > 0
-			return _anAll_[_nLen_]
-		ok
+	def FindLast(ptStr)
+		viAll = this.Find(ptStr)
+		nLen = Len(viAll)
+		if nLen > 0
+			return viAll[nLen]
+		end
 		return 0
-
+	end
 	  #======================================================#
 	 #   THE VOCABULARY THE TESTS ALREADY SPEAK             #
 	#======================================================#
@@ -499,264 +499,264 @@ class stzStringList from stzObject
 	# --- FINDING ------------------------------------------------------
 
 	# Every position holding pcStr. The plain-name twin of FindCS.
-	def FindStringCS(pcStr, pCaseSensitive)
-		return This.FindCS(pcStr, pCaseSensitive)
-
-		def FindStringQCS(pcStr, pCaseSensitive)
-			return new stzList( This.FindStringCS(pcStr, pCaseSensitive) )
-
+	def FindStringCS(ptStr, pxCaseSensitive)
+		return this.FindCS(ptStr, pxCaseSensitive)
+	end
+		def FindStringQCS(ptStr, pxCaseSensitive)
+			return new stzList( this.FindStringCS(ptStr, pxCaseSensitive) )
+		end
 	# Returns the positions of every string equal to the given one, as the plain form does.
 	#
 	#   pcStr      the string to look for, matched against whole items
 	#   returns    a list of numbers; an empty list when none match
 	#   see        Find
-	def FindString(pcStr)
-		return This.FindCS(pcStr, 1)
-
-	def FindFirstCS(pcStr, pCaseSensitive)
-		_an_ = This.FindCS(pcStr, pCaseSensitive)
-		if len(_an_) > 0
-			return _an_[1]
-		ok
+	def FindString(ptStr)
+		return this.FindCS(ptStr, true)
+	end
+	def FindFirstCS(ptStr, pxCaseSensitive)
+		xAn = this.FindCS(ptStr, pxCaseSensitive)
+		if Len(xAn) > 0
+			return xAn[1]
+		end
 		return 0
-
-	def FindLastCS(pcStr, pCaseSensitive)
-		_an_ = This.FindCS(pcStr, pCaseSensitive)
-		_n_ = len(_an_)
-		if _n_ > 0
-			return _an_[_n_]
-		ok
+	end
+	def FindLastCS(ptStr, pxCaseSensitive)
+		xAn = this.FindCS(ptStr, pxCaseSensitive)
+		nN = Len(xAn)
+		if nN > 0
+			return xAn[nN]
+		end
 		return 0
-
+	end
 	# The position of the Nth string equal to pcStr, or 0 when there are
 	# fewer than N of them.
-	def FindNthOccurrenceCS(n, pcStr, pCaseSensitive)
-		if NOT isNumber(n) or n < 1
+	def FindNthOccurrenceCS(pxN, ptStr, pxCaseSensitive)
+		if not IsNumber(pxN) or pxN < 1
 			return 0
-		ok
-		_an_ = This.FindCS(pcStr, pCaseSensitive)
-		if len(_an_) >= n
-			return _an_[n]
-		ok
+		end
+		xAn = this.FindCS(ptStr, pxCaseSensitive)
+		if Len(xAn) >= pxN
+			return xAn[pxN]
+		end
 		return 0
-
+	end
 		# Returns the position of the nth string equal to the given one, or 0 when fewer than n are.
 		#
 		#   n          which occurrence, 1 is the first
 		#   pcStr      the string to look for
 		#   returns    a number
 		#   see        Find, FindFirst
-		def FindNthOccurrence(n, pcStr)
-			return This.FindNthOccurrenceCS(n, pcStr, 1)
-
+		def FindNthOccurrence(pxN, ptStr)
+			return this.FindNthOccurrenceCS(pxN, ptStr, 1)
+		end
 	# --- COUNTING -----------------------------------------------------
 
 	# How many strings EQUAL pcStr.
-	def NumberOfOccurrenceCS(pcStr, pCaseSensitive)
-		return len( This.FindCS(pcStr, pCaseSensitive) )
-
+	def NumberOfOccurrenceCS(ptStr, pxCaseSensitive)
+		return Len( this.FindCS(ptStr, pxCaseSensitive) )
+	end
 		# Returns how many strings of the list equal the given one as a whole, case-sensitive.
 		#
 		#   pcStr      the string to count, matched against whole items
 		#   returns    a number
 		#   see        NumberOfOccurrenceOfSubString
-		def NumberOfOccurrence(pcStr)
-			return This.NumberOfOccurrenceCS(pcStr, 1)
-
+		def NumberOfOccurrence(ptStr)
+			return this.NumberOfOccurrenceCS(ptStr, 1)
+		end
 		# Returns how many strings of the list equal the given one as a whole, case-sensitive.
 		#
 		#   pcStr      the string to count, matched against whole items
 		#   returns    a number
 		#   see        NumberOfOccurrenceOfSubString
-		def NumberOfOccurrences(pcStr)
-			return This.NumberOfOccurrenceCS(pcStr, 1)
-
+		def NumberOfOccurrences(ptStr)
+			return this.NumberOfOccurrenceCS(ptStr, 1)
+		end
 	# How many times pcSubStr occurs INSIDE the strings, summed over all of
 	# them -- a different question from the one above, and the reason both
 	# names exist.
-	def NumberOfOccurrenceOfSubStringCS(pcSubStr, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		_nTotal_ = 0
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_nTotal_ += len( StzFindCS(pcSubStr, @acContent[i], _bCase_) )
-		next
-		return _nTotal_
-
+	def NumberOfOccurrenceOfSubStringCS(ptSubStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		nTotal = 0
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			nTotal += Len( StzFindCS(ptSubStr, @vtContent[i], bCase) )
+		end
+		return nTotal
+	end
 		# Returns how many times the text occurs inside the strings, summed over all of them.
 		#
 		#   returns    a number
 		#   note       Hello, world, hello, World hold four o's
 		#   see        NumberOfOccurrence
-		def NumberOfOccurrenceOfSubString(pcSubStr)
-			return This.NumberOfOccurrenceOfSubStringCS(pcSubStr, 1)
-
+		def NumberOfOccurrenceOfSubString(ptSubStr)
+			return this.NumberOfOccurrenceOfSubStringCS(ptSubStr, 1)
+		end
 	# --- DUPLICATES ---------------------------------------------------
 
 	# The strings that appear more than once, each named ONCE and in the
 	# order of their first appearance.
-	def DuplicatedStringsCS(pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		_acSeen_ = []
-		_acDup_ = []
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_cKey_ = @acContent[i]
-			if NOT _bCase_
-				_cKey_ = StzCaseFold(_cKey_)
-			ok
-			if StzFindFirst(_cKey_, _acSeen_) > 0
-				if StzFindFirst(_cKey_, _acDup_) = 0
-					_acDup_ + _cKey_
-				ok
+	def DuplicatedStringsCS(pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		vtSeen = []
+		vtDup = []
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			tKey = @vtContent[i]
+			if not bCase
+				tKey = StzCaseFold(tKey)
+			end
+			if StzFindFirst(tKey, vtSeen) > 0
+				if StzFindFirst(tKey, vtDup) = 0
+					vtDup + tKey
+				end
 			else
-				_acSeen_ + _cKey_
-			ok
-		next
-		return _acDup_
-
+				vtSeen + tKey
+			end
+		end
+		return vtDup
+	end
 		# Returns each string that appears more than once, named once, in the order of its first appearance.
 		#
 		#   returns    a list of strings
 		#   note       the CS form with the flag 0 answers the folded lowercase spelling, not the
 		#              original
 		#   see        UniqueItems, Unique
-		def DuplicatedStrings()
-			return This.DuplicatedStringsCS(1)
-
+		def DuplicatedStrings
+			return this.DuplicatedStringsCS(1)
+		end
 	# --- REMOVING -----------------------------------------------------
 
 	# Every string equal to pcStr goes. Walks BACKWARDS: removing forwards
 	# shifts the positions still to be visited, which is how this kind of
 	# loop silently skips a neighbouring duplicate.
-	def RemoveAllCS(pcStr, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		_cTarget_ = pcStr
-		if NOT _bCase_
-			_cTarget_ = StzCaseFold(pcStr)
-		ok
-		for i = len(@acContent) to 1 step -1
-			_cItem_ = @acContent[i]
-			if NOT _bCase_
-				_cItem_ = StzCaseFold(_cItem_)
-			ok
-			if _cItem_ = _cTarget_
-				del(@acContent, i)
-			ok
-		next
-
-		def RemoveAllCSQ(pcStr, pCaseSensitive)
-			This.RemoveAllCS(pcStr, pCaseSensitive)
-			return This
-
+	def RemoveAllCS(ptStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		tTarget = ptStr
+		if not bCase
+			tTarget = StzCaseFold(ptStr)
+		end
+		for i = Len(@vtContent) to 1 step -1
+			tItem = @vtContent[i]
+			if not bCase
+				tItem = StzCaseFold(tItem)
+			end
+			if tItem = tTarget
+				Del(@vtContent, i)
+			end
+		end
+	end
+		def RemoveAllCSQ(ptStr, pxCaseSensitive)
+			this.RemoveAllCS(ptStr, pxCaseSensitive)
+			return this
+		end
 	# Removes every string equal to the given one, in place, case-sensitive.
 	#
 	#   pcStr      the string to remove, matched against whole items
 	#   returns    nothing; the list changes
 	#   see        RemoveFirst, RemoveMany
-	def RemoveAll(pcStr)
-		This.RemoveAllCS(pcStr, 1)
-
-		def RemoveAllQ(pcStr)
-			This.RemoveAll(pcStr)
-			return This
-
+	def RemoveAll(ptStr)
+		this.RemoveAllCS(ptStr, 1)
+	end
+		def RemoveAllQ(ptStr)
+			this.RemoveAll(ptStr)
+			return this
+		end
 	# Only the FIRST one goes.
-	def RemoveFirstCS(pcStr, pCaseSensitive)
-		_n_ = This.FindFirstCS(pcStr, pCaseSensitive)
-		if _n_ > 0
-			del(@acContent, _n_)
-		ok
-
-		def RemoveFirstCSQ(pcStr, pCaseSensitive)
-			This.RemoveFirstCS(pcStr, pCaseSensitive)
-			return This
-
+	def RemoveFirstCS(ptStr, pxCaseSensitive)
+		xN = this.FindFirstCS(ptStr, pxCaseSensitive)
+		if xN > 0
+			Del(@vtContent, xN)
+		end
+	end
+		def RemoveFirstCSQ(ptStr, pxCaseSensitive)
+			this.RemoveFirstCS(ptStr, pxCaseSensitive)
+			return this
+		end
 	# Removes only the first string equal to the given one, in place, case-sensitive.
 	#
 	#   pcStr      the string to remove, matched against whole items
 	#   returns    nothing; the list changes
 	#   see        RemoveAll
-	def RemoveFirst(pcStr)
-		This.RemoveFirstCS(pcStr, 1)
-
-		def RemoveFirstQ(pcStr)
-			This.RemoveFirst(pcStr)
-			return This
-
+	def RemoveFirst(ptStr)
+		this.RemoveFirstCS(ptStr, 1)
+	end
+		def RemoveFirstQ(ptStr)
+			this.RemoveFirst(ptStr)
+			return this
+		end
 	# Removes the first string, whatever it is, in place; an empty list stays empty.
 	#
 	#   returns    nothing; the list changes
 	#   see        RemoveLastString
 	#@ aka  No argument: drop whatever sits first, whatever it is.
-	def RemoveFirstString()
-		if len(@acContent) > 0
-			del(@acContent, 1)
-		ok
-
-		def RemoveFirstStringQ()
-			This.RemoveFirstString()
-			return This
-
+	def RemoveFirstString
+		if Len(@vtContent) > 0
+			Del(@vtContent, 1)
+		end
+	end
+		def RemoveFirstStringQ
+			this.RemoveFirstString()
+			return this
+		end
 	# Removes the last string, whatever it is, in place; an empty list stays empty.
 	#
 	#   returns    nothing; the list changes
 	#   see        RemoveFirstString
-	def RemoveLastString()
-		if len(@acContent) > 0
-			del(@acContent, len(@acContent))
-		ok
-
-		def RemoveLastStringQ()
-			This.RemoveLastString()
-			return This
-
-	def RemoveNthOccurrenceCS(n, pcStr, pCaseSensitive)
-		_nPos_ = This.FindNthOccurrenceCS(n, pcStr, pCaseSensitive)
-		if _nPos_ > 0
-			del(@acContent, _nPos_)
-		ok
-
+	def RemoveLastString
+		if Len(@vtContent) > 0
+			Del(@vtContent, Len(@vtContent))
+		end
+	end
+		def RemoveLastStringQ
+			this.RemoveLastString()
+			return this
+		end
+	def RemoveNthOccurrenceCS(pxN, ptStr, pxCaseSensitive)
+		nPos = this.FindNthOccurrenceCS(pxN, ptStr, pxCaseSensitive)
+		if nPos > 0
+			Del(@vtContent, nPos)
+		end
+	end
 		# Removes the nth string equal to the given one, in place; nothing happens when fewer than n are.
 		#
 		#   n          which occurrence, 1 is the first
 		#   pcStr      the string to remove
 		#   returns    nothing; the list changes
 		#   see        RemoveFirst
-		def RemoveNthOccurrence(n, pcStr)
-			This.RemoveNthOccurrenceCS(n, pcStr, 1)
-
-		def RemoveNthOccurrenceQ(n, pcStr)
-			This.RemoveNthOccurrence(n, pcStr)
-			return This
-
+		def RemoveNthOccurrence(pxN, ptStr)
+			this.RemoveNthOccurrenceCS(pxN, ptStr, 1)
+		end
+		def RemoveNthOccurrenceQ(pxN, ptStr)
+			this.RemoveNthOccurrence(pxN, ptStr)
+			return this
+		end
 	# Removes the string at position n, in place; a position out of range is ignored silently.
 	#
 	#   n          the position of the string to remove
 	#   returns    nothing; the list changes
 	#   see        RemoveAt
-	def RemoveStringAtPosition(n)
-		if isNumber(n) and n >= 1 and n <= len(@acContent)
-			del(@acContent, n)
-		ok
-
+	def RemoveStringAtPosition(pxN)
+		if IsNumber(pxN) and pxN >= 1 and pxN <= Len(@vtContent)
+			Del(@vtContent, pxN)
+		end
+	end
 		# Removes the string at position n, in place; a position out of range is ignored silently.
 		#
 		#   n          the position of the string to remove
 		#   returns    nothing; the list changes
 		#   see        RemoveAt
 		#@ aka  The test file says it plainly: "RemoveNthString(3) # or RemoveStringAtPosition(3)". Both spellings, one implementation.
-		def RemoveNthString(n)
-			This.RemoveStringAtPosition(n)
-
-		def RemoveNthStringQ(n)
-			This.RemoveStringAtPosition(n)
-			return This
-
-		def RemoveStringAtPositionQ(n)
-			This.RemoveStringAtPosition(n)
-			return This
-
+		def RemoveNthString(pxN)
+			this.RemoveStringAtPosition(pxN)
+		end
+		def RemoveNthStringQ(pxN)
+			this.RemoveStringAtPosition(pxN)
+			return this
+		end
+		def RemoveStringAtPositionQ(pxN)
+			this.RemoveStringAtPosition(pxN)
+			return this
+		end
 	# Removes the strings at all the given positions in one go, in place; positions out of range are ignored.
 	#
 	#   panPositions   the positions of the strings to remove, read against the original list
@@ -764,94 +764,94 @@ class stzStringList from stzObject
 	#   note           the positions may come in any order
 	#   see            RemoveAt
 	#@ aka  Positions are read against the ORIGINAL list, so they are sorted and applied from the back. Taking them in the order given would make each removal shift the ones after it.
-	def RemoveStringsAtThesePositions(panPositions)
-		if NOT isList(panPositions)
+	def RemoveStringsAtThesePositions(pxPositions)
+		if not IsList(pxPositions)
 			return
-		ok
-		_an_ = ring_sort(panPositions)
-		for i = len(_an_) to 1 step -1
-			_p_ = _an_[i]
-			if isNumber(_p_) and _p_ >= 1 and _p_ <= len(@acContent)
-				del(@acContent, _p_)
-			ok
-		next
-
-		def RemoveStringsAtThesePositionsQ(panPositions)
-			This.RemoveStringsAtThesePositions(panPositions)
-			return This
-
+		end
+		xAn = ring_sort(pxPositions)
+		for i = Len(xAn) to 1 step -1
+			xP = xAn[i]
+			if IsNumber(xP) and xP >= 1 and xP <= Len(@vtContent)
+				Del(@vtContent, xP)
+			end
+		end
+	end
+		def RemoveStringsAtThesePositionsQ(pviPositions)
+			this.RemoveStringsAtThesePositions(pviPositions)
+			return this
+		end
 	# Removes every string equal to any string of the given list, in place, case-sensitive.
 	#
 	#   pacStrings   the strings to remove
 	#   returns      nothing; the list changes
 	#   see          RemoveAll
-	def RemoveMany(pacStrings)
-		if NOT isList(pacStrings)
+	def RemoveMany(pxStrings)
+		if not IsList(pxStrings)
 			return
-		ok
-		_nLen_ = len(pacStrings)
-		for i = 1 to _nLen_
-			if isString(pacStrings[i])
-				This.RemoveAll(pacStrings[i])
-			ok
-		next
-
-		def RemoveManyQ(pacStrings)
-			This.RemoveMany(pacStrings)
-			return This
-
+		end
+		nLen = Len(pxStrings)
+		for i = 1 to nLen
+			if IsString(pxStrings[i])
+				this.RemoveAll(pxStrings[i])
+			end
+		end
+	end
+		def RemoveManyQ(pvtStrings)
+			this.RemoveMany(pvtStrings)
+			return this
+		end
 	# Removes the strings that are empty, in place; a string of spaces is not empty and stays.
 	#
 	#   returns    nothing; the list changes
 	#   see        RemoveSpaces
 	#@ aka  An empty string is "", not a string of spaces -- RemoveSpaces() above is the one that judges whitespace.
-	def RemoveEmptyStrings()
-		for i = len(@acContent) to 1 step -1
-			if @acContent[i] = ""
-				del(@acContent, i)
-			ok
-		next
-
-		def RemoveEmptyStringsQ()
-			This.RemoveEmptyStrings()
-			return This
-
+	def RemoveEmptyStrings
+		for i = Len(@vtContent) to 1 step -1
+			if @vtContent[i] = ""
+				Del(@vtContent, i)
+			end
+		end
+	end
+		def RemoveEmptyStringsQ
+			this.RemoveEmptyStrings()
+			return this
+		end
 	# --- REPLACING ----------------------------------------------------
 
 	# Every string equal to pcOld becomes pcNew.
-	def ReplaceStringCS(pcOld, pcNew, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		_cTarget_ = pcOld
-		if NOT _bCase_
-			_cTarget_ = StzCaseFold(pcOld)
-		ok
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_cItem_ = @acContent[i]
-			if NOT _bCase_
-				_cItem_ = StzCaseFold(_cItem_)
-			ok
-			if _cItem_ = _cTarget_
-				@acContent[i] = pcNew
-			ok
-		next
-
-		def ReplaceStringCSQ(pcOld, pcNew, pCaseSensitive)
-			This.ReplaceStringCS(pcOld, pcNew, pCaseSensitive)
-			return This
-
+	def ReplaceStringCS(ptOld, ptNew, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		tTarget = ptOld
+		if not bCase
+			tTarget = StzCaseFold(ptOld)
+		end
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			tItem = @vtContent[i]
+			if not bCase
+				tItem = StzCaseFold(tItem)
+			end
+			if tItem = tTarget
+				@vtContent[i] = ptNew
+			end
+		end
+	end
+		def ReplaceStringCSQ(ptOld, ptNew, pxCaseSensitive)
+			this.ReplaceStringCS(ptOld, ptNew, pxCaseSensitive)
+			return this
+		end
 	# Turns every string equal to the old one into the new one, in place; only whole strings match.
 	#
 	#   returns    nothing; the list changes
 	#   note       to change a part of each string, use stzString methods on the items
 	#   see        ReplaceAt, ReplaceManyOneByOne
-	def ReplaceString(pcOld, pcNew)
-		This.ReplaceStringCS(pcOld, pcNew, 1)
-
-		def ReplaceStringQ(pcOld, pcNew)
-			This.ReplaceString(pcOld, pcNew)
-			return This
-
+	def ReplaceString(ptOld, ptNew)
+		this.ReplaceStringCS(ptOld, ptNew, 1)
+	end
+		def ReplaceStringQ(ptOld, ptNew)
+			this.ReplaceString(ptOld, ptNew)
+			return this
+		end
 	# ONE BY ONE, pairwise: the first old becomes the first new, the second
 	# the second, and so on. Not "replace all of these with all of those" --
 	# the name is the contract, and the call site reads
@@ -859,40 +859,40 @@ class stzStringList from stzObject
 	#
 	# The two lists must be the same length; a mismatch replaces nothing
 	# rather than guessing which pairing was meant.
-	def ReplaceManyOneByOneCS(pacOld, pacNew, pCaseSensitive)
-		if isList(pacNew) and len(pacNew) = 2 and isString(pacNew[1])
+	def ReplaceManyOneByOneCS(pxOld, pxNew, pxCaseSensitive)
+		if IsList(pxNew) and Len(pxNew) = 2 and IsString(pxNew[1])
 			# :With = [ ... ]
-			pacNew = pacNew[2]
-		ok
-		if NOT (isList(pacOld) and isList(pacNew))
+			pxNew = pxNew[2]
+		end
+		if not (IsList(pxOld) and IsList(pxNew))
 			return
-		ok
-		if len(pacOld) != len(pacNew)
+		end
+		if Len(pxOld) != Len(pxNew)
 			return
-		ok
+		end
 
-		_nLen_ = len(pacOld)
-		for i = 1 to _nLen_
-			This.ReplaceStringCS(pacOld[i], pacNew[i], pCaseSensitive)
-		next
-
-		def ReplaceManyOneByOneCSQ(pacOld, pacNew, pCaseSensitive)
-			This.ReplaceManyOneByOneCS(pacOld, pacNew, pCaseSensitive)
-			return This
-
+		nLen = Len(pxOld)
+		for i = 1 to nLen
+			this.ReplaceStringCS(pxOld[i], pxNew[i], pxCaseSensitive)
+		end
+	end
+		def ReplaceManyOneByOneCSQ(pvtOld, pvtNew, pxCaseSensitive)
+			this.ReplaceManyOneByOneCS(pvtOld, pvtNew, pxCaseSensitive)
+			return this
+		end
 	# Replaces the old strings by the new ones pairwise, the first by the first, in place; unequal lengths change nothing.
 	#
 	#   pacOld     the strings to replace
 	#   pacNew     the strings that replace them, one for each old one, or :With = list
 	#   returns    nothing; the list changes
 	#   see        ReplaceString
-	def ReplaceManyOneByOne(pacOld, pacNew)
-		This.ReplaceManyOneByOneCS(pacOld, pacNew, 1)
-
-		def ReplaceManyOneByOneQ(pacOld, pacNew)
-			This.ReplaceManyOneByOne(pacOld, pacNew)
-			return This
-
+	def ReplaceManyOneByOne(pvtOld, pvtNew)
+		this.ReplaceManyOneByOneCS(pvtOld, pvtNew, 1)
+	end
+		def ReplaceManyOneByOneQ(pvtOld, pvtNew)
+			this.ReplaceManyOneByOne(pvtOld, pvtNew)
+			return this
+		end
 	# Takes the string at one position and puts it at another, the others closing up; a bad position changes nothing.
 	#
 	#   pFrom      the position to take the string from, or :StringAtPosition = n
@@ -902,28 +902,28 @@ class stzStringList from stzObject
 	#   see        Swap
 	# --- MOVING -------------------------------------------------------
 	#@ aka  Take the string at one position and put it at another, the rest closing up behind it.
-	def Move(pFrom, pTo)
-		_nFrom_ = This._PositionArg(pFrom)
-		_nTo_   = This._PositionArg(pTo)
-		_nLen_  = len(@acContent)
+	def Move(pxFrom, pxTo)
+		nFrom = this._PositionArg(pxFrom)
+		nTo   = this._PositionArg(pxTo)
+		nLen  = Len(@vtContent)
 
-		if _nFrom_ < 1 or _nFrom_ > _nLen_ or _nTo_ < 1 or _nTo_ > _nLen_
+		if nFrom < 1 or nFrom > nLen or nTo < 1 or nTo > nLen
 			return
-		ok
-		if _nFrom_ = _nTo_
+		end
+		if nFrom = nTo
 			return
-		ok
+		end
 
-		_cItem_ = @acContent[_nFrom_]
-		del(@acContent, _nFrom_)
+		tItem = @vtContent[nFrom]
+		Del(@vtContent, nFrom)
 		# insert() places AFTER the given index, so landing on position n
 		# means inserting after n-1.
-		insert(@acContent, _nTo_ - 1, _cItem_)
-
-		def MoveQ(pFrom, pTo)
-			This.Move(pFrom, pTo)
-			return This
-
+		Insert(@vtContent, nTo - 1, tItem)
+	end
+		def MoveQ(pxFrom, pxTo)
+			this.Move(pxFrom, pxTo)
+			return this
+		end
 	# Exchanges the strings at two positions, in place, every other string staying where it was; a bad position changes nothing.
 	#
 	#   pFirst     the first position, or :BetweenString = n
@@ -931,334 +931,334 @@ class stzStringList from stzObject
 	#   returns    nothing; the list changes
 	#   see        Move
 	#@ aka  Exchange the strings at two positions. Unlike Move(), nothing shifts: the two trade places and every other string stays where it was.
-	def Swap(pFirst, pSecond)
-		_n1_ = This._PositionArg(pFirst)
-		_n2_ = This._PositionArg(pSecond)
-		_nLen_ = len(@acContent)
+	def Swap(pxFirst, pxSecond)
+		xN1 = this._PositionArg(pxFirst)
+		xN2 = this._PositionArg(pxSecond)
+		nLen = Len(@vtContent)
 
-		if _n1_ < 1 or _n1_ > _nLen_ or _n2_ < 1 or _n2_ > _nLen_
+		if xN1 < 1 or xN1 > nLen or xN2 < 1 or xN2 > nLen
 			return
-		ok
-		if _n1_ = _n2_
+		end
+		if xN1 = xN2
 			return
-		ok
+		end
 
-		_cTmp_ = @acContent[_n1_]
-		@acContent[_n1_] = @acContent[_n2_]
-		@acContent[_n2_] = _cTmp_
-
-		def SwapQ(pFirst, pSecond)
-			This.Swap(pFirst, pSecond)
-			return This
-
+		tTmp = @vtContent[xN1]
+		@vtContent[xN1] = @vtContent[xN2]
+		@vtContent[xN2] = tTmp
+	end
+		def SwapQ(pxFirst, pxSecond)
+			this.Swap(pxFirst, pxSecond)
+			return this
+		end
 	# Every position holding pcStr -- the same answer as FindCS, under the
 	# name the tests reach for. Without it the call fell through to a GLOBAL
 	# FindAll of a different arity and died R19, an error that named the
 	# parameter count of a function nobody meant to call.
-	def FindAllCS(pcStr, pCaseSensitive)
-		return This.FindCS(pcStr, pCaseSensitive)
-
+	def FindAllCS(ptStr, pxCaseSensitive)
+		return this.FindCS(ptStr, pxCaseSensitive)
+	end
 	# Returns the positions of every string equal to the given one, as the plain form does.
 	#
 	#   pcStr      the string to look for, matched against whole items
 	#   returns    a list of numbers; an empty list when none match
 	#   see        Find
-	def FindAll(pcStr)
-		return This.FindCS(pcStr, 1)
-
+	def FindAll(ptStr)
+		return this.FindCS(ptStr, true)
+	end
 	# Returns one verdict per string, ascending, descending or unsorted, for the order of that string's own words.
 	#
 	#   returns    a list of strings
 	#   note       a string of fewer than two words is ascending
 	#   see        WordsOfEachStringAreSortedInAscending
 	#@ aka  One verdict per string: how ITS OWN words are ordered.
-	def WordsSortingOrders()
-		_aResult_ = []
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_oOne_ = new stzStringList([ @acContent[i] ])
-			if _oOne_.WordsOfEachStringAreSortedInAscending()
-				_aResult_ + :Ascending
-			but _oOne_.WordsOfEachStringAreSortedInDescending()
-				_aResult_ + :Descending
+	def WordsSortingOrders
+		vResult = []
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			oOne = new stzStringList([ @vtContent[i] ])
+			if oOne.WordsOfEachStringAreSortedInAscending()
+				vResult + :ascending
+			elseif oOne.WordsOfEachStringAreSortedInDescending()
+				vResult + :descending
 			else
-				_aResult_ + :Unsorted
-			ok
-		next
-		return _aResult_
-
-		def WordsSortingOrdersQ()
-			return new stzList( This.WordsSortingOrders() )
-
+				vResult + :unsorted
+			end
+		end
+		return vResult
+	end
+		def WordsSortingOrdersQ
+			return new stzList( this.WordsSortingOrders() )
+		end
 	# Returns how many strings have their own words in ascending order, a one-word string included.
 	#
 	#   returns    a number
 	#   see        WordsSortingOrders
 	#@ aka  How many strings fall in each verdict. Counted from the one list above so the three can never disagree with it, or with each other -- they sum to NumberOfStrings() by construction.
-	def NumberOfStringsWhereWordsAreSortedInAscending()
-		return This._CountWordsOrder(:Ascending)
-
+	def NumberOfStringsWhereWordsAreSortedInAscending
+		return this._CountWordsOrder(:ascending)
+	end
 	# Returns how many strings have their own words in descending order; a one-word string counts as ascending instead.
 	#
 	#   returns    a number
 	#   see        WordsSortingOrders
-	def NumberOfStringsWhereWordsAreSortedInDescending()
-		return This._CountWordsOrder(:Descending)
-
+	def NumberOfStringsWhereWordsAreSortedInDescending
+		return this._CountWordsOrder(:descending)
+	end
 	# Returns how many strings have their own words in neither ascending nor descending order.
 	#
 	#   returns    a number
 	#   see        WordsSortingOrders
-	def NumberOfStringsWhereWordsAreUnsorted()
-		return This._CountWordsOrder(:Unsorted)
-
-	def _CountWordsOrder(pcOrder)
-		_a_ = This.WordsSortingOrders()
-		_n_ = 0
-		_nLen_ = len(_a_)
-		for i = 1 to _nLen_
-			if _a_[i] = pcOrder
-				_n_++
-			ok
-		next
-		return _n_
-
+	def NumberOfStringsWhereWordsAreUnsorted
+		return this._CountWordsOrder(:unsorted)
+	end
+	def _CountWordsOrder(ptOrder)
+		xA = this.WordsSortingOrders()
+		nN = 0
+		nLen = Len(xA)
+		for i = 1 to nLen
+			if xA[i] = ptOrder
+				nN++
+			end
+		end
+		return nN
+	end
 	# A position given bare, or as the value half of a named pair.
-	def _PositionArg(p)
-		if isNumber(p)
-			return p
-		ok
-		if isList(p) and len(p) = 2 and isNumber(p[2])
-			return p[2]
-		ok
+	def _PositionArg(pxP)
+		if IsNumber(pxP)
+			return pxP
+		end
+		if IsList(pxP) and Len(pxP) = 2 and IsNumber(pxP[2])
+			return pxP[2]
+		end
 		return 0
-
+	end
 	# TRUE if every string is uppercase; an empty list answers FALSE.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLowercase
 	# --- PREDICATES ---------------------------------------------------
 	#@ aka  TRUE when EVERY string is uppercase. An empty list answers FALSE: there is no string in it that is uppercase, and answering TRUE for "all of nothing" reads as a claim about content that is not there.
-	def IsUppercase()
-		_nLen_ = len(@acContent)
-		if _nLen_ = 0
-			return 0
-		ok
-		for i = 1 to _nLen_
-			if @acContent[i] != StzUpper(@acContent[i])
-				return 0
-			ok
-		next
-		return 1
-
+	def IsUppercase
+		nLen = Len(@vtContent)
+		if nLen = 0
+			return false
+		end
+		for i = 1 to nLen
+			if @vtContent[i] != StzUpper(@vtContent[i])
+				return false
+			end
+		end
+		return true
+	end
 
 	# TRUE if every string is lowercase, a string with no letters counting as lowercase; an empty list answers FALSE.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsUppercase
-	def IsLowercase()
-		_nLen_ = len(@acContent)
-		if _nLen_ = 0
-			return 0
-		ok
-		for i = 1 to _nLen_
-			if @acContent[i] != StzLower(@acContent[i])
-				return 0
-			ok
-		next
-		return 1
-
+	def IsLowercase
+		nLen = Len(@vtContent)
+		if nLen = 0
+			return false
+		end
+		for i = 1 to nLen
+			if @vtContent[i] != StzLower(@vtContent[i])
+				return false
+			end
+		end
+		return true
+	end
 
 	# TRUE when the substring is in EVERY string -- not merely in one of
 	# them, which is what ContainsSubString() above answers.
-	def ContainsSubstringInEachStringCS(pcSubStr, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-		_nLen_ = len(@acContent)
-		if _nLen_ = 0
-			return 0
-		ok
-		for i = 1 to _nLen_
-			if len( StzFindCS(pcSubStr, @acContent[i], _bCase_) ) = 0
-				return 0
-			ok
-		next
-		return 1
-
+	def ContainsSubstringInEachStringCS(ptSubStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		nLen = Len(@vtContent)
+		if nLen = 0
+			return false
+		end
+		for i = 1 to nLen
+			if Len( StzFindCS(ptSubStr, @vtContent[i], bCase) ) = 0
+				return false
+			end
+		end
+		return true
+	end
 		# TRUE if the text occurs inside every string of the list, case-sensitive; an empty list answers FALSE.
 		#
 		#   returns    TRUE or FALSE
 		#   see        ContainsSubString
-		def ContainsSubstringInEachString(pcSubStr)
-			return This.ContainsSubstringInEachStringCS(pcSubStr, 1)
-
+		def ContainsSubstringInEachString(ptSubStr)
+			return this.ContainsSubstringInEachStringCS(ptSubStr, 1)
+		end
 	# TRUE if the words inside each string are in ascending order, read per string; an empty list answers FALSE.
 	#
 	#   returns    TRUE or FALSE
 	#   note       a one-word string is in order both ways
 	#   see        WordsSortingOrders, SortInAscending
 	#@ aka  TRUE when the WORDS INSIDE each string are in order -- read per string, not across the list. "ali ben salah" is ascending on its own; whether the next string sorts after it is a different question, which IsSortedInAscending() answers.
-	def WordsOfEachStringAreSortedInAscending()
-		return This._WordsOfEachStringAreSorted(1)
-
-		def WordsOfEachStringSortedInAscending()
-			return This.WordsOfEachStringAreSortedInAscending()
-
+	def WordsOfEachStringAreSortedInAscending
+		return this._WordsOfEachStringAreSorted(true)
+	end
+		def WordsOfEachStringSortedInAscending
+			return this.WordsOfEachStringAreSortedInAscending()
+		end
 	# TRUE if the words inside each string are in descending order, read per string; an empty list answers FALSE.
 	#
 	#   returns    TRUE or FALSE
 	#   note       a one-word string is in order both ways
 	#   see        WordsSortingOrders, SortInDescending
-	def WordsOfEachStringAreSortedInDescending()
-		return This._WordsOfEachStringAreSorted(0)
-
-		def WordsOfEachStringSortedInDescending()
-			return This.WordsOfEachStringAreSortedInDescending()
-
+	def WordsOfEachStringAreSortedInDescending
+		return this._WordsOfEachStringAreSorted(false)
+	end
+		def WordsOfEachStringSortedInDescending
+			return this.WordsOfEachStringAreSortedInDescending()
+		end
 	def _WordsOfEachStringAreSorted(pbAscending)
-		_nLen_ = len(@acContent)
-		if _nLen_ = 0
-			return 0
-		ok
+		nLen = Len(@vtContent)
+		if nLen = 0
+			return false
+		end
 
-		for i = 1 to _nLen_
-			_acWords_ = StzSplit(ring_trim(@acContent[i]), " ")
-			_acW_ = []
-			_nW_ = len(_acWords_)
-			for j = 1 to _nW_
-				if _acWords_[j] != ""
-					_acW_ + _acWords_[j]
-				ok
-			next
+		for i = 1 to nLen
+			vtWords = StzSplit(ring_trim(@vtContent[i]), " ")
+			vtW = []
+			nW = Len(vtWords)
+			for j = 1 to nW
+				if vtWords[j] != ""
+					vtW + vtWords[j]
+				end
+			end
 
 			# Sorted by the SAME engine sort the class sorts with, then
 			# compared -- rather than comparing pairs with < and >, which
 			# Ring coerces to numbers (R41) and which would answer nonsense
 			# for words.
-			_nn_ = len(_acW_)
-			if _nn_ < 2
+			nNn = Len(vtW)
+			if nNn < 2
 				loop
-			ok
+			end
 
-			_oW_ = new stzStringList(_acW_)
+			oW = new stzStringList(vtW)
 			if pbAscending
-				_oW_.SortInAscending()
+				oW.SortInAscending()
 			else
-				_oW_.SortInDescending()
-			ok
-			_acSorted_ = _oW_.Content()
+				oW.SortInDescending()
+			end
+			vtSorted = oW.Content()
 
-			for j = 1 to _nn_
-				if _acSorted_[j] != _acW_[j]
-					return 0
-				ok
-			next
-		next
-		return 1
-
+			for j = 1 to nNn
+				if vtSorted[j] != vtW[j]
+					return false
+				end
+			end
+		end
+		return true
+	end
 	  #======================================================#
 	 #   SORT (engine-backed compare)                       #
 	#======================================================#
 
 	# Sort the strings in ascending order in place (mutating).
-	def SortInAscendingCS(pCaseSensitive)
+	def SortInAscendingCS(pxCaseSensitive)
 		# Engine-backed O(n log n) sort via null-delimited items
-		_nLen_ = len(@acContent)
-		if _nLen_ < 2
+		nLen = Len(@vtContent)
+		if nLen < 2
 			return
-		ok
+		end
 
-		_bCase_ = @CaseSensitive(pCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
 
 		# Join items with null bytes
-		_cJoined_ = ""
-		for i = 1 to _nLen_
+		tJoined = ""
+		for i = 1 to nLen
 			if i > 1
-				_cJoined_ += StzChar(0)
-			ok
-			_cJoined_ += @acContent[i]
-		next
+				tJoined += StzChar(0)
+			end
+			tJoined += @vtContent[i]
+		end
 
 		# Sort via engine
-		_pH_ = StzEngineString(_cJoined_)
-		_pR_ = StzEngineStringSortNullItemsCS(_pH_, _bCase_)
-		_cSorted_ = StzEngineStringData(_pR_)
-		StzEngineStringFree(_pR_)
-		StzEngineStringFree(_pH_)
+		xH = StzEngineString(tJoined)
+		xR = StzEngineStringSortNullItemsCS(xH, bCase)
+		tSorted = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		StzEngineStringFree(xH)
 
-		@acContent = _SplitNullDelimited(_cSorted_)
-
-		def SortInAscendingCSQ(pCaseSensitive)
-			This.SortInAscendingCS(pCaseSensitive)
-			return This
-
+		@vtContent = _SplitNullDelimited(tSorted)
+	end
+		def SortInAscendingCSQ(pxCaseSensitive)
+			this.SortInAscendingCS(pxCaseSensitive)
+			return this
+		end
 	# Sorts the strings in ascending order, in place, case-sensitive: capitals come before lowercase letters.
 	#
 	#   returns    nothing; the list changes
 	#   see        SortedInAscending, SortInDescending
-	def SortInAscending()
-		This.SortInAscendingCS(1)
-
-		def SortInAscendingQ()
-			This.SortInAscending()
-			return This
-
+	def SortInAscending
+		this.SortInAscendingCS(1)
+	end
+		def SortInAscendingQ
+			this.SortInAscending()
+			return this
+		end
 		# Sorts the strings in ascending order, in place, as the plain form does.
 		#
 		#   returns    nothing; the list changes
 		#   see        SortInAscending
-		def SortUp()
-			This.SortInAscending()
-
+		def SortUp
+			this.SortInAscending()
+		end
 	# An ascending-sorted copy; the original is unchanged.
-	def SortedInAscendingCS(pCaseSensitive)
-		_oCopy_ = This.Copy()
-		_oCopy_.SortInAscendingCS(pCaseSensitive)
-		return _oCopy_.Content()
-
+	def SortedInAscendingCS(pxCaseSensitive)
+		oCopy = this.Copy()
+		oCopy.SortInAscendingCS(pxCaseSensitive)
+		return oCopy.Content()
+	end
 	# Returns the strings in ascending order as a plain list, case-sensitive; the list itself is unchanged.
 	#
 	#   returns    a list of strings
 	#   see        SortInAscending
-	def SortedInAscending()
-		return This.SortedInAscendingCS(1)
-
+	def SortedInAscending
+		return this.SortedInAscendingCS(1)
+	end
 		# Returns the strings in ascending order as a plain list, case-sensitive; the list itself is unchanged.
 		#
 		#   returns    a list of strings
 		#   see        SortedInAscending
 		#@ aka  Sorted() shorthand -- default ascending case-sensitive sort, used by narrative one-liners like `o.Sorted()` that don't distinguish direction.
-		def Sorted()
-			return This.SortedInAscendingCS(1)
-
-		def SortedUp()
-			return This.SortedInAscending()
-
+		def Sorted
+			return this.SortedInAscendingCS(1)
+		end
+		def SortedUp
+			return this.SortedInAscending()
+		end
 	# Returns the strings with every space char removed from each, as a plain list; the list is unchanged.
 	#
 	#   returns    a list of strings
 	#   note       only the space char goes; a tab stays
 	#   see        RemoveSpaces, SpacesRemoved
 	#@ aka  WithoutSpaces / WithoutSapces (Softanza intentionally accepts the misspelled form): return the content with every space removed from each string item.
-	def WithoutSpaces()
-		_aRes_ = []
-		_nLen_ = len(@acContent)
-		for _i_ = 1 to _nLen_
-			_s_ = @acContent[_i_]
-			_cClean_ = ""
-			_nSLen_ = len(_s_)
-			for _j_ = 1 to _nSLen_
-				if _s_[_j_] != " " _cClean_ += _s_[_j_] ok
-			next
-			_aRes_ + _cClean_
-		next
-		return _aRes_
-
-		def WithoutSapces()
-			return This.WithoutSpaces()
-
-		def TrimAll()
-			return This.WithoutSpaces()
-
+	def WithoutSpaces
+		vRes = []
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			xS = @vtContent[i]
+			tClean = ""
+			nSLen = Len(xS)
+			for j = 1 to nSLen
+				if xS[j] != " " tClean += xS[j] end
+			end
+			vRes + tClean
+		end
+		return vRes
+	end
+		def WithoutSapces
+			return this.WithoutSpaces()
+		end
+		def TrimAll
+			return this.WithoutSpaces()
+		end
 	  #------------------------------------------------------#
 	 #   SORT DESCENDING                                    #
 	#------------------------------------------------------#
@@ -1268,31 +1268,31 @@ class stzStringList from stzObject
 	#   returns    nothing; the list changes
 	#   see        SortedInDescending, SortInAscending
 	#@ aka  Sort the strings in descending order in place (mutating).
-	def SortInDescending()
-		This.SortInAscending()
-		This.Reverse()
-
-		def SortInDescendingQ()
-			This.SortInDescending()
-			return This
-
+	def SortInDescending
+		this.SortInAscending()
+		this.Reverse()
+	end
+		def SortInDescendingQ
+			this.SortInDescending()
+			return this
+		end
 		# Sorts the strings in descending order, in place, as the plain form does.
 		#
 		#   returns    nothing; the list changes
 		#   see        SortInDescending
-		def SortDown()
-			This.SortInDescending()
-
+		def SortDown
+			this.SortInDescending()
+		end
 	# Returns the strings in descending order as a plain list, case-sensitive; the list itself is unchanged.
 	#
 	#   returns    a list of strings
 	#   see        SortInDescending
 	#@ aka  A descending-sorted copy; the original is unchanged.
-	def SortedInDescending()
-		_oCopy_ = This.Copy()
-		_oCopy_.SortInDescending()
-		return _oCopy_.Content()
-
+	def SortedInDescending
+		oCopy = this.Copy()
+		oCopy.SortInDescending()
+		return oCopy.Content()
+	end
 	  #------------------------------------------------------#
 	 #   SORT BY EXPRESSION                                 #
 	#------------------------------------------------------#
@@ -1313,117 +1313,117 @@ class stzStringList from stzObject
 	#              ? @@( o1.Content() )
 	#              #--> [ "fig", "pear", "apple" ]
 	#@ aka  SortBy(cExpr): the keys come from the W engine, never run as code (R17); the order is stable, from the engine's text sort for text keys and Ring's numeric sort for numbers.
-	def SortBy(pcExpr)
-		_nLen_ = len(@acContent)
-		if _nLen_ < 2 return ok
-		if NOT isString(pcExpr)
+	def SortBy(pxExpr)
+		nLen = Len(@vtContent)
+		if nLen < 2 return end
+		if not IsString(pxExpr)
 			StzRaise("Incorrect param type! pcExpr must be a string.")
-		ok
-		_anOrder_ = This._StableOrderOfKeys(This._SortKeys(pcExpr))
-		_acSorted_ = []
-		for _i_ = 1 to _nLen_
-			_acSorted_ + @acContent[_anOrder_[_i_]]
-		next
-		@acContent = _acSorted_
-
-		def SortByQ(pcExpr)
-			This.SortBy(pcExpr)
-			return This
-
-		def SortedDown()
-			return This.SortedInDescending()
-
-	def _SortKeys(pcExpr)
+		end
+		viOrder = this._StableOrderOfKeys(this._SortKeys(pxExpr))
+		vtSorted = []
+		for i = 1 to nLen
+			vtSorted + @vtContent[viOrder[i]]
+		end
+		@vtContent = vtSorted
+	end
+		def SortByQ(ptExpr)
+			this.SortBy(ptExpr)
+			return this
+		end
+		def SortedDown
+			return this.SortedInDescending()
+		end
+	def _SortKeys(ptExpr)
 		# the keys are computed by the engine, never run as code (R17)
-		return StzWValues(@acContent, pcExpr)
-
-	def _StableOrderOfKeys(paKeys)
-		_nKeys_ = len(paKeys)
-		if _nKeys_ != len(@acContent)
-			StzRaise("SortBy: the expression gave " + _nKeys_ + " keys for " + len(@acContent) + " strings.")
-		ok
-		_nNumbers_ = 0
-		_nTexts_ = 0
-		for _i_ = 1 to _nKeys_
-			if isNumber(paKeys[_i_])
-				_nNumbers_++
-			but isString(paKeys[_i_])
-				_nTexts_++
+		return StzWValues(@vtContent, ptExpr)
+	end
+	def _StableOrderOfKeys(pvKeys)
+		nKeys = Len(pvKeys)
+		if nKeys != Len(@vtContent)
+			StzRaise("SortBy: the expression gave " + StzTextOf(nKeys) + " keys for " + StzTextOf(Len(@vtContent)) + " strings.")
+		end
+		nNumbers = 0
+		nTexts = 0
+		for i = 1 to nKeys
+			if IsNumber(pvKeys[i])
+				nNumbers++
+			elseif IsString(pvKeys[i])
+				nTexts++
 			else
 				StzRaise("SortBy: every key must be a number or a text.")
-			ok
-		next
-		if _nNumbers_ > 0 and _nTexts_ > 0
+			end
+		end
+		if nNumbers > 0 and nTexts > 0
 			StzRaise("SortBy: the keys are numbers for some strings and texts for others, and the two cannot be put in one order.")
-		ok
-		if _nTexts_ > 0
-			return This._StableOrderOfTexts(paKeys)
-		ok
-		return This._StableOrderOfNumbers(paKeys)
-
-	def _StableOrderOfNumbers(paKeys)
+		end
+		if nTexts > 0
+			return this._StableOrderOfTexts(pvKeys)
+		end
+		return this._StableOrderOfNumbers(pvKeys)
+	end
+	def _StableOrderOfNumbers(pvKeys)
 		# Ring's sort is not stable: sort the pairs [ key, position ] by key, then put the
 		# positions inside each run of equal keys back in order
-		_nKeys_ = len(paKeys)
-		_aPairs_ = []
-		for _i_ = 1 to _nKeys_
-			_aPairs_ + [ paKeys[_i_], _i_ ]
-		next
-		_aPairs_ = sort(_aPairs_, 1)
-		_anOrder_ = []
-		_i_ = 1
-		while _i_ <= _nKeys_
-			_j_ = _i_
-			while _j_ < _nKeys_ and _aPairs_[_j_ + 1][1] = _aPairs_[_i_][1]
-				_j_++
-			end
-			if _j_ = _i_
-				_anOrder_ + _aPairs_[_i_][2]
-			else
-				_anRun_ = []
-				for _k_ = _i_ to _j_
-					_anRun_ + _aPairs_[_k_][2]
-				next
-				_anRun_ = sort(_anRun_)
-				_nRun_ = len(_anRun_)
-				for _k_ = 1 to _nRun_
-					_anOrder_ + _anRun_[_k_]
-				next
-			ok
-			_i_ = _j_ + 1
+		nKeys = Len(pvKeys)
+		xPairs = []
+		for xI = 1 to nKeys
+			xPairs + [ pvKeys[xI], xI ]
 		end
-		return _anOrder_
-
-	def _StableOrderOfTexts(paKeys)
+		xPairs = Sort(xPairs, 1)
+		viOrder = []
+		xI = 1
+		while xI <= nKeys
+			xJ = xI
+			while xJ < nKeys and xPairs[xJ + 1][1] = xPairs[xI][1]
+				xJ++
+			end
+			if xJ = xI
+				viOrder + xPairs[xI][2]
+			else
+				viRun = []
+				for k = xI to xJ
+					viRun + xPairs[k][2]
+				end
+				viRun = Sort(viRun)
+				nRun = Len(viRun)
+				for k = 1 to nRun
+					viOrder + viRun[k]
+				end
+			end
+			xI = xJ + 1
+		end
+		return viOrder
+	end
+	def _StableOrderOfTexts(pvKeys)
 		# Each key is followed by the control character 1 and its position, nine digits wide, and
 		# the engine sorts the lot by bytes: equal keys end up in order of position, and a key that
 		# is the start of a longer one comes first because 1 is below every character a key holds
-		_nKeys_ = len(paKeys)
-		_cJoined_ = ""
-		for _i_ = 1 to _nKeys_
-			if StzFindFirst(char(1), paKeys[_i_]) > 0
+		nKeys = Len(pvKeys)
+		tJoined = ""
+		for i = 1 to nKeys
+			if StzFindFirst(Char(1), pvKeys[i]) > 0
 				StzRaise("SortBy: a text key may not hold the control characters 0 and 1.")
-			ok
-			if _i_ > 1
-				_cJoined_ += StzChar(0)
-			ok
-			_cJoined_ += paKeys[_i_] + char(1) + right("000000000" + _i_, 9)
-		next
-		_pH_ = StzEngineString(_cJoined_)
-		_pR_ = StzEngineStringSortNullItemsCS(_pH_, 1)
-		_cSorted_ = StzEngineStringData(_pR_)
-		StzEngineStringFree(_pR_)
-		StzEngineStringFree(_pH_)
-		_acSorted_ = _SplitNullDelimited(_cSorted_)
-		if len(_acSorted_) != _nKeys_
+			end
+			if i > 1
+				tJoined += StzChar(0)
+			end
+			tJoined += pvKeys[i] + Char(1) + Right("000000000" + StzTextOf(i), 9)
+		end
+		xH = StzEngineString(tJoined)
+		xR = StzEngineStringSortNullItemsCS(xH, 1)
+		tSorted = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		StzEngineStringFree(xH)
+		vtSorted = _SplitNullDelimited(tSorted)
+		if Len(vtSorted) != nKeys
 			StzRaise("SortBy: a text key may not hold the control characters 0 and 1.")
-		ok
-		_anOrder_ = []
-		for _i_ = 1 to _nKeys_
-			_anOrder_ + number(right(_acSorted_[_i_], 9))
-		next
-		return _anOrder_
-
+		end
+		viOrder = []
+		for i = 1 to nKeys
+			viOrder + Number(Right(vtSorted[i], 9))
+		end
+		return viOrder
+	end
 	  #======================================================#
 	 #   REVERSE                                            #
 	#======================================================#
@@ -1433,180 +1433,180 @@ class stzStringList from stzObject
 	#   returns    nothing; the list changes
 	#   see        Reversed
 	#@ aka  Reverse the order of the strings in place (mutating).
-	def Reverse()
+	def Reverse
 		# Use ring_reverse -- bare `reverse(...)` resolves
 		# case-insensitively to this class's own Reverse() (0 params)
 		# and raises R20. Same shadow family as Insert/Add/Abs/Swap.
-		@acContent = ring_reverse(@acContent)
-
-		def ReverseQ()
-			This.Reverse()
-			return This
-
+		@vtContent = ring_reverse(@vtContent)
+	end
+		def ReverseQ
+			this.Reverse()
+			return this
+		end
 	# Returns the strings in reverse order as a plain list; the list itself is unchanged.
 	#
 	#   returns    a list of strings
 	#   see        Reverse
 	#@ aka  The strings in reverse order, as a Ring list; the original is unchanged.
-	def Reversed()
-		return ring_reverse(@acContent)
-
+	def Reversed
+		return ring_reverse(@vtContent)
+	end
 	  #======================================================#
 	 #   UNIQUE (remove duplicates, engine-backed)          #
 	#======================================================#
 
-	def UniqueCS(pCaseSensitive)
+	def UniqueCS(pxCaseSensitive)
 		# Engine-backed O(n) dedup via null-delimited items
-		_nLen_ = len(@acContent)
-		if _nLen_ < 2
+		nLen = Len(@vtContent)
+		if nLen < 2
 			return
-		ok
+		end
 
-		_bCase_ = @CaseSensitive(pCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
 
 		# Join items with null bytes
-		_cJoined_ = ""
-		for i = 1 to _nLen_
+		tJoined = ""
+		for i = 1 to nLen
 			if i > 1
-				_cJoined_ += StzChar(0)
-			ok
-			_cJoined_ += @acContent[i]
-		next
+				tJoined += StzChar(0)
+			end
+			tJoined += @vtContent[i]
+		end
 
 		# Unique via engine (hashmap-based O(n))
-		_pH_ = StzEngineString(_cJoined_)
-		_pR_ = StzEngineStringUniqueNullItemsCS(_pH_, _bCase_)
-		_cUnique_ = StzEngineStringData(_pR_)
-		StzEngineStringFree(_pR_)
-		StzEngineStringFree(_pH_)
+		xH = StzEngineString(tJoined)
+		xR = StzEngineStringUniqueNullItemsCS(xH, bCase)
+		tUnique = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		StzEngineStringFree(xH)
 
-		@acContent = _SplitNullDelimited(_cUnique_)
-
-		def UniqueCSQ(pCaseSensitive)
-			This.UniqueCS(pCaseSensitive)
-			return This
-
+		@vtContent = _SplitNullDelimited(tUnique)
+	end
+		def UniqueCSQ(pxCaseSensitive)
+			this.UniqueCS(pxCaseSensitive)
+			return this
+		end
 	# Removes repeated strings, in place, keeping the first of each in its place; case-sensitive.
 	#
 	#   returns    nothing; the list changes
 	#   see        UniqueItems, RemoveDuplicates
-	def Unique()
-		This.UniqueCS(1)
-
-		def UniqueQ()
-			This.Unique()
-			return This
-
+	def Unique
+		this.UniqueCS(1)
+	end
+		def UniqueQ
+			this.Unique()
+			return this
+		end
 		# Removes repeated strings, in place, keeping the first of each in its place; case-sensitive.
 		#
 		#   returns    nothing; the list changes
 		#   see        Unique
-		def RemoveDuplicates()
-			This.Unique()
-
+		def RemoveDuplicates
+			this.Unique()
+		end
 	# Returns the strings without repeats as a plain list, the first of each kept in place; the list is unchanged.
 	#
 	#   returns    a list of strings
 	#   see        Unique
-	def UniqueItems()
-		_oCopy_ = This.Copy()
-		_oCopy_.Unique()
-		return _oCopy_.Content()
-
-		def WithoutDuplicates()
-			return This.UniqueItems()
-
+	def UniqueItems
+		oCopy = this.Copy()
+		oCopy.Unique()
+		return oCopy.Content()
+	end
+		def WithoutDuplicates
+			return this.UniqueItems()
+		end
 	  #======================================================#
 	 #   FILTER -- strings containing a substring           #
 	#======================================================#
 
-	def FilterCS(pcSubStr, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
+	def FilterCS(ptSubStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
 
-		_acResult_ = []
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_pH_ = StzEngineString(@acContent[i])
-			_nFound_ = StzEngineStringContainsCS(_pH_, pcSubStr, _bCase_)
-			StzEngineStringFree(_pH_)
-			if _nFound_
-				_acResult_ + @acContent[i]
-			ok
-		next
-		return _acResult_
-
+		vtResult = []
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			xH = StzEngineString(@vtContent[i])
+			nFound = StzEngineStringContainsCS(xH, ptSubStr, bCase)
+			StzEngineStringFree(xH)
+			if nFound
+				vtResult + @vtContent[i]
+			end
+		end
+		return vtResult
+	end
 	# Returns the strings that contain the text, case-sensitive, as a plain list; the list is unchanged.
 	#
 	#   returns    a list of strings
 	#   see        FilterCS, ThatContain
-	def Filter(pcSubStr)
-		return This.FilterCS(pcSubStr, 1)
-
+	def Filter(ptSubStr)
+		return this.FilterCS(ptSubStr, 1)
+	end
 	  #------------------------------------------------------#
 	 #   FILTER BY STARTS-WITH / ENDS-WITH                  #
 	#------------------------------------------------------#
 
-	def FilterByStartsWithCS(pcPrefix, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
+	def FilterByStartsWithCS(ptPrefix, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
 
-		_acResult_ = []
-		_nLen_ = len(@acContent)
-		_nPrefixLen_ = StzLen(pcPrefix)
-		if _bCase_
-			for i = 1 to _nLen_
-				if StzLeft(@acContent[i], _nPrefixLen_) = pcPrefix
-					_acResult_ + @acContent[i]
-				ok
-			next
+		vtResult = []
+		nLen = Len(@vtContent)
+		nPrefixLen = StzLen(ptPrefix)
+		if bCase
+			for i = 1 to nLen
+				if StzLeft(@vtContent[i], nPrefixLen) = ptPrefix
+					vtResult + @vtContent[i]
+				end
+			end
 		else
-			_cPrefix_ = StzCaseFold(pcPrefix)
-			_nFoldLen_ = StzLen(_cPrefix_)
-			for i = 1 to _nLen_
-				if StzLeft(StzCaseFold(@acContent[i]), _nFoldLen_) = _cPrefix_
-					_acResult_ + @acContent[i]
-				ok
-			next
-		ok
-		return _acResult_
-
+			tPrefix = StzCaseFold(ptPrefix)
+			nFoldLen = StzLen(tPrefix)
+			for i = 1 to nLen
+				if StzLeft(StzCaseFold(@vtContent[i]), nFoldLen) = tPrefix
+					vtResult + @vtContent[i]
+				end
+			end
+		end
+		return vtResult
+	end
 	# Returns the strings that begin with the prefix, case-sensitive, as a plain list; the list is unchanged.
 	#
 	#   pcPrefix   the text the strings must begin with
 	#   returns    a list of strings
 	#   see        FilterByEndsWith
-	def FilterByStartsWith(pcPrefix)
-		return This.FilterByStartsWithCS(pcPrefix, 1)
+	def FilterByStartsWith(ptPrefix)
+		return this.FilterByStartsWithCS(ptPrefix, 1)
+	end
+	def FilterByEndsWithCS(ptSuffix, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
 
-	def FilterByEndsWithCS(pcSuffix, pCaseSensitive)
-		_bCase_ = @CaseSensitive(pCaseSensitive)
-
-		_acResult_ = []
-		_nLen_ = len(@acContent)
-		_nSuffixLen_ = StzLen(pcSuffix)
-		if _bCase_
-			for i = 1 to _nLen_
-				if StzRight(@acContent[i], _nSuffixLen_) = pcSuffix
-					_acResult_ + @acContent[i]
-				ok
-			next
+		vtResult = []
+		nLen = Len(@vtContent)
+		nSuffixLen = StzLen(ptSuffix)
+		if bCase
+			for i = 1 to nLen
+				if StzRight(@vtContent[i], nSuffixLen) = ptSuffix
+					vtResult + @vtContent[i]
+				end
+			end
 		else
-			_cSuffix_ = StzCaseFold(pcSuffix)
-			_nFoldLen_ = StzLen(_cSuffix_)
-			for i = 1 to _nLen_
-				if StzRight(StzCaseFold(@acContent[i]), _nFoldLen_) = _cSuffix_
-					_acResult_ + @acContent[i]
-				ok
-			next
-		ok
-		return _acResult_
-
+			tSuffix = StzCaseFold(ptSuffix)
+			nFoldLen = StzLen(tSuffix)
+			for i = 1 to nLen
+				if StzRight(StzCaseFold(@vtContent[i]), nFoldLen) = tSuffix
+					vtResult + @vtContent[i]
+				end
+			end
+		end
+		return vtResult
+	end
 	# Returns the strings that end with the suffix, case-sensitive, as a plain list; the list is unchanged.
 	#
 	#   returns    a list of strings
 	#   see        FilterByStartsWith
-	def FilterByEndsWith(pcSuffix)
-		return This.FilterByEndsWithCS(pcSuffix, 1)
-
+	def FilterByEndsWith(ptSuffix)
+		return this.FilterByEndsWithCS(ptSuffix, 1)
+	end
 	  #======================================================#
 	 #   CASE OPERATIONS (engine-backed)                    #
 	#======================================================#
@@ -1616,55 +1616,55 @@ class stzStringList from stzObject
 	#   returns    nothing; the list changes
 	#   see        Uppercased, ToLower
 	#@ aka  Uppercase every string in place (mutating).
-	def ToUpper()
-		_acResult_ = []
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_acResult_ + StzUpper(@acContent[i])
-		next
-		@acContent = _acResult_
-
-		def ToUpperQ()
-			This.ToUpper()
-			return This
-
+	def ToUpper
+		vtResult = []
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			vtResult + StzUpper(@vtContent[i])
+		end
+		@vtContent = vtResult
+	end
+		def ToUpperQ
+			this.ToUpper()
+			return this
+		end
 	# Returns the strings in uppercase as a plain list; the list itself is unchanged.
 	#
 	#   returns    a list of strings
 	#   see        ToUpper
 	#@ aka  A copy with every string uppercased; the original is unchanged.
-	def Uppercased()
-		_oCopy_ = This.Copy()
-		_oCopy_.ToUpper()
-		return _oCopy_.Content()
-
+	def Uppercased
+		oCopy = this.Copy()
+		oCopy.ToUpper()
+		return oCopy.Content()
+	end
 	# Turns every string to lowercase, in place.
 	#
 	#   returns    nothing; the list changes
 	#   see        Lowercased, ToUpper
 	#@ aka  Lowercase every string in place (mutating).
-	def ToLower()
-		_acResult_ = []
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_acResult_ + StzLower(@acContent[i])
-		next
-		@acContent = _acResult_
-
-		def ToLowerQ()
-			This.ToLower()
-			return This
-
+	def ToLower
+		vtResult = []
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			vtResult + StzLower(@vtContent[i])
+		end
+		@vtContent = vtResult
+	end
+		def ToLowerQ
+			this.ToLower()
+			return this
+		end
 	# Returns the strings in lowercase as a plain list; the list itself is unchanged.
 	#
 	#   returns    a list of strings
 	#   see        ToLower
 	#@ aka  A copy with every string lowercased; the original is unchanged.
-	def Lowercased()
-		_oCopy_ = This.Copy()
-		_oCopy_.ToLower()
-		return _oCopy_.Content()
-
+	def Lowercased
+		oCopy = this.Copy()
+		oCopy.ToLower()
+		return oCopy.Content()
+	end
 	  #======================================================#
 	 #   SIMILARITY (engine-backed Jaro / JaroWinkler)      #
 	#======================================================#
@@ -1674,55 +1674,55 @@ class stzStringList from stzObject
 	#   pcTarget   the text to compare each string with
 	#   returns    a string
 	#   see        SimilarTo
-	def MostSimilarTo(pcTarget)
+	def MostSimilarTo(ptTarget)
 		# Returns the string from the list most similar to pcTarget
 		# Uses engine JaroWinkler for best results
 
-		_nLen_ = len(@acContent)
-		if _nLen_ = 0
+		nLen = Len(@vtContent)
+		if nLen = 0
 			return ""
-		ok
+		end
 
-		_nBestScore_ = -1
-		_nBestIdx_ = 1
+		nBestScore = -1
+		nBestIdx = 1
 
-		pTarget = StzEngineString(pcTarget)
+		xTarget = StzEngineString(ptTarget)
 
-		for i = 1 to _nLen_
-			pHandle = StzEngineString(@acContent[i])
-			_nScore_ = StzEngineStringJaroWinkler(pHandle, pTarget)
-			StzEngineStringFree(pHandle)
+		for i = 1 to nLen
+			nHandle = StzEngineString(@vtContent[i])
+			nScore = StzEngineStringJaroWinkler(nHandle, xTarget)
+			StzEngineStringFree(nHandle)
 
-			if _nScore_ > _nBestScore_
-				_nBestScore_ = _nScore_
-				_nBestIdx_ = i
-			ok
-		next
+			if nScore > nBestScore
+				nBestScore = nScore
+				nBestIdx = i
+			end
+		end
 
-		StzEngineStringFree(pTarget)
-		return @acContent[_nBestIdx_]
-
-	def SimilarToCS(pcTarget, nThreshold, pCaseSensitive)
+		StzEngineStringFree(xTarget)
+		return @vtContent[nBestIdx]
+	end
+	def SimilarToCS(ptTarget, pxThreshold, pxCaseSensitive)
 		# Returns all strings with JaroWinkler score >= nThreshold
 		# nThreshold is 0..1000 (engine returns integer scaled)
 
-		_acResult_ = []
-		_nLen_ = len(@acContent)
+		vtResult = []
+		nLen = Len(@vtContent)
 
-		pTarget = StzEngineString(pcTarget)
+		xTarget = StzEngineString(ptTarget)
 
-		for i = 1 to _nLen_
-			pHandle = StzEngineString(@acContent[i])
-			_nScore_ = StzEngineStringJaroWinkler(pHandle, pTarget)
-			StzEngineStringFree(pHandle)
-			if _nScore_ >= nThreshold
-				_acResult_ + @acContent[i]
-			ok
-		next
+		for i = 1 to nLen
+			nHandle = StzEngineString(@vtContent[i])
+			nScore = StzEngineStringJaroWinkler(nHandle, xTarget)
+			StzEngineStringFree(nHandle)
+			if nScore >= pxThreshold
+				vtResult + @vtContent[i]
+			end
+		end
 
-		StzEngineStringFree(pTarget)
-		return _acResult_
-
+		StzEngineStringFree(xTarget)
+		return vtResult
+	end
 	# Returns the strings whose Jaro-Winkler score against the target is at least the threshold, on the engine's 0 to 1000 scale.
 	#
 	#   pcTarget     the text to compare each string with
@@ -1731,9 +1731,9 @@ class stzStringList from stzObject
 	#   note         a threshold of 800 keeps banana for the target banan; a fraction such as 0.8
 	#                keeps most strings
 	#   see          MostSimilarTo
-	def SimilarTo(pcTarget, nThreshold)
-		return This.SimilarToCS(pcTarget, nThreshold, 1)
-
+	def SimilarTo(ptTarget, pxThreshold)
+		return this.SimilarToCS(ptTarget, pxThreshold, 1)
+	end
 	  #======================================================#
 	 #   CONVERSION                                         #
 	#======================================================#
@@ -1743,30 +1743,30 @@ class stzStringList from stzObject
 	#   returns    a string
 	#   see        Concat, ConcatUsing
 	#@ aka  The strings joined with newlines, as one string.
-	def ToString()
-		return This.ConcatUsing(char(10))
-
+	def ToString
+		return this.ConcatUsing(Char(10))
+	end
 	# Returns each string wrapped in a stzString object, as a list of objects.
 	#
 	#   returns    a list of stzString objects
 	#   see        ToStzList
 	#@ aka  Each string wrapped as a stzString object, as a list.
-	def ToListOfStzStrings()
-		_aResult_ = []
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_aResult_ + new stzString(@acContent[i])
-		next
-		return _aResult_
-
+	def ToListOfStzStrings
+		vResult = []
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			vResult + new stzString(@vtContent[i])
+		end
+		return vResult
+	end
 	# Returns the strings as a stzList object.
 	#
 	#   returns    a stzList object
 	#   see        Content, ToListOfStzStrings
 	#@ aka  The strings as a stzList object.
-	def ToStzList()
-		return new stzList(@acContent)
-
+	def ToStzList
+		return new stzList(@vtContent)
+	end
 	  #======================================================#
 	 #   SPLIT EACH STRING                                  #
 	#======================================================#
@@ -1778,20 +1778,20 @@ class stzStringList from stzObject
 	#   note       the separator itself is dropped
 	#   see        stzString
 	#@ aka  Split each string on the given separator.
-	def Split(_cSep_)
-		if isList(_cSep_) and len(_cSep_) = 2 and isString(_cSep_[1]) and
-		   (StzCaseFold(_cSep_[1]) = "using" or StzCaseFold(_cSep_[1]) = "with" or StzCaseFold(_cSep_[1]) = "by")
-			_cSep_ = _cSep_[2]
-		ok
+	def Split(pxSep)
+		if IsList(pxSep) and Len(pxSep) = 2 and IsString(pxSep[1]) and
+		   (StzCaseFold(pxSep[1]) = "using" or StzCaseFold(pxSep[1]) = "with" or StzCaseFold(pxSep[1]) = "by")
+			pxSep = pxSep[2]
+		end
 
-		_aResult_ = []
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_oStr_ = new stzString(@acContent[i])
-			_aResult_ + _oStr_.Split(_cSep_)
-		next
-		return _aResult_
-
+		vResult = []
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			oStr = new stzString(@vtContent[i])
+			vResult + oStr.Split(pxSep)
+		end
+		return vResult
+	end
 	  #======================================================#
 	 #   TRIM EACH STRING                                   #
 	#======================================================#
@@ -1801,27 +1801,27 @@ class stzStringList from stzObject
 	#   returns    nothing; the list changes
 	#   see        Trimmed
 	#@ aka  Trim the spaces around each string in place (mutating).
-	def Trim()
-		_nLen_ = len(@acContent)
-		for i = 1 to _nLen_
-			_oStr_ = new stzString(@acContent[i])
-			@acContent[i] = _oStr_.Trimmed()
-		next
-
-		def TrimQ()
-			This.Trim()
-			return This
-
+	def Trim
+		nLen = Len(@vtContent)
+		for i = 1 to nLen
+			oStr = new stzString(@vtContent[i])
+			@vtContent[i] = oStr.Trimmed()
+		end
+	end
+		def TrimQ
+			this.Trim()
+			return this
+		end
 	# Returns the strings trimmed of leading and trailing spaces, as a plain list; the list is unchanged.
 	#
 	#   returns    a list of strings
 	#   see        Trim
 	#@ aka  A copy with each string trimmed; the original is unchanged.
-	def Trimmed()
-		_oCopy_ = This.Copy()
-		_oCopy_.Trim()
-		return _oCopy_.Content()
-
+	def Trimmed
+		oCopy = this.Copy()
+		oCopy.Trim()
+		return oCopy.Content()
+	end
 	  #======================================================#
 	 #   REGEX MATCHING                                     #
 	#======================================================#
@@ -1837,19 +1837,19 @@ class stzStringList from stzObject
 	#                 ? o1.Matches("a.")
 	#                 #--> 1
 	#@ aka  The verdict for the whole list, TRUE or FALSE; StringsMatching answers the strings that match.
-	def Matches(pcRegexPatt)
-		_nLen_ = len(@acContent)
-		if _nLen_ = 0
-			return 1
-		ok
-		_oRx_ = rx(pcRegexPatt)
-		for i = 1 to _nLen_
-			if _oRx_.Match(@acContent[i]) = 0
-				return 0
-			ok
-		next
-		return 1
-
+	def Matches(pxRegexPatt)
+		nLen = Len(@vtContent)
+		if nLen = 0
+			return true
+		end
+		oRx = rx(pxRegexPatt)
+		for i = 1 to nLen
+			if oRx.Match(@vtContent[i]) = 0
+				return false
+			end
+		end
+		return true
+	end
 	# Returns the strings that match the pattern as a whole, in their order; an empty list when none does.
 	#
 	#   pcRegexPatt   the regular expression, matched against each whole string
@@ -1860,20 +1860,20 @@ class stzStringList from stzObject
 	#   example       o1 = new stzStringList([ "ab", "xc", "ac" ])
 	#                 ? @@( o1.StringsMatching("a.") )
 	#                 #--> [ "ab", "ac" ]
-	def StringsMatching(pcRegexPatt)
-		_aRes_ = []
-		_nLen_ = len(@acContent)
-		if _nLen_ = 0
-			return _aRes_
-		ok
-		_oRx_ = rx(pcRegexPatt)
-		for i = 1 to _nLen_
-			if _oRx_.Match(@acContent[i]) != 0
-				_aRes_ + @acContent[i]
-			ok
-		next
-		return _aRes_
-
+	def StringsMatching(pxRegexPatt)
+		vRes = []
+		nLen = Len(@vtContent)
+		if nLen = 0
+			return vRes
+		end
+		oRx = rx(pxRegexPatt)
+		for i = 1 to nLen
+			if oRx.Match(@vtContent[i]) != 0
+				vRes + @vtContent[i]
+			end
+		end
+		return vRes
+	end
 	  #======================================================#
 	 #   TYPE IDENTITY                                      #
 	#======================================================#
@@ -1883,133 +1883,133 @@ class stzStringList from stzObject
 	#   returns    TRUE
 	#   see        stzType
 	#@ aka  Always TRUE: the object IS a stzStringList.
-	def IsStzStringList()
-		return 1
-
+	def IsStzStringList
+		return true
+	end
 	# Returns the type name of the object as a lowercase string, stzstringlist.
 	#
 	#   returns    a string
 	#   see        IsStzStringList
 	#@ aka  The Softanza type symbol: :stzStringList.
-	def stzType()
-		return :stzStringList
-
+	def stzType
+		return :stzstringlist
+	end
 		# The lowercase class name: "stzstringlist".
-		def ClassName()
-			return This.stzType()
-
+		def ClassName
+			return this.stzType()
+		end
 	# Long-tail methods needed by the test suite.
-	def ConcatenateXT(p)
-		_sep_ = ""
-		if isString(p)
-			_sep_ = p
-		but isList(p) and len(p) = 2 and isString(p[1])
-			_kw_ = lower(p[1])
-			if _kw_ = "using" or _kw_ = "with" or _kw_ = "by"
-				_sep_ = p[2]
-			ok
-		ok
-		_l_ = @acContent
-		_nL_ = len(_l_)
-		_c_ = ""
-		for _i_ = 1 to _nL_
-			if NOT isString(_l_[_i_]) loop ok
-			if _i_ > 1 _c_ += _sep_ ok
-			_c_ += _l_[_i_]
-		next
-		return _c_
-
+	def ConcatenateXT(pxP)
+		xSep = ""
+		if IsString(pxP)
+			xSep = pxP
+		elseif IsList(pxP) and Len(pxP) = 2 and IsString(pxP[1])
+			tKw = Lower(pxP[1])
+			if tKw = "using" or tKw = "with" or tKw = "by"
+				xSep = pxP[2]
+			end
+		end
+		xL = @vtContent
+		nL = Len(xL)
+		tC = ""
+		for i = 1 to nL
+			if not IsString(xL[i]) loop end
+			if i > 1 tC += xSep end
+			tC += xL[i]
+		end
+		return tC
+	end
 	# Returns all the strings joined end to end, with nothing between them, as one string.
 	#
 	#   returns    a string
 	#   see        Concat
 	#@ aka  All the strings concatenated, no separator.
-	def Concatenate()
-		return This.ConcatenateXT("")
-
+	def Concatenate
+		return this.ConcatenateXT("")
+	end
 	# Returns the strings with their spaces removed as a plain list; the list is unchanged.
 	#
 	#   returns    a list of strings
 	#   see        RemoveSpaces, WithoutSpaces
 	#@ aka  The strings with their spaces removed, as data.
-	def SpacesRemoved()
-		_l_ = @acContent
-		_nL_ = len(_l_)
-		_aR_ = []
-		for _i_ = 1 to _nL_
-			_v_ = _l_[_i_]
-			if isString(_v_)
-				_o_ = new stzString(_v_)
-				_o_.RemoveSpaces()
-				_aR_ + _o_.Content()
+	def SpacesRemoved
+		xL = @vtContent
+		nL = Len(xL)
+		vR = []
+		for i = 1 to nL
+			xV = xL[i]
+			if IsString(xV)
+				oO = new stzString(xV)
+				oO.RemoveSpaces()
+				vR + oO.Content()
 			else
-				_aR_ + _v_
-			ok
-		next
-		return _aR_
-
-	def ConcatenateUsing(pcSep)
-		return This.ConcatenateXT(pcSep)
-
+				vR + xV
+			end
+		end
+		return vR
+	end
+	def ConcatenateUsing(ptSep)
+		return this.ConcatenateXT(ptSep)
+	end
 	# Removes the spaces inside every string, in place.
 	#
 	#   returns    nothing; the list changes
 	#   see        SpacesRemoved
 	#@ aka  Remove the spaces inside each string (mutating).
-	def RemoveSpaces()
-		@acContent = This.SpacesRemoved()
-
-		def RemoveSpacesQ()
-			This.RemoveSpaces()
-			return This
-
+	def RemoveSpaces
+		@vtContent = this.SpacesRemoved()
+	end
+		def RemoveSpacesQ
+			this.RemoveSpaces()
+			return this
+		end
 	# Returns the strings that contain another, different string of the list, one entry per such string.
 	#
 	#   returns    a list of strings
 	#   note       in sea, seashell, shell, ocean, only seashell contains another item
 	#   see        SubStrinks
 	#@ aka  Substrongs/Substrinks (deliberate Softanza wordplay): the strings that CONTAIN another item of the list, and the ones that are CONTAINED IN another item (case-sensitive, engine-backed find).
-	def SubStrongs()
-		_aSbg_ = @acContent
-		_nSbg_ = ring_len(_aSbg_)
-		_aSbgRes_ = []
-		for _iSbg_ = 1 to _nSbg_
-			for _jSbg_ = 1 to _nSbg_
-				if _iSbg_ != _jSbg_ and _aSbg_[_iSbg_] != _aSbg_[_jSbg_] and
-				   StzFindFirst(_aSbg_[_jSbg_], _aSbg_[_iSbg_]) > 0
+	def SubStrongs
+		xSbg = @vtContent
+		nSbg = ring_len(xSbg)
+		vSbgRes = []
+		for iSbg = 1 to nSbg
+			for nJSbg = 1 to nSbg
+				if iSbg != nJSbg and xSbg[iSbg] != xSbg[nJSbg] and
+				   StzFindFirst(xSbg[nJSbg], xSbg[iSbg]) > 0
 					# i is a SubStrong when it CONTAINS j -- j is the
 					# NEEDLE, i the haystack. Transposed with SubStrinks
 					# below, so each returned the other's answer.
-					_aSbgRes_ + _aSbg_[_iSbg_]
+					vSbgRes + xSbg[iSbg]
 					exit
-				ok
-			next
-		next
-		return _aSbgRes_
-
+				end
+			end
+		end
+		return vSbgRes
+	end
 	# Returns the strings that sit inside another, different string of the list, repeats included.
 	#
 	#   returns    a list of strings
 	#   note       in sea, seashell, shell, ocean, sea the answer is sea, shell, sea
 	#   see        SubStrongs
 	#@ aka  The items CONTAINED IN another item of the list -- the mirror of SubStrongs, not an alias of it (the old comment said "the substrings of each string", which describes neither).
-	def SubStrinks()
-		_aSbk_ = @acContent
-		_nSbk_ = ring_len(_aSbk_)
-		_aSbkRes_ = []
-		for _iSbk_ = 1 to _nSbk_
-			for _jSbk_ = 1 to _nSbk_
-				if _iSbk_ != _jSbk_ and _aSbk_[_iSbk_] != _aSbk_[_jSbk_] and
-				   StzFindFirst(_aSbk_[_iSbk_], _aSbk_[_jSbk_]) > 0
+	def SubStrinks
+		xSbk = @vtContent
+		nSbk = ring_len(xSbk)
+		vSbkRes = []
+		for iSbk = 1 to nSbk
+			for nJSbk = 1 to nSbk
+				if iSbk != nJSbk and xSbk[iSbk] != xSbk[nJSbk] and
+				   StzFindFirst(xSbk[iSbk], xSbk[nJSbk]) > 0
 					# i is a SubStrink when it is CONTAINED IN j: i is
 					# the needle, j the haystack.
-					_aSbkRes_ + _aSbk_[_iSbk_]
+					vSbkRes + xSbk[iSbk]
 					exit
-				ok
-			next
-		next
-		return _aSbkRes_
-
+				end
+			end
+		end
+		return vSbkRes
+	end
 	# Returns the strings for which the condition is true; an error inside the condition counts as false.
 	#
 	#   pcExpr     a Ring condition, with @string or @item for the current string and @i for its
@@ -2018,22 +2018,22 @@ class stzStringList from stzObject
 	#   note       StringsW("len(@string) = 2") keeps the two-char strings
 	#   see        Yield, Filter
 	#@ aka  The strings satisfying the given W expression.
-	def StringsW(pcExpr)
-		_l_ = @acContent
-		_nL_ = len(_l_)
-		_aR_ = []
-		for _i_ = 1 to _nL_
-			_v_ = _l_[_i_]
-			if NOT isString(_v_) loop ok
-		next
+	def StringsW(ptExpr)
+		xL = @vtContent
+		nL = Len(xL)
+		vR = []
+		for i = 1 to nL
+			xV = xL[i]
+			if not IsString(xV) loop end
+		end
 		# judged by the engine's W evaluator, never run as code (R17)
-		_aP_ = StzWPositions(_l_, "isString(@item) and (" + StzWLower(pcExpr) + ")")
-		_nP_ = len(_aP_)
-		for _i_ = 1 to _nP_
-			_aR_ + _l_[_aP_[_i_]]
-		next
-		return _aR_
-
+		xP = StzWPositions(xL, "isString(@item) and (" + StzWLower(ptExpr) + ")")
+		nP = Len(xP)
+		for i = 1 to nP
+			vR + xL[xP[i]]
+		end
+		return vR
+	end
 	# Returns the condition's verdict for every string, 1 or 0, so it lines up with the list position by position.
 	#
 	#   pcExpr     a Ring condition, with @string or @item for the current string and @i for its
@@ -2041,38 +2041,38 @@ class stzStringList from stzObject
 	#   returns    a list of 1 and 0
 	#   see        StringsW
 	#@ aka  The condition's verdict for EVERY string, in order -- 1 or 0 each.
-	def Yield(pcExpr)
-		_l_ = @acContent
-		_nL_ = len(_l_)
-		_aR_ = []
-		for _i_ = 1 to _nL_
-			_v_ = _l_[_i_]
-			if NOT isString(_v_)
-				_aR_ + 0
+	def Yield(ptExpr)
+		xL = @vtContent
+		nL = Len(xL)
+		vR = []
+		for i = 1 to nL
+			xV = xL[i]
+			if not IsString(xV)
+				vR + 0
 				loop
-			ok
-			_aR_ + 0
-		next
+			end
+			vR + 0
+		end
 		# judged by the engine's W evaluator, never run as code (R17)
-		_aP_ = StzWPositions(_l_, "isString(@item) and (" + StzWLower(pcExpr) + ")")
-		_nP_ = len(_aP_)
-		for _i_ = 1 to _nP_
-			_aR_[_aP_[_i_]] = 1
-		next
-		return _aR_
-
-		def YieldQ(pcExpr)
-			return new stzList( This.Yield(pcExpr) )
-
+		xP = StzWPositions(xL, "isString(@item) and (" + StzWLower(ptExpr) + ")")
+		nP = Len(xP)
+		for i = 1 to nP
+			vR[xP[i]] = 1
+		end
+		return vR
+	end
+		def YieldQ(ptExpr)
+			return new stzList( this.Yield(ptExpr) )
+		end
 	#-- Joined / JoinedUsing: readable aliases of Concatenated /
 	#-- ConcatenatedUsing (used by ..Q() chain idioms on lists).
 
-	def Joined()
-		return This.Concatenated()
-
-	def JoinedUsing(pcSep)
-		return This.ConcatenatedUsing(pcSep)
-
+	def Joined
+		return this.Concatenated()
+	end
+	def JoinedUsing(ptSep)
+		return this.ConcatenatedUsing(ptSep)
+	end
 	  #==================================================#
 	 #  STRING-LIST SELECTION (lexical)                 #
 	#==================================================#
@@ -2081,52 +2081,54 @@ class stzStringList from stzObject
 	#   returns    a list of strings
 	#   see        Filter
 	#@ aka  Lexical (non-semantic) selection over a list of fragments -- substring membership and word-length ranking -- so chains like Q(text).WordsQ().ThatContain("ing").Longest() read naturally. These are STRING ops (any list of strings has them). MEANING-based selection (MostSimilarByMeaning, ThatAre by sentiment) lives on stzListOfTexts, the list-of-texts domain -- because that is natural processing, not
-	def ThatContain(pcSub)
-		if NOT isString(pcSub) return [] ok
-		_aTcOut_ = []
-		_nTcN_ = len(@acContent)
-		for _iTc_ = 1 to _nTcN_
-			_oTc_ = new stzString(@acContent[_iTc_])
-			if _oTc_.Contains(pcSub)
-				_aTcOut_ + @acContent[_iTc_]
-			ok
-		next
-		return _aTcOut_
-
-		def ThatContainQ(pcSub)
-			return new stzListOfStrings(This.ThatContain(pcSub))
-
+	def ThatContain(pxSub)
+		if not IsString(pxSub) return [] end
+		vTcOut = []
+		nTcN = Len(@vtContent)
+		for iTc = 1 to nTcN
+			oTc = new stzString(@vtContent[iTc])
+			if StzIsTrue(oTc.Contains(pxSub))
+				vTcOut + @vtContent[iTc]
+			end
+		end
+		return vTcOut
+	end
+		def ThatContainQ(ptSub)
+			return new stzListOfStrings(this.ThatContain(ptSub))
+		end
 	# The fragment with the most / fewest words (ties -> first).
 	def _ByWordCount(bLongest)
-		_nBwN_ = len(@acContent)
-		if _nBwN_ = 0 return "" ok
-		_cBwBest_ = @acContent[1]
-		_oBw1_ = new stzString(_cBwBest_)
-		_nBwBest_ = _oBw1_.NumberOfWords()
-		for _iBw_ = 2 to _nBwN_
-			_oBw_ = new stzString(@acContent[_iBw_])
-			_nBwW_ = _oBw_.NumberOfWords()
-			if (bLongest and _nBwW_ > _nBwBest_) or (NOT bLongest and _nBwW_ < _nBwBest_)
-				_nBwBest_ = _nBwW_
-				_cBwBest_ = @acContent[_iBw_]
-			ok
-		next
-		return _cBwBest_
-
+		nBwN = Len(@vtContent)
+		if nBwN = 0 return "" end
+		tBwBest = @vtContent[1]
+		oBw1 = new stzString(tBwBest)
+		nBwBest = oBw1.NumberOfWords()
+		for iBw = 2 to nBwN
+			oBw = new stzString(@vtContent[iBw])
+			nBwW = oBw.NumberOfWords()
+			if (bLongest and nBwW > nBwBest) or (not bLongest and nBwW < nBwBest)
+				nBwBest = nBwW
+				tBwBest = @vtContent[iBw]
+			end
+		end
+		return tBwBest
+	end
 	# Returns the string with the most words, the first on a tie; an empty list answers an empty string.
 	#
 	#   returns    a string
 	#   note       it counts words, not chars
 	#   see        Shortest
 	#@ aka  The string with the MOST words.
-	def Longest()
-		return This._ByWordCount(1)
-
+	def Longest
+		return this._ByWordCount(true)
+	end
 	# Returns the string with the fewest words, the first on a tie; an empty list answers an empty string.
 	#
 	#   returns    a string
 	#   note       it counts words, not chars
 	#   see        Longest
 	#@ aka  The string with the FEWEST words.
-	def Shortest()
-		return This._ByWordCount(0)
+	def Shortest
+		return this._ByWordCount(false)
+	end
+end

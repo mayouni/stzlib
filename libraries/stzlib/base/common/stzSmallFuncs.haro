@@ -345,7 +345,7 @@ func StzQQ(xP)
 			return new stzListOfNumbers(xP)
 
 		elseif oQTemp.IsListOfStrings()
-			return new stzListOfstrings(xP)
+			return new stzListOfStrings(xP)
 
 		elseif oQTemp.IsListOfHashLists()
 			return new stzListOfHashLists(xP)
@@ -386,7 +386,7 @@ func StzQQQ(xP)
 			return new stzListOfChars(xP)
 
 		elseif oQTemp.IsListOfStrings()
-			return new stzListOfstrings(xP)
+			return new stzListOfStrings(xP)
 
 		elseif oQTemp.IsListOfHashLists()
 			return new stzListOfHashLists(xP)

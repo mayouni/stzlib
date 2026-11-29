@@ -446,7 +446,7 @@ func StzNaturalSuggest(_cPartial_)
 #              #--> [ [ "understood", 0 ], [ "unresolved", [ [ "Flibber", "" ] ] ] ]
 #   see        stzObject, stzString, StzNaturalLint, StzNaturalSuggest, NaturallyStrict
 class stzNaturalEngine from stzObject
-	@cLanguage = "en"
+	@tLanguage = "en"
 	@cLangCode = "en"	# normalized code ("fr" even when created as "french")
 	@aIgnoredWords = []
 	@aMappings = []
@@ -503,12 +503,12 @@ class stzNaturalEngine from stzObject
 		if isList(aContext) and isString(cContextCode)
 			@aContext = aContext
 			@cOriginalCode = cContextCode
-			@cLanguage = StzLower(cLang)
+			@tLanguage = StzLower(cLang)
 			# Accept any DEFINED language (code "ha" or name "hausa") --
 			# IsLanguageAbbreviation() alone rejected full names.
-			if @cLanguage = "" or
-			   len(This.FindLanguageDefinition(@cLanguage)) = 0
-				@cLanguage = "en"
+			if @tLanguage = "" or
+			   len(This.FindLanguageDefinition(@tLanguage)) = 0
+				@tLanguage = "en"
 			ok
 			This.LoadLanguageData()
 
@@ -520,14 +520,14 @@ class stzNaturalEngine from stzObject
 		
 		# Handle original patterns
 		if _cCode_ != ""
-			@cLanguage = StzLower(cLang)
+			@tLanguage = StzLower(cLang)
 			@cNaturalCode = _cCode_
 			@cOriginalCode = _cCode_
 		else
 			if IsLanguageAbbreviation(cLang)
-				@cLanguage = StzLower(cLang)
+				@tLanguage = StzLower(cLang)
 			else
-				@cLanguage = "en"
+				@tLanguage = "en"
 				if cLang != ""
 					@cNaturalCode = cLang
 					@cOriginalCode = cLang
@@ -1156,7 +1156,7 @@ class stzNaturalEngine from stzObject
 	#   note       init calls it; an unknown language name was already replaced by en
 	#   see        FindLanguageDefinition, IgnoredWords, Mappings
 	def LoadLanguageData()
-		_aLangDef_ = This.FindLanguageDefinition(@cLanguage)
+		_aLangDef_ = This.FindLanguageDefinition(@tLanguage)
 		if len(_aLangDef_) > 0
 			@cLangCode = StzLower(_aLangDef_[:code])
 			if HasKey(_aLangDef_, :ignored_words)
@@ -2874,7 +2874,7 @@ class stzNaturalEngine from stzObject
 	#   see        LoadLanguageData, FindLanguageDefinition
 	#--- ACCESSORS ---
 	def Language()
-		return @cLanguage
+		return @tLanguage
 
 	# Returns the words the language skips.
 	#

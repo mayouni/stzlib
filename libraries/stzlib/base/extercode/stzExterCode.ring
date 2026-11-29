@@ -167,11 +167,11 @@ class stzExterCode from stzObject
 
     # Other attributes
     @aCallTrace = []
-    @cLanguage = ""
+    @tLanguage = ""
     @cCode = ""
     @cSourceFile = ""  # Auto-named like 'temp.py', 'temp.go', etc.
     @cLogFile = "log.txt"
-    @cResultFile = ""  # Set from @aLanguages[@cLanguage][:ResultFile]
+    @cResultFile = ""  # Set from @aLanguages[@tLanguage][:ResultFile]
     @cResultVar = "res"  # Configurable with SetResVar()
     @nStartTime = 0
     @nEndTime = 0
@@ -189,9 +189,9 @@ class stzExterCode from stzObject
             stzraise("Language '" + cLang + "' is not supported")
         ok
 
-        @cLanguage = StzLower(cLang)
-        @cSourceFile = "temp" + @aLanguages[@cLanguage][:extension]
-        @cResultFile = @aLanguages[@cLanguage][:ResultFile]
+        @tLanguage = StzLower(cLang)
+        @cSourceFile = "temp" + @aLanguages[@tLanguage][:extension]
+        @cResultFile = @aLanguages[@tLanguage][:ResultFile]
 
     # TRUE if the runner knows the language, whatever the letter case.
     #
@@ -211,12 +211,12 @@ class stzExterCode from stzObject
     #   see        RuntimePath, Execute
     def SetRuntimePath(cPath)
         # Set custom runtime path for the language
-	if HasKey(@aLanguages, @cLanguage) and
-	   HasKey(@aLanguages[@cLanguage], :CustomPath)
+	if HasKey(@aLanguages, @tLanguage) and
+	   HasKey(@aLanguages[@tLanguage], :CustomPath)
 
-        	@aLanguages[@cLanguage][:CustomPath] = cPath
+        	@aLanguages[@tLanguage][:CustomPath] = cPath
 	else
-		StzRaise("Can't set the path! This path does not exist: @aLanguages[@cLanguage][:CustomPath].")
+		StzRaise("Can't set the path! This path does not exist: @aLanguages[@tLanguage][:CustomPath].")
 	ok
 
     # Stores the source text to run, in memory only; nothing is written to disk until Prepare or Execute.
@@ -288,34 +288,34 @@ class stzExterCode from stzObject
 	
 	    @nStartTime = clock()
 	
-	    _cRuntime_ = @aLanguages[@cLanguage][:CustomPath]
+	    _cRuntime_ = @aLanguages[@tLanguage][:CustomPath]
 	    if _cRuntime_ = ""
-	        _cRuntime_ = @aLanguages[@cLanguage][:Runtime]
+	        _cRuntime_ = @aLanguages[@tLanguage][:Runtime]
 	    ok
 	
 	    # Get extra args if they exist
 	    _cExtraArgs_ = ""
 
-	    if HasKey(@aLanguages, @cLanguage) and
-	   	HasKey(@aLanguages[@cLanguage], :ExtraArgs)
+	    if HasKey(@aLanguages, @tLanguage) and
+	   	HasKey(@aLanguages[@tLanguage], :ExtraArgs)
 
-        		_cExtraArgs_ = " " + @aLanguages[@cLanguage][:ExtraArgs]
+        		_cExtraArgs_ = " " + @aLanguages[@tLanguage][:ExtraArgs]
 	    else
-		StzRaise("Can't set the path! This path does not exist: @aLanguages[@cLanguage][:ExtraArgs].")
+		StzRaise("Can't set the path! This path does not exist: @aLanguages[@tLanguage][:ExtraArgs].")
 	    ok
 	
-	    _cScriptFile_ = "run" + @cLanguage
+	    _cScriptFile_ = "run" + @tLanguage
 	
 	    if isWindows()
 	        _cScriptFile_ += ".bat"
 	        _cScriptContent_ = "@echo off" + char(10)
 	
-	        if @aLanguages[@cLanguage][:Type] = "compiled"
-	            if @cLanguage = "c"
-	                _cScriptContent_ += _cRuntime_ + " " + @aLanguages[@cLanguage][:CompilerFlags] + " " + @cSourceFile + " > " + @cLogFile + " 2>&1" + char(10) +
-	                                 "if %ERRORLEVEL% EQU 0 " + @aLanguages[@cLanguage][:ExecutableName] + ".exe >> " + @cLogFile + " 2>&1" + char(10)
+	        if @aLanguages[@tLanguage][:Type] = "compiled"
+	            if @tLanguage = "c"
+	                _cScriptContent_ += _cRuntime_ + " " + @aLanguages[@tLanguage][:CompilerFlags] + " " + @cSourceFile + " > " + @cLogFile + " 2>&1" + char(10) +
+	                                 "if %ERRORLEVEL% EQU 0 " + @aLanguages[@tLanguage][:ExecutableName] + ".exe >> " + @cLogFile + " 2>&1" + char(10)
 	            else
-	                _cScriptContent_ += _cRuntime_ + " " + @aLanguages[@cLanguage][:CompilerFlags] + " " + @cSourceFile + " > " + @cLogFile + " 2>&1" + char(10)
+	                _cScriptContent_ += _cRuntime_ + " " + @aLanguages[@tLanguage][:CompilerFlags] + " " + @cSourceFile + " > " + @cLogFile + " 2>&1" + char(10)
 	            ok
 	        else
 	            # Interpreted languages - include extra args
@@ -328,12 +328,12 @@ class stzExterCode from stzObject
 	        _cScriptFile_ += ".sh"
 	        _cScriptContent_ = "#!/bin/bash" + char(10)
 	
-	        if @aLanguages[@cLanguage][:Type] = "compiled"
-	            if @cLanguage = "c"
-	                _cScriptContent_ += _cRuntime_ + " " + @aLanguages[@cLanguage][:CompilerFlags] + " " + @cSourceFile + " > " + @cLogFile + " 2>&1" + char(10) +
-	                                 "if [ $? -eq 0 ]; then ./" + @aLanguages[@cLanguage][:ExecutableName] + " >> " + @cLogFile + " 2>&1; fi" + char(10)
+	        if @aLanguages[@tLanguage][:Type] = "compiled"
+	            if @tLanguage = "c"
+	                _cScriptContent_ += _cRuntime_ + " " + @aLanguages[@tLanguage][:CompilerFlags] + " " + @cSourceFile + " > " + @cLogFile + " 2>&1" + char(10) +
+	                                 "if [ $? -eq 0 ]; then ./" + @aLanguages[@tLanguage][:ExecutableName] + " >> " + @cLogFile + " 2>&1; fi" + char(10)
 	            else
-	                _cScriptContent_ += _cRuntime_ + " " + @aLanguages[@cLanguage][:CompilerFlags] + " " + @cSourceFile + " > " + @cLogFile + " 2>&1" + char(10)
+	                _cScriptContent_ += _cRuntime_ + " " + @aLanguages[@tLanguage][:CompilerFlags] + " " + @cSourceFile + " > " + @cLogFile + " 2>&1" + char(10)
 	            ok
 	        else
 	            # Interpreted languages - include extra args
@@ -422,7 +422,7 @@ class stzExterCode from stzObject
     #   returns    TRUE or FALSE; FALSE for all six languages as shipped
     #   see        CleanupFiles, Result
     def CleanupRequired()
-        _bResult_ = @aLanguages[@cLanguage][:Cleanup]
+        _bResult_ = @aLanguages[@tLanguage][:Cleanup]
         return isNumber(_bResult_) and _bResult_ = 1
 
     # Returns how long the last run took, in seconds.
@@ -472,8 +472,8 @@ class stzExterCode from stzObject
         if NOT fexists(@cResultFile)
 
             stzraise("File does not exist!" + char(10) + char(10) +
-                     "Log content (from " + @cLanguage + " console): " + char(10) +
-                     "------------------" + ring_copy("-", len(@cLanguage)) + "----------" + char(10) + char(10) +
+                     "Log content (from " + @tLanguage + " console): " + char(10) +
+                     "------------------" + ring_copy("-", len(@tLanguage)) + "----------" + char(10) + char(10) +
                      This.Log() + char(10) + char(10) +
                      "------------------------" + char(10) +
                      "End of log file content.")
@@ -524,7 +524,7 @@ class stzExterCode from stzObject
     #   returns    a text
     #   see        SetRuntimePath
     def RuntimePath()
-        return @aLanguages[@cLanguage][:CustomPath]
+        return @aLanguages[@tLanguage][:CustomPath]
 
     # TRUE if Execute prints its report after each run.
     #
@@ -606,25 +606,25 @@ class stzExterCode from stzObject
 
         # Not used with batch approach, kept for compatibility
 
-	if HasPath(@aLanguages, [@cLanguage, :type]) and 
-           @aLanguages[@cLanguage][:type] = "interpreted"
+	if HasPath(@aLanguages, [@tLanguage, :type]) and 
+           @aLanguages[@tLanguage][:type] = "interpreted"
 
-            _cCmd_ = @aLanguages[@cLanguage][:runtime] + " " + @cSourceFile
+            _cCmd_ = @aLanguages[@tLanguage][:runtime] + " " + @cSourceFile
 
-            if HasPath(@aLanguages, [@cLanguage, :customPath])
-                _cCmd_ = @aLanguages[@cLanguage][:customPath] + " " + @cSourceFile
+            if HasPath(@aLanguages, [@tLanguage, :customPath])
+                _cCmd_ = @aLanguages[@tLanguage][:customPath] + " " + @cSourceFile
             ok
 
             return _cCmd_
 
-        but HasPath(@aLanguages, [@cLanguage, :type]) and
-	    @aLanguages[@cLanguage][:type] = "compiled"
+        but HasPath(@aLanguages, [@tLanguage, :type]) and
+	    @aLanguages[@tLanguage][:type] = "compiled"
 
-	    _cCmd_ = @aLanguages[@cLanguage][:Runtime] + " " + @aLanguages[@cLanguage][:CompilerFlags] + " " + @cSourceFile
+	    _cCmd_ = @aLanguages[@tLanguage][:Runtime] + " " + @aLanguages[@tLanguage][:CompilerFlags] + " " + @cSourceFile
             return _cCmd_
         ok
 
-        stzraise("Unsupported language type for " + @cLanguage)
+        stzraise("Unsupported language type for " + @tLanguage)
 
     # Appends one entry to the call trace, taking the duration from the clocks of the last run.
     #
@@ -633,18 +633,18 @@ class stzExterCode from stzObject
     #   returns     nothing
     #   see         CallTrace
     def RecordExecution(_cLog_, nExitCode)
-	if NOT HasPath(@aLanguages, [@clanguage, :type])
-		StzRaise("Incorrect format! Can't access the path @aLanguages[@clanguage][:type].")
+	if NOT HasPath(@aLanguages, [@tLanguage, :type])
+		StzRaise("Incorrect format! Can't access the path @aLanguages[@tLanguage][:type].")
 	ok
 
-        _cMode_ = @aLanguages[@cLanguage][:type]
+        _cMode_ = @aLanguages[@tLanguage][:type]
 
         if _cMode_ != "interpreted" and _cMode_ != "compiled"
             stzraise("Incorrect language type! Must be 'interpreted' or 'compiled'.")
         ok
 
         @aCallTrace + [
-            :Language = @cLanguage,
+            :Language = @tLanguage,
             :Timestamp = StzTimeStamp(),
             :Duration = (@nEndTime - @nStartTime) / clockspersecond(),
             :Log = _cLog_,
@@ -659,14 +659,14 @@ class stzExterCode from stzObject
     #              and calls the first one it finds
     #   see        Prepare, Code
     def PrepareSourceCode()
-	if NOT HasPath(@aLanguages, [@cLanguage, :TransFunc])
-		StzRaise("Incorrect format! Can't access the path @aLanguages[@cLanguage][:TransFunc].")
+	if NOT HasPath(@aLanguages, [@tLanguage, :TransFunc])
+		StzRaise("Incorrect format! Can't access the path @aLanguages[@tLanguage][:TransFunc].")
 	ok
 
-        _cTransFunc_ = @aLanguages[@cLanguage][:TransFunc]
+        _cTransFunc_ = @aLanguages[@tLanguage][:TransFunc]
 
 	#-------------------------
-         if @cLanguage = "python"
+         if @tLanguage = "python"
 	#-------------------------
 
             return char(10) + _cTransFunc_ + '
@@ -682,7 +682,7 @@ print("Data written to file")
 '
 
 	#---------------------
-         but @cLanguage = "r"
+         but @tLanguage = "r"
 	#---------------------
 
             return _cTransFunc_ + '
@@ -695,7 +695,7 @@ cat("Data written to file\n")
 '
 
 	#-------------------------
-         but @cLanguage = "julia"
+         but @tLanguage = "julia"
 	#-------------------------
 
             return _cTransFunc_ + '
@@ -712,7 +712,7 @@ println("Data written to file")
 '
 
 	#---------------------
-	 but @cLanguage = "c"
+	 but @tLanguage = "c"
 	#---------------------
 
     return $cCToRingTransFunc + '
@@ -731,7 +731,7 @@ int main() {
 '
 
 	#---------------------------
-   	 but @cLanguage = "prolog"
+   	 but @tLanguage = "prolog"
 	#---------------------------
 
     # Extract the main computation predicate name from user code
@@ -766,7 +766,7 @@ main :-
 '
 
 	#------------------------------
-	but @cLanguage = "nodejs"
+	but @tLanguage = "nodejs"
 	#------------------------------
 	
 	    return _cTransFunc_ + '

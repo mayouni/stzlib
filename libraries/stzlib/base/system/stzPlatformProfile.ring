@@ -538,7 +538,7 @@ class stzAppProfile from stzObject
 	@oDeploySystem = ""
 	@oScope = ""        # the scope its feature code is written in (retained,
 	                      # so the rehearsed operations survive to deploy-time)
-	@cLanguage = ""       # c / cpp / zig / ring -- so Build() compiles it via stzBuilder
+	@tLanguage = ""       # c / cpp / zig / ring -- so Build() compiles it via stzBuilder
 	@aSources = []        # the part's source files
 
 	# Builds a part of a solution with a name, the kind app, no language, no source and no deployment target.
@@ -590,7 +590,7 @@ class stzAppProfile from stzObject
 	#   see        Language, AddSource
 	#@ aka  the LANGUAGE this part's code is written in + its source files, so stzPlatform.Build() compiles it via stzBuilder for its deployment target.
 	def SetLanguage(pcLang)
-		@cLanguage = StzLower(ring_trim("" + pcLang))
+		@tLanguage = StzLower(ring_trim("" + pcLang))
 		return This
 
 	# Returns the language of the part's code.
@@ -598,14 +598,14 @@ class stzAppProfile from stzObject
 	#   returns    a text; the empty text when none is set
 	#   see        SetLanguage, HasLanguage
 	def Language()
-		return @cLanguage
+		return @tLanguage
 
 	# TRUE if a language is set.
 	#
 	#   returns    TRUE or FALSE
 	#   see        SetLanguage
 	def HasLanguage()
-		return @cLanguage != ""
+		return @tLanguage != ""
 
 	# Adds one source file to the part.
 	#

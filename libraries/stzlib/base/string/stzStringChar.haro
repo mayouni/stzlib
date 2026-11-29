@@ -12,663 +12,663 @@
 #--------------------------------------------------------------#
 
 
-  /////////////////////
- ///   FUNCTIONS   ///
-/////////////////////
+  #///////////////////
+ #/   FUNCTIONS   ///
+#///////////////////
 
 #-- Unicode character property helpers (engine wrappers)
 
-func _CharIsSpace(_nUnicode_)
-	return StzEngineUnicodeIsSpace(_nUnicode_)
-
-func _CharCategoryNumber(_nUnicode_)
-	return StzEngineUnicodeCategory(_nUnicode_)
-
-func _CharBidiClass(_nUnicode_)
-	return StzEngineUnicodeBidiClass(_nUnicode_)
-
-func _CharMirrored(_nUnicode_)
-	switch _nUnicode_
-	on 0x28 return 0x29
-	on 0x29 return 0x28
-	on 0x3C return 0x3E
-	on 0x3E return 0x3C
-	on 0x5B return 0x5D
-	on 0x5D return 0x5B
-	on 0x7B return 0x7D
-	on 0x7D return 0x7B
-	on 0xAB return 0xBB
-	on 0xBB return 0xAB
-	on 0x2039 return 0x203A
-	on 0x203A return 0x2039
-	on 0x2045 return 0x2046
-	on 0x2046 return 0x2045
-	on 0x207D return 0x207E
-	on 0x207E return 0x207D
-	on 0x208D return 0x208E
-	on 0x208E return 0x208D
-	on 0x0F3A return 0x0F3B
-	on 0x0F3B return 0x0F3A
-	on 0x0F3C return 0x0F3D
-	on 0x0F3D return 0x0F3C
-	off
-	return _nUnicode_
-
-func _CharUnicodeVersion(_nUnicode_)
-	if _nUnicode_ <= 0x7F return 1 ok
-	if _nUnicode_ <= 0xFF return 1 ok
-	if _nUnicode_ <= 0x24F return 1 ok
-	if _nUnicode_ >= 0x0300 and _nUnicode_ <= 0x036F return 1 ok
-	if _nUnicode_ >= 0x0370 and _nUnicode_ <= 0x03FF return 1 ok
-	if _nUnicode_ >= 0x0400 and _nUnicode_ <= 0x04FF return 1 ok
-	if _nUnicode_ >= 0x0590 and _nUnicode_ <= 0x05FF return 1 ok
-	if _nUnicode_ >= 0x0600 and _nUnicode_ <= 0x06FF return 1 ok
-	if _nUnicode_ >= 0x4E00 and _nUnicode_ <= 0x9FFF return 1 ok
-	if _nUnicode_ >= 0xAC00 and _nUnicode_ <= 0xD7AF return 2 ok
-	if _nUnicode_ >= 0x0900 and _nUnicode_ <= 0x097F return 1 ok
+func _CharIsSpace(pxUnicode)
+	return StzEngineUnicodeIsSpace(pxUnicode)
+end
+func _CharCategoryNumber(pxUnicode)
+	return StzEngineUnicodeCategory(pxUnicode)
+end
+func _CharBidiClass(pxUnicode)
+	return StzEngineUnicodeBidiClass(pxUnicode)
+end
+func _CharMirrored(pxUnicode)
+	switch pxUnicode
+	case 40 return 41
+	case 41 return 40
+	case 60 return 62
+	case 62 return 60
+	case 91 return 93
+	case 93 return 91
+	case 123 return 125
+	case 125 return 123
+	case 171 return 187
+	case 187 return 171
+	case 8249 return 8250
+	case 8250 return 8249
+	case 8261 return 8262
+	case 8262 return 8261
+	case 8317 return 8318
+	case 8318 return 8317
+	case 8333 return 8334
+	case 8334 return 8333
+	case 3898 return 3899
+	case 3899 return 3898
+	case 3900 return 3901
+	case 3901 return 3900
+	end
+	return pxUnicode
+end
+func _CharUnicodeVersion(pxUnicode)
+	if pxUnicode <= 127 return 1 end
+	if pxUnicode <= 255 return 1 end
+	if pxUnicode <= 591 return 1 end
+	if pxUnicode >= 768 and pxUnicode <= 879 return 1 end
+	if pxUnicode >= 880 and pxUnicode <= 1023 return 1 end
+	if pxUnicode >= 1024 and pxUnicode <= 1279 return 1 end
+	if pxUnicode >= 1424 and pxUnicode <= 1535 return 1 end
+	if pxUnicode >= 1536 and pxUnicode <= 1791 return 1 end
+	if pxUnicode >= 19968 and pxUnicode <= 40959 return 1 end
+	if pxUnicode >= 44032 and pxUnicode <= 55215 return 2 end
+	if pxUnicode >= 2304 and pxUnicode <= 2431 return 1 end
 	return 1
-
+end
 #-- Public standalone functions
 
-func StzIsInvisibleChar(c)
-	if CheckParams()
-		if NOT isString(c)
-			stzraise("Incorrect param type! c must be a string.")
-		ok
-		if NOT IsChar(c)
-			stzraise("Incorrect param type! c must be a char.")
-		ok
-	ok
+func StzIsInvisibleChar(pxC)
+	if StzIsTrue(CheckParams())
+		if not IsString(pxC)
+			StzRaise("Incorrect param type! c must be a string.")
+		end
+		if not StzIsTrue(IsChar(pxC))
+			StzRaise("Incorrect param type! c must be a char.")
+		end
+	end
 
-	if StzFindFirst(c, InvisibleChars())
-		return 1
+	if StzIsTrue(StzFindFirst(pxC, InvisibleChars()))
+		return true
 	else
-		return 0
-	ok
-
-	func IsInvisibleChar(c)
-		return StzIsInvisibleChar(c)
-
-	func @IsInvisibleChar(c)
-		return StzIsInvisibleChar(c)
-
-func StzSpace(_n_)
-	return Copy(" ", _n_)
-
-	func Space(_n_)
-		return StzSpace(_n_)
-
-	func @Space(_n_)
-		return StzSpace(_n_)
-
-func StzCharQ(p)
-	return new stzStringChar(p)
-
-	func CQ(p)
-		return StzCharQ(p)
-
-func StzCharObj(_n_)
-	_nMax_ = MaxUnicodeNumber()
-	if NOT ( isNumber(_n_) and _n_ <= _nMax_ )
-		StzRaise("Incorrect param type! p must be a number less then " + _nMax_ + "!")
-	ok
-	return StzCharQ(_n_).Content()
-
-	func UnicodeChar(_n_)
-		return StzChar(_n_)
-
-	func UChar(_n_)
-		return StzChar(_n_)
-
-func StzCharMethods()
-	return Stz(:Char, :Methods)
-
-func StzCharAttributes()
-	return Stz(:Char, :Attributes)
-
-func StzCharClass()
+		return false
+	end
+end
+	func IsInvisibleChar(pxC)
+		return StzIsInvisibleChar(pxC)
+	end
+	func @IsInvisibleChar(pxC)
+		return StzIsInvisibleChar(pxC)
+	end
+func StzSpace(pxN)
+	return Copy(" ", pxN)
+end
+	func Space(pxN)
+		return StzSpace(pxN)
+	end
+	func @Space(pxN)
+		return StzSpace(pxN)
+	end
+func StzCharQ(pxP)
+	return new stzStringChar(pxP)
+end
+	func CQ(pxP)
+		return StzCharQ(pxP)
+	end
+func StzCharObj(pxN)
+	nMax = MaxUnicodeNumber()
+	if not ( IsNumber(pxN) and pxN <= nMax )
+		StzRaise("Incorrect param type! p must be a number less then " + StzTextOf(nMax) + "!")
+	end
+	return StzCharQ(pxN).Content()
+end
+	func UnicodeChar(pxN)
+		return StzChar(pxN)
+	end
+	func UChar(pxN)
+		return StzChar(pxN)
+	end
+func StzCharMethods
+	return Stz(:char, :methods)
+end
+func StzCharAttributes
+	return Stz(:char, :attributes)
+end
+func StzCharClass
 	return "stzstringchar"
-
-	func StzCharClassName()
+end
+	func StzCharClassName
 		return StzCharClass()
-
-func StzIsAsciiChar(c)
-	if NOT isString(c)
+	end
+func StzIsAsciiChar(pxC)
+	if not IsString(pxC)
 		return 0
-	ok
-	return StzCharQ(c).IsAscii()
-
-	func IsAsciiChar(c)
-		return StzIsAsciiChar(c)
-
-	func IsAnAsciiChar(c)
-		return StzIsAsciiChar(c)
-
-	func @IsAsciiChar(c)
-		return StzIsAsciiChar(c)
-
-	func @IsAnAsciiChar(c)
-		return StzIsAsciiChar(c)
-
-func StzIsChar(pStrOrNbr)
-	if isString(pStrOrNbr)
+	end
+	return StzCharQ(pxC).IsAscii()
+end
+	func IsAsciiChar(pxC)
+		return StzIsAsciiChar(pxC)
+	end
+	func IsAnAsciiChar(pxC)
+		return StzIsAsciiChar(pxC)
+	end
+	func @IsAsciiChar(pxC)
+		return StzIsAsciiChar(pxC)
+	end
+	func @IsAnAsciiChar(pxC)
+		return StzIsAsciiChar(pxC)
+	end
+func StzIsChar(pxStrOrNbr)
+	if IsString(pxStrOrNbr)
 		# A char is a single Unicode codepoint
 		# Quick check: must be 1-4 bytes and produce exactly 1 codepoint
-		_nIcByteLen_ = len(pStrOrNbr)
-		if _nIcByteLen_ < 1 or _nIcByteLen_ > 4
-			return 0
-		ok
+		nIcByteLen = Len(pxStrOrNbr)
+		if nIcByteLen < 1 or nIcByteLen > 4
+			return false
+		end
 		# Use engine to check if it's exactly 1 codepoint
-		if StzLen(pStrOrNbr) = 1
-			return 1
+		if StzLen(pxStrOrNbr) = 1
+			return true
 		else
-			return 0
-		ok
+			return false
+		end
 
-	but isNumber(pStrOrNbr)
-		_cStringified_ = ""+ pStrOrNbr
-		if ring_substr1(_cStringified_, ".") > 0
-			return 0
-		ok
-		_n_ = 0+ _cStringified_
-		if _n_ < 0 or _n_ > 9
-			return 0
-		ok
-		return 1
+	elseif IsNumber(pxStrOrNbr)
+		tStringified = StzTextOf(pxStrOrNbr)
+		if ring_substr1(tStringified, ".") > 0
+			return false
+		end
+		xN = StzNumberOf(tStringified)
+		if xN < 0 or xN > 9
+			return false
+		end
+		return true
 
 	else
-		return 0
-	ok
-
-	func IsChar(pStrOrNbr)
-		return StzIsChar(pStrOrNbr)
-
-	func @IsChar(pcStr)
-		return StzIsChar(pcStr)
-
-	func IsAChar(pcStr)
-		return StzIsChar(pcStr)
-
-	func @IsAChar(pcStr)
-		return StzIsChar(pcStr)
-
-	func IsALetter(pcStr)
-		return IsLetter(pcStr)
-
-	func @IsALetter(pcStr)
-		return IsLetter(pcStr)
-
-func StzQuotationMark()
+		return false
+	end
+end
+	func IsChar(pxStrOrNbr)
+		return StzIsChar(pxStrOrNbr)
+	end
+	func @IsChar(ptStr)
+		return StzIsChar(ptStr)
+	end
+	func IsAChar(ptStr)
+		return StzIsChar(ptStr)
+	end
+	func @IsAChar(ptStr)
+		return StzIsChar(ptStr)
+	end
+	func IsALetter(pxStr)
+		return IsLetter(pxStr)
+	end
+	func @IsALetter(pxStr)
+		return IsLetter(pxStr)
+	end
+func StzQuotationMark
 	return '"'
-
-	func QuotationMark()
+end
+	func QuotationMark
 		return StzQuotationMark()
-
-	func DoubleQuote()
+	end
+	func DoubleQuote
 		return StzQuotationMark()
-
-func StzApostrophe()
+	end
+func StzApostrophe
 	return "'"
-
-	func Apostrophe()
+end
+	func Apostrophe
 		return StzApostrophe()
-
-	func SingleQuote()
+	end
+	func SingleQuote
 		return StzApostrophe()
-
-func StzCharName(c)
-	return StzCharQ(c).Name()
-
-	func CharName(c)
-		return StzCharName(c)
-
-	func @CharName(c)
-		return StzCharName(c)
-
-	func Name(c)
-		return StzCharName(c)
-
-	func @Name(c)
-		return StzCharName(c)
-
-func StzUnicodeToHexUnicode(_n_)
-	_oChar_ = new stzStringChar(_n_)
-	return _oChar_.HexUnicode()
-
-	func UnicodeToHexUnicode(_n_)
-		return StzUnicodeToHexUnicode(_n_)
-
-func StzHexUnicodeToUnicode(cHex)
-	_oChar_ = new stzStringChar(cHex)
-	return _oChar_.Unicode()
-
-	func HexUnicodeToUnicode(cHex)
-		return StzHexUnicodeToUnicode(cHex)
-
-func StzCharToUnicode(c)
-	if NOT isString(c)
+	end
+func StzCharName(pxC)
+	return StzCharQ(pxC).Name()
+end
+	func CharName(pxC)
+		return StzCharName(pxC)
+	end
+	func @CharName(pxC)
+		return StzCharName(pxC)
+	end
+	func Name(pxC)
+		return StzCharName(pxC)
+	end
+	func @Name(pxC)
+		return StzCharName(pxC)
+	end
+func StzUnicodeToHexUnicode(pxN)
+	oChar = new stzStringChar(pxN)
+	return oChar.HexUnicode()
+end
+	func UnicodeToHexUnicode(pxN)
+		return StzUnicodeToHexUnicode(pxN)
+	end
+func StzHexUnicodeToUnicode(pxHex)
+	oChar = new stzStringChar(pxHex)
+	return oChar.Unicode()
+end
+	func HexUnicodeToUnicode(pxHex)
+		return StzHexUnicodeToUnicode(pxHex)
+	end
+func StzCharToUnicode(pxC)
+	if not IsString(pxC)
 		StzRaise("Can't proceed! You must provide a char in a string type.")
-	ok
-	return StzCharQ(c).Unicode()
-
-	func CharToUnicode(c)
-		return StzCharToUnicode(c)
-
-	def CharUnicode(c)
-		return StzCharToUnicode(c)
-
-func StzUnicodeToChar(_nUnicode_)
-	_oChar_ = new stzStringChar(_nUnicode_)
-	return _oChar_.Content()
-
-	func UnicodeToChar(_nUnicode_)
-		return StzUnicodeToChar(_nUnicode_)
-
-	func @Char(_nUnicode_)
-		return StzUnicodeToChar(_nUnicode_)
-
-func StzUnicodeSectionToListOfChars(nUnicode1, nUnicode2)
-	_aResult_ = []
-	for _nUnicode_ = nUnicode1 to nUnicode2
-		_aResult_ + StzUnicodeToChar( _nUnicode_ )
-	next
-	return _aResult_
-
-	func UnicodeSectionToListOfChars(nUnicode1, nUnicode2)
-		return StzUnicodeSectionToListOfChars(nUnicode1, nUnicode2)
-
-func StzUnicodeSectionToListOfStzChars(nUnicode1, nUnicode2)
-	_aResult_ = []
-	for _nUnicode_ = nUnicode1 to nUnicode2
-		_aResult_ + new stzStringChar( _nUnicode_ )
-	next
-	return _aResult_
-
-	func UnicodeSectionToListOfStzChars(nUnicode1, nUnicode2)
-		return StzUnicodeSectionToListOfStzChars(nUnicode1, nUnicode2)
-
-func StzUnicodeSectionToStzListOfChars(nUnicode1, nUnicode2)
-	return new stzListOfChars( StzUnicodeSectionToListOfChars(nUnicode1, nUnicode2) )
-
-	func UnicodeSectionToStzListOfChars(nUnicode1, nUnicode2)
-		return StzUnicodeSectionToStzListOfChars(nUnicode1, nUnicode2)
-
-func StzCurrentUnicodeVersion()
-	return $vtUnicodeVersions[ len($vtUnicodeVersions) ]
-
-	func CurrentUnicodeVersion()
+	end
+	return StzCharQ(pxC).Unicode()
+end
+	func CharToUnicode(pxC)
+		return StzCharToUnicode(pxC)
+	end
+	func CharUnicode(pxC)
+		return StzCharToUnicode(pxC)
+	end
+func StzUnicodeToChar(pxUnicode)
+	oChar = new stzStringChar(pxUnicode)
+	return oChar.Content()
+end
+	func UnicodeToChar(pxUnicode)
+		return StzUnicodeToChar(pxUnicode)
+	end
+	func @Char(pxUnicode)
+		return StzUnicodeToChar(pxUnicode)
+	end
+func StzUnicodeSectionToListOfChars(pxUnicode1, pxUnicode2)
+	vResult = []
+	for nUnicode = pxUnicode1 to pxUnicode2
+		vResult + StzUnicodeToChar( nUnicode )
+	end
+	return vResult
+end
+	func UnicodeSectionToListOfChars(pxUnicode1, pxUnicode2)
+		return StzUnicodeSectionToListOfChars(pxUnicode1, pxUnicode2)
+	end
+func StzUnicodeSectionToListOfStzChars(pxUnicode1, pxUnicode2)
+	vResult = []
+	for nUnicode = pxUnicode1 to pxUnicode2
+		vResult + new stzStringChar( nUnicode )
+	end
+	return vResult
+end
+	func UnicodeSectionToListOfStzChars(pxUnicode1, pxUnicode2)
+		return StzUnicodeSectionToListOfStzChars(pxUnicode1, pxUnicode2)
+	end
+func StzUnicodeSectionToStzListOfChars(pxUnicode1, pxUnicode2)
+	return new stzListOfChars( StzUnicodeSectionToListOfChars(pxUnicode1, pxUnicode2) )
+end
+	func UnicodeSectionToStzListOfChars(pxUnicode1, pxUnicode2)
+		return StzUnicodeSectionToStzListOfChars(pxUnicode1, pxUnicode2)
+	end
+func StzCurrentUnicodeVersion
+	return $vtUnicodeVersions[ Len($vtUnicodeVersions) ]
+end
+	func CurrentUnicodeVersion
 		return StzCurrentUnicodeVersion()
-
-func StzUnicodeCharName(c)
+	end
+func StzUnicodeCharName(pxC)
 	return "NOT_AVAILABLE"
-
-	func UnicodeCharName(c)
-		return StzUnicodeCharName(c)
-
-func StzCharScript(c)
-	_oTempChar_ = new stzStringChar(c)
-	return _oTempChar_.Script()
-
-	func CharScript(c)
-		return StzCharScript(c)
-
-func StzCharIsArabicShaddah(c)
-	_oChar_ = new stzStringChar(c)
-	return _oChar_.IsArabicShaddah()
-
-	func CharIsArabicShaddah(c)
-		return StzCharIsArabicShaddah(c)
-
-func StzCharIsArabic7arakah(c)
-	_oChar_ = new stzStringChar(c)
-	return _oChar_.IsArabic7arakah()
-
-	func CharIsArabic7arakah(c)
-		return StzCharIsArabic7arakah(c)
-
-func StzCharIsWordSeparator(c)
-	return StzCharQ(c).IsWordSeparator()
-
-	func CharIsWordSeparator(c)
-		return StzCharIsWordSeparator(c)
-
-	func CharIsWordSeperator(c)
-		return StzCharIsWordSeparator(c)
-
-func StzCharIsSentenceSeparator(c)
-	return StzCharQ(c).IsSentenceSeparator(c)
-
-	func CharIsSenstenceSeparator(c)
-		return StzCharIsSentenceSeparator(c)
-
-	func CharIsSenstenceSeperator(c)
-		return StzCharIsSentenceSeparator(c)
-
-func StzCharIsLineSeparator(c)
-	return StzCharQ(c).IsLineSeparator(c)
-
-	func CharIsLineSeparator(c)
-		return StzCharIsLineSeparator(c)
-
-	func CharIsLineSeperator(c)
-		return StzCharIsLineSeparator(c)
-
-func StzRemoveDiacritic(pcChar)
-	return StzCharQ(pcChar).DiacriticRemoved()
-
-	func RemoveDiacritic(pcChar)
-		return StzRemoveDiacritic(pcChar)
-
-func StzACharOtherThan(pcChar)
-	_nUnicode_ = Unicode(pcChar)
-	_n_ = StzListOfNumbersQ( 1: NumberOfUnicodeChars()).ANumberOtherThan(_nUnicode_)
-	_cResult_ = StzCharQ(_n_).Content()
-	return _cResult_
-
-	func ACharOtherThan(pcChar)
-		return StzACharOtherThan(pcChar)
-
-	func ACharDifferentThan(pcChar)
-		return StzACharOtherThan(pcChar)
-
-	func ACharDifferentFrom(pcChar)
-		return StzACharOtherThan(pcChar)
-
-	func CharOtherThan(pcChar)
-		return StzACharOtherThan(pcChar)
-
-	func CharDifferentThan(pcChar)
-		return StzACharOtherThan(pcChar)
-
-	func CharDifferentFrom(pcChar)
-		return StzACharOtherThan(pcChar)
-
-	func AnyCharOtherThan(pcChar)
-		return StzACharOtherThan(pcChar)
-
-	func AnyCharDifferentThan(pcChar)
-		return StzACharOtherThan(pcChar)
-
-	func AnyCharDifferentFrom(pcChar)
-		return StzACharOtherThan(pcChar)
-
-func StzLastUnicodeChar()
+end
+	func UnicodeCharName(pxC)
+		return StzUnicodeCharName(pxC)
+	end
+func StzCharScript(pxC)
+	oTempChar = new stzStringChar(pxC)
+	return oTempChar.Script()
+end
+	func CharScript(pxC)
+		return StzCharScript(pxC)
+	end
+func StzCharIsArabicShaddah(pxC)
+	oChar = new stzStringChar(pxC)
+	return oChar.IsArabicShaddah()
+end
+	func CharIsArabicShaddah(pxC)
+		return StzCharIsArabicShaddah(pxC)
+	end
+func StzCharIsArabic7arakah(pxC)
+	oChar = new stzStringChar(pxC)
+	return oChar.IsArabic7arakah()
+end
+	func CharIsArabic7arakah(pxC)
+		return StzCharIsArabic7arakah(pxC)
+	end
+func StzCharIsWordSeparator(pxC)
+	return StzCharQ(pxC).IsWordSeparator()
+end
+	func CharIsWordSeparator(pxC)
+		return StzCharIsWordSeparator(pxC)
+	end
+	func CharIsWordSeperator(pxC)
+		return StzCharIsWordSeparator(pxC)
+	end
+func StzCharIsSentenceSeparator(pxC)
+	return StzCharQ(pxC).IsSentenceSeparator(pxC)
+end
+	func CharIsSenstenceSeparator(pxC)
+		return StzCharIsSentenceSeparator(pxC)
+	end
+	func CharIsSenstenceSeperator(pxC)
+		return StzCharIsSentenceSeparator(pxC)
+	end
+func StzCharIsLineSeparator(pxC)
+	return StzCharQ(pxC).IsLineSeparator(pxC)
+end
+	func CharIsLineSeparator(pxC)
+		return StzCharIsLineSeparator(pxC)
+	end
+	func CharIsLineSeperator(pxC)
+		return StzCharIsLineSeparator(pxC)
+	end
+func StzRemoveDiacritic(ptChar)
+	return StzCharQ(ptChar).DiacriticRemoved()
+end
+	func RemoveDiacritic(ptChar)
+		return StzRemoveDiacritic(ptChar)
+	end
+func StzACharOtherThan(ptChar)
+	nUnicode = Unicode(ptChar)
+	xN = StzListOfNumbersQ( 1: NumberOfUnicodeChars()).ANumberOtherThan(nUnicode)
+	tResult = StzCharQ(xN).Content()
+	return tResult
+end
+	func ACharOtherThan(ptChar)
+		return StzACharOtherThan(ptChar)
+	end
+	func ACharDifferentThan(ptChar)
+		return StzACharOtherThan(ptChar)
+	end
+	func ACharDifferentFrom(ptChar)
+		return StzACharOtherThan(ptChar)
+	end
+	func CharOtherThan(ptChar)
+		return StzACharOtherThan(ptChar)
+	end
+	func CharDifferentThan(ptChar)
+		return StzACharOtherThan(ptChar)
+	end
+	func CharDifferentFrom(ptChar)
+		return StzACharOtherThan(ptChar)
+	end
+	func AnyCharOtherThan(ptChar)
+		return StzACharOtherThan(ptChar)
+	end
+	func AnyCharDifferentThan(ptChar)
+		return StzACharOtherThan(ptChar)
+	end
+	func AnyCharDifferentFrom(ptChar)
+		return StzACharOtherThan(ptChar)
+	end
+func StzLastUnicodeChar
 	return StzCharQ( NumberOfUnicodeChars() ).Content()
-
-	func LastUnicodeChar()
+end
+	func LastUnicodeChar
 		return StzLastUnicodeChar()
-
-	func LastCharInUnicode()
+	end
+	func LastCharInUnicode
 		return StzLastUnicodeChar()
-
-func StzFirstUnicodeChar()
+	end
+func StzFirstUnicodeChar
 	return StzCharQ( 1 ).Content()
-
-	func FirstUnicodeChar()
+end
+	func FirstUnicodeChar
 		return StzFirstUnicodeChar()
-
-	func FirstCharInUnicode()
+	end
+	func FirstCharInUnicode
 		return StzFirstUnicodeChar()
-
+	end
 #-- Natural-coding functions
 
-func StzLetter(pcChar)
-	if @IsChar(pcChar) and StzCharQ(pcChar).IsLetter()
-		return StzCharQ(pcChar).Uppercased()
-	ok
-
-	func Letter(pcChar)
-		return StzLetter(pcChar)
-
-func StzLetter@(pcChar)
-	if @IsChar(pcChar) and StzCharQ(pcChar).IsLetter()
-		return ComputableForm(pcChar)
-	ok
-
-	func Letter@(pcChar)
-		return StzLetter@(pcChar)
-
-func StzCharacter(pcChar)
-	if @IsChar(pcChar)
-		return pcChar
-	ok
-
-	func Character(pcChar)
-		return StzCharacter(pcChar)
-
-func StzCharacter@(pcChar)
-	if @IsChar(pcChar)
-		return ComputableForm(pcChar)
-	ok
-
-	func Character@(pcChar)
-		return StzCharacter@(pcChar)
-
-func StzArabicLetter(pcChar)
-	if @IsChar(pcChar) and StzCharQ(pcChar).IsArabicLetter()
-		return pcChar
-	ok
-
-	func ArabicLetter(pcChar)
-		return StzArabicLetter(pcChar)
-
-func StzArabicLetter@(pcChar)
-	if @IsChar(pcChar) and StzCharQ(pcChar).IsArabicLetter()
-		return ComputableForm(pcChar)
-	ok
-
-	func ArabicLetter@(pcChar)
-		return StzArabicLetter@(pcChar)
-
-func StzLatinLetter(pcChar)
-	if @IsChar(pcChar) and StzCharQ(pcChar).IsLatinLetter()
-		return pcChar
-	ok
-
-	func LatinLetter(pcChar)
-		return StzLatinLetter(pcChar)
-
-func StzLatinLetter@(pcChar)
-	if @IsChar(pcChar) and StzCharQ(pcChar).IsLatinLetter()
-		return ComputableForm(pcChar)
-	ok
-
-	func LatinLetter@(pcChar)
-		return StzLatinLetter@(pcChar)
-
-func StzArabicNumber(pcChar)
-	if @IsChar(pcChar) and StzCharQ(pcChar).IsArabicNumber()
-		return pcChar
-	ok
-
-	func ArabicNumber(pcChar)
-		return StzArabicNumber(pcChar)
-
-func StzArabicNumber@(pcChar)
-	if @IsChar(pcChar) and StzCharQ(pcChar).IsArabicNumber()
-		return ComputableForm(pcChar)
-	ok
-
-	func ArabicNumber@(pcChar)
-		return StzArabicNumber@(pcChar)
-
-func StzRomanNumber(pcChar)
-	if @IsChar(pcChar) and StzCharQ(pcChar).IsRomanNumber()
-		return pcChar
-	ok
-
-	func RomanNumber(pcChar)
-		return StzRomanNumber(pcChar)
-
-func StzRomanNumber@(pcChar)
-	if @IsChar(pcChar) and StzCharQ(pcChar).IsRomanNumber()
-		return ComputableForm(pcChar)
-	ok
-
-	func RomanNumber@(pcChar)
-		return StzRomanNumber@(pcChar)
-
-func StzFirstCharOf(pcStr)
-	_oTemp_ = new stzString(pcStr)
-	return _oTemp_.NthChar(1)
-
-	func FirstCharOf(pcStr)
-		return StzFirstCharOf(pcStr)
-
-	func FirstCharIn(pcStr)
-		return StzFirstCharOf(pcStr)
-
-func StzLastCharOf(pcStr)
-	_oTemp_ = new stzString(pcStr)
-	return _oTemp_.NthChar(_oTemp_.NumberOfChars())
-
-	func LastCharOf(pcStr)
-		return StzLastCharOf(pcStr)
-
-	func LastCharIn(pcStr)
-		return StzLastCharOf(pcStr)
-
-func StzFirstLetterOf(pcStr)
-	_oStzStr_ = new stzString(pcStr)
-	for i = 1 to _oStzStr_.NumberOfChars()
-		if StzCharQ(_oStzStr_[i]).IsLetter()
-			return _oStzStr_[i]
-		ok
-	next
-
-	func FirstLetterOf(pcStr)
-		return StzFirstLetterOf(pcStr)
-
-	func FirstLetterIn(pcStr)
-		return StzFirstLetterOf(pcStr)
-
-func StzLastLetterOf(pcStr)
-	_oTemp_ = new stzString(pcStr)
-	_nLen_ = _oTemp_.NumberOfChars()
-	for _i = _nLen_ to 1 step -1
-		_cChar_ = _oTemp_.NthChar(_i)
-		if StzCharQ(_cChar_).IsLetter()
-			return _cChar_
-		ok
-	next
+func StzLetter(pxChar)
+	if @IsChar(pxChar) and StzCharQ(pxChar).IsLetter()
+		return StzCharQ(pxChar).Uppercased()
+	end
+end
+	func Letter(ptChar)
+		return StzLetter(ptChar)
+	end
+func StzLetter@(pxChar)
+	if @IsChar(pxChar) and StzCharQ(pxChar).IsLetter()
+		return ComputableForm(pxChar)
+	end
+end
+	func Letter@(ptChar)
+		return StzLetter@(ptChar)
+	end
+func StzCharacter(pxChar)
+	if @IsChar(pxChar)
+		return pxChar
+	end
+end
+	func Character(ptChar)
+		return StzCharacter(ptChar)
+	end
+func StzCharacter@(pxChar)
+	if @IsChar(pxChar)
+		return ComputableForm(pxChar)
+	end
+end
+	func Character@(ptChar)
+		return StzCharacter@(ptChar)
+	end
+func StzArabicLetter(pxChar)
+	if @IsChar(pxChar) and StzCharQ(pxChar).IsArabicLetter()
+		return pxChar
+	end
+end
+	func ArabicLetter(ptChar)
+		return StzArabicLetter(ptChar)
+	end
+func StzArabicLetter@(pxChar)
+	if @IsChar(pxChar) and StzCharQ(pxChar).IsArabicLetter()
+		return ComputableForm(pxChar)
+	end
+end
+	func ArabicLetter@(ptChar)
+		return StzArabicLetter@(ptChar)
+	end
+func StzLatinLetter(pxChar)
+	if @IsChar(pxChar) and StzCharQ(pxChar).IsLatinLetter()
+		return pxChar
+	end
+end
+	func LatinLetter(ptChar)
+		return StzLatinLetter(ptChar)
+	end
+func StzLatinLetter@(pxChar)
+	if @IsChar(pxChar) and StzCharQ(pxChar).IsLatinLetter()
+		return ComputableForm(pxChar)
+	end
+end
+	func LatinLetter@(ptChar)
+		return StzLatinLetter@(ptChar)
+	end
+func StzArabicNumber(pxChar)
+	if @IsChar(pxChar) and StzCharQ(pxChar).IsArabicNumber()
+		return pxChar
+	end
+end
+	func ArabicNumber(ptChar)
+		return StzArabicNumber(ptChar)
+	end
+func StzArabicNumber@(pxChar)
+	if @IsChar(pxChar) and StzCharQ(pxChar).IsArabicNumber()
+		return ComputableForm(pxChar)
+	end
+end
+	func ArabicNumber@(ptChar)
+		return StzArabicNumber@(ptChar)
+	end
+func StzRomanNumber(pxChar)
+	if @IsChar(pxChar) and StzCharQ(pxChar).IsRomanNumber()
+		return pxChar
+	end
+end
+	func RomanNumber(ptChar)
+		return StzRomanNumber(ptChar)
+	end
+func StzRomanNumber@(pxChar)
+	if @IsChar(pxChar) and StzCharQ(pxChar).IsRomanNumber()
+		return ComputableForm(pxChar)
+	end
+end
+	func RomanNumber@(ptChar)
+		return StzRomanNumber@(ptChar)
+	end
+func StzFirstCharOf(ptStr)
+	oTemp = new stzString(ptStr)
+	return oTemp.NthChar(1)
+end
+	func FirstCharOf(ptStr)
+		return StzFirstCharOf(ptStr)
+	end
+	func FirstCharIn(ptStr)
+		return StzFirstCharOf(ptStr)
+	end
+func StzLastCharOf(ptStr)
+	oTemp = new stzString(ptStr)
+	return oTemp.NthChar(oTemp.NumberOfChars())
+end
+	func LastCharOf(ptStr)
+		return StzLastCharOf(ptStr)
+	end
+	func LastCharIn(ptStr)
+		return StzLastCharOf(ptStr)
+	end
+func StzFirstLetterOf(ptStr)
+	oStzStr = new stzString(ptStr)
+	for i = 1 to oStzStr.NumberOfChars()
+		if StzCharQ(oStzStr[i]).IsLetter()
+			return oStzStr[i]
+		end
+	end
+end
+	func FirstLetterOf(ptStr)
+		return StzFirstLetterOf(ptStr)
+	end
+	func FirstLetterIn(ptStr)
+		return StzFirstLetterOf(ptStr)
+	end
+func StzLastLetterOf(ptStr)
+	oTemp = new stzString(ptStr)
+	nLen = oTemp.NumberOfChars()
+	for nI = nLen to 1 step -1
+		tChar = oTemp.NthChar(nI)
+		if StzCharQ(tChar).IsLetter()
+			return tChar
+		end
+	end
 	return ""
-
-	func LastLetterOf(pcStr)
-		return StzLastLetterOf(pcStr)
-
-	func LastLetterIn(pcStr)
-		return StzLastLetterOf(pcStr)
-
-func StzNumberOfLatinLetters()
+end
+	func LastLetterOf(ptStr)
+		return StzLastLetterOf(ptStr)
+	end
+	func LastLetterIn(ptStr)
+		return StzLastLetterOf(ptStr)
+	end
+func StzNumberOfLatinLetters
 	return 52
-
-	func NumberOfLatinLetters()
+end
+	func NumberOfLatinLetters
 		return StzNumberOfLatinLetters()
-
-	func HowManyLatinLetters()
+	end
+	func HowManyLatinLetters
 		return StzNumberOfLatinLetters()
-
-func StzNumberOfArabicLetters()
-	return len( ArabicLetters() )
-
-	func NumberOfArabicLetters()
+	end
+func StzNumberOfArabicLetters
+	return Len( ArabicLetters() )
+end
+	func NumberOfArabicLetters
 		return StzNumberOfArabicLetters()
-
-	func HowManyArabicLetters()
+	end
+	func HowManyArabicLetters
 		return StzNumberOfArabicLetters()
-
-func StzNumberOfChineseLetters()
+	end
+func StzNumberOfChineseLetters
 	return 20000
-
-	func NumberOfChineseLetters()
+end
+	func NumberOfChineseLetters
 		return StzNumberOfChineseLetters()
-
-	func HowManyChineseLetters()
+	end
+	func HowManyChineseLetters
 		return StzNumberOfChineseLetters()
+	end
+func StzNthChar(pxN, pxStr)
+	if IsString(pxN) and IsNumber(pxStr)
+		xTemp = pxN
+		pxN = pxStr
+		pxStr = xTemp
+	end
 
-func StzNthChar(_n_, _str_)
-	if isString(_n_) and isNumber(_str_)
-		_temp_ = _n_
-		_n_ = _str_
-		_str_ = _temp_
-	ok
-
-	if CheckingParams()
-		if NOT ( isNumber(_n_) and isString(_str_) )
+	if StzIsTrue(CheckingParams())
+		if not ( IsNumber(pxN) and IsString(pxStr) )
 			StzRaise("Incorrect param type! n must be a number and str must be a string.")
-		ok
-	ok
+		end
+	end
 
-	_oTemp_ = new stzString(_str_)
-	return _oTemp_.NthChar(_n_)
-
-	func NthChar(_n_, _str_)
-		return StzNthChar(_n_, _str_)
-
-	func @NthChar(_n_, _str_)
-		return StzNthChar(_n_, _str_)
-
-func StzIsVowel(p)
-	if CheckingParams()
-		if NOT isStringOrListOfStrings(p)
+	oTemp = new stzString(pxStr)
+	return oTemp.NthChar(pxN)
+end
+	func NthChar(pxN, pxStr)
+		return StzNthChar(pxN, pxStr)
+	end
+	func @NthChar(pxN, pxStr)
+		return StzNthChar(pxN, pxStr)
+	end
+func StzIsVowel(pxP)
+	if StzIsTrue(CheckingParams())
+		if not IsStringOrListOfStrings(pxP)
 			StzRaise("Incorrect param type! pcStrOrList must be a string or list of strings.")
-		ok
-	ok
+		end
+	end
 
-	if isString(p)
-		if IsChar(p)
-			return ring_isvowel(p)
-		ok
+	if IsString(pxP)
+		if StzIsTrue(IsChar(pxP))
+			return ring_isvowel(pxP)
+		end
 
-		_acChars_ = StzStringQ(p).Chars()
+		vtChars = StzStringQ(pxP).Chars()
 	else
-		_acChars_ = p
-	ok
+		vtChars = pxP
+	end
 
-	_nLen_ = len(_acChars_)
-	_bResult_ = 1
+	nLen = Len(vtChars)
+	bResult = true
 
-	for i = 1 to _nLen_
-		if NOT StzIsVowel(_acChars_[i])
-			_bResult_ = 0
+	for i = 1 to nLen
+		if not StzIsVowel(vtChars[i])
+			bResult = false
 			exit
-		ok
-	next
+		end
+	end
 
-	return _bResult_
+	return bResult
+end
+	func IsAVowel(pxP)
+		return StzIsVowel(pxP)
+	end
+	func @IsVowel(pxP)
+		return StzIsVowel(pxP)
+	end
+	func @IsAVowel(pxP)
+		return StzIsVowel(pxP)
+	end
+	func AreVowels(pxP)
+		return StzIsVowel(pxP)
+	end
+	func @AreVowels(pxP)
+		return StzIsVowel(pxP)
+	end
+func StzCharByName(pxName)
+	nCp = StzCodepointByName(pxName)
+	if nCp < 0
+		StzRaise("Character name not found: " + pxName)
+	end
+	return StzChar(nCp)
+end
+	func CharByName(pxName)
+		return StzCharByName(pxName)
+	end
+	func @CharByName(pxName)
+		return StzCharByName(pxName)
+	end
 
-	func IsAVowel(p)
-		return StzIsVowel(p)
-
-	func @IsVowel(p)
-		return StzIsVowel(p)
-
-	func @IsAVowel(p)
-		return StzIsVowel(p)
-
-	func AreVowels(p)
-		return StzIsVowel(p)
-
-	func @AreVowels(p)
-		return StzIsVowel(p)
-
-func StzCharByName(_cName_)
-	_nCp_ = StzCodepointByName(_cName_)
-	if _nCp_ < 0
-		StzRaise("Character name not found: " + _cName_)
-	ok
-	return StzChar(_nCp_)
-
-	func CharByName(_cName_)
-		return StzCharByName(_cName_)
-
-	func @CharByName(_cName_)
-		return StzCharByName(_cName_)
-
-
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 # Holds one Unicode char, exactly as stzStringChar does, and reports its own type name, stzchar.
 #
 # A thin subclass: the only thing it adds to stzStringChar is StzType, which answers :stzChar
@@ -684,9 +684,10 @@ class stzChar from stzStringChar
 	#
 	#   returns    a string
 	#@ aka  -- Report stzchar, not the inherited "stzstring".
-	def StzType()
-		return :stzChar
-
+	def StzType
+		return :stzchar
+end
+	end
 # Holds one Unicode char and answers questions about it: its codepoint, name, script, case, bidi class and category.
 #
 # Reach for it when a single char deserves more than a one-char stzString. It wraps a stzString and
@@ -718,55 +719,55 @@ class stzStringChar from stzString
 	#              type, such as a list, raises "Can't create the character object!"
 	#   see        Update, Unicode
 	#@ aka  Build the char object from the given single-char string.
-	def init(pChar)
+	def init(pxChar)
 
-		if isString(pChar)
-			if pChar = ""
+		if IsString(pxChar)
+			if StzIsNullValue(pxChar)
 				StzRaise("Can't create char from empty string!")
-			ok
+			end
 
-			_oStr_ = StzStringQ(pChar)
+			oStr = StzStringQ(pxChar)
 
-			if _oStr_.NumberOfChars() = 1
-				@oString = new stzString(pChar)
+			if oStr.NumberOfChars() = 1
+				@oString = new stzString(pxChar)
 
-			but _oStr_.RepresentsNumberInUnicodeHexForm()
+			elseif StzIsTrue(oStr.RepresentsNumberInUnicodeHexForm())
 				# "U+06A2" -- drop the 2-char "U+" prefix before hex->decimal.
 				# ToDecimal() returns a STRING -- coerce to a number, else
 				# StzEngineCharToUtf8 mis-encodes it (1-byte garbage).
-				_nLenU_ = _oStr_.NumberOfChars()
-				_cHexU_ = _oStr_.Section(3, _nLenU_)
-				_oHexU_ = StzHexNumberQ(_cHexU_)
-				_nCiUni_ = 0 + _oHexU_.ToDecimal()
-				@oString = new stzString(StzEngineCharToUtf8(_nCiUni_))
+				nLenU = oStr.NumberOfChars()
+				tHexU = oStr.Section(3, nLenU)
+				oHexU = StzHexNumberQ(tHexU)
+				nCiUni = StzNumberOf(oHexU.ToDecimal())
+				@oString = new stzString(StzEngineCharToUtf8(nCiUni))
 
-			but _oStr_.RepresentsNumberInHexForm()
-				_nCiUni_ = 0 + StzHexNumberQ(pChar).ToDecimal()
-				@oString = new stzString(StzEngineCharToUtf8(_nCiUni_))
+			elseif StzIsTrue(oStr.RepresentsNumberInHexForm())
+				nCiUni = StzNumberOf(StzHexNumberQ(pxChar).ToDecimal())
+				@oString = new stzString(StzEngineCharToUtf8(nCiUni))
 
-			but _oStr_.IsCharName()
-				_nCnUni_ = StzCodepointByName(pChar)
-				@oString = new stzString(StzEngineCharToUtf8(_nCnUni_))
+			elseif StzIsTrue(oStr.IsCharName())
+				nCnUni = StzCodepointByName(pxChar)
+				@oString = new stzString(StzEngineCharToUtf8(nCnUni))
 
 			else
 				StzRaise("Can not create char object!")
-			ok
+			end
 
-		but isNumber(pChar)
-			@oString = new stzString(StzEngineCharToUtf8(pChar))
+		elseif IsNumber(pxChar)
+			@oString = new stzString(StzEngineCharToUtf8(pxChar))
 
-		but isObject(pChar)
+		elseif IsObject(pxChar)
 			# Accept a stzString object directly
-			@oString = pChar
+			@oString = pxChar
 
 		else
 			StzRaise("Can't create the character object! The type of the value you provided is not correct. Provide the character as a string or as a decimal number, its unicode code point.")
-		ok
+		end
 
-		if KeepingHistory() = 1
-			This.AddHistoricValue(This.Content())
-		ok
-
+		if StzIsTrue(KeepingHistory())
+			this.AddHistoricValue(this.Content())
+		end
+	end
 	  #===============================#
 	 #   CONTENT & BASIC ACCESSORS   #
 	#===============================#
@@ -775,75 +776,75 @@ class stzStringChar from stzString
 	#
 	#   returns    a string
 	#   see        String, Unicode
-	def Content()
+	def Content
 		return @oString.Content()
-
-		def Char()
-			return This.Content()
-
+	end
+		def Char
+			return this.Content()
+		end
 	# Returns the held char wrapped in a stzString object, not as plain text.
 	#
 	#   returns    a stzString object
 	#   see        Content
-	def String()
+	def String
 		return @oString
-
+	end
 	# Returns the Unicode codepoint of the char, such as 97 for a.
 	#
 	#   returns    a number
 	#   see        UnicodeAsString, HexUnicode
-	def Unicode()
-		return StzEngineCharUnicode(This.Content())
-
-		def UnicodeAsNumber()
-			return This.Unicode()
-
+	def Unicode
+		return StzEngineCharUnicode(this.Content())
+	end
+		def UnicodeAsNumber
+			return this.Unicode()
+		end
 	# Returns the codepoint of the char written as decimal text, such as "97".
 	#
 	#   returns    a string
 	#   see        Unicode, HexUnicode
-	def UnicodeAsString()
-		return "" + This.Unicode()
-
+	def UnicodeAsString
+		return StzTextOf(this.Unicode())
+	end
 	# Returns the codepoint as U+ followed by its hex digits, at least four: U+0061, U+1F600.
 	#
 	#   returns    a string
 	#   see        Unicode
-	def HexUnicode()
-		_nDecUnicode_ = This.Unicode()
-		_acHexDigits_ = "0123456789ABCDEF"
-		_cResult_ = ""
-		_nDigits_ = 0
+	def HexUnicode
+		nDecUnicode = this.Unicode()
+		tHexDigits = "0123456789ABCDEF"
+		tResult = ""
+		nDigits = 0
 
 		# At least four digits, and as many more as the codepoint needs
-		while _nDecUnicode_ > 0 or _nDigits_ < 4
-			_nDigit_ = (_nDecUnicode_ % 16) + 1
-			_cResult_ = _acHexDigits_[_nDigit_] + _cResult_
-			_nDecUnicode_ = floor(_nDecUnicode_ / 16)
-			_nDigits_++
+		while nDecUnicode > 0 or nDigits < 4
+			nDigit = (nDecUnicode % 16) + 1
+			tResult = tHexDigits[nDigit] + tResult
+			nDecUnicode = Floor(nDecUnicode / 16)
+			nDigits++
 		end
 
-		return "U+" + _cResult_
-
+		return "U+" + tResult
+	end
 	# Answers FALSE every time, because a char object cannot be built empty.
 	#
 	#   returns    FALSE
-	def IsEmpty()
-		return 0	# stzStringChar can never host an empty char
-
+	def IsEmpty
+		return false	# stzStringChar can never host an empty char
+	end
 	# Returns a new stzStringChar object holding the same char, so changing the copy leaves the original alone.
 	#
 	#   returns    a stzStringChar object
 	#   see        Content
-	def Copy()
-		return new stzStringChar( This.Content() )
-
+	def Copy
+		return new stzStringChar( this.Content() )
+	end
 	# Answers TRUE every time: a char object counts as a string.
 	#
 	#   returns    TRUE
-	def IsAString()
-		return 1
-
+	def IsAString
+		return true
+	end
 	  #=========================#
 	 #   NUMBER / DIGIT VALUE  #
 	#=========================#
@@ -854,18 +855,18 @@ class stzStringChar from stzString
 	#   note       a letter, a Roman numeral and a symbol all answer an empty string
 	#   see        IsDigit, IsANumber
 	#@ aka  The number this char MEANS, or nothing for a char that means none.
-	def Number()
-		_nVal_ = StzEngineUnicodeNumericValue(This.Unicode())
-		if _nVal_ >= 0
-			return _nVal_
-		ok
-
-		def NumericValue()
-			return This.Number()
-
-		def Value()
-			return This.Number()
-
+	def Number
+		nVal = StzEngineUnicodeNumericValue(this.Unicode())
+		if nVal >= 0
+			return nVal
+		end
+	end
+		def NumericValue
+			return this.Number()
+		end
+		def Value
+			return this.Number()
+		end
 	  #=============#
 	 #   UPDATE    #
 	#=============#
@@ -878,80 +879,80 @@ class stzStringChar from stzString
 	#              error, as the constructor does
 	#   see        UpdateWith, Updated
 	#@ aka  Replace the char with the given one (mutating; the single update point).
-	def Update(pChar)
-		if CheckingParams() = 1
-			if isList(pChar) and Q(pChar).IsWithOrByOrUsingNamedParam()
-				pChar = pChar[2]
-			ok
-		ok
+	def Update(pxChar)
+		if StzIsTrue(CheckingParams())
+			if IsList(pxChar) and Q(pxChar).IsWithOrByOrUsingNamedParam()
+				pxChar = pxChar[2]
+			end
+		end
 
 		# The constructor knows every way of naming a char (one-char text,
 		# codepoint, U+XXXX, name) and refuses anything else, such as "ab"
-		if isString(pChar) or isNumber(pChar)
-			_oNewChar_ = new stzStringChar(pChar)
-			@oString = _oNewChar_.String()
+		if IsString(pxChar) or IsNumber(pxChar)
+			oNewChar = new stzStringChar(pxChar)
+			@oString = oNewChar.String()
 		else
 			StzRaise("Can't update the char! pChar must be a char, as text or as a codepoint.")
-		ok
+		end
 
-		if KeepingHisto() = 1
-			This.AddHistoricValue(This.Content())
-		ok
-
+		if StzIsTrue(KeepingHisto())
+			this.AddHistoricValue(this.Content())
+		end
+	end
 		# Replaces the held char with the given one, in place, exactly as the plain form does.
 		#
 		#   pChar      the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
 		#   returns    nothing; the char changes
 		#   see        Update
 		#@ aka  Same as Update: replace the char (mutating).
-		def UpdateWith(pChar)
-			This.Update(pChar)
-
-			def UpdateWithQ(pChar)
-				return This.UpdateQ(pChar)
-
+		def UpdateWith(pxChar)
+			this.Update(pxChar)
+		end
+			def UpdateWithQ(pxChar)
+				return this.UpdateQ(pxChar)
+			end
 		# Replaces the held char with the given one, in place, exactly as the plain form does.
 		#
 		#   pChar      the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
 		#   returns    nothing; the char changes
 		#   see        Update
 		#@ aka  Same as Update: replace the char (mutating).
-		def UpdateBy(pChar)
-			This.Update(pChar)
-
-			def UpdateByQ(pChar)
-				return This.UpdateQ(pChar)
-
+		def UpdateBy(pxChar)
+			this.Update(pxChar)
+		end
+			def UpdateByQ(pxChar)
+				return this.UpdateQ(pxChar)
+			end
 		# Replaces the held char with the given one, in place, exactly as the plain form does.
 		#
 		#   pChar      the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
 		#   returns    nothing; the char changes
 		#   see        Update
 		#@ aka  Same as Update: replace the char (mutating).
-		def UpdateUsing(pChar)
-			This.Update(pChar)
-
-			def UpdateUsingQ(pChar)
-				return This.UpdateQ(pChar)
-
+		def UpdateUsing(pxChar)
+			this.Update(pxChar)
+		end
+			def UpdateUsingQ(pxChar)
+				return this.UpdateQ(pxChar)
+			end
 	# Returns the argument as it came, without converting it or checking it is a char; the object is unchanged.
 	#
 	#   pChar      the value to hand back
 	#   returns    the argument itself
 	#   see        Update
 	#@ aka  The value the char would be updated to (passive twin of Update).
-	def Updated(pChar)
-		return pChar
-
-		def UpdatedWith(pChar)
-			return This.Updated(pChar)
-
-		def UpdatedBy(pChar)
-			return This.Updated(pChar)
-
-		def UpdatedUsing(pChar)
-			return This.Updated(pChar)
-
+	def Updated(pxChar)
+		return pxChar
+	end
+		def UpdatedWith(pxChar)
+			return this.Updated(pxChar)
+		end
+		def UpdatedBy(pxChar)
+			return this.Updated(pxChar)
+		end
+		def UpdatedUsing(pxChar)
+			return this.Updated(pxChar)
+		end
 	  #========================================#
 	 #   UNICODE NAME & METADATA             #
 	#========================================#
@@ -962,62 +963,62 @@ class stzStringChar from stzString
 	#   note       a control char and a private-use char count as named: their name is a label such
 	#              as <control>
 	#   see        Name
-	def CanRetrieveName()
-		if ring_len(StzCharNameByUnicode(This.Unicode())) > 0
-			return 1
-		ok
-		return 0
-
+	def CanRetrieveName
+		if ring_len(StzCharNameByUnicode(this.Unicode())) > 0
+			return true
+		end
+		return false
+	end
 	# Returns the official Unicode name, such as LATIN SMALL LETTER A, and raises when the database has none.
 	#
 	#   returns    a string
 	#   note       a control char answers <control>; the first char of a range answers a range label
 	#              such as <Private Use, First>; an unassigned code such as U+0378 raises
 	#   see        NameIs, CanRetrieveName
-	def Name()
+	def Name
 		# Engine SQLite lookup — O(1) indexed query
-		_cResult_ = StzCharNameByUnicode(This.Unicode())
-		if _cResult_ = ""
-			StzRaise("Can't proceed! The name of this char (" + This.Content() + ") does not exist in the local unicode database.")
-		ok
-		return _cResult_
-
-		def UnicodeName()
-			return This.Name()
-
+		tResult = StzCharNameByUnicode(this.Unicode())
+		if tResult = ""
+			StzRaise("Can't proceed! The name of this char (" + this.Content() + ") does not exist in the local unicode database.")
+		end
+		return tResult
+	end
+		def UnicodeName
+			return this.Name()
+		end
 		# CharName / CharacterName -- word-order aliases used by
 		# narrative tests that read more naturally with `Char` in
 		# the verb (e.g. Q("✓").CharName() -> "CHECK MARK").
-		def CharName()
-			return This.Name()
-
-		def CharacterName()
-			return This.Name()
-
+		def CharName
+			return this.Name()
+		end
+		def CharacterName
+			return this.Name()
+		end
 	# TRUE if the char carries the given Unicode name; the comparison ignores case.
 	#
 	#   returns    TRUE or FALSE
 	#   note       NameIs("latin small letter a") is TRUE for a
 	#   see        Name
-	def NameIs(pcName)
-		if NOT isString(pcName)
+	def NameIs(pxName)
+		if not IsString(pxName)
 			return 0
-		ok
-		_cName_ = This.Name()
-		return BothStringsAreEqualCS(pcName, _cName_, 0)
-
+		end
+		tName = this.Name()
+		return BothStringsAreEqualCS(pxName, tName, 0)
+	end
 	# Returns the ASCII code of the char, 0 to 127, and raises a clear error for a char above 127.
 	#
 	#   returns    a number from 0 to 127
 	#   note       a non-ASCII char raises "Can't get ASCII code for this character!" and names its
 	#              U+ code; IsAscii tells beforehand, and Unicode answers for any char
 	#   see        IsAscii, Unicode
-	def AsciiCode()
-		if This.Unicode() > 127
-			StzRaise("Can't get ASCII code for this character! The character " + This.HexUnicode() + " is not an ASCII character. Provide an ASCII character, or ask Unicode for its code point.")
-		ok
-		return ascii(This.Content())
-
+	def AsciiCode
+		if this.Unicode() > 127
+			StzRaise("Can't get ASCII code for this character! The character " + this.HexUnicode() + " is not an ASCII character. Provide an ASCII character, or ask Unicode for its code point.")
+		end
+		return Ascii(this.Content())
+	end
 	  #=====================================#
 	 #   ORIENTATION & UNICODE DIRECTION   #
 	#=====================================#
@@ -1028,25 +1029,25 @@ class stzStringChar from stzString
 	#   note       judged by script block: a char of the Arabic range, even the shaddah or U+FEFF,
 	#              answers rtl where UnicodeDirection says nonspacingmark or boundaryneutral
 	#   see        UnicodeDirection, IsRightToLeft
-	def Orientation()
+	def Orientation
 		return @oString.Orientation()
-
+	end
 	# Returns the name of the char's Unicode bidi class, such as lefttoright, europeannumber or whitespace.
 	#
 	#   returns    a string
 	#   note       other names seen: righttoleft, righttoleftarabic, arabicnumber, otherneutrals,
 	#              nonspacingmark
 	#   see        UnicodeDirectionNumber, Orientation
-	def UnicodeDirection()
-		_aUnicodeDirectionsXT1_ = UnicodeDirectionsXT()
-		_nUnicodeDirectionsXT1Len_ = len(_aUnicodeDirectionsXT1_)
-		for _iLoopUnicodeDirectionsXT1_ = 1 to _nUnicodeDirectionsXT1Len_
-			_aLine_ = _aUnicodeDirectionsXT1_[_iLoopUnicodeDirectionsXT1_]
-			if _aLine_[1] = This.UnicodeDirectionNumber()
-				return _aLine_[3]
-			ok
-		next
-
+	def UnicodeDirection
+		xUnicodeDirectionsXT1 = UnicodeDirectionsXT()
+		nUnicodeDirectionsXT1Len = Len(xUnicodeDirectionsXT1)
+		for iLoopUnicodeDirectionsXT1 = 1 to nUnicodeDirectionsXT1Len
+			xLine = xUnicodeDirectionsXT1[iLoopUnicodeDirectionsXT1]
+			if xLine[1] = this.UnicodeDirectionNumber()
+				return xLine[3]
+			end
+		end
+	end
 	# Returns the bidi class as a number written as text, in Qt numbering: 0 left-to-right, 1 right-to-left, 2 European number, 9 whitespace.
 	#
 	#   returns    a string holding a number
@@ -1054,227 +1055,227 @@ class stzStringChar from stzString
 	#              7 paragraph, 8 section, 10 neutral, 13 Arabic letter, 17 nonspacing mark, 18
 	#              boundary neutral
 	#   see        UnicodeDirection
-	def UnicodeDirectionNumber()
+	def UnicodeDirectionNumber
 		# The engine reports utf8proc bidi classes; the public contract
 		# (and the archive) uses Qt's QChar::Direction numbering --
 		# translate (utf8proc 1..23 -> Qt): L->0, LRE->11, LRO->12,
 		# R->1, AL->13, RLE->14, RLO->15, PDF->16, EN->2, ES->3, ET->4,
 		# AN->5, CS->6, NSM->17, BN->18, B->7, S->8, WS->9, ON->10,
 		# LRI->19, RLI->20, FSI->21, PDI->22.
-		_nUdnB_ = _CharBidiClass(This.Unicode())
-		_aUdnMap_ = [ 0, 11, 12, 1, 13, 14, 15, 16, 2, 3, 4, 5, 6,
+		nUdnB = _CharBidiClass(this.Unicode())
+		vUdnMap = [ 0, 11, 12, 1, 13, 14, 15, 16, 2, 3, 4, 5, 6,
 		              17, 18, 7, 8, 9, 10, 19, 20, 21, 22 ]
-		if _nUdnB_ >= 1 and _nUdnB_ <= len(_aUdnMap_)
-			return "" + _aUdnMap_[_nUdnB_]
-		ok
-		return "" + _nUdnB_
-
+		if nUdnB >= 1 and nUdnB <= Len(vUdnMap)
+			return StzTextOf(vUdnMap[nUdnB])
+		end
+		return StzTextOf(nUdnB)
+	end
 	# TRUE if the char is one of the ASCII vowels a, e, i, o, u in either case; an accented vowel answers FALSE.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLetter
-	def IsVowel()
+	def IsVowel
 		# NOTE: do NOT call Vowels() here -- it resolves to the inherited
 		# stzString.Vowels() (vowels CONTAINED in the content), which
 		# returns [] for a single-char object, so IsVowel always answered
 		# FALSE. Test the codepoint directly (ASCII vowels, both cases).
-		return ring_find([ 65, 69, 73, 79, 85, 97, 101, 105, 111, 117 ], This.Unicode()) > 0
-
-		def IsAVowel()
-			return This.IsVowel()
-
+		return ring_find([ 65, 69, 73, 79, 85, 97, 101, 105, 111, 117 ], this.Unicode()) > 0
+	end
+		def IsAVowel
+			return this.IsVowel()
+		end
 	# TRUE if the bidi class is left-to-right, or a left-to-right embedding, override or isolate mark.
 	#
 	#   returns    TRUE or FALSE
 	#   note       a digit answers FALSE: its class is European number
 	#   see        IsRightToLeft, UnicodeDirection
-	def IsLeftToRight()
+	def IsLeftToRight
 		# L, LRE, LRO, LRI (Qt numbering)
-		return ring_find([ "0", "11", "12", "19" ], This.UnicodeDirectionNumber()) > 0
-
+		return ring_find([ "0", "11", "12", "19" ], this.UnicodeDirectionNumber()) > 0
+	end
 	# TRUE if the bidi class is right-to-left, as for Hebrew and Arabic letters, or the char is an RLE, RLO or RLI mark.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLeftToRight, UnicodeDirection
-	def IsRightToLeft()
+	def IsRightToLeft
 		# R, AL, RLE, RLO, RLI (Qt numbering)
-		return ring_find([ "1", "13", "14", "15", "20" ], This.UnicodeDirectionNumber()) > 0
-
+		return ring_find([ "1", "13", "14", "15", "20" ], this.UnicodeDirectionNumber()) > 0
+	end
 	# TRUE if the char is in the library's list of fraction chars, such as the vulgar half U+00BD or U+2153.
 	#
 	#   returns    TRUE or FALSE
 	#@ aka  TRUE if the char belongs to the Arabic Fraction Unicode range.
-	def IsArabicFraction()
-		return ring_find(ArabicFractionsUnicodes(), This.Unicode()) > 0
-
+	def IsArabicFraction
+		return ring_find(ArabicFractionsUnicodes(), this.Unicode()) > 0
+	end
 	# TRUE if the bidi class is European number, as for the ASCII digits and the Extended Arabic-Indic digits.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the Arabic-Indic digits U+0660 to 0669 are class Arabic number and answer FALSE
 	#   see        IsEuropean, IsEuropeanNumberSeparator, IsEuropeanNumberTerminator
-	def IsEuropeanNumber()
-		return This.UnicodeDirectionNumber() = "2"
-
-	def IsEuropeanDigit()
-		return This.IsEuropeanNumber()
-
+	def IsEuropeanNumber
+		return this.UnicodeDirectionNumber() = "2"
+	end
+	def IsEuropeanDigit
+		return this.IsEuropeanNumber()
+	end
 	# TRUE if the bidi class is European number separator, as for the plus sign and the hyphen-minus.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsEuropeanNumberTerminator, UnicodeDirection
-	def IsEuropeanNumberSeparator()
-		return This.UnicodeDirectionNumber() = "3"
-
-		def IsEuropeanNumberSeperator()
-			return This.IsEuropeanNumberSeparator()
-
+	def IsEuropeanNumberSeparator
+		return this.UnicodeDirectionNumber() = "3"
+	end
+		def IsEuropeanNumberSeperator
+			return this.IsEuropeanNumberSeparator()
+		end
 	# TRUE if the bidi class is European number terminator, as for the dollar and percent signs.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsEuropeanNumberSeparator, UnicodeDirection
-	def IsEuropeanNumberTerminator()
-		return This.UnicodeDirectionNumber() = "4"
-
+	def IsEuropeanNumberTerminator
+		return this.UnicodeDirectionNumber() = "4"
+	end
 	# TRUE if the char is one of the library's Indian digits: the Arabic-Indic digits U+0660 to 0669 and most Persian ones.
 	#
 	#   returns    TRUE or FALSE
 	#   note       Devanagari digits answer FALSE, and so do the Persian U+06F4 to 06F7
 	#   see        IsIndianNumber, IsDigit
-	def IsIndianDigit()
-		_aIndianDigits2_ = IndianDigits()
-		_nIndianDigits2Len_ = len(_aIndianDigits2_)
-		for _iLoopIndianDigits2_ = 1 to _nIndianDigits2Len_
-			_cDigit_ = _aIndianDigits2_[_iLoopIndianDigits2_]
-			if _cDigit_ = This.Content()
-				return 1
-			ok
+	def IsIndianDigit
+		xIndianDigits2 = IndianDigits()
+		nIndianDigits2Len = Len(xIndianDigits2)
+		for iLoopIndianDigits2 = 1 to nIndianDigits2Len
+			tDigit = xIndianDigits2[iLoopIndianDigits2]
+			if tDigit = this.Content()
+				return true
+			end
 		end
-		return 0
-
+		return false
+	end
 	# TRUE if the bidi class is common number separator, as for the comma, the full stop and the fraction slash.
 	#
 	#   returns    TRUE or FALSE
 	#   see        UnicodeDirection
-	def IsCommonNumberSeparator()
-		return This.UnicodeDirectionNumber() = "6"
-
-		def IsCommonNumberSeperator()
-			return This.IsCommonNumberSeparator()
-
+	def IsCommonNumberSeparator
+		return this.UnicodeDirectionNumber() = "6"
+	end
+		def IsCommonNumberSeperator
+			return this.IsCommonNumberSeparator()
+		end
 	# TRUE if the bidi class is paragraph separator, as for the newline and U+2029.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLineSeparator, UnicodeDirection
-	def IsParagraphSeparator()
-		return This.UnicodeDirectionNumber() = "7"
-
-		def IsParagraphSeperator()
-			return This.IsParagraphSeparator()
-
+	def IsParagraphSeparator
+		return this.UnicodeDirectionNumber() = "7"
+	end
+		def IsParagraphSeperator
+			return this.IsParagraphSeparator()
+		end
 	# TRUE if the bidi class is segment separator, which is the tab char.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsParagraphSeparator, UnicodeDirection
-	def IsSectionSeparator()
-		return This.UnicodeDirectionNumber() = "8"
-
-		def IsSectionSeperator()
-			return This.IsSectionSeparator()
-
+	def IsSectionSeparator
+		return this.UnicodeDirectionNumber() = "8"
+	end
+		def IsSectionSeperator
+			return this.IsSectionSeparator()
+		end
 	# TRUE if the bidi class is whitespace, as for the plain space and U+2028; a tab, a newline and a no-break space answer FALSE.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsSpace, UnicodeDirection
-	def IsWhitespace()
-		return This.UnicodeDirectionNumber() = "9"
-
+	def IsWhitespace
+		return this.UnicodeDirectionNumber() = "9"
+	end
 	# TRUE if the bidi class is other neutral, as for parentheses, or if the char is a digit.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the digit clause makes 7 answer TRUE although its class is European number
 	#   see        UnicodeDirection
-	def IsOrientationNeutral()
-		if This.UnicodeDirectionNumber() = "10" or This.IsANumber()
-			return 1
+	def IsOrientationNeutral
+		if this.UnicodeDirectionNumber() = "10" or StzIsTrue(this.IsANumber())
+			return true
 		else
-			return 0
-		ok
-
-		def IsNeutral()
-			return This.IsOrientationNeutral()
-
+			return false
+		end
+	end
+		def IsNeutral
+			return this.IsOrientationNeutral()
+		end
 	# TRUE if the char is the left-to-right embedding mark, U+202A.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLeftToRightOverride, IsPopDirectionalFormat
-	def IsLeftToRightEmbedding()
-		return This.UnicodeDirectionNumber() = "11"
-
+	def IsLeftToRightEmbedding
+		return this.UnicodeDirectionNumber() = "11"
+	end
 	# TRUE if the char is the left-to-right override mark, U+202D.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLeftToRightEmbedding, IsPopDirectionalFormat
-	def IsLeftToRightOverride()
-		return This.UnicodeDirectionNumber() = "12"
-
+	def IsLeftToRightOverride
+		return this.UnicodeDirectionNumber() = "12"
+	end
 	# TRUE if the char is the left-to-right isolate mark, U+2066.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the first strong isolate U+2068 and the pop directional isolate U+2069 answer FALSE
 	#   see        IsRightToLeftIsolate, IsLeftToRight
-	def IsLeftToRightIsolate()
-		return This.UnicodeDirectionNumber() = "19"
-
+	def IsLeftToRightIsolate
+		return this.UnicodeDirectionNumber() = "19"
+	end
 	# TRUE if the char is the right-to-left isolate mark, U+2067.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the first strong isolate U+2068 and the pop directional isolate U+2069 answer FALSE
 	#   see        IsLeftToRightIsolate, IsRightToLeft
-	def IsRightToLeftIsolate()
-		return This.UnicodeDirectionNumber() = "20"
-
+	def IsRightToLeftIsolate
+		return this.UnicodeDirectionNumber() = "20"
+	end
 	# TRUE if the bidi class is right-to-left Arabic, as for Arabic letters and Arabic presentation forms.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsRightToLeft, UnicodeDirection
-	def IsRightToLeftArabic()
-		return This.UnicodeDirectionNumber() = "13"
-
+	def IsRightToLeftArabic
+		return this.UnicodeDirectionNumber() = "13"
+	end
 	# TRUE if the char is the right-to-left embedding mark, U+202B.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsRightToLeftOverride, IsPopDirectionalFormat
-	def IsRightToLeftEmbedding()
-		return This.UnicodeDirectionNumber() = "14"
-
+	def IsRightToLeftEmbedding
+		return this.UnicodeDirectionNumber() = "14"
+	end
 	# TRUE if the char is the right-to-left override mark, U+202E.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsRightToLeftEmbedding, IsPopDirectionalFormat
-	def IsRightToLeftOverride()
-		return This.UnicodeDirectionNumber() = "15"
-
+	def IsRightToLeftOverride
+		return this.UnicodeDirectionNumber() = "15"
+	end
 	# TRUE if the char is the pop directional formatting mark, U+202C, which ends an embedding or override.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLeftToRightEmbedding, IsRightToLeftEmbedding
-	def IsPopDirectionalFormat()
-		return This.UnicodeDirectionNumber() = "16"
-
+	def IsPopDirectionalFormat
+		return this.UnicodeDirectionNumber() = "16"
+	end
 	# TRUE if the bidi class is nonspacing mark, as for combining accents and the Arabic shaddah.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsMark, UnicodeDirection
-	def IsNonSpacingMark()
-		return This.UnicodeDirectionNumber() = "17"
-
+	def IsNonSpacingMark
+		return this.UnicodeDirectionNumber() = "17"
+	end
 	# TRUE if the bidi class is boundary neutral, as for control chars, the soft hyphen and U+FEFF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        UnicodeDirection
-	def IsBoundaryNeutral()
-		return This.UnicodeDirectionNumber() = "18"
-
+	def IsBoundaryNeutral
+		return this.UnicodeDirectionNumber() = "18"
+	end
 	  #======================#
 	 #   UNICODE CATEGORY   #
 	#======================#
@@ -1284,41 +1285,41 @@ class stzStringChar from stzString
 	#   returns    a number
 	#   see        UnicodeCategory
 	#@ aka  The numeric Unicode general-category code of the char.
-	def UnicodeCategoryNumber()
-		return _CharCategoryNumber(This.Unicode())
-
+	def UnicodeCategoryNumber
+		return _CharCategoryNumber(this.Unicode())
+	end
 	# Returns the name of the Unicode general category, such as letter_lowercase, number_decimaldigit or punctuation_dash.
 	#
 	#   returns    a string
 	#   see        UnicodeCategoryNumber
 	#@ aka  The Unicode general category of the char.
-	def UnicodeCategory()
-		_n_ = This.UnicodeCategoryNumber()
-		return UnicodeCategoriesXT()[ ""+_n_ ]
-
-		def CharType()
-			return This.UnicodeCategory()
-
-			def CharTypeQ()
-				return new stzString( This.CharType() )
-
-		def UnicodeType()
-			return This.UnicodeCategory()
-
+	def UnicodeCategory
+		xN = this.UnicodeCategoryNumber()
+		return UnicodeCategoriesXT()[ StzTextOf(xN) ]
+	end
+		def CharType
+			return this.UnicodeCategory()
+		end
+			def CharTypeQ
+				return new stzString( this.CharType() )
+			end
+		def UnicodeType
+			return this.UnicodeCategory()
+		end
 			# Returns the category name wrapped in a stzString object, so that calls can chain.
 			#
 			#   returns    a stzString object
 			#   see        UnicodeCategory
 			#@ aka  The Unicode category name, wrapped as a stzString.
-			def TypeUnicodeQ()
-				return new stzString( This.UnicodeType() )
-
-		def Category()
-			return This.UnicodeCategory()
-
-			def CategoryQ()
-				return new stzString( This.Category() )
-
+			def TypeUnicodeQ
+				return new stzString( this.UnicodeType() )
+			end
+		def Category
+			return this.UnicodeCategory()
+		end
+			def CategoryQ
+				return new stzString( this.Category() )
+			end
 	  #==============================#
 	 #   CHARACTER CLASSIFICATION   #
 	#==============================#
@@ -1328,54 +1329,54 @@ class stzStringChar from stzString
 	#   returns    TRUE or FALSE
 	#   see        IsLetter
 	#@ aka  TRUE if the char is the Arabic shaddah (U+0651).
-	def IsArabicShaddah()
+	def IsArabicShaddah
 		# U+0651 ARABIC SHADDA -- treated as a letter in Softanza.
-		return This.Unicode() = 1617
-
+		return this.Unicode() = 1617
+	end
 	# TRUE if the engine counts the char as a letter, or if it is the Arabic shaddah, which the library treats as a letter.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsNotLetter, IsLetterOrNumber
 	#@ aka  TRUE if the char is a letter (Unicode-aware).
-	def IsLetter()
+	def IsLetter
 		# Use engine for the primary check
-		_nUnicode_ = This.Unicode()
-		if StzEngineCharIsLetter(_nUnicode_) = 1
-			return 1
-		ok
+		nUnicode = this.Unicode()
+		if StzEngineCharIsLetter(nUnicode) = 1
+			return true
+		end
 		# Fallback: Arabic shaddah is considered a letter in Softanza
-		if This.IsArabicShaddah()
-			return 1
-		ok
-		return 0
-
-		def IsALetter()
-			return This.IsLetter()
-
+		if this.IsArabicShaddah()
+			return true
+		end
+		return false
+	end
+		def IsALetter
+			return this.IsLetter()
+		end
 	# TRUE if the char is not a letter, so for digits, spaces, punctuation and accents; the shaddah answers FALSE.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLetter
 	#@ aka  TRUE if the char is NOT a letter.
-	def IsNotLetter()
-		return NOT This.IsLetter()
-
-		def IsNotALetter()
-			return This.IsNotLetter()
-
+	def IsNotLetter
+		return not StzIsTrue(this.IsLetter())
+	end
+		def IsNotALetter
+			return this.IsNotLetter()
+		end
 	# TRUE if the char is a letter, a Unicode space, or equal to the given char.
 	#
 	#   c          the extra char that also qualifies
 	#   returns    TRUE or FALSE
 	#   see        IsLetterOrSpace, IsLetterOrSpaceOrThisChar
 	#@ aka  TRUE if the char is a letter, a space, or the given char.
-	def IsLetterOrSpaceOrChar(c)
-		if This.IsLetter() or This.IsSpace() or This.Content() = c
-			return 1
+	def IsLetterOrSpaceOrChar(pxC)
+		if StzIsTrue(this.IsLetter()) or this.IsSpace() or this.Content() = pxC
+			return true
 		else
-			return 0
-		ok
-
+			return false
+		end
+	end
 	# TRUE if the char equals the given char once both are uppercased, so the test ignores case.
 	#
 	#   c          the char to compare with
@@ -1383,61 +1384,61 @@ class stzStringChar from stzString
 	#   note       any char works, not only letters
 	#   see        IsLetter
 	#@ aka  TRUE if the char is the given letter, case-insensitively.
-	def IsTheLetter(c)
-		return This.Uppercased() = StzCharQ(c).Uppercased()
-
+	def IsTheLetter(pxC)
+		return this.Uppercased() = StzCharQ(pxC).Uppercased()
+	end
 	# TRUE if the char is a letter or a digit char, in any script, or a circled digit.
 	#
 	#   returns    TRUE or FALSE
 	#   note       a Roman numeral answers FALSE
 	#   see        IsLetter, IsANumber
 	#@ aka  TRUE if the char is a letter or a number char.
-	def IsLetterOrNumber()
-		if This.IsLetter() or This.IsANumber()
-			return 1
+	def IsLetterOrNumber
+		if StzIsTrue(this.IsLetter()) or StzIsTrue(this.IsANumber())
+			return true
 		else
-			return 0
-		ok
-
-		def IsNumberOrLetter()
-			return This.IsLetterOrNumber()
-
-		def IsALetterOrNumber()
-			return This.IsLetterOrNumber()
-
-		def IsANumberOrLetter()
-			return This.IsLetterOrNumber()
-
+			return false
+		end
+	end
+		def IsNumberOrLetter
+			return this.IsLetterOrNumber()
+		end
+		def IsALetterOrNumber
+			return this.IsLetterOrNumber()
+		end
+		def IsANumberOrLetter
+			return this.IsLetterOrNumber()
+		end
 	# TRUE if the char is a letter or a Unicode space, a newline included.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLetter, IsSpace
 	#@ aka  TRUE if the char is a letter or a space.
-	def IsLetterOrSpace()
-		if This.IsLetter() or This.IsSpace()
-			return 1
+	def IsLetterOrSpace
+		if StzIsTrue(this.IsLetter()) or this.IsSpace()
+			return true
 		else
-			return 0
-		ok
-
-		def IsSpaceOrLetter()
-			return This.IsLetterOrSpace()
-
+			return false
+		end
+	end
+		def IsSpaceOrLetter
+			return this.IsLetterOrSpace()
+		end
 	# TRUE if the char is a letter, a Unicode space, or equal to the given char.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLetterOrSpace, IsLetterOrSpaceOrChar
 	#@ aka  TRUE if the char is a letter, a space, or the given char.
-	def IsLetterOrSpaceOrThisChar(pcChar)
-		if This.IsLetter() or This.IsSpace() or This.Content() = pcChar
-			return 1
+	def IsLetterOrSpaceOrThisChar(ptChar)
+		if StzIsTrue(this.IsLetter()) or this.IsSpace() or this.Content() = ptChar
+			return true
 		else
-			return 0
-		ok
-
-		def IsSpaceOrLetterOrThisChar(pcChar)
-			return This.IsLetterOrSpaceOrThisChar(pcChar)
-
+			return false
+		end
+	end
+		def IsSpaceOrLetterOrThisChar(pxChar)
+			return this.IsLetterOrSpaceOrThisChar(pxChar)
+		end
 	# TRUE if the bidi class is European number, European separator or European terminator.
 	#
 	#   returns    TRUE or FALSE
@@ -1445,272 +1446,272 @@ class stzStringChar from stzString
 	#              TRUE; the comma and the full stop are common separators and answer FALSE
 	#   see        IsEuropeanNumber, IsEuropeanNumberSeparator, IsEuropeanNumberTerminator
 	#@ aka  TRUE if the char is a European number, separator or terminator (bidi classes).
-	def IsEuropean()
-		if This.IsEuropeanNumber() or This.IsEuropeanNumberSeparator() or
-		   This.IsEuropeanNumberTerminator()
-			return 1
+	def IsEuropean
+		if this.IsEuropeanNumber() or this.IsEuropeanNumberSeparator() or
+		   this.IsEuropeanNumberTerminator()
+			return true
 		else
-			return 0
-		ok
-
+			return false
+		end
+	end
 	# TRUE if the engine counts the char as a space: the plain space, a tab, a newline or the no-break space.
 	#
 	#   returns    TRUE or FALSE
 	#   note       U+2028 and U+2029 answer FALSE
 	#   see        IsWhitespace, IsSeparator
 	#@ aka  TRUE if the char is a space char (Unicode-aware).
-	def IsSpace()
-		return _CharIsSpace(This.Unicode())
-
+	def IsSpace
+		return _CharIsSpace(this.Unicode())
+	end
 	# TRUE if the char is in a Unicode number category (digit, letter number such as a Roman numeral, other number).
 	#
 	#   returns    TRUE or FALSE
 	#   note       the library's Mandarin and Indian numerals also answer TRUE
 	#   see        IsANumber, IsDigit
 	#@ aka  TRUE if the char is a Unicode number char (category N).
-	def IsUnicodeNumber()
+	def IsUnicodeNumber
 		# 9, 10 and 11 are Nd, Nl and No in the engine's (utf8proc) numbering
-		_nCat_ = _CharCategoryNumber(This.Unicode())
-		if _nCat_ = 9 or _nCat_ = 10 or _nCat_ = 11 or
-		   This.IsRomanNumber() or
-		   This.IsMandarinNumber() or
-		   This.IsIndianNumber()
-			return 1
+		nCat = _CharCategoryNumber(this.Unicode())
+		if nCat = 9 or nCat = 10 or nCat = 11 or
+		   this.IsRomanNumber() or
+		   this.IsMandarinNumber() or
+		   this.IsIndianNumber()
+			return true
 		else
-			return 0
-		ok
-
+			return false
+		end
+	end
 	# TRUE if the char is neither a decimal digit nor a circled digit.
 	#
 	#   returns    TRUE or FALSE
 	#   note       a Roman numeral answers TRUE
 	#   see        IsANumber
 	#@ aka  TRUE if the char is NOT a number char.
-	def IsNotNumber()
-		return NOT This.IsANumber()
-
+	def IsNotNumber
+		return not StzIsTrue(this.IsANumber())
+	end
 	# TRUE if the engine counts the char as a decimal digit, in any script: 7, the Arabic-Indic three, the Devanagari one.
 	#
 	#   returns    TRUE or FALSE
 	#   note       a circled digit answers FALSE
 	#   see        IsANumber, Number
 	#@ aka  TRUE if the char is a digit.
-	def IsDigit()
+	def IsDigit
 		# Use engine call
-		return StzEngineCharIsDigit(This.Unicode()) = 1
-
+		return StzEngineCharIsDigit(this.Unicode()) = 1
+	end
 		# IsADigit alias -- a char's digit test IS the engine-backed IsDigit above.
 		# Without this, IsADigit fell through to the string-level inherited form
 		# (FALSE for a single-char stzChar). Surfaced once QQ("3") correctly
 		# resolves to a stzChar rather than being coerced to a stzNumber.
-		def IsADigit()
-			return This.IsDigit()
-
+		def IsADigit
+			return this.IsDigit()
+		end
 	# TRUE if the char is one of the Arabic digits 0 to 9, U+0030 to U+0039.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the Arabic-Indic digits answer FALSE here; IsIndianNumber covers them
 	#   see        IsDigit, IsIndianNumber
 	#@ aka  TRUE if the char is an Arabic digit.
-	def IsArabicNumber()
+	def IsArabicNumber
 		# The Arabic digits are 0 to 9, U+0030 to U+0039; the Arabic-Indic
 		# digits are Indian numbers here (IsIndianNumber)
-		_nUni_ = This.Unicode()
-		if _nUni_ >= 48 and _nUni_ <= 57
-			return 1
-		ok
-		return 0
-
+		nUni = this.Unicode()
+		if nUni >= 48 and nUni <= 57
+			return true
+		end
+		return false
+	end
 	# TRUE if the char is a decimal digit in any script or a circled digit.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsDigit, IsCircledDigit
 	#@ aka  TRUE if the char is a digit or a circled digit.
-	def IsANumber()
-		return This.IsDigit() or This.IsCircledDigit()
-
+	def IsANumber
+		return this.IsDigit() or this.IsCircledDigit()
+	end
 	# TRUE if the char is in the library's list of Indian digits, the Arabic-Indic and most Persian digits.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsIndianDigit
 	#@ aka  TRUE if the char is an Indian numeral.
-	def IsIndianNumber()
-		return ring_find(IndianNumbers(), This.Content()) > 0
-
+	def IsIndianNumber
+		return ring_find(IndianNumbers(), this.Content()) > 0
+	end
 	# TRUE if the char is a Roman numeral char, such as U+2160 or U+2171, from the library's list.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsMandarinNumber
 	#@ aka  TRUE if the char is a Roman numeral.
-	def IsRomanNumber()
-		return ring_find(RomanNumbers(), This.Content()) > 0
-
+	def IsRomanNumber
+		return ring_find(RomanNumbers(), this.Content()) > 0
+	end
 	# TRUE if the char is a Mandarin numeral from the library's list: 〇, 一 to 十, 百, 千 or 万.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsRomanNumber
 	#@ aka  TRUE if the char is a Mandarin numeral.
-	def IsMandarinNumber()
-		return ring_find( MandarinNumbers(), This.Content() ) > 0
-
+	def IsMandarinNumber
+		return ring_find( MandarinNumbers(), this.Content() ) > 0
+	end
 	# TRUE if the codepoint is below 128, control chars included.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsAsciiLetter, AsciiCode
 	#@ aka  TRUE if the char is ASCII (codepoint below 128).
-	def IsAscii()
+	def IsAscii
 		# The code point decides, as in AsciiCode(). This asked ascii() to raise
 		# on a multi-byte char; rnxc's ascii() answers the first byte instead, so
 		# every accented letter read as ASCII (2026-11-06).
-		if This.Unicode() > 127
-			return 0
-		ok
-		return 1
-
+		if this.Unicode() > 127
+			return false
+		end
+		return true
+	end
 	# TRUE if the char is an unaccented ASCII letter, A to Z or a to z.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsAscii, IsLetter
 	#@ aka  TRUE if the char is an ASCII letter (A-Z or a-z).
-	def IsAsciiLetter()
-		return This.IsAscii() AND This.IsLetter()
-
+	def IsAsciiLetter
+		return this.IsAscii() and StzIsTrue(this.IsLetter())
+	end
 	# TRUE if the engine counts the char as punctuation, such as ( ) - or !.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the dollar sign and the infinity sign are symbols and answer FALSE
 	#   see        IsSymbol, IsGeneralPunctuation
 	#@ aka  TRUE if the char is a punctuation char.
-	def IsPunctuation()
-		return StzEngineUnicodeIsPunctuation(This.Unicode())
-
-		def IsPunct()
-			return This.IsPunctuation()
-
+	def IsPunctuation
+		return StzEngineUnicodeIsPunctuation(this.Unicode())
+	end
+		def IsPunct
+			return this.IsPunctuation()
+		end
 	# TRUE if the char lies in the Unicode General Punctuation block, U+2000 to U+206F.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the comma and the exclamation mark are not in this block
 	#   see        IsSupplementalPunctuation, IsPunctuation
 	#@ aka  TRUE if the char belongs to the General Punctuation Unicode block.
-	def IsGeneralPunctuation()
-		return StzFindFirst(This.Unicode(), GeneralPunctuationUnicodes()) > 0
-
+	def IsGeneralPunctuation
+		return StzFindFirst(this.Unicode(), GeneralPunctuationUnicodes()) > 0
+	end
 	# TRUE if the char lies in the library's Supplemental Punctuation range, U+2DF6 to U+2E7F.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsGeneralPunctuation
 	#@ aka  TRUE if the char belongs to the Supplemental Punctuation Unicode block.
-	def IsSupplementalPunctuation()
-		return StzFindFirst(This.Unicode(), SupplementalPunctuationUnicodes()) > 0
-
+	def IsSupplementalPunctuation
+		return StzFindFirst(this.Unicode(), SupplementalPunctuationUnicodes()) > 0
+	end
 	# TRUE if the engine counts the char as a symbol, such as $, the infinity sign or an emoji.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsPunctuation
 	#@ aka  TRUE if the char is a symbol char (Unicode category S).
-	def IsSymbol()
-		return StzEngineUnicodeIsSymbol(This.Unicode())
-
+	def IsSymbol
+		return StzEngineUnicodeIsSymbol(this.Unicode())
+	end
 	# TRUE if the codepoint is a Unicode noncharacter: U+FDD0 to U+FDEF, or a codepoint ending in FFFE or FFFF.
 	#
 	#   returns    TRUE or FALSE
 	#@ aka  TRUE if the codepoint is a Unicode noncharacter.
-	def IsNonChar()
-		_nU_ = This.Unicode()
-		if _nU_ >= 0xFDD0 and _nU_ <= 0xFDEF
-			return 1
-		ok
-		_nLow_ = _nU_ & 0xFFFF
-		if _nLow_ = 0xFFFE or _nLow_ = 0xFFFF
-			return 1
-		ok
-		return 0
-
+	def IsNonChar
+		nU = this.Unicode()
+		if nU >= 64976 and nU <= 65007
+			return true
+		end
+		nLow = nU & 65535
+		if nLow = 65534 or nLow = 65535
+			return true
+		end
+		return false
+	end
 	# TRUE if the engine counts the char as a combining mark, such as an accent or the Arabic shaddah.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsNonSpacingMark
 	#@ aka  TRUE if the char is a combining mark (Unicode category M).
-	def IsMark()
-		return StzEngineUnicodeIsMark(This.Unicode())
-
+	def IsMark
+		return StzEngineUnicodeIsMark(this.Unicode())
+	end
 	# TRUE if the engine counts the char as a space: the plain space, a tab, a newline or the no-break space.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsSpace, IsWordSeparator
 	#@ aka  TRUE if the char is a separator (Unicode space class).
-	def IsSeparator()
-		return StzEngineUnicodeIsSpace(This.Unicode())
-
-		def IsSeperator()
-			return This.IsSeparator()
-
+	def IsSeparator
+		return StzEngineUnicodeIsSpace(this.Unicode())
+	end
+		def IsSeperator
+			return this.IsSeparator()
+		end
 	# TRUE if the char appears in the given list of chars.
 	#
 	#   pacChars   the list of chars to look in
 	#   returns    TRUE or FALSE
 	#   see        IsTheLetter
 	#@ aka  TRUE if the char is one of the given chars.
-	def IsOneOfThese(pacChars)
-		if CheckingParams()
-			if NOT (isList(pacChars) and @IsListOfChars(pacChars))
+	def IsOneOfThese(pxChars)
+		if StzIsTrue(CheckingParams())
+			if not (IsList(pxChars) and StzIsTrue(@IsListOfChars(pxChars)))
 				StzRaise("Incorrect param type! pacChars must be a list of chars.")
-			ok
-		ok
+			end
+		end
 
-		if StzFindFirst(This.Char(), pacChars) > 0
-			return 1
+		if StzFindFirst(this.Char(), pxChars) > 0
+			return true
 		else
-			return 0
-		ok
-
+			return false
+		end
+	end
 	# TRUE if the char is in the library's word separators: space . , ; : ! ? the Arabic comma and question mark, the apostrophes and the em dash.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsSentenceSeparator
 	#@ aka  TRUE if the char separates words (per the Softanza separators list).
-	def IsWordSeparator()
-		if StzFindFirst(This.Char(), WordSeparators()) > 0
-			return 1
+	def IsWordSeparator
+		if StzFindFirst(this.Char(), WordSeparators()) > 0
+			return true
 		else
-			return 0
-		ok
-
+			return false
+		end
+	end
 	# TRUE if the char is in the library's sentence separators: the full stop, ! , ? and the Arabic question mark.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsWordSeparator
 	#@ aka  TRUE if the char separates sentences (per the Softanza separators list).
-	def IsSentenceSeparator()
-		if StzFindFirst(This.Char(), SentenceSeparators()) > 0
-			return 1
+	def IsSentenceSeparator
+		if StzFindFirst(this.Char(), SentenceSeparators()) > 0
+			return true
 		else
-			return 0
-		ok
-
-		def IsSentenceSeperator()
-			return This.IsSentenceSeparator()
-
+			return false
+		end
+	end
+		def IsSentenceSeperator
+			return this.IsSentenceSeparator()
+		end
 	# TRUE if the char is the newline, char 10, and nothing else; U+2028 answers FALSE.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsParagraphSeparator
 	#@ aka  TRUE if the char is the newline char.
-	def IsLineSeparator()
-		return This.Content() = ring_char(10)
-
-		def IsLineSeperator()
-			return This.IsLineSeparator()
-
+	def IsLineSeparator
+		return this.Content() = ring_char(10)
+	end
+		def IsLineSeperator
+			return this.IsLineSeparator()
+		end
 	# TRUE if the char is in the library's non-letter word chars: _ - * / \ + and the digits 0 to 9.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsWordSeparator
 	#@ aka  TRUE if the char is one of the non-letter chars allowed inside words (hyphen, apostrophe, ...).
-	def IsWordNonLetterChar()
-		return StzFindFirst(This.Content(), WordNonLetterChars()) > 0
-
+	def IsWordNonLetterChar
+		return StzFindFirst(this.Content(), WordNonLetterChars()) > 0
+	end
 	  #==================#
 	 #   MIRRORED CHAR  #
 	#==================#
@@ -1720,18 +1721,18 @@ class stzStringChar from stzString
 	#   returns    TRUE or FALSE
 	#   see        UnicodeOfMirrored
 	#@ aka  TRUE if the char has a mirrored counterpart (like the parentheses).
-	def IsMirrored()
-		_nMirror_ = _CharMirrored(This.Unicode())
-		return _nMirror_ != This.Unicode()
-
+	def IsMirrored
+		nMirror = _CharMirrored(this.Unicode())
+		return nMirror != this.Unicode()
+	end
 	# Returns the codepoint of the char's mirror partner, 41 for ( and 62 for <, or the char's own codepoint if it has none.
 	#
 	#   returns    a number
 	#   see        IsMirrored, Mirrored
 	#@ aka  The codepoint of the char's mirrored counterpart.
-	def UnicodeOfMirrored()
-		return _CharMirrored(This.Unicode())
-
+	def UnicodeOfMirrored
+		return _CharMirrored(this.Unicode())
+	end
 	# Returns the mirror partner of the char as a char, such as ) for (, or the char itself when it has none.
 	#
 	#   returns    a string of one char
@@ -1740,11 +1741,11 @@ class stzStringChar from stzString
 	#              not the partner, so a mirrored char outside the table answers itself
 	#   see        IsMirrored, UnicodeOfMirrored
 	#@ aka  The mirrored counterpart of the char.
-	def Mirrored()
-		_nMirrorUnicode_ = _CharMirrored(This.Unicode())
-		_cChar_ = StzUnicodeToChar(_nMirrorUnicode_)
-		return _cChar_
-
+	def Mirrored
+		nMirrorUnicode = _CharMirrored(this.Unicode())
+		tChar = StzUnicodeToChar(nMirrorUnicode)
+		return tChar
+	end
 	  #=========================#
 	 #   LATIN CHAR VARIANTS  #
 	#=========================#
@@ -1754,86 +1755,86 @@ class stzStringChar from stzString
 	#   returns    TRUE or FALSE
 	#   see        IsLatinLetter, IsLatinScript
 	#@ aka  TRUE if the char is a Latin char (engine check).
-	def IsLatin()
-		return StzEngineUnicodeIsLatin(This.Unicode())
-
+	def IsLatin
+		return StzEngineUnicodeIsLatin(this.Unicode())
+	end
 	# TRUE if the char is a letter of the Latin script, accented letters included.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLatin, IsAsciiLetter
 	#@ aka  TRUE if the char is a Latin letter.
-	def IsLatinLetter()
-		_nCp_ = This.Unicode()
-		return StzEngineUnicodeIsLetter(_nCp_) AND StzEngineUnicodeIsLatin(_nCp_)
-
+	def IsLatinLetter
+		nCp = this.Unicode()
+		return StzEngineUnicodeIsLetter(nCp) and StzEngineUnicodeIsLatin(nCp)
+	end
 	# TRUE if the char lies in the Basic Latin block, U+0000 to U+007F.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLatin1Supplement
 	#@ aka  TRUE if the char belongs to the Basic Latin Unicode range.
-	def IsBasicLatin()
-		_nUni_ = This.Unicode()
-		if _nUni_ >= 0 and _nUni_ <= 127
-			return 1
-		ok
-		return 0
-
+	def IsBasicLatin
+		nUni = this.Unicode()
+		if nUni >= 0 and nUni <= 127
+			return true
+		end
+		return false
+	end
 	# TRUE if the char lies in the Latin-1 Supplement block, U+0080 to U+00FF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLatinExtendedA
 	#@ aka  TRUE if the char belongs to the Latin1 Supplement Unicode range.
-	def IsLatin1Supplement()
-		return ring_find($viLatin1SupplementUnicodes, This.Unicode()) > 0
-
+	def IsLatin1Supplement
+		return ring_find($viLatin1SupplementUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Latin Extended-A block, U+0100 to U+017F.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLatinExtendedB
 	#@ aka  TRUE if the char belongs to the Latin Extended A Unicode range.
-	def IsLatinExtendedA()
-		return ring_find($viLatinExtendedAUnicodes, This.Unicode()) > 0
-
+	def IsLatinExtendedA
+		return ring_find($viLatinExtendedAUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Latin Extended-B block, U+0180 to U+024F.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLatinExtendedA
 	#@ aka  TRUE if the char belongs to the Latin Extended B Unicode range.
-	def IsLatinExtendedB()
-		return ring_find($viLatinExtendedBUnicodes, This.Unicode()) > 0
-
+	def IsLatinExtendedB
+		return ring_find($viLatinExtendedBUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Latin Extended Additional block, U+1E00 to U+1EFF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLatinExtendedA
 	#@ aka  TRUE if the char belongs to the Latin Extended Additional Unicode range.
-	def IsLatinExtendedAdditional()
-		return ring_find($viLatinExtendedAdditionalUnicodes, This.Unicode()) > 0
-
+	def IsLatinExtendedAdditional
+		return ring_find($viLatinExtendedAdditionalUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Latin Extended-C block, U+2C60 to U+2C7F.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLatinExtendedA
 	#@ aka  TRUE if the char belongs to the Latin Extended C Unicode range.
-	def IsLatinExtendedC()
-		return ring_find($viLatinExtendedCUnicodes, This.Unicode()) > 0
-
+	def IsLatinExtendedC
+		return ring_find($viLatinExtendedCUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Latin Extended-D block, U+A720 to U+A7FF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLatinExtendedA
 	#@ aka  TRUE if the char belongs to the Latin Extended D Unicode range.
-	def IsLatinExtendedD()
-		return ring_find($viLatinExtendedDUnicodes, This.Unicode()) > 0
-
+	def IsLatinExtendedD
+		return ring_find($viLatinExtendedDUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Latin Extended-E block, U+AB30 to U+AB6F.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLatinExtendedA
 	#@ aka  TRUE if the char belongs to the Latin Extended E Unicode range.
-	def IsLatinExtendedE()
-		return ring_find($viLatinExtendedEUnicodes, This.Unicode()) > 0
-
+	def IsLatinExtendedE
+		return ring_find($viLatinExtendedEUnicodes, this.Unicode()) > 0
+	end
 	  #=========================#
 	 #   ARABIC CHAR VARIANTS  #
 	#=========================#
@@ -1845,102 +1846,102 @@ class stzStringChar from stzString
 	#              is in the Inherited script
 	#   see        IsArabicLetter, IsArabicScript
 	#@ aka  TRUE if the char is an Arabic char (engine check).
-	def IsArabic()
-		return StzEngineUnicodeIsArabic(This.Unicode())
-
+	def IsArabic
+		return StzEngineUnicodeIsArabic(this.Unicode())
+	end
 	# TRUE if the char is a letter and the engine counts it as Arabic.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsArabic
 	#@ aka  TRUE if the char is an Arabic letter.
-	def IsArabicLetter()
-		_nCp_ = This.Unicode()
-		return StzEngineUnicodeIsLetter(_nCp_) AND StzEngineUnicodeIsArabic(_nCp_)
-
+	def IsArabicLetter
+		nCp = this.Unicode()
+		return StzEngineUnicodeIsLetter(nCp) and StzEngineUnicodeIsArabic(nCp)
+	end
 	# TRUE if the char lies in the main Arabic block, U+0600 to U+06FF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsArabicSupplement
 	#@ aka  TRUE if the char belongs to the Basic Arabic Unicode range.
-	def IsBasicArabic()
-		_nUni_ = This.Unicode()
-		if _nUni_ >= 1536 and _nUni_ <= 1791
-			return 1
-		ok
-		return 0
-
+	def IsBasicArabic
+		nUni = this.Unicode()
+		if nUni >= 1536 and nUni <= 1791
+			return true
+		end
+		return false
+	end
 	# TRUE if the char lies in the Arabic Supplement block, U+0750 to U+077F.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsArabicExtendedA
 	#@ aka  TRUE if the char belongs to the Arabic Supplement Unicode range.
-	def IsArabicSupplement()
-		return ring_find($viArabicSupplementUnicodes, This.Unicode()) > 0
-
+	def IsArabicSupplement
+		return ring_find($viArabicSupplementUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Arabic Extended-A block, U+08A0 to U+08FF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsArabicSupplement
 	#@ aka  TRUE if the char belongs to the Arabic Extended A Unicode range.
-	def IsArabicExtendedA()
-		return ring_find($viArabicExtendedAUnicodes, This.Unicode()) > 0
-
+	def IsArabicExtendedA
+		return ring_find($viArabicExtendedAUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Arabic Extended-A block, U+08A0 to U+08FF, as the lettered form does.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsArabicExtendedA
 	#@ aka  TRUE if the char belongs to the Arabic Extended-A range.
-	def IsArabicExtended()
+	def IsArabicExtended
 		return IsArabicExtendedA()
-
+	end
 	# TRUE if the char lies in the Arabic Presentation Forms blocks, U+FB50 to U+FDFF or U+FE70 to U+FEFF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsArabicPresentationFormA, IsArabicPresentationFormB
 	#@ aka  TRUE if the char belongs to the Arabic Presentation Form Unicode range.
-	def IsArabicPresentationForm()
-		return ring_find($viArabicPresentationFormUnicodes, This.Unicode()) > 0
-
+	def IsArabicPresentationForm
+		return ring_find($viArabicPresentationFormUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Arabic Presentation Forms-A block, U+FB50 to U+FDFF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsArabicPresentationFormB
 	#@ aka  TRUE if the char belongs to the Arabic Presentation Form A Unicode range.
-	def IsArabicPresentationFormA()
-		return ring_find($viArabicPresentationFormAUnicodes, This.Unicode()) > 0
-
+	def IsArabicPresentationFormA
+		return ring_find($viArabicPresentationFormAUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Arabic Presentation Forms-B block, U+FE70 to U+FEFF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsArabicPresentationFormA
 	#@ aka  TRUE if the char belongs to the Arabic Presentation Form B Unicode range.
-	def IsArabicPresentationFormB()
-		return ring_find($viArabicPresentationFormBUnicodes, This.Unicode()) > 0
-
+	def IsArabicPresentationFormB
+		return ring_find($viArabicPresentationFormBUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char lies in the Arabic Mathematical Alphabetic Symbols block, U+1EE00 to U+1EEFF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsArabic
 	#@ aka  TRUE if the char belongs to the Arabic Math Alphabetic Symbol Unicode range.
-	def IsArabicMathAlphabeticSymbol()
-		return ring_find($viArabicMathAlphabeticSymbolUnicodes, This.Unicode()) > 0
-
+	def IsArabicMathAlphabeticSymbol
+		return ring_find($viArabicMathAlphabeticSymbolUnicodes, this.Unicode()) > 0
+	end
 	# TRUE if the char is one of the 24 Quranic annotation signs, U+06D6 to U+06ED.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsArabic
 	#@ aka  TRUE if the char belongs to the Quranic Sign Unicode range.
-	def IsQuranicSign()
-		return ring_find(QuranicSignUnicodes(), This.Unicode()) > 0
-
+	def IsQuranicSign
+		return ring_find(QuranicSignUnicodes(), this.Unicode()) > 0
+	end
 	# TRUE if the char is a turned digit, U+218A or U+218B.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsDigit
 	#@ aka  TRUE if the char belongs to the Turned Number Unicode range.
-	def IsTurnedNumber()
-		return ring_find(TurnedDigitUnicodes(), This.Unicode()) > 0
-
+	def IsTurnedNumber
+		return ring_find(TurnedDigitUnicodes(), this.Unicode()) > 0
+	end
 	  #=============================#
 	 #   CIRCLED CHAR VARIANTS     #
 	#=============================#
@@ -1950,52 +1951,52 @@ class stzStringChar from stzString
 	#   returns    TRUE or FALSE
 	#   see        IsCircledDigit, IsCircledLatinLetter
 	#@ aka  TRUE if the char belongs to the Circled Unicode range.
-	def IsCircled()
-		return ring_find(CircledCharUnicodes(), This.Unicode()) > 0
-
-		def IsCircledChar()
-			return This.IsCircled()
-
+	def IsCircled
+		return ring_find(CircledCharUnicodes(), this.Unicode()) > 0
+	end
+		def IsCircledChar
+			return this.IsCircled()
+		end
 	# TRUE if the char is a circled digit, U+2460 to U+2468, or the circled zero U+24EA.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsCircledDigit
 	#@ aka  TRUE if the char belongs to the Circled Number Unicode range.
-	def IsCircledNumber()
-		return ring_find(CircledNumberUnicodes(), This.Unicode()) > 0
-
+	def IsCircledNumber
+		return ring_find(CircledNumberUnicodes(), this.Unicode()) > 0
+	end
 	# TRUE if the char is a circled digit, U+2460 to U+2468, or the circled zero U+24EA.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsCircledNumber, IsANumber
 	#@ aka  TRUE if the char belongs to the Circled Digit Unicode range.
-	def IsCircledDigit()
-		return ring_find(CircledDigitUnicodes(), This.Unicode()) > 0
-
+	def IsCircledDigit
+		return ring_find(CircledDigitUnicodes(), this.Unicode()) > 0
+	end
 	# TRUE if the char is a circled Latin letter, capital or small, U+24B6 to U+24E9.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsCircled
 	#@ aka  TRUE if the char belongs to the Circled Latin Letter Unicode range.
-	def IsCircledLatinLetter()
-		return ring_find(CircledLatinLetterUnicodes(), This.Unicode()) > 0
-
+	def IsCircledLatinLetter
+		return ring_find(CircledLatinLetterUnicodes(), this.Unicode()) > 0
+	end
 	# TRUE if the char is a circled small Latin letter, U+24D0 to U+24E9.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsCircledLatinLetter
 	#@ aka  TRUE if the char belongs to the Circled Latin Small Letter Unicode range.
-	def IsCircledLatinSmallLetter()
-		return ring_find(CircledLatinSmallLetterUnicodes(), This.Unicode()) > 0
-
+	def IsCircledLatinSmallLetter
+		return ring_find(CircledLatinSmallLetterUnicodes(), this.Unicode()) > 0
+	end
 	# TRUE if the char is a circled capital Latin letter, U+24B6 to U+24CF.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsCircledLatinLetter
 	#@ aka  TRUE if the char belongs to the Circled Latin Capital Letter Unicode range.
-	def IsCircledLatinCapitalLetter()
-		return ring_find(CircledLatinCapitalLetterUnicodes(), This.Unicode()) > 0
-
+	def IsCircledLatinCapitalLetter
+		return ring_find(CircledLatinCapitalLetterUnicodes(), this.Unicode()) > 0
+	end
 	# TRUE if the Unicode name has the word CIRCLED and the char is not one of the library's circled digits or Latin letters.
 	#
 	#   returns    TRUE or FALSE
@@ -2004,16 +2005,16 @@ class stzStringChar from stzString
 	#              so the test reads the name from the Unicode database; an unassigned code is FALSE
 	#   see        IsCircled
 	#@ aka  TRUE if the char is circled but outside the circled digits and Latin letters.
-	def IsOtherCircledChar()
-		if This.IsCircled()
-			return 0
-		ok
-		_cName_ = " " + StzCharNameByUnicode(This.Unicode()) + " "
-		if ring_substr1(_cName_, " CIRCLED ") > 0
-			return 1
-		ok
-		return 0
-
+	def IsOtherCircledChar
+		if this.IsCircled()
+			return false
+		end
+		tName = " " + StzCharNameByUnicode(this.Unicode()) + " "
+		if ring_substr1(tName, " CIRCLED ") > 0
+			return true
+		end
+		return false
+	end
 	  #==============================#
 	 #   PRINTABLE / VISIBLE CHAR   #
 	#==============================#
@@ -2023,39 +2024,39 @@ class stzStringChar from stzString
 	#   returns    TRUE or FALSE
 	#   note       the plain space and the digits are printable
 	#   see        IsNonPrintable, IsVisible
-	def IsPrintable()
+	def IsPrintable
 		# Engine (utf8proc) numbering: 0 unassigned, 24 line and 25 paragraph
 		# separators, 26 control, 27 format, 28 surrogate, 29 private use
-		_nCat_ = _CharCategoryNumber(This.Unicode())
-		if _nCat_ = 0 or _nCat_ = 24 or _nCat_ = 25 or
-		   ( _nCat_ >= 26 and _nCat_ <= 29 )
-			return 0
-		ok
-		return 1
-
+		nCat = _CharCategoryNumber(this.Unicode())
+		if nCat = 0 or nCat = 24 or nCat = 25 or
+		   ( nCat >= 26 and nCat <= 29 )
+			return false
+		end
+		return true
+	end
 	# TRUE if the char is a control, format, surrogate, private-use or unassigned, or a line or paragraph separator.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsPrintable
-	def IsNonPrintable()
-		return NOT This.IsPrintable()
-
+	def IsNonPrintable
+		return not this.IsPrintable()
+	end
 	# TRUE if the char is in the library's invisible list: tab, the no-break space, the spaces and marks of U+2000 to U+200F and a few more.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the plain space and the newline answer FALSE
 	#   see        IsVisible, IsPrintable
 	#@ aka  TRUE if the char belongs to the Invisible Unicode range.
-	def IsInvisible()
-		return ring_find( InvisibleUnicodes(), This.Unicode() ) > 0
-
+	def IsInvisible
+		return ring_find( InvisibleUnicodes(), this.Unicode() ) > 0
+	end
 	# TRUE if the char is not in the library's invisible list, so the plain space and the newline count as visible.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsInvisible
-	def IsVisible()
-		return NOT This.IsInvisible()
-
+	def IsVisible
+		return not this.IsInvisible()
+	end
 	  #========================#
 	 #   LOCALE SEPARATOR     #
 	#========================#
@@ -2065,12 +2066,12 @@ class stzStringChar from stzString
 	#   returns    a number
 	#   note       the pair - and _ separates the parts of a locale code such as en-US or en_US
 	#@ aka  TRUE if the char is a locale separator (- or _).
-	def IsLocaleSeparator()
-		return ring_find([ "-", "_" ], This.Content())
-
-		def IsLocaleSeperator()
-			return This.IsLocaleSeparator()
-
+	def IsLocaleSeparator
+		return ring_find([ "-", "_" ], this.Content())
+	end
+		def IsLocaleSeperator
+			return this.IsLocaleSeparator()
+		end
 	  #======================#
 	 #   UNICODE VERSION    #
 	#======================#
@@ -2084,22 +2085,22 @@ class stzStringChar from stzString
 	#              U+1F300 to U+1F64F answer "6.0", the version that added them, though some of their
 	#              chars came later. The version list in the data file is marked #TODO there
 	#@ aka  The Unicode version that introduced this char.
-	def IntroducedInUnicodeVersion()
-		_nCpVer_ = This.Unicode()
-		if _nCpVer_ >= 0x1F300 and _nCpVer_ <= 0x1F64F
+	def IntroducedInUnicodeVersion
+		nCpVer = this.Unicode()
+		if nCpVer >= 127744 and nCpVer <= 128591
 			return "6.0"
-		ok
-		_n_ = _CharUnicodeVersion(_nCpVer_)
-		if _n_ > 0 and _n_ <= len($vtUnicodeVersions)
-			return $vtUnicodeVersions[ _n_ ]
+		end
+		xN = _CharUnicodeVersion(nCpVer)
+		if xN > 0 and xN <= Len($vtUnicodeVersions)
+			return $vtUnicodeVersions[ xN ]
 		else
 			StzRaise("Can't define the unicode version of this character! The number returned by the engine does not fit in the range of the _acUnicodeVersions global list.")
-		ok
-
+		end
+	end
 	# Same as IntroducedInUnicodeVersion.
-	def UnicodeVersion()
-		return This.IntroducedInUnicodeVersion()
-
+	def UnicodeVersion
+		return this.IntroducedInUnicodeVersion()
+	end
 	  #================#
 	 #   CHAR CASE    #
 	#================#
@@ -2109,60 +2110,60 @@ class stzStringChar from stzString
 	#   returns    TRUE or FALSE
 	#   see        IsUppercase, Lowercase
 	#@ aka  TRUE if the char is lowercase.
-	def IsLower()
-		return StzEngineCharIsLower(This.Unicode()) = 1
-
-		def IsLowercase()
-			return This.IsLower()
-
-		def IsALowercase()
-			return This.IsLower()
-
+	def IsLower
+		return StzEngineCharIsLower(this.Unicode()) = 1
+	end
+		def IsLowercase
+			return this.IsLower()
+		end
+		def IsALowercase
+			return this.IsLower()
+		end
 	# Returns the lowercase form of the char; a char with no case comes back unchanged.
 	#
 	#   returns    a string
 	#   see        Uppercase, IsLower
 	#@ aka  The lowercase form of the char.
-	def Lowercase()
-		return StzLower(This.Content())
-
-		def Lowercased()
-			return This.Lowercase()
-
+	def Lowercase
+		return StzLower(this.Content())
+	end
+		def Lowercased
+			return this.Lowercase()
+		end
 	# TRUE if the engine counts the char as an uppercase letter; a Roman numeral such as U+2161 counts.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLower, Uppercase
 	#@ aka  TRUE if the char is uppercase.
-	def IsUppercase()
-		return StzEngineCharIsUpper(This.Unicode()) = 1
-
-		def IsAnUppercase()
-			return This.IsUppercase()
-
+	def IsUppercase
+		return StzEngineCharIsUpper(this.Unicode()) = 1
+	end
+		def IsAnUppercase
+			return this.IsUppercase()
+		end
 	# Returns the uppercase form of the char; a char with no case comes back unchanged.
 	#
 	#   returns    a string
 	#   see        Lowercase, IsUppercase
 	#@ aka  The uppercase form of the char.
-	def Uppercase()
-		return StzUpper(This.Content())
-
-		def Uppercased()
-			return This.Uppercase()
-
+	def Uppercase
+		return StzUpper(this.Content())
+	end
+		def Uppercased
+			return this.Uppercase()
+		end
 	# Returns :lowercase or :uppercase, and an empty string for a char with no case.
 	#
 	#   returns    a string
 	#   see        IsLower, IsUppercase
 	#@ aka  The case of the char: :Lowercase, :Uppercase or NULL.
-	def CharCase()
-		if This.IsLowercase()
-			return :Lowercase
-		but This.IsUppercase()
-			return :Uppercase
-		ok
-
+	def CharCase
+		if StzIsTrue(this.IsLowercase())
+			return :lowercase
+		elseif StzIsTrue(this.IsUppercase())
+			return :uppercase
+		end
+	end
 	  #================#
 	 #   LANGUAGE     #
 	#================#
@@ -2175,23 +2176,23 @@ class stzStringChar from stzString
 	#              private-use char), or of a script the locale table does not list, answers undefined
 	#   see        Script
 	#@ aka  The default language of the char's script.
-	def DefaultLanguage()
-		_cScriptDl_ = This.Script()
-		_aScriptsDl_ = LocaleScriptsXT()
-		_nScriptsDl_ = ring_len(_aScriptsDl_)
-		for _iDl_ = 1 to _nScriptsDl_
-			if StzLower(_aScriptsDl_[_iDl_][2]) = _cScriptDl_
-				return _aScriptsDl_[_iDl_][4]
-			ok
-		next
+	def DefaultLanguage
+		tScriptDl = this.Script()
+		xScriptsDl = LocaleScriptsXT()
+		nScriptsDl = ring_len(xScriptsDl)
+		for iDl = 1 to nScriptsDl
+			if StzLower(xScriptsDl[iDl][2]) = tScriptDl
+				return xScriptsDl[iDl][4]
+			end
+		end
 		return "undefined"
-
-		def Language()
-			return This.DefaultLanguage()
-
-		def Langauge()
-			return This.Language()
-
+	end
+		def Language
+			return this.DefaultLanguage()
+		end
+		def Langauge
+			return this.Language()
+		end
 	  #============#
 	 #   SCRIPT   #
 	#============#
@@ -2203,29 +2204,29 @@ class stzStringChar from stzString
 	#              inherited; when a char belongs to several scripts the first is given
 	#   see        ScriptIs, DefaultLanguage
 	#@ aka  The script the char belongs to.
-	def Script()
+	def Script
 		# Straight from the engine's UCD. The Ring-side _CharScriptCode range
 		# table and the _aUnicodeScriptsXT name list this used to walk are
 		# both retired: the engine is the Unicode reference now, and it knows
 		# all 172 scripts where the table knew 8 approximately.
-		_pScH_ = StzEngineString(This.Content())
-		_acScNames_ = StzEngineStringScriptNamesList(_pScH_)
-		StzEngineStringFree(_pScH_)
+		xScH = StzEngineString(this.Content())
+		vtScNames = StzEngineStringScriptNamesList(xScH)
+		StzEngineStringFree(xScH)
 
-		if len(_acScNames_) > 0
-			return _acScNames_[1]
-		ok
+		if Len(vtScNames) > 0
+			return vtScNames[1]
+		end
 
 		return "unknown"
-
+	end
 		# Returns the lowercase name of the char's Unicode script, as the short form does.
 		#
 		#   returns    a string
 		#   see        Script
 		#@ aka  The Unicode script of the char.
-		def UnicodeScript()
+		def UnicodeScript
 			return Script()
-
+		end
 	# TRUE if the char's script is the named one; the name is compared in its case-folded form.
 	#
 	#   pcScript   the script name, as text, such as "latin"
@@ -2233,12 +2234,12 @@ class stzStringChar from stzString
 	#   note       raises when the argument is not a string
 	#   see        Script, IsLetterInScript
 	#@ aka  ScriptCode()/UnicodeScriptCode() are RETIRED.
-	def ScriptIs(pcScript)
-		if NOT isString(pcScript)
+	def ScriptIs(pxScript)
+		if not IsString(pxScript)
 			StzRaise("Incorrect param type! pcScript must be a string.")
-		ok
-		return This.Script() = StzCaseFold(pcScript)
-
+		end
+		return this.Script() = StzCaseFold(pxScript)
+	end
 	# TRUE if the char is a letter of the named script; a digit or a mark of that script answers FALSE.
 	#
 	#   pcScript   the script name, as text, such as "latin"
@@ -2246,1056 +2247,1056 @@ class stzStringChar from stzString
 	#   note       raises when the argument is not a string
 	#   see        ScriptIs, IsLetter
 	#@ aka  TRUE if the char is a letter of the given script.
-	def IsLetterInScript(pcScript)
-		if NOT isString(pcScript)
+	def IsLetterInScript(pxScript)
+		if not IsString(pxScript)
 			StzRaise("Incorrect param type! pcScript must be a string.")
-		ok
-		return ( This.IsLetter() and This.Script() = StzCaseFold(pcScript) )
-
+		end
+		return ( this.IsLetter() and this.Script() = StzCaseFold(pxScript) )
+	end
 	# TRUE if the char's script is unknown, as for an unassigned code or a private-use char.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, IsCommonScript
 	#@ aka  TRUE if the char belongs to the Unknown script.
-	def IsUnknownScript()
-		return This.ScriptIs("unknown")
-
+	def IsUnknownScript
+		return this.ScriptIs("unknown")
+	end
 	# TRUE if the char takes the script of the char before it, as combining accents and the Arabic shaddah do.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, IsCommonScript
 	#@ aka  TRUE if the char belongs to the Inherited script.
-	def IsInheritedScript()
-		return This.ScriptIs("inherited")
-
+	def IsInheritedScript
+		return this.ScriptIs("inherited")
+	end
 	# TRUE if the char is shared by many scripts, as digits, spaces and punctuation are.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, IsInheritedScript
 	#@ aka  TRUE if the char belongs to the Common script.
-	def IsCommonScript()
-		return This.ScriptIs("common")
-
+	def IsCommonScript
+		return this.ScriptIs("common")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Latin script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Latin script.
-	def IsLatinScript()
-		return This.ScriptIs("latin")
-
+	def IsLatinScript
+		return this.ScriptIs("latin")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Greek script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Greek script.
-	def IsGreekScript()
-		return This.ScriptIs("greek")
-
+	def IsGreekScript
+		return this.ScriptIs("greek")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Cyrillic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Cyrillic script.
-	def IsCyrillicScript()
-		return This.ScriptIs("cyrillic")
-
+	def IsCyrillicScript
+		return this.ScriptIs("cyrillic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Armenian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Armenian script.
-	def IsArmenianScript()
-		return This.ScriptIs("armenian")
-
+	def IsArmenianScript
+		return this.ScriptIs("armenian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Hebrew script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Hebrew script.
-	def IsHebrewScript()
-		return This.ScriptIs("hebrew")
-
+	def IsHebrewScript
+		return this.ScriptIs("hebrew")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Arabic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Arabic script.
-	def IsArabicScript()
-		return This.ScriptIs("arabic")
-
+	def IsArabicScript
+		return this.ScriptIs("arabic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Syriac script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Syriac script.
-	def IsSyriacScript()
-		return This.ScriptIs("syriac")
-
+	def IsSyriacScript
+		return this.ScriptIs("syriac")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Thaana script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Thaana script.
-	def IsThaanaScript()
-		return This.ScriptIs("thaana")
-
+	def IsThaanaScript
+		return this.ScriptIs("thaana")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Devanagari script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Devanagari script.
-	def IsDevanagariScript()
-		return This.ScriptIs("devanagari")
-
+	def IsDevanagariScript
+		return this.ScriptIs("devanagari")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Bengali script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Bengali script.
-	def IsBengaliScript()
-		return This.ScriptIs("bengali")
-
+	def IsBengaliScript
+		return this.ScriptIs("bengali")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Gurmukhi script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Gurmukhi script.
-	def IsGurmukhiScript()
-		return This.ScriptIs("gurmukhi")
-
+	def IsGurmukhiScript
+		return this.ScriptIs("gurmukhi")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Gujarati script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Gujarati script.
-	def IsGujaratiScript()
-		return This.ScriptIs("gujarati")
-
+	def IsGujaratiScript
+		return this.ScriptIs("gujarati")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Oriya script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Oriya script.
-	def IsOriyaScript()
-		return This.ScriptIs("oriya")
-
+	def IsOriyaScript
+		return this.ScriptIs("oriya")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Tamil script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Tamil script.
-	def IsTamilScript()
-		return This.ScriptIs("tamil")
-
+	def IsTamilScript
+		return this.ScriptIs("tamil")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Telugu script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Telugu script.
-	def IsTeluguScript()
-		return This.ScriptIs("telugu")
-
+	def IsTeluguScript
+		return this.ScriptIs("telugu")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Kannada script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Kannada script.
-	def IsKannadaScript()
-		return This.ScriptIs("kannada")
-
+	def IsKannadaScript
+		return this.ScriptIs("kannada")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Malayalam script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Malayalam script.
-	def IsMalayalamScript()
-		return This.ScriptIs("malayalam")
-
+	def IsMalayalamScript
+		return this.ScriptIs("malayalam")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Sinhala script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Sinhala script.
-	def IsSinhalaScript()
-		return This.ScriptIs("sinhala")
-
+	def IsSinhalaScript
+		return this.ScriptIs("sinhala")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Thai script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Thai script.
-	def IsThaiScript()
-		return This.ScriptIs("thai")
-
+	def IsThaiScript
+		return this.ScriptIs("thai")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Lao script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Lao script.
-	def IsLaoScript()
-		return This.ScriptIs("lao")
-
+	def IsLaoScript
+		return this.ScriptIs("lao")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Tibetan script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Tibetan script.
-	def IsTibetanScript()
-		return This.ScriptIs("tibetan")
-
+	def IsTibetanScript
+		return this.ScriptIs("tibetan")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Myanmar script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Myanmar script.
-	def IsMyanmarScript()
-		return This.ScriptIs("myanmar")
-
+	def IsMyanmarScript
+		return this.ScriptIs("myanmar")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Georgian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Georgian script.
-	def IsGeorgianScript()
-		return This.ScriptIs("georgian")
-
+	def IsGeorgianScript
+		return this.ScriptIs("georgian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Hangul script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Hangul script.
-	def IsHangulScript()
-		return This.ScriptIs("hangul")
-
+	def IsHangulScript
+		return this.ScriptIs("hangul")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Ethiopic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Ethiopic script.
-	def IsEthiopicScript()
-		return This.ScriptIs("ethiopic")
-
+	def IsEthiopicScript
+		return this.ScriptIs("ethiopic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Cherokee script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Cherokee script.
-	def IsCherokeeScript()
-		return This.ScriptIs("cherokee")
-
+	def IsCherokeeScript
+		return this.ScriptIs("cherokee")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Canadian Aboriginal script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Canadian Aboriginal script.
-	def IsCanadianAboriginalScript()
-		return This.ScriptIs("canadianaboriginal")
-
+	def IsCanadianAboriginalScript
+		return this.ScriptIs("canadianaboriginal")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Ogham script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Ogham script.
-	def IsOghamScript()
-		return This.ScriptIs("ogham")
-
+	def IsOghamScript
+		return this.ScriptIs("ogham")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Runic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Runic script.
-	def IsRunicScript()
-		return This.ScriptIs("runic")
-
+	def IsRunicScript
+		return this.ScriptIs("runic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Khmer script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Khmer script.
-	def IsKhmerScript()
-		return This.ScriptIs("khmer")
-
+	def IsKhmerScript
+		return this.ScriptIs("khmer")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Mongolian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Mongolian script.
-	def IsMongolianScript()
-		return This.ScriptIs("mongolian")
-
+	def IsMongolianScript
+		return this.ScriptIs("mongolian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Hiragana script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Hiragana script.
-	def IsHiraganaScript()
-		return This.ScriptIs("hiragana")
-
+	def IsHiraganaScript
+		return this.ScriptIs("hiragana")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Katakana script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Katakana script.
-	def IsKatakanaScript()
-		return This.ScriptIs("katakana")
-
+	def IsKatakanaScript
+		return this.ScriptIs("katakana")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Bopomofo script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Bopomofo script.
-	def IsBopomofoScript()
-		return This.ScriptIs("bopomofo")
-
+	def IsBopomofoScript
+		return this.ScriptIs("bopomofo")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Han script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Han script.
-	def IsHanScript()
-		return This.ScriptIs("han")
-
+	def IsHanScript
+		return this.ScriptIs("han")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Yi script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Yi script.
-	def IsYiScript()
-		return This.ScriptIs("yi")
-
+	def IsYiScript
+		return this.ScriptIs("yi")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Old Italic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Old Italic script.
-	def IsOldItalicScript()
-		return This.ScriptIs("olditalic")
-
+	def IsOldItalicScript
+		return this.ScriptIs("olditalic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Gothic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Gothic script.
-	def IsGothicScript()
-		return This.ScriptIs("gothic")
-
+	def IsGothicScript
+		return this.ScriptIs("gothic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Deseret script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Deseret script.
-	def IsDeseretScript()
-		return This.ScriptIs("deseret")
-
+	def IsDeseretScript
+		return this.ScriptIs("deseret")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Tagalog script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Tagalog script.
-	def IsTagalogScript()
-		return This.ScriptIs("tagalog")
-
+	def IsTagalogScript
+		return this.ScriptIs("tagalog")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Hanunoo script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Hanunoo script.
-	def IsHanunooScript()
-		return This.ScriptIs("hanunoo")
-
+	def IsHanunooScript
+		return this.ScriptIs("hanunoo")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Buhid script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Buhid script.
-	def IsBuhidScript()
-		return This.ScriptIs("buhid")
-
+	def IsBuhidScript
+		return this.ScriptIs("buhid")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Tagbanwa script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Tagbanwa script.
-	def IsTagbanwaScript()
-		return This.ScriptIs("tagbanwa")
-
+	def IsTagbanwaScript
+		return this.ScriptIs("tagbanwa")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Coptic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Coptic script.
-	def IsCopticScript()
-		return This.ScriptIs("coptic")
-
+	def IsCopticScript
+		return this.ScriptIs("coptic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Limbu script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Limbu script.
-	def IsLimbuScript()
-		return This.ScriptIs("limbu")
-
+	def IsLimbuScript
+		return this.ScriptIs("limbu")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Tai Le script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Tai Le script.
-	def IsTaiLeScript()
-		return This.ScriptIs("taile")
-
+	def IsTaiLeScript
+		return this.ScriptIs("taile")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Linear B script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Linear B script.
-	def IsLinearBScript()
-		return This.ScriptIs("linearb")
-
+	def IsLinearBScript
+		return this.ScriptIs("linearb")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Ugaritic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Ugaritic script.
-	def IsUgariticScript()
-		return This.ScriptIs("ugaritic")
-
+	def IsUgariticScript
+		return this.ScriptIs("ugaritic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Shavian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Shavian script.
-	def IsShavianScript()
-		return This.ScriptIs("shavian")
-
+	def IsShavianScript
+		return this.ScriptIs("shavian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Osmanya script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Osmanya script.
-	def IsOsmanyaScript()
-		return This.ScriptIs("osmanya")
-
+	def IsOsmanyaScript
+		return this.ScriptIs("osmanya")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Cypriot script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Cypriot script.
-	def IsCypriotScript()
-		return This.ScriptIs("cypriot")
-
+	def IsCypriotScript
+		return this.ScriptIs("cypriot")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Braille script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Braille script.
-	def IsBrailleScript()
-		return This.ScriptIs("braille")
-
+	def IsBrailleScript
+		return this.ScriptIs("braille")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Buginese script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Buginese script.
-	def IsBugineseScript()
-		return This.ScriptIs("buginese")
-
+	def IsBugineseScript
+		return this.ScriptIs("buginese")
+	end
 	# TRUE if the engine's Unicode data puts the char in the New Tai Lue script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the New Tai Lue script.
-	def IsNewTaiLueScript()
-		return This.ScriptIs("newtailue")
-
+	def IsNewTaiLueScript
+		return this.ScriptIs("newtailue")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Glagolitic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Glagolitic script.
-	def IsGlagoliticScript()
-		return This.ScriptIs("glagolitic")
-
+	def IsGlagoliticScript
+		return this.ScriptIs("glagolitic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Tifinagh script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Tifinagh script.
-	def IsTifinaghScript()
-		return This.ScriptIs("tifinagh")
-
+	def IsTifinaghScript
+		return this.ScriptIs("tifinagh")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Syloti Nagri script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Syloti Nagri script.
-	def IsSylotiNagriScript()
-		return This.ScriptIs("sylotinagri")
-
+	def IsSylotiNagriScript
+		return this.ScriptIs("sylotinagri")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Old Persian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Old Persian script.
-	def IsOldPersianScript()
-		return This.ScriptIs("oldpersian")
-
+	def IsOldPersianScript
+		return this.ScriptIs("oldpersian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Kharoshthi script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Kharoshthi script.
-	def IsKharoshthiScript()
-		return This.ScriptIs("kharoshthi")
-
+	def IsKharoshthiScript
+		return this.ScriptIs("kharoshthi")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Balinese script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Balinese script.
-	def IsBalineseScript()
-		return This.ScriptIs("balinese")
-
+	def IsBalineseScript
+		return this.ScriptIs("balinese")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Cuneiform script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Cuneiform script.
-	def IsCuneiformScript()
-		return This.ScriptIs("cuneiform")
-
+	def IsCuneiformScript
+		return this.ScriptIs("cuneiform")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Phoenician script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Phoenician script.
-	def IsPhoenicianScript()
-		return This.ScriptIs("phoenician")
-
+	def IsPhoenicianScript
+		return this.ScriptIs("phoenician")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Phags Pa script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Phags Pa script.
-	def IsPhagsPaScript()
-		return This.ScriptIs("phagspa")
-
+	def IsPhagsPaScript
+		return this.ScriptIs("phagspa")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Nko script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Nko script.
-	def IsNkoScript()
-		return This.ScriptIs("nko")
-
+	def IsNkoScript
+		return this.ScriptIs("nko")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Sundanese script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Sundanese script.
-	def IsSundaneseScript()
-		return This.ScriptIs("sundanese")
-
+	def IsSundaneseScript
+		return this.ScriptIs("sundanese")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Lepcha script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Lepcha script.
-	def IsLepchaScript()
-		return This.ScriptIs("lepcha")
-
+	def IsLepchaScript
+		return this.ScriptIs("lepcha")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Ol Chiki script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Ol Chiki script.
-	def IsOlChikiScript()
-		return This.ScriptIs("olchiki")
-
+	def IsOlChikiScript
+		return this.ScriptIs("olchiki")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Vai script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Vai script.
-	def IsVaiScript()
-		return This.ScriptIs("vai")
-
+	def IsVaiScript
+		return this.ScriptIs("vai")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Saurashtra script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Saurashtra script.
-	def IsSaurashtraScript()
-		return This.ScriptIs("saurashtra")
-
+	def IsSaurashtraScript
+		return this.ScriptIs("saurashtra")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Kayah Li script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Kayah Li script.
-	def IsKayahLiScript()
-		return This.ScriptIs("kayahli")
-
+	def IsKayahLiScript
+		return this.ScriptIs("kayahli")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Rejang script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Rejang script.
-	def IsRejangScript()
-		return This.ScriptIs("rejang")
-
+	def IsRejangScript
+		return this.ScriptIs("rejang")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Lycian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Lycian script.
-	def IsLycianScript()
-		return This.ScriptIs("lycian")
-
+	def IsLycianScript
+		return this.ScriptIs("lycian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Carian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Carian script.
-	def IsCarianScript()
-		return This.ScriptIs("carian")
-
+	def IsCarianScript
+		return this.ScriptIs("carian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Lydian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Lydian script.
-	def IsLydianScript()
-		return This.ScriptIs("lydian")
-
+	def IsLydianScript
+		return this.ScriptIs("lydian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Cham script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Cham script.
-	def IsChamScript()
-		return This.ScriptIs("cham")
-
+	def IsChamScript
+		return this.ScriptIs("cham")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Tai Tham script.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the engine names the script taitham
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Tai Tham script.
-	def TaiThamScript()
-		return This.ScriptIs("taitham")
-
-		def IsTaiThamScript()
-			return This.TaiThamScript()
-
+	def TaiThamScript
+		return this.ScriptIs("taitham")
+	end
+		def IsTaiThamScript
+			return this.TaiThamScript()
+		end
 	# TRUE if the engine's Unicode data puts the char in the Tai Viet script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Tai Viet script.
-	def IsTaiVietScript()
-		return This.ScriptIs("taiviet")
-
+	def IsTaiVietScript
+		return this.ScriptIs("taiviet")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Avestan script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Avestan script.
-	def IsAvestanScript()
-		return This.ScriptIs("avestan")
-
+	def IsAvestanScript
+		return this.ScriptIs("avestan")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Egyptian Hieroglyphs script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Egyptian Hieroglyphs script.
-	def IsEgyptianHieroglyphsScript()
-		return This.ScriptIs("egyptianhieroglyphs")
-
+	def IsEgyptianHieroglyphsScript
+		return this.ScriptIs("egyptianhieroglyphs")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Samaritan script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Samaritan script.
-	def IsSamaritanScript()
-		return This.ScriptIs("samaritan")
-
+	def IsSamaritanScript
+		return this.ScriptIs("samaritan")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Lisu script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Lisu script.
-	def IsLisuScript()
-		return This.ScriptIs("lisu")
-
+	def IsLisuScript
+		return this.ScriptIs("lisu")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Bamum script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Bamum script.
-	def IsBamumScript()
-		return This.ScriptIs("bamum")
-
+	def IsBamumScript
+		return this.ScriptIs("bamum")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Javanese script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Javanese script.
-	def IsJavaneseScript()
-		return This.ScriptIs("javanese")
-
+	def IsJavaneseScript
+		return this.ScriptIs("javanese")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Meetei Mayek script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Meetei Mayek script.
-	def IsMeeteiMayekScript()
-		return This.ScriptIs("meeteimayek")
-
+	def IsMeeteiMayekScript
+		return this.ScriptIs("meeteimayek")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Imperial Aramaic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Imperial Aramaic script.
-	def IsImperialAramaicScript()
-		return This.ScriptIs("imperialaramaic")
-
+	def IsImperialAramaicScript
+		return this.ScriptIs("imperialaramaic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Old South Arabian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Old South Arabian script.
-	def IsOldSouthArabianScript()
-		return This.ScriptIs("oldsoutharabian")
-
+	def IsOldSouthArabianScript
+		return this.ScriptIs("oldsoutharabian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Inscriptional Parthian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Inscriptional Parthian script.
-	def IsInscriptionalParthianScript()
-		return This.ScriptIs("inscriptionalparthian")
-
+	def IsInscriptionalParthianScript
+		return this.ScriptIs("inscriptionalparthian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Inscriptional Pahlavi script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Inscriptional Pahlavi script.
-	def IsInscriptionalPahlaviScript()
-		return This.ScriptIs("inscriptionalpahlavi")
-
+	def IsInscriptionalPahlaviScript
+		return this.ScriptIs("inscriptionalpahlavi")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Old Turkic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Old Turkic script.
-	def IsOldTurkicScript()
-		return This.ScriptIs("oldturkic")
-
+	def IsOldTurkicScript
+		return this.ScriptIs("oldturkic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Kaithi script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Kaithi script.
-	def IsKaithiScript()
-		return This.ScriptIs("kaithi")
-
+	def IsKaithiScript
+		return this.ScriptIs("kaithi")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Batak script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Batak script.
-	def IsBatakScript()
-		return This.ScriptIs("batak")
-
+	def IsBatakScript
+		return this.ScriptIs("batak")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Brahmi script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Brahmi script.
-	def IsBrahmiScript()
-		return This.ScriptIs("brahmi")
-
+	def IsBrahmiScript
+		return this.ScriptIs("brahmi")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Mandaic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Mandaic script.
-	def IsMandaicScript()
-		return This.ScriptIs("mandaic")
-
+	def IsMandaicScript
+		return this.ScriptIs("mandaic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Chakma script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Chakma script.
-	def IsChakmaScript()
-		return This.ScriptIs("chakma")
-
+	def IsChakmaScript
+		return this.ScriptIs("chakma")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Meroitic Cursive script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Meroitic Cursive script.
-	def IsMeroiticCursiveScript()
-		return This.ScriptIs("meroiticcursive")
-
+	def IsMeroiticCursiveScript
+		return this.ScriptIs("meroiticcursive")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Meroitic Hieroglyphs script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Meroitic Hieroglyphs script.
-	def IsMeroiticHieroglyphsScript()
-		return This.ScriptIs("meroitichieroglyphs")
-
+	def IsMeroiticHieroglyphsScript
+		return this.ScriptIs("meroitichieroglyphs")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Miao script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Miao script.
-	def IsMiaoScript()
-		return This.ScriptIs("miao")
-
+	def IsMiaoScript
+		return this.ScriptIs("miao")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Sharada script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Sharada script.
-	def IsSharadaScript()
-		return This.ScriptIs("sharada")
-
+	def IsSharadaScript
+		return this.ScriptIs("sharada")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Sora Sompeng script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Sora Sompeng script.
-	def IsSoraSompengScript()
-		return This.ScriptIs("sorasompeng")
-
+	def IsSoraSompengScript
+		return this.ScriptIs("sorasompeng")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Takri script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Takri script.
-	def IsTakriScript()
-		return This.ScriptIs("takri")
-
+	def IsTakriScript
+		return this.ScriptIs("takri")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Caucasian Albanian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Caucasian Albanian script.
-	def IsCaucasianAlbanianScript()
-		return This.ScriptIs("caucasianalbanian")
-
+	def IsCaucasianAlbanianScript
+		return this.ScriptIs("caucasianalbanian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Bassa Vah script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Bassa Vah script.
-	def IsBassaVahScript()
-		return This.ScriptIs("bassavah")
-
+	def IsBassaVahScript
+		return this.ScriptIs("bassavah")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Duployan script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Duployan script.
-	def IsDuployanScript()
-		return This.ScriptIs("duployan")
-
+	def IsDuployanScript
+		return this.ScriptIs("duployan")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Elbasan script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Elbasan script.
-	def IsElbasanScript()
-		return This.ScriptIs("elbasan")
-
+	def IsElbasanScript
+		return this.ScriptIs("elbasan")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Grantha script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Grantha script.
-	def IsGranthaScript()
-		return This.ScriptIs("grantha")
-
+	def IsGranthaScript
+		return this.ScriptIs("grantha")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Pahawh Hmong script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Pahawh Hmong script.
-	def IsPahawhHmongScript()
-		return This.ScriptIs("pahawhhmong")
-
+	def IsPahawhHmongScript
+		return this.ScriptIs("pahawhhmong")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Khojki script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Khojki script.
-	def IsKhojkiScript()
-		return This.ScriptIs("khojki")
-
+	def IsKhojkiScript
+		return this.ScriptIs("khojki")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Linear A script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Linear A script.
-	def IsLinearAScript()
-		return This.ScriptIs("lineara")
-
+	def IsLinearAScript
+		return this.ScriptIs("lineara")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Mahajani script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Mahajani script.
-	def IsMahajaniScript()
-		return This.ScriptIs("mahajani")
-
+	def IsMahajaniScript
+		return this.ScriptIs("mahajani")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Manichaean script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Manichaean script.
-	def IsManichaeanScript()
-		return This.ScriptIs("manichaean")
-
+	def IsManichaeanScript
+		return this.ScriptIs("manichaean")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Mende Kikakui script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Mende Kikakui script.
-	def IsMendeKikakuiScript()
-		return This.ScriptIs("mendekikakui")
-
+	def IsMendeKikakuiScript
+		return this.ScriptIs("mendekikakui")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Modi script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Modi script.
-	def IsModiScript()
-		return This.ScriptIs("modi")
-
+	def IsModiScript
+		return this.ScriptIs("modi")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Mro script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Mro script.
-	def IsMroScript()
-		return This.ScriptIs("mro")
-
+	def IsMroScript
+		return this.ScriptIs("mro")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Old North Arabian script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Old North Arabian script.
-	def IsOldNorthArabianScript()
-		return This.ScriptIs("oldnortharabian")
-
+	def IsOldNorthArabianScript
+		return this.ScriptIs("oldnortharabian")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Nabataean script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Nabataean script.
-	def IsNabataeanScript()
-		return This.ScriptIs("nabataean")
-
+	def IsNabataeanScript
+		return this.ScriptIs("nabataean")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Palmyrene script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Palmyrene script.
-	def IsPalmyreneScript()
-		return This.ScriptIs("palmyrene")
-
+	def IsPalmyreneScript
+		return this.ScriptIs("palmyrene")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Pau Cin Hau script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Pau Cin Hau script.
-	def IsPauCinHauScript()
-		return This.ScriptIs("paucinhau")
-
+	def IsPauCinHauScript
+		return this.ScriptIs("paucinhau")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Old Permic script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Old Permic script.
-	def IsOldPermicScript()
-		return This.ScriptIs("oldpermic")
-
+	def IsOldPermicScript
+		return this.ScriptIs("oldpermic")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Psalter Pahlavi script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Psalter Pahlavi script.
-	def IsPsalterPahlaviScript()
-		return This.ScriptIs("psalterpahlavi")
-
+	def IsPsalterPahlaviScript
+		return this.ScriptIs("psalterpahlavi")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Siddham script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Siddham script.
-	def IsSiddhamScript()
-		return This.ScriptIs("siddham")
-
+	def IsSiddhamScript
+		return this.ScriptIs("siddham")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Khudawadi script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Khudawadi script.
-	def IsKhudawadiScript()
-		return This.ScriptIs("khudawadi")
-
+	def IsKhudawadiScript
+		return this.ScriptIs("khudawadi")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Tirhuta script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Tirhuta script.
-	def IsTirhutaScript()
-		return This.ScriptIs("tirhuta")
-
+	def IsTirhutaScript
+		return this.ScriptIs("tirhuta")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Warang Citi script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Warang Citi script.
-	def IsWarangCitiScript()
-		return This.ScriptIs("warangciti")
-
+	def IsWarangCitiScript
+		return this.ScriptIs("warangciti")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Ahom script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Ahom script.
-	def IsAhomScript()
-		return This.ScriptIs("ahom")
-
+	def IsAhomScript
+		return this.ScriptIs("ahom")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Anatolian Hieroglyphs script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Anatolian Hieroglyphs script.
-	def IsAnatolianHieroglyphsScript()
-		return This.ScriptIs("anatolianhieroglyphs")
-
+	def IsAnatolianHieroglyphsScript
+		return this.ScriptIs("anatolianhieroglyphs")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Hatran script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Hatran script.
-	def IsHatranScript()
-		return This.ScriptIs("hatran")
-
+	def IsHatranScript
+		return this.ScriptIs("hatran")
+	end
 	# TRUE if the engine's Unicode data puts the char in the Multani script.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs, Script
 	#@ aka  TRUE if the char belongs to the Multani script.
-	def IsMultaniScript()
-		return This.ScriptIs("multani")
-
+	def IsMultaniScript
+		return this.ScriptIs("multani")
+	end
 	  #----------------------------#
 	 #  CHAR RANGE (UpTo/DownTo)  #
 	#----------------------------#
@@ -3307,17 +3308,17 @@ class stzStringChar from stzString
 	#   note       the same char on both sides answers an empty list, not a list of one
 	#   see        DownTo
 	#@ aka  The chars from this one UP TO the given char, as a list.
-	def UpTo(pcChar)
-		_nUtFrom_ = This.Unicode()
-		_nUtTo_ = StzEngineCharUnicode(pcChar)
-		if _nUtFrom_ >= _nUtTo_ return [] ok
+	def UpTo(ptChar)
+		nUtFrom = this.Unicode()
+		nUtTo = StzEngineCharUnicode(ptChar)
+		if nUtFrom >= nUtTo return [] end
 
-		_aUtResult_ = []
-		for _nUtI_ = _nUtFrom_ to _nUtTo_
-			_aUtResult_ + StzCharQ(_nUtI_).Content()
-		next
-		return _aUtResult_
-
+		vUtResult = []
+		for nUtI = nUtFrom to nUtTo
+			vUtResult + StzCharQ(nUtI).Content()
+		end
+		return vUtResult
+	end
 	# Returns the chars from this one down to the given char, both included, in falling codepoint order; an empty list if it is not below.
 	#
 	#   pcChar     the char to stop at, included
@@ -3325,13 +3326,15 @@ class stzStringChar from stzString
 	#   note       the same char on both sides answers an empty list, not a list of one
 	#   see        UpTo
 	#@ aka  The chars from this one DOWN TO the given char, as a list.
-	def DownTo(pcChar)
-		_nDtFrom_ = This.Unicode()
-		_nDtTo_ = StzEngineCharUnicode(pcChar)
-		if _nDtFrom_ <= _nDtTo_ return [] ok
+	def DownTo(ptChar)
+		nDtFrom = this.Unicode()
+		nDtTo = StzEngineCharUnicode(ptChar)
+		if nDtFrom <= nDtTo return [] end
 
-		_aDtResult_ = []
-		for _nDtI_ = _nDtFrom_ to _nDtTo_ step -1
-			_aDtResult_ + StzCharQ(_nDtI_).Content()
-		next
-		return _aDtResult_
+		vDtResult = []
+		for nDtI = nDtFrom to nDtTo step -1
+			vDtResult + StzCharQ(nDtI).Content()
+		end
+		return vDtResult
+	end
+end

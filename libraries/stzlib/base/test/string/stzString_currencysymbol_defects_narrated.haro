@@ -54,7 +54,7 @@ Scenario("3. it agrees with the Unicode category the engine reports")
 	nDisagree = 0
 	for i = 1 to nChars
 		bCat = ((new stzChar(vChars[i])).UnicodeCategory() = "symbol_currency")
-		bIs = (CsIs(vChars[i]) = 1)
+		bIs = StzIsTrue(CsIs(vChars[i]))
 		if bCat != bIs
 			nDisagree++
 		end

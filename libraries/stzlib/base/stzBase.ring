@@ -168,17 +168,17 @@ ok
 
 # Loading files related to the STRING module
 
-    load "string/stzStringFunc.ring"
-    load "string/stzString.ring"
+    load "string/stzStringFunc.haro"
+    load "string/stzString.haro"
 
-    load "string/stzStringList.ring"
-    load "string/stzStringBoxed.ring"
-    load "string/stzStringChar.ring"
-    load "string/stzStringCharList.ring"
-    load "string/stzStringUnicodeList.ring"
-    load "string/stzStringSubString.ring"
+    load "string/stzStringList.haro"
+    load "string/stzStringBoxed.haro"
+    load "string/stzStringChar.haro"
+    load "string/stzStringCharList.haro"
+    load "string/stzStringUnicodeList.haro"
+    load "string/stzStringSubString.haro"
 
-    load "string/stzStringText.ring"
+    load "string/stzStringText.haro"
 
     # linguistic/ -- TEXT PROCESSING / NLP as a domain (R3): stzText is
     # its ENTRY OBJECT (promoted from natural/, which keeps

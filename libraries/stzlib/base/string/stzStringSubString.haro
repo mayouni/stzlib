@@ -12,20 +12,20 @@
 #--------------------------------------------------------------#
 
 
-  /////////////////////
- ///   FUNCTIONS   ///
-/////////////////////
+  #///////////////////
+ #/   FUNCTIONS   ///
+#///////////////////
 
-func StzStringSubStringQ(pcSubStr, pcStr)
-	return new stzStringSubString(pcSubStr, pcStr)
+func StzStringSubStringQ(ptSubStr, ptStr)
+	return new stzStringSubString(ptSubStr, ptStr)
+end
+func StzStringSubStringCSQ(ptSubStr, ptStr, pxCaseSensitive)
+	return new stzStringSubStringCS(ptSubStr, ptStr, pxCaseSensitive)
+end
 
-func StzStringSubStringCSQ(pcSubStr, pcStr, pCaseSensitive)
-	return new stzStringSubStringCS(pcSubStr, pcStr, pCaseSensitive)
-
-
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
 # Studies one fragment inside a text with comparisons that always respect case.
 #
@@ -50,9 +50,10 @@ class stzStringSubString from stzStringSubStringCS
 	#              with StzStringSubStringQ(fragment, text)
 	#   warning    a value that is not text raises Can't create stzStringSubStringCS
 	#   see        stzStringSubStringCS, Sections
-	def init(pcSubStr, pcStr)
-		super.init(pcSubStr, pcStr, 1)
-
+	def init(ptSubStr, ptStr)
+		super.init(ptSubStr, ptStr, 1)
+end
+	end
 # Studies one fragment inside a text: where it occurs, how often, what the text becomes without it, and how it sits among other fragments.
 #
 # Built with a fragment, a text and a flag that says whether comparisons respect case (1) or ignore
@@ -97,22 +98,22 @@ class stzStringSubStringCS from stzObject
 	#                    keeps both texts and never changes them
 	#   warning          a value that is not text raises Can't create stzStringSubStringCS
 	#   see              SubString, Positions
-	def init(pcSubStr, pcStr, pCaseSensitive)
-		if isList(pcStr) and len(pcStr) = 2 and isString(pcStr[1])
-			_cPN_ = StzCaseFold(pcStr[1])
-			if _cPN_ = "in" or _cPN_ = "instring"
-				pcStr = pcStr[2]
-			ok
-		ok
+	def init(pxSubStr, pxStr, pxCaseSensitive)
+		if IsList(pxStr) and Len(pxStr) = 2 and IsString(pxStr[1])
+			tPN = StzCaseFold(pxStr[1])
+			if tPN = "in" or tPN = "instring"
+				pxStr = pxStr[2]
+			end
+		end
 
-		if NOT (isString(pcSubStr) and isString(pcStr))
+		if not (IsString(pxSubStr) and IsString(pxStr))
 			StzRaise("Can't create stzStringSubStringCS! Both parameters must be strings.")
-		ok
+		end
 
-		@tSubStr = pcSubStr
-		@tStr = pcStr
-		@bCaseSensitive = @CaseSensitive(pCaseSensitive)
-
+		@tSubStr = pxSubStr
+		@tStr = pxStr
+		@bCaseSensitive = @CaseSensitive(pxCaseSensitive)
+	end
 	  #===============================#
 	 #     CONTENT ACCESS            #
 	#===============================#
@@ -122,39 +123,39 @@ class stzStringSubStringCS from stzObject
 	#   returns    a text
 	#   note       Content is the same call
 	#   see        String, NumberOfChars
-	def SubString()
+	def SubString
 		return @tSubStr
-
+	end
 		# Returns the fragment this object studies.
 		#
 		#   returns    a text
 		#   see        String, SubString
-		def Content()
+		def Content
 			return @tSubStr
-
+		end
 	# Returns the text the fragment is looked for in.
 	#
 	#   returns    a text
 	#   see        SubString
-	def String()
+	def String
 		return @tStr
-
+	end
 	# Returns the flag the object was built with.
 	#
 	#   returns    1 when comparisons respect case, 0 when they ignore it
 	#   see        SubString
-	def CaseSensitive()
+	def CaseSensitive
 		return @bCaseSensitive
-
+	end
 	# Returns how many characters the fragment holds, a Hebrew letter or an emoji counting as one.
 	#
 	#   returns    a number
 	#   note       an gives 2; the Hebrew fragment ום gives 2 and an emoji gives 1
 	#   see        SubString
-	def NumberOfChars()
-		_oSub_ = new stzString(@tSubStr)
-		return _oSub_.NumberOfChars()
-
+	def NumberOfChars
+		oSub = new stzString(@tSubStr)
+		return oSub.NumberOfChars()
+	end
 	  #===============================#
 	 #     FINDING                   #
 	#===============================#
@@ -166,11 +167,11 @@ class stzStringSubStringCS from stzObject
 	#   warning    the overlapping count of Sections and NthPosition differs: ana in banana gives 1
 	#              here and two sections there
 	#   see        Sections, NthPosition
-	def NumberOfOccurrence()
-		_oStr_ = new stzString(@tStr)
-		_oFinder_ = new stzStringFinder(_oStr_)
-		return _oFinder_.NumberOfOccurrenceCS(@tSubStr, @bCaseSensitive)
-
+	def NumberOfOccurrence
+		oStr = new stzString(@tStr)
+		oFinder = new stzStringFinder(oStr)
+		return oFinder.NumberOfOccurrenceCS(@tSubStr, @bCaseSensitive)
+	end
 	# Returns where each occurrence of the fragment starts, counted from 1, overlapping ones included.
 	#
 	#   returns    a list of numbers, in text order; [ ] when the fragment is absent or empty
@@ -178,14 +179,14 @@ class stzStringSubStringCS from stzObject
 	#              in banana gives [2, 4], the same starts as Sections; positions count
 	#              characters, so ל in שלום עולם gives [2, 8]
 	#   see        Sections, NthPosition, FirstPosition
-	def Positions()
-		_oStr_ = new stzString(@tStr)
-		_oFinder_ = new stzStringFinder(_oStr_)
-		return _oFinder_.FindCS(@tSubStr, @bCaseSensitive)
-
-		def Occurrences()
-			return This.Positions()
-
+	def Positions
+		oStr = new stzString(@tStr)
+		oFinder = new stzStringFinder(oStr)
+		return oFinder.FindCS(@tSubStr, @bCaseSensitive)
+	end
+		def Occurrences
+			return this.Positions()
+		end
 	# Returns the 1-based position where the nth occurrence starts, counting occurrences that overlap.
 	#
 	#   n          which occurrence, counting from 1
@@ -194,19 +195,19 @@ class stzStringSubStringCS from stzObject
 	#   note       an in Banana bandana: n=2 gives 4; ana in banana: n=2 gives 4 although the
 	#              occurrences overlap
 	#   see        FirstPosition, LastPosition, Sections
-	def NthPosition(n)
-		_oStr_ = new stzString(@tStr)
-		_oFinder_ = new stzStringFinder(_oStr_)
-		return _oFinder_.FindNthCS(n, @tSubStr, @bCaseSensitive)
-
+	def NthPosition(pxN)
+		oStr = new stzString(@tStr)
+		oFinder = new stzStringFinder(oStr)
+		return oFinder.FindNthCS(pxN, @tSubStr, @bCaseSensitive)
+	end
 	# Returns the 1-based position where the first occurrence starts.
 	#
 	#   returns    a number; 0 when the fragment is absent
 	#   note       an in Banana bandana gives 2; ל in שלום עולם gives 2
 	#   see        LastPosition, NthPosition
-	def FirstPosition()
-		return This.NthPosition(1)
-
+	def FirstPosition
+		return this.NthPosition(1)
+	end
 	# Returns the 1-based position where the last occurrence starts.
 	#
 	#   returns    a number; 0 when the fragment is absent
@@ -214,20 +215,20 @@ class stzStringSubStringCS from stzObject
 	#   warning    the last occurrence is found from the non-overlapping count, so it can be one
 	#              occurrence short for a fragment that overlaps itself
 	#   see        FirstPosition, NthPosition
-	def LastPosition()
-		return This.NthPosition(This.NumberOfOccurrence())
-
+	def LastPosition
+		return this.NthPosition(this.NumberOfOccurrence())
+	end
 	# Returns each occurrence of the fragment as a [ start, end ] pair of 1-based positions, overlapping ones included.
 	#
 	#   returns    a list of pairs; [ ] when the fragment is absent
 	#   note       an in Banana bandana gives [2,3], [4,5], [9,10], [12,13]; with an emoji a😀b😀
 	#              gives [2,2], [4,4]; positions count characters
 	#   see        NthPosition, NumberOfOccurrence
-	def Sections()
-		_oStr_ = new stzString(@tStr)
-		_oFinder_ = new stzStringFinder(_oStr_)
-		return _oFinder_.FindAsSectionsCS(@tSubStr, @bCaseSensitive)
-
+	def Sections
+		oStr = new stzString(@tStr)
+		oFinder = new stzStringFinder(oStr)
+		return oFinder.FindAsSectionsCS(@tSubStr, @bCaseSensitive)
+	end
 	  #===============================#
 	 #     REPLACE / REMOVE          #
 	#===============================#
@@ -240,23 +241,23 @@ class stzStringSubStringCS from stzObject
 	#                 bandana with - gives B--a b-d-a; occurrences are non-overlapping, so ana in
 	#                 banana gives b-na
 	#   see           Removed, Uppercased
-	def ReplacedWith(pcNewSubStr)
-		_oStr_ = new stzString(@tStr)
-		_oReplacer_ = new stzStringReplacer(_oStr_)
-		_oReplacer_.ReplaceCS(@tSubStr, pcNewSubStr, @bCaseSensitive)
-		return _oReplacer_.Content()
-
-		def Replaced(pcNewSubStr)
-			return This.ReplacedWith(pcNewSubStr)
-
+	def ReplacedWith(ptNewSubStr)
+		oStr = new stzString(@tStr)
+		oReplacer = new stzStringReplacer(oStr)
+		oReplacer.ReplaceCS(@tSubStr, ptNewSubStr, @bCaseSensitive)
+		return oReplacer.Content()
+	end
+		def Replaced(ptNewSubStr)
+			return this.ReplacedWith(ptNewSubStr)
+		end
 	# Returns the text with every occurrence of the fragment deleted.
 	#
 	#   returns    a text; the object is not changed
 	#   note       an in Banana bandana gives Ba bda; an empty text stays empty
 	#   see        ReplacedWith
-	def Removed()
-		return This.ReplacedWith("")
-
+	def Removed
+		return this.ReplacedWith("")
+	end
 	  #===============================#
 	 #     CASE                      #
 	#===============================#
@@ -266,43 +267,43 @@ class stzStringSubStringCS from stzObject
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       looks at the fragment only, not at the text; Ab is neither lower nor upper case
 	#   see        IsUppercased, Lowercased
-	def IsLowercased()
-		_oSub_ = new stzString(@tSubStr)
-		return StzEngineStringIsLowercase(_oSub_.Engine())
-
+	def IsLowercased
+		oSub = new stzString(@tSubStr)
+		return StzEngineStringIsLowercase(oSub.Engine())
+	end
 	# TRUE if the fragment itself is in capitals.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       looks at the fragment only; AB gives 1, Ab gives 0
 	#   see        IsLowercased, Uppercased
-	def IsUppercased()
-		_oSub_ = new stzString(@tSubStr)
-		return StzEngineStringIsUppercase(_oSub_.Engine())
-
+	def IsUppercased
+		oSub = new stzString(@tSubStr)
+		return StzEngineStringIsUppercase(oSub.Engine())
+	end
 	# Returns the text with every occurrence of the fragment turned into capitals.
 	#
 	#   returns    a text; the object is not changed
 	#   note       an in Banana bandana gives BANANa bANdANa; with the flag 0 the capital AN is
 	#              found too; é in café É gives cafÉ É; an emoji has no capital and stays as it is
 	#   see        Lowercased, ReplacedWith
-	def Uppercased()
-		_oStr_ = new stzString(@tStr)
-		_oReplacer_ = new stzStringReplacer(_oStr_)
-		_oReplacer_.ReplaceCS(@tSubStr, StzUpper(@tSubStr), @bCaseSensitive)
-		return _oReplacer_.Content()
-
+	def Uppercased
+		oStr = new stzString(@tStr)
+		oReplacer = new stzStringReplacer(oStr)
+		oReplacer.ReplaceCS(@tSubStr, StzUpper(@tSubStr), @bCaseSensitive)
+		return oReplacer.Content()
+	end
 	# Returns the text with every occurrence of the fragment turned into small letters.
 	#
 	#   returns    a text; the object is not changed
 	#   note       with the flag 0 the fragment É lowers the É of café É as well; the Greek Δ in αΔβ
 	#              gives αδβ
 	#   see        Uppercased, ReplacedWith
-	def Lowercased()
-		_oStr_ = new stzString(@tStr)
-		_oReplacer_ = new stzStringReplacer(_oStr_)
-		_oReplacer_.ReplaceCS(@tSubStr, StzLower(@tSubStr), @bCaseSensitive)
-		return _oReplacer_.Content()
-
+	def Lowercased
+		oStr = new stzString(@tStr)
+		oReplacer = new stzStringReplacer(oStr)
+		oReplacer.ReplaceCS(@tSubStr, StzLower(@tSubStr), @bCaseSensitive)
+		return oReplacer.Content()
+	end
 	  #===============================#
 	 #     POSITION CHECKS           #
 	#===============================#
@@ -313,38 +314,38 @@ class stzStringSubStringCS from stzObject
 	#   returns         TRUE or FALSE, as 1 or 0; FALSE when either is absent
 	#   note            ComesBefore is the same call; an before dana in Banana bandana gives 1
 	#   see             IsAfter, IsBetween
-	def IsBefore(pcOtherSubStr)
-		_nMyPos_ = This.FirstPosition()
-		_oStr_ = new stzString(@tStr)
-		_oFinder_ = new stzStringFinder(_oStr_)
-		_nOtherPos_ = _oFinder_.FindFirstCS(pcOtherSubStr, @bCaseSensitive)
-		if _nMyPos_ = 0 or _nOtherPos_ = 0
-			return 0
-		ok
-		return _nMyPos_ < _nOtherPos_
-
-		def ComesBefore(pcOtherSubStr)
-			return This.IsBefore(pcOtherSubStr)
-
+	def IsBefore(ptOtherSubStr)
+		nMyPos = this.FirstPosition()
+		oStr = new stzString(@tStr)
+		oFinder = new stzStringFinder(oStr)
+		nOtherPos = oFinder.FindFirstCS(ptOtherSubStr, @bCaseSensitive)
+		if nMyPos = 0 or nOtherPos = 0
+			return false
+		end
+		return nMyPos < nOtherPos
+	end
+		def ComesBefore(pxOtherSubStr)
+			return this.IsBefore(pxOtherSubStr)
+		end
 	# TRUE if the first occurrence of the fragment comes after the first occurrence of another fragment.
 	#
 	#   pcOtherSubStr   the other fragment to compare positions with
 	#   returns         TRUE or FALSE, as 1 or 0; FALSE when either is absent
 	#   note            ComesAfter is the same call; an after B in Banana bandana gives 1
 	#   see             IsBefore, IsBetween
-	def IsAfter(pcOtherSubStr)
-		_nMyPos_ = This.FirstPosition()
-		_oStr_ = new stzString(@tStr)
-		_oFinder_ = new stzStringFinder(_oStr_)
-		_nOtherPos_ = _oFinder_.FindFirstCS(pcOtherSubStr, @bCaseSensitive)
-		if _nMyPos_ = 0 or _nOtherPos_ = 0
-			return 0
-		ok
-		return _nMyPos_ > _nOtherPos_
-
-		def ComesAfter(pcOtherSubStr)
-			return This.IsAfter(pcOtherSubStr)
-
+	def IsAfter(ptOtherSubStr)
+		nMyPos = this.FirstPosition()
+		oStr = new stzString(@tStr)
+		oFinder = new stzStringFinder(oStr)
+		nOtherPos = oFinder.FindFirstCS(ptOtherSubStr, @bCaseSensitive)
+		if nMyPos = 0 or nOtherPos = 0
+			return false
+		end
+		return nMyPos > nOtherPos
+	end
+		def ComesAfter(pxOtherSubStr)
+			return this.IsAfter(pxOtherSubStr)
+		end
 	# TRUE if the first occurrence of the fragment lies between the first occurrences of two bounds, given in either order.
 	#
 	#   pcBound1   the first bound
@@ -353,25 +354,25 @@ class stzStringSubStringCS from stzObject
 	#   note       ComesBetween is the same call; an between B and d gives 1 and so does d then B;
 	#              the Hebrew ום between ש and ע gives 1
 	#   see        IsBefore, IsBoundedBy
-	def IsBetween(pcBound1, pcBound2)
-		_oStr_ = new stzString(@tStr)
-		_oFinder_ = new stzStringFinder(_oStr_)
-		_nPos1_ = _oFinder_.FindFirstCS(pcBound1, @bCaseSensitive)
-		_nPos2_ = _oFinder_.FindFirstCS(pcBound2, @bCaseSensitive)
-		_nMyPos_ = This.FirstPosition()
-		if _nPos1_ = 0 or _nPos2_ = 0 or _nMyPos_ = 0
-			return 0
-		ok
-		if _nPos1_ > _nPos2_
-			_nTemp_ = _nPos1_
-			_nPos1_ = _nPos2_
-			_nPos2_ = _nTemp_
-		ok
-		return _nMyPos_ > _nPos1_ and _nMyPos_ < _nPos2_
-
-		def ComesBetween(pcBound1, pcBound2)
-			return This.IsBetween(pcBound1, pcBound2)
-
+	def IsBetween(ptBound1, ptBound2)
+		oStr = new stzString(@tStr)
+		oFinder = new stzStringFinder(oStr)
+		nPos1 = oFinder.FindFirstCS(ptBound1, @bCaseSensitive)
+		nPos2 = oFinder.FindFirstCS(ptBound2, @bCaseSensitive)
+		nMyPos = this.FirstPosition()
+		if nPos1 = 0 or nPos2 = 0 or nMyPos = 0
+			return false
+		end
+		if nPos1 > nPos2
+			nTemp = nPos1
+			nPos1 = nPos2
+			nPos2 = nTemp
+		end
+		return nMyPos > nPos1 and nMyPos < nPos2
+	end
+		def ComesBetween(pxBound1, ptBound2)
+			return this.IsBetween(pxBound1, ptBound2)
+		end
 	  #===============================#
 	 #     BOUNDED BY                #
 	#===============================#
@@ -386,18 +387,20 @@ class stzStringSubStringCS from stzObject
 	#               ab is not found in x(AB)y with the flag 0, although the flag 0 finds the stretch
 	#               itself; a list that is not a pair gives FALSE, not an error
 	#   see         IsBetween, IsBefore
-	def IsBoundedBy(pacBounds)
-		if NOT (isList(pacBounds) and len(pacBounds) = 2)
-			return 0
-		ok
-		_oStr_ = new stzString(@tStr)
-		_oFinder_ = new stzStringFinder(_oStr_)
-		_aSections_ = _oFinder_.FindAnyBoundedByAsSectionsCS(pacBounds, @bCaseSensitive)
-		_nLen_ = len(_aSections_)
-		for i = 1 to _nLen_
-			_cFound_ = _oStr_.Section(_aSections_[i][1], _aSections_[i][2])
-			if _cFound_ = @tSubStr
-				return 1
-			ok
-		next
-		return 0
+	def IsBoundedBy(pxBounds)
+		if not (IsList(pxBounds) and Len(pxBounds) = 2)
+			return false
+		end
+		oStr = new stzString(@tStr)
+		oFinder = new stzStringFinder(oStr)
+		xSections = oFinder.FindAnyBoundedByAsSectionsCS(pxBounds, @bCaseSensitive)
+		nLen = Len(xSections)
+		for i = 1 to nLen
+			tFound = oStr.Section(xSections[i][1], xSections[i][2])
+			if tFound = @tSubStr
+				return true
+			end
+		end
+		return false
+	end
+end

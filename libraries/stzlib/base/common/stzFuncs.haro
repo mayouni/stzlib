@@ -1911,7 +1911,7 @@ func TheseStringsQ(xP)
 		end
 	end
 
-	return new stzListOfstrings(vtResult)
+	return new stzListOfStrings(vtResult)
 end
 	# _bTheseQ Must be reset to FALSE everytime TheseStrings() is used.
 
@@ -2196,7 +2196,7 @@ func TheseStzStringsQ(xP)
 		end
 	end
 
-	return new stzListOfstrings(voResult)
+	return new stzListOfStrings(voResult)
 end
 	# Must be reset to FALSE everytime TheseStzStrings() is used.
 
@@ -4988,7 +4988,7 @@ func StzEmpty(pxStzType)
 		return new stzListOfNumbers([])
 
 	case :stzlistofstrings
-		return new stzListOfstrings([])
+		return new stzListOfStrings([])
 		
 	case :stzlistofchars
 		return new stzListOfChars([])

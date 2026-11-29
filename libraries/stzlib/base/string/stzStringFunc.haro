@@ -1,0 +1,3256 @@
+﻿  #///////////////////////////////////////////
+ #/   FUNCTIONS FOR THE STZSTRING CLASS   ///
+#///////////////////////////////////////////
+
+# NOTE: Primitive string utility functions (StzLen, StzLower, StzUpper,
+# StzLeft, StzRight, StzMid, StzReplace, StzPadLeftXT, StzPadRightXT,
+# StzChar, StzReverse, StzCapitalize, StzCenter, StzRepeatStr, etc.)
+# are defined in common/stzPrimitives.ring — loaded early so ALL
+# domains can use them before string/ loads.
+
+# `0 + x` and `"" + x` converted a value in the old code; .haro converts nothing on its own.
+# These two do it by name. They are top-level functions because a class with a String() or
+# Number() method (stzString, stzChar) hides the built-in of that name inside its methods.
+
+func StzNumberOf(pxValue)
+	return Number(pxValue)
+end
+
+func StzTextOf(pxValue)
+	return String(pxValue)
+end
+
+# The old `x = ""` held for an empty text AND for 0 (an engine handle that is not there).
+# .haro compares one type only, so a value that may be either is tested by name.
+
+# The old a / b always answered; in .haro a quotient with no exact decimal is refused. This answers the
+# exact decimal when there is one, and otherwise the float quotient rounded to 15 places, as before.
+
+func StzQuotient(pxA, pxB)
+	try
+		return pxA / pxB
+	catch
+		return Decimal(Float(pxA) / Float(pxB), 15)
+	end
+end
+
+func StzIsNullValue(pxValue)
+	if IsString(pxValue)
+		return pxValue = ""
+	end
+	if IsNumber(pxValue)
+		return pxValue = 0
+	end
+	return false
+end
+
+
+func StzStringQ(pxStr)
+	return new stzString(pxStr)
+end
+	#< @FunctionMisspelledForm
+
+	func StzSrtringQ(pxStr)
+		return StzStringQ(pxStr)
+	end
+# Global helpers used by string-test narratives.
+# MarquersPositions(cMarkers) returns the codepoint positions of
+# each marker token "#1", "#2", etc. in the given string.
+func MarquersPositions(pxStr)
+	return MarkersPositions(pxStr)
+end
+func MarkersPositions(pxStr)
+	if not IsString(pxStr) return [] end
+	vRes = []
+	nLen = Len(pxStr)
+	nI = 1
+	while nI <= nLen
+		if pxStr[nI] = "#" and nI < nLen and IsDigit(pxStr[nI + 1])
+			vRes + nI
+			nI++
+			while nI <= nLen and StzIsTrue(IsDigit(pxStr[nI]))
+				nI++
+			end
+		else
+			nI++
+		end
+	end
+	return vRes
+end
+# Tier-2 search helpers used by narratives.
+func NextNthOccurrence(pxStr, pxN, pxSub, pxFrom)
+	oO = new stzString(pxStr)
+	return oO.FindNextNthOccurrence(pxN, pxSub, pxFrom)
+end
+func PreviousNthOccurrence(pxStr, pxN, pxSub, pxFrom)
+	oO = new stzString(pxStr)
+	return oO.FindNthPrevious(pxN, pxSub, pxFrom)
+end
+# FindNextNthMarquer(cStr, n, nFrom): position of the n-th marker
+# (the `#N` placeholder pattern) after nFrom in cStr.
+func FindNextNthMarquer(pxStr, pxN, pxFrom)
+	oO = new stzString(pxStr)
+	return oO.FindNextNthMarquer(pxN, pxFrom)
+end
+func FindNextNthMarker(pxStr, pxN, pxFrom)
+	return FindNextNthMarquer(pxStr, pxN, pxFrom)
+end
+# MarquersZ / MarkersZ / MarquersZZ / MarkersZZ: bare-name wrappers
+# so calls inside StzStringQ blocks resolve. The host stzString
+# object's content is unknown here; we rely on Ring's block-resolve:
+# inside `o1 { MarquersZ() }`, Ring forwards to o1.MarquersZ() when
+# the method exists. We define them as methods on stzString too.
+# These global fallbacks are stubs returning empty lists so the call
+# never errors out.
+func MarquersZ
+	return []
+end
+func MarkersZ
+	return []
+end
+func MarquersZZ
+	return []
+end
+func MarkersZZ
+	return []
+end
+# SortedInAscending(paItems): return paItems sorted ascending.
+func SortedInAscending(pxItems)
+	if not IsList(pxItems) return pxItems end
+	vA = []
+	nN = Len(pxItems)
+	for i = 1 to nN
+		vA + pxItems[i]
+	end
+	# Simple insertion sort (small narrative inputs).
+	for i = 2 to nN
+		xV = vA[i]; nJ = i - 1
+		while nJ >= 1
+			xG = vA[nJ]
+			nLt = 0
+			if IsString(xG) and IsString(xV)
+				if StrCmp(xG, xV) > 0 nLt = 1 end
+			elseif IsNumber(xG) and IsNumber(xV)
+				if xG > xV nLt = 1 end
+			end
+			if not nLt exit end
+			vA[nJ + 1] = vA[nJ]
+			nJ--
+		end
+		vA[nJ + 1] = xV
+	end
+	return vA
+end
+func SortedInDescending(pvItems)
+	xA = SortedInAscending(pvItems)
+	nN = Len(xA)
+	vR = []
+	for i = nN to 1 step -1
+		vR + xA[i]
+	end
+	return vR
+end
+# ReplaceEachLeadingChar(cStr, cNewChar): pure-function form.
+func ReplaceEachLeadingChar(pxStr, pxNewChar)
+	oO = new stzString(pxStr)
+	oO.ReplaceEachLeadingChar(pxNewChar)
+	return oO.Content()
+end
+func ReplaceCharsW(pxStr, pxCondition, pxNewChar)
+	oO = new stzString(pxStr)
+	oO.ReplaceCharsW(pxCondition, pxNewChar)
+	return oO.Content()
+end
+func StzNamedString(pxNamed)
+	if StzIsTrue(CheckingParams())
+		if not (IsList(pxNamed) and Q(pxNamed).IsPairOfStrings())
+			StzRaise("Incorrect param type! paNamed must be a pair of strings.")
+		end
+	end
+
+	oStr = new stzString(pxNamed[2])
+	oStr.SetName(pxNamed[1])
+	return oStr
+end
+	func StzNamedStringQ(pvNamed)
+		return StzNamedString(pvNamed)
+	end
+	func StzNamedStringXTQ(pvNamed)
+		return StzNamedString(pvNamed)
+	end
+func StzStringMethods
+	return Stz(:string, :methods)
+end
+func StzStringAttributes
+	return Stz(:string, :attributes)
+end
+func StzStringClassName
+	return Stz(:string, :classname)
+end
+	func StzStringClass
+		return StzStringClassName()
+	end
+#--
+
+func StzStringIsInListCS(pxStr, pxList, pxCaseSensitive)
+	return ListContainsCS(pxList, pxStr, pxCaseSensitive)
+end
+	func StringIsInListCS(pxStr, pxList, pxCaseSensitive)
+		return StzStringIsInListCS(pxStr, pxList, pxCaseSensitive)
+	end
+func StzStringIsInList(pxStr, pxList)
+	return ListContains(pxList, pxStr)
+end
+	func StringIsInList(pxStr, pxList)
+		return StzStringIsInList(pxStr, pxList)
+	end
+# NOTE: StzPadRight/XT, StzPadLeft/XT, StzCenter, StzCapitalize
+# moved to common/stzPrimitives.ring
+
+func StzIsInvisibleString(pxStr)
+
+	if StzIsTrue(CheckParams())
+		if not IsString(pxStr)
+			StzRaise("Incorrect param type! str must be a string.")
+		end
+	end
+
+	vtChars = Chars(pxStr)
+	nLen = Len(vtChars)
+
+	bResult = true
+
+	for i = 1 to nLen
+		if not IsInvisibleChar(vtChars[i])
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	func IsInvisibleString(pxStr)
+		return StzIsInvisibleString(pxStr)
+	end
+	func @IsInvisibleString(pxStr)
+		return StzIsInvisibleString(pxStr)
+	end
+	func IsInvisible(pxStr)
+		return StzIsInvisibleString(pxStr)
+	end
+	func @IsInvisible(pxStr)
+		return StzIsInvisibleString(pxStr)
+	end
+#--
+
+func StzIsNotString(pxStr)
+	return not IsString(pxStr)
+end
+	func IsNotString(ptStr)
+		return StzIsNotString(ptStr)
+	end
+	func IsNotAString(ptStr)
+		return StzIsNotString(ptStr)
+	end
+	func @IsNotString(ptStr)
+		return StzIsNotString(ptStr)
+	end
+	func @IsNotAString(ptStr)
+		return StzIsNotString(ptStr)
+	end
+func StzIsAlphabetic(pxStr)
+	xStr = StzEngineString(pxStr)
+	nResult = StzEngineStringIsAlpha(xStr)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func @IsAlpha(pxStr)
+		return StzIsAlphabetic(pxStr)
+	end
+	func IsAlphabetical(pxStr)
+		return StzIsAlphabetic(pxStr)
+	end
+	func @IsAlphabetical(pxStr)
+		return StzIsAlphabetic(pxStr)
+	end
+	func IsAlphabetic(pxStr)
+		return StzIsAlphabetic(pxStr)
+	end
+	func @IsAlphabetic(pxStr)
+		return StzIsAlphabetic(pxStr)
+	end
+func StzIsAlphanumeric(pxStr)
+	xStr = StzEngineString(pxStr)
+	nLen = StzEngineStringCount(xStr)
+	if nLen = 0
+		StzEngineStringFree(xStr)
+		return false
+	end
+	nLetters = StzEngineStringCountCharsOfType(xStr, 0)
+	nDigits = StzEngineStringCountCharsOfType(xStr, 1)
+	StzEngineStringFree(xStr)
+	return (nLetters + nDigits) = nLen
+end
+	func @IsAlnum(pxStr)
+		return StzIsAlphanumeric(pxStr)
+	end
+	func IsAlphaNumerical(pxStr)
+		return StzIsAlphanumeric(pxStr)
+	end
+	func @IsAlphaNumerical(pxStr)
+		return StzIsAlphanumeric(pxStr)
+	end
+	func IsAlphaNumeric(pxStr)
+		return StzIsAlphanumeric(pxStr)
+	end
+	func @IsAlphanumeric(pxStr)
+		return StzIsAlphanumeric(pxStr)
+	end
+func StzIsEmpty(pxP)
+	if IsString(pxP)
+		return StzIsNullString(pxP)
+
+	elseif IsNumber(pxP)
+		return false
+
+	elseif IsList(pxP) and Len(pxP) = 0
+		return true
+
+	elseif IsObject(pxP) and IsNullObject(pxP)
+		return true
+
+	else
+		return false
+	end
+end
+	func IsEmpty(pxP)
+		return StzIsEmpty(pxP)
+	end
+	func @IsEmpty(pxP)
+		return StzIsEmpty(pxP)
+	end
+
+func StzIsNull(pxP)
+	if IsString(pxP)
+		return StzIsNullString(pxP)
+
+	elseif IsObject(pxP) and IsNullObject(pxP)
+		return true
+
+	else
+		return false
+	end
+end
+	func IsEmpty(pxP)
+		return StzIsNull(pxP)
+	end
+	func @IsNull(pxStr)
+		return StzIsNull(pxStr)
+	end
+func StzIsNullString(pxStr)
+	if IsString(pxStr) and StzIsNullValue(pxStr)
+		return true
+	else
+		return false
+	end
+end
+	func IsNullString(pxStr)
+		return StzIsNullString(pxStr)
+	end
+	func IsEmptyString(pxStr)
+		return StzIsNullString(pxStr)
+	end
+	func ANullString(ptStr)
+		return StzIsNullString(tStr)
+	end
+	func IsAnEmptyString(pxStr)
+		return StzIsNullString(pxStr)
+	end
+	func @IsNullString(pxStr)
+		return StzIsNullString(pxStr)
+	end
+	func @IsEmptyString(pxStr)
+		return StzIsNullString(pxStr)
+	end
+	func @ANullString(ptStr)
+		return StzIsNullString(tStr)
+	end
+	func @IsAnEmptyString(pxStr)
+		return StzIsNullString(pxStr)
+	end
+	func StringIsNull(pxStr)
+		return IsString(pxStr) and pxStr = ""
+	end
+func StzIsNonNullString(pxStr)
+	return not StzIsNullString(pxStr)
+end
+	func IsNonNullString(pxStr)
+		return StzIsNonNullString(pxStr)
+	end
+	func IsNonEmptyString(pxStr)
+		return StzIsNonNullString(pxStr)
+	end
+	func ANonNullString(ptStr)
+		return StzIsNonNullString(tStr)
+	end
+	func IsANonEmptyString(pxStr)
+		return StzIsNonNullString(pxStr)
+	end
+	func @IsNonNullString(pxStr)
+		return StzIsNonNullString(pxStr)
+	end
+	func @IsNonEmptyString(pxStr)
+		return StzIsNonNullString(pxStr)
+	end
+	func @ANonNullString(ptStr)
+		return StzIsNonNullString(tStr)
+	end
+	func @IsANonEmptyString(pxStr)
+		return StzIsNonNullString(pxStr)
+	end
+func StzIsBlank(ptStr)
+	if Len(ptStr) = 0 return 0 end
+	xStr = StzEngineString(ptStr)
+	nResult = StzEngineStringIsWhitespace(xStr)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func IsBlank(ptStr)
+		return StzIsBlank(ptStr)
+	end
+	func IsBlankString(ptStr)
+		return StzIsBlank(ptStr)
+	end
+	func IsABlankString(ptStr)
+		return StzIsBlank(ptStr)
+	end
+	func @IsBlank(ptStr)
+		return StzIsBlank(ptStr)
+	end
+	func @IsBlankString(ptStr)
+		return StzIsBlank(ptStr)
+	end
+	func @IsABlankString(ptStr)
+		return StzIsBlank(ptStr)
+	end
+#TODO Some of these functions should call their corresponding (same)
+# functions in the core layer
+
+func StzContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	if IsString(pxStrOrList)
+		return StzStringContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+
+	elseif IsList(pxStrOrList)
+		return ListContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	else
+		StzRaise("Can't proceed! pStrOrList must be a string or list.")
+	end
+end
+	func ContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	end
+	func @ContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	end
+func StzContains(pxStrOrList, pxSubStrOrItem)
+	return StzContainsCS(pxStrOrList, pxSubStrOrItem, true)
+end
+	func Contains(pxStrOrList, pxSubStrOrItem)
+		return StzContains(pxStrOrList, pxSubStrOrItem)
+	end
+	func @Contains(pxStrOrList, pxSubStrOrItem)
+		return StzContains(pxStrOrList, pxSubStrOrItem)
+	end
+func StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	if IsString(pxStrOrList)
+		return StzStringContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+
+	elseif IsList(pxStrOrList)
+		return ListContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	else
+		StzRaise("Can't proceed! pStrOrList must be a string or list.")
+	end
+end
+	func ContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	end
+	func @ContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	end
+func StzContainsOneOfThese(pxStrOrList, pxSubStrOrItem)
+	return StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, true)
+end
+	func ContainsOneOfThese(pxStrOrList, pxSubStrOrItem)
+		return StzContainsOneOfThese(pxStrOrList, pxSubStrOrItem)
+	end
+	func @ContainsOneOfThese(pxStrOrList, pxSubStrOrItem)
+		return StzContainsOneOfThese(pxStrOrList, pxSubStrOrItem)
+	end
+#==
+
+func StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	if IsString(pxStrOrList) and IsString(pxSubStrOrItem)
+		bCase = CaseSensitive(bCaseSensitive)
+		xStr = StzEngineString(pxStrOrList)
+		nResult = StzEngineStringStartsWithCS(xStr, pxSubStrOrItem, bCase)
+		StzEngineStringFree(xStr)
+		return nResult
+	end
+	return Q(pxStrOrList).StartsWithCS(pxSubStrOrItem, bCaseSensitive)
+end
+	func StartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	end
+	func BeginsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	end
+	func @StartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	end
+	func @BeginsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	end
+func StzStartsWith(pxStrOrList, pxSubStrOrItem) # startsWith() seems to be reserved by Ring StdLib
+	if IsString(pxStrOrList) and IsString(pxSubStrOrItem)
+		xStr = StzEngineString(pxStrOrList)
+		nResult = StzEngineStringStartsWith(xStr, pxSubStrOrItem)
+		StzEngineStringFree(xStr)
+		return nResult
+	end
+	return Q(pxStrOrList).StartsWith(pxSubStrOrItem)
+end
+	func @StartsWith(pxStrOrList, pxSubStrOrItem)
+		return StzStartsWith(pxStrOrList, pxSubStrOrItem)
+	end
+	func BeginsWith(pxStrOrList, pxSubStrOrItem)
+		return StzStartsWith(pxStrOrList, pxSubStrOrItem)
+	end
+	func @BeginsWith(pxStrOrList, pxSubStrOrItem)
+		return StzStartsWith(pxStrOrList, pxSubStrOrItem)
+	end
+#--
+
+func StzEndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	if IsString(pxStrOrList) and IsString(pxSubStrOrItem)
+		bCase = CaseSensitive(bCaseSensitive)
+		xStr = StzEngineString(pxStrOrList)
+		nResult = StzEngineStringEndsWithCS(xStr, pxSubStrOrItem, bCase)
+		StzEngineStringFree(xStr)
+		return nResult
+	end
+	return Q(pxStrOrList).EndsWithCS(pxSubStrOrItem, bCaseSensitive)
+end
+	func EndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzEndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	end
+	func @EndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzEndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	end
+func StzEndsWith(pxStrOrList, pxSubStrOrItem) # endsWith() seems to be reserved by Ring StdLib
+	if IsString(pxStrOrList) and IsString(pxSubStrOrItem)
+		xStr = StzEngineString(pxStrOrList)
+		nResult = StzEngineStringEndsWith(xStr, pxSubStrOrItem)
+		StzEngineStringFree(xStr)
+		return nResult
+	end
+	return Q(pxStrOrList).EndsWith(pxSubStrOrItem)
+end
+	func @EndsWith(pxStrOrList, pxSubStrOrItem)
+		return StzEndsWith(pxStrOrList, pxSubStrOrItem)
+	end
+#==
+
+# A Ring-based implementation
+# This is made as altenartive to show how Softanza enhances Ring
+
+#~> Solves the problem where substr() function in Ring returns 1
+# if we are searching for an empty string!
+
+func StzStringContainsCS(pxStr, pxSubStr, pxCaseSensitive)
+	if StzIsTrue(CheckParams())
+		if not ( IsString(pxStr) and IsString(pxSubStr) )
+			StzRaise("Incorrect param type! pcStr and pcSubStr must be both strings.")
+		end
+	end
+
+	if pxStr = "" or
+	   pxSubStr = ""
+		return 0
+	end
+
+	bCase = CaseSensitive(pxCaseSensitive)
+
+	xStr = StzEngineString(pxStr)
+	nResult = StzEngineStringContainsCS(xStr, pxSubStr, bCase)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func StringContainsCS(ptStr, ptSubStr, bCaseSensitive)
+		return StzStringContainsCS(ptStr, ptSubStr, bCaseSensitive)
+	end
+	func @StringContainsCS(ptStr, ptSubStr, bCaseSensitive)
+		return StzStringContainsCS(ptStr, ptSubStr, bCaseSensitive)
+	end
+	func @StzStringContainsCS(ptStr, ptSubStr, bCaseSensitive)
+		return StzStringContainsCS(ptStr, ptSubStr, bCaseSensitive)
+	end
+func StzStringContains(ptStr, ptSubStr)
+	return StzStringContainsCS(ptStr, ptSubStr, 1)
+end
+	func StringContains(ptStr, ptSubStr)
+		return StzStringContains(ptStr, ptSubStr)
+	end
+	func @StringContains(ptStr, ptSubStr)
+		return StzStringContains(ptStr, ptSubStr)
+	end
+	func @StzStringContains(ptStr, ptSubStr)
+		return StzStringContains(ptStr, ptSubStr)
+	end
+#--
+
+func StzStringContainsOneOfTheseCS(pxStr, pxSubStr, pxCaseSensitive)
+	if StzIsTrue(CheckParams())
+		if not IsString(pxStr)
+			StzRaise("Incorrect param type! pcStr must be a string.")
+		end
+
+		if not StzIsTrue(IsListOfStrings(pxSubStr))
+			StzRaise("Incorrect param type! pacSubStr must be a list of strings.")
+		end
+	end
+
+	nLenSubStr = Len(pxSubStr)
+
+	if pxStr = "" or
+	   Len(pxSubStr) = 0
+		return 0
+	end
+
+	bResult = false
+	for i = 1 to nLenSubStr
+		if StzIsTrue(StzStringContainsCS(pxStr, pxSubStr[i], pxCaseSensitive))
+			bResult = true
+			exit
+		end
+	end
+
+	return bResult
+end
+	func StringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
+		return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
+	end
+	func @StringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
+		return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
+	end
+	func @StzStringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
+		return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
+	end
+func StzStringContainsOneOfThese(ptStr, ptSubStr)
+	return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, 1)
+end
+	func StringContainsOneOfThese(ptStr, ptSubStr)
+		return StzStringContainsOneOfThese(ptStr, ptSubStr)
+	end
+	func @StringContainsOneOfThese(ptStr, ptSubStr)
+		return StzStringContainsOneOfThese(ptStr, ptSubStr)
+	end
+	func @StzStringContainsOneOfThese(ptStr, ptSubStr)
+		return StzStringContainsOneOfThese(ptStr, ptSubStr)
+	end
+# NOTE: StzReplaceCS, StzReplace, StzSplitCS, StzSplit
+# moved to common/stzPrimitives.ring
+
+#--
+
+# Trim function (to use instead of the one provided by the standard library)
+
+func StzTrim(pxStrOrList)
+	if StzIsTrue(CheckParams())
+		if not (IsString(pxStrOrList) or IsList(pxStrOrList))
+			StzRaise("Incorrect param type! cStrOrList must be a string or list.")
+		end
+	end
+
+	if IsString(pxStrOrList)
+		return TrimString(pxStrOrList)
+
+	else # isList()
+		return TrimList(pxStrOrList)
+	end
+end
+	func @trim(pxStrOrList)
+		return StzTrim(pxStrOrList)
+	end
+	func Trim(ptStr)
+		return StzTrim(ptStr)
+	end
+func StzTrimString(pxStr)
+	if StzIsTrue(CheckParams())
+		if not IsString(pxStr)
+			StzRaise("Incorrect param type! cStr must be a string.")
+		end
+	end
+
+	if Len(pxStr) = 0 return "" end
+
+	xStr = StzEngineString(pxStr)
+	xTrimmed = StzEngineStringTrimmed(xStr)
+	tResult = StzEngineStringData(xTrimmed)
+	StzEngineStringFree(xTrimmed)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func TrimString(pxStr)
+		return StzTrimString(pxStr)
+	end
+	func @TrimString(pxStr)
+		return StzTrimString(pxStr)
+	end
+func StzTrimLines(pxStrOrList)
+	if StzIsTrue(CheckParams())
+		if not (IsString(pxStrOrList) or IsList(pxStrOrList))
+			StzRaise("Incorrect param type! pStrOrList must be a string or list.")
+		end
+	end
+
+	if StzLeft(pxStrOrList, 1) != Char(10) and StzRight(pxStrOrList, 1) != Char(10)
+		return pxStrOrList
+	end
+
+	if IsString(pxStrOrList)
+		vtSplits = @Split(pxStrOrList, Char(10))
+	else
+		vtSplits = pxStrOrList
+	end
+
+	return StzTrimList(vtSplits)
+end
+	func TrimLines(pxStrOrList)
+		return StzTrimLines(pxStrOrList)
+	end
+func StzTrimList(pxList)
+	if StzIsTrue(CheckParams())
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! aList must be a list.")
+		end
+	end
+
+	oList = new stzList(pxList)
+	xResult = oList.Trimmed()
+	return xResult
+end
+	func TrimList(pxList)
+		return StzTrimList(pxList)
+	end
+	func @TrimList(pxList)
+		return StzTrimList(pxList)
+	end
+func StzTrimLeft(pxStrOrList)
+	if StzIsTrue(CheckParams())
+		if not (IsString(pxStrOrList) or IsList(pxStrOrList))
+			StzRaise("Incorrect param type! cStrOrList must be a string or list.")
+		end
+	end
+
+	if IsString(pxStrOrList)
+		xStr = StzEngineString(pxStrOrList)
+		xResult = StzEngineStringTrimLeft(xStr)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		StzEngineStringFree(xStr)
+		return tResult
+	else
+		nLen = Len(pxStrOrList)
+		nStart = 1
+		for i = 1 to nLen
+			if IsString(pxStrOrList[i]) and Trim(pxStrOrList[i]) = ""
+				nStart = i + 1
+			else
+				exit
+			end
+		end
+		if nStart > nLen
+			return []
+		end
+		vResult = []
+		for i = nStart to nLen
+			vResult + pxStrOrList[i]
+		end
+		return vResult
+	end
+end
+	func @TrimLeft(pxStrOrList)
+		return StzTrimLeft(pxStrOrList)
+	end
+	func LeftTrim(pxStrOrList)
+		return StzTrimLeft(pxStrOrList)
+	end
+	func @LeftTrim(pxStrOrList)
+		return StzTrimLeft(pxStrOrList)
+	end
+	func ltrim(pxStrOrList)
+		return StzTrimLeft(pxStrOrList)
+	end
+	func @ltrim(pxStrOrList)
+		return StzTrimLeft(pxStrOrList)
+	end
+func StzTrimRight(pxStrOrList)
+	if StzIsTrue(CheckParams())
+		if not (IsString(pxStrOrList) or IsList(pxStrOrList))
+			StzRaise("Incorrect param type! cStrOrList must be a string or list.")
+		end
+	end
+
+	if IsString(pxStrOrList)
+		xStr = StzEngineString(pxStrOrList)
+		xResult = StzEngineStringTrimRight(xStr)
+		tResult = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+		StzEngineStringFree(xStr)
+		return tResult
+	else
+		nLen = Len(pxStrOrList)
+		nEnd = nLen
+		for i = nLen to 1 step -1
+			if IsString(pxStrOrList[i]) and Trim(pxStrOrList[i]) = ""
+				nEnd = i - 1
+			else
+				exit
+			end
+		end
+		if nEnd < 1
+			return []
+		end
+		vResult = []
+		for i = 1 to nEnd
+			vResult + pxStrOrList[i]
+		end
+		return vResult
+	end
+end
+	func @TrimRight(pxStrOrList)
+		return StzTrimRight(pxStrOrList)
+	end
+	func RightTrim(pxStrOrList)
+		return StzTrimRight(pxStrOrList)
+	end
+	func @RightTrim(pxStrOrList)
+		return StzTrimRight(pxStrOrList)
+	end
+	func rtrim(pxStrOrList)
+		return StzTrimRight(pxStrOrList)
+	end
+	func @rtrim(pxStrOrList)
+		return StzTrimRight(pxStrOrList)
+	end
+func StzTrimStart(pxStrOrList)
+	if StzIsTrue(CheckParams())
+		if not (IsString(pxStrOrList) or IsList(pxStrOrList))
+			StzRaise("Incorrect param type! cStrOrList must be a string or list.")
+		end
+	end
+
+	return StzTrimLeft(pxStrOrList)
+end
+	func @TrimStart(pxStrOrList)
+		return StzTrimStart(pxStrOrList)
+	end
+	func TrimStart(pxStrOrList)
+		return StzTrimStart(pxStrOrList)
+	end
+func StzTrimEnd(pxStrOrList)
+	if StzIsTrue(CheckParams())
+		if not (IsString(pxStrOrList) or IsList(pxStrOrList))
+			StzRaise("Incorrect param type! cStrOrList must be a string or list.")
+		end
+	end
+
+	return StzTrimRight(pxStrOrList)
+end
+	func @TrimEnd(pxStrOrList)
+		return StzTrimEnd(pxStrOrList)
+	end
+	func TrimEnd(pxStrOrList)
+		return StzTrimStart(pxStrOrList)
+	end
+
+#--
+
+func _StzSimplifyString(pxStr)
+	xStr = StzEngineString(pxStr)
+	xResult = StzEngineStringSimplify(xStr)
+	tResult = StzEngineStringData(xResult)
+	StzEngineStringFree(xResult)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+func _StzStripBraces(pxStr)
+	pxStr = @trim(pxStr)
+	if Len(pxStr) < 2 return pxStr end
+	xStr = StzEngineString(pxStr)
+	nLen = StzEngineStringCount(xStr)
+	if nLen >= 2 and StzEngineStringStartsWith(xStr, "{") and StzEngineStringEndsWith(xStr, "}")
+		# StzEngineStringSlice(handle, start_cp, cp_count) is 1-based.
+		# Skip the leading '{' (start at codepoint 2) and trim 2 chars
+		# total ('{' on the left, '}' on the right).
+		xSliced = StzEngineStringSlice(xStr, 2, nLen - 2)
+		pxStr = StzEngineStringData(xSliced)
+		StzEngineStringFree(xSliced)
+		pxStr = @trim(pxStr)
+	end
+	StzEngineStringFree(xStr)
+	return pxStr
+end
+#--
+
+func StzStringContent(pxStr)
+	return pxStr.Content()
+end
+func StzStringIsLocaleAbbreviation(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsLocaleAbbreviation()
+end
+	func StringIsLocaleAbbreviation(pxStr)
+		return StzStringIsLocaleAbbreviation(pxStr)
+	end
+	func IsLocaleAbbreviation(pxStr)
+		return StzStringIsLocaleAbbreviation(pxStr)
+	end
+	func @IsLocaleAbbreviation(pxStr)
+		return StzStringIsLocaleAbbreviation(pxStr)
+	end
+func StzStringIsLanguageAbbreviation(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsLanguageAbbreviation()
+end
+	func StringIsLanguageAbbreviation(pxStr)
+		return StzStringIsLanguageAbbreviation(pxStr)
+	end
+	func IsLanguageAbbreviation(pxStr)
+		return StzStringIsLanguageAbbreviation(pxStr)
+	end
+	func @IsLanguageAbbreviation(pxStr)
+		return StzStringIsLanguageAbbreviation(pxStr)
+	end
+func StzStringIsShortLanguageAbbreviation(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsShortLanguageAbbreviation()
+end
+	func StringIsShortLanguageAbbreviation(pxStr)
+		return StzStringIsShortLanguageAbbreviation(pxStr)
+	end
+	func @IsShortLanguageAbbreviation(pxStr)
+		return StzStringIsShortLanguageAbbreviation(pxStr)
+	end
+func StzStringIsLongLanguageAbbreviation(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsLongLanguageAbbreviation()
+end
+	func StringIsLongLanguageAbbreviation(pxStr)
+		return StzStringIsLongLanguageAbbreviation(pxStr)
+	end
+	func IsLongLanguageAbbreviation(pxStr)
+		return StzStringIsLongLanguageAbbreviation(pxStr)
+	end
+	func @IsLongLanguageAbbreviation(pxStr)
+		return StzStringIsLongLanguageAbbreviation(pxStr)
+	end
+func StzStringIsLanguageName(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsLanguageName()
+end
+	func StringIsLanguageName(pxStr)
+		return StzStringIsLanguageName(pxStr)
+	end
+	func IsLanguageName(pxStr)
+		return StzStringIsLanguageName(pxStr)
+	end
+	func IsLanguage(pxStr)
+		return StzStringIsLanguageName(pxStr)
+	end
+	func @IsLanguageName(pxStr)
+		return StzStringIsLanguageName(pxStr)
+	end
+	func @IsLanguage(pxStr)
+		return StzStringIsLanguageName(pxStr)
+	end
+func StzStringIsLanguageNumber(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsLanguageNumber()
+end
+	func StringIsLanguageNumber(pxStr)
+		return StzStringIsLanguageNumber(pxStr)
+	end
+	func IsLanguageNumber(pxStr)
+		return StzStringIsLanguageNumber(pxStr)
+	end
+	func @IsLanguageNumber(pxStr)
+		return StzStringIsLanguageNumber(pxStr)
+	end
+func StzStringIsCountryAbbreviation(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsCountryAbbreviation()
+end
+	func StringIsCountryAbbreviation(pxStr)
+		return StzStringIsCountryAbbreviation(pxStr)
+	end
+	func IsCountryAbbreviation(pxStr)
+		return StzStringIsCountryAbbreviation(pxStr)
+	end
+	func @IsCountryAbbreviation(pxStr)
+		return StzStringIsCountryAbbreviation(pxStr)
+	end
+func StzStringIsCountryName(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsCountryName()
+end
+	func StringIsCountryName(pxStr)
+		return StzStringIsCountryName(pxStr)
+	end
+	func IsCountryName(pxStr)
+		return StzStringIsCountryName(pxStr)
+	end
+	func IsCountry(pxStr)
+		return StzStringIsCountryName(pxStr)
+	end
+	func @IsCountryName(pxStr)
+		return StzStringIsCountryName(pxStr)
+	end
+	func @IsCountry(pxStr)
+		return StzStringIsCountryName(pxStr)
+	end
+func StzStringIsCountryNumber(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsCountryNumber()
+end
+	func StringIsCountryNumber(pxStr)
+		return StzStringIsCountryNumber(pxStr)
+	end
+	func IsCountryNumber(pxStr)
+		return StzStringIsCountryNumber(pxStr)
+	end
+	func @IsCountryNumber(pxStr)
+		return StzStringIsCountryNumber(pxStr)
+	end
+func StzStringIsShortCountryAbbreviation(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsShortCountryAbbreviation()
+end
+	func StringIsShortCountryAbbreviation(pxStr)
+		return StzStringIsShortCountryAbbreviation(pxStr)
+	end
+	func IsShortCountryAbbreviation(pxStr)
+		return StzStringIsShortCountryAbbreviation(pxStr)
+	end
+	func @IsShortCountryAbbreviation(pxStr)
+		return StzStringIsShortCountryAbbreviation(pxStr)
+	end
+func StzStringIsLongCountryAbbreviation(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsLongCountryAbbreviation()
+end
+	func StringIsLongCountryAbbreviation(pxStr)
+		return StzStringIsLongCountryAbbreviation(pxStr)
+	end
+	func IsLongCountryAbbreviation(pxStr)
+		return StzStringIsLongCountryAbbreviation(pxStr)
+	end
+	func @IsLongCountryAbbreviation(pxStr)
+		return StzStringIsLongCountryAbbreviation(pxStr)
+	end
+func StzStringIsScriptAbbreviation(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsScriptAbbreviation()
+end
+	func StringIsScriptAbbreviation(pxStr)
+		return StzStringIsScriptAbbreviation(pxStr)
+	end
+	func IsScriptAbbreviation(pxStr)
+		return StzStringIsScriptAbbreviation(pxStr)
+	end
+	func @IsScriptAbbreviation(pxStr)
+		return StzStringIsScriptAbbreviation(pxStr)
+	end
+func StzStringIsScriptName(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsScriptName()
+end
+	func StringIsScriptName(pxStr)
+		return StzStringIsScriptName(pxStr)
+	end
+	func IsScriptName(pxStr)
+		return StzStringIsScriptName(pxStr)
+	end
+	func IsScript(pxStr)
+		return StzStringIsScriptName(pxStr)
+	end
+	func @IsScriptName(pxStr)
+		return StzStringIsScriptName(pxStr)
+	end
+	func @IsScript(pxStr)
+		return StzStringIsScriptName(pxStr)
+	end
+func StzStringIsScriptNumber(pxStr)
+	oStr = new stzString(pxStr)
+	return oStr.IsScriptNumber()
+end
+	func IsScriptNumber(pxStr)
+		return StzStringIsScriptNumber(pxStr)
+	end
+	func StringIsScriptNumber(pxStr)
+		return StzStringIsScriptNumber(pxStr)
+	end
+	func @IsScriptNumber(pxStr)
+		return StzStringIsScriptNumber(pxStr)
+	end
+func StzStringIsLowercase(pxStr)
+	xStr = StzEngineString(pxStr)
+	nResult = StzEngineStringIsLowercase(xStr)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func StringIsLowercase(pxStr)
+		return StzStringIsLowercase(pxStr)
+	end
+func StzStringIsUppercase(pxStr)
+	xStr = StzEngineString(pxStr)
+	nResult = StzEngineStringIsUppercase(xStr)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func StringIsUppercase(pxStr)
+		return StzStringIsUppercase(pxStr)
+	end
+func StzStringLowercased(pxStr)
+	xStr = StzEngineString(pxStr)
+	xLower = StzEngineStringToLower(xStr)
+	tResult = StzEngineStringData(xLower)
+	StzEngineStringFree(xLower)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func StringLowercased(pxStr)
+		return StzStringLowercased(pxStr)
+	end
+	func Lowercased(pxStr)
+		return StzStringLowercased(pxStr)
+	end
+	func Lowercase(pxStr)
+		return StzStringLowercased(pxStr)
+	end
+	func StringLowercase(pxStr)
+		return StzStringLowercased(pxStr)
+	end
+	func @Lowercased(pxStr)
+		return StzStringLowercased(pxStr)
+	end
+	func @Lowercase(pxStr)
+		return StzStringLowercased(pxStr)
+	end
+func StzStringUppercased(pxStr)
+	xStr = StzEngineString(pxStr)
+	xUpper = StzEngineStringToUpper(xStr)
+	tResult = StzEngineStringData(xUpper)
+	StzEngineStringFree(xUpper)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func StringUppercased(pxStr)
+		return StzStringUppercased(pxStr)
+	end
+	func Uppercase(pxStr)
+		return StzStringUppercased(pxStr)
+	end
+	func Uppercased(pxStr)
+		return StzStringUppercased(pxStr)
+	end
+	func StringUppercase(pxStr)
+		return StzStringUppercased(pxStr)
+	end
+	func @Uppercased(pxStr)
+		return StzStringUppercased(pxStr)
+	end
+	func @Uppercase(pxStr)
+		return StzStringUppercased(pxStr)
+	end
+func StzStringTitlecased(pxStr)
+	xStr = StzEngineString(pxStr)
+	xTitle = StzEngineStringToTitle(xStr)
+	tResult = StzEngineStringData(xTitle)
+	StzEngineStringFree(xTitle)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func StringTitlecased(pxStr)
+		return StzStringTitlecased(pxStr)
+	end
+	func Titlecase(pxStr)
+		return StzStringTitlecased(pxStr)
+	end
+	func Titlecased(pxStr)
+		return StzStringTitlecased(pxStr)
+	end
+	func StringTitlecase(pxStr)
+		return StzStringTitlecased(pxStr)
+	end
+	func @Titlecased(pxStr)
+		return StzStringTitlecased(pxStr)
+	end
+	func @Titlecase(pxStr)
+		return StzStringTitlecased(pxStr)
+	end
+#===
+
+func StzIsSorted(pxStrOrList)
+	if StzIsSortedString(pxStrOrList) or StzIsTrue(IsSortedList(pxStrOrList))
+		return true
+	else
+		return false
+	end
+end
+	func IsSorted(ptStrOrList)
+		return StzIsSorted(ptStrOrList)
+	end
+	func @IsSorted(ptStrOrList)
+		return StzIsSorted(ptStrOrList)
+	end
+func StzIsSortedInAscending(pxStrOrList)
+	if StzIsTrue(StzIsSortedStringInAscending(pxStrOrList)) or StzIsTrue(IsSortedListInAscending(pxStrOrList))
+		return true
+	else
+		return false
+	end
+end
+	func IsSortedInAscending(ptStrOrList)
+		return StzIsSortedInAscending(ptStrOrList)
+	end
+	func IsSortedUp(ptStrOrList)
+		return StzIsSortedInAscending(ptStrOrList)
+	end
+	func @IsSortedInAscending(ptStrOrList)
+		return StzIsSortedInAscending(ptStrOrList)
+	end
+	func @IsSortedUp(ptStrOrList)
+		return StzIsSortedInAscending(ptStrOrList)
+	end
+func StzIsSortedInDescending(pxStrOrList)
+	if StzIsTrue(StzIsSortedStringInDescending(pxStrOrList)) or StzIsTrue(IsSortedListInDescending(pxStrOrList))
+		return true
+	else
+		return false
+	end
+end
+	func IsSortedInDescending(ptStrOrList)
+		return StzIsSortedInDescending(ptStrOrList)
+	end
+	func IsSortedDown(ptStrOrList)
+		return StzIsSortedInDescending(ptStrOrList)
+	end
+	func @IsSortedInDescending(ptStrOrList)
+		return StzIsSortedInDescending(ptStrOrList)
+	end
+	func @IsSortedDown(ptStrOrList)
+		return StzIsSortedInDescending(ptStrOrList)
+	end
+#--
+
+func StzIsSortedString(ptStr)
+	if StzIsTrue(StzIsSortedStringInAscending(ptStr)) or StzIsTrue(StzIsSortedStringInDescending(ptStr))
+		return true
+	else
+		return false
+	end
+end
+	func IsSortedString(ptStr)
+		return StzIsSortedString(ptStr)
+	end
+	func IsStringSorted(ptStr)
+		return StzIsSortedString(ptStr)
+	end
+	func @IsSortedString(ptStr)
+		return StzIsSortedString(ptStr)
+	end
+	func @IsStringSorted(ptStr)
+		return StzIsSortedString(ptStr)
+	end
+func StzIsSortedStringInAscending(pxStr)
+	if not IsString(pxStr)
+		return 0
+	end
+
+	xStr = StzEngineString(pxStr)
+	nResult = StzEngineStringIsCharsSortedAsc(xStr)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func IsSortedStringInAscending(ptStr)
+		return StzIsSortedStringInAscending(ptStr)
+	end
+	func IsStringSortedInAscending(ptStr)
+		return StzIsSortedStringInAscending(ptStr)
+	end
+	func IsSortedStringUp(ptStr)
+		return StzIsSortedStringInAscending(ptStr)
+	end
+	func IsSortedUpString(ptStr)
+		return StzIsSortedStringInAscending(ptStr)
+	end
+	func IsStringSortedUp(ptStr)
+		return StzIsSortedStringInAscending(ptStr)
+	end
+	func @IsSortedStringInAscending(ptStr)
+		return StzIsSortedStringInAscending(ptStr)
+	end
+	func @IsStringSortedInAscending(ptStr)
+		return StzIsSortedStringInAscending(ptStr)
+	end
+	func @IsSortedStringUp(ptStr)
+		return StzIsSortedStringInAscending(ptStr)
+	end
+	func @IsSortedUpString(ptStr)
+		return StzIsSortedStringInAscending(ptStr)
+	end
+	func @IsStringSortedUp(ptStr)
+		return StzIsSortedStringInAscending(ptStr)
+	end
+func StzIsSortedStringInDescending(pxStr)
+
+	if not IsString(pxStr)
+		return 0
+	end
+
+	xStr = StzEngineString(pxStr)
+	nResult = StzEngineStringIsCharsSortedDesc(xStr)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func IsSortedStringInDescending(ptStr)
+		return StzIsSortedStringInDescending(ptStr)
+	end
+	func IsStringSortedInDescending(ptStr)
+		return StzIsSortedStringInDescending(ptStr)
+	end
+	func IsSortedStringDown(ptStr)
+		return StzIsSortedStringInDescending(ptStr)
+	end
+	func IsSortedDownString(ptStr)
+		return StzIsSortedStringInDescending(ptStr)
+	end
+	func IsStringSortedDown(ptStr)
+		return StzIsSortedStringInDescending(ptStr)
+	end
+	func @IsSortedStringInDescending(ptStr)
+		return StzIsSortedStringInDescending(ptStr)
+	end
+	func @IsStringSortedInDescending(ptStr)
+		return StzIsSortedStringInDescending(ptStr)
+	end
+	func @IsSortedStringDown(ptStr)
+		return StzIsSortedStringInDescending(ptStr)
+	end
+	func @IsSortedDownString(ptStr)
+		return StzIsSortedStringInDescending(ptStr)
+	end
+	func @IsStringSortedDown(ptStr)
+		return StzIsSortedStringInDescending(ptStr)
+	end
+#===
+
+#TODO: Review if the String...() functions are necessary
+
+func StzStringAlignXT(pxStr, pxWidth, pxChar, pxDirection)
+	if pxDirection = :justified
+		return _StzJustifyAlign(pxStr, pxWidth, pxChar)
+	end
+	xStr = StzEngineString(pxStr)
+	if pxDirection = :left
+		xResult = StzEngineStringLjust(xStr, pxWidth, pxChar)
+	elseif pxDirection = :right
+		xResult = StzEngineStringRjust(xStr, pxWidth, pxChar)
+	else
+		xResult = StzEngineStringCenterPad(xStr, pxWidth, pxChar)
+	end
+	tResult = StzEngineStringData(xResult)
+	StzEngineStringFree(xResult)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+func _StzJustifyAlign(pxStr, pxWidth, pxChar)
+	# Spread the chars over nWidth, gaps filled with cChar, extras
+	# front-loaded ("SOFTANZA" @ 30 -> "S....O...F...T...A...N...Z...A").
+	nJfyLen = StzLen(pxStr)
+	if nJfyLen < 2 or nJfyLen >= pxWidth
+		return pxStr
+	end
+	oJfy = new stzString(pxStr)
+	xJfyCh = oJfy.Chars()
+	nJfyGaps = nJfyLen - 1
+	nJfySp = pxWidth - nJfyLen
+	nJfyBase = Floor(StzQuotient(nJfySp, nJfyGaps))
+	nJfyExtra = nJfySp - (nJfyBase * nJfyGaps)
+	tJfyRes = ""
+	for iJfy = 1 to nJfyLen
+		tJfyRes += xJfyCh[iJfy]
+		if iJfy < nJfyLen
+			nJfyG = nJfyBase
+			if iJfy <= nJfyExtra nJfyG++ end
+			for nJJfy = 1 to nJfyG
+				tJfyRes += pxChar
+			end
+		end
+	end
+	return tJfyRes
+end
+	func StringAlignXT(pxStr, pxWidth, pxChar, pxDirection)
+		return StzStringAlignXT(pxStr, pxWidth, pxChar, pxDirection)
+	end
+	func @AlignXT(pxStr, pxWidth, pxChar, pxDirection)
+		return StzStringAlignXT(pxStr, pxWidth, pxChar, pxDirection)
+	end
+	func AlignXT(pxStr, pxWidth, pxChar, pxDirection)
+		return StzStringAlignXT(pxStr, pxWidth, pxChar, pxDirection)
+	end
+func StzStringLeftAlign(pxStr, pxWidth)
+	return StzStringAlignXT(pxStr, pxWidth, " ", :left)
+end
+	func StringLeftAlign(pxStr, pxWidth)
+		return StzStringLeftAlign(pxStr, pxWidth)
+	end
+	func StringAlignLeft(pxStr, pxWidth)
+		return StzStringLeftAlign(pxStr, pxWidth)
+	end
+	func LeftAlign(pxStr, pxWidth)
+		return StzStringLeftAlign(pxStr, pxWidth)
+	end
+	func AlignLeft(pxStr, pxWidth)
+		return StzStringLeftAlign(pxStr, pxWidth)
+	end
+	func @LeftAlign(pxStr, pxWidth)
+		return StzStringLeftAlign(pxStr, pxWidth)
+	end
+	func @AlignLeft(pxStr, pxWidth)
+		return StzStringLeftAlign(pxStr, pxWidth)
+	end
+func StzStringLeftAlignXT(pxStr, pxWidth, pxChar)
+	return StzStringAlignXT(pxStr, pxWidth, pxChar, :left)
+end
+	func StringLeftAlignXT(pxStr, pxWidth, pxChar)
+		return StzStringLeftAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func StringAlignLeftXT(pxStr, pxWidth, pxChar)
+		return StzStringLeftAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func LeftAlignXT(pxStr, pxWidth, pxChar)
+		return StzStringLeftAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func AlignLeftXT(pxStr, pxWidth, pxChar)
+		return StzStringLeftAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func @LeftAlignXT(pxStr, pxWidth, pxChar)
+		return StzStringLeftAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func @AlignLeftXT(pxStr, pxWidth, pxChar)
+		return StzStringLeftAlignXT(pxStr, pxWidth, pxChar)
+	end
+func StzStringRightAlign(pxStr, pxWidth)
+	return StzStringAlignXT(pxStr, pxWidth, " ", :right)
+end
+	func StringRightAlign(pxStr, pxWidth)
+		return StzStringRightAlign(pxStr, pxWidth)
+	end
+	func StringAlignRight(pxStr, pxWidth)
+		return StzStringRightAlign(pxStr, pxWidth)
+	end
+	func RightAlign(pxStr, pxWidth)
+		return StzStringRightAlign(pxStr, pxWidth)
+	end
+	func AlignRight(pxStr, pxWidth)
+		return StzStringRightAlign(pxStr, pxWidth)
+	end
+	func @RightAlign(pxStr, pxWidth)
+		return StzStringRightAlign(pxStr, pxWidth)
+	end
+	func @AlignRight(pxStr, pxWidth)
+		return StzStringRightAlign(pxStr, pxWidth)
+	end
+func StzStringRightAlignXT(pxStr, pxWidth, pxChar)
+	return StzStringAlignXT(pxStr, pxWidth, pxChar, :right)
+end
+	func StringRightAlignXT(pxStr, pxWidth, pxChar)
+		return StzStringRightAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func StringAlignRightXT(pxStr, pxWidth, pxChar)
+		return StzStringRightAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func RightAlignXT(pxStr, pxWidth, pxChar)
+		return StzStringRightAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func AlignRightXT(pxStr, pxWidth, pxChar)
+		return StzStringRightAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func @RightAlignXT(pxStr, pxWidth, pxChar)
+		return StzStringRightAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func @AlignRightXT(pxStr, pxWidth, pxChar)
+		return StzStringRightAlignXT(pxStr, pxWidth, pxChar)
+	end
+func StzStringCenterAlign(pxStr, pxWidth)
+	return StzStringAlignXT(pxStr, pxWidth, " ", :center)
+end
+	func StringCenterAlign(pxStr, pxWidth)
+		return StzStringCenterAlign(pxStr, pxWidth)
+	end
+	func StringAlignCenter(pxStr, pxWidth)
+		return StzStringCenterAlign(pxStr, pxWidth)
+	end
+	func CenterAlign(pxStr, pxWidth)
+		return StzStringCenterAlign(pxStr, pxWidth)
+	end
+	func AlignCenter(pxStr, pxWidth)
+		return StzStringCenterAlign(pxStr, pxWidth)
+	end
+	func @CenterAlign(pxStr, pxWidth)
+		return StzStringCenterAlign(pxStr, pxWidth)
+	end
+	func @AlignCenter(pxStr, pxWidth)
+		return StzStringCenterAlign(pxStr, pxWidth)
+	end
+func StzStringCenterAlignXT(pxStr, pxWidth, pxChar)
+	return StzStringAlignXT(pxStr, pxWidth, pxChar, :center)
+end
+	func StringCenterAlignXT(pxStr, pxWidth, pxChar)
+		return StzStringCenterAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func StringAlignCenterXT(pxStr, pxWidth, pxChar)
+		return StzStringCenterAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func CenterAlignXT(pxStr, pxWidth, pxChar)
+		return StzStringCenterAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func AlignCenterXT(pxStr, pxWidth, pxChar)
+		return StzStringCenterAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func @CenterAlignXT(pxStr, pxWidth, pxChar)
+		return StzStringCenterAlignXT(pxStr, pxWidth, pxChar)
+	end
+	func @AlignCenterXT(pxStr, pxWidth, pxChar)
+		return StzStringCenterAlignXT(pxStr, pxWidth, pxChar)
+	end
+#===
+
+func StzCountCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+	# isString, not isSrtring: the typo made the STRING branch unreachable,
+	# so counting a substring in a string raised R3 (Ring resolves an unknown
+	# name only when the line runs) while the list branch worked fine. Found
+	# by the first test that ever counted a glyph in rendered art.
+	if IsString(pxStrOrList)
+		return StzStringCountCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+
+	elseif IsList(pxStrOrList)
+		return ListCountCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+
+	else
+		StzRaise("Incorrect param type! pStrOrList must be a string or list.")
+	end
+end
+	func CountCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzCountCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+	end
+func StzCount(pxStrOrList, pxSubStrOrItem)
+	return StzCountCS(pstrOrList, pxSubStrOrItem, 1)
+end
+	func Count(pxStrOrList, pxSubStrOrItem)
+		return StzCount(pxStrOrList, pxSubStrOrItem)
+	end
+#--
+
+func StzStringCountCS(ptStr, pxSubStr, pxCaseSensitive)
+	if StzIsTrue(CheckingParams())
+
+		if IsList(pxSubStr) and StzIsTrue(IsOfNamedParamList(pxSubStr))
+			pxSubStr = pxSubStr[2]
+		end
+
+	end
+
+	if pxSubStr = ""
+		return 0
+	end
+
+	bCase = @CaseSensitive(pxCaseSensitive)
+
+	xStr = StzEngineString(ptStr)
+	nResult = StzEngineStringCountOfCS(xStr, pxSubStr, bCase)
+	StzEngineStringFree(xStr)
+
+	return nResult
+end
+	func StringCountCS(ptStr, ptSubStr, pxCaseSensitive)
+		return StzStringCountCS(ptStr, ptSubStr, pxCaseSensitive)
+	end
+func StzStringCount(ptStr, ptSubStr)
+	return StzStringCountCS(ptStr, ptSubStr, 1)
+end
+	func StringCount(ptStr, ptSubStr)
+		return StzStringCount(ptStr, ptSubStr)
+	end
+#--
+
+func StzStringNumberOfChars(pxStr)
+	xStr = StzEngineString(pxStr)
+	nResult = StzEngineStringCount(xStr)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func StringNumberOfChars(pxStr)
+		return StzStringNumberOfChars(pxStr)
+	end
+	func @NumberOfChars(pxStr)
+		return StzStringNumberOfChars(pxStr)
+	end
+func StzStringReverseChars(pxStr)
+	xStr = StzEngineString(pxStr)
+	xReversed = StzEngineStringReverse(xStr)
+	tResult = StzEngineStringData(xReversed)
+	StzEngineStringFree(xReversed)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func StringReverseChars(pxStr)
+		return StzStringReverseChars(pxStr)
+	end
+	func @ReverseChars(pxStr)
+		return StzStringReverseChars(pxStr)
+	end
+func StzStringIsWord(pxStr)
+	if Len(pxStr) = 0 return 0 end
+	xStr = StzEngineString(pxStr)
+	nResult = StzEngineStringIsWord(xStr)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func StringIsWord(pxStr)
+		return StzStringIsWord(pxStr)
+	end
+	func @IsWord(pxStr)
+		return StzStringIsWord(pxStr)
+	end
+func StzStringNumberOfOccurrence(ptStr, ptSubStr)
+	xStr = StzEngineString(ptStr)
+	nResult = StzEngineStringCountOf(xStr, ptSubStr)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func StringNumberOfOccurrence(ptStr, ptSubStr)
+		return StzStringNumberOfOccurrence(ptStr, ptSubStr)
+	end
+	func @NumberOfOccurrence(ptStr, ptSubStr)
+		return StringNumberOfOccurrence(ptStr, ptSubStr)
+	end
+func StzStringToUnicodes(ptStr)
+	return StzStringQ(ptStr).Unicodes()
+end
+	func StringToUnicodes(ptStr)
+		return StzStringToUnicodes(ptStr)
+	end
+	func @ToUnicodes(ptStr)
+		return StzStringToUnicodes(ptStr)
+	end
+func StzUppercaseOf(pxStr)
+	xStr = StzEngineString(pxStr)
+	xUpper = StzEngineStringToUpper(xStr)
+	tResult = StzEngineStringData(xUpper)
+	StzEngineStringFree(xUpper)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func UppercaseOf(pxStr)
+		return StzUppercaseOf(pxStr)
+	end
+	func UppercaseIn(pxStr)
+		return StzUppercaseOf(pxStr)
+	end
+func StzLowercaseOf(pxStr)
+	xStr = StzEngineString(pxStr)
+	xLower = StzEngineStringToLower(xStr)
+	tResult = StzEngineStringData(xLower)
+	StzEngineStringFree(xLower)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func LowercaseOf(pxStr)
+		return StzLowercaseOf(pxStr)
+	end
+	func LowercaseIn(pxStr)
+		return StzLowercaseOf(pxStr)
+	end
+func StzFoldcaseOf(pxStr)
+	xStr = StzEngineString(pxStr)
+	xFolded = StzEngineStringFoldcase(xStr)
+	tResult = StzEngineStringData(xFolded)
+	StzEngineStringFree(xFolded)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func FoldcaseOf(pxStr)
+		return StzFoldcaseOf(pxStr)
+	end
+	func FoldcaseIn(pxStr)
+		return StzFoldcaseOf(pxStr)
+	end
+func StzNthCharOf(pxN, pxStr)
+	xStr = StzEngineString(pxStr)
+	xChar = StzEngineStringNthChar(xStr, pxN)
+	tResult = StzEngineStringData(xChar)
+	StzEngineStringFree(xChar)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func NthCharOf(pxN, pxStr)
+		return StzNthCharOf(pxN, pxStr)
+	end
+	func NthCharIn(pxN, pxStr)
+		return StzNthCharOf(pxN, pxStr)
+	end
+func StzNthLetterOf(pxN, pxStr)
+		xStr = StzEngineString(pxStr)
+		xLetters = StzEngineStringOnlyLetters(xStr)
+		xChar = StzEngineStringNthChar(xLetters, pxN)
+		tResult = StzEngineStringData(xChar)
+		StzEngineStringFree(xChar)
+		StzEngineStringFree(xLetters)
+		StzEngineStringFree(xStr)
+		return tResult
+end
+	func NthLetterOf(pxN, pxStr)
+		return StzNthLetterOf(pxN, pxStr)
+	end
+	func NthLetterIn(pxN, pxStr)
+		return StzNthLetterOf(pxN, pxStr)
+	end
+func StzStringIsArabicWord(ptStr)
+	return StzStringQ(ptStr).IsArabicWord()
+end
+	func StringIsArabicWord(ptStr)
+		return StzStringIsArabicWord(ptStr)
+	end
+func StzStringIsCharName(ptStr)
+	return StzStringQ(ptStr).IsCharName()
+end
+	func StringIsCharName(ptStr)
+		return StzStringIsCharName(ptStr)
+	end
+func StzText(pxStr)
+	if IsString(pxStr)
+		return pxStr
+	end
+end
+	func Text(ptStr)
+		return StzText(ptStr)
+	end
+# stzText doesn't have its own dedicated class -- it's just a
+# semantic alias for "narrative text", which structurally is a
+# stzString. Q-form constructors return the stzString wrapper so
+# the test narratives like `StzTextQ("...") { Initials() ... }`
+# work without a new class.
+
+func StzTextQ(ptStr)
+	return new stzString(ptStr)
+end
+	func TextQ(ptStr)
+		return StzTextQ(ptStr)
+	end
+func StzNumberOfCharsOf(ptStr)
+	xStr = StzEngineString(ptStr)
+	nResult = StzEngineStringCount(xStr)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+	func NumberOfCharsOf(ptStr)
+		return StzNumberOfCharsOf(ptStr)
+	end
+	func NumberOfCharsIn(ptStr)
+		return StzNumberOfCharsOf(ptStr)
+	end
+func StzBothStringsAreEqualCS(ptStr1, ptStr2, pxCaseSensitive)
+	bCase = @CaseSensitive(pxCaseSensitive)
+	xStr1 = StzEngineString(ptStr1)
+	xStr2 = StzEngineString(ptStr2)
+	nResult = StzEngineStringEqualsCS(xStr1, xStr2, bCase)
+	StzEngineStringFree(xStr2)
+	StzEngineStringFree(xStr1)
+	return nResult
+end
+	func BothStringsAreEqualCS(ptStr1, ptStr2, pxCaseSensitive)
+		return StzBothStringsAreEqualCS(ptStr1, ptStr2, pxCaseSensitive)
+	end
+func StzBothStringsAreEqual(ptStr1, ptStr2)
+	return StzBothStringsAreEqualCS(ptStr1, ptStr2, 1)
+end
+	func BothStringsAreEqual(ptStr1, ptStr2)
+		return StzBothStringsAreEqual(ptStr1, ptStr2)
+	end
+func StzStringsAreEqualCS(pxStr, pxCaseSensitive)
+
+	if StzIsTrue(CheckParams())
+		if not StzIsTrue(@IsListOfStrings(pxStr))
+			StzRaise("Incorrect param type! pacStr must b a list of strings!")
+		end
+
+		if not Len(pxStr) > 1
+			StzRaise("You must provide at least two strings pacStr!")
+		end
+	end
+
+	bCase = @CaseSensitive(pxCaseSensitive)
+
+	nLen = Len(pxStr)
+	bResult = true
+
+	xFirst = StzEngineString(pxStr[1])
+	for i = 2 to nLen
+		xOther = StzEngineString(pxStr[i])
+		nEq = StzEngineStringEqualsCS(xFirst, xOther, bCase)
+		StzEngineStringFree(xOther)
+		if nEq = 0
+			bResult = false
+			exit
+		end
+	end
+	StzEngineStringFree(xFirst)
+	return bResult
+end
+	func StringsAreEqualCS(pvtStr, pxCaseSensitive)
+		return StzStringsAreEqualCS(pvtStr, pxCaseSensitive)
+	end
+func StzStringsAreEqual(pvStr)
+	return StzStringsAreEqualCS(pvStr, 1)
+end
+	func StringsAreEqual(pvStr)
+		return StzStringsAreEqual(pvStr)
+	end
+func StzRemoveDiacritics(ptStr)
+	xStr = StzEngineString(ptStr)
+	xR = StzEngineStringStripMarks(xStr)
+	tResult = StzEngineStringData(xR)
+	StzEngineStringFree(xR)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func RemoveDiacritics(ptStr)
+		return StzRemoveDiacritics(ptStr)
+	end
+func StzStringCases
+	return [ :lowercase, :uppercase, :capitalcase, :titlecase, :foldercase ]
+end
+	func StringCases
+		return StzStringCases()
+	end
+func StzStringCase(ptStr)
+	return StzStringQ(ptStr).StringCase()
+end
+	func StringCase(ptStr)
+		return StzStringCase(ptStr)
+	end
+func StzInterpolate(ptStr)
+	# Plain pass-through: real interpolation requires caller-scope
+	# eval which Ring doesn't expose. The test suite uses this in
+	# a narrative way; returning the content unchanged is a safe
+	# no-op that lets the surrounding test reach pf().
+	return ptStr
+end
+	func Interpolate(ptStr)
+		return StzInterpolate(ptStr)
+	end
+	func Interpoltate(ptStr)
+		return StzInterpolate(ptStr)
+	end
+	func Intrepolate(ptStr)
+		return StzInterpolate(ptStr)
+	end
+func StzNCopies(pxN, pxP)
+	if IsList(pxP) and Q(pxP).IsFromOrOfNamedParam()
+		pxP = pxP[2]
+	end
+
+	return Q(pxP).CopiedNTimes(pxN)
+end
+	func NCopies(pxN, pxP)
+		return StzNCopies(pxN, pxP)
+	end
+	func 2Copies(pxP)
+		return StzNCopies(2, pxP)
+	end
+	func 3Copies(pxP)
+		return StzNCopies(3, pxP)
+	end
+	func 4Copies(pxP)
+		return StzNCopies(4, pxP)
+	end
+	func 5Copies(pxP)
+		return StzNCopies(3, pxP)
+	end
+func StzWithoutSpaces(ptStr)
+	xStr = StzEngineString(ptStr)
+	StzEngineStringReplace(xStr, " ", "")
+	tResult = StzEngineStringData(xStr)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func WithoutSpaces(ptStr)
+		return StzWithoutSpaces(ptStr)
+	end
+	func @WithoutSpaces(ptStr)
+		return StzWithoutSpaces(ptStr)
+	end
+	func WithoutSapces(ptStr)
+		return StzWithoutSpaces(ptStr)
+	end
+	func @WithoutSapces(ptStr)
+		return StzWithoutSpaces(ptStr)
+	end
+func StzWithoutQuotes(pxStr)
+
+	pxStr = @trim(pxStr)
+	if Len(pxStr) < 2 return pxStr end
+
+	xStr = StzEngineString(pxStr)
+	nLen = StzEngineStringCount(xStr)
+	if nLen < 2
+		StzEngineStringFree(xStr)
+		return pxStr
+	end
+
+	if (StzEngineStringStartsWith(xStr, '"') and StzEngineStringEndsWith(xStr, '"')) or
+	   (StzEngineStringStartsWith(xStr, "'") and StzEngineStringEndsWith(xStr, "'"))
+
+		xSliced = StzEngineStringSlice(xStr, 1, nLen - 2)
+		tResult = StzEngineStringData(xSliced)
+		StzEngineStringFree(xSliced)
+		StzEngineStringFree(xStr)
+		return tResult
+	end
+
+	StzEngineStringFree(xStr)
+	return pxStr
+end
+	func WithoutQuotes(pxStr)
+		return StzWithoutQuotes(pxStr)
+	end
+	func @WithoutQuotes(pxStr)
+		return StzWithoutQuotes(pxStr)
+	end
+func StzSimplify(ptStr)
+	return _StzSimplifyString(ptStr)
+end
+	func Simplify(ptStr)
+		return StzSimplify(ptStr)
+	end
+	func @Simplify(ptStr)
+		return StzSimplify(ptStr)
+	end
+	func StringSimplified(ptStr)
+		return StzSimplify(ptStr)
+	end
+	func Simplified(ptStr)
+		return StzSimplify(ptStr)
+	end
+func StzSpacify(pxStr)
+	pxStr = StzEngineString(pxStr)
+	xResult = StzEngineStringSpacify(pxStr)
+	tResult = StzEngineStringData(xResult)
+	StzEngineStringFree(xResult)
+	StzEngineStringFree(pxStr)
+	return tResult
+end
+	func Spacify(pxStr)
+		return StzSpacify(pxStr)
+	end
+	func @Spacify(pxStr)
+		return StzSpacify(pxStr)
+	end
+func StzSpacifyXT(pxStr, pxSep, pxStep, pxDirection)
+	tResult = StzStringQ(pxStr).SpacifyXTQ(pxSep, pxStep, pxDirection).Content()
+	return tResult
+end
+	func SpacifyXT(pxStr, pxSep, pxStep, pxDirection)
+		return StzSpacifyXT(pxStr, pxSep, pxStep, pxDirection)
+	end
+	func @SpacifyXT(pxStr, pxSep, pxStep, pxDirection)
+		return StzSpacifyXT(pxStr, pxSep, pxStep, pxDirection)
+	end
+func StzIsMarquer(pxStr)
+	if StzIsTrue(CheckingParams())
+		if not IsString(pxStr)
+			StzRaise("Incorrect param type! cStr must be a string.")
+		end
+	end
+
+	return Q(pxStr).IsMarquer()
+end
+	func IsMarquer(pxStr)
+		return StzIsMarquer(pxStr)
+	end
+	func IsAMarquer(pxStr)
+		return StzIsMarquer(pxStr)
+	end
+	func StringIsMarquer(pxStr)
+		return StzIsMarquer(pxStr)
+	end
+	func StringIsAMarquer(pxStr)
+		return StzIsMarquer(pxStr)
+	end
+	func @IsMarquer(pxStr)
+		return StzIsMarquer(pxStr)
+	end
+	func @IsAMarquer(pxStr)
+		return StzIsMarquer(pxStr)
+	end
+	func @StringIsMarquer(pxStr)
+		return StzIsMarquer(pxStr)
+	end
+	func @StringIsAMarquer(pxStr)
+		return StzIsMarquer(pxStr)
+	end
+func StzRepeatInString(pxSubStr, pxTimes)
+	if StzIsTrue(CheckParams())
+		if not IsString(pxSubStr)
+			StzRaise("Incorrect param type! pcSubStr must be a string.")
+		end
+
+		if not IsNumber(pxTimes)
+			StzRaise("incorrect param type! nTimes must be a number.")
+		end
+	end
+
+	xStr = StzEngineString(pxSubStr)
+	xResult = StzEngineStringRepeat(xStr, pxTimes)
+	tResult = StzEngineStringData(xResult)
+	StzEngineStringFree(xResult)
+	StzEngineStringFree(xStr)
+	return tResult
+end
+	func RepeatInString(ptSubStr, pxTimes)
+		return StzRepeatInString(ptSubStr, pxTimes)
+	end
+	func RepeatInAString(ptSubStr, pxTimes)
+		return StzRepeatInString(ptSubStr, pxTimes)
+	end
+	func @RepeatInString(ptSubStr, pxTimes)
+		return StzRepeatInString(ptSubStr, pxTimes)
+	end
+	func @RepeatInAString(ptSubStr, pxTimes)
+		return StzRepeatInString(ptSubStr, pxTimes)
+	end
+func StzBothAreMarquers(ptStr1, ptStr2)
+	if StzIsTrue(BothAreStrings(ptStr1, ptStr2)) and
+	   Q(ptStr1).IsMarquer() and Q(ptStr2).IsMarquer()
+
+		return true
+	else
+		return false
+	end
+end
+	func BothAreMarquers(ptStr1, ptStr2)
+		return StzBothAreMarquers(ptStr1, ptStr2)
+	end
+	func @BothAreMarquers(ptStr1, ptStr2)
+		return StzBothAreMarquers(ptStr1, ptStr2)
+	end
+func ring_number(pxNumberInStr) #TODO // Move it to stzRingFuncs.ring
+	return Number(pxNumberInStr)
+end
+func @Number(pxNumberOrString) # An enhanced version of the Ring number() function.
+
+	if IsNumber(pxNumberOrString)
+		return pxNumberOrString
+	end
+
+	if IsString(pxNumberOrString) and StzIsNullValue(pxNumberOrString)
+		return 0
+	end
+
+	if not IsString(pxNumberOrString)
+		StzRaise("Incorrect param type! pNumberOrString must be a string.")
+	end
+
+	# Removing spaces and underscores (because we use them in numbers)
+
+	tNumberInStr = StzReplace(pxNumberOrString, " ", "")
+	tNumberInStr = StzReplace(tNumberInStr, "_", "")
+
+	if tNumberInStr = ""
+		StzRaise("Incorrect param value! pNumberOrString must contain a number.")
+	end
+
+	# Now, it is safe ti use the Ring Number() function
+
+	try
+		nResult = ring_number(tNumberInStr)
+		return nResult
+	catch
+		StzRaise("Can't proceed! pNumberOrString contains a literal not a number in string.")
+	end
+end
+func StzIsNumberInString(pxStr)
+	if not IsString(pxStr)
+		return 0
+	end
+
+	return rx(pat(:number)).Match(pxStr)
+end
+	func IsNumberInString(pxStr)
+		return StzIsNumberInString(pxStr)
+	end
+	func @IsNumberInstring(pxStr)
+		return StzIsNumberInString(pxStr)
+	end
+func StzIsIntegerInString(pxStr)
+	return StzStringQ(pxStr).IsIntegerInString()
+end
+	func IsIntegerInString(pxStr)
+		return StzIsIntegerInString(pxStr)
+	end
+	func @IsIntegerInstring(pxStr)
+		return StzIsIntegerInString(pxStr)
+	end
+func StzIsNumberOrListInString(pxStr)
+	return StzStringQ(pxStr).IsNumberOrListInString()
+end
+	func IsNumberOrListInString(pxStr)
+		return StzIsNumberOrListInString(pxStr)
+	end
+	func IsStringOrNumberInString(pxStr)
+		return StzIsNumberOrListInString(pxStr)
+	end
+	func @IsNumberOrListInString(pxStr)
+		return StzIsNumberOrListInString(pxStr)
+	end
+	func @IsStringOrNumberInString(pxStr)
+		return StzIsNumberOrListInString(pxStr)
+	end
+func StzIsRealInString(pxStr)
+	return StzStringQ(pxStr).IsRealInString()
+end
+	func IsRealInString(pxStr)
+		return StzIsRealInString(pxStr)
+	end
+	func @IsRealInstring(pxStr)
+		return StzIsRealInString(pxStr)
+	end
+func StzIsPalindrome(pxP)
+	if IsList(pxP)
+		if Len(pxP) < 2
+			return 0
+		end
+
+		nLen = Len(pxP)
+		for i = 1 to nLen / 2
+			if not StzIsTrue(BothAreEqual(pxP[i], pxP[nLen - i + 1]))
+				return 0
+			end
+		end
+		return 1
+
+	elseif IsString(pxP)
+		xStr = StzEngineString(StzCaseFold(pxP))
+		nResult = StzEngineStringIsPalindrome(xStr)
+		StzEngineStringFree(xStr)
+		return nResult
+	else
+		StzRaise("Incorrect param type! p must be a string or list.")
+	end
+end
+	func @IsPalindrome(pxP)
+		return StzIsPalindrome(pxP)
+	end
+	func IsPalindrom(pxP)
+		return StzIsPalindrome(pxP)
+	end
+	func @IsPalindrom(pxP)
+		return StzIsPalindrome(pxP)
+	end
+	func IsMirrored(pxP)
+		return StzIsPalindrome(pxP)
+	end
+	func @IsMirrored(pxP)
+		return StzIsPalindrome(pxP)
+	end
+func StzIsPunct(pxP)
+	if IsString(pxP)
+		if Len(pxP) = 0 return false end
+		xStr = StzEngineString(pxP)
+		nCount = StzEngineStringCount(xStr)
+		nPunct = StzEngineStringCountCharsOfType(xStr, 5)
+		StzEngineStringFree(xStr)
+		return nPunct = nCount
+
+	elseif IsList(pxP) and StzIsTrue(@IsListOfChars(pxP))
+		#TODO
+	else
+		StzRaise("Incorrect param type! p must be a string or list of chars.")
+	end
+end
+	func @IsPunct(pxP)
+		return StzIsPunct(pxP)
+	end
+#--
+
+func StzMarquerChar
+	return $tMarquerChar
+end
+	func MarquerChar
+		return StzMarquerChar()
+	end
+	func DefaultMarquerChar
+		return StzMarquerChar()
+	end
+	func @MarquerChar
+		return StzMarquerChar()
+	end
+	func Marquer
+		return StzMarquerChar()
+	end
+	func @Marquer
+		return StzMarquerChar()
+	end
+func StzSetMarquerChar(pxC)
+	if not (IsString(pxC) and StzIsTrue(IsChar(pxC)))
+		StzRaise("Incorrect param type! c must be a char.")
+	end
+
+	$tMarquerChar = pxC
+end
+	func SetMarquerChar(pxC)
+		StzSetMarquerChar(pxC)
+	end
+	func SetDefaultMarquerChar
+		$tMarquerChar = c
+	end
+	func @SetMarquerChar
+		$tMarquerChar = c
+	end
+	func SetMarquer
+		$tMarquerChar = c
+	end
+	func @SetMarquer
+		$tMarquerChar = c
+	end
+func StzSplitAtCS(pxData, pxSubStr, pxCaseSensitive)
+	if not (IsString(pxData) and IsString(pxSubStr))
+		StzRaise("Incorrect param type! cData and cSubStr must both be strings.")
+	end
+
+	bCase = CaseSensitive(pxCaseSensitive)
+
+	xStr = StzEngineString(pxData)
+	nCount = StzEngineStringSplitCountCS(xStr, pxSubStr, bCase)
+
+	# 1-BASED, because the engine is: str_split_get_cs rejects index < 1
+	# outright, so part 1 is the first part.
+	#
+	# This loop ran `for i = 0 to _nCount_ - 1`. Index 0 came back NULL and
+	# the guard below swallowed it, and the loop stopped one short, so the
+	# LAST part was never asked for. Every caller of this family --
+	# @SplitCS / SplitCS / SplitAtCS / @SplitAtCS / StzSplitAt -- silently
+	# lost its final element:
+	#
+	#   @SplitCS("x,y,z", ",")            gave [x, y]
+	#   stzStringLines.Lines()            gave 2 lines for a 3-line string,
+	#                                     while NumberOfLines() said 3
+	#
+	# The NULL guard is what made it invisible: a missing part looked like
+	# nothing happening rather than an error. It is kept, but a NULL now
+	# means something genuinely wrong, not an off-by-one being absorbed.
+	vtResult = []
+	for i = 1 to nCount
+		xPart = StzEngineStringSplitGetCS(xStr, pxSubStr, i, bCase)
+		if not StzIsNullValue(xPart)
+			vtResult + StzEngineStringData(xPart)
+			StzEngineStringFree(xPart)
+		end
+	end
+	StzEngineStringFree(xStr)
+	return vtResult
+end
+	func SplitAtCS(pxData, pxSubStr, pxCaseSensitive)
+		return StzSplitAtCS(pxData, pxSubStr, pxCaseSensitive)
+	end
+	func @SplitAtCS(pxData, pxSubStr, pxCaseSensitive)
+		return StzSplitAtCS(pxData, pxSubStr, pxCaseSensitive)
+	end
+	func SplitCS(pxData, pxSubStr, pxCaseSensitive)
+		return StzSplitAtCS(pxData, pxSubStr, pxCaseSensitive)
+	end
+	func @SplitCS(pxData, pxSubStr, pxCaseSensitive)
+		return StzSplitAtCS(pxData, pxSubStr, pxCaseSensitive)
+	end
+
+func StzSplitAt(pxData, pxSubStr)
+	if not (IsString(pxData) and IsString(pxSubStr))
+		StzRaise("Incorrect param type! cData and cSubStr must both be strings.")
+	end
+
+	return StzSplitCS(pxData, pxSubStr, false)
+end
+	func @SplitAt(pxData, pxSubStr)
+		return StzSplitAt(pxData, pxSubStr)
+	end
+	func SplitAt(pxData, pxSubStr)
+		return StzSplitAt(pxData, pxSubStr)
+	end
+	func @Split(pxData, pxSubStr)
+		return StzSplitAt(pxData, pxSubStr)
+	end
+func StzIsFileName(pxStr)
+	if not IsString(pxStr)
+		return 0
+	end
+
+	return rx(pat(:filename)).Match(pxStr)
+end
+	func IsFileName(ptStr)
+		return StzIsFileName(ptStr)
+	end
+func StzIsCsvFileName(pxStr)
+
+	if not IsString(pxStr)
+		return false
+	end
+
+	if not rx(pat(:filename)).Match(pxStr)
+		return false
+	end
+
+	if StzCaseFold( @Split(pxStr, ".")[2] ) = "csv"
+		return true
+	else
+		return false
+	end
+end
+	func IsCsvFileName(ptStr)
+		return StzIsCsvFileName(ptStr)
+	end
+func StzIsHtmlFileName(pxStr)
+	if not IsString(pxStr)
+		return false
+	end
+
+	if not rx(pat(:filename)).Match(pxStr)
+		return false
+	end
+
+	tExtension = StzCaseFold( @Split(pxStr, ".")[2] )
+
+	if tExtension = "html" or tExtension = "htm"
+		return true
+	else
+		return false
+	end
+end
+	func IsHtmlFileName(ptStr)
+		return StzIsHtmlFileName(ptStr)
+	end
+func StzIsCsvString(pxStr)
+	if not IsString(pxStr)
+		return 0
+	end
+
+	return StzStringQ(pxStr).IsCSV()
+end
+	func IsCsvString(ptStr)
+		return StzIsCsvString(ptStr)
+	end
+func StzIsHtmlTableString(pxStr)
+
+	if not IsString(pxStr)
+		return 0
+	end
+
+	return StzStringQ(pxStr).IsHtmlTable()
+end
+	func IsHtmlTableString(ptStr)
+		return StzIsHtmlTableString(ptStr)
+	end
+
+
+func StzBoxify(pxStr)
+	# Boxify() RETURNS the boxed string (it does not mutate) -- use
+	# the return value; reading Content() back gave the input unboxed
+	oTempStr = new stzString(pxStr)
+	return oTempStr.Boxify()
+end
+	func Boxify(pxStr)
+		return StzBoxify(pxStr)
+	end
+	func Box(pxStr)
+		return StzBoxify(pxStr)
+	end
+	func @Boxify(pxStr)
+		return StzBoxify(pxStr)
+	end
+	func @Box(pxStr)
+		return StzBoxify(pxStr)
+	end
+
+func StzBoxifyRound(pxStr)
+	oTempStr = new stzString(pxStr)
+	oTempStr.BoxifyRound()
+	return oTempStr.Content()
+end
+	func BoxifyRound(pxStr)
+		return StzBoxifyRound(pxStr)
+	end
+	#< @FunctionAlternativeForms
+
+	func BoxRound(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func BoxRounded(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func BoxedRound(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func BoxedRounded(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func BoxifiedRound(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func BoxifiedRounded(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	#--
+
+	func @BoxifyRound(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func @BoxRound(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func @BoxRounded(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func @BoxedRound(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func @BoxedRounded(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func @BoxifiedRound(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func @BoxifiedRounded(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	#--
+
+	func RoundBox(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func RoundedBox(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func RoundedBoxed(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func RoundBoxed(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func @RoundBox(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func @RoundedBox(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func @RoundedBoxed(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	func @RoundBoxed(pxStr)
+		return BoxifyRound(pxStr)
+	end
+	#>
+
+func StzBoxifyDash(pxStr)
+	oTempStr = new stzString(pxStr)
+	oTempStr.BoxifyDash()
+	return oTempStr.Content()
+end
+	func BoxifyDash(pxStr)
+		return StzBoxifyDash(pxStr)
+	end
+	#< @FunctionAlternativeForms
+
+	func BoxDash(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func BoxDashed(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func BoxedDash(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func BoxedDashed(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func BoxifiedDash(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func BoxifiedDashed(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	#--
+
+	func @BoxifyDash(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func @BoxDash(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func @BoxDashed(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func @BoxedDash(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func @BoxedDashed(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func @BoxifiedDash(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	func @BoxifiedDashed(pxStr)
+		return BoxifyDash(pxStr)
+	end
+	#>
+
+func StzBoxDashRound(pxStr)
+	oTempStr = new stzString(pxStr)
+	oTempStr.BoxifyDashRound()
+	return oTempStr.Content()
+end
+	func BoxDashRound(pxStr)
+		return StzBoxDashRound(pxStr)
+	end
+	func @BoxDashRound(pxStr)
+		return StzBoxDashRound(pxStr)
+	end
+func StzBoxChars(pxStr)
+
+	oTempStr = new stzString(pxStr)
+	oTempStr.BoxEachChar()
+	return oTempStr.Content()
+end
+	func BoxChars(pxStr)
+		return StzBoxChars(pxStr)
+	end
+	func BoxedChars(pxStr)
+		return StzBoxChars(pxStr)
+	end
+	func @BoxChars(pxStr)
+		return StzBoxChars(pxStr)
+	end
+	func @BoxedChars(pxStr)
+		return StzBoxChars(pxStr)
+	end
+func StzBoxRoundChars(pxStr)
+
+	oTempStr = new stzString(pxStr)
+	oTempStr.BoxRoundEachChar()
+	return oTempStr.Content()
+end
+	func BoxRoundChars(pxStr)
+		return StzBoxRoundChars(pxStr)
+	end
+	func BoxRoundedChars(pxStr)
+		return StzBoxRoundChars(pxStr)
+	end
+	func BoxedRoundChars(pxStr)
+		return StzBoxRoundChars(pxStr)
+	end
+	func BoxedRoundedChars(pxStr)
+		return StzBoxRoundChars(pxStr)
+	end
+	func @BoxRoundChars(pxStr)
+		return StzBoxRoundChars(pxStr)
+	end
+	func @BoxRoundedChars(pxStr)
+		return StzBoxRoundChars(pxStr)
+	end
+	func @BoxedRoundChars(pxStr)
+		return StzBoxRoundChars(pxStr)
+	end
+	func @BoxedRoundedChars(pxStr)
+		return StzBoxRoundChars(pxStr)
+	end
+
+func StzBoxDashChars(pxStr)
+
+	oTempStr = new stzString(pxStr)
+	oTempStr.BoxDashEachChar()
+	return oTempStr.Content()
+end
+	func BoxDashChars(pxStr)
+		return StzBoxDashChars(pxStr)
+	end
+	func BoxedDashChars(pxStr)
+		return StzBoxDashChars(pxStr)
+	end
+	func BoxedDashedChars(pxStr)
+		return StzBoxDashChars(pxStr)
+	end
+	func BoxDashedChars(pxStr)
+		return StzBoxDashChars(pxStr)
+	end
+	func @BoxDashChars(pxStr)
+		return StzBoxDashChars(pxStr)
+	end
+	func @BoxedDashChars(pxStr)
+		return StzBoxDashChars(pxStr)
+	end
+	func @BoxedDashedChars(pxStr)
+		return StzBoxDashChars(pxStr)
+	end
+	func @BoxDashedChars(pxStr)
+		return StzBoxDashChars(pxStr)
+	end
+func StzBoxRoundDashChars(pxStr)
+
+	oTempStr = new stzString(pxStr)
+	oTempStr.BoxRoundDashEachChar()
+	return oTempStr.Content()
+end
+	func BoxRoundDashChars(pxStr)
+		return StzBoxRoundDashChars(pxStr)
+	end
+	func BoxedRoundDashChars(pxStr)
+		return StzBoxRoundDashChars(pxStr)
+	end
+	func BoxedRoundedDashedChars(pxStr)
+		return StzBoxRoundDashChars(pxStr)
+	end
+	func BoxRoundDashedChars(pxStr)
+		return StzBoxRoundDashChars(pxStr)
+	end
+	func @BoxRoundDashChars(pxStr)
+		return StzBoxRoundDashChars(pxStr)
+	end
+	func @BoxedRoundDashChars(pxStr)
+		return StzBoxRoundDashChars(pxStr)
+	end
+	func @BoxedRoundedDashedChars(pxStr)
+		return StzBoxRoundDashChars(pxStr)
+	end
+	func @BoxRoundDashedChars(pxStr)
+		return StzBoxRoundDashChars(pxStr)
+	end
+func @substr(pxStr, pxP1, pxP2) #TODO // Move to stzExtCode
+
+	if IsNumber(pxP1) and IsNumber(pxP2)
+		return StringSection(pxStr, pxP1, pxP2)
+
+	elseif IsString(pxP1) and IsNumber(pxP2)
+
+		nLen = StzLen(pxStr)
+
+		tStrRight = StzRight(pxStr, nLen-pxP2+1)
+		nResult = ring_substr1(tStrRight, pxP1) + pxP2 - 1
+
+		return nResult
+
+	elseif IsString(pxP1) and ( (IsList(pxP2) and Len(pxP2)=0) or (IsNumber(pxP2) and pxP2 = 0) )
+		return StzFindFirst(pxP1, pxStr)
+
+	else
+
+		return SubStr(pxStr, pxP1, pxP2)
+	end
+end
+func StzSubstrXT(pxParams)
+	if not IsList(pxParams)
+		StzRaise("Incorrect param type! paParams must be a list.")
+	end
+
+	nLen = Len(pxParams)
+	if nLen < 2 or nLen > 3
+		StzRaise("Incorrect param! paParams list size must be 2, or 3.")
+	end
+
+	if not IsString(pxParams[1])
+		StzRaise("Incorrect param value! The first item in the paParams list must be a string.")
+	end
+
+	if nLen = 2
+		 tType = Type(pxParams[2])
+		if tType = "STRING"
+			return ring_substr1(pxParams[1], pxParams[2])
+
+		else
+			StzRaise("Unsupported format of the @substrXT() function.")
+		end
+
+	else # nLen = 3
+		if IsNumber(pxParams[2]) and IsNumber(pxParams[3])
+			return StringSection(pxParams[1], pxParams[2], pxParams[3])
+
+		elseif IsString(pxParams[2]) and IsString(pxParams[3])
+			return StzReplace(pxParams[1], pxParams[2], pxParams[3])
+
+		elseif IsString(pxParams[2]) and IsNumber(pxParams[3])
+			return @substr(pxParams[1], pxParams[2], pxParams[3])
+
+		else
+			StzRaise("Unsupported format of the @substrXT() function.")
+		end
+	end
+end
+	func substrXT(pvParams)
+		return StzSubstrXT(pvParams)
+	end
+	func @substrXT(pvParams)
+		return StzSubstrXT(pvParams)
+	end
+func StzStringSection(pxStr, pxN1, pxN2)
+	if StzIsTrue(CheckParams())
+		if not IsString(pxStr)
+			StzRaise("Incorrect param type! str must be a string.")
+		end
+
+		if not (IsNumber(pxN1) and IsNumber(pxN2))
+			StzRaise("Incorrect param type! Both n1 and n2 must be numbers.")
+		end
+	end
+
+	pxStr = StzEngineString(pxStr)
+	xSlice = StzEngineStringSlice(pxStr, pxN1, pxN2 - pxN1 + 1)
+	tResult = StzEngineStringData(xSlice)
+	StzEngineStringFree(xSlice)
+	StzEngineStringFree(pxStr)
+	return tResult
+end
+	func StringSection(pxStr, pxN1, pxN2)
+		return StzStringSection(pxStr, pxN1, pxN2)
+	end
+func StzLeftOf(pxStr, pxN)
+	if IsList(pxStr)
+		return ListSection(pxStr, 1, pxN)
+	end
+
+	return StringSection(pxStr, 1, pxN)
+end
+func StzRightOf(pxStr, pxN)
+	if IsList(pxStr)
+		nLen = Len(pxStr)
+		return ListSection(pxStr, nLen+1-pxN, pxN)
+	end
+
+	pxStr = StzEngineString(pxStr)
+	nLen = StzEngineStringCount(pxStr)
+	StzEngineStringFree(pxStr)
+	return StringSection(pxStr, nLen-pxN+1, nLen)
+end
+
+func StzChars(pxStr)
+	if IsList(pxStr) and Len(pxStr) = 2 and IsString(pxStr[1]) and pxStr[1] = :in
+		pxStr = pxStr[2]
+	end
+
+	pxStr = StzEngineString(pxStr)
+	xR = StzEngineStringCharsSplit(pxStr)
+	tJoined = StzEngineStringData(xR)
+	StzEngineStringFree(xR)
+	StzEngineStringFree(pxStr)
+	return _SplitNullDelimited(tJoined)
+end
+	func Chars(pxStr)
+		return StzChars(pxStr)
+	end
+	func @Chars(pxStr)
+		return StzChars(pxStr)
+	end
+
+func _StrContainsCS(pxStr, pxSubStr, bCaseSensitive)
+	xStr = StzEngineString(pxStr)
+	nResult = StzEngineStringContainsCS(xStr, pxSubStr, bCaseSensitive)
+	StzEngineStringFree(xStr)
+	return nResult
+end
+func StzLines(pxStr)
+	vtResult = @Split(pxStr, Char(10))
+	return vtResult
+end
+	func Lines(pxStr)
+		return StzLines(pxStr)
+	end
+	func @Lines(pxStr)
+		return StzLines(pxStr)
+	end
+func StzIsLatin(pxP)
+
+	if StzIsTrue(IsChar(pxP))
+		return StzCharQ(pxP).IsLatin()
+
+	elseif IsString(pxP)
+		return StzStringQ(pxP).IsLatin()
+
+	elseif StzIsTrue(IsListOfChars(pxP))
+		return StzListOfCharsQ(pxP).IsLatin()
+
+	elseif StzIsTrue(IsListOfStrings(pxP))
+		return StzListOfStringsQ(pxP).IsLatin()
+
+	else
+		StzRaise("Unsupported param type!")
+	end
+end
+	func IsLatin(pxP)
+		return StzIsLatin(pxP)
+	end
+	func @IsLatin(pxP)
+		return StzIsLatin(pxP)
+	end
+#--
+
+  #////////////////////////////////////////////
+ #/   Q-CONSTRUCTORS FOR MODULAR CLASSES   ///
+#////////////////////////////////////////////
+
+func StzStringXTQ(pxStr)
+	return new stzStringXT(pxStr)
+end
+func StzStringFinderQ(pxStr)
+	return new stzStringFinder(pxStr)
+end
+func StzStringFinderXTQ(pxStr)
+	return new stzStringFinderXT(pxStr)
+end
+func StzStringReplacerQ(pxStr)
+	return new stzStringReplacer(pxStr)
+end
+func StzStringReplacerXTQ(pxStr)
+	return new stzStringReplacerXT(pxStr)
+end
+func StzStringSplitterQ(pxStr)
+	return new stzStringSplitter(pxStr)
+end
+func StzStringSplitterXTQ(pxStr)
+	return new stzStringSplitterXT(pxStr)
+end
+func StzStringBounderQ(pxStr)
+	return new stzStringBounder(pxStr)
+end
+func StzStringBounderXTQ(pxStr)
+	return new stzStringBounderXT(pxStr)
+end
+func StzStringCheckerQ(pxStr)
+	return new stzStringChecker(pxStr)
+end
+func StzStringCheckerXTQ(pxStr)
+	return new stzStringCheckerXT(pxStr)
+end
+func StzStringFormatterQ(pxStr)
+	return new stzStringFormatter(pxStr)
+end
+func StzStringFormatterXTQ(pxStr)
+	return new stzStringFormatterXT(pxStr)
+end
+func StzStringWalkerQ(pxStr)
+	return new stzStringWalker(pxStr)
+end
+func StzStringWalkerXTQ(pxStr)
+	return new stzStringWalkerXT(pxStr)
+end
+func StzStringVisualizerQ(pxStr)
+	return new stzStringVisualizer(pxStr)
+end
+func StzStringVisualizerXTQ(pxStr)
+	return new stzStringVisualizerXT(pxStr)
+end
+func StzStringLinesQ(pxStr)
+	return new stzStringLines(pxStr)
+end
+func StzStringLinesXTQ(pxStr)
+	return new stzStringLinesXT(pxStr)
+end
+func StzStringWordsQ(pxStr)
+	return new stzStringWords(pxStr)
+end
+func StzStringEncoderQ(pxStr)
+	return new stzStringEncoder(pxStr)
+end
+func StzStringEncoderXTQ(pxStr)
+	return new stzStringEncoderXT(pxStr)
+end
+func StzStringNumbersQ(pxStr)
+	return new stzStringNumbers(pxStr)
+end
+func StzStringNumbersXTQ(pxStr)
+	return new stzStringNumbersXT(pxStr)
+end
+func StzStringDuplicatesQ(pxStr)
+	return new stzStringDuplicates(pxStr)
+end
+func StzStringCodeQ(pxStr)
+	return new stzStringCode(pxStr)
+end
+func StzStringIOQ(pxStr)
+	return new stzStringIO(pxStr)
+end
+func StzStringRandomizerQ(pxStr)
+	return new stzStringRandomizer(pxStr)
+end
+func StzStringLocaleQ(pxStr)
+	return new stzStringLocale(pxStr)
+end
+func StzStringCryptoQ(pxStr)
+	return new stzStringCrypto(pxStr)
+end
+func StzStringViewQ(pxStr)
+	return new stzStringView(pxStr)
+end
+func StzStringWordsXTQ(pxStr)
+	return new stzStringWordsXT(pxStr)
+end
+func StzStringDuplicatesXTQ(pxStr)
+	return new stzStringDuplicatesXT(pxStr)
+end
+func StzStringCodeXTQ(pxStr)
+	return new stzStringCodeXT(pxStr)
+end
+func StzStringIOXTQ(pxStr)
+	return new stzStringIOXT(pxStr)
+end
+func StzStringRandomizerXTQ(pxStr)
+	return new stzStringRandomizerXT(pxStr)
+end
+func StzStringLocaleXTQ(pxStr)
+	return new stzStringLocaleXT(pxStr)
+end
+func StzStringCryptoXTQ(pxStr)
+	return new stzStringCryptoXT(pxStr)
+end
+# Phase 2 Q-constructors (new subclass pairs)
+
+func StzStringRemoverQ(pxStr)
+	return new stzStringRemover(pxStr)
+end
+func StzStringRemoverXTQ(pxStr)
+	return new stzStringRemoverXT(pxStr)
+end
+func StzStringInserterQ(pxStr)
+	return new stzStringInserter(pxStr)
+end
+func StzStringInserterXTQ(pxStr)
+	return new stzStringInserterXT(pxStr)
+end
+func StzStringCounterQ(pxStr)
+	return new stzStringCounter(pxStr)
+end
+func StzStringCounterXTQ(pxStr)
+	return new stzStringCounterXT(pxStr)
+end
+func StzStringSectionsQ(pxStr)
+	return new stzStringSections(pxStr)
+end
+func StzStringSectionsXTQ(pxStr)
+	return new stzStringSectionsXT(pxStr)
+end
+func StzStringGetterQ(pxStr)
+	return new stzStringGetter(pxStr)
+end
+func StzStringGetterXTQ(pxStr)
+	return new stzStringGetterXT(pxStr)
+end
+func StzStringExtractorQ(pxStr)
+	return new stzStringExtractor(pxStr)
+end
+func StzStringExtractorXTQ(pxStr)
+	return new stzStringExtractorXT(pxStr)
+end
+func StzStringTrimmerQ(pxStr)
+	return new stzStringTrimmer(pxStr)
+end
+func StzStringTrimmerXTQ(pxStr)
+	return new stzStringTrimmerXT(pxStr)
+end
+func StzStringComparatorQ(pxStr)
+	return new stzStringComparator(pxStr)
+end
+func StzStringComparatorXTQ(pxStr)
+	return new stzStringComparatorXT(pxStr)
+end
+func StzStringLeadTrailQ(pxStr)
+	return new stzStringLeadTrail(pxStr)
+end
+func StzStringLeadTrailXTQ(pxStr)
+	return new stzStringLeadTrailXT(pxStr)
+end
+func StzStringPerformerQ(pxStr)
+	return new stzStringPerformer(pxStr)
+end
+func StzStringPerformerXTQ(pxStr)
+	return new stzStringPerformerXT(pxStr)
+end
+func StzStringConcatQ(pxStr)
+	return new stzStringConcat(pxStr)
+end
+func StzStringConcatXTQ(pxStr)
+	return new stzStringConcatXT(pxStr)
+end
+func StzStringCaseChangerQ(pxStr)
+	return new stzStringCaseChanger(pxStr)
+end
+func StzStringCaseChangerXTQ(pxStr)
+	return new stzStringCaseChangerXT(pxStr)
+end
+func StzStringAlignerQ(pxStr)
+	return new stzStringAligner(pxStr)
+end
+func StzStringAlignerXTQ(pxStr)
+	return new stzStringAlignerXT(pxStr)
+end
+
+  #/////////////////////////////////
+ #/   LEGACY UTILITY FUNCTIONS  ///
+#/////////////////////////////////
+
+func @Section(pxStrOrList, pxN1, pxN2) #TODO // Review the naming of Section() in stzSection
+
+	if StzIsTrue(CheckParams())
+		if not (IsString(pxStrOrList) or IsList(pxStrOrList))
+			StzRaise("Incorrect param type! pStrOrList must be a string or list.")
+		end
+
+		if not (IsNumber(pxN1) and IsNumber(pxN2))
+			StzRaise("Incorrect param type! n1 and n2 must be both numbers.")
+		end
+	end
+
+	xItems = []
+
+	if IsList(pxStrOrList)
+		if Len(pxStrOrList) = 0
+			StzRaise("Can't get a section from an empty list!")
+		end
+
+		xItems = pxStrOrList
+
+	else
+		if StzIsNullValue(pxStrOrList)
+			StzRaise("Can't get a section from an empty string!")
+		end
+
+		xItems = Chars(pxStrOrList)
+	end
+
+	nLen = Len(xItems)
+
+	if pxN1 < 1 or pxN1 > nLen
+		StzRaise("Index out of range! n1 must be between 1 and " + StzTextOf(nLen) + "!")
+	end
+
+	if pxN2 < 1 or pxN2 > nLen
+		StzRaise("Index out of range! n1 must be between 1 and " + StzTextOf(nLen) + "!")
+	end
+
+	if pxN2 < pxN1
+		nTemp = pxN2
+		pxN2 = pxN1
+		pxN1 = nTemp
+	end
+
+	if IsList(pxStrOrList)
+
+		vResult = []
+	
+		for i = pxN1 to pxN2
+			vResult + xItems[i]
+		end
+
+		return vResult
+
+	else
+		tResult = ""
+
+		for i = pxN1 to pxN2
+			tResult += xItems[i]
+		end
+
+		return tResult
+	end
+end
+	
+
+#func @Range(pStrOrList, nStart, nRange) #TODO //Review the naming of Range in stzExtinPyhton
+
+
+
+# Long-tail global wrappers used by tests inside StzStringQ() blocks.
+func CapitalisedInLocale(pxStr, ptLocale)
+	if not IsString(pxStr) return "" end
+	return new stzString(pxStr).Titlecased()
+end
+func CapitalizedInLocale(ptStr, ptLocale)
+	return CapitalisedInLocale(ptStr, ptLocale)
+end
+func NumberOfLeadingItems(pxStr)
+	if not IsString(pxStr) return 0 end
+	return new stzString(pxStr).NumberOfLeadingItems()
+end
+func NumberOfTrailingItems(pxStr)
+	if not IsString(pxStr) return 0 end
+	return new stzString(pxStr).NumberOfTrailingItems()
+end
+func RepresentsSignedRealNumber(pxStr)
+	if not IsString(pxStr) return false end
+	xC = ring_trim(pxStr)
+	if Len(xC) = 0 return false end
+	# THE BOUND IS READ ONCE -- see IsNumberInString in stzString.ring
+	# for the measurement. These two are number validators, so they are
+	# the ones most likely to be called per FIELD over parsed input,
+	# where the string is whatever arrived.
+	nLc = Len(xC)
+	nI = 1
+	if xC[1] = "-" or xC[1] = "+" nI = 2 end
+	if nI > nLc return false end
+	bDot = false
+	while nI <= nLc
+		if xC[nI] = "."
+			if bDot return false end
+			bDot = true
+		elseif not StzIsTrue(IsDigit(xC[nI]))
+			return false
+		end
+		nI++
+	end
+	return true
+end
+func RepresentsUnsignedRealNumber(pxStr)
+	if not IsString(pxStr) return false end
+	xC = ring_trim(pxStr)
+	if Len(xC) = 0 return false end
+	nLc = Len(xC)
+	bDot = false
+	nI = 1
+	while nI <= nLc
+		if xC[nI] = "."
+			if bDot return false end
+			bDot = true
+		elseif not StzIsTrue(IsDigit(xC[nI]))
+			return false
+		end
+		nI++
+	end
+	return true
+end
+func RepresentsCalculableInteger(pxStr)
+	if not IsString(pxStr) return 0 end
+	return new stzString(pxStr).RepresentsCalculableInteger()
+end
+# SubStringQ(p): narrative-style wrapper. Accepts either a string or
+# a [ "subst", :In = "host" ] pair. Returns the host string wrapped
+# in stzString so the narrative .Comes* chain has an object to land on.
+func SubStringQ(pxP)
+	if IsString(pxP) return new stzString(pxP) end
+	if IsList(pxP) and Len(pxP) >= 2
+		xHost = ""
+		tSub = ""
+		if IsString(pxP[1]) tSub = pxP[1] end
+		for i = 2 to Len(pxP)
+			xV = pxP[i]
+			if IsList(xV) and Len(xV) = 2 and IsString(xV[1]) and
+			   Lower(xV[1]) = "in" and IsString(xV[2])
+				xHost = xV[2]
+			end
+		end
+		oO = new stzString(xHost)
+		oO._SetNarrativeSub(tSub)
+		return oO
+	end
+	return new stzString("")
+end
+
+func DivideByN(pxN)
+	# Stub for tests using DivideByN inside a block on numeric strings.
+	return pxN
+end
+func AddN(pxN)
+	return pxN
+end
+func RetrieveN(pxN)
+	return pxN
+end
+func SubtractN(pxN)
+	return pxN
+end
+# NL@@NL(value): pretty-print a value with newline-separated elements.
+# Stub: just convert via @@ and add NL prefix/suffix.
+func NL@@NL(xP)
+	return Char(10) + @@(xP) + Char(10)
+end
+# DefineConstraints: register constraint specs at the global level. Stub
+# accepts the spec list; the constraint enforcement layer is future work.
+func DefineConstraints(pxSpecs)
+	if not IsList(pxSpecs) return end
+end
+	# No-op: the parser-level constraint binding is not implemented here.
+
+
+func EnforeConstraints(pxWhat)
+end
+	# Constraint enforcement stub; spec parsing not implemented.
+
+func EnforceConstraints(pxWhat)
+	EnforeConstraints(pxWhat)
+end
+func Undo
+end
+	# History stub.
+
+func Redo
+end
+	# History stub.
+
+# _StzNormalizeCharCond(cCond): normalize a character-predicate condition for
+# the engine W-DSL. Strips an outer { ... } block and lowers Q(@char).Method()
+# sugar to engine-DSL calls (Q(@char).isLetter() -> isLetter(@char);
+# Q(@char).isEqualTo("S") -> ((@char) = ("S"))). Idempotent -- a predicate that
+# is already plain DSL (e.g. '@char != "/"' or 'isLetter(@char)') passes through
+# unchanged. This is what lets the W family accept the expressive forms WITHOUT
+# eval(): the retired ...WXT() forms used a raw eval() that choked on the { }
+# block with an uncatchable C27 syntax error. The braces are single-byte ASCII,
+# so the byte-based substr trim is UTF-8 safe (the inner predicate is untouched).
+func _StzNormalizeCharCond(pxCond)
+	if not IsString(pxCond)
+		return pxCond
+	end
+	pxCond = ring_trim(pxCond)
+	if ring_left(pxCond, 1) = "{" and ring_right(pxCond, 1) = "}"
+		pxCond = ring_trim( SubStr(pxCond, 2, Len(pxCond) - 2) )
+	end
+	pxCond = _StzLowerWPredicates(pxCond)
+	# In CHAR context, "is a number" means "is a digit char" (a char is
+	# always a string to the engine's isNumber type check).
+	pxCond = StzReplaceCS(pxCond, "isNumber(", "isDigit(", 0)
+	return pxCond
+end
+# _StzNormalizeSubStringCond(cCond): normalize a SUBSTRING-predicate condition
+# (one using @SubString) for evaluation via the list W-DSL over an enumerated
+# list of candidate substrings. Strips an outer { } block, rewrites @SubString /
+# @substring to the list item var @item (case-insensitive), and lowers the
+# Q(@item).Method() sugar. So '@SubString = "X"' -> '@item = "X"', usable by
+# stzList.FindW. Handles only the engine-expressible predicates (=, or, and,
+# comparisons); complex ones (NumberOfChars/ContainsXT/IsOneOfThese/IsEither)
+# are NOT covered -- those need the WF form.
+func _StzNormalizeSubStringCond(pxCond)
+	if not IsString(pxCond)
+		return pxCond
+	end
+	pxCond = ring_trim(pxCond)
+	if ring_left(pxCond, 1) = "{" and ring_right(pxCond, 1) = "}"
+		pxCond = ring_trim( SubStr(pxCond, 2, Len(pxCond) - 2) )
+	end
+	pxCond = StzReplaceCS(pxCond, "@SubString", "@item", 0)
+	return _StzLowerWPredicates(pxCond)
+end

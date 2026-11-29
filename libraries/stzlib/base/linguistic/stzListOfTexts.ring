@@ -56,15 +56,15 @@ class stzListOfTexts from stzStringList
 	#@ aka  These are what make a list of TEXTS more than a list of strings. They read the MEANING of each fragment (semantic similarity, sentiment), so a fluent chain like Q(text).SentencesQ().MostSimilarByMeaning(query) / .ThatAre( :Positive) works. Semantic ops upgrade to neural embeddings when a model is loaded (StzNeuralModelQ(path)), else degrade to lexical -- see StzSemanticSimilarity().
 	def MostSimilarByMeaning(pcQuery)
 		if NOT isString(pcQuery) return "" ok
-		_nMsN_ = len(@acContent)
+		_nMsN_ = len(@vtContent)
 		if _nMsN_ = 0 return "" ok
 		_cMsBest_ = ""
 		_nMsBest_ = -2
 		for _iMs_ = 1 to _nMsN_
-			_nMsSim_ = StzSemanticSimilarity(@acContent[_iMs_], pcQuery)
+			_nMsSim_ = StzSemanticSimilarity(@vtContent[_iMs_], pcQuery)
 			if _nMsSim_ > _nMsBest_
 				_nMsBest_ = _nMsSim_
-				_cMsBest_ = @acContent[_iMs_]
+				_cMsBest_ = @vtContent[_iMs_]
 			ok
 		next
 		return _cMsBest_
@@ -86,11 +86,11 @@ class stzListOfTexts from stzStringList
 		if NOT isString(pcPolarity) return [] ok
 		_cTaWant_ = StzLower(pcPolarity)
 		_aTaOut_ = []
-		_nTaN_ = len(@acContent)
+		_nTaN_ = len(@vtContent)
 		for _iTa_ = 1 to _nTaN_
-			_oTa_ = new stzText(@acContent[_iTa_])
+			_oTa_ = new stzText(@vtContent[_iTa_])
 			if _oTa_.Sentiment() = _cTaWant_
-				_aTaOut_ + @acContent[_iTa_]
+				_aTaOut_ + @vtContent[_iTa_]
 			ok
 		next
 		return _aTaOut_
@@ -110,7 +110,7 @@ class stzListOfTexts from stzStringList
 	#   see        MostRelevantTo, MostSimilarByMeaning
 	#@ aka  Rank these texts (candidate documents) by relevance to a query. Uses a CROSS-ENCODER (joint query+doc scoring) when a reranker GGUF is loaded (StzUseNeuralModel with e.g. jina-reranker), else bi-encoder/lexical similarity. The accurate second stage of retrieve-then-rerank.
 	def RankedForQuery(pcQuery)
-		return StzRerank(pcQuery, @acContent)
+		return StzRerank(pcQuery, @vtContent)
 
 		# Q-ladder: Q -> stzList; QQ -> stzListOfPairs.
 		def RankedForQueryQ(pcQuery)
@@ -135,4 +135,4 @@ class stzListOfTexts from stzStringList
 	#   returns    a new stzListOfTexts
 	#@ aka  A copy stays a list of TEXTS (override the base, which returns stzStringList).
 	def Copy()
-		return new stzListOfTexts(@acContent)
+		return new stzListOfTexts(@vtContent)
