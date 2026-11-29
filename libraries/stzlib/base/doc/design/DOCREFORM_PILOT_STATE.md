@@ -624,3 +624,16 @@ Next by size: 21 classes at 1 row, then the stzGraphQuery follow-up.
 Commands now (from libraries/stzlib/base/doc, STZ_ENGINE_DIR naming a Haro-built engine, `haro` = haro/vm/zig-out/bin/haro.exe): `haro export_reference.haro <commit> <date> reference.json; python tools/wave/mk_defects.py reference.json DEFECTS.md defects.json findings.json; haro gate.haro; haro gate.haro --update`; the guards are test/reflect/*_narrated.haro on test/_narrated.haro. The extractor (meta/stzDocRecord.ring) lists .ring and .haro files and does not count a Haro block's closing `end` as code: before this the reference had 655 classes, now 685, and every module moved to .haro was outside the gate. The gate read 180 errors on the first run of the widened scanner, 29 after the `end` repair, 0 after those 29 methods were documented. New guards are written in .haro: the scaffold, Then() included, is test/_narrated.haro; a library predicate answers 1 or 0 and Then() accepts true / false for it.
 Next by size: 21 classes at 1 row, then the stzGraphQuery follow-up; every row is reproduced under haro before it is fixed.
 
+## 2026-11-29: the register is empty (27 rows, 27 classes, 4 batches)
+
+Every row of DEFECTS.md was reproduced under haro.exe before it was touched (26 of 27 reproduced; RemoveNthDuplicate only on the second call), then fixed or made to refuse by name, with a `.haro` guard per class under test/<topic>/<class>_defects_narrated.haro (27 files, 990 assertions). The register now reads 0 defects in 0 classes; the gate reads 0 errors, 540 warnings; the four reflect guards pass (67, 20, 21, 15).
+
+Contracts chosen: Caption writes S for a south parallel; graph-rule ordering operators compare numbers as numbers and texts by code point, an unset node matches none, number against text raises; SetData of an undeclared object raises; ApplyChanges lists rejected changes in Results()[:rejected]; Tukey Fit(n) is n passes after the first (R's iter = n+1), same-x points refused; CountBetween inclusive; string ranks from 1; FromLocalFile follows RFC 8089 and ToLocalFile undoes it; the admission rule accepts only the evidence kind `declared`; Duration is max minus min of whole-number timestamps; the OIDC provider writes every claim through the engine JSON writer; a refused Add after Prepare leaves the sound graph output unchanged.
+
+Deferred, owner engine: clipboard; nested lists as `<list>` in the yielder bridge; Tukey thirds cut by rank not quantile; byte counting in the W `len` and Map :StrLen/:StrReverse; crash on an unknown Map code. Deferred, owner security desk: hardware evidence verifiers (threat model G58 is stale).
+
+Found, not fixed: stzEngineTimeline.RemoveEvent (label where a slot index is taken); stzStringRemover.RemoveNth counts from 0; stzString.IsCurrencyName; stzUrl.IsValid on a file URL; stzMultiObjectiveSolver nsga_ii first evaluation; stzOidcProvider.AuthorizeAt lowercased keys; stzSoundGraph.SetOutputTo after Prepare; stzGraphRule.Register twice.
+
+Survivors of the mutation rounds are two equivalent mutants (stzStringReplacer rank < 1 check; TableDisplayConfig.GetDimensionGroupWidth index): the guards keep both checks as defence.
+Next: the stzGraphQuery follow-up, then the engine owner's list.
+
