@@ -100,7 +100,7 @@ syntax, from the first cell to the last project.
 |---|---|---|---|
 | **E11** | the engine wakes on Haro under Zindara's name: Fifteen guards, 752 assertions, all green on haro.exe, 498 s in all; the library's own folder found apart from the engine; evidence free of line endings; a question read from a file | Campus, Studio | **built** 2026-11-28 |
 | **E11b** | **the village leaves**: the course `zindara-missions` (9 exercises, 95 files), its guard, its demo scene's child half, and the display-name code that existed only for it; the program declares four courses | the author's word, 2026-11-28 | **built** 2026-11-28 |
-| **E12** | **the protégé**: an exercise in which the learner teaches a young Aïcha (a knowledge base that starts empty, or holds one planted misconception, and its domain language model), judged by which of the designer's questions it can then answer; the cooperative world first, in four languages. Born in Haro: its samples and its guard are `.haro` | the Principal's ruling of 2026-11-13; Campus | **designed** (request `ZINDARA-PROTEGE-01`) |
+| **E12** | **the protégé**: a course of three exercises in which the learner teaches a young clerk of the cooperative: a knowledge file (its whole brain, never run) that the domain language model answers from, judged by which of the designer's questions it can then answer, which laws it was taught and whether it contradicts itself; the tutor asks what a refused question leaves open; four languages (fr, ar and ha are drafts). The judge `stzProtege.haro` and its guard are Haro; the three `check.ring` lines move with E14 | the Principal's ruling of 2026-11-13; Campus | **built** 2026-11-29 |
 | **E13** | **the desk in Haro**: `learn`, `build_reader`, `overlay_check`, `review_sheet` and a `cohort` command as `.haro` programs; a `warm` verb that builds the library image when it is stale | Campus, Studio | **designed**; a cohort prototype is built in Zindara's repository |
 | **E14** | **the course speaks Haro**: every cell, sample, promise and project guard of this plane's three courses in Haro's spelling; the runner starts `.haro` programs; chapters fence their cells as Haro | every learner; the no-Ring ruling | **designed**; counted in 0.6 |
 | **E15** | **the classes in Haro**: the eleven class and function files and the guards, at the module's turn in the library's bottom-up order | the no-Ring ruling | **designed** |
@@ -159,6 +159,21 @@ The courses `math` and `kernel-puzzles` are their owners' to move; this plane gi
 - **The reader's twin is its source.** Every article of the reader page is generated from one Markdown chapter file,
   which a person or an agent reads without the page; no second twin is written.
 
+### 0.7b Decisions taken on 2026-11-29 (E12, the protégé)
+
+- **A protégé's brain is data, never code.** The learner hands in a `.zknw` file; the checker imports it into a
+  knowledge graph, forges the domain language model from it (`StzDlmQ`) and asks. Nothing the learner types is run, so
+  no one passes by printing the answers; a file that cannot be read is a verdict with a reason and a hint, not a crash.
+- **The questions are facts of the exercise** (`q1 | about | hadiza`, `q1 | relation | grows`, `q1 | expects |
+  cowpea`, `q3 | expects-not | granary-9`, `<id> | requires-law | part-of`), so a designer adds a question without
+  touching code. The exercise's kind is `protege-brain` (not `protege`: the graph keeps one edge per pair of nodes and
+  `in-course | protege` would collide).
+- **The protégé answers in English** (the language model's), whatever language the task is written in; the tutor and the
+  refusal sentences speak the learner's. A planted misconception is a line of `start.zknw`, and a `unique` law is what
+  makes keeping the false line and the true one a contradiction the checker refuses.
+- **A course that declares exercises itself, with no chapter around them, is a unit to sign** (`exercises:<course>`):
+  governed-agents, kernel-puzzles and protege now each add one, so a language has 38 review units where it had 35.
+
 ### 0.8 What is true today and is not to be said otherwise
 
 - **No native speaker has reviewed a translation**: 0 of 38 units in each of French, Arabic and Hausa. A unit is a chapter with its exercises, a world page,
@@ -175,6 +190,10 @@ The courses `math` and `kernel-puzzles` are their owners' to move; this plane gi
 - **Nothing ludic is built**: no score, badge, point or rank exists in the engine; the move that would make
   education the first user of the estate's gamification doctrine is held (ledger line 136).
 - **Seven agent declarations still end in `.pia`**; they are renamed `.zpia` with the estate's table.
+- **The protégé proves a knowledge base, not a conversation.** The checker proves the file was read, that the clerk's
+  answers hold the words expected (and none refused), that the laws asked for are in the ontology and that nothing
+  contradicts. It does not prove that the learner understood, nor a voice: no model phrases the clerk's lines. Its
+  fr, ar and ha tasks are drafts like every other (0 of 38 units reviewed).
 - **There is no track for children under 12.** The only one, the nine missions of Zindara Village, was removed on
   2026-11-28. The decision that ratified it (D3, ages 8 to 11) is therefore not met, and the skill **ex-02**
   ("ask before acting") has lost its only foundation evidence: it names `elementary-introduction/ex-01-02`, an

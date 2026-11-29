@@ -592,6 +592,71 @@ and the documentation system's generated `reference.json`, which regenerates fro
 **Not claimed.** That the children's track is not wanted: it was removed because of the name and its Zin lineage, and a
 new course in a world that is not a Zin game could carry it. Git history holds the course at `8f67cdc9c`.
 
+### E12 · The protégé
+
+The Principal approved it on 2026-11-13 (`ZINDARA-PROTEGE-01`, ledger line 344): the learner teaches a young Aïcha, a
+knowledge base that answers, and is judged by which of the designer's questions it can then answer. The village was
+to be its first world; it was removed on 2026-11-28, so it starts in the **cooperative** world, which has a page in four
+languages and keeps the contract of a teaching world.
+
+**Status: DONE, 2026-11-29.** Fifteen guards, 837 assertions, all green on `haro.exe` in a fresh sparse CRLF checkout
+of `3475fcc5b` (this branch after it merged 32 commits of main; 224 s in all, 37 s of it the library image); the doc
+gate (`gate.haro`) reads OK with 0 errors and no warning on the new class. Not run: Zindara's own gates (they execute
+in its repository) and the Atelier's lessons court.
+
+**The design, and the reason for each part.**
+
+- **A harness exercise whose brain is data.** The submission is a plain `.zknw` file, the clerk's whole brain
+  (`submits | zknw`, kind `protege-brain`). Nothing the learner types is run, so no one passes by printing the answers.
+  `check.ring` is one line, `StzEduProtegeJudge("%SUBMISSION%", "%EXERCISE%")`; `%EXERCISE%` is a second placeholder of
+  the harness text (the exercise's folder), added beside `%SUBMISSION%`.
+- **The judge is `stzProtege.haro`** (the plane's first class born in Haro). It imports the file into a knowledge graph,
+  forges the domain language model (`StzDlmQ`), asks each question, and prints `qN: answered` or `qN: not answered` with
+  `asked:`, `says:` and `because:` beneath, then `law <relation>: taught`, `contradictions: none`, and `protege: taught`
+  or `protege: not yet`. A brain that cannot be read is a verdict (`could not read what you taught`, a reason and a hint:
+  a name in a fact is one word), not an error. Four malformed brains escaped it before a quote-escape bug was fixed;
+  `\"` is not an escape in Haro, so the hint uses `Char(34)`.
+- **The questions are facts of the exercise** (`q1 | about | hadiza`, `q1 | relation | grows`, `q1 | expects | cowpea`,
+  `q3 | expects-not | granary-9`, `<id> | requires-law | part-of`), so a designer adds a question with no code. An answer
+  counts when it holds every word expected and none refused, and no contradiction stands on its subject and relation.
+- **Three exercises, one idea each.** prot-01 teaches facts (who grows what: amadou and issa millet, hadiza cowpea).
+  prot-02 teaches a transitive law, a rule in the `ontology` section that the facts alone cannot give. prot-03 starts
+  from a brain with one false line planted (`millet | stored-in | granary-9`, with a `unique` law): keeping both the false
+  line and the true one is a contradiction the checker refuses, so the learner must replace it. Each carries wrong
+  samples that must be refused and right samples that must pass, so the exercise proves itself.
+- **The tutor asks the learner's question.** A refused question becomes a step the learner has not yet taken
+  (`needs-step`, `seen-by` words in the file), and `gaps.<lang>.md` says what to look at, in the learner's language; a
+  new `rest:` line catches any refusal no step names. The refusal sentences (`why-passed-protege`, `why-diverged-protege`)
+  exist in four languages and show up to twelve raw lines of the verdict, because the display layer's normalisation had
+  dropped the spaces after commas.
+- **A course's own exercises are a unit to sign.** `ReviewUnits` now adds `exercises:<course>` for a course whose own
+  exercises carry a task in the language, and the reviewer's sheet renders it. Governed-agents, kernel-puzzles and
+  protege each add one, so each of French, Arabic and Hausa has **38 units, not 35**, none reviewed. The figure was
+  corrected where it was written in the charter, the docs README and every doc block that held it.
+
+**Measured.** `protege_narrated.haro` proves 106 claims in 20 s on the image, the review guard 70 in 9 s. The
+protégé's guard builds every wrong and right sample of the three exercises, the four-language tasks and gaps, three
+unreadable brains (a pasted program, a name with a space, an empty file) and one saved with CRLF line endings, a
+tampered work file and the desk's exit codes 2, 0 and 1. A learner's submission on the library image costs 1.1 to 1.5
+s.
+
+**Four defects found on the way, each now a guard assertion.** `kind | protege` collided with `in-course | protege` (the
+graph keeps one edge per node pair; the kind is `protege-brain`). `attempt | <step> | yes` for two steps raised for the
+same reason (the node is `seen-<step>`). A name with a space ("amadou the farmer") is refused by the graph with
+"Incorrect Id": the verdict now says why. A pasted program as a brain and an empty file are each a verdict, never run; a
+brain saved with CRLF line endings is the same brain.
+
+**Not claimed.** That a learner understood anything: the checker proves the file was read and the clerk's answers hold
+the expected words. That the clerk has a voice: it answers in English, the language model's, in its own rule-made
+sentences, and no model phrases them; the tutor and the refusals speak the learner's language. That the fr, ar and ha
+tasks are good: they are drafts nobody has read. **Not run:** Zindara's own gates (they execute in its repository), the
+Atelier's lessons court, the sheet in a browser. The three `check.ring` and three `promise.ring` files are the only
+files in the retired syntax added (428 under `base/education`, 422 before); they move with E14.
+
+**Left for later.** A verb that consults the clerk without recording an attempt (`learn consult`): Zindara has not asked,
+and it is built in E13 only if it does. A protégé in the restaurant or school world. A second kind of misconception
+(a false rule, not a false fact).
+
 ## D. The demo script, 15 minutes
 
 | Minute | What the decision maker sees | What proves it |
