@@ -1,0 +1,417 @@
+# stzVerifiedRefinement -- Testoor roadmap P6: refinement embraced.
+#
+# A refinable code admits a change through a gate: the point exists, the value keeps its bounds, governance and trust
+# allow it, the derivation rules hold. That is admission, not proof: nothing runs the program after the change. A
+# verified refinement walks the tours against the state the change would produce, and keeps the change only when their
+# evidence clears a floor; otherwise the change is reverted and refused at a sixth stage, EVIDENCE, with the reason.
+#
+#   the floor          a diverged claim, or a tour that did not finish, refuses any change. A change by a posture below
+#                      :trusted (an :llm, a :sandboxed or an :external origin) to a point whose risk tier reaches the
+#                      policy's llm_kept_from_tier needs EVERY claim kept, and a tour to walk it at all; a :trusted change
+#                      may pass with unjudged claims while the policy's trusted_unjudged is allowed
+#   the policy         the floor's two knobs are themselves refinement points, behind a trust floor of :trusted: an
+#                      :llm cannot lower the floor it is held to
+#   the cascade        a tour declared for some points walks only when the change reaches one of them -- the point, or
+#                      a point its cascade names; a tour declared for none walks for every change
+#   the timeline       each admitted step keeps its evidence: the tours walked, the claims by state, the seed and the
+#                      file the logbook was written to, so the step can be walked again
+#   the excursion      a point's bounds give its boundary values and the values beyond them, and the gate must refuse
+#                      the latter; an ALGO point's options are alternative implementations of one specification, so the
+#                      same tours walked on each must answer alike, and an option that answers otherwise is named
+#
+# The tours take their subject from the runner: the post-change code is written to the rehearsal path and installed as
+# `SubjectAs` beside the tour, as protocol 1.1 does (base/testoor/stzSubject.ring). A tour in .haro that prints protocol
+# lines is walked by a face this file registers. Read TESTOOR_PROTOCOL_3.md section 6.15.
+
+func StzRefineVerified(xRefinable, xTours, tSubjectPath)
+	return new stzVerifiedRefinement(xRefinable, xTours, tSubjectPath)
+end
+
+# the source of the evidence floor's policy: two refinement points, so a change to the floor is itself gated
+func StzRefineEvidencePolicySource
+	return 'llm_kept_from_tier = <R:PARAM name="llm_kept_from_tier" value="2" min="0" max="5">' + Char(10) +
+	       'trusted_unjudged = <R:ALGO name="trusted_unjudged" value="allowed" options="allowed|refused">'
+end
+
+# a face for .haro tours that describe themselves, registered once a process
+func StzRefineHaroFace
+	return [ [:name, "haro"], [:ext, ".haro"], [:reader, "ring"], [:program, ""],
+	         [:launch, [ "{program}", "{file}", "--testoor-seed", "{seed}" ]],
+	         [:ignore, "THEN  "],
+	         [:endings, [ [ "Haro refused this statement", "broke" ], [ "Error (R", "broke" ], [ "TOTAL: ", "finished" ] ]] ]
+end
+
+# registered only when no face owns .haro yet, so a process that walks many refinements registers it once
+func StzRefineEnsureHaroFace
+	if Len(TestoorFaceFor("x.haro")) = 0
+		TestoorRegisterFace(StzRefineHaroFace())
+	end
+	return true
+end
+
+class stzVerifiedRefinement from stzObject
+	@oCode
+	@oPolicy
+	@vTours = []
+	@tRehearsal = ""
+	@tSubjectAs = "_subject.haro"
+	@nSeed = 5
+	@nTimeout = 60000
+	@vEvidence = []
+	@vLast = []
+	@vTiers = []
+	@tWhy = ""
+	@tPending = ""
+	@tPendingPosture = "trusted"
+	@nWalks = 0
+
+	# Wraps a refinable code (or its source) with the tours that verify it and the path the post-change code is written
+	# to before each walk.
+	def init(xRefinable, xTours, tSubjectPath)
+		if IsString(xRefinable)
+			@oCode = new stzRefinableCode(xRefinable)
+		else
+			@oCode = xRefinable
+		end
+		@vTours = []
+		if IsString(xTours)
+			@vTours + [ xTours, [] ]
+		elseif IsList(xTours)
+			for nI = 1 to Len(xTours)
+				@vTours + [ xTours[nI], [] ]
+			end
+		end
+		@tRehearsal = "" + tSubjectPath
+		@oPolicy = new stzRefinableCode(StzRefineEvidencePolicySource())
+		@oPolicy.TrustFloor("llm_kept_from_tier", "trusted")
+		@oPolicy.TrustFloor("trusted_unjudged", "trusted")
+		StzRefineEnsureHaroFace()
+	end
+
+	# the refinable code as it stands
+	def Code
+		return @oCode
+	end
+	def Why
+		return @tWhy
+	end
+	def Walks
+		return @nWalks
+	end
+	def Seed(nSeed)
+		@nSeed = nSeed
+		return this
+	end
+	def Timeout(nMs)
+		@nTimeout = nMs
+		return this
+	end
+	def SubjectAs(tName)
+		@tSubjectAs = "" + tName
+		return this
+	end
+
+	# a tour that walks only for a change reaching one of these points
+	def WalkFor(tTour, vPoints)
+		vP = []
+		for nI = 1 to Len(vPoints)
+			vP + StzLower("" + vPoints[nI])
+		end
+		bFound = false
+		for nI = 1 to Len(@vTours)
+			if @vTours[nI][1] = tTour
+				@vTours[nI][2] = vP
+				bFound = true
+			end
+		end
+		if not bFound
+			@vTours + [ tTour, vP ]
+		end
+		return this
+	end
+
+	# the tours a change to a point walks: those declared for every point, and those declared for the point or for a
+	# point its cascade names
+	def ToursFor(tPoint)
+		vNear = [ StzLower("" + tPoint) ]
+		vC = @oCode.Cascade(tPoint)
+		if vC[:exists] = 1
+			for nI = 1 to Len(vC[:alsoTouches])
+				vNear + StzLower(vC[:alsoTouches][nI])
+			end
+		end
+		vOut = []
+		for nI = 1 to Len(@vTours)
+			vFor = @vTours[nI][2]
+			if Len(vFor) = 0
+				vOut + @vTours[nI][1]
+			else
+				bHit = false
+				for nJ = 1 to Len(vFor)
+					for nK = 1 to Len(vNear)
+						if vFor[nJ] = vNear[nK]
+							bHit = true
+						end
+					end
+				end
+				if bHit
+					vOut + @vTours[nI][1]
+				end
+			end
+		end
+		return vOut
+	end
+
+	# a point's risk tier, as the floor reads it (0 when none is declared)
+	def Tier(tPoint, nTier)
+		tP = StzLower("" + tPoint)
+		for nI = 1 to Len(@vTiers)
+			if @vTiers[nI][1] = tP
+				@vTiers[nI][2] = nTier
+				return this
+			end
+		end
+		@vTiers + [ tP, nTier ]
+		return this
+	end
+	def TierOf(tPoint)
+		tP = StzLower("" + tPoint)
+		for nI = 1 to Len(@vTiers)
+			if @vTiers[nI][1] = tP
+				return @vTiers[nI][2]
+			end
+		end
+		return 0
+	end
+
+	# the floor's policy, a refinable code; a change to it goes through its own gate, a trust floor of :trusted on both
+	def Policy
+		return @oPolicy
+	end
+	def RefinePolicy(tName, xValue, tPosture)
+		@oPolicy.As(tPosture)
+		return @oPolicy.Refine(tName).To(xValue)
+	end
+
+	def As(tPosture)
+		@tPendingPosture = StzLower("" + tPosture)
+		return this
+	end
+	def Refine(tName)
+		@tPending = "" + tName
+		return this
+	end
+
+	# The proposal through the five stages of the gate, then through the evidence: [ :admitted, :why, :evidence ].
+	def To(xValue)
+		tName = @tPending
+		@tPending = ""
+		tPosture = @tPendingPosture
+		@tPendingPosture = "trusted"
+		@oCode.As(tPosture)
+		vR = @oCode.Refine(tName).To(xValue)
+		if vR[:admitted] = 0
+			@tWhy = vR[:why]
+			@vLast = [ [:point, tName], [:value, "" + xValue], [:posture, tPosture], [:admitted, 0], [:walked, 0] ]
+			return [ [:admitted, 0], [:why, @tWhy], [:evidence, @vLast] ]
+		end
+		vE = this._Walk(this.ToursFor(tName), Len(@vEvidence) + 1)
+		vE[:point] = tName
+		vE[:value] = "" + xValue
+		vE[:posture] = tPosture
+		vE[:tier] = this.TierOf(tName)
+		tFloor = this._Floor(tName, tPosture, vE)
+		if tFloor != ""
+			@oCode.Revert()
+			@tWhy = "evidence: " + tFloor
+			vE[:admitted] = 0
+			@vLast = vE
+			return [ [:admitted, 0], [:why, @tWhy], [:evidence, vE] ]
+		end
+		vE[:admitted] = 1
+		vE[:step] = @oCode.NumberOfSteps()
+		@vEvidence + vE
+		@vLast = vE
+		@tWhy = vR[:why] + "; evidence: " + String(vE[:walked]) + " tour(s), " + String(vE[:kept]) + " claim(s) kept"
+		return [ [:admitted, 1], [:why, @tWhy], [:evidence, vE] ]
+	end
+
+	# the evidence of every admitted step, in order: what verified it, and the seed and logbook to walk it again
+	def Timeline
+		return @vEvidence
+	end
+	def LastEvidence
+		return @vLast
+	end
+
+	# undoes the last admitted step and its evidence
+	def Revert
+		if @oCode.CanRevert() = 1
+			@oCode.Revert()
+			nN = Len(@vEvidence)
+			if nN > 0
+				vKeep = []
+				for nI = 1 to nN - 1
+					vKeep + @vEvidence[nI]
+				end
+				@vEvidence = vKeep
+			end
+		end
+		return this
+	end
+
+	# Walks a point's knob space: for a bounded parameter its two bounds and a value beyond each, for an ALGO point each
+	# option. Every admitted proposal is undone after, so the excursion leaves the code as it found it.
+	#   returns [ :point, :kind, :rows, :beyond_refused, :differs ] -- a row [ :value, :at, :admitted, :why, :walked,
+	#   :kept, :diverged, :unjudged ]; beyond_refused is 1 when the gate refused every value beyond a bound at its
+	#   constraint stage; differs names the options whose tours answered otherwise than the first option's
+	def Excursion(tPoint)
+		vTag = this._TagOf(tPoint)
+		vTry = []
+		if vTag[:kind] = "param" and vTag[:min] != "" and vTag[:max] != ""
+			# in floats throughout: a bound read from text is one, a float mixes with no other number, and = is refused
+			nMin = Float(Number(vTag[:min]))
+			nMax = Float(Number(vTag[:max]))
+			nD = (nMax - nMin) / Float(10)
+			if nMax <= nMin
+				nD = Float(1)
+			end
+			vTry + [ vTag[:min], "the lower bound" ]
+			vTry + [ vTag[:max], "the upper bound" ]
+			vTry + [ String(nMin - nD), "below the lower bound" ]
+			vTry + [ String(nMax + nD), "above the upper bound" ]
+		elseif vTag[:options] != ""
+			vO = StzSplit(vTag[:options], "|")
+			for nI = 1 to Len(vO)
+				vTry + [ vO[nI], "option " + vO[nI] ]
+			end
+		end
+		vRows = []
+		bBeyond = true
+		vFirst = []
+		vDiffers = []
+		for nI = 1 to Len(vTry)
+			vR = this.Refine(tPoint).To(vTry[nI][1])
+			vE = vR[:evidence]
+			vRow = [ [:value, vTry[nI][1]], [:at, vTry[nI][2]], [:admitted, vR[:admitted]], [:why, vR[:why]],
+			         [:walked, this._Get(vE, :walked, 0)], [:kept, this._Get(vE, :kept, 0)],
+			         [:diverged, this._Get(vE, :diverged, 0)], [:unjudged, this._Get(vE, :unjudged, 0)] ]
+			vRows + vRow
+			if vR[:admitted] = 1
+				this.Revert()
+			end
+			if StzFindFirst("beyond", vTry[nI][2]) > 0 or StzFindFirst("below", vTry[nI][2]) > 0 or StzFindFirst("above", vTry[nI][2]) > 0
+				if not (vR[:admitted] = 0 and StzFindFirst("constraint:", vR[:why]) = 1)
+					bBeyond = false
+				end
+			end
+			if StzFindFirst("option ", vTry[nI][2]) = 1 and vRow[:walked] > 0
+				tSig = String(vRow[:kept]) + "/" + String(vRow[:diverged]) + "/" + String(vRow[:unjudged])
+				if Len(vFirst) = 0
+					vFirst = [ vTry[nI][1], tSig ]
+				elseif tSig != vFirst[2]
+					vDiffers + vTry[nI][1]
+				end
+			end
+		end
+		nBeyond = 0
+		if bBeyond
+			nBeyond = 1
+		end
+		return [ [:point, tPoint], [:kind, vTag[:kind]], [:rows, vRows], [:beyond_refused, nBeyond], [:differs, vDiffers] ]
+	end
+
+	#--- inside ---
+
+	def _Get(vH, xKey, xDefault)
+		if not IsList(vH)
+			return xDefault
+		end
+		for nI = 1 to Len(vH)
+			if IsList(vH[nI]) and Len(vH[nI]) = 2 and vH[nI][1] = xKey
+				return vH[nI][2]
+			end
+		end
+		return xDefault
+	end
+
+	# the post-change code written to the rehearsal path, the tours walked against it, the logbook kept beside it
+	def _Walk(vTours, nStep)
+		Write(@tRehearsal, TestoorResolveRefinements(@oCode.Rendered()))
+		oT = TravellerQ().Silent().Timeout(@nTimeout).Seed(@nSeed).Subject(@tRehearsal).SubjectAs(@tSubjectAs)
+		for nI = 1 to Len(vTours)
+			oT.Walk(vTours[nI])
+		end
+		@nWalks += Len(vTours)
+		vC = oT.Counts()
+		tLog = @tRehearsal + ".evidence-" + String(nStep) + ".json"
+		Write(tLog, oT.Json())
+		nBroke = vC[:not_started] + vC[:broke] + vC[:hung] + vC[:unreadable]
+		return [ [:point, ""], [:value, ""], [:posture, ""], [:tier, 0], [:admitted, 0], [:step, 0],
+		         [:walked, Len(vTours)], [:kept, vC[:kept]], [:diverged, vC[:diverged]], [:unjudged, vC[:unjudged]],
+		         [:unreached, vC[:unreached]], [:broke, nBroke], [:seed, @nSeed], [:logbook, tLog], [:exit, oT.ExitCode()] ]
+	end
+
+	# "" when the evidence clears the floor for this posture and tier, else why not
+	def _Floor(tPoint, tPosture, vE)
+		if vE[:broke] > 0
+			return String(vE[:broke]) + " tour(s) did not finish"
+		end
+		if vE[:diverged] > 0
+			return String(vE[:diverged]) + " claim(s) diverged"
+		end
+		nTier = this.TierOf(tPoint)
+		nFrom = Number(@oPolicy.ValueOf("llm_kept_from_tier"))
+		if tPosture != "trusted" and nTier >= nFrom
+			if vE[:walked] = 0
+				return "no tour walks '" + tPoint + "', and a :" + tPosture + " change to a point of tier " + String(nTier) + " needs kept tours"
+			end
+			if vE[:unjudged] + vE[:unreached] > 0
+				return String(vE[:unjudged] + vE[:unreached]) + " claim(s) not judged, and a :" + tPosture + " change to a point of tier " + String(nTier) + " needs every claim kept"
+			end
+		end
+		if tPosture = "trusted" and vE[:unjudged] > 0 and @oPolicy.ValueOf("trusted_unjudged") = "refused"
+			return String(vE[:unjudged]) + " claim(s) not judged, and the policy refuses unjudged claims even from :trusted"
+		end
+		return ""
+	end
+
+	# a point's tag, read from the source: [ :kind, :min, :max, :options, :value ]
+	def _TagOf(tPoint)
+		vOut = [ [:kind, ""], [:min, ""], [:max, ""], [:options, ""], [:value, ""] ]
+		vSeg = StzSplit(@oCode.Source(), "<R:")
+		for nI = 2 to Len(vSeg)
+			nClose = StzFindFirst(">", vSeg[nI])
+			if nClose = 0
+				nClose = StzLen(vSeg[nI]) + 1
+			end
+			tTag = StzLeft(vSeg[nI], nClose - 1)
+			if this._Attr(tTag, "name") = tPoint
+				nSp = StzFindFirst(" ", tTag)
+				if nSp > 0
+					vOut[:kind] = StzLower(StzLeft(tTag, nSp - 1))
+				end
+				vOut[:min] = this._Attr(tTag, "min")
+				vOut[:max] = this._Attr(tTag, "max")
+				vOut[:options] = this._Attr(tTag, "options")
+				vOut[:value] = this._Attr(tTag, "value")
+				return vOut
+			end
+		end
+		return vOut
+	end
+
+	def _Attr(tTag, tName)
+		tOpen = tName + '="'
+		nAt = StzFindFirst(tOpen, tTag)
+		if nAt = 0
+			return ""
+		end
+		tRest = StzMidToEnd(tTag, nAt + StzLen(tOpen))
+		nEnd = StzFindFirst('"', tRest)
+		if nEnd = 0
+			return ""
+		end
+		return StzLeft(tRest, nEnd - 1)
+	end
+end

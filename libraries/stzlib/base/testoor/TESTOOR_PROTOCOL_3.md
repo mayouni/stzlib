@@ -836,6 +836,55 @@ library; inherited by the library as it stood at 2de2bf0e4, **90 are held and 14
 changed and four that diverged. Each broken one is a fix made since: `IsCurrencySymbol` was a stub that answered 0 (16),
 `StzRight` refused a number (4), and two tours' methods were not there yet (76).
 
+### 6.15 A refinement kept on evidence: `StzRefineVerified` (roadmap P6)
+
+    oV = StzRefineVerified(tSourceOrRefinableCode, vTours, tRehearsalPath)
+    oV.WalkFor(tTour, [ "vat" ])   oV.Tier("vat", 3)   oV.As("llm").Refine("vat").To("0.21")
+    oV.Timeline()   oV.Excursion("vat")   oV.RefinePolicy("trusted_unjudged", "refused", "trusted")
+
+A refinable code (`base/refine/stzRefinableCode.ring`) admits a change through five stages -- the point exists, the
+value keeps its bounds or options, governance, the origin's trust, the derivation rules. Admission is not proof: nothing
+runs the program after the change. `stzVerifiedRefinement` (`base/refine/stzVerifiedRefinement.haro`) walks the tours
+against the state the change would produce and keeps the change only on their evidence; otherwise it reverts it and
+refuses it at a sixth stage, **evidence**, saying why.
+
+**The walk.** The post-change code, its tags resolved, is written to the rehearsal path and installed beside each tour as
+its subject (`SubjectAs`, `_subject.haro` by default; protocol 1.1), and the tours are walked by the traveller with a fixed
+seed. A `.haro` tour that prints protocol lines is read through a face the file registers when none owns `.haro`.
+
+**The cascade chooses the tours.** A tour declared with `WalkFor(tour, points)` walks only for a change that reaches one of
+its points -- the point changed, or a point its cascade names (`Cascade(point)`'s `alsoTouches`); a tour given to the
+constructor walks for every change.
+
+**The evidence floor**, by the proposal's posture and the point's risk tier (`Tier(point, n)`):
+
+| the evidence | refuses |
+|---|---|
+| a tour did not finish, or a claim diverged | every posture |
+| no tour walks the point, or a claim is unjudged or unreached | a posture below `:trusted` (`:external`, `:sandboxed`, `:llm`) on a point whose tier reaches the policy's `llm_kept_from_tier` (2) |
+| a claim is unjudged | `:trusted` too, when the policy's `trusted_unjudged` is `refused` (it is `allowed`) |
+
+**The policy is itself refinable** (`Policy()`, `RefinePolicy(name, value, posture)`): its two knobs are refinement points
+behind a trust floor of `:trusted`, so an `:llm` cannot lower the floor it is held to.
+
+**The timeline carries the evidence.** Each admitted step keeps its point, value, posture and tier, the tours walked, the
+claims by state, the seed and the file its logbook was written to (`<rehearsal>.evidence-<n>.json`), so the step can be
+walked again (`Timeline()`, `LastEvidence()`); `Revert()` undoes the step and its evidence.
+
+**The knob-space excursion** (`Excursion(point)`): a bounded parameter's two bounds and a value a tenth of its range beyond
+each -- the gate must refuse both of the latter at its constraint stage (`beyond_refused`) -- and an ALGO point's options,
+which are alternative implementations of one specification: the same tours walked on each must answer alike, and an
+option whose claims differ from the first option's is named (`differs`). Every admitted proposal is undone, so the
+excursion leaves the code as it found it. This is the differential across a knob's options the roadmap named with TR5.
+
+**Measured 2026-11-29** by guard `base/test/testoor/testoor_refine_p6_narrated.haro`, 35 assertions on haro.exe v0.78: a
+planted pricing program in `.haro` with `vat` (bounded 0 to 0.9, tier 3) and `sort` (three options, tier 1), and three
+tours. A `:trusted` 0.22 is admitted on two tours of three, one claim unjudged; an `:llm` 0.21 is refused for that claim; a
+diverging 0.50 is refused; 0.95 is refused at the constraint stage with no tour walked; an `:llm` cannot change the policy,
+a `:trusted` one can, and then the same claim refuses `:trusted` too; the timeline holds one step with seed 5, 4 claims
+kept and its logbook; the `vat` excursion refuses both values beyond a bound and the upper bound by evidence, and the `sort`
+excursion names `reversed` as the option whose tours answer otherwise.
+
 ## 7. Conformance
 
 Written by hand from section 2 before the code, and reproduced by the core on its first run (`zig build test-testoor`).

@@ -1057,6 +1057,8 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     # code carries typed refinement points; a change is a typed proposal
     # through the gate, with cascade preview + reversibility.
     load "refine/stzRefinableCode.ring"
+    # P6 of Testoor: a refinement kept only on the evidence of the tours it reaches
+    load "refine/stzVerifiedRefinement.haro"
 
     load "linguistic/stzAdverb.ring"
     load "linguistic/stzPlural.ring"

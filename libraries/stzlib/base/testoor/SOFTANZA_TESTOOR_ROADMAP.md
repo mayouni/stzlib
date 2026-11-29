@@ -156,6 +156,12 @@ CONCLUSIONS line. A rung does not open until the one it depends on has recorded 
 - **Knob-space excursions**: the bounds give boundary and beyond-bound cases, and the gate must refuse the latter.
 - **The timeline carries the evidence**: each step of the refinement timeline holds a logbook id and seed.
 - **Cascade-selected tours**: the cascade chooses what the gate walks (needs P4).
+- **DONE 2026-11-29, all five** as `stzVerifiedRefinement` (`base/refine/stzVerifiedRefinement.haro`,
+  `TESTOOR_PROTOCOL_3.md` 6.15, guard `testoor_refine_p6_narrated.haro`, 35 assertions): `StzRefineVerified` packages the
+  P1b predicate as a sixth stage, evidence; the floor by posture and tier, its two knobs themselves refinement points
+  behind a trust floor of `:trusted`; each step's tours, claims, seed and logbook on the timeline; `Excursion(point)` over
+  the bounds and beyond, and over an ALGO knob's options side by side (the TR5 differential); the tours a change walks
+  chosen by the points they are declared for and the cascade.
 
 ### P7 -- The intelligence layer. Proposes only.
 - **Explain a red stop**: callers, the recent change, the doc-comment promise and the seed to replay.

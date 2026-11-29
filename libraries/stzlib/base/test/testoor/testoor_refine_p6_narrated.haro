@@ -1,0 +1,171 @@
+load "../../stzBase.ring"
+load "_narrate.haro"
+
+# TESTOOR P6 -- REFINEMENT EMBRACED (TESTOOR_PROTOCOL_3.md 6.15). P1b proved the seam: a derivation rule can walk the
+# tours against the state a change would produce. P6 packages it as stzVerifiedRefinement (base/refine), with the
+# evidence floor a posture and a risk tier ask for, the floor's own knobs behind the gate, the tours the cascade
+# chooses, the evidence kept on the timeline, and the excursions over a point's knob space.
+#
+# THE EXPERIMENT. A planted pricing program in .haro with two refinement points -- vat, bounded [0, 0.9], risk tier 3;
+# sort, an ALGO of three options, tier 1 -- and three tours that print protocol lines: pricing (three promises) and the
+# label (one promise kept, one claim never judged) walk for vat; sorting walks for sort.
+
+? "TESTOOR P6 -- refinement embraced"
+nP6Start = Clock()
+tP6Root = CurrentDir() + "/_planted_p6"
+P6PlantAll(tP6Root)
+tP6Source = Read(tP6Root + "/pricing.haro")
+
+#============================================================================
+Scenario("The verification packaged: the tours the cascade chooses, walked after the gate")
+	nP6Sec = Clock()
+	oV = StzRefineVerified(tP6Source, [], tP6Root + "/_rehearsal.haro")
+	oV.WalkFor(tP6Root + "/tour_price.haro", [ "vat" ])
+	oV.WalkFor(tP6Root + "/tour_label.haro", [ "vat" ])
+	oV.WalkFor(tP6Root + "/tour_sort.haro", [ "sort" ])
+	oV.Tier("vat", 3)
+	oV.Tier("sort", 1)
+	Then("a change to vat walks the two tours declared for it", Len(oV.ToursFor("vat")), 2)
+	Then("a change to sort walks its one", Len(oV.ToursFor("sort")), 1)
+	When("a :trusted proposal inside the bounds the tours accept: vat 0.22")
+	vR1 = oV.Refine("vat").To("0.22")
+	Then("it is admitted", vR1[:admitted], 1)
+	Then("two tours were walked, not three", oV.Walks(), 2)
+	Then("with one claim unjudged, which a :trusted change may pass with", vR1[:evidence][:unjudged], 1)
+	Then("the code holds the new value", oV.Code().ValueOf("vat"), "0.22")
+EndScenario()
+? "        [section took " + String((Clock() - nP6Sec) / ClocksPerSecond()) + "s]"
+
+#============================================================================
+Scenario("The evidence floor: a posture below :trusted on a critical point needs every claim kept")
+	nP6Sec = Clock()
+	When("an :llm proposal the gate admits, vat 0.21, on a point of tier 3")
+	vR2 = oV.As("llm").Refine("vat").To("0.21")
+	Then("it is refused", vR2[:admitted], 0)
+	Then("at the evidence stage", StzFindFirst("evidence:", vR2[:why]), 1)
+	Then("for the claim no tour judged", StzFindFirst("not judged", vR2[:why]) > 0, true)
+	Then("and the value went back", oV.Code().ValueOf("vat"), "0.22")
+	When("a :trusted proposal whose tours diverge: vat 0.50")
+	vR3 = oV.Refine("vat").To("0.50")
+	Then("it is refused at the evidence stage", StzFindFirst("evidence:", vR3[:why]), 1)
+	Then("for the claim that diverged", StzFindFirst("diverged", vR3[:why]) > 0, true)
+	When("a proposal outside the bounds: vat 0.95")
+	nBefore = oV.Walks()
+	vR4 = oV.Refine("vat").To("0.95")
+	Then("it is refused at the constraint stage", StzFindFirst("constraint:", vR4[:why]), 1)
+	Then("and no tour was walked for it", oV.Walks(), nBefore)
+EndScenario()
+? "        [section took " + String((Clock() - nP6Sec) / ClocksPerSecond()) + "s]"
+
+#============================================================================
+Scenario("The floor's own knobs are refinement points behind the gate")
+	nP6Sec = Clock()
+	vP1 = oV.RefinePolicy("trusted_unjudged", "refused", "llm")
+	Then("an :llm cannot lower the floor it is held to", vP1[:admitted], 0)
+	Then("its refusal is the trust stage's", StzFindFirst("trust:", vP1[:why]), 1)
+	vP2 = oV.RefinePolicy("trusted_unjudged", "refused", "trusted")
+	Then("a :trusted change to the policy is admitted", vP2[:admitted], 1)
+	vR5 = oV.Refine("vat").To("0.23")
+	Then("and now even :trusted is refused with a claim unjudged", vR5[:admitted], 0)
+	Then("the policy is named in the refusal", StzFindFirst("policy", vR5[:why]) > 0, true)
+	vP3 = oV.RefinePolicy("trusted_unjudged", "allowed", "trusted")
+	Then("the policy goes back as it was", vP3[:admitted], 1)
+EndScenario()
+? "        [section took " + String((Clock() - nP6Sec) / ClocksPerSecond()) + "s]"
+
+#============================================================================
+Scenario("The timeline carries the evidence of each admitted step")
+	nP6Sec = Clock()
+	vT = oV.Timeline()
+	Then("one step was admitted", Len(vT), 1)
+	Then("it names its point and value", vT[1][:point] + "=" + vT[1][:value], "vat=0.22")
+	Then("its posture", vT[1][:posture], "trusted")
+	Then("the seed its tours walked with", vT[1][:seed], 5)
+	Then("the claims they kept", vT[1][:kept], 4)
+	Then("and the logbook it can be walked again from", FExists(vT[1][:logbook]), true)
+EndScenario()
+? "        [section took " + String((Clock() - nP6Sec) / ClocksPerSecond()) + "s]"
+
+#============================================================================
+Scenario("Knob-space excursions: the bounds and beyond, and an ALGO's options side by side")
+	nP6Sec = Clock()
+	vX1 = oV.Excursion("vat")
+	Then("vat's excursion tried its two bounds and one value beyond each", Len(vX1[:rows]), 4)
+	Then("the gate refused both values beyond a bound at its constraint stage", vX1[:beyond_refused], 1)
+	Then("the lower bound is admitted by the tours", vX1[:rows][1][:admitted], 1)
+	Then("the upper bound is refused by them: 90 of 100 is more than a quarter", vX1[:rows][2][:admitted], 0)
+	Then("and the excursion leaves the code as it found it", oV.Code().ValueOf("vat"), "0.22")
+	vX2 = oV.Excursion("sort")
+	Then("sort's excursion tried its three options", Len(vX2[:rows]), 3)
+	Then("one option's tours answer otherwise than the first's", Len(vX2[:differs]), 1)
+	Then("and it is the reversed one", vX2[:differs][1], "reversed")
+	Then("sort is back at its first value", oV.Code().ValueOf("sort"), "builtin")
+EndScenario()
+? "        [section took " + String((Clock() - nP6Sec) / ClocksPerSecond()) + "s]"
+
+P6UnplantAll(tP6Root)
+? ""
+? "[P6 took " + String((Clock() - nP6Start) / ClocksPerSecond()) + "s]"
+Summary()
+Shutdown($nNarFail)
+
+#============================================================================
+# HELPERS AFTER THE TOP-LEVEL CODE
+
+func P6PlantAll(tRoot)
+	P6UnplantAll(tRoot)
+	StzMakeDir(tRoot)
+	tN = Char(10)
+	tT = Char(9)
+	Write(tRoot + "/pricing.haro",
+		"func VatRate" + tN + tT + 'return <R:PARAM name="vat" value="0.20" min="0" max="0.9">' + tN + "end" + tN +
+		"func VatOf(nNet)" + tN + tT + "return nNet * VatRate()" + tN + "end" + tN +
+		"func GrossOf(nNet)" + tN + tT + "return nNet + VatOf(nNet)" + tN + "end" + tN +
+		"func SortWay" + tN + tT + 'return "<R:ALGO name="sort" value="builtin" options="builtin|selection|reversed">"' + tN + "end" + tN +
+		"func SortedOf(vX)" + tN +
+		tT + "tW = SortWay()" + tN +
+		tT + 'if tW = "reversed"' + tN + tT + tT + "return Reverse(Sort(vX))" + tN +
+		tT + 'elseif tW = "selection"' + tN +
+		tT + tT + "vOut = []" + tN + tT + tT + "vRest = vX" + tN +
+		tT + tT + "while Len(vRest) > 0" + tN +
+		tT + tT + tT + "nMin = 1" + tN +
+		tT + tT + tT + "for nJ = 2 to Len(vRest)" + tN +
+		tT + tT + tT + tT + "if vRest[nJ] < vRest[nMin]" + tN + tT + tT + tT + tT + tT + "nMin = nJ" + tN + tT + tT + tT + tT + "end" + tN +
+		tT + tT + tT + "end" + tN +
+		tT + tT + tT + "vOut + vRest[nMin]" + tN + tT + tT + tT + "Del(vRest, nMin)" + tN +
+		tT + tT + "end" + tN + tT + tT + "return vOut" + tN +
+		tT + "end" + tN + tT + "return Sort(vX)" + tN + "end" + tN +
+		"func LabelOf" + tN + tT + 'return "EUR"' + tN + "end" + tN)
+	Write(tRoot + "/tour_price.haro",
+		'load "_subject.haro"' + tN +
+		'? "[testoor stop pricing]"' + tN +
+		"if GrossOf(100) = 100 + VatOf(100)" + tN + tT + '? "[testoor ok gross is net plus vat]"' + tN +
+		"else" + tN + tT + '? "[testoor fail gross is net plus vat]"' + tN + "end" + tN +
+		"if VatOf(0) = 0" + tN + tT + '? "[testoor ok vat of nothing is nothing]"' + tN +
+		"else" + tN + tT + '? "[testoor fail vat of nothing is nothing]"' + tN + "end" + tN +
+		"if VatOf(100) <= 25" + tN + tT + '? "[testoor ok vat never exceeds a quarter of the net]"' + tN +
+		"else" + tN + tT + '? "[testoor fail vat never exceeds a quarter of the net]"' + tN + "end" + tN)
+	# one claim printed, one the source names and the run never reaches: unjudged
+	Write(tRoot + "/tour_label.haro",
+		'load "_subject.haro"' + tN +
+		'? "SCENARIO: the label"' + tN +
+		'Then("the label is the euro", LabelOf(), "EUR")' + tN +
+		"if Len(LabelOf()) > 9" + tN + tT + 'Then("a long label is cut", 1, 1)' + tN + "end" + tN +
+		'? "TOTAL: 2 assertions, 1 pass, 0 fail"' + tN +
+		"func Then(tText, xA, xE)" + tN + tT + 'if xA = xE' + tN + tT + tT + '? "  THEN  " + tText + "  [PASS]"' + tN +
+		tT + "else" + tN + tT + tT + '? "  THEN  " + tText + "  [FAIL]"' + tN + tT + "end" + tN + "end" + tN)
+	Write(tRoot + "/tour_sort.haro",
+		'load "_subject.haro"' + tN +
+		'? "[testoor stop sorting]"' + tN +
+		"vS = SortedOf([3, 1, 2])" + tN +
+		"if vS[1] = 1 and vS[2] = 2 and vS[3] = 3" + tN + tT + '? "[testoor ok it sorts three numbers]"' + tN +
+		"else" + tN + tT + '? "[testoor fail it sorts three numbers]"' + tN + "end" + tN +
+		"vE = SortedOf([])" + tN +
+		"if Len(vE) = 0" + tN + tT + '? "[testoor ok an empty list stays empty]"' + tN +
+		"else" + tN + tT + '? "[testoor fail an empty list stays empty]"' + tN + "end" + tN)
+end
+func P6UnplantAll(tRoot)
+	if FExists(tRoot + "/pricing.haro")
+		StzDirDeleteAll(tRoot)
+	end
+end
