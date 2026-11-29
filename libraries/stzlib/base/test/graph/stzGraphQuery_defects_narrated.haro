@@ -1,0 +1,332 @@
+# stzGraphQuery -- three register rows: Distinct, ToOpenCypher, SelectXT. Run from inside test/graph on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro stzGraphQuery_defects_narrated.haro
+#
+# Before (reproduced under haro.exe):
+#   1. Distinct merged 0 with the empty text, 0 with "0", 1 with TRUE and 0 with FALSE; the same weak equality sat under
+#      Where's =, !=, :in, :not_in and under Match's props, and :in raised "Bad parameter type!" on a boolean value.
+#   2. ToOpenCypher wrote "WHERE " with nothing after it for a function filter, for :not_in and for any operator it
+#      did not know ("(a AND )" inside a compound), and wrote a text value with its quote and backslash unescaped.
+#   3. SelectXT, SelectAndExecute and SelectAndRun ran the query twice and returned 1, not the rows.
+# Contracts now:
+#   - two values are the same only with the same type AND value: 0, "" and "0" are three values; texts byte for byte
+#     (case and accents count); lists element by element; a boolean is the number 1 or 0 (TRUE and 1 are one value);
+#   - ToOpenCypher REFUSES BY NAME (a raised error naming the position, "pattern 2" or "global filter 1", and the
+#     function or operator) a function filter or an operator without a Cypher form; :not_in is written NOT (x IN list);
+#   - an operator the query does not know raises when the query runs (it used to keep every row);
+#   - SelectXT and its two aliases are Select: one run, the rows returned.
+# Not covered here, listed in the report: a global Where before any Match is never applied; a dotted text on the right
+# of = is read as a field; a decimal number is written with two decimals in Cypher; ToGraphQ after Select runs again.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+$nGqCalls = 0
+
+func GqPred(vBinding)
+	$nGqCalls = $nGqCalls + 1
+	return 1
+end
+
+func GqTag(xValue)
+	if IsNumber(xValue)
+		return "n:" + String(xValue)
+	end
+	if IsString(xValue)
+		return "t:" + xValue
+	end
+	if IsList(xValue)
+		return "l:" + @@(xValue)
+	end
+	return "b"
+end
+
+func GqValuesGraph(vValues)
+	oGraph = new stzGraph("g")
+	nLen = Len(vValues)
+	for nI = 1 to nLen
+		oGraph.AddNodeXTT("n" + String(nI), "P", [ [ "v", vValues[nI] ] ])
+	end
+	return oGraph
+end
+
+func GqNodesQuery(oGraph)
+	oQuery = new stzGraphQuery(oGraph)
+	oQuery.MatchQ([ [ "node", "n" ] ])
+	return oQuery
+end
+
+func GqDistinctTags(vValues)
+	oQuery = GqNodesQuery(GqValuesGraph(vValues))
+	oQuery.Distinct()
+	vRows = oQuery.Select("n.v")
+	tOut = ""
+	nLen = Len(vRows)
+	for nI = 1 to nLen
+		if nI > 1
+			tOut = tOut + "|"
+		end
+		tOut = tOut + GqTag(vRows[nI][1][2])
+	end
+	return tOut
+end
+
+func GqDistinctCount(vValues)
+	oQuery = GqNodesQuery(GqValuesGraph(vValues))
+	oQuery.Distinct()
+	return Len(oQuery.Select("n.v"))
+end
+
+func GqMixed
+	oGraph = new stzGraph("g")
+	oGraph.AddNodeXTT("n1", "P", [ [ "v", 0 ] ])
+	oGraph.AddNodeXTT("n2", "P", [ [ "v", "" ] ])
+	oGraph.AddNodeXTT("n3", "P", [ [ "v", "0" ] ])
+	oGraph.AddNodeXTT("n4", "P", [ [ "v", 1 ] ])
+	oGraph.AddNodeXTT("n5", "P", [ [ "v", true ] ])
+	oGraph.AddNodeXTT("n6", "P", [ [ "v", "Ann" ] ])
+	oGraph.AddNodeXTT("n7", "P", [ [ "v", "ann" ] ])
+	oGraph.AddNodeXTT("n8", "P", [ [ "v", "é" ] ])
+	oGraph.AddNodeXTT("n9", "P", [ [ "v", "É" ] ])
+	return oGraph
+end
+
+func GqIds(vRows)
+	tOut = ""
+	nLen = Len(vRows)
+	for nI = 1 to nLen
+		if nI > 1
+			tOut = tOut + " "
+		end
+		tOut = tOut + vRows[nI][1][2]["id"]
+	end
+	return tOut
+end
+
+func GqWhereIds(vCondition)
+	oQuery = GqNodesQuery(GqMixed())
+	oQuery.Where(vCondition)
+	try
+		return GqIds(oQuery.Select("n"))
+	catch
+		return "ERR " + cCatchError
+	end
+end
+
+func GqPropIds(xValue)
+	oQuery = new stzGraphQuery(GqMixed())
+	oQuery.MatchQ([ [ "node", "n" ], [ "props", [ [ "v", xValue ] ] ] ])
+	return GqIds(oQuery.Select("n"))
+end
+
+func GqCypher(xCondition)
+	oQuery = GqNodesQuery(new stzGraph("g"))
+	try
+		oQuery.Where(xCondition)
+		return oQuery.ToOpenCypher()
+	catch
+		return "ERR " + cCatchError
+	end
+end
+
+func GqHas(tHost, tPart)
+	return StzFindFirst(tPart, tHost) > 0
+end
+
+func GqCountedQuery
+	oGraph = new stzGraph("g")
+	oGraph.AddNodeXTT("a", "P", [ [ "v", 0 ] ])
+	oGraph.AddNodeXTT("b", "P", [ [ "v", 1 ] ])
+	oGraph.AddNodeXTT("c", "P", [ [ "v", 2 ] ])
+	oQuery = GqNodesQuery(oGraph)
+	oQuery.Where("GqPred")
+	return oQuery
+end
+
+func GqCallsOf(tMethod)
+	oQuery = GqCountedQuery()
+	nBefore = $nGqCalls
+	if tMethod = "Select"
+		oQuery.Select("n.v")
+	elseif tMethod = "SelectQ"
+		oQuery.SelectQ("n.v")
+	elseif tMethod = "SelectXT"
+		oQuery.SelectXT("n.v")
+	elseif tMethod = "SelectAndExecute"
+		oQuery.SelectAndExecute("n.v")
+	elseif tMethod = "SelectAndRun"
+		oQuery.SelectAndRun("n.v")
+	elseif tMethod = "Execute"
+		oQuery.Execute()
+	elseif tMethod = "Run"
+		oQuery.Run()
+	elseif tMethod = "Exec"
+		oQuery.Exec()
+	elseif tMethod = "Executed"
+		oQuery.Executed()
+	elseif tMethod = "Runned"
+		oQuery.Runned()
+	end
+	return $nGqCalls - nBefore
+end
+
+func GqNoFilterCypher
+	return GqNodesQuery(new stzGraph("g")).ToOpenCypher()
+end
+
+func GqErrOf(oQuery)
+	try
+		return oQuery.ToOpenCypher()
+	catch
+		return cCatchError
+	end
+end
+
+func GqSelectThenResult
+	oQuery = GqCountedQuery()
+	oQuery.SelectXT("n.v")
+	return oQuery.Result()
+end
+
+tNL = Char(10)
+
+Scenario("Distinct: values are the same only with the same type and value")
+	Given("nodes whose property v holds 0, the empty text, '0', 1, TRUE, texts in two cases, UTF-8 texts and lists")
+	Then("0 then empty text: two rows (they were merged)", GqDistinctTags([ 0, "" ]), "n:0|t:")
+	Then("empty text then 0: two rows, the first kept first", GqDistinctTags([ "", 0 ]), "t:|n:0")
+	Then("0 then '0': two rows", GqDistinctTags([ 0, "0" ]), "n:0|t:0")
+	Then("'0', empty text, 0: three rows", GqDistinctTags([ "0", "", 0 ]), "t:0|t:|n:0")
+	Then("NEGATIVE: true duplicates still merge, first kept", GqDistinctTags([ 0, 0, "", "" ]), "n:0|t:")
+	Then("NEGATIVE: 1, 2, 1 gives two rows in match order", GqDistinctTags([ 1, 2, 1 ]), "n:1|n:2")
+	Then("1 and TRUE are one value (a boolean is the number 1)", GqDistinctCount([ 1, true ]), 1)
+	Then("0 and FALSE are one value", GqDistinctCount([ 0, false ]), 1)
+	Then("TRUE and the empty text are two values", GqDistinctCount([ true, "" ]), 2)
+	Then("a space is not the empty text", GqDistinctTags([ " ", "" ]), "t: |t:")
+	Then("texts differing by case stay three rows", GqDistinctTags([ "Ann", "ann", "ANN" ]), "t:Ann|t:ann|t:ANN")
+	Then("UTF-8: accent, capital accent and Hebrew letters, duplicates merged", GqDistinctTags([ "é", "É", "é", "א", "ב", "א" ]), "t:é|t:É|t:א|t:ב")
+	Then("the kept accent text keeps its length", Len(GqDistinctTags([ "é" ])), Len("t:é"))
+	Then("two equal lists merge, a reordered one does not", GqDistinctCount([ [ 1, 2 ], [ 1, 2 ], [ 2, 1 ] ]), 2)
+	Then("lists that differ only in their last element are two values", GqDistinctCount([ [ 1, 2 ], [ 1, 3 ] ]), 2)
+	Then("lists of different lengths are two values", GqDistinctCount([ [ 1, 2 ], [ 1, 2, 3 ] ]), 2)
+	Then("the empty list is not the empty text", GqDistinctCount([ [ ], "" ]), 2)
+	Then("NEGATIVE: five different values stay five", GqDistinctCount([ 1, 2, 3, "a", "b" ]), 5)
+	Then("an empty graph gives no row", GqDistinctCount([ ]), 0)
+EndScenario()
+
+Scenario("Distinct: rows of several fields and of a bare alias")
+	oGraph = new stzGraph("g")
+	oGraph.AddNodeXTT("n1", "P", [ [ "a", 0 ], [ "b", "" ] ])
+	oGraph.AddNodeXTT("n2", "P", [ [ "a", "" ], [ "b", 0 ] ])
+	oGraph.AddNodeXTT("n3", "P", [ [ "a", 0 ], [ "b", "" ] ])
+	oQuery = GqNodesQuery(oGraph)
+	oQuery.Distinct()
+	Then("(0,empty) (empty,0) (0,empty): two rows", Len(oQuery.Select([ "n.a", "n.b" ])), 2)
+	oQuery = GqNodesQuery(oGraph)
+	oQuery.Distinct()
+	Then("a bare alias keeps one row per node id", Len(oQuery.Select("n")), 3)
+EndScenario()
+
+Scenario("Where =, !=, :in, :not_in and Match props compare by type and value")
+	Given("nodes n1..n9 holding 0, empty text, '0', 1, TRUE, Ann, ann, e-acute, E-acute")
+	Then("v = 0 is n1 (it was n1 n2 n3)", GqWhereIds([ "v", "=", 0 ]), "n1")
+	Then("v = empty text is n2 (it was n1 n2)", GqWhereIds([ "v", "=", "" ]), "n2")
+	Then("v = '0' is n3 (it was n1 n3)", GqWhereIds([ "v", "=", "0" ]), "n3")
+	Then("v = 1 is n4 and the boolean n5", GqWhereIds([ "v", "=", 1 ]), "n4 n5")
+	Then("v = ann is n7 only", GqWhereIds([ "v", "=", "ann" ]), "n7")
+	Then("v = e-acute is n8 only", GqWhereIds([ "v", "=", "é" ]), "n8")
+	Then("v != 0 is everything but n1", GqWhereIds([ "v", "!=", 0 ]), "n2 n3 n4 n5 n6 n7 n8 n9")
+	Then("v != empty text is everything but n2", GqWhereIds([ "v", "!=", "" ]), "n1 n3 n4 n5 n6 n7 n8 n9")
+	Then(":in [0] is n1 (it raised Bad parameter type)", GqWhereIds([ "v", :in, [ 0 ] ]), "n1")
+	Then(":in [empty text] is n2", GqWhereIds([ "v", :in, [ "" ] ]), "n2")
+	Then(":in ['0'] is n3", GqWhereIds([ "v", :in, [ "0" ] ]), "n3")
+	Then(":in [e-acute, E-acute] is n8 n9", GqWhereIds([ "v", :in, [ "é", "É" ] ]), "n8 n9")
+	Then(":not_in [0] is everything but n1", GqWhereIds([ "v", :not_in, [ 0 ] ]), "n2 n3 n4 n5 n6 n7 n8 n9")
+	Then(":not_in [empty text] is everything but n2", GqWhereIds([ "v", :not_in, [ "" ] ]), "n1 n3 n4 n5 n6 n7 n8 n9")
+	Then("props v = 0 is n1", GqPropIds(0), "n1")
+	Then("props v = empty text is n2", GqPropIds(""), "n2")
+	Then("props v = '0' is n3", GqPropIds("0"), "n3")
+	Then("props v = TRUE is n4 n5", GqPropIds(true), "n4 n5")
+	Then("props v = E-acute is n9", GqPropIds("É"), "n9")
+	Then("NEGATIVE: ordering operators are untouched (v > 0 is the numbers above 0)", GqWhereIds([ "v", ">", 0 ]), "n4 n5")
+	Then("NEGATIVE: :contains is untouched", GqWhereIds([ "v", :contains, "nn" ]), "n6 n7")
+EndScenario()
+
+Scenario("an operator the query does not know raises by name when the query runs")
+	Then("between raises, naming it", GqHas(GqWhereIds([ "v", :between, [ 1, 5 ] ]), "The query has no operator between"), 1)
+	Then("== raises, naming it", GqHas(GqWhereIds([ "v", "==", 1 ]), "The query has no operator =="), 1)
+	Then("inside a compound it raises as well", GqHas(GqWhereIds([ "v", "=", 1, :and, "v", :like, "x" ]), "no operator like"), 1)
+EndScenario()
+
+Scenario("ToOpenCypher writes every known operator")
+	Then("equals", GqCypher([ "age", "=", 30 ]), "MATCH (n)" + tNL + "WHERE n.age = 30" + tNL)
+	Then("not equals", GqCypher([ "age", "!=", 30 ]), "MATCH (n)" + tNL + "WHERE n.age <> 30" + tNL)
+	Then("greater", GqCypher([ "age", ">", 30 ]), "MATCH (n)" + tNL + "WHERE n.age > 30" + tNL)
+	Then("lower or equal", GqCypher([ "age", "<=", 30 ]), "MATCH (n)" + tNL + "WHERE n.age <= 30" + tNL)
+	Then("contains", GqCypher([ "name", :contains, "A" ]), "MATCH (n)" + tNL + "WHERE n.name CONTAINS " + Char(34) + "A" + Char(34) + tNL)
+	Then("startswith", GqCypher([ "name", :startswith, "A" ]), "MATCH (n)" + tNL + "WHERE n.name STARTS WITH " + Char(34) + "A" + Char(34) + tNL)
+	Then("in", GqCypher([ "age", :in, [ 1, 2 ] ]), "MATCH (n)" + tNL + "WHERE n.age IN [1, 2]" + tNL)
+	Then("not_in (it wrote an empty WHERE)", GqCypher([ "age", :not_in, [ 1, 2 ] ]), "MATCH (n)" + tNL + "WHERE NOT (n.age IN [1, 2])" + tNL)
+	Then("and with not_in (it wrote (x AND ))", GqCypher([ "age", ">", 1, :and, "age", :not_in, [ 5 ] ]), "MATCH (n)" + tNL + "WHERE (n.age > 1 AND NOT (n.age IN [5]))" + tNL)
+	Then("or", GqCypher([ "age", ">", 1, :or, "age", "<", 0 ]), "MATCH (n)" + tNL + "WHERE (n.age > 1 OR n.age < 0)" + tNL)
+	Then("NEGATIVE: a query without a filter writes no WHERE", GqHas(GqNoFilterCypher(), "WHERE"), 0)
+EndScenario()
+
+Scenario("ToOpenCypher refuses by name what has no openCypher form")
+	Given("a filter given as the function GqPred, and operators between, like and foo")
+	Then("a function filter names the pattern and the function", GqCypher("GqPred"), "ERR ToOpenCypher cannot write the filter of pattern 1: it is the function GqPred, which has no openCypher form!" + tNL)
+	Then("between names the operator", GqCypher([ "age", :between, [ 1, 5 ] ]), "ERR ToOpenCypher cannot write the filter of pattern 1: the operator between has no openCypher form!" + tNL)
+	Then("like names the operator", GqHas(GqCypher([ "n", :like, "A%" ]), "the operator like has no openCypher form"), 1)
+	Then("foo names the operator", GqHas(GqCypher([ "n", :foo, 1 ]), "the operator foo has no openCypher form"), 1)
+	Then("inside a compound the position is still named", GqHas(GqCypher([ "age", ">", 1, :and, "age", :between, [ 1, 2 ] ]), "pattern 1"), 1)
+	oQuery = new stzGraphQuery(new stzGraph("g"))
+	oQuery.Where("GqPred")
+	oQuery.MatchQ([ [ "node", "n" ] ])
+	Then("a filter given before any pattern is the global filter 1", GqErrOf(oQuery), "ToOpenCypher cannot write the filter of global filter 1: it is the function GqPred, which has no openCypher form!" + tNL)
+	oQuery = new stzGraphQuery(new stzGraph("g"))
+	oQuery.MatchQ([ [ "node", "n" ], [ "where", [ "age", ">", 1 ] ] ])
+	oQuery.MatchQ([ [ "node", "m" ] ])
+	oQuery.Where("GqPred")
+	Then("the second pattern is named pattern 2", GqErrOf(oQuery), "ToOpenCypher cannot write the filter of pattern 2: it is the function GqPred, which has no openCypher form!" + tNL)
+	Then("Explain still describes the query", Len(oQuery.Explain()) > 0, 1)
+EndScenario()
+
+Scenario("ToOpenCypher escapes a text value")
+	Then("a double quote", GqCypher([ "name", "=", "He said " + Char(34) + "hi" + Char(34) ]), "MATCH (n)" + tNL + "WHERE n.name = " + Char(34) + "He said " + Char(92) + Char(34) + "hi" + Char(92) + Char(34) + Char(34) + tNL)
+	Then("a backslash", GqCypher([ "name", "=", "a" + Char(92) + "b" ]), "MATCH (n)" + tNL + "WHERE n.name = " + Char(34) + "a" + Char(92) + Char(92) + "b" + Char(34) + tNL)
+	Then("a new line and a tab", GqCypher([ "name", "=", "a" + Char(10) + "b" + Char(9) + "c" ]), "MATCH (n)" + tNL + "WHERE n.name = " + Char(34) + "a" + Char(92) + "nb" + Char(92) + "tc" + Char(34) + tNL)
+	Then("NEGATIVE: UTF-8 text is written as it is", GqCypher([ "name", "=", "é" ]), "MATCH (n)" + tNL + "WHERE n.name = " + Char(34) + "é" + Char(34) + tNL)
+EndScenario()
+
+Scenario("SelectXT and its aliases run the query once and return the rows")
+	Then("Select: one run, 3 calls (one per node)", GqCallsOf("Select"), 3)
+	Then("SelectQ: 3 calls", GqCallsOf("SelectQ"), 3)
+	Then("SelectXT: 3 calls (it was 6)", GqCallsOf("SelectXT"), 3)
+	Then("SelectAndExecute: 3 calls (it was 6)", GqCallsOf("SelectAndExecute"), 3)
+	Then("SelectAndRun: 3 calls (it was 6)", GqCallsOf("SelectAndRun"), 3)
+	Then("Execute: 3 calls", GqCallsOf("Execute"), 3)
+	Then("Run: 3 calls", GqCallsOf("Run"), 3)
+	Then("Exec: 3 calls", GqCallsOf("Exec"), 3)
+	Then("Executed: 3 calls", GqCallsOf("Executed"), 3)
+	Then("Runned: 3 calls", GqCallsOf("Runned"), 3)
+	Then("SelectXT returns the rows Select returns (it returned 1)", @@(GqCountedQuery().SelectXT("n.v")), @@(GqCountedQuery().Select("n.v")))
+	Then("the rows are the three values", @@(GqCountedQuery().SelectAndRun("n.v")), @@([ [ [ "n.v", 0 ] ], [ [ "n.v", 1 ] ], [ [ "n.v", 2 ] ] ]))
+	Then("Result holds the same rows after SelectXT", @@(GqSelectThenResult()), @@([ [ [ "n.v", 0 ] ], [ [ "n.v", 1 ] ], [ [ "n.v", 2 ] ] ]))
+	Then("Execute still returns 1", GqCountedQuery().Execute(), 1)
+EndScenario()
+
+Scenario("a query that creates changes the graph once per SelectXT")
+	oGraph = new stzGraph("g")
+	oGraph.AddNodeXTT("a", "P", [ [ "v", 0 ] ])
+	oQuery = GqNodesQuery(oGraph)
+	oQuery.CreateQ([ [ "node", "x" ], [ "labeled", "X" ] ])
+	oQuery.SelectXT("n.v")
+	Then("one node was created (a second run made two)", Len(oGraph.Nodes()), 2)
+	oGraph = new stzGraph("g")
+	oGraph.AddNodeXTT("a", "P", [ [ "v", 0 ] ])
+	oQuery = GqNodesQuery(oGraph)
+	oQuery.CreateQ([ [ "node", "x" ], [ "labeled", "X" ] ])
+	oQuery.Select("n.v")
+	Then("Select creates the same one", Len(oGraph.Nodes()), 2)
+EndScenario()
+
+? Char(10) + "SKIPPED: none; NOT COVERED on purpose: global Where before a Match, a dotted text right of =, decimals in Cypher, ToGraphQ after Select"
+Summary()
+Shutdown($nZstFail)

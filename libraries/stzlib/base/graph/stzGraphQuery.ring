@@ -437,7 +437,9 @@ class stzGraphQuery from stzObject
 	#   note          only the last pattern keeps a filter: a second Where replaces the first one on
 	#                 that pattern
 	#   warning       operators are =, !=, <, >, <=, >=, :contains, :startswith, :endswith, :in and
-	#                 :not_in; a field without a dot is read from the pattern's alias
+	#                 :not_in, and any other raises an error when the query runs; a field without
+	#                 a dot is read from the pattern's alias; =, !=, :in and :not_in compare by type
+	#                 and value, so 0, the empty text and "0" differ, as Distinct has it
 	#   see           Match, MatchEdge
 	def Where(paCondition)
 		if @IsFunction(paCondition)
@@ -566,9 +568,14 @@ class stzGraphQuery from stzObject
 		
 		return _cOp_
 
+	# Adds fields to the projection, runs the query once, and returns the rows, as Select does.
+	#
+	#   paFields   A field, a list of fields or "*", as for Select
+	#   returns    a list of rows, each a list of [ field, value ] pairs
+	#   note       SelectAndExecute and SelectAndRun are the same call; the query runs once
+	#   see        Select, Result, Execute
 	def SelectXT(paFields)
-		This.Select(paFields)
-		return This._Execute()
+		return This.Select(paFields)
 
 		def SelectAndExecute(paFields)
 			return This.SelectXT(paFields)
@@ -668,6 +675,11 @@ class stzGraphQuery from stzObject
 	#   returns    nothing; the query changes
 	#   note       takes effect when the query runs, so call it before Select; it comes after the sort,
 	#              and the first row of each group of equal rows is kept
+	#   warning    two rows are equal only when each field holds the same type and the same value:
+	#              0, the empty text and "0" are three values; texts are compared byte for byte, so
+	#              "Ann", "ann" and an accented letter and its capital differ; lists are compared
+	#              element by element; a boolean is the number 1 or 0, so TRUE and 1 are one value;
+	#              rows of a bare alias are equal when their nodes have the same id
 	#   see        Select, Result, OrderBy
 	def Distinct()
 		@aDefinition["distinct"] = 1
@@ -1508,7 +1520,7 @@ class stzGraphQuery from stzObject
 				pRight = This._ResolveValue(pRight, _aBinding_)
 			ok
 			
-			return pLeft = pRight
+			return This._SameValue(pLeft, pRight)
 			
 		but _cOp_ = :gt
 			pLeft = This._ResolveValue(pCondition["left"], _aBinding_)
@@ -1533,7 +1545,7 @@ class stzGraphQuery from stzObject
 		but _cOp_ = :not_equals
 			pLeft = This._ResolveValue(pCondition["left"], _aBinding_)
 			pRight = This._ResolveValue(pCondition["right"], _aBinding_)
-			return pLeft != pRight
+			return NOT This._SameValue(pLeft, pRight)
 			
 		but _cOp_ = :contains
 			pLeft = This._ResolveValue(pCondition["left"], _aBinding_)
@@ -1564,15 +1576,20 @@ class stzGraphQuery from stzObject
 		but _cOp_ = :in
 			pLeft = This._ResolveValue(pCondition["left"], _aBinding_)
 			_aRight_ = pCondition["right"]
-			return isList(_aRight_) and StzFindFirst(pLeft, _aRight_) > 0
+			return isList(_aRight_) and This._IndexOfValue(pLeft, _aRight_) > 0
 			
 		but _cOp_ = :not_in
 			pLeft = This._ResolveValue(pCondition["left"], _aBinding_)
 			_aRight_ = pCondition["right"]
-			return isList(_aRight_) and StzFindFirst(pLeft, _aRight_) = 0
+			return isList(_aRight_) and This._IndexOfValue(pLeft, _aRight_) = 0
 		ok
 		
-		return 1
+		# An operator this query does not know would keep every row: refuse it by name instead
+		_cOpName_ = "of a type other than text"
+		if isString(_cOp_)
+			_cOpName_ = _cOp_
+		ok
+		stzraise("The query has no operator " + _cOpName_ + ": a condition with it would keep every row!")
 	
 	def _ResolveValue(pValue, _aBinding_)
 		if isString(pValue)
@@ -1715,17 +1732,66 @@ def _ResultsEqual(aResult1, aResult2)
 		pVal2 = aResult2[_cKey_]
 		
 		if isList(pVal1) and isList(pVal2) and HasKey(pVal1, :id) and HasKey(pVal2, :id)
-			if pVal1[:id] != pVal2[:id]
+			if NOT This._SameValue(pVal1[:id], pVal2[:id])
 				return 0
 			ok
 		else
-			if pVal1 != pVal2
+			if NOT This._SameValue(pVal1, pVal2)
 				return 0
 			ok
 		ok
 	next
 	
 	return 1
+
+# Two values are the same only when they have the same type AND the same value: 0 is not the empty
+# text, "0" is not 0, texts are compared byte for byte (case and accents count), lists element by
+# element in order; a boolean is the number 1 or 0 here, as everywhere in the library.
+def _SameValue(pA, pB)
+	if isNumber(pA)
+		if isNumber(pB)
+			return pA = pB
+		ok
+		return 0
+	ok
+	
+	if isString(pA)
+		if NOT isString(pB)
+			return 0
+		ok
+		if len(pA) != len(pB)
+			return 0
+		ok
+		return strcmp(pA, pB) = 0
+	ok
+	
+	if isList(pA)
+		if NOT isList(pB)
+			return 0
+		ok
+		_nLen_ = len(pA)
+		if _nLen_ != len(pB)
+			return 0
+		ok
+		for i = 1 to _nLen_
+			if NOT This._SameValue(pA[i], pB[i])
+				return 0
+			ok
+		next
+		return 1
+	ok
+	
+	return 0
+
+# The position of the first item of a list that is the same value as pValue (see _SameValue), 0 when none.
+def _IndexOfValue(pValue, aList)
+	_nLen_ = len(aList)
+	for i = 1 to _nLen_
+		if This._SameValue(pValue, aList[i])
+			return i
+		ok
+	next
+	return 0
 
 #------------------#
 #  CREATE/UPDATE   #
@@ -2055,7 +2121,7 @@ def _NodeHasProperty(_aNode_, _cKey_, pValue)
 		return 0
 	ok
 	
-	return _aProps_[_cKey_] = pValue
+	return This._SameValue(_aProps_[_cKey_], pValue)
 
 def _EdgeHasProperty(_aEdge_, _cKey_, pValue)
 	if NOT HasKey(_aEdge_, :properties)
@@ -2067,7 +2133,7 @@ def _EdgeHasProperty(_aEdge_, _cKey_, pValue)
 		return 0
 	ok
 	
-	return _aProps_[_cKey_] = pValue
+	return This._SameValue(_aProps_[_cKey_], pValue)
 
 #-------------------------------------------#
 #  EXPLANATION OF THE QUERY EXECUTION PLAN  #
@@ -2345,7 +2411,13 @@ def _FormatValue(pValue)
 # Returns the query written as openCypher text: MATCH, WHERE, RETURN, ORDER BY, SKIP, LIMIT, CREATE, SET and DELETE lines.
 #
 #   returns    text, one clause per line
-#   note       the query is not run
+#   note       the query is not run; the filter operators it writes are =, !=, <, >, <=, >=,
+#              :contains, :startswith, :endswith, :in (IN) and :not_in (NOT (x IN list)), joined
+#              with :and and :or; a text value is written with its quote, backslash, new line,
+#              carriage return and tab escaped
+#   warning    a filter given as a function, and an operator the query does not know, have no
+#              openCypher form: the call raises an error that names the filter's position
+#              (pattern 2, or global filter 1) and the function or operator, and writes no text
 #   see        Explain, Query
 def ToOpenCypher()
 	_cCypher_ = ""
@@ -2375,7 +2447,7 @@ def ToOpenCypher()
 		for i = 1 to _nLen_
 			_aPattern_ = @aDefinition["match_patterns"][i]
 			if HasKey(_aPattern_, "where")
-				_acWhereConditions_ + This._ConditionToCypher(_aPattern_["where"])
+				_acWhereConditions_ + This._ConditionToCypher(_aPattern_["where"], "pattern " + i)
 			ok
 		next
 	ok
@@ -2383,7 +2455,7 @@ def ToOpenCypher()
 	# Add global WHERE conditions
 	_nLen_ = len(@aDefinition["where_conditions"])
 	for i = 1 to _nLen_
-		_acWhereConditions_ + This._ConditionToCypher(@aDefinition["where_conditions"][i])
+		_acWhereConditions_ + This._ConditionToCypher(@aDefinition["where_conditions"][i], "global filter " + i)
 	next
 	
 	# Output WHERE clause if any conditions exist
@@ -2534,9 +2606,17 @@ def _PatternToCypher(_aPattern_)
 	
 	return ""
 
-def _ConditionToCypher(pCondition)
+def _ConditionToCypher(pCondition, pcAt)
+	if @IsFunction(pCondition)
+		_cFn_ = "an anonymous function"
+		if isString(pCondition) and len(pCondition) <= 40
+			_cFn_ = "the function " + pCondition
+		ok
+		stzraise("ToOpenCypher cannot write the filter of " + pcAt + ": it is " + _cFn_ + ", which has no openCypher form!")
+	ok
+	
 	if NOT isList(pCondition)
-		return ""
+		stzraise("ToOpenCypher cannot write the filter of " + pcAt + ": it is not a condition!")
 	ok
 	
 	_cOp_ = pCondition["op"]
@@ -2571,21 +2651,28 @@ def _ConditionToCypher(pCondition)
 		return pLeft + " ENDS WITH " + This._ValueToCypher(pRight)
 		
 	but _cOp_ = :and
-		return "(" + This._ConditionToCypher(pLeft) + " AND " + 
-			   This._ConditionToCypher(pRight) + ")"
+		return "(" + This._ConditionToCypher(pLeft, pcAt) + " AND " + 
+			   This._ConditionToCypher(pRight, pcAt) + ")"
 			   
 	but _cOp_ = :or
-		return "(" + This._ConditionToCypher(pLeft) + " OR " + 
-			   This._ConditionToCypher(pRight) + ")"
+		return "(" + This._ConditionToCypher(pLeft, pcAt) + " OR " + 
+			   This._ConditionToCypher(pRight, pcAt) + ")"
 			   
 	but _cOp_ = :not
-		return "NOT " + This._ConditionToCypher(pLeft)
+		return "NOT " + This._ConditionToCypher(pLeft, pcAt)
 		
 	but _cOp_ = :in
 		return pLeft + " IN " + This._ValueToCypher(pRight)
+		
+	but _cOp_ = :not_in
+		return "NOT (" + pLeft + " IN " + This._ValueToCypher(pRight) + ")"
 	ok
 	
-	return ""
+	_cOpName_ = "of a type other than text"
+	if isString(_cOp_)
+		_cOpName_ = _cOp_
+	ok
+	stzraise("ToOpenCypher cannot write the filter of " + pcAt + ": the operator " + _cOpName_ + " has no openCypher form!")
 
 def _PropsToCypher(_aProps_)
 	_cResult_ = "{"
@@ -2606,7 +2693,12 @@ def _PropsToCypher(_aProps_)
 
 def _ValueToCypher(pValue)
 	if isString(pValue)
-		return '"' + pValue + '"'
+		_cText_ = StzReplace(pValue, char(92), char(92) + char(92))
+		_cText_ = StzReplace(_cText_, char(34), char(92) + char(34))
+		_cText_ = StzReplace(_cText_, char(10), char(92) + "n")
+		_cText_ = StzReplace(_cText_, char(13), char(92) + "r")
+		_cText_ = StzReplace(_cText_, char(9), char(92) + "t")
+		return '"' + _cText_ + '"'
 	but isNumber(pValue)
 		return "" + pValue
 	but isList(pValue)
