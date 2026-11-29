@@ -637,3 +637,11 @@ Found, not fixed: stzEngineTimeline.RemoveEvent (label where a slot index is tak
 Survivors of the mutation rounds are two equivalent mutants (stzStringReplacer rank < 1 check; TableDisplayConfig.GetDimensionGroupWidth index): the guards keep both checks as defence.
 Next: the stzGraphQuery follow-up, then the engine owner's list.
 
+## 2026-11-29 (later): stzGraphQuery, stzVerifiedRefinement, and the push route
+
+stzGraphQuery: values compare by type and value (0, "" and "0" are three values; a boolean is 1/0 inside the class); ToOpenCypher refuses a function filter and any operator it cannot write, writes :not_in as NOT (x IN list); SelectXT and its two aliases run once and return the rows. Guard test/graph/stzGraphQuery_defects_narrated.haro, 84 assertions. Not fixed: Where before Match is never applied at run time; a text with a point on the right of = is read as a field; _ValueToCypher rounds a decimal to two places; ToGraphQ/ToViewQ run again after Select.
+
+stzVerifiedRefinement.haro (Testoor P6) had 18 undocumented methods; documented, comment only. The gate reads 0 errors, 590 warnings.
+
+Push route: a pre-push hook (RULEGATE-HOOKS-01) lets main receive only the local main branch as a fast-forward. Advance it where it is checked out (`git -C D:/GitHub/_wtv merge --ff-only <sha>`), then `git push origin main`.
+
