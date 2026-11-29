@@ -1210,7 +1210,7 @@ holds behind each row, read 2026-11-29 from `engine/src` on main:
 |---|---|---|---|---|---|
 | 1 | `MATH-FACTORS-01` LU and QR accessors | `linalg.zig` has `decompose` (a pivoted LU with its permutation and sign), `qr` (Householder) and `cholesky`; `stzMatrix.CholeskyFactor` already hands out one factor; LU and QR factors reach nobody | bridge calls for L, U, P, Q and R (built 2026-11-29, see below), then the faces in `.haro` after the port | `P*A = L*U` EXACT against a rational elimination, `A = Q*R` against NumPy, both to `kappa * eps` on seeded matrices | the factor panels of a `:Matrix` figure |
 | 2 | `MATH-FORWARD-AD-01` | `autodiff.zig` is reverse mode over a tape of exactly sixteen operations plus constants and variables | a tangent pass over the SAME tape, two engine functions and two bridge calls (built 2026-11-29, see below), then the face in `.haro` after the port | agreement with the reverse pass, and closed-form derivatives from Python's `math`, on all 16 ops | the tangent under a slider |
-| 3 | `MATH-DISCRETE-RANDOM-01` | `geo_process.zig` holds `poissonCount`; `stzRandom` has no Poisson or binomial draw | Poisson and binomial draws in `stzRandom`, reusing the one engine sampler | mean and variance over 1e6 draws inside bands derived from the parameters; the chi-square test already in the tree | the histogram against the mass function |
+| 3 | `MATH-DISCRETE-RANDOM-01` | `geo_process.zig` holds `poissonCount`, a Knuth product chunked at 500, which costs O(lambda) and draws from its caller's generator; `stzRandom` has no Poisson or binomial draw | Poisson and binomial draws on `random.zig`'s own seeded stream, four engine functions and four bridge calls (built 2026-11-29, see below), then the `stzRandom` face in `.haro` after the port | chi-square against exact mass functions computed outside the engine, and mean and variance over 1e6 draws inside bands derived from the parameters | the histogram against the mass function |
 | 4 | `MATH-EXACT-LU-01` | the exact tower is `StzExactQ` over `arith.zig`; no solver | LU and Cholesky over the tower, in `.haro`, on row 1's shape | a 4 x 4 rational system solved with ZERO residual, against `_gen_numpy_reference.py` lines 24-46 | every pivot as a fraction |
 | 5 | `MATH-RK45-01` | none: no integrator of any order in the engine | a new engine module, Dormand-Prince with error control, a bridge, a face | the harmonic oscillator's energy over 1,000 periods; a stiff problem against a published table | the phase portrait, a `:Function` figure |
 | 6 | `MATH-BRANCH-CUT-01` | `stzComplex` says in its header that a policy is owed and nothing asks for one | a written policy, then code | `exp(log z) = z` on both sides of the cut, with the negative sibling that crosses it | the complex plane with the cut drawn |
@@ -1282,6 +1282,57 @@ type-checked by lifting their text verbatim into a scratch file against the
 real `autodiff.zig` with stand-ins for the helpers (it caught a deliberate
 typo by name), NOT built into a DLL and NOT called from Haro; the face
 (`stzMathFunction`, in `base/number`) and its Haro guard follow the port.
+
+**Row 3, engine half, built 2026-11-29**: `random.zig` gains
+`stz_random_poisson`, `stz_random_binomial` and their bulk forms
+`stz_random_n_poisson`, `stz_random_n_binomial`, all on the SAME seeded stream,
+so `SeedRandom()` governs them. The algorithms are exact. Poisson: inversion
+for lambda below 10, Hoermann's PTRS (transformed rejection with a squeeze)
+from 10 up, constant time per draw however large lambda is. Binomial:
+inversion from P(X = 0) through `log1p` for n*p below 30, Hoermann's BTRS from
+30 up, with a p above one half drawn as n minus a draw at 1 - p. An argument
+that has no draw answers -1 (a negative or NaN lambda, a lambda past 1e15, a
+trial count that is negative or past 2^53, a p outside [0, 1]); the bridge
+adds `StzEngineRandomPoisson`, `StzEngineRandomBinomial`,
+`StzEngineRandomNPoisson` and `StzEngineRandomNBinomial`, the bulk forms
+returning a native list capped at 10,000,000 draws. **Proved**: six new
+tests. Twelve chi-square cases, each 200,000 draws on a fixed seed, against
+mass functions summed into equal-mass cells by Python's decimal module at 80
+digits (9 to 50 cells per case; Poisson at 3.5, 9.5, 10.5, 40 and 1000;
+binomial at (20, .3), (58, .5), (62, .5), (1000, .3), (100000, .001),
+(500, .8), (2000000, .4)), so each algorithm is judged on both sides of every
+switch it has: lambda 10, n*p 30 and p one half. The acceptance band is
+df + 6 sqrt(2 df), set by arithmetic and not by a run that happened to pass.
+Mean and variance over a million draws of Poisson(250) and of
+Binomial(10000, .2), inside bands six standard errors wide. The edges of the
+domain: every no-draw argument answers -1, p of 0 and 1 and n of 0 and 1
+exact, a billion trials at p of 1e-9 with mean 1, lambda of a trillion within
+ten standard deviations of itself. The same seed gives the same sequence and
+the bulk form IS the scalar sequence. And the Stirling remainder that BTRS
+leans on, against ln(k!) from exact integer factorials at 60 digits at eleven
+points from 0 to 1000. The whole `random.zig` suite reads 19 of 19.
+**The tests can fail**: twelve of thirteen deliberate faults, each on a copy of
+the file, turned the suite red or stopped it: the PTRS squeeze constant and
+its acceptance term, the inversion start value, the BTRS squeeze constant and
+its centre two standard deviations off, the inversion ratio, the dropped
+reflection for p above one half, the dropped upper bound on lambda (a crash),
+the NaN guard weakened to a plain comparison (an infinite loop, so that fault
+is caught by the suite never finishing, not by a red line), a bulk draw that
+differs from the scalar sequence, and both faults in the Stirling remainder.
+**One fault survived, and it is an equivalent one**: moving BTRS's centre by
+0.4 leaves every draw exact, because the exact acceptance test corrects any
+proposal inside the hat's reach and only the acceptance RATE changes (argued
+from the construction, rate not measured). **One fault survived the first
+round and was answered by a new test**: 1/12 changed to 1/13 in the Stirling
+series moves BTRS's accept bound by about 5e-5 at the smallest case (worked by
+hand), which no feasible number of draws can see, so the remainder now has its own oracle test. **Not proved,
+said plainly**: the four bridge handlers were type-checked by lifting their
+text verbatim into a scratch file against the real `random.zig` (a deliberate
+typo was caught by name), NOT built into a DLL and NOT called from Haro; the
+constant-time claim is by construction, not timed; `geo_process.zig`'s
+`poissonCount` is untouched, a sibling plane's file, and moving it onto the
+O(1) draw is a separate decision; the `stzRandom` face (in `base/number`) and
+its Haro guard follow the port.
 
 **Costs named, not hidden**: rows 1, 2, 3 and 5 touch the engine, so each
 owes one `zig build -j2` in the foreground with nothing else running (a full
