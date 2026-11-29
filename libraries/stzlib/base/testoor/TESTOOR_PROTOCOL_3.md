@@ -101,6 +101,7 @@ with a digit, each name once.
 | `one` | `algo one quick\|merge\|heap` | the options, in the order written | the first option |
 | `text` | `s text 0..12 of mixed` | texts of A to B letters (code points) over an alphabet, by length then letter by letter | A copies of the alphabet's first letter |
 | `list` | `xs list 0..10 of int -5..5`, `ls list 0..4 of list 0..3 of int 0..9` | lists of A to B elements of any kind above, a list included, by length then element by element, the last fastest | A copies of the element's origin |
+| `either` | `x either int 0..9 or text 0..3 of ascii`; `xs list 0..6 of either int -3..3 or text 0..2 of "ab"`, a list of mixed items | each alternative's values in turn, in the order written; alternatives are split at ` or `, and none is itself an `either` | the first alternative's origin |
 
 **Alphabets** are ordered lists of code points, so "simpler" means "earlier": `ascii` (a to z, A to Z, 0 to 9, the space, then
 the other printable ASCII signs in code order), `latin` (U+00E0 to U+00FF without U+00F7), `greek` (U+03B1 to U+03C9), `hebrew`
@@ -137,10 +138,21 @@ the input. Dimensions are shrunk in the order written, the others held.
 - **`list`**: as a text -- the first A elements, the first A + (n-A)/2, then the list without each element in turn -- and then
   each element, in place, by its own kind's candidates, nested lists included.
 
-**What a shrink cannot do.** Each dimension is shrunk with the others held, so a failure that needs two dimensions to change
-TOGETHER stops at a local minimum: no single simpler input still fails, though a simpler pair would. Measured on stzList's
-`IsEqualTo` (TESTOOR_ZIG_CORE.md, list domains): the shrink stopped at `[2,2,0,3]` against `[2,0,3,0]`, where `[1,1,2]` against `[1,2,2]` is
-smaller, because removing an element from one list alone makes their lengths differ. The counterexample is still a true one.
+- **`either`**: the origin of each alternative written before the value's, first alternative first, then the value's own
+  simpler ones within its alternative. A value read back is the first alternative's that takes it; a text must come back
+  as a JSON string.
+- **Two list dimensions together**, after every candidate above: an element out of each, the same position out of both
+  first, then every other pair, at most 400 candidates. A failure that holds only while two lists keep one length shrinks
+  on through these, where one dimension at a time stops at a local minimum: measured on stzList's `IsEqualTo` before its
+  fix, the shrink stopped at `[2,2,0,3]` against `[2,0,3,0]`, because removing an element from one list alone made their
+  lengths differ. **Measured 2026-11-29** on a planted equality of the same shape (`base/test/list/
+  stzList_properties_mixed_narrated.haro`, seed 7): the first failure `[2,3,3,0,2]` against `[3,3,0,2,0]` shrinks to
+  `[0,0,2]` against `[2,2,0]`, three items, the least that can fail, in 5 shrinks; one dimension at a time stopped at five
+  items, `[0,0,3,0,2]` against `[2,3,0,2,0]`.
+
+**What a shrink cannot do.** A value is never changed in two dimensions at once: from `[2,2,0]` against `[2,0,0]`, the pair
+`[1,1,0]` against `[1,0,0]` is simpler and still fails, and no candidate reaches it, since 2 must become 1 in both lists
+together. The counterexample is still a true one, and of the least length.
 
 **The tour's loop**: try the candidates in order; the first that still fails becomes the input, and the candidates are asked
 again; stop when none fails. `shrinks` counts the inputs taken. The loop is the face's (the Ring face: `TestoorProperty`, 1,000

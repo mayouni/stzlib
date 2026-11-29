@@ -11,6 +11,8 @@
 #                 "algo one quick|merge|heap"   "s text 0..12 of mixed"   (alphabets: ascii latin greek
 #                 hebrew arabic cjk emoji mixed, or the letters themselves: of "abc")
 #                 "xs list 0..10 of int -5..5"   "ls list 0..4 of list 0..3 of int 0..9"  (a list of any kind;
+#                 "x either int 0..9 or text 0..3 of ascii" is a value of one of several kinds, so a list of
+#                 mixed items is "list 0..6 of either ...";
 #                 it reaches the check as a Ring list -- compare lists with IsStrictlyEqualTo when ORDER
 #                 matters: IsEqualTo ignores it)
 #       cCheck    the NAME of a function that takes one input -- a hash list, one key per dimension

@@ -1,0 +1,58 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# Property tours over two lists and over lists of mixed items (TESTOOR_PROTOCOL_3.md 4.1 and 4.3): the `either` kind and
+# the shrink that takes an element out of two lists at once.
+#
+# Run from base/test/list on haro.exe with STZ_ENGINE_DIR set to an engine whose stz_testoor carries testoor_domain.zig of
+# stzlib 55d66e7af or later.
+
+Scenario("1. IsEqualTo compares two lists as multisets")
+	vP1 = TestoorProperty("ISEQUALTO-IS-A-MULTISET", "x list 0..6 of int 0..3; y list 0..6 of int 0..3", "P9IsEqualToIsAMultiset", [ [:tries, 300], [:seed, 7], [:print, 0] ])
+	Then("over 300 pairs of lists it answers as their sorted items do", vP1[:held], 1)
+EndScenario()
+
+Scenario("2. sorting a list of mixed items keeps them, and sorting it again changes nothing")
+	vP2 = TestoorProperty("SORTED-KEEPS-MIXED-ITEMS", "xs list 0..6 of either int -3..3 or text 0..2 of " + Char(34) + "ab" + Char(34), "P9SortedKeepsItems", [ [:tries, 300], [:seed, 7], [:print, 0] ])
+	Then("over 300 lists of numbers and texts", vP2[:held], 1)
+EndScenario()
+
+Scenario("3. a failure that holds only while two lists keep one length shrinks to three items")
+	# a planted equality that, like IsEqualTo before its fix, compares the lengths and the sets of items only
+	vP3 = TestoorProperty("LOOSE-EQUALITY-IS-NO-MULTISET", "x list 0..6 of int 0..3; y list 0..6 of int 0..3", "P9LooseIsAMultiset", [ [:tries, 300], [:seed, 7], [:print, 0] ])
+	Then("the planted equality is caught", vP3[:held], 0)
+	vC = StzJsonToList(vP3[:counterexample])
+	Then("and its counterexample is two lists of three items, the least that can fail", String(Len(vC[:x])) + "/" + String(Len(vC[:y])), "3/3")
+EndScenario()
+
+Summary()
+
+func P9Bag(vX)
+	return @@(Sort(vX))
+end
+func P9IsEqualToIsAMultiset(xIn)
+	return StzIsTrue((new stzList(xIn[:x])).IsEqualTo(xIn[:y])) = (P9Bag(xIn[:x]) = P9Bag(xIn[:y]))
+end
+func P9SortedKeepsItems(xIn)
+	vS = (new stzList(xIn[:xs])).Sorted()
+	return Len(vS) = Len(xIn[:xs]) and @@((new stzList(vS)).Sorted()) = @@(vS)
+end
+func P9Loose(vX, vY)
+	if Len(vX) != Len(vY)
+		return false
+	end
+	for nI = 1 to Len(vX)
+		if not StzIsTrue((new stzList(vY)).Contains(vX[nI]))
+			return false
+		end
+	end
+	for nI = 1 to Len(vY)
+		if not StzIsTrue((new stzList(vX)).Contains(vY[nI]))
+			return false
+		end
+	end
+	return true
+end
+func P9LooseIsAMultiset(xIn)
+	return P9Loose(xIn[:x], xIn[:y]) = (P9Bag(xIn[:x]) = P9Bag(xIn[:y]))
+end
