@@ -2,7 +2,9 @@
 //!
 //! A domain is the set of inputs a property is checked over, written as a text: dimensions separated by `;`, each
 //! `NAME KIND ...` -- `n int 0..100`, `rate dec 0..0.25 step 0.01`, `algo one quick|merge|heap`, `s text 0..12 of mixed`,
-//! and `xs list 0..10 of int -5..5`: a list of any of these kinds, a list of lists included.
+//! and `xs list 0..10 of int -5..5`: a list of any of these kinds, a list of lists included; `x either int 0..9 or text
+//! 0..3 of ascii`: a value of one of several kinds, so `list 0..5 of either ...` is a list of mixed items.
+//! A shrink tries each dimension with the others held, and then two list dimensions together, an element out of each.
 //! The core answers three questions about it, the same in every language:
 //!
 //!   inputs   every value in order when there are no more than the tries, else the origin and seeded draws
@@ -20,7 +22,7 @@ const Buf = T.Buf;
 
 pub const Error = error{ BadDomain, OutOfMemory };
 
-pub const Kind = enum { int, dec, one, text, list };
+pub const Kind = enum { int, dec, one, text, list, either };
 
 pub const Dim = struct {
     name: []const u8,
@@ -35,6 +37,8 @@ pub const Dim = struct {
     alphabet: []const u21 = &.{},
     /// list: the kind of its elements; lo and hi are then the lengths
     elem: ?*const Dim = null,
+    /// either: the kinds a value may be of, in order; no alternative is itself an either
+    alts: []const Dim = &.{},
 };
 
 pub const Domain = struct { dims: []const Dim };
@@ -45,7 +49,17 @@ pub const Val = union(enum) {
     pos: i64,
     text: []const u21,
     list: []const Val,
+    /// either: which alternative, and its value
+    alt: Alt,
 };
+
+pub const Alt = struct { which: usize, val: *const Val };
+
+fn altOf(a: Allocator, which: usize, v: Val) Error!Val {
+    const p = try a.create(Val);
+    p.* = v;
+    return .{ .alt = .{ .which = which, .val = p } };
+}
 
 pub const Input = []const Val;
 
@@ -197,6 +211,20 @@ fn parseDim(a: Allocator, seg: []const u8) Error!Dim {
 /// a kind and what follows it: `int 0..9`, `text 0..4 of ascii`, `list 0..3 of int 0..9` (the element read the same way)
 fn parseKind(a: Allocator, name: []const u8, kind_s: []const u8, rest: []const u8) Error!Dim {
     const eq = std.mem.eql;
+    if (eq(u8, kind_s, "either")) {
+        // alternatives at each " or ": a kind and what follows it, as a list's element is read
+        var alts: std.ArrayList(Dim) = .empty;
+        var it = std.mem.splitSequence(u8, rest, " or ");
+        while (it.next()) |part| {
+            const t = T.trimSp(part);
+            var kt = std.mem.tokenizeScalar(u8, t, ' ');
+            const ak = kt.next() orelse return Error.BadDomain;
+            if (eq(u8, ak, "either")) return Error.BadDomain;
+            try alts.append(a, try parseKind(a, "", ak, T.trimSp(kt.rest())));
+        }
+        if (alts.items.len < 2) return Error.BadDomain;
+        return .{ .name = name, .kind = .either, .alts = alts.items };
+    }
     if (eq(u8, kind_s, "list")) {
         const at = std.mem.indexOf(u8, rest, " of ") orelse return Error.BadDomain;
         const ab = try bounds(rest[0..at]);
@@ -291,6 +319,11 @@ pub fn dimSize(d: Dim) u64 {
         .int => @as(u64, @intCast(@as(i128, d.hi) - @as(i128, d.lo))) +| 1,
         .dec => @as(u64, @intCast(@divExact(d.hi - d.lo, d.step))) + 1,
         .one => d.options.len,
+        .either => blk: {
+            var t: u64 = 0;
+            for (d.alts) |x| t +|= dimSize(x);
+            break :blk if (t > max_exact) max_exact + 1 else t;
+        },
         .text, .list => blk: {
             const k: u64 = if (d.kind == .text) d.alphabet.len else dimSize(d.elem.?.*);
             var total: u64 = 0;
@@ -349,6 +382,7 @@ pub fn origin(a: Allocator, d: Dim) Error!Val {
             for (l) |*x| x.* = try origin(a, d.elem.?.*);
             break :blk .{ .list = l };
         },
+        .either => try altOf(a, 0, try origin(a, d.alts[0])),
     };
 }
 
@@ -357,6 +391,15 @@ pub fn origin(a: Allocator, d: Dim) Error!Val {
 /// the i-th value of a dimension in its order (i below dimSize)
 fn nth(a: Allocator, d: Dim, idx: u64) Error!Val {
     switch (d.kind) {
+        .either => {
+            var rest = idx;
+            for (d.alts, 0..) |x, w| {
+                const n = dimSize(x);
+                if (rest < n) return altOf(a, w, try nth(a, x, rest));
+                rest -= n;
+            }
+            return Error.BadDomain;
+        },
         .list => {
             const e = d.elem.?.*;
             const k = dimSize(e);
@@ -449,6 +492,10 @@ const Rng = struct {
 
 fn draw(a: Allocator, d: Dim, rng: *Rng) Error!Val {
     switch (d.kind) {
+        .either => {
+            const w: usize = @intCast(rng.below(d.alts.len));
+            return altOf(a, w, try draw(a, d.alts[w], rng));
+        },
         .int => {
             const span: u64 = @intCast(@as(i128, d.hi) - @as(i128, d.lo));
             const off = if (span == std.math.maxInt(u64)) rng.next() else rng.below(span + 1);
@@ -562,6 +609,7 @@ fn valEq(x: Val, y: Val) bool {
             for (l, 0..) |v, i| if (!valEq(v, y.list[i])) break :blk false;
             break :blk true;
         },
+        .alt => |x2| y == .alt and y.alt.which == x2.which and valEq(x2.val.*, y.alt.val.*),
     };
 }
 
@@ -611,6 +659,12 @@ pub fn valCandidates(a: Allocator, dim: Dim, v: Val) Error![]Val {
         },
         .text => for (try textCandidates(a, dim, v.text)) |t| try vals.append(a, .{ .text = t }),
         .list => for (try listCandidates(a, dim, v.list)) |l| try vals.append(a, .{ .list = l }),
+        // an earlier alternative's origin first, simplest first, then the value's own simpler ones in its alternative
+        .either => {
+            var w: usize = 0;
+            while (w < v.alt.which) : (w += 1) try vals.append(a, try altOf(a, w, try origin(a, dim.alts[w])));
+            for (try valCandidates(a, dim.alts[v.alt.which], v.alt.val.*)) |x| try vals.append(a, try altOf(a, v.alt.which, x));
+        },
     }
     return vals.items;
 }
@@ -626,7 +680,47 @@ pub fn shrink(a: Allocator, d: Domain, in: Input) Error![]Input {
             try out.append(a, c);
         }
     }
+    try jointCandidates(a, d, in, &out);
     return out.items;
+}
+
+/// the most joint candidates one shrink offers
+pub const max_joint: usize = 400;
+
+/// Two list dimensions shrunk TOGETHER, after every candidate that changes one: an element left out of each, the same
+/// position out of both first, then every other pair. A failure that holds only while two lists keep one length -- the
+/// local minimum of 4.3 -- shrinks on through these.
+fn jointCandidates(a: Allocator, d: Domain, in: Input, out: *std.ArrayList(Input)) Error!void {
+    var n: usize = 0;
+    for (d.dims, 0..) |d1, k1| {
+        if (d1.kind != .list) continue;
+        for (d.dims[k1 + 1 ..], k1 + 1..) |d2, k2| {
+            if (d2.kind != .list) continue;
+            const l1 = in[k1].list;
+            const l2 = in[k2].list;
+            if (l1.len == 0 or l2.len == 0 or l1.len - 1 < d1.lo or l2.len - 1 < d2.lo) continue;
+            var pass: u8 = 0;
+            while (pass < 2) : (pass += 1) {
+                for (0..l1.len) |i| {
+                    for (0..l2.len) |j| {
+                        if ((pass == 0) != (i == j)) continue;
+                        if (n >= max_joint) return;
+                        const c1 = try a.alloc(Val, l1.len - 1);
+                        @memcpy(c1[0..i], l1[0..i]);
+                        @memcpy(c1[i..], l1[i + 1 ..]);
+                        const c2 = try a.alloc(Val, l2.len - 1);
+                        @memcpy(c2[0..j], l2[0..j]);
+                        @memcpy(c2[j..], l2[j + 1 ..]);
+                        const c = try a.dupe(Val, in);
+                        c[k1] = .{ .list = c1 };
+                        c[k2] = .{ .list = c2 };
+                        try out.append(a, c);
+                        n += 1;
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ── inputs as JSON, both ways ────────────────────────────────
@@ -679,6 +773,7 @@ fn writeVal(b: *Buf, dim: Dim, v: Val) error{OutOfMemory}!void {
             }
             try b.c(']');
         },
+        .either => try writeVal(b, dim.alts[v.alt.which], v.alt.val.*),
     }
 }
 
@@ -718,6 +813,17 @@ pub fn readInput(a: Allocator, d: Domain, v: J.Value) Error!Input {
 /// one value of one dimension, read from the JSON a tour sent back; anything outside the dimension is refused
 fn readVal(a: Allocator, dim: Dim, x: J.Value) Error!Val {
     switch (dim.kind) {
+        // the first alternative that takes the value: a number is an int's before it is a dec's
+        .either => {
+            for (dim.alts, 0..) |alt, w| {
+                const v = readVal(a, alt, x) catch |e| switch (e) {
+                    Error.BadDomain => continue,
+                    else => return e,
+                };
+                return altOf(a, w, v);
+            }
+            return Error.BadDomain;
+        },
         .list => {
             const items = switch (x) {
                 .arr => |xs| xs,
@@ -758,7 +864,12 @@ fn readVal(a: Allocator, dim: Dim, x: J.Value) Error!Val {
             return Error.BadDomain;
         },
         .text => {
-            const l = try decodeUtf8(a, x.str_());
+            // a text is sent back as a JSON string; a number is not a text of this domain
+            const sv = switch (x) {
+                .str => |t| t,
+                else => return Error.BadDomain,
+            };
+            const l = try decodeUtf8(a, sv);
             if (l.len < dim.lo or l.len > dim.hi) return Error.BadDomain;
             return .{ .text = l };
         },
@@ -917,4 +1028,88 @@ test "the mixed alphabet puts every ASCII letter before the first accented one" 
     try testing.expectError(Error.BadDomain, parse(a, "n int 5..1"));
     try testing.expectError(Error.BadDomain, parse(a, "n int 0..1; N one a|b"));
     try testing.expectError(Error.BadDomain, parse(a, "9n int 0..1"));
+}
+
+test "either: a value of one of several kinds, so a list of mixed items, ordered, drawn, shrunk and read back" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try parse(a, "x either int 0..2 or text 0..1 of \"ab\"");
+    // 3 integers, then the empty text and two texts of one letter
+    try testing.expectEqual(@as(?u64, 6), size(d));
+    const all = try enumerate(a, d, 10);
+    try testing.expectEqualStrings("{\"x\":0}", try inputText(a, d, all[0]));
+    try testing.expectEqualStrings("{\"x\":2}", try inputText(a, d, all[2]));
+    try testing.expectEqualStrings("{\"x\":\"\"}", try inputText(a, d, all[3]));
+    try testing.expectEqualStrings("{\"x\":\"b\"}", try inputText(a, d, all[5]));
+    // a text shrinks first to the first alternative's origin, then within its own kind
+    const sh = try shrink(a, d, all[5]);
+    try testing.expectEqualStrings("{\"x\":0}", try inputText(a, d, sh[0]));
+    try testing.expectEqualStrings("{\"x\":\"\"}", try inputText(a, d, sh[1]));
+    // read back: a number is the int, a text the text
+    const r1 = try readInput(a, d, try J.parse(a, "{\"x\":1}"));
+    try testing.expectEqual(@as(usize, 0), r1[0].alt.which);
+    const r2 = try readInput(a, d, try J.parse(a, "{\"x\":\"a\"}"));
+    try testing.expectEqual(@as(usize, 1), r2[0].alt.which);
+    try testing.expectError(Error.BadDomain, readInput(a, d, try J.parse(a, "{\"x\":7}")));
+    // a list of mixed items
+    const m = try parse(a, "xs list 0..3 of either int 0..9 or text 0..2 of ascii");
+    const dr = try inputs(a, m, 42, 50);
+    var mixed = false;
+    for (dr.inputs) |in| {
+        var ints = false;
+        var texts = false;
+        for (in[0].list) |v| {
+            if (v.alt.which == 0) ints = true else texts = true;
+        }
+        if (ints and texts) mixed = true;
+    }
+    try testing.expect(mixed);
+    // an either inside an either is refused, and so is one alternative alone
+    try testing.expectError(Error.BadDomain, parse(a, "x either int 0..1 or either int 0..1 or int 2..3"));
+    try testing.expectError(Error.BadDomain, parse(a, "x either int 0..1"));
+}
+
+test "joint shrinking: two lists that must keep one length shrink past the local minimum of 4.3" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try parse(a, "x list 0..6 of int 0..3; y list 0..6 of int 0..3");
+    // the failure of stzList.IsEqualTo: one length, one set of items, another multiset
+    const Fails = struct {
+        fn f(in: Input) bool {
+            const x = in[0].list;
+            const y = in[1].list;
+            if (x.len != y.len) return false;
+            var cx = [_]usize{0} ** 4;
+            var cy = [_]usize{0} ** 4;
+            for (x) |v| cx[@intCast(v.int)] += 1;
+            for (y) |v| cy[@intCast(v.int)] += 1;
+            var same_set = true;
+            var same_bag = true;
+            for (0..4) |i| {
+                if ((cx[i] > 0) != (cy[i] > 0)) same_set = false;
+                if (cx[i] != cy[i]) same_bag = false;
+            }
+            return same_set and !same_bag;
+        }
+    }.f;
+    var cur = try readInput(a, d, try J.parse(a, "{\"x\":[2,2,0,3],\"y\":[2,0,3,0]}"));
+    try testing.expect(Fails(cur));
+    var rounds: usize = 0;
+    outer: while (rounds < 200) : (rounds += 1) {
+        for (try shrink(a, d, cur)) |c| {
+            if (Fails(c)) {
+                cur = c;
+                continue :outer;
+            }
+        }
+        break;
+    }
+    // no list of two items can fail (one set and one length make one multiset), so three is the least; an element out
+    // of each list at once got there, where one out of either alone stopped at four. A value changed in both lists at
+    // once (2 to 1 in each) is no candidate, so the items stay those of the first failure
+    try testing.expectEqual(@as(usize, 3), cur[0].list.len);
+    try testing.expectEqual(@as(usize, 3), cur[1].list.len);
+    try testing.expectEqualStrings("{\"x\":[2,2,0],\"y\":[2,0,0]}", try inputText(a, d, cur));
 }
