@@ -208,6 +208,13 @@ CONCLUSIONS line. A rung does not open until the one it depends on has recorded 
 - **Mixed lists and joint shrinking DONE 2026-11-29** (`TESTOOR_PROTOCOL_3.md` 4.1 and 4.3): the `either` kind, so a list
   of mixed items, and two list dimensions shrunk together. A failure that needs two lists of one length shrinks to three
   items where it stopped at five; `IsEqualTo` holds as a multiset over 300 pairs, and sorting a mixed list over 300 lists.
+- **V5 and V6, read again 2026-11-29 on haro.exe v0.78** (checker commit 9e01ea48). `haro check --facts` (D61) gives each
+  function its direct impurity and its static, dynamic and late calls; a purity drawn from the closure of those calls is
+  NOT sound, because three calls are recorded nowhere: a call through a function value (`call tF(1)`), a `new` (its
+  `init` runs), and an operator a class defines (`oX + 1`). Planted: `Make` builds an object whose `init` prints, `Plus`
+  adds to one whose `operator` prints, `Late` calls a value; each reads as calling nothing. So V5 waits on `uses` (D56 (f)),
+  whose closure the compiler checks, and V6 on contracts (D62), which v0.78 does not run yet (`requires` reads as an
+  undeclared variable). Routed as HARO-FACTS-CALLS-01.
 - **V5 and V6 wait on the Haro desk** (HARO-PROOF-01): the checker's facts per node (`total`, `uses`, profile) as the
   first certificates, then contracts and a discharge path. Testoor records certificates and never checks a proof.
 - *Exit:* a change to a critical refinement point, proposed by an `:llm` posture, is refused unless every node in its
