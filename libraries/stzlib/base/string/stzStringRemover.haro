@@ -1,0 +1,1075 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZSTRINGREMOVER            #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String remover subclass -- removing         #
+#                  substrings by value, position, or section.  #
+#                  For aliases, use stzStringRemoverXT.        #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Deletes parts of a text: a substring, an occurrence, a position or section, the spaces, the repeats or what lies between two bounds.
+#
+# It is the removal helper behind many Remove methods of stzString, which builds one over itself and
+# writes the result back; build one directly when you only need the removals. Each verb changes the
+# held text in place and returns nothing (the Q form returns the remover so calls chain), and the
+# form that ends in -Removed returns the new text and leaves the remover alone. Read the result with
+# Content. Positions count characters, not bytes, so Hebrew, Arabic and emoji text is cut where you
+# expect. Pass a plain text, not a stzString object: editing through a remover empties the stzString
+# that was passed in. The case-flag forms (CS) of the first, last, nth, from-left, from-right and
+# between removals ignore their flag today, and the nth rank starts at 0 here. An end position
+# before a start position, or a closing-bound removal (IB) that finds no pair, kills the Ring
+# process.
+#
+#   receiver   o1 = new stzStringRemover("banana split")
+#   example    o1.RemoveFirst("an")
+#              ? o1.Content()
+#              #--> bana split
+#              o2 = new stzStringRemover("שלום עולם")
+#              o2.RemoveSpaces()
+#              ? o2.Content()
+#              #--> שלוםעולם
+#              o3 = new stzStringRemover("a😀b😀c")
+#              ? o3.CharRemovedAt(2)
+#              #--> ab😀c
+#   see        stzString, stzStringReplacer, stzStringChecker
+class stzStringRemover from stzObject
+
+	@oString
+
+	# Builds a remover over a text, given as a string or as a stzString object.
+	#
+	#   pStrOrStzStrObj   the text to edit, or a stzString whose content is edited
+	#   returns           nothing; the object is built
+	#   note              pass a plain text and read the result with Content; stzString does it
+	#                     safely by writing the remover result back with Update
+	#   warning           with a stzString argument, the first edit made through the remover leaves
+	#                     the stzString you passed reading as an empty text (three datasets: keep
+	#                     me, abc xyz, and abc xyz again with RemoveSpaces); the remover itself
+	#                     keeps the right text
+	#   see               Content, NumberOfChars
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringRemover! Parameter must be a string or stzString object.")
+		end
+	end
+	# Returns the text as it stands now, after the removals made so far.
+	#
+	#   returns    a text
+	#   see        NumberOfChars, Removed
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting an emoji or a Hebrew letter as one.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text holds no character at all.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfChars, Content
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #======================================================#
+	 #   REMOVING ALL OCCURRENCES OF A GIVEN SUBSTRING      #
+	#======================================================#
+
+	def RemoveCS(ptSubStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveCS(xH, ptSubStr, bCase)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveCSQ(ptSubStr, pxCaseSensitive)
+			this.RemoveCS(ptSubStr, pxCaseSensitive)
+			return this
+		end
+		def RemoveAllCS(ptSubStr, pxCaseSensitive)
+			this.RemoveCS(ptSubStr, pxCaseSensitive)
+		end
+			def RemoveAllCSQ(ptSubStr, pxCaseSensitive)
+				return this.RemoveCSQ(ptSubStr, pxCaseSensitive)
+			end
+	# Deletes every occurrence of the given substring from the text, in place.
+	#
+	#   returns    nothing; the text changes. RemoveQ returns the remover for chaining
+	#   note       RemoveW(pcCondition) deletes each character for which the condition holds:
+	#              RemoveW("@char = 'a'") turns banana split into bnn split; RemoveCS(..., 0)
+	#              ignores case
+	#   warning    RemoveManyCS raises error R14 today (Calling Method without definition:
+	#              updatewith) because it calls a method this class does not have; RemoveMany, the
+	#              form without the case flag, works
+	#   see        Removed, RemoveFirst, RemoveAll
+	def Remove(ptSubStr)
+		this.RemoveCS(ptSubStr, true)
+	end
+		def RemoveQ(ptSubStr)
+			this.Remove(ptSubStr)
+			return this
+		end
+		# Deletes every occurrence of the given substring from the text, in place.
+		#
+		#   returns    nothing; the text changes. RemoveAllQ returns the remover for chaining
+		#   note       same effect as Remove; RemoveAllCS("A", 0) ignores case
+		#   see        Remove, RemoveFirst
+		def RemoveAll(ptSubStr)
+			this.Remove(ptSubStr)
+		end
+			def RemoveAllQ(ptSubStr)
+				return this.RemoveQ(ptSubStr)
+			end
+	def RemovedCS(ptSubStr, pxCaseSensitive)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveCSQ(ptSubStr, pxCaseSensitive)
+		return oCopy.Content()
+	end
+	# Returns the text with every occurrence of the given substring deleted, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   note       RemovedW(pcCondition) does the same for each character that satisfies a condition
+	#   see        Remove, FirstRemoved
+	def Removed(ptSubStr)
+		return this.RemovedCS(ptSubStr, 1)
+	end
+	  #======================================================#
+	 #   REMOVING NTH OCCURRENCE OF A GIVEN SUBSTRING       #
+	#======================================================#
+
+	def RemoveNthCS(pxN, ptSubStr, pxCaseSensitive)
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveNth(xH, ptSubStr, pxN)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveNthCSQ(pxN, ptSubStr, pxCaseSensitive)
+			this.RemoveNthCS(pxN, ptSubStr, pxCaseSensitive)
+			return this
+		end
+	# Deletes one occurrence of the given substring, chosen by its rank, in place.
+	#
+	#   _n_        the rank of the occurrence
+	#   returns    nothing; the text changes. RemoveNthQ returns the remover for chaining
+	#   note       RemoveNthCS("ONE", 0) does not match one
+	#   warning    the rank starts at 0, while stzString.RemoveNth starts at 1: RemoveNth(2, "one")
+	#              removes the third one of one two one two one here and the second one there; the
+	#              case flag of RemoveNthCS is ignored
+	#   see        NthRemoved, RemoveFirst, RemoveLast
+	def RemoveNth(pxN, ptSubStr)
+		this.RemoveNthCS(pxN, ptSubStr, 1)
+	end
+		def RemoveNthQ(pxN, ptSubStr)
+			this.RemoveNth(pxN, ptSubStr)
+			return this
+		end
+	def NthRemovedCS(pxN, ptSubStr, pxCaseSensitive)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveNthCSQ(pxN, ptSubStr, pxCaseSensitive)
+		return oCopy.Content()
+	end
+	# Returns the text with one occurrence of the given substring deleted, chosen by its rank, leaving the remover unchanged.
+	#
+	#   _n_        the rank of the occurrence, counted from 0 as in RemoveNth
+	#   returns    a text
+	#   warning    the rank starts at 0, not at 1; the case flag of NthRemovedCS is ignored
+	#   see        RemoveNth, FirstRemoved
+	def NthRemoved(pxN, ptSubStr)
+		return this.NthRemovedCS(pxN, ptSubStr, 1)
+	end
+	  #======================================================#
+	 #   REMOVING FIRST / LAST OCCURRENCE                   #
+	#======================================================#
+
+	def RemoveFirstCS(ptSubStr, pxCaseSensitive)
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveFirst(xH, ptSubStr)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveFirstCSQ(ptSubStr, pxCaseSensitive)
+			this.RemoveFirstCS(ptSubStr, pxCaseSensitive)
+			return this
+		end
+	# Deletes the first occurrence of the given substring, in place.
+	#
+	#   returns    nothing; the text changes. RemoveFirstQ returns the remover for chaining
+	#   warning    the case flag of RemoveFirstCS is ignored: RemoveFirstCS("AN", 0) leaves banana
+	#              split as it is
+	#   see        FirstRemoved, RemoveLast, RemoveNth
+	def RemoveFirst(ptSubStr)
+		this.RemoveFirstCS(ptSubStr, 1)
+	end
+		def RemoveFirstQ(ptSubStr)
+			this.RemoveFirst(ptSubStr)
+			return this
+		end
+	def FirstRemovedCS(ptSubStr, pxCaseSensitive)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveFirstCSQ(ptSubStr, pxCaseSensitive)
+		return oCopy.Content()
+	end
+	# Returns the text with the first occurrence of the given substring deleted, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   warning    the case flag of FirstRemovedCS is ignored
+	#   see        RemoveFirst, LastRemoved
+	def FirstRemoved(ptSubStr)
+		return this.FirstRemovedCS(ptSubStr, 1)
+	end
+	#--
+
+	def RemoveLastCS(ptSubStr, pxCaseSensitive)
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveLast(xH, ptSubStr)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveLastCSQ(ptSubStr, pxCaseSensitive)
+			this.RemoveLastCS(ptSubStr, pxCaseSensitive)
+			return this
+		end
+	# Deletes the last occurrence of the given substring, in place.
+	#
+	#   returns    nothing; the text changes. RemoveLastQ returns the remover for chaining
+	#   warning    the case flag of RemoveLastCS is ignored: RemoveLastCS("AN", 0) leaves banana
+	#              split as it is
+	#   see        LastRemoved, RemoveFirst, RemoveNth
+	def RemoveLast(ptSubStr)
+		this.RemoveLastCS(ptSubStr, 1)
+	end
+		def RemoveLastQ(ptSubStr)
+			this.RemoveLast(ptSubStr)
+			return this
+		end
+	def LastRemovedCS(ptSubStr, pxCaseSensitive)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveLastCSQ(ptSubStr, pxCaseSensitive)
+		return oCopy.Content()
+	end
+	# Returns the text with the last occurrence of the given substring deleted, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   warning    the case flag of LastRemovedCS is ignored
+	#   see        RemoveLast, FirstRemoved
+	def LastRemoved(ptSubStr)
+		return this.LastRemovedCS(ptSubStr, 1)
+	end
+	  #======================================================#
+	 #   REMOVING AT A GIVEN POSITION                       #
+	#======================================================#
+
+	def RemoveAtPositionCS(pxN, ptSubStr, pxCaseSensitive)
+		nLen = StzLen(ptSubStr)
+		this.RemoveSection(pxN, pxN + nLen - 1)
+	end
+	# Deletes as many characters as the given substring has, starting at the given position, in place.
+	#
+	#   _n_        the position where the removal starts, counted from 1
+	#   returns    nothing; the text changes
+	#   note       only the length of pcSubStr matters
+	#   warning    the substring is never compared with the text: RemoveAtPosition(2, "zz") removes
+	#              the two characters at positions 2 and 3 of hello although zz is not there, and
+	#              the case flag is not used
+	#   see        RemoveSection, RemoveRange, RemoveCharAt
+	def RemoveAtPosition(pxN, ptSubStr)
+		this.RemoveAtPositionCS(pxN, ptSubStr, 1)
+	end
+	  #======================================================#
+	 #   REMOVING A SECTION                                 #
+	#======================================================#
+
+	# Deletes the characters from one position to another, both included, in place.
+	#
+	#   n1         the position of the first character to delete, counted from 1
+	#   n2         the position of the last character to delete
+	#   returns    nothing; the text changes. RemoveSectionQ returns the remover for chaining
+	#   note       positions count characters, so a Hebrew letter or an emoji is one position
+	#   warning    an end position before the start position kills the whole Ring process with an
+	#              engine panic (integer part of floating point value out of bounds):
+	#              RemoveSection(3, 1) on hello and RemoveSection(4, 2) on banana split both did
+	#   see        SectionRemoved, RemoveRange, RemoveCharAt
+	def RemoveSection(pxN1, pxN2)
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveRange(xH, pxN1, pxN2 - pxN1 + 1)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveSectionQ(pxN1, pxN2)
+			this.RemoveSection(pxN1, pxN2)
+			return this
+		end
+	# Returns the text with the characters from one position to another deleted, leaving the remover unchanged.
+	#
+	#   n1         the position of the first character to delete, counted from 1
+	#   n2         the position of the last character to delete
+	#   returns    a text
+	#   warning    an end position before the start position kills the whole Ring process with an
+	#              engine panic, as RemoveSection does
+	#   see        RemoveSection, RangeRemoved
+	def SectionRemoved(pxN1, pxN2)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveSectionQ(pxN1, pxN2)
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   REMOVING A RANGE (POSITION + N CHARS)              #
+	#======================================================#
+
+	# Deletes a number of characters from a given position, in place.
+	#
+	#   nStart     the position of the first character to delete, counted from 1
+	#   nRange     how many characters to delete
+	#   returns    nothing; the text changes. RemoveRangeQ returns the remover for chaining
+	#   note       RemoveRange(2, 3) on banana split gives bna split
+	#   warning    a negative count kills the whole Ring process with an engine panic:
+	#              RemoveRange(2, -1) on plain text did; a count of 0 changes nothing
+	#   see        RangeRemoved, RemoveSection
+	def RemoveRange(pxStart, pxRange)
+		this.RemoveSection(pxStart, pxStart + pxRange - 1)
+	end
+		def RemoveRangeQ(pxStart, pxRange)
+			this.RemoveRange(pxStart, pxRange)
+			return this
+		end
+	# Returns the text with a number of characters deleted from a given position, leaving the remover unchanged.
+	#
+	#   nStart     the position of the first character to delete, counted from 1
+	#   nRange     how many characters to delete
+	#   returns    a text
+	#   warning    a negative count kills the whole Ring process with an engine panic, as
+	#              RemoveRange does
+	#   see        RemoveRange, SectionRemoved
+	def RangeRemoved(pxStart, pxRange)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveRangeQ(pxStart, pxRange)
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   REMOVING WITH CONDITION                            #
+	#======================================================#
+
+	def RemoveW(ptCondition)
+		oFinder = new stzStringFinder(@oString)
+		viPos = oFinder.FindW(ptCondition)
+		for i = Len(viPos) to 1 step -1
+			this.RemoveSection(viPos[i], viPos[i])
+		end
+	end
+		def RemoveWQ(ptCondition)
+			this.RemoveW(ptCondition)
+			return this
+		end
+	def RemovedW(ptCondition)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveWQ(ptCondition)
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   REMOVING MANY SUBSTRINGS AT ONCE                   #
+	#======================================================#
+
+	def RemoveManyCS(pxSubStr, pxCaseSensitive)
+		if StzIsTrue(CheckParams())
+			if not (IsList(pxSubStr) and StzIsTrue(@IsListOfStrings(pxSubStr)))
+				StzRaise("Incorrect param type! pacSubStr must be a list of strings.")
+			end
+		end
+
+		vtSubStr = U(pxSubStr)
+		nLen = Len(vtSubStr)
+		oCopy = new stzStringRemover(@oString.Content())
+
+		for @i = 1 to nLen
+			oCopy.RemoveAllCS(acSubstr[@i], pxCaseSensitive)
+		end
+
+		this.UpdateWith(oCopy.Content())
+	end
+		def RemoveManyCSQ(pvtSubStr, pxCaseSensitive)
+			this.RemoveManyCS(pvtSubStr, pxCaseSensitive)
+			return this
+		end
+		def RemoveAllOfTheseCS(pvtSubStr, pxCaseSensitive)
+			this.RemoveManyCS(pvtSubStr, pxCaseSensitive)
+		end
+		def RemoveTheseCS(pvtSubStr, pxCaseSensitive)
+			this.RemoveManyCS(pvtSubStr, pxCaseSensitive)
+		end
+	def ManyRemovedCS(pvtSubStr, pxCaseSensitive)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveManyCSQ(pvtSubStr, pxCaseSensitive)
+		return oCopy.Content()
+	end
+	#--
+
+	def RemoveMany(pvtSubStr)
+		nPacSubstr1Len = Len(vtSubstr)
+		for iLoopPacSubstr1 = 1 to nPacSubstr1Len
+			tSubstr = vtSubstr[iLoopPacSubstr1]
+			this.RemoveAll(tSubstr)
+		end
+	end
+		def RemoveManyQ(pvtSubStr)
+			this.RemoveMany(pvtSubStr)
+			return this
+		end
+		# Deletes every occurrence of each of the given substrings, one after the other, in place.
+		#
+		#   pacSubStr   the list of substrings to delete
+		#   returns     nothing; the text changes
+		#   note        the substrings are removed in list order, so an earlier removal can create
+		#               or destroy a later match
+		#   warning     RemoveAllOfTheseCS raises error R14 today (Calling Method without
+		#               definition: updatewith); the form without the case flag works
+		#   see         RemoveThese, ManyRemoved, Remove
+		def RemoveAllOfThese(pvtSubStr)
+			this.RemoveMany(pvtSubStr)
+		end
+		# Deletes every occurrence of each of the given substrings, one after the other, in place.
+		#
+		#   pacSubStr   the list of substrings to delete
+		#   returns     nothing; the text changes
+		#   note        same effect as RemoveAllOfThese
+		#   warning     RemoveTheseCS raises error R14 today (Calling Method without definition:
+		#               updatewith); the form without the case flag works
+		#   see         RemoveAllOfThese, ManyRemoved
+		def RemoveThese(pvtSubStr)
+			this.RemoveMany(pvtSubStr)
+		end
+	# Returns the text with every occurrence of each of the given substrings deleted, leaving the remover unchanged.
+	#
+	#   pacSubStr   the list of substrings to delete
+	#   returns     a text
+	#   note        ManyRemoved(["an", "pl"]) on banana split gives ba sit
+	#   warning     ManyRemovedCS raises error R14 today (Calling Method without definition:
+	#               updatewith); the form without the case flag works
+	#   see         RemoveThese, Removed
+	def ManyRemoved(pvtSubStr)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveManyQ(pvtSubStr)
+		return oCopy.Content()
+	end
+		def TheseRemoved(pvtSubStr)
+			return this.ManyRemoved(pvtSubStr)
+		end
+	  #===========================================================#
+	 #   REMOVING ALL SUBSTRINGS EXCEPT THOSE PROVIDED           #
+	#===========================================================#
+
+	def RemoveSubStringsExceptCS(pvtSubStr, pxCaseSensitive)
+		oFinder = new stzStringFinder(@oString)
+		vtAll = oFinder.SubStringsCS(pxCaseSensitive)
+		nLen = Len(vtAll)
+
+		for @i = 1 to nLen
+			bFound = false
+			for @j = 1 to Len(pvtSubStr)
+				if StzIsTrue(BothStringsAreEqualCS(vtAll[@i], pvtSubStr[@j], pxCaseSensitive))
+					bFound = true
+					exit
+				end
+			end
+			if not bFound
+				this.RemoveCS(vtAll[@i], pxCaseSensitive)
+			end
+		end
+	end
+		def RemoveAllExceptCS(pvtSubStr, pxCaseSensitive)
+			this.RemoveSubStringsExceptCS(pvtSubStr, pxCaseSensitive)
+		end
+		def RemoveAllButCS(pvtSubStr, pxCaseSensitive)
+			this.RemoveSubStringsExceptCS(pvtSubStr, pxCaseSensitive)
+		end
+	# Empties the text or nearly so today, where the listed pieces were meant to be the ones kept.
+	#
+	#   pacSubStr   the list of substrings to keep
+	#   returns     nothing; the text changes
+	#   note        do not rely on it; to keep a piece, remove what surrounds it with RemoveSection
+	#               or RemoveFromLeft
+	#   warning     the text came out empty for abc with [ "b" ], [ "abc" ] and [ "x" ], and for
+	#               banana split with [ "a" ]; abc with [ "ab", "c" ] kept only c
+	#   see         RemoveAllBut, RemoveAllExcept, Remove
+	def RemoveSubStringsExcept(pvtSubStr)
+		this.RemoveSubStringsExceptCS(pvtSubStr, 1)
+	end
+		def RemoveAllExcept(pvtSubStr)
+			this.RemoveSubStringsExcept(pvtSubStr)
+		end
+		# Empties the text or nearly so today, where the listed pieces were meant to be the ones kept.
+		#
+		#   pacSubStr   the list of substrings to keep
+		#   returns     nothing; the text changes
+		#   note        same defect as RemoveSubStringsExcept
+		#   warning     the text came out empty for banana split with [ "ba" ]: it is
+		#               RemoveSubStringsExcept under another name
+		#   see         RemoveSubStringsExcept, RemoveAllExcept
+		def RemoveAllBut(pvtSubStr)
+			this.RemoveSubStringsExcept(pvtSubStr)
+		end
+	  #======================================================#
+	 #   REMOVING BETWEEN TWO SUBSTRINGS                    #
+	#======================================================#
+
+	def RemoveAnyBetweenCS(ptBound1, ptBound2, pxCaseSensitive)
+		# Softanza semantics: removes ALL open...close pairs (engine-backed)
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveBetween(xH, ptBound1, ptBound2)
+		tRabResult = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(tRabResult)
+	end
+		def RemoveAnyBetweenCSQ(ptBound1, ptBound2, pxCaseSensitive)
+			this.RemoveAnyBetweenCS(ptBound1, ptBound2, pxCaseSensitive)
+			return this
+		end
+		def RemoveBetweenCS(ptBound1, ptBound2, pxCaseSensitive)
+			this.RemoveAnyBetweenCS(ptBound1, ptBound2, pxCaseSensitive)
+		end
+	def AnyBetweenRemovedCS(ptBound1, ptBound2, pxCaseSensitive)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveAnyBetweenCSQ(ptBound1, ptBound2, pxCaseSensitive)
+		return oCopy.Content()
+	end
+	# Deletes every pair made of an opening bound, what lies between and a closing bound, bounds included, in place.
+	#
+	#   pcBound1   the opening bound
+	#   pcBound2   the closing bound
+	#   returns    nothing; the text changes. RemoveAnyBetweenQ returns the remover for chaining
+	#   note       on f(x) g(y) with ( and ) it gives f g, and on a text with no pair it changes
+	#              nothing; RemoveAnyBetweenIB removes one section from the first opening bound to
+	#              the LAST closing bound (f for the same text) and kills the whole Ring process
+	#              with an engine panic when no pair is found
+	#   warning    the case flag of RemoveAnyBetweenCS is ignored: RemoveAnyBetweenCS("<B>", "</B>",
+	#              0) leaves the lower-case pair in place; the IB forms (RemoveAnyBetweenIB) behave
+	#              differently and can kill the Ring process, see the note
+	#   see        AnyBetweenRemoved, RemoveFirstBetween, RemoveFromLeft
+	#@ aka  --
+	def RemoveAnyBetween(ptBound1, ptBound2)
+		this.RemoveAnyBetweenCS(ptBound1, ptBound2, 1)
+	end
+		def RemoveAnyBetweenQ(ptBound1, ptBound2)
+			this.RemoveAnyBetween(ptBound1, ptBound2)
+			return this
+		end
+		# Deletes every pair made of an opening bound, what lies between and a closing bound, bounds included, in place.
+		#
+		#   pcBound1   the opening bound
+		#   pcBound2   the closing bound
+		#   returns    nothing; the text changes
+		#   note       same effect as RemoveAnyBetween; the IB form has the problems described there
+		#   warning    the case flag of RemoveBetweenCS is ignored
+		#   see        RemoveAnyBetween, AnyBetweenRemoved
+		def RemoveBetween(ptBound1, ptBound2)
+			this.RemoveAnyBetween(ptBound1, ptBound2)
+		end
+	# Returns the text with every opening bound, what lies between and the closing bound deleted, leaving the remover unchanged.
+	#
+	#   pcBound1   the opening bound
+	#   pcBound2   the closing bound
+	#   returns    a text
+	#   note       [x] and [y] with [ and ] gives  and , one space on each side
+	#   warning    the case flag of AnyBetweenRemovedCS is ignored; AnyBetweenRemovedIB can kill the
+	#              Ring process when no pair is found
+	#   see        RemoveAnyBetween, FirstBetweenRemoved
+	def AnyBetweenRemoved(ptBound1, ptBound2)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveAnyBetweenQ(ptBound1, ptBound2)
+		return oCopy.Content()
+	end
+		def BetweenRemoved(ptBound1, ptBound2)
+			return this.AnyBetweenRemoved(ptBound1, ptBound2)
+		end
+	  #=======================================#
+	 #     REMOVE FIRST BETWEEN MARKERS      #
+	#=======================================#
+
+	# Deletes the first pair made of an opening bound, what lies between and a closing bound, bounds included, in place.
+	#
+	#   pcBound1   the opening bound
+	#   pcBound2   the closing bound
+	#   returns    nothing; the text changes. RemoveFirstBetweenQ returns the remover for chaining
+	#   note       on f(x) g(y) with ( and ) it gives f g(y)
+	#   see        FirstBetweenRemoved, RemoveAnyBetween
+	def RemoveFirstBetween(ptBound1, ptBound2)
+		# Removes only the FIRST open...close pair
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveFirstBetween(xH, ptBound1, ptBound2)
+		tRfbResult = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(tRfbResult)
+	end
+		def RemoveFirstBetweenQ(ptBound1, ptBound2)
+			this.RemoveFirstBetween(ptBound1, ptBound2)
+			return this
+		end
+	# Returns the text with the first opening bound, what lies between and the closing bound deleted, leaving the remover unchanged.
+	#
+	#   pcBound1   the opening bound
+	#   pcBound2   the closing bound
+	#   returns    a text
+	#   see        RemoveFirstBetween, AnyBetweenRemoved
+	def FirstBetweenRemoved(ptBound1, ptBound2)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveFirstBetween(ptBound1, ptBound2)
+		return oCopy.Content()
+	end
+	  #-----------------------------------------------------------#
+	 #   REMOVING BETWEEN TWO SUBSTRINGS -- INCLUDING BOUNDS     #
+	#-----------------------------------------------------------#
+
+	def RemoveAnyBetweenCSIB(ptBound1, pxBound2, pxCaseSensitive)
+		oFinder = new stzStringFinder(@oString)
+		xSection = oFinder.FindAnyBetweenAsSectionCS(ptBound1, pxBound2, pxCaseSensitive)
+
+		if IsList(pxBound2) and StzIsTrue(IsAndNamedParamList(pxBound2))
+			pxBound2 = pxBound2[2]
+		end
+
+		nLen1 = StzLen(ptBound1)
+		nLen2 = StzLen(pxBound2)
+
+		xSection[1] = xSection[1] - nLen1
+		xSection[2] = xSection[2] + nLen2
+
+		this.RemoveSection(xSection[1], xSection[2])
+	end
+		def RemoveAnyBetweenCSIBQ(ptBound1, pxBound2, pxCaseSensitive)
+			this.RemoveAnyBetweenCSIB(ptBound1, pxBound2, pxCaseSensitive)
+			return this
+		end
+		def RemoveBetweenCSIB(ptBound1, pxBound2, pxCaseSensitive)
+			this.RemoveAnyBetweenCSIB(ptBound1, pxBound2, pxCaseSensitive)
+		end
+	def AnyBetweenRemovedCSIB(ptBound1, pxBound2, pxCaseSensitive)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveAnyBetweenCSIBQ(ptBound1, pxBound2, pxCaseSensitive)
+		return oCopy.Content()
+	end
+	#--
+
+	def RemoveAnyBetweenIB(ptBound1, pxBound2)
+		this.RemoveAnyBetweenCSIB(ptBound1, pxBound2, 1)
+	end
+		def RemoveAnyBetweenIBQ(ptBound1, pxBound2)
+			this.RemoveAnyBetweenIB(ptBound1, pxBound2)
+			return this
+		end
+		def RemoveBetweenIB(ptBound1, pxBound2)
+			this.RemoveAnyBetweenIB(ptBound1, pxBound2)
+		end
+	def AnyBetweenRemovedIB(ptBound1, pxBound2)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveAnyBetweenIBQ(ptBound1, pxBound2)
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   REMOVING DUPLICATES                                #
+	#======================================================#
+
+	def RemoveDuplicatesCS(pxCaseSensitive)
+		oFinder = new stzStringFinder(@oString)
+		xSections = oFinder.FindDuplicatesAsSectionsCS(pxCaseSensitive)
+		if Len(xSections) > 0
+			@oString.RemoveSections(xSections)
+		end
+	end
+		def RemoveDuplicatesCSQ(pxCaseSensitive)
+			this.RemoveDuplicatesCS(pxCaseSensitive)
+			return this
+		end
+	def DuplicatesRemovedCS(pxCaseSensitive)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveDuplicatesCSQ(pxCaseSensitive)
+		return oCopy.Content()
+	end
+		def WithoutDuplicatesCS(pxCaseSensitive)
+			return this.DuplicatesRemovedCS(pxCaseSensitive)
+		end
+	# Deletes every character that already appeared earlier, keeping the first occurrence of each, in place.
+	#
+	#   returns    nothing; the text changes. RemoveDuplicatesQ returns the remover for chaining
+	#   note       banana split gives ban split; RemoveDuplicatesCS(0) ignores case
+	#   see        DuplicatesRemoved, Remove
+	#@ aka  --
+	def RemoveDuplicates
+		this.RemoveDuplicatesCS(1)
+	end
+		def RemoveDuplicatesQ
+			this.RemoveDuplicates()
+			return this
+		end
+	# Returns the text with each repeated character kept once, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   note       banana split gives ban split
+	#   see        RemoveDuplicates, Removed
+	def DuplicatesRemoved
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveDuplicatesQ()
+		return oCopy.Content()
+	end
+		def WithoutDuplicates
+			return this.DuplicatesRemoved()
+		end
+	  #======================================================#
+	 #   REMOVING SUBSTRING FROM LEFT / RIGHT               #
+	#======================================================#
+
+	def RemoveFromLeftCS(pxSubStr, pxCaseSensitive)
+		if not IsString(pxSubStr)
+			StzRaise("Incorrect param type! pcSubStr must be a string.")
+		end
+
+		xH = @oString.Engine()
+		xR = StzEngineStringRemovePrefix(xH, pxSubStr)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveFromLeftCSQ(ptSubStr, pxCaseSensitive)
+			this.RemoveFromLeftCS(ptSubStr, pxCaseSensitive)
+			return this
+		end
+	def RemovedFromLeftCS(ptSubStr, pxCaseSensitive)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveFromLeftCSQ(ptSubStr, pxCaseSensitive)
+		return oCopy.Content()
+	end
+	# Deletes the given substring from the beginning of the text, when the text starts with it, in place.
+	#
+	#   returns    nothing; the text changes. RemoveFromLeftQ returns the remover for chaining
+	#   note       a substring that is not at the beginning changes nothing
+	#   warning    the case flag of RemoveFromLeftCS is ignored: RemoveFromLeftCS("BA", 0) leaves
+	#              banana split as it is; a non-text argument raises an error
+	#   see        RemovedFromLeft, RemoveFromRight
+	#@ aka  --
+	def RemoveFromLeft(ptSubStr)
+		this.RemoveFromLeftCS(ptSubStr, 1)
+	end
+		def RemoveFromLeftQ(ptSubStr)
+			this.RemoveFromLeft(ptSubStr)
+			return this
+		end
+	# Returns the text without the given substring at its beginning, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   warning    the case flag of RemovedFromLeftCS is ignored
+	#   see        RemoveFromLeft, RemovedFromRight
+	def RemovedFromLeft(ptSubStr)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveFromLeftQ(ptSubStr)
+		return oCopy.Content()
+	end
+	#--
+
+	def RemoveFromRightCS(pxSubStr, pxCaseSensitive)
+		if not IsString(pxSubStr)
+			StzRaise("Incorrect param type! pcSubStr must be a string.")
+		end
+
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveSuffix(xH, pxSubStr)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveFromRightCSQ(ptSubStr, pxCaseSensitive)
+			this.RemoveFromRightCS(ptSubStr, pxCaseSensitive)
+			return this
+		end
+	def RemovedFromRightCS(ptSubStr, pxCaseSensitive)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveFromRightCSQ(ptSubStr, pxCaseSensitive)
+		return oCopy.Content()
+	end
+	# Deletes the given substring from the end of the text, when the text ends with it, in place.
+	#
+	#   returns    nothing; the text changes. RemoveFromRightQ returns the remover for chaining
+	#   note       a substring that is not at the end changes nothing
+	#   warning    the case flag of RemoveFromRightCS is ignored: RemoveFromRightCS("LIT", 0) leaves
+	#              banana split as it is; a non-text argument raises an error
+	#   see        RemovedFromRight, RemoveFromLeft
+	#@ aka  --
+	def RemoveFromRight(ptSubStr)
+		this.RemoveFromRightCS(ptSubStr, 1)
+	end
+		def RemoveFromRightQ(ptSubStr)
+			this.RemoveFromRight(ptSubStr)
+			return this
+		end
+	# Returns the text without the given substring at its end, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   warning    the case flag of RemovedFromRightCS is ignored
+	#   see        RemoveFromRight, RemovedFromLeft
+	def RemovedFromRight(ptSubStr)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveFromRightQ(ptSubStr)
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   REMOVING SPACES                                    #
+	#======================================================#
+
+	# Deletes every space from the text, in place.
+	#
+	#   returns    nothing; the text changes. RemoveSpacesQ returns the remover for chaining
+	#   note       the spaces inside the text go too: padded text gives paddedtext
+	#   see        SpacesRemoved, RemoveLeadingSpaces
+	def RemoveSpaces
+		this.RemoveAll(" ")
+	end
+		def RemoveSpacesQ
+			this.RemoveSpaces()
+			return this
+		end
+		# Deletes every space from the text, in place.
+		#
+		#   returns    nothing; the text changes
+		#   note       same effect as RemoveSpaces
+		#   see        RemoveSpaces, SpacesRemoved
+		def RemoveAllSpaces
+			this.RemoveSpaces()
+		end
+	# Returns the text without any space, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   see        RemoveSpaces, LeadingSpacesRemoved
+	def SpacesRemoved
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveSpacesQ()
+		return oCopy.Content()
+	end
+	# Deletes the blanks at the beginning of the text, in place, and keeps the others.
+	#
+	#   returns    nothing; the text changes. RemoveLeadingSpacesQ returns the remover for chaining
+	#   note       a text of two blanks, padded text and two blanks gives padded text and the two
+	#              trailing blanks
+	#   see        LeadingSpacesRemoved, RemoveLeftSpaces, RemoveSpaces
+	#@ aka  --
+	def RemoveLeadingSpaces
+		@oString.TrimStart()
+	end
+		def RemoveLeadingSpacesQ
+			this.RemoveLeadingSpaces()
+			return this
+		end
+	# Returns the text without its beginning blanks, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   see        RemoveLeadingSpaces, TrailingSpacesRemoved
+	def LeadingSpacesRemoved
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveLeadingSpacesQ()
+		return oCopy.Content()
+	end
+	# Deletes the blanks at the end of the text, in place, and keeps the others.
+	#
+	#   returns    nothing; the text changes. RemoveTrailingSpacesQ returns the remover for chaining
+	#   see        TrailingSpacesRemoved, RemoveRightSpaces, RemoveSpaces
+	#@ aka  --
+	def RemoveTrailingSpaces
+		@oString.TrimEnd()
+	end
+		def RemoveTrailingSpacesQ
+			this.RemoveTrailingSpaces()
+			return this
+		end
+	# Returns the text without its ending blanks, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   see        RemoveTrailingSpaces, LeadingSpacesRemoved
+	def TrailingSpacesRemoved
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveTrailingSpacesQ()
+		return oCopy.Content()
+	end
+	# Deletes the blanks at the beginning of the text, in place, and keeps the others.
+	#
+	#   returns    nothing; the text changes. RemoveLeftSpacesQ returns the remover for chaining
+	#   note       same effect as RemoveLeadingSpaces
+	#   see        LeftSpacesRemoved, RemoveLeadingSpaces
+	#@ aka  --
+	def RemoveLeftSpaces
+		@oString.TrimLeft()
+	end
+		def RemoveLeftSpacesQ
+			this.RemoveLeftSpaces()
+			return this
+		end
+	# Returns the text without its beginning blanks, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   note       same answer as LeadingSpacesRemoved
+	#   see        RemoveLeftSpaces, RightSpacesRemoved
+	def LeftSpacesRemoved
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveLeftSpacesQ()
+		return oCopy.Content()
+	end
+	# Deletes the blanks at the end of the text, in place, and keeps the others.
+	#
+	#   returns    nothing; the text changes. RemoveRightSpacesQ returns the remover for chaining
+	#   note       same effect as RemoveTrailingSpaces
+	#   see        RightSpacesRemoved, RemoveTrailingSpaces
+	#@ aka  --
+	def RemoveRightSpaces
+		@oString.TrimRight()
+	end
+		def RemoveRightSpacesQ
+			this.RemoveRightSpaces()
+			return this
+		end
+	# Returns the text without its ending blanks, leaving the remover unchanged.
+	#
+	#   returns    a text
+	#   note       same answer as TrailingSpacesRemoved
+	#   see        RemoveRightSpaces, LeftSpacesRemoved
+	def RightSpacesRemoved
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveRightSpacesQ()
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   REMOVING N-FIRST / N-LAST OCCURRENCES              #
+	#======================================================#
+
+	def RemoveNFirstOccurrencesCS(pxN, ptSubStr, pxCaseSensitive)
+		oFinder = new stzStringFinder(@oString)
+		viPos = oFinder.FindCS(ptSubStr, pxCaseSensitive)
+		if Len(viPos) < pxN
+			pxN = Len(viPos)
+		end
+		nLenSubStr = StzLen(ptSubStr)
+		for i = pxN to 1 step -1
+			this.RemoveSection(viPos[i], viPos[i] + nLenSubStr - 1)
+		end
+	end
+		def RemoveNFirstOccurrencesCSQ(pxN, ptSubStr, pxCaseSensitive)
+			this.RemoveNFirstOccurrencesCS(pxN, ptSubStr, pxCaseSensitive)
+			return this
+		end
+	# Deletes the first occurrences of a substring, as many as asked, in place.
+	#
+	#   _n_        how many occurrences to delete, from the first one
+	#   returns    nothing; the text changes. RemoveNFirstOccurrencesCSQ returns the remover for
+	#              chaining
+	#   note       with 2 and one on one two one two one the text becomes  two  two one, the blanks
+	#              staying; RemoveNFirstOccurrencesCS(..., 0) ignores case
+	#   see        RemoveNLastOccurrences, RemoveFirst, Remove
+	def RemoveNFirstOccurrences(pxN, ptSubStr)
+		this.RemoveNFirstOccurrencesCS(pxN, ptSubStr, 1)
+	end
+	#--
+
+	def RemoveNLastOccurrencesCS(pxN, ptSubStr, pxCaseSensitive)
+		oFinder = new stzStringFinder(@oString)
+		viPos = oFinder.FindCS(ptSubStr, pxCaseSensitive)
+		nLen = Len(viPos)
+		if nLen < pxN
+			pxN = nLen
+		end
+		nLenSubStr = StzLen(ptSubStr)
+		for i = nLen to nLen - pxN + 1 step -1
+			this.RemoveSection(viPos[i], viPos[i] + nLenSubStr - 1)
+		end
+	end
+		def RemoveNLastOccurrencesCSQ(pxN, ptSubStr, pxCaseSensitive)
+			this.RemoveNLastOccurrencesCS(pxN, ptSubStr, pxCaseSensitive)
+			return this
+		end
+	# Deletes the last occurrences of a substring, as many as asked, in place.
+	#
+	#   _n_        how many occurrences to delete, from the last one
+	#   returns    nothing; the text changes. RemoveNLastOccurrencesCSQ returns the remover for
+	#              chaining
+	#   note       with 2 and one on one two one two one the text becomes one two  two , the blanks
+	#              staying; RemoveNLastOccurrencesCS(..., 0) ignores case
+	#   see        RemoveNFirstOccurrences, RemoveLast, Remove
+	def RemoveNLastOccurrences(pxN, ptSubStr)
+		this.RemoveNLastOccurrencesCS(pxN, ptSubStr, 1)
+	end
+	  #======================================================#
+	 #   REMOVING CHAR AT POSITION                          #
+	#======================================================#
+
+	# Deletes the single character at the given position, in place.
+	#
+	#   _n_        the position of the character, counted from 1
+	#   returns    nothing; the text changes. RemoveCharAtQ returns the remover for chaining
+	#   note       works on characters: the emoji of a😀b😀c goes whole
+	#   see        CharRemovedAt, RemoveCharsAtPositions, RemoveSection
+	def RemoveCharAt(pxN)
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveCharAt(xH, pxN)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveCharAtQ(pxN)
+			this.RemoveCharAt(pxN)
+			return this
+		end
+	# Returns the text without the character at the given position, leaving the remover unchanged.
+	#
+	#   _n_        the position of the character, counted from 1
+	#   returns    a text
+	#   see        RemoveCharAt, CharsRemovedAtPositions
+	def CharRemovedAt(pxN)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveCharAtQ(pxN)
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   REMOVING CHARS AT MULTIPLE POSITIONS               #
+	#======================================================#
+
+	# Deletes the characters at all the given positions, in place.
+	#
+	#   panPos     the list of positions, counted from 1, in any order
+	#   returns    nothing; the text changes. RemoveCharsAtPositionsQ returns the remover for
+	#              chaining
+	#   note       banana split with 1, 3 and 5 gives aaa split
+	#   see        CharsRemovedAtPositions, RemoveCharAt
+	def RemoveCharsAtPositions(pviPos)
+		xSorted = Sort(pviPos)
+		for i = Len(xSorted) to 1 step -1
+			this.RemoveCharAt(xSorted[i])
+		end
+	end
+		def RemoveCharsAtPositionsQ(pviPos)
+			this.RemoveCharsAtPositions(pviPos)
+			return this
+		end
+	# Returns the text without the characters at all the given positions, leaving the remover unchanged.
+	#
+	#   panPos     the list of positions, counted from 1, in any order
+	#   returns    a text
+	#   see        RemoveCharsAtPositions, CharRemovedAt
+	def CharsRemovedAtPositions(pviPos)
+		oCopy = new stzStringRemover(@oString.Content())
+		oCopy.RemoveCharsAtPositionsQ(pviPos)
+		return oCopy.Content()
+	end
+end

@@ -1,0 +1,981 @@
+#--------------------------------------------------------------#
+#          SOFTANZA LIBRARY (V0.9) - STZSTRINGFINDER           #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String finder -- finding, containing,       #
+#                  counting, and positioning operations.       #
+#                  Wraps stzString via composition.            #
+#                  For aliases, use stzStringFinderXT.         #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Finds where a fragment, a pair of bounds, a repeat, a condition or a regular expression occurs in a text, as positions or sections.
+#
+# It is the search helper of stzString, which builds one over its own engine handle for its Find
+# methods; build one with StzStringFinderQ (or new stzStringFinder) when you only need to search. It
+# never edits the text. Positions are 1-based and count characters, not bytes, so Hebrew, Arabic and
+# emoji text answers as you read it. Find returns a list of positions and a section is a [start,
+# end] pair. Case counts unless you call the CS form with 0. The rank-0 and absent cases are not
+# uniform today: FindFirst and FindLast answer 0 for an absent fragment, IndexOf answers -1, and
+# FindNth answers -1 for a rank past the last occurrence. FindBetweenAsSection is greedy (first
+# opening bound to last closing bound): use FindBoundedByAsSections for one section per pair. The W
+# searches ignore their case flag.
+#
+#   receiver   o1 = StzStringFinderQ("banana split")
+#   example    ? @@( o1.Find("an") )
+#              #--> [ 2, 4 ]
+#              ? @@( o1.FindAsSections("an") )
+#              #--> [ [ 2, 3 ], [ 4, 5 ] ]
+#              o2 = StzStringFinderQ("שלום עולם שלום")
+#              ? @@( o2.Find("שלום") )
+#              #--> [ 1, 11 ]
+#              o3 = StzStringFinderQ("a😀b😀")
+#              ? @@( o3.FindAllChar("😀") )
+#              #--> [ 2, 4 ]
+#   see        stzString, stzStringComparator, stzStringChecker
+class stzStringFinder from stzObject
+
+	@oString
+	@nEngineOnly		# engine handle when built the cheap way; 0 otherwise
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a finder over a text, given as a string, as a stzString object or as a bare engine handle.
+	#
+	#   pStrOrStzStrObjOrHandle   the text to search, a stzString, or the number of an engine string
+	#                             handle
+	#   returns                   nothing; the object is built
+	#   note                      finding never edits the text, so a stzString passed in stays
+	#                             intact; stzString builds one over its own handle for its find
+	#                             methods
+	#   see                       Content, Find
+	#@ aka  Accepts a string, an stzString, OR a bare engine handle (a number).
+	def init(pxStrOrStzStrObjOrHandle)
+		@nEngineOnly = 0
+		if IsNumber(pxStrOrStzStrObjOrHandle)
+			@nEngineOnly = pxStrOrStzStrObjOrHandle
+		elseif IsString(pxStrOrStzStrObjOrHandle)
+			@oString = new stzString(pxStrOrStzStrObjOrHandle)
+		elseif IsObject(pxStrOrStzStrObjOrHandle)
+			@oString = pxStrOrStzStrObjOrHandle
+		else
+			StzRaise("Can't create stzStringFinder! Parameter must be a string, an stzString object, or an engine handle.")
+		end
+	end
+	# The engine handle, without materialising anything.
+	def _Engine
+		if @nEngineOnly != 0
+			return @nEngineOnly
+		end
+		return @oString.Engine()
+	end
+	# The stzString, materialised on FIRST need from the engine's own bytes
+	# when this finder was built from a bare handle. Everything that is not
+	# just a handle read goes through here, so the copy is paid only by the
+	# callers that genuinely need the object.
+	def _Str
+		# `isObject`, not `isNull`: an attribute that was never assigned is not
+		# NULL in Ring, so an isNull test reports "already materialised" and
+		# hands back a non-object -- which surfaces far away as R13 "Object is
+		# required" inside whichever method happened to need the string.
+		if not IsObject(@oString)
+			if @nEngineOnly != 0
+				@oString = new stzString( StzEngineStringData(@nEngineOnly) )
+			end
+		end
+		return @oString
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the text being searched.
+	#
+	#   returns    a text
+	#   see        NumberOfChars, IsEmpty
+	def Content
+		return this._Str().Content()
+	end
+	# Returns how many characters the text holds, counting a Hebrew letter or an emoji as one.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfChars
+		return this._Str().NumberOfChars()
+	end
+	# TRUE if the text holds no character at all.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfChars, Content
+	def IsEmpty
+		return this._Str().IsEmpty()
+	end
+	  #===============================#
+	 #     CONTAINS                  #
+	#===============================#
+
+	def ContainsCS(pxSubStr, pxCaseSensitive)
+
+		if IsList(pxSubStr)
+			return this.ContainsTheseCS(pxSubStr, pxCaseSensitive)
+		end
+
+		if not IsString(pxSubStr)
+			StzRaise("Incorrect param type! pcSubStr must be a string.")
+		end
+
+		if StzIsNullValue(pxSubStr)
+			return false
+		end
+
+		bCase = @CaseSensitive(pxCaseSensitive)
+		return StzEngineStringContainsCS(this._Engine(), pxSubStr, bCase)
+	end
+	# TRUE if the text holds the given fragment anywhere.
+	#
+	#   pcSubStr   the fragment to look for
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       ContainsCS(sub, 0) ignores case
+	#   warning    an empty fragment answers FALSE
+	#   see        ContainsThese, Find
+	def Contains(ptSubStr)
+		return this.ContainsCS(ptSubStr, true)
+	end
+	  #===============================#
+	 #     CONTAINS THESE            #
+	#===============================#
+
+	# TRUE if the string contains ALL the given substrings.
+	def ContainsTheseCS(pxSubStrings, pxCaseSensitive)
+
+		if not IsList(pxSubStrings)
+			StzRaise("Incorrect param type! pacSubStrings must be a list.")
+		end
+
+		nLen = Len(pxSubStrings)
+		for i = 1 to nLen
+			if not StzIsTrue(this.ContainsCS(pxSubStrings[i], pxCaseSensitive))
+				return false
+			end
+		end
+		return true
+	end
+	# TRUE if the text holds every fragment of the list.
+	#
+	#   pacSubStrings   the list of fragments, all of which must be present
+	#   returns         TRUE or FALSE, as 1 or 0
+	#   note            despite the plural, one missing fragment makes it FALSE;
+	#                   ContainsTheseCS(list, 0) ignores case
+	#   see             Contains, StartsWithAny
+	def ContainsThese(pvtSubStrings)
+		return this.ContainsTheseCS(pvtSubStrings, 1)
+	end
+	  #===============================#
+	 #     FIND ALL                  #
+	#===============================#
+
+	def FindCS(pxSubStr, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+
+			if IsList(pxSubStr) and StzIsTrue(@IsListOfStrings(pxSubStr))
+				return this.FindManyCS(pxSubStr, pxCaseSensitive)
+			end
+
+			if IsList(pxSubStr) and Len(pxSubStr) = 2 and IsString(pxSubStr[1])
+				tPN = StzCaseFold(pxSubStr[1])
+				if tPN = "of" or tPN = "ofsubstring"
+					pxSubStr = pxSubStr[2]
+				end
+			end
+
+			if not IsString(pxSubStr)
+				StzRaise("Incorrect param type! pcSubStr must be a string.")
+			end
+
+		end
+
+		if StzIsNullValue(pxSubStr)
+			return []
+		end
+
+		bCase = @CaseSensitive(pxCaseSensitive)
+
+		# ONE call returns the finished Ring list of positions. It used to
+		# return a result HANDLE and drain it here, one
+		# StzEngineFindResultGet per match.
+		#
+		# The old comment said a Zig-side bulk return "gave no real gain".
+		# That was measured on an unfair comparison -- the drain was timed
+		# building its list INLINE while the bulk version was charged for a
+		# Ring function-return copy, a copy the drain also pays as soon as
+		# anyone returns the list, which every caller does. Through an
+		# identical return path, 180 KB / 4000 matches x200:
+		#
+		#     drain, inline (the old measurement)   110 ms
+		#     drain, through a return               337-418 ms
+		#     bulk,  through a return               196-200 ms
+		#
+		# Bulk is 1.7-2.1x FASTER. Compare paths that pay the same costs.
+		return StzEngineStringFindPositionsCS(this._Engine(), pxSubStr, bCase)
+	end
+	# Returns the position of every occurrence of a fragment, as a list of numbers.
+	#
+	#   pcSubStr   the fragment to look for, or a list of fragments whose positions are merged and
+	#              sorted
+	#   returns    a list of 1-based character positions; [ ] when absent or when the fragment is
+	#              empty
+	#   note       positions count characters, not bytes, so Hebrew, Arabic and emoji text answers
+	#              as you read it; banana split ANA finds an at 2 and 4, and FindCS(sub, 0) also
+	#              finds the ANA at 14
+	#   see        FindFirst, FindNth, FindAsSections, NumberOfOccurrence
+	def Find(ptSubStr)
+		return this.FindCS(ptSubStr, true)
+	end
+	  #===============================#
+	 #     FIND NTH                  #
+	#===============================#
+
+	def FindNthCS(pxN, pxSubstr, pxCaseSensitive)
+
+		if IsList(pxSubstr) and StzIsTrue(IsOfNamedParamList(pxSubstr))
+			pxSubstr = pxSubstr[2]
+		end
+
+		if not IsString(pxSubstr)
+			StzRaise("Incorrect param type! pcSubStr must be a string.")
+		end
+
+		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+			pxCaseSensitive = pxCaseSensitive[2]
+		end
+
+		if not StzIsFlag(pxCaseSensitive)
+			StzRaise("Incorrect param type! pCaseSensitive must be a boolean (1 or 0).")
+		end
+
+		if not StzIsTrue(this.ContainsCS(pxSubstr, pxCaseSensitive))
+			return 0
+		end
+
+		if IsString(pxN)
+			tNLowercased = StzCaseFold(pxN)
+			if tNLowercased = :first or tNLowercased = :firstoccurrence
+				pxN = 1
+
+			elseif tNLowercased = :last or tNLowercased = :lastoccurrence
+				pxN = this.NumberOfOccurrenceCS(pxSubstr, pxCaseSensitive)
+
+			else
+				pxN = 0
+			end
+		end
+
+		# Direct engine call — single FFI instead of N iterated find-next
+		xH = this._Engine()
+		nResult = StzEngineStringFindNthCS(xH, pxSubstr, pxN, pxCaseSensitive)
+		return nResult
+	end
+	# Returns the position of the occurrence of a fragment that has the given rank, counted from 1.
+	#
+	#   _n_        the rank of the occurrence, 1 for the first
+	#   pcSubstr   the fragment to look for
+	#   returns    a number; -1 when the rank is past the last occurrence or is 0, and 0 when the
+	#              fragment is absent
+	#   note       FindNthCS(n, sub, 0) ignores case
+	#   warning    the two failure answers differ: -1 for a bad rank, 0 for an absent fragment,
+	#              while IndexOf answers -1 for an absent fragment
+	#   see        Find, FindFirst, FindLast
+	def FindNth(pxN, pxSubstr)
+		return this.FindNthCS(pxN, pxSubstr, true)
+	end
+	  #===============================#
+	 #     FIND FIRST                #
+	#===============================#
+
+	def FindFirstCS(pxSubStr, pxCaseSensitive)
+
+		if StzIsTrue(CheckParams())
+			if not IsString(pxSubStr)
+				StzRaise("Incorrect param type! pcSubStr must be a string.")
+			end
+		end
+
+		if StzIsNullValue(pxSubStr)
+			return 0
+		end
+
+		bCase = @CaseSensitive(pxCaseSensitive)
+		nResult = this._Str()._FindSubStr(pxSubStr, 1, bCase)
+
+		return nResult
+	end
+	# Returns the position of the first occurrence of a fragment.
+	#
+	#   pcSubstr   the fragment to look for
+	#   returns    a number; 0 when the fragment is absent
+	#   note       FindFirstCS(sub, 0) ignores case
+	#   see        Find, FindLast, IndexOf
+	def FindFirst(ptSubstr)
+		return this.FindFirstCS(ptSubstr, true)
+	end
+	  #===============================#
+	 #     FIND LAST                 #
+	#===============================#
+
+	def FindLastCS(pxSubStr, pxCaseSensitive)
+
+		if IsList(pxSubStr) and StzIsTrue(IsOfNamedParamList(pxSubStr))
+			pxSubStr = pxSubStr[2]
+		end
+
+		bCase = @CaseSensitive(pxCaseSensitive)
+		nResult = StzEngineStringFindLastCS(this._Engine(), pxSubStr, bCase)
+		# Engine returns 1-based (INDEX_BASE=1), -1 for not found
+		if nResult > 0
+			return nResult
+		else
+			return 0
+		end
+	end
+	# Returns the position of the last occurrence of a fragment.
+	#
+	#   pcSubStr   the fragment to look for
+	#   returns    a number; 0 when the fragment is absent
+	#   note       FindLastCS(sub, 0) ignores case
+	#   see        Find, FindFirst
+	def FindLast(ptSubStr)
+		return this.FindLastCS(ptSubStr, true)
+	end
+	  #===============================#
+	 #     NUMBER OF OCCURRENCES     #
+	#===============================#
+
+	def NumberOfOccurrenceCS(ptSubStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		return StzEngineStringCountOfCS(this._Engine(), ptSubStr, bCase)
+	end
+	# Returns how many times a fragment occurs in the text.
+	#
+	#   pcSubStr   the fragment to count
+	#   returns    a number; 0 when absent
+	#   note       NumberOfOccurrenceCS(sub, 0) ignores case; banana split ANA holds an twice, and
+	#              three times when case is ignored
+	#   see        Find, Contains
+	def NumberOfOccurrence(ptSubStr)
+		return this.NumberOfOccurrenceCS(ptSubStr, 1)
+	end
+	  #===============================#
+	 #     FIND MANY                 #
+	#===============================#
+
+	def FindManyCS(pxSubStrings, pxCaseSensitive)
+		if not IsList(pxSubStrings)
+			StzRaise("Incorrect param type! pacSubStrings must be a list.")
+		end
+
+		# FLAT, ascending-sorted list of every substring's position:
+		#
+		#   o = new stzString("My name is Mansour. What's your name please?")
+		#   o.FindMany([ "name", "your", "please" ])   #--> [ 4, 28, 33, 38 ]
+		#
+		# RULED 2026-07-19. Do not "restore" the grouped shape from the
+		# monolithic archive: its docstring for FindManyCS shows
+		# [ [4,33], [28], [38] ], and that is the stale side. The comment
+		# here used to cite the monolith as the authority for FLAT, which
+		# it is not -- the ruling is.
+		#
+		# All three shapes exist, under names that say which is which:
+		#   FindMany            [ 4, 28, 33, 38 ]                  positions
+		#   FindManyAsSections  [ [4,7], [28,31], [33,36], ... ]   sections
+		#   FindManyZZ          [ [ "name", [[4,7],[33,36]] ], ... ] grouped
+		vResult = []
+		nLen = Len(pxSubStrings)
+		for i = 1 to nLen
+			viPositions = this.FindCS(pxSubStrings[i], pxCaseSensitive)
+			nPL = Len(viPositions)
+			for xJ = 1 to nPL
+				vResult + viPositions[xJ]
+			end
+		end
+		# Ascending insertion sort (the lists are small).
+		nRL = Len(vResult)
+		for i = 2 to nRL
+			nV = vResult[i]
+			xJ = i - 1
+			while xJ >= 1 and vResult[xJ] > nV
+				vResult[xJ + 1] = vResult[xJ]
+				xJ--
+			end
+			vResult[xJ + 1] = nV
+		end
+		return vResult
+	end
+	def FindMany(pvtSubStrings)
+		return this.FindManyCS(pvtSubStrings, 1)
+	end
+	  #===============================#
+	 #     STARTS WITH / ENDS WITH   #
+	#===============================#
+
+	def StartsWithCS(ptSubStr, pxCaseSensitive)
+		if ptSubStr = ""
+			return 0
+		end
+		bCase = @CaseSensitive(pxCaseSensitive)
+		return StzEngineStringStartsWithCS(this._Engine(), ptSubStr, bCase)
+	end
+	# TRUE if the text begins with the given fragment.
+	#
+	#   pcSubStr   the fragment that must come first
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       StartsWithCS(sub, 0) ignores case
+	#   warning    an empty fragment answers FALSE
+	#   see        EndsWith, StartsWithAny
+	def StartsWith(ptSubStr)
+		return this.StartsWithCS(ptSubStr, true)
+	end
+	def EndsWithCS(ptSubStr, pxCaseSensitive)
+		if ptSubStr = ""
+			return 0
+		end
+		bCase = @CaseSensitive(pxCaseSensitive)
+		return StzEngineStringEndsWithCS(this._Engine(), ptSubStr, bCase)
+	end
+	# TRUE if the text ends with the given fragment.
+	#
+	#   pcSubStr   the fragment that must come last
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       EndsWithCS(sub, 0) ignores case
+	#   warning    an empty fragment answers FALSE
+	#   see        StartsWith, EndsWithAny
+	def EndsWith(ptSubStr)
+		return this.EndsWithCS(ptSubStr, true)
+	end
+	  #===============================#
+	 #     FIND AS SECTIONS          #
+	#===============================#
+
+	def FindAsSectionsCS(ptSubStr, pxCaseSensitive)
+		viFirstPos = this.FindCS(ptSubStr, pxCaseSensitive)
+		nLen = Len(viFirstPos)
+
+		if nLen = 0
+			return []
+		end
+
+		vResult = []
+		nLenSubStr = StzLen(ptSubStr)
+
+		for i = 1 to nLen
+			vResult + [ viFirstPos[i], viFirstPos[i] + nLenSubStr - 1 ]
+		end
+
+		return vResult
+	end
+	# Returns each occurrence of a fragment as a [start, end] section.
+	#
+	#   pcSubStr   the fragment to look for
+	#   returns    a list of [ number, number ] pairs; [ ] when absent
+	#   note       banana split ANA gives [ [ 2, 3 ], [ 4, 5 ] ] for an
+	#   see        Find, FindBetweenAsSection
+	def FindAsSections(ptSubStr)
+		return this.FindAsSectionsCS(ptSubStr, 1)
+	end
+	  #=============================================#
+	 #     FIND BETWEEN TWO BOUNDS AS SECTION      #
+	#=============================================#
+
+	# The [start, end] sections of the substrings between the two
+	# bounds.
+	def FindBetweenAsSectionCS(ptBound1, ptBound2, pxCaseSensitive)
+
+		nLen1 = StzLen(ptBound1)
+		xN1 = this.FindFirstCS(ptBound1, pxCaseSensitive)
+		if xN1 = 0
+			return [0, 0]
+		end
+		xN1 = xN1 + nLen1
+
+		xN2 = this.FindLastCS(ptBound2, pxCaseSensitive)
+		if xN2 = 0
+			return [0, 0]
+		end
+		xN2 = xN2 - 1
+
+		if xN2 < xN1
+			nTemp = xN2
+			xN2 = xN1
+			xN1 = nTemp
+		end
+
+		vResult = [ xN1, xN2 ]
+		return vResult
+	end
+		def FindAnyBetweenAsSectionCS(ptBound1, ptBound2, pxCaseSensitive)
+			return this.FindBetweenAsSectionCS(ptBound1, ptBound2, pxCaseSensitive)
+		end
+	# Returns the one section lying between the first occurrence of the opening bound and the last occurrence of the closing bound.
+	#
+	#   pcBound1   the opening bound
+	#   pcBound2   the closing bound
+	#   returns    a [start, end] pair, excluding the bounds; [ 0, 0 ] when either bound is absent
+	#   note       for each pair separately use FindBoundedByAsSections; FindAnyBetweenAsSection is
+	#              the same call
+	#   warning    it is greedy, so f(x) g(y) h(z) gives [ 3, 13 ], the whole run from the first (
+	#              to the last ); a closing bound found before the opening one returns a meaningless
+	#              section (c then a on abc gives [ 0, 4 ])
+	#   see        FindBoundedByAsSections, BetweenNth
+	def FindBetweenAsSection(ptBound1, ptBound2)
+		return this.FindBetweenAsSectionCS(ptBound1, ptBound2, 1)
+	end
+		def FindAnyBetweenAsSection(ptBound1, ptBound2)
+			return this.FindBetweenAsSection(ptBound1, ptBound2)
+		end
+	  #=================================================#
+	 #     FIND BOUNDED BY PAIR AS SECTIONS             #
+	#=================================================#
+
+	def FindBoundedByAsSectionsCS(pxBounds, pxCaseSensitive)
+		# pacBounds is a pair [cBound1, cBound2]
+		if not (IsList(pxBounds) and Len(pxBounds) = 2)
+			StzRaise("Incorrect param! pacBounds must be a pair of strings.")
+		end
+
+		tBound1 = pxBounds[1]
+		tBound2 = pxBounds[2]
+
+		viPos1 = this.FindCS(tBound1, pxCaseSensitive)
+		viPos2 = this.FindCS(tBound2, pxCaseSensitive)
+
+		nLen1 = StzLen(tBound1)
+
+		vResult = []
+
+		# For each bound1 occurrence, find the next bound2 after it
+		nPos1Len = Len(viPos1)
+		for i = 1 to nPos1Len
+			nAfter = viPos1[i] + nLen1
+			# Find the nearest bound2 that starts after bound1 ends
+			nPos2Len = Len(viPos2)
+			for j = 1 to nPos2Len
+				if viPos2[j] > viPos1[i] + nLen1 - 1
+					vResult + [ nAfter, viPos2[j] - 1 ]
+					exit
+				end
+			end
+		end
+
+		return vResult
+	end
+		def FindAnyBoundedByAsSectionsCS(pxBounds, pxCaseSensitive)
+			return this.FindBoundedByAsSectionsCS(pxBounds, pxCaseSensitive)
+		end
+	# Returns the section between each opening bound and the next closing bound after it.
+	#
+	#   pacBounds   a pair [ opening bound, closing bound ] of texts
+	#   returns     a list of [start, end] pairs, excluding the bounds; [ ] when none
+	#   note        f(x) g(y) h(z) with ( and ) gives [ [ 3, 3 ], [ 8, 8 ], [ 13, 13 ] ];
+	#               FindAnyBoundedByAsSections is the same call
+	#   see         FindBetweenAsSection, BetweenNth
+	def FindBoundedByAsSections(pxBounds)
+		return this.FindBoundedByAsSectionsCS(pxBounds, 1)
+	end
+		def FindAnyBoundedByAsSections(pxBounds)
+			return this.FindBoundedByAsSections(pxBounds)
+		end
+	  #===============================#
+	 #     SUBSTRINGS                #
+	#===============================#
+
+	def SubStringsCS(pxCaseSensitive)
+		tStr = this._Str().Content()
+		if tStr = ""
+			return []
+		end
+
+		bCase = @CaseSensitive(pxCaseSensitive)
+
+		xResult = StzEngineStringAllSubstringsCS(this._Engine(), bCase)
+		tJoined = StzEngineStringData(xResult)
+		StzEngineStringFree(xResult)
+
+		return _SplitNullDelimited(tJoined)
+	end
+	# Returns every substring of the text, one for each start and end position, in start-then-length order.
+	#
+	#   returns    a list of text holding n times (n+1) divided by 2 items for n characters; [ ] for
+	#              an empty text
+	#   note       repeated substrings are listed each time (abcab lists a, ab and b twice), and it
+	#              grows quadratically, so keep it to short texts; SubStringsCS(0) lists the same
+	#              items
+	#   see        Duplicates, FindW
+	def SubStrings
+		return this.SubStringsCS(1)
+	end
+	  #===============================#
+	 #     FIND DUPLICATES           #
+	#===============================#
+
+	def DuplicatesCS(pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = this._Engine()
+		xR = StzEngineStringDuplicateSubstringsCS(xH, bCase)
+		tJoined = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		if tJoined = ""
+			return []
+		end
+		return _SplitNullDelimited(tJoined)
+	end
+	# Returns the substrings that occur more than once in the text, overlaps included.
+	#
+	#   returns    a list of text, in no sorted order; [ ] when nothing repeats
+	#   note       abcab gives a, ab and b; banana contains ana twice, overlapping
+	#   see        FindDuplicatesAsSections, SubStrings
+	def Duplicates
+		return this.DuplicatesCS(1)
+	end
+	# The [start, end] sections of the 2nd+ occurrences of
+	# duplicated chars.
+	def FindDuplicatesAsSectionsCS(pxCaseSensitive)
+		vtDuplicates = this.DuplicatesCS(pxCaseSensitive)
+		nLen = Len(vtDuplicates)
+
+		vResult = []
+
+		for i = 1 to nLen
+			xSections = this.FindAsSectionsCS(vtDuplicates[i], pxCaseSensitive)
+			# Remove first occurrence — keep only duplicates
+			if Len(xSections) > 1
+				nSectionsLen = Len(xSections)
+				for j = 2 to nSectionsLen
+					vResult + xSections[j]
+				end
+			end
+		end
+
+		# Sort by start position
+		nLenR = Len(vResult)
+		for i = 1 to nLenR - 1
+			for j = 1 to nLenR - i
+				if vResult[j][1] > vResult[j+1][1]
+					xTemp = vResult[j]
+					vResult[j] = vResult[j+1]
+					vResult[j+1] = xTemp
+				end
+			end
+		end
+
+		return vResult
+	end
+	# Returns the [start, end] sections of the second and later occurrences of every repeated substring, sorted by start.
+	#
+	#   returns    a list of [ number, number ] pairs; [ ] when nothing repeats
+	#   note       abcab gives [ [ 4, 4 ], [ 4, 5 ], [ 5, 5 ] ]; a repeated long substring also
+	#              reports its repeated pieces
+	#   see        Duplicates, FindAsSections
+	def FindDuplicatesAsSections
+		return this.FindDuplicatesAsSectionsCS(1)
+	end
+	  #========================================#
+	 #     FIND WITH CONDITION (FindW)        #
+	#========================================#
+
+	# The positions of the chars satisfying the W condition.
+	def FindCharsWCS(pxCondition, pxCaseSensitive)
+		# Engine-backed: evaluates expression per character. Normalize first so
+		# the expressive forms (a { ... } block and Q(@char).Method() sugar) are
+		# accepted WITHOUT eval() -- this is the W path that replaced the retired
+		# ...WXT() raw-eval forms. Idempotent for plain-DSL predicates.
+		pxCondition = _StzNormalizeCharCond(pxCondition)
+		tFcwResult = StzEngineStringFindCharsW(this._Str().Content(), pxCondition)
+		return _ParseCSVNumbers(tFcwResult)
+	end
+	# Returns the positions of the characters that satisfy a W condition written over @char.
+	#
+	#   pcCondition   the condition as text, such as @char = 'b' or Q(@char).IsDigit()
+	#   returns       a list of 1-based positions; [ ] when none
+	#   note          a1b22c333 with Q(@char).IsDigit() gives [ 2, 4, 5, 7, 8, 9 ]
+	#   warning       FindCharsWCS(cond, 0) ignores its case flag: the same positions come back for
+	#                 0 and 1
+	#   see           FindW, FindSubStringsWCS
+	def FindCharsW(ptCondition)
+		return this.FindCharsWCS(ptCondition, 1)
+	end
+	def FindWCS(pxCondition, pxCaseSensitive)
+		# Dispatch: @substring -> substring-level W; @char (or default) -> char-level.
+		tLower = StzCaseFold(pxCondition)
+		oTmp = new stzStringFinder(tLower)
+		if StzIsTrue(oTmp.Contains("@substring"))
+			return this.FindSubStringsWCS(pxCondition, pxCaseSensitive)
+		end
+		return this.FindCharsWCS(pxCondition, pxCaseSensitive)
+	end
+	# Returns the start positions of every substring that satisfies a W condition written over @substring.
+	#
+	#   pcCondition      the condition as text, such as @substring = 'ab'
+	#   pCaseSensitive   meant to switch case on or off
+	#   returns          a list of 1-based positions, each listed once; [ ] when none
+	#   note             FindW picks this one when the condition names @substring, and FindCharsW
+	#                    otherwise; it tests every substring, so keep texts short
+	#   warning          the case flag is ignored: aAbAB with @substring = 'A' gives [ 2, 4 ] for 0
+	#                    and for 1
+	#   see              FindCharsW, SubStrings
+	#@ aka  FindSubStringsWCS: the START positions of every SUBSTRING satisfying an @substring W-predicate. Enumerates all substrings (with their start pos), rewrites @substring -> @item (via _StzNormalizeSubStringCond) and filters with the list W-DSL, then maps the matching indices back to positions.
+	def FindSubStringsWCS(pxCondition, pxCaseSensitive)
+		tNorm = _StzNormalizeSubStringCond(pxCondition)
+		nN = this._Str().NumberOfChars()
+		if nN = 0 return [] end
+		# ENGINE-BACKED enumeration: SubStrings() returns every substring in
+		# the same (i,j) order this loop used, without the O(n^2) per-Section
+		# engine round-trips. Positions are reconstructed by the same nested
+		# counter (pure Ring arithmetic, no round-trips).
+		xSubs = this._Str().SubStrings()
+		vPos = []
+		for iSsw = 1 to nN
+			for nJSsw = iSsw to nN
+				vPos + iSsw
+			end
+		end
+		oLssw = new stzList(xSubs)
+		xIdx = oLssw.FindW(tNorm)
+		vRes = []
+		nM = Len(xIdx)
+		for kSsw = 1 to nM
+			xSsw = vPos[ xIdx[kSsw] ]
+			if ring_find(vRes, xSsw) = 0
+				vRes + xSsw
+			end
+		end
+		return vRes
+	end
+	def FindW(ptCondition)
+		return this.FindWCS(ptCondition, 1)
+	end
+	  #===============================#
+	 #     INDEX OF (CS)             #
+	#===============================#
+
+	# The position of the first occurrence of the given substring (0
+	# if none).
+	def IndexOfCS(ptSubStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = this._Engine()
+		return StzEngineStringFindFirstCS(xH, ptSubStr, bCase)
+	end
+	# Returns the position of the first occurrence of a fragment.
+	#
+	#   pcSubStr   the fragment to look for
+	#   returns    a number; -1 when the fragment is absent
+	#   note       IndexOfCS(sub, 0) ignores case
+	#   warning    unlike FindFirst, an absent fragment answers -1 and not 0
+	#   see        FindFirst, Find
+	def IndexOf(ptSubStr)
+		return this.IndexOfCS(ptSubStr, 1)
+	end
+	  #===============================#
+	 #     FIND ALL CHAR             #
+	#===============================#
+
+	# Returns the position of every occurrence of one character.
+	#
+	#   pcChar     the character to look for
+	#   returns    a list of 1-based positions; [ ] when absent
+	#   note       works for a Hebrew letter or an emoji: a😀b😀 with 😀 gives [ 2, 4 ]
+	#   see        Find, FindCharsW
+	#@ aka  The positions of every occurrence of the given char.
+	def FindAllChar(ptChar)
+		xH = this._Engine()
+		xHChar = StzEngineString(ptChar)
+		nCp = StzEngineStringCharAt(xHChar, 1)
+		StzEngineStringFree(xHChar)
+		xResult = StzEngineStringFindChar(xH, nCp)
+		nCount = StzEngineFindResultCount(xResult)
+		if nCount = 0
+			StzEngineFindResultFree(xResult)
+			return []
+		end
+		viResult = []
+		for i = 1 to nCount
+			viResult + StzEngineFindResultGet(xResult, i)
+		end
+		StzEngineFindResultFree(xResult)
+		return viResult
+	end
+	  #===============================#
+	 #     STARTS/ENDS WITH ANY      #
+	#===============================#
+
+	def StartsWithAnyCS(pxPrefixes, pxCaseSensitive)
+		# Delegate per-prefix to the engine-backed StartsWithCS (codepoint +
+		# case-correct). The old byte-oriented substr()/lower() compare failed
+		# case-insensitively on multibyte (E-acute vs e-acute).
+		if not IsList(pxPrefixes) return false end
+		nL = Len(pxPrefixes)
+		for i = 1 to nL
+			xS = pxPrefixes[i]
+			if IsString(xS) and not StzIsNullValue(xS) and this._Str().StartsWithCS(xS, pxCaseSensitive)
+				return true
+			end
+		end
+		return false
+	end
+	# TRUE if the text begins with at least one of the given prefixes.
+	#
+	#   pcPrefixes   the list of candidate prefixes
+	#   returns      TRUE or FALSE, as 1 or 0; FALSE when the argument is not a list
+	#   note         StartsWithAnyCS(list, 0) ignores case
+	#   see          StartsWith, EndsWithAny
+	def StartsWithAny(pxPrefixes)
+		return this.StartsWithAnyCS(pxPrefixes, 1)
+	end
+	# TRUE if the string ends with ANY of the given suffixes.
+	def EndsWithAnyCS(pxSuffixes, pxCaseSensitive)
+		# Delegate per-suffix to the engine-backed EndsWithCS (codepoint +
+		# case-correct). The old byte-oriented tail extraction
+		# (StzMidToEnd by a byte position) + lower() was wrong on multibyte
+		# even case-sensitively ('café'.EndsWithAny(['fé']) returned 0).
+		if not IsList(pxSuffixes) return false end
+		nL = Len(pxSuffixes)
+		for i = 1 to nL
+			xS = pxSuffixes[i]
+			if IsString(xS) and not StzIsNullValue(xS) and this._Str().EndsWithCS(xS, pxCaseSensitive)
+				return true
+			end
+		end
+		return false
+	end
+	# TRUE if the text ends with at least one of the given suffixes.
+	#
+	#   pcSuffixes   the list of candidate suffixes
+	#   returns      TRUE or FALSE, as 1 or 0; FALSE when the argument is not a list
+	#   note         EndsWithAnyCS(list, 0) ignores case
+	#   see          EndsWith, StartsWithAny
+	def EndsWithAny(pxSuffixes)
+		return this.EndsWithAnyCS(pxSuffixes, 1)
+	end
+	  #===============================#
+	 #     BETWEEN NTH               #
+	#===============================#
+
+	# Returns the text lying between the nth opening bound and the closing bound that follows it.
+	#
+	#   pcOpen     the opening bound
+	#   pcClose    the closing bound
+	#   _n_        the rank of the pair, 1 for the first
+	#   returns    a text; an empty text when there is no such pair or the rank is 0
+	#   note       f(x) g(y) h(z) with ( and ) gives y for rank 2
+	#   see        FindBoundedByAsSections, FindBetweenAsSection
+	def BetweenNth(ptOpen, ptClose, pxN)
+		xH = this._Engine()
+		# Engine uses 0-based nth; Softanza uses 1-based
+		xR = StzEngineStringBetweenNth(xH, ptOpen, ptClose, pxN - 1)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return xC
+	end
+	  #===============================#
+	 #     CHARS BETWEEN POSITIONS   #
+	#===============================#
+
+	# Returns the characters lying strictly between two positions, neither of them included.
+	#
+	#   nFrom      the position after which the text starts
+	#   nTo        the position before which it stops
+	#   returns    a text; an empty text when the positions are not apart or the first is 0
+	#   note       positions 3 and 5 of f(x) g(y) h(z) give the one character between them, the
+	#              closing bracket; 1 and 99 give everything after the first character
+	#   see        BetweenNth, FindAsSections
+	def CharsBetween(pxFrom, pxTo)
+		xH = this._Engine()
+		xR = StzEngineStringCharsBetween(xH, pxFrom, pxTo)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return xC
+	end
+	  #===============================#
+	 #     REGEX FIND               #
+	#===============================#
+
+	# Returns the position of the first match of a regular expression.
+	#
+	#   pcPattern   the regular expression
+	#   returns     a number; 0 when nothing matches or when the pattern is not valid
+	#   note        FindRegexCS(pattern, 0) ignores case; FindRegex is the same call
+	#   warning     an invalid pattern such as ( answers 0 without any message
+	#   see         FindAllRegex, FindFirst
+	#@ aka  Find the first match of the given regex pattern.
+	def FindFirstRegex(ptPattern)
+		xH = this._Engine()
+		return StzEngineStringRegexFindFirst(xH, ptPattern, 0)
+	end
+		def FindRegex(ptPattern)
+			return this.FindFirstRegex(ptPattern)
+		end
+	def FindFirstRegexCS(ptPattern, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		nFlags = 0
+		if bCase = false
+			nFlags = 1
+		end
+		xH = this._Engine()
+		return StzEngineStringRegexFindFirst(xH, ptPattern, nFlags)
+	end
+		def FindRegexCS(ptPattern, pxCaseSensitive)
+			return this.FindFirstRegexCS(ptPattern, pxCaseSensitive)
+		end
+	# Returns the start position of every match of a regular expression.
+	#
+	#   pcPattern   the regular expression
+	#   returns     a list of 1-based positions; [ ] when nothing matches
+	#   note        a1b22c333 with [0-9]+ gives [ 2, 4, 7 ], one start per run of digits;
+	#               FindAllRegexCS(pattern, 0) ignores case
+	#   see         FindFirstRegex, Find
+	#@ aka  Find every match of the given regex pattern.
+	def FindAllRegex(ptPattern)
+		xH = this._Engine()
+		xResult = StzEngineStringRegexFindAll(xH, ptPattern, 0)
+		if StzIsNullValue(xResult)
+			return []
+		end
+		nFarCount = StzEngineFindResultCount(xResult)
+		viFarResult = []
+		for iFar = 1 to nFarCount
+			viFarResult + StzEngineFindResultGet(xResult, iFar)
+		end
+		StzEngineFindResultFree(xResult)
+		return viFarResult
+	end
+		def FindAllRegexMatches(ptPattern)
+			return this.FindAllRegex(ptPattern)
+		end
+	def FindAllRegexCS(ptPattern, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		nFlags = 0
+		if bCase = false
+			nFlags = 1
+		end
+		xH = this._Engine()
+		xResult = StzEngineStringRegexFindAll(xH, ptPattern, nFlags)
+		if StzIsNullValue(xResult)
+			return []
+		end
+		nFarcsCount = StzEngineFindResultCount(xResult)
+		viFarcsResult = []
+		for iFarcs = 1 to nFarcsCount
+			viFarcsResult + StzEngineFindResultGet(xResult, iFarcs)
+		end
+		StzEngineFindResultFree(xResult)
+		return viFarcsResult
+	end
+		def FindAllRegexMatchesCS(ptPattern, pxCaseSensitive)
+			return this.FindAllRegexCS(ptPattern, pxCaseSensitive)
+end
+		end

@@ -1,0 +1,299 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V0.9) - STZSTRINGDUPLICATES           #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String duplicates -- Wraps stzString via    #
+#                composition. Duplicate detection, consecutive #
+#                char management, deduplication operations.    #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Finds and removes repeated characters or repeated substrings in a text.
+#
+# Build one with new stzStringDuplicates("banana"). DuplicatedChars, UniqueChars and their counts
+# look at single characters, whole letters, not bytes, so Hebrew, Arabic and emoji work; comparisons
+# are case-sensitive. The Remove verbs change the text held (RemoveConsecutiveDuplicateChars
+# collapses runs, RemoveAllDuplicateChars keeps the first of each character,
+# RemoveDuplicateSubString keeps the first occurrence of a substring) and each has a passive twin
+# that returns the result, and the occurrences it counts are the non-overlapping ones, left to right,
+# as Count counts them. Do not pass a stzString object you still need: the first in-place edit
+# empties it.
+#
+#   receiver   o1 = new stzStringDuplicates("banana")
+#   example    ? @@( o1.DuplicatedChars() )
+#              #--> [ "a", "n" ]
+#              ? o1.AllDuplicateCharsRemoved()
+#              #--> ban
+#              ? o1.DuplicateSubStringRemoved("an")
+#              #--> bana
+#              o2 = new stzStringDuplicates("שלומשלום😀😀")
+#              ? o2.NumberOfUniqueChars()
+#              #--> 6
+#   see        stzString, stzStringSections
+class stzStringDuplicates from stzObject
+
+	@oString
+
+	# Builds a duplicates helper over a text or over a stzString object.
+	#
+	#   pStrOrStzStrObj   a text, or a stzString object, whose repeated characters or substrings are
+	#                     examined
+	#   returns           nothing; the object is built
+	#   note              any other kind of value raises "Can't create stzStringDuplicates!
+	#                     Parameter must be a string or stzString object."
+	#   warning           Given a stzString object, the first in-place edit
+	#                     (RemoveConsecutiveDuplicateChars, RemoveAllDuplicateChars,
+	#                     RemoveDuplicateSubString) leaves that stzString EMPTY while the helper
+	#                     holds the result; the passive forms and the questions do not. Pass the
+	#                     text, os.Content(), to be safe
+	#   see               DuplicatedChars, UniqueChars
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringDuplicates! Parameter must be a string or stzString object.")
+		end
+	end
+	# Returns the text the helper holds, after any in-place removal made through it.
+	#
+	#   returns    a text
+	#   see        NumberOfChars
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting letters and not bytes.
+	#
+	#   returns    a number
+	#   see        NumberOfUniqueChars
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text is empty.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfChars
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #===============================#
+	 #     DUPLICATE CHARS           #
+	#===============================#
+
+	# Returns the characters that occur more than once in the text, each listed once, in the order of their first appearance.
+	#
+	#   returns    a list of characters
+	#   note       "banana" gives a and n; the comparison is case-sensitive, so "Aa" has none
+	#   see        HasDuplicatedChars, UniqueChars
+	def DuplicatedChars
+		xH = @oString.Engine()
+		xR = StzEngineStringDuplicatedChars(xH)
+		tDups = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return _SplitNullDelimited(tDups)
+	end
+	# TRUE if at least one character occurs more than once in the text.
+	#
+	#   returns    TRUE or FALSE
+	#   see        DuplicatedChars
+	def HasDuplicatedChars
+		return Len(this.DuplicatedChars()) > 0
+	end
+	# Returns how many different characters occur more than once.
+	#
+	#   returns    a number
+	#   note       "banana" gives 2, not the 3 extra letters
+	#   see        DuplicatedChars
+	def NumberOfDuplicatedChars
+		return Len(this.DuplicatedChars())
+	end
+	  #===============================#
+	 #     UNIQUE CHARS              #
+	#===============================#
+
+	# Returns the different characters of the text, each once, in the order of their first appearance.
+	#
+	#   returns    a list of characters
+	#   note       "banana" gives b, a, n; Hebrew, Arabic and emoji are single characters, and the
+	#              final form ם differs from מ
+	#   see        NumberOfUniqueChars, DuplicatedChars
+	def UniqueChars
+		xH = @oString.Engine()
+		xR = StzEngineStringUniqueChars(xH)
+		tUnique = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		if tUnique = ""
+			return []
+		end
+		# Split unique chars string into individual characters
+		xU = StzEngineString(tUnique)
+		xSplit = StzEngineStringCharsSplit(xU)
+		tJoined = StzEngineStringData(xSplit)
+		StzEngineStringFree(xSplit)
+		StzEngineStringFree(xU)
+		return _SplitNullDelimited(tJoined)
+	end
+	# Returns how many different characters the text holds.
+	#
+	#   returns    a number
+	#   see        UniqueChars
+	def NumberOfUniqueChars
+		xH = @oString.Engine()
+		return StzEngineStringCountUniqueChars(xH)
+	end
+	  #===============================#
+	 #     CONSECUTIVE CHARS         #
+	#===============================#
+
+	# TRUE if two equal characters stand side by side somewhere in the text.
+	#
+	#   returns    TRUE or FALSE
+	#   note       "banana" is FALSE although it repeats letters, "aabbcc" is TRUE
+	#   see        RemoveConsecutiveDuplicateChars
+	def HasConsecutiveDuplicates
+		vtChars = @oString.Chars()
+		nLen = Len(vtChars)
+		if nLen < 2
+			return false
+		end
+
+		for i = 2 to nLen
+			if vtChars[i] = vtChars[i - 1]
+				return true
+			end
+		end
+
+		return false
+	end
+	# Collapses each run of the same character to one, in place.
+	#
+	#   returns    nothing; use RemoveConsecutiveDuplicateCharsQ to chain
+	#   note       "aabbcc" becomes "abc" and "banana" is unchanged
+	#   see        ConsecutiveDuplicateCharsRemoved, RemoveAllDuplicateChars
+	def RemoveConsecutiveDuplicateChars
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveConsecutiveDuplicates(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveConsecutiveDuplicateCharsQ
+			this.RemoveConsecutiveDuplicateChars()
+			return this
+		end
+	# Returns the text with each run of the same character reduced to one, leaving the helper unchanged.
+	#
+	#   returns    a text
+	#   see        RemoveConsecutiveDuplicateChars
+	def ConsecutiveDuplicateCharsRemoved
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveConsecutiveDuplicates(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return xC
+	end
+	  #===============================#
+	 #     REMOVE ALL DUPLICATES     #
+	#===============================#
+
+	# Keeps only the first occurrence of each character, wherever the repeats stand, in place.
+	#
+	#   returns    nothing; use RemoveAllDuplicateCharsQ to chain
+	#   note       "banana" becomes "ban"
+	#   see        AllDuplicateCharsRemoved, RemoveConsecutiveDuplicateChars
+	def RemoveAllDuplicateChars
+		xH = @oString.Engine()
+		xR = StzEngineStringUniqueChars(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveAllDuplicateCharsQ
+			this.RemoveAllDuplicateChars()
+			return this
+		end
+	# Returns the text with only the first occurrence of each character kept, leaving the helper unchanged.
+	#
+	#   returns    a text
+	#   see        RemoveAllDuplicateChars
+	def AllDuplicateCharsRemoved
+		xH = @oString.Engine()
+		xR = StzEngineStringUniqueChars(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return xC
+	end
+	  #===============================#
+	 #     DEDUPLICATE SUBSTRINGS    #
+	#===============================#
+
+	def RemoveDuplicateSubStringCS(ptSubStr, pxCaseSensitive)
+		oFinder = new stzStringFinder(@oString)
+		viPos = oFinder.FindCS(ptSubStr, pxCaseSensitive)
+		if Len(viPos) <= 1
+			return
+		end
+
+		nLenSub = StzLen(ptSubStr)
+
+		# The finder lists overlapping matches: keep the ones that start after the end of
+		# the previous kept match, which are the occurrences Count counts
+		viKept = []
+		nNextFree = 0
+		nPosLen = Len(viPos)
+		for i = 1 to nPosLen
+			if viPos[i] >= nNextFree
+				viKept + viPos[i]
+				nNextFree = viPos[i] + nLenSub
+			end
+		end
+
+		# Remove from end to start to preserve earlier positions
+		for i = Len(viKept) to 2 step -1
+			nPos = viKept[i]
+			@oString.RemoveSection(nPos, nPos + nLenSub - 1)
+		end
+	end
+		def RemoveDuplicateSubStringCSQ(ptSubStr, pxCaseSensitive)
+			this.RemoveDuplicateSubStringCS(ptSubStr, pxCaseSensitive)
+			return this
+		end
+	# Keeps the first occurrence of a substring and removes the later ones, case-sensitively, in place.
+	#
+	#   pcSubStr   the substring whose repeats are removed
+	#   returns    nothing; use RemoveDuplicateSubStringQ to chain
+	#   note       RemoveDuplicateSubStringCS(pcSubStr, 0) ignores case
+	#   note       occurrences are the non-overlapping ones counted from the left, so aaaa with aa
+	#              becomes aa, xaaaax with aa becomes xaax, and aaa with aa stays aaa because the
+	#              second aa overlaps the first; a substring that occurs once, not at all, or is
+	#              empty changes nothing
+	#   see        DuplicateSubStringRemoved
+	def RemoveDuplicateSubString(ptSubStr)
+		this.RemoveDuplicateSubStringCS(ptSubStr, 1)
+	end
+		def RemoveDuplicateSubStringQ(ptSubStr)
+			this.RemoveDuplicateSubString(ptSubStr)
+			return this
+		end
+	def DuplicateSubStringRemovedCS(ptSubStr, pxCaseSensitive)
+		oCopy = new stzStringDuplicates(@oString.Content())
+		oCopy.RemoveDuplicateSubStringCS(ptSubStr, pxCaseSensitive)
+		return oCopy.Content()
+	end
+	# Returns the text with the later occurrences of a substring removed, leaving the helper unchanged.
+	#
+	#   pcSubStr   the substring whose repeats are removed
+	#   returns    a text
+	#   note       "banana" with "an" gives "bana"; the occurrences are the non-overlapping ones,
+	#              so xaaaax with aa gives xaax and aaa with aa gives aaa; the case flag 0 of
+	#              DuplicateSubStringRemovedCS ignores case
+	#   see        RemoveDuplicateSubString
+	def DuplicateSubStringRemoved(ptSubStr)
+		return this.DuplicateSubStringRemovedCS(ptSubStr, 1)
+	end
+end

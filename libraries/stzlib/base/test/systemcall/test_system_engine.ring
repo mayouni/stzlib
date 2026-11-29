@@ -15,7 +15,7 @@ else
 ok
 
 # stzSystemCall uses stzString for parsing
-load "../../string/stzString.ring"
+load "../../string/stzString.haro"
 
 ? ""
 ? "=== stzSystemCall Engine Tests ==="

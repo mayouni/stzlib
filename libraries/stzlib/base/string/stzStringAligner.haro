@@ -1,0 +1,299 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZSTRINGALIGNER            #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String aligner -- alignment and padding     #
+#                  operations.                                 #
+#                  Wraps stzString via composition.            #
+#                  For aliases, use stzStringAlignerXT.        #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Aligns a text in a field of a given width: pads it on the left, on the right or on both sides with a chosen character.
+#
+# It is the alignment helper behind the padding methods of stzString. Build one with new
+# stzStringAligner("abc") over a text. Each in-place verb (AlignLeft, AlignRight, AlignCenter,
+# PadLeft, PadRight, PadBoth) changes the text it holds and has a passive twin that returns the
+# padded text (AlignedLeft, AlignedRight, AlignedCenter, PaddedLeft ...). Widths count characters,
+# not bytes, so Hebrew, Arabic and emoji align like any other text, and a width smaller than the
+# text changes nothing. Do not pass a stzString object you still need: the first in-place edit
+# empties it.
+#
+#   receiver   o1 = new stzStringAligner("abc")
+#   example    ? o1.AlignedLeft(6, ".")
+#              #--> abc...
+#              ? o1.AlignedRight(6, ".")
+#              #--> ...abc
+#              ? o1.AlignedCenter(7, "-")
+#              #--> --abc--
+#              o2 = new stzStringAligner("שלום")
+#              ? o2.AlignedLeft(6, "😀")
+#              #--> שלום😀😀
+#   see        stzString, stzStringTrimmer
+class stzStringAligner from stzObject
+
+	@oString
+
+	# Builds an aligner over a text or over a stzString object, to pad it on the left, on the right or on both sides.
+	#
+	#   pStrOrStzStrObj   a text, or a stzString object, to align
+	#   returns           nothing; the object is built
+	#   note              any other kind of value raises "Can't create stzStringAligner! Parameter
+	#                     must be a string or stzString object."
+	#   warning           Given a stzString object, the first in-place edit (AlignLeft, AlignRight,
+	#                     AlignCenter, PadLeft ...) leaves that stzString EMPTY: after
+	#                     oa.AlignRight(8, ".") on a stzString "hello", oa holds "...hello" and the
+	#                     stzString holds ""; the passive forms (AlignedLeft ...) do not do it. Pass
+	#                     the text, os.Content(), to be safe
+	#   see               AlignLeft, AlignedLeft
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringAligner! Parameter must be a string or stzString object.")
+		end
+	end
+	# Returns the text the aligner holds, after any edit made through it.
+	#
+	#   returns    a text
+	#   see        NumberOfChars
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting letters and not bytes.
+	#
+	#   returns    a number
+	#   note       "שלום" counts 4, and with two * on each side 8
+	#   see        Content
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text is empty.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfChars
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #======================================================#
+	 #   ALIGN LEFT                                         #
+	#======================================================#
+
+	# Pads the text on its right with a character up to a width, so the text sits at the left, in place.
+	#
+	#   n          the width wanted, in characters
+	#   pcChar     the padding character, or [ :Using, "*" ]
+	#   returns    nothing; use AlignLeftQ to chain
+	#   note       a width not larger than the text changes nothing; an empty padding character
+	#              changes nothing; a padding text of 2 characters is repeated once per missing
+	#              character, so "abc" to 6 with ".." gives 9 characters
+	#   see        AlignedLeft, AlignRight, PadRight
+	def AlignLeft(pxN, pxChar)
+		if IsList(pxChar) and StzIsTrue(IsOneOfTheseNamedParamsList(pxChar, [:using, :with, :char]))
+			pxChar = pxChar[2]
+		end
+		xH = @oString.Engine()
+		xR = StzEngineStringLjust(xH, pxN, pxChar)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def AlignLeftQ(pxN, pxChar)
+			this.AlignLeft(pxN, pxChar)
+			return this
+		end
+	# Returns the text padded on its right up to a width, leaving the aligner unchanged.
+	#
+	#   n          the width wanted, in characters
+	#   pcChar     the padding character, or [ :Using, "*" ]
+	#   returns    a text
+	#   note       "abc" to 6 with "." gives "abc..."; it works with Hebrew and emoji padding too
+	#   see        AlignLeft
+	def AlignedLeft(pxN, pxChar)
+		oCopy = new stzStringAligner(@oString.Content())
+		oCopy.AlignLeft(pxN, pxChar)
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   ALIGN RIGHT                                        #
+	#======================================================#
+
+	# Pads the text on its left with a character up to a width, so the text sits at the right, in place.
+	#
+	#   n          the width wanted, in characters
+	#   pcChar     the padding character, or [ :With, "*" ]
+	#   returns    nothing; use AlignRightQ to chain
+	#   note       a width not larger than the text changes nothing
+	#   see        AlignedRight, AlignLeft, PadLeft
+	def AlignRight(pxN, pxChar)
+		if IsList(pxChar) and StzIsTrue(IsOneOfTheseNamedParamsList(pxChar, [:using, :with, :char]))
+			pxChar = pxChar[2]
+		end
+		xH = @oString.Engine()
+		xR = StzEngineStringRjust(xH, pxN, pxChar)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def AlignRightQ(pxN, pxChar)
+			this.AlignRight(pxN, pxChar)
+			return this
+		end
+	# Returns the text padded on its left up to a width, leaving the aligner unchanged.
+	#
+	#   n          the width wanted, in characters
+	#   pcChar     the padding character, or [ :With, "*" ]
+	#   returns    a text
+	#   note       "abc" to 6 with "." gives "...abc"
+	#   see        AlignRight
+	def AlignedRight(pxN, pxChar)
+		oCopy = new stzStringAligner(@oString.Content())
+		oCopy.AlignRight(pxN, pxChar)
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   ALIGN CENTER                                       #
+	#======================================================#
+
+	# Pads the text on both sides up to a width, so the text sits in the middle, in place.
+	#
+	#   n          the width wanted, in characters
+	#   pcChar     the padding character, or [ :Char, "*" ]
+	#   returns    nothing; use AlignCenterQ to chain
+	#   note       when the padding is odd the extra character goes to the right: "abc" to 6 gives
+	#              ".abc.."
+	#   see        AlignedCenter, PadBoth
+	def AlignCenter(pxN, pxChar)
+		if IsList(pxChar) and StzIsTrue(IsOneOfTheseNamedParamsList(pxChar, [:using, :with, :char]))
+			pxChar = pxChar[2]
+		end
+		xH = @oString.Engine()
+		xR = StzEngineStringCenterPad(xH, pxN, pxChar)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def AlignCenterQ(pxN, pxChar)
+			this.AlignCenter(pxN, pxChar)
+			return this
+		end
+	# Returns the text padded on both sides up to a width, leaving the aligner unchanged.
+	#
+	#   n          the width wanted, in characters
+	#   pcChar     the padding character, or [ :Char, "*" ]
+	#   returns    a text
+	#   note       "abc" to 7 with "." gives "..abc.."
+	#   see        AlignCenter
+	def AlignedCenter(pxN, pxChar)
+		oCopy = new stzStringAligner(@oString.Content())
+		oCopy.AlignCenter(pxN, pxChar)
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   PAD LEFT / RIGHT                                   #
+	#======================================================#
+
+	# Pads the text on its left up to a width, in place, exactly as AlignRight does.
+	#
+	#   n          the width wanted, in characters
+	#   pcChar     the padding character
+	#   returns    nothing; use PadLeftQ to chain
+	#   note       "5" padded left to 3 with "0" gives "005"
+	#   see        AlignRight, PaddedLeft
+	def PadLeft(pxN, pxChar)
+		this.AlignRight(pxN, pxChar)
+	end
+		def PadLeftQ(pxN, pxChar)
+			this.PadLeft(pxN, pxChar)
+			return this
+		end
+	def PaddedLeft(pxN, pxChar)
+		return this.AlignedRight(pxN, pxChar)
+	end
+	# Pads the text on its right up to a width, in place, exactly as AlignLeft does.
+	#
+	#   n          the width wanted, in characters
+	#   pcChar     the padding character
+	#   returns    nothing; use PadRightQ to chain
+	#   see        AlignLeft, PaddedRight
+	def PadRight(pxN, pxChar)
+		this.AlignLeft(pxN, pxChar)
+	end
+		def PadRightQ(pxN, pxChar)
+			this.PadRight(pxN, pxChar)
+			return this
+		end
+	def PaddedRight(pxN, pxChar)
+		return this.AlignedLeft(pxN, pxChar)
+	end
+	  #======================================================#
+	 #   PAD BOTH SIDES                                     #
+	#======================================================#
+
+	# Pads the text on both sides up to a width, in place, exactly as AlignCenter does.
+	#
+	#   n          the width wanted, in characters
+	#   pcChar     the padding character
+	#   returns    nothing; use PadBothQ to chain
+	#   see        AlignCenter, PaddedBoth
+	def PadBoth(pxN, pxChar)
+		this.AlignCenter(pxN, pxChar)
+	end
+		def PadBothQ(pxN, pxChar)
+			this.PadBoth(pxN, pxChar)
+			return this
+		end
+	def PaddedBoth(pxN, pxChar)
+		return this.AlignedCenter(pxN, pxChar)
+	end
+	  #======================================================#
+	 #   ALIGNMENT CHECKING                                 #
+	#======================================================#
+
+	# TRUE if the text is padded on its right with the character up to the width, or is already that wide or wider.
+	#
+	#   n          the width
+	#   pcChar     the padding character expected
+	#   returns    TRUE or FALSE
+	#   note       it also answers TRUE for a text already n characters long, whichever side it was
+	#              padded: "abc..." is aligned left and right at width 6
+	#   see        IsAlignedRight, AlignLeft
+	def IsAlignedLeft(pxN, ptChar)
+		tStr = @oString.Content()
+		nLen = @oString.NumberOfChars()
+		if nLen >= pxN
+			return true
+		end
+		tPad = ""
+		for i = 1 to pxN - nLen
+			tPad += ptChar
+		end
+		return StzRight(tStr, pxN - nLen) = tPad
+	end
+	# TRUE if the text is padded on its left with the character up to the width, or is already that wide or wider.
+	#
+	#   n          the width
+	#   pcChar     the padding character expected
+	#   returns    TRUE or FALSE
+	#   note       it also answers TRUE for a text already n characters long, whichever side it was
+	#              padded
+	#   see        IsAlignedLeft, AlignRight
+	def IsAlignedRight(pxN, ptChar)
+		tStr = @oString.Content()
+		nLen = @oString.NumberOfChars()
+		if nLen >= pxN
+			return true
+		end
+		tPad = ""
+		for i = 1 to pxN - nLen
+			tPad += ptChar
+		end
+		return StzLeft(tStr, pxN - nLen) = tPad
+	end
+end

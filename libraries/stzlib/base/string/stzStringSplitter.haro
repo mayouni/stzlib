@@ -1,0 +1,726 @@
+#--------------------------------------------------------------#
+#         SOFTANZA LIBRARY (V0.9) - STZSTRINGSPLITTER          #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String splitter -- splitting operations     #
+#                  at positions, substrings, sections,         #
+#                  before/after/around.                        #
+#                  Wraps stzString via composition.            #
+#                  For aliases, use stzStringSplitterXT.       #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Cuts a text into pieces at fragments, positions or regex matches, with or without keeping the separators.
+#
+# It is the splitting helper of stzString, which builds one over itself for its Split family; build
+# one with new stzStringSplitter("text") when you only need to split. Split and SplitAt drop the
+# separators, SplitBefore and SplitAfter keep them on the piece next to them, so joining the pieces
+# gives the text back. A position names a character, not a byte, so Hebrew, Arabic and emoji text is
+# cut where you expect, and a position split drops the character at that position. The CS forms take
+# 0 to ignore case. Found today: SplitAtSubStrings cuts at a literal <<<SEP>>> in the text, and a splitter built
+# from a stzString object reads an empty text once that string is appended to.
+#
+#   receiver   o1 = new stzStringSplitter("a,b,,c")
+#   example    ? @@( o1.Split(",") )
+#              #--> [ "a", "b", "", "c" ]
+#              ? @@( o1.SplitAfter(",") )
+#              #--> [ "a,", "b,", ",", "c" ]
+#              o2 = new stzStringSplitter("שלום עולם, שלום")
+#              ? @@( o2.Split(" ") )
+#              #--> [ "שלום", "עולם,", "שלום" ]
+#              o3 = new stzStringSplitter("a😀b😀c")
+#              ? @@( o3.SplitAtPosition(2) )
+#              #--> [ "a", "b😀c" ]
+#   see        stzString, stzStringFinder, stzStringCounter
+class stzStringSplitter from stzObject
+
+	@oString
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a splitter over a text, given as a string or as a stzString object.
+	#
+	#   pStrOrStzStrObj   the text to split, or a stzString whose engine handle is shared
+	#   returns           nothing; the object is built
+	#   note              stzString builds one over itself for its Split family; build one yourself
+	#                     with new stzStringSplitter("text")
+	#   warning           a splitter built from a stzString object keeps the engine handle of that
+	#                     object: after the original is appended to the splitter reads an empty
+	#                     text, so build it after the edits
+	#   see               Content, Split
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringSplitter! Parameter must be a string or stzString object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the text being split.
+	#
+	#   returns    a text
+	#   see        NumberOfChars, IsEmpty
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, a Hebrew letter or an emoji counting as one.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text holds no character at all.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfChars
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #====================================#
+	 #     SPLIT -- MAIN ENTRY POINT      #
+	#====================================#
+
+	def SplitCS(pxSubStrOrPos, pxCaseSensitive)
+
+		if IsList(pxSubStrOrPos) and Len(pxSubStrOrPos) = 2 and IsString(pxSubStrOrPos[1])
+			tParamName = StzCaseFold(pxSubStrOrPos[1])
+
+			if tParamName = "with" or tParamName = "by" or tParamName = "using"
+				return this.SplitAtCS(pxSubStrOrPos[2], pxCaseSensitive)
+
+			elseif tParamName = "at"
+				return this.SplitAtCS(pxSubStrOrPos[2], pxCaseSensitive)
+
+			elseif tParamName = "atposition"
+				return this.SplitAtPosition(pxSubStrOrPos[2])
+
+			elseif tParamName = "atpositions"
+				return this.SplitAtPositions(pxSubStrOrPos[2])
+
+			elseif tParamName = "before"
+				return this.SplitBeforeCS(pxSubStrOrPos[2], pxCaseSensitive)
+
+			elseif tParamName = "after"
+				return this.SplitAfterCS(pxSubStrOrPos[2], pxCaseSensitive)
+
+			elseif tParamName = "around"
+				return this.SplitAroundCS(pxSubStrOrPos[2], pxCaseSensitive)
+
+			end
+		end
+
+		return this.SplitAtCS(pxSubStrOrPos, pxCaseSensitive)
+	end
+	def SplittedCS(pxSubStrOrPos, pxCaseSensitive)
+		return this.SplitCS(pxSubStrOrPos, pxCaseSensitive)
+	end
+	# Cuts the text at a fragment, at a position, at several of either, or as a named form such as [ :before, "," ].
+	#
+	#   pSubStrOrPos   a text, a position, a list of positions, a list of texts, or a pair [ :with
+	#                  or :by or :using or :at or :atposition or :atpositions or :before or :after,
+	#                  value ]
+	#   returns        a list of texts; the separators are dropped, and an empty text gives [ ]
+	#   note           Splitted is the same call; "a,b,,c" at "," gives a, b, an empty text and c;
+	#                  the flag form SplitCS with 0 ignores case; the position form drops the
+	#                  character at that position
+	#   warning        the pair form :around raises R14 because SplitAroundCS does not exist in this
+	#                  class
+	#   see            SplitAt, SplitBefore, SplitAfter
+	def Split(pxSubStrOrPos)
+		return this.SplitCS(pxSubStrOrPos, true)
+	end
+	def Splitted(pxSubStrOrPos)
+		return this.Split(pxSubStrOrPos)
+	end
+	  #================================#
+	 #     SPLIT AT -- DISPATCHER     #
+	#================================#
+
+	def SplitAtCS(pxSubStrOrPos, pxCaseSensitive)
+		if StzIsTrue(this.IsEmpty())
+			return []
+		end
+
+		if IsString(pxSubStrOrPos)
+			return this.SplitAtSubStringCS(pxSubStrOrPos, pxCaseSensitive)
+
+		elseif IsNumber(pxSubStrOrPos)
+			return this.SplitAtPosition(pxSubStrOrPos)
+
+		elseif IsList(pxSubStrOrPos) and StzIsTrue(IsListOfNumbers(pxSubStrOrPos))
+			return this.SplitAtPositions(pxSubStrOrPos)
+
+		elseif IsList(pxSubStrOrPos) and StzIsTrue(IsListOfStrings(pxSubStrOrPos))
+			return this.SplitAtSubStringsCS(pxSubStrOrPos, pxCaseSensitive)
+
+		else
+			StzRaise("Incorrect param type! pSubStrOrPos must be position(s) or string(s).")
+		end
+	end
+	# Cuts the text at a fragment, at a position, at a list of positions or at a list of fragments, dropping the separators.
+	#
+	#   pSubStrOrPos   a text, a number, a list of numbers or a list of texts
+	#   returns        a list of texts; an empty text gives [ ]
+	#   note           a,b,,c at the list [ ",", "b" ] gives a, then three empty texts, then c
+	#   warning        an empty list raises Incorrect param type
+	#   see            Split, SplitAtSubString, SplitAtPosition
+	def SplitAt(pxSubStrOrPos)
+		return this.SplitAtCS(pxSubStrOrPos, 1)
+	end
+	  #=================================#
+	 #     SPLIT AT SUBSTRING          #
+	#=================================#
+
+	def SplitAtSubStringCS(pxSubStr, pxCaseSensitive)
+		if StzIsTrue(CheckingParams())
+
+			if StzIsTrue(this.IsEmpty())
+				return []
+			end
+
+			if IsList(pxSubStr) and StzIsTrue(IsListOfStrings(pxSubStr))
+				return this.SplitAtSubStringsCS(pxSubStr, pxCaseSensitive)
+			end
+
+			if not IsString(pxSubStr)
+				StzRaise("Incorrect param type! pcSubStr must be a string.")
+			end
+
+		end
+
+		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+			pxCaseSensitive = pxCaseSensitive[2]
+		end
+
+		return @oString._SplitByStrCS(pxSubStr, pxCaseSensitive)
+	end
+	# Cuts the text at every occurrence of a fragment and drops the fragment.
+	#
+	#   pcSubStr   the fragment to cut at
+	#   returns    a list of texts, with an empty text between two neighbouring separators; the
+	#              whole text in a list when the fragment is absent
+	#   note       one--two--three at -- gives one, two, three; SplitAtSubStringCS with 0 ignores
+	#              case, so One AND two and Three at and gives three pieces
+	#   see        SplitAtSubStrings, SplitBeforeSubString, SplitAfterSubString
+	def SplitAtSubString(pxSubStr)
+		return this.SplitAtSubStringCS(pxSubStr, 1)
+	end
+	  #===================================#
+	 #     SPLIT AT MULTIPLE SUBSTRINGS  #
+	#===================================#
+
+	def SplitAtSubStringsCS(pxSubStrings, pxCaseSensitive)
+		if not IsList(pxSubStrings)
+			StzRaise("Incorrect param type! pacSubStrings must be a list.")
+		end
+
+		tResult = this.Content()
+		tSep = "<<<SEP>>>"
+
+		nLen = Len(pxSubStrings)
+		for i = 1 to nLen
+			tResult = @ReplaceCS(tResult, pxSubStrings[i], tSep, pxCaseSensitive)
+		end
+
+		return @SplitCS(tResult, tSep, 1)
+	end
+	# Cuts the text at every occurrence of any fragment of a list and drops them.
+	#
+	#   pacSubStrings   the list of fragments to cut at
+	#   returns         a list of texts
+	#   note            a,b;c at , and ; gives a, b, c
+	#   warning         a text that already contains the marker <<<SEP>>> is cut there too, because
+	#                   the method replaces each fragment by that marker and splits on it
+	#   see             SplitAtSubString, SplitAtPositions
+	def SplitAtSubStrings(pxSubStrings)
+		return this.SplitAtSubStringsCS(pxSubStrings, 1)
+	end
+	  #===============================#
+	 #     SPLIT AT POSITION         #
+	#===============================#
+
+	# Cuts the text in two around the character at a position, dropping that character.
+	#
+	#   n          the 1-based position of the character that is dropped
+	#   returns    a list of one or two texts; the whole text in a list when the position is 0 or
+	#              past the end
+	#   note       a,b,,c at 3 gives a, and ,,c; position 1 gives only the rest; Hebrew and emoji
+	#              text is cut by characters
+	#   see        SplitAtPositions, SplitBeforePosition, SplitAfterPosition
+	#@ aka  Split the string at the given position.
+	def SplitAtPosition(pxN)
+
+		if StzIsTrue(this.IsEmpty())
+			return []
+		end
+
+		if not IsNumber(pxN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+
+		if not ( pxN >= 1 and pxN <= this.NumberOfChars() )
+			return [ this.Content() ]
+		end
+
+		# Split at position n: [1..n-1] and [n+1..end]
+		# (position n itself is excluded -- it's the split point)
+		nSapLen = this.NumberOfChars()
+		vSapResult = []
+
+		if pxN > 1
+			vSapResult + @oString.Section(1, pxN - 1)
+		end
+		if pxN < nSapLen
+			vSapResult + @oString.Section(pxN + 1, nSapLen)
+		end
+
+		return vSapResult
+	end
+	  #=================================#
+	 #     SPLIT AT POSITIONS          #
+	#=================================#
+
+	# Cuts the text around several characters, dropping each of them.
+	#
+	#   _anPos_    the list of 1-based positions, in any order
+	#   returns    a list of texts
+	#   note       a,b,,c at 2 and 4 gives a, b and ,c
+	#   warning    an empty list raises Incorrect param type
+	#   see        SplitAtPosition, SplitBeforePositions
+	#@ aka  Split the string at the given positions.
+	def SplitAtPositions(pxPos)
+
+		if StzIsTrue(this.IsEmpty())
+			return []
+		end
+
+		if not ( IsList(pxPos) and StzIsTrue(IsListOfNumbers(pxPos)) )
+			StzRaise("Incorrect param type! anPos must be a list of numbers.")
+		end
+
+		# Split at multiple positions (each position is excluded)
+		viSapsorted = Sort(pxPos)
+		nSapLen = this.NumberOfChars()
+		vSapResult = []
+		nSapPrev = 1
+
+		nN_anSapsortedLen = Len(viSapsorted)
+		for iSap = 1 to nN_anSapsortedLen
+			nSapPos = viSapsorted[iSap]
+			if nSapPos >= nSapPrev and nSapPos <= nSapLen
+				if nSapPos > nSapPrev
+					vSapResult + @oString.Section(nSapPrev, nSapPos - 1)
+				end
+				nSapPrev = nSapPos + 1
+			end
+		end
+
+		if nSapPrev <= nSapLen
+			vSapResult + @oString.Section(nSapPrev, nSapLen)
+		end
+
+		return vSapResult
+	end
+	  #===============================#
+	 #     SPLIT BEFORE              #
+	#===============================#
+
+	def SplitBeforeCS(pxSubStrOrPos, pxCaseSensitive)
+
+		if IsNumber(pxSubStrOrPos)
+			return this.SplitBeforePosition(pxSubStrOrPos)
+		end
+
+		if IsString(pxSubStrOrPos)
+			return this.SplitBeforeSubStringCS(pxSubStrOrPos, pxCaseSensitive)
+		end
+
+		StzRaise("Incorrect param type!")
+	end
+	# Cuts the text in front of every occurrence of a fragment, or in front of a position, keeping the separators.
+	#
+	#   pSubStrOrPos   a text, or a position
+	#   returns        a list of texts that joins back to the original
+	#   note           a,b,,c before "," gives a, then ,b then , then ,c
+	#   warning        any other type raises Incorrect param type!
+	#   see            SplitAfter, SplitAt
+	def SplitBefore(pxSubStrOrPos)
+		return this.SplitBeforeCS(pxSubStrOrPos, 1)
+	end
+	# Cuts the text in two just in front of the character at a position.
+	#
+	#   n          the 1-based position of the first character of the second part
+	#   returns    a list of two texts; the whole text in a list when the position is 1 or below, or
+	#              past the end
+	#   note       a,b,,c before 3 gives a, and b,,c
+	#   warning    a text raises R41 Invalid numeric string
+	#   see        SplitAfterPosition, SplitBeforePositions
+	def SplitBeforePosition(pxN)
+		if StzIsTrue(this.IsEmpty())
+			return []
+		end
+
+		if pxN <= 1 or pxN > this.NumberOfChars()
+			return [ this.Content() ]
+		end
+
+		tPart1 = @oString.Section(1, pxN - 1)
+		tPart2 = @oString.Section(pxN, @oString.NumberOfChars())
+
+		return [ tPart1, tPart2 ]
+	end
+	def SplitBeforeSubStringCS(ptSubStr, pxCaseSensitive)
+		oFinder = new stzStringFinder(@oString)
+		viPos = oFinder.FindCS(ptSubStr, pxCaseSensitive)
+		if Len(viPos) = 0
+			return [ this.Content() ]
+		end
+		return this.SplitBeforePositions(viPos)
+	end
+	# Cuts the text in front of every occurrence of a fragment, keeping the fragments.
+	#
+	#   pcSubStr   the fragment to cut in front of
+	#   returns    a list of texts; the whole text in a list when the fragment is absent
+	#   note       a,b,,c before "," gives a, ,b, , and ,c; an emoji separator works
+	#   see        SplitAfterSubString, SplitBefore
+	def SplitBeforeSubString(ptSubStr)
+		return this.SplitBeforeSubStringCS(ptSubStr, 1)
+	end
+	# Cuts the text in front of each of several characters.
+	#
+	#   _anPos_    the list of 1-based positions, in any order
+	#   returns    a list of texts that joins back to the original
+	#   note       a,b,,c before 2 and 4 gives a, ,b and ,,c
+	#   see        SplitBeforePosition, SplitAfterPositions
+	def SplitBeforePositions(pxPos)
+		if StzIsTrue(this.IsEmpty())
+			return []
+		end
+
+		# Split before each position: segments end at pos-1, next starts at pos
+		viSbpSorted = Sort(pxPos)
+		nSbpLen = this.NumberOfChars()
+		vSbpResult = []
+		nSbpPrev = 1
+
+		nN_anSbpSortedLen = Len(viSbpSorted)
+		for iSbp = 1 to nN_anSbpSortedLen
+			nSbpPos = viSbpSorted[iSbp]
+			if nSbpPos > nSbpPrev and nSbpPos <= nSbpLen
+				vSbpResult + @oString.Section(nSbpPrev, nSbpPos - 1)
+				nSbpPrev = nSbpPos
+			end
+		end
+
+		if nSbpPrev <= nSbpLen
+			vSbpResult + @oString.Section(nSbpPrev, nSbpLen)
+		end
+
+		return vSbpResult
+	end
+	  #==============================#
+	 #     SPLIT AFTER              #
+	#==============================#
+
+	# Split the string after each occurrence of the separator (the
+	# separator stays with its part).
+	def SplitAfterCS(pxSubStrOrPos, pxCaseSensitive)
+
+		if IsNumber(pxSubStrOrPos)
+			return this.SplitAfterPosition(pxSubStrOrPos)
+		end
+
+		if IsString(pxSubStrOrPos)
+			return this.SplitAfterSubStringCS(pxSubStrOrPos, pxCaseSensitive)
+		end
+
+		StzRaise("Incorrect param type!")
+	end
+	# Cuts the text behind every occurrence of a fragment, or behind a position, keeping the separators.
+	#
+	#   pSubStrOrPos   a text, or a position
+	#   returns        a list of texts that joins back to the original
+	#   note           a,b,,c after "," gives a, then b, then , then c
+	#   warning        any other type raises Incorrect param type!
+	#   see            SplitBefore, SplitAt
+	def SplitAfter(pxSubStrOrPos)
+		return this.SplitAfterCS(pxSubStrOrPos, 1)
+	end
+	# Cuts the text in two just behind the character at a position.
+	#
+	#   n          the 1-based position of the last character of the first part
+	#   returns    a list of two texts; the whole text in a list when the position is 0 or below, or
+	#              at or past the last character
+	#   note       a,b,,c after 3 gives a,b and ,,c
+	#   see        SplitBeforePosition, SplitAfterPositions
+	def SplitAfterPosition(pxN)
+		if StzIsTrue(this.IsEmpty())
+			return []
+		end
+
+		if pxN < 1 or pxN >= this.NumberOfChars()
+			return [ this.Content() ]
+		end
+
+		tPart1 = @oString.Section(1, pxN)
+		tPart2 = @oString.Section(pxN + 1, @oString.NumberOfChars())
+
+		return [ tPart1, tPart2 ]
+	end
+	def SplitAfterSubStringCS(ptSubStr, pxCaseSensitive)
+		oFinder = new stzStringFinder(@oString)
+		viPos = oFinder.FindCS(ptSubStr, pxCaseSensitive)
+		if Len(viPos) = 0
+			return [ this.Content() ]
+		end
+
+		nLenSub = StzLen(ptSubStr)
+		viAfterPos = []
+		nAnPos1Len = Len(viPos)
+		for iLoopAnPos1 = 1 to nAnPos1Len
+			nPos = viPos[iLoopAnPos1]
+			viAfterPos + (nPos + nLenSub - 1)
+		end
+
+		return this.SplitAfterPositions(viAfterPos)
+	end
+	# Cuts the text behind every occurrence of a fragment, keeping the fragments.
+	#
+	#   pcSubStr   the fragment to cut behind
+	#   returns    a list of texts; the whole text in a list when the fragment is absent
+	#   note       a😀b😀c after the emoji gives a😀, b😀 and c
+	#   see        SplitBeforeSubString, SplitAfter
+	def SplitAfterSubString(ptSubStr)
+		return this.SplitAfterSubStringCS(ptSubStr, 1)
+	end
+	# Cuts the text behind each of several characters.
+	#
+	#   _anPos_    the list of 1-based positions, in any order
+	#   returns    a list of texts that joins back to the original
+	#   note       a,b,,c after 2 and 4 gives a,, b, and ,c
+	#   see        SplitAfterPosition, SplitBeforePositions
+	def SplitAfterPositions(pxPos)
+		if StzIsTrue(this.IsEmpty())
+			return []
+		end
+
+		# Split after each position: segments end at pos, next starts at pos+1
+		viSapSorted = Sort(pxPos)
+		nSapLen = this.NumberOfChars()
+		vSapResult = []
+		nSapPrev = 1
+
+		nN_anSapSortedLen = Len(viSapSorted)
+		for iSap = 1 to nN_anSapSortedLen
+			nSapPos = viSapSorted[iSap]
+			if nSapPos >= nSapPrev and nSapPos <= nSapLen
+				vSapResult + @oString.Section(nSapPrev, nSapPos)
+				nSapPrev = nSapPos + 1
+			end
+		end
+
+		if nSapPrev <= nSapLen
+			vSapResult + @oString.Section(nSapPrev, nSapLen)
+		end
+
+		return vSapResult
+	end
+	  #======================================================#
+	 #   PARTITION (split into [before, sep, after])         #
+	#======================================================#
+
+	def PartitionCS(pxSep, pxCaseSensitive)
+		xPartP = this._PartitionPieces(pxSep, pxCaseSensitive, 0)
+		if xPartP[1] = 0
+			return [ this.Content(), "", "" ]
+		end
+		return [ xPartP[2], xPartP[3], xPartP[4] ]
+	end
+	# Cuts the text into the part before the first occurrence of a separator, the separator and the part after.
+	#
+	#   pcSep      the separator, matched as a literal text; an empty separator never matches
+	#   returns    a list of three texts that joins back to the original; the whole text, an empty
+	#              text and an empty text when the separator is absent
+	#   note       key=value=more at = gives key, = and value=more; with the separator at the very
+	#              start or end, the part on that side is an empty text; the separator is matched
+	#              by characters, so Hebrew, accented and emoji separators cut where they should
+	#   see        RPartition, PartitionAfter, PartitionCS
+	def Partition(pxSep)
+		nPartCase = 1
+		return this.PartitionCS(pxSep, nPartCase)
+	end
+	def PartitionAfterCS(pxSep, pxCaseSensitive)
+		xPartAfterP = this._PartitionPieces(pxSep, pxCaseSensitive, 0)
+		if xPartAfterP[1] = 0
+			return [ this.Content(), "" ]
+		end
+		return [ xPartAfterP[2] + xPartAfterP[3], xPartAfterP[4] ]
+	end
+	# Cuts the text in two just behind the first occurrence of a separator, which stays on the first part.
+	#
+	#   pcSep      the separator, matched as a literal text; an empty separator never matches
+	#   returns    a list of two texts that joins back to the original; the whole text and an empty
+	#              text when the separator is absent
+	#   note       key=value=more at = gives key= and value=more; the second part is an empty text
+	#              when the separator ends the text
+	#   see        Partition, RPartitionAfter, PartitionAfterCS
+	def PartitionAfter(pxSep)
+		nPartAfterCase = 1
+		return this.PartitionAfterCS(pxSep, nPartAfterCase)
+	end
+	def RPartitionCS(pxSep, pxCaseSensitive)
+		xRPartP = this._PartitionPieces(pxSep, pxCaseSensitive, 1)
+		if xRPartP[1] = 0
+			return [ "", "", this.Content() ]
+		end
+		return [ xRPartP[2], xRPartP[3], xRPartP[4] ]
+	end
+	# Cuts the text into the part before the last occurrence of a separator, the separator and the part after.
+	#
+	#   pcSep      the separator, matched as a literal text; an empty separator never matches
+	#   returns    a list of three texts that joins back to the original; an empty text, an empty
+	#              text and the whole text when the separator is absent
+	#   note       key=value=more at = gives key=value, = and more; aaa at aa cuts at the last
+	#              occurrence, which starts at the second a, giving a, aa and an empty text
+	#   see        Partition, RPartitionAfter, RPartitionCS
+	def RPartition(pxSep)
+		nRPartCase = 1
+		return this.RPartitionCS(pxSep, nRPartCase)
+	end
+	def RPartitionAfterCS(pxSep, pxCaseSensitive)
+		xRPartAfterP = this._PartitionPieces(pxSep, pxCaseSensitive, 1)
+		if xRPartAfterP[1] = 0
+			return [ "", this.Content() ]
+		end
+		return [ xRPartAfterP[2] + xRPartAfterP[3], xRPartAfterP[4] ]
+	end
+	# Cuts the text in two just behind the last occurrence of a separator, which stays on the first part.
+	#
+	#   pcSep      the separator, matched as a literal text; an empty separator never matches
+	#   returns    a list of two texts that joins back to the original; an empty text and the whole
+	#              text when the separator is absent
+	#   note       key=value=more at = gives key=value= and more
+	#   see        RPartition, PartitionAfter, RPartitionAfterCS
+	def RPartitionAfter(pxSep)
+		nRPartAfterCase = 1
+		return this.RPartitionAfterCS(pxSep, nRPartAfterCase)
+	end
+	# Finds the first or the last occurrence of a separator and returns the three pieces around it.
+	#
+	#   pcSep            the separator; anything but a text raises
+	#   pCaseSensitive   1 to match the case, 0 to ignore it
+	#   nLast            0 for the first occurrence, 1 for the last
+	#   returns          [ 1, before, separator, after ] when found, [ 0, "", "", "" ] when absent,
+	#                    when the text is empty or when the separator is empty; the separator is the
+	#                    text's own spelling of it
+	#   note             the engine's partition entries return ONE piece per call (not a buffer of
+	#                    pieces), so the cut is rebuilt from the piece before and the piece after
+	def _PartitionPieces(pxSep, pxCaseSensitive, pxLast)
+		if not IsString(pxSep)
+			StzRaise("Incorrect param type! The separator must be a string.")
+			return [ 0, "", "", "" ]
+		end
+
+		bPpCase = @CaseSensitive(pxCaseSensitive)
+		xPpH = @oString.Engine()
+		nPpSize = StzEngineStringSize(xPpH)
+		if nPpSize = 0 or ring_len(pxSep) = 0
+			return [ 0, "", "", "" ]
+		end
+
+		tPpBefore = ""
+		tPpAfter = ""
+
+		if pxLast = 0
+			# The piece before is the whole text when the separator is absent
+			xPpB = StzEngineStringPartitionCS(xPpH, pxSep, bPpCase)
+			tPpBefore = StzEngineStringData(xPpB)
+			StzEngineStringFree(xPpB)
+			if ring_len(tPpBefore) >= nPpSize
+				return [ 0, "", "", "" ]
+			end
+			xPpA = StzEngineStringPartitionAfterCS(xPpH, pxSep, bPpCase)
+			tPpAfter = StzEngineStringData(xPpA)
+			StzEngineStringFree(xPpA)
+		else
+			# The piece after is the whole text when the separator is absent
+			xPpA = StzEngineStringRpartitionAfterCS(xPpH, pxSep, bPpCase)
+			tPpAfter = StzEngineStringData(xPpA)
+			StzEngineStringFree(xPpA)
+			if ring_len(tPpAfter) >= nPpSize
+				return [ 0, "", "", "" ]
+			end
+			xPpB = StzEngineStringRpartitionCS(xPpH, pxSep, bPpCase)
+			tPpBefore = StzEngineStringData(xPpB)
+			StzEngineStringFree(xPpB)
+		end
+
+		tPpSep = pxSep
+		if bPpCase = false
+			# The engine cut on byte offsets it found on codepoint boundaries, so a byte slice is safe here
+			tPpSep = SubStr(@oString.Content(), ring_len(tPpBefore) + 1, ring_len(pxSep))
+		end
+
+		return [ 1, tPpBefore, tPpSep, tPpAfter ]
+	end
+	  #==============================#
+	 #     REGEX SPLIT              #
+	#==============================#
+
+	# Cuts the text at every match of a regular expression and drops the matches.
+	#
+	#   pcPattern   the regular expression
+	#   returns     a list of texts; the whole text in a list when nothing matches, and [ "" ] for
+	#               an empty text
+	#   note        SplitRegex is the same call; ,+ on a,b,,c gives a, b, c because the match takes
+	#               both commas at once; [, ]+ on שלום עולם, שלום gives three words
+	#   see         Split, SplitAtSubString
+	#@ aka  Split the string on the matches of the given regex pattern.
+	def SplitByRegex(ptPattern)
+		xH = @oString.Engine()
+		nSbrCount = StzEngineStringRegexSplitCount(xH, ptPattern, 0)
+		if nSbrCount <= 0
+			return [ @oString.Content() ]
+		end
+		vtSbrResult = []
+		for iSbr = 1 to nSbrCount
+			vtSbrResult + StzEngineStringRegexSplitGet(xH, ptPattern, 0, iSbr)
+		end
+		return vtSbrResult
+	end
+		def SplitRegex(ptPattern)
+			return this.SplitByRegex(ptPattern)
+		end
+	def SplitByRegexCS(ptPattern, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		nFlags = 0
+		if bCase = false
+			nFlags = 1
+		end
+		xH = @oString.Engine()
+		nSbrcsCount = StzEngineStringRegexSplitCount(xH, ptPattern, nFlags)
+		if nSbrcsCount <= 0
+			return [ @oString.Content() ]
+		end
+		vtSbrcsResult = []
+		for iSbrcs = 1 to nSbrcsCount
+			vtSbrcsResult + StzEngineStringRegexSplitGet(xH, ptPattern, nFlags, iSbrcs)
+		end
+		return vtSbrcsResult
+	end
+		def SplitRegexCS(ptPattern, pxCaseSensitive)
+			return this.SplitByRegexCS(ptPattern, pxCaseSensitive)
+		end
+end

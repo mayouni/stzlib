@@ -16,9 +16,9 @@ else
 ok
 
 # Load string dependencies
-load "../string/stzString.ring"
-load "../string/stzStringFinder.ring"
-load "../string/stzStringReplacer.ring"
+load "../string/stzString.haro"
+load "../string/stzStringFinder.haro"
+load "../string/stzStringReplacer.haro"
 
 # Load stzUrl
 load "stzUrl.ring"

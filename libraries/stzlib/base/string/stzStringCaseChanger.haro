@@ -1,0 +1,321 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZSTRINGCASECHANGER        #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String case changer -- case                 #
+#                  transformations (upper, lower, toggle).     #
+#                  Wraps stzString via composition.            #
+#                  For aliases, use stzStringCaseChangerXT     #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Changes the case of a text: capitals, small letters, first letter only, each word, or swapped, with Unicode rules.
+#
+# It is the case helper behind the case methods of stzString. Build one with new
+# stzStringCaseChanger("text"). Each in-place verb (Uppercase, Lowercase, Capitalize,
+# CapitalizeEachWord, ToggleCase, DecapitalizeFirst, SetCase) changes the text it holds and has a
+# passive twin that returns the changed text (Uppercased, Lowercased, Capitalized,
+# EachWordCapitalized, CaseToggled, FirstDecapitalized). Accents follow the letter, the German ß
+# uppercases to SS, and scripts without case (Hebrew, Arabic, emoji) are left alone. Do not pass a
+# stzString object you still need: the first in-place edit empties it. IsCapitalized only checks the
+# first character.
+#
+#   receiver   o1 = new stzStringCaseChanger("ça va ÉTÉ")
+#   example    ? o1.Uppercased()
+#              #--> ÇA VA ÉTÉ
+#              ? o1.Capitalized()
+#              #--> Ça va été
+#              ? o1.EachWordCapitalized()
+#              #--> Ça Va Été
+#              ? o1.CaseToggled()
+#              #--> ÇA VA été
+#              o2 = new stzStringCaseChanger("שלום")
+#              ? o2.Uppercased()
+#              #--> שלום
+#   see        stzString, stzStringAligner
+class stzStringCaseChanger from stzObject
+
+	@oString
+
+	# Builds a case changer over a text or over a stzString object.
+	#
+	#   pStrOrStzStrObj   a text, or a stzString object, whose letters change case
+	#   returns           nothing; the object is built
+	#   note              any other kind of value raises "Can't create stzStringCaseChanger!
+	#                     Parameter must be a string or stzString object."
+	#   warning           Given a stzString object, the first in-place edit (Uppercase, Lowercase,
+	#                     Capitalize, CapitalizeEachWord, ToggleCase, DecapitalizeFirst, SetCase)
+	#                     leaves that stzString EMPTY while the changer holds the result; the
+	#                     passive forms (Uppercased ...) do not. Pass the text, os.Content(), to be
+	#                     safe
+	#   see               Uppercased, Uppercase
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringCaseChanger! Parameter must be a string or stzString object.")
+		end
+	end
+	# Returns the text the changer holds, after any in-place change made through it.
+	#
+	#   returns    a text
+	#   see        Uppercased
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting letters and not bytes.
+	#
+	#   returns    a number
+	#   see        Content
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text is empty.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfChars
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #======================================================#
+	 #   UPPERCASE                                          #
+	#======================================================#
+
+	# Changes every letter of the text to capitals, in place, with Unicode rules.
+	#
+	#   returns    nothing; use UppercaseQ to chain
+	#   note       the German ß becomes SS, so the text can grow; scripts without case, such as
+	#              Hebrew, Arabic and emoji, are left as they are
+	#   see        Uppercased, Lowercase
+	def Uppercase
+		@oString.Update(StzUpper(@oString.Content()))
+	end
+		def UppercaseQ
+			this.Uppercase()
+			return this
+		end
+	# Returns the text with every letter in capitals, leaving the changer unchanged.
+	#
+	#   returns    a text
+	#   note       "ça va été" gives "ÇA VA ÉTÉ"
+	#   see        Uppercase
+	def Uppercased
+		return StzUpper(@oString.Content())
+	end
+	  #======================================================#
+	 #   LOWERCASE                                          #
+	#======================================================#
+
+	# Changes every letter of the text to small letters, in place, with Unicode rules.
+	#
+	#   returns    nothing; use LowercaseQ to chain
+	#   see        Lowercased, Uppercase
+	def Lowercase
+		@oString.Update(StzLower(@oString.Content()))
+	end
+		def LowercaseQ
+			this.Lowercase()
+			return this
+		end
+	# Returns the text with every letter in small letters, leaving the changer unchanged.
+	#
+	#   returns    a text
+	#   note       "ÉCOLE" gives "école"
+	#   see        Lowercase
+	def Lowercased
+		return StzLower(@oString.Content())
+	end
+	  #======================================================#
+	 #   CAPITALIZE                                         #
+	#======================================================#
+
+	# Changes the text so that its first letter is a capital and all the others small, in place.
+	#
+	#   returns    nothing; use CapitalizeQ to chain
+	#   note       the rest of the text is lowered: "hello World" becomes "Hello world"
+	#   see        Capitalized, CapitalizeEachWord
+	def Capitalize
+		tStr = @oString.Content()
+		if StzLen(tStr) > 0
+			# Engine-backed: first char uppercase, rest lowercase
+			tFirst = StzUpper(StzLeft(tStr, 1))
+			if StzLen(tStr) > 1
+				xH = StzEngineString(tStr)
+				xRest = StzEngineStringSlice(xH, 2, StzLen(tStr) - 1)
+				tRest = StzLower(StzEngineStringData(xRest))
+				StzEngineStringFree(xRest)
+				StzEngineStringFree(xH)
+				@oString.Update(tFirst + tRest)
+			else
+				@oString.Update(tFirst)
+			end
+		end
+	end
+		def CapitalizeQ
+			this.Capitalize()
+			return this
+		end
+	# Returns the text with its first letter capitalised and the others lowered, leaving the changer unchanged.
+	#
+	#   returns    a text
+	#   see        Capitalize
+	def Capitalized
+		oCopy = new stzStringCaseChanger(@oString.Content())
+		oCopy.Capitalize()
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   CAPITALIZE EACH WORD                               #
+	#======================================================#
+
+	# Changes the text so that each word begins with a capital, in place, with Unicode title case.
+	#
+	#   returns    nothing; use CapitalizeEachWordQ to chain
+	#   note       "ça va été" becomes "Ça Va Été"
+	#   see        EachWordCapitalized, Capitalize
+	def CapitalizeEachWord
+		# Engine-backed: use StzTitle for Unicode-aware title case
+		@oString.Update(StzTitle(@oString.Content()))
+	end
+		def CapitalizeEachWordQ
+			this.CapitalizeEachWord()
+			return this
+		end
+	# Returns the text with each word beginning with a capital, leaving the changer unchanged.
+	#
+	#   returns    a text
+	#   see        CapitalizeEachWord
+	def EachWordCapitalized
+		oCopy = new stzStringCaseChanger(@oString.Content())
+		oCopy.CapitalizeEachWord()
+		return oCopy.Content()
+	end
+	  #======================================================#
+	 #   CASE CHECKING                                      #
+	#======================================================#
+
+	# TRUE if the text has letters and all of them are capitals.
+	#
+	#   returns    TRUE or FALSE
+	#   note       text without letters, such as "123" or Hebrew, answers FALSE; digits and spaces
+	#              are ignored
+	#   see        IsLowercase, IsCapitalized
+	def IsUppercase
+		return StzIsUpper(@oString.Content())
+	end
+	# TRUE if the text has letters and all of them are small.
+	#
+	#   returns    TRUE or FALSE
+	#   note       "abc 123" is lowercase; text without cased letters answers FALSE
+	#   see        IsUppercase
+	def IsLowercase
+		return StzIsLower(@oString.Content())
+	end
+	# TRUE if the first character of the text is its own capital form, which is all it looks at.
+	#
+	#   returns    TRUE or FALSE
+	#   note       use it for "begins with a capital letter or an uncased character", not for "is in
+	#              capitalised form"
+	#   warning    Looks only at the first character, so it answers TRUE for "ABC", for "123", for a
+	#              Hebrew text and for "😀 abc", where nothing is capitalised; "abc" is FALSE and an
+	#              empty text is FALSE
+	#   see        Capitalize, IsUppercase
+	def IsCapitalized
+		tStr = @oString.Content()
+		if StzLen(tStr) = 0
+			return false
+		end
+		tFirst = StzLeft(tStr, 1)
+		return tFirst = StzUpper(tFirst)
+	end
+	  #======================================================#
+	 #   TOGGLE CASE                                        #
+	#======================================================#
+
+	# Swaps the case of every letter, capitals to small and small to capitals, in place.
+	#
+	#   returns    nothing; use ToggleCaseQ to chain
+	#   note       "Abc Def" becomes "aBC dEF"; ß becomes SS
+	#   see        CaseToggled
+	def ToggleCase
+		xH = StzEngineString(@oString.Content())
+		xR = StzEngineStringSwapCase(xH)
+		@oString.Update(StzEngineStringData(xR))
+		StzEngineStringFree(xR)
+		StzEngineStringFree(xH)
+	end
+		def ToggleCaseQ
+			this.ToggleCase()
+			return this
+		end
+	# Returns the text with the case of every letter swapped, leaving the changer unchanged.
+	#
+	#   returns    a text
+	#   see        ToggleCase
+	def CaseToggled
+		xH = StzEngineString(@oString.Content())
+		xR = StzEngineStringSwapCase(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		StzEngineStringFree(xH)
+		return xC
+	end
+	  #======================================================#
+	 #   FORCE CASE                                         #
+	#======================================================#
+
+	# Forces the text into one case, :Upper, :Lower or :Capitalized, in place.
+	#
+	#   pcCase     :Upper or :Uppercase, :Lower or :Lowercase, :Capitalized or :Capital
+	#   returns    nothing; use SetCaseQ to chain
+	#   note       any other value is ignored without a message and the text stays as it was
+	#   see        Uppercase, Lowercase, Capitalize
+	def SetCase(ptCase)
+		if ptCase = :upper or ptCase = :uppercase
+			this.Uppercase()
+		elseif ptCase = :lower or ptCase = :lowercase
+			this.Lowercase()
+		elseif ptCase = :capitalized or ptCase = :capital
+			this.Capitalize()
+		end
+	end
+		def SetCaseQ(ptCase)
+			this.SetCase(ptCase)
+			return this
+		end
+	  #======================================================#
+	 #   DECAPITALIZE FIRST                                 #
+	#======================================================#
+
+	# Changes the first letter of the text to a small letter and leaves the rest, in place.
+	#
+	#   returns    nothing; use DecapitalizeFirstQ to chain
+	#   note       "Mixed" becomes "mixed"; a text already starting small is unchanged
+	#   see        FirstDecapitalized, Capitalize
+	def DecapitalizeFirst
+		xH = @oString.Engine()
+		xR = StzEngineStringDecapitalizeFirst(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def DecapitalizeFirstQ
+			this.DecapitalizeFirst()
+			return this
+		end
+	# Returns the text with its first letter in small form, leaving the changer unchanged.
+	#
+	#   returns    a text
+	#   see        DecapitalizeFirst
+	def FirstDecapitalized
+		oCopy = new stzStringCaseChanger(@oString.Content())
+		oCopy.DecapitalizeFirst()
+		return oCopy.Content()
+	end
+end

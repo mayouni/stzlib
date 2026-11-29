@@ -44,6 +44,18 @@ func StzIsNullValue(pxValue)
 	return false
 end
 
+# A flag a caller may give as true / false or as 1 / 0. Global, so Type() is the built-in even when
+# the caller sits in a class with a Type() method.
+func StzIsFlag(pxValue)
+	if Type(pxValue) = "BOOLEAN"
+		return true
+	end
+	if IsNumber(pxValue)
+		return pxValue = 0 or pxValue = 1
+	end
+	return false
+end
+
 
 func StzStringQ(pxStr)
 	return new stzString(pxStr)
@@ -361,7 +373,7 @@ end
 		return StzIsNullString(pxStr)
 	end
 	func ANullString(ptStr)
-		return StzIsNullString(tStr)
+		return StzIsNullString(ptStr)
 	end
 	func IsAnEmptyString(pxStr)
 		return StzIsNullString(pxStr)
@@ -373,7 +385,7 @@ end
 		return StzIsNullString(pxStr)
 	end
 	func @ANullString(ptStr)
-		return StzIsNullString(tStr)
+		return StzIsNullString(ptStr)
 	end
 	func @IsAnEmptyString(pxStr)
 		return StzIsNullString(pxStr)
@@ -391,7 +403,7 @@ end
 		return StzIsNonNullString(pxStr)
 	end
 	func ANonNullString(ptStr)
-		return StzIsNonNullString(tStr)
+		return StzIsNonNullString(ptStr)
 	end
 	func IsANonEmptyString(pxStr)
 		return StzIsNonNullString(pxStr)
@@ -403,7 +415,7 @@ end
 		return StzIsNonNullString(pxStr)
 	end
 	func @ANonNullString(ptStr)
-		return StzIsNonNullString(tStr)
+		return StzIsNonNullString(ptStr)
 	end
 	func @IsANonEmptyString(pxStr)
 		return StzIsNonNullString(pxStr)

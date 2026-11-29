@@ -1,0 +1,358 @@
+#--------------------------------------------------------------#
+#         SOFTANZA LIBRARY (V0.9) - STZSTRINGCODE              #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String code -- Wraps stzString via          #
+#                  composition. Detecting and working with     #
+#                  code snippets in strings (Ring code,        #
+#                  functions, classes).                        #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Inspects a text holding Ring source: spots functions and classes, lists their names, counts lines of code, and can run it.
+#
+# Build one with new stzStringCode(cSource). The inspection works line by line on the text and never
+# changes it: FunctionNames, ClassNames, NumberOfFunctions, NumberOfClasses, ContainsFunctions,
+# ContainsClasses, LinesOfCode, IsComment and IsBlankLine. IsRingCode is a guess by keyword
+# substring and gives false positives on prose. Execute and ExecuteAndReturn run the text with eval:
+# only give them code you trust, and note that a variable assigned by Execute stays inside the call.
+#
+#   receiver   o1 = new stzStringCode("func Add(a, b)" + char(10) + " return a + b" + char(10) + "#
+#              note" + char(10) + "class Pt")
+#   example    ? @@( o1.FunctionNames() )
+#              #--> [ "Add" ]
+#              ? @@( o1.ClassNames() )
+#              #--> [ "Pt" ]
+#              ? o1.LinesOfCode()
+#              #--> 3
+#              ? o1.ContainsComments()
+#              #--> 1
+#              o2 = new stzStringCode("(2 + 3) * 4")
+#              ? o2.ExecuteAndReturn()
+#              #--> 20
+#   see        stzString, stzStringFinder
+class stzStringCode from stzObject
+
+	@oString
+
+	# Builds a code helper over a text or over a stzString object holding Ring source.
+	#
+	#   pStrOrStzStrObj   a text, or a stzString object, holding the code
+	#   returns           nothing; the object is built
+	#   note              the methods read the text and never change it, so a stzString passed in is
+	#                     safe
+	#   warning           any other kind of value raises "Can't create stzStringCode! Parameter must
+	#                     be a string or stzString object."
+	#   see               IsRingCode, FunctionNames
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringCode! Parameter must be a string or stzString object.")
+		end
+	end
+	# Returns the text the helper holds.
+	#
+	#   returns    a text
+	#   see        NumberOfChars
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting letters and not bytes.
+	#
+	#   returns    a number
+	#   see        Content
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text is empty.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfChars
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #===============================#
+	 #     RING CODE DETECTION       #
+	#===============================#
+
+	# TRUE if the text contains a Ring keyword such as func, class, if, for, return or new, in any case.
+	#
+	#   returns    TRUE or FALSE
+	#   note       do not use it to tell prose from code
+	#   warning    A guess by substring, not a parse: ordinary words that contain a keyword answer
+	#              TRUE, such as "a gift" (if), "Brendan" (end) and "Seeing it" (see); "good
+	#              morning" and the Hebrew "שלום עולם" answer FALSE
+	#   see        IsRingFunction, IsRingClass
+	def IsRingCode
+		tContent = StzCaseFold(@oString.Content())
+		vtKeywords = [
+			"func", "class", "def", "if", "but", "else", "ok",
+			"for", "next", "while", "end", "switch", "off",
+			"return", "load", "see", "give", "new", "try",
+			"catch", "done"
+		]
+
+		nLen = Len(vtKeywords)
+		for i = 1 to nLen
+			oFinder = new stzStringFinder(tContent)
+			if StzIsTrue(oFinder.Contains(vtKeywords[i]))
+				return 1
+			end
+		end
+		return 0
+	end
+	# TRUE if the text, ignoring leading spaces, begins with "func " in any case.
+	#
+	#   returns    TRUE or FALSE
+	#   note       "funcs are fun" is FALSE
+	#   see        IsRingClass, FunctionNames
+	def IsRingFunction
+		tTrimmed = Trim(@oString.Content())
+		return StzLeft(StzCaseFold(tTrimmed), 5) = "func "
+	end
+	# TRUE if the text, ignoring leading spaces, begins with "class " in any case.
+	#
+	#   returns    TRUE or FALSE
+	#   see        IsRingFunction, ClassNames
+	def IsRingClass
+		tTrimmed = Trim(@oString.Content())
+		return StzLeft(StzCaseFold(tTrimmed), 6) = "class "
+	end
+	  #===============================#
+	 #     CODE EXECUTION            #
+	#===============================#
+
+	# Refuses: running a text as code is what Haro does not do.
+	#
+	#   returns    nothing; it raises
+	#   note       an expression is computed by ExecuteAndReturn, and an action is written as a
+	#              function and called
+	#   see        ExecuteAndReturn
+	def Execute
+		StzRaise("Can't execute the text! Haro runs no text as code: compute an expression with ExecuteAndReturn(), or write the action as a function.")
+	end
+	# Computes the text as an expression and returns its value, running nothing.
+	#
+	#   returns    the value of the expression
+	#   note       "(2 + 3) * 4" answers 20; the expression is read by StzExprValue -- literals,
+	#              arithmetic, comparisons, and/or/not and the pure functions abs, sqrt, min, max,
+	#              len, round, floor, ceil, lower, upper
+	#   warning    any other name is refused by name
+	#   see        Execute, StzExprValue
+	def ExecuteAndReturn
+		return StzExprValue(@oString.Content())
+	end
+	  #===============================#
+	 #     CODE STRUCTURE            #
+	#===============================#
+
+	# TRUE if the text has a "func " anywhere, in any case.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfFunctions, FunctionNames
+	def ContainsFunctions
+		oFinder = new stzStringFinder(StzCaseFold(@oString.Content()))
+		return oFinder.Contains("func ")
+	end
+	# TRUE if the text has a "class " anywhere, in any case.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfClasses, ClassNames
+	def ContainsClasses
+		oFinder = new stzStringFinder(StzCaseFold(@oString.Content()))
+		return oFinder.Contains("class ")
+	end
+	# Returns how many lines of the text begin with "func ".
+	#
+	#   returns    a number
+	#   note       a line is counted after its leading spaces are removed
+	#   see        FunctionNames
+	def NumberOfFunctions
+		tContent = StzCaseFold(@oString.Content())
+		vtLines = ring_split(tContent, Char(10))
+		nCount = 0
+		nLen = Len(vtLines)
+
+		for i = 1 to nLen
+			tLine = Trim(vtLines[i])
+			if StzLeft(tLine, 5) = "func "
+				nCount++
+			end
+		end
+
+		return nCount
+	end
+	# Returns how many lines of the text begin with "class ".
+	#
+	#   returns    a number
+	#   see        ClassNames
+	def NumberOfClasses
+		tContent = StzCaseFold(@oString.Content())
+		vtLines = ring_split(tContent, Char(10))
+		nCount = 0
+		nLen = Len(vtLines)
+
+		for i = 1 to nLen
+			tLine = Trim(vtLines[i])
+			if StzLeft(tLine, 6) = "class "
+				nCount++
+			end
+		end
+
+		return nCount
+	end
+	# Returns the names of the functions declared in the text, in order, the first word after "func " up to a space or an opening bracket.
+	#
+	#   returns    a list of texts
+	#   note       keeps the case of the source: "func Add(a, b)" gives Add
+	#   see        NumberOfFunctions, ClassNames
+	def FunctionNames
+		tContent = @oString.Content()
+		vtLines = ring_split(tContent, Char(10))
+		vtNames = []
+		nLen = Len(vtLines)
+
+		for i = 1 to nLen
+			tLine = Trim(vtLines[i])
+			tLineLow = StzCaseFold(tLine)
+			if StzLeft(tLineLow, 5) = "func "
+				oLine = new stzString(tLine)
+				tRest = oLine.Section(6, StzLen(tLine))
+				tRest = Trim(tRest)
+				# Extract the function name (first word)
+				tName = ""
+				oRest = new stzString(tRest)
+				vtRestChars = oRest.Chars()
+				nRestLen = Len(vtRestChars)
+				for j = 1 to nRestLen
+					xC = vtRestChars[j]
+					if xC = " " or xC = "(" or xC = Char(10)
+						exit
+					end
+					tName += xC
+				end
+				if StzLen(tName) > 0
+					vtNames + tName
+				end
+			end
+		end
+
+		return vtNames
+	end
+	# Returns the names of the classes declared in the text, in order, the first word after "class ".
+	#
+	#   returns    a list of texts
+	#   note       "Class Foo from Bar" gives Foo
+	#   see        NumberOfClasses, FunctionNames
+	def ClassNames
+		tContent = @oString.Content()
+		vtLines = ring_split(tContent, Char(10))
+		vtNames = []
+		nLen = Len(vtLines)
+
+		for i = 1 to nLen
+			tLine = Trim(vtLines[i])
+			tLineLow = StzCaseFold(tLine)
+			if StzLeft(tLineLow, 6) = "class "
+				oLine = new stzString(tLine)
+				tRest = oLine.Section(7, StzLen(tLine))
+				tRest = Trim(tRest)
+				# Extract the class name (first word)
+				tName = ""
+				oRest = new stzString(tRest)
+				vtRestChars = oRest.Chars()
+				nRestLen = Len(vtRestChars)
+				for j = 1 to nRestLen
+					xC = vtRestChars[j]
+					if xC = " " or xC = Char(10)
+						exit
+					end
+					tName += xC
+				end
+				if StzLen(tName) > 0
+					vtNames + tName
+				end
+			end
+		end
+
+		return vtNames
+	end
+	  #===============================#
+	 #     LINE ANALYSIS             #
+	#===============================#
+
+	# TRUE if the text, ignoring leading spaces, starts with # or //.
+	#
+	#   returns    TRUE or FALSE
+	#   note       meant for a single line; on a longer text it only looks at the start
+	#   see        ContainsComments, IsBlankLine
+	def IsComment
+		tTrimmed = Trim(@oString.Content())
+		if StzLeft(tTrimmed, 1) = "#"
+			return true
+		end
+		if StzLeft(tTrimmed, 2) = "//"
+			return true
+		end
+		return false
+	end
+	# TRUE if the text holds nothing but spaces.
+	#
+	#   returns    TRUE or FALSE
+	#   see        IsComment
+	def IsBlankLine
+		tTrimmed = Trim(@oString.Content())
+		return StzLen(tTrimmed) = 0
+	end
+	# TRUE if the text has a # or a // anywhere, comment or not.
+	#
+	#   returns    TRUE or FALSE
+	#   note       a # inside a quoted text counts too
+	#   see        IsComment, LinesOfCode
+	def ContainsComments
+		oFinder = new stzStringFinder(@oString)
+		if StzIsTrue(oFinder.Contains("#"))
+			return true
+		end
+		if StzIsTrue(oFinder.Contains("//"))
+			return true
+		end
+		return false
+	end
+	# Returns how many lines are neither blank nor comments.
+	#
+	#   returns    a number
+	#   note       the lines are those of the text; a line with code and a trailing comment counts
+	#   see        ContainsComments
+	def LinesOfCode
+		tContent = @oString.Content()
+		vtLines = ring_split(tContent, Char(10))
+		nCount = 0
+		nLen = Len(vtLines)
+
+		for i = 1 to nLen
+			tLine = Trim(vtLines[i])
+			# Skip blank lines
+			if StzLen(tLine) = 0
+				loop
+			end
+			# Skip comment lines
+			if StzLeft(tLine, 1) = "#"
+				loop
+			end
+			if StzLeft(tLine, 2) = "//"
+				loop
+			end
+			nCount++
+		end
+
+		return nCount
+	end
+end

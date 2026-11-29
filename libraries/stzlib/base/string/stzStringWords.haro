@@ -1,0 +1,551 @@
+#--------------------------------------------------------------#
+#         SOFTANZA LIBRARY (V0.9) - STZSTRINGWORDS             #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String words -- Wraps stzString via         #
+#                  composition. Word extraction, counting,     #
+#                  unique words, word-level ops.               #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Treats a text as a list of words: lists, counts and ranks them, finds the longest, and replaces or removes a word.
+#
+# Build one with new stzStringWords("text"). Words, NumberOfWords, NthWord, NFirstWords, NLastWords
+# and the length and frequency readers cut words by Unicode word rules, so punctuation is dropped,
+# "well-known" is two words and an emoji is none; UniqueWords and WordAtPosition cut at spaces only
+# and keep punctuation, so the two families can disagree on the same text. WordFrequencies and
+# MostFrequentWord fold case. ReplaceWord and RemoveWord change the text held, but rebuild it from
+# the words, which drops all punctuation and extra spaces: use stzString.ReplaceCS when the text
+# must stay as it is. Do not pass a stzString object you still need.
+#
+#   receiver   o1 = new stzStringWords("The quick brown fox, the lazy dog. THE end")
+#   example    ? @@( o1.Words() )
+#              #--> [ "The", "quick", "brown", "fox", "the", "lazy", "dog", "THE", "end" ]
+#              ? o1.NumberOfWords()
+#              #--> 9
+#              ? @@( o1.WordFrequencies()[1] )
+#              #--> [ "The", 3 ]
+#              ? o1.LongestWord()
+#              #--> quick
+#              ? o1.ContainsWord("fox")
+#              #--> 1
+#   see        stzString, stzWordStream, stzStringGetter
+class stzStringWords from stzObject
+
+	@oString
+
+	# Builds a words helper over a text or over a stzString object, to list, count, rank and replace its words.
+	#
+	#   pStrOrStzStrObj   a text, or a stzString object, whose words are read
+	#   returns           nothing; the object is built
+	#   note              any other kind of value raises "Can't create stzStringWords! Parameter
+	#                     must be a string or stzString object."
+	#   warning           Given a stzString object, the first in-place edit (ReplaceWord,
+	#                     RemoveWord) leaves that stzString EMPTY while the helper holds the result;
+	#                     the readers do not. Pass the text, os.Content(), to be safe
+	#   see               Words, NumberOfWords
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringWords! Parameter must be a string or stzString object.")
+		end
+	end
+	# Returns the text the helper holds, after any ReplaceWord or RemoveWord.
+	#
+	#   returns    a text
+	#   see        Words
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting letters and not bytes.
+	#
+	#   returns    a number
+	#   see        NumberOfWords
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text is empty.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfChars
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #===============================#
+	 #     WORDS                     #
+	#===============================#
+
+	# Returns the words of the text in order, split by Unicode word rules, so punctuation is left out.
+	#
+	#   returns    a list of texts; [ ] for an empty text
+	#   note       "fox," gives fox; "well-known" gives well and known; an emoji is not a word;
+	#              Hebrew and Arabic words come whole; WordsQ answers a stzList
+	#   see        NumberOfWords, UniqueWords
+	def Words
+		xH = @oString.Engine()
+		xR = StzEngineStringWordsSplit(xH)
+		tJoined = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return _SplitNullDelimited(tJoined)
+	end
+		def WordsQ
+			return new stzList(this.Words())
+		end
+	  #===============================#
+	 #     NUMBER OF WORDS           #
+	#===============================#
+
+	# Returns how many words the text holds, by the same rules as Words.
+	#
+	#   returns    a number
+	#   note       CountWords and HowManyWords are the same method
+	#   see        Words
+	def NumberOfWords
+		return StzEngineStringCountWords(@oString.Engine())
+	end
+		def CountWords
+			return this.NumberOfWords()
+		end
+		def HowManyWords
+			return this.NumberOfWords()
+		end
+	  #===============================#
+	 #     NTH WORD                  #
+	#===============================#
+
+	# Returns the word at a position in the list of words, counted from 1.
+	#
+	#   _n_        the word number, from 1
+	#   returns    a text
+	#   note       Word is the same method
+	#   warning    position 0 or past the last word answers an empty text and raises nothing
+	#   see        FirstWord, LastWord, WordAtPosition
+	def NthWord(pxN)
+		xH = @oString.Engine()
+		xR = StzEngineStringNthWord(xH, pxN)
+		if not StzIsNullValue(xR)
+			xC = StzEngineStringData(xR)
+			StzEngineStringFree(xR)
+			return xC
+		end
+		StzRaise("Index out of range!")
+	end
+		def Word(pxN)
+			return this.NthWord(pxN)
+		end
+	# Returns the first word of the text.
+	#
+	#   returns    a text; "" for an empty text
+	#   see        LastWord, NthWord
+	def FirstWord
+		return this.NthWord(1)
+	end
+	# Returns the last word of the text.
+	#
+	#   returns    a text; "" for an empty text
+	#   see        FirstWord
+	def LastWord
+		return this.NthWord(this.NumberOfWords())
+	end
+	  #===============================#
+	 #     FIRST/LAST N WORDS       #
+	#===============================#
+
+	# Returns the first n words as a list.
+	#
+	#   _n_        how many words to take
+	#   returns    a list of texts; all the words when n is larger
+	#   note       n of 0 gives [ ]
+	#   see        NLastWords, Words
+	def NFirstWords(pxN)
+		vtWords = this.Words()
+		nTotal = Len(vtWords)
+		if pxN > nTotal
+			pxN = nTotal
+		end
+
+		vtResult = []
+		for i = 1 to pxN
+			vtResult + vtWords[i]
+		end
+		return vtResult
+	end
+	# Returns the last n words as a list, in text order.
+	#
+	#   _n_        how many words to take
+	#   returns    a list of texts; all the words when n is larger
+	#   note       n of 0 gives [ ]
+	#   see        NFirstWords
+	def NLastWords(pxN)
+		vtWords = this.Words()
+		nTotal = Len(vtWords)
+		if pxN > nTotal
+			pxN = nTotal
+		end
+
+		vtResult = []
+		nStart = nTotal - pxN + 1
+		for i = nStart to nTotal
+			vtResult + vtWords[i]
+		end
+		return vtResult
+	end
+	  #===============================#
+	 #     WORD AT POSITION          #
+	#===============================#
+
+	# Returns the word that contains a character position, or an empty text if that position is a space.
+	#
+	#   _n_        the character position, from 1
+	#   returns    a text
+	#   note       words here are cut at white space only, so it answers "fox," with its comma where
+	#              Words gives fox; a position outside the text raises "Position out of range!"
+	#   see        NthWord
+	def WordAtPosition(pxN)
+		vtChars = @oString.Chars()
+		nLen = Len(vtChars)
+
+		if pxN < 1 or pxN > nLen
+			StzRaise("Position out of range!")
+		end
+
+		nWordIndex = 0
+		bInWord = false
+		tWord = ""
+
+		for i = 1 to nLen
+			xC = vtChars[i]
+			bIsSpace = (xC = " " or xC = StzChar(9) or xC = StzChar(10) or xC = StzChar(13))
+
+			if not bIsSpace
+				if not bInWord
+					nWordIndex++
+					bInWord = true
+					tWord = ""
+				end
+				tWord += xC
+			else
+				if bInWord
+					bInWord = false
+				end
+			end
+
+			if i = pxN
+				if bIsSpace
+					return ""
+				else
+					# Finish reading the rest of this word
+					for j = i + 1 to nLen
+						tNext = vtChars[j]
+						if tNext = " " or tNext = StzChar(9) or tNext = StzChar(10) or tNext = StzChar(13)
+							exit
+						end
+						tWord += tNext
+					end
+					return tWord
+				end
+			end
+		end
+
+		return ""
+	end
+	  #===============================#
+	 #     UNIQUE WORDS              #
+	#===============================#
+
+	def UniqueWordsCS(pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		xR = StzEngineStringUniqueWordsCS(xH, bCase)
+		tResult = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+
+		if tResult = ""
+			return []
+		end
+
+		return ring_split(tResult, " ")
+	end
+	# Returns the different words once each, in order of first appearance, comparing case-sensitively.
+	#
+	#   returns    a list of texts
+	#   note       it cuts at spaces only, unlike Words: "fox," stays with its comma and an emoji
+	#              counts as a word; UniqueWordsCS(0) folds case; WordsU is the same method
+	#   see        UniqueWordsCS, Words
+	def UniqueWords
+		return this.UniqueWordsCS(1)
+	end
+		def WordsU
+			return this.UniqueWords()
+		end
+	  #===============================#
+	 #     LONGEST / SHORTEST WORD   #
+	#===============================#
+
+	# Returns the longest word by characters; the first one when several tie.
+	#
+	#   returns    a text; "" for an empty text
+	#   see        ShortestWord
+	def LongestWord
+		vtWords = this.Words()
+		nTotal = Len(vtWords)
+		if nTotal = 0
+			return ""
+		end
+
+		tLongest = vtWords[1]
+		for i = 2 to nTotal
+			if StzLen(vtWords[i]) > StzLen(tLongest)
+				tLongest = vtWords[i]
+			end
+		end
+		return tLongest
+	end
+	# Returns the shortest word by characters; the first one when several tie.
+	#
+	#   returns    a text; "" for an empty text
+	#   see        LongestWord
+	def ShortestWord
+		vtWords = this.Words()
+		nTotal = Len(vtWords)
+		if nTotal = 0
+			return ""
+		end
+
+		tShortest = vtWords[1]
+		for i = 2 to nTotal
+			if StzLen(vtWords[i]) < StzLen(tShortest)
+				tShortest = vtWords[i]
+			end
+		end
+		return tShortest
+	end
+	# Returns the mean number of characters per word.
+	#
+	#   returns    a number; 0 for an empty text
+	#   note       "שלום עולם שלום ب ب" gives 2.8
+	#   see        LongestWord
+	def AverageWordLength
+		vtWords = this.Words()
+		nTotal = Len(vtWords)
+		if nTotal = 0
+			return 0
+		end
+
+		nSum = 0
+		for i = 1 to nTotal
+			nSum += StzLen(vtWords[i])
+		end
+		return StzQuotient(nSum, nTotal)
+	end
+	  #===============================#
+	 #     WORD FREQUENCIES          #
+	#===============================#
+
+	# Returns each different word with how many times it occurs, ignoring case, as [ word, count ] pairs.
+	#
+	#   returns    a list of pairs, in order of first appearance
+	#   note       the case is folded: The, the and THE count as one word, written as it first
+	#              appeared
+	#   see        MostFrequentWord, UniqueWords
+	def WordFrequencies
+		vtWords = this.Words()
+		nTotal = Len(vtWords)
+		vtUnique = []
+		viCounts = []
+
+		for i = 1 to nTotal
+			tLow = StzCaseFold(vtWords[i])
+			bFound = false
+			nULen = Len(vtUnique)
+			for j = 1 to nULen
+				if StzCaseFold(vtUnique[j]) = tLow
+					viCounts[j] = viCounts[j] + 1
+					bFound = true
+					exit
+				end
+			end
+			if not bFound
+				vtUnique + vtWords[i]
+				viCounts + 1
+			end
+		end
+
+		vResult = []
+		nULen = Len(vtUnique)
+		for i = 1 to nULen
+			vResult + [vtUnique[i], viCounts[i]]
+		end
+		return vResult
+	end
+	# Returns the word that occurs most often, ignoring case; the first one when several tie.
+	#
+	#   returns    a text; "" for an empty text
+	#   see        WordFrequencies
+	def MostFrequentWord
+		xFreqs = this.WordFrequencies()
+		nFLen = Len(xFreqs)
+		if nFLen = 0
+			return ""
+		end
+
+		tBest = xFreqs[1][1]
+		nBest = xFreqs[1][2]
+		for i = 2 to nFLen
+			if xFreqs[i][2] > nBest
+				nBest = xFreqs[i][2]
+				tBest = xFreqs[i][1]
+			end
+		end
+		return tBest
+	end
+	  #===============================#
+	 #     WORD EXISTS               #
+	#===============================#
+
+	def ContainsWordCS(ptWord, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		vtWords = this.Words()
+		nLen = Len(vtWords)
+
+		for i = 1 to nLen
+			if bCase
+				if vtWords[i] = ptWord
+					return true
+				end
+			else
+				if StzCaseFold(vtWords[i]) = StzCaseFold(ptWord)
+					return true
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if the text has the given word as a whole word, case-sensitively.
+	#
+	#   pcWord     the word to look for
+	#   returns    TRUE or FALSE
+	#   note       ContainsWordCS(w, 0) ignores case; "qui" in "quick" is FALSE and "fox," with its
+	#              comma is FALSE
+	#   see        ContainsWordCS
+	def ContainsWord(ptWord)
+		return this.ContainsWordCS(ptWord, 1)
+	end
+	  #===============================#
+	 #     REPLACE WORD              #
+	#===============================#
+
+	def ReplaceWordCS(ptOldWord, ptNewWord, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		vtWords = this.Words()
+		nLen = Len(vtWords)
+		vtResult = []
+
+		for i = 1 to nLen
+			if bCase
+				if vtWords[i] = ptOldWord
+					vtResult + ptNewWord
+				else
+					vtResult + vtWords[i]
+				end
+			else
+				if StzCaseFold(vtWords[i]) = StzCaseFold(ptOldWord)
+					vtResult + ptNewWord
+				else
+					vtResult + vtWords[i]
+				end
+			end
+		end
+
+		tResult = ""
+		nResLen = Len(vtResult)
+		for i = 1 to nResLen
+			if i > 1
+				tResult += " "
+			end
+			tResult += vtResult[i]
+		end
+
+		@oString.Update(tResult)
+	end
+		def ReplaceWordCSQ(ptOldWord, ptNewWord, pxCaseSensitive)
+			this.ReplaceWordCS(ptOldWord, ptNewWord, pxCaseSensitive)
+			return this
+		end
+	# Replaces every occurrence of a word by another, case-sensitively, in place.
+	#
+	#   pcOldWord   the word to replace
+	#   pcNewWord   the word to put
+	#   returns     nothing; use ReplaceWordQ to chain
+	#   note        ReplaceWordCS(old, new, 0) ignores case
+	#   warning     The text is rebuilt from its words, so all punctuation is lost and the spaces
+	#               are reset to single ones, even when nothing is replaced: ReplaceWord("zzz", "x")
+	#               on "Hello, world! It is 5.5 o clock." leaves "Hello world It is 5.5 o clock"
+	#   see         RemoveWord, ReplaceWordCS
+	def ReplaceWord(ptOldWord, ptNewWord)
+		this.ReplaceWordCS(ptOldWord, ptNewWord, 1)
+	end
+		def ReplaceWordQ(ptOldWord, ptNewWord)
+			this.ReplaceWord(ptOldWord, ptNewWord)
+			return this
+		end
+	  #===============================#
+	 #     REMOVE WORD               #
+	#===============================#
+
+	def RemoveWordCS(ptWord, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		vtWords = this.Words()
+		nLen = Len(vtWords)
+		vtResult = []
+
+		for i = 1 to nLen
+			if bCase
+				if vtWords[i] != ptWord
+					vtResult + vtWords[i]
+				end
+			else
+				if StzCaseFold(vtWords[i]) != StzCaseFold(ptWord)
+					vtResult + vtWords[i]
+				end
+			end
+		end
+
+		tResult = ""
+		nResLen = Len(vtResult)
+		for i = 1 to nResLen
+			if i > 1
+				tResult += " "
+			end
+			tResult += vtResult[i]
+		end
+
+		@oString.Update(tResult)
+	end
+		def RemoveWordCSQ(ptWord, pxCaseSensitive)
+			this.RemoveWordCS(ptWord, pxCaseSensitive)
+			return this
+		end
+	# Removes every occurrence of a word, case-sensitively, in place.
+	#
+	#   pcWord     the word to remove
+	#   returns    nothing; use RemoveWordQ to chain
+	#   note       RemoveWordCS(word, 0) ignores case
+	#   warning    The text is rebuilt from its words, so all punctuation is lost and the spaces are
+	#              reset to single ones, even when nothing is removed
+	#   see        ReplaceWord, RemoveWordCS
+	def RemoveWord(ptWord)
+		this.RemoveWordCS(ptWord, 1)
+	end
+		def RemoveWordQ(ptWord)
+			this.RemoveWord(ptWord)
+			return this
+		end
+end

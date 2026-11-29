@@ -1,0 +1,360 @@
+#--------------------------------------------------------------#
+#           SOFTANZA LIBRARY (V0.9) - STZSTRINGIO              #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String IO -- Wraps stzString via            #
+#                  composition. Import/export, file reading/   #
+#                  writing, URL operations.                    #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Moves a text in and out: saves it to a file, loads it from one, and renders it as a JSON, CSV, XML or HTML value.
+#
+# Build one with new stzStringIO("text"). ToFile (also SaveTo, ExportTo), AppendToFile and
+# PrependToFile write the text held; FromFile (also LoadFrom) replaces it with a file's content,
+# read as UTF-8, and raises when the file is missing. ToJSON, ToCSV, ToXML and ToHTML only return a
+# rendering. IsFilePath, IsURL, IsEmail and IsBase64 are quick shape tests, not validations.
+# FromClipboard refuses by name, because the engine carries no clipboard access. Use an invented
+# path of your own when you try the file methods.
+#
+#   receiver   o1 = new stzStringIO("say " + char(34) + "hi" + char(34) + ", שלום")
+#   example    ? o1.ToJSON()
+#              #--> "say \"hi\", שלום"
+#              ? o1.ToCSV()
+#              #--> "say ""hi"", שלום"
+#              ? o1.ToXML()
+#              #--> say &quot;hi&quot;, שלום
+#              ? o1.IsURL()
+#              #--> 0
+#   see        stzString, stzFile, stzStringCode
+class stzStringIO from stzObject
+
+	@oString
+
+	# Builds an input-output helper over a text or over a stzString object, to save it, load it or convert it to another format.
+	#
+	#   pStrOrStzStrObj   a text, or a stzString object, to write out or to fill from a file
+	#   returns           nothing; the object is built
+	#   warning           any other kind of value raises "Can't create stzStringIO! Parameter must
+	#                     be a string or stzString object."; Given a stzString object, FromFile and
+	#                     LoadFrom leave that stzString EMPTY while the helper holds the file
+	#                     content; the writing methods do not touch it. Pass the text, os.Content(),
+	#                     to be safe
+	#   see               ToFile, FromFile
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringIO! Parameter must be a string or stzString object.")
+		end
+	end
+	# Returns the text the helper holds, after a FromFile if one was made.
+	#
+	#   returns    a text
+	#   see        FromFile
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting letters and not bytes.
+	#
+	#   returns    a number
+	#   see        Content
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text is empty.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfChars
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #===============================#
+	 #     FILE OPERATIONS           #
+	#===============================#
+
+	# Replaces the text held by the whole content of a file.
+	#
+	#   pcFilePath   the path of the file to read
+	#   returns      nothing; use FromFileQ to chain
+	#   note         LoadFrom is the same method; the file is read as UTF-8 bytes, so Hebrew and
+	#                emoji come back intact
+	#   warning      a file that does not exist raises "File not found!" and the text is kept
+	#   see          ToFile, FileExists
+	def FromFile(ptFilePath)
+		if not FExists(ptFilePath)
+			StzRaise("File not found! " + ptFilePath)
+		end
+
+		tContent = Read(ptFilePath)
+		@oString.Update(tContent)
+	end
+		def FromFileQ(ptFilePath)
+			this.FromFile(ptFilePath)
+			return this
+		end
+		# Replaces the text held by the whole content of a file, exactly as FromFile does.
+		#
+		#   pcFilePath   the path of the file to read
+		#   returns      nothing
+		#   see          FromFile
+		def LoadFrom(ptFilePath)
+			this.FromFile(ptFilePath)
+		end
+	# Writes the text held to a file, replacing what the file held.
+	#
+	#   pcFilePath   the path of the file to write
+	#   returns      nothing
+	#   note         SaveTo and ExportTo are the same method; a path in a folder that does not exist
+	#                is not created and is not run here
+	#   see          AppendToFile, FromFile
+	def ToFile(ptFilePath)
+		Write(ptFilePath, @oString.Content())
+	end
+		# Writes the text held to a file, replacing what the file held, exactly as ToFile does.
+		#
+		#   pcFilePath   the path of the file to write
+		#   returns      nothing
+		#   see          ToFile
+		def SaveTo(ptFilePath)
+			this.ToFile(ptFilePath)
+		end
+		# Writes the text held to a file, replacing what the file held, exactly as ToFile does.
+		#
+		#   pcFilePath   the path of the file to write
+		#   returns      nothing
+		#   see          ToFile
+		def ExportTo(ptFilePath)
+			this.ToFile(ptFilePath)
+		end
+	# Adds the text held at the end of a file, creating the file when it does not exist.
+	#
+	#   pcFilePath   the path of the file to extend
+	#   returns      nothing
+	#   note         the file is read whole and rewritten, so it is not for large files
+	#   see          PrependToFile, ToFile
+	def AppendToFile(ptFilePath)
+		tExisting = ""
+		if FExists(ptFilePath)
+			tExisting = Read(ptFilePath)
+		end
+		Write(ptFilePath, tExisting + @oString.Content())
+	end
+	# Adds the text held at the start of a file, creating the file when it does not exist.
+	#
+	#   pcFilePath   the path of the file to extend
+	#   returns      nothing
+	#   note         the file is read whole and rewritten
+	#   see          AppendToFile
+	def PrependToFile(ptFilePath)
+		tExisting = ""
+		if FExists(ptFilePath)
+			tExisting = Read(ptFilePath)
+		end
+		Write(ptFilePath, @oString.Content() + tExisting)
+	end
+	# TRUE if a file exists at the given path.
+	#
+	#   pcFilePath   the path to test
+	#   returns      TRUE or FALSE
+	#   note         it tests a path, not the text held
+	#   see          FromFile
+	def FileExists(ptFilePath)
+		return FExists(ptFilePath)
+	end
+	# TRUE if the text looks like a file path: it contains a slash or backslash and also a dot.
+	#
+	#   returns    TRUE or FALSE
+	#   note       it never looks at the disk
+	#   warning    A shape test only: "http://x.org/a.b" and the number "1.5/2" answer TRUE, and a
+	#              path without a dot, "dir/file", answers FALSE
+	#   see        IsURL, FileExists
+	def IsFilePath
+		tContent = @oString.Content()
+		nLen = StzLen(tContent)
+		if nLen = 0
+			return false
+		end
+
+		vtChars = @oString.Chars()
+		bHasSep = false
+		bHasDot = false
+
+		for i = 1 to nLen
+			xC = vtChars[i]
+			if xC = "\" or xC = "/"
+				bHasSep = true
+			end
+			if xC = "."
+				bHasDot = true
+			end
+		end
+
+		if bHasSep and bHasDot
+			return true
+		else
+			return false
+		end
+	end
+	  #===============================#
+	 #     URL DETECTION             #
+	#===============================#
+
+	# TRUE if the text begins with http://, https:// or ftp://, in any case.
+	#
+	#   returns    TRUE or FALSE
+	#   note       "www.example.org" is FALSE: the scheme is required
+	#   see        IsFilePath, IsEmail
+	def IsURL
+		tContent = StzCaseFold(@oString.Content())
+		if StzLeft(tContent, 7) = "http://" or
+		   StzLeft(tContent, 8) = "https://" or
+		   StzLeft(tContent, 6) = "ftp://"
+			return true
+		else
+			return false
+		end
+	end
+	# TRUE if the text contains both an @ and a dot, anywhere.
+	#
+	#   returns    TRUE or FALSE
+	#   note       the Hebrew "שלום@דוא.com" answers TRUE
+	#   warning    A loose check: "@." and "x.y@z" answer TRUE, and "a@b" answers FALSE; it does not
+	#              validate an address
+	#   see        IsURL
+	def IsEmail
+		oFinder = new stzStringFinder(@oString)
+		if StzIsTrue(oFinder.Contains("@")) and StzIsTrue(oFinder.Contains("."))
+			return true
+		else
+			return false
+		end
+	end
+	  #===============================#
+	 #     FORMAT CONVERSION         #
+	#===============================#
+
+	# Returns the text as a JSON string literal: in double quotes, with quote, backslash, newline, return and tab escaped.
+	#
+	#   returns    a text starting and ending with a double quote
+	#   note       Hebrew, Arabic and emoji are kept as they are, not written as \u escapes
+	#   see        ToCSV, ToXML
+	def ToJSON
+		vtChars = @oString.Chars()
+		nLen = Len(vtChars)
+		tResult = '"'
+		for i = 1 to nLen
+			xC = vtChars[i]
+			if xC = '"'
+				tResult += '\"'
+			elseif xC = "\"
+				tResult += "\\"
+			elseif xC = StzChar(10)
+				tResult += "\n"
+			elseif xC = StzChar(13)
+				tResult += "\r"
+			elseif xC = StzChar(9)
+				tResult += "\t"
+			else
+				tResult += xC
+			end
+		end
+		tResult += '"'
+		return tResult
+	end
+	# Returns the text as one CSV field: in double quotes, with quotes doubled, when it holds a comma, a quote or a newline; unchanged otherwise.
+	#
+	#   returns    a text
+	#   note       a comma, a quote or a newline triggers the quoting; plain text stays as it is
+	#   see        ToJSON
+	def ToCSV
+		tContent = @oString.Content()
+		oFinder = new stzStringFinder(tContent)
+		if StzIsTrue(oFinder.Contains(",")) or StzIsTrue(oFinder.Contains('"')) or oFinder.Contains(Char(10))
+			tContent = @ReplaceCS(tContent, '"', '""', 1)
+			return '"' + tContent + '"'
+		else
+			return tContent
+		end
+	end
+	# Returns the text with the five XML special characters replaced by their entities: & < > " and the apostrophe.
+	#
+	#   returns    a text
+	#   note       it makes content safe to place inside an XML element, not a whole document
+	#   see        ToHTML
+	def ToXML
+		vtChars = @oString.Chars()
+		nLen = Len(vtChars)
+		tResult = ""
+
+		for i = 1 to nLen
+			xC = vtChars[i]
+			if xC = "&"
+				tResult += "&amp;"
+			elseif xC = "<"
+				tResult += "&lt;"
+			elseif xC = ">"
+				tResult += "&gt;"
+			elseif xC = '"'
+				tResult += "&quot;"
+			elseif xC = "'"
+				tResult += "&apos;"
+			else
+				tResult += xC
+			end
+		end
+
+		return tResult
+	end
+	# Returns the text made safe for HTML and wrapped in a span element.
+	#
+	#   returns    a text such as "<span>a&amp;b</span>"
+	#   see        ToXML
+	def ToHTML
+		return "<span>" + this.ToXML() + "</span>"
+	end
+	# Refuses to read the clipboard, because the engine has no clipboard access to read it with.
+	#
+	#   returns    nothing: it always raises the named error "stzStringIO.FromClipboard is
+	#              refused: the engine has no clipboard access (owner: engine)"
+	#   note       the text held is kept, and nothing is read; the call is the place where the
+	#              engine's clipboard bridge plugs in once one exists
+	#   warning    it raises for every input, so a caller that needs the clipboard reads it
+	#              outside the library and passes the text to the constructor
+	#   see        FromFile
+	def FromClipboard
+		StzRaise("stzStringIO.FromClipboard is refused: the engine has no clipboard access (owner: engine)")
+	end
+	# TRUE if the text is not empty and made only of letters, digits, +, / and =.
+	#
+	#   returns    TRUE or FALSE
+	#   note       it checks neither the length nor the padding
+	#   warning    A character test only: "abc" and "====" answer TRUE although neither is valid
+	#              base64, and a text with a space or a Hebrew letter answers FALSE
+	#   see        ToJSON
+	def IsBase64
+		vtChars = @oString.Chars()
+		nLen = Len(vtChars)
+		if nLen = 0
+			return false
+		end
+
+		for i = 1 to nLen
+			xC = vtChars[i]
+			if StzIsTrue(IsAlpha(xC)) or StzIsTrue(IsDigit(xC)) or
+			   xC = "+" or xC = "/" or xC = "="
+				# valid base64 character
+			else
+				return false
+			end
+		end
+
+		return true
+	end
+end

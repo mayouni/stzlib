@@ -1,0 +1,995 @@
+#--------------------------------------------------------------#
+#         SOFTANZA LIBRARY (V0.9) - STZSTRINGCHECKER           #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String checker -- type checking, content    #
+#                  validation, palindrome, anagram, and        #
+#                  structural checks.                          #
+#                  Wraps stzString via composition.            #
+#                  For aliases, use stzStringCheckerXT.        #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Answers yes/no questions about a text: palindrome, anagram, number form, case, composition, marks and regex match.
+#
+# It is the question-answering helper behind many Is... methods of stzString, which builds one over
+# itself and passes the call on; reach for it directly when you only want the checks and not the
+# whole string API. A question answers 1 or 0 and never changes the text. Every question counts
+# characters, not bytes, so a Hebrew or Arabic word and an emoji are one character each. The number
+# checks that expect a prefix (0b, 0o, 0x, U+) answer 0 without it. The case-flag forms (CS) take 1
+# to compare with case and 0 to ignore it. HasLeadingChars, HasTrailingChars and
+# HasLeadingAndTrailingChars tell whether the text starts, ends or both with a repeated character
+# (two equal characters in a row, letter case counted).
+#
+#   receiver   o1 = new stzStringChecker("level")
+#   example    ? o1.IsPalindrome()
+#              #--> 1
+#              ? o1.IsMadeOf([ "lev", "el" ])
+#              #--> 1
+#              o2 = new stzStringChecker("שלום")
+#              ? o2.IsReversedCopyOf("םולש")
+#              #--> 1
+#              o3 = new stzStringChecker("a😀b")
+#              ? o3.NumberOfChars()
+#              #--> 3
+#   see        stzString, stzStringRemover, stzStringReplacer
+class stzStringChecker from stzObject
+
+	@oString
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a checker over a text, given as a string or as a stzString object.
+	#
+	#   pStrOrStzStrObj   the text to question, or a stzString whose content is questioned (it is
+	#                     held, not copied)
+	#   returns           nothing; the object is built
+	#   note              stzString builds one of these for each of its Is... questions
+	#   see               Content, NumberOfChars
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringChecker! Parameter must be a string or stzString object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the text being questioned, unchanged.
+	#
+	#   returns    a text
+	#   see        NumberOfChars, Reversed
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting an emoji or an accented letter as one.
+	#
+	#   returns    a number
+	#   see        Content, IsChar
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text holds no character at all.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfChars, IsChar
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #===============================#
+	 #     PALINDROME                #
+	#===============================#
+
+	# TRUE if the string reads the same backward (a palindrome).
+	def IsPalindromeCS(pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		# Engine palindrome is always CS. For CI, casefold first.
+		if bCase = false
+			xFolded = StzEngineStringFoldcase(xH)
+			nResult = StzEngineStringIsPalindrome(xFolded)
+			StzEngineStringFree(xFolded)
+		else
+			nResult = StzEngineStringIsPalindrome(xH)
+		end
+		return nResult
+	end
+	# TRUE if the text reads the same from the right as from the left, letter case counted.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       an empty text is a palindrome; IsPalindromeCS(0) ignores case, so Abba passes
+	#              with it and fails without it
+	#   see        IsReversedCopyOf, Reversed
+	def IsPalindrome
+		return this.IsPalindromeCS(1)
+	end
+	  #===============================#
+	 #     ANAGRAM                   #
+	#===============================#
+
+	# TRUE if the string is an anagram of the given one (same chars,
+	# reordered).
+	def IsAnagramOfCS(ptOtherStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		xH2 = StzEngineString(ptOtherStr)
+		nResult = StzEngineStringIsAnagramCS(xH, xH2, bCase)
+		StzEngineStringFree(xH2)
+		return nResult
+	end
+	# TRUE if the text is made of the same characters as another text, in any order.
+	#
+	#   pcOtherStr   the text to compare with
+	#   returns      TRUE or FALSE, as 1 or 0
+	#   note         case counts by default: Hello and olleH are anagrams, Hello and OLLEH only with
+	#                IsAnagramOfCS(..., 0)
+	#   see          IsReversedCopyOf, IsMadeOf
+	def IsAnagramOf(pxOtherStr)
+		return this.IsAnagramOfCS(pxOtherStr, 1)
+	end
+	  #===============================#
+	 #     CASE CHECKING             #
+	#===============================#
+
+	# TRUE if the string is in UPPER CASE.
+	def IsUppercase
+		return StzIsUpper(@oString.Content())
+	end
+	# TRUE if the string is in lower case.
+	def IsLowercase
+		return StzIsLower(@oString.Content())
+	end
+	# TRUE if the first character is a capital and every other character is lower case.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       a one-character text answers FALSE, a capital included
+	#   warning    a script without letter case passes: the Hebrew text שלום answers TRUE
+	#   see        IsUppercase, IsLowercase
+	def IsCapitalcase
+		tStr = @oString.Content()
+		if StzLen(tStr) < 1
+			return false
+		end
+
+		tFirst = StzLeft(tStr, 1)
+		if tFirst = StzUpper(tFirst) and StzLen(tStr) > 1
+			xH = StzEngineString(tStr)
+			xRest = StzEngineStringSlice(xH, 2, StzLen(tStr) - 1)
+			tRest = StzEngineStringData(xRest)
+			StzEngineStringFree(xRest)
+			StzEngineStringFree(xH)
+			return tRest = StzLower(tRest)
+		end
+		return false
+	end
+	# TRUE if the string mixes upper and lower case.
+	def IsHybridcase
+		xH = StzEngineString(@oString.Content())
+		nResult = StzEngineStringHasMixedCase(xH)
+		StzEngineStringFree(xH)
+		return nResult
+	end
+	  #===============================#
+	 #     CONTENT COMPOSITION       #
+	#===============================#
+
+	# TRUE if the string is made of spaces only.
+	def ContainsOnlySpaces
+		xH = StzEngineString(@oString.Content())
+		xN = StzEngineStringIsWhitespace(xH)
+		StzEngineStringFree(xH)
+		return xN
+	end
+	# TRUE if the string is made of letters only.
+	def ContainsOnlyLetters
+		return StzIsAlpha(@oString.Content())
+	end
+	# TRUE if the string is made of number chars only.
+	def ContainsOnlyNumbers
+		xH = StzEngineString(@oString.Content())
+		xN = StzEngineStringIsNumericString(xH)
+		StzEngineStringFree(xH)
+		return xN
+	end
+	# TRUE if the string is made of digits only.
+	def ContainsOnlyDigits
+		return StzIsDigit(@oString.Content())
+	end
+	# TRUE if the string is made of letters and numbers only.
+	def ContainsOnlyLettersAndNumbers
+		xH = StzEngineString(@oString.Content())
+		xN = StzEngineStringIsAlphanumeric(xH)
+		StzEngineStringFree(xH)
+		return xN
+	end
+	  #===============================#
+	 #     IS MADE OF                #
+	#===============================#
+
+	def IsMadeOfCS(pxSubStr, pxCaseSensitive)
+		if StzIsTrue(CheckingParams())
+			if not (IsList(pxSubStr) and StzIsTrue(@IsListOfStrings(pxSubStr)))
+				StzRaise("Incorrect param type! acSubStr must be a list of strings.")
+			end
+		end
+
+		tCopy = @oString.Content()
+		nLen = Len(pxSubStr)
+
+		# The ORIGINAL requires every listed part to be USED (an
+		# unused extra token -> FALSE), then full coverage.
+		for i = 1 to nLen
+			if not @oString.ContainsCS(pxSubStr[i], pxCaseSensitive)
+				return false
+			end
+			tCopy = @ReplaceCS(tCopy, pxSubStr[i], "", pxCaseSensitive)
+		end
+
+		if tCopy = ""
+			return true
+		else
+			return false
+		end
+	end
+	# TRUE if the text is exactly the listed pieces put together, each of them used at least once.
+	#
+	#   acSubStr   a list of text pieces
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       the check removes each piece in turn and asks whether nothing is left
+	#   warning    a listed piece that does not occur makes it FALSE, even when the other pieces
+	#              cover the whole text
+	#   see        IsMadeOfSome, IsMadeOfChar
+	def IsMadeOf(pxSubStr)
+		return this.IsMadeOfCS(pxSubStr, 1)
+	end
+	# TRUE if the string is made of the given char only.
+	def IsMadeOfCharCS(pxC, pxCaseSensitive)
+		if IsString(pxC) and @IsChar(pxC)
+			return this.IsMadeOfCS([ pxC ], pxCaseSensitive)
+		else
+			return false
+		end
+	end
+	# TRUE if the text is made only of the given character, repeated any number of times.
+	#
+	#   _c_        the character
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        IsMadeOf, ContainsOnlyChars
+	def IsMadeOfChar(pxC)
+		return this.IsMadeOfCharCS(pxC, 1)
+	end
+	# TRUE if the string is made only of (some of) the given
+	# substrings.
+	def IsMadeOfSomeCS(pxSubStr, pxCaseSensitive)
+		if StzIsTrue(CheckingParams())
+			if not (IsList(pxSubStr) and StzIsTrue(@IsListOfStrings(pxSubStr)))
+				StzRaise("Incorrect param type! acSubStr must be a list of strings.")
+			end
+		end
+
+		tCopy = @oString.Content()
+		nLen = Len(pxSubStr)
+
+		for i = 1 to nLen
+			oFinder = new stzStringFinder(tCopy)
+			if StzIsTrue(oFinder.ContainsCS(pxSubStr[i], pxCaseSensitive))
+				tCopy = @ReplaceCS(tCopy, pxSubStr[i], "", pxCaseSensitive)
+			end
+		end
+
+		if tCopy = ""
+			return true
+		else
+			return false
+		end
+	end
+	# TRUE if the text is covered entirely by pieces taken from the list, some of the pieces being allowed to stay unused.
+	#
+	#   acSubStr   a list of text pieces
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       a piece that does not occur is ignored, where IsMadeOf would answer FALSE
+	#   see        IsMadeOf, ContainsOnlyChars
+	def IsMadeOfSome(pxSubStr)
+		return this.IsMadeOfSomeCS(pxSubStr, 1)
+	end
+	  #===============================#
+	 #     NUMBER REPRESENTATION     #
+	#===============================#
+
+	# TRUE if the text is a whole number, written with an optional leading + or -.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       42, -5 and +5 pass, -3.14 and 0x1F do not
+	#   see        RepresentsSignedInteger, RepresentsNumber
+	def RepresentsInteger
+		xH = @oString.Engine()
+		return StzEngineStringIsNumericString(xH)
+	end
+	# TRUE if the text is a whole number that starts with a + or a - sign.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       42 answers FALSE and -5 answers TRUE
+	#   see        RepresentsInteger, RepresentsUnsignedInteger
+	def RepresentsSignedInteger
+		if StzIsTrue(this.RepresentsInteger())
+			tFirst = @oString.NthChar(1)
+			if tFirst = "+" or tFirst = "-"
+				return true
+			end
+		end
+		return false
+	end
+	# TRUE if the text is a whole number written without a sign.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       42 answers TRUE and -5 answers FALSE
+	#   see        RepresentsInteger, RepresentsSignedInteger
+	def RepresentsUnsignedInteger
+		if StzIsTrue(this.RepresentsInteger()) and not StzIsTrue(this.RepresentsSignedInteger())
+			return true
+		else
+			return false
+		end
+	end
+	# TRUE if the text is a whole or a decimal number, written with an optional leading + or -.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       -3.14 and 42 pass, abc does not
+	#   see        RepresentsInteger, RepresentsDecimalNumber
+	def RepresentsNumber
+		xH = @oString.Engine()
+		if StzEngineStringIsNumericString(xH)
+			return 1
+		end
+		return StzEngineStringIsFloat(xH)
+	end
+	def RepresentsRealNumber
+		# Real-number == any number per the monolith convention.
+		return this.RepresentsNumber()
+	end
+	# TRUE if the text is a number, whole or decimal, that starts with a + or a - sign.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       -3.14 and +5 answer TRUE, 42 answers FALSE
+	#   see        RepresentsNumber, RepresentsUnsignedNumber
+	def RepresentsSignedNumber
+		# Number AND first char is + or -.
+		if StzIsTrue(this.RepresentsNumber())
+			tRsnFirst = @oString.NthChar(1)
+			if tRsnFirst = "+" or tRsnFirst = "-"
+				return true
+			end
+		end
+		return false
+	end
+	# TRUE if the text is a number, whole or decimal, written without a sign.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       42 answers TRUE, -3.14 answers FALSE
+	#   see        RepresentsNumber, RepresentsSignedNumber
+	def RepresentsUnsignedNumber
+		if StzIsTrue(this.RepresentsNumber()) and not StzIsTrue(this.RepresentsSignedNumber())
+			return true
+		end
+		return false
+	end
+	# TRUE if the string holds a numeric literal.
+	def IsNumberInString
+		# Alias for RepresentsNumber -- "is the string a number literal?"
+		return this.RepresentsNumber()
+	end
+	# TRUE if the trimmed text starts with a [ and ends with a ], so that it could be read back as a list.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       only the two brackets are looked at: the content between them is not parsed
+	#   see        RepresentsNumber
+	def IsListInString
+		# Minimal heuristic: trimmed content starts with '[' and ends
+		# with ']'. The monolith had a deeper eval-based check that
+		# also accepted short-form ranges like '"a" : "d"'; the simple
+		# bracket check covers the CSV-parser use case (decide if a
+		# field value should be eval'd back into a Ring list).
+		tIisContent = @oString.Content()
+		tIisTrim = Trim(tIisContent)
+		if Len(tIisTrim) < 2 return false end
+		if tIisTrim[1] = "[" and tIisTrim[Len(tIisTrim)] = "]"
+			return true
+		end
+		return false
+	end
+	def RepresentsCalculableNumber
+		# Ring uses double precision; any number that lexes is calculable
+		# within the usual range. Delegating to RepresentsNumber matches
+		# the practical intent (the elaborate digit-count test in the
+		# monolith was for arbitrary-precision contexts that arent in
+		# play here).
+		return this.RepresentsNumber()
+	end
+	# TRUE if the text is a number written with a decimal point, such as 3.14 or -3.14.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       42 answers FALSE: it has no decimal point
+	#   see        RepresentsNumber, RepresentsInteger
+	def RepresentsDecimalNumber
+		xH = @oString.Engine()
+		return StzEngineStringIsFloat(xH)
+	end
+		def RepresentsNumberInDecimalForm
+			return this.RepresentsDecimalNumber()
+		end
+	# TRUE if the text is a 0b or 0B prefix followed by binary digits.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       0b1011 answers TRUE and 1011 answers FALSE: the prefix is required
+	#   see        RepresentsHexNumber, RepresentsOctalNumber
+	def RepresentsBinaryNumber
+		# Requires 0b/0B prefix per Softanza convention
+		tContent = @oString.Content()
+		if StzLen(tContent) < 3
+			return 0
+		end
+		tPrefix = StzLeft(tContent, 2)
+		if tPrefix != "0b" and tPrefix != "0B"
+			return 0
+		end
+		xH = @oString.Engine()
+		return StzEngineStringIsBinaryString(xH)
+	end
+		def RepresentsNumberInBinaryForm
+			return this.RepresentsBinaryNumber()
+		end
+	# TRUE if the text is a 0x or 0X prefix followed by hexadecimal digits.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       0x1F answers TRUE and 1F4a answers FALSE: the prefix is required
+	#   see        RepresentsBinaryNumber, RepresentsNumberInUnicodeHexForm
+	def RepresentsHexNumber
+		# Requires 0x/0X prefix per Softanza convention
+		tContent = @oString.Content()
+		if StzLen(tContent) < 3
+			return 0
+		end
+		tPrefix = StzLeft(tContent, 2)
+		if tPrefix != "0x" and tPrefix != "0X"
+			return 0
+		end
+		xH = @oString.Engine()
+		return StzEngineStringIsHexString(xH)
+	end
+		def RepresentsNumberInHexForm
+			return this.RepresentsHexNumber()
+		end
+	# TRUE if the text is U+ followed by hexadecimal digits, the way a Unicode code point is written.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       U+0041 answers TRUE and 0041 answers FALSE
+	#   see        RepresentsHexNumber, IsCharName
+	def RepresentsNumberInUnicodeHexForm
+		# Checks for "U+XXXX" format
+		tContent = @oString.Content()
+		nLen = StzLen(tContent)
+		if nLen < 3
+			return 0
+		end
+		tPrefix = StzUpper(StzLeft(tContent, 2))
+		if tPrefix != "U+"
+			return 0
+		end
+		tHexPart = StzRight(tContent, nLen - 2)
+		return StringRepresentsNumberInHexForm("0x" + tHexPart)
+	end
+	# TRUE if the text is the official Unicode name of a character, such as LATIN SMALL LETTER A.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       the name is looked up in the engine character database; a letter such as x is not
+	#              a name
+	#   see        IsChar, RepresentsNumberInUnicodeHexForm
+	def IsCharName
+		# Engine SQLite lookup — checks if this string is a valid Unicode char name
+		return StzUnicodeContainsName(this.Content())
+	end
+		def IsACharName
+			return this.IsCharName()
+		end
+	  #===============================#
+	 #     REVERSED COPY             #
+	#===============================#
+
+	# TRUE if the string is the reverse of the given one.
+	def IsReversedCopyOfCS(ptOtherStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		xRev = StzEngineStringReverse(xH)
+		xH2 = StzEngineString(ptOtherStr)
+		nResult = StzEngineStringEqualsCS(xRev, xH2, bCase)
+		StzEngineStringFree(xRev)
+		StzEngineStringFree(xH2)
+		return nResult
+	end
+	# TRUE if the text is another text read backward, character by character.
+	#
+	#   pcOtherStr   the text to compare with
+	#   returns      TRUE or FALSE, as 1 or 0
+	#   note         works on characters, not bytes: םולש is the reverse of שלום
+	#   see          IsPalindrome, Reversed
+	def IsReversedCopyOf(pxOtherStr)
+		return this.IsReversedCopyOfCS(pxOtherStr, 1)
+	end
+	  #===============================#
+	 #     REVERSED                  #
+	#===============================#
+
+	# Returns the text with its characters in the opposite order, leaving the checked text unchanged.
+	#
+	#   returns    a text
+	#   note       an emoji or an accented letter stays whole: a😀b gives b😀a
+	#   see        IsReversedCopyOf, IsPalindrome
+	def Reversed
+		return StzReverse(@oString.Content())
+	end
+	  #===============================#
+	 #     STRUCTURAL CHECKS         #
+	#===============================#
+
+	# TRUE if the text is made of exactly one character.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       a letter with a separate combining accent counts as two characters, so it answers
+	#              FALSE
+	#   see        NumberOfChars, IsEmpty
+	def IsChar
+		return @oString.NumberOfChars() = 1
+	end
+	# TRUE if the string is a single letter.
+	def IsLetter
+		if @oString.NumberOfChars() != 1
+			return false
+		end
+		return IsAlpha(@oString.Content())
+	end
+	# TRUE if the string is a single digit.
+	def IsADigit
+		if @oString.NumberOfChars() != 1
+			return false
+		end
+		return IsDigit(@oString.Content())
+	end
+	# TRUE if the string is a single word.
+	def IsWord
+		if @oString.IsEmpty()
+			return 0
+		end
+		xH = @oString.Engine()
+		return StzEngineStringIsWord(xH)
+	end
+	  #===============================#
+	 #     CHAR SORT ORDER           #
+	#===============================#
+
+	# TRUE if the chars are in ascending order.
+	def IsCharsSortedAscending
+		xH = @oString.Engine()
+		return StzEngineStringIsCharsSortedAsc(xH)
+	end
+		def IsCharsSortedAsc
+			return this.IsCharsSortedAscending()
+		end
+	# TRUE if the chars are in descending order.
+	def IsCharsSortedDescending
+		xH = @oString.Engine()
+		return StzEngineStringIsCharsSortedDesc(xH)
+	end
+		def IsCharsSortedDesc
+			return this.IsCharsSortedDescending()
+		end
+	  #===============================#
+	 #     LEADING/TRAILING CHARS    #
+	#===============================#
+
+	# TRUE if the text starts with a repeated character, that is with two equal characters in a row.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       the same character twice is enough, so aab and aaaa answer 1 and ab, a and the
+	#              empty text answer 0; letter case counts (Aa answers 0); a character is one
+	#              Unicode code point, so an accented letter, a Hebrew letter or an emoji repeated
+	#              twice answers 1, while a letter with its separate combining accent repeated does
+	#              not (the letter and the accent are two different characters); agrees with
+	#              stzString.HasLeadingChars on every text
+	#   see        HasTrailingChars, HasLeadingAndTrailingChars
+	def HasLeadingChars
+		tText = @oString.Content()
+		if StzLen(tText) < 2
+			return false
+		end
+
+		tFirst = StzMid(tText, 1, 1)
+		tSecond = StzMid(tText, 2, 1)
+		return StrCmp(tFirst, tSecond) = 0
+	end
+	# TRUE if the text ends with a repeated character, that is with two equal characters in a row.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       the same character twice is enough, so abb and aaaa answer 1 and ab, a and the
+	#              empty text answer 0; letter case counts (aA answers 0); a character is one
+	#              Unicode code point, as for HasLeadingChars; agrees with
+	#              stzString.HasTrailingChars on every text
+	#   see        HasLeadingChars, HasLeadingAndTrailingChars
+	def HasTrailingChars
+		tText = @oString.Content()
+		nLen = StzLen(tText)
+		if nLen < 2
+			return false
+		end
+
+		tLast = StzMid(tText, nLen, 1)
+		tPrev = StzMid(tText, nLen - 1, 1)
+		return StrCmp(tLast, tPrev) = 0
+	end
+	# TRUE if the text both starts and ends with a repeated character.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       both questions are put to the same text, so aabaa answers 1 while aab and abb
+	#              answer 0; a text of one character repeated, like aa or aaaa, starts and ends with
+	#              it and answers 1; agrees with stzString.HasLeadingAndTrailingChars on every
+	#              text
+	#   see        HasLeadingChars, HasTrailingChars
+	def HasLeadingAndTrailingChars
+		bLead = this.HasLeadingChars()
+		bTrail = this.HasTrailingChars()
+		return bLead and bTrail
+	end
+	  #===============================#
+	 #     TRIMMED                   #
+	#===============================#
+
+	# Returns the text without the blanks at its two ends, leaving the checked text unchanged.
+	#
+	#   returns    a text
+	#   note       blanks inside the text stay
+	#   see        TrimmedLeft, TrimmedRight
+	def Trimmed
+		xH = StzEngineString(@oString.Content())
+		xR = StzEngineStringTrimmed(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		StzEngineStringFree(xH)
+		return xC
+	end
+	# Returns the text without the blanks at its beginning, leaving the checked text unchanged.
+	#
+	#   returns    a text
+	#   see        Trimmed, TrimmedRight
+	def TrimmedLeft
+		xH = StzEngineString(@oString.Content())
+		xR = StzEngineStringTrimLeft(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		StzEngineStringFree(xH)
+		return xC
+	end
+	# Returns the text without the blanks at its end, leaving the checked text unchanged.
+	#
+	#   returns    a text
+	#   see        Trimmed, TrimmedLeft
+	def TrimmedRight
+		xH = StzEngineString(@oString.Content())
+		xR = StzEngineStringTrimRight(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		StzEngineStringFree(xH)
+		return xC
+	end
+	  #===============================#
+	 #     ADDITIONAL CHECKS          #
+	#===============================#
+
+	# TRUE if the string is empty or whitespace only.
+	def IsBlank
+		xH = @oString.Engine()
+		return StzEngineStringIsBlank(xH)
+	end
+	# TRUE if the string is written in Title Case.
+	def IsTitlecase
+		xH = @oString.Engine()
+		return StzEngineStringIsTitleCase(xH)
+	end
+	# TRUE if the text is a 0o or 0O prefix followed by octal digits.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       0o17 answers TRUE and 17 answers FALSE: the prefix is required
+	#   see        RepresentsBinaryNumber, RepresentsHexNumber
+	def RepresentsOctalNumber
+		# Requires 0o/0O prefix per Softanza convention
+		tContent = @oString.Content()
+		if StzLen(tContent) < 3
+			return 0
+		end
+		tPrefix = StzLeft(tContent, 2)
+		if tPrefix != "0o" and tPrefix != "0O"
+			return 0
+		end
+		xH = @oString.Engine()
+		return StzEngineStringIsOctalString(xH)
+	end
+		def RepresentsNumberInOctalForm
+			return this.RepresentsOctalNumber()
+		end
+	# TRUE if the string is a valid identifier (letter or underscore
+	# first, then letters, digits, underscores).
+	def IsIdentifier
+		xH = @oString.Engine()
+		return StzEngineStringIsIdentifier(xH)
+	end
+	# TRUE if the string uses every letter of the alphabet (a
+	# pangram).
+	def IsPangram
+		xH = @oString.Engine()
+		return StzEngineStringIsPangram(xH)
+	end
+	# TRUE if no char repeats in the string (an isogram).
+	def IsIsogram
+		xH = @oString.Engine()
+		return StzEngineStringIsIsogram(xH)
+	end
+	# TRUE if the brackets and parentheses in the string are
+	# balanced.
+	def IsBalanced
+		xH = @oString.Engine()
+		return StzEngineStringIsBalanced(xH)
+	end
+	# TRUE if the string looks like an email address.
+	def IsEmailLike
+		xH = @oString.Engine()
+		return StzEngineStringIsEmailLike(xH)
+	end
+	# TRUE if the string looks like a URL.
+	def IsUrlLike
+		xH = @oString.Engine()
+		return StzEngineStringIsUrlLike(xH)
+	end
+	# TRUE if the string is written in camelCase.
+	def IsCamelCase
+		xH = @oString.Engine()
+		return StzEngineStringIsCamelCase(xH)
+	end
+	# TRUE if the string is written in snake_case.
+	def IsSnakeCase
+		xH = @oString.Engine()
+		return StzEngineStringIsSnakeCase(xH)
+	end
+	# TRUE if the string is written in kebab-case.
+	def IsKebabCase
+		xH = @oString.Engine()
+		return StzEngineStringIsKebabCase(xH)
+	end
+	# TRUE if the WORD sequence reads the same backward.
+	def IsPalindromeWords
+		xH = @oString.Engine()
+		return StzEngineStringIsPalindromeWords(xH)
+	end
+	# TRUE if the string contains Latin chars.
+	def ContainsLatin
+		xH = @oString.Engine()
+		return StzEngineStringContainsLatin(xH)
+	end
+	# TRUE if the string contains Arabic chars.
+	def ContainsArabic
+		xH = @oString.Engine()
+		return StzEngineStringContainsArabic(xH)
+	end
+	  #===============================#
+	 #     CONTAINS CHAR / ANY / ALL #
+	#===============================#
+
+	# TRUE if the string contains the given char.
+	def ContainsCharCS(ptChar, pxCaseSensitive)
+		xH = @oString.Engine()
+		xHChar = StzEngineString(ptChar)
+		nCp = StzEngineStringCharAt(xHChar, 1)
+		StzEngineStringFree(xHChar)
+		return StzEngineStringContainsChar(xH, nCp)
+	end
+	# TRUE if the given character occurs anywhere in the text.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       only the first character of pcChar is looked at
+	#   warning    the case flag of ContainsCharCS is ignored today: ContainsCharCS("e", 0) on HELLO
+	#              answers FALSE, and so does ContainsCharCS("a", 0) on ABC
+	#   see        ContainsAnyOfChars, ContainsAllOfChars
+	def ContainsChar(ptChar)
+		return this.ContainsCharCS(ptChar, 1)
+	end
+	def ContainsAnyOfCharsCS(ptChars, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		return StzEngineStringContainsAnyOfCS(xH, ptChars, bCase)
+	end
+	# TRUE if at least one character of the given text occurs in the text.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       ContainsAnyOfCharsCS("xa", 0) finds the A of ABC
+	#   see        ContainsChar, ContainsAllOfChars
+	def ContainsAnyOfChars(ptChars)
+		return this.ContainsAnyOfCharsCS(ptChars, 1)
+	end
+	def ContainsAllOfCharsCS(ptChars, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		return StzEngineStringContainsAllOfCS(xH, ptChars, bCase)
+	end
+	# TRUE if every character of the given text occurs in the text.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       the order and the repeats do not matter
+	#   see        ContainsAnyOfChars, ContainsOnlyChars
+	def ContainsAllOfChars(ptChars)
+		return this.ContainsAllOfCharsCS(ptChars, 1)
+	end
+	def ContainsOnlyCharsCS(ptChars, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		return StzEngineStringContainsOnlyCS(xH, ptChars, bCase)
+	end
+	# TRUE if every character of the text belongs to the given set of characters.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       the set may be larger than the text: lev covers level, and
+	#              ContainsOnlyCharsCS("abc", 0) accepts ABC
+	#   see        ContainsAllOfChars, IsMadeOfChar
+	def ContainsOnlyChars(ptChars)
+		return this.ContainsOnlyCharsCS(ptChars, 1)
+	end
+	  #===============================#
+	 #     CONTROL / MARK CHECKS     #
+	#===============================#
+
+	# TRUE if the string is made of control chars.
+	def IsControl
+		xH = @oString.Engine()
+		return StzEngineStringIsControl(xH)
+	end
+	# TRUE if the text holds a combining mark, such as an accent written as its own character.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       an accented letter written as one precomposed character has no mark: é answers
+	#              FALSE, e followed by U+0301 answers TRUE
+	#   see        CharIsMarkAt, OnlyMarks
+	def HasMark
+		xH = @oString.Engine()
+		return StzEngineStringHasMark(xH)
+	end
+	# TRUE if the character at the given position is a control character, such as a tab.
+	#
+	#   _n_        the position of the character, counted from 1
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        CharIsMarkAt, CharIsSpaceAt, OnlyControls
+	def CharIsControlAt(pxN)
+		xH = @oString.Engine()
+		return StzEngineStringCharIsControlAt(xH, pxN)
+	end
+	# TRUE if the character at the given position is a combining mark.
+	#
+	#   _n_        the position of the character, counted from 1
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        HasMark, CharIsControlAt, OnlyMarks
+	def CharIsMarkAt(pxN)
+		xH = @oString.Engine()
+		return StzEngineStringCharIsMarkAt(xH, pxN)
+	end
+	# TRUE if the character at the given position is a blank, a tab included.
+	#
+	#   _n_        the position of the character, counted from 1
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        CharIsControlAt, CharIsMarkAt
+	def CharIsSpaceAt(pxN)
+		xH = @oString.Engine()
+		return StzEngineStringCharIsSpaceAt(xH, pxN)
+	end
+	  #===============================#
+	 #     ONLY MARKS / CONTROLS     #
+	#===============================#
+
+	# Returns the combining marks of the text, in order, as one text and nothing else.
+	#
+	#   returns    a text, empty when the text holds no mark
+	#   see        HasMark, OnlyControls, OnlyLatinLetters
+	def OnlyMarks
+		xH = @oString.Engine()
+		xR = StzEngineStringOnlyMarks(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return xC
+	end
+	# Returns the control characters of the text, in order, as one text and nothing else.
+	#
+	#   returns    a text, empty when the text holds no control character
+	#   see        CharIsControlAt, OnlyMarks, OnlyLatinLetters
+	def OnlyControls
+		xH = @oString.Engine()
+		xR = StzEngineStringOnlyControls(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return xC
+	end
+	# Returns the Latin letters of the text, in order, as one text without the other characters.
+	#
+	#   returns    a text, empty when there is no Latin letter
+	#   note       Hebrew, Arabic, emoji and digits are dropped: a😀b gives ab and abc123 gives abc
+	#   see        OnlyMarks, IsAlphaString
+	def OnlyLatinLetters
+		xH = @oString.Engine()
+		xR = StzEngineStringOnlyLatinLetters(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return xC
+	end
+	  #===============================#
+	 #     NUMERIC / ALPHA CHECKS    #
+	#===============================#
+
+	# TRUE if the text is made only of the ASCII digits 0 to 9.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       42 answers TRUE; -5, 4.5, abc123 and the Arabic-Indic digits ١٢٣ answer FALSE
+	#   see        RepresentsNumber, IsAlphaString
+	#@ aka  TRUE if the string is numeric.
+	def IsNumericString
+		xH = @oString.Engine()
+		return StzEngineStringIsNumeric(xH)
+	end
+		def IsANumber
+			return this.IsNumericString()
+		end
+	# TRUE if the text is made of letters only, in any script.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       Hebrew and Arabic letters count: שלום and مرحبا answer TRUE
+	#   see        IsNumericString, OnlyLatinLetters
+	def IsAlphaString
+		xH = @oString.Engine()
+		return StzEngineStringIsAlpha(xH)
+	end
+		def IsAllLetters
+			return this.IsAlphaString()
+		end
+	  #===============================#
+	 #     REGEX MATCH CHECK         #
+	#===============================#
+
+	# TRUE if the text matches the given regular expression, found anywhere in it unless the pattern is anchored.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       MatchesRegex("^hello") is TRUE on hello world, and MatchesRegexCS("HELLO", 0)
+	#              ignores case
+	#   see        MatchesRegexCS, ContainsOnlyChars
+	#@ aka  TRUE if the string matches the given regex pattern.
+	def MatchesRegex(ptPattern)
+		xH = @oString.Engine()
+		return StzEngineStringRegexIsMatch(xH, ptPattern, 0)
+	end
+		def IsMatchedByRegex(ptPattern)
+			return this.MatchesRegex(ptPattern)
+		end
+	def MatchesRegexCS(ptPattern, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		nFlags = 0
+		if bCase = false
+			nFlags = 1
+		end
+		xH = @oString.Engine()
+		return StzEngineStringRegexIsMatch(xH, ptPattern, nFlags)
+	end
+		def IsMatchedByRegexCS(ptPattern, pxCaseSensitive)
+			return this.MatchesRegexCS(ptPattern, pxCaseSensitive)
+		end
+end

@@ -1,0 +1,1102 @@
+#--------------------------------------------------------------#
+#         SOFTANZA LIBRARY (V0.9) - STZSTRINGREPLACER          #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String replacer -- replacing, removing,     #
+#                  and inserting operations.                   #
+#                  Wraps stzString via composition.            #
+#                  For aliases, use stzStringReplacerXT.       #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Substitutes parts of a text: a substring, an occurrence, a position, the characters of a set, a pair of bounds or a regex match.
+#
+# It is the substitution helper behind many Replace methods of stzString, which builds one over
+# itself and writes the result back; build one directly when you only need the replacements. Each
+# verb changes the held text in place and returns nothing (the Q form returns the replacer so calls
+# chain), and the form in the past tense (Replaced, Surrounded) returns the new text and leaves the
+# replacer alone. Read the result with Content. Positions count characters, not bytes, so Hebrew,
+# Arabic and emoji text is cut where you expect, except in ReplaceByMany. Pass a plain text, not a
+# stzString object: apart from Replace, an edit through a replacer empties the stzString that was
+# passed in. The ranks of ReplaceNth and RemoveNth both start at 1 and count occurrences that
+# overlap, so RemoveFirst removes the first occurrence and RemoveLast the last one.
+#
+#   receiver   o1 = new stzStringReplacer("hello world")
+#   example    o1.Replace("world", "all")
+#              ? o1.Content()
+#              #--> hello all
+#              o2 = new stzStringReplacer("שלום עולם")
+#              o2.Surround("«", "»")
+#              ? o2.Content()
+#              #--> «שלום עולם»
+#              o3 = new stzStringReplacer("a😀b😀c")
+#              ? o3.Replaced("😀", "-")
+#              #--> a-b-c
+#   see        stzString, stzStringRemover, stzStringChecker
+class stzStringReplacer from stzObject
+
+	@oString
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a replacer over a text, given as a string or as a stzString object.
+	#
+	#   pStrOrStzStrObj   the text to edit, or a stzString whose content is edited
+	#   returns           nothing; the object is built
+	#   note              pass a plain text and read the result with Content; stzString does it
+	#                     safely by writing the replacer result back with Update
+	#   warning           with a stzString argument, Replace edits the stzString you passed in
+	#                     place, but every other edit (ReplaceFirst, Surround, ReplaceNth...) leaves
+	#                     the stzString you passed reading as an empty text; the replacer itself
+	#                     keeps the right text
+	#   see               Content, Replace
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringReplacer! Parameter must be a string or stzString object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the text as it stands now, after the replacements made so far.
+	#
+	#   returns    a text
+	#   see        NumberOfChars, Replaced
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting an emoji or a Hebrew letter as one.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text holds no character at all.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfChars, Content
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #========================================#
+	 #     REPLACE -- ALL OCCURRENCES         #
+	#========================================#
+
+	def ReplaceCS(pxSubStr, pxNewSubStr, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+
+			if IsList(pxSubStr)
+				this.ReplaceManyCS(pxSubStr, pxNewSubStr, pxCaseSensitive)
+				return
+			end
+
+			if not IsString(pxSubStr)
+				StzRaise("Incorrect param type! pcSubstr must be a string.")
+			end
+
+			if IsList(pxNewSubStr) and Len(pxNewSubStr) = 2 and IsString(pxNewSubStr[1])
+				tPN = StzCaseFold(pxNewSubStr[1])
+				if tPN = "with" or tPN = "using" or tPN = "by" or tPN = "withmany" or tPN = "usingmany" or tPN = "bymany"
+					pxNewSubStr = pxNewSubStr[2]
+				end
+			end
+
+			if IsList(pxNewSubStr)
+				return this.ReplaceByManyCS(pxSubStr, pxNewSubStr, pxCaseSensitive)
+			end
+
+		end
+
+		bCase = @CaseSensitive(pxCaseSensitive)
+		StzEngineStringReplaceCS(@oString.Engine(), pxSubStr, pxNewSubStr, bCase)
+		@TraceObjectHistory(this)
+	end
+		def ReplaceCSQ(pxSubStr, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceCS(pxSubStr, pxNewSubStr, pxCaseSensitive)
+			return this
+		end
+		def ReplacedCS(pxSubStr, pxNewSubStr, pxCaseSensitive)
+			oCopy = new stzStringReplacer(this.Content())
+			oCopy.ReplaceCS(pxSubStr, pxNewSubStr, pxCaseSensitive)
+			return oCopy.Content()
+		end
+	# Substitutes every occurrence of a substring by a new one, in place.
+	#
+	#   returns    nothing; the text changes. ReplaceQ returns the replacer for chaining
+	#   note       ReplaceCS("ONE", "1", 0) ignores case; ReplaceMany(["one", "two"], "X") puts one
+	#              new text for several old ones; an empty old substring changes nothing
+	#   warning    the old substring may be a list, which substitutes each member (same as
+	#              ReplaceMany), and the new one a list, which hands the occurrences their own
+	#              replacement (same as ReplaceByMany); a non-text old substring raises an error
+	#   see        Replaced, ReplaceFirst, ReplaceNth, ReplaceByMany
+	def Replace(pxSubStr, pxNewSubStr)
+		this.ReplaceCS(pxSubStr, pxNewSubStr, true)
+	end
+		def ReplaceQ(pxSubStr, pxNewSubStr)
+			this.Replace(pxSubStr, pxNewSubStr)
+			return this
+		end
+		# Returns the text with every occurrence of a substring substituted, leaving the replacer unchanged.
+		#
+		#   returns    a text
+		#   note       ReplacedCS takes the case flag
+		#   see        Replace, ReplaceFirst
+		def Replaced(pxSubStr, pxNewSubStr)
+			oCopy = new stzStringReplacer(this.Content())
+			oCopy.Replace(pxSubStr, pxNewSubStr)
+			return oCopy.Content()
+		end
+	#-- ReplaceByMany: replace successive occurrences of pcSubStr
+	#   with a list of distinct replacements; the i-th occurrence is
+	#   replaced by the i-th entry in pacNewSubStr. If there are
+	#   more occurrences than replacements the extras are left
+	#   untouched. Ported from archive line 41947; uses This.FindCS
+	#   to get positions and a tail-first replace so earlier offsets
+	#   stay valid.
+
+	def ReplaceByManyCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
+		# Accept :By/:With/... named-param wrapping
+		if IsList(pxNewSubStr) and Len(pxNewSubStr) = 2 and IsString(pxNewSubStr[1])
+			tPn = Lower(pxNewSubStr[1])
+			if tPn = "by" or tPn = "with" or tPn = "using" or tPn = "bymany" or tPn = "withmany" or tPn = "usingmany"
+				pxNewSubStr = pxNewSubStr[2]
+			end
+		end
+		if not (IsList(pxNewSubStr) and StzIsTrue(@IsListOfStrings(pxNewSubStr)))
+			StzRaise("ReplaceByManyCS: pacNewSubStr must be a list of strings.")
+		end
+		if ptSubStr = ""
+			return
+		end
+
+		tContent = @oString.Content()
+		nSubLen = Len(ptSubStr)
+		nContentLen = Len(tContent)
+
+		tHay = tContent
+		tNeedle = ptSubStr
+		if not StzIsTrue(@CaseSensitive(pxCaseSensitive))
+			tHay = Lower(tHay)
+			tNeedle = Lower(tNeedle)
+		end
+
+		# Walk forward, collect positions
+		viPos = []
+		iScan = 1
+		while iScan <= nContentLen - nSubLen + 1
+			if SubStr(tHay, iScan, nSubLen) = tNeedle
+				viPos + iScan
+				iScan += nSubLen
+			else
+				iScan++
+			end
+		end
+
+		nReplCount = Len(pxNewSubStr)
+		nApply = nReplCount
+		if Len(viPos) < nApply
+			nApply = Len(viPos)
+		end
+
+		# Apply replacements tail-first so earlier offsets stay valid
+		for iApp = nApply to 1 step -1
+			nP = viPos[iApp]
+			tNew = pxNewSubStr[iApp]
+			tBefore = ""
+			if nP > 1
+				tBefore = StzMid(tContent, 1, nP - 1)
+			end
+			tAfter = ""
+			nAfter = nP + nSubLen
+			if nAfter <= nContentLen
+				tAfter = StzMidToEnd(tContent, nAfter)
+			end
+			tContent = tBefore + tNew + tAfter
+			nContentLen = Len(tContent)
+		end
+
+		@oString.Update(tContent)
+	end
+		def ReplaceByManyCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceByManyCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			return this
+		end
+	# Gives the first occurrences of a substring their own replacement, the first one the first replacement and so on, in place.
+	#
+	#   pacNewSubStr   the list of replacements, in order of occurrence
+	#   returns        nothing; the text changes. ReplaceByManyQ returns the replacer for chaining
+	#   note           with ASCII text one two one two one and a, b gives a two b two one;
+	#                  ReplaceByManyCS("ONE", [...], 0) ignores case
+	#   warning        on any text that is not plain ASCII the result is wrong because positions are
+	#                  counted in bytes: שלום עולם שלום with a pair of letters gives a garbled text,
+	#                  a😀b😀c with 1 and 2 for the emoji gives a12 and loses the b and the c, and éa
+	#                  éb gives 1 é2
+	#   see            Replace, ReplaceNth
+	def ReplaceByMany(ptSubStr, pxNewSubStr)
+		this.ReplaceByManyCS(ptSubStr, pxNewSubStr, 1)
+	end
+		def ReplaceByManyQ(ptSubStr, pxNewSubStr)
+			this.ReplaceByMany(ptSubStr, pxNewSubStr)
+			return this
+		end
+	  #========================================#
+	 #     REPLACE NTH OCCURRENCE            #
+	#========================================#
+
+	def ReplaceNthCS(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceNthCS(xH, ptSubStr, ptNewSubStr, pxN, bCase)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+		@TraceObjectHistory(this)
+	end
+		def ReplaceNthCSQ(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+			this.ReplaceNthCS(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+			return this
+		end
+	# Substitutes one occurrence of a substring, chosen by its rank, in place.
+	#
+	#   _n_        the rank of the occurrence, counted from 1
+	#   returns    nothing; the text changes. ReplaceNthQ returns the replacer for chaining
+	#   note       ReplaceNthCS("ONE", "1", 0) ignores case; RemoveNth counts its rank from 1 as well
+	#   see        ReplaceFirst, ReplaceLast, RemoveNth
+	def ReplaceNth(pxN, ptSubStr, ptNewSubStr)
+		this.ReplaceNthCS(pxN, ptSubStr, ptNewSubStr, 1)
+	end
+		def ReplaceNthQ(pxN, ptSubStr, ptNewSubStr)
+			this.ReplaceNth(pxN, ptSubStr, ptNewSubStr)
+			return this
+		end
+	  #========================================#
+	 #     REPLACE FIRST OCCURRENCE          #
+	#========================================#
+
+	def ReplaceFirstCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceFirstCS(xH, ptSubStr, ptNewSubStr, bCase)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+		@TraceObjectHistory(this)
+	end
+		def ReplaceFirstCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
+			this.ReplaceFirstCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+			return this
+		end
+	# Substitutes the first occurrence of a substring by a new one, in place.
+	#
+	#   returns    nothing; the text changes. ReplaceFirstQ returns the replacer for chaining
+	#   note       ReplaceFirstCS("ONE", "1", 0) ignores case
+	#   see        ReplaceLast, ReplaceNth, Replace
+	def ReplaceFirst(ptSubStr, ptNewSubStr)
+		this.ReplaceFirstCS(ptSubStr, ptNewSubStr, 1)
+	end
+		def ReplaceFirstQ(ptSubStr, ptNewSubStr)
+			this.ReplaceFirst(ptSubStr, ptNewSubStr)
+			return this
+		end
+	  #========================================#
+	 #     REPLACE LAST OCCURRENCE           #
+	#========================================#
+
+	def ReplaceLastCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceLastCS(xH, ptSubStr, ptNewSubStr, bCase)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+		@TraceObjectHistory(this)
+	end
+		def ReplaceLastCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
+			this.ReplaceLastCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+			return this
+		end
+	# Substitutes the last occurrence of a substring by a new one, in place.
+	#
+	#   returns    nothing; the text changes. ReplaceLastQ returns the replacer for chaining
+	#   note       ReplaceLastCS("ONE", "1", 0) ignores case
+	#   see        ReplaceFirst, ReplaceNth, Replace
+	def ReplaceLast(ptSubStr, ptNewSubStr)
+		this.ReplaceLastCS(ptSubStr, ptNewSubStr, 1)
+	end
+		def ReplaceLastQ(ptSubStr, ptNewSubStr)
+			this.ReplaceLast(ptSubStr, ptNewSubStr)
+			return this
+		end
+	  #========================================#
+	 #     REPLACE MANY SUBSTRINGS           #
+	#========================================#
+
+	def ReplaceManyCS(pxSubStrings, pxNewSubStr, pxCaseSensitive)
+		if not IsList(pxSubStrings)
+			StzRaise("Incorrect param type! pacSubStrings must be a list.")
+		end
+
+		nLen = Len(pxSubStrings)
+		for i = 1 to nLen
+			this.ReplaceCS(pxSubStrings[i], pxNewSubStr, pxCaseSensitive)
+		end
+	end
+		def ReplaceManyCSQ(pvtSubStrings, ptNewSubStr, pxCaseSensitive)
+			this.ReplaceManyCS(pvtSubStrings, ptNewSubStr, pxCaseSensitive)
+			return this
+		end
+	def ReplaceMany(pvtSubStrings, ptNewSubStr)
+		this.ReplaceManyCS(pvtSubStrings, ptNewSubStr, 1)
+	end
+		def ReplaceManyQ(pvtSubStrings, ptNewSubStr)
+			this.ReplaceMany(pvtSubStrings, ptNewSubStr)
+			return this
+		end
+	  #===============================#
+	 #     REMOVE -- ALL            #
+	#===============================#
+
+	def RemoveCS(pxSubStr, pxCaseSensitive)
+		if StzIsTrue(CheckingParams())
+			if IsList(pxSubStr)
+				oParam = new stzList(pxSubStr)
+
+				if StzIsTrue(oParam.IsListOfStrings())
+					this.RemoveManyCS(pxSubStr, pxCaseSensitive)
+				end
+				return
+			end
+		end
+
+		this.ReplaceCS(pxSubStr, "", pxCaseSensitive)
+	end
+		def RemoveCSQ(pxSubStr, pxCaseSensitive)
+			this.RemoveCS(pxSubStr, pxCaseSensitive)
+			return this
+		end
+		def RemovedCS(pxSubStr, pxCaseSensitive)
+			oCopy = new stzStringReplacer(this.Content())
+			oCopy.RemoveCS(pxSubStr, pxCaseSensitive)
+			return oCopy.Content()
+		end
+	# Deletes every occurrence of a substring, or of each member when a list of texts is given, in place.
+	#
+	#   returns    nothing; the text changes. RemoveQ returns the replacer for chaining
+	#   note       RemoveCS("ONE", 0) ignores case; RemoveMany deletes several substrings
+	#   see        Removed, RemoveFirst, RemoveNth, Replace
+	def Remove(ptSubStr)
+		this.RemoveCS(ptSubStr, true)
+	end
+		def RemoveQ(ptSubStr)
+			this.Remove(ptSubStr)
+			return this
+		end
+		# Returns the text with every occurrence of a substring deleted, leaving the replacer unchanged.
+		#
+		#   returns    a text
+		#   note       RemovedCS takes the case flag
+		#   see        Remove, RemoveFirst
+		def Removed(ptSubStr)
+			oCopy = new stzStringReplacer(this.Content())
+			oCopy.Remove(ptSubStr)
+			return oCopy.Content()
+		end
+	  #===============================#
+	 #     REMOVE MANY              #
+	#===============================#
+
+	def RemoveManyCS(pxSubStrings, pxCaseSensitive)
+		if not IsList(pxSubStrings)
+			StzRaise("Incorrect param type! pacSubStrings must be a list.")
+		end
+
+		nLen = Len(pxSubStrings)
+		for i = 1 to nLen
+			this.RemoveCS(pxSubStrings[i], pxCaseSensitive)
+		end
+	end
+		def RemoveManyCSQ(pvtSubStrings, pxCaseSensitive)
+			this.RemoveManyCS(pvtSubStrings, pxCaseSensitive)
+			return this
+		end
+	def RemoveMany(pvtSubStrings)
+		this.RemoveManyCS(pvtSubStrings, 1)
+	end
+		def RemoveManyQ(pvtSubStrings)
+			this.RemoveMany(pvtSubStrings)
+			return this
+		end
+	  #===============================#
+	 #     REMOVE NTH/FIRST/LAST    #
+	#===============================#
+
+	# RemoveNthCS: engine-backed. The Zig implementation walks the
+	# byte stream in one pass and rebuilds the string without the
+	# Nth match (the rank counts from 1; the engine counts from 0, so
+	# the rank is passed as n - 1) -- no intermediate ReplaceNthCS
+	# allocation, no Ring-side loop. Case-sensitive only at present; the CS
+	# variant exists for naming consistency with the rest of the
+	# Remove* family. (Insensitive matching will route through
+	# StzEngineStringRemoveNthCI once it lands on the engine side;
+	# until then it falls back to ReplaceNthCS for pCaseSensitive=0.)
+
+	def RemoveNthCS(pxN, ptSubStr, pxCaseSensitive)
+		if not IsNumber(pxN)
+			StzRaise("Incorrect param type! _n_ must be a number.")
+		end
+		if pxN < 1
+			return
+		end
+
+		if pxCaseSensitive = 1
+			xH = @oString.Engine()
+			xR = StzEngineStringRemoveNth(xH, ptSubStr, pxN - 1)
+			xC = StzEngineStringData(xR)
+			StzEngineStringFree(xR)
+			@oString.Update(xC)
+		else
+			this.ReplaceNthCS(pxN, ptSubStr, "", pxCaseSensitive)
+		end
+	end
+		def RemoveNthCSQ(pxN, ptSubStr, pxCaseSensitive)
+			this.RemoveNthCS(pxN, ptSubStr, pxCaseSensitive)
+			return this
+		end
+	# Deletes one occurrence of a substring, chosen by its rank, in place.
+	#
+	#   _n_        the rank of the occurrence
+	#   returns    nothing; the text changes. RemoveNthQ returns the replacer for chaining
+	#   note       the rank counts from 1, as in ReplaceNth and in RemoveNthCS with any case flag:
+	#              RemoveNth(2, "one") removes the second one of one two one two one; occurrences
+	#              that overlap count, so the ranks of aba in ababa are 1 and 2; a rank below 1 or
+	#              past the last occurrence changes nothing
+	#   warning    a rank that is not a number raises "Incorrect param type!"
+	#   see        RemoveFirst, RemoveLast, ReplaceNth
+	def RemoveNth(pxN, ptSubStr)
+		this.RemoveNthCS(pxN, ptSubStr, 1)
+	end
+		def RemoveNthQ(pxN, ptSubStr)
+			this.RemoveNth(pxN, ptSubStr)
+			return this
+		end
+		# Deletes one occurrence of a substring, chosen by its rank, in place.
+		#
+		#   _n_        the rank of the occurrence, counted from 1
+		#   returns    nothing; the text changes
+		#   note       it is RemoveNth under a longer name: RemoveNthOccurrence(2, "one") removes
+		#              the second one of one two one two one
+		#   see        RemoveNth, RemoveFirst
+		#@ aka  Softanza universal naming: RemoveNthOccurrence{,CS} are the long-form aliases. The "Engine"-flavoured form that used to exist (RemoveNthOccurrenceEngine) has been folded into RemoveNthCS itself -- callers should never need to know whether the work lives in Ring or Zig.
+		def RemoveNthOccurrence(pxN, ptSubStr)
+			this.RemoveNth(pxN, ptSubStr)
+		end
+		def RemoveNthOccurrenceCS(pxN, ptSubStr, pxCaseSensitive)
+			this.RemoveNthCS(pxN, ptSubStr, pxCaseSensitive)
+		end
+	def RemoveFirstCS(ptSubStr, pxCaseSensitive)
+		this.RemoveNthCS(1, ptSubStr, pxCaseSensitive)
+	end
+	# Deletes the first occurrence of a substring, in place.
+	#
+	#   returns    nothing; the text changes. RemoveFirstQ returns the replacer for chaining
+	#   note       RemoveFirst("one") on one two one two one gives " two one two one" with its
+	#              leading space, and Hebrew שלום עולם שלום keeps its second שלום; a text without
+	#              the substring is left as it is, and RemoveFirstCS with the flag 0 ignores case
+	#   see        RemoveLast, RemoveNth, ReplaceFirst
+	def RemoveFirst(ptSubStr)
+		this.RemoveFirstCS(ptSubStr, 1)
+	end
+	def RemoveLastCS(ptSubStr, pxCaseSensitive)
+		oFinder = new stzStringFinder(@oString)
+		nN = Len(oFinder.FindCS(ptSubStr, pxCaseSensitive))
+		this.RemoveNthCS(nN, ptSubStr, pxCaseSensitive)
+	end
+	# Deletes the last occurrence of a substring, in place.
+	#
+	#   returns    nothing; the text changes
+	#   note       the last occurrence is the last of the overlapping ones, so ababa with aba
+	#              becomes ab; one two one two one becomes "one two one two " and aaa bbb with b
+	#              becomes aaa bb; a text without the substring is left as it is, and
+	#              RemoveLastCS with the flag 0 ignores case
+	#   see        RemoveFirst, RemoveNth, ReplaceLast
+	def RemoveLast(ptSubStr)
+		this.RemoveLastCS(ptSubStr, 1)
+	end
+	  #===============================#
+	 #     INSERT BEFORE / AFTER    #
+	#===============================#
+
+	# Inserts a text just before the character at the given position, in place.
+	#
+	#   nPos       the position of the character the text goes before, counted from 1
+	#   returns    nothing; the text changes. InsertBeforeQ returns the replacer for chaining
+	#   note       works on characters, so an emoji or a Hebrew letter is one position
+	#   warning    a position or text of the wrong type raises an error
+	#   see        InsertAfter, ReplaceAt, Surround
+	def InsertBefore(pxPos, pxSubStr)
+		if not IsNumber(pxPos)
+			StzRaise("Incorrect param type! nPos must be a number.")
+		end
+
+		if not IsString(pxSubStr)
+			StzRaise("Incorrect param type! pcSubStr must be a string.")
+		end
+
+		if pxPos < 1 or pxPos > this.NumberOfChars() + 1
+			return
+		end
+
+		nLen = @oString.NumberOfChars()
+		tBefore = ""
+		tAfter = ""
+		if pxPos > 1
+			tBefore = @oString.Section(1, pxPos - 1)
+		end
+		if pxPos <= nLen
+			tAfter = @oString.Section(pxPos, nLen)
+		end
+		@oString.Update(tBefore + pxSubStr + tAfter)
+	end
+		def InsertBeforeQ(pxPos, ptSubStr)
+			this.InsertBefore(pxPos, ptSubStr)
+			return this
+		end
+	# Inserts a text just after the character at the given position, in place.
+	#
+	#   nPos       the position of the character the text goes after, counted from 1
+	#   returns    nothing; the text changes. InsertAfterQ returns the replacer for chaining
+	#   note       hello world with 5 and a comma gives hello, world
+	#   see        InsertBefore, ReplaceAt
+	def InsertAfter(pxPos, ptSubStr)
+		this.InsertBefore(pxPos + 1, ptSubStr)
+	end
+		def InsertAfterQ(pxPos, ptSubStr)
+			this.InsertAfter(pxPos, ptSubStr)
+			return this
+		end
+	  #===============================#
+	 #     SURROUND                  #
+	#===============================#
+
+	# Wraps the whole text between a text added before it and a text added after it, in place.
+	#
+	#   pcBefore   the text put at the beginning
+	#   pcAfter    the text put at the end, which may be empty
+	#   returns    nothing; the text changes. SurroundQ returns the replacer for chaining
+	#   note       hello world with [ and ] gives [hello world]
+	#   see        Surrounded, InsertBefore
+	def Surround(ptBefore, ptAfter)
+		xH = @oString.Engine()
+		xR = StzEngineStringSurround(xH, ptBefore, ptAfter)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def SurroundQ(ptBefore, ptAfter)
+			this.Surround(ptBefore, ptAfter)
+			return this
+		end
+	# Returns the text wrapped between a text added before it and a text added after it, leaving the replacer unchanged.
+	#
+	#   pcBefore   the text put at the beginning
+	#   pcAfter    the text put at the end
+	#   returns    a text
+	#   see        Surround, InsertAfter
+	def Surrounded(ptBefore, ptAfter)
+		oCopy = new stzStringReplacer(@oString.Content())
+		oCopy.SurroundQ(ptBefore, ptAfter)
+		return oCopy.Content()
+	end
+	  #===============================#
+	 #     STRIP TAGS                #
+	#===============================#
+
+	# Deletes every markup tag written between < and >, keeping the text around them, in place.
+	#
+	#   returns    nothing; the text changes. StripTagsQ returns the replacer for chaining
+	#   note       <p>Hello <b>big</b> world</p> gives Hello big world
+	#   see        TagsStripped, ReplaceBetween
+	def StripTags
+		xH = @oString.Engine()
+		xR = StzEngineStringStripTags(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def StripTagsQ
+			this.StripTags()
+			return this
+		end
+	# Returns the text without its markup tags, leaving the replacer unchanged.
+	#
+	#   returns    a text
+	#   see        StripTags, WhitespaceRemoved
+	def TagsStripped
+		oCopy = new stzStringReplacer(@oString.Content())
+		oCopy.StripTagsQ()
+		return oCopy.Content()
+	end
+	  #===============================#
+	 #     REMOVE WHITESPACE         #
+	#===============================#
+
+	# Deletes every blank, tab and line break from the text, in place.
+	#
+	#   returns    nothing; the text changes. RemoveWhitespaceQ returns the replacer for chaining
+	#   note       hello world gives helloworld
+	#   see        WhitespaceRemoved, SqueezeChar, Remove
+	def RemoveWhitespace
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveWhitespace(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def RemoveWhitespaceQ
+			this.RemoveWhitespace()
+			return this
+		end
+	# Returns the text without any blank, tab or line break, leaving the replacer unchanged.
+	#
+	#   returns    a text
+	#   see        RemoveWhitespace, TagsStripped
+	def WhitespaceRemoved
+		oCopy = new stzStringReplacer(@oString.Content())
+		oCopy.RemoveWhitespaceQ()
+		return oCopy.Content()
+	end
+	  #===============================#
+	 #     SQUEEZE CHAR              #
+	#===============================#
+
+	# Collapses each run of the given character into a single one, in place.
+	#
+	#   pcChar     the character whose runs are collapsed
+	#   returns    nothing; the text changes. SqueezeCharQ returns the replacer for chaining
+	#   note       a  b   c with a blank gives a b c and hello with l gives helo; a character that
+	#              never repeats changes nothing
+	#   see        CharSqueezed, RemoveWhitespace
+	def SqueezeChar(ptChar)
+		xH = @oString.Engine()
+		# Convert char string to codepoint number for the engine
+		xHChar = StzEngineString(ptChar)
+		nCp = StzEngineStringCharAt(xHChar, 1)
+		StzEngineStringFree(xHChar)
+		xR = StzEngineStringSqueezeChar(xH, nCp)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def SqueezeCharQ(ptChar)
+			this.SqueezeChar(ptChar)
+			return this
+		end
+	# Returns the text with each run of the given character collapsed into one, leaving the replacer unchanged.
+	#
+	#   pcChar     the character whose runs are collapsed
+	#   returns    a text
+	#   see        SqueezeChar, WhitespaceRemoved
+	def CharSqueezed(ptChar)
+		oCopy = new stzStringReplacer(@oString.Content())
+		oCopy.SqueezeCharQ(ptChar)
+		return oCopy.Content()
+	end
+	  #===============================#
+	 #     REPLACE CHAR (codepoint)  #
+	#===============================#
+
+	# Substitutes every occurrence of one character by another, in place.
+	#
+	#   pcOldChar   the character to replace, one character
+	#   pcNewChar   the character that takes its place
+	#   returns     nothing; the text changes. ReplaceCharCPQ returns the replacer for chaining
+	#   note        works on whole characters: the Hebrew letter ל or the emoji 😀 can be replaced;
+	#               hello world with o and 0 gives hell0 w0rld
+	#   see         CharReplacedCP, ReplaceAnyChar, Replace
+	def ReplaceCharCP(ptOldChar, ptNewChar)
+		xH = @oString.Engine()
+		xHOld = StzEngineString(ptOldChar)
+		nOldCp = StzEngineStringCharAt(xHOld, 1)
+		StzEngineStringFree(xHOld)
+		xHNew = StzEngineString(ptNewChar)
+		nNewCp = StzEngineStringCharAt(xHNew, 1)
+		StzEngineStringFree(xHNew)
+		xR = StzEngineStringReplaceChar(xH, nOldCp, nNewCp)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def ReplaceCharCPQ(ptOldChar, ptNewChar)
+			this.ReplaceCharCP(ptOldChar, ptNewChar)
+			return this
+		end
+	# Returns the text with every occurrence of one character substituted by another, leaving the replacer unchanged.
+	#
+	#   pcOldChar   the character to replace
+	#   pcNewChar   the character that takes its place
+	#   returns     a text
+	#   see         ReplaceCharCP, AnyCharReplaced
+	def CharReplacedCP(ptOldChar, ptNewChar)
+		oCopy = new stzStringReplacer(@oString.Content())
+		oCopy.ReplaceCharCP(ptOldChar, ptNewChar)
+		return oCopy.Content()
+	end
+	  #===============================#
+	 #     REPLACE ANY CHAR          #
+	#===============================#
+
+	# Substitutes each character of a given set by one replacement text, in place.
+	#
+	#   pcCharsToReplace   a text whose characters are the ones to replace
+	#   pcReplacement      the text that replaces each of them
+	#   returns            nothing; the text changes. ReplaceAnyCharQ returns the replacer for
+	#                      chaining
+	#   note               hello world with lo and a star gives he*** w*r*d: every matching
+	#                      character gets its own star
+	#   see                AnyCharReplaced, ReplaceCharCP
+	def ReplaceAnyChar(ptCharsToReplace, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceAnyChar(xH, ptCharsToReplace, ptReplacement)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def ReplaceAnyCharQ(ptCharsToReplace, ptReplacement)
+			this.ReplaceAnyChar(ptCharsToReplace, ptReplacement)
+			return this
+		end
+	# Returns the text with each character of a given set substituted by one replacement, leaving the replacer unchanged.
+	#
+	#   pcCharsToReplace   a text whose characters are the ones to replace
+	#   pcReplacement      the text that replaces each of them
+	#   returns            a text
+	#   see                ReplaceAnyChar, CharReplacedCP
+	def AnyCharReplaced(ptCharsToReplace, ptReplacement)
+		oCopy = new stzStringReplacer(@oString.Content())
+		oCopy.ReplaceAnyChar(ptCharsToReplace, ptReplacement)
+		return oCopy.Content()
+	end
+	  #===============================#
+	 #     REPLACE AT POSITION       #
+	#===============================#
+
+	# Substitutes a number of characters, from a given position, by a new text, in place.
+	#
+	#   nCpPos          the position of the first character to replace, counted from 1
+	#   nCpCount        how many characters to replace, a count past the end being cut at the end
+	#   pcReplacement   the text that takes their place
+	#   returns         nothing; the text changes. ReplaceAtQ returns the replacer for chaining
+	#   note            hello world with 1, 5 and HELLO gives HELLO world
+	#   warning         a count of 0 changes nothing, so it cannot be used to insert; use
+	#                   InsertBefore
+	#   see             ReplaceSubstring, ReplaceCharAt, InsertBefore
+	def ReplaceAt(pxCpPos, pxCpCount, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceAt(xH, pxCpPos, pxCpCount, ptReplacement)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def ReplaceAtQ(pxCpPos, pxCpCount, ptReplacement)
+			this.ReplaceAt(pxCpPos, pxCpCount, ptReplacement)
+			return this
+		end
+	  #===============================#
+	 #     REPLACE BETWEEN MARKERS   #
+	#===============================#
+
+	# Substitutes every pair made of an opening bound, what lies between and a closing bound, bounds included, by one text, in place.
+	#
+	#   pcOpen          the opening bound
+	#   pcClose         the closing bound
+	#   pcReplacement   the text put in place of each pair
+	#   returns         nothing; the text changes. ReplaceBetweenQ returns the replacer for chaining
+	#   note            hello world with l, o and an underscore gives he_ world; the bounds go with
+	#                   the content
+	#   see             BetweenReplaced, ReplaceFirstBetween, StripTags
+	def ReplaceBetween(ptOpen, ptClose, ptReplacement)
+		# Softanza semantics: replaces ALL open...close pairs
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceBetweenAll(xH, ptOpen, ptClose, ptReplacement)
+		tRbResult = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(tRbResult)
+	end
+		def ReplaceBetweenQ(ptOpen, ptClose, ptReplacement)
+			this.ReplaceBetween(ptOpen, ptClose, ptReplacement)
+			return this
+		end
+	# Returns the text with every opening bound, what lies between and the closing bound substituted by one text, leaving the replacer unchanged.
+	#
+	#   pcOpen          the opening bound
+	#   pcClose         the closing bound
+	#   pcReplacement   the text put in place of each pair
+	#   returns         a text
+	#   see             ReplaceBetween, FirstBetweenReplaced
+	def BetweenReplaced(ptOpen, ptClose, ptReplacement)
+		oCopy = new stzStringReplacer(@oString.Content())
+		oCopy.ReplaceBetween(ptOpen, ptClose, ptReplacement)
+		return oCopy.Content()
+	end
+	  #=======================================#
+	 #     REPLACE FIRST BETWEEN MARKERS     #
+	#=======================================#
+
+	# Substitutes only the first pair made of an opening bound, what lies between and a closing bound, bounds included, in place.
+	#
+	#   pcOpen          the opening bound
+	#   pcClose         the closing bound
+	#   pcReplacement   the text put in place of the pair
+	#   returns         nothing; the text changes. ReplaceFirstBetweenQ returns the replacer for
+	#                   chaining
+	#   note            <p>Hello <b>big</b> world</p> with < , > and # gives #Hello <b>big</b>
+	#                   world</p>
+	#   see             FirstBetweenReplaced, ReplaceBetween
+	def ReplaceFirstBetween(ptOpen, ptClose, ptReplacement)
+		# Replaces only the FIRST open...close pair
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceFirstBetween(xH, ptOpen, ptClose, ptReplacement)
+		tRfbResult = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(tRfbResult)
+	end
+		def ReplaceFirstBetweenQ(ptOpen, ptClose, ptReplacement)
+			this.ReplaceFirstBetween(ptOpen, ptClose, ptReplacement)
+			return this
+		end
+	# Returns the text with its first pair of bounds and what lies between substituted by one text, leaving the replacer unchanged.
+	#
+	#   pcOpen          the opening bound
+	#   pcClose         the closing bound
+	#   pcReplacement   the text put in place of the pair
+	#   returns         a text
+	#   see             ReplaceFirstBetween, BetweenReplaced
+	def FirstBetweenReplaced(ptOpen, ptClose, ptReplacement)
+		oCopy = new stzStringReplacer(@oString.Content())
+		oCopy.ReplaceFirstBetween(ptOpen, ptClose, ptReplacement)
+		return oCopy.Content()
+	end
+	  #===============================#
+	 #     REPLACE SUBSTRING (range) #
+	#===============================#
+
+	# Substitutes the characters from one position to another, both included, by a new text, in place.
+	#
+	#   nFrom           the position of the first character to replace, counted from 1
+	#   nTo             the position of the last character to replace
+	#   pcReplacement   the text that takes their place
+	#   returns         nothing; the text changes. ReplaceSubstringQ returns the replacer for
+	#                   chaining
+	#   note            hello world with 1, 5 and bye gives bye world
+	#   see             ReplaceAt, ReplaceCharAt
+	def ReplaceSubstring(pxFrom, pxTo, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceSubstring(xH, pxFrom, pxTo, ptReplacement)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def ReplaceSubstringQ(pxFrom, pxTo, ptReplacement)
+			this.ReplaceSubstring(pxFrom, pxTo, ptReplacement)
+			return this
+		end
+	  #===============================#
+	 #     REPLACE TWO PAIRS         #
+	#===============================#
+
+	# Substitutes two different substrings in one pass, so that the new texts are never searched again, in place.
+	#
+	#   pcOld1     the first substring to replace
+	#   pcNew1     its replacement
+	#   pcOld2     the second substring to replace
+	#   pcNew2     its replacement
+	#   returns    nothing; the text changes. Replace2Q returns the replacer for chaining
+	#   note       swaps work: hello world with hello to world and world to hello gives world hello
+	#   see        Replace, ReplaceAnyChar
+	def Replace2(ptOld1, ptNew1, ptOld2, ptNew2)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplace2(xH, ptOld1, ptNew1, ptOld2, ptNew2)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def Replace2Q(ptOld1, ptNew1, ptOld2, ptNew2)
+			this.Replace2(ptOld1, ptNew1, ptOld2, ptNew2)
+			return this
+		end
+	  #===============================#
+	 #     REPLACE CHAR AT POSITION  #
+	#===============================#
+
+	# Substitutes the single character at a given position by a text, in place.
+	#
+	#   nCpPos     the position of the character, counted from 1
+	#   pcNewStr   the text put in its place, which may be longer than one character
+	#   returns    nothing; the text changes. ReplaceCharAtQ returns the replacer for chaining
+	#   note       hello world with 1 and J gives Jello world
+	#   see        CharReplacedAt, ReplaceAt
+	def ReplaceCharAt(pxCpPos, ptNewStr)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceCharAt(xH, pxCpPos, ptNewStr)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def ReplaceCharAtQ(pxCpPos, ptNewStr)
+			this.ReplaceCharAt(pxCpPos, ptNewStr)
+			return this
+		end
+	# Returns the text with the character at a given position substituted by a text, leaving the replacer unchanged.
+	#
+	#   nCpPos     the position of the character, counted from 1
+	#   pcNewStr   the text put in its place
+	#   returns    a text
+	#   see        ReplaceCharAt, CharReplacedCP
+	def CharReplacedAt(pxCpPos, ptNewStr)
+		oCopy = new stzStringReplacer(@oString.Content())
+		oCopy.ReplaceCharAt(pxCpPos, ptNewStr)
+		return oCopy.Content()
+	end
+	  #===============================#
+	 #     SPACIFY                    #
+	#===============================#
+
+	# Puts one blank between every two characters, in place.
+	#
+	#   returns    nothing; the text changes. SpacifyQ returns the replacer for chaining
+	#   note       abc gives a b c and a😀b gives a 😀 b; an existing blank gets blanks around it too
+	#   see        Spacified, Surround
+	def Spacify
+		xH = @oString.Engine()
+		xR = StzEngineStringSpacify(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def SpacifyQ
+			this.Spacify()
+			return this
+		end
+	# Returns the text with one blank between every two characters, leaving the replacer unchanged.
+	#
+	#   returns    a text
+	#   see        Spacify, CharSqueezed
+	def Spacified
+		xH = @oString.Engine()
+		xR = StzEngineStringSpacify(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return xC
+	end
+	  #===============================#
+	 #     STRIP MARKS                #
+	#===============================#
+
+	# Deletes the combining marks, such as accents written as separate characters, in place.
+	#
+	#   returns    nothing; the text changes. StripMarksQ returns the replacer for chaining
+	#   note       e followed by U+0301 and cole gives ecole; an accented letter written as one
+	#              character is left as it is
+	#   see        MarksStripped, ReplaceCharCP
+	def StripMarks
+		xH = @oString.Engine()
+		xR = StzEngineStringStripMarks(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def StripMarksQ
+			this.StripMarks()
+			return this
+		end
+	# Returns the text without its combining marks, leaving the replacer unchanged.
+	#
+	#   returns    a text
+	#   see        StripMarks, Spacified
+	def MarksStripped
+		xH = @oString.Engine()
+		xR = StzEngineStringStripMarks(xH)
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return xC
+	end
+		def StrippedOfMarks
+			return this.MarksStripped()
+		end
+	  #===============================#
+	 #     REGEX REPLACE ALL         #
+	#===============================#
+
+	# Substitutes every match of a regular expression by a replacement text, in place.
+	#
+	#   returns    nothing; the text changes. ReplaceAllRegexQ returns the replacer for chaining
+	#   note       the replacement may use the groups of the pattern: (l+) and [$1] on hello world
+	#              gives he[ll]o wor[l]d; ReplaceAllRegexCS(..., 0) ignores case; no match changes
+	#              nothing
+	#   see        AllRegexReplaced, ReplaceRegex, Replace
+	def ReplaceAllRegex(ptPattern, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringRegexReplaceAll(xH, ptPattern, ptReplacement, 0)
+		if StzIsNullValue(xR) return end
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def ReplaceAllRegexQ(ptPattern, ptReplacement)
+			this.ReplaceAllRegex(ptPattern, ptReplacement)
+			return this
+		end
+		# Substitutes every match of a regular expression by a replacement text, in place.
+		#
+		#   returns    nothing; the text changes
+		#   note       same effect as ReplaceAllRegex, under a shorter name
+		#   see        ReplaceAllRegex, AllRegexReplaced
+		def ReplaceRegex(ptPattern, ptReplacement)
+			this.ReplaceAllRegex(ptPattern, ptReplacement)
+		end
+	# Returns the text with every match of a regular expression substituted, leaving the replacer unchanged.
+	#
+	#   returns    a text
+	#   see        ReplaceAllRegex, Replaced
+	def AllRegexReplaced(ptPattern, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringRegexReplaceAll(xH, ptPattern, ptReplacement, 0)
+		if StzIsNullValue(xR) return @oString.Content() end
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		return xC
+	end
+		def RegexReplaced(ptPattern, ptReplacement)
+			return this.AllRegexReplaced(ptPattern, ptReplacement)
+		end
+	def ReplaceAllRegexCS(ptPattern, ptReplacement, pxCaseSensitive)
+		bCase = @CaseSensitive(pxCaseSensitive)
+		nFlags = 0
+		if bCase = false
+			nFlags = 1
+		end
+		xH = @oString.Engine()
+		xR = StzEngineStringRegexReplaceAll(xH, ptPattern, ptReplacement, nFlags)
+		if StzIsNullValue(xR) return end
+		xC = StzEngineStringData(xR)
+		StzEngineStringFree(xR)
+		@oString.Update(xC)
+	end
+		def ReplaceAllRegexCSQ(ptPattern, ptReplacement, pxCaseSensitive)
+			this.ReplaceAllRegexCS(ptPattern, ptReplacement, pxCaseSensitive)
+			return this
+		end
+end

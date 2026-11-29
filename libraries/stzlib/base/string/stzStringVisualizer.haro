@@ -1,0 +1,301 @@
+#--------------------------------------------------------------#
+#       SOFTANZA LIBRARY (V0.9) - STZSTRINGVISUALIZER          #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String visualizer -- Show(), VizFind(),     #
+#                  Boxed(), and visual rendering operations.   #
+#                  Wraps stzString via composition.            #
+#                  For aliases, use stzStringVisualizerXT.     #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Makes a text visible: prints it, marks where a character or substring occurs, frames it in a box, or wraps matches in markers.
+#
+# Build one with new stzStringVisualizer("text"); it only reads, so a stzString passed in is never
+# changed. Show, ShowShort and ShowNL print; VizFindChar, VizFind, Boxed, BoxedRounded, Stringify
+# and Highlight return a text; EachCharBoxed returns a list of small boxes. The boxes use plain
+# ASCII characters (dots, dashes and bars), so they print on any console, unlike the Unicode frames
+# of stzStringBoxed. Widths count characters, so Hebrew, Arabic and emoji are measured by letter.
+#
+#   receiver   o1 = new stzStringVisualizer("banana band")
+#   example    ? o1.VizFind("an")
+#              #--> "banana band"
+#              #-->  -^^^^---^^-
+#              ? o1.Highlight("an", "*")
+#              #--> b*an**an*a b*an*d
+#              ? o1.Stringify()
+#              #--> "banana band"
+#   see        stzStringBoxed, stzString, stzStringFinder
+class stzStringVisualizer from stzObject
+
+	@oString
+
+	# Builds a visualizer over a text or over a stzString object, to print it, mark things in it or frame it.
+	#
+	#   pStrOrStzStrObj   a text, or a stzString object, to display
+	#   returns           nothing; the object is built
+	#   warning           any other kind of value raises "Can't create stzStringVisualizer!
+	#                     Parameter must be a string or stzString object."; the visualizer only
+	#                     reads, so a stzString passed in is never changed
+	#   see               Show, Boxed
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringVisualizer! Parameter must be a string or stzString object.")
+		end
+	end
+	# Returns the text the visualizer holds.
+	#
+	#   returns    a text
+	#   see        Stringify
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting letters and not bytes.
+	#
+	#   returns    a number
+	#   see        Content
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text is empty.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfChars
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #===============================#
+	 #     SHOW                      #
+	#===============================#
+
+	# Prints the text on the console.
+	#
+	#   returns    nothing
+	#   see        ShowShort, ShowNL
+	def Show
+		? @oString.Content()
+	end
+	# Prints the text on the console, cut to its first 47 characters followed by three dots when it is longer than 50.
+	#
+	#   returns    nothing
+	#   note       a text of exactly 50 characters is printed whole, one of 51 is cut
+	#   see        Show
+	def ShowShort
+		nLen = @oString.NumberOfChars()
+		if nLen <= 50
+			? @oString.Content()
+		else
+			? @oString.Section(1, 47) + "..."
+		end
+	end
+	# Prints the text on the console followed by an extra empty line.
+	#
+	#   returns    nothing
+	#   see        Show
+	def ShowNL
+		? @oString.Content() + Char(10)
+	end
+	  #===============================#
+	 #     VIZFIND                   #
+	#===============================#
+
+	def VizFindCharCS(pxC, pxCaseSensitive)
+		if not ( IsString(pxC) and StzLen(pxC) = 1 )
+			return ""
+		end
+
+		tResult = @@( @oString.Content() )
+		oFinder = new stzStringFinder(@oString)
+		viPos = oFinder.FindCS(pxC, pxCaseSensitive)
+
+		nChars = @oString.NumberOfChars()
+
+		tViz = " "
+		for i = 1 to nChars
+			if StzFindFirst(i, viPos) > 0
+				tViz += "^"
+			else
+				tViz += "-"
+			end
+		end
+
+		return tResult + Char(10) + tViz
+	end
+	# Returns the text in quotes with a second line of carets under every place the given character occurs.
+	#
+	#   _c_        the one character to mark
+	#   returns    a text of two lines; "" when the argument is not a single character
+	#   note       VizFindCharCS(c, 0) ignores case; the carets line starts with a space to sit
+	#              under the opening quote
+	#   see        VizFind, VizFindCharCS
+	def VizFindChar(pxC)
+		return this.VizFindCharCS(pxC, 1)
+	end
+	def VizFindCS(ptSubStr, pxCaseSensitive)
+		tResult = @@( @oString.Content() )
+		oFinder = new stzStringFinder(@oString)
+		viPos = oFinder.FindCS(ptSubStr, pxCaseSensitive)
+
+		nSubLen = StzLen(ptSubStr)
+		nChars = @oString.NumberOfChars()
+
+		tViz = " "
+		for i = 1 to nChars
+			bMarked = false
+			nPosLen = Len(viPos)
+			for j = 1 to nPosLen
+				if i >= viPos[j] and i < viPos[j] + nSubLen
+					bMarked = true
+					exit
+				end
+			end
+
+			if bMarked
+				tViz += "^"
+			else
+				tViz += "-"
+			end
+		end
+
+		return tResult + Char(10) + tViz
+	end
+	# Returns the text in quotes with a second line of carets under every character covered by an occurrence of a substring.
+	#
+	#   pcSubStr   the substring to mark
+	#   returns    a text of two lines
+	#   note       "banana band" with "an" marks the 2nd to 5th and the 9th to 10th characters;
+	#              overlapping matches are all marked; an absent or empty substring marks nothing;
+	#              VizFindCS(s, 0) ignores case
+	#   see        VizFindChar, Highlight
+	def VizFind(ptSubStr)
+		return this.VizFindCS(ptSubStr, 1)
+	end
+	  #===============================#
+	 #     BOXED                     #
+	#===============================#
+
+	# Returns the text in a box drawn with plain ASCII characters, with round corners drawn as dots.
+	#
+	#   returns    a text of three lines
+	#   note       a text with a line break keeps its break inside the box instead of framing each
+	#              line, and the width is the whole character count; for Unicode lines see
+	#              stzStringBoxed
+	#   see        BoxedXT, BoxedRounded, EachCharBoxed
+	def Boxed
+		return this.BoxedXT([ [:line, :thin], [:allcorners, :round] ])
+	end
+	def BoxedXT(pxOptions)
+		tContent = @oString.Content()
+		nLen = @oString.NumberOfChars()
+
+		tCorner = "+"
+		tHLine = "-"
+		tVLine = "|"
+
+		if IsList(pxOptions)
+			nOptLen = Len(pxOptions)
+			for i = 1 to nOptLen
+				if IsList(pxOptions[i])
+					if Len(pxOptions[i]) = 2
+						if pxOptions[i][1] = :allcorners
+							if pxOptions[i][2] = :round
+								tCorner = "."
+							end
+						end
+						if pxOptions[i][1] = :line
+							if pxOptions[i][2] = :dashed
+								tHLine = "-"
+								tVLine = ":"
+							end
+						end
+					end
+				end
+			end
+		end
+
+		tTop = tCorner + ""
+		for i = 1 to nLen + 2
+			tTop += tHLine
+		end
+		tTop += tCorner
+
+		tMid = tVLine + " " + tContent + " " + tVLine
+		tBot = tCorner + ""
+		for i = 1 to nLen + 2
+			tBot += tHLine
+		end
+		tBot += tCorner
+
+		return tTop + Char(10) + tMid + Char(10) + tBot
+	end
+	# Returns the text in a box of plain characters with round corners, the same as Boxed.
+	#
+	#   returns    a text of three lines
+	#   see        Boxed
+	def BoxedRounded
+		return this.BoxedXT([ [:line, :thin], [:allcorners, :round] ])
+	end
+	  #===============================#
+	 #     CHARS BOXED               #
+	#===============================#
+
+	# Returns a list holding one small box per character of the text, in order.
+	#
+	#   returns    a list of three-line texts; [ ] for an empty text
+	#   note       a space gets a box too
+	#   see        Boxed
+	def EachCharBoxed
+		vtResult = []
+		tContent = @oString.Content()
+		nLen = @oString.NumberOfChars()
+
+		for i = 1 to nLen
+			xC = @oString.NthChar(i)
+			oViz = new stzStringVisualizer(xC)
+			vtResult + oViz.Boxed()
+		end
+
+		return vtResult
+	end
+	  #===============================#
+	 #     STRINGIFICATION           #
+	#===============================#
+
+	# Returns the text as a Ring literal, in quotes and with embedded quotes kept in view.
+	#
+	#   returns    a text
+	#   note       a text that holds a double quote is wrapped in single quotes: he said "hi" gives
+	#              'he said "hi"'; a text that holds both kinds is not escaped
+	#   see        Content
+	def Stringify
+		return @@(@oString.Content())
+	end
+	  #===============================#
+	 #     HIGHLIGHTED               #
+	#===============================#
+
+	def HighlightCS(ptSubStr, ptMarker, pxCaseSensitive)
+		tContent = @oString.Content()
+		tResult = @ReplaceCS(tContent, ptSubStr, ptMarker + ptSubStr + ptMarker, pxCaseSensitive)
+		return tResult
+	end
+	# Returns the text with every occurrence of a substring wrapped in a marker, case-sensitively.
+	#
+	#   pcSubStr   the substring to mark
+	#   pcMarker   the text put before and after each occurrence
+	#   returns    a text
+	#   note       "banana band" with "an" and "*" gives b*an**an*a b*an*d; an empty marker or an
+	#              absent substring changes nothing; HighlightCS(s, m, 0) ignores case
+	#   see        VizFind
+	def Highlight(ptSubStr, ptMarker)
+		return this.HighlightCS(ptSubStr, ptMarker, 1)
+	end
+end

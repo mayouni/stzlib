@@ -1,0 +1,1041 @@
+#--------------------------------------------------------------#
+#         SOFTANZA LIBRARY (V0.9) - STZSTRINGBOUNDER           #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : String bounder -- sections, ranges,         #
+#                  between, bounding, and bounds checking.     #
+#                  Wraps stzString via composition.            #
+#                  For aliases, use stzStringBounderXT.        #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+# Cuts a text by position or by its surroundings: sections, ranges, the text between two bounds, and tests of what bounds what.
+#
+# It is the cutting helper behind the Section, Between and IsBoundedBy methods of stzString, which
+# builds one over itself; reach for it directly with new stzStringBounder(cText) or
+# StzStringBounderQ(cText) when you only need the cutting. The reads (Section, Range, Between,
+# FirstBetween, SectionBounds, IsBoundedBy...) return a text, a list or TRUE or FALSE and leave the
+# held text alone; the ReplaceBetween and RemoveBetween verbs change the held text in place and keep
+# the bounds, and the variants ending in IB (ReplaceBetweenIB, RemoveBetweenIB) take the bounds with
+# them. Read the result with Content. Positions count characters from 1, not bytes, so Hebrew,
+# Arabic and emoji text is cut where you expect. The rank of the Nth forms starts at 1. Pass a plain
+# text, not a stzString object: an in-place edit through a bounder empties the stzString that was
+# passed in. At the edges of a text, trust SectionBounds and FindSectionBoundsZZ over their IB
+# forms.
+#
+#   receiver   o1 = new stzStringBounder("one [two] three [four] five")
+#   example    ? o1.Section(5, 9)
+#              #--> [two]
+#              ? @@( o1.Between("[", "]") )
+#              #--> [ "two", "four" ]
+#              ? o1.NthBetween(2, "[", "]")
+#              #--> four
+#              o1.RemoveBetween("[", "]")
+#              ? o1.Content()
+#              #--> one [] three [] five
+#              o2 = new stzStringBounder("שלום [עולם] יפה")
+#              ? o2.FirstBetween("[", "]") = "עולם"
+#              #--> 1
+#              o3 = new stzStringBounder("a😀b😀c")
+#              ? o3.Section(2, 4) = "😀b😀"
+#              #--> 1
+#   see        stzString, stzStringLeadTrail, stzStringFormatter
+class stzStringBounder from stzObject
+
+	@oString
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a bounder over a text, given as a string or as a stzString object.
+	#
+	#   pStrOrStzStrObj   the text to cut, or a stzString whose content is used, any other value
+	#                     raises an error
+	#   returns           nothing; the object is built
+	#   note              pass a plain text and read the result with Content; stzString does it
+	#                     safely by writing the bounder result back with Update
+	#   warning           with a stzString argument, the first in-place edit (ReplaceBetween,
+	#                     RemoveBetween and their kin) leaves the stzString you passed reading as an
+	#                     empty text, while the reads (Section, Between, IsBoundedBy...) leave it
+	#                     alone; the bounder itself keeps the right text
+	#   see               Content, Section
+	def init(pxStrOrStzStrObj)
+		if IsString(pxStrOrStzStrObj)
+			@oString = new stzString(pxStrOrStzStrObj)
+		elseif IsObject(pxStrOrStzStrObj)
+			@oString = pxStrOrStzStrObj
+		else
+			StzRaise("Can't create stzStringBounder! Parameter must be a string or stzString object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the text as it stands now, after the replacements and removals made so far.
+	#
+	#   returns    a text
+	#   see        NumberOfChars, Section
+	def Content
+		return @oString.Content()
+	end
+	# Returns how many characters the text holds, counting an emoji or a Hebrew letter as one.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfChars
+		return @oString.NumberOfChars()
+	end
+	# TRUE if the text holds no character at all.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfChars, Content
+	def IsEmpty
+		return @oString.IsEmpty()
+	end
+	  #===============================#
+	 #     SECTION (SLICE)           #
+	#===============================#
+
+	def SectionCS(pxN1, pxN2, pxCaseSensitive)
+
+		nLen = @oString.NumberOfChars()
+
+		if StzIsTrue(CheckingParams())
+
+			if IsList(pxN1)
+				oN1 = Q(pxN1)
+				if IsOneOfTheseNamedParamsList(pxN1, [
+					:from, :fromposition, :start, :fromstart,
+					:startingat, :startingatposition,
+					:between, :betweenposition ])
+					pxN1 = pxN1[2]
+				end
+			end
+
+			if IsList(pxN2)
+				oN2 = Q(pxN2)
+				if IsOneOfTheseNamedParamsList(pxN2, [
+					:to, :toposition, :end, :toend,
+					:until, :untilposition, :upto, :uptoposition, :and ])
+					pxN2 = pxN2[2]
+				end
+			end
+
+			if IsString(pxN1)
+				if pxN1 = :first or pxN1 = :firstchar
+					pxN1 = 1
+				elseif pxN1 = :last or pxN1 = :lastchar
+					pxN1 = nLen
+				else
+					oFinder = new stzStringFinder(@oString)
+					pxN1 = oFinder.FindFirstCS(pxN1, pxCaseSensitive)
+				end
+			end
+
+			if IsString(pxN2)
+				if pxN2 = :end or pxN2 = :last or pxN2 = :lastchar
+					pxN2 = nLen
+				elseif pxN2 = :first or pxN2 = :firstchar
+					pxN2 = 1
+				else
+					nLen2 = StzLen(pxN2)
+					oFinder = new stzStringFinder(@oString)
+					pxN2 = oFinder.FindLastCS(pxN2, pxCaseSensitive) + nLen2 - 1
+				end
+			end
+
+			if not StzIsTrue(@BothAreNumbers(pxN1, pxN2))
+				StzRaise("Incorrect params! n1 and n2 must be numbers.")
+			end
+		end
+
+		if pxN1 > pxN2
+			nSwap = pxN1
+			pxN1 = pxN2
+			pxN2 = nSwap
+		end
+
+		if not ( pxN1 >= 1 and pxN1 <= nLen and pxN2 >= 1 and pxN2 <= nLen )
+			StzRaise("Indexes out of range! n1 and n2 must be inside the string.")
+		end
+
+		return @oString.Section(pxN1, pxN2)
+	end
+		def SectionCSQ(pxN1, pxN2, pxCaseSensitive)
+			return new stzStringBounder( this.SectionCS(pxN1, pxN2, pxCaseSensitive) )
+		end
+	# Returns the characters from one position to another, both included; the two positions may come in either order.
+	#
+	#   _n1_       the first position, counted in characters from 1, or a named :From = n, or a text
+	#              to find (its first occurrence)
+	#   _n2_       the last position, or a named :To = n, or a text to find (the end of its last
+	#              occurrence)
+	#   returns    a text; an error is raised when a position is below 1 or beyond the last
+	#              character
+	#   note       Section(9, 5) answers what Section(5, 9) does; :First and :Last stand for the
+	#              first and last character
+	#   see        Range, Sections, AntiSection
+	def Section(pxN1, pxN2)
+		return this.SectionCS(pxN1, pxN2, 1)
+	end
+		def SectionQ(pxN1, pxN2)
+			return new stzStringBounder(this.Section(pxN1, pxN2))
+		end
+	  #===============================#
+	 #     MULTIPLE SECTIONS         #
+	#===============================#
+
+	# Returns several sections at once, one text per [ start, end ] pair, in the order given.
+	#
+	#   _aSections_   a list of [ start, end ] pairs of positions
+	#   returns       a list of texts
+	#   note          the same call as stzString.Sections
+	#   see           Section, AntiSection
+	def Sections(pxSections)
+		return @oString.Sections(pxSections)
+	end
+	  #===============================#
+	 #     ANTI-SECTION              #
+	#===============================#
+
+	# Returns what lies outside a section: the text before it and the text after it, leaving out an empty side.
+	#
+	#   _n1_       the first position of the section
+	#   _n2_       the last position of the section
+	#   returns    a list of one or two texts
+	#   note       AntiSection(1, 4) answers only the text after position 4, because nothing lies
+	#              before it
+	#   see        Section, SectionBounds
+	def AntiSection(pxN1, pxN2)
+		nLen = @oString.NumberOfChars()
+		vtResult = []
+
+		if pxN1 > 1
+			vtResult + @oString.Section(1, pxN1 - 1)
+		end
+		if pxN2 < nLen
+			vtResult + @oString.Section(pxN2 + 1, nLen)
+		end
+
+		return vtResult
+	end
+	  #===============================#
+	 #     RANGE                     #
+	#===============================#
+
+	def RangeCS(pxStartPos, pxRange, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxRange)
+				StzRaise("Incorrect param type! nRange must be a number.")
+			end
+
+			if IsNumber(pxStartPos)
+				if pxStartPos < 0
+					pxStartPos = @oString.NumberOfChars() + pxStartPos + 1
+				end
+				if pxStartPos = 0 or pxRange = 0
+					return ""
+				end
+			end
+		end
+
+		tResult = ""
+
+		if pxRange > 0
+			if StzIsTrue(CheckingParams()) and IsString(pxStartPos)
+				oFinder = new stzStringFinder(@oString)
+				pxStartPos = oFinder.FindFirstCS(pxStartPos, pxCaseSensitive)
+			end
+			tResult = this.SectionCS(pxStartPos, pxStartPos + pxRange - 1, pxCaseSensitive)
+		else
+			xN1 = pxStartPos + pxRange + 1
+			if xN1 > 0
+				tResult = this.SectionCS(xN1, pxStartPos, pxCaseSensitive)
+			end
+		end
+
+		return tResult
+	end
+		def RangeCSQ(pxStartPos, pxRange, pxCaseSensitive)
+			return new stzStringBounder( this.RangeCS(pxStartPos, pxRange, pxCaseSensitive) )
+		end
+	# Returns a run of characters from a position, backwards when the count is negative; a negative position counts from the end.
+	#
+	#   _nStartPos_   the position to start from, counted from 1, a negative one counted from the
+	#                 end, or a text to find
+	#   nRange        how many characters to take, a negative number takes them backwards ending at
+	#                 the position
+	#   returns       a text; empty when the number is 0
+	#   note          Range(5, 5) and Range(9, -5) both answer the characters 5 to 9; a text start
+	#                 finds its first occurrence
+	#   see           Section
+	def Range(pxStartPos, pxRange)
+		return this.RangeCS(pxStartPos, pxRange, 1)
+	end
+		def RangeQ(pxStartPos, pxRange)
+			return new stzStringBounder( this.Range(pxStartPos, pxRange) )
+		end
+	  #===============================#
+	 #     BETWEEN                   #
+	#===============================#
+
+	def BetweenCS(pxSubStrOrPos1, pxSubStrOrPos2, pxCaseSensitive)
+		# Softanza semantics: Between() returns ALL matches (list)
+
+		if StzIsTrue(CheckingParams())
+			if IsList(pxSubStrOrPos2) and StzIsTrue(IsAndNamedParamList(pxSubStrOrPos2))
+				pxSubStrOrPos2 = pxSubStrOrPos2[2]
+			end
+		end
+
+		if not ( @BothAreStrings(pxSubStrOrPos1, pxSubStrOrPos2) or StzIsTrue(@BothAreNumbers(pxSubStrOrPos1, pxSubStrOrPos2)) )
+			StzRaise("Incorrect params types! pSubStrOrPos1 and pSubStrOrPos2 must be both strings or numbers.")
+		end
+
+		if StzIsTrue(@BothAreStrings(pxSubStrOrPos1, pxSubStrOrPos2))
+			# Engine-backed: returns ALL substrings as null-delimited buffer
+			bBtwnCase = @CaseSensitive(pxCaseSensitive)
+			xH = @oString.Engine()
+			xR = StzEngineStringBetweenAllCS(xH, pxSubStrOrPos1, pxSubStrOrPos2, bBtwnCase)
+			if StzIsNullValue(xR) return [] end
+			tBtwnJoined = StzEngineStringData(xR)
+			StzEngineStringFree(xR)
+			if tBtwnJoined = ""
+				return []
+			end
+			return _SplitNullDelimited(tBtwnJoined)
+		else
+			# Positional: single section between two positions
+			xN1 = pxSubStrOrPos1 + 1
+			xN2 = pxSubStrOrPos2 - 1
+			tBtwnResult = @oString.Section(xN1, xN2)
+			return [ tBtwnResult ]
+		end
+	end
+	# Returns the text found between every pair of an opening and a closing bound, or the single stretch between two positions.
+	#
+	#   pSubStrOrPos1   the opening text or the position before the stretch
+	#   pSubStrOrPos2   the closing text or the position after the stretch, also accepted as :And =
+	#                   text
+	#   returns         a list of texts; an empty list when no pair is found
+	#   note            the bounds are left out of each result; matching respects case, so
+	#                   Between("ONE", "THREE") finds nothing in one two three; with two positions
+	#                   the answer is a list of one text
+	#   see             FirstBetween, LastBetween, NthBetween
+	def Between(pxSubStrOrPos1, pxSubStrOrPos2)
+		return this.BetweenCS(pxSubStrOrPos1, pxSubStrOrPos2, 1)
+	end
+	  #=======================================#
+	 #     FIRST BETWEEN (single result)     #
+	#=======================================#
+
+	def FirstBetweenCS(pxSubStrOrPos1, pxSubStrOrPos2, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+			if IsList(pxSubStrOrPos2) and StzIsTrue(IsAndNamedParamList(pxSubStrOrPos2))
+				pxSubStrOrPos2 = pxSubStrOrPos2[2]
+			end
+		end
+
+		if not ( @BothAreStrings(pxSubStrOrPos1, pxSubStrOrPos2) or StzIsTrue(@BothAreNumbers(pxSubStrOrPos1, pxSubStrOrPos2)) )
+			StzRaise("Incorrect params types! pSubStrOrPos1 and pSubStrOrPos2 must be both strings or numbers.")
+		end
+
+		if StzIsTrue(@BothAreStrings(pxSubStrOrPos1, pxSubStrOrPos2))
+			# Engine-backed: returns FIRST match only
+			bFbCase = @CaseSensitive(pxCaseSensitive)
+			xH = @oString.Engine()
+			xR = StzEngineStringBetweenFirstCS(xH, pxSubStrOrPos1, pxSubStrOrPos2, bFbCase)
+			if xR = "" return "" end
+			tFbResult = StzEngineStringData(xR)
+			StzEngineStringFree(xR)
+			return tFbResult
+		else
+			xN1 = pxSubStrOrPos1 + 1
+			xN2 = pxSubStrOrPos2 - 1
+			return @oString.Section(xN1, xN2)
+		end
+	end
+	# Returns the text between the first opening bound and its closing bound.
+	#
+	#   pSubStrOrPos1   the opening text or the position before the stretch
+	#   pSubStrOrPos2   the closing text or the position after the stretch
+	#   returns         a text; an empty text when no pair is found
+	#   note            with two positions it answers the stretch between them, like Between
+	#   see             Between, LastBetween, NthBetween
+	def FirstBetween(pxSubStrOrPos1, pxSubStrOrPos2)
+		return this.FirstBetweenCS(pxSubStrOrPos1, pxSubStrOrPos2, 1)
+	end
+	  #=======================================#
+	 #     LAST BETWEEN (single result)      #
+	#=======================================#
+
+	def LastBetweenCS(pxSubStrOrPos1, pxSubStrOrPos2, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+			if IsList(pxSubStrOrPos2) and StzIsTrue(IsAndNamedParamList(pxSubStrOrPos2))
+				pxSubStrOrPos2 = pxSubStrOrPos2[2]
+			end
+		end
+
+		if not ( @BothAreStrings(pxSubStrOrPos1, pxSubStrOrPos2) or StzIsTrue(@BothAreNumbers(pxSubStrOrPos1, pxSubStrOrPos2)) )
+			StzRaise("Incorrect params types! pSubStrOrPos1 and pSubStrOrPos2 must be both strings or numbers.")
+		end
+
+		if StzIsTrue(@BothAreStrings(pxSubStrOrPos1, pxSubStrOrPos2))
+			# Engine-backed: returns LAST match only
+			xH = @oString.Engine()
+			xR = StzEngineStringBetweenLast(xH, pxSubStrOrPos1, pxSubStrOrPos2)
+			if xR = "" return "" end
+			tLbResult = StzEngineStringData(xR)
+			StzEngineStringFree(xR)
+			return tLbResult
+		else
+			xN1 = pxSubStrOrPos1 + 1
+			xN2 = pxSubStrOrPos2 - 1
+			return @oString.Section(xN1, xN2)
+		end
+	end
+	# Returns the text between the last opening bound and its closing bound.
+	#
+	#   pSubStrOrPos1   the opening text or the position before the stretch
+	#   pSubStrOrPos2   the closing text or the position after the stretch
+	#   returns         a text; an empty text when no pair is found
+	#   note            with two positions it answers the stretch between them, like Between
+	#   see             Between, FirstBetween, NthBetween
+	def LastBetween(pxSubStrOrPos1, pxSubStrOrPos2)
+		return this.LastBetweenCS(pxSubStrOrPos1, pxSubStrOrPos2, 1)
+	end
+	  #=======================================#
+	 #     NTH BETWEEN (single result)       #
+	#=======================================#
+
+	def NthBetweenCS(pxN, pxSubStrOrPos1, pxSubStrOrPos2, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+			if IsList(pxSubStrOrPos2) and StzIsTrue(IsAndNamedParamList(pxSubStrOrPos2))
+				pxSubStrOrPos2 = pxSubStrOrPos2[2]
+			end
+		end
+
+		if not ( @BothAreStrings(pxSubStrOrPos1, pxSubStrOrPos2) or StzIsTrue(@BothAreNumbers(pxSubStrOrPos1, pxSubStrOrPos2)) )
+			StzRaise("Incorrect params types! pSubStrOrPos1 and pSubStrOrPos2 must be both strings or numbers.")
+		end
+
+		if StzIsTrue(@BothAreStrings(pxSubStrOrPos1, pxSubStrOrPos2))
+			# Engine-backed: returns NTH match only
+			# Engine is 0-based for nth, Softanza is 1-based
+			xH = @oString.Engine()
+			xR = StzEngineStringBetweenNth(xH, pxSubStrOrPos1, pxSubStrOrPos2, pxN - 1)
+			if xR = "" return "" end
+			tNbResult = StzEngineStringData(xR)
+			StzEngineStringFree(xR)
+			return tNbResult
+		else
+			xN1 = pxSubStrOrPos1 + 1
+			xN2 = pxSubStrOrPos2 - 1
+			return @oString.Section(xN1, xN2)
+		end
+	end
+	# Returns the text between the nth pair of bounds, counting pairs from 1.
+	#
+	#   n               which pair, from 1
+	#   pSubStrOrPos1   the opening text or the position before the stretch
+	#   pSubStrOrPos2   the closing text or the position after the stretch
+	#   returns         a text; an empty text when there is no nth pair or n is 0
+	#   note            with two positions n is ignored and the stretch between them is answered
+	#   see             Between, FirstBetween, LastBetween
+	def NthBetween(pxN, pxSubStrOrPos1, pxSubStrOrPos2)
+		return this.NthBetweenCS(pxN, pxSubStrOrPos1, pxSubStrOrPos2, 1)
+	end
+	  #=============================================#
+	 #     REPLACE BETWEEN (bounds preserved)      #
+	#=============================================#
+
+	# Replaces the text between every opening and closing bound, keeping the bounds, in place.
+	#
+	#   pcOpen          the opening bound
+	#   pcClose         the closing bound
+	#   pcReplacement   the text that takes the place of what lay between them
+	#   returns         nothing; the text changes. Nothing happens when no pair is found
+	#   note            ReplaceBetween("[", "]", "X") turns one [two] three [four] into one [X]
+	#                   three [X]; the IB form of the same name replaces the bounds too
+	#   see             ReplaceFirstBetween, RemoveBetween, Between
+	#@ aka  Default: bounds are NOT included (Softanza convention) ReplaceBetween("[", "]", "X") on "[hello]" => "[X]" Engine replaces including bounds, so we wrap replacement
+	def ReplaceBetween(ptOpen, ptClose, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceBetween(xH, ptOpen, ptClose, ptOpen + ptReplacement + ptClose)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	# Replaces the text between the first pair of bounds, keeping the bounds, in place.
+	#
+	#   pcOpen          the opening bound
+	#   pcClose         the closing bound
+	#   pcReplacement   the text that takes the place of what lay between them
+	#   returns         nothing; the text changes. Nothing happens when no pair is found
+	#   see             ReplaceBetween, ReplaceLastBetween, FirstBetween
+	def ReplaceFirstBetween(ptOpen, ptClose, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceFirstBetween(xH, ptOpen, ptClose, ptOpen + ptReplacement + ptClose)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	# Replaces the text between the last pair of bounds, keeping the bounds, in place.
+	#
+	#   pcOpen          the opening bound
+	#   pcClose         the closing bound
+	#   pcReplacement   the text that takes the place of what lay between them
+	#   returns         nothing; the text changes. Nothing happens when no pair is found
+	#   see             ReplaceBetween, ReplaceFirstBetween, LastBetween
+	def ReplaceLastBetween(ptOpen, ptClose, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceLastBetween(xH, ptOpen, ptClose, ptOpen + ptReplacement + ptClose)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	# Replaces the text between the nth pair of bounds, keeping the bounds, in place.
+	#
+	#   n               which pair, from 1
+	#   pcOpen          the opening bound
+	#   pcClose         the closing bound
+	#   pcReplacement   the text that takes the place of what lay between them
+	#   returns         nothing; the text changes. Nothing happens when there is no nth pair
+	#   note            the rank starts at 1, like NthBetween
+	#   see             ReplaceBetween, NthBetween, RemoveNthBetween
+	def ReplaceNthBetween(pxN, ptOpen, ptClose, ptReplacement)
+		xH = @oString.Engine()
+		# Engine is 0-based for nth
+		xR = StzEngineStringReplaceNthBetween(xH, ptOpen, ptClose, ptOpen + ptReplacement + ptClose, pxN - 1)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	  #=================================================#
+	 #     REPLACE BETWEEN IB (bounds included)         #
+	#=================================================#
+
+	# IB: bounds ARE included in replacement
+	# ReplaceBetweenIB("[", "]", "X") on "[hello]" => "X"
+
+	def ReplaceBetweenIB(ptOpen, ptClose, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceBetween(xH, ptOpen, ptClose, ptReplacement)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	def ReplaceFirstBetweenIB(ptOpen, ptClose, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceFirstBetween(xH, ptOpen, ptClose, ptReplacement)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	def ReplaceLastBetweenIB(ptOpen, ptClose, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceLastBetween(xH, ptOpen, ptClose, ptReplacement)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	def ReplaceNthBetweenIB(pxN, ptOpen, ptClose, ptReplacement)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceNthBetween(xH, ptOpen, ptClose, ptReplacement, pxN - 1)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	  #=============================================#
+	 #     REMOVE BETWEEN (bounds preserved)       #
+	#=============================================#
+
+	# Removes the text between every opening and closing bound, keeping the bounds, in place.
+	#
+	#   pcOpen     the opening bound
+	#   pcClose    the closing bound
+	#   returns    nothing; the text changes. Nothing happens when no pair is found
+	#   note       one [two] three [four] becomes one [] three []; the IB form of the same name
+	#              removes the bounds too
+	#   see        RemoveFirstBetween, ReplaceBetween, Between
+	#@ aka  Default: bounds are NOT included RemoveBetween("[", "]") on "[hello]" => "[]"
+	def RemoveBetween(ptOpen, ptClose)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceBetween(xH, ptOpen, ptClose, ptOpen + ptClose)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	# Removes the text between the first pair of bounds, keeping the bounds, in place.
+	#
+	#   pcOpen     the opening bound
+	#   pcClose    the closing bound
+	#   returns    nothing; the text changes. Nothing happens when no pair is found
+	#   see        RemoveBetween, RemoveLastBetween, FirstBetween
+	def RemoveFirstBetween(ptOpen, ptClose)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceFirstBetween(xH, ptOpen, ptClose, ptOpen + ptClose)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	# Removes the text between the last pair of bounds, keeping the bounds, in place.
+	#
+	#   pcOpen     the opening bound
+	#   pcClose    the closing bound
+	#   returns    nothing; the text changes. Nothing happens when no pair is found
+	#   see        RemoveBetween, RemoveFirstBetween, LastBetween
+	def RemoveLastBetween(ptOpen, ptClose)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceLastBetween(xH, ptOpen, ptClose, ptOpen + ptClose)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	# Removes the text between the nth pair of bounds, keeping the bounds, in place.
+	#
+	#   n          which pair, from 1
+	#   pcOpen     the opening bound
+	#   pcClose    the closing bound
+	#   returns    nothing; the text changes. Nothing happens when there is no nth pair
+	#   note       the rank starts at 1, like NthBetween
+	#   see        RemoveBetween, NthBetween, ReplaceNthBetween
+	def RemoveNthBetween(pxN, ptOpen, ptClose)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceNthBetween(xH, ptOpen, ptClose, ptOpen + ptClose, pxN - 1)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	  #=================================================#
+	 #     REMOVE BETWEEN IB (bounds included)          #
+	#=================================================#
+
+	# IB: bounds ARE removed too
+	# RemoveBetweenIB("[", "]") on "[hello]" => ""
+
+	def RemoveBetweenIB(ptOpen, ptClose)
+		xH = @oString.Engine()
+		xR = StzEngineStringReplaceBetween(xH, ptOpen, ptClose, "")
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	def RemoveFirstBetweenIB(ptOpen, ptClose)
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveFirstBetween(xH, ptOpen, ptClose)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	def RemoveLastBetweenIB(ptOpen, ptClose)
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveLastBetween(xH, ptOpen, ptClose)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	def RemoveNthBetweenIB(pxN, ptOpen, ptClose)
+		xH = @oString.Engine()
+		xR = StzEngineStringRemoveNthBetween(xH, ptOpen, ptClose, pxN - 1)
+		if not StzIsNullValue(xR)
+			@oString.Update(StzEngineStringData(xR))
+			StzEngineStringFree(xR)
+		end
+	end
+	  #=======================================#
+	 #     BETWEEN -- INCLUDING BOUNDS       #
+	#=======================================#
+
+	def BetweenCSIB(pxSubStrOrPos1, pxSubStrOrPos2, pxCaseSensitive)
+		if IsNumber(pxSubStrOrPos1) and IsNumber(pxSubStrOrPos2)
+			return @oString.Section(pxSubStrOrPos1, pxSubStrOrPos2)
+		end
+
+		oFinder = new stzStringFinder(@oString)
+		xN1 = oFinder.FindFirstCS(pxSubStrOrPos1, pxCaseSensitive)
+		xN2 = oFinder.FindLastCS(pxSubStrOrPos2, pxCaseSensitive) + StzLen(pxSubStrOrPos2) - 1
+		return @oString.Section(xN1, xN2)
+	end
+	def BetweenIB(pxSubStrOrPos1, pxSubStrOrPos2)
+		return this.BetweenCSIB(pxSubStrOrPos1, pxSubStrOrPos2, 1)
+	end
+	  #===============================#
+	 #     SECTION BOUNDS            #
+	#===============================#
+
+	# Returns the positions of the characters just before and just after a section, as two [ start, end ] pairs.
+	#
+	#   _n1_             the first position of the section
+	#   _n2_             the last position of the section
+	#   _nCharsBefore_   how many characters to take before the section
+	#   _nCharsAfter_    how many characters to take after it
+	#   returns          a list of two pairs of numbers; a side with nothing to take is [ 0, 0 ]
+	#   note             the counts are cut to what the text has, so asking for 5 before position 2
+	#                    gives [ 1, 1 ]
+	#   see              SectionBounds, FindSectionBoundsIBZZ
+	def FindSectionBoundsZZ(pxN1, pxN2, pxCharsBefore, pxCharsAfter)
+
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxN1, pxN2))
+				StzRaise("Incorrect params types! Both n1 and n2 must be numbers.")
+			end
+			if not StzIsTrue(@BothAreNumbers(pxCharsBefore, pxCharsAfter))
+				StzRaise("Incorrect params types! Both nCharsBefore and nCharsAfter must be numbers.")
+			end
+		end
+
+		if pxCharsBefore > pxN1
+			pxCharsBefore = pxN1 - 1
+		end
+
+		nLen = @oString.NumberOfChars()
+		if pxCharsAfter > nLen - pxN2
+			pxCharsAfter = nLen - pxN2
+		end
+
+		viSectionBefore = [0, 0]
+		if pxCharsBefore != 0
+			viSectionBefore[1] = (pxN1 - pxCharsBefore)
+			viSectionBefore[2] = (pxN1 - 1)
+		end
+
+		viSectionAfter = [0, 0]
+		if pxCharsAfter != 0
+			viSectionAfter[1] = (pxN2 + 1)
+			viSectionAfter[2] = (pxN2 + pxCharsAfter)
+		end
+
+		return [ viSectionBefore, viSectionAfter ]
+	end
+	# Returns the bound positions as FindSectionBoundsZZ does, moved one character inward so the section's edge characters are included.
+	#
+	#   _n1_             the first position of the section
+	#   _n2_             the last position of the section
+	#   _nCharsBefore_   how many characters to take before the section
+	#   _nCharsAfter_    how many characters to take after it
+	#   returns          a list of two pairs of numbers
+	#   note             the non-IB form is the one to trust at the edges of the text
+	#   warning          a side with no characters, which FindSectionBoundsZZ marks [ 0, 0 ],
+	#                    becomes [ 1, 1 ] before and [ -1, -1 ] after, so it is no longer
+	#                    recognisable as empty: for abcdefgh, FindSectionBoundsIBZZ(1, 8, 2, 2)
+	#                    answers [ [ 1, 1 ], [ -1, -1 ] ]
+	#   see              FindSectionBoundsZZ, SectionBounds
+	def FindSectionBoundsIBZZ(pxN1, pxN2, pxCharsBefore, pxCharsAfter)
+		xSections = this.FindSectionBoundsZZ(pxN1, pxN2, pxCharsBefore, pxCharsAfter)
+		xSections[1][1]++
+		xSections[1][2]++
+		xSections[2][1]--
+		xSections[2][2]--
+		return xSections
+	end
+	# Returns the characters just before and just after a section, as a list of texts.
+	#
+	#   _n1_             the first position of the section
+	#   _n2_             the last position of the section
+	#   _nCharsBefore_   how many characters to take before the section
+	#   _nCharsAfter_    how many characters to take after it
+	#   returns          a list of texts; an empty side is left out
+	#   note             SectionBounds(3, 5, 2, 2) on abcdefgh answers ab and fg; the counts are cut
+	#                    to what the text has
+	#   see              FindSectionBoundsZZ, AntiSection, Section
+	def SectionBounds(pxN1, pxN2, pxCharsBefore, pxCharsAfter)
+		xSections = this.FindSectionBoundsZZ(pxN1, pxN2, pxCharsBefore, pxCharsAfter)
+		return @oString.Sections(xSections)
+	end
+	def SectionBoundsIB(pxN1, pxN2, pxCharsBefore, pxCharsAfter)
+		xSections = this.FindSectionBoundsIBZZ(pxN1, pxN2, pxCharsBefore, pxCharsAfter)
+		return @oString.Sections(xSections)
+	end
+	  #===============================#
+	 #     IS BOUNDED BY             #
+	#===============================#
+
+	def IsBoundedByCS(pxBounds, pxCaseSensitive)
+
+		if IsList(pxBounds) and StzIsTrue(IsPair(pxBounds)) and
+		   IsList(pxBounds[2]) and StzIsTrue(IsPair(pxBounds[2]))
+
+			oParam = new stzList(pxBounds[2])
+			if StzIsTrue(oParam.IsInNamedParam())
+				return this.IsBoundedByInCS(pxBounds[1], pxBounds[2], pxCaseSensitive)
+			elseif StzIsTrue(oParam.IsAndNamedParam())
+				pxBounds[2] = pxBounds[2][2]
+			end
+		end
+
+		if IsString(pxBounds)
+			tBound1 = pxBounds
+			tBound2 = pxBounds
+
+		elseif IsList(pxBounds) and StzIsTrue(IsPairOfStrings(pxBounds))
+			tBound1 = pxBounds[1]
+			tBound2 = pxBounds[2]
+
+		else
+			StzRaise("Incorrect param type! pacBounds must be a string or a pair of strings.")
+		end
+
+		oFinder = new stzStringFinder(@oString)
+
+		if StzIsTrue(oFinder.StartsWithCS(tBound1, pxCaseSensitive)) and
+		   oFinder.EndsWithCS(tBound2, pxCaseSensitive)
+			return 1
+		else
+			return 0
+		end
+	end
+	# TRUE if the text starts with the first bound and ends with the second, or with the same text at both ends.
+	#
+	#   pacBounds   a pair of texts [ start, end ], or one text used at both ends
+	#   returns     TRUE or FALSE, as 1 or 0
+	#   note        case matters; IsBoundedBy("[") is FALSE on [abc] because the end is not [
+	#   see         IsBoundedByIn, SubStringIsBoundedBy, IsBoundOf
+	def IsBoundedBy(pxBounds)
+		return this.IsBoundedByCS(pxBounds, 1)
+	end
+	  #============================================#
+	 #     IS BOUNDED BY -- INSIDE A STRING       #
+	#============================================#
+
+	def IsBoundedByInCS(pxBounds, pxIn, pxCaseSensitive)
+
+		if IsString(pxBounds)
+			vTemp = []
+			vTemp + pxBounds + pxBounds
+			pxBounds = vTemp
+		end
+
+		if not ( IsList(pxBounds) and StzIsTrue(IsPairOfStrings(pxBounds)) )
+			StzRaise("Incorrect param type! pacBounds must be a pair of strings.")
+		end
+
+		if IsList(pxIn) and IsInOrInsideNamedParamList(pxIn)
+			pxIn = pxIn[2]
+		end
+
+		if not IsString(pxIn)
+			StzRaise("Incorrect param type! pIn must be a string.")
+		end
+
+		oStr = new stzStringBounder(pxIn)
+		bResult = oStr.SubStringIsBoundedByCS(@oString.Content(), pxBounds, pxCaseSensitive)
+
+		return bResult
+	end
+	# TRUE if the text, with the two bounds around it, occurs inside another text.
+	#
+	#   pacBounds   a pair of texts [ before, after ], or one text used on both sides
+	#   pIn         the text to look into, also accepted as :In = text
+	#   returns     TRUE or FALSE, as 1 or 0
+	#   note        abc with ["<", ">"] in x <abc> y is TRUE, in x abc y FALSE
+	#   see         IsBoundedBy, SubStringIsBoundedBy
+	def IsBoundedByIn(pxBounds, pxIn)
+		return this.IsBoundedByInCS(pxBounds, pxIn, 1)
+	end
+	  #============================================#
+	 #     SUBSTRING IS BOUNDED BY               #
+	#============================================#
+
+	def SubStringIsBoundedByCS(ptSubStr, pxBounds, pxCaseSensitive)
+
+		if IsString(pxBounds)
+			tBound1 = pxBounds
+			tBound2 = pxBounds
+		elseif IsList(pxBounds) and StzIsTrue(IsPairOfStrings(pxBounds))
+			tBound1 = pxBounds[1]
+			tBound2 = pxBounds[2]
+		else
+			StzRaise("Incorrect param type!")
+		end
+
+		tBounded = tBound1 + ptSubStr + tBound2
+		oFinder = new stzStringFinder(@oString)
+		return oFinder.ContainsCS(tBounded, pxCaseSensitive)
+	end
+	# TRUE if the held text contains a substring right between the two bounds.
+	#
+	#   pcSubStr    the substring that must sit between the bounds
+	#   pacBounds   a pair of texts [ before, after ], or one text used on both sides
+	#   returns     TRUE or FALSE, as 1 or 0
+	#   note        in x <abc> y, abc with ["<", ">"] is TRUE and with "<" alone FALSE
+	#   see         IsBoundedByIn, SubStringIsBetween
+	def SubStringIsBoundedBy(ptSubStr, pxBounds)
+		return this.SubStringIsBoundedByCS(ptSubStr, pxBounds, 1)
+	end
+	  #============================================#
+	 #     SUBSTRING IS BETWEEN                   #
+	#============================================#
+
+	def SubStringIsBetweenCS(pxSubStr, pxP1, pxP2, pxCaseSensitive)
+
+		if not IsString(pxSubStr)
+			StzRaise("Incorrect param! pcSubStr must be a string.")
+		end
+
+		if StzIsTrue(@BothAreNumbers(pxP1, pxP2))
+			return this.SubStringIsBetweenPositionsCS(pxSubStr, pxP1, pxP2, pxCaseSensitive)
+
+		elseif StzIsTrue(@BothAreStrings(pxP1, pxP2))
+			return this.SubStringIsBetweenSubStringsCS(pxSubStr, pxP1, pxP2, pxCaseSensitive)
+
+		else
+			StzRaise("Incorrect params types! p1 and p2 must be both numbers or both strings.")
+		end
+	end
+	# TRUE if a substring lies between two positions or between two texts of the held text.
+	#
+	#   pcSubStr   the substring to look for
+	#   p1         the first position or text
+	#   p2         the second position or text, both of the same kind
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   warning    an error is raised when p1 and p2 are not both numbers or both texts
+	#   see        SubStringIsBetweenPositions, SubStringIsBetweenSubStrings, SubStringIsBoundedBy
+	def SubStringIsBetween(pxSubStr, pxP1, pxP2)
+		return this.SubStringIsBetweenCS(pxSubStr, pxP1, pxP2, 1)
+	end
+	  #============================================#
+	 #     SUBSTRING IS BETWEEN POSITIONS         #
+	#============================================#
+
+	def SubStringIsBetweenPositionsCS(ptSubStr, pxN1, pxN2, pxCaseSensitive)
+		tSection = @oString.Section(pxN1, pxN2)
+		oFinder = new stzStringFinder(tSection)
+		return oFinder.ContainsCS(ptSubStr, pxCaseSensitive)
+	end
+	# TRUE if a substring occurs within the characters from one position to another.
+	#
+	#   pcSubStr   the substring to look for
+	#   _n1_       the first position
+	#   _n2_       the last position
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       in x <abc> y, abc is between positions 4 and 9 but not between 1 and 3
+	#   see        SubStringIsBetween, Section
+	def SubStringIsBetweenPositions(ptSubStr, pxN1, pxN2)
+		return this.SubStringIsBetweenPositionsCS(ptSubStr, pxN1, pxN2, 1)
+	end
+	  #============================================#
+	 #     SUBSTRING IS BETWEEN SUBSTRINGS        #
+	#============================================#
+
+	def SubStringIsBetweenSubStringsCS(ptSubStr, pxSubStr1, pxSubStr2, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+			if IsList(pxSubStr1) and IsSubStringsNamedParamList(pxSubStr1)
+				pxSubStr1 = pxSubStr1[2]
+			end
+			if IsList(pxSubStr2) and StzIsTrue(IsAndNamedParamList(pxSubStr2))
+				pxSubStr2 = pxSubStr2[2]
+			end
+		end
+
+		oFinder = new stzStringFinder(@oString)
+
+		xN1 = oFinder.FindFirstCS(pxSubStr1, pxCaseSensitive)
+		xN2 = oFinder.FindLastCS(pxSubStr2, pxCaseSensitive)
+		bOk1 = this.SubStringIsBetweenPositionsCS(ptSubStr, xN1, xN2, pxCaseSensitive)
+
+		xN1 = oFinder.FindFirstCS(pxSubStr2, pxCaseSensitive)
+		xN2 = oFinder.FindLastCS(pxSubStr1, pxCaseSensitive)
+		bOk2 = this.SubStringIsBetweenPositionsCS(ptSubStr, xN1, xN2, pxCaseSensitive)
+
+		return bOk1 or bOk2
+	end
+	# TRUE if a substring occurs between the first occurrence of one text and the last occurrence of another, taken in either order.
+	#
+	#   pcSubStr    the substring to look for
+	#   pcSubStr1   the first limit text, also accepted as :SubStrings = text
+	#   pcSubStr2   the second limit text, also accepted as :And = text
+	#   returns     TRUE or FALSE, as 1 or 0
+	#   note        the two limits may come in either order: x with y and y with x give the same
+	#               answer
+	#   see         SubStringIsBetween, SubStringIsBetweenPositions
+	def SubStringIsBetweenSubStrings(ptSubStr, pxSubStr1, pxSubStr2)
+		return this.SubStringIsBetweenSubStringsCS(ptSubStr, pxSubStr1, pxSubStr2, 1)
+	end
+	  #===============================#
+	 #     IS BOUND OF              #
+	#===============================#
+
+	def IsBoundOfCS(ptSubStr, pxInStr, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+			if IsList(pxInStr) and IsInNamedParamList(pxInStr)
+				pxInStr = pxInStr[2]
+			end
+			if not IsString(pxInStr)
+				StzRaise("Incorrect param type! pcInStr must be a string.")
+			end
+		end
+
+		tBounded = @oString.Content() + ptSubStr + @oString.Content()
+		oFinder = new stzStringFinder(pxInStr)
+		return oFinder.ContainsCS(tBounded, pxCaseSensitive)
+	end
+	# TRUE if the held text stands on both sides of a substring inside another text.
+	#
+	#   pcSubStr   the substring that sits between the two copies of the held text
+	#   pcInStr    the text to look into, also accepted as :In = text
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       with the held text << and the substring abc, x <<abc<< y is TRUE and x <<abc< y
+	#              FALSE
+	#   see        IsBoundedBy, SubStringIsBoundedBy
+	def IsBoundOf(pxSubStr, pxInStr)
+		return this.IsBoundOfCS(pxSubStr, pxInStr, 1)
+	end
+	  #===============================#
+	 #     CHAR AT                   #
+	#===============================#
+
+	# Returns the character at a position.
+	#
+	#   n          the position, counted in characters from 1
+	#   returns    a text of one character; an error is raised when n is below 1 or beyond the last
+	#              character
+	#   see        FirstChar, LastChar, Section
+	def Char(pxN)
+		if pxN < 1 or pxN > @oString.NumberOfChars()
+			StzRaise("Index out of range!")
+		end
+		return @oString.NthChar(pxN)
+	end
+	# Returns the first character.
+	#
+	#   returns    a text of one character; an error is raised on an empty text
+	#   see        Char, LastChar
+	def FirstChar
+		return this.Char(1)
+	end
+	# Returns the last character.
+	#
+	#   returns    a text of one character; an error is raised on an empty text
+	#   see        Char, FirstChar
+	def LastChar
+		return this.Char(@oString.NumberOfChars())
+	end
+end
