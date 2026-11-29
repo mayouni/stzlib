@@ -9204,6 +9204,8 @@ class stzListOfNumbers from stzList
 	#   returns    a list of strings
 	#   note       every number is shown with the decimals of the longest one; an integer in the
 	#              list gets a trailing point when no number has decimals
+	#   note       a question named like a verb: it answers and leaves the list as it was, so Adjusted (and Justify, Justified) answers the
+	#              same and AdjustQ answers a new object; found by the excursions (base/test/excursions/FINDINGS.md)
 	#   see        AdjustUsing
 	def Adjust()
 		_acResult_ = This.AdjustUsing(" ")

@@ -179,7 +179,7 @@ func Pairify(paPairOfLists) # A @SpecializedForm of Association()
 		next
 	else
 		for _i_ = 1 to _nDiff_
-			_aList2_ + _NULL
+			_aList2_ + ""
 		next
 	ok
 
@@ -203,7 +203,7 @@ func CommonItemsCS(paLists, pCaseSensitive)
 	return _aResult_
 
 	func IntersectionCS(paLists, pCaseSensitive)
-		return CommonItemsCS(paList, pCaseSensitive)
+		return CommonItemsCS(paLists, pCaseSensitive)
 
 	func CommonCS(paLists, pCaseSensitive)
 		return CommonItemsCS(paLists, pCaseSensitive)
@@ -214,7 +214,7 @@ func CommonItemsCS(paLists, pCaseSensitive)
 		return CommonItemsCS(paLists, pCaseSensitive)
 
 	func @IntersectionCS(paLists, pCaseSensitive)
-		return CommonItemsCS(paList, pCaseSensitive)
+		return CommonItemsCS(paLists, pCaseSensitive)
 
 func CommonItems(paLists)
 	return CommonItemsCS(paLists, 1)
@@ -3271,6 +3271,8 @@ class stzListOfLists from stzList
 	#   returns    a list of [ item, positions ] pairs
 	#   note       the match is case-sensitive; an item found twice in one list gives that list
 	#              position twice
+	#   note       a question named like a verb: it answers and leaves the list as it was, so Indexed answers the
+	#              same and IndexQ answers a new object; found by the excursions (base/test/excursions/FINDINGS.md)
 	#   see        FindInLists, FindManyInLists
 	#@ aka  -- WITHOUT CASESENSITIVITY
 	def Index()
@@ -5099,6 +5101,9 @@ class stzListOfLists from stzList
 	# Groups the other items under the distinct first items.
 	#
 	#   returns    a list of [ class, items ] pairs
+	#   note       a first item that is not a text is classed under @Undefined
+	#   note       a question named like a verb: it answers and leaves the list as it was, so Classified answers the
+	#              same and ClassifyQ answers a new object; found by the excursions (base/test/excursions/FINDINGS.md)
 	#   see        ClassifyOn
 	#@ aka  NOTE Classification is performed on the first column by default ~> to make it on another column, use ClassifyOn(nCol)
 	def Classify()
@@ -5129,7 +5134,7 @@ class stzListOfLists from stzList
 
 				_nClInner_ = len(@aContent[_iCl_])
 
-				if StzFindFirst(_acClSeen_, _acClContent_[_iCl_]) = 0
+				if StzFindFirst(_acClContent_[_iCl_], _acClSeen_) = 0
 					@AddItem(_aClResult_, [ _acClContent_[_iCl_], [] ])
 
 					for _jCl_ = 2 to _nClInner_

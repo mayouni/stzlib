@@ -5586,11 +5586,11 @@ end
 
 func StzClasses
 	xResult = []
-	vtStzClassesXT = StzClassesXT()
-	nLen = Len(vtStzClassesXT)
+	vStzClassesXT = StzClassesXT()
+	nLen = Len(vStzClassesXT)
 
 	for i = 1 to nLen
-		xResult + vtStzClassesXT[i][1]
+		xResult + vStzClassesXT[i][1]
 	end
 
 	return xResult

@@ -1355,6 +1355,8 @@ class stzList from stzObject
 	# Returns the list as a string in its computable @@ form.
 	#
 	#   returns    a string
+	#   note       not the past form of Stringify, which turns each item into text in place: this is ToCode,
+	#              the whole list as one text, and twenty callers read it so (base/test/excursions/FINDINGS.md)
 	#   see        ToString, Show
 	#   example    ? o1.Stringified()
 	#              #--> [ "a", "b", "c", "b" ]

@@ -334,14 +334,9 @@ class stzStringCharList from stzObject
 	#   see        Lowercase, ToUpper, Uppercased
 	#@ aka  Uppercase / UppercaseQ / Lowercase / LowercaseQ: case-map.
 	def Uppercase()
-		_nLen_ = len(@acChars)
-		for _i_ = 1 to _nLen_
-			if isString(@acChars[_i_])
-				# StzUpper is codepoint-aware; upper() is byte-oriented and
-				# left multibyte chars (accented letters) unchanged.
-				@acChars[_i_] = StzUpper(@acChars[_i_])
-			ok
-		next
+		# the whole text at once, split again: a character whose capital is two (ß is SS) becomes two
+		# items, so every item stays one character and Uppercased answers the same (FINDINGS.md of the excursions)
+		This.ToUpper()
 
 		def UppercaseQ()
 			_StzHistoOpen(This.Content())
@@ -689,7 +684,8 @@ class stzStringCharList from stzObject
 	# Changes every character to its capital form, in place, by converting the whole text at once.
 	#
 	#   returns    nothing; the list changes
-	#   note       the result is split again into single characters, so the list keeps its length
+	#   note       the result is split again into single characters, so every item is one character; a
+	#              character whose capital is two (ß is SS) becomes two items
 	#   see        ToLower, Uppercase, Uppercased
 	def ToUpper()
 		_cStr_ = This.Concatenated()

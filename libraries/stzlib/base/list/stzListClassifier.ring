@@ -113,6 +113,8 @@ class stzListClassifier from stzObject
 	#              3, 3, 1 ] were tried), while a list of texts or of sublists is grouped; capital
 	#              and small ASCII letters fall into one class, so a and A group under the first
 	#              spelling met, while é and É stay apart
+	#   note       a question named like a verb: it answers and leaves the list as it was, so Classified answers the
+	#              same and ClassifyQ answers a new object; found by the excursions (base/test/excursions/FINDINGS.md)
 	#   see        Classes, Parts, Frequencies, ClassifyBy
 	#@ aka  Group the items into classes of equal values.
 	def Classify()

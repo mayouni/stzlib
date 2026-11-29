@@ -7,27 +7,24 @@ again from the graph rather than by hand.
 Walked 2026-11-29 on haro.exe v0.78: 77 triples, 1,515 claims, **65 triples hold every relation on every input.** The 12
 below do not. When one is settled, the tour turns its claims kept on the next walk.
 
-## Refused by design
+## Settled 2026-11-29
 
-| triple | what it does |
+Walked again after the fixes: 1,405 claims kept, 88 diverged. Every triple left red is one of these, by design.
+
+| triple | how it is settled |
 |---|---|
-| `stzListOfLists.Flatten` | refuses to flatten in place: "Instead you can return a flattened copy of it using Flattened()" |
-| `stzListOfLists.Merge` | refuses to merge in place, and names `Merged()` |
+| `stzList.Objectify` | **fixed**: `StzClasses` (common/stzFuncs.haro) lettered its list of pairs a vector of texts, `vt`, and haro.exe refused it; it is `v` now, and the triple holds |
+| `stzListOfLists.Pairify` | **fixed**: it padded a shorter second list with `_NULL`, which nothing declares (R24); it pads with `""`, as its other branch does. Its claims left red are its documented refusal of anything but two lists |
+| `stzStringCharList.Uppercase` | **fixed**: in place it put `SS` in one item, two characters in a list of characters; it goes through `ToUpper` now, which splits the text again, so `ß` becomes `S`, `S` both ways |
+| `stzList.Stringify` | by design: `Stringify` turns each item into text in place, and `Stringified` is `ToCode`, the whole list as one text, which twenty callers read; its doc block says so |
+| `stzListClassifier.Classify`, `stzListOfLists.Classify`, `stzListMerger.Unzip`, `stzListOfLists.Index`, `stzListOfNumbers.Adjust` and `Justify` | by design: questions named like verbs, which answer and leave their list as it was, so their past form answers the same and their Q form a new object; each doc block says so |
+| `stzListOfLists.Flatten`, `Merge` | by design: they refuse to work in place, and name `Flattened()` and `Merged()` |
 
-## Findings
-
-| triple | the relation it breaks | seen on |
-|---|---|---|
-| `stzList.Stringify` | in place it leaves the list as it was; `Stringified` answers a text | every input |
-| `stzListClassifier.Classify` | in place it changes nothing; `Classified` answers `[ ]` for `[1, 2, 3]` | 6 of 7 inputs |
-| `stzListOfLists.Classify` | in place it changes nothing; `classified` answers a key `@undefined` | 5 of 6 inputs |
-| `stzListMerger.Unzip` | in place it changes nothing; `Unzipped` answers `[ [ ], [ ] ]` for `[ ]` | every input |
-| `stzListOfLists.Index` | in place it changes nothing; `Indexed` answers the index | 5 of 6 inputs |
-| `stzListOfNumbers.Adjust` | in place it changes nothing; `Adjusted` answers texts (`"1."`) | every input |
-| `stzListOfNumbers.Justify` | as `Adjust` | every input |
-| `stzStringCharList.Uppercase` | in place `ß` becomes two items `S`, `S`; `Uppercased` keeps one item `SS` | `MiXeD 123 ß` |
-| `stzList.Objectify` | raises: `vtStzClassesXT` is lettered a vector of texts and its first item is a vector | every input |
-| `stzListOfLists.Pairify` | raises `R24`, a variable `_null` never set, where it means to refuse an input that is not a pair of lists | 3 of 6 inputs |
+Found on the way and fixed: `stzListOfLists.Classify` searched its classes with the arguments of `StzFindFirst` the wrong way
+round, so a repeated first item opened a second, empty class; and `IntersectionCS` and `@IntersectionCS` passed `paList`,
+which nothing declares. `base/test/list/stzList_excursion_findings_narrated.haro` holds each fix (8 claims).
+`stzListClassifier.Classify` answering `[ ]` for a list of numbers stays as its warning documents it: the engine's
+classification keys on text.
 
 # Invariants: what the rules on kinds of methods found
 

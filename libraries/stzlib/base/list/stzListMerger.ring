@@ -345,6 +345,8 @@ class stzListMerger from stzObject
 	#   returns    a list of two lists
 	#   note       an item that is not a list of at least two items is skipped, and only the first
 	#              two items of a longer sublist are read; UnzipQ returns a stzList
+	#   note       a question named like a verb: it answers and leaves the list as it was, so Unzipped answers the
+	#              same and UnzipQ answers a new object; found by the excursions (base/test/excursions/FINDINGS.md)
 	#   see        ZipWith, Unzipped
 	def Unzip()
 		_aUzContent_ = This.Content()
