@@ -1,0 +1,9 @@
+knowledge "protege"
+
+facts
+    protege | is-a | course
+    protege | for-level | practitioner
+    protege | uses-world | cooperative
+    protege | has-exercise | prot-01
+    protege | has-exercise | prot-02
+    protege | has-exercise | prot-03

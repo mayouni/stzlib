@@ -1,0 +1,8 @@
+knowledge "clerk"
+
+facts
+    issa | grows | millet
+    cowpea | stored-in | granary-2
+    hadiza | grows | cowpea
+    amadou | grows | millet
+    millet | stored-in | granary-1

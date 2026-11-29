@@ -31,7 +31,7 @@ func StzLearnerQ(pcFolder)
 # changed afterwards, reads as not passed. A level is earned when every exercise of its chapters and
 # its project have passed. The checker runs programs on the desktop with Softanza, never in a
 # browser, and each submission takes seconds. The fr, ar and ha editions of the course are drafts, 0
-# of 35 units reviewed by a person, and no institution has adopted the system yet.
+# of 38 units reviewed by a person, and no institution has adopted the system yet.
 #
 #   receiver   StzEduRemoveTree("t_edu_doc/ada"); o1 = new stzLearner("t_edu_doc/ada")
 #   example    oC = StzProgramQ("../../education/program").CourseQ("elementary-introduction")

@@ -205,7 +205,7 @@ func _EduReaderJs()
 # lines, which are an expectation and not a result. Each cell is labelled where it ran as the guard
 # observed it, and the cells run on the desktop, not in the browser: running them in the browser
 # waits on ringscript. A translation is marked a draft until a native speaker has signed the unit
-# off: the fr, ar and ha editions are drafts, 0 of 35 units reviewed by a person in each language.
+# off: the fr, ar and ha editions are drafts, 0 of 38 units reviewed by a person in each language.
 # No institution has adopted the system yet.
 #
 #   receiver   oC = StzProgramQ("../../education/program").CourseQ("elementary-introduction"); o1 =

@@ -93,7 +93,8 @@ class stzExercise from stzObject
 		ok
 		# A HARNESS exercise: the learner submits a file that is not a
 		# program (a .pia declaration, a .zknw world), and check.ring runs
-		# the library's own court on it. %SUBMISSION% names the file.
+		# the library's own court on it. %SUBMISSION% names the file, and %EXERCISE%
+		# the exercise's own folder (a protege exercise reads its questions there).
 		if fexists(@cFolder + "/check.ring")
 			@cHarness = read(@cFolder + "/check.ring")
 			_acX_ = _EduObjects(@aFacts, @tId, "submits")
@@ -167,17 +168,9 @@ class stzExercise from stzObject
 	#   warning    raises when the exercise has no question for the step in that language
 	#   see        StepWords
 	def GapText(pcStep, pcLang)
-		_cF_ = @cFolder + "/gaps." + StzLower(pcLang) + ".md"
-		if fexists(_cF_)
-			_acL_ = StzSplit(StzReplace(read(_cF_), char(13), ""), char(10))
-			_cKey_ = StzLower(pcStep) + ":"
-			_nL_ = len(_acL_)
-			for _i_ = 1 to _nL_
-				_c_ = ring_trim(_acL_[_i_])
-				if StzLeft(StzLower(_c_), StzLen(_cKey_)) = _cKey_
-					return ring_trim(StzRight(_c_, StzLen(_c_) - StzLen(_cKey_)))
-				ok
-			next
+		_cLine_ = This._GapLine(pcStep, pcLang)
+		if _cLine_ != ""
+			return _cLine_
 		ok
 		if StzFindFirst(StzLower(pcStep), [ "asks", "finds", "applies" ]) > 0
 			return _EduSay(pcLang, "gap-" + StzLower(pcStep), "")
@@ -185,12 +178,40 @@ class stzExercise from stzObject
 		StzRaise("Exercise '" + @tId + "' has no question for step '" + pcStep + "' in '" + pcLang +
 			"': add `" + pcStep + ": ...` to gaps." + pcLang + ".md (law 7: never another language instead).")
 
+	# Returns the question the tutor asks when the learner's work shows every step of the exercise and the check still refuses it.
+	#
+	# It is the rest: line of the exercise's own gaps.<lang>.md. Without one the tutor falls back to its general question about
+	# the output, which suits a program and not, for example, a protege that was taught everything and still contradicts itself.
+	#
+	#   pcLang     the language code
+	#   returns    the question, as text; an empty text when the exercise writes none
+	#   see        GapText
+	def GapFallback(pcLang)
+		return This._GapLine("rest", pcLang)
+
+	# The text after `<key>:` in the exercise's gaps.<lang>.md, or an empty text when there is no such line.
+	def _GapLine(pcKey, pcLang)
+		_cF_ = @cFolder + "/gaps." + StzLower(pcLang) + ".md"
+		if NOT fexists(_cF_)
+			return ""
+		ok
+		_acL_ = StzSplit(StzReplace(read(_cF_), char(13), ""), char(10))
+		_cKey_ = StzLower(pcKey) + ":"
+		_nL_ = len(_acL_)
+		for _i_ = 1 to _nL_
+			_c_ = ring_trim(_acL_[_i_])
+			if StzLeft(StzLower(_c_), StzLen(_cKey_)) = _cKey_
+				return ring_trim(StzRight(_c_, StzLen(_c_) - StzLen(_cKey_)))
+			ok
+		next
+		return ""
+
 	# Returns the task text a learner reads, in one language, with carriage returns removed so that a CRLF checkout reads like an LF one.
 	#
 	#   pcLang     the language code of the task.<lang>.md file
 	#   returns    a text
 	#   warning    raises an error naming the exercise and the language when there is no task file
-	#              in that language; the fr, ar and ha tasks are drafts, 0 of 35 units reviewed by a
+	#              in that language; the fr, ar and ha tasks are drafts, 0 of 38 units reviewed by a
 	#              person
 	#   see        HasTaskIn
 	def Task(pcLang)
@@ -296,7 +317,7 @@ class stzExercise from stzObject
 				_cSub_ = _EduTempName("_edu_sub_", @cExt)
 				write(_cSub_, pacCodes[_i_])
 				_acTemp_ + _cSub_
-				_acProgs_ + StzEduWithLibrary(StzReplace(@cHarness, "%SUBMISSION%", _cSub_))
+				_acProgs_ + StzEduWithLibrary(StzReplace(StzReplace(@cHarness, "%SUBMISSION%", _cSub_), "%EXERCISE%", @cFolder))
 			ok
 		next
 		_aRuns_ = StzEduRunPrograms(_acProgs_)
@@ -309,6 +330,9 @@ class stzExercise from stzObject
 			_oK_ = new stzExerciseCheck(@tId, @acPromises, pacCodes[_i_], _aRuns_[_i_])
 			if @cHarness != ""
 				_oK_.SetKind("decl")
+				if StzFindFirst("protege-brain", _EduObjects(@aFacts, @tId, "kind")) > 0
+					_oK_.SetKind("protege")
+				ok
 			ok
 			_aRes_ + _oK_
 		next
@@ -408,7 +432,7 @@ class stzExerciseCheck from stzObject
 	@bPassed = 0
 	@cHash = ""
 	@nCheckedAtMs = 0
-	@cKind = ""     # "" for a program, "decl" for a submission a harness judged
+	@cKind = ""     # "" for a program, "decl" for a submission a harness judged, "protege" for a brain a protege was asked about
 
 	# Sets whether the check judged a program or a declaration that a harness court examined, which changes the wording of Why.
 	#
@@ -549,7 +573,7 @@ class stzExerciseCheck from stzObject
 	#   returns    a text in that language: the passed message, the error line, or the first three
 	#              printed lines, normalized with their spaces removed
 	#   warning    raises an error, saying a missing translation is red and never English, for any
-	#              other language; the fr, ar and ha messages are drafts, 0 of 35 units reviewed by
+	#              other language; the fr, ar and ha messages are drafts, 0 of 38 units reviewed by
 	#              a person
 	#   see        Why, SetKind
 	def WhyIn(pcLang)
@@ -559,11 +583,29 @@ class stzExerciseCheck from stzObject
 		if @cError != ""
 			return _EduSay(pcLang, "why-error", @cError)
 		ok
-		_acL_ = StzEduOutputLines(@cOutput)
+		# a program's output is shown as the matcher reads it; a court's report and a
+		# protege's answers are shown as written (the matcher's normal form drops the
+		# space after a comma, which turns a sentence into a list)
+		_acL_ = []
+		if @cKind = "decl" or @cKind = "protege"
+			_acRaw_ = StzSplit(StzReplace(@cOutput, char(13), ""), char(10))
+			for _i_ = 1 to len(_acRaw_)
+				_cT_ = ring_trim(_acRaw_[_i_])
+				if _cT_ != ""
+					_acL_ + _cT_
+				ok
+			next
+		else
+			_acL_ = StzEduOutputLines(@cOutput)
+		ok
 		_c_ = ""
 		_nL_ = len(_acL_)
-		if _nL_ > 3
-			_nL_ = 3
+		_nMax_ = 3
+		if @cKind = "decl" or @cKind = "protege"
+			_nMax_ = 12
+		ok
+		if _nL_ > _nMax_
+			_nL_ = _nMax_
 		ok
 		for _i_ = 1 to _nL_
 			if _c_ != ""
@@ -579,6 +621,9 @@ class stzExerciseCheck from stzObject
 	def _Suffix()
 		if @cKind = "decl"
 			return "-decl"
+		ok
+		if @cKind = "protege"
+			return "-protege"
 		ok
 		return ""
 

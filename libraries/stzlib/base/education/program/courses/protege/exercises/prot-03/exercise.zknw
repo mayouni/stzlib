@@ -1,0 +1,21 @@
+knowledge "prot-03"
+
+facts
+    prot-03 | is-a | exercise
+    prot-03 | in-course | protege
+    prot-03 | kind | protege-brain
+    prot-03 | trains | kn-02
+    prot-03 | submits | zknw
+    prot-03 | has-question | q1
+    prot-03 | has-question | q2
+    q1 | about | millet
+    q1 | relation | stored-in
+    q1 | expects | granary-1
+    q1 | expects-not | granary-9
+    q2 | about | cowpea
+    q2 | relation | stored-in
+    q2 | expects | granary-2
+    prot-03 | needs-step | place
+    place | seen-by | granary-1
+    prot-03 | needs-step | cowpea
+    cowpea | seen-by | cowpea

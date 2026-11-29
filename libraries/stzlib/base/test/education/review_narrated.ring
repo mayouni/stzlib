@@ -49,6 +49,20 @@ for i = 1 to 3
 	Then(acLangs[i] + ": " + nChap + " chapter units, as many as there are ." + acLangs[i] + ".md chapter files on disk", nChap, nChapDisk)
 	Then(acLangs[i] + ": " + nWorld + " world units, as many as world pages on disk", nWorld, nWorldDisk)
 	Then(acLangs[i] + ": and the skills and the tutor close the list", acU[len(acU) - 1] = "skills" and acU[len(acU)] = "tutor", 1)
+	# the exercises a course declares itself (no chapter around them) are units too, counted here from the disk
+	nEx = 0
+	for k = 1 to len(acU)
+		if StzLeft(acU[k], 10) = "exercises:"
+			nEx++
+		ok
+	next
+	acExDisk = EduRvCoursesWithOwnTasks(cProg + "/courses", acLangs[i])
+	Then(acLangs[i] + ": " + nEx + " exercise units, one for each course whose own exercises have a task in the language on disk", nEx, len(acExDisk))
+	for k = 1 to len(acExDisk)
+		Then(acLangs[i] + ": the unit exercises:" + acExDisk[k] + " is in the list", StzFindFirst("exercises:" + acExDisk[k], acU) > 0, 1)
+	next
+	Then(acLangs[i] + ": a course whose exercises hang from its chapters has no exercises unit (they sign with the chapter)", StzFindFirst("exercises:elementary-introduction", acU) = 0 and StzFindFirst("exercises:math", acU) = 0, 1)
+	Then(acLangs[i] + ": the protege's tasks are units to sign", StzFindFirst("exercises:protege", acU) > 0, 1)
 	aCov = oP.ReviewCoverage(acLangs[i])
 	? "    " + acLangs[i] + ": " + aCov[1] + " of " + aCov[2] + " units reviewed in the shipped program"
 	Then(acLangs[i] + ": coverage is a count of units, never more than there are", aCov[2] = len(acU) and aCov[1] <= aCov[2], 1)
@@ -162,6 +176,7 @@ Then("every chapter of the course is a unit of the sheet (" + len(acIds) + ")", 
 Then("...with its French title, demoted one outline level (a chapter's # is the sheet's ###)", nTitles, len(acIds))
 Then("...so a chapter's own title is never left at the top level", StzFindFirst(char(10) + "# " + oCE.TitleOf(acIds[1], "fr") + char(10), cSheet), 0)
 Then("the code cells and their promises are kept as they are", StzFindFirst("```ring", cSheet) > 0 and StzFindFirst("#--> ", cSheet) > 0, 1)
+Then("the exercises a course declares itself are units of the sheet, with the task a learner reads in French", StzFindFirst("## exercises:protege [ ]", cSheet) > 0 and StzFindFirst("Le commis qui ne sait rien", cSheet) > 0, 1)
 Then("the exercise tasks come with their chapter", StzFindFirst("### Exercise ex-01-01", cSheet) > 0, 1)
 Then("the world pages, the skills and the tutor are units too", StzFindFirst(char(10) + "## world:school ", cSheet) > 0 and
 	StzFindFirst(char(10) + "## skills ", cSheet) > 0 and StzFindFirst(char(10) + "## tutor ", cSheet) > 0, 1)
@@ -226,6 +241,34 @@ func EduRvCountEditions(pcCoursesDir, pcLang)
 		ok
 	next
 	return _n_
+
+# The courses that declare an exercise of their own (`<course> | has-exercise | <id>`, no chapter around it) whose
+# exercise has a task in the language -- counted from the course files, not from the module under test.
+func EduRvCoursesWithOwnTasks(pcCoursesDir, pcLang)
+	_ac_ = []
+	_acD_ = StzEngineDirListDirs(pcCoursesDir)
+	for _i_ = 1 to len(_acD_)
+		_cFile_ = pcCoursesDir + "/" + _acD_[_i_] + "/course.zknw"
+		_cOwn_ = _acD_[_i_] + " | has-exercise | "
+		_acL_ = []
+		if fexists(_cFile_)
+			_acL_ = StzSplit(StzReplace(read(_cFile_), char(13), ""), char(10))
+		ok
+		_bHas_ = 0
+		for _j_ = 1 to len(_acL_)
+			_cL_ = trim(_acL_[_j_])
+			if StzLeft(_cL_, StzLen(_cOwn_)) = _cOwn_
+				_cId_ = trim(StzRight(_cL_, StzLen(_cL_) - StzLen(_cOwn_)))
+				if fexists(pcCoursesDir + "/" + _acD_[_i_] + "/exercises/" + _cId_ + "/task." + pcLang + ".md")
+					_bHas_ = 1
+				ok
+			ok
+		next
+		if _bHas_
+			_ac_ + _acD_[_i_]
+		ok
+	next
+	return _ac_
 
 # One article of the page: from its opening tag to the next one.
 func EduRvArticle(pcHtml, pcLang, pnIndex)

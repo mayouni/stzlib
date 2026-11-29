@@ -1,0 +1,26 @@
+knowledge "prot-02"
+
+facts
+    prot-02 | is-a | exercise
+    prot-02 | in-course | protege
+    prot-02 | kind | protege-brain
+    prot-02 | trains | kn-01
+    prot-02 | submits | zknw
+    prot-02 | has-question | q1
+    prot-02 | has-question | q2
+    prot-02 | has-question | q3
+    q1 | about | granary-1
+    q1 | relation | part-of
+    q1 | expects | storehouse
+    q1 | expects | cooperative
+    q2 | about | granary-2
+    q2 | relation | part-of
+    q2 | expects | storehouse
+    q2 | expects | cooperative
+    q3 | about | storehouse
+    q3 | relation | part-of
+    q3 | expects | cooperative
+    prot-02 | requires-law | part-of
+    part-of | is-law | transitive
+    prot-02 | needs-step | rule
+    rule | seen-by | transitive

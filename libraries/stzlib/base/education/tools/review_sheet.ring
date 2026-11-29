@@ -144,6 +144,20 @@ func EduSheetUnit(poP, pcLang, pcUnit)
 		next
 		return _c_ + "---" + char(10) + char(10)
 	ok
+	if StzLeft(pcUnit, 10) = "exercises:"
+		_cSlug_ = StzRight(pcUnit, StzLen(pcUnit) - 10)
+		_oC_ = poP.CourseQ(_cSlug_)
+		_c_ = "## " + pcUnit + " " + _cMark_ + char(10) + char(10) + "The exercises of the course `" + _cSlug_ + "`: what the learner reads." + char(10) +
+		      "The questions the tutor asks about them are in the unit `tutor` below." + char(10) + char(10)
+		_acEx_ = _oC_.ExercisesOf(_cSlug_)
+		for _k_ = 1 to len(_acEx_)
+			_oEx_ = _oC_.ExerciseQ(_acEx_[_k_])
+			if _oEx_.HasTaskIn(pcLang)
+				_c_ += "### Exercise " + _acEx_[_k_] + char(10) + char(10) + _oEx_.Task(pcLang) + char(10) + char(10)
+			ok
+		next
+		return _c_ + "---" + char(10) + char(10)
+	ok
 	if StzLeft(pcUnit, 6) = "world:"
 		_cW_ = StzRight(pcUnit, StzLen(pcUnit) - 6)
 		_cF_ = poP.WorldPageFile(_cW_, pcLang)

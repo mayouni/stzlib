@@ -1023,6 +1023,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "education/stzSkill.ring"
     load "education/stzChapter.ring"
     load "education/stzExercise.ring"
+    load "education/stzProtege.haro"
     load "education/stzProject.ring"
     load "education/stzOverlay.ring"
     load "education/stzLearner.ring"

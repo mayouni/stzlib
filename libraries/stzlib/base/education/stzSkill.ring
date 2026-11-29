@@ -197,7 +197,7 @@ class stzSkill from stzObject
 	#              all of them
 	#   warning    the codes are compared as written: "EN" is reported missing although en exists,
 	#              while Title and Level accept "EN"; the translated texts (fr, ar, ha) are drafts,
-	#              0 of 35 units reviewed by a person
+	#              0 of 38 units reviewed by a person
 	#   see        IsCompleteIn, Languages
 	#@ aka  The languages, among those asked, in which the text is missing or has an empty field -- [] means complete.
 	def MissingIn(pacLangs)

@@ -1,0 +1,298 @@
+# The PROTEGE: a knowledge base a learner fills, asked the designer's questions by the domain language model.
+#
+# ZINDARA-PROTEGE-01 (approved by the author, 2026-11-13). A protege exercise is a harness exercise (the kind
+# governed-agents/gov-01 is): the learner hands in a plain `.zknw` file, the protege's WHOLE BRAIN, and nothing the
+# learner types is run as code, so no one passes by printing the answers. The checker imports the file into a
+# knowledge graph, forges the DLM from it (StzDlmQ), asks each question the exercise declares, and prints one verdict
+# per question, then whether a contradiction remains. The tutor turns a refused question into a question for the
+# learner (stzTutor, the exercise's own steps and gaps.<lang>.md). No model is involved: the knowledge base decides
+# every answer.
+#
+# The questions are facts in the exercise's exercise.zknw. An object is one word, so a question is several facts:
+#
+#     <id> | kind | protege-brain           <id> | submits | zknw                 <id> | has-question | q1
+#     q1 | about | hadiza                   q1 | relation | grows                 q1 | expects | cowpea
+#     q3 | expects-not | granary-9          (a question may expect several tokens, and refuse some)
+#     <id> | requires-law | part-of         (the brain's ontology must hold a law on that relation)
+#     part-of | is-law | transitive
+#
+# start.zknw beside it is the brain the learner starts from: empty, or holding ONE planted misconception. It is
+# not merged: the learner's file replaces it.
+
+# Opens a protege exercise's folder.
+func StzProtegeQ(ptFolder)
+	return new stzProtege(ptFolder)
+end
+
+# What a harness's check.ring calls: judges the brain in the file ptSubmission against the exercise in ptFolder,
+# and prints the verdict a promise.ring is written against.
+func StzEduProtegeJudge(ptSubmission, ptFolder)
+	oProtege = new stzProtege(ptFolder)
+	vtLines = oProtege.Judge(Read(ptSubmission))
+	for i = 1 to Len(vtLines)
+		? vtLines[i]
+	end
+end
+
+# The words of an answer, lowercased, with the punctuation of a sentence taken off. A hyphen stays: it is part of a name.
+func _ProtegeWords(ptText)
+	tClean = StzLower(ptText)
+	vtMarks = [ ".", ",", "?", "!", "'", ";", ":", "(", ")", "[", "]" ]
+	for i = 1 to Len(vtMarks)
+		tClean = StzReplace(tClean, vtMarks[i], " ")
+	end
+	vtWords = []
+	vtParts = StzSplit(tClean, " ")
+	for i = 1 to Len(vtParts)
+		tWord = Trim(vtParts[i])
+		if tWord != ""
+			vtWords + tWord
+		end
+	end
+	return vtWords
+end
+
+# Returns what the protege answers, and why, after a learner has filled its knowledge base.
+#
+# It is built over one exercise folder and judged once per brain: Judge reads a brain's text, asks every question the
+# exercise declares, and keeps the answers for IsTaught, Says and Why. English is the DLM's language: the protege
+# answers in English whatever language the learner writes the task in, and the tutor speaks the learner's.
+#
+#   receiver   o1 = new stzProtege("exercises/prot-01")
+#   example    ? Len(o1.QuestionIds())
+#              #--> 3
+#   see        StzEduProtegeJudge, stzExercise
+class stzProtege from stzObject
+
+	tFolder = ""
+	vxFacts = []
+	vtIds = []
+	vbOk = []
+	vtAsked = []
+	vtSays = []
+	vtWhy = []
+	vtLaws = []
+	vbLawTaught = []
+	bRead = false
+	tReadError = ""
+	iContradictions = 0
+	bTaught = false
+
+	# Opens a protege exercise from its folder.
+	#
+	#   ptFolder   the exercise's folder, the one holding exercise.zknw
+	#   returns    nothing; the object is built
+	#   warning    raises when the folder has no exercise.zknw
+	#   see        QuestionIds
+	def init(ptFolder)
+		tFolder = ptFolder
+		if not FExists(tFolder + "/exercise.zknw")
+			Raise("No protege exercise at '" + tFolder + "': exercise.zknw is missing.")
+		end
+		vxFacts = _EduFactsOf(tFolder + "/exercise.zknw")
+	end
+
+	# Returns the ids of the questions the exercise declares, in the order its file lists them.
+	#
+	#   returns    a vector of text, such as [ "q1", "q2", "q3" ]
+	#   see        Judge
+	def QuestionIds
+		return _EduObjects(vxFacts, _EduLastSegment(tFolder), "has-question")
+	end
+
+	# Returns the text of the brain the learner starts from, or an empty text when the exercise has none.
+	#
+	#   returns    a text, the content of start.zknw
+	#   see        Judge
+	def StartBrain
+		if FExists(tFolder + "/start.zknw")
+			return StzReplace(Read(tFolder + "/start.zknw"), Char(13), "")
+		end
+		return ""
+	end
+
+	# Judges a brain: asks every question of the exercise, checks the laws it requires, and reports what remains contradicted.
+	#
+	# A brain that cannot be read is not an error: it is a verdict, and the lines say why. The lines are what a
+	# promise.ring is written against: `q1: answered` or `q1: not answered` (followed by what was asked, what the
+	# protege said and the reason), `law part-of: taught`, `contradictions: none`, and last `protege: taught` or
+	# `protege: not yet`.
+	#
+	#   ptBrain    the text of a .zknw file: the protege's whole brain
+	#   returns    a vector of text, the lines of the verdict
+	#   note       the protege answers only from what the brain holds; a question about something it was never taught is refused, never guessed
+	#   see        IsTaught, Says, Why
+	def Judge(ptBrain)
+		vtIds = QuestionIds()
+		vbOk = []
+		vtAsked = []
+		vtSays = []
+		vtWhy = []
+		vtLaws = _EduObjects(vxFacts, _EduLastSegment(tFolder), "requires-law")
+		vbLawTaught = []
+		bRead = true
+		tReadError = ""
+		iContradictions = 0
+		bTaught = false
+		vtLines = []
+
+		oBrain = new stzKnowledgeGraph("protege")
+		try
+			oBrain.ImportKnow(ptBrain)
+		catch
+			bRead = false
+			tReadError = Trim(cCatchError)
+		end
+		if not bRead
+			tHint = "a brain file starts with a line  knowledge " + Char(34) + "name" + Char(34) + "  and then a section  facts  (and, for rules, a section  ontology)"
+			if StzFindFirst("Incorrect Id", tReadError) > 0
+				tHint = "each name in a fact is ONE word, with no spaces: write amadou-the-farmer, not amadou the farmer"
+			end
+			vtLines + "protege: could not read what you taught"
+			vtLines + ("  because: " + tReadError)
+			vtLines + ("  hint:    " + tHint)
+			return vtLines
+		end
+
+		oDlm = StzDlmQ(oBrain)
+		vxContradicted = oDlm.Contradictions()
+		vtContradicted = []
+		for i = 1 to Len(vxContradicted)
+			tSubject = ""
+			tRelation = ""
+			for j = 1 to Len(vxContradicted[i])
+				if vxContradicted[i][j][1] = "subject"
+					tSubject = vxContradicted[i][j][2]
+				end
+				if vxContradicted[i][j][1] = "relation"
+					tRelation = vxContradicted[i][j][2]
+				end
+			end
+			vtContradicted + (StzLower(tSubject) + " " + StzLower(tRelation))
+		end
+		iContradictions = Len(vxContradicted)
+
+		bAll = true
+		for i = 1 to Len(vtIds)
+			tId = vtIds[i]
+			vtAbout = _EduObjects(vxFacts, tId, "about")
+			vtRelation = _EduObjects(vxFacts, tId, "relation")
+			tAbout = vtAbout[1]
+			tRelation = vtRelation[1]
+			tAsked = tAbout + " " + tRelation + "?"
+			tSays = oDlm.Ask(tAsked)
+			tWhy = oDlm.Why()
+			vtWords = _ProtegeWords(tSays)
+			bOk = true
+			if StzFindFirst(StzLower(tAbout) + " " + StzLower(tRelation), vtContradicted) > 0
+				bOk = false
+			end
+			vtExpects = _EduObjects(vxFacts, tId, "expects")
+			for j = 1 to Len(vtExpects)
+				if StzFindFirst(StzLower(vtExpects[j]), vtWords) = 0
+					bOk = false
+				end
+			end
+			vtRefused = _EduObjects(vxFacts, tId, "expects-not")
+			for j = 1 to Len(vtRefused)
+				if StzFindFirst(StzLower(vtRefused[j]), vtWords) > 0
+					bOk = false
+				end
+			end
+			vbOk + bOk
+			vtAsked + tAsked
+			vtSays + tSays
+			vtWhy + tWhy
+			if bOk
+				vtLines + (tId + ": answered")
+			else
+				bAll = false
+				vtLines + (tId + ": not answered")
+				vtLines + ("  asked:   " + tAsked)
+				vtLines + ("  says:    " + tSays)
+				vtLines + ("  because: " + tWhy)
+			end
+		end
+
+		tExported = StzLower(oBrain.ExportToKnow())
+		for i = 1 to Len(vtLaws)
+			vtKind = _EduObjects(vxFacts, vtLaws[i], "is-law")
+			tLaw = vtKind[1]
+			bLaw = StzFindFirst(StzLower(vtLaws[i]) + " | " + StzLower(tLaw), tExported) > 0
+			vbLawTaught + bLaw
+			if bLaw
+				vtLines + ("law " + vtLaws[i] + ": taught")
+			else
+				bAll = false
+				vtLines + ("law " + vtLaws[i] + ": not taught")
+				vtLines + ("  the protege was never told that '" + vtLaws[i] + "' is " + tLaw + ": a rule goes in the section  ontology")
+			end
+		end
+
+		if iContradictions = 0
+			vtLines + "contradictions: none"
+		else
+			bAll = false
+			vtLines + ("contradictions: " + String(iContradictions))
+		end
+		bTaught = bAll
+		if bTaught
+			vtLines + "protege: taught"
+		else
+			vtLines + "protege: not yet"
+		end
+		return vtLines
+	end
+
+	# TRUE if the last brain judged answered every question, taught every required law and left no contradiction.
+	#
+	#   returns    TRUE or FALSE; FALSE before Judge has run
+	#   see        Judge
+	def IsTaught
+		return bTaught
+	end
+
+	# TRUE if the last brain judged could be read as a knowledge file.
+	#
+	#   returns    TRUE or FALSE
+	#   see        Judge
+	def CouldRead
+		return bRead
+	end
+
+	# Returns what the protege answered to a question of the last brain judged.
+	#
+	#   ptQuestion   the question's id, such as q1
+	#   returns      a text, the protege's own sentence; an empty text when the question was not asked
+	#   see          Why, Judge
+	def Says(ptQuestion)
+		for i = 1 to Len(vtIds)
+			if vtIds[i] = ptQuestion
+				return vtSays[i]
+			end
+		end
+		return ""
+	end
+
+	# Returns the reason the protege gave for the answer to a question of the last brain judged.
+	#
+	#   ptQuestion   the question's id, such as q1
+	#   returns      a text, the recorded fact or the law it came from; an empty text when the question was not asked
+	#   see          Says, Judge
+	def Why(ptQuestion)
+		for i = 1 to Len(vtIds)
+			if vtIds[i] = ptQuestion
+				return vtWhy[i]
+			end
+		end
+		return ""
+	end
+
+	# Returns how many contradictions the last brain judged still holds.
+	#
+	#   returns    a number
+	#   see        IsTaught
+	def Contradictions
+		return iContradictions
+	end
+end

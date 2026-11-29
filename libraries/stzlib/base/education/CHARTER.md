@@ -161,7 +161,7 @@ The courses `math` and `kernel-puzzles` are their owners' to move; this plane gi
 
 ### 0.8 What is true today and is not to be said otherwise
 
-- **No native speaker has reviewed a translation**: 0 of 35 units in each of French, Arabic and Hausa. A unit is a chapter with its exercises, a world page,
+- **No native speaker has reviewed a translation**: 0 of 38 units in each of French, Arabic and Hausa. A unit is a chapter with its exercises, a world page,
   the skills, or the tutor's texts. The page says *draft translation* on each until a sign-off is recorded.
 - **Cells run on the desktop, not in a browser.** That work has no live owner; the future owner is the Haro line
   (ledger line 135). Zindara keeps the acceptance test, red, for that day.

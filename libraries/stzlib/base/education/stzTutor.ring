@@ -259,6 +259,16 @@ func _EduTemplates()
 	[ "why-passed", "ar", "تحققت كل وعود التمرين عندما شُغّل برنامجك." ],
 	[ "why-passed", "ha", "Duk alkawuran aikin sun cika lokacin da aka gudanar da shirinka." ],
 
+	[ "why-passed-protege", "en", "The one you taught was asked, and every answer was the one the task asks for." ],
+	[ "why-passed-protege", "fr", "Celui que vous avez instruit a été interrogé, et chaque réponse était celle que la tâche demande." ],
+	[ "why-passed-protege", "ar", "سُئل من علّمتَه، وكانت كل إجابة هي ما تطلبه المهمة." ],
+	[ "why-passed-protege", "ha", "An tambayi wanda ka koya wa, kuma kowace amsa ita ce abin da aikin ke nema." ],
+
+	[ "why-diverged-protege", "en", "The one you taught was asked, and not every answer is yet the one the task asks for. It said: %1" ],
+	[ "why-diverged-protege", "fr", "Celui que vous avez instruit a été interrogé, et toutes ses réponses ne sont pas encore celles que la tâche demande. Il a dit : %1" ],
+	[ "why-diverged-protege", "ar", "سُئل من علّمتَه، ولم تصبح كل إجاباته بعدُ ما تطلبه المهمة. قال: %1" ],
+	[ "why-diverged-protege", "ha", "An tambayi wanda ka koya wa, amma ba duk amsoshinsa ne suke abin da aikin ke nema ba tukuna. Ya ce: %1" ],
+
 	[ "why-error", "en", "Your program stopped with an error: %1" ],
 	[ "why-error", "fr", "Votre programme s'est arrêté sur une erreur : %1" ],
 	[ "why-error", "ar", "توقف برنامجك بخطأ: %1" ],
@@ -317,7 +327,7 @@ func _EduTemplates()
 # it does not do: it does not run or understand the program (it matches words the exercise lists for
 # each step), it does not confirm a solution (only the checker's run does), it answers no question
 # about a method, and it uses no language model and no network. The fr, ar and ha wording is a
-# draft: no native speaker has reviewed it (0 of 35 units reviewed in each language). The programs
+# draft: no native speaker has reviewed it (0 of 38 units reviewed in each language). The programs
 # it reads were run on the desktop only, and no institution has adopted the system yet.
 #
 #   receiver   oC = StzProgramQ("../../education/program").CourseQ("elementary-introduction");
@@ -352,7 +362,7 @@ class stzTutor from stzObject
 	#   pcLang            the language of the replies: en, fr, ar or ha
 	#   returns           nothing; the object is built
 	#   note              the fr, ar and ha wording is a draft: no native speaker has reviewed it (0
-	#                     of 35 units reviewed in each language)
+	#                     of 38 units reviewed in each language)
 	#   warning           a language other than those four is not refused here: the first reply that
 	#                     needs a text raises the error No text for that key in that language (law
 	#                     7: a missing translation is red, never English)
@@ -538,6 +548,10 @@ class stzTutor from stzObject
 
 		@cLastGap = This.GapIn(read(_oL_.WorkFile(_cEx_)))
 		if @cLastGap = ""
+			_cRest_ = @oExercise.GapFallback(@cLang)
+			if _cRest_ != ""
+				return This._Filter(_cHead_ + _cRest_)
+			ok
 			return This._Filter(_cHead_ + _EduSay(@cLang, "look-output", ""))
 		ok
 		return This._Filter(_cHead_ + @oExercise.GapText(@cLastGap, @cLang))

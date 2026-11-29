@@ -1,0 +1,26 @@
+knowledge "prot-01"
+
+facts
+    prot-01 | is-a | exercise
+    prot-01 | in-course | protege
+    prot-01 | kind | protege-brain
+    prot-01 | trains | kn-01
+    prot-01 | submits | zknw
+    prot-01 | has-question | q1
+    prot-01 | has-question | q2
+    prot-01 | has-question | q3
+    q1 | about | amadou
+    q1 | relation | grows
+    q1 | expects | millet
+    q2 | about | hadiza
+    q2 | relation | grows
+    q2 | expects | cowpea
+    q3 | about | issa
+    q3 | relation | grows
+    q3 | expects | millet
+    prot-01 | needs-step | amadou
+    amadou | seen-by | amadou
+    prot-01 | needs-step | hadiza
+    hadiza | seen-by | hadiza
+    prot-01 | needs-step | issa
+    issa | seen-by | issa

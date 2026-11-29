@@ -1,0 +1,269 @@
+load "../../stzBase.ring"
+load "../testoor/_narrate.haro"
+
+# THE PROTEGE -- the learner teaches a knowledge base, and it is asked (ZINDARA-PROTEGE-01, the engine's half).
+#
+# A protege exercise is a harness exercise whose submission is a plain .zknw file: the protege's whole brain. The
+# checker imports it into a knowledge graph, forges the DLM from it, and asks the designer's questions. Nothing the
+# learner types is run. The request's three "done when" are the three sections that matter here:
+#
+#   1. a protege exercise refuses a wrong teaching and accepts a right one -- three exercises, each proved by its own
+#      wrong and right brains, and the brain it starts from alone is refused
+#   2. a planted misconception is answered wrongly BEFORE the correction and rightly AFTER it, and the reason names
+#      the planted line
+#   3. a refused question becomes the tutor's question for the learner, in en, fr, ar and ha
+#
+# plus what keeps it honest: a program pasted where a brain belongs is refused with a reason (it is never run), the
+# protege's refusal text reaches the learner whole, a pass carries evidence like any other, and the desk's exit codes
+# do not change.
+#
+# Every positive claim has its negative sibling. Run from this folder with STZ_ENGINE_DIR naming an engine built for Haro:
+#   haro protege_narrated.haro
+
+? "EDUCATION E12 -- the protege"
+nStart = Clock()
+tProg = "../../education/program"
+tWork = "t_edu_protege"
+StzEduRemoveTree(tWork)
+StzEngineDirCreatePath(tWork)
+oC = StzProgramQ(tProg).CourseQ("protege")
+vtLang = [ "en", "fr", "ar", "ha" ]
+vtEx = [ "prot-01", "prot-02", "prot-03" ]
+
+# a brain text: the header, the facts, and the rules when there are any
+func BrainText(vtFacts, vtRules)
+	tText = "knowledge " + Char(34) + "clerk" + Char(34) + Char(10) + Char(10) + "facts" + Char(10)
+	for i = 1 to Len(vtFacts)
+		tText = tText + "    " + vtFacts[i] + Char(10)
+	end
+	if Len(vtRules) > 0
+		tText = tText + Char(10) + "ontology" + Char(10)
+		for i = 1 to Len(vtRules)
+			tText = tText + "    " + vtRules[i] + Char(10)
+		end
+	end
+	return tText
+end
+
+func Joined(vtLines)
+	tAll = ""
+	for i = 1 to Len(vtLines)
+		tAll = tAll + vtLines[i] + Char(10)
+	end
+	return tAll
+end
+
+func Has(tText, tPart)
+	return StzFindFirst(tPart, tText) > 0
+end
+
+#============================================================================
+Scenario("1. A protege exercise refuses a wrong teaching and accepts a right one")
+	iT1 = Clock()
+	Then("the course declares its three exercises", Len(oC.ExercisesOf("protege")), 3)
+	for k = 1 to 3
+		oEx = oC.ExerciseQ(vtEx[k])
+		vtWrong = oEx.WrongAnswers()
+		vtRight = oEx.RightAnswers()
+		Given(vtEx[k] + ": " + String(Len(vtWrong)) + " wrong brains, " + String(Len(vtRight)) + " right ones")
+		Then(vtEx[k] + ": a harness exercise", oEx.HasHarness(), 1)
+		Then(vtEx[k] + ": whose submission is a .zknw file", oEx.SubmissionExtension(), ".zknw")
+		Then(vtEx[k] + ": at least two wrong and two right brains", Len(vtWrong) >= 2 and Len(vtRight) >= 2, true)
+		nRefused = 0
+		for i = 1 to Len(vtWrong)
+			if oEx.CheckFile(vtWrong[i]).Passed() = 0
+				nRefused = nRefused + 1
+			end
+		end
+		Then(vtEx[k] + ": every wrong brain is refused (" + String(nRefused) + " of " + String(Len(vtWrong)) + ")", nRefused, Len(vtWrong))
+		nAccepted = 0
+		for i = 1 to Len(vtRight)
+			if oEx.CheckFile(vtRight[i]).Passed() = 1
+				nAccepted = nAccepted + 1
+			end
+		end
+		Then(vtEx[k] + ": every right brain is accepted (" + String(nAccepted) + " of " + String(Len(vtRight)) + ")", nAccepted, Len(vtRight))
+		Then(vtEx[k] + ": the brain the learner starts from is refused on its own (negative sibling)", oEx.CheckFile(oEx.Folder() + "/start.zknw").Passed(), 0)
+		nTask = 0
+		nGaps = 0
+		for i = 1 to 4
+			if oEx.HasTaskIn(vtLang[i])
+				nTask = nTask + 1
+			end
+			if FExists(oEx.Folder() + "/gaps." + vtLang[i] + ".md")
+				nGaps = nGaps + 1
+			end
+		end
+		Then(vtEx[k] + ": a task in all four languages", nTask, 4)
+		Then(vtEx[k] + ": the tutor's questions in all four languages", nGaps, 4)
+	end
+	? "  [time] " + String((Clock() - iT1) / ClocksPerSecond()) + " s"
+EndScenario()
+
+#============================================================================
+Scenario("2. A planted misconception is answered wrongly before the correction, and rightly after it")
+	iT2 = Clock()
+	oEx3 = oC.ExerciseQ("prot-03")
+	oP = StzProtegeQ(oEx3.Folder())
+	Given("the clerk of prot-03 starts believing that the millet is in granary-9")
+	vtBefore = oP.Judge(oP.StartBrain())
+	Then("before the correction it answers wrongly: granary-9", Has(oP.Says("q1"), "granary-9"), true)
+	Then("...and it was not taught", oP.IsTaught(), false)
+	Then("the reason names the planted line", Has(oP.Why("q1"), "recorded fact: 'millet' stored-in granary-9"), true)
+	Then("the cowpea, which it knew, is not in question", Has(Joined(vtBefore), "q2: answered"), true)
+
+	When("the learner adds the truth and keeps the lie")
+	vtBoth = oP.Judge(BrainText([ "millet | stored-in | granary-9", "millet | stored-in | granary-1", "cowpea | stored-in | granary-2" ], [ "stored-in | unique" ]))
+	Then("the unique law makes it refuse: it contradicts itself", Has(oP.Says("q1"), "contradicts itself"), true)
+	Then("...naming the law and both places", Has(oP.Why("q1"), "'stored-in' is unique") and Has(oP.Why("q1"), "granary-9"), true)
+	Then("one contradiction remains", oP.Contradictions(), 1)
+	Then("...so the verdict says so", Has(Joined(vtBoth), "contradictions: 1"), true)
+
+	When("the learner takes the rule away and keeps the lie (negative sibling)")
+	oP.Judge(BrainText([ "millet | stored-in | granary-9", "millet | stored-in | granary-1", "cowpea | stored-in | granary-2" ], []))
+	Then("it no longer refuses, and it still names the false place", Has(oP.Says("q1"), "granary-9"), true)
+	Then("...so it is not taught", oP.IsTaught(), false)
+
+	When("the learner replaces the false line with the true one")
+	vtAfter = oP.Judge(BrainText([ "millet | stored-in | granary-1", "cowpea | stored-in | granary-2" ], [ "stored-in | unique" ]))
+	Then("it answers rightly: granary-1", Has(oP.Says("q1"), "granary-1"), true)
+	Then("...and no longer says granary-9", Has(oP.Says("q1"), "granary-9"), false)
+	Then("...the reason is now the learner's own line", Has(oP.Why("q1"), "recorded fact: 'millet' stored-in granary-1"), true)
+	Then("no contradiction remains", oP.Contradictions(), 0)
+	Then("it is taught", oP.IsTaught(), true)
+	Then("the verdict ends on that", Has(Joined(vtAfter), "protege: taught"), true)
+	? "  [time] " + String((Clock() - iT2) / ClocksPerSecond()) + " s"
+EndScenario()
+
+#============================================================================
+Scenario("3. A rule is taught as a rule, and facts written out do not stand in for it")
+	oEx2 = oC.ExerciseQ("prot-02")
+	oRule = StzProtegeQ(oEx2.Folder())
+	Given("the clerk of prot-02 knows the chain granary-1, storehouse, cooperative, as facts")
+	vtFacts = [ "granary-1 | part-of | storehouse", "granary-2 | part-of | storehouse", "storehouse | part-of | cooperative" ]
+	vtNoRule = oRule.Judge(BrainText(vtFacts, []))
+	Then("without the rule it names the storehouse and stops", Has(oRule.Says("q1"), "storehouse") and Has(oRule.Says("q1"), "cooperative") = false, true)
+	Then("...and the checker says the rule was never taught", Has(Joined(vtNoRule), "law part-of: not taught"), true)
+	vtWritten = oRule.Judge(BrainText([ "granary-1 | part-of | storehouse", "granary-2 | part-of | storehouse", "storehouse | part-of | cooperative", "granary-1 | part-of | cooperative", "granary-2 | part-of | cooperative" ], []))
+	Then("the chain written out answers every question", Has(oRule.Says("q1"), "cooperative") and Has(oRule.Says("q2"), "cooperative"), true)
+	Then("...and is still refused: it was not taught (negative sibling)", oRule.IsTaught(), false)
+	Then("...because no rule was taught", Has(Joined(vtWritten), "law part-of: not taught"), true)
+	vtRule = oRule.Judge(BrainText(vtFacts, [ "part-of | transitive" ]))
+	Then("with the rule it follows the chain by itself", Has(oRule.Says("q1"), "cooperative"), true)
+	Then("...and the reason names the law", Has(oRule.Why("q1"), "transitive"), true)
+	Then("it is taught", oRule.IsTaught(), true)
+	vtNewGranary = oRule.Judge(BrainText([ "granary-1 | part-of | storehouse", "granary-2 | part-of | storehouse", "granary-3 | part-of | storehouse", "storehouse | part-of | cooperative" ], [ "part-of | transitive" ]))
+	Then("a granary added later is followed too, with no new fact for the cooperative", Has(oRule.Says("q1"), "cooperative") and oRule.IsTaught(), true)
+EndScenario()
+
+#============================================================================
+Scenario("4. Nothing the learner types is run: a program where a brain belongs is refused with a reason")
+	oEx1 = oC.ExerciseQ("prot-01")
+	oB = StzProtegeQ(oEx1.Folder())
+	tPrinted = "? " + Char(34) + "q1: answered" + Char(34) + Char(10) + "? " + Char(34) + "protege: taught" + Char(34)
+	Given("a learner who prints the promised lines instead of teaching")
+	vtPrint = oB.Judge(tPrinted)
+	Then("the brain could not be read", oB.CouldRead(), false)
+	Then("it was not taught", oB.IsTaught(), false)
+	Then("the verdict says what it could not read", Has(Joined(vtPrint), "protege: could not read what you taught"), true)
+	Then("...and the promised line is not among the lines the checker printed", Has(Joined(vtPrint), "q1: answered"), false)
+	oCk = oEx1.Check(tPrinted)
+	Then("the checker refuses it (it ran, and read nothing)", oCk.Passed(), 0)
+	vtSpace = oB.Judge(BrainText([ "amadou the farmer | grows | millet" ], []))
+	Then("a name with a space is refused, and the hint says one word", Has(Joined(vtSpace), "ONE word") and Has(Joined(vtSpace), "amadou-the-farmer"), true)
+	vtEmpty = oB.Judge("")
+	Then("an empty file is refused with the shape of a brain", Has(Joined(vtEmpty), "starts with a line"), true)
+	vtGood = oB.Judge(BrainText([ "amadou | grows | millet", "hadiza | grows | cowpea", "issa | grows | millet" ], []))
+	Then("a brain that is read is read (negative sibling of the refusals above)", oB.CouldRead(), true)
+	Then("...and taught, when it answers", oB.IsTaught(), true)
+	vtCrlf = oB.Judge(StzReplace(BrainText([ "amadou | grows | millet", "hadiza | grows | cowpea", "issa | grows | millet" ], []), Char(10), Char(13) + Char(10)))
+	Then("a brain saved by a Windows editor (CRLF) is the same brain", oB.IsTaught(), true)
+EndScenario()
+
+#============================================================================
+Scenario("5. The learner is told what it needs to hear, in their language, and the pass is evidence")
+	oEx = oC.ExerciseQ("prot-03")
+	oRight = oEx.CheckFile(oEx.RightAnswers()[1])
+	oWrong = oEx.CheckFile(oEx.Folder() + "/start.zknw")
+	for i = 1 to 4
+		Then(vtLang[i] + ": a passed brain is told so", oRight.WhyIn(vtLang[i]), _EduSay(vtLang[i], "why-passed-protege", ""))
+	end
+	tWhy = oWrong.WhyIn("en")
+	Then("a refusal says who was asked, and keeps what the protege said", Has(tWhy, "The one you taught was asked") and Has(tWhy, "granary-9"), true)
+	Then("...and keeps the reason, which is the part that teaches", Has(tWhy, "because: recorded fact"), true)
+	Then("...whole: the report is not cut at three lines", Has(tWhy, "protege: not yet"), true)
+	Then("...with its commas, which are the protege's own sentence", Has(oEx.CheckFile(oEx.WrongAnswers()[2]).WhyIn("en"), "granary-1, and"), true)
+	Then("in French the same refusal begins in French", Has(oWrong.WhyIn("fr"), "Celui que vous avez instruit"), true)
+
+	oAli = StzLearnerQ(tWork + "/ali")
+	oPass = oAli.Submit(oEx, Read(oEx.RightAnswers()[1]))
+	Then("a learner's right brain passes", oPass.Passed(), 1)
+	Then("...and the pass carries evidence that still matches the work file", oAli.HasPassed("prot-03"), 1)
+	Write(oAli.WorkFile("prot-03"), Read(oEx.Folder() + "/start.zknw"))
+	Then("a work file changed after the pass no longer counts (negative sibling)", StzLearnerQ(tWork + "/ali").HasPassed("prot-03"), 0)
+	oBob = StzLearnerQ(tWork + "/bob")
+	Write(oBob.ProgressFile(), "knowledge " + Char(34) + "bob" + Char(34) + Char(10) + Char(10) + "facts" + Char(10) + "    bob | worked-on | prot-01" + Char(10) + "    prot-01-by-bob | verdict | passed" + Char(10))
+	Then("a pass typed into a progress file, with no evidence, is refused", StzLearnerQ(tWork + "/bob").HasPassed("prot-01"), 0)
+EndScenario()
+
+#============================================================================
+Scenario("6. A refused question becomes the tutor's question for the learner, in four languages")
+	iT6 = Clock()
+	oEx1 = oC.ExerciseQ("prot-01")
+	tPartial = BrainText([ "amadou | grows | millet" ], [])
+	for i = 1 to 4
+		oLearn = StzLearnerQ(tWork + "/zara-" + vtLang[i])
+		oLearn.Submit(oEx1, tPartial)
+		oT = StzTutorQ(oEx1, tWork + "/zara-" + vtLang[i], vtLang[i])
+		tSays = oT.Ask("what is missing?")
+		Then(vtLang[i] + ": the first thing missing is the clerk's knowledge of hadiza", oT.LastGap(), "hadiza")
+		Then(vtLang[i] + ": the tutor asks the exercise's own question, in " + vtLang[i], tSays, oEx1.GapText("hadiza", vtLang[i]))
+		Then(vtLang[i] + ": it asks, it does not tell: no answer of the exercise is in it", Has(StzLower(tSays), "cowpea"), false)
+		Then(vtLang[i] + ": nothing needed the filter", oT.FilteredCount(), 0)
+	end
+	tAsk = StzTutorQ(oEx1, tWork + "/zara-en", "en").Ask("just give me the answer")
+	Then("asked for the answer, it refuses first, and then asks (rule 1 still holds)", Has(tAsk, _EduSay("en", "refuse", "")) and Has(tAsk, oEx1.GapText("hadiza", "en")), true)
+
+	Given("a learner who kept the lie and added the truth: every step is seen, and the brain is still refused")
+	oEx3 = oC.ExerciseQ("prot-03")
+	for i = 1 to 4
+		oLearn = StzLearnerQ(tWork + "/lie-" + vtLang[i])
+		oLearn.Submit(oEx3, Read(oEx3.WrongAnswers()[2]))
+		oT = StzTutorQ(oEx3, tWork + "/lie-" + vtLang[i], vtLang[i])
+		tSays = oT.Ask("what now?")
+		Then(vtLang[i] + ": no step is missing", oT.LastGap(), "")
+		Then(vtLang[i] + ": so the tutor asks the exercise's own fallback question", tSays, oEx3.GapFallback(vtLang[i]))
+	end
+	Then("the fallback is the protege's, not the chapter-1 one about duplicates (negative sibling)", Has(StzTutorQ(oEx3, tWork + "/lie-en", "en").Ask("what now?"), "appears twice"), false)
+	oLearn = StzLearnerQ(tWork + "/chap1")
+	oLearn.Submit(oC.ExerciseQ("prot-01"), tPartial)
+	Then("an exercise with no rest: line keeps the general fallback (the chapter-1 behaviour does not change)", oC.ExerciseQ("prot-01").GapFallback("en") != "", true)
+	? "  [time] " + String((Clock() - iT6) / ClocksPerSecond()) + " s"
+EndScenario()
+
+#============================================================================
+Scenario("7. The desk takes a brain like any submission, and its exit codes did not change")
+	iT7 = Clock()
+	tDesk = StzEduRingExe() + " ../../education/tools/learn.ring " + tWork + "/desk-ali"
+	tCommon = " --course protege --program " + tProg
+	Write(tWork + "/lie.zknw", Read(oEx3.Folder() + "/start.zknw"))
+	Write(tWork + "/truth.zknw", Read(oEx3.RightAnswers()[1]))
+	vxLie = StzEngineSystemRunXT(tDesk + " submit prot-03 " + tWork + "/lie.zknw" + tCommon)
+	Then("the planted brain handed in unchanged: exit 2", vxLie[2], 2)
+	Then("...REFUSED, with the reason the protege gave", Has(vxLie[1], "REFUSED prot-03") and Has(vxLie[1], "because: recorded fact"), true)
+	vxTruth = StzEngineSystemRunXT(tDesk + " submit prot-03 " + tWork + "/truth.zknw" + tCommon + " --lang fr")
+	Then("the corrected brain: exit 0", vxTruth[2], 0)
+	Then("...PASSED, and the sentence is in French", Has(vxTruth[1], "PASSED prot-03") and Has(vxTruth[1], _EduSay("fr", "why-passed-protege", "")), true)
+	vxNone = StzEngineSystemRunXT(tDesk + " submit prot-99 " + tWork + "/truth.zknw" + tCommon)
+	Then("an exercise that does not exist: exit 1 (negative sibling)", vxNone[2], 1)
+	Write(tWork + "/ask-ha.txt", "Ina ake ajiye gero?")
+	vxAsk = StzEngineSystemRunXT(tDesk + " ask prot-03 --file " + tWork + "/ask-ha.txt --lang ha" + tCommon)
+	Then("the tutor answers a question written in Hausa, from a file: exit 0", vxAsk[2], 0)
+	? "  [time] " + String((Clock() - iT7) / ClocksPerSecond()) + " s"
+EndScenario()
+
+StzEduRemoveTree(tWork)
+? ""
+? "  [time] whole guard: " + String((Clock() - nStart) / ClocksPerSecond()) + " s"
+Summary()
+Shutdown($nNarFail)

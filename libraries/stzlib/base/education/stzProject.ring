@@ -92,7 +92,7 @@ func _EduFilesUnder(pcRoot, pcRel)
 # in each language, guard.ring (the court, run in a fresh process with the library loaded, exactly
 # like an exercise's harness), promise.ring (the lines the guard must print for a pass) and wrong/
 # and right/ sample folders that must be refused and accepted. The guard runs on the desktop only.
-# The fr, ar and ha briefs are drafts, 0 of 35 units reviewed by a person.
+# The fr, ar and ha briefs are drafts, 0 of 38 units reviewed by a person.
 #
 #   receiver   o1 = new stzProject("../../education/program/projects/project-s0")
 #   example    ? o1.Id()
@@ -156,7 +156,7 @@ class stzProject from stzObject
 	#   pcLang     the language of the brief: en, fr, ar or ha
 	#   returns    a text, markdown
 	#   note       the fr, ar and ha briefs are drafts, not yet reviewed by a native speaker (0 of
-	#              35 units reviewed in each language), and carry a draft notice at their head
+	#              38 units reviewed in each language), and carry a draft notice at their head
 	#   warning    raises an error naming the project and the language when that brief does not
 	#              exist
 	#   see        HasBriefIn

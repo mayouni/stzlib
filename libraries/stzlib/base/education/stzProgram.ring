@@ -71,7 +71,7 @@ func _EduObjects(paFacts, pcSubject, pcRelation)
 # exercise and never writes into the core. Set the overlay and the world BEFORE CourseQ: Ring copies
 # the program into the course, so a later WithOverlay does not reach it. WithOverlay, WithoutOverlay
 # and WithWorld change the program and have a Q twin that returns it for chaining. LIMITS, stated
-# where you meet them: the translations (fr, ar, ha) are drafts, 0 of 35 units of each reviewed by a
+# where you meet them: the translations (fr, ar, ha) are drafts, 0 of 38 units of each reviewed by a
 # person when this was written, and only ReviewCoverage gives the live figure; the cells of the
 # chapters run on the desktop only, not in a browser, and the Run methods start Ring processes whose
 # executable path must not contain a space; no institution has adopted the system, and the two
@@ -141,7 +141,7 @@ class stzProgram from stzObject
 	# Returns the codes of the languages the program speaks, in the order its manifest lists them.
 	#
 	#   returns    a list of text, such as [ "en", "fr", "ar", "ha" ]
-	#   note       en is the source edition; fr, ar and ha are draft translations, 0 of 35 units of
+	#   note       en is the source edition; fr, ar and ha are draft translations, 0 of 38 units of
 	#              each reviewed by a person when this was written (ReviewCoverage gives the live
 	#              figure)
 	#   see        ReviewCoverage, SourceLanguage
@@ -395,9 +395,10 @@ class stzProgram from stzObject
 	#
 	#   pcLang     the language code, such as fr, ar or ha
 	#   returns    a list of text; [ ] for the source language
-	#   note       a unit is a chapter with its exercises (chapter:<course>.<id>), a world page
-	#              (world:<name>), the skills (skills) or the tutor's texts (tutor); fr, ar and ha
-	#              each have 35 today, all drafts: 0 of 35 reviewed by a person
+	#   note       a unit is a chapter with its exercises (chapter:<course>.<id>), the exercises a course
+	#              declares itself, with no chapter around them (exercises:<course>), a world page
+	#              (world:<name>), the skills (skills) or the tutor's texts (tutor); every one is a
+	#              draft until a person signs it
 	#   see        ReviewCoverage, ReviewersOf, UnknownReviews
 	def ReviewUnits(pcLang)
 		_acRes_ = []
@@ -415,6 +416,21 @@ class stzProgram from stzObject
 					_acRes_ + ("chapter:" + _acC_[_i_] + "." + _acCh_[_j_])
 				ok
 			next
+		next
+		# the exercises a course declares itself (no chapter around them: a protege's, a court's):
+		# their tasks are text a reader reads, so they are drafts a person must sign off too
+		for _i_ = 1 to _nC_
+			_oC_ = This.CourseQ(_acC_[_i_])
+			_acEx_ = _oC_.ExercisesOf(_acC_[_i_])
+			_bTask_ = 0
+			for _j_ = 1 to len(_acEx_)
+				if _oC_.ExerciseQ(_acEx_[_j_]).HasTaskIn(pcLang)
+					_bTask_ = 1
+				ok
+			next
+			if _bTask_
+				_acRes_ + ("exercises:" + _acC_[_i_])
+			ok
 		next
 		_acW_ = This.WorldIds()
 		_nW_ = len(_acW_)
@@ -784,7 +800,7 @@ class stzProgram from stzObject
 # never shadowing it. A course is taken from a program with CourseQ and holds a COPY of that
 # program, so the overlay and the world must be set before. A chapter with no text in a language
 # raises an error, never a quiet fallback to English. LIMITS, stated where you meet them: the
-# translations (fr, ar, ha) are drafts, 0 of 35 units of each reviewed by a person when this was
+# translations (fr, ar, ha) are drafts, 0 of 38 units of each reviewed by a person when this was
 # written; the cells of a chapter run on the desktop only, not in a browser, and the Run methods
 # start Ring processes whose executable path must not contain a space; no institution has adopted
 # the system.
@@ -1050,7 +1066,7 @@ class stzCourse from stzObject
 	#   pcId       the chapter's id
 	#   pcLang     the language code
 	#   returns    a stzChapter
-	#   note       the fr, ar and ha editions are drafts: 0 of 35 units of each reviewed by a person
+	#   note       the fr, ar and ha editions are drafts: 0 of 38 units of each reviewed by a person
 	#   warning    raises an error, Chapter has no text in that language, when the edition is
 	#              missing
 	#   see        ChapterFile, RunChapterQ, TitleOf

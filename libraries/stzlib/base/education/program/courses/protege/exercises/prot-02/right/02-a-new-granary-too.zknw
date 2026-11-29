@@ -1,0 +1,10 @@
+knowledge "clerk"
+
+facts
+    granary-1 | part-of | storehouse
+    granary-2 | part-of | storehouse
+    storehouse | part-of | cooperative
+    granary-3 | part-of | storehouse
+
+ontology
+    part-of | transitive

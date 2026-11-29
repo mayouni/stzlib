@@ -13,7 +13,8 @@ A course of computational thinking in English, French, Arabic and Hausa in which
 no output is stored**, every exercise is checked by running the learner's program, and an institution
 adapts it with an **overlay** (its own world, exercises, rules and name) and never a fork. A tutor asks
 the question the learner's attempt leaves open and never writes the answer; no language model is
-involved.
+involved. One course turns the roles round: the learner teaches a young protege, a knowledge file
+the domain language model answers from by its rules, with no neural model, and that is never run as code.
 
 ## Where each document is, by pillar
 
@@ -23,7 +24,7 @@ involved.
 | **Narrations** | A page per teaching world (a restaurant, a cooperative, a school): the world itself, questioned | `base/education/program/worlds/<world>.<lang>.md` |
 | **Quickers** | The overlay guide, **executable**: a guard performs its steps literally | `base/education/OVERLAY_GUIDE.md` |
 | **Quickers** | The reviewer's sheet, one file per language | `ring base/education/tools/review_sheet.ring <out.md> --lang fr` |
-| **References** | The twelve classes of the module, in `base/doc/reference.json` | `stzProgram`, `stzCourse`, `stzExercise`, `stzExerciseCheck`, `stzChapter`, `stzProject`, `stzSkill`, `stzLearner`, `stzTutor`, `stzOverlay`, `stzCohort`, `stzEduReader` |
+| **References** | The thirteen classes of the module, in `base/doc/reference.json` | `stzProgram`, `stzCourse`, `stzExercise`, `stzExerciseCheck`, `stzChapter`, `stzProject`, `stzSkill`, `stzLearner`, `stzTutor`, `stzOverlay`, `stzCohort`, `stzEduReader`, `stzProtege` |
 | **Deepdives** | The charter (nine laws, contracts, boundaries) and the phase record E0 to E10 | `base/education/CHARTER.md`, `base/education/SOFTANZA_EDUCATION_PLAN.md` |
 | **FAQs** | The fifteen-minute demo and its answers to the questions a decision-maker asks | `base/education/demo/DEMO.md` |
 
@@ -38,11 +39,11 @@ haro overlay_check.ring ../overlays/<name>        # the court an institution's o
 
 ## What the guards prove, and what nothing proves yet
 
-Fourteen narrated guards (`base/test/education/*_narrated.*`, 712 assertions on 2026-11-28), run in
+Fifteen narrated guards (`base/test/education/*_narrated.*`, 837 assertions on 2026-11-29), run in
 a fresh checkout. The fastest way in is `demo_narrated.ring` (17 assertions, about 2 minutes), which plays
 the fifteen-minute demo twice from a clean folder.
 
-**Not proved, and said on the pages:** no native speaker has reviewed a translation (0 of 35 units in each
+**Not proved, and said on the pages:** no native speaker has reviewed a translation (0 of 38 units in each
 of French, Arabic and Hausa; the page opens each one with a *draft translation* notice until a sign-off is
 recorded in `base/education/program/reviews/<lang>.zknw`); the cells run on the desktop only, not in the
 browser (`EDU-BROWSER-STZ-01`, with ringscript); no institution has adopted it yet.

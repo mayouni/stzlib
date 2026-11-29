@@ -1,0 +1,9 @@
+knowledge "clerk"
+
+facts
+    millet | stored-in | granary-9
+    millet | stored-in | granary-1
+    cowpea | stored-in | granary-2
+
+ontology
+    stored-in | unique
