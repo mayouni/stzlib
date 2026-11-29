@@ -143,10 +143,10 @@ oBig = new stkBigNumber("123_456_789.87")
 #----- Precision with Symbols
 ? "Testing Precision with Symbols"
 oBig = new stkBigNumber("12345.6789")
-oBig.SetPrecision(:Max)
+oBig.SetPrecision(:max)
 ? oBig.SValue()
 #--> 12345.6789000000000000000000000000
-oBig.SetPrecision(:Default)
+oBig.SetPrecision(:default)
 ? oBig.SValue() + NL
 #--> 12345.678900
 

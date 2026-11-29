@@ -96,7 +96,7 @@ class stzFalseObject from stzObject
 	#              judged
 	#   see        Content, WhyStopped
 	def StzType
-		return :stzFalseObject
+		return :stzfalseobject
 	end
 	# Stores the object whose check failed, so that Otherwise and OrQ can hand it back.
 	#

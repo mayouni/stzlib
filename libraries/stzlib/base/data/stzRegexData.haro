@@ -7,39 +7,39 @@ $vRegexPatterns = [
 
 	# String Structure Patterns
 
-	[:textWithNumberSuffix, "^([^\d]*)(\d+)$"],
-	[:numberWithTextSuffix, "^(\d+)([^\d]*)$"], 
-	[:textNumberText, "^([^\d]*)(\d+)([^\d]*)$"],
-	[:alternatingTextNumber, "^([^\d]+\d+)+$"],
-	[:spaceSeparatedWords, "^(\S+)(?:\s+\S+)*$"],
+	[:textwithnumbersuffix, "^([^\d]*)(\d+)$"],
+	[:numberwithtextsuffix, "^(\d+)([^\d]*)$"], 
+	[:textnumbertext, "^([^\d]*)(\d+)([^\d]*)$"],
+	[:alternatingtextnumber, "^([^\d]+\d+)+$"],
+	[:spaceseparatedwords, "^(\S+)(?:\s+\S+)*$"],
 
 	# Basic structure for international addresses
 	
-	[:addressLine, "^[a-zA-Z0-9.,'’\\-\\s]+$"],
-	[:cityName, "^[a-zA-Z\\s\\-']+$"],
-	[:stateProvinceRegion, "^[a-zA-Z\\s\\-']+$"],
-	[:postalCode, "^[a-zA-Z0-9\\-\\s]{3,10}$"],
-	[:countryName, "^[a-zA-Z\\s\\-]+$"],
-	[:fullAddress, "^([a-zA-Z0-9.,'’\\-\\s]+)(\\n[a-zA-Z0-9.,'’\\-\\s]+)*\\n([a-zA-Z\\s\\-']+)\\n([a-zA-Z\\s\\-']+)\\n([a-zA-Z0-9\\-\\s]{3,10})\\n([a-zA-Z\\s\\-]+)$"],
+	[:addressline, "^[a-zA-Z0-9.,'’\\-\\s]+$"],
+	[:cityname, "^[a-zA-Z\\s\\-']+$"],
+	[:stateprovinceregion, "^[a-zA-Z\\s\\-']+$"],
+	[:postalcode, "^[a-zA-Z0-9\\-\\s]{3,10}$"],
+	[:countryname, "^[a-zA-Z\\s\\-]+$"],
+	[:fulladdress, "^([a-zA-Z0-9.,'’\\-\\s]+)(\\n[a-zA-Z0-9.,'’\\-\\s]+)*\\n([a-zA-Z\\s\\-']+)\\n([a-zA-Z\\s\\-']+)\\n([a-zA-Z0-9\\-\\s]{3,10})\\n([a-zA-Z\\s\\-]+)$"],
 	
 	# Patterns to Analyze Regex patterns!
 
-	[:rxGroup, "\\(([^()]*|(?R))*\\)"],
-	[:rxQuantifier, "\\*|\\+|\\?|(\\{\\d+(,\\d*)?\\})"],
-	[:rxCharacterClass, "\\[(\\^?[^\]]+)\\]"],
-	[:rxAssertion, "\\(\\?<?[=!]"],
-	[:rxEscapedChar, "\\\\"],
-	[:rxAlternation, "(\\|)"],
-	[:rxWildcard, "\\"],
-	[:rxRedundantAlternation, "\\((?:[a-zA-Z0-9]\\|?)+\\)"],
+	[:rxgroup, "\\(([^()]*|(?R))*\\)"],
+	[:rxquantifier, "\\*|\\+|\\?|(\\{\\d+(,\\d*)?\\})"],
+	[:rxcharacterclass, "\\[(\\^?[^\]]+)\\]"],
+	[:rxassertion, "\\(\\?<?[=!]"],
+	[:rxescapedchar, "\\\\"],
+	[:rxalternation, "(\\|)"],
+	[:rxwildcard, "\\"],
+	[:rxredundantalternation, "\\((?:[a-zA-Z0-9]\\|?)+\\)"],
 
 	# Files names and paths
 
-	[:fileName, "^[^<>:\" + StzChar(34) + "/\\|?*\r\n]+$"],
-	[:filePath, "^(?:[a-zA-Z]:)?(?:\\\\[^<>:\" + StzChar(34) + "/\\|?*\r\n]+)+\\\\?$"],
-	[:unixFilePath, "^(/[^<>:\" + StzChar(34) + "/\\|?*\r\n]+)+/?$"],
-	[:fileExtension, "\\.[a-zA-Z0-9]+$"],
-	[:relativeFilePath, "^(?:\\.\\.?/|[^/<>:\" + StzChar(34) + "|?*]+)(?:/[^/<>:\" + StzChar(34) + "|?*]+)*/?$"],
+	[:filename, "^[^<>:\" + StzChar(34) + "/\\|?*\r\n]+$"],
+	[:filepath, "^(?:[a-zA-Z]:)?(?:\\\\[^<>:\" + StzChar(34) + "/\\|?*\r\n]+)+\\\\?$"],
+	[:unixfilepath, "^(/[^<>:\" + StzChar(34) + "/\\|?*\r\n]+)+/?$"],
+	[:fileextension, "\\.[a-zA-Z0-9]+$"],
+	[:relativefilepath, "^(?:\\.\\.?/|[^/<>:\" + StzChar(34) + "|?*]+)(?:/[^/<>:\" + StzChar(34) + "|?*]+)*/?$"],
 
 	# Web & Email
 
@@ -48,156 +48,156 @@ $vRegexPatterns = [
 	[:domain, "^[a-zA-Z0-9][a-zA-Z0-9-]{1,61}[a-zA-Z0-9]\.[a-zA-Z]{2,}$"],
 	[:ipv4, "^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$"],
 	[:ipv6, "(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4})"],
-	[:socialHandle, "^@[a-zA-Z0-9._]{1,30}$"],
+	[:socialhandle, "^@[a-zA-Z0-9._]{1,30}$"],
 	[:slug, "^[a-z0-9]+(?:-[a-z0-9]+)*$"],
 
 	# Dates & Times (International)
 
-	[:isoDate, "^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"],
-	[:isoDateTime, "^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]+)?(Z|[+-][01][0-9]:[0-5][0-9])?$"],
+	[:isodate, "^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"],
+	[:isodatetime, "^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]+)?(Z|[+-][01][0-9]:[0-5][0-9])?$"],
 
 	[:ddmmyyyy, "^(0[1-9]|[12][0-9]|3[01])[-/.](0[1-9]|1[0-2])[-/.]\d{4}$"],
 	[:mmddyyyy, "^(0[1-9]|1[0-2])[-/.](0[1-9]|[12][0-9]|3[01])[-/.]\d{4}$"],
 
 	[:time24h, "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"],
-	[:time24hSeconds, "^([01]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"],
+	[:time24hseconds, "^([01]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"],
 	[:time12h, "^(0?[1-9]|1[0-2]):[0-5][0-9]\s?(AM|PM|am|pm)$"],
-	[:time12hSeconds, "^(0?[1-9]|1[0-2]):[0-5][0-9]:[0-5][0-9]\s?(AM|PM|am|pm)$"],
+	[:time12hseconds, "^(0?[1-9]|1[0-2]):[0-5][0-9]:[0-5][0-9]\s?(AM|PM|am|pm)$"],
 
-	[:dateISO8601, "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:Z|([+-])\\d{2}:\\d{2})?$"],
+	[:dateiso8601, "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:Z|([+-])\\d{2}:\\d{2})?$"],
 	[:date, "\b(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})\b"],
 
 	# DateTime Combined Patterns
 	
-	[:dateTimeSpace, "^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])\s([01]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"],
-	[:dateTimeUS, "^(0[1-9]|1[0-2])[-/.](0[1-9]|[12][0-9]|3[01])[-/.]\d{4}\s([01]?[0-9]|2[0-3]):[0-5][0-9]$"],
-	[:dateTimeEU, "^(0[1-9]|[12][0-9]|3[01])[-/.](0[1-9]|1[0-2])[-/.]\d{4}\s([01]?[0-9]|2[0-3]):[0-5][0-9]$"],
+	[:datetimespace, "^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])\s([01]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"],
+	[:datetimeus, "^(0[1-9]|1[0-2])[-/.](0[1-9]|[12][0-9]|3[01])[-/.]\d{4}\s([01]?[0-9]|2[0-3]):[0-5][0-9]$"],
+	[:datetimeeu, "^(0[1-9]|[12][0-9]|3[01])[-/.](0[1-9]|1[0-2])[-/.]\d{4}\s([01]?[0-9]|2[0-3]):[0-5][0-9]$"],
 	
-	[:dateTime12h, "^(0[1-9]|1[0-2])[-/.](0[1-9]|[12][0-9]|3[01])[-/.]\d{4}\s(0?[1-9]|1[0-2]):[0-5][0-9]\s?(AM|PM|am|pm)$"],
-	[:dateTimeLong, "^\d{1,2}\s[A-Za-z]{3,9}\s\d{4},?\s([01]?[0-9]|2[0-3]):[0-5][0-9]$"],
+	[:datetime12h, "^(0[1-9]|1[0-2])[-/.](0[1-9]|[12][0-9]|3[01])[-/.]\d{4}\s(0?[1-9]|1[0-2]):[0-5][0-9]\s?(AM|PM|am|pm)$"],
+	[:datetimelong, "^\d{1,2}\s[A-Za-z]{3,9}\s\d{4},?\s([01]?[0-9]|2[0-3]):[0-5][0-9]$"],
 	
 	# Timestamp & Unix Patterns
 	
-	[:unixTimestamp, "^\d{10}$"],
-	[:unixTimestampMillis, "^\d{13}$"],
-	[:timestampWithMillis, "^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.\d{3}Z?$"],
+	[:unixtimestamp, "^\d{10}$"],
+	[:unixtimestampmillis, "^\d{13}$"],
+	[:timestampwithmillis, "^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.\d{3}Z?$"],
 	
 	# Flexible DateTime Patterns
 	
-	[:DateTime, "\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}[T\s]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})?\b"],
-	[:rfc2822DateTime, "^[A-Za-z]{3},\s\d{1,2}\s[A-Za-z]{3}\s\d{4}\s\d{2}:\d{2}:\d{2}\s[+-]\d{4}$"],
+	[:datetime, "\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}[T\s]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})?\b"],
+	[:rfc2822datetime, "^[A-Za-z]{3},\s\d{1,2}\s[A-Za-z]{3}\s\d{4}\s\d{2}:\d{2}:\d{2}\s[+-]\d{4}$"],
 
 	# Markdown
 
-	[:mdHeader, "^#{1,6}\s.+$"],
-	[:mdBold, "\*\*[^*]+\*\*"],
-	[:mdItalic, "\*[^*]+\*"],
-	[:mdLink, "\[([^\]]+)\]\(([^\)]+)\)"],
-	[:mdImage, "!\[([^\]]*)\]\(([^\)]+)\)"],
-	[:mdBlockquote, "^>\s.+$"],
-	[:mdCodeBlock, "```[^`]*```"],
-	[:mdInlineCode, "`[^`]+`"],
-	[:mdListItem, "^[-*+]\s.+$"],
-	[:mdNumberedList, "^\d+\.\s.+$"],
+	[:mdheader, "^#{1,6}\s.+$"],
+	[:mdbold, "\*\*[^*]+\*\*"],
+	[:mditalic, "\*[^*]+\*"],
+	[:mdlink, "\[([^\]]+)\]\(([^\)]+)\)"],
+	[:mdimage, "!\[([^\]]*)\]\(([^\)]+)\)"],
+	[:mdblockquote, "^>\s.+$"],
+	[:mdcodeblock, "```[^`]*```"],
+	[:mdinlinecode, "`[^`]+`"],
+	[:mdlistitem, "^[-*+]\s.+$"],
+	[:mdnumberedlist, "^\d+\.\s.+$"],
 
 	# YAML Patterns
 	
-	[:yamlKey, "^[a-zA-Z0-9]+[a-zA-Z0-9_-]*$"],
-	[:yamlValue, "^(\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + ")|([0-9]+)|(true|false)|null$"],
-	[:yamlMap, "^[a-zA-Z0-9]+:[ ]*.+$"],
-	[:yamlArray, "^-?[0-9]+$|\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + "$"],
-	[:yamlFrontMatter, "^---\\s*\\n(.*?)\\n---$"],
+	[:yamlkey, "^[a-zA-Z0-9]+[a-zA-Z0-9_-]*$"],
+	[:yamlvalue, "^(\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + ")|([0-9]+)|(true|false)|null$"],
+	[:yamlmap, "^[a-zA-Z0-9]+:[ ]*.+$"],
+	[:yamlarray, "^-?[0-9]+$|\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + "$"],
+	[:yamlfrontmatter, "^---\\s*\\n(.*?)\\n---$"],
 
 	# HTML
 
-	[:htmlComment, "<!--[\s\S]*?-->"],
-	[:htmlDoctype, "<!DOCTYPE[^>]*>"],
-	[:htmlOpenTag, "<([a-zA-Z][a-zA-Z0-9]*)((?:\s+[a-zA-Z][a-zA-Z0-9]*(?:\s*=\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\s*/?>"],
-	[:htmlCloseTag, "</([a-zA-Z][a-zA-Z0-9]*)>"],
-	[:htmlAttribute, "(?:\s+[a-zA-Z][a-zA-Z0-9]*(?:\s*=\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)"],
-	[:htmlClass, "(?:\\s+class\\s*=\\s*(?:\" + StzChar(34) + "[^\" + StzChar(34) + "]*\" + StzChar(34) + "|'[^']*'|[^'\" + StzChar(34) + "\\s>]+))"],
-	[:htmlId, "(?:\\s+id\\s*=\\s*(?:\" + StzChar(34) + "[^\" + StzChar(34) + "]*\" + StzChar(34) + "|'[^']*'|[^'\" + StzChar(34) + "\\s>]+))"],   
-	[:html5Color, "^#[A-Fa-f0-9]{3,6}$"],
+	[:htmlcomment, "<!--[\s\S]*?-->"],
+	[:htmldoctype, "<!DOCTYPE[^>]*>"],
+	[:htmlopentag, "<([a-zA-Z][a-zA-Z0-9]*)((?:\s+[a-zA-Z][a-zA-Z0-9]*(?:\s*=\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\s*/?>"],
+	[:htmlclosetag, "</([a-zA-Z][a-zA-Z0-9]*)>"],
+	[:htmlattribute, "(?:\s+[a-zA-Z][a-zA-Z0-9]*(?:\s*=\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)"],
+	[:htmlclass, "(?:\\s+class\\s*=\\s*(?:\" + StzChar(34) + "[^\" + StzChar(34) + "]*\" + StzChar(34) + "|'[^']*'|[^'\" + StzChar(34) + "\\s>]+))"],
+	[:htmlid, "(?:\\s+id\\s*=\\s*(?:\" + StzChar(34) + "[^\" + StzChar(34) + "]*\" + StzChar(34) + "|'[^']*'|[^'\" + StzChar(34) + "\\s>]+))"],   
+	[:html5color, "^#[A-Fa-f0-9]{3,6}$"],
 
-	[:htmlTableOpen, "<table((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\\s*>"],
-	[:htmlTableClose, "</table>"],
-	[:htmlRowOpen, "<tr((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\\s*>"],
-	[:htmlRowClose, "</tr>"],
-	[:htmlCellOpen, "<td((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\\s*>"],
-	[:htmlCellClose, "</td>"],
-	[:htmlHeaderCellOpen, "<th((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\\s*>"],
-	[:htmlHeaderCellClose, "</th>"],
-	[:htmlTableSectionOpen, "<(thead|tbody|tfoot)((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\\s*>"],
-	[:htmlTableSectionClose, "</(thead|tbody|tfoot)>"],
+	[:htmltableopen, "<table((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\\s*>"],
+	[:htmltableclose, "</table>"],
+	[:htmlrowopen, "<tr((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\\s*>"],
+	[:htmlrowclose, "</tr>"],
+	[:htmlcellopen, "<td((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\\s*>"],
+	[:htmlcellclose, "</td>"],
+	[:htmlheadercellopen, "<th((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\\s*>"],
+	[:htmlheadercellclose, "</th>"],
+	[:htmltablesectionopen, "<(thead|tbody|tfoot)((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)\\s*>"],
+	[:htmltablesectionclose, "</(thead|tbody|tfoot)>"],
 
 	# CSS Patterns
 
-	[:idSelector, "^#([a-zA-Z_][a-zA-Z\\d_-]*)$"],
-	[:classSelector, "^\\.([a-zA-Z_][a-zA-Z\\d_-]*)$"],
-	[:attributeSelector, "\\[\\s*([a-zA-Z][a-zA-Z0-9-]*)\\s*(?:([*^$|!~]?=)\\s*(?:\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + "|'[^']*'|[^'\ " + StzChar(34) + "\\s>]+))?\\s*\\]"],
-	[:hexColor, "^#([a-fA-F\\d]{3}|[a-fA-F\\d]{6})$"],
-	[:rgbColor, "^rgba?\\(\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*\\d{1,3}(\\s*,\\s*(0|1|0?\\.\\d+))?\\s*\\)$"],
+	[:idselector, "^#([a-zA-Z_][a-zA-Z\\d_-]*)$"],
+	[:classselector, "^\\.([a-zA-Z_][a-zA-Z\\d_-]*)$"],
+	[:attributeselector, "\\[\\s*([a-zA-Z][a-zA-Z0-9-]*)\\s*(?:([*^$|!~]?=)\\s*(?:\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + "|'[^']*'|[^'\ " + StzChar(34) + "\\s>]+))?\\s*\\]"],
+	[:hexcolor, "^#([a-fA-F\\d]{3}|[a-fA-F\\d]{6})$"],
+	[:rgbcolor, "^rgba?\\(\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*\\d{1,3}(\\s*,\\s*(0|1|0?\\.\\d+))?\\s*\\)$"],
 
 	# Numbers & Currency (International)
 
 	[:digit, "\d"],
 	[:number, "^-?(?:\d+|\d{1,3}(?:,\d{3})+)?(?:\.\d+)?$"],
-	[:currencyValue, "^-?\d{1,3}(?:,\d{3})*(?:\.\d{2})?$"],
-	[:scientificNotation, "^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$"],
+	[:currencyvalue, "^-?\d{1,3}(?:,\d{3})*(?:\.\d{2})?$"],
+	[:scientificnotation, "^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$"],
 	[:percentage, "^-?\d*\.?\d+%$"],
-	[:hexColor, "^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$"],
+	[:hexcolor, "^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$"],
 	
 	[:integer, "^-?\d+$"],
-	[:positiveInteger, "^\d+$"],
-	[:negativeInteger, "^-\d+$"],
+	[:positiveinteger, "^\d+$"],
+	[:negativeinteger, "^-\d+$"],
 	
 	[:float, "^-?\d+\.\d+$"],
-	[:positiveFloat, "^\d+\.\d+$"],
-	[:negativeFloat, "^-\d+\.\d+$"],
+	[:positivefloat, "^\d+\.\d+$"],
+	[:negativefloat, "^-\d+\.\d+$"],
 		
-	[:binaryNumber, "^[01]+$"],
-	[:octalNumber, "^[0-7]+$"],
-	[:hexNumber, "^0[xX][A-Fa-f0-9]+$"],
-	[:romanNumber, "^M{0,4}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$"],
+	[:binarynumber, "^[01]+$"],
+	[:octalnumber, "^[0-7]+$"],
+	[:hexnumber, "^0[xX][A-Fa-f0-9]+$"],
+	[:romannumber, "^M{0,4}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$"],
 	
-	[:measurementValue, "^-?\d+(?:\.\d+)?\s?(cm|mm|m|km|g|kg|lb|oz|L|ml|mL|ft|inch|in|yd|mi)$"],
-	[:phoneNumber, "^\+?\d{1,3}?[-.●]?\(?\d{1,4}?\)?[-.●]?\d{1,4}[-.●]?\d{1,9}$"],
+	[:measurementvalue, "^-?\d+(?:\.\d+)?\s?(cm|mm|m|km|g|kg|lb|oz|L|ml|mL|ft|inch|in|yd|mi)$"],
+	[:phonenumber, "^\+?\d{1,3}?[-.●]?\(?\d{1,4}?\)?[-.●]?\d{1,4}[-.●]?\d{1,9}$"],
 
 	# Special patters for capturing numbers inside string
 
-	[:numbersInSingleQuotes, "'-?\d+(?:\.\d+)?'"],
-	[:numbersInDoubleQuotes, '"-?\d+(?:\.\d+)?\"'],
-	[:numbersInBackticks, "-?\d+(?:\.\d+)?"],
-	[:numbersInCurlySingleQuotes, '[‘’]-?\d+(?:\.\d+)?[‘’]'],
-	[:numbersInCurlyDoubleQuotes, '[“”]-?\d+(?:\.\d+)?[“”]'],
+	[:numbersinsinglequotes, "'-?\d+(?:\.\d+)?'"],
+	[:numbersindoublequotes, '"-?\d+(?:\.\d+)?\"'],
+	[:numbersinbackticks, "-?\d+(?:\.\d+)?"],
+	[:numbersincurlysinglequotes, '[‘’]-?\d+(?:\.\d+)?[‘’]'],
+	[:numbersincurlydoublequotes, '[“”]-?\d+(?:\.\d+)?[“”]'],
 
-	[:numbersInQuotes, "'-?\d+(?:\.\d+)?'" + "|" +
+	[:numbersinquotes, "'-?\d+(?:\.\d+)?'" + "|" +
 		'"-?\d+(?:\.\d+)?\"' + "|" +
 		"-?\d+(?:\.\d+)?" + "|" +
 		'[‘’]-?\d+(?:\.\d+)?[‘’]' + "|" +
 		'[“”]-?\d+(?:\.\d+)?[“”]'],
 
-	[:numbersInString, "(?<!\w)-?\d+(?:\.\d+)?(?!\w)"],
+	[:numbersinstring, "(?<!\w)-?\d+(?:\.\d+)?(?!\w)"],
 
-	[:numbersInParentheses, "\(\s*-?\d+(?:\.\d+)?\s*\)"],
-	[:numbersAfterEquals, "=\s*-?\d+(?:\.\d+)?\b"],
-	[:numbersInCSV, '(?<=,|;|\s|^)-?\d+(?:\.\d+)?(?=,|;|\s|$)'],
-	[:numbersInBrackets, '\[\s*-?\d+(?:\.\d+)?\s*\]'],
-	[:numbersAfterColon, ':\s*-?\d+(?:\.\d+)?\b'],
+	[:numbersinparentheses, "\(\s*-?\d+(?:\.\d+)?\s*\)"],
+	[:numbersafterequals, "=\s*-?\d+(?:\.\d+)?\b"],
+	[:numbersincsv, '(?<=,|;|\s|^)-?\d+(?:\.\d+)?(?=,|;|\s|$)'],
+	[:numbersinbrackets, '\[\s*-?\d+(?:\.\d+)?\s*\]'],
+	[:numbersaftercolon, ':\s*-?\d+(?:\.\d+)?\b'],
 
-	[:numbersAsValuesInHashList, '=\s*"?([+-]?\d+(?:\.\d+)?)"?'],
-	[:numbersAsValuesInPairs, ',\s*"?([+-]?\d+(?:\.\d+)?)"?'],
-	[:numbersAsValuesInJSON, ':\s*"?([+-]?\d+(?:\.\d+)?)"?'],
+	[:numbersasvaluesinhashlist, '=\s*"?([+-]?\d+(?:\.\d+)?)"?'],
+	[:numbersasvaluesinpairs, ',\s*"?([+-]?\d+(?:\.\d+)?)"?'],
+	[:numbersasvaluesinjson, ':\s*"?([+-]?\d+(?:\.\d+)?)"?'],
 
-	[:numbersInList, '\b(["' + StzChar(39) + ']?)(-?\d+(?:\.\d+)?)(\1)\b'],
+	[:numbersinlist, '\b(["' + StzChar(39) + ']?)(-?\d+(?:\.\d+)?)(\1)\b'],
 
    	# Contact Information (International)
 
-   	[:phoneE164, "^\+[1-9]\d{1,14}$"],
-   	[:phoneGeneral, "^[+]?[(]?[0-9]{1,4}[)]?[-\s./0-9]*$"],
-   	[:postalCode, "^[A-Z0-9][A-Z0-9\- ]{0,10}[A-Z0-9]$"],
-   	[:countryCode, "^[A-Z]{2,3}$"],
-   	[:languageCode, "^[a-z]{2}-[A-Z]{2}$"],
+   	[:phonee164, "^\+[1-9]\d{1,14}$"],
+   	[:phonegeneral, "^[+]?[(]?[0-9]{1,4}[)]?[-\s./0-9]*$"],
+   	[:postalcode, "^[A-Z0-9][A-Z0-9\- ]{0,10}[A-Z0-9]$"],
+   	[:countrycode, "^[A-Z]{2,3}$"],
+   	[:languagecode, "^[a-z]{2}-[A-Z]{2}$"],
 
    	# Modern Data Formats
 
@@ -208,13 +208,13 @@ $vRegexPatterns = [
 
 	# API & Request Validation
 
-	[:apiKey, "^[A-Za-z0-9_-]{20,}$"],
-	[:bearerToken, "^Bearer\s+[A-Za-z0-9\-._~+/]+=*$"],
-	[:queryParam, "^[\w\-%\.]+$"],
-	[:httpMethod, "^(?:GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)$"],
-	[:contentType, "^[\w\-\./]+(?:\+[\w\-\./]+)?(?:;\s*charset=[\w\-]+)?$"],
-	[:requestId, "^[\w\-]{4,}$"],
-	[:corsOrigin, "^https?://(?:[\w-]+\.)+[\w-]+(?::\d{1,5})?$"],
+	[:apikey, "^[A-Za-z0-9_-]{20,}$"],
+	[:bearertoken, "^Bearer\s+[A-Za-z0-9\-._~+/]+=*$"],
+	[:queryparam, "^[\w\-%\.]+$"],
+	[:httpmethod, "^(?:GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)$"],
+	[:contenttype, "^[\w\-\./]+(?:\+[\w\-\./]+)?(?:;\s*charset=[\w\-]+)?$"],
+	[:requestid, "^[\w\-]{4,}$"],
+	[:corsorigin, "^https?://(?:[\w-]+\.)+[\w-]+(?::\d{1,5})?$"],
 
    	# Data Cleaning Patterns
 
@@ -223,278 +223,278 @@ $vRegexPatterns = [
    	[:numeric, "^[0-9]+$"],
    	[:spaces, "[ \t\r\n]+"],
    	[:trim, "^\s+|\s+$"],
-   	[:multipleSpaces, "{2,}"],
-   	[:nonPrintable, "[\x00-\x1F\x7F-\x9F]"],
+   	[:multiplespaces, "{2,}"],
+   	[:nonprintable, "[\x00-\x1F\x7F-\x9F]"],
 
    	# JSON Patterns
 
-   	[:jsonObject, "\\{(?:\\s*\ " + StzChar(34) + "[a-zA-Z0-9_]+\ " + StzChar(34) + "\\s*:\\s*(?:\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + "|'[^']*'|\\d+|true|false|null|\\{.*?\\}|\\[.*?\\]))*\\s*\\}"],
-   	[:jsonArray, "^\[(?:\s*[^,]+,?\s*)*\]$"],
-   	[:jsonKeyValuePair, "\ " + StzChar(34) + "[a-zA-Z0-9_]+\ " + StzChar(34) + "\\s*:\\s*(?:\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + "|'[^']*'|\\d+|true|false|null|\\{.*?\\}|\\[.*?\\])"],
-	[:geoJSON, "^\\{\\s*\ " + StzChar(34) + "type\ " + StzChar(34) + "\\s*:\\s*\ " + StzChar(34) + "FeatureCollection\ " + StzChar(34) + "\\s*,\\s*\ " + StzChar(34) + "features\ " + StzChar(34) + "\\s*:\\s*\\[.*?\\]\\s*\\}$ + |'.*?'|[^'\ + StzChar(34) + <>\\s]+))?)*)\s*/?>"],
+   	[:jsonobject, "\\{(?:\\s*\ " + StzChar(34) + "[a-zA-Z0-9_]+\ " + StzChar(34) + "\\s*:\\s*(?:\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + "|'[^']*'|\\d+|true|false|null|\\{.*?\\}|\\[.*?\\]))*\\s*\\}"],
+   	[:jsonarray, "^\[(?:\s*[^,]+,?\s*)*\]$"],
+   	[:jsonkeyvaluepair, "\ " + StzChar(34) + "[a-zA-Z0-9_]+\ " + StzChar(34) + "\\s*:\\s*(?:\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + "|'[^']*'|\\d+|true|false|null|\\{.*?\\}|\\[.*?\\])"],
+	[:geojson, "^\\{\\s*\ " + StzChar(34) + "type\ " + StzChar(34) + "\\s*:\\s*\ " + StzChar(34) + "FeatureCollection\ " + StzChar(34) + "\\s*,\\s*\ " + StzChar(34) + "features\ " + StzChar(34) + "\\s*:\\s*\\[.*?\\]\\s*\\}$ + |'.*?'|[^'\ + StzChar(34) + <>\\s]+))?)*)\s*/?>"],
 
    	# CSV Patterns
 
-   	[:csvHeaderRow, "^([^,]*,)*[^,]*$"],
-   	[:csvQuotedField, "\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34)],
-   	[:csvUnquotedField, "[^,\r\n]*"],
-   	[:csvDelimiter, ","],
-   	[:csvRowEnding, "\r?"],
-   	[:csvEscapedQuote, "\ " + StzChar(34) + "\ " + StzChar(34)],
-	[:csvLine, "^(?:(?:\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + ")|(?:[^,\ " + StzChar(34) + "]+))(?:,(?:(?:\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + ")|(?:[^,\ " + StzChar(34) + "]+)))*$"],
+   	[:csvheaderrow, "^([^,]*,)*[^,]*$"],
+   	[:csvquotedfield, "\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34)],
+   	[:csvunquotedfield, "[^,\r\n]*"],
+   	[:csvdelimiter, ","],
+   	[:csvrowending, "\r?"],
+   	[:csvescapedquote, "\ " + StzChar(34) + "\ " + StzChar(34)],
+	[:csvline, "^(?:(?:\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + ")|(?:[^,\ " + StzChar(34) + "]+))(?:,(?:(?:\ " + StzChar(34) + "[^\ " + StzChar(34) + "]*\ " + StzChar(34) + ")|(?:[^,\ " + StzChar(34) + "]+)))*$"],
 
 	# SQL Patterns
 
-	[:sqlSelectStatement, "^\\s*SELECT\\s+.+?\\s+FROM\\s+.+?(?:\\s+WHERE\\s+.+?)?$"],
-	[:sqlInsertStatement, "^\\s*INSERT\\s+INTO\\s+.+?\\s+\\(.+?\\)\\s+VALUES\\s+\\(.+?\\)\\s*$"],
-	[:sqlUpdateStatement, "^\\s*UPDATE\\s+.+?\\s+SET\\s+.+?(?:\\s+WHERE\\s+.+?)?$"],
-	[:sqlDeleteStatement, "^\\s*DELETE\\s+FROM\\s+.+?(?:\\s+WHERE\\s+.+?)?$"],
-	[:sqlCreateTable, "^\\s*CREATE\\s+TABLE\\s+[\\w]+\\s*\\(.+?\\)\\s*$"],
-	[:sqlDropTable, "^\\s*DROP\\s+TABLE\\s+[\\w]+\\s*$"],
-	[:sqlIdentifier, "^[a-zA-Z_][a-zA-Z0-9_]*$"],
-	[:sqlValue, "^('(?:[^']|''|\\\\')*'|\\d+|NULL)$"],
-	[:sqlOperator, "^(=|<>|!=|<|<=|>|>=|LIKE|IN|IS|BETWEEN)$"],
-	[:sqlJoinClause, "^\\s*JOIN\\s+.+?\\s+ON\\s+.+?$"],
+	[:sqlselectstatement, "^\\s*SELECT\\s+.+?\\s+FROM\\s+.+?(?:\\s+WHERE\\s+.+?)?$"],
+	[:sqlinsertstatement, "^\\s*INSERT\\s+INTO\\s+.+?\\s+\\(.+?\\)\\s+VALUES\\s+\\(.+?\\)\\s*$"],
+	[:sqlupdatestatement, "^\\s*UPDATE\\s+.+?\\s+SET\\s+.+?(?:\\s+WHERE\\s+.+?)?$"],
+	[:sqldeletestatement, "^\\s*DELETE\\s+FROM\\s+.+?(?:\\s+WHERE\\s+.+?)?$"],
+	[:sqlcreatetable, "^\\s*CREATE\\s+TABLE\\s+[\\w]+\\s*\\(.+?\\)\\s*$"],
+	[:sqldroptable, "^\\s*DROP\\s+TABLE\\s+[\\w]+\\s*$"],
+	[:sqlidentifier, "^[a-zA-Z_][a-zA-Z0-9_]*$"],
+	[:sqlvalue, "^('(?:[^']|''|\\\\')*'|\\d+|NULL)$"],
+	[:sqloperator, "^(=|<>|!=|<|<=|>|>=|LIKE|IN|IS|BETWEEN)$"],
+	[:sqljoinclause, "^\\s*JOIN\\s+.+?\\s+ON\\s+.+?$"],
 
 
    	# Regexes for Potential Security Concerns
 
-   	[:sqlInjection, "(?:[\ " + StzChar(34) + "'`;]+.*?)+"],
-   	[:xssInjection, "<[a-zA-Z][a-zA-Z0-9]*[^>]*>.*?</[a-zA-Z][a-zA-Z0-9]*>"],
-   	[:emailInjection, ".*[\n\r]+.+@[a-z0-9]+[.][a-z]{2,}.*"],
-   	[:htmlInjection, "<[^>]*?[^<]*[a-zA-Z0-9]+.*[^<]*?>"],
+   	[:sqlinjection, "(?:[\ " + StzChar(34) + "'`;]+.*?)+"],
+   	[:xssinjection, "<[a-zA-Z][a-zA-Z0-9]*[^>]*>.*?</[a-zA-Z][a-zA-Z0-9]*>"],
+   	[:emailinjection, ".*[\n\r]+.+@[a-z0-9]+[.][a-z]{2,}.*"],
+   	[:htmlinjection, "<[^>]*?[^<]*[a-zA-Z0-9]+.*[^<]*?>"],
 
 	# Ring Language Patterns
 
-	[:ringString, "^(?:[" + StzChar(34) + "'].*?[" + StzChar(34) + "']|\[.*?\]|`.*?`)$"],
-	[:ringNumber, "^-?\d+(?:\.\d+)?$"],
-	[:ringBoolean, "^(?:True|False)$"],
-	[:ringVariable, "^[a-zA-Z_]\w*$"],
+	[:ringstring, "^(?:[" + StzChar(34) + "'].*?[" + StzChar(34) + "']|\[.*?\]|`.*?`)$"],
+	[:ringnumber, "^-?\d+(?:\.\d+)?$"],
+	[:ringboolean, "^(?:True|False)$"],
+	[:ringvariable, "^[a-zA-Z_]\w*$"],
 
-	[:ringFunction, "^(?i)Func\s+([a-zA-Z_]\w*)\s*(?:\((.*?)\))?$"],
-	[:ringFunctionCall, "^([a-zA-Z_]\w*)\s*\((.*?)\)$"],
-	[:ringMainFunction, "^(?i)Func\s+Main\s*$"],
+	[:ringfunction, "^(?i)Func\s+([a-zA-Z_]\w*)\s*(?:\((.*?)\))?$"],
+	[:ringfunctioncall, "^([a-zA-Z_]\w*)\s*\((.*?)\)$"],
+	[:ringmainfunction, "^(?i)Func\s+Main\s*$"],
 
-	[:ringClass, "^(?i)Class\s+([a-zA-Z_]\w*)\s*(?:from\s+([a-zA-Z_]\w*))?$"],
-	[:ringClassAttribute, "^[a-zA-Z_]\w*\s*=\s*.*$"],
-	[:ringNewObject, "^(?i)New\s+([a-zA-Z_]\w*)$"],
-	[:ringObjectAccess, "^([a-zA-Z_]\w*)\s*{\s*(.*?)\s*}$"],
+	[:ringclass, "^(?i)Class\s+([a-zA-Z_]\w*)\s*(?:from\s+([a-zA-Z_]\w*))?$"],
+	[:ringclassattribute, "^[a-zA-Z_]\w*\s*=\s*.*$"],
+	[:ringnewobject, "^(?i)New\s+([a-zA-Z_]\w*)$"],
+	[:ringobjectaccess, "^([a-zA-Z_]\w*)\s*{\s*(.*?)\s*}$"],
 
-	[:ringLoop, "^(?i)(?:for\s+\w+\s*=\s*\d+\s+to\s+\d+|while\s+.*|for\s+\w+\s+in\s+.*?)$"],
-	[:ringIf, "^(?i)if\s+.*$"],
-	[:ringSwitch, "^(?i)switch\s+.*$"],
-	[:ringCase, "^(?i)(?:on|off)\s+.*$"],
+	[:ringloop, "^(?i)(?:for\s+\w+\s*=\s*\d+\s+to\s+\d+|while\s+.*|for\s+\w+\s+in\s+.*?)$"],
+	[:ringif, "^(?i)if\s+.*$"],
+	[:ringswitch, "^(?i)switch\s+.*$"],
+	[:ringcase, "^(?i)(?:on|off)\s+.*$"],
 
-	[:ringList, "^\[(?:[^[\]]*|\[.*?\])*\]$"],
-	[:ringListAccess, "^([a-zA-Z_]\w*)\s*\[\s*(\d+|\w+)\s*\]$"],
-	[:ringListRange, "^([^:]+)\s*:\s*([^:]+)$"],  #--> 1:3, A:C, #1:#3, day1:day3
-	[:ringHashTable, "^\[\s*:(?:\w+\s*=\s*[^,\]]+\s*,?\s*)+\]$"],
+	[:ringlist, "^\[(?:[^[\]]*|\[.*?\])*\]$"],
+	[:ringlistaccess, "^([a-zA-Z_]\w*)\s*\[\s*(\d+|\w+)\s*\]$"],
+	[:ringlistrange, "^([^:]+)\s*:\s*([^:]+)$"],  #--> 1:3, A:C, #1:#3, day1:day3
+	[:ringhashtable, "^\[\s*:(?:\w+\s*=\s*[^,\]]+\s*,?\s*)+\]$"],
 
-	[:ringComment, "^(?:#.*|//.*|/\*[\s\S]*?\*/)$"],
+	[:ringcomment, "^(?:#.*|//.*|/\*[\s\S]*?\*/)$"],
 	
-	[:ringSee, "^(?i)See\s+[" + StzChar(34) + "'].*?[" + StzChar(34) + "']|See\s+\w+$"],
-	[:ringGive, "^(?i)Give\s+\w+$"],
-	[:ringLoad, "^(?i)Load\s+[" + StzChar(34) + "'].*?[" + StzChar(34) + "']$"],
-	[:ringImport, "^(?i)Import\s+[\w.]+$"],
+	[:ringsee, "^(?i)See\s+[" + StzChar(34) + "'].*?[" + StzChar(34) + "']|See\s+\w+$"],
+	[:ringgive, "^(?i)Give\s+\w+$"],
+	[:ringload, "^(?i)Load\s+[" + StzChar(34) + "'].*?[" + StzChar(34) + "']$"],
+	[:ringimport, "^(?i)Import\s+[\w.]+$"],
 	
-	[:ringOperator, "^(?:[+\-*/=%]|==|!=|>=|<=|>|<|\+=|-=|\*=|/=)$"],
-	[:ringLogical, "^(?:and|or|not)$"],
+	[:ringoperator, "^(?:[+\-*/=%]|==|!=|>=|<=|>|<|\+=|-=|\*=|/=)$"],
+	[:ringlogical, "^(?:and|or|not)$"],
 
-	[:ringExit, "^(?i)exit(?:\s+\d+)?$"],
-	[:ringReturn, "^(?i)return(?:\s+.*)?$"],
+	[:ringexit, "^(?i)exit(?:\s+\d+)?$"],
+	[:ringreturn, "^(?i)return(?:\s+.*)?$"],
 
-	[:ringPackage, "^(?i)Package\s+[\w.]+$"],
-	[:ringPrivate, "^(?i)Private$"],
+	[:ringpackage, "^(?i)Package\s+[\w.]+$"],
+	[:ringprivate, "^(?i)Private$"],
 
-	[:ringBracestart, "^(?i)func\s+braceStart\s*\(\s*\)\s*$"],
-	[:ringBraceEnd, "^(?i)func\s+braceEnd\s*\(\s*\)\s*$"],
-	[:ringEval, "^(?i)Eval\s*\(.*?\)$"],
+	[:ringbracestart, "^(?i)func\s+braceStart\s*\(\s*\)\s*$"],
+	[:ringbraceend, "^(?i)func\s+braceEnd\s*\(\s*\)\s*$"],
+	[:ringeval, "^(?i)Eval\s*\(.*?\)$"],
 
 	# Python Language Patterns
 	
-	[:pythonString, "^(?:[" + StzChar(34) + "]{3}.*?[" + StzChar(34) + "]{3}|[" + StzChar(34) + "].*?[" + StzChar(34) + "]|'''.*?'''|'.*?')$"],
-	[:pythonNumber, "^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$"],
-	[:pythonBoolean, "^(?:True|False|None)$"],
-	[:pythonVariable, "^[a-zA-Z_]\w*$"],
+	[:pythonstring, "^(?:[" + StzChar(34) + "]{3}.*?[" + StzChar(34) + "]{3}|[" + StzChar(34) + "].*?[" + StzChar(34) + "]|'''.*?'''|'.*?')$"],
+	[:pythonnumber, "^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$"],
+	[:pythonboolean, "^(?:True|False|None)$"],
+	[:pythonvariable, "^[a-zA-Z_]\w*$"],
 	
-	[:pythonFunction, "^def\s+([a-zA-Z_]\w*)\s*\((.*?)\)(?:\s*->\s*[\w\[\],\s]+)?:$"],
-	[:pythonFunctionCall, "^([a-zA-Z_]\w*)\s*\((.*?)\)$"],
-	[:pythonLambda, "^lambda\s+.*?:\s*.*$"],
+	[:pythonfunction, "^def\s+([a-zA-Z_]\w*)\s*\((.*?)\)(?:\s*->\s*[\w\[\],\s]+)?:$"],
+	[:pythonfunctioncall, "^([a-zA-Z_]\w*)\s*\((.*?)\)$"],
+	[:pythonlambda, "^lambda\s+.*?:\s*.*$"],
 	
-	[:pythonClass, "^class\s+([a-zA-Z_]\w*)(?:\((.*?)\))?:$"],
-	[:pythonClassMethod, "^@\w+\s*$"],
-	[:pythonDecorator, "^@[a-zA-Z_]\w*(?:\((.*?)\))?$"],
+	[:pythonclass, "^class\s+([a-zA-Z_]\w*)(?:\((.*?)\))?:$"],
+	[:pythonclassmethod, "^@\w+\s*$"],
+	[:pythondecorator, "^@[a-zA-Z_]\w*(?:\((.*?)\))?$"],
 	
-	[:pythonLoop, "^(?:for\s+.*?\s+in\s+.*?:|while\s+.*?:)$"],
-	[:pythonIf, "^(?:if|elif|else)\s*.*?:$"],
-	[:pythonWith, "^with\s+.*?\s+as\s+.*?:$"],
-	[:pythonTry, "^(?:try|except|finally|raise)\s*.*?:$"],
+	[:pythonloop, "^(?:for\s+.*?\s+in\s+.*?:|while\s+.*?:)$"],
+	[:pythonif, "^(?:if|elif|else)\s*.*?:$"],
+	[:pythonwith, "^with\s+.*?\s+as\s+.*?:$"],
+	[:pythontry, "^(?:try|except|finally|raise)\s*.*?:$"],
 	
-	[:pythonList, "^\[(?:[^[\]]*|\[.*?\])*\]$"],
-	[:pythonDict, "^{(?:[^{}]*|{.*?})*}$"],
-	[:pythonTuple, "^\((?:[^()]*|\(.*?\))*\)$"],
-	[:pythonComprehension, "^\[.*?\s+for\s+.*?\s+in\s+.*?\]$"],
+	[:pythonlist, "^\[(?:[^[\]]*|\[.*?\])*\]$"],
+	[:pythondict, "^{(?:[^{}]*|{.*?})*}$"],
+	[:pythontuple, "^\((?:[^()]*|\(.*?\))*\)$"],
+	[:pythoncomprehension, "^\[.*?\s+for\s+.*?\s+in\s+.*?\]$"],
 	
-	[:pythonComment, "^#.*$"],
-	[:pythonDocstring, "^[" + StzChar(34) + "]{3}[\s\S]*?[" + StzChar(34) + "]{3}$"],
+	[:pythoncomment, "^#.*$"],
+	[:pythondocstring, "^[" + StzChar(34) + "]{3}[\s\S]*?[" + StzChar(34) + "]{3}$"],
 	
-	[:pythonImport, "^(?:import|from)\s+[\w.]+(?:\s+import\s+(?:\w+(?:\s+as\s+\w+)?(?:\s*,\s*\w+(?:\s+as\s+\w+)?)*|\*))?\s*$"],
+	[:pythonimport, "^(?:import|from)\s+[\w.]+(?:\s+import\s+(?:\w+(?:\s+as\s+\w+)?(?:\s*,\s*\w+(?:\s+as\s+\w+)?)*|\*))?\s*$"],
 	
 	# JavaScript Language Patterns
 	
-	[:jsString, "^(?:[" + StzChar(34) + "].*?[" + StzChar(34) + "]|'.*?'|`[\s\S]*?`)$"],
-	[:jsNumber, "^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$"],
-	[:jsBoolean, "^(?:true|false|null|undefined)$"],
-	[:jsVariable, "^(?:var|let|const)\s+[a-zA-Z_$][\w$]*(?:\s*=\s*.*)?$"],
+	[:jsstring, "^(?:[" + StzChar(34) + "].*?[" + StzChar(34) + "]|'.*?'|`[\s\S]*?`)$"],
+	[:jsnumber, "^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$"],
+	[:jsboolean, "^(?:true|false|null|undefined)$"],
+	[:jsvariable, "^(?:var|let|const)\s+[a-zA-Z_$][\w$]*(?:\s*=\s*.*)?$"],
 	
-	[:jsFunction, "^(?:function\s+([a-zA-Z_$][\w$]*)\s*\((.*?)\)|(?:async\s+)?function\s*\((.*?)\))\s*{$"],
-	[:jsArrowFunction, "^(?:const\s+)?([a-zA-Z_$][\w$]*)\s*=\s*(?:async\s+)?\((.*?)\)\s*=\s*(?:{|\S.*)$"],
-	[:jsFunctionCall, "^([a-zA-Z_$][\w$]*)\s*\((.*?)\)$"],
+	[:jsfunction, "^(?:function\s+([a-zA-Z_$][\w$]*)\s*\((.*?)\)|(?:async\s+)?function\s*\((.*?)\))\s*{$"],
+	[:jsarrowfunction, "^(?:const\s+)?([a-zA-Z_$][\w$]*)\s*=\s*(?:async\s+)?\((.*?)\)\s*=\s*(?:{|\S.*)$"],
+	[:jsfunctioncall, "^([a-zA-Z_$][\w$]*)\s*\((.*?)\)$"],
 	
-	[:jsClass, "^class\s+([a-zA-Z_$][\w$]*)(?:\s+extends\s+([a-zA-Z_$][\w$]*))?$"],
-	[:jsClassMethod, "^(?:async\s+)?([a-zA-Z_$][\w$]*)\s*\((.*?)\)\s*{$"],
-	[:jsDecorator, "^@[a-zA-Z_$][\w$]*(?:\((.*?)\))?$"],
+	[:jsclass, "^class\s+([a-zA-Z_$][\w$]*)(?:\s+extends\s+([a-zA-Z_$][\w$]*))?$"],
+	[:jsclassmethod, "^(?:async\s+)?([a-zA-Z_$][\w$]*)\s*\((.*?)\)\s*{$"],
+	[:jsdecorator, "^@[a-zA-Z_$][\w$]*(?:\((.*?)\))?$"],
 	
-	[:jsLoop, "^(?:for|while|do)\s*\(.*?\)$"],
-	[:jsIf, "^if\s*\(.*?\)$"],
-	[:jsSwitch, "^switch\s*\(.*?\)\s*{$"],
-	[:jsTry, "^(?:try|catch|finally)\s*(?:\(.*?\))?\s*{$"],
+	[:jsloop, "^(?:for|while|do)\s*\(.*?\)$"],
+	[:jsif, "^if\s*\(.*?\)$"],
+	[:jsswitch, "^switch\s*\(.*?\)\s*{$"],
+	[:jstry, "^(?:try|catch|finally)\s*(?:\(.*?\))?\s*{$"],
 	
-	[:jsObject, "^{(?:[^{}]*|{.*?})*}$"],
-	[:jsArray, "^\[(?:[^[\]]*|\[.*?\])*\]$"],
-	[:jsDestructuring, "^(?:let|const|var)?\s*(?:{[^}]*}|\[[^\]]*\])\s*=\s*.*$"],
+	[:jsobject, "^{(?:[^{}]*|{.*?})*}$"],
+	[:jsarray, "^\[(?:[^[\]]*|\[.*?\])*\]$"],
+	[:jsdestructuring, "^(?:let|const|var)?\s*(?:{[^}]*}|\[[^\]]*\])\s*=\s*.*$"],
 	
-	[:jsComment, "^(?://.*|/\*[\s\S]*?\*/)$"],
+	[:jscomment, "^(?://.*|/\*[\s\S]*?\*/)$"],
 	
-	[:jsImport, "^import\s+(?:{[^}]*}|\*\s+as\s+\w+|\w+)\s+from\s+[" + StzChar(34) + "'].*?[" + StzChar(34) + "']$"],
-	[:jsExport, "^export\s+(?:default\s+)?(?:class|function|const|let|var)\s+.*$"],
+	[:jsimport, "^import\s+(?:{[^}]*}|\*\s+as\s+\w+|\w+)\s+from\s+[" + StzChar(34) + "'].*?[" + StzChar(34) + "']$"],
+	[:jsexport, "^export\s+(?:default\s+)?(?:class|function|const|let|var)\s+.*$"],
 	
 	# Visual Basic Language Patterns
 	
-	[:vbString, "^[" + StzChar(34) + "].*?[" + StzChar(34) + "]$"],
-	[:vbNumber, "^-?\d+(?:\.\d+)?$"],
-	[:vbBoolean, "^(?:True|False)$"],
-	[:vbVariable, "^(?:Dim|Private|Public|Protected)\s+([a-zA-Z_]\w*)\s+As\s+\w+$"],
+	[:vbstring, "^[" + StzChar(34) + "].*?[" + StzChar(34) + "]$"],
+	[:vbnumber, "^-?\d+(?:\.\d+)?$"],
+	[:vbboolean, "^(?:True|False)$"],
+	[:vbvariable, "^(?:Dim|Private|Public|Protected)\s+([a-zA-Z_]\w*)\s+As\s+\w+$"],
 	
-	[:vbFunction, "^(?:Public\s+|Private\s+|Protected\s+)?Function\s+([a-zA-Z_]\w*)\s*\((.*?)\)\s+As\s+\w+$"],
-	[:vbSub, "^(?:Public\s+|Private\s+|Protected\s+)?Sub\s+([a-zA-Z_]\w*)\s*\((.*?)\)$"],
-	[:vbFunctionCall, "^([a-zA-Z_]\w*)\s*\((.*?)\)$"],
+	[:vbfunction, "^(?:Public\s+|Private\s+|Protected\s+)?Function\s+([a-zA-Z_]\w*)\s*\((.*?)\)\s+As\s+\w+$"],
+	[:vbsub, "^(?:Public\s+|Private\s+|Protected\s+)?Sub\s+([a-zA-Z_]\w*)\s*\((.*?)\)$"],
+	[:vbfunctioncall, "^([a-zA-Z_]\w*)\s*\((.*?)\)$"],
 	
-	[:vbClass, "^(?:Public\s+|Private\s+)?Class\s+([a-zA-Z_]\w*)$"],
-	[:vbInterface, "^(?:Public\s+|Private\s+)?Interface\s+([a-zA-Z_]\w*)$"],
-	[:vbProperty, "^(?:Public\s+|Private\s+|Protected\s+)?Property\s+(?:Get|Let|Set)\s+([a-zA-Z_]\w*)\s*\((.*?)\)\s+As\s+\w+$"],
+	[:vbclass, "^(?:Public\s+|Private\s+)?Class\s+([a-zA-Z_]\w*)$"],
+	[:vbinterface, "^(?:Public\s+|Private\s+)?Interface\s+([a-zA-Z_]\w*)$"],
+	[:vbproperty, "^(?:Public\s+|Private\s+|Protected\s+)?Property\s+(?:Get|Let|Set)\s+([a-zA-Z_]\w*)\s*\((.*?)\)\s+As\s+\w+$"],
 	
-	[:vbLoop, "^(?:For|Do|While|For\s+Each)\s+.*$"],
-	[:vbIf, "^(?:If|ElseIf|Else)\s+.*?\s+Then$"],
-	[:vbSelect, "^Select\s+Case\s+.*$"],
-	[:vbTry, "^(?:Try|Catch|Finally)\s*$"],
+	[:vbloop, "^(?:For|Do|While|For\s+Each)\s+.*$"],
+	[:vbif, "^(?:If|ElseIf|Else)\s+.*?\s+Then$"],
+	[:vbselect, "^Select\s+Case\s+.*$"],
+	[:vbtry, "^(?:Try|Catch|Finally)\s*$"],
 	
-	[:vbArray, "^(?:Dim|Private|Public|Protected)\s+([a-zA-Z_]\w*)\s*\(\s*\d*\s*\)\s+As\s+\w+$"],
-	[:vbCollection, "^New\s+Collection$"],
+	[:vbarray, "^(?:Dim|Private|Public|Protected)\s+([a-zA-Z_]\w*)\s*\(\s*\d*\s*\)\s+As\s+\w+$"],
+	[:vbcollection, "^New\s+Collection$"],
 	
-	[:vbComment, "^'.*$"],
-	[:vbRemark, "^REM\s+.*$"],
+	[:vbcomment, "^'.*$"],
+	[:vbremark, "^REM\s+.*$"],
 	
-	[:vbModule, "^(?:Public\s+|Private\s+)?Module\s+([a-zA-Z_]\w*)$"],
-	[:vbNamespace, "^Namespace\s+[\w.]+$"],
+	[:vbmodule, "^(?:Public\s+|Private\s+)?Module\s+([a-zA-Z_]\w*)$"],
+	[:vbnamespace, "^Namespace\s+[\w.]+$"],
 	
-	[:vbImports, "^Imports\s+[\w.]+$"],
-	[:vbReference, "^Reference\s+=\s+.*$"],
+	[:vbimports, "^Imports\s+[\w.]+$"],
+	[:vbreference, "^Reference\s+=\s+.*$"],
 
 	# Julia Language Patterns
 
-	[:juliaString, "^(?:[" + StzChar(34) + "]{3}.*?[" + StzChar(34) + "]{3}|[" + StzChar(34) + "].*?[" + StzChar(34) + "]|r[" + StzChar(34) + "].*?[" + StzChar(34) + "]|raw[" + StzChar(34) + "].*?[" + StzChar(34) + "])$"],
-	[:juliaNumber, "^-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?(?:[ff]32|f64)?$"],
-	[:juliaBoolean, "^(?:true|false|nothing|missing)$"],
-	[:juliaVariable, "^[a-zA-Z_][\\w!]*$"],
+	[:juliastring, "^(?:[" + StzChar(34) + "]{3}.*?[" + StzChar(34) + "]{3}|[" + StzChar(34) + "].*?[" + StzChar(34) + "]|r[" + StzChar(34) + "].*?[" + StzChar(34) + "]|raw[" + StzChar(34) + "].*?[" + StzChar(34) + "])$"],
+	[:julianumber, "^-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?(?:[ff]32|f64)?$"],
+	[:juliaboolean, "^(?:true|false|nothing|missing)$"],
+	[:juliavariable, "^[a-zA-Z_][\\w!]*$"],
     
-	[:juliaFunction, "^function\\s+([a-zA-Z_][\\w!]*)\\s*\\(([^)]*?)\\)(?:\\s*::\\s*[\\w{}.\\[\\]]+)?\\s*(?:where\\s+{.*?})?$"],
-	[:juliaFunctionCall, "^([a-zA-Z_][\\w!]*)\\s*\\((.*?)\\)$"],
-	[:juliaLambda, "^(?:[^->]+->|function\\s*\\([^)]*\\)).*$"],
+	[:juliafunction, "^function\\s+([a-zA-Z_][\\w!]*)\\s*\\(([^)]*?)\\)(?:\\s*::\\s*[\\w{}.\\[\\]]+)?\\s*(?:where\\s+{.*?})?$"],
+	[:juliafunctioncall, "^([a-zA-Z_][\\w!]*)\\s*\\((.*?)\\)$"],
+	[:julialambda, "^(?:[^->]+->|function\\s*\\([^)]*\\)).*$"],
     
-	[:juliaStruct, "^(?:mutable\\s+)?struct\\s+([a-zA-Z_][\\w!]*)(?:{.*?})?(?:<:\\s*[\\w.]+)?$"],
-	[:juliaAbstract, "^abstract\\s+type\\s+([a-zA-Z_][\\w!]*)(?:{.*?})?(?:<:\\s*[\\w.]+)?$"],
-	[:juliaMacro, "^@[a-zA-Z_][\\w!]*(?:\\s|$)"],
+	[:juliastruct, "^(?:mutable\\s+)?struct\\s+([a-zA-Z_][\\w!]*)(?:{.*?})?(?:<:\\s*[\\w.]+)?$"],
+	[:juliaabstract, "^abstract\\s+type\\s+([a-zA-Z_][\\w!]*)(?:{.*?})?(?:<:\\s*[\\w.]+)?$"],
+	[:juliamacro, "^@[a-zA-Z_][\\w!]*(?:\\s|$)"],
     
-	[:juliaLoop, "^(?:for\\s+.*?\\s+in\\s+.*?|while\\s+.*?)$"],
-	[:juliaIf, "^(?:if|elseif|else)\\s*.*?$"],
-	[:juliaBegin, "^begin\\s*$"],
-	[:juliaTry, "^(?:try|catch|finally)\\s*.*?$"],
+	[:julialoop, "^(?:for\\s+.*?\\s+in\\s+.*?|while\\s+.*?)$"],
+	[:juliaif, "^(?:if|elseif|else)\\s*.*?$"],
+	[:juliabegin, "^begin\\s*$"],
+	[:juliatry, "^(?:try|catch|finally)\\s*.*?$"],
     
-	[:juliaArray, "^\\[(?:[^\\[\\]]*|\\[.*?\\])*\\]$"],
-	[:juliaTuple, "^\\((?:[^()]*|\\(.*?\\))*\\)$"],
-	[:juliaDict, "^Dict\\((?:[^()]*|\\(.*?\\))*\\)$"],
-	[:juliaComprehension, "^\\[.*?\\s+for\\s+.*?\\s+in\\s+.*?\\]$"],
+	[:juliaarray, "^\\[(?:[^\\[\\]]*|\\[.*?\\])*\\]$"],
+	[:juliatuple, "^\\((?:[^()]*|\\(.*?\\))*\\)$"],
+	[:juliadict, "^Dict\\((?:[^()]*|\\(.*?\\))*\\)$"],
+	[:juliacomprehension, "^\\[.*?\\s+for\\s+.*?\\s+in\\s+.*?\\]$"],
     
-	[:juliaComment, "^#=(?:[^=#]|=(?!#))*=#$|^#.*$"],
-	[:juliaDocString, "^[" + StzChar(34) + "]{3}[\\s\\S]*?[" + StzChar(34) + "]{3}$"],
+	[:juliacomment, "^#=(?:[^=#]|=(?!#))*=#$|^#.*$"],
+	[:juliadocstring, "^[" + StzChar(34) + "]{3}[\\s\\S]*?[" + StzChar(34) + "]{3}$"],
     
-	[:juliaImport, "^(?:using|import)\\s+(?:[\\w.]+(?:\\s*:\\s*(?:[\\w,\\s]+|\\(.*?\\)))?(?:\\s*,\\s*[\\w.]+(?:\\s*:\\s*(?:[\\w,\\s]+|\\(.*?\\)))?)*)$"],
+	[:juliaimport, "^(?:using|import)\\s+(?:[\\w.]+(?:\\s*:\\s*(?:[\\w,\\s]+|\\(.*?\\)))?(?:\\s*,\\s*[\\w.]+(?:\\s*:\\s*(?:[\\w,\\s]+|\\(.*?\\)))?)*)$"],
     
-	[:juliaModule, "^module\\s+[a-zA-Z_][\\w!]*$"],
-	[:juliaExport, "^export\\s+(?:[a-zA-Z_][\\w!]*(?:\\s*,\\s*[a-zA-Z_][\\w!]*)*)$"],
+	[:juliamodule, "^module\\s+[a-zA-Z_][\\w!]*$"],
+	[:juliaexport, "^export\\s+(?:[a-zA-Z_][\\w!]*(?:\\s*,\\s*[a-zA-Z_][\\w!]*)*)$"],
     
-	[:juliaTypeParameter, "^(?:[a-zA-Z_][\\w!]*){.*?}$"],
-	[:juliaTypeAnnotation, "^::\\s*[\\w{}.\\[\\]]+$"],
+	[:juliatypeparameter, "^(?:[a-zA-Z_][\\w!]*){.*?}$"],
+	[:juliatypeannotation, "^::\\s*[\\w{}.\\[\\]]+$"],
     
-	[:juliaBroadcast, "^\\.\\w+$"],
+	[:juliabroadcast, "^\\.\\w+$"],
 
 	# Excel Formula Script
 
-	[:xlsFunctionCall, "^\\s*[A-Z]+\\(.*\\)$"],
-	[:xlsCellReference, "^[A-Z]+\\d+$"],
-	[:xlsRangeReference, "^[A-Z]+\\d+:[A-Z]+\\d+$"],
-	[:xlsRelativeReference, "^(?:[A-Z]*\\d+|[A-Z]+\\d*)$"],
-	[:xlsAbsoluteReference, "^\\$[A-Z]+\\$\\d+$"],
-	[:xlsMixedReference, "^(?:\\$[A-Z]+\\d+|[A-Z]+\\$\\d+)$"],
-	[:xlsStringLiteral, "^\" + StzChar(34) + ".*\" + StzChar(34) + "$"],
-	[:xlsNumberLiteral, "^-?\\d+(\\.\\d+)?$"],
-	[:xlsBooleanLiteral, "^(TRUE|FALSE)$"],
-	[:xlsArithmeticExpression, "^.*(?:[+\\-*/^]).*$"],
-	[:xlsConditionalExpression, "^.*(?:=|<|>|<>).*$"],
-	[:xlsArrayFormula, "^\{(?:\s*=\s*[A-Za-z]+\([^\)]*\)|\s*[A-Za-z0-9\+\-\*/\(\)\&\^\.]+(\s*,\s*[A-Za-z0-9\+\-\*/\(\)\&\^\.]+)*\s*)\}$"],
+	[:xlsfunctioncall, "^\\s*[A-Z]+\\(.*\\)$"],
+	[:xlscellreference, "^[A-Z]+\\d+$"],
+	[:xlsrangereference, "^[A-Z]+\\d+:[A-Z]+\\d+$"],
+	[:xlsrelativereference, "^(?:[A-Z]*\\d+|[A-Z]+\\d*)$"],
+	[:xlsabsolutereference, "^\\$[A-Z]+\\$\\d+$"],
+	[:xlsmixedreference, "^(?:\\$[A-Z]+\\d+|[A-Z]+\\$\\d+)$"],
+	[:xlsstringliteral, "^\" + StzChar(34) + ".*\" + StzChar(34) + "$"],
+	[:xlsnumberliteral, "^-?\\d+(\\.\\d+)?$"],
+	[:xlsbooleanliteral, "^(TRUE|FALSE)$"],
+	[:xlsarithmeticexpression, "^.*(?:[+\\-*/^]).*$"],
+	[:xlsconditionalexpression, "^.*(?:=|<|>|<>).*$"],
+	[:xlsarrayformula, "^\{(?:\s*=\s*[A-Za-z]+\([^\)]*\)|\s*[A-Za-z0-9\+\-\*/\(\)\&\^\.]+(\s*,\s*[A-Za-z0-9\+\-\*/\(\)\&\^\.]+)*\s*)\}$"],
 
 	# R language patterns
 
-	[:rVariableName, "^[A-Za-z.][A-Za-z0-9._]*$"],
-	[:rFunctionCall, "^[A-Za-z.][A-Za-z0-9._]*\\s*\\(.*\\)$"],
-	[:rAssignment, "^\\s*[A-Za-z.][A-Za-z0-9._]*\\s*(<-|=)\\s*.*$"],
-	[:rNumericVector, "^c\\((\\s*-?\\d+(\\.\\d+)?\\s*(,\\s*-?\\d+(\\.\\d+)?\\s*)*)?\\)$"],
-	[:rStringVector, "^c\\((\\s*\" + StzChar(34) + ".*?\" + StzChar(34) + "\\s*(,\\s*\" + StzChar(34) + ".*?\" + StzChar(34) + "\\s*)*)?\\)$"],
-	[:rDataFrame, "^[A-Za-z.][A-Za-z0-9._]*\\s*<-\\s*data\\.frame\\(.*\\)$"],
-	[:rPipeOperator, "\\s*%>%\\s*"],
-	[:rComment, "^\\s*#.*$"],
-	[:rLogicalOperator, "(\\&\\&|\\|\\||\\!|==|!=|<|<=|>|>=)"],
-	[:rIndexing, "\\[.*?\\]"],
-	[:rForLoop, "^\\s*for\\s*\\(\\s*[A-Za-z.][A-Za-z0-9._]*\\s*in\\s*.*\\)\\s*\\{"],
-	[:rIfStatement, "^\\s*if\\s*\\(.*\\)\\s*\\{"],
-	[:rElseStatement, "^\\s*else\\s*\\{"],
-	[:rLibraryCall, "^\\s*(library|require)\\s*\\(.*\\)$"],
-	[:rFunctionDefinition, "^\\s*[A-Za-z.][A-Za-z0-9._]*\\s*<-\\s*function\\s*\\(.*\\)\\s*\\{"],
-	[:rListCreation, "^list\\(.*\\)$"],
-	[:rApplyFamily, "(apply|lapply|sapply|vapply|mapply|tapply)\\s*\\(.*\\)"],
+	[:rvariablename, "^[A-Za-z.][A-Za-z0-9._]*$"],
+	[:rfunctioncall, "^[A-Za-z.][A-Za-z0-9._]*\\s*\\(.*\\)$"],
+	[:rassignment, "^\\s*[A-Za-z.][A-Za-z0-9._]*\\s*(<-|=)\\s*.*$"],
+	[:rnumericvector, "^c\\((\\s*-?\\d+(\\.\\d+)?\\s*(,\\s*-?\\d+(\\.\\d+)?\\s*)*)?\\)$"],
+	[:rstringvector, "^c\\((\\s*\" + StzChar(34) + ".*?\" + StzChar(34) + "\\s*(,\\s*\" + StzChar(34) + ".*?\" + StzChar(34) + "\\s*)*)?\\)$"],
+	[:rdataframe, "^[A-Za-z.][A-Za-z0-9._]*\\s*<-\\s*data\\.frame\\(.*\\)$"],
+	[:rpipeoperator, "\\s*%>%\\s*"],
+	[:rcomment, "^\\s*#.*$"],
+	[:rlogicaloperator, "(\\&\\&|\\|\\||\\!|==|!=|<|<=|>|>=)"],
+	[:rindexing, "\\[.*?\\]"],
+	[:rforloop, "^\\s*for\\s*\\(\\s*[A-Za-z.][A-Za-z0-9._]*\\s*in\\s*.*\\)\\s*\\{"],
+	[:rifstatement, "^\\s*if\\s*\\(.*\\)\\s*\\{"],
+	[:relsestatement, "^\\s*else\\s*\\{"],
+	[:rlibrarycall, "^\\s*(library|require)\\s*\\(.*\\)$"],
+	[:rfunctiondefinition, "^\\s*[A-Za-z.][A-Za-z0-9._]*\\s*<-\\s*function\\s*\\(.*\\)\\s*\\{"],
+	[:rlistcreation, "^list\\(.*\\)$"],
+	[:rapplyfamily, "(apply|lapply|sapply|vapply|mapply|tapply)\\s*\\(.*\\)"],
 
 	# Credit cards and Bank accounts
 
-	[:creditCard, "^\\d{4}[- ]?\\d{4}[- ]?\\d{4}[- ]?\\d{4}$"],
-	[:bankAccount, "^\\d{8,20}$"],
+	[:creditcard, "^\\d{4}[- ]?\\d{4}[- ]?\\d{4}[- ]?\\d{4}$"],
+	[:bankaccount, "^\\d{8,20}$"],
 	[:iban, "^[A-Z]{2}\\d{2}[A-Z0-9]{1,30}$"],
-	[:swiftCode, "^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$"],
+	[:swiftcode, "^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$"],
 
 	# Mathematic formulas
 
-	[:simpleEquation, "^[A-Za-z0-9\\+\\-\\*/=\\(\\)\\.\\^\\s]+$"],
-	[:quadraticFormula, "^-?\\d*[A-Za-z]\\^2\\s*[+-]?\\s*\\d*[A-Za-z]\\s*[+-]?\\s*\\d+\\s*=\\s*0$"],
+	[:simpleequation, "^[A-Za-z0-9\\+\\-\\*/=\\(\\)\\.\\^\\s]+$"],
+	[:quadraticformula, "^-?\\d*[A-Za-z]\\^2\\s*[+-]?\\s*\\d*[A-Za-z]\\s*[+-]?\\s*\\d+\\s*=\\s*0$"],
 
 	# DNA and Chemistry
 
-	[:dnaSequence, "^[ACGT]+$"],
-	[:chemicalFormula, "^[A-Z][a-z]?\\d*(?:[A-Z][a-z]?\\d*)*$"],
+	[:dnasequence, "^[ACGT]+$"],
+	[:chemicalformula, "^[A-Z][a-z]?\\d*(?:[A-Z][a-z]?\\d*)*$"],
 
 	# Measurements
 
-	[:metricMeasurement, "^\\d+(\\.\\d+)?\\s?(mm|cm|m|km)$"],
-	[:imperialMeasurement, "^\\d+(\\.\\d+)?\\s?(in|ft|yd|mi)$"],
+	[:metricmeasurement, "^\\d+(\\.\\d+)?\\s?(mm|cm|m|km)$"],
+	[:imperialmeasurement, "^\\d+(\\.\\d+)?\\s?(in|ft|yd|mi)$"],
 	[:temperature, "^-?\\d+(\\.\\d+)?\\s?(°C|°F|K)$"],
 
 	# Batcodes and QR-codes
@@ -502,80 +502,80 @@ $vRegexPatterns = [
 	[:upc, "^\\d{12}$"],
 	[:ean13, "^\\d{13}$"],
 	[:code128, "^[!-~]+$"], 
-	[:qrCodeData, "^[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]*$"], 
+	[:qrcodedata, "^[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]*$"], 
 	[:isbn10, "^\\d{9}[\\dX]$"], 
 	[:isbn13, "^978\\d{10}$"],
 
 	# Semantic Versioning (major.minor.patch)
 
-	[:semVer, "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$"],
-	[:strictSemVer, "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"],
-	[:versionWithBuild, "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$"],
-	[:preReleaseVersion, "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)$"],
-	[:versionWithPrefix, "^v?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"],
-	[:dateVersion, "^(\\d{4})[.-]?(0[1-9]|1[0-2])[.-]?(0[1-9]|[12]\\d|3[01])$"],
-	[:windowsVersion, "^(\\d+)\\.(\\d+)\\.(\\d+)\\.(\\d+)$"],
-	[:pythonVersion, "^(\\d+)\\.(\\d+)\\.(\\d+)(?:[abrc]\\d+|\\.post\\d+|\\.dev\\d+)?$"],
-	[:mavenVersion, "^(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?(?:-([A-Za-z0-9.-]+))?$"],
+	[:semver, "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$"],
+	[:strictsemver, "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"],
+	[:versionwithbuild, "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$"],
+	[:prereleaseversion, "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)$"],
+	[:versionwithprefix, "^v?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"],
+	[:dateversion, "^(\\d{4})[.-]?(0[1-9]|1[0-2])[.-]?(0[1-9]|[12]\\d|3[01])$"],
+	[:windowsversion, "^(\\d+)\\.(\\d+)\\.(\\d+)\\.(\\d+)$"],
+	[:pythonversion, "^(\\d+)\\.(\\d+)\\.(\\d+)(?:[abrc]\\d+|\\.post\\d+|\\.dev\\d+)?$"],
+	[:mavenversion, "^(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?(?:-([A-Za-z0-9.-]+))?$"],
 
 	# Common word-based regex patterns
     
-	[:quotedWord, StzChar(34) + "([^" + StzChar(34) + "]+)" + StzChar(34)],
-	[:singleWord, "^\\w+$"],
-	[:multipleWords, "^[\\w\\s]+$"],
-	[:camelCaseWord, "^[a-z]+([A-Z][a-z]*)*$"],
-	[:snakeCaseWord, "^[a-z]+(_[a-z]+)*$"],
-	[:pascalCaseWord, "^[A-Z][a-z]+([A-Z][a-z]*)*$"],
-	[:kebabCaseWord, "^[a-z]+(-[a-z]+)*$"],
+	[:quotedword, StzChar(34) + "([^" + StzChar(34) + "]+)" + StzChar(34)],
+	[:singleword, "^\\w+$"],
+	[:multiplewords, "^[\\w\\s]+$"],
+	[:camelcaseword, "^[a-z]+([A-Z][a-z]*)*$"],
+	[:snakecaseword, "^[a-z]+(_[a-z]+)*$"],
+	[:pascalcaseword, "^[A-Z][a-z]+([A-Z][a-z]*)*$"],
+	[:kebabcaseword, "^[a-z]+(-[a-z]+)*$"],
     
 	# RTL and Language Support
 
-	[:arabicChar, "^[\u0600-\u06FF]$"],
-	[:arabicWord, "^[\u0600-\u06FF]+$"],
-	[:rtlSentence, "^[\u0590-\u05FF\u0600-\u06FF\\s]+$"],
-	[:russianWord, "^[\u0400-\u04FF]+$"],
-	[:chineseChar, "^[\u4E00-\u9FFF]+$"],
-	[:nonLatinWord, "^[^a-zA-Z]+$"],
+	[:arabicchar, "^[\u0600-\u06FF]$"],
+	[:arabicword, "^[\u0600-\u06FF]+$"],
+	[:rtlsentence, "^[\u0590-\u05FF\u0600-\u06FF\\s]+$"],
+	[:russianword, "^[\u0400-\u04FF]+$"],
+	[:chinesechar, "^[\u4E00-\u9FFF]+$"],
+	[:nonlatinword, "^[^a-zA-Z]+$"],
     
 	# Number detection in different numeral systems
 
-	[:arabicNumerals, "^[\u0660-\u0669]+$"],
-	[:devanagariNumerals, "^[\u0966-\u096F]+$"],
-	[:easternArabicNumerals, "^[\u06F0-\u06F9]+$"],
-	[:universalNumber, "^[0-9\u0660-\u0669\u06F0-\u06F9\u0966-\u096F]+$"],
+	[:arabicnumerals, "^[\u0660-\u0669]+$"],
+	[:devanagarinumerals, "^[\u0966-\u096F]+$"],
+	[:easternarabicnumerals, "^[\u06F0-\u06F9]+$"],
+	[:universalnumber, "^[0-9\u0660-\u0669\u06F0-\u06F9\u0966-\u096F]+$"],
     
 	# Punctuation variations
 
-	[:punctuationMarks, "^[.,!?;:'\" + StzChar(34) + "”“\(\)\[\]\{\}]+$"],
+	[:punctuationmarks, "^[.,!?;:'\" + StzChar(34) + "”“\(\)\[\]\{\}]+$"],
 
 	# Password Complexity Patterns
 
-	[:passworWeak, "^.{6,}$"],
-	[:passwordSimple, "^.{8,}$"],
-	[:passwordWithDigits, "^(?=.*[0-9]).{8,}$"],
-	[:passwordWithUpperLower, "^(?=.*[a-z])(?=.*[A-Z]).{8,}$"],
-	[:passwordWithSpecialChar, "^(?=.*[!@#$%^&*(),.?\" + StzChar(34) + ":{}|<>]).{8,}$"],
-	[:passwordStrong, "^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%^&*(),.?\" + StzChar(34) + ":{}|<>]).{12,}$"],
+	[:passworweak, "^.{6,}$"],
+	[:passwordsimple, "^.{8,}$"],
+	[:passwordwithdigits, "^(?=.*[0-9]).{8,}$"],
+	[:passwordwithupperlower, "^(?=.*[a-z])(?=.*[A-Z]).{8,}$"],
+	[:passwordwithspecialchar, "^(?=.*[!@#$%^&*(),.?\" + StzChar(34) + ":{}|<>]).{8,}$"],
+	[:passwordstrong, "^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%^&*(),.?\" + StzChar(34) + ":{}|<>]).{12,}$"],
 
 	# API Keys and Secrets Detection
 
-	[:hexSecret, "^[a-fA-F0-9]{32,}$"],
-	[:base64Secret, "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"],
-	[:jwtToken, "^[A-Za-z0-9-_]+\\.[A-Za-z0-9-_]+\\.[A-Za-z0-9-_]+$"],
-	[:awsAccessKey, "^AKIA[0-9A-Z]{16}$"],
-	[:awsSecretKey, "^[0-9a-zA-Z/+]{40}$"],
-	[:privateKeyPEM, "-----BEGIN (RSA|EC|DSA|PRIVATE) KEY-----[\\s\\S]+-----END (RSA|EC|DSA|PRIVATE) KEY-----"],
+	[:hexsecret, "^[a-fA-F0-9]{32,}$"],
+	[:base64secret, "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"],
+	[:jwttoken, "^[A-Za-z0-9-_]+\\.[A-Za-z0-9-_]+\\.[A-Za-z0-9-_]+$"],
+	[:awsaccesskey, "^AKIA[0-9A-Z]{16}$"],
+	[:awssecretkey, "^[0-9a-zA-Z/+]{40}$"],
+	[:privatekeypem, "-----BEGIN (RSA|EC|DSA|PRIVATE) KEY-----[\\s\\S]+-----END (RSA|EC|DSA|PRIVATE) KEY-----"],
 
 	# Personally Identifiable Information (PII)
 
-	[:ssnUSA, "^\\d{3}-\\d{2}-\\d{4}$"],
-	[:passportNumber, "^[A-Z0-9]{6,9}$"],
+	[:ssnusa, "^\\d{3}-\\d{2}-\\d{4}$"],
+	[:passportnumber, "^[A-Z0-9]{6,9}$"],
 
 	# Other Sensitive Data
 
-	[:hexadecimalEntropy, "^[0-9a-fA-F]{64,}$"],
+	[:hexadecimalentropy, "^[0-9a-fA-F]{64,}$"],
 	[:uuid, "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"],
-	[:bcryptHash, "^\\$2[ayb]\\$\\d{2}\\$[./A-Za-z0-9]{53}$"]
+	[:bcrypthash, "^\\$2[ayb]\\$\\d{2}\\$[./A-Za-z0-9]{53}$"]
 
 ]
 
@@ -587,7 +587,7 @@ $vRegexPatternsExplanations = [
 
 	# String patterns
 
-	[:textWithNumberSuffix, [
+	[:textwithnumbersuffix, [
 		"Splits string into non-numeric prefix and numeric suffix",
 
 		"- `^`: Start of string" + Char(10) +
@@ -599,7 +599,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123test`, `test`"
 	]],
 
-	[:numberWithTextSuffix, [
+	[:numberwithtextsuffix, [
 		"Splits string into numeric prefix and non-numeric suffix",
 
 		"- `^`: Start of string" + Char(10) +
@@ -611,7 +611,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `abc123`, `abc`"
 	]],
 
-	[:textNumberText, [
+	[:textnumbertext, [
 		"Splits string into prefix, number, and suffix",
 
 		"- `^`: Start of string" + Char(10) +
@@ -624,7 +624,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `page`, `123`"
 	]],
 
-	[:alternatingTextNumber, [
+	[:alternatingtextnumber, [
 		"Matches strings with alternating text and number segments",
 
 		"- `^`: Start of string" + Char(10) +
@@ -635,7 +635,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123abc`, `test`"
 	]],
 
-	[:spaceSeparatedWords, [
+	[:spaceseparatedwords, [
 		"Matches space-separated words",
 
 		"- `^`: Start of string" + Char(10) +
@@ -649,7 +649,7 @@ $vRegexPatternsExplanations = [
 
 	# Adress patterns
 
-	[:addressLine, [
+	[:addressline, [
 		"Matches a single line of an address",
 
 		"- `^[a-zA-Z0-9.,'’\\-\\s]+$`: Matches alphanumeric characters, common punctuation (`.,'’`), and whitespace." + Char(10) + Char(10) +
@@ -658,7 +658,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123<>|*` (invalid characters)."
 	]],
 
-	[:cityName, [
+	[:cityname, [
 		"Matches city names",
 
 		"- `^[a-zA-Z\\s\\-']+$`: Matches alphabetic characters, spaces, hyphens, and apostrophes." + Char(10) + Char(10) +
@@ -667,7 +667,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123 City` (numbers not allowed)."
 	]],
 
-	[:stateProvinceRegion, [
+	[:stateprovinceregion, [
 		"Matches states, provinces, or regions",
 
 		"- `^[a-zA-Z\\s\\-']+$`: Matches alphabetic characters, spaces, hyphens, and apostrophes." + Char(10) + Char(10) +
@@ -676,7 +676,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `CA123` (numbers not allowed)."
 	]],
 
-	[:postalCode, [
+	[:postalcode, [
 		"Matches postal or ZIP codes",
 
 		"- `^[a-zA-Z0-9\\-\\s]{3,10}$`: Matches alphanumeric characters, hyphens, and spaces, between 3 to 10 characters." + Char(10) + Char(10) +
@@ -685,7 +685,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `12` (too short), `12345678910` (too long)."
 	]],
 
-	[:countryName, [
+	[:countryname, [
 		"Matches country names",
 
 		"- `^[a-zA-Z\\s\\-]+$`: Matches alphabetic characters, spaces, and hyphens." + Char(10) + Char(10) +
@@ -694,7 +694,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123Country` (numbers not allowed)."
 	]],
 
-	[:fullAddress, [
+	[:fulladdress, [
 		"Matches a full international address with multiple lines",
 
 		"- `^([a-zA-Z0-9.,'’\\-\\s]+)(\\n[a-zA-Z0-9.,'’\\-\\s]+)*`: Matches one or more address lines." + Char(10) +
@@ -709,7 +709,7 @@ $vRegexPatternsExplanations = [
 
 	# Patterns to Analyze Regex patterns!
 
-	[:rxGroup, [
+	[:rxgroup, [
 		"Matches regex groups, including nested ones",
 
 		"- `\\(`: Match the opening parenthesis" + Char(10) +
@@ -719,7 +719,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `abc`, `(abc`"
 	]],
 
-	[:rxQuantifier, [
+	[:rxquantifier, [
 		"Detects quantifiers used in regex patterns",
 
 		"- `\\*`: Match zero or more quantifiers" + Char(10) +
@@ -731,7 +731,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `a`, `{}`"
 	]],
 
-	[:rxCharacterClass, [
+	[:rxcharacterclass, [
 		"Identifies character classes, including negated ones",
 
 		"- `\\[`: Match the opening bracket" + Char(10) +
@@ -742,7 +742,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `[`, `[abc`"
 	]],
 
-	[:rxAssertion, [
+	[:rxassertion, [
 		"Detects lookahead and lookbehind assertions",
 
 		"- `\\(\\?`: Match opening `(?`" + Char(10) +
@@ -752,7 +752,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `abc`, `()`"
 	]],
 
-	[:rxEscapedChar, [
+	[:rxescapedchar, [
 		"Finds escaped characters in regex patterns",
 
 		"- `\\\\`: Match the escape character `\\`" + Char(10) +
@@ -762,7 +762,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `n`, `[`, `\\\\` (if unescaped)"
 	]],
 
-	[:rxAlternation, [
+	[:rxalternation, [
 		"Detects alternation (`|`) in patterns",
 
 		"- `(\\|)`: Match the `|` symbol used for alternation" + Char(10) + Char(10) +
@@ -771,7 +771,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `a b`, `(abc)`"
 	]],
 
-	[:rxWildcard, [
+	[:rxwildcard, [
 		"Finds wildcard characters in regex patterns",
 
 		"- `\\.`: Match the `.` character that represents any character" + Char(10) + Char(10) +
@@ -780,7 +780,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `a b`, `abc`"
 	]],
 
-	[:rxRedundantAlternation, [
+	[:rxredundantalternation, [
 		"Detects redundant alternations that can be replaced by character classes",
 
 		"- `\\(`: Match the opening parenthesis" + Char(10) +
@@ -793,7 +793,7 @@ $vRegexPatternsExplanations = [
 
 	# Files names and paths
 
-	[:fileName, [
+	[:filename, [
 		"Matches valid file names",
 
 		"- `^[^<>:\" + StzChar(34) + "/\\|?*\r\n]+$`: Matches any string that does not contain invalid file name characters." + Char(10) + Char(10) +
@@ -802,7 +802,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `file/name.txt`, `file|name.ext`, `file:name`."
 	]],
 
-	[:filePath, [
+	[:filepath, [
 		"Matches valid Windows file paths",
 
 		"- `^(?:[a-zA-Z]:)?`: Optionally matches a drive letter followed by a colon (e.g., `C:`)." + Char(10) +
@@ -813,7 +813,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `C:/Users/Documents/file.txt`, `/folder/subfolder/file.ext`."
 	]],
 
-	[:unixFilePath, [
+	[:unixfilepath, [
 		"Matches valid Unix/Linux file paths",
 
 		"- `^/`: Matches a leading forward slash for absolute paths." + Char(10) +
@@ -824,7 +824,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `C:\\Users\\Documents\\file.txt`, `folder/file.txt`."
 	]],
 
-	[:fileExtension, [
+	[:fileextension, [
 		"Matches file extensions",
 
 		"- `\\.[a-zA-Z0-9]+$`: Matches a dot followed by one or more alphanumeric characters." + Char(10) + Char(10) +
@@ -833,7 +833,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `filetxt`, `.`, `..ext`."
 	]],
 
-	[:relativeFilePath, [
+	[:relativefilepath, [
 		"Matches valid relative file paths",
 
 		"- `^(?:\\.\\.?/|[^/<>:\" + StzChar(34) + "|?*]+)`: Matches a dot (`.`) or dot-dot (`..`) for relative paths or a valid folder name." + Char(10) +
@@ -908,7 +908,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `:::1`, `2001:0db8::`"
 	]],
 
-	[:socialHandle, [
+	[:socialhandle, [
 		"Matches social media handles",
 	
 		"- `^`: Start of string" + Char(10) +
@@ -935,7 +935,7 @@ $vRegexPatternsExplanations = [
 
 	# Dates & Times (International)
 
-	[:isoDate, [
+	[:isodate, [
 		"Matches ISO 8601 date format (YYYY-MM-DD)",
 	
 		"- `^`: Start of string" + Char(10) +
@@ -950,7 +950,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `2023/12/25`, `23-12-25`"
 	]],
 
-	[:isoDateTime, [
+	[:isodatetime, [
 		"Matches ISO 8601 datetime format with optional timezone",
 	
 		"- Starts with ISO date format" + Char(10) +
@@ -1005,7 +1005,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `24:00`, `12:60`, `1:5`"
 	]],
 
-	[:time24hSeconds, [
+	[:time24hseconds, [
 		"Matches 24-hour time format with seconds (HH:MM:SS)",
 	
 		"- `^`: Start of string" + Char(10) +
@@ -1032,7 +1032,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `13:00 PM`, `00:30 AM`"
 	]],
 
-	[:time12hSeconds, [
+	[:time12hseconds, [
 		"Matches 12-hour time format with seconds and AM/PM",
 	
 		"- `^`: Start of string" + Char(10) +
@@ -1069,7 +1069,7 @@ $vRegexPatternsExplanations = [
 
 	# DateTime Combined Patterns
 
-	[:dateTimeSpace, [
+	[:datetimespace, [
 		"Matches ISO date with 24-hour time separated by space",
 
 		"- `^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])`: ISO date" + Char(10) +
@@ -1081,7 +1081,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `2024-01-15T14:30:00`, `2024/01/15 14:30:00`"
 	]],
 
-	[:dateTimeUS, [
+	[:datetimeus, [
 		"Matches US date format (MM/DD/YYYY) with 24-hour time",
 
 		"- `^(0[1-9]|1[0-2])[-/.](0[1-9]|[12][0-9]|3[01])[-/.]\d{4}`: US date" + Char(10) +
@@ -1093,7 +1093,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `25/12/2023 14:30`, `13/01/2024 14:30`"
 	]],
 
-	[:dateTimeEU, [
+	[:datetimeeu, [
 		"Matches European date format (DD/MM/YYYY) with 24-hour time",
 
 		"- `^(0[1-9]|[12][0-9]|3[01])[-/.](0[1-9]|1[0-2])[-/.]\d{4}`: EU date" + Char(10) +
@@ -1105,7 +1105,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `12/25/2023 14:30`, `32/12/2023 14:30`"
 	]],
 
-	[:dateTime12h, [
+	[:datetime12h, [
 		"Matches US date with 12-hour time and AM/PM",
 
 		"- `^(0[1-9]|1[0-2])[-/.](0[1-9]|[12][0-9]|3[01])[-/.]\d{4}`: US date" + Char(10) +
@@ -1118,7 +1118,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `25/12/2023 14:30 PM`, `12/25/2023 13:00 PM`"
 	]],
 
-	[:dateTimeLong, [
+	[:datetimelong, [
 		"Matches long date format with time (D Month YYYY, HH:MM)",
 
 		"- `^\d{1,2}`: Day (1-31)" + Char(10) +
@@ -1134,7 +1134,7 @@ $vRegexPatternsExplanations = [
 
 	# Timestamp & Unix Patterns
 
-	[:unixTimestamp, [
+	[:unixtimestamp, [
 		"Matches Unix timestamp in seconds (10 digits)",
 
 		"- `^`: Start of string" + Char(10) +
@@ -1145,7 +1145,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `160945920`, `16094592000`"
 	]],
 
-	[:unixTimestampMillis, [
+	[:unixtimestampmillis, [
 		"Matches Unix timestamp in milliseconds (13 digits)",
 
 		"- `^`: Start of string" + Char(10) +
@@ -1156,7 +1156,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1609459200`, `16094592000000`"
 	]],
 
-	[:timestampWithMillis, [
+	[:timestampwithmillis, [
 		"Matches ISO 8601 timestamp with milliseconds",
 
 		"- ISO date format (YYYY-MM-DD)" + Char(10) +
@@ -1172,7 +1172,7 @@ $vRegexPatternsExplanations = [
 
 	# Flexible DateTime Patterns
 
-	[:DateTime, [
+	[:datetime, [
 		"Matches various datetime formats flexibly",
 
 		"- `\\b`: Word boundary" + Char(10) +
@@ -1188,7 +1188,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Hello 2023-12-25T14:30 World` (extracts the datetime)"
 	]],
 
-	[:rfc2822DateTime, [
+	[:rfc2822datetime, [
 		"Matches RFC 2822 datetime format (email headers)",
 
 		"- `^[A-Za-z]{3}`: Day of week (3 letters)" + Char(10) +
@@ -1205,7 +1205,7 @@ $vRegexPatternsExplanations = [
 
 	# Markdown
 
-	[:mdHeader, [
+	[:mdheader, [
 		"Matches Markdown headers",
         
 		"- `^`: Start of line" + Char(10) +
@@ -1218,7 +1218,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `#Header`, `####### TooManyHashes`"
 	]],
 
-	[:mdBold, [
+	[:mdbold, [
 		"Matches Markdown bold text",
         
 		"- `\\*\\*`: Two asterisks" + Char(10) +
@@ -1229,7 +1229,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `*single*`, `**incomplete`"
 	]],
 
-	[:mdItalic, [
+	[:mditalic, [
 		"Matches Markdown italic text",
  
 		"- `\\*`: Single asterisk" + Char(10) +
@@ -1240,7 +1240,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `**bold**`, `*incomplete`"
 	]],
 
-	[:mdLink, [
+	[:mdlink, [
 		"Matches Markdown links",
 
 		"- `\\[`: Opening square bracket" + Char(10) +
@@ -1254,7 +1254,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `[link](`, `[link]`"
 	]],
 
-	[:mdImage, [
+	[:mdimage, [
 		"Matches Markdown images",
 
 		"- `!`: Exclamation mark prefix" + Char(10) +
@@ -1269,7 +1269,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `[img](pic.jpg)`, `![alt]()`"
 	]],
 
-	[:mdBlockquote, [
+	[:mdblockquote, [
 		"Matches Markdown blockquotes",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1282,7 +1282,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `>No space`, `Quote>`"
 	]],
 
-	[:mdCodeBlock, [
+	[:mdcodeblock, [
 		"Matches Markdown code blocks",
 
 		"- ```" + StzChar(34) + ": Three backticks opening" + Char(10) +
@@ -1293,7 +1293,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: ``two ticks``, ````four ticks````"
 	]],
 
-	[:mdInlineCode, [
+	[:mdinlinecode, [
 		"Matches Markdown inline code",
 
 		"- `` ` ``: Single backtick" + Char(10) +
@@ -1304,7 +1304,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: ``double``, `unclosed"
 	]],
 
-	[:mdListItem, [
+	[:mdlistitem, [
 		"Matches Markdown unordered list items",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1317,7 +1317,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Item-`, `-No space`"
 	]],
 
-	[:mdNumberedList, [
+	[:mdnumberedlist, [
 		"Matches Markdown numbered list items",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1333,7 +1333,7 @@ $vRegexPatternsExplanations = [
 
 	# YAML Patterns
 	
-   	[:yamlKey, [
+   	[:yamlkey, [
 		"Matches YAML keys",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1345,7 +1345,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123`, `-key`, `key:`, `invalid!key`"
 	]],
 
-	[:yamlValue, [
+	[:yamlvalue, [
 		"Matches YAML values (strings, numbers, booleans, null)",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1364,7 +1364,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `'single quotes'`, `-42`, `True`, `NULL`"
 	]],
 
-	[:yamlMap, [
+	[:yamlmap, [
 		"Matches YAML key-value mappings",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1378,7 +1378,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `: value`, `key :value`, `key:`, `-key: value`"
 	]],
 
-	[:yamlArray, [
+	[:yamlarray, [
 		"Matches YAML array elements (numbers or quoted strings)",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1393,7 +1393,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `true`, `null`, `'single quotes'`, `plain text`"
 	]],
 
-	[:yamlFrontMatter, [
+	[:yamlfrontmatter, [
 		"Matches YAML front matter blocks",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1416,7 +1416,7 @@ $vRegexPatternsExplanations = [
 
 	# HTML Patterns
 
-	[:htmlComment, [
+	[:htmlcomment, [
 		"Matches HTML comments",
 
 		"- `<!--`: Comment opening sequence" + Char(10) +
@@ -1427,7 +1427,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `<!-- unclosed`, `/* css comment */`"
 	]],
 
-	[:htmlDoctype, [
+	[:htmldoctype, [
 		"Matches HTML DOCTYPE declarations",
 
 		"- `<!DOCTYPE`: DOCTYPE opening sequence" + Char(10) +
@@ -1438,7 +1438,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `<!DOCTYPEhtml>`, `<!DOCTYPE>`"
 	]],
 
-	[:htmlOpenTag, [
+	[:htmlopentag, [
 		"Matches HTML opening tags with optional attributes",
 
 		"- `<`: Opening angle bracket" + Char(10) +
@@ -1451,7 +1451,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `<1div>`, `<div`, `</div>`"
 	]],
 
-	[:htmlCloseTag, [
+	[:htmlclosetag, [
 		"Matches HTML closing tags",
 
 		"- `</`: Closing tag opening sequence" + Char(10) +
@@ -1462,7 +1462,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `</1>`, `</>`, `</div`"
 	]],
 
-	[:htmlAttribute, [
+	[:htmlattribute, [
 		"Matches HTML attributes with optional values",
 
 		"- `\\s+`: Required whitespace" + Char(10) +
@@ -1474,7 +1474,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `=value`, `123=456`, `class =`"
 	]],
 
-	[:htmlClass, [
+	[:htmlclass, [
 		"Matches HTML class attributes",
 
 		"- `\\s+class\\s*=\\s*`: Class attribute declaration" + Char(10) +
@@ -1486,7 +1486,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `class=`, `class=>`, `class`"
 	]],
 
-	[:htmlId, [
+	[:htmlid, [
 		"Matches HTML id attributes",
 
 		"- `\\s+id\\s*=\\s*`: ID attribute declaration" + Char(10) +
@@ -1498,7 +1498,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `id=`, `id=>`, `id`"
 	]],
 
-	[:html5Color, [
+	[:html5color, [
 		"Matches HTML5 color hexadecimal values",
     
 		"- `^`: Start of line" + Char(10) +
@@ -1510,7 +1510,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `#12`, `#1234567`, `123456`"
 	]],
 
-	[:htmlTableOpen, [ "Matches HTML table opening tags with optional attributes",
+	[:htmltableopen, [ "Matches HTML table opening tags with optional attributes",
 	
 	"- `<table`: Table opening sequence" + Char(10) +
 	"- `((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)`: Zero or more attributes (e.g., class, id) with optional double-quoted, single-quoted, or unquoted values" + Char(10) +
@@ -1521,7 +1521,7 @@ $vRegexPatternsExplanations = [
 	
 	]],
 	
-	[:htmlTableClose, [ "Matches HTML table closing tags",
+	[:htmltableclose, [ "Matches HTML table closing tags",
 	
 	"- `</table>`: Table closing sequence" + Char(10) + Char(10) +
 	
@@ -1530,7 +1530,7 @@ $vRegexPatternsExplanations = [
 	
 	]],
 	
-	[:htmlRowOpen, [ "Matches HTML table row opening tags with optional attributes",
+	[:htmlrowopen, [ "Matches HTML table row opening tags with optional attributes",
 	
 	"- `<tr`: Row opening sequence" + Char(10) +
 	"- `((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)`: Zero or more attributes (e.g., class, style) with optional double-quoted, single-quoted, or unquoted values" + Char(10) +
@@ -1541,7 +1541,7 @@ $vRegexPatternsExplanations = [
 	
 	]],
 	
-	[:htmlRowClose, [ "Matches HTML table row closing tags",
+	[:htmlrowclose, [ "Matches HTML table row closing tags",
 	
 	"- `</tr>`: Row closing sequence" + Char(10) + Char(10) +
 	
@@ -1550,7 +1550,7 @@ $vRegexPatternsExplanations = [
 	
 	]],
 	
-	[:htmlCellOpen, [ "Matches HTML table cell opening tags with optional attributes",
+	[:htmlcellopen, [ "Matches HTML table cell opening tags with optional attributes",
 	
 	"- `<td`: Cell opening sequence" + Char(10) +
 	"- `((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)`: Zero or more attributes (e.g., colspan, class) with optional double-quoted, single-quoted, or unquoted values" + Char(10) +
@@ -1561,7 +1561,7 @@ $vRegexPatternsExplanations = [
 	
 	]],
 	
-	[:htmlCellClose, [ "Matches HTML table cell closing tags",
+	[:htmlcellclose, [ "Matches HTML table cell closing tags",
 	
 	"- `</td>`: Cell closing sequence" + Char(10) + Char(10) +
 	
@@ -1570,7 +1570,7 @@ $vRegexPatternsExplanations = [
 	
 	]],
 	
-	[:htmlHeaderCellOpen, [ "Matches HTML table header cell opening tags with optional attributes",
+	[:htmlheadercellopen, [ "Matches HTML table header cell opening tags with optional attributes",
 	
 	"- `<th`: Header cell opening sequence" + Char(10) +
 	"- `((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)`: Zero or more attributes (e.g., scope, class) with optional double-quoted, single-quoted, or unquoted values" + Char(10) +
@@ -1581,7 +1581,7 @@ $vRegexPatternsExplanations = [
 	
 	]],
 	
-	[:htmlHeaderCellClose, [ "Matches HTML table header cell closing tags",
+	[:htmlheadercellclose, [ "Matches HTML table header cell closing tags",
 	
 	"- `</th>`: Header cell closing sequence" + Char(10) + Char(10) +
 	
@@ -1590,7 +1590,7 @@ $vRegexPatternsExplanations = [
 	
 	]],
 	
-	[:htmlTableSectionOpen, [ "Matches HTML table section opening tags (thead, tbody, tfoot) with optional attributes",
+	[:htmltablesectionopen, [ "Matches HTML table section opening tags (thead, tbody, tfoot) with optional attributes",
 	
 	"- `<(thead|tbody|tfoot)`: Section opening sequence for thead, tbody, or tfoot" + Char(10) +
 	"- `((?:\\s+[a-zA-Z][a-zA-Z0-9]*(?:\\s*=\\s*(?:\" + StzChar(34) + ".*?\" + StzChar(34) + "|'.*?'|[^'\" + StzChar(34) + "<>\\s]+))?)*)`: Zero or more attributes (e.g., class, id) with optional double-quoted, single-quoted, or unquoted values" + Char(10) +
@@ -1601,7 +1601,7 @@ $vRegexPatternsExplanations = [
 	
 	]],
 	
-	[:htmlTableSectionClose, [ "Matches HTML table section closing tags (thead, tbody, tfoot)",
+	[:htmltablesectionclose, [ "Matches HTML table section closing tags (thead, tbody, tfoot)",
 	
 	"- `</(thead|tbody|tfoot)>`: Section closing sequence for thead, tbody, or tfoot" + Char(10) + Char(10) +
 	
@@ -1612,7 +1612,7 @@ $vRegexPatternsExplanations = [
 
 	# CSS Patterns
 	
-	[:idSelector, [
+	[:idselector, [
 		"Matches CSS ID selectors",
 	
 		"- `^`: Start of string" + Char(10) +
@@ -1624,7 +1624,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `#1header`, `.class-name`"
 	]],
 
-	[:classSelector, [
+	[:classselector, [
 		"Matches CSS class selectors",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1637,7 +1637,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `.1class`, `.`, `.class#id`"
 	]],
 
-	[:attributeSelector, [
+	[:attributeselector, [
 		"Matches CSS attribute selectors with optional values",
 
 		"- `\\[\\s*`: Opening bracket with optional whitespace" + Char(10) +
@@ -1652,7 +1652,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `[1type]`, `[]`, `[type=]`"
 	]],
 
-	[:hexColor, [
+	[:hexcolor, [
 		"Matches CSS hexadecimal color values",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1666,7 +1666,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `#1`, `#12345`, `#gggggg`"
 	]],
 
-	[:rgbColor, [
+	[:rgbcolor, [
 		"Matches CSS RGB and RGBA color values",
 
 		"- `^`: Start of line" + Char(10) +
@@ -1704,7 +1704,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123.`, `.123`, `1,23,456`"
 	]],
 
-	[:currencyValue, [
+	[:currencyvalue, [
 		"Matches currency values formatted with thousand separators and two decimal places",
 
 		"- `^-?`: Optional negative sign" + Char(10) +
@@ -1715,7 +1715,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1234.5`, `12,34.00`, `123,456.789`"
 	]],
 
-	[:scientificNotation, [
+	[:scientificnotation, [
 		"Matches numbers in scientific notation format",
 
 		"- `^-?`: Optional negative sign" + Char(10) +
@@ -1737,7 +1737,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `50`, `%50`, `123.45`"
 	]],
 
-	[:hexColor, [
+	[:hexcolor, [
 		"Matches hexadecimal color codes in 3 or 6 digit formats",
 
 		"- `^#`: Ensures the value starts with a hash (`#`)" + Char(10) +
@@ -1749,7 +1749,7 @@ $vRegexPatternsExplanations = [
 
 	# Contact Information (International)
 	
-	[:phoneE164, [
+	[:phonee164, [
 		"Matches E.164 international phone number format",
 	
 		"- `^`: Start of string" + Char(10) +
@@ -1762,7 +1762,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `12345678901`, `+0123456789`"
 	]],
 	
-	[:phoneGeneral, [
+	[:phonegeneral, [
 		"Matches various phone number formats",
 	
 		"- `^`: Start of string" + Char(10) +
@@ -1776,7 +1776,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `abc-def-ghij`, `12-3456`"
 	]],
 
-	[:postalCode, [
+	[:postalcode, [
 		"Matches postal codes with alphanumeric characters, optional spaces, and hyphens",
     
 		"- `^[A-Z0-9]`: Ensures the code starts with an alphanumeric character" + Char(10) +
@@ -1787,7 +1787,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `12 345`, `-12345`, `123 45 `"
 	]],
 
-	[:countryCode, [
+	[:countrycode, [
 		"Matches country codes of 2 to 3 uppercase letters",
 
 		"- `^[A-Z]{2,3}$`: Ensures 2 to 3 uppercase alphabetic characters" + Char(10) + Char(10) +
@@ -1796,7 +1796,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Us`, `123`, `USA1`"
 	]],
 
-	[:languageCode, [
+	[:languagecode, [
 		"Matches language codes in `xx-XX` format, where `xx` is a lowercase language code and `XX` is an uppercase country code",
 
 		"- `^[a-z]{2}`: Ensures two lowercase letters for the language code" + Char(10) +
@@ -1844,7 +1844,7 @@ $vRegexPatternsExplanations = [
 
 	# API & Request Validation
 
-	[:apiKey, [
+	[:apikey, [
 		"Matches API key formats",
 	
 		"- `^`: Start of string" + Char(10) +
@@ -1855,7 +1855,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `short_key`, `invalid#key`, `api@key`"
 	]],
 
-	[:bearerToken, [
+	[:bearertoken, [
 		"Matches Bearer authentication tokens",
 
 		"- `^`: Start of string" + Char(10) +
@@ -1867,7 +1867,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `bearer token`, `Bearer`, `BearerToken123`"
 	]],
 
-	[:queryParam, [
+	[:queryparam, [
 		"Matches valid URL query parameter names",
 
 		"- `^`: Start of string" + Char(10) +
@@ -1878,7 +1878,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `@param`, `query space`, `param#1`"
 	]],
 
-	[:httpMethod, [
+	[:httpmethod, [
 		"Matches valid HTTP methods",
 
 		"- `^`: Start of string" + Char(10) +
@@ -1889,7 +1889,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `get`, `SEND`, `RETRIEVE`"
 	]],
 
-	[:contentType, [
+	[:contenttype, [
 		"Matches HTTP Content-Type headers with optional charset specifications",
 
 		"- `^[\\w\\-\\.\\/]+`: Matches the primary type and subtype (e.g., `application/json`)" + Char(10) +
@@ -1900,7 +1900,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `application`, `text; utf-8`, `image/jpg; charset`"
 	]],
 
-	[:requestId, [
+	[:requestid, [
 		"Matches request IDs with a minimum length of 4 characters",
 
 		"- `^[\\w\\-]{4,}$`: Ensures alphanumeric characters, underscores, or hyphens with a minimum length of 4" + Char(10) + Char(10) +
@@ -1909,7 +1909,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `abc`, `12`, `req!123`"
 	]],
 
-	[:corsOrigin, [
+	[:corsorigin, [
 		"Matches valid CORS origin URLs with optional port numbers",
 
 		"- `^https?://`: Matches URLs starting with `http://` or `https://`" + Char(10) +
@@ -1970,7 +1970,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `NoSpacesHere`, `A B` (internal spaces are not matched)"
 	]],
 
-	[:nonPrintable, [
+	[:nonprintable, [
 		"Matches non-printable ASCII characters",
 
 		"- `[\\x00-\\x1F\\x7F-\\x9F]`: Matches ASCII control characters (0x00–0x1F) and additional non-printable characters (0x7F–0x9F)" + Char(10) + Char(10) +
@@ -1979,7 +1979,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `abc`, `123`, `@#$` (printable characters are not matched)"
 	]],
 
-	[:multipleSpaces, [
+	[:multiplespaces, [
 		"Matches sequences of two or more whitespace characters",
 
 		"- `{2,}`: Two or more occurrences of the previous pattern" + Char(10) + Char(10) +
@@ -1990,7 +1990,7 @@ $vRegexPatternsExplanations = [
 
 	# JSON Patterns
 
-	[:jsonObject, [
+	[:jsonobject, [
 		"Matches JSON object structures",
 
 		"- `\\{`: Opening brace" + Char(10) +
@@ -2002,7 +2002,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `{name:value}`, `{\ " + Char(10) + StzChar(34) + Char(10) + "key\ " + Char(10) + StzChar(34) + Char(10) + ":}`, `{\ " + Char(10) + StzChar(34) + Char(10) + "key\ " + Char(10) + StzChar(34) + Char(10) + "}`"
 	]],
 
-	[:jsonArray, [
+	[:jsonarray, [
 		"Matches JSON array structures",
 
 		"- `^`: Start of string" + Char(10) +
@@ -2015,7 +2015,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `[1,2,]`, `[,]`, `[1,,2]`"
 	]],
 
-	[:jsonKeyValuePair, [
+	[:jsonkeyvaluepair, [
 		"Matches a key-value pair in JSON format",
 
 		"- `\" + StzChar(34) + "[a-zA-Z0-9_]+\" + StzChar(34) + "`: Matches a JSON key enclosed in double quotes, consisting of alphanumeric characters and underscores" + Char(10) +
@@ -2032,7 +2032,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `name:John`, `\" + StzChar(34) + "key\" + StzChar(34) + ":`, `\" + StzChar(34) + "invalid\" + StzChar(34) + "\" + StzChar(34) + "value\" + StzChar(34) + "`"
 	]],
 
-	[:geoJSON, [
+	[:geojson, [
 		"Matches a valid GeoJSON FeatureCollection object",
 
 		"- `^\\{\\s*\" + StzChar(34) + "type\" + StzChar(34) + "\\s*:\\s*\" + StzChar(34) + "FeatureCollection\" + StzChar(34) + "`: Matches the opening of a GeoJSON object with the type `FeatureCollection`" + Char(10) +
@@ -2045,7 +2045,7 @@ $vRegexPatternsExplanations = [
 
 	# CSV Patterns
 
-	[:csvHeaderRow, [
+	[:csvheaderrow, [
 		"Matches CSV header rows",
 
 		"- `^`: Start of string" + Char(10) +
@@ -2057,7 +2057,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `name,,age`, `,name,age`"
 	]],
 
-	[:csvQuotedField, [
+	[:csvquotedfield, [
 		"Matches a quoted field in a CSV file",
 
 		"- `\" + StzChar(34) + "[^\" + StzChar(34) + "]*\" + StzChar(34) + "`: Matches any text enclosed within double quotes" + Char(10) + Char(10) +
@@ -2066,7 +2066,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `hello`, `\" + StzChar(34) + "hello` (unclosed quote)"
 	]],
 
-	[:csvUnquotedField, [
+	[:csvunquotedfield, [
 		"Matches an unquoted field in a CSV file",
 
 		"- `[^,\\r\\n]*`: Matches any sequence of characters that does not include a comma, carriage return, or newline" + Char(10) + Char(10) +
@@ -2075,7 +2075,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `hello,world`, `line1\\nline2`"
 	]],
 
-	[:csvDelimiter, [
+	[:csvdelimiter, [
 		"Matches a comma as the field delimiter in a CSV file",
 
 		"- `,`: Matches a singl NL +e comma" + Char(10) + Char(10) +
@@ -2084,7 +2084,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `;`, `\\t`"
 	]],
 
-	[:csvRowEnding, [
+	[:csvrowending, [
 		"Matches the end of a row in a CSV file",
 
 		"- `\\r?`: Matches an optional carriage return (\\r) at the end of a row" + Char(10) + Char(10) +
@@ -2093,7 +2093,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `\\r\\n` (without \\n)"
 	]],
 
-	[:csvEscapedQuote, [
+	[:csvescapedquote, [
 		"Matches escaped double quotes within a quoted CSV field",
 
 		"- `\" + StzChar(34) + "\" + StzChar(34) + "`: Matches two consecutive double quotes inside a quoted field" + Char(10) + Char(10) +
@@ -2102,7 +2102,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `\" + StzChar(34) + "hello\" + StzChar(34) + "world\" + StzChar(34) + "` (no double quotes to escape)"
 	]],
 
-	[:csvLine, [
+	[:csvline, [
 		"Matches an entire line of CSV data",
 
 		"- `^(?:(?:\" + StzChar(34) + "[^\" + StzChar(34) + "]*\" + StzChar(34) + ")|(?:[^,\\\" + StzChar(34) + "]+))`: Matches the first field, which can be quoted or unquoted" + Char(10) +
@@ -2112,7 +2112,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `field1,field2,` (trailing comma), `field1 field2` (no delimiter)"
 	]],
 
-	[:sqlSelectStatement, [
+	[:sqlselectstatement, [
 		"Matches SQL SELECT statements",
 
 		"- `^\\s*`: Allows leading whitespace" + Char(10) +
@@ -2127,7 +2127,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `SELCT *`, `SELECT FROM table`"
 	]],
 
-	[:sqlInsertStatement, [
+	[:sqlinsertstatement, [
 		"Matches SQL INSERT statements",
 
 		"- `^\\s*`: Allows leading whitespace" + Char(10) +
@@ -2141,7 +2141,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `INSERT table VALUES (1, 'Mouddour')`"
 	]],
 
-	[:sqlUpdateStatement, [
+	[:sqlupdatestatement, [
 		"Matches SQL UPDATE statements",
 
 		"- `^\\s*`: Allows leading whitespace" + Char(10) +
@@ -2155,7 +2155,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `UPDATE SET name='Harouna'`"
 	]],
 
-	[:sqlDeleteStatement, [
+	[:sqldeletestatement, [
 		"Matches SQL DELETE statements",
 
 		"- `^\\s*`: Allows leading whitespace" + Char(10) +
@@ -2168,7 +2168,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `DELETE WHERE id=1`, `DELETE FROM`"
 	]],
 
-	[:sqlCreateTable, [
+	[:sqlcreatetable, [
 		"Matches SQL CREATE TABLE statements",
 
 		"- `^\\s*`: Allows leading whitespace" + Char(10) +
@@ -2180,7 +2180,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `CREATE users`, `TABLE users (id INT)`"
 	]],
 
-	[:sqlDropTable, [
+	[:sqldroptable, [
 		"Matches SQL DROP TABLE statements",
 
 		"- `^\\s*`: Allows leading whitespace" + Char(10) +
@@ -2192,7 +2192,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `DROP users`, `TABLE DROP users`"
 	]],
 
-	[:sqlIdentifier, [
+	[:sqlidentifier, [
 		"Matches valid SQL identifiers",
 
 		"- `^[a-zA-Z_][a-zA-Z0-9_]*$`: Matches an identifier starting with a letter or underscore, followed by alphanumeric characters or underscores" + Char(10) + Char(10) +
@@ -2201,7 +2201,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1table`, `column-name`, `user.name`"
 	]],
 
-	[:sqlValue, [
+	[:sqlvalue, [
 		"Matches SQL values",
 
 		"- `^('(?:[^']|''|\\\\')*'|\\d+|NULL)$`: Matches a single-quoted string, a number, or the NULL keyword" + Char(10) + Char(10) +
@@ -2210,7 +2210,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `John`, `''`, `12a`"
 	]],
 
-	[:sqlOperator, [
+	[:sqloperator, [
 		"Matches SQL comparison operators",
 
 		"- `^(=|<>|!=|<|<=|>|>=|LIKE|IN|IS|BETWEEN)$`: Matches valid SQL operators for comparison" + Char(10) + Char(10) +
@@ -2219,7 +2219,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `AND`, `OR`, `==`"
 	]],
 
-	[:sqlJoinClause, [
+	[:sqljoinclause, [
 		"Matches SQL JOIN clauses",
 
 		"- `^\\s*JOIN\\s+`: Matches the JOIN keyword followed by whitespace" + Char(10) +
@@ -2231,7 +2231,7 @@ $vRegexPatternsExplanations = [
 
 	# Regexes for Potential Security Concerns
 
-	[:sqlInjection, [
+	[:sqlinjection, [
 		"Detects potential SQL injection patterns",
 
 		"- `(?:[\\\ " + Char(10) + StzChar(34) + Char(10) + "';]+.*?)+`: Sequences of quotes or semicolons with following content" + Char(10) +
@@ -2241,7 +2241,7 @@ $vRegexPatternsExplanations = [
 		"- Note: This is a basic detection pattern and should be used with other security measures"
 	]],
 	
-	[:xssInjection, [
+	[:xssinjection, [
 		"Detects potential XSS patterns",
 	
 		"- `<`: Opening angle bracket" + Char(10) +
@@ -2256,7 +2256,7 @@ $vRegexPatternsExplanations = [
 		"- Note: This is a basic detection pattern and should be used with other security measures"
 	]],
 
-	[:emailInjection, [
+	[:emailinjection, [
 		"Matches potential email injection attempts in form inputs",
 
 		"- `.*[\\n\\r]+.+@[a-z0-9]+[.][a-z]{2,}.*`: Matches strings containing newline or carriage return characters, followed by an email-like pattern" + Char(10) +
@@ -2270,7 +2270,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `hello@example.com` (no newline characters)"
 	]],
 
-	[:htmlInjection, [
+	[:htmlinjection, [
 		"Matches potential HTML injection attempts in form inputs",
 
 		"- `<[^>]*?[^<]*[a-zA-Z0-9]+.*[^<]*?>`: Matches strings containing HTML-like tags with potential content inside" + Char(10) +
@@ -2287,7 +2287,7 @@ $vRegexPatternsExplanations = [
 
 	# Ring Language Patterns
 
-	[:ringString, [
+	[:ringstring, [
 		"Matches Ring string assignments and declarations",
 
 		"- `^=?`: Optional assignment operator at start" + Char(10) +
@@ -2299,7 +2299,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `name = `, `= " + StzChar(34) + "unclosed`"
 	]],
 
-	[:ringNumber, [
+	[:ringnumber, [
 		"Matches Ring numeric literals",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2312,7 +2312,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `.5`, `1.`, `1e5`"
 	]],
 
-	[:ringBoolean, [
+	[:ringboolean, [
 		"Matches Ring boolean literals",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2323,7 +2323,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `true`, `false`, `TRUE`"
 	]],
 
-	[:ringVariable, [
+	[:ringvariable, [
 		"Matches Ring variable names",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2335,7 +2335,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123var`, `my-var`, `$var`"
 	]],
 
-	[:ringFunction, [
+	[:ringfunction, [
 		"Matches Ring function declarations",
 
 		"- `^func`: Function declaration keyword" + Char(10) +
@@ -2346,7 +2346,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `function test()`, `func()`"
 	]],
 
-	[:ringFunctionCall, [
+	[:ringfunctioncall, [
 		"Matches Ring function calls",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2360,7 +2360,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1func()`, `func(`, `func`"
 	]],
 
-	[:ringMainFunction, [
+	[:ringmainfunction, [
 		"Matches Ring main function declaration",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2372,7 +2372,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Func main()`, `Function Main`, `Main`"
 		]],
 
-	[:ringClass, [
+	[:ringclass, [
 		"Matches Ring class declarations",
  
 		"- `^`: Start of line" + Char(10) +
@@ -2387,7 +2387,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `class animal`, `Class 1Dog`, `Class Dog from`"
 	]],
 
-	[:ringClassAttribute, [
+	[:ringclassattribute, [
 		"Matches Ring class attribute declarations",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2400,7 +2400,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1var = 2`, `= value`, `name =`"
 	]],
 
-	[:ringNewObject, [
+	[:ringnewobject, [
 		"Matches Ring object instantiation",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2413,7 +2413,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `New`, `New 1Class`, `New()`"
 	]],
 
-	[:ringObjectAccess, [
+	[:ringobjectaccess, [
 		"Matches Ring object access expressions",
    
 		"- `^`: Start of line" + Char(10) +
@@ -2427,7 +2427,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `obj{}`, `{prop}`, `obj{`"
 	]],
 
-	[:ringLoop, [
+	[:ringloop, [
 		"Matches Ring loop constructs",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2442,7 +2442,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `for`, `while`, `for x in`"
 	]],
 
-	[:ringIf, [
+	[:ringif, [
 		"Matches Ring if statements",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2455,7 +2455,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `if`, `ifelse`, `if()`"
 	]],
 
-	[:ringSwitch, [
+	[:ringswitch, [
 		"Matches Ring switch statements",
  
 		"- `^`: Start of line" + Char(10) +
@@ -2468,7 +2468,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `switch`, `case x`, `switch()`"
 	]],
 
-	[:ringCase, [
+	[:ringcase, [
 	"Matches Ring switch case statements",
  
 		"- `^`: Start of line" + Char(10) +
@@ -2482,7 +2482,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `on`, `case 1`, `on()`"
 	]],
 
-	[:ringList, [
+	[:ringlist, [
 		"Matches Ring list literals",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2495,7 +2495,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `[unclosed`, `[1,2,`, `[[]`"
 	]],
 
-	[:ringListRange, [
+	[:ringlistrange, [
 		"Matches Ring range format expressions",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2507,7 +2507,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1:3:5`, `1::3`"
 	]],
 
-	[:ringListAccess, [
+	[:ringlistaccess, [
 		"Matches Ring list element access",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2521,7 +2521,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `list[]`, `[1]`, `list[1`"
 	]],
 
-	[:ringHashTable, [
+	[:ringhashtable, [
 		"Matches Ring hash table literals",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2534,7 +2534,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `[]`, `[:invalid]`, `[:key=]`"
 	]],
 
-	[:ringComment, [
+	[:ringcomment, [
 	"Matches Ring comments",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2548,7 +2548,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `/comment`, `/*unclosed`, `#`"
 	]],
 
-	[:ringSee, [
+	[:ringsee, [
 		"Matches Ring See statements",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2561,7 +2561,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `See`, `See()`, `See,`"
 	]],
 
-	[:ringGive, [
+	[:ringgive, [
 		"Matches Ring Give statements",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2574,7 +2574,7 @@ $vRegexPatternsExplanations = [
  		"- Non-matches: `Give`, `Give 1`, `Give()`"
 	]],
 
-	[:ringLoad, [
+	[:ringload, [
 		"Matches Ring Load statements",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2587,7 +2587,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Load`, `Load file`, `Load()`"
 	]],
 
-	[:ringImport, [
+	[:ringimport, [
 		"Matches Ring Import statements",
  
 		"- `^`: Start of line" + Char(10) +
@@ -2600,7 +2600,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Import`, `Import.`, `Import()`"
 	]],
 
-	[:ringOperator, [
+	[:ringoperator, [
 		"Matches Ring operators",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2614,7 +2614,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `++`, `=!`, `=>`"
 	]],
 
-	[:ringLogical, [
+	[:ringlogical, [
 		"Matches Ring logical operators",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2625,7 +2625,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `AND`, `Or`, `Not`"
 	]],
 
-	[:ringExit, [
+	[:ringexit, [
 		"Matches Ring Exit statements",
  
 		"- `^`: Start of line" + Char(10) +
@@ -2638,7 +2638,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `exit()`, `exit code`, `exit -1`"
 	]],
 
-	[:ringReturn, [
+	[:ringreturn, [
 		"Matches Ring Return statements",
         
 		"- `^`: Start of line" + Char(10) +
@@ -2651,7 +2651,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `return()`, `return,`, `returns`"
 	]],
 
-	[:ringPackage, [
+	[:ringpackage, [
 		"Matches Ring Package declarations",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2664,7 +2664,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Package`, `Package.`, `Package()`"
 	]],
 
-	[:ringPrivate, [
+	[:ringprivate, [
 	"Matches Ring Private declarations",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2676,7 +2676,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Private()`, `Privates`, `Private var`"
 	]],
 
-	[:ringBracestart, [
+	[:ringbracestart, [
 		"Matches the Ring function definition for `braceStart`",
 
 		"- `^(?i)`: Case-insensitive match" + Char(10) +
@@ -2690,7 +2690,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `func braceStart() something`, `braceStart()`, `func braceStart`"
 	]],
 
-	[:ringBraceEnd, [
+	[:ringbraceend, [
 		"Matches the Ring function definition for `braceEnd`",
 
 		"- `^(?i)`: Case-insensitive match" + Char(10) +
@@ -2704,7 +2704,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `func braceEnd() something`, `braceEnd()`, `func braceEnd`"
 	]],
 
-	[:ringEval, [
+	[:ringeval, [
 		"Matches Ring Eval function calls",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2719,7 +2719,7 @@ $vRegexPatternsExplanations = [
 
 	# Python Language Patterns
 
-	[:pythonString, [
+	[:pythonstring, [
 	        "Matches Python string literals",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2734,7 +2734,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `" + StzChar(34) + "unclosed`, `''''extra'''`"
     	]],
 
-    	[:pythonNumber, [
+    	[:pythonnumber, [
 	        "Matches Python numeric literals",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2748,7 +2748,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `.5`, `1.`, `e5`"
     	]],
 
-    	[:pythonBoolean, [
+    	[:pythonboolean, [
 	        "Matches Python boolean and None literals",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2759,7 +2759,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `true`, `false`, `none`, `NULL`"
 	]],
 
-	[:pythonVariable, [
+	[:pythonvariable, [
 	        "Matches Python variable names",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2771,7 +2771,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `123var`, `my-var`, `$var`"
     	]],
 
-    	[:pythonFunction, [
+    	[:pythonfunction, [
 	        "Matches Python function definitions",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2786,7 +2786,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `def test`, `def 1func():`, `def()`"
     	]],
 
-    	[:pythonFunctionCall, [
+    	[:pythonfunctioncall, [
 	        "Matches Python function calls",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2798,7 +2798,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `1func()`, `func(`, `func`"
     	]],
 
-    	[:pythonLambda, [
+    	[:pythonlambda, [
 	        "Matches Python lambda expressions",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2812,7 +2812,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `lambda`, `lambda:`, `lambda x`"
    	 ]],
 
-    	[:pythonClass, [
+    	[:pythonclass, [
 	        "Matches Python class definitions",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2826,7 +2826,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `class Test`, `class 1Test:`, `class:`"
    	 ]],
 
-    	[:pythonClassMethod, [
+    	[:pythonclassmethod, [
 	        "Matches Python method decorators",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2839,7 +2839,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `@`, `@1method`, `@class method`"
    	 ]],
 
-   	 [:pythonDecorator, [
+   	 [:pythondecorator, [
 	        "Matches Python decorators",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2852,7 +2852,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `@`, `@1dec`, `@dec(`"
     	]],
 
-    	[:pythonLoop, [
+    	[:pythonloop, [
 	        "Matches Python loop statements",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2865,7 +2865,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `for`, `while`, `for in:`"
    	 ]],
 
-    	[:pythonIf, [
+    	[:pythonif, [
 	        "Matches Python conditional statements",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2877,7 +2877,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `if:`, `else if:`, `if x`"
     	]],
 
-    	[:pythonWith, [
+    	[:pythonwith, [
 	        "Matches Python with statements",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2891,7 +2891,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `with:`, `with as:`, `with open()`"
     	]],
 
-    	[:pythonTry, [
+    	[:pythontry, [
 	        "Matches Python exception handling statements",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2903,7 +2903,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `try`, `except:()`, `raises:`"
     	]],
 
-   	[:pythonList, [
+   	[:pythonlist, [
 	        "Matches Python list literals",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2916,7 +2916,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `[unclosed`, `[1,2,`, `[[]`"
     	]],
 
-   	[:pythonDict, [
+   	[:pythondict, [
 	        "Matches Python dictionary literals",
 	        
 	        "- `^`: Start of line" + Char(10) +
@@ -2929,7 +2929,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `{unclosed`, `{:}`, `{{}`"
     	]],
 
-	[:pythonTuple, [
+	[:pythontuple, [
         	"Matches Python tuple literals",
 
 	        "- `^`: Start of line" + Char(10) +
@@ -2942,7 +2942,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `(unclosed`, `(,)`, `(()`"
     	]],
 
-    	[:pythonComprehension, [
+    	[:pythoncomprehension, [
 		"Matches Python list comprehensions",
 
 		"- `^`: Start of line" + Char(10) +
@@ -2956,7 +2956,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `[for in]`, `[x for]`, `[x in y]`"
 	]],
 
-	[:pythonComment, [
+	[:pythoncomment, [
 		"Matches Python single-line comments",
 
 	        "- `^`: Start of line" + Char(10) +
@@ -2968,7 +2968,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `/#comment`, `comment#`, `##`"
 	]],
 
-	[:pythonDocstring, [
+	[:pythondocstring, [
 		"Matches Python docstrings",
 
 	        "- `^`: Start of line" + Char(10) +
@@ -2981,7 +2981,7 @@ $vRegexPatternsExplanations = [
 	        "- Non-matches: `" + StzChar(34) + "doc" + StzChar(34) + "`, `" + StzChar(34) + StzChar(34) + StzChar(34) + "unclosed`"
     	]],
 
-	[:pythonImport, [
+	[:pythonimport, [
 	        "Matches Python import statements",
 
 	        "- `^`: Start of line" + Char(10) +
@@ -2998,7 +2998,7 @@ $vRegexPatternsExplanations = [
 
 	# JavaScript Language Patterns
 
-	[:jsString, [
+	[:jsstring, [
 		"Matches JavaScript string literals",
 		
 		"- `^`: Start of line" + Char(10) +
@@ -3012,7 +3012,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `hello`, `" + StzChar(34) + "unclosed`"
 	]],
 
-	[:jsNumber, [
+	[:jsnumber, [
 		"Matches JavaScript numeric literals",
 		
 		"- `^`: Start of line" + Char(10) +
@@ -3026,7 +3026,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `.`, `1.`, `e10`"
 	]],
 
-	[:jsBoolean, [
+	[:jsboolean, [
 		"Matches JavaScript boolean and null values",
 		
 		"- `^`: Start of line" + Char(10) +
@@ -3037,7 +3037,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `True`, `FALSE`, `Null`"
 	]],
 
-	[:jsVariable, [
+	[:jsvariable, [
 		"Matches JavaScript variable declarations",
 		
 		"- `^`: Start of line" + Char(10) +
@@ -3051,7 +3051,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `x = 5`, `let 1x`"
 	]],
 
-	[:jsFunction, [
+	[:jsfunction, [
 		"Matches JavaScript function declarations",
 			
 		"- `^`: Start of line" + Char(10) +
@@ -3064,7 +3064,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `function`, `function() => {`"
 	]],
 
-	[:jsArrowFunction, [
+	[:jsarrowfunction, [
 		"Matches JavaScript arrow function expressions",
 			
 		"- `^`: Start of line" + Char(10) +
@@ -3079,7 +3079,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `=> {}`, `const = () =>`"
 	]],
 
-	[:jsClass, [
+	[:jsclass, [
 		"Matches JavaScript class declarations",
 		
 		"- `^`: Start of line" + Char(10) +
@@ -3092,7 +3092,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `class`, `class 1Name`"
 	]],
 	
-	[:jsClassMethod, [
+	[:jsclassmethod, [
 	    	"Matches JavaScript class method declarations",
 	
 	    	"- `^`: Start of line" + Char(10) +
@@ -3105,7 +3105,7 @@ $vRegexPatternsExplanations = [
 	    	"- Non-matches: `method`, `123() {`"
 	]],
 
-	[:jsDecorator, [
+	[:jsdecorator, [
     		"Matches JavaScript decorators",
 
 	    	"- `^`: Start of line" + Char(10) +
@@ -3118,7 +3118,7 @@ $vRegexPatternsExplanations = [
 	    	"- Non-matches: `@`, `@123`"
 	]],
 
-	[:jsLoop, [
+	[:jsloop, [
 	 	"Matches JavaScript loop statements",
 	
 	    	"- `^`: Start of line" + Char(10) +
@@ -3130,7 +3130,7 @@ $vRegexPatternsExplanations = [
 	    	"- Non-matches: `for`, `while`"
 	]],
 
-	[:jsObject, [
+	[:jsobject, [
 	    "Matches JavaScript object literals",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3143,7 +3143,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `{`, `{a:}`"
 	]],
 
-	[:jsArray, [
+	[:jsarray, [
 	    "Matches JavaScript array literals",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3156,7 +3156,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `[`, `[1,]`"
 	]],
 
-	[:jsDestructuring, [
+	[:jsdestructuring, [
 	    "Matches JavaScript destructuring assignments",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3169,7 +3169,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `{a,b}`, `[x,y]`"
 	]],
 
-	[:jsComment, [
+	[:jscomment, [
 	    "Matches JavaScript comments",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3180,7 +3180,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `/comment`, `/*unclosed`"
 	]],
 
-	[:jsImport, [
+	[:jsimport, [
 	    "Matches JavaScript import statements",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3194,7 +3194,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `import`, `import from`"
 	]],
 	
-	[:jsExport, [
+	[:jsexport, [
 	    "Matches JavaScript export statements",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3210,7 +3210,7 @@ $vRegexPatternsExplanations = [
 
 	# Visual Basic Language Patterns
 
-	[:vbString, [
+	[:vbstring, [
 	    "Matches Visual Basic string literals",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3223,7 +3223,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Hello`, `" + StzChar(34) + "unclosed`"
 	]],
 	
-	[:vbNumber, [
+	[:vbnumber, [
 	    "Matches Visual Basic numeric literals",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3236,7 +3236,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `.`, `1.`, `3.14.15`"
 	]],
 	
-	[:vbBoolean, [
+	[:vbboolean, [
 	    "Matches Visual Basic boolean literals",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3247,7 +3247,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `true`, `false`, `TRUE`"
 	]],
 	
-	[:vbVariable, [
+	[:vbvariable, [
 	    "Matches Visual Basic variable declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3262,7 +3262,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Dim x`, `Private 1var As Integer`"
 	]],
 	
-	[:vbFunction, [
+	[:vbfunction, [
 	    "Matches Visual Basic function declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3277,7 +3277,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Function`, `Public Function()`"
 	]],
 	
-	[:vbSub, [
+	[:vbsub, [
 	    "Matches Visual Basic subroutine declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3291,7 +3291,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Sub`, `Public Sub`"
 	]],
 	
-	[:vbFunctionCall, [
+	[:vbfunctioncall, [
 	    "Matches Visual Basic function calls",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3303,7 +3303,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Call()`, `1Function()`"
 	]],
 	
-	[:vbClass, [
+	[:vbclass, [
 	    "Matches Visual Basic class declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3316,7 +3316,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Class`, `Public Class 1Name`"
 	]],
 	
-	[:vbInterface, [
+	[:vbinterface, [
 	    "Matches Visual Basic interface declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3329,7 +3329,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Interface`, `Public Interface 1Name`"
 	]],
 	
-	[:vbProperty, [
+	[:vbproperty, [
 	    "Matches Visual Basic property declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3345,7 +3345,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Property`, `Property Get`"
 	]],
 	
-	[:vbLoop, [
+	[:vbloop, [
 	    "Matches Visual Basic loop statements",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3357,7 +3357,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `For`, `While`"
 	]],
 	
-	[:vbIf, [
+	[:vbif, [
 	    "Matches Visual Basic if statements",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3370,7 +3370,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `If`, `If x > 0`"
 	]],
 	
-	[:vbSelect, [
+	[:vbselect, [
 	    "Matches Visual Basic select case statements",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3382,7 +3382,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Select`, `Case`"
 	]],
 	
-	[:vbTry, [
+	[:vbtry, [
 	    "Matches Visual Basic error handling blocks",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3394,7 +3394,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Try Catch`, `Catch Error`"
 	]],
 	
-	[:vbArray, [
+	[:vbarray, [
 	    "Matches Visual Basic array declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3408,7 +3408,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Dim array`, `Private arr() As`"
 	]],
 	
-	[:vbCollection, [
+	[:vbcollection, [
 	    "Matches Visual Basic collection instantiation",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3420,7 +3420,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Collection`, `New List`"
 	]],
 	
-	[:vbComment, [
+	[:vbcomment, [
 	    "Matches Visual Basic single-line comments",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3432,7 +3432,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `//comment`, `REM comment`"
 	]],
 	
-	[:vbRemark, [
+	[:vbremark, [
 	    "Matches Visual Basic REM comments",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3444,7 +3444,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `REM`, `'REM comment`"
 	]],
 	
-	[:vbModule, [
+	[:vbmodule, [
 	    "Matches Visual Basic module declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3457,7 +3457,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Module`, `Module 1Name`"
 	]],
 	
-	[:vbNamespace, [
+	[:vbnamespace, [
 	    "Matches Visual Basic namespace declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3469,7 +3469,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Namespace`, `Namespace 1.2`"
 	]],
 	
-	[:vbImports, [
+	[:vbimports, [
 	    "Matches Visual Basic imports statements",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3481,7 +3481,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Imports`, `Imports 1.System`"
 	]],
 	
-	[:vbReference, [
+	[:vbreference, [
 	    "Matches Visual Basic reference declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3495,7 +3495,7 @@ $vRegexPatternsExplanations = [
 	
 	# Julia Language Patterns
 
-	[:juliaString, [
+	[:juliastring, [
 	    "Matches Julia string literals including triple-quoted, regular, raw, and literal strings",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3510,7 +3510,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `'string'`, `" + StzChar(34) + "unclosed`"
 	]],
 	
-	[:juliaNumber, [
+	[:julianumber, [
 	    "Matches Julia numeric literals including integers, floats, and scientific notation",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3524,7 +3524,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `.`, `1.`, `e10`"
 	]],
 	
-	[:juliaBoolean, [
+	[:juliaboolean, [
 	    "Matches Julia boolean and special value literals",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3535,7 +3535,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `True`, `NULL`, `nil`"
 	]],
 	
-	[:juliaVariable, [
+	[:juliavariable, [
 	    "Matches Julia variable identifiers",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3547,7 +3547,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `1x`, `$var`"
 	]],
 	
-	[:juliaFunction, [
+	[:juliafunction, [
 	    "Matches Julia function declarations with optional type annotations and where clauses",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3562,7 +3562,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `function`, `function()`"
 	]],
 	
-	[:juliaFunctionCall, [
+	[:juliafunctioncall, [
 	    "Matches Julia function calls",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3574,7 +3574,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `call x`, `1func()`"
 	]],
 	
-	[:juliaLambda, [
+	[:julialambda, [
 	    "Matches Julia lambda expressions and anonymous functions",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3586,7 +3586,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `->`, `function`"
 	]],
 	
-	[:juliaStruct, [
+	[:juliastruct, [
 	    "Matches Julia struct declarations with optional mutability and type parameters",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3601,7 +3601,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `struct`, `struct 1Point`"
 	]],
 	
-	[:juliaAbstract, [
+	[:juliaabstract, [
 	    "Matches Julia abstract type declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3615,7 +3615,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `abstract`, `type Number`"
 	]],
 	
-	[:juliaMacro, [
+	[:juliamacro, [
 	    "Matches Julia macro invocations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3627,7 +3627,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `@`, `@1macro`"
 	]],
 	
-	[:juliaLoop, [
+	[:julialoop, [
 	    "Matches Julia loop constructs",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3638,7 +3638,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `for`, `while`"
 	]],
 	
-	[:juliaIf, [
+	[:juliaif, [
 	    "Matches Julia conditional statements",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3650,7 +3650,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `ifdef`, `elsif`"
 	]],
 	
-	[:juliaBegin, [
+	[:juliabegin, [
 	    "Matches Julia begin blocks",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3662,7 +3662,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `begins`, `begin{`"
 	]],
 	
-	[:juliaTry, [
+	[:juliatry, [
 	    "Matches Julia exception handling blocks",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3674,7 +3674,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `trying`, `catch{`"
 	]],
 	
-	[:juliaArray, [
+	[:juliaarray, [
 	    "Matches Julia array literals",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3687,7 +3687,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `[`, `[1,]`"
 	]],
 	
-	[:juliaTuple, [
+	[:juliatuple, [
 	    "Matches Julia tuple literals",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3700,7 +3700,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `(`, `(1,`"
 	]],
 	
-	[:juliaDict, [
+	[:juliadict, [
 	    "Matches Julia dictionary literals",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3713,7 +3713,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Dict`, `Dict[`"
 	]],
 	
-	[:juliaComprehension, [
+	[:juliacomprehension, [
 	    "Matches Julia array comprehensions",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3726,7 +3726,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `[for in]`, `[x for x]`"
 	]],
 	
-	[:juliaComment, [
+	[:juliacomment, [
 	    "Matches Julia comments (single-line and multi-line)",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3738,7 +3738,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `//comment`, `/* comment */`"
 	]],
 	
-	[:juliaDocString, [
+	[:juliadocstring, [
 	    "Matches Julia documentation strings",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3751,7 +3751,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `" + StzChar(34) + "doc" + StzChar(34) + "`, `" + StzChar(34) + StzChar(34) + StzChar(34) + "unclosed`"
 	]],
 	
-	[:juliaImport, [
+	[:juliaimport, [
 	    "Matches Julia import and using statements",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3766,7 +3766,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `using`, `import 1.2`"
 	]],
 	
-	[:juliaModule, [
+	[:juliamodule, [
 	    "Matches Julia module declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3778,7 +3778,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `module`, `module 1Name`"
 	]],
 	
-	[:juliaExport, [
+	[:juliaexport, [
 	    "Matches Julia export statements",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3791,7 +3791,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `export`, `export 1func`"
 	]],
 	
-	[:juliaTypeParameter, [
+	[:juliatypeparameter, [
 	    "Matches Julia type parameter declarations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3803,7 +3803,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `T{}`, `Array{}`"
 	]],
 	
-	[:juliaTypeAnnotation, [
+	[:juliatypeannotation, [
 	    "Matches Julia type annotations",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3816,7 +3816,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `:Int`, `:: `"
 	]],
 	
-	[:juliaBroadcast, [
+	[:juliabroadcast, [
 	    "Matches Julia broadcast operators",
 	
 	    "- `^`: Start of line" + Char(10) +
@@ -3830,7 +3830,7 @@ $vRegexPatternsExplanations = [
 
 	# Excel FORMULAT Patterns
 
-	[:xlsFunctionCall, [
+	[:xlsfunctioncall, [
 	    "Matches an Excel function call",
 	
 	    "- `^\\s*`: Allows leading whitespace" + Char(10) +
@@ -3841,7 +3841,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `sum(A1:A10)`, `SUM A1:A10`"
 	]],
 	
-	[:xlsCellReference, [
+	[:xlscellreference, [
 	    "Matches a single Excel cell reference",
 	
 	    "- `^[A-Z]+`: Matches the column (letters A to Z)" + Char(10) +
@@ -3851,7 +3851,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `1A`, `ABCD`, `A 1`"
 	]],
 	
-	[:xlsRangeReference, [
+	[:xlsrangereference, [
 	    "Matches an Excel range reference",
 	
 	    "- `^[A-Z]+\\d+`: Matches the start cell of the range" + Char(10) +
@@ -3861,7 +3861,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `A1:B`, `A1-10`, `1A:B2`"
 	]],
 	
-	[:xlsRelativeReference, [
+	[:xlsrelativereference, [
 	    "Matches a relative Excel cell reference",
 	
 	    "- `^(?:[A-Z]*\\d+|[A-Z]+\\d*)$`: Matches either column-relative or row-relative references" + Char(10) + Char(10) +
@@ -3870,7 +3870,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `$A$1`, `$1`, `$A`"
 	]],
 	
-	[:xlsAbsoluteReference, [
+	[:xlsabsolutereference, [
 	    "Matches an absolute Excel cell reference",
 	
 	    "- `^\\$[A-Z]+`: Matches the dollar sign and absolute column reference" + Char(10) +
@@ -3880,7 +3880,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `A1`, `1`, `$A1`"
 	]],
 	
-	[:xlsMixedReference, [
+	[:xlsmixedreference, [
 	    "Matches a mixed Excel cell reference",
 	
 	    "- `^(?:\\$[A-Z]+\\d+|[A-Z]+\\$\\d+)$`: Matches either absolute column/relative row or relative column/absolute row references" + Char(10) + Char(10) +
@@ -3889,7 +3889,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `A1`, `$A$1`, `B2$`"
 	]],
 	
-	[:xlsStringLiteral, [
+	[:xlsstringliteral, [
 	    "Matches a string literal in Excel",
 	
 	   "- `^\" + StzChar(34) + " + StzChar(34) + " + StzChar(34) + ".*\" + StzChar(34) + " + StzChar(34) + " + StzChar(34) + "$`: Matches a string enclosed in double quotes" + Char(10) + Char(10) +
@@ -3898,7 +3898,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `Hello`, `'Hello'`, `\" + StzChar(34) + "Hello`"
 	]],
 	
-	[:xlsNumberLiteral, [
+	[:xlsnumberliteral, [
 	    "Matches a numeric literal in Excel",
 	
 	    "- `^-?\\d+(\\.\\d+)?$`: Matches an integer or decimal number, optionally negative" + Char(10) + Char(10) +
@@ -3907,7 +3907,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `123A`, `3,14`, `.`"
 	]],
 	
-	[:xlsBooleanLiteral, [
+	[:xlsbooleanliteral, [
 	    "Matches a boolean literal in Excel",
 	
 	    "- `^(TRUE|FALSE)$`: Matches the literals TRUE or FALSE (case-sensitive)" + Char(10) + Char(10) +
@@ -3916,7 +3916,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `true`, `false`, `1`"
 	]],
 	
-	[:xlsArithmeticExpression, [
+	[:xlsarithmeticexpression, [
 	    "Matches an Excel arithmetic expression",
 	
 	    "- `^.*(?:[+\\-*/^]).*$`: Matches any formula containing arithmetic operators" + Char(10) + Char(10) +
@@ -3925,7 +3925,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `A1A2`, `3*`, `*4`"
 	]],
 	
-	[:xlsConditionalExpression, [
+	[:xlsconditionalexpression, [
 	    "Matches an Excel conditional expression",
 	
 	    "- `^.*(?:=|<|>|<>).*$`: Matches any formula containing comparison operators" + Char(10) + Char(10) +
@@ -3934,7 +3934,7 @@ $vRegexPatternsExplanations = [
 	    "- Non-matches: `A1A2`, `=A1`, `<B2`"
 	]],
 
-	[:xlsArrayFormula, [
+	[:xlsarrayformula, [
 	"Matches an Excel array formula",
 
 		"- `^\\{`: Matches the opening curly brace for the array formula" + Char(10) +
@@ -3953,7 +3953,7 @@ $vRegexPatternsExplanations = [
 
 	# R language patterns
 
-	[:rVariableName, [
+	[:rvariablename, [
 		"Matches valid variable names in R",
 
 		"- `^[A-Za-z.]`: Starts with a letter or a period (but not followed by a number)." + Char(10) +
@@ -3963,7 +3963,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1variable`, `var-name` (invalid characters)."
 	]],
 
-	[:rFunctionCall, [
+	[:rfunctioncall, [
 		"Matches valid R function calls",
 
 		"- `^[A-Za-z.][A-Za-z0-9._]*`: Matches a valid function name." + Char(10) +
@@ -3973,7 +3973,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `sum`, `1sum()` (invalid function name)."
 	]],
 
-	[:rAssignment, [
+	[:rassignment, [
 		"Matches R assignment statements",
 
 		"- `^\\s*`: Optional leading whitespace." + Char(10) +
@@ -3985,7 +3985,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `<- x 5` (wrong order)."
 	]],
 
-	[:rNumericVector, [
+	[:rnumericvector, [
 		"Matches R numeric vector syntax",
 
 		"- `^c\\(`: Starts with the `c(` function." + Char(10) +
@@ -3996,7 +3996,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `c(1; 2; 3)`, `c()` (invalid delimiters or empty vector)."
 	]],
 
-	[:rStringVector, [
+	[:rstringvector, [
 		"Matches R string vector syntax",
 
 		"- `^c\\(`: Starts with the `c(` function." + Char(10) +
@@ -4007,7 +4007,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `c(apple, banana)`, `c()` (missing quotes or empty vector)."
 	]],
 
-	[:rDataFrame, [
+	[:rdataframe, [
 		"Matches R data frame creation statements",
 
 		"- `^[A-Za-z.][A-Za-z0-9._]*`: Matches a valid variable name for the data frame." + Char(10) +
@@ -4018,7 +4018,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `data.frame(a = 1:5)` (missing assignment)."
 	]],
 
-	[:rPipeOperator, [
+	[:rpipeoperator, [
 		"Matches the pipe operator `%>%` in R",
 
 		"- `\\s*%>%\\s*`: Matches the `%>%` operator with optional surrounding whitespace." + Char(10) + Char(10) +
@@ -4027,7 +4027,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `data |> filter(x > 1)` (different pipe operator)."
 	]],
 
-	[:rComment, [
+	[:rcomment, [
     		"Matches R comments",
 
 		"- `^\\s*`: Optional leading whitespace." + Char(10) +
@@ -4037,7 +4037,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `This is not a comment`."
 	]],
 
-	[:rLogicalOperator, [
+	[:rlogicaloperator, [
 		"Matches logical operators in R",
 
 		"- `(\\&\\&|\\|\\||\\!|==|!=|<|<=|>|>=)`: Matches logical and comparison operators." + Char(10) + Char(10) +
@@ -4046,7 +4046,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `&` (element-wise operator) or invalid syntax."
 	]],
 
-	[:rIndexing, [
+	[:rindexing, [
 		"Matches indexing operations",
 
 		"- `\\[.*?\\]`: Matches square brackets with any content inside (non-greedy)." + Char(10) + Char(10) +
@@ -4055,7 +4055,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `x1` (no brackets), `df[[1, 2]]` (invalid double-bracket indexing)."
 	]],
 
-	[:rForLoop, [
+	[:rforloop, [
 		"Matches R `for` loops",
 
 		"- `^\\s*for\\s*\\(`: Starts with `for` keyword and a parenthesis." + Char(10) +
@@ -4066,7 +4066,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `for i in 1:10` (missing parentheses)."
 	]],
 
-	[:rIfStatement, [
+	[:rifstatement, [
 		"Matches R `if` statements",
 
 		"- `^\\s*if\\s*\\(`: Starts with `if` keyword and a parenthesis." + Char(10) +
@@ -4075,7 +4075,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `if x > 1 {` (missing parentheses)."
 	]],
 
-	[:rElseStatement, [
+	[:relsestatement, [
 		"Matches R `else` statements",
 
 		"- `^\\s*else\\s*\\{`: Matches the `else` keyword followed by `{`." + Char(10) +
@@ -4083,7 +4083,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `else x = 1` (missing `{`)."
 	]],
 
-	[:rLibraryCall, [
+	[:rlibrarycall, [
 		"Matches library or package loading calls",
 
 		"- `^\\s*(library|require)\\s*\\(`: Matches `library` or `require` followed by a parenthesis." + Char(10) +
@@ -4091,7 +4091,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `load(ggplot2)` (wrong function)."
 	]],
 
-	[:rFunctionDefinition, [
+	[:rfunctiondefinition, [
 		"Matches R function definitions",
 
 		"- `^[A-Za-z.][A-Za-z0-9._]*\\s*<-\\s*function\\s*\\(`: Matches a valid function name assigned to a function declaration." + Char(10) +
@@ -4099,7 +4099,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `function(x) {` (missing assignment)."
 	]],
 
-	[:rListCreation, [
+	[:rlistcreation, [
 		"Matches R list creation",
 
 		"- `^list\\(.*\\)$`: Matches the `list` function with any content inside." + Char(10) +
@@ -4107,7 +4107,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `lst(a = 1)` (invalid function name)."
 	]],
 
-	[:rApplyFamily, [
+	[:rapplyfamily, [
 		"Matches functions from the apply family",
 
 		"- `(apply|lapply|sapply|vapply|mapply|tapply)\\s*\\(.*\\)`: Matches any apply function followed by arguments." + Char(10) +
@@ -4117,7 +4117,7 @@ $vRegexPatternsExplanations = [
 
 	# Credit cards and Bank accounts
 
-	[:creditCard, [
+	[:creditcard, [
 		"Matches credit card numbers",
 
 		"- `^\\d{4}[- ]?\\d{4}[- ]?\\d{4}[- ]?\\d{4}$`: Matches 16-digit numbers grouped in 4 digits separated by spaces or hyphens, or no separators." + Char(10) + Char(10) +
@@ -4126,7 +4126,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1234 5678 90123`, `12345 6789`, `abcd efgh`."
 	]],
 
-	[:bankAccount, [
+	[:bankaccount, [
 		"Matches generic bank account numbers",
 
 		"- `^\\d{8,20}$`: Matches numeric strings between 8 and 20 digits." + Char(10) + Char(10) +
@@ -4144,7 +4144,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1234`, `GB29 NWBK60161331926819`."
 	]],
 
-	[:swiftCode, [
+	[:swiftcode, [
 		"Matches SWIFT/BIC codes",
 
 		"- `^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$`: Matches 8 or 11-character alphanumeric strings with specific formats." + Char(10) + Char(10) +
@@ -4155,7 +4155,7 @@ $vRegexPatternsExplanations = [
 
 	# Mathematic formulas
 
-	[:simpleEquation, [
+	[:simpleequation, [
 		"Matches basic mathematical equations",
 
 		"- `^[A-Za-z0-9\\+\\-\\*/=\\(\\)\\.\\^\\s]+$`: Allows letters, digits, operators, parentheses, decimal points, and spaces." + Char(10) + Char(10) +
@@ -4164,7 +4164,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `x = y & z`, `x ^ 2 == 10`."
 	]],
 
-	[:quadraticFormula, [
+	[:quadraticformula, [
     		"Matches quadratic equations",
 
     		"- `^-?\\d*[A-Za-z]\\^2\\s*[+-]?\\s*\\d*[A-Za-z]\\s*[+-]?\\s*\\d+\\s*=\\s*0$`: Matches equations of the form `ax^2 + bx + c = 0`." + Char(10) + Char(10) +
@@ -4175,7 +4175,7 @@ $vRegexPatternsExplanations = [
 
 	# DNA and Chemistry
 
-	[:dnaSequence, [
+	[:dnasequence, [
     		"Matches valid DNA sequences",
 
 		"- `^[ACGT]+$`: Matches strings containing only the characters `A`, `C`, `G`, and `T`." + Char(10) + Char(10) +
@@ -4184,7 +4184,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `ACGUX`, `ACG T`."
 	]],
 
-	[:chemicalFormula, [
+	[:chemicalformula, [
 		"Matches valid chemical formulas",
 
 		"- `^[A-Z][a-z]?\\d*(?:[A-Z][a-z]?\\d*)*$`: Matches element symbols (capital letter with optional lowercase letter) followed by optional digits." + Char(10) + Char(10) +
@@ -4195,7 +4195,7 @@ $vRegexPatternsExplanations = [
 
 	# Measurements
 
-	[:metricMeasurement, [
+	[:metricmeasurement, [
 		"Matches metric system measurements",
 
 		"- `^\\d+(\\.\\d+)?\\s?(mm|cm|m|km)$`: Matches numeric values with optional decimals followed by a metric unit." + Char(10) + Char(10) +
@@ -4204,7 +4204,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `10in`, `2.5 cm km`."
 	]],
 
-	[:imperialMeasurement, [
+	[:imperialmeasurement, [
 		"Matches imperial system measurements",
 
 		"- `^\\d+(\\.\\d+)?\\s?(in|ft|yd|mi)$`: Matches numeric values with optional decimals followed by an imperial unit." + Char(10) + Char(10) +
@@ -4251,7 +4251,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123 ABC`, `Code_128` (contains a space or unsupported characters)."
 	]],
 
-	[:qrCodeData, [
+	[:qrcodedata, [
 		"Matches data strings typically stored in QR codes",
 
 		"- `^[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]*$`: Matches URL-safe characters, including alphanumerics and special characters." + Char(10) + Char(10) +
@@ -4281,7 +4281,7 @@ $vRegexPatternsExplanations = [
 
 	# Semantic Versioning (major.minor.patch)
 
-	[:semVer, [
+	[:semver, [
 		"Matches Semantic Versioning (SemVer) format (major.minor.patch with optional pre-release and build metadata)",
 
 		"- `^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$`:" + Char(10) +
@@ -4292,7 +4292,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `v1.0`, `1.0.0.0` (invalid extra segments)."
 	]],
 
-	[:strictSemVer, [
+	[:strictsemver, [
 		"Matches strict Semantic Versioning without pre-release or build metadata (major.minor.patch)",
 
 		"- `^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$`:" + Char(10) +
@@ -4303,7 +4303,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1.0.0-alpha`, `v1.0.0`."
 	]],
 
-	[:versionWithBuild, [
+	[:versionwithbuild, [
 		"Matches version numbers with optional build metadata",
 
 		"- `^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$`:" + Char(10) +
@@ -4314,7 +4314,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1.0.0-alpha`, `v1.2.3`."
 	]],
 
-	[:preReleaseVersion, [
+	[:prereleaseversion, [
 		"Matches versions with pre-release identifiers",
 
 		"- `^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)$`:" + Char(10) +
@@ -4325,7 +4325,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1.2.3`, `1.2.3+build`."
 	]],
 
-	[:versionWithPrefix, [
+	[:versionwithprefix, [
 		"Matches version numbers with an optional `v` prefix",
 
 		"- `^v?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$`:" + Char(10) +
@@ -4336,7 +4336,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1.0`, `1.2.3-beta`."
 	]],
 
-	[:dateVersion, [
+	[:dateversion, [
 		"Matches date-based versioning (YYYY.MM.DD or YYYYMMDD)",
 
 		"- `^(\\d{4})[.-]?(0[1-9]|1[0-2])[.-]?(0[1-9]|[12]\\d|3[01])$`:" + Char(10) +
@@ -4347,7 +4347,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `2024.13.01` (invalid month), `20240632` (invalid day)."
 	]],
 
-	[:windowsVersion, [
+	[:windowsversion, [
 		"Matches Windows-style version numbers (major.minor.build.revision)",
 
 		"- `^(\\d+)\\.(\\d+)\\.(\\d+)\\.(\\d+)$`:" + Char(10) +
@@ -4358,7 +4358,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `10.0.19041`, `v10.0.0.1`."
 	]],
 
-	[:pythonVersion, [
+	[:pythonversion, [
 		"Matches Python package versioning (PEP 440 format)",
 
 		"- `^(\\d+)\\.(\\d+)\\.(\\d+)(?:[abrc]\\d+|\\.post\\d+|\\.dev\\d+)?$`:" + Char(10) +
@@ -4369,7 +4369,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `1.2`, `1.2.3-alpha` (wrong format for PEP 440)."
 	]],
 
-	[:mavenVersion, [
+	[:mavenversion, [
 		"Matches Maven/Gradle-style versioning (with optional suffixes)",
 
 		"- `^(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?(?:-([A-Za-z0-9.-]+))?$`:" + Char(10) +
@@ -4382,7 +4382,7 @@ $vRegexPatternsExplanations = [
 
 	# Common word-based regex patterns
 
-	[:quotedWord, [
+	[:quotedword, [
 		"Matches text enclosed in double quotes",
 
 		"- `" + StzChar(34) + "`: Opening double quote character" + Char(10) +
@@ -4393,7 +4393,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Hello World` (no quotes), `\" + StzChar(34) + "Unclosed quote` (missing closing quote)"
 	]],
 
-	[:singleWord, [
+	[:singleword, [
 		"Matches a single word containing only word characters",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4404,7 +4404,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Hello World` (multiple words), `Special!` (special character)"
 	]],
 
-	[:multipleWords, [
+	[:multiplewords, [
 		"Matches multiple words with spaces",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4415,7 +4415,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Hello,World` (comma), `Special!Chars` (special characters)"
 	]],
 
-	[:camelCaseWord, [
+	[:camelcaseword, [
 		"Matches camelCase formatted words",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4427,7 +4427,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `CamelCase` (starts uppercase), `not_camel_case` (underscore)"
 	]],
 
-	[:snakeCaseWord, [
+	[:snakecaseword, [
 		"Matches snake_case formatted words",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4439,7 +4439,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Snake_Case` (uppercase), `not-snake` (hyphen)"
 	]],
 
-	[:pascalCaseWord, [
+	[:pascalcaseword, [
 		"Matches PascalCase formatted words",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4452,7 +4452,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `pascalCase` (starts lowercase), `This_Is_Not_Pascal` (underscores)"
 	]],
 
-	[:kebabCaseWord, [
+	[:kebabcaseword, [
 		"Matches kebab-case formatted words",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4466,7 +4466,7 @@ $vRegexPatternsExplanations = [
 
 	# RTL and Language Support
 
-	[:arabicChar, [
+	[:arabicchar, [
 		"Matches a single Arabic character",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4477,7 +4477,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `اب` (multiple characters), `a` (non-Arabic)"
 	]],
 
-	[:arabicWord, [
+	[:arabicword, [
 		"Matches a word composed of Arabic characters",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4488,7 +4488,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `hello`, `مرحبا123` (mixed with numbers)"
 	]],
 
-	[:rtlSentence, [
+	[:rtlsentence, [
 		"Matches right-to-left text (Hebrew or Arabic) with spaces",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4499,7 +4499,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Hello World`, `مرحبا123` (mixed with numbers)"
 	]],
 
-	[:russianWord, [
+	[:russianword, [
 		"Matches words in Cyrillic characters",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4510,7 +4510,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `hello`, `привет123` (mixed with numbers)"
 	]],
 
-	[:chineseChar, [
+	[:chinesechar, [
 		"Matches Chinese characters",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4521,7 +4521,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `hello`, `你好123` (mixed with numbers)"
 	]],
 
-	[:nonLatinWord, [
+	[:nonlatinword, [
 		"Matches words not containing Latin alphabet",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4534,7 +4534,7 @@ $vRegexPatternsExplanations = [
 
 	# Number detection in different numeral systems
 
-	[:arabicNumerals, [
+	[:arabicnumerals, [
 		"Matches Arabic numerals",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4545,7 +4545,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123`, `٠١a` (mixed with letters)"
 	]],
 
-	[:devanagariNumerals, [
+	[:devanagarinumerals, [
 		"Matches Devanagari numerals",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4556,7 +4556,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123`, `०१a` (mixed with letters)"
 	]],
 
-	[:easternArabicNumerals, [
+	[:easternarabicnumerals, [
 		"Matches Eastern Arabic numerals",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4567,7 +4567,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123`, `۰۱a` (mixed with letters)"
 	]],
 
-	[:universalNumber, [
+	[:universalnumber, [
 		"Matches numbers in various numeral systems",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4580,7 +4580,7 @@ $vRegexPatternsExplanations = [
 
 	# Punctuation variations
 
-	[:punctuationMarks, [
+	[:punctuationmarks, [
 		"Matches standard punctuation marks",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4593,7 +4593,7 @@ $vRegexPatternsExplanations = [
 
 	# Password Complexity Patterns
 
-	[:passwordWeak, [
+	[:passwordweak, [
 		"Matches passwords that are at least 6 characters long with no complexity requirements",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4604,7 +4604,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `abc` (too short)"
 	]],
 
-	[:passwordSimple, [
+	[:passwordsimple, [
 		"Matches passwords with minimum length requirement",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4615,7 +4615,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `short` (too short), `pass` (too short)"
 	]],
 
-	[:passwordWithDigits, [
+	[:passwordwithdigits, [
 		"Matches passwords containing at least one digit",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4627,7 +4627,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `password` (no digits), `pass1` (too short)"
 	]],
 
-	[:passwordWithUpperLower, [
+	[:passwordwithupperlower, [
 		"Matches passwords with upper and lowercase letters",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4640,7 +4640,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `password` (no uppercase), `Pass` (too short)"
 	]],
 
-	[:passwordWithSpecialChar, [
+	[:passwordwithspecialchar, [
 		"Matches passwords containing special characters",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4652,7 +4652,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `password` (no special char), `Pass!` (too short)"
 	]],
 
-	[:passwordStrong, [
+	[:passwordstrong, [
 		"Matches strong passwords with multiple requirements",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4669,7 +4669,7 @@ $vRegexPatternsExplanations = [
 
 	# API Keys and Secrets Detection
 
-	[:hexSecret, [
+	[:hexsecret, [
 		"Matches hexadecimal secret keys",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4680,7 +4680,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123abc` (too short), `12345g` (invalid hex char)"
 	]],
 
-	[:base64Secret, [
+	[:base64secret, [
 		"Matches Base64 encoded strings",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4692,7 +4692,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `Hello World`, `===invalid===`"
 	]],
 
-	[:jwtToken, [
+	[:jwttoken, [
 		"Matches JWT tokens (JSON Web Tokens)",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4704,7 +4704,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ-INVALID` (invalid signature format)"
 	]],
 
-	[:awsAccessKey, [
+	[:awsaccesskey, [
 		"Matches AWS access keys",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4715,7 +4715,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `BKIAIOSFODNN7EXAMPLE` (wrong prefix), `AKIA123` (too short)"
 	]],
 
-	[:awsSecretKey, [
+	[:awssecretkey, [
 		"Matches AWS secret keys",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4725,7 +4725,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `shortkey123` (too short), `invalid_key_with_!@#` (invalid characters)"
 	]],
 
-	[:privateKeyPEM, [
+	[:privatekeypem, [
 		"Matches PEM formatted private keys",
 
 		"- `-----BEGIN (RSA|EC|DSA|PRIVATE) KEY-----`: Header indicating key type" + Char(10) +
@@ -4738,7 +4738,7 @@ $vRegexPatternsExplanations = [
 
 	# Personally Identifiable Information (PII)
 
-	[:ssnUSA, [
+	[:ssnusa, [
 		"Matches US Social Security Numbers (SSN)",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4748,7 +4748,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `123456789` (missing hyphens), `12-345-6789` (wrong format)"
 	]],
 
-	[:passportNumber, [
+	[:passportnumber, [
 		"Matches passport numbers",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4760,7 +4760,7 @@ $vRegexPatternsExplanations = [
 
 	# Other Sensitive Data
 
-	[:hexadecimalEntropy, [
+	[:hexadecimalentropy, [
 		"Matches long hexadecimal strings (potential entropy keys)",
 
 		"- `^`: Start of string" + Char(10) +
@@ -4780,7 +4780,7 @@ $vRegexPatternsExplanations = [
 		"- Non-matches: `550e8400e29b41d4a716446655440000` (missing hyphens), `550e8400-e29b-61d4-a716-446655440000` (invalid variant)"
 	]],
 
-	[:bcryptHash, [
+	[:bcrypthash, [
 		"Matches bcrypt password hashes",
 
 		"- `^\\$2[ayb]\\$\\d{2}\\$`: Bcrypt format identifier and cost factor" + Char(10) +

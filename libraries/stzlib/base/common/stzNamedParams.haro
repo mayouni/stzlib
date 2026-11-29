@@ -214,13 +214,13 @@ $vtStzNamedParams = [
 
 func StzCheckParam(pxValue, xP2, xP3)
 
-	if IsList(xP2) and Len(xP2) = 2 and IsString(xP2[1]) and xP2[1] = :Skipping
+	if IsList(xP2) and Len(xP2) = 2 and IsString(xP2[1]) and xP2[1] = :skipping
 		vtSkipping = xP2[2]
 	else
 		vtSkipping = xP2
 	end
 
-	if IsList(xP3) and Len(xP3) = 2 and IsString(xP3[1]) and xP3[1] = :MustBe
+	if IsList(xP3) and Len(xP3) = 2 and IsString(xP3[1]) and xP3[1] = :mustbe
 		tMustBe = xP3[2]
 	else
 		tMustBe = xP3
@@ -382,7 +382,7 @@ func StzIsOfNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Of
+	return pxList[1] = :of
 end
 	func IsOfNamedParamList(pxList)
 		return StzIsOfNamedParamList(pxList)
@@ -392,7 +392,7 @@ func StzIsCaseSensitiveNamedParamList(pxList)
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
 	if not IsNumber(pxList[2]) return false end
-	if not (pxList[1] = :CaseSensitive or pxList[1] = :CS) return false end
+	if not (pxList[1] = :casesensitive or pxList[1] = :cs) return false end
 	if not (pxList[2] = 0 or pxList[2] = 1) return false end
 	return true
 end
@@ -403,7 +403,7 @@ func StzIsAndNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :And or pxList[1] = :And@
+	return pxList[1] = :and or pxList[1] = :and@
 end
 	func IsAndNamedParamList(pxList)
 		return StzIsAndNamedParamList(pxList)
@@ -413,7 +413,7 @@ func StzIsWithOrByNamedParamList(pxList)
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
 	tKey = pxList[1]
-	return tKey = :With or tKey = :With@ or tKey = :By or tKey = :By@
+	return tKey = :with or tKey = :with@ or tKey = :by or tKey = :by@
 end
 	func IsWithOrByNamedParamList(pxList)
 		return StzIsWithOrByNamedParamList(pxList)
@@ -422,7 +422,7 @@ func StzIsToNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To
+	return pxList[1] = :to
 end
 	func IsToNamedParamList(pxList)
 		return StzIsToNamedParamList(pxList)
@@ -431,7 +431,7 @@ func StzIsStartingAtNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :StartingAt
+	return pxList[1] = :startingat
 end
 	func IsStartingAtNamedParamList(pxList)
 		return StzIsStartingAtNamedParamList(pxList)
@@ -440,7 +440,7 @@ func StzIsStartingAtOrStartingAtPositionNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :StartingAt or pxList[1] = :StartingAtPosition
+	return pxList[1] = :startingat or pxList[1] = :startingatposition
 end
 	func IsStartingAtOrStartingAtPositionNamedParamList(pxList)
 		return StzIsStartingAtOrStartingAtPositionNamedParamList(pxList)
@@ -449,7 +449,7 @@ func StzIsAtNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :At
+	return pxList[1] = :at
 end
 	func IsAtNamedParamList(pxList)
 		return StzIsAtNamedParamList(pxList)
@@ -458,7 +458,7 @@ func StzIsAtOrAtSubStringNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :At or pxList[1] = :AtSubString
+	return pxList[1] = :at or pxList[1] = :atsubstring
 end
 	func IsAtOrAtSubStringNamedParamList(pxList)
 		return StzIsAtOrAtSubStringNamedParamList(pxList)
@@ -467,7 +467,7 @@ func StzIsAtOrAtItemNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :At or pxList[1] = :AtItem
+	return pxList[1] = :at or pxList[1] = :atitem
 end
 	func IsAtOrAtItemNamedParamList(pxList)
 		return StzIsAtOrAtItemNamedParamList(pxList)
@@ -476,7 +476,7 @@ func StzIsInNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :In
+	return pxList[1] = :in
 end
 	func IsInNamedParamList(pxList)
 		return StzIsInNamedParamList(pxList)
@@ -485,7 +485,7 @@ func StzIsBoundedByNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :BoundedBy
+	return pxList[1] = :boundedby
 end
 	func IsBoundedByNamedParamList(pxList)
 		return StzIsBoundedByNamedParamList(pxList)
@@ -494,7 +494,7 @@ func StzIsBoundedByOrBoundsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :BoundedBy or pxList[1] = :Bounds
+	return pxList[1] = :boundedby or pxList[1] = :bounds
 end
 	func IsBoundedByOrBoundsNamedParamList(pxList)
 		return StzIsBoundedByOrBoundsNamedParamList(pxList)
@@ -509,7 +509,7 @@ func StzIsPatternNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Pattern
+	return pxList[1] = :pattern
 end
 	func IsPatternNamedParamList(pxList)
 		return StzIsPatternNamedParamList(pxList)
@@ -518,7 +518,7 @@ func StzIsWithOrByOrUsingNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :With or pxList[1] = :By or pxList[1] = :Using
+	return pxList[1] = :with or pxList[1] = :by or pxList[1] = :using
 end
 	func IsWithOrByOrUsingNamedParamList(pxList)
 		return StzIsWithOrByOrUsingNamedParamList(pxList)
@@ -527,7 +527,7 @@ func StzIsWhereNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Where
+	return pxList[1] = :where
 end
 	func IsWhereNamedParamList(pxList)
 		return StzIsWhereNamedParamList(pxList)
@@ -536,7 +536,7 @@ func StzIsFromNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :From or pxList[1] = :FromPosition
+	return pxList[1] = :from or pxList[1] = :fromposition
 end
 	func IsFromNamedParamList(pxList)
 		return StzIsFromNamedParamList(pxList)
@@ -545,7 +545,7 @@ func StzIsByNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :By or pxList[1] = :By@
+	return pxList[1] = :by or pxList[1] = :by@
 end
 	func IsByNamedParamList(pxList)
 		return StzIsByNamedParamList(pxList)
@@ -554,7 +554,7 @@ func StzIsEachNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Each or pxList[1] = :Each@
+	return pxList[1] = :each or pxList[1] = :each@
 end
 	func IsEachNamedParamList(pxList)
 		return StzIsEachNamedParamList(pxList)
@@ -563,7 +563,7 @@ func StzIsReturnedAsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :ReturnedAs
+	return pxList[1] = :returnedas
 end
 	func IsReturnedAsNamedParamList(pxList)
 		return StzIsReturnedAsNamedParamList(pxList)
@@ -572,7 +572,7 @@ func StzIsBetweenNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Between
+	return pxList[1] = :between
 end
 	func IsBetweenNamedParamList(pxList)
 		return StzIsBetweenNamedParamList(pxList)
@@ -581,7 +581,7 @@ func StzIsItemNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Item
+	return pxList[1] = :item
 end
 	func IsItemNamedParamList(pxList)
 		return StzIsItemNamedParamList(pxList)
@@ -590,7 +590,7 @@ func StzIsWithNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :With or pxList[1] = :With@
+	return pxList[1] = :with or pxList[1] = :with@
 end
 	func IsWithNamedParamList(pxList)
 		return StzIsWithNamedParamList(pxList)
@@ -599,7 +599,7 @@ func StzIsOfOrOfSubStringNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Of or pxList[1] = :OfSubString
+	return pxList[1] = :of or pxList[1] = :ofsubstring
 end
 	func IsOfOrOfSubStringNamedParamList(pxList)
 		return StzIsOfOrOfSubStringNamedParamList(pxList)
@@ -608,7 +608,7 @@ func StzIsOrNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Or
+	return pxList[1] = :or
 end
 	func IsOrNamedParamList(pxList)
 		return StzIsOrNamedParamList(pxList)
@@ -617,7 +617,7 @@ func StzIsUsingOrWithOrByOrWhereNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Using or pxList[1] = :With or pxList[1] = :By or pxList[1] = :Where
+	return pxList[1] = :using or pxList[1] = :with or pxList[1] = :by or pxList[1] = :where
 end
 	func IsUsingOrWithOrByOrWhereNamedParamList(pxList)
 		return StzIsUsingOrWithOrByOrWhereNamedParamList(pxList)
@@ -626,7 +626,7 @@ func StzIsPositionNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Position
+	return pxList[1] = :position
 end
 	func IsPositionNamedParamList(pxList)
 		return StzIsPositionNamedParamList(pxList)
@@ -635,7 +635,7 @@ func StzIsNorNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Nor
+	return pxList[1] = :nor
 end
 	func IsNorNamedParamList(pxList)
 		return StzIsNorNamedParamList(pxList)
@@ -644,7 +644,7 @@ func StzIsInSectionNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :InSection
+	return pxList[1] = :insection
 end
 	func IsInSectionNamedParamList(pxList)
 		return StzIsInSectionNamedParamList(pxList)
@@ -653,7 +653,7 @@ func StzIsThanNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Than
+	return pxList[1] = :than
 end
 	func IsThanNamedParamList(pxList)
 		return StzIsThanNamedParamList(pxList)
@@ -662,7 +662,7 @@ func StzIsToOrToPositionNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To or pxList[1] = :ToPosition
+	return pxList[1] = :to or pxList[1] = :toposition
 end
 	func IsToOrToPositionNamedParamList(pxList)
 		return StzIsToOrToPositionNamedParamList(pxList)
@@ -671,7 +671,7 @@ func StzIsWithOrUsingOrByNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :With or pxList[1] = :Using or pxList[1] = :By
+	return pxList[1] = :with or pxList[1] = :using or pxList[1] = :by
 end
 	func IsWithOrUsingOrByNamedParamList(pxList)
 		return StzIsWithOrUsingOrByNamedParamList(pxList)
@@ -680,7 +680,7 @@ func StzIsPositionOrPositionsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Position or pxList[1] = :Positions
+	return pxList[1] = :position or pxList[1] = :positions
 end
 	func IsPositionOrPositionsNamedParamList(pxList)
 		return StzIsPositionOrPositionsNamedParamList(pxList)
@@ -689,7 +689,7 @@ func StzIsPositionOrSubStringNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Position or pxList[1] = :SubString
+	return pxList[1] = :position or pxList[1] = :substring
 end
 	func IsPositionOrSubStringNamedParamList(pxList)
 		return StzIsPositionOrSubStringNamedParamList(pxList)
@@ -698,7 +698,7 @@ func StzIsAndThenNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :AndThen
+	return pxList[1] = :andthen
 end
 	func IsAndThenNamedParamList(pxList)
 		return StzIsAndThenNamedParamList(pxList)
@@ -707,7 +707,7 @@ func StzIsForNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :For
+	return pxList[1] = :for
 end
 	func IsForNamedParamList(pxList)
 		return StzIsForNamedParamList(pxList)
@@ -716,7 +716,7 @@ func StzIsSubStringNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :SubString
+	return pxList[1] = :substring
 end
 	func IsSubStringNamedParamList(pxList)
 		return StzIsSubStringNamedParamList(pxList)
@@ -725,7 +725,7 @@ func StzIsUpToNCharsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :UpToNChars
+	return pxList[1] = :uptonchars
 end
 	func IsUpToNCharsNamedParamList(pxList)
 		return StzIsUpToNCharsNamedParamList(pxList)
@@ -734,7 +734,7 @@ func StzIsAsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :As
+	return pxList[1] = :as
 end
 	func IsAsNamedParamList(pxList)
 		return StzIsAsNamedParamList(pxList)
@@ -743,7 +743,7 @@ func StzIsNthNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Nth
+	return pxList[1] = :nth
 end
 	func IsNthNamedParamList(pxList)
 		return StzIsNthNamedParamList(pxList)
@@ -752,7 +752,7 @@ func StzIsBeforeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Before
+	return pxList[1] = :before
 end
 	func IsBeforeNamedParamList(pxList)
 		return StzIsBeforeNamedParamList(pxList)
@@ -761,7 +761,7 @@ func StzIsUsingNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Using
+	return pxList[1] = :using
 end
 	func IsUsingNamedParamList(pxList)
 		return StzIsUsingNamedParamList(pxList)
@@ -770,7 +770,7 @@ func StzIsAfterNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :After
+	return pxList[1] = :after
 end
 	func IsAfterNamedParamList(pxList)
 		return StzIsAfterNamedParamList(pxList)
@@ -779,7 +779,7 @@ func StzIsAtOrAtPositionNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :At or pxList[1] = :AtPosition
+	return pxList[1] = :at or pxList[1] = :atposition
 end
 	func IsAtOrAtPositionNamedParamList(pxList)
 		return StzIsAtOrAtPositionNamedParamList(pxList)
@@ -788,7 +788,7 @@ func StzIsAtPositionNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :AtPosition
+	return pxList[1] = :atposition
 end
 	func IsAtPositionNamedParamList(pxList)
 		return StzIsAtPositionNamedParamList(pxList)
@@ -797,7 +797,7 @@ func StzIsAtPositionsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :AtPositions
+	return pxList[1] = :atpositions
 end
 	func IsAtPositionsNamedParamList(pxList)
 		return StzIsAtPositionsNamedParamList(pxList)
@@ -806,7 +806,7 @@ func StzIsBeforePositionNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :BeforePosition
+	return pxList[1] = :beforeposition
 end
 	func IsBeforePositionNamedParamList(pxList)
 		return StzIsBeforePositionNamedParamList(pxList)
@@ -815,7 +815,7 @@ func StzIsAfterPositionNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :AfterPosition
+	return pxList[1] = :afterposition
 end
 	func IsAfterPositionNamedParamList(pxList)
 		return StzIsAfterPositionNamedParamList(pxList)
@@ -824,7 +824,7 @@ func StzIsBeforeOrAfterNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Before or pxList[1] = :After
+	return pxList[1] = :before or pxList[1] = :after
 end
 	func IsBeforeOrAfterNamedParamList(pxList)
 		return StzIsBeforeOrAfterNamedParamList(pxList)
@@ -833,7 +833,7 @@ func StzIsBetweenIBNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :BetweenIB
+	return pxList[1] = :betweenib
 end
 	func IsBetweenIBNamedParamList(pxList)
 		return StzIsBetweenIBNamedParamList(pxList)
@@ -842,7 +842,7 @@ func StzIsBoundedByIBNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :BoundedByIB
+	return pxList[1] = :boundedbyib
 end
 	func IsBoundedByIBNamedParamList(pxList)
 		return StzIsBoundedByIBNamedParamList(pxList)
@@ -851,7 +851,7 @@ func StzIsByOrWithNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :By or pxList[1] = :With
+	return pxList[1] = :by or pxList[1] = :with
 end
 	func IsByOrWithNamedParamList(pxList)
 		return StzIsByOrWithNamedParamList(pxList)
@@ -860,7 +860,7 @@ func StzIsDirectionNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Direction
+	return pxList[1] = :direction
 end
 	func IsDirectionNamedParamList(pxList)
 		return StzIsDirectionNamedParamList(pxList)
@@ -869,7 +869,7 @@ func StzIsDirectionOrGoingNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Direction or pxList[1] = :Going
+	return pxList[1] = :direction or pxList[1] = :going
 end
 	func IsDirectionOrGoingNamedParamList(pxList)
 		return StzIsDirectionOrGoingNamedParamList(pxList)
@@ -878,7 +878,7 @@ func StzIsEqualToNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :EqualTo
+	return pxList[1] = :equalto
 end
 	func IsEqualToNamedParamList(pxList)
 		return StzIsEqualToNamedParamList(pxList)
@@ -887,7 +887,7 @@ func StzIsFirstNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :First
+	return pxList[1] = :first
 end
 	func IsFirstNamedParamList(pxList)
 		return StzIsFirstNamedParamList(pxList)
@@ -896,7 +896,7 @@ func StzIsLastNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Last
+	return pxList[1] = :last
 end
 	func IsLastNamedParamList(pxList)
 		return StzIsLastNamedParamList(pxList)
@@ -905,7 +905,7 @@ func StzIsListNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :List
+	return pxList[1] = :list
 end
 	func IsListNamedParamList(pxList)
 		return StzIsListNamedParamList(pxList)
@@ -914,7 +914,7 @@ func StzIsRangeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Range
+	return pxList[1] = :range
 end
 	func IsRangeNamedParamList(pxList)
 		return StzIsRangeNamedParamList(pxList)
@@ -923,7 +923,7 @@ func StzIsRespectivelyNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Respectively
+	return pxList[1] = :respectively
 end
 	func IsRespectivelyNamedParamList(pxList)
 		return StzIsRespectivelyNamedParamList(pxList)
@@ -932,7 +932,7 @@ func StzIsReturnTypeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :ReturnType
+	return pxList[1] = :returntype
 end
 	func IsReturnTypeNamedParamList(pxList)
 		return StzIsReturnTypeNamedParamList(pxList)
@@ -941,7 +941,7 @@ func StzIsSectionsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Sections
+	return pxList[1] = :sections
 end
 	func IsSectionsNamedParamList(pxList)
 		return StzIsSectionsNamedParamList(pxList)
@@ -950,7 +950,7 @@ func StzIsStringNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :String
+	return pxList[1] = :string
 end
 	func IsStringNamedParamList(pxList)
 		return StzIsStringNamedParamList(pxList)
@@ -959,7 +959,7 @@ func StzIsStringOrSubStringNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :String or pxList[1] = :SubString
+	return pxList[1] = :string or pxList[1] = :substring
 end
 	func IsStringOrSubStringNamedParamList(pxList)
 		return StzIsStringOrSubStringNamedParamList(pxList)
@@ -968,7 +968,7 @@ func StzIsSubStringsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :SubStrings
+	return pxList[1] = :substrings
 end
 	func IsSubStringsNamedParamList(pxList)
 		return StzIsSubStringsNamedParamList(pxList)
@@ -977,7 +977,7 @@ func StzIsSubStringOrSubStringsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :SubString or pxList[1] = :SubStrings
+	return pxList[1] = :substring or pxList[1] = :substrings
 end
 	func IsSubStringOrSubStringsNamedParamList(pxList)
 		return StzIsSubStringOrSubStringsNamedParamList(pxList)
@@ -998,7 +998,7 @@ func StzIsWithOrUsingNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :With or pxList[1] = :Using
+	return pxList[1] = :with or pxList[1] = :using
 end
 	func IsWithOrUsingNamedParamList(pxList)
 		return StzIsWithOrUsingNamedParamList(pxList)
@@ -1007,7 +1007,7 @@ func StzIsWithOrUsingOrInNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :With or pxList[1] = :Using or pxList[1] = :In
+	return pxList[1] = :with or pxList[1] = :using or pxList[1] = :in
 end
 	func IsWithOrUsingOrInNamedParamList(pxList)
 		return StzIsWithOrUsingOrInNamedParamList(pxList)
@@ -1016,7 +1016,7 @@ func StzIsInOrInsideNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :In or pxList[1] = :Inside
+	return pxList[1] = :in or pxList[1] = :inside
 end
 	func IsInOrInsideNamedParamList(pxList)
 		return StzIsInOrInsideNamedParamList(pxList)
@@ -1025,7 +1025,7 @@ func StzIsOfTypeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :OfType
+	return pxList[1] = :oftype
 end
 	func IsOfTypeNamedParamList(pxList)
 		return StzIsOfTypeNamedParamList(pxList)
@@ -1034,7 +1034,7 @@ func StzIsOrOrAndNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Or or pxList[1] = :And
+	return pxList[1] = :or or pxList[1] = :and
 end
 	func IsOrOrAndNamedParamList(pxList)
 		return StzIsOrOrAndNamedParamList(pxList)
@@ -1043,7 +1043,7 @@ func StzIsStartingAtOrAfterNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :StartingAt or pxList[1] = :After
+	return pxList[1] = :startingat or pxList[1] = :after
 end
 	func IsStartingAtOrAfterNamedParamList(pxList)
 		return StzIsStartingAtOrAfterNamedParamList(pxList)
@@ -1052,7 +1052,7 @@ func StzIsStartingAtOrBeforeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :StartingAt or pxList[1] = :Before
+	return pxList[1] = :startingat or pxList[1] = :before
 end
 	func IsStartingAtOrBeforeNamedParamList(pxList)
 		return StzIsStartingAtOrBeforeNamedParamList(pxList)
@@ -1061,7 +1061,7 @@ func StzIsStoppingAtNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :StoppingAt
+	return pxList[1] = :stoppingat
 end
 	func IsStoppingAtNamedParamList(pxList)
 		return StzIsStoppingAtNamedParamList(pxList)
@@ -1070,7 +1070,7 @@ func StzIsANamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :A
+	return pxList[1] = :a
 end
 	func IsANamedParamList(pxList)
 		return StzIsANamedParamList(pxList)
@@ -1079,7 +1079,7 @@ func StzIsNameOrNamedNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Name or pxList[1] = :Named
+	return pxList[1] = :name or pxList[1] = :named
 end
 	func IsNameOrNamedNamedParamList(pxList)
 		return StzIsNameOrNamedNamedParamList(pxList)
@@ -1088,7 +1088,7 @@ func StzIsNCharsAfterNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :NCharsAfter
+	return pxList[1] = :ncharsafter
 end
 	func IsNCharsAfterNamedParamList(pxList)
 		return StzIsNCharsAfterNamedParamList(pxList)
@@ -1097,7 +1097,7 @@ func StzIsNCharsBeforeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :NCharsBefore
+	return pxList[1] = :ncharsbefore
 end
 	func IsNCharsBeforeNamedParamList(pxList)
 		return StzIsNCharsBeforeNamedParamList(pxList)
@@ -1106,7 +1106,7 @@ func StzIsLastCharsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :LastChars
+	return pxList[1] = :lastchars
 end
 	func IsLastCharsNamedParamList(pxList)
 		return StzIsLastCharsNamedParamList(pxList)
@@ -1115,7 +1115,7 @@ func StzIsLastNCharsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :LastNChars
+	return pxList[1] = :lastnchars
 end
 	func IsLastNCharsNamedParamList(pxList)
 		return StzIsLastNCharsNamedParamList(pxList)
@@ -1124,7 +1124,7 @@ func StzIsNLastCharsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :NLastChars
+	return pxList[1] = :nlastchars
 end
 	func IsNLastCharsNamedParamList(pxList)
 		return StzIsNLastCharsNamedParamList(pxList)
@@ -1133,7 +1133,7 @@ func StzIsUpToOrUpToNItemsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :UpTo or pxList[1] = :UpToNItems
+	return pxList[1] = :upto or pxList[1] = :uptonitems
 end
 	func IsUpToOrUpToNItemsNamedParamList(pxList)
 		return StzIsUpToOrUpToNItemsNamedParamList(pxList)
@@ -1142,7 +1142,7 @@ func StzIsAndOrAndPositionOrAndSubStringNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :And or pxList[1] = :AndPosition or pxList[1] = :AndSubString
+	return pxList[1] = :and or pxList[1] = :andposition or pxList[1] = :andsubstring
 end
 	func IsAndOrAndPositionOrAndSubStringNamedParamList(pxList)
 		return StzIsAndOrAndPositionOrAndSubStringNamedParamList(pxList)
@@ -1151,7 +1151,7 @@ func StzIsOfOrToNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Of or pxList[1] = :To
+	return pxList[1] = :of or pxList[1] = :to
 end
 	func IsOfOrToNamedParamList(pxList)
 		return StzIsOfOrToNamedParamList(pxList)
@@ -1160,7 +1160,7 @@ func StzIsSayOrReturnNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Say or pxList[1] = :Return
+	return pxList[1] = :say or pxList[1] = :return
 end
 	func IsSayOrReturnNamedParamList(pxList)
 		return StzIsSayOrReturnNamedParamList(pxList)
@@ -1169,7 +1169,7 @@ func StzIsElseOrOtherwiseNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Else or pxList[1] = :Otherwise
+	return pxList[1] = :else or pxList[1] = :otherwise
 end
 	func IsElseOrOtherwiseNamedParamList(pxList)
 		return StzIsElseOrOtherwiseNamedParamList(pxList)
@@ -1180,7 +1180,7 @@ func StzIsByOrInColNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :By or pxList[1] = :InCol
+	return pxList[1] = :by or pxList[1] = :incol
 end
 	func IsByOrInColNamedParamList(pxList)
 		return StzIsByOrInColNamedParamList(pxList)
@@ -1189,7 +1189,7 @@ func StzIsByOrInRowNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :By or pxList[1] = :InRow
+	return pxList[1] = :by or pxList[1] = :inrow
 end
 	func IsByOrInRowNamedParamList(pxList)
 		return StzIsByOrInRowNamedParamList(pxList)
@@ -1198,7 +1198,7 @@ func StzIsByOrWithOrUsingNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :By or pxList[1] = :With or pxList[1] = :Using
+	return pxList[1] = :by or pxList[1] = :with or pxList[1] = :using
 end
 	func IsByOrWithOrUsingNamedParamList(pxList)
 		return StzIsByOrWithOrUsingNamedParamList(pxList)
@@ -1207,7 +1207,7 @@ func StzIsDoNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Do
+	return pxList[1] = :do
 end
 	func IsDoNamedParamList(pxList)
 		return StzIsDoNamedParamList(pxList)
@@ -1216,7 +1216,7 @@ func StzIsEndOrToNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :End or pxList[1] = :To
+	return pxList[1] = :end or pxList[1] = :to
 end
 	func IsEndOrToNamedParamList(pxList)
 		return StzIsEndOrToNamedParamList(pxList)
@@ -1225,7 +1225,7 @@ func StzIsFromOrBetweenNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :From or pxList[1] = :Between
+	return pxList[1] = :from or pxList[1] = :between
 end
 	func IsFromOrBetweenNamedParamList(pxList)
 		return StzIsFromOrBetweenNamedParamList(pxList)
@@ -1234,7 +1234,7 @@ func StzIsFromOrFromNodeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :From or pxList[1] = :FromNode
+	return pxList[1] = :from or pxList[1] = :fromnode
 end
 	func IsFromOrFromNodeNamedParamList(pxList)
 		return StzIsFromOrFromNodeNamedParamList(pxList)
@@ -1243,7 +1243,7 @@ func StzIsFromOrFromPathNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :From or pxList[1] = :FromPath
+	return pxList[1] = :from or pxList[1] = :frompath
 end
 	func IsFromOrFromPathNamedParamList(pxList)
 		return StzIsFromOrFromPathNamedParamList(pxList)
@@ -1252,7 +1252,7 @@ func StzIsFromPathNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :FromPath
+	return pxList[1] = :frompath
 end
 	func IsFromPathNamedParamList(pxList)
 		return StzIsFromPathNamedParamList(pxList)
@@ -1261,7 +1261,7 @@ func StzIsGrandTotalNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :GrandTotal
+	return pxList[1] = :grandtotal
 end
 	func IsGrandTotalNamedParamList(pxList)
 		return StzIsGrandTotalNamedParamList(pxList)
@@ -1270,7 +1270,7 @@ func StzIsInGroupNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :InGroup
+	return pxList[1] = :ingroup
 end
 	func IsInGroupNamedParamList(pxList)
 		return StzIsInGroupNamedParamList(pxList)
@@ -1279,7 +1279,7 @@ func StzIsInPlanNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :InPlan
+	return pxList[1] = :inplan
 end
 	func IsInPlanNamedParamList(pxList)
 		return StzIsInPlanNamedParamList(pxList)
@@ -1288,7 +1288,7 @@ func StzIsItNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :It
+	return pxList[1] = :it
 end
 	func IsItNamedParamList(pxList)
 		return StzIsItNamedParamList(pxList)
@@ -1297,7 +1297,7 @@ func StzIsLabelNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Label
+	return pxList[1] = :label
 end
 	func IsLabelNamedParamList(pxList)
 		return StzIsLabelNamedParamList(pxList)
@@ -1306,7 +1306,7 @@ func StzIsNodeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Node
+	return pxList[1] = :node
 end
 	func IsNodeNamedParamList(pxList)
 		return StzIsNodeNamedParamList(pxList)
@@ -1315,7 +1315,7 @@ func StzIsNodeOrNodesOrFromOrFromNodeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Node or pxList[1] = :Nodes or pxList[1] = :From or pxList[1] = :FromNode
+	return pxList[1] = :node or pxList[1] = :nodes or pxList[1] = :from or pxList[1] = :fromnode
 end
 	func IsNodeOrNodesOrFromOrFromNodeNamedParamList(pxList)
 		return StzIsNodeOrNodesOrFromOrFromNodeNamedParamList(pxList)
@@ -1324,7 +1324,7 @@ func StzIsOfOrOfPlanNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Of or pxList[1] = :OfPlan
+	return pxList[1] = :of or pxList[1] = :ofplan
 end
 	func IsOfOrOfPlanNamedParamList(pxList)
 		return StzIsOfOrOfPlanNamedParamList(pxList)
@@ -1333,7 +1333,7 @@ func StzIsOfOrOfPlanOrInOrInPlanNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Of or pxList[1] = :OfPlan or pxList[1] = :In or pxList[1] = :InPlan
+	return pxList[1] = :of or pxList[1] = :ofplan or pxList[1] = :in or pxList[1] = :inplan
 end
 	func IsOfOrOfPlanOrInOrInPlanNamedParamList(pxList)
 		return StzIsOfOrOfPlanOrInOrInPlanNamedParamList(pxList)
@@ -1342,7 +1342,7 @@ func StzIsOnOrOfNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :On or pxList[1] = :Of
+	return pxList[1] = :on or pxList[1] = :of
 end
 	func IsOnOrOfNamedParamList(pxList)
 		return StzIsOnOrOfNamedParamList(pxList)
@@ -1351,7 +1351,7 @@ func StzIsPlanOrInPlanNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Plan or pxList[1] = :InPlan
+	return pxList[1] = :plan or pxList[1] = :inplan
 end
 	func IsPlanOrInPlanNamedParamList(pxList)
 		return StzIsPlanOrInPlanNamedParamList(pxList)
@@ -1360,7 +1360,7 @@ func StzIsRaiseNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Raise
+	return pxList[1] = :raise
 end
 	func IsRaiseNamedParamList(pxList)
 		return StzIsRaiseNamedParamList(pxList)
@@ -1369,7 +1369,7 @@ func StzIsRingsNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Rings
+	return pxList[1] = :rings
 end
 	func IsRingsNamedParamList(pxList)
 		return StzIsRingsNamedParamList(pxList)
@@ -1378,7 +1378,7 @@ func StzIsStartOrFromNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Start or pxList[1] = :From
+	return pxList[1] = :start or pxList[1] = :from
 end
 	func IsStartOrFromNamedParamList(pxList)
 		return StzIsStartOrFromNamedParamList(pxList)
@@ -1387,7 +1387,7 @@ func StzIsStartingFromNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :StartingFrom
+	return pxList[1] = :startingfrom
 end
 	func IsStartingFromNamedParamList(pxList)
 		return StzIsStartingFromNamedParamList(pxList)
@@ -1396,7 +1396,7 @@ func StzIsStepNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Step
+	return pxList[1] = :step
 end
 	func IsStepNamedParamList(pxList)
 		return StzIsStepNamedParamList(pxList)
@@ -1405,7 +1405,7 @@ func StzIsSubTotalNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :SubTotal
+	return pxList[1] = :subtotal
 end
 	func IsSubTotalNamedParamList(pxList)
 		return StzIsSubTotalNamedParamList(pxList)
@@ -1422,7 +1422,7 @@ func StzIsToOrAndNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To or pxList[1] = :And
+	return pxList[1] = :to or pxList[1] = :and
 end
 	func IsToOrAndNamedParamList(pxList)
 		return StzIsToOrAndNamedParamList(pxList)
@@ -1431,7 +1431,7 @@ func StzIsToOrToColOrToRowNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To or pxList[1] = :ToCol or pxList[1] = :ToRow
+	return pxList[1] = :to or pxList[1] = :tocol or pxList[1] = :torow
 end
 	func IsToOrToColOrToRowNamedParamList(pxList)
 		return StzIsToOrToColOrToRowNamedParamList(pxList)
@@ -1440,7 +1440,7 @@ func StzIsToOrToNodeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To or pxList[1] = :ToNode
+	return pxList[1] = :to or pxList[1] = :tonode
 end
 	func IsToOrToNodeNamedParamList(pxList)
 		return StzIsToOrToNodeNamedParamList(pxList)
@@ -1449,7 +1449,7 @@ func StzIsToOrToNodeOrAndNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To or pxList[1] = :ToNode or pxList[1] = :And
+	return pxList[1] = :to or pxList[1] = :tonode or pxList[1] = :and
 end
 	func IsToOrToNodeOrAndNamedParamList(pxList)
 		return StzIsToOrToNodeOrAndNamedParamList(pxList)
@@ -1458,7 +1458,7 @@ func StzIsToOrToNodeOrAndOrAndNodeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To or pxList[1] = :ToNode or pxList[1] = :And or pxList[1] = :AndNode
+	return pxList[1] = :to or pxList[1] = :tonode or pxList[1] = :and or pxList[1] = :andnode
 end
 	func IsToOrToNodeOrAndOrAndNodeNamedParamList(pxList)
 		return StzIsToOrToNodeOrAndOrAndNodeNamedParamList(pxList)
@@ -1467,7 +1467,7 @@ func StzIsToOrToNodeOrUntilReachFNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To or pxList[1] = :ToNode or pxList[1] = :UntilReachF or pxList[1] = :UntilYouReachF
+	return pxList[1] = :to or pxList[1] = :tonode or pxList[1] = :untilreachf or pxList[1] = :untilyoureachf
 end
 	func IsToOrToNodeOrUntilReachFNamedParamList(pxList)
 		return StzIsToOrToNodeOrUntilReachFNamedParamList(pxList)
@@ -1476,7 +1476,7 @@ func StzIsToOrToPathNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To or pxList[1] = :ToPath
+	return pxList[1] = :to or pxList[1] = :topath
 end
 	func IsToOrToPathNamedParamList(pxList)
 		return StzIsToOrToPathNamedParamList(pxList)
@@ -1485,7 +1485,7 @@ func StzIsToOrToPositionOrToNodeNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To or pxList[1] = :ToPosition or pxList[1] = :ToNode
+	return pxList[1] = :to or pxList[1] = :toposition or pxList[1] = :tonode
 end
 	func IsToOrToPositionOrToNodeNamedParamList(pxList)
 		return StzIsToOrToPositionOrToNodeNamedParamList(pxList)
@@ -1494,7 +1494,7 @@ func StzIsToOrWithNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :To or pxList[1] = :With
+	return pxList[1] = :to or pxList[1] = :with
 end
 	func IsToOrWithNamedParamList(pxList)
 		return StzIsToOrWithNamedParamList(pxList)
@@ -1503,7 +1503,7 @@ func StzIsToPathNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :ToPath
+	return pxList[1] = :topath
 end
 	func IsToPathNamedParamList(pxList)
 		return StzIsToPathNamedParamList(pxList)
@@ -1512,7 +1512,7 @@ func StzIsWhenOrIfOrForNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :When or pxList[1] = :If or pxList[1] = :For
+	return pxList[1] = :when or pxList[1] = :if or pxList[1] = :for
 end
 	func IsWhenOrIfOrForNamedParamList(pxList)
 		return StzIsWhenOrIfOrForNamedParamList(pxList)
@@ -1521,7 +1521,7 @@ func StzIsWidthNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :Width
+	return pxList[1] = :width
 end
 	func IsWidthNamedParamList(pxList)
 		return StzIsWidthNamedParamList(pxList)
@@ -1530,7 +1530,7 @@ func StzIsWithOrLabelNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :With or pxList[1] = :Label
+	return pxList[1] = :with or pxList[1] = :label
 end
 	func IsWithOrLabelNamedParamList(pxList)
 		return StzIsWithOrLabelNamedParamList(pxList)
@@ -1539,7 +1539,7 @@ func StzIsWithOrToNamedParamList(pxList)
 	if not IsList(pxList) return false end
 	if Len(pxList) != 2 return false end
 	if not IsString(pxList[1]) return false end
-	return pxList[1] = :With or pxList[1] = :To
+	return pxList[1] = :with or pxList[1] = :to
 end
 	func IsWithOrToNamedParamList(pxList)
 		return StzIsWithOrToNamedParamList(pxList)

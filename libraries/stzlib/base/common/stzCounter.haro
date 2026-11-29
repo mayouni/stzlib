@@ -10,7 +10,7 @@ func IsCounterNamedParamList(pxParams)
 	nLen = Len(pxParams)
 	if nLen >= 1 and nLen <= 5 and
 	   IsHashList(pxParams) and
-	   StzHashListQ(pxParams).KeysQ().IsMadeOfSome([ :StartAt, :AfterYouSkip, :WhenYouReach, :RestartAt, :Step ])
+	   StzHashListQ(pxParams).KeysQ().IsMadeOfSome([ :startat, :afteryouskip, :whenyoureach, :restartat, :step ])
 
 			return true
 	else
@@ -52,25 +52,25 @@ class stzCounter from stzObject
 		if IsList(pxParams) and
 		   IsCounterNamedParamList(pxParams)
 
-			if HasKey(pxParams, :StartAt)
-				@nStartAt = pxParams[ :StartAt ]
+			if HasKey(pxParams, :startat)
+				@nStartAt = pxParams[ :startat ]
 			end
 
-			if HasKey(pxParams, :AfterYouSkip)
-				@nAfterYouSkip = pxParams[ :AfterYouSkip ]
+			if HasKey(pxParams, :afteryouskip)
+				@nAfterYouSkip = pxParams[ :afteryouskip ]
 			end
 	
-			if HasKey(pxParams, :WhenYouReach)
+			if HasKey(pxParams, :whenyoureach)
 
-				@nWhenYouReach = pxParams[ :WhenYouReach ]
+				@nWhenYouReach = pxParams[ :whenyoureach ]
 			end
 
-			if HasKey(pxParams, :RestartAt)
-				@nRestartAt = pxParams[ :RestartAt ]
+			if HasKey(pxParams, :restartat)
+				@nRestartAt = pxParams[ :restartat ]
 			end
 	
-			if HasKey(pxParams, :Step)
-				@nStep = pxParams[ :Step ]
+			if HasKey(pxParams, :step)
+				@nStep = pxParams[ :step ]
 			else
 				@nStep = 1
 			end
@@ -79,7 +79,7 @@ class stzCounter from stzObject
 			# Do nothing, defaults are used
 
 		else
-			StzRaise(stzCounterError(:CanNotCreateCounter))
+			StzRaise(stzCounterError(:cannotcreatecounter))
 		end		
 	end
 	# Returns the first N numbers the counter produces, as a list, restarting at RestartAt each time a cycle ends.
@@ -155,12 +155,12 @@ class stzCounter from stzObject
 	def CountingXT(nNumber, pxReturnNth)
 		/* Example
 		oO1 = new stzCounter([
-			:StartAt = 1,
-			:WhenYouReach = 5,
-			:RestartAt = 1
+			:startat = 1,
+			:whenyoureach = 5,
+			:restartat = 1
 		])
 
-		? oO1.CountToXT(9, :ReturnNth = 7)
+		? oO1.CountToXT(9, :returnnth = 7)
 		#--> 2
 		*/
 
@@ -188,10 +188,10 @@ class stzCounter from stzObject
 		end
 
 		if IsString(pxReturnNth)
-			if pxReturnNth = :First
+			if pxReturnNth = :first
 				pxReturnNth = 1
 
-			elseif pxReturnNth = :Last
+			elseif pxReturnNth = :last
 				pxReturnNth = nNumber
 			end
 		end

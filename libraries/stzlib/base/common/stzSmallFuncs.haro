@@ -115,7 +115,7 @@ end
 	end
 func StzQHH(xP)
 	SetKeepingTimeTo(true)
-	SetKeepingHistoryToXT(true, :VTMS)
+	SetKeepingHistoryToXT(true, :vtms)
 
 	return StzQ(xP)
 end
@@ -130,7 +130,7 @@ end
 	end
 func StzQHHVT(xP) # Tracing Value and Type
 	SetKeepingTimeTo(true)
-	SetKeepingHistoryToXT(true, :VT)
+	SetKeepingHistoryToXT(true, :vt)
 
 	return StzQ(xP)
 end
@@ -139,7 +139,7 @@ end
 	end
 func StzQHHVM(xP) # Tacing Value and Time
 	SetKeepingTimeTo(true)
-	SetKeepingHistoryToXT(true, :VM)
+	SetKeepingHistoryToXT(true, :vm)
 
 	return StzQ(xP)
 end
@@ -148,7 +148,7 @@ end
 	end
 func StzQHHVS(xP) # Tracing Value and Size
 	SetKeepingTimeTo(true)
-	SetKeepingHistoryToXT(true, :VS)
+	SetKeepingHistoryToXT(true, :vs)
 
 	return StzQ(xP)
 end
@@ -157,7 +157,7 @@ end
 	end
 func StzQHHTM(xP) # Tracing Type and Time
 	SetKeepingTimeTo(true)
-	SetKeepingHistoryToXT(true, :TM)
+	SetKeepingHistoryToXT(true, :tm)
 
 	return StzQ(xP)
 end
@@ -166,7 +166,7 @@ end
 	end
 func StzQHHTS(xP) # Tacing Type and Size
 	SetKeepingTimeTo(true)
-	SetKeepingHistoryToXT(true, :TS)
+	SetKeepingHistoryToXT(true, :ts)
 
 	return StzQ(xP)
 end
@@ -175,7 +175,7 @@ end
 	end
 func StzQHHMS(xP) # Tracing Time and Size
 	SetKeepingTimeTo(true)
-	SetKeepingHistoryToXT(true, :MS)
+	SetKeepingHistoryToXT(true, :ms)
 
 	return StzQ(xP)
 end
@@ -184,7 +184,7 @@ end
 	end
 func StzQHHVTM(xP) # Tracing Value, Type nad Time
 	SetKeepingTimeTo(true)
-	SetKeepingHistoryToXT(true, :TM)
+	SetKeepingHistoryToXT(true, :tm)
 
 	return StzQ(xP)
 end
@@ -193,7 +193,7 @@ end
 	end
 func StzQHHVTS(xP) # Tracing Value, Type and Size
 	SetKeepingTimeTo(true)
-	SetKeepingHistoryToXT(true, :VTS)
+	SetKeepingHistoryToXT(true, :vts)
 
 	return StzQ(xP)
 end
@@ -202,7 +202,7 @@ end
 	end
 func StzQHHTMS(xP) # Tracing Type, Time and Size
 	SetKeepingTimeTo(true)
-	SetKeepingHistoryToXT(true, :TMS)
+	SetKeepingHistoryToXT(true, :tms)
 
 	return StzQ(xP)
 end
@@ -213,7 +213,7 @@ end
 
 func StzW(tType, pxMethodAndFilter)
 	/* EXAMPLE
-	? StzW(:Char, [ :Methods, :Where = 'Q(@Method).StartsWith("is")' ])
+	? StzW(:char, [ :methods, :where = 'Q(@Method).StartsWith("is")' ])
 	*/
 
 	if not ( IsList(pxMethodAndFilter) and Len(pxMethodAndFilter) = 2 and
@@ -229,13 +229,13 @@ func StzW(tType, pxMethodAndFilter)
 			.ReplaceCSQ("@Method", "@Item", 0)
 			.Content()
 
-	xResult = QRT(xTempList, :stzListOfStrings).StringsW(tCondition)
+	xResult = QRT(xTempList, :stzlistofstrings).StringsW(tCondition)
 
 	return xResult
 end
 func Stz(tType, pxInfo)
 	/* EXAMPLE
-		? Stz(:Char, :Methods) #--> [ :Init, :Content, ... ]
+		? Stz(:char, :methods) #--> [ :Init, :Content, ... ]
 	*/
 
 	if IsList(pxInfo) and Len(pxInfo) = 2 and
@@ -248,7 +248,7 @@ func Stz(tType, pxInfo)
 
 	tInfo = pxInfo
 
-	if not @BothAreStrings(tType, [:And, tInfo])
+	if not @BothAreStrings(tType, [:and, tInfo])
 		StzRaise("Incorrect params type! Botht cType and cInfo must be strings.")
 	end
 
@@ -261,16 +261,16 @@ func Stz(tType, pxInfo)
 	oEmptyObject = Empty(tClass)
 
 	switch tInfo
-	case :Class
+	case :class
 		return tClass
 
-	case :ClassName
+	case :classname
 		return tClass
 
-	case :Methods
+	case :methods
 		return Methods(oEmptyObject)
 
-	case :Attributes
+	case :attributes
 		return Attributes(oEmptyObject)
 
 	else
@@ -872,7 +872,7 @@ func StzLN(xP)
 	if  IsPair(xP) and
 	    IsPair(xP[1]) and IsPair(xP[2]) and
 	    IsString(xP[1][1]) and IsString(xP[2][1]) and
-	    xP[1][1] = :From and xP[2][1] = :To and
+	    xP[1][1] = :from and xP[2][1] = :to and
 	    IsNumber(xP[1][2]) and IsNumber(xP[2][2])
 
 		return NumbersBetween(xP[1][2], xP[2][2])
@@ -1068,7 +1068,7 @@ func StzWhere(tCode)
 		StzRaise("Incorrect param type! cCode must be a string.")
 	end
 
-	xResult = [:Where, tCode]
+	xResult = [:where, tCode]
 	return xResult
 end
 	func W(tCode)
@@ -1082,7 +1082,7 @@ func StzWhereXT(tCode)
 		StzRaise("Incorrect param type! cCode must be a string.")
 	end
 
-	xResult = [:WhereXT, tCode]
+	xResult = [:wherext, tCode]
 	return xResult
 end
 	func WXT(tCode)
@@ -1139,13 +1139,13 @@ func Join(pxList)
 # narrative tests in the base/test corpus can flip it without
 # pulling in `max`.
 
-tStopWordsStatus = :MustNotBeRemoved
+tStopWordsStatus = :mustnotberemoved
 end
 func StopWordsMustBeRemoved
-	tStopWordsStatus = :MustBeRemoved
+	tStopWordsStatus = :mustberemoved
 end
 	func StopWordsMustNotBeRemoved
-		tStopWordsStatus = :MustNotBeRemoved
+		tStopWordsStatus = :mustnotberemoved
 	end
 func StopWordsStatus
 	return tStopWordsStatus

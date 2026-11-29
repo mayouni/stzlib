@@ -55,10 +55,10 @@ class stzCCode from stzObject
 		if not IsString(tCode)
 			
 			StzRaise([
-				[:Where, "stzCCode > Init()"],
-				[:What, "Can't create the stzConditionalCode object."],
-				[:Why, "The parameter you provided is not in a correct type."],
-				[:Todo, "Provide a conditional code as a Ring expression inside a string."]
+				[:where, "stzCCode > Init()"],
+				[:what, "Can't create the stzConditionalCode object."],
+				[:why, "The parameter you provided is not in a correct type."],
+				[:todo, "Provide a conditional code as a Ring expression inside a string."]
 			])
 
 		end
@@ -224,12 +224,12 @@ class stzCCode from stzObject
 			.TrimQ()
 			.RemoveTheseBoundsQ("{","}")
 
-			.ReplaceAllQ("(", [:By, "( "])
+			.ReplaceAllQ("(", [:by, "( "])
 
-			.ReplaceAllQ(")", [:By, " )"])
+			.ReplaceAllQ(")", [:by, " )"])
 
-			.ReplaceAllQ("[", [:By, "[ "])
-			.ReplaceAllQ("]", [:By, " ]"])
+			.ReplaceAllQ("[", [:by, "[ "])
+			.ReplaceAllQ("]", [:by, " ]"])
 
 			.Content()
 
@@ -448,7 +448,7 @@ class stzCCode from stzObject
 		nLenAfter = Len(vtNumbersAfter)
 
 		if nLenAfter = 0
-			return [ 1, :Last ]
+			return [ 1, :last ]
 		end
 
 		viNumbers = []
@@ -458,7 +458,7 @@ class stzCCode from stzObject
 
 		oNumbers = new stzList(viNumbers)
 
-		viResult = [ 1, :Last ]
+		viResult = [ 1, :last ]
 
 		if nLenAfter = 1
 			xN =  viNumbers[1]
@@ -467,7 +467,7 @@ class stzCCode from stzObject
 				viResult = [ 1, -xN ]
 
 			elseif xN < 0
-				viResult = [ Abs(xN) + 1, :Last ]
+				viResult = [ Abs(xN) + 1, :last ]
 
 			end
 		else
@@ -476,7 +476,7 @@ class stzCCode from stzObject
 	
 			if BothAreNegative( nMin, nMax )
 				nMin = Abs( nMin )
-				nMax = :Last
+				nMax = :last
 	
 			elseif BothArePositive( nMin, nMax )
 				nMin = 1
@@ -488,7 +488,7 @@ class stzCCode from stzObject
 	
 			else
 				nMin = 1
-				nMax = :Last
+				nMax = :last
 			end
 	
 			viResult = [ nMin, nMax ]
@@ -551,7 +551,7 @@ class stzCCode from stzObject
 		nLenAfter = Len(vtNumbersAfter)
 
 		if nLenAfter = 0
-			return [ 1, :Last ]
+			return [ 1, :last ]
 		end
 
 		viNumbers = []
@@ -561,7 +561,7 @@ class stzCCode from stzObject
 
 		oNumbers = new stzList(viNumbers)
 
-		viResult = [ 1, :Last ]
+		viResult = [ 1, :last ]
 
 		if nLenAfter = 1
 			xN =  viNumbers[1]
@@ -570,7 +570,7 @@ class stzCCode from stzObject
 				viResult = [ 1, -xN ]
 
 			elseif xN < 0
-				viResult = [ Abs(xN) + 1, :Last ]
+				viResult = [ Abs(xN) + 1, :last ]
 
 			end
 		else
@@ -579,7 +579,7 @@ class stzCCode from stzObject
 	
 			if BothAreNegative( nMin, nMax )
 				nMin = Abs( nMin )
-				nMax = :Last
+				nMax = :last
 	
 			elseif BothArePositive( nMin, nMax )
 				nMin = 1
@@ -591,7 +591,7 @@ class stzCCode from stzObject
 	
 			else
 				nMin = 1
-				nMax = :Last
+				nMax = :last
 			end
 	
 			viResult = [ nMin, nMax ]

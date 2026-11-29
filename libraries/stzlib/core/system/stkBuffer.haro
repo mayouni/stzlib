@@ -590,8 +590,8 @@ class stkBuffer
             [:id, @tId],
             [:size, @nSize], 
             [:capacity, @nCapacity],
-            [:hasWritePointer, @bHasWritePointer],
-            [:isValid, @bIsValid]
+            [:haswritepointer, @bHasWritePointer],
+            [:isvalid, @bIsValid]
         ]
     end
     def IsValid

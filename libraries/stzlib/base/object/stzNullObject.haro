@@ -136,6 +136,6 @@ class stzNullObject from stzObject
 	#   returns    the symbol stznullobject
 	#   see        Content
 	def StzType
-		return :stzNullObject
+		return :stznullobject
 	end
 end

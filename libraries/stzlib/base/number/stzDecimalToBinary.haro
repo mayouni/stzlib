@@ -8,7 +8,7 @@
 	converting the positive number and prefixing it with "-" sign.
 	This method is initiated by default in the class like this:
 
-	@bNegativeConversionMethod = :ConvertPositiveNumberThenAddMinus
+	@tNegativeConversionMethod = :convertpositivenumberthenaddminus
 
 	TODO: In the future, add the conversion of negative numbers using the
 	2's-compliment method as described in this article:
@@ -16,12 +16,12 @@
 	https://www.instructables.com/Convert-Negative-Numbers-to-Binary/
 */
 
-func StzDecimalToBinary(cNumber)
-	return new stzDecimalToBinary(cNumber)
-
-func StzDecimalToBinaryQ(cNumber)
-	return new stzDecimalToBinary(cNumber)
-
+func StzDecimalToBinary(pxNumber)
+	return new stzDecimalToBinary(pxNumber)
+end
+func StzDecimalToBinaryQ(pxNumber)
+	return new stzDecimalToBinary(pxNumber)
+end
 # Converts a decimal number, given as text, into its binary form such as 0b1010.101.
 #
 # It is the converter behind ToBinaryForm of stzNumber. Build one with new
@@ -42,10 +42,10 @@ func StzDecimalToBinaryQ(cNumber)
 class stzDecimalToBinary from stzObject
 	
 	# Default values to use by the convertor
-	@bNegativeConversionMethod = :ConvertPositiveNumberThenAddMinus
+	@tNegativeConversionMethod = :convertpositivenumberthenaddminus
 
 	# The decimal number to convert
-	@cDecimalNumber
+	@tDecimalNumber
 
 	# Builds a converter from a decimal number written as text, such as "10.625".
 	#
@@ -55,144 +55,144 @@ class stzDecimalToBinary from stzObject
 	#              not in two's complement
 	#   warning    the number must be passed as a text: new stzDecimalToBinary("5"), not 5
 	#   see        ToBinaryForm
-	def init(cNumber)
-		if isString(cNumber)
-			if StringRepresentsNumberInDecimalForm(cNumber)
-				@cDecimalNumber = cNumber
+	def init(pxNumber)
+		if IsString(pxNumber)
+			if StzIsTrue(StringRepresentsNumberInDecimalForm(pxNumber))
+				@tDecimalNumber = pxNumber
 	
 			else
-				StzRaise(stzDecimalToBinaryError(:CanNotCreateDecimalNumberFromInvalidString))
-			ok
+				StzRaise(stzDecimalToBinaryError(:cannotcreatedecimalnumberfrominvalidstring))
+			end
 		else
 			
-			StzRaise(stzDecimalToBinaryError(:CanNotCreateDecimalNumberFromInvalidType))
-		ok
-
+			StzRaise(stzDecimalToBinaryError(:cannotcreatedecimalnumberfrominvalidtype))
+		end
+	end
 	# Returns the decimal number as a stzNumber.
 	#
 	#   returns    a stzNumber
 	#   see        ToStzString
-	def ToStzNumber()
-		return new stzNumber(@cDecimalNumber)
-
+	def ToStzNumber
+		return new stzNumber(@tDecimalNumber)
+	end
 	# Returns the decimal number as a stzString, the text it was given.
 	#
 	#   returns    a stzString
 	#   see        ToStzNumber
-	def ToStzString()
-		return new stzString(@cDecimalNumber)
-
+	def ToStzString
+		return new stzString(@tDecimalNumber)
+	end
 	# Returns the binary form of the number as a stzBinaryNumber.
 	#
 	#   returns    a stzBinaryNumber
 	#   see        ToBinaryForm
-	def StzBinaryNumber()
-		return new stzBinaryNumber(This.ToBinaryForm())
-
+	def StzBinaryNumber
+		return new stzBinaryNumber(this.ToBinaryForm())
+	end
 	# Returns the number in binary, with the 0b prefix: 0b1010.101 for 10.625, 0b-110.1 for -6.5.
 	#
 	#   returns    a text such as "0b1010.101"
 	#   note       a fraction is cut at 19 binary digits, so 0.1 gives 0b0.0001100110011001100
 	#   see        IntegerPartToBinaryForm, FractionalPartToBinaryForm, StzBinaryNumber
-	def ToBinaryForm()
-		_cBinary_ = ""
+	def ToBinaryForm
+		tBinary = ""
 
-		_nNum_ = This.ToStzNumber().NumericValue()
+		nNum = this.ToStzNumber().NumericValue()
 
-		if _nNum_ = 0
-			_cBinary_ = "0"
+		if nNum = 0
+			tBinary = "0"
 		else
 
-			_cIntPart_ = This.IntegerPartToBinaryForm()
+			tIntPart = this.IntegerPartToBinaryForm()
 
 			# When the integer part is 0, the helper short-circuits
 			# to "". Force a literal "0" so the rendered form keeps
 			# the leading zero (e.g. "0b-0.101" not "0b-.101").
-			if _cIntPart_ = "" or _cIntPart_ = "-"
-				_cIntPart_ += "0"
-			ok
+			if tIntPart = "" or tIntPart = "-"
+				tIntPart += "0"
+			end
 
-			_cBinary_ += _cIntPart_
+			tBinary += tIntPart
 
-			if This.ToStzNumber().HasFractionalPart()
-				_cBinary_  += DefaultFractionalSeparator() + This.FractionalPartToBinaryForm()
-			ok
+			if this.ToStzNumber().HasFractionalPart()
+				tBinary  += DefaultFractionalSeparator() + this.FractionalPartToBinaryForm()
+			end
 
 			# Re-apply the negative sign if it was dropped by the
 			# integer-part short-circuit (e.g. "-0.625" has integer
 			# part 0, which renders as plain "0").
-			if _nNum_ < 0 and NOT left(_cBinary_, 1) = "-"
-				_cBinary_ = "-" + _cBinary_
-			ok
-		ok
+			if nNum < 0 and not Left(tBinary, 1) = "-"
+				tBinary = "-" + tBinary
+			end
+		end
 
-		return BinaryNumberPrefix() + _cBinary_
-
+		return BinaryNumberPrefix() + tBinary
+	end
 	# Returns the binary digits of the integer part, with a minus sign for a negative number, and an empty text when that part is 0.
 	#
 	#   returns    a text of 0 and 1; "" when the integer part is 0
 	#   note       0.625 and -0.625 give "" here, while ToBinaryForm writes the 0 back
 	#   see        ToBinaryForm, FractionalPartToBinaryForm
-	def IntegerPartToBinaryForm()
-		_nVal_ = This.ToStzNumber().IntegerPartValue()
-		if _nVal_ = 0
+	def IntegerPartToBinaryForm
+		nVal = this.ToStzNumber().IntegerPartValue()
+		if nVal = 0
 			return ""
-		ok
+		end
 
-		_cPrefix_ = ""
-		if _nVal_ < 0
-			_cPrefix_ = "-"
-			_nVal_ = -_nVal_
-		ok
+		tPrefix = ""
+		if nVal < 0
+			tPrefix = "-"
+			nVal = -nVal
+		end
 
-		return _cPrefix_ + StzEngineNumberToBase(_nVal_, 2)
-
+		return tPrefix + StzEngineNumberToBase(nVal, 2)
+	end
 	# Returns the binary digits of the part after the decimal point, at most 19 of them.
 	#
 	#   returns    a text of 0 and 1; "0" for a whole number
 	#   note       the sign is not included, 0.625 and -0.625 both give 101
 	#   see        ToBinaryForm, IntegerPartToBinaryForm
-	def FractionalPartToBinaryForm()
+	def FractionalPartToBinaryForm
 
-		_n_ = This.ToStzNumber().FractionalPartValue()
+		xN = this.ToStzNumber().FractionalPartValue()
 
-		if _n_ < 0
-			_n_ = -_n_
-		ok
+		if xN < 0
+			xN = -xN
+		end
 
-		_aTemp_ = []
-		_cBinary_ = ""
+		vTemp = []
+		tBinary = ""
 
-		_nPrecision_ = 0
-		_bAgain_ = 1
+		nPrecision = 0
+		bAgain = true
 
-		while _bAgain_
+		while bAgain
 			
-			_nPrecision_++
-			if _nPrecision_ > 19
-				_bAgain_ = 0
+			nPrecision++
+			if nPrecision > 19
+				bAgain = false
 
 			else
-				_nDouble_ = _n_ * 2 // Check if This should to be done using stzNumber
+				nDouble = xN * 2 # Check if This should to be done using stzNumber
 	
-				_oTempNumber_ = new stzNumber(_nDouble_)
+				oTempNumber = new stzNumber(nDouble)
 	
-				if NOT _oTempNumber_.HasFractionalPart()
-					_bAgain_ = 0
-				ok
+				if not StzIsTrue(oTempNumber.HasFractionalPart())
+					bAgain = false
+				end
 	
-				_aTemp_ + _oTempNumber_.IntegerPart()
-				_n_ = _oTempNumber_.FractionalPartValue()
-			ok
+				vTemp + oTempNumber.IntegerPart()
+				xN = oTempNumber.FractionalPartValue()
+			end
 				
 		end
 
-		_nTempLen_ = len(_aTemp_)
-		for i = 1 to _nTempLen_
-			_cBinary_ += _aTemp_[i]
-		next
+		nTempLen = Len(vTemp)
+		for i = 1 to nTempLen
+			tBinary += vTemp[i]
+		end
 
-		return _cBinary_
-
-
+		return tBinary
+	end
+end
 	

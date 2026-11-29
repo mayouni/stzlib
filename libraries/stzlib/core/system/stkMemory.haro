@@ -115,8 +115,8 @@ class stkMemory
 	        [:id, oBuffer.Id()],
 	        [:size, oBuffer.Size()],
 	        [:capacity, oBuffer.Capacity()],
-	        [:hasWritePointer, oBuffer.HasWritePointer()],
-	        [:isValid, oBuffer.IsValid()]
+	        [:haswritepointer, oBuffer.HasWritePointer()],
+	        [:isvalid, oBuffer.IsValid()]
 	    ]
 	end
 
@@ -270,12 +270,12 @@ class stkMemory
 	    end
 
 	    return [
-	        [:totalBuffers, nLenBuf],
-	        [:totalPointers, nLenPtr],
-	        [:validPointers, nValid],
-	        [:readPointers, nRead],
-	        [:writePointers, nWrite],
-	        [:totalMemory, nMemory]
+	        [:totalbuffers, nLenBuf],
+	        [:totalpointers, nLenPtr],
+	        [:validpointers, nValid],
+	        [:readpointers, nRead],
+	        [:writepointers, nWrite],
+	        [:totalmemory, nMemory]
 	    ]
 	end
 

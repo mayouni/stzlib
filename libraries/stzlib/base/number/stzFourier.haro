@@ -32,12 +32,12 @@
 # spectrum computed here can be compared with one computed there with no fudge
 # factor -- which is exactly what the guard does.
 
-func StzFourierQ(paSequence)
-	return new stzFourier(paSequence)
-
-func StzFourier(paSequence)
-	return new stzFourier(paSequence)
-
+func StzFourierQ(pxSequence)
+	return new stzFourier(pxSequence)
+end
+func StzFourier(pxSequence)
+	return new stzFourier(pxSequence)
+end
 # Holds a sequence of samples and answers what frequencies it is made of: its spectrum, magnitudes, phases, dominant frequency and convolution.
 #
 # Build one with new stzFourier(aSamples), numbers or [ re, im ] pairs. Any length is transformed
@@ -57,8 +57,8 @@ func StzFourier(paSequence)
 #   see        stzPolynomial, stzComplex, stzSequence
 class stzFourier from stzObject
 
-	@aReal = []
-	@aImag = []
+	@vReal = []
+	@vImag = []
 
 	# Builds a sequence for frequency analysis from a list of numbers, or of [ re, im ] pairs for complex samples.
 	#
@@ -67,73 +67,73 @@ class stzFourier from stzObject
 	#   warning      anything but a list raises "give me a list of numbers (or of [re, im] pairs)",
 	#                and a sample of another kind raises an error naming its position
 	#   see          Transform, StzFourier
-	def init(paSequence)
-		if NOT isList(paSequence)
+	def init(pxSequence)
+		if not IsList(pxSequence)
 			StzRaise("stzFourier: give me a list of numbers (or of [re, im] pairs).")
-		ok
+		end
 
-		@aReal = []
-		@aImag = []
-		_nLen_ = len(paSequence)
-		for _i_ = 1 to _nLen_
-			_x_ = paSequence[_i_]
-			if isList(_x_)
+		@vReal = []
+		@vImag = []
+		nLen = Len(pxSequence)
+		for i = 1 to nLen
+			xX = pxSequence[i]
+			if IsList(xX)
 				# a [re, im] pair -- a complex sample
-				if len(_x_) != 2
+				if Len(xX) != 2
 					StzRaise("stzFourier: a complex sample must be [re, im].")
-				ok
-				@aReal + _x_[1]
-				@aImag + _x_[2]
-			but isNumber(_x_)
-				@aReal + _x_
-				@aImag + 0
+				end
+				@vReal + xX[1]
+				@vImag + xX[2]
+			elseif IsNumber(xX)
+				@vReal + xX
+				@vImag + 0
 			else
-				StzRaise("stzFourier: sample " + _i_ + " is neither a number nor [re, im].")
-			ok
-		next
-
+				StzRaise("stzFourier: sample " + i + " is neither a number nor [re, im].")
+			end
+		end
+	end
 	# Returns the real parts of the samples as a list of numbers.
 	#
 	#   returns    a list of numbers
 	#   note       the imaginary parts are not in it, ask Imaginary; Real is the same method
 	#   see        Real, Imaginary
-	def Content()
-		return @aReal
-
+	def Content
+		return @vReal
+	end
 		# Returns the real parts of the samples as a list of numbers.
 		#
 		#   returns    a list of numbers
 		#   see        Content, Imaginary
-		def Real()
-			return @aReal
-
+		def Real
+			return @vReal
+		end
 	# Returns the imaginary parts of the samples as a list of numbers, 0 for plain numbers.
 	#
 	#   returns    a list of numbers
 	#   see        Real
-	def Imaginary()
-		return @aImag
-
+	def Imaginary
+		return @vImag
+	end
 	# Returns how many samples the sequence has.
 	#
 	#   returns    a number
 	#   see        IsRadix2Length
-	def Count()
-		return len(@aReal)
-
+	def Count
+		return Len(@vReal)
+	end
 	# TRUE if the number of samples is a power of two, the case that takes the plain radix-2 path.
 	#
 	#   returns    TRUE or FALSE; FALSE for an empty sequence
 	#   note       informational only: any length is transformed exactly, never padded
 	#   see        Count
 	#@ aka  TRUE when the length is a power of two, i.e. when the plain radix-2 path applies. Informational only -- Transform() works either way.
-	def IsRadix2Length()
-		_n_ = len(@aReal)
-		if _n_ = 0
-			return 0
-		ok
-		return (_n_ & (_n_ - 1)) = 0
-
+	def IsRadix2Length
+		nN = Len(@vReal)
+		if nN = 0
+			return false
+		end
+		return (nN & (nN - 1)) = 0
+	end
 	# Returns the spectrum of the sequence: one [ re, im ] pair per frequency bin, unscaled, with the NumPy sign convention.
 	#
 	#   returns    a list of [ re, im ] pairs; [ ] for an empty sequence
@@ -142,15 +142,15 @@ class stzFourier from stzObject
 	#   see        InverseTransform, Magnitudes
 	# ---- the transform ---------------------------------------------------
 	#@ aka  The spectrum, as a list of [re, im] pairs, one per frequency bin.
-	def Transform()
-		return This._Fft(0)
-
-		def Spectrum()
-			return This.Transform()
-
-		def DFT()
-			return This.Transform()
-
+	def Transform
+		return this._Fft(false)
+	end
+		def Spectrum
+			return this.Transform()
+		end
+		def DFT
+			return this.Transform()
+		end
 	# Treats the sequence as a spectrum and returns the signal it comes from, as [ re, im ] pairs scaled by 1/n.
 	#
 	#   returns    a list of [ re, im ] pairs; [ ] for an empty sequence
@@ -159,93 +159,93 @@ class stzFourier from stzObject
 	#              imaginary parts; InverseDFT is the same method
 	#   see        Transform
 	#@ aka  Back to the time domain. InverseTransform(Transform()) is the identity.
-	def InverseTransform()
-		return This._Fft(1)
-
-		def InverseDFT()
-			return This.InverseTransform()
-
+	def InverseTransform
+		return this._Fft(true)
+	end
+		def InverseDFT
+			return this.InverseTransform()
+		end
 	def _Fft(bInverse)
-		if len(@aReal) = 0
+		if Len(@vReal) = 0
 			return []
-		ok
-		_aFlat_ = StzEngineFft(@aReal, @aImag, bInverse)
-		if NOT isList(_aFlat_) or len(_aFlat_) != 2 * len(@aReal)
+		end
+		xFlat = StzEngineFft(@vReal, @vImag, bInverse)
+		if not IsList(xFlat) or Len(xFlat) != 2 * Len(@vReal)
 			StzRaise("stzFourier: the transform failed on this input.")
-		ok
-		_aOut_ = []
-		_n_ = len(@aReal)
-		for _i_ = 1 to _n_
-			_aOut_ + [ _aFlat_[(_i_ - 1) * 2 + 1], _aFlat_[(_i_ - 1) * 2 + 2] ]
-		next
-		return _aOut_
-
+		end
+		vOut = []
+		nN = Len(@vReal)
+		for i = 1 to nN
+			vOut + [ xFlat[(i - 1) * 2 + 1], xFlat[(i - 1) * 2 + 2] ]
+		end
+		return vOut
+	end
 	# Returns the size of each frequency bin, how much of that frequency is present, ignoring phase.
 	#
 	#   returns    a list of numbers, one per bin
 	#   see        Phases, PowerSpectrum
 	# ---- reading a spectrum ----------------------------------------------
 	#@ aka  EACH OF THESE IS ONE ENGINE CALL, not a transform this class then walks. The readings are what callers actually want -- raw complex bins are rarely the answer -- so they belong to the engine and every language over it, not to a loop written once per binding.
-	def Magnitudes()
-		return This._Read("mag")
-
+	def Magnitudes
+		return this._Read("mag")
+	end
 	# Returns the phase angle of each frequency bin, in radians.
 	#
 	#   returns    a list of numbers, one per bin
 	#   see        Magnitudes
 	#@ aka  The phase angle of each bin, in radians.
-	def Phases()
-		return This._Read("phase")
-
+	def Phases
+		return this._Read("phase")
+	end
 	# Returns the energy of each frequency bin, the square of its size.
 	#
 	#   returns    a list of numbers, one per bin
 	#   see        Magnitudes
 	#@ aka  |X_k|^2 -- energy per bin, the quantity Parseval's theorem is about.
-	def PowerSpectrum()
-		return This._Read("power")
-
+	def PowerSpectrum
+		return this._Read("power")
+	end
 	# Returns the bin, counted from 1, that carries the most energy; bin 1, the mean, and the mirrored second half are left out.
 	#
 	#   returns    a number from 2; 0 for a sequence of fewer than 2 samples
 	#   note       a pure sine of 3 cycles over 16 samples answers 4, because bin 1 is the mean
 	#   see        DominantFrequency, PowerSpectrum
 	#@ aka  The bin carrying the most energy, 1-based for Ring.
-	def DominantBin()
-		if len(@aReal) < 2
+	def DominantBin
+		if Len(@vReal) < 2
 			return 0
-		ok
-		return StzEngineFftDominantBin(@aReal, @aImag) + 1
-
+		end
+		return StzEngineFftDominantBin(@vReal, @vImag) + 1
+	end
 	# Returns the dominant frequency in cycles per sample interval, the dominant bin minus 1 over the number of samples.
 	#
 	#   returns    a number; 0 for fewer than 2 samples
 	#   note       multiply by the sampling rate to get hertz; 3 cycles in 16 samples gives 0.1875
 	#   see        DominantBin
 	#@ aka  The dominant frequency in cycles per sample-interval; multiply by a sample rate to get Hz.
-	def DominantFrequency()
-		_nB_ = This.DominantBin()
-		if _nB_ = 0
+	def DominantFrequency
+		nB = this.DominantBin()
+		if nB = 0
 			return 0
-		ok
-		return (_nB_ - 1) / len(@aReal)
-
-	def _Read(cWhich)
-		if len(@aReal) = 0
+		end
+		return (nB - 1) / Len(@vReal)
+	end
+	def _Read(pxWhich)
+		if Len(@vReal) = 0
 			return []
-		ok
-		if cWhich = "mag"
-			_aR_ = StzEngineFftMagnitudes(@aReal, @aImag)
-		but cWhich = "phase"
-			_aR_ = StzEngineFftPhases(@aReal, @aImag)
+		end
+		if pxWhich = "mag"
+			xR = StzEngineFftMagnitudes(@vReal, @vImag)
+		elseif pxWhich = "phase"
+			xR = StzEngineFftPhases(@vReal, @vImag)
 		else
-			_aR_ = StzEngineFftPower(@aReal, @aImag)
-		ok
-		if NOT isList(_aR_)
+			xR = StzEngineFftPower(@vReal, @vImag)
+		end
+		if not IsList(xR)
 			StzRaise("stzFourier: the transform failed on this input.")
-		ok
-		return _aR_
-
+		end
+		return xR
+	end
 	# Returns the linear convolution of the real parts with another list of numbers, which is also the product of two polynomials' coefficients.
 	#
 	#   paOther    the other list of numbers, not empty
@@ -256,15 +256,17 @@ class stzFourier from stzObject
 	#   see        Transform
 	# ---- convolution -----------------------------------------------------
 	#@ aka  The LINEAR convolution of this sequence with another, computed through the transform: O(n log n) rather than the O(n*m) of the direct double loop.
-	def ConvolvedWith(paOther)
-		if NOT isList(paOther) or len(paOther) = 0
+	def ConvolvedWith(pxOther)
+		if not IsList(pxOther) or Len(pxOther) = 0
 			StzRaise("ConvolvedWith: give me a non-empty list of numbers.")
-		ok
-		_aR_ = StzEngineConvolveReal(@aReal, paOther)
-		if NOT isList(_aR_)
+		end
+		xR = StzEngineConvolveReal(@vReal, pxOther)
+		if not IsList(xR)
 			StzRaise("ConvolvedWith: the convolution failed on this input.")
-		ok
-		return _aR_
-
-		def ConvolvedWithQ(paOther)
-			return new stzFourier(This.ConvolvedWith(paOther))
+		end
+		return xR
+	end
+		def ConvolvedWithQ(pxOther)
+			return new stzFourier(this.ConvolvedWith(pxOther))
+		end
+end

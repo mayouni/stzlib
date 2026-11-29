@@ -58,98 +58,98 @@ All: Download from https://www.python.org/downloads/
 $vStzSystemCommands = [
 
 	# SYSTEM INFO
-	[:SystemInfo, [
+	[:systeminfo, [
 		[:windows, ["cmd.exe", ["/c", "systeminfo"]]],
 		[:unix, ["sh", ["-c", "uname -a && lscpu && free -h"]]],
 		[:description, "Display system information (OS version, architecture, kernel)"],
-		[:ReturnType, "string"
+		[:returntype, "string"
 	]]],
 
 	# FILE OPERATIONS
-	[:ListFiles, [
+	[:listfiles, [
 		[:windows, ["cmd.exe", ["/c", "dir", "/B"]]],
 		[:unix, ["ls", ["-1"]]],
 		[:description, "List files in current directory (names only)"],
-		[:ReturnType, "list"
+		[:returntype, "list"
 	]]],
 
-	[:ListFilesXT, [
+	[:listfilesxt, [
 		[:windows, ["cmd.exe", ["/c", "dir"]]],
 		[:unix, ["ls", ["-la"]]],
 		[:description, "List files with details (size, date, permissions)"],
-		[:ReturnType, "string"
+		[:returntype, "string"
 	]]],
 
-	[:CopyFile, [
+	[:copyfile, [
 		[:windows, ["cmd.exe", ["/c", "copy", "{source}", "{dest}"]]],
 		[:unix, ["cp", ["{source}", "{dest}"]]],
 		[:description, "Copy file from source to destination"],
 		[:params, [:source, :dest]],
-		[:ReturnType, "string"
+		[:returntype, "string"
 	]]],
 
-	[:MoveFile, [
+	[:movefile, [
 		[:windows, ["cmd.exe", ["/c", "move", "{source}", "{dest}"]]],
 		[:unix, ["mv", ["{source}", "{dest}"]]],
 		[:description, "Move/rename file"],
 		[:params, [:source, :dest]],
-		[:ReturnType, "string"
+		[:returntype, "string"
 	]]],
 
-	[:DeleteFile, [
+	[:deletefile, [
 		[:windows, ["cmd.exe", ["/c", "del", "{file}"]]],
 		[:unix, ["rm", ["{file}"]]],
 		[:description, "Delete a file"],
 		[:params, [:file]],
-		[:ReturnType, "string"
+		[:returntype, "string"
 	]]],
 
-	[:FindFiles, [
+	[:findfiles, [
 		[:windows, ["cmd.exe", ["/c", "dir", "/S", "/B", "{pattern}"]]],
 		[:unix, ["find", [".", "-name", "{pattern}"]]],
 		[:description, "Search for files matching pattern"],
 		[:params, [:pattern]],
-		[:ReturnType, "list"
+		[:returntype, "list"
 	]]],
 
-	[:CountLines, [
+	[:countlines, [
 		[:windows, ["cmd.exe", ["/c", "find", "/C", "/V", '""', "{file}"]]],
 		[:unix, ["wc", ["-l", "{file}"]]],
 		[:description, "Count lines in file"],
 		[:params, [:file]],
-		[:ReturnType, "number"
+		[:returntype, "number"
 	]]],
 
-	[:WordCount, [
+	[:wordcount, [
 		[:windows, ["powershell", ["-Command", "(Get-Content", "{file}", "|", "Measure-Object", "-Word).Words"]]],
 		[:unix, ["wc", ["-w", "{file}"]]],
 		[:description, "Count words in file"],
 		[:params, [:file]],
-		[:ReturnType, "number"
+		[:returntype, "number"
 	]]],
 
 	# DIRECTORY OPERATIONS
-	[:MakeDir, [
+	[:makedir, [
 		[:windows, ["cmd.exe", ["/c", "mkdir", "{path}"]]],
 		[:unix, ["mkdir", ["-p", "{path}"]]],
 		[:description, "Create directory (and parents if needed)"],
 		[:params, [:path]],
-		[:ReturnType, "string"
+		[:returntype, "string"
 	]]],
 
-	[:RemoveDir, [
+	[:removedir, [
 		[:windows, ["cmd.exe", ["/c", "rmdir", "/S", "/Q", "{path}"]]],
 		[:unix, ["rm", ["-rf", "{path}"]]],
 		[:description, "Remove directory and contents"],
 		[:params, [:path]],
-		[:ReturnType, "string"
+		[:returntype, "string"
 	]]],
 
-	[:CurrentDir, [
+	[:currentdir, [
 		[:windows, ["cmd.exe", ["/c", "cd"]]],
 		[:unix, ["pwd", []]],
 		[:description, "Get current working directory"],
-		[:ReturnType, "string"
+		[:returntype, "string"
 	]]]
 ]
 
@@ -202,8 +202,8 @@ func Sys(tCommand)
 	end
 	
 	# Add return type suffix
-	if HasKey(xCmd, :ReturnType)
-		tResult += " @RETURN:" + xCmd[:ReturnType]
+	if HasKey(xCmd, :returntype)
+		tResult += " @RETURN:" + xCmd[:returntype]
 	end
 	
 	return tResult

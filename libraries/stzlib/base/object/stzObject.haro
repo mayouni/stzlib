@@ -75,20 +75,20 @@
 
 	- we can define its job in the program by defining its type using cObjectJob
 
-	=> cObjectJob  = :Worker	Performs a task and returs a result
-	=> 		 :Observer	Observes the execution of other objects
-	=> 		 :Presenter	Presents outputs to the user depending on its platform
-	=> 		 :Reader	Reads data and provides it to other objects in native form
-	=> 		 :Connector	Connects to data sources and return a connexion object
-	=> 		 :Transformer	Transforms between data structures and text formats
-	=> 		 :Writer	Writes data in a physical medium (string, text file, image...)
-	=> 		 :Organiser	Defines an organization schema of objects (in term of layers and services)
-	=> 		 :Calculator	Performs various calculations
-	=> 		 :Translator	Translates texts between languages
-	=> 		 :Parser	Parses a string
-	=>		 :Painter	...
-	=>		 :Charter	...
-	=>		 :Timer		...
+	=> cObjectJob  = :worker	Performs a task and returs a result
+	=> 		 :observer	Observes the execution of other objects
+	=> 		 :presenter	Presents outputs to the user depending on its platform
+	=> 		 :reader	Reads data and provides it to other objects in native form
+	=> 		 :connector	Connects to data sources and return a connexion object
+	=> 		 :transformer	Transforms between data structures and text formats
+	=> 		 :writer	Writes data in a physical medium (string, text file, image...)
+	=> 		 :organiser	Defines an organization schema of objects (in term of layers and services)
+	=> 		 :calculator	Performs various calculations
+	=> 		 :translator	Translates texts between languages
+	=> 		 :parser	Parses a string
+	=>		 :painter	...
+	=>		 :charter	...
+	=>		 :timer		...
 	=>		 ...
 
 
@@ -538,10 +538,10 @@ end
 		return StzNamedObjectFrom(pxObjName)
 	end
 func StzObjectMethods
-	return Stz(:Object, :Methods)
+	return Stz(:object, :methods)
 end
 func StzObjectAttributes
-	return Stz(:Object, :Attributes)
+	return Stz(:object, :attributes)
 end
 func StzObjectClassName
 	return "stzobject"
@@ -2228,7 +2228,7 @@ class stzObject
 	def DoIntent(pxIntent)
 		tPlan = this.PlanForIntent(pxIntent)
 		xLint = StzNaturalLint(tPlan)
-		if not xLint[:understood]
+		if not StzIsTrue(xLint[:understood])
 			tMsg = "The intent was not fully understood:"
 			xU = xLint[:unresolved]
 			nU = Len(xU)
@@ -2542,7 +2542,7 @@ class stzObject
 	#   returns    the text object
 	#   see        RingType, StzType
 	def Type
-		return :Object
+		return :object
 	end
 		# Returns what Ring calls the object's data kind, in lower case.
 		#
@@ -2550,7 +2550,7 @@ class stzObject
 		#   see        Type, StzType
 		#@ aka  NOTE: Unlike Ring, Softanza returns the type in lowercase
 		def RingType
-			return :Object
+			return :object
 		end
 	def TypeXT
 		return [ this.Content(), this.Type() ]
@@ -2561,7 +2561,7 @@ class stzObject
 	#              stzString
 	#   see        Type, ClassName, IsStzType
 	def StzType
-		return :stzObject
+		return :stzobject
 	end
 		#WARNING: The same function should exist inside each Softanza class
 		#--> if we call it on a stzOject we get :stzobject, but if wa call
@@ -2569,14 +2569,14 @@ class stzObject
 		#    we get, not :stzobject as a result, but :stzstring and stzlist!
 
 	def StzTypeXT
-		return [ :stzObject, this.Content() ]
+		return [ :stzobject, this.Content() ]
 	end
 	# TRUE if the object is a stzNumber, judged by its Softanza class name.
 	#
 	#   returns    TRUE or FALSE
 	#   see        StzType, IsNotStzNumber, IsNotAStzNumber
 	def IsStzNumber
-		if this.StzType() = :stzNumber
+		if this.StzType() = :stznumber
 			return true
 		else
 			return false
@@ -2610,7 +2610,7 @@ class stzObject
 		#>
 	def IsStzString
 
-		if this.StzType() = :stzString
+		if this.StzType() = :stzstring
 			return true
 		else
 			return false
@@ -2643,7 +2643,7 @@ class stzObject
 	#   see        StzType, IsNotStzList, IsNotAStzList
 		#>
 	def IsStzList
-		if this.StzType() = :stzList
+		if this.StzType() = :stzlist
 			return true
 		else
 			return false
@@ -2770,11 +2770,11 @@ class stzObject
 
 		/* EXAMPLE
 
-		? Q("2").IsOneOfTheseTypes([ :Number, :String, :List ])
+		? Q("2").IsOneOfTheseTypes([ :number, :string, :list ])
 		#--> TRUE
 
 		# can also be written use :Or = ...
-		? Q("2").IsOneOfTheseTypes([ :Number, :Or = :String, :Or = :List ])
+		? Q("2").IsOneOfTheseTypes([ :number, :or = :string, :or = :list ])
 		#--> TRUE
 		*/
 
@@ -2903,7 +2903,7 @@ class stzObject
 	#   see        IsTrueObject, IsNullObject
 	#@ aka  ==
 	def IsFalseObject
-		if this.StzType() = :stzFalseObject
+		if this.StzType() = :stzfalseobject
 			return true
 		else
 			return false
@@ -2921,7 +2921,7 @@ class stzObject
 	#              bare stzObject and the false object answer FALSE
 	#   see        IsFalseObject, IsNullObject
 	def IsTrueObject
-		if this.StzType() = :stzTrueObject
+		if this.StzType() = :stztrueobject
 			return true
 		else
 			return false
@@ -2933,7 +2933,7 @@ class stzObject
 	#   note       ANullObject().IsNullObject() answers TRUE
 	#   see        IsFalseObject, IsTrueObject
 	def IsNullObject
-		if this.StzType() = :stzNullObject
+		if this.StzType() = :stznullobject
 			return true
 		else
 			return false
@@ -2944,7 +2944,7 @@ class stzObject
 	def IsAXT(pxStr)
 
 		/* EAMPLE
-		? Q("ring").IsAXT([ :Lowercase, :Latin, :String ])
+		? Q("ring").IsAXT([ :lowercase, :latin, :string ])
 		*/
 
 		if StzIsTrue(CheckingParams())
@@ -2974,7 +2974,7 @@ class stzObject
 		# numbers was silently inverted (pre-existing, exposed by the Q3
 		# disjunction tests)
 		xIsaxt = this.Content()
-		if this.StzType() = :stzNumber
+		if this.StzType() = :stznumber
 			xIsaxt = this.NumericValue()
 		end
 
@@ -3086,10 +3086,10 @@ class stzObject
 	def IsA(pxType)
 		/* Example
 
-		? Q([ :name = "mio", :age = 12 ]).IsA(:HashList)
+		? Q([ :name = "mio", :age = 12 ]).IsA(:hashlist)
 		--> 1
 
-		? Q("ring").IsA([ :Lowercase, :Latin, :String ])
+		? Q("ring").IsA([ :lowercase, :latin, :string ])
 
 		*/
 
@@ -3292,7 +3292,7 @@ class stzObject
 
 		/* Example
 
-		? Q([ 10, 20, 30 ]).Are(:Numbers)
+		? Q([ 10, 20, 30 ]).Are(:numbers)
 
 		--> 1
 		*/
@@ -3769,7 +3769,7 @@ class stzObject
 	#   note       Q([ 1, 2, 3 ]).Only(3).ItemNB() answers TRUE and .Only(2) answers FALSE
 	#   see        Exactly, AtLeast, HasN
 	def Only(xValue)
-		this._NNLSetExpect(xValue, :Exactly, 0)
+		this._NNLSetExpect(xValue, :exactly, 0)
 		return this
 	end
 		def OnlyQ(xValue)
@@ -4120,7 +4120,7 @@ class stzObject
 			end
 		end
 
-		this._NNLSetExpect(xN, :Exactly, 0)
+		this._NNLSetExpect(xN, :exactly, 0)
 		return this
 	end
 
@@ -4627,11 +4627,11 @@ class stzObject
 	def Repeat(xN)
 
 		if IsList(xN) and Len(xN) = 2 and
-		   IsNumber(xN[1]) and IsString(xN[2]) and xN[2] = :Times
+		   IsNumber(xN[1]) and IsString(xN[2]) and xN[2] = :times
 			xN = xN[1]
 		end
 
-		return this.RepeatXT(:InList, xN)
+		return this.RepeatXT(:inlist, xN)
 	end
 		#< @FunctionFluentForm
 
@@ -4757,10 +4757,10 @@ class stzObject
 	def RepeatXT(pxIn, pxSize)
 		/* EXAMPLE
 		o1 = new stzNumber(5)
-		o1.RepeatXT( :InA = :List, :OfSize = 2 )
+		o1.RepeatXT( :ina = :list, :ofsize = 2 )
 		#--> [ 5, 5 ]
 
-		o1.RepeatXT( [ 3, :Times ], :InAList )
+		o1.RepeatXT( [ 3, :times ], :inalist )
 
 		*/
 
@@ -4768,23 +4768,23 @@ class stzObject
 
 		# ~> Case: RepeatXT([ 3, :Times ], :InAList )
 		if IsList(pxIn) and Len(pxIn) = 2 and
-		   IsNumber(pxIn[1]) and IsString(pxIn[2]) and pxIn[2] = :Times
+		   IsNumber(pxIn[1]) and IsString(pxIn[2]) and pxIn[2] = :times
 
 			pxSize = pxIn[1]
 
 			if StzIsTrue(this.IsAString())
 
-				pxIn = :String
+				pxIn = :string
 				
 			else
-				pxIn = :List
+				pxIn = :list
 			end
 		end
 
 		# ~> Case : RepeatXT( :NTimes = 3, :InAList )
 
 		if IsList(pxIn) and Len(pxIn) = 2 and
-		   IsString(pxIn[1]) and pxIn[1] = :NTimes and IsNumber(pxIn[2])
+		   IsString(pxIn[1]) and pxIn[1] = :ntimes and IsNumber(pxIn[2])
 
 			nSizeTemp = pxSize
 			pxSize = pxIn[2]
@@ -4802,17 +4802,17 @@ class stzObject
 
 		if not ( IsString(pxIn) and
 				Q(pxIn).IsOneOfTheseCS([
-					:String, :List, :Pair, :ListOfNumbers, :ListOfStrings,
-					:ListOfLists, :ListOfPairs, :Grid, :Table, :StzTable,
+					:string, :list, :pair, :listofnumbers, :listofstrings,
+					:listoflists, :listofpairs, :grid, :table, :stztable,
 
-					:AString, :AList, :APair, :AListOfNumbers, :AListOfStrings,
-					:AListOfLists, :AListOfPairs, :AGrid, :ATable, :AStzTable,
+					:astring, :alist, :apair, :alistofnumbers, :alistofstrings,
+					:alistoflists, :alistofpairs, :agrid, :atable, :astztable,
 
-					:InString, :InList, :InPair, :InListOfNumbers, :InListOfStrings,
-					:InListOfLists, :InListOfPairs, :InGrid, :InTable, :InStzTable,
+					:instring, :inlist, :inpair, :inlistofnumbers, :inlistofstrings,
+					:inlistoflists, :inlistofpairs, :ingrid, :intable, :instztable,
 
-					:InAString, :InAList, :InAPair, :InAListOfNumbers, :InAListOfStrings,
-					:InAListOfLists, :InAListOfPairs, :InAGrid, :InATable, :InAStzTable
+					:inastring, :inalist, :inapair, :inalistofnumbers, :inalistofstrings,
+					:inalistoflists, :inalistofpairs, :inagrid, :inatable, :inastztable
 
 				], 0) )
 
@@ -4838,7 +4838,7 @@ class stzObject
 		# holding "5" keeps the STRING "5" (the :ListOfNumbers /
 		# :ListOfStrings kinds do the explicit coercion below).
 		xValue = ""
-		if this.StzType() = :stzNumber
+		if this.StzType() = :stznumber
 			if StzIsTrue(this.IsInteger())
 				xValue = this.NumericValue()
 			else
@@ -4848,7 +4848,7 @@ class stzObject
 			xValue = this.Content()
 		end
 
-		if StzFindFirst(pxIn, [ :List, :InList, :AList, :InAList ]) > 0
+		if StzFindFirst(pxIn, [ :list, :inlist, :alist, :inalist ]) > 0
 	
 			xResult = []
 			for i = 1 to pxSize
@@ -4856,7 +4856,7 @@ class stzObject
 			end
 			return xResult
 
-		elseif StzFindFirst(pxIn, [ :Pair, :InPair, :APair, :InAPair ]) > 0
+		elseif StzFindFirst(pxIn, [ :pair, :inpair, :apair, :inapair ]) > 0
 
 			xResult = []
 			for i = 1 to 2
@@ -4864,8 +4864,8 @@ class stzObject
 			end
 			return xResult
 
-		elseif StzFindFirst(pxIn, [ :ListOfNumbers, :InListOfNumbers,
-				:AListOfNumbers, :InAListOfNumbers ]) > 0
+		elseif StzFindFirst(pxIn, [ :listofnumbers, :inlistofnumbers,
+				:alistofnumbers, :inalistofnumbers ]) > 0
 
 			xResult = []
 			for i = 1 to pxSize
@@ -4873,8 +4873,8 @@ class stzObject
 			end
 			return xResult
 
-		elseif StzFindFirst(pxIn, [ :ListOfStrings, :InListOfStrings,
-				:AListOfStrings, :InAListOfStrings ]) > 0
+		elseif StzFindFirst(pxIn, [ :listofstrings, :inlistofstrings,
+				:alistofstrings, :inalistofstrings ]) > 0
 
 			xResult = []
 			for i = 1 to pxSize
@@ -4882,8 +4882,8 @@ class stzObject
 			end
 			return xResult
 
-		elseif StzFindFirst(pxIn, [ :ListOfLists, :InListOfLists,
-				:AListOfLists, :InAListOfLists ]) > 0
+		elseif StzFindFirst(pxIn, [ :listoflists, :inlistoflists,
+				:alistoflists, :inalistoflists ]) > 0
 	
 			xResult = []
 			for i = 1 to pxSize
@@ -4891,8 +4891,8 @@ class stzObject
 			end
 			return xResult
 
-		elseif StzFindFirst(pxIn, [ :ListOfPairs, :InListOfPairs,
-				:AListOfPairs, :InAListOfNPairs ]) > 0
+		elseif StzFindFirst(pxIn, [ :listofpairs, :inlistofpairs,
+				:alistofpairs, :inalistofnpairs ]) > 0
 	
 			xResult = []
 			for i = 1 to pxSize
@@ -4900,7 +4900,7 @@ class stzObject
 			end
 			return xResult
 
-		elseif StzFindFirst(pxIn, [ :String, :InString, :AString, :InAString ]) > 0
+		elseif StzFindFirst(pxIn, [ :string, :instring, :astring, :inastring ]) > 0
 
 			tResult = ""
 			for i = 1 to pxSize
@@ -4908,20 +4908,20 @@ class stzObject
 			end
 			return tResult
 
-		elseif StzFindFirst(pxIn, [ :Grid, :InGrid, :AGrid, :InAGrid ]) > 0
+		elseif StzFindFirst(pxIn, [ :grid, :ingrid, :agrid, :inagrid ]) > 0
 
 			xResult = StzGridQ([ pxSize[1], pxSize[2] ])
-					.ReplaceAllQ([:With, xValue])
+					.ReplaceAllQ([:with, xValue])
 					.Content()
 
 			return xResult
 
-		elseif StzFindFirst(pxIn, [ :Table, :InTable, :ATable, :InATable ]) > 0
+		elseif StzFindFirst(pxIn, [ :table, :intable, :atable, :inatable ]) > 0
 
 			xResult = StzTableQ([ pxSize[1], pxSize[2] ]).FillQ(xValue).Content()
 			return xResult
 
-		elseif StzFindFirst(pxIn, [ :StzTable, :InStzTable, :InAStzTable ]) > 0
+		elseif StzFindFirst(pxIn, [ :stztable, :instztable, :inastztable ]) > 0
 
 			oResult = StzTableQ([ pxSize[1], pxSize[2] ]).FillQ(xValue)
 			return oResult
@@ -4934,7 +4934,7 @@ class stzObject
 		#< @FunctionFluentForm
 
 		def RepeatXTQ(pxIn, pxSize)
-			if IsString(pxIn) and pxIn = :String
+			if IsString(pxIn) and pxIn = :string
 				return new stzString( this.RepeatXT(pxIn, pxSize) )
 
 			else
@@ -4958,7 +4958,7 @@ class stzObject
 	#   note       Q([ 1 ]).RepeatInPair() answers [ [ 1 ], [ 1 ] ]
 	#   see        Repeat, Repeat3Times
 	def RepeatInPair
-		return this.RepeatXT([:InA, :List], [:OfSize, 2])
+		return this.RepeatXT([:ina, :list], [:ofsize, 2])
 	end
 		#< @FunctionFluentForm
 
@@ -5335,7 +5335,7 @@ class stzObject
 	def FindFirstNOccurrencesSTCS(xN, pxStrOrItem, pxStartingAt, pxCaseSensitive)
 
 		if IsList(pxStrOrItem) and
-		   IsOneOfTheseNamedParamsList(pxStrOrItem, [ :Of, :OfSubString, :OfItem ])
+		   IsOneOfTheseNamedParamsList(pxStrOrItem, [ :of, :ofsubstring, :ofitem ])
 
 			pxStrOrItem = pxStrOrItem[2]
 		end
@@ -5344,12 +5344,12 @@ class stzObject
 			pxStartingAt = pxStartingAt[2]
 		end
 
-		viPos = this.SectionQ(pxStartingAt, :Last)
+		viPos = this.SectionQ(pxStartingAt, :last)
 				.FindAllCS(pxStrOrItem, pxCaseSensitive)
 
 		viResult = []
 		if Len(viPos) > 0
-			viResult = Q(viPos).FirstNItemsQRT(xN, :stzListOfNumbers).AddedToEach(pxStartingAt-1)
+			viResult = Q(viPos).FirstNItemsQRT(xN, :stzlistofnumbers).AddedToEach(pxStartingAt-1)
 		end
 
 		return viResult
@@ -5443,7 +5443,7 @@ class stzObject
 
 	def FindLastNOccurrencesCS(xN, pxStrOrItem, pxCaseSensitive)
 
-		viResult = this.FindLastNOccurrencesSTCS(xN, pxStrOrItem, [:StartingAT, 1], pxCaseSensitive)
+		viResult = this.FindLastNOccurrencesSTCS(xN, pxStrOrItem, [:startingat, 1], pxCaseSensitive)
 		return viResult
 	end
 		#< @FunctionAlternativeForms
@@ -5544,7 +5544,7 @@ class stzObject
 	def FindLastNOccurrencesSTCS(xN, pxStrOrItem, pxStartingAt, pxCaseSensitive)
 		if StzIsTrue(CheckingParams())
 			if IsList(pxStrOrItem) and
-			   IsOneOfTheseNamedParamsList(pxStrOrItem, [ :Of, :OfSubString ])
+			   IsOneOfTheseNamedParamsList(pxStrOrItem, [ :of, :ofsubstring ])
 	
 				pxStrOrItem = pxStrOrItem[2]
 			end
@@ -5554,10 +5554,10 @@ class stzObject
 			end
 		end
 
-		viPos = this.SectionQ(pxStartingAt, :Last)
+		viPos = this.SectionQ(pxStartingAt, :last)
 				.FindAllCS(pxStrOrItem, pxCaseSensitive)
 
-		viResult = Q(viPos).LastNItemsQRT(xN, :stzListOfNumbers).AddedToEach(pxStartingAt-1)
+		viResult = Q(viPos).LastNItemsQRT(xN, :stzlistofnumbers).AddedToEach(pxStartingAt-1)
 
 		return viResult
 	end
@@ -5908,35 +5908,35 @@ class stzObject
 		bOfType1 = false
 		bOfType2 = false
 
-		if pxType1 = :String or pxType1 = :AString
+		if pxType1 = :string or pxType1 = :astring
 			bOfType1 = this.IsStzString()
 
-		elseif pxType1 = :Char or pxType1 = :AChar
+		elseif pxType1 = :char or pxType1 = :achar
 			bOfType1 = this.IsStzChar()
 
-		elseif pxType1 = :Number or pxType1 = :ANumber
+		elseif pxType1 = :number or pxType1 = :anumber
 			bOfType1 = this.IsStzNumber()
 
-		elseif pxType1 = :List or pxType1 = :AList
+		elseif pxType1 = :list or pxType1 = :alist
 			bOfType1 = this.IsStzList()
 
-		elseif pxType1 = :Object or pxType1 = :AnObject
+		elseif pxType1 = :object or pxType1 = :anobject
 			bOfType1 = this.IsStzObject()
 		end
 
-		if pxType2 = :String or pxType2 = :AString
+		if pxType2 = :string or pxType2 = :astring
 			bOfType2 = this.IsStzString()
 
-		elseif pxType2 = :Char or pxType2 = :AChar
+		elseif pxType2 = :char or pxType2 = :achar
 			bOfType2 = this.IsStzChar()
 
-		elseif pxType2 = :Number or pxType2 = :ANumber
+		elseif pxType2 = :number or pxType2 = :anumber
 			bOfType2 = this.IsStzNumber()
 
-		elseif pxType2 = :List or pxType2 = :AList
+		elseif pxType2 = :list or pxType2 = :alist
 			bOfType2 = this.IsStzList()
 
-		elseif pxType2 = :Object or pxType2 = :AnObject
+		elseif pxType2 = :object or pxType2 = :anobject
 			bOfType2 = this.IsStzObject()
 		end
 
@@ -6011,12 +6011,12 @@ class stzObject
 
 		o1 = new stzString("ONE")
 
-		? o1.Occurs( :Before = "TWO", :In = "***ONE***TWO***")	#--> TRUE
-		? o1.Occurs( :After = "TWO", :In = "***ONE***TWO***")	#--> FALSE
+		? o1.Occurs( :before = "TWO", :in = "***ONE***TWO***")	#--> TRUE
+		? o1.Occurs( :after = "TWO", :in = "***ONE***TWO***")	#--> FALSE
 
-		? o1.Occurs( :Before = "two", :In = [ "***", "ONE", "***", "TWO", "***" ])
+		? o1.Occurs( :before = "two", :in = [ "***", "ONE", "***", "TWO", "***" ])
 		#--> TRUE
-		? o1.Occurs( :After = "TWO", :In = [ "***", "ONE", "***", "TWO", "***" ])
+		? o1.Occurs( :after = "TWO", :in = [ "***", "ONE", "***", "TWO", "***" ])
 		#--> FALSE
 
 		*/
@@ -6072,10 +6072,10 @@ class stzObject
 
 		bResult = false
 
-		if tTemp = :After
+		if tTemp = :after
 			bResult = nThis > nOther
 
-		elseif tTemp = :Before
+		elseif tTemp = :before
 			bResult = nThis < nOther
 		end
 
@@ -6137,7 +6137,7 @@ class stzObject
 	#-----------------------------------------------#
 
 	def OccursBeforeCS( pxSubStr, pxIn, pxCaseSensitive )
-		return this.OccursCS( [:Before, pxSubStr], pxIn, pxCaseSensitive)
+		return this.OccursCS( [:before, pxSubStr], pxIn, pxCaseSensitive)
 	end
 	# TRUE if the content first appears before another value inside a text or a list.
 	#
@@ -6157,7 +6157,7 @@ class stzObject
 	#----------------------------------------------#
 
 	def OccursAfterCS( pxSubStr, pxIn, pxCaseSensitive )
-		return this.OccursCS( [:After, pxSubStr], pxIn, pxCaseSensitive)
+		return this.OccursCS( [:after, pxSubStr], pxIn, pxCaseSensitive)
 	end
 	# TRUE if the content first appears after another value inside a text or a list.
 	#
@@ -6177,8 +6177,8 @@ class stzObject
 
 	def OccursBetweenCS( pxValue1, pxValue2, pxIn, pxCaseSensitive )
 
-		if this.OccursCS( [:After, pxValue1], pxIn, pxCaseSensitive) and
-		   this.OccursCS( [:Before, pxValue2], pxIn, pxCaseSensitive)
+		if this.OccursCS( [:after, pxValue1], pxIn, pxCaseSensitive) and
+		   this.OccursCS( [:before, pxValue2], pxIn, pxCaseSensitive)
 
 			return true
 		else
@@ -6272,10 +6272,10 @@ class stzObject
 	def OccursForTheNthTimeCS(xN, pxIn, pxAt, pxCaseSensitive)
 		/* EXAMPLE
 
-		? Q("*").OccursForTheNthTime( 1, :In = "a*b*c*d", :AtPosition = 2 )
+		? Q("*").OccursForTheNthTime( 1, :in = "a*b*c*d", :atposition = 2 )
 		#--> TRUE
 
-		? Q("*").OccursForTheNthTime( 3, :In = "a*b*c*d", :AtPosition = 6 )
+		? Q("*").OccursForTheNthTime( 3, :in = "a*b*c*d", :atposition = 6 )
 		#--> TRUE
 
 		*/
@@ -7208,23 +7208,23 @@ class stzObject
 		end
 		bYes = false
 		tExp = @@(xExp)
-		if tMode = :Exactly
+		if tMode = :exactly
 			bYes = ( nActual = xExp )
-		elseif tMode = :AtLeast
+		elseif tMode = :atleast
 			bYes = ( nActual >= xExp )
-		elseif tMode = :AtMost
+		elseif tMode = :atmost
 			bYes = ( nActual <= xExp )
-		elseif tMode = :MoreThan
+		elseif tMode = :morethan
 			bYes = ( nActual > xExp )
-		elseif tMode = :LessThan
+		elseif tMode = :lessthan
 			bYes = ( nActual < xExp )
-		elseif tMode = :About
+		elseif tMode = :about
 			nTol = nTolR
 			if nTol < 1
 				nTol = xExp * nTol
 			end
 			bYes = ( nActual >= (xExp - nTol) and nActual <= (xExp + nTol) )
-		elseif tMode = :Between
+		elseif tMode = :between
 			bYes = ( nActual >= xExp[1] and nActual <= xExp[2] )
 			tExp = "between " + String(xExp[1]) + " and " + String(xExp[2])
 		end
@@ -7405,7 +7405,7 @@ class stzObject
 	# --- COMPARATIVE DETERMINERS (new devices): degree words for the
 	#@ aka  expectation register. Only() said "exactly"; language also says "at least", "at most", "more than", "about" (vagueness!), and "between". Each returns This (chain on) or MainObject (QM recall).
 	def Exactly(xN)
-		this._NNLSetExpect(xN, :Exactly, 0)
+		this._NNLSetExpect(xN, :exactly, 0)
 		return this
 	end
 		def ExactlyQ(xN)
@@ -7419,7 +7419,7 @@ class stzObject
 	#   note       Q("AnnIE").AtLeast(2).VowelNB() answers TRUE
 	#   see        AtMost, MoreThan, Exactly
 	def AtLeast(xN)
-		this._NNLSetExpect(xN, :AtLeast, 0)
+		this._NNLSetExpect(xN, :atleast, 0)
 		return this
 	end
 		def AtLeastQ(xN)
@@ -7433,7 +7433,7 @@ class stzObject
 	#   note       when the check fails, Why() says: no: expected atmost 2, found 3
 	#   see        AtLeast, LessThan, Exactly
 	def AtMost(xN)
-		this._NNLSetExpect(xN, :AtMost, 0)
+		this._NNLSetExpect(xN, :atmost, 0)
 		return this
 	end
 		def AtMostQ(xN)
@@ -7447,7 +7447,7 @@ class stzObject
 	#   note       'hello brave new world' MoreThan(2) words is TRUE, and 'hello brave' is FALSE
 	#   see        AtLeast, LessThan
 	def MoreThan(xN)
-		this._NNLSetExpect(xN, :MoreThan, 0)
+		this._NNLSetExpect(xN, :morethan, 0)
 		return this
 	end
 		def MoreThanQ(xN)
@@ -7461,7 +7461,7 @@ class stzObject
 	#   note       'hello brave' LessThan(3) words is TRUE, and 'hello brave world' is FALSE
 	#   see        AtMost, MoreThan
 	def LessThan(xN)
-		this._NNLSetExpect(xN, :LessThan, 0)
+		this._NNLSetExpect(xN, :lessthan, 0)
 		return this
 	end
 		def LessThanQ(xN)
@@ -7475,7 +7475,7 @@ class stzObject
 	#   note       9 items and 11 items are both about 10; 5 and 12 are not
 	#   see        Exactly, BetweenN
 	def About(xN)
-		this._NNLSetExpect(xN, :About, 0.1)
+		this._NNLSetExpect(xN, :about, 0.1)
 		return this
 	end
 		def AboutQ(xN)
@@ -7483,7 +7483,7 @@ class stzObject
 		end
 
 		def AboutXT(xN, nTol)
-			this._NNLSetExpect(xN, :About, nTol)
+			this._NNLSetExpect(xN, :about, nTol)
 			return this
 		end
 	# Sets the expectation that the next counted noun lies between two counts.
@@ -7497,7 +7497,7 @@ class stzObject
 	#   see        Exactly, About, AtLeast
 	#@ aka  named BetweenN (not Between) -- stzString owns Between(sub1, sub2) for text extraction; the N marks the NUMBER expectation
 	def BetweenN(xN1, xN2)
-		this._NNLSetExpect([ xN1, xN2 ], :Between, 0)
+		this._NNLSetExpect([ xN1, xN2 ], :between, 0)
 		return this
 	end
 		def BetweenNQ(xN1, xN2)
@@ -7689,7 +7689,7 @@ class stzObject
 			return false
 		end
 		xQv = this.Content()
-		if this.StzType() = :stzNumber
+		if this.StzType() = :stznumber
 			xQv = this.NumericValue()
 		end
 		for i = 1 to nQc
@@ -7772,7 +7772,7 @@ class stzObject
 	# does one rule hold against the TYPED content?
 	def _NNLConstraintHolds(pxRule)
 		xCh = this.Content()
-		if this.StzType() = :stzNumber
+		if this.StzType() = :stznumber
 			xCh = this.NumericValue()
 		end
 		return this._NNLRuleHoldsFor(pxRule, xCh)
@@ -7821,13 +7821,13 @@ class stzObject
 		nCn = Len(@xNNLConstraints)
 		for i = 1 to nCn
 			if @xNNLConstraints[i][1] = tCn
-				if this._NNLTemporalState(i) = :Dormant
+				if this._NNLTemporalState(i) = :dormant
 					@tNNLWhy = "yes: constraint '" + tCn +
 						"' is not in force right now (its while-condition is false)"
 					$tStzLastWhyB = @tNNLWhy
 					return true
 				end
-				if this._NNLTemporalState(i) = :Expired
+				if this._NNLTemporalState(i) = :expired
 					@tNNLWhy = "yes: constraint '" + tCn +
 						"' is no longer in force (its until-condition was met)"
 					$tStzLastWhyB = @tNNLWhy
@@ -7879,12 +7879,12 @@ class stzObject
 		for i = 1 to nCn
 			if not this._NNLConstraintHolds(@xNNLConstraints[i][2])
 				StzRaise([
-					[:Where, "stzObject > ApplyConstraints()"],
-					[:What, "Execution is cancelled by Softanza"],
-					[:Why, "The constraint '" + @xNNLConstraints[i][1] +
+					[:where, "stzObject > ApplyConstraints()"],
+					[:what, "Execution is cancelled by Softanza"],
+					[:why, "The constraint '" + @xNNLConstraints[i][1] +
 						"' on this object is not verified by " +
 						@@(this.Content())],
-					[:Todo, "Check that constraint and adjust your logic accordingly ;)"]
+					[:todo, "Check that constraint and adjust your logic accordingly ;)"]
 				])
 			end
 		end
@@ -7969,27 +7969,27 @@ class stzObject
 	# retire). Plain 2-field constraints are always :Active.
 	def _NNLTemporalState(xI)
 		if Len(@xNNLConstraints[xI]) < 4
-			return :Active
+			return :active
 		end
 		bCnd = this._NNLConstraintHolds(@xNNLConstraints[xI][4])
 		if @xNNLConstraints[xI][3] = "while"
 			if bCnd = true
-				return :Active
+				return :active
 			end
-			return :Dormant
+			return :dormant
 		end
 		# "until": in force as long as the condition is NOT yet met
 		if bCnd = true
-			return :Expired
+			return :expired
 		end
-		return :Active
+		return :active
 	end
 	# drop every :Expired temporal constraint (an until-condition was met)
 	def _NNLRetireExpired
 		vKeep = []
 		nCn = Len(@xNNLConstraints)
 		for i = 1 to nCn
-			if this._NNLTemporalState(i) != :Expired
+			if this._NNLTemporalState(i) != :expired
 				vKeep + @xNNLConstraints[i]
 			end
 		end
@@ -8036,17 +8036,17 @@ class stzObject
 		this._NNLRetireExpired()
 		nGc = Len(@xNNLConstraints)
 		for iGc = 1 to nGc
-			if this._NNLTemporalState(iGc) != :Active
+			if this._NNLTemporalState(iGc) != :active
 				loop
 			end
 			if not this._NNLRuleHoldsFor(@xNNLConstraints[iGc][2], pxNewValue)
 				StzRaise([
-					[:Where, this.StzType() + " > Update()"],
-					[:What, "Execution is cancelled by Softanza"],
-					[:Why, "Updating this object to " + @@(pxNewValue) +
+					[:where, this.StzType() + " > Update()"],
+					[:what, "Execution is cancelled by Softanza"],
+					[:why, "Updating this object to " + @@(pxNewValue) +
 						" would violate the enforced constraint " + "'" +
 						@xNNLConstraints[iGc][1] + "'"],
-					[:Todo, "Fix the new value or relax the constraint (RelaxConstraints())"]
+					[:todo, "Fix the new value or relax the constraint (RelaxConstraints())"]
 				])
 			end
 		end
@@ -8332,7 +8332,7 @@ class stzObject
 	#   warning    Q(5).ANumberQ() answers the stzNumber
 	#   see        AStringQ, AListQ
 	def ANumberQ
-		return this._NNLTypeNoun(:Number)
+		return this._NNLTypeNoun(:number)
 	end
 	# Returns the object itself when it is a text, and a false object otherwise.
 	#
@@ -8340,7 +8340,7 @@ class stzObject
 	#   warning    Q(5).AStringQ() answers a stzFalseObject
 	#   see        ANumberQ, AListQ
 	def AStringQ
-		return this._NNLTypeNoun(:String)
+		return this._NNLTypeNoun(:string)
 	end
 	# Returns the object itself when it is a list, and a false object otherwise.
 	#
@@ -8348,7 +8348,7 @@ class stzObject
 	#   warning    Q([ 1 ]).AListQ() answers the stzList
 	#   see        ANumberQ, AStringQ
 	def AListQ
-		return this._NNLTypeNoun(:List)
+		return this._NNLTypeNoun(:list)
 	end
 	# Returns the object itself when its content is an object, and a false object otherwise.
 	#
@@ -8356,7 +8356,7 @@ class stzObject
 	#   note       a bare stzObject answers itself; Q("a").AnObjectQ() answers a stzFalseObject
 	#   see        ANumberQ, AStringQ
 	def AnObjectQ
-		return this._NNLTypeNoun(:Object)
+		return this._NNLTypeNoun(:object)
 	end
 	# Returns the object itself when it is a single character, and a false object otherwise.
 	#
@@ -8365,7 +8365,7 @@ class stzObject
 	#   warning    Q("ab").ACharQ() answers a stzFalseObject
 	#   see        AStringQ
 	def ACharQ
-		return this._NNLTypeNoun(:Char)
+		return this._NNLTypeNoun(:char)
 	end
 	# Returns the nth item of a plural noun of the content, such as the second word or the third vowel.
 	#

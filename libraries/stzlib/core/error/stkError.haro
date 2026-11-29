@@ -13,33 +13,33 @@ func StkError(tErr)
 
 	# ~~~ PARAMS ~~~
 
-	case :IncorrectParamType
+	case :incorrectparamtype
 		return 1
 
-	case :IncorrectParamValue
+	case :incorrectparamvalue
 		return 2
 
-	case :IncorrectNumberOfParams
+	case :incorrectnumberofparams
 		return 3
 
 	# ~~~ OBJECTS CREATION ~~~
 
-	case :CanNotCreateObject
+	case :cannotcreateobject
 		return 10
 
 	# ~~~ OPERATORS ~~~
 
-	case :UnsupportedOperator
+	case :unsupportedoperator
 		return 20
 
 	# ~~~ RANGES ~~~
 
-	case :OutOfRangeValue
+	case :outofrangevalue
 		return 30
 
 	# ~~~ NUMBER ~~~
 
-	case :DivisionByZero
+	case :divisionbyzero
 		return 40
 
 	end

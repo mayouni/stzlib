@@ -624,18 +624,18 @@ class stkPointer
     def Info
         this.ValidatePointer()
         return [
-            [:pointerId, @tPointerId],
-            [:bufferId, @tBufferId],
-            [:accessMode, @tAccessMode],
+            [:pointerid, @tPointerId],
+            [:bufferid, @tBufferId],
+            [:accessmode, @tAccessMode],
             [:offset, @nOffset],
             [:length, @nLength],
-            [:isValid, this.IsValid()],
-            [:isReadOnly, this.IsReadOnly()],
-            [:isWritable, this.IsWritable()],
-            [:hasLowLevelPtr, (@hLowLevelPtr != "")],
-            [:memoryAddress, this.GetMemoryAddress()],
-            [:viewAddress, this.GetViewAddress()],
-            [:isNullPointer, this.IsNullPointer()]
+            [:isvalid, this.IsValid()],
+            [:isreadonly, this.IsReadOnly()],
+            [:iswritable, this.IsWritable()],
+            [:haslowlevelptr, (@hLowLevelPtr != "")],
+            [:memoryaddress, this.GetMemoryAddress()],
+            [:viewaddress, this.GetViewAddress()],
+            [:isnullpointer, this.IsNullPointer()]
         ]
     end
     def Content

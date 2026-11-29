@@ -57,15 +57,15 @@ $iTruth = 0
 $bXStatement = true
 
 $vStzFindableTypes = [
-	:stzListOfNumbers, :stzListOfUnicodes, :stzString, :stzMultiString,
-	:stzSubString, :stzItem, :stzStopWords,
-	:stzListOfStrings, :stzListInString, :stzListOfBytes,
-	:stzListOfChars, :stzList, :stzHashList,
-	:stzListOfHashLists, :stzSet, :stzListOfLists, :stzSplitter,
-	:stzListOfPairs, :stzPair, :stzPairOfNumbers, :stzPairOfLists,
-	:stzListOfSets, :stzTree, :stzWalker, :stzTable,
-	:stzGrid, :stzListOfEntities, :stzText,
-	:stzSection
+	:stzlistofnumbers, :stzlistofunicodes, :stzstring, :stzmultistring,
+	:stzsubstring, :stzitem, :stzstopwords,
+	:stzlistofstrings, :stzlistinstring, :stzlistofbytes,
+	:stzlistofchars, :stzlist, :stzhashlist,
+	:stzlistofhashlists, :stzset, :stzlistoflists, :stzsplitter,
+	:stzlistofpairs, :stzpair, :stzpairofnumbers, :stzpairoflists,
+	:stzlistofsets, :stztree, :stzwalker, :stztable,
+	:stzgrid, :stzlistofentities, :stztext,
+	:stzsection
 ]
 
 xMainValue = ""
@@ -394,48 +394,48 @@ $nQuietEqualityRatio = 0.09
 # Softanza keywords used in Conditaional Code (CCode)
 
 $vtStzCCKeywords = [
-	:@Number,
-		:@CurrentNumber,
-		:@PreviousNumber,
-		:@NextNumber,
+	:@number,
+		:@currentnumber,
+		:@previousnumber,
+		:@nextnumber,
 	
-	:@Char,
-		:@CurrentChar,
-		:@PreviousChar,
-		:@NextChar,
+	:@char,
+		:@currentchar,
+		:@previouschar,
+		:@nextchar,
 	
-	:@String,
-		:@CurrentString,
-		:@PreviousString,
-		:@NextString,
+	:@string,
+		:@currentstring,
+		:@previousstring,
+		:@nextstring,
 	
-	:@Line,
-		:@CurrentLine,
-		:@PreviousLine,
-		:@NextLine,
+	:@line,
+		:@currentline,
+		:@previousline,
+		:@nextline,
 	
-	:@Item,
-		:@CurrentItem,
-		:@PreviousItem,
-		:@NextItem,
+	:@item,
+		:@currentitem,
+		:@previousitem,
+		:@nextitem,
 
-		:@Section,
-		:@Range,
+		:@section,
+		:@range,
 	
-	:@List,
-		:@CurrentList,
-		:@PreviousList,
-		:@NextList,
+	:@list,
+		:@currentlist,
+		:@previouslist,
+		:@nextlist,
 
-	:@Pair,
-		:@CurrentPair,
-		:@PreviousPair,
-		:@NextPair,
+	:@pair,
+		:@currentpair,
+		:@previouspair,
+		:@nextpair,
 
-	:@Object,
-		:@CurrentObject,
-		:@PreviousObject,
-		:@NextObject
+	:@object,
+		:@currentobject,
+		:@previousobject,
+		:@nextobject
 	]
 
   #////////////////////////
@@ -712,7 +712,7 @@ func @N(xN, xItem)
 		end
 	end
 
-	return @NXT(xN, xItem, :InAList)
+	return @NXT(xN, xItem, :inalist)
 end
 	#< @FunctionSpecificForms
 
@@ -793,9 +793,9 @@ func @NXT(xN, pxStrOrItem, pxInStrOrList)
 		end
 	end
 
-	if pxInStrOrList = :InList or pxInStrOrList = :InAList or
-	   pxInStrOrList = :AsList or pxInStrOrList = :AsAList or
-	   pxInStrOrList = :List
+	if pxInStrOrList = :inlist or pxInStrOrList = :inalist or
+	   pxInStrOrList = :aslist or pxInStrOrList = :asalist or
+	   pxInStrOrList = :list
 
 		xResult = []
 	
@@ -805,9 +805,9 @@ func @NXT(xN, pxStrOrItem, pxInStrOrList)
 	
 		return xResult
 
-	elseif pxInStrOrList = :InString or pxInStrOrList = :InAString or
-	    pxInStrOrList = :AsString or pxInStrOrList = :AsAString or
-	    pxInStrOrList = :String
+	elseif pxInStrOrList = :instring or pxInStrOrList = :inastring or
+	    pxInStrOrList = :asstring or pxInStrOrList = :asastring or
+	    pxInStrOrList = :string
 
 		tResult = Copy(pxStrOrItem, xN)
 		return tResult
@@ -2354,21 +2354,21 @@ end
 func @ForEach(xP, pxIn)
 	/* EXAMPLES -- the loop body is a function of the item's VALUES (Haro runs no text as code)
 
-	@ForEach( :Item, :In = [ "a", "b", "c" ] ) { X(func item { ? item }) }
+	@ForEach( :item, :in = [ "a", "b", "c" ] ) { X(func item { ? item }) }
 	#--> "a"
 	#--> "b"
 	#--> "c"
 
 	? ""
 
-	@ForEach( :Char, :In = "ABC" ) { X(func c { ? c }) }
+	@ForEach( :char, :in = "ABC" ) { X(func c { ? c }) }
 	#--> "A"
 	#--> "B"
 	#--> "C"
 
 	? ""
 
-	@ForEach( [ :Char, :Number ], :In = [ [ "A", 1 ], [ "B", 2 ], [ "C", 3 ] ] ) { X(func c, n { ? c + n }) }
+	@ForEach( [ :char, :number ], :in = [ [ "A", 1 ], [ "B", 2 ], [ "C", 3 ] ] ) { X(func c, n { ? c + n }) }
 	#--> "A1"
 	#--> "B2"
 	#--> "C3'
@@ -2694,7 +2694,7 @@ func StzStartingAt(xP)
 		if xP = :first
 			return 1
 
-		elseif xP = :Last
+		elseif xP = :last
 			# do nothing
 
 		else
@@ -2728,7 +2728,7 @@ func StzStoppingAt(xP)
 		if xP = :first
 			return 1
 
-		elseif xP = :Last
+		elseif xP = :last
 			# do nothing
 
 		else
@@ -2798,7 +2798,7 @@ func StzDirection(xP)
 
 		xP = StzLower(xP)
 
-		if xP = :Forward or xP = :Backward
+		if xP = :forward or xP = :backward
 			return xP
 
 		else
@@ -3011,10 +3011,10 @@ func StzRaise(pxMessage)
 		end
 	end
 	if bRaiseHash
-		tWhere = pxMessage[ :Where  ]
-		tWhat  = pxMessage[ :What   ]
-		tWhy   = pxMessage[ :Why    ]
-		tTodo  = pxMessage[ :Todo   ]
+		tWhere = pxMessage[ :where  ]
+		tWhat  = pxMessage[ :what   ]
+		tWhy   = pxMessage[ :why    ]
+		tTodo  = pxMessage[ :todo   ]
 
 	
 
@@ -3031,18 +3031,18 @@ func StzRaise(pxMessage)
 		xCwhay = StringSimplified(tWhy)
 		tTodo = StringSimplified(tTodo)
 	
-		tErrorMsg = "in file " + pxMessage[:Where] + ":" + Char(10)
+		tErrorMsg = "in file " + pxMessage[:where] + ":" + Char(10)
 	
 		if tWhat != ""
-			tErrorMsg += "   What : " + pxMessage[:What] + Char(10)
+			tErrorMsg += "   What : " + pxMessage[:what] + Char(10)
 		end
 	
 		if tWhy != ""
-			tErrorMsg += "   Why  : " + pxMessage[:Why]  + Char(10)
+			tErrorMsg += "   Why  : " + pxMessage[:why]  + Char(10)
 		end
 	
 		if tTodo != ""
-			tErrorMsg += "   Todo : " + pxMessage[:Todo] + Char(10)
+			tErrorMsg += "   Todo : " + pxMessage[:todo] + Char(10)
 		end
 
 		Raise(tErrorMsg)
@@ -3874,17 +3874,17 @@ end
 
 func StzListOfListsOfStzTypes #TODO // complete the list
 	return [
-		:stzListOfObjects,
-		:stzListOfNumbers,
-		:stzListOfUnicodes,
-		:stzListOfStrings,
-		:stzListOfBytes,
-		:stzListOfChars,
-		:stzListOfHashLists,
-		:stzListOfLists,
-		:stzListOfPairs,
-		:stzListOfSets,
-		:stzListOfEntities
+		:stzlistofobjects,
+		:stzlistofnumbers,
+		:stzlistofunicodes,
+		:stzlistofstrings,
+		:stzlistofbytes,
+		:stzlistofchars,
+		:stzlistofhashlists,
+		:stzlistoflists,
+		:stzlistofpairs,
+		:stzlistofsets,
+		:stzlistofentities
 	]
 end
 	func ListOfListsOfStzTypes
@@ -4963,22 +4963,22 @@ func StzEmpty(pxStzType)
 	end
 
 	switch pxStzType
-	case :stzChar
+	case :stzchar
 		return new stzChar("_")
 
-	case :stzString
+	case :stzstring
 		return new stzString("")
 
-	case :stzNumber
+	case :stznumber
 		return new stzNumber(0)
 
-	case :stzList
+	case :stzlist
 		return new stzList([])
 
 	case :stzobject
 		return new stzObject( new stzString("") )
 
-	case :stzText
+	case :stztext
 		return new stzText("")
 
 	case :stzlistofobjects
@@ -5174,13 +5174,13 @@ end
 
 
 func StzTodo
-	return StzTodoXT(:InCurrent)
+	return StzTodoXT(:incurrent)
 end
 	func Todo
 		return StzTodo()
 	end
 func StzTodoInFuture
-	return StzTodoXT(:InFuture)
+	return StzTodoXT(:infuture)
 end
 	func TodoInFuture
 		return StzTodoInFuture()
@@ -5195,7 +5195,7 @@ end
 		return StzTodoInFuture()
 	end
 func StzTodoInCurrent
-	return StzTodoXT(:InCurrent)
+	return StzTodoXT(:incurrent)
 end
 	func TodoInCurrent
 		return StzTodoInCurrent()
@@ -5212,16 +5212,16 @@ end
 func StzTodoXT(pxCurrentOrFuture)
 	if not ( IsString(pxCurrentOrFuture) and
 	   	 StzFindFirst([
-			:Current, :InCurrent, :Future, :InFuture,
-			:CurrentRelease, :InCurrentRelease, :FutureRelease, :InFutureRelease,
+			:current, :incurrent, :future, :infuture,
+			:currentrelease, :incurrentrelease, :futurerelease, :infuturerelease,
 
 			# Misspelled variations
-			:Fture, :InFture, :FtureRelease, :InFtureRelease ], pxCurrentOrFuture) ) > 0
+			:fture, :infture, :fturerelease, :infturerelease ], pxCurrentOrFuture) ) > 0
 
 		StzRaise("Incorrect param! pcCurrentOrFuture must be a string equal to :Current or :Future.")
 	end
 
-	if StzFindFirst([ :Future, :InFuture, :FutureRelase, :InFutureRelase ], pxCurrentOrFuture) > 0
+	if StzFindFirst([ :future, :infuture, :futurerelase, :infuturerelase ], pxCurrentOrFuture) > 0
 		StzRaise("Unavailable feature in current version (TODO in the future!)")
 
 	else
@@ -5608,93 +5608,93 @@ func StzClassesXT
 	#TODO // Update this list!
 	vStzClassesXT = [
 		# [ :Singular,			:Plural			]
-		[ :stzObject, 			:stzObjects 		],
-		[ :stzListOfObjects, 		:stzListsOfObjects 	],
-		[ :stzNumber, 			:stzNumbers		],
+		[ :stzobject, 			:stzobjects 		],
+		[ :stzlistofobjects, 		:stzlistsofobjects 	],
+		[ :stznumber, 			:stznumbers		],
 
-		[ :stzListOfNumbers, 		:stzListsOfNumbers	],
-		[ :stzListOfUnicodes, 		:stzListsOfUnicodes	],
-		[ :stzBinaryNumber, 		:stzBinaryNumbers	],
+		[ :stzlistofnumbers, 		:stzlistsofnumbers	],
+		[ :stzlistofunicodes, 		:stzlistsofunicodes	],
+		[ :stzbinarynumber, 		:stzbinarynumbers	],
 
-		[ :stzHexNumber, 		:stzHexNumbers		],
-		[ :stzOctalNumber, 		:stzOctalNumbers	],
-		[ :stzString, 			:stzStrings		],
+		[ :stzhexnumber, 		:stzhexnumbers		],
+		[ :stzoctalnumber, 		:stzoctalnumbers	],
+		[ :stzstring, 			:stzstrings		],
 
-		[ :stzSplitter,			:stzSplitters		],
-		[ :stzMultiString, 		:stzMultiStrings	],
-		[ :stzMultilingualString, 	:stzMultilingualStrings ],
+		[ :stzsplitter,			:stzsplitters		],
+		[ :stzmultistring, 		:stzmultistrings	],
+		[ :stzmultilingualstring, 	:stzmultilingualstrings ],
 		
-		[ :stzStopWords, 		:stzStopWords		],
-		[ :stzListOfStrings, 		:stzListsOfStrings	],
-		[ :stzListInString, 		:stzListsInStrings	],
+		[ :stzstopwords, 		:stzstopwords		],
+		[ :stzlistofstrings, 		:stzlistsofstrings	],
+		[ :stzlistinstring, 		:stzlistsinstrings	],
 
-		[ :stzListOfBytes, 		:stzListsOfBytes	],
-		[ :stzChar, 			:stzChars		],
-		[ :stzUnicodeNames, 		:stzUnicodeNames	],
+		[ :stzlistofbytes, 		:stzlistsofbytes	],
+		[ :stzchar, 			:stzchars		],
+		[ :stzunicodenames, 		:stzunicodenames	],
 
-		[ :stzListOfChars, 		:stzListsOfChars	],
-		[ :stzList, 			:stzLists		],
-		[ :stzHashList, 		:stzHashLists		],
-		[ :stzListOfHashLists,		:stzListsOfHashLists	],
+		[ :stzlistofchars, 		:stzlistsofchars	],
+		[ :stzlist, 			:stzlists		],
+		[ :stzhashlist, 		:stzhashlists		],
+		[ :stzlistofhashlists,		:stzlistsofhashlists	],
 
-		[ :stzAssociativeList, 		:stzAssociativeLists	],
-		[ :stzSet, 			:stzSets		],
-		[ :stzListOfLists, 		:stzListsOfLists	],
+		[ :stzassociativelist, 		:stzassociativelists	],
+		[ :stzset, 			:stzsets		],
+		[ :stzlistoflists, 		:stzlistsoflists	],
 
-		[ :stzListOfPairs, 		:stzListsOfPairs	],
-		[ :stzPair, 			:stzPairs		],
-		[ :stzPairOfNumbers, 		:stzPairsOfNumbers	],
-		[ :stzPairOfLists,		:stzPairsOfList		],
+		[ :stzlistofpairs, 		:stzlistsofpairs	],
+		[ :stzpair, 			:stzpairs		],
+		[ :stzpairofnumbers, 		:stzpairsofnumbers	],
+		[ :stzpairoflists,		:stzpairsoflist		],
 		
-		[ :stzListOfSets, 		:stzListsOfSets		],
-		[ :stzTree, 			:stzTrees		],
+		[ :stzlistofsets, 		:stzlistsofsets		],
+		[ :stztree, 			:stztrees		],
 
-		[ :stzWalker, 			:stzWalkers		],
-		[ :stzTable, 			:stzTables		],
-		[ :stzListOfTables,		:stzListsOfTables	],
-		[ :stzLocale, 			:stzLocales		],
+		[ :stzwalker, 			:stzwalkers		],
+		[ :stztable, 			:stztables		],
+		[ :stzlistoftables,		:stzlistsoftables	],
+		[ :stzlocale, 			:stzlocales		],
 		
-		[ :stzCountry, 			:stzCountries		],
-		[ :stzLanguage, 		:stzLanguages		],
-		[ :stzScript, 			:stzScripts		],
+		[ :stzcountry, 			:stzcountries		],
+		[ :stzlanguage, 		:stzlanguages		],
+		[ :stzscript, 			:stzscripts		],
 
-		[ :stzCurrency, 		:stzCurrencies		],
-		[ :stzListParser, 		:stzListsParsers	],
-		[ :stzGrid, 			:stzGrids		],
-		[ :stzListOfGrids,		:stzListsOfGrids	],
+		[ :stzcurrency, 		:stzcurrencies		],
+		[ :stzlistparser, 		:stzlistsparsers	],
+		[ :stzgrid, 			:stzgrids		],
+		[ :stzlistofgrids,		:stzlistsofgrids	],
 
-		[ :stzCounter, 			:stzCounters		],
-		[ :stzDate, 			:stzDates		],
-		[ :stzTime, 			:stzTimes		],
+		[ :stzcounter, 			:stzcounters		],
+		[ :stzdate, 			:stzdates		],
+		[ :stztime, 			:stztimes		],
 
-		[ :stzFile, 			:stzFiles		],
-		[ :stzFolder, 			:stzFolders		],
-		[ :stzRunTime, 			:stzRuntimes		],
+		[ :stzfile, 			:stzfiles		],
+		[ :stzfolder, 			:stzfolders		],
+		[ :stzruntime, 			:stzruntimes		],
 
-		[ :stzTextEncoding, 		:stzTextEncodings	],
-		[ :stzNaturalCode, 		:stzNaturalCodes	],
-		[ :stzChainOfValue, 		:stzChainsOfValues	],
+		[ :stztextencoding, 		:stztextencodings	],
+		[ :stznaturalcode, 		:stznaturalcodes	],
+		[ :stzchainofvalue, 		:stzchainsofvalues	],
 
-		[ :stzChainOfTruth, 		:stzChainsOfTruth	],
-		[ :stzEntity, 			:stzEntities		],
-		[ :stzListOfEntities, 		:stzListsOfEntities	],
+		[ :stzchainoftruth, 		:stzchainsoftruth	],
+		[ :stzentity, 			:stzentities		],
+		[ :stzlistofentities, 		:stzlistsofentities	],
 
-		[ :stzText, 			:stzTexts		],
-		[ :stzStringArt, 		:stzStringArts		],
-		[ :stzConstraints, 		:stzConstraints		],
+		[ :stztext, 			:stztexts		],
+		[ :stzstringart, 		:stzstringarts		],
+		[ :stzconstraints, 		:stzconstraints		],
 		
-		[ :stzCCode, 			:stzCCodes		],
-		[ :stzNullObject,		:stzNullObjects		],
-		[ :stzFalseObject,		:stzFalsebjects		],
-		[ :stzTrueObject,		:stzTruebjects		],
+		[ :stzccode, 			:stzccodes		],
+		[ :stznullobject,		:stznullobjects		],
+		[ :stzfalseobject,		:stzfalsebjects		],
+		[ :stztrueobject,		:stztruebjects		],
 
-		[ :stzExtCode,			:stzExtCodes		],
+		[ :stzextcode,			:stzextcodes		],
 		
-		[ :stzSection,			:stzSections		],
+		[ :stzsection,			:stzsections		],
 
-		[ :stzNullObject,		:stzNullObjects		],
-		[ :stzTrueObject,		:stzTrueObjects		],
-		[ :stzFalseObjects,		:stzFalseObjects	]
+		[ :stznullobject,		:stznullobjects		],
+		[ :stztrueobject,		:stztrueobjects		],
+		[ :stzfalseobjects,		:stzfalseobjects	]
 	]
 
 	return vStzClassesXT
@@ -5731,13 +5731,13 @@ end
 func @StzInfereTypeName(tStr)
 	xC = StzLower(tStr)
 
-	if xC = "number" or xC = "numbers"   return :Number end
-	if xC = "string" or xC = "strings"   return :String end
-	if xC = "char"   or xC = "chars"     return :Char   end
+	if xC = "number" or xC = "numbers"   return :number end
+	if xC = "string" or xC = "strings"   return :string end
+	if xC = "char"   or xC = "chars"     return :char   end
 
-	if xC = "stznumber" or xC = "stznumbers" return :StzNumber end
-	if xC = "stzstring" or xC = "stzstrings" return :StzString end
-	if xC = "stzchar"   or xC = "stzchars"   return :StzChar   end
+	if xC = "stznumber" or xC = "stznumbers" return :stznumber end
+	if xC = "stzstring" or xC = "stzstrings" return :stzstring end
+	if xC = "stzchar"   or xC = "stzchars"   return :stzchar   end
 
 	if StartsWith(xC, "stzlist")
 		tR = StzReplaceCS(tStr, "Lists", "List", true)
@@ -5756,10 +5756,10 @@ func @StzInfereTypeName(tStr)
 	# semantics -- and it is also the safe one: a "contains" test would
 	# call "blacklist" a :List.
 	if StartsWith(xC, "list") or StartsWith(xC, "pair")
-		return :List
+		return :list
 	end
 
-	return :Unknown
+	return :unknown
 end
 #---
 

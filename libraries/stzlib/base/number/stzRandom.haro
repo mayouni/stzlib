@@ -1,0 +1,4802 @@
+
+
+#TODO // Propose examples showing realword applications of randomness:
+#	- Generating unique passwords
+#	- Randomizing data
+#	- Monte Carlo simulations
+#	- Randomizing game scanrios
+#	- etc
+
+#TODO //Organize the file into thematic sections
+#	CONSTANTS
+#	PROBABILISTIC FUNCTIONS
+#	CONFIGURATION FUNCTIONS
+# 	CORE RANDOM FUNCTIONS
+# 	RANDOM NUMBER FUNCTIONS
+#	RANDOM ITEM FUNCTIONS
+# 	PERCENT FUNCTIONS
+
+
+# Default upper bound for unbounded RandomNumber() draws. Historical name:
+# this USED to be "the max Ring's random() can take, based on my testing" --
+# that belief is PLATFORM-DEPENDENT and was falsified by measurement on
+# Windows (2026-08-07): the builtin's ceiling there is 32767 (15-bit C rand),
+# max of random(2e9) over 100k draws = 32767, and random(9_999_999_999)
+# raises a runtime error. That is WHY the library no longer draws through
+# the builtin anywhere -- all 40 call sites now route to StzEngineRandomInt
+# (Xoshiro256++, full-range, unbiased). The constant survives only as the
+# default range of RandomNumber(), which the engine handles effortlessly.
+$nRingMaxRandom = 999_999_999
+
+$nRingMaxSeed = 1_999_999_999 # Idem
+
+$nRandomRound = 3	# Defines how many decimals are supported in random01()
+
+$nMaxRandomLoop = 1000 	# How many times Softanza loops to find a given random number
+			# before it aborts the process and raises an error
+			#--> Used as a safey featur with while loops inorder to
+			# avoid infite lopps
+
+$nNoRatio = 0
+$nFewRatio = 0.15
+$nSomeRatio = 0.30
+$nHalfRatio = 0.50
+$nManyRatio = 0.70
+$nMostRatio = 0.90
+$nAllRatio = 1
+
+nProbablyRatio = 0.50
+nUnlikelyRatio = 0.05
+nPerhapsRatio = 0.50
+nAlmostRatio = 0.95
+
+# Probabilistic functions
+
+func DefaultNo
+	return $nNoRatio
+end
+	func DefaultAny
+		return $nNoRatio
+	end
+	func _No
+		return $nNoRatio
+	end
+	func _Any
+		return $nNoRatio
+	end
+func SetNo(pxRatio)
+
+	if StzIsTrue(CheckParams())
+		if IsList(pxRatio) and Len(pxRatio) = 2 and
+		   IsString(n[1]) and n[1] = :to
+
+			pxRatio = pxRatio[2]
+		end
+
+		if not ( IsNumber(pxRatio) and (pxRatio >= 0 and pxRatio <= 1) )
+			StzRaise("Incorrect param! nRatio must be a number between 0 and 1.")
+		end
+	end
+
+	$nNoRatio = pxRatio
+end
+	func SetAny(pxRatio)
+		SetNo(pxRatio)
+	end
+	func SetNoTo(pxRatio)
+		SetNo(pxRatio)
+	end
+	func SetAnyTo(pxRatio)
+		SetNo(pxRatio)
+	end
+
+func No(pxP)
+	return []
+end
+	#< @FunctionFluentForms
+
+	func NoQ(pxP)
+		return Q(No(pxP))
+	end
+	func NoQQ(pxP)
+		return QQ(No(pxP))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func Any(pxP)
+		return No(pxP)
+	end
+		func AnyQ(pxP)
+			return NoQ(pxP)
+		end
+		func AnyQQ(pxN)
+			return NoQQ(p)
+		end
+	func NoOne(pxP)
+		return No(pxP)
+	end
+		func NoOneQ(pxP)
+			return NoQ(pxP)
+		end
+		func NoOneQQ(pxP)
+			return NoQQ(pxP)
+		end
+	func NoOneOf(pxP)
+		return No(pxP)
+	end
+		func NoOneOfQ(pxP)
+			return NoQ(pxP)
+		end
+		func NoOneOfQQ(pxN)
+			return NoQQ(pxN)
+		end
+	func NoOneIn(pxP)
+		return No(pxP)
+	end
+		func NoOneInQ(pxP)
+			return NoQ(pxP)
+		end
+		func NoOneInQQ(pxN)
+			return NoQQ(pxN)
+		end
+	func NoOneAmong(pxP)
+		return No(pxP)
+	end
+		func NoOneAmongQ(pxP)
+			return NoQ(pxP)
+		end
+		func NoOneAmongQQ(pxN)
+			return NoQQ(pxN)
+		end
+	func NothingOf(pxP)
+		return No(pxP)
+	end
+		func NothingOfQ(pxP)
+			return NoQ(pxP)
+		end
+		func NothingOfQQ(pxN)
+			return NoQQ(pxN)
+		end
+	func NothingIn(pxP)
+		return No(pxP)
+	end
+		func NothingInQ(pxP)
+			return NoQ(pxP)
+		end
+		func NothingInQQ(pxN)
+			return NoQQ(pxN)
+		end
+	func NothingAmong(pxP)
+		return No(pxP)
+	end
+		func NothingAmongQ(pxP)
+			return NoQ(pxP)
+		end
+		func NothingAmongQQ(pxN)
+			return NoQQ(pxN)
+		end
+	func NoItemIn(pxP)
+		return No(pxP)
+	end
+		func NoItemInQ(pxP)
+			return NoQ(pxP)
+		end
+		func NoItemInQQ(pxN)
+			return NoQQ(pxN)
+		end
+	func NoItemAmong(pxP)
+	end
+		func NoItemAmongQ(pxP)
+			return NoQ(pxP)
+		end
+		func NoItemamongQQ(pxN)
+			return NoQQ(pxN)
+		end
+	#>
+
+	#< @FunctionStatementForm
+
+	func NothingInQQX(pxP)
+		bXStatement = false
+		return QQ(pxP)
+	end
+		func NoNumberInQQX(pxP)
+			return NothingInQQX(pxP)
+		end
+	#>
+
+func SomeOneIn(pvList)
+	return AnItemIn(pvList)
+end
+	#< @FunctionFluentForms
+
+	func SomeOneInQ(pvList)
+		return Q(SomeOneIn(pvList))
+	end
+	func SomeOneInQQ(pvList)
+		return QQ(SomeOneIn(pvList))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func RandomIn(pvList)
+		return SomeOneIn(pvList)
+	end
+	func SomeOneOf(pvList)
+		return SomeOneIn(pvList)
+	end
+		func SomeOneOfQ(pvList)
+			return Q(SomeThingIn(pvList))
+		end
+		func SomeOneOfQQ(pvList)
+			return QQ(SomeThingIn(pvList))
+		end
+	#--
+
+	func SomeThingIn(pvList)
+		return SomeOneIn(pvList)
+	end
+		func SomeThingInQ(pvList)
+			return Q(SomeThingIn(pvList))
+		end
+		func SomeThingInQQ(pvList)
+			return QQ(SomeThingIn(pvList))
+		end
+	func SomeThingOf(pvList)
+		return SomeOneIn(pvList)
+	end
+		func SomeThingOfQ(pvList)
+			return Q(SomeThingIn(pvList))
+		end
+		func SomeThingOfQQ(pvList)
+			return QQ(SomeThingIn(pvList))
+		end
+	#--
+
+	func SomeOneAmong(pvList)
+		return SomeOneIn(pvList)
+	end
+		func SomeOneAmongQ(pvList)
+			return Q(SomeThingIn(pvList))
+		end
+		func SomeOneAmongQQ(pvList)
+			return QQ(SomeThingIn(pvList))
+		end
+	func SomeThingAmong(pvList)
+		return SomeOneIn(pvList)
+	end
+		func SomeThingAmongQ(pvList)
+			return Q(SomeThingIn(pvList))
+		end
+		func SomeThingAmongQQ(pvList)
+			return QQ(SomeThingIn(pvList))
+		end
+	#>
+#--
+
+func DefaultFew
+	return $nFewRatio
+end
+	func _Few
+		return $nFewRatio
+	end
+func SetFew(pxRatio)
+
+	if StzIsTrue(CheckParams())
+		if IsList(pxRatio) and Len(pxRatio) = 2 and
+		   IsString(n[1]) and n[1] = :to
+
+			pxRatio = pxRatio[2]
+		end
+
+		if not ( IsNumber(pxRatio) and (pxRatio >= 0 and pxRatio <= 1) )
+			StzRaise("Incorrect param! nRatio must be a number between 0 and 1.")
+		end
+	end
+
+	$nFewRatio = pxRatio
+end
+func Few(pvList)
+	return FewXT(pvList, DefaultFew())
+end
+	#< @FunctionFluentForms
+
+	func FewQ(pvList)
+		return Q(Few(pvList))
+	end
+	func FewQQ(pvList)
+		return QQ(Few(pvList))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func FewOf(pxP)
+		return Few(pxP)
+	end
+		func FewOfQ(pxP)
+			return FewQ(pxP)
+		end
+		func FewOfQQ(pxP)
+			return FewQQ(pxP)
+		end
+	func FewIn(pxP)
+		return Few(pxP)
+	end
+		func FewInQ(pxP)
+			return FewQ(pxP)
+		end
+		func FewInQQ(pxP)
+			return FewQQ(pxP)
+		end
+	func FewAmong(pxP)
+		return Few(pxP)
+	end
+		func FewAmongQ(pxP)
+			return FewQ(pxP)
+		end
+		func FewAmongQQ(pxP)
+			return FewQQ(pxP)
+		end
+	#>
+
+func FewXT(pvList, pxFewRatio)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pvList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+
+		if not IsNumber(pxFewRatio)
+			StzRaise("Incorrect param type! nFewRatio must be a number.")
+		end
+	end
+
+	nN = Ceil( Len(pvList) * pxFewRatio )
+	return NRandomItemsInU(nN, pvList)
+end
+	#< @FunctionFluentForms
+
+	func FewXTQ(pvList, pxFewRatio)
+		return Q(FewXT(pvList, pxFewRatio))
+	end
+	func FewXTQQ(pvList, pxFewRatio)
+		return QQ(FewXT(pvList, pxFewRatio))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func FewOfXT(pvList, pxFewRatio)
+		return FewXT(pvList, pxFewRatio)
+	end
+		func FewOfXTQ(pvList, pxFewRatio)
+			return FewXTQ(pvList, pxFewRatio)
+		end
+		func FewOfXTQQ(pvList, pxFewRatio)
+			return FewXTQQ(pvList, pxFewRatio)
+		end
+	func FewInXT(pvList, pxFewRatio)
+		return FewXT(pvList, pxFewRatio)
+	end
+		func FewInXTQ(pvList, pxFewRatio)
+			return FewXTQ(pvList, pxFewRatio)
+		end
+		func FewInXTQQ(pvList, pxFewRatio)
+			return FewXTQQ(pvList, pxFewRatio)
+		end
+	func FewAmongXT(pvList, pxFewRatio)
+		return FewXT(pvList, pxFewRatio)
+	end
+		func FewAmongXTQ(pvList, pxFewRatio)
+			return FewXTQ(pvList, pxFewRatio)
+		end
+		func FewAmongXTQQ(pvList, pxFewRatio)
+			return FewXTQQ(pvList, pxFewRatio)
+		end
+	#>
+
+#--
+
+func DefaultSome
+	return $nSomeRatio
+end
+	func _Some
+		return $nSomeRatio
+	end
+func SetSome(pxRatio)
+
+	if StzIsTrue(CheckParams())
+		if IsList(pxRatio) and Len(pxRatio) = 2 and
+		   IsString(n[1]) and n[1] = :to
+
+			pxRatio = pxRatio[2]
+		end
+
+		if not ( IsNumber(pxRatio) and (pxRatio >= 0 and pxRatio <= 1) )
+			StzRaise("Incorrect param! nRatio must be a number between 0 and 1.")
+		end
+	end
+
+	$nSomeRatio = pxRatio
+end
+	func SetSomeTo(pxRatio)
+		$nSomeRatio = pxRatio
+	end
+func Some(pvList)
+	return SomeXT(pvList, DefaultSome())
+end
+	#< @FunctionFluentForms
+
+	func SomeQ(pvList)
+		return Q(Some(pvList))
+	end
+	func SomeQQ(pvList)
+		return QQ(Some(pvList))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func SomeOf(pvList)
+		return Some(pvList)
+	end
+		func SomeOfQ(pvList)
+			return SomeQ(pvList)
+		end
+		func SomeOfQQ(pvList)
+			return SomeQQ(pvList)
+		end
+	func SomeIn(pvList)
+		return Some(pvList)
+	end
+		func SomeInQ(pvList)
+			return SomeQ(pvList)
+		end
+		func SomeInQQ(pvList)
+			return SomeQQ(pvList)
+		end
+	func SomeAmong(pvList)
+		return Some(pvList)
+	end
+		func SomeAmongQ(pvList)
+			return SomeQ(pvList)
+		end
+		func SomeAmongQQ(pvList)
+			return SomeQQ(pvList)
+		end
+	#>
+
+func SomeXT(pvList, pxSomeRatio)
+
+	if StzIsTrue(CheckingParams())
+		if not IsList(pvList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+
+		if not IsNumber(pxSomeRatio)
+			StzRaise("Incorrect param type! nSomeRatio must be a number.")
+		end
+	end
+
+	nN = Ceil( Len(pvList) * pxSomeRatio )
+
+	return NRandomItemsInU(nN, pvList)
+end
+	#< @FunctionFluentForms
+
+	func SomeXTQ(pvList, pxSomeRatio)
+		return Q(SomeXT(pvList, pxSomeRatio))
+	end
+	func SomeXTQQ(pvList, pxSomeRatio)
+		return QQ(SomeXT(pvList, pxSomeRatio))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func SomeOfXT(pvList, pxSomeRatio)
+		return SomeXT(pvList, pxSomeRatio)
+	end
+		func SomeOfXTQ(pvList, pxSomeRatio)
+			return SomeXTQ(pvList, pxSomeRatio)
+		end
+		func SomeOfXTQQ(pvList, pxSomeRatio)
+			return SomeXTQQ(pvList, pxSomeRatio)
+		end
+	func SomeInXT(pvList, pxSomeRatio)
+		return SomeXT(pvList, pxSomeRatio)
+	end
+		func SomeInXTQ(pvList, pxSomeRatio)
+			return SomeXTQ(pvList, pxSomeRatio)
+		end
+		func SomeInXTQQ(pvList, pxSomeRatio)
+			return SomeXTQQ(pvList, pxSomeRatio)
+		end
+	func SomeAmongXT(pvList, pxSomeRatio)
+		return SomeXT(pvList, pxSomeRatio)
+	end
+		func SomeAmongXTQ(pvList, pxSomeRatio)
+			return SomeXTQ(pvList, pxSomeRatio)
+		end
+		func SomeAmongXTQQ(pvList, pxSomeRatio)
+			return SomeXTQQ(pvList, pxSomeRatio)
+		end
+	#>
+
+
+#--
+
+func DefaultHalf
+	return $nHalfRatio
+end
+	func _Half
+		return $nHalfRatio
+	end
+func SetHalf(pxRatio)
+
+	if StzIsTrue(CheckParams())
+		if IsList(pxRatio) and Len(pxRatio) = 2 and
+		   IsString(n[1]) and n[1] = :to
+
+			pxRatio = pxRatio[2]
+		end
+
+		if not ( IsNumber(pxRatio) and (pxRatio >= 0 and pxRatio <= 1) )
+			StzRaise("Incorrect param! nRatio must be a number between 0 and 1.")
+		end
+	end
+
+	$nHalfRatio = pxRatio
+end
+func Half(pvList)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pvList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	nN = Ceil( Len(pvList) / 2 )
+	return NRandomItemsInU(nN, pvList)
+end
+	#< @FunctionFluentForms
+
+	func HalfQ(pvList)
+		return Q(Half(pvList))
+	end
+	func HalfQQ(pvList)
+		return QQ(Half(pvList))
+	end
+	#>
+
+func HalfXT(pvList)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pvList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	nLen = Len(pvList)
+	if StzIsTrue(IsEven(nLen))
+		xN = nLen / 2
+	else
+		xN = Ceil( nLen / 2 )
+	end
+end
+	#< @FunctionFluentForms
+
+	func HalfXTQ(pvList)
+		return Q(HalfXT(pvList))
+	end
+	func HalfXTQQ(pvList)
+		return QQ(HalfXT(pvList))
+	end
+	#>
+
+#--
+
+func DefaultMany
+	return $nManyRatio
+end
+	func _Many
+		return $nManyRatio
+	end
+func Among(pxP)
+	if StzIsTrue(CheckParams())
+
+		if not (IsList(pxP) or IsString(pxP))
+			StzRaise("Incorrect param type! p must be a list or string.")
+		end
+
+	end
+
+	return pxP
+end
+	func AmongQ(pxP)
+		return Q(Among(pxP))
+	end
+	func AmongQQ(pxP)
+		return QQ(Among(pxP))
+	end
+func SetMany(pxN)
+	$nManyRatio = pxN
+end
+func Many(pvList)
+	return ManyXT(pvList, DefaultMany())
+end
+	#< @FunctionFluentForms
+
+	func ManyQ(pvList)
+		return Q(Many(pvList))
+	end
+	func ManyQQ(pvList)
+		return QQ(Many(pvList))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func ManyIn(pvList)
+		return Many(pvList)
+	end
+		func ManyInQ(pvList)
+			return ManyQ(pvList)
+		end
+		func ManyInQQ(pvList)
+			return ManyQQ(pvList)
+		end
+	func ManyOf(pvList)
+		return Many(pvList)
+	end
+		func ManyOfQ(pvList)
+			return ManyQ(pvList)
+		end
+		func ManyOfQQ(pvList)
+			return ManyQQ(pvList)
+		end
+	func ManyAmong(pvList)
+		return Many(pvList)
+	end
+		func ManyAmongQ(pvList)
+			return ManyQ(pvList)
+		end
+		func ManyAmongQQ(pvList)
+			return ManyQQ(pvList)
+		end
+	#>
+
+func ManyXT(pvList, pxManyRatio)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pvList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+		if not IsNumber(pxManyRatio)
+			StzRaise("Incorrect param type! nManyRatio must be a number.")
+		end
+	end
+
+	nN = Ceil( Len(pvList) * pxManyRatio )
+	return NRandomItemsInU(nN, pvList)
+end
+	#< @FunctionFluentForms
+
+	func ManyXTQ(pvList, pxManyRatio)
+		return Q(ManyXT(pvList, pxManyRatio))
+	end
+	func ManyXTQQ(pvList, pxManyRatio)
+		return QQ(ManyXT(pvList, pxManyRatio))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func ManyInXT(pvList, pxManyRatio)
+		return ManyXT(pvList, pxManyRatio)
+	end
+		func ManyInXTQ(pvList, pxManyRatio)
+			return ManyXTQ(pvList, pxManyRatio)
+		end
+		func ManyInXTQQ(pvList, pxManyRatio)
+			return ManyXTQQ(pvList, pxManyRatio)
+		end
+	func ManyOfXT(pvList, pxManyRatio)
+		return ManyXT(pvList, pxManyRatio)
+	end
+		func ManyOfXTQ(pvList, pxManyRatio)
+			return ManyXTQ(pvList, pxManyRatio)
+		end
+		func ManyOfXTQQ(pvList, pxManyRatio)
+			return ManyXTQQ(pvList, pxManyRatio)
+		end
+	func ManyAmongXT(pvList, pxManyRatio)
+		return ManyXT(pvList, pxManyRatio)
+	end
+		func ManyAmongXTQ(pvList, pxManyRatio)
+			return ManyXTQ(pvList, pxManyRatio)
+		end
+		func ManyAmongXTQQ(pvList, pxManyRatio)
+			return ManyXTQQ(pvList, pxManyRatio)
+		end
+	#>
+
+#--
+
+func DefaultMost
+	return $nMostRatio
+end
+	func _Most
+		return $nMostRatio
+	end
+func SetMost(pxRatio)
+
+	if StzIsTrue(CheckParams())
+		if IsList(pxRatio) and Len(pxRatio) = 2 and
+		   IsString(n[1]) and n[1] = :to
+
+			pxRatio = pxRatio[2]
+		end
+
+		if not ( IsNumber(pxRatio) and (pxRatio >= 0 and pxRatio <= 1) )
+			StzRaise("Incorrect param! nRatio must be a number between 0 and 1.")
+		end
+	end
+
+	$nMostRatio = pxRatio
+end
+func Most(pvList)
+	return MostXT(pvList, DefaultMost())
+end
+	#< @FunctionFluentForms
+
+	func MostQ(pvList)
+		return Q(Most(pvList))
+	end
+	func MostQQ(pvList)
+		return QQ(Most(pvList))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func MostOf(pvList)
+		return Most(pvList)
+	end
+		func MostOfQ(pvList)
+			return MostQ(pvList)
+		end
+		func MostOfQQ(pvList)
+			return MostQQ(pvList)
+		end
+	#>
+
+func MostXT(pvList, pxMostRatio)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pvList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+		if not IsNumber(pxMostRatio)
+			StzRaise("Incorrect param type! nMostRatio must be a number.")
+		end
+	end
+
+	nN = Floor( Len(pvList) * pxMostRatio )
+	return NRandomItemsInU(nN, pvList)
+end
+	#< @FunctionFluentForms
+
+	func MostXTQ(pvList, pxMostRatio)
+		return Q(MostXT(pvList, pxMostRatio))
+	end
+	func MostXTQQ(pvList, pxMostRatio)
+		return QQ(MostXT(pvList, pxMostRatio))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func MostOfXT(pvList, pxMostRatio)
+		return MostXT(pvList, pxMostRatio)
+	end
+		func MostOfXTQ(pvList, pxMostRatio)
+			return MostXTQ(pvList, pxMostRatio)
+		end
+		func MostOfXTQQ(pvList, pxMostRatio)
+			return MostXTQQ(pvList, pxMostRatio)
+		end
+	#>
+
+#--
+
+func DefaultAll
+	return $nAllRatio
+end
+	func _All
+		return n_All
+	end
+func SetAll(pxRatio)
+
+	if StzIsTrue(CheckParams())
+		if IsList(pxRatio) and Len(pxRatio) = 2 and
+		   IsString(n[1]) and n[1] = :to
+
+			pxRatio = pxRatio[2]
+		end
+
+		if not ( IsNumber(pxRatio) and (pxRatio >= 0 and pxRatio <= 1) )
+			StzRaise("Incorrect param! nRatio must be a number between 0 and 1.")
+		end
+	end
+
+	$nAllRatio = pxRatio
+end
+func All(pvList)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pvList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	return pvList
+end
+	#< @FunctionFluentForms
+
+	func AllQ(pvList)
+		return Q(All(pvList))
+	end
+	func AllQQ(pvList)
+		return QQ(All(pvList))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func AllOf(pvList)
+		return All(pvList)
+	end
+		func AllOfQ(pvList)
+			return AllQ(pvList)
+		end
+		func AllOfQQ(pvList)
+			return AllQQ(pvList)
+		end
+	func AllIn(pvList)
+		return All(pvList)
+	end
+		func AllInQ(pvList)
+			return AllQ(pvList)
+		end
+		func AllInQQ(pvList)
+			return AllQQ(pvList)
+		end
+	func AllAmong(pvList)
+		return All(pvList)
+	end
+		func AllAmongQ(pvList)
+			return AllQ(pvList)
+		end
+		func AllAmongQQ(pvList)
+			return AllQQ(pvList)
+		end
+	func Every(pvList)
+		return All(pvList)
+	end
+		func EveryQ(pvList)
+			return AllQ(pvList)
+		end
+		func EveryQQ(pvList)
+			return AllQQ(pvList)
+		end
+	func EveryItemIn(pvList)
+		return All(pvList)
+	end
+		func EveryItemInQ(pvList)
+			return AllQ(pvList)
+		end
+		func EveryItemInQQ(pvList)
+			return AllQQ(pvList)
+		end
+	func EveryThingIn(pvList)
+		return All(pvList)
+	end
+		func EveryThingInQ(pvList)
+			return AllQ(pvList)
+		end
+		func EveryThingInQQ(pvList)
+			return AllQQ(pvList)
+		end
+	func EveryItemAmong(pvList)
+		return All(pvList)
+	end
+		func EveryItemAmongQ(pvList)
+			return AllQ(pvList)
+		end
+		func EveryItemAmongQQ(pvList)
+			return AllQQ(pvList)
+		end
+	func EveryThingAmong(pvList)
+		return All(pvList)
+	end
+		func EveryThingAmongQ(pvList)
+			return AllQ(pvList)
+		end
+		func EveryThingAmongQQ(pvList)
+			return AllQQ(pvList)
+		end
+	#>
+
+	#< @FunctionStatementForm
+
+	func EveryThingInQQX(pxP)
+		bXStatement = true
+		return QQ(pxP)
+	end
+	#>
+
+func AllNumbers(pxList)
+	if StzIsTrue(CheckingParams())
+
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+
+		xLast = pxList[Len(pxList)]
+		if IsList(aList) and StzIsTrue(IsAndNamedParamList(xLast))
+			Del(pxList, Len(pxList))
+			pxList + xLast[2]
+		end
+
+		if not StzIsTrue(IsListOfNumbers(pxList))
+			StzRaise("Incorrect param type! paList must be a list of numbers.")
+		end
+	end
+
+	return pxList
+end
+	#< @FunctionFluentForms
+
+	func AllNumbersQ(pvList)
+		return Q(AllNumbers(pvList))
+	end
+	func AllNumbersQQ(pvList)
+		return QQ(AllNumbers(pvList))
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func AllNumbersIn(pxList)
+		return AllNumbers(pxList)
+	end
+		func AllNumbersInQ(pxList)
+			return AllNumbersQ(pxList)
+		end
+		func AllNumbersInQQ(pvList)
+			return AllNumbersQQ(viList)
+		end
+	func EveryNumber(pxList)
+		return AllNumbers(pxList)
+	end
+		func EveryNumberQ(pxList)
+			return AllNumbersQ(pxList)
+		end
+		func EveryNumberQQ(pvList)
+			return AllNumbersQQ(viList)
+		end
+	func EachNumber(pxList)
+		return AllNumbers(pxList)
+	end
+		func EachNumberQ(pxList)
+			return AllNumbersQ(pxList)
+		end
+		func EachNumberQQ(pvList)
+			return AllNumbersQQ(viList)
+		end
+	func EveryNumberIn(pxList)
+		return AllNumbers(pxList)
+	end
+		func EveryNumberInQ(pxList)
+			return AllNumbersQ(pxList)
+		end
+		func EveryNumberInQQ(pvList)
+			return AllNumbersQQ(viList)
+		end
+	func EachNumberIn(pxList)
+		return AllNumbers(pxList)
+	end
+		func EachNumberInQ(pxList)
+			return AllNumbersQ(pxList)
+		end
+		func EachNumberInQQ(pvList)
+			return AllNumbersQQ(viList)
+		end
+	#>
+
+	#< @FunctionStatementForm
+
+	func AllNumbersQQX(pxList)
+		bXStatement = true
+		return QQ(pxList)
+	end
+		func AllNumbersInQQX(pxList)
+			return AllNumbersQQX(pxList)
+		end
+	#>
+
+#==
+
+func MaxRandomLoop
+	return $nMaxRandomLoop
+end
+func SetMaxRandomLoop(pxN)
+	if StzIsTrue(CheckingParams())
+		if not IsNumber(pxN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+	end
+
+	$nMaxRandomLoop = pxN
+end
+func RingMaxRandom
+	return $nRingMaxRandom
+end
+	func MaxRingRandom
+		return RingMaxRandom()
+	end
+func RingMaxSeed
+	return $nRingMaxSeed
+end
+	func MaxRingSeed
+		return RingMaxSeed()
+	end
+func RandomRound
+	return $nRandomRound
+end
+func RandomRoundXT
+	return Pow(10, $nRandomRound)
+end
+func SetRandomRound(pxN)
+	if StzIsTrue(CheckingParams())
+		if not IsNumber(pxN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+	end
+
+	$nRandomRound = pxN
+end
+func StzRandom(pxN)
+	if StzIsTrue(CheckingParams())
+		if not IsNumber(pxN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+	end
+
+	if pxN > RingMaxRandom()
+		StzRaise("Can't proceed. n must be less than " + RingMaxRandom() + ".")
+	end
+
+	if pxN = 0
+		return 0
+	elseif pxN > 0
+		return StzEngineRandomInt(1, pxN)
+	else
+		return StzEngineRandomInt(pxN, -1)
+	end
+end
+	#--
+
+	func StzRandom01
+		return StzEngineRandomFloat(0, 1)
+	end
+	func Random01
+		return StzRandom01()
+	end
+# ─── Exponential draws (F3 of the random audit) ───
+#
+# The normal distribution already had a face (RandomNormal, further down,
+# now engine-backed); the exponential had none. Same engine stream as every
+# other draw, so SeedRandom() governs it. The List form is ONE engine call
+# returning a native list, and draws in the same order as N scalar calls --
+# the guard asserts that equivalence.
+
+func StzRandomExponential(pxLambda)
+	if StzIsTrue(CheckingParams())
+		if not IsNumber(pxLambda)
+			StzRaise("Incorrect param type! pLambda must be a number.")
+		end
+	end
+	if pxLambda <= 0
+		StzRaise("Can't proceed! pLambda must be positive.")
+	end
+	return StzEngineRandomExp(pxLambda)
+end
+	func RandomExponential(pxLambda)
+		return StzRandomExponential(pxLambda)
+	end
+	func ARandomExponential(pxLambda)
+		return StzRandomExponential(pxLambda)
+	end
+func StzRandomExponentialList(pxN, pxLambda)
+	if StzIsTrue(CheckingParams())
+		if not (IsNumber(pxN) and IsNumber(pxLambda))
+			StzRaise("Incorrect param types! n and pLambda must be numbers.")
+		end
+	end
+	if pxN < 1
+		return []
+	end
+	if pxLambda <= 0
+		StzRaise("Can't proceed! pLambda must be positive.")
+	end
+	return StzEngineRandomNExp(pxN, pxLambda)
+end
+	func RandomExponentialList(pxN, pxLambda)
+		return StzRandomExponentialList(pxN, pxLambda)
+	end
+func StzSRandom(pxN)
+	if StzIsTrue(CheckingParams())
+		if not IsNumber(pxN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+	end
+
+	if pxN > RingMaxSeed()
+		StzRaise("Can't proceed. n must be less than " + RingMaxSeed() + ".")
+	end
+
+	# ONE seed governs both worlds. Before 2026-08-07 this seeded only Ring's
+	# builtin stream while the library drew from the ENGINE stream (Xoshiro,
+	# seeded separately via StzEngineRandomSeed) -- so "seed then run" was
+	# reproducible for some operations and not others, depending on which of
+	# the two generators a given method happened to reach. All library draws
+	# now route to the engine; the builtin is still seeded here so user code
+	# calling Ring's random() directly stays reproducible under the same seed.
+	StzEngineRandomSeed(pxN)
+	StzEngineListRandomSeed(pxN)
+	return SRandom(pxN)
+end
+func StzRandomXT(pxN, pxSeed)
+	if StzIsTrue(CheckingParams())
+		if not IsNumber(pxN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+
+		if IsList(pxSeed) and Q(pxSeed).IsSeedNamedParam()
+			pxSeed = pxSeed[2]
+		end
+
+		if not IsNumber(pxSeed)
+			StzRaise("Incorrect param type! nSeed must be a number.")
+		end
+	end
+
+	SeedRandom(pxSeed)
+	return StzRandom(pxN)
+end
+	#--
+
+	func StzRandom01XT(pxSeed)
+		nResult = RandomNumberBetweenXT(0, RandomRoundXT(), pxSeed) / RandomRoundXT()
+		return nResult
+	end
+	func Random01XT(pxSeed)
+		return StzRandom01XT(pxSeed)
+	end
+func SeedRandom(pxN)
+	if StzIsTrue(CheckingParams())
+		if IsList(pxN) and Q(pxN).IsWithOrByOrUsingNamedParam()
+			pxN = pxN[2]
+		end
+	end
+
+	if pxN > RingMaxSeed()
+		StzRaise("Can't proceed. n must be less than " + RingMaxSeed() + ".")
+	end
+
+	# See StzSRandom: one seed, both generators.
+	StzEngineRandomSeed(pxN)
+	StzEngineListRandomSeed(pxN)
+	SRandom(pxN)
+end
+#---
+
+func RandomNumber
+	return StzEngineRandomInt(1, RingMaxRandom())
+end
+	#< @FunctionAlternativeForms
+
+	func ARandomNumber
+		return RandomNumber()
+	end
+	func AnyRandomNumber
+		return RandomNumber()
+	end
+	func AnyNumber
+		return RandomNumber()
+	end
+	# Named-param DSL: ARandomNumberBetweenAnd(:Between = n1, :And = n2)
+	# returns a random integer in [n1, n2] (inclusive). Strict bounds
+	# (n1, n2) exclusive: use ARandomNumberStrictlyBetweenAnd.
+	#
+	# (ARandomNumberXT is already defined elsewhere as the seeded
+	# bare-call form, so we don't reuse that name here.)
+
+	func ARandomNumberBetweenAnd(pxP1, pxP2)
+		return _ARandomNumberBetweenAnd(pxP1, pxP2, false)   # inclusive
+	end
+	func ARandomNumberStrictlyBetweenAnd(pxP1, pxP2)
+		return _ARandomNumberBetweenAnd(pxP1, pxP2, true)   # exclusive
+	end
+	func _ARandomNumberBetweenAnd(pxP1, pxP2, bStrict)
+		if not (IsList(pxP1) and Len(pxP1) = 2 and IsString(pxP1[1]) and
+		        Lower(pxP1[1]) = "between" and IsNumber(pxP1[2]))
+			StzRaise("ARandomNumber: first arg must be :Between = <number>.")
+		end
+		if not (IsList(pxP2) and Len(pxP2) = 2 and IsString(pxP2[1]) and
+		        Lower(pxP2[1]) = "and" and IsNumber(pxP2[2]))
+			StzRaise("ARandomNumber: second arg must be :And = <number>.")
+		end
+		nMin = pxP1[2]
+		nMax = pxP2[2]
+		if bStrict
+			nMin += 1
+			nMax -= 1
+			if nMin > nMax
+				return nMin - 1
+			end
+		end
+		return RandomNumberBetween(nMin, nMax)
+	end
+	#==
+
+	func RandomNumber01
+		return StzRandom01()
+	end
+	func ARandomNumber01
+		return StzRandom01()
+	end
+	func AnyRandomNumber01
+		return StzRandom01()
+	end
+	func AnyNumber01
+		return StzRandom01()
+	end
+	#>
+
+func RandomNumberXT(pxSeed)
+	StzSRandom(pxSeed)
+	return RandomNumber()
+end
+	#< @FunctionAlternativeForms
+
+	func ARandomNumberXT(pxSeed)
+		return RandomNumberXT(pxSeed)
+	end
+	func AnyRandomNumberXT(pxSeed)
+		return RandomNumberXT(pxSeed)
+	end
+	func AnyNumberXT(pxSeed)
+		return RandomNumberXT(pxSeed)
+	end
+	#==
+
+	func RandomNumber01XT(pxSeed)
+		return StzNumbers01XT(pxSeed)
+	end
+	func ARandomNumber01XT(pxSeed)
+		return StzNumbers01XT(pxSeed)
+	end
+	func AnyRandomNumber01XT(pxSeed)
+		return StzNumbers01XT(pxSeed)
+	end
+	func AnyNumber01XT(pxSeed)
+		return StzNumbers01XT(pxSeed)
+	end
+	#>
+
+#--
+
+func RandomNumberLessThan(pxN)
+	# Engine, not Ring: RandomNumberIn() takes a LIST, so `1 : _n_`
+	# MATERIALISES _n_ elements just to pick one of them.
+	return StzEngineRandomInt(1, pxN)
+end
+	#< @FunctionAlternativeForms
+
+	func ARandomNumberLessThan(pxN)
+		return RandomNumberLessThan(pxN)
+	end
+	func RandomNumberSmallerThan(pxN)
+		return RandomNumberLessThan(pxN)
+	end
+	func ARandomNumberSmallerThan(pxN)
+		return RandomNumberLessThan(pxN)
+	end
+	func ANumberSmallerThan(pxN)
+		return RandomNumberLessThan(pxN)
+	end
+	func ANumberLessThan(pxN)
+		return RandomNumberLessThan(pxN)
+	end
+	func AnyNumberSmallerThan(pxN)
+		return RandomNumberLessThan(pxN)
+	end
+	func AnyNumberLessThan(pxN)
+		return RandomNumberLessThan(pxN)
+	end
+	#==
+
+	func RandomNumberLessThan01(pxN)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+	
+			if not ( pxN >= 0 and pxN <= 1 )
+				StzRaise("Incorrect value! n must be a value between 0 and 1.")
+			end
+		end
+	
+		nI = 0
+		nRandom = 0
+		while true
+			nI++
+			nRandom = StzRandom01()
+			if nRandom < pxN or nI = MaxRandomLoop()
+				exit
+			end
+		end
+	
+		if nRandom >= pxN
+			StzRaise("Can't proceed! A random number less than " + pxN + " has not been reached after " + MaxRandomLoop() + " trials.")
+		end
+	
+		return nRandom
+	end
+
+	func ARandomNumberLessThan01(pxN)
+		return RandomNumberLessThan01(pxN)
+	end
+	func RandomNumberSmallerThan01(pxN)
+		return RandomNumberLessThan01(pxN)
+	end
+	func ARandomNumberSmallerThan01(pxN)
+		return RandomNumberLessThan01(pxN)
+	end
+	func ANumberSmallerThan01(pxN)
+		return RandomNumberLessThan01(pxN)
+	end
+	func ANumberLessThan01(pxN)
+		return RandomNumberLessThan01(pxN)
+	end
+	func AnyNumberSmallerThan01(pxN)
+		return RandomNumberLessThan01(pxN)
+	end
+	func AnyNumberLessThan01(pxN)
+		return RandomNumberLessThan01(pxN)
+	end
+	#>
+
+func RandomNumberLessThanXT(pxN, pxSeed)
+	StzSRandom(pxSeed)
+	return RandomNumberLessThan(pxN)
+end
+	#< @FunctionAlternativeForms
+
+	func ARandomNumberLessThanXT(pxN, pxSeed)
+		return RandomNumberLessThanXT(pxN, pxSeed)
+	end
+	func RandomNumberSmallerThanXT(pxN, pxSeed)
+		return RandomNumberLessThanXT(pxN, pxSeed)
+	end
+	func ARandomNumberSmallerThanXT(pxN, pxSeed)
+		return RandomNumberLessThanXT(pxN, pxSeed)
+	end
+	func ANumberSmallerThanXT(pxN, pxSeed)
+		return RandomNumberLessThanXT(pxN, pxSeed)
+	end
+	func ANumberLessThanXT(pxN, pxSeed)
+		return RandomNumberLessThanXT(pxN, pxSeed)
+	end
+	func AnyNumberSmallerThanXT(pxN, pxSeed)
+		return RandomNumberLessThanXT(pxN, pxSeed)
+	end
+	func AnyNumberLessThanXT(pxN, pxSeed)
+		return RandomNumberLessThanXT(pxN, pxSeed)
+	end
+	#==
+
+	func RandomNumberLessThan01XT(pxN, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+	
+			if not ( pxN >= 0 and pxN <= 1 )
+				StzRaise("Incorrect value! n must be a value between 0 and 1.")
+			end
+		end
+	
+		nI = 0
+		nRandom = 0
+		while true
+			nI++
+			nRandom = StzRandom01XT(pxSeed)
+			if nRandom < pxN or nI = MaxRandomLoop()
+				exit
+			end
+		end
+	
+		if nRandom >= pxN
+			StzRaise("Can't proceed! A random number less than " + pxN + " has not been reached after " + MaxRandomLoop() + " trials.")
+		end
+	
+		return nRandom
+	end
+	func ARandomNumberLessThan01XT(pxN, pxSeed)
+		return RandomNumberLessThan01XT(pxN, pxSeed)
+	end
+	func RandomNumberSmallerThan01XT(pxN, pxSeed)
+		return RandomNumberLessThan01XT(pxN, pxSeed)
+	end
+	func ARandomNumberSmallerThan01XT(pxN, pxSeed)
+		return RandomNumberLessThan01XT(pxN, pxSeed)
+	end
+	func ANumberSmallerThan01XT(pxN, pxSeed)
+		return RandomNumberLessThan01XT(pxN, pxSeed)
+	end
+	func ANumberLessThan01XT(pxN, pxSeed)
+		return RandomNumberLessThan01XT(pxN, pxSeed)
+	end
+	func AnyNumberSmallerThan01XT(pxN, pxSeed)
+		return RandomNumberLessThan01XT(pxN, pxSeed)
+	end
+	func AnyNumberLessThan01XT(pxN, pxSeed)
+		return RandomNumberLessThan01XT(pxN, pxSeed)
+	end
+	#>
+
+#--
+
+func RandomNumberGreaterThan(pxN)
+	if StzIsTrue(CheckingParams())
+		if not IsNumber(pxN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+	end
+	
+	# Engine, not Ring. This line used to read:
+	#
+	#     return RandomNumberIn(_n_+1 : MaxRingNumber())
+	#
+	# RandomNumberIn() takes a LIST, and `:` materialises the range --
+	# MaxRingNumber() is RingMaxExactInteger() = 2^53, so this asked Ring to
+	# build a list of 9,007,199,254,740,991 elements. It allocated until the
+	# machine died: measured 1,858 MB in 3.8 s before a watchdog killed it.
+	# Reachable from every alias (ARandomNumberGreaterThan, ANumberBiggerThan,
+	# NRandomNumbersGreaterThanU, ...), so it was a live hazard, not dead code.
+	return StzEngineRandomInt(pxN + 1, MaxRingNumber())
+end
+	#< @FunctionAlternativeForms
+
+	func ARandomNumberGreaterThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	func RandomNumberBiggerThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	func ARandomNumberBiggerThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	func ANumberGreaterThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	func ANumberBiggerThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	func ANumberLargerThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	func AnyRandomNumberGreaterThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	func AnyRandomNumberBiggerThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	func AnyNumberGreaterThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	func AnyNumberBiggerThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	func AnyNumberLargerThan(pxN)
+		return RandomNumberGreaterThan(pxN)
+	end
+	#==
+
+	func RandomNumberGreaterThan01(pxN)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+	
+			if not ( pxN >= 0 and pxN <= 1 )
+				StzRaise("Incorrect value! n must be a value between 0 and 1.")
+			end
+		end
+	
+		nI = 0
+		nRandom = 0
+		while true
+			nI++
+			nRandom = StzRandom01()
+			if nRandom > pxN or nI = MaxRandomLoop()
+				exit
+			end
+		end
+	
+		if nRandom <= pxN
+			StzRaise("Can't proceed! A random number greater than " + pxN + " has not been reached after " + MaxRandomLoop() + " trials.")
+		end
+	
+		return nRandom
+	end
+
+	func ARandomNumberGreaterThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	func RandomNumberBiggerThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	func ARandomNumberBiggerThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	func ANumberGreaterThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	func ANumberBiggerThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	func ANumberLargerThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	func AnyRandomNumberGreaterThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	func AnyRandomNumberBiggerThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	func AnyNumberGreaterThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	func AnyNumberBiggerThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	func AnyNumberLargerThan01(pxN)
+		return RandomNumberGreaterThan01(pxN)
+	end
+	#>
+
+func RandomNumberGreaterThanXT(pxN, pxSeed)
+	StzSRandom(pxSeed)
+	return RandomNumberGreaterThan(pxN)
+end
+	#< @FunctionAlternativeForms
+
+	func ARandomNumberGreaterThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	func RandomNumberBiggerThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	func ARandomNumberBiggerThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	func ANumberGreaterThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	func ANumberBiggerThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	func ANumberLargerThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	func AnyRandomNumberGreaterThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	func AnyRandomNumberBiggerThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	func AnyNumberGreaterThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	func AnyNumberBiggerThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	func AnyNumberLargerThanXT(pxN, pxSeed)
+		return RandomNumberGreaterThanXT(pxN, pxSeed)
+	end
+	#==
+
+	func RandomNumberGreaterThan01XT(pxN, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+	
+			if not ( pxN >= 0 and pxN <= 1 )
+				StzRaise("Incorrect value! n must be a value between 0 and 1.")
+			end
+		end
+	
+		nI = 0
+		nRandom = 0
+		while true
+			nI++
+			nRandom = StzRandom01XT(pxSeed)
+			if nRandom > pxN or nI = MaxRandomLoop()
+				exit
+			end
+		end
+	
+		if nRandom <= pxN
+			StzRaise("Can't proceed! A random number greater than " + pxN + " has not been reached after " + MaxRandomLoop() + " trials.")
+		end
+	
+		return nRandom
+	end
+	func ARandomNumberGreaterThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	func RandomNumberBiggerThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	func ARandomNumberBiggerThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	func ANumberGreaterThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	func ANumberBiggerThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	func ANumberLargerThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	func AnyRandomNumberGreaterThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	func AnyRandomNumberBiggerThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	func AnyNumberGreaterThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	func AnyNumberBiggerThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	func AnyNumberLargerThan01XT(pxN, pxSeed)
+		return RandomNumberGreaterThan01XT(pxN, pxSeed)
+	end
+	#>
+
+#--
+
+func RandomNumberOtherThan(pxN)
+	# Engine, not Ring -- same 2^53 materialisation as RandomNumberGreaterThan().
+	nResult = StzEngineRandomInt(1, MaxRingNumber())
+	if nResult = pxN
+		nResult = pxN - 1
+		if nResult < 0
+			nResult = 0
+		end
+	end
+	return nResult
+end
+	#< @FunctionAlternativeForm
+
+	func ARandomNumberOtherThan(pxN)
+		return RandomNumberOtherThan(pxN)
+	end
+	func AnyRandomNumberOtherThan(pxN)
+		return RandomNumberOtherThan(pxN)
+	end
+	func ANumberOtherThan(pxN)
+		return RandomNumberOtherThan(pxN)
+	end
+	func AnyNumberOtherThan(pxN)
+		return RandomNumberOtherThan(pxN)
+	end
+	func NumberOtherThan(pxN)
+		return RandomNumberOtherThan(pxN)
+	end
+	#--
+
+	func ARandomNumberExcept(pxN)
+		return RandomNumberOtherThan(pxN)
+	end
+	func AnyRandomNumberExcept(pxN)
+		return RandomNumberOtherThan(pxN)
+	end
+	func ANumberExcept(pxN)
+		return RandomNumberOtherThan(pxN)
+	end
+	func AnyNumberExcept(pxN)
+		return RandomNumberOtherThan(pxN)
+	end
+	#==
+
+	func RandomNumberOtherThan01(pxN)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number")
+			end
+	
+			if not ( pxN >= 0 and pxN <=1 )
+				StzRaise("Incorrect value! n must be a value between 0 and 1.")
+			end
+		end
+	
+		nI = 0
+		nRandom = 0
+		while true
+			nI++
+			nRandom = StzRandom01()
+			if nRandom != pxN or nI = MaxRandomLoop()
+				exit
+			end
+		end
+	
+		if nRandom = pxN
+			StzRaise("Can't proceed! A random number different from " + pxN + " has not been reached after " + MaxRandomLoop() + " trials.")
+		end
+	
+		return nRandom
+	end
+	func AnyRandomNumberOtherThan01(pxN)
+		return RandomNumberOtherThan01(pxN)
+	end
+	func ANumberOtherThan01(pxN)
+		return RandomNumberOtherThan01(pxN)
+	end
+	func AnyNumberOtherThan01(pxN)
+		return RandomNumberOtherThan01(pxN)
+	end
+	func NumberOtherThan01(pxN)
+		return RandomNumberOtherThan01(pxN)
+	end
+	#--
+
+	func ARandomNumberExcept01(pxN)
+		return RandomNumberOtherThan01(pxN)
+	end
+	func AnyRandomNumberExcept01(pxN)
+		return RandomNumberOtherThan01(pxN)
+	end
+	func ANumberExcept01(pxN)
+		return RandomNumberOtherThan01(pxN)
+	end
+	func AnyNumberExcept01(pxN)
+		return RandomNumberOtherThan01(pxN)
+	end
+	#>
+
+func RandomNumberOtherThanXT(pxN, pxSeed)
+	StzSRandom(pxSeed)
+	return RandomNumberOtherThan(pxN)
+end
+	#< @FunctionAlternativeForm
+
+	func ARandomNumberOtherThanXT(pxN, pxSeed)
+		return RandomNumberOtherThanXT(pxN, pxSeed)
+	end
+	func AnyRandomNumberOtherThanXT(pxN, pxSeed)
+		return RandomNumberOtherThanXT(pxN, pxSeed)
+	end
+	func ANumberOtherThanXT(pxN, pxSeed)
+		return RandomNumberOtherThanXT(pxN, pxSeed)
+	end
+	func AnyNumberOtherThanXT(pxN, pxSeed)
+		return RandomNumberOtherThanXT(pxN, pxSeed)
+	end
+	func NumberOtherThanXT(pxN, pxSeed)
+		return RandomNumberOtherThanXT(pxN, pxSeed)
+	end
+	#--
+
+	func ARandomNumberExceptXT(pxN, pxSeed)
+		return RandomNumberOtherThanXT(pxN, pxSeed)
+	end
+	func AnyRandomNumberExceptXT(pxN, pxSeed)
+		return RandomNumberOtherThanXT(pxN, pxSeed)
+	end
+	func ANumberExceptXT(pxN, pxSeed)
+		return RandomNumberOtherThanXT(pxN, pxSeed)
+	end
+	func AnyNumberExceptXT(pxN, pxSeed)
+		return RandomNumberOtherThanXT(pxN, pxSeed)
+	end
+	#==
+
+	func ARandomNumberOtherThan01XT(pxN, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number")
+			end
+
+			if not ( pxN >= 0 and pxN <=1 )
+				StzRaise("Incorrect value! n must be a value between 0 and 1.")
+			end
+		end
+
+		nI = 0
+		while true
+			nI++
+			nRandom = ARandomNumber01XT(pxSeed)
+			if nRandom != pxN or nI = MaxRandomLoop()
+				exit
+			end
+		end
+
+		if nRandom != pxN
+			nResult = nRandom
+		else
+			StzRaise("Can't proceed! A random number has not been reached after " + MaxRandomLoop() + " trials.")
+		end
+
+		return nResult
+	end
+	func AnyRandomNumberOtherThan01XT(pxN, pxSeed)
+		return RandomNumberOtherThan01XT(pxN, pxSeed)
+	end
+	func ANumberOtherThan01XT(pxN, pxSeed)
+		return RandomNumberOtherThan01XT(pxN, pxSeed)
+	end
+	func AnyNumberOtherThan01XT(pxN, pxSeed)
+		return RandomNumberOtherThan01XT(pxN, pxSeed)
+	end
+	func NumberOtherThan01XT(pxN, pxSeed)
+		return RandomNumberOtherThan01XT(pxN, pxSeed)
+	end
+	#--
+
+	func ARandomNumberExcept01XT(pxN, pxSeed)
+		return RandomNumberOtherThan01XT(pxN, pxSeed)
+	end
+	func AnyRandomNumberExcept01XT(pxN, pxSeed)
+		return RandomNumberOtherThan01XT(pxN, pxSeed)
+	end
+	func ANumberExcept01XT(pxN, pxSeed)
+		return RandomNumberOtherThan01XT(pxN, pxSeed)
+	end
+	func AnyNumberExcept01XT(pxN, pxSeed)
+		return RandomNumberOtherThan01XT(pxN, pxSeed)
+	end
+	#>
+
+#==
+
+func SomeRandomNumbersGreaterThan(pxValue)
+	nN = Floor( _Some() * 10 )
+	return NRandomNumbersGreaterThan(nN, pxValue)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersGreaterThan(pxValue)
+		return SomeRandomNumbersGreaterThan(pxValue)
+	end
+	func AnyRandomNumbersGreaterThan(pxValue)
+		return SomeRandomNumbersGreaterThan(pxValue)
+	end
+	func AnyNumbersGreaterThan(pxValue)
+		return SomeRandomNumbersGreaterThan(pxValue)
+	end
+	#--
+
+	func SomeRandomNumbersBiggerThan(pxValue)
+		return SomeRandomNumbersGreaterThan(pxValue)
+	end
+	func SomeNumbersBiggerThan(pxValue)
+		return SomeRandomNumbersGreaterThan(pxValue)
+	end
+	func AnyRandomNumbersBiggerThan(pxValue)
+		return SomeRandomNumbersGreaterThan(pxValue)
+	end
+	func AnyNumbersBiggerThan(pxValue)
+		return SomeRandomNumbersGreaterThan(pxValue)
+	end
+	#--
+
+	func RandomNumbersGreaterThan(pxValue)
+		return SomeRandomNumbersGreaterThan(pxValue)
+	end
+	func RandomNumbersBiggerThan(pxValue)
+		return SomeRandomNumbersGreaterThan(pxValue)
+	end
+	#==
+
+	func SomeRandomNumbersGreaterThan01(pxValue)
+		nSome = RandomNumberLessThan( Floor(_Some() * 10) )
+		viResult = []
+	
+		for i = 1 to nSome
+			viResult + RandomNumberGreaterThan01(pxValue)
+		end
+	
+		return viResult
+	end
+	func SomeNumbersGreaterThan01(pxValue)
+		return SomeRandomNumbersGreaterThan01(pxValue)
+	end
+	func AnyRandomNumbersGreaterThan01(pxValue)
+		return SomeRandomNumbersGreaterThan01(pxValue)
+	end
+	func AnyNumbersGreaterThan01(pxValue)
+		return SomeRandomNumbersGreaterThan01(pxValue)
+	end
+	#--
+
+	func SomeRandomNumbersBiggerThan01(pxValue)
+		return SomeRandomNumbersGreaterThan01(pxValue)
+	end
+	func SomeNumbersBiggerThan01(pxValue)
+		return SomeRandomNumbersGreaterThan01(pxValue)
+	end
+	func AnyRandomNumbersBiggerThan01(pxValue)
+		return SomeRandomNumbersGreaterThan01(pxValue)
+	end
+	func AnyNumbersBiggerThan01(pxValue)
+		return SomeRandomNumbersGreaterThan01(pxValue)
+	end
+	#--
+
+	func RandomNumbersGreaterThan01(pxValue)
+		return SomeRandomNumbersGreaterThan01(pxValue)
+	end
+	func RandomNumbersBiggerThan01(pxValue)
+		return SomeRandomNumbersGreaterThan01(pxValue)
+	end
+	#>
+
+func SomeRandomNumbersGreaterThanXT(pxN, pxSeed)
+	StzSRandom(pxSeed)
+	return SomeRandomNumbersGreaterThan(pxN)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersGreaterThanXT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxN, pxSeed)
+	end
+	func AnyRandomNumbersGreaterThanXT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxN, pxSeed)
+	end
+	func AnyNumbersGreaterThanXT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxN, pxSeed)
+	end
+	#--
+
+	func SomeRandomNumbersBiggerThanXT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxN, pxSeed)
+	end
+	func SomeNumbersBiggerThanXT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxN, pxSeed)
+	end
+	func AnyRandomNumbersBiggerThanXT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxN, pxSeed)
+	end
+	func AnyNumbersBiggerThanXT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxN, pxSeed)
+	end
+	#==
+
+	func RandomNumbersGreaterThanXT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxN, pxSeed)
+	end
+	func RandomNumbersBiggerThanXT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxN, pxSeed)
+	end
+	#==
+
+	func SomeRandomNumbersGreaterThan01XT(pxN, pxSeed)
+		nSome = RandomNumberLessThan( Floor( _Some() * 10) )
+		viResult = []
+	
+		for i = 1 to nSome
+			viResult + RandomNumberGreaterThan01XT(pxN, pxSeed)
+		end
+	
+		return viResult
+	end
+	func SomeNumbersGreaterThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XT(pxN, pxSeed)
+	end
+	func AnyRandomNumbersGreaterThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XT(pxN, pxSeed)
+	end
+	func AnyNumbersGreaterThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XT(pxN, pxSeed)
+	end
+	#--
+
+	func SomeRandomNumbersBiggerThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XT(pxN, pxSeed)
+	end
+	func SomeNumbersBiggerThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XT(pxN, pxSeed)
+	end
+	func AnyRandomNumbersBiggerThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XT(pxN, pxSeed)
+	end
+	func AnyNumbersBiggerThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XT(pxN, pxSeed)
+	end
+	#--
+
+	func RandomNumbersGreaterThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XT(pxN, pxSeed)
+	end
+	func RandomNumbersBiggerThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XT(pxN, pxSeed)
+	end
+	#>
+
+#--
+
+func SomeRandomNumbersGreaterThanU(pxN)
+	return NRandomNumbersGreaterThanU( Floor( _Some() * 10), pxN)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersGreaterThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func AnyRandomNumbersGreaterThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func AnyNumbersGreaterThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	#--
+
+	func SomeRandomNumbersBiggerThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func SomeNumbersBiggerThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func AnyRandomNumbersBiggerThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func AnyNumbersBiggerThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	#--
+
+	func SomeUniqueRandomNumbersGreaterThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func SomeUniqueNumbersGreaterThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	#--
+
+	func SomeUniqueRandomNumbersBiggerThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func SomeUniqueNumbersBiggerThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	#--
+
+	func RandomNumbersGreaterThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func RandomNumbersBiggerThanU(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func UniqueRandomNumbersGreaterThan(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func UniqueRandomNumbersBiggerThan(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	#==
+
+	func SomeRandomNumbersGreaterThan01U(pxN)
+		nSome = RandomNumberLessThan( Floor(_Some() * 10) )
+		viResult = []
+	
+		while true
+			nRandom = RandomNumberGreaterThan01(pxN)
+			if not StzIsTrue(StzFindFirst(nRandom, viResult))
+				viResult + nRandom
+	
+				if Len(viResult) = nSome
+					exit
+				end
+			end
+		end
+	
+		return viResult
+	end
+	func SomeNumbersGreaterThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	func AnyRandomNumbersGreaterThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	func AnyNumbersGreaterThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	#--
+
+	func SomeRandomNumbersBiggerThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	func SomeNumbersBiggerThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	func AnyRandomNumbersBiggerThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	func AnyNumbersBiggerThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	#--
+
+	func SomeUniqueRandomNumbersGreaterThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	func SomeUniqueNumbersGreaterThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	#--
+
+	func SomeUniqueRandomNumbersBiggerThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	func SomeUniqueNumbersBiggerThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	#--
+
+	func RandomNumbersGreaterThan01U(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	func RandomNumbersBiggerThan01U(pxN)
+		return SomeRandomNumbersGreaterThanU(pxN)
+	end
+	func UniqueRandomNumbersGreaterThan01(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	func UniqueRandomNumbersBiggerThan01(pxN)
+		return SomeRandomNumbersGreaterThan01U(pxN)
+	end
+	#>
+
+func SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	StzSRandom(pxSeed)
+	return NRandomNumbersGreaterThanU(pxN, pxValue)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func AnyRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func AnyNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	#--
+
+	func SomeRandomNumbersBiggerThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func SomeNumbersBiggerThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func AnyRandomNumbersBiggerThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func AnyNumbersBiggerThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	#--
+
+	func SomeUniqueRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func SomeUniqueNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	#--
+
+	func SomeUniqueRandomNumbersBiggerThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func SomeUniqueNumbersBiggerThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	#--
+
+	func RandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func RandomNumbersBiggerThanXTU(pxN, pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func UniqueRandomNumbersGreaterThanXT(pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxValue, pxSeed)
+	end
+	func UniqueRandomNumbersBiggerThanXT(pxValue, pxSeed)
+		return SomeRandomNumbersGreaterThanXT(pxValue, pxSeed)
+	end
+	#==
+
+	func SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number")
+			end
+		end
+	
+		nSome = RandomNumberLessThan(Floor(_Some() * 10))
+		viResult = []
+	
+		while true
+			nRandom = RandomNumberGreaterThan01XT(pxN, pxSeed)
+			if not StzIsTrue(StzFindFirst(nRandom, viResult))
+				viResult + nRandom
+	
+				if Len(viResult) = nSome
+					exit
+				end
+			end
+		end
+	
+		return viResult
+	end
+	func SomeNumbersGreaterThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	func AnyRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	func AnyNumbersGreaterThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	#--
+
+	func SomeRandomNumbersBiggerThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	func SomeNumbersBiggerThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	func AnyRandomNumbersBiggerThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	func AnyNumbersBiggerThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	#--
+
+	func SomeUniqueRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	func SomeUniqueNumbersGreaterThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	#--
+
+	func SomeUniqueRandomNumbersBiggerThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	func SomeUniqueNumbersBiggerThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	#--
+
+	func RandomNumbersGreaterThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	func RandomNumbersBiggerThan01XTU(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	func UniqueRandomNumbersGreaterThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	func UniqueRandomNumbersBiggerThan01XT(pxN, pxSeed)
+		return SomeRandomNumbersGreaterThan01XTU(pxN, pxSeed)
+	end
+	#>
+
+
+#==
+
+func NRandomNumbersGreaterThan(pxN, pxValue)
+	if not (IsNumber(pxN) and IsNumber(pxValue))
+		StzRaise("Incorrect param type! n and nValue must be numbers.")
+	end
+
+	viResult = []
+	for i = 1 to pxN
+		viResult + RandomNumberGreaterThan(pxValue)
+	end
+
+	return viResult
+end
+	#< @FunctionAlternativeForm
+
+	func NRandomNumbersLargerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThan(pxN, pxValue)
+	end
+	func NRandomNumbersBiggerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThan(pxN, pxValue)
+	end
+	func NNumbersGreaterThan(pxN, pxValue)
+		return NRandomNumbersGreaterThan(pxN, pxValue)
+	end
+	func NNumbersLargerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThan(pxN, pxValue)
+	end
+	func NNumbersBiggerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThan(pxN, pxValue)
+	end
+
+	func AnyNNumbersGreaterThan(pxN, pxValue)
+		return NRandomNumbersGreaterThan(pxN, pxValue)
+	end
+	func AnyNNumbersLargerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThan(pxN, pxValue)
+	end
+	func AnyNNumbersBiggerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThan(pxN, pxValue)
+	end
+	#==
+
+	func NRandomNumbersGreaterThan01(pxN, pxValue)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+	
+		viResult = []
+	
+		for i = 1 to pxN
+			viResult + RandomNumberGreaterThan01(pxValue)
+		end
+	
+		return viResult
+	end
+	func NRandomNumbersLargerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01(pxN, pxValue)
+	end
+	func NRandomNumbersBiggerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01(pxN, pxValue)
+	end
+	func NNumbersGreaterThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01(pxN, pxValue)
+	end
+	func NNumbersLargerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01(pxN, pxValue)
+	end
+	func NNumbersBiggerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01(pxN, pxValue)
+	end
+	func AnyNNumbersGreaterThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01(pxN, pxValue)
+	end
+	func AnyNNumbersLargerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01(pxN, pxValue)
+	end
+	func AnyNNumbersBiggerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01(pxN, pxValue)
+	end
+	#>
+
+func NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	StzSRandom(pxSeed)
+	return NRandomNumbersGreaterThan(pxN, pxValue)
+end
+	#< @FunctionAlternativeForm
+
+	func NRandomNumbersLargerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	func NRandomNumbersBiggerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	func NNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	func NNumbersLargerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	func NNumbersBiggerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersLargerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersBiggerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+	
+		viResult = []
+	
+		for i = 1 to pxN
+			viResult + RandomNumberGreaterThan01XT(pxValue, pxSeed)
+		end
+	
+		return viResult
+	end
+	func NRandomNumbersLargerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+	end
+	func NRandomNumbersBiggerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+	end
+	func NNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+	end
+	func NNumbersLargerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+	end
+	func NNumbersBiggerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersGreaterThan01XT(pxN, pxValue)
+		return NRandomNumbersGreaterThan01XT(pxN, pxValue, nSeed)
+	end
+	func AnyNNumbersLargerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersBiggerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+	end
+	#>
+
+func NRandomNumbersGreaterThanU(pxN, pxValue)
+	if not (IsNumber(pxN) and IsNumber(pxValue))
+		StzRaise("Incorrect param type! n and nValue must be numbers.")
+	end
+
+	viResult = []
+
+	while true
+
+		nRandom = ARandomNumberGreaterThan(pxValue)
+
+		if not StzIsTrue(StzFindFirst(nRandom, viResult))
+			viResult + nRandom
+			if Len(viResult) = pxN
+				exit
+			end
+		end
+
+	end
+
+	return viResult
+end
+	#< @FunctionAlternativeForm
+
+	func NRandomNumbersLargerThanU(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func NRandomNumbersBiggerThanU(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func NNumbersGreaterThanU(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func NNumbersLargerThanU(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func NNumbersBiggerThanU(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func AnyNNumbersGreaterThanU(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func AnyNNumbersLargerThanU(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func AnyNNumbersBiggerThanU(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	#--
+
+	func NUniqueRandomNumbersGreaterThan(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func NUniqueRandomNumbersLargerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func NUniqueRandomNumbersBiggerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func NUniqueNumbersGreaterThan(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func NUniqueNumbersLargerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	func NUniqueNumbersBiggerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThanU(pxN, pxValue)
+	end
+	#==
+
+	func NRandomNumbersGreaterThan01U(pxN, pxValue)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+
+		viResult = []
+
+		while true
+
+			nRandom = ARandomNumberGreaterThan01(pxValue)
+
+			if StzIsTrue(StzFindFirst(nRandom, viResult))
+				viResult + nRandom
+				if Len(viResult) = pxN
+					exit
+				end
+			end
+		end
+
+		return viResult
+	end
+	func NRandomNumbersLargerThan01U(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func NRandomNumbersBiggerThan01U(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func NNumbersGreaterThan01U(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func NNumbersLargerThan01U(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func NNumbersBiggerThan01U(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func AnyNNumbersGreaterThan01U(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func AnyNNumbersLargerTha01nU(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func AnyNNumbersBiggerThan01U(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	#--
+
+	func NUniqueRandomNumbersGreaterThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func NUniqueRandomNumbersLargerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func NUniqueRandomNumbersBiggerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func NUniqueNumbersGreaterThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func NUniqueNumbersLargerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	func NUniqueNumbersBiggerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01U(pxN, pxValue)
+	end
+	#>
+
+func NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	StzSRandom(pxSeed)
+	return NRandomNumbersGreaterThanU(pxN, pxValue)
+end
+	#< @FunctionAlternativeForm
+
+	func NRandomNumbersLargerThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func NRandomNumbersBiggerThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+
+	func NNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	func NNumbersLargerThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func NNumbersBiggerThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+
+	func AnyNNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersLargerThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersBiggerThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	#--
+
+	func NUniqueRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueRandomNumbersLargerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueRandomNumbersBiggerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueNumbersLargerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueNumbersBiggerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXTU(pxN, pxValue, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+
+		viResult = []
+
+		while true
+
+			nRandom = ARandomNumberGreaterThan01XT(pxValue, pxSeed)
+
+			if StzIsTrue(StzFindFirst(nRandom, viResult))
+				viResult + nRandom
+				if Len(viResult) = pxN
+					exit
+				end
+			end
+		end
+
+		return viResult
+	end
+	func NRandomNumbersLargerThan01XTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func NRandomNumbersBiggerThan01XTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func NNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func NNumbersLargerThan01XTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func NNumbersBiggerThan01XTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersLargerThan01XTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersBiggerThan01XTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	#--
+
+	func NUniqueRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueRandomNumbersLargerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueRandomNumbersBiggerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueNumbersLargerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueNumbersBiggerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XTU(pxN, pxValue, pxSeed)
+	end
+	#>
+
+#==
+
+func NRandomNumbersLessThan(pxN, pxValue)
+	if not (IsNumber(pxN) and IsNumber(pxValue))
+		StzRaise("Incorrect param type! n and nValue must be numbers.")
+	end
+
+	viResult = []
+	for i = 1 to pxN
+		viResult + ARandomNumberLessThan(pxValue)
+	end
+
+	return viResult
+end
+	#< @FunctionAlternativeForm
+
+	func NRandomNumbersSmallerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThan(pxN, pxValue)
+	end
+
+	func NNumbersLessThan(pxN, pxValue)
+		return NRandomNumbersLessThan(pxN, pxValue)
+	end
+	func NNumbersSmallerThan(pxN, pxValue)
+		return NRandomNumbersGreaterThan(pxN, pxValue)
+	end
+	func AnyNNumbersLessThan(pxN, pxValue)
+		return NRandomNumbersLessThan(pxN, pxValue)
+	end
+	func AnyNNumbersSmallerThan(pxN, pxValue)
+		return NRandomNumbersLessThan(pxN, pxValue)
+	end
+	#==
+
+	func NRandomNumbersLessThan01(pxN, pxValue)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxValue)
+				StzRaise("Incorrect param type! nValue must be a number.")
+			end
+
+			if not ( pxValue >= 0 and pxValue <= 1 )
+				StzRaise("Incorrect value! nValue must be a value between 0 and 1.")
+			end
+		end
+
+		viResult = []
+
+		for i = 1 to pxN
+			viResult + ARandomNumberLessThan01(pxValue)
+		end
+
+		return viResult
+	end
+	func NRandomNumbersSmallerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01(pxN, pxValue)
+	end
+
+	func NNumbersLessThan01(pxN, pxValue)
+		return NRandomNumbersLessThan01(pxN, pxValue)
+	end
+	func NNumbersSmallerThan01(pxN, pxValue)
+		return NRandomNumbersGreaterThan01(pxN, pxValue)
+	end
+	func AnyNNumbersLessThan01(pxN, pxValue)
+		return NRandomNumbersLessThan01(pxN, pxValue)
+	end
+	func AnyNNumbersSmallerThan01(pxN, pxValue)
+		return NRandomNumbersLessThan01(pxN, pxValue)
+	end
+	#>
+
+func NRandomNumbersLessThanXT(pxN, pxValue, pxSeed)
+	StzSRandom(pxSeed)
+	return NRandomNumbersLessThan(pxN, pxValue)
+end
+	#< @FunctionAlternativeForm
+
+	func NRandomNumbersSmallerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+
+	func NNumbersLessThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXT(pxN, pxValue, pxSeed)
+	end
+	func NNumbersSmallerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersLessThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXT(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersSmallerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThanXT(pxN, pxValue, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersLessThan01XT(pxN, pxValue, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxValue)
+				StzRaise("Incorrect param type! nValue must be a number.")
+			end
+
+			if not ( pxValue >= 0 and pxValue <= 1 )
+				StzRaise("Incorrect value! nValue must be a value between 0 and 1.")
+			end
+		end
+
+		viResult = []
+
+		for i = 1 to pxN
+			viResult + ARandomNumberLessThan01XT(pxValue, pxSeed)
+		end
+
+		return viResult
+	end
+	func NRandomNumbersSmallerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+	end
+
+	func NNumbersLessThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThan01XT(pxN, pxValue, pxSeed)
+	end
+	func NNumbersSmallerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersGreaterThan01XT(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersLessThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThan01XT(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersSmallerThan01XT(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThan01XT(pxN, pxValue, pxSeed)
+	end
+	#>
+
+func NRandomNumbersLessThanU(pxN, pxValue)
+	if not (IsNumber(pxN) and IsNumber(pxValue))
+		StzRaise("Incorrect param type! n and nValue must be numbers.")
+	end
+
+	viResult = []
+
+	while true
+
+		nRandom = ARandomNumberLessThan(pxValue)
+
+		if not StzIsTrue(StzFindFirst(nRandom, viResult))
+			viResult + nRandom
+			if Len(viResult) = pxN
+				exit
+			end
+		end
+
+	end
+
+	return viResult
+end
+	#< @FunctionAlternativeForm
+
+	func NNumbersLessThanU(pxN, pxValue)
+		return NRandomNumbersLessThanU(pxN, pxValue)
+	end
+	func NNumbersSmallerThanU(pxN, pxValue)
+		return NRandomNumbersLessThanU(pxN, pxValue)
+	end
+	func AnyNNumbersLessThanU(pxN, pxValue)
+		return NRandomNumbersLessThanU(pxN, pxValue)
+	end
+	func AnyNNumbersSmallerThanU(pxN, pxValue)
+		return NRandomNumbersLessThanU(pxN, pxValue)
+	end
+	#--
+
+	func NUniqueRandomNumbersLessThan(pxN, pxValue)
+		return NRandomNumbersLessThanU(pxN, pxValue)
+	end
+	func NUniqueRandomNumbersSmallerThan(pxN, pxValue)
+		return NRandomNumbersLessThanU(pxN, pxValue)
+	end
+
+	func NUniqueNumbersLessThan(pxN, pxValue)
+		return NRandomNumbersLessThanU(pxN, pxValue)
+	end
+	func NUniqueNumbersSmallerThan(pxN, pxValue)
+		return NRandomNumbersLessThanU(pxN, pxValue)
+	end
+	#==
+
+	func NRandomNumbersLessThan01U(pxN, pxValue)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+
+		viResult = []
+
+		nI = 0
+		while true
+			nI++
+			nRandom = ARandomNumberLessThan01(pxValue)
+
+			if not StzIsTrue(StzFindFirst(nRandom, viResult))
+				viResult + nRandom
+				if Len(viResult) = pxN or nI = MaxRandomLoop()
+					exit
+				end
+			end
+
+		end
+
+		if Len(viResult) = pxN
+			return viResult
+		else
+			StzRaise("Can't proceed. No random number generated after " + MaxRandomLoop() + " trials.")
+		end
+	end
+	func NNumbersLessThan01U(pxN, pxValue)
+		return NRandomNumbersLessThan01U(pxN, pxValue)
+	end
+	func NNumbersSmallerThan01U(pxN, pxValue)
+		return NRandomNumbersLessThan01U(pxN, pxValue)
+	end
+	func AnyNNumbersLessThan01U(pxN, pxValue)
+		return NRandomNumbersLessThan01U(pxN, pxValue)
+	end
+	func AnyNNumbersSmallerThan01U(pxN, pxValue)
+		return NRandomNumbersLessThan01U(pxN, pxValue)
+	end
+	#--
+
+	func NUniqueRandomNumbersLessThan01(pxN, pxValue)
+		return NRandomNumbersLessThan01U(pxN, pxValue)
+	end
+	func NUniqueRandomNumbersSmallerThan01(pxN, pxValue)
+		return NRandomNumbersLessThan01U(pxN, pxValue)
+	end
+
+	func NUniqueNumbersLessThan01(pxN, pxValue)
+		return NRandomNumbersLessThan01U(pxN, pxValue)
+	end
+	func NUniqueNumbersSmallerThan01(pxN, pxValue)
+		return NRandomNumbersLessThan01U(pxN, pxValue)
+	end
+	#>
+
+func NRandomNumbersLessThanXTU(pxN, pxValue, pxSeed)
+	StzSRandom(pxSeed)
+	return NRandomNumbersLessThanU(pxN, pxValue)
+end
+	#< @FunctionAlternativeForm
+
+	func NNumbersLessThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXTU(pxN, pxValue, pxSeed)
+	end
+	func NNumbersSmallerThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXTU(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersLessThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXTU(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersSmallerThanXTU(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXTU(pxN, pxValue, pxSeed)
+	end
+	#--
+
+	func NUniqueRandomNumbersLessThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueRandomNumbersSmallerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXTU(pxN, pxValue, pxSeed)
+	end
+
+	func NUniqueNumbersLessThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXTU(pxN, pxValue, pxSeed)
+	end
+	func NUniqueNumbersSmallerThanXT(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXTU(pxN, pxValue, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersLessThanXT01U(pxN, pxValue, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+
+		viResult = []
+
+		nI = 0
+		while true
+			nI++
+			nRandom = ARandomNumberLessthanXT01(pxN, pxValue, pxSeed)
+
+			if not StzIsTrue(StzFindFirst(nRandom, viResult))
+				viResult + nRandom
+				if Len(viResult) = pxN or nI = MaxRandomLoop()
+					exit
+				end
+			end
+
+		end
+
+		if Len(viResult) = pxN
+			return viResult
+		else
+			StzRaise("Can't proceed. No random number generated after " + MaxRandomLoop() + " trials.")
+		end
+	end
+	func NNumbersLessThanXT01U(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThan01U(pxN, pxValue)
+	end
+	func NNumbersSmallerThanXT01U(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXT01U(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersLessThanXT01U(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXT01U(pxN, pxValue, pxSeed)
+	end
+	func AnyNNumbersSmallerThanXT01U(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXT01U(pxN, pxValue, pxSeed)
+	end
+	#--
+
+	func NUniqueRandomNumbersLessThanXT01(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXT01U(pxN, pxValue, pxSeed)
+	end
+	func NUniqueRandomNumbersSmallerThanXT01(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXT01U(pxN, pxValue, pxSeed)
+	end
+
+	func NUniqueNumbersLessThanXT01(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXT01U(pxN, pxValue, pxSeed)
+	end
+	func NUniqueNumbersSmallerThanXT01(pxN, pxValue, pxSeed)
+		return NRandomNumbersLessThanXT01U(pxN, pxValue, pxSeed)
+	end
+	#>
+
+#== A RANDOM NUMBER AMONG THE NUMBERS IN A LIST
+
+func RandomNumberIn(pxNumbers)
+	if not IsList(pxNumbers)
+		StzRaise("Incorrect param type! panNumbers must be a list.")
+	end
+
+	nLen = Len(pxNumbers)
+	viNumbers = []
+	for i = 1 to nLen
+		if IsNumber(pxNumbers[i])
+			viNumbers + pxNumbers[i]
+		end
+	end
+
+	nLen = Len(viNumbers)
+	if nLen = 0
+		StzRaise("No valid numbers found in the list!")
+	end
+
+	nPos = StzEngineRandomInt(1, nLen)
+	nResult = viNumbers[nPos]
+	return nResult
+end
+	#< @FunctionAlternativeForms
+
+	func ARandomNumberIn(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	func ANumberIn(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	func AnyNumberIn(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	func AnyRandomNumberIn(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	#==
+
+	func RandomNumberFrom(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	func ARandomNumberFrom(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	func ANumberFrom(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	func AnyNumberFrom(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	func AnyRandomNumberFrom(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	#==
+
+	func RandomNumberBetween(pxMin, pxMax)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+	
+		if pxMin = pxMax
+			return pxMin
+		end
+	
+		# Ensure nMin is actually the minimum
+		if pxMin > pxMax
+			nTemp = pxMin
+			pxMin = pxMax
+			pxMax = nTemp
+		end
+	
+		if BothAreIntegers(pxMin, pxMax)
+			return StzEngineRandomInt(pxMin, pxMax)
+		else
+			return StzEngineRandomFloat(pxMin, pxMax)
+		end
+	end
+
+	func ARandomNumberBetween(pxMin, pxMax)
+		return RandomNumberBetween(pxMin, pxMax)
+	end
+	func ANumberBetween(pxMin, pxMax)
+		return RandomNumberBetween(pxMin, pxMax)
+	end
+	func AnyNumberBetween(pxMin, pxMax)
+		return RandomNumberBetween(pxMin, pxMax)
+	end
+	func AnyRandomNumberBetween(pxMin, pxMax)
+		return RandomNumberBetween(pxMin, pxMax)
+	end
+	#>
+
+#--
+
+func RandomNumberInZ(pxNumbers)
+	if not IsList(pxNumbers)
+		StzRaise("Incorrect param type! panNumbers must be a list.")
+	end
+
+	nLen = Len(pxNumbers)
+	viNumbers = []
+
+	for i = 1 to nLen
+		if IsNumber(pxNumbers[i])
+			viNumbers + pxNumbers[i]
+		end
+	end
+
+	nLen = Len(viNumbers)
+	if nLen = 0
+		return [0, 0]
+	end
+
+	nPos = StzEngineRandomInt(1, nLen)
+	vResult = [ viNumbers[nPos], nPos ]
+
+	return vResult
+end
+	#< @FunctionAlternativeForms
+
+	func ARandomNumberInZ(pxNumbers)
+		return RandomNumberInZ(pxNumbers)
+	end
+	func ANumberInZ(pxNumbers)
+		return RandomNumberInZ(pxNumbers)
+	end
+	func AnyNumberInZ(pxNumbers)
+		return RandomNumberInZ(pxNumbers)
+	end
+	func AnyRandomNumberInZ(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	#==
+
+	func RandomNumberFromZ(pxNumbers)
+		return RandomNumberInZ(pxNumbers)
+	end
+	func ARandomNumberFromZ(pxNumbers)
+		return RandomNumberInZ(pxNumbers)
+	end
+	func ANumberFromZ(pxNumbers)
+		return RandomNumberInZ(pxNumbers)
+	end
+	func AnyNumberFromZ(pxNumbers)
+		return RandomNumberInZ(pxNumbers)
+	end
+	func AnyRandomNumberFromZ(pxNumbers)
+		return RandomNumberIn(pxNumbers)
+	end
+	#==
+
+	func RandomNumberBetweenZ(pxMin, pxMax)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return RandomNumberInZ(pxMin:_nMax_)
+	end
+	func ARandomNumberBetweenZ(pxMin, pxMax)
+		return RandomNumberBetweenZ(pxMin, pxMax)
+	end
+	func ANumberBetweenZ(pxMin, pxMax)
+		return RandomNumberBetweenZ(pxMin, pxMax)
+	end
+	func AnyNumberBetweenZ(pxMin, pxMax)
+		return RandomNumberBetweenZ(pxMin, pxMax)
+	end
+	func AnyRandomNumberBetweenZ(pxMin, pxMax)
+		return RandomNumberBetweenZ(pxMin, pxMax)
+	end
+	#>
+
+#==
+
+func RandomNumberInXT(pxNumbers, pxSeed)
+	StzSRandom(pxSeed)
+	nResult = StzRandomNumberIn(pxNumbers)
+
+	return nResult
+end
+	#< @FunctionAlternativeForms
+
+	func ARandomNumberInXT(pxNumbers, pxSeed)
+		return RandomNumberInXT(pxNumbers, pxSeed)
+	end
+	func ANumberInXT(pxNumbers, pxSeed)
+		return RandomNumberInXT(pxNumbers, pxSeed)
+	end
+	func AnyNumberInXT(pxNumbers, pxSeed)
+		return RandomNumberInXT(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumberInXT(pxNumbers, pxSeed)
+		return RandomNumberInXT(pxNumbers, pxSeed)
+	end
+	#==
+
+	func RandomNumberFromXT(pxNumbers, pxSeed)
+		return RandomNumberInXT(pxNumbers, pxSeed)
+	end
+	func ARandomNumberFromXT(pxNumbers, pxSeed)
+		return RandomNumberInXT(pxNumbers, pxSeed)
+	end
+	func ANumberFromXT(pxNumbers, pxSeed)
+		return RandomNumberInXT(pxNumbers, pxSeed)
+	end
+	func AnyNumberFromXT(pxNumbers, pxSeed)
+		return RandomNumberInXT(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumberFromXT(pxNumbers, pxSeed)
+		return RandomNumberInXT(pxNumbers, pxSeed)
+	end
+	#==
+
+	func RandomNumberBetweenXT(pxMin, pxMax, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return NRandomNumberInXT(pxMin:_nMax_, pxSeed)
+	end
+	func ARandomNumberBetweenXT(pxMin, pxMax, pxSeed)
+		return RandomNumberBetweenXT(pxMin, pxMax, pxSeed)
+	end
+	func ANumberBetweenXT(pxMin, pxMax, pxSeed)
+		return RandomNumberBetweenXT(pxMin, pxMax, pxSeed)
+	end
+	func AnyNumberBetweenXT(pxMin, pxMax, pxSeed)
+		return RandomNumberBetweenXT(pxMin, pxMax, pxSeed)
+	end
+	func AnyRandomNumberBetweenXT(pxMin, pxMax, pxSeed)
+		return RandomNumberBetweenXT(pxMin, pxMax, pxSeed)
+	end
+	#>
+
+func RandomNumberInXTZ(pxNumbers, pxSeed)
+	if StzIsTrue(CheckingParams())
+
+		if not ( IsList(pxNumbers) and StzIsTrue(IsListOfNumbers(pxNumbers)) )
+			StzRaise("Incorrect param type! panNumbers must be a list of numbers.")
+		end
+
+	end
+
+	StzSRandom(pxSeed)
+	nPos = ARandomNumberIn(1:Len(pxNumbers))
+	vResult = [ pxNumbers[nPos], nPos ]
+	return vResult
+end
+	#< @FunctionAlternativeForms
+
+	func ARandomNumberInXTZ(pxNumbers, pxSeed)
+		return RandomNumberInXTZ(pxNumbers, pxSeed)
+	end
+	func ANumberInXTZ(pxNumbers, pxSeed)
+		return RandomNumberInXTZ(pxNumbers, pxSeed)
+	end
+	func AnyNumberInXTZ(pxNumbers, pxSeed)
+		return RandomNumberInXTZ(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumberInXTZ(pxNumbers, pxSeed)
+		return RandomNumberInXTZ(pxNumbers, pxSeed)
+	end
+	#==
+
+	func RandomNumberFromXTZ(pxNumbers, pxSeed)
+		return RandomNumberInXTZ(pxNumbers, pxSeed)
+	end
+	func ARandomNumberFromXTZ(pxNumbers, pxSeed)
+		return RandomNumberInXTZ(pxNumbers, pxSeed)
+	end
+	func ANumberFromXTZ(pxNumbers, pxSeed)
+		return RandomNumberInXTZ(pxNumbers, pxSeed)
+	end
+	func AnyNumberFromXTZ(pxNumbers, pxSeed)
+		return RandomNumberInXTZ(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumberFromXTZ(pxNumbers, pxSeed)
+		return RandomNumberInXTZ(pxNumbers, pxSeed)
+	end
+	#==
+
+	func RandomNumberBetweenXTZ(pxMin, pxMax, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return NRandomNumberInXTZ(pxMin:_nMax_, pxSeed)
+	end
+	func ARandomNumberBetweenXTZ(pxMin, pxMax, pxSeed)
+		return SomeRandomNumberBetweenXTZ(pxMin, pxMax, pxSeed)
+	end
+	func ANumberBetweenXTZ(pxMin, pxMax, pxSeed)
+		return ARandomNumberBetweenXTZ(pxMin, pxMax, pxSeed)
+	end
+	func AnyNumberBetweenXTZ(pxMin, pxMax, pxSeed)
+		return ARandomNumberBetweenXTZ(pxMin, pxMax, pxSeed)
+	end
+	func AnyRandomNumberBetweenXTZ(pxMin, pxMax, pxSeed)
+		return ARandomNumberBetweenXTZ(pxMin, pxMax, pxSeed)
+	end
+	#>
+
+#==
+
+func SomeRandomNumbersIn(pxNumbers)
+	if StzIsTrue(CheckingParams())
+		if not ( IsList(pxNumbers) and StzIsTrue(IsListOfNumbers(pxNumbers)) )
+			StzRaise("Incorrect param type! panNumbers.")
+		end
+	end
+
+	nN = Floor( _Some() * Len(pxNumbers) )
+	return NRandomNumbersIn(nN, pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersIn(pxNumbers)
+		return SomeRandomNumbersIn(pxNumbers)
+	end
+	func AnyRandomNumbersIn(pxNumbers)
+		return SomeRandomNumbersIn(pxNumbers)
+	end
+	func AnyNumbersIn(pxNumbers)
+		return SomeRandomNumbersIn(pxNumbers)
+	end
+	#--
+
+	func RandomNumbersIn(pxNumbers)
+		return SomeRandomNumbersIn(pxNumbers)
+	end
+	#==
+
+	func SomeNumbersFrom(pxNumbers)
+		return SomeRandomNumbersIn(pxNumbers)
+	end
+	func AnyRandomNumbersFrom(pxNumbers)
+		return SomeRandomNumbersIn(pxNumbers)
+	end
+	func AnyNumbersFrom(pxNumbers)
+		return SomeRandomNumbersIn(pxNumbers)
+	end
+	#--
+
+	func RandomNumbersFrom(pxNumbers)
+		return SomeRandomNumbersIn(pxNumbers)
+	end
+	#==
+
+	func SomeRandomNumbersBetween(pxMin, pxMax)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return SomeRandomNumbersIn(pxMin : pxMax)
+	end
+	func SomeNumbersBetween(pxMin, pxMax)
+		return SomeRandomNumbersBetween(pxMin, pxMax)
+	end
+	func AnyRandomNumbersBetween(pxMin, pxMax)
+		return SomeRandomNumbersBetween(pxMin, pxMax)
+	end
+	func AnyNumbersBetween(pxMin, pxMax)
+		return SomeRandomNumbersBetween(pxMin, pxMax)
+	end
+	#--
+
+	func RandomNumbersBetween(pxMin, pxMax)
+		return SomeRandomNumbersBetween(pxMin, pxMax)
+	end
+	#>
+
+func SomeRandomNumbersInZ(pxNumbers)
+	if StzIsTrue(CheckingParams())
+		if not ( IsList(pxNumbers) and StzIsTrue(IsListOfNumbers(pxNumbers)) )
+			StzRaise("Incorrect param type! panNumbers.")
+		end
+	end
+
+	nN = Floor( _Some() * Len(pxNumbers) )
+	return NRandomNumbersInZ(nN, pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersInZ(pxNumbers)
+		return RandomNumbersInZ(pxNumbers)
+	end
+	func AnyRandomNumbersInZ(pxNumbers)
+		return RandomNumbersInZ(pxNumbers)
+	end
+	func AnyNumbersInZ(pxNumbers)
+		return RandomNumbersInZ(pxNumbers)
+	end
+	#--
+
+	func RandomNumbersInZ(pxNumbers)
+		return RandomNumbersInZ(pxNumbers)
+	end
+	#==
+
+	func SomeNumbersFromZ(pxNumbers)
+		return RandomNumbersInZ(pxNumbers)
+	end
+	func AnyRandomNumbersFromZ(pxNumbers)
+		return RandomNumbersInZ(pxNumbers)
+	end
+	func AnyNumbersFromZ(pxNumbers)
+		return RandomNumbersInZ(pxNumbers)
+	end
+	#--
+
+	func RandomNumbersFromZ(pxNumbers)
+		return RandomNumbersInZ(pxNumbers)
+	end
+	#==
+
+	func SomeRandomNumbersBetweenZ(pxMin, pxMax)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return SomeRandomNumbersInZ(pxMin : pxMax)
+	end
+	func SomeNumbersBetweenZ(pxMin, pxMax)
+		return RandomNumbersBetweenZ(pxMin, pxMax)
+	end
+	func AnyRandomNumbersBetweenZ(pxMin, pxMax)
+		return RandomNumbersBetweenZ(pxMin, pxMax)
+	end
+	func AnyNumbersBetweenZ(pxMin, pxMax)
+		return RandomNumbersBetweenZ(pxMin, pxMax)
+	end
+	#--
+
+	func RandomNumbersBetweenZ(pxMin, pxMax)
+		return RandomNumbersBetweenZ(pxMin, pxMax)
+	end
+	#>
+
+#==
+
+func SomeRandomNumbersInXT(pxNumbers, pxSeed)
+	StzSRandom(pxSeed)
+	return SomeRandomNumbersIn(pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersInXT(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXT(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumbersInXT(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXT(pxNumbers, pxSeed)
+	end
+	func AnyNumbersInXT(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXT(pxNumbers, pxSeed)
+	end
+	#--
+
+	func RandomNumbersInXT(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXT(pxNumbers, pxSeed)
+	end
+	#==
+
+	func SomeNumbersFromXT(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXT(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumbersFromXT(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXT(pxNumbers, pxSeed)
+	end
+	func AnyNumbersFromXT(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXT(pxNumbers, pxSeed)
+	end
+	#--
+
+	func RandomNumbersFromXT(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXT(pxNumbers, pxSeed)
+	end
+	#==
+
+	func SomeRandomNumbersBetweenXT(pxMin, pxMax, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return SomeRandomNumbersInXT(pxMin : pxMax, pxSeed)
+	end
+	func SomeNumbersBetweenXT(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXT(pxMin, pxMax, pxSeed)
+	end
+	func AnyRandomNumbersBetweenXT(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXT(pxMin, pxMax, pxSeed)
+	end
+	func AnyNumbersBetweenXT(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXT(pxMin, pxMax, pxSeed)
+	end
+	#--
+
+	func RandomNumbersBetweenXT(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXT(pxMin, pxMax, pxSeed)
+	end
+	#>
+
+func SomeRandomNumbersInXTZ(pxNumbers, pxSeed)
+	StzSRandom(pxSeed)
+	return SomeRandomNumbersInZ(pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersInXTZ(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTZ(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumbersInXTZ(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTZ(pxNumbers, pxSeed)
+	end
+	func AnyNumbersInXTZ(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTZ(pxNumbers, pxSeed)
+	end
+	#--
+
+	func RandomNumbersInXTZ(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTZ(pxNumbers, pxSeed)
+	end
+	#==
+
+	func SomeNumbersFromXTZ(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTZ(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumbersFromXTZ(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTZ(pxNumbers, pxSeed)
+	end
+	func AnyNumbersFromXTZ(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTZ(pxNumbers, pxSeed)
+	end
+	#--
+
+	func RandomNumbersFromXTZ(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTZ(pxNumbers, pxSeed)
+	end
+	#==
+
+	func SomeRandomNumbersBetweenXTZ(pxMin, pxMax, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return SomeRandomNumbersInXTZ(pxMin : pxMax, pxSeed)
+	end
+	func SomeNumbersBetweenXTZ(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXTZ(pxMin, pxMax, pxSeed)
+	end
+	func AnyRandomNumbersBetweenXTZ(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXTZ(pxMin, pxMax, pxSeed)
+	end
+	func AnyNumbersBetweenXTZ(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXTZ(pxMin, pxMax, pxSeed)
+	end
+	#--
+
+	func RandomNumbersBetweenXTZ(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBteweenXTZ(pxMin, pxMax, pxSeed)
+	end
+	#>
+
+#==
+
+func SomeRandomNumbersInU(pxNumbers)
+	if StzIsTrue(CheckingParams())
+		if not ( IsList(pxNumbers) and StzIsTrue(IsListOfNumbers(pxNumbers)) )
+			StzRaise("Incorrect param type! panNumbers.")
+		end
+	end
+
+	nN = Floor( Len(pxNumbers) * _Some() )
+	return NRandomNumbersInU(nN, pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersInU(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	func AnyRandomNumbersInU(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	func AnyNumbersInU(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	#--
+
+	func UniqueRandomNumbersIn(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	func SomeUniqueNumbersIn(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	#--
+
+	func RandomNumbersInU(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	#==
+
+	func SomeNumbersFromU(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	func AnyRandomNumbersFromU(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	func AnyNumbersFromU(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	#--
+
+	func UniqueRandomNumbersFrom(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	func SomeUniqueNumbersFrom(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	#--
+
+	func RandomNumbersFromU(pxNumbers)
+		return SomeRandomNumbersInU(pxNumbers)
+	end
+	#==
+
+	func SomeRandomNumbersBetweenU(pxMin, pxMax)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+		return SomeRandomNumbersInU(pxMin : pxMax)
+	end
+	func SomeNumbersBetweenU(pxMin, pxMax)
+		return SomeRandomNumbersBetweenU(pxMin, pxMax)
+	end
+	func AnyRandomNumbersBetweenU(pxMin, pxMax)
+		return SomeRandomNumbersBetweenU(pxMin, pxMax)
+	end
+	func AnyNumbersBetweenU(pxMin, pxMax)
+		return SomeRandomNumbersBetweenU(pxMin, pxMax)
+	end
+	#--
+
+	func UniqueRandomNumbersBetween(pxMin, pxMax)
+		return SomeRandomNumbersBetweenU(pxMin, pxMax)
+	end
+	func SomeUniqueNumbersBetween(pxMin, pxMax)
+		return SomeRandomNumbersBetweenU(pxMin, pxMax)
+	end
+	#--
+
+	func RandomNumbersBetweenU(pxMin, pxMax)
+		return SomeRandomNumbersBetweenU(pxMin, pxMax)
+	end
+	#>
+
+func SomeRandomNumbersInUZ(pxNumbers)
+	if StzIsTrue(CheckingParams())
+		if not ( IsList(pxNumbers) and StzIsTrue(IsListOfNumbers(pxNumbers)) )
+			StzRaise("Incorrect param type! panNumbers.")
+		end
+	end
+
+	nN = Floor( _Some() * Len(pxNumbers) )
+	return NRandomNumbersInUZ(nN, pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersInUZ(pxNumbers)
+		return SomeRandomNumbersInUZ(pxNumbers)
+	end
+	func AnyRandomNumbersInUZ(pxNumbers)
+		return SomeRandomNumbersInUZ(pxNumbers)
+	end
+	func AnyNumbersInUZ(pxNumbers)
+		return SomeRandomNumbersInUZ(pxNumbers)
+	end
+	#--
+
+	func UniqueRandomNumbersInZ(pxNumbers)
+		return SomeRandomNumbersInUZ(pxNumbers)
+	end
+	func SomeUniqueNumbersInZ(pxNumbers)
+		return SomeRandomNumbersInUZ(pxNumbers)
+	end
+	#--
+
+	func RandomNumbersInUZ(pxMin, pxMax)
+		return SomeRandomNumbersInUZ(viNumbers)
+	end
+	#==
+
+	func SomeNumbersFromUZ(pxNumbers)
+		return SomeRandomNumbersInUZ(pxNumbers)
+	end
+	func AnyRandomNumbersFromUZ(pxNumbers)
+		return SomeRandomNumbersInUZ(pxNumbers)
+	end
+	func AnyNumbersFromUZ(pxNumbers)
+		return SomeRandomNumbersInUZ(pxNumbers)
+	end
+	#--
+
+	func UniqueRandomNumbersFromZ(pxNumbers)
+		return SomeRandomNumbersInUZ(pxNumbers)
+	end
+	func SomeUniqueNumbersFromZ(pxNumbers)
+		return SomeRandomNumbersInUZ(pxNumbers)
+	end
+	#--
+
+	func RandomNumbersFromUZ(pxMin, pxMax)
+		return SomeRandomNumbersInUZ(viNumbers)
+	end
+	#==
+
+	func SomeRandomNumbersBetweenUZ(pxMin, pxMax)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+		return SomeRandomNumbersInUZ(pxMin : pxMax)
+	end
+	func SomeNumbersBetweenUZ(pxMin, pxMax)
+		return SomeRandomNumbersBetweenUZ(pxMin, pxMax)
+	end
+	func AnyRandomNumbersBetweenUZ(pxMin, pxMax)
+		return SomeRandomNumbersBetweenUZ(pxMin, pxMax)
+	end
+	func AnyNumbersBetweenUZ(pxMin, pxMax)
+		return SomeRandomNumbersBetweenUZ(pxMin, pxMax)
+	end
+	#--
+
+	func UniqueRandomNumbersBetweenZ(pxMin, pxMax)
+		return SomeRandomNumbersBetweenUZ(pxMin, pxMax)
+	end
+	func SomeUniqueNumbersBetweenZ(pxMin, pxMax)
+		return SomeRandomNumbersBetweenUZ(pxMin, pxMax)
+	end
+	#--
+
+	func RandomNumbersBetweenUZ(pxMin, pxMax)
+		return SomeRandomNumbersBetweenUZ(pxMin, pxMax)
+	end
+	#>
+
+#==
+
+func SomeRandomNumbersInXTU(pxNumbers, pxSeed)
+	StzSRandom(pxSeed)
+	return SomeRandomNumbersInU(pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersInXTU(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTU(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumbersInXTU(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTU(pxNumbers, pxSeed)
+	end
+	func AnyNumbersInXTU(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTU(pxNumbers, pxSeed)
+	end
+	#--
+
+	func UniqueRandomNumbersInXT(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTU(pxNumbers, pxSeed)
+	end
+	func SomeUniqueNumbersInXT(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTU(pxNumbers, pxSeed)
+	end
+	#--
+
+	func RandomNumbersInXTU(pxNumbers, pxSeed)
+		return SomeRandomNumbersInXTU(pxNumbers, pxSeed)
+	end
+	#==
+
+	func SomeRandomNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return SomeRandomNumbersInXTU(pxMin : pxMax, pxSeed)
+	end
+	func SomeNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+	end
+	func AnyRandomNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+	end
+	func AnyNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+	end
+	#--
+
+	func UniqueRandomNumbersBetweenXT(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+	end
+	func SomeUniqueNumbersBetweenXT(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+	end
+	#--
+
+	func RandomNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+		return SomeRandomNumbersBetweenXTU(pxMin, pxMax, pxSeed)
+	end
+	#>
+
+func SomeRandomNumbersInXTUZ(pxNumbers, pxSeed)
+	StzSRandom(pxSeed)
+	return SomeRandomNumbersInUZ(pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func SomeNumbersInXTUZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumbersInXTUZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	func AnyNumbersInXTUZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	#--
+
+	func UniqueRandomNumbersInXTZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	func SomeUniqueNumbersInXTZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	#--
+
+	func RandomNumbersInXTUZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	#==
+
+	func RandomNumbersFromXTUZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	func SomeNumbersFromXTUZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	func AnyRandomNumbersFromXTUZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	func AnyNumbersFromXTUZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	#--
+
+	func UniqueRandomNumbersFromXTZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	func SomeUniqueNumbersFromXTZ(pxNumbers, pxSeed)
+		return RandomNumbersInXTUZ(pxNumbers, pxSeed)
+	end
+	#==
+
+	func SomeRandomNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return RandomNumbersInXTUZ(pxMin : pxMax, pxSeed)
+	end
+	func SomeNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+		return RandomNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+	end
+	func AnyRandomNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+		return RandomNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+	end
+	func AnyNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+		return RandomNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+	end
+	#--
+
+	func UniqueRandomNumbersBetweenXTZ(pxMin, pxMax, pxSeed)
+		return RandomNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+	end
+	func SomeUniqueNumbersBetweenXTZ(pxMin, pxMax, pxSeed)
+		return RandomNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+	end
+	#--
+
+	func RandomNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+		return RandomNumbersBetweenXTUZ(pxMin, pxMax, pxSeed)
+	end
+	#>
+
+#== N RANDOM NUMBERS FROM A LIST OF NUMBERS
+
+func NRandomNumbersIn(pxN, pxNumbers)
+
+	#NOTE: The same number can appear more than once
+	# To avoid this, use the function with the ...U() extension
+
+	nLen = Len(pxNumbers)
+
+	viResult = []
+
+	while true
+		nPos = ARandomNumberIn(1 : nLen)
+		viResult + pxNumbers[nPos]
+		if Len(viResult) = pxN
+			exit
+		end
+	end
+
+	return viResult
+end
+	#< @FunctionAlternativeForms
+
+	func RandomNNumbersIn(pxN, pxNumbers)
+		return NRandomNumbersIn(pxN, pxNumbers)
+	end
+	func AnyNNumbersIn(pxN, pxNumbers)
+		return NRandomNumbersIn(pxN, pxNumbers)
+	end
+	func NNumbersIn(pxN, pxNumbers)
+		return NRandomNumbersIn(pxN, pxNumbers)
+	end
+	#==
+
+	func NRandomNumbersFrom(pxN, pxNumbers)
+		return NRandomNumbersIn(pxN, pxNumbers)
+	end
+	func RandomNNumbersFrom(pxN, pxNumbers)
+		return NRandomNumbersIn(pxN, pxNumbers)
+	end
+	func AnyNNumbersFrom(pxN, pxNumbers)
+		return NRandomNumbersIn(pxN, pxNumbers)
+	end
+	func NNumbersFrom(pxN, pxNumbers)
+		return NRandomNumbersIn(pxN, pxNumbers)
+	end
+	#==
+
+	func NRandomNumbersBetween(pxN, pxMin, pxMax)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return NRandomNumbersIn(pxN, pxMin:_nMax_)
+	end
+	func RandomNNumbersBetween(pxN, pxMin, pxMax)
+		return NRandomNumbersBetween(pxN, pxMin, pxMax)
+	end
+	func AnyNNumbersBetween(pxN, pxMin, pxMax)
+		return NRandomNumbersBetween(pxN, pxMin, pxMax)
+	end
+	func NNumbersBetween(pxN, pxMin, pxMax)
+		return NRandomNumbersBetween(pxN, pxMin, pxMax)
+	end
+	#>
+
+func NRandomNumbersInZ(pxN, pxNumbers)
+
+	nLen = Len(pxNumbers)
+	nRandom = ARandomNumberIn(1 : nLen)
+
+	viNumbers = []
+	viPos = []
+
+	while true
+		nPos = ARandomNumberIn(1 : nLen)
+		viNumbers + pxNumbers[nPos]
+		viPos + nPos
+		if Len(viNumbers) = pxN
+			exit
+		end
+	end
+
+	xResult = Association([ viNumbers, viPos ])
+
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func RandomNNumbersInZ(pxN, pxNumbers)
+		return NRandomNumbersInZ(pxN, pxNumbers)
+	end
+	func AnyNNumbersInZ(pxN, pxNumbers)
+		return NRandomNumbersInZ(pxN, pxNumbers)
+	end
+	func NNumbersInZ(pxN, pxNumbers)
+		return NRandomNumbersInZ(pxN, pxNumbers)
+	end
+	#==
+
+	func NRandomNumbersFromZ(pxN, pxNumbers)
+		return NRandomNumbersInZ(pxN, pxNumbers)
+	end
+	func RandomNNumbersFromZ(pxN, pxNumbers)
+		return NRandomNumbersInZ(pxN, pxNumbers)
+	end
+	func AnyNNumbersFromZ(pxN, pxNumbers)
+		return NRandomNumbersInZ(pxN, pxNumbers)
+	end
+	func NNumbersFromZ(pxN, pxNumbers)
+		return NRandomNumbersInZ(pxN, pxNumbers)
+	end
+	#==
+
+	func NRandomNumbersBetweenZ(pxN, pxMin, pxMax)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return NRandomNumbersInZ(pxN, pxMin:_nMax_)
+	end
+	func RandomNNumbersBetweenZ(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenZ(pxN, pxMin, pxMax)
+	end
+	func AnyNNumbersBetweenZ(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenZ(pxN, pxMin, pxMax)
+	end
+	func NNumbersBetweenZ(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenZ(pxN, pxMin, pxMax)
+	end
+	#>
+
+#--
+
+func NRandomNumbersInXT(pxN, pxNumbers, pxSeed)
+	StzSRandom(pxSeed)
+	return NRandomNumbersIn(pxN, pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func RandomNNumbersInXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXT(pxN, pxNumbers, pxSeed)
+	end
+	func AnyNNumbersInXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXT(pxN, pxNumbers, pxSeed)
+	end
+	func NNumbersInXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXT(pxN, pxNumbers, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersFromXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXT(pxN, pxNumbers, pxSeed)
+	end
+	func RandomNNumbersFromXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXT(pxN, pxNumbers, pxSeed)
+	end
+	func AnyNNumbersFromXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXT(pxN, pxNumbers, pxSeed)
+	end
+	func NNumbersFromXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXT(pxN, pxNumbers, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return NRandomNumbersInXT(pxN, pxMin:_nMax_, pxSeed)
+	end
+	func RandomNNumbersBetwwenXT(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
+	end
+	func AnyNNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
+	end
+	func NNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
+	end
+	#>
+
+func NRandomNumbersInXTZ(pxN, pxNumbers, pxSeed)
+	StzSRandom(pxSeed)
+	return NRandomNumbersInZ(pxN, pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func RandomNNumbersInXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTZ(pxN, pxNumbers, pxSeed)
+	end
+	func AnyNNumbersInXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTZ(pxN, pxNumbers, pxSeed)
+	end
+	func NNumbersInXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTZ(pxN, pxNumbers, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersFromXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTZ(pxN, pxNumbers, pxSeed)
+	end
+	func RandomNNumbersFromXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTZ(pxN, pxNumbers, pxSeed)
+	end
+	func AnyNNumbersFromXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTZ(pxN, pxNumbers, pxSeed)
+	end
+	func NNumbersFromXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTZ(pxN, pxNumbers, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return NRandomNumbersInXTZ(pxN, pxMin:_nMax_, pxSeed)
+	end
+	func RandomNNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+	end
+	func AnyNNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+	end
+	func NNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+	end
+	#>
+
+#==
+
+func NRandomNumbersInU(pxN, pxNumbers)
+
+	#NOTE: The generated numbers are guranteed to be unique
+
+	viResult = []
+
+	while true
+
+		nRandom = ARandomNumberIn(pxNumbers)
+		
+		if not StzIsTrue(StzFindFirst(nRandom, viResult))
+			viResult + nRandom
+
+			if Len(viResult) = pxN
+				exit
+			end
+		end
+	end
+
+	return viResult
+end
+	#< @FunctionAlternativeForms
+
+	func RandomNNumbersInU(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func AnyNNumbersInU(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func NNumbersInU(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	#--
+
+	func NUniqueRandomNumbersIn(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func UniqueNRandomNumbersIn(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func NUniqueNumbersIn(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func UniqueNNumbersIn(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	#==
+
+	func RandomNNumbersFromU(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func AnyNNumbersFromU(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func NNumbersFromU(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	#--
+
+	func NRandomNumbersFromU(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func NUniqueRandomNumbersFrom(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func UniqueNRandomNumbersFrom(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func NUniqueNumbersFrom(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	func UniqueNNumbersFrom(pxN, pxNumbers)
+		return NRandomNumbersInU(pxN, pxNumbers)
+	end
+	#==
+
+	func NRandomNumbersBetweenU(pxN, pxMin, pxMax)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return NRandomNumbersInU(pxN, pxMin:_nMax_)
+	end
+	func RandomNNumbersBetweenU(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenU(pxN, pxMin, pxMax)
+	end
+	func AnyNNumbersBetweenU(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenU(pxN, pxMin, pxMax)
+	end
+	func NNumbersBetweenU(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenU(pxN, pxMin, pxMax)
+	end
+	#--
+
+	func NUniqueRandomNumbersBetween(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenU(pxN, pxMin, pxMax)
+	end
+	func UniqueNRandomNumbersBetween(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenU(pxN, pxMin, pxMax)
+	end
+	func NUniqueNumbersBetween(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenU(pxN, pxMin, pxMax)
+	end
+	func UniqueNNumbersBetween(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenU(pxN, pxMin, pxMax)
+	end
+	#>
+
+func NRandomNumbersInUZ(pxN, pxNumbers)
+
+	viNumbers = []
+	viPos = []
+
+	while true
+
+		viRandomZ = ARandomNumberInZ(pxNumbers)
+		
+		if not StzIsTrue(StzFindFirst(viNumbers, viRandomZ[1]))
+			viNumbers + viRandomZ[1]
+			viPos + viRandomZ[2]
+
+			if Len(viNumbers) = pxN
+				exit
+			end
+		end
+	end
+
+	xResult = Association([ viNumbers, viPos ])
+
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func RandomNNumbersInUZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func AnyNNumbersInUZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func NNumbersInUZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	#--
+
+	func NUniqueRandomNumbersInZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func UniqueNRandomNumbersInZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func NUniqueNumbersInZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func UniqueNNumbersInZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	#==
+
+	func RandomNNumbersFromUZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func AnyNNumbersFromUZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func NNumbersFromUZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	#--
+
+	func NRandomNumbersFromUZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func NUniqueRandomNumbersFromZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func UniqueNRandomNumbersFromZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func NUniqueNumbersFromZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	func UniqueNNumbersFromZ(pxN, pxNumbers)
+		return NRandomNumbersInUZ(pxN, pxNumbers)
+	end
+	#==
+
+	func NRandomNumbersBetweenUZ(pxN, pxMin, pxMax)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return NRandomNumbersInUZ(pxN, pxMin:_nMax_)
+	end
+	func RandomNNumbersBetweenUZ(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenUZ(pxN, pxMin, pxMax)
+	end
+	func AnyNNumbersBetweenUZ(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenUZ(pxN, pxMin, pxMax)
+	end
+	func NNumbersBetweenUZ(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenUZ(pxN, pxMin, pxMax)
+	end
+	#--
+
+	func NUniqueRandomNumbersBetweenZ(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenUZ(pxN, pxMin, pxMax)
+	end
+	func UniqueNRandomNumbersBetweenZ(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenUZ(pxN, pxMin, pxMax)
+	end
+	func NUniqueNumbersBetweenZ(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenUZ(pxN, pxMin, pxMax)
+	end
+	func UniqueNNumbersBetweenZ(pxN, pxMin, pxMax)
+		return NRandomNumbersBetweenUZ(pxN, pxMin, pxMax)
+	end
+	#>
+
+#--
+
+func NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	StzSRandom(pxSeed)
+	return NRandomNumbersInU(pxN, pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func RandomNNumbersInXTU(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func AnyNNumbersInXTU(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func NNumbersInXTU(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	#--
+
+	func NUniqueRandomNumbersInXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func UniqueNRandomNumbersInXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func NUniqueNumbersInXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func UniqueNNumbersInXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersFromXTU(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func RandomNNumbersFromXTU(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func AnyNNumbersFromXTU(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func NNumbersFromXTU(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	#--
+
+	func NUniqueRandomNumbersFromXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func UniqueNRandomNumbersFromXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func NUniqueNumbersFromXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	func UniqueNNumbersFromXT(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxNumbers, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return NRandomNumbersInXTU(pxN, pxMin:_nMax_, pxSeed)
+	end
+	func RandomNNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+	end
+	func AnyNNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+	end
+	func NNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+	end
+	#--
+
+	func NUniqueRandomNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
+		returnNRandomNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+	end
+	func UniqueNRandomNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+	end
+	func NUniqueNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+	end
+	func UniqueNNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
+	end
+	#>
+
+func NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	StzSRandom(pxSeed)
+	return NRandomNumbersInUZ(pxN, pxNumbers)
+end
+	#< @FunctionAlternativeForms
+
+	func RandomNNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func AnyNNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func NNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	#--
+
+	func NUniqueRandomNumbersInXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func UniqueNRandomNumbersInXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func NUniqueNumbersInXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func UniqueNNumbersInXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersFromXTUZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func RandomNNumbersFromXTUZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func AnyNNumbersFromXTUZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func NNumbersFromXTUZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	#--
+
+	func NUniqueRandomNumbersFromXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func UniqueNRandomNumbersFromXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func NUniqueNumbersFromXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	func UniqueNNumbersFromXTZ(pxN, pxNumbers, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxNumbers, pxSeed)
+	end
+	#==
+
+	func NRandomNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+		if StzIsTrue(CheckingParams())
+			if not StzIsTrue(@BothAreNumbers(pxMin, pxMax))
+				StzRaise("Incorrect params types! nMin and nMax must be numbers.")
+			end
+		end
+
+		return NRandomNumbersInXTUZ(pxN, pxMin:_nMax_, pxSeed)
+	end
+	func RandomNNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+	end
+	func AnyNNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+	end
+	func NNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+	end
+	#--
+
+	func NUniqueRandomNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+	end
+	func UniqueNRandomNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+	end
+	func NUniqueNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+	end
+	func UniqueNNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
+		return NRandomNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
+	end
+	#>
+
+#==
+
+func ARandomItemIn(pvList)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pvList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	nPos = ARandomNumberIn(1:Len(pvList))
+	xResult = pvList[nPos]
+
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func AnItemIn(pvList)
+		return ARandomItemIn(pvList)
+	end
+	func OneItemIn(pvList)
+		return ARandomItemIn(pvList)
+	end
+	func 1ItemIn(pvList)
+		return ARandomItemIn(pvList)
+	end
+	#--
+
+	func ARandomItemFrom(pvList)
+		return ARandomItemIn(pvList)
+	end
+	func AnItemFrom(pvList)
+		return ARandomItemIn(pvList)
+	end
+	func OneItemFrom(pvList)
+		return ARandomItemIn(pvList)
+	end
+	func 1ItemFrom(pvList)
+		return ARandomItemIn(pvList)
+	end
+	#>
+
+func NRandomItemsIn(pxN, pvList)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pvList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	viPos = NRandomNumbersIn(pxN, 1:Len(pvList))
+	nLen = Len(viPos)
+
+	vResult = []
+
+	for i = 1 to nLen
+		vResult + pvList[viPos[i]]
+	end
+
+	return vResult
+end
+	func NItemsIn(pxN, pvList)
+		return NRandomItemsIn(pxN, pvList)
+	end
+	func NRandomItemsFrom(pxN, pvList)
+		return NRandomItemsIn(pxN, pvList)
+	end
+	func NItemsFrom(pxN, pvList)
+		return NRandomItemsIn(pxN, pvList)
+	end
+func NRandomItemsInU(pxN, pvList)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pvList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	vResult = []
+
+	while true
+		xItem = ARandomItemIn(pvList)
+		if not StzIsTrue(StzFindFirst(xItem, vResult))
+			vResult + xItem
+			if Len(vResult) = pxN
+				exit
+			end
+		end
+	end
+
+	return vResult
+end
+	#< @FunctionAlternativeForms
+
+	func NUniqueRandomItemsIn(pxN, pvList)
+		return NRandomItemsInU(pxN, pvList)
+	end
+	func NItemsInU(pxN, pvList)
+		return NRandomItemsInU(pxN, pvList)
+	end
+	func NUniqueItemsIn(pxN, pvList)
+		return NRandomItemsInU(pxN, pvList)
+	end
+	#--
+
+	func NRandomItemsFromU(pxN, pvList)
+		return NRandomItemsInU(pxN, pvList)
+	end
+	func NUniqueRandomItemsFrom(pxN, pvList)
+		return NRandomItemsInU(pxN, pvList)
+	end
+	func NItemsFromU(pxN, pvList)
+		return NRandomItemsFromU(pxN, pvList)
+	end
+	func NUniqueItemsFrom(pxN, pvList)
+		return NRandomItemsFromU(pxN, pvList)
+	end
+	#>
+
+#=======================================================#
+#  R4 step 1 -- RANDOM DISTRIBUTIONS (training seeds)   #
+#=======================================================#
+# The prerequisites learning/ needs for weight init and sampling:
+# uniform reals over a range and Box-Muller normals. Ride the engine
+# uniform (StzRandom01); deterministic variants can seed via the XT
+# random when reproducibility matters.
+
+func RandomUniform(pxMin, pxMax)
+	return pxMin + StzRandom01() * (pxMax - pxMin)
+end
+	func ARandomUniform(pxMin, pxMax)
+		return RandomUniform(pxMin, pxMax)
+	end
+func RandomUniformList(pxN, pxMin, pxMax)
+	vOut = []
+	for i = 1 to pxN
+		vOut + RandomUniform(pxMin, pxMax)
+	end
+	return vOut
+end
+# Box-Muller: a normal deviate with the given mean and stddev
+func RandomNormal(pxMean, pxStd)
+	# Was a Ring-side Box-Muller over two engine uniforms -- a second
+	# spelling of a sampler the engine now owns (ziggurat, one FFI call,
+	# same seeded stream). Delegated rather than kept, per the house law:
+	# two spellings of one operation stay equally correct while diverging
+	# in cost and care. Seeded VALUES differ from the old sampler (a
+	# different algorithm draws differently); the distribution and the
+	# seed-reproducibility contract are what this function promises.
+	return StzEngineRandomGauss(pxMean, pxStd)
+end
+	func ARandomNormal(pxMean, pxStd)
+		return RandomNormal(pxMean, pxStd)
+	end
+	func RandomGaussian(pxMean, pxStd)
+		return RandomNormal(pxMean, pxStd)
+	end
+func RandomNormalList(pxN, pxMean, pxStd)
+	if pxN < 1
+		return []
+	end
+	# One engine call, native list back; draw order identical to n scalar
+	# RandomNormal() calls (asserted in the strength guard).
+	return StzEngineRandomNGauss(pxN, pxMean, pxStd)
+end

@@ -1,52 +1,52 @@
 # Specifies the format of the currency symbol
 $xLocaleCurrencyFormats = [
-	[ "0", :ISOSymbol 	], #  ISO-4217 code of the currency (in latin script)
-	[ "1", :NativeSymbol 	], # Native currency symbol (in native language)
-	[ "2", :NativeName 	]  # User (complete) readable name of the currency (in native language)
+	[ "0", :isosymbol 	], #  ISO-4217 code of the currency (in latin script)
+	[ "1", :nativesymbol 	], # Native currency symbol (in native language)
+	[ "2", :nativename 	]  # User (complete) readable name of the currency (in native language)
 ]
 
 # Specifies the format for representation of data quantities
 $xLocaleDataSizeFormats = [
-	[ "0", :IECFormat 	  ], # format using base 1024 and IEC prefixes: KiB, MiB, GiB..
-	[ "1", :TraditionalFormat ], # format using base 1024 and SI prefixes: kB, MB, GB..
-	[ "2", :SIFormat 	  ]  # format using base 1000 and SI prefixes: kB, MB, GB..
+	[ "0", :iecformat 	  ], # format using base 1024 and IEC prefixes: KiB, MiB, GiB..
+	[ "1", :traditionalformat ], # format using base 1024 and SI prefixes: kB, MB, GB..
+	[ "2", :siformat 	  ]  # format using base 1000 and SI prefixes: kB, MB, GB..
 ]
 
 # Describes the different formats that can be used when
 # converting date, time, and datetime values, as well as months
 # and days, to strings specific to the locale
 $xLocaleTimeFormatTypes = [
-	[:Long, 0],
-	[:Short, 1],
-	[:Narrow, 2] # A special version for use when space is very limited
+	[:long, 0],
+	[:short, 1],
+	[:narrow, 2] # A special version for use when space is very limited
 ]
 
 # Defines a set of options for number-to-string and string-to-number conversions
 # They can be retrieved with oLocale.numberOptions() and set with oLocale.setNumberOptions()
 $xLocaleNumberOptions = [
-	[:Default, 0],
-	[:OmitGroupSeparator, 1],
-	[:RejectGroupSeparator, 2],
-	[:OmitLeadingZeroInExponent, 4],
-	[:RejectLeadingZeroInExponent, 8],
-	[:IncludeTrailingZeroesAfterDot, 16],
-	[:RejectTrailingZeroesAfterDot, 32]
+	[:default, 0],
+	[:omitgroupseparator, 1],
+	[:rejectgroupseparator, 2],
+	[:omitleadingzeroinexponent, 4],
+	[:rejectleadingzeroinexponent, 8],
+	[:includetrailingzeroesafterdot, 16],
+	[:rejecttrailingzeroesafterdot, 32]
 ]
 
 # Defines a set of possible styles for locale specific quotation
 $xLocaleQuotationStyles = [
-	[ "0", :StandardQuotation  ],
-	[ "1", :AlternateQuotation ]
+	[ "0", :standardquotation  ],
+	[ "1", :alternatequotation ]
 ]
 
 # defines which units are used for measurement
 $xLocaleMeasurementSystems = [
 	# Metric units, such as meters, centimeters and millimeters
-	[ "0", :MetricSytem 	 ],
+	[ "0", :metricsytem 	 ],
 	# Imperial units, such as inches and miles as they are used in the United States
-	[ "1", :ImperialUSSystem ],
+	[ "1", :imperialussystem ],
 	# Imperial units, such as inches and miles as they are used in the United Kingdom
-	[ "2", :ImperialUKSystem ]
+	[ "2", :imperialuksystem ]
 
 ]
 
@@ -55,73 +55,73 @@ $xLocaleAbbreviationsXT = [
 	# suppoted language and each supported script.
 	# Based on: https://www.localeplanet.com/compare/country.html()
 
-	[:Afghanistan, [
+	[:afghanistan, [
 		[ [:persian, "fa-AF"], [:persian_arabic, "fa-Arab-AF" ]],
 		[ [:pashto, "ps-AF"], [:pashto_arabic, "ps-Arab-AF" ]],
 		[ [:usbek, "uz-AF"], [:uzbek_arabic, "uz-Arab-AF" ]]
 	]],
 
-	[:Antigua_and_barbuda, [
+	[:antigua_and_barbuda, [
 		[ [:english, "en-AG"], [:english_latin, "en-Latn-AG" ]]
 	]],
 
-	[:Anguilla, [
+	[:anguilla, [
 		[ [:english, "en-AI"], [:english_latin, "en-Latn-AI" ]]
 	]],
 
-	[:Albania, [
+	[:albania, [
 		[ [:albanian, "sq-AL"], [:albanian_latin, "sq-Latn-AL" ]]
 	]],
 
-	[:Armenia, [
+	[:armenia, [
 		[ [:armenian, "hy-AM"], [:armenian_armenian, "hy-Armn-AM" ]]
 	]],
 
-	[:Angola, [
+	[:angola, [
 		[ [:portugues, "pt-AO"], [:portugues_latin, "pt-Latn-AO" ]],
 		[ [:lingala, "ln-AO"], [:lingala_latin, "ln-Latn-AO" ]] 	
 	]],
 
-	[:Argentina, [
+	[:argentina, [
 		[ [:spanish, "es-AR"], [:spanish_latin, "es-Latn-AR" ]]
 	]],
 
-	[:American_Samoa, [
+	[:american_samoa, [
 		[ [:english, "en-AS"], [:english_latin, "en-Latn-AS" ]]
 	]],
 
-	[:Austria, [
+	[:austria, [
 		[ [:german, "de-AT"], [:german_latin, "de-Latn-AT" ]],
 		[ [:english, "en-AT"], [:english_latin, "en-Latn-AT" ]]
 	]],
 
-	[:Australia, [
+	[:australia, [
 		[[:english, "en-AU"], [:english_latin, "en-Latn-AU" ]]
 	]],
 
-	[:Aruba, [
+	[:aruba, [
 		[:dutch, "nl-AW"], [:dutch_latin, "nl-Latn-AW"
 	]]],
 
-	[:Aland_Islands, [
+	[:aland_islands, [
 		[ [:swedish, "sv-AX"], [:swedish_latin, "sv-Latn-AX" ]]
 	]],
 
-	[:Azerbaijan, [
-		[ [:Azerbaijani, "az-AZ"], [:Azerbaijani_Cyrillic, "az-Cyrl-AZ"], [:Azerbaijani_Latin, "az-Latn-AZ" ]]
+	[:azerbaijan, [
+		[ [:azerbaijani, "az-AZ"], [:azerbaijani_cyrillic, "az-Cyrl-AZ"], [:azerbaijani_latin, "az-Latn-AZ" ]]
 	]],
 
-	[:Bosnia_Herzegovina, [
-		[ [:Bosnian, "bs-BA"], [:Bosnian_Latin, "bs-Latn-BA"], [:Bosnian_Cyrillic, "bs-Cyrl-BA" ]],
-		[ [:Croatian, "hr-BA"], [:Croatian_Latin, "hr-Latn-BA" ]],
-		[ [:Serbian, "sr-BA"], [:Serbian_Cyrillic, "sr-Cyrl-BA"], [:Serbian_Latin, "sr-Latn-BA" ]]
+	[:bosnia_herzegovina, [
+		[ [:bosnian, "bs-BA"], [:bosnian_latin, "bs-Latn-BA"], [:bosnian_cyrillic, "bs-Cyrl-BA" ]],
+		[ [:croatian, "hr-BA"], [:croatian_latin, "hr-Latn-BA" ]],
+		[ [:serbian, "sr-BA"], [:serbian_cyrillic, "sr-Cyrl-BA"], [:serbian_latin, "sr-Latn-BA" ]]
 	]],
 	
-	[:Barbados, [
+	[:barbados, [
 		[ [:english, "en-BB"], [:english_latin, "en-Latn-BB" ]]
 	]],
 
-	[:Bangladesh, [
+	[:bangladesh, [
 		[ [:bangla, "bn-BD"], [:bangla_bengali, "bn-Beng-BD" ]],
 
 		[ [:chakma, "ccp-BD"], [:chakma_chakma, "ccp-Cakm-BD" ]]
@@ -130,113 +130,113 @@ $xLocaleAbbreviationsXT = [
 		# https://metacpan.org/dist/DateTime-Locale/view/lib/DateTime/Locale/ccp_BD.pod
 	]],
 	
-	[:Belgium, [
+	[:belgium, [
 		[ [:french, "fr-BE"], [:french_latin, "fr-Latn-BE" ]],
 		[ [:dutch, "nl-BE"], [:dutch_latin, "nl-Latn-BE" ]],
 		[ [:german, "de-BE"], [:german_latin, "de-Latn-BE" ]],
-		[ [:English, "en-BE"], [:english_latin, "en-Latn-BE" ]]
+		[ [:english, "en-BE"], [:english_latin, "en-Latn-BE" ]]
 	]],
 
-	[:Burkina, [
+	[:burkina, [
 		[ [:french, "fr-BF"], [:french_latin, "fr-Latn-BF" ]],
 		[ [:fulah, "ff-BF"], [:fulah_latin, "ff-Latn-BF" ]] # Called also Pulaar
 	]],
 
-	[:Bulgaria, [
+	[:bulgaria, [
 		[ [:bulgarian, "bg-BG"], [:bulgarian_latin, "bg-Latn-BG" ]]
 	]],
 
-	[:Bahrain, [
+	[:bahrain, [
 		[ [:arabic, "ar-BH"], [:arabic_arabic, "ar-Arab-BH" ]]
 	]],
 
-	[:Burundi, [
+	[:burundi, [
 		[ [:english, "en-BI"], [:english_latin, "en-Latn-BI" ]],
 		[ [:french, "fr-BI"], [:french_latin, "fr-Latn-BI" ]],
 		[ [:rundi, "rn-BI"], [:rundi_latin, "rn-Latn-BI" ]]
 	]],
 
-	[:Benin, [
+	[:benin, [
 		[ [:french, "fr-BJ"], [:french_latin, "fr-Latn-BJ" ]],
 		[ [:yoruba, "yo-BJ"], [:yoruba_latin, "yo-Latn-BJ" ]]
 	]],
 
-	[:Saint_Barthelemy, [
+	[:saint_barthelemy, [
 		[ [:french, "fr-BL"], [:french_latin, "fr-Latn-BL" ]]
 	]],
 
-	[:Bermuda, [
+	[:bermuda, [
 		[ [:english, "en-BM"], [:english_latin, "en-Latn-BM" ]]
 	]],
 
-	[:Brunei, [
+	[:brunei, [
 		[ [:malay, "ms-BN"], [:malay_latin, "ms-Latn-BN" ]]
 	]],
 
-	[:Bolivia, [
+	[:bolivia, [
 		[ [:spanish, "es-BO"], [:spanish_latin, "es-Latn-BO" ]],
 		[ [:quechua, "qu-BO"], [:quechua_latin, "qu-Latn-BO" ]]
 	]],
 
-	[:Caribbean_Netherlands, [
+	[:caribbean_netherlands, [
 		[ [:dutch, "nl-BQ"], [:dutch_latin, "nl-Latn-BQ" ]]
 	]],
 
-	[:Brazil, [
+	[:brazil, [
 		[ [:spanish, "es-BR"], [:spanish_latin, "es-Latn-BR" ]],
 		[ [:portuguese, "pt-BR"], [:portuguese_latin, "pt-Latn-BR" ]]
 	]],
 
-	[:Bahamas, [
+	[:bahamas, [
 		[ [:english, "en-BS"], [:english_latin, "en-Latn-BS" ]]
 	]],
 
-	[:Bhutan, [
+	[:bhutan, [
 		[ [:dzongkha, "dz-BT"], [:dzongkha_latin, "dz-Tibt-BT" ]]
 	]],
 
-	[:Botswana, [
+	[:botswana, [
 		[ [:english, "en-BW"], [:english_latin, "en-Latn-BW" ]]
 	]],
 
-	[:Belarus, [
+	[:belarus, [
 		[ [:belarusian, "be-BY"], [:belarusian_cyrillic, "be-Cyrl-BY" ]],
 		[ [:russian, "ru-BY"], [:russian_cyrillic, "ru-Cyrl-BY" ]]
 	]],
 
-	[:Belize, [
+	[:belize, [
 		[ [:english, "en-BZ"], [:english_latin, "en-Latn-BZ" ]],
 		[ [:spanish, "es-BZ"], [:spanish_latin, "es-Latn-BZ" ]]
 	]],
 
-	[:Canada, [
+	[:canada, [
 		[ [:english, "en-CA"], [:english_latin, "en-Latn-CA" ]],
 		[ [:french, "fr-CA"], [:french_latin, "fr-Latn-CA" ]]
 	]],
 
-	[:Cocos_Islands, [
+	[:cocos_islands, [
 		[ [:english, "en-CC"], [:english_latin, "en-Latn-CC" ]]
 	]],
 
-	[:Congo_Kinshasa, [
+	[:congo_kinshasa, [
 		[ [:french, "fr-CD"], [:french_latin, "fr-Latn-CD" ]],
 		[ [:lingala, "ln-CD"], [:lingala_latin, "ln-Latn-CD" ]],
 		[ [:luba_katanga, "lu-CD"], [:luba_katanga_latin, "lu-Latn-CD" ]],
 		[ [:swahili, "sw-CD"], [:swahili_latin, "sw-Latn-CD" ]]
 	]],
 
-	[:Central_African_Republic, [
+	[:central_african_republic, [
 		[ [:french, "fr-CF"], [:french_latin, "fr-Latn-CF" ]],
 		[ [:lingala, "ln-CF"], [:lingala_latin, "ln-Latn-CF" ]],
 		[ [:sango, "sg-CF"], [:sango_latin, "sg-Latn-CF" ]]
 	]],
 
-	[:Congo_Brazzaville, [
+	[:congo_brazzaville, [
 		[ [:french, "fr-CG"], [:french_latin, "fr-Latn-CG" ]],
 		[ [:lingala, "ln-CG"], [:lingala_latin, "ln-Latn-CG" ]]
 	]],
 
-	[:Switzerland, [
+	[:switzerland, [
 		[ [:german, "de-CH"], [:german_latin, "de-Latn-CH" ]],
 		[ [:english, "en-CH"], [:english_latin, "en-Latn-CH" ]],
 		[ [:french, "fr-CH"], [:french_latin, "fr-Latn-CH" ]],
@@ -247,19 +247,19 @@ $xLocaleAbbreviationsXT = [
 		[ [:walser, "wae-CH"], [:walser_latin, "wae-Latn-CH" ]]
 	]],
 
-	[:Cote_d_Ivoire, [
+	[:cote_d_ivoire, [
 		[ [:french, "fr-CI"], [:french_latin, "fr-Latn-CI" ]]
 	]],
 
-	[:Cook_Islands, [
+	[:cook_islands, [
 		[ [:english, "en-CK"], [:english_latin, "en-Latn-CK" ]]
 	]],
 
-	[:Chile, [
+	[:chile, [
 		[ [:spanish, "es-CL"], [:spanish_latin, "es-Latn-CL" ]]
 	]],
 
-	[:Cameroon, [
+	[:cameroon, [
 		[ [:french, "fr-CM"], [:french_latin, "fr-Latn-CM" ]],
 		[ [:aghem, "agq-CM"], [:aghem_latin, "agq-Latn-CM" ]],
 		[ [:basaa, "bas-CM"], [:basaa_latin, "bas-Latn-CM"]],
@@ -277,7 +277,7 @@ $xLocaleAbbreviationsXT = [
 		[ [:yangben, "yav-CM"],[:yangben_latin, "yav-Latn-CM" ]]
 	]],
 
-	[:China, [
+	[:china, [
 		[ [:chinese, "zh-CN"], [:chinese_simplified_han, "zh-Hans-CN" ]],
 		[ [:tibetan, "bo-CN"], [:tibetan_tibetan, "bo-Tibt-CN" ]],
 		[ [:sichuan_yi, "ii-CN"], [:sichuan_ui_yi, "ii-Yiii-CN" ]],
@@ -285,42 +285,42 @@ $xLocaleAbbreviationsXT = [
 		[ [:cantonese, "yue-CN"], [:cantonese_simplified_han, "yue-Hans-CN" ]]	
 	]],
 
-	[:Colombia, [
+	[:colombia, [
 		[ [:spanish, "es-CO"], [:spanish_latin, "es-Latn-CO" ]]
 	]],
 
-	[:Costa_Rica, [
+	[:costa_rica, [
 		[ [:spanish, "es-CR"], [:spanish_latin, "es-Latn-CR" ]]
 	]],
 
-	[:Cuba, [
+	[:cuba, [
 		[ [:spanish, "es-CU"],  [:spanish_latin, "es-Latn-CU" ]]
 	]],
 
-	[:Cape_Verde, [
+	[:cape_verde, [
 		[ [:kabuverdianu, "kea-CV"], [:kabuverdianu_latn, "kea-Latn-CV" ]],
 		[ [:portuguese, "pt-CV"], [:portuguese_latin, "pt-Latn-CV" ]]
 	]],
 
-	[:Curacao, [
+	[:curacao, [
 		[ [:dutch, "nl-CW"], [:dutch_latin, "nl-Latn-CW" ]]
 	]],
 
-	[:Christmas_Island, [
+	[:christmas_island, [
 		[ [:english, "en-CX"], [:english_latin, "en-Latn-CX" ]]
 	]],
 
-	[:Cyprus, [
+	[:cyprus, [
 		[ [:greek, "el-CY"], [:greek_greek, "el-Grek-CY" ]],
 		[ [:english, "en-CY"], [:english_latin, "en-Latn-CY" ]],
 		[ [:turkish, "tr-CY"], [:turkish_latin, "tr-Latn-CY" ]]
 	]],
 
-	[:Czechia, [
+	[:czechia, [
 		[ [:czech, "cs-CZ"], [:czech_latin, "cs-Latn-CZ" ]]
 	]],
 
-	[:Germany, [
+	[:germany, [
 		[ [:german, "de-DE"], [:german_latin, "de-Latn-DE" ]],
 		[ [:lower_sorbian, "dsb-DE"], [:lower_sorbian_latin, "dsb-Latn-DE" ]],
 		[ [:english, "en-DE"], [:english_latin, "en-Latn-DE" ]],
@@ -329,64 +329,64 @@ $xLocaleAbbreviationsXT = [
 		[ [:low_german, "nds-DE"], [:low_german_latin, "nds-Latn-DE" ]]
 	]],
 
-	[:Diego_Garcia, [
+	[:diego_garcia, [
 		[ [:english, "en-DG"], [:english_latin, "en-Latn_DG" ]]
 	]],
 
-	[:Djibouti, [
+	[:djibouti, [
 		[ [:arabic, "ar-DJ"], [:arabic_arabic, "ar-Arab-DJ" ]],
 		[ [:french, "fr-DJ"], [:french_latin, "fr-Latn-DJ" ]],
 		[ [:somali, "so-DJ"], [:somali_latn, "so-Latn-DJ" ]]
 	]],
 
-	[:Denmark, [
+	[:denmark, [
 		[ [:danish, "da-DK"], [:danish_latin, "da-Latn-DK" ]],
 		[ [:english, "en-DK"], [:english_latin, "en-Latn-DK" ]],
 		[ [:faroese, "fo-DK"], [:faroese_latin, "fo-Latn-DK" ]]
 	]],
 
-	[:Dominica, [
+	[:dominica, [
 		[ [:english, "en-DM"], [:english_latin, "en-Latn-DM" ]]
 	]],
 
-	[:Dominican_Republic, [
+	[:dominican_republic, [
 		[ [:spanish, "es-DO"], [:spanish_latin, "es-Latn-DO" ]]
 	]],
 
-	[:Algeria, [	
+	[:algeria, [	
 		[ [:arabic, "ar-DZ"], [:arabic_arabic, "ar-Arab-DZ" ]],
 		[ [:french, "fr-DZ"], [:french_latin, "fr-Latn-DZ" ]],
 		[ [:kabyle, "kab-DZ"], [:kabyle_latin, "kab-Latn-DZ" ]]
 	]],
 
-	[:Ceuta_and_Melilla, [
+	[:ceuta_and_melilla, [
 		[ [:spanish, "es-EA"], [:spanish_latin, "es-Latn-EA" ]]
 	]],
 
-	[:Ecuador, [
+	[:ecuador, [
 		[ [:spanish, "es-EC"], [:spanish_latin, "es-Latn-EC" ]],
 		[ [:quechua, "qu-EC"], [:quechua_latin, "qu-Latn-EC" ]]
 	]],
 
-	[:Estonia, [
+	[:estonia, [
 		[ [:estonian, "et-EE"], [:estonian_latin, "et-Latn-EE" ]]
 	]],
 
-	[:Egypt, [
+	[:egypt, [
 		[ [:arabic, "ar-EG"], [:arabic_arabic, "ar-Arab-EG" ]]
 	]],
 
-	[:Western_Sahara, [
+	[:western_sahara, [
 		[ [:arabic, "ar-EH"], [:arabic_arabic, "ar-Arab-EH" ]]
 	]],
 
-	[:Eritrea, [
+	[:eritrea, [
 		[ [:arabic, "ar-ER"], [:arabic_arabic, "ar-Arab-ER" ]],
 		[ [:english, "en-ER"], [:english_latin, "en-Latn-ER" ]],
 		[ [:tigrinya, "ti-ER"], [:tigrinya_ethiopic, "ti-Ethi-ER" ]]
 	]],
 
-	[:Spain, [
+	[:spain, [
 		[ [:spanish, "es-ES"], [:spanish_latin, "es-Latn-ES" ]],
 		[ [:asturian, "ast-ES"], [:asturian_latin, "ast-Latn-ES" ]],
 		[ [:catalan, "ca-ES"], [:catalan_latin, "ca-Latn-ES" ]],
@@ -394,14 +394,14 @@ $xLocaleAbbreviationsXT = [
 		[ [:galician, "gl-ES"], [:galician_latin, "gl-Latn-ES" ]]
 	]],
 
-	[:Ethiopia, [
+	[:ethiopia, [
 		[ [:amharic, "am-ET"], [:amhari_ethiopic, "am-Ethi-ET" ]],
 		[ [:oromo, "om-ET"], [:oromo_latin, "om-Latn-ET" ]],
 		[ [:tigrinya, "ti-ET"], [:tigrinya_ethiopic, "ti-Eth-ET" ]],
 		[ [:somali, "so-ET"], [:somali_latin, "so-Latn-ET" ]]	
 	]],
 
-	[:Finland, [
+	[:finland, [
 		[ [:english, "en-FI"], [:english_latin, "en-Latn-FI" ]],
 		[ [:finnish, "fi-FI"], [:finnish_latin, "fi-Latn-FI" ]],
 		[ [:northern_sami, "se-FI"], [:northern_sami_latin, "se-Latn-FI" ]],
@@ -409,161 +409,161 @@ $xLocaleAbbreviationsXT = [
 		[ [:swedish, "sv-FI"], [:swedish_latin, "sv-Latn-FI" ]]
 	]],
 
-	[:Fiji, [
+	[:fiji, [
 		[ [:english, "en-FJ"], [:english_latin, "en-Latn-FJ" ]]
 	]],
 
-	[:Falkland_Islands, [
+	[:falkland_islands, [
 		[ [:english, "en-FK"], [:english_latin, "en-Latn-FK" ]]
 	]],
 
-	[:Micronesia, [
+	[:micronesia, [
 		[ [:english, "en-FM"], [:english_latin, "en-Latn-FM" ]]
 	]],
 
-	[:Faroe_Islands, [
+	[:faroe_islands, [
 		[ [:faroese, "fo-FO"], [:faroese_latin, "fo-Latn-FO" ]]
 	]],
 
-	[:France, [
+	[:france, [
 		[ [:french, "fr-FR"], [:french_latin, "fr-Latn-FR" ]],
 		[ [:breton, "br-FR"], [:breton_latin, "br-Latn-FR" ]],
 		[ [:catalan, "ca-FR"], [:catalan_latin, "ca-Latn-FR" ]],
 		[ [:swiss_german, "gsw-FR"], [:swiss_german_latin, "gsw-Latn-FR" ]]
 	]],
 
-	[:Gabon, [
+	[:gabon, [
 		[ [:french, "fr-GA"], [:french_latin, "fr-Latn-GA" ]]
 	]],
 
-	[:United_Kingdom, [
+	[:united_kingdom, [
 		[ [:english, "en-GB"], [:english_latin, "en-Latn-GB" ]],
 		[ [:welsh, "cy-GB"], [:welsh_latin, "cy-Latn-GB" ]],
-		[ [:scottish_Gaelic, "gd-GB"], [:scottish_Gaelic_latin, "gd-Latn-GB" ]],
+		[ [:scottish_gaelic, "gd-GB"], [:scottish_gaelic_latin, "gd-Latn-GB" ]],
 		[ [:cornish, "kw-GB"], [:cornish_latin, "kw-Latn-GB" ]]
 	]],
 
-	[:Grenada, [
+	[:grenada, [
 		[ [:english, "en-GD"], [:english_latin, "en-Latn-GD" ]]
 	]],
 
-	[:Georgia, [
+	[:georgia, [
 		[ [:georgian, "ka-GE"], [:georgian_georgian, "ka-Geor-GE" ]],
 		[ [:ossetic, "os-GE"], [:ossetic_cyrillic, "os-Cyrl-GE" ]]
 	]],
 
-	[:French_Guiana, [
+	[:french_guiana, [
 		[ [:french, "fr-GF"], [:french_latin, "fr-Latn-GF" ]]
 	]],
 
-	[:Guernsey, [
+	[:guernsey, [
 		[ [:english, "en-GG"], [:english_latin, "en-Latn-GG" ]]
 	]],
 
-	[:Ghana, [
+	[:ghana, [
 		[ [:english, "en-GH"], [:english_latin, "en-Latn-GH" ]],
 		[ [:akan, "ak-GH"], [:akan_latin, "ak-Latn-GH" ]],
 		[ [:ewe, "ee-GH"], [:ewe_latin, "ee-Latn-GH" ]],
 		[ [:hausa, "ha-GH"], [:hausa_latin, "ha-Latn-GH" ]]
 	]],
 
-	[:Gibraltar, [
+	[:gibraltar, [
 		[ [:english, "en-GI"], [:english_latin, "en-Latn-GI" ]]
 	]],
 
-	[:Greenland, [
+	[:greenland, [
 		[ [:danish, "da-GL"], [:danish_latin, "da-Latn-GL" ]],
 		[ [:kalaallisut, "kl-GL"], [:kalaallisut_latin, "kl-Latn-GL" ]]
 	]],
 
-	[:Gambia, [
+	[:gambia, [
 		[ [:english, "en-GM"], [:english_latin, "en-Latn-GM" ]],
 		[ [:fulah, "ff-GM"], [:fulah_latin, "ff-Latn-GM" ]] # called also Pulaar
 	]],
 
-	[:Guinea, [
+	[:guinea, [
 		[ [:french, "fr-GN"], [:french_latin, "fr-Latn-GN" ]],
 		[ [:fulah, "ff-GN"], [:fulah_latin, "ff-Latn-GN" ]]
 	]],
 
-	[:Guadeloupe, [
+	[:guadeloupe, [
 		[ [:french, "fr-GP"], [:french, "fr-Latn-GP" ]]
 	]],
 
-	[:Equatorial_Guinea, [
+	[:equatorial_guinea, [
 		[ [:spanish, "es-GQ"], [:spanish_latin, "es-Latn-GQ" ]],
 		[ [:french, "fr-GQ"], [:french_latin, "fr-Latn-GQ" ]],
 		[ [:portuguese, "pt-GQ"], [:portuguese_latin, "pt-Latn-GQ" ]]
 	]],
 	
-	[:Greece, [
+	[:greece, [
 		[ [:greek, "el-GR"], [:greel_grek, "el-Grek-GR" ]]
 	]],
 
-	[:Guatemala, [
+	[:guatemala, [
 		[ [:spanish, "es-GT"], [:spanich_latin, "es-Latn-GT" ]]
 	]],
 
-	[:Guam, [
+	[:guam, [
 		[ [:english, "en-GU"], [:english_latin, "en-Latn-GU" ]]
 	]],
 
-	[:Guinea_Bissau, [
+	[:guinea_bissau, [
 		[ [:portuguese, "pt-GW"], [:portuguese_latin, "pt-Latn-GW" ]],
 		[ [:fulah, "ff-GW"], [:fulah_latin, "ff-Latn-GW" ]]
 	]],
 
-	[:Guyana, [
+	[:guyana, [
 		[ [:english, "en-GY"], [:english_latin, "en-Latn-GY" ]]
 	]],
 
-	[:Hong_Kong, [
+	[:hong_kong, [
 		[ [:english, "en-HK"], [:english_latin, "en-Latn-HK" ]],
 		[ [:cantonese, "yue-HK"], [:cantonese_traditional_han, "yue-Hant-HK" ]],
-		[ [:Chinese, "zh-HK"], [:chinese_simplified_han, "zh-Hans-HK"], [:chinese_traditional_han, "zh-Hant-HK" ]]
+		[ [:chinese, "zh-HK"], [:chinese_simplified_han, "zh-Hans-HK"], [:chinese_traditional_han, "zh-Hant-HK" ]]
 	]],
 
-	[:Honduras, [
+	[:honduras, [
 		[ [:spanish, "es-HN"], [:spanish_latin, "es-Latn-HN" ]]
 	]],
 
-	[:Croatia, [
+	[:croatia, [
 		[ [:croatian, "hr-HR"], [:croatian_latin, "hr-Latn-HR" ]]
 	]],
 
-	[:Haiti, [
+	[:haiti, [
 		[ [:french, "fr-HT"], [:french_latin, "fr-Latn-HT" ]]
 	]],
 
-	[:Hungary, [
+	[:hungary, [
 		[ [:hungarian, "hu-HU"], [:hungarian_latin, "hu-Latn-HU" ]]
 	]],
 
-	[:Canary_Islands, [
+	[:canary_islands, [
 		[ [:spanish, "es-IC"], [:spanish_latin, "es-Latn-IC" ]]
 	]],
 
-	[:Indonesia, [
+	[:indonesia, [
 		[ [:indonesian, "id-ID"], [:indonesian_latin, "id-LAtn-ID" ]]
 	]],
 
-	[:Ireland, [
+	[:ireland, [
 		[ [:english, "en-IE"], [:english_latin, "en-Latn-IE" ]],
 		[ [:irish, "ga-IE"], [:irish_latin, "ga-Latn-IE" ]]
 	]],
 
-	[:Israel, [
+	[:israel, [
 		[ [:hebrew, "he-IL"], [:hebrew_hebrew, "he-Hebr-IL" ]],
 		[ [:english, "en-IL"], [:english_latin, "en-Latn-IL" ]],
 		[ [:arabic, "ar-IL"], [:arabic_arabic, "ar-Arab-IL" ]]
 	]],
 
-	[:Isle_of_Man, [
+	[:isle_of_man, [
 		[ [:english, "en-IM"], [:english_latin, "en-Latn-IM" ]],
 		[ [:manx, "gv-IM"], [:manx_latin, "gv-Latn-IM" ]]
 	]],
 
-	[:India, [
+	[:india, [
 		[ [:hindi, "hi-IN"], [:hindi_devanagari, "hi-Deva-IN" ]],
 		[ [:assamese, "as-IN"], [:assamese_bengali, "as-Beng-IN" ]],
 		[ [:bangla, "bn-IN"], [:bangla_bengali, "bn-Beng-IN" ]],
@@ -585,51 +585,51 @@ $xLocaleAbbreviationsXT = [
 		[ [:english, "en-IN"], [:english_latin, "en-Latn-IN" ]]
 	]],
 
-	[:British_Indian_Ocean_Territory, [
+	[:british_indian_ocean_territory, [
 		[ [:english, "en-IO"], [:nglish_latin, "en-Latn-IO" ]]
 	]],
 
-	[:Iraq, [
+	[:iraq, [
 		[ [:arabic, "ar-IQ"], [:arabic_latin, "ar-Arb-IQ" ]],
 		[ [:central_kurdish, "ckb-IQ"], [:central_kurdish_arabic, "ckb-Arab-IQ" ]],
 		[ [:northern_luri, "lrc-IQ"], [:northern_luri_arabic, "lrc-Arab-IQ" ]]
 	]],
 
-	[:Iran, [
+	[:iran, [
 		[ [:persian, "fa-IR"], [:persian_arabic, "fa-Arab-IR" ]],
 		[ [:central_kurdish, "ckb-IR"], [:central_kurdish_arabic, "ckb-Arab-IR" ]],
 		[ [:northern_luri, "lrc-IR"], [:northern_luri_arabic, "lrc-Arab-IR" ]],
 		[ [:mazanderani, "mzn-IR"], [:mazanderani_arabic, "mzn-Arab-IR" ]]	
 	]],
 
-	[:Iceland, [
+	[:iceland, [
 		[ [:icelandic, "is-IS"], [:icelandic_latin, "is-Latn-IS" ]]
 	]],
 
-	[:Italy, [
+	[:italy, [
 		[ [:atalan, "ca-IT"], [:atalan_latin, "ca-Latn-IT" ]],
 		[ [:german, "de-IT"], [:german_latin, "de-Latn-IT" ]],
 		[ [:friulian, "fur-IT"], [:friulian_latin, "fur-Latn-IT" ]],
 		[ [:italian, "it-IT"], [:italian_latin, "it-Latn-IT" ]]
 	]],
 
-	[:Jersey, [
+	[:jersey, [
 		[ [:english, "en-JE" ]]
 	]],
 
-	[:Jamaica, [
+	[:jamaica, [
 		[ [:english, "en-JM"], [:english_latin, "en-Latn-JM" ]]
 	]],
 
-	[:Jordan, [
+	[:jordan, [
 		[ [:arabic, "ar-JO"], [:arabic_arabic, "ar-Arab-JO" ]]
 	]],
 
-	[:Japan, [
+	[:japan, [
 		[ [:japanese, "ja-JP"], [:japanese_japanese, "ja-Jpan-JP" ]]
 	]],
 
-	[:Kenya, [
+	[:kenya, [
 		[ [:english, "en-KE"], [:english_latin, "en-Latn-KE"  ]],
 		[ [:taita, "dav-KE"], [:taita_latin, "dav-Latn-KE" ]],
 		[ [:embu, "ebu-KE"], [:embu_latin, "ebu-Latn-KE" ]],
@@ -648,100 +648,100 @@ $xLocaleAbbreviationsXT = [
 		[ [:teso, "teo-KE"], [:teso_latin, "teo-Latn-KE" ]]
 	]],
 
-	[:Kyrgyzstan, [
+	[:kyrgyzstan, [
 		[ [:kyrgyz, "ky-KG"], [:kyrgyz_cyrillic, "ky-Cyrl-KG" ]],
 		[ [:russian, "ru-KG"], [:russian_cyrillic, "ru-Cyrl-KG" ]]
 	]],
 
-	[:Cambodia, [
-		[ [:Khmer, "km-KH"], [:khmer_khmer, "km-Khmr-KH" ]]
+	[:cambodia, [
+		[ [:khmer, "km-KH"], [:khmer_khmer, "km-Khmr-KH" ]]
 	]],
 
-	[:Kiribati, [
+	[:kiribati, [
 		[ [:english, "en-KI"], [:english_latin, "en-Latn-KI" ]]
 	]],
 
-	[:Comoros, [
+	[:comoros, [
 		[ [:arabic, "ar-KM"], [:arabic_arabic, "ar-Arab-KM" ]],
 		[ [:french, "fr-KM"], [:french_latin, "fr-Latn-KM" ]]
 	]],
 
-	[:St_Kitts_and_Nevis, [
+	[:st_kitts_and_nevis, [
 		[ [:english, "en-KN"], [:english_latin, "en-Latn-KN" ]]
 	]],
 
-	[:North_Korea, [
+	[:north_korea, [
 		[ [:korean, "ko-KP"], [:korean_korean, "ko-Kore-KP" ]]
 	]],
 
-	[:South_Korea, [
+	[:south_korea, [
 		[ [:korean, "ko-KR"], [:korean_korean, "ko-Kore-KR" ]]
 	]],
 
-	[:Kuwait, [
+	[:kuwait, [
 		[ [:arabic, "ar-KW"], [:arabic_arabic, "ar-Arab-KW" ]]
 	]],
 
-	[:Cayman_Islands, [
+	[:cayman_islands, [
 		[ [:english, "en-KY"], [:english_latin, "en-Latn-KY" ]]
 	]],
 
-	[:Kazakhstan, [
+	[:kazakhstan, [
 		[ [:kazakh, "kk-KZ"], [:kazakh_cyrillic, "kk-Cyrl-KZ" ]],
 		[ [:russian, "ru-KZ"], [:russian_cyrillic, "ru-Cyrl-KZ" ]]
 	]],
 
-	[:Laos, [
+	[:laos, [
 		[ [:lao, "lo-LA"], [:lao_lao, "lo-Laoo-LA" ]]
 	]],
 
-	[:Lebanon, [
+	[:lebanon, [
 		[ [:arabic, "ar-LB"], [:arabic_arabic, "ar-Arab-LB" ]]
 	]],
 
-	[:St_Lucia, [
+	[:st_lucia, [
 		[ [:english, "en-LC"], [:english_latin, "en-Latn-LC"  ]]
 	]],
 
-	[:Liechtenstein, [
+	[:liechtenstein, [
 		[ [:german, "de-LI"], [:german_latin, "de-Latn-LI" ]],
 		[ [:swiss_german, "gsw-LI"], [:swiss_german_latin, "gsw-Latn-LI" ]]
 	]],
 
-	[:Sri_Lanka, [
+	[:sri_lanka, [
 		[ [:sinhala, "si-LK"], [:sinhala_sinhala, "si-Sinhala-LK" ]],
 		[ [:tamil, "ta-LK"], [:tamil_tamil, "ta-Taml-LK" ]]
 	]],
 
-	[:Liberia, [
+	[:liberia, [
 		[ [:english, "en-LR"], [:english_latin, "en-Latn-LR" ]],
-		[ [:vai, "vai-LR"], [:vai_latin, "vai-Latn-LR"], [:vai_Vaii, "vai-Vaii-LR" ]]
+		[ [:vai, "vai-LR"], [:vai_latin, "vai-Latn-LR"], [:vai_vaii, "vai-Vaii-LR" ]]
 	]],
 
-	[:Lesotho, [
+	[:lesotho, [
 		[ [:english, "en-LS"], [:english_latin, "en-Latn-LS" ]]
 	]],
 
-	[:Lithuania, [
+	[:lithuania, [
 		[ [:lithuanian, "lt-LT"], [:lithuanian_latin, "lt-Latn-LT" ]]
 	]],
 
-	[:Luxembourg, [
+	[:luxembourg, [
 		[ [:luxembourgish, "lb-LU"], [:luxembourgish_latin, "lb-Latn-LU" ]],
 		[ [:french, "fr-LU"], [:french_latin, "fr-Latn-LU" ]],
 		[ [:german, "de-LU"], [:german_latin, "de-Latn-LU" ]],
 		[ [:portuguese, "pt-LU"], [:portuguese_latin, "pt-Latn-LU" ]]
 	]],
 
-	[:Latvia, [
+	[:latvia, [
 		[ [:latvian, "lv-LV"], [:latvian_latin, "lv-Latn-LV" ]]
 	]],
 
-	[:Libya, [
+	[:libya, [
 		[ [:arabic, "ar-LY"], [:arabic_arabic, "ar-Arab-LY" ]]
 	]],
 
-	[:Morocco, [
+	[:morocco, [
 		[ [:arabic, "ar-MA"], [:arabic_arabic, "ar-Arab-MA" ]],
 		[ [:french, "fr-MA"], [:french_latin, "fr-Latn-MA" ]],
 		[ [:standard_moroccan_tamazight, "zgh-MA"], [:standard_moroccan_tamazight_tifinagh, "zgh-Tfng-MA" ]],
@@ -749,83 +749,83 @@ $xLocaleAbbreviationsXT = [
 		[ [:tachelhit, "shi-MA"], [:tachelhit_tifinagh, "shi-Tfng-MA" ], [:tachelhit_latin, "shi-Latn-MA" ]]
 	]],
 
-	[:Monaco, [
+	[:monaco, [
 		[ [:french, "fr-MC"], [:french_latin, "fr-Latn-MC" ]]
 	]],
 
-	[:Moldova, [
+	[:moldova, [
 		[ [:romanian, "ro-MD"], [:romanian_latin, "ro-Latn-MD" ]],
 		[ [:russian, "ru-MD"], [:russian_cyrillic, "ru-Cyrl-MD" ]]
 	]],
 		
-	[:Montenegro, [
+	[:montenegro, [
 		[ [:serbian, "sr-ME"], [:serbian_latin, "sr-Latn-ME"], [:serbian_cyrillic, "sr-Cyrl-ME" ]]
 	]],
 
-	[:St_Martin, [
+	[:st_martin, [
 		[ [:french, "fr-MF"], [:french_latin, "fr-Latn-MF" ]]
 	]],
 
-	[:Madagascar, [
+	[:madagascar, [
 		[ [:malagasy, "mg-MG"], [:malagasy_latin, "mg-Latn-MG" ]],
 		[ [:french, "fr-MG"], [:french_latin, "fr-Latn-MG" ]],
 		[ [:english, "en-MG"], [:english_latin, "en-Latn-MG" ]]
 	]],
 
-	[:Marshall_Islands, [
+	[:marshall_islands, [
 		[ [:english, "en-MH"], [:english_latin, "en-Latn-MH" ]]
 	]],
 
-	[:Macedonia, [
+	[:macedonia, [
 		[ [:macedonian, "mk-MK"], [:macedonian_latin, "mk-Latn-MK" ]],
 		[ [:albanian, "sq-MK"], [:albanian, "sq-Latn-MK" ]]
 	]],
 
-	[:Mali, [
+	[:mali, [
 		[ [:french, "fr-ML"], [:french_latin, "fr-Latn-ML" ]],
 		[ [:bambara, "bm-ML"], [:bambara, "bm-ML" ]],
 		[ [:koyra_chiini, "khq-ML"], [:koyra_chiini_latin, "khq-Latn-ML" ]],
 		[ [:koyraboro_senni, "ses-ML"], [:koyraboro_senni_latin, "ses-Latn-ML" ]]
 	]],
 
-	[:Myanmar, [
+	[:myanmar, [
 		[ [:burmese, "my-MM"], [:burumese_myanmar, "my-Mymr-MM" ]]
 	]],
 
-	[:Mongolia, [
+	[:mongolia, [
 		[ [:mongolian, "mn-MN"], [:mongollian_cyrillic, "mn-Cyrl-MN" ]]
 	]],
 
-	[:Macau, [
+	[:macau, [
 		[ [:chinese, "zh-MO"], [:chinese_traditional_han, "zh-Hant-MO"], [:chinese_simplified_han, "zh-Hans-MO"  ]],	
 		[ [:english, "en-MO"], [:english_latin, "en-Latn-MO" ]],
 		[ [:portuguese, "pt-MO"], [:portuguese_latn, "pt-Latn-MO" ]]
 	]],
 
-	[:Northern_Mariana_Islands, [
+	[:northern_mariana_islands, [
 		[ [:english, "en-MP"], [:english_latin, "en-Latn-MP" ]]
 	]],
 
-	[:Martinique, [
+	[:martinique, [
 		[ [:french, "fr-MQ"], [:french_latin, "fr-Latn-MQ" ]]
 	]],
 
-	[:Mauritania, [
+	[:mauritania, [
 		[ [:arabic, "ar-MR"], [:arabic_arabic, "ar-Arab-MR" ]],
 		[ [:french, "fr-MR"],  [:french_latin, "fr-Latn-MR" ]],
 		[ [:fulah, "ff-MR"], [:fulah_latin, "ff-Latn-MR" ]]	# called also Pulaar	
 	]],
 
-	[:Montserrat, [
+	[:montserrat, [
 		[ [:english, "en-MS"], [:english_latin, "en-Latn-MS" ]]
 	]],
 
-	[:Malta, [
+	[:malta, [
 		[ [:maltese, "mt-MT"], [:maltese_latin, "mt-Latn-MT" ]],
 		[ [:english, "en-MT"], [:english_latin, "en-Latn-MT" ]]
 	]],
 
-	[:Mauritius, [
+	[:mauritius, [
 		[ [:english, "en-MU"], [:english_latin, "en-Latn-MU" ]],
 		[ [:french, "fr-MU"], [:french_latin, "fr-Latn-MU" ]],
 		[ [:morisyen, "mfe-MU"], [:morisyen_latin, "mfe-Latn-MU" ]]
@@ -835,37 +835,37 @@ $xLocaleAbbreviationsXT = [
 		[ [:divehi, "dv-MV"], [:divehni_thaana, "dv-Thaa-MV" ]]
 	]],
 
-	[:Malawi, [
+	[:malawi, [
 		[ [:english, "en-MW"], [:english_latin, "en-Latn-MW" ]]
 	]],
 
-	[:Mexico, [
+	[:mexico, [
 		[ [:spanish, "es-MX"], [:spanish_latin, "es-MX" ]]
 	]],
 
-	[:Malaysia, [
+	[:malaysia, [
 		[ [:english, "en-MY"], [:english_latin, "en-MY" ]],
 		[ [:malay, "ms-MY"], [:malay_latin, "ms-Latn-MY" ]],
 		[ [:tamil, "ta-MY"], [:tamil_tamil, "ta-Taml-MY" ]]
 	]],
 
-	[:Mozambique, [
+	[:mozambique, [
 		[ [:portuguese, "pt-MZ"], [:portuguese_latin, "pt-Latn-MZ" ]],
 		[ [:makhuwa_meetto, "mgh-MZ"], [:makhuwa_meetto_latin, "mgh-Latn-MZ" ]],
 		[ [:sena, "seh-MZ"], [:sena_latin, "seh-Latn-MZ" ]]
 	]],
 
-	[:Namibia, [
+	[:namibia, [
 		[ [:english, "en-NA"], [:english_latin, "en-Latn-NA" ]],
 		[ [:afrikaans, "af-NA"], [:afrikaans_latin, "af-Latn-NA" ]],
 		[ [:nama, "naq-NA"], [:nama_latin, "naq-Latn-NA" ]]
 	]],
 
-	[:New_Caledonia, [
+	[:new_caledonia, [
 		[ [:french, "fr-NC"], [:french_latin, "fr-Latn-NC" ]]
 	]],
 
-	[:Niger, [
+	[:niger, [
 		[ [:french, "fr-NE"], [:french_latin, "fr-Latn-NE" ]],
 		[ [:zarma, "dje-NE"], [:zarma_latin, "dje-Latn-NE" ]],
 		[ [:hausa, "ha-NE"], [:hausa_latin, "ha-Latn-NE" ]],
@@ -873,11 +873,11 @@ $xLocaleAbbreviationsXT = [
 		[ [:fulah, "ff-NE"], [:fulah_latin, "ff-Latn-NE" ]] # Called also Pulaar
 	]],
 
-	[:Norfolk_Island, [
+	[:norfolk_island, [
 		[ [:english, "en-NF"], [:english_latin, "en-Latn-NF" ]]
 	]],
 
-	[:Nigeria, [
+	[:nigeria, [
 		[ [:english, "en-NG"], [:english_latin, "en-Latn-NG" ]],
 		[ [:hausa, "ha-NG"], [:hausa_latin, "ha-Latn-NG" ]],
 		[ [:igbo, "ig-NG"], [:igbo_latin, "ig-Latn-NG" ]],
@@ -885,110 +885,110 @@ $xLocaleAbbreviationsXT = [
 		[ [:fulah, "ff-NG"], [:fulah_latin, "ff-Latn-NG" ]] # Called also Pulaar
 	]],
 
-	[:Nicaragua, [
+	[:nicaragua, [
 		[ [:spanish, "es-NI"], [:spanish_latin, "es-Latn-NI" ]]
 	]],
 
-	[:Netherlands, [
+	[:netherlands, [
 		[ [:dutch, "nl-NL"], [:dutch_latin, "nl-Latn-NL" ]],
 		[ [:english, "en-NL"], [:english_latin, "en-Latn-NL" ]],
 		[ [:western_frisian, "fy-NL"], [:western_frisian_latin, "fy-Latn-NL" ]],
 		[ [:low_german, "nds-NL"], [:low_german_latin, "nds-Latn-NL" ]]	
 	]],
 
-	[:Norway, [
+	[:norway, [
 		[ [:norwegian_bokmal, "nb-NO"], [:norwegian_bokmal_latin, "nb-Latn-NO" ]],
 		[ [:norwegian_nynorsk, "nn-NO"], [:norwegian_nynorsk_latin, "nn-Latn-NO" ]],
 		[ [:northern_sami, "se-NO"], [:northern_sami_latin, "se-Latn-NO" ]]
 	]],
 
-	[:Nepal, [
+	[:nepal, [
 		[ [:nepali, "ne-NP"], [:nepali_devanagari, "ne-Deva-NP" ]]
 	]],
 
-	[:Nauru, [
+	[:nauru, [
 		[ [:english, "en-NR"], [:english_latin, "en-NR" ]]
 	]],
 
-	[:Niue, [
+	[:niue, [
 		[ [:english, "en-NU"], [:english_latin, "en-NU" ]]
 	]],
 
-	[:New_Zealand, [
+	[:new_zealand, [
 		[ [:english, "en-NZ"], [:english_latin, "en-NZ" ]]
 	]],
 
-	[:Oman, [
+	[:oman, [
 		[ [:arabic, "ar-OM"], [:arabic_arabic, "ar-Arab-OM" ]]
 	]],
 
-	[:Panama, [
+	[:panama, [
 		[ [:spanish, "es-PA"], [:spanish_latin, "es-Latn-PA" ]]
 	]],
 
-	[:Peru, [
+	[:peru, [
 		[ [:spanish, "es-PE"], [:spanish_latin, "es-Latn-PE" ]],
 		[ [:quechua, "qu-PE"], [:quechua_latin, "qu-Latn-PE" ]]
 	]],
 
-	[:French_Polynesia, [
+	[:french_polynesia, [
 		[ [:french, "fr-PF"], [:french_latin, "fr-Latn-PF" ]]
 	]],
 
-	[:Papua_New_Guinea, [
+	[:papua_new_guinea, [
 		[ [:english, "en-PG"], [:english, "en-PG" ]]
 	]],
 
-	[:Philippines, [
+	[:philippines, [
 		[ [:filipino, "fil-PH"], [:filipino_latin, "fil-Latn-H" ]],
 		[ [:english, "en-PH"], [:english_latin, "en-Latn-PH" ]],
 		[ [:spanish, "es-PH"], [:spanish_latin, "es-Latn-PH" ]]
 	]],
 
-	[:Pakistan, [
+	[:pakistan, [
 		[ [:urdu, "ur-PK"], [:urdu_arabic, "ur-Arab-PK" ]],
 		[ [:english, "en-PK"], [:english_latin, "en-Latn-PK" ]],
 		[ [:punjabi, "pa-PK"], [:punjabi_arabic, "pa-Arab-PK" ]]
 	]],
 
-	[:Poland, [
+	[:poland, [
 		[ [:polish, "pl-PL"], [:polish_latin, "pl-Latn-PL" ]]
 	]],
 
-	[:St_Pierre_and_Miquelon, [
+	[:st_pierre_and_miquelon, [
 		[ [:french, "fr-PM"], [:french_latin, "fr-Latn-PM" ]]
 	]],
 
-	[:Pitcairn_Islands, [
+	[:pitcairn_islands, [
 		[ [:english, "en-PN"], [:english_latin, "en-Latn-PN" ]]
 	]],
 
-	[:Puerto_Rico, [
+	[:puerto_rico, [
 		[ [:spanish, "es-PR"], [:spanish_latin, "es-Latn-PR" ]],
 		[ [:english, "en-PR"], [:english_latin, "en-Latn-PR" ]]
 	]],
 
-	[:Palestine, [ # The standard uses Palestinian Terrirories but we use Palestine
+	[:palestine, [ # The standard uses Palestinian Terrirories but we use Palestine
 		[ [:arabic, "ar-PS"], [:arabic_arabic, "ar-Arab-PS" ]]
 	]],
 
-	[:Palau, [
+	[:palau, [
 		[ [:english, "en-PW"], [:english_latin, "en-Latn-PW" ]]
 	]],
 
-	[:Paraguay, [
+	[:paraguay, [
 		[ [:spanish, "es-PY"], [:spanish_latin, "es-Latn-PY" ]]
 	]],
 
-	[:Qatar, [
+	[:qatar, [
 		[ [:arabic, "ar-QA"], [:arabic_latin, "ar-Latn-QA" ]]
 	]],
 
-	[:Reunion, [
+	[:reunion, [
 		[ [:french, "fr-RE"], [:french_latin, "fr-Latn-RE" ]]
 	]],
 
-	[:Romania, [
+	[:romania, [
 		[ [:romanian, "ro-RO"], [:romanian_latin, "ro-Latn-RO" ]]
 	]],
 
@@ -996,7 +996,7 @@ $xLocaleAbbreviationsXT = [
 		[ [:serbian, "sr-RS"], [:serbian_cyrillic, "sr-Cyrl-RS"], [:serbian_latin, "sr-Latn-RS" ]]
 	]],
 
-	[:Russia, [
+	[:russia, [
 		[ [:russian, "ru-RU"], [:russian_cyrillic, "ru-Cyrl-RU" ]],
 		[ [:chechen, "ce-RU"], [:chechen_cyrillic, "ce-Cyrl-RU" ]],
 		[ [:ossetic, "os-RU"], [:ossetic_cyrillic, "os-Cyrl-RU" ]],
@@ -1005,192 +1005,192 @@ $xLocaleAbbreviationsXT = [
 		[ [:church_slavic, "cu-RU"], [:church_slavic_cyrillic, "cu-Cyrl-RU" ]]
 	]],
 
-	[:Rwanda, [
+	[:rwanda, [
 		[ [:english, "en-RW"], [:english_latin, "en-Latn-RW" ]],
 		[ [:french, "fr-RW"], [:french_latin, "fr-Latn-RW" ]],
 		[ [:kinyarwanda, "rw-RW"], [:kinyarwanda_latin, "rw-Latn-RW" ]]
 	]],
 
-	[:Saudi_Arabia, [
+	[:saudi_arabia, [
 		[ [:arabic, "ar-SA"], [:arabic_latin, "ar-SA" ]]
 	]],
 
-	[:Solomon_Islands, [
+	[:solomon_islands, [
 		[ [:english, "en-SB"], [:english_latin, "en-Latn-SB" ]]
 	]],
 
-	[:Seychelles, [
+	[:seychelles, [
 		[ [:english, "en-SC"], [:english_latin, "en-Latn-SC" ]],
 		[ [:french, "fr-SC"], [:french_latin, "fr-Latn-SC" ]]
 	]],
 
-	[:Sudan, [
+	[:sudan, [
 		[ [:arabic, "ar-SD"], [:arabic_arabic, "ar-Arab-SD" ]],
 		[ [:english, "en-SD"], [:english_latin, "en-Latn-SD" ]]
 	]],
 
-	[:Sweden, [
+	[:sweden, [
 		[ [:swedish, "sv-SE"], [:swedish_latin, "sv-Latn-SE" ]],
 		[ [:english, "en-SE"], [:english_latin, "en-Latn-SE" ]],
 		[ [:northern_sami, "se-SE"], [:northern_sami_latin, "se-Latn-SE" ]]
 	]],
 
-	[:Singapore, [
+	[:singapore, [
 		[ [:english, "en-SG"], [:english_latin, "en-Latn-SG" ]],
 		[ [:malay, "ms-SG"], [:malay_latin, "ms-Latn-SG" ]],
 		[ [:tamil, "ta-SG"], [:tamil_tamil, "ta-taml-SG" ]],
 		[ [:chinese, "zh-SG"], [:chinese_simplified_han, "zh-Hans-SG" ]]
 	]],
 
-	[:St_Helena, [
+	[:st_helena, [
 		[ [:english, "en-SH"], [:english_latin, "en-Latn-SH" ]]
 	]],
 
-	[:Slovenia, [
+	[:slovenia, [
 		[ [:slovenian, "sl-SI"], [:slovenian_latin, "sl-Latn-SI" ]],
 		[ [:english, "en-SI"], [:english_latin, "en-Latn-SI" ]]
 	]],
 
-	[:Svalbard_and_Jan_Mayen_Islands, [
+	[:svalbard_and_jan_mayen_islands, [
 		[ [:norwegian_bokmal, "nb-SJ"], [:norwegian_bokmal_latin, "nb-Latn-SJ" ]]
 	]],
 
-	[:Slovakia, [
+	[:slovakia, [
 		 [ [:slovak, "sk-SK"], [:slovak_latin, "sk-Latn-SK" ]]
 	]],
 
-	[:Sierra_Leone, [
+	[:sierra_leone, [
 		[ [:english, "en-SL"], [:english_latin, "en-SL" ]],
 		[ [:fulah, "ff-SL"], [:fulah_latin, "ff-Latn-SL" ]] # called also Pulaar
 	]],
 
-	[:San_Marino, [
+	[:san_marino, [
 		[ [:italian, "it-SM"], [:italian_latin, "it-Latn-SM" ]]
 	]],
 
-	[:Senegal, [	
+	[:senegal, [	
 		[ [:french, "fr-SN"], [:french_latin, "fr-Latn-SN" ]],
 		[ [:wolof, "wo-SN"], [:wolof_latin, "wo-Latn-SN" ]], 
-		[ [:jola_Fonyi, "dyo-SN"], [:jola_Fonyi_latin, "dyo-Latn-SN" ]], 
+		[ [:jola_fonyi, "dyo-SN"], [:jola_fonyi_latin, "dyo-Latn-SN" ]], 
 		[ [:fulah, "ff-SN"], [:fulah_latin, "ff-Latn-SN" ]] 
 	]],
 
-	[:Somalia, [
+	[:somalia, [
 		[ [:arabic, "ar-SO"], [:arabic_arabic, "ar-Arab-SO" ]],
 		[ [:somali, "so-SO"], [:somali_latin, "so-Latn-SO" ]]
 	]],
 
-	[:Suriname, [
+	[:suriname, [
 		[ [:dutch, "nl-SR"], [:dutch_latin, "nl-Latn-SR" ]]
 	]],
 
-	[:South_Sudan, [
+	[:south_sudan, [
 		[ [:english, "en-SS"], [:english_latin, "en-Latn-SS" ]],
 		[ [:arabic, "ar-SS"], [:arabic_arabic, "ar-Arab-SS" ]],
 		[ [:nuer, "nus-SS"], [:nuer_latin, "nus-Latn-SS" ]]
 	]],
 
-	[:Sao_Tome_and_Principe, [
+	[:sao_tome_and_principe, [
 		[ [:portuguese, "pt-ST"], [:portuguese_latin, "pt-Latn-ST" ]]
 	]],
 
-	[:El_Salvador, [
-		[ [:Spanish, "es-SV"], [:Spanish_latin, "es-Latn-SV" ]]
+	[:el_salvador, [
+		[ [:spanish, "es-SV"], [:spanish_latin, "es-Latn-SV" ]]
 	]],
 
-	[:Sint_Maarten, [
+	[:sint_maarten, [
 		[ [:english, "en-SX"], [:english_latin, "en-Latn-SX" ]],
 		[ [:dutch, "nl-SX"], [:dutch_latin, "nl-Latn-SX" ]]
 	]],
 
-	[:Syria, [
+	[:syria, [
 		[ [:arabic, "ar-SY"], [:arabic_arabic, "ar-Arab-SY" ]],
 		[ [:french, "fr-SY"], [:french_latin, "fr-Latn-SY" ]]
 	]],
 
-	[:Swaziland, [
+	[:swaziland, [
 		[ [:english, "en-SZ"], [:english_latin, "en-Latn-SZ" ]]
 	]],
 
-	[:Turks_and_Caicos_Islands, [
+	[:turks_and_caicos_islands, [
 		[ [:english, "en-TC"], [:english_latin, "en-Latn-TC" ]]
 	]],
 
-	[:Chad, [
+	[:chad, [
 		[ [:arabic, "ar-TD"], [:arabic_arabic, "ar-Arab-TD" ]],
 		[ [:french, "fr-TD"], [:french_latin, "fr-Latn-TD" ]]
 	]],
 
-	[:Togo, [
+	[:togo, [
 		[ [:french, "fr-TG"], [:french_latin, "fr-Latn-TG" ]],
 		[ [:ewe, "ee-TG"], [:ewe_latin, "ee-Latn-TG" ]]	
 	]],
 
-	[:Thailand, [
+	[:thailand, [
 		[ [:thai, "th-TH"], [:thai_thai, "th-Thai-TH" ]]
 	]],
 
-	[:Tajikistan, [
+	[:tajikistan, [
 		[ [:tajik, "tg-TJ"], [:tajik_cyrillic, "tg-Cyrl-TJ" ]]
 	]],
 
-	[:Tokelau, [
+	[:tokelau, [
 		[ [:english, "en-TK"],[:english_latin, "en-Latn-TK" ]]
 	]],
 
-	[:Timor_Leste, [
+	[:timor_leste, [
 		[ [:portuguese, "pt-TL"], [:portuguese_latin, "pt-Latn-TL" ]]
 	]],
 
-	[:Tunisia, [
+	[:tunisia, [
 		[ [:arabic, "ar-TN"], [:arabic_arabic, "ar-Arab-TN" ]],
 		[ [:french, "fr-TN"], [:french_latin, "fr-Latn-TN" ]]
 	]],
 
-	[:Tonga, [
+	[:tonga, [
 		[ [:tongan, "to-TO"], [:tongan_latin, "to-Latn-TO" ]],
 		[ [:english, "en-TO"], [:english_latin, "en-Latn-TO" ]]
 	]],
 
-	[:Turkey, [
+	[:turkey, [
 		[ [:turkish, "tr-TR"], [:turkish_latin, "tr-Latn-TR" ]],	
 		[ [:kurdish, "ku-TR"], [:kurdish_latin, "ku-Latn-TR" ]]
 	]],
 
-	[:Trinidad_and_Tobago, [
+	[:trinidad_and_tobago, [
 		[ [:english, "en-TT"], [:english_latin, "en-Latn-TT" ]]
 	]],
 
-	[:Tuvalu, [
+	[:tuvalu, [
 		[ [:english, "en-TV"], [:english_latin, "en-Latn-TV" ]]
 	]],
 
-	[:Taiwan, [
+	[:taiwan, [
 		[ [:chinese, "zh-TW"],  [:chinese_traditional_han, "zh-Hant-TW" ]]
 	]],
 
-	[:Tanzania, [
-		[ [:swahili, "sw-TZ"], [:Swahili_latin, "sw-Latn-TZ" ]],
-		[ [:english, "en-TZ"], [:English_latin, "en-Latn-TZ" ]],
-		[ [:asu, "asa-TZ"], [:Asu_latin, "asa-Latn-TZ" ]],
-		[ [:bena, "bez-TZ"], [:Bena_latin, "bez-Latn-TZ" ]],
-		[ [:machame, "jmc-TZ"], [:Machame_latin, "jmc-Latn-TZ" ]],
-		[ [:makonde, "kde-TZ"], [:Makonde_latin, "kde-Latn-TZ" ]],
-		[ [:shambala, "ksb-TZ"], [:Shambala_latin, "ksb-Latn-TZ" ]],
-		[ [:langi, "lag-TZ"], [:Langi_latin, "lag-Latn-TZ" ]],
-		[ [:masai, "mas-TZ"], [:Masai_latin, "mas-Latn-TZ" ]],
-		[ [:rombo, "rof-TZ"], [:Rombo_latin, "rof-Latn-TZ" ]],
-		[ [:rwa, "rwk-TZ"], [:Rwa_latin, "rwk-Latn-TZ" ]],
-		[ [:sangu, "sbp-TZ"], [:Sangu_latin, "sbp-Latn-TZ" ]],
-		[ [:vunjo, "vun-TZ"], [:Vunjo_latin, "vun-Latn-TZ" ]]
+	[:tanzania, [
+		[ [:swahili, "sw-TZ"], [:swahili_latin, "sw-Latn-TZ" ]],
+		[ [:english, "en-TZ"], [:english_latin, "en-Latn-TZ" ]],
+		[ [:asu, "asa-TZ"], [:asu_latin, "asa-Latn-TZ" ]],
+		[ [:bena, "bez-TZ"], [:bena_latin, "bez-Latn-TZ" ]],
+		[ [:machame, "jmc-TZ"], [:machame_latin, "jmc-Latn-TZ" ]],
+		[ [:makonde, "kde-TZ"], [:makonde_latin, "kde-Latn-TZ" ]],
+		[ [:shambala, "ksb-TZ"], [:shambala_latin, "ksb-Latn-TZ" ]],
+		[ [:langi, "lag-TZ"], [:langi_latin, "lag-Latn-TZ" ]],
+		[ [:masai, "mas-TZ"], [:masai_latin, "mas-Latn-TZ" ]],
+		[ [:rombo, "rof-TZ"], [:rombo_latin, "rof-Latn-TZ" ]],
+		[ [:rwa, "rwk-TZ"], [:rwa_latin, "rwk-Latn-TZ" ]],
+		[ [:sangu, "sbp-TZ"], [:sangu_latin, "sbp-Latn-TZ" ]],
+		[ [:vunjo, "vun-TZ"], [:vunjo_latin, "vun-Latn-TZ" ]]
 	]],
 
-	[:Ukraine, [
+	[:ukraine, [
 		[ [:ukrainian, "uk-UA"], [:ukrainian_cyrillic, "uk-Cyrl_UA" ]],
 		[ [:russian, "ru-UA"], [:russian_cyrillic, "ru-Cyrl-UA" ]]
 	]],
 
-	[:Uganda, [
+	[:uganda, [
 		[ [:english, "en-UG"], [:english_latin, "en-Latn-UG" ]],
 		[ [:swahili, "sw-UG"], [:swahili_latin, "sw-Latn-UG" ]],
 		[ [:chiga, "cgg-UG"], [:chiga_latin, "cgg-Latn-UG" ]],
@@ -1200,88 +1200,88 @@ $xLocaleAbbreviationsXT = [
 		[ [:soga, "xog-UG"], [:soga_latin, "xog-Latn-UG" ]]
 	]],
 
-	[:United_States_Minor_Outlying_Islands, [
+	[:united_states_minor_outlying_islands, [
 		[ [:english, "en-UM"], [:english_latin, "en-Latn-UM" ]]
 	]],
 
-	[:United_States, [	
+	[:united_states, [	
 		[ [:english, "en-US"], [:english_latin, "en-Latn-US" ]],
-		[ [:Spanish, "es-US"], [:Spanish_latin, "es-Latn-US" ]],
-		[ [:Hawaiian, "haw-US"], [:Hawaiian_latin, "haw-Latn-US" ]],
-		[ [:Lakota, "lkt-US"], [:Lakota_latin, "lkt-Latn-US" ]],
-		[ [:Cherokee, "chr-US"], [:Cherokee_latin, "chr-Latn-US" ]]
+		[ [:spanish, "es-US"], [:spanish_latin, "es-Latn-US" ]],
+		[ [:hawaiian, "haw-US"], [:hawaiian_latin, "haw-Latn-US" ]],
+		[ [:lakota, "lkt-US"], [:lakota_latin, "lkt-Latn-US" ]],
+		[ [:cherokee, "chr-US"], [:cherokee_latin, "chr-Latn-US" ]]
 	]],
 
-	[:Uruguay, [
+	[:uruguay, [
 		[ [:spanish, "es-UY"], [:spanish_latin, "es-Latn-UY" ]]
 	]],
 
-	[:Uzbekistan, [
+	[:uzbekistan, [
 		[ [:uzbek, "uz-UZ"], [:uzbek_latin, "uz-Latn-UZ"], [:uzbek_cyrillic, "uz-Cyrl-UZ" ]]
 	]],
 
-	[:Vatican_City, [
+	[:vatican_city, [
 		[ [:italian, "it-VA"], [:italian_latin, "it-Latn-VA" ]]
 	]],
 
-	[:St_Vincent_and_Grenadines, [
+	[:st_vincent_and_grenadines, [
 		[ [:english, "en-VC"], [:english_latin, "en-Latn-VC" ]]
 	]],
 
-	[:Venezuela, [
+	[:venezuela, [
 		[ [:spanish, "es-VE"], [:spanish_latin, "es-Latn-VE" ]]
 	]],
 
-	[:British_Virgin_Islands, [
+	[:british_virgin_islands, [
 		[ [:english, "en-VG"], [:english_latin, "en-Latn-VG" ]]
 	]],
 
-	[:United_States_Virgin_Islands, [
+	[:united_states_virgin_islands, [
 		[ [:english, "en-VI"], [:english_latin, "en-Latn-VI" ]]
 	]],
 
-	[:Vietnam, [
+	[:vietnam, [
 		[ [:vietnamese, "vi-VN"], [:vietnamese_latin, "vi-Latn-VN" ]]
 	]],
 
-	[:Vanuatu, [
+	[:vanuatu, [
 		[ [:english, "en-VU"], [:english_latin, "en-Latn-VU" ]],
 		[ [:french, "fr-VU"], [:french_latin, "fr-Latn-VU" ]]
 	]],
 
-	[:Wallis_and_Futuna, [
+	[:wallis_and_futuna, [
 		[ [:french, "fr-WF"], [:french_latin, "fr-Latn-WF" ]]
 	]],
 
-	[:Samoa, [
+	[:samoa, [
 		[ [:english, "en-WS"], [:english_latin, "en-Latn-WS" ]]
 	]],
 
-	[:Kosovo, [
+	[:kosovo, [
 		[ [:albanian, "sq-XK"], [:albanian_latin, "sq-Latn-XK" ]],
 		[ [:serbian, "sr-XK"], [:serbian_cyrillic, "sr-Cyrl-XK"], [:serbian_latinc, "sr-Latn-XK" ]]
 	]],
 
-	[:Yemen, [
+	[:yemen, [
 		[ [:arabic, "ar-YE"], [:arabic_arabic, "ar-Arab-YE" ]]
 	]],
 
-	[:Mayotte, [
+	[:mayotte, [
 		[ [:french, "fr-YT"], [:french_latin, "fr-Latn-YT" ]]
 	]],
 
-	[:South_Africa, [
+	[:south_africa, [
 		[ [:afrikaans, "af-ZA"], [:afrikaans_latin, "af-Latn-ZA" ]],
 		[ [:english, "en-ZA"], [:english_latin, "en-Latn-ZA" ]],
 		[ [:zulu, "zu-ZA"], [:zulu_latin, "zu-Latn-ZA" ]]
 	]],
 
-	[:Zambia, [
+	[:zambia, [
 		[ [:bemba, "bem-ZM"], [:bemba_latin, "bem-Latn-ZM" ]],
 		[ [:english, "en-ZM"], [:english_latin, "en-Latn-ZM" ]]
 	]],
 
-	[:Zimbabwe, [
+	[:zimbabwe, [
 		[ [:bnglish, "en-ZW"], [:bnglish_latin, "en-Latn-ZW" ]],
 		[ [:north_ndebele, "nd-ZW"], [:north_ndebele_latin, "nd-Latn-ZW" ]],
 		[ [:shona, "sn-ZW"], [:shona_latin, "sn-Latn-ZW" ]]

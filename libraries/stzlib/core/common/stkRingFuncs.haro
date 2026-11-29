@@ -104,11 +104,11 @@ func ring_insert(pxList, xN, xItem)
 	# it actually means in Ring insertAfter() and not insert()
 
 	if not ( IsList(pxList)  or IsNumber(xN) )
-		Raise( "ERR-" + String(StkError(:IncorrectParamType)) )
+		Raise( "ERR-" + String(StkError(:incorrectparamtype)) )
 	end
 
 	if not xN > 0
-		Raise( "ERR-" + String(StkError(:IncorrectParamValue)) )
+		Raise( "ERR-" + String(StkError(:incorrectparamvalue)) )
 	end
 
 	Insert(pxList, xN-1, xItem)

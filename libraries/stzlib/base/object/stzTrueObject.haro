@@ -108,6 +108,6 @@ class stzTrueObject from stzObject
 	#   returns    the symbol stztrueobject
 	#   see        Content
 	def StzType
-		return :stzTrueObject
+		return :stztrueobject
 	end
 end

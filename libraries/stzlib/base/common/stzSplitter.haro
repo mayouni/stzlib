@@ -143,132 +143,132 @@ class stzSplitter from stzListOfNumbers
 		#-- :AtPosition
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AtPosition, :AtThisPosition ])
+			:atposition, :atthisposition ])
 
 			return this.SplitAtPositionIB(xP[2])
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AtPositionIB, :AtThisPositionIB ])
+			:atpositionib, :atthispositionib ])
 
 			return this.SplitAtPositionIB(xP[2])
 
 		#-- :AtPositions
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AtPositions, :AtThesePositions, :AtManyPositions ])
+			:atpositions, :atthesepositions, :atmanypositions ])
 
 			return this.SplitAtPositions(xP[2])
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AtPositionsIB, :AtThesePositionsIB, :AtManyPositionsIB ])
+			:atpositionsib, :atthesepositionsib, :atmanypositionsib ])
 
 			return this.SplitAtPositionsIB(xP[2])
 
 		#-- :BeforePosition
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:Before, :BeforePosition, :BeforeThisPosition ])
+			:before, :beforeposition, :beforethisposition ])
 
 			return this.SplitAtPosition(xP[2])
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:BeforeIB, :BeforePositionIB, :BeforeThisPositionIB ])
+			:beforeib, :beforepositionib, :beforethispositionib ])
 
 			return this.SplitAtPositionIB(xP[2])
 
 		#-- :BeforePositions
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:BeforePositions, :BeforeThesePositions, :BeforeManyPositions ])
+			:beforepositions, :beforethesepositions, :beforemanypositions ])
 
 			return this.SplitBeforePositions(xP[2])
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:BeforePositionsIB, :BeforeThesePositionsIB, :BeforeManyPositionsIB ])
+			:beforepositionsib, :beforethesepositionsib, :beforemanypositionsib ])
 
 			return this.SplitBeforePositionsIB(xP[2])
 
 		#-- :AfterPosition
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:After, :AfterPosition, :AfterThisPosition ])
+			:after, :afterposition, :afterthisposition ])
 
 			return this.SplitAfterPosition(xP[2])
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AfterIB, :AfterPositionIB, :AfterThisPositionIB ])
+			:afterib, :afterpositionib, :afterthispositionib ])
 
 			return this.SplitAfterPositionIB(xP[2])
 
 		# :AfterPositions
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AfterPositions, :AfterThesePositions, :AfterManyPositions ])
+			:afterpositions, :afterthesepositions, :aftermanypositions ])
 
 			return this.SplitAfterPositions(xP[2])
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AfterPositionsIB, :AfterThesePositionsIB, :AfterManyPositionsIB ])
+			:afterpositionsib, :afterthesepositionsib, :aftermanypositionsib ])
 
 			return this.SplitAfterPositionsIB(xP[2])
 
 		#-- :AtSection
 
-		elseif IsOneOfTheseNamedParamsList(xP,[ :AtSection, :AtThisSection ])
+		elseif IsOneOfTheseNamedParamsList(xP,[ :atsection, :atthissection ])
 			return this.SplitAtSection(xP[2][1], xP[2][2])
 
-		elseif IsOneOfTheseNamedParamsList(xP,[ :AtSectionIB, :AtThisSectionIB ])
+		elseif IsOneOfTheseNamedParamsList(xP,[ :atsectionib, :atthissectionib ])
 			return this.SplitAtSectionIB(xP[2][1], xP[2][2])
 
 		#-- :AtSections
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AtSections, :AtTheseSections, :AtManySections ])
+			:atsections, :atthesesections, :atmanysections ])
 
 			return this.SplitAtSections(xP[2])
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AtSectionsIB, :AtTheseSectionsIB, :AtManySectionsIB ])
+			:atsectionsib, :atthesesectionsib, :atmanysectionsib ])
 
 			return this.SplitAtSectionsIB(xP[2])
 
 		#-- :BeforeSection
 
-		elseif IsOneOfTheseNamedParamsList(xP,[ :BeforeSection, :BeforeThisSection ])
+		elseif IsOneOfTheseNamedParamsList(xP,[ :beforesection, :beforethissection ])
 			return this.SplitBeforeSection(xP[2][1], xP[2][2])
 
-		elseif IsOneOfTheseNamedParamsList(xP,[ :BeforeSectionIB, :BeforeThisSectionIB ])
+		elseif IsOneOfTheseNamedParamsList(xP,[ :beforesectionib, :beforethissectionib ])
 			return this.SplitBeforeSectionIB(xP[2][1], xP[2][2])
 
 		#-- :BeforeSections
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:BeforeSections, :BeforeTheseSections, :BeforeManySections ])
+			:beforesections, :beforethesesections, :beforemanysections ])
 
 			return this.SplitBeforeSections(xP[2])
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:BeforeSectionsIB, :BeforeTheseSectionsIB, :BeforeManySectionsIB ])
+			:beforesectionsib, :beforethesesectionsib, :beforemanysectionsib ])
 
 			return this.SplitBeforeSectionsIB(xP[2])
 
 		#-- :AfterSection
 
-		elseif IsOneOfTheseNamedParamsList(xP,[ :AfterSection, :AfterThisSection ])
+		elseif IsOneOfTheseNamedParamsList(xP,[ :aftersection, :afterthissection ])
 			return this.SplitAfterSection(xP[2][1], xP[2][2])
 
-		elseif IsOneOfTheseNamedParamsList(xP,[ :AfterSectionIB, :AfterThisSectionIB ])
+		elseif IsOneOfTheseNamedParamsList(xP,[ :aftersectionib, :afterthissectionib ])
 			return this.SplitAfterSectionIB(xP[2][1], xP[2][2])
 
 		#-- :AfterSections
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AfterSections, :AfterTheseSections, :AfterManySections ])
+			:aftersections, :afterthesesections, :aftermanysections ])
 
 			return this.SplitAfterSections(xP[2])
 
 		elseif IsOneOfTheseNamedParamsList(xP,[
-			:AfterSectionsIB, :AfterTheseSectionsIB, :AfterManySectionsIB ])
+			:aftersectionsib, :afterthesesectionsib, :aftermanysectionsib ])
 
 			return this.SplitAfterSectionsIB(xP[2])
 
@@ -331,26 +331,26 @@ class stzSplitter from stzListOfNumbers
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Position, :ThisPosition ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :position, :thisposition ])
 				return this.SplitAtPosition(xP[2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :PositionsIB, :ThesePositionsIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :positionsib, :thesepositionsib ])
 				return this.SplitAtPositionsIB(xP[2])
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Section, :ThisSection ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :section, :thissection ])
 				return this.SplitAtSection(xP[2][1], xP[2][2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :SectionIB, :ThisSectionIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :sectionib, :thissectionib ])
 				return this.SplitAtSectionIB(xP[2][1], xP[2][2])
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Sections, :TheseSections ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :sections, :thesesections ])
 				return this.SplitAtSections(xP[2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :SectionsIB, :TheseSectionsIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :sectionsib, :thesesectionsib ])
 				return this.SplitAtSectionsIB(xP[2])
 
 			#==
@@ -563,34 +563,34 @@ class stzSplitter from stzListOfNumbers
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Position, :ThisPosition ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :position, :thisposition ])
 				return this.SplitBeforePosition(xP[2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :PositionIB, :ThisPositionIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :positionib, :thispositionib ])
 				return this.SplitBeforePositionIB(xP[2])
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Positions, :ThesePositions ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :positions, :thesepositions ])
 				return this.SplitBeforePositions(xP[2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :PositionsIB, :ThesePositionsIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :positionsib, :thesepositionsib ])
 				return this.SplitBeforePositionsIB(xP[2])
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Section, :ThisSection ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :section, :thissection ])
 				return this.SplitBeforeSection(xP[2][1], xP[2][2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :SectionIB, :ThisSectionIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :sectionib, :thissectionib ])
 				return this.SplitBeforeSectionIB(xP[2][1], xP[2][2])
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Sections, :TheseSections ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :sections, :thesesections ])
 				return this.SplitBeforeSections(xP[2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :SectionsIB, :TheseSectionsIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :sectionsib, :thesesectionsib ])
 				return this.SplitBeforeSectionsIB(xP[2])
 
 			end
@@ -717,34 +717,34 @@ class stzSplitter from stzListOfNumbers
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Position, :ThisPosition ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :position, :thisposition ])
 				return this.SplitAfterPosition(xP[2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :PositionIB, :ThisPositionIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :positionib, :thispositionib ])
 				return this.SplitAfterPositionIB(xP[2])
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Positions, :ThesePositions ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :positions, :thesepositions ])
 				return this.SplitAfterPositions(xP[2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :PositionsIB, :ThesePositionsIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :positionsib, :thesepositionsib ])
 				return this.SplitAfterPositionsIB(xP[2])
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Section, :ThisSection ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :section, :thissection ])
 				return this.SplitAfterSection(xP[2][1], xP[2][2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :SectionIB, :ThisSectionIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :sectionib, :thissectionib ])
 				return this.SplitAfterSectionIB(xP[2][1], xP[2][2])
 
 			#--
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :Sections, :TheseSections ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :sections, :thesesections ])
 				return this.SplitAfterSections(xP[2])
 
-			elseif IsOneOfTheseNamedParamsList(xP,[ :SectionsIB, :TheseSectionsIB ])
+			elseif IsOneOfTheseNamedParamsList(xP,[ :sectionsib, :thesesectionsib ])
 				return this.SplitAfterSectionsIB(xP[2])
 
 			end
@@ -1051,7 +1051,7 @@ class stzSplitter from stzListOfNumbers
 		# Preparing the data
 
 		nLenSections = Len(pxSections)
-		xSections = QRT(pxSections, :stzListOfPairs).Sorted()
+		xSections = QRT(pxSections, :stzlistofpairs).Sorted()
 		
 		nLenMain = this.NumberOfItems()
 		oMain = StzListQ(1:_nLenMain_)

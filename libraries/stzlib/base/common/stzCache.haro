@@ -10,7 +10,7 @@ func CacheCreateIfInexistant(pxCacheName,pxStorageType)
 	tCompleteCacheFileName = CacheCompleteFileName(pxCacheName)
 
 	switch pxStorageType
-	case :InFile
+	case :infile
 		if not TextFileExists(tCompleteCacheFileName)
 			oCacheFileHandler = new stzCache(tCompleteCacheFileName, pxStorageType)
 		else
@@ -19,10 +19,10 @@ func CacheCreateIfInexistant(pxCacheName,pxStorageType)
 
 		return oCacheFileHandler		
 
-	case :InMemory
+	case :inmemory
 		# TODO
 
-	case :InDatabase
+	case :indatabase
 		# TODO
 	end
 end
@@ -60,11 +60,11 @@ end
 
 func CacheAddLine(pxCacheName,pxEntry,pxStorageType)
 	switch pxStorageType
-	case :InFile	TextFileAddLine(CacheFileHandler(pxCacheName), tCacheLine)
-	case :InMemomry	_cMemCache + tCacheLine
-	case :InDatabase	DatabaseAddLine(_cCacheDatabase, _cCacheTable, tCacheLine)
+	case :infile	TextFileAddLine(CacheFileHandler(pxCacheName), tCacheLine)
+	case :inmemomry	_cMemCache + tCacheLine
+	case :indatabase	DatabaseAddLine(_cCacheDatabase, _cCacheTable, tCacheLine)
 	else
-		stzError(:UnsupportedCacheStorage)
+		stzError(:unsupportedcachestorage)
 	end
 end
 func CacheFileHandler(pxCacheName)
@@ -162,7 +162,7 @@ class stzCache from stzObject
 	#   see        CacheFileHandler, StorageType
 	def CacheOpen
 		switch this.StorageType()
-		case :InFile
+		case :infile
 			if StzFileExists(this.CacheFileHandler()) = 0
 				StzFileWrite(this.CacheFileHandler(), "")
 			end
@@ -365,7 +365,7 @@ class stzCache from stzObject
 		end
 
 		switch this.StorageType()
-		case :InFile
+		case :infile
 			StzFileAppend(this.CacheFileHandler(), pxEntry + Char(10))
 			return true
 		else
@@ -502,7 +502,7 @@ class stzCacheStorage from stzObject
 		tFileHandler = ""
 
 		switch tStorageType
-		case :InFile
+		case :infile
 			if not StzDirExists(pxStoragePath)
 				StzDirCreatePath(pxStoragePath)
 			end
@@ -510,9 +510,9 @@ class stzCacheStorage from stzObject
 				StzFileWrite(tCompleteFileName, "")
 			end
 			tFileHandler = tCompleteFileName
-		case :InMemory
+		case :inmemory
 			# nothing is kept
-		case :InDatabase
+		case :indatabase
 			# nothing is kept
 		else
 			StzRaise("stzCacheStorage: unsupported storage type '" + pxStorageType + "'.")

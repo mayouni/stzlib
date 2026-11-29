@@ -465,19 +465,19 @@ func MathChars
 	return UnicodesToChars(MathUnicodes())
 end
 	func MathCharsQ
-		return MathCharsQRT(:stzList)
+		return MathCharsQRT(:stzlist)
 	end
 	func MathCharsQRT(pxReturnType)
 
 		switch pxReturnType
-		case :stzList
+		case :stzlist
 			return new stzList(MathChars())
 
-		case :stzListOfChars
-			return new StzListOfChars(MathChars())
+		case :stzlistofchars
+			return new stzListOfChars(MathChars())
 
-		case :stzListOfStrings
-			return new StzListOfStrings(MathChars())
+		case :stzlistofstrings
+			return new stzListOfstrings(MathChars())
 
 		else
 			StzRaise("Unsupported return type!")
@@ -614,7 +614,7 @@ func CharsContainingInTheirName(pxPartOfName)
 			nSemicolon = ring_substr1(xLines[i], ";")
 			if nSemicolon > 0
 				tHex = ring_left(xLines[i], nSemicolon - 1)
-				nCodepoint = Dec("0x" + tHex)
+				nCodepoint = FromHex("0x" + tHex)
 				vtResult + StzChar(nCodepoint)
 			end
 		end
@@ -803,7 +803,7 @@ class stzUnicodeData from stzObject
 				tHex = StzMidToEnd(tHex, 3)
 			end
 		end
-		nUnicode = Dec("0x" + tHex)
+		nUnicode = FromHex("0x" + tHex)
 		return StzChar(nUnicode)
 	end
 	# Returns the character at a decimal code point.
@@ -835,7 +835,7 @@ class stzUnicodeData from stzObject
 		if tHex = ""
 			return ""
 		end
-		nCp = Dec("0x" + tHex)
+		nCp = FromHex("0x" + tHex)
 		return StzCharNameByUnicode(nCp)
 	end
 	# Returns the Unicode name of the character at a decimal code point.
@@ -872,7 +872,7 @@ class stzUnicodeData from stzObject
 				nSemicolon = ring_substr1(xLines[i], ";")
 				if nSemicolon > 0
 					tHex = ring_left(xLines[i], nSemicolon - 1)
-					viResult + Dec("0x" + tHex)
+					viResult + FromHex("0x" + tHex)
 				end
 			end
 		end

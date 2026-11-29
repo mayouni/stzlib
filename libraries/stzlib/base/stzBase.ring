@@ -56,18 +56,18 @@ ok
 
     load "number/stzNumber.ring" #TODO Check compatibiiliy with stkNumber in CORE layer
     load "number/stzListOfNumbers.ring"
-    load "number/stzNumBuffer.ring"   # numbers that LIVE in the engine (residency)
+    load "number/stzNumBuffer.haro"   # numbers that LIVE in the engine (residency)
     load "number/stzPairOfNumbers.ring"
 
-    load "number/stzBinaryNumber.ring"
-    load "number/stzDecimalToBinary.ring"
-    load "number/stzHexNumber.ring"
+    load "number/stzBinaryNumber.haro"
+    load "number/stzDecimalToBinary.haro"
+    load "number/stzHexNumber.haro"
     load "number/stzOctalNumber.ring"
 
     load "number/stzListOfBytes.ring"
 
-    load "number/stzRandom.ring"
-    load "number/stzSciNumber.ring"
+    load "number/stzRandom.haro"
+    load "number/stzSciNumber.haro"
 
     # stzFastPro deprecated 2026-06-13 (M-DEP1): wrapped the RingFastPro
     # C++ extension whose only consumer was its own test suite. Engine
@@ -75,8 +75,8 @@ ok
     # base/archive/number/ for reference.
     load "number/stzMatrix.ring"
     load "number/stzComplex.ring"
-    load "number/stzFourier.ring"
-    load "number/stzVectorIndex.ring"
+    load "number/stzFourier.haro"
+    load "number/stzVectorIndex.haro"
 
     # gpu/ -- the declarative GPU surface (G4, SOFTANZA_GPU_PLAN.md)
     load "gpu/stzKernelMaker.haro"

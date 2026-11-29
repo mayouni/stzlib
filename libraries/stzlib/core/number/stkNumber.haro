@@ -20,7 +20,7 @@ class stkNumber
 
 	def init(pxNumber)
 		if not (IsNumber(pxNumber) or IsString(pxNumber))
-			Raise("ERR-" + String(StkError(:IncorrectParamType)) + Char(10) )
+			Raise("ERR-" + String(StkError(:incorrectparamtype)) + Char(10) )
 		end
 
 		if IsNumber(pxNumber)
@@ -254,14 +254,14 @@ class stkNumber
 	end
 	def SetRound(xN)
 		if not IsNumber(xN)
-			Raise("ERR-" + String(StkError(:IncorrectParamType)))
+			Raise("ERR-" + String(StkError(:incorrectparamtype)))
 		end
 
 		@nRound = xN
 	end
 	def RoundedTo(xN)
 		if not IsNumber(xN)
-			Raise("ERR-" + String(StkError(:IncorrectParamType)))
+			Raise("ERR-" + String(StkError(:incorrectparamtype)))
 		end
 
 		# Rounded per value, to xN places (no places setting is changed)
@@ -273,7 +273,7 @@ class stkNumber
 
 	def SRoundedTo(xN)
 		if not IsNumber(xN)
-			Raise("ERR-" + String(StkError(:IncorrectParamType)))
+			Raise("ERR-" + String(StkError(:incorrectparamtype)))
 		end
 
 		# The text of the number written with exactly xN places
@@ -339,7 +339,7 @@ class stkNumber
 			@xContent += @Val(pxNumber)
 
 		else
-			Raise("ERR-" + String(StkError(:IncorrectParamType)))
+			Raise("ERR-" + String(StkError(:incorrectparamtype)))
 		end
 	end
 	def Substruct(pxNumber)
@@ -350,7 +350,7 @@ class stkNumber
 			@xContent -= @Val(pxNumber)
 
 		else
-			Raise("ERR-" + String(StkError(:IncorrectParamType)))
+			Raise("ERR-" + String(StkError(:incorrectparamtype)))
 		end
 	end
 		def Substract(pxNumber)
@@ -364,7 +364,7 @@ class stkNumber
 			@xContent *= @Val(pxNumber)
 
 		else
-			Raise("ERR-" + String(StkError(:IncorrectParamType)))
+			Raise("ERR-" + String(StkError(:incorrectparamtype)))
 		end
 	end
 		def Multiply(pxNumber)
@@ -378,7 +378,7 @@ class stkNumber
 			@xContent /= @Val(pxNumber)
 
 		else
-			Raise("ERR-" + String(StkError(:IncorrectParamType)))
+			Raise("ERR-" + String(StkError(:incorrectparamtype)))
 		end
 	end
 		def Divide(pxNumber)
@@ -443,7 +443,7 @@ class stkNumber
 				nValue = @xContent + (Decimal(tTempStr))
 
 				if not IsNumber(nValue)
-					Raise("ERR-" + String(StkError(:IncorrectParamType)) + Char(10))
+					Raise("ERR-" + String(StkError(:incorrectparamtype)) + Char(10))
 				end
 
 				# Using NStringify to get the string value of the number
@@ -469,7 +469,7 @@ class stkNumber
 				return tResult
 
 			else
-				Raise("ERR-" + String(StkError(:IncorrectParamType)) + Char(10))
+				Raise("ERR-" + String(StkError(:incorrectparamtype)) + Char(10))
 			end
 
 
@@ -489,7 +489,7 @@ class stkNumber
 				nValue = @xContent - (Decimal(tTempStr))
 
 				if not IsNumber(nValue)
-					Raise("ERR-" + String(StkError(:IncorrectParamType)) + Char(10))
+					Raise("ERR-" + String(StkError(:incorrectparamtype)) + Char(10))
 				end
 
 				# Using NStringify to get the string value of the number
@@ -515,7 +515,7 @@ class stkNumber
 				return tResult
 
 			else
-				Raise("ERR-" + String(StkError(:IncorrectParamType)) + Char(10))
+				Raise("ERR-" + String(StkError(:incorrectparamtype)) + Char(10))
 			end
 
 
@@ -535,7 +535,7 @@ class stkNumber
 				nValue = @xContent * (Decimal(tTempStr))
 
 				if not IsNumber(nValue)
-					Raise("ERR-" + String(StkError(:IncorrectParamType)) + Char(10))
+					Raise("ERR-" + String(StkError(:incorrectparamtype)) + Char(10))
 				end
 
 				# Using NStringify to get the string value of the number
@@ -561,7 +561,7 @@ class stkNumber
 				return tResult
 
 			else
-				Raise("ERR-" + String(StkError(:IncorrectParamType)) + Char(10))
+				Raise("ERR-" + String(StkError(:incorrectparamtype)) + Char(10))
 			end
 
 		elseif xOp = "/"
@@ -580,7 +580,7 @@ class stkNumber
 				nValue = @xContent / (Decimal(tTempStr))
 
 				if not IsNumber(nValue)
-					Raise("ERR-" + String(StkError(:IncorrectParamType)) + Char(10))
+					Raise("ERR-" + String(StkError(:incorrectparamtype)) + Char(10))
 				end
 
 				# Using NStringify to get the string value of the number
@@ -606,11 +606,11 @@ class stkNumber
 				return tResult
 
 			else
-				Raise("ERR-" + String(StkError(:IncorrectParamType)) + Char(10))
+				Raise("ERR-" + String(StkError(:incorrectparamtype)) + Char(10))
 			end
 
 		else
-			Raise("ERR-" + String(StkError(:UnsupportedOperator)) + Char(10))
+			Raise("ERR-" + String(StkError(:unsupportedoperator)) + Char(10))
 		end
 	end
 end
