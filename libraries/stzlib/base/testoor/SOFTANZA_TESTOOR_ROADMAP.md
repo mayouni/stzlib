@@ -202,6 +202,9 @@ CONCLUSIONS line. A rung does not open until the one it depends on has recorded 
   Next in P9: list domains, then V3 (the weather's schedules).
 - **List domains DONE 2026-11-08**: `list` of any kind, nested; stzList's Reverse, Sort and Flatten laws hold over generated
   lists; a defect found in `IsEqualTo` (multiplicity ignored), routed. Next in P9: V3, or mixed lists and joint shrinking.
+- **V3 DONE 2026-11-29** (`TESTOOR_PROTOCOL_3.md` 6.17): `testoor exhaust` walks every schedule of a tour's picked weather
+  up to a depth, the world taking its picks from `TESTOOR_SCHEDULE`; grade 4 when every one is kept. A planted race: 30
+  of 36 schedules kept, the six where two kills meet refuted, where seeds 5 and 42 passed; its fix, 36 of 36.
 - **V5 and V6 wait on the Haro desk** (HARO-PROOF-01): the checker's facts per node (`total`, `uses`, profile) as the
   first certificates, then contracts and a discharge path. Testoor records certificates and never checks a proof.
 - *Exit:* a change to a critical refinement point, proposed by an `:llm` posture, is refused unless every node in its

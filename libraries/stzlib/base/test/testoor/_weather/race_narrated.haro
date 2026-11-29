@@ -1,0 +1,23 @@
+load "../../../stzBase.ring"
+load "../_narrate.haro"
+
+# A planted race for V3 of the evidence ladder (TESTOOR_PROTOCOL_3.md 6.17). A supervisor restarts ONE child a tick; two
+# children are killed at ticks the seed picks. When the two kills fall on one tick, one child stays down. A walk tries
+# the one schedule its seed picks, and passes five seeds in six; `testoor exhaust --picks 2` walks every schedule.
+
+Seed(:run)
+ClockTo(:stepped, [ 0, 100 ])
+nA = Weather(:child_killed, [ "a" ])
+nB = Weather(:child_killed, [ "b" ])
+nDown = 0
+for nT = 1 to 6
+	vF = ClockTick()
+	if Len(vF) > 1
+		nDown += Len(vF) - 1
+	end
+end
+
+Scenario("a supervisor that restarts one child a tick")
+	Then("every child it saw killed is running again", nDown, 0)
+EndScenario()
+Summary()

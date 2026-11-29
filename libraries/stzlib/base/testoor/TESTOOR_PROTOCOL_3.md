@@ -925,6 +925,28 @@ yes or no; a count answers a whole number) reach 4,665 methods and walk 849: 6,0
 methods breaking one and 23 raising, listed in `base/test/excursions/FINDINGS.md`. `bind` proposes 5 of 49,005 nodes for a
 sentence in 274 ms, `stzString.IsCurrencySymbol` among them, and `draft` writes its six lines, walked once as `unjudged`.
 
+### 6.17 Every schedule of the weather, to a depth: `testoor exhaust` (evidence ladder V3, grade 4)
+
+    testoor exhaust TOUR.haro --picks N [--depth K] [--seed S] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]
+
+A weather declared without a tick (`Weather(:child_killed, [ "a" ])`) has its tick picked by the seed, 1 to 6
+(`engine/src/testoor_clock.zig`). One walk tries the one schedule its seed picks, so a race between two kills is found only
+by a seed that makes them meet. **The world takes its picks from `TESTOOR_SCHEDULE`** ("3,1") while that variable names
+ticks, and the seed's after; a tick the tour names is the tour's. A tour knows nothing of it and prints the tick it was
+given, `[testoor weather child_killed@3]`, as always.
+
+`exhaust` walks the tour once for every schedule of `--picks` picks in `[1..K]^N` (`--depth`, 6 by default, at most 4,096
+schedules; beyond is refused, never sampled), the first pick varying slowest, and writes the **exhaustion record**
+(`engine/src/testoor_exhaust.zig`): `of` (K^N), `tried`, `kept`, **`grade` 4 only when every schedule of the bound was walked
+and kept**, else null; the `first_counterexample` in order, which is the smallest; and each schedule not kept with its state
+and verdict. Grade 4 holds **inside the bound**: N picks, ticks up to K, the seed `--seed`.
+
+**Measured 2026-11-29** on haro.exe v0.78 with Testoor's engine rebuilt from stzlib 69474e187: a planted supervisor that
+restarts one child a tick, two kills at picked ticks (`base/test/testoor/_weather/race_narrated.haro`). Seeds 5 and 42 pass
+and seed 7 fails. Exhausted to depth 6: **30 of 36 schedules kept**, the six where the kills meet refuted, `[1, 1]` the first,
+in 18 s. The same tour with a supervisor that restarts every child it sees killed (`race_fixed_narrated.haro`): **36 of 36,
+grade 4.** Finite domains were already tried whole by property tours (section 4.6).
+
 ## 7. Conformance
 
 Written by hand from section 2 before the code, and reproduced by the core on its first run (`zig build test-testoor`).
