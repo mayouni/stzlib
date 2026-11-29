@@ -25,6 +25,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const T = @import("testoor_text.zig");
+const Pc = @import("testoor_perception.zig");
 const J = @import("testoor_json.zig");
 const V = @import("testoor_verdict.zig");
 const L = @import("testoor_logbook.zig");
@@ -46,6 +47,8 @@ pub const TourSpec = struct {
     /// protocol 2: the names the tour's source calls, read by its face; a node of the run's graph it names and never
     /// reached is `named` (in a protocol 3 logbook, `mentioned`)
     names: []const []const u8 = &.{},
+    /// TR6: the registry its claims marked `[testoor perceive ID]` are judged by
+    perceptions: ?*const Pc.Registry = null,
 };
 
 pub const Manifest = struct {
@@ -113,7 +116,7 @@ pub const Said = struct { tour: V.Tour, stderr: []const u8 = "", lines: []const 
 
 pub fn walkOnceSaid(a: Allocator, ts: TourSpec, seed: f64, timeout_ms: f64, start_ms: f64, graph: ?G.Graph) !Said {
     if (!ts.readable or ts.argv.len == 0) {
-        return .{ .tour = try V.verdict(a, ts.record, &.{}, .{ .exit = -1, .hung = false, .stderr = "", .wall_ms = 0, .seed = null, .unreadable = true, .face = ts.face, .graph = graph, .names = ts.names }) };
+        return .{ .tour = try V.verdict(a, ts.record, &.{}, .{ .exit = -1, .hung = false, .stderr = "", .wall_ms = 0, .seed = null, .unreadable = true, .face = ts.face, .graph = graph, .names = ts.names, .perceptions = ts.perceptions }) };
     }
     const side = try sidePath(a);
     var env: std.ArrayList(W.Env) = .empty;
@@ -134,6 +137,7 @@ pub fn walkOnceSaid(a: Allocator, ts: TourSpec, seed: f64, timeout_ms: f64, star
         .graph = graph,
         .names = ts.names,
         .side = side_text,
+        .perceptions = ts.perceptions,
     }) };
 }
 

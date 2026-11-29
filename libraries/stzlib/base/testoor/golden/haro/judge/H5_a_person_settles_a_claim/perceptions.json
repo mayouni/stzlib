@@ -1,0 +1,5 @@
+{"testoor":"perceptions","protocol":3,"entries":[
+{"id":"voice.retuned","sense":"hearing","artefact":"demo/retuned.wav","verdict":"yes","by":"the Principal","date":"2026-09-27","said":"the retuned voice is somehow singing, open Sing()"},
+{"id":"voice.formant","sense":"hearing","artefact":"demo/formant_a.wav","act":"listen and say whether it sings","due":"2026-12-31","verdict":"unperceived"},
+{"id":"voice.old","sense":"hearing","artefact":"demo/sapi.wav","verdict":"no","by":"the Principal","date":"2026-09-27","said":"it speaks, it cannot hold a note"}
+]}

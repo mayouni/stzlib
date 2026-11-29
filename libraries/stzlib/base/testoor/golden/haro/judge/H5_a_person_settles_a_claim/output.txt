@@ -1,0 +1,6 @@
+250	SCENARIO: the voices
+500	  THEN  the retuned voice holds its note within ten cents  [PASS]
+750	  THEN  the retuned voice sings  [testoor perceive voice.retuned]
+1000	  THEN  the formant voice sings  [testoor perceive voice.formant]
+1250	  THEN  the old voice sounds human  [testoor perceive voice.old]
+1500	TOTAL: 4 assertions, 1 pass, 0 fail

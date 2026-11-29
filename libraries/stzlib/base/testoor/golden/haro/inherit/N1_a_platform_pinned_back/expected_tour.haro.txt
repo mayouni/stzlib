@@ -1,0 +1,7 @@
+load "../../../platform/entry.haro"
+load "../_narrated.haro"
+
+Scenario("1. the last codepoints")
+	Then("the last three of hello", StzRight("hello", 3), "llo")
+	# load "stzBase.ring" in a comment is no load
+EndScenario()

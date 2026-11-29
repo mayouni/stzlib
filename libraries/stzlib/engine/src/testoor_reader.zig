@@ -195,6 +195,18 @@ pub fn readHaro(a: Allocator, file: []const u8, source: []const u8) !Read {
                 cur = stops.items.len - 1;
             }
             try stops.items[cur.?].claims.append(a, .{ .line = n, .kind = "sees", .claim = claim, .want = "" });
+            continue;
+        }
+        // TR6: a claim a person settles (TESTOOR_PROTOCOL_3.md 6.13); its state is the registry's, never the run's
+        if (startsCi(t, "thenperceived(")) {
+            narrated = true;
+            asserts += 1;
+            const claim = literalArg(t, "thenperceived(".len) orelse continue;
+            if (cur == null) {
+                try stops.append(a, .{ .title = "(the tour)", .line = 1 });
+                cur = stops.items.len - 1;
+            }
+            try stops.items[cur.?].claims.append(a, .{ .line = n, .kind = "perceives", .claim = claim, .want = "" });
         }
     }
     var rstops = try a.alloc(V.RStop, stops.items.len);
@@ -247,6 +259,8 @@ pub fn writeRecord(b: *Buf, rd: Read) !void {
 pub const face = V.Face{
     .ignore = "THEN  ",
     .verdicts = "THEN ",
+    // what base/test/_narrated.haro prints under a failed claim: its values, not the program's errors
+    .detail = &.{ "expected: ", "got: " },
     .endings = &.{
         .{ .text = "Haro refused this statement", .ending = "broke" },
         .{ .text = "Error (R", .ending = "broke" },

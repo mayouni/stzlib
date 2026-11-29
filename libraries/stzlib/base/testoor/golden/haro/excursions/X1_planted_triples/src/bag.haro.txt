@@ -1,0 +1,70 @@
+# A planted codebase for excursions: a triple whose three ways agree, one whose Verbed changes its object, one that
+# takes a parameter, one of chance, and a class no domain is given for. The built-ins are called from functions outside
+# the class: inside it, Sort and Reverse name its own methods.
+func BagSortOf(vX)
+	return Sort(vX)
+end
+func BagReverseOf(vX)
+	return Reverse(vX)
+end
+
+class Bag
+	@vItems = []
+	def init(vItems)
+		@vItems = vItems
+	end
+	def Content
+		return @vItems
+	end
+	def Sort
+		@vItems = BagSortOf(@vItems)
+	end
+	def Sorted
+		return BagSortOf(@vItems)
+	end
+	def SortQ
+		this.Sort()
+		return this
+	end
+	def Reverse
+		@vItems = BagReverseOf(@vItems)
+	end
+	def Reversed
+		@vItems = BagReverseOf(@vItems)
+		return @vItems
+	end
+	def ReverseQ
+		this.Reverse()
+		return this
+	end
+	def Trim(xP)
+		return xP
+	end
+	def Trimmed(xP)
+		return xP
+	end
+	def TrimQ(xP)
+		return this
+	end
+	def Shuffle
+		return 0
+	end
+	def Shuffled
+		return @vItems
+	end
+	def ShuffleQ
+		return this
+	end
+end
+
+class Crate
+	def Pack
+		return 0
+	end
+	def Packed
+		return 0
+	end
+	def PackQ
+		return this
+	end
+end

@@ -9,8 +9,13 @@
 //!   testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]
 //!   testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]
 //!   testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]
-//!   testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--into COPY] [--out PLAN.json]
+//!   testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]
 //!   testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]
+//!   testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]
+//!   testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]
+//!   testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]
+//!   testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]
+//!   testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]
 //!   testoor version
 //!
 //! `report` writes the evidence report (testoor_report.zig, TESTOOR_PROTOCOL_3.md 6.9): the ladder, what no tour ran, what
@@ -93,6 +98,9 @@ const P = @import("testoor_probe.zig");
 const Rp = @import("testoor_report.zig");
 const D = @import("testoor_diff.zig");
 const M = @import("testoor_mutant.zig");
+const X = @import("testoor_excursion.zig");
+const Pc = @import("testoor_perception.zig");
+const In = @import("testoor_inherit.zig");
 
 const version_line = "testoor 3.5 (protocol 2; the Zig core)";
 
@@ -110,7 +118,7 @@ fn say(s: []const u8) void {
 }
 
 fn usage() noreturn {
-    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor version\n");
+    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor version\n");
     std.process.exit(2);
 }
 
@@ -721,11 +729,14 @@ fn mutantsCmd(a: std.mem.Allocator, args: []const []const u8) !void {
     var into: []const u8 = "";
     var out: []const u8 = "";
     var rule = M.Rule{};
+    var only: std.ArrayList([]const u8) = .empty;
     var i: usize = 3;
     while (i < args.len) : (i += 1) {
         if (i + 1 >= args.len) usage();
         if (eq(args[i], "--graph")) {
             graph_file = args[i + 1];
+        } else if (eq(args[i], "--target")) {
+            try only.append(a, args[i + 1]);
         } else if (eq(args[i], "--root")) {
             root = args[i + 1];
         } else if (eq(args[i], "--into")) {
@@ -742,6 +753,7 @@ fn mutantsCmd(a: std.mem.Allocator, args: []const []const u8) !void {
         i += 1;
     }
     if (graph_file.len == 0) usage();
+    rule.only = only.items;
     const log_text = std.fs.cwd().readFileAlloc(a, log_file, 1 << 30) catch |e|
         fail(try std.fmt.allocPrint(a, "testoor mutants: cannot read {s}: {s}" ++ "\n", .{ log_file, @errorName(e) }));
     const graph_text = std.fs.cwd().readFileAlloc(a, graph_file, 1 << 30) catch |e|
@@ -783,8 +795,272 @@ fn mutantsCmd(a: std.mem.Allocator, args: []const []const u8) !void {
     }
     var line = try std.fmt.allocPrint(a, "testoor mutants: {d} function(s) the tours ran under at most {d} tour(s) each; {d} mutant(s) in {d} function(s), the first {d} looked at and {d} left for a name taken before them -- {d} with no return a call can wrap, {d} return(s) passed", .{ p.candidates, rule.max_tours, p.mutants.len, p.targets.len, p.looked, p.same_name, p.no_return, p.passed.len });
     if (p.unread > 0) line = try std.fmt.allocPrint(a, "{s}; {d} source(s) under {s} could not be read", .{ line, p.unread, root });
+    for (p.missing) |m| line = try std.fmt.allocPrint(a, "{s}; {s} was named and no tour ran it", .{ line, m });
     if (into.len > 0) line = try std.fmt.allocPrint(a, "{s}; written into {s}", .{ line, into });
     std.fs.File.stderr().writeAll(try std.fmt.allocPrint(a, "{s}" ++ "\n", .{line})) catch {};
+}
+
+/// `testoor excursions`: the Verb / Verbed / VerbQ triples of a graph and the tour that walks their relations
+/// (testoor_excursion.zig, TESTOOR_PROTOCOL_3.md 6.12). The record goes to `--out` or the standard output, the tour to
+/// `--tour`, and a line saying what was found to the standard error.
+fn excursionsCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    const graph_file = args[2];
+    var root: []const u8 = ".";
+    var out: []const u8 = "";
+    var tour: []const u8 = "";
+    var only: std.ArrayList([]const u8) = .empty;
+    var loads: std.ArrayList([]const u8) = .empty;
+    var given: std.ArrayList(X.Given) = .empty;
+    var i: usize = 3;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        if (eq(args[i], "--root")) {
+            root = args[i + 1];
+        } else if (eq(args[i], "--out")) {
+            out = args[i + 1];
+        } else if (eq(args[i], "--tour")) {
+            tour = args[i + 1];
+        } else if (eq(args[i], "--class")) {
+            try only.append(a, args[i + 1]);
+        } else if (eq(args[i], "--load")) {
+            try loads.append(a, args[i + 1]);
+        } else if (eq(args[i], "--domain")) {
+            const v = args[i + 1];
+            const at = std.mem.indexOfScalar(u8, v, '=') orelse
+                fail(try std.fmt.allocPrint(a, "testoor excursions: --domain takes CLASS=NAME, not {s}" ++ "\n", .{v}));
+            if (X.domainNamed(v[at + 1 ..]) == null)
+                fail(try std.fmt.allocPrint(a, "testoor excursions: no domain is named {s}; the domains are texts, lists, lists of lists, lists of pairs, lists of numbers, lists of texts and numbers" ++ "\n", .{v[at + 1 ..]}));
+            try given.append(a, .{ .class = v[0..at], .domain = v[at + 1 ..] });
+        } else usage();
+        i += 1;
+    }
+    if (loads.items.len == 0) {
+        try loads.append(a, "../../stzBase.ring");
+        try loads.append(a, "../_narrated.haro");
+    }
+    const graph_text = std.fs.cwd().readFileAlloc(a, graph_file, 1 << 30) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor excursions: cannot read {s}: {s}" ++ "\n", .{ graph_file, @errorName(e) }));
+    const g = G.fromValue(a, J.parse(a, graph_text) catch fail(try std.fmt.allocPrint(a, "testoor excursions: {s} is not JSON" ++ "\n", .{graph_file}))) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor excursions: {s} is not a graph record ({s})" ++ "\n", .{ graph_file, @errorName(e) }));
+    const FromRoot = struct {
+        fn read(ctx: *const anyopaque, al: std.mem.Allocator, file: []const u8) ?[]const u8 {
+            const dir: *const []const u8 = @ptrCast(@alignCast(ctx));
+            const path = std.fs.path.join(al, &.{ dir.*, file }) catch return null;
+            return std.fs.cwd().readFileAlloc(al, path, 256 * 1024 * 1024) catch null;
+        }
+    };
+    const f = try X.find(a, g, .{ .ctx = @ptrCast(&root), .read = FromRoot.read }, only.items, given.items);
+    if (tour.len > 0) {
+        std.fs.cwd().writeFile(.{ .sub_path = tour, .data = try X.tourSource(a, f, loads.items, given.items) }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor excursions: cannot write {s}: {s}" ++ "\n", .{ tour, @errorName(e) }));
+    }
+    const text = try X.recordJson(a, f, graph_file);
+    if (out.len > 0) {
+        std.fs.cwd().writeFile(.{ .sub_path = out, .data = text }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor excursions: cannot write {s}: {s}" ++ "\n", .{ out, @errorName(e) }));
+    } else {
+        say(text);
+    }
+    sayErr(try std.fmt.allocPrint(a, "testoor excursions: {d} triple(s) in {d} class(es); {d} walked, {d} claim(s); not walked: {d} take parameters, {d} of chance, {d} with no domain, {d} unread{s}{s}" ++ "\n", .{ f.triples.len, f.classes, f.walked, X.claimsOf(f), f.with_parameters, f.of_chance, f.no_domain, f.unread, if (tour.len > 0) "; the tour written to " else "", tour }));
+}
+
+/// the date of the clock, YYYY-MM-DD, in UTC
+fn todayUtc(a: std.mem.Allocator) ![]const u8 {
+    const es = std.time.epoch.EpochSeconds{ .secs = @intCast(std.time.timestamp()) };
+    const yd = es.getEpochDay().calculateYearDay();
+    const md = yd.calculateMonthDay();
+    return std.fmt.allocPrint(a, "{d:0>4}-{d:0>2}-{d:0>2}", .{ yd.year, md.month.numeric(), md.day_index + 1 });
+}
+
+fn readRegistry(a: std.mem.Allocator, cmd: []const u8, file: []const u8) !Pc.Registry {
+    const text = std.fs.cwd().readFileAlloc(a, file, 64 * 1024 * 1024) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor {s}: cannot read {s}: {s}" ++ "\n", .{ cmd, file, @errorName(e) }));
+    return Pc.parse(a, text) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor {s}: {s} is not a registry of perceptions ({s})" ++ "\n", .{ cmd, file, @errorName(e) }));
+}
+
+/// `testoor perceptions`: the court over a registry of perceptions (testoor_perception.zig, TESTOOR_PROTOCOL_3.md 6.13) --
+/// the counts by verdict and a finding for each entry still unperceived past its due date or signed by no one
+fn perceptionsCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    const file = args[2];
+    var today: []const u8 = "";
+    var out: []const u8 = "";
+    var i: usize = 3;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        if (eq(args[i], "--today")) {
+            today = args[i + 1];
+        } else if (eq(args[i], "--out")) {
+            out = args[i + 1];
+        } else usage();
+        i += 1;
+    }
+    if (today.len == 0) today = try todayUtc(a);
+    const r = try readRegistry(a, "perceptions", file);
+    const text = try Pc.courtJson(a, r, file, today);
+    if (out.len > 0) {
+        std.fs.cwd().writeFile(.{ .sub_path = out, .data = text }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor perceptions: cannot write {s}: {s}" ++ "\n", .{ out, @errorName(e) }));
+    } else {
+        say(text);
+    }
+    var n = [_]usize{ 0, 0, 0 };
+    for (r.entries) |e| n[@intFromEnum(e.verdict)] += 1;
+    const fs = try Pc.findings(a, r, today);
+    sayErr(try std.fmt.allocPrint(a, "testoor perceptions: {d} entr(ies) on {s}: {d} yes, {d} no, {d} unperceived; {d} finding(s)" ++ "\n", .{ r.entries.len, today, n[0], n[1], n[2], fs.len }));
+}
+
+/// `testoor perceive`: a person's perception recorded in the registry, in their words. A yes or a no without who said it
+/// and what they said is refused.
+fn perceiveCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    if (args.len < 4) usage();
+    const file = args[2];
+    var rec = Pc.Record{ .id = args[3], .verdict = .unperceived, .by = "", .said = "", .date = "" };
+    var have_verdict = false;
+    var i: usize = 4;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        const v = args[i + 1];
+        if (eq(args[i], "--verdict")) {
+            rec.verdict = Pc.Said.parse(v) orelse fail(try std.fmt.allocPrint(a, "testoor perceive: the verdict is yes, no or unperceived, not {s}" ++ "\n", .{v}));
+            have_verdict = true;
+        } else if (eq(args[i], "--by")) {
+            rec.by = v;
+        } else if (eq(args[i], "--said")) {
+            rec.said = v;
+        } else if (eq(args[i], "--date")) {
+            rec.date = v;
+        } else if (eq(args[i], "--sense")) {
+            rec.sense = v;
+        } else if (eq(args[i], "--artefact")) {
+            rec.artefact = v;
+        } else if (eq(args[i], "--act")) {
+            rec.act = v;
+        } else if (eq(args[i], "--due")) {
+            rec.due = v;
+        } else usage();
+        i += 1;
+    }
+    if (!have_verdict) fail("testoor perceive: --verdict yes, no or unperceived is wanted\n");
+    if (rec.verdict != .unperceived and rec.date.len == 0) rec.date = try todayUtc(a);
+    // a registry not there yet is begun empty
+    const r: Pc.Registry = if (std.fs.cwd().access(file, .{})) |_| try readRegistry(a, "perceive", file) else |_| .{};
+    const r2 = Pc.record(a, r, rec) catch |e| switch (e) {
+        error.PerceptionWithoutPersonOrWords => fail("testoor perceive: a yes or a no records who perceived it (--by) and what they said (--said)\n"),
+        error.NewEntryWithoutArtefact => fail(try std.fmt.allocPrint(a, "testoor perceive: {s} is not in {s}; a new entry names its --artefact" ++ "\n", .{ rec.id, file })),
+        else => return e,
+    };
+    std.fs.cwd().writeFile(.{ .sub_path = file, .data = try Pc.write(a, r2) }) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor perceive: cannot write {s}: {s}" ++ "\n", .{ file, @errorName(e) }));
+    sayErr(try std.fmt.allocPrint(a, "testoor perceive: {s} is {s}{s}{s} in {s}" ++ "\n", .{ rec.id, rec.verdict.name(), if (rec.by.len > 0) ", by " else "", rec.by, file }));
+}
+
+/// `testoor inherit`: a folder of the library's tours copied, each tour's load of the library's entry made a load of the
+/// subject's (testoor_inherit.zig, TESTOOR_PROTOCOL_3.md 6.14). Every other file is copied as it is, so a tour's helpers
+/// come with it. The copy is walked with `testoor walk`, and `testoor inherited` compares the two logbooks.
+fn inheritCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    const folder = args[2];
+    var subject: []const u8 = "";
+    var into: []const u8 = "";
+    var suffix: []const u8 = "_narrated.haro";
+    var library: []const u8 = "stzBase.ring";
+    var i: usize = 3;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        if (eq(args[i], "--subject")) {
+            subject = args[i + 1];
+        } else if (eq(args[i], "--into")) {
+            into = args[i + 1];
+        } else if (eq(args[i], "--suffix")) {
+            suffix = args[i + 1];
+        } else if (eq(args[i], "--library")) {
+            library = args[i + 1];
+        } else usage();
+        i += 1;
+    }
+    if (subject.len == 0 or into.len == 0) usage();
+    const subject_abs = std.fs.cwd().realpathAlloc(a, subject) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor inherit: the subject {s} cannot be found: {s}" ++ "\n", .{ subject, @errorName(e) }));
+    if (std.fs.cwd().openDir(into, .{ .iterate = true })) |d| {
+        var dd = d;
+        defer dd.close();
+        var it = dd.iterate();
+        if (try it.next()) |_| fail(try std.fmt.allocPrint(a, "testoor inherit: {s} is not empty; write into a fresh folder" ++ "\n", .{into}));
+    } else |_| {}
+    std.fs.cwd().makePath(into) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor inherit: cannot make {s}: {s}" ++ "\n", .{ into, @errorName(e) }));
+    const into_abs = try std.fs.cwd().realpathAlloc(a, into);
+    var src = std.fs.cwd().openDir(folder, .{ .iterate = true }) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor inherit: cannot open {s}: {s}" ++ "\n", .{ folder, @errorName(e) }));
+    defer src.close();
+    var walker = try src.walk(a);
+    defer walker.deinit();
+    var tours: usize = 0;
+    var rewritten: usize = 0;
+    var others: usize = 0;
+    var bare: std.ArrayList([]const u8) = .empty;
+    while (try walker.next()) |e| {
+        const rel = try a.dupe(u8, e.path);
+        const dest = try std.fs.path.join(a, &.{ into, rel });
+        if (e.kind == .directory) {
+            try std.fs.cwd().makePath(dest);
+            continue;
+        }
+        if (e.kind != .file) continue;
+        if (std.fs.path.dirname(dest)) |dd| try std.fs.cwd().makePath(dd);
+        const text = try src.readFileAlloc(a, rel, 256 * 1024 * 1024);
+        if (!std.mem.endsWith(u8, std.fs.path.basename(rel), suffix)) {
+            try std.fs.cwd().writeFile(.{ .sub_path = dest, .data = text });
+            others += 1;
+            continue;
+        }
+        tours += 1;
+        const dir_abs = try std.fs.path.join(a, &.{ into_abs, std.fs.path.dirname(rel) orelse "" });
+        const relp = try std.fs.path.relative(a, dir_abs, subject_abs);
+        for (relp) |*ch| {
+            if (ch.* == '\\') ch.* = '/';
+        }
+        const r = try In.rewrite(a, text, library, relp);
+        if (r.loads > 0) rewritten += 1 else try bare.append(a, rel);
+        try std.fs.cwd().writeFile(.{ .sub_path = dest, .data = r.text });
+    }
+    var line = try std.fmt.allocPrint(a, "testoor inherit: {d} tour(s) copied into {s}, {d} with their load of {s} made a load of {s}; {d} other file(s) copied", .{ tours, into, rewritten, library, subject, others });
+    if (bare.items.len > 0) {
+        line = try std.fmt.allocPrint(a, "{s}; {d} tour(s) load no {s}, so nothing in them is the library's to inherit:", .{ line, bare.items.len, library });
+        for (bare.items) |b| line = try std.fmt.allocPrint(a, "{s} {s}", .{ line, b });
+    }
+    sayErr(try std.fmt.allocPrint(a, "{s}" ++ "\n", .{line}));
+}
+
+/// `testoor inherited`: the library's logbook beside the subject's, claim by claim -- held, broken, gained, same, moved,
+/// missing -- and a finding for each claim the library keeps and the subject does not
+fn inheritedCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    if (args.len < 4) usage();
+    var out: []const u8 = "";
+    var i: usize = 4;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        if (eq(args[i], "--out")) {
+            out = args[i + 1];
+        } else usage();
+        i += 1;
+    }
+    var logs: [2]J.Value = undefined;
+    for (args[2..4], 0..) |f, k| {
+        const text = std.fs.cwd().readFileAlloc(a, f, 1 << 30) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor inherited: cannot read {s}: {s}" ++ "\n", .{ f, @errorName(e) }));
+        logs[k] = J.parse(a, text) catch fail(try std.fmt.allocPrint(a, "testoor inherited: {s} is not JSON" ++ "\n", .{f}));
+    }
+    const c = try In.compare(a, logs[0], logs[1]);
+    const text = try In.recordJson(a, c, args[2], args[3]);
+    if (out.len > 0) {
+        std.fs.cwd().writeFile(.{ .sub_path = out, .data = text }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor inherited: cannot write {s}: {s}" ++ "\n", .{ out, @errorName(e) }));
+    } else {
+        say(text);
+    }
+    const n = c.counts;
+    sayErr(try std.fmt.allocPrint(a, "testoor inherited: {d} held, {d} broken, {d} gained, {d} same, {d} moved, {d} missing; {d} tour(s) missing, {d} ending(s) changed" ++ "\n", .{ n[0], n[1], n[2], n[3], n[4], n[5], c.tours_missing.len, c.endings.len }));
 }
 
 fn sayErr(s: []const u8) void {
@@ -929,6 +1205,11 @@ pub fn main() !void {
     if (args.len >= 3 and eq(args[1], "probe")) return probe(a, args);
     if (args.len >= 3 and eq(args[1], "mutants")) return mutantsCmd(a, args);
     if (args.len >= 3 and eq(args[1], "mutate")) return mutateCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "excursions")) return excursionsCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "perceptions")) return perceptionsCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "perceive")) return perceiveCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "inherit")) return inheritCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "inherited")) return inheritedCmd(a, args);
     if (args.len >= 3 and eq(args[1], "recall")) return recallCmd(a, args);
     if (args.len >= 3 and eq(args[1], "report")) return report(a, args);
     if (args.len < 3 or (!eq(args[1], "run") and !eq(args[1], "walk"))) usage();
@@ -943,10 +1224,14 @@ pub fn main() !void {
     var start: ?f64 = null;
     var ladder = false;
     var graph_file: []const u8 = "";
+    var perceptions_file: []const u8 = "";
     var i: usize = 3;
     while (i < args.len) : (i += 1) {
         if (eq(args[i], "--ladder")) {
             ladder = true;
+        } else if (eq(args[i], "--perceptions") and i + 1 < args.len) {
+            perceptions_file = args[i + 1];
+            i += 1;
         } else if (eq(args[i], "--graph") and i + 1 < args.len) {
             graph_file = args[i + 1];
             i += 1;
@@ -1001,6 +1286,16 @@ pub fn main() !void {
         const g = G.fromValue(a, gd) catch refuse(a, mode, "the graph is not a graph record");
         m.graph = g;
         m.settings.graph = .{ .complete = g.complete, .why = g.why, .owned = @intCast(G.functionCount(g)) };
+    }
+    // TR6: the registry each tour's claims marked `[testoor perceive ID]` are judged by
+    if (perceptions_file.len > 0) {
+        const pt = std.fs.cwd().readFileAlloc(a, perceptions_file, 64 * 1024 * 1024) catch |e|
+            refuse(a, mode, try std.fmt.allocPrint(a, "cannot read the perceptions {s}: {s}", .{ perceptions_file, @errorName(e) }));
+        const reg = try a.create(Pc.Registry);
+        reg.* = Pc.parse(a, pt) catch refuse(a, mode, "the perceptions are not a registry of perceptions");
+        const ts = try a.dupe(R.TourSpec, m.tours);
+        for (ts) |*t| t.perceptions = reg;
+        m.tours = ts;
     }
     if (m.settings.by.len == 0 or eq(m.settings.by, "shell")) m.settings.by = "testoor";
 

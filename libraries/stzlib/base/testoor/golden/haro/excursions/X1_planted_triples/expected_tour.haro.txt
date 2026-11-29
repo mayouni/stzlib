@@ -1,0 +1,228 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+load "bag.haro"
+
+# Excursions written by `testoor excursions` from the graph of bag.haro (TESTOOR_PROTOCOL_3.md 6.12).
+# For each Verb / Verbed / VerbQ triple that takes no parameter, on each input of its class's domain:
+#   Verb in place leaves the object holding what Verbed answers;
+#   Verbed leaves its object as it was, which is what a fresh object of the same input holds;
+#   VerbQ answers the object Verb leaves.
+# A raise is a claim of its own. Write the tour again from the graph rather than by hand.
+
+Scenario("Bag: Reverse, Reversed and ReverseQ")
+	try
+		oA = new Bag([])
+		oA.Reverse()
+		tA = @@(oA.Content())
+		oB = new Bag([])
+		tB = @@(oB.Reversed())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([])).Content())
+		tC = @@((new Bag([])).ReverseQ().Content())
+		Then("Bag.Reverse in place holds what Reversed answers, on input 1", tA, tB)
+		Then("Bag.Reversed leaves its object as it was, on input 1", tKept, tFresh)
+		Then("Bag.ReverseQ answers the object Reverse leaves, on input 1", tC, tA)
+	catch e
+		Then("Bag.Reverse, Reversed and ReverseQ raise nothing on input " + "1", e, "")
+	end
+	try
+		oA = new Bag([1, 2, 3])
+		oA.Reverse()
+		tA = @@(oA.Content())
+		oB = new Bag([1, 2, 3])
+		tB = @@(oB.Reversed())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([1, 2, 3])).Content())
+		tC = @@((new Bag([1, 2, 3])).ReverseQ().Content())
+		Then("Bag.Reverse in place holds what Reversed answers, on input 2", tA, tB)
+		Then("Bag.Reversed leaves its object as it was, on input 2", tKept, tFresh)
+		Then("Bag.ReverseQ answers the object Reverse leaves, on input 2", tC, tA)
+	catch e
+		Then("Bag.Reverse, Reversed and ReverseQ raise nothing on input " + "2", e, "")
+	end
+	try
+		oA = new Bag([3, 1, 2])
+		oA.Reverse()
+		tA = @@(oA.Content())
+		oB = new Bag([3, 1, 2])
+		tB = @@(oB.Reversed())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([3, 1, 2])).Content())
+		tC = @@((new Bag([3, 1, 2])).ReverseQ().Content())
+		Then("Bag.Reverse in place holds what Reversed answers, on input 3", tA, tB)
+		Then("Bag.Reversed leaves its object as it was, on input 3", tKept, tFresh)
+		Then("Bag.ReverseQ answers the object Reverse leaves, on input 3", tC, tA)
+	catch e
+		Then("Bag.Reverse, Reversed and ReverseQ raise nothing on input " + "3", e, "")
+	end
+	try
+		oA = new Bag(["b", "a", "c"])
+		oA.Reverse()
+		tA = @@(oA.Content())
+		oB = new Bag(["b", "a", "c"])
+		tB = @@(oB.Reversed())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag(["b", "a", "c"])).Content())
+		tC = @@((new Bag(["b", "a", "c"])).ReverseQ().Content())
+		Then("Bag.Reverse in place holds what Reversed answers, on input 4", tA, tB)
+		Then("Bag.Reversed leaves its object as it was, on input 4", tKept, tFresh)
+		Then("Bag.ReverseQ answers the object Reverse leaves, on input 4", tC, tA)
+	catch e
+		Then("Bag.Reverse, Reversed and ReverseQ raise nothing on input " + "4", e, "")
+	end
+	try
+		oA = new Bag([1, "a", 2])
+		oA.Reverse()
+		tA = @@(oA.Content())
+		oB = new Bag([1, "a", 2])
+		tB = @@(oB.Reversed())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([1, "a", 2])).Content())
+		tC = @@((new Bag([1, "a", 2])).ReverseQ().Content())
+		Then("Bag.Reverse in place holds what Reversed answers, on input 5", tA, tB)
+		Then("Bag.Reversed leaves its object as it was, on input 5", tKept, tFresh)
+		Then("Bag.ReverseQ answers the object Reverse leaves, on input 5", tC, tA)
+	catch e
+		Then("Bag.Reverse, Reversed and ReverseQ raise nothing on input " + "5", e, "")
+	end
+	try
+		oA = new Bag([5, 5, 1, 5])
+		oA.Reverse()
+		tA = @@(oA.Content())
+		oB = new Bag([5, 5, 1, 5])
+		tB = @@(oB.Reversed())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([5, 5, 1, 5])).Content())
+		tC = @@((new Bag([5, 5, 1, 5])).ReverseQ().Content())
+		Then("Bag.Reverse in place holds what Reversed answers, on input 6", tA, tB)
+		Then("Bag.Reversed leaves its object as it was, on input 6", tKept, tFresh)
+		Then("Bag.ReverseQ answers the object Reverse leaves, on input 6", tC, tA)
+	catch e
+		Then("Bag.Reverse, Reversed and ReverseQ raise nothing on input " + "6", e, "")
+	end
+	try
+		oA = new Bag([[1, 2], [3]])
+		oA.Reverse()
+		tA = @@(oA.Content())
+		oB = new Bag([[1, 2], [3]])
+		tB = @@(oB.Reversed())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([[1, 2], [3]])).Content())
+		tC = @@((new Bag([[1, 2], [3]])).ReverseQ().Content())
+		Then("Bag.Reverse in place holds what Reversed answers, on input 7", tA, tB)
+		Then("Bag.Reversed leaves its object as it was, on input 7", tKept, tFresh)
+		Then("Bag.ReverseQ answers the object Reverse leaves, on input 7", tC, tA)
+	catch e
+		Then("Bag.Reverse, Reversed and ReverseQ raise nothing on input " + "7", e, "")
+	end
+EndScenario()
+
+Scenario("Bag: Sort, Sorted and SortQ")
+	try
+		oA = new Bag([])
+		oA.Sort()
+		tA = @@(oA.Content())
+		oB = new Bag([])
+		tB = @@(oB.Sorted())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([])).Content())
+		tC = @@((new Bag([])).SortQ().Content())
+		Then("Bag.Sort in place holds what Sorted answers, on input 1", tA, tB)
+		Then("Bag.Sorted leaves its object as it was, on input 1", tKept, tFresh)
+		Then("Bag.SortQ answers the object Sort leaves, on input 1", tC, tA)
+	catch e
+		Then("Bag.Sort, Sorted and SortQ raise nothing on input " + "1", e, "")
+	end
+	try
+		oA = new Bag([1, 2, 3])
+		oA.Sort()
+		tA = @@(oA.Content())
+		oB = new Bag([1, 2, 3])
+		tB = @@(oB.Sorted())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([1, 2, 3])).Content())
+		tC = @@((new Bag([1, 2, 3])).SortQ().Content())
+		Then("Bag.Sort in place holds what Sorted answers, on input 2", tA, tB)
+		Then("Bag.Sorted leaves its object as it was, on input 2", tKept, tFresh)
+		Then("Bag.SortQ answers the object Sort leaves, on input 2", tC, tA)
+	catch e
+		Then("Bag.Sort, Sorted and SortQ raise nothing on input " + "2", e, "")
+	end
+	try
+		oA = new Bag([3, 1, 2])
+		oA.Sort()
+		tA = @@(oA.Content())
+		oB = new Bag([3, 1, 2])
+		tB = @@(oB.Sorted())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([3, 1, 2])).Content())
+		tC = @@((new Bag([3, 1, 2])).SortQ().Content())
+		Then("Bag.Sort in place holds what Sorted answers, on input 3", tA, tB)
+		Then("Bag.Sorted leaves its object as it was, on input 3", tKept, tFresh)
+		Then("Bag.SortQ answers the object Sort leaves, on input 3", tC, tA)
+	catch e
+		Then("Bag.Sort, Sorted and SortQ raise nothing on input " + "3", e, "")
+	end
+	try
+		oA = new Bag(["b", "a", "c"])
+		oA.Sort()
+		tA = @@(oA.Content())
+		oB = new Bag(["b", "a", "c"])
+		tB = @@(oB.Sorted())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag(["b", "a", "c"])).Content())
+		tC = @@((new Bag(["b", "a", "c"])).SortQ().Content())
+		Then("Bag.Sort in place holds what Sorted answers, on input 4", tA, tB)
+		Then("Bag.Sorted leaves its object as it was, on input 4", tKept, tFresh)
+		Then("Bag.SortQ answers the object Sort leaves, on input 4", tC, tA)
+	catch e
+		Then("Bag.Sort, Sorted and SortQ raise nothing on input " + "4", e, "")
+	end
+	try
+		oA = new Bag([1, "a", 2])
+		oA.Sort()
+		tA = @@(oA.Content())
+		oB = new Bag([1, "a", 2])
+		tB = @@(oB.Sorted())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([1, "a", 2])).Content())
+		tC = @@((new Bag([1, "a", 2])).SortQ().Content())
+		Then("Bag.Sort in place holds what Sorted answers, on input 5", tA, tB)
+		Then("Bag.Sorted leaves its object as it was, on input 5", tKept, tFresh)
+		Then("Bag.SortQ answers the object Sort leaves, on input 5", tC, tA)
+	catch e
+		Then("Bag.Sort, Sorted and SortQ raise nothing on input " + "5", e, "")
+	end
+	try
+		oA = new Bag([5, 5, 1, 5])
+		oA.Sort()
+		tA = @@(oA.Content())
+		oB = new Bag([5, 5, 1, 5])
+		tB = @@(oB.Sorted())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([5, 5, 1, 5])).Content())
+		tC = @@((new Bag([5, 5, 1, 5])).SortQ().Content())
+		Then("Bag.Sort in place holds what Sorted answers, on input 6", tA, tB)
+		Then("Bag.Sorted leaves its object as it was, on input 6", tKept, tFresh)
+		Then("Bag.SortQ answers the object Sort leaves, on input 6", tC, tA)
+	catch e
+		Then("Bag.Sort, Sorted and SortQ raise nothing on input " + "6", e, "")
+	end
+	try
+		oA = new Bag([[1, 2], [3]])
+		oA.Sort()
+		tA = @@(oA.Content())
+		oB = new Bag([[1, 2], [3]])
+		tB = @@(oB.Sorted())
+		tKept = @@(oB.Content())
+		tFresh = @@((new Bag([[1, 2], [3]])).Content())
+		tC = @@((new Bag([[1, 2], [3]])).SortQ().Content())
+		Then("Bag.Sort in place holds what Sorted answers, on input 7", tA, tB)
+		Then("Bag.Sorted leaves its object as it was, on input 7", tKept, tFresh)
+		Then("Bag.SortQ answers the object Sort leaves, on input 7", tC, tA)
+	catch e
+		Then("Bag.Sort, Sorted and SortQ raise nothing on input " + "7", e, "")
+	end
+EndScenario()
+
+Summary()

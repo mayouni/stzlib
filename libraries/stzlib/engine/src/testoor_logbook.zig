@@ -84,6 +84,11 @@ fn tourJsonIn(b: *Buf, t: V.Tour, detail: bool, v3: bool) !void {
     try b.int(r.unreached);
     try b.s(",\"unjudged\":");
     try b.int(r.unjudged);
+    // TR6: written only when a claim waits on a person, so a logbook of before is written as it was
+    if (r.unperceived > 0) {
+        try b.s(",\"unperceived\":");
+        try b.int(r.unperceived);
+    }
     try b.s(",\"stops\":[");
     for (r.stops, 0..) |st, k| {
         if (k > 0) try b.c(',');
@@ -108,6 +113,24 @@ fn tourJsonIn(b: *Buf, t: V.Tour, detail: bool, v3: bool) !void {
             try b.int(cl.line);
             try b.s(",\"state\":");
             try b.js(cl.state.name());
+            // TR6: who perceived it and what they said, only on a claim a person settles
+            if (cl.perceived) |p| {
+                try b.s(",\"perceive\":{\"id\":");
+                try b.js(p.id);
+                if (p.by.len > 0) {
+                    try b.s(",\"by\":");
+                    try b.js(p.by);
+                }
+                if (p.date.len > 0) {
+                    try b.s(",\"date\":");
+                    try b.js(p.date);
+                }
+                if (p.said.len > 0) {
+                    try b.s(",\"said\":");
+                    try b.js(p.said);
+                }
+                try b.c('}');
+            }
             try b.c('}');
         }
         try b.c(']');
@@ -192,6 +215,11 @@ pub fn tourProse(b: *Buf, t: V.Tour) !void {
         try b.s(", ");
         try b.int(r.unjudged);
         try b.s(" unjudged");
+    }
+    if (r.unperceived > 0) {
+        try b.s(", ");
+        try b.int(r.unperceived);
+        try b.s(" unperceived");
     }
     if (t.flaky) try b.s("  FLAKY");
     // the seed is printed when something FAILED -- a diverged or unreached claim, a tour that
@@ -327,6 +355,7 @@ pub const Counts = struct {
     diverged: i64 = 0,
     unreached: i64 = 0,
     unjudged: i64 = 0,
+    unperceived: i64 = 0,
     finished: i64 = 0,
     finished_timed: i64 = 0,
     not_started: i64 = 0,
@@ -352,6 +381,7 @@ pub fn counts(tours: []const V.Tour) Counts {
         c.diverged += r.diverged;
         c.unreached += r.unreached;
         c.unjudged += r.unjudged;
+        c.unperceived += r.unperceived;
         if (eq(r.end, "finished")) c.finished += 1;
         if (eq(r.end, "finished-timed")) c.finished_timed += 1;
         if (eq(r.end, "not-started")) c.not_started += 1;
@@ -437,6 +467,11 @@ pub fn runJson(b: *Buf, st: Settings, tours: []const V.Tour) !void {
     try b.int(c.unreached);
     try b.s(",\"unjudged\":");
     try b.int(c.unjudged);
+    // TR6: only when a claim waits on a person, so a logbook of before is written as it was
+    if (c.unperceived > 0) {
+        try b.s(",\"unperceived\":");
+        try b.int(c.unperceived);
+    }
     try b.c('}');
     if (st.graph) |g| {
         const f = try graphFigures(b.a, tours);
@@ -507,6 +542,11 @@ pub fn summary(b: *Buf, st: Settings, tours: []const V.Tour) !void {
     try b.s(" unreached, ");
     try b.int(c.unjudged);
     try b.s(" unjudged");
+    if (c.unperceived > 0) {
+        try b.s(", ");
+        try b.int(c.unperceived);
+        try b.s(" unperceived");
+    }
     if (st.graph) |g| {
         const f = try graphFigures(b.a, tours);
         try b.s("\n  graph: ");

@@ -1,0 +1,5 @@
+{"testoor":"perceptions","protocol":3,"entries":[
+{"id":"sound.formant-voice-sings","sense":"hearing","artefact":"base/test/sound/sound_mu5_demo.ring writes mu5_02_vowels_low.wav","act":"play mu5_02 to mu5_05 and say whether the formant voice is singing","due":"2026-12-31","verdict":"unperceived"},
+{"id":"sound.retuned-voice-sings","sense":"hearing","artefact":"base/test/sound/sound_mu5_demo.ring writes mu5_06_retuned_scale.wav","act":"play mu5_06 to mu5_08 and say whether SAPI's retuned voice is singing","verdict":"yes","by":"the Principal","date":"2026-09-27","said":"the retuned voice is somehow singing, open Sing()"},
+{"id":"sound.sapi-voice-human","sense":"hearing","artefact":"base/test/sound/sound_mu5_demo.ring writes mu5_01_sapi_speaks_but_cannot_hold_a_note.wav","act":"play mu5_01 and say whether SAPI's own voice sounds human","verdict":"yes","by":"the Principal","date":"2026-09-27","said":"very close from real human voice"}
+]}

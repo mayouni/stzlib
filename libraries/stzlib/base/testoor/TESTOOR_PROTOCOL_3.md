@@ -603,7 +603,7 @@ of them selects every tour.
 
 ### 6.11 Does a tour notice a wrong answer: `testoor mutants` and `testoor mutate` (roadmap P5, TR7)
 
-    testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--into COPY] [--out PLAN.json]
+    testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]
     testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]
 
 A kept tour that ran a function lifts it to `exemplified` (section 2). The grade says the function ran under a kept tour; it
@@ -647,6 +647,9 @@ of each (4), until `--top` functions have a mutant (20). A function many others 
 would travel furthest with the least to notice it. **One function a name**: a call by a method's name reaches every method of
 that name (haro graph), so every method of a name is counted every caller of the name; the first of them stands for the rest.
 On stzlib's library the first twenty were, before this rule, twenty classes' `Content`, with 494 to 547 callers each.
+**`--target ID`**, repeated, names the functions to mutate instead: each is taken whatever its number of tours and its name,
+`--top` does not apply, and a name no tour ran is listed in the plan's `missing` (the plan writes `only` and `missing` only
+then, so a plan of before is written as it was).
 
 **The plan** (`mutants`, to `--out` or the standard output) holds the rule, the count of `candidates`, how many were `looked` at,
 left for a name taken (`same_name`), held no return a call can wrap (`no_return`) or could not be read (`unread`); the `targets`
@@ -687,6 +690,151 @@ made the tour break or hang. A run costs a copy of the library (3 s), one compil
 of walks; two runs wrote the same record but for the baselines' wall times. The two findings: `StzRight`
 (`base/common/stzPrimitives.haro`, 151 callers in the graph, run by one tour) answered another text, and
 `stzStringText.Chars` (34 callers, one tour) another list, and no claim of either tour changed.
+Both were killed the same day: `base/test/string/stzPrimitives_slices_narrated.haro` holds what the four slices and `Chars`
+answer, and a plan aimed with `--target` at the five functions killed 5 of their 6 mutants (the sixth a return no input
+takes). Writing it found the slices refusing a number they were written to widen: their parameter was lettered a text,
+and `"" + x` is refused; it is lettered x and widened with `String()` now.
+
+### 6.12 Three ways of one operation must agree: `testoor excursions` (roadmap P5, TR5)
+
+    testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]
+
+A class offers one operation three ways: `Sort` changes the object in place, `Sorted` answers the changed value and leaves
+the object as it was, and `SortQ` changes it and answers the object, so a call can be chained. The three must agree, and
+their agreement needs no expected value written by hand: **the relation is the oracle**. An excursion is a tour of such
+relations, written from the graph (`engine/src/testoor_excursion.zig`).
+
+**Which triples.** A method `Verb` of a class that also defines `VerbQ` and a past form of it -- `Verb` + `ed`, + `d`, the last
+consonant doubled + `ed` (`Trimmed`), or `y` turned to `ied` (`Copied`) -- all three in the same class, names compared without
+case. A triple is **walked** when its three methods take no parameter, it is not **of chance** (a name holding `random` or
+`shuffle`: its answer changes from call to call, so no two ways of it can agree) and its class has a **domain** of inputs. The
+parameters are read at each method's definition line, from the source under `--root`, since the graph does not carry them.
+Every triple not walked is in the record with its reason.
+
+**The domains**, built in and chosen by the class's name: texts in several scripts for `stzString` and its family; lists for
+`stzList` and the list tools; lists of lists, of pairs, of numbers and of texts for those classes; numbers for `stzNumber`.
+`--domain CLASS=NAME` gives any class one of them by its name (`texts`, `lists`, `lists of lists`, `lists of pairs`, `lists
+of numbers`, `lists of texts`, `numbers`).
+
+**The tour** (`--tour`) holds a stop for each triple walked and, for each input of its domain, three claims:
+
+| claim | holds when |
+|---|---|
+| `C.Verb in place holds what Verbed answers, on input K` | an object that ran `Verb` holds what `Verbed` answers for the same input |
+| `C.Verbed leaves its object as it was, on input K` | after `Verbed`, its object holds what a fresh object of the same input holds -- so what a constructor does to its input is not counted against the method |
+| `C.VerbQ answers the object Verb leaves, on input K` | `VerbQ`'s answer holds what `Verb` left |
+
+Values are compared as the library writes them (`@@`), so a text and a list compare alike. Each input's three claims stand
+in a `try`; a raise is a claim of its own, its text built at run time (6.2), so it is counted only when it happens. The tour
+loads `--load` in order (by default `../../stzBase.ring` and `../_narrated.haro`, for a tour in a folder of `base/test`). Write
+it again from the graph rather than by hand.
+
+**The record** (`"testoor":"excursions"`): the classes holding a triple, how many were walked and their claims, the count of
+those not walked by reason (`with_parameters`, `of_chance`, `no_domain`, `unread`), and each triple with its class, its three
+names, file, lines, parameters, and either its domain and inputs or why it was not walked. Golden
+`haro/excursions/X1_planted_triples` is a planted codebase: two triples walked, one with a parameter, one of chance and a
+class no domain was given.
+
+**Measured on stzlib's library**, 2026-11-29, haro.exe v0.78, from the graph of 6.10: **139 triples in 40 classes**; 77
+walked, 1,515 claims, in 2.4 s; 40 take parameters, 5 are of chance, 17 are of classes with no domain. **65 of the 77 hold
+every relation on every input.** 12 do not, and the tour names each, its input and both values (`base/test/excursions/`,
+with `FINDINGS.md`): two are refusals by design -- `stzListOfLists.Flatten` and `Merge` refuse to work in place and name
+`Flattened` and `Merged` -- and ten are the library's to settle: `Stringify`, two `Classify`, `Unzip`, `Index`, `Adjust` and
+`Justify` leave their object as it was while their past form answers a changed value; `stzStringCharList.Uppercase` splits
+`ß` into two items where `Uppercased` keeps `SS` in one; `stzList.Objectify` breaks a letter of haro.exe; and
+`stzListOfLists.Pairify` raises on a variable never set. The first walk found two faults of its own and both are
+repaired: `stzStringList` takes a list of texts, and the lists of lists, pairs and numbers hold no empty list, which their
+constructors refuse; and the Haro face read a caught error's text, printed under a failed claim, as the tour's own break
+(the face now leaves the helper's `expected:` and `got:` lines out of its endings; golden `haro/judge/H7`).
+
+**The differential across a knob's options** the roadmap names with TR5 has no subject in the library's own code: an
+`<R:ALGO>` tag stands only in documents and in the strings of the refinable code's tests. It is P6's knob-space excursion,
+over a refinable code.
+
+### 6.13 A claim a person settles: the registry of perceptions (roadmap P5, TR6)
+
+    testoor walk FOLDER ... --perceptions REGISTRY.json          (and testoor run MANIFEST ... --perceptions REGISTRY.json)
+    testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]
+    testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]
+
+A counter measures delivery, and a defect a person hears or sees is a delivery that succeeded and was wrong
+(`CENTRAL-PERCEPTGATE-01`). Protocol 1 gave such a claim its state, `unperceived`, neither a pass nor a failure; this section
+gives the state a source (`engine/src/testoor_perception.zig`).
+
+**In a tour.** `ThenPerceived("the formant voice is singing", "sound.formant-voice-sings")` (the narration helper,
+`base/test/_narrated.haro`) is a claim of kind `perceives`, read like a `Then` (6.2). It prints
+`  THEN  <claim>  [testoor perceive ID]` and the run does not judge it: the registry does.
+
+**The registry** is a JSON file, one entry a line (`{"testoor":"perceptions","protocol":3,"entries":[...]}`). An entry:
+`id`; `sense` (hearing, sight, ...); `artefact`, the one thing to perceive, by a path a person can open; `act`, the one thing
+asked of them; `due`, the date it is owed a perception by; `verdict`, `yes`, `no` or `unperceived`; and for a verdict, `by`
+(who perceived it), `date` and `said`, their words. It generalises the declared verdict the sound plane kept for its voices
+(`StzSoundSingingVerdict()`: `:verdict`, `:by`, `:date`, `:said`). The library's own is `base/perceptions.json`.
+
+**The judge**, given `--perceptions`, reads a line marked `[testoor perceive ID]`:
+
+| the registry's entry ID | the claim |
+|---|---|
+| `yes` | **kept**, and the logbook's claim carries `"perceive":{"id","by","date","said"}` |
+| `no` | **diverged**, with the same record of who said so |
+| `unperceived`, or no entry, or no registry given | **unperceived** -- a state, not a failure: the runner still exits 0 |
+
+A tour's counts write `"unperceived":N` when N is more than 0, and the prose says `N unperceived`; a logbook with none is
+written as it was. A tour whose worst claim is unperceived is `unperceived`.
+
+**The court** (`testoor perceptions`, the date read from the clock unless `--today` names one) counts the entries by verdict
+and writes a finding in the rule shape for each entry still `unperceived` after its `due` date
+(`testoor-unperceived-past-due`) and for each `yes` or `no` that names no person or no words (`testoor-perception-unsigned`).
+
+**Recording one** (`testoor perceive`): a person's verdict, written into the registry in their words. A `yes` or `no` without
+`--by` and `--said` is refused; an id the registry does not hold is added only with its `--artefact`; the date is the clock's
+unless `--date` names one. A registry not there yet is begun.
+
+**Measured 2026-11-29**: the library's registry (`base/perceptions.json`) holds the sound plane's three verdicts --
+SAPI's voice sounds human (yes), its retuned voice sings (yes), the formant voice sings (unperceived, due 2026-12-31) --
+and `base/test/sound/sound_voices_perceived_narrated.haro`, walked with it, reads 2 kept, each naming the Principal and
+their words, and 1 unperceived: the tour is `unperceived` and the runner exits 0. The court finds nothing until the due
+date passes, and one finding after it.
+
+Goldens: `haro/judge/H5_a_person_settles_a_claim` (one claim the run kept, and three the registry settles -- yes, no and not
+yet), `haro/judge/H6_unperceived_is_no_failure` (a kept claim and an unperceived one: the tour is unperceived) and
+`haro/reader/R3_perceived` (the reader takes a literal `ThenPerceived` as a claim and leaves a built one to the judge).
+
+### 6.14 What a platform inherits: `testoor inherit` and `testoor inherited` (roadmap P5, TR8)
+
+    testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]
+    testoor walk COPY ... --json > SUBJECT.json
+    testoor inherited LIBRARY.json SUBJECT.json [--out FILE.json]
+
+A platform built on the library -- a binding of its names in another runtime, a fork, a release pinned to an older commit
+-- inherits the library's promises, and should keep the claims the library keeps (`engine/src/testoor_inherit.zig`).
+
+**The copy** (`inherit`): every file under FOLDER copied into COPY, a fresh folder; in each tour (a file ending with
+`--suffix`, `_narrated.haro` by default) every `load` of a file named `--library` (`stzBase.ring`), in any folder, made a load
+of ENTRY by its path from the tour's place in the copy. Every other line is kept, line ends with it; a load in a comment is no
+load. A tour with no load of the library is copied and named: nothing in it is the library's to inherit. A tour's helpers
+that stand outside FOLDER are the caller's to place.
+
+**The comparison** (`inherited`): the library's logbook and the subject's, each tour found by its path below its logbook's
+`root`, each claim by its stop and its text (the n-th claim of one text matched with the n-th). A claim is
+
+| kind | the library | the subject |
+|---|---|---|
+| `held` | kept | kept |
+| `broken` | kept | not kept: a promise inherited and not kept, and a finding (`testoor-inherited-broken`) |
+| `gained` | not kept | kept |
+| `same` | not kept | not kept, in the same state |
+| `moved` | not kept | not kept, in another state |
+| `missing` | any | not in the subject's logbook |
+
+The record (`"testoor":"inherited"`) holds the counts, the tours the subject's logbook does not hold, the tours whose ending
+differs, every claim that is not held, and the findings. Golden `haro/inherit/N1_a_platform_pinned_back`: a rewritten tour,
+and three tours compared, one kind of each but `same` and `moved`.
+
+**Measured 2026-11-29** on haro.exe v0.78: the 7 `.haro` tours of `base/test/string` keep their 231 claims on today's
+library; inherited by the library as it stood at 2de2bf0e4, **90 are held and 141 broken**, in three tours whose ending
+changed and four that diverged. Each broken one is a fix made since: `IsCurrencySymbol` was a stub that answered 0 (16),
+`StzRight` refused a number (4), and two tours' methods were not there yet (76).
 
 ## 7. Conformance
 

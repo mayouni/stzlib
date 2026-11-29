@@ -313,36 +313,36 @@ end
 # here. (StzEngineStringLeft(x, -1) DID panic: its bridge casts the count to
 # usize with @intFromFloat, and -1 is out of bounds for an unsigned int.)
 
-func StzLeft(tStr, xN)
-	if not IsString(tStr) tStr = "" + tStr end
+func StzLeft(xStr, xN)
+	if not IsString(xStr) xStr = String(xStr) end
 	if not IsNumber(xN) return "" end
 	if xN <= 0 return "" end
-	xH = StzEngineString(tStr)
+	xH = StzEngineString(xStr)
 	xR = StzEngineStringLeftCp(xH, xN)
 	xC = StzEngineStringData(xR)
 	StzEngineStringFree(xR)
 	StzEngineStringFree(xH)
 	return xC
 end
-func StzRight(tStr, xN)
-	if not IsString(tStr) tStr = "" + tStr end
+func StzRight(xStr, xN)
+	if not IsString(xStr) xStr = String(xStr) end
 	if not IsNumber(xN) return "" end
 	if xN <= 0 return "" end
-	xH = StzEngineString(tStr)
+	xH = StzEngineString(xStr)
 	xR = StzEngineStringRightCp(xH, xN)
 	xC = StzEngineStringData(xR)
 	StzEngineStringFree(xR)
 	StzEngineStringFree(xH)
 	return xC
 end
-func StzMid(tStr, nStart, nLen)
+func StzMid(xStr, nStart, nLen)
 	# Defensive bounds: Ring's substr returns "" silently on degenerate
 	# inputs; match that lenient behaviour rather than raising.
-	if not IsString(tStr) tStr = "" + tStr end
+	if not IsString(xStr) xStr = String(xStr) end
 	if not (IsNumber(nStart) and IsNumber(nLen)) return "" end
 	if nLen <= 0 return "" end
 	if nStart < 1 nStart = 1 end
-	xH = StzEngineString(tStr)
+	xH = StzEngineString(xStr)
 	# 1-BASED start (the Cp family is INDEX_BASE-based; the byte family was
 	# 0-based, hence the old `_nStart_ - 1`). Over-long counts self-clamp.
 	xR = StzEngineStringMidCp(xH, nStart, nLen)
@@ -360,11 +360,11 @@ end
 # StzMidToEnd(cStr, nStart): codepoint-correct equivalent of
 # Ring's `substr(cStr, nStart)`. One handle-reuse round (count +
 # slice) instead of a StzMid + separate StzLen.
-func StzMidToEnd(tStr, nStart)
-	if not IsString(tStr) tStr = "" + tStr end
+func StzMidToEnd(xStr, nStart)
+	if not IsString(xStr) xStr = String(xStr) end
 	if not IsNumber(nStart) return "" end
 	if nStart < 1 nStart = 1 end
-	xH = StzEngineString(tStr)
+	xH = StzEngineString(xStr)
 	nCount = StzEngineStringCount(xH)      # CODEPOINTS, matching the Cp slice
 	if nStart > nCount
 		StzEngineStringFree(xH)

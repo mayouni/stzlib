@@ -25,9 +25,15 @@ pub const report = @import("testoor_report.zig");
 pub const diff = @import("testoor_diff.zig");
 pub const recall = @import("testoor_recall.zig");
 pub const mutant = @import("testoor_mutant.zig");
+pub const excursion = @import("testoor_excursion.zig");
+pub const perception = @import("testoor_perception.zig");
+pub const inherit = @import("testoor_inherit.zig");
 
 test {
     _ = mutant;
+    _ = excursion;
+    _ = perception;
+    _ = inherit;
     _ = ladder;
     _ = domain;
     _ = property;

@@ -1,0 +1,3 @@
+DIVERGED    triples_narrated.haro  1 stops: 1 kept, 1 diverged  seed 5  (1.38 s)
+    diverged  Bag: Sort, Sorted and SortQ  (1.25 s)
+        diverged  Bag.Sort, Sorted and SortQ raise nothing on input 2

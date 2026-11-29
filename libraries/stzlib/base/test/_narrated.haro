@@ -63,6 +63,13 @@ func Then(tText, xActual, xExpected)
     end
     $nZstTotal++
 end
+# A claim only a person's sense can settle (TESTOOR_PROTOCOL_3.md 6.13): the run does not judge it, the registry of
+# perceptions does, by its ID -- kept when a person said yes, diverged when they said no, unperceived until then. It
+# counts in the total and in neither the passes nor the failures.
+func ThenPerceived(tText, tId)
+    ? "  THEN  " + tText + "  [testoor perceive " + tId + "]"
+    $nZstTotal++
+end
 func EndScenario
     ? "  -> " + String($nZstScenPass) + " pass, " + String($nZstScenFail) + " fail"
 end

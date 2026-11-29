@@ -453,7 +453,9 @@ pub fn judge(a: Allocator, k: usize, steady: usize, walks: []const Walk) !Verdic
 
 // ── the plan ─────────────────────────────────────────────────
 
-pub const Rule = struct { top: usize = 20, max_tours: usize = 3, sites: usize = 4 };
+/// `only`: the functions named to mutate (`--target`). Named, a function is taken whatever its number of tours and its
+/// name, and `top` does not apply; a name no tour ran is listed in the plan's `missing`.
+pub const Rule = struct { top: usize = 20, max_tours: usize = 3, sites: usize = 4, only: []const []const u8 = &.{} };
 /// a tour of the logbook: its file, its verdict in one line and its wall time
 pub const TourRow = struct { file: []const u8, verdict: []const u8, wall_ms: f64 };
 pub const Mutant = struct { k: usize, target: []const u8, file: []const u8, line: i64, from: usize, to: usize, text: []const u8, tours: []const []const u8 };
@@ -473,6 +475,8 @@ pub const Plan = struct {
     looked: usize,
     /// and how many were left because a function of their name stood before them
     same_name: usize = 0,
+    /// the functions `only` names that no tour ran, or that the graph does not hold
+    missing: []const []const u8 = &.{},
     no_return: usize,
     unread: usize,
     targets: []const Target,
@@ -506,7 +510,29 @@ pub fn plan(a: Allocator, g: G.Graph, log: J.Value, log_file: []const u8, rule: 
         try runs.append(a, .{ .file = file, .ran = ran.items });
         try rows.append(a, .{ .file = file, .verdict = try signatureOf(a, t), .wall_ms = if (t.get("wall_ms")) |x| x.num_() else 0 });
     }
-    const cands = try candidates(a, g, runs.items, rule.max_tours);
+    const named_only = rule.only.len > 0;
+    const every = try candidates(a, g, runs.items, if (named_only) std.math.maxInt(usize) else rule.max_tours);
+    var cands = every;
+    var missing: std.ArrayList([]const u8) = .empty;
+    if (named_only) {
+        var kept: std.ArrayList(Candidate) = .empty;
+        for (every) |c| {
+            for (rule.only) |o| {
+                if (G.sameId(g.fold, c.id, o)) {
+                    try kept.append(a, c);
+                    break;
+                }
+            }
+        }
+        for (rule.only) |o| {
+            var found = false;
+            for (kept.items) |c| {
+                if (G.sameId(g.fold, c.id, o)) found = true;
+            }
+            if (!found) try missing.append(a, o);
+        }
+        cands = kept.items;
+    }
     var muts: std.ArrayList(Mutant) = .empty;
     var tgts: std.ArrayList(Target) = .empty;
     var passes: std.ArrayList(Passed) = .empty;
@@ -515,10 +541,10 @@ pub fn plan(a: Allocator, g: G.Graph, log: J.Value, log_file: []const u8, rule: 
     var p = Plan{ .subject = g.subject, .logbook = log_file, .seed = if (log.get("seed")) |x| x.num_() else 0, .rule = rule, .candidates = cands.len, .looked = 0, .no_return = 0, .unread = 0, .targets = &.{}, .mutants = &.{}, .passed = &.{}, .tours = &.{}, .sources = &.{} };
     var names = std.StringHashMap(void).init(a);
     for (cands) |c| {
-        if (tgts.items.len >= rule.top) break;
+        if (!named_only and tgts.items.len >= rule.top) break;
         // one function a name: the callers of a method's name are every method's of that name
         const short = try T.lowerAscii(a, if (std.mem.lastIndexOfScalar(u8, c.id, '.')) |d| c.id[d + 1 ..] else c.id);
-        if (names.contains(short)) {
+        if (!named_only and names.contains(short)) {
             p.same_name += 1;
             continue;
         }
@@ -557,6 +583,7 @@ pub fn plan(a: Allocator, g: G.Graph, log: J.Value, log_file: []const u8, rule: 
     for (rows.items) |r| if (named.contains(r.file)) try used.append(a, r);
     p.targets = tgts.items;
     p.mutants = muts.items;
+    p.missing = missing.items;
     p.passed = passes.items;
     p.tours = used.items;
     p.sources = srcs.items;
@@ -599,6 +626,14 @@ pub fn planJson(a: Allocator, p: Plan) ![]u8 {
     try b.int(@intCast(p.rule.max_tours));
     try b.s(",\"sites\":");
     try b.int(@intCast(p.rule.sites));
+    if (p.rule.only.len > 0) {
+        try b.s(",\"only\":[");
+        for (p.rule.only, 0..) |o, k| {
+            if (k > 0) try b.c(',');
+            try b.js(o);
+        }
+        try b.c(']');
+    }
     try b.s("},\"candidates\":");
     try b.int(@intCast(p.candidates));
     try b.s(",\"looked\":");
@@ -609,6 +644,14 @@ pub fn planJson(a: Allocator, p: Plan) ![]u8 {
     try b.int(@intCast(p.no_return));
     try b.s(",\"unread\":");
     try b.int(@intCast(p.unread));
+    if (p.rule.only.len > 0) {
+        try b.s(",\"missing\":[");
+        for (p.missing, 0..) |o, k| {
+            if (k > 0) try b.c(',');
+            try b.js(o);
+        }
+        try b.c(']');
+    }
     try b.s(",\"targets\":[");
     for (p.targets, 0..) |t, k| {
         if (k > 0) try b.c(',');
@@ -884,6 +927,50 @@ test "the candidates: functions the tours ran, at most max_tours tours, most cal
     try testing.expectEqualStrings("A", c[2].id);
     try testing.expectEqual(@as(i64, 8), regionEnd(g, "m.haro", 5));
     try testing.expectEqual(@as(i64, std.math.maxInt(i64)), regionEnd(g, "m.haro", 15));
+}
+
+test "a function named with --target is taken whatever its tours, and a name no tour ran is missing" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const g = try G.fromValue(a, try J.parse(a,
+        \\{"testoor":"graph","protocol":2,"subject":"s","fold":"ascii","nodes":[
+        \\{"id":"Hub","name":"Hub","file":"m.haro","line":1},{"id":"Leaf","name":"Leaf","file":"m.haro","line":5},
+        \\{"id":"Wide","name":"Wide","file":"m.haro","line":9}],
+        \\"edges":[{"from":"Leaf","to":"Hub"},{"from":"Wide","to":"Hub"}]}
+    ));
+    const log = try J.parse(a,
+        \\{"seed":7,"tours":[
+        \\{"file":"t1","state":"kept","ending":"finished","nodes":[{"id":"hub","evidence":"observed"},{"id":"wide","evidence":"observed"}]},
+        \\{"file":"t2","state":"kept","ending":"finished","nodes":[{"id":"wide","evidence":"observed"}]},
+        \\{"file":"t3","state":"kept","ending":"finished","nodes":[{"id":"wide","evidence":"observed"}]},
+        \\{"file":"t4","state":"kept","ending":"finished","nodes":[{"id":"wide","evidence":"observed"}]}]}
+    );
+    const Src1 = struct {
+        fn read(_: *const anyopaque, _: Allocator, file: []const u8) ?[]const u8 {
+            if (!std.mem.eql(u8, file, "m.haro")) return null;
+            return "func Hub\n\treturn 1\nend\n\nfunc Leaf\n\treturn 2\nend\n\nfunc Wide\n\treturn 3\nend\n";
+        }
+    };
+    const dummy: u8 = 0;
+    const reader = Reader{ .ctx = @ptrCast(&dummy), .read = Src1.read };
+    // unnamed: Wide ran under four tours, over the bound of three, and is no candidate
+    const p0 = try plan(a, g, log, "log.json", .{}, reader);
+    for (p0.mutants) |m| try testing.expect(!std.mem.eql(u8, m.target, "Wide"));
+    // named: Wide is taken though four tours ran it, and the name no tour ran is missing
+    const p = try plan(a, g, log, "log.json", .{ .only = &.{ "wide", "Nope" } }, reader);
+    try testing.expectEqual(@as(usize, 1), p.mutants.len);
+    try testing.expectEqualStrings("Wide", p.mutants[0].target);
+    try testing.expectEqual(@as(i64, 10), p.mutants[0].line);
+    try testing.expectEqual(@as(usize, 4), p.mutants[0].tours.len);
+    try testing.expectEqual(@as(usize, 1), p.missing.len);
+    try testing.expectEqualStrings("Nope", p.missing[0]);
+    const j = try planJson(a, p);
+    try testing.expect(std.mem.indexOf(u8, j, "\"only\":[\"wide\",\"Nope\"]") != null);
+    try testing.expect(std.mem.indexOf(u8, j, "\"missing\":[\"Nope\"]") != null);
+    // an unnamed plan writes neither key, so a plan of before is written as it was
+    const j0 = try planJson(a, p0);
+    try testing.expect(std.mem.indexOf(u8, j0, "\"only\"") == null and std.mem.indexOf(u8, j0, "\"missing\"") == null);
 }
 
 test "a mutant is killed by the first steady tour whose verdict changed, survives when reached and changed, else inert or unreached" {

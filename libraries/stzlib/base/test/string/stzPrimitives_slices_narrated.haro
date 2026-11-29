@@ -1,0 +1,52 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# The codepoint slices StzLeft, StzRight, StzMid and StzMidToEnd, and stzStringText.Chars, each held to what it answers.
+#
+# Testoor's mutation (TESTOOR_PROTOCOL_3.md 6.11) made StzRight answer another text and stzStringText.Chars another
+# list, and the one tour that ran each kept every claim: no claim depended on what they answered. These claims do.
+#
+# The four slices widen a number to its text on their first line. Their parameter was lettered t, a text, so haro.exe
+# refused a number at the call and the widening never ran; it is lettered x now, and scenario 4 holds it.
+#
+# Run from base/test/string on haro.exe with STZ_ENGINE_DIR set.
+
+func Br(tText)
+	return "[" + tText + "]"
+end
+
+Scenario("1. StzRight answers the last codepoints, never bytes")
+	Then("the last three of hello", Br(StzRight("hello", 3)), "[llo]")
+	Then("a count past the end gives the whole text", Br(StzRight("hello", 9)), "[hello]")
+	Then("the last two letters of an Arabic word", Br(StzRight("مرحبا", 2)), "[با]")
+	Then("an emoji is one codepoint", Br(StzRight("ab😀", 1)), "[😀]")
+	Then("a count of zero gives nothing", Br(StzRight("hello", 0)), "[]")
+	Then("a negative count gives nothing", Br(StzRight("hello", -2)), "[]")
+	Then("a count that is no number gives nothing", Br(StzRight("hello", "x")), "[]")
+	Then("an empty text gives nothing", Br(StzRight("", 2)), "[]")
+EndScenario()
+
+Scenario("2. StzLeft and StzMid count the same way")
+	Then("the first two letters of an Arabic word", Br(StzLeft("مرحبا", 2)), "[مر]")
+	Then("the first three of hello", Br(StzLeft("hello", 3)), "[hel]")
+	Then("two codepoints from the third", Br(StzMid("ab😀cd", 3, 2)), "[😀c]")
+	Then("a start before the first is the first", Br(StzMid("hello", -4, 2)), "[he]")
+	Then("from the fourth to the end", Br(StzMidToEnd("ab😀cd", 4)), "[cd]")
+EndScenario()
+
+Scenario("3. stzStringText.Chars answers one item a codepoint")
+	vC = (new stzStringText("ש😀a")).Chars()
+	Then("a Hebrew letter, an emoji and a letter are three", Len(vC), 3)
+	Then("the first is the Hebrew letter", vC[1], "ש")
+	Then("the second is the emoji", vC[2], "😀")
+	Then("the third is the letter", vC[3], "a")
+	Then("an empty text has none", Len((new stzStringText("")).Chars()), 0)
+	Then("abc has three", Len((new stzStringText("abc")).Chars()), 3)
+EndScenario()
+
+Scenario("4. a number is read as its text")
+	Then("the last two digits of 12345", Br(StzRight(12345, 2)), "[45]")
+	Then("the first two digits of 12345", Br(StzLeft(12345, 2)), "[12]")
+	Then("the middle digit of 12345", Br(StzMid(12345, 3, 1)), "[3]")
+	Then("from the fourth digit", Br(StzMidToEnd(12345, 4)), "[45]")
+EndScenario()

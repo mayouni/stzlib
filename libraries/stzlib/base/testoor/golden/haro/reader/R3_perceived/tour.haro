@@ -1,0 +1,8 @@
+# a tour that leaves three claims to a person: ThenPerceived is a claim of kind perceives, its text a literal
+load "voices.haro"
+
+Scenario("the voices")
+Then("the note is held within ten cents", nCents < 10, true)
+ThenPerceived("the retuned voice sings", "voice.retuned")
+ThenPerceived("the formant voice " + tWhich, "voice.formant")
+  thenperceived( 'the old voice sounds human', "voice.old")

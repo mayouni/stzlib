@@ -25,6 +25,9 @@ const Hg = @import("testoor_harograph.zig");
 const P = @import("testoor_probe.zig");
 const Rp = @import("testoor_report.zig");
 const M = @import("testoor_mutant.zig");
+const X = @import("testoor_excursion.zig");
+const Pc = @import("testoor_perception.zig");
+const In = @import("testoor_inherit.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -81,6 +84,12 @@ fn judgeCase(a: Allocator, dir: []const u8, sub: []const u8, case: []const u8) !
         var names: std.ArrayList([]const u8) = .empty;
         for (try T.splitLines(a, nt)) |ln| if (ln.len != 0) try names.append(a, ln);
         meta.names = names.items;
+    }
+    // TR6: a case with a registry judges its claims marked `[testoor perceive ID]` by it
+    if (try readOpt(a, dir, try std.fs.path.join(a, &.{ base, "perceptions.json" }))) |pt| {
+        const reg = try a.create(Pc.Registry);
+        reg.* = try Pc.parse(a, pt);
+        meta.perceptions = reg;
     }
     const lines = try V.linesFromText(a, out_t);
     return V.verdict(a, rec, lines, meta);
@@ -292,7 +301,7 @@ test "the Haro face judges a narrated tour from its THEN lines only (P3.6)" {
     const a = arena.allocator();
     const dir = try goldenDir(a);
     failures = 0;
-    try judgeCases(a, dir, "haro/judge", 4);
+    try judgeCases(a, dir, "haro/judge", 7);
     try std.testing.expectEqual(@as(usize, 0), failures);
 }
 
@@ -593,6 +602,54 @@ test "mutation: the plan, the copy and the record of a planted codebase walked o
         const subject = (w.get("subject") orelse return error.NoSubject).str_();
         const plan_file = (w.get("plan") orelse return error.NoPlan).str_();
         try expectFile(a, dir, try std.fs.path.join(a, &.{ "haro/mutate", case, "expected_record.json" }), try M.recordJson(a, subject, plan_file, bases.items, judged.items));
+    }
+    try std.testing.expectEqual(@as(usize, 0), failures);
+}
+
+test "excursions: the triples of a planted codebase and the tour of their relations (P5, TR5)" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const dir = try goldenDir(a);
+    failures = 0;
+    const cases = try caseNames(a, dir, "haro/excursions");
+    try std.testing.expect(cases.len >= 1);
+    for (cases) |case| {
+        const case_dir = try std.fs.path.join(a, &.{ dir, "haro/excursions", case });
+        const g = try G.fromValue(a, try J.parse(a, try readAll(a, case_dir, "graph.json")));
+        // the options the command was given: each class's domain, and the tour's load lines
+        const opt = try J.parse(a, try readAll(a, case_dir, "options.json"));
+        var given: std.ArrayList(X.Given) = .empty;
+        if (opt.get("domain")) |dv| for (dv.items()) |pair| {
+            const it = pair.items();
+            try given.append(a, .{ .class = it[0].str_(), .domain = it[1].str_() });
+        };
+        var loads: std.ArrayList([]const u8) = .empty;
+        if (opt.get("load")) |lv| for (lv.items()) |l| try loads.append(a, l.str_());
+        const f = try X.find(a, g, .{ .ctx = @ptrCast(&case_dir), .read = CaseSrc.read }, &.{}, given.items);
+        try expectFile(a, dir, try std.fs.path.join(a, &.{ "haro/excursions", case, "expected_record.json" }), try X.recordJson(a, f, "graph.json"));
+        try expectFile(a, dir, try std.fs.path.join(a, &.{ "haro/excursions", case, "expected_tour.haro.txt" }), try X.tourSource(a, f, loads.items, given.items));
+    }
+    try std.testing.expectEqual(@as(usize, 0), failures);
+}
+
+test "inherited tours: a tour's load of the library pointed at a subject, and the two logbooks claim by claim (P5, TR8)" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const dir = try goldenDir(a);
+    failures = 0;
+    const cases = try caseNames(a, dir, "haro/inherit");
+    try std.testing.expect(cases.len >= 1);
+    for (cases) |case| {
+        const case_dir = try std.fs.path.join(a, &.{ dir, "haro/inherit", case });
+        const opt = try J.parse(a, try readAll(a, case_dir, "options.json"));
+        const r = try In.rewrite(a, try readAll(a, case_dir, "tour.haro.txt"), opt.get("library").?.str_(), opt.get("subject").?.str_());
+        try expectFile(a, dir, try std.fs.path.join(a, &.{ "haro/inherit", case, "expected_tour.haro.txt" }), r.text);
+        const lib = try J.parse(a, try readAll(a, case_dir, "library.json"));
+        const sub = try J.parse(a, try readAll(a, case_dir, "subject.json"));
+        const c = try In.compare(a, lib, sub);
+        try expectFile(a, dir, try std.fs.path.join(a, &.{ "haro/inherit", case, "expected_record.json" }), try In.recordJson(a, c, "library.json", "subject.json"));
     }
     try std.testing.expectEqual(@as(usize, 0), failures);
 }

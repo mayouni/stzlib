@@ -19,6 +19,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const T = @import("testoor_text.zig");
 const P = @import("testoor_promises.zig");
+const Pc = @import("testoor_perception.zig");
 const J = @import("testoor_json.zig");
 const G = @import("testoor_graph.zig");
 const Pr = @import("testoor_property.zig");
@@ -84,6 +85,10 @@ pub const Face = struct {
     /// `THEN `, so a report the program under test prints (`  FAIL     :x -- ...`) is output, not a failed claim.
     /// Empty: any line that carries a verdict's shape, as before
     verdicts: []const u8 = "",
+    /// the lines the face's narration helper prints under a failed claim (`expected: ...`, `got: ...`): they carry the
+    /// claim's values, so a caught error a tour reports as data is not read as the tour's own break (2026-11-29: the
+    /// excursions of TR5 report each raise as a claim, and every one read the whole tour as broke)
+    detail: []const []const u8 = &.{},
 };
 
 pub const Meta = struct {
@@ -103,11 +108,16 @@ pub const Meta = struct {
     names: []const []const u8 = &.{},
     /// the walk's side file (testoor_runner.zig, THE SIDE FILE): its node lines are the tour's; nothing else in it is read
     side: []const u8 = "",
+    /// TR6: the registry a claim marked `[testoor perceive ID]` is judged by; without one, such a claim is unperceived
+    perceptions: ?*const Pc.Registry = null,
 };
 
 // ── the outputs ──────────────────────────────────────────────
 
-pub const Claim = struct { claim: []const u8, kind: []const u8, line: i64, want: []const u8, state: State };
+/// TR6: a claim a person settles carries the registry's entry it was judged by (testoor_perception.zig)
+pub const Perceived = struct { id: []const u8, by: []const u8 = "", date: []const u8 = "", said: []const u8 = "" };
+
+pub const Claim = struct { claim: []const u8, kind: []const u8, line: i64, want: []const u8, state: State, perceived: ?Perceived = null };
 
 pub const Stop = struct {
     title: []const u8,
@@ -131,6 +141,8 @@ pub const Run = struct {
     diverged: i64,
     unreached: i64,
     unjudged: i64,
+    /// TR6: the claims left to a person's sense and not perceived yet; neither a pass nor a failure
+    unperceived: i64 = 0,
     stops: []Stop,
 };
 
@@ -158,6 +170,11 @@ pub fn endingOf(a: Allocator, lines: []const Line, err: []const u8, exit: i64, h
     try all.appendSlice(a, err);
     for (lines) |l| {
         if (face.ignore.len != 0 and T.startsWith(T.trimSp(l.text), face.ignore)) continue;
+        var is_detail = false;
+        for (face.detail) |d| {
+            if (T.startsWith(T.trimSp(l.text), d)) is_detail = true;
+        }
+        if (is_detail) continue;
         try all.append(a, '\n');
         try all.appendSlice(a, l.text);
     }
@@ -171,10 +188,27 @@ pub fn endingOf(a: Allocator, lines: []const Line, err: []const u8, exit: i64, h
 
 // ── reading one printed line ─────────────────────────────────
 
-const Verdict = struct { state: State, text: []const u8 };
+const Verdict = struct { state: State, text: []const u8, perceived: ?Perceived = null };
 
-fn verdictOf(a: Allocator, line: []const u8) !Verdict {
+/// TR6: a line marked `[testoor perceive ID]` is judged by the registry, never by the run: `yes` keeps it, `no` diverges
+/// it, and unperceived or no entry leaves it unperceived, a state and not a failure
+fn perceivedVerdict(a: Allocator, t: []const u8, id: []const u8, reg: ?*const Pc.Registry) !Verdict {
+    const text = try claimTextOf(a, T.trimSp(try Pc.withoutMark(a, t)));
+    const e = if (reg) |r| r.get(id) else null;
+    if (e) |x| {
+        const st: State = switch (x.verdict) {
+            .yes => .kept,
+            .no => .diverged,
+            .unperceived => .unperceived,
+        };
+        return .{ .state = st, .text = text, .perceived = .{ .id = id, .by = x.by, .date = x.date, .said = x.said } };
+    }
+    return .{ .state = .unperceived, .text = text, .perceived = .{ .id = id } };
+}
+
+fn verdictOf(a: Allocator, line: []const u8, reg: ?*const Pc.Registry) !Verdict {
     const t = T.trimSp(line);
+    if (Pc.markOf(t)) |id| return perceivedVerdict(a, t, id, reg);
     const lt = try T.lowerAscii(a, t);
     const tn: i64 = @intCast(t.len);
     if (T.find(lt, "[pass]") > 0 or T.find(lt, "[ok]") > 0) return .{ .state = .kept, .text = try claimTextOf(a, t) };
@@ -255,11 +289,11 @@ fn keptAnErrorPromise(a: Allocator, stops: []const Stop) !bool {
 // ── THE JUDGEMENT of one tour ────────────────────────────────
 
 pub fn judge(a: Allocator, rec: Record, lines: []const Line, end: []const u8, exit: i64, wall: f64) !Run {
-    return judgeOnly(a, rec, lines, end, exit, wall, "");
+    return judgeOnly(a, rec, lines, end, exit, wall, "", null);
 }
 
 /// the judgement, reading a verdict only from a line that begins with `only` when it is not empty (Face.verdicts)
-pub fn judgeOnly(a: Allocator, rec: Record, lines: []const Line, end: []const u8, exit: i64, wall: f64, only: []const u8) !Run {
+pub fn judgeOnly(a: Allocator, rec: Record, lines: []const Line, end: []const u8, exit: i64, wall: f64, only: []const u8, reg: ?*const Pc.Registry) !Run {
     var stops: std.ArrayList(Stop) = .empty;
     for (rec.stops) |rs| {
         var st = Stop{ .title = rs.title, .line = rs.line };
@@ -280,17 +314,18 @@ pub fn judgeOnly(a: Allocator, rec: Record, lines: []const Line, end: []const u8
             if (stops.items[cur - 1].opened < 0) stops.items[cur - 1].opened = ln.at;
             continue;
         }
-        const v = if (only.len > 0 and !T.startsWith(T.trimSp(ln.text), only)) Verdict{ .state = .none, .text = "" } else try verdictOf(a, ln.text);
+        const v = if (only.len > 0 and !T.startsWith(T.trimSp(ln.text), only)) Verdict{ .state = .none, .text = "" } else try verdictOf(a, ln.text, reg);
         if (v.state != .none) {
             if (claimNamed(v.text, stops.items)) |w| {
                 stops.items[w.s].claims.items[w.c].state = v.state;
+                stops.items[w.s].claims.items[w.c].perceived = v.perceived;
                 if (stops.items[w.s].opened < 0) stops.items[w.s].opened = ln.at;
             } else {
                 // a verdict the reader had no claim for (a dynamic text, a Then() in a loop):
                 // it joins the stop in progress as its own
                 try ensureStop(a, &stops);
                 const to = if (cur == 0) 1 else cur;
-                try stops.items[to - 1].claims.append(a, .{ .claim = v.text, .kind = "sees", .line = 0, .want = "", .state = v.state });
+                try stops.items[to - 1].claims.append(a, .{ .claim = v.text, .kind = "sees", .line = 0, .want = "", .state = v.state, .perceived = v.perceived });
             }
         }
     }
@@ -366,6 +401,7 @@ pub fn judgeOnly(a: Allocator, rec: Record, lines: []const Line, end: []const u8
     var n_div: i64 = 0;
     var n_unr: i64 = 0;
     var n_unj: i64 = 0;
+    var n_unp: i64 = 0;
     const ns = stops.items.len;
     for (stops.items, 0..) |*st, s| {
         var cst: State = .kept;
@@ -378,6 +414,7 @@ pub fn judgeOnly(a: Allocator, rec: Record, lines: []const Line, end: []const u8
                 .diverged => n_div += 1,
                 .unreached => n_unr += 1,
                 .unjudged => n_unj += 1,
+                .unperceived => n_unp += 1,
                 else => {},
             }
         }
@@ -413,7 +450,7 @@ pub fn judgeOnly(a: Allocator, rec: Record, lines: []const Line, end: []const u8
         .kept = n_kept,
         .diverged = n_div,
         .unreached = n_unr,
-        .unjudged = n_unj,
+        .unjudged = n_unj, .unperceived = n_unp,
         .stops = stops.items,
     };
 }
@@ -542,7 +579,7 @@ pub fn verdict(a: Allocator, rec: Record, lines: []const Line, meta: Meta) !Tour
         ls = ad.lines;
     }
     const only = if (std.mem.eql(u8, r.dialect, "narrated")) meta.face.verdicts else "";
-    var run = try judgeOnly(a, r, ls, end, meta.exit, meta.wall_ms, only);
+    var run = try judgeOnly(a, r, ls, end, meta.exit, meta.wall_ms, only, meta.perceptions);
     // the seed the child walked with: the runner's, unless the tour printed its own
     run.seed = meta.seed;
     run.first_output_ms = meta.first_output_ms;
@@ -616,9 +653,11 @@ pub fn metaFromValue(a: Allocator, v: J.Value) !Meta {
     var endings: std.ArrayList(Ending) = .empty;
     var ignore: []const u8 = "";
     var verdicts: []const u8 = "";
+    var detail: std.ArrayList([]const u8) = .empty;
     if (v.get("face")) |f| {
         if (f.get("ignore")) |ig| ignore = ig.str_();
         if (f.get("verdicts")) |vd| verdicts = vd.str_();
+        if (f.get("detail")) |dv| for (dv.items()) |d| try detail.append(a, d.str_());
         if (f.get("endings")) |ev| {
             for (ev.items()) |e| {
                 const pair = e.items();
@@ -638,7 +677,7 @@ pub fn metaFromValue(a: Allocator, v: J.Value) !Meta {
         .wall_ms = (try need(v, "wall_ms")).num_(),
         .seed = seed,
         .unreadable = if (v.get("unreadable")) |u| u.truthy() else false,
-        .face = .{ .ignore = ignore, .endings = endings.items, .verdicts = verdicts },
+        .face = .{ .ignore = ignore, .endings = endings.items, .verdicts = verdicts, .detail = detail.items },
         .first_output_ms = if (v.get("first_output_ms")) |f| switch (f) {
             .num => |n| n,
             else => null,

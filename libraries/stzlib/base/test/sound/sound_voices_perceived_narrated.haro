@@ -1,0 +1,19 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# The voices of the sound plane, held to what a person heard (TESTOOR_PROTOCOL_3.md 6.13).
+#
+# Whether a voice sings is not a number: the guards measure its pitch to a fraction of a cent and cannot say whether it
+# reads as singing. Each claim below is settled by the registry base/perceptions.json -- who listened, what they said,
+# and when -- and stays unperceived, which is no failure, until a person has listened. The verdicts were the sound
+# plane's own declared data (StzSoundSingingVerdict), and have their place in the registry.
+#
+# Walk with: testoor walk base/test/sound --suffix _perceived_narrated.haro --perceptions base/perceptions.json
+
+Scenario("the voices of the sound plane, as they were heard")
+	ThenPerceived("SAPI's own voice sounds close to a human voice", "sound.sapi-voice-human")
+	ThenPerceived("SAPI's voice retuned onto the note is singing", "sound.retuned-voice-sings")
+	ThenPerceived("the formant voice is singing", "sound.formant-voice-sings")
+EndScenario()
+
+Summary()

@@ -122,8 +122,16 @@ CONCLUSIONS line. A rung does not open until the one it depends on has recorded 
 - **TR5 excursions.** The graph finds the `Verb`/`Verbed`/`VerbQ` triples; each gives a metamorphic relation.
   The options of an `<R:ALGO>` knob are alternative implementations of one specification, so a differential
   tour across them is a ready-made excursion.
+  **DONE 2026-11-29** as `testoor excursions` (`TESTOOR_PROTOCOL_3.md` 6.12, `testoor_excursion.zig`, golden
+  `haro/excursions/X1_planted_triples`): three relations a triple's three ways must keep, written as a tour. On the library:
+  139 triples in 40 classes, 77 walked, 1,515 claims in 2.4 s; 65 hold everywhere, 2 refuse by design, 10 are findings
+  (`base/test/excursions/FINDINGS.md`). The knob differential has no subject in the library's code: it is P6's.
 - **TR6 perception.** Generalise `StzSoundSingingVerdict()` into a registry with `Perceived(:by, :said)`;
   the court raises a finding for a verdict still unperceived past a date.
+  **DONE 2026-11-29** (`TESTOOR_PROTOCOL_3.md` 6.13, `testoor_perception.zig`, goldens `haro/judge/H5`, `H6`, `haro/reader/R3`):
+  `ThenPerceived` in a tour, the registry `base/perceptions.json` judging it with `--perceptions`, `testoor perceive` to
+  record a person's words and `testoor perceptions` for the court. The sound plane's three verdicts read 2 kept and 1
+  unperceived.
 - **TR7 mutation.** Targets come from the graph (weakly walked nodes with many callers); a surviving mutant
   is a court finding.
   **DONE 2026-11-29** as `testoor mutants` and `testoor mutate` (`TESTOOR_PROTOCOL_3.md` 6.11, `testoor_mutant.zig`,
@@ -131,9 +139,14 @@ CONCLUSIONS line. A rung does not open until the one it depends on has recorded 
   mutant of a plan stands in one copy, and one compile serves them all. On the library: 49 mutants in the 40 most-called
   of 1,638 weakly walked functions, 30 of 30 tours steady, 39 killed, 2 survived, 1 inert, 7 unreached, in a 41 to 50 s
   compile and 78 to 82 s of walks. The survivors, `StzRight` (151 callers, one tour) and `stzStringText.Chars` (34, one
-  tour), are the record's two findings.
+  tour), are the record's two findings. **Both killed the same day**: a tour of the slices and of `Chars`
+  (`base/test/string/stzPrimitives_slices_narrated.haro`), and `--target` to aim the mutation, which killed 5 of 6; writing
+  it found the four slices refusing a number they were written to widen, repaired.
 - **TR8 inherited tours.** `stz guard --inherited` walks the library's conformance tours against a
   platform's own bindings.
+  **DONE 2026-11-29** as `testoor inherit` and `testoor inherited` (`TESTOOR_PROTOCOL_3.md` 6.14, `testoor_inherit.zig`, golden
+  `haro/inherit/N1_a_platform_pinned_back`): the string tours inherited by the library at 2de2bf0e4 hold 90 of their 231
+  claims; the 141 broken are each a fix made since.
 
 ### P6 -- Refinement embraced.
 - **Package the verification** as `StzRefineVerified(refinable, tour, subjectPath)`, the P1b predicate made a
