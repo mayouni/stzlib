@@ -9,6 +9,8 @@
 //!   testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]
 //!   testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]
 //!   testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]
+//!   testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--into COPY] [--out PLAN.json]
+//!   testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]
 //!   testoor version
 //!
 //! `report` writes the evidence report (testoor_report.zig, TESTOOR_PROTOCOL_3.md 6.9): the ladder, what no tour ran, what
@@ -21,6 +23,14 @@
 //! work tree, since it is meant for a copy. It checks its work with haro graph, and writes the graph record of what it
 //! probed to `--out` or the standard output, for `--graph`. `--suffix S`, given once or more, names the files it probes
 //! instead (`--suffix .haro --suffix .X`: a library whose files are not all `.haro` yet).
+//!
+//! `mutants` and `mutate` are mutation (testoor_mutant.zig, TESTOOR_PROTOCOL_3.md 6.11). `mutants` reads a logbook a walk of a
+//! probed codebase wrote and its graph record, chooses the functions the tours ran under at most `--max-tours` tours each (3),
+//! most callers first, and takes up to `--sites` returns of each (4) until `--top` functions have one (20): the plan. With
+//! `--into COPY` it wraps each of those returns in a COPY, every mutant at once, with the mutants' file at its root; it refuses
+//! a folder in a git work tree. `mutate` walks the plan's tours in that copy, from the folder the logbook named them from: each
+//! once with no mutant on, then each mutant by the steady tours that ran its function, fastest first, until a verdict changes.
+//! It writes the mutation record, with a finding in the court's rule shape for each survivor.
 //!
 //! `recall` reads a logbook that `walk --graph` wrote over a probed codebase, and the graph record it was judged against, and
 //! writes the recall record (testoor_recall.zig, TESTOOR_PROTOCOL_3.md 6.10): each tour's functions that ran, how many of them
@@ -82,6 +92,7 @@ const G = @import("testoor_graph.zig");
 const P = @import("testoor_probe.zig");
 const Rp = @import("testoor_report.zig");
 const D = @import("testoor_diff.zig");
+const M = @import("testoor_mutant.zig");
 
 const version_line = "testoor 3.5 (protocol 2; the Zig core)";
 
@@ -99,7 +110,7 @@ fn say(s: []const u8) void {
 }
 
 fn usage() noreturn {
-    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor version\n");
+    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor version\n");
     std.process.exit(2);
 }
 
@@ -684,6 +695,224 @@ fn recallCmd(a: std.mem.Allocator, args: []const []const u8) !void {
     std.fs.File.stderr().writeAll(try std.fmt.allocPrint(a, "{s}" ++ "\n", .{line})) catch {};
 }
 
+fn parseCount(a: std.mem.Allocator, flag: []const u8, s: []const u8) usize {
+    return std.fmt.parseInt(usize, s, 10) catch fail(std.fmt.allocPrint(a, "testoor: {s} takes a whole number, not {s}" ++ "\n", .{ flag, s }) catch "testoor: a count is not a whole number\n");
+}
+
+/// a folder in a git work tree is refused: the files are rewritten where they stand, so it must be a copy
+fn refuseWorkTree(a: std.mem.Allocator, cmd: []const u8, folder: []const u8) !void {
+    const real = std.fs.cwd().realpathAlloc(a, folder) catch fail(try std.fmt.allocPrint(a, "testoor {s}: no such folder: {s}" ++ "\n", .{ cmd, folder }));
+    var up: ?[]const u8 = real;
+    while (up) |d| : (up = std.fs.path.dirname(d)) {
+        const g = try std.fs.path.join(a, &.{ d, ".git" });
+        if (std.fs.cwd().access(g, .{})) |_| {
+            fail(try std.fmt.allocPrint(a, "testoor {s}: {s} is in a git work tree ({s}); use a copy -- the files are rewritten where they stand" ++ "\n", .{ cmd, folder, d }));
+        } else |_| {}
+    }
+}
+
+/// `testoor mutants`: the plan of a mutation (testoor_mutant.zig, TESTOOR_PROTOCOL_3.md 6.11) -- the functions to mutate, from
+/// the graph and the walk's logbook, and the returns of each that a call can wrap -- and, with `--into`, those calls written
+/// into a COPY with the mutants' file at its root. The sources are read under `--root`, where the graph's paths start.
+fn mutantsCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    const log_file = args[2];
+    var graph_file: []const u8 = "";
+    var root: []const u8 = ".";
+    var into: []const u8 = "";
+    var out: []const u8 = "";
+    var rule = M.Rule{};
+    var i: usize = 3;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        if (eq(args[i], "--graph")) {
+            graph_file = args[i + 1];
+        } else if (eq(args[i], "--root")) {
+            root = args[i + 1];
+        } else if (eq(args[i], "--into")) {
+            into = args[i + 1];
+        } else if (eq(args[i], "--out")) {
+            out = args[i + 1];
+        } else if (eq(args[i], "--top")) {
+            rule.top = parseCount(a, "--top", args[i + 1]);
+        } else if (eq(args[i], "--max-tours")) {
+            rule.max_tours = parseCount(a, "--max-tours", args[i + 1]);
+        } else if (eq(args[i], "--sites")) {
+            rule.sites = parseCount(a, "--sites", args[i + 1]);
+        } else usage();
+        i += 1;
+    }
+    if (graph_file.len == 0) usage();
+    const log_text = std.fs.cwd().readFileAlloc(a, log_file, 1 << 30) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor mutants: cannot read {s}: {s}" ++ "\n", .{ log_file, @errorName(e) }));
+    const graph_text = std.fs.cwd().readFileAlloc(a, graph_file, 1 << 30) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor mutants: cannot read {s}: {s}" ++ "\n", .{ graph_file, @errorName(e) }));
+    const log = J.parse(a, log_text) catch fail(try std.fmt.allocPrint(a, "testoor mutants: {s} is not JSON" ++ "\n", .{log_file}));
+    const g = G.fromValue(a, J.parse(a, graph_text) catch fail(try std.fmt.allocPrint(a, "testoor mutants: {s} is not JSON" ++ "\n", .{graph_file}))) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor mutants: {s} is not a graph record ({s})" ++ "\n", .{ graph_file, @errorName(e) }));
+    const FromRoot = struct {
+        fn read(ctx: *const anyopaque, al: std.mem.Allocator, file: []const u8) ?[]const u8 {
+            const dir: *const []const u8 = @ptrCast(@alignCast(ctx));
+            const path = std.fs.path.join(al, &.{ dir.*, file }) catch return null;
+            return std.fs.cwd().readFileAlloc(al, path, 256 * 1024 * 1024) catch null;
+        }
+    };
+    const p = try M.plan(a, g, log, log_file, rule, .{ .ctx = @ptrCast(&root), .read = FromRoot.read });
+
+    // the copy: each file's returns wrapped, the mutants' file at its root
+    if (into.len > 0) {
+        try refuseWorkTree(a, "mutants", into);
+        const sf = try std.fs.path.join(a, &.{ into, M.support_file });
+        if (std.fs.cwd().access(sf, .{})) |_| {
+            fail(try std.fmt.allocPrint(a, "testoor mutants: {s} holds mutants already ({s}); write into a fresh copy" ++ "\n", .{ into, sf }));
+        } else |_| {}
+        for (try M.copies(a, p)) |c| {
+            const path = try std.fs.path.join(a, &.{ into, c.file });
+            std.fs.cwd().writeFile(.{ .sub_path = path, .data = c.text }) catch |e|
+                fail(try std.fmt.allocPrint(a, "testoor mutants: cannot write {s}: {s}" ++ "\n", .{ path, @errorName(e) }));
+        }
+        std.fs.cwd().writeFile(.{ .sub_path = sf, .data = try M.supportSource(a, M.planCrlf(p)) }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor mutants: cannot write {s}: {s}" ++ "\n", .{ sf, @errorName(e) }));
+    }
+
+    const text = try M.planJson(a, p);
+    if (out.len > 0) {
+        std.fs.cwd().writeFile(.{ .sub_path = out, .data = text }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor mutants: cannot write {s}: {s}" ++ "\n", .{ out, @errorName(e) }));
+    } else {
+        say(text);
+    }
+    var line = try std.fmt.allocPrint(a, "testoor mutants: {d} function(s) the tours ran under at most {d} tour(s) each; {d} mutant(s) in {d} function(s), the first {d} looked at and {d} left for a name taken before them -- {d} with no return a call can wrap, {d} return(s) passed", .{ p.candidates, rule.max_tours, p.mutants.len, p.targets.len, p.looked, p.same_name, p.no_return, p.passed.len });
+    if (p.unread > 0) line = try std.fmt.allocPrint(a, "{s}; {d} source(s) under {s} could not be read", .{ line, p.unread, root });
+    if (into.len > 0) line = try std.fmt.allocPrint(a, "{s}; written into {s}", .{ line, into });
+    std.fs.File.stderr().writeAll(try std.fmt.allocPrint(a, "{s}" ++ "\n", .{line})) catch {};
+}
+
+fn sayErr(s: []const u8) void {
+    std.fs.File.stderr().writeAll(s) catch {};
+}
+
+/// a tour's place in the order its mutants are walked in: its wall time in the logbook, then its name
+const Order = struct { ms: f64, file: []const u8 };
+
+/// `testoor mutate`: the mutants of a plan walked (testoor_mutant.zig, TESTOOR_PROTOCOL_3.md 6.11), from the folder the plan's
+/// tours are named from, inside the copy `mutants --into` wrote. Each tour is walked first with no mutant on: one whose
+/// verdict is not the logbook's is unsteady and judges nothing. Then each mutant, by the steady tours that ran its function,
+/// fastest in the logbook first, until one's verdict changes; each walk is held to three times its baseline and half a minute. The record goes to `--out` or the standard output, and a line for each mutant
+/// to the standard error as it is judged.
+fn mutateCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    const plan_file = args[2];
+    var haro: []const u8 = std.process.getEnvVarOwned(a, "HARO_EXE") catch "haro";
+    var out: []const u8 = "";
+    var timeout: f64 = 600_000;
+    var start: f64 = 1_200_000;
+    var i: usize = 3;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        if (eq(args[i], "--haro")) {
+            haro = args[i + 1];
+        } else if (eq(args[i], "--out")) {
+            out = args[i + 1];
+        } else if (eq(args[i], "--timeout")) {
+            timeout = @floatFromInt(parseCount(a, "--timeout", args[i + 1]));
+        } else if (eq(args[i], "--start")) {
+            start = @floatFromInt(parseCount(a, "--start", args[i + 1]));
+        } else usage();
+        i += 1;
+    }
+    const plan_text = std.fs.cwd().readFileAlloc(a, plan_file, 1 << 30) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor mutate: cannot read {s}: {s}" ++ "\n", .{ plan_file, @errorName(e) }));
+    const plan = J.parse(a, plan_text) catch fail(try std.fmt.allocPrint(a, "testoor mutate: {s} is not JSON" ++ "\n", .{plan_file}));
+    const seed: f64 = if (plan.get("seed")) |x| x.num_() else 0;
+    const none: []const J.Value = &.{};
+    const tours = if (plan.get("tours")) |x| x.items() else none;
+    const mutants = if (plan.get("mutants")) |x| x.items() else none;
+
+    // the baseline: each tour once with no mutant on
+    var bases: std.ArrayList(M.BaseRow) = .empty;
+    var specs: std.ArrayList(R.TourSpec) = .empty;
+    // the order a mutant's tours are walked in is the plan's, from the logbook's wall times, never this run's clock:
+    // ordered by the baseline, 10 of 39 kills on stzlib named another first tour from one run to the next (2026-11-29)
+    var order: std.ArrayList(Order) = .empty;
+    const off = [_]W.Env{.{ .key = M.on_var, .value = "0" }};
+    var t0 = std.time.milliTimestamp();
+    for (tours, 0..) |t, k| {
+        const file = if (t.get("file")) |x| x.str_() else "";
+        const was = if (t.get("verdict")) |x| x.str_() else "";
+        var spec = try R.haroTour(a, std.fs.path.dirname(file) orelse ".", std.fs.path.basename(file), haro);
+        spec.env = &off;
+        const w = try R.walkOnceSaid(a, spec, seed, timeout, start, null);
+        const now = try R.signature(a, w.tour);
+        const steady = spec.readable and eq(now, was);
+        try bases.append(a, .{ .file = file, .steady = steady, .was = was, .now = now, .wall_ms = w.tour.run.wall_ms });
+        try specs.append(a, spec);
+        try order.append(a, .{ .ms = if (t.get("wall_ms")) |x| x.num_() else 0, .file = file });
+        sayErr(try std.fmt.allocPrint(a, "testoor mutate: baseline {d}/{d} {s}: {s} ({d} s)" ++ "\n", .{ k + 1, tours.len, file, if (steady) "steady" else "UNSTEADY", @divTrunc(std.time.milliTimestamp() - t0, 1000) }));
+        t0 = std.time.milliTimestamp();
+    }
+
+    var judged: std.ArrayList(M.Judged) = .empty;
+    const log_dir = std.process.getEnvVarOwned(a, "TEMP") catch std.process.getEnvVarOwned(a, "TMPDIR") catch try a.dupe(u8, "/tmp");
+    for (mutants, 0..) |m, mi| {
+        const k: i64 = if (m.get("k")) |x| x.int_() else 0;
+        const ks = try std.fmt.allocPrint(a, "{d}", .{k});
+        // the steady tours that ran its function, fastest in the logbook first, then by name
+        var mine: std.ArrayList(usize) = .empty;
+        if (m.get("tours")) |tv| for (tv.items()) |f| {
+            for (bases.items, 0..) |bs, j| {
+                if (eq(bs.file, f.str_()) and bs.steady) try mine.append(a, j);
+            }
+        };
+        std.mem.sort(usize, mine.items, order.items, struct {
+            fn lt(os: []const Order, x: usize, y: usize) bool {
+                if (os[x].ms != os[y].ms) return os[x].ms < os[y].ms;
+                return std.mem.lessThan(u8, os[x].file, os[y].file);
+            }
+        }.lt);
+        var walks: std.ArrayList(M.Walk) = .empty;
+        const m0 = std.time.milliTimestamp();
+        for (mine.items) |j| {
+            const bs = bases.items[j];
+            const log_path = try std.fmt.allocPrint(a, "{s}/testoor-mutant-{x}-{d}.txt", .{ log_dir, std.crypto.random.int(u64), k });
+            const env = [_]W.Env{ .{ .key = M.on_var, .value = ks }, .{ .key = M.log_var, .value = log_path } };
+            var spec = specs.items[j];
+            spec.env = &env;
+            // a mutant that makes a tour loop is held to three times the tour's own walk, and half a minute, from its start
+            // as well as from its first output: StzLeft's mutant on stzlib ran one tour 144 s before it printed, against a
+            // walk of 0.9 s, when only the deadline after the first output was held (2026-11-29)
+            const deadline = @min(timeout, 3 * bs.wall_ms + 30_000);
+            const w = try R.walkOnceSaid(a, spec, seed, deadline, @min(start, deadline), null);
+            const log_text = std.fs.cwd().readFileAlloc(a, log_path, 1 << 20) catch "";
+            std.fs.cwd().deleteFile(log_path) catch {};
+            var own = std.ascii.indexOfIgnoreCase(w.stderr, "in function " ++ M.call_name) != null;
+            for (w.lines) |ln| {
+                if (std.ascii.indexOfIgnoreCase(ln.text, "in function " ++ M.call_name) != null) own = true;
+            }
+            const now = try R.signature(a, w.tour);
+            try walks.append(a, .{ .tour = bs.file, .was = bs.now, .now = now, .log = log_text, .own_error = own });
+            if (own or !eq(bs.now, now)) break;
+        }
+        const v = try M.judge(a, @intCast(k), mine.items.len, walks.items);
+        const target = if (m.get("target")) |x| x.str_() else "";
+        const line: i64 = if (m.get("line")) |x| x.int_() else 0;
+        try judged.append(a, .{ .k = k, .target = target, .file = if (m.get("file")) |x| x.str_() else "", .line = line, .text = if (m.get("text")) |x| x.str_() else "", .walked = walks.items.len, .v = v });
+        sayErr(try std.fmt.allocPrint(a, "testoor mutate: mutant {d}/{d} {s} line {d}: {s}{s}{s} ({d} walk(s), {d} s)" ++ "\n", .{ mi + 1, mutants.len, target, line, v.state.name(), if (v.by.len > 0) " by " else "", v.by, walks.items.len, @divTrunc(std.time.milliTimestamp() - m0, 1000) }));
+    }
+
+    const record = try M.recordJson(a, if (plan.get("subject")) |x| x.str_() else "", plan_file, bases.items, judged.items);
+    if (out.len > 0) {
+        std.fs.cwd().writeFile(.{ .sub_path = out, .data = record }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor mutate: cannot write {s}: {s}" ++ "\n", .{ out, @errorName(e) }));
+    } else {
+        say(record);
+    }
+    var steady_n: usize = 0;
+    for (bases.items) |bs| {
+        if (bs.steady) steady_n += 1;
+    }
+    const n = M.countsOf(judged.items);
+    sayErr(try std.fmt.allocPrint(a, "testoor mutate: {d} mutant(s): {d} killed, {d} survived, {d} inert, {d} unreached, {d} unjudged; {d} of {d} tour(s) steady" ++ "\n", .{ judged.items.len, n[0], n[1], n[2], n[3], n[4], steady_n, bases.items.len }));
+}
+
 pub fn main() !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
@@ -698,6 +927,8 @@ pub fn main() !void {
     if (args.len >= 3 and eq(args[1], "graph")) return graph(a, args);
     if (args.len >= 3 and eq(args[1], "impact")) return impact(a, args);
     if (args.len >= 3 and eq(args[1], "probe")) return probe(a, args);
+    if (args.len >= 3 and eq(args[1], "mutants")) return mutantsCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "mutate")) return mutateCmd(a, args);
     if (args.len >= 3 and eq(args[1], "recall")) return recallCmd(a, args);
     if (args.len >= 3 and eq(args[1], "report")) return report(a, args);
     if (args.len < 3 or (!eq(args[1], "run") and !eq(args[1], "walk"))) usage();

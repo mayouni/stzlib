@@ -126,6 +126,12 @@ CONCLUSIONS line. A rung does not open until the one it depends on has recorded 
   the court raises a finding for a verdict still unperceived past a date.
 - **TR7 mutation.** Targets come from the graph (weakly walked nodes with many callers); a surviving mutant
   is a court finding.
+  **DONE 2026-11-29** as `testoor mutants` and `testoor mutate` (`TESTOOR_PROTOCOL_3.md` 6.11, `testoor_mutant.zig`,
+  golden `haro/mutate/M1_five_returns`): a chosen return answers another value of its kind when its number is on, every
+  mutant of a plan stands in one copy, and one compile serves them all. On the library: 49 mutants in the 40 most-called
+  of 1,638 weakly walked functions, 30 of 30 tours steady, 39 killed, 2 survived, 1 inert, 7 unreached, in a 41 to 50 s
+  compile and 78 to 82 s of walks. The survivors, `StzRight` (151 callers, one tour) and `stzStringText.Chars` (34, one
+  tour), are the record's two findings.
 - **TR8 inherited tours.** `stz guard --inherited` walks the library's conformance tours against a
   platform's own bindings.
 

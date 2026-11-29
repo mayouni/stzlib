@@ -1,0 +1,54 @@
+# Written by testoor mutants (TESTOOR_PROTOCOL_3.md section 6.11): each mutant is a return of this codebase whose value
+# is wrapped in TestoorMutant with its number. The value is answered unchanged unless the variable TESTOOR_MUTANT names
+# that number; then another value of the same kind is answered, and the first such call in the process appends one line
+# `[testoor mutant K changed KIND]` (or `inert`, for a kind it does not change) to the file TESTOOR_MUTANT_LOG names.
+
+func TestoorMutant(tK, xP)
+	if not IsGlobal("$tTestoorMutantOn")
+		$tTestoorMutantOn = SysGet("TESTOOR_MUTANT")
+		$tTestoorMutantLog = SysGet("TESTOOR_MUTANT_LOG")
+		$bTestoorMutantSaid = false
+	end
+	if tK != $tTestoorMutantOn
+		return xP
+	end
+	tKind = Type(xP)
+	tHow = "changed"
+	xR = xP
+	if tKind = "BOOLEAN"
+		xR = not xP
+	elseif tKind = "NUMBER" or tKind = "DECIMAL"
+		try
+			xR = 1 - xP
+		catch
+			try
+				xR = 1.0f - xP
+			catch
+				tHow = "inert"
+			end
+		end
+	elseif tKind = "STRING"
+		if xP = ""
+			xR = "~"
+		else
+			xR = ""
+		end
+	elseif tKind = "LIST"
+		if Len(xP) = 0
+			xR = [0]
+		else
+			xR = []
+		end
+	else
+		tHow = "inert"
+	end
+	if not $bTestoorMutantSaid
+		$bTestoorMutantSaid = true
+		if $tTestoorMutantLog != ""
+			hTestoorMutant = FOpen($tTestoorMutantLog, "a")
+			FWrite(hTestoorMutant, "[testoor mutant " + tK + " " + tHow + " " + tKind + "]" + Char(10))
+			FClose(hTestoorMutant)
+		end
+	end
+	return xR
+end

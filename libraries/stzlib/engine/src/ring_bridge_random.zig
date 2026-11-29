@@ -73,6 +73,62 @@ fn ring_NExp(p: *anyopaque) callconv(.c) void {
     retDoubles(p, buf[0..got]);
 }
 
+fn retInts(p: *anyopaque, vals: []const i64) void {
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    for (vals) |v| R.ring_list_adddouble(out, @floatFromInt(v));
+    R.ring_vm_api_retlist(p, out);
+}
+
+/// (lambda) -> one Poisson draw, or -1 when lambda has none
+fn ring_Poisson(p: *anyopaque) callconv(.c) void {
+    rn(p, @floatFromInt(random.stz_random_poisson(g(p, 1))));
+}
+
+/// (trials, p) -> one binomial draw, or -1 when the arguments have none
+fn ring_Binomial(p: *anyopaque) callconv(.c) void {
+    rn(p, @floatFromInt(random.stz_random_binomial(trialsOf(g(p, 1)), g(p, 2))));
+}
+
+/// a trial count as an integer; anything with no integer meaning becomes -1, which the engine answers -1
+fn trialsOf(t: f64) i64 {
+    if (t >= 0 and t <= 9007199254740992.0) return @intFromFloat(t);
+    return -1;
+}
+
+/// (n, lambda) -> a native list of n Poisson draws in the order n scalar calls give; [] for no draw
+fn ring_NPoisson(p: *anyopaque) callconv(.c) void {
+    const std = @import("std");
+    const n: usize = @intFromFloat(g(p, 1));
+    if (n == 0 or n > 10_000_000) {
+        retInts(p, &[_]i64{});
+        return;
+    }
+    const buf = std.heap.c_allocator.alloc(i64, n) catch {
+        retInts(p, &[_]i64{});
+        return;
+    };
+    defer std.heap.c_allocator.free(buf);
+    const got = random.stz_random_n_poisson(n, g(p, 2), buf.ptr);
+    retInts(p, buf[0..got]);
+}
+
+/// (n, trials, p) -> a native list of n binomial draws in the order n scalar calls give; [] for no draw
+fn ring_NBinomial(p: *anyopaque) callconv(.c) void {
+    const std = @import("std");
+    const n: usize = @intFromFloat(g(p, 1));
+    if (n == 0 or n > 10_000_000) {
+        retInts(p, &[_]i64{});
+        return;
+    }
+    const buf = std.heap.c_allocator.alloc(i64, n) catch {
+        retInts(p, &[_]i64{});
+        return;
+    };
+    defer std.heap.c_allocator.free(buf);
+    const got = random.stz_random_n_binomial(n, trialsOf(g(p, 2)), g(p, 3), buf.ptr);
+    retInts(p, buf[0..got]);
+}
+
 fn ring_NInRange(p: *anyopaque) callconv(.c) void {
     const n: usize = @intFromFloat(g(p, 1));
     const min: i64 = @intFromFloat(g(p, 2));
@@ -186,6 +242,10 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginerandomexp", .func = &ring_Exp },
     .{ .name = "stzenginerandomngauss", .func = &ring_NGauss },
     .{ .name = "stzenginerandomnexp", .func = &ring_NExp },
+    .{ .name = "stzenginerandompoisson", .func = &ring_Poisson },
+    .{ .name = "stzenginerandombinomial", .func = &ring_Binomial },
+    .{ .name = "stzenginerandomnpoisson", .func = &ring_NPoisson },
+    .{ .name = "stzenginerandomnbinomial", .func = &ring_NBinomial },
     .{ .name = "stzenginerandomninrange", .func = &ring_NInRange },
     .{ .name = "stzenginerandomnuniqueinrange", .func = &ring_NUniqueInRange },
 };

@@ -175,13 +175,7 @@ fn isBlank(line: []const u8) bool {
 /// first call takes; the calls are numbered in the order of `defs`. `starts` are the lines a definition or a class begins
 /// on: a body found to begin on one has no line of its own to take the call. No line moves.
 pub fn instrument(a: Allocator, source: []const u8, defs: []const Def, starts: []const i64, first: usize, probe_path: []const u8, place: Place) !Probed {
-    const crlf = std.mem.indexOf(u8, source, "\r\n") != null;
-    var lines: std.ArrayList([]const u8) = .empty;
-    var it = std.mem.splitScalar(u8, source, '\n');
-    while (it.next()) |l| try lines.append(a, l);
-    // a source ending with a line end splits into a last empty piece, which is no line
-    const ends_nl = source.len > 0 and source[source.len - 1] == '\n';
-    if (ends_nl) _ = lines.pop();
+    const lines = try cut(a, source);
     const n: i64 = @intCast(lines.items.len);
 
     var ids: std.ArrayList([]const u8) = .empty;
@@ -279,26 +273,41 @@ pub fn instrument(a: Allocator, source: []const u8, defs: []const Def, starts: [
         lines.items[r] = try std.mem.concat(a, u8, &.{ l[0..w], call, " ", l[w..] });
         try ids.append(a, d.id);
     }
+    return .{ .text = try joinWithLoad(a, lines, probe_path, place), .ids = ids.items, .skipped = skipped.items };
+}
 
-    // the older syntax: the load at the start of the first line, after a byte-order mark; no line moves
-    if (place == .first_line and lines.items.len > 0) {
-        const l0 = lines.items[0];
-        const bom: usize = if (std.mem.startsWith(u8, l0, "\xEF\xBB\xBF")) 3 else 0;
-        var ld = T.Buf.init(a);
-        try ld.s(l0[0..bom]);
-        try ld.s("load ");
-        try ld.js(probe_path);
-        try ld.c(' ');
-        try ld.s(l0[bom..]);
-        lines.items[0] = try ld.done();
-    }
+/// A source cut into its lines, each keeping its `\r`. A source ending with a line end splits into a last empty piece,
+/// which is no line.
+pub const Lines = struct { items: [][]const u8, ends_nl: bool, crlf: bool };
 
-    const eol: []const u8 = if (crlf) "\r\n" else "\n";
+pub fn cut(a: Allocator, source: []const u8) !Lines {
+    var lines: std.ArrayList([]const u8) = .empty;
+    var it = std.mem.splitScalar(u8, source, '\n');
+    while (it.next()) |l| try lines.append(a, l);
+    const ends_nl = source.len > 0 and source[source.len - 1] == '\n';
+    if (ends_nl) _ = lines.pop();
+    return .{ .items = lines.items, .ends_nl = ends_nl, .crlf = std.mem.indexOf(u8, source, "\r\n") != null };
+}
+
+/// The lines joined again as they were cut, with `load "<load_path>"` where `place` says: at the start of the first line
+/// after a byte-order mark (the older syntax), or on a new last line (a .haro file). No line moves. Shared by the probe and
+/// the mutants (testoor_mutant.zig), so both load their file where haro.exe was measured to read it.
+pub fn joinWithLoad(a: Allocator, ls: Lines, load_path: []const u8, place: Place) ![]u8 {
+    const eol: []const u8 = if (ls.crlf) "\r\n" else "\n";
     var b = T.Buf.init(a);
-    for (lines.items, 0..) |l, i| {
-        try b.s(l);
+    for (ls.items, 0..) |l, i| {
+        if (i == 0 and place == .first_line) {
+            const bom: usize = if (std.mem.startsWith(u8, l, "\xEF\xBB\xBF")) 3 else 0;
+            try b.s(l[0..bom]);
+            try b.s("load ");
+            try b.js(load_path);
+            try b.c(' ');
+            try b.s(l[bom..]);
+        } else {
+            try b.s(l);
+        }
         // a piece split at `\n` keeps its `\r`; the last line of a source without a line end gets one
-        if (i + 1 < lines.items.len or ends_nl) {
+        if (i + 1 < ls.items.len or ls.ends_nl) {
             try b.c('\n');
         } else {
             try b.s(eol);
@@ -306,10 +315,10 @@ pub fn instrument(a: Allocator, source: []const u8, defs: []const Def, starts: [
     }
     if (place == .last_line) {
         try b.s("load ");
-        try b.js(probe_path);
+        try b.js(load_path);
         try b.s(eol);
     }
-    return .{ .text = try b.done(), .ids = ids.items, .skipped = skipped.items };
+    return b.done();
 }
 
 /// The probe file: TestoorProbeHit, set up on its first call with the ids by number
