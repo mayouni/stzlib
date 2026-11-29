@@ -5,7 +5,8 @@ load "../_narrated.haro"
 #
 # The method was a stub that answered FALSE for every text ("waits for the locale data"). The engine's Unicode
 # data already carries the general category of every character, and the currency signs are exactly the category
-# Symbol_Currency (Sc), the one stzChar.UnicodeCategory reports. So it now answers TRUE for a text of ONE
+# Symbol_Currency (Sc), the one stzChar.UnicodeCategory reports, named in lower case as its documentation gives
+# every category (symbol_currency; e9c4f2de7 made the .haro data agree with it). So it now answers TRUE for a text of ONE
 # character of that category and FALSE for anything else: an empty text, a letter, a digit, another symbol, and a
 # text of two or more characters (letters such as USD are an ISO code, which is IsCurrencyName's business).
 #
@@ -52,15 +53,15 @@ Scenario("3. it agrees with the Unicode category the engine reports")
 	nChars = Len(vChars)
 	nDisagree = 0
 	for i = 1 to nChars
-		bCat = ((new stzChar(vChars[i])).UnicodeCategory() = "Symbol_Currency")
+		bCat = ((new stzChar(vChars[i])).UnicodeCategory() = "symbol_currency")
 		bIs = (CsIs(vChars[i]) = 1)
 		if bCat != bIs
 			nDisagree++
 		end
 	end
-	Then("stzChar.UnicodeCategory = Symbol_Currency exactly when the method says TRUE", nDisagree, 0)
-	Then("the euro's category is Symbol_Currency", (new stzChar("€")).UnicodeCategory(), "Symbol_Currency")
-	Then("the plus sign's is not", (new stzChar("+")).UnicodeCategory() != "Symbol_Currency", true)
+	Then("stzChar.UnicodeCategory is symbol_currency exactly when the method says TRUE", nDisagree, 0)
+	Then("the euro's category is symbol_currency", (new stzChar("€")).UnicodeCategory(), "symbol_currency")
+	Then("the plus sign's is not", (new stzChar("+")).UnicodeCategory() != "symbol_currency", true)
 EndScenario()
 
 Scenario("4. the text is untouched and the answer is 1 or 0")
