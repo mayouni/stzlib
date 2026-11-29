@@ -885,6 +885,46 @@ a `:trusted` one can, and then the same claim refuses `:trusted` too; the timeli
 kept and its logbook; the `vat` excursion refuses both values beyond a bound and the upper bound by evidence, and the `sort`
 excursion names `reversed` as the option whose tours answer otherwise.
 
+### 6.16 The intelligence layer proposes: explain, incidents, map, invariants, bind, draft (roadmap P7)
+
+    testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]
+    testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]
+    testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]
+    testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]
+    testoor bind GRAPH.json "SENTENCE" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl
+    testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]
+
+**Every command here proposes, and none changes a verdict without a run**: none writes a logbook, each record says it
+proposes, and only a walk judges (`engine/src/testoor_explain.zig`, `testoor_propose.zig`, `testoor_excursion.zig`).
+
+- **explain** -- for each tour with a claim diverged or unreached: its red claims, the line that walks it again with its
+  seed, and its suspects: the functions its source names and the walk ran, fewest callers first, each with the first
+  paragraph of its doc comment (the promise) and the last commit to its file (`git log -1` from `--repo`).
+- **incidents** -- `--add` keeps a run's claims as one line of a store, each tour by its path below its run's root; read
+  back, each tour's runs, red runs, last red run, claims whose state changed between runs (unsteady) and stops red in two
+  runs or more (fragile), in the order of risk (twice the red runs, plus the unsteady claims): the order to walk first.
+- **map** -- the graph's files as cells of an SVG, coloured by the worst state of the tours that ran their functions and
+  shaded by the share of them run; each cell's title names the file and its figures. A picture is for a person: it is an
+  artefact to perceive, not a verdict.
+- **invariants** -- a rule declared on a kind of method, a name's prefix at a word's boundary with no parameter (a name
+  ending in `Q` answers an object by the library's convention and is left out), claimed of each method it reaches on each
+  input of its class's domain (the domains of 6.12, with single characters for `stzStringChar` and `stzChar`), as a tour.
+- **bind** -- the nodes whose names share the words of a promise written in words, the most shared first: a lexical
+  proposal. `--confirm ID --by NAME --store FILE` records a person's binding; no binding is recorded without a name.
+- **draft** -- six lines for a node: the load, a stop, the promise of its doc comment, a call, the answer printed, and the
+  line where a person writes the claim. Read by the reader and walked once, it is `unjudged`: it holds no claim until a
+  person writes one, and it goes where `--out` says, never into a suite.
+
+**Measured 2026-11-29** on stzlib, haro.exe v0.78, the graph of 6.10: today's string tours walked in the probed copy of the
+library at 2de2bf0e4 are red in 6 tours, 137 claims; `explain` names 33 suspects, and for the currency tour its first is
+`stzString.IsCurrencySymbol`, one caller, whose promise there reads "Answers FALSE today: the currency symbol check is a
+stub", and whose last change is the commit that answered it. Six runs of the session kept as incidents give 62 tours, 20
+red in some run, and 12 fragile stops -- the 12 triples of 6.12 red in both of its walks. The map of the 47 tours' walk
+draws 635 files, 105 of them run by some tour. Two invariants (`base/test/excursions/invariants.json`: a predicate answers
+yes or no; a count answers a whole number) reach 4,665 methods and walk 849: 6,039 claims kept and 138 diverged in 10 s, 12
+methods breaking one and 23 raising, listed in `base/test/excursions/FINDINGS.md`. `bind` proposes 5 of 49,005 nodes for a
+sentence in 274 ms, `stzString.IsCurrencySymbol` among them, and `draft` writes its six lines, walked once as `unjudged`.
+
 ## 7. Conformance
 
 Written by hand from section 2 before the code, and reproduced by the core on its first run (`zig build test-testoor`).

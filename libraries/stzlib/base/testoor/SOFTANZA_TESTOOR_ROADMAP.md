@@ -173,6 +173,12 @@ CONCLUSIONS line. A rung does not open until the one it depends on has recorded 
 - **Constraint-derived claims**: an invariant declared on a kind of node produces claims across all of them.
 - **The coverage map**: the graph drawn with routes coloured by the five states.
 - *Guard for every item:* nothing in this phase can change a verdict without a run.
+- **DONE 2026-11-29, all six** (`TESTOOR_PROTOCOL_3.md` 6.16): `testoor explain` (a red stop's replay line and suspects with
+  their promise and last change), `testoor incidents` (a store of runs, read back as unsteady claims, fragile stops and
+  the order of risk), `testoor map` (the files as an SVG by state), `testoor invariants` (a rule on a kind of method,
+  claimed of all of them), `testoor bind` (nodes proposed for a promise in words, a binding recorded only with a name)
+  and `testoor draft` (six lines a person finishes). None writes a logbook. A tour-drafting agent that writes the
+  claim itself is a model's work, for the agent desks; the draft is what such an agent would fill.
 
 ### P8 -- Faces.
 - **Haro, in the core: DONE 2026-11-13 as P3.6** (`TESTOOR_PROTOCOL_3.md` section 6). `testoor walk FOLDER` finds the

@@ -15,6 +15,12 @@
 //!   testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]
 //!   testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]
 //!   testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]
+//!   testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]
+//!   testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]
+//!   testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]
+//!   testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]
+//!   testoor bind GRAPH.json "SENTENCE" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl
+//!   testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]
 //!   testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]
 //!   testoor version
 //!
@@ -101,6 +107,8 @@ const M = @import("testoor_mutant.zig");
 const X = @import("testoor_excursion.zig");
 const Pc = @import("testoor_perception.zig");
 const In = @import("testoor_inherit.zig");
+const Xp = @import("testoor_explain.zig");
+const Pp = @import("testoor_propose.zig");
 
 const version_line = "testoor 3.5 (protocol 2; the Zig core)";
 
@@ -118,7 +126,7 @@ fn say(s: []const u8) void {
 }
 
 fn usage() noreturn {
-    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor version\n");
+    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]\n       testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]\n       testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]\n       testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor bind GRAPH.json \"SENTENCE\" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl\n       testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]\n       testoor version\n");
     std.process.exit(2);
 }
 
@@ -1063,6 +1071,323 @@ fn inheritedCmd(a: std.mem.Allocator, args: []const []const u8) !void {
     sayErr(try std.fmt.allocPrint(a, "testoor inherited: {d} held, {d} broken, {d} gained, {d} same, {d} moved, {d} missing; {d} tour(s) missing, {d} ending(s) changed" ++ "\n", .{ n[0], n[1], n[2], n[3], n[4], n[5], c.tours_missing.len, c.endings.len }));
 }
 
+fn readJsonFile(a: std.mem.Allocator, cmd: []const u8, file: []const u8) !J.Value {
+    const text = std.fs.cwd().readFileAlloc(a, file, 1 << 30) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor {s}: cannot read {s}: {s}" ++ "\n", .{ cmd, file, @errorName(e) }));
+    return J.parse(a, text) catch fail(try std.fmt.allocPrint(a, "testoor {s}: {s} is not JSON" ++ "\n", .{ cmd, file }));
+}
+
+fn readGraphFile(a: std.mem.Allocator, cmd: []const u8, file: []const u8) !G.Graph {
+    return G.fromValue(a, try readJsonFile(a, cmd, file)) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor {s}: {s} is not a graph record ({s})" ++ "\n", .{ cmd, file, @errorName(e) }));
+}
+
+fn writeOrSay(a: std.mem.Allocator, cmd: []const u8, out: []const u8, text: []const u8) !void {
+    if (out.len > 0) {
+        std.fs.cwd().writeFile(.{ .sub_path = out, .data = text }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor {s}: cannot write {s}: {s}" ++ "\n", .{ cmd, out, @errorName(e) }));
+    } else {
+        say(text);
+    }
+}
+
+const ExplainCtx = struct { root: []const u8, repo: []const u8 };
+
+/// `testoor explain`: each red tour of a logbook, with the line that walks it again and what it points at -- a proposal,
+/// never a verdict (testoor_explain.zig, TESTOOR_PROTOCOL_3.md 6.16)
+fn explainCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    const log_file = args[2];
+    var graph_file: []const u8 = "";
+    var out: []const u8 = "";
+    var ctx = ExplainCtx{ .root = ".", .repo = "" };
+    var top: usize = 8;
+    var i: usize = 3;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        if (eq(args[i], "--graph")) {
+            graph_file = args[i + 1];
+        } else if (eq(args[i], "--root")) {
+            ctx.root = args[i + 1];
+        } else if (eq(args[i], "--repo")) {
+            ctx.repo = args[i + 1];
+        } else if (eq(args[i], "--out")) {
+            out = args[i + 1];
+        } else if (eq(args[i], "--top")) {
+            top = parseCount(a, "--top", args[i + 1]);
+        } else usage();
+        i += 1;
+    }
+    if (graph_file.len == 0) usage();
+    const log = try readJsonFile(a, "explain", log_file);
+    const g = try readGraphFile(a, "explain", graph_file);
+    const L2 = struct {
+        fn source(c: *const anyopaque, al: std.mem.Allocator, file: []const u8) ?[]const u8 {
+            const x: *const ExplainCtx = @ptrCast(@alignCast(c));
+            // a tour's path is read as it is; a graph's file under the root
+            if (std.fs.cwd().readFileAlloc(al, file, 64 * 1024 * 1024)) |t| return t else |_| {}
+            const p = std.fs.path.join(al, &.{ x.root, file }) catch return null;
+            return std.fs.cwd().readFileAlloc(al, p, 64 * 1024 * 1024) catch null;
+        }
+        fn history(c: *const anyopaque, al: std.mem.Allocator, file: []const u8) ?[]const u8 {
+            const x: *const ExplainCtx = @ptrCast(@alignCast(c));
+            // the graph's path, as git reads it from the folder --repo names (the library's own, for a copy of it)
+            if (x.repo.len == 0) return null;
+            const argv = [_][]const u8{ "git", "-C", x.repo, "log", "-1", "--format=%h %ad %s", "--date=short", "--", file };
+            const r = std.process.Child.run(.{ .allocator = al, .argv = &argv, .max_output_bytes = 1 << 20 }) catch return null;
+            return std.mem.trim(u8, r.stdout, " \r\n");
+        }
+    };
+    const ex = try Xp.explain(a, log, g, .{ .ctx = @ptrCast(&ctx), .source = L2.source, .history = L2.history }, top);
+    try writeOrSay(a, "explain", out, try Xp.explainJson(a, ex, log_file));
+    var reds: usize = 0;
+    var sus: usize = 0;
+    for (ex) |e| {
+        reds += e.red.len;
+        sus += e.suspects.len;
+    }
+    sayErr(try std.fmt.allocPrint(a, "testoor explain: {d} red tour(s), {d} red claim(s), {d} suspect(s) named; proposals only, no verdict changed" ++ "\n", .{ ex.len, reds, sus }));
+}
+
+/// `testoor incidents`: a logbook's run added to a store of incidents (`--add`), or the store read back as each tour's
+/// history in the order of its risk
+fn incidentsCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    const store = args[2];
+    var add: []const u8 = "";
+    var at: []const u8 = "";
+    var out: []const u8 = "";
+    var i: usize = 3;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        if (eq(args[i], "--add")) {
+            add = args[i + 1];
+        } else if (eq(args[i], "--at")) {
+            at = args[i + 1];
+        } else if (eq(args[i], "--out")) {
+            out = args[i + 1];
+        } else usage();
+        i += 1;
+    }
+    if (add.len > 0) {
+        if (at.len == 0) at = try todayUtc(a);
+        const line = try Xp.incidentLine(a, try readJsonFile(a, "incidents", add), add, at);
+        const f = std.fs.cwd().openFile(store, .{ .mode = .read_write }) catch |e| switch (e) {
+            error.FileNotFound => try std.fs.cwd().createFile(store, .{}),
+            else => fail(try std.fmt.allocPrint(a, "testoor incidents: cannot open {s}: {s}" ++ "\n", .{ store, @errorName(e) })),
+        };
+        defer f.close();
+        try f.seekFromEnd(0);
+        try f.writeAll(line);
+        sayErr(try std.fmt.allocPrint(a, "testoor incidents: the run of {s} added to {s}, at {s}" ++ "\n", .{ add, store, at }));
+        return;
+    }
+    const text = std.fs.cwd().readFileAlloc(a, store, 1 << 30) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor incidents: cannot read {s}: {s}" ++ "\n", .{ store, @errorName(e) }));
+    const hs = try Xp.histories(a, text);
+    try writeOrSay(a, "incidents", out, try Xp.historiesJson(a, hs, store));
+    var red: usize = 0;
+    var fragile: usize = 0;
+    for (hs) |h| {
+        if (h.red_runs > 0) red += 1;
+        fragile += h.fragile.len;
+    }
+    sayErr(try std.fmt.allocPrint(a, "testoor incidents: {d} tour(s), {d} red in some run, {d} fragile stop(s); the first to walk: {s}" ++ "\n", .{ hs.len, red, fragile, if (hs.len > 0) hs[0].file else "none" }));
+}
+
+/// `testoor map`: the graph's files as cells of an SVG, coloured by the worst state of the tours that ran them
+fn mapCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    const log_file = args[2];
+    var graph_file: []const u8 = "";
+    var out: []const u8 = "";
+    var title: []const u8 = "";
+    var i: usize = 3;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        if (eq(args[i], "--graph")) {
+            graph_file = args[i + 1];
+        } else if (eq(args[i], "--out")) {
+            out = args[i + 1];
+        } else if (eq(args[i], "--title")) {
+            title = args[i + 1];
+        } else usage();
+        i += 1;
+    }
+    if (graph_file.len == 0) usage();
+    const g = try readGraphFile(a, "map", graph_file);
+    const cs = try Xp.cells(a, try readJsonFile(a, "map", log_file), g);
+    try writeOrSay(a, "map", out, try Xp.mapSvg(a, cs, if (title.len > 0) title else g.subject));
+    var n = [_]usize{ 0, 0, 0, 0, 0, 0 };
+    const names = [_][]const u8{ "kept", "diverged", "unreached", "unjudged", "unperceived", "" };
+    for (cs) |c| {
+        for (names, 0..) |nm, k| {
+            if (std.mem.eql(u8, c.state, nm)) n[k] += 1;
+        }
+    }
+    sayErr(try std.fmt.allocPrint(a, "testoor map: {d} file(s): {d} kept, {d} diverged, {d} unreached, {d} unjudged, {d} unperceived, {d} no tour ran" ++ "\n", .{ cs.len, n[0], n[1], n[2], n[3], n[4], n[5] }));
+}
+
+fn readerFromRoot(root: *const []const u8) M.Reader {
+    const FromRoot = struct {
+        fn read(ctx: *const anyopaque, al: std.mem.Allocator, file: []const u8) ?[]const u8 {
+            const dir: *const []const u8 = @ptrCast(@alignCast(ctx));
+            const path = std.fs.path.join(al, &.{ dir.*, file }) catch return null;
+            return std.fs.cwd().readFileAlloc(al, path, 256 * 1024 * 1024) catch null;
+        }
+    };
+    return .{ .ctx = @ptrCast(root), .read = FromRoot.read };
+}
+
+/// `testoor invariants`: invariants declared on kinds of methods, claimed of each method they reach, as a tour
+fn invariantsCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    const graph_file = args[2];
+    var rules_file: []const u8 = "";
+    var root: []const u8 = ".";
+    var out: []const u8 = "";
+    var tour: []const u8 = "";
+    var only: std.ArrayList([]const u8) = .empty;
+    var loads: std.ArrayList([]const u8) = .empty;
+    var given: std.ArrayList(X.Given) = .empty;
+    var i: usize = 3;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        const v = args[i + 1];
+        if (eq(args[i], "--rules")) {
+            rules_file = v;
+        } else if (eq(args[i], "--root")) {
+            root = v;
+        } else if (eq(args[i], "--out")) {
+            out = v;
+        } else if (eq(args[i], "--tour")) {
+            tour = v;
+        } else if (eq(args[i], "--class")) {
+            try only.append(a, v);
+        } else if (eq(args[i], "--load")) {
+            try loads.append(a, v);
+        } else if (eq(args[i], "--domain")) {
+            const at = std.mem.indexOfScalar(u8, v, '=') orelse fail("testoor invariants: --domain takes CLASS=NAME\n");
+            try given.append(a, .{ .class = v[0..at], .domain = v[at + 1 ..] });
+        } else usage();
+        i += 1;
+    }
+    if (rules_file.len == 0) usage();
+    if (loads.items.len == 0) {
+        try loads.append(a, "../../stzBase.ring");
+        try loads.append(a, "../_narrated.haro");
+    }
+    const rv = try readJsonFile(a, "invariants", rules_file);
+    var rules: std.ArrayList(X.Invariant) = .empty;
+    if (rv.get("rules")) |rs| for (rs.items()) |r| {
+        try rules.append(a, .{ .name = if (r.get("name")) |x| x.str_() else "", .prefix = if (r.get("prefix")) |x| x.str_() else "", .holds = if (r.get("holds")) |x| x.str_() else "true" });
+    };
+    if (rules.items.len == 0) fail(try std.fmt.allocPrint(a, "testoor invariants: {s} declares no rule" ++ "\n", .{rules_file}));
+    const g = try readGraphFile(a, "invariants", graph_file);
+    const sites = try X.invariantSites(a, g, readerFromRoot(&root), rules.items, only.items, given.items);
+    if (tour.len > 0) {
+        std.fs.cwd().writeFile(.{ .sub_path = tour, .data = try X.invariantTour(a, sites, rules.items, loads.items, given.items, g.subject) }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor invariants: cannot write {s}: {s}" ++ "\n", .{ tour, @errorName(e) }));
+    }
+    try writeOrSay(a, "invariants", out, try X.invariantsJson(a, sites, rules.items, graph_file, given.items));
+    var walked: usize = 0;
+    for (sites) |s| {
+        if (s.walked) walked += 1;
+    }
+    sayErr(try std.fmt.allocPrint(a, "testoor invariants: {d} rule(s) reach {d} method(s), {d} walked{s}{s}" ++ "\n", .{ rules.items.len, sites.len, walked, if (tour.len > 0) "; the tour written to " else "", tour }));
+}
+
+/// `testoor bind`: the nodes a promise in words may be about, proposed; `--confirm ID --by NAME --store FILE` records a
+/// person's binding
+fn bindCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    if (args.len < 4) usage();
+    const graph_file = args[2];
+    const sentence = args[3];
+    var top: usize = 8;
+    var confirm: []const u8 = "";
+    var by: []const u8 = "";
+    var store: []const u8 = "";
+    var out: []const u8 = "";
+    var i: usize = 4;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        const v = args[i + 1];
+        if (eq(args[i], "--top")) {
+            top = parseCount(a, "--top", v);
+        } else if (eq(args[i], "--confirm")) {
+            confirm = v;
+        } else if (eq(args[i], "--by")) {
+            by = v;
+        } else if (eq(args[i], "--store")) {
+            store = v;
+        } else if (eq(args[i], "--out")) {
+            out = v;
+        } else usage();
+        i += 1;
+    }
+    const g = try readGraphFile(a, "bind", graph_file);
+    if (confirm.len > 0) {
+        if (std.mem.trim(u8, by, " ").len == 0 or store.len == 0) fail("testoor bind: a binding is a person's: --confirm takes --by NAME and --store FILE\n");
+        if (g.indexOf(confirm) == null) fail(try std.fmt.allocPrint(a, "testoor bind: {s} is no node of {s}" ++ "\n", .{ confirm, graph_file }));
+        const f = std.fs.cwd().openFile(store, .{ .mode = .read_write }) catch |e| switch (e) {
+            error.FileNotFound => try std.fs.cwd().createFile(store, .{}),
+            else => fail(try std.fmt.allocPrint(a, "testoor bind: cannot open {s}: {s}" ++ "\n", .{ store, @errorName(e) })),
+        };
+        defer f.close();
+        try f.seekFromEnd(0);
+        try f.writeAll(try Pp.bindingLine(a, sentence, confirm, by, try todayUtc(a)));
+        sayErr(try std.fmt.allocPrint(a, "testoor bind: \"{s}\" bound to {s} by {s}, in {s}" ++ "\n", .{ sentence, confirm, by, store }));
+        return;
+    }
+    const ps = try Pp.propose(a, g, sentence, top);
+    try writeOrSay(a, "bind", out, try Pp.proposalsJson(a, sentence, ps));
+    sayErr(try std.fmt.allocPrint(a, "testoor bind: {d} node(s) proposed for \"{s}\"{s}{s}; proposals only, a person confirms one" ++ "\n", .{ ps.len, sentence, if (ps.len > 0) ", first " else "", if (ps.len > 0) ps[0].id else "" }));
+}
+
+/// `testoor draft`: six lines for a node no tour walks, the claim left to a person
+fn draftCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    const graph_file = args[2];
+    var node: []const u8 = "";
+    var root: []const u8 = ".";
+    var entry: []const u8 = "../../stzBase.ring";
+    var out: []const u8 = "";
+    var given: std.ArrayList(X.Given) = .empty;
+    var i: usize = 3;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 >= args.len) usage();
+        const v = args[i + 1];
+        if (eq(args[i], "--node")) {
+            node = v;
+        } else if (eq(args[i], "--root")) {
+            root = v;
+        } else if (eq(args[i], "--load")) {
+            entry = v;
+        } else if (eq(args[i], "--out")) {
+            out = v;
+        } else if (eq(args[i], "--domain")) {
+            const at = std.mem.indexOfScalar(u8, v, '=') orelse fail("testoor draft: --domain takes CLASS=NAME\n");
+            try given.append(a, .{ .class = v[0..at], .domain = v[at + 1 ..] });
+        } else usage();
+        i += 1;
+    }
+    if (node.len == 0) usage();
+    const g = try readGraphFile(a, "draft", graph_file);
+    const at = g.indexOf(node) orelse fail(try std.fmt.allocPrint(a, "testoor draft: {s} is no node of {s}" ++ "\n", .{ node, graph_file }));
+    const n = g.nodes[at];
+    const rd = readerFromRoot(&root);
+    const src = rd.read(rd.ctx, a, n.file);
+    var arity: ?i64 = null;
+    if (src) |s| {
+        var k: i64 = 1;
+        var it = std.mem.splitScalar(u8, s, '\n');
+        while (it.next()) |l| : (k += 1) {
+            if (k == n.line) {
+                arity = X.arityOf(l);
+                break;
+            }
+        }
+    }
+    const text = try Pp.draft(a, g, node, src, arity, entry, given.items);
+    try writeOrSay(a, "draft", out, text);
+    sayErr(try std.fmt.allocPrint(a, "testoor draft: six lines for {s} ({s}:{d}){s}{s}; the claim is the person's to write" ++ "\n", .{ node, n.file, n.line, if (out.len > 0) ", written to " else "", out }));
+}
+
 fn sayErr(s: []const u8) void {
     std.fs.File.stderr().writeAll(s) catch {};
 }
@@ -1210,6 +1535,12 @@ pub fn main() !void {
     if (args.len >= 3 and eq(args[1], "perceive")) return perceiveCmd(a, args);
     if (args.len >= 3 and eq(args[1], "inherit")) return inheritCmd(a, args);
     if (args.len >= 3 and eq(args[1], "inherited")) return inheritedCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "explain")) return explainCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "incidents")) return incidentsCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "map")) return mapCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "invariants")) return invariantsCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "bind")) return bindCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "draft")) return draftCmd(a, args);
     if (args.len >= 3 and eq(args[1], "recall")) return recallCmd(a, args);
     if (args.len >= 3 and eq(args[1], "report")) return report(a, args);
     if (args.len < 3 or (!eq(args[1], "run") and !eq(args[1], "walk"))) usage();

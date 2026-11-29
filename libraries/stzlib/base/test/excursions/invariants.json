@@ -1,0 +1,16 @@
+{
+ "testoor": "invariant-rules",
+ "protocol": 3,
+ "rules": [
+  {
+   "name": "a predicate answers yes or no",
+   "prefix": "Is",
+   "holds": "ZstIsBoolean(xA) or (IsNumber(xA) and (xA = 0 or xA = 1))"
+  },
+  {
+   "name": "a count answers a whole number, zero or more",
+   "prefix": "NumberOf",
+   "holds": "IsNumber(xA) and xA >= 0"
+  }
+ ]
+}

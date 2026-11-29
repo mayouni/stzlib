@@ -28,12 +28,16 @@ pub const mutant = @import("testoor_mutant.zig");
 pub const excursion = @import("testoor_excursion.zig");
 pub const perception = @import("testoor_perception.zig");
 pub const inherit = @import("testoor_inherit.zig");
+pub const explain = @import("testoor_explain.zig");
+pub const propose = @import("testoor_propose.zig");
 
 test {
     _ = mutant;
     _ = excursion;
     _ = perception;
     _ = inherit;
+    _ = explain;
+    _ = propose;
     _ = ladder;
     _ = domain;
     _ = property;

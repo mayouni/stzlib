@@ -22,7 +22,7 @@
 //!
 //! THE DOMAINS. Built in, by the class's name: texts in several scripts for `stzString` and its family, lists for
 //! `stzList` and the list tools, lists of lists, of pairs, of numbers and of texts for those classes (`stzStringList`
-//! too), and numbers for `stzNumber`. The lists of lists, of pairs and of numbers hold no empty list: those classes'
+//! too), single characters for `stzStringChar` and `stzChar`, and numbers for `stzNumber`. The lists of lists, of pairs and of numbers hold no empty list: those classes'
 //! constructors refuse one, which is theirs to refuse and no triple's. `--domain CLASS=NAME` gives a class one of them.
 //!
 //! Pure Zig: it links no language runtime. The graph is testoor_graph.zig's, the reader testoor_mutant.zig's.
@@ -47,6 +47,7 @@ pub const domains = [_]Domain{
     .{ .name = "lists of numbers", .samples = &.{ "[1, 2, 3]", "[3, 1, 2]", "[-1, 0, 1]", "[2.5, 1.5]", "[7]", "[5, 5, 1]" } },
     .{ .name = "lists of texts", .samples = &.{ "[]", "[\"b\", \"a\", \"c\"]", "[\"\", \"x\"]", "[\"مرحبا\", \"hello\"]", "[\"a\", \"a\"]" } },
     .{ .name = "numbers", .samples = &.{ "12", "0", "-3", "2.5" } },
+    .{ .name = "chars", .samples = &.{ "\"a\"", "\"Z\"", "\"5\"", "\"é\"", "\"ש\"", "\"😀\"", "\" \"", "\"€\"" } },
 };
 
 pub fn domainNamed(name: []const u8) ?Domain {
@@ -79,6 +80,8 @@ pub fn domainOf(class: []const u8, given: []const Given) ?Domain {
         .{ .prefix = "stzlistsorter", .exact = true, .domain = "lists" },
         .{ .prefix = "stzlistclassifier", .exact = true, .domain = "lists" },
         .{ .prefix = "stznumber", .exact = true, .domain = "numbers" },
+        .{ .prefix = "stzstringchar", .exact = true, .domain = "chars" },
+        .{ .prefix = "stzchar", .exact = true, .domain = "chars" },
         .{ .prefix = "stzstring", .exact = false, .domain = "texts" },
     };
     for (picks) |p| {
@@ -388,6 +391,179 @@ pub fn recordJson(a: Allocator, f: Found, graph_file: []const u8) ![]u8 {
     return b.done();
 }
 
+// ── constraint-derived claims (P7) ───────────────────────────
+
+/// an invariant on a kind of method: those whose name begins with `prefix` at a word's boundary (the next letter upper
+/// case, or a digit) and that take no parameter; `holds` is an expression of the tour's language over `xA`, the method's
+/// answer on a fresh object of an input of its class's domain, that must answer true
+pub const Invariant = struct { name: []const u8, prefix: []const u8, holds: []const u8 };
+
+pub const Site = struct { class: []const u8, method: []const u8, file: []const u8, line: i64, rule: usize, walked: bool, domain: []const u8 = "", why: []const u8 = "" };
+
+fn atBoundary(name: []const u8, prefix: []const u8) bool {
+    if (name.len <= prefix.len or !std.mem.startsWith(u8, name, prefix)) return false;
+    // a name ending in Q answers an object by the library's convention (IsPairQ, NumberOfItemsQ): no invariant on an
+    // answer reaches it
+    if (name[name.len - 1] == 'Q' and name.len > prefix.len + 1) return false;
+    const ch = name[prefix.len];
+    return std.ascii.isUpper(ch) or std.ascii.isDigit(ch);
+}
+
+/// every method an invariant reaches, by class and name; walked when it takes no parameter and its class has a domain
+pub fn invariantSites(a: Allocator, g: G.Graph, reader: M.Reader, rules: []const Invariant, only: []const []const u8, given: []const Given) ![]const Site {
+    var out: std.ArrayList(Site) = .empty;
+    var lines_of = std.StringHashMap([]const []const u8).init(a);
+    var seen = std.StringHashMap(void).init(a);
+    for (g.nodes) |n| {
+        if (!std.ascii.eqlIgnoreCase(n.kind, "method")) continue;
+        const dot = std.mem.lastIndexOfScalar(u8, n.id, '.') orelse continue;
+        const cls = n.id[0..dot];
+        const name = n.id[dot + 1 ..];
+        if (only.len > 0) {
+            var wanted = false;
+            for (only) |o| {
+                if (std.ascii.eqlIgnoreCase(o, cls)) wanted = true;
+            }
+            if (!wanted) continue;
+        }
+        for (rules, 0..) |r, ri| {
+            if (!atBoundary(name, r.prefix)) continue;
+            const key = try std.fmt.allocPrint(a, "{d}" ++ "\x00" ++ "{s}", .{ ri, try T.lowerAscii(a, n.id) });
+            if (seen.contains(key)) continue;
+            try seen.put(key, {});
+            var site = Site{ .class = cls, .method = name, .file = n.file, .line = n.line, .rule = ri, .walked = false };
+            const ls = lines_of.get(n.file) orelse blk: {
+                const text = reader.read(reader.ctx, a, n.file) orelse break :blk &[_][]const u8{};
+                var split: std.ArrayList([]const u8) = .empty;
+                var it = std.mem.splitScalar(u8, text, '\n');
+                while (it.next()) |l| try split.append(a, l);
+                try lines_of.put(n.file, split.items);
+                break :blk split.items;
+            };
+            const ar: ?i64 = if (n.line >= 1 and n.line <= ls.len) arityOf(ls[@intCast(n.line - 1)]) else null;
+            if (ar == null) {
+                site.why = "its definition line could not be read";
+            } else if (ar.? != 0) {
+                site.why = "takes parameters";
+            } else if (domainOf(cls, given)) |d| {
+                site.walked = true;
+                site.domain = d.name;
+            } else {
+                site.why = "no domain of inputs for its class";
+            }
+            try out.append(a, site);
+        }
+    }
+    std.mem.sort(Site, out.items, {}, struct {
+        fn lt(_: void, x: Site, y: Site) bool {
+            if (x.rule != y.rule) return x.rule < y.rule;
+            const c = std.ascii.orderIgnoreCase(x.class, y.class);
+            if (c != .eq) return c == .lt;
+            return std.ascii.lessThanIgnoreCase(x.method, y.method);
+        }
+    }.lt);
+    return out.items;
+}
+
+/// the tour of the invariants: a stop a rule and class, a claim a method and input
+pub fn invariantTour(a: Allocator, sites: []const Site, rules: []const Invariant, loads: []const []const u8, given: []const Given, subject: []const u8) ![]u8 {
+    var b = T.Buf.init(a);
+    for (loads) |l| {
+        try b.s("load \"");
+        try b.s(l);
+        try b.s("\"\n");
+    }
+    try b.s("\n# Constraint-derived claims written by `testoor invariants` from the graph of ");
+    try b.s(if (subject.len > 0) subject else "the unit");
+    try b.s(" (TESTOOR_PROTOCOL_3.md 6.16).\n# Each invariant is declared on a kind of method and claimed of every one of them, on each input of its class's\n");
+    try b.s("# domain. A raise is a claim of its own. Write the tour again from the graph and the rules rather than by hand.\n");
+    var cur_rule: ?usize = null;
+    var cur_class: []const u8 = "";
+    var open = false;
+    for (sites) |st| {
+        if (!st.walked) continue;
+        if (cur_rule == null or cur_rule.? != st.rule or !std.mem.eql(u8, cur_class, st.class)) {
+            if (open) try b.s("EndScenario()\n");
+            try b.s(try std.fmt.allocPrint(a, "\nScenario(\"{s}: {s}\")\n", .{ st.class, rules[st.rule].name }));
+            cur_rule = st.rule;
+            cur_class = st.class;
+            open = true;
+        }
+        const d = domainOf(st.class, given).?;
+        for (d.samples, 1..) |sample, k| {
+            try b.s("\ttry\n");
+            try b.s(try std.fmt.allocPrint(a, "\t\txA = (new {s}({s})).{s}()\n", .{ st.class, sample, st.method }));
+            try b.s(try std.fmt.allocPrint(a, "\t\tThen(\"{s}.{s}: {s}, on input {d}\", {s}, true)\n", .{ st.class, st.method, rules[st.rule].name, k, rules[st.rule].holds }));
+            try b.s("\tcatch e\n");
+            try b.s(try std.fmt.allocPrint(a, "\t\tThen(\"{s}.{s} raises nothing on input \" + \"{d}\", e, \"\")\n", .{ st.class, st.method, k }));
+            try b.s("\tend\n");
+        }
+    }
+    if (open) try b.s("EndScenario()\n");
+    try b.s("\nSummary()\n");
+    return b.done();
+}
+
+pub fn invariantsJson(a: Allocator, sites: []const Site, rules: []const Invariant, graph_file: []const u8, given: []const Given) ![]u8 {
+    var b = T.Buf.init(a);
+    try b.s("{\"testoor\":\"invariants\",\"protocol\":3,\"graph\":");
+    try b.js(graph_file);
+    try b.s(",\"rules\":[");
+    for (rules, 0..) |r, k| {
+        if (k > 0) try b.c(',');
+        var reached: usize = 0;
+        var walked: usize = 0;
+        var claims: usize = 0;
+        for (sites) |st| {
+            if (st.rule != k) continue;
+            reached += 1;
+            if (st.walked) {
+                walked += 1;
+                claims += domainOf(st.class, given).?.samples.len;
+            }
+        }
+        try b.s("{\"name\":");
+        try b.js(r.name);
+        try b.s(",\"prefix\":");
+        try b.js(r.prefix);
+        try b.s(",\"holds\":");
+        try b.js(r.holds);
+        try b.s(",\"methods\":");
+        try b.int(@intCast(reached));
+        try b.s(",\"walked\":");
+        try b.int(@intCast(walked));
+        try b.s(",\"claims\":");
+        try b.int(@intCast(claims));
+        try b.c('}');
+    }
+    try b.s("],\"sites\":[");
+    for (sites, 0..) |st, k| {
+        if (k > 0) try b.c(',');
+        try b.s("{\"rule\":");
+        try b.int(@intCast(st.rule));
+        try b.s(",\"class\":");
+        try b.js(st.class);
+        try b.s(",\"method\":");
+        try b.js(st.method);
+        try b.s(",\"file\":");
+        try b.js(st.file);
+        try b.s(",\"line\":");
+        try b.int(st.line);
+        try b.s(",\"walked\":");
+        try b.s(if (st.walked) "true" else "false");
+        if (st.walked) {
+            try b.s(",\"domain\":");
+            try b.js(st.domain);
+        } else {
+            try b.s(",\"why\":");
+            try b.js(st.why);
+        }
+        try b.c('}');
+    }
+    try b.s("]}\n");
+    return b.done();
+}
+
 // ── tests ────────────────────────────────────────────────────
 
 test "the past forms of a verb, and the operations of chance" {
@@ -491,7 +667,45 @@ test "the domains: given by name first, then by the class's name" {
     try testing.expectEqualStrings("lists", domainOf("STZLIST", &.{}).?.name);
     try testing.expect(domainOf("stzListOfBytes", &.{}) == null);
     try testing.expectEqualStrings("lists of texts", domainOf("stzStringList", &.{}).?.name);
+    try testing.expectEqualStrings("chars", domainOf("stzStringChar", &.{}).?.name);
+    try testing.expect(!atBoundary("IsPairQ", "Is") and !atBoundary("NumberOfItemsBQ", "NumberOf") and atBoundary("IsQ2", "Is") and atBoundary("IsEmpty", "Is"));
     try testing.expect(std.mem.indexOf(u8, domainNamed("lists of lists").?.samples[0], "[[") == 0);
     try testing.expectEqualStrings("texts", domainOf("Box", &.{.{ .class = "box", .domain = "Texts" }}).?.name);
     try testing.expect(domainOf("Box", &.{.{ .class = "box", .domain = "colours" }}) == null);
+}
+
+test "an invariant on a kind of method: each one it reaches, at a word's boundary, walked when it takes nothing" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const J = @import("testoor_json.zig");
+    const g = try G.fromValue(a, try J.parse(a,
+        \\{"testoor":"graph","protocol":2,"subject":"bag","fold":"ascii","nodes":[
+        \\{"id":"stzList.IsEmpty","name":"IsEmpty","kind":"method","file":"b.haro","line":1},
+        \\{"id":"stzList.Isolate","name":"Isolate","kind":"method","file":"b.haro","line":2},
+        \\{"id":"stzList.IsEqualTo","name":"IsEqualTo","kind":"method","file":"b.haro","line":3},
+        \\{"id":"Crate.IsFull","name":"IsFull","kind":"method","file":"b.haro","line":4}],"edges":[]}
+    ));
+    const Src = struct {
+        fn read(_: *const anyopaque, _: Allocator, file: []const u8) ?[]const u8 {
+            if (!std.mem.eql(u8, file, "b.haro")) return null;
+            return "\tdef IsEmpty\n\tdef Isolate\n\tdef IsEqualTo(p)\n\tdef IsFull\n";
+        }
+    };
+    const dummy: u8 = 0;
+    const reader = M.Reader{ .ctx = @ptrCast(&dummy), .read = Src.read };
+    const rules = [_]Invariant{.{ .name = "a predicate answers yes or no", .prefix = "Is", .holds = "IsNumber(xA)" }};
+    const sites = try invariantSites(a, g, reader, &rules, &.{}, &.{});
+    // Isolate is no predicate: no boundary after Is
+    try testing.expectEqual(@as(usize, 3), sites.len);
+    try testing.expectEqualStrings("IsFull", sites[0].method);
+    try testing.expectEqualStrings("no domain of inputs for its class", sites[0].why);
+    try testing.expectEqualStrings("IsEmpty", sites[1].method);
+    try testing.expect(sites[1].walked);
+    try testing.expectEqualStrings("takes parameters", sites[2].why);
+    const tour = try invariantTour(a, sites, &rules, &.{"lib.haro"}, &.{}, "bag");
+    try testing.expect(std.mem.indexOf(u8, tour, "Scenario(\"stzList: a predicate answers yes or no\")") != null);
+    try testing.expect(std.mem.indexOf(u8, tour, "\t\txA = (new stzList([3, 1, 2])).IsEmpty()\n\t\tThen(\"stzList.IsEmpty: a predicate answers yes or no, on input 3\", IsNumber(xA), true)\n") != null);
+    const j = try invariantsJson(a, sites, &rules, "g.json", &.{});
+    try testing.expect(std.mem.indexOf(u8, j, "\"methods\":3,\"walked\":1,\"claims\":7") != null);
 }
