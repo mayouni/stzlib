@@ -1844,7 +1844,7 @@ class stzStringList from stzObject
 		end
 		oRx = rx(pxRegexPatt)
 		for i = 1 to nLen
-			if oRx.Match(@vtContent[i]) = 0
+			if not StzIsTrue(oRx.Match(@vtContent[i]))
 				return false
 			end
 		end
@@ -1868,7 +1868,7 @@ class stzStringList from stzObject
 		end
 		oRx = rx(pxRegexPatt)
 		for i = 1 to nLen
-			if oRx.Match(@vtContent[i]) != 0
+			if StzIsTrue(oRx.Match(@vtContent[i]))
 				vRes + @vtContent[i]
 			end
 		end

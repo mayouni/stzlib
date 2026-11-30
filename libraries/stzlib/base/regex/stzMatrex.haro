@@ -1,0 +1,2086 @@
+# stzMatrex - Matrix Pattern Matching for Softanza
+# A regex-like pattern language for matrix structures
+# Companion to stzNumbrex for 2D numerical data
+
+# Quick constructor functions
+func StzMatrexQ(pxPattern)
+	return new stzMatrex(pxPattern)
+end
+func Matrex(pxPattern)
+	return new stzMatrex(pxPattern)
+end
+func Mx(pxPattern)
+	return new stzMatrex(pxPattern)
+end
+func IsStzMatrex(pxObj)
+	if IsObject(pxObj) and ClassName(pxObj) = "stzmatrex"
+		return true
+	else
+		return false
+	end
+end
+# Tests whether a matrix of numbers fits a pattern written in a small regex-like language, such as {size(3x3) & property(symmetric)}.
+#
+# A pattern is text in braces made of terms: size, shape, element, property, row, col, diagonal,
+# pattern, determinant and sum, written like size(3x3) or element(0..10). Terms are joined by & (all
+# must hold), | (one must hold) and -> (a sequence, all must hold), @! negates a term or a whole
+# parenthesised group such as @!(size(2x2) & property(symmetric)), and parentheses group. A size is
+# rows x cols, each a number or m or n for any count (3xn, mxn), or >n or <n for both dimensions.
+# Match tests one matrix and, on success, records its size, properties and matrix as the matched
+# parts; MatchingMatrices, CountMatchingMatrices and the other list methods test a whole list.
+# SimilarityScore, MostSimilarMatrix and CommonProperties compare matrices, and ToJSON writes the
+# pattern and its tokens as JSON. Known gaps, each carried as a warning on its method: the terms row,
+# col, pattern, determinant and sum accept every matrix and diagonal every square one, because no
+# text or test says what they should check and nothing is invented for them, quantifiers are parsed
+# but never applied, and MatchesNone answers TRUE when at least one matrix matches, which the test
+# 27_check_if_matches_any expects.
+#
+#   receiver   o1 = new stzMatrex("{size(2x2) & property(symmetric)}")
+#   example    ? o1.Match([ [1,2], [2,1] ])
+#              #--> 1
+#   see        stzMatrix, stzRegex, stzTablex
+class stzMatrex from stzObject
+	
+	@tPattern           # Pattern string
+	@xTokens            # Parsed token definitions
+	@xMatrix = []       # Target matrix to match
+	@bDebugMode = false # Debug flag
+	@vMatchedParts = [] # Extracted parts
+	
+	  #-------------------#
+	 #  INITIALIZATION   #
+	#-------------------#
+	
+	# Builds a matrix pattern from text such as {size(3x3) & property(symmetric)} and parses it into tokens; a non-text value raises an error.
+	#
+	#   returns    nothing; the object is built
+	#   note       the braces are added when missing and an empty pattern is allowed; a word it does
+	#              not know becomes an ERROR token instead of raising
+	#   see        Match, Pattern, Tokens
+	def init(pxPattern)
+		if not IsString(pxPattern)
+			StzRaise("Error: Pattern must be a string")
+		end
+		
+		@tPattern = this.NormalizePattern(pxPattern)
+		@xTokens = this.ParsePattern(@tPattern)
+		
+		if @bDebugMode
+			? "=== stzMatrex Init ==="
+			? "Pattern: " + @tPattern
+			? "Tokens parsed: " + StzTextOf(Len(@xTokens))
+		end
+	end
+	# End-based substring helper. The parser was written assuming
+	# Mid(str, start, END) but the global @StzMid is COUNT-based -- so
+	# pattern tokens never parsed and Match() answered FALSE for every
+	# input. Route all calls through here, converting end -> count.
+	def _Mid(pxS, pxN1, pxN2)
+		return @StzMid(pxS, pxN1, pxN2 - pxN1 + 1)
+	end
+	# Trims the pattern text and wraps it in braces when it has none.
+	#
+	#   _cPattern_   the pattern text, with or without braces
+	#   returns      the pattern text, with braces
+	#   see          Pattern, ParsePattern
+	def NormalizePattern(pxPattern)
+		pxPattern = Trim(pxPattern)
+		if not (StartsWith(pxPattern, "{") and StzIsTrue(EndsWith(pxPattern, "}")))
+			pxPattern = "{" + pxPattern + "}"
+		end
+		return pxPattern
+	end
+	  #--------------------#
+	 #  PATTERN PARSING   #
+	#--------------------#
+	
+# Splits a braced pattern at its top-level -> into parts and parses each part into a token.
+#
+#   _cPattern_   the pattern text, with its braces
+#   returns      a list of tokens, each a list of [ key, value ] pairs
+#   note         init calls it; a part holding a vertical bar becomes an alternation, one holding &
+#                a conjunction
+#   see          Tokens, ParseSingleToken, ParseAlternation, ParseConjunction
+def ParsePattern(pxPattern)
+	tInner = this._Mid(pxPattern, 2, Len(pxPattern) - 1)
+	tInner = Trim(tInner)
+	
+	if @bDebugMode
+		? "Parsing inner pattern: " + tInner
+	end
+	
+	xParts = this.SplitByOperator(tInner, "->")
+	vTokens = []
+	nLenParts = Len(xParts)
+	
+	for i = 1 to nLenParts
+		tPart = Trim(xParts[i])
+		
+		if @bDebugMode
+			? ">>> Processing part " + StzTextOf(i) + ": [" + tPart + "]"
+		end
+		
+		if tPart = ""
+			loop
+		end
+		
+		if StzFindFirst("|", tPart) > 0
+			if @bDebugMode
+				? ">>> Detected alternation"
+			end
+			xToken = this.ParseAlternation(tPart)
+		elseif StzFindFirst("&", tPart) > 0
+			if @bDebugMode
+				? ">>> Detected conjunction"
+			end
+			xToken = this.ParseConjunction(tPart)
+		else
+			if @bDebugMode
+				? ">>> Parsing as single token"
+			end
+			xToken = this.ParseSingleToken(tPart)
+		end
+		
+		if @bDebugMode
+			? ">>> Token result: " + @@(xToken)
+			? ">>> Token length: " + StzTextOf(Len(xToken))
+		end
+		
+		# Remove this condition - ALWAYS add tokens
+		vTokens + xToken
+	end
+	
+	if @bDebugMode
+		? ">>> Final token count: " + StzTextOf(Len(vTokens))
+	end
+	
+	return vTokens
+end
+	# Splits text at an operator and trims each part, ignoring any operator inside parentheses or braces.
+	#
+	#   cStr        the text to split
+	#   cOperator   the operator, such as "->"
+	#   returns     a list of text
+	#   note        "a->b->(c->d)" gives "a", "b" and "(c->d)"
+	#   see         ParsePattern
+	def SplitByOperator(pxStr, pxOperator)
+		vParts = []
+		tCurrent = ""
+		nDepth = 0
+		nLen = Len(pxStr)
+		nOpLen = Len(pxOperator)
+		
+		for nI = 1 to nLen
+			tChar = this._Mid(pxStr, nI, nI)
+			
+			if tChar = "(" or tChar = "{"
+				nDepth++
+				tCurrent += tChar
+			elseif tChar = ")" or tChar = "}"
+				nDepth--
+				tCurrent += tChar
+			elseif nDepth = 0 and this._Mid(pxStr, nI, nI + nOpLen - 1) = pxOperator
+				vParts + Trim(tCurrent)
+				tCurrent = ""
+				nI += nOpLen - 1
+			else
+				tCurrent += tChar
+			end
+		end
+		
+		if Len(tCurrent) > 0
+			vParts + Trim(tCurrent)
+		end
+		
+		return vParts
+	end
+	# Parses a part whose terms are joined by a vertical bar into an alternation token that lists the alternatives.
+	#
+	#   _cTokenStr_   the text of the part, with or without outer parentheses
+	#   returns       a token: [ type, alternation ], [ alternatives, a list of tokens ] and [
+	#                 negated, 0 ]
+	#   see           ParseConjunction, ParseSingleToken
+	def ParseAlternation(pxTokenStr)
+		if StzIsTrue(StartsWith(pxTokenStr, "(")) and StzIsTrue(EndsWith(pxTokenStr, ")"))
+			pxTokenStr = this._Mid(pxTokenStr, 2, Len(pxTokenStr) - 1)
+		end
+		
+		xParts = this.SplitByOperator(pxTokenStr, "|")
+		vAlternatives = []
+		nLenParts = Len(xParts)
+		
+		for i = 1 to nLenParts
+			tPart = Trim(xParts[i])
+			if tPart != ""
+				xToken = this.ParseSingleToken(tPart)
+				if Len(xToken) > 0
+					vAlternatives + xToken
+				end
+			end
+		end
+		
+		return [
+			["type", "alternation"],
+			["alternatives", vAlternatives],
+			["negated", 0]
+		]
+	end
+# Parses a part whose terms are joined by & into a conjunction token that lists the conditions.
+#
+#   _cTokenStr_   the text of the part, with or without outer parentheses
+#   returns       a token: [ type, conjunction ], [ conditions, a list of tokens ] and [ negated, 0
+#                 ]
+#   see           ParseAlternation, ParseSingleToken
+def ParseConjunction(pxTokenStr)
+	if StzIsTrue(StartsWith(pxTokenStr, "(")) and StzIsTrue(EndsWith(pxTokenStr, ")"))
+		pxTokenStr = this._Mid(pxTokenStr, 2, Len(pxTokenStr) - 1)
+	end
+	
+	xParts = this.SplitByOperator(pxTokenStr, "&")
+	vConditions = []
+	nLenParts = Len(xParts)
+	
+	if @bDebugMode
+		? ">>>> ParseConjunction: " + StzTextOf(nLenParts) + " parts"
+	end
+	
+	for i = 1 to nLenParts
+		tPart = Trim(xParts[i])
+		
+		if @bDebugMode
+			? ">>>> Conjunction part " + StzTextOf(i) + ": [" + tPart + "]"
+		end
+		
+		if tPart != ""
+			xToken = this.ParseSingleToken(tPart)
+			
+			if @bDebugMode
+				? ">>>> Parsed token: " + @@(xToken)
+			end
+			
+			# ALWAYS add - don't skip errors
+			vConditions + xToken
+		end
+	end
+	
+	return [
+		["type", "conjunction"],
+		["conditions", vConditions],
+		["negated", 0]
+	]
+end
+	# Parses one term such as size(3x3), shape(square)* or @!property(zero) into a token with its type, value, constraints, min, max and negated.
+	#
+	#   _cTokenStr_   the text of one term
+	#   returns       a token as a list of [ key, value ] pairs; [ ] for empty text; an ERROR token
+	#                 for a term it does not know
+	#   note          the quantifiers + * ? and n-m fill min and max, but Match never reads them; @!
+	#                 sets negated, and the type is checked after it, so @!zero is an ERROR token; a
+	#                 whole parenthesised group, such as @!(size(2x2) | shape(tall)), gives a group
+	#                 token: [ type, group ], [ tokens, the parsed inner pattern ] and [ negated, 0 or 1 ]
+	#   see           ParseConstraints, ParsePattern
+	def ParseSingleToken(pxTokenStr)
+		pxTokenStr = Trim(pxTokenStr)
+		if StzIsNullValue(pxTokenStr)
+			return []
+		end
+		
+		tOriginal = pxTokenStr
+		bNegated = false
+		
+		if StzIsTrue(StartsWith(StzLower(pxTokenStr), "@!"))
+			bNegated = true
+			pxTokenStr = this._Mid(pxTokenStr, 3, Len(pxTokenStr))
+			
+			if @bDebugMode
+				? "Negation detected! Remaining: " + pxTokenStr
+			end
+		end
+		
+		# A whole parenthesised group, negated or not, becomes one group token
+		pxTokenStr = Trim(pxTokenStr)
+		if this._IsWholeGroup(pxTokenStr)
+			tInnerGroup = Trim(this._Mid(pxTokenStr, 2, ring_len(pxTokenStr) - 1))
+			return [
+				["type", "group"],
+				["tokens", this.ParsePattern("{" + tInnerGroup + "}")],
+				["negated", bNegated]
+			]
+		end
+
+		tType = ""
+		tValue = ""
+		xConstraints = []
+		nMin = 1
+		nMax = 1
+		
+		pxTokenStr = StzLower(pxTokenStr)
+		
+		# Parse token types
+		if StzIsTrue(StartsWith(pxTokenStr, "@size"))
+			tType = "size"
+			pxTokenStr = this._Mid(pxTokenStr, 6, Len(pxTokenStr))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "size"))
+			tType = "size"
+			pxTokenStr = this._Mid(pxTokenStr, 5, Len(pxTokenStr))
+			
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@shape"))
+			tType = "shape"
+			pxTokenStr = this._Mid(pxTokenStr, 7, Len(pxTokenStr))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "shape"))
+			tType = "shape"
+			pxTokenStr = this._Mid(pxTokenStr, 6, Len(pxTokenStr))
+			
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@element"))
+			tType = "element"
+			pxTokenStr = this._Mid(pxTokenStr, 9, Len(pxTokenStr))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "element"))
+			tType = "element"
+			pxTokenStr = this._Mid(pxTokenStr, 8, Len(pxTokenStr))
+			
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@row"))
+			tType = "row"
+			pxTokenStr = this._Mid(pxTokenStr, 5, Len(pxTokenStr))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "row"))
+			tType = "row"
+			pxTokenStr = this._Mid(pxTokenStr, 4, Len(pxTokenStr))
+			
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@col"))
+			tType = "col"
+			pxTokenStr = this._Mid(pxTokenStr, 5, Len(pxTokenStr))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "col"))
+			tType = "col"
+			pxTokenStr = this._Mid(pxTokenStr, 4, Len(pxTokenStr))
+			
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@diagonal"))
+			tType = "diagonal"
+			pxTokenStr = this._Mid(pxTokenStr, 10, Len(pxTokenStr))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "diagonal"))
+			tType = "diagonal"
+			pxTokenStr = this._Mid(pxTokenStr, 9, Len(pxTokenStr))
+			
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@property"))
+			tType = "property"
+			pxTokenStr = this._Mid(pxTokenStr, 10, Len(pxTokenStr))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "property"))
+			tType = "property"
+			pxTokenStr = this._Mid(pxTokenStr, 9, Len(pxTokenStr))
+			
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@pattern"))
+			tType = "pattern"
+			pxTokenStr = this._Mid(pxTokenStr, 9, Len(pxTokenStr))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "pattern"))
+			tType = "pattern"
+			pxTokenStr = this._Mid(pxTokenStr, 8, Len(pxTokenStr))
+			
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@determinant"))
+			tType = "determinant"
+			pxTokenStr = this._Mid(pxTokenStr, 13, Len(pxTokenStr))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "determinant"))
+			tType = "determinant"
+			pxTokenStr = this._Mid(pxTokenStr, 12, Len(pxTokenStr))
+			
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@sum"))
+			tType = "sum"
+			pxTokenStr = this._Mid(pxTokenStr, 5, Len(pxTokenStr))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "sum"))
+			tType = "sum"
+			pxTokenStr = this._Mid(pxTokenStr, 4, Len(pxTokenStr))
+			
+		else
+			# UNKNOWN TOKEN - return error marker
+			if @bDebugMode
+				? "Unknown token type: " + pxTokenStr
+			end
+			return [
+				["type", "ERROR"],
+				["value", tOriginal],
+				["message", "Unrecognized token type"]
+			]
+		end
+		
+		# Parse parentheses content
+		nOpenParen = StzFindFirst("(", pxTokenStr)
+		nCloseParen = 0
+
+		if nOpenParen > 0
+			nCloseParen = StzFindFirst(")", pxTokenStr)
+			if nCloseParen > nOpenParen
+				tContent = this._Mid(pxTokenStr, nOpenParen + 1, nCloseParen - 1)
+				
+				if @bDebugMode
+					? ">> cContent: " + tContent
+					? ">> cType: " + tType
+				end
+				
+				if tType = "property" or tType = "shape" or 
+				   tType = "pattern" or tType = "size"
+					tValue = tContent
+				else
+					xConstraints = this.ParseConstraints(tContent, tType)
+				end
+			end
+		end
+		
+		# Parse quantifiers
+		tQuantPart = ""
+		if nCloseParen > 0 and nCloseParen < Len(pxTokenStr)
+			tQuantPart = this._Mid(pxTokenStr, nCloseParen + 1, Len(pxTokenStr))
+		end
+		
+		tQuantPart = Trim(tQuantPart)
+		
+		if Len(tQuantPart) > 0
+			if StzFindFirst(":", tQuantPart) > 0
+				nColon = StzFindFirst(":", tQuantPart)
+				tBeforeColon = this._Mid(tQuantPart, 1, nColon - 1)
+				tAfterColon = this._Mid(tQuantPart, nColon + 1, Len(tQuantPart))
+				
+				tBeforeColon = Trim(tBeforeColon)
+				if Len(tBeforeColon) > 0 and this.IsNumeric(tBeforeColon)
+					if StzFindFirst("-", tBeforeColon) > 0
+						xSection = @Split(tBeforeColon, "-")
+						if Len(xSection) = 2
+							nMin = StzNumberOf(Trim(xSection[1]))
+							nMax = StzNumberOf(Trim(xSection[2]))
+						end
+					else
+						nMin = StzNumberOf(tBeforeColon)
+						nMax = nMin
+					end
+				end
+				
+				xMoreConstraints = this.ParseConstraints(":" + tAfterColon, tType)
+				nLenMore = Len(xMoreConstraints)
+				for i = 1 to nLenMore
+					xConstraints + xMoreConstraints[i]
+				end
+			else
+				tLastChar = StzRight(tQuantPart, 1)
+				if tLastChar = "+"
+					nMin = 1
+					nMax = 999999
+				elseif tLastChar = "*"
+					nMin = 0
+					nMax = 999999
+				elseif tLastChar = "?"
+					nMin = 0
+					nMax = 1
+				elseif this.IsNumeric(tQuantPart)
+					if StzFindFirst("-", tQuantPart) > 0
+						xSection = @Split(tQuantPart, "-")
+						if Len(xSection) = 2
+							nMin = StzNumberOf(Trim(xSection[1]))
+							nMax = StzNumberOf(Trim(xSection[2]))
+						end
+					else
+						nMin = StzNumberOf(tQuantPart)
+						nMax = nMin
+					end
+				end
+			end
+		end
+		
+		return [
+			["type", tType],
+			["value", tValue],
+			["constraints", xConstraints],
+			["min", nMin],
+			["max", nMax],
+			["negated", bNegated]
+		]
+	end
+	# TRUE if the whole text is one parenthesised group, so the first ( closes at the last ).
+	#
+	#   cStr       the text to test, already trimmed
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       (a) | (b) is not one group and (a | (b)) is
+	#   see        ParseSingleToken
+	def _IsWholeGroup(pxStr)
+		nLen = ring_len(pxStr)
+		if nLen < 2
+			return false
+		end
+		if pxStr[1] != "("
+			return false
+		end
+		if pxStr[nLen] != ")"
+			return false
+		end
+		nDepth = 0
+		for i = 1 to nLen
+			if pxStr[i] = "("
+				nDepth++
+			elseif pxStr[i] = ")"
+				nDepth--
+				if nDepth = 0 and i < nLen
+					return false
+				end
+			end
+		end
+		if nDepth = 0
+			return true
+		end
+		return false
+	end
+	# Reads the text inside a term's parentheses into constraints: a range 1..5, a set {1;2} or one value for element; 3x3, >4 or <4 for size.
+	#
+	#   cConstraintStr   the text to read
+	#   _cType_          the term type, element or size
+	#   returns          a list of constraints; [ ] for empty text or any other type
+	#   see              ParseSingleToken
+	def ParseConstraints(pxConstraintStr, pxType)
+		vConstraints = []
+		
+		if StzIsNullValue(pxConstraintStr)
+			return vConstraints
+		end
+		
+		if pxType = "element"
+			if StzFindFirst("..", pxConstraintStr) > 0
+				xParts = @Split(pxConstraintStr, "..")
+				if Len(xParts) = 2
+					vConstraints + [
+						["type", "range"],
+						["start", StzNumberOf(Trim(xParts[1]))],
+						["end", StzNumberOf(Trim(xParts[2]))]
+					]
+				end
+			elseif StzFindFirst("{", pxConstraintStr) > 0
+				nStart = StzFindFirst("{", pxConstraintStr)
+				nEnd = StzFindFirst("}", pxConstraintStr)
+				tSet = this._Mid(pxConstraintStr, nStart + 1, nEnd - 1)
+				xValues = @Split(tSet, ";")
+				vConstraints + [
+					["type", "set"],
+					["values", xValues]
+				]
+			elseif this.IsNumeric(pxConstraintStr)
+				vConstraints + [
+					["type", "exact"],
+					["value", StzNumberOf(pxConstraintStr)]
+				]
+			end
+		
+		elseif pxType = "size"
+			# Handle size constraints like "3x3", "mxn", ">4"
+			if StzFindFirst("x", pxConstraintStr) > 0
+				xParts = @Split(pxConstraintStr, "x")
+				if Len(xParts) = 2
+					vConstraints + [
+						["type", "dimensions"],
+						["rows", Trim(xParts[1])],
+						["cols", Trim(xParts[2])]
+					]
+				end
+			elseif StzIsTrue(StartsWith(pxConstraintStr, ">"))
+				vConstraints + [
+					["type", "greater"],
+					["value", StzNumberOf(this._Mid(pxConstraintStr, 2, Len(pxConstraintStr)))]
+				]
+			elseif StzIsTrue(StartsWith(pxConstraintStr, "<"))
+				vConstraints + [
+					["type", "less"],
+					["value", StzNumberOf(this._Mid(pxConstraintStr, 2, Len(pxConstraintStr)))]
+				]
+			end
+		end
+		
+		return vConstraints
+	end
+	  #--------------------#
+	 #  MATCHING LOGIC    #
+	#--------------------#
+	
+	# TRUE if the matrix satisfies every term of the pattern; a success also records its size, properties and matrix as the matched parts.
+	#
+	#   paMatrix   the matrix to test, a list of rows of numbers, all of the same length
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a non-matrix or an empty list raises an error; a failed match leaves the earlier
+	#              matched parts as they were
+	#   warning    the terms row, col, pattern, determinant and sum accept every matrix and diagonal
+	#              every square one, because nothing says what they should check; quantifiers are
+	#              parsed and never applied; and a part that mixes | and & with a group inside, such as
+	#              (size(2x2) | size(3x3)) & property(diagonal), is cut at its first operator, so a
+	#              term can be dropped without any message
+	#   see        MatchedParts, MatchingMatrices, Explain
+	def Match(pxMatrix)
+		if not (IsList(pxMatrix) and StzIsTrue(@IsMatrix(pxMatrix)))
+			StzRaise("Incorrect param type! paMatrix must be a valid matrix.")
+		end
+		
+		@xMatrix = pxMatrix
+		
+		if @bDebugMode
+			? "=== Matching Matrix ==="
+			? "Size: " + StzTextOf(Len(pxMatrix)) + "x" + StzTextOf(Len(pxMatrix[1]))
+		end
+		
+		bResult = StzIsTrue(this.MatchTokens(@xTokens, @xMatrix))
+		
+		if bResult
+			this.ExtractParts(@xMatrix)
+		end
+		
+		if @bDebugMode
+			? "Result: " + bResult
+		end
+		
+		return bResult
+	end
+	# TRUE if the matrix satisfies every token of the list, an alternation needing one alternative and a conjunction all of its conditions.
+	#
+	#   _aTokens_   the parsed tokens
+	#   aMatrix     the matrix to test
+	#   returns     TRUE or FALSE (1 or 0)
+	#   see         Match, MatchSingleToken
+	def MatchTokens(pxTokens, pxMatrix)
+		nLenTokens = Len(pxTokens)
+		for i = 1 to nLenTokens
+			xToken = pxTokens[i]
+			
+			if StzIsTrue(HasKey(xToken, "type")) and xToken["type"] = "alternation"
+				bMatched = false
+				if StzIsTrue(HasKey(xToken, "alternatives"))
+					nLenAlt = Len(xToken["alternatives"])
+					for j = 1 to nLenAlt
+						if this.MatchSingleToken(xToken["alternatives"][j], pxMatrix)
+							bMatched = true
+							exit
+						end
+					end
+				end
+				if not bMatched
+					return false
+				end
+			
+			elseif StzIsTrue(HasKey(xToken, "type")) and xToken["type"] = "conjunction"
+				if StzIsTrue(HasKey(xToken, "conditions"))
+					nLenCond = Len(xToken["conditions"])
+					for j = 1 to nLenCond
+						if not this.MatchSingleToken(xToken["conditions"][j], pxMatrix)
+							return false
+						end
+					end
+				end
+			
+			else
+				if not this.MatchSingleToken(xToken, pxMatrix)
+					return false
+				end
+			end
+		end
+		
+		return true
+	end
+	# TRUE if the matrix satisfies one token, after applying the token's negation.
+	#
+	#   _aToken_   one parsed token
+	#   aMatrix    the matrix to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a group token is tested through MatchTokens on its inner tokens
+	#   see        MatchTokens, CheckSize, CheckProperty
+	def MatchSingleToken(pxToken, pxMatrix)
+		bResult = false
+		
+		if @bDebugMode
+			? "Checking token type: " + pxToken["type"]
+			if StzIsTrue(HasKey(pxToken, "negated"))
+				? "Negated value: " + pxToken["negated"]
+			end
+		end
+		
+		if StzIsTrue(HasKey(pxToken, "type"))
+			tType = pxToken["type"]
+			
+			if tType = "size"
+				bResult = StzIsTrue(this.CheckSize(pxToken, pxMatrix))
+			
+			elseif tType = "shape"
+				if StzIsTrue(HasKey(pxToken, "value"))
+					bResult = StzIsTrue(this.CheckShape(pxToken["value"], pxMatrix))
+				end
+			
+			elseif tType = "element"
+				bResult = StzIsTrue(this.CheckElements(pxToken, pxMatrix))
+			
+			elseif tType = "row"
+				bResult = StzIsTrue(this.CheckRows(pxToken, pxMatrix))
+			
+			elseif tType = "col"
+				bResult = StzIsTrue(this.CheckCols(pxToken, pxMatrix))
+			
+			elseif tType = "diagonal"
+				bResult = StzIsTrue(this.CheckDiagonal(pxToken, pxMatrix))
+			
+			elseif tType = "property"
+				if StzIsTrue(HasKey(pxToken, "value"))
+					bResult = StzIsTrue(this.CheckProperty(pxToken["value"], pxMatrix))
+				end
+			
+			elseif tType = "pattern"
+				if StzIsTrue(HasKey(pxToken, "value"))
+					bResult = StzIsTrue(this.CheckPattern(pxToken["value"], pxMatrix))
+				end
+			
+			elseif tType = "determinant"
+				bResult = StzIsTrue(this.CheckDeterminant(pxToken, pxMatrix))
+			
+			elseif tType = "sum"
+				bResult = StzIsTrue(this.CheckSum(pxToken, pxMatrix))
+
+			elseif tType = "group"
+				if StzIsTrue(HasKey(pxToken, "tokens"))
+					bResult = StzIsTrue(this.MatchTokens(pxToken["tokens"], pxMatrix))
+				end
+			end
+		end
+		
+		if @bDebugMode
+			? "Result before negation: " + bResult
+		end
+		
+		if StzIsTrue(HasKey(pxToken, "negated")) and StzIsTrue(pxToken["negated"])
+			if @bDebugMode
+				? "Applying negation"
+			end
+			bResult = not bResult
+		end
+		
+		if @bDebugMode
+			? "Final result: " + bResult
+		end
+		
+		return bResult
+	end
+	  #------------------------#
+	 #  CHECKING METHODS      #
+	#------------------------#
+	
+	# TRUE if the matrix has the size a token states: rows x cols with a number or m or n for any count, or >n or <n for both.
+	#
+	#   _aToken_   a size token
+	#   aMatrix    the matrix to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       3x3 needs 3 rows and 3 columns, 3xn needs 3 rows and any columns, mxn accepts every
+	#              matrix; >n needs both dimensions strictly above n and <n both strictly below n
+	#   warning    m and n are two independent wildcards, so nxn does not need a square; a size text of
+	#              any other form, such as 3 or abc, is not satisfied, and an empty size() is
+	#   see        CheckShape, Match
+	def CheckSize(pxToken, pxMatrix)
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tValue = StzLower(Trim(pxToken["value"]))
+			if tValue != ""
+				if not StzIsTrue(this._SizeTextHolds(tValue, nRows, nCols))
+					return false
+				end
+			end
+		end
+
+		if StzIsTrue(HasKey(pxToken, "constraints"))
+			nLenConstr = Len(pxToken["constraints"])
+			for i = 1 to nLenConstr
+				xConstraint = pxToken["constraints"][i]
+
+				if StzIsTrue(HasKey(xConstraint, "type"))
+					tConstrType = xConstraint["type"]
+
+					if tConstrType = "dimensions"
+						tRowSpec = xConstraint["rows"]
+						tColSpec = xConstraint["cols"]
+
+						if this.IsNumeric(tRowSpec) and this.IsNumeric(tColSpec)
+							if nRows != (StzNumberOf(tRowSpec)) or nCols != (StzNumberOf(tColSpec))
+								return false
+							end
+						end
+
+					elseif tConstrType = "greater"
+						nMin = nRows
+						if nCols < nMin
+							nMin = nCols
+						end
+						if nMin <= xConstraint["value"]
+							return false
+						end
+
+					elseif tConstrType = "less"
+						nMax = nRows
+						if nCols > nMax
+							nMax = nCols
+						end
+						if nMax >= xConstraint["value"]
+							return false
+						end
+					end
+				end
+			end
+		end
+
+		return true
+	end
+	# TRUE if a size text such as 3x3, 3xn, mxn, >2 or <4 holds for a matrix of the given dimensions.
+	#
+	#   cValue     the size text, lowercase and trimmed
+	#   nRows      the number of rows of the matrix
+	#   nCols      the number of columns of the matrix
+	#   returns    TRUE or FALSE (1 or 0); FALSE for a text of any other form
+	#   note       > needs both dimensions strictly above the number and < both strictly below it
+	#   see        CheckSize, _SizeDimensionHolds
+	def _SizeTextHolds(pxValue, pxRows, pxCols)
+		tFirst = pxValue[1]
+		if tFirst = ">" or tFirst = "<"
+			tNumber = Trim(this._Mid(pxValue, 2, ring_len(pxValue)))
+			if not this.IsNumeric(tNumber)
+				return false
+			end
+			nLimit = StzNumberOf(tNumber)
+			nLow = pxRows
+			nHigh = pxRows
+			if pxCols < nLow
+				nLow = pxCols
+			end
+			if pxCols > nHigh
+				nHigh = pxCols
+			end
+			if tFirst = ">"
+				return nLow > nLimit
+			end
+			return nHigh < nLimit
+		end
+
+		if StzFindFirst("x", pxValue) > 0
+			xParts = @Split(pxValue, "x")
+			if ring_len(xParts) != 2
+				return false
+			end
+			if not this._SizeDimensionHolds(Trim(xParts[1]), pxRows)
+				return false
+			end
+			return this._SizeDimensionHolds(Trim(xParts[2]), pxCols)
+		end
+
+		return false
+	end
+	# TRUE if one side of a size, a number or m or n, holds for a count of rows or columns.
+	#
+	#   cSpec      the side of the size, such as 3, m or n
+	#   nCount     the number of rows or of columns
+	#   returns    TRUE or FALSE (1 or 0); m and n accept any count, a number must equal it
+	#   see        _SizeTextHolds
+	def _SizeDimensionHolds(pxSpec, pxCount)
+		if pxSpec = "m" or pxSpec = "n"
+			return true
+		end
+		if this.IsNumeric(pxSpec)
+			if pxCount = (StzNumberOf(pxSpec))
+				return true
+			end
+		end
+		return false
+	end
+	# TRUE if the matrix has the named shape: square, rectangular (not square), tall, wide, row or column; any other name gives FALSE.
+	#
+	#   _cShape_   the shape name
+	#   aMatrix    the matrix to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       rowvector and colvector are accepted for row and column
+	#   see        CheckSize, CheckProperty
+	def CheckShape(pxShape, pxMatrix)
+		pxShape = StzLower(Trim(pxShape))
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+		
+		if pxShape = "square"
+			return nRows = nCols
+		elseif pxShape = "rectangular" or pxShape = "rectangle"
+			return nRows != nCols
+		elseif pxShape = "tall"
+			return nRows > nCols
+		elseif pxShape = "wide"
+			return nCols > nRows
+		elseif pxShape = "row" or pxShape = "rowvector"
+			return nRows = 1
+		elseif pxShape = "column" or pxShape = "colvector"
+			return nCols = 1
+		end
+		
+		return false
+	end
+	# TRUE if every element of the matrix satisfies the element constraints of the token: a range, a set or one exact value.
+	#
+	#   _aToken_   an element token
+	#   aMatrix    the matrix to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        CheckProperty, Match
+	def CheckElements(pxToken, pxMatrix)
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+		
+		if StzIsTrue(HasKey(pxToken, "constraints"))
+			nLenConstr = Len(pxToken["constraints"])
+			for i = 1 to nLenConstr
+				xConstraint = pxToken["constraints"][i]
+				
+				if StzIsTrue(HasKey(xConstraint, "type"))
+					tConstrType = xConstraint["type"]
+					
+					if tConstrType = "range"
+						nStart = xConstraint["start"]
+						nEnd = xConstraint["end"]
+						
+						for r = 1 to nRows
+							for c = 1 to nCols
+								nVal = pxMatrix[r][c]
+								if nVal < nStart or nVal > nEnd
+									return false
+								end
+							end
+						end
+					
+					elseif tConstrType = "set"
+						xValues = xConstraint["values"]
+						for r = 1 to nRows
+							for c = 1 to nCols
+								bFound = false
+								nVal = pxMatrix[r][c]
+								nLenValues = Len(xValues)
+								for k = 1 to nLenValues
+									if nVal = (StzNumberOf(Trim(xValues[k])))
+										bFound = true
+										exit
+									end
+								end
+								if not bFound
+									return false
+								end
+							end
+						end
+					
+					elseif tConstrType = "exact"
+						nTarget = xConstraint["value"]
+						for r = 1 to nRows
+							for c = 1 to nCols
+								if pxMatrix[r][c] != nTarget
+									return false
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+		
+		return true
+	end
+	# Accepts every matrix, because no text states what a row term should check.
+	#
+	#   _aToken_   a row token
+	#   aMatrix    the matrix to test
+	#   returns    TRUE, always
+	#   warning    stub kept on purpose: the body is return 1, so a row term never rejects a matrix;
+	#              the syntax and the meaning of a row term are missing from the header, the
+	#              blocks and the tests, and nothing was invented for them
+	#   see        CheckCols
+	def CheckRows(pxToken, pxMatrix)
+		# Check row-specific patterns
+		return true
+	end
+	# Accepts every matrix, because no text states what a col term should check.
+	#
+	#   _aToken_   a token of type col
+	#   aMatrix    the matrix to test
+	#   returns    TRUE, always
+	#   warning    stub kept on purpose: the body is return 1, so a col term never rejects a matrix;
+	#              the syntax and the meaning of a col term are missing from the header, the
+	#              blocks and the tests, and nothing was invented for them
+	#   see        CheckRows
+	def CheckCols(pxToken, pxMatrix)
+		# Check column-specific patterns
+		return true
+	end
+	# TRUE if the matrix is square; the values that a diagonal term states are not tested.
+	#
+	#   _aToken_   a diagonal token
+	#   aMatrix    the matrix to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   warning    stub kept on purpose: it only tests squareness, so diagonal(1) accepts any square
+	#              matrix; the syntax and the meaning of a diagonal term are missing from the
+	#              header, the blocks and the tests, and the parser keeps no value for it
+	#   see        CheckProperty
+	def CheckDiagonal(pxToken, pxMatrix)
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+		
+		if nRows != nCols
+			return false  # Only square matrices have proper diagonals
+		end
+		
+		# Check main diagonal
+		nMin = nRows
+		if nCols < nMin
+			nMin = nCols
+		end
+		
+		return true
+	end
+	# TRUE if the matrix has the named property: square, symmetric, diagonal, identity, zero, upper or lower.
+	#
+	#   _cProperty_   the property name, upper and lower also as uppertriangular and lowertriangular
+	#   aMatrix       the matrix to test
+	#   returns       TRUE or FALSE (1 or 0); FALSE for any other name
+	#   see           CheckShape, IsSymmetric, IsDiagonal, IsIdentity
+	def CheckProperty(pxProperty, pxMatrix)
+		pxProperty = StzLower(Trim(pxProperty))
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+		
+		if pxProperty = "square"
+			return nRows = nCols
+
+		elseif pxProperty = "symmetric"
+			if nRows != nCols
+				return false
+			end
+			for i = 1 to nRows
+				for j = 1 to nCols
+					if pxMatrix[i][j] != pxMatrix[j][i]
+						return false
+					end
+				end
+			end
+			return true
+		
+		elseif pxProperty = "diagonal"
+			if nRows != nCols
+				return false
+			end
+			for i = 1 to nRows
+				for j = 1 to nCols
+					if i != j and pxMatrix[i][j] != 0
+						return false
+					end
+				end
+			end
+			return true
+		
+		elseif pxProperty = "identity"
+			if nRows != nCols
+				return false
+			end
+			for i = 1 to nRows
+				for j = 1 to nCols
+					if i = j
+						if pxMatrix[i][j] != 1
+							return false
+						end
+					else
+						if pxMatrix[i][j] != 0
+							return false
+						end
+					end
+				end
+			end
+			return true
+		
+		elseif pxProperty = "zero"
+			for i = 1 to nRows
+				for j = 1 to nCols
+					if pxMatrix[i][j] != 0
+						return false
+					end
+				end
+			end
+			return true
+		
+		elseif pxProperty = "upper" or pxProperty = "uppertriangular"
+			if nRows != nCols
+				return false
+			end
+			for i = 1 to nRows
+				for j = 1 to i-1
+					if pxMatrix[i][j] != 0
+						return false
+					end
+				end
+			end
+			return true
+		
+		elseif pxProperty = "lower" or pxProperty = "lowertriangular"
+			if nRows != nCols
+				return false
+			end
+			for i = 1 to nRows
+				for j = i+1 to nCols
+					if pxMatrix[i][j] != 0
+						return false
+					end
+				end
+			end
+			return true
+		end
+		
+		return false
+	end
+	# Accepts every matrix, because no text names the patterns a pattern term could check.
+	#
+	#   _cPattern_   the pattern name
+	#   aMatrix      the matrix to test
+	#   returns      TRUE, always
+	#   warning      stub kept on purpose: the body is return 1; the names of the patterns and their
+	#                meaning are missing from the header, the blocks and the tests
+	#   see          Match
+	def CheckPattern(pxPattern, pxMatrix)
+		# Check for visual/structural patterns
+		return true
+	end
+	# TRUE if the matrix is square; the determinant value that a term states is not tested.
+	#
+	#   _aToken_   a determinant token
+	#   aMatrix    the matrix to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   warning    stub kept on purpose: it only tests squareness, so determinant(5) accepts a square
+	#              matrix whose determinant is -3; whether determinant(5) means equal to 5 and which
+	#              comparisons exist is not stated anywhere, and the parser keeps no value for it
+	#   see        Match
+	def CheckDeterminant(pxToken, pxMatrix)
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+		
+		if nRows != nCols
+			return false
+		end
+		
+		# Would call stzMatrix determinant method
+		return true
+	end
+	# Accepts every matrix: the sum of its elements is added up and then ignored.
+	#
+	#   _aToken_   a sum token
+	#   aMatrix    the matrix to test
+	#   returns    TRUE, always
+	#   warning    stub kept on purpose: the body is return 1 after the sum is computed; whether
+	#              sum(45) means equal to 45 and which comparisons exist is not stated anywhere, and
+	#              the parser keeps no value for it
+	#   see        Match
+	def CheckSum(pxToken, pxMatrix)
+		nSum = 0
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+		
+		for i = 1 to nRows
+			for j = 1 to nCols
+				nSum += pxMatrix[i][j]
+			end
+		end
+		
+		if StzIsTrue(HasKey(pxToken, "constraints"))
+			# Check sum constraints
+		end
+		
+		return true
+	end
+	  #----------------------#
+	 #  PART EXTRACTION     #
+	#----------------------#
+	
+	# Records the size, the matrix and the properties of a matrix as the matched parts of this object.
+	#
+	#   aMatrix    the matrix to describe
+	#   returns    nothing; the matched parts change
+	#   note       the properties are Square, with Symmetric, Diagonal and Identity when they hold,
+	#              or Rectangular
+	#   see        MatchedParts, Size, Properties
+	def ExtractParts(pxMatrix)
+		@vMatchedParts = []
+		
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+		
+		@vMatchedParts + ["Size", [nRows, nCols]]
+		@vMatchedParts + ["Matrix", pxMatrix]
+		
+		vProps = []
+		if nRows = nCols
+			vProps + "Square"
+			
+			if StzIsTrue(this.IsSymmetric(pxMatrix))
+				vProps + "Symmetric"
+			end
+			if this.IsDiagonal(pxMatrix)
+				vProps + "Diagonal"
+			end
+			if this.IsIdentity(pxMatrix)
+				vProps + "Identity"
+			end
+		else
+			vProps + "Rectangular"
+		end
+		
+		@vMatchedParts + ["Properties", vProps]
+	end
+	# TRUE if the matrix is square and equal to its transpose.
+	#
+	#   aMatrix    the matrix to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       an empty list raises error R2
+	#   see        IsDiagonal, IsIdentity, CheckProperty
+	def IsSymmetric(pxMatrix)
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+		if nRows != nCols
+			return false
+		end
+		for i = 1 to nRows
+			for j = 1 to nCols
+				if pxMatrix[i][j] != pxMatrix[j][i]
+					return false
+				end
+			end
+		end
+		return true
+	end
+	# TRUE if the matrix is square and every element off the main diagonal is 0.
+	#
+	#   aMatrix    the matrix to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        IsSymmetric, IsIdentity, CheckProperty
+	def IsDiagonal(pxMatrix)
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+		if nRows != nCols
+			return false
+		end
+		for i = 1 to nRows
+			for j = 1 to nCols
+				if i != j and pxMatrix[i][j] != 0
+					return false
+				end
+			end
+		end
+		return true
+	end
+	# TRUE if the matrix is square with 1 on the main diagonal and 0 everywhere else.
+	#
+	#   aMatrix    the matrix to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        IsDiagonal, IsSymmetric, CheckProperty
+	def IsIdentity(pxMatrix)
+		nRows = Len(pxMatrix)
+		nCols = Len(pxMatrix[1])
+		if nRows != nCols
+			return false
+		end
+		for i = 1 to nRows
+			for j = 1 to nCols
+				if i = j
+					if pxMatrix[i][j] != 1
+						return false
+					end
+				else
+					if pxMatrix[i][j] != 0
+						return false
+					end
+				end
+			end
+		end
+		return true
+	end
+	  #----------------------#
+	 #  QUERY METHODS       #
+	#----------------------#
+	
+	# Returns what the last successful match recorded: the pairs Size, Matrix and Properties.
+	#
+	#   returns    a list of [ name, value ] pairs; [ ] before any success
+	#   see        Size, Matrix, Properties, Explain
+	def MatchedParts
+		return @vMatchedParts
+	end
+	# Returns the size of the last matched matrix as [ rows, columns ]; [ 0, 0 ] before a successful match.
+	#
+	#   returns    a list of two numbers
+	#   see        Matrix, Properties
+	def Size
+		if StzIsTrue(HasKey(@vMatchedParts, "Size"))
+			return @vMatchedParts["Size"]
+		end
+		return [0, 0]
+	end
+	# Returns the properties of the last matched matrix: Square, Symmetric, Diagonal, Identity, or Rectangular.
+	#
+	#   returns    a list of text; [ ] before a successful match
+	#   see        Size, IsSymmetric
+	def Properties
+		if StzIsTrue(HasKey(@vMatchedParts, "Properties"))
+			return @vMatchedParts["Properties"]
+		end
+		return []
+	end
+	# Returns the last matrix that matched; [ ] before a successful match.
+	#
+	#   returns    a list of rows; [ ] before any success
+	#   note       SetTarget does not change this answer
+	#   see        Size, SetTarget
+	def Matrix
+		if StzIsTrue(HasKey(@vMatchedParts, "Matrix"))
+			return @vMatchedParts["Matrix"]
+		end
+		return []
+	end
+	# Returns the parsed tokens of the pattern, one per part joined by ->.
+	#
+	#   returns    a list of tokens, each a list of [ key, value ] pairs
+	#   see        Pattern, ParsePattern
+	def Tokens
+		return @xTokens
+	end
+	# Returns the pattern text with its braces.
+	#
+	#   returns    text
+	#   see        Tokens, NormalizePattern
+	def Pattern
+		return @tPattern
+	end
+	# Stores a matrix as the target to show in Explain, without matching it.
+	#
+	#   paMatrix   the matrix to keep as target
+	#   returns    nothing; the object changes
+	#   note       Matrix and Size are not changed by it
+	#   warning    the value is not checked: a non-matrix is stored, and Explain then raises "Bad
+	#              parameter type!"
+	#   see        Match, Explain
+	def SetTarget(pxMatrix)
+		@xMatrix = pxMatrix
+	end
+	# Returns the pattern, its token count and tokens, plus the target and the matched parts when there are some.
+	#
+	#   returns    a list of [ name, value ] pairs
+	#   see        Tokens, MatchedParts
+	def Explain
+		vExplanation = [
+			["Pattern", @tPattern],
+			["TokenCount", Len(@xTokens)],
+			["Tokens", @xTokens]
+		]
+		
+		if Len(@xMatrix) > 0
+			vExplanation + ["Target", @xMatrix]
+		end
+		
+		if Len(@vMatchedParts) > 0
+			vExplanation + ["MatchedParts", @vMatchedParts]
+		end
+		
+		return vExplanation
+	end
+	  #---------------------------#
+	 #  ADVANCED QUERY METHODS   #
+	#---------------------------#
+	
+	# Returns the matrices of a list that match the pattern, in their order.
+	#
+	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   returns      a list of matrices; [ ] when none match
+	#   note         each tested matrix becomes the target, so the last matching one stays in the
+	#                matched parts
+	#   see          FindMatchingMatrices, CountMatchingMatrices, Match
+	def MatchingMatrices(pxMatrices)
+		if StzIsTrue(CheckParams()) and IsList(pxMatrices) and Len(pxMatrices) = 2 and IsString(pxMatrices[1]) and StzLower(pxMatrices[1]) = "in"
+			pxMatrices = pxMatrices[2]
+		end
+
+		if not StzIsTrue(IsListOfMatrices(pxMatrices))
+			StzRaise("Incorrect param type! paMatrices must be a list of lists of numbers.")
+		end
+
+		# Find all matrices in a list that match the pattern
+		vMatching = []
+		nLen = Len(pxMatrices)
+		
+		for i = 1 to nLen
+			if StzIsTrue(this.Match(pxMatrices[i]))
+				vMatching + pxMatrices[i]
+			end
+		end
+		
+		return vMatching
+	end
+		def MatchingMatricesIn(pxMatrices)
+			return this.MatchingMatrices(pxMatrices)
+		end
+	# Returns the positions in a list of the matrices that match the pattern.
+	#
+	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   returns      a list of numbers; [ ] when none match
+	#   see          MatchingMatrices, FindFirstMatchingMatrix
+	def FindMatchingMatrices(pxMatrices)
+		# Find all matrices in a list that match the pattern
+		# and retyurning their positions in paMatrices
+
+		if StzIsTrue(CheckParams()) and IsList(pxMatrices) and Len(pxMatrices) = 2 and IsString(pxMatrices[1]) and StzLower(pxMatrices[1]) = "in"
+			pxMatrices = pxMatrices[2]
+		end
+
+		if not StzIsTrue(IsListOfMatrices(pxMatrices))
+			StzRaise("Incorrect param type! paMatrices must be a list of lists of numbers.")
+		end
+
+		viMatching = []
+		nLen = Len(pxMatrices)
+		
+		for i = 1 to nLen
+			if StzIsTrue(this.Match(pxMatrices[i]))
+				viMatching + i
+			end
+		end
+		
+		return viMatching
+	end
+		def FindMatchingMatricesIn(pxMatrices)
+			return this.FindMatchingMatrices(pxMatrices)
+		end
+	# Returns how many matrices of a list match the pattern.
+	#
+	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   returns      a number
+	#   see          MatchingMatrices, MatchesAll
+	def CountMatchingMatrices(pxMatrices)
+
+		if StzIsTrue(CheckParams()) and IsList(pxMatrices) and Len(pxMatrices) = 2 and IsString(pxMatrices[1]) and StzLower(pxMatrices[1]) = "in"
+			pxMatrices = pxMatrices[2]
+		end
+
+		if not StzIsTrue(IsListOfMatrices(pxMatrices))
+			StzRaise("Incorrect param type! paMatrices must be a list of matrices.")
+		end
+
+		nCount = 0
+		nLen = Len(pxMatrices)
+		
+		for i = 1 to nLen
+			if StzIsTrue(this.Match(pxMatrices[i]))
+				nCount++
+			end
+		end
+		
+		return nCount
+	end
+		def CountMatchingMatricesIn(pxMatrices)
+			return this.CountMatchingMatrices(pxMatrices)
+		end
+	# Returns the first matrix of a list that matches the pattern; raises an error when none does.
+	#
+	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   returns      a matrix
+	#   see          FindFirstMatchingMatrix, MatchingMatrices
+	def FirstMatchingMatrix(pxMatrices)
+
+		if StzIsTrue(CheckParams()) and IsList(pxMatrices) and Len(pxMatrices) = 2 and IsString(pxMatrices[1]) and StzLower(pxMatrices[1]) = "in"
+			pxMatrices = pxMatrices[2]
+		end
+
+		if not StzIsTrue(IsListOfMatrices(pxMatrices))
+			StzRaise("Incorrect param type! paMatrices must be a list of matrices.")
+		end
+
+		nLen = Len(pxMatrices)
+		
+		for i = 1 to nLen
+			if StzIsTrue(this.Match(pxMatrices[i]))
+				return pxMatrices[i]
+			end
+		end
+		
+		StzRaise("Can't proceed! paMatrices contains no matching matrices.")
+	end
+		def FirstMatchingMatrixIn(pxMatrices)
+			return this.FirstMatchingMatrix(pxMatrices)
+		end
+	# Returns the position of the first matrix of a list that matches the pattern; raises an error when none does.
+	#
+	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   returns      a number
+	#   see          FirstMatchingMatrix, FindMatchingMatrices
+	def FindFirstMatchingMatrix(pxMatrices)
+
+		if StzIsTrue(CheckParams()) and IsList(pxMatrices) and Len(pxMatrices) = 2 and IsString(pxMatrices[1]) and StzLower(pxMatrices[1]) = "in"
+			pxMatrices = pxMatrices[2]
+		end
+
+		if not StzIsTrue(IsListOfMatrices(pxMatrices))
+			StzRaise("Incorrect param type! paMatrices must be a list of matrices.")
+		end
+
+		nLen = Len(pxMatrices)
+		
+		for i = 1 to nLen
+			if StzIsTrue(this.Match(pxMatrices[i]))
+				return i
+			end
+		end
+		
+		StzRaise("Can't proceed! paMatrices contains no matching matrices.")
+	end
+		def FindFirstMatchingMatrixIn(pxMatrices)
+			return this.FindFirstMatchingMatrix(pxMatrices)
+		end
+	# TRUE if at least one matrix of the list matches the pattern, whatever its name suggests; FALSE if none does.
+	#
+	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   returns      TRUE if any matrix matches, FALSE if none does
+	#   note         kept as it is, because test/matrex/27_check_if_matches_any expects FALSE for a list
+	#                where nothing matches; to ask whether none matches, test CountMatchingMatrices = 0
+	#   warning      the name reads as the reverse of the answer; whether to rename it, to add a
+	#                method for the other question or to turn it round with that test is for the author
+	#   see          MatchesAll, CountMatchingMatrices
+	def MatchesNone(pxMatrices)
+
+		if StzIsTrue(CheckParams()) and IsList(pxMatrices) and Len(pxMatrices) = 2 and IsString(pxMatrices[1]) and StzLower(pxMatrices[1]) = "in"
+			pxMatrices = pxMatrices[2]
+		end
+
+		if not StzIsTrue(IsListOfMatrices(pxMatrices))
+			StzRaise("Incorrect param type! paMatrices must be a list of matrices.")
+		end
+
+		nLen = Len(pxMatrices)
+		
+		for i = 1 to nLen
+			if StzIsTrue(this.Match(pxMatrices[i]))
+				return true
+			end
+		end
+		
+		return false
+	end
+		def MatchesNoneIn(pxMatrices)
+			return this.MatchesNone(pxMatrices)
+		end
+	# TRUE if every matrix of the list matches the pattern; an empty list gives TRUE.
+	#
+	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   returns      TRUE or FALSE (1 or 0)
+	#   see          MatchesNone, CountMatchingMatrices
+	def MatchesAll(pxMatrices)
+
+		if StzIsTrue(CheckParams()) and IsList(pxMatrices) and Len(pxMatrices) = 2 and IsString(pxMatrices[1]) and StzLower(pxMatrices[1]) = "in"
+			pxMatrices = pxMatrices[2]
+		end
+
+		if not StzIsTrue(IsListOfMatrices(pxMatrices))
+			StzRaise("Incorrect param type! paMatrices must be a list of lists of numbers.")
+		end
+
+		nLen = Len(pxMatrices)
+		
+		for i = 1 to nLen
+			if not StzIsTrue(this.Match(pxMatrices[i]))
+				return false
+			end
+		end
+		
+		return true
+	end
+		def MatchesAllIn(pxMatrices)
+			return this.MatchesAll(pxMatrices)
+		end
+	  #---------------------------#
+	 #  PATTERN CONSTRAINT       #
+	#---------------------------#
+	
+	# Appends a term to the pattern after a -> and parses the pattern again.
+	#
+	#   cConstraint   the term to add, such as property(symmetric)
+	#   returns       nothing; the pattern and tokens change
+	#   see           RemoveConstraint, Pattern
+	def AddConstraint(pxConstraint)
+		# Add a new constraint to existing pattern
+		tInner = this._Mid(@tPattern, 2, Len(@tPattern) - 1)
+		if Len(tInner) > 0
+			tInner += " -> " + pxConstraint
+		else
+			tInner = pxConstraint
+		end
+		@tPattern = "{" + tInner + "}"
+		@xTokens = this.ParsePattern(@tPattern)
+	end
+	# Removes the term at a position from the pattern, so that Match stops testing it, and parses the pattern again.
+	#
+	#   nIndex     the position of the term, 1 is the first; a position out of range changes nothing
+	#   returns    nothing; the pattern text and the tokens change
+	#   note       a term is one part of the pattern between ->, so a part that holds & or | goes as a
+	#              whole; the pattern text is rewritten with " -> " between the parts that remain
+	#   warning    a value that is not a number raises an error
+	#   see        AddConstraint, Tokens
+	def RemoveConstraint(pxIndex)
+		if not IsNumber(pxIndex)
+			StzRaise("Incorrect param type! nIndex must be a number.")
+		end
+
+		tInner = Trim(this._Mid(@tPattern, 2, Len(@tPattern) - 1))
+		xParts = this.SplitByOperator(tInner, "->")
+		vKept = []
+		nLenParts = ring_len(xParts)
+		for i = 1 to nLenParts
+			if Trim(xParts[i]) != ""
+				vKept + Trim(xParts[i])
+			end
+		end
+
+		if pxIndex < 1 or pxIndex > ring_len(vKept)
+			return
+		end
+
+		Del(vKept, pxIndex)
+
+		tNew = ""
+		nLenKept = ring_len(vKept)
+		for i = 1 to nLenKept
+			if i > 1
+				tNew += " -> "
+			end
+			tNew += vKept[i]
+		end
+
+		@tPattern = "{" + tNew + "}"
+		@xTokens = this.ParsePattern(@tPattern)
+	end
+	  #-------------------------------#
+	 #  MATRIX COMPARISON METHODS    #
+	#-------------------------------#
+	
+	# Returns the share of cells that are equal in two matrices of the same size, from 0 to 1; matrices of different sizes score 0.
+	#
+	#   aMatrix1   the first matrix, or [ "between", m ]
+	#   aMatrix2   the second matrix, or [ "and", m ]
+	#   returns    a number from 0 to 1
+	#   note       the wrapped forms are what SimilarityScore(:Between = m1, :And = m2) passes
+	#   see        MostSimilarMatrix, FindMostSimilarMatrix
+	def SimilarityScore(pxMatrix1, pxMatrix2)
+
+		if StzIsTrue(CheckParams())
+			if IsList(pxMatrix1) and Len(pxMatrix1) = 2 and IsString(pxMatrix1[1]) and (StzLower(pxMatrix1[1]) = "between" or StzLower(pxMatrix1[1]) = "and")
+				pxMatrix1 = pxMatrix1[2]
+			end
+			if IsList(pxMatrix2) and Len(pxMatrix2) = 2 and IsString(pxMatrix2[1]) and (StzLower(pxMatrix2[1]) = "and" or StzLower(pxMatrix2[1]) = "between")
+				pxMatrix2 = pxMatrix2[2]
+			end
+		end
+
+		if not (IsMatrix(pxMatrix1) and StzIsTrue(IsMatrix(pxMatrix2)))
+			StzRaise("Incorrect param types! aMatrix1 and aMatrix2 must be both matrices.")
+		end
+
+		# Calculate similarity between two matrices (0-1 scale)
+		
+		nRows1 = Len(pxMatrix1)
+		nCols1 = Len(pxMatrix1[1])
+		nRows2 = Len(pxMatrix2)
+		nCols2 = Len(pxMatrix2[1])
+		
+		# Different sizes = low similarity
+		if nRows1 != nRows2 or nCols1 != nCols2
+			return 0.0
+		end
+		
+		# Calculate element-wise similarity
+		nMatches = 0
+		nTotal = nRows1 * nCols1
+		
+		for i = 1 to nRows1
+			for j = 1 to nCols1
+				if pxMatrix1[i][j] = pxMatrix2[i][j]
+					nMatches++
+				end
+			end
+		end
+		
+		return (nMatches * 1.0) / nTotal
+	end
+		def SimilarityScoreBetween(pxMatrix1, pxMatrix2)
+			return this.SimilarityScore(pxMatrix1, pxMatrix2)
+		end
+	# Returns the matrix of a list with the highest similarity score to a target; the first wins a tie, and an empty list raises an error.
+	#
+	#   _aTargetMatrix_   the target matrix, or [ "to", m ]
+	#   paMatrices        a list of matrices, or [ "in", list ]
+	#   returns           a matrix
+	#   see               FindMostSimilarMatrix, SimilarityScore
+	def MostSimilarMatrix(pxTargetMatrix, pxMatrices)
+		# Get the matrix in the list most similar to target
+		
+		if StzIsTrue(CheckParams())
+			if IsList(pxTargetMatrix) and Len(pxTargetMatrix) = 2 and IsString(pxTargetMatrix[1]) and StzLower(pxTargetMatrix[1]) = "to"
+				pxTargetMatrix = pxTargetMatrix[2]
+			end
+			if IsList(pxMatrices) and Len(pxMatrices) = 2 and IsString(pxMatrices[1]) and StzLower(pxMatrices[1]) = "in"
+				pxMatrices = pxMatrices[2]
+			end
+		end
+
+		if not StzIsTrue(IsMatrix(pxTargetMatrix))
+			StzRaise("Incorrect param type! aTargetMatrix must be a mtrix.")
+		end
+
+		if not StzIsTrue(IsListOfMatrices(pxMatrices))
+			StzRaise("Incorrect param type! paMatrices must be a listy of matrices.")
+		end
+
+		nBestScore = -1
+		xBestMatrix = []
+		nLen = Len(pxMatrices)
+		
+		for i = 1 to nLen
+			nScore = this.SimilarityScore(pxTargetMatrix, pxMatrices[i])
+			if nScore > nBestScore
+				nBestScore = nScore
+				xBestMatrix = pxMatrices[i]
+			end
+		end
+		
+		if Len(xBestMatrix) = 0
+			StzRaise("No simular matrix found!")
+		end
+
+		return xBestMatrix
+	end
+	# Returns the position in a list of the matrix most similar to a target matrix; the first one wins a tie.
+	#
+	#   _aTargetMatrix_   the target matrix, or [ "to", m ]
+	#   paMatrices        a list of matrices, or [ "in", list ]
+	#   returns           a number; 0 for an empty list
+	#   see               MostSimilarMatrix, SimilarityScore
+	def FindMostSimilarMatrix(pxTargetMatrix, pxMatrices)
+		# Find the matrix in the list most similar to target
+		# and return its position in paMatrices
+		
+		if StzIsTrue(CheckParams())
+			if IsList(pxTargetMatrix) and Len(pxTargetMatrix) = 2 and IsString(pxTargetMatrix[1]) and StzLower(pxTargetMatrix[1]) = "to"
+				pxTargetMatrix = pxTargetMatrix[2]
+			end
+			if IsList(pxMatrices) and Len(pxMatrices) = 2 and IsString(pxMatrices[1]) and StzLower(pxMatrices[1]) = "in"
+				pxMatrices = pxMatrices[2]
+			end
+		end
+
+		if not StzIsTrue(IsMatrix(pxTargetMatrix))
+			StzRaise("Incorrect param type! aTargetMatrix must be a mtrix.")
+		end
+
+		if not StzIsTrue(IsListOfMatrices(pxMatrices))
+			StzRaise("Incorrect param type! paMatrices must be a listy of matrices.")
+		end
+
+		nBestScore = -1
+		nBestMatrix = 0
+		nLen = Len(pxMatrices)
+		
+		for i = 1 to nLen
+			nScore = this.SimilarityScore(pxTargetMatrix, pxMatrices[i])
+			if nScore > nBestScore
+				nBestScore = nScore
+				nBestMatrix = i
+			end
+		end
+		
+		return nBestMatrix
+	end
+	  #-------------------------------#
+	 #  FILTERING OPERATION          #
+	#-------------------------------#
+	
+	def FilterMatrices(pxMatrices)
+		# Filter list to only matching matrices
+		return this.FindMatchingMatrices(pxMatrices)
+	end
+	  #-------------------------------#
+	 #  STATISTICAL ANALYSIS         #
+	#-------------------------------#
+	
+	# Returns how a list splits under the pattern: the counts, the match rate and the matching and non matching matrices.
+	#
+	#   paMatrices   a list of matrices
+	#   returns      a list of [ name, value ] pairs: pattern, totalmatrices, matchingcount,
+	#                nonmatchingcount, matchrate, matching, nonmatching
+	#   warning      an empty list raises error R1, a division by zero
+	#   see          MatchingMatrices, CountMatchingMatrices
+	def AnalyzeMatches(pxMatrices)
+		# Provide detailed analysis of matching matrices
+		
+		vAnalysis = []
+		vMatching = []
+		vNonMatching = []
+		
+		nLen = Len(pxMatrices)
+		
+		for i = 1 to nLen
+			if StzIsTrue(this.Match(pxMatrices[i]))
+				vMatching + pxMatrices[i]
+			else
+				vNonMatching + pxMatrices[i]
+			end
+		end
+		
+		vAnalysis + ["pattern", @tPattern]
+		vAnalysis + ["totalmatrices", nLen]
+		vAnalysis + ["matchingcount", Len(vMatching)]
+		vAnalysis + ["nonmatchingcount", Len(vNonMatching)]
+		vAnalysis + ["matchrate", (Len(vMatching) * 1.0) / nLen]
+		vAnalysis + ["matching", vMatching]
+		vAnalysis + ["nonmatching", vNonMatching]
+		
+		return vAnalysis
+	end
+	# Returns the names among square, symmetric, diagonal, identity, zero, upper and lower that every matching matrix of the list has.
+	#
+	#   paMatrices   a list of matrices
+	#   returns      a list of text; [ ] when no matrix of the list matches the pattern
+	#   note         the matrices that do not match the pattern are left out of the comparison; for
+	#                the matrices [ [[1,0],[0,1]] ] the answer is square, symmetric, diagonal,
+	#                identity, upper, lower
+	#   see          AnalyzeMatches, CheckProperty
+	def CommonProperties(pxMatrices)
+		# Find properties common to all matching matrices
+
+		vMatching = []
+		nLen = Len(pxMatrices)
+		for i = 1 to nLen
+			if StzIsTrue(this.Match(pxMatrices[i]))
+				vMatching + pxMatrices[i]
+			end
+		end
+
+		nLenMatching = ring_len(vMatching)
+		if nLenMatching = 0
+			return []
+		end
+
+		vCommon = []
+		vAllProps = ["square", "symmetric", "diagonal", "identity",
+		             "zero", "upper", "lower"]
+
+		nLenProps = Len(vAllProps)
+
+		for i = 1 to nLenProps
+			tProp = vAllProps[i]
+			bAll = true
+
+			for j = 1 to nLenMatching
+				if not StzIsTrue(this.CheckProperty(tProp, vMatching[j]))
+					bAll = false
+					exit
+				end
+			end
+
+			if bAll
+				vCommon + tProp
+			end
+		end
+
+		return vCommon
+	end
+	  #----------------------#
+	 #  DEBUG METHODS       #
+	#----------------------#
+	
+	# Turns debug printing on and parses the pattern again, printing each step of the parsing.
+	#
+	#   returns    nothing; the object changes
+	#   see        DisableDebug, SetDebug
+	def EnableDebug
+		@bDebugMode = true
+		@xTokens = this.ParsePattern(@tPattern)
+	end
+	# Turns debug printing off.
+	#
+	#   returns    nothing; the object changes
+	#   see        EnableDebug, SetDebug
+	def DisableDebug
+		@bDebugMode = false
+	end
+	# Turns debug printing on or off.
+	#
+	#   bFlag      1 to print the steps of parsing and matching, 0 for none
+	#   returns    nothing; the object changes
+	#   note       unlike EnableDebug it does not parse again
+	#   see        EnableDebug, DisableDebug
+	def SetDebug(bFlag)
+		@bDebugMode = bFlag
+	end
+	  #----------------------#
+	 #  HELPER METHODS      #
+	#----------------------#
+	
+	# TRUE if the text is made only of digits, minus signs and dots, so 1-2 and 1.5 both count.
+	#
+	#   cStr       the text to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        ParseSingleToken
+	def IsNumeric(pxStr)
+		if StzIsNullValue(pxStr)
+			return false
+		end
+		
+		nLen = Len(pxStr)
+		for i = 1 to nLen
+			tChar = this._Mid(pxStr, i, i)
+			if not StzIsTrue(IsDigit(tChar)) and tChar != "-" and tChar != "."
+				return false
+			end
+		end
+		
+		return true
+	end
+	  #-----------------------#
+	 #  PATTERN COMBINATION  #
+	#-----------------------#
+	
+	# Returns a new matrex whose pattern holds this pattern and the other one joined by &, so a matrix must satisfy both.
+	#
+	#   oOtherMatrex   the matrex to combine with
+	#   returns        a stzMatrex; neither original changes
+	#   warning        raises an error when the argument is not a stzMatrex
+	#   see            Or_, Not_
+	def And_(pxOtherMatrex)
+		if StzIsTrue(CheckParams()) and not IsStzMatrex(pxOtherMatrex)
+			StzRaise("Incorrect param! oOtherMatrex must be a stzMatrex object (matrEx not matrIx).")
+		end
+
+		# Combine two patterns with AND logic
+		tCombined = "{" + 
+		            this._Mid(@tPattern, 2, Len(@tPattern) - 1) + 
+		            " & " + 
+		            this._Mid(pxOtherMatrex.Pattern(), 2, Len(pxOtherMatrex.Pattern()) - 1) +
+		            "}"
+
+		return new stzMatrex(tCombined)
+	end
+		# Returns a new matrex whose pattern holds this pattern and the other one joined by &, as And_ does.
+		#
+		#   oOtherMatrex   the matrex to combine with
+		#   returns        a stzMatrex; neither original changes
+		#   warning        raises an error when the argument is not a stzMatrex
+		#   see            And_
+		def Andd(pxOtherMatrex)
+			return this.And_(pxOtherMatrex)
+		end
+	# Returns a new matrex whose pattern holds this pattern and the other one joined by a vertical bar, so a matrix may satisfy either.
+	#
+	#   oOtherMatrex   the matrex to combine with
+	#   returns        a stzMatrex; neither original changes
+	#   warning        raises an error when the argument is not a stzMatrex
+	#   see            And_, Not_
+	def Or_(pxOtherMatrex)
+		if StzIsTrue(CheckParams()) and not IsStzMatrex(pxOtherMatrex)
+			StzRaise("Incorrect param! oOtherMatrex must be a stzMatrex object (matrEx not matrIx).")
+		end
+
+		# Combine two patterns with OR logic
+		tCombined = "{" + 
+		            this._Mid(@tPattern, 2, Len(@tPattern) - 1) + 
+		            " | " + 
+		            this._Mid(pxOtherMatrex.Pattern(), 2, Len(pxOtherMatrex.Pattern()) - 1) +
+		            "}"
+
+		return new stzMatrex(tCombined)
+	end
+	# Returns a new matrex whose pattern negates this whole pattern; this object does not change.
+	#
+	#   returns    a stzMatrex whose pattern is {@!( ... )} around the terms of this one
+	#   note       a matrix matches the result exactly when it does not match this pattern, whatever
+	#              the terms and -> parts it has; Not_ of an empty pattern matches no matrix
+	#   see        And_, Or_
+	def Not_
+		# Negate the entire pattern: @! on one group that holds every term
+		tInner = this._Mid(@tPattern, 2, Len(@tPattern) - 1)
+		tNegated = "{@!(" + tInner + ")}"
+		return new stzMatrex(tNegated)
+	end
+
+	  #-------------------------------#
+	 #  SERIALIZATION                #
+	#-------------------------------#
+	
+	# Returns the pattern and its parsed tokens as JSON text: an object with the keys pattern and tokens.
+	#
+	#   returns    JSON text; {"pattern":"{}","tokens":[]} for the empty pattern
+	#   note       texts are escaped by the library JSON writer, so a quote or a backslash in the
+	#              pattern stays valid JSON
+	#   see        TokensToJSON, TokenToJSON
+	def ToJSON
+		# Convert pattern to JSON representation, text escaped by the library JSON writer
+		tJSON = '{'
+		tJSON += '"pattern":' + _ValueToJsonString(@tPattern) + ','
+		tJSON += '"tokens":' + this.TokensToJSON()
+		tJSON += '}'
+		return tJSON
+	end
+	# Returns the parsed tokens as a JSON array of objects, one per token; an empty pattern gives [].
+	#
+	#   returns    JSON text
+	#   see        ToJSON, TokenToJSON
+	def TokensToJSON
+		# Convert tokens to JSON array
+		tJSON = '['
+		nLen = ring_len(@xTokens)
+		for i = 1 to nLen
+			if i > 1
+				tJSON += ','
+			end
+			tJSON += this.TokenToJSON(@xTokens[i])
+		end
+		tJSON += ']'
+		return tJSON
+	end
+	# Returns one parsed token as a JSON object; its constraints, alternatives, conditions and tokens become arrays of objects.
+	#
+	#   _aToken_   one parsed token, a list of [ key, value ] pairs
+	#   returns    JSON text
+	#   note       numbers stay numbers and an empty list becomes []
+	#   see        TokensToJSON, ToJSON
+	def TokenToJSON(pxToken)
+		# Convert single token, a list of [ key, value ] pairs, to a JSON object
+		tJSON = '{'
+		nLen = ring_len(pxToken)
+		for i = 1 to nLen
+			if i > 1
+				tJSON += ','
+			end
+			tKey = pxToken[i][1]
+			tJSON += '"' + _EscapeJsonString(tKey) + '":' + this._JsonOfTokenValue(tKey, pxToken[i][2])
+		end
+		tJSON += '}'
+		return tJSON
+	end
+	# Writes the value of one token key as JSON: tokens and constraints become arrays of objects, values an array.
+	#
+	#   cKey       the key of the pair
+	#   vValue     the value of the pair, text, number or list
+	#   returns    JSON text
+	#   see        TokenToJSON
+	def _JsonOfTokenValue(pxKey, pxValue)
+		if not IsList(pxValue)
+			return _ValueToJsonString(pxValue)
+		end
+
+		tKey = StzLower(pxKey)
+		nLen = ring_len(pxValue)
+		tJSON = '['
+		for i = 1 to nLen
+			if i > 1
+				tJSON += ','
+			end
+			if tKey = "alternatives" or tKey = "conditions" or tKey = "tokens" or tKey = "constraints"
+				tJSON += this.TokenToJSON(pxValue[i])
+			else
+				tJSON += _ValueToJsonString(pxValue[i])
+			end
+		end
+		tJSON += ']'
+		return tJSON
+	end
+end

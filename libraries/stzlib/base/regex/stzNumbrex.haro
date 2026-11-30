@@ -1,0 +1,1681 @@
+# stzNumbrex - Number Pattern Matching for Softanza
+# A regex-like pattern language for number structures
+# FINAL VERSION - All bugs fixed
+
+# Quick constructor functions
+func StzNumbrexQ(pxPattern)
+	return new stzNumbrex(pxPattern)
+end
+func Numbrex(pxPattern)
+	return new stzNumbrex(pxPattern)
+end
+func Nx(pxPattern)
+	return new stzNumbrex(pxPattern)
+end
+# Tests whole numbers against a small pattern language that describes number structure, such as prime, three digits or a multiple of five.
+#
+# A pattern is written in braces and made of tokens: @Property(Prime), @Digit3 or @Digit(1..5)+,
+# @Factor4, @Relation(Mod:5=0), @Approx(~3.14), @Part(Integer), @Divisor(3) and @Multiple(4). Tokens
+# are joined by -> or & (all must hold) or by a vertical bar (any may hold), and @! negates one.
+# Match answers TRUE or FALSE for a number and, on success, records its digits, factors and
+# properties for Digits, Factors and Properties. MatchingNumberAfter, MatchingNumbersBetween and
+# CountMatchingBetween search for numbers instead of testing one. A digit or factor token with no
+# quantifier means exactly one digit or one factor, so write @Digit3, not @Digit. Several things do
+# not work as the grammar suggests today: a pattern with no readable token matches every number,
+# @Digit(7) can never match, and @Factor(prime) can never match; each is flagged in its entry. The
+# parser steps (NormalizePattern, ParsePattern, the Parse and Check methods) are internal and are
+# listed for completeness.
+#
+#   receiver   o1 = new stzNumbrex("{@Property(Prime)}")
+#   example    ? o1.Match(17)
+#              #--> 1
+#              ? o1.Match(18)
+#              #--> 0
+#              ? @@( o1.MatchingNumbersBetween(1, 20) )
+#              #--> [ 2, 3, 5, 7, 11, 13, 17, 19 ]
+#              ? o1.MatchingNumberAfter(14)
+#              #--> 17
+#   see        stzNumber, stzRegexMaker, Numbrex
+class stzNumbrex from stzObject
+	
+	@tPattern           # Pattern string
+	@xTokens            # Parsed token definitions
+	@nNumber = 0        # Target number to match
+	@bDebugMode = false # Debug flag
+	@vMatchedParts = [] # Extracted parts
+	
+	  #-------------------#
+	 #  INITIALIZATION   #
+	#-------------------#
+	
+	# Parses a number pattern such as {@Property(Prime)} into tokens, adding the braces when they are missing.
+	#
+	#   pcPattern   the pattern as text
+	#   returns     nothing; the object is built
+	#   note        a pattern with no token it can read still builds, with no tokens, and then
+	#               matches every number
+	#   warning     raises Error: Pattern must be a string for anything but a text
+	#   see         Match, Tokens, Pattern
+	def init(pxPattern)
+		if not IsString(pxPattern)
+			StzRaise("Error: Pattern must be a string")
+		end
+		
+		@tPattern = this.NormalizePattern(pxPattern)
+		@xTokens = this.ParsePattern(@tPattern)
+		
+		if @bDebugMode
+			? "=== stzNumbrex Init ==="
+			? "Pattern: " + @tPattern
+			? "Tokens parsed: " + StzTextOf(Len(@xTokens))
+		end
+	end
+	# End-based substring helper. The whole parser was written assuming
+	# Mid(str, start, END) semantics, but the global @StzMid is COUNT-based
+	# (start, count) -- so `@StzMid(s,i,i)` grabbed i chars instead of one
+	# and the inner-pattern extraction kept the closing brace, garbling
+	# every token so MatchTokens looped over nothing and always returned
+	# TRUE. Route all calls through here, converting end -> count.
+	def _Mid(pxS, pxN1, pxN2)
+		return @StzMid(pxS, pxN1, pxN2 - pxN1 + 1)
+	end
+	# Returns the pattern trimmed and wrapped in braces when it is not already.
+	#
+	#   _cPattern_   the pattern as text
+	#   returns      a text
+	#   note         a pattern that starts with { but does not end with } is wrapped again
+	#   see          ParsePattern, Pattern
+	def NormalizePattern(pxPattern)
+		pxPattern = Trim(pxPattern)
+		if not (StartsWith(pxPattern, "{") and StzIsTrue(EndsWith(pxPattern, "}")))
+			pxPattern = "{" + pxPattern + "}"
+		end
+		return pxPattern
+	end
+	  #--------------------#
+	 #  PATTERN PARSING   #
+	#--------------------#
+	
+	# Returns the token records of a pattern, one per piece separated by ->.
+	#
+	#   _cPattern_   the pattern with its braces
+	#   returns      a list of token records
+	#   note         each record holds type, value, constraints, min, max and negated; a piece it
+	#                cannot read is dropped
+	#   see          ParseSingleToken, SplitByOperator, Tokens
+	def ParsePattern(pxPattern)
+
+		tInner = this._Mid(pxPattern, 2, Len(pxPattern) - 1)
+		tInner = Trim(tInner)
+		
+		if @bDebugMode
+			? "Parsing inner pattern: " + tInner
+		end
+		
+		xParts = this.SplitByOperator(tInner, "->")
+
+		vTokens = []
+		nLenParts = Len(xParts)
+		
+		for i = 1 to nLenParts
+			tPart = Trim(xParts[i])
+			if tPart = ""
+				loop
+			end
+			
+			if StzFindFirst("|", tPart) > 0
+				xToken = this.ParseAlternation(tPart)
+			elseif StzFindFirst("&", tPart) > 0
+				xToken = this.ParseConjunction(tPart)
+			else
+				xToken = this.ParseSingleToken(tPart)
+			end
+			
+			if Len(xToken) > 0
+				vTokens + xToken
+			end
+		end
+		
+		return vTokens
+	end
+	# Returns the parts of a text split at an operator, ignoring operators inside parentheses or braces.
+	#
+	#   _cStr_      the text to split
+	#   cOperator   the operator, for example -> or a vertical bar
+	#   returns     a list of texts
+	#   note        a->b(c->d)->e gives a, b(c->d) and e
+	#   see         ParsePattern, ParseAlternation
+	def SplitByOperator(pxStr, pxOperator)
+		vParts = []
+		tCurrent = ""
+		nDepth = 0
+		nLen = Len(pxStr)
+		nOpLen = Len(pxOperator)
+		
+		for nI = 1 to nLen
+			tChar = this._Mid(pxStr, nI, nI)
+			
+			if tChar = "(" or tChar = "{"
+				nDepth++
+				tCurrent += tChar
+			elseif tChar = ")" or tChar = "}"
+				nDepth--
+				tCurrent += tChar
+			elseif nDepth = 0 and this._Mid(pxStr, nI, nI + nOpLen - 1) = pxOperator
+				vParts + Trim(tCurrent)
+				tCurrent = ""
+				nI += nOpLen - 1
+			else
+				tCurrent += tChar
+			end
+		end
+		
+		if Len(tCurrent) > 0
+			vParts + Trim(tCurrent)
+		end
+		
+		return vParts
+	end
+	# Returns an alternation token from pieces joined by a vertical bar, matched when any piece holds.
+	#
+	#   _cTokenStr_   the pieces joined by a vertical bar, with or without outer parentheses
+	#   returns       a token record of type alternation with its alternatives
+	#   note          the pieces are read as single tokens
+	#   see           ParseConjunction, ParseSingleToken
+	def ParseAlternation(pxTokenStr)
+		if StzIsTrue(StartsWith(pxTokenStr, "(")) and StzIsTrue(EndsWith(pxTokenStr, ")"))
+			pxTokenStr = this._Mid(pxTokenStr, 2, Len(pxTokenStr) - 1)
+		end
+		
+		xParts = this.SplitByOperator(pxTokenStr, "|")
+		vAlternatives = []
+		nLenParts = Len(xParts)
+		
+		for i = 1 to nLenParts
+			tPart = Trim(xParts[i])
+			if tPart != ""
+				xToken = this.ParseSingleToken(tPart)
+				if Len(xToken) > 0
+					vAlternatives + xToken
+				end
+			end
+		end
+		
+		return [
+			["type", "alternation"],
+			["alternatives", vAlternatives],
+			["negated", 0]
+		]
+	end
+	# Returns a conjunction token from pieces joined by &, matched when every piece holds.
+	#
+	#   _cTokenStr_   the pieces joined by &, with or without outer parentheses
+	#   returns       a token record of type conjunction with its conditions
+	#   note          the pieces are read as single tokens
+	#   see           ParseAlternation, ParseSingleToken
+	def ParseConjunction(pxTokenStr)
+		if StzIsTrue(StartsWith(pxTokenStr, "(")) and StzIsTrue(EndsWith(pxTokenStr, ")"))
+			pxTokenStr = this._Mid(pxTokenStr, 2, Len(pxTokenStr) - 1)
+		end
+		
+		xParts = this.SplitByOperator(pxTokenStr, "&")
+		vConditions = []
+		nLenParts = Len(xParts)
+		
+		for i = 1 to nLenParts
+			tPart = Trim(xParts[i])
+			if tPart != ""
+				xToken = this.ParseSingleToken(tPart)
+				if Len(xToken) > 0
+					vConditions + xToken
+				end
+			end
+		end
+		
+		return [
+			["type", "conjunction"],
+			["conditions", vConditions],
+			["negated", 0]
+		]
+	end
+
+# Returns the token record of one piece such as @Digit(1..5)+ or @!Property(Prime), or an empty list when it is not recognised.
+#
+#   _cTokenStr_   one piece: an optional @!, a type word, an optional parenthesis and an optional
+#                 quantifier
+#   returns       a token record, or [ ]
+#   note          the types are digit, factor, property, part, relation, approx, divisor and
+#                 multiple, with or without the @; with no quantifier a digit or factor token means
+#                 exactly one, so write @Digit3 or @Digit+; a quantifier is a count, a range 2-4, +,
+#                 * or ?
+#   see           ParsePattern, ParseConstraints
+def ParseSingleToken(pxTokenStr)
+	pxTokenStr = Trim(pxTokenStr)
+	if StzIsNullValue(pxTokenStr)
+		return []
+	end
+	
+	tOriginal = pxTokenStr
+	bNegated = false
+	
+	if StzIsTrue(StartsWith(StzLower(pxTokenStr), "@!"))
+		bNegated = true
+		pxTokenStr = this._Mid(pxTokenStr, 3, Len(pxTokenStr))
+
+		if @bDebugMode
+			? "Negation detected! Remaining: " + pxTokenStr
+		end
+	end
+	
+	tType = ""
+	tValue = ""
+	xConstraints = []
+	nMin = 1
+	nMax = 1
+	
+	pxTokenStr = StzLower(pxTokenStr)
+
+	if StzIsTrue(StartsWith(pxTokenStr, "@digit"))
+		tType = "digit"
+		pxTokenStr = this._Mid(pxTokenStr, 7, Len(pxTokenStr))
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "digit"))
+		tType = "digit"
+		pxTokenStr = this._Mid(pxTokenStr, 6, Len(pxTokenStr))
+
+	#--
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "@factor"))
+		tType = "factor"
+		pxTokenStr = this._Mid(pxTokenStr, 8, Len(pxTokenStr))
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "factor"))
+		tType = "factor"
+		pxTokenStr = this._Mid(pxTokenStr, 7, Len(pxTokenStr))
+
+	#--
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "@property"))
+		tType = "property"
+		pxTokenStr = this._Mid(pxTokenStr, 10, Len(pxTokenStr))
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "property"))
+		tType = "property"
+		pxTokenStr = this._Mid(pxTokenStr, 9, Len(pxTokenStr))
+
+	#--
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "@part"))
+		tType = "part"
+		pxTokenStr = this._Mid(pxTokenStr, 6, Len(pxTokenStr))
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "part"))
+		tType = "part"
+		pxTokenStr = this._Mid(pxTokenStr, 5, Len(pxTokenStr))
+
+	#--
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "@relation"))
+		tType = "relation"
+		pxTokenStr = this._Mid(pxTokenStr, 10, Len(pxTokenStr))
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "relation"))
+		tType = "relation"
+		pxTokenStr = this._Mid(pxTokenStr, 9, Len(pxTokenStr))
+
+	#--
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "@approx"))
+		tType = "approx"
+		pxTokenStr = this._Mid(pxTokenStr, 8, Len(pxTokenStr))
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "approx"))
+		tType = "approx"
+		pxTokenStr = this._Mid(pxTokenStr, 7, Len(pxTokenStr))
+
+	#--
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "@divisor"))
+		tType = "divisor"
+		pxTokenStr = this._Mid(pxTokenStr, 9, Len(pxTokenStr))
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "divisor"))
+		tType = "divisor"
+		pxTokenStr = this._Mid(pxTokenStr, 8, Len(pxTokenStr))
+
+	#--
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "@multiple"))
+		tType = "multiple"
+		pxTokenStr = this._Mid(pxTokenStr, 10, Len(pxTokenStr))
+
+	elseif StzIsTrue(StartsWith(pxTokenStr, "multiple"))
+		tType = "multiple"
+		pxTokenStr = this._Mid(pxTokenStr, 9, Len(pxTokenStr))
+
+	#--
+
+	else
+		if @bDebugMode
+			? "Unknown token type: " + pxTokenStr
+		end
+		return []
+	end
+	
+	nOpenParen = StzFindFirst("(", pxTokenStr)
+
+	nCloseParen = 0
+	if nOpenParen > 0
+		nCloseParen = StzFindFirst(")", pxTokenStr)
+		if nCloseParen > nOpenParen
+			tContent = this._Mid(pxTokenStr, nOpenParen + 1, nCloseParen - 1)
+
+			if @bDebugMode
+				? ">> cContent: " + tContent
+				? ">> cType: " + tType
+			end
+
+			if tType = "property" or tType = "approx" or
+			   tType = "relation" or tType = "part" or
+			   tType = "divisor" or tType = "multiple"
+
+				tValue = tContent
+
+			else
+				xConstraints = this.ParseConstraints(tContent, tType)
+			end
+		end
+	end
+	
+	# Parse quantifier
+	tQuantPart = ""
+	if nCloseParen > 0
+		# Extract everything after closing parenthesis
+		if nCloseParen < Len(pxTokenStr)
+			tQuantPart = this._Mid(pxTokenStr, nCloseParen + 1, Len(pxTokenStr))
+		end
+	else
+		# No parentheses - extract after token type name from original string
+		nTypeLen = 0
+		tLowerOriginal = StzLower(tOriginal)
+		
+		if StzIsTrue(StartsWith(tLowerOriginal, "@digit"))
+			nTypeLen = 6
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "digit"))
+			nTypeLen = 5
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "@factor"))
+			nTypeLen = 7
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "factor"))
+			nTypeLen = 6
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "@property"))
+			nTypeLen = 9
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "property"))
+			nTypeLen = 8
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "@part"))
+			nTypeLen = 5
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "part"))
+			nTypeLen = 4
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "@relation"))
+			nTypeLen = 9
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "relation"))
+			nTypeLen = 8
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "@approx"))
+			nTypeLen = 7
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "approx"))
+			nTypeLen = 6
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "@divisor"))
+			nTypeLen = 8
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "divisor"))
+			nTypeLen = 7
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "@multiple"))
+			nTypeLen = 9
+		elseif StzIsTrue(StartsWith(tLowerOriginal, "multiple"))
+			nTypeLen = 8
+		end
+		
+		# Account for negation prefix
+		if bNegated = true
+			nTypeLen += 2
+		end
+		
+		if nTypeLen > 0 and nTypeLen < Len(tOriginal)
+			tQuantPart = this._Mid(tOriginal, nTypeLen + 1, Len(tOriginal))
+		end
+	end
+	
+	tQuantPart = Trim(tQuantPart)
+	
+	if @bDebugMode
+		? "Quantifier part: [" + tQuantPart + "]"
+	end
+	
+	if Len(tQuantPart) > 0
+		# Check for colon (constraints like :unique)
+		if StzFindFirst(":", tQuantPart) > 0
+			nColon = StzFindFirst(":", tQuantPart)
+			tBeforeColon = this._Mid(tQuantPart, 1, nColon - 1)
+			tAfterColon = this._Mid(tQuantPart, nColon + 1, Len(tQuantPart))
+			
+			if @bDebugMode
+				? "Before colon: [" + tBeforeColon + "]"
+				? "After colon: [" + tAfterColon + "]"
+			end
+			
+			tBeforeColon = Trim(tBeforeColon)
+			if Len(tBeforeColon) > 0 and this.IsNumeric(tBeforeColon)
+				if StzFindFirst("-", tBeforeColon) > 0
+					xSection = @Split(tBeforeColon, "-")
+					if Len(xSection) = 2
+						nMin = StzNumberOf(Trim(xSection[1]))
+						nMax = StzNumberOf(Trim(xSection[2]))
+					end
+				else
+					nMin = StzNumberOf(tBeforeColon)
+					nMax = nMin
+				end
+			end
+			
+			xMoreConstraints = this.ParseConstraints(":" + tAfterColon, tType)
+			nLenMore = Len(xMoreConstraints)
+			for i = 1 to nLenMore
+				xConstraints + xMoreConstraints[i]
+			end
+		else
+			# No colon - check for simple quantifiers
+			tLastChar = StzRight(tQuantPart, 1)
+			if tLastChar = "+"
+				# Check if there's a number before the +
+				tBeforePlus = StzLeft(tQuantPart, StzLen(tQuantPart) - 1)
+				if Len(tBeforePlus) > 0 and this.IsNumeric(tBeforePlus)
+					nMin = StzNumberOf(tBeforePlus)
+					nMax = 999999
+				else
+					nMin = 1
+					nMax = 999999
+				end
+			elseif tLastChar = "*"
+				# Check if there's a number before the *
+				tBeforeStar = StzLeft(tQuantPart, StzLen(tQuantPart) - 1)
+				if Len(tBeforeStar) > 0 and this.IsNumeric(tBeforeStar)
+					nMin = StzNumberOf(tBeforeStar)
+					nMax = 999999
+				else
+					nMin = 0
+					nMax = 999999
+				end
+			elseif tLastChar = "?"
+				nMin = 0
+				nMax = 1
+			elseif this.IsNumeric(tQuantPart)
+				if StzFindFirst("-", tQuantPart) > 0
+					xSection = @Split(tQuantPart, "-")
+					if Len(xSection) = 2
+						nMin = StzNumberOf(Trim(xSection[1]))
+						nMax = StzNumberOf(Trim(xSection[2]))
+					end
+				else
+					nMin = StzNumberOf(tQuantPart)
+					nMax = nMin
+				end
+			end
+		end
+	end
+	
+	return [
+		["type", tType],
+		["value", tValue],
+		["constraints", xConstraints],
+		["min", nMin],
+		["max", nMax],
+		["negated", bNegated]
+	]
+end
+	# Returns the constraint records inside the parentheses of a digit or factor token.
+	#
+	#   cConstraintStr   the text inside the parentheses
+	#   _cType_          digit or factor
+	#   returns          a list of constraint records; empty for an empty text
+	#   note             for digit: :unique, a range 1..5 or 1-5, a set {1;3;5}, :step, or a single
+	#                    number; for factor: prime, unique or a count
+	#   see              ParseSingleToken, CheckDigits
+	def ParseConstraints(pxConstraintStr, pxType)
+		vConstraints = []
+		
+		if StzIsNullValue(pxConstraintStr)
+			return vConstraints
+		end
+		
+		if pxType = "digit"
+			if StzFindFirst(":unique", StzLower(pxConstraintStr)) > 0
+				vConstraints + [["type", "unique"]]
+			elseif StzFindFirst("..", pxConstraintStr) > 0
+				xParts = @Split(pxConstraintStr, "..")
+				if Len(xParts) = 2
+					vConstraints + [
+						["type", "Section"],
+						["start", StzNumberOf(Trim(xParts[1]))],
+						["end", StzNumberOf(Trim(xParts[2]))]
+					]
+				end
+			elseif StzFindFirst("{", pxConstraintStr) > 0
+				nStart = StzFindFirst("{", pxConstraintStr)
+				nEnd = StzFindFirst("}", pxConstraintStr)
+				tSet = this._Mid(pxConstraintStr, nStart + 1, nEnd - 1)
+				xValues = @Split(tSet, ";")
+				vConstraints + [
+					["type", "set"],
+					["values", xValues]
+				]
+			elseif StzFindFirst(":step", pxConstraintStr) > 0
+				tStep = this._Mid(pxConstraintStr, 6, Len(pxConstraintStr))
+				vConstraints + [
+					["type", "step"],
+					["value", StzNumberOf(tStep)]
+				]
+			elseif StzIsTrue(IsDigit(pxConstraintStr))
+				vConstraints + [
+					["type", "exact"],
+					["value", StzNumberOf(pxConstraintStr)]
+				]
+			elseif StzFindFirst("-", pxConstraintStr) > 0
+				xParts = @Split(pxConstraintStr, "-")
+				if Len(xParts) = 2
+					vConstraints + [
+						["type", "Section"],
+						["start", StzNumberOf(Trim(xParts[1]))],
+						["end", StzNumberOf(Trim(xParts[2]))]
+					]
+				end
+			end
+		
+		elseif pxType = "factor"
+			if StzLower(pxConstraintStr) = "prime"
+				vConstraints + [["type", "prime"]]
+			elseif StzLower(pxConstraintStr) = "unique"
+				vConstraints + [["type", "unique"]]
+			elseif StzIsTrue(IsDigit(pxConstraintStr))
+				vConstraints + [
+					["type", "count"],
+					["value", StzNumberOf(pxConstraintStr)]
+				]
+			end
+		end
+		
+		return vConstraints
+	end
+	  #--------------------#
+	 #  MATCHING LOGIC    #
+	#--------------------#
+	
+	# Tests a whole number against the pattern, and on success records its digits, factors and properties.
+	#
+	#   pnNumber   the number to test
+	#   returns    TRUE or FALSE
+	#   note       the number is also kept as the target of Explain
+	#   warning    raises Incorrect param type! for anything but a number; a pattern with no
+	#              readable token matches every number, so {@zzz} and {zzz} answer TRUE for 5 and -7
+	#   see        MatchTokens, MatchedParts, SetTarget
+	def Match(pxNumber)
+
+		if not IsNumber(pxNumber)
+			StzRaise("Incorrect param type! pnNumber must be a number.")
+		end
+
+		@nNumber = pxNumber
+		
+		if @bDebugMode
+			? "=== Matching " + String(pxNumber) + " ==="
+		end
+
+		bResult = StzIsTrue(this.MatchTokens(@xTokens, @nNumber))
+		
+		if bResult
+			this.ExtractParts(@nNumber)
+		end
+		
+		if @bDebugMode
+			? "Result: " + bResult
+		end
+		
+		return bResult
+	end
+	# TRUE if every token in the list holds for the number, taking alternations and conjunctions into account.
+	#
+	#   _aTokens_   the token records, as from Tokens
+	#   _nNum_      the number to test
+	#   returns     TRUE or FALSE
+	#   note        an empty list answers TRUE
+	#   see         Match, MatchSingleToken
+	def MatchTokens(pxTokens, pxNum)
+		nLenTokens = Len(pxTokens)
+		for i = 1 to nLenTokens
+			xToken = pxTokens[i]
+			
+			if StzIsTrue(HasKey(xToken, "type")) and xToken["type"] = "alternation"
+				bMatched = false
+				if StzIsTrue(HasKey(xToken, "alternatives"))
+					nLenAlt = Len(xToken["alternatives"])
+					for j = 1 to nLenAlt
+						if this.MatchSingleToken(xToken["alternatives"][j], pxNum)
+							bMatched = true
+							exit
+						end
+					end
+				end
+				if not bMatched
+					return false
+				end
+			
+			elseif StzIsTrue(HasKey(xToken, "type")) and xToken["type"] = "conjunction"
+				if StzIsTrue(HasKey(xToken, "conditions"))
+					nLenCond = Len(xToken["conditions"])
+					for j = 1 to nLenCond
+						if not this.MatchSingleToken(xToken["conditions"][j], pxNum)
+							return false
+						end
+					end
+				end
+			
+			else
+				if not this.MatchSingleToken(xToken, pxNum)
+					return false
+				end
+			end
+		end
+		
+		return true
+	end
+	# TRUE if one token holds for the number, applying its negation.
+	#
+	#   _aToken_   one token record
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       a token of an unknown type answers FALSE, or TRUE when negated
+	#   see        MatchTokens, CheckProperty
+	def MatchSingleToken(pxToken, pxNum)
+		bResult = false
+		
+		if @bDebugMode
+			? "Checking token type: " + pxToken["type"]
+			if StzIsTrue(HasKey(pxToken, "negated"))
+				? "Negated value: " + pxToken["negated"]
+			end
+		end
+		
+		if StzIsTrue(HasKey(pxToken, "type"))
+			tType = pxToken["type"]
+			
+			if tType = "property"
+				if StzIsTrue(HasKey(pxToken, "value"))
+					bResult = StzIsTrue(this.CheckProperty(pxToken["value"], pxNum))
+				end
+			
+			elseif tType = "digit"
+				bResult = StzIsTrue(this.CheckDigits(pxToken, pxNum))
+			
+			elseif tType = "factor"
+				bResult = StzIsTrue(this.CheckFactors(pxToken, pxNum))
+			
+			elseif tType = "relation"
+				if StzIsTrue(HasKey(pxToken, "value"))
+					bResult = StzIsTrue(this.CheckRelation(pxToken["value"], pxNum))
+				end
+			
+			elseif tType = "approx"
+				if StzIsTrue(HasKey(pxToken, "value"))
+					bResult = StzIsTrue(this.CheckApprox(pxToken["value"], pxNum))
+				end
+			
+			elseif tType = "part"
+				if StzIsTrue(HasKey(pxToken, "value"))
+					bResult = StzIsTrue(this.CheckPart(pxToken["value"], pxNum))
+				end
+			
+			elseif tType = "divisor"
+				if StzIsTrue(HasKey(pxToken, "value"))
+					bResult = StzIsTrue(this.CheckDivisor(pxToken["value"], pxNum))
+				end
+			
+			elseif tType = "multiple"
+				if StzIsTrue(HasKey(pxToken, "value"))
+					bResult = StzIsTrue(this.CheckMultiple(pxToken["value"], pxNum))
+				end
+			end
+		end
+		
+		if @bDebugMode
+			? "Result before negation: " + bResult
+		end
+		
+		if StzIsTrue(HasKey(pxToken, "negated")) and StzIsTrue(pxToken["negated"])
+			if @bDebugMode
+				? "Applying negation"
+			end
+			bResult = not bResult
+		end
+		
+		if @bDebugMode
+			? "Final result: " + bResult
+		end
+		
+		return bResult
+	end
+	  #-----------------------#
+	 #  PROPERTY CHECKING    #
+	#-----------------------#
+	
+	# TRUE if the number has the named property such as prime, even, odd, square, positive or composite.
+	#
+	#   _cProperty_   the property name, without regard to case
+	#   _nNum_        the number to test
+	#   returns       TRUE or FALSE
+	#   note          the names are prime, even, odd, perfect, fibonacci, palindrome, square,
+	#                 positive, negative, zero, composite, abundant, deficient, triangular and cube;
+	#                 any other name answers FALSE
+	#   see           IsPrime, IsPerfect, Match
+	def CheckProperty(pxProperty, pxNum)
+		pxProperty = StzLower(Trim(pxProperty))
+		
+		if pxProperty = "prime"
+			return this.IsPrime(pxNum)
+		elseif pxProperty = "even"
+			return (pxNum % 2) = 0
+		elseif pxProperty = "odd"
+			return (pxNum % 2) != 0
+		elseif pxProperty = "perfect"
+			return this.IsPerfect(pxNum)
+		elseif pxProperty = "fibonacci"
+			return this.IsFibonacci(pxNum)
+		elseif pxProperty = "palindrome"
+			return this.IsPalindrome(pxNum)
+		elseif pxProperty = "square"
+			return this.IsSquare(pxNum)
+		elseif pxProperty = "positive"
+			return pxNum > 0
+		elseif pxProperty = "negative"
+			return pxNum < 0
+		elseif pxProperty = "zero"
+			return pxNum = 0
+		elseif pxProperty = "composite"
+			return pxNum > 1 and not StzIsTrue(this.IsPrime(pxNum))
+		elseif pxProperty = "abundant"
+			return this.IsAbundant(pxNum)
+		elseif pxProperty = "deficient"
+			return this.IsDeficient(pxNum)
+		elseif pxProperty = "triangular"
+			return this.IsTriangular(pxNum)
+		elseif pxProperty = "cube"
+			return this.IsCube(pxNum)
+		end
+		
+		return false
+	end
+	# TRUE if the number is a prime.
+	#
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       2 and 97 are prime; 1 and negatives are not
+	#   see        CheckProperty, IsPerfect
+	def IsPrime(pxNum)
+		if pxNum < 2
+			return false
+		end
+		if pxNum = 2
+			return true
+		end
+		if (pxNum % 2) = 0
+			return false
+		end
+		
+		nSqrt = Sqrt(pxNum)
+		for i = 3 to nSqrt step 2
+			if (pxNum % i) = 0
+				return false
+			end
+		end
+		
+		return true
+	end
+	# TRUE if the number equals the sum of its proper divisors.
+	#
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       6 and 28 are perfect, 12 is not
+	#   see        IsAbundant, IsDeficient, GetProperDivisors
+	def IsPerfect(pxNum)
+		if pxNum < 2
+			return false
+		end
+		
+		nSum = 1
+		nSqrt = Sqrt(pxNum)
+		for i = 2 to nSqrt
+			if (pxNum % i) = 0
+				nSum += i
+				if i != (pxNum / i)
+					nSum += (pxNum / i)
+				end
+			end
+		end
+		
+		return nSum = pxNum
+	end
+	# TRUE if the number is in the Fibonacci sequence.
+	#
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       0, 1 and 13 are, 22 is not
+	#   see        CheckProperty
+	def IsFibonacci(pxNum)
+		return this.IsSquare(5 * pxNum * pxNum + 4) or this.IsSquare(5 * pxNum * pxNum - 4)
+	end
+	# TRUE if the number is a perfect square.
+	#
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       16 and 0 are, 15 is not
+	#   see        IsCube, CheckProperty
+	def IsSquare(pxNum)
+		if pxNum < 0
+			return false
+		end
+		nSqrt = Sqrt(pxNum)
+		return not (Float(nSqrt) - Float(Floor(nSqrt)) > 0.0f)
+	end
+	# TRUE if the digits read the same in both directions.
+	#
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       121 and 7 are, 123 is not
+	#   see        GetDigits, CheckProperty
+	def IsPalindrome(pxNum)
+		tStr = StzTextOf(Abs(pxNum))
+		tReversed = ""
+		nLen = Len(tStr)
+		for i = nLen to 1 step -1
+			tReversed += this._Mid(tStr, i, i)
+		end
+		return tStr = tReversed
+	end
+	# TRUE if the proper divisors add up to more than the number.
+	#
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       12 is, 6 and 7 are not
+	#   see        IsDeficient, IsPerfect
+	def IsAbundant(pxNum)
+		if pxNum < 1
+			return false
+		end
+		xFactors = this.GetProperDivisors(pxNum)
+		nSum = 0
+		nLen = Len(xFactors)
+		for i = 1 to nLen
+			nSum += xFactors[i]
+		end
+		return nSum > pxNum
+	end
+	# TRUE if the proper divisors add up to less than the number.
+	#
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       7 is, 6 and 12 are not
+	#   see        IsAbundant, IsPerfect
+	def IsDeficient(pxNum)
+		if pxNum < 1
+			return false
+		end
+		xFactors = this.GetProperDivisors(pxNum)
+		nSum = 0
+		nLen = Len(xFactors)
+		for i = 1 to nLen
+			nSum += xFactors[i]
+		end
+		return nSum < pxNum
+	end
+	# TRUE if the number is a triangular number 1, 3, 6, 10...
+	#
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       10 and 1 are, 11 is not
+	#   see        IsSquare, CheckProperty
+	def IsTriangular(pxNum)
+		return this.IsSquare(8 * pxNum + 1)
+	end
+	# TRUE if the number is a perfect cube.
+	#
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       27 and 8 are, 28 is not, and the negative cube -8 is not either
+	#   see        IsSquare, CheckProperty
+	def IsCube(pxNum)
+		if pxNum < 0
+			return false
+		end
+		if pxNum = 0 or pxNum = 1
+			return true
+		end
+		# Robust cube root check with floating point tolerance
+		nCubeRoot = Pow(Float(pxNum), 1.0f / 3.0f)
+		nLower = Floor(nCubeRoot)
+		nUpper = Ceil(nCubeRoot)
+		return (nLower * nLower * nLower = pxNum) or (nUpper * nUpper * nUpper = pxNum)
+	end
+	# Returns the divisors of the number below itself, in increasing order.
+	#
+	#   _nNum_     the number
+	#   returns    a list of numbers
+	#   note       12 gives 1, 2, 3, 4, 6; 1 gives an empty list
+	#   see        GetFactors, IsPerfect
+	def GetProperDivisors(pxNum)
+		xFactors = this.GetFactors(pxNum)
+		vResult = []
+		nLen = Len(xFactors)
+		for i = 1 to nLen
+			if xFactors[i] != pxNum
+				vResult + xFactors[i]
+			end
+		end
+		return vResult
+	end
+	  #--------------------#
+	 #  DIGIT CHECKING    #
+	#--------------------#
+	
+# TRUE if the digits of the number satisfy a digit token's count and constraints.
+#
+#   _aToken_   a digit token record
+#   _nNum_     the number to test
+#   returns    TRUE or FALSE
+#   note       the count of digits must lie between the token's min and max, and every digit must
+#              pass a range or a set constraint; an exact constraint compares the digit count to its
+#              value, so @Digit(7) with the default count of one digit matches nothing
+#   see        GetDigits, ParseConstraints
+def CheckDigits(pxToken, pxNum)
+	xDigits = this.GetDigits(pxNum)
+	nCount = Len(xDigits)
+	nMin = 1
+	nMax = 1
+	
+	if StzIsTrue(HasKey(pxToken, "min"))
+		nMin = pxToken["min"]
+	end
+	if StzIsTrue(HasKey(pxToken, "max"))
+		nMax = pxToken["max"]
+	end
+	
+	if @bDebugMode
+		? "CheckDigits: count=" + StzTextOf(nCount) + " min=" + StzTextOf(nMin) + " max=" + StzTextOf(nMax)
+	end
+	
+	if nCount < nMin or nCount > nMax
+		return false
+	end
+	
+	if StzIsTrue(HasKey(pxToken, "constraints"))
+		nLenConstr = Len(pxToken["constraints"])
+		for i = 1 to nLenConstr
+			xConstraint = pxToken["constraints"][i]
+			
+			if StzIsTrue(HasKey(xConstraint, "type"))
+				tConstrType = xConstraint["type"]
+				
+				if tConstrType = "Section"
+					nLenDigits = Len(xDigits)
+					for j = 1 to nLenDigits
+						nDigit = xDigits[j]
+						nStart = 0
+						nEnd = 9
+						
+						if StzIsTrue(HasKey(xConstraint, "start"))
+							nStart = xConstraint["start"]
+						end
+						if StzIsTrue(HasKey(xConstraint, "end"))
+							nEnd = xConstraint["end"]
+						end
+						
+						if nDigit < nStart or nDigit > nEnd
+							return false
+						end
+					end
+				
+				elseif tConstrType = "set"
+					if StzIsTrue(HasKey(xConstraint, "values"))
+						nLenDigits = Len(xDigits)
+						for j = 1 to nLenDigits
+							bFound = false
+							nLenValues = Len(xConstraint["values"])
+							for k = 1 to nLenValues
+								if xDigits[j] = (StzNumberOf(Trim(xConstraint["values"][k])))
+									bFound = true
+									exit
+								end
+							end
+							if not bFound
+								return false
+							end
+						end
+					end
+				
+				elseif tConstrType = "unique"
+					nLenDigits = Len(xDigits)
+					for j = 1 to nLenDigits
+						for k = j + 1 to nLenDigits
+							if xDigits[j] = xDigits[k]
+								return false
+							end
+						end
+					end
+				
+				elseif tConstrType = "exact"
+					if StzIsTrue(HasKey(xConstraint, "value"))
+						if nCount != xConstraint["value"]
+							return false
+						end
+					end
+				end
+			end
+		end
+	end
+	
+	return true
+end
+	# Returns the digits of the number as a list of numbers, ignoring the sign and the decimal point.
+	#
+	#   _nNum_     the number
+	#   returns    a list of numbers
+	#   note       4052 gives 4, 0, 5, 2; -71 gives 7, 1
+	#   see        CheckDigits, Digits
+	def GetDigits(pxNum)
+		tStr = StzTextOf(Abs(pxNum))
+		vDigits = []
+		nLen = Len(tStr)
+		for i = 1 to nLen
+			tChar = this._Mid(tStr, i, i)
+			if StzIsTrue(IsDigit(tChar))
+				vDigits + (StzNumberOf(tChar))
+			end
+		end
+		return vDigits
+	end
+	  #---------------------#
+	 #  FACTOR CHECKING    #
+	#---------------------#
+	
+	# TRUE if the factors of the number satisfy a factor token's count and constraints.
+	#
+	#   _aToken_   a factor token record
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       the factors include 1 and the number itself, so 6 has four; a prime constraint
+	#              demands that every factor be prime, and 1 never is, so @Factor(prime) matched
+	#              none of 1, 2, 3, 7, 15, 6 or 8 today
+	#   see        GetFactors, ParseConstraints
+	def CheckFactors(pxToken, pxNum)
+		xFactors = this.GetFactors(pxNum)
+		nCount = Len(xFactors)
+		nMin = 1
+		nMax = 1
+		
+		if StzIsTrue(HasKey(pxToken, "min"))
+			nMin = pxToken["min"]
+		end
+		if StzIsTrue(HasKey(pxToken, "max"))
+			nMax = pxToken["max"]
+		end
+		
+		if nCount < nMin or nCount > nMax
+			return false
+		end
+		
+		if StzIsTrue(HasKey(pxToken, "constraints"))
+			nLenConstr = Len(pxToken["constraints"])
+			for i = 1 to nLenConstr
+				xConstraint = pxToken["constraints"][i]
+				
+				if StzIsTrue(HasKey(xConstraint, "type"))
+					tConstrType = xConstraint["type"]
+					
+					if tConstrType = "prime"
+						nLenFactors = Len(xFactors)
+						for j = 1 to nLenFactors
+							if not StzIsTrue(this.IsPrime(xFactors[j]))
+								return false
+							end
+						end
+					
+					elseif tConstrType = "unique"
+						nLenFactors = Len(xFactors)
+						for j = 1 to nLenFactors
+							for k = j + 1 to nLenFactors
+								if xFactors[j] = xFactors[k]
+									return false
+								end
+							end
+						end
+					
+					elseif tConstrType = "count"
+						if StzIsTrue(HasKey(xConstraint, "value"))
+							if nCount != xConstraint["value"]
+								return false
+							end
+						end
+					end
+				end
+			end
+		end
+		
+		return true
+	end
+	# Returns every factor of the number, 1 and itself included, in increasing order.
+	#
+	#   _nNum_     the number, whose sign is ignored
+	#   returns    a list of numbers; empty for 0
+	#   note       12 gives 1, 2, 3, 4, 6, 12
+	#   see        GetProperDivisors, Factors
+	def GetFactors(pxNum)
+		pxNum = Abs(pxNum)
+		vFactors = []
+		
+		if pxNum = 0
+			return vFactors
+		end
+		
+		nSqrt = Sqrt(pxNum)
+		for i = 1 to nSqrt
+			if (pxNum % i) = 0
+				vFactors + i
+				if i != (pxNum / i)
+					vFactors + (pxNum / i)
+				end
+			end
+		end
+		
+		# Sort factors
+		nLen = Len(vFactors)
+		for i = 1 to nLen - 1
+			for j = i + 1 to nLen
+				if vFactors[i] > vFactors[j]
+					xTemp = vFactors[i]
+					vFactors[i] = vFactors[j]
+					vFactors[j] = xTemp
+				end
+			end
+		end
+		
+		return vFactors
+	end
+	  #-----------------------#
+	 #  RELATION CHECKING    #
+	#-----------------------#
+	
+	# TRUE if the number satisfies a modulo relation written Mod:divisor=remainder.
+	#
+	#   cRelation   the relation, for example Mod:5=0
+	#   _nNum_      the number to test
+	#   returns     TRUE or FALSE
+	#   note        any other text answers FALSE
+	#   see         Match, CheckDivisor
+	def CheckRelation(pxRelation, pxNum)
+		if StzFindFirst("mod:", StzLower(pxRelation)) > 0
+			tRest = this._Mid(pxRelation, 5, Len(pxRelation))
+			nEquals = StzFindFirst("=", tRest)
+			if nEquals > 0
+				tMod = this._Mid(tRest, 1, nEquals - 1)
+				tExpected = this._Mid(tRest, nEquals + 1, Len(tRest))
+				nMod = StzNumberOf(tMod)
+				nExpected = StzNumberOf(tExpected)
+				return (pxNum % nMod) = nExpected
+			end
+		end
+		return false
+	end
+	# TRUE if the number equals the target when both are cut to a number of decimals, 2 by default.
+	#
+	#   cApprox    the target after a tilde, for example ~3.14 or ~3.1:decimals1
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       the number is cut, not rounded: 3.141 matches ~3.14, 3.2 does not; a text without
+	#              the tilde answers FALSE
+	#   see        Match
+	def CheckApprox(pxApprox, pxNum)
+		if StzIsTrue(StartsWith(pxApprox, "~"))
+			tValue = this._Mid(pxApprox, 2, Len(pxApprox))
+			nDecimals = 2
+			
+			if StzFindFirst(":", tValue) > 0
+				xParts = @Split(tValue, ":")
+				tValue = xParts[1]
+				if Len(xParts) > 1 and StzFindFirst("decimal", StzLower(xParts[2])) > 0
+					nLenPart = Len(xParts[2])
+					for i = 1 to nLenPart
+						if StzIsTrue(IsDigit(this._Mid(xParts[2], i, i)))
+							nDecimals = StzNumberOf(this._Mid(xParts[2], i, i))
+							exit
+						end
+					end
+				end
+			end
+			
+			nTarget = StzNumberOf(tValue)
+			nFactor = Pow(10, nDecimals)
+			return Floor(pxNum * nFactor) = Floor(nTarget * nFactor)
+		end
+		return false
+	end
+	# TRUE if the number has the named part: integer or fractional, or a pattern applied to that part.
+	#
+	#   _cPart_    integer, fractional, or integer:pattern or fractional:pattern
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       a part name it does not know answers TRUE for every number, where FALSE would be
+	#              safer; the fractional part is scaled by one million before the inner pattern is
+	#              tried
+	#   see        Match
+	def CheckPart(pxPart, pxNum)
+		pxPart = StzLower(Trim(pxPart))
+		
+		if pxPart = "integer"
+			# Check if number has no fractional part (with floating point tolerance)
+			nFrac = pxNum - Floor(pxNum)
+			return (nFrac >= -0.0000001 and nFrac <= 0.0000001)
+		
+		elseif pxPart = "fractional"
+			# Check if number has a fractional part
+			nFrac = pxNum - Floor(pxNum)
+			return not (nFrac >= -0.0000001 and nFrac <= 0.0000001)
+		
+		elseif StzIsTrue(StartsWith(pxPart, "integer:"))
+			tPattern = this._Mid(pxPart, 9, Len(pxPart))
+			nIntPart = Floor(pxNum)
+			oNx = new stzNumbrex("{" + tPattern + "}")
+			return oNx.Match(nIntPart)
+		
+		elseif StzIsTrue(StartsWith(pxPart, "fractional:"))
+			tPattern = this._Mid(pxPart, 12, Len(pxPart))
+			nFracPart = pxNum - Floor(pxNum)
+			nFracInt = Floor(nFracPart * 1000000)
+			oNx = new stzNumbrex("{" + tPattern + "}")
+			return oNx.Match(nFracInt)
+		end
+		
+		return 1
+	end
+	# TRUE if the number is divisible by the given value.
+	#
+	#   _cValue_   the divisor as text
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       0 and non-numeric text answer FALSE
+	#   see        CheckMultiple, CheckRelation
+	def CheckDivisor(pxValue, pxNum)
+		pxValue = Trim(pxValue)
+		if this.IsNumeric(pxValue)
+			nDivisor = StzNumberOf(pxValue)
+			if nDivisor = 0
+				return false
+			end
+			return (pxNum % nDivisor) = 0
+		end
+		return false
+	end
+	# TRUE if the number is a multiple of the given base.
+	#
+	#   _cValue_   the base as text
+	#   _nNum_     the number to test
+	#   returns    TRUE or FALSE
+	#   note       it tests the same thing as CheckDivisor, a remainder of 0
+	#   see        CheckDivisor
+	def CheckMultiple(pxValue, pxNum)
+		pxValue = Trim(pxValue)
+		if this.IsNumeric(pxValue)
+			nBase = StzNumberOf(pxValue)
+			if nBase = 0
+				return false
+			end
+			return (pxNum % nBase) = 0
+		end
+		return false
+	end
+	  #----------------------#
+	 #  PART EXTRACTION     #
+	#----------------------#
+	
+	# Records the digits, factors, properties and value of a number as the matched parts.
+	#
+	#   _nNum_     the number
+	#   returns    nothing; read them with MatchedParts
+	#   note       Match calls it after a success; 28 gives the properties Even, Perfect, Triangular
+	#              and Composite
+	#   see        MatchedParts, Digits
+	def ExtractParts(pxNum)
+		@vMatchedParts = []
+		
+		xDigits = this.GetDigits(pxNum)
+		@vMatchedParts + ["Digits", xDigits]
+		
+		xFactors = this.GetFactors(pxNum)
+		@vMatchedParts + ["Factors", xFactors]
+		
+		vProps = []
+		if StzIsTrue(this.IsPrime(pxNum))
+			vProps + "Prime"
+		end
+		if (pxNum % 2) = 0
+			vProps + "Even"
+		else
+			vProps + "Odd"
+		end
+		if StzIsTrue(this.IsPerfect(pxNum))
+			vProps + "Perfect"
+		end
+		if this.IsFibonacci(pxNum)
+			vProps + "Fibonacci"
+		end
+		if StzIsTrue(this.IsPalindrome(pxNum))
+			vProps + "Palindrome"
+		end
+		if this.IsSquare(pxNum)
+			vProps + "Square"
+		end
+		if StzIsTrue(this.IsTriangular(pxNum))
+			vProps + "Triangular"
+		end
+		if this.IsCube(pxNum)
+			vProps + "Cube"
+		end
+		if this.IsAbundant(pxNum)
+			vProps + "Abundant"
+		end
+		if this.IsDeficient(pxNum)
+			vProps + "Deficient"
+		end
+		if pxNum > 1 and not StzIsTrue(this.IsPrime(pxNum))
+			vProps + "Composite"
+		end
+		
+		@vMatchedParts + ["Properties", vProps]
+		@vMatchedParts + ["Value", pxNum]
+	end
+	  #----------------------#
+	 #  QUERY METHODS       #
+	#----------------------#
+	
+	# Returns what the last successful match recorded, as [ name, value ] pairs.
+	#
+	#   returns    a list of pairs; empty before a match
+	#   note       a failed match leaves the earlier record untouched
+	#   see        Digits, Factors, Properties, Value
+	def MatchedParts
+		return @vMatchedParts
+	end
+	# Returns the digits recorded by the last successful match.
+	#
+	#   returns    a list of numbers; empty before a match
+	#   see        MatchedParts, GetDigits
+	def Digits
+		if StzIsTrue(HasKey(@vMatchedParts, "Digits"))
+			return @vMatchedParts["Digits"]
+		end
+		return []
+	end
+	# Returns the factors recorded by the last successful match.
+	#
+	#   returns    a list of numbers; empty before a match
+	#   see        MatchedParts, GetFactors
+	def Factors
+		if StzIsTrue(HasKey(@vMatchedParts, "Factors"))
+			return @vMatchedParts["Factors"]
+		end
+		return []
+	end
+	# Returns the names of the properties the last matched number has, such as Prime, Even or Square.
+	#
+	#   returns    a list of texts; empty before a match
+	#   note       the possible names are Prime, Even, Odd, Perfect, Fibonacci, Palindrome, Square,
+	#              Triangular, Cube, Abundant, Deficient and Composite
+	#   see        MatchedParts, CheckProperty
+	def Properties
+		if StzIsTrue(HasKey(@vMatchedParts, "Properties"))
+			return @vMatchedParts["Properties"]
+		end
+		return []
+	end
+	# Returns the number recorded by the last successful match, or 0.
+	#
+	#   returns    a number
+	#   see        MatchedParts
+	def Value
+		if StzIsTrue(HasKey(@vMatchedParts, "Value"))
+			return @vMatchedParts["Value"]
+		end
+		return false
+	end
+	# Returns the parsed token records of the pattern.
+	#
+	#   returns    a list of token records
+	#   see        ParsePattern, Pattern, Explain
+	def Tokens
+		return @xTokens
+	end
+	# Returns the pattern text, with its braces.
+	#
+	#   returns    a text
+	#   see        Tokens, NormalizePattern
+	def Pattern
+		return @tPattern
+	end
+	# Sets the number that Explain reports as the target, without testing it.
+	#
+	#   pnNumber   the number to report
+	#   returns    nothing
+	#   see        Match, Explain
+	def SetTarget(pnNumber)
+		@nNumber = pnNumber
+	end
+	# Returns the pattern, the token count, the tokens, the target and the matched parts as a list of pairs.
+	#
+	#   returns    a list of [ name, value ] pairs
+	#   note       the target is the last number given to Match or SetTarget; the matched parts
+	#              appear once a match has succeeded
+	#   see        Tokens, Match, SetTarget
+	def Explain
+		vExplanation = [
+			["Pattern", @tPattern],
+			["TokenCount", Len(@xTokens)],
+			["Tokens", @xTokens]
+		]
+		
+		if @nNumber != ""
+			vExplanation + ["Target", @nNumber]
+		end
+		
+		if Len(@vMatchedParts) > 0
+			vExplanation + ["MatchedParts", @vMatchedParts]
+		end
+		
+		return vExplanation
+	end
+	  #---------------------------#
+	 #  ADVANCED QUERY METHODS   #
+	#---------------------------#
+	
+	# Returns the first number at or after a start that matches, searching up to 100000 steps.
+	#
+	#   _nStart_   the number to start from, included
+	#   returns    a number; an empty text when none is found
+	#   note       MatchingNumberNextTo is the same call; 14 with Prime gives 17
+	#   see        MatchingNumberBefore, MatchingNumbersBetween
+	def MatchingNumberAfter(pxStart)
+		nCurrent = pxStart
+		nMaxAttempts = 100000
+		
+		for i = 1 to nMaxAttempts
+			if StzIsTrue(this.Match(nCurrent))
+				return nCurrent
+			end
+			nCurrent++
+		end
+		
+		return ""
+	end
+		def MatchingNumberNextTo(pxStart)
+			return this.MatchingNumberAfter(pxStart)
+		end
+	# Returns the first number at or before a start that matches, searching down up to 100000 steps.
+	#
+	#   _nStart_   the number to start from, included
+	#   returns    a number; an empty text when none is found
+	#   note       MatchingNumberPreviousTo is the same call; 14 with Prime gives 13, and 1 gives an
+	#              empty text
+	#   see        MatchingNumberAfter
+	def MatchingNumberBefore(pxStart)
+		nCurrent = pxStart
+		nMaxAttempts = 100000
+		
+		for i = 1 to nMaxAttempts
+			if StzIsTrue(this.Match(nCurrent))
+				return nCurrent
+			end
+			nCurrent--
+		end
+		
+		return ""
+	end
+		def MatchingNumberPreviousTo(pxStart)
+			return this.MatchingNumberBefore(pxStart)
+		end
+	# Returns every matching whole number from a start to an end, both included.
+	#
+	#   _nStart_   the first number
+	#   _nEnd_     the last number, or a pair such as [ and, 30 ]
+	#   returns    a list of numbers
+	#   note       Perfect between 1 and 500 gives 6, 28, 496; MatchingBetween is the same call
+	#   warning    raises an error when a bound is not a number
+	#   see        CountMatchingBetween, MatchingNumberAfter
+	def MatchingNumbersBetween(pxStart, pxEnd)
+		if StzIsTrue(CheckParams())
+			if not IsNumber(pxStart)
+				StzRaise("Incorrect param type! nStart mustr be a number.")
+			end
+
+			if IsList(pxEnd) and Len(pxEnd) = 2 and IsString(pxEnd[1]) and StzLower(pxEnd[1]) = "and"
+				pxEnd = pxEnd[2]
+			end
+
+			if not IsNumber(pxEnd)
+				StzRaise("Incorrect param type! nEnd mustr be a number.")
+			end
+		end
+
+		vResults = []
+		
+		for nNum = pxStart to pxEnd
+			if StzIsTrue(this.Match(nNum))
+				vResults + nNum
+			end
+		end
+		
+		return vResults
+	end
+		def MatchingBetween(pxStart, pxEnd)
+			return this. MatchingNumbersBetween(pxStart, pxEnd)
+		end
+	# Returns how many whole numbers from a start to an end, both included, match.
+	#
+	#   _nStart_   the first number
+	#   _nEnd_     the last number, or a pair such as [ and, 30 ]
+	#   returns    a number
+	#   note       CountMatchingNumbersBetween, HowManyMatchingNumbersBetween and
+	#              NumberOfMatchingNumbersBetween are the same call
+	#   warning    raises an error when a bound is not a number
+	#   see        MatchingNumbersBetween
+	def CountMatchingBetween(pxStart, pxEnd)
+		if StzIsTrue(CheckParams())
+			if not IsNumber(pxStart)
+				StzRaise("Incorrect param type! nStart mustr be a number.")
+			end
+
+			if IsList(pxEnd) and Len(pxEnd) = 2 and IsString(pxEnd[1]) and StzLower(pxEnd[1]) = "and"
+				pxEnd = pxEnd[2]
+			end
+
+			if not IsNumber(pxEnd)
+				StzRaise("Incorrect param type! nEnd mustr be a number.")
+			end
+		end
+
+		nCount = 0
+		
+		for nNum = pxStart to pxEnd
+			if StzIsTrue(this.Match(nNum))
+				nCount++
+			end
+		end
+		
+		return nCount
+	end
+		def CountMatchingNumbersBetween(pxStart, pxEnd)
+			return this.CountMatchingBetween(pxStart, pxEnd)
+		end
+		def HowManyMatchingNumbersBetween(pxStart, pxEnd)
+			return this.CountMatchingBetween(pxStart, pxEnd)
+		end
+		def NumberOfMatchingNumbersBetween(pxStart, pxEnd)
+			return this.CountMatchingBetween(pxStart, pxEnd)
+		end
+	  #----------------------#
+	 #  DEBUG METHODS       #
+	#----------------------#
+	
+	# Switches on the trace that prints each match step to the console.
+	#
+	#   returns    nothing
+	#   note       the trace prints lines such as Checking token type and Final result
+	#   see        DisableDebug, SetDebug
+	def EnableDebug
+		@bDebugMode = true
+	end
+	# Switches the trace off.
+	#
+	#   returns    nothing
+	#   see        EnableDebug, SetDebug
+	def DisableDebug
+		@bDebugMode = false
+	end
+	# Switches the trace on with 1 or off with 0.
+	#
+	#   bFlag      1 for the trace, 0 for none
+	#   returns    nothing
+	#   see        EnableDebug, DisableDebug
+	def SetDebug(bFlag)
+		@bDebugMode = bFlag
+	end
+	  #----------------------#
+	 #  HELPER METHODS      #
+	#----------------------#
+	
+	# TRUE if a text is made only of digits and dashes, which is how the parser reads counts and ranges.
+	#
+	#   _cStr_     the text to test
+	#   returns    TRUE or FALSE
+	#   note       it is not a general number test: 3.5 and -3.5 answer FALSE, while -3 and 2-4
+	#              answer TRUE
+	#   see        ParseSingleToken
+	def IsNumeric(pxStr)
+		if StzIsNullValue(pxStr)
+			return false
+		end
+		
+		nLen = Len(pxStr)
+		for i = 1 to nLen
+			tChar = this._Mid(pxStr, i, i)
+			if not StzIsTrue(IsDigit(tChar)) and tChar != "-"
+				return false
+			end
+		end
+		
+
+		return true
+	end
+end

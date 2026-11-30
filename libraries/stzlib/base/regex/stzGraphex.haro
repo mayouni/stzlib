@@ -1,0 +1,1293 @@
+# Matches a graph pattern written as text, such as {@Node(a) -> @Edge(x) -> @Node(b)}, against a stzGraph and answers TRUE or FALSE.
+#
+# The pattern is compiled into a small graph of tokens (@Node, @Edge, @Cycle, @Path, with an
+# optional label, a {property constraint}, a quantifier, an alternation in parentheses, a @!
+# negation and a @cs: case mark). A match flattens the target graph into label paths and looks for
+# the pattern labels in order along one path, then checks the property constraints on the target
+# nodes. Labels match without regard to case by default, results are cached per target graph, and
+# the quantifiers are parsed but not yet used by the match.
+#
+#   receiver   g1 = new stzGraph("g1"); g1.AddNodeXT("n1", "Start"); g1.AddNodeXT("n2", "Done");
+#              g1.ConnectXT("n1", "n2", "flows"); o1 = new stzGraphex("{@Node(start) -> @Edge(flows)
+#              -> @Node(done)}", g1)
+#   example    ? o1.Match(g1)
+#              #--> 1
+#   see        stzGraph, stzGraphQuery, stzRegex
+class stzGraphex from stzGraph
+	@tPattern		# Pattern string, e.g., "{@Node(start) -> (@Edge(flows)|@Edge(completes)) -> @Node(end)}"
+	@bDebugMode = false
+	@oTargetGraph		# Target graph to match against
+
+	# Match-result cache, keyed by target-graph signature.
+	@vMatchCache = []	# list of [ signature, result ] pairs
+	@nCacheHits = 0
+	@nMaxCacheSize = 100	# bound; oldest entry evicted past this
+
+	# Patterns for parsing tokens
+	@tNodePattern = '@Node(?:\((.*?)\))?(?:\{(.*?)\})?'
+	@tEdgePattern = '@Edge(?:\((.*?)\))?(?:\{(.*?)\})?'
+	@tQuantifierPattern = '([+*?]|\d+|\d+-\d+)(.*)'
+	@tNegationPattern = '@!(Node|Edge|Cycle|Path)(.*)'
+	@tSetPattern = '\{(.*?)\}(U)?'
+	# Enhanced alternation pattern to handle nested parentheses better
+	@tAlternationPattern = '^\((.*)\)$'
+
+	# Compiles a graph pattern into a pattern graph and keeps the target graph; a non-text pattern or a non-graph raises an error.
+	#
+	#   _cPattern_     The pattern, as text, such as "{@Node(a) -> @Edge(x) -> @Node(b)}"
+	#   oTargetGraph   The stzGraph the pattern is matched against
+	#   returns        nothing; the matcher is built
+	#   note           Match takes the graph again, so the target given here is only the default
+	#   see            Match, NormalizePattern
+	def init(pxPattern, pxTargetGraph)
+		super.init("PatternGraph")
+		
+		if not IsString(pxPattern) or not StzIsTrue(@IsStzGraph(pxTargetGraph))
+			Raise("Error: Pattern must be a string and graph must be stzGraph")
+		end
+		
+		@tPattern = this.NormalizePattern(pxPattern)
+		@oTargetGraph = pxTargetGraph
+
+		try
+			this.BuildPatternGraph(@tPattern)
+		catch
+			Raise("Pattern initialization failed: " + cCatchError)
+		end
+	end
+
+	# Returns the pattern trimmed and wrapped in braces when it is not already.
+	#
+	#   _cPattern_   The pattern, as text
+	#   returns      text
+	#   see          init, ParsePattern
+	def NormalizePattern(pxPattern)
+		pxPattern = Trim(pxPattern)
+		
+		if not (StartsWith(pxPattern, "{") and StzIsTrue(EndsWith(pxPattern, "}")))
+			pxPattern = "{" + pxPattern + "}"
+		end
+		
+		return pxPattern
+	end
+	# Parses a pattern and adds one node per token to the pattern graph, joined by sequences edges; an alternation fans out to every branch.
+	#
+	#   _cPattern_   The braced pattern, as text
+	#   returns      nothing; the pattern graph changes
+	#   note         init calls it once; a second call grafts the new tokens onto the first pattern
+	#   warning      the nodes are added to the graph already held, not in place of it, and their
+	#                ids restart at :p1
+	#   see          ParsePattern, ListifyPatternGraph
+	#@ aka  Build the pattern as a graph: Nodes = tokens, Edges = sequences or alternates
+	def BuildPatternGraph(pxPattern)
+
+		
+		xPendingAlternationBranches = []
+		xTokens = this.ParsePattern(pxPattern)
+		
+		
+		if Len(xTokens) = 0
+			return
+		end
+		
+		nNodeCounter = 0
+		tPrevNodeId = ""
+		nLenTokens = Len(xTokens)
+		
+		for i = 1 to nLenTokens
+			xToken = xTokens[i]
+			
+			
+			# Check if token is valid before accessing [:type]
+			if not IsList(xToken) or Len(xToken) = 0
+				loop
+			end
+			
+			# Safe key access using HasKey
+			if not StzIsTrue(HasKey(xToken, :type))
+				loop
+			end
+			
+			if xToken[:type] = "alternation"
+				vAltNodes = []
+				nLenAlternatives = Len(xToken[:alternatives])
+				
+				for j = 1 to nLenAlternatives
+					nNodeCounter++
+					tAltNodeId = ":p" + StzTextOf(nNodeCounter)
+					xAltToken = xToken[:alternatives][j]
+					tLabel = xAltToken[:type] + iff(HasKey(xAltToken, :label) and xAltToken[:label] != "", "(" + xAltToken[:label] + ")", "")
+					vProps = [ [:min, xAltToken[:min]], [:max, xAltToken[:max]],
+							[:negated, iff(xAltToken[:negated], "TRUE", "FALSE")],
+							[:cs, iff(HasKey(xAltToken, :cs) and xAltToken[:cs], "TRUE", "FALSE")] ]
+					if StzIsTrue(HasKey(xAltToken, :setvalues)) and Len(xAltToken[:setvalues]) > 0
+						vProps + [ "set", "{" + JoinXT(xAltToken[:setvalues], ";") + "}" + iff(xAltToken[:unique], "U", "") ]
+					end
+					this.AddNodeXTT(tAltNodeId, tLabel, vProps)
+					
+					# Connect to previous node
+					if tPrevNodeId != ""
+						this.AddEdgeXT(tPrevNodeId, tAltNodeId, "sequences")
+					end
+					
+					vAltNodes + tAltNodeId
+				end
+				
+				# Store all alternation branches - next node will connect from ALL of them
+				xPendingAlternationBranches = vAltNodes
+				tPrevNodeId = ""  # Signal that we need to connect from multiple nodes
+			
+			else
+				# Regular node processing
+				nNodeCounter++
+				tNodeId = ":p" + StzTextOf(nNodeCounter)
+				tLabel = xToken[:type]
+				if StzIsTrue(HasKey(xToken, :label)) and not StzIsNullValue(xToken[:label])
+					tLabel += "(" + xToken[:label] + ")"
+				end
+				vProps = [ [:min, xToken[:min]], [:max, xToken[:max]],
+						[:negated, iff(xToken[:negated], "TRUE", "FALSE")],
+						[:cs, iff(HasKey(xToken, :cs) and xToken[:cs], "TRUE", "FALSE")] ]
+				if StzIsTrue(HasKey(xToken, :setvalues)) and Len(xToken[:setvalues]) > 0
+					vProps + [ "set", "{" + JoinXT(xToken[:setvalues], ";") + "}" + iff(xToken[:unique], "U", "") ]
+				end
+				this.AddNodeXTT(tNodeId, tLabel, vProps)
+				
+				# Connect from previous node
+				if tPrevNodeId != ""
+					this.AddEdgeXT(tPrevNodeId, tNodeId, "sequences")
+				end
+				
+				# Connect from all pending alternation branches
+				if Len(xPendingAlternationBranches) > 0
+					nLenPending = Len(xPendingAlternationBranches)
+					for k = 1 to nLenPending
+						this.AddEdgeXT(xPendingAlternationBranches[k], tNodeId, "sequences")
+					end
+					xPendingAlternationBranches = []
+				end
+				
+				tPrevNodeId = tNodeId
+			end
+		end
+	end
+
+	# Splits a braced pattern at -> into token lists, one per part, with an alternation in parentheses becoming a single alternation token.
+	#
+	#   _cPattern_   The pattern, as text, with its outer braces
+	#   returns      a list of tokens, each a hash list
+	#   note         each token holds type, label, min, max, setvalues, unique, negated and cs
+	#   warning      the first and last characters are removed without a check, so a pattern without
+	#                braces loses its first and last letters
+	#   see          ParseSingleToken, BuildPatternGraph
+	#@ aka  FIXED: Alternation parsing now correctly strips outer parentheses before processing alternation groups
+	def ParsePattern(pxPattern)
+		
+		oPattern = new stzString(pxPattern)
+		tInner = oPattern.RemoveFirstAndLastCharsQ().Content()
+		
+		
+		xParts = ring_split(tInner, "->")
+		
+		
+		vTokens = []
+		nLenParts = Len(xParts)
+		
+		for i = 1 to nLenParts
+			tPart = Trim(xParts[i])
+			
+			
+			# Skip empty parts
+			if tPart = ""
+				loop
+			end
+			
+			# Check for alternation group wrapped in parentheses
+			# Strip outer parentheses first, then check for pipe
+			if StzIsTrue(StartsWith(tPart, "(")) and StzIsTrue(EndsWith(tPart, ")"))
+				# Strip outer parentheses to get the inner content
+				tInnerPart = @StzMid(tPart, 2, StzLen(tPart) - 1)
+				
+				
+				# Now check if the inner content contains alternation
+				if StzIsTrue(Contains(tInnerPart, "|"))
+					# Process as alternation without outer parentheses
+					vAltTokens = []
+					xAltParts = @Split(tInnerPart, "|")
+					nLenAltParts = Len(xAltParts)
+					bValidAlt = true
+					
+					for j = 1 to nLenAltParts
+						tAlt = Trim(xAltParts[j])
+						if tAlt != ""
+							xToken = this.ParseSingleToken(tAlt)
+							if IsList(xToken) and Len(xToken) > 0
+								vAltTokens + xToken
+							else
+								bValidAlt = false
+								exit
+							end
+						else
+						end
+					end
+					
+					if bValidAlt and Len(vAltTokens) > 0
+						vTokens + [ [ "type", "alternation" ], [ "alternatives", vAltTokens ] ]
+					else
+						if Len(vAltTokens) > 0
+							vTokens + vAltTokens[1]
+						else
+							xFallback = this.ParseSingleToken(tPart)
+							if IsList(xFallback) and Len(xFallback) > 0
+								vTokens + xFallback
+							end
+						end
+					end
+				else
+					xResult = this.ParseSingleToken(tInnerPart)
+					if IsList(xResult) and Len(xResult) > 0
+						vTokens + xResult
+					else
+					end
+				end
+			else
+				xResult = this.ParseSingleToken(tPart)
+				if IsList(xResult) and Len(xResult) > 0
+					vTokens + xResult
+				else
+				end
+			end
+		end
+		
+		return vTokens
+	end
+
+	# Parses one token such as @Node(a)+ into a hash list of its type, label, quantifier, set values and flags; [ ] if unreadable.
+	#
+	#   _cTokenStr_   One token, as text: @Node, @Edge, @Cycle or @Path, with an optional (label),
+	#                 {set}, quantifier and @! or @cs: prefix
+	#   returns       a hash list, or [ ]
+	#   warning       the quantifier gives min and max (+ is 1 to 999999, * is 0 to 999999, ? is 0
+	#                 to 1) but matching never reads them
+	#   see           ParsePattern, BuildPatternGraph
+	def ParseSingleToken(pxTokenStr)
+		pxTokenStr = @trim(pxTokenStr)
+		
+		
+		if StzIsNullValue(pxTokenStr)
+			return []
+		end
+		
+		bNegated = StzIsTrue(StartsWith(pxTokenStr, "@!"))
+		if bNegated
+			# Remove @! (positions 1-2), keep from position 3 onwards
+			pxTokenStr = "@" + @StzMid(pxTokenStr, 3, StzLen(pxTokenStr))
+		end
+
+		# Per-token case-sensitivity marker: a leading "@cs:" makes this
+		# token match the target label case-sensitively. Default (no
+		# marker) is case-insensitive. Strip it before type detection,
+		# else startsWith(.., "@node") never fires on "@cs:@Node(..)".
+		bCaseSensitive = false
+		if StzIsTrue(StartsWith(StzLower(pxTokenStr), "@cs:"))
+			bCaseSensitive = true
+			pxTokenStr = @StzMid(pxTokenStr, 5, StzLen(pxTokenStr))
+		end
+
+		# Now process cTokenStr normally with bNegated flag set...
+		
+		nMin = 1
+		nMax = 1
+		xSetValues = []
+		bRequireUnique = false
+		tLabel = ""
+		tProps = ""
+	
+		# Process quantifiers - look for +, *, ? at the end
+		tLastChar = Right(pxTokenStr, 1)
+		if tLastChar = "+" or tLastChar = "*" or tLastChar = "?"
+			switch tLastChar
+			case "+"
+				nMin = 1
+				nMax = 999999
+			case "*"
+				nMin = 0
+				nMax = 999999
+			case "?"
+				nMin = 0
+				nMax = 1
+			end
+			pxTokenStr = Left(pxTokenStr, Len(pxTokenStr) - 1)
+		end
+	
+		# Process set constraints - look for {...}U or {...}
+		nBraceStart = StzFindFirst("{", pxTokenStr)
+		if nBraceStart > 0
+			nBraceEnd = StzFindFirst("}", pxTokenStr)
+			if nBraceEnd > nBraceStart
+	
+				# span BETWEEN the braces, not the absolute end index
+				# (the old nBraceEnd count leaked the '}' into the set).
+				tSetContent = @StzMid(pxTokenStr, nBraceStart + 1, nBraceEnd - nBraceStart - 1)
+
+				# Check for U after closing brace (single char lookahead)
+				if nBraceEnd < StzLen(pxTokenStr) and @StzMid(pxTokenStr, nBraceEnd + 1, 1) = "U"
+					bRequireUnique = true
+					pxTokenStr = StzLeft(pxTokenStr, nBraceStart - 1) + @StzMid(pxTokenStr, nBraceEnd + 2, StzLen(pxTokenStr))
+				else
+					pxTokenStr = StzLeft(pxTokenStr, nBraceStart - 1) + @StzMid(pxTokenStr, nBraceEnd + 1, StzLen(pxTokenStr))
+				end
+				
+				# Parse set values
+				if StzIsTrue(Contains(tSetContent, ";"))
+					xSetValues = @Split(tSetContent, ";")
+				else
+					xSetValues = [tSetContent]
+				end
+			end
+		end
+	
+		# Parse token type
+		tTokenLower = StzLower(pxTokenStr)
+		
+		if StzIsTrue(StartsWith(tTokenLower, "@node"))
+			
+			# Manual extraction: @Node(label){props}
+			nParenStart = StzFindFirst("(", pxTokenStr)
+			if nParenStart > 0
+				nParenEnd = StzFindFirst(")", pxTokenStr)
+				if nParenEnd > nParenStart
+					tLabel = @StzMid(pxTokenStr, nParenStart + 1, nParenEnd - nParenStart - 1)
+				end
+			end
+
+			# Props already handled above in set constraints
+
+
+			return [
+				[ "type", "node" ],
+				[ "label", tLabel ],
+				[ "properties", tProps ],
+				[ "min", nMin ],
+				[ "max", nMax ],
+				[ "setvalues", xSetValues ],
+				[ "unique", bRequireUnique ],
+				[ "negated", bNegated ],
+				[ "cs", bCaseSensitive ]
+			]
+			
+		elseif StzIsTrue(StartsWith(tTokenLower, "@edge"))
+			
+			# Manual extraction: @Edge(label){props}
+			nParenStart = StzFindFirst("(", pxTokenStr)
+			if nParenStart > 0
+				nParenEnd = StzFindFirst(")", pxTokenStr)
+				if nParenEnd > nParenStart
+					tLabel = @StzMid(pxTokenStr, nParenStart + 1, nParenEnd - nParenStart - 1)
+				end
+			end
+
+
+			return [
+				[ "type", "edge" ],
+				[ "label", tLabel ],
+				[ "properties", tProps ],
+				[ "min", nMin ],
+				[ "max", nMax ],
+				[ "setvalues", xSetValues ],
+				[ "unique", bRequireUnique ],
+				[ "negated", bNegated ],
+				[ "cs", bCaseSensitive ]
+			]
+			
+		elseif StzIsTrue(StartsWith(tTokenLower, "@cycle"))
+			return [
+				[ "type", "cycle" ],
+				[ "label", "" ],
+				[ "properties", "" ],
+				[ "min", nMin ],
+				[ "max", nMax ],
+				[ "setvalues", xSetValues ],
+				[ "unique", bRequireUnique ],
+				[ "negated", bNegated ],
+				[ "cs", bCaseSensitive ]
+			]
+			
+		elseif StzIsTrue(StartsWith(tTokenLower, "@path"))
+			return [
+				[ "type", "path" ],
+				[ "label", "" ],
+				[ "properties", "" ],
+				[ "min", nMin ],
+				[ "max", nMax ],
+				[ "setvalues", xSetValues ],
+				[ "unique", bRequireUnique ],
+				[ "negated", bNegated ],
+				[ "cs", bCaseSensitive ]
+			]
+			
+		else
+			return []
+		end
+	end
+
+	# Returns every path of a graph as a list of alternating node and edge labels, with isolated nodes and @Cycle paths added.
+	#
+	#   oGraph     The stzGraph to turn into label paths
+	#   returns    a list of label lists
+	#   warning    paths run between every pair of distinct reachable nodes, so a chain of three
+	#              nodes gives three branches
+	#   see        Match, ListifyPatternGraph
+	def ListifyGraph(pxGraph)
+		vBranches = []
+		vNodes = pxGraph.Nodes()
+		nLenNodes = Len(vNodes)
+		
+		# Handle single isolated nodes
+		for i = 1 to nLenNodes
+			xNode = vNodes[i]
+			tNodeId = xNode[:id]
+			vtNeighbors = pxGraph.Neighbors(tNodeId)
+			vtIncoming = pxGraph.Incoming(tNodeId)
+			
+			# If node has no connections, add it as single-node branch
+			if Len(vtNeighbors) = 0 and Len(vtIncoming) = 0
+				vBranches + [xNode[:label]]
+			end
+		end
+		
+		# Process paths between connected nodes
+		for i = 1 to nLenNodes
+			xNode = vNodes[i]
+			tStartId = xNode[:id]
+			vtReachable = pxGraph.ReachableFrom(tStartId)
+			nLenReachable = Len(vtReachable)
+			for j = 1 to nLenReachable
+				tEndId = vtReachable[j]
+				if tEndId != tStartId
+					vPaths = pxGraph.PathsXT(tStartId, tEndId)
+					nLenPaths = Len(vPaths)
+					for k = 1 to nLenPaths
+						xPath = vPaths[k]
+						vBranch = []
+						nLenPath = Len(xPath)
+						for m = 1 to nLenPath-1
+							tFrom = xPath[m]
+							tTo = xPath[m+1]
+							# Get node by ID
+							xNodeFrom = ""
+							nLenNodes = Len(pxGraph.Nodes())
+							for n = 1 to nLenNodes
+								if pxGraph.Nodes()[n][:id] = tFrom
+									xNodeFrom = pxGraph.Nodes()[n]
+									exit
+								end
+							end
+							if not StzIsNullValue(xNodeFrom)
+								vBranch + xNodeFrom[:label]
+							end
+							xEdge = pxGraph.Edge(tFrom, tTo)
+							if not StzIsNullValue(xEdge)
+								vBranch + xEdge[:label]
+							end
+						end
+						# Add final node
+						xNodeTo = ""
+						nLenNodes = Len(pxGraph.Nodes())
+						for n = 1 to nLenNodes
+							if pxGraph.Nodes()[n][:id] = xPath[nLenPath]
+								xNodeTo = pxGraph.Nodes()[n]
+								exit
+							end
+						end
+						if not StzIsNullValue(xNodeTo)
+							vBranch + xNodeTo[:label]
+						end
+						if Len(vBranch) > 0
+							vBranches + vBranch
+						end
+					end
+				end
+			end
+		end
+		
+		# Handle cycles
+		if StzIsTrue(pxGraph.HasCyclicDependencies())
+			vtCyclicNodes = pxGraph.CyclicNodes()
+			nLenCyclic = Len(vtCyclicNodes)
+
+			for i = 1 to nLenCyclic
+				tNode = vtCyclicNodes[i]
+				vCyclePaths = pxGraph.PathsXT(tNode, tNode)
+				nLenCyclePaths = Len(vCyclePaths)
+
+				for j = 1 to nLenCyclePaths
+					xPath = vCyclePaths[j]
+
+					if Len(xPath) > 1
+						vBranch = ["@Cycle"]
+						nLenPath = Len(xPath)
+
+						for k = 1 to nLenPath-1
+							tFrom = xPath[k]
+							tTo = xPath[k+1]
+							# Get node by ID
+							xNodeFrom = ""
+							nLenNodes = Len(pxGraph.Nodes())
+
+							for n = 1 to nLenNodes
+								if pxGraph.Nodes()[n][:id] = tFrom
+									xNodeFrom = pxGraph.Nodes()[n]
+									exit
+								end
+							end
+
+							if not StzIsNullValue(xNodeFrom)
+								vBranch + xNodeFrom[:label]
+							end
+
+							xEdge = pxGraph.Edge(tFrom, tTo)
+							if not StzIsNullValue(xEdge)
+								vBranch + xEdge[:label]
+							end
+
+						end
+
+						# Add final node
+						xNodeTo = ""
+						nLenNodes = Len(pxGraph.Nodes())
+						for n = 1 to nLenNodes
+							if pxGraph.Nodes()[n][:id] = xPath[nLenPath]
+								xNodeTo = pxGraph.Nodes()[n]
+								exit
+							end
+						end
+
+						if not StzIsNullValue(xNodeTo)
+							vBranch + xNodeTo[:label]
+						end
+
+						vBranches + vBranch
+					end
+				end
+			end
+		end
+
+		return vBranches
+	end
+	# Tells whether the pattern occurs in a graph: its labels in order along one path, no negated label on it, and the property constraints met.
+	#
+	#   oTargetGraph   The stzGraph to look in
+	#   returns        TRUE or FALSE (1 or 0)
+	#   note           labels match without regard to case unless the token starts with @cs:; a
+	#                  negated label only rules out the path that holds it, so another path may
+	#                  still match
+	#   warning        the result is cached under a signature made of the node and edge counts and
+	#                  the node ids, so a second graph with the same ids but other labels answers
+	#                  from the cache: call ClearCache between graphs; labelless tokens (a bare
+	#                  @Node or @Edge, @Cycle, @Path) match anything and quantifiers are not read
+	#   see            ListifyGraph, CacheStats
+	def Match(pxTargetGraph)
+		@oTargetGraph = pxTargetGraph
+
+		# Return a cached result when this target graph's signature was seen
+		# before; otherwise compute, cache and return.
+		tSig = this._GraphSignature(pxTargetGraph)
+		nLenCache = Len(@vMatchCache)
+		for iC = 1 to nLenCache
+			if @vMatchCache[iC][1] = tSig
+				@nCacheHits++
+				return @vMatchCache[iC][2]
+			end
+		end
+
+		xPatternBranches = this.ListifyPatternGraph()
+		xTargetBranches = this.ListifyGraph(pxTargetGraph)
+
+		if @bDebugMode
+		end
+
+		xResult = this.MatchBranches(xPatternBranches, xTargetBranches)
+
+		# Property constraints (e.g. @Node{age:>:25}) are not expressible
+		# as label subsequences -- enforce them on the actual target nodes
+		# once the structural match holds.
+		if StzIsTrue(xResult)
+			xResult = this._CheckPropertyConstraints(pxTargetGraph)
+		end
+
+		# Store, evicting the oldest entry when the cache is full (FIFO).
+		if @nMaxCacheSize > 0 and Len(@vMatchCache) >= @nMaxCacheSize
+			Del(@vMatchCache, 1)
+		end
+		@vMatchCache + [ tSig, xResult ]
+		return xResult
+	end
+	# Signature of a target graph for cache keying: node + edge counts plus
+	# the (insertion-order) node ids.
+	def _GraphSignature(pxGraph)
+		tSig = String(pxGraph.NumberOfNodes()) + ":" + String(pxGraph.NumberOfEdges())
+		xIds = pxGraph.NodesIds()
+		nLenIds = Len(xIds)
+		for iS = 1 to nLenIds
+			tSig += "|" + xIds[iS]
+		end
+		return tSig
+	end
+	# Returns how many target graphs are cached and how many matches were answered from the cache.
+	#
+	#   returns    a hash list [ :entries, :hits ]
+	#   see        CacheInfo, ClearCache
+	#@ aka  Cache statistics: number of distinct cached graph signatures + hits.
+	def CacheStats
+		return [ [:entries, Len(@vMatchCache)], [:hits, @nCacheHits] ]
+	end
+		# Returns the number of target graphs held in the match cache.
+		#
+		#   returns    a number
+		#   see        CacheStats
+		def CacheEntries
+			return Len(@vMatchCache)
+		end
+		# Empties the match cache and sets its hit count back to 0.
+		#
+		#   returns    nothing; the cache changes
+		#   see        CacheStats, SetCacheSize
+		def ClearCache
+			@vMatchCache = []
+			@nCacheHits = 0
+		end
+		# Sets how many results the match cache keeps, the oldest dropped first; a value that is not a number is ignored.
+		#
+		#   nSize      The most results to keep
+		#   returns    the matcher itself, so calls can be chained
+		#   warning    with 0 or a negative number the cache is no longer trimmed and so has no
+		#              bound
+		#   see        CacheInfo, ClearCache
+		#@ aka  Bound the match cache; 0 or negative disables eviction.
+		def SetCacheSize(pxSize)
+			if IsNumber(pxSize)
+				@nMaxCacheSize = pxSize
+			end
+			return this
+		end
+		# Returns the cache state: entry count, size limit and hit count.
+		#
+		#   returns    a hash list [ :entries, :maxsize, :hits ]
+		#   see        CacheStats, SetCacheSize
+		def CacheInfo
+			return [ [:entries, Len(@vMatchCache)], [:maxsize, @nMaxCacheSize], [:hits, @nCacheHits] ]
+		end
+	# Returns the pattern graph as label paths from each root to each end, one path per branch of an alternation.
+	#
+	#   returns    a list of label lists
+	#   warning    the labels read node(Start) or edge(flows), with the token type and its label in
+	#              parentheses
+	#   see        TraversePatternNode, ListifyGraph
+	#@ aka  Special listification for pattern graph that handles alternations
+	def ListifyPatternGraph
+		vBranches = []
+		vNodes = this.Nodes()
+		nLenNodes = Len(vNodes)
+		
+		if nLenNodes = 0
+			return []
+		end
+		
+		# Find root nodes (no incoming edges)
+		vtRoots = []
+		for i = 1 to nLenNodes
+			xNode = vNodes[i]
+			vtIncoming = this.Incoming(xNode[:id])
+			if Len(vtIncoming) = 0
+				vtRoots + xNode[:id]
+			end
+		end
+		
+		if Len(vtRoots) = 0
+			vtRoots + vNodes[1][:id]
+		end
+		
+		if @bDebugMode
+		end
+		
+		# Traverse from each root
+		nLenRoots = Len(vtRoots)
+		for i = 1 to nLenRoots
+			tRoot = vtRoots[i]
+			this.TraversePatternNode(tRoot, [], vBranches, [])
+		end
+		
+		return vBranches
+	end
+	# Walks the pattern graph depth-first from a node and appends each complete label path to the list given as third argument.
+	#
+	#   _cNodeId_      The id of the pattern node to start from, such as :p1
+	#   aCurrentPath   The labels already on the path, as a list
+	#   _aBranches_    The list that receives each finished path
+	#   acVisited      Ids already visited, kept for the call and not read
+	#   returns        nothing; the branches list is filled
+	#   note           give [ ] for aCurrentPath and acVisited
+	#   warning        an id that is not a pattern node raises error Node does not exist, because
+	#                  the check after the lookup never runs
+	#   see            ListifyPatternGraph
+	def TraversePatternNode(pxNodeId, pxCurrentPath, pxBranches, pxVisited)
+		xNode = this.Node(pxNodeId)
+		
+		if StzIsNullValue(xNode)
+			return
+		end
+		
+		tLabel = xNode[:label]
+		
+		# Handle alternation nodes specially
+		if tLabel = "Alternation"
+			# Get alternation branches and continuation
+			vtNeighbors = this.Neighbors(pxNodeId)
+			nLenNeighbors = Len(vtNeighbors)
+			
+			# Find alternation branches (edges labeled "alternates")
+			vAltBranches = []
+			tContinuation = ""
+			
+			for i = 1 to nLenNeighbors
+				tNeighbor = vtNeighbors[i]
+				xEdge = this.Edge(pxNodeId, tNeighbor)
+				if xEdge[:label] = "alternates"
+					vAltBranches + tNeighbor
+				elseif xEdge[:label] = "sequences"
+					tContinuation = tNeighbor
+				end
+			end
+			
+			# Process each alternation branch
+			nLenAlt = Len(vAltBranches)
+			for i = 1 to nLenAlt
+				tAltNode = vAltBranches[i]
+				xAltNode = this.Node(tAltNode)
+				
+				if not StzIsNullValue(xAltNode)
+					# Create path with alternation branch
+					vNewPath = []
+					nLenPath = Len(pxCurrentPath)
+					for j = 1 to nLenPath
+						vNewPath + pxCurrentPath[j]
+					end
+					vNewPath + xAltNode[:label]
+					
+					# Continue to the node after alternation if exists
+					if tContinuation != ""
+						this.TraversePatternNode(tContinuation, vNewPath, pxBranches, [])
+					else
+						# No continuation, this is the end
+						if Len(vNewPath) > 0
+							pxBranches + vNewPath
+						end
+					end
+				end
+			end
+		else
+			# Regular node - add label to path
+			vNewPath = []
+			nLenPath = Len(pxCurrentPath)
+			for j = 1 to nLenPath
+				vNewPath + pxCurrentPath[j]
+			end
+			vNewPath + tLabel
+			
+			# Get neighbors
+			vtNeighbors = this.Neighbors(pxNodeId)
+			
+			if Len(vtNeighbors) = 0
+				# End of path
+				if Len(vNewPath) > 0
+					pxBranches + vNewPath
+				end
+			else
+				# Continue traversal
+				nLenNeighbors = Len(vtNeighbors)
+				for i = 1 to nLenNeighbors
+					this.TraversePatternNode(vtNeighbors[i], vNewPath, pxBranches, pxVisited)
+				end
+			end
+		end
+	end
+	# Tells whether any pattern branch has its labels in order inside any target branch, with none of its negated labels there.
+	#
+	#   _aPatternBranches_   Pattern label paths, such as node(a) and edge(x) entries
+	#   _aTargetBranches_    Target label paths, as ListifyGraph gives them
+	#   returns              TRUE or FALSE (1 or 0)
+	#   warning              the case flags are read from the pattern graph held by the object, so
+	#                        branches that did not come from it are all matched without regard to
+	#                        case
+	#   see                  Match, IsSubsequence
+	def MatchBranches(pxPatternBranches, pxTargetBranches)
+		nLenPatternBranches = Len(pxPatternBranches)
+		
+		if @bDebugMode
+		end
+		
+		for i = 1 to nLenPatternBranches
+			xPatternBranch = pxPatternBranches[i]
+			
+			if @bDebugMode
+			end
+			
+			# Extract labels with per-token case-sensitivity + negation.
+			# aPatternCS[j] / aForbiddenCS[j] carry whether that label
+			# must match case-sensitively (the token had a @cs: marker).
+			vPatternLabels = []
+			vPatternCS = []
+			vForbiddenLabels = []
+			vForbiddenCS = []
+			nLenPattern = Len(xPatternBranch)
+
+			for j = 1 to nLenPattern
+				tToken = xPatternBranch[j]
+				tLabel = ""
+
+				nParenPos = StzFindFirst("(", tToken)
+				if nParenPos > 0
+					nClosePos = StzFindFirst(")", tToken)
+					if nClosePos > nParenPos
+						# count is the span BETWEEN the parens, not nClosePos-1
+						# (which leaked the ')' into the label -> "start)").
+						tLabel = @StzMid(tToken, nParenPos + 1, nClosePos - nParenPos - 1)
+					end
+				end
+
+				# Read the pattern node's :negated / :cs flags from its
+				# properties hashlist (the props are [ :min, :max,
+				# :negated, :cs ], not "key=value" strings).
+				bIsNegated = false
+				bIsCS = false
+				xNodeFromPattern = this.Node(":p" + StzTextOf(j))
+				if IsList(xNodeFromPattern) and StzIsTrue(HasKey(xNodeFromPattern, :properties))
+					vProps = xNodeFromPattern[:properties]
+					if IsList(vProps)
+						if StzIsTrue(HasKey(vProps, :negated)) and vProps[:negated] = "TRUE"
+							bIsNegated = true
+						end
+						if StzIsTrue(HasKey(vProps, :cs)) and vProps[:cs] = "TRUE"
+							bIsCS = true
+						end
+					end
+				end
+
+				if tLabel != ""
+					if bIsNegated
+						vForbiddenLabels + tLabel
+						vForbiddenCS + bIsCS
+					else
+						vPatternLabels + tLabel
+						vPatternCS + bIsCS
+					end
+				end
+			end
+
+			if @bDebugMode
+			end
+
+			# Check each target branch
+			nLenTargetBranches = Len(pxTargetBranches)
+			for k = 1 to nLenTargetBranches
+				xTargetBranch = pxTargetBranches[k]
+
+				if @bDebugMode
+				end
+
+				# First check forbidden labels - if any exist in target, skip this branch
+				bHasForbidden = false
+				nForbiddenLabelsLen = Len(vForbiddenLabels)
+				for m = 1 to nForbiddenLabelsLen
+					nTargetBranchLen = Len(xTargetBranch)
+					for n = 1 to nTargetBranchLen
+						if this._LabelEq(vForbiddenLabels[m], xTargetBranch[n], vForbiddenCS[m])
+							bHasForbidden = true
+							exit
+						end
+					end
+					if bHasForbidden
+						exit
+					end
+				end
+
+				if bHasForbidden
+					if @bDebugMode
+					end
+					loop
+				end
+
+				# Check if pattern labels appear as subsequence in target
+				if this.IsSubsequenceCS(vPatternLabels, vPatternCS, xTargetBranch)
+					if @bDebugMode
+					end
+					return true
+				end
+			end
+		end
+
+		if @bDebugMode
+		end
+
+		return false
+	end
+	# Codepoint-safe label equality. Case-sensitive when bCS is TRUE
+	# (Ring's = is already case-sensitive); otherwise fold both sides
+	# with StzLower (engine-backed, Unicode-correct).
+	def _LabelEq(pxC1, pxC2, bCS)
+		if bCS
+			return (pxC1 = pxC2)
+		end
+		return (StzLower(pxC1) = StzLower(pxC2))
+	end
+	#-- Property-constraint evaluation -----------------------------------
+	# Pattern nodes may carry set constraints like {age:>:25;score:>:80}.
+	# A structural (label) match must additionally satisfy them on the
+	# real target nodes: every constrained pattern node needs at least
+	# one target node (matching its label, if any) that obeys all of its
+	# constraints.
+
+	def _CheckPropertyConstraints(pxTargetGraph)
+		xPatNodes = this.Nodes()
+		xTgtNodes = pxTargetGraph.Nodes()
+		nLenPat = Len(xPatNodes)
+
+		for i = 1 to nLenPat
+			xPat = xPatNodes[i]
+			if not (IsList(xPat) and StzIsTrue(HasKey(xPat, :properties)))
+				loop
+			end
+			xProps = xPat[:properties]
+			if not (IsList(xProps) and StzIsTrue(HasKey(xProps, :set)))
+				loop
+			end
+
+			xConstraints = this._ParseSetConstraints(xProps[:set])
+			if Len(xConstraints) = 0
+				loop
+			end
+
+			tPatLabel = this._BareLabel(xPat[:label])
+			bCS = (HasKey(xProps, :cs) and xProps[:cs] = "TRUE")
+
+			bFound = false
+			nLenTgt = Len(xTgtNodes)
+			for j = 1 to nLenTgt
+				xTgt = xTgtNodes[j]
+				if tPatLabel != "" and not this._LabelEq(tPatLabel, xTgt[:label], bCS)
+					loop
+				end
+				if this._NodeSatisfiesConstraints(xTgt[:properties], xConstraints)
+					bFound = true
+					exit
+				end
+			end
+
+			if not bFound
+				return false
+			end
+		end
+
+		return true
+	end
+	# "node(Alice)" -> "Alice"; "node" (no parens) -> "".
+	def _BareLabel(pxLabel)
+		if not IsString(pxLabel)
+			return ""
+		end
+		xNp = StzFindFirst("(", pxLabel)
+		if xNp > 0
+			xNc = StzFindFirst(")", pxLabel)
+			if xNc > xNp
+				return @StzMid(pxLabel, xNp + 1, xNc - xNp - 1)
+			end
+		end
+		return ""
+	end
+	# "{age:>:25;score:>:80}U" -> [ ["age",">","25"], ["score",">","80"] ]
+	def _ParseSetConstraints(pxSet)
+		vOut = []
+		if not IsString(pxSet)
+			return vOut
+		end
+		xC = pxSet
+		if StzIsTrue(StartsWith(xC, "{"))
+			xC = @StzMid(xC, 2, StzLen(xC))
+		end
+		if StzIsTrue(EndsWith(xC, "U"))
+			xC = StzLeft(xC, StzLen(xC) - 1)
+		end
+		if StzIsTrue(EndsWith(xC, "}"))
+			xC = StzLeft(xC, StzLen(xC) - 1)
+		end
+		if StzIsNullValue(xC)
+			return vOut
+		end
+
+		xParts = StzSplit(xC, ";")
+		nNp = Len(xParts)
+		for i = 1 to nNp
+			xC = this._ParseOneConstraint(xParts[i])
+			if Len(xC) > 0
+				vOut + xC
+			end
+		end
+		return vOut
+	end
+	# "age:>:25" -> ["age",">","25"]; a plain value (no comparator) -> [].
+	def _ParseOneConstraint(pxPart)
+		if Len(StzFindCS(":", pxPart, 1)) = 0
+			return []
+		end
+		xSeg = StzSplit(pxPart, ":")
+		if Len(xSeg) < 3
+			return []
+		end
+		return [ xSeg[1], xSeg[2], xSeg[3] ]
+	end
+	def _NodeSatisfiesConstraints(pxNodeProps, pxConstraints)
+		if not IsList(pxNodeProps)
+			return false
+		end
+		nNc = Len(pxConstraints)
+		for i = 1 to nNc
+			xC = pxConstraints[i]
+			tKey = xC[1]
+			tOp  = xC[2]
+			tVal = xC[3]
+			if not StzIsTrue(HasKey(pxNodeProps, tKey))
+				return false
+			end
+			if not StzIsTrue(this._CompareValues(pxNodeProps[tKey], tOp, tVal))
+				return false
+			end
+		end
+		return true
+	end
+	def _CompareValues(pxActual, pxOp, pxExpected)
+		# Node property values are stored as real numbers (e.g. [:age = 30]);
+		# do a numeric compare when the actual value is numeric, else fall
+		# back to (case-insensitive) string (in)equality.
+		if IsNumber(pxActual)
+			nA = pxActual
+			nE = Number(StzTextOf(pxExpected))
+			switch pxOp
+			case ">"  return nA > nE
+			case "<"  return nA < nE
+			case "="  return nA = nE
+			case ">=" return nA >= nE
+			case "<=" return nA <= nE
+			case "!=" return nA != nE
+			end
+			return 0
+		end
+
+		tA = StzTextOf(pxActual)
+		switch pxOp
+		case "="  return this._LabelEq(tA, pxExpected, false)
+		case "!=" return not this._LabelEq(tA, pxExpected, false)
+		end
+		return 0
+	end
+	# Subsequence test with a parallel per-element case-sensitivity
+	# vector. Default graphex matching is case-insensitive.
+	def IsSubsequenceCS(pxPattern, pxPatternCS, pxTarget)
+		nPatternLen = Len(pxPattern)
+		nTargetLen = Len(pxTarget)
+
+		if nPatternLen = 0
+			return true
+		end
+
+		if nPatternLen > nTargetLen
+			return false
+		end
+
+		nPatternIdx = 1
+
+		for i = 1 to nTargetLen
+			if this._LabelEq(pxPattern[nPatternIdx], pxTarget[i], pxPatternCS[nPatternIdx])
+				nPatternIdx++
+				if nPatternIdx > nPatternLen
+					return true
+				end
+			end
+		end
+
+		return false
+	end
+	# TRUE if every pattern label appears in the target in the same order, not necessarily next to each other; labels are compared with case.
+	#
+	#   _aPattern_   The labels to find, as a list
+	#   aTarget      The labels to look in, as a list
+	#   returns      TRUE or FALSE (1 or 0)
+	#   warning      an empty pattern is TRUE
+	#   see          IsSubsequence, MatchBranches
+	def IsSubsequenceSimple(pxPattern, pxTarget)
+		nPatternLen = Len(pxPattern)
+		nTargetLen = Len(pxTarget)
+
+		if nPatternLen = 0
+			return true
+		end
+
+		if nPatternLen > nTargetLen
+			return false
+		end
+
+		nPatternIdx = 1
+
+		for i = 1 to nTargetLen
+			if pxPattern[nPatternIdx] = pxTarget[i]
+				nPatternIdx++
+				if nPatternIdx > nPatternLen
+					return true
+				end
+			end
+		end
+
+		return false
+	end
+	# TRUE if the pattern labels appear in order in the target; a flag per label marks it negated, and then only the next target item is checked.
+	#
+	#   _aPattern_          The labels to find, as a list
+	#   aTarget             The labels to look in, as a list
+	#   aPatternNegations   One flag per pattern label, 1 for a negated label and 0 otherwise
+	#   returns             TRUE or FALSE (1 or 0)
+	#   warning             a negated label that occurs later in the target is not noticed, since
+	#                       the negation uses up the next target item and the scan goes on
+	#   see                 IsSubsequenceSimple, MatchBranches
+	def IsSubsequence(pxPattern, pxTarget, pxPatternNegations)
+		nPatternLen = Len(pxPattern)
+		nTargetLen = Len(pxTarget)
+		
+		if nPatternLen = 0
+			return true
+		end
+		
+		nPatternIdx = 1
+		
+		for i = 1 to nTargetLen
+			if nPatternIdx <= nPatternLen
+				bNegated = pxPatternNegations[nPatternIdx]
+				bMatches = (pxPattern[nPatternIdx] = pxTarget[i])
+				
+				if bNegated
+					# Negated: if this label appears anywhere in target, fail
+					if bMatches
+						return false
+					end
+					# Skip to next pattern element (negation doesn't consume target element)
+					nPatternIdx++
+				else
+					# Normal: advance when matched
+					if bMatches
+						nPatternIdx++
+					end
+				end
+			end
+		end
+		
+		# Success if we processed all pattern elements
+		return nPatternIdx > nPatternLen
+	end
+
+	# Turns branch labels such as node(a) into their bare labels, with the text any for a label that has no parentheses or is not text.
+	#
+	#   _aBranch_   A list of labels such as node(a) and edge(x)
+	#   returns     a list of texts
+	#   warning     the unmatched parenthesis case "bar(" also gives any
+	#   see         ListifyPatternGraph
+	#@ aka  Enhanced: Better handling of token conversion to stzListex patterns
+	def TokensToListexPattern(pxBranch)
+		vPattern = []
+		nLenBranch = Len(pxBranch)
+		
+		for i = 1 to nLenBranch
+			tToken = pxBranch[i]
+			
+			if IsString(tToken)
+				# Extract label from "edge(flows)" -> "flows"
+				nParenPos = StzFindFirst("(", tToken)
+				if nParenPos > 0
+					nClosePos = StzFindFirst(")", tToken)
+					if nClosePos > nParenPos
+						tLabel = @StzMid(tToken, nParenPos + 1, nClosePos - nParenPos - 1)
+						vPattern + tLabel
+					else
+						vPattern + :any
+					end
+				else
+					vPattern + :any
+				end
+			else
+				vPattern + :any
+			end
+		end
+		
+		return vPattern
+	end
+	# Prints the pattern graph as boxes and arrows, one box per token joined by sequences arrows; a negated token is shown between ! marks.
+	#
+	#   returns    nothing; text is printed
+	#   warning    seen in the gallery: the middle token of any pattern is printed between ! marks, negated or not, so a negated token and a plain one cannot be told apart
+	#   see        ListifyPatternGraph, Match
+	def ShowPatternGraph
+		this.Show()
+	end
+	# Sets the debug flag on; it changes nothing visible today, since no code reads the flag to print.
+	#
+	#   returns    nothing; the flag changes
+	#   note       EnableDebug is the same call
+	#   warning    the debug branches of the matcher are empty, so debug mode prints nothing
+	#   see        DisableDebugMode, SetDebugMode
+	def EnableDebugMode
+		@bDebugMode = true
+	end
+		# Sets the debug flag on; it changes nothing visible today, since no code reads the flag to print.
+		#
+		#   returns    nothing; the flag changes
+		#   warning    the debug branches of the matcher are empty, so debug mode prints nothing
+		#   see        EnableDebugMode, DisableDebug
+		def EnableDebug
+			@bDebugMode = true
+		end
+	# Sets the debug flag off, which is its state at the start.
+	#
+	#   returns    nothing; the flag changes
+	#   note       DisableDebug is the same call
+	#   see        EnableDebugMode, SetDebugMode
+	def DisableDebugMode
+		@bDebugMode = false
+	end
+		# Sets the debug flag off; another spelling of the switch-off call.
+		#
+		#   returns    nothing; the flag changes
+		#   see        DisableDebugMode, EnableDebug
+		def DisableDebug
+			@bDebugMode = false
+		end
+	# Sets the debug flag on for a true value and off for any other; it changes nothing visible today.
+	#
+	#   pOnOff     1 or TRUE for on, 0 or FALSE for off
+	#   returns    nothing; the flag changes
+	#   note       SetDebug is the same call
+	#   warning    the debug branches of the matcher are empty, so debug mode prints nothing
+	#   see        EnableDebugMode, DisableDebugMode
+	def SetDebugMode(pxOnOff)
+		if StzIsTrue(IsTrue(pxOnOff))
+			@bDebugMode = true
+		else
+			@bDebugMode = false
+		end
+	end
+		# Sets the debug flag on for a true value and off for any other; another spelling of the mode call.
+		#
+		#   pOnOff     1 or TRUE for on, 0 or FALSE for off
+		#   returns    nothing; the flag changes
+		#   see        SetDebugMode
+		def SetDebug(pxOnOff)
+			this.SetDebugMode(pxOnOff)
+		end
+end

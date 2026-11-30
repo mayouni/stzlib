@@ -1,0 +1,2124 @@
+# stzTablex - Declarative Pattern Matching for Tables in Softanza
+# A regex-like pattern language for stzTable structures
+
+# Quick constructor functions
+func StzTablexQ(pxPattern)
+	return new stzTablex(pxPattern)
+end
+func Tablex(pxPattern)
+	return new stzTablex(pxPattern)
+end
+func Tbx(pxPattern)
+	return new stzTablex(pxPattern)
+end
+func IsStzTablex(pxObj)
+	if IsObject(pxObj) and ClassName(pxObj) = "stztablex"
+		return true
+	else
+		return false
+	end
+end
+# Tests whether a stzTable fits a pattern written in a small regex-like language, such as {cols(3) & unique(name)}.
+#
+# A pattern is text in braces made of terms: cols, rows, col, row, cell, colname, hascol, property,
+# contains, sorted, unique, duplicates, grouped, filtered, aggregated, transposed, calculated,
+# coltype, colpattern, sumcol, avgcol, mincol, maxcol, nulls, completeness, numeric, alphabetic and
+# format, written like cols(3) or sumcol(sales:>50000). Terms are joined by & (all must hold), a
+# vertical bar (one must hold) and -> (a sequence), @! negates a term, @cs: makes it case-sensitive,
+# and results are cached per pattern and table content. cols and rows take a number or a comparison:
+# > and < are strict, >= and <= are at-least and at-most. A name the table does not have is simply
+# not satisfied, it does not raise.
+#
+#   receiver   o1 = new stzTablex("{cols(3)}")
+#   example    ? o1.Pattern()
+#              #--> "{cols(3)}"
+#   see        stzTable, stzMatrex, stzRegex
+class stzTablex from stzObject
+	
+	@tPattern           # Pattern string
+	@xTokens            # Parsed token definitions
+	@oTable = ""      # Target table to match
+	@bDebugMode = false # Debug flag
+	@vMatchedParts = [] # Extracted parts
+
+	@vMatchCache = []  # Store [pattern, tableHash, result]
+	@nMaxCacheSize = 100
+
+	  #-------------------#
+	 #  INITIALIZATION   #
+	#-------------------#
+
+	# Builds a table pattern from text such as {cols(3) & unique(name)} and parses it into tokens; a non-text value raises an error.
+	#
+	#   pcPattern  the pattern text, with or without braces
+	#   returns    nothing; the object is built
+	#   note       the braces are added when missing; a term written without parentheses, such as {cols}, parses into a token with no constraint
+	#   see        Match, Pattern, Tokens
+	def init(pxPattern)
+		if not IsString(pxPattern)
+			StzRaise("Error: Pattern must be a string")
+		end
+		
+		@tPattern = this.NormalizePattern(pxPattern)
+		@xTokens = this.ParsePattern(@tPattern)
+		
+		if @bDebugMode
+			? "=== stzTablex Init ==="
+			? "Pattern: " + @tPattern
+			? "Tokens parsed: " + StzTextOf(Len(@xTokens))
+		end
+	end
+	# The pattern text from position n1 to position n2, both included.
+	#
+	#   s            the text
+	#   n1           the position to start at
+	#   n2           the position to stop at, included
+	#   returns      the slice, a string
+	#
+	# The global @StzMid takes a COUNT, not an end position (it was made codepoint-addressed in
+	# commit 5976bb3de); every slice of this parser is written from a start and an end, so they
+	# all go through here, as in stzMatrex.
+	def _Mid(pxS, pxN1, pxN2)
+		return @StzMid(pxS, pxN1, pxN2 - pxN1 + 1)
+	end
+	# Trims the pattern text and wraps it in braces when it has none.
+	#
+	#   _cPattern_   the pattern text, with or without braces
+	#   returns      the pattern text, with braces
+	#   see          Pattern, ParsePattern
+	def NormalizePattern(pxPattern)
+		pxPattern = Trim(pxPattern)
+		if not (StartsWith(pxPattern, "{") and StzIsTrue(EndsWith(pxPattern, "}")))
+			pxPattern = "{" + pxPattern + "}"
+		end
+		return pxPattern
+	end
+	  #--------------------#
+	 #  PATTERN PARSING   #
+	#--------------------#
+
+	# Splits a braced pattern at its top-level -> into parts and parses each part into a token.
+	#
+	#   _cPattern_   the pattern text, with its braces
+	#   returns      a list of tokens, each a list of [ key, value ] pairs; one token per part, so {cols(2) -> rows(1)} gives two
+	#   note         a part joined by & or a vertical bar is ONE token, a conjunction or an alternation, holding its conditions
+	#   see          Tokens, ParseSingleToken
+	def ParsePattern(pxPattern)
+		# Remove outer braces
+		tInner = this._Mid(pxPattern, 2, StzLen(pxPattern) - 1)
+		tInner = Trim(tInner)
+
+		if @bDebugMode
+			? "Parsing inner pattern: " + tInner
+		end
+
+		# Split by logical operators -> (sequence), & (and), | (or)
+		xParts = this.SplitByOperator(tInner, "->")
+		vTokens = []
+		nLen = Len(xParts)
+
+		for i = 1 to nLen
+			tPart = Trim(xParts[i])
+
+			if tPart = ""
+				loop
+			end
+
+			if StzFindFirst("|", tPart) > 0
+				xToken = this.ParseAlternation(tPart)
+
+			elseif StzFindFirst("&", tPart) > 0
+				xToken = this.ParseConjunction(tPart)
+
+			else
+				xToken = this.ParseSingleToken(tPart)
+			end
+
+			vTokens + xToken
+		end
+
+		return vTokens
+	end
+	# Returns the parts of a text split at an operator that stands outside brackets.
+	#
+	#   cStr        the text to split
+	#   cOperator   the operator, such as "->"
+	#   returns     a list of trimmed texts; "a->b->(c->d)" gives a, b and (c->d)
+	#   note        an operator inside parentheses or braces does not split
+	#   see         ParsePattern
+	def SplitByOperator(pxStr, pxOperator)
+		vParts = []
+		tCurrent = ""
+		nDepth = 0
+		nLen = Len(pxStr)
+		nOpLen = Len(pxOperator)
+
+		for nI = 1 to nLen
+			tChar = this._Mid(pxStr, nI, nI)
+	
+			if tChar = "(" or tChar = "{"
+				nDepth++
+				tCurrent += tChar
+			elseif tChar = ")" or tChar = "}"
+				nDepth--
+				tCurrent += tChar
+			elseif nDepth = 0 and this._Mid(pxStr, nI, nI + nOpLen - 1) = pxOperator
+				vParts + Trim(tCurrent)
+				tCurrent = ""
+				nI += nOpLen - 1
+			else
+				tCurrent += tChar
+			end
+		end
+
+		if Len(tCurrent) > 0
+			vParts + Trim(tCurrent)
+		end
+
+		return vParts
+	end
+	# Parses a part whose terms are joined by a vertical bar into an alternation token holding the alternatives.
+	#
+	#   _cTokenStr_   the text of the part, with or without outer parentheses
+	#   returns       a token: [ type, alternation ], [ alternatives, a list of tokens ] and [ negated, 0 ]
+	#   see           ParseConjunction, ParseSingleToken
+	def ParseAlternation(pxTokenStr)
+		if StzIsTrue(StartsWith(pxTokenStr, "(")) and StzIsTrue(EndsWith(pxTokenStr, ")"))
+			pxTokenStr = this._Mid(pxTokenStr, 2, StzLen(pxTokenStr) - 1)
+		end
+
+		xParts = this.SplitByOperator(pxTokenStr, "|")
+		vAlternatives = []
+		nLen = Len(xParts)
+
+		for i = 1 to nLen
+			tPart = Trim(xParts[i])
+			if tPart != ""
+				xToken = this.ParseSingleToken(tPart)
+				if Len(xToken) > 0
+					vAlternatives + xToken
+				end
+			end
+		end
+
+		return [
+			["type", "alternation"],
+			["alternatives", vAlternatives],
+			["negated", 0]
+		]
+	end
+	# Parses a part whose terms are joined by & into a conjunction token holding the conditions.
+	#
+	#   _cTokenStr_   the text of the part, with or without outer parentheses
+	#   returns       a token: [ type, conjunction ], [ conditions, a list of tokens ] and [ negated, 0 ]
+	#   see           ParseAlternation, ParseSingleToken
+	def ParseConjunction(pxTokenStr)
+		if StzIsTrue(StartsWith(pxTokenStr, "(")) and StzIsTrue(EndsWith(pxTokenStr, ")"))
+			pxTokenStr = this._Mid(pxTokenStr, 2, StzLen(pxTokenStr) - 1)
+		end
+
+		xParts = this.SplitByOperator(pxTokenStr, "&")
+		nLen = Len(xParts)
+		vConditions = []
+
+		for i = 1 to nLen
+			tPart = Trim(xParts[i])
+			if tPart != ""
+				xToken = this.ParseSingleToken(tPart)
+				vConditions + xToken
+			end
+		end
+
+		return [
+			["type", "conjunction"],
+			["conditions", vConditions],
+			["negated", 0]
+		]
+	end
+	# Parses one term such as unique(name) or @cs:contains(Ali) into a token: its type, value, constraints and flags.
+	#
+	#   _cTokenStr_   the text of one term
+	#   returns       a token as a list of [ key, value ] pairs; [ ] for empty text; an ERROR token for a term it does not know
+	#   note          @! sets negated, @cs: sets casesensitive, the quantifiers + * ? and n-m fill min and max, and Match never reads min and max; a term with no parentheses, such as cols, gets no constraint
+	#   see           ParseConstraints, ParsePattern
+	def ParseSingleToken(pxTokenStr)
+		pxTokenStr = Trim(pxTokenStr)
+		if StzIsNullValue(pxTokenStr)
+			return []
+		end
+
+		if @bDebugMode
+			? "=== ParseSingleToken ==="
+			? "Input: " + pxTokenStr
+		end
+
+		bNegated = false
+		bCaseSensitive = false
+
+		# Check for negation
+		if StzIsTrue(StartsWith(StzLower(pxTokenStr), "@!"))
+			bNegated = true
+			pxTokenStr = this._Mid(pxTokenStr, 3, StzLen(pxTokenStr))
+		end
+
+		# Check for case sensitivity flag
+		if StzIsTrue(StartsWith(StzLower(pxTokenStr), "@cs:"))
+			bCaseSensitive = true
+			pxTokenStr = this._Mid(pxTokenStr, 5, StzLen(pxTokenStr))
+		end
+
+		tType = ""
+		tValue = ""
+		xConstraints = []
+		nMin = 1
+		nMax = 1
+		nCloseParen = 0
+
+		# Extract and preserve content in parentheses BEFORE lowercasing
+		tPreservedValue = ""
+		nOpenParen = StzFindFirst("(", pxTokenStr)
+		if nOpenParen > 0
+			nCloseParen = StzFindFirst(")", pxTokenStr)
+			if nCloseParen > nOpenParen
+				tPreservedValue = this._Mid(pxTokenStr, nOpenParen + 1, nCloseParen - 1)
+				if @bDebugMode
+					? "Preserved value: " + tPreservedValue
+				end
+			end
+		end
+
+		# NOW lowercase the token string for type detection
+		pxTokenStr = StzLower(pxTokenStr)
+		
+		if @bDebugMode
+			? "After lowercase: " + pxTokenStr
+		end
+
+		# Parse token types (same as before...)
+		#WARNING// The order is imprtant, for example:
+		# all col* variants mustappear before the generic col check.
+
+		if StzIsTrue(StartsWith(pxTokenStr, "@cols")) or StzIsTrue(StartsWith(pxTokenStr, "cols"))
+			tType = "cols"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@cols", "cols"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@rows")) or StzIsTrue(StartsWith(pxTokenStr, "rows"))
+			tType = "rows"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@rows", "rows"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@hascol")) or StzIsTrue(StartsWith(pxTokenStr, "hascol"))
+			tType = "hascol"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@hascol", "hascol"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@coltype")) or StzIsTrue(StartsWith(pxTokenStr, "coltype"))
+			tType = "coltype"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@coltype", "coltype"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@colpattern")) or StzIsTrue(StartsWith(pxTokenStr, "colpattern"))
+			tType = "colpattern"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@colpattern", "colpattern"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@colname")) or StzIsTrue(StartsWith(pxTokenStr, "colname"))
+			tType = "colname"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@colname", "colname"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@sumcol")) or StzIsTrue(StartsWith(pxTokenStr, "sumcol"))
+			tType = "sumcol"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@sumcol", "sumcol"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@avgcol")) or StzIsTrue(StartsWith(pxTokenStr, "avgcol"))
+			tType = "avgcol"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@avgcol", "avgcol"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@mincol")) or StzIsTrue(StartsWith(pxTokenStr, "mincol"))
+			tType = "mincol"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@mincol", "mincol"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@maxcol")) or StzIsTrue(StartsWith(pxTokenStr, "maxcol"))
+			tType = "maxcol"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@maxcol", "maxcol"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@col")) or StzIsTrue(StartsWith(pxTokenStr, "col"))
+			tType = "col"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@col", "col"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@row")) or StzIsTrue(StartsWith(pxTokenStr, "row"))
+			tType = "row"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@row", "row"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@cell")) or StzIsTrue(StartsWith(pxTokenStr, "cell"))
+			tType = "cell"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@cell", "cell"])
+			
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@property")) or StzIsTrue(StartsWith(pxTokenStr, "property"))
+			tType = "property"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@property", "property"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@contains")) or StzIsTrue(StartsWith(pxTokenStr, "contains"))
+			tType = "contains"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@contains", "contains"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@sorted")) or StzIsTrue(StartsWith(pxTokenStr, "sorted"))
+			tType = "sorted"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@sorted", "sorted"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@unique")) or StzIsTrue(StartsWith(pxTokenStr, "unique"))
+			tType = "unique"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@unique", "unique"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@duplicates")) or StzIsTrue(StartsWith(pxTokenStr, "duplicates"))
+			tType = "duplicates"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@duplicates", "duplicates"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@grouped")) or StzIsTrue(StartsWith(pxTokenStr, "grouped"))
+			tType = "grouped"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@grouped", "grouped"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@filtered")) or StzIsTrue(StartsWith(pxTokenStr, "filtered"))
+			tType = "filtered"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@filtered", "filtered"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@aggregated")) or StzIsTrue(StartsWith(pxTokenStr, "aggregated"))
+			tType = "aggregated"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@aggregated", "aggregated"])
+	
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@transposed")) or StzIsTrue(StartsWith(pxTokenStr, "transposed"))
+			tType = "transposed"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@transposed", "transposed"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@calculated")) or StzIsTrue(StartsWith(pxTokenStr, "calculated"))
+			tType = "calculated"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@calculated", "calculated"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@nulls")) or StzIsTrue(StartsWith(pxTokenStr, "nulls"))
+			tType = "nulls"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@nulls", "nulls"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@completeness")) or StzIsTrue(StartsWith(pxTokenStr, "completeness"))
+			tType = "completeness"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@completeness", "completeness"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@numeric")) or StzIsTrue(StartsWith(pxTokenStr, "numeric"))
+			tType = "numeric"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@numeric", "numeric"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@alphabetic")) or StzIsTrue(StartsWith(pxTokenStr, "alphabetic"))
+			tType = "alphabetic"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@alphabetic", "alphabetic"])
+
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@format")) or StzIsTrue(StartsWith(pxTokenStr, "format"))
+			tType = "format"
+			pxTokenStr = this.RemovePrefix(pxTokenStr, ["@format", "format"])
+
+		else
+			return [
+				["type", "ERROR"],
+				["value", pxTokenStr],
+				["message", "Unrecognized token type"]
+			]
+		end
+
+		if @bDebugMode
+			? "Detected type: " + tType
+		end
+
+		# Parse parentheses content - use preserved value
+		nOpenParen = StzFindFirst("(", pxTokenStr)
+		if nOpenParen > 0
+			nCloseParen = StzFindFirst(")", pxTokenStr)
+			if nCloseParen > nOpenParen
+				tContent = tPreservedValue
+
+				if tType = "property" or tType = "colname" or tType = "row" or 
+				   tType = "contains" or tType = "sorted" or 
+				   tType = "unique" or tType = "duplicates" or tType = "hascol" or 
+				   tType = "grouped" or tType = "filtered" or tType = "calculated" or
+				   tType = "nulls" or tType = "numeric" or tType = "alphabetic" or
+				   tType = "coltype" or tType = "colpattern" or 
+				   tType = "sumcol" or tType = "avgcol" or tType = "mincol" or tType = "maxcol" or
+				   tType = "completeness" or tType = "format"
+					tValue = tContent
+
+					if @bDebugMode
+						? "Assigned cValue: " + tValue
+					end
+				else
+					xConstraints = this.ParseConstraints(tContent, tType)
+					if @bDebugMode
+						? "Parsed constraints: " + @@(xConstraints)
+					end
+				end
+			end
+		end
+
+		# Parse quantifiers (same as before...)
+		tQuantPart = ""
+		if nCloseParen > 0 and nCloseParen < Len(pxTokenStr)
+			tQuantPart = this._Mid(pxTokenStr, nCloseParen + 1, StzLen(pxTokenStr))
+		end
+
+		tQuantPart = Trim(tQuantPart)
+
+		if Len(tQuantPart) > 0
+			if StzFindFirst("-", tQuantPart) > 0
+				xSection = @Split(tQuantPart, "-")
+				if Len(xSection) = 2
+					nMin = StzNumberOf(Trim(xSection[1]))
+					nMax = StzNumberOf(Trim(xSection[2]))
+				end
+			else
+				tLastChar = StzRight(tQuantPart, 1)
+				if tLastChar = "+"
+					nMin = 1
+					nMax = 999999
+				elseif tLastChar = "*"
+					nMin = 0
+					nMax = 999999
+				elseif tLastChar = "?"
+					nMin = 0
+					nMax = 1
+				elseif this.IsNumeric(tQuantPart)
+					nMin = StzNumberOf(tQuantPart)
+					nMax = nMin
+				end
+			end
+		end
+
+		vResult = [
+			["type", tType],
+			["value", tValue],
+			["constraints", xConstraints],
+			["min", nMin],
+			["max", nMax],
+			["negated", bNegated],
+			["casesensitive", bCaseSensitive]
+		]
+
+		if @bDebugMode
+			? "Result token: " + @@(vResult)
+		end
+
+		return vResult
+	end
+	# Removes the first of the given prefixes that the text starts with and returns the rest; the text is unchanged when none fits.
+	#
+	#   cStr        the text to shorten
+	#   aPrefixes   the prefixes to try, in order, as a list of text
+	#   returns     text
+	#   note        "@cols(3)" with [ "@cols", "cols" ] gives "(3)"
+	#   see         ParseSingleToken
+	def RemovePrefix(pxStr, pxPrefixes)
+		nLen = Len(pxPrefixes)
+		for i = 1 to nLen
+			if StzIsTrue(StartsWith(pxStr, pxPrefixes[i]))
+				return this._Mid(pxStr, StzLen(pxPrefixes[i]) + 1, StzLen(pxStr))
+			end
+		end
+		return pxStr
+	end
+	# Reads the text inside a term's parentheses into constraints: a number or comparison for cols and rows, a range or a set for cell.
+	#
+	#   cConstraintStr   the text to read
+	#   _cType_          the term type, such as cols, rows or cell
+	#   returns          a list of constraints; [ ] for empty text, any other type, or a text it does not read, such as 2-5 for rows
+	#   note             the greater and less forms are strict: cols(>4) is false for exactly 4 columns; the at-least and at-most forms are written >= and <=
+	#   see              ParseSingleToken
+	def ParseConstraints(pxConstraintStr, pxType)
+		vConstraints = []
+
+		if StzIsNullValue(pxConstraintStr)
+			return vConstraints
+		end
+
+		# Parse based on type
+		switch pxType
+		case "cols"
+			if this.IsNumeric(pxConstraintStr)
+				vConstraints + [
+					["type", "exact"],
+					["value", StzNumberOf(pxConstraintStr)]
+				]
+			elseif StzIsTrue(StartsWith(pxConstraintStr, ">="))
+				vConstraints + [
+					["type", "greaterequal"],
+					["value", StzNumberOf(this._Mid(pxConstraintStr, 3, StzLen(pxConstraintStr)))]
+				]
+			elseif StzIsTrue(StartsWith(pxConstraintStr, "<="))
+				vConstraints + [
+					["type", "lessequal"],
+					["value", StzNumberOf(this._Mid(pxConstraintStr, 3, StzLen(pxConstraintStr)))]
+				]
+			elseif StzIsTrue(StartsWith(pxConstraintStr, ">"))
+				vConstraints + [
+					["type", "greater"],
+					["value", StzNumberOf(this._Mid(pxConstraintStr, 2, StzLen(pxConstraintStr)))]
+				]
+			elseif StzIsTrue(StartsWith(pxConstraintStr, "<"))
+				vConstraints + [
+					["type", "less"],
+					["value", StzNumberOf(this._Mid(pxConstraintStr, 2, StzLen(pxConstraintStr)))]
+				]
+			end
+
+		case "rows"
+			if this.IsNumeric(pxConstraintStr)
+				vConstraints + [
+					["type", "exact"],
+					["value", StzNumberOf(pxConstraintStr)]
+				]
+			elseif StzIsTrue(StartsWith(pxConstraintStr, ">="))
+				vConstraints + [
+					["type", "greaterequal"],
+					["value", StzNumberOf(this._Mid(pxConstraintStr, 3, StzLen(pxConstraintStr)))]
+				]
+			elseif StzIsTrue(StartsWith(pxConstraintStr, "<="))
+				vConstraints + [
+					["type", "lessequal"],
+					["value", StzNumberOf(this._Mid(pxConstraintStr, 3, StzLen(pxConstraintStr)))]
+				]
+			elseif StzIsTrue(StartsWith(pxConstraintStr, ">"))
+				vConstraints + [
+					["type", "greater"],
+					["value", StzNumberOf(this._Mid(pxConstraintStr, 2, StzLen(pxConstraintStr)))]
+				]
+			elseif StzIsTrue(StartsWith(pxConstraintStr, "<"))
+				vConstraints + [
+					["type", "less"],
+					["value", StzNumberOf(this._Mid(pxConstraintStr, 2, StzLen(pxConstraintStr)))]
+				]
+			end
+
+		case "cell"
+			if StzFindFirst("..", pxConstraintStr) > 0
+				xParts = @Split(pxConstraintStr, "..")
+				if Len(xParts) = 2
+					vConstraints + [
+						["type", "range"],
+						["start", Trim(xParts[1])],
+						["end", Trim(xParts[2])]
+					]
+				end
+			elseif StzFindFirst("{", pxConstraintStr) > 0
+				nStart = StzFindFirst("{", pxConstraintStr)
+				nEnd = StzFindFirst("}", pxConstraintStr)
+				tSet = this._Mid(pxConstraintStr, nStart + 1, nEnd - 1)
+				xValues = @Split(tSet, ";")
+				vConstraints + [
+					["type", "set"],
+					["values", xValues]
+				]
+			end
+		end
+
+		return vConstraints
+	end
+	  #--------------------#
+	 #  MATCHING LOGIC    #
+	#--------------------#
+
+	# TRUE if the table satisfies every term of the pattern; the answer is cached per pattern and table content.
+	#
+	#   poTable    the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a non-table raises an error; a name that does not exist, such as sorted(zzz), is not satisfied, it does not raise
+	#   see        MatchedParts, MatchingTables, ClearCache
+	def Match(pxTable)
+		if not IsStztable(pxTable)
+			StzRaise("Incorrect param type! poTable must be a stzTable object.")
+		end
+
+		# Check cache
+		tTableSig = this.TableSignature(pxTable)
+		tCacheKey = @tPattern + "|" + tTableSig
+		nLen = Len(@vMatchCache)
+
+		for i = 1 to nLen
+			if @vMatchCache[i][1] = tCacheKey
+				if @bDebugMode
+					? "Cache hit!"
+				end
+				return @vMatchCache[i][2]
+			end
+		end
+
+		# Not cached - compute
+		@oTable = pxTable
+		bResult = StzIsTrue(this.MatchTokens(@xTokens, @oTable))
+
+		if bResult
+			this.ExtractParts(@oTable)
+		end
+
+		# Store in cache
+		@vMatchCache + [tCacheKey, bResult]
+		if Len(@vMatchCache) > @nMaxCacheSize
+			Del(@vMatchCache, 1)  # Remove oldest
+		end
+
+		return bResult
+	end
+	# TRUE if the table satisfies every token of the list, an alternation needing one alternative and a conjunction all of its conditions.
+	#
+	#   _aTokens_   the parsed tokens
+	#   oTable      the stzTable to test
+	#   returns     TRUE or FALSE (1 or 0)
+	#   see         Match, MatchSingleToken
+	def MatchTokens(pxTokens, pxTable)
+		nLen = Len(pxTokens)
+		for i = 1 to nLen
+			xToken = pxTokens[i]
+
+			if StzIsTrue(HasKey(xToken, "type")) and xToken["type"] = "alternation"
+				bMatched = false
+				if StzIsTrue(HasKey(xToken, "alternatives"))
+					xAlternatives = xToken["alternatives"]
+					nLenAlt = Len(xAlternatives)
+
+					for j = 1 to nLenAlt
+						if this.MatchSingleToken(xAlternatives[j], pxTable)
+							bMatched = true
+							exit
+						end
+					end
+				end
+				if not bMatched
+					return false
+				end
+
+			elseif StzIsTrue(HasKey(xToken, "type")) and xToken["type"] = "conjunction"
+				if StzIsTrue(HasKey(xToken, "conditions"))
+					xConditions = xToken["conditions"]
+					nLenCond = Len(xConditions)
+
+					for j = 1 to nLenCond
+						if not this.MatchSingleToken(xConditions[j], pxTable)
+							return false
+						end
+					end
+				end
+
+			else
+				if not this.MatchSingleToken(xToken, pxTable)
+					return false
+				end
+			end
+		end
+
+		return true
+	end
+	# TRUE if the table satisfies one token, after applying the token's negation; a token of an unknown type is FALSE.
+	#
+	#   _aToken_   one parsed token
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        MatchTokens, CheckCols
+	def MatchSingleToken(pxToken, pxTable)
+		bResult = false
+
+		if StzIsTrue(HasKey(pxToken, "type"))
+			tType = pxToken["type"]
+
+			if tType = "cols"
+				bResult = StzIsTrue(this.CheckCols(pxToken, pxTable))
+
+			elseif tType = "rows"
+				bResult = StzIsTrue(this.CheckRows(pxToken, pxTable))
+
+			elseif tType = "col"
+				bResult = StzIsTrue(this.CheckCol(pxToken, pxTable))
+
+			elseif tType = "row"
+				bResult = StzIsTrue(this.CheckRow(pxToken, pxTable))
+
+			elseif tType = "cell"
+				bResult = StzIsTrue(this.CheckCell(pxToken, pxTable))
+
+			elseif tType = "colname"
+				bResult = StzIsTrue(this.CheckColName(pxToken, pxTable))
+
+			elseif tType = "property"
+				bResult = StzIsTrue(this.CheckProperty(pxToken, pxTable))
+
+			elseif tType = "contains"
+				bResult = StzIsTrue(this.CheckContains(pxToken, pxTable))
+
+			elseif tType = "sorted"
+				bResult = StzIsTrue(this.CheckSorted(pxToken, pxTable))
+
+			elseif tType = "unique"
+				bResult = StzIsTrue(this.CheckUnique(pxToken, pxTable))
+
+			elseif tType = "duplicates"
+				bResult = StzIsTrue(this.CheckDuplicates(pxToken, pxTable))
+
+			elseif tType = "grouped"
+				bResult = StzIsTrue(this.CheckGrouped(pxToken, pxTable))
+
+			elseif tType = "filtered"
+				bResult = StzIsTrue(this.CheckFiltered(pxToken, pxTable))
+
+			elseif tType = "aggregated"
+				bResult = StzIsTrue(this.CheckAggregated(pxToken, pxTable))
+
+			elseif tType = "transposed"
+				bResult = StzIsTrue(this.CheckTransposed(pxToken, pxTable))
+
+			elseif tType = "calculated"
+				bResult = StzIsTrue(this.CheckCalculated(pxToken, pxTable))
+
+			elseif tType = "hascol"
+				bResult = StzIsTrue(this.CheckHasCol(pxToken, pxTable))
+
+			elseif tType = "coltype"
+				bResult = StzIsTrue(this.CheckColType(pxToken, pxTable))
+
+			elseif tType = "colpattern"
+				bResult = StzIsTrue(this.CheckColPattern(pxToken, pxTable))
+
+			elseif tType = "sumcol"
+				bResult = StzIsTrue(this.CheckSumCol(pxToken, pxTable))
+
+			elseif tType = "avgcol"
+				bResult = StzIsTrue(this.CheckAvgCol(pxToken, pxTable))
+
+			elseif tType = "mincol"
+				bResult = StzIsTrue(this.CheckMinCol(pxToken, pxTable))
+
+			elseif tType = "maxcol"
+				bResult = StzIsTrue(this.CheckMaxCol(pxToken, pxTable))
+
+			elseif tType = "nulls"
+				bResult = StzIsTrue(this.CheckNulls(pxToken, pxTable))
+
+			elseif tType = "completeness"
+				bResult = StzIsTrue(this.CheckCompleteness(pxToken, pxTable))
+
+			elseif tType = "numeric"
+				bResult = StzIsTrue(this.CheckNumeric(pxToken, pxTable))
+
+			elseif tType = "alphabetic"
+				bResult = StzIsTrue(this.CheckAlphabetic(pxToken, pxTable))
+
+			elseif tType = "format"
+				bResult = StzIsTrue(this.CheckFormat(pxToken, pxTable))
+			end
+		end
+
+		# Apply negation
+		if StzIsTrue(HasKey(pxToken, "negated")) and StzIsTrue(pxToken["negated"])
+			bResult = not bResult
+		end
+
+		return bResult
+	end
+	  #------------------------#
+	 #  CHECKING METHODS      #
+	#------------------------#
+
+	# TRUE if the column count of the table meets the first exact, greater or less constraint of the token; no constraint gives FALSE.
+	#
+	#   _aToken_   a cols token
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       greater means at least and less means at most: 4 columns satisfy both greater 4
+	#              and less 4
+	#   see        CheckRows, Match
+	def CheckCols(pxToken, pxTable)
+		nCols = pxTable.NumberOfColumns()
+
+		if StzIsTrue(HasKey(pxToken, "constraints"))
+			xConstraints = pxToken["constraints"]
+			nLen = Len(xConstraints)
+
+			for i = 1 to nLen
+				xConstraint = xConstraints[i]
+
+				if StzIsTrue(HasKey(xConstraint, "type"))
+					switch xConstraint["type"]
+					case "exact"
+						if nCols = xConstraint["value"]
+							return true
+						end
+					case "greater"
+						if nCols > xConstraint["value"]
+							return true
+						end
+					case "less"
+						if nCols < xConstraint["value"]
+							return true
+						end
+					case "greaterequal"
+						if nCols >= xConstraint["value"]
+							return true
+						end
+					case "lessequal"
+						if nCols <= xConstraint["value"]
+							return true
+						end
+					end
+				end
+			end
+		end
+
+		return false
+	end
+	# TRUE if the row count of the table meets the first exact, greater or less constraint of the token; no constraint gives FALSE.
+	#
+	#   _aToken_   a rows token
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       greater means at least and less means at most
+	#   see        CheckCols, Match
+	def CheckRows(pxToken, pxTable)
+		nRows = pxTable.NumberOfRows()
+		xConstraints = pxToken["constraints"]
+		nLen = Len(xConstraints)
+
+		if StzIsTrue(HasKey(pxToken, "constraints"))
+			for i = 1 to nLen
+				xConstraint = xConstraints[i]
+
+				if StzIsTrue(HasKey(xConstraint, "type"))
+					switch xConstraint["type"]
+					case "exact"
+						if nRows = xConstraint["value"]
+							return true
+						end
+					case "greater"
+						if nRows > xConstraint["value"]
+							return true
+						end
+					case "less"
+						if nRows < xConstraint["value"]
+							return true
+						end
+					case "greaterequal"
+						if nRows >= xConstraint["value"]
+							return true
+						end
+					case "lessequal"
+						if nRows <= xConstraint["value"]
+							return true
+						end
+					end
+				end
+			end
+		end
+
+		return false
+	end
+	# TRUE if the table has a column of the name held in the token value.
+	#
+	#   _aToken_   a col token whose value is the column name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        CheckColName, CheckHasCol
+	def CheckCol(pxToken, pxTable)
+		# Check specific column properties
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			return pxTable.HasColumn(tColName)
+		end
+		return 0
+	end
+	# TRUE if the table holds a row whose cells equal the comma-separated values of the token, the case being ignored.
+	#
+	#   _aToken_   a row token whose value is the cells separated by commas, such as 2,Sara,32,Paris
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       the row must have exactly as many cells as the token lists
+	#   see        CheckCol
+	def CheckRow(pxToken, pxTable)
+		# Check specific column properties
+		if StzIsTrue(HasKey(pxToken, "value"))
+			xWanted = @Split(pxToken["value"], ",")
+			nWanted = Len(xWanted)
+			nRows = pxTable.NumberOfRows()
+			for i = 1 to nRows
+				xRow = pxTable.Row(i)
+				if Len(xRow) = nWanted
+					bSame = true
+					for j = 1 to nWanted
+						if StzLower(StzTextOf(xRow[j])) != StzLower(Trim(xWanted[j]))
+							bSame = false
+							exit
+						end
+					end
+					if bSame
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if some cell of the table lies in the range of the token, or equals one of the values of its set.
+	#
+	#   _aToken_   a cell token with a range constraint such as 25..45, or a set such as {Ali;Zed}
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a range holds for number cells only; a set compares the written form of each cell, the case being ignored
+	#   see        CheckContains
+	def CheckCell(pxToken, pxTable)
+		if not StzIsTrue(HasKey(pxToken, "constraints"))
+			return false
+		end
+		xConstraints = pxToken["constraints"]
+		nLen = Len(xConstraints)
+		nRows = pxTable.NumberOfRows()
+
+		for i = 1 to nLen
+			xConstraint = xConstraints[i]
+			if not StzIsTrue(HasKey(xConstraint, "type"))
+				loop
+			end
+
+			if xConstraint["type"] = "range" and this.IsNumeric(xConstraint["start"]) and this.IsNumeric(xConstraint["end"])
+				nStart = StzNumberOf(xConstraint["start"])
+				nEnd = StzNumberOf(xConstraint["end"])
+				for r = 1 to nRows
+					xRow = pxTable.Row(r)
+					nCells = Len(xRow)
+					for c = 1 to nCells
+						if IsNumber(xRow[c]) and xRow[c] >= nStart and xRow[c] <= nEnd
+							return true
+						end
+					end
+				end
+
+			elseif xConstraint["type"] = "set"
+				xValues = xConstraint["values"]
+				nValues = Len(xValues)
+				for r = 1 to nRows
+					xRow = pxTable.Row(r)
+					nCells = Len(xRow)
+					for c = 1 to nCells
+						for v = 1 to nValues
+							if StzLower(StzTextOf(xRow[c])) = StzLower(Trim(xValues[v]))
+								return true
+							end
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if the table has a column of the name held in the token value, the case being ignored.
+	#
+	#   _aToken_   a colname token whose value is the name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        CheckCol, CheckHasCol
+	def CheckColName(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			return pxTable.HasColName(tColName)
+		end
+		return 0
+	end
+	# TRUE if the table has the property named in the token: empty, nonempty, sorted or calculated; any other name gives FALSE.
+	#
+	#   _aToken_   a property token whose value is the property name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        Match
+	def CheckProperty(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tProperty = StzLower(Trim(pxToken["value"]))
+
+			switch tProperty
+			case "empty"
+				return pxTable.IsEmpty()
+			case "nonempty"
+				return not StzIsTrue(pxTable.IsEmpty())
+			case "sorted"
+				# Check if table is sorted
+				return pxTable.IsSorted()
+
+			case "calculated"
+				# Check if has calculated columns
+				return Len(pxTable.FindCalculatedCols()) > 0
+			end
+		end
+		return false
+	end
+	# TRUE if some cell of the table equals the value of the token, the case being ignored unless the token says otherwise.
+	#
+	#   _aToken_   a contains token whose value is the cell value
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a value that reads as a number is compared with the number cells by value; text and lists are compared by their written form
+	#   see        CheckCell, Match
+	def CheckContains(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tValue = pxToken["value"]
+			xValue = tValue
+
+			bCaseSensitive = false
+			if StzIsTrue(HasKey(pxToken, "casesensitive"))
+				bCaseSensitive = pxToken["casesensitive"]
+			end
+
+			if StzIsTrue(IsNumberInString(tValue))
+				xValue = StzNumberOf(tValue)
+
+			elseif StzIsTrue(IsListInString(tValue))
+				if not StzIsTrue(StzIsPlainListLiteral(tValue))
+					StzRaise("Can't proceed! The list text names something; only literal data is read here.")
+				end
+				tCode = "_value_ = " + tValue
+				Eval(tCode)
+			end
+
+			# WARNING: The pattern does not understand values
+			# of type OBJECT, only NUMBER, STRING and LIST.
+			# TODO: Clarify this in the documentation
+
+			# scan the cells: numbers by value, text and lists by their written form
+			nRows = pxTable.NumberOfRows()
+			for r = 1 to nRows
+				xRow = pxTable.Row(r)
+				nCells = Len(xRow)
+				for c = 1 to nCells
+					xCell = xRow[c]
+					if IsNumber(xValue)
+						if IsNumber(xCell) and xCell = xValue
+							return true
+						end
+					else
+						tCell = StzTextOf(xCell)
+						tWanted = StzTextOf(xValue)
+						if IsList(xCell)
+							tCell = @@(xCell)
+						end
+						if IsList(xValue)
+							tWanted = @@(xValue)
+						end
+						if bCaseSensitive
+							if StrCmp(tCell, tWanted) = 0
+								return true
+							end
+						else
+							if StzLower(tCell) = StzLower(tWanted)
+								return true
+							end
+						end
+					end
+				end
+			end
+			return false
+		end
+
+		return false
+	end
+	# TRUE if the named column is in ascending order, the case being ignored unless the token says otherwise.
+	#
+	#   _aToken_   a sorted token whose value is the column name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0); FALSE for a column the table does not have
+	#   note       numbers compare as numbers and text as text, only neighbours of the same type; with @cs: a lower-case letter sorts after an upper-case one
+	#   see        CheckUnique, Match
+	def CheckSorted(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			if StzIsTrue(pxTable.HasColumn(tColName))
+				bCaseSensitive = true  # Default to case-sensitive
+				if StzIsTrue(HasKey(pxToken, "casesensitive"))
+					bCaseSensitive = pxToken["casesensitive"]
+				end
+
+				xCol = pxTable.Col(tColName)
+				nLen = Len(xCol)
+
+				# Check if sorted ascending
+				for i = 1 to nLen - 1
+					xCurrent = xCol[i]
+					xNext = xCol[i+1]
+
+					if IsString(xCurrent) and IsString(xNext)
+						if bCaseSensitive
+							if StrCmp(xCurrent, xNext) > 0
+								return false
+							end
+						else
+							if StrCmp(StzLower(xCurrent), StzLower(xNext)) > 0
+								return false
+							end
+						end
+	
+					elseif IsNumber(xCurrent) and IsNumber(xNext)
+						if xCurrent > xNext
+							return false
+						end
+					end
+				end
+				return true
+			end
+		end
+		return false
+	end
+	# TRUE if no value repeats in the named column; the case is ignored unless the token says otherwise.
+	#
+	#   _aToken_   a unique token whose value is the column name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0); FALSE for a column the table does not have
+	#   note       a and A repeat each other, but with @cs: they are two values
+	#   see        CheckDuplicates, Match
+	def CheckUnique(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			if StzIsTrue(pxTable.HasColumn(tColName))
+				bCaseSensitive = true  # Default to case-sensitive for unique
+				if StzIsTrue(HasKey(pxToken, "casesensitive"))
+					bCaseSensitive = pxToken["casesensitive"]
+				end
+
+				xCol = pxTable.Col(tColName)
+
+				if bCaseSensitive
+					return Len(xCol) = Len(U(xCol))
+				else
+					# Case-insensitive: lowercase all values first
+					vLower = []
+					nLen = Len(xCol)
+					for i = 1 to nLen
+						if IsString(xCol[i])
+							vLower + StzLower(xCol[i])
+						else
+							vLower + xCol[i]
+						end
+					end
+					return Len(vLower) = Len(U(vLower))
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if some value repeats in the named column; the case is ignored unless the token says otherwise.
+	#
+	#   _aToken_   a duplicates token whose value is the column name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        CheckUnique, CheckGrouped
+	def CheckDuplicates(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			if StzIsTrue(pxTable.HasColumn(tColName))
+				bCaseSensitive = false
+				if StzIsTrue(HasKey(pxToken, "casesensitive"))
+					bCaseSensitive = pxToken["casesensitive"]
+				end
+
+				xCol = pxTable.Col(tColName)
+				if bCaseSensitive
+					return Len(xCol) > Len(U(xCol))
+				else
+					# Case-insensitive duplicates check
+					vLower = []
+					nLen = Len(xCol)
+					for i = 1 to nLen
+						if IsString(xCol[i])
+							vLower + StzLower(xCol[i])
+						else
+							vLower + xCol[i]
+						end
+					end
+					return Len(vLower) > Len(U(vLower))
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if two neighbouring values of the named column are equal, which is how grouped data looks.
+	#
+	#   _aToken_   a grouped token whose value is the column name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       it tests neighbours only, so equal values far apart do not count
+	#   see        CheckDuplicates
+	def CheckGrouped(pxToken, pxTable)
+		if @bDebugMode
+			? "=== CheckGrouped ==="
+			? "Token: " + @@(pxToken)
+		end
+
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+
+			if @bDebugMode
+				? "Column name: " + tColName
+				? "Has column: " + pxTable.HasColumn(tColName)
+			end
+
+			if StzIsTrue(pxTable.HasColumn(tColName))
+				bCaseSensitive = false
+				if StzIsTrue(HasKey(pxToken, "casesensitive"))
+					bCaseSensitive = pxToken["casesensitive"]
+				end
+
+				if @bDebugMode
+					? "Case sensitive: " + bCaseSensitive
+				end
+
+				xCol = pxTable.Col(tColName)
+				nConsecutiveDups = 0
+				nLen = Len(xCol)
+
+				if @bDebugMode
+					? "Column data: " + @@(xCol)
+				end
+
+				for i = 1 to nLen - 1
+					xCurrent = xCol[i]
+					xNext = xCol[i+1]
+
+					bMatch = false
+					if IsString(xCurrent) and IsString(xNext)
+						if bCaseSensitive
+							bMatch = (xCurrent = xNext)
+						else
+							bMatch = (StzLower(xCurrent) = StzLower(xNext))
+						end
+					else
+						bMatch = (xCurrent = xNext)
+					end
+					
+					if @bDebugMode
+						? "Comparing [" + StzTextOf(i) + "] '" + xCurrent + "' vs [" + (i+1) + "] '" + xNext + "': " + bMatch
+					end
+					
+					if bMatch
+						nConsecutiveDups++
+					end
+				end
+
+				if @bDebugMode
+					? "Consecutive duplicates found: " + StzTextOf(nConsecutiveDups)
+				end
+
+				return nConsecutiveDups > 0
+			end
+		end
+		return false
+	end
+	# TRUE if the named column holds only numbers and two neighbours differ by more than 1, which suggests rows were filtered out.
+	#
+	#   _aToken_   a filtered token whose value is the column name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a column with one row or a non-number answers FALSE
+	#   see        CheckAggregated
+	def CheckFiltered(pxToken, pxTable)
+		# Check if table shows signs of filtering (non-sequential IDs, gaps in data)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			if StzIsTrue(pxTable.HasColumn(tColName))
+				xCol = pxTable.Col(tColName)
+				nLen = Len(xCol)
+
+				# Check for gaps in numeric sequence
+				if nLen > 1
+					for i = 1 to nLen
+						if not IsNumber(xCol[i])
+							return false
+						end
+					end
+					# Check for non-sequential numbers
+					for i = 1 to nLen - 1
+						if xCol[i+1] - xCol[i] > 1
+							return true
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if the table has calculated rows or calculated columns.
+	#
+	#   _aToken_   an aggregated token
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        CheckCalculated
+	def CheckAggregated(pxToken, pxTable)
+		# Check if table contains aggregated data (calculated rows/cols)
+		return Len(pxTable.FindCalculatedRows()) > 0 or 
+		       Len(pxTable.FindCalculatedCols()) > 0
+	end
+	# TRUE if the table has more columns than rows, which suggests it is transposed.
+	#
+	#   _aToken_   a transposed token
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        CheckCols
+	def CheckTransposed(pxToken, pxTable)
+		# Check if table structure suggests it's transposed (more cols than rows)
+		return pxTable.NumberOfColumns() > pxTable.NumberOfRows()
+	end
+	# TRUE if the named column is a calculated column; with no name, TRUE if the table has any calculated column.
+	#
+	#   _aToken_   a calculated token, whose value may be the column name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        CheckAggregated, CheckHasCol
+	def CheckCalculated(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			if StzIsTrue(pxTable.HasColumn(tColName))
+				viCalcCols = pxTable.FindCalculatedCols()
+				nColPos = pxTable.FindCol(tColName)
+				return StzFindFirst(nColPos, viCalcCols) > 0
+			end
+		else
+			# Check if any calculated columns exist
+			return Len(pxTable.FindCalculatedCols()) > 0
+		end
+		return false
+	end
+	# TRUE if the table has a column of the name held in the token value.
+	#
+	#   _aToken_   a hascol token whose value is the column name
+	#   poTable    the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        CheckCol, CheckColName
+	def CheckHasCol(pxToken, poTable)
+
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			return poTable.HasColumn(tColName)
+		end
+		return 0
+	end
+	# TRUE if every value of a column has a type, the token value being column:type with number, string or list as the type.
+	#
+	#   _aToken_   a coltype token whose value reads name:type
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       any other type word, or a value without a colon, gives FALSE
+	#   see        CheckNumeric, Match
+	def CheckColType(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			# Format: colname:type (e.g., "salary:number")
+			tValue = pxToken["value"]
+			if StzFindFirst(":", tValue) > 0
+				xParts = @Split(tValue, ":")
+				if Len(xParts) = 2
+					tColName = Trim(xParts[1])
+					tType = StzLower(Trim(xParts[2]))
+					
+					if StzIsTrue(pxTable.HasColumn(tColName))
+						xCol = pxTable.Col(tColName)
+						nLen = Len(xCol)
+
+						switch tType
+						case "number"
+							for i = 1 to nLen
+								if not IsNumber(xCol[i])
+									return false
+								end
+							end
+							return true
+
+						case "string"
+							for i = 1 to nLen
+								if not IsString(xCol[i])
+									return false
+								end
+							end
+							return true
+							
+						case "list"
+							for i = 1 to nLen
+								if not IsList(xCol[i])
+									return false
+								end
+							end
+							return true
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if every text of the named column matches a regex pattern.
+	#
+	#   _aToken_   a colpattern token whose value reads name:pattern
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        CheckFormat
+	def CheckColPattern(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			# Format: colname:pattern (e.g., "email:@EMAIL")
+			tValue = pxToken["value"]
+			if StzFindFirst(":", tValue) > 0
+				xParts = @Split(tValue, ":")
+				if Len(xParts) = 2
+					tColName = Trim(xParts[1])
+					tPattern = Trim(xParts[2])
+					
+					if StzIsTrue(pxTable.HasColumn(tColName))
+						xCol = pxTable.Col(tColName)
+						nLen = Len(xCol)
+
+						# Check if all values match the pattern
+						for i = 1 to nLen
+							if IsString(xCol[i])
+								if not Q(xCol[i]).MatchesRegex(tPattern)
+									return false
+								end
+							end
+						end
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if the sum of the numbers of a column meets a constraint, the token value being column:value, column:>value or column:<value.
+	#
+	#   _aToken_   a sumcol token whose value reads name:constraint
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       non-number cells are skipped; a value that is not a constraint gives FALSE
+	#   see        CheckAvgCol, CheckMinCol, CheckMaxCol
+	def CheckSumCol(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			# Format: colname:value or colname:>value or colname:<value
+			tValue = pxToken["value"]
+			if StzFindFirst(":", tValue) > 0
+				xParts = @Split(tValue, ":")
+				if Len(xParts) = 2
+					tColName = Trim(xParts[1])
+					tConstraint = Trim(xParts[2])
+					
+					if StzIsTrue(pxTable.HasColumn(tColName))
+						xCol = pxTable.Col(tColName)
+						nSum = 0
+						nLen = Len(xCol)
+
+						for i = 1 to nLen
+							if IsNumber(xCol[i])
+								nSum += xCol[i]
+							end
+						end
+
+						if StzIsTrue(StartsWith(tConstraint, ">"))
+							return nSum > (StzNumberOf(this._Mid(tConstraint, 2, StzLen(tConstraint))))
+						elseif StzIsTrue(StartsWith(tConstraint, "<"))
+							return nSum < (StzNumberOf(this._Mid(tConstraint, 2, StzLen(tConstraint))))
+						elseif this.IsNumeric(tConstraint)
+							return nSum = (StzNumberOf(tConstraint))
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if the average of the numbers of a column meets a constraint, the token value being column:value, column:>value or column:<value.
+	#
+	#   _aToken_   an avgcol token whose value reads name:constraint
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a column with no number gives FALSE
+	#   see        CheckSumCol, CheckMinCol, CheckMaxCol
+	def CheckAvgCol(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tValue = pxToken["value"]
+			if StzFindFirst(":", tValue) > 0
+				xParts = @Split(tValue, ":")
+				if Len(xParts) = 2
+					tColName = Trim(xParts[1])
+					tConstraint = Trim(xParts[2])
+
+					if StzIsTrue(pxTable.HasColumn(tColName))
+						xCol = pxTable.Col(tColName)
+						nSum = 0
+						nCount = 0
+						nLen = Len(xCol)
+						for i = 1 to nLen
+							if IsNumber(xCol[i])
+								nSum += xCol[i]
+								nCount++
+							end
+						end
+
+						if nCount > 0
+							nAvg = nSum / nCount
+							
+							if StzIsTrue(StartsWith(tConstraint, ">"))
+								return nAvg > (StzNumberOf(this._Mid(tConstraint, 2, StzLen(tConstraint))))
+							elseif StzIsTrue(StartsWith(tConstraint, "<"))
+								return nAvg < (StzNumberOf(this._Mid(tConstraint, 2, StzLen(tConstraint))))
+							elseif this.IsNumeric(tConstraint)
+								return nAvg = (StzNumberOf(tConstraint))
+							end
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if the smallest number of a column meets a constraint, the token value being column:value, column:>value or column:<value.
+	#
+	#   _aToken_   a mincol token whose value reads name:constraint
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a column with no number gives FALSE
+	#   see        CheckMaxCol, CheckSumCol
+	def CheckMinCol(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			if StzFindFirst(":", pxToken["value"]) > 0
+				xParts = @Split(pxToken["value"], ":")
+				if Len(xParts) = 2
+					tColName = Trim(xParts[1])
+					tConstraint = Trim(xParts[2])
+
+					if StzIsTrue(pxTable.HasColumn(tColName))
+						xCol = pxTable.Col(tColName)
+						xMin = ""
+						nLen = Len(xCol)
+						for i = 1 to nLen
+							if IsNumber(xCol[i])
+								if IsString(xMin)
+									xMin = xCol[i]
+								elseif xCol[i] < xMin
+									xMin = xCol[i]
+								end
+							end
+						end
+
+						if not IsString(xMin)
+							if StzIsTrue(StartsWith(tConstraint, ">"))
+								return xMin > (StzNumberOf(this._Mid(tConstraint, 2, StzLen(tConstraint))))
+							elseif StzIsTrue(StartsWith(tConstraint, "<"))
+								return xMin < (StzNumberOf(this._Mid(tConstraint, 2, StzLen(tConstraint))))
+							elseif this.IsNumeric(tConstraint)
+								return xMin = (StzNumberOf(tConstraint))
+							end
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if the largest number of a column meets a constraint, the token value being column:value, column:>value or column:<value.
+	#
+	#   _aToken_   a maxcol token whose value reads name:constraint
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a column with no number gives FALSE
+	#   see        CheckMinCol, CheckSumCol
+	def CheckMaxCol(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tValue = pxToken["value"]
+			if StzFindFirst(":", tValue) > 0
+				xParts = @Split(tValue, ":")
+				if Len(xParts) = 2
+					tColName = Trim(xParts[1])
+					tConstraint = Trim(xParts[2])
+
+					if StzIsTrue(pxTable.HasColumn(tColName))
+						xCol = pxTable.Col(tColName)
+						xMax = ""
+						nLen = Len(xCol)
+						for i = 1 to nLen
+							if IsNumber(xCol[i])
+								if IsString(xMax)
+									xMax = xCol[i]
+								elseif xCol[i] > xMax
+									xMax = xCol[i]
+								end
+							end
+						end
+
+						if not IsString(xMax)
+							if StzIsTrue(StartsWith(tConstraint, ">"))
+								return xMax > (StzNumberOf(this._Mid(tConstraint, 2, StzLen(tConstraint))))
+							elseif StzIsTrue(StartsWith(tConstraint, "<"))
+								return xMax < (StzNumberOf(this._Mid(tConstraint, 2, StzLen(tConstraint))))
+							elseif this.IsNumeric(tConstraint)
+								return xMax = (StzNumberOf(tConstraint))
+							end
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if the named column holds an empty text or a 0, both counting as null.
+	#
+	#   _aToken_   a nulls token whose value is the column name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a real 0 is taken for a missing value
+	#   see        CheckCompleteness
+	def CheckNulls(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			if StzIsTrue(pxTable.HasColumn(tColName))
+				xCol = pxTable.Col(tColName)
+				nLen = Len(xCol)
+				for i = 1 to nLen
+					if (IsString(xCol[i]) and xCol[i] = "") or (IsNumber(xCol[i]) and xCol[i] = 0)
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if the share of cells of a column that are neither empty nor 0 reaches a percentage, the token value being column:percent.
+	#
+	#   _aToken_   a completeness token whose value reads name:percent
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   note       a real 0 counts as missing, so a column of 3 with one 0 is 66.7 percent complete
+	#   see        CheckNulls
+	def CheckCompleteness(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			# Format: colname:percentage (e.g., "email:90" means 90% complete)
+			tValue = pxToken["value"]
+			if StzFindFirst(":", tValue) > 0
+				xParts = @Split(tValue, ":")
+				if Len(xParts) = 2
+					tColName = Trim(xParts[1])
+					tPercent = Trim(xParts[2])
+
+					if StzIsTrue(pxTable.HasColumn(tColName)) and this.IsNumeric(tPercent)
+						xCol = pxTable.Col(tColName)
+						nNonEmpty = 0
+						nLenCol = Len(xCol)
+						for i = 1 to nLenCol
+							if not ((IsString(xCol[i]) and xCol[i] = "") or (IsNumber(xCol[i]) and xCol[i] = 0))
+								nNonEmpty++
+							end
+						end
+						nCompleteness = (nNonEmpty * 100.0) / nLenCol
+						return nCompleteness >= (StzNumberOf(tPercent))
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if every value of the named column is a number.
+	#
+	#   _aToken_   a numeric token whose value is the column name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        CheckAlphabetic, CheckColType
+	def CheckNumeric(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			if StzIsTrue(pxTable.HasColumn(tColName))
+				xCol = pxTable.Col(tColName)
+				nLen = Len(xCol)
+				for i = 1 to nLen
+					if not IsNumber(xCol[i])
+						return false
+					end
+				end
+				return true
+			end
+		end
+		return false
+	end
+	# TRUE if every value of the named column is a text made of letters only.
+	#
+	#   _aToken_   an alphabetic token whose value is the column name
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0); FALSE for a column holding a non-text
+	#   see        CheckNumeric
+	def CheckAlphabetic(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			tColName = pxToken["value"]
+			if StzIsTrue(pxTable.HasColumn(tColName))
+				xCol = pxTable.Col(tColName)
+				nLen = Len(xCol)
+				for i = 1 to nLen
+					if IsString(xCol[i])
+						if not Q(xCol[i]).IsAlphaString()
+							return false
+						end
+					else
+						return false
+					end
+				end
+				return true
+			end
+		end
+		return false
+	end
+	# TRUE if every text of the named column fits a regex format, the token value being column:format.
+	#
+	#   _aToken_   a format token whose value reads name:format
+	#   oTable     the stzTable to test
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        MatchesFormat, CheckColPattern
+	def CheckFormat(pxToken, pxTable)
+		if StzIsTrue(HasKey(pxToken, "value"))
+			# Format: colname:format (e.g., "date:YYYY-MM-DD")
+			tValue = pxToken["value"]
+			if StzFindFirst(":", tValue) > 0
+				xParts = @Split(tValue, ":")
+				if Len(xParts) = 2
+					tColName = Trim(xParts[1])
+					tFormat = Trim(xParts[2])
+
+					if StzIsTrue(pxTable.HasColumn(tColName))
+						xCol = pxTable.Col(tColName)
+						nLen = Len(xCol)
+						# Check if values match the format pattern
+						for i = 1 to nLen
+							if IsString(xCol[i])
+								# Simple format check - could be enhanced
+								if not this.MatchesFormat(xCol[i], tFormat)
+									return false
+								end
+							end
+						end
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if a text fits a regex format.
+	#
+	#   _cValue_    the text to test
+	#   _cFormat_   the regex pattern to match it against
+	#   returns     TRUE or FALSE (1 or 0)
+	#   see         CheckFormat
+	def MatchesFormat(pxValue, pxFormat)
+
+		oRegex = new stzRegex(pxFormat)
+		if StzIsTrue(oRegex.Match(pxValue))
+			return true
+		else
+			return false
+		end
+	end
+	  #----------------------#
+	 #  PART EXTRACTION     #
+	#----------------------#
+
+	# Records the column count, row count, column names and properties of a table as the matched parts of this object.
+	#
+	#   oTable     the stzTable to describe
+	#   returns    nothing; the matched parts change
+	#   note       the properties are empty or nonempty, with a word for calculated columns that is
+	#              misspelled hasclculated
+	#   see        MatchedParts, Match
+	def ExtractParts(pxTable)
+		@vMatchedParts = []
+
+		@vMatchedParts + ["cols", pxTable.NumberOfColumns()]
+		@vMatchedParts + ["rows", pxTable.NumberOfRows()]
+		@vMatchedParts + ["colnames", pxTable.Columns()]
+
+		vProps = []
+		if StzIsTrue(pxTable.IsEmpty())
+			vProps + "empty"
+		else
+			vProps + "nonempty"
+		end
+
+		if Len(pxTable.FindCalculatedCols()) > 0
+			vProps + "hasclculated"
+		end
+
+		@vMatchedParts + ["properties", vProps]
+	end
+	  #----------------------#
+	 #  QUERY METHODS       #
+	#----------------------#
+
+	# Returns what was recorded by the last successful match: the pairs cols, rows, colnames and properties.
+	#
+	#   returns    a list of [ name, value ] pairs; [ ] before any success, and after a match that failed
+	#   see        ExtractParts, Explain
+	def MatchedParts
+		return @vMatchedParts
+	end
+	# Returns how many parts the matched parts hold: 4 after ExtractParts, 0 before.
+	#
+	#   returns    a number
+	#   see        MatchedParts
+	def NumberOfMatchedParts
+		return Len(@vMatchedParts)
+	end
+		# Returns how many parts were recorded by the last successful match.
+		#
+		#   returns    a number; 4 after a success, 0 before one
+		#   see        NumberOfMatchedParts
+		def CountMatchedParts
+			return Len(@vMatchedParts)
+		end
+		# Returns how many parts were recorded by the last successful match.
+		#
+		#   returns    a number; 4 after a success, 0 before one
+		#   see        NumberOfMatchedParts
+		def HowManyMatchedParts
+			return Len(@vMatchedParts)
+		end
+	# Returns the parsed tokens of the pattern.
+	#
+	#   returns    a list of tokens, each a list of [ key, value ] pairs
+	#   see        Pattern, ParsePattern
+	def Tokens
+		return @xTokens
+	end
+	# Returns how many tokens the pattern was parsed into.
+	#
+	#   returns    a number; terms joined by -> give one token each, while terms joined by & or a vertical bar are ONE token
+	#   see        Tokens
+	def NumberOfTokens
+		return Len(@xTokens)
+	end
+		# Returns how many tokens the pattern was parsed into.
+		#
+		#   returns    a number
+		#   see        NumberOfTokens
+		def CountTokens
+			return Len(@xTokens)
+		end
+		# Returns how many tokens the pattern was parsed into.
+		#
+		#   returns    a number
+		#   see        NumberOfTokens
+		def HowManyTokens
+			return Len(@xTokens)
+		end
+	# Returns the pattern text with its braces.
+	#
+	#   returns    text
+	#   see        Tokens, NormalizePattern
+	def Pattern
+		return @tPattern
+	end
+	# Returns the pattern, its token count, its tokens and the matched parts as [ name, value ] pairs.
+	#
+	#   returns    a list of [ name, value ] pairs
+	#   see        Tokens, MatchedParts
+	def Explain
+		return [
+			["pattern", @tPattern],
+			["tokencount", Len(@xTokens)],
+			["tokens", @xTokens],
+			["matchedparts", @vMatchedParts]
+		]
+	end
+	  #---------------------------#
+	 #  ADVANCED QUERY METHODS   #
+	#---------------------------#
+	
+	# Returns the tables of a list that match the pattern, in their order.
+	#
+	#   paTables   a list of stzTable objects, or [ "in", list ]
+	#   returns    a list of tables; [ ] when none match
+	#   see        CountMatchingTables, Match
+	def MatchingTables(pxTables)
+		if StzIsTrue(CheckParams()) and IsList(pxTables) and IsInNamedParamList(pxTables)
+			pxTables = pxTables[2]
+		end
+
+		vMatching = []
+		nLen = Len(pxTables)
+		for i = 1 to nLen
+			if StzIsTrue(this.Match(pxTables[i]))
+				vMatching + pxTables[i]
+			end
+		end
+		return vMatching
+	end
+		def MatchingTablesIn(pxTables)
+			return this.MatchingTables(pxTables)
+		end
+	# Returns how many tables of a list match the pattern.
+	#
+	#   paTables   a list of stzTable objects, or [ "in", list ]
+	#   returns    a number
+	#   see        MatchingTables, Match
+	def CountMatchingTables(pxTables)
+		if StzIsTrue(CheckParams()) and IsList(pxTables) and IsInNamedParamList(pxTables)
+			pxTables = pxTables[2]
+		end
+
+		nCount = 0
+		nLen = Len(pxTables)
+		for i = 1 to nLen
+			if StzIsTrue(this.Match(pxTables[i]))
+				nCount++
+			end
+		end
+		return nCount
+	end
+		def CountMatchingTablesIn(pxTables)
+			return this.CountMatchingTables(pxTables)
+		end
+	  #----------------------#
+	 #  DEBUG METHODS       #
+	#----------------------#
+
+	# Turns debug printing on; it does not parse the pattern again, so only later calls print.
+	#
+	#   returns    nothing; the object changes
+	#   see        DisableDebug, SetDebug
+	def EnableDebug
+		@bDebugMode = true
+	end
+	# Turns debug printing off.
+	#
+	#   returns    nothing; the object changes
+	#   see        EnableDebug, SetDebug
+	def DisableDebug
+		@bDebugMode = false
+	end
+	# Turns debug printing on or off.
+	#
+	#   bFlag      1 to print the steps of parsing and checking, 0 for none
+	#   returns    nothing; the object changes
+	#   see        EnableDebug, DisableDebug
+	def SetDebug(bFlag)
+		@bDebugMode = bFlag
+	end
+	  #----------------------#
+	 #  HELPER METHODS      #
+	#----------------------#
+
+	# TRUE if the text reads as a number: an optional minus sign, digits, and at most one dot.
+	#
+	#   cStr       the text to test
+	#   returns    TRUE or FALSE (1 or 0); FALSE for empty text, for 1-2 and for 1.2.3
+	#   see        ParseSingleToken
+	def IsNumeric(pxStr)
+		if StzIsNullValue(pxStr)
+			return false
+		end
+
+		nLen = Len(pxStr)
+		nDigits = 0
+		nDots = 0
+		for i = 1 to nLen
+			tChar = this._Mid(pxStr, i, i)
+			if StzIsTrue(IsDigit(tChar))
+				nDigits++
+			elseif tChar = "-" and i = 1
+				# a leading minus sign
+			elseif tChar = "."
+				nDots++
+			else
+				return false
+			end
+		end
+
+		return (nDigits > 0 and nDots <= 1)
+	end
+	  #-----------------------#
+	 #  PATTERN COMBINATION  #
+	#-----------------------#
+
+	# Returns a new tablex whose pattern joins this pattern and the other one with &.
+	#
+	#   oOtherTablex   the tablex to combine with
+	#   returns        a stzTablex; neither original changes; {cols(3)} and {rows(3)} give {cols(3) & rows(3)}
+	#   note           raises an error when the argument is not a stzTablex
+	#   see            Or_, Not_
+	def And_(pxOtherTablex)
+		if not IsStzTablex(pxOtherTablex)
+			StzRaise("Incorrect param! oOtherTablex must be a stzTablex object.")
+		end
+
+		tCombined = "{" + 
+		            this._Mid(@tPattern, 2, StzLen(@tPattern) - 1) + 
+		            " & " + 
+		            this._Mid(pxOtherTablex.Pattern(), 2, StzLen(pxOtherTablex.Pattern()) - 1) +
+		            "}"
+		
+		return new stzTablex(tCombined)
+	end
+	# Returns a new tablex whose pattern joins this pattern and the other one with a vertical bar.
+	#
+	#   oOtherTablex   the tablex to combine with
+	#   returns        a stzTablex; neither original changes; {cols(3)} and {rows(9)} give {cols(3) | rows(9)}
+	#   note           raises an error when the argument is not a stzTablex
+	#   see            And_, Not_
+	def Or_(pxOtherTablex)
+		if not IsStzTablex(pxOtherTablex)
+			StzRaise("Incorrect param! oOtherTablex must be a stzTablex object.")
+		end
+
+		tCombined = "{" + 
+		            this._Mid(@tPattern, 2, StzLen(@tPattern) - 1) + 
+		            " | " + 
+		            this._Mid(pxOtherTablex.Pattern(), 2, StzLen(pxOtherTablex.Pattern()) - 1) +
+		            "}"
+		
+		return new stzTablex(tCombined)
+	end
+	# Returns a new tablex whose pattern has @! in front of the inner text.
+	#
+	#   returns    a stzTablex; {cols(3)} gives {@!cols(3)}
+	#   note       the @! prefix is read as part of the first term only: for a pattern of two terms joined by & it negates the first term, not the whole
+	#   see        And_, Or_
+	def Not_
+		tInner = this._Mid(@tPattern, 2, StzLen(@tPattern) - 1)
+		tNegated = "{@!" + tInner + "}"
+		return new stzTablex(tNegated)
+	end
+	  #-----------------#
+	 #  CACHE UTILITY  #
+	#-----------------#
+
+	# Returns a text identifying a table by its column count, row count, column names and a checksum of its content; the cache uses it.
+	#
+	#   poTable    the stzTable to sign
+	#   returns    text such as 4:3:[ "name", "age" ]:9240
+	#   see        Match, ClearCache
+	def TableSignature(poTable)
+		# Use content checksum for efficiency
+		tContent = @@(poTable.Content())
+		nChecksum = 0
+		nLen = Len(tContent)
+
+		for i = 1 to nLen
+			nChecksum += Ascii(tContent[i])
+		end
+
+		tResult = String(poTable.NumberOfColumns()) + ":" + 
+		       String(poTable.NumberOfRows()) + ":" + 
+		       @@(poTable.ColNames()) + ":" +
+		       String(nChecksum)
+
+		return tResult
+	end
+	# Empties the cache of match results kept by this object.
+	#
+	#   returns    nothing; the cache is emptied
+	#   see        SetCacheSize, Match
+	def ClearCache
+		@vMatchCache = []
+	end
+	# Sets how many match results the cache keeps before it drops the oldest; a non-number raises an error.
+	#
+	#   nSize      the number of results to keep, 100 by default
+	#   returns    nothing; the object changes
+	#   see        ClearCache, Match
+	def SetCacheSize(pxSize)
+		if StzIsTrue(CheckParams())
+			if not IsNumber(pxSize)
+				StzRaise("Incorrect param type! nSize must be a number.")
+			end
+		end
+
+		@nMaxCacheSize = pxSize
+	end
+end

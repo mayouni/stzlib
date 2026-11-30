@@ -53,61 +53,61 @@
 # engine expects (stz_regex_match_typed, MT_ENTIRE..MT_NONE = 0..3). Adding
 # a type means adding it engine-side too, at the same index.
 
-$_$aMATCH_TYPES = [
-	:MatchEntireContent,			# -> 0
-	:MatchEntireContentIfNotGoPartial,	# -> 1
-	:MatchFirstOccurrenceIfNotGoPartial,	# -> 2
-	:ReturnFalseForAnyMatch			# -> 3
+$vtMATCH_TYPES = [
+	:matchentirecontent,			# -> 0
+	:matchentirecontentifnotgopartial,	# -> 1
+	:matchfirstoccurrenceifnotgopartial,	# -> 2
+	:returnfalseforanymatch			# -> 3
 ]
 
-$_$aMATCH_OPTIONS = [
-	:CaseInsensitive,	# flag 1
-	:DotMatchesAll,		# flag 2
-	:MultiLine,		# flag 4
-	:ExtendedSyntax,	# flag 8
-	:NonGreedy,		# flag 16
-	:DontCapture,		# flag 32 (ignored by Engine)
-	:UseUnicode,		# flag 64 (ignored by Engine -- always on via PCRE2_UTF|PCRE2_UCP)
-	:DisableOptimizations,	# flag 128 (ignored by Engine)
-	:RecursiveMatch,	# flag 256 (ignored by Engine)
+$vtMATCH_OPTIONS = [
+	:caseinsensitive,	# flag 1
+	:dotmatchesall,		# flag 2
+	:multiline,		# flag 4
+	:extendedsyntax,	# flag 8
+	:nongreedy,		# flag 16
+	:dontcapture,		# flag 32 (ignored by Engine)
+	:useunicode,		# flag 64 (ignored by Engine -- always on via PCRE2_UTF|PCRE2_UCP)
+	:disableoptimizations,	# flag 128 (ignored by Engine)
+	:recursivematch,	# flag 256 (ignored by Engine)
 ]
 
   #=============#
  #  FUNCTIONS  #
 #=============#
 
-func StzRegexQ(pcPattern)
-	return new stzRegex(pcPattern)
-
-	func rx(pcPattern)
-		return StzRegexQ(pcPattern)
-
-func StzMatchTypes()
-	return $_$aMATCH_TYPES
-
-	func MatchTypes()
+func StzRegexQ(pxPattern)
+	return new stzRegex(pxPattern)
+end
+	func rx(pxPattern)
+		return StzRegexQ(pxPattern)
+	end
+func StzMatchTypes
+	return $vtMATCH_TYPES
+end
+	func MatchTypes
 		return StzMatchTypes()
-
-	func @MatchTypes()
+	end
+	func @MatchTypes
 		return StzMatchTypes()
-
-func StzMatchOptions()
-	return $_$aMATCH_OPTIONS
-
-	func MatchOptions()
+	end
+func StzMatchOptions
+	return $vtMATCH_OPTIONS
+end
+	func MatchOptions
 		return StzMatchOptions()
-
-	func @MatchOptions()
+	end
+	func @MatchOptions
 		return StzMatchOptions()
-
-func StzAllMatches(cInput, cPattern)
-	_oRegex_ = new stzRegex(cPattern)
-	_oRegex_.Match(cInput)
-	return _oRegex_.AllMatches()
-
-	func AllMatches(cInput, cPattern)
-		return StzAllMatches(cInput, cPattern)
-
+	end
+func StzAllMatches(pxInput, pxPattern)
+	oRegex = new stzRegex(pxPattern)
+	oRegex.Match(pxInput)
+	return oRegex.AllMatches()
+end
+	func AllMatches(pxInput, pxPattern)
+		return StzAllMatches(pxInput, pxPattern)
+	end
 # Escapes the regex metacharacters in pcStr, so the result is a pattern that
 # matches pcStr and nothing else. Engine-backed, one pass, no per-char list.
 #
@@ -117,35 +117,35 @@ func StzAllMatches(cInput, cPattern)
 # What every "starts with / ends with / contains this TEXT" builder needs, so
 # that a dot means a dot rather than any character.
 
-func StzRegexEscape(pcStr)
-	if NOT isString(pcStr)
+func StzRegexEscape(pxStr)
+	if not IsString(pxStr)
 		StzRaise("Incorrect param type! pcStr must be a string.")
-	ok
+	end
 
-	return StzEngineRegexEscape(pcStr)
-
-	func StzEscapeForRegex(pcStr)
-		return StzRegexEscape(pcStr)
-
-func StzRegexMatch(cInput, cPattern)
-	_pH_ = StzEngineRegexNew(cPattern, 0)
-	if _pH_ = ""
-		return 0
-	ok
-	_nResult_ = StzEngineRegexMatch(_pH_, cInput, 1)
-	StzEngineRegexFree(_pH_)
-	return _nResult_ = 1
-
-func StzRegexReplace(cInput, cPattern, cReplacement)
-	_pH_ = StzEngineRegexNew(cPattern, 0)
-	if _pH_ = ""
-		return cInput
-	ok
-	StzEngineRegexMatch(_pH_, cInput, 1)
-	_cResult_ = StzEngineRegexReplace(_pH_, cInput, cReplacement)
-	StzEngineRegexFree(_pH_)
-	return _cResult_
-
+	return StzEngineRegexEscape(pxStr)
+end
+	func StzEscapeForRegex(pxStr)
+		return StzRegexEscape(pxStr)
+	end
+func StzRegexMatch(pxInput, pxPattern)
+	xH = StzEngineRegexNew(pxPattern, 0)
+	if StzIsNullValue(xH)
+		return false
+	end
+	nResult = StzEngineRegexMatch(xH, pxInput, 1)
+	StzEngineRegexFree(xH)
+	return nResult = 1
+end
+func StzRegexReplace(pxInput, pxPattern, pxReplacement)
+	xH = StzEngineRegexNew(pxPattern, 0)
+	if StzIsNullValue(xH)
+		return pxInput
+	end
+	StzEngineRegexMatch(xH, pxInput, 1)
+	tResult = StzEngineRegexReplace(xH, pxInput, pxReplacement)
+	StzEngineRegexFree(xH)
+	return tResult
+end
   #==================#
  #  STZREGEX CLASS  #
 #==================#
@@ -170,17 +170,17 @@ func StzRegexReplace(cInput, cPattern, cReplacement)
 #   see        stzMatrex, stzTablex, stzString
 class stzRegex from stzObject
 
-	@pRegexHandle = ""
-	@cMatchType = ""
-	@cPattern = ""
+	@nRegexHandle = 0
+	@tMatchType = ""
+	@tPattern = ""
 	@tStr = ""
 
 	@nFlags = 0
 	@nCompiledFlags = -1
-	@acMatchOptions = []
+	@vtMatchOptions = []
 
-	@bRecursiveMatch = 0
-	@bLastMatchResult = 0
+	@bRecursiveMatch = false
+	@bLastMatchResult = false
 
 	# 0 = no match, 1 = complete match, 2 = partial match.
 	@nLastMatchKind = 0
@@ -195,19 +195,19 @@ class stzRegex from stzObject
 	#   note       an invalid pattern builds anyway: IsValid answers FALSE and every match call
 	#              answers FALSE
 	#   see        SetPattern, IsValid
-	def init(pcPattern)
-		if CheckParams()
-			if NOT isString(pcPattern)
+	def init(pxPattern)
+		if StzIsTrue(CheckParams())
+			if not IsString(pxPattern)
 				StzRaise("Incorrect param type! pcPattern must be a string.")
-			ok
-		ok
+			end
+		end
 
-		if @trim(pcPattern) = ""
+		if @trim(pxPattern) = ""
 			StzRaise("Can't create the regex object! You must provide a non-empty pattern string.")
-		ok
+		end
 
-		This.SetPattern(pcPattern)
-
+		this.SetPattern(pxPattern)
+	end
 	# Replaces the pattern and compiles it again; the match type goes back to the entire-content default.
 	#
 	#   returns    nothing; the object changes
@@ -216,12 +216,12 @@ class stzRegex from stzObject
 	#   warning    a pattern that fails to compile is accepted silently (IsValid answers FALSE);
 	#              the stored text and match kind of the last match are kept
 	#   see        Pattern, IsValid, init
-	def SetPattern(pcPattern)
-		if CheckParams()
-			if NOT isString(pcPattern)
+	def SetPattern(pxPattern)
+		if StzIsTrue(CheckParams())
+			if not IsString(pxPattern)
 				StzRaise("Incorrect param type! pcPattern must be a string.")
-			ok
-		ok
+			end
+		end
 
 		# 2026-11-13: init has always refused an empty pattern and this accepted
 		# one, so the object REFUSED AT BIRTH A STATE IT ALLOWED ONE LINE LATER:
@@ -240,24 +240,24 @@ class stzRegex from stzObject
 		# No library path can reach this: the only callers are init, guarded
 		# above, and the two word verbs, which restore a pattern that was legal
 		# when they took it.
-		if @trim(pcPattern) = ""
+		if @trim(pxPattern) = ""
 			StzRaise("Can't set the pattern! You must provide a non-empty pattern string.")
-		ok
+		end
 
-		if @pRegexHandle != ""
-			StzEngineRegexFree(@pRegexHandle)
-		ok
+		if @nRegexHandle != 0
+			StzEngineRegexFree(@nRegexHandle)
+		end
 
-		@cPattern = pcPattern
-		@cMatchType = :MatchEntireContent
+		@tPattern = pxPattern
+		@tMatchType = :matchentirecontent
 
-		if ring_substr1(pcPattern, char(10)) > 0
+		if ring_substr1(pxPattern, Char(10)) > 0
 			@nFlags = @nFlags | 4
-		ok
+		end
 
-		@pRegexHandle = StzEngineRegexNew(pcPattern, @nFlags)
+		@nRegexHandle = StzEngineRegexNew(pxPattern, @nFlags)
 		@nCompiledFlags = @nFlags
-
+	end
 	  #-------------------#
 	 #  GENERAL METHODS  #
 	#-------------------#
@@ -266,92 +266,92 @@ class stzRegex from stzObject
 	#
 	#   returns    text
 	#   see        Pattern, Match, MatchFirst
-	def String()
+	def String
 		return @tStr
-
+	end
 	# Returns the pattern text this object was built with or last given, as written.
 	#
 	#   returns    text
 	#   see        SetPattern, String
-	def Pattern()
-		return @cPattern
-
-		def Content()
-			return This.Pattern()
-
+	def Pattern
+		return @tPattern
+	end
+		def Content
+			return this.Pattern()
+		end
 	# Returns a new regex object with the same pattern; the last text, match type and options are not carried over.
 	#
 	#   returns    a stzRegex
 	#   see        Pattern
-	def Copy()
-		return new stzRegex(This.Pattern())
-
+	def Copy
+		return new stzRegex(this.Pattern())
+	end
 	# Returns the match type used by the last match call, as lowercase text; "matchentirecontent" before any call.
 	#
 	#   returns    text such as "matchfirstoccurrenceifnotgopartial"
 	#   see        MatchOptions, MatchTypeXT, MatchXT
-	def MatchType()
-		return @cMatchType
-
+	def MatchType
+		return @tMatchType
+	end
 	# Returns the options used by the last match call, as a list of lowercase texts; [ ] when there were none.
 	#
 	#   returns    a list of text
 	#   see        MatchType, MatchXT
-	def MatchOptions()
-		return @acMatchOptions
+	def MatchOptions
+		return @vtMatchOptions
+	end
+	def MatchTypeXT
+		vtResult = [ this.MatchType() ]
+		vtOptions = this.MatchOptions()
+		nLen = Len(vtOptions)
 
-	def MatchTypeXT()
-		_acResult_ = [ This.MatchType() ]
-		_acOptions_ = This.MatchOptions()
-		_nLen_ = len(_acOptions_)
+		for @i = 1 to nLen
+			vtResult + vtOptions[@i]
+		end
 
-		for @i = 1 to _nLen_
-			_acResult_ + _acOptions_[@i]
-		next
-
-		return _acResult_
-
-		def MatchTypeAndOptions()
-			return This.MatchType()
-
+		return vtResult
+	end
+		def MatchTypeAndOptions
+			return this.MatchType()
+		end
 	  #-------------------------#
 	 #  CORE MATCH SERVICE     #
 	#-------------------------#
 
-	def MatchXT(pcStr, pnStartPosition, pcMatchType, pacOptions)
+	def MatchXT(pxStr, pxStartPosition, pxMatchType, pxOptions)
 
-		if CheckParams()
+		if StzIsTrue(CheckParams())
 
-			if NOT isString(pcStr)
+			if not IsString(pxStr)
 				StzRaise("Incorrect param type! pcStr must be a string.")
-			ok
+			end
 
-			if NOT isNumber(pnStartPosition)
+			if not IsNumber(pxStartPosition)
 				StzRaise("Incorrect param type! pnStartPosition must be a number.")
-			ok
+			end
 
-			if NOT isString(pcMatchType)
+			if not IsString(pxMatchType)
 				StzRaise("Incorrect param type! pcMatchType must be a string.")
-			ok
+			end
 
 			# An empty options list means "no options" and is valid. (Guard
 			# against non-lists and non-string items only -- note an empty list
 			# is NOT a list-of-strings, so it must be allowed explicitly.)
-			if NOT ( isList(pacOptions) and (len(pacOptions) = 0 or IsListOfStrings(pacOptions)) )
+			if not ( IsList(pxOptions) and (Len(pxOptions) = 0 or StzIsTrue(IsListOfStrings(pxOptions))) )
 				StzRaise("Incorrect param type! pacOptions must be a list of strings.")
-			ok
+			end
 
-		ok
+		end
 
 		# The POSITION in @MatchTypes() is the type code the engine expects
 		# -- see the ORDER IS LOAD-BEARING note on _$aMATCH_TYPES.
-		_nTypeIdx_ = StzFindFirst(pcMatchType, @MatchTypes())
+		nTypeIdx = StzFindFirst(pxMatchType, @MatchTypes())
 
-		if _nTypeIdx_ = 0
+		if nTypeIdx = 0
 			StzRaise("Unsupported match type! Should be one of these " + @@(@MatchTypes()) + "!")
-		ok
+		end
 
-		_nType_ = _nTypeIdx_ - 1
+		nType = nTypeIdx - 1
 
 		# Check the options with a direct scan.
 		#
@@ -362,70 +362,70 @@ class stzRegex from stzObject
 		# Ring-side validation. The engine compiled AND matched the same 300
 		# in ~0s, recompiling every time included.
 
-		_nMoLen_ = len(pacOptions)
+		nMoLen = Len(pxOptions)
 
-		if _nMoLen_ > 0
-			_acMoKnown_ = @MatchOptions()
+		if nMoLen > 0
+			vtMoKnown = @MatchOptions()
 
-			for _iMo_ = 1 to _nMoLen_
-				if StzFindFirst(pacOptions[_iMo_], _acMoKnown_) = 0
-					StzRaise("Unsupported match options! Should be one or more of these " + @@(_acMoKnown_) + "!")
-				ok
-			next
-		ok
+			for iMo = 1 to nMoLen
+				if StzFindFirst(pxOptions[iMo], vtMoKnown) = 0
+					StzRaise("Unsupported match options! Should be one or more of these " + @@(vtMoKnown) + "!")
+				end
+			end
+		end
 
 		@nFlags = 0
-		_nLen_ = len(pacOptions)
+		nLen = Len(pxOptions)
 
-		for i = 1 to _nLen_
-			switch pacOptions[i]
+		for i = 1 to nLen
+			switch pxOptions[i]
 
-			case :CaseInsensitive
+			case :caseinsensitive
 				@nFlags = @nFlags | 1
 
-			case :DotMatchesAll
+			case :dotmatchesall
 				@nFlags = @nFlags | 2
 
-			case :MultiLine
+			case :multiline
 				@nFlags = @nFlags | 4
 
-			case :ExtendedSyntax
+			case :extendedsyntax
 				@nFlags = @nFlags | 8
 
-			case :NonGreedy
+			case :nongreedy
 				@nFlags = @nFlags | 16
 
-			case :RecursiveMatch
-				@bRecursiveMatch = 1
-			off
+			case :recursivematch
+				@bRecursiveMatch = true
+			end
 
-		next
+		end
 
 		# Recompile ONLY when the flags actually changed. The compiled code
 		# depends on the pattern and the flags, and the pattern is fixed for
 		# the life of the object (SetPattern rebuilds it). This used to free
 		# and rebuild the pattern on EVERY call.
-		if @pRegexHandle = "" or @nFlags != @nCompiledFlags
-			if @pRegexHandle != ""
-				StzEngineRegexFree(@pRegexHandle)
-			ok
+		if @nRegexHandle = 0 or @nFlags != @nCompiledFlags
+			if @nRegexHandle != 0
+				StzEngineRegexFree(@nRegexHandle)
+			end
 
-			@pRegexHandle = StzEngineRegexNew(@cPattern, @nFlags)
+			@nRegexHandle = StzEngineRegexNew(@tPattern, @nFlags)
 			@nCompiledFlags = @nFlags
-		ok
+		end
 
-		@acMatchOptions = pacOptions
-		@tStr = pcStr
-		@cMatchType = pcMatchType
+		@vtMatchOptions = pxOptions
+		@tStr = pxStr
+		@tMatchType = pxMatchType
 
 		# The position goes over 1-based and is converted ONCE, in the
 		# bridge. The old path subtracted 1 here AND again in the bridge, so
 		# every position landed one character to the left; Matches() then
 		# over-advanced by one and the two errors cancelled. Both are gone.
-		_nStart_ = pnStartPosition
-		if _nStart_ < 1
-			_nStart_ = 1
-		ok
+		nStart = pxStartPosition
+		if nStart < 1
+			nStart = 1
+		end
 
 		# The match TYPE is now honoured rather than merely validated:
 		# anchoring and partial-matching are decided engine-side, per call,
@@ -433,21 +433,21 @@ class stzRegex from stzObject
 		# all match-time options in PCRE2).
 		#
 		# Returns 0 = no match, 1 = complete match, 2 = partial match.
-		@nLastMatchKind = StzEngineRegexMatchTyped(@pRegexHandle, pcStr, _nStart_, _nType_)
+		@nLastMatchKind = StzEngineRegexMatchTyped(@nRegexHandle, pxStr, nStart, nType)
 
 		if @nLastMatchKind = 1
-			@bLastMatchResult = 1
+			@bLastMatchResult = true
 		else
-			@bLastMatchResult = 0
-		ok
+			@bLastMatchResult = false
+		end
 
 		return @nLastMatchKind
-
+	end
 		#< @FunctionMisspelledForm
 
-		def MacthXT(pcStr, pnStartPosition, pcMatchType, pacOptions)
-			return This.MatchXT(pcStr, pnStartPosition, pcMatchType, pacOptions)
-
+		def MacthXT(pxStr, pxStartPosition, pxMatchType, pxOptions)
+			return this.MatchXT(pxStr, pxStartPosition, pxMatchType, pxOptions)
+		end
 		#>
 
 	  #--------------------#
@@ -458,58 +458,58 @@ class stzRegex from stzObject
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        LastMatchKind, HasPartialMatch
-	def HasMatch()
-		if @pRegexHandle = ""
+	def HasMatch
+		if @nRegexHandle = 0
 			return 0
-		ok
+		end
 
-		return StzEngineRegexHasMatch(@pRegexHandle)
-
+		return StzEngineRegexHasMatch(@nRegexHandle)
+	end
 	# Reads the recorded outcome of the LAST match, exactly as HasMatch()
 	# does. It used to re-run a fresh unanchored partial probe instead, so
 	# the two siblings could describe different matches.
-	def HasPartialMatch()
+	def HasPartialMatch
 		return @nLastMatchKind = 2
-
+	end
 	# Returns the kind of the last match call as a number: 0 for none, 1 for a complete match, 2 for a partial one.
 	#
 	#   returns    0, 1 or 2
 	#   note       stays at its last value when SetPattern is called afterwards
 	#   see        HasMatch, HasPartialMatch
 	#@ aka  The kind of the last match: 0 none, 1 complete, 2 partial.
-	def LastMatchKind()
+	def LastMatchKind
 		return @nLastMatchKind
-
+	end
 	# Searches the text for the pattern, with ^ and $ binding at each line and . crossing line breaks; TRUE if it occurs.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       it runs the same search as the segment forms; a partial match counts as FALSE
 	#   see        MatchFirstLineIn, MatchSegmentsIn, MatchFirst
 	#@ aka  -- Softanza scope-based pattern matching methods
-	def MatchLinesIn(pcStr)
-		_nKind_ = This.MatchXT(pcStr, 1, :MatchFirstOccurrenceIfNotGoPartial, [ :MultiLine, :DotMatchesAll ])
-		return _nKind_ = 1
-
-		def MatchLine(pcStr)
-			return This.MatchLinesIn(pcStr)
-
+	def MatchLinesIn(pxStr)
+		nKind = this.MatchXT(pxStr, 1, :matchfirstoccurrenceifnotgopartial, [ :multiline, :dotmatchesall ])
+		return nKind = 1
+	end
+		def MatchLine(pxStr)
+			return this.MatchLinesIn(pxStr)
+		end
 	# Searches the text for the pattern, with ^ and $ binding at each line and . stopping at line breaks; TRUE if it occurs.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        MatchLinesIn, MatchFirst
-	def MatchFirstLineIn(pcStr)
-		_nKind_ = This.MatchXT(pcStr, 1, :MatchFirstOccurrenceIfNotGoPartial, [ :MultiLine ])
-		return _nKind_ = 1
-
-		def MatchFirstLine(pcStr)
-			return This.MatchFirstLineIn(pcStr)
-
+	def MatchFirstLineIn(pxStr)
+		nKind = this.MatchXT(pxStr, 1, :matchfirstoccurrenceifnotgopartial, [ :multiline ])
+		return nKind = 1
+	end
+		def MatchFirstLine(pxStr)
+			return this.MatchFirstLineIn(pxStr)
+		end
 	# Searches the text for the pattern as a whole word, by wrapping the pattern in word boundaries; TRUE if it occurs.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       the pattern is unchanged when the call returns
 	#   see        MatchFirstWordIn, MatchFirst
-	def MatchWordsIn(pcStr)
+	def MatchWordsIn(pxStr)
 		# 2026-11-12: this used to SetPattern the word-bounded form and LEAVE IT
 		# THERE, so the object came back changed and a second call anchored the
 		# anchors. Measured on haro.exe, calling it three times on "pre":
@@ -523,45 +523,45 @@ class stzRegex from stzObject
 		# A frame named at the call site must not outlive the call -- the same
 		# principle that rules out ambient state everywhere else in the paradigm.
 		# The original is restored before returning.
-		cOriginalPattern = This.Pattern()
-		This.SetPattern("\b" + cOriginalPattern + "\b")
-		nKind = This.MatchXT(pcStr, 1, :MatchFirstOccurrenceIfNotGoPartial, [])
-		This.SetPattern(cOriginalPattern)
+		tOriginalPattern = this.Pattern()
+		this.SetPattern("\b" + tOriginalPattern + "\b")
+		nKind = this.MatchXT(pxStr, 1, :matchfirstoccurrenceifnotgopartial, [])
+		this.SetPattern(tOriginalPattern)
 		return nKind = 1
-
-		def MatchWord(pcStr)
-			return This.MatchWordsIn(pcStr)
-
+	end
+		def MatchWord(pxStr)
+			return this.MatchWordsIn(pxStr)
+		end
 	# Searches the text for the pattern as a whole word, by wrapping the pattern in word boundaries; TRUE if it occurs.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       the pattern is unchanged when the call returns
 	#   see        MatchWordsIn, MatchFirst
-	def MatchFirstWordIn(pcStr)
+	def MatchFirstWordIn(pxStr)
 		# Same repair as MatchWordsIn, 2026-11-12. This verb carried the identical
 		# mutation, so two calls to EITHER of them compound, and one call to each
 		# compounds too. The brief that reported it had it right: this class of
 		# defect rarely occurs alone.
-		cOriginalPattern = This.Pattern()
-		This.SetPattern("\b" + cOriginalPattern + "\b")
-		nKind = This.MatchXT(pcStr, 1, :MatchFirstOccurrenceIfNotGoPartial, [])
-		This.SetPattern(cOriginalPattern)
+		tOriginalPattern = this.Pattern()
+		this.SetPattern("\b" + tOriginalPattern + "\b")
+		nKind = this.MatchXT(pxStr, 1, :matchfirstoccurrenceifnotgopartial, [])
+		this.SetPattern(tOriginalPattern)
 		return nKind = 1
-
-		def MatchFirstWord(pcStr)
-			return This.MatchFirstWordIn(pcStr)
-
+	end
+		def MatchFirstWord(pxStr)
+			return this.MatchFirstWordIn(pxStr)
+		end
 	# Searches the text for the pattern, with . crossing line breaks and ^ and $ binding at each line; TRUE if it occurs.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        MatchFirstSegmentIn, MatchLinesIn, MatchFirst
-	def MatchSegmentsIn(pcStr)
-		_nKind_ = This.MatchXT(pcStr, 1, :MatchFirstOccurrenceIfNotGoPartial, [ :DotMatchesAll, :MultiLine ])
-		return _nKind_ = 1
-
-		def MatchSegment(pcStr)
-			return This.MatchSegmentsIn(pcStr)
-
+	def MatchSegmentsIn(pxStr)
+		nKind = this.MatchXT(pxStr, 1, :matchfirstoccurrenceifnotgopartial, [ :dotmatchesall, :multiline ])
+		return nKind = 1
+	end
+		def MatchSegment(pxStr)
+			return this.MatchSegmentsIn(pxStr)
+		end
 	# Searches the text for the pattern within ONE segment, stopping at the first close rather than running to the last; TRUE if it occurs.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
@@ -571,7 +571,7 @@ class stzRegex from stzObject
 	#   note       MatchOneSegmentIn and MatchOneSegment are the same call, and are the names
 	#              SCOPE_ORIENTED_PROGRAMMING.md and the regex deepdive give this act
 	#   see        MatchSegmentsIn, MatchLinesIn, MatchFirst
-	def MatchFirstSegmentIn(pcStr)
+	def MatchFirstSegmentIn(pxStr)
 		# 2026-11-12: this was BYTE-IDENTICAL to MatchSegmentsIn -- both passed
 		# [ :DotMatchesAll, :MultiLine ] -- so the segment scope's whole stated
 		# payoff, "greedy vs lazy by verb, not by ?", was a comment rather than
@@ -584,12 +584,12 @@ class stzRegex from stzObject
 		# CapturedLength answers 25 greedy and 12 with :NonGreedy -- the whole
 		# text against the first paragraph. So the document was right and the code
 		# lagged by one option, rather than the document over-promising.
-		nKind = This.MatchXT(pcStr, 1, :MatchFirstOccurrenceIfNotGoPartial, [ :DotMatchesAll, :MultiLine, :NonGreedy ])
+		nKind = this.MatchXT(pxStr, 1, :matchfirstoccurrenceifnotgopartial, [ :dotmatchesall, :multiline, :nongreedy ])
 		return nKind = 1
-
-		def MatchFirstSegment(pcStr)
-			return This.MatchFirstSegmentIn(pcStr)
-
+	end
+		def MatchFirstSegment(pxStr)
+			return this.MatchFirstSegmentIn(pxStr)
+		end
 		# The names the design document (:108) and the deepdive (:117, :141) use
 		# for this act. ONE and FIRST are not synonyms: one names how far a single
 		# match extends, first names which occurrence you get. The act performed
@@ -597,12 +597,12 @@ class stzRegex from stzObject
 		# -- and it is the one the published example reaches for. Both names reach
 		# the same call; neither is deprecated, because MatchFirstSegment is what
 		# the shipped tests already use.
-		def MatchOneSegmentIn(pcStr)
-			return This.MatchFirstSegmentIn(pcStr)
-
-		def MatchOneSegment(pcStr)
-			return This.MatchFirstSegmentIn(pcStr)
-
+		def MatchOneSegmentIn(pxStr)
+			return this.MatchFirstSegmentIn(pxStr)
+		end
+		def MatchOneSegment(pxStr)
+			return this.MatchFirstSegmentIn(pxStr)
+		end
 	# TRUE if the pattern matches the whole text from the first character to the last; a text that merely contains a match gives FALSE.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
@@ -610,61 +610,62 @@ class stzRegex from stzObject
 	#              IsMatched are the same call
 	#   see        MatchFirst, IsCompleteMatch, Matches
 	#@ aka  Match() ANCHORS: it asks whether the pattern matches the string ENTIRELY, not whether it occurs somewhere inside it. rx("[0-9]+") does not match "abc123" -- "abc123" is not a run of digits. Use MatchFirst() for "does this occur anywhere", Matches() for every occurrence.
-	def Match(pcStr)
+	def Match(pxStr)
 
-		_nKind_ = This.MatchXT(pcStr, 1, :MatchEntireContent, [ :DotMatchesAll ])
-		return _nKind_ = 1
-
+		nKind = this.MatchXT(pxStr, 1, :matchentirecontent, [ :dotmatchesall ])
+		return nKind = 1
+	end
 		#< @FunctionAlternativeForm
 
-		def MatchString(pcStr)
-			return This.Match(pcStr)
+		def MatchString(pxStr)
+			return this.Match(pxStr)
+		end
 		#>
 
 		#< @FunctionMisspelledForms
 
-		def Macth(pcStr)
-			return This.Match(pcStr)
-
-		def MacthString(pcStr)
-			return This.Match(pcStr)
-
-		def IsMatched(pcStr)
-			return This.Match(pcStr)
-
+		def Macth(pxStr)
+			return this.Match(pxStr)
+		end
+		def MacthString(pxStr)
+			return this.Match(pxStr)
+		end
+		def IsMatched(pxStr)
+			return this.Match(pxStr)
+		end
 		#>
 
-	def MatchMany(pacStr)
-		if NOT ( isList(pacStr) and IsListOfStrings(pacStr) )
+	def MatchMany(pxStr)
+		if not ( IsList(pxStr) and StzIsTrue(IsListOfStrings(pxStr)) )
 			StzRaise("Incorrect param type! pacStr must be a list of strings.")
-		ok
+		end
 
-		_bResult_ = 1
-		_nLen_ = len(pacStr)
+		bResult = true
+		nLen = Len(pxStr)
 
-		for @i = 1 to _nLen_
-			if NOT This.Match(pacStr[@i])
-				_bResult_ = 0
+		for @i = 1 to nLen
+			if not StzIsTrue(this.Match(pxStr[@i]))
+				bResult = false
 				exit
-			ok
-		next
+			end
+		end
 
-		return _bResult_
-
-	def MatchManyXT(pacStr)
-		if NOT ( isList(pacStr) and IsListOfStrings(pacStr) )
+		return bResult
+	end
+	def MatchManyXT(pxStr)
+		if not ( IsList(pxStr) and StzIsTrue(IsListOfStrings(pxStr)) )
 			StzRaise("Incorrect param type! pacStr must be a list of strings.")
-		ok
+		end
 
-		_abResult_ = []
-		_nLen_ = len(pacStr)
+		xAbResult = []
+		nLen = Len(pxStr)
 
-		for @i = 1 to _nLen_
-			_abResult_ + This.Match(pacStr[@i])
-		next
+		for @i = 1 to nLen
+			xAbResult + this.Match(pxStr[@i])
+		end
 
-		return _abResult_
-
+		return xAbResult
+	end
 	# TRUE if the pattern occurs anywhere in the text, found by an unanchored search.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
@@ -672,18 +673,18 @@ class stzRegex from stzObject
 	#              this text
 	#   see        Match, MatchAt, Matches
 	#@ aka  The SEARCH counterpart of Match(): is there a first occurrence of the pattern anywhere in the string? rx("[0-9]+").MatchFirst("abc123") is TRUE where .Match("abc123") is FALSE.
-	def MatchFirst(pcStr)
-		_nKind_ = This.MatchXT(pcStr, 1, :MatchFirstOccurrenceIfNotGoPartial, [ :DotMatchesAll ])
-		return _nKind_ = 1
-
+	def MatchFirst(pxStr)
+		nKind = this.MatchXT(pxStr, 1, :matchfirstoccurrenceifnotgopartial, [ :dotmatchesall ])
+		return nKind = 1
+	end
 		#< @FunctionAlternativeForms
 
-		def MatchAnywhere(pcStr)
-			return This.MatchFirst(pcStr)
-
-		def Occurs(pcStr)
-			return This.MatchFirst(pcStr)
-
+		def MatchAnywhere(pxStr)
+			return this.MatchFirst(pxStr)
+		end
+		def Occurs(pxStr)
+			return this.MatchFirst(pxStr)
+		end
 	# Searches the text for the pattern from a given position onward and keeps the match; TRUE if one is found.
 	#
 	#   nPos       the position to start from, 1 is the first character
@@ -693,19 +694,19 @@ class stzRegex from stzObject
 	#   see        MatchFirst, Match
 		#>
 	#@ aka  Searches for the next occurrence FROM nPos (1-based), which is what Matches() needs to walk a string. Not "must match starting exactly at nPos" -- that is MatchXT(s, nPos, :MatchEntireContent, ...).
-	def MatchAt(pcStr, nPos)
-		if CheckParams()
-			if NOT isString(pcStr)
+	def MatchAt(pxStr, pxPos)
+		if StzIsTrue(CheckParams())
+			if not IsString(pxStr)
 				StzRaise("Incorrect param type! pcStr must be a string.")
-			ok
-		if NOT isNumber(nPos)
+			end
+		if not IsNumber(pxPos)
 			StzRaise("Incorrect param type! nPos must be a number.")
-		ok
-	ok
+		end
+	end
 
-	_nKind_ = This.MatchXT(pcStr, nPos, :MatchFirstOccurrenceIfNotGoPartial, [])
-	return _nKind_ = 1
-
+	nKind = this.MatchXT(pxStr, pxPos, :matchfirstoccurrenceifnotgopartial, [])
+	return nKind = 1
+	end
 	# Returns every non-overlapping match of the pattern in the last text given to a match call, as a list of text.
 	#
 	#   returns    a list of text; [ ] when nothing matches or no text was given yet
@@ -713,96 +714,96 @@ class stzRegex from stzObject
 	#              text; a match of zero length stops the walk
 	#   see        MatchFirst, NumberOfMatches, FindMatches
 	#@ aka  -- Getting all the matching values in a given string
-	def Matches()
+	def Matches
 
-		_acResults_ = []
-		_nPos_ = 1
+		vtResults = []
+		nPos = 1
 
-		while This.MatchAt(@tStr, _nPos_)
-			_cMatch_ = StzEngineRegexCaptureText(@pRegexHandle, 1)
+		while this.MatchAt(@tStr, nPos)
+			tMatch = StzEngineRegexCaptureText(@nRegexHandle, 1)
 
-			if _cMatch_ != ""
-				_acResults_ + _cMatch_
+			if tMatch != ""
+				vtResults + tMatch
 
 				# CaptureEnd() is the 1-based position just PAST the match,
 				# so it is already where the next search starts. It used to
 				# be _nEnd_ + 1 here, which skipped a character -- harmless
 				# only because the start position was ALSO one short (two
 				# decrements, see MatchXT). Both are fixed together.
-				_nPos_ = StzEngineRegexCaptureEnd(@pRegexHandle, 1)
+				nPos = StzEngineRegexCaptureEnd(@nRegexHandle, 1)
 			else
-				break
-			ok
+				exit
+			end
 		end
 
-		return _acResults_
-
+		return vtResults
+	end
 		#< @FunctionAlternativeForms
 
-		def AllMatchingValues()
-			return This.Matches()
-
-		def MatchingValues()
-			return This.Matches()
-
-		def MatchingSubStrings()
-			return This.Matches()
-
-		def AllMatches()
-			return This.Matches()
-
-		def MatchedValues()
-			return This.Matches()
-
-		def MatchedSubStrings()
-			return This.Matches()
-
-		def Result()
-			return This.Matches()
-
-		def Results()
-			return This.Matches()
-
-		def Harvest()
-			return This.Matches()
-
+		def AllMatchingValues
+			return this.Matches()
+		end
+		def MatchingValues
+			return this.Matches()
+		end
+		def MatchingSubStrings
+			return this.Matches()
+		end
+		def AllMatches
+			return this.Matches()
+		end
+		def MatchedValues
+			return this.Matches()
+		end
+		def MatchedSubStrings
+			return this.Matches()
+		end
+		def Result
+			return this.Matches()
+		end
+		def Results
+			return this.Matches()
+		end
+		def Harvest
+			return this.Matches()
+		end
 	# Returns how many matches the pattern has in the last text given to a match call.
 	#
 	#   returns    a number; 0 when there is none
 	#   see        Matches, FindMatches
 		#>
-	def NumberOfMatches()
-		return len(AllMatches())
-
-		def NumberOfMatchingValues()
-			return This.NumberOfMatches()
-
-		def HowManyMatches()
-			return This.NumberOfMatches()
-
-		def HowManyMatchingValues()
-			return This.NumberOfMatches()
-
-		def CountMatches()
-			return This.NumberOfMatches()
-
-		def CountMatchingValues()
-			return This.NumberOfMatches()
-
+	def NumberOfMatches
+		return Len(AllMatches())
+	end
+		def NumberOfMatchingValues
+			return this.NumberOfMatches()
+		end
+		def HowManyMatches
+			return this.NumberOfMatches()
+		end
+		def HowManyMatchingValues
+			return this.NumberOfMatches()
+		end
+		def CountMatches
+			return this.NumberOfMatches()
+		end
+		def CountMatchingValues
+			return this.NumberOfMatches()
+		end
 	# Returns the length, in characters, of the last match found.
 	#
 	#   returns    a number; 0 when there is no match
 	#   see        Matches, FindMatches
-	def NumberOfChars()
-		if @pRegexHandle = "" return 0 ok
-		_nStart_ = StzEngineRegexCaptureStart(@pRegexHandle, 1)
-		_nEnd_ = StzEngineRegexCaptureEnd(@pRegexHandle, 1)
-		if _nStart_ < 0 or _nEnd_ < 0 return 0 ok
-		return _nEnd_ - _nStart_
-
-		def CapturedLength()
-			return This.NumberOfChars()
-
+	def NumberOfChars
+		if @nRegexHandle = 0 return 0 end
+		nStart = StzEngineRegexCaptureStart(@nRegexHandle, 1)
+		nEnd = StzEngineRegexCaptureEnd(@nRegexHandle, 1)
+		if nStart < 0 or nEnd < 0 return 0 end
+		return nEnd - nStart
+	end
+		def CapturedLength
+			return this.NumberOfChars()
+		end
 	# Returns the start position of each match of the pattern in the last text given to a match call.
 	#
 	#   returns    a list of numbers, one per match as Matches finds them; [ ] when there is none
@@ -810,50 +811,50 @@ class stzRegex from stzObject
 	#              that starts right where the previous one ended is found, \d on 1234 answers [
 	#              1, 2, 3, 4 ]
 	#   see        Matches, MatchFirst, MatchesZ
-	def FindMatches()
-		_anResults_ = []
-		_nPos_ = 1
+	def FindMatches
+		viResults = []
+		nPos = 1
 
-		while This.MatchAt(@tStr, _nPos_)
-			_cMatch_ = StzEngineRegexCaptureText(@pRegexHandle, 1)
+		while this.MatchAt(@tStr, nPos)
+			tMatch = StzEngineRegexCaptureText(@nRegexHandle, 1)
 
-			if _cMatch_ != ""
-				_nStart_ = StzEngineRegexCaptureStart(@pRegexHandle, 1)
-				_nEnd_ = StzEngineRegexCaptureEnd(@pRegexHandle, 1)
-				_anResults_ + _nStart_
-				_nPos_ = _nEnd_	# CaptureEnd is already the position just past the match, as in Matches()
+			if tMatch != ""
+				nStart = StzEngineRegexCaptureStart(@nRegexHandle, 1)
+				nEnd = StzEngineRegexCaptureEnd(@nRegexHandle, 1)
+				viResults + nStart
+				nPos = nEnd	# CaptureEnd is already the position just past the match, as in Matches()
 			else
-				break
-			ok
+				exit
+			end
 		end
 
-		return _anResults_
-
+		return viResults
+	end
 		#< @FunctionAlternativeForms
 
-		def FindValues()
-			return This.FindMatches()
-
-		def FindMatchingValues()
-			return This.FindMatches()
-
-		def FindMatchingSubStrings()
-			return This.FindMatches()
-
+		def FindValues
+			return this.FindMatches()
+		end
+		def FindMatchingValues
+			return this.FindMatches()
+		end
+		def FindMatchingSubStrings
+			return this.FindMatches()
+		end
 		#--
 
-		def FindValuesZ()
-			return This.FindMatches()
-
-		def FindMatchesZ()
-			return This.FindMatches()
-
-		def FindMatchingValuesZ()
-			return This.FindMatches()
-
-		def FindMatchingSubStringsZ()
-			return This.FindMatches()
-
+		def FindValuesZ
+			return this.FindMatches()
+		end
+		def FindMatchesZ
+			return this.FindMatches()
+		end
+		def FindMatchingValuesZ
+			return this.FindMatches()
+		end
+		def FindMatchingSubStringsZ
+			return this.FindMatches()
+		end
 		#>
 
 	# Z = each match WITH its position, the position as a number. ZZ() below is
@@ -862,146 +863,146 @@ class stzRegex from stzObject
 	# This used to print @@(FindMatches()) and return nothing, which made the four
 	# aliases below -- every one of them named ...AndTheirPositions -- answer NULL
 	# while dumping to the console. Nothing carried a position at all.
-	def MatchesZ()
+	def MatchesZ
 
-		_aResults_ = []
-		_nPos_ = 1
+		vResults = []
+		nPos = 1
 
-		while This.MatchAt(@tStr, _nPos_)
-			_cMatch_ = StzEngineRegexCaptureText(@pRegexHandle, 1)
+		while this.MatchAt(@tStr, nPos)
+			tMatch = StzEngineRegexCaptureText(@nRegexHandle, 1)
 
-			if _cMatch_ != ""
-				_nStart_ = StzEngineRegexCaptureStart(@pRegexHandle, 1)
-				_nEnd_ = StzEngineRegexCaptureEnd(@pRegexHandle, 1)
-				_nPos_ = _nEnd_	# CaptureEnd is already the position just past the match, as in Matches()
-				_aResults_ + [ _cMatch_, _nStart_ ]
+			if tMatch != ""
+				nStart = StzEngineRegexCaptureStart(@nRegexHandle, 1)
+				nEnd = StzEngineRegexCaptureEnd(@nRegexHandle, 1)
+				nPos = nEnd	# CaptureEnd is already the position just past the match, as in Matches()
+				vResults + [ tMatch, nStart ]
 			else
-				break
-			ok
+				exit
+			end
 		end
 
-		return _aResults_
-
+		return vResults
+	end
 
 		#< @FunctionAlternativeForms
 
-		def ValuesAndTheirPositions()
-			return This.MatchesZ()
-
-		def MatchesAndTheirPositions()
-			return This.MatchesZ()
-
-		def MatchingValuesAndTheirPositions()
-			return This.MatchesZ()
-
-		def MatchingSubStringsAndTheirPositions()
-			return This.MatchesZ()
-
+		def ValuesAndTheirPositions
+			return this.MatchesZ()
+		end
+		def MatchesAndTheirPositions
+			return this.MatchesZ()
+		end
+		def MatchingValuesAndTheirPositions
+			return this.MatchesZ()
+		end
+		def MatchingSubStringsAndTheirPositions
+			return this.MatchesZ()
+		end
 		#--
 
-		def ValuesZ()
-			return This.MatchesZ()
-
-		def MatchingValuesZ()
-			return This.MatchesZ()
-
-		def MatchingSubStringsZ()
-			return This.MatchesZ()
-
+		def ValuesZ
+			return this.MatchesZ()
+		end
+		def MatchingValuesZ
+			return this.MatchesZ()
+		end
+		def MatchingSubStringsZ
+			return this.MatchesZ()
+		end
 		#>
 
-	def FindMatchesZZ()
+	def FindMatchesZZ
 
-		_aResults_ = []
-		_nPos_ = 1
+		vResults = []
+		nPos = 1
 
-		while This.MatchAt(@tStr, _nPos_)
-			_cMatch_ = StzEngineRegexCaptureText(@pRegexHandle, 1)
+		while this.MatchAt(@tStr, nPos)
+			tMatch = StzEngineRegexCaptureText(@nRegexHandle, 1)
 
-			if _cMatch_ != ""
-				_nStart_ = StzEngineRegexCaptureStart(@pRegexHandle, 1)
-				_nEnd_ = StzEngineRegexCaptureEnd(@pRegexHandle, 1)
-				_nPos_ = _nEnd_	# CaptureEnd is already the position just past the match, as in Matches()
-				_aResults_ + [_nStart_, _nEnd_]
+			if tMatch != ""
+				nStart = StzEngineRegexCaptureStart(@nRegexHandle, 1)
+				nEnd = StzEngineRegexCaptureEnd(@nRegexHandle, 1)
+				nPos = nEnd	# CaptureEnd is already the position just past the match, as in Matches()
+				vResults + [nStart, nEnd]
 			else
-				break
-			ok
+				exit
+			end
 		end
 
-		return _aResults_
-
+		return vResults
+	end
 		#< @FunctionAlternativeForms
 
-		def FindValuesAsSections()
-			return This.FindMatchesZZ()
-
-		def FindMatchesAsSections()
-			return This.FindMatchesZZ()
-
-		def FindMatchingValuesAsSection()
-			return This.FindMatchesZZ()
-
-		def FindMatchingSubStringsAsSections()
-			return This.FindMatchesZZ()
-
+		def FindValuesAsSections
+			return this.FindMatchesZZ()
+		end
+		def FindMatchesAsSections
+			return this.FindMatchesZZ()
+		end
+		def FindMatchingValuesAsSection
+			return this.FindMatchesZZ()
+		end
+		def FindMatchingSubStringsAsSections
+			return this.FindMatchesZZ()
+		end
 		#--
 
-		def FindValuesZZ()
-			return This.FindMatchesZZ()
-
-		def FindMatchingValuesZZ()
-			return This.FindMatchesZZ()
-
-		def FindMatchingSubStringsZZ()
-			return This.FindMatchesZZ()
-
+		def FindValuesZZ
+			return this.FindMatchesZZ()
+		end
+		def FindMatchingValuesZZ
+			return this.FindMatchesZZ()
+		end
+		def FindMatchingSubStringsZZ
+			return this.FindMatchesZZ()
+		end
 		#>
 
-	def MatchesZZ()
+	def MatchesZZ
 
-		_aResults_ = []
-		_nPos_ = 1
+		vResults = []
+		nPos = 1
 
-		while This.MatchAt(@tStr, _nPos_)
-			_cMatch_ = StzEngineRegexCaptureText(@pRegexHandle, 1)
+		while this.MatchAt(@tStr, nPos)
+			tMatch = StzEngineRegexCaptureText(@nRegexHandle, 1)
 
-			if _cMatch_ != ""
-				_nStart_ = StzEngineRegexCaptureStart(@pRegexHandle, 1)
-				_nEnd_ = StzEngineRegexCaptureEnd(@pRegexHandle, 1)
-				_nPos_ = _nEnd_	# CaptureEnd is already the position just past the match, as in Matches()
-				_aResults_ + [ _cMatch_, [_nStart_, _nEnd_] ]
+			if tMatch != ""
+				nStart = StzEngineRegexCaptureStart(@nRegexHandle, 1)
+				nEnd = StzEngineRegexCaptureEnd(@nRegexHandle, 1)
+				nPos = nEnd	# CaptureEnd is already the position just past the match, as in Matches()
+				vResults + [ tMatch, [nStart, nEnd] ]
 			else
-				break
-			ok
+				exit
+			end
 		end
 
-		return _aResults_
-
+		return vResults
+	end
 		#< @FunctionAlternativeForms
 
-		def ValuesAsSections()
-			return This.MatchesZZ()
-
-		def MatchesAsSections()
-			return This.MatchesZZ()
-
-		def MatchingValuesAsSection()
-			return This.MatchesZZ()
-
-		def MatchingSubStringsAsSections()
-			return This.MatchesZZ()
-
+		def ValuesAsSections
+			return this.MatchesZZ()
+		end
+		def MatchesAsSections
+			return this.MatchesZZ()
+		end
+		def MatchingValuesAsSection
+			return this.MatchesZZ()
+		end
+		def MatchingSubStringsAsSections
+			return this.MatchesZZ()
+		end
 		#--
 
-		def ValuesZZ()
-			return This.MatchesZZ()
-
-		def MatchingValuesZZ()
-			return This.MatchesZZ()
-
-		def MatchingSubStringsZZ()
-			return This.MatchesZZ()
-
+		def ValuesZZ
+			return this.MatchesZZ()
+		end
+		def MatchingValuesZZ
+			return this.MatchesZZ()
+		end
+		def MatchingSubStringsZZ
+			return this.MatchesZZ()
+		end
 		#>
 
 	  #--------------------------------#
@@ -1018,138 +1019,138 @@ class stzRegex from stzObject
 	#   warning    an inline (?x) is not read: under that option a bracket inside a # comment is
 	#              counted, unlike the ExtendedSyntax match option, which is
 	#   see        CaptureCount, CaptureGroups, HasNames
-	def HasGroups()
-		if @pRegexHandle = "" or NOT isString(@cPattern)
-			return 0
-		ok
-
-		# two padding spaces let the look-ahead below read past the end without a range test
-		_cPat_ = @cPattern + "  "
-		_nPat_ = ring_len(@cPattern)
-		_bExt_ = ( (@nFlags & 8) != 0 )
-		_i_ = 1
-
-		while _i_ <= _nPat_
-			_cCh_ = _cPat_[_i_]
-
-			if _cCh_ = "\"
-				if strcmp(_cPat_[_i_ + 1], "Q") = 0
-					# a quoted run, up to \E: nothing in it is syntax
-					_i_ += 2
-					_bQuoted_ = 1
-					while _bQuoted_ and _i_ <= _nPat_
-						if _cPat_[_i_] = "\" and strcmp(_cPat_[_i_ + 1], "E") = 0
-							_bQuoted_ = 0
-						ok
-						_i_++
-					end
-					if NOT _bQuoted_
-						_i_++
-					ok
-				else
-					_i_ += 2
-				ok
-				loop
-			ok
-
-			if _cCh_ = "["
-				# a character class: a ] right after [ or [^ is a letter, and [:name:] is a POSIX name
-				_i_++
-				if _cPat_[_i_] = "^"
-					_i_++
-				ok
-				if _cPat_[_i_] = "]"
-					_i_++
-				ok
-				_bInClass_ = 1
-				while _bInClass_ and _i_ <= _nPat_
-					_cIn_ = _cPat_[_i_]
-					if _cIn_ = "\"
-						_i_ += 2
-					but _cIn_ = "[" and _cPat_[_i_ + 1] = ":"
-						_j_ = _i_ + 2
-						while _j_ < _nPat_ and NOT ( _cPat_[_j_] = ":" and _cPat_[_j_ + 1] = "]" )
-							_j_++
-						end
-						if _j_ < _nPat_
-							_i_ = _j_ + 2
-						else
-							_i_++
-						ok
-					but _cIn_ = "]"
-						_bInClass_ = 0
-						_i_++
-					else
-						_i_++
-					ok
-				end
-				loop
-			ok
-
-			if _bExt_ and _cCh_ = "#"
-				# an extended-syntax comment runs to the end of the line
-				while _i_ <= _nPat_ and _cPat_[_i_] != char(10)
-					_i_++
-				end
-				loop
-			ok
-
-			if _cCh_ = "("
-				_c1_ = _cPat_[_i_ + 1]
-
-				if _c1_ = "*"
-					# a verb such as (*UTF8)
-					_i_ += 2
-					loop
-				ok
-
-				if _c1_ != "?"
-					return 1
-				ok
-
-				_c2_ = _cPat_[_i_ + 2]
-				_c3_ = _cPat_[_i_ + 3]
-
-				if _c2_ = "#"
-					# a comment group, up to its closing bracket
-					_i_ += 3
-					while _i_ <= _nPat_ and _cPat_[_i_] != ")"
-						_i_++
-					end
-					_i_++
-					loop
-				ok
-
-				if _c2_ = "'"
-					return 1
-				ok
-				if _c2_ = "<" and _c3_ != "=" and _c3_ != "!"
-					return 1
-				ok
-				if strcmp(_c2_, "P") = 0 and _c3_ = "<"
-					return 1
-				ok
-
-				_i_ += 2
-				loop
-			ok
-
-			_i_++
+	def HasGroups
+		if @nRegexHandle = 0 or not IsString(@tPattern)
+			return false
 		end
 
-		return 0
+		# two padding spaces let the look-ahead below read past the end without a range test
+		tPat = @tPattern + "  "
+		nPat = ring_len(@tPattern)
+		bExt = ( (@nFlags & 8) != 0 )
+		xI = 1
 
-	def _HasCaptures()
-		return This.CaptureCount() > 0
+		while xI <= nPat
+			tCh = tPat[xI]
 
+			if tCh = "\"
+				if StrCmp(tPat[xI + 1], "Q") = 0
+					# a quoted run, up to \E: nothing in it is syntax
+					xI += 2
+					bQuoted = true
+					while bQuoted and xI <= nPat
+						if tPat[xI] = "\" and StrCmp(tPat[xI + 1], "E") = 0
+							bQuoted = false
+						end
+						xI++
+					end
+					if not bQuoted
+						xI++
+					end
+				else
+					xI += 2
+				end
+				loop
+			end
+
+			if tCh = "["
+				# a character class: a ] right after [ or [^ is a letter, and [:name:] is a POSIX name
+				xI++
+				if tPat[xI] = "^"
+					xI++
+				end
+				if tPat[xI] = "]"
+					xI++
+				end
+				bInClass = true
+				while bInClass and xI <= nPat
+					tIn = tPat[xI]
+					if tIn = "\"
+						xI += 2
+					elseif tIn = "[" and tPat[xI + 1] = ":"
+						xJ = xI + 2
+						while xJ < nPat and not ( tPat[xJ] = ":" and tPat[xJ + 1] = "]" )
+							xJ++
+						end
+						if xJ < nPat
+							xI = xJ + 2
+						else
+							xI++
+						end
+					elseif tIn = "]"
+						bInClass = false
+						xI++
+					else
+						xI++
+					end
+				end
+				loop
+			end
+
+			if bExt and tCh = "#"
+				# an extended-syntax comment runs to the end of the line
+				while xI <= nPat and tPat[xI] != Char(10)
+					xI++
+				end
+				loop
+			end
+
+			if tCh = "("
+				xC1 = tPat[xI + 1]
+
+				if xC1 = "*"
+					# a verb such as (*UTF8)
+					xI += 2
+					loop
+				end
+
+				if xC1 != "?"
+					return true
+				end
+
+				xC2 = tPat[xI + 2]
+				xC3 = tPat[xI + 3]
+
+				if xC2 = "#"
+					# a comment group, up to its closing bracket
+					xI += 3
+					while xI <= nPat and tPat[xI] != ")"
+						xI++
+					end
+					xI++
+					loop
+				end
+
+				if xC2 = "'"
+					return true
+				end
+				if xC2 = "<" and xC3 != "=" and xC3 != "!"
+					return true
+				end
+				if StrCmp(xC2, "P") = 0 and xC3 = "<"
+					return true
+				end
+
+				xI += 2
+				loop
+			end
+
+			xI++
+		end
+
+		return false
+	end
+	def _HasCaptures
+		return this.CaptureCount() > 0
+	end
 	# TRUE if the pattern holds named groups, written (?<name>...) or (?P<name>...); no match is needed to tell.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CaptureNames, NamedGroups
-	def HasNames()
-		if @pRegexHandle = "" return 0 ok
-		return StzEngineRegexNamedGroupCount(@pRegexHandle) > 0
-
+	def HasNames
+		if @nRegexHandle = 0 return false end
+		return StzEngineRegexNamedGroupCount(@nRegexHandle) > 0
+	end
 	# Returns the texts captured by the last match: the whole match first, then each group in order, leaving out empty groups.
 	#
 	#   returns    a list of text
@@ -1157,380 +1158,380 @@ class stzRegex from stzObject
 	#              the list is not its group number
 	#   warning    raises an error when no match has been made yet or the last match failed
 	#   see        CapturedGroups, CaptureCount, NamedGroups
-	def CaptureGroups()
+	def CaptureGroups
 
-		if NOT This._HasCaptures()
+		if not this._HasCaptures()
 			StzRaise("No capture groups found in pattern. Use groups like (xyz) to capture values.")
-		ok
+		end
 
-		_acResult_ = []
+		vtResult = []
 
-		for @i = 1 to This.CaptureCount()
-			_cCapture_ = StzEngineRegexCaptureText(@pRegexHandle, @i)
-			if _cCapture_ != ""
-				_acResult_ + _cCapture_
-			ok
-		next
+		for @i = 1 to this.CaptureCount()
+			tCapture = StzEngineRegexCaptureText(@nRegexHandle, @i)
+			if tCapture != ""
+				vtResult + tCapture
+			end
+		end
 
-		return _acResult_
-
+		return vtResult
+	end
 		#< @FunctionAlternativeForms
 
-		def Capture()
-			return This.CaptureGroups()
-
-		def Captures()
-			return This.CaptureGroups()
-
-		def CaptureValues()
-			return This.CaptureGroups()
-
-		def CapturedValues()
-			return This.CaptureGroups()
-
+		def Capture
+			return this.CaptureGroups()
+		end
+		def Captures
+			return this.CaptureGroups()
+		end
+		def CaptureValues
+			return this.CaptureGroups()
+		end
+		def CapturedValues
+			return this.CaptureGroups()
+		end
 		#--
 
-		def CaptureSubStrings()
-			return This.CaptureGroups()
-
-		def CaptureMatchingSubStrings()
-			return This.CaptureGroups()
-
+		def CaptureSubStrings
+			return this.CaptureGroups()
+		end
+		def CaptureMatchingSubStrings
+			return this.CaptureGroups()
+		end
 	# TRUE if the pattern matches somewhere in the last text given to a match call.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       it searches the stored text again
 	#   see        Matches, HasMatch
 		#>
-	def HasValues()
-		return len(This.MatchedValues()) > 0
-
-		def HasMatches()
-			return This.HasValues()
-
-		def HasMatchedValues()
-			return This.HasValues()
-
+	def HasValues
+		return Len(this.MatchedValues()) > 0
+	end
+		def HasMatches
+			return this.HasValues()
+		end
+		def HasMatchedValues
+			return this.HasValues()
+		end
 	# Returns the names of the named groups, in the order they appear in the pattern; [ ] when the pattern has none.
 	#
 	#   returns    a list of text
 	#   note       no match is needed; both (?<name>...) and (?P<name>...) are read
 	#   see        NamedGroups, HasNames, CaptureByName
-	def CaptureNames()
-		if @pRegexHandle = "" return [] ok
+	def CaptureNames
+		if @nRegexHandle = 0 return [] end
 
-		_nCount_ = StzEngineRegexNamedGroupCount(@pRegexHandle)
-		if _nCount_ = 0 return [] ok
+		nCount = StzEngineRegexNamedGroupCount(@nRegexHandle)
+		if nCount = 0 return [] end
 
 		# Walk the pattern to get names in source order.
 		# PCRE2's enumeration is alphabetical (hash-based) which is
 		# rarely what callers want; the test corpus and most usages
 		# expect pattern order. Two named-group syntaxes are
 		# accepted: (?<name>...) and (?P<name>...).
-		_acResult_ = This._CaptureNamesFromPattern()
-		if len(_acResult_) > 0
-			return _acResult_
-		ok
+		vtResult = this._CaptureNamesFromPattern()
+		if Len(vtResult) > 0
+			return vtResult
+		end
 
 		# Fallback: engine enumeration (alphabetical) if pattern
 		# scanning yielded nothing.
-		for @i = 1 to _nCount_
-			_cName_ = StzEngineRegexNamedGroupName(@pRegexHandle, @i)
-			if _cName_ != ""
-				_acResult_ + _cName_
-			ok
-		next
-
-		return _acResult_
-
-	def _CaptureNamesFromPattern()
-		# Scan @cPattern for (?<name>... or (?P<name>... outside
-		# character classes and not preceded by a backslash.
-		_acCnp_ = []
-		if NOT isString(@cPattern) or @cPattern = ""
-			return _acCnp_
-		ok
-		_cPat_ = @cPattern
-		_nPat_ = len(_cPat_)
-		_i_ = 1
-		_bInClass_ = 0
-		while _i_ <= _nPat_
-			_cCh_ = StzMid(_cPat_, _i_, 1)
-			if _cCh_ = "\" and _i_ < _nPat_
-				_i_ += 2
-				loop
-			ok
-			if _cCh_ = "[" and NOT _bInClass_
-				_bInClass_ = 1
-				_i_++
-				loop
-			ok
-			if _cCh_ = "]" and _bInClass_
-				_bInClass_ = 0
-				_i_++
-				loop
-			ok
-			if _bInClass_
-				_i_++
-				loop
-			ok
-			# Try to match (?<NAME> or (?P<NAME>
-			if _cCh_ = "(" and _i_ + 2 <= _nPat_ and StzMid(_cPat_, _i_+1, 1) = "?"
-				_nNameStart_ = 0
-				if StzMid(_cPat_, _i_+2, 1) = "<" and _i_+3 <= _nPat_ and StzMid(_cPat_, _i_+3, 1) != "="
-					# Skip "(?<" but reject "(?<=" lookbehind. Also skip "(?<!" .
-					if StzMid(_cPat_, _i_+3, 1) != "!"
-						_nNameStart_ = _i_ + 3
-					ok
-				but _i_ + 3 <= _nPat_ and StzMid(_cPat_, _i_+2, 2) = "P<"
-					_nNameStart_ = _i_ + 4
-				ok
-				if _nNameStart_ > 0
-					# Read up to '>'
-					_j_ = _nNameStart_
-					while _j_ <= _nPat_ and StzMid(_cPat_, _j_, 1) != ">"
-						_j_++
-					end
-					if _j_ <= _nPat_ and _j_ > _nNameStart_
-						_acCnp_ + StzMid(_cPat_, _nNameStart_, _j_ - _nNameStart_)
-						_i_ = _j_ + 1
-						loop
-					ok
-				ok
-			ok
-			_i_++
+		for @i = 1 to nCount
+			tName = StzEngineRegexNamedGroupName(@nRegexHandle, @i)
+			if tName != ""
+				vtResult + tName
+			end
 		end
-		return _acCnp_
 
-		def Names()
-			return This.CaptureNames()
-
-		def CaptureGroupNames()
-			return This.CaptureNames()
-
+		return vtResult
+	end
+	def _CaptureNamesFromPattern
+		# Scan @tPattern for (?<name>... or (?P<name>... outside
+		# character classes and not preceded by a backslash.
+		vtCnp = []
+		if not IsString(@tPattern) or @tPattern = ""
+			return vtCnp
+		end
+		tPat = @tPattern
+		nPat = Len(tPat)
+		xI = 1
+		bInClass = false
+		while xI <= nPat
+			tCh = StzMid(tPat, xI, 1)
+			if tCh = "\" and xI < nPat
+				xI += 2
+				loop
+			end
+			if tCh = "[" and not bInClass
+				bInClass = true
+				xI++
+				loop
+			end
+			if tCh = "]" and bInClass
+				bInClass = false
+				xI++
+				loop
+			end
+			if bInClass
+				xI++
+				loop
+			end
+			# Try to match (?<NAME> or (?P<NAME>
+			if tCh = "(" and xI + 2 <= nPat and StzMid(tPat, xI+1, 1) = "?"
+				nNameStart = 0
+				if StzMid(tPat, xI+2, 1) = "<" and xI+3 <= nPat and StzMid(tPat, xI+3, 1) != "="
+					# Skip "(?<" but reject "(?<=" lookbehind. Also skip "(?<!" .
+					if StzMid(tPat, xI+3, 1) != "!"
+						nNameStart = xI + 3
+					end
+				elseif xI + 3 <= nPat and StzMid(tPat, xI+2, 2) = "P<"
+					nNameStart = xI + 4
+				end
+				if nNameStart > 0
+					# Read up to '>'
+					xJ = nNameStart
+					while xJ <= nPat and StzMid(tPat, xJ, 1) != ">"
+						xJ++
+					end
+					if xJ <= nPat and xJ > nNameStart
+						vtCnp + StzMid(tPat, nNameStart, xJ - nNameStart)
+						xI = xJ + 1
+						loop
+					end
+				end
+			end
+			xI++
+		end
+		return vtCnp
+	end
+		def Names
+			return this.CaptureNames()
+		end
+		def CaptureGroupNames
+			return this.CaptureNames()
+		end
 	# Returns the captures of the last match as [ number, text ] pairs, where 1 is the whole match, leaving out empty groups.
 	#
 	#   returns    a list of pairs; the number is given as text
 	#   warning    raises an error when no match has been made yet or the last match failed
 	#   see        CaptureGroups, CaptureCount
-	def CapturedGroups()
-		if NOT This._HasCaptures()
+	def CapturedGroups
+		if not this._HasCaptures()
 			StzRaise("No capture groups found in pattern. Use groups like (xyz) to capture values.")
-		ok
+		end
 
-		_aResult_ = []
+		vResult = []
 
-		for @i = 1 to This.CaptureCount()
-			_cVal_ = StzEngineRegexCaptureText(@pRegexHandle, @i)
-			if _cVal_ != ""
-				_aResult_ + [ "" + @i, _cVal_ ]
-			ok
-		next
+		for @i = 1 to this.CaptureCount()
+			tVal = StzEngineRegexCaptureText(@nRegexHandle, @i)
+			if tVal != ""
+				vResult + [ StzTextOf(@i), tVal ]
+			end
+		end
 
-		return _aResult_
-
-		def Groups()
-			return This.CapturedGroups()
-
+		return vResult
+	end
+		def Groups
+			return this.CapturedGroups()
+		end
 	# Returns the text that a named group captured in the last match; an empty text for an unknown name or a group that captured nothing.
 	#
 	#   pcName     the name of the group, matched with the same case as in the pattern
 	#   returns    text
 	#   see        NamedGroups, CaptureNames
-	def CaptureByName(pcName)
-		if @pRegexHandle = "" return "" ok
-		return StzEngineRegexCaptureByName(@pRegexHandle, pcName)
-
-		def NamedCapture(pcName)
-			return This.CaptureByName(pcName)
-
-		def GroupByName(pcName)
-			return This.CaptureByName(pcName)
-
+	def CaptureByName(ptName)
+		if @nRegexHandle = 0 return "" end
+		return StzEngineRegexCaptureByName(@nRegexHandle, ptName)
+	end
+		def NamedCapture(ptName)
+			return this.CaptureByName(ptName)
+		end
+		def GroupByName(ptName)
+			return this.CaptureByName(ptName)
+		end
 	# Returns [ name, text ] pairs for the named groups, in pattern order; the text is empty until a match has been made.
 	#
 	#   returns    a list of pairs; [ ] when the pattern has no named group
 	#   see        CaptureNames, CaptureByName
-	def NamedGroups()
-		if NOT This.HasNames() return [] ok
+	def NamedGroups
+		if not this.HasNames() return [] end
 
-		_acNames_ = This.CaptureNames()
-		_aResult_ = []
-		_nLen_ = len(_acNames_)
+		vtNames = this.CaptureNames()
+		vResult = []
+		nLen = Len(vtNames)
 
-		for @i = 1 to _nLen_
-			_cVal_ = StzEngineRegexCaptureByName(@pRegexHandle, _acNames_[@i])
-			_aResult_ + [ _acNames_[@i], _cVal_ ]
-		next
+		for @i = 1 to nLen
+			tVal = StzEngineRegexCaptureByName(@nRegexHandle, vtNames[@i])
+			vResult + [ vtNames[@i], tVal ]
+		end
 
-		return _aResult_
-
-		def NamedCaptureGroups()
-			return This.NamedGroups()
-
-		def CaptureXT()
-			return This.NamedGroups()
-
-		def CapturesXT()
-			return This.NamedGroups()
-
-		def CaptureGroupsXT()
-			return This.NamedGroups()
-
+		return vResult
+	end
+		def NamedCaptureGroups
+			return this.NamedGroups()
+		end
+		def CaptureXT
+			return this.NamedGroups()
+		end
+		def CapturesXT
+			return this.NamedGroups()
+		end
+		def CaptureGroupsXT
+			return this.NamedGroups()
+		end
 	# Returns the start position of each match of the pattern in the last text given to a match call.
 	#
 	#   returns    a list of numbers, one per match as FindMatches finds them; [ ] when there is none
 	#   note       it reports where the whole matches start, not where each group starts; positions
 	#              start at 1 and count bytes
 	#   see        FindMatches, CaptureGroups
-	def FindCapture()
-		_aPosZZ_ = This.FindMatchesZZ()
-		_nLen_ = len(_aPosZZ_)
+	def FindCapture
+		xPosZZ = this.FindMatchesZZ()
+		nLen = Len(xPosZZ)
 
-		_anResult_ = []
+		viResult = []
 
-		for @i = 1 to _nLen_
-			_anResult_ + _aPosZZ_[@i][1]
-		next
+		for @i = 1 to nLen
+			viResult + xPosZZ[@i][1]
+		end
 
-		return _anResult_
-
+		return viResult
+	end
 
 		#< @FunctionAlternativeForms
 
-		def FindCaptureValues()
-			return This.FindCapture()
-
-		def FindCapturedValues()
-			return This.FindCapture()
-
+		def FindCaptureValues
+			return this.FindCapture()
+		end
+		def FindCapturedValues
+			return this.FindCapture()
+		end
 		#--
 
-		def FindCaptureSubStrings()
-			return This.FindCapture()
-
-		def FindCaptureMatchingSubStrings()
-			return This.FindCapture()
-
-		def FindCaptures()
-			return This.FindCapture()
-
+		def FindCaptureSubStrings
+			return this.FindCapture()
+		end
+		def FindCaptureMatchingSubStrings
+			return this.FindCapture()
+		end
+		def FindCaptures
+			return this.FindCapture()
+		end
 		#>
 
-	def CaptureGroupsZ()
+	def CaptureGroupsZ
 
-		if NOT This._HasCaptures()
+		if not this._HasCaptures()
 			StzRaise("No capture groups found in pattern. Use groups like (xyz) to capture values.")
-		ok
+		end
 
-		_aResult_ = []
+		vResult = []
 
-		for @i = 1 to This.CaptureCount()
-			_cCapture_ = StzEngineRegexCaptureText(@pRegexHandle, @i)
-			if _cCapture_ != ""
-				_nPos_ = StzEngineRegexCaptureStart(@pRegexHandle, @i)
-				if _nPos_ > 0
-					_aResult_ + [ _cCapture_, _nPos_]
-				ok
-			ok
-		next
+		for @i = 1 to this.CaptureCount()
+			tCapture = StzEngineRegexCaptureText(@nRegexHandle, @i)
+			if tCapture != ""
+				nPos = StzEngineRegexCaptureStart(@nRegexHandle, @i)
+				if nPos > 0
+					vResult + [ tCapture, nPos]
+				end
+			end
+		end
 
-		return _aResult_
-
+		return vResult
+	end
 		#< @FunctionAlternativeForms
 
-		def CaptureZ()
-			return This.CaptureGroupsZ()
-
-		def CaptureValuesZ()
-			return This.CaptureGroupsZ()
-
-		def CapturedValuesZ()
-			return This.CaptureGroupsZ()
-
+		def CaptureZ
+			return this.CaptureGroupsZ()
+		end
+		def CaptureValuesZ
+			return this.CaptureGroupsZ()
+		end
+		def CapturedValuesZ
+			return this.CaptureGroupsZ()
+		end
 		#--
 
-		def CaptureSubStringsZ()
-			return This.CaptureZ()
-
-		def CaptureMatchingSubStringsZ()
-			return This.CaptureZ()
-
+		def CaptureSubStringsZ
+			return this.CaptureZ()
+		end
+		def CaptureMatchingSubStringsZ
+			return this.CaptureZ()
+		end
 		#>
 
-	def FindCaptureZZ()
+	def FindCaptureZZ
 
-		_aResult_ = []
-		_aInfo_ = This.CaptureZZ()
-		_nLen_ = len(_aInfo_)
+		vResult = []
+		xInfo = this.CaptureZZ()
+		nLen = Len(xInfo)
 
-		for @i = 1 to _nLen_
-			_aResult_ + _aInfo_[@i][2]
-		next
+		for @i = 1 to nLen
+			vResult + xInfo[@i][2]
+		end
 
-		return _aResult_
-
+		return vResult
+	end
 		#< @FunctionAlternativeForms
 
-		def FindCaptureValuesZZ()
-			return This.FindCaptureZZ()
-
-		def FindCapturedValuesZZ()
-			return This.FindCaptureZZ()
-
+		def FindCaptureValuesZZ
+			return this.FindCaptureZZ()
+		end
+		def FindCapturedValuesZZ
+			return this.FindCaptureZZ()
+		end
 		#--
 
-		def FindCaptureSubStringsZZ()
-			return This.FindCaptureZZ()
-
-		def FindCaptureMatchingSubStringsZZ()
-			return This.FindCaptureZZ()
-
-		def FindCapturesZZ()
-			return This.FindCaptureZZ()
-
+		def FindCaptureSubStringsZZ
+			return this.FindCaptureZZ()
+		end
+		def FindCaptureMatchingSubStringsZZ
+			return this.FindCaptureZZ()
+		end
+		def FindCapturesZZ
+			return this.FindCaptureZZ()
+		end
 		#>
 
-	def CaptureGroupsZZ()
+	def CaptureGroupsZZ
 
-		if NOT This._HasCaptures()
+		if not this._HasCaptures()
 			StzRaise("No capture groups found in pattern. Use groups like (xyz) to capture values.")
-		ok
+		end
 
-		_aResult_ = []
+		vResult = []
 
-		for @i = 1 to This.CaptureCount()
+		for @i = 1 to this.CaptureCount()
 
-			_cCapture_ = StzEngineRegexCaptureText(@pRegexHandle, @i)
+			tCapture = StzEngineRegexCaptureText(@nRegexHandle, @i)
 
-			if _cCapture_ != ""
-				_aSection_ = [ StzEngineRegexCaptureStart(@pRegexHandle, @i),
-					       StzEngineRegexCaptureEnd(@pRegexHandle, @i) ]
-				_aResult_ + [ _cCapture_, _aSection_ ]
-			ok
-		next
+			if tCapture != ""
+				vSection = [ StzEngineRegexCaptureStart(@nRegexHandle, @i),
+					       StzEngineRegexCaptureEnd(@nRegexHandle, @i) ]
+				vResult + [ tCapture, vSection ]
+			end
+		end
 
-		return _aResult_
-
+		return vResult
+	end
 		#< @FunctionAlternativeForms
 
-		def CaptureZZ()
-			return This.CaptureGroupsZZ()
-
-		def CaptureValuesZZ()
-			return This.CaptureGroupsZZ()
-
-		def CapturedValuesZZ()
-			return This.CaptureGroupsZZ()
-
+		def CaptureZZ
+			return this.CaptureGroupsZZ()
+		end
+		def CaptureValuesZZ
+			return this.CaptureGroupsZZ()
+		end
+		def CapturedValuesZZ
+			return this.CaptureGroupsZZ()
+		end
 		#--
 
-		def CaptureSubStringsZZ()
-			return This.CaptureGroupsZZ()
-
-		def CaptureMatchingSubStringsZZ()
-			return This.CaptureGroupsZZ()
-
+		def CaptureSubStringsZZ
+			return this.CaptureGroupsZZ()
+		end
+		def CaptureMatchingSubStringsZZ
+			return this.CaptureGroupsZZ()
+		end
 		#>
 
 	  #--------------------------------------#
@@ -1541,20 +1542,20 @@ class stzRegex from stzObject
  	#
  	#   returns    a number; 0 before any match or after a failed one
  	#   see        HasGroups, CaptureGroups
- 	def CaptureCount()
-		if @pRegexHandle = "" return 0 ok
-		return StzEngineRegexCaptureCount(@pRegexHandle)
-
+ 	def CaptureCount
+		if @nRegexHandle = 0 return 0 end
+		return StzEngineRegexCaptureCount(@nRegexHandle)
+ 	end
 	# TRUE if the pattern compiled; a pattern with an unbalanced parenthesis answers FALSE.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        LastError, SetPattern
-	def IsValid()
-		return @pRegexHandle != ""
-
-		def IsValidPattern()
-			return THis.IsValid()
-
+	def IsValid
+		return @nRegexHandle != 0
+	end
+		def IsValidPattern
+			return this.IsValid()
+		end
 	# Returns an empty text as a placeholder: the engine keeps no compile error message for a bad pattern.
 	#
 	#   returns    an empty text, always
@@ -1563,18 +1564,18 @@ class stzRegex from stzObject
 	#              fails (stz_regex_new answers a null handle and keeps no message), so a pattern
 	#              with a missing bracket gives no message here either
 	#   see        IsValid, PatternErrorOffset
-	def LastError()
+	def LastError
 		return ""
-
+	end
 	# Returns -1 as a placeholder: the engine keeps no error position for a pattern that does not compile.
 	#
 	#   returns    -1, always
 	#   warning    placeholder, not implemented: the engine drops the error offset when a pattern
 	#              fails to compile, so -1 is the answer for a good pattern and for a bad one
 	#   see        IsValid, LastError
-	def PatternErrorOffset()
+	def PatternErrorOffset
 		return -1
-
+	end
 	  #-----------------#
 	 #  Partial Match   #
 	#-----------------#
@@ -1586,107 +1587,107 @@ class stzRegex from stzObject
 	#              for a strict prefix test
 	#   see        IsCompleteMatch, MatchAsYouType, PartialMatchInfo
 	#@ aka  TRUE only when pcStr is a strict PREFIX of something that would match entirely -- on the way there, not there yet.
-	def IsPartialMatch(pcStr)
-		if @pRegexHandle = "" return 0 ok
-		_nKind_ = This.MatchXT(pcStr, 1, :MatchEntireContentIfNotGoPartial, [])
-		return _nKind_ = 2
-
-		def IsPartial(pcStr)
-			return This.IsPartialMatch(pcStr)
-
-		def PartialMatch(pcStr)
-			return This.IsPartialMatch(pcStr)
-
-		def MatchPartial(pcStr)
-			return This.IsPartialMatch(pcStr)
-
+	def IsPartialMatch(pxStr)
+		if @nRegexHandle = 0 return false end
+		nKind = this.MatchXT(pxStr, 1, :matchentirecontentifnotgopartial, [])
+		return nKind = 2
+	end
+		def IsPartial(pxStr)
+			return this.IsPartialMatch(pxStr)
+		end
+		def PartialMatch(pxStr)
+			return this.IsPartialMatch(pxStr)
+		end
+		def MatchPartial(pxStr)
+			return this.IsPartialMatch(pxStr)
+		end
 	# TRUE if the pattern matches the whole text; a prefix of a possible match gives FALSE.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       unlike Match, . does not cross line breaks here
 	#   see        IsPartialMatch, Match
-	def IsCompleteMatch(pcStr)
-		_nKind_ = This.MatchXT(pcStr, 1, :MatchEntireContent, [])
-		return _nKind_ = 1
-
-		def IsComplete(pcStr)
-			return This.IsCompleteMatch(pcStr)
-
+	def IsCompleteMatch(pxStr)
+		nKind = this.MatchXT(pxStr, 1, :matchentirecontent, [])
+		return nKind = 1
+	end
+		def IsComplete(pxStr)
+			return this.IsCompleteMatch(pxStr)
+		end
 	# TRUE if the text already matches entirely, or could still match once more characters are typed.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       an empty text is FALSE
 	#   see        IsPartialMatch, IsCompleteMatch, MatchInProgress
 	#@ aka  Accepts what is already valid AND what could still become valid -- which is what form validation needs while the user is still typing. Against "^\d{3}-\d{2}-\d{4}$": "123" TRUE (partial), "123-45-6789" TRUE (complete), "abc" FALSE (cannot get there from here).
-	def MatchAsYouType(pcStr)
-		_nKind_ = This.MatchXT(pcStr, 1, :MatchEntireContentIfNotGoPartial, [])
-		return _nKind_ > 0
-
-		def ValidateAsTyped(pcStr)
-			return This.MatchAsYouType(pcStr)
-
+	def MatchAsYouType(pxStr)
+		nKind = this.MatchXT(pxStr, 1, :matchentirecontentifnotgopartial, [])
+		return nKind > 0
+	end
+		def ValidateAsTyped(pxStr)
+			return this.MatchAsYouType(pxStr)
+		end
 	# TRUE if the pattern occurs in the text, or could still occur once more text arrives; the search form of the as-you-type test.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        MatchAsYouType, MatchFirst
 	#@ aka  The search counterpart: is a match either present, or still possible if more text arrives? Used for progressive/incremental search.
-	def MatchInProgress(pcStr)
-		_nKind_ = This.MatchXT(pcStr, 1, :MatchFirstOccurrenceIfNotGoPartial, [])
-		return _nKind_ > 0
-
-		def SearchInProgress(pcStr)
-			return This.MatchInProgress(pcStr)
-
+	def MatchInProgress(pxStr)
+		nKind = this.MatchXT(pxStr, 1, :matchfirstoccurrenceifnotgopartial, [])
+		return nKind > 0
+	end
+		def SearchInProgress(pxStr)
+			return this.MatchInProgress(pxStr)
+		end
 	# Returns the kind of match the text gives (complete, partial or none), the text matched and its section.
 	#
 	#   returns    a hash list [ :matchType, :matched, :section ]; section is [ start, end ] with
 	#              both ends inclusive, [ ] for none
 	#   note       the keys come back in lowercase
 	#   see        IsPartialMatch, PartialMatchStart, PartialMatchLength
-	def PartialMatchInfo(pcStr)
+	def PartialMatchInfo(pxStr)
 
-		if @pRegexHandle = ""
+		if @nRegexHandle = 0
 			return [
-				:matchType = "none",
-				:matched   = "",
-				:section  = []
+				[:matchtype, "none"],
+				[:matched, ""],
+				[:section, []]
 			]
-		ok
+		end
 
-		_nResult_ = This.MatchXT(pcStr, 1, :MatchEntireContentIfNotGoPartial, [])
+		nResult = this.MatchXT(pxStr, 1, :matchentirecontentifnotgopartial, [])
 
-		if _nResult_ = 1
-			_nStart_ = StzEngineRegexCaptureStart(@pRegexHandle, 1)
-			_nEnd_ = StzEngineRegexCaptureEnd(@pRegexHandle, 1)
+		if nResult = 1
+			nStart = StzEngineRegexCaptureStart(@nRegexHandle, 1)
+			nEnd = StzEngineRegexCaptureEnd(@nRegexHandle, 1)
 			# Convert engine's half-open [start, end) to Softanza's
 			# inclusive [start, end] convention so callers can use
 			# the pair directly with Section()/Substr().
 			return [
-				:matchType = "complete",
-				:matched   = pcStr,
-				:section  = [ _nStart_, _nEnd_ - 1 ]
+				[:matchtype, "complete"],
+				[:matched, pxStr],
+				[:section, [ nStart, nEnd - 1 ]]
 			]
-		ok
+		end
 
-		if _nResult_ = 2
-			_nStart_ = StzEngineRegexCaptureStart(@pRegexHandle, 1)
-			_nEnd_ = StzEngineRegexCaptureEnd(@pRegexHandle, 1)
+		if nResult = 2
+			nStart = StzEngineRegexCaptureStart(@nRegexHandle, 1)
+			nEnd = StzEngineRegexCaptureEnd(@nRegexHandle, 1)
 			return [
-				:matchType = "partial",
-				:matched   = StzSubStr(pcStr, _nStart_, _nEnd_ - _nStart_),
-				:section  = [ _nStart_, _nEnd_ - 1 ]
+				[:matchtype, "partial"],
+				[:matched, StzSubStr(pxStr, nStart, nEnd - nStart)],
+				[:section, [ nStart, nEnd - 1 ]]
 			]
-		ok
+		end
 
 		return [
-			:matchType = "none",
-			:matched   = "",
-			:section  = []
+			[:matchtype, "none"],
+			[:matched, ""],
+			[:section, []]
 		]
-
-		def MatchPartialInfo(pcStr)
-			return This.PartialMatchInfo(pcStr)
-
+	end
+		def MatchPartialInfo(pxStr)
+			return this.PartialMatchInfo(pxStr)
+		end
 	# Returns the position where a partial or complete match of the pattern starts in the text, 0 when the text cannot match.
 	#
 	#   pcStr      the text typed so far
@@ -1694,50 +1695,50 @@ class stzRegex from stzObject
 	#              match nor a match (it does not raise)
 	#   note       the same answer as PartialMatchStart
 	#   see        PartialMatchStart, PartialMatchInfo
-	def FindPartialMatch(pcStr)
-		_nStart_ = This.PartialMatchStart(pcStr)
-		return _nStart_
-
-		def FindPartialMatchZ(pcStr)
-			return This.FindPartialMatch(pcStr)
-
+	def FindPartialMatch(pxStr)
+		nStart = this.PartialMatchStart(pxStr)
+		return nStart
+	end
+		def FindPartialMatchZ(pxStr)
+			return this.FindPartialMatch(pxStr)
+		end
 
 	# Returns the position where a partial or complete match starts in the text.
 	#
 	#   returns    a number; 0 when there is no match
 	#   see        FindPartialMatch, PartialMatchLength
-	def PartialMatchStart(pcStr)
-		_aInfo_ = This.PartialMatchInfo(pcStr)
-		if _aInfo_[1][2] = "none" return 0 ok
-		return _aInfo_[3][2][1]
-
-	def FindPartialMatchZZ(pcStr)
-		return This.PartialMatchInfo(pcStr)[3][2]
-
+	def PartialMatchStart(pxStr)
+		xInfo = this.PartialMatchInfo(pxStr)
+		if xInfo[1][2] = "none" return 0 end
+		return xInfo[3][2][1]
+	end
+	def FindPartialMatchZZ(pxStr)
+		return this.PartialMatchInfo(pxStr)[3][2]
+	end
 	# Returns how many characters of the text the partial or complete match covers: the partial match 123- gives 4.
 	#
 	#   pcStr      the text typed so far
 	#   returns    a number of characters, not bytes; 0 when there is no match
 	#   note       12 against \d{3} gives 2 and a complete 123 gives 3
 	#   see        PartialMatchStart, PartialMatchInfo
-	def PartialMatchLength(pcStr)
-		_aInfo_ = This.PartialMatchInfo(pcStr)
-		if _aInfo_[1][2] = "none" return 0 ok
-		return StzLen(_aInfo_[2][2])
-
-		def PartialMatchSize(pcStr)
-			return This.PartialMatchLength(pcStr)
-
-		def PartialMatchNumberOfChars(pcStr)
-			return This.PartialMatchLength(pcStr)
-
-	def PartialMatchZ(pcStr)
-		_aInfo_ = This.PartialMatchInfo(pcStr)
-		if _aInfo_[1][2] = "partial"
-			return [ 1, _aInfo_[3][2][1] ]
-		ok
+	def PartialMatchLength(pxStr)
+		xInfo = this.PartialMatchInfo(pxStr)
+		if xInfo[1][2] = "none" return 0 end
+		return StzLen(xInfo[2][2])
+	end
+		def PartialMatchSize(pxStr)
+			return this.PartialMatchLength(pxStr)
+		end
+		def PartialMatchNumberOfChars(pxStr)
+			return this.PartialMatchLength(pxStr)
+		end
+	def PartialMatchZ(pxStr)
+		xInfo = this.PartialMatchInfo(pxStr)
+		if xInfo[1][2] = "partial"
+			return [ 1, xInfo[3][2][1] ]
+		end
 		return [ 0, 0 ]
-
+	end
 	  #----------------------------#
 	 #  Recursive (Nested) Match  #
 	#----------------------------#
@@ -1746,32 +1747,32 @@ class stzRegex from stzObject
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        IsRecursiveMatch, RecursiveSubStrings, MatchManyRecursive
-	def MatchRecursive(pcStr)
-		_bResult_ = This.MatchXT(pcStr, 1, :MatchEntireContent, [ :RecursiveMatch ])
-		@bRecursiveMatch = _bResult_
-		return _bResult_
-
-		def RecursiveMatch(pcStr)
-			return This.MatchRecursive(pcStr)
-
+	def MatchRecursive(pxStr)
+		nResult = this.MatchXT(pxStr, 1, :matchentirecontent, [ :recursivematch ])
+		@bRecursiveMatch = StzIsTrue(nResult)
+		return nResult
+	end
+		def RecursiveMatch(pxStr)
+			return this.MatchRecursive(pxStr)
+		end
 		#--
 
-		def MatchNested(pcStr)
-			return This.MatchRecursive(pcStr)
-
-		def NestedMatch(pcStr)
-			return This.MatchRecursive(pcStr)
-
+		def MatchNested(pxStr)
+			return this.MatchRecursive(pxStr)
+		end
+		def NestedMatch(pxStr)
+			return this.MatchRecursive(pxStr)
+		end
 	# TRUE if the last call of the recursive match succeeded; a later call of another match method does not reset it.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        MatchRecursive, RecursiveMatchInfo
-	def IsRecursiveMatch()
+	def IsRecursiveMatch
 		return @bRecursiveMatch
-
-		def IsNestedMatch()
-			return This.IsRecursiveMatch()
-
+	end
+		def IsNestedMatch
+			return this.IsRecursiveMatch()
+		end
 	# Returns the nested matches found in the text of the last recursive match, with their count and sections.
 	#
 	#   returns    a hash list [ :IsRecursive, :depth, :matches ], where matches are [ text, [
@@ -1780,292 +1781,292 @@ class stzRegex from stzObject
 	#   note       the keys come back in lowercase; depth is the number of distinct nested matches,
 	#              which is not the nesting depth
 	#   see        RecursiveSubStrings, RecursiveDepth
-	def RecursiveMatchInfo()
-		if NOT This.IsRecursiveMatch()
-			return [ :IsRecursive = 0, :depth = 0, :matches = [] ]
-		ok
+	def RecursiveMatchInfo
+		if not this.IsRecursiveMatch()
+			return [ [:isrecursive, 0], [:depth, 0], [:matches, []] ]
+		end
 
-		_aMatches_ = []
-		_nMaxDepth_ = 0
+		vMatches = []
+		nMaxDepth = 0
 
-		_cStr_ = This.String()
-		_nStart_ = 1
-		This.MatchAt(_cStr_, _nStart_)
-		_acSeen_ = []
+		tStr = this.String()
+		nStart = 1
+		this.MatchAt(tStr, nStart)
+		vtSeen = []
 
-		while This.HasMatch()
+		while StzIsTrue(this.HasMatch())
 
-			_cCapture_ = StzEngineRegexCaptureText(@pRegexHandle, 1)
+			tCapture = StzEngineRegexCaptureText(@nRegexHandle, 1)
 
-			if StzFindFirst(_cCapture_, _acSeen_) = 0
+			if StzFindFirst(tCapture, vtSeen) = 0
 
-				_nS_ = StzEngineRegexCaptureStart(@pRegexHandle, 1)
-				_nE_ = StzEngineRegexCaptureEnd(@pRegexHandle, 1)
+				nS = StzEngineRegexCaptureStart(@nRegexHandle, 1)
+				nE = StzEngineRegexCaptureEnd(@nRegexHandle, 1)
 
-				_aMatches_ + [
-					_cCapture_,
-					[ _nS_, _nE_ ]
+				vMatches + [
+					tCapture,
+					[ nS, nE ]
 				]
 
-				_nMaxDepth_++
-				_acSeen_ + _cCapture_
-			ok
+				nMaxDepth++
+				vtSeen + tCapture
+			end
 
-			This.MatchAt(_cStr_, _nStart_++)
+			this.MatchAt(tStr, nStart++)
 
 		end
 
 		return [
-			:IsRecursive = 1,
-			:depth = _nMaxDepth_,
-			:matches = _aMatches_
+			[:isrecursive, 1],
+			[:depth, nMaxDepth],
+			[:matches, vMatches]
 		]
-
-		def NestedMatchInfo(pcStr)
-			return This.RecursiveMatchInfo(pcStr)
-
+	end
+		def NestedMatchInfo(ptStr)
+			return this.RecursiveMatchInfo(ptStr)
+		end
 	# TRUE if every text of the list matches the recursive pattern, stopping at the first one that does not.
 	#
 	#   pacStr     the list of texts to test, each a text
 	#   returns    TRUE or FALSE (1 or 0)
 	#   warning    raises an error for a non-list, an empty list or a list holding a non-text
 	#   see        MatchRecursive, MatchManyRecursiveXT
-	def MatchManyRecursive(pacStr)
-		if NOT ( isList(pacStr) and IsListOfStrings(pacStr) )
+	def MatchManyRecursive(pxStr)
+		if not ( IsList(pxStr) and StzIsTrue(IsListOfStrings(pxStr)) )
 			StzRaise("Incorrect param type! pacStr must be a list of strings.")
-		ok
+		end
 
-		_bResult_ = 1
-		_nLen_ = len(pacStr)
+		bResult = true
+		nLen = Len(pxStr)
 
-		for @i = 1 to _nLen_
-			if NOT This.MatchRecursive(pacStr[@i])
-				_bResult_ = 0
+		for @i = 1 to nLen
+			if not this.MatchRecursive(pxStr[@i])
+				bResult = false
 				exit
-			ok
-		next
+			end
+		end
 
-		return _bResult_
-
-		def MatchManyNested(pacStr)
-			return This.MatchManyRecursive(pacStr)
-
-	def MatchManyRecursiveXT(pacStr)
-		if NOT ( isList(pacStr) and IsListOfStrings(pacStr) )
+		return bResult
+	end
+		def MatchManyNested(pxStr)
+			return this.MatchManyRecursive(pxStr)
+		end
+	def MatchManyRecursiveXT(pxStr)
+		if not ( IsList(pxStr) and StzIsTrue(IsListOfStrings(pxStr)) )
 			StzRaise("Incorrect param type! pacStr must be a list of strings.")
-		ok
+		end
 
-		_abResult_ = []
-		_nLen_ = len(pacStr)
+		xAbResult = []
+		nLen = Len(pxStr)
 
-		for @i = 1 to _nLen_
-			_abResult_ + This.MatchRecursive(pacStr[@i])
-		next
+		for @i = 1 to nLen
+			xAbResult + this.MatchRecursive(pxStr[@i])
+		end
 
-		return _abResult_
-
-		def MatchManyNestedXT(pacStr)
-			return This.MatchManyRecursiveXT(pacStr)
-
-	def RecursiveSubStringsZZ()
-		return This.RecursiveMatchInfo()[3][2]
-
+		return xAbResult
+	end
+		def MatchManyNestedXT(pxStr)
+			return this.MatchManyRecursiveXT(pxStr)
+		end
+	def RecursiveSubStringsZZ
+		return this.RecursiveMatchInfo()[3][2]
+	end
 		#< @FunctionAlternativeForms
 
-		def RecursiveValuesZZ()
-			return This.RecursiveSubStringsZZ()
-
-		def NestedSubStringsZZ()
-			return This.RecursiveSubStringsZZ()
-
-		def NestedValuesZZ()
-			return This.RecursiveSubStringsZZ()
-
+		def RecursiveValuesZZ
+			return this.RecursiveSubStringsZZ()
+		end
+		def NestedSubStringsZZ
+			return this.RecursiveSubStringsZZ()
+		end
+		def NestedValuesZZ
+			return this.RecursiveSubStringsZZ()
+		end
 		#--
 
-		def RecursiveMatchesZZ()
-			return This.RecursiveSubStringsZZ()
-
-		def NestedMatchesZZ()
-			return This.RecursiveSubStringsZZ()
-
+		def RecursiveMatchesZZ
+			return this.RecursiveSubStringsZZ()
+		end
+		def NestedMatchesZZ
+			return this.RecursiveSubStringsZZ()
+		end
 	# Returns the distinct nested matches of the last recursive match, outermost first, as a list of text.
 	#
 	#   returns    a list of text; [ ] unless the last recursive match succeeded
 	#   note       for ((a)(b)) it answers the whole text, then (a), then (b)
 	#   see        RecursiveMatchInfo, FindRecursiveSubStrings, RecursiveDepth
 		#>
-	def RecursiveSubStrings()
-		_aTemp_ = This.RecursiveMatchInfo()[3][2]
-		_nLen_ = len(_aTemp_)
+	def RecursiveSubStrings
+		xTemp = this.RecursiveMatchInfo()[3][2]
+		nLen = Len(xTemp)
 
-		_acResult_ = []
+		vtResult = []
 
-		for @i = 1 to _nLen_
-			_acResult_ + _aTemp_[@i][1]
-		next
+		for @i = 1 to nLen
+			vtResult + xTemp[@i][1]
+		end
 
-		return _acResult_
-
+		return vtResult
+	end
 		#< @FunctionAlternativeForms
 
-		def RecursiveValues()
-			return This.RecursiveSubStrings()
-
-		def NestedSubStrings()
-			return This.RecursiveSubStrings()
-
-		def NestedValues()
-			return This.RecursiveSubStrings()
-
+		def RecursiveValues
+			return this.RecursiveSubStrings()
+		end
+		def NestedSubStrings
+			return this.RecursiveSubStrings()
+		end
+		def NestedValues
+			return this.RecursiveSubStrings()
+		end
 		#---
 
-		def RecursiveMatches()
-			return This.RecursiveSubStrings()
-
-		def NestedMatches()
-			return This.RecursiveSubStrings()
-
+		def RecursiveMatches
+			return this.RecursiveSubStrings()
+		end
+		def NestedMatches
+			return this.RecursiveSubStrings()
+		end
 		#>
 
-	def RecursiveSubStringsZ()
-		_aTemp_ = This.RecursiveMatchInfo()[3][2]
-		_nLen_ = len(_aTemp_)
+	def RecursiveSubStringsZ
+		xTemp = this.RecursiveMatchInfo()[3][2]
+		nLen = Len(xTemp)
 
-		_acResult_ = []
+		vtResult = []
 
-		for @i = 1 to _nLen_
-			_acResult_ + [ _aTemp_[@i][1], _aTemp_[@i][2][1] ]
-		next
+		for @i = 1 to nLen
+			vtResult + [ xTemp[@i][1], xTemp[@i][2][1] ]
+		end
 
-		return _acResult_
-
+		return vtResult
+	end
 		#< @FunctionAlternativeForms
 
-		def RecursiveValuesZ()
-			return This.RecursiveSubStringsZ()
-
-		def NestedSubStringsZ()
-			return This.RecursiveSubStringsZ()
-
-		def NestedValuesZ()
-			return This.RecursiveSubStringsZ()
-
+		def RecursiveValuesZ
+			return this.RecursiveSubStringsZ()
+		end
+		def NestedSubStringsZ
+			return this.RecursiveSubStringsZ()
+		end
+		def NestedValuesZ
+			return this.RecursiveSubStringsZ()
+		end
 		#--
 
-		def RecursiveMatchesZ()
-			return This.RecursiveSubStringsZ()
-
-		def NestedMatchesZ()
-			return This.RecursiveSubStringsZ()
-
+		def RecursiveMatchesZ
+			return this.RecursiveSubStringsZ()
+		end
+		def NestedMatchesZ
+			return this.RecursiveSubStringsZ()
+		end
 		#>
 
-	def FindRecursiveSubStringsZZ()
-		_aTemp_ = This.RecursiveMatchInfo()[3][2]
-		_nLen_ = len(_aTemp_)
+	def FindRecursiveSubStringsZZ
+		xTemp = this.RecursiveMatchInfo()[3][2]
+		nLen = Len(xTemp)
 
-		_acResult_ = []
+		vtResult = []
 
-		for @i = 1 to _nLen_
-			_acResult_ + _aTemp_[@i][2]
-		next
+		for @i = 1 to nLen
+			vtResult + xTemp[@i][2]
+		end
 
-		return _acResult_
-
+		return vtResult
+	end
 		#< @FunctionAlternativeForms
 
-		def FindRecursiveValuesZZ()
-			return This.FindRecursiveSubStringsZZ()
-
-		def FindNestedSubStringsZZ()
-			return This.FindRecursiveSubStringsZZ()
-
-		def FindNestedValuesZZ()
-			return This.FindRecursiveSubStringsZZ()
-
+		def FindRecursiveValuesZZ
+			return this.FindRecursiveSubStringsZZ()
+		end
+		def FindNestedSubStringsZZ
+			return this.FindRecursiveSubStringsZZ()
+		end
+		def FindNestedValuesZZ
+			return this.FindRecursiveSubStringsZZ()
+		end
 		#--
 
-		def FindRecursiveMatchesZZ()
-			return This.FindRecursiveSubStringsZZ()
-
-		def FindNestedMatchesZZ()
-			return This.FindRecursiveSubStringsZZ()
-
-		def FindRecursiveZZ()
-			return This.FindRecursiveSubStringsZZ()
-
-		def FindNestedZZ()
-			return This.FindRecursiveSubStringsZZ()
-
+		def FindRecursiveMatchesZZ
+			return this.FindRecursiveSubStringsZZ()
+		end
+		def FindNestedMatchesZZ
+			return this.FindRecursiveSubStringsZZ()
+		end
+		def FindRecursiveZZ
+			return this.FindRecursiveSubStringsZZ()
+		end
+		def FindNestedZZ
+			return this.FindRecursiveSubStringsZZ()
+		end
 	# Returns the start positions of the nested matches of the last recursive match, outermost first.
 	#
 	#   returns    a list of numbers; [ ] unless the last recursive match succeeded
 	#   see        RecursiveSubStrings, RecursiveMatchInfo
 		#>
-	def FindRecursiveSubStrings()
-		_aTemp_ = This.RecursiveMatchInfo()[3][2]
-		_nLen_ = len(_aTemp_)
+	def FindRecursiveSubStrings
+		xTemp = this.RecursiveMatchInfo()[3][2]
+		nLen = Len(xTemp)
 
-		_acResult_ = []
+		vtResult = []
 
-		for @i = 1 to _nLen_
-			_acResult_ + _aTemp_[@i][2][1]
-		next
+		for @i = 1 to nLen
+			vtResult + xTemp[@i][2][1]
+		end
 
-		return _acResult_
-
+		return vtResult
+	end
 		#< @FunctionAlternativeForms
 
-		def FindRecursiveSubStringsZ()
-			return This.FindRecursiveSubStrings()
-
-		def FindRecursiveValues()
-			return This.FindRecursiveSubStrings()
-
-		def FindRecursiveValuesZ()
-			return This.FindRecursiveSubStrings()
-
+		def FindRecursiveSubStringsZ
+			return this.FindRecursiveSubStrings()
+		end
+		def FindRecursiveValues
+			return this.FindRecursiveSubStrings()
+		end
+		def FindRecursiveValuesZ
+			return this.FindRecursiveSubStrings()
+		end
 		#--
 
-		def FindNestedSubPatterns()
-			return This.FindRecursiveSubStrings()
-
-		def FindNestedSubStringsZ()
-			return This.FindRecursiveSubStrings()
-
-		def FindNestedValues()
-			return This.FindRecursiveSubStrings()
-
-		def FindNestedValuesZ()
-			return This.FindRecursiveSubStrings()
-
+		def FindNestedSubPatterns
+			return this.FindRecursiveSubStrings()
+		end
+		def FindNestedSubStringsZ
+			return this.FindRecursiveSubStrings()
+		end
+		def FindNestedValues
+			return this.FindRecursiveSubStrings()
+		end
+		def FindNestedValuesZ
+			return this.FindRecursiveSubStrings()
+		end
 		#==
 
-		def FindRecursiveMatches()
-			return This.FindRecursiveSubStrings()
-
-		def FindRecursiveMatchesZ()
-			return This.FindRecursiveSubStrings()
-
-		def FindNestedMatches()
-			return This.FindRecursiveSubStrings()
-
-		def FindNestedMatchesZ()
-			return This.FindRecursiveSubStrings()
-
-		def FindRecursive()
-			return This.FindRecursiveSubStrings()
-
-		def FindRecursiveZ()
-			return This.FindRecursiveSubStrings()
-
-		def FindNested()
-			return This.FindRecursiveSubStrings()
-
-		def FindNestedZ()
-			return This.FindRecursiveSubStrings()
-
+		def FindRecursiveMatches
+			return this.FindRecursiveSubStrings()
+		end
+		def FindRecursiveMatchesZ
+			return this.FindRecursiveSubStrings()
+		end
+		def FindNestedMatches
+			return this.FindRecursiveSubStrings()
+		end
+		def FindNestedMatchesZ
+			return this.FindRecursiveSubStrings()
+		end
+		def FindRecursive
+			return this.FindRecursiveSubStrings()
+		end
+		def FindRecursiveZ
+			return this.FindRecursiveSubStrings()
+		end
+		def FindNested
+			return this.FindRecursiveSubStrings()
+		end
+		def FindNestedZ
+			return this.FindRecursiveSubStrings()
+		end
 	# Returns how deep the matches found by the last recursive match are nested inside one another: ((x)(y)(z)) gives 2.
 	#
 	#   returns    a number; 0 unless the last recursive match succeeded
@@ -2073,62 +2074,62 @@ class stzRegex from stzObject
 	#              ((x)(y)(z)) gives 2 although 4 brackets match; RecursiveMatchInfo counts matches
 	#              instead
 	#   see        RecursiveMatchInfo, NestedDepth, RecursiveSubStringsZZ
-	def RecursiveDepth()
-		_aMatches_ = This.RecursiveMatchInfo()[3][2]
-		_nMatches_ = ring_len(_aMatches_)
-		_nDepth_ = 0
+	def RecursiveDepth
+		xMatches = this.RecursiveMatchInfo()[3][2]
+		nMatches = ring_len(xMatches)
+		nDepth = 0
 
-		for _i_ = 1 to _nMatches_
+		for i = 1 to nMatches
 			# a match sits one level deeper than every other match that holds it
-			_nLevel_ = 1
-			_nStart_ = _aMatches_[_i_][2][1]
-			_nEnd_ = _aMatches_[_i_][2][2]
+			nLevel = 1
+			nStart = xMatches[i][2][1]
+			nEnd = xMatches[i][2][2]
 
-			for _j_ = 1 to _nMatches_
-				if _j_ != _i_ and _aMatches_[_j_][2][1] <= _nStart_ and _aMatches_[_j_][2][2] >= _nEnd_
-					_nLevel_++
-				ok
-			next
+			for j = 1 to nMatches
+				if j != i and xMatches[j][2][1] <= nStart and xMatches[j][2][2] >= nEnd
+					nLevel++
+				end
+			end
 
-			if _nLevel_ > _nDepth_
-				_nDepth_ = _nLevel_
-			ok
-		next
+			if nLevel > nDepth
+				nDepth = nLevel
+			end
+		end
 
-		return _nDepth_
-
+		return nDepth
+	end
 		# Returns how deep the matches found by the last recursive match are nested inside one another; the same answer as the recursive depth.
 		#
 		#   returns    a number; 0 unless the last recursive match succeeded
 		#   note       ((x)(y)(z)) gives 2 although 4 brackets match
 		#   see        RecursiveDepth
-		def NestedDepth()
-			return This.RecursiveDepth()
-
+		def NestedDepth
+			return this.RecursiveDepth()
+		end
 	#-- Named Recursive Match
 
-	def RecursiveNames()
-		return This.Names()
-
+	def RecursiveNames
+		return this.Names()
+	end
 		#< @FunctionAlternativeForms
 
-		def RecursiveNamedGroups()
-			return This.RecursiveNames()
-
-		def RecursiveGroupsNames()
-			return This.RecursiveNames()
-
+		def RecursiveNamedGroups
+			return this.RecursiveNames()
+		end
+		def RecursiveGroupsNames
+			return this.RecursiveNames()
+		end
 		#--
 
-		def NestedNames()
-			return This.RecursiveNames()
-
-		def NestedNamedGroups()
-			return This.RecursiveNames()
-
-		def NestedGroupsNames()
-			return This.RecursiveNames()
-
+		def NestedNames
+			return this.RecursiveNames()
+		end
+		def NestedNamedGroups
+			return this.RecursiveNames()
+		end
+		def NestedGroupsNames
+			return this.RecursiveNames()
+		end
 		#>
 
 	  #-----------------------#
@@ -2143,9 +2144,9 @@ class stzRegex from stzObject
 	#   warning    the library has no analyser that explains a pattern it does not know, so an empty
 	#              text means no explanation is available, not that the pattern is wrong
 	#   see        ExplainXT, Pattern, IsValid
-	def Explain()
-		return This._ExplanationPart(1)
-
+	def Explain
+		return this._ExplanationPart(1)
+	end
 	# Returns the detailed explanation of the pattern, with groups and examples, when the library knows it by name.
 	#
 	#   returns    text; empty for a pattern outside the named catalogue and for a catalogue
@@ -2153,27 +2154,29 @@ class stzRegex from stzObject
 	#   warning    the library has no analyser that explains a pattern it does not know, so an empty
 	#              text means no explanation is available, not that the pattern is wrong
 	#   see        Explain, Pattern
-	def ExplainXT()
-		return This._ExplanationPart(2)
-
+	def ExplainXT
+		return this._ExplanationPart(2)
+	end
 	def _ExplanationPart(pnPart)
-		_cName_ = RegexPatternName(This.Pattern())
+		tName = RegexPatternName(this.Pattern())
 
-		if _cName_ = ""
+		if tName = ""
 			return ""
-		ok
+		end
 
-		_cResult_ = ""
+		tResult = ""
 
 		# a catalogue name without an explanation entry makes RegexPatternExplanation raise
 		try
-			_cResult_ = RegexPatternExplanation(_cName_)[pnPart]
+			tResult = RegexPatternExplanation(tName)[pnPart]
 		catch
-			_cResult_ = ""
-		done
+			tResult = ""
+		end
 
-		if NOT isString(_cResult_)
+		if not IsString(tResult)
 			return ""
-		ok
+		end
 
-		return _cResult_
+		return tResult
+	end
+end

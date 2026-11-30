@@ -295,17 +295,17 @@ ok
 
 # Loading files related to REGEX module
 
-    load "regex/stzRegex.ring"
-    load "regex/stzRegexMaker.ring"
-    load "regex/stzListex.ring"
-    load "regex/stzNumbrex.ring"
-    load "regex/stzTimex.ring"
-    load "regex/stzMatrex.ring"
-    load "regex/stzTablex.ring"
-    load "regex/stzGraphex.ring"
+    load "regex/stzRegex.haro"
+    load "regex/stzRegexMaker.haro"
+    load "regex/stzListex.haro"
+    load "regex/stzNumbrex.haro"
+    load "regex/stzTimex.haro"
+    load "regex/stzMatrex.haro"
+    load "regex/stzTablex.haro"
+    load "regex/stzGraphex.haro"
 
-    load "regex/stzListexUter.ring"
-    load "regex/stzRegexUter.ring"
+    load "regex/stzListexUter.haro"
+    load "regex/stzRegexUter.haro"
 
 # Loading files related to the LIST module
 

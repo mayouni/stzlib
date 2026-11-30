@@ -14,15 +14,15 @@
 */
 
 # Quick constructor functions
-func StzTimexQ(_cPattern_)
-	return new stzTimex(_cPattern_)
-
-func Timex(_cPattern_)
-	return new stzTimex(_cPattern_)
-
-func Tmx(_cPattern_)
-	return new stzTimex(_cPattern_)
-
+func StzTimexQ(pxPattern)
+	return new stzTimex(pxPattern)
+end
+func Timex(pxPattern)
+	return new stzTimex(pxPattern)
+end
+func Tmx(pxPattern)
+	return new stzTimex(pxPattern)
+end
 # Matches a regex-like pattern language for time structures, such as @Event -> @Duration -> @Event, against timelines and lists of dates.
 #
 # A pattern is a sequence of steps joined by ->, each step an @Instant, @Duration, @Event, @Sequence
@@ -51,24 +51,24 @@ func Tmx(_cPattern_)
 #   see        stzTimeLine, stzCalendar, stzListex
 class stzTimex from stzObject
 	
-	@cPattern           # The pattern string, e.g., "{@Instant -> @Duration(1h..2h) -> @Event}"
-	@aTokens            # Parsed token definitions
-	@oTarget            # Target data to match against (stzTimeline, list, etc.)
-	@bTargetSet = 0     # 1 once a target has been given
-	@bDebugMode = 0 # Debug flag
-	@aMatchedParts = [] # Extracted matches like regex groups
+	@tPattern           # The pattern string, e.g., "{@Instant -> @Duration(1h..2h) -> @Event}"
+	@xTokens            # Parsed token definitions
+	@xTarget            # Target data to match against (stzTimeline, list, etc.)
+	@bTargetSet = false     # 1 once a target has been given
+	@bDebugMode = false # Debug flag
+	@vMatchedParts = [] # Extracted matches like regex groups
 	
 	# Pattern definitions for parsing
-	@cInstantPattern = '@Instant(?:\((.*?)\))?'
-	@cDurationPattern = '@Duration(?:\((.*?)\))?'
-	@cEventPattern = '@Event(?:\((.*?)\))?'
-	@cSequencePattern = '@Sequence(?:\((.*?)\))?'
-	@cFramePattern = '@Frame(?:\((.*?)\))?'
+	@tInstantPattern = '@Instant(?:\((.*?)\))?'
+	@tDurationPattern = '@Duration(?:\((.*?)\))?'
+	@tEventPattern = '@Event(?:\((.*?)\))?'
+	@tSequencePattern = '@Sequence(?:\((.*?)\))?'
+	@tFramePattern = '@Frame(?:\((.*?)\))?'
 	
-	@cQuantifierPattern = '([+*?~]|\d+|\d+-\d+)'
-	@cNegationPattern = '@!'
-	@cConstraintPattern = '\((.*?)\)'
-	@cSetPattern = '\{(.*?)\}'
+	@tQuantifierPattern = '([+*?~]|\d+|\d+-\d+)'
+	@tNegationPattern = '@!'
+	@tConstraintPattern = '\((.*?)\)'
+	@tSetPattern = '\{(.*?)\}'
 	
 	  #-------------------#
 	 #  INITIALIZATION   #
@@ -80,24 +80,24 @@ class stzTimex from stzObject
 	#   returns    nothing; the object is built
 	#   note       build with StzTimexQ, Timex or Tmx; the debug flag prints the parse
 	#   see        Pattern, Tokens, MatchExact
-	def init(_cPattern_)
-		if NOT isString(_cPattern_)
-			raise("Error: Pattern must be a string")
-		ok
+	def init(pxPattern)
+		if not IsString(pxPattern)
+			Raise("Error: Pattern must be a string")
+		end
 		
-		@cPattern = This.NormalizePattern(_cPattern_)
+		@tPattern = this.NormalizePattern(pxPattern)
 
-		@aMatchedParts = []
+		@vMatchedParts = []
 		
 		# Parse pattern into tokens
-		@aTokens = This.ParsePattern(@cPattern)
+		@xTokens = this.ParsePattern(@tPattern)
 			
 		if @bDebugMode
 			? "=== stzTimex Init ==="
-			? "Pattern: " + @cPattern
-			? "Tokens parsed: " + len(@aTokens)
-		ok
-
+			? "Pattern: " + @tPattern
+			? "Tokens parsed: " + StzTextOf(Len(@xTokens))
+		end
+	end
 	
 	# Returns the slice of a text from one position to another, both included.
 	#
@@ -108,25 +108,25 @@ class stzTimex from stzObject
 	#   note       the global @StzMid takes a start and a COUNT, whereas every slice of this parser is
 	#              written from a start and an END, so they all pass through here
 	#   see        ParsePattern, SplitByOperator
-	def _Mid(s, n1, n2)
-		return @StzMid(s, n1, n2 - n1 + 1)
-
+	def _Mid(pxS, pxN1, pxN2)
+		return @StzMid(pxS, pxN1, pxN2 - pxN1 + 1)
+	end
 	# Returns the pattern text trimmed and wrapped in braces when it is not yet.
 	#
 	#   _cPattern_   the pattern as text
 	#   returns      a text
 	#   note         @Event(A) with spaces around gives {@Event(A)}, and {x} stays {x}
 	#   see          ParsePattern, Pattern
-	def NormalizePattern(_cPattern_)
-		_cPattern_ = trim(_cPattern_)
+	def NormalizePattern(pxPattern)
+		pxPattern = Trim(pxPattern)
 		
 		# Ensure pattern is wrapped in {}
-		if NOT (startsWith(_cPattern_, "{") and endsWith(_cPattern_, "}"))
-			_cPattern_ = "{" + _cPattern_ + "}"
-		ok
+		if not (StartsWith(pxPattern, "{") and StzIsTrue(EndsWith(pxPattern, "}")))
+			pxPattern = "{" + pxPattern + "}"
+		end
 		
-		return _cPattern_
-	
+		return pxPattern
+	end
 	  #--------------------#
 	 #  PATTERN PARSING   #
 	#--------------------#
@@ -138,41 +138,41 @@ class stzTimex from stzObject
 	#   note       {@Instant -> @Duration(1h..2h) -> @Event(X)} gives three tokens; a step with a vertical bar
 	#              outside brackets is ONE token, an alternation
 	#   see        Tokens, SplitByOperator, ParseSingleToken
-	def ParsePattern(_cPattern_)
+	def ParsePattern(pxPattern)
 		# Remove outer braces
-		_cInner_ = This._Mid(_cPattern_, 2, StzLen(_cPattern_) - 1)
-		_cInner_ = trim(_cInner_)
+		tInner = this._Mid(pxPattern, 2, StzLen(pxPattern) - 1)
+		tInner = Trim(tInner)
 		
 		if @bDebugMode
-			? "Parsing inner pattern: " + _cInner_
-		ok
+			? "Parsing inner pattern: " + tInner
+		end
 		
 		# Split by sequence operator (->)
-		_aParts_ = This.SplitByOperator(_cInner_, "->")
+		xParts = this.SplitByOperator(tInner, "->")
 		
-		_aTokens_ = []
-		_nLen_ = len(_aParts_)
-		for _i_ = 1 to _nLen_
-			_cPart_ = @trim(_aParts_[_i_])
+		vTokens = []
+		nLen = Len(xParts)
+		for i = 1 to nLen
+			tPart = @trim(xParts[i])
 			
-			if _cPart_ = ""
+			if tPart = ""
 				loop
-			ok
+			end
 			
 			# Check for alternation (|)
-			if contains(_cPart_, "|")
-				_aToken_ = This.ParseAlternation(_cPart_)
+			if StzIsTrue(Contains(tPart, "|"))
+				xToken = this.ParseAlternation(tPart)
 			else
-				_aToken_ = This.ParseSingleToken(_cPart_)
-			ok
+				xToken = this.ParseSingleToken(tPart)
+			end
 			
-			if len(_aToken_) > 0
-				_aTokens_ + _aToken_
-			ok
-		next
+			if Len(xToken) > 0
+				vTokens + xToken
+			end
+		end
 		
-		return _aTokens_
-	
+		return vTokens
+	end
 	# Cuts a text into trimmed parts at an operator that stands outside brackets.
 	#
 	#   cStr       the text to cut
@@ -182,65 +182,65 @@ class stzTimex from stzObject
 	#              does not cut; an empty text gives no part; an operator first or twice in a row leaves an
 	#              empty part
 	#   see        ParsePattern, ParseAlternation
-	def SplitByOperator(cStr, cOperator)
+	def SplitByOperator(pxStr, pxOperator)
 		# Split by operator but respect parentheses nesting
-		_aParts_ = []
-		_cCurrent_ = ""
-		_nDepth_ = 0
-		_nLen_ = StzLen(cStr)
-		_nOpLen_ = StzLen(cOperator)
+		vParts = []
+		tCurrent = ""
+		nDepth = 0
+		nLen = StzLen(pxStr)
+		nOpLen = StzLen(pxOperator)
 		
-		for _i_ = 1 to _nLen_
-			_cChar_ = StzMid(cStr, _i_, 1)
+		for nI = 1 to nLen
+			tChar = StzMid(pxStr, nI, 1)
 			
-			if _cChar_ = "(" or _cChar_ = "{"
-				_nDepth_++
-				_cCurrent_ += _cChar_
+			if tChar = "(" or tChar = "{"
+				nDepth++
+				tCurrent += tChar
 
-			but _cChar_ = ")" or _cChar_ = "}"
-				_nDepth_--
-				_cCurrent_ += _cChar_
+			elseif tChar = ")" or tChar = "}"
+				nDepth--
+				tCurrent += tChar
 
-			but _nDepth_ = 0 and This._Mid(cStr, _i_, _i_ + _nOpLen_ - 1) = cOperator
-				_aParts_ + @trim(_cCurrent_)
-				_cCurrent_ = ""
-				_i_ += _nOpLen_ - 1  # Skip operator
+			elseif nDepth = 0 and this._Mid(pxStr, nI, nI + nOpLen - 1) = pxOperator
+				vParts + @trim(tCurrent)
+				tCurrent = ""
+				nI += nOpLen - 1  # Skip operator
 			else
-				_cCurrent_ += _cChar_
-			ok
-		next
+				tCurrent += tChar
+			end
+		end
 		
-		if len(_cCurrent_) > 0
-			_aParts_ + @trim(_cCurrent_)
-		ok
+		if Len(tCurrent) > 0
+			vParts + @trim(tCurrent)
+		end
 		
-		return _aParts_
-	
+		return vParts
+	end
 	# TRUE if a text opens with a bracket and that very bracket closes at the last character.
 	#
 	#   s          the text
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       (a|b) is one group and (a)|(b) is not
 	#   see        ParseAlternation
-	def _IsOneGroup(s)
-		if NOT (startsWith(s, "(") and endsWith(s, ")"))
-			return 0
-		ok
-		_nLen_ = StzLen(s)
-		_nDepth_ = 0
-		for _i_ = 1 to _nLen_
-			_cChar_ = StzMid(s, _i_, 1)
-			if _cChar_ = "("
-				_nDepth_++
-			but _cChar_ = ")"
-				_nDepth_--
-			ok
-			if _nDepth_ = 0 and _i_ < _nLen_
-				return 0
-			ok
-		next
-		return 1
-
+	def _IsOneGroup(pxS)
+		if not (StartsWith(pxS, "(") and StzIsTrue(EndsWith(pxS, ")")))
+			return false
+		end
+		nLen = StzLen(pxS)
+		nDepth = 0
+		for i = 1 to nLen
+			tChar = StzMid(pxS, i, 1)
+			if tChar = "("
+				nDepth++
+			elseif tChar = ")"
+				nDepth--
+			end
+			if nDepth = 0 and i < nLen
+				return false
+			end
+		end
+		return true
+	end
 	# Reads a step that offers alternatives, such as event A or event B, into one alternation token.
 	#
 	#   _cTokenStr_the text of the alternation, its alternatives joined by vertical bars, with or
@@ -250,37 +250,37 @@ class stzTimex from stzObject
 	#   warning    a quantifier after the group, as in (@Event(A)|@Event(B))+, leaves no alternative, so
 	#              such a pattern never matches
 	#   see        ParseSingleToken, SplitByOperator
-	def ParseAlternation(_cTokenStr_)
+	def ParseAlternation(pxTokenStr)
 		# Handle (A | B | C) patterns
 		# Strip outer parentheses if present
-		if This._IsOneGroup(_cTokenStr_)
-			_cTokenStr_ = This._Mid(_cTokenStr_, 2, StzLen(_cTokenStr_) - 1)
-		ok
+		if this._IsOneGroup(pxTokenStr)
+			pxTokenStr = this._Mid(pxTokenStr, 2, StzLen(pxTokenStr) - 1)
+		end
 		
 		# Split by |
-		_aParts_ = This.SplitByOperator(_cTokenStr_, "|")
-		_nLenParts_ = len(_aParts_)
-		_aAlternatives_ = []
+		xParts = this.SplitByOperator(pxTokenStr, "|")
+		nLenParts = Len(xParts)
+		vAlternatives = []
 		
-		for _i_ = 1 to _nLenParts_
-			_cPart_ = @trim(_aParts_[_i_])
-			if This._IsOneGroup(_cPart_)
-				_cPart_ = @trim(This._Mid(_cPart_, 2, StzLen(_cPart_) - 1))
-			ok
-			if _cPart_ != ""
-				_aToken_ = This.ParseSingleToken(_cPart_)
-				if len(_aToken_) > 0
-					_aAlternatives_ + _aToken_
-				ok
-			ok
-		next
+		for i = 1 to nLenParts
+			tPart = @trim(xParts[i])
+			if this._IsOneGroup(tPart)
+				tPart = @trim(this._Mid(tPart, 2, StzLen(tPart) - 1))
+			end
+			if tPart != ""
+				xToken = this.ParseSingleToken(tPart)
+				if Len(xToken) > 0
+					vAlternatives + xToken
+				end
+			end
+		end
 		
 		return [
 			["type", "alternation"],
-			["alternatives", _aAlternatives_],
+			["alternatives", vAlternatives],
 			["negated", 0]
 		]
-	
+	end
 	# Reads one step such as @Event(A)? or @Duration* into a token with its type, label, constraints and quantifier.
 	#
 	#   _cTokenStr_the text of one step
@@ -290,134 +290,134 @@ class stzTimex from stzObject
 	#              token marked negated; a duration step reads its brackets as constraints and an event step
 	#              reads Label:Duration as a label and a constraint
 	#   see        ParseConstraints, ParsePattern
-	def ParseSingleToken(_cTokenStr_)
-		_cTokenStr_ = @trim(_cTokenStr_)
+	def ParseSingleToken(pxTokenStr)
+		pxTokenStr = @trim(pxTokenStr)
 		
-		if _cTokenStr_ = ""
+		if StzIsNullValue(pxTokenStr)
 			return []
-		ok
+		end
 		
 		# Check for negation
-		_bNegated_ = 0
-		if startsWith(_cTokenStr_, "@!")
-			_bNegated_ = 1
-			_cTokenStr_ = "@" + This._Mid(_cTokenStr_, 3, StzLen(_cTokenStr_))
-		ok
+		bNegated = false
+		if StzIsTrue(StartsWith(pxTokenStr, "@!"))
+			bNegated = true
+			pxTokenStr = "@" + this._Mid(pxTokenStr, 3, StzLen(pxTokenStr))
+		end
 		
 		# Initialize token properties
-		_cType_ = ""
-		_cLabel_ = ""
-		_aConstraints_ = []
-		_nMin_ = 1
-		_nMax_ = 1
-		_bCyclic_ = 0
+		tType = ""
+		tLabel = ""
+		xConstraints = []
+		nMin = 1
+		nMax = 1
+		bCyclic = false
 		
 		# Identify token type
-		if startsWith(_cTokenStr_, "@Instant")
-			_cType_ = "instant"
-			_cTokenStr_ = This._Mid(_cTokenStr_, 9, StzLen(_cTokenStr_))
+		if StzIsTrue(StartsWith(pxTokenStr, "@Instant"))
+			tType = "instant"
+			pxTokenStr = this._Mid(pxTokenStr, 9, StzLen(pxTokenStr))
 	
-		but startsWith(_cTokenStr_, "@Duration")
-			_cType_ = "duration"
-			_cTokenStr_ = This._Mid(_cTokenStr_, 10, StzLen(_cTokenStr_))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@Duration"))
+			tType = "duration"
+			pxTokenStr = this._Mid(pxTokenStr, 10, StzLen(pxTokenStr))
 	
-		but startsWith(_cTokenStr_, "@Event")
-			_cType_ = "event"
-			_cTokenStr_ = This._Mid(_cTokenStr_, 7, StzLen(_cTokenStr_))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@Event"))
+			tType = "event"
+			pxTokenStr = this._Mid(pxTokenStr, 7, StzLen(pxTokenStr))
 	
-		but startsWith(_cTokenStr_, "@Sequence")
-			_cType_ = "sequence"
-			_cTokenStr_ = This._Mid(_cTokenStr_, 10, StzLen(_cTokenStr_))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@Sequence"))
+			tType = "sequence"
+			pxTokenStr = this._Mid(pxTokenStr, 10, StzLen(pxTokenStr))
 	
-		but startsWith(_cTokenStr_, "@Frame")
-			_cType_ = "frame"
-			_cTokenStr_ = This._Mid(_cTokenStr_, 7, StzLen(_cTokenStr_))
+		elseif StzIsTrue(StartsWith(pxTokenStr, "@Frame"))
+			tType = "frame"
+			pxTokenStr = this._Mid(pxTokenStr, 7, StzLen(pxTokenStr))
 	
 		else
 			if @bDebugMode
-				? "Unknown token type: " + _cTokenStr_
-			ok
+				? "Unknown token type: " + pxTokenStr
+			end
 			return []
-		ok
+		end
 		
 		# Extract label from parentheses
-		_nOpenParen_ = StzFindFirst("(", _cTokenStr_)
-		if _nOpenParen_ > 0
-			_nCloseParen_ = StzFindFirst(")", _cTokenStr_)
-			if _nCloseParen_ > _nOpenParen_
-				_cContent_ = This._Mid(_cTokenStr_, _nOpenParen_ + 1, _nCloseParen_ - 1)
+		nOpenParen = StzFindFirst("(", pxTokenStr)
+		if nOpenParen > 0
+			nCloseParen = StzFindFirst(")", pxTokenStr)
+			if nCloseParen > nOpenParen
+				tContent = this._Mid(pxTokenStr, nOpenParen + 1, nCloseParen - 1)
 				
 				# For Event type: check if label contains duration constraint (Label:Duration)
-				if _cType_ = "event" and contains(_cContent_, ":")
-					_aParts_ = @split(_cContent_, ":")
-					_cLabel_ = @trim(_aParts_[1])
-					if len(_aParts_) > 1
-						_cDurationPart_ = @trim(_aParts_[2])
-						_aConstraints_ = This.ParseConstraints(_cDurationPart_)
-					ok
+				if tType = "event" and StzIsTrue(Contains(tContent, ":"))
+					xParts = @Split(tContent, ":")
+					tLabel = @trim(xParts[1])
+					if Len(xParts) > 1
+						tDurationPart = @trim(xParts[2])
+						xConstraints = this.ParseConstraints(tDurationPart)
+					end
 				# For Duration type: parse as constraints
-				but _cType_ = "duration"
-					_cLabel_ = ""
-					_aConstraints_ = This.ParseConstraints(_cContent_)
+				elseif tType = "duration"
+					tLabel = ""
+					xConstraints = this.ParseConstraints(tContent)
 				# For other types: just label
 				else
-					_cLabel_ = _cContent_
-				ok
-			ok
-		ok
+					tLabel = tContent
+				end
+			end
+		end
 		
 		# Extract quantifier from end
-		_cLastChar_ = StzRight(_cTokenStr_, 1)
-		if _cLastChar_ = "+"
-			_nMin_ = 1
-			_nMax_ = 999999
-		but _cLastChar_ = "*"
-			_nMin_ = 0
-			_nMax_ = 999999
-		but _cLastChar_ = "?"
-			_nMin_ = 0
-			_nMax_ = 1
-		but _cLastChar_ = "~"
-			_bCyclic_ = 1
-		ok
+		tLastChar = StzRight(pxTokenStr, 1)
+		if tLastChar = "+"
+			nMin = 1
+			nMax = 999999
+		elseif tLastChar = "*"
+			nMin = 0
+			nMax = 999999
+		elseif tLastChar = "?"
+			nMin = 0
+			nMax = 1
+		elseif tLastChar = "~"
+			bCyclic = true
+		end
 		
 		# Check for numeric quantifiers: the digits (and a dash) that close the step
-		if isDigit(_cLastChar_)
-			_nLenTokenStr_ = StzLen(_cTokenStr_)
-			_nQuantStart_ = _nLenTokenStr_
+		if StzIsTrue(IsDigit(tLastChar))
+			nLenTokenStr = StzLen(pxTokenStr)
+			nQuantStart = nLenTokenStr
 
-			for _i_ = _nLenTokenStr_ to 1 step -1
-				_cChar_ = This._Mid(_cTokenStr_, _i_, _i_)
-				if isDigit(_cChar_) or _cChar_ = "-"
-					_nQuantStart_ = _i_
+			for i = nLenTokenStr to 1 step -1
+				tChar = this._Mid(pxTokenStr, i, i)
+				if StzIsTrue(IsDigit(tChar)) or tChar = "-"
+					nQuantStart = i
 				else
 					exit
-				ok
-			next
+				end
+			end
 
-			_cQuantPart_ = This._Mid(_cTokenStr_, _nQuantStart_, _nLenTokenStr_)
-			if contains(_cQuantPart_, "-")
-				_aRange_ = @split(_cQuantPart_, "-")
-				if len(_aRange_) = 2
-					_nMin_ = 0 + _aRange_[1]
-					_nMax_ = 0 + _aRange_[2]
-				ok
+			tQuantPart = this._Mid(pxTokenStr, nQuantStart, nLenTokenStr)
+			if StzIsTrue(Contains(tQuantPart, "-"))
+				xRange = @Split(tQuantPart, "-")
+				if Len(xRange) = 2
+					nMin = StzNumberOf(xRange[1])
+					nMax = StzNumberOf(xRange[2])
+				end
 			else
-				_nMin_ = 0 + _cQuantPart_
-				_nMax_ = _nMin_
-			ok
-		ok
+				nMin = StzNumberOf(tQuantPart)
+				nMax = nMin
+			end
+		end
 		
 		return [
-			["type", _cType_],
-			["label", _cLabel_],
-			["constraints", _aConstraints_],
-			["min", _nMin_],
-			["max", _nMax_],
-			["cyclic", _bCyclic_],
-			["negated", _bNegated_]
+			["type", tType],
+			["label", tLabel],
+			["constraints", xConstraints],
+			["min", nMin],
+			["max", nMax],
+			["cyclic", bCyclic],
+			["negated", bNegated]
 		]
-		
+	end
 	# Reads the text inside a duration step into constraints: a range with an optional step, a set, or one exact duration.
 	#
 	#   cConstraintStrthe text of the constraints, such as 1h..2h:15min
@@ -425,67 +425,67 @@ class stzTimex from stzObject
 	#   note       1h..2h:15min gives a range with start 1h, end 2h and step 15min; 1h gives an exact
 	#              constraint of 60 minutes; {Mon;Wed;Fri} gives a set of three values
 	#   see        ParseDurationToMinutes, CheckConstraints
-	def ParseConstraints(cConstraintStr)
+	def ParseConstraints(pxConstraintStr)
 		# Parse constraints like "1h..2h:15min" or "{Mon;Wed;Fri}" or "1h" (single duration)
-		_aConstraints_ = []
+		vConstraints = []
 		
-		if cConstraintStr = ""
-			return _aConstraints_
-		ok
+		if StzIsNullValue(pxConstraintStr)
+			return vConstraints
+		end
 		
 		# Check for range (1h..2h) - extract step first if present
-		_cStep_ = ""
-		_cWorkingStr_ = cConstraintStr
+		tStep = ""
+		tWorkingStr = pxConstraintStr
 		
-		if contains(cConstraintStr, ":")
-			_aParts_ = @split(cConstraintStr, ":")
-			_cWorkingStr_ = @trim(_aParts_[1])
-			if len(_aParts_) > 1
-				_cStep_ = @trim(_aParts_[2])
-			ok
-		ok
+		if StzIsTrue(Contains(pxConstraintStr, ":"))
+			xParts = @Split(pxConstraintStr, ":")
+			tWorkingStr = @trim(xParts[1])
+			if Len(xParts) > 1
+				tStep = @trim(xParts[2])
+			end
+		end
 		
 		# Now check for range in the working string
-		if contains(_cWorkingStr_, "..")
-			_aParts_ = @split(_cWorkingStr_, "..")
-			if len(_aParts_) = 2
-				_cStart_ = @trim(_aParts_[1])
-				_cEnd_ = @trim(_aParts_[2])
+		if StzIsTrue(Contains(tWorkingStr, ".."))
+			xParts = @Split(tWorkingStr, "..")
+			if Len(xParts) = 2
+				tStart = @trim(xParts[1])
+				tEnd = @trim(xParts[2])
 				
-				_aConstraints_ + [
+				vConstraints + [
 					["type", "range"],
-					["start", _cStart_],
-					["end", _cEnd_],
-					["step", _cStep_]
+					["start", tStart],
+					["end", tEnd],
+					["step", tStep]
 				]
-			ok
+			end
 		# Check for single duration (e.g., "1h", "30m"); a set in braces is read below
-		but len(_cWorkingStr_) > 0 and NOT startsWith(_cWorkingStr_, "{")
+		elseif Len(tWorkingStr) > 0 and not StzIsTrue(StartsWith(tWorkingStr, "{"))
 			# Single duration - treat as exact match
-			_nMinutes_ = This.ParseDurationToMinutes(_cWorkingStr_)
-			_aConstraints_ + [
+			nMinutes = this.ParseDurationToMinutes(tWorkingStr)
+			vConstraints + [
 				["type", "exact"],
-				["minutes", _nMinutes_]
+				["minutes", nMinutes]
 			]
-		ok
+		end
 		
 		# Check for set {Mon;Wed;Fri}
-		_nBraceStart_ = StzFindFirst("{", cConstraintStr)
-		if _nBraceStart_ > 0
-			_nBraceEnd_ = StzFindFirst("}", cConstraintStr)
-			if _nBraceEnd_ > _nBraceStart_
-				_cSetContent_ = This._Mid(cConstraintStr, _nBraceStart_ + 1, _nBraceEnd_ - 1)
-				_aSetValues_ = @split(_cSetContent_, ";")
+		nBraceStart = StzFindFirst("{", pxConstraintStr)
+		if nBraceStart > 0
+			nBraceEnd = StzFindFirst("}", pxConstraintStr)
+			if nBraceEnd > nBraceStart
+				tSetContent = this._Mid(pxConstraintStr, nBraceStart + 1, nBraceEnd - 1)
+				xSetValues = @Split(tSetContent, ";")
 				
-				_aConstraints_ + [
+				vConstraints + [
 					["type", "set"],
-					["values", _aSetValues_]
+					["values", xSetValues]
 				]
-			ok
-		ok
+			end
+		end
 		
-		return _aConstraints_
-		
+		return vConstraints
+	end
 	# Returns a duration written as hours and minutes as a number of minutes.
 	#
 	#   _cDuration_the duration as text, such as 1h, 30min, 1h30min, 45 or 30m
@@ -494,30 +494,30 @@ class stzTimex from stzObject
 	#   warning    h and min are the only units: 30s reads as 30 minutes, and a text holding no number,
 	#              such as abc, raises Array Access (Index out of range) (R2)
 	#   see        ParseConstraints, CheckConstraints
-	def ParseDurationToMinutes(_cDuration_)
+	def ParseDurationToMinutes(pxDuration)
 		# Parse duration strings like "1h", "30min", "1h30min", "2h"
-		_cDuration_ = StzLower(@trim(_cDuration_))
-		_nMinutes_ = 0
+		pxDuration = StzLower(@trim(pxDuration))
+		nMinutes = 0
 		
 		# Extract hours
-		_nHPos_ = StzFindFirst("h", _cDuration_)
-		if _nHPos_ > 0
-			_cHours_ = StzLeft(_cDuration_, _nHPos_ - 1)
-			_nMinutes_ = (0 + _cHours_) * 60
-			_cDuration_ = This._Mid(_cDuration_, _nHPos_ + 1, StzLen(_cDuration_))
-		ok
+		nHPos = StzFindFirst("h", pxDuration)
+		if nHPos > 0
+			tHours = StzLeft(pxDuration, nHPos - 1)
+			nMinutes = (StzNumberOf(tHours)) * 60
+			pxDuration = this._Mid(pxDuration, nHPos + 1, StzLen(pxDuration))
+		end
 		
 		# Extract minutes
-		if contains(_cDuration_, "min")
-			_cMinutes_ = This._Mid(_cDuration_, 1, StzFindFirst("min", _cDuration_) - 1)
-			_nMinutes_ += (0 + StzStringQ(_cDuration_).Numbers()[1])  # ADD @trim() here
-		but len(_cDuration_) > 0  # CHANGE: was cDuration != ""
+		if StzIsTrue(Contains(pxDuration, "min"))
+			tMinutes = this._Mid(pxDuration, 1, StzFindFirst("min", pxDuration) - 1)
+			nMinutes += (StzNumberOf(StzStringQ(pxDuration).Numbers()[1]))  # ADD @trim() here
+		elseif Len(pxDuration) > 0  # CHANGE: was cDuration != ""
 			# Just a number, assume minutes
-			_nMinutes_ += (0 + StzStringQ(_cDuration_).Numbers()[1])  # ADD @trim() here
-		ok
+			nMinutes += (StzNumberOf(StzStringQ(pxDuration).Numbers()[1]))  # ADD @trim() here
+		end
 		
-		return _nMinutes_
-
+		return nMinutes
+	end
 	  #--------------------#
 	 #  MATCHING LOGIC    #
 	#--------------------#
@@ -528,10 +528,10 @@ class stzTimex from stzObject
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a successful match fills MatchedParts; a failed one empties it
 	#   see        MatchExact, MatchPartial
-	def Match(oTarget)
-		_bResult_ = This.MatchExact(oTarget)
-		return _bResult_
-	
+	def Match(pxTarget)
+		bResult = StzIsTrue(this.MatchExact(pxTarget))
+		return bResult
+	end
 	# TRUE if the pattern matches the whole target, item after item, with nothing left over.
 	#
 	#   oTarget    the target: a stzTimeLine, a stzCalendar, a list of date texts, stzDateTime or
@@ -542,20 +542,20 @@ class stzTimex from stzObject
 	#              follow one another with nothing between them, so on a timeline the gaps need their own
 	#              @Duration step
 	#   see        Match, MatchPartial, MatchAsYouBuild, MatchedParts
-	def MatchExact(oTarget)
+	def MatchExact(pxTarget)
 		# Entire timeline must match pattern exactly
-		@oTarget = oTarget
-		@bTargetSet = 1
-		@aMatchedParts = []
-		_aNormalized_ = This.NormalizeTarget(@oTarget)
+		@xTarget = pxTarget
+		@bTargetSet = true
+		@vMatchedParts = []
+		xNormalized = this.NormalizeTarget(@xTarget)
 		
 		# Must consume all data
-		_bResult_ = This.BacktrackMatch(@aTokens, _aNormalized_, 1, 1, [])
-		if _bResult_
-			This.ExtractMatches(_aNormalized_)
-		ok
-		return _bResult_
-	
+		bResult = StzIsTrue(this.BacktrackMatch(@xTokens, xNormalized, 1, 1, []))
+		if bResult
+			this.ExtractMatches(xNormalized)
+		end
+		return bResult
+	end
 	# TRUE if the pattern matches somewhere inside the target, starting at any item.
 	#
 	#   oTarget    the target: a stzTimeLine, a stzCalendar, a list of date texts, stzDateTime or
@@ -567,24 +567,24 @@ class stzTimex from stzObject
 	#              lie between them; a text that is not a date is no instant, so @Instant is not found in a
 	#              list holding only the text x
 	#   see        MatchExact, MatchAsYouBuild
-	def MatchPartial(oTarget)
+	def MatchPartial(pxTarget)
 		# Pattern exists somewhere in timeline (prefix match)
-		@oTarget = oTarget
-		@bTargetSet = 1
-		@aMatchedParts = []
-		_aNormalized_ = This.NormalizeTarget(@oTarget)
+		@xTarget = pxTarget
+		@bTargetSet = true
+		@vMatchedParts = []
+		xNormalized = this.NormalizeTarget(@xTarget)
 		
 		# Try matching from each position
-		_nLen_ = len(_aNormalized_)
-		for _nStart_ = 1 to _nLen_
-			_bResult_ = This.BacktrackMatchPartial(@aTokens, _aNormalized_, 1, _nStart_, [])
-			if _bResult_
-				This.ExtractMatches(_aNormalized_)
-				return 1
-			ok
-		next
-		return 0
-	
+		nLen = Len(xNormalized)
+		for nStart = 1 to nLen
+			bResult = StzIsTrue(this.BacktrackMatchPartial(@xTokens, xNormalized, 1, nStart, []))
+			if bResult
+				this.ExtractMatches(xNormalized)
+				return true
+			end
+		end
+		return false
+	end
 	# Returns TRUE when the pattern matches somewhere, or could still match once more items arrive.
 	#
 	#   oTarget    the target, as for MatchPartial
@@ -592,21 +592,21 @@ class stzTimex from stzObject
 	#   note       TRUE when MatchPartial is TRUE, or when the first steps of the pattern consume every item
 	#              given so far, or when no item is given yet and the pattern has a step; FALSE otherwise
 	#   see        MatchPartial, CouldMatchWithMore, MatchExact
-	def MatchAsYouBuild(oTarget)
+	def MatchAsYouBuild(pxTarget)
 		# For real-time validation as timeline is built
 		# Returns true if pattern matches OR could match with more events
-		@oTarget = oTarget
-		@bTargetSet = 1
-		_aNormalized_ = This.NormalizeTarget(@oTarget)
+		@xTarget = pxTarget
+		@bTargetSet = true
+		xNormalized = this.NormalizeTarget(@xTarget)
 		
 		# Check if current state matches
-		if This.MatchPartial(oTarget)
-			return 1
-		ok
+		if this.MatchPartial(pxTarget)
+			return true
+		end
 		
 		# Check if it could match with more data
-		return This.CouldMatchWithMore(_aNormalized_)
-
+		return this.CouldMatchWithMore(xNormalized)
+	end
 	# TRUE if the items given so far are the start of a match: the first steps of the pattern consume all of them.
 	#
 	#   _aNormalized_   the items, as NormalizeTarget gives
@@ -614,22 +614,22 @@ class stzTimex from stzObject
 	#   note            with no item at all, a pattern with a step could still match; a pattern whose
 	#                   steps are all consumed has nothing more to wait for, so it answers FALSE
 	#   see             MatchAsYouBuild, BacktrackMatch
-	def CouldMatchWithMore(_aNormalized_)
-		_nLenTokens_ = len(@aTokens)
-		if len(_aNormalized_) = 0
-			return _nLenTokens_ > 0
-		ok
-		for _k_ = 1 to _nLenTokens_ - 1
-			_aHead_ = []
-			for _i_ = 1 to _k_
-				_aHead_ + @aTokens[_i_]
-			next
-			if This.BacktrackMatch(_aHead_, _aNormalized_, 1, 1, [])
-				return 1
-			ok
-		next
-		return 0
-	
+	def CouldMatchWithMore(pxNormalized)
+		nLenTokens = Len(@xTokens)
+		if Len(pxNormalized) = 0
+			return nLenTokens > 0
+		end
+		for k = 1 to nLenTokens - 1
+			vHead = []
+			for i = 1 to k
+				vHead + @xTokens[i]
+			end
+			if StzIsTrue(this.BacktrackMatch(vHead, pxNormalized, 1, 1, []))
+				return true
+			end
+		end
+		return false
+	end
 	
 	# Returns the items sorted from the earliest datetime or start to the latest.
 	#
@@ -637,34 +637,34 @@ class stzTimex from stzObject
 	#   returns    a list of items
 	#   note       two instants 11:00 and 09:00 come back 09:00 first
 	#   see        NormalizeTarget
-	def SortByDateTime(_aItems_)
-		_nLen_ = len(_aItems_)
-		for _i_ = 1 to _nLen_ - 1
-			for j = _i_ + 1 to _nLen_
-				_cTime1_ = ""
-				_cTime2_ = ""
+	def SortByDateTime(pxItems)
+		nLen = Len(pxItems)
+		for i = 1 to nLen - 1
+			for j = i + 1 to nLen
+				tTime1 = ""
+				tTime2 = ""
 				
-				if _aItems_[_i_]["type"] = "instant"
-					_cTime1_ = _aItems_[_i_]["datetime"]
+				if pxItems[i]["type"] = "instant"
+					tTime1 = pxItems[i]["datetime"]
 				else
-					_cTime1_ = _aItems_[_i_]["start"]
-				ok
+					tTime1 = pxItems[i]["start"]
+				end
 				
-				if _aItems_[j]["type"] = "instant"
-					_cTime2_ = _aItems_[j]["datetime"]
+				if pxItems[j]["type"] = "instant"
+					tTime2 = pxItems[j]["datetime"]
 				else
-					_cTime2_ = _aItems_[j]["start"]
-				ok
+					tTime2 = pxItems[j]["start"]
+				end
 				
-				if StzDateTimeQ(_cTime1_) > _cTime2_
-					_temp_ = _aItems_[_i_]
-					_aItems_[_i_] = _aItems_[j]
-					_aItems_[j] = _temp_
-				ok
-			next
-		next
-		return _aItems_
-		
+				if StzIsTrue(StzDateTimeQ(tTime1).IsAfter(tTime2))
+					xTemp = pxItems[i]
+					pxItems[i] = pxItems[j]
+					pxItems[j] = xTemp
+				end
+			end
+		end
+		return pxItems
+	end
 	# TRUE if the tokens from a step on consume the items from a position to the very end.
 	#
 	#   _aTokens_       the list of tokens
@@ -676,127 +676,127 @@ class stzTimex from stzObject
 	#   note            tokens can be built by hand; an instant token with 1 to many against two
 	#                   instants gives TRUE, and exactly 1 gives FALSE
 	#   see             BacktrackMatchPartial, MatchExact
-	def BacktrackMatch(_aTokens_, _aNormalized_, nTokenIdx, nDataIdx, aMatched)
-		_nLenTokens_ = len(_aTokens_)
-		_nLenData_ = len(_aNormalized_)
+	def BacktrackMatch(pxTokens, pxNormalized, pxTokenIdx, pxDataIdx, pxMatched)
+		nLenTokens = Len(pxTokens)
+		nLenData = Len(pxNormalized)
 		
 		# Base case: all tokens processed
-		if nTokenIdx > _nLenTokens_
-			return nDataIdx > _nLenData_
-		ok
+		if pxTokenIdx > nLenTokens
+			return pxDataIdx > nLenData
+		end
 		
-		_aToken_ = _aTokens_[nTokenIdx]
+		xToken = pxTokens[pxTokenIdx]
 		
 		# Handle alternation - try each alternative as a separate path
-		if _aToken_[:type] = "alternation"
-			_nLen_ = len(_aToken_[:alternatives])
-			for _i_ = 1 to _nLen_
-				_aAlt_ = _aToken_[:alternatives][_i_]
+		if xToken[:type] = "alternation"
+			nLen = Len(xToken[:alternatives])
+			for i = 1 to nLen
+				xAlt = xToken[:alternatives][i]
 				
 				# Create new token sequence with this alternative
-				_aNewTokens_ = []
-				for j = 1 to nTokenIdx - 1
-					_aNewTokens_ + _aTokens_[j]
-				next
-				_aNewTokens_ + _aAlt_
-				for j = nTokenIdx + 1 to _nLenTokens_
-					_aNewTokens_ + _aTokens_[j]
-				next
+				vNewTokens = []
+				for j = 1 to pxTokenIdx - 1
+					vNewTokens + pxTokens[j]
+				end
+				vNewTokens + xAlt
+				for j = pxTokenIdx + 1 to nLenTokens
+					vNewTokens + pxTokens[j]
+				end
 				
-				if This.BacktrackMatch(_aNewTokens_, _aNormalized_, nTokenIdx, nDataIdx, aMatched)
-					return 1
-				ok
-			next
-			return 0
-		ok
+				if StzIsTrue(this.BacktrackMatch(vNewTokens, pxNormalized, pxTokenIdx, pxDataIdx, pxMatched))
+					return true
+				end
+			end
+			return false
+		end
 		
 		# Calculate maximum matches possible
-		_nMaxPossible_ = @Min([_aToken_[:max], _nLenData_ - nDataIdx + 1])
+		nMaxPossible = @Min([xToken[:max], nLenData - pxDataIdx + 1])
 		
 		# Try match counts from max down to min for better backtracking
 		# This allows skipping over non-matching items when constraints fail
-		for nMatchCount = _nMaxPossible_ to _aToken_[:min] step -1
-			_bSuccess_ = 1
-			_nElemIdx_ = nDataIdx
-			_aLocalMatched_ = []
+		for nMatchCount = nMaxPossible to xToken[:min] step -1
+			bSuccess = true
+			nElemIdx = pxDataIdx
+			vLocalMatched = []
 			
 			# Copy existing matches
-			_nLenMatched_ = len(aMatched)
-			for _i_ = 1 to _nLenMatched_
-				_aLocalMatched_ + aMatched[_i_]
-			next
+			nLenMatched = Len(pxMatched)
+			for i = 1 to nLenMatched
+				vLocalMatched + pxMatched[i]
+			end
 			
 			# Try to match nMatchCount elements
-			for _i_ = 1 to nMatchCount
-				if _nElemIdx_ > _nLenData_
-					_bSuccess_ = 0
+			for i = 1 to nMatchCount
+				if nElemIdx > nLenData
+					bSuccess = false
 					exit
-				ok
+				end
 				
-				_aData_ = _aNormalized_[_nElemIdx_]
+				xData = pxNormalized[nElemIdx]
 				
 				# Type matching logic
-				_bTypeMatch_ = 0
+				bTypeMatch = false
 				
-				if _aToken_[:type] = "event"
+				if xToken[:type] = "event"
 					# Events match: labeled instants OR labeled event spans
-					_bTypeMatch_ = (_aData_[:type] = "instant") or 
-					             (_aData_[:type] = "event")
-				but _aToken_[:type] = "duration"
+					bTypeMatch = (xData[:type] = "instant") or 
+					             (xData[:type] = "event")
+				elseif xToken[:type] = "duration"
 					# Durations only match unlabeled gaps
-					_bTypeMatch_ = (_aData_[:type] = "duration" and _aData_[:label] = "")
-				but _aToken_[:type] = "instant"
+					bTypeMatch = (xData[:type] = "duration" and StzIsNullValue(xData[:label]))
+				elseif xToken[:type] = "instant"
 					# Instants only match instant type
-					_bTypeMatch_ = (_aData_[:type] = "instant")
+					bTypeMatch = (xData[:type] = "instant")
 				else
 					# Exact match for other types
-					_bTypeMatch_ = (_aToken_[:type] = _aData_[:type])
-				ok
+					bTypeMatch = (xToken[:type] = xData[:type])
+				end
 				
-				if _aToken_[:negated]
-					_bTypeMatch_ = NOT _bTypeMatch_
-				ok
+				if StzIsTrue(xToken[:negated])
+					bTypeMatch = not bTypeMatch
+				end
 				
-				if not _bTypeMatch_
-					_bSuccess_ = 0
+				if not bTypeMatch
+					bSuccess = false
 					exit
-				ok
+				end
 				
 				# Check label if specified
-				if _aToken_[:label] != "" and _aData_[:label] != ""
-					if StzLower(_aToken_[:label]) != StzLower(_aData_[:label])
-						_bSuccess_ = 0
+				if xToken[:label] != "" and xData[:label] != ""
+					if StzLower(xToken[:label]) != StzLower(xData[:label])
+						bSuccess = false
 						exit
-					ok
-				ok
+					end
+				end
 				
 				# Check constraints
-				if not This.CheckConstraints(_aToken_[:constraints], _aData_)
-					_bSuccess_ = 0
+				if not this.CheckConstraints(xToken[:constraints], xData)
+					bSuccess = false
 					exit
-				ok
+				end
 				
-				_aLocalMatched_ + _aData_
-				_nElemIdx_++
-			next
+				vLocalMatched + xData
+				nElemIdx++
+			end
 			
-			if _bSuccess_
+			if bSuccess
 				# For last token, ensure complete match
-				if nTokenIdx = _nLenTokens_
-					if _nElemIdx_ = _nLenData_ + 1
-						return 1
-					ok
+				if pxTokenIdx = nLenTokens
+					if nElemIdx = nLenData + 1
+						return true
+					end
 				else
 					# Recurse for remaining tokens
-					if This.BacktrackMatch(_aTokens_, _aNormalized_, nTokenIdx + 1, _nElemIdx_, _aLocalMatched_)
-						return 1
-					ok
-				ok
-			ok
-		next
+					if StzIsTrue(this.BacktrackMatch(pxTokens, pxNormalized, pxTokenIdx + 1, nElemIdx, vLocalMatched))
+						return true
+					end
+				end
+			end
+		end
 		
-		return 0
-
+		return false
+	end
 
 	# TRUE if the tokens from a step on match the items starting at a position, items may be left over after.
 	#
@@ -808,155 +808,155 @@ class stzTimex from stzObject
 	#   returns         TRUE or FALSE, as 1 or 0
 	#   note            an instant token of exactly 1 matches from item 2 of two instants
 	#   see             BacktrackMatch, MatchPartial
-	def BacktrackMatchPartial(_aTokens_, _aNormalized_, nTokenIdx, nDataIdx, aMatched)
-		_nLenTokens_ = len(_aTokens_)
-		_nLenData_ = len(_aNormalized_)
+	def BacktrackMatchPartial(pxTokens, pxNormalized, pxTokenIdx, pxDataIdx, pxMatched)
+		nLenTokens = Len(pxTokens)
+		nLenData = Len(pxNormalized)
 		
 		# Base case: all tokens processed - PARTIAL match succeeds
-		if nTokenIdx > _nLenTokens_
-			return 1
-		ok
+		if pxTokenIdx > nLenTokens
+			return true
+		end
 		
 		# Out of data but tokens remain
-		if nDataIdx > _nLenData_
+		if pxDataIdx > nLenData
 			# Check if remaining tokens can match zero times
-			for _i_ = nTokenIdx to _nLenTokens_
-				if _aTokens_[_i_][:min] > 0
-					return 0
-				ok
-			next
-			return 1
-		ok
+			for i = pxTokenIdx to nLenTokens
+				if pxTokens[i][:min] > 0
+					return false
+				end
+			end
+			return true
+		end
 		
-		_aToken_ = _aTokens_[nTokenIdx]
+		xToken = pxTokens[pxTokenIdx]
 		
 		# Handle alternation
-		if _aToken_[:type] = "alternation"
-			_nLen_ = len(_aToken_[:alternatives])
-			for _i_ = 1 to _nLen_
-				_aAlt_ = _aToken_[:alternatives][_i_]
+		if xToken[:type] = "alternation"
+			nLen = Len(xToken[:alternatives])
+			for i = 1 to nLen
+				xAlt = xToken[:alternatives][i]
 				
-				_aNewTokens_ = []
-				for j = 1 to nTokenIdx - 1
-					_aNewTokens_ + _aTokens_[j]
-				next
-				_aNewTokens_ + _aAlt_
-				for j = nTokenIdx + 1 to _nLenTokens_
-					_aNewTokens_ + _aTokens_[j]
-				next
+				vNewTokens = []
+				for j = 1 to pxTokenIdx - 1
+					vNewTokens + pxTokens[j]
+				end
+				vNewTokens + xAlt
+				for j = pxTokenIdx + 1 to nLenTokens
+					vNewTokens + pxTokens[j]
+				end
 				
-				if This.BacktrackMatchPartial(_aNewTokens_, _aNormalized_, nTokenIdx, nDataIdx, aMatched)
-					return 1
-				ok
-			next
-			return 0
-		ok
+				if this.BacktrackMatchPartial(vNewTokens, pxNormalized, pxTokenIdx, pxDataIdx, pxMatched)
+					return true
+				end
+			end
+			return false
+		end
 		
 		# Calculate how many items could possibly match
-		_nAvailable_ = 0
-		for _i_ = nDataIdx to _nLenData_
-			_aData_ = _aNormalized_[_i_]
-			_bCanMatch_ = 0
+		nAvailable = 0
+		for i = pxDataIdx to nLenData
+			xData = pxNormalized[i]
+			bCanMatch = false
 			
-			if _aToken_[:type] = "event"
-				_bCanMatch_ = (_aData_[:type] = "instant" or _aData_[:type] = "event")
-			but _aToken_[:type] = "duration"
-				_bCanMatch_ = (_aData_[:type] = "duration" and _aData_[:label] = "")
-			but _aToken_[:type] = "instant"
-				_bCanMatch_ = (_aData_[:type] = "instant")
+			if xToken[:type] = "event"
+				bCanMatch = (xData[:type] = "instant" or xData[:type] = "event")
+			elseif xToken[:type] = "duration"
+				bCanMatch = (xData[:type] = "duration" and StzIsNullValue(xData[:label]))
+			elseif xToken[:type] = "instant"
+				bCanMatch = (xData[:type] = "instant")
 			else
-				_bCanMatch_ = (_aToken_[:type] = _aData_[:type])
-			ok
+				bCanMatch = (xToken[:type] = xData[:type])
+			end
 			
-			if _aToken_[:negated]
-				_bCanMatch_ = NOT _bCanMatch_
-			ok
+			if StzIsTrue(xToken[:negated])
+				bCanMatch = not bCanMatch
+			end
 			
-			if _bCanMatch_
-				_nAvailable_++
-			ok
-		next
+			if bCanMatch
+				nAvailable++
+			end
+		end
 		
-		_nMaxPossible_ = @Min([_aToken_[:max], _nAvailable_])
+		nMaxPossible = @Min([xToken[:max], nAvailable])
 		
 		# Try different match counts from max down to min
-		for nMatchCount = _nMaxPossible_ to _aToken_[:min] step -1
+		for nMatchCount = nMaxPossible to xToken[:min] step -1
 			if @bDebugMode
-				? "Token " + nTokenIdx + " (type=" + _aToken_[:type] + ", label=" + _aToken_[:label] + "): trying " + nMatchCount + " matches starting at data position " + nDataIdx
-			ok
+				? "Token " + pxTokenIdx + " (type=" + xToken[:type] + ", label=" + xToken[:label] + "): trying " + StzTextOf(nMatchCount) + " matches starting at data position " + pxDataIdx
+			end
 			
-			_bSuccess_ = 1
-			_nElemIdx_ = nDataIdx
-			_aLocalMatched_ = []
-			_nMatched_ = 0
+			bSuccess = true
+			nElemIdx = pxDataIdx
+			vLocalMatched = []
+			nMatched = 0
 			
-			_nLenMatched_ = len(aMatched)
-			for _i_ = 1 to _nLenMatched_
-				_aLocalMatched_ + aMatched[_i_]
-			next
+			nLenMatched = Len(pxMatched)
+			for i = 1 to nLenMatched
+				vLocalMatched + pxMatched[i]
+			end
 			
 			# Try to match nMatchCount elements
-			while _nMatched_ < nMatchCount and _nElemIdx_ <= _nLenData_
-				_aData_ = _aNormalized_[_nElemIdx_]
+			while nMatched < nMatchCount and nElemIdx <= nLenData
+				xData = pxNormalized[nElemIdx]
 				
 				if @bDebugMode
-					? "  Attempt " + (_nMatched_ + 1) + ": checking data[" + _nElemIdx_ + "] type=" + _aData_[:type] + ", label=" + _aData_[:label]
-				ok
+					? "  Attempt " + (nMatched + 1) + ": checking data[" + StzTextOf(nElemIdx) + "] type=" + xData[:type] + ", label=" + xData[:label]
+				end
 				
-				_bTypeMatch_ = 0
+				bTypeMatch = false
 				
-				if _aToken_[:type] = "event"
-					_bTypeMatch_ = (_aData_[:type] = "instant" or _aData_[:type] = "event")
-				but _aToken_[:type] = "duration"
-					_bTypeMatch_ = (_aData_[:type] = "duration" and _aData_[:label] = "")
-				but _aToken_[:type] = "instant"
-					_bTypeMatch_ = (_aData_[:type] = "instant")
+				if xToken[:type] = "event"
+					bTypeMatch = (xData[:type] = "instant" or xData[:type] = "event")
+				elseif xToken[:type] = "duration"
+					bTypeMatch = (xData[:type] = "duration" and StzIsNullValue(xData[:label]))
+				elseif xToken[:type] = "instant"
+					bTypeMatch = (xData[:type] = "instant")
 				else
-					_bTypeMatch_ = (_aToken_[:type] = _aData_[:type])
-				ok
+					bTypeMatch = (xToken[:type] = xData[:type])
+				end
 				
-				if _aToken_[:negated]
-					_bTypeMatch_ = NOT _bTypeMatch_
-				ok
+				if StzIsTrue(xToken[:negated])
+					bTypeMatch = not bTypeMatch
+				end
 				
-				if not _bTypeMatch_
-					_nElemIdx_++
+				if not bTypeMatch
+					nElemIdx++
 					loop
-				ok
+				end
 				
-				if _aToken_[:label] != "" and _aData_[:label] != ""
-					if StzLower(_aToken_[:label]) != StzLower(_aData_[:label])
-						_nElemIdx_++
+				if xToken[:label] != "" and xData[:label] != ""
+					if StzLower(xToken[:label]) != StzLower(xData[:label])
+						nElemIdx++
 						loop
-					ok
-				ok
+					end
+				end
 				
-				if not This.CheckConstraints(_aToken_[:constraints], _aData_)
-					_nElemIdx_++
+				if not this.CheckConstraints(xToken[:constraints], xData)
+					nElemIdx++
 					loop
-				ok
+				end
 				
 				# This element matches!
-				_aLocalMatched_ + _aData_
-				_nMatched_++
-				_nElemIdx_++
+				vLocalMatched + xData
+				nMatched++
+				nElemIdx++
 			end
 			
 			# Check if we got enough matches
-			if _nMatched_ >= nMatchCount
+			if nMatched >= nMatchCount
 				# PARTIAL: success when tokens exhausted, regardless of remaining data
-				if nTokenIdx = _nLenTokens_
-					return 1
+				if pxTokenIdx = nLenTokens
+					return true
 				else
-					if This.BacktrackMatchPartial(_aTokens_, _aNormalized_, nTokenIdx + 1, _nElemIdx_, _aLocalMatched_)
-						return 1
-					ok
-				ok
-			ok
-		next
+					if this.BacktrackMatchPartial(pxTokens, pxNormalized, pxTokenIdx + 1, nElemIdx, vLocalMatched)
+						return true
+					end
+				end
+			end
+		end
 		
-		return 0
-
+		return false
+	end
 
 	# Turns a target into the flat list of items the matcher compares: instants, events and the duration gaps between them.
 	#
@@ -967,153 +967,153 @@ class stzTimex from stzObject
 	#              a gap, C; a text or a number given on its own gives [ ]; in a list, a text counts only when
 	#              it is a date or a date and time, so the text x and any number are left out
 	#   see        MatchExact, SortByDateTime
-	def NormalizeTarget(oTarget)
-		_aNormalized_ = []
+	def NormalizeTarget(pxTarget)
+		vNormalized = []
 		
-		if @IsStzTimeLine(oTarget)
-			_aItems_ = []
+		if StzIsTrue(@IsStzTimeLine(pxTarget))
+			xItems = []
 			
 			# Collect points as instants
-			_aPoints_ = oTarget.Points()
-			_nLenPoints_ = len(_aPoints_)
-			for _i_ = 1 to _nLenPoints_
-				_aPoint_ = _aPoints_[_i_]
-				_aItems_ + [
+			xPoints = pxTarget.Points()
+			nLenPoints = Len(xPoints)
+			for i = 1 to nLenPoints
+				xPoint = xPoints[i]
+				xItems + [
 					["type", "instant"],
-					["label", _aPoint_[1]],
-					["datetime", _aPoint_[2]],
+					["label", xPoint[1]],
+					["datetime", xPoint[2]],
 					["object", ""]
 				]
-			next
+			end
 			
 			# Collect spans as events
-			_aSpans_ = oTarget.Spans()
-			_nLenSpans_ = len(_aSpans_)
-			for _i_ = 1 to _nLenSpans_
-				_aSpan_ = _aSpans_[_i_]
-				_oStart_ = new stzDateTime(_aSpan_[2])
-				_oEnd_ = new stzDateTime(_aSpan_[3])
-				_nMinutes_ = _oStart_.DurationInMinutesTo(_oEnd_)
+			xSpans = pxTarget.Spans()
+			nLenSpans = Len(xSpans)
+			for i = 1 to nLenSpans
+				xSpan = xSpans[i]
+				oStart = new stzDateTime(xSpan[2])
+				oEnd = new stzDateTime(xSpan[3])
+				nMinutes = oStart.DurationInMinutesTo(oEnd)
 				
-				_aItems_ + [
+				xItems + [
 					["type", "event"],
-					["label", _aSpan_[1]],
-					["start", _aSpan_[2]],
-					["end", _aSpan_[3]],
-					["minutes", _nMinutes_],
+					["label", xSpan[1]],
+					["start", xSpan[2]],
+					["end", xSpan[3]],
+					["minutes", nMinutes],
 					["object", ""]
 				]
-			next
+			end
 			
 			# Sort by datetime
-			_aItems_ = This.SortByDateTime(_aItems_)
+			xItems = this.SortByDateTime(xItems)
 			
 			# Build sequence with gaps
-			_nLen_ = len(_aItems_)
-			for _i_ = 1 to _nLen_
-				_aNormalized_ + _aItems_[_i_]
+			nLen = Len(xItems)
+			for i = 1 to nLen
+				vNormalized + xItems[i]
 				
 				# Add gap between items
-				if _i_ < _nLen_
-					_cCurrent_ = ""
-					_cNext_ = ""
+				if i < nLen
+					tCurrent = ""
+					tNext = ""
 					
-					if _aItems_[_i_]["type"] = "instant"
-						_cCurrent_ = _aItems_[_i_]["datetime"]
+					if xItems[i]["type"] = "instant"
+						tCurrent = xItems[i]["datetime"]
 					else
-						_cCurrent_ = _aItems_[_i_]["end"]
-					ok
+						tCurrent = xItems[i]["end"]
+					end
 					
-					if _aItems_[_i_+1]["type"] = "instant"
-						_cNext_ = _aItems_[_i_+1]["datetime"]
+					if xItems[i+1]["type"] = "instant"
+						tNext = xItems[i+1]["datetime"]
 					else
-						_cNext_ = _aItems_[_i_+1]["start"]
-					ok
+						tNext = xItems[i+1]["start"]
+					end
 					
-					_oStart_ = new stzDateTime(_cCurrent_)
-					_oEnd_ = new stzDateTime(_cNext_)
-					_nGapMinutes_ = _oStart_.DurationInMinutesTo(_oEnd_)
+					oStart = new stzDateTime(tCurrent)
+					oEnd = new stzDateTime(tNext)
+					nGapMinutes = oStart.DurationInMinutesTo(oEnd)
 					
-					if _nGapMinutes_ > 0
-						_aNormalized_ + [
+					if nGapMinutes > 0
+						vNormalized + [
 							["type", "duration"],
 							["label", ""],
-							["start", _cCurrent_],
-							["end", _cNext_],
-							["minutes", _nGapMinutes_],
+							["start", tCurrent],
+							["end", tNext],
+							["minutes", nGapMinutes],
 							["object", ""]
 						]
-					ok
-				ok
-			next
+					end
+				end
+			end
 		
-		but @IsStzCalendar(oTarget)
-			_aWorkDays_ = oTarget.WorkingDays()
-			_nLen_ = len(_aWorkDays_)
-			for _i_ = 1 to _nLen_
-				_aNormalized_ + [
+		elseif StzIsTrue(@IsStzCalendar(pxTarget))
+			xWorkDays = pxTarget.WorkingDays()
+			nLen = Len(xWorkDays)
+			for i = 1 to nLen
+				vNormalized + [
 					["type", "instant"],
 					["label", "WorkDay"],
-					["datetime", _aWorkDays_[_i_]],
+					["datetime", xWorkDays[i]],
 					["object", ""]
 				]
-			next
+			end
 		
-		but isList(oTarget)
-			_nLen_ = len(oTarget)
-			for _i_ = 1 to _nLen_
-				_xItem_ = oTarget[_i_]
+		elseif IsList(pxTarget)
+			nLen = Len(pxTarget)
+			for i = 1 to nLen
+				xItem = pxTarget[i]
 				
-				if isString(_xItem_)
-					if NOT This._IsInstantText(_xItem_)
+				if IsString(xItem)
+					if not this._IsInstantText(xItem)
 						loop
-					ok
-					_aNormalized_ + [
+					end
+					vNormalized + [
 						["type", "instant"],
 						["label", ""],
-						["datetime", _xItem_],
+						["datetime", xItem],
 						["object", ""]
 					]
-				but @IsStzDateTime(_xItem_)
-					_aNormalized_ + [
+				elseif StzIsTrue(@IsStzDateTime(xItem))
+					vNormalized + [
 						["type", "instant"],
 						["label", ""],
-						["datetime", _xItem_.ToString()],
-						["object", _xItem_]
+						["datetime", xItem.ToString()],
+						["object", xItem]
 					]
-				but @IsStzDuration(_xItem_)
-					_aNormalized_ + [
+				elseif StzIsTrue(@IsStzDuration(xItem))
+					vNormalized + [
 						["type", "duration"],
 						["label", ""],
 						["start", ""],
 						["end", ""],
-						["minutes", _xItem_.TotalMinutes()],
-						["object", _xItem_]
+						["minutes", xItem.TotalMinutes()],
+						["object", xItem]
 					]
-				ok
-			next
+				end
+			end
 		
-		but @IsStzDateTime(oTarget)
-			_aNormalized_ + [
+		elseif StzIsTrue(@IsStzDateTime(pxTarget))
+			vNormalized + [
 				["type", "instant"],
 				["label", ""],
-				["datetime", oTarget.ToString()],
-				["object", oTarget]
+				["datetime", pxTarget.ToString()],
+				["object", pxTarget]
 			]
 		
-		but @IsStzDuration(oTarget)
-			_aNormalized_ + [
+		elseif StzIsTrue(@IsStzDuration(pxTarget))
+			vNormalized + [
 				["type", "duration"],
 				["label", ""],
 				["start", ""],
 				["end", ""],
-				["minutes", oTarget.TotalMinutes()],
-				["object", oTarget]
+				["minutes", pxTarget.TotalMinutes()],
+				["object", pxTarget]
 			]
-		ok
+		end
 		
-		return _aNormalized_
-	
+		return vNormalized
+	end
 
 	# TRUE if an item satisfies every constraint of a step.
 	#
@@ -1124,98 +1124,98 @@ class stzTimex from stzObject
 	#                    step of 20m accepts 50 minutes and rejects 45; a set compares the label
 	#                    without regard to case
 	#   see              ParseConstraints, ParseDurationToMinutes
-	def CheckConstraints(_aConstraints_, _aData_)
-		_nLen_ = len(_aConstraints_)
+	def CheckConstraints(pxConstraints, pxData)
+		nLen = Len(pxConstraints)
 		
 		if @bDebugMode
-			? "CheckConstraints: type=" + _aData_[:type] + ", label=" + _aData_[:label] + ", constraints=" + _nLen_
-		ok
+			? "CheckConstraints: type=" + pxData[:type] + ", label=" + pxData[:label] + ", constraints=" + StzTextOf(nLen)
+		end
 		
-		for _i_ = 1 to _nLen_
-			_aConstraint_ = _aConstraints_[_i_]
+		for i = 1 to nLen
+			xConstraint = pxConstraints[i]
 			
-			if _aConstraint_[:type] = "range"
+			if xConstraint[:type] = "range"
 				# Check range for durations and events
-				if _aData_[:type] = "duration" or _aData_[:type] = "event"
-					_nMinutes_ = _aData_[:minutes]
-					_nStart_ = This.ParseDurationToMinutes(_aConstraint_[:start])
-					_nEnd_ = This.ParseDurationToMinutes(_aConstraint_[:end])
+				if pxData[:type] = "duration" or pxData[:type] = "event"
+					nMinutes = pxData[:minutes]
+					nStart = this.ParseDurationToMinutes(xConstraint[:start])
+					nEnd = this.ParseDurationToMinutes(xConstraint[:end])
 					
 					if @bDebugMode
-						? "Range check: " + _nMinutes_ + " in [" + _nStart_ + ".." + _nEnd_ + "]"
-					ok
+						? "Range check: " + StzTextOf(nMinutes) + " in [" + StzTextOf(nStart) + ".." + StzTextOf(nEnd) + "]"
+					end
 					
-					if _nMinutes_ < _nStart_ or _nMinutes_ > _nEnd_
+					if nMinutes < nStart or nMinutes > nEnd
 						if @bDebugMode
 							? "FAILED: out of range"
-						ok
-						return 0
-					ok
+						end
+						return false
+					end
 					
 					# Check step if specified
-					if _aConstraint_[:step] != ""
-						_nStep_ = This.ParseDurationToMinutes(_aConstraint_[:step])
-						if _nStep_ > 0
-							_nOffset_ = _nMinutes_ - _nStart_
-							if (_nOffset_ % _nStep_) != 0
+					if not StzIsNullValue(xConstraint[:step])
+						nStep = this.ParseDurationToMinutes(xConstraint[:step])
+						if nStep > 0
+							nOffset = nMinutes - nStart
+							if (nOffset % nStep) != 0
 								if @bDebugMode
 									? "FAILED: step mismatch"
-								ok
-								return 0
-							ok
-						ok
-					ok
-				ok
+								end
+								return false
+							end
+						end
+					end
+				end
 			
-			but _aConstraint_[:type] = "exact"
+			elseif xConstraint[:type] = "exact"
 				# Check exact duration match
-				if _aData_[:type] = "duration" or _aData_[:type] = "event"
-					_nMinutes_ = _aData_[:minutes]
-					if _nMinutes_ != _aConstraint_[:minutes]
+				if pxData[:type] = "duration" or pxData[:type] = "event"
+					nMinutes = pxData[:minutes]
+					if nMinutes != xConstraint[:minutes]
 						if @bDebugMode
-							? "FAILED: exact duration mismatch (" + _nMinutes_ + " != " + _aConstraint_[:minutes] + ")"
-						ok
-						return 0
-					ok
-				ok
+							? "FAILED: exact duration mismatch (" + StzTextOf(nMinutes) + " != " + xConstraint[:minutes] + ")"
+						end
+						return false
+					end
+				end
 			
-			but _aConstraint_[:type] = "set"
-				_bInSet_ = 0
-				_nLenTemp_ = len(_aConstraint_[:values])
-				for j = 1 to _nLenTemp_
-					if StzLower(_aData_[:label]) = StzLower(@trim(_aConstraint_[:values][j]))
-						_bInSet_ = 1
+			elseif xConstraint[:type] = "set"
+				bInSet = false
+				nLenTemp = Len(xConstraint[:values])
+				for j = 1 to nLenTemp
+					if StzLower(pxData[:label]) = StzLower(@trim(xConstraint[:values][j]))
+						bInSet = true
 						exit
-					ok
-				next
-				if not _bInSet_
-					return 0
-				ok
-			ok
-		next
+					end
+				end
+				if not bInSet
+					return false
+				end
+			end
+		end
 		
-		return 1
-		
+		return true
+	end
 	# Records the items of a successful match as the matched parts.
 	#
 	#   _aNormalized_   the matched items
 	#   returns         nothing; MatchedParts changes
 	#   note            called by the two match methods after a success
 	#   see             MatchedParts, MatchExact
-	def ExtractMatches(_aNormalized_)
+	def ExtractMatches(pxNormalized)
 		# Extract matched parts for later retrieval
-		@aMatchedParts = []
-		_nLen_ = len(_aNormalized_)
+		@vMatchedParts = []
+		nLen = Len(pxNormalized)
 
-		for _i_ = 1 to _nLen_
-			_aData_ = _aNormalized_[_i_]
-			@aMatchedParts + [
-				["type", _aData_[:type]],
-				["label", _aData_[:label]],
-				["data", _aData_]
+		for i = 1 to nLen
+			xData = pxNormalized[i]
+			@vMatchedParts + [
+				["type", xData[:type]],
+				["label", xData[:label]],
+				["data", xData]
 			]
-		next
-
+		end
+	end
 	  #----------------------#
 	 #  QUERY METHODS       #
 	#----------------------#
@@ -1225,87 +1225,87 @@ class stzTimex from stzObject
 	#   returns    a list of [ type, label, data ] records; [ ] before any success and after a failed match
 	#   note       a list of two dates matched by @Instant+ gives two parts
 	#   see        MatchExact, MatchPartial
-	def MatchedParts()
-		return @aMatchedParts
-	
+	def MatchedParts
+		return @vMatchedParts
+	end
 	# Returns the tokens parsed from the pattern.
 	#
 	#   returns    a list of tokens, each a list of [ name, value ] pairs
 	#   note       an empty pattern gives [ ]; one token per arrow-separated step
 	#   see        Explain, ParsePattern
-	def Tokens()
-		return @aTokens
-	
+	def Tokens
+		return @xTokens
+	end
 	# Returns each token as a record with its index, type, label, quantifier, constraints and negation.
 	#
 	#   returns    a list of records, each a list of [ name, value ] pairs
 	#   note       the quantifier, constraints and negation appear only for a token that has one
 	#   see        Tokens, Explain
-	def TokensXT()
+	def TokensXT
 		# Return detailed token information
-		_aInfo_ = []
-		_nLen_ = len(@aTokens)
+		vInfo = []
+		nLen = Len(@xTokens)
 
-		for _i_ = 1 to _nLen_
-			_aToken_ = @aTokens[_i_]
+		for i = 1 to nLen
+			xToken = @xTokens[i]
 			
-			_aTokenInfo_ = [
-				["index", _i_],
-				["type", _aToken_[:type]],
-				["label", _aToken_[:label]]
+			vTokenInfo = [
+				["index", i],
+				["type", xToken[:type]],
+				["label", xToken[:label]]
 			]
 			
-			if _aToken_[:min] != 1 or _aToken_[:max] != 1
-				_aTokenInfo_ + ["quantifier", "" + _aToken_[:min] + "-" + _aToken_[:max]]
-			ok
+			if xToken[:min] != 1 or xToken[:max] != 1
+				vTokenInfo + ["quantifier", String(xToken[:min]) + "-" + String(xToken[:max])]
+			end
 			
-			if len(_aToken_[:constraints]) > 0
-				_aTokenInfo_ + ["constraints", _aToken_[:constraints]]
-			ok
+			if Len(xToken[:constraints]) > 0
+				vTokenInfo + ["constraints", xToken[:constraints]]
+			end
 			
-			if _aToken_[:negated]
-				_aTokenInfo_ + ["negated", 1]
-			ok
+			if StzIsTrue(xToken[:negated])
+				vTokenInfo + ["negated", 1]
+			end
 			
-			_aInfo_ + _aTokenInfo_
-		next
+			vInfo + vTokenInfo
+		end
 		
-		return _aInfo_
-	
+		return vInfo
+	end
 	# Stores a target so that Explain can report it, without matching.
 	#
 	#   oTarget    the target to remember
 	#   returns    nothing
 	#   note       the match methods set the target themselves
 	#   see        Explain, MatchExact
-	def SetTarget(oTarget)
-		@oTarget = oTarget
-		@bTargetSet = 1
-	
+	def SetTarget(pxTarget)
+		@xTarget = pxTarget
+		@bTargetSet = true
+	end
 	# Returns the pattern text as stored, wrapped in braces.
 	#
 	#   returns    a text
 	#   note       @Instant gives {@Instant}
 	#   see        NormalizePattern, Tokens
-	def Pattern()
-		return @cPattern
-	
+	def Pattern
+		return @tPattern
+	end
 	# Returns a summary of the pattern: its text, token count, tokens, whether a target is set and whether a match is recorded.
 	#
 	#   returns    a list of [ name, value ] pairs
 	#   note       the keys are Pattern, TokenCount, Tokens, TargetSet and LastMatch; TargetSet is 0 on a
 	#              fresh object and 1 once a target was given or matched
 	#   see        Tokens, Pattern
-	def Explain()
+	def Explain
 		# Return structured explanation
 		return [
-			["Pattern", @cPattern],
-			["TokenCount", len(@aTokens)],
-			["Tokens", This.TokensXT()],
+			["Pattern", @tPattern],
+			["TokenCount", Len(@xTokens)],
+			["Tokens", this.TokensXT()],
 			["TargetSet", @bTargetSet],
-			["LastMatch", len(@aMatchedParts) > 0]
+			["LastMatch", Len(@vMatchedParts) > 0]
 		]
-	
+	end
 	  #----------------------#
 	 #  DEBUG METHODS       #
 	#----------------------#
@@ -1315,16 +1315,16 @@ class stzTimex from stzObject
 	#   returns    nothing
 	#   note       the flag only affects what is printed afterwards
 	#   see        DisableDebug, SetDebug
-	def EnableDebug()
-		@bDebugMode = 1
-	
+	def EnableDebug
+		@bDebugMode = true
+	end
 	# Turns off the debug printing.
 	#
 	#   returns    nothing
 	#   see        EnableDebug, SetDebug
-	def DisableDebug()
-		@bDebugMode = 0
-	
+	def DisableDebug
+		@bDebugMode = false
+	end
 	# Sets the debug printing on or off from a flag.
 	#
 	#   bFlag      1 to print debug lines, 0 not to
@@ -1332,7 +1332,7 @@ class stzTimex from stzObject
 	#   see        EnableDebug, DisableDebug
 	def SetDebug(bFlag)
 		@bDebugMode = bFlag
-	
+	end
 	  #----------------------#
 	 #  HELPER METHODS      #
 	#----------------------#
@@ -1344,74 +1344,76 @@ class stzTimex from stzObject
 	#   note       judged by StzIsDateTime and StzIsDate, so 2025-10-22 09:00:00 and 2025-10-22 are
 	#              instants and x is not
 	#   see        NormalizeTarget
-	def _IsInstantText(c)
-		return StzIsDateTime(c) or StzIsDate(c)
-
+	def _IsInstantText(pxC)
+		return StzIsDateTime(pxC) or StzIsTrue(StzIsDate(pxC))
+	end
 	# TRUE if the object is a timeline, judged by its class name containing timeline.
 	#
 	#   oObj       the value to test
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a stzTimeLine gives TRUE and a text gives FALSE
 	#   see        NormalizeTarget, @IsStzCalendar
-	def @IsStzTimeLine(oObj)
+	def @IsStzTimeLine(pxObj)
 		# Check if object is stzTimeLine instance
-		if isObject(oObj)
-			_cClassName_ = ring_classname(oObj)
-			return contains(_cClassName_, "timeline")
-		ok
-		return 0
-	
+		if IsObject(pxObj)
+			tClassName = ring_classname(pxObj)
+			return Contains(tClassName, "timeline")
+		end
+		return false
+	end
 	# TRUE if the object is a calendar, judged by its class name containing calendar.
 	#
 	#   oObj       the value to test
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        NormalizeTarget, @IsStzTimeLine
-	def @IsStzCalendar(oObj)
+	def @IsStzCalendar(pxObj)
 		# Check if object is stzCalendar instance
-		if isObject(oObj)
-			_cClassName_ = ring_classname(oObj)
-			return contains(_cClassName_, "calendar")
-		ok
-		return 0
-	
+		if IsObject(pxObj)
+			tClassName = ring_classname(pxObj)
+			return Contains(tClassName, "calendar")
+		end
+		return false
+	end
 	# TRUE if the object is a date-time, judged by its class name containing datetime.
 	#
 	#   oObj       the value to test
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        NormalizeTarget, @IsStzDuration
-	def @IsStzDateTime(oObj)
+	def @IsStzDateTime(pxObj)
 		# Check if object is stzDateTime instance
-		if isObject(oObj)
-			_cClassName_ = ring_classname(oObj)
-			return contains(_cClassName_, "datetime")
-		ok
-		return 0
-	
+		if IsObject(pxObj)
+			tClassName = ring_classname(pxObj)
+			return Contains(tClassName, "datetime")
+		end
+		return false
+	end
 	# TRUE if the object is a duration, judged by its class name containing duration.
 	#
 	#   oObj       the value to test
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        NormalizeTarget, @IsStzDateTime
-	def @IsStzDuration(oObj)
+	def @IsStzDuration(pxObj)
 		# Check if object is stzDuration instance
-		if isObject(oObj)
-			_cClassName_ = ring_classname(oObj)
-			return contains(_cClassName_, "duration")
-		ok
-		return 0
-	
+		if IsObject(pxObj)
+			tClassName = ring_classname(pxObj)
+			return Contains(tClassName, "duration")
+		end
+		return false
+	end
 	# Returns the smallest number of a list.
 	#
 	#   aValues    the list of numbers
 	#   returns    a number
 	#   see        BacktrackMatch
-	def @Min(aValues)
-		_nMin_ = aValues[1]
-		_nLen_ = len(aValues)
+	def @Min(pxValues)
+		nMin = pxValues[1]
+		nLen = Len(pxValues)
 
-		for _i_ = 2 to _nLen_
-			if aValues[_i_] < _nMin_
-				_nMin_ = aValues[_i_]
-			ok
-		next
-		return _nMin_
+		for i = 2 to nLen
+			if pxValues[i] < nMin
+				nMin = pxValues[i]
+			end
+		end
+		return nMin
+	end
+end
