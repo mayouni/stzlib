@@ -1,6 +1,6 @@
 # Testoor: the book and the site, a design
 
-*Version 0.4, 2026-12-01, desk stzlib-testoor. For the Principal to read before a page is written. This document is
+*Version 0.5, 2026-12-01, desk stzlib-testoor. For the Principal to read before a page is written. This document is
 committed on this machine and not pushed: stzlib is a public repository, and where the plan of a book that has no
 title yet should live is his to say (section 7, row (e)). Nothing is published until he says so, page by page, as for
 the Aicha book.*
@@ -73,6 +73,15 @@ book and the site are now built on four statements, in this order:
 > in Softanza's own codebase, it serves any software, and it counts most where AI agents write the code and every
 > change must pass a gate: refinement-oriented programming.**
 
+**The weight of the four statements (TESTOOR-D07).** He read this plan and answered: "Good. Although general
+application for any software is a proof of the good design, and this should be talked about, what should be focused on
+is Softanza and it's Refinement-Oriented Programming paradigm, whihc is in fact the one that we think is what agnetic
+era needs. These ideas should be clear in the subtitle." So the plan stands, and its weight is set: **the focus is
+Softanza and its paradigm, Refinement-Oriented Programming, which Softanza holds to be what the agentic era needs**
+(statements 3 and 4); the first principles are how Testoor was made for it (statement 2); and that Testoor serves any
+software is told as **the proof of the good design** (statement 1), in Part X, and is not the focus. The introduction,
+Part IX, Part X and the conclusion of the contents say it in that weight, and the subtitle must say it first.
+
 ### 2.1 His question: was Testoor designed to test agents while they run?
 
 **No, and the record is plain.** Testoor's founding design (`SOFTANZA_TESTOOR_PLAN.md`, 2026-10-05) is titled "the
@@ -134,12 +143,19 @@ habit, fairly, and "Where the usual way is better" prints its loss beside its wi
 **The title block** (the subtitle and the cover are ruled; each other line is the author's call, as for Aicha):
 
 - Title: **Testoor**
-- Subtitle, ruled: **A testing framework for agentic software: every program a graph, every test a tour** (TESTOOR-D05).
-  **This desk's correction, since he asked for one:** "for agentic software" says less than his first statement, a
-  general-purpose framework for any kind of software. Two other subtitles are drawn beside the ruled one for him to
-  see (testoor-book `assets/cover/subtitle-candidates.png`): "A testing framework rethought for the age of AI agents:
-  every program a graph, every test a tour", which is this desk's recommendation, and "Testing rethought from first
-  principles: every program a graph, every test a tour".
+- Subtitle: **his to choose among four** drawn on the cover (testoor-book `assets/cover/subtitle-candidates.png`), each
+  naming Softanza, Refinement-Oriented Programming and the agentic era, as TESTOOR-D07 asks:
+  - (a) **Softanza's testing framework for Refinement-Oriented Programming, the paradigm that the agentic era needs**:
+    this desk's recommendation; it says whose framework it is, names the paradigm, and states his conviction in his words
+  - (b) **A testing framework for Refinement-Oriented Programming, Softanza's paradigm for the agentic era**: the same
+    three ideas, with the conviction said more quietly
+  - (c) **Testing for Refinement-Oriented Programming, Softanza's paradigm for the agentic era: every program a graph,
+    every test a tour**: it keeps the half of the earlier subtitle that he chose; its first line runs close to the roof
+    of the picture
+  - (d) **Tours, graphs and graded evidence for Refinement-Oriented Programming, Softanza's paradigm for the agentic
+    era**: the shape of the Aicha book's subtitle, Testoor's own ideas named first
+  The subtitle of TESTOOR-D05, "A testing framework for agentic software: every program a graph, every test a tour", is
+  set aside by TESTOOR-D07, since it names neither Softanza nor the paradigm; the cover keeps it until he chooses.
 - Tagline, proposed: **Read the tests. Name the paths. Grade the evidence.** Three of the seven principles, in three
   sentences short enough to open the back cover.
 - Series line, proposed: Fifth of the AYOUNI books (the Softanza book is the first, the Zayn book the third, the Aicha
@@ -226,9 +242,9 @@ they count most (Part IX), and its use for any software (Part X). A principle's 
 | VI | Grade the evidence | 22 Six grades of evidence · 23 True for many inputs · 24 True for every input inside a limit · 25 Proved by a checker |
 | VII | Test the tests | 26 Would the tests find a mistake? · 27 Three ways to order a list · 28 How Testoor's verdicts are checked · 29 This book, run by Testoor |
 | VIII | Keep a person's verdict | 30 A person's verdict, recorded · 31 Four mistakes found by listening |
-| IX | Refinement-oriented programming, where Testoor counts most | 32 A change that must pass a gate · 33 The tours that a refinement concerns · 34 A refinement kept on its evidence · 35 Stronger evidence for an agent's refinement · 36 A claim that an agent removed or rewrote · 37 Proposals that wait for a person |
-| X | Testoor for any software | 38 What Testoor does for any program · 39 Testoor in your team · 40 Testoor beside other testing tools · 41 A report for those who decide |
-| | Conclusion: Seven principles, and the use that needs them all | the principles serve any software; software that agents write needs all seven at once |
+| IX | Refinement-Oriented Programming, what Testoor is made for | 32 A change that must pass a gate · 33 The tours that a refinement concerns · 34 A refinement kept on its evidence · 35 Stronger evidence for an agent's refinement · 36 A claim that an agent removed or rewrote · 37 Proposals that wait for a person |
+| X | Any software: the proof of the design | 38 What Testoor does for any program · 39 Testoor in your team · 40 Testoor beside other testing tools · 41 A report for those who decide |
+| | Conclusion: Seven principles for the agentic era | Refinement-Oriented Programming needs all seven at once; that they serve any software is the proof that they are sound |
 
 Appendices: A, the ways of writing a test that Testoor reads; B, the commands; C, the records that Testoor writes; D, the
 glossary.
@@ -405,15 +421,17 @@ the site's first screen and its Why part, written from Part I's sentences; then 
 
     state:
       TESTOOR-COVER-01: DECIDED -- the white front, on the Principal's "Cover white." (2026-12-01, TESTOOR-D03)
-      TESTOOR-BOOK-01 (b), the subtitle: DECIDED -- "(c)" (2026-12-01, TESTOOR-D05)
-      TESTOOR-BOOK-01 (a), the positioning: DECIDED -- the four statements of section 2 (2026-12-01, TESTOOR-D06)
+      TESTOOR-BOOK-01 (a), the positioning: DECIDED -- the four statements (TESTOOR-D06) and their weight: the focus
+                        is Softanza and Refinement-Oriented Programming; any software is the proof of the design
+                        (TESTOOR-D07, "Good.")
 
     waiting:
       - TESTOOR-BOOK-01: the book and the site, (b) to (i) -> the Principal
                  [routed: asked in this desk's chat on 2026-12-01]
                  class: naming
-        (b) the subtitle again: it says "for agentic software", and his strategy says any kind of software; keep it,
-            or take one of the two drawn beside it (section 2); then the tagline and the back cover's lines
+        (b) the subtitle: which of the four of section 2, each naming Softanza, Refinement-Oriented Programming and
+            the agentic era (TESTOOR-D07 set the subtitle of TESTOOR-D05 aside); then the tagline and the back
+            cover's lines
         (c) the words: "tour" stays, by his own sentence; for the other travel words, plain words in titles and
             sentences, one word for one thing, the program's names given once (section 3)
         (d) the name's story: may the introduction open on the clock of Testour?
