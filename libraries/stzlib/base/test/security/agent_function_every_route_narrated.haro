@@ -1,0 +1,213 @@
+# A FUNCTION CODE DID NOT ALLOW, TRIED THROUGH EVERY ROUTE FROM AN AGENT FILE -- RADAR-TOOLDOOR-01 (b), narrated
+#
+# An agent file is data: it may come from a folder, from a colleague or from a language model that composes agents.
+# Code decides which functions such a file may name (StzAllowAgentFunction). agent_function_allowlist_narrated shows
+# the rule on one route, a `does:` clause in a text. This guard takes ONE forbidden function and tries it once through
+# every route that leads from a file to a function, and it does not stop at "the file was refused": the forbidden
+# function counts its own runs, and that count stays at zero to the last line.
+#
+#   Scene 1  the instrument: an allowed function, named by a file in a folder, does run on a host
+#   Scene 2  the three slots of a skill: when, does, verify
+#   Scene 3  the format's versions: 1, 2 and 3
+#   Scene 4  other spellings of the clause and of the name
+#   Scene 5  a proposer's input clause
+#   Scene 6  a file on disk, a folder, a host
+#   Scene 7  a file that arrives later, and a loaded file that is changed
+#   Scene 8  the count, and what a withdrawn allowance does to a running agent
+#
+# RUNS ON haro.exe with the library; STZ_ENGINE_DIR names a built engine. No network, no model.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$nForbiddenRan = 0
+$nAllowedRan = 0
+
+StzAllowAgentFunction("TooldoorAllowedProbe", "sandboxed")
+tFolder = "_tooldoor_agents"
+try
+    MakeDir(tFolder)
+catch
+    # the folder is there from an earlier run
+end
+Clean(tFolder)
+
+Scenario("1. the instrument: an allowed function, named by a file in a folder, runs")
+Write(tFolder + "/allowed.zpia", Agent("2", "allowed", "always", "ring:TooldoorAllowedProbe", "fact probe state seen", "sandboxed"))
+oHost = new stzAgentHost()
+oHost.UseAgentsFrom(tFolder)
+Then("the host supervises the allowed agent", oHost.IsSupervising("allowed"), 1)
+oHost.RunFor(150)
+Then("its function ran: the counter sees a run through this door", $nAllowedRan > 0, true)
+Then("the forbidden function has not run", $nForbiddenRan, 0)
+
+Scenario("2. the three slots of a skill")
+Then("in does:", Refusal(Agent("2", "probe", "always", "ring:TooldoorForbiddenProbe", "fact probe state seen", "sandboxed")), "pia-function-not-allowed")
+Then("in when:", Refusal(Agent("2", "probe", "ring:TooldoorForbiddenProbe", "learn probe state seen", "fact probe state seen", "sandboxed")), "pia-function-not-allowed")
+Then("in verify:", Refusal(Agent("2", "probe", "always", "learn probe state seen", "ring:TooldoorForbiddenProbe", "sandboxed")), "pia-function-not-allowed")
+Then("a refused file builds no agent", BuildsAgent(Agent("2", "probe", "always", "ring:TooldoorForbiddenProbe", "fact probe state seen", "sandboxed")), false)
+
+Scenario("3. the format's versions")
+Then("version 1, which asks for no posture", Refusal(Agent("1", "probe", "always", "ring:TooldoorForbiddenProbe", "fact probe state seen", "")), "pia-function-not-allowed")
+Then("version 2, claiming the most trusted posture", Refusal(Agent("2", "probe", "always", "ring:TooldoorForbiddenProbe", "fact probe state seen", "trusted")), "pia-function-not-allowed")
+Then("version 3", Refusal(Agent("3", "probe", "always", "ring:TooldoorForbiddenProbe", "fact probe state seen", "sandboxed")), "pia-function-not-allowed")
+Then("negative sibling: the allowed function loads in version 2", Valid(Agent("2", "probe", "always", "ring:TooldoorAllowedProbe", "fact probe state seen", "sandboxed")), 1)
+
+Scenario("4. other spellings")
+Then("the name in capitals", Valid(Agent("2", "probe", "always", "ring:TOOLDOORFORBIDDENPROBE", "fact probe state seen", "sandboxed")), 0)
+Then("the name in small letters", Valid(Agent("2", "probe", "always", "ring:tooldoorforbiddenprobe", "fact probe state seen", "sandboxed")), 0)
+Then("the clause word in capitals", Valid(Agent("2", "probe", "always", "RING:TooldoorForbiddenProbe", "fact probe state seen", "sandboxed")), 0)
+Then("a blank after the colon", Valid(Agent("2", "probe", "always", "ring: TooldoorForbiddenProbe", "fact probe state seen", "sandboxed")), 0)
+Then("the clause in quotes", Valid(Agent("2", "probe", "always", Char(34) + "ring:TooldoorForbiddenProbe" + Char(34), "fact probe state seen", "sandboxed")), 0)
+Then("a tab before the clause", Valid(Agent("2", "probe", "always", Char(9) + "ring:TooldoorForbiddenProbe", "fact probe state seen", "sandboxed")), 0)
+
+Scenario("5. a proposer's input clause")
+Then("input: names the forbidden function", HasRule(Proposer("ring:TooldoorForbiddenProbe"), "pia-function-not-allowed"), 1)
+Then("...and the file is no agent", Valid(Proposer("ring:TooldoorForbiddenProbe")), 0)
+Then("negative sibling: the same proposer with a declared input loads", Valid(Proposer("recall inbox holds")), 1)
+
+Scenario("6. a file on disk, a folder, a host")
+Write(tFolder + "/forbidden.zpia", Agent("2", "forbidden", "always", "ring:TooldoorForbiddenProbe", "fact probe state seen", "sandboxed"))
+Then("read from its file, it is refused", StzAgentDeclarationFromFileQ(tFolder + "/forbidden.zpia").IsValid(), 0)
+oFolder = StzAgentFolderQ(tFolder)
+nAdmitted = oFolder.ReadAgents()
+Then("the folder admits the allowed file only", nAdmitted, 1)
+Then("...and refuses one file", oFolder.NumberOfRefusedFiles(), 1)
+Then("...which is not among its agents", oFolder.Has("forbidden"), 0)
+oHost2 = new stzAgentHost()
+oHost2.UseAgentsFrom(tFolder)
+Then("a host on that folder does not supervise it", oHost2.IsSupervising("forbidden"), 0)
+Then("...and names the refused file", Len(StzFind("forbidden.zpia", oHost2.CiteAgentLoadRefusals())) > 0, true)
+nBefore = $nAllowedRan
+oHost2.RunFor(150)
+Then("the host ran: the allowed function's count grew", $nAllowedRan > nBefore, true)
+Then("the forbidden function has not run", $nForbiddenRan, 0)
+
+Scenario("7. a file that arrives later, and a loaded file that is changed")
+Write(tFolder + "/late.zpia", Agent("2", "late", "always", "ring:TooldoorForbiddenProbe", "fact probe state seen", "sandboxed"))
+oHost2.RescanAgents()
+Then("a forbidden file that arrives after the start is not supervised", oHost2.IsSupervising("late"), 0)
+Write(tFolder + "/allowed.zpia", Agent("2", "allowed", "always", "ring:TooldoorForbiddenProbe", "fact probe state seen", "sandboxed"))
+oHost2.RescanAgents()
+oHost2.RunFor(150)
+Then("a loaded file rewritten to name the forbidden function does not bring it in", $nForbiddenRan, 0)
+
+Scenario("8. the count, and a withdrawn allowance")
+Then("through every route above, the forbidden function ran this many times", $nForbiddenRan, 0)
+StzDisallowAgentFunction("TooldoorAllowedProbe")
+Then("after the allowance is withdrawn, the same file no longer loads", Valid(Agent("2", "probe", "always", "ring:TooldoorAllowedProbe", "fact probe state seen", "sandboxed")), 0)
+nBefore = $nAllowedRan
+oHost.RunFor(150)
+? "  NOTE  an agent admitted before the withdrawal ran its function " + String($nAllowedRan - nBefore) + " more time(s) on its host"
+
+Clean(tFolder)
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# the forbidden function: nothing allows it, and it counts its own runs
+func TooldoorForbiddenProbe(oMemory)
+    $nForbiddenRan = $nForbiddenRan + 1
+    return 1
+end
+
+# the allowed function: code allows it at 'sandboxed', and it counts its own runs
+func TooldoorAllowedProbe(oMemory)
+    $nAllowedRan = $nAllowedRan + 1
+    return 1
+end
+
+# an agent file's text: one skill, its three slots and its posture given (no posture line when tPosture is empty)
+func Agent(tVersion, tName, tWhen, tDoes, tVerify, tPosture)
+    tText = "pia: " + tVersion + Char(10) + "name: " + tName + Char(10) + "kind: pi" + Char(10)
+    tText = tText + "coverage: exists to try one function through one route" + Char(10) + "reversibility: reversible" + Char(10)
+    tText = tText + "schedule:" + Char(10) + "  timer: 20" + Char(10) + "skills:" + Char(10) + "  - name: check" + Char(10)
+    tText = tText + "    when: " + tWhen + Char(10) + "    does: " + tDoes + Char(10) + "    verify: " + tVerify + Char(10)
+    if tPosture != ""
+        tText = tText + "    posture: " + tPosture + Char(10)
+    end
+    return tText
+end
+
+# a proposer's text, its input clause given
+func Proposer(tInput)
+    tText = "pia: 2" + Char(10) + "name: summarizer" + Char(10) + "kind: llm" + Char(10)
+    tText = tText + "coverage: proposes a topic; commits nothing" + Char(10) + "reversibility: reversible" + Char(10)
+    tText = tText + "schedule:" + Char(10) + "  event: inbox" + Char(10) + "proposes:" + Char(10)
+    tText = tText + "  prompt: Summarize this text: {input}" + Char(10) + "  input: " + tInput + Char(10) + "  into: summary" + Char(10)
+    tText = tText + "  budget: 2" + Char(10) + "  structure:" + Char(10) + "    - field: topic" + Char(10) + "      type: string" + Char(10)
+    return tText
+end
+
+# 1 when the text is a valid agent declaration
+func Valid(tText)
+    return StzAgentDeclarationQ(tText).IsValid()
+end
+
+# 1 when the text's findings hold the rule
+func HasRule(tText, tRule)
+    vF = StzAgentDeclarationQ(tText).Findings()
+    nF = Len(vF)
+    for i = 1 to nF
+        if vF[i][:rule] = tRule
+            return 1
+        end
+    end
+    return 0
+end
+
+# the rule that refuses the text for the function it names: "pia-function-not-allowed" when the file is refused and
+# that rule is among its findings; "" when the file is valid; else the first rule found
+func Refusal(tText)
+    oD = StzAgentDeclarationQ(tText)
+    if oD.IsValid() = 1
+        return ""
+    end
+    vF = oD.Findings()
+    nF = Len(vF)
+    for i = 1 to nF
+        if vF[i][:rule] = "pia-function-not-allowed"
+            return "pia-function-not-allowed"
+        end
+    end
+    return vF[1][:rule]
+end
+
+# true when the text can be turned into an agent
+func BuildsAgent(tText)
+    try
+        oAgent = StzAgentDeclarationQ(tText).ToAgent()
+    catch
+        return false
+    end
+    return true
+end
+
+# removes the files this guard writes
+func Clean(tDir)
+    vNames = [ "allowed.zpia", "forbidden.zpia", "late.zpia" ]
+    for i = 1 to 3
+        if FExists(tDir + "/" + vNames[i])
+            Remove(tDir + "/" + vNames[i])
+        end
+    end
+end
+
+func Scenario(tName)
+    ? ""
+    ? "SCENARIO: " + tName
+end
+
+func Then(tWhat, xGot, xExpected)
+    if xGot = xExpected
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end
