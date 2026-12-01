@@ -1000,8 +1000,8 @@ class stzRegexMaker from stzObject
 
 		#< @FunctionAlternativeForm
 
-		def CanContainDigitBetween(pxPadigits, pxRepeat)
-			return this.CanContainADigitBetween(xDigits, pxRepeat)
+		def CanContainDigitBetween(pxDigits, pxRepeat)
+			return this.CanContainADigitBetween(pxDigits, pxRepeat)
 		end
 	# Appends a class that matches one of the given digits, repeated as asked.
 	#
