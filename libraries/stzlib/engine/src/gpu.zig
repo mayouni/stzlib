@@ -1784,6 +1784,30 @@ fn dispatchInternal(kernel: i64, params: ?[]const u8, buf_ids: [*]const i64, nbu
 
     var timer = std.time.Timer.start() catch unreachable;
 
+    // GPU-TILEDBATCH-01 (2026-12-01): a dispatch that cannot ride the open
+    // batch -- it needs more than one tile, or the batch is full -- runs on the
+    // immediate path, which SUBMITS. Until this date it did so while the batch
+    // was still open, so it ran BEFORE the dispatches encoded ahead of it, and
+    // its bind group had already taken the batch slot's tile buffer while the
+    // immediate path wrote each tile's xoff to tile_uniform, so every tile read
+    // xoff 0. Measured: a scan of 16,000,000 elements was wrong from element
+    // 8,388,609 (32,768 groups of 256, the tile limit), and so was every op
+    // that scans in a batch. Now the batch encoded so far is submitted FIRST,
+    // the dispatch runs unbatched (its tiles stay separate submits, the TDR
+    // reason tiles exist), and a new batch opens after it, so the caller's
+    // BatchEnd still has a batch to close.
+    const need_x: u64 = @intFromFloat(wx);
+    const need_y: u32 = @intFromFloat(wy);
+    var reopen = false;
+    if (g_batching and (need_x > @max(1, tile_limit / @max(need_y, 1)) or g_batch_n >= BATCH_MAX)) {
+        const st_flush = stz_gpu_batch_end();
+        if (st_flush != OK) return st_flush;
+        reopen = true;
+    }
+    defer if (reopen) {
+        _ = stz_gpu_batch_begin();
+    };
+
     // In a batch, this dispatch gets its OWN uniform slots (see the note on
     // stz_gpu_batch_begin): queue writes are ordered against the submit, not
     // against dispatches inside the pass.
@@ -1846,8 +1870,8 @@ fn dispatchInternal(kernel: i64, params: ?[]const u8, buf_ids: [*]const i64, nbu
 
     // BATCHED: one dispatch encoded into the open pass, no submit here.
     // A dispatch needing MORE than one tile can't batch (its tiles want
-    // different xoff values from one uniform slot), so it falls through to
-    // the immediate path -- correct either way, just not amortized.
+    // different xoff values from one uniform slot): the batch was submitted
+    // and closed above (GPU-TILEDBATCH-01), so it never reaches here batched.
     if (batched and total_x <= allowed_x) {
         const tile = [4]u32{ 0, 0, 0, 0 };
         fns.wgpuQueueWriteBuffer(queue, tile_buf, 0, &tile, 16);
