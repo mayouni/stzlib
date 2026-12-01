@@ -205,6 +205,13 @@ French and Hausa.
     claims with its files before building on it, with a guard whose inherited work holds one planted false claim.
     DECLINED (a): the court's local models answer one question or route one request, and none holds a teammate's seat;
     the column is taken on the event of a design giving a local model that seat.
+    **(b) BUILT 2026-12-01** in `base/agentic/stzFactSource.haro`: a claim taken over from another agent's saved
+    memory carries the source `inherited:<agent>` (`StzAgentInherit`); the fact gate refuses an act that rests on it
+    until the heir's own checker has run (`StzCheckInheritedFact`); a claim that does not hold is forgotten and
+    written to the ledger. Guard `base/test/security/inherited_work_narrated.haro`: four claims, one planted false,
+    and the heir performs no act on it. The guard found two defects in the knowledge graph, both corrected: a fact
+    removed kept its provenance, and a fact learned again by the same source kept the time of its first learning,
+    so the age rule of the fact gate judged a fresh reading as old.
   - RADAR-KUMOREL-01: ADAPTED. Kumo Relational is the candidate for predicting a column from related tables; it is
     run beside a simple baseline on the event of a client's golden set of related tables arriving.
   - RADAR-SDAIADICT-01 (b): ADAPTED. The dictionary's terms are measured as a word list for Arabic hearing by topic,

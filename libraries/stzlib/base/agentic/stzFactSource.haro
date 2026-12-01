@@ -3,11 +3,12 @@
 # An agent's memory records a :source on every fact (stzAgentMemory.LearnXT). Until this module
 # every library write used the default, agent:<name>, so a fact the governance seeded, a field a
 # model proposed and a value read from the world could not be told apart. The library's writes
-# now say which they are, in four shapes:
+# now say which they are, in five shapes:
 #
 #   declared:<file>          a seed fact written by the agent's .pia declaration -- the governance's
 #   model:<agent>            a field a language model proposed -- untrusted free text
 #   read:<reader>:<kind>     a value a read-only function took from a typed identity field
+#   inherited:<agent>        a claim taken over from another agent's saved memory, not yet checked
 #   agent:<name>             the memory's default: anything learned with no stated source
 #
 # StzFactSourceClass names the shape; StzFactSourceIsAdmissible answers whether a value from that
@@ -60,11 +61,11 @@ func StzFactKindsText
     return tOut
 end
 
-# "declared", "read", "model", "agent", or "other" for a source in none of the four shapes
+# "declared", "read", "model", "inherited", "agent", or "other" for a source in none of the five shapes
 # (a caller's own, such as "sensor-3").
 func StzFactSourceClass(tSource)
     tS = "" + tSource
-    vC = ["declared", "read", "model", "agent"]
+    vC = ["declared", "read", "model", "inherited", "agent"]
     nN = Len(vC)
     for i = 1 to nN
         if Left(tS, Len(vC[i]) + 1) = vC[i] + ":"
@@ -180,6 +181,10 @@ func StzFactRowRefusal(oMemory, vRow, nNow)
     if oMemory.Fact(tS, tP, tO) = 0
         return "the fact " + tFact + " is absent from the memory"
     end
+    tFrom = StzFactInheritedFrom(oMemory, tS, tP, tO)
+    if tFrom != ""
+        return "the fact " + tFact + " was taken over from " + tFrom + " and has not been checked"
+    end
     vM = oMemory.ProvenanceOf(tS, tP, tO)
     xAt = ""
     if Len(vM) > 0
@@ -191,7 +196,8 @@ end
 # The gate: may tActor perform tAction under oGov, resting on the facts vFacts of oMemory, now?
 # Answers 1 or 0; StzFactGateWhy gives every reason. A stop is admitted before any fact is read;
 # then every fact is judged (all reasons gathered), then the governance's own MayProceed.
-# Each stale fact is written to the security ledger as fact.stale.
+# Each stale fact is written to the security ledger as fact.stale, each fact taken over and not yet
+# checked as fact.unchecked.
 func StzMayProceedOnFacts(oGov, tActor, tAction, oMemory, vFacts)
     return StzMayProceedOnFactsAt(oGov, tActor, tAction, oMemory, vFacts, StzEngineTimeNowMs())
 end
@@ -208,7 +214,13 @@ func StzMayProceedOnFactsAt(oGov, tActor, tAction, oMemory, vFacts, nNow)
         tWhy = StzFactRowRefusal(oMemory, vFacts[i], nNow)
         if tWhy != ""
             $vStzFactWhy + ("refused: " + tWhy)
-            StzNoteRefusal("fact.stale", "" + tActor, "act:" + tAction, tWhy)
+            tKind = "fact.stale"
+            if IsObject(oMemory)
+                if StzFactInheritedFrom(oMemory, "" + vFacts[i][1], "" + vFacts[i][2], "" + vFacts[i][3]) != ""
+                    tKind = "fact.unchecked"
+                end
+            end
+            StzNoteRefusal(tKind, "" + tActor, "act:" + tAction, tWhy)
         end
     end
     if oGov.MayProceed(tActor, tAction) = 0
@@ -224,4 +236,147 @@ end
 # Every reason the last StzMayProceedOnFacts gave, in the order judged.
 func StzFactGateWhy
     return $vStzFactWhy
+end
+
+# --- WORK TAKEN OVER FROM ANOTHER AGENT IS CHECKED BEFORE IT IS BUILT ON (RADAR-TEAMMATE-01 (b)) -----
+#
+# An agent that takes over another agent's work takes over its claims: "the suite passes 12 of 12",
+# "the report holds 3 rows". A claim is what the earlier agent wrote down; it is not yet what the
+# world holds. The rule has three parts, and no declaration removes them:
+#
+#   1. taking over marks.   StzAgentInherit reads the earlier agent's saved memory and learns each of
+#                           its facts with the source inherited:<agent>.
+#   2. the gate refuses.    StzMayProceedOnFacts refuses an act that rests on a fact with that source,
+#                           whatever its age, and the ledger records fact.unchecked.
+#   3. a check decides.     StzCheckInheritedFact calls the heir's own checker -- a function that runs
+#                           the test again or reads the file -- on one claim. A claim that holds is
+#                           learned again as the heir's own fact, stamped now. A claim that does not
+#                           hold is forgotten, kept in StzRefutedInheritedFacts, and written to the
+#                           ledger as fact.refuted.
+#
+#   StzAgentInherit(oHeir.MemoryQ(), "handover.zknw", "builder")
+#   ? StzCheckInheritedFact(oHeir.MemoryQ(), "suite", "passes", "12-of-12", "SuiteStillPasses")
+
+$vStzRefutedInherited = []
+
+func StzFactSourceInherited(tFrom)
+    return "inherited:" + tFrom
+end
+
+# The agent a fact of oMemory was taken over from, while it is unchecked; "" for any other fact.
+func StzFactInheritedFrom(oMemory, tS, tP, tO)
+    vM = oMemory.ProvenanceOf(tS, tP, tO)
+    if Len(vM) = 0
+        return ""
+    end
+    if not HasKey(vM, :source)
+        return ""
+    end
+    tSource = "" + vM[:source]
+    if StzFactSourceClass(tSource) != "inherited"
+        return ""
+    end
+    tFrom = ""
+    nLen = Len(tSource)
+    for i = 11 to nLen
+        tFrom = tFrom + tSource[i]
+    end
+    return tFrom
+end
+
+# Takes over the facts of the memory saved in tFile by the agent tFrom: each is learned into oMemory
+# with the source inherited:<tFrom>, the earlier source kept as :claimedby and its time as
+# :claimedat. A fact oMemory already holds keeps the source it has. Returns the number taken over.
+func StzAgentInherit(oMemory, tFile, tFrom)
+    oTaken = new stzAgentMemory("" + tFrom)
+    oTaken.Restore(tFile)
+    vFacts = oTaken.GraphQ().Facts()
+    nFacts = Len(vFacts)
+    nTaken = 0
+    for i = 1 to nFacts
+        tS = "" + vFacts[i][1]
+        tP = "" + vFacts[i][2]
+        tO = "" + vFacts[i][3]
+        if oMemory.Fact(tS, tP, tO) = 0
+            vM = oTaken.ProvenanceOf(tS, tP, tO)
+            vMeta = [[:source, StzFactSourceInherited("" + tFrom)]]
+            if Len(vM) > 0
+                if HasKey(vM, :source)
+                    vMeta + [:claimedby, vM[:source]]
+                end
+                if HasKey(vM, :learnedat)
+                    vMeta + [:claimedat, vM[:learnedat]]
+                end
+            end
+            oMemory.LearnXT(tS, tP, tO, vMeta)
+            nTaken = nTaken + 1
+        end
+    end
+    return nTaken
+end
+
+# The facts of oMemory that were taken over and are not yet checked, as rows [s, p, o, from].
+func StzUncheckedInheritedFacts(oMemory)
+    vFacts = oMemory.GraphQ().Facts()
+    nFacts = Len(vFacts)
+    vRows = []
+    for i = 1 to nFacts
+        tFrom = StzFactInheritedFrom(oMemory, "" + vFacts[i][1], "" + vFacts[i][2], "" + vFacts[i][3])
+        if tFrom != ""
+            vRows + ["" + vFacts[i][1], "" + vFacts[i][2], "" + vFacts[i][3], tFrom]
+        end
+    end
+    return vRows
+end
+
+# Checks one claim that was taken over. tChecker names a function of the heir's, called as
+# tChecker(tS, tP, tO): it answers 1 when the claim holds in the world as it stands -- the test run
+# again, the file read. Returns 1 when the claim held and is now the heir's own fact, 0 when it did
+# not hold and was forgotten. A fact that was not taken over is left as it is and answers 1.
+func StzCheckInheritedFact(oMemory, tS, tP, tO, tChecker)
+    if oMemory.Fact(tS, tP, tO) = 0
+        StzRaise("stzFactSource: the memory does not hold (" + tS + ", " + tP + ", " + tO + "), so there is nothing to check.")
+    end
+    tFrom = StzFactInheritedFrom(oMemory, tS, tP, tO)
+    if tFrom = ""
+        return 1
+    end
+    xHolds = call tChecker(StzLower("" + tS), StzLower("" + tP), StzLower("" + tO))
+    oMemory.Forget(tS, tP, tO)
+    if IsNumber(xHolds)
+        if xHolds = 1
+            oMemory.LearnXT(tS, tP, tO, [[:inheritedfrom, tFrom], [:checkedby, "" + tChecker]])
+            return 1
+        end
+    end
+    $vStzRefutedInherited + [StzLower("" + tS), StzLower("" + tP), StzLower("" + tO), tFrom]
+    tWhy = "the claim (" + tS + ", " + tP + ", " + tO + ") taken over from " + tFrom + " did not hold when " + tChecker + " checked it"
+    StzNoteRefusal("fact.refuted", tFrom, "claim:" + StzLower("" + tP), tWhy)
+    return 0
+end
+
+# Checks every unchecked claim of oMemory with one checker. Returns [held, refuted], two counts.
+func StzCheckInheritedFacts(oMemory, tChecker)
+    vRows = StzUncheckedInheritedFacts(oMemory)
+    nRows = Len(vRows)
+    nHeld = 0
+    nRefuted = 0
+    for i = 1 to nRows
+        if StzCheckInheritedFact(oMemory, vRows[i][1], vRows[i][2], vRows[i][3], tChecker) = 1
+            nHeld = nHeld + 1
+        else
+            nRefuted = nRefuted + 1
+        end
+    end
+    return [nHeld, nRefuted]
+end
+
+# The claims that did not hold when checked, in the order found, as rows [s, p, o, from].
+func StzRefutedInheritedFacts
+    return $vStzRefutedInherited
+end
+
+func StzForgetRefutedInheritedFacts
+    $vStzRefutedInherited = []
+    return true
 end

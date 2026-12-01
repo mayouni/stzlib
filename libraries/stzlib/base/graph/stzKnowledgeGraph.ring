@@ -282,12 +282,25 @@ class stzKnowledgeGraph from stzGraph
 			ok
 		ok
 		This._AddFactRaw(pcSubject, pcPredicate, pcObject)
-		@aFactMeta + [
-			:fact = [ StzLower("" + pcSubject), StzLower("" + pcPredicate),
-			          StzLower("" + pcObject) ],
-			:meta = paMeta
-		]
+		This._KeepFactMeta(StzLower("" + pcSubject), StzLower("" + pcPredicate), StzLower("" + pcObject), paMeta)
 		return 1
+
+	# One provenance per fact. A fact added again by the SAME source takes the new provenance, so a
+	# reading learned again carries its new time. Added again by ANOTHER source it keeps the one it
+	# has: a model that repeats a declared fact leaves it declared. It used to add a second row that
+	# no reader reached, so a fact learned again kept its first time.
+	def _KeepFactMeta(pcS, pcP, pcO, paMeta)
+		_n_ = len(@aFactMeta)
+		for _i_ = 1 to _n_
+			_aT_ = @aFactMeta[_i_][:fact]
+			if _aT_[1] = pcS and _aT_[2] = pcP and _aT_[3] = pcO
+				if This._MetaSource(@aFactMeta[_i_][:meta]) = This._MetaSource(paMeta)
+					@aFactMeta[_i_][:meta] = paMeta
+				ok
+				return
+			ok
+		next
+		@aFactMeta + [ :fact = [ pcS, pcP, pcO ], :meta = paMeta ]
 
 	# Offers a fact through the governed door: one that breaks a unique law is refused and noted, any other is added with its provenance.
 	#
@@ -332,7 +345,7 @@ class stzKnowledgeGraph from stzGraph
 		done
 
 		if isList(paMeta) and len(paMeta) > 0
-			@aFactMeta + [ :fact = [ _cS_, _cP_, _cO_ ], :meta = paMeta ]
+			This._KeepFactMeta(_cS_, _cP_, _cO_, paMeta)
 		ok
 		return [ :admitted = 1,
 			:why = "admitted: '" + _cS_ + "' " + _cP_ + " '" + _cO_ + "'" ]
@@ -582,6 +595,19 @@ class stzKnowledgeGraph from stzGraph
 	#   see           RemoveTriple, AddFact
 	def RemoveFact(pcSubject, pcPredicate, pcObject)
 		This.RemoveThisEdge(pcSubject, pcObject)
+		# The fact's provenance goes with it: a fact removed and added again carries the provenance of
+		# its new addition. It used to keep the first one, so a fact learned again read as old.
+		_cS_ = StzLower("" + pcSubject)
+		_cO_ = StzLower("" + pcObject)
+		_aKept_ = []
+		_n_ = len(@aFactMeta)
+		for _i_ = 1 to _n_
+			_aT_ = @aFactMeta[_i_][:fact]
+			if NOT ( _aT_[1] = _cS_ and _aT_[3] = _cO_ )
+				_aKept_ + @aFactMeta[_i_]
+			ok
+		next
+		@aFactMeta = _aKept_
 
 		# Removes the link between the subject and the object whatever the predicate; another spelling of the removal.
 		#
