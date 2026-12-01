@@ -1371,7 +1371,7 @@ class stzStringChar from stzString
 	#   see        IsLetterOrSpace, IsLetterOrSpaceOrThisChar
 	#@ aka  TRUE if the char is a letter, a space, or the given char.
 	def IsLetterOrSpaceOrChar(pxC)
-		if StzIsTrue(this.IsLetter()) or this.IsSpace() or this.Content() = pxC
+		if StzIsTrue(this.IsLetter()) or StzIsTrue(this.IsSpace()) or this.Content() = pxC
 			return true
 		else
 			return false
@@ -1415,7 +1415,7 @@ class stzStringChar from stzString
 	#   see        IsLetter, IsSpace
 	#@ aka  TRUE if the char is a letter or a space.
 	def IsLetterOrSpace
-		if StzIsTrue(this.IsLetter()) or this.IsSpace()
+		if StzIsTrue(this.IsLetter()) or StzIsTrue(this.IsSpace())
 			return true
 		else
 			return false
@@ -1430,7 +1430,7 @@ class stzStringChar from stzString
 	#   see        IsLetterOrSpace, IsLetterOrSpaceOrChar
 	#@ aka  TRUE if the char is a letter, a space, or the given char.
 	def IsLetterOrSpaceOrThisChar(ptChar)
-		if StzIsTrue(this.IsLetter()) or this.IsSpace() or this.Content() = ptChar
+		if StzIsTrue(this.IsLetter()) or StzIsTrue(this.IsSpace()) or this.Content() = ptChar
 			return true
 		else
 			return false
