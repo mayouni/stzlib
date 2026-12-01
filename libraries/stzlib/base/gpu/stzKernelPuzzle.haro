@@ -239,10 +239,14 @@ class stzKernelPuzzle from stzObject
 		return @tFolder
 	end
 	# Returns the reference description, the text the learner's kernel must match in every element.
+	#
+	#   returns    a text, empty when the puzzle has none
 	def Reference
 		return @tReference
 	end
 	# Returns the description the learner starts from.
+	#
+	#   returns    a text, empty when the puzzle has none
 	def Starter
 		return @tStarter
 	end
@@ -258,6 +262,8 @@ class stzKernelPuzzle from stzObject
 		return ""
 	end
 	# Returns the output count n the puzzle grades over.
+	#
+	#   returns    a number, 4096 when the puzzle states no element count
 	def Elements
 		xC = this._Fact("elements")
 		if xC = ""

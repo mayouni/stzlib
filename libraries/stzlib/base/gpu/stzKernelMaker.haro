@@ -531,6 +531,8 @@ class stzKernelMaker from stzObject
 		return ""
 	end
 	# Returns the body text as given to ForEachElement, or an empty text when none was given yet.
+	#
+	#   returns    a text, empty when no body was given yet
 	def Body
 		return @tBody
 	end

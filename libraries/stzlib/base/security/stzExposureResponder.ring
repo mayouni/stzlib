@@ -175,6 +175,7 @@ class stzExposureResponder from stzObject
 	#
 	#   pcAdvisoryId  the advisory the shut answers; the ledger chains by it
 	#   pcHow         one line a reader of the ledger needs: why, and until what
+	#   returns       the responder, so calls chain
 	#   note       the narrowest shut: the service keeps running for this machine while no other can reach it
 	def ShutExposedListeners(pcAdvisoryId, pcClass, pcHow)
 		return This._Shut("exposed", pcClass, pcAdvisoryId, pcHow)
@@ -184,6 +185,7 @@ class stzExposureResponder from stzObject
 	#   pcAdvisoryId  the advisory the shut answers; the ledger chains by it
 	#   pcHost        the host to refuse, or * for every host
 	#   pcHow         one line a reader of the ledger needs: why, and until what
+	#   returns       the responder, so calls chain
 	def ShutFetch(pcAdvisoryId, pcHost, pcHow)
 		return This._Shut("fetch", pcHost, pcAdvisoryId, pcHow)
 
@@ -192,6 +194,7 @@ class stzExposureResponder from stzObject
 	#   pcAdvisoryId  the advisory the shut answers; the ledger chains by it
 	#   pcModel       the model file or architecture to refuse, or * for every model
 	#   pcHow         one line a reader of the ledger needs: why, and until what
+	#   returns       the responder, so calls chain
 	#   note       the row is also written into the engine's shut list, so a direct StzEngineNeural* call on
 	#              that model file is refused before the file is read; an architecture name binds the Ring doors only
 	def ShutModel(pcAdvisoryId, pcModel, pcHow)
@@ -203,6 +206,7 @@ class stzExposureResponder from stzObject
 	#   poStore    the stzSecretStore holding it
 	#   pcName     the secret's name in the store
 	#   pcHow         one line a reader of the ledger needs: why, and until what
+	#   returns       the responder, so calls chain
 	#   note       Revoke wipes a value the store generated; the revocation is the store's, the record is ours
 	def RevokeSecret(pcAdvisoryId, poStore, pcName, pcHow)
 		poStore.Revoke(pcName)
@@ -299,6 +303,7 @@ class stzExposureResponder from stzObject
 	# Returns the doors an advisory on a component shuts, as rows [ kind, name ]; [] when none is known.
 	#
 	#   pcComponent  the component as the exposure spells it: curl, stz_http, a model file; the case is ignored
+	#   returns      a list of [ kind, name ] rows, [ ] when no door is known
 	def DoorsFor(pcComponent)
 		_c_ = StzLower("" + pcComponent)
 		_a_ = []
@@ -353,6 +358,8 @@ class stzExposureResponder from stzObject
 		return @aActions
 
 	# Returns the matches no in-process door reaches, as rows [ advisoryId, component ]: a person acts on these.
+	#
+	#   returns    a list of [ advisoryId, component ] rows, [ ] when every match was reached
 	def Unreached()
 		_a_ = []
 		_n_ = len(@aActions)
@@ -363,6 +370,7 @@ class stzExposureResponder from stzObject
 
 	# Returns the listeners already open that a shut door now covers, as rows [ class, host, port, loopback ].
 	#
+	#   returns    a list of [ class, host, port, loopback ] rows, [ ] when none
 	#   note       the door refuses new binds only; these sockets are stopped by their owner
 	def StillOpen()
 		_a_ = []

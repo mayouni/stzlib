@@ -1077,6 +1077,8 @@ class stzOcr from stzObject
 		@cLang = _StzOcrLangOf(pImage, [])
 
 	# Returns the page images the reader was built over, in order.
+	#
+	#   returns    a list of the page images, in order
 	def Pages()
 		return @aPages
 
@@ -1085,6 +1087,8 @@ class stzOcr from stzObject
 		return len(@aPages)
 
 	# Returns the pack code the reader reads with, empty when the user's own packs apply.
+	#
+	#   returns    a text, empty when the user's own packs apply
 	def Language()
 		return @cLang
 
@@ -1122,6 +1126,8 @@ class stzOcr from stzObject
 		return _c_
 
 	# Returns every line read, one per row, joined by a newline.
+	#
+	#   returns    a text, the lines read joined by a newline; empty when none was read
 	def TextLines()
 		This._Read()
 		_c_ = ""
@@ -1146,6 +1152,8 @@ class stzOcr from stzObject
 		return @cAnsweredBy
 
 	# Returns the reader's record: its pages, its pack, the lines read and the implementation that read them.
+	#
+	#   returns    a list of name and value pairs: pages, lang, lines and answeredby
 	def Content()
 		This._Read()
 		return [ :pages = @aPages, :lang = @cLang, :lines = @aLines, :answeredby = @cAnsweredBy ]

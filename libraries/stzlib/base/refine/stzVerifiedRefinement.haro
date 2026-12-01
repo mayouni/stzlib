@@ -309,6 +309,7 @@ class stzVerifiedRefinement from stzObject
 
 	# Undoes the last admitted step together with its evidence, and returns this verifier.
 	#
+	#   returns    this object, so calls chain
 	#   note       does nothing when no step can be undone
 	def Revert
 		if @oCode.CanRevert() = 1

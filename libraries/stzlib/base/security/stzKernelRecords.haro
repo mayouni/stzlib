@@ -74,6 +74,7 @@ class stzKernelRecords from stzObject
     # Answers every URL from [ url, text ] pairs instead of the network; an unknown URL answers "" (a failed fetch).
     #
     #   vPairs     a list of [ url, text ] pairs, one per URL to answer; an empty list gives back the network
+    #   returns    this object, so calls chain
     def SetFixture(vPairs)
         vFixture = vPairs
         return this

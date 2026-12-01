@@ -97,6 +97,7 @@ class stzImageGrid from stzObject
 	#
 	#   pnRow      the row, 1 is the first
 	#   pnColumn   the column, 1 is the first
+	#   returns    a number, 0 outside the grid
 	def At(pnRow, pnColumn)
 		return StzEngineImageGridAt(@nId, pnRow, pnColumn)
 
@@ -124,6 +125,7 @@ class stzImageGrid from stzObject
 	# Returns one row as a list of numbers.
 	#
 	#   pnRow      the row to read, 1 is the first
+	#   returns    a list of numbers, one per column
 	def ToList(pnRow)
 		_a_ = []
 		_n_ = This.Columns()
@@ -135,6 +137,7 @@ class stzImageGrid from stzObject
 	# Returns the column of the largest value in a row (the first on a tie).
 	#
 	#   pnRow      the row to search, 1 is the first
+	#   returns    a number, the 1-based column of the largest value of the row
 	def PeakColumnOfRow(pnRow)
 		_n_ = This.Columns()
 		_nBest_ = 1
@@ -149,15 +152,20 @@ class stzImageGrid from stzObject
 		return _nBest_
 
 	# Returns [ row, column, value ] of the largest value, 1-based; the first on a tie.
+	#
+	#   returns    a list [ row, column, value ], 1-based
 	def Peak()
 		return StzEngineImageGridArgMax(@nId)
 
 	# Returns a one-channel image of the grid, each value rounded and clamped to 0..255.
+	#
+	#   returns    a new one-channel stzImage
 	def ToImage()
 		return new stzImage(_StzImageMust(StzEngineImageFromGrid(@nId)))
 
 	# Returns a one-channel image of the grid with its values mapped from Min()..Max() onto 0..255.
 	#
+	#   returns    a new one-channel stzImage
 	#   note       how a spectrum, a derivative or a depth map is made visible; a flat grid gives
 	#              mid-gray
 	def ToImageScaled()
