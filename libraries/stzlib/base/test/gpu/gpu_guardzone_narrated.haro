@@ -1,0 +1,221 @@
+# gpu_guardzone_narrated.haro -- GPU-GUARDZONE-01: nothing the engine's operations write lands past their output.
+#
+# A GPU kernel runs in workgroups of 256 threads, so a call over n elements starts up to 255 threads past the last
+# element. Each kernel checks its index against n before it stores; a kernel that loses that check writes past
+# its output. On this API a kernel can reach only the buffer it is bound to, and the engine binds the whole buffer,
+# so such a store lands just after the output, inside the same buffer.
+#
+# This guard gives each operation an output buffer 256 elements longer than the call needs, fills all of it with
+# -7777 first, and checks after the call that the 256 elements past the written part (or past the count, for the
+# operations that return one) still read -7777. The kernel checker does the same for a candidate kernel (GK6, the
+# margin after its output); this guard covers the engine's own operations: scan, segmented scan and reduce, sort,
+# sort of pairs, argsort, compaction, and the sparse product in every variant and lane count.
+#
+# Scene 1 is the control: a scan asked for one element more than its input fills writes element n + 1, and the
+# instrument must see that write. Without it, a margin that is never read would pass every scene below.
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+$nMargin = 256
+$nMark = 0 - 7777
+if StzEngineGpuInit($tStzGpuRuntime) = 0
+	? "  [SKIP] no device (" + StzEngineGpuLastError() + ")"
+	Shutdown(0)
+end
+vSizes = [ 1, 255, 257, 65537 ]
+
+? "-- Scene 1, the control: a write one past n is seen --"
+nHI = Up(Seq(301, 5, 7))
+nHO = Marked(300 + $nMargin)
+nSt = StzEngineGpuOpScan(nHI, nHO, 301, 0)
+Chk("a scan over 301 elements into a 300-element region writes element 301, and the margin check sees it", nSt = 0 and not Intact(nHO, 301, 300 + $nMargin))
+StzEngineGpuBufferFree(nHI)
+StzEngineGpuBufferFree(nHO)
+
+? "-- Scene 2: scan, inclusive and exclusive --"
+for i = 1 to Len(vSizes)
+	nN = vSizes[i]
+	nHI = Up(Seq(nN, 5, 7))
+	for nMode = 0 to 1
+		nHO = Marked(nN + $nMargin)
+		nSt = StzEngineGpuOpScan(nHI, nHO, nN, nMode)
+		Chk("scan mode " + String(nMode) + ", n = " + String(nN) + ": status " + String(nSt) + ", margin intact", nSt = 0 and Intact(nHO, nN + 1, nN + $nMargin))
+		StzEngineGpuBufferFree(nHO)
+	end
+	StzEngineGpuBufferFree(nHI)
+end
+
+? "-- Scene 3: segmented scan and segmented reduce --"
+for i = 1 to Len(vSizes)
+	nN = vSizes[i]
+	nHI = Up(Seq(nN, 3, 11))
+	vF = []
+	for j = 1 to nN
+		if j % 7 = 1
+			vF + 1
+		else
+			vF + 0
+		end
+	end
+	nHF = Up(vF)
+	for nOp = 0 to 2
+		nHO = Marked(nN + $nMargin)
+		nSt = StzEngineGpuOpSegScan(nHI, nHF, nHO, nN, nOp)
+		Chk("segscan op " + String(nOp) + ", n = " + String(nN) + ": status " + String(nSt) + ", margin intact", nSt = 0 and Intact(nHO, nN + 1, nN + $nMargin))
+		StzEngineGpuBufferFree(nHO)
+		nHO = Marked(nN + $nMargin)
+		xRes = StzEngineGpuOpSegReduce(nHI, nHF, nHO, nN, nOp)
+		nSeg = Floor(xRes[2])
+		Chk("segreduce op " + String(nOp) + ", n = " + String(nN) + ": status " + String(xRes[1]) + ", " + String(nSeg) + " segments, nothing past them written", xRes[1] = 0 and Intact(nHO, nSeg + 1, nN + $nMargin))
+		StzEngineGpuBufferFree(nHO)
+	end
+	StzEngineGpuBufferFree(nHI)
+	StzEngineGpuBufferFree(nHF)
+end
+
+? "-- Scene 4: sort, sort of pairs, argsort --"
+for i = 1 to Len(vSizes)
+	nN = vSizes[i]
+	vK = Seq(nN, 7919, 1009)
+	nHK = Up(vK)
+	nHV = Up(Seq(nN, 1, 100003))
+	for nDesc = 0 to 1
+		nHO = Marked(nN + $nMargin)
+		nSt = StzEngineGpuOpSort(nHK, nHO, nN, nDesc)
+		Chk("sort desc " + String(nDesc) + ", n = " + String(nN) + ": status " + String(nSt) + ", margin intact", nSt = 0 and Intact(nHO, nN + 1, nN + $nMargin))
+		StzEngineGpuBufferFree(nHO)
+		nHOK = Marked(nN + $nMargin)
+		nHOV = Marked(nN + $nMargin)
+		nSt = StzEngineGpuOpSortPairs(nHK, nHV, nHOK, nHOV, nN, nDesc)
+		Chk("sort pairs desc " + String(nDesc) + ", n = " + String(nN) + ": status " + String(nSt) + ", both margins intact", nSt = 0 and Intact(nHOK, nN + 1, nN + $nMargin) and Intact(nHOV, nN + 1, nN + $nMargin))
+		StzEngineGpuBufferFree(nHOK)
+		StzEngineGpuBufferFree(nHOV)
+		nHO = Marked(nN + $nMargin)
+		nSt = StzEngineGpuOpArgSort(nHK, nHO, nN, nDesc)
+		Chk("argsort desc " + String(nDesc) + ", n = " + String(nN) + ": status " + String(nSt) + ", margin intact", nSt = 0 and Intact(nHO, nN + 1, nN + $nMargin))
+		StzEngineGpuBufferFree(nHO)
+	end
+	StzEngineGpuBufferFree(nHK)
+	StzEngineGpuBufferFree(nHV)
+end
+
+? "-- Scene 5: compaction --"
+for i = 1 to Len(vSizes)
+	nN = vSizes[i]
+	nHI = Up(Seq(nN, 5, 9))
+	nHO = Marked(nN + $nMargin)
+	xRes = StzEngineGpuOpCompactWhere(nHI, nHO, nN, 0, 4)
+	nKept = Floor(xRes[2])
+	Chk("compact above 4, n = " + String(nN) + ": status " + String(xRes[1]) + ", " + String(nKept) + " kept, nothing past them written", xRes[1] = 0 and Intact(nHO, nKept + 1, nN + $nMargin))
+	StzEngineGpuBufferFree(nHI)
+	StzEngineGpuBufferFree(nHO)
+end
+
+? "-- Scene 6: the sparse product, variants 1, 2, 3 and lanes 2 to 32 --"
+nCols = 997
+vX = Seq(nCols, 37, 13)
+vShapes = []
+vShapes + [ "500 rows of 31", Fill(500, 31) ]
+vShapes + [ "257 rows of 1", Fill(257, 1) ]
+vShapes + [ "a few huge rows among tiny ones", [ 0, 1, 3000, 0, 5, 2, 1500, 1, 0, 0, 700, 3, 0 ] ]
+vShapes + [ "a single row of 5,000", [ 5000 ] ]
+vLanes = [ 2, 4, 8, 16, 32 ]
+for i = 1 to Len(vShapes)
+	vS = vShapes[i]
+	vCsr = Csr(vS[2], nCols)
+	nR = Len(vS[2])
+	nZ = Len(vCsr[2])
+	nHr = Up(vCsr[1])
+	nHc = Up(vCsr[2])
+	nHva = Up(vCsr[3])
+	nHx = Up(vX)
+	tBad = ""
+	for nV = 1 to 3
+		nHy = Marked(nR + $nMargin)
+		nSt = StzEngineGpuOpSpmv(nHr, nHc, nHva, nHx, nHy, nR, nZ, nV)
+		if nSt != 0 or not Intact(nHy, nR + 1, nR + $nMargin)
+			tBad += " [variant " + String(nV) + ", status " + String(nSt) + "]"
+		end
+		StzEngineGpuBufferFree(nHy)
+	end
+	for j = 1 to Len(vLanes)
+		nHy = Marked(nR + $nMargin)
+		nSt = StzEngineGpuOpSpmvLanes(nHr, nHc, nHva, nHx, nHy, nR, nZ, vLanes[j])
+		if nSt != 0 or not Intact(nHy, nR + 1, nR + $nMargin)
+			tBad += " [T " + String(vLanes[j]) + ", status " + String(nSt) + "]"
+		end
+		StzEngineGpuBufferFree(nHy)
+	end
+	Chk(vS[1] + " (" + String(nZ) + " entries): every variant and lane count left the margin intact" + tBad, tBad = "")
+	for nB in [ nHr, nHc, nHva, nHx ]
+		StzEngineGpuBufferFree(nB)
+	end
+end
+
+StzEngineGpuShutdown()
+? ""
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+
+func Seq(nCount, nMul, nMod)
+	vOut = []
+	for i = 1 to nCount
+		vOut + ((i * nMul) % nMod)
+	end
+	return vOut
+end
+
+func Marked(nCount)
+	return Up(Fill(nCount, $nMark))
+end
+
+func Intact(nH, nFrom, nTo)
+	vAll = StzEngineGpuBufferDownloadList(nH, nTo)
+	for i = nFrom to nTo
+		if vAll[i] != $nMark
+			? "    written at " + String(i) + " of " + String(nTo) + ": " + String(vAll[i])
+			return false
+		end
+	end
+	return true
+end
+
+func Csr(vLens, nCols)
+	vRp = [ 0 ]
+	vCo = []
+	vVa = []
+	nE = 0
+	for r = 1 to Len(vLens)
+		for q = 1 to vLens[r]
+			vCo + ((nE * 7919 + r * 31) % nCols)
+			vVa + (nE % 9 - 4)
+			nE += 1
+		end
+		vRp + nE
+	end
+	return [ vRp, vCo, vVa ]
+end
+
+func Fill(nCount, nV)
+	vOut = []
+	for i = 1 to nCount
+		vOut + nV
+	end
+	return vOut
+end
+
+func Up(vList)
+	nB = StzEngineGpuBufferNew(Len(vList) * 4)
+	StzEngineGpuBufferUploadList(nB, vList)
+	return nB
+end
+
+func Chk(tWhat, bOk)
+	if bOk
+		$nPass += 1
+		? "  [OK] " + tWhat
+	else
+		$nFail += 1
+		? "  [FAIL] " + tWhat
+	end
+end

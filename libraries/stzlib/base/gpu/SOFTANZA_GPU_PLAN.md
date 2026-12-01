@@ -5247,6 +5247,26 @@ What a run found that `haro check` did not: a one-letter name with no type lette
 an integer without `String()` are refused when the file runs, not when it is checked. With step 6 no file in
 `base/test/gpu` is in the older syntax.
 
+## GPU-GUARDZONE-01 STATUS — a margin after every output of the engine's operations (2026-12-01)
+
+Asked by Radar (RADAR-ASMEVO-01 (a), from AMD's AsmEvo: guard regions of known values around every buffer, so a
+kernel that writes outside its output is caught). Adapted to this API: a WGSL kernel reaches only the buffer it is
+bound to, so a zone BEFORE a buffer cannot be reached, and the useful zone is the one AFTER the output, inside the
+same buffer. The engine binds the whole buffer (`gpu.zig`, the bind group entry's size is the buffer's size), so a
+store past n lands there. The kernel checker already kept such a margin for a candidate kernel (GK6/KP0);
+the engine's own operations had it only in compaction's sentinel.
+
+Guard: `base/test/gpu/gpu_guardzone_narrated.haro` -- **65 assertions green, 2 s**. Each operation gets an output
+256 elements longer than the call needs, filled with -7777; after the call every element past the written part (or
+past the returned count) must still read -7777. Covered: scan (both modes), segmented scan and reduce (three
+operators), sort, sort of pairs, argsort (both orders), compaction, and the sparse product in variants 1, 2, 3 and
+lanes 2 to 32, at sizes 1, 255, 257 and 65,537 and on four matrix shapes. Scene 1 is the control: a scan over 301
+elements into a 300-element region writes element 301, and the check sees it. No operation wrote past its output.
+
+The other half of the proposal, (b) -- a changed kernel accepted only after it matches the previous one, before its
+speed is compared -- is GK0's checker since 2026-09-09: mismatch at the visible or the hidden shape returns before
+the timing step.
+
 ## NEXT — after the charge (written 2026-10-28): from a checked teaching tool to a production GPU layer
 
 **Where the plane stands.** The charge GK3 to KP3 is through. A kernel can
