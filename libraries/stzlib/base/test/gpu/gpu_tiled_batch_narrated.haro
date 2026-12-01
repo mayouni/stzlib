@@ -1,0 +1,150 @@
+# gpu_tiled_batch_narrated.haro -- GPU-TILEDBATCH-01: an operation is right when one of its dispatches is split into tiles.
+#
+# Windows stops a GPU submit that runs about two seconds, so the engine splits a dispatch of more than 32,768
+# workgroups (the tile limit) into several submits, each telling its kernel where it starts (the tile offset, xoff).
+# The operations -- scan, compaction, sort, segmented scan and reduce -- record their dispatches in a BATCH, one submit
+# for all. Until 2026-12-01 a dispatch that needed tiles inside a batch was submitted at once, BEFORE the dispatches
+# recorded ahead of it, and every one of its tiles read offset 0. A scan of 16,000,000 elements was wrong from element
+# 8,388,609 (32,768 groups of 256), and so was every operation that scans in a batch. The engine now submits the batch
+# recorded so far first, runs the tiled dispatch, and opens a new batch after it.
+#
+# Scene 1: the tile limit is lowered to 16 workgroups, so every operation is tiled at 100,003 elements; each answer
+#   must equal the same operation's answer at the normal limit, where nothing is tiled (the operations' own guards
+#   prove that answer against the loop).
+# Scene 2: the size that found it -- a scan of 16,000,000 elements at the normal limit, inclusive, against the exact
+#   expected answer (the input is 1 at every third element, so element i holds i / 3 + 1, rounded down).
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+if StzEngineGpuInit($tStzGpuRuntime) = 0
+	? "  [SKIP] every scene: no device (" + StzEngineGpuLastError() + ")"
+	Shutdown(0)
+end
+nLimit = StzEngineGpuTileLimit()
+? "  the normal tile limit: " + String(nLimit) + " workgroups"
+
+? ""
+? "-- Scene 1: every operation tiled, at 100,003 elements --"
+nN = 100003
+vA = []
+vF = []
+for i = 1 to nN
+	vA + ((i * 7919) % 1009)
+	if i % 7 = 1
+		vF + 1
+	else
+		vF + 0
+	end
+end
+vB = []
+for i = 1 to nN
+	vB + (i % 3)
+end
+nHA = Up(vA)
+nHB = Up(vB)
+nHF = Up(vF)
+vNames = [ "scan, inclusive", "scan, exclusive", "segmented scan (sum)", "segmented reduce (sum)", "compaction (above 500)", "sort", "sort of pairs (the values)", "argsort" ]
+for i = 1 to Len(vNames)
+	StzEngineGpuSetTileLimit(nLimit)
+	vWhole = RunOp(i, nN, nHA, nHB, nHF)
+	StzEngineGpuSetTileLimit(16)
+	vTiled = RunOp(i, nN, nHA, nHB, nHF)
+	StzEngineGpuSetTileLimit(nLimit)
+	Chk(vNames[i] + ": tiled in 16-group submits, the answer equals the untiled one (" + String(Len(vTiled)) + " numbers)", Len(vTiled) > 0 and @@(vTiled) = @@(vWhole))
+end
+for nB in [ nHA, nHB, nHF ]
+	StzEngineGpuBufferFree(nB)
+end
+
+? ""
+? "-- Scene 2: a scan of 16,000,000 elements, at the normal limit, against the exact answer --"
+tKFill = 'struct StzTile { xoff : u32, p0 : u32, p1 : u32, p2 : u32 }' + Char(10) + '@group(0) @binding(0) var<uniform> tile : StzTile;' + Char(10) + 'struct P { n : u32, pad : u32, s0 : f32, s1 : f32 }' + Char(10) + '@group(0) @binding(1) var<uniform> p : P;' + Char(10) + '@group(0) @binding(2) var<storage, read_write> src : array<f32>;' + Char(10) + '@compute @workgroup_size(256)' + Char(10) + 'fn main(@builtin(global_invocation_id) gid : vec3<u32>) {' + Char(10) + '  let i = gid.x + tile.xoff * 256u;' + Char(10) + '  if (i >= p.n) { return; }' + Char(10) + '  src[i] = select(0.0, 1.0, (i % 3u) == 0u);' + Char(10) + '}' + Char(10) + ''
+tKExp = 'struct StzTile { xoff : u32, p0 : u32, p1 : u32, p2 : u32 }' + Char(10) + '@group(0) @binding(0) var<uniform> tile : StzTile;' + Char(10) + 'struct P { n : u32, pad : u32, s0 : f32, s1 : f32 }' + Char(10) + '@group(0) @binding(1) var<uniform> p : P;' + Char(10) + '@group(0) @binding(2) var<storage, read_write> ex : array<f32>;' + Char(10) + '@compute @workgroup_size(256)' + Char(10) + 'fn main(@builtin(global_invocation_id) gid : vec3<u32>) {' + Char(10) + '  let i = gid.x + tile.xoff * 256u;' + Char(10) + '  if (i >= p.n) { return; }' + Char(10) + '  ex[i] = f32(i / 3u + 1u);' + Char(10) + '}' + Char(10) + ''
+tKCmp = 'struct StzTile { xoff : u32, p0 : u32, p1 : u32, p2 : u32 }' + Char(10) + '@group(0) @binding(0) var<uniform> tile : StzTile;' + Char(10) + 'struct P { n : u32, pad : u32, s0 : f32, s1 : f32 }' + Char(10) + '@group(0) @binding(1) var<uniform> p : P;' + Char(10) + '@group(0) @binding(2) var<storage, read> a : array<f32>;' + Char(10) + '@group(0) @binding(3) var<storage, read> b : array<f32>;' + Char(10) + '@group(0) @binding(4) var<storage, read_write> flag : array<f32>;' + Char(10) + '@compute @workgroup_size(256)' + Char(10) + 'fn main(@builtin(global_invocation_id) gid : vec3<u32>) {' + Char(10) + '  let i = gid.x + tile.xoff * 256u;' + Char(10) + '  if (i >= p.n) { return; }' + Char(10) + '  if (a[i] != b[i]) { flag[0] = 1.0; }' + Char(10) + '}' + Char(10) + ''
+nKFill = StzEngineGpuKernelCompile(tKFill)
+nKExp = StzEngineGpuKernelCompile(tKExp)
+nKCmp = StzEngineGpuKernelCompile(tKCmp)
+nBig = 16000000
+nGroups = IntDiv(nBig + 255, 256)
+nHIn = StzEngineGpuBufferNew(nBig * 4)
+nHOut = StzEngineGpuBufferNew(nBig * 4)
+nHEx = StzEngineGpuBufferNew(nBig * 4)
+nHFlag = StzEngineGpuBufferNew(4)
+StzEngineGpuDispatchParams(nKFill, nBig, [], [ nHIn ], nGroups)
+StzEngineGpuDispatchParams(nKExp, nBig, [], [ nHEx ], nGroups)
+for nMode = 0 to 0
+	nSt = StzEngineGpuOpScan(nHIn, nHOut, nBig, 0)
+	StzEngineGpuBufferUploadList(nHFlag, [ 0 ])
+	StzEngineGpuDispatchParams(nKCmp, nBig, [], [ nHEx, nHOut, nHFlag ], nGroups)
+	nBad = Floor(StzEngineGpuBufferDownloadList(nHFlag, 1)[1])
+	? "  " + String(nGroups) + " groups at the first level, " + String(StzEngineGpuScanDispatches(nBig)) + " dispatches; the last element: " + String(StzEngineGpuBufferDownloadList(nHOut, nBig)[nBig]) + " (expected " + String(IntDiv(nBig - 1, 3) + 1) + ")"
+	Chk("the scan of 16,000,000 elements equals the exact answer at every element, status " + String(nSt), nSt = 0 and nBad = 0)
+end
+for nB in [ nHIn, nHOut, nHEx, nHFlag ]
+	StzEngineGpuBufferFree(nB)
+end
+Chk("the tile limit is back to normal", StzEngineGpuTileLimit() = nLimit)
+
+? ""
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+StzEngineGpuShutdown()
+Shutdown($nFail)
+
+# Runs operation i on the shared inputs and returns its answer as a list.
+func RunOp(nOp, nN, nHA, nHB, nHF)
+	nHO = StzEngineGpuBufferNew(nN * 4)
+	nHO2 = StzEngineGpuBufferNew(nN * 4)
+	nCount = nN
+	nSt = 0
+	if nOp = 1
+		nSt = StzEngineGpuOpScan(nHB, nHO, nN, 0)
+	elseif nOp = 2
+		nSt = StzEngineGpuOpScan(nHB, nHO, nN, 1)
+	elseif nOp = 3
+		nSt = StzEngineGpuOpSegScan(nHB, nHF, nHO, nN, 0)
+	elseif nOp = 4
+		xR = StzEngineGpuOpSegReduce(nHB, nHF, nHO, nN, 0)
+		nSt = Floor(xR[1])
+		nCount = Floor(xR[2])
+	elseif nOp = 5
+		xR = StzEngineGpuOpCompactWhere(nHA, nHO, nN, 0, 500)
+		nSt = Floor(xR[1])
+		nCount = Floor(xR[2])
+	elseif nOp = 6
+		nSt = StzEngineGpuOpSort(nHA, nHO, nN, 0)
+	elseif nOp = 7
+		nSt = StzEngineGpuOpSortPairs(nHA, nHB, nHO2, nHO, nN, 0)
+	else
+		nSt = StzEngineGpuOpArgSort(nHA, nHO, nN, 0)
+	end
+	vOut = []
+	if nSt = 0 and nCount > 0
+		vOut = StzEngineGpuBufferDownloadList(nHO, nCount)
+	else
+		? "    status " + String(nSt) + " for operation " + String(nOp)
+	end
+	StzEngineGpuBufferFree(nHO)
+	StzEngineGpuBufferFree(nHO2)
+	return vOut
+end
+
+func Up(vList)
+	nHB = StzEngineGpuBufferNew(Len(vList) * 4)
+	StzEngineGpuBufferUploadList(nHB, vList)
+	return nHB
+end
+
+func Chk(tWhat, bOk)
+	if bOk
+		$nPass += 1
+		? "  [OK] " + tWhat
+	else
+		$nFail += 1
+		? "  [FAIL] " + tWhat
+	end
+end
+
+func IntDiv(nA, nB)
+	return Integer((nA - nA % nB) / nB)
+end

@@ -5330,6 +5330,56 @@ there is about 1.4 ms a call (1,000 rows). The wake-up is not a stable number to
 that are rare by definition, with a crossover that would itself be a guess. Not built. A caller that knows it calls
 rarely and wants the loop's steadiness below a few thousand rows calls the loop form directly.
 
+## GPU-TILEDBATCH-01 FIXED — every batched operation was wrong past 8,388,608 elements (2026-12-01)
+
+**How it was found.** The GB0-SCAN-V2 probe compared its scans with the exact answer computed on the device, at
+1, 4 and 16 million elements. At 16 million the engine's own scan was wrong, and so was a copy of its kernels run
+from Haro; the new scan with fewer, larger workgroups was right. The scan guard went up to 1,000,003 elements, so
+it never met the size.
+
+**What it was** (`gpu.zig`, `dispatchInternal`). Windows stops a submit that runs about two seconds, so a dispatch
+of more than 32,768 workgroups (the tile limit) runs as several submits, each telling its kernel where it starts
+(xoff). A dispatch that needed tiles INSIDE a batch fell through to the immediate path while the batch was still
+open, with a comment that said it was "correct either way, just not amortized". It was not, twice over:
+1. the immediate path submits at once, so the tiled dispatch ran BEFORE the dispatches recorded ahead of it in the
+   batch, which are submitted only at the batch's end;
+2. its bind group had already taken the batch slot's tile buffer, while the immediate path wrote each tile's xoff to
+   the shared tile buffer, so every tile read xoff 0 and recomputed the first tile's elements.
+Scan, compaction, sort and segmented scan and reduce record their dispatches in a batch and accept up to 16,777,216
+elements, so all of them answered wrongly from 8,388,609 (32,768 groups of 256) to their ceiling. The last element
+of a scan of 16,000,000 ones-in-three read 0 where 5,333,334 is right.
+
+**The fix.** A dispatch that cannot ride the open batch (it needs tiles, or the batch is full) now submits the batch
+recorded so far FIRST, runs unbatched with the shared tile buffer it writes, and a new batch opens after it, so the
+caller's BatchEnd still closes one. Each tile stays its own submit, which is why tiles exist.
+
+Guard: `base/test/gpu/gpu_tiled_batch_narrated.haro` -- **10 assertions green**. It lowers the tile limit to 16
+groups, so every batched operation is tiled at 100,003 elements, and checks each answer against the same operation
+untiled; then a scan of 16,000,000 elements against the exact answer. **On the library before the fix it fails 9
+of 10** (the shared engine's stz_gpu of 2026-11-23), so the guard sees the defect.
+
+## GB0-SCAN-V2 MEASURED — reduce-then-scan is 4 to 28% faster; built when a consumer needs scans at that size (2026-12-01)
+
+**The probe** (scratch, kernels composed from Haro through KernelCompile and DispatchParams, haro v0.79, RTX 3050,
+inclusive f32 scan of ones-in-three, ms per scan, best of 5 of three scans to a sync, two passes in opposite orders,
+every arm checked against the exact answer on the device). Reduce-then-scan: a reduce pass writes each block's
+total, one workgroup scans the totals, and a final pass scans each block from its offset -- three reads and writes of
+the data where the three-phase scan makes four. E is the number of 256-element chunks a workgroup takes.
+
+| elements | OpScan | three-phase, buffers made once | reduce-then-scan E=1 | E=4 | E=8 |
+|---|---|---|---|---|---|
+| 1,000,000 | 0.347 / 0.290 | 0.323 / 0.278 | 0.436 / 0.323 | 0.263 / 0.252 | 0.260 / 0.250 |
+| 4,000,000 | 0.964 / 0.776 | 0.969 / 0.788 | 1.376 / 0.901 | 0.931 / 0.627 | 0.915 / 0.638 |
+| 16,000,000 | 3.104 / 2.944 | 3.050 / 2.905 | 3.880 / 3.699 | 2.259 / 2.348 | 2.299 / 2.120 |
+
+E=4 and E=8 are 4 to 28% faster than OpScan; E=1 is slower (its one-workgroup scan of the totals is long). Making
+the work buffers once instead of per call is worth at most 7%. At 16 million elements part of the gain is that
+E=4 needs 15,625 workgroups and no tiles. **The decision:** a real gain, under a millisecond in absolute terms, on
+an operation that compaction, sort and segmented scan all build on, so a rewrite reaches all four. No consumer
+needs scans of millions of elements faster today. The event the build waits for: a desk that asks for faster scans,
+sorts or compactions at a million elements and more; the GPU desk checks for one at each of its sessions. The three
+kernels are the ones described above, one 256-thread workgroup each, Hillis-Steele inside a chunk as OpScan does.
+
 ## NEXT — after the charge (written 2026-10-28): from a checked teaching tool to a production GPU layer
 
 **Where the plane stands.** The charge GK3 to KP3 is through. A kernel can
