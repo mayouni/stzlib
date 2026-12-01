@@ -1,36 +1,36 @@
 
-// Global multilingual configuration for ordinals
-$aOrdinalConfig = [
-    :current_lang = "en",
-    :languages = [
-        :en = [
-            :suffixes = ["th", "st", "nd", "rd"],
-            :special_cases = [11, 12, 13]
-        ],
-        :fr = [
-            :suffixes = ["ème", "er", "ère", "e"],
-            :special_cases = [1]
-        ],
-        :ar = [
-            :suffixes = ["", "الأوّل", "الثّاني", "الثّالث", "الرابع", "الخامس"],
-            :pattern = "written"
-        ]
-    ]
+# Global multilingual configuration for ordinals
+$vOrdinalConfig = [
+    [:current_lang, "en"],
+    [:languages, [
+        [:en, [
+            [:suffixes, ["th", "st", "nd", "rd"]],
+            [:special_cases, [11, 12, 13]]
+        ]],
+        [:fr, [
+            [:suffixes, ["ème", "er", "ère", "e"]],
+            [:special_cases, [1]]
+        ]],
+        [:ar, [
+            [:suffixes, ["", "الأوّل", "الثّاني", "الثّالث", "الرابع", "الخامس"]],
+            [:pattern, "written"]
+        ]]
+    ]]
 ]
 
-// Helper function
-func Ordinal(_n_)
-    _oOrd_ = new stzOrdinal(_n_)
-    return _oOrd_.Content()
-
-// Set global language
-func SetOrdinalLanguage(lang)
-    if find(["en", "fr", "ar"], lang)
-        $aOrdinalConfig[:current_lang] = lang
+# Helper function
+func Ordinal(pxN)
+    oOrd = new stzOrdinal(pxN)
+    return oOrd.Content()
+end
+# Set global language
+func SetOrdinalLanguage(pxLang)
+    if Find(["en", "fr", "ar"], pxLang) > 0
+        $vOrdinalConfig[:current_lang] = pxLang
         return true
-    ok
+    end
     return false
-
+end
 # Turns a whole number into its ordinal form, such as 3rd in English, 3e in French or an Arabic ordinal word.
 #
 # The language comes from a global setting at the moment the object is built (SetOrdinalLanguage
@@ -51,37 +51,37 @@ func SetOrdinalLanguage(lang)
 #   see        stzNumber, stzString
 class stzOrdinal from stzObject
     @nNumber
-    @cLanguge
+    @tLanguge
     
     # Builds an ordinal from a whole number, spelled in the language the library is set to when the object is made.
     #
     #   _n_        the number to turn into an ordinal
     #   returns    nothing; the object is built
-    #   warning    the language is read from the global $aOrdinalConfig at birth, so a later
+    #   warning    the language is read from the global $vOrdinalConfig at birth, so a later
     #              SetOrdinalLanguage does not reach an object already built
     #   see        SetLanguage, Ordinal
-    def init(_n_)
-        @nNumber = _n_
-        @cLanguge = $aOrdinalConfig[:current_lang]
-    
+    def init(pxN)
+        @nNumber = pxN
+        @tLanguge = $vOrdinalConfig[:current_lang]
+    end
     # Switches this ordinal to English ("en"), French ("fr") or Arabic ("ar"), and ignores any other code.
     #
     #   lang       the language code, one of "en", "fr" or "ar"
     #   returns    nothing; an unknown code leaves the language as it was
     #   warning    an unknown code such as "xx" is silent: no error and no change
     #   see        Language, ToString
-    def SetLanguage(lang)
-        if find(["en", "fr", "ar"], lang)
-            @cLanguge = lang
-        ok
-    
+    def SetLanguage(pxLang)
+        if Find(["en", "fr", "ar"], pxLang) > 0
+            @tLanguge = pxLang
+        end
+    end
     # Returns the language code this ordinal speaks.
     #
     #   returns    a text: "en", "fr" or "ar"
     #   see        SetLanguage
-    def Language()
-        return @cLanguge
-    
+    def Language
+        return @tLanguge
+    end
     # Returns the ordinal as text in the language set on this object, such as 3rd, 3e or the Arabic word for third.
     #
     #   returns    a text
@@ -89,106 +89,108 @@ class stzOrdinal from stzObject
     #              from 10; Arabic spells 1 to 5 as words and writes ال before any larger number; 0
     #              and negatives get the th suffix in English and the ème suffix in French
     #   see        Value, SetLanguage, Ordinal
-    def ToString()
-        _aConfig_ = $aOrdinalConfig[:languages][@cLanguge]
+    def ToString
+        xConfig = $vOrdinalConfig[:languages][@tLanguge]
         
-        switch @cLanguge
-            on "en"
-                return This.ToEnglish(_aConfig_)
+        switch @tLanguge
+            case "en"
+                return this.ToEnglish(xConfig)
 
-            on "fr"
-                return This.ToFrench(_aConfig_)
+            case "fr"
+                return this.ToFrench(xConfig)
 
-            on "ar"
-                return This.ToArabic(_aConfig_)
-        off
+            case "ar"
+                return this.ToArabic(xConfig)
+        end
         
-        return string(@nNumber)
-
-    def Content()
-        return This.ToString()
-
+        return String(@nNumber)
+    end
+    def Content
+        return this.ToString()
+    end
 	# Returns the number this ordinal was built from, unchanged.
 	#
 	#   returns    a number
 	#   see        Number, ToString
-	def Value()
+	def Value
 		return @nNumber
-
+	end
 		# Returns the plain number behind the ordinal, the same answer as Value.
 		#
 		#   returns    a number
 		#   see        Value
-		def Number()
+		def Number
 			return @nNumber
-
+		end
     private
     
     # Builds the English spelling of the number from the suffix table of the language, such as 21st or 12th.
     #
-    #   _aConfig_   the English entry of $aOrdinalConfig: its :suffixes and :special_cases
+    #   _aConfig_   the English entry of $vOrdinalConfig: its :suffixes and :special_cases
     #   returns     a text
     #   warning     private: ToString calls it, and a call from outside raises error R26
     #   see         ToString
-    def ToEnglish(_aConfig_)
-        _n_ = @nNumber
-        if _n_ <= 0
-            return string(_n_) + _aConfig_[:suffixes][1]
-        ok
+    def ToEnglish(pxConfig)
+        xN = @nNumber
+        if xN <= 0
+            return String(xN) + pxConfig[:suffixes][1]
+        end
         
-        _nLastDigit_ = _n_ % 10
-        _nLastTwoDigits_ = _n_ % 100
+        nLastDigit = xN % 10
+        nLastTwoDigits = xN % 100
         
-        if find(_aConfig_[:special_cases], _nLastTwoDigits_)
-            return string(_n_) + _aConfig_[:suffixes][1]
-        ok
+        if Find(pxConfig[:special_cases], nLastTwoDigits) > 0
+            return String(xN) + pxConfig[:suffixes][1]
+        end
         
-        switch _nLastDigit_
-            on 1
-                _cSuffix_ = _aConfig_[:suffixes][2]
-            on 2
-                _cSuffix_ = _aConfig_[:suffixes][3]
-            on 3
-                _cSuffix_ = _aConfig_[:suffixes][4]
-            other
-                _cSuffix_ = _aConfig_[:suffixes][1]
-        off
+        switch nLastDigit
+            case 1
+                tSuffix = pxConfig[:suffixes][2]
+            case 2
+                tSuffix = pxConfig[:suffixes][3]
+            case 3
+                tSuffix = pxConfig[:suffixes][4]
+            else
+                tSuffix = pxConfig[:suffixes][1]
+        end
         
-        return string(_n_) + _cSuffix_
-    
+        return String(xN) + tSuffix
+    end
     # Builds the French spelling of the number from the suffix table of the language, such as 1er, 2e or 12ème.
     #
-    #   _aConfig_   the French entry of $aOrdinalConfig: its :suffixes
+    #   _aConfig_   the French entry of $vOrdinalConfig: its :suffixes
     #   returns     a text
     #   warning     private: ToString calls it, and a call from outside raises error R26; the
     #               feminine form is never produced
     #   see         ToString
-    def ToFrench(_aConfig_)
-        _n_ = @nNumber
-        if _n_ <= 0
-            return string(_n_) + _aConfig_[:suffixes][1]
-        ok
+    def ToFrench(pxConfig)
+        xN = @nNumber
+        if xN <= 0
+            return String(xN) + pxConfig[:suffixes][1]
+        end
         
-        if _n_ = 1
+        if xN = 1
             return "1er"
-        ok
+        end
         
-        if _n_ <= 9
-            return string(_n_) + _aConfig_[:suffixes][4]
-        ok
+        if xN <= 9
+            return String(xN) + pxConfig[:suffixes][4]
+        end
         
-        return string(_n_) + _aConfig_[:suffixes][1]
-    
+        return String(xN) + pxConfig[:suffixes][1]
+    end
     # Builds the Arabic spelling of the number: the ordinal word for 1 to 5, and ال followed by the digits for any other.
     #
-    #   _aConfig_   the Arabic entry of $aOrdinalConfig: its :suffixes list of ordinal words
+    #   _aConfig_   the Arabic entry of $vOrdinalConfig: its :suffixes list of ordinal words
     #   returns     a text
     #   warning     private: ToString calls it, and a call from outside raises error R26
     #   see         ToString
-    def ToArabic(_aConfig_)
-        _n_ = @nNumber
-        if _n_ >= 1 and _n_ <= 5
-            return _aConfig_[:suffixes][_n_ + 1]
-        ok
+    def ToArabic(pxConfig)
+        xN = @nNumber
+        if xN >= 1 and xN <= 5
+            return pxConfig[:suffixes][xN + 1]
+        end
         
-        return "ال" + string(_n_)
+        return "ال" + String(xN)
+    end
+end

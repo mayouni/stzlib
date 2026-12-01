@@ -184,12 +184,12 @@ ok
     # its ENTRY OBJECT (promoted from natural/, which keeps
     # language-as-code only). It is
     # loaded here (early) because it depends on stzStringText, loaded just above.
-    load "linguistic/stzParseTree.ring"
-    load "linguistic/stzText.ring"
+    load "linguistic/stzParseTree.haro"
+    load "linguistic/stzText.haro"
     # stzListOfTexts (from stzStringList): a list of texts (sentences carry
     # meaning) with the natural/meaning list ops. SentencesQ() returns it.
-    load "linguistic/stzListOfTexts.ring"
-    load "linguistic/stzCorpus.ring"
+    load "linguistic/stzListOfTexts.haro"
+    load "linguistic/stzCorpus.haro"
 
     # Modern / neural domain (base/neural/): stzNeural base -> engine + model
     load "neural/stzNeural.ring"
@@ -1060,10 +1060,10 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     # P6 of Testoor: a refinement kept only on the evidence of the tours it reaches
     load "refine/stzVerifiedRefinement.haro"
 
-    load "linguistic/stzAdverb.ring"
-    load "linguistic/stzPlural.ring"
-    load "linguistic/stzSingular.ring"
-    load "linguistic/stzOrdinal.ring"
+    load "linguistic/stzAdverb.haro"
+    load "linguistic/stzPlural.haro"
+    load "linguistic/stzSingular.haro"
+    load "linguistic/stzOrdinal.haro"
 
 # Loading files related to STATS module
 

@@ -181,7 +181,7 @@ end
 #-- Absolute value of a number
 
 func Abs(xN)
-	if xN < 0
+	if xN < xN - xN   # zero of the argument's own number type
 		xN = -xN
 	end
 

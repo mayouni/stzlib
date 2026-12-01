@@ -17,9 +17,9 @@
 # prefix tag-match so NN covers NNP and VB covers VBZ/VBD/...). This covers
 # NLTK's RegexpParser cascade with trees, deterministically and embedded.
 
-func StzParseTreeQ(pcLabel)
-	return new stzParseTree(pcLabel)
-
+func StzParseTreeQ(ptLabel)
+	return new stzParseTree(ptLabel)
+end
 # Holds a constituency parse tree of a sentence: nested phrases (S, NP, VP, PP) over words tagged with their part of speech.
 #
 # Where the chunker of stzText gives flat phrases, this gives the nested structure. It is reached
@@ -43,9 +43,9 @@ func StzParseTreeQ(pcLabel)
 #   see        stzText
 class stzParseTree from stzObject
 
-	@cLabel = ""        # phrase label (NP/VP/PP/S) OR, on a leaf, the POS tag
-	@cWord = ""         # the token, on a leaf only
-	@aoChildren = []     # child stzParseTree nodes (empty on a leaf)
+	@tLabel = ""        # phrase label (NP/VP/PP/S) OR, on a leaf, the POS tag
+	@tWord = ""         # the token, on a leaf only
+	@voChildren = []     # child stzParseTree nodes (empty on a leaf)
 
 	# Builds one node of a parse tree with a label: a phrase label such as NP, VP, PP or S, or the part-of-speech tag on a leaf.
 	#
@@ -54,11 +54,11 @@ class stzParseTree from stzObject
 	#   note       a number is accepted and turned into its text; by hand, a leaf is made with a tag
 	#              and SetWord, a phrase with a label and AddChild
 	#   see        SetWord, AddChild
-	def init(pcLabel)
-		@cLabel = "" + pcLabel
-		@cWord = ""
-		@aoChildren = []
-
+	def init(ptLabel)
+		@tLabel = "" + ptLabel
+		@tWord = ""
+		@voChildren = []
+	end
 	# Sets the word of a leaf node and returns the node, so calls chain.
 	#
 	#   pcWord     the token the leaf stands for
@@ -66,10 +66,10 @@ class stzParseTree from stzObject
 	#   note       the parser itself builds trees from the bottom up with it
 	#   see        Word, AddChild
 	#@ aka  -- construction (the parser builds bottom-up) ---------------------------
-	def SetWord(pcWord)
-		@cWord = "" + pcWord
-		return This
-
+	def SetWord(ptWord)
+		@tWord = "" + ptWord
+		return this
+	end
 	# Appends a node under this one as its last child and returns this node, so calls chain.
 	#
 	#   oNode      the stzParseTree to attach
@@ -77,106 +77,106 @@ class stzParseTree from stzObject
 	#   note       Ring copies the child on appending, so changes made to the child object
 	#              afterwards do not reach the tree
 	#   see        SetWord, Children
-	def AddChild(oNode)
-		@aoChildren + oNode      # Ring copies on append -- fine, subtrees are
-		return This             # finalized before they join their parent
-
+	def AddChild(pxNode)
+		@voChildren + pxNode      # Ring copies on append -- fine, subtrees are
+		return this             # finalized before they join their parent
+	end
 	# Returns the label of the node: its phrase label, or the part-of-speech tag on a leaf.
 	#
 	#   returns    a text
 	#   see        Word
 	#@ aka  -- shape ----------------------------------------------------------------
-	def Label()
-		return @cLabel
-
+	def Label
+		return @tLabel
+	end
 	# Returns the word held by a leaf node; a phrase node holds none.
 	#
 	#   returns    a text; "" on a phrase node
 	#   see        Label, Leaves
-	def Word()
-		return @cWord
-
+	def Word
+		return @tWord
+	end
 	# TRUE if the node has no child, which is how a word-bearing node ends the tree.
 	#
 	#   returns    TRUE or FALSE
 	#   note       a node just built with init is a leaf until a child is added
 	#   see        NumberOfChildren
-	def IsLeaf()
-		return len(@aoChildren) = 0
-
+	def IsLeaf
+		return Len(@voChildren) = 0
+	end
 	# The child nodes -- OBJECTS, hence Q.
-	def ChildrenQ()
-		return @aoChildren
-
+	def ChildrenQ
+		return @voChildren
+	end
 	# Returns the labels of the direct children, left to right.
 	#
 	#   returns    a list of texts
 	#   note       ChildrenQ answers the child nodes themselves, as objects
 	#   see        ChildrenQ, NumberOfChildren
 	#@ aka  ... and what they are, as data: the label each child carries.
-	def Children()
-		_acLabels_ = []
-		_nLen_ = len(@aoChildren)
-		for i = 1 to _nLen_
-			_acLabels_ + @aoChildren[i].Label()
+	def Children
+		vtLabels = []
+		nLen = Len(@voChildren)
+		for i = 1 to nLen
+			vtLabels + @voChildren[i].Label()
 		end
-		return _acLabels_
-
+		return vtLabels
+	end
 	# Returns how many direct children the node has.
 	#
 	#   returns    a number
 	#   see        Children, IsLeaf
-	def NumberOfChildren()
-		return len(@aoChildren)
-
+	def NumberOfChildren
+		return Len(@voChildren)
+	end
 	# Returns the words at the ends of the tree, left to right, which is the sentence the tree spells.
 	#
 	#   returns    a list of texts
 	#   see        Text, Word
 	#@ aka  the terminal words, left to right (the tree's "yield")
-	def Leaves()
-		if This.IsLeaf()
-			if @cWord != ""
-				return [ @cWord ]
-			ok
+	def Leaves
+		if this.IsLeaf()
+			if @tWord != ""
+				return [ @tWord ]
+			end
 			return []
-		ok
-		_a_ = []
-		_n_ = len(@aoChildren)
-		for _i_ = 1 to _n_
-			_aC_ = @aoChildren[_i_].Leaves()
-			_m_ = len(_aC_)
-			for _j_ = 1 to _m_
-				_a_ + _aC_[_j_]
-			next
-		next
-		return _a_
-
+		end
+		vA = []
+		nN = Len(@voChildren)
+		for i = 1 to nN
+			xC = @voChildren[i].Leaves()
+			nM = Len(xC)
+			for j = 1 to nM
+				vA + xC[j]
+			end
+		end
+		return vA
+	end
 	# Returns the words of the tree joined by single spaces.
 	#
 	#   returns    a text
 	#   see        Leaves
-	def Text()
-		return JoinXT(This.Leaves(), " ")
-
+	def Text
+		return JoinXT(this.Leaves(), " ")
+	end
 	# Returns the number of levels from this node down to its deepest leaf, a lone leaf counting 1.
 	#
 	#   returns    a number
 	#   see        NumberOfChildren
-	def Height()
-		if This.IsLeaf()
+	def Height
+		if this.IsLeaf()
 			return 1
-		ok
-		_nMax_ = 0
-		_n_ = len(@aoChildren)
-		for _i_ = 1 to _n_
-			_h_ = @aoChildren[_i_].Height()
-			if _h_ > _nMax_
-				_nMax_ = _h_
-			ok
-		next
-		return 1 + _nMax_
-
+		end
+		nMax = 0
+		nN = Len(@voChildren)
+		for i = 1 to nN
+			xH = @voChildren[i].Height()
+			if xH > nMax
+				nMax = xH
+			end
+		end
+		return 1 + nMax
+	end
 	# Returns every node of the tree, this one included, whose label equals the given one.
 	#
 	#   pcLabel    the phrase label to search for, in any case and with spaces around it ignored
@@ -184,22 +184,22 @@ class stzParseTree from stzObject
 	#   note       the answer holds objects, not text; Phrases gives their words
 	#   see        Phrases
 	#@ aka  -- navigation -----------------------------------------------------------
-	def Subtrees(pcLabel)
-		_cL_ = StzUpper(ring_trim("" + pcLabel))
-		_a_ = []
-		if StzUpper(@cLabel) = _cL_
-			_a_ + This
-		ok
-		_n_ = len(@aoChildren)
-		for _i_ = 1 to _n_
-			_aSub_ = @aoChildren[_i_].Subtrees(pcLabel)
-			_m_ = len(_aSub_)
-			for _j_ = 1 to _m_
-				_a_ + _aSub_[_j_]
-			next
-		next
-		return _a_
-
+	def Subtrees(ptLabel)
+		tL = StzUpper(ring_trim("" + ptLabel))
+		vA = []
+		if StzUpper(@tLabel) = tL
+			vA + this
+		end
+		nN = Len(@voChildren)
+		for i = 1 to nN
+			xSub = @voChildren[i].Subtrees(ptLabel)
+			nM = Len(xSub)
+			for j = 1 to nM
+				vA + xSub[j]
+			end
+		end
+		return vA
+	end
 	# Returns the words of every phrase of one kind, as texts, in tree order.
 	#
 	#   pcLabel    the phrase label to collect, such as NP or VP, in any case
@@ -207,36 +207,36 @@ class stzParseTree from stzObject
 	#   note       a phrase that contains another of the same kind is listed beside it
 	#   see        NounPhrases, VerbPhrases, PrepositionalPhrases
 	#@ aka  the phrases of a kind, as strings (the chunker-style convenience)
-	def Phrases(pcLabel)
-		_aT_ = This.Subtrees(pcLabel)
-		_a_ = []
-		_n_ = len(_aT_)
-		for _i_ = 1 to _n_
-			_a_ + _aT_[_i_].Text()
-		next
-		return _a_
-
+	def Phrases(ptLabel)
+		xT = this.Subtrees(ptLabel)
+		vA = []
+		nN = Len(xT)
+		for i = 1 to nN
+			vA + xT[i].Text()
+		end
+		return vA
+	end
 		# Returns the words of every noun phrase (NP) of the tree.
 		#
 		#   returns    a list of texts
 		#   see        Phrases
-		def NounPhrases()
-			return This.Phrases("NP")
-
+		def NounPhrases
+			return this.Phrases("NP")
+		end
 		# Returns the words of every verb phrase (VP) of the tree.
 		#
 		#   returns    a list of texts
 		#   see        Phrases
-		def VerbPhrases()
-			return This.Phrases("VP")
-
+		def VerbPhrases
+			return this.Phrases("VP")
+		end
 		# Returns the words of every prepositional phrase (PP) of the tree.
 		#
 		#   returns    a list of texts
 		#   see        Phrases
-		def PrepositionalPhrases()
-			return This.Phrases("PP")
-
+		def PrepositionalPhrases
+			return this.Phrases("PP")
+		end
 	# Returns the tree in Penn Treebank bracket notation, with each leaf written word/TAG.
 	#
 	#   returns    a text on one line
@@ -244,47 +244,49 @@ class stzParseTree from stzObject
 	#              leaf should
 	#   see        ToTreeString
 	#@ aka  -- rendering ------------------------------------------------------------
-	def ToBracket()
-		if This.IsLeaf()
-			return @cWord + "/" + @cLabel
-		ok
-		_c_ = "(" + @cLabel
-		_n_ = len(@aoChildren)
-		for _i_ = 1 to _n_
-			_c_ += " " + @aoChildren[_i_].ToBracket()
-		next
-		_c_ += ")"
-		return _c_
-
-		def Bracket()
-			return This.ToBracket()
-
+	def ToBracket
+		if this.IsLeaf()
+			return @tWord + "/" + @tLabel
+		end
+		tC = "(" + @tLabel
+		nN = Len(@voChildren)
+		for i = 1 to nN
+			tC += " " + @voChildren[i].ToBracket()
+		end
+		tC += ")"
+		return tC
+	end
+		def Bracket
+			return this.ToBracket()
+		end
 	# Returns the tree as indented lines, one node per line, two spaces per level.
 	#
 	#   returns    a text on several lines
 	#   see        Show, ToBracket
 	#@ aka  an indented, human-readable tree
-	def ToTreeString()
-		return This._Indent(0)
-
+	def ToTreeString
+		return this._Indent(0)
+	end
 	# Prints the indented tree on the console.
 	#
 	#   returns    nothing
 	#   see        ToTreeString
-	def Show()
-		? This.ToTreeString()
-
-	def _Indent(nDepth)
-		_cPad_ = ""
-		for _i_ = 1 to nDepth
-			_cPad_ += "  "
-		next
-		if This.IsLeaf()
-			return _cPad_ + @cWord + "/" + @cLabel
-		ok
-		_c_ = _cPad_ + @cLabel
-		_n_ = len(@aoChildren)
-		for _i_ = 1 to _n_
-			_c_ += char(10) + @aoChildren[_i_]._Indent(nDepth + 1)
-		next
-		return _c_
+	def Show
+		? this.ToTreeString()
+	end
+	def _Indent(pxDepth)
+		tPad = ""
+		for i = 1 to pxDepth
+			tPad += "  "
+		end
+		if this.IsLeaf()
+			return tPad + @tWord + "/" + @tLabel
+		end
+		xC = tPad + @tLabel
+		nN = Len(@voChildren)
+		for i = 1 to nN
+			xC += Char(10) + @voChildren[i]._Indent(pxDepth + 1)
+		end
+		return xC
+	end
+end

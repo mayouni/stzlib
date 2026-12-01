@@ -20,9 +20,9 @@
 #                                                              #
 #--------------------------------------------------------------#
 
-func StzListOfTextsQ(paList)
-	return new stzListOfTexts(paList)
-
+func StzListOfTextsQ(pvList)
+	return new stzListOfTexts(pvList)
+end
 # Holds a list of sentences or documents and selects among them by meaning: closest to a query, ranked for a query, or by sentiment.
 #
 # A list of texts is a list of strings that carries meaning, so it inherits everything of
@@ -54,24 +54,24 @@ class stzListOfTexts from stzStringList
 	#              cat sentence and "feline" would not; ties go to the earlier text
 	#   see        MostRelevantTo, RankedForQuery
 	#@ aka  These are what make a list of TEXTS more than a list of strings. They read the MEANING of each fragment (semantic similarity, sentiment), so a fluent chain like Q(text).SentencesQ().MostSimilarByMeaning(query) / .ThatAre( :Positive) works. Semantic ops upgrade to neural embeddings when a model is loaded (StzNeuralModelQ(path)), else degrade to lexical -- see StzSemanticSimilarity().
-	def MostSimilarByMeaning(pcQuery)
-		if NOT isString(pcQuery) return "" ok
-		_nMsN_ = len(@vtContent)
-		if _nMsN_ = 0 return "" ok
-		_cMsBest_ = ""
-		_nMsBest_ = -2
-		for _iMs_ = 1 to _nMsN_
-			_nMsSim_ = StzSemanticSimilarity(@vtContent[_iMs_], pcQuery)
-			if _nMsSim_ > _nMsBest_
-				_nMsBest_ = _nMsSim_
-				_cMsBest_ = @vtContent[_iMs_]
-			ok
-		next
-		return _cMsBest_
-
-		def MostSimilarByMeaningQ(pcQuery)
-			return new stzText(This.MostSimilarByMeaning(pcQuery))
-
+	def MostSimilarByMeaning(ptQuery)
+		if not IsString(ptQuery) return "" end
+		nMsN = Len(@vtContent)
+		if nMsN = 0 return "" end
+		tMsBest = ""
+		nMsBest = -2
+		for iMs = 1 to nMsN
+			nMsSim = StzSemanticSimilarity(@vtContent[iMs], ptQuery)
+			if nMsSim > nMsBest
+				nMsBest = nMsSim
+				tMsBest = @vtContent[iMs]
+			end
+		end
+		return tMsBest
+	end
+		def MostSimilarByMeaningQ(ptQuery)
+			return new stzText(this.MostSimilarByMeaning(ptQuery))
+		end
 	# Returns the texts of the list whose sentiment is the given polarity.
 	#
 	#   pcPolarity   the sentiment label to keep: "positive", "negative" or "neutral", in any case
@@ -82,22 +82,22 @@ class stzListOfTexts from stzStringList
 	#                them
 	#   see          MostSimilarByMeaning
 	#@ aka  The texts whose sentiment label matches "positive"/"negative"/"neutral".
-	def ThatAre(pcPolarity)
-		if NOT isString(pcPolarity) return [] ok
-		_cTaWant_ = StzLower(pcPolarity)
-		_aTaOut_ = []
-		_nTaN_ = len(@vtContent)
-		for _iTa_ = 1 to _nTaN_
-			_oTa_ = new stzText(@vtContent[_iTa_])
-			if _oTa_.Sentiment() = _cTaWant_
-				_aTaOut_ + @vtContent[_iTa_]
-			ok
-		next
-		return _aTaOut_
-
-		def ThatAreQ(pcPolarity)
-			return new stzListOfTexts(This.ThatAre(pcPolarity))
-
+	def ThatAre(ptPolarity)
+		if not IsString(ptPolarity) return [] end
+		tTaWant = StzLower(ptPolarity)
+		vTaOut = []
+		nTaN = Len(@vtContent)
+		for iTa = 1 to nTaN
+			oTa = new stzText(@vtContent[iTa])
+			if oTa.Sentiment() = tTaWant
+				vTaOut + @vtContent[iTa]
+			end
+		end
+		return vTaOut
+	end
+		def ThatAreQ(ptPolarity)
+			return new stzListOfTexts(this.ThatAre(ptPolarity))
+		end
 	  #==========================================================#
 	 #   CROSS-ENCODER RERANKING                               #
 	#==========================================================#
@@ -109,30 +109,32 @@ class stzListOfTexts from stzStringList
 	#              where texts sharing no word with the query all score 0
 	#   see        MostRelevantTo, MostSimilarByMeaning
 	#@ aka  Rank these texts (candidate documents) by relevance to a query. Uses a CROSS-ENCODER (joint query+doc scoring) when a reranker GGUF is loaded (StzUseNeuralModel with e.g. jina-reranker), else bi-encoder/lexical similarity. The accurate second stage of retrieve-then-rerank.
-	def RankedForQuery(pcQuery)
-		return StzRerank(pcQuery, @vtContent)
-
+	def RankedForQuery(ptQuery)
+		return StzRerank(ptQuery, @vtContent)
+	end
 		# Q-ladder: Q -> stzList; QQ -> stzListOfPairs.
-		def RankedForQueryQ(pcQuery)
-			return new stzList(This.RankedForQuery(pcQuery))
-
-		def RankedForQueryQQ(pcQuery)
-			return new stzListOfPairs(This.RankedForQuery(pcQuery))
-
+		def RankedForQueryQ(ptQuery)
+			return new stzList(this.RankedForQuery(ptQuery))
+		end
+		def RankedForQueryQQ(ptQuery)
+			return new stzListOfPairs(this.RankedForQuery(ptQuery))
+		end
 	# Returns the single text of the list best ranked for a query.
 	#
 	#   pcQuery    the question or keywords to rank for
 	#   returns    a text; "" when the list is empty
 	#   see        RankedForQuery
 	#@ aka  The single most relevant text to the query (DATA, a string).
-	def MostRelevantTo(pcQuery)
-		_aMrR_ = This.RankedForQuery(pcQuery)
-		if len(_aMrR_) = 0 return "" ok
-		return _aMrR_[1][1]
-
+	def MostRelevantTo(ptQuery)
+		xMrR = this.RankedForQuery(ptQuery)
+		if Len(xMrR) = 0 return "" end
+		return xMrR[1][1]
+	end
 	# Returns an independent copy of the list that is still a list of texts, so its meaning methods stay available.
 	#
 	#   returns    a new stzListOfTexts
 	#@ aka  A copy stays a list of TEXTS (override the base, which returns stzStringList).
-	def Copy()
+	def Copy
 		return new stzListOfTexts(@vtContent)
+	end
+end

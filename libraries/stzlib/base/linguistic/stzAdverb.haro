@@ -1,5 +1,5 @@
 ﻿# Systematic adverb transformation rules
-$AdverbRules = [
+$vAdverbRules = [
     # [pattern, replacement, type, priority, category]
     
     # Irregulars (priority 1)
@@ -64,87 +64,89 @@ $AdverbRules = [
     [ ".*", "ly", "default", 6, "fallback" ]
 ]
 
-func Adverb(str)
+func Adverb(pxStr)
 
-    _cWord_ = StzLower(trim(str))
+    tWord = StzLower(Trim(pxStr))
     
     # Sort rules by priority
-    _aSortedRules_ = SortAdverbRulesByPriority($AdverbRules)
-    _nLenRules_ = len(_aSortedRules_)
+    xSortedRules = SortAdverbRulesByPriority($vAdverbRules)
+    nLenRules = Len(xSortedRules)
 
-	for i = 1 to _nLenRules_
-		_rule_ = _aSortedRules_[i]
+	for i = 1 to nLenRules
+		xRule = xSortedRules[i]
         
-        if _rule_[3] = "exact"
-            _oRule1_ = new stzString(_rule_[1])
-            _cPattern_ = _oRule1_.Section(2, StzLen(_rule_[1])-1)
-            if _cWord_ = _cPattern_
-                return _rule_[2]
-            ok
+        if xRule[3] = "exact"
+            oRule1 = new stzString(xRule[1])
+            tPattern = oRule1.Section(2, StzLen(xRule[1])-1)
+            if tWord = tPattern
+                return xRule[2]
+            end
 
-		but _rule_[3] = "regex"
-            _rx_ = new stzRegex(_rule_[1])
-            if _rx_.MatchFirst(_cWord_)
-                _aCaptured_ = _rx_.CapturedValues()
+		elseif xRule[3] = "regex"
+            oRx = new stzRegex(xRule[1])
+            if oRx.MatchFirst(tWord)
+                xCaptured = oRx.CapturedValues()
                 # \1 maps to the first CAPTURE GROUP (aCaptured[2]), not the
                 # full match (aCaptured[1]). See stzPlural for the same fix.
-                _nLen_ = len(_aCaptured_)
-                if _nLen_ > 1
-                    _cResult_ = _rule_[2]
-                    for j = 1 to _nLen_ - 1
-                        _cPlaceholder_ = "\\" + j
-                        _cResult_ = StzReplace(_cResult_, _cPlaceholder_, _aCaptured_[j+1])
-                    next
-                    return _cResult_
+                nLen = Len(xCaptured)
+                if nLen > 1
+                    tResult = xRule[2]
+                    for j = 1 to nLen - 1
+                        tPlaceholder = "\\" + String(j)
+                        tResult = StzReplace(tResult, tPlaceholder, xCaptured[j+1])
+                    end
+                    return tResult
                 else
-                    return _rule_[2]
-                ok
-            ok
+                    return xRule[2]
+                end
+            end
 
-        but _rule_[3] = "keep"
-            _rx_ = new stzRegex(_rule_[1])
-            if _rx_.MatchFirst(_cWord_)
-                return _cWord_
-            ok
+        elseif xRule[3] = "keep"
+            oRx = new stzRegex(xRule[1])
+            if oRx.MatchFirst(tWord)
+                return tWord
+            end
 
-        but _rule_[3] = "default"
-            return _cWord_ + _rule_[2]
-        ok
-    next
+        elseif xRule[3] = "default"
+            return tWord + xRule[2]
+        end
+    end
     
-    return _cWord_ + "ly"
-
-	func AdverbOf(str)
-		return Adverb(str)
-
-func SortAdverbRulesByPriority(rules)
+    return tWord + "ly"
+end
+	func AdverbOf(pxStr)
+		return Adverb(pxStr)
+	end
+func SortAdverbRulesByPriority(pxRules)
     # Simple bubble sort by priority (index 4)
-    _n_ = len(rules)
-    for i = 1 to _n_-1
-        for j = 1 to _n_-i
-            if rules[j][4] > rules[j+1][4]
-                _temp_ = rules[j]
-                rules[j] = rules[j+1]
-                rules[j+1] = _temp_
-            ok
-        next
-    next
-    return rules
-
+    nN = Len(pxRules)
+    for i = 1 to nN-1
+        for j = 1 to nN-i
+            if pxRules[j][4] > pxRules[j+1][4]
+                xTemp = pxRules[j]
+                pxRules[j] = pxRules[j+1]
+                pxRules[j+1] = xTemp
+            end
+        end
+    end
+    return pxRules
+end
 # Enhanced helper functions
-func AddAdverbRule(pattern, replacement, type, priority, category)
-    $AdverbRules + [pattern, replacement, type, priority, category]
-
-func LoadAdverbRulesFromFile(filename)
+func AddAdverbRule(pxPattern, pxReplacement, pxType, pxPriority, pxCategory)
+    $vAdverbRules + [pxPattern, pxReplacement, pxType, pxPriority, pxCategory]
+end
+func LoadAdverbRulesFromFile(pxFilename)
+end
     # Load rules from external file for easy maintenance
     
-func GetAdverbRulesByCategory(category) 
-    _result_ = []
-    _nAdverbRules1Len_ = len($AdverbRules)
-    for _iLoopAdverbRules1_ = 1 to _nAdverbRules1Len_
-    	_rule_ = $AdverbRules[_iLoopAdverbRules1_]
-        if _rule_[5] = category
-            _result_ + _rule_
-        ok
-    next
-    return _result_
+func GetAdverbRulesByCategory(pxCategory) 
+    vResult = []
+    nAdverbRules1Len = Len($vAdverbRules)
+    for iLoopAdverbRules1 = 1 to nAdverbRules1Len
+    	xRule = $vAdverbRules[iLoopAdverbRules1]
+        if xRule[5] = pxCategory
+            vResult + xRule
+        end
+    end
+    return vResult
+end

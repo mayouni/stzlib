@@ -39,7 +39,7 @@
 #   see        stzText, stzWordStream, stzString
 class stzCorpus from stzObject
 
-	@acDocs = []
+	@vtDocs = []
 	@nModel = 0       # engine-resident corpus model (0 = not yet built)
 
 	# Builds a corpus from one text or a list of texts; empty and non-text entries are dropped without a message.
@@ -48,20 +48,20 @@ class stzCorpus from stzObject
 	#   returns    nothing; the object is built
 	#   note       the engine model is not built here but at the first question
 	#   see        AddDocument
-	def init(p)
-		if isString(p)
-			if p != ""
-				@acDocs + p
-			ok
-		but isList(p)
-			_n_ = len(p)
-			for _i_ = 1 to _n_
-				if isString(p[_i_]) and p[_i_] != ""
-					@acDocs + p[_i_]
-				ok
-			next
-		ok
-
+	def init(pxP)
+		if IsString(pxP)
+			if pxP != ""
+				@vtDocs + pxP
+			end
+		elseif IsList(pxP)
+			nN = Len(pxP)
+			for i = 1 to nN
+				if IsString(pxP[i]) and pxP[i] != ""
+					@vtDocs + pxP[i]
+				end
+			end
+		end
+	end
 	# Appends one text to the corpus as a new document, and feeds it to the engine model if that model already exists.
 	#
 	#   pcText     the text of the new document
@@ -69,9 +69,9 @@ class stzCorpus from stzObject
 	#   note       newlines in the text are turned into spaces when it reaches the model, so a
 	#              document stays one document
 	#   see        AddDocumentQ, Documents
-	def AddDocument(pcText)
-		if isString(pcText) and pcText != ""
-			@acDocs + pcText
+	def AddDocument(ptText)
+		if IsString(ptText) and ptText != ""
+			@vtDocs + ptText
 
 			# Push the document into the LIVE model rather than throwing the
 			# model away.
@@ -86,29 +86,29 @@ class stzCorpus from stzObject
 			# same per-document step, so adding one at a time yields exactly
 			# the model a full retrain would.
 			if @nModel != 0
-				stzengine_ngram_add_doc(@nModel, StzReplace(pcText, char(10), " "))
-			ok
-		ok
-
-		def AddDocumentQ(pcText)
-			This.AddDocument(pcText)
-			return This
-
+				stzengine_ngram_add_doc(@nModel, StzReplace(ptText, Char(10), " "))
+			end
+		end
+	end
+		def AddDocumentQ(ptText)
+			this.AddDocument(ptText)
+			return this
+		end
 	# Returns the documents of the corpus as they were given, in order.
 	#
 	#   returns    a list of texts
 	#   note       documents are numbered from 1 in TfOf, TfIdfOf and TopTermsOf
 	#   see        NumberOfDocuments, AddDocument
-	def Documents()
-		return @acDocs
-
+	def Documents
+		return @vtDocs
+	end
 	# Returns how many documents the corpus holds.
 	#
 	#   returns    a number
 	#   see        Documents
-	def NumberOfDocuments()
-		return len(@acDocs)
-
+	def NumberOfDocuments
+		return Len(@vtDocs)
+	end
 	#-- the corpus model: EVERYTHING that scales lives in the engine ------
 	#
 	# stzCorpus is a THIN CONSUMER. The corpus is counted in a Zig hash map
@@ -121,28 +121,28 @@ class stzCorpus from stzObject
 	# never fall back to counting a corpus in Ring.
 
 	# The engine-resident model, built on first use and cached.
-	def _ModelHandle()
+	def _ModelHandle
 		if @nModel != 0
 			return @nModel
-		ok
+		end
 		# Guarantee each document is exactly ONE engine document: strip any
 		# internal newline (it would otherwise read as a document boundary).
 		# This is light input-prep, not corpus analytics.
-		_aClean_ = []
-		_nD_ = len(@acDocs)
-		for _d_ = 1 to _nD_
-			_aClean_ + StzReplace(@acDocs[_d_], char(10), " ")
-		next
+		vClean = []
+		nD = Len(@vtDocs)
+		for d = 1 to nD
+			vClean + StzReplace(@vtDocs[d], Char(10), " ")
+		end
 		try
-			@nModel = stzengine_ngram_train(JoinXT(_aClean_, char(10)))
+			@nModel = stzengine_ngram_train(JoinXT(vClean, Char(10)))
 		catch
-			stzraise("stzCorpus needs the stz_natlang engine (stz_natlang.dll is not loaded).")
-		done
+			StzRaise("stzCorpus needs the stz_natlang engine (stz_natlang.dll is not loaded).")
+		end
 		return @nModel
-
-	def _InvalidateModel()
-		This.FreeModel()
-
+	end
+	def _InvalidateModel
+		this.FreeModel()
+	end
 	# Frees the engine model of the corpus. The next question builds it again from all the documents.
 	#
 	#   returns    nothing
@@ -150,55 +150,55 @@ class stzCorpus from stzObject
 	#              nothing is lost, since the texts stay in the object
 	#   see        FreeLm
 	#@ aka  Ring has no destructors -- free the engine model explicitly when done.
-	def FreeModel()
+	def FreeModel
 		if @nModel != 0
 			try
 				stzengine_ngram_free(@nModel)
 			catch
-			done
+			end
 			@nModel = 0
-		ok
-
+		end
+	end
 		# Frees the engine model of the corpus, under the name the language model part of this class used to have.
 		#
 		#   returns    nothing
 		#   see        FreeModel
-		def FreeLm()   # kept: the LM used to own the handle by this name
-			This.FreeModel()
-
+		def FreeLm   # kept: the LM used to own the handle by this name
+			this.FreeModel()
+		end
 	# Returns how many words, repeats included, the whole corpus has.
 	#
 	#   returns    a number
 	#   note       words are cut and lowercased by the engine, with Unicode rules
 	#   see        VocabularySize, FreqOf
 	#@ aka  -- vocabulary & frequency -------------------------------------------
-	def NumberOfWords()
-		return stzengine_ngram_token_count(This._ModelHandle())
-
+	def NumberOfWords
+		return stzengine_ngram_token_count(this._ModelHandle())
+	end
 	# Returns every distinct word of the corpus, lowercased.
 	#
 	#   returns    a list of texts, in no particular order
 	#   note       for the words by rank use MostFrequent
 	#   see        VocabularySize, MostFrequent
-	def Vocabulary()
-		return stzengine_ngram_vocab(This._ModelHandle())
-
+	def Vocabulary
+		return stzengine_ngram_vocab(this._ModelHandle())
+	end
 	# Returns how many distinct words the corpus has.
 	#
 	#   returns    a number
 	#   see        Vocabulary, NumberOfWords
-	def VocabularySize()
-		return stzengine_ngram_vocab_size(This._ModelHandle())
-
+	def VocabularySize
+		return stzengine_ngram_vocab_size(this._ModelHandle())
+	end
 	# Returns how many times a word occurs in the whole corpus, ignoring case; 0 when it is absent.
 	#
 	#   pcWord     the word to count
 	#   returns    a number
 	#   note       counted in every document together; for one document use TfOf
 	#   see        MostFrequent, NumberOfDocumentsWith
-	def FreqOf(pcWord)
-		return stzengine_ngram_uni_count(This._ModelHandle(), "" + pcWord)
-
+	def FreqOf(ptWord)
+		return stzengine_ngram_uni_count(this._ModelHandle(), "" + ptWord)
+	end
 	# Returns the n commonest words with their counts, the highest first.
 	#
 	#   n          how many words to return
@@ -206,9 +206,9 @@ class stzCorpus from stzObject
 	#   note       words with equal counts come in no fixed order
 	#   see        FreqOf, Vocabulary
 	#@ aka  top-n words by count, as [ word, count ] pairs (engine-sorted)
-	def MostFrequent(n)
-		return stzengine_ngram_most_frequent(This._ModelHandle(), n)
-
+	def MostFrequent(pxN)
+		return stzengine_ngram_most_frequent(this._ModelHandle(), pxN)
+	end
 	# Returns the chance that pcW2 follows pcW1 in this corpus, smoothed so that a pair never seen still gets a small chance.
 	#
 	#   pcW1       the first word of the pair
@@ -218,17 +218,17 @@ class stzCorpus from stzObject
 	#              size)
 	#   see        LogProbability, Perplexity
 	#@ aka  -- the n-gram language model (Laplace-smoothed bigrams) --------------
-	def BigramProbability(pcW1, pcW2)
-		return stzengine_ngram_bigram_prob(This._ModelHandle(), "" + pcW1, "" + pcW2)
-
+	def BigramProbability(ptW1, ptW2)
+		return stzengine_ngram_bigram_prob(this._ModelHandle(), "" + ptW1, "" + ptW2)
+	end
 	# Returns the natural logarithm of the chance of a whole text under the bigram model; it is 0 or negative, and nearer 0 means likelier.
 	#
 	#   pcText     the text to score
 	#   returns    a number, 0 or negative
 	#   see        Perplexity, BigramProbability
-	def LogProbability(pcText)
-		return stzengine_ngram_log_prob(This._ModelHandle(), "" + pcText)
-
+	def LogProbability(ptText)
+		return stzengine_ngram_log_prob(this._ModelHandle(), "" + ptText)
+	end
 	# Returns how surprising a text is to the corpus, as exp of minus the average log chance per word pair; lower means more like the corpus.
 	#
 	#   pcText     the text to score
@@ -236,23 +236,23 @@ class stzCorpus from stzObject
 	#   note       a text of 0 or 1 word answers 0, which reads as the best score and means no score
 	#   see        LogProbability
 	#@ aka  perplexity = exp( -avg log P ) -- LOWER means more in-domain. The scalar formula is Ring's to craft; the log-probability under it is the engine's.
-	def Perplexity(pcText)
-		_oT_ = new stzText("" + pcText)
-		_nW_ = len(_oT_.Words())
-		if _nW_ < 2
+	def Perplexity(ptText)
+		oT = new stzText("" + ptText)
+		nW = Len(oT.Words())
+		if nW < 2
 			return 0
-		ok
-		return exp( - This.LogProbability(pcText) / (_nW_ - 1) )
-
+		end
+		return Exp( - this.LogProbability(ptText) / Float(nW - 1) )
+	end
 	# Returns in how many documents a word occurs at least once (its document frequency).
 	#
 	#   pcWord     the word to look for
 	#   returns    a number
 	#   see        IdfOf, FreqOf
 	#@ aka  -- TF-IDF (the vectorizer feeding the ML floor) ----------------------
-	def NumberOfDocumentsWith(pcWord)   # document frequency
-		return stzengine_ngram_df(This._ModelHandle(), "" + pcWord)
-
+	def NumberOfDocumentsWith(ptWord)   # document frequency
+		return stzengine_ngram_df(this._ModelHandle(), "" + ptWord)
+	end
 	# Returns how many times a word occurs in one document, counted from 1.
 	#
 	#   pcWord     the word to count
@@ -261,27 +261,27 @@ class stzCorpus from stzObject
 	#   note       a document number that does not exist (0 or too large) answers 0 and raises
 	#              nothing
 	#   see        TfIdfOf, FreqOf
-	def TfOf(pcWord, nDoc)
-		return stzengine_ngram_tf(This._ModelHandle(), "" + pcWord, nDoc)
-
+	def TfOf(ptWord, pxDoc)
+		return stzengine_ngram_tf(this._ModelHandle(), "" + ptWord, pxDoc)
+	end
 	# Returns the smoothed inverse document frequency of a word: log of (1 + documents) / (1 + documents holding it), plus 1.
 	#
 	#   pcWord     the word whose rarity is asked
 	#   returns    a number; the largest for a word that is in no document
 	#   see        TfIdfOf, NumberOfDocumentsWith
 	#@ aka  smoothed idf = log( (1+D) / (1+df) ) + 1 -- computed engine-side, so the formula lives in ONE place and TopTermsOf cannot drift from it.
-	def IdfOf(pcWord)
-		return stzengine_ngram_idf(This._ModelHandle(), "" + pcWord)
-
+	def IdfOf(ptWord)
+		return stzengine_ngram_idf(this._ModelHandle(), "" + ptWord)
+	end
 	# Returns the weight of a word in one document: its count there times its inverse document frequency.
 	#
 	#   pcWord     the word to weigh
 	#   nDoc       the document number, from 1
 	#   returns    a number
 	#   see        TfOf, IdfOf, TopTermsOf
-	def TfIdfOf(pcWord, nDoc)
-		return This.TfOf(pcWord, nDoc) * This.IdfOf(pcWord)
-
+	def TfIdfOf(ptWord, pxDoc)
+		return Float(this.TfOf(ptWord, pxDoc)) * this.IdfOf(ptWord)
+	end
 	# Returns the n most distinctive words of one document, the highest TF-IDF weight first.
 	#
 	#   nDoc       the document number, from 1
@@ -290,5 +290,7 @@ class stzCorpus from stzObject
 	#   note       fewer than n pairs when the document has fewer distinct words
 	#   see        TfIdfOf
 	#@ aka  the document's most DISTINCTIVE terms by TF-IDF (engine-sorted), as [ word, tfidf ] pairs
-	def TopTermsOf(nDoc, n)
-		return stzengine_ngram_top_terms(This._ModelHandle(), nDoc, n)
+	def TopTermsOf(pxDoc, pxN)
+		return stzengine_ngram_top_terms(this._ModelHandle(), pxDoc, pxN)
+	end
+end

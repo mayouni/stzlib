@@ -1,0 +1,101 @@
+﻿# Define the aSingularRules list with inverse transformations of stzPlural
+$vSingularRules = [
+    # Irregulars (priority 1)
+    [ "^children$", "child", "exact", 1, "irregular" ],
+    [ "^men$", "man", "exact", 1, "irregular" ],
+    [ "^women$", "woman", "exact", 1, "irregular" ],
+    [ "^mice$", "mouse", "exact", 1, "irregular" ],
+    [ "^geese$", "goose", "exact", 1, "irregular" ],
+    [ "^feet$", "foot", "exact", 1, "irregular" ],
+    [ "^teeth$", "tooth", "exact", 1, "irregular" ],
+    [ "^people$", "person", "exact", 1, "irregular" ],
+
+    # Unchanged (priority 2)
+    [ "^sheep$", "sheep", "exact", 2, "unchanged" ],
+    [ "^deer$", "deer", "exact", 2, "unchanged" ],
+    [ "^fish$", "fish", "exact", 2, "unchanged" ],
+    [ "^series$", "series", "exact", 2, "unchanged" ],
+
+    # Morphological patterns (priority 3)
+    [ "(.+[^aeiou])ies$", "\\1y", "regex", 3, "morphology" ],    # e.g., "cities" -> "city"
+    [ "(.+)ses$", "\\1s", "regex", 3, "morphology" ],           # e.g., "buses" -> "bus"
+    [ "(.+)xes$", "\\1x", "regex", 3, "morphology" ],           # e.g., "boxes" -> "box"
+    [ "(.+)zes$", "\\1z", "regex", 3, "morphology" ],           # e.g., "buzzes" -> "buzz"
+    [ "(.+)ches$", "\\1ch", "regex", 3, "morphology" ],         # e.g., "churches" -> "church"
+    [ "(.+)shes$", "\\1sh", "regex", 3, "morphology" ],         # e.g., "dishes" -> "dish"
+    [ "(.+)ves$", "\\1f", "regex", 3, "morphology" ],           # e.g., "leaves" -> "leaf"
+    [ "(.+)ives$", "\\1ife", "regex", 3, "morphology" ],        # e.g., "knives" -> "knife"
+
+    # Default (priority 4)
+    [ "(.+)s$", "\\1", "regex", 4, "fallback" ],                # e.g., "cats" -> "cat"
+    [ ".*", "", "keep", 5, "preserve" ]                         # Keep word as is if no rules match
+]
+
+# Function to sort rules by priority
+func SortSingularRulesByPriority(pxRules)
+    return SortOn(pxRules, 4)
+end
+# Function to convert a plural noun to singular
+func Singular(pxStr)
+    tWord = StzLower(Trim(pxStr))
+    xSortedRules = SortSingularRulesByPriority($vSingularRules)
+	nLen = Len(xSortedRules)
+
+	for i = 1 to nLen
+		xRule = xSortedRules[i]
+        if xRule[3] = "exact"
+            oRule1 = new stzString(xRule[1])
+            tPattern = oRule1.Section(2, StzLen(xRule[1]) - 1)
+            if tWord = tPattern
+                return xRule[2]
+            end
+
+        elseif xRule[3] = "regex"
+            oRx = new stzRegex(xRule[1])
+            if oRx.MatchFirst(tWord)
+                xCaptured = oRx.CapturedValues()
+                # \1 maps to the first CAPTURE GROUP (aCaptured[2]), not the
+                # full match (aCaptured[1]). See stzPlural for the same fix.
+                nLen = Len(xCaptured)
+                if nLen > 1
+                    tResult = xRule[2]
+                    for j = 1 to nLen - 1
+                        tPlaceholder = "\\" + String(j)
+                        tResult = StzReplace(tResult, tPlaceholder, xCaptured[j+1])
+                    end
+                    return tResult
+                else
+                    return xRule[2]
+                end
+            end
+        elseif xRule[3] = "keep"
+            return tWord
+        end
+    end
+    return tWord  # Fallback, should not reach here due to "keep" rule
+end
+	func SingularOf(pxStr)
+		return Singular(pxStr)
+	end
+	func Singularise(pxStr)
+		return Singular(pxStr)
+	end
+	func Singularize(pxStr)
+		return Singular(pxStr)
+	end
+# Helper function to add a new singular rule
+func AddSingularRule(pxPattern, pxReplacement, pxType, pxPriority, pxCategory)
+    $vSingularRules + [pxPattern, pxReplacement, pxType, pxPriority, pxCategory]
+end
+# Helper function to get rules by category
+func GetsingularRulesByCategory(pxCategory)
+    vResult = []
+	nLen = Len($vSingularRules)
+
+	for i = 1 to nLen
+        if $vSingularRules[i][5] = pxCategory
+            vResult + $vSingularRules[i]
+        end
+    end
+    return vResult
+end
