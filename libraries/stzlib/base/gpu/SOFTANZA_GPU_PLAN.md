@@ -4990,7 +4990,7 @@ every line was stored (spmv 53/53 with 0 skipped).
 
 **What the route still does not say.** The ladder measures an AWAKE card, as it always meant to. A caller that calls a
 routed op once now and then meets the card asleep and pays the 1.3-2.2 ms the ladder no longer sees; a route for
-sporadic calls would be a second ladder, measured asleep. Named, not built (GPU-ROUTE-SPORADIC-01).
+sporadic calls would be a second ladder, measured asleep. Named, not built (GPU-ROUTE-SPORADIC-01; measured and closed 2026-12-01, see its section).
 
 **And one older defect, three more times.** The scan, compaction and sort guards had the defect the spmv guard had
 this morning: they kept the GPU while their exercise proved itself, so since the lease (2026-11-14) each grader waited
@@ -5305,6 +5305,30 @@ The plan costs about one product of auto, once per matrix. The lanes kernel's ow
 unchanged by its added comparison; gpu_spmv_narrated 53, gpu_spmv_lanes 19 and gpu_guardzone_narrated 65 (which now
 covers the binned product) are green on the new library. Auto itself still chooses by the mean: a caller who knows
 its rows are skewed calls the binned form, and auto's own choice is left as measured on even rows.
+
+## GPU-ROUTE-SPORADIC-01 CLOSED — measured, not built: a sleeping card costs a rare caller at most about 1.4 ms (2026-12-01)
+
+**The question** (named under GPU-ROUTE-CONTROL-01). A routed operation chooses the device or the loop from a ladder
+measured on an AWAKE card. A caller that calls now and then meets the card asleep and pays its wake-up, which the
+ladder does not see. Would a second ladder, measured asleep, change the choice enough to be worth having?
+
+**The measurement** (scratch probe, haro v0.79, RTX 3050, the library's one-shot `stzGpu.Spmv` -- upload, run,
+download -- on rows of 10 entries; median of 5 rounds, alternating; the stored route sends 500 rows and more to the
+device):
+
+| rows | loop | device, right after a wake | device, after 2 s with no GPU work |
+|---|---|---|---|
+| 500 | 1.00 ms | 0.75 | 0.99 |
+| 1,000 | 1.59 | 0.62 | 2.95 |
+| 2,000 | 3.57 | 0.53 | 3.86 (one round 13.46) |
+| 5,000 | 8.07 | 1.24 | 1.55 |
+| 20,000 | 30.77 | 3.25 | 6.39 |
+
+**The decision.** The choice is wrong for a rare caller in a band of about 500 to 2,500 rows, and the most it costs
+there is about 1.4 ms a call (1,000 rows). The wake-up is not a stable number to route by: its median moved from
+0.24 to 3.3 ms between sizes, and single rounds reached 13 ms. A second ladder would buy at most that 1.4 ms, on calls
+that are rare by definition, with a crossover that would itself be a guess. Not built. A caller that knows it calls
+rarely and wants the loop's steadiness below a few thousand rows calls the loop form directly.
 
 ## NEXT — after the charge (written 2026-10-28): from a checked teaching tool to a production GPU layer
 
