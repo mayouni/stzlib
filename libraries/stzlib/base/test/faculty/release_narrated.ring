@@ -21,7 +21,7 @@ if NOT StzDirExists(cRes) StzDirCreatePath(cRes) ok
 
 Scenario("SHA256SUMS beside the models is the catalogue's, line for line")
 	aD = StzModelSumsDirs()
-	Then("the catalogue names the vision and ocr directories", @@(aD), @@([ "vision", "ocr" ]))
+	Then("the catalogue names the vision, ocr and speech directories", @@(aD), @@([ "vision", "ocr", "speech" ]))
 	aWrong = []
 	for i = 1 to len(aD)
 		cF = StzModelsDir() + "/" + aD[i] + "/SHA256SUMS"
@@ -71,9 +71,9 @@ Scenario("The publish gate: converted files with a permissive licence and its te
 	next
 	? "   gate: " + nPass + " publishable, " + nDownload + " linked to their upstream, " + nDerive + " derived"
 	Then("every converted file passes: 17", nPass, 17)
-	Then("every downloaded file is linked, never republished: 9 (the 9th is the optional pack's Bolt GGUF, MP2)", nDownload, 9)
+	Then("every downloaded file is linked, never republished: 10 (the 9th is the optional pack's Bolt GGUF, MP2; the 10th is the hearing model, Whisper small)", nDownload, 10)
 	Then("the derived file (the refused shift patch) is not published", nDerive, 1)
-	Then("no file is refused for any other reason: " + @@(aOther), len(aOther), 0)
+	Then("one file waits on a decision, named here: where the converted Hausa hearing model would be published (HAUSA-PUBLISH-01): " + @@(aOther), len(aOther) = 1 and StzFindFirst("speech/ggml-small-hausa.bin", "" + aOther[1]) > 0, TRUE)
 	nInRepos = 0
 	aR = StzModelRepos()
 	for i = 1 to len(aR)  nInRepos += len(aR[i][:paths])  next

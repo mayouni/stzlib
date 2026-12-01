@@ -73,7 +73,7 @@ requires|ocr|ppocr|ocr/ppocr_rec_arabic.gguf|lang=ar
 requires|ocr|ppocr|ocr/ppocr_rec_cyrillic.gguf|lang=ru,uk,bg
 requires|transcribe|whisper-small|speech/ggml-small.bin|
 requires|spoken-language|whisper-small|speech/ggml-small.bin|
-requires|transcribe|whisper-small-hausa|speech/ggml-small-hausa.bin|lang=ha
+requires|transcribe|whisper-small-hausa|speech/ggml-small-hausa.bin|
 
 platform|ocr|platform|windows|a Windows OCR language pack for the language read|Settings > Time & language > Language & region > Add a language (with Optical character recognition); or, as administrator: Add-WindowsCapability -Online -Name "Language.OCR~~~<tag>~0.0.1.0" (Get-WindowsCapability -Online -Name "Language.OCR*" lists them)
 platform|faces|platform|windows|Windows.Media.FaceAnalysis, part of Windows 10 and later|nothing to install on Windows; on another system this implementation does not exist
