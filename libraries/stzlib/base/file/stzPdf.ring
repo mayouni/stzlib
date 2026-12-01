@@ -302,6 +302,8 @@ class stzPdf from stzObject
 		return _cPath_
 
 	# Writes the largest image of a page to a temporary file and returns its path ("" when the page has none).
+	#
+	#   pnPage     the page, 1 is the first
 	def PageImageFile(pnPage)
 		_nBest_ = This.PageImageNumber(pnPage)
 		if _nBest_ = 0 return "" ok

@@ -137,12 +137,12 @@ class stzRegexMaker from stzObject
 	# Appends a bracketed character class with a repeat suffix to the pattern, and records the call as a sequence.
 	#
 	#   pxType      among for [abc], notAmong for [^abc], anything else for a range like [a-z]
-	#   _cRange_    the characters as a text or a list, where the word SPACE stands for a blank in
+	#   pxRange     the characters as a text or a list, where the word SPACE stands for a blank in
 	#               among and notAmong
 	#   pxQuant     repeatedExactly for {n}, repeatedAtLeast for {n,}, repeatedAtMost for ? (one time)
 	#               or {0,n}, repeatedBetween for {n,m}, repeatedSeveralTimes or repeatedSeveral for *
 	#   pxTimes1    the first count
-	#   _nTimes2_   the second count for repeatedBetween, or a pair such as [ and, 5 ]
+	#   pxTimes2    the second count for repeatedBetween, or a pair such as [ and, 5 ]
 	#   returns     nothing; read the result with Pattern
 	#   note        repeatedAtMost with 1 gives ?, with 3 gives {0,3}
 	#   warning     a cQuant it does not know raises Unknown repeat kind and adds nothing
@@ -238,10 +238,10 @@ class stzRegexMaker from stzObject
 
 	# Appends a class that matches any one of the given characters, repeated as asked.
 	#
-	#   _cChars_    the characters as a text or a list
+	#   pxChars     the characters as a text or a list
 	#   pxQuant     the repeat kind, as in AddRange
 	#   pxTimes1    the first count
-	#   _nTimes2_   the second count
+	#   pxTimes2    the second count, read by repeatedBetween only; as in AddRange
 	#   returns     nothing; read the result with Pattern
 	#   note        AddAmongChars("abc", :repeatedExactly, 3, 0) gives [abc]{3}
 	#   see         AddRange, AddNotAmongChars, AddAmongDigits
@@ -255,10 +255,10 @@ class stzRegexMaker from stzObject
 	end
 		# Appends a class that matches any one of the given digits, repeated as asked.
 		#
-		#   _cDigits_   the digits as a text or a list
+		#   pxDigits    the digits as a text or a list
 		#   pxQuant     the repeat kind, as in AddRange
 		#   pxTimes1    the first count
-		#   _nTimes2_   the second count
+		#   pxTimes2    the second count, read by repeatedBetween only; as in AddRange
 		#   returns     nothing; read the result with Pattern
 		#   note        no check that the characters are digits
 		#   see         AddAmongChars, AddNotAmongDigits
@@ -271,10 +271,10 @@ class stzRegexMaker from stzObject
 		end
 	# Appends a class that matches any one character except the given ones, repeated as asked.
 	#
-	#   _cChars_    the characters to exclude, as a text or a list
+	#   pxChars     the characters to exclude, as a text or a list
 	#   pxQuant     the repeat kind, as in AddRange
 	#   pxTimes1    the first count
-	#   _nTimes2_   the second count
+	#   pxTimes2    the second count, read by repeatedBetween only; as in AddRange
 	#   returns     nothing; read the result with Pattern
 	#   note        gives [^abc]{3} for abc and a count of 3
 	#   see         AddAmongChars, AddRange
@@ -287,10 +287,10 @@ class stzRegexMaker from stzObject
 	end
 		# Appends a class that matches any one character except the given digits, repeated as asked.
 		#
-		#   _cDigits_   the digits to exclude, as a text or a list
+		#   pxDigits    the digits to exclude, as a text or a list
 		#   pxQuant     the repeat kind, as in AddRange
 		#   pxTimes1    the first count
-		#   _nTimes2_   the second count
+		#   pxTimes2    the second count, read by repeatedBetween only; as in AddRange
 		#   returns     nothing; read the result with Pattern
 		#   see         AddNotAmongChars, AddAmongDigits
 		def AddNotAmongDigits(pxDigits, pxQuant, pxTimes1, pxTimes2)
@@ -302,10 +302,10 @@ class stzRegexMaker from stzObject
 		end
 	# Appends a range class such as [a-f], repeated as asked.
 	#
-	#   _cRange_    the range written with a dash, for example a-f
+	#   pxRange     the range written with a dash, for example a-f
 	#   pxQuant     the repeat kind, as in AddRange
 	#   pxTimes1    the first count
-	#   _nTimes2_   the second count
+	#   pxTimes2    the second count, read by repeatedBetween only; as in AddRange
 	#   returns     nothing; read the result with Pattern
 	#   note        the range text is not checked: it goes between the brackets as written
 	#   see         AddRange, AddDigitsRange
@@ -314,10 +314,10 @@ class stzRegexMaker from stzObject
 	end
 		# Appends a digit range class such as [0-9], repeated as asked.
 		#
-		#   _cDigits_   the range written with a dash, or its three characters as a list
+		#   pxDigits    the range written with a dash, or its three characters as a list
 		#   pxQuant     the repeat kind, as in AddRange
 		#   pxTimes1    the first count
-		#   _nTimes2_   the second count
+		#   pxTimes2    the second count, read by repeatedBetween only; as in AddRange
 		#   returns     nothing; read the result with Pattern
 		#   see         AddCharsRange, AddAmongDigits
 		def AddDigitsRange(pxDigits, pxQuant, pxTimes1, pxTimes2)
@@ -1782,7 +1782,6 @@ class stzRecursiveRegexMaker from stzObject
 	# Adds a top level, a named piece of pattern with no parent, after the levels already added.
 	#
 	#   pxName       the level's name
-	#   _cPattern_   the pattern text of the level
 	#   returns      nothing
 	#   warning      a name that already exists is added again; the name is matched with case, and
 	#                the first one is found by the other calls
@@ -1801,7 +1800,6 @@ class stzRecursiveRegexMaker from stzObject
 	#
 	#   pxParentName  the name of an existing level
 	#   pxChildName   the name of the new level
-	#   _cPattern_    the pattern text of the new level
 	#   returns       nothing
 	#   warning       an unknown parent raises Parent level 'name' not found!
 	#   see           AddLevel, LevelChildren, LevelParent
@@ -2018,7 +2016,7 @@ class stzRecursiveRegexMaker from stzObject
 	end
 	# Returns the pattern of the level at a position, with its children nested inside it and its quantifier after it.
 	#
-	#   _nLevel_   the position of the level
+	#   pxLevel    the position of the level
 	#   returns    a text; empty for a position out of range
 	#   warning    private: calling it from outside raises R26
 	#   see        Pattern, SubPattern

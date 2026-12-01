@@ -284,7 +284,7 @@ class stzStringFinder from stzObject
 	end
 	# Returns the position of the occurrence of a fragment that has the given rank, counted from 1.
 	#
-	#   _n_        the rank of the occurrence, 1 for the first
+	#   pxN        the rank of the occurrence, 1 is the first
 	#   pxSubstr   the fragment to look for
 	#   returns    a number; -1 when the rank is past the last occurrence or is 0, and 0 when the
 	#              fragment is absent
@@ -869,7 +869,7 @@ class stzStringFinder from stzObject
 	#
 	#   ptOpen     the opening bound
 	#   ptClose    the closing bound
-	#   _n_        the rank of the pair, 1 for the first
+	#   pxN        the rank of the opening and closing pair, 1 is the first
 	#   returns    a text; an empty text when there is no such pair or the rank is 0
 	#   note       f(x) g(y) h(z) with ( and ) gives y for rank 2
 	#   see        FindBoundedByAsSections, FindBetweenAsSection

@@ -136,7 +136,7 @@ class stzStringRandomizer from stzObject
 	end
 	# Returns n characters drawn at random, each draw independent, so a character can come up again.
 	#
-	#   _n_        how many draws
+	#   pxN        how many characters to draw, a whole number
 	#   returns    a list of n one-character texts; [ ] when n is 0 or below
 	#   note       on an empty text it answers n empty texts
 	#   see        NRandomChars, RandomChar
@@ -149,7 +149,7 @@ class stzStringRandomizer from stzObject
 	end
 	# Returns up to n different characters of the text, chosen at random, with no character twice.
 	#
-	#   _n_        how many distinct characters to take
+	#   pxN        how many different characters to take at most, a whole number
 	#   returns    a list of at most n one-character texts
 	#   note       it draws from the DIFFERENT characters of the text, so "hello world" offers 8,
 	#              and n above that returns all 8 in random order; 0 or below gives [ ]
@@ -194,7 +194,7 @@ class stzStringRandomizer from stzObject
 
 	# Returns a run of n consecutive characters starting at a random place.
 	#
-	#   _nLen_     how many characters the run holds
+	#   pxLen      how many consecutive characters the section holds, a whole number
 	#   returns    a text of n characters; shorter than n when the text is shorter, "" for n of 0 or
 	#              below
 	#   note       RandomSubString is the same method
@@ -345,7 +345,7 @@ class stzStringRandomizer from stzObject
 
 	# Removes n characters chosen at random, in place.
 	#
-	#   _n_        how many characters to remove
+	#   pxN        how many characters to remove, a whole number
 	#   returns    nothing
 	#   note       n at or above the length empties the text; 0 or a negative n changes nothing
 	#   see        RandomInsert

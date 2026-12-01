@@ -120,8 +120,8 @@ class stzListex from stzObject
 	# Reads a nested list pattern such as [@N, @S]+ into one nested token holding the tokens of its inside.
 	#
 	#   pxNestedPattern    the nested pattern with its quantifier, such as [@N, @S]+
-	#   _bNegated_         1 if the token is negated
-	#   _bCaseSensitive_   the case flag the inner tokens inherit
+	#   bNegated           1 if the token is negated
+	#   bCaseSensitive     the case flag the inner tokens inherit
 	#   returns            a token with the keyword @NESTED and its nestedTokens
 	#   note               the token has the type nested
 	#   warning            a nested token with a quantifier of + or * did not match two sublists in
@@ -196,10 +196,10 @@ class stzListex from stzObject
 	end
 	# Reads a bracketed group of alternatives, such as a number or a text, into one alternation token.
 	#
-	#   _cTokenStr_        the text of the group, its alternatives between round brackets and joined
+	#   pxTokenStr         the text of the group, its alternatives between round brackets and joined
 	#                      by vertical bars
-	#   _bNegated_         1 if the token is negated
-	#   _bCaseSensitive_   the case flag the alternatives inherit
+	#   bNegated           1 if the token is negated
+	#   bCaseSensitive     the case flag the alternatives inherit
 	#   returns            a token with the keyword @ALT and its alternatives
 	#   note               the later alternatives are read correctly
 	#   warning            the first alternative loses its keyword, type and pattern (in a group of
@@ -245,7 +245,7 @@ class stzListex from stzObject
 	end
 	# Reads one piece of a pattern, such as @N2-3, @S{"a"; "b"}, @!N or @cs:S, into a token.
 	#
-	#   _cTokenStr_   the text of one piece
+	#   pxTokenStr    the text of one piece
 	#   returns       a token as a list of [ name, value ] pairs: keyword, type, pattern, min, max,
 	#                 quantifier, hasset, setvalues, requireunique, negated, casesensitive
 	#   note          @N+ gives min 1 and a huge max, @N2-4 gives 2 and 4, @!N sets negated, @cs:S
@@ -479,8 +479,8 @@ class stzListex from stzObject
 
 	# Reads the inside of a set such as {1; 2; 3} into a list of values of the given type.
 	#
-	#   _cSetContent_   the set text, with or without its braces, values separated by semicolons
-	#   _cType_         number, string, list or any
+	#   pxSetContent    the set text, with or without its braces, values separated by semicolons
+	#   pxType          number, string, list or any
 	#   bCheckUnique    1 to refuse repeated values
 	#   returns         a list of values: numbers for number, double-quoted texts for string
 	#   note            {1; 2; 3} gives 1, 2 and 3
@@ -684,8 +684,8 @@ class stzListex from stzObject
 	end
 	# TRUE if the tokens match the elements from the start to the end.
 	#
-	#   _aTokens_     the list of tokens, from Tokens
-	#   _aElements_   the list of elements to test
+	#   pxTokens      the list of tokens, from Tokens
+	#   pxElements    the list of elements to test
 	#   returns       TRUE or FALSE, as 1 or 0
 	#   note          the tokens of [@N, @S] match [1, a]
 	#   see           Match, BacktrackMatch
@@ -697,8 +697,8 @@ class stzListex from stzObject
 	end
 	# TRUE if the tokens from one token on match the elements from one element on, trying alternatives by backtracking.
 	#
-	#   _aTokens_       the list of tokens
-	#   _aElements_     the list of elements
+	#   pxTokens        the list of tokens
+	#   pxElements      the list of elements
 	#   pxTokenIndex    the 1-based index of the first token
 	#   pxElementIndex  the 1-based index of the first element
 	#   pxUsedValues    the values already used by unique sets, [ ] to start
@@ -1055,8 +1055,6 @@ class stzListex from stzObject
 	#
 	#   pxValue1           the first value
 	#   pxValue2           the second value
-	#   _cType_            number, string, list or any
-	#   _bCaseSensitive_   1 to compare with case, 0 to ignore it
 	#   returns            TRUE or FALSE, as 1 or 0
 	#   note               A against a is FALSE with 1 and TRUE with 0; with list, or with any when
 	#                      both values are lists, the two are compared as texts with the spaces

@@ -196,7 +196,7 @@ end
 	end
 	# Parses a part whose terms are joined by a vertical bar into an alternation token that lists the alternatives.
 	#
-	#   _cTokenStr_   the text of the part, with or without outer parentheses
+	#   pxTokenStr    the text of the part, with or without outer parentheses
 	#   returns       a token: [ type, alternation ], [ alternatives, a list of tokens ] and [
 	#                 negated, 0 ]
 	#   see           ParseConjunction, ParseSingleToken
@@ -227,7 +227,7 @@ end
 	end
 # Parses a part whose terms are joined by & into a conjunction token that lists the conditions.
 #
-#   _cTokenStr_   the text of the part, with or without outer parentheses
+#   pxTokenStr    the text of the part, with or without outer parentheses
 #   returns       a token: [ type, conjunction ], [ conditions, a list of tokens ] and [ negated, 0
 #                 ]
 #   see           ParseAlternation, ParseSingleToken
@@ -271,7 +271,7 @@ def ParseConjunction(pxTokenStr)
 end
 	# Parses one term such as size(3x3), shape(square)* or @!property(zero) into a token with its type, value, constraints, min, max and negated.
 	#
-	#   _cTokenStr_   the text of one term
+	#   pxTokenStr    the text of one term
 	#   returns       a token as a list of [ key, value ] pairs; [ ] for empty text; an ERROR token
 	#                 for a term it does not know
 	#   note          the quantifiers + * ? and n-m fill min and max, but Match never reads them; @!
@@ -630,7 +630,7 @@ end
 	end
 	# TRUE if the matrix satisfies every token of the list, an alternation needing one alternative and a conjunction all of its conditions.
 	#
-	#   _aTokens_   the parsed tokens
+	#   pxTokens    the parsed tokens
 	#   pxMatrix    the matrix to test
 	#   returns     TRUE or FALSE (1 or 0)
 	#   see         Match, MatchSingleToken
@@ -675,7 +675,7 @@ end
 	end
 	# TRUE if the matrix satisfies one token, after applying the token's negation.
 	#
-	#   _aToken_   one parsed token
+	#   pxToken    one parsed token
 	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a group token is tested through MatchTokens on its inner tokens
@@ -759,7 +759,7 @@ end
 	
 	# TRUE if the matrix has the size a token states: rows x cols with a number or m or n for any count, or >n or <n for both.
 	#
-	#   _aToken_   a size token
+	#   pxToken    a size token
 	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       3x3 needs 3 rows and 3 columns, 3xn needs 3 rows and any columns, mxn accepts every
@@ -884,7 +884,7 @@ end
 	end
 	# TRUE if the matrix has the named shape: square, rectangular (not square), tall, wide, row or column; any other name gives FALSE.
 	#
-	#   _cShape_   the shape name
+	#   pxShape    the shape name
 	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       rowvector and colvector are accepted for row and column
@@ -912,7 +912,7 @@ end
 	end
 	# TRUE if every element of the matrix satisfies the element constraints of the token: a range, a set or one exact value.
 	#
-	#   _aToken_   an element token
+	#   pxToken    an element token
 	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckProperty, Match
@@ -978,7 +978,7 @@ end
 	end
 	# Accepts every matrix, because no text states what a row term should check.
 	#
-	#   _aToken_   a row token
+	#   pxToken    a row token, not read
 	#   pxMatrix   the matrix to test
 	#   returns    TRUE, always
 	#   warning    stub kept on purpose: the body is return 1, so a row term never rejects a matrix;
@@ -991,7 +991,7 @@ end
 	end
 	# Accepts every matrix, because no text states what a col term should check.
 	#
-	#   _aToken_   a token of type col
+	#   pxToken    a token of type col, not read
 	#   pxMatrix   the matrix to test
 	#   returns    TRUE, always
 	#   warning    stub kept on purpose: the body is return 1, so a col term never rejects a matrix;
@@ -1004,7 +1004,7 @@ end
 	end
 	# TRUE if the matrix is square; the values that a diagonal term states are not tested.
 	#
-	#   _aToken_   a diagonal token
+	#   pxToken    a diagonal token, not read
 	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   warning    stub kept on purpose: it only tests squareness, so diagonal(1) accepts any square
@@ -1029,7 +1029,7 @@ end
 	end
 	# TRUE if the matrix has the named property: square, symmetric, diagonal, identity, zero, upper or lower.
 	#
-	#   _cProperty_   the property name, upper and lower also as uppertriangular and lowertriangular
+	#   pxProperty    the property name, upper and lower also as uppertriangular and lowertriangular
 	#   pxMatrix      the matrix to test
 	#   returns       TRUE or FALSE (1 or 0); FALSE for any other name
 	#   see           CheckShape, IsSymmetric, IsDiagonal, IsIdentity
@@ -1139,7 +1139,7 @@ end
 	end
 	# TRUE if the matrix is square; the determinant value that a term states is not tested.
 	#
-	#   _aToken_   a determinant token
+	#   pxToken    a determinant token, not read
 	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   warning    stub kept on purpose: it only tests squareness, so determinant(5) accepts a square
@@ -1159,7 +1159,7 @@ end
 	end
 	# Accepts every matrix: the sum of its elements is added up and then ignored.
 	#
-	#   _aToken_   a sum token
+	#   pxToken    a sum token
 	#   pxMatrix   the matrix to test
 	#   returns    TRUE, always
 	#   warning    stub kept on purpose: the body is return 1 after the sum is computed; whether
@@ -1706,7 +1706,7 @@ end
 		end
 	# Returns the matrix of a list with the highest similarity score to a target; the first wins a tie, and an empty list raises an error.
 	#
-	#   _aTargetMatrix_   the target matrix, or [ "to", m ]
+	#   pxTargetMatrix    the target matrix, or [ "to", m ]
 	#   pxMatrices        a list of matrices, or [ "in", list ]
 	#   returns           a matrix
 	#   see               FindMostSimilarMatrix, SimilarityScore
@@ -1750,7 +1750,7 @@ end
 	end
 	# Returns the position in a list of the matrix most similar to a target matrix; the first one wins a tie.
 	#
-	#   _aTargetMatrix_   the target matrix, or [ "to", m ]
+	#   pxTargetMatrix    the target matrix, or [ "to", m ]
 	#   pxMatrices        a list of matrices, or [ "in", list ]
 	#   returns           a number; 0 for an empty list
 	#   see               MostSimilarMatrix, SimilarityScore
@@ -2038,7 +2038,7 @@ end
 	end
 	# Returns one parsed token as a JSON object; its constraints, alternatives, conditions and tokens become arrays of objects.
 	#
-	#   _aToken_   one parsed token, a list of [ key, value ] pairs
+	#   pxToken    one parsed token, a list of [ key, value ] pairs
 	#   returns    JSON text
 	#   note       numbers stay numbers and an empty list becomes []
 	#   see        TokensToJSON, ToJSON

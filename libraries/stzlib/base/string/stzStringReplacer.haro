@@ -271,7 +271,7 @@ class stzStringReplacer from stzObject
 		end
 	# Substitutes one occurrence of a substring, chosen by its rank, in place.
 	#
-	#   _n_        the rank of the occurrence, counted from 1
+	#   pxN        the rank of the occurrence to replace, 1 is the first
 	#   returns    nothing; the text changes. ReplaceNthQ returns the replacer for chaining
 	#   note       ReplaceNthCS("ONE", "1", 0) ignores case; RemoveNth counts its rank from 1 as well
 	#   see        ReplaceFirst, ReplaceLast, RemoveNth
@@ -477,7 +477,7 @@ class stzStringReplacer from stzObject
 		end
 	# Deletes one occurrence of a substring, chosen by its rank, in place.
 	#
-	#   _n_        the rank of the occurrence
+	#   pxN        the rank of the occurrence to delete, 1 is the first; a rank past the last occurrence changes nothing
 	#   returns    nothing; the text changes. RemoveNthQ returns the replacer for chaining
 	#   note       the rank counts from 1, as in ReplaceNth and in RemoveNthCS with any case flag:
 	#              RemoveNth(2, "one") removes the second one of one two one two one; occurrences
@@ -494,7 +494,7 @@ class stzStringReplacer from stzObject
 		end
 		# Deletes one occurrence of a substring, chosen by its rank, in place.
 		#
-		#   _n_        the rank of the occurrence, counted from 1
+		#   pxN        the rank of the occurrence to delete, 1 is the first; a rank past the last occurrence changes nothing
 		#   returns    nothing; the text changes
 		#   note       it is RemoveNth under a longer name: RemoveNthOccurrence(2, "one") removes
 		#              the second one of one two one two one

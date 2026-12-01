@@ -322,7 +322,7 @@ class stzStringText from stzObject
 	end
 	# TRUE if the dominant writing system of the text is the given one.
 	#
-	#   _cScript_   the script name, such as :Latin, :Hebrew or :Hybrid
+	#   pxScript    the script name to compare with, such as :Latin, :Hebrew or :Hybrid
 	#   returns     TRUE or FALSE, as 1 or 0
 	#   see         Script, ContainsScript
 	#@ aka  TRUE if the text's dominant script is the given one.
@@ -331,7 +331,7 @@ class stzStringText from stzObject
 	end
 	# TRUE if at least one character of the text belongs to the given writing system.
 	#
-	#   _cScript_   the script name, such as :Arabic
+	#   pxScript    the script name, such as :Arabic, looked for among the scripts of the text
 	#   returns     TRUE or FALSE, as 1 or 0
 	#   see         ScriptIs, Scripts
 	#@ aka  TRUE if the text uses the given script.
@@ -504,7 +504,7 @@ class stzStringText from stzObject
 		end
 	# Returns the word at the given rank, counted from 1.
 	#
-	#   _n_        the rank of the word, counted from 1
+	#   pxN        the rank of the word, counted from 1
 	#   returns    a text; an empty text when the rank is outside the text
 	#   note       the second word of the quick brown fox is quick
 	#   see        FirstWord, LastWord, Words
@@ -807,7 +807,7 @@ class stzStringText from stzObject
 	end
 	# Deletes the word at the given rank, in place.
 	#
-	#   _n_        the rank of the word, counted from 1
+	#   pxN        the rank of the word to remove, counted from 1
 	#   returns    nothing; the text changes. RemoveNthWordQ returns the object for chaining
 	#   note       the quick brown fox with 2 gives the brown fox
 	#   see        NthWordRemoved, InsertWordAt, TruncateWords
@@ -825,7 +825,7 @@ class stzStringText from stzObject
 		end
 	# Returns the text without the word at the given rank, leaving the object unchanged.
 	#
-	#   _n_        the rank of the word, counted from 1
+	#   pxN        the rank of the word to leave out, counted from 1
 	#   returns    a text
 	#   see        RemoveNthWord, WordsTruncated
 	#@ aka  A copy with the nth word removed.
@@ -837,7 +837,7 @@ class stzStringText from stzObject
 	end
 	# Inserts a word so that it takes the given rank, in place.
 	#
-	#   _n_        the rank the new word takes, counted from 1, 0 meaning the start
+	#   pxN        the rank the new word takes, counted from 1; 0 puts it at the start
 	#   ptWord     the word to insert
 	#   returns    nothing; the text changes. InsertWordAtQ returns the object for chaining
 	#   note       Hello world with 2 and x gives Hello x world
@@ -875,7 +875,7 @@ class stzStringText from stzObject
 		end
 	# Keeps only the first words, in place.
 	#
-	#   _n_        how many words to keep
+	#   pxN        how many words to keep
 	#   returns    nothing; the text changes. TruncateWordsQ returns the object for chaining
 	#   note       the quick brown fox with 3 gives the quick brown
 	#   see        WordsTruncated, RemoveNthWord
@@ -892,7 +892,7 @@ class stzStringText from stzObject
 		end
 	# Returns the first words of the text, leaving the object unchanged.
 	#
-	#   _n_        how many words to keep
+	#   pxN        how many words to keep
 	#   returns    a text
 	#   see        TruncateWords, NthWordRemoved
 	#@ aka  A copy keeping only the first n words.
@@ -1025,7 +1025,7 @@ class stzStringText from stzObject
 	end
 	# Returns the most frequent words with their counts, the highest count first.
 	#
-	#   _n_        how many words to return
+	#   pxN        how many words to return
 	#   returns    a list of [ word, count ] pairs, at most as many as asked
 	#   note       the quick brown fox jumps over the lazy dog with 2 gives the with 2 and quick
 	#              with 1
@@ -1105,7 +1105,7 @@ class stzStringText from stzObject
 	end
 	# Returns the most frequent words, without their counts, the highest count first.
 	#
-	#   _n_        how many words to return
+	#   pxN        how many words to return
 	#   returns    a list of text, at most as many as asked
 	#   note       the quick brown fox jumps over the lazy dog with 2 gives the and quick
 	#   see        MostFrequentWords, MostFrequentWord
@@ -1341,7 +1341,7 @@ class stzStringText from stzObject
 	end
 	# Returns the sentence at the given rank, counted from 1.
 	#
-	#   _n_        the rank of the sentence, counted from 1
+	#   pxN        the rank of the sentence, counted from 1; a rank outside the text raises "Index out of range!"
 	#   returns    a text
 	#   see        FirstSentence, LastSentence, Sentences
 	#@ aka  The nth sentence of the text.
@@ -1419,7 +1419,7 @@ class stzStringText from stzObject
 	end
 	# Returns the paragraph at the given rank, counted from 1.
 	#
-	#   _n_        the rank of the paragraph, counted from 1
+	#   pxN        the rank of the paragraph, counted from 1; a rank outside the text raises "Index out of range!"
 	#   returns    a text
 	#   see        FirstParagraph, LastParagraph, Paragraphs
 	#@ aka  The nth paragraph of the string.
@@ -1479,7 +1479,7 @@ class stzStringText from stzObject
 	end
 	# Returns the line at the given rank, counted from 1.
 	#
-	#   _n_        the rank of the line, counted from 1
+	#   pxN        the rank of the line, counted from 1
 	#   returns    a text; an empty text when the rank is outside the text
 	#   see        FirstLine, LastLine, Lines
 	#@ aka  The nth line of the text.

@@ -89,7 +89,7 @@ class stzStringGetter from stzObject
 
 	# Returns the character at a position, counted from 1, as a one-character text.
 	#
-	#   _n_        the position, from 1
+	#   pxN        the position, from 1
 	#   returns    a one-character text
 	#   note       "e" is the 2nd of "hello World"
 	#   warning    position 0 answers the first character and a position past the end answers an
@@ -138,7 +138,7 @@ class stzStringGetter from stzObject
 
 	# Returns the first n characters of the text as a text.
 	#
-	#   _n_        how many characters to take, from 1 to the length
+	#   pxN        how many characters to take, from 1 to the length
 	#   returns    a text
 	#   note       the Hebrew "שלום עולם" gives "שלו" for 3
 	#   warning    n of 0, below 0 or above the length raises "Indexes out of range!", and so does
@@ -152,7 +152,7 @@ class stzStringGetter from stzObject
 		end
 	# Returns the last n characters of the text as a text.
 	#
-	#   _n_        how many characters to take, from 1 to the length
+	#   pxN        how many characters to take, from 1 to the length
 	#   returns    a text
 	#   warning    n of 0, below 0 or above the length raises "Indexes out of range!"; NLastCharsQ
 	#              answers a stzString
@@ -170,7 +170,7 @@ class stzStringGetter from stzObject
 
 	# Returns the n characters at the left end of the text: the first ones for a left-to-right text, the last ones for a right-to-left text.
 	#
-	#   _n_        how many characters to take, from 1 to the length
+	#   pxN        how many characters to take, from 1 to the length
 	#   returns    a text
 	#   note       NLeftCharsAsString is the same method
 	#   warning    Never takes the right-to-left branch today: the direction test answers TRUE for
@@ -195,7 +195,7 @@ class stzStringGetter from stzObject
 		end
 	# Returns the n characters at the right end of the text: the last ones for a left-to-right text, the first ones for a right-to-left text.
 	#
-	#   _n_        how many characters to take, from 1 to the length
+	#   pxN        how many characters to take, from 1 to the length
 	#   returns    a text
 	#   note       NRightCharsAsString is the same method
 	#   warning    Same as NLeftChars: Hebrew and Arabic are treated as left-to-right, so it gives
@@ -275,7 +275,7 @@ class stzStringGetter from stzObject
 
 	# Returns every run of n consecutive characters of the text, as a list of texts.
 	#
-	#   _n_        the size of each run, in characters
+	#   pxN        the size of each run, in characters
 	#   returns    a list of texts; [ ] for an empty text or an n above the length
 	#   note       "hello" with 2 gives he, el, ll, lo
 	#   warning    A text that contains a pipe character is cut wrongly, because the engine answer
@@ -299,7 +299,7 @@ class stzStringGetter from stzObject
 
 	# Returns every run of n consecutive words of the text, as a list of texts.
 	#
-	#   _n_        how many words in each run
+	#   pxN        how many words in each run
 	#   returns    a list of texts; [ ] when n is above the number of words
 	#   note       "the quick brown fox" with 2 gives "the quick", "quick brown", "brown fox"
 	#   see        CharNgrams

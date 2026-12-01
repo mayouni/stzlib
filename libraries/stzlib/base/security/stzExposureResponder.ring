@@ -173,16 +173,25 @@ class stzExposureResponder from stzObject
 
 	# Refuses every new listener bound beyond loopback; a loopback bind still opens.
 	#
+	#   pcAdvisoryId  the advisory the shut answers; the ledger chains by it
+	#   pcHow         one line a reader of the ledger needs: why, and until what
 	#   note       the narrowest shut: the service keeps running for this machine while no other can reach it
 	def ShutExposedListeners(pcAdvisoryId, pcClass, pcHow)
 		return This._Shut("exposed", pcClass, pcAdvisoryId, pcHow)
 
 	# Refuses every outbound HTTP request to a host (or "*" for all) through stzHttpClient.
+	#
+	#   pcAdvisoryId  the advisory the shut answers; the ledger chains by it
+	#   pcHost        the host to refuse, or * for every host
+	#   pcHow         one line a reader of the ledger needs: why, and until what
 	def ShutFetch(pcAdvisoryId, pcHost, pcHow)
 		return This._Shut("fetch", pcHost, pcAdvisoryId, pcHow)
 
 	# Refuses every call to a model (file or architecture, or "*") at the model doors, before it runs.
 	#
+	#   pcAdvisoryId  the advisory the shut answers; the ledger chains by it
+	#   pcModel       the model file or architecture to refuse, or * for every model
+	#   pcHow         one line a reader of the ledger needs: why, and until what
 	#   note       the row is also written into the engine's shut list, so a direct StzEngineNeural* call on
 	#              that model file is refused before the file is read; an architecture name binds the Ring doors only
 	def ShutModel(pcAdvisoryId, pcModel, pcHow)
@@ -190,8 +199,10 @@ class stzExposureResponder from stzObject
 
 	# Revokes a secret in a store -- the capability that reaches the exposed component.
 	#
+	#   pcAdvisoryId  the advisory the shut answers; the ledger chains by it
 	#   poStore    the stzSecretStore holding it
 	#   pcName     the secret's name in the store
+	#   pcHow         one line a reader of the ledger needs: why, and until what
 	#   note       Revoke wipes a value the store generated; the revocation is the store's, the record is ours
 	def RevokeSecret(pcAdvisoryId, poStore, pcName, pcHow)
 		poStore.Revoke(pcName)
@@ -200,7 +211,9 @@ class stzExposureResponder from stzObject
 
 	# Denies an engine domain from the next start: a line in the deny list that every loader reads.
 	#
+	#   pcAdvisoryId  the advisory the shut answers; the ledger chains by it
 	#   pcDomain   the domain as its loader names it: crypto, http, compress ...
+	#   pcHow         one line a reader of the ledger needs: why, and until what
 	#   returns    the responder, so calls chain
 	#   warning    a loaded library cannot be unloaded, so THIS process keeps it: what is written now is
 	#              capability.revoked, and exposure.closed is written by the next process that refuses the
@@ -220,6 +233,7 @@ class stzExposureResponder from stzObject
 
 	# Removes an advisory's lines from the deny list; the domain loads again at the next start.
 	#
+	#   pcAdvisoryId  the advisory whose lines are removed from the deny list
 	#   returns    the number of lines removed
 	def ReopenDomains(pcAdvisoryId)
 		_p_ = StzDomainDenyFile()
@@ -243,6 +257,7 @@ class stzExposureResponder from stzObject
 
 	# Opens every door an advisory shut, and records it: after guard.green, or when the advisory was wrong.
 	#
+	#   pcAdvisoryId  the advisory whose shut doors are opened
 	#   returns    the number of doors opened
 	def Reopen(pcAdvisoryId)
 		_aKeep_ = []
@@ -282,6 +297,8 @@ class stzExposureResponder from stzObject
 		return @aReach
 
 	# Returns the doors an advisory on a component shuts, as rows [ kind, name ]; [] when none is known.
+	#
+	#   pcComponent  the component as the exposure spells it: curl, stz_http, a model file; the case is ignored
 	def DoorsFor(pcComponent)
 		_c_ = StzLower("" + pcComponent)
 		_a_ = []

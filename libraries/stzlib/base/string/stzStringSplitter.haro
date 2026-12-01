@@ -294,7 +294,7 @@ class stzStringSplitter from stzObject
 
 	# Cuts the text around several characters, dropping each of them.
 	#
-	#   _anPos_    the list of 1-based positions, in any order
+	#   pxPos      a list of whole numbers, the positions of the characters, 1 is the first, in any order
 	#   returns    a list of texts
 	#   note       a,b,,c at 2 and 4 gives a, b and ,c
 	#   warning    an empty list raises Incorrect param type
@@ -400,7 +400,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text in front of each of several characters.
 	#
-	#   _anPos_    the list of 1-based positions, in any order
+	#   pxPos      a list of whole numbers, the positions of the characters, 1 is the first, in any order
 	#   returns    a list of texts that joins back to the original
 	#   note       a,b,,c before 2 and 4 gives a, ,b and ,,c
 	#   see        SplitBeforePosition, SplitAfterPositions
@@ -507,7 +507,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text behind each of several characters.
 	#
-	#   _anPos_    the list of 1-based positions, in any order
+	#   pxPos      a list of whole numbers, the positions of the characters, 1 is the first, in any order
 	#   returns    a list of texts that joins back to the original
 	#   note       a,b,,c after 2 and 4 gives a,, b, and ,c
 	#   see        SplitAfterPosition, SplitBeforePositions

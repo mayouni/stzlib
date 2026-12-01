@@ -122,7 +122,7 @@ class stzStringWords from stzObject
 
 	# Returns the word at a position in the list of words, counted from 1.
 	#
-	#   _n_        the word number, from 1
+	#   pxN        the rank of the word, 1 is the first
 	#   returns    a text
 	#   note       Word is the same method
 	#   warning    position 0 or past the last word answers an empty text and raises nothing
@@ -160,7 +160,7 @@ class stzStringWords from stzObject
 
 	# Returns the first n words as a list.
 	#
-	#   _n_        how many words to take
+	#   pxN        how many words to take from the start, a whole number
 	#   returns    a list of texts; all the words when n is larger
 	#   note       n of 0 gives [ ]
 	#   see        NLastWords, Words
@@ -179,7 +179,7 @@ class stzStringWords from stzObject
 	end
 	# Returns the last n words as a list, in text order.
 	#
-	#   _n_        how many words to take
+	#   pxN        how many words to take from the end, a whole number
 	#   returns    a list of texts; all the words when n is larger
 	#   note       n of 0 gives [ ]
 	#   see        NFirstWords
@@ -203,7 +203,7 @@ class stzStringWords from stzObject
 
 	# Returns the word that contains a character position, or an empty text if that position is a space.
 	#
-	#   _n_        the character position, from 1
+	#   pxN        the position of a character in the text, 1 is the first; a position outside the text raises an error
 	#   returns    a text
 	#   note       words here are cut at white space only, so it answers "fox," with its comma where
 	#              Words gives fox; a position outside the text raises "Position out of range!"

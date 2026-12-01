@@ -264,7 +264,7 @@ class stzGraphex from stzGraph
 
 	# Parses one token such as @Node(a)+ into a hash list of its type, label, quantifier, set values and flags; [ ] if unreadable.
 	#
-	#   _cTokenStr_   One token, as text: @Node, @Edge, @Cycle or @Path, with an optional (label),
+	#   pxTokenStr    one token, as text: @Node, @Edge, @Cycle or @Path, with an optional (label),
 	#                 {set}, quantifier and @! or @cs: prefix
 	#   returns       a hash list, or [ ]
 	#   warning       the quantifier gives min and max (+ is 1 to 999999, * is 0 to 999999, ? is 0
@@ -722,9 +722,9 @@ class stzGraphex from stzGraph
 	end
 	# Walks the pattern graph depth-first from a node and appends each complete label path to the list given as third argument.
 	#
-	#   _cNodeId_      The id of the pattern node to start from, such as :p1
+	#   pxNodeId       the id of the pattern node to start from, such as :p1
 	#   pxCurrentPath  The labels already on the path, as a list
-	#   _aBranches_    The list that receives each finished path
+	#   pxBranches     the list that receives each finished path
 	#   pxVisited      Ids already visited, kept for the call and not read
 	#   returns        nothing; the branches list is filled
 	#   note           give [ ] for aCurrentPath and acVisited
@@ -814,8 +814,8 @@ class stzGraphex from stzGraph
 	end
 	# Tells whether any pattern branch has its labels in order inside any target branch, with none of its negated labels there.
 	#
-	#   _aPatternBranches_   Pattern label paths, such as node(a) and edge(x) entries
-	#   _aTargetBranches_    Target label paths, as ListifyGraph gives them
+	#   pxPatternBranches    pattern label paths, such as node(a) and edge(x) entries
+	#   pxTargetBranches     target label paths, as ListifyGraph gives them
 	#   returns              TRUE or FALSE (1 or 0)
 	#   warning              the case flags are read from the pattern graph held by the object, so
 	#                        branches that did not come from it are all matched without regard to
@@ -1195,7 +1195,7 @@ class stzGraphex from stzGraph
 
 	# Turns branch labels such as node(a) into their bare labels, with the text any for a label that has no parentheses or is not text.
 	#
-	#   _aBranch_   A list of labels such as node(a) and edge(x)
+	#   pxBranch    a list of labels such as node(a) and edge(x)
 	#   returns     a list of texts
 	#   warning     the unmatched parenthesis case "bar(" also gives any
 	#   see         ListifyPatternGraph

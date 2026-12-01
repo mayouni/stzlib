@@ -78,3 +78,64 @@ pItem2	The second item.
 pOther	The other value, to compare with or combine with.
 pcAction	The expression to apply, as text, where @item stands for the current item.
 pVal	A value.
+# The names the Haro port gave to parameters that had an entry above under the old Ring name:
+# each takes the role of its old name (written 2026-12-01 from the stem, type letters removed).
+ptSub	The substring to look for or work with, as text.
+ptSubStr	The text fragment to work with.
+pxPattern	A pattern, as text.
+ptChar	A single character.
+pxStr	The text to work on.
+pxSections	A list of sections, each [ start, end ].
+pvtBounds	The pair of bounds, [ open, close ].
+pxSub	The substring to look for or work with, as text.
+ptOpen	The opening bound, as text.
+ptClose	The closing bound, as text.
+ptCondition	A condition, as text, in the library's condition syntax.
+pxWidth	The width, in characters.
+pxSubStr	The text fragment to work with.
+ptStr	The text to work on.
+ptPattern	A pattern, as text.
+ptNewSubStr	The new substring, as text.
+ptOther	The other text, to compare with or combine with.
+pvtSubStr	The text fragment to work with.
+ptWord	A word, as text.
+pxFillChar	The character used to fill the empty places.
+pxOther	The other text, to compare with or combine with.
+pxType	A type name, as text.
+ptChars	A text made of the characters to work with.
+pxBounds	The pair of bounds, [ open, close ].
+pxReplacements	The list of replacements, used one by one.
+ptLocale	A locale name or code, as text.
+pxCaseSensitive	1 (TRUE) to compare with case, 0 (FALSE) to ignore case.
+pnWidth	The width, in characters.
+pxValue	The value to use.
+ptSep	The separator, as text.
+ptNew	The new text that takes the place.
+ptLang	A language name or code, as text.
+pxNew	The new text that takes the place.
+pxChar	A single character.
+ptBound1	The opening bound.
+ptBound2	The closing bound.
+pxCondition	A condition, as text, in the library's condition syntax.
+pxNewChar	The new character, as text.
+ptOld	The old text, to be replaced.
+ptSuffix	The suffix, as text.
+ptReplacement	The replacement text.
+bCaseSensitive	1 (TRUE) to compare with case, 0 (FALSE) to ignore case.
+pxValues	A list of values.
+pxChars	A text made of the characters to work with.
+pxNewSubStr	The new substring, as text.
+nNumber	A number.
+tName	A name, as text.
+xSections	A list of sections, each [ start, end ].
+pxBound1	The opening bound.
+pxBound2	The closing bound.
+pxOpen	The opening bound, as text.
+pxClose	The closing bound, as text.
+pxOld	The old text, to be replaced.
+ptNewChar	The new character, as text.
+ptYielder	The expression applied to each item, as text, where @item stands for the current item.
+pxName	A name, as text.
+pxSep	The separator, as text.
+ptType	A type name, as text.
+pxItems	A list of items.

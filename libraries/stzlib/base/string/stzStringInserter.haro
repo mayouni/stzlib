@@ -85,7 +85,7 @@ class stzStringInserter from stzObject
 
 	# Inserts a fragment in front of the character at a position, in place.
 	#
-	#   _n_        the 1-based position of the character the fragment goes in front of
+	#   pxN        the 1-based position of the character the fragment goes in front of
 	#   ptSubStr   the fragment to insert
 	#   returns    nothing; the text changes. InsertBeforeQ returns the inserter for chaining
 	#   note       banana with 4 and - gives ban-ana; positions count characters, so Hebrew, Arabic
@@ -115,7 +115,7 @@ class stzStringInserter from stzObject
 		end
 		# Inserts a fragment in front of the character at a position, in place.
 		#
-		#   _n_        the 1-based position of the character the fragment goes in front of
+		#   pxN        the 1-based position of the character the fragment goes in front of
 		#   ptSubStr   the fragment to insert
 		#   returns    nothing; the text changes
 		#   note       the same call as InsertBefore
@@ -127,7 +127,7 @@ class stzStringInserter from stzObject
 		end
 	# Inserts a fragment right after the character at a position, in place.
 	#
-	#   _n_        the 1-based position of the character the fragment goes after
+	#   pxN        the 1-based position of the character the fragment goes after
 	#   ptSubStr   the fragment to insert
 	#   returns    nothing; the text changes. InsertAfterQ returns the inserter for chaining
 	#   note       banana with 3 and - gives ban-ana; with 0 it gives -banana
@@ -142,7 +142,7 @@ class stzStringInserter from stzObject
 		end
 		# Inserts a fragment right after the character at a position, in place.
 		#
-		#   _n_        the 1-based position of the character the fragment goes after
+		#   pxN        the 1-based position of the character the fragment goes after
 		#   ptSubStr   the fragment to insert
 		#   returns    nothing; the text changes
 		#   note       the same call as InsertAfter
@@ -224,7 +224,7 @@ class stzStringInserter from stzObject
 	end
 	# Inserts a new fragment right after the nth occurrence of a fragment, in place.
 	#
-	#   _n_           the rank of the occurrence, 1 for the first
+	#   pxN           the rank of the occurrence, 1 for the first
 	#   ptSubStr      the fragment to look for
 	#   ptNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertAfterNthQ returns the inserter for chaining
@@ -245,7 +245,7 @@ class stzStringInserter from stzObject
 		end
 	# Returns the text with a new fragment inserted right after the nth occurrence of a fragment, leaving the inserter unchanged.
 	#
-	#   _n_           the rank of the occurrence, 1 for the first
+	#   pxN           the rank of the occurrence, 1 for the first
 	#   ptSubStr      the fragment to look for
 	#   ptNewSubStr   the fragment to insert
 	#   returns       a text
@@ -368,7 +368,7 @@ class stzStringInserter from stzObject
 	end
 	# Inserts a new fragment in front of the nth occurrence of a fragment, in place.
 	#
-	#   _n_           the rank of the occurrence, 1 for the first
+	#   pxN           the rank of the occurrence, 1 for the first
 	#   ptSubStr      the fragment to look for
 	#   ptNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertBeforeNthQ returns the inserter for chaining
@@ -384,7 +384,7 @@ class stzStringInserter from stzObject
 		end
 	# Returns the text with a new fragment inserted in front of the nth occurrence of a fragment, leaving the inserter unchanged.
 	#
-	#   _n_           the rank of the occurrence, 1 for the first
+	#   pxN           the rank of the occurrence, 1 for the first
 	#   ptSubStr      the fragment to look for
 	#   ptNewSubStr   the fragment to insert
 	#   returns       a text
@@ -487,8 +487,8 @@ class stzStringInserter from stzObject
 	# Inserts a fragment right after the smaller of two positions, in place.
 	#
 	#   pxSubStr   the fragment to insert
-	#   _n1_       the first position
-	#   _n2_       the second position, which only orders the pair
+	#   pxN1       the first position
+	#   pxN2       the second position, which only orders the pair
 	#   returns    nothing; the text changes
 	#   note       meant for two neighbouring positions
 	#   warning    the second position is never used to place the fragment: banana with 2 and 5
@@ -518,8 +518,8 @@ class stzStringInserter from stzObject
 		# Inserts a fragment right after the smaller of two positions, in place.
 		#
 		#   pxSubStr   the fragment to insert
-		#   _n1_       the first position
-		#   _n2_       the second position, which only orders the pair
+		#   pxN1       the first position
+		#   pxN2       the second position, which only orders the pair
 		#   returns    nothing; the text changes
 		#   note       the same call as InsertSubStringBetweenPositions
 		#   warning    the second position is never used to place the fragment: banana with 1 and 6
@@ -531,8 +531,8 @@ class stzStringInserter from stzObject
 		# Inserts a fragment right after the smaller of two positions, in place.
 		#
 		#   pxSubStr   the fragment to insert
-		#   _n1_       the first position
-		#   _n2_       the second position, which only orders the pair
+		#   pxN1       the first position
+		#   pxN2       the second position, which only orders the pair
 		#   returns    nothing; the text changes
 		#   note       the same call as InsertSubStringBetweenPositions
 		#   warning    the second position is never used to place the fragment

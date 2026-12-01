@@ -67,6 +67,10 @@ class stzVerifiedRefinement from stzObject
 
 	# Wraps a refinable code (or its source) with the tours that verify it and the path the post-change code is written
 	# to before each walk.
+	#
+	#   xRefinable     a stzRefinableCode, or the source text of one, that holds the refinement points
+	#   xTours         the tour file name, or a list of tour file names, walked to verify each change
+	#   tSubjectPath   the path the post-change code is written to before each walk
 	def init(xRefinable, xTours, tSubjectPath)
 		if IsString(xRefinable)
 			@oCode = new stzRefinableCode(xRefinable)
@@ -321,11 +325,14 @@ class stzVerifiedRefinement from stzObject
 		return this
 	end
 
-	# Walks a point's knob space: for a bounded parameter its two bounds and a value beyond each, for an ALGO point each
-	# option. Every admitted proposal is undone after, so the excursion leaves the code as it found it.
-	#   returns [ :point, :kind, :rows, :beyond_refused, :differs ] -- a row [ :value, :at, :admitted, :why, :walked,
-	#   :kept, :diverged, :unjudged ]; beyond_refused is 1 when the gate refused every value beyond a bound at its
-	#   constraint stage; differs names the options whose tours answered otherwise than the first option's
+	# Walks a point's knob space: its two bounds and a value beyond each, or each option of an ALGO point.
+	#
+	# Every admitted proposal is undone after, so the excursion leaves the code as it found it.
+	#
+	#   tPoint     the name of the refinement point whose bounds or options are walked
+	#   returns    [ :point, :kind, :rows, :beyond_refused, :differs ]; a row is [ :value, :at, :admitted, :why, :walked,
+	#              :kept, :diverged, :unjudged ]; beyond_refused is 1 when the gate refused every value beyond a bound at
+	#              its constraint stage; differs names the options whose tours answered otherwise than the first option's
 	def Excursion(tPoint)
 		vTag = this._TagOf(tPoint)
 		vTry = []

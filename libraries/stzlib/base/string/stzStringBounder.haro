@@ -172,10 +172,8 @@ class stzStringBounder from stzObject
 		end
 	# Returns the characters from one position to another, both included; the two positions may come in either order.
 	#
-	#   _n1_       the first position, counted in characters from 1, or a named :From = n, or a text
-	#              to find (its first occurrence)
-	#   _n2_       the last position, or a named :To = n, or a text to find (the end of its last
-	#              occurrence)
+	#   pxN1       the first position, counted in characters from 1, or a named :From = n, or a text to find (its first occurrence)
+	#   pxN2       the last position, or a named :To = n, or a text to find (the end of its last occurrence)
 	#   returns    a text; an error is raised when a position is below 1 or beyond the last
 	#              character
 	#   note       Section(9, 5) answers what Section(5, 9) does; :First and :Last stand for the
@@ -206,8 +204,8 @@ class stzStringBounder from stzObject
 
 	# Returns what lies outside a section: the text before it and the text after it, leaving out an empty side.
 	#
-	#   _n1_       the first position of the section
-	#   _n2_       the last position of the section
+	#   pxN1       the first position of the section, a number
+	#   pxN2       the last position of the section, a number
 	#   returns    a list of one or two texts
 	#   note       AntiSection(1, 4) answers only the text after position 4, because nothing lies
 	#              before it
@@ -268,8 +266,7 @@ class stzStringBounder from stzObject
 		end
 	# Returns a run of characters from a position, backwards when the count is negative; a negative position counts from the end.
 	#
-	#   _nStartPos_   the position to start from, counted from 1, a negative one counted from the
-	#                 end, or a text to find
+	#   pxStartPos    the position to start from, counted from 1, a negative one counted from the end, or a text to find
 	#   pxRange       how many characters to take, a negative number takes them backwards ending at
 	#                 the position
 	#   returns       a text; empty when the number is 0
@@ -691,10 +688,10 @@ class stzStringBounder from stzObject
 
 	# Returns the positions of the characters just before and just after a section, as two [ start, end ] pairs.
 	#
-	#   _n1_             the first position of the section
-	#   _n2_             the last position of the section
-	#   _nCharsBefore_   how many characters to take before the section
-	#   _nCharsAfter_    how many characters to take after it
+	#   pxN1             the first position of the section, a number
+	#   pxN2             the last position of the section, a number
+	#   pxCharsBefore    how many characters to take before the section, a number
+	#   pxCharsAfter     how many characters to take after the section, a number
 	#   returns          a list of two pairs of numbers; a side with nothing to take is [ 0, 0 ]
 	#   note             the counts are cut to what the text has, so asking for 5 before position 2
 	#                    gives [ 1, 1 ]
@@ -735,10 +732,10 @@ class stzStringBounder from stzObject
 	end
 	# Returns the bound positions as FindSectionBoundsZZ does, moved one character inward so the section's edge characters are included.
 	#
-	#   _n1_             the first position of the section
-	#   _n2_             the last position of the section
-	#   _nCharsBefore_   how many characters to take before the section
-	#   _nCharsAfter_    how many characters to take after it
+	#   pxN1             the first position of the section, a number
+	#   pxN2             the last position of the section, a number
+	#   pxCharsBefore    how many characters to take before the section, a number
+	#   pxCharsAfter     how many characters to take after the section, a number
 	#   returns          a list of two pairs of numbers
 	#   note             the non-IB form is the one to trust at the edges of the text
 	#   warning          a side with no characters, which FindSectionBoundsZZ marks [ 0, 0 ],
@@ -756,10 +753,10 @@ class stzStringBounder from stzObject
 	end
 	# Returns the characters just before and just after a section, as a list of texts.
 	#
-	#   _n1_             the first position of the section
-	#   _n2_             the last position of the section
-	#   _nCharsBefore_   how many characters to take before the section
-	#   _nCharsAfter_    how many characters to take after it
+	#   pxN1             the first position of the section, a number
+	#   pxN2             the last position of the section, a number
+	#   pxCharsBefore    how many characters to take before the section, a number
+	#   pxCharsAfter     how many characters to take after the section, a number
 	#   returns          a list of texts; an empty side is left out
 	#   note             SectionBounds(3, 5, 2, 2) on abcdefgh answers ab and fg; the counts are cut
 	#                    to what the text has
@@ -931,8 +928,8 @@ class stzStringBounder from stzObject
 	# TRUE if a substring occurs within the characters from one position to another.
 	#
 	#   ptSubStr   the substring to look for
-	#   _n1_       the first position
-	#   _n2_       the last position
+	#   pxN1       the first position of the range
+	#   pxN2       the last position of the range
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       in x <abc> y, abc is between positions 4 and 9 but not between 1 and 3
 	#   see        SubStringIsBetween, Section

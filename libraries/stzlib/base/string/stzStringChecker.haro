@@ -262,7 +262,7 @@ class stzStringChecker from stzObject
 	end
 	# TRUE if the text is made only of the given character, repeated any number of times.
 	#
-	#   _c_        the character
+	#   pxC        the one character the text must be made of
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        IsMadeOf, ContainsOnlyChars
 	def IsMadeOfChar(pxC)
@@ -870,7 +870,7 @@ class stzStringChecker from stzObject
 	end
 	# TRUE if the character at the given position is a control character, such as a tab.
 	#
-	#   _n_        the position of the character, counted from 1
+	#   pxN        the position of the character to test, a whole number, 1 is the first
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        CharIsMarkAt, CharIsSpaceAt, OnlyControls
 	def CharIsControlAt(pxN)
@@ -879,7 +879,7 @@ class stzStringChecker from stzObject
 	end
 	# TRUE if the character at the given position is a combining mark.
 	#
-	#   _n_        the position of the character, counted from 1
+	#   pxN        the position of the character to test, a whole number, 1 is the first
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        HasMark, CharIsControlAt, OnlyMarks
 	def CharIsMarkAt(pxN)
@@ -888,7 +888,7 @@ class stzStringChecker from stzObject
 	end
 	# TRUE if the character at the given position is a blank, a tab included.
 	#
-	#   _n_        the position of the character, counted from 1
+	#   pxN        the position of the character to test, a whole number, 1 is the first
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        CharIsControlAt, CharIsMarkAt
 	def CharIsSpaceAt(pxN)

@@ -186,7 +186,7 @@ class stzStringExtractor from stzObject
 
 	# Removes the single character at a position and returns it.
 	#
-	#   _n_        the position, from 1
+	#   pxN        the position of the character to remove, 1 is the first; a position outside the text raises an error
 	#   returns    a one-character text
 	#   note       a position outside the text raises "Indexes out of range!"; ExtractCharAt is the
 	#              same method
@@ -232,7 +232,7 @@ class stzStringExtractor from stzObject
 	end
 	# Removes the nth occurrence of a substring, case-sensitively, and returns that substring.
 	#
-	#   _n_        which occurrence, from 1
+	#   pxN        the rank of the occurrence to remove, 1 is the first; a rank past the last occurrence raises an error
 	#   ptSubStr   the substring to cut out
 	#   returns    the substring; an empty text when it is absent
 	#   note       ExtractNthOccurrenceCS(n, pcSubStr, 0) ignores case; "a-b-c-b-d", 2nd "b" leaves

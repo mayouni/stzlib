@@ -225,7 +225,7 @@ class stzStringTrimmer from stzObject
 	end
 	# Removes every repeat of one character from both ends of the text, in place, comparing case-sensitively.
 	#
-	#   _c_        the one character to strip
+	#   pxC        the one character to strip
 	#   returns    nothing; use TrimCharQ to chain
 	#   note       "--a-b--" gives "a-b"; a text of only that character becomes empty; a padding of
 	#              more than one character, such as "ab", removes nothing; TrimCharCS(c, 0) ignores
@@ -240,7 +240,7 @@ class stzStringTrimmer from stzObject
 		end
 	# Returns the text without that character repeated at both ends, leaving the trimmer unchanged.
 	#
-	#   _c_        the one character to strip
+	#   pxC        the one character to strip
 	#   returns    a text
 	#   note       "xXaXx" with "x" gives "XaX"; CharTrimmedCS("x", 0) gives "a"
 	#   see        TrimChar
@@ -277,7 +277,7 @@ class stzStringTrimmer from stzObject
 		end
 	# Removes every repeat of one character from the start of the text, in place, comparing case-sensitively.
 	#
-	#   _c_        the one character to strip
+	#   pxC        the one character to strip
 	#   returns    nothing; use TrimCharFromStartCSQ to chain
 	#   note       "--a--" becomes "a--"
 	#   see        TrimCharFromEnd, TrimChar
@@ -286,7 +286,7 @@ class stzStringTrimmer from stzObject
 	end
 		# Removes every repeat of one character from the start of the text, in place, exactly as TrimCharFromStart does.
 		#
-		#   _c_        the one character to strip
+		#   pxC        the one character to strip
 		#   returns    nothing
 		#   see        TrimCharFromStart
 		def RemoveThisCharFromStart(pxC)
@@ -320,7 +320,7 @@ class stzStringTrimmer from stzObject
 		end
 	# Removes every repeat of one character from the end of the text, in place, comparing case-sensitively.
 	#
-	#   _c_        the one character to strip
+	#   pxC        the one character to strip
 	#   returns    nothing; use TrimCharFromEndCSQ to chain
 	#   note       "--a--" becomes "--a"
 	#   see        TrimCharFromStart, TrimChar
@@ -329,7 +329,7 @@ class stzStringTrimmer from stzObject
 	end
 		# Removes every repeat of one character from the end of the text, in place, exactly as TrimCharFromEnd does.
 		#
-		#   _c_        the one character to strip
+		#   pxC        the one character to strip
 		#   returns    nothing
 		#   see        TrimCharFromEnd
 		def RemoveThisCharFromEnd(pxC)
@@ -348,7 +348,7 @@ class stzStringTrimmer from stzObject
 	end
 	# Removes a character repeated at the left end of the text, in place: the start for left-to-right text, the end for right-to-left.
 	#
-	#   _c_        the one character to strip
+	#   pxC        the one character to strip
 	#   returns    nothing
 	#   warning    It always takes the start today: the direction test answers TRUE for Hebrew and
 	#              Arabic, so for "ببمرحباب" TrimCharFromLeft("ب") strips the leading ones, the same
@@ -366,7 +366,7 @@ class stzStringTrimmer from stzObject
 	end
 	# Removes a character repeated at the right end of the text, in place: the end for left-to-right text, the start for right-to-left.
 	#
-	#   _c_        the one character to strip
+	#   pxC        the one character to strip
 	#   returns    nothing
 	#   warning    It always takes the end today, for the same reason as TrimCharFromLeft: right-to-
 	#              left text is treated as left-to-right

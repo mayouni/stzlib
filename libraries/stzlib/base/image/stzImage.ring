@@ -315,6 +315,8 @@ class stzImage from stzObject
 
 	# Returns the channel values of one pixel, 1-based coordinates.
 	#
+	#   pnX        the column of the pixel, 1 is the leftmost
+	#   pnY        the row of the pixel, 1 is the top row
 	#   returns    a list of 1, 3 or 4 numbers in 0..255
 	#   warning    a pixel outside the image raises an error
 	def Pixel(pnX, pnY)
@@ -357,12 +359,15 @@ class stzImage from stzObject
 
 	# Writes the image as JPEG at a quality of 1 to 100; alpha is dropped.
 	#
+	#   pnQuality  the JPEG quality, a whole number from 1 (smallest file) to 100 (best picture)
 	#   returns    the image itself, so calls chain
 	def SaveAsJpeg(pcPath, pnQuality)
 		_StzImageMust(StzEngineImageSaveJpeg(@nId, pcPath, pnQuality))
 		return This
 
 	# Returns the bytes of the image encoded as JPEG at a quality of 1 to 100.
+	#
+	#   pnQuality  the JPEG quality, a whole number from 1 (smallest file) to 100 (best picture)
 	def ToJPEG(pnQuality)
 		return StzEngineImageToJpeg(@nId, pnQuality)
 
@@ -372,6 +377,7 @@ class stzImage from stzObject
 
 	# Returns the image as a data URI an HTML page shows inline: "data:image/jpeg;base64,...".
 	#
+	#   pnQuality  the JPEG quality, a whole number from 1 (smallest file) to 100 (best picture)
 	#   note       encoded in the engine, so the bytes never cross Ring as text; ToPngDataURI is lossless
 	def ToJpegDataURI(pnQuality)
 		return StzEngineImageToDataUri(@nId, pnQuality)
@@ -443,6 +449,9 @@ class stzImage from stzObject
 
 	# Returns the rectangle whose top-left pixel is (pnX, pnY), 1-based.
 	#
+	#   pnX        the column of the rectangle's left edge, 1 is the leftmost pixel
+	#   pnY        the row of the rectangle's top edge, 1 is the top row
+	#   pnHeight   the rectangle's height in pixels, counted down from pnY
 	#   warning    a rectangle that leaves the image raises an error
 	def Cropped(pnX, pnY, pnWidth, pnHeight)
 		return This._New(StzEngineImageCrop(@nId, pnX, pnY, pnWidth, pnHeight))
@@ -461,6 +470,9 @@ class stzImage from stzObject
 			return This
 
 	# Returns a mirrored copy: :horizontal swaps left and right, :vertical top and bottom.
+	#
+	#   pcWay      :horizontal (also :horizontally or :x) swaps left and right,
+	#              :vertical (also :vertically or :y) swaps top and bottom
 	def Flipped(pcWay)
 		return This._New(StzEngineImageFlip(@nId, This._Horizontal(pcWay)))
 
@@ -535,6 +547,8 @@ class stzImage from stzObject
 			return This
 
 	# Returns a copy resampled bilinearly to the size.
+	#
+	#   pnHeight   the new height in pixels
 	def Resized(pnWidth, pnHeight)
 		return This._New(StzEngineImageResize(@nId, pnWidth, pnHeight, 1))
 
@@ -571,6 +585,7 @@ class stzImage from stzObject
 
 	# Returns a Gaussian-blurred copy (OpenCV's 8-bit kernel, borders reflected).
 	#
+	#   pnSigma    the Gaussian's standard deviation in pixels, above 0 and at most 100
 	#   warning    a sigma outside 0 < sigma <= 100 raises an error
 	def Blurred(pnSigma)
 		return This._New(StzEngineImageBlur(@nId, pnSigma))
@@ -614,6 +629,8 @@ class stzImage from stzObject
 		return This.HistogramOf(0)
 
 	# Returns the 1 x 256 grid of counts for one channel; channel 0 is the gray.
+	#
+	#   pnChannel  the channel to count: 0 for the gray levels, otherwise the 1-based number of a channel of the image
 	def HistogramOf(pnChannel)
 		return new stzImageGrid(_StzImageMust(StzEngineImageHistogram(@nId, pnChannel)),
 			"", "level")
@@ -623,6 +640,8 @@ class stzImage from stzObject
 		return This.ToGridOf(0)
 
 	# Returns one channel as a grid of Height() rows and Width() columns; channel 0 is the gray.
+	#
+	#   pnChannel  the channel to read: 0 for the gray levels, otherwise the 1-based number of a channel of the image
 	def ToGridOf(pnChannel)
 		return new stzImageGrid(_StzImageMust(StzEngineImageToGrid(@nId, pnChannel)),
 			"y", "x")
@@ -695,18 +714,26 @@ class stzImage from stzObject
 		return StzEngineImageMorph(@nId, _nOp_ - 1, _nSh_ - 1, pnSize)
 
 	# Returns a copy eroded with a square kernel of the size: dark areas grow.
+	#
+	#   pnSize     the kernel's side in pixels, an odd number from 1 to 255; the kernel is a square
 	def Eroded(pnSize)
 		return This.Morphed(:erode, pnSize, :rect)
 
 	# Returns a copy dilated with a square kernel of the size: bright areas grow.
+	#
+	#   pnSize     the kernel's side in pixels, an odd number from 1 to 255; the kernel is a square
 	def Dilated(pnSize)
 		return This.Morphed(:dilate, pnSize, :rect)
 
 	# Returns a copy opened (erode then dilate): bright specks smaller than the kernel vanish.
+	#
+	#   pnSize     the kernel's side in pixels, an odd number from 1 to 255; the kernel is a square
 	def Opened(pnSize)
 		return This.Morphed(:open, pnSize, :rect)
 
 	# Returns a copy closed (dilate then erode): dark gaps smaller than the kernel fill.
+	#
+	#   pnSize     the kernel's side in pixels, an odd number from 1 to 255; the kernel is a square
 	def Closed(pnSize)
 		return This.Morphed(:close, pnSize, :rect)
 
@@ -724,6 +751,8 @@ class stzImage from stzObject
 			return This
 
 	# Returns a copy where each pixel is the median of its window: removes salt-and-pepper noise, keeps edges.
+	#
+	#   pnSize     the window's side in pixels, an odd number
 	def MedianFiltered(pnSize)
 		return This._New(StzEngineImageMedian(@nId, pnSize))
 
@@ -753,6 +782,9 @@ class stzImage from stzObject
 		return new stzImageGrid(_StzImageMust(StzEngineImageSobel(@nId, 0, 1, 0)), "y", "x")
 
 	# Returns a derivative grid: pcAxis :x or :y, pcKernel :sobel or :scharr.
+	#
+	#   pcAxis     :x for the horizontal derivative, :y for the vertical one; any other value reads as :y
+	#   pcKernel   :sobel or :scharr; any other value reads as :sobel
 	def DerivativeXT(pcAxis, pcKernel)
 		_nX_ = 0
 		_nY_ = 1
@@ -774,6 +806,9 @@ class stzImage from stzObject
 		return This._New(StzEngineImageCanny(@nId, pnLow, pnHigh, 0))
 
 	# Edges with the exact gradient length (sqrt) instead of OpenCV's default |dx| + |dy|.
+	#
+	#   pnLow      below it a gradient is never an edge
+	#   pnHigh     above it a gradient always is; between, only when joined to a strong one
 	def EdgesL2(pnLow, pnHigh)
 		return This._New(StzEngineImageCanny(@nId, pnLow, pnHigh, 1))
 
@@ -785,6 +820,8 @@ class stzImage from stzObject
 		return This._New(StzEngineImageAdaptiveMean(@nId, pnBlock, pnC))
 
 	# Returns a copy thresholded by Sauvola's rule, the document binarizer: k 0.2, R 128.
+	#
+	#   pnWindow   the side in pixels of the square window over which each pixel's local mean and spread are measured
 	def SauvolaThresholded(pnWindow)
 		return This._New(StzEngineImageSauvola(@nId, pnWindow, 0.2, 128))
 
@@ -834,11 +871,15 @@ class stzImage from stzObject
 		return new stzImageGrid(_StzImageMust(StzEngineImageIntegral(@nId)), "y", "x")
 
 	# Returns the normalised correlation of a template at every position, a grid in -1..1.
+	#
+	#   oTemplate  a stzImage, the template to look for; it must not be larger than the image
 	def MatchTemplate(oTemplate)
 		return new stzImageGrid(_StzImageMust(StzEngineImageMatchTemplate(@nId, oTemplate.Handle())),
 			"top", "left")
 
 	# Returns where a template matches best: [ left, top, score ], 1-based.
+	#
+	#   oTemplate  a stzImage, the template to look for; it must not be larger than the image
 	def FindTemplate(oTemplate)
 		_oG_ = This.MatchTemplate(oTemplate)
 		_a_ = _oG_.Peak()
@@ -892,6 +933,7 @@ class stzImage from stzObject
 
 	# Returns how the image differs from another of the same size and channels.
 	#
+	#   oOther     a stzImage with the same size and channels as this one
 	#   returns    [ :pixels, :max, :mean, :mse ] -- pixels that differ, the largest and the mean
 	#              channel difference, the mean squared difference
 	#   warning    images of different shapes raise an error
@@ -908,6 +950,7 @@ class stzImage from stzObject
 	#
 	#   paMatrix   nine numbers (or three rows of three) in the engine's 0-based pixel coordinates,
 	#              as StzPerspectiveMatrix, StzAffineMatrix and StzRotationMatrix return them
+	#   pnHeight   the height in pixels of the canvas the warped image is drawn onto
 	#   note       OpenCV's warpAffine / warpPerspective, pixel for pixel: bilinear, what falls
 	#              outside the source is black (ApplyWarpXT chooses the fill)
 	def ApplyWarp(paMatrix, pnWidth, pnHeight)
@@ -921,6 +964,10 @@ class stzImage from stzObject
 		This._Take(This._Warp(paMatrix, pnWidth, pnHeight, pnFill))
 
 	# Returns the warp by a 3x3 matrix as a new image (data); the image is not changed.
+	#
+	#   paMatrix   nine numbers (or three rows of three) in the engine's 0-based pixel coordinates,
+	#              as StzPerspectiveMatrix, StzAffineMatrix and StzRotationMatrix return them
+	#   pnHeight   the height in pixels of the canvas the warped image is drawn onto
 	def Warped(paMatrix, pnWidth, pnHeight)
 		return This._New(This._Warp(paMatrix, pnWidth, pnHeight, 0))
 
@@ -1374,6 +1421,8 @@ class stzImage from stzObject
 			 :isUnderexposed = (_aE_[:p99] < $nStzUnderP99), :isOverexposed = (_aE_[:light] >= $nStzOverLight) ]
 
 	# Returns in how many of 64 bits the two pictures' perceptual hashes differ (0 = the same hash; about 32 = unrelated).
+	#
+	#   poOther    the stzImage to compare with; its perceptual hash is read
 	def HashDistanceTo(poOther)
 		return StzHashDistance(This.PerceptualHash(), poOther.PerceptualHash())
 
@@ -1493,6 +1542,7 @@ class stzImage from stzObject
 
 	# Returns the mask (data) of the object under a point [ x, y ], 1-based: 255 on the object, 0 elsewhere.
 	#
+	#   paPoint    [ x, y ], the pixel of the object to mask, 1-based
 	#   note       MobileSAM: the picture is encoded once (about 1.5 s) and kept in the engine, so every
 	#              further point or box on the same pixels costs one decode (about 0.07 s)
 	def MaskAt(paPoint)
@@ -1504,6 +1554,8 @@ class stzImage from stzObject
 		return This._SamMask("MaskAt", paPoint[1] - 1, paPoint[2] - 1, 0, 0, 1, -1)
 
 	# Returns the mask (data) of the object inside a box [ x, y, w, h ], 1-based.
+	#
+	#   paBox      [ x, y, w, h ], the left, top, width and height of the box in pixels, 1-based
 	def MaskInBox(paBox)
 		return This.MaskInBoxXT(paBox)[:mask]
 
@@ -1513,6 +1565,8 @@ class stzImage from stzObject
 		return This._SamMask("MaskInBox", paBox[1] - 1, paBox[2] - 1, paBox[1] - 1 + paBox[3], paBox[2] - 1 + paBox[4], 2, 3)
 
 	# Returns an RGBA copy keeping only the object under a point [ x, y ]; the image is not changed.
+	#
+	#   paPoint    [ x, y ], a pixel of the object to keep, 1-based
 	def CutOutAt(paPoint)
 		_oM_ = This.MaskAt(paPoint)
 		_oR_ = This._New(StzEngineImageWithMask(@nId, _oM_.Handle()))
@@ -1520,6 +1574,8 @@ class stzImage from stzObject
 		return _oR_
 
 	# Changes the image into an RGBA cut-out of the object under a point [ x, y ].
+	#
+	#   paPoint    [ x, y ], a pixel of the object to keep, 1-based
 	def ApplyCutOutAt(paPoint)
 		_oM_ = This.MaskAt(paPoint)
 		This._Take(StzEngineImageWithMask(@nId, _oM_.Handle()))
@@ -1547,6 +1603,8 @@ class stzImage from stzObject
 		return [ :mask = StzImageFromPixels(This.Width(), This.Height(), 1, _c_), :score = _a_[1] ]
 
 	# Changes the image into an RGBA copy whose alpha is a mask's gray (a stzImage of the same size).
+	#
+	#   poMask     a stzImage of the same size whose gray levels become the alpha channel
 	def ApplyMask(poMask)
 		This._Take(StzEngineImageWithMask(@nId, poMask.Handle()))
 
@@ -1573,6 +1631,8 @@ class stzImage from stzObject
 		return _StzVisionVlmSay(This, "" + pcRequest, pnMaxTokens, "describe")
 
 	# Returns a short answer to a question about the picture ("How many dogs are there?").
+	#
+	#   pcQuestion  the question in plain words; the words "Answer briefly." are added to it
 	def Ask(pcQuestion)
 		return _StzVisionVlmSay(This, "" + pcQuestion + " Answer briefly.", 32, "describe")
 
@@ -1606,7 +1666,9 @@ class stzImage from stzObject
 
 	# Changes the image by drawing a rectangle's outline: [ x, y, w, h ] 1-based, a colour, a thickness.
 	#
+	#   paBox      [ x, y, w, h ], the left, top, width and height of the rectangle in pixels, 1-based
 	#   pColor     [ r, g, b ], "#rrggbb" or a name (red, green, blue, yellow, orange, ...)
+	#   pnThickness  the outline's thickness in pixels
 	def ApplyBox(paBox, pColor, pnThickness)
 		_c_ = StzVisionColor(pColor)
 		_StzImageMust(StzEngineImageBox(@nId, floor(paBox[1] - 1 + 0.5), floor(paBox[2] - 1 + 0.5),
@@ -1617,6 +1679,10 @@ class stzImage from stzObject
 			return This
 
 	# Changes the image by drawing a filled dot at [ x, y ] (1-based) of a radius.
+	#
+	#   paPoint    [ x, y ], the dot's centre, 1-based
+	#   pnRadius   the dot's radius in pixels
+	#   pColor     [ r, g, b ], "#rrggbb" or a colour name (red, green, blue, yellow, orange, ...)
 	def ApplyDot(paPoint, pnRadius, pColor)
 		_c_ = StzVisionColor(pColor)
 		_StzImageMust(StzEngineImageDot(@nId, paPoint[1] - 1, paPoint[2] - 1, pnRadius, _c_[1], _c_[2], _c_[3]))
@@ -1626,6 +1692,10 @@ class stzImage from stzObject
 			return This
 
 	# Changes the image by drawing every box of a list of findings (Faces, Objects), with landmarks as dots.
+	#
+	#   paFound    a list of findings as Faces or Objects return them: each a hash list with a
+	#              :box [ x, y, w, h ] and, optionally, :landmarks, a list of [ x, y ] points
+	#   pColor     the colour of the boxes, as pColor of ApplyBox; landmark dots are always cyan
 	def ApplyFindings(paFound, pColor)
 		_n_ = len(paFound)
 		_nT_ = 2

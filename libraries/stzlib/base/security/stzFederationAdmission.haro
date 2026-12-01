@@ -114,12 +114,20 @@ class stzFederationAdmission from stzObject
     end
 
     # Registers the public key (ES256, JWK x and y) a host signs its statements with.
+    #
+    #   tHost      the host name the key belongs to, kept in lower case so it is matched without regard to case
+    #   tX         the x coordinate of the host public key (ES256, JWK), as a text
+    #   tY         the y coordinate of the host public key (ES256, JWK), as a text
     def RegisterHostKey(tHost, tX, tY)
         vHostKeys + [Lower(tHost), tX, tY]
         return this
     end
 
     # Registers the public key of an approver of the reference list.
+    #
+    #   tName      the name the approver is registered under, kept in lower case; ApproveReference matches it without regard to case
+    #   tX         the x coordinate of the approver public key (ES256, JWK), as a text
+    #   tY         the y coordinate of the approver public key (ES256, JWK), as a text
     def RegisterApprover(tName, tX, tY)
         vApprovers + [Lower(tName), tX, tY]
         return this
@@ -152,6 +160,8 @@ class stzFederationAdmission from stzObject
     end
 
     # Issues a one-time challenge for a host; its next statement must carry it.
+    #
+    #   tHost      the host name the challenge is issued for, matched without regard to case; a challenge still outstanding for that host is replaced
     def Challenge(tHost)
         tN = StzEngineCryptoRandomHex(16)
         vKeep = []

@@ -166,7 +166,7 @@ class stzStringRemover from stzObject
 		end
 	# Deletes one occurrence of the given substring, chosen by its rank, in place.
 	#
-	#   _n_        the rank of the occurrence
+	#   pxN        the rank of the occurrence
 	#   returns    nothing; the text changes. RemoveNthQ returns the remover for chaining
 	#   note       RemoveNthCS("ONE", 0) does not match one
 	#   warning    the rank starts at 0, while stzString.RemoveNth starts at 1: RemoveNth(2, "one")
@@ -187,7 +187,7 @@ class stzStringRemover from stzObject
 	end
 	# Returns the text with one occurrence of the given substring deleted, chosen by its rank, leaving the remover unchanged.
 	#
-	#   _n_        the rank of the occurrence, counted from 0 as in RemoveNth
+	#   pxN        the rank of the occurrence, counted from 0 as in RemoveNth
 	#   returns    a text
 	#   warning    the rank starts at 0, not at 1; the case flag of NthRemovedCS is ignored
 	#   see        RemoveNth, FirstRemoved
@@ -284,7 +284,7 @@ class stzStringRemover from stzObject
 	end
 	# Deletes as many characters as the given substring has, starting at the given position, in place.
 	#
-	#   _n_        the position where the removal starts, counted from 1
+	#   pxN        the position where the removal starts, counted from 1
 	#   returns    nothing; the text changes
 	#   note       only the length of pcSubStr matters
 	#   warning    the substring is never compared with the text: RemoveAtPosition(2, "zz") removes
@@ -972,7 +972,7 @@ class stzStringRemover from stzObject
 		end
 	# Deletes the first occurrences of a substring, as many as asked, in place.
 	#
-	#   _n_        how many occurrences to delete, from the first one
+	#   pxN        how many occurrences to delete, from the first one
 	#   returns    nothing; the text changes. RemoveNFirstOccurrencesCSQ returns the remover for
 	#              chaining
 	#   note       with 2 and one on one two one two one the text becomes  two  two one, the blanks
@@ -1001,7 +1001,7 @@ class stzStringRemover from stzObject
 		end
 	# Deletes the last occurrences of a substring, as many as asked, in place.
 	#
-	#   _n_        how many occurrences to delete, from the last one
+	#   pxN        how many occurrences to delete, from the last one
 	#   returns    nothing; the text changes. RemoveNLastOccurrencesCSQ returns the remover for
 	#              chaining
 	#   note       with 2 and one on one two one two one the text becomes one two  two , the blanks
@@ -1016,7 +1016,7 @@ class stzStringRemover from stzObject
 
 	# Deletes the single character at the given position, in place.
 	#
-	#   _n_        the position of the character, counted from 1
+	#   pxN        the position of the character, counted from 1
 	#   returns    nothing; the text changes. RemoveCharAtQ returns the remover for chaining
 	#   note       works on characters: the emoji of a😀b😀c goes whole
 	#   see        CharRemovedAt, RemoveCharsAtPositions, RemoveSection
@@ -1033,7 +1033,7 @@ class stzStringRemover from stzObject
 		end
 	# Returns the text without the character at the given position, leaving the remover unchanged.
 	#
-	#   _n_        the position of the character, counted from 1
+	#   pxN        the position of the character, counted from 1
 	#   returns    a text
 	#   see        RemoveCharAt, CharsRemovedAtPositions
 	def CharRemovedAt(pxN)

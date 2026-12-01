@@ -267,7 +267,7 @@ class stzStringEncoder from stzObject
 	end
 	# Replaces the held text by the characters that groups of binary digits spell, in place, one character per group.
 	#
-	#   _cBin_     the groups of binary digits, separated by a single space
+	#   pxBin      the groups of binary digits as one text, groups separated by a single space
 	#   returns    nothing; the text changes. FromBinaryQ returns the encoder for chaining
 	#   note       a group may be longer than eight digits and then gives a larger code point
 	#   see        ToBinary, FromCharCodes

@@ -946,8 +946,8 @@ class stzString from stzObject
 	end
 	# Returns the characters from position n1 to position n2, both included.
 	#
-	#   _n1_       the first position, or :From = text to start at the first occurrence of a text
-	#   _n2_       the last position, or :To = text to end at the last occurrence of a text
+	#   pxN1       the first position, from 1; also :From = text (starts at its first occurrence), :NthToLast = n, or a symbol such as :First, :Last, :Middle
+	#   pxN2       the last position; also :To = text (ends at its last occurrence), :NthToLast = n, or a symbol such as :Last, :EndOfString, :EndOfLine
 	#   returns    a string
 	#   see        Range, RemoveSection, Sections
 	#   example    ? o1.Section(2, 4)
@@ -1248,8 +1248,8 @@ class stzString from stzObject
 	end
 	# Replaces the characters from position n1 to position n2 by a new text, in place.
 	#
-	#   _n1_          the first position of the section
-	#   _n2_          the last position of the section
+	#   pxN1          the first position of the section, a number (any other type raises)
+	#   pxN2          the last position of the section, a number (any other type raises)
 	#   pxNewSubStr   the text that takes its place; :With = text is accepted
 	#   returns       nothing; the text changes
 	#   see           Section, ReplaceAt, RemoveSection
@@ -1451,8 +1451,8 @@ class stzString from stzObject
 		end
 	# Returns a number of characters from a start position.
 	#
-	#   _nStart_   the first position
-	#   _nRange_   how many characters to take
+	#   pxStart    the first position, from 1; a negative number counts from the end
+	#   pxRange    how many characters to take; the end is clipped to the text
 	#   returns    a string
 	#   see        Section
 	#   example    ? o1.Range(2, 3)
@@ -1661,7 +1661,7 @@ class stzString from stzObject
 	# Returns the position of the next occurrence of the substring after a position.
 	#
 	#   ptSubStr   the text to look for
-	#   _nStart_   the position to search after
+	#   pxStart    the position to search after; an occurrence that starts at it is not counted; :StartingAt = n is accepted
 	#   returns    a number; 0 when there is none
 	#   see        FindPrevious, FindNth
 	#   example    ? o1.FindNext("an", 2)
@@ -1686,6 +1686,7 @@ class stzString from stzObject
 	# Returns the position of the nth occurrence of the substring after a given position; 0 when there is none.
 	#
 	#   pxN        which occurrence, counted from the starting position
+	#   pxStart    the position to count from; only occurrences that start after it are counted
 	#   returns    a number
 	#   see        FindPreviousNth
 	def FindNextNth(pxN, ptSubStr, pxStart)
@@ -1924,8 +1925,8 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs inside the section from one position to another.
 	#
-	#   _n1_       the position the section starts at
-	#   _n2_       the position it ends at
+	#   pxN1       the first position of the section, from 1; a negative number counts from the end
+	#   pxN2       the last position of the section; a position outside the text is clipped to it
 	#   returns    TRUE or FALSE
 	#   see        FindInSections
 	#@ aka  ContainsInSection: does pcSubStr appear within the substring bounded by positions [n1, n2] (inclusive)?
@@ -2682,8 +2683,8 @@ class stzString from stzObject
 	# Returns the positions of the substring inside a section of the text, counted from the start of the whole text.
 	#
 	#   ptSubStr   the text to look for
-	#   _n1_       the first position of the section
-	#   _n2_       the last position of the section
+	#   pxN1       the first position of the section, from 1, counted in the whole text
+	#   pxN2       the last position of the section, counted in the whole text
 	#   returns    a list of numbers
 	#   see        Find, Section
 	#   example    ? @@( o1.FindInSection("a", 2, 5) )
@@ -3982,6 +3983,7 @@ class stzString from stzObject
 	end
 	# Replaces the char at each given position by a new char, in place.
 	#
+	#   pxPos      a list of the positions whose char is replaced, in any order
 	#   pxNamed    the new char, or :With = char
 	#   returns    nothing; the string changes
 	#   see        ReplaceCharsAtPositionsByMany
@@ -4016,6 +4018,7 @@ class stzString from stzObject
 		end
 	# Replaces the char at each given position by the matching new char, one by one, in place.
 	#
+	#   pxPos      a list of numbers sorted in ascending order, the positions whose char is replaced
 	#   pxChars    the new chars, one per position
 	#   returns    nothing; the string changes
 	#   see        ReplaceCharsAtPositions
@@ -5063,6 +5066,7 @@ class stzString from stzObject
 		end
 	# Inserts the text before each of the given positions, in place.
 	#
+	#   pxPos      a list of positions; the text is inserted before the char at each, in any order
 	#   returns    nothing; the string changes
 	#   see        InsertAfterPositions
 	#@ aka  InsertBeforePositions: mirror. Insert pcStr before EACH of the given positions (mutating).
@@ -6302,8 +6306,8 @@ class stzString from stzObject
 
 	# Removes the characters from position n1 to position n2, in place.
 	#
-	#   _n1_       the first position of the section
-	#   _n2_       the last position of the section
+	#   pxN1       the first position of the section, from 1, or a symbol such as :First or :Last
+	#   pxN2       the last position of the section, from 1, or a symbol such as :Last
 	#   returns    nothing; the text changes. RemoveSectionQ returns the object for chaining
 	#   see        Section, RemoveSections
 	#   example    o1.RemoveSection(2, 4)
@@ -11689,7 +11693,7 @@ class stzString from stzObject
 	# Returns the position of the nth next marker after a given position.
 	#
 	#   pxN        which marker
-	#   _nFrom_    the position to count from
+	#   pxFrom     the position to count from; only markers at a later position are counted
 	#   returns    a number
 	#   see        Marquer
 	#@ aka  Find the position of the next n-th marker after nFrom.
@@ -11818,7 +11822,7 @@ class stzString from stzObject
 	end
 	# Returns the sections of the substring found from a position in a direction.
 	#
-	#   _nStartAt_   the position to start from
+	#   pxStartAt    the position to start from, from 1; :StartingAt = n is accepted
 	#   pxDir        the direction, :Forward or :Backward
 	#   returns      a list of [ start, end ] pairs
 	#   see          FindAsSections
@@ -12602,7 +12606,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the next occurrence of the substring after a given position.
 	#
-	#   _nFrom_    the position to count from
+	#   pxFrom     the position to look after; an occurrence that starts at it is not counted; :StartingAt = n is accepted
 	#   returns    a number
 	#   see        PreviousOccurrence
 	#@ aka  NextOccurrence(pcSub, nFrom): position of the next occurrence of pcSub strictly after nFrom.
@@ -12622,7 +12626,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the last occurrence that lies entirely before a given position.
 	#
-	#   _nFrom_    the position to count back from
+	#   pxFrom     the position to look before; only an occurrence that ends before it counts; :StartingAt = n is accepted
 	#   returns    a number
 	#   see        NextOccurrence
 	#@ aka  PreviousOccurrence(sub, nFrom): the last occurrence lying ENTIRELY before nFrom (the original searches Section(1, nFrom-1), so an occurrence overlapping nFrom does not count).
@@ -13158,7 +13162,7 @@ class stzString from stzObject
 	# Returns the position of the last occurrence of the substring that ends before a position.
 	#
 	#   ptSub      the text to look for
-	#   _nFrom_    the position to look before; :StartingAt = n is accepted
+	#   pxFrom     the position to look before; :StartingAt = n is accepted
 	#   returns    a number; 0 when there is none
 	#   see        FindNext, FindNthPrevious
 	#   example    ? o1.FindPrevious("an", 5)
@@ -13176,7 +13180,7 @@ class stzString from stzObject
 	# Returns the position of the nth occurrence of the substring before a given position; 0 when there is none.
 	#
 	#   pxN        which occurrence, counted backwards
-	#   _nFrom_    the position to count back from
+	#   pxFrom     the position to count back from; only occurrences before it are counted; :StartingAt = n is accepted
 	#   returns    a number
 	#   see        FindNextNth
 	#@ aka  The position of the nth occurrence STRICTLY BEFORE the given position.
@@ -13853,7 +13857,7 @@ class stzString from stzObject
 	# Returns the position of the nth occurrence of the substring after a given position; 0 when there is none.
 	#
 	#   pxN        which occurrence, counted from the starting position
-	#   _nFrom_    the position to count from
+	#   pxFrom     the position to count from; only occurrences that start after it are counted; :StartingAt = n is accepted
 	#   returns    a number
 	#   see        FindNextNth
 	#@ aka  The position of the nth occurrence of pcSub after the given position (0 when there is none).
@@ -13886,7 +13890,7 @@ class stzString from stzObject
 	#
 	#   pxN        which occurrence, counting from 1
 	#   ptSub      the text to look for
-	#   _nFrom_    the position to look before; :StartingAt = n is accepted
+	#   pxFrom     the position to look before; :StartingAt = n is accepted
 	#   returns    a number; 0 when there are fewer than n
 	#   see        FindPrevious, FindNth
 	#   example    ? o1.FindNthPrevious(1, "an", 5)
@@ -14182,7 +14186,7 @@ class stzString from stzObject
 	# Returns the first occurrence found from a position in a direction, as a position.
 	#
 	#   ptSub        the substring
-	#   _nStartAt_   the position to start from
+	#   pxStartAt    the position to start from, from 1
 	#   pxDir        the direction
 	#   returns      a number
 	#   see          FindAsSectionsStD
@@ -14210,8 +14214,8 @@ class stzString from stzObject
 	end
 	# Returns the chars from one position to another, both included, as a list.
 	#
-	#   _n1_       the position of the first char
-	#   _n2_       the position of the last char
+	#   pxN1       the position of the first char, from 1; a smaller number counts as 1
+	#   pxN2       the position of the last char; a number beyond the text counts as the last position
 	#   returns    a list of chars
 	#   see        CharsBetween
 	#@ aka  CharsInSection(n1, n2): the chars in the [n1, n2] section as a list.
@@ -14482,7 +14486,7 @@ class stzString from stzObject
 	# Returns the last occurrence found from a position in a direction, as a position.
 	#
 	#   ptSub        the substring
-	#   _nStartAt_   the position to start from
+	#   pxStartAt    the position to start from, from 1
 	#   pxDir        the direction
 	#   returns      a number
 	#   see          FirstSTDZ
@@ -14581,7 +14585,7 @@ class stzString from stzObject
 	end
 	# Returns the positions of the chosen occurrences, from a position in a direction.
 	#
-	#   _anN_         the ranks of the occurrences wanted
+	#   pxN           a list of the ranks of the occurrences wanted, such as [ 1, 3 ]
 	#   pxNamedOf     :Of = substring
 	#   pxStartingAt  :StartingAt = position
 	#   pxDir         the direction
@@ -15556,6 +15560,7 @@ class stzString from stzObject
 	end
 	# Returns the string cut at the given positions, the chars there dropped; the string is unchanged.
 	#
+	#   pxPos      a list of the positions whose char is dropped, each one cutting the string; anything else gives the whole string
 	#   returns    a list of strings
 	#   see        SplitAtPositions
 	#@ aka  SplitAroundPositions(anPos): split at each position; the delimiter char at each position becomes its own piece. SplitAroundPositions(anPos): the pieces between the positions (the chars AT the positions are dropped).
@@ -15916,7 +15921,7 @@ class stzString from stzObject
 	end
 	# Returns a position picked at random, after the given one.
 	#
-	#   _nFrom_    the position to stay after
+	#   pxFrom     the position to stay after; below 1 counts as 0, and a position at or past the last one gives 0
 	#   returns    a number
 	#   see        RandomPosition
 	#@ aka  RandomPositionAfter(nFrom): a random codepoint position strictly after nFrom (inclusive of the last position).
@@ -16115,8 +16120,8 @@ class stzString from stzObject
 	end
 	# Moves the char at one position to another, in place, so that it ends at the second position.
 	#
-	#   _n1_       the position to take the char from
-	#   _n2_       the position the char ends at
+	#   pxN1       the position to take the char from, from 1; :CharFromPosition = n is accepted
+	#   pxN2       the position the char ends at; :To = n is accepted
 	#   returns    nothing; the string changes
 	#   see        InsertAt
 	#   example    o1 = new stzString("banana")
@@ -16160,8 +16165,8 @@ class stzString from stzObject
 		end
 	# Exchanges the characters at two positions, in place.
 	#
-	#   _n1_       the first position
-	#   _n2_       the second position
+	#   pxN1       the first position, or a text to swap; :Positions = n is accepted
+	#   pxN2       the second position; :And = n is accepted, and :And = text swaps two texts when the first is a text
 	#   returns    nothing; the text changes. SwapQ returns the object for chaining
 	#   example    o1.Swap(1, 6)
 	#              ? o1.Content()
@@ -16775,6 +16780,7 @@ class stzString from stzObject
 	end
 	# Replaces the old text by the new one at each of the given positions, in place.
 	#
+	#   pxPos      a list of the positions where the old text is replaced, in any order
 	#   returns    nothing; the string changes
 	#   see        ReplaceSubStringAtPosition
 	#@ aka  ReplaceSubStringAtPositions(anPos, pcOld, pcNew). pcNew accepts :By = "..." named-param form.
@@ -17296,7 +17302,7 @@ class stzString from stzObject
 	# Replaces the nth occurrence after a given position by a new text, in place.
 	#
 	#   pxN        which occurrence, counted from the starting position
-	#   _nFrom_    the position to count from
+	#   pxFrom     the position to count from; an occurrence that starts at it is counted; :StartingAt = n is accepted
 	#   returns    nothing; the string changes
 	#   see        ReplacePreviousNthOccurrence
 	#@ aka  Replace the nth occurrence AFTER the given position (mutating).
@@ -17334,7 +17340,7 @@ class stzString from stzObject
 	# Replaces the nth occurrence before a given position by a new text, in place.
 	#
 	#   pxN        which occurrence, counted backwards
-	#   _nFrom_    the position to count back from
+	#   pxFrom     the position to count back from; only occurrences that start before it are counted; :StartingAt = n is accepted
 	#   returns    nothing; the string changes
 	#   see        ReplaceNextNthOccurrence
 	#@ aka  Replace the nth occurrence BEFORE the given position (mutating).
@@ -18822,8 +18828,8 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs between the two given positions.
 	#
-	#   _n1_       the first position
-	#   _n2_       the second position
+	#   pxN1       the first position of the range; the first occurrence of the text must start at or after it
+	#   pxN2       the last position of the range; the first occurrence of the text must start at or before it
 	#   returns    TRUE or FALSE
 	#   see        SubStringComesBetween
 	#@ aka  TRUE if pcSub occurs between the two given positions.
@@ -18932,7 +18938,7 @@ class stzString from stzObject
 	end
 	# Closes a narrative chain and returns the content.
 	#
-	#   p          the position form
+	#   pxP        a position form that is ignored; the call only closes the narrative chain and returns the content
 	#   returns    the content
 	#   see        Content
 	#@ aka  Narrative closer: the content, as data (positional form).
@@ -18984,8 +18990,8 @@ class stzString from stzObject
 	end
 	# TRUE if the chain's substring lies between the two positions.
 	#
-	#   _n1_       the first position
-	#   _n2_       the second position
+	#   pxN1       the first position of the range; the first occurrence of the chain substring must start at or after it
+	#   pxN2       the last position of the range; the first occurrence of the chain substring must start at or before it
 	#   returns    TRUE or FALSE
 	#   see        ComesBeforePosition
 	#@ aka  Narrative form: TRUE if the chain's substring lies between the two positions.
@@ -19081,8 +19087,8 @@ class stzString from stzObject
 	end
 	# Returns the text just before and just after a section, up to the given sizes.
 	#
-	#   _n1_        the position the section starts at
-	#   _n2_        the position it ends at
+	#   pxN1        the position the section starts at, from 1
+	#   pxN2        the position the section ends at
 	#   pxLeftMax   how many chars to take before
 	#   pxRightMax  how many chars to take after
 	#   returns     a pair [ before, after ]
@@ -19641,8 +19647,8 @@ class stzString from stzObject
 	end
 	# Returns the positions of the substring found between two positions.
 	#
-	#   _n1_       the position the search starts at
-	#   _n2_       the position it stops at
+	#   pxN1       the first position of the range searched, from 1; a pair that is not a valid range searches the whole text
+	#   pxN2       the last position of the range searched; only occurrences that start inside the range are kept
 	#   returns    a list of positions
 	#   see        FindInSections
 	#@ aka  Section-bounded find: the positions of pcSub within n1..n2.
@@ -19663,6 +19669,7 @@ class stzString from stzObject
 	end
 	# Replaces the substring at each given position by the matching new text, in place.
 	#
+	#   pxPos       a list of positions, one per new text; the pairing stops at the shorter of the two lists
 	#   pxNewList   the new texts, one per position
 	#   returns     nothing; the string changes
 	#   see         ReplaceSubStringAtPositions
@@ -19876,7 +19883,7 @@ class stzString from stzObject
 	# Returns the string cut around one section, the section excluded.
 	#
 	#   pxSection  the section, [ start, end ]
-	#   _n2_       the end position when two numbers are given
+	#   pxN2       the end position when pxSection is a number, the start; ignored when pxSection is a [ start, end ] pair
 	#   returns    a list of strings
 	#   see        SplitAroundSections
 	#@ aka  Split the string around one [start, end] section.
@@ -20148,7 +20155,7 @@ class stzString from stzObject
 	# Returns the position of the nth occurrence of the substring after a given position; 0 when there is none.
 	#
 	#   pxN        which occurrence, counted from the starting position
-	#   _nFrom_    the position to count from
+	#   pxFrom     the position to count from; an occurrence that starts at it is counted; :StartingAt = n is accepted
 	#   returns    a number
 	#   see        FindNextNth
 	#@ aka  The position of the nth occurrence of pcSub after the given position.
@@ -20174,7 +20181,7 @@ class stzString from stzObject
 	# Returns the position of the nth occurrence before a given position.
 	#
 	#   pxN        which occurrence, counted backwards
-	#   _nFrom_    the position to count back from
+	#   pxFrom     the position to count back from; only occurrences that start before it are counted; :StartingAt = n is accepted
 	#   returns    a number
 	#   see        FindPreviousNth
 	#@ aka  The position of the nth occurrence before the given position.
@@ -22127,7 +22134,7 @@ class stzString from stzObject
 	end
 	# Returns the chars between two positions, the positions themselves excluded.
 	#
-	#   _nFrom_    the position to start from
+	#   pxFrom     the position after which the chars start; the char at that position is left out
 	#   pxTo       the position to stop at
 	#   returns    a string
 	#   see        CharsInSection
@@ -23595,7 +23602,8 @@ class stzString from stzObject
 	end
 	# Removes a run of chars from a position, in place.
 	#
-	#   _nRange_   how many chars to remove
+	#   pxStart    the position of the first char to remove, from 1
+	#   pxRange    how many chars to remove
 	#   returns    nothing; the string changes
 	#   see        RemoveSection
 	#@ aka  Remove nRange chars starting at nStart (mutating).

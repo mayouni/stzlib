@@ -2165,7 +2165,7 @@ class stzObject
 	# Returns only the first few answers to a plain-English question, as Ask ranks them.
 	#
 	#   pxQuestion   the question, in plain English
-	#   _n_          the largest number of rows to return
+	#   xN           the largest number of rows to return
 	#   returns      a list of [ method name, score, brief ] rows, at most _n_ of them
 	#   see          Ask, ExplainMethod
 	def AskFor(pxQuestion, xN)
@@ -4109,7 +4109,7 @@ class stzObject
 
 	# Sets the expectation that the next counted noun equals a count exactly, in the form 'has n'.
 	#
-	#   _n_        the count expected
+	#   xN         the count expected
 	#   returns    the object itself
 	#   warning    a count that is not a number raises 'Incorrect param type! n must be a number.'
 	#   see        Only, Exactly
@@ -4174,7 +4174,7 @@ class stzObject
 
 	# TRUE if the content equals the value given.
 	#
-	#   _n_        the value to compare the content with
+	#   xN         the value to compare the content with
 	#   returns    TRUE or FALSE
 	#   note       Q(8).Of(8) is TRUE, Q(8).Of(5) is FALSE and Q("ab").Of("cd") is FALSE
 	#   warning    a stzString compared with a number ends the Ring process at once, with no
@@ -4185,7 +4185,7 @@ class stzObject
 	end
 		# Raises R14, being a leftover of the retired M family: it forwards to a method that was removed.
 		#
-		#   _n_        the value to compare with
+		#   xN         the value to compare with
 		#   returns    nothing: it raises
 		#   warning    the author ruled the M-suffixed methods out of the library (NNL_REVIEW, section
 		#              4c) and OfCSM went with them, so this call raises R14 (calling method without
@@ -4223,7 +4223,7 @@ class stzObject
 	end
 		# Raises R14, being a leftover of the retired M family: it forwards to a method that was removed.
 		#
-		#   _n_        the value to compare with
+		#   xN         the value to compare with
 		#   tIgnored   a filler word that is not used
 		#   returns    nothing: it raises
 		#   warning    the M-suffixed methods were ruled out of the library (NNL_REVIEW, section 4c)
@@ -4241,7 +4241,7 @@ class stzObject
 
 	# TRUE if the value given equals the last value remembered with SetLastValue, with a case dial.
 	#
-	#   _n_              the value to compare
+	#   xN               the value to compare
 	#   pxCaseSensitive  1 to compare with case, 0 to ignore case
 	#   returns          TRUE or FALSE
 	#   note             after SetLastValue(8), Q(8).OfCSB(8, 1) is TRUE
@@ -4271,7 +4271,7 @@ class stzObject
 
 	# Raises R14, being a leftover of the retired M family: it forwards to a method that was removed.
 	#
-	#   _n_        the value to compare with
+	#   xN         the value to compare with
 	#   returns    nothing: it raises
 	#   warning    the M-suffixed methods were ruled out of the library (NNL_REVIEW, section 4c) and
 	#              OfCSBM went with them, so this call raises R14 (calling method without
@@ -4284,7 +4284,7 @@ class stzObject
 
 		# Raises R14, being a leftover of the retired M family: it forwards to a method that was removed.
 		#
-		#   _n_        the value to compare with
+		#   xN         the value to compare with
 		#   returns    nothing: it raises
 		#   warning    the M-suffixed methods were ruled out of the library (NNL_REVIEW, section 4c)
 		#              and OfCSMB went with them, so this call raises R14 (calling method without
@@ -4295,7 +4295,7 @@ class stzObject
 		end
 		# Returns the object when the value given equals the last value remembered, and a false object otherwise.
 		#
-		#   _n_        the value to compare with the last value
+		#   xN         the value to compare with the last value
 		#   returns    the object itself, or a false object
 		#   warning    after SetLastValue(8): Q(8).OfBQ(8) answers the stzNumber, Q(8).OfBQ(7) a
 		#              stzFalseObject
@@ -4307,7 +4307,7 @@ class stzObject
 
 	# TRUE if the value given equals the last value remembered, with a case dial and a filler word.
 	#
-	#   _n_              the value to compare with the last value
+	#   xN               the value to compare with the last value
 	#   tIgnored         a filler word that is not used
 	#   pxCaseSensitive  1 to compare with case, 0 to ignore case
 	#   returns          TRUE or FALSE
@@ -4320,7 +4320,7 @@ class stzObject
 	end
 		# Raises R14, being a leftover of the retired M family: it forwards to a method that was removed.
 		#
-		#   _n_              the value to compare with
+		#   xN               the value to compare with
 		#   tIgnored         a filler word that is not used
 		#   pxCaseSensitive  1 to compare with case, 0 to ignore case
 		#   returns          nothing: it raises
@@ -4334,7 +4334,7 @@ class stzObject
 
 		# Raises R14, being a leftover of the retired M family: it forwards to a method that was removed.
 		#
-		#   _n_              the value to compare with
+		#   xN               the value to compare with
 		#   tIgnored         a filler word that is not used
 		#   pxCaseSensitive  1 to compare with case, 0 to ignore case
 		#   returns          nothing: it raises
@@ -4352,7 +4352,7 @@ class stzObject
 
 	# Raises R24, being a leftover of the retired M family whose body uses a name it never declares.
 	#
-	#   _n_        the value to compare with
+	#   xN         the value to compare with
 	#   returns    nothing: it raises
 	#   warning    the M-suffixed methods were ruled out of the library (NNL_REVIEW, section 4c);
 	#              the body passes cIgnored, which this method does not declare, so the call raises
@@ -4364,7 +4364,7 @@ class stzObject
 
 		# Raises R19, being a leftover of the retired M family that calls a method with too few arguments.
 		#
-		#   _n_        the value to compare with
+		#   xN         the value to compare with
 		#   returns    nothing: it raises
 		#   warning    the M-suffixed methods were ruled out of the library (NNL_REVIEW, section 4c);
 		#              it calls OfXTCSMB with two arguments and that method wants three, so the call
@@ -4375,7 +4375,7 @@ class stzObject
 		end
 		# Returns the object when the last value remembered equals the one given, and a false object otherwise.
 		#
-		#   _n_        the value to compare with the last value
+		#   xN         the value to compare with the last value
 		#   returns    the object itself, or a false object
 		#   note       after SetLastValue(8): Q(8).OfXTBQ(8) answers the stzNumber and Q(8).OfXTBQ(7)
 		#              a stzFalseObject
@@ -4619,7 +4619,7 @@ class stzObject
 
 	# Returns a list holding the content several times.
 	#
-	#   _n_        how many times, or the pair [ n, :Times ]
+	#   xN         how many times, or the pair [ n, :Times ]
 	#   returns    a list of the content repeated n times
 	#   note       a stzString has its own Repeat; this one serves numbers and bare objects:
 	#              Q(7).Repeat(2) answers [ 7, 7 ]
@@ -5276,7 +5276,7 @@ class stzObject
 		end
 	# Returns the positions of the first n occurrences of an item in the content, scanning from the start.
 	#
-	#   _n_          how many occurrences to find
+	#   xN           how many occurrences to find
 	#   pxStrOrItem  the text or item to look for
 	#   returns      a list of positions
 	#   note         Q("banana").FindFirstNOccurrences(2, "a") answers [ 2, 4 ] and on [ 1, 2, 1, 2,
@@ -5485,7 +5485,7 @@ class stzObject
 		end
 	# Returns the positions of the last n occurrences of an item in the content, scanning from the end.
 	#
-	#   _n_          how many occurrences to find
+	#   xN           how many occurrences to find
 	#   pxStrOrItem  the text or item to look for
 	#   returns      a list of positions, in increasing order
 	#   note         Q("banana").FindLastNOccurrences(2, "a") answers [ 4, 6 ] and on [ 1, 2, 1, 2,
@@ -5883,8 +5883,8 @@ class stzObject
 			end
 	# TRUE if the object is of neither of the two kinds named, judged through the Softanza class names.
 	#
-	#   pcType1    the first kind word, or the pair [ :Of = kind ]
-	#   pcType2    the second kind word, or the pair [ :Nor = kind ]
+	#   pxType1    the first kind word, or the pair [ :Of = kind ]
+	#   pxType2    the second kind word, or the pair [ :Nor = kind ]
 	#   returns    TRUE or FALSE
 	#   warning    Q("banana").@IsNeither(:Number, :List) is TRUE and (:Number, :String) is FALSE
 	#   see        IsNeitherA
@@ -5951,7 +5951,7 @@ class stzObject
 		end
 	# Runs an empty loop the number of times given.
 	#
-	#   _n_        how many times to loop
+	#   xN         how many times to loop
 	#   returns    nothing
 	#   warning    the loop body is empty: it does nothing but take time
 	#   see        Repeat
@@ -6253,7 +6253,7 @@ class stzObject
 	end
 	# TRUE if the content appears in a text or a list exactly n times.
 	#
-	#   _n_        the number of occurrences expected
+	#   xN         the number of occurrences expected
 	#   pxIn       the text or list to look in, or the named pair :In = text
 	#   returns    TRUE or FALSE
 	#   note       Q("an").OccursNTimes(2, "banana") is TRUE and with 3 it is FALSE
@@ -6351,7 +6351,7 @@ class stzObject
 		end
 	# TRUE if the content, found for the nth time in a text or a list, is found at the position given.
 	#
-	#   _n_        which occurrence is meant, counting from 1
+	#   xN         which occurrence is meant, counting from 1
 	#   pxIn       the text or list to look in, or the named pair :In = text
 	#   pxAt       the position the occurrence must be at, or the named pair :At = position
 	#   returns    TRUE or FALSE

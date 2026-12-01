@@ -136,9 +136,9 @@ class stzRegexuter from stzObject
 
 	# Attaches a piece of Ring code to a trigger, to compute a new value from each match held in @value.
 	#
-	#   _cTriggerName_   the name of a registered trigger, or a pair [ :when, name ]
-	#   _cCode_          the code as text, or a pair [ :do, code ], which must mention @value and
-	#                    may be wrapped in braces
+	#   pxTriggerName    the name of a registered trigger, or a pair [ :when, name ]
+	#   pxCode           a function of the matched text, or a pair [ :do, function ], that returns the value to
+	#                    keep (Haro runs no text as code); only the first one attached to a trigger runs
 	#   returns          nothing; the code is stored
 	#   note             AddComputation and @C are the same call; @value = @value * 2 doubles each
 	#                    number matched
@@ -166,8 +166,8 @@ class stzRegexuter from stzObject
 	end
 		# Attaches a piece of Ring code to a trigger, to compute a new value from each match held in @value.
 		#
-		#   _cTriggerName_   the name of a registered trigger
-		#   _cCode_          the code as text, which must mention @value
+		#   pxTriggerName    the name of a registered trigger
+		#   pxCode           a function of the matched text that returns the value to keep, as AddCode takes it
 		#   returns          nothing; the code is stored
 		#   note             the same call as AddCode
 		#   warning          same limits as AddCode
@@ -177,8 +177,8 @@ class stzRegexuter from stzObject
 		end
 		# Attaches a piece of Ring code to a trigger, to compute a new value from each match held in @value.
 		#
-		#   _cTriggerName_   the name of a registered trigger
-		#   _cCode_          the code as text, which must mention @value
+		#   pxTriggerName    the name of a registered trigger
+		#   pxCode           a function of the matched text that returns the value to keep, as AddCode takes it
 		#   returns          nothing; the code is stored
 		#   note             the same call as AddCode
 		#   warning          same limits as AddCode
@@ -284,10 +284,10 @@ class stzRegexuter from stzObject
 	end
 	# Appends one entry to the state log, recording that a match was turned into a computed value.
 	#
-	#   _cTriggerName_    the trigger that matched
-	#   _cPattern_        its pattern
+	#   pxTriggerName     the trigger that matched
+	#   pxPattern         its pattern
 	#   pxMatchedValue    the text matched
-	#   _computedValue_   the value the code produced
+	#   pxComputedValue   the value the code produced
 	#   pxPosition        the 1-based position of the match
 	#   returns           nothing; the log grows by one
 	#   note              Process calls it for every match whose computed value differs from the
@@ -314,7 +314,7 @@ class stzRegexuter from stzObject
 	end
 	# Returns the names of the triggers whose log entries depend on a given trigger.
 	#
-	#   _cTriggerName_   the trigger whose dependants are wanted
+	#   pxTriggerName    the trigger whose dependants are wanted
 	#   returns          a list of trigger names, repeats removed
 	#   note             num after a run that changed numbers gives [ "num" ]; an unknown name gives
 	#                    [ ]
@@ -388,7 +388,7 @@ class stzRegexuter from stzObject
 	end
 	# Returns the triggers a trigger depends on, directly and through the entries of those triggers, without repeats.
 	#
-	#   _cTriggerName_   the trigger whose chain is wanted
+	#   pxTriggerName    the trigger whose chain is wanted
 	#   returns          a flat list of trigger names, in the order they are first met; the trigger
 	#                    itself is not in its own chain, and an unknown trigger or an empty log
 	#                    gives [ ]
@@ -514,7 +514,7 @@ class stzRegexuter from stzObject
 	# Runs the code attached to a trigger on one matched text and returns the value produced.
 	#
 	#   pxMatchedValue   the matched text
-	#   _cTriggerName_   the trigger whose code is run
+	#   pxTriggerName    the trigger whose code is run
 	#   returns          the value of @value after the code; the match itself when the trigger has
 	#                    no code or the code raises
 	#   note             it is called by Process for every match

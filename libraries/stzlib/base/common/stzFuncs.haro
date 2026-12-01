@@ -5944,7 +5944,7 @@ class stzForEachObjectOld from stzObject
 		end
 	# Calls a function once for each item, with the item's values as its arguments, one per loop variable.
 	#
-	#   pFunc      a function, such as func a, b { ? a + b }; code as text is refused (Haro runs no
+	#   pxFunc     a function, such as func a, b { ? a + b }; code as text is refused (Haro runs no
 	#              text as code)
 	#   returns    nothing
 	#   see        Vars, Values
@@ -6193,10 +6193,10 @@ class stzForEachObject from stzObject
 		end
 	# Restricts the next runs of Exec to these positions, in this order.
 	#
-	#   panPos     a list of positions in the data, such as [ 3, 1 ]
+	#   pxPos      a list of positions in the data, such as [ 3, 1 ]
 	#   returns    nothing
 	#   note       it stays in force for every later Exec until set again
-	#   warning    Raises an error at run time for a position beyond the data, and when panPos is a
+	#   warning    Raises an error at run time for a position beyond the data, and when pxPos is a
 	#              single number instead of a list
 	#   see        ExecN, @NumberOfIterations
 	def @SetIterations(pxPos)
@@ -6204,7 +6204,7 @@ class stzForEachObject from stzObject
 	end
 		# Restricts the next runs of Exec to these positions, in this order.
 		#
-		#   panPos     a list of positions in the data
+		#   pxPos      a list of positions in the data
 		#   returns    nothing
 		#   see        @SetIterations
 		def @xIterations(pxPos)
@@ -6212,7 +6212,7 @@ class stzForEachObject from stzObject
 		end
 		# Restricts the next runs of Exec to these positions, in this order.
 		#
-		#   panPos     a list of positions in the data
+		#   pxPos      a list of positions in the data
 		#   returns    nothing
 		#   see        @SetIterations
 		def @Scope(pxPos)
@@ -6220,7 +6220,7 @@ class stzForEachObject from stzObject
 		end
 		# Restricts the next runs of Exec to these positions, in this order.
 		#
-		#   panPos     a list of positions in the data
+		#   pxPos      a list of positions in the data
 		#   returns    nothing
 		#   see        @SetIterations
 		def @SetScope(pxPos)
@@ -6228,7 +6228,7 @@ class stzForEachObject from stzObject
 		end
 		# Restricts the next runs of Exec to these positions, in this order.
 		#
-		#   panPos     a list of positions in the data
+		#   pxPos      a list of positions in the data
 		#   returns    nothing
 		#   see        @SetIterations
 		def @IterateOn(pxPos)
@@ -6236,7 +6236,7 @@ class stzForEachObject from stzObject
 		end
 		# Restricts the next runs of Exec to these positions, in this order.
 		#
-		#   panPos     a list of positions in the data
+		#   pxPos      a list of positions in the data
 		#   returns    nothing
 		#   see        @SetIterations
 		def @IterateOnThesePositions(pxPos)
@@ -6244,7 +6244,7 @@ class stzForEachObject from stzObject
 		end
 		# Restricts the next runs of Exec to these positions, in this order.
 		#
-		#   panPos     a list of positions in the data
+		#   pxPos      a list of positions in the data
 		#   returns    nothing
 		#   see        @SetIterations
 		def @IterateOnlyOn(pxPos)
@@ -6252,7 +6252,7 @@ class stzForEachObject from stzObject
 		end
 		# Restricts the next runs of Exec to these positions, in this order.
 		#
-		#   panPos     a list of positions in the data
+		#   pxPos      a list of positions in the data
 		#   returns    nothing
 		#   see        @SetIterations
 		def @IterateOnLyOnThesePositions(pxPos)
@@ -6316,7 +6316,7 @@ class stzForEachObject from stzObject
 		end
 		# Calls the loop's function once for each item in scope, with that item's values as its arguments.
 		#
-		#   pcCode     a function, called with the item's values
+		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   warning    with a single loop variable use v(:Name), as the name itself is not bound
 		#   see        Exec
@@ -6337,7 +6337,7 @@ class stzForEachObject from stzObject
 		end
 	# Calls the loop's function only for the item at one position, or for the items at a list of positions, in the order given.
 	#
-	#   _n_        a position or a list of positions in the data
+	#   xN         a position or a list of positions in the data
 	#   pxCode     a function, called with the item's values
 	#   returns    nothing
 	#   note       the positions given here do not change the scope that Exec uses
@@ -6358,7 +6358,7 @@ class stzForEachObject from stzObject
 	end
 		# Calls the loop's function only for the item at one position, or for the items at a list of positions.
 		#
-		#   _n_        a position or a list of positions in the data
+		#   xN         a position or a list of positions in the data
 		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   see        ExecN
@@ -6367,7 +6367,7 @@ class stzForEachObject from stzObject
 		end
 		# Calls the loop's function only for the item at one position, or for the items at a list of positions.
 		#
-		#   _n_        a position or a list of positions in the data
+		#   xN         a position or a list of positions in the data
 		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   see        ExecN
@@ -6376,8 +6376,8 @@ class stzForEachObject from stzObject
 		end
 		# Calls the loop's function only for the item at one position, or for the items at a list of positions.
 		#
-		#   _n_        a position or a list of positions in the data
-		#   pcCode     a function, called with the item's values
+		#   xN         a position or a list of positions in the data
+		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   see        ExecN
 		def @n(xN, pxCode)
@@ -6388,7 +6388,7 @@ class stzForEachObject from stzObject
 		end
 		# Calls the loop's function only for the item at one position, or for the items at a list of positions.
 		#
-		#   _n_        a position or a list of positions in the data
+		#   xN         a position or a list of positions in the data
 		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   see        ExecN

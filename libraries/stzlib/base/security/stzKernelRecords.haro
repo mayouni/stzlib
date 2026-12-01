@@ -45,6 +45,8 @@ class stzKernelRecords from stzObject
     bThrottled = false
 
     # Builds a feed for the folder harb reads, creating it and its staging folder when absent.
+    #
+    #   tFolder    the path of the folder the records are written into, the one harb reads; created when absent, a trailing separator is dropped
     def init(tFolder)
         tDir = this._NoTrailingSep("" + tFolder)
         tStaging = tDir + ".staging"
@@ -70,6 +72,8 @@ class stzKernelRecords from stzObject
     end
 
     # Answers every URL from [ url, text ] pairs instead of the network; an unknown URL answers "" (a failed fetch).
+    #
+    #   vPairs     a list of [ url, text ] pairs, one per URL to answer; an empty list gives back the network
     def SetFixture(vPairs)
         vFixture = vPairs
         return this

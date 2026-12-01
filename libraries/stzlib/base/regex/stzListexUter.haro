@@ -121,9 +121,9 @@ class stzListexuter from stzObject
     
     # Attaches a piece of Ring code to a trigger, to compute a new list from each match held in @list.
     #
-    #   _cTriggerName_   the name of a registered trigger
-    #   _cCode_          the code as text, which must mention @value or @list and may be wrapped in
-    #                    braces
+    #   pxTriggerName    the name of a registered trigger
+    #   pxCode           a function of the matched list that returns the list to keep (Haro runs no text
+    #                    as code); only the first one attached to a trigger runs
     #   returns          nothing; the code is stored
     #   note             AddComputation and @C are the same call; @list[1] = @list[1] * 10 turns [1,
     #                    "a"] into [10, "a"]
@@ -216,7 +216,7 @@ class stzListexuter from stzObject
     # Returns every sublist of a list that a list pattern matches: the whole list, items nested inside it, and every contiguous run.
     #
     #   pxList      the list to search
-    #   _oListex_   a stzListex built from the pattern
+    #   pxListex    a stzListex built from the pattern
     #   returns     a list of matches
     #   note        [1, "a", 2, "b"] with [@N, @S] gives [1, "a"] and [2, "b"]; the empty list gives
     #               [ ]
@@ -280,8 +280,8 @@ class stzListexuter from stzObject
     end
     # Appends one entry to the state log, recording that a match was turned into another list.
     #
-    #   _cTriggerName_   the trigger that matched
-    #   _cPattern_       its pattern
+    #   pxTriggerName    the trigger that matched
+    #   pxPattern        its pattern
     #   pxMatchedValue   the list matched
     #   pxComputedValue  the list the code produced
     #   returns          nothing; the log grows by one
@@ -324,8 +324,8 @@ class stzListexuter from stzObject
 	end
 	# Attaches a piece of Ring code to a trigger, to compute a new list from each match held in @list.
 	#
-	#   _cTriggerName_   the name of a registered trigger
-	#   _cCode_          the code as text, which must mention @value or @list
+	#   pxTriggerName    the name of a registered trigger
+	#   pxCode           a function of the matched list that returns the list to keep, as AddCode takes it
 	#   returns          nothing; the code is stored
 	#   note             the same call as AddCode
 	#   warning          same limits as AddCode
@@ -335,8 +335,8 @@ class stzListexuter from stzObject
 	end
 	# Attaches a piece of Ring code to a trigger, to compute a new list from each match held in @list.
 	#
-	#   _cTriggerName_   the name of a registered trigger
-	#   _cCode_          the code as text, which must mention @value or @list
+	#   pxTriggerName    the name of a registered trigger
+	#   pxCode           a function of the matched list that returns the list to keep, as AddCode takes it
 	#   returns          nothing; the code is stored
 	#   note             the same call as AddCode
 	#   warning          same limits as AddCode
@@ -416,7 +416,7 @@ class stzListexuter from stzObject
 	    end
 	# Returns the names of the triggers whose log entries depend on a given trigger.
 	#
-	#   _cTriggerName_   the trigger whose dependants are wanted
+	#   pxTriggerName    the trigger whose dependants are wanted
 	#   returns          a list of trigger names, repeats removed
 	#   note             an unknown name or an empty log gives [ ]
 	#   warning          because an entry always depends on its own trigger, a trigger that has
@@ -439,7 +439,7 @@ class stzListexuter from stzObject
 	end
 	# Returns the triggers a trigger depends on, directly and through the entries of those triggers, without repeats.
 	#
-	#   _cTriggerName_   the trigger whose chain is wanted
+	#   pxTriggerName    the trigger whose chain is wanted
 	#   returns          a flat list of trigger names, in the order they are first met; the trigger
 	#                    itself is not in its own chain, and an unknown trigger or an empty log
 	#                    gives [ ]
@@ -535,7 +535,7 @@ class stzListexuter from stzObject
     # Runs the code attached to a trigger on one matched list and returns the list produced.
     #
     #   pxMatchedValue   the matched list
-    #   _cTriggerName_   the trigger whose code is run
+    #   pxTriggerName    the trigger whose code is run
     #   returns          the list after the code; the match itself when the trigger has no code or
     #                    the code raises
     #   note             it is called by Process for every match

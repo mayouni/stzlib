@@ -342,7 +342,7 @@ class stzStringLeadTrail from stzObject
 		end
 	# Removes every copy of a given character from the start of the text, in place.
 	#
-	#   _c_        the character to strip, matched with case
+	#   pxC        the character to strip, matched with case
 	#   returns    nothing; the text changes. RemoveThisLeadingCharQ returns the helper for chaining
 	#   note       xxabxx becomes abxx; the match is case-sensitive, so XxabxX is left alone by "x";
 	#              the RemoveThisLeadingCharCS form takes the case flag; a text of that character
@@ -353,7 +353,7 @@ class stzStringLeadTrail from stzObject
 	end
 		# Removes every copy of a given character from the start of the text, in place.
 		#
-		#   _c_        the character to strip, matched with case
+		#   pxC        the character to strip, matched with case
 		#   returns    nothing; the text changes
 		#   note       the same call as RemoveThisLeadingChar
 		#   see        RemoveThisLeadingChar, RemoveTrailingChar
@@ -388,7 +388,7 @@ class stzStringLeadTrail from stzObject
 		end
 	# Removes every copy of a given character from the end of the text, in place.
 	#
-	#   _c_        the character to strip, matched with case
+	#   pxC        the character to strip, matched with case
 	#   returns    nothing; the text changes. RemoveThisTrailingCharQ returns the helper for
 	#              chaining
 	#   note       xxabxx becomes xxab; the RemoveThisTrailingCharCS form takes the case flag
@@ -398,7 +398,7 @@ class stzStringLeadTrail from stzObject
 	end
 		# Removes every copy of a given character from the end of the text, in place.
 		#
-		#   _c_        the character to strip, matched with case
+		#   pxC        the character to strip, matched with case
 		#   returns    nothing; the text changes
 		#   note       the same call as RemoveThisTrailingChar
 		#   see        RemoveThisTrailingChar, RemoveLeadingChar
@@ -419,7 +419,7 @@ class stzStringLeadTrail from stzObject
 		end
 	# Removes a given character from both ends of the text, in place.
 	#
-	#   _c_        the character to strip, matched with case
+	#   pxC        the character to strip, matched with case
 	#   returns    nothing; the text changes. RemoveThisLeadingAndTrailingCharQ returns the helper
 	#              for chaining
 	#   note       xxabxx becomes ab

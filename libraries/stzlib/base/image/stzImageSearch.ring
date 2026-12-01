@@ -130,6 +130,7 @@ class stzImageIndex from stzObject
 
 	# Adds a picture under a name: a stzImage, or the path of an image file (the name may be "": the path).
 	#
+	#   pImage     a stzImage, or the path of an image file as a text
 	#   note       the picture is embedded once, here; searching never runs the image tower again
 	def AddImage(pImage, pcName)
 		_c_ = "" + pcName
@@ -146,6 +147,8 @@ class stzImageIndex from stzObject
 			return This
 
 	# Adds every image file of a list of paths, each under its own path.
+	#
+	#   pacPaths   a list of image file paths, as texts; each path is also the name its picture is kept under
 	def AddImages(pacPaths)
 		_n_ = len(pacPaths)
 		for _i_ = 1 to _n_

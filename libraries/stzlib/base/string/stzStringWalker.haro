@@ -91,8 +91,8 @@ class stzStringWalker from stzObject
 	# Registers a named walker, a start, an end and the steps to repeat, to be read back by name.
 	#
 	#   ptWalkerName   the name to read it back by, case-sensitive
-	#   _nStart_       the number the walk starts from
-	#   _nEnd_         the number it stops at
+	#   pxStart        the number the walk starts from
+	#   pxEnd          the number the walk stops at
 	#   pxStep         a LIST of the steps taken in turn, such as [ 2 ], not a single number
 	#   returns        nothing; use AddWalkerQ to chain
 	#   note           the walker walks numbers (positions) and does not read the text
@@ -246,8 +246,8 @@ class stzStringWalker from stzObject
 
 	# Visits the characters from a start to an end with a step, runs a piece of code on each, and returns the characters as the code left them.
 	#
-	#   _nStart_   the first position, raised to 1 if smaller
-	#   _nEnd_     the last position, lowered to the length if larger
+	#   pxStart    the first position, raised to 1 if smaller
+	#   pxEnd      the last position, lowered to the length if larger
 	#   pxStep     the amount added to the position each time, above 0
 	#   ptCode     Ring code run for each character, where @char is the character, which it may
 	#              change, and @position its position
@@ -315,7 +315,7 @@ class stzStringWalker from stzObject
 	end
 	# Returns every nth character from a start position, forwards or backwards, as a list.
 	#
-	#   _nStart_   the first position, from 1
+	#   pxStart    the first position, from 1; [ ] is returned when it is outside the text
 	#   pxStep     the step, positive to go forward, negative to go back
 	#   returns    a list of texts; [ ] when the start is outside the text
 	#   note       CharsWithStep(1, 3) on "abcdefghij" gives a, d, g, j and CharsWithStep(10, -3)

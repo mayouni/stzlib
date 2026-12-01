@@ -33,6 +33,10 @@ class stzImageGrid from stzObject
 	@cCols = ""
 
 	# Wraps an engine grid handle, with what its rows and columns mean.
+	#
+	#   pnGridId   the number of the engine handle that holds the grid
+	#   pcRowMeaning  what a row stands for, as a text such as y or level
+	#   pcColumnMeaning  what a column stands for, as a text such as x or level
 	def init(pnGridId, pcRowMeaning, pcColumnMeaning)
 		@nId = pnGridId
 		@cRows = "" + pcRowMeaning
@@ -90,6 +94,9 @@ class stzImageGrid from stzObject
 		return @cCols
 
 	# Returns the number at a row and a column, 1-based; 0 outside the grid.
+	#
+	#   pnRow      the row, 1 is the first
+	#   pnColumn   the column, 1 is the first
 	def At(pnRow, pnColumn)
 		return StzEngineImageGridAt(@nId, pnRow, pnColumn)
 
@@ -115,6 +122,8 @@ class stzImageGrid from stzObject
 		return StzEngineImageGridSum(@nId)
 
 	# Returns one row as a list of numbers.
+	#
+	#   pnRow      the row to read, 1 is the first
 	def ToList(pnRow)
 		_a_ = []
 		_n_ = This.Columns()
@@ -124,6 +133,8 @@ class stzImageGrid from stzObject
 		return _a_
 
 	# Returns the column of the largest value in a row (the first on a tie).
+	#
+	#   pnRow      the row to search, 1 is the first
 	def PeakColumnOfRow(pnRow)
 		_n_ = This.Columns()
 		_nBest_ = 1

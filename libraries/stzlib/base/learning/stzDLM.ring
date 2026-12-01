@@ -482,6 +482,9 @@ class stzDLM from stzObject
 
 	# Forgets one recorded fact (a misconception replaced): the same subject, relation and object, lower-cased.
 	#
+	#   pcS        the fact's subject; the case is ignored
+	#   pcP        the fact's relation; the case is ignored
+	#   pcO        the fact's object; the case is ignored
 	#   returns    the model itself, so calls chain
 	#   see        LearnFact, ForgetLaw
 	def ForgetFact(pcS, pcP, pcO)
@@ -497,6 +500,8 @@ class stzDLM from stzObject
 
 	# Forgets one recorded law of a relation (a wrong rule replaced).
 	#
+	#   pcRel      the relation the law governs; the case is ignored
+	#   pcLaw      the law's name; the case is ignored
 	#   returns    the model itself, so calls chain
 	#   see        LearnLaw, ForgetFact
 	def ForgetLaw(pcRel, pcLaw)

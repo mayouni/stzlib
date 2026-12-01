@@ -55,7 +55,7 @@ class stzOrdinal from stzObject
     
     # Builds an ordinal from a whole number, spelled in the language the library is set to when the object is made.
     #
-    #   _n_        the number to turn into an ordinal
+    #   pxN        the whole number the ordinal is made of
     #   returns    nothing; the object is built
     #   warning    the language is read from the global $vOrdinalConfig at birth, so a later
     #              SetOrdinalLanguage does not reach an object already built
@@ -126,7 +126,7 @@ class stzOrdinal from stzObject
     
     # Builds the English spelling of the number from the suffix table of the language, such as 21st or 12th.
     #
-    #   _aConfig_   the English entry of $vOrdinalConfig: its :suffixes and :special_cases
+    #   pxConfig    the English entry of $vOrdinalConfig: a list with :suffixes and :special_cases
     #   returns     a text
     #   warning     private: ToString calls it, and a call from outside raises error R26
     #   see         ToString
@@ -158,7 +158,7 @@ class stzOrdinal from stzObject
     end
     # Builds the French spelling of the number from the suffix table of the language, such as 1er, 2e or 12ème.
     #
-    #   _aConfig_   the French entry of $vOrdinalConfig: its :suffixes
+    #   pxConfig    the French entry of $vOrdinalConfig: a list with :suffixes
     #   returns     a text
     #   warning     private: ToString calls it, and a call from outside raises error R26; the
     #               feminine form is never produced
@@ -181,7 +181,7 @@ class stzOrdinal from stzObject
     end
     # Builds the Arabic spelling of the number: the ordinal word for 1 to 5, and ال followed by the digits for any other.
     #
-    #   _aConfig_   the Arabic entry of $vOrdinalConfig: its :suffixes list of ordinal words
+    #   pxConfig    the Arabic entry of $vOrdinalConfig: a list with :suffixes, the ordinal words
     #   returns     a text
     #   warning     private: ToString calls it, and a call from outside raises error R26
     #   see         ToString

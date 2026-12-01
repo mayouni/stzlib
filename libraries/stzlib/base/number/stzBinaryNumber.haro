@@ -500,7 +500,7 @@ class stzBinaryNumber from stzObject
 		end
 	# Returns the integer part written in another base.
 	#
-	#   _n_        the base, from 2 to 36, another value raises an error
+	#   pxN        the base to write the integer part in, a whole number from 2 to 36; another value raises an error
 	#   returns    a text of digits in the base, lower-case letters from 10
 	#   note       by hand 11 is 102 in base 3, 13 in base 8 and b in base 16: 0b1011 answers each;
 	#              255 in base 32 is 7v; IntegerPartToBaseN is the same call
@@ -528,7 +528,7 @@ class stzBinaryNumber from stzObject
 
 	# Replaces the number by the binary form of a decimal number, in place.
 	#
-	#   _n_        the decimal number, whole or with a fraction
+	#   pxN        the decimal number to write in binary, whole or with a fraction
 	#   returns    nothing; the content changes
 	#   note       by hand 12500 is 11000011010100 and 5.75 is 101.11: it gives 0b11000011010100 and
 	#              0b101.11; a negative number gives 0b-101, which the constructor itself refuses
@@ -539,7 +539,7 @@ class stzBinaryNumber from stzObject
 	end
 		# Replaces the number by the binary form of a decimal number, in place.
 		#
-		#   _n_        the decimal number, whole or with a fraction
+		#   pxN        the decimal number to write in binary, whole or with a fraction
 		#   returns    nothing; the content changes
 		#   note       the same call as FromDecimalForm: 12500 gives 0b11000011010100
 		#   see        FromDecimalForm, FromHex, ToDecimalForm

@@ -243,8 +243,8 @@ class stzTimex from stzObject
 	end
 	# Reads a step that offers alternatives, such as event A or event B, into one alternation token.
 	#
-	#   _cTokenStr_the text of the alternation, its alternatives joined by vertical bars, with or
-	#              without one group of brackets around them
+	#   pxTokenStr  the text of the alternation, its alternatives joined by vertical bars, with or
+	#               without one group of brackets around them
 	#   returns    a token: [ type alternation, the alternatives, negated 0 ]
 	#   note       (@Event(A)|@Event(B)) and (@Event(A))|(@Event(B)) both give two alternatives
 	#   warning    a quantifier after the group, as in (@Event(A)|@Event(B))+, leaves no alternative, so
@@ -283,7 +283,7 @@ class stzTimex from stzObject
 	end
 	# Reads one step such as @Event(A)? or @Duration* into a token with its type, label, constraints and quantifier.
 	#
-	#   _cTokenStr_the text of one step
+	#   pxTokenStr  the text of one step
 	#   returns    a token as a list of [ name, value ] pairs; [ ] for a text that names no known type
 	#   note       types are instant, duration, event, sequence and frame; + means 1 or more, * 0 or more,
 	#              ? 0 or 1, a count n exactly n, a range n-m from n to m, ~ cyclic; @!Event(X) gives an event
@@ -420,7 +420,7 @@ class stzTimex from stzObject
 	end
 	# Reads the text inside a duration step into constraints: a range with an optional step, a set, or one exact duration.
 	#
-	#   cConstraintStrthe text of the constraints, such as 1h..2h:15min
+	#   pxConstraintStr  the text of the constraints, such as 1h..2h:15min
 	#   returns    a list of constraints, each a list of [ name, value ] pairs; [ ] for an empty text
 	#   note       1h..2h:15min gives a range with start 1h, end 2h and step 15min; 1h gives an exact
 	#              constraint of 60 minutes; {Mon;Wed;Fri} gives a set of three values
@@ -488,7 +488,7 @@ class stzTimex from stzObject
 	end
 	# Returns a duration written as hours and minutes as a number of minutes.
 	#
-	#   _cDuration_the duration as text, such as 1h, 30min, 1h30min, 45 or 30m
+	#   pxDuration  the duration as text, such as 1h, 30min, 1h30min, 45 or 30m
 	#   returns    a number of minutes
 	#   note       1h gives 60, 1h30min gives 90, 45 gives 45 (a bare number is minutes), 2H gives 120
 	#   warning    h and min are the only units: 30s reads as 30 minutes, and a text holding no number,
@@ -609,7 +609,7 @@ class stzTimex from stzObject
 	end
 	# TRUE if the items given so far are the start of a match: the first steps of the pattern consume all of them.
 	#
-	#   _aNormalized_   the items, as NormalizeTarget gives
+	#   pxNormalized    the items, as NormalizeTarget gives
 	#   returns         TRUE or FALSE, as 1 or 0
 	#   note            with no item at all, a pattern with a step could still match; a pattern whose
 	#                   steps are all consumed has nothing more to wait for, so it answers FALSE
@@ -667,8 +667,8 @@ class stzTimex from stzObject
 	end
 	# TRUE if the tokens from a step on consume the items from a position to the very end.
 	#
-	#   _aTokens_       the list of tokens
-	#   _aNormalized_   the items, as NormalizeTarget gives
+	#   pxTokens        the list of tokens
+	#   pxNormalized    the items, as NormalizeTarget gives
 	#   pxTokenIdx      the 1-based index of the first token to use
 	#   pxDataIdx       the 1-based index of the first item to use
 	#   pxMatched       the matches so far, [ ] to start
@@ -800,8 +800,8 @@ class stzTimex from stzObject
 
 	# TRUE if the tokens from a step on match the items starting at a position, items may be left over after.
 	#
-	#   _aTokens_       the list of tokens
-	#   _aNormalized_   the items, as NormalizeTarget gives
+	#   pxTokens        the list of tokens
+	#   pxNormalized    the items, as NormalizeTarget gives
 	#   pxTokenIdx      the 1-based index of the first token to use
 	#   pxDataIdx       the 1-based index of the first item to use
 	#   pxMatched       the matches so far, [ ] to start
@@ -1117,8 +1117,8 @@ class stzTimex from stzObject
 
 	# TRUE if an item satisfies every constraint of a step.
 	#
-	#   _aConstraints_   the list of constraints, from ParseConstraints
-	#   _aData_          the item, with its type, label and minutes
+	#   pxConstraints    the list of constraints, from ParseConstraints
+	#   pxData           the item, with its type, label and minutes
 	#   returns          TRUE or FALSE, as 1 or 0; TRUE for no constraints
 	#   note             a 45 minute duration passes the range 30m..1h and a 90 minute one fails; a
 	#                    step of 20m accepts 50 minutes and rejects 45; a set compares the label
@@ -1198,7 +1198,7 @@ class stzTimex from stzObject
 	end
 	# Records the items of a successful match as the matched parts.
 	#
-	#   _aNormalized_   the matched items
+	#   pxNormalized    the matched items
 	#   returns         nothing; MatchedParts changes
 	#   note            called by the two match methods after a success
 	#   see             MatchedParts, MatchExact
@@ -1349,7 +1349,7 @@ class stzTimex from stzObject
 	end
 	# TRUE if the object is a timeline, judged by its class name containing timeline.
 	#
-	#   oObj       the value to test
+	#   pxObj      the value to test
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a stzTimeLine gives TRUE and a text gives FALSE
 	#   see        NormalizeTarget, @IsStzCalendar
@@ -1363,7 +1363,7 @@ class stzTimex from stzObject
 	end
 	# TRUE if the object is a calendar, judged by its class name containing calendar.
 	#
-	#   oObj       the value to test
+	#   pxObj      the value to test
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        NormalizeTarget, @IsStzTimeLine
 	def @IsStzCalendar(pxObj)
@@ -1376,7 +1376,7 @@ class stzTimex from stzObject
 	end
 	# TRUE if the object is a date-time, judged by its class name containing datetime.
 	#
-	#   oObj       the value to test
+	#   pxObj      the value to test
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        NormalizeTarget, @IsStzDuration
 	def @IsStzDateTime(pxObj)
@@ -1389,7 +1389,7 @@ class stzTimex from stzObject
 	end
 	# TRUE if the object is a duration, judged by its class name containing duration.
 	#
-	#   oObj       the value to test
+	#   pxObj      the value to test
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        NormalizeTarget, @IsStzDateTime
 	def @IsStzDuration(pxObj)

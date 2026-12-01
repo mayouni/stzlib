@@ -118,7 +118,7 @@ class stzStringUnicodeList from stzObject
 	end
 	# Returns the code point at a position.
 	#
-	#   _n_        the 1-based position of the code point
+	#   pxN        the position of the code point, 1 is the first
 	#   returns    a number
 	#   note       position 2 of the codes of Hello gives 101
 	#   warning    a position below 1 or past the end raises the error Out of range!

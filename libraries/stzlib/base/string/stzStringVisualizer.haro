@@ -131,7 +131,7 @@ class stzStringVisualizer from stzObject
 	end
 	# Returns the text in quotes with a second line of carets under every place the given character occurs.
 	#
-	#   _c_        the one character to mark
+	#   pxC        the one character to mark, matched with case
 	#   returns    a text of two lines; "" when the argument is not a single character
 	#   note       VizFindCharCS(c, 0) ignores case; the carets line starts with a space to sit
 	#              under the opening quote

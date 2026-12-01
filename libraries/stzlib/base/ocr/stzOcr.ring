@@ -1070,6 +1070,8 @@ class stzOcr from stzObject
 	@cAnsweredBy = ""
 
 	# Builds the reader of an image, a list of page paths, or a record [ :pages, :lang ]; nothing is read yet.
+	#
+	#   pImage     the path of an image file, a list of page image paths, or a record [ :pages = paths, :lang = a language tag ]
 	def init(pImage)
 		@aPages = _StzOcrPagesOf(pImage)
 		@cLang = _StzOcrLangOf(pImage, [])

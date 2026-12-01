@@ -624,6 +624,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections cut just before each position, so every position starts a section.
 	#
+	#   pxPos      a list of positions in the content, each from 1 to N; duplicates are ignored and the order does not matter
 	#   returns    a list of sections, each [ first, last ]
 	#   note       Duplicates are ignored and the order does not matter; [ 3, 6 ] on 10 positions
 	#              gives [ [ 1, 2 ], [ 3, 5 ], [ 6, 10 ] ]
@@ -779,6 +780,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections cut just after each position, so every position ends a section.
 	#
+	#   pxPos      a list of positions in the content, each from 1 to N; duplicates are ignored and the order does not matter
 	#   returns    a list of sections, each [ first, last ]
 	#   note       Duplicates are ignored and the order does not matter; [ 3, 6 ] on 10 positions
 	#              gives [ [ 1, 3 ], [ 4, 6 ], [ 7, 10 ] ]
@@ -875,8 +877,8 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections before and after a section, which is itself left out; one side is missing when the section touches an end.
 	#
-	#   _n1_       the first position of the section to cut out
-	#   _n2_       the last position of the section to cut out
+	#   xN1        the first position of the section to cut out
+	#   xN2        the last position of the section to cut out
 	#   returns    a list of 0, 1 or 2 sections
 	#   note       SplitAtSection(3, 5) on 10 positions gives [ [ 1, 2 ], [ 6, 10 ] ]; SplitBetween
 	#              is the same method
@@ -1180,8 +1182,8 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the two sections that meet at the start of a section, which begins the second one.
 	#
-	#   _n1_       the first position of the section
-	#   _n2_       the last position of the section, which is ignored
+	#   xN1        the first position of the section
+	#   xN2        the last position of the section, which is ignored
 	#   returns    a list of sections
 	#   note       SplitBeforeSection(3, 5) on 10 positions gives [ [ 1, 2 ], [ 3, 10 ] ]
 	#   see        SplitBeforePosition, SplitBeforeSections, SplitAtSection
@@ -1300,8 +1302,8 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the two sections that meet at the end of a section, which closes the first one.
 	#
-	#   _n1_       the first position of the section, which is ignored
-	#   _n2_       the last position of the section
+	#   xN1        the first position of the section, which is ignored
+	#   xN2        the last position of the section
 	#   returns    a list of sections
 	#   note       SplitAfterSection(3, 5) on 10 positions gives [ [ 1, 5 ], [ 6, 10 ] ]
 	#   see        SplitAfterPosition, SplitAfterSections, SplitAtSection
@@ -1862,8 +1864,8 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections left on each side of one section, which is left out.
 	#
-	#   _n1_       the first position of the section, from 1 to N
-	#   _n2_       the last position of the section, from 1 to N
+	#   xN1        the first position of the section, from 1 to N
+	#   xN2        the last position of the section, from 1 to N
 	#   returns    a list of sections; [ [ 1, 1 ], [ 6, 10 ] ] for 2 to 5 on 10 positions
 	#   note       the two ends may come in either order; a position outside 1..N raises an error
 	#   see        SplitAroundSections, SplitAtSection
@@ -1999,6 +2001,7 @@ class stzSplitter from stzListOfNumbers
 	end
 	# Returns the consecutive pairs formed by the positions, with 1 and N added at the ends, for the splitting methods.
 	#
+	#   pxPos      a list of positions from 1 to N; duplicates are dropped, the order does not matter, and N is added to it
 	#   returns    a list of pairs of numbers
 	#   note       The positions are sorted and deduplicated; [ 3, 6, 8 ] on 10 positions gives [ [
 	#              1, 3 ], [ 3, 6 ], [ 6, 8 ], [ 8, 10 ] ]

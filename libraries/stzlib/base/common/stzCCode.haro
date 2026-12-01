@@ -100,7 +100,7 @@ class stzCCode from stzObject
 
 	# Replaces the stored code with a new text, kept exactly as given: braces and spacing are not cleaned up.
 	#
-	#   _cNewCode_   the new code as text, or a named param such as [ :With = '...' ]
+	#   tNewCode     the new code as text, or a named param such as [ :With = '...' ]
 	#   returns      nothing; use UpdateQ to chain
 	#   note         the code is stored as passed, so '{ x }' keeps its braces, unlike the text
 	#                given to the constructor
@@ -127,7 +127,7 @@ class stzCCode from stzObject
 		end
 		# Replaces the stored code with a new text, as the call with the shorter name does.
 		#
-		#   _cNewCode_   the new code as text
+		#   tNewCode     the new code as text
 		#   returns      nothing; use UpdateWithQ to chain
 		#   see          Update, UpdateBy, UpdateUsing
 		#>
@@ -140,7 +140,7 @@ class stzCCode from stzObject
 			end
 		# Replaces the stored code with a new text, as the call with the shorter name does.
 		#
-		#   _cNewCode_   the new code as text
+		#   tNewCode     the new code as text
 		#   returns      nothing; use UpdateByQ to chain
 		#   see          Update, UpdateWith, UpdateUsing
 		def UpdateBy(tNewCode)
@@ -151,7 +151,7 @@ class stzCCode from stzObject
 			end
 		# Replaces the stored code with a new text, as the call with the shorter name does.
 		#
-		#   _cNewCode_   the new code as text
+		#   tNewCode     the new code as text
 		#   returns      nothing; use UpdateUsingQ to chain
 		#   see          Update, UpdateWith, UpdateBy
 		def UpdateUsing(tNewCode)
@@ -162,7 +162,7 @@ class stzCCode from stzObject
 			end
 	# Hands back the text it was given and leaves the object untouched.
 	#
-	#   _cNewCode_   the text to hand back
+	#   tNewCode     the text to hand back
 	#   returns      the text that was passed in
 	#   warning      does not build a new stzCCode: it returns the argument itself, so it cannot be
 	#                used to get an updated copy of the object

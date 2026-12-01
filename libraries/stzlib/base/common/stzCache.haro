@@ -292,7 +292,7 @@ class stzCache from stzObject
 	end
 	# Returns one line of the cache file, as it is written.
 	#
-	#   _n_        the number of the line to read, from 1
+	#   xN         the number of the line to read, from 1
 	#   returns    the text of that line
 	#   warning    raises an error when the file has no such line
 	#   see        CacheFileLines, CacheFileNumberOfLines

@@ -179,7 +179,7 @@ class stzTablex from stzObject
 	end
 	# Parses a part whose terms are joined by a vertical bar into an alternation token holding the alternatives.
 	#
-	#   _cTokenStr_   the text of the part, with or without outer parentheses
+	#   pxTokenStr    the text of the part, with or without outer parentheses
 	#   returns       a token: [ type, alternation ], [ alternatives, a list of tokens ] and [ negated, 0 ]
 	#   see           ParseConjunction, ParseSingleToken
 	def ParseAlternation(pxTokenStr)
@@ -209,7 +209,7 @@ class stzTablex from stzObject
 	end
 	# Parses a part whose terms are joined by & into a conjunction token holding the conditions.
 	#
-	#   _cTokenStr_   the text of the part, with or without outer parentheses
+	#   pxTokenStr    the text of the part, with or without outer parentheses
 	#   returns       a token: [ type, conjunction ], [ conditions, a list of tokens ] and [ negated, 0 ]
 	#   see           ParseAlternation, ParseSingleToken
 	def ParseConjunction(pxTokenStr)
@@ -237,7 +237,7 @@ class stzTablex from stzObject
 	end
 	# Parses one term such as unique(name) or @cs:contains(Ali) into a token: its type, value, constraints and flags.
 	#
-	#   _cTokenStr_   the text of one term
+	#   pxTokenStr    the text of one term
 	#   returns       a token as a list of [ key, value ] pairs; [ ] for empty text; an ERROR token for a term it does not know
 	#   note          @! sets negated, @cs: sets casesensitive, the quantifiers + * ? and n-m fill min and max, and Match never reads min and max; a term with no parentheses, such as cols, gets no constraint
 	#   see           ParseConstraints, ParsePattern
@@ -659,7 +659,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the table satisfies every token of the list, an alternation needing one alternative and a conjunction all of its conditions.
 	#
-	#   _aTokens_   the parsed tokens
+	#   pxTokens    the parsed tokens
 	#   pxTable     the stzTable to test
 	#   returns     TRUE or FALSE (1 or 0)
 	#   see         Match, MatchSingleToken
@@ -708,7 +708,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the table satisfies one token, after applying the token's negation; a token of an unknown type is FALSE.
 	#
-	#   _aToken_   one parsed token
+	#   pxToken    one parsed token
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        MatchTokens, CheckCols
@@ -817,7 +817,7 @@ class stzTablex from stzObject
 
 	# TRUE if the column count of the table meets the first exact, greater or less constraint of the token; no constraint gives FALSE.
 	#
-	#   _aToken_   a cols token
+	#   pxToken    a cols token
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       greater means at least and less means at most: 4 columns satisfy both greater 4
@@ -864,7 +864,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the row count of the table meets the first exact, greater or less constraint of the token; no constraint gives FALSE.
 	#
-	#   _aToken_   a rows token
+	#   pxToken    a rows token
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       greater means at least and less means at most
@@ -909,7 +909,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the table has a column of the name held in the token value.
 	#
-	#   _aToken_   a col token whose value is the column name
+	#   pxToken    a col token whose value is the column name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckColName, CheckHasCol
@@ -923,7 +923,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the table holds a row whose cells equal the comma-separated values of the token, the case being ignored.
 	#
-	#   _aToken_   a row token whose value is the cells separated by commas, such as 2,Sara,32,Paris
+	#   pxToken    a row token whose value is the cells separated by commas, such as 2,Sara,32,Paris
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       the row must have exactly as many cells as the token lists
@@ -954,7 +954,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if some cell of the table lies in the range of the token, or equals one of the values of its set.
 	#
-	#   _aToken_   a cell token with a range constraint such as 25..45, or a set such as {Ali;Zed}
+	#   pxToken    a cell token with a range constraint such as 25..45, or a set such as {Ali;Zed}
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a range holds for number cells only; a set compares the written form of each cell, the case being ignored
@@ -1006,7 +1006,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the table has a column of the name held in the token value, the case being ignored.
 	#
-	#   _aToken_   a colname token whose value is the name
+	#   pxToken    a colname token whose value is the name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckCol, CheckHasCol
@@ -1019,7 +1019,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the table has the property named in the token: empty, nonempty, sorted or calculated; any other name gives FALSE.
 	#
-	#   _aToken_   a property token whose value is the property name
+	#   pxToken    a property token whose value is the property name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        Match
@@ -1045,7 +1045,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if some cell of the table equals the value of the token, the case being ignored unless the token says otherwise.
 	#
-	#   _aToken_   a contains token whose value is the cell value
+	#   pxToken    a contains token whose value is the cell value
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a value that reads as a number is compared with the number cells by value; text and lists are compared by their written form
@@ -1114,7 +1114,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the named column is in ascending order, the case being ignored unless the token says otherwise.
 	#
-	#   _aToken_   a sorted token whose value is the column name
+	#   pxToken    a sorted token whose value is the column name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0); FALSE for a column the table does not have
 	#   note       numbers compare as numbers and text as text, only neighbours of the same type; with @cs: a lower-case letter sorts after an upper-case one
@@ -1160,7 +1160,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if no value repeats in the named column; the case is ignored unless the token says otherwise.
 	#
-	#   _aToken_   a unique token whose value is the column name
+	#   pxToken    a unique token whose value is the column name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0); FALSE for a column the table does not have
 	#   note       a and A repeat each other, but with @cs: they are two values
@@ -1197,7 +1197,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if some value repeats in the named column; the case is ignored unless the token says otherwise.
 	#
-	#   _aToken_   a duplicates token whose value is the column name
+	#   pxToken    a duplicates token whose value is the column name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckUnique, CheckGrouped
@@ -1232,7 +1232,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if two neighbouring values of the named column are equal, which is how grouped data looks.
 	#
-	#   _aToken_   a grouped token whose value is the column name
+	#   pxToken    a grouped token whose value is the column name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       it tests neighbours only, so equal values far apart do not count
@@ -1304,7 +1304,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the named column holds only numbers and two neighbours differ by more than 1, which suggests rows were filtered out.
 	#
-	#   _aToken_   a filtered token whose value is the column name
+	#   pxToken    a filtered token whose value is the column name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a column with one row or a non-number answers FALSE
@@ -1337,7 +1337,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the table has calculated rows or calculated columns.
 	#
-	#   _aToken_   an aggregated token
+	#   pxToken    an aggregated token, not read
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckCalculated
@@ -1348,7 +1348,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the table has more columns than rows, which suggests it is transposed.
 	#
-	#   _aToken_   a transposed token
+	#   pxToken    a transposed token, not read
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckCols
@@ -1358,7 +1358,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the named column is a calculated column; with no name, TRUE if the table has any calculated column.
 	#
-	#   _aToken_   a calculated token, whose value may be the column name
+	#   pxToken    a calculated token, whose value may be the column name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckAggregated, CheckHasCol
@@ -1378,7 +1378,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the table has a column of the name held in the token value.
 	#
-	#   _aToken_   a hascol token whose value is the column name
+	#   pxToken    a hascol token whose value is the column name
 	#   poTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckCol, CheckColName
@@ -1392,7 +1392,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if every value of a column has a type, the token value being column:type with number, string or list as the type.
 	#
-	#   _aToken_   a coltype token whose value reads name:type
+	#   pxToken    a coltype token whose value reads name:type
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       any other type word, or a value without a colon, gives FALSE
@@ -1444,7 +1444,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if every text of the named column matches a regex pattern.
 	#
-	#   _aToken_   a colpattern token whose value reads name:pattern
+	#   pxToken    a colpattern token whose value reads name:pattern
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckFormat
@@ -1479,7 +1479,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the sum of the numbers of a column meets a constraint, the token value being column:value, column:>value or column:<value.
 	#
-	#   _aToken_   a sumcol token whose value reads name:constraint
+	#   pxToken    a sumcol token whose value reads name:constraint
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       non-number cells are skipped; a value that is not a constraint gives FALSE
@@ -1520,7 +1520,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the average of the numbers of a column meets a constraint, the token value being column:value, column:>value or column:<value.
 	#
-	#   _aToken_   an avgcol token whose value reads name:constraint
+	#   pxToken    an avgcol token whose value reads name:constraint
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a column with no number gives FALSE
@@ -1565,7 +1565,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the smallest number of a column meets a constraint, the token value being column:value, column:>value or column:<value.
 	#
-	#   _aToken_   a mincol token whose value reads name:constraint
+	#   pxToken    a mincol token whose value reads name:constraint
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a column with no number gives FALSE
@@ -1609,7 +1609,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the largest number of a column meets a constraint, the token value being column:value, column:>value or column:<value.
 	#
-	#   _aToken_   a maxcol token whose value reads name:constraint
+	#   pxToken    a maxcol token whose value reads name:constraint
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a column with no number gives FALSE
@@ -1654,7 +1654,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the named column holds an empty text or a 0, both counting as null.
 	#
-	#   _aToken_   a nulls token whose value is the column name
+	#   pxToken    a nulls token whose value is the column name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a real 0 is taken for a missing value
@@ -1676,7 +1676,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if the share of cells of a column that are neither empty nor 0 reaches a percentage, the token value being column:percent.
 	#
-	#   _aToken_   a completeness token whose value reads name:percent
+	#   pxToken    a completeness token whose value reads name:percent
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a real 0 counts as missing, so a column of 3 with one 0 is 66.7 percent complete
@@ -1710,7 +1710,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if every value of the named column is a number.
 	#
-	#   _aToken_   a numeric token whose value is the column name
+	#   pxToken    a numeric token whose value is the column name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckAlphabetic, CheckColType
@@ -1732,7 +1732,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if every value of the named column is a text made of letters only.
 	#
-	#   _aToken_   an alphabetic token whose value is the column name
+	#   pxToken    an alphabetic token whose value is the column name
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0); FALSE for a column holding a non-text
 	#   see        CheckNumeric
@@ -1758,7 +1758,7 @@ class stzTablex from stzObject
 	end
 	# TRUE if every text of the named column fits a regex format, the token value being column:format.
 	#
-	#   _aToken_   a format token whose value reads name:format
+	#   pxToken    a format token whose value reads name:format
 	#   pxTable    the stzTable to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        MatchesFormat, CheckColPattern
@@ -1793,8 +1793,8 @@ class stzTablex from stzObject
 	end
 	# TRUE if a text fits a regex format.
 	#
-	#   _cValue_    the text to test
-	#   _cFormat_   the regex pattern to match it against
+	#   pxValue     the text to test
+	#   pxFormat    the regex pattern to match it against
 	#   returns     TRUE or FALSE (1 or 0)
 	#   see         CheckFormat
 	def MatchesFormat(pxValue, pxFormat)
