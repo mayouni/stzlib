@@ -19,11 +19,19 @@
 # Each set is heard twice by Whisper small (the language named): PLAIN, and PROMPTED with the domain's word list
 # (domain_words_sales.txt, StzEngineNeuralWhisperTranscribePrompted) -- the guard too, since a product that reads the
 # list first reads it for every recording. Writes results/terms.txt and every transcript to results/terms/.
+#
+# Another hearing model of the same folder is measured by naming it: HEAR_MODEL=ggml-base.bin HEAR_TAG=_base writes
+# results/terms_base.txt and results/terms_base/ (the folder made first).
 
 load "../../stzBase.ring"
 
 tModels = Slashes(SysGet("STZ_MODELS_DIR"))
-$tModelPath = tModels + "/speech/ggml-small.bin"
+$tModelFile = SysGet("HEAR_MODEL")
+if $tModelFile = ""
+	$tModelFile = "ggml-small.bin"
+end
+$tModelPath = tModels + "/speech/" + $tModelFile
+tTag = SysGet("HEAR_TAG")
 tHere = CurrentDir() + "/recordings/"
 $tWordList = Trim(Read("domain_words_sales.txt"))
 
@@ -67,7 +75,7 @@ for r = 1 to Len(vF)
 end
 ? "domain " + String(Len(vDomain)) + " sentences, guard " + String(Len(vGuard)) + " recordings"
 
-tOut = "RADAR-DOMAINHEARING-01 (a): Whisper small on a domain's terms -- " + Date() + " " + Time() + Char(10) + Char(10)
+tOut = "RADAR-DOMAINHEARING-01 (a): " + $tModelFile + " on a domain's terms -- " + Date() + " " + Time() + Char(10) + Char(10)
 tOut = tOut + "mode" + Char(9) + "term groups missed" + Char(9) + "domain words wrong" + Char(9) + "guard fr words wrong" + Char(9) + "guard en words wrong" + Char(9) + "seconds" + Char(10)
 vModes = [ "plain", "prompted" ]
 for m = 1 to 2
@@ -120,10 +128,10 @@ for m = 1 to 2
 	end
 	nSec = Floor((Clock() - nT0) / ClocksPerSecond())
 	tOut = tOut + vModes[m] + Char(9) + String(nMissed) + "/" + String(nTerms) + Char(9) + String(nDomErr) + "/" + String(nDomWords) + Char(9) + String(vGErr[1]) + "/" + String(vGWords[1]) + Char(9) + String(vGErr[2]) + "/" + String(vGWords[2]) + Char(9) + String(nSec) + Char(10)
-	Write("results/terms/" + vModes[m] + ".tsv", tDetail)
+	Write("results/terms" + tTag + "/" + vModes[m] + ".tsv", tDetail)
 	? tOut
 end
-Write("results/terms.txt", tOut)
+Write("results/terms" + tTag + ".txt", tOut)
 
 func Hear(tPath, tLang, nMode)
 	if nMode = 1

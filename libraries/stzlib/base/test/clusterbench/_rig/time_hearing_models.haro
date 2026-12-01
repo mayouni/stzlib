@@ -1,0 +1,49 @@
+# AICHA-PHONE-01, first rung: the hearing models that fit a phone's memory, beside the one the bench uses.
+#
+#     haro _rig/time_hearing_models.haro       (from the clusterbench folder, STZ_ENGINE_DIR and STZ_MODELS_DIR set)
+#
+# The bench's eight hearing recordings are heard by Whisper small (488 MB), base (148 MB) and tiny (78 MB), plain, the
+# language named, on four threads. The order of the three models turns with each recording, so the machine's drift is
+# spread over all three. No library is loaded: the engine's neural module is called directly.
+# Prints one line a recording and a model (seconds, transcript), then each model's total and its time against small's,
+# and writes both to results/hearing_models.txt.
+
+LoadLib(SysGet("STZ_ENGINE_DIR") + "/zig-out/bin/stz_neural.dll")
+tFolder = SysGet("STZ_MODELS_DIR") + "/speech/"
+vFiles = [ "ggml-small.bin", "ggml-base.bin", "ggml-tiny.bin" ]
+vNames = [ "small", "base", "tiny" ]
+vRec = [ [ "fr01", "fr" ], [ "fr02", "fr" ], [ "fr03", "fr" ], [ "fr04", "fr" ], [ "fr05", "fr" ], [ "en01", "en" ], [ "en02", "en" ], [ "en03", "en" ] ]
+vSum = [ 0, 0, 0 ]
+tOut = "recording" + Char(9) + "model" + Char(9) + "seconds" + Char(9) + "heard" + Char(10)
+nRecs = Len(vRec)
+for r = 1 to nRecs
+	tWav = "recordings/" + vRec[r][1] + ".wav"
+	for k = 0 to 2
+		nArm = (r + k) % 3 + 1
+		nT0 = Clock()
+		tText = StzEngineNeuralWhisperTranscribe(tFolder + vFiles[nArm], tWav, vRec[r][2], 160, 4)
+		nMs = Floor((Clock() - nT0) * 1000 / ClocksPerSecond())
+		vSum[nArm] = vSum[nArm] + nMs
+		tOut = tOut + vRec[r][1] + Char(9) + vNames[nArm] + Char(9) + String(nMs / 1000) + Char(9) + OneLine(tText) + Char(10)
+	end
+end
+tOut = tOut + Char(10)
+for m = 1 to 3
+	tOut = tOut + vNames[m] + ": " + String(vSum[m] / 1000) + " s for the eight recordings, " + String(Divide(vSum[m] * 100, vSum[1], 0)) + "% of small's time" + Char(10)
+end
+? tOut
+Write("results/hearing_models.txt", tOut)
+
+# a transcript on one line
+func OneLine(tText)
+	tLine = ""
+	nLen = Len(tText)
+	for i = 1 to nLen
+		if tText[i] = Char(10) or tText[i] = Char(13) or tText[i] = Char(9)
+			tLine = tLine + " "
+		else
+			tLine = tLine + tText[i]
+		end
+	end
+	return tLine
+end

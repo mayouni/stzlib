@@ -1,0 +1,5 @@
+RADAR-DOMAINHEARING-01 (a): ggml-base.bin on a domain's terms -- 01/12/2026 17:46:27
+
+mode	term groups missed	domain words wrong	guard fr words wrong	guard en words wrong	seconds
+plain	37/83	82/229	87/272	7/107	92
+prompted	16/83	45/229	84/272	7/107	309

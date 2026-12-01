@@ -282,3 +282,33 @@ What the table shows:
 The conditions of the two passes: in pass 1 another desk's guard compiled the library beside LFM3 and the start of
 Granite 4.2 (17:19:31 to 17:21); pass 2 ran with no other heavy process. The per-task lines of pass 2 are
 `results/first_text_<label>.txt`.
+
+## The hearing models that fit a phone (AICHA-PHONE-01, 2026-12-01)
+
+Hearing and speech on a phone belong to this plane since 2026-12-01. The first rung measures the two smaller Whisper
+models beside the one the bench uses, on the engine as it stands, on this machine's processor with four threads. The
+engine reads all three files as they are published.
+
+| model | file | time against small | sales terms missed, plain | with the word list | sales words wrong, plain / list | general French words wrong, plain / list | general English words wrong |
+|---|---|---|---|---|---|---|---|
+| Whisper small | 488 MB | 100% | 32 of 83 | 12 of 83 | 64 / 32 of 229 | 48 / 50 of 272 | 7 of 107 |
+| Whisper base | 148 MB | 39% | 37 of 83 | 16 of 83 | 82 / 45 of 229 | 87 / 84 of 272 | 7 of 107 |
+| Whisper tiny | 78 MB | 11% | 48 of 83 | 37 of 83 | 101 / 86 of 229 | 119 / 126 of 272 | 7 of 107 |
+
+- **The sets** are those of RADAR-DOMAINHEARING-01: twenty sentences of a sales representative's day with 83 term
+  groups, heard plain and with the domain's word list read first, and FLEURS' own speakers as the general set (French
+  10 recordings, English 5). `HEAR_MODEL=ggml-base.bin HEAR_TAG=_base haro _measure_terms.haro` measures a model;
+  small's line is the run of 2026-11-27.
+- **The time** comes from `_rig/time_hearing_models.haro`: the bench's eight recordings heard by the three models, the
+  order turning with each recording, so the ratio holds whatever else the machine is doing (`results/hearing_models.txt`).
+- **Base with the word list is the phone's candidate.** It misses 16 of the 83 terms where small misses 12, in a file
+  a third the size and 39% of the time. With the list it hears the domain better than small does plain (16 against 32).
+- **The word list is what carries base.** On general French, where no list helps, base makes 87 word errors of 272 and
+  small 48.
+- **Tiny hears English read aloud as well as the others** (7 words of 107 for each model, on different words) and
+  French much less well: 37 terms missed with the list, 119 words of 272 on the general set.
+- **The list costs base more time than it costs small**: 3.4 times plain for base (309 s against 92 s for the 35
+  recordings), 2.9 times for small.
+
+The two files come from the transcriber's upstream repository at a pinned revision, their sizes and SHA-256 equal to
+the publisher's listing (`models/MODELS.md`).

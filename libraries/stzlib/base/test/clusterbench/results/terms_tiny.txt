@@ -1,0 +1,5 @@
+RADAR-DOMAINHEARING-01 (a): ggml-tiny.bin on a domain's terms -- 01/12/2026 17:43:34
+
+mode	term groups missed	domain words wrong	guard fr words wrong	guard en words wrong	seconds
+plain	48/83	101/229	119/272	7/107	52
+prompted	37/83	86/229	126/272	7/107	120

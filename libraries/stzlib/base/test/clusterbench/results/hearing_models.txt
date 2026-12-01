@@ -1,0 +1,29 @@
+recording	model	seconds	heard
+fr01	base	2.616	 Le rendez-vous est fixé à 15h devant la mérie.
+fr01	tiny	0.927	 Le rendez-vous est fixé à 15 heures devant la mérit.
+fr01	small	9.579	 Le rendez-vous est fixé à 15h devant la mairie.
+fr02	tiny	0.981	 Le prix du kilo de ce moule est de 2 dinards.
+fr02	small	7.004	 Le prix du kilo de ce moule est de 2 dinars.
+fr02	base	8.969	 le prix du kilo de ce moulet de 2 dinards.
+fr03	small	12.253	 Envoyez la facture à l'agence de SFACS avant vendredi.
+fr03	base	3.73	 Envoyer la facture à l'agence de Sfax avant Vendredi.
+fr03	tiny	0.975	 Envoyez la facture à la chance de se faquça vendredi.
+fr04	base	3.879	 Nous sommes le 12 novembre, 2026.
+fr04	tiny	1.157	 Nous sommes le 12 novembre 2020.
+fr04	small	9.829	 Nous sommes le 12 novembre 2026.
+fr05	tiny	1.251	 remplace toutes les voyelles par des étoiles.
+fr05	small	11.863	 Remplace toutes les voyelles par des étoiles.
+fr05	base	3.143	 remplacent toutes les voyelles par des étoiles.
+en01	small	8.259	 The server restarted at 9.15 this morning.
+en01	base	3.035	 The server restarted at 9.15 this morning.
+en01	tiny	1.016	 The server restarted at 9.15 this morning.
+en02	base	2.979	 Please sort the list in descending order.
+en02	tiny	1.459	 Please sort the list in descending order.
+en02	small	11.684	 Please sort the list in descending order.
+en03	tiny	0.895	 Find every occurrence of the word "soft" on saw.
+en03	small	6.494	 Find every occurrence of the word soft-onsa.
+en03	base	1.374	 Find every occurrence of the word soft-onsa.
+
+small: 76.965 s for the eight recordings, 100% of small's time
+base: 29.725 s for the eight recordings, 39% of small's time
+tiny: 8.661 s for the eight recordings, 11% of small's time
