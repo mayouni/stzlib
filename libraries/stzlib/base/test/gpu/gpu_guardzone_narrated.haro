@@ -9,7 +9,7 @@
 # -7777 first, and checks after the call that the 256 elements past the written part (or past the count, for the
 # operations that return one) still read -7777. The kernel checker does the same for a candidate kernel (GK6, the
 # margin after its output); this guard covers the engine's own operations: scan, segmented scan and reduce, sort,
-# sort of pairs, argsort, compaction, and the sparse product in every variant and lane count.
+# sort of pairs, argsort, compaction, and the sparse product in every variant and lane count and its binned form.
 #
 # Scene 1 is the control: a scan asked for one element more than its input fills writes element n + 1, and the
 # instrument must see that write. Without it, a margin that is never read would pass every scene below.
@@ -112,7 +112,7 @@ for i = 1 to Len(vSizes)
 	StzEngineGpuBufferFree(nHO)
 end
 
-? "-- Scene 6: the sparse product, variants 1, 2, 3 and lanes 2 to 32 --"
+? "-- Scene 6: the sparse product, variants 1, 2, 3, lanes 2 to 32, and binned --"
 nCols = 997
 vX = Seq(nCols, 37, 13)
 vShapes = []
@@ -147,7 +147,16 @@ for i = 1 to Len(vShapes)
 		end
 		StzEngineGpuBufferFree(nHy)
 	end
-	Chk(vS[1] + " (" + String(nZ) + " entries): every variant and lane count left the margin intact" + tBad, tBad = "")
+	nHl = StzEngineGpuBufferNew(4 * (1 + IntDivG(nZ, 1024)))
+	xP = StzEngineGpuSpmvPlan(nHr, nHl, nR, nZ)
+	nHy = Marked(nR + $nMargin)
+	nSt = StzEngineGpuOpSpmvBinned(nHr, nHc, nHva, nHx, nHy, nHl, nR, nZ, Floor(xP[2]), Floor(xP[3]))
+	if nSt != 0 or not Intact(nHy, nR + 1, nR + $nMargin)
+		tBad += " [binned, status " + String(nSt) + "]"
+	end
+	StzEngineGpuBufferFree(nHy)
+	StzEngineGpuBufferFree(nHl)
+	Chk(vS[1] + " (" + String(nZ) + " entries): every variant, lane count and the binned product left the margin intact" + tBad, tBad = "")
 	for nB in [ nHr, nHc, nHva, nHx ]
 		StzEngineGpuBufferFree(nB)
 	end
@@ -218,4 +227,8 @@ func Chk(tWhat, bOk)
 		$nFail += 1
 		? "  [FAIL] " + tWhat
 	end
+end
+
+func IntDivG(nA, nB)
+	return Integer((nA - nA % nB) / nB)
 end

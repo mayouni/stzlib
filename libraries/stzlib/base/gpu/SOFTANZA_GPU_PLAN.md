@@ -5267,6 +5267,45 @@ The other half of the proposal, (b) -- a changed kernel accepted only after it m
 speed is compared -- is GK0's checker since 2026-09-09: mismatch at the visible or the hidden shape returns before
 the timing step.
 
+## GB0-SPMV-V2b STATUS — the binned sparse product: power-law rows 8 to 14 times faster (2026-12-01)
+
+**The question.** The sparse product chooses one kernel for the whole matrix by its mean row length. A matrix whose
+row lengths follow a power law has a small mean, so auto gives it the lanes kernel, and its rows of tens of
+thousands of entries then run on a few threads each while the rest of the device waits.
+
+**The probe, before any build** (scratch, haro v0.79, RTX 3050, ms per product, best of 5 of three products to a
+sync, the table run twice with the methods in opposite orders; the two passes agree within 4%):
+
+| matrix, about 1,000,000 entries | auto | best single kernel | split: long rows on vector, the rest on auto | segmented reduce alone |
+|---|---|---|---|---|
+| Zipf, 100,000 rows of 80000 / r, shuffled | 5.11 | 1.46 (T=32) | 0.54 | 0.82 |
+| five huge rows among rows of 1 to 15 | 6.36 | 1.77 (T=32) | 0.39 | 0.96 |
+| flat rows of 10 (control) | 0.15 | 0.14 (T=8) | 0.15 | 0.96 |
+
+The split won by 2.7 to 4.6 times over the best single kernel and changed nothing on the control. The segmented plan
+(products, then a segmented reduce, then a scatter) was dropped: its reduce alone costs more than the whole split.
+
+**What was built** (engine `gpu_spmv.zig`, stzlib fb57ee654). `stz_gpu_spmv_plan` reads the offsets back once per
+matrix, refuses offsets that do not start at 0, end at nnz and never decrease, lists the rows of 1,024 entries or
+more (AUTO_VECTOR_MIN) and answers the lanes for the other rows (lanesFor of their mean). `stz_gpu_op_spmv_binned`
+runs the lanes kernel over every row, told to skip the long ones (the lanes kernel's fourth parameter, 0 for every
+older caller), and a new kernel, the vector kernel over a LIST of rows, a workgroup each. Both write y directly, so
+there is no scatter. Faces `StzEngineGpuSpmvPlan` and `StzEngineGpuOpSpmvBinned`; the library's `stzGpu.SpmvBinned`
+uploads, plans, runs and downloads.
+
+Guard: `base/test/gpu/gpu_spmv_binned.haro` -- **26 assertions green**. Its clock, same machine:
+
+| matrix | auto | T=32 | binned | the plan, once | auto / binned |
+|---|---|---|---|---|---|
+| Zipf | 7.33 | 2.14 | 0.86 | 1.27 | 8.45x |
+| five huge rows | 6.38 | 1.78 | 0.45 | 0.88 | 14.12x |
+| flat rows of 10 | 0.13 | 0.28 | 0.14 | 0.51 | 0.94x |
+
+The plan costs about one product of auto, once per matrix. The lanes kernel's own table (gpu_spmv_lanes) is
+unchanged by its added comparison; gpu_spmv_narrated 53, gpu_spmv_lanes 19 and gpu_guardzone_narrated 65 (which now
+covers the binned product) are green on the new library. Auto itself still chooses by the mean: a caller who knows
+its rows are skewed calls the binned form, and auto's own choice is left as measured on even rows.
+
 ## NEXT — after the charge (written 2026-10-28): from a checked teaching tool to a production GPU layer
 
 **Where the plane stands.** The charge GK3 to KP3 is through. A kernel can

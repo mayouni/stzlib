@@ -1,0 +1,328 @@
+# gpu_spmv_binned.haro -- GB0-SPMV-V2b: the sparse product for rows whose lengths follow a power law.
+#
+# The sparse product (y = A x, A in CSR form: row offsets, columns, values) picks one kernel for the whole matrix
+# by its MEAN row length. A matrix whose rows follow a power law -- most rows of a few entries, a few rows of tens of
+# thousands -- has a small mean, so the lanes kernel gets it, and its long rows run on a few threads each while the
+# rest of the device waits. The binned product splits the rows in two: a PLAN lists the rows of 1,024 entries or
+# more, once per matrix; then every product runs the lanes kernel over the short rows (skipping the long ones) and
+# the vector kernel, one workgroup of 256 threads a row, over the listed long rows. Both write y directly.
+#
+# Part 1, the answer: whole numbers, the plain loop's sum, to the bit, on shapes that reach every edge: no long row
+#   (the plan lists none), only long rows, one long row first or last, empty rows, a Zipf matrix. The plan's
+#   figures, its refusals, and a margin of 256 after y that nothing writes.
+# Part 2, the clock: about 1,000,000 entries, a Zipf matrix, five huge rows among short ones, and a flat control;
+#   ms per product, best of 5 of three products to a sync. Asserted: on the two power-law matrices the binned
+#   product is at least twice as fast as auto (measured 9.5 and 16 times on 2026-12-01).
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+$nMark = 0 - 7777
+if StzEngineGpuInit($tStzGpuRuntime) = 0
+	? "  [SKIP] every scene: no device (" + StzEngineGpuLastError() + ")"
+	Shutdown(0)
+end
+
+? "-- Part 1: the binned product equals the loop, to the bit --"
+nCols = 997
+vX = []
+for j = 0 to nCols - 1
+	vX + ((j * 37) % 13 - 6)
+end
+vZipf = []
+for r = 1 to 3000
+	nLen = IntDiv(20000, r)
+	if nLen < 1
+		nLen = 1
+	end
+	vZipf + nLen
+end
+vShapes = []
+vShapes + [ "500 rows of 10, no long row", Fill(500, 10) ]
+vShapes + [ "4 rows of 2,000, only long rows", Fill(4, 2000) ]
+vShapes + [ "a long row first", [ 5000, 3, 1, 7, 0, 2 ] ]
+vShapes + [ "a long row last", [ 3, 1, 7, 0, 2, 5000 ] ]
+vShapes + [ "rows of exactly 1,023 and 1,024", [ 1023, 1024, 1023, 1024, 5 ] ]
+vShapes + [ "empty rows among long and short", [ 0, 1, 3000, 0, 5, 2, 1500, 1, 0, 0, 700, 3, 0 ] ]
+vShapes + [ "a Zipf matrix, 3,000 rows of 20000 / r", vZipf ]
+for i = 1 to Len(vShapes)
+	vS = vShapes[i]
+	vCsr = Csr(vS[2], nCols)
+	nR = Len(vS[2])
+	nZ = Len(vCsr[2])
+	vRef = RefSpmv(vCsr[1], vCsr[2], vCsr[3], vX)
+	nLongRef = 0
+	nShortZ = 0
+	for r = 1 to nR
+		if vS[2][r] >= 1024
+			nLongRef += 1
+		else
+			nShortZ += vS[2][r]
+		end
+	end
+	nMean = 0
+	if nR > nLongRef
+		nMean = IntDiv(nShortZ, nR - nLongRef)
+	end
+	nHr = Up(vCsr[1])
+	nHc = Up(vCsr[2])
+	nHva = Up(vCsr[3])
+	nHx = Up(vX)
+	nHl = StzEngineGpuBufferNew(Max1(IntDiv(nZ, 1024)) * 4)
+	nHy = Up(Fill(nR + 256, $nMark))
+	xP = StzEngineGpuSpmvPlan(nHr, nHl, nR, nZ)
+	nPL = Floor(xP[2])
+	nPT = Floor(xP[3])
+	nSt = StzEngineGpuOpSpmvBinned(nHr, nHc, nHva, nHx, nHy, nHl, nR, nZ, nPL, nPT)
+	vAll = StzEngineGpuBufferDownloadList(nHy, nR + 256)
+	vY = []
+	for r = 1 to nR
+		vY + vAll[r]
+	end
+	bMargin = true
+	for r = nR + 1 to nR + 256
+		if vAll[r] != $nMark
+			bMargin = false
+		end
+	end
+	Chk(vS[1] + " (" + String(nZ) + " entries): the plan lists " + String(nPL) + " long rows and " + String(nPT) + " lanes, as counted (" + String(nLongRef) + ", " + String(LanesFor(nMean)) + ")", Floor(xP[1]) = 0 and nPL = nLongRef and nPT = LanesFor(nMean))
+	Chk("...the binned product equals the loop to the bit, status " + String(nSt) + ", and the margin after y is intact", nSt = 0 and @@(vY) = @@(vRef) and bMargin)
+	for nB in [ nHr, nHc, nHva, nHx, nHl, nHy ]
+		StzEngineGpuBufferFree(nB)
+	end
+end
+
+? ""
+? "-- Part 1b: what the plan and the product refuse --"
+nHr = Up([ 0, 3, 5, 9 ])
+nHbad1 = Up([ 1, 3, 5, 9 ])
+nHbad2 = Up([ 0, 3, 5, 8 ])
+nHbad3 = Up([ 0, 6, 5, 9 ])
+nHl = StzEngineGpuBufferNew(4)
+Chk("offsets that do not start at 0 are BAD_ARG", Floor(StzEngineGpuSpmvPlan(nHbad1, nHl, 3, 9)[1]) = 3)
+Chk("offsets that do not end at nnz are BAD_ARG", Floor(StzEngineGpuSpmvPlan(nHbad2, nHl, 3, 9)[1]) = 3)
+Chk("offsets that decrease are BAD_ARG", Floor(StzEngineGpuSpmvPlan(nHbad3, nHl, 3, 9)[1]) = 3)
+Chk("the offsets and the list in one buffer are BAD_ARG", Floor(StzEngineGpuSpmvPlan(nHr, nHr, 3, 9)[1]) = 3)
+xP = StzEngineGpuSpmvPlan(nHr, nHl, 3, 9)
+Chk("good offsets plan: status 0, no long row, lanes 2", Floor(xP[1]) = 0 and Floor(xP[2]) = 0 and Floor(xP[3]) = 2)
+Chk("a lane count that is not 2, 4, 8, 16 or 32 is BAD_ARG", StzEngineGpuOpSpmvBinned(1, 2, 3, 4, 5, 6, 10, 10, 0, 3) = 3)
+Chk("more long rows than rows is BAD_ARG", StzEngineGpuOpSpmvBinned(1, 2, 3, 4, 5, 6, 10, 10, 11, 2) = 3)
+for nB in [ nHr, nHbad1, nHbad2, nHbad3, nHl ]
+	StzEngineGpuBufferFree(nB)
+end
+
+? ""
+? "-- Part 1c: the library's face, stzGpu.SpmvBinned --"
+oG = new stzGpu
+vCsr = Csr(vZipf, nCols)
+vFace = oG.SpmvBinned(vCsr[1], vCsr[2], vCsr[3], vX)
+Chk("SpmvBinned on the Zipf matrix equals Spmv and the loop, to the bit", @@(vFace) = @@(oG.Spmv(vCsr[1], vCsr[2], vCsr[3], vX)) and @@(vFace) = @@(RefSpmv(vCsr[1], vCsr[2], vCsr[3], vX)))
+bRaised = false
+try
+	oG.SpmvBinned([ 0, 3, 2, 3 ], [ 0, 1, 2 ], [ 1, 1, 1 ], [ 1, 1, 1 ])
+catch e
+	bRaised = true
+end
+Chk("...and it raises on offsets that decrease, naming itself", bRaised)
+
+? ""
+? "-- Part 2: about 1,000,000 entries; ms per product, best of 5 (three products to a sync) --"
+nRows = 100000
+nColsBig = 100000
+vZipfB = Fill(nRows, 0)
+for r = 1 to nRows
+	nLen = IntDiv(80000, r)
+	if nLen < 1
+		nLen = 1
+	end
+	vZipfB[((r * 7919) % nRows) + 1] = nLen
+end
+vHuge = []
+for r = 1 to nRows
+	vHuge + ((r % 15) + 1)
+end
+vHuge[7] = 100000
+vHuge[23011] = 50000
+vHuge[48887] = 30000
+vHuge[71003] = 20000
+vHuge[99991] = 10000
+vBig = [ [ "Zipf", vZipfB, true ], [ "five huge rows", vHuge, true ], [ "flat rows of 10", Fill(nRows, 10), false ] ]
+nMaxZ = 1100000
+vCo = []
+vVa = []
+for e = 0 to nMaxZ - 1
+	vCo + ((e * 7919) % nColsBig)
+	vVa + (e % 9 - 4)
+end
+vXb = []
+for j = 0 to nColsBig - 1
+	vXb + ((j * 37) % 13 - 6)
+end
+nHc = Up(vCo)
+nHva = Up(vVa)
+nHx = Up(vXb)
+? "  matrix | entries | long rows | auto | T=32 | binned | plan (once) | auto / binned"
+for i = 1 to Len(vBig)
+	vL = vBig[i][2]
+	nZ = Sum(vL)
+	nHr = Up(Offsets(vL))
+	nHy = StzEngineGpuBufferNew(nRows * 4)
+	nHl = StzEngineGpuBufferNew(Max1(IntDiv(nZ, 1024)) * 4)
+	nT0 = StzEngineWatchTimestampNs()
+	xP = StzEngineGpuSpmvPlan(nHr, nHl, nRows, nZ)
+	nPlanNs = StzEngineWatchTimestampNs() - nT0
+	nAuto = Best(nHr, nHc, nHva, nHx, nHy, nHl, nRows, nZ, 0, 0, 0)
+	nLanes32 = Best(nHr, nHc, nHva, nHx, nHy, nHl, nRows, nZ, 32, 0, 0)
+	nBin = Best(nHr, nHc, nHva, nHx, nHy, nHl, nRows, nZ, 0 - 1, Floor(xP[2]), Floor(xP[3]))
+	? "  " + vBig[i][1] + " | " + String(nZ) + " | " + String(Floor(xP[2])) + " | " + Ms(nAuto) + " | " + Ms(nLanes32) + " | " + Ms(nBin) + " | " + Ms(nPlanNs) + " | " + Ratio(nAuto, nBin)
+	if vBig[i][3]
+		Chk(vBig[i][1] + ": the binned product is at least twice as fast as auto", nBin * 2 <= nAuto)
+	end
+	StzEngineGpuBufferFree(nHr)
+	StzEngineGpuBufferFree(nHy)
+	StzEngineGpuBufferFree(nHl)
+end
+Chk("the happy path counted zero fallbacks", StzEngineGpuCounter(3) = 0)
+
+? ""
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+StzEngineGpuShutdown()
+Shutdown($nFail)
+
+# Best of 5 of three products to a sync, ns per product. nMode 0 auto, 32 the lanes kernel with 32 lanes, -1 binned.
+func Best(nHr, nHc, nHva, nHx, nHy, nHl, nR, nZ, nMode, nLong, nLanes)
+	Run(nHr, nHc, nHva, nHx, nHy, nHl, nR, nZ, nMode, nLong, nLanes)
+	StzEngineGpuSync()
+	nBest = 0
+	for nRep = 1 to 5
+		StzEngineGpuSync()
+		nT0 = StzEngineWatchTimestampNs()
+		for q = 1 to 3
+			Run(nHr, nHc, nHva, nHx, nHy, nHl, nR, nZ, nMode, nLong, nLanes)
+		end
+		StzEngineGpuSync()
+		nNs = IntDiv(StzEngineWatchTimestampNs() - nT0, 3)
+		if nBest = 0 or nNs < nBest
+			nBest = nNs
+		end
+	end
+	return nBest
+end
+
+func Run(nHr, nHc, nHva, nHx, nHy, nHl, nR, nZ, nMode, nLong, nLanes)
+	if nMode = 0
+		StzEngineGpuOpSpmv(nHr, nHc, nHva, nHx, nHy, nR, nZ, 0)
+	elseif nMode > 0
+		StzEngineGpuOpSpmvLanes(nHr, nHc, nHva, nHx, nHy, nR, nZ, nMode)
+	else
+		StzEngineGpuOpSpmvBinned(nHr, nHc, nHva, nHx, nHy, nHl, nR, nZ, nLong, nLanes)
+	end
+end
+
+# What the engine's lanesFor answers: the power of two at or below the mean, 2 to 32.
+func LanesFor(nMean)
+	nT = 2
+	while nT < 32 and nT * 2 <= nMean
+		nT *= 2
+	end
+	return nT
+end
+
+# A CSR of whole numbers from a list of row lengths: [ offsets, columns, values ].
+func Csr(vLens, nCols)
+	vRp = [ 0 ]
+	vCo = []
+	vVa = []
+	nE = 0
+	for r = 1 to Len(vLens)
+		for q = 1 to vLens[r]
+			vCo + ((nE * 7919 + r * 31) % nCols)
+			vVa + (nE % 9 - 4)
+			nE += 1
+		end
+		vRp + nE
+	end
+	return [ vRp, vCo, vVa ]
+end
+
+func RefSpmv(vRp, vCo, vVa, vX)
+	vY = []
+	for r = 1 to Len(vRp) - 1
+		nAcc = 0
+		for e = vRp[r] + 1 to vRp[r + 1]
+			nAcc += vVa[e] * vX[vCo[e] + 1]
+		end
+		vY + nAcc
+	end
+	return vY
+end
+
+func Offsets(vLens)
+	vRp = [ 0 ]
+	nE = 0
+	for q = 1 to Len(vLens)
+		nE += vLens[q]
+		vRp + nE
+	end
+	return vRp
+end
+
+func Sum(vList)
+	nS = 0
+	for q = 1 to Len(vList)
+		nS += vList[q]
+	end
+	return nS
+end
+
+func Fill(nCount, nV)
+	vOut = []
+	for i = 1 to nCount
+		vOut + nV
+	end
+	return vOut
+end
+
+func Max1(nV)
+	if nV < 1
+		return 1
+	end
+	return nV
+end
+
+func Up(vList)
+	nB = StzEngineGpuBufferNew(Len(vList) * 4)
+	StzEngineGpuBufferUploadList(nB, vList)
+	return nB
+end
+
+func Chk(tWhat, bOk)
+	if bOk
+		$nPass += 1
+		? "  [OK] " + tWhat
+	else
+		$nFail += 1
+		? "  [FAIL] " + tWhat
+	end
+end
+
+func Ratio(nA, nB)
+	nH = IntDiv(nA * 100, nB)
+	return String(IntDiv(nH, 100)) + "." + Pad(nH % 100) + "x"
+end
+
+func Ms(nNs)
+	nH = IntDiv(nNs, 10000)
+	return String(IntDiv(nH, 100)) + "." + Pad(nH % 100)
+end
+
+func Pad(nX)
+	if nX < 10
+		return "0" + String(nX)
+	end
+	return String(nX)
+end
+
+func IntDiv(nA, nB)
+	return Integer((nA - nA % nB) / nB)
+end

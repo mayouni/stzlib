@@ -1708,7 +1708,7 @@ class stzGpu from stzObject
 	#   returns    a list of nrows numbers
 	#   note       the offsets and columns travel as f32 whole numbers, exact below 2^24: at most 16,777,216 entries; the CSR is not checked, a row pointer that is not non-decreasing or a column past x gives a meaningless answer (nothing crashes); the sum adds along a row left to right (a short row) or in a tree (a long one), so it is exact on whole numbers and within f32 rounding otherwise
 	#   warning    one-shot: it uploads the matrix, runs and downloads; raises an error when no GPU device is available
-	#   see        Spmm, SpmvRouted, SegmentedReduce
+	#   see        Spmm, SpmvRouted, SpmvBinned, SegmentedReduce
 	# ---- GB0: the sparse-dense product ---------------------------------------
 	#@ aka  Two kernels, the shape decides: one thread per row (no waste on a short row) and one workgroup of 256 threads per row (right for a long one), chosen by the mean row length against the threshold the guard measured, or by the caller through SpmvWith.
 	def Spmv(pxRowPtr, pxCols, pxVals, pxX)
@@ -1743,6 +1743,45 @@ class stzGpu from stzObject
 		vOut = StzEngineGpuBufferDownloadList(nHY, nR)
 		_FreeIds(vIds)
 		_FreeIds([nHY])
+		return vOut
+	end
+	# Returns the same product for a matrix whose row lengths are far apart, computed on the device in two passes (GB0-SPMV-V2b).
+	#
+	#   pxRowPtr   nrows + 1 offsets, as Spmv takes them
+	#   pxCols     the column of every stored entry
+	#   pxVals     the value of every stored entry
+	#   pxX        the dense vector
+	#   returns    a list of nrows numbers
+	#   note       a plan lists the rows of 1,024 entries or more; the other rows run several neighbouring threads each and the listed rows a workgroup of 256 each, both writing the answer directly. On a matrix whose rows follow a power law it is 8 to 14 times faster than Spmv's choice by the mean (about 1,000,000 entries, gpu_spmv_binned.haro); on rows of even length it equals it. The plan reads the offsets back once and refuses offsets that decrease
+	#   warning    one-shot: it uploads the matrix, plans, runs and downloads; raises an error when no GPU device is available
+	#   see        Spmv, SpmvWith
+	def SpmvBinned(pxRowPtr, pxCols, pxVals, pxX)
+		this._RequireDevice()
+		this._SpCheck(pxRowPtr, pxCols, pxVals, pxX, "SpmvBinned")
+		nR = ring_len(pxRowPtr) - 1
+		nZ = ring_len(pxVals)
+		vIds = this._SpUpload(pxRowPtr, pxCols, pxVals, pxX, nR, "SpmvBinned")
+		nCap = Integer((nZ - nZ % 1024) / 1024) + 1
+		nHY = StzEngineGpuBufferNew(nR * 4)
+		nHL = StzEngineGpuBufferNew(nCap * 4)
+		if nHY = 0 or nHL = 0
+			_FreeIds(vIds)
+			_FreeIds([nHY, nHL])
+			StzRaise("SpmvBinned: no device buffer (" + StzEngineGpuLastError() + ")")
+		end
+		xPlan = StzEngineGpuSpmvPlan(vIds[1], nHL, nR, nZ)
+		nSt = Floor(xPlan[1])
+		if nSt = 0
+			nSt = StzEngineGpuOpSpmvBinned(vIds[1], vIds[2], vIds[3], vIds[4], nHY, nHL, nR, nZ, Floor(xPlan[2]), Floor(xPlan[3]))
+		end
+		if nSt != 0
+			_FreeIds(vIds)
+			_FreeIds([nHY, nHL])
+			StzRaise("SpmvBinned: the op refused (status " + String(nSt) + ").")
+		end
+		vOut = StzEngineGpuBufferDownloadList(nHY, nR)
+		_FreeIds(vIds)
+		_FreeIds([nHY, nHL])
 		return vOut
 	end
 	# Returns the product of a sparse matrix and a dense matrix of several columns, computed on the device.
