@@ -50,7 +50,7 @@ class stzStringEncoder from stzObject
 
 	# Builds an encoder over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to encode or decode, or a stzString whose content is used, any
+	#   pxStrOrStzStrObj  the text to encode or decode, or a stzString whose content is used, any
 	#                     other value raises an error
 	#   returns           nothing; the object is built
 	#   note              pass a plain text and read the result with Content; stzString does it
@@ -124,7 +124,7 @@ class stzStringEncoder from stzObject
 	end
 	# Replaces the held text by the text that hexadecimal digits spell, in place, taking each pair of digits as one character.
 	#
-	#   cHex       the hexadecimal digits, two per character, a trailing odd digit is dropped
+	#   pxHex      the hexadecimal digits, two per character, a trailing odd digit is dropped
 	#   returns    nothing; the text changes. FromHexQ returns the encoder for chaining
 	#   note       for ASCII text it round-trips with ToHex
 	#   warning    each byte becomes its own character, so only pairs below 80 give the expected
@@ -360,7 +360,7 @@ class stzStringEncoder from stzObject
 	end
 	# Replaces the held text by the characters whose code points are given, in place.
 	#
-	#   cCodes     the code points as decimal numbers separated by a single space
+	#   pxCodes    the code points as decimal numbers separated by a single space
 	#   returns    nothing; the text changes. FromCharCodesQ returns the encoder for chaining
 	#   note       any code point works, so 128512 gives an emoji
 	#   see        ToCharCodes, FromBinary

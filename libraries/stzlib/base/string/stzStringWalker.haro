@@ -44,7 +44,7 @@ class stzStringWalker from stzObject
 
 	# Builds a walker over a text or over a stzString object, to visit its characters from a start to an end with a step.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, whose characters are visited
+	#   pxStrOrStzStrObj  a text, or a stzString object, whose characters are visited
 	#   returns           nothing; the object is built
 	#   warning           any other kind of value raises "Can't create stzStringWalker! Parameter
 	#                     must be a string or stzString object."; the walker only reads, so a
@@ -90,10 +90,10 @@ class stzStringWalker from stzObject
 
 	# Registers a named walker, a start, an end and the steps to repeat, to be read back by name.
 	#
-	#   pcWalkerName   the name to read it back by, case-sensitive
+	#   ptWalkerName   the name to read it back by, case-sensitive
 	#   _nStart_       the number the walk starts from
 	#   _nEnd_         the number it stops at
-	#   nStep          a LIST of the steps taken in turn, such as [ 2 ], not a single number
+	#   pxStep         a LIST of the steps taken in turn, such as [ 2 ], not a single number
 	#   returns        nothing; use AddWalkerQ to chain
 	#   note           the walker walks numbers (positions) and does not read the text
 	#   warning        A single number for nStep, as the parameter name suggests, raises "the steps
@@ -109,7 +109,7 @@ class stzStringWalker from stzObject
 		end
 	# Returns the numbers that the named walker visits, from its start to its end.
 	#
-	#   pcWalkerName   the name given to AddWalker, case-sensitive
+	#   ptWalkerName   the name given to AddWalker, case-sensitive
 	#   returns        a list of numbers
 	#   note           AddWalker("w", 1, 10, [2]) gives 1, 3, 5, 7, 9
 	#   warning        An unknown name, or a different case, raises "pcWalkerName must be a valid
@@ -143,7 +143,7 @@ class stzStringWalker from stzObject
 	end
 	# Removes the first walker that has the given name.
 	#
-	#   pcWalkerName   the name of the walker to remove
+	#   ptWalkerName   the name of the walker to remove
 	#   returns        nothing
 	#   note           an unknown name changes nothing and raises nothing
 	#   see            RemoveWalkers, AddWalker
@@ -214,7 +214,7 @@ class stzStringWalker from stzObject
 		end
 	# Returns the character at a position, counted from 1.
 	#
-	#   n          the position, from 1
+	#   pxN        the position, from 1
 	#   returns    a one-character text
 	#   note       position 0 or beyond the length raises "Index out of range!"
 	#   see        FirstChar, LastChar
@@ -248,8 +248,8 @@ class stzStringWalker from stzObject
 	#
 	#   _nStart_   the first position, raised to 1 if smaller
 	#   _nEnd_     the last position, lowered to the length if larger
-	#   nStep      the amount added to the position each time, above 0
-	#   pcCode     Ring code run for each character, where @char is the character, which it may
+	#   pxStep     the amount added to the position each time, above 0
+	#   ptCode     Ring code run for each character, where @char is the character, which it may
 	#              change, and @position its position
 	#   returns    a list of texts
 	#   note       the code can set @char: '@char = upper(@char)' on "abcdefghij" from 1 to 10 step
@@ -287,8 +287,8 @@ class stzStringWalker from stzObject
 
 	# Returns the characters from one position to another, forwards or backwards, as a list.
 	#
-	#   n1         the first position, from 1
-	#   n2         the last position, from 1
+	#   pxN1       the first position, from 1
+	#   pxN2       the last position, from 1
 	#   returns    a list of texts; [ ] when a position is outside the text
 	#   note       CharsFromTo(5, 2) on "abcdefghij" gives e, d, c, b; positions 0 or past the
 	#              length give [ ] without an error
@@ -316,7 +316,7 @@ class stzStringWalker from stzObject
 	# Returns every nth character from a start position, forwards or backwards, as a list.
 	#
 	#   _nStart_   the first position, from 1
-	#   nStep      the step, positive to go forward, negative to go back
+	#   pxStep     the step, positive to go forward, negative to go back
 	#   returns    a list of texts; [ ] when the start is outside the text
 	#   note       CharsWithStep(1, 3) on "abcdefghij" gives a, d, g, j and CharsWithStep(10, -3)
 	#              gives j, g, d, a

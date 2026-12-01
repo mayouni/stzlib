@@ -49,7 +49,7 @@ class stzParseTree from stzObject
 
 	# Builds one node of a parse tree with a label: a phrase label such as NP, VP, PP or S, or the part-of-speech tag on a leaf.
 	#
-	#   pcLabel    the phrase label or, on a leaf, the part-of-speech tag, such as NN
+	#   ptLabel    the phrase label or, on a leaf, the part-of-speech tag, such as NN
 	#   returns    nothing; the node is built, empty and without children
 	#   note       a number is accepted and turned into its text; by hand, a leaf is made with a tag
 	#              and SetWord, a phrase with a label and AddChild
@@ -61,7 +61,7 @@ class stzParseTree from stzObject
 	end
 	# Sets the word of a leaf node and returns the node, so calls chain.
 	#
-	#   pcWord     the token the leaf stands for
+	#   ptWord     the token the leaf stands for
 	#   returns    the same node
 	#   note       the parser itself builds trees from the bottom up with it
 	#   see        Word, AddChild
@@ -72,7 +72,7 @@ class stzParseTree from stzObject
 	end
 	# Appends a node under this one as its last child and returns this node, so calls chain.
 	#
-	#   oNode      the stzParseTree to attach
+	#   pxNode     the stzParseTree to attach
 	#   returns    the same node (the parent)
 	#   note       Ring copies the child on appending, so changes made to the child object
 	#              afterwards do not reach the tree
@@ -179,7 +179,7 @@ class stzParseTree from stzObject
 	end
 	# Returns every node of the tree, this one included, whose label equals the given one.
 	#
-	#   pcLabel    the phrase label to search for, in any case and with spaces around it ignored
+	#   ptLabel    the phrase label to search for, in any case and with spaces around it ignored
 	#   returns    a list of stzParseTree nodes; [ ] when none match
 	#   note       the answer holds objects, not text; Phrases gives their words
 	#   see        Phrases
@@ -202,7 +202,7 @@ class stzParseTree from stzObject
 	end
 	# Returns the words of every phrase of one kind, as texts, in tree order.
 	#
-	#   pcLabel    the phrase label to collect, such as NP or VP, in any case
+	#   ptLabel    the phrase label to collect, such as NP or VP, in any case
 	#   returns    a list of texts; [ ] when the label is absent
 	#   note       a phrase that contains another of the same kind is listed beside it
 	#   see        NounPhrases, VerbPhrases, PrepositionalPhrases

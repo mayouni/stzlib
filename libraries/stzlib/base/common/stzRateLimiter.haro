@@ -56,7 +56,7 @@ class stzRateLimiter from stzObject
 
 	# Creates an empty rate limiter with a name, ready to receive one limit per key.
 	#
-	#   pcName     the limiter's name, used in reports and refusal notes
+	#   pxName     the limiter's name, used in reports and refusal notes
 	#   returns    nothing; the object is built
 	#   see        SetLimit, Name_
 	def init(pxName)
@@ -66,8 +66,8 @@ class stzRateLimiter from stzObject
 	end
 	# Blocks a key until it is unblocked, whatever its bucket holds, and notes the refusal reason.
 	#
-	#   pcKey      the key to block, matched without regard to case
-	#   pcReason   why it is blocked, kept for BlockOf and the refusal note
+	#   pxKey      the key to block, matched without regard to case
+	#   pxReason   why it is blocked, kept for BlockOf and the refusal note
 	#   returns    the limiter itself, so calls chain
 	#   warning    blocking a key again replaces the earlier block and resets its refused count
 	#   see        BlockFor, Unblock, IsBlocked
@@ -77,9 +77,9 @@ class stzRateLimiter from stzObject
 	end
 	# Blocks a key for a number of milliseconds, after which the block lifts by itself; 0 or less blocks it without end.
 	#
-	#   pcKey      the key to block, matched without regard to case
-	#   pcReason   why it is blocked
-	#   pnMs       how long the block lasts, in milliseconds
+	#   pxKey      the key to block, matched without regard to case
+	#   pxReason   why it is blocked
+	#   pxMs       how long the block lasts, in milliseconds
 	#   returns    the limiter itself, so calls chain
 	#   warning    the end of the block is stored as wall-clock epoch milliseconds
 	#   see        Block, Unblock, BlockOf
@@ -94,7 +94,7 @@ class stzRateLimiter from stzObject
 	end
 	# Lifts the block on a key; a key that is not blocked changes nothing.
 	#
-	#   pcKey      the key to unblock, matched without regard to case
+	#   pxKey      the key to unblock, matched without regard to case
 	#   returns    the limiter itself, so calls chain
 	#   warning    the bucket keeps whatever it held, so a key blocked for a long time may be
 	#              refused right after
@@ -113,7 +113,7 @@ class stzRateLimiter from stzObject
 	end
 	# TRUE if the key is blocked now.
 	#
-	#   pcKey      the key to test, matched without regard to case
+	#   pxKey      the key to test, matched without regard to case
 	#   returns    TRUE or FALSE
 	#   see        Block, BlockOf
 	def IsBlocked(pxKey)
@@ -121,7 +121,7 @@ class stzRateLimiter from stzObject
 	end
 	# Returns the block on a key as [ :reason, :until, :refused ], or an empty list when it is not blocked.
 	#
-	#   pcKey      the key to look up, matched without regard to case
+	#   pxKey      the key to look up, matched without regard to case
 	#   returns    a hashlist; [ ] when not blocked
 	#   warning    :until is 0 for a block without end, else epoch milliseconds; :refused counts the
 	#              Allow calls the block turned away
@@ -174,7 +174,7 @@ class stzRateLimiter from stzObject
 	end
 	# Gives a key its own token bucket: it holds nBurst tokens and refills at nRatePerSec tokens a second.
 	#
-	#   pcKey         the key to limit, matched without regard to case
+	#   pxKey         the key to limit, matched without regard to case
 	#   nRatePerSec   the sustained rate, in tokens a second
 	#   nBurst        the bucket size, the most tokens that can be spent at once
 	#   returns       the limiter itself, so calls chain
@@ -201,7 +201,7 @@ class stzRateLimiter from stzObject
 	end
 	# TRUE if the key has a bucket.
 	#
-	#   pcKey      the key to test, matched without regard to case
+	#   pxKey      the key to test, matched without regard to case
 	#   returns    TRUE or FALSE
 	#   see        SetLimit, Keys
 	def HasLimit(pxKey)
@@ -221,7 +221,7 @@ class stzRateLimiter from stzObject
 	end
 	# Takes one token from the key's bucket and answers whether the request may go ahead.
 	#
-	#   pcKey      the key making the request, matched without regard to case
+	#   pxKey      the key making the request, matched without regard to case
 	#   returns    TRUE or FALSE
 	#   warning    a key with no limit is always allowed; a blocked key is always refused, and its
 	#              refusal is counted on the block and not in RejectedCount
@@ -232,8 +232,8 @@ class stzRateLimiter from stzObject
 	end
 	# Takes n tokens from the key's bucket at once and answers whether the request may go ahead.
 	#
-	#   pcKey      the key making the request, matched without regard to case
-	#   n          how many tokens the request costs
+	#   pxKey      the key making the request, matched without regard to case
+	#   xN         how many tokens the request costs
 	#   returns    TRUE or FALSE
 	#   warning    n of 0 is always allowed; a refused request takes nothing from the bucket
 	#   see        Allow, Available
@@ -266,7 +266,7 @@ class stzRateLimiter from stzObject
 	end
 	# Returns how many tokens are left in the key's bucket, as a decimal, or -1 for a key with no limit.
 	#
-	#   pcKey      the key to read, matched without regard to case
+	#   pxKey      the key to read, matched without regard to case
 	#   returns    a number
 	#   warning    the bucket refills continuously, so a reading just after a spend is already a
 	#              little above the exact remainder
@@ -279,7 +279,7 @@ class stzRateLimiter from stzObject
 	end
 	# Returns how many tokens were granted to the key so far; 0 for an unknown key.
 	#
-	#   pcKey      the key to read, matched without regard to case
+	#   pxKey      the key to read, matched without regard to case
 	#   returns    a number
 	#   warning    it counts tokens, not calls: AllowN(key, 2) adds 2
 	#   see        RejectedCount, AllowN
@@ -290,7 +290,7 @@ class stzRateLimiter from stzObject
 	end
 	# Returns how many requests the key's bucket refused so far; 0 for an unknown key.
 	#
-	#   pcKey      the key to read, matched without regard to case
+	#   pxKey      the key to read, matched without regard to case
 	#   returns    a number
 	#   warning    requests turned away by a block are not counted here
 	#   see        AllowedCount, BlockOf
@@ -301,7 +301,7 @@ class stzRateLimiter from stzObject
 	end
 	# Returns the key's sustained rate in tokens a second; 0 for a key with no limit.
 	#
-	#   pcKey      the key to read, matched without regard to case
+	#   pxKey      the key to read, matched without regard to case
 	#   returns    a number
 	#   see        BurstOf, SetLimit
 	def RateOf(pxKey)
@@ -311,7 +311,7 @@ class stzRateLimiter from stzObject
 	end
 	# Returns the key's bucket size; 0 for a key with no limit.
 	#
-	#   pcKey      the key to read, matched without regard to case
+	#   pxKey      the key to read, matched without regard to case
 	#   returns    a number
 	#   see        RateOf, SetLimit
 	def BurstOf(pxKey)

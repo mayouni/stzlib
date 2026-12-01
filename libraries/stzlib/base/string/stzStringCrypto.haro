@@ -41,7 +41,7 @@ class stzStringCrypto from stzObject
 
 	# Builds a crypto helper over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to hash or encrypt, or a stzString to wrap
+	#   pxStrOrStzStrObj  the text to hash or encrypt, or a stzString to wrap
 	#   returns           nothing; the object is built
 	#   note              pass a plain text and read the result with Content; the helper is not made
 	#                     by stzString itself, you build it over the same text
@@ -163,7 +163,7 @@ class stzStringCrypto from stzObject
 
 	# Returns the keyed HMAC-SHA256 of the text as 64 hex characters, so only the key holder can reproduce it.
 	#
-	#   pcKey      the secret key, as text
+	#   ptKey      the secret key, as text
 	#   returns    a text of 64 hex characters; an empty text for an empty key
 	#   note       HMAC of abc under the key key is
 	#              9c196e32dc0175f86f4b1cb89289d6619de6bee699e4c378e68309ed97a1a6ab, equal to Python
@@ -183,7 +183,7 @@ class stzStringCrypto from stzObject
 
 	# Returns the text XORed byte by byte with a repeating key, encoded as base64 so it stays text.
 	#
-	#   pcKey      the passphrase that repeats along the text, as text
+	#   ptKey      the passphrase that repeats along the text, as text
 	#   returns    a text in base64; an empty text for an empty key
 	#   note       the result is base64 because raw cipher bytes are not valid UTF-8 text and the
 	#              engine would drop them; the helper keeps its own text, and to undo you give the
@@ -200,7 +200,7 @@ class stzStringCrypto from stzObject
 	end
 	# Returns the plain text recovered from a base64 XOR result and the same key.
 	#
-	#   pcKey      the same passphrase that was used to encrypt
+	#   ptKey      the same passphrase that was used to encrypt
 	#   returns    a text; an empty text for an empty key
 	#   note       the helper must hold the base64 text that XorEncrypt returned; Hebrew, Arabic and
 	#              emoji text round trips
@@ -313,7 +313,7 @@ class stzStringCrypto from stzObject
 
 	# Replaces the held text by its Caesar shift of the Latin letters, in place.
 	#
-	#   nShift     how many places each letter moves forward in the alphabet, 3 for Hello giving
+	#   pxShift    how many places each letter moves forward in the alphabet, 3 for Hello giving
 	#              Khoor
 	#   returns    nothing; the text changes
 	#   note       only A-Z and a-z move; any other script and emoji pass through unchanged; a shift
@@ -328,7 +328,7 @@ class stzStringCrypto from stzObject
 	end
 	# Replaces the held text by the Caesar shift of the same size taken backwards, in place.
 	#
-	#   nShift     the shift that was used to encrypt
+	#   pxShift    the shift that was used to encrypt
 	#   returns    nothing; the text changes
 	#   note       Khoor with 3 gives Hello; a shift of 29 is read as 3
 	#   see        CaesarEncrypt
@@ -337,7 +337,7 @@ class stzStringCrypto from stzObject
 	end
 	# Returns the text with each Latin letter moved forward by a shift, leaving the helper unchanged.
 	#
-	#   nShift     how many places each letter moves forward
+	#   pxShift    how many places each letter moves forward
 	#   returns    a text
 	#   note       Hello with 3 gives Khoor and with -3 gives Ebiil
 	#   see        CaesarEncrypt
@@ -354,7 +354,7 @@ class stzStringCrypto from stzObject
 
 	# Replaces the held text by its Vigenere encryption under a key word, in place.
 	#
-	#   pcKey      the key word whose letters give the successive shifts
+	#   ptKey      the key word whose letters give the successive shifts
 	#   returns    nothing; the text changes
 	#   note       the classic ATTACKATDAWN under LEMON gives LXFOPVEFRNHR; Hebrew, Arabic and emoji
 	#              pass through unchanged
@@ -369,7 +369,7 @@ class stzStringCrypto from stzObject
 	end
 	# Returns the Vigenere encryption of the text under a key word, leaving the helper unchanged.
 	#
-	#   pcKey      the key word whose letters give the successive shifts
+	#   ptKey      the key word whose letters give the successive shifts
 	#   returns    a text
 	#   note       ATTACKATDAWN under LEMON gives LXFOPVEFRNHR; Hello World under key gives Rijvs
 	#              Uyvjn

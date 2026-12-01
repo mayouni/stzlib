@@ -43,7 +43,7 @@ class stzStringLines from stzObject
 
 	# Builds a lines helper over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the multi-line text, or a stzString whose content is edited
+	#   pxStrOrStzStrObj  the multi-line text, or a stzString whose content is edited
 	#   returns           nothing; the object is built
 	#   note              pass a plain text and read the result with Content; lines end at a line
 	#                     feed
@@ -138,7 +138,7 @@ class stzStringLines from stzObject
 
 	# Returns the line at a position, counted from 1.
 	#
-	#   n          the 1-based position of the line
+	#   pxN        the 1-based position of the line
 	#   returns    a text
 	#   note       Line is the same call
 	#   warning    a position of 0, a negative one, or past the last line raises error Index out of
@@ -272,7 +272,7 @@ class stzStringLines from stzObject
 
 	# Returns the first n lines as a list of texts.
 	#
-	#   n          how many lines to take from the start
+	#   pxN        how many lines to take from the start
 	#   returns    a list of text; fewer than n when the text has fewer lines; [ ] for 0 or a
 	#              negative n
 	#   note       empty lines count as lines
@@ -295,7 +295,7 @@ class stzStringLines from stzObject
 	end
 	# Returns the last n lines as a list of texts.
 	#
-	#   n          how many lines to take from the end
+	#   pxN        how many lines to take from the end
 	#   returns    a list of text, in text order; fewer than n when the text has fewer lines; [ ]
 	#              for 0 or a negative n
 	#   note       empty lines count as lines
@@ -480,7 +480,7 @@ class stzStringLines from stzObject
 
 	# Puts the given number of spaces in front of every line, blank lines included, in place.
 	#
-	#   n          how many spaces to add to each line
+	#   pxN        how many spaces to add to each line
 	#   returns    nothing; the text changes. IndentLinesQ returns the helper for chaining
 	#   note       applies to Hebrew and Arabic lines too
 	#   see        LinesIndented, Lines
@@ -497,7 +497,7 @@ class stzStringLines from stzObject
 		end
 	# Returns the text with the given number of spaces in front of every line, leaving the helper unchanged.
 	#
-	#   n          how many spaces to add to each line
+	#   pxN        how many spaces to add to each line
 	#   returns    a text
 	#   note       a then b with 2 gives two spaces before each; a single line is indented too
 	#   see        IndentLines
@@ -585,7 +585,7 @@ class stzStringLines from stzObject
 	end
 	# Returns the first line that holds the given fragment.
 	#
-	#   pcSubStr   the fragment to look for
+	#   pxSubStr   the fragment to look for
 	#   returns    a text; an empty text when no line holds it
 	#   note       case counts: apple does not find Apple; LineContainingCS(sub, 0) ignores case
 	#   see        LinesContaining, Lines
@@ -594,7 +594,7 @@ class stzStringLines from stzObject
 	end
 	# Returns every line that holds the given fragment.
 	#
-	#   pcSubStr   the fragment to look for
+	#   ptSubStr   the fragment to look for
 	#   returns    a list of text; [ ] when none
 	#   note       case counts: apple does not find Apple, while LinesContainingCS(sub, 0) does
 	#   see        LineContaining, Lines

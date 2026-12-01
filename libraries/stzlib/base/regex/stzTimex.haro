@@ -101,9 +101,9 @@ class stzTimex from stzObject
 	
 	# Returns the slice of a text from one position to another, both included.
 	#
-	#   s          the text
-	#   n1         the position to start at
-	#   n2         the position to stop at, included
+	#   pxS        the text
+	#   pxN1       the position to start at
+	#   pxN2       the position to stop at, included
 	#   returns    the slice as text; empty when n2 is before n1
 	#   note       the global @StzMid takes a start and a COUNT, whereas every slice of this parser is
 	#              written from a start and an END, so they all pass through here
@@ -175,8 +175,8 @@ class stzTimex from stzObject
 	end
 	# Cuts a text into trimmed parts at an operator that stands outside brackets.
 	#
-	#   cStr       the text to cut
-	#   cOperator  the operator, such as -> or the vertical bar
+	#   pxStr      the text to cut
+	#   pxOperator  the operator, such as -> or the vertical bar
 	#   returns    a list of texts
 	#   note       a -> b(c -> d) -> e gives a, b(c -> d) and e; an operator inside parentheses or braces
 	#              does not cut; an empty text gives no part; an operator first or twice in a row leaves an
@@ -218,7 +218,7 @@ class stzTimex from stzObject
 	end
 	# TRUE if a text opens with a bracket and that very bracket closes at the last character.
 	#
-	#   s          the text
+	#   pxS        the text
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       (a|b) is one group and (a)|(b) is not
 	#   see        ParseAlternation
@@ -524,7 +524,7 @@ class stzTimex from stzObject
 	
 	# TRUE if the pattern matches the whole target, with nothing left over; the same answer as the exact match.
 	#
-	#   oTarget    the target, as for MatchExact
+	#   pxTarget   the target, as for MatchExact
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a successful match fills MatchedParts; a failed one empties it
 	#   see        MatchExact, MatchPartial
@@ -534,7 +534,7 @@ class stzTimex from stzObject
 	end
 	# TRUE if the pattern matches the whole target, item after item, with nothing left over.
 	#
-	#   oTarget    the target: a stzTimeLine, a stzCalendar, a list of date texts, stzDateTime or
+	#   pxTarget   the target: a stzTimeLine, a stzCalendar, a list of date texts, stzDateTime or
 	#              stzDuration objects, or one such object
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a successful match fills MatchedParts and a failed one empties it; @Instant matches one
@@ -558,7 +558,7 @@ class stzTimex from stzObject
 	end
 	# TRUE if the pattern matches somewhere inside the target, starting at any item.
 	#
-	#   oTarget    the target: a stzTimeLine, a stzCalendar, a list of date texts, stzDateTime or
+	#   pxTarget   the target: a stzTimeLine, a stzCalendar, a list of date texts, stzDateTime or
 	#              stzDuration objects, or one such object
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a successful match fills MatchedParts and a failed one empties it; an empty list gives
@@ -587,7 +587,7 @@ class stzTimex from stzObject
 	end
 	# Returns TRUE when the pattern matches somewhere, or could still match once more items arrive.
 	#
-	#   oTarget    the target, as for MatchPartial
+	#   pxTarget   the target, as for MatchPartial
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       TRUE when MatchPartial is TRUE, or when the first steps of the pattern consume every item
 	#              given so far, or when no item is given yet and the pattern has a step; FALSE otherwise
@@ -669,9 +669,9 @@ class stzTimex from stzObject
 	#
 	#   _aTokens_       the list of tokens
 	#   _aNormalized_   the items, as NormalizeTarget gives
-	#   nTokenIdx       the 1-based index of the first token to use
-	#   nDataIdx        the 1-based index of the first item to use
-	#   aMatched        the matches so far, [ ] to start
+	#   pxTokenIdx      the 1-based index of the first token to use
+	#   pxDataIdx       the 1-based index of the first item to use
+	#   pxMatched       the matches so far, [ ] to start
 	#   returns         TRUE or FALSE, as 1 or 0
 	#   note            tokens can be built by hand; an instant token with 1 to many against two
 	#                   instants gives TRUE, and exactly 1 gives FALSE
@@ -802,9 +802,9 @@ class stzTimex from stzObject
 	#
 	#   _aTokens_       the list of tokens
 	#   _aNormalized_   the items, as NormalizeTarget gives
-	#   nTokenIdx       the 1-based index of the first token to use
-	#   nDataIdx        the 1-based index of the first item to use
-	#   aMatched        the matches so far, [ ] to start
+	#   pxTokenIdx      the 1-based index of the first token to use
+	#   pxDataIdx       the 1-based index of the first item to use
+	#   pxMatched       the matches so far, [ ] to start
 	#   returns         TRUE or FALSE, as 1 or 0
 	#   note            an instant token of exactly 1 matches from item 2 of two instants
 	#   see             BacktrackMatch, MatchPartial
@@ -960,7 +960,7 @@ class stzTimex from stzObject
 
 	# Turns a target into the flat list of items the matcher compares: instants, events and the duration gaps between them.
 	#
-	#   oTarget    a stzTimeLine, a stzCalendar, a list of date texts, stzDateTime or stzDuration
+	#   pxTarget   a stzTimeLine, a stzCalendar, a list of date texts, stzDateTime or stzDuration
 	#              objects, or one such object
 	#   returns    a list of items, each a list of [ name, value ] pairs; [ ] for a target of another kind
 	#   note       a timeline with instants A, B, C half an hour apart gives 5 items: A, a 30 minute gap, B,
@@ -1274,7 +1274,7 @@ class stzTimex from stzObject
 	end
 	# Stores a target so that Explain can report it, without matching.
 	#
-	#   oTarget    the target to remember
+	#   pxTarget   the target to remember
 	#   returns    nothing
 	#   note       the match methods set the target themselves
 	#   see        Explain, MatchExact
@@ -1339,7 +1339,7 @@ class stzTimex from stzObject
 	
 	# TRUE if a text can be an instant: a date-time or a date.
 	#
-	#   c          the text
+	#   pxC        the text
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       judged by StzIsDateTime and StzIsDate, so 2025-10-22 09:00:00 and 2025-10-22 are
 	#              instants and x is not

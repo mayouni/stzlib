@@ -43,7 +43,7 @@ class stzStringGetter from stzObject
 
 	# Builds a getter over a text or over a stzString object, to read characters and pieces of it without changing it.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, to read from
+	#   pxStrOrStzStrObj  a text, or a stzString object, to read from
 	#   returns           nothing; the object is built
 	#   warning           any other kind of value raises "Can't create stzStringGetter! Parameter
 	#                     must be a string or stzString object."; the getter only reads, so a
@@ -251,8 +251,8 @@ class stzStringGetter from stzObject
 
 	# Returns the characters from one position to another, both included, as a text.
 	#
-	#   n1         the first position, from 1
-	#   n2         the last position, from 1
+	#   pxN1       the first position, from 1
+	#   pxN2       the last position, from 1
 	#   returns    a text
 	#   note       "ell" for 2 to 4 of "hello World"; it is the stzString method
 	#   see        Range, NFirstChars
@@ -261,8 +261,8 @@ class stzStringGetter from stzObject
 	end
 	# Returns a run of characters given by its start and its length, as a text.
 	#
-	#   nStart     the first position, from 1
-	#   nRange     how many characters
+	#   pxStart    the first position, from 1
+	#   pxRange    how many characters
 	#   returns    a text
 	#   note       "ello" for 2 and 4 of "hello World"
 	#   see        Section

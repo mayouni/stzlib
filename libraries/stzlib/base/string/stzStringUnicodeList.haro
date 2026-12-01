@@ -75,7 +75,7 @@ class stzStringUnicodeList from stzObject
 
 	# Builds a list of Unicode code points, checking that every item is a number from 0 to 1114111.
 	#
-	#   aList      the list of code point numbers
+	#   pxList     the list of code point numbers
 	#   returns    nothing; the object is built
 	#   note       the object keeps the list as given; stzString does not build one, so reach it
 	#              with StzStringUnicodeListQ(aList) or new stzStringUnicodeList(aList)
@@ -217,7 +217,7 @@ class stzStringUnicodeList from stzObject
 	end
 	# TRUE if a code point is in the list.
 	#
-	#   nUnicode   the code point number to look for
+	#   pxUnicode  the code point number to look for
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        NthUnicode, Unique
 	def Contains(pxUnicode)

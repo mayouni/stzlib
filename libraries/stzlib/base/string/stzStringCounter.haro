@@ -47,7 +47,7 @@ class stzStringCounter from stzObject
 
 	# Builds a counter over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to count in, or a stzString whose engine handle is shared
+	#   pxStrOrStzStrObj  the text to count in, or a stzString whose engine handle is shared
 	#   returns           nothing; the object is built
 	#   note              stzString builds one over itself for its Count family; build one yourself
 	#                     with new stzStringCounter("text")
@@ -106,7 +106,7 @@ class stzStringCounter from stzObject
 		end
 	# Returns how many times a fragment occurs in the text, never counting two occurrences that overlap.
 	#
-	#   pcSubStr   the fragment to count
+	#   ptSubStr   the fragment to count
 	#   returns    a number; 0 when absent or when the fragment is empty
 	#   note       NumberOfOccurrences is the same call; case-sensitive, and NumberOfOccurrenceCS
 	#              with 0 ignores case: an in Banana banana is 4, AN is 0 and AN with the flag 0 is
@@ -131,7 +131,7 @@ class stzStringCounter from stzObject
 		end
 	# Returns how many times a fragment occurs in the text, never counting two occurrences that overlap.
 	#
-	#   pcSubStr   the fragment to count
+	#   ptSubStr   the fragment to count
 	#   returns    a number; 0 when absent or when the fragment is empty
 	#   note       CountSubString is the same call; aa in aaaa gives 2, and CountCS with the flag 0
 	#              ignores case
@@ -209,9 +209,9 @@ class stzStringCounter from stzObject
 	end
 	# Returns how many times a fragment occurs in the section between two positions, leaving overlaps out.
 	#
-	#   pcSubStr   the fragment to count
-	#   n1         the first position of the section, counted from 1
-	#   n2         the last position of the section, which may come before n1
+	#   pxSubStr   the fragment to count
+	#   pxN1       the first position of the section, counted from 1
+	#   pxN2       the last position of the section, which may come before n1
 	#   returns    a number; 0 when the fragment is absent or empty
 	#   note       positions count characters, both ends included: an in the first 6 characters
 	#              of Banana banana gives 2, and the section is cut before counting, so an
@@ -229,7 +229,7 @@ class stzStringCounter from stzObject
 
 	# Returns how many characters of the text are one of the characters of a set.
 	#
-	#   pcChars    the characters of the set, given as one text
+	#   ptChars    the characters of the set, given as one text
 	#   returns    a number
 	#   note       an in Banana banana gives 10 and an empty set gives 0; Hebrew works: the letters
 	#              shin lamed and final mem count 5 in שלום עולם abc
@@ -244,7 +244,7 @@ class stzStringCounter from stzObject
 
 	# Returns how many times a character repeats at the very start of the text.
 	#
-	#   pcChar     the character
+	#   ptChar     the character
 	#   returns    a number; 0 when the text starts with another character
 	#   note       two spaces then hello gives 2; case-sensitive: xxabcxx with X gives 0
 	#   warning    an empty text stops the Ring process with a panic in stz_string.dll instead of
@@ -259,7 +259,7 @@ class stzStringCounter from stzObject
 	end
 	# Returns how many times a character repeats at the very end of the text.
 	#
-	#   pcChar     the character
+	#   ptChar     the character
 	#   returns    a number; 0 when the text ends with another character
 	#   note       xxabcxx with x gives 2
 	#   warning    an empty text stops the Ring process with a panic in stz_string.dll instead of
@@ -278,8 +278,8 @@ class stzStringCounter from stzObject
 
 	# Returns how many pairs of an opening and a closing marker the text holds.
 	#
-	#   pcOpenMarker    the text that opens a pair
-	#   pcCloseMarker   the text that closes it
+	#   ptOpenMarker    the text that opens a pair
+	#   ptCloseMarker   the text that closes it
 	#   returns         a number
 	#   note            a(b) c(d) (e with ( and ) gives 2 because the unclosed marker is not
 	#                   counted; longer markers such as <b> and </b> work
@@ -381,7 +381,7 @@ class stzStringCounter from stzObject
 	end
 	# Returns how many times a fragment occurs in the text, counting occurrences that overlap.
 	#
-	#   pcSubStr   the fragment to count
+	#   ptSubStr   the fragment to count
 	#   returns    a number
 	#   note       aa in aaaa gives 3 where Count gives 2
 	#   warning    CountOverlappingCS ignores its flag and always compares with case: aa in AAaa
@@ -396,7 +396,7 @@ class stzStringCounter from stzObject
 
 	# Returns how many matches a regular expression has in the text.
 	#
-	#   pcPattern   the regular expression
+	#   ptPattern   the regular expression
 	#   returns     a number; 0 when nothing matches or the pattern is invalid
 	#   note        NumberOfRegexMatches is the same call; [0-9]+ in Ab1 cD22 e3 gives 3 and [0-9]
 	#               gives 4; CountRegexCS with the flag 0 ignores case, so [a-c] gives 3 against 2;
@@ -429,7 +429,7 @@ class stzStringCounter from stzObject
 
 	# Returns how many characters satisfy a condition written in the W syntax.
 	#
-	#   pcExpr     the condition, comparing @char with a quoted character
+	#   ptExpr     the condition, comparing @char with a quoted character
 	#   returns    a number
 	#   note       CountCharsWhere and NumberOfCharsW are the same call; @char = "2" in Ab1 cD22 e3
 	#              gives 2; @char = "ל" in שלום שלום gives 2

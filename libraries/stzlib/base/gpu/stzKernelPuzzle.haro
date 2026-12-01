@@ -205,7 +205,7 @@ class stzKernelPuzzle from stzObject
 
 	# Opens a puzzle by its exercise id and reads its facts, reference and starter.
 	#
-	#   pcId       the exercise folder's name, such as kp-01
+	#   ptId       the exercise folder's name, such as kp-01
 	#   warning    raises an error naming the puzzle when the folder, exercise.zknw or
 	#              reference.txt is missing
 	#   see        Grade
@@ -248,7 +248,7 @@ class stzKernelPuzzle from stzObject
 	end
 	# Returns the task text in a language (en, fr, ar, ha), or an empty text when the puzzle has none in it.
 	#
-	#   pcLang     the language code: en, fr, ar or ha
+	#   ptLang     the language code: en, fr, ar or ha
 	#   returns    a text, the task in markdown
 	def Task(ptLang)
 		tF = @tFolder + "/task." + Lower("" + ptLang) + ".md"

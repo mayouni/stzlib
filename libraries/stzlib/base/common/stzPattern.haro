@@ -70,7 +70,7 @@ class stzPattern
 
 	# Parses a pattern written in mini-notation, such as 'red ~ blue [green green]', into a tree of steps.
 	#
-	#   pcText     the pattern in mini-notation: words, ~ for a rest, [ ] groups, < > alternation, *
+	#   pxText     the pattern in mini-notation: words, ~ for a rest, [ ] groups, < > alternation, *
 	#              and / for speed, ? ! @
 	#   returns    nothing; the object is built
 	#   warning    a text that does not parse leaves the object invalid instead of raising: read
@@ -120,7 +120,7 @@ class stzPattern
 	end
 	# Returns the events of one cycle, each as [ onset, length, kind, value ], sorted by onset; onset and length are fractions of the cycle.
 	#
-	#   pnCycle    the cycle number, counted from 0
+	#   pxCycle    the cycle number, counted from 0
 	#   returns    a list of lists; empty when the pattern is invalid
 	#   warning    rests give no event; the events of a cycle are computed from its number, so cycle
 	#              100000 costs the same as cycle 0
@@ -137,7 +137,7 @@ class stzPattern
 	end
 	# Returns the distinct [ kind, value, length ] triples that occur over the first pnCycles cycles.
 	#
-	#   pnCycles   how many cycles to scan, starting at cycle 0
+	#   pxCycles   how many cycles to scan, starting at cycle 0
 	#   returns    a list of lists
 	#   see        CycleEvents, Period
 	#@ aka  Every distinct [ kind, name, length ] over the pattern's first `pnCycles` cycles -- what a player prepares BEFORE it starts (in sound: renders), so nothing is prepared while a cycle is being posted.
@@ -172,7 +172,7 @@ class stzPattern
 	end
 	# Plays the pattern pnFactor times faster, in place, so its events squeeze into 1/pnFactor of a cycle and repeat.
 	#
-	#   pnFactor   a whole number of 1 or more
+	#   pxFactor   a whole number of 1 or more
 	#   returns    the pattern itself, so calls chain
 	#   note       the pattern is changed in place
 	#   warning    a fractional factor is refused and counted in Refusals
@@ -186,7 +186,7 @@ class stzPattern
 	end
 	# Plays the pattern pnFactor times slower, in place, so one cycle shows 1/pnFactor of it.
 	#
-	#   pnFactor   a whole number of 1 or more
+	#   pxFactor   a whole number of 1 or more
 	#   returns    the pattern itself, so calls chain
 	#   note       the pattern is changed in place
 	#   warning    a fractional factor is refused and counted in Refusals
@@ -212,8 +212,8 @@ class stzPattern
 	end
 	# Applies a transformation to the pattern on every pnN-th cycle, in place, and plays it unchanged on the others.
 	#
-	#   pnN        a whole number of cycles, 1 or more
-	#   pXform     :Rev, [ :Fast, n ] or [ :Slow, n ]
+	#   pxN        a whole number of cycles, 1 or more
+	#   pxXform    :Rev, [ :Fast, n ] or [ :Slow, n ]
 	#   returns    the pattern itself, so calls chain
 	#   note       the transformed cycle is the first of each group: Every(2, :Rev) reverses cycles
 	#              0, 2, 4
@@ -234,8 +234,8 @@ class stzPattern
 	end
 	# Layers a copy of the pattern shifted later by a fraction of a cycle on top of it, in place.
 	#
-	#   pnCycles   the shift, strictly between 0 and 1
-	#   pArg       a value the subclass uses to alter the shifted copy, NULL for none
+	#   pxCycles   the shift, strictly between 0 and 1
+	#   pxArg      a value the subclass uses to alter the shifted copy, NULL for none
 	#   returns    the pattern itself, so calls chain
 	#   note       the pattern is changed in place
 	#   warning    a shift of 0 or of 1 and more is refused and counted in Refusals

@@ -44,7 +44,7 @@ class stzStringComparator from stzObject
 
 	# Builds a comparator over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to compare, or a stzString to wrap
+	#   pxStrOrStzStrObj  the text to compare, or a stzString to wrap
 	#   returns           nothing; the object is built
 	#   note              comparing never edits the text, so a stzString passed in stays intact
 	#                     (checked with keep me)
@@ -93,7 +93,7 @@ class stzStringComparator from stzObject
 	end
 	# TRUE if the other text is identical to this one, character for character, case included.
 	#
-	#   pcOtherStr   the text to compare with
+	#   pxOtherStr   the text to compare with
 	#   returns      TRUE or FALSE, as 1 or 0
 	#   note         IsEqualToCS(other, 0) ignores case: Apple equals apple
 	#   warning      a number instead of a text ends the Ring process without any message
@@ -107,7 +107,7 @@ class stzStringComparator from stzObject
 	end
 	# TRUE if the other text differs from this one in at least one character, case included.
 	#
-	#   pcOtherStr   the text to compare with
+	#   pxOtherStr   the text to compare with
 	#   returns      TRUE or FALSE, as 1 or 0
 	#   note         IsNotEqualToCS(other, 0) ignores case
 	#   see          IsEqualTo
@@ -129,7 +129,7 @@ class stzStringComparator from stzObject
 	end
 	# TRUE if the text is identical to at least one text of the list.
 	#
-	#   pacOtherStr   the list of texts to compare with
+	#   pxOtherStr    the list of texts to compare with
 	#   returns       TRUE or FALSE, as 1 or 0; FALSE for an empty list
 	#   note          IsEqualToOneOfTheseCS(list, 0) ignores case
 	#   see           IsEqualTo, ContainsOneOfThese
@@ -142,7 +142,7 @@ class stzStringComparator from stzObject
 
 	# TRUE if the text sorts before the other one, comparing code points from the first character.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      TRUE or FALSE, as 1 or 0
 	#   note         case counts: an upper-case letter sorts before every lower-case one, so Bandana
 	#                is less than banana
@@ -153,7 +153,7 @@ class stzStringComparator from stzObject
 	end
 	# TRUE if the text sorts after the other one, comparing code points from the first character.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      TRUE or FALSE, as 1 or 0
 	#   note         Hebrew sorts by code point, so עולם is greater than יפה
 	#   see          IsLessThan, Compare
@@ -167,8 +167,8 @@ class stzStringComparator from stzObject
 	end
 	# TRUE if the text sorts at or after the first bound and at or before the second.
 	#
-	#   pcStr1     the lower bound, included
-	#   pcStr2     the upper bound, included
+	#   pxStr1     the lower bound, included
+	#   ptStr2     the upper bound, included
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       IsBetweenCS(a, z, 0) ignores case, so M is between a and z
 	#   warning    the bounds are not reordered: asking for z then a is FALSE for every text
@@ -190,7 +190,7 @@ class stzStringComparator from stzObject
 	end
 	# Returns -1, 0 or 1 according to whether the text sorts before, equal to or after the other one.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      -1, 0 or 1
 	#   note         CompareCS(other, 0) ignores case: Apple against apple gives 0, while Compare
 	#                gives -1
@@ -205,7 +205,7 @@ class stzStringComparator from stzObject
 
 	# Returns the positions at which the two texts differ, position by position, including the tail of the longer one.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a list of numbers, 1-based; [ ] for identical texts
 	#   note         banana against Bandana gives [ 1, 4, 5, 6, 7 ]; positions count characters, not
 	#                bytes
@@ -242,7 +242,7 @@ class stzStringComparator from stzObject
 	end
 	# TRUE if the text holds the given fragment anywhere.
 	#
-	#   pcSubStr   the fragment to look for
+	#   ptSubStr   the fragment to look for
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       ContainsCS(sub, 0) ignores case
 	#   warning    an empty fragment answers FALSE
@@ -261,7 +261,7 @@ class stzStringComparator from stzObject
 	end
 	# TRUE if the text holds at least one fragment of the list.
 	#
-	#   pacSubStr   the list of fragments
+	#   pvtSubStr   the list of fragments
 	#   returns     TRUE or FALSE, as 1 or 0; FALSE for an empty list
 	#   note        ContainsOneOfTheseCS(list, 0) ignores case
 	#   see         Contains, ContainsAllOfThese
@@ -279,7 +279,7 @@ class stzStringComparator from stzObject
 	end
 	# TRUE if the text holds every fragment of the list.
 	#
-	#   pacSubStr   the list of fragments
+	#   pvtSubStr   the list of fragments
 	#   returns     TRUE or FALSE, as 1 or 0; TRUE for an empty list
 	#   note        ContainsAllOfTheseCS(list, 0) ignores case
 	#   see         Contains, ContainsOneOfThese
@@ -302,7 +302,7 @@ class stzStringComparator from stzObject
 	end
 	# Returns the beginning that the text shares with the other one, as text.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a text; an empty text when the first characters differ
 	#   note         hello against help gives hel; CommonPrefixWithCS(other, 0) ignores case; the
 	#                result is a whole number of characters in Hebrew, Arabic and emoji text
@@ -322,7 +322,7 @@ class stzStringComparator from stzObject
 	end
 	# Returns the ending that the text shares with the other one, as text.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a text; an empty text when the last characters differ
 	#   note         banana against Bandana gives ana
 	#   see          LongestCommonSuffixWith, CommonPrefixWith
@@ -341,7 +341,7 @@ class stzStringComparator from stzObject
 	end
 	# Returns the distinct characters of the text that also occur in the other one, in the order they first appear here, as one text.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a text
 	#   note         banana against Bandana gives an
 	#   warning      on Hebrew, Arabic and emoji text the case-sensitive form cuts characters into
@@ -362,7 +362,7 @@ class stzStringComparator from stzObject
 	end
 	# Returns how many distinct characters the text shares with the other one.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a number
 	#   note         banana against Bandana gives 2 (a and n), and 3 when case is ignored
 	#   warning      on Hebrew, Arabic and emoji text the case-sensitive form counts bytes: עולם
@@ -383,7 +383,7 @@ class stzStringComparator from stzObject
 	end
 	# Returns the distinct characters of the text that do not occur in the other one, as one text.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a text; an empty text when every character is shared
 	#   note         banana against Bandana gives b
 	#   warning      on Hebrew, Arabic and emoji text the case-sensitive form returns cut bytes that
@@ -399,7 +399,7 @@ class stzStringComparator from stzObject
 
 	# Returns the least number of single-character insertions, deletions and replacements that turn the text into the other one.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a number
 	#   note         kitten against sitting gives 3; always case-sensitive; EditDistanceWith is the
 	#                same call; counts characters, so Hebrew and emoji text is measured exactly
@@ -428,7 +428,7 @@ class stzStringComparator from stzObject
 	end
 	# Returns how many times the other text repeats back to back at the start of the text.
 	#
-	#   pcOtherStr   the text that is repeated
+	#   ptOtherStr   the text that is repeated
 	#   returns      a number; 0 when the text does not begin with it
 	#   note         ababab against ab gives 3, xxabab against ab gives 0; PrefixCountWithCS(other,
 	#                0) ignores case
@@ -444,7 +444,7 @@ class stzStringComparator from stzObject
 	end
 	# Returns how many times the other text repeats back to back at the end of the text.
 	#
-	#   pcOtherStr   the text that is repeated
+	#   ptOtherStr   the text that is repeated
 	#   returns      a number; 0 when the text does not end with it
 	#   note         ababab against ab gives 3, xxabab gives 2; SuffixCountWithCS(other, 0) ignores
 	#                case
@@ -468,7 +468,7 @@ class stzStringComparator from stzObject
 	end
 	# Returns the longest beginning that the text shares with the other one, as text.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a text; an empty text when the first characters differ
 	#   note         hello against help gives hel
 	#   warning      on Hebrew text it can end with half a character: עולם against עיר gives ע
@@ -490,7 +490,7 @@ class stzStringComparator from stzObject
 	end
 	# Returns the longest ending that the text shares with the other one, as text.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a text; an empty text when the last characters differ
 	#   note         banana against Bandana gives ana
 	#   see          LongestCommonPrefixWith, CommonSuffixWith
@@ -537,7 +537,7 @@ class stzStringComparator from stzObject
 
 	# Returns the Jaro similarity of the two texts, scaled to 1000 for identical texts.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a number from 0 to 1000
 	#   note         MARTHA against MARHTA gives 944, the published 0.944 times 1000; hello against
 	#                help gives 783
@@ -556,7 +556,7 @@ class stzStringComparator from stzObject
 		end
 	# Returns the Jaro-Winkler similarity of the two texts, which favours a shared beginning, scaled to 1000.
 	#
-	#   pcOtherStr   the text to compare with
+	#   ptOtherStr   the text to compare with
 	#   returns      a number from 0 to 1000
 	#   note         MARTHA against MARHTA gives 960 where the published value is 0.961; hello
 	#                against help gives 848

@@ -63,7 +63,7 @@ class stzWordStream from stzObject
 	end
 	# Chooses whether words that differ only by case count as different words, and starts a fresh empty counter.
 	#
-	#   pCaseSensitive   1 to count The and the apart, 0 to fold them
+	#   pxCaseSensitive  1 to count The and the apart, 0 to fold them
 	#   returns          the same object, so calls chain
 	#   note             StzWordStreamCS(1) builds a case-sensitive one in a single call
 	#   warning          Discards everything fed so far: call it before the first Feed; after it
@@ -91,7 +91,7 @@ class stzWordStream from stzObject
 
 	# Adds the words of a chunk of text to the counts, which accumulate over all the chunks.
 	#
-	#   pcChunk    a text
+	#   pxChunk    a text
 	#   returns    the same object, so calls chain
 	#   note       FeedChunk and Add are the same method; words are cut by Unicode word rules, so
 	#              punctuation is left out and emoji are not words
@@ -128,7 +128,7 @@ class stzWordStream from stzObject
 
 	# Returns the n most frequent words fed so far, each with its count, the most frequent first.
 	#
-	#   n          how many words to return
+	#   pxN        how many words to return
 	#   returns    a list of [ word, count ] pairs; [ ] before anything is fed
 	#   note       with case folding a word is shown as it first appeared: feeding the cat, then
 	#              The, gives the with 2
@@ -148,7 +148,7 @@ class stzWordStream from stzObject
 	end
 	# Returns just the n most frequent words, without their counts, the most frequent first.
 	#
-	#   n          how many words to return
+	#   pxN        how many words to return
 	#   returns    a list of texts
 	#   see        TopWords, MostFrequentWord
 	#@ aka  Just the words of the top-N (drops the counts).

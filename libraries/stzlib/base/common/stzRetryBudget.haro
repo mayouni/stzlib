@@ -53,8 +53,8 @@ class stzRetryBudget from stzObject
 
 	# Creates a retry budget: a token bucket of pnBudget retries that refills over a window of pnWindowSeconds.
 	#
-	#   pnBudget          how many retries the bucket holds
-	#   pnWindowSeconds   the seconds over which the budget refills, raised to 1 if smaller
+	#   pxBudget          how many retries the bucket holds
+	#   pxWindowSeconds   the seconds over which the budget refills, raised to 1 if smaller
 	#   returns           nothing; the object is built
 	#   warning           the refill rate is floor(pnBudget / pnWindowSeconds) tokens a second, with
 	#                     a minimum of 1
@@ -101,7 +101,7 @@ class stzRetryBudget from stzObject
 	end
 	# Takes n retries from the budget at once and answers whether they may all go ahead.
 	#
-	#   n          how many retries to take
+	#   xN         how many retries to take
 	#   returns    TRUE or FALSE
 	#   warning    a refused request takes nothing; n of 0 is allowed
 	#   see        Allow, Available

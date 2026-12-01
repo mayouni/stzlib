@@ -106,7 +106,7 @@ class stzBinaryNumber from stzObject
 
 	# Builds a binary number from a text such as 0b1011, or a zero binary number from an empty text.
 	#
-	#   cNumber    the number as a text starting with b or 0b, followed by binary digits and
+	#   pxNumber   the number as a text starting with b or 0b, followed by binary digits and
 	#              optionally a dot and more digits, or an empty text for zero, anything else raises
 	#              an error
 	#   returns    nothing; the object is built
@@ -173,9 +173,9 @@ class stzBinaryNumber from stzObject
 
 	# Applies a bitwise operator written as text to the number and a second number.
 	#
-	#   pOp        the operator as text, one of & (and), a pipe (or), ^ (xor), ~ (complement), << or
+	#   pxOp       the operator as text, one of & (and), a pipe (or), ^ (xor), ~ (complement), << or
 	#              >>
-	#   pValue     the second operand, ignored by ~
+	#   pxValue    the second operand, ignored by ~
 	#   returns    a number, the result of the operation; an empty text for an operator that is not
 	#              listed
 	#   note       0b1011 with & and 6 gives 2, with << and 1 gives 22
@@ -199,7 +199,7 @@ class stzBinaryNumber from stzObject
 	end
 	# Returns the bitwise AND of the number and another number.
 	#
-	#   nOtherNumber   the second operand, a decimal number
+	#   pxOtherNumber  the second operand, a decimal number
 	#   returns        a number
 	#   note           by hand 1011 and 0110 give 0010: 0b1011 with 6 answers 2
 	#   see            BitwiseOR, BitwiseXOR
@@ -208,7 +208,7 @@ class stzBinaryNumber from stzObject
 	end
 	# Returns the bitwise OR of the number and another number.
 	#
-	#   nOtherNumber   the second operand, a decimal number
+	#   pxOtherNumber  the second operand, a decimal number
 	#   returns        a number
 	#   note           by hand 1011 or 0110 give 1111: 0b1011 with 6 answers 15
 	#   see            BitwiseAND, BitwiseXOR
@@ -217,7 +217,7 @@ class stzBinaryNumber from stzObject
 	end
 	# Returns the bitwise exclusive OR of the number and another number.
 	#
-	#   nOtherNumber   the second operand, a decimal number
+	#   pxOtherNumber  the second operand, a decimal number
 	#   returns        a number
 	#   note           by hand 1011 xor 0110 give 1101: 0b1011 with 6 answers 13
 	#   see            BitwiseAND, BitwiseOR
@@ -226,7 +226,7 @@ class stzBinaryNumber from stzObject
 	end
 	# Returns the bitwise complement of the number, which is minus the number minus one.
 	#
-	#   nOtherNumber   required by the signature but ignored
+	#   pxOtherNumber  required by the signature but ignored
 	#   returns        a number, negative for a positive number
 	#   note           0b1011 (11) answers -12 and 0b110 (6) answers -7, whatever the argument is
 	#   see            BitwiseAND, BitwiseLeftShift
@@ -235,7 +235,7 @@ class stzBinaryNumber from stzObject
 	end
 	# Returns the number shifted left by some bits, which doubles it once per bit.
 	#
-	#   nOtherNumber   how many bits to shift
+	#   pxOtherNumber  how many bits to shift
 	#   returns        a number
 	#   note           0b1011 shifted by 2 gives 44, by hand 101100
 	#   see            BitwiseRightShift, BitwiseAND
@@ -244,7 +244,7 @@ class stzBinaryNumber from stzObject
 	end
 	# Returns the number shifted right by some bits, which halves it once per bit, dropping the remainder.
 	#
-	#   nOtherNumber   how many bits to shift
+	#   pxOtherNumber  how many bits to shift
 	#   returns        a number
 	#   note           0b1011 shifted by 1 gives 5, by hand 101
 	#   see            BitwiseLeftShift, BitwiseAND
@@ -548,7 +548,7 @@ class stzBinaryNumber from stzObject
 		end
 	# Replaces the number by the binary form of a hexadecimal number, in place.
 	#
-	#   cHex       the number as a text starting with 0x, such as 0x0E22
+	#   pxHex      the number as a text starting with 0x, such as 0x0E22
 	#   returns    nothing; the content changes
 	#   note       by hand 0x0E22 is 3618, which gives 0b111000100010; 0xFF gives 0b11111111;
 	#              FromHex is the same call
@@ -560,7 +560,7 @@ class stzBinaryNumber from stzObject
 	end
 		# Replaces the number by the binary form of a hexadecimal number, in place.
 		#
-		#   cHex       the number as a text starting with 0x, such as 0xFF
+		#   pxHex      the number as a text starting with 0x, such as 0xFF
 		#   returns    nothing; the content changes
 		#   note       the same call as FromHexForm: 0xFF gives 0b11111111
 		#   warning    the text must start with 0x, as for FromHexForm: x0E22 raises an error
@@ -570,7 +570,7 @@ class stzBinaryNumber from stzObject
 		end
 	# Replaces the number by the binary form of an octal number, in place.
 	#
-	#   cOctal     the number as a text starting with 0o, such as 0o2077
+	#   pxOctal    the number as a text starting with 0o, such as 0o2077
 	#   returns    nothing; the content changes
 	#   note       by hand 0o2077 is 1087, which gives 0b10000111111; 0o17 gives 0b1111; FromOctal
 	#              is the same call
@@ -582,7 +582,7 @@ class stzBinaryNumber from stzObject
 	end
 		# Replaces the number by the binary form of an octal number, in place.
 		#
-		#   cOctal     the number as a text starting with 0o, such as 0o17
+		#   pxOctal    the number as a text starting with 0o, such as 0o17
 		#   returns    nothing; the content changes
 		#   note       the same call as FromOctalForm: 0o17 gives 0b1111
 		#   warning    the text must start with 0o, as for FromOctalForm: o2077 raises an error

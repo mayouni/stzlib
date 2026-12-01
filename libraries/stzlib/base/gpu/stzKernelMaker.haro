@@ -82,7 +82,7 @@ class stzKernelMaker from stzObject
 	end
 	# Declares an input vector by name; a kernel takes up to 5.
 	#
-	#   pcName     the vector's name, stored in lower case and used as @Name in the body
+	#   ptName     the vector's name, stored in lower case and used as @Name in the body
 	#   returns    the maker itself, so calls chain
 	#   warning    declaring a vector clears the cached kernel text
 	#   see        TakesScalar, ForEachElement
@@ -93,7 +93,7 @@ class stzKernelMaker from stzObject
 	end
 	# Declares a scalar parameter by name; a kernel takes up to 14.
 	#
-	#   pcName     the scalar's name, stored in lower case and used bare in the body
+	#   ptName     the scalar's name, stored in lower case and used bare in the body
 	#   returns    the maker itself, so calls chain
 	#   warning    declaring a scalar clears the cached kernel text
 	#   see        TakesVector, ForEachElement
@@ -104,7 +104,7 @@ class stzKernelMaker from stzObject
 	end
 	# Declares an input vector of whole numbers, read in the body as an int (GL0).
 	#
-	#   pcName     the vector's name, stored in lower case and used as @Name in the body
+	#   ptName     the vector's name, stored in lower case and used as @Name in the body
 	#   returns    the maker itself, so calls chain
 	#   note       the buffer still holds floats: each element is read through int(), toward zero, so a
 	#              value crosses exactly up to 16,777,216; an int and a float meet only through
@@ -117,7 +117,7 @@ class stzKernelMaker from stzObject
 	end
 	# Declares a scalar parameter that holds a whole number, read in the body as an int (GL0).
 	#
-	#   pcName     the scalar's name, stored in lower case and used bare in the body
+	#   ptName     the scalar's name, stored in lower case and used bare in the body
 	#   returns    the maker itself, so calls chain
 	#   see        TakesScalar, TakesIntVector
 	def TakesIntScalar(ptName)
@@ -127,8 +127,8 @@ class stzKernelMaker from stzObject
 	end
 	# Declares an input whose elements are of a type: :float, :int, or :vec2, :vec3, :vec4, a vector of floats per element (GL0).
 	#
-	#   pcName     the input's name, stored in lower case and used as @Name in the body
-	#   pcType     :float, :int, :vec2, :vec3 or :vec4
+	#   ptName     the input's name, stored in lower case and used as @Name in the body
+	#   ptType     :float, :int, :vec2, :vec3 or :vec4
 	#   returns    the maker itself, so calls chain
 	#   note       an input of vec3s is bound as a list of three-number lists, one per element, and
 	#              travels packed, three floats per element; @Name is the element's vector and
@@ -147,8 +147,8 @@ class stzKernelMaker from stzObject
 	end
 	# Declares the single output with elements of a type: :float, :int, or :vec2, :vec3, :vec4 (GL0).
 	#
-	#   pcName     the output's name, stored in lower case and assigned as @Name in the body
-	#   pcType     :float, :int, :vec2, :vec3 or :vec4
+	#   ptName     the output's name, stored in lower case and assigned as @Name in the body
+	#   ptType     :float, :int, :vec2, :vec3 or :vec4
 	#   returns    the maker itself, so calls chain
 	#   note       an output of vec3s comes back as three numbers per element, in a row: the
 	#              body's value must be a vec3
@@ -166,7 +166,7 @@ class stzKernelMaker from stzObject
 	end
 	# Declares the single output as nSize whole-number counters that any thread may add to, or raise, or lower (GL0).
 	#
-	#   pcName     the output's name, stored in lower case and written as @Name[index] in the body
+	#   ptName     the output's name, stored in lower case and written as @Name[index] in the body
 	#   nSize      how many counters, 1 to 65536
 	#   returns    the maker itself, so calls chain
 	#   note       the body is '@h[index] += value', or max= or min=, the value an int; an index
@@ -201,7 +201,7 @@ class stzKernelMaker from stzObject
 	end
 	# Returns how many numbers one element of an input holds: 1, or a vector's 2 to 4 (GL0).
 	#
-	#   pcName     the input's name
+	#   ptName     the input's name
 	#   returns    a number, read by the engine from the description
 	#   see        OutputWidth, TakesVectorOf
 	def InputWidth(ptName)
@@ -223,7 +223,7 @@ class stzKernelMaker from stzObject
 	end
 	# Declares the single output vector as holding whole numbers: the body's value is an int (GL0).
 	#
-	#   pcName     the output's name, stored in lower case and assigned as @Name in the body
+	#   ptName     the output's name, stored in lower case and assigned as @Name in the body
 	#   returns    the maker itself, so calls chain
 	#   note       the value is written as a float, so a result crosses exactly up to 16,777,216
 	#   see        ReturnsVector, TakesIntVector
@@ -234,7 +234,7 @@ class stzKernelMaker from stzObject
 	end
 	# Declares the single output vector by name.
 	#
-	#   pcName     the output's name, stored in lower case and assigned as @Name in the body
+	#   ptName     the output's name, stored in lower case and assigned as @Name in the body
 	#   returns    the maker itself, so calls chain
 	#   warning    a kernel without an output refuses at ToWGSL
 	#   see        ForEachElement, OutputName
@@ -249,7 +249,7 @@ class stzKernelMaker from stzObject
 	end
 	# Sets the body: one assignment from an expression over the declared vectors, scalars, numbers and a fixed set of functions.
 	#
-	#   pcW        the body in braces, such as '{ @C = alpha * @A + @B }'
+	#   ptW        the body in braces, such as '{ @C = alpha * @A + @B }'
 	#   returns    the maker itself, so calls chain
 	#   warning    the expression may call abs, min, max, sqrt, exp, log, sin, cos, tan, floor,
 	#              ceil, pow, clamp, sign, fract and round; anything else refuses at ToWGSL naming
@@ -262,7 +262,7 @@ class stzKernelMaker from stzObject
 	end
 	# Sets the bounds guard the kernel runs under, as a boolean text over the element index.
 	#
-	#   pcW        the guard, a text like { @i < n }, or "none" (also :none)
+	#   ptW        the guard, a text like { @i < n }, or "none" (also :none)
 	#   returns    the object itself
 	#   note       in the learner's own words: a boolean over @i (the element index), n (the element count),
 	#              the scalars and the inputs, such as { @i > 0 and @i < n - 1 }
@@ -278,7 +278,7 @@ class stzKernelMaker from stzObject
 	end
 	# Declares an array of floats in the workgroup's shared memory, which the threads of one group write in a stage and read after it.
 	#
-	#   pcName     the array's name, read in an expression as @Name[index]
+	#   ptName     the array's name, read in an expression as @Name[index]
 	#   xSize      the number of floats, from 1 to 1024 (a group has 16 KB of shared memory in all)
 	#   returns    the object itself
 	#   note       KP3 (2026-10-27): WGSL fills it with zeros when the group starts
@@ -296,7 +296,7 @@ class stzKernelMaker from stzObject
 	end
 	# Adds a stage to the schedule: every thread of the group writes one slot of a shared array, then all wait at a barrier.
 	#
-	#   pcW        the write in braces, such as '{ @t[@l] = @a }' -- the slot, then the value
+	#   ptW        the write in braces, such as '{ @t[@l] = @a }' -- the slot, then the value
 	#   returns    the object itself
 	#   note       a stage may read the inputs, the group's names (@l, @g, @lx, @ly, @row, @col, @slice), the
 	#              scalars and the OTHER shared arrays; reading the array it writes is refused, because
@@ -309,8 +309,8 @@ class stzKernelMaker from stzObject
 	end
 	# Adds a reduce to the schedule: the halving tree over a shared array, with a barrier at each step; the result lands in slot 0.
 	#
-	#   pcName     the shared array, whose size is a power of two up to 256
-	#   pcOp       sum, max or min
+	#   ptName     the shared array, whose size is a power of two up to 256
+	#   ptOp       sum, max or min
 	#   returns    the object itself
 	#   see        Stage, Shared
 	def Reduce(ptName, ptOp)
@@ -320,8 +320,8 @@ class stzKernelMaker from stzObject
 	end
 	# Opens the tiles loop: the stages and the accumulate added after this call repeat, the variable counting from 0.
 	#
-	#   pcVar      the loop variable's name, read bare in the stages after it
-	#   pcCount    the number of turns in braces, over scalars, n and numbers only: '{ k / 16 }'
+	#   ptVar      the loop variable's name, read bare in the stages after it
+	#   ptCount    the number of turns in braces, over scalars, n and numbers only: '{ k / 16 }'
 	#   returns    the object itself
 	#   note       the count must be the same for every thread, or a barrier inside the loop would wait
 	#              for threads that left it
@@ -333,7 +333,7 @@ class stzKernelMaker from stzObject
 	end
 	# Adds the accumulate line inside the tiles loop: each thread's running value @acc, kept across turns and read by the body.
 	#
-	#   pcW        the update in braces, such as '{ @acc = @acc + sum(j, 0, 16, @x[j] * @y[j]) }'
+	#   ptW        the update in braces, such as '{ @acc = @acc + sum(j, 0, 16, @x[j] * @y[j]) }'
 	#   returns    the object itself
 	#   see        Tiles
 	def Accumulate(ptW)
@@ -391,7 +391,7 @@ class stzKernelMaker from stzObject
 	#
 	# The interpreter reads the same grammar the transpiler reads, from the same parser.
 	#
-	#   paBindings   the input vectors by name (lists of numbers, one length) and the scalars by name
+	#   pxBindings   the input vectors by name (lists of numbers, one length) and the scalars by name
 	#   returns      a list of numbers, one per element -- what the kernel must produce
 	#   note         GK6 (2026-10-24): this is the checker's reference for a user kernel and the puzzle
 	#                grader's CPU half; the arithmetic is f32 with WGSL's meanings (% truncates,
@@ -404,8 +404,8 @@ class stzKernelMaker from stzObject
 	end
 	# Does the same as EvaluateOn with options, such as the number of elements to produce.
 	#
-	#   paBindings   the inputs and scalars by name; the inputs may differ in length
-	#   paOptions    :n the output count, when it is not the first input's length (a first pass of partials writes fewer elements than its input holds)
+	#   pxBindings   the inputs and scalars by name; the inputs may differ in length
+	#   pxOptions    :n the output count, when it is not the first input's length (a first pass of partials writes fewer elements than its input holds)
 	#   returns      a list of n numbers
 	#   see          EvaluateOn
 	def EvaluateOnWith(pxBindings, pxOptions)
@@ -413,7 +413,7 @@ class stzKernelMaker from stzObject
 	end
 	# Runs the description on the CPU over the given inputs with the sanitizer watching, and returns what it found.
 	#
-	#   paBindings   the input vectors and the scalars by name, as EvaluateOn takes them
+	#   pxBindings   the input vectors and the scalars by name, as EvaluateOn takes them
 	#   returns      a list of texts, one per defect kind found, each naming the line, the threads and
 	#                the slot; an empty list when the description is clean
 	#   note         GZ0 (2026-10-28): four defects the device runs without a word -- two threads of one
@@ -427,8 +427,8 @@ class stzKernelMaker from stzObject
 	end
 	# Does the same as SanitizeOn with options, such as the number of elements to produce.
 	#
-	#   paBindings   the input vectors and the scalars by name
-	#   paOptions    :n the output count, as EvaluateOnWith takes it
+	#   pxBindings   the input vectors and the scalars by name
+	#   pxOptions    :n the output count, as EvaluateOnWith takes it
 	#   returns      a list of texts, empty when the description is clean
 	#   see          SanitizeOn
 	def SanitizeOnWith(pxBindings, pxOptions)

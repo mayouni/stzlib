@@ -47,7 +47,7 @@ class stzStringChecker from stzObject
 
 	# Builds a checker over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to question, or a stzString whose content is questioned (it is
+	#   pxStrOrStzStrObj  the text to question, or a stzString whose content is questioned (it is
 	#                     held, not copied)
 	#   returns           nothing; the object is built
 	#   note              stzString builds one of these for each of its Is... questions
@@ -129,7 +129,7 @@ class stzStringChecker from stzObject
 	end
 	# TRUE if the text is made of the same characters as another text, in any order.
 	#
-	#   pcOtherStr   the text to compare with
+	#   pxOtherStr   the text to compare with
 	#   returns      TRUE or FALSE, as 1 or 0
 	#   note         case counts by default: Hello and olleH are anagrams, Hello and OLLEH only with
 	#                IsAnagramOfCS(..., 0)
@@ -243,7 +243,7 @@ class stzStringChecker from stzObject
 	end
 	# TRUE if the text is exactly the listed pieces put together, each of them used at least once.
 	#
-	#   acSubStr   a list of text pieces
+	#   pxSubStr   a list of text pieces
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       the check removes each piece in turn and asks whether nothing is left
 	#   warning    a listed piece that does not occur makes it FALSE, even when the other pieces
@@ -295,7 +295,7 @@ class stzStringChecker from stzObject
 	end
 	# TRUE if the text is covered entirely by pieces taken from the list, some of the pieces being allowed to stay unused.
 	#
-	#   acSubStr   a list of text pieces
+	#   pxSubStr   a list of text pieces
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a piece that does not occur is ignored, where IsMadeOf would answer FALSE
 	#   see        IsMadeOf, ContainsOnlyChars
@@ -518,7 +518,7 @@ class stzStringChecker from stzObject
 	end
 	# TRUE if the text is another text read backward, character by character.
 	#
-	#   pcOtherStr   the text to compare with
+	#   pxOtherStr   the text to compare with
 	#   returns      TRUE or FALSE, as 1 or 0
 	#   note         works on characters, not bytes: םולש is the reverse of שלום
 	#   see          IsPalindrome, Reversed

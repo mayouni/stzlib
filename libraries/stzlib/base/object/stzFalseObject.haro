@@ -100,7 +100,7 @@ class stzFalseObject from stzObject
 	end
 	# Stores the object whose check failed, so that Otherwise and OrQ can hand it back.
 	#
-	#   poObj      the object that was judged and failed the premise
+	#   pxObj      the object that was judged and failed the premise
 	#   returns    nothing
 	#   note       the failing check records it for you: call it only to build a false object by
 	#              hand
@@ -120,7 +120,7 @@ class stzFalseObject from stzObject
 	end
 	# Records the sentence that tells why the chain stopped.
 	#
-	#   pcWhy      the reason, as one sentence
+	#   pxWhy      the reason, as one sentence
 	#   returns    nothing
 	#   note       the failing check writes it, for example no: expected atmost 2, found 3
 	#   see        WhyStopped, SetOrigin
@@ -147,7 +147,7 @@ class stzFalseObject from stzObject
 		end
 	# Skips the action, because the premise before it was false, and returns the false object.
 	#
-	#   pAction    the action that would run on the object if the premise held, and it is not run
+	#   pxAction   the action that would run on the object if the premise held, and it is not run
 	#              here
 	#   returns    the false object itself
 	#   note       on a live object the pair works the other way round
@@ -161,7 +161,7 @@ class stzFalseObject from stzObject
 		end
 	# Runs the action on the object that failed the premise and returns that object, so the chain goes on live.
 	#
-	#   pAction    the action to run on the failed object, for example :Lowercase
+	#   pxAction   the action to run on the failed object, for example :Lowercase
 	#   returns    the origin object; the false object itself when it has no origin
 	#   note       the origin is changed in place:
 	#              Q("AnnIE").AtMost(2).VowelNBQ().Otherwise(:Lowercase) leaves annie behind
@@ -192,7 +192,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 and notes that the premise before was already false.
 	#
-	#   pcDesc     the past state asked about, as text (not read)
+	#   pxDesc     the past state asked about, as text (not read)
 	#   returns    the number 0
 	#   note       it also sets the global explanation to no: the premise before was already false
 	#   see        WasNever, UsedToBe, IsStill
@@ -202,7 +202,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 and notes that the premise before was already false.
 	#
-	#   pcDesc     the past state asked about, as text (not read)
+	#   pxDesc     the past state asked about, as text (not read)
 	#   returns    the number 0
 	#   note       the answer is 0 on a false object even though never is vacuously true, because
 	#              the whole chain is already false
@@ -213,7 +213,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 and notes that the premise before was already false.
 	#
-	#   pcDesc     the past state asked about, as text (not read)
+	#   pxDesc     the past state asked about, as text (not read)
 	#   returns    the number 0
 	#   see        WasEver, IsStill
 	def UsedToBe(pxDesc)
@@ -222,7 +222,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 and notes that the premise before was already false.
 	#
-	#   pcDesc     the state asked about, as text (not read)
+	#   pxDesc     the state asked about, as text (not read)
 	#   returns    the number 0
 	#   see        WasEver, UsedToBe
 	def IsStill(pxDesc)
@@ -231,7 +231,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 and notes that the premise before was already false; the constraint is not looked up.
 	#
-	#   pcName     the name of the constraint to check (not read)
+	#   pxName     the name of the constraint to check (not read)
 	#   returns    the number 0
 	#   see        VerifyConstraints, QualifiesAs
 	def VerifyConstraint(pxName)
@@ -255,8 +255,8 @@ class stzFalseObject from stzObject
 	end
 	# Does nothing and returns the false object; the constraint is not enforced.
 	#
-	#   pcName     the name of the constraint (not read)
-	#   pRule      the rule of the constraint (not read)
+	#   pxName     the name of the constraint (not read)
+	#   pxRule     the rule of the constraint (not read)
 	#   returns    the false object itself
 	#   see        EnforceConstraints, VerifyConstraint
 	def EnforceConstraint(pxName, pxRule)
@@ -271,9 +271,9 @@ class stzFalseObject from stzObject
 	end
 	# Does nothing and returns the false object; the constraint is not enforced.
 	#
-	#   pcName     the name of the constraint (not read)
-	#   pRule      the rule of the constraint (not read)
-	#   pCond      the condition that would keep it enforced (not read)
+	#   pxName     the name of the constraint (not read)
+	#   pxRule     the rule of the constraint (not read)
+	#   pxCond     the condition that would keep it enforced (not read)
 	#   returns    the false object itself
 	#   see        EnforceConstraintUntil, EnforceConstraint
 	def EnforceConstraintWhile(pxName, pxRule, pxCond)
@@ -281,9 +281,9 @@ class stzFalseObject from stzObject
 	end
 	# Does nothing and returns the false object; the constraint is not enforced.
 	#
-	#   pcName     the name of the constraint (not read)
-	#   pRule      the rule of the constraint (not read)
-	#   pCond      the condition that would end it (not read)
+	#   pxName     the name of the constraint (not read)
+	#   pxRule     the rule of the constraint (not read)
+	#   pxCond     the condition that would end it (not read)
 	#   returns    the false object itself
 	#   see        EnforceConstraintWhile, EnforceConstraint
 	def EnforceConstraintUntil(pxName, pxRule, pxCond)
@@ -298,7 +298,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 and notes that the premise before was already false.
 	#
-	#   pcKind     the kind asked about, as text (not read)
+	#   pxKind     the kind asked about, as text (not read)
 	#   returns    the number 0
 	#   see        VerifyConstraint, WasEver
 	def QualifiesAs(pxKind)
@@ -449,7 +449,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 for any prefix, because the chain before it already failed.
 	#
-	#   p          the prefix asked about (not read)
+	#   xP         the prefix asked about (not read)
 	#   returns    the number 0
 	#   see        StartsWithAny, EndsWith
 	def StartsWith(xP)
@@ -460,7 +460,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 for any list of prefixes, because the chain before it already failed.
 	#
-	#   p          the prefixes asked about (not read)
+	#   xP         the prefixes asked about (not read)
 	#   returns    the number 0
 	#   see        StartsWith, EndsWithAny
 	def StartsWithAny(xP)
@@ -471,7 +471,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 for any suffix, because the chain before it already failed.
 	#
-	#   p          the suffix asked about (not read)
+	#   xP         the suffix asked about (not read)
 	#   returns    the number 0
 	#   see        EndsWithAny, StartsWith
 	def EndsWith(xP)
@@ -482,7 +482,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 for any list of suffixes, because the chain before it already failed.
 	#
-	#   p          the suffixes asked about (not read)
+	#   xP         the suffixes asked about (not read)
 	#   returns    the number 0
 	#   see        EndsWith, StartsWithAny
 	def EndsWithAny(xP)
@@ -493,7 +493,7 @@ class stzFalseObject from stzObject
 	end
 	# Answers 0 for any condition, because the chain before it already failed; the condition is not evaluated.
 	#
-	#   pcCondition   the condition text (not evaluated)
+	#   pxCondition   the condition text (not evaluated)
 	#   returns       the number 0
 	#   note          on the guard a passing type test returns, the same call evaluates the
 	#                 condition
@@ -504,7 +504,7 @@ class stzFalseObject from stzObject
 	end
 		# Answers 0 for any condition, because the chain before it already failed; the condition is not evaluated.
 		#
-		#   pcCondition   the condition text (not evaluated)
+		#   pxCondition   the condition text (not evaluated)
 		#   returns       the number 0
 		#   see           Where
 		def W(pxCondition)
@@ -535,7 +535,7 @@ class stzFalseObject from stzObject
 		end
 			# Returns the false object itself; no comparison is made, with or without case.
 			#
-			#   p          the value it would be compared with (not read)
+			#   xP         the value it would be compared with (not read)
 			#   returns    the false object itself
 			#   see        IsEqualTo, EqualQ
 			def EqualCSQ(xP, pxCaseSensitive)
@@ -543,7 +543,7 @@ class stzFalseObject from stzObject
 			end
 	# Answers 0 for any value, because the chain before it already failed.
 	#
-	#   p          the value it would be compared with (not read)
+	#   xP         the value it would be compared with (not read)
 	#   returns    the number 0
 	#   see        EqualTo, Equals, EqualCSQ
 		#>
@@ -558,7 +558,7 @@ class stzFalseObject from stzObject
 		end
 		# Answers 0 for any value, because the chain before it already failed.
 		#
-		#   p          the value it would be compared with (not read)
+		#   xP         the value it would be compared with (not read)
 		#   returns    the number 0
 		#   see        IsEqualTo, Equals
 		#>
@@ -571,7 +571,7 @@ class stzFalseObject from stzObject
 			end
 		# Answers 0 for any value, because the chain before it already failed.
 		#
-		#   p          the value it would be compared with (not read)
+		#   xP         the value it would be compared with (not read)
 		#   returns    the number 0
 		#   see        IsEqualTo, EqualTo
 		def Equals(xP)
@@ -579,7 +579,7 @@ class stzFalseObject from stzObject
 		end
 			# Returns the false object itself; no comparison is made.
 			#
-			#   p          the value it would be compared with (not read)
+			#   xP         the value it would be compared with (not read)
 			#   returns    the false object itself
 			#   see        EqualCSQ, IsEqualTo
 			def EqualQ(xP)
@@ -587,7 +587,7 @@ class stzFalseObject from stzObject
 			end
 	# Answers 0 for any divisor, because the chain before it already failed.
 	#
-	#   n          the divisor (not read)
+	#   xN         the divisor (not read)
 	#   returns    the number 0
 	#   see        DividableBy, IsDivisibleBy
 		#>
@@ -599,7 +599,7 @@ class stzFalseObject from stzObject
 		end
 		# Answers 0 for any divisor, because the chain before it already failed.
 		#
-		#   n          the divisor (not read)
+		#   xN         the divisor (not read)
 		#   returns    the number 0
 		#   see        IsDividableBy, DivisibleBy
 		def DividableBy(xN)
@@ -610,7 +610,7 @@ class stzFalseObject from stzObject
 			end
 		# Answers 0 for any divisor, because the chain before it already failed.
 		#
-		#   n          the divisor (not read)
+		#   xN         the divisor (not read)
 		#   returns    the number 0
 		#   see        IsDividableBy, DivisibleBy
 		def IsDivisibleBy(xN)
@@ -621,7 +621,7 @@ class stzFalseObject from stzObject
 			end
 		# Answers 0 for any divisor, because the chain before it already failed.
 		#
-		#   n          the divisor (not read)
+		#   xN         the divisor (not read)
 		#   returns    the number 0
 		#   see        IsDivisibleBy, DividableBy
 		def DivisibleBy(xN)
@@ -663,8 +663,8 @@ class stzObjectGuard from stzObject
 
 	# Wraps an object and the name of the whole-object keyword its condition may use.
 	#
-	#   poObj       the object to guard, such as a stzList
-	#   pcKeyword   the keyword name, such as @pair, kept for Keyword
+	#   pxObj       the object to guard, such as a stzList
+	#   pxKeyword   the keyword name, such as @pair, kept for Keyword
 	#   returns     nothing; the object is built
 	#   see         Where, Object
 	def init(pxObj, pxKeyword)
@@ -697,7 +697,7 @@ class stzObjectGuard from stzObject
 	end
 	# Evaluates a condition once against the whole guarded object, with @pair, @list, @string, @number and @object each standing for that object.
 	#
-	#   pcCondition   a condition text written with a whole-object keyword, such as @pair[1] = "x"
+	#   pxCondition   a condition text written with a whole-object keyword, such as @pair[1] = "x"
 	#   returns       1 or 0, numbers
 	#   note          an IsAPairQ() that passes returns this guard, and one that fails returns a
 	#                 stzFalseObject

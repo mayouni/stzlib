@@ -53,7 +53,7 @@ class stzStringLeadTrail from stzObject
 
 	# Builds a lead-and-trail helper over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to examine or edit, or a stzString whose content is used, any
+	#   pxStrOrStzStrObj  the text to examine or edit, or a stzString whose content is used, any
 	#                     other value raises an error
 	#   returns           nothing; the object is built
 	#   note              pass a plain text and read the result with Content; stzString does it
@@ -445,7 +445,7 @@ class stzStringLeadTrail from stzObject
 	end
 	# TRUE if the text begins with a substring, matched with case.
 	#
-	#   pcSubStr   the text the beginning must equal
+	#   ptSubStr   the text the beginning must equal
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       an empty substring and a substring longer than the text both answer FALSE; the CS
 	#              form takes the case flag and honours it
@@ -463,7 +463,7 @@ class stzStringLeadTrail from stzObject
 	end
 	# TRUE if the text finishes with a substring, matched with case.
 	#
-	#   pcSubStr   the text the end must equal
+	#   ptSubStr   the text the end must equal
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       an empty substring and a substring longer than the text both answer FALSE; the CS
 	#              form takes the case flag and honours it
@@ -490,7 +490,7 @@ class stzStringLeadTrail from stzObject
 		end
 	# Removes a substring from the start of the text when it begins with it, in place.
 	#
-	#   pcSubStr   the text to cut off the beginning
+	#   ptSubStr   the text to cut off the beginning
 	#   returns    nothing; the text changes, or stays when the text does not begin with the
 	#              substring. RemoveFromStartQ returns the helper for chaining
 	#   note       with the default flag it removes only an exact match
@@ -512,7 +512,7 @@ class stzStringLeadTrail from stzObject
 	end
 	# Returns the text without the given beginning, or unchanged when it does not begin with it, leaving the helper unchanged.
 	#
-	#   pcSubStr   the text to cut off the beginning
+	#   ptSubStr   the text to cut off the beginning
 	#   returns    a text
 	#   note       Hello World with Hello gives World; hello does not match
 	#   warning    the RemovedFromStartCS form does nothing when the case flag is 0 and the case
@@ -538,7 +538,7 @@ class stzStringLeadTrail from stzObject
 		end
 	# Removes a substring from the end of the text when it finishes with it, in place.
 	#
-	#   pcSubStr   the text to cut off the end
+	#   ptSubStr   the text to cut off the end
 	#   returns    nothing; the text changes, or stays when the text does not finish with the
 	#              substring. RemoveFromEndQ returns the helper for chaining
 	#   note       with the default flag it removes only an exact match
@@ -559,7 +559,7 @@ class stzStringLeadTrail from stzObject
 	end
 	# Returns the text without the given ending, or unchanged when it does not finish with it, leaving the helper unchanged.
 	#
-	#   pcSubStr   the text to cut off the end
+	#   ptSubStr   the text to cut off the end
 	#   returns    a text
 	#   note       Hello World with World gives Hello, with an exact match only
 	#   warning    the RemovedFromEndCS form does nothing when the case flag is 0 and the case
@@ -586,7 +586,7 @@ class stzStringLeadTrail from stzObject
 		end
 	# Puts a prefix at the start of the text unless it is already there, in place.
 	#
-	#   pcPrefix   the text the beginning must carry
+	#   ptPrefix   the text the beginning must carry
 	#   returns    nothing; the text changes. EnsurePrefixQ returns the helper for chaining
 	#   note       example.com with https:// becomes https://example.com, and asking again changes
 	#              nothing; the EnsurePrefixCS form takes the case flag and honours it
@@ -608,7 +608,7 @@ class stzStringLeadTrail from stzObject
 	end
 	# Returns the text with the prefix put in front unless already there, leaving the helper unchanged.
 	#
-	#   pcPrefix   the text the beginning must carry
+	#   ptPrefix   the text the beginning must carry
 	#   returns    a text
 	#   note       HTTPS://x with https:// gives https://HTTPS://x, because the match is case-
 	#              sensitive
@@ -630,7 +630,7 @@ class stzStringLeadTrail from stzObject
 		end
 	# Puts a suffix at the end of the text unless it is already there, in place.
 	#
-	#   pcSuffix   the text the end must carry
+	#   ptSuffix   the text the end must carry
 	#   returns    nothing; the text changes. EnsureSuffixQ returns the helper for chaining
 	#   note       a suffix that is only partly there is added whole; the EnsureSuffixCS form takes
 	#              the case flag and honours it
@@ -652,7 +652,7 @@ class stzStringLeadTrail from stzObject
 	end
 	# Returns the text with the suffix added at the end unless already there, leaving the helper unchanged.
 	#
-	#   pcSuffix   the text the end must carry
+	#   ptSuffix   the text the end must carry
 	#   returns    a text
 	#   see        EnsureSuffix, PrefixEnsured
 	def SuffixEnsured(ptSuffix)

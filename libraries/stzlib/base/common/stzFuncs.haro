@@ -5819,9 +5819,9 @@ class stzForEachObjectOld from stzObject
 
 	# Builds the earlier version of the loop, which runs Ring code once per item with every loop variable bound by name.
 	#
-	#   p          the name of the loop variable as text, or a list of names when each item is
+	#   xP         the name of the loop variable as text, or a list of names when each item is
 	#              itself a list
-	#   pIn        the data, written as a named parameter :In = ...
+	#   pxIn       the data, written as a named parameter :In = ...
 	#   returns    nothing; the object is built
 	#   note       superseded by stzForEachObject, which adds positions and the v reader
 	#   warning    Raises an error unless pIn is written as :In = ...; a single name wraps each item
@@ -5999,9 +5999,9 @@ class stzForEachObject from stzObject
 
 	# Builds a loop over a list or a text that runs a piece of Ring code once per item, with one or several loop variables.
 	#
-	#   p          the name of the loop variable as text, or a list of names when each item is
+	#   xP         the name of the loop variable as text, or a list of names when each item is
 	#              itself a list
-	#   pIn        the data, written as a named parameter :In = ... holding a list (or a text, for a
+	#   pxIn       the data, written as a named parameter :In = ... holding a list (or a text, for a
 	#              single variable)
 	#   returns    nothing; the object is built
 	#   note       use @ForEach(p, pIn) to build it
@@ -6260,7 +6260,7 @@ class stzForEachObject from stzObject
 		end
 	# Calls the loop's function once for each item in scope, with that item's values as its arguments.
 	#
-	#   pcCode     a function, called with the item's values, one argument per loop variable
+	#   pxCode     a function, called with the item's values, one argument per loop variable
 	#   returns    nothing
 	#   note       the code is evaluated in the method, so collect results in a global variable
 	#   warning    with several variables each name is a variable inside the code (Char, Number);
@@ -6279,8 +6279,8 @@ class stzForEachObject from stzObject
 	end
 	# Calls the loop's function at each of the positions, in order, with that item's values.
 	#
-	#   panPos     the positions
-	#   pFunc      the function; one argument per loop variable
+	#   pxPos      the positions
+	#   pxFunc     the function; one argument per loop variable
 	#   returns    nothing
 	#   see        Exec, ExecN
 	def _ExecAt(pxPos, pxFunc)
@@ -6298,7 +6298,7 @@ class stzForEachObject from stzObject
 	end
 		# Calls the loop's function once for each item in scope, with that item's values as its arguments.
 		#
-		#   pcCode     a function, called with the item's values
+		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   warning    with a single loop variable use v(:Name), as the name itself is not bound
 		#   see        Exec
@@ -6307,7 +6307,7 @@ class stzForEachObject from stzObject
 		end
 		# Calls the loop's function once for each item in scope, with that item's values as its arguments.
 		#
-		#   pcCode     a function, called with the item's values
+		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   warning    with a single loop variable use v(:Name), as the name itself is not bound
 		#   see        Exec
@@ -6328,7 +6328,7 @@ class stzForEachObject from stzObject
 		end
 		# Calls the loop's function once for each item in scope, with that item's values as its arguments.
 		#
-		#   pcCode     a function, called with the item's values
+		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   warning    with a single loop variable use v(:Name), as the name itself is not bound
 		#   see        Exec
@@ -6338,7 +6338,7 @@ class stzForEachObject from stzObject
 	# Calls the loop's function only for the item at one position, or for the items at a list of positions, in the order given.
 	#
 	#   _n_        a position or a list of positions in the data
-	#   pcCode     a function, called with the item's values
+	#   pxCode     a function, called with the item's values
 	#   returns    nothing
 	#   note       the positions given here do not change the scope that Exec uses
 	#   warning    a position given as text does nothing and raises no error; with a single loop
@@ -6359,7 +6359,7 @@ class stzForEachObject from stzObject
 		# Calls the loop's function only for the item at one position, or for the items at a list of positions.
 		#
 		#   _n_        a position or a list of positions in the data
-		#   pcCode     a function, called with the item's values
+		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   see        ExecN
 		def ExecuteN(xN, pxCode)
@@ -6368,7 +6368,7 @@ class stzForEachObject from stzObject
 		# Calls the loop's function only for the item at one position, or for the items at a list of positions.
 		#
 		#   _n_        a position or a list of positions in the data
-		#   pcCode     a function, called with the item's values
+		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   see        ExecN
 		def RunN(xN, pxCode)
@@ -6389,7 +6389,7 @@ class stzForEachObject from stzObject
 		# Calls the loop's function only for the item at one position, or for the items at a list of positions.
 		#
 		#   _n_        a position or a list of positions in the data
-		#   pcCode     a function, called with the item's values
+		#   pxCode     a function, called with the item's values
 		#   returns    nothing
 		#   see        ExecN
 		def Xn(xN, pxCode)
@@ -6397,7 +6397,7 @@ class stzForEachObject from stzObject
 		end
 	# Returns the value of a loop variable for the item the code is on, the way to read a variable from inside the code.
 	#
-	#   pcVar      the name of the loop variable, such as :Item
+	#   pxVar      the name of the loop variable, such as :Item
 	#   returns    the value of the variable at the current position; the last item reached after a
 	#              run
 	#   see        Exec, @CurrentIteration

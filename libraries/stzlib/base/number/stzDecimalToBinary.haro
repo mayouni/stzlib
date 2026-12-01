@@ -49,7 +49,7 @@ class stzDecimalToBinary from stzObject
 
 	# Builds a converter from a decimal number written as text, such as "10.625".
 	#
-	#   cNumber    the decimal number as a text
+	#   pxNumber   the decimal number as a text
 	#   returns    nothing; the object is built
 	#   note       negative numbers are converted as the positive number with a minus sign in front,
 	#              not in two's complement

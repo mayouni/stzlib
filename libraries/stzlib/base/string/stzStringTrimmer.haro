@@ -41,7 +41,7 @@ class stzStringTrimmer from stzObject
 
 	# Builds a trimmer over a text or over a stzString object, to strip spaces or a chosen character from its ends.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, to trim
+	#   pxStrOrStzStrObj  a text, or a stzString object, to trim
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringTrimmer! Parameter
 	#                     must be a string or stzString object."

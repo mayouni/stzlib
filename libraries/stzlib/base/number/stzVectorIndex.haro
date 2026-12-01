@@ -102,7 +102,7 @@ class stzVectorIndex from stzObject
 
 	# Stores the vectors of a corpus to be searched by nearest neighbour; the search structure itself is built at the first search.
 	#
-	#   paVectors   a non-empty list of vectors, each a list of numbers, all of the same length
+	#   pxVectors   a non-empty list of vectors, each a list of numbers, all of the same length
 	#   returns     nothing; the object is built
 	#   warning     an empty list, a list whose items are not lists, or vectors of different lengths
 	#               raises an error naming the problem
@@ -133,7 +133,7 @@ class stzVectorIndex from stzObject
 	end
 	# Sets how many random trees the index grows; more trees find the true neighbours more often and take more memory.
 	#
-	#   n          the number of trees, at least 1
+	#   pxN        the number of trees, at least 1
 	#   returns    the same object, so calls chain; the default is 10
 	#   note       a value below 1 raises "SetTrees: at least one tree."; the index is dropped and
 	#              rebuilt at the next search, so it can be called at any time
@@ -150,7 +150,7 @@ class stzVectorIndex from stzObject
 	end
 	# Chooses how closeness is judged: :Euclidean compares positions, :Cosine compares directions after scaling every vector to length 1.
 	#
-	#   pcMetric   :Euclidean or :Cosine
+	#   pxMetric   :Euclidean or :Cosine
 	#   returns    the same object, so calls chain; the default is :Euclidean
 	#   note       any other value raises "SetMetric: :Euclidean or :Cosine."; text embeddings
 	#              almost always want :Cosine; the index is rebuilt at the next search
@@ -166,7 +166,7 @@ class stzVectorIndex from stzObject
 	end
 	# Sets the seed of the random trees so that a build, and any recall figure, can be repeated.
 	#
-	#   n          the seed number
+	#   pxN        the seed number
 	#   returns    the same object, so calls chain; the default is 42
 	#   note       the index is rebuilt at the next search
 	#   see        SetTrees, RecallAgainstExact
@@ -206,8 +206,8 @@ class stzVectorIndex from stzObject
 	end
 	# Returns the k stored vectors nearest to a query, nearest first, with their squared distances, from an approximate search.
 	#
-	#   paQuery    the query vector, as many numbers as the stored vectors have
-	#   nK         how many neighbours to return, at least 1
+	#   pxQuery    the query vector, as many numbers as the stored vectors have
+	#   pxK        how many neighbours to return, at least 1
 	#   returns    a list of [ index, distance ] pairs; fewer than nK when the index is smaller
 	#   note       indexes count from 1; the distance is squared Euclidean (in :Cosine mode 2 - 2 x
 	#              cosine), so 5 apart reads 25; the distances are exact, and an approximate answer
@@ -223,9 +223,9 @@ class stzVectorIndex from stzObject
 		end
 	# Returns the k nearest vectors like Search, with the number of candidates examined stated: a bigger budget finds more of the true neighbours.
 	#
-	#   paQuery    the query vector
-	#   nK         how many neighbours to return
-	#   nBudget    how many candidates to examine, 0 for the default
+	#   pxQuery    the query vector
+	#   pxK        how many neighbours to return
+	#   pxBudget   how many candidates to examine, 0 for the default
 	#   returns    a list of [ index, distance ] pairs, nearest first
 	#   note       the budget is the dial between speed and recall
 	#   see        Search, RecallAgainstExact
@@ -235,8 +235,8 @@ class stzVectorIndex from stzObject
 	end
 	# Returns the k nearest vectors by scanning every stored vector, the ground truth against which Search is judged.
 	#
-	#   paQuery    the query vector
-	#   nK         how many neighbours to return
+	#   pxQuery    the query vector
+	#   pxK        how many neighbours to return
 	#   returns    a list of [ index, distance ] pairs, nearest first
 	#   note       the cost grows with the corpus; for a large Euclidean corpus the scan may run on
 	#              the GPU, with distances in single precision; NearestExact is the same method
@@ -250,9 +250,9 @@ class stzVectorIndex from stzObject
 		end
 	# Returns the share of the true k nearest neighbours that the approximate search finds, over a set of queries; 1 means none missed.
 	#
-	#   paQueries   a non-empty list of query vectors
-	#   nK          how many neighbours to compare
-	#   nBudget     the candidate budget, 0 for the default
+	#   pxQueries   a non-empty list of query vectors
+	#   pxK         how many neighbours to compare
+	#   pxBudget    the candidate budget, 0 for the default
 	#   returns     a number from 0 to 1
 	#   note        measure it on your own vectors before trusting a budget; a query of the wrong
 	#               width or an empty list raises an error
@@ -279,7 +279,7 @@ class stzVectorIndex from stzObject
 	end
 	# Returns the cosine similarity that a stored distance stands for, 1 - distance / 2.
 	#
-	#   nDist      a distance returned by a search of a :Cosine index
+	#   pxDist     a distance returned by a search of a :Cosine index
 	#   returns    a number from -1 to 1
 	#   note       on a :Euclidean index it raises "CosineFromDistance: only meaningful for a
 	#              :Cosine index."

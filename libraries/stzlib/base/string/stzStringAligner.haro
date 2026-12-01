@@ -40,7 +40,7 @@ class stzStringAligner from stzObject
 
 	# Builds an aligner over a text or over a stzString object, to pad it on the left, on the right or on both sides.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, to align
+	#   pxStrOrStzStrObj  a text, or a stzString object, to align
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringAligner! Parameter
 	#                     must be a string or stzString object."
@@ -87,8 +87,8 @@ class stzStringAligner from stzObject
 
 	# Pads the text on its right with a character up to a width, so the text sits at the left, in place.
 	#
-	#   n          the width wanted, in characters
-	#   pcChar     the padding character, or [ :Using, "*" ]
+	#   pxN        the width wanted, in characters
+	#   pxChar     the padding character, or [ :Using, "*" ]
 	#   returns    nothing; use AlignLeftQ to chain
 	#   note       a width not larger than the text changes nothing; an empty padding character
 	#              changes nothing; a padding text of 2 characters is repeated once per missing
@@ -110,8 +110,8 @@ class stzStringAligner from stzObject
 		end
 	# Returns the text padded on its right up to a width, leaving the aligner unchanged.
 	#
-	#   n          the width wanted, in characters
-	#   pcChar     the padding character, or [ :Using, "*" ]
+	#   pxN        the width wanted, in characters
+	#   pxChar     the padding character, or [ :Using, "*" ]
 	#   returns    a text
 	#   note       "abc" to 6 with "." gives "abc..."; it works with Hebrew and emoji padding too
 	#   see        AlignLeft
@@ -126,8 +126,8 @@ class stzStringAligner from stzObject
 
 	# Pads the text on its left with a character up to a width, so the text sits at the right, in place.
 	#
-	#   n          the width wanted, in characters
-	#   pcChar     the padding character, or [ :With, "*" ]
+	#   pxN        the width wanted, in characters
+	#   pxChar     the padding character, or [ :With, "*" ]
 	#   returns    nothing; use AlignRightQ to chain
 	#   note       a width not larger than the text changes nothing
 	#   see        AlignedRight, AlignLeft, PadLeft
@@ -147,8 +147,8 @@ class stzStringAligner from stzObject
 		end
 	# Returns the text padded on its left up to a width, leaving the aligner unchanged.
 	#
-	#   n          the width wanted, in characters
-	#   pcChar     the padding character, or [ :With, "*" ]
+	#   pxN        the width wanted, in characters
+	#   pxChar     the padding character, or [ :With, "*" ]
 	#   returns    a text
 	#   note       "abc" to 6 with "." gives "...abc"
 	#   see        AlignRight
@@ -163,8 +163,8 @@ class stzStringAligner from stzObject
 
 	# Pads the text on both sides up to a width, so the text sits in the middle, in place.
 	#
-	#   n          the width wanted, in characters
-	#   pcChar     the padding character, or [ :Char, "*" ]
+	#   pxN        the width wanted, in characters
+	#   pxChar     the padding character, or [ :Char, "*" ]
 	#   returns    nothing; use AlignCenterQ to chain
 	#   note       when the padding is odd the extra character goes to the right: "abc" to 6 gives
 	#              ".abc.."
@@ -185,8 +185,8 @@ class stzStringAligner from stzObject
 		end
 	# Returns the text padded on both sides up to a width, leaving the aligner unchanged.
 	#
-	#   n          the width wanted, in characters
-	#   pcChar     the padding character, or [ :Char, "*" ]
+	#   pxN        the width wanted, in characters
+	#   pxChar     the padding character, or [ :Char, "*" ]
 	#   returns    a text
 	#   note       "abc" to 7 with "." gives "..abc.."
 	#   see        AlignCenter
@@ -201,8 +201,8 @@ class stzStringAligner from stzObject
 
 	# Pads the text on its left up to a width, in place, exactly as AlignRight does.
 	#
-	#   n          the width wanted, in characters
-	#   pcChar     the padding character
+	#   pxN        the width wanted, in characters
+	#   pxChar     the padding character
 	#   returns    nothing; use PadLeftQ to chain
 	#   note       "5" padded left to 3 with "0" gives "005"
 	#   see        AlignRight, PaddedLeft
@@ -218,8 +218,8 @@ class stzStringAligner from stzObject
 	end
 	# Pads the text on its right up to a width, in place, exactly as AlignLeft does.
 	#
-	#   n          the width wanted, in characters
-	#   pcChar     the padding character
+	#   pxN        the width wanted, in characters
+	#   pxChar     the padding character
 	#   returns    nothing; use PadRightQ to chain
 	#   see        AlignLeft, PaddedRight
 	def PadRight(pxN, pxChar)
@@ -238,8 +238,8 @@ class stzStringAligner from stzObject
 
 	# Pads the text on both sides up to a width, in place, exactly as AlignCenter does.
 	#
-	#   n          the width wanted, in characters
-	#   pcChar     the padding character
+	#   pxN        the width wanted, in characters
+	#   pxChar     the padding character
 	#   returns    nothing; use PadBothQ to chain
 	#   see        AlignCenter, PaddedBoth
 	def PadBoth(pxN, pxChar)
@@ -258,8 +258,8 @@ class stzStringAligner from stzObject
 
 	# TRUE if the text is padded on its right with the character up to the width, or is already that wide or wider.
 	#
-	#   n          the width
-	#   pcChar     the padding character expected
+	#   pxN        the width
+	#   ptChar     the padding character expected
 	#   returns    TRUE or FALSE
 	#   note       it also answers TRUE for a text already n characters long, whichever side it was
 	#              padded: "abc..." is aligned left and right at width 6
@@ -278,8 +278,8 @@ class stzStringAligner from stzObject
 	end
 	# TRUE if the text is padded on its left with the character up to the width, or is already that wide or wider.
 	#
-	#   n          the width
-	#   pcChar     the padding character expected
+	#   pxN        the width
+	#   ptChar     the padding character expected
 	#   returns    TRUE or FALSE
 	#   note       it also answers TRUE for a text already n characters long, whichever side it was
 	#              padded

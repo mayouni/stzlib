@@ -41,7 +41,7 @@ class stzStringCode from stzObject
 
 	# Builds a code helper over a text or over a stzString object holding Ring source.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, holding the code
+	#   pxStrOrStzStrObj  a text, or a stzString object, holding the code
 	#   returns           nothing; the object is built
 	#   note              the methods read the text and never change it, so a stzString passed in is
 	#                     safe

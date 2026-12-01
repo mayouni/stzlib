@@ -44,7 +44,7 @@ class stzCorpus from stzObject
 
 	# Builds a corpus from one text or a list of texts; empty and non-text entries are dropped without a message.
 	#
-	#   p          a text, or a list of texts, each one a document
+	#   pxP        a text, or a list of texts, each one a document
 	#   returns    nothing; the object is built
 	#   note       the engine model is not built here but at the first question
 	#   see        AddDocument
@@ -64,7 +64,7 @@ class stzCorpus from stzObject
 	end
 	# Appends one text to the corpus as a new document, and feeds it to the engine model if that model already exists.
 	#
-	#   pcText     the text of the new document
+	#   ptText     the text of the new document
 	#   returns    nothing; use AddDocumentQ to chain
 	#   note       newlines in the text are turned into spaces when it reaches the model, so a
 	#              document stays one document
@@ -192,7 +192,7 @@ class stzCorpus from stzObject
 	end
 	# Returns how many times a word occurs in the whole corpus, ignoring case; 0 when it is absent.
 	#
-	#   pcWord     the word to count
+	#   ptWord     the word to count
 	#   returns    a number
 	#   note       counted in every document together; for one document use TfOf
 	#   see        MostFrequent, NumberOfDocumentsWith
@@ -201,7 +201,7 @@ class stzCorpus from stzObject
 	end
 	# Returns the n commonest words with their counts, the highest first.
 	#
-	#   n          how many words to return
+	#   pxN        how many words to return
 	#   returns    a list of [ word, count ] pairs; [ ] when n is 0
 	#   note       words with equal counts come in no fixed order
 	#   see        FreqOf, Vocabulary
@@ -211,8 +211,8 @@ class stzCorpus from stzObject
 	end
 	# Returns the chance that pcW2 follows pcW1 in this corpus, smoothed so that a pair never seen still gets a small chance.
 	#
-	#   pcW1       the first word of the pair
-	#   pcW2       the word that should follow it
+	#   ptW1       the first word of the pair
+	#   ptW2       the word that should follow it
 	#   returns    a number between 0 and 1
 	#   note       the smoothing is Laplace: (count of the pair + 1) / (count of pcW1 + vocabulary
 	#              size)
@@ -223,7 +223,7 @@ class stzCorpus from stzObject
 	end
 	# Returns the natural logarithm of the chance of a whole text under the bigram model; it is 0 or negative, and nearer 0 means likelier.
 	#
-	#   pcText     the text to score
+	#   ptText     the text to score
 	#   returns    a number, 0 or negative
 	#   see        Perplexity, BigramProbability
 	def LogProbability(ptText)
@@ -231,7 +231,7 @@ class stzCorpus from stzObject
 	end
 	# Returns how surprising a text is to the corpus, as exp of minus the average log chance per word pair; lower means more like the corpus.
 	#
-	#   pcText     the text to score
+	#   ptText     the text to score
 	#   returns    a number, 1 or more; 0 when the text has fewer than two words
 	#   note       a text of 0 or 1 word answers 0, which reads as the best score and means no score
 	#   see        LogProbability
@@ -246,7 +246,7 @@ class stzCorpus from stzObject
 	end
 	# Returns in how many documents a word occurs at least once (its document frequency).
 	#
-	#   pcWord     the word to look for
+	#   ptWord     the word to look for
 	#   returns    a number
 	#   see        IdfOf, FreqOf
 	#@ aka  -- TF-IDF (the vectorizer feeding the ML floor) ----------------------
@@ -255,8 +255,8 @@ class stzCorpus from stzObject
 	end
 	# Returns how many times a word occurs in one document, counted from 1.
 	#
-	#   pcWord     the word to count
-	#   nDoc       the document number, from 1
+	#   ptWord     the word to count
+	#   pxDoc      the document number, from 1
 	#   returns    a number; 0 when the word is absent or the document number is out of range
 	#   note       a document number that does not exist (0 or too large) answers 0 and raises
 	#              nothing
@@ -266,7 +266,7 @@ class stzCorpus from stzObject
 	end
 	# Returns the smoothed inverse document frequency of a word: log of (1 + documents) / (1 + documents holding it), plus 1.
 	#
-	#   pcWord     the word whose rarity is asked
+	#   ptWord     the word whose rarity is asked
 	#   returns    a number; the largest for a word that is in no document
 	#   see        TfIdfOf, NumberOfDocumentsWith
 	#@ aka  smoothed idf = log( (1+D) / (1+df) ) + 1 -- computed engine-side, so the formula lives in ONE place and TopTermsOf cannot drift from it.
@@ -275,8 +275,8 @@ class stzCorpus from stzObject
 	end
 	# Returns the weight of a word in one document: its count there times its inverse document frequency.
 	#
-	#   pcWord     the word to weigh
-	#   nDoc       the document number, from 1
+	#   ptWord     the word to weigh
+	#   pxDoc      the document number, from 1
 	#   returns    a number
 	#   see        TfOf, IdfOf, TopTermsOf
 	def TfIdfOf(ptWord, pxDoc)
@@ -284,8 +284,8 @@ class stzCorpus from stzObject
 	end
 	# Returns the n most distinctive words of one document, the highest TF-IDF weight first.
 	#
-	#   nDoc       the document number, from 1
-	#   n          how many words to return
+	#   pxDoc      the document number, from 1
+	#   pxN        how many words to return
 	#   returns    a list of [ word, weight ] pairs; [ ] when the document number does not exist
 	#   note       fewer than n pairs when the document has fewer distinct words
 	#   see        TfIdfOf

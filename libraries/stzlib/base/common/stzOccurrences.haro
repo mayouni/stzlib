@@ -24,9 +24,9 @@ class stzOccurrences from stzObject
 
 	# Stores the positions where a substring occurs in a string, together with the substring and the string.
 	#
-	#   panOccurr   the positions found, as a list of numbers
-	#   pcSubStr    the substring that was searched, or the named form :Of = '...'
-	#   pcStr       the string that was searched, or the named form :In = '...'
+	#   pxOccurr    the positions found, as a list of numbers
+	#   pxSubStr    the substring that was searched, or the named form :Of = '...'
+	#   pxStr       the string that was searched, or the named form :In = '...'
 	#   returns     nothing; the object is built
 	#   note        checked with plain texts and with the :Of and :In named forms; SubString and
 	#               String answer the two texts afterwards
@@ -85,7 +85,7 @@ class stzOccurrences from stzObject
 
 	# Returns the positions that really hold the substring, left to right and without overlap.
 	#
-	#   pCaseSensitive   1 to compare the text at a position to the substring letter by letter, 0 to
+	#   pxCaseSensitive  1 to compare the text at a position to the substring letter by letter, 0 to
 	#                    ignore case
 	#   returns          a sorted list of positions: numbers inside the string, listed once, whose text
 	#                    equals the substring, each starting after the end of the previous one
@@ -135,9 +135,9 @@ class stzOccurrences from stzObject
 	end
 	# Returns the string with the text at each hit changed: dropped, replaced, upper-cased or lower-cased.
 	#
-	#   paHits     the positions to act on, as ValidOccurrencesCS answers them
-	#   pcMode     "remove", "replace", "upper" or "lower"
-	#   pcNew      the text put instead, used by the mode "replace" only
+	#   pxHits     the positions to act on, as ValidOccurrencesCS answers them
+	#   pxMode     "remove", "replace", "upper" or "lower"
+	#   pxNew      the text put instead, used by the mode "replace" only
 	#   returns    a text; the characters between the hits are copied as they are
 	#   see        ValidOccurrencesCS
 	def RebuiltWith(pxHits, pxMode, pxNew)
@@ -165,7 +165,7 @@ class stzOccurrences from stzObject
 	end
 	# Returns the string with the substring cut out at every occurrence, the case flag deciding what matches.
 	#
-	#   pCaseSensitive   1 to cut only where the text equals the substring letter by letter, 0 to
+	#   pxCaseSensitive  1 to cut only where the text equals the substring letter by letter, 0 to
 	#                    ignore case
 	#   returns          a new text; the object and its string are unchanged. With no occurrence, or an
 	#                    empty substring, it is the string itself
@@ -188,8 +188,8 @@ class stzOccurrences from stzObject
 	end
 	# Returns the string with the text at every occurrence put instead by another, the case flag deciding what matches.
 	#
-	#   pcNew            the text to put instead; :With = text and :By = text are accepted
-	#   pCaseSensitive   1 to replace only where the text equals the substring letter by letter, 0 to
+	#   pxNew            the text to put instead; :With = text and :By = text are accepted
+	#   pxCaseSensitive  1 to replace only where the text equals the substring letter by letter, 0 to
 	#                    ignore case
 	#   returns          a new text; the object and its string are unchanged
 	#   note             overlapping positions are taken left to right without overlap
@@ -209,7 +209,7 @@ class stzOccurrences from stzObject
 	end
 	# Returns the string with the text at every occurrence put instead by another, matching letter by letter.
 	#
-	#   pcNew      the text to put instead; :With = text and :By = text are accepted
+	#   pxNew      the text to put instead; :With = text and :By = text are accepted
 	#   returns    a new text; the object and its string are unchanged
 	#   see        ReplacedWithCS
 	def ReplacedWith(pxNew)

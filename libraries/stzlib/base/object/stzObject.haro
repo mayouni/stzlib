@@ -2095,7 +2095,7 @@ class stzObject
 
 	# Builds a stzObject around an existing object, or around the global variable whose name is given as text.
 	#
-	#   pObject    an object to wrap, or the name of a global variable holding an object, as text
+	#   pxObject   an object to wrap, or the name of a global variable holding an object, as text
 	#   returns    nothing; the object is built
 	#   note       a subclass such as stzString has its own init and takes a text, a number or a
 	#              list; this one serves a bare stzObject
@@ -2153,7 +2153,7 @@ class stzObject
 	end
 	# Returns the methods of the object's class that best answer a plain-English question, each with a score and its brief.
 	#
-	#   pcQuestion   the question, in plain English
+	#   pxQuestion   the question, in plain English
 	#   returns      a list of [ method name, score, brief ] rows, best first
 	#   note         a bare stzObject answers with an empty list for 'uppercase', since the question
 	#                is about the methods of its own class
@@ -2164,7 +2164,7 @@ class stzObject
 	end
 	# Returns only the first few answers to a plain-English question, as Ask ranks them.
 	#
-	#   pcQuestion   the question, in plain English
+	#   pxQuestion   the question, in plain English
 	#   _n_          the largest number of rows to return
 	#   returns      a list of [ method name, score, brief ] rows, at most _n_ of them
 	#   see          Ask, ExplainMethod
@@ -2174,7 +2174,7 @@ class stzObject
 	end
 	# Returns a readable entry for one method of the object's class: its brief, what it returns, related methods and a run example.
 	#
-	#   pcName     the name of a method of the object's class
+	#   pxName     the name of a method of the object's class
 	#   returns    a text of several lines
 	#   see        Ask, HowTo, Doc
 	def ExplainMethod(pxName)
@@ -2183,7 +2183,7 @@ class stzObject
 	end
 	# Returns a ready-to-run call that does what a plain-English intent asks, composed from the object's class.
 	#
-	#   pcIntent   what to do, in plain English
+	#   pxIntent   what to do, in plain English
 	#   returns    a text such as Q("...").Uppercase()   -- composed by grammar (uppercase)
 	#   see        MethodForIntent, PlanForIntent, DoIntent
 	#@ aka  HowTo(intent) -- natural programming: resolve a plain-English intent to a runnable method call on THIS object's class (grammar-composed then retrieved).
@@ -2193,7 +2193,7 @@ class stzObject
 	end
 	# Returns the name of the method of the object's class that best fits a plain-English intent.
 	#
-	#   pcIntent   what to do, in plain English
+	#   pxIntent   what to do, in plain English
 	#   returns    a text, the method's name
 	#   see        HowTo, Ask
 	def MethodForIntent(pxIntent)
@@ -2202,7 +2202,7 @@ class stzObject
 	end
 	# Returns an intent as natural code over the object's current content: a line that creates the object, then the intent's steps.
 	#
-	#   pcIntent   what to do, in plain English
+	#   pxIntent   what to do, in plain English
 	#   returns    a text of lines, such as Create a string with 'banana' followed by the intent
 	#   note       the plan is only text; nothing is run
 	#   warning    raises an error on a bare stzObject, or on any class other than stzString,
@@ -2218,7 +2218,7 @@ class stzObject
 	end
 	# Runs a plain-English intent on the object's content and returns its result, leaving the object itself unchanged.
 	#
-	#   pcIntent   what to do, in plain English
+	#   pxIntent   what to do, in plain English
 	#   returns    the result of the intent: BANANA for 'make it uppercase' on a stzString holding
 	#              banana
 	#   note       the object is read, not changed: its content is still banana afterwards
@@ -2375,7 +2375,7 @@ class stzObject
 		end
 	# Gives the object a variable name and registers the object under it.
 	#
-	#   pcVarName   the new name, as text
+	#   pxVarName   the new name, as text
 	#   returns     nothing
 	#   note        read the object back with v(), in LOWER case: after SetVarName("oFruit"),
 	#               v("ofruit") answers the object and v("oFruit") raises "Undefined named
@@ -2397,7 +2397,7 @@ class stzObject
 	end
 		# Gives the object a variable name, as SetVarName does, in the form that reads as English.
 		#
-		#   pcVarName   the new name, as text
+		#   pxVarName   the new name, as text
 		#   returns     nothing
 		#   see         SetVarName, VarName
 		#< @FunctionAlternativeForms
@@ -2406,7 +2406,7 @@ class stzObject
 		end
 		# Gives the object a variable name, in the long form of the same call.
 		#
-		#   pcVarName   the new name, as text
+		#   pxVarName   the new name, as text
 		#   returns     nothing
 		#   see         SetVarName, VarName
 		def SetObjectVarName(pxVarName)
@@ -2414,7 +2414,7 @@ class stzObject
 		end
 		# Gives the object a variable name, in the longest form of the same call.
 		#
-		#   pcVarName   the new name, as text
+		#   pxVarName   the new name, as text
 		#   returns     nothing
 		#   see         SetVarName, VarName
 		def SetObjectVarNameTo(pxVarName)
@@ -2422,7 +2422,7 @@ class stzObject
 		end
 		# Gives the object a variable name through the shorter object-name wording.
 		#
-		#   pcVarName   the new name, as text
+		#   pxVarName   the new name, as text
 		#   returns     nothing
 		#   see         SetVarName, VarName
 		def SetObjectName(pxVarName)
@@ -2430,7 +2430,7 @@ class stzObject
 		end
 		# Gives the object a variable name through the shortest wording.
 		#
-		#   pcVarName   the new name, as text
+		#   pxVarName   the new name, as text
 		#   returns     nothing
 		#   see         SetVarName, VarName
 		def SetName(pxVarName)
@@ -2438,7 +2438,7 @@ class stzObject
 		end
 		# Changes the object's variable name to another one.
 		#
-		#   pcVarName   the new name, as text
+		#   pxVarName   the new name, as text
 		#   returns     nothing
 		#   see         SetVarName, VarName
 		def RenameIt(pxVarName)
@@ -2733,7 +2733,7 @@ class stzObject
 		end
 	# TRUE if the value given is an object; it compares no types.
 	#
-	#   p          the value to test
+	#   xP         the value to test
 	#   returns    TRUE or FALSE
 	#   warning    the name promises a comparison but the body only tests isObject(p): a stzString
 	#              and a stzList answer TRUE, a text answers FALSE
@@ -2744,7 +2744,7 @@ class stzObject
 	end
 	# TRUE if the value given is a library object of the same class as this one.
 	#
-	#   p          the value to compare with
+	#   xP         the value to compare with
 	#   returns    TRUE or FALSE
 	#   note       two stzString are of the same type, a stzString and a stzList are not, and a text
 	#              or a number is not an object at all
@@ -2762,7 +2762,7 @@ class stzObject
 	end
 	# TRUE if the object is of at least one of the types listed.
 	#
-	#   paTypes    the list of type names, each optionally written :Or = type
+	#   pxTypes    the list of type names, each optionally written :Or = type
 	#   returns    TRUE or FALSE
 	#   warning    a value that is not a list raises "Incorrect param type!"
 	#   see        IsNotOneOfTheseTypes, IsEachOneOfTheseTypes, IsA
@@ -2814,7 +2814,7 @@ class stzObject
 	end
 		# TRUE if the object is of none of the types listed.
 		#
-		#   paTypes    the list of type names
+		#   pxTypes    the list of type names
 		#   returns    TRUE or FALSE
 		#   see        IsOneOfTheseTypes
 		#< @FunctionNegativeForm
@@ -2823,7 +2823,7 @@ class stzObject
 		end
 	# TRUE if the object is of every type listed at once.
 	#
-	#   paTypes    the list of type names, each optionally written :Or = type or :And = type
+	#   pxTypes    the list of type names, each optionally written :Or = type or :And = type
 	#   returns    TRUE or FALSE
 	#   warning    a value that is not a list raises "Incorrect param type!"
 	#   see        IsOneOfTheseTypes, IsA
@@ -3048,7 +3048,7 @@ class stzObject
 			end
 		# TRUE if the object is none of the kinds listed, with the list given as one value.
 		#
-		#   pacStr     the list of kind words to test, such as [ :Lowercase, :String ]
+		#   pxStr      the list of kind words to test, such as [ :Lowercase, :String ]
 		#   returns    TRUE or FALSE
 		#   see        IsA, IsNotAnXT
 		#@ aka  -- @FunctionNegativeForm
@@ -3063,7 +3063,7 @@ class stzObject
 			end
 		# TRUE if the object is none of the kinds listed, in the article form.
 		#
-		#   pacStr     the list of kind words to test
+		#   pxStr      the list of kind words to test
 		#   returns    TRUE or FALSE
 		#   see        IsNotAXT
 		def IsNotAnXT(pxStr)
@@ -3077,7 +3077,7 @@ class stzObject
 			end
 	# TRUE if the object is of the kind given, or of every kind in the list given.
 	#
-	#   pcType     a kind word such as :String or :Number, or a list of kind words that must all
+	#   pxType     a kind word such as :String or :Number, or a list of kind words that must all
 	#              hold, such as [ :Lowercase, :Latin, :String ]
 	#   returns    TRUE or FALSE
 	#   note       Q("banana").IsA(:String) is TRUE, Q("Ring").IsA([ :Lowercase, :String ]) is FALSE
@@ -3231,7 +3231,7 @@ class stzObject
 
 	# TRUE if the object is of the kind given, comparing the Softanza class name first and then the kinds IsA knows.
 	#
-	#   pcType     a kind word with or without the stz prefix, such as :StzString or :String
+	#   pxType     a kind word with or without the stz prefix, such as :StzString or :String
 	#   returns    TRUE or FALSE
 	#   see        IsA, IsStzString
 		#>
@@ -3283,7 +3283,7 @@ class stzObject
 
 	# TRUE if every item of a list is of the plural kind given.
 	#
-	#   pcType     a plural kind word such as :Numbers or :Strings
+	#   pxType     a plural kind word such as :Numbers or :Strings
 	#   returns    TRUE or FALSE
 	#   warning    FALSE for an object that is not a list; a plural nothing can judge raises an
 	#              error saying so
@@ -3354,7 +3354,7 @@ class stzObject
 
 	# TRUE if each of the two items the object holds is of the kind given.
 	#
-	#   pcType     a kind word such as :String or :Number, or a list of kind words that must all hold
+	#   pxType     a kind word such as :String or :Number, or a list of kind words that must all hold
 	#   returns    TRUE or FALSE; a false object when the content is not a list of exactly two items
 	#   note       Q([ "a", "b" ]).AreBothA(:String) is TRUE and AreBothA(:List) is FALSE, Q([ 1,
 	#              "b" ]).AreBothA(:Number) is FALSE; the second item may be written :And = item
@@ -3459,7 +3459,7 @@ class stzObject
 
 		# TRUE if each of the two items the object holds is of the kind given, in the short wording.
 		#
-		#   pcType     a kind word such as :String or :Number, or a list of kind words that must all hold
+		#   pxType     a kind word such as :String or :Number, or a list of kind words that must all hold
 		#   returns    TRUE or FALSE; a false object when the content is not a list of two items
 		#   see        AreBothA, IsA
 		#@ aka  --
@@ -3764,7 +3764,7 @@ class stzObject
 	
 	# Sets the expectation that the next counted noun equals a count exactly, and returns the object so the chain goes on.
 	#
-	#   value      the count expected
+	#   xValue     the count expected
 	#   returns    the object itself
 	#   note       Q([ 1, 2, 3 ]).Only(3).ItemNB() answers TRUE and .Only(2) answers FALSE
 	#   see        Exactly, AtLeast, HasN
@@ -4224,7 +4224,7 @@ class stzObject
 		# Raises R14, being a leftover of the retired M family: it forwards to a method that was removed.
 		#
 		#   _n_        the value to compare with
-		#   cIgnored   a filler word that is not used
+		#   tIgnored   a filler word that is not used
 		#   returns    nothing: it raises
 		#   warning    the M-suffixed methods were ruled out of the library (NNL_REVIEW, section 4c)
 		#              and OfCSM went with them, so this call raises R14 (calling method without
@@ -4242,7 +4242,7 @@ class stzObject
 	# TRUE if the value given equals the last value remembered with SetLastValue, with a case dial.
 	#
 	#   _n_              the value to compare
-	#   pCaseSensitive   1 to compare with case, 0 to ignore case
+	#   pxCaseSensitive  1 to compare with case, 0 to ignore case
 	#   returns          TRUE or FALSE
 	#   note             after SetLastValue(8), Q(8).OfCSB(8, 1) is TRUE
 	#   warning          with nothing remembered the answer is FALSE
@@ -4308,8 +4308,8 @@ class stzObject
 	# TRUE if the value given equals the last value remembered, with a case dial and a filler word.
 	#
 	#   _n_              the value to compare with the last value
-	#   cIgnored         a filler word that is not used
-	#   pCaseSensitive   1 to compare with case, 0 to ignore case
+	#   tIgnored         a filler word that is not used
+	#   pxCaseSensitive  1 to compare with case, 0 to ignore case
 	#   returns          TRUE or FALSE
 	#   note             after SetLastValue("kiwi"), Q("x").OfXTCSB("KIWI", "to", 0) is TRUE and with
 	#                    1 it is FALSE
@@ -4321,8 +4321,8 @@ class stzObject
 		# Raises R14, being a leftover of the retired M family: it forwards to a method that was removed.
 		#
 		#   _n_              the value to compare with
-		#   cIgnored         a filler word that is not used
-		#   pCaseSensitive   1 to compare with case, 0 to ignore case
+		#   tIgnored         a filler word that is not used
+		#   pxCaseSensitive  1 to compare with case, 0 to ignore case
 		#   returns          nothing: it raises
 		#   warning          the M-suffixed methods were ruled out of the library (NNL_REVIEW, section
 		#                    4c) and OfCSBM went with them, so this call raises R14 (calling method
@@ -4335,8 +4335,8 @@ class stzObject
 		# Raises R14, being a leftover of the retired M family: it forwards to a method that was removed.
 		#
 		#   _n_              the value to compare with
-		#   cIgnored         a filler word that is not used
-		#   pCaseSensitive   1 to compare with case, 0 to ignore case
+		#   tIgnored         a filler word that is not used
+		#   pxCaseSensitive  1 to compare with case, 0 to ignore case
 		#   returns          nothing: it raises
 		#   warning          the M-suffixed methods were ruled out of the library (NNL_REVIEW, section
 		#                    4c) and OfCSMB went with them, so this call raises R14 (calling method
@@ -4387,8 +4387,8 @@ class stzObject
 
 	# TRUE if the object is of the first kind or of the second kind.
 	#
-	#   pcType1    the first kind word, such as :Number
-	#   pcType2    the second kind word, optionally written :Or = kind
+	#   pxType1    the first kind word, such as :Number
+	#   pxType2    the second kind word, optionally written :Or = kind
 	#   returns    TRUE or FALSE
 	#   note       Q("banana") IsEitherA(:Number, :String) is TRUE and (:Number, :List) is FALSE
 	#   warning    a value that is not a text raises "Incorrect param type!"
@@ -4429,8 +4429,8 @@ class stzObject
 		end
 	# TRUE if the object is of neither of the two kinds.
 	#
-	#   pcType1    the first kind word
-	#   pcType2    the second kind word, optionally written :Nor = kind
+	#   pxType1    the first kind word
+	#   pxType2    the second kind word, optionally written :Nor = kind
 	#   returns    TRUE or FALSE
 	#   note       Q("banana") IsNeitherA(:Number, :List) is TRUE
 	#   warning    a value that is not a text raises "Incorrect param type!"
@@ -4478,8 +4478,8 @@ class stzObject
 
 	# TRUE if the content equals the first value or the second value.
 	#
-	#   pValue1    the first value
-	#   pValue2    the second value, optionally written :Or = value
+	#   pxValue1   the first value
+	#   pxValue2   the second value, optionally written :Or = value
 	#   returns    TRUE or FALSE
 	#   note       Q(12345) IsEither(12345, 2) is TRUE and Q("banana") IsEither("y", "x") is FALSE
 	#   warning    strings, numbers and lists are compared by value, a list through its printed form
@@ -5107,7 +5107,7 @@ class stzObject
 	end
 	# Computes a number from the content, by a W expression given as text or by a function.
 	#
-	#   pcCode     '{ @number = <expression> }' -- the expression's value for the whole content,
+	#   pxCode     '{ @number = <expression> }' -- the expression's value for the whole content,
 	#              named @list, @string or @number; or '{ @number += <expression> }' -- the sum of
 	#              the expression over the chars of a text (@char, @i) or the items of a list
 	#              (@item, @i); or a function of the content that returns a number
@@ -5277,7 +5277,7 @@ class stzObject
 	# Returns the positions of the first n occurrences of an item in the content, scanning from the start.
 	#
 	#   _n_          how many occurrences to find
-	#   pStrOrItem   the text or item to look for
+	#   pxStrOrItem  the text or item to look for
 	#   returns      a list of positions
 	#   note         Q("banana").FindFirstNOccurrences(2, "a") answers [ 2, 4 ] and on [ 1, 2, 1, 2,
 	#                1 ] for 1 answers [ 1, 3 ]
@@ -5486,7 +5486,7 @@ class stzObject
 	# Returns the positions of the last n occurrences of an item in the content, scanning from the end.
 	#
 	#   _n_          how many occurrences to find
-	#   pStrOrItem   the text or item to look for
+	#   pxStrOrItem  the text or item to look for
 	#   returns      a list of positions, in increasing order
 	#   note         Q("banana").FindLastNOccurrences(2, "a") answers [ 4, 6 ] and on [ 1, 2, 1, 2,
 	#                1 ] for 1 answers [ 3, 5 ]
@@ -5650,7 +5650,7 @@ class stzObject
 
 	# TRUE if the object is one of the values in a list.
 	#
-	#   paList     the list to look in
+	#   pxList     the list to look in
 	#   returns    TRUE or FALSE
 	#   note       Q("banana").IsOneOfThese([ "a", "banana" ]) is TRUE
 	#   warning    on a bare stzObject it answers FALSE even when the object itself is in the list
@@ -5660,7 +5660,7 @@ class stzObject
 	end
 		# TRUE if the object is none of the values in a list.
 		#
-		#   paList     the list to look in
+		#   pxList     the list to look in
 		#   returns    TRUE or FALSE
 		#   see        IsOneOfThese
 		def IsNotOneOfThese(pxList)
@@ -5778,7 +5778,7 @@ class stzObject
 		end
 	# Returns the object itself unchanged: the words 'the letter' of a natural chain, whatever letter is named.
 	#
-	#   c          the letter named
+	#   xC         the letter named
 	#   returns    the object itself, so the chain goes on
 	#   see        TheNth
 	def TheLetterQ(xC)
@@ -5786,7 +5786,7 @@ class stzObject
 	end
 	# Returns the object when the condition, given as text, holds, and a false object when it does not.
 	#
-	#   pcCondition   a W condition as text, about the content as @item, such as "@item > 3" or
+	#   pxCondition   a W condition as text, about the content as @item, such as "@item > 3" or
 	#                 "1 = 1"; or a function of the content
 	#   returns       the object itself, or a false object
 	#   note          Q(5).IfQ("1 = 2") answers a stzFalseObject, so a chain goes on and says why it
@@ -5825,7 +5825,7 @@ class stzObject
 	end
 	# Stores a value as the content of a bare stzObject, for SwapWith to exchange two of them.
 	#
-	#   pValue     the value to hold, an object
+	#   pxValue    the value to hold, an object
 	#   returns    nothing
 	#   see        SwapWith, Content
 	def _SetBareContent(pxValue)
@@ -5833,7 +5833,7 @@ class stzObject
 	end
 	# Exchanges the content of the object with that of another object of the same kind.
 	#
-	#   pOtherStzObject   the other object, which must be a stzObject
+	#   pxOtherStzObject  the other object, which must be a stzObject
 	#   returns           nothing
 	#   note              between two stzString: Q("abc") and Q("xyz") hold xyz and abc afterwards;
 	#                     between two bare stzObject the wrapped objects change places
@@ -5871,7 +5871,7 @@ class stzObject
 		end
 		# Exchanges the content of the object with that of another object, in the longer wording.
 		#
-		#   pOtherStzObject   the other object, which must be a stzObject
+		#   pxOtherStzObject  the other object, which must be a stzObject
 		#   returns           nothing
 		#   note              same as SwapWith
 		#   see               SwapWith
@@ -6099,8 +6099,8 @@ class stzObject
 		end
 	# TRUE if the content comes before, or after, another value inside a text or a list.
 	#
-	#   pcBeforeOrAfter   the named pair :Before = value or :After = value
-	#   pIn               the text or list to look in, or the named pair :In = text
+	#   pxBeforeOrAfter   the named pair :Before = value or :After = value
+	#   pxIn              the text or list to look in, or the named pair :In = text
 	#   returns           TRUE or FALSE
 	#   note              Q("ONE").Occurs(:Before = "TWO", :In = "***ONE***TWO***") is TRUE and with
 	#                     :After it is FALSE; the same holds for a list of texts
@@ -6141,8 +6141,8 @@ class stzObject
 	end
 	# TRUE if the content first appears before another value inside a text or a list.
 	#
-	#   pcSubStr   the value that must come later
-	#   pIn        the text or list to look in
+	#   pxSubStr   the value that must come later
+	#   pxIn       the text or list to look in
 	#   returns    TRUE or FALSE
 	#   note       Q("b").OccursBefore("a", "banana") is TRUE and Q("n").OccursBefore("b", "banana")
 	#              is FALSE
@@ -6161,8 +6161,8 @@ class stzObject
 	end
 	# TRUE if the content first appears after another value inside a text or a list.
 	#
-	#   pcSubStr   the value that must come earlier
-	#   pIn        the text or list to look in
+	#   pxSubStr   the value that must come earlier
+	#   pxIn       the text or list to look in
 	#   returns    TRUE or FALSE
 	#   note       Q("n").OccursAfter("b", "banana") is TRUE
 	#   see        Occurs, OccursBefore, OccursBetween
@@ -6187,9 +6187,9 @@ class stzObject
 	end
 	# TRUE if the content first appears between two other values inside a text or a list.
 	#
-	#   pValue1    the value that must come first
-	#   pValue2    the value that must come last
-	#   pIn        the text or list to look in
+	#   pxValue1   the value that must come first
+	#   pxValue2   the value that must come last
+	#   pxIn       the text or list to look in
 	#   returns    TRUE or FALSE
 	#   note       Q("n").OccursBetween("b", "z", "bnza") is TRUE and with "bzna" it is FALSE; on a
 	#              stzNumber the number is compared as text, so Q(2).OccursBetween(1, 3, [ 1, 2, 3
@@ -6254,7 +6254,7 @@ class stzObject
 	# TRUE if the content appears in a text or a list exactly n times.
 	#
 	#   _n_        the number of occurrences expected
-	#   pIn        the text or list to look in, or the named pair :In = text
+	#   pxIn       the text or list to look in, or the named pair :In = text
 	#   returns    TRUE or FALSE
 	#   note       Q("an").OccursNTimes(2, "banana") is TRUE and with 3 it is FALSE
 	#   warning    on a stzNumber the number is compared as text and a list of numbers never
@@ -6352,8 +6352,8 @@ class stzObject
 	# TRUE if the content, found for the nth time in a text or a list, is found at the position given.
 	#
 	#   _n_        which occurrence is meant, counting from 1
-	#   pIn        the text or list to look in, or the named pair :In = text
-	#   pnAt       the position the occurrence must be at, or the named pair :At = position
+	#   pxIn       the text or list to look in, or the named pair :In = text
+	#   pxAt       the position the occurrence must be at, or the named pair :At = position
 	#   returns    TRUE or FALSE
 	#   note       Q("*").OccursForTheNthTime(2, :In = "a*b*c*d", :AtPosition = 4) is TRUE and with
 	#              :AtPosition = 2 it is FALSE; in a list of texts Q("b") finds its 2nd occurrence
@@ -6386,8 +6386,8 @@ class stzObject
 		end
 	# TRUE if the content is found for the first time at the position given in a text or a list.
 	#
-	#   pIn        the text or list to look in, or the named pair :In = text
-	#   pnAt       the position the first occurrence must be at, or the named pair :At = position
+	#   pxIn       the text or list to look in, or the named pair :In = text
+	#   pxAt       the position the first occurrence must be at, or the named pair :At = position
 	#   returns    TRUE or FALSE
 	#   note       Q("*").OccursForTheFirstTime(:In = "a*b*c*d", :At = 2) is TRUE and with :At = 4
 	#              it is FALSE
@@ -6434,8 +6434,8 @@ class stzObject
 		end
 	# TRUE if the content is found for the last time at the position given in a text or a list.
 	#
-	#   pIn        the text or list to look in, or the named pair :In = text
-	#   pnAt       the position the last occurrence must be at, or the named pair :At = position
+	#   pxIn       the text or list to look in, or the named pair :In = text
+	#   pxAt       the position the last occurrence must be at, or the named pair :At = position
 	#   returns    TRUE or FALSE
 	#   note       Q("*").OccursForTheLastTime(:In = "a*b*c*d", :At = 6) is TRUE and with :At = 2 or
 	#              :At = 4 it is FALSE; a content that does not occur at all answers FALSE
@@ -6729,7 +6729,7 @@ class stzObject
 
 	# TRUE if the other value is an object with the same variable name as this one.
 	#
-	#   pOtherObject   the object to compare with
+	#   pxOtherObject  the object to compare with
 	#   returns        TRUE or FALSE
 	#   note           in the base class equality means the same name: two objects both named oa are
 	#                  equal, oa and oc are not
@@ -6766,8 +6766,8 @@ class stzObject
 		end
 		# TRUE if the other value is an object with the same variable name; the case flag is not used.
 		#
-		#   pOtherObject     the object to compare with
-		#   pCaseSensitive   ignored: names are compared as they are
+		#   pxOtherObject    the object to compare with
+		#   pxCaseSensitive  ignored: names are compared as they are
 		#   returns          TRUE or FALSE
 		#   warning          the flag has no effect; a name is compared as written
 		#   see              IsEqualTo
@@ -6790,7 +6790,7 @@ class stzObject
 
 	# Appends a value to the history list that every object of the process shares.
 	#
-	#   value      the value to remember
+	#   xValue     the value to remember
 	#   returns    nothing
 	#   warning    one list serves the whole process: a value added on one object is read back from
 	#              another (o1.AddHistoricValue(1) then o2.HistoricValues() answers [ 1 ])
@@ -6803,7 +6803,7 @@ class stzObject
 	end
 		# Appends a value to the shared history list, in the short wording.
 		#
-		#   value      the value to remember
+		#   xValue     the value to remember
 		#   returns    nothing
 		#   see        AddHistoricValue, HistoricValues
 		def AddHistValue(xValue)
@@ -6811,7 +6811,7 @@ class stzObject
 		end
 		# Appends a value to the shared history list, in the sentence wording.
 		#
-		#   value      the value to remember
+		#   xValue     the value to remember
 		#   returns    nothing
 		#   see        AddHistoricValue, HistoricValues
 		def AddToHistory(xValue)
@@ -6819,7 +6819,7 @@ class stzObject
 		end
 		# Appends a value to the shared history list, in the shortest sentence wording.
 		#
-		#   value      the value to remember
+		#   xValue     the value to remember
 		#   returns    nothing
 		#   see        AddHistoricValue, HistoricValues
 		def AddToHist(xValue)
@@ -7014,7 +7014,7 @@ class stzObject
 	end
 	# TRUE if the content is one of the values in a list.
 	#
-	#   paList     the list to look in
+	#   pxList     the list to look in
 	#   returns    TRUE or FALSE
 	#   note       Q(12345).ExistsIn([ 12345, 5 ]) is TRUE and Q("banana").ExistsIn([ "banana" ]) is
 	#              TRUE; on a bare stzObject holding an object it is FALSE even when that object is
@@ -7118,7 +7118,7 @@ class stzObject
 	end
 	# Stores the main object of a natural chain, the one a later recall of the main object returns.
 	#
-	#   poObj      the object to remember as the main one
+	#   pxObj      the object to remember as the main one
 	#   returns    nothing
 	#   note       read back with NNLMainRaw
 	#   see        NNLMainRaw
@@ -7351,7 +7351,7 @@ class stzObject
 	end
 	# Returns the object itself unchanged: a unit word such as :Letters that says what a count counts.
 	#
-	#   pUnit      the unit word, such as :Letters
+	#   pxUnit     the unit word, such as :Letters
 	#   returns    the object itself, so the chain goes on
 	#   see        Exactly, ALengthN
 	def UnitQ(pxUnit)
@@ -7398,7 +7398,7 @@ class stzObject
 		end
 	# Sets the expectation that the next counted noun equals a count exactly.
 	#
-	#   n          the count expected
+	#   xN         the count expected
 	#   returns    the object itself
 	#   note       Q("AnnIE").Exactly(3).VowelNB() answers TRUE
 	#   see        Only, AtLeast, AtMost
@@ -7414,7 +7414,7 @@ class stzObject
 
 	# Sets the expectation that the next counted noun reaches a count or goes beyond it.
 	#
-	#   n          the smallest count accepted
+	#   xN         the smallest count accepted
 	#   returns    the object itself
 	#   note       Q("AnnIE").AtLeast(2).VowelNB() answers TRUE
 	#   see        AtMost, MoreThan, Exactly
@@ -7428,7 +7428,7 @@ class stzObject
 
 	# Sets the expectation that the next counted noun stays at a count or below it.
 	#
-	#   n          the largest count accepted
+	#   xN         the largest count accepted
 	#   returns    the object itself
 	#   note       when the check fails, Why() says: no: expected atmost 2, found 3
 	#   see        AtLeast, LessThan, Exactly
@@ -7442,7 +7442,7 @@ class stzObject
 
 	# Sets the expectation that the next counted noun goes strictly beyond a count.
 	#
-	#   n          the count that must be exceeded
+	#   xN         the count that must be exceeded
 	#   returns    the object itself
 	#   note       'hello brave new world' MoreThan(2) words is TRUE, and 'hello brave' is FALSE
 	#   see        AtLeast, LessThan
@@ -7456,7 +7456,7 @@ class stzObject
 
 	# Sets the expectation that the next counted noun stays strictly under a count.
 	#
-	#   n          the count that must not be reached
+	#   xN         the count that must not be reached
 	#   returns    the object itself
 	#   note       'hello brave' LessThan(3) words is TRUE, and 'hello brave world' is FALSE
 	#   see        AtMost, MoreThan
@@ -7470,7 +7470,7 @@ class stzObject
 
 	# Sets the expectation that the next counted noun lies within ten percent of a count.
 	#
-	#   n          the count aimed at
+	#   xN         the count aimed at
 	#   returns    the object itself
 	#   note       9 items and 11 items are both about 10; 5 and 12 are not
 	#   see        Exactly, BetweenN
@@ -7488,8 +7488,8 @@ class stzObject
 		end
 	# Sets the expectation that the next counted noun lies between two counts.
 	#
-	#   n1         the lower count
-	#   n2         the upper count
+	#   xN1        the lower count
+	#   xN2        the upper count
 	#   returns    the object itself
 	#   note       named BetweenN because stzString already owns Between
 	#   warning    the explanation after a failed check reads 'expected between between 1 and 2,
@@ -7506,7 +7506,7 @@ class stzObject
 
 	# Runs an action on the object when the premise of the chain held, and returns the object.
 	#
-	#   pAction    the action to run, such as :Uppercase
+	#   pxAction   the action to run, such as :Uppercase
 	#   returns    the object, after the action
 	#   note       Q("ring").IsAQ(:String).IfSo(:Uppercase).Otherwise(:Reverse).Content() answers
 	#              RING; after a false premise it is the Otherwise that runs
@@ -7522,7 +7522,7 @@ class stzObject
 		end
 	# Returns the object itself; the action only runs when the premise before it failed.
 	#
-	#   pAction    the action to run on the false branch, such as :Reverse
+	#   pxAction   the action to run on the false branch, such as :Reverse
 	#   returns    the object itself
 	#   note       on a live object it does nothing: Q("ab").Otherwise(:Uppercase) still holds ab
 	#   see        IfSo
@@ -7670,7 +7670,7 @@ class stzObject
 	end
 	# TRUE if the content satisfies every constraint declared for a kind, such as score.
 	#
-	#   pcKind     the name of a kind whose constraints were declared with ConstrainQ
+	#   pxKind     the name of a kind whose constraints were declared with ConstrainQ
 	#   returns    TRUE or FALSE
 	#   note       with score declared a positive even number, Q(42).QualifiesAs("score") is TRUE
 	#              and Q(7) is FALSE with: no: 7 is not even (constraint 3 of 'score')
@@ -7714,8 +7714,8 @@ class stzObject
 		end
 	# Declares a named rule that the content should satisfy, without enforcing it.
 	#
-	#   pcName     the rule's name, kept in lower case
-	#   pRule      a kind word such as :Lowercase, or a condition as text such as '{ StzLen(@string)
+	#   pxName     the rule's name, kept in lower case
+	#   pxRule     a kind word such as :Lowercase, or a condition as text such as '{ StzLen(@string)
 	#              < 4 }'
 	#   returns    nothing
 	#   note       declaring is passive: the content can still change to a violating value
@@ -7754,7 +7754,7 @@ class stzObject
 	end
 	# Removes the rule declared under a name.
 	#
-	#   pcName     the name of the rule to remove
+	#   pxName     the name of the rule to remove
 	#   returns    nothing
 	#   warning    a name that is not declared changes nothing
 	#   see        AddConstraint, Constraints
@@ -7808,7 +7808,7 @@ class stzObject
 	end
 	# TRUE if the rule declared under a name holds for the content now.
 	#
-	#   pcName     the name of the rule to check
+	#   pxName     the name of the rule to check
 	#   returns    TRUE or FALSE
 	#   note       for "hello" with lower declared the answer is TRUE and Why() says: yes:
 	#              constraint 'lower' holds
@@ -7895,8 +7895,8 @@ class stzObject
 		end
 	# Declares a named rule and switches enforcement on, so that updates that would break any declared rule are refused.
 	#
-	#   pcName     the rule's name
-	#   pRule      a kind word such as :Lowercase, or a condition as text such as '{ @number < 100
+	#   pxName     the rule's name
+	#   pxRule     a kind word such as :Lowercase, or a condition as text such as '{ @number < 100
 	#              }'
 	#   returns    nothing
 	#   note       RelaxConstraints switches it off again
@@ -7915,9 +7915,9 @@ class stzObject
 		end
 	# Declares a rule that is enforced only while a condition on the content holds.
 	#
-	#   pcName            the rule's name
-	#   pRule             a kind word or a condition as text
-	#   pWhileCondition   a condition as text, such as '{ StzLen(@string) < 6 }', under which the
+	#   pxName            the rule's name
+	#   pxRule            a kind word or a condition as text
+	#   pxWhileCondition  a condition as text, such as '{ StzLen(@string) < 6 }', under which the
 	#                     rule is in force
 	#   returns           nothing
 	#   note              an object holding HI under :Uppercase refuses UpdateWith("hi") while it is
@@ -7933,9 +7933,9 @@ class stzObject
 		end
 	# Declares a rule that is enforced until a condition on the content is met, after which it retires.
 	#
-	#   pcName            the rule's name
-	#   pRule             a kind word or a condition as text
-	#   pUntilCondition   a condition as text, such as '{ @number >= 100 }', that ends the rule when
+	#   pxName            the rule's name
+	#   pxRule            a kind word or a condition as text
+	#   pxUntilCondition  a condition as text, such as '{ @number >= 100 }', that ends the rule when
 	#                     met
 	#   returns           nothing
 	#   note              a number holding 5 under :Positive refuses UpdateWith(-3) until it has
@@ -8084,7 +8084,7 @@ class stzObject
 	end
 	# TRUE if the object was in the state described at any moment of its recorded history, or is now.
 	#
-	#   pcDesc     the state to look for, as a kind word such as :Uppercase
+	#   pxDesc     the state to look for, as a kind word such as :Uppercase
 	#   returns    TRUE or FALSE
 	#   note       with QH("ring") then UppercaseQ(), WasEver(:Uppercase) is TRUE and Why() says:
 	#              yes: state 2 ("RING") was uppercase
@@ -8118,7 +8118,7 @@ class stzObject
 	end
 	# TRUE if the object was never in the state described, in its recorded history or now.
 	#
-	#   pcDesc     the state to look for, as a kind word such as :Number
+	#   pxDesc     the state to look for, as a kind word such as :Number
 	#   returns    TRUE or FALSE
 	#   note       with QH("ring") then UppercaseQ(), WasNever(:Number) is TRUE and
 	#              WasNever(:Uppercase) is FALSE
@@ -8137,7 +8137,7 @@ class stzObject
 	end
 	# TRUE if the object was in the state described earlier but is not any more.
 	#
-	#   pcDesc     the state to look for, as a kind word such as :Lowercase
+	#   pxDesc     the state to look for, as a kind word such as :Lowercase
 	#   returns    TRUE or FALSE
 	#   note       with QH("ring") then UppercaseQ(), UsedToBe(:Lowercase) is TRUE
 	#   warning    needs a chain opened with QH; without one the answer is FALSE
@@ -8173,7 +8173,7 @@ class stzObject
 	end
 	# TRUE if the object was in the state described earlier and still is.
 	#
-	#   pcDesc     the state to look for, as a kind word such as :Uppercase
+	#   pxDesc     the state to look for, as a kind word such as :Uppercase
 	#   returns    TRUE or FALSE
 	#   note       with QH("ring") then UppercaseQ(), IsStill(:Uppercase) is TRUE and
 	#              IsStill(:Lowercase) is FALSE
@@ -8369,8 +8369,8 @@ class stzObject
 	end
 	# Returns the nth item of a plural noun of the content, such as the second word or the third vowel.
 	#
-	#   n          which one, counting from 1
-	#   pcNoun     the plural noun, such as :Words or :Vowels
+	#   xN         which one, counting from 1
+	#   pxNoun     the plural noun, such as :Words or :Vowels
 	#   returns    the item at that place
 	#   note       Q("hello brave world").TheNth(2, :Words) is brave
 	#   warning    when there are fewer than n it raises "NNL: there is no 9th vowels here."
@@ -8390,7 +8390,7 @@ class stzObject
 		end
 	# Returns the first item of a plural noun of the content, such as the first vowel.
 	#
-	#   pcNoun     the plural noun, such as :Words or :Vowels
+	#   pxNoun     the plural noun, such as :Words or :Vowels
 	#   returns    the first item
 	#   note       Q("softanza").TheFirst(:Vowels) is o
 	#   see        TheNth, TheLast
@@ -8402,7 +8402,7 @@ class stzObject
 		end
 	# Returns the last item of a plural noun of the content, such as the last vowel.
 	#
-	#   pcNoun     the plural noun, such as :Words or :Vowels
+	#   pxNoun     the plural noun, such as :Words or :Vowels
 	#   returns    the last item
 	#   note       Q("softanza").TheLast(:Vowels) is a
 	#   warning    when there is none it raises "NNL: there is no last vowels here."

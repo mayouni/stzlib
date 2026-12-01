@@ -46,7 +46,7 @@ class stzStringSplitter from stzObject
 
 	# Builds a splitter over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to split, or a stzString whose engine handle is shared
+	#   pxStrOrStzStrObj  the text to split, or a stzString whose engine handle is shared
 	#   returns           nothing; the object is built
 	#   note              stzString builds one over itself for its Split family; build one yourself
 	#                     with new stzStringSplitter("text")
@@ -128,7 +128,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text at a fragment, at a position, at several of either, or as a named form such as [ :before, "," ].
 	#
-	#   pSubStrOrPos   a text, a position, a list of positions, a list of texts, or a pair [ :with
+	#   pxSubStrOrPos  a text, a position, a list of positions, a list of texts, or a pair [ :with
 	#                  or :by or :using or :at or :atposition or :atpositions or :before or :after,
 	#                  value ]
 	#   returns        a list of texts; the separators are dropped, and an empty text gives [ ]
@@ -171,7 +171,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text at a fragment, at a position, at a list of positions or at a list of fragments, dropping the separators.
 	#
-	#   pSubStrOrPos   a text, a number, a list of numbers or a list of texts
+	#   pxSubStrOrPos  a text, a number, a list of numbers or a list of texts
 	#   returns        a list of texts; an empty text gives [ ]
 	#   note           a,b,,c at the list [ ",", "b" ] gives a, then three empty texts, then c
 	#   warning        an empty list raises Incorrect param type
@@ -208,7 +208,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text at every occurrence of a fragment and drops the fragment.
 	#
-	#   pcSubStr   the fragment to cut at
+	#   pxSubStr   the fragment to cut at
 	#   returns    a list of texts, with an empty text between two neighbouring separators; the
 	#              whole text in a list when the fragment is absent
 	#   note       one--two--three at -- gives one, two, three; SplitAtSubStringCS with 0 ignores
@@ -238,7 +238,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text at every occurrence of any fragment of a list and drops them.
 	#
-	#   pacSubStrings   the list of fragments to cut at
+	#   pxSubStrings    the list of fragments to cut at
 	#   returns         a list of texts
 	#   note            a,b;c at , and ; gives a, b, c
 	#   warning         a text that already contains the marker <<<SEP>>> is cut there too, because
@@ -253,7 +253,7 @@ class stzStringSplitter from stzObject
 
 	# Cuts the text in two around the character at a position, dropping that character.
 	#
-	#   n          the 1-based position of the character that is dropped
+	#   pxN        the 1-based position of the character that is dropped
 	#   returns    a list of one or two texts; the whole text in a list when the position is 0 or
 	#              past the end
 	#   note       a,b,,c at 3 gives a, and ,,c; position 1 gives only the rest; Hebrew and emoji
@@ -351,7 +351,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text in front of every occurrence of a fragment, or in front of a position, keeping the separators.
 	#
-	#   pSubStrOrPos   a text, or a position
+	#   pxSubStrOrPos  a text, or a position
 	#   returns        a list of texts that joins back to the original
 	#   note           a,b,,c before "," gives a, then ,b then , then ,c
 	#   warning        any other type raises Incorrect param type!
@@ -361,7 +361,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text in two just in front of the character at a position.
 	#
-	#   n          the 1-based position of the first character of the second part
+	#   pxN        the 1-based position of the first character of the second part
 	#   returns    a list of two texts; the whole text in a list when the position is 1 or below, or
 	#              past the end
 	#   note       a,b,,c before 3 gives a, and b,,c
@@ -391,7 +391,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text in front of every occurrence of a fragment, keeping the fragments.
 	#
-	#   pcSubStr   the fragment to cut in front of
+	#   ptSubStr   the fragment to cut in front of
 	#   returns    a list of texts; the whole text in a list when the fragment is absent
 	#   note       a,b,,c before "," gives a, ,b, , and ,c; an emoji separator works
 	#   see        SplitAfterSubString, SplitBefore
@@ -450,7 +450,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text behind every occurrence of a fragment, or behind a position, keeping the separators.
 	#
-	#   pSubStrOrPos   a text, or a position
+	#   pxSubStrOrPos  a text, or a position
 	#   returns        a list of texts that joins back to the original
 	#   note           a,b,,c after "," gives a, then b, then , then c
 	#   warning        any other type raises Incorrect param type!
@@ -460,7 +460,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text in two just behind the character at a position.
 	#
-	#   n          the 1-based position of the last character of the first part
+	#   pxN        the 1-based position of the last character of the first part
 	#   returns    a list of two texts; the whole text in a list when the position is 0 or below, or
 	#              at or past the last character
 	#   note       a,b,,c after 3 gives a,b and ,,c
@@ -498,7 +498,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text behind every occurrence of a fragment, keeping the fragments.
 	#
-	#   pcSubStr   the fragment to cut behind
+	#   ptSubStr   the fragment to cut behind
 	#   returns    a list of texts; the whole text in a list when the fragment is absent
 	#   note       a😀b😀c after the emoji gives a😀, b😀 and c
 	#   see        SplitBeforeSubString, SplitAfter
@@ -550,7 +550,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text into the part before the first occurrence of a separator, the separator and the part after.
 	#
-	#   pcSep      the separator, matched as a literal text; an empty separator never matches
+	#   pxSep      the separator, matched as a literal text; an empty separator never matches
 	#   returns    a list of three texts that joins back to the original; the whole text, an empty
 	#              text and an empty text when the separator is absent
 	#   note       key=value=more at = gives key, = and value=more; with the separator at the very
@@ -570,7 +570,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text in two just behind the first occurrence of a separator, which stays on the first part.
 	#
-	#   pcSep      the separator, matched as a literal text; an empty separator never matches
+	#   pxSep      the separator, matched as a literal text; an empty separator never matches
 	#   returns    a list of two texts that joins back to the original; the whole text and an empty
 	#              text when the separator is absent
 	#   note       key=value=more at = gives key= and value=more; the second part is an empty text
@@ -589,7 +589,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text into the part before the last occurrence of a separator, the separator and the part after.
 	#
-	#   pcSep      the separator, matched as a literal text; an empty separator never matches
+	#   pxSep      the separator, matched as a literal text; an empty separator never matches
 	#   returns    a list of three texts that joins back to the original; an empty text, an empty
 	#              text and the whole text when the separator is absent
 	#   note       key=value=more at = gives key=value, = and more; aaa at aa cuts at the last
@@ -608,7 +608,7 @@ class stzStringSplitter from stzObject
 	end
 	# Cuts the text in two just behind the last occurrence of a separator, which stays on the first part.
 	#
-	#   pcSep      the separator, matched as a literal text; an empty separator never matches
+	#   pxSep      the separator, matched as a literal text; an empty separator never matches
 	#   returns    a list of two texts that joins back to the original; an empty text and the whole
 	#              text when the separator is absent
 	#   note       key=value=more at = gives key=value= and more
@@ -619,9 +619,9 @@ class stzStringSplitter from stzObject
 	end
 	# Finds the first or the last occurrence of a separator and returns the three pieces around it.
 	#
-	#   pcSep            the separator; anything but a text raises
-	#   pCaseSensitive   1 to match the case, 0 to ignore it
-	#   nLast            0 for the first occurrence, 1 for the last
+	#   pxSep            the separator; anything but a text raises
+	#   pxCaseSensitive  1 to match the case, 0 to ignore it
+	#   pxLast           0 for the first occurrence, 1 for the last
 	#   returns          [ 1, before, separator, after ] when found, [ 0, "", "", "" ] when absent,
 	#                    when the text is empty or when the separator is empty; the separator is the
 	#                    text's own spelling of it
@@ -681,7 +681,7 @@ class stzStringSplitter from stzObject
 
 	# Cuts the text at every match of a regular expression and drops the matches.
 	#
-	#   pcPattern   the regular expression
+	#   ptPattern   the regular expression
 	#   returns     a list of texts; the whole text in a list when nothing matches, and [ "" ] for
 	#               an empty text
 	#   note        SplitRegex is the same call; ,+ on a,b,,c gives a, b, c because the match takes

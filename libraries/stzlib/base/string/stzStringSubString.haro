@@ -43,8 +43,8 @@ class stzStringSubString from stzStringSubStringCS
 
 	# Builds a case-sensitive view of a fragment inside a text.
 	#
-	#   pcSubStr   the fragment to study
-	#   pcStr      the text it is looked for in, or a pair [ :in, text ]
+	#   ptSubStr   the fragment to study
+	#   ptStr      the text it is looked for in, or a pair [ :in, text ]
 	#   returns    nothing; the object is built
 	#   note       the same class as stzStringSubStringCS with the case flag fixed at 1; build one
 	#              with StzStringSubStringQ(fragment, text)
@@ -89,9 +89,9 @@ class stzStringSubStringCS from stzObject
 
 	# Builds a view of a fragment inside a text, with a flag saying whether comparisons respect case.
 	#
-	#   pcSubStr         the fragment to study
-	#   pcStr            the text it is looked for in, or a pair [ :in, text ]
-	#   pCaseSensitive   1 to respect case or 0 to ignore it
+	#   pxSubStr         the fragment to study
+	#   pxStr            the text it is looked for in, or a pair [ :in, text ]
+	#   pxCaseSensitive  1 to respect case or 0 to ignore it
 	#   returns          nothing; the object is built
 	#   note             build one with StzStringSubStringCSQ(fragment, text, flag);
 	#                    stzStringSubString is the same class with the flag fixed at 1; the object
@@ -189,7 +189,7 @@ class stzStringSubStringCS from stzObject
 		end
 	# Returns the 1-based position where the nth occurrence starts, counting occurrences that overlap.
 	#
-	#   n          which occurrence, counting from 1
+	#   pxN        which occurrence, counting from 1
 	#   returns    a number; 0 when the fragment is absent, -1 when n is 0, negative or beyond the
 	#              last occurrence
 	#   note       an in Banana bandana: n=2 gives 4; ana in banana: n=2 gives 4 although the
@@ -235,7 +235,7 @@ class stzStringSubStringCS from stzObject
 
 	# Returns the text with every occurrence of the fragment replaced by another text.
 	#
-	#   pcNewSubStr   the text that takes the place of each occurrence
+	#   ptNewSubStr   the text that takes the place of each occurrence
 	#   returns       a text; the object is not changed
 	#   note          Replaced is the same call; the flag 0 replaces AN as well as an: Banana
 	#                 bandana with - gives B--a b-d-a; occurrences are non-overlapping, so ana in
@@ -310,7 +310,7 @@ class stzStringSubStringCS from stzObject
 
 	# TRUE if the first occurrence of the fragment comes before the first occurrence of another fragment.
 	#
-	#   pcOtherSubStr   the other fragment to compare positions with
+	#   ptOtherSubStr   the other fragment to compare positions with
 	#   returns         TRUE or FALSE, as 1 or 0; FALSE when either is absent
 	#   note            ComesBefore is the same call; an before dana in Banana bandana gives 1
 	#   see             IsAfter, IsBetween
@@ -329,7 +329,7 @@ class stzStringSubStringCS from stzObject
 		end
 	# TRUE if the first occurrence of the fragment comes after the first occurrence of another fragment.
 	#
-	#   pcOtherSubStr   the other fragment to compare positions with
+	#   ptOtherSubStr   the other fragment to compare positions with
 	#   returns         TRUE or FALSE, as 1 or 0; FALSE when either is absent
 	#   note            ComesAfter is the same call; an after B in Banana bandana gives 1
 	#   see             IsBefore, IsBetween
@@ -348,8 +348,8 @@ class stzStringSubStringCS from stzObject
 		end
 	# TRUE if the first occurrence of the fragment lies between the first occurrences of two bounds, given in either order.
 	#
-	#   pcBound1   the first bound
-	#   pcBound2   the second bound
+	#   ptBound1   the first bound
+	#   ptBound2   the second bound
 	#   returns    TRUE or FALSE, as 1 or 0; FALSE when a bound or the fragment is absent
 	#   note       ComesBetween is the same call; an between B and d gives 1 and so does d then B;
 	#              the Hebrew ום between ש and ע gives 1
@@ -379,7 +379,7 @@ class stzStringSubStringCS from stzObject
 
 	# TRUE if some stretch of the text enclosed by the pair of bounds is exactly the fragment.
 	#
-	#   pacBounds   the pair [ open, close ]
+	#   pxBounds    the pair [ open, close ]
 	#   returns     TRUE or FALSE, as 1 or 0; FALSE when the bounds are not a list of two
 	#   note        abc in x(abc)y(abd) with ( and ) gives 1, the pair reversed gives 0; the Hebrew
 	#               שלום in [שלום] [עולם] with [ and ] gives 1

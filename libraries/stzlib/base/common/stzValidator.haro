@@ -90,11 +90,11 @@ class stzValidator from stzObject
 
 	# Adds a named rule of a given kind with a threshold and a message, and returns its index.
 	#
-	#   cName        the rule's name, a non-empty text, used by the Check calls
+	#   tName        the rule's name, a non-empty text, used by the Check calls
 	#   nKind        the kind of rule, 0 required, 1 min value, 2 max value, 3 min length, 4 max
 	#                length, 5 pattern, 6 custom
 	#   nThreshold   the limit the rule compares against
-	#   cMessage     the text reported when the rule is violated
+	#   tMessage     the text reported when the rule is violated
 	#   returns      the index of the new rule, a number counted from 0
 	#   note         rule names are case-sensitive
 	#   warning      a bad name, kind, threshold or message raises an error; a second rule with an
@@ -126,9 +126,9 @@ class stzValidator from stzObject
 	end
 	# Adds a rule that a number must be at least nMin, and returns its index.
 	#
-	#   cName      the rule's name, a non-empty text
+	#   tName      the rule's name, a non-empty text
 	#   nMin       the smallest number allowed
-	#   cMessage   the text reported when the rule is violated
+	#   tMessage   the text reported when the rule is violated
 	#   returns    the index of the new rule, a number
 	#   see        AddMaxValueRule, CheckInt
 	def AddMinValueRule(tName, nMin, tMessage)
@@ -136,9 +136,9 @@ class stzValidator from stzObject
 	end
 	# Adds a rule that a number must be at most nMax, and returns its index.
 	#
-	#   cName      the rule's name, a non-empty text
+	#   tName      the rule's name, a non-empty text
 	#   nMax       the largest number allowed
-	#   cMessage   the text reported when the rule is violated
+	#   tMessage   the text reported when the rule is violated
 	#   returns    the index of the new rule, a number
 	#   see        AddMinValueRule, CheckInt
 	def AddMaxValueRule(tName, nMax, tMessage)
@@ -146,9 +146,9 @@ class stzValidator from stzObject
 	end
 	# Adds a rule that a length must be at least nMin, and returns its index.
 	#
-	#   cName      the rule's name, a non-empty text
+	#   tName      the rule's name, a non-empty text
 	#   nMin       the shortest length allowed
-	#   cMessage   the text reported when the rule is violated
+	#   tMessage   the text reported when the rule is violated
 	#   returns    the index of the new rule, a number
 	#   see        AddMaxLengthRule, CheckLength
 	def AddMinLengthRule(tName, nMin, tMessage)
@@ -156,9 +156,9 @@ class stzValidator from stzObject
 	end
 	# Adds a rule that a length must be at most nMax, and returns its index.
 	#
-	#   cName      the rule's name, a non-empty text
+	#   tName      the rule's name, a non-empty text
 	#   nMax       the longest length allowed
-	#   cMessage   the text reported when the rule is violated
+	#   tMessage   the text reported when the rule is violated
 	#   returns    the index of the new rule, a number
 	#   see        AddMinLengthRule, CheckLength
 	def AddMaxLengthRule(tName, nMax, tMessage)
@@ -166,8 +166,8 @@ class stzValidator from stzObject
 	end
 	# Adds a required-value rule, with the threshold 0, and returns its index.
 	#
-	#   cName      the rule's name, a non-empty text
-	#   cMessage   the text reported when the rule is violated
+	#   tName      the rule's name, a non-empty text
+	#   tMessage   the text reported when the rule is violated
 	#   returns    the index of the new rule, a number
 	#   warning    the rule answers 1 (passes) for a length of 0, for a length of 4 and for the
 	#              numbers 0 and 7, so it never rejects an empty value today (checked with
@@ -182,7 +182,7 @@ class stzValidator from stzObject
 
 	# Tests a number against a named rule and answers 1 if it passes, 0 if it does not.
 	#
-	#   cRuleName   the name of the rule to test against
+	#   tRuleName   the name of the rule to test against
 	#   nValue      the number to test
 	#   returns     1 or 0
 	#   note        a rule of another kind than the value check answers 1
@@ -198,7 +198,7 @@ class stzValidator from stzObject
 	end
 	# Tests a length against a named rule and answers 1 if it passes, 0 if it does not.
 	#
-	#   cRuleName   the name of the rule to test against
+	#   tRuleName   the name of the rule to test against
 	#   nLength     the length to test
 	#   returns     1 or 0
 	#   note        a rule of another kind than the length check answers 1
@@ -217,8 +217,8 @@ class stzValidator from stzObject
 		end
 	# Tests the length of a text, counted in characters, against a named rule.
 	#
-	#   cRuleName   the name of the rule to test against
-	#   cString     the text whose length is tested
+	#   tRuleName   the name of the rule to test against
+	#   tString     the text whose length is tested
 	#   returns     1 or 0
 	#   warning     counts characters, not bytes: 'Zoé' has length 3
 	#   see         CheckLength

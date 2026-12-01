@@ -645,3 +645,13 @@ stzVerifiedRefinement.haro (Testoor P6) had 18 undocumented methods; documented,
 
 Push route: a pre-push hook (RULEGATE-HOOKS-01) lets main receive only the local main branch as a fast-forward. Advance it where it is checked out (`git -C D:/GitHub/_wtv merge --ff-only <sha>`), then `git push origin main`.
 
+
+## 2026-12-01: modules 7 to 9 rechecked, and the role-line pass
+
+Modules 7 to 9 of the Haro port (base/string, base/regex) moved classes I had fixed. All nine string and regex guards of this plane pass on the ported code (Counter 48, Duplicates 34, Replacer 50, SubString 28, IO 15, currency 33, Listex 40, Listexuter 27, Regexuter 26), and the four doc guards read 67/20/21/15.
+
+One gate error came from the port: stzRegexMaker.CanContainDigitBetween declared pxPadigits and passed an undeclared name; it now passes pxDigits (3f12bd24a). A sweep of the 4,759 one-line forwards found no other body that names a parameter its def does not declare. Longer bodies were not swept.
+
+The port renamed parameters and left the role lines of the doc blocks on the old names. A role line whose first word is not a parameter is not a role to the parser: it is read as text of the paragraph or of the field above, so the parameter had no role and `doc-complete` warned (1,964 warnings, 586 of them on stzString). One mechanical pass (doc/tools/wave/role_pass.py, 2026-12-01) renamed the first word of each such line to the parameter of the def below, pairing by name with the type letters removed (1,769 lines) and, where the counts were equal and the names plainly the same, by position (40 lines: p1/p2/p3 to pxP1/pxP2/pxP3, pos to pxPos, positions to pxPositions). The text column was kept; 1,809 lines changed in 90 files, every one a comment line. Three methods were left as written because their role names no parameter (stzKernelPuzzle._StzKernelDecl, stzNumbrex.ParseSingleToken, stzListexUter.AddCode).
+
+After the pass the gate reads 0 errors, 876 warnings (804 doc-complete): the rest are methods that never had a role for a parameter, not renamed ones. Next: those 804 by class, stzString first (308); the pass can be run again after each later module with `python doc/tools/wave/role_pass.py <base folder> --apply` (dry run without --apply).

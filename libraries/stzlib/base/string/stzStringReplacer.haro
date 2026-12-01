@@ -47,7 +47,7 @@ class stzStringReplacer from stzObject
 
 	# Builds a replacer over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to edit, or a stzString whose content is edited
+	#   pxStrOrStzStrObj  the text to edit, or a stzString whose content is edited
 	#   returns           nothing; the object is built
 	#   note              pass a plain text and read the result with Content; stzString does it
 	#                     safely by writing the replacer result back with Update
@@ -236,7 +236,7 @@ class stzStringReplacer from stzObject
 		end
 	# Gives the first occurrences of a substring their own replacement, the first one the first replacement and so on, in place.
 	#
-	#   pacNewSubStr   the list of replacements, in order of occurrence
+	#   pxNewSubStr    the list of replacements, in order of occurrence
 	#   returns        nothing; the text changes. ReplaceByManyQ returns the replacer for chaining
 	#   note           with ASCII text one two one two one and a, b gives a two b two one;
 	#                  ReplaceByManyCS("ONE", [...], 0) ignores case
@@ -541,7 +541,7 @@ class stzStringReplacer from stzObject
 
 	# Inserts a text just before the character at the given position, in place.
 	#
-	#   nPos       the position of the character the text goes before, counted from 1
+	#   pxPos      the position of the character the text goes before, counted from 1
 	#   returns    nothing; the text changes. InsertBeforeQ returns the replacer for chaining
 	#   note       works on characters, so an emoji or a Hebrew letter is one position
 	#   warning    a position or text of the wrong type raises an error
@@ -576,7 +576,7 @@ class stzStringReplacer from stzObject
 		end
 	# Inserts a text just after the character at the given position, in place.
 	#
-	#   nPos       the position of the character the text goes after, counted from 1
+	#   pxPos      the position of the character the text goes after, counted from 1
 	#   returns    nothing; the text changes. InsertAfterQ returns the replacer for chaining
 	#   note       hello world with 5 and a comma gives hello, world
 	#   see        InsertBefore, ReplaceAt
@@ -593,8 +593,8 @@ class stzStringReplacer from stzObject
 
 	# Wraps the whole text between a text added before it and a text added after it, in place.
 	#
-	#   pcBefore   the text put at the beginning
-	#   pcAfter    the text put at the end, which may be empty
+	#   ptBefore   the text put at the beginning
+	#   ptAfter    the text put at the end, which may be empty
 	#   returns    nothing; the text changes. SurroundQ returns the replacer for chaining
 	#   note       hello world with [ and ] gives [hello world]
 	#   see        Surrounded, InsertBefore
@@ -611,8 +611,8 @@ class stzStringReplacer from stzObject
 		end
 	# Returns the text wrapped between a text added before it and a text added after it, leaving the replacer unchanged.
 	#
-	#   pcBefore   the text put at the beginning
-	#   pcAfter    the text put at the end
+	#   ptBefore   the text put at the beginning
+	#   ptAfter    the text put at the end
 	#   returns    a text
 	#   see        Surround, InsertAfter
 	def Surrounded(ptBefore, ptAfter)
@@ -684,7 +684,7 @@ class stzStringReplacer from stzObject
 
 	# Collapses each run of the given character into a single one, in place.
 	#
-	#   pcChar     the character whose runs are collapsed
+	#   ptChar     the character whose runs are collapsed
 	#   returns    nothing; the text changes. SqueezeCharQ returns the replacer for chaining
 	#   note       a  b   c with a blank gives a b c and hello with l gives helo; a character that
 	#              never repeats changes nothing
@@ -706,7 +706,7 @@ class stzStringReplacer from stzObject
 		end
 	# Returns the text with each run of the given character collapsed into one, leaving the replacer unchanged.
 	#
-	#   pcChar     the character whose runs are collapsed
+	#   ptChar     the character whose runs are collapsed
 	#   returns    a text
 	#   see        SqueezeChar, WhitespaceRemoved
 	def CharSqueezed(ptChar)
@@ -720,8 +720,8 @@ class stzStringReplacer from stzObject
 
 	# Substitutes every occurrence of one character by another, in place.
 	#
-	#   pcOldChar   the character to replace, one character
-	#   pcNewChar   the character that takes its place
+	#   ptOldChar   the character to replace, one character
+	#   ptNewChar   the character that takes its place
 	#   returns     nothing; the text changes. ReplaceCharCPQ returns the replacer for chaining
 	#   note        works on whole characters: the Hebrew letter ל or the emoji 😀 can be replaced;
 	#               hello world with o and 0 gives hell0 w0rld
@@ -745,8 +745,8 @@ class stzStringReplacer from stzObject
 		end
 	# Returns the text with every occurrence of one character substituted by another, leaving the replacer unchanged.
 	#
-	#   pcOldChar   the character to replace
-	#   pcNewChar   the character that takes its place
+	#   ptOldChar   the character to replace
+	#   ptNewChar   the character that takes its place
 	#   returns     a text
 	#   see         ReplaceCharCP, AnyCharReplaced
 	def CharReplacedCP(ptOldChar, ptNewChar)
@@ -760,8 +760,8 @@ class stzStringReplacer from stzObject
 
 	# Substitutes each character of a given set by one replacement text, in place.
 	#
-	#   pcCharsToReplace   a text whose characters are the ones to replace
-	#   pcReplacement      the text that replaces each of them
+	#   ptCharsToReplace   a text whose characters are the ones to replace
+	#   ptReplacement      the text that replaces each of them
 	#   returns            nothing; the text changes. ReplaceAnyCharQ returns the replacer for
 	#                      chaining
 	#   note               hello world with lo and a star gives he*** w*r*d: every matching
@@ -780,8 +780,8 @@ class stzStringReplacer from stzObject
 		end
 	# Returns the text with each character of a given set substituted by one replacement, leaving the replacer unchanged.
 	#
-	#   pcCharsToReplace   a text whose characters are the ones to replace
-	#   pcReplacement      the text that replaces each of them
+	#   ptCharsToReplace   a text whose characters are the ones to replace
+	#   ptReplacement      the text that replaces each of them
 	#   returns            a text
 	#   see                ReplaceAnyChar, CharReplacedCP
 	def AnyCharReplaced(ptCharsToReplace, ptReplacement)
@@ -795,9 +795,9 @@ class stzStringReplacer from stzObject
 
 	# Substitutes a number of characters, from a given position, by a new text, in place.
 	#
-	#   nCpPos          the position of the first character to replace, counted from 1
-	#   nCpCount        how many characters to replace, a count past the end being cut at the end
-	#   pcReplacement   the text that takes their place
+	#   pxCpPos         the position of the first character to replace, counted from 1
+	#   pxCpCount       how many characters to replace, a count past the end being cut at the end
+	#   ptReplacement   the text that takes their place
 	#   returns         nothing; the text changes. ReplaceAtQ returns the replacer for chaining
 	#   note            hello world with 1, 5 and HELLO gives HELLO world
 	#   warning         a count of 0 changes nothing, so it cannot be used to insert; use
@@ -820,9 +820,9 @@ class stzStringReplacer from stzObject
 
 	# Substitutes every pair made of an opening bound, what lies between and a closing bound, bounds included, by one text, in place.
 	#
-	#   pcOpen          the opening bound
-	#   pcClose         the closing bound
-	#   pcReplacement   the text put in place of each pair
+	#   ptOpen          the opening bound
+	#   ptClose         the closing bound
+	#   ptReplacement   the text put in place of each pair
 	#   returns         nothing; the text changes. ReplaceBetweenQ returns the replacer for chaining
 	#   note            hello world with l, o and an underscore gives he_ world; the bounds go with
 	#                   the content
@@ -841,9 +841,9 @@ class stzStringReplacer from stzObject
 		end
 	# Returns the text with every opening bound, what lies between and the closing bound substituted by one text, leaving the replacer unchanged.
 	#
-	#   pcOpen          the opening bound
-	#   pcClose         the closing bound
-	#   pcReplacement   the text put in place of each pair
+	#   ptOpen          the opening bound
+	#   ptClose         the closing bound
+	#   ptReplacement   the text put in place of each pair
 	#   returns         a text
 	#   see             ReplaceBetween, FirstBetweenReplaced
 	def BetweenReplaced(ptOpen, ptClose, ptReplacement)
@@ -857,9 +857,9 @@ class stzStringReplacer from stzObject
 
 	# Substitutes only the first pair made of an opening bound, what lies between and a closing bound, bounds included, in place.
 	#
-	#   pcOpen          the opening bound
-	#   pcClose         the closing bound
-	#   pcReplacement   the text put in place of the pair
+	#   ptOpen          the opening bound
+	#   ptClose         the closing bound
+	#   ptReplacement   the text put in place of the pair
 	#   returns         nothing; the text changes. ReplaceFirstBetweenQ returns the replacer for
 	#                   chaining
 	#   note            <p>Hello <b>big</b> world</p> with < , > and # gives #Hello <b>big</b>
@@ -879,9 +879,9 @@ class stzStringReplacer from stzObject
 		end
 	# Returns the text with its first pair of bounds and what lies between substituted by one text, leaving the replacer unchanged.
 	#
-	#   pcOpen          the opening bound
-	#   pcClose         the closing bound
-	#   pcReplacement   the text put in place of the pair
+	#   ptOpen          the opening bound
+	#   ptClose         the closing bound
+	#   ptReplacement   the text put in place of the pair
 	#   returns         a text
 	#   see             ReplaceFirstBetween, BetweenReplaced
 	def FirstBetweenReplaced(ptOpen, ptClose, ptReplacement)
@@ -895,9 +895,9 @@ class stzStringReplacer from stzObject
 
 	# Substitutes the characters from one position to another, both included, by a new text, in place.
 	#
-	#   nFrom           the position of the first character to replace, counted from 1
-	#   nTo             the position of the last character to replace
-	#   pcReplacement   the text that takes their place
+	#   pxFrom          the position of the first character to replace, counted from 1
+	#   pxTo            the position of the last character to replace
+	#   ptReplacement   the text that takes their place
 	#   returns         nothing; the text changes. ReplaceSubstringQ returns the replacer for
 	#                   chaining
 	#   note            hello world with 1, 5 and bye gives bye world
@@ -919,10 +919,10 @@ class stzStringReplacer from stzObject
 
 	# Substitutes two different substrings in one pass, so that the new texts are never searched again, in place.
 	#
-	#   pcOld1     the first substring to replace
-	#   pcNew1     its replacement
-	#   pcOld2     the second substring to replace
-	#   pcNew2     its replacement
+	#   ptOld1     the first substring to replace
+	#   ptNew1     its replacement
+	#   ptOld2     the second substring to replace
+	#   ptNew2     its replacement
 	#   returns    nothing; the text changes. Replace2Q returns the replacer for chaining
 	#   note       swaps work: hello world with hello to world and world to hello gives world hello
 	#   see        Replace, ReplaceAnyChar
@@ -943,8 +943,8 @@ class stzStringReplacer from stzObject
 
 	# Substitutes the single character at a given position by a text, in place.
 	#
-	#   nCpPos     the position of the character, counted from 1
-	#   pcNewStr   the text put in its place, which may be longer than one character
+	#   pxCpPos    the position of the character, counted from 1
+	#   ptNewStr   the text put in its place, which may be longer than one character
 	#   returns    nothing; the text changes. ReplaceCharAtQ returns the replacer for chaining
 	#   note       hello world with 1 and J gives Jello world
 	#   see        CharReplacedAt, ReplaceAt
@@ -961,8 +961,8 @@ class stzStringReplacer from stzObject
 		end
 	# Returns the text with the character at a given position substituted by a text, leaving the replacer unchanged.
 	#
-	#   nCpPos     the position of the character, counted from 1
-	#   pcNewStr   the text put in its place
+	#   pxCpPos    the position of the character, counted from 1
+	#   ptNewStr   the text put in its place
 	#   returns    a text
 	#   see        ReplaceCharAt, CharReplacedCP
 	def CharReplacedAt(pxCpPos, ptNewStr)

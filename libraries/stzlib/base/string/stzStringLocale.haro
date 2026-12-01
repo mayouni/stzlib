@@ -34,7 +34,7 @@ class stzStringLocale from stzObject
 
 	# Builds a locale-aware view of a text, given as plain text or as a stzString.
 	#
-	#   pStrOrStzStrObj   the text, or a stzString object whose content is used
+	#   pxStrOrStzStrObj  the text, or a stzString object whose content is used
 	#   returns           nothing; the object is built
 	#   see               Content, ScriptName
 	def init(pxStrOrStzStrObj)
@@ -74,7 +74,7 @@ class stzStringLocale from stzObject
 
 	# Returns the text in lower case by the rules of a locale, so Turkish dotted and dotless i are handled.
 	#
-	#   pcLocale   a locale code such as tr_TR, en_US or de_DE
+	#   ptLocale   a locale code such as tr_TR, en_US or de_DE
 	#   returns    a text; the object itself is not changed
 	#   note       in tr_TR the capital I becomes the dotless i, and in en_US the capital dotted I
 	#              becomes i followed by a combining dot
@@ -85,7 +85,7 @@ class stzStringLocale from stzObject
 	end
 	# Returns the text in upper case by the rules of a locale, so Turkish dotted and dotless i are handled.
 	#
-	#   pcLocale   a locale code such as tr_TR, en_US or de_DE
+	#   ptLocale   a locale code such as tr_TR, en_US or de_DE
 	#   returns    a text; the object itself is not changed
 	#   note       in tr_TR the small i becomes the dotted capital I; in en_US it becomes I
 	#   see        LowercasedInLocale
@@ -314,7 +314,7 @@ class stzStringLocale from stzObject
 
 	# Compares the text with another, ignoring case, and returns -1, 0 or 1.
 	#
-	#   pcOther    the text to compare with
+	#   ptOther    the text to compare with
 	#   returns    a number: -1 if the text comes first, 0 if equal, 1 if it comes after
 	#   note       apple and Apple are equal; Hebrew letters follow their alphabet
 	#   warning    behaves as an order of characters that ignores case, not as the collation of a
@@ -330,7 +330,7 @@ class stzStringLocale from stzObject
 	end
 	# TRUE if the text is equal to another when case is ignored.
 	#
-	#   pcOther    the text to compare with
+	#   ptOther    the text to compare with
 	#   returns    TRUE or FALSE
 	#   note       apple equals Apple; apple does not equal banana
 	#   see        LocaleCompare
@@ -339,7 +339,7 @@ class stzStringLocale from stzObject
 	end
 	# TRUE if the text sorts before another, ignoring case.
 	#
-	#   pcOther    the text to compare with
+	#   ptOther    the text to compare with
 	#   returns    TRUE or FALSE
 	#   note       apple comes before banana
 	#   see        LocaleCompare, LocaleGreaterThan
@@ -348,7 +348,7 @@ class stzStringLocale from stzObject
 	end
 	# TRUE if the text sorts after another, ignoring case.
 	#
-	#   pcOther    the text to compare with
+	#   ptOther    the text to compare with
 	#   returns    TRUE or FALSE
 	#   note       apple comes after Aardvark
 	#   see        LocaleCompare, LocaleLessThan

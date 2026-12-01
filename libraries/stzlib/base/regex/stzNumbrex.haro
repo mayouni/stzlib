@@ -50,7 +50,7 @@ class stzNumbrex from stzObject
 	
 	# Parses a number pattern such as {@Property(Prime)} into tokens, adding the braces when they are missing.
 	#
-	#   pcPattern   the pattern as text
+	#   pxPattern   the pattern as text
 	#   returns     nothing; the object is built
 	#   note        a pattern with no token it can read still builds, with no tokens, and then
 	#               matches every number
@@ -141,7 +141,7 @@ class stzNumbrex from stzObject
 	# Returns the parts of a text split at an operator, ignoring operators inside parentheses or braces.
 	#
 	#   _cStr_      the text to split
-	#   cOperator   the operator, for example -> or a vertical bar
+	#   pxOperator  the operator, for example -> or a vertical bar
 	#   returns     a list of texts
 	#   note        a->b(c->d)->e gives a, b(c->d) and e
 	#   see         ParsePattern, ParseAlternation
@@ -532,7 +532,7 @@ def ParseSingleToken(pxTokenStr)
 end
 	# Returns the constraint records inside the parentheses of a digit or factor token.
 	#
-	#   cConstraintStr   the text inside the parentheses
+	#   pxConstraintStr  the text inside the parentheses
 	#   _cType_          digit or factor
 	#   returns          a list of constraint records; empty for an empty text
 	#   note             for digit: :unique, a range 1..5 or 1-5, a set {1;3;5}, :step, or a single
@@ -609,7 +609,7 @@ end
 	
 	# Tests a whole number against the pattern, and on success records its digits, factors and properties.
 	#
-	#   pnNumber   the number to test
+	#   pxNumber   the number to test
 	#   returns    TRUE or FALSE
 	#   note       the number is also kept as the target of Explain
 	#   warning    raises Incorrect param type! for anything but a number; a pattern with no
@@ -1211,7 +1211,7 @@ end
 	
 	# TRUE if the number satisfies a modulo relation written Mod:divisor=remainder.
 	#
-	#   cRelation   the relation, for example Mod:5=0
+	#   pxRelation  the relation, for example Mod:5=0
 	#   _nNum_      the number to test
 	#   returns     TRUE or FALSE
 	#   note        any other text answers FALSE
@@ -1232,7 +1232,7 @@ end
 	end
 	# TRUE if the number equals the target when both are cut to a number of decimals, 2 by default.
 	#
-	#   cApprox    the target after a tilde, for example ~3.14 or ~3.1:decimals1
+	#   pxApprox   the target after a tilde, for example ~3.14 or ~3.1:decimals1
 	#   _nNum_     the number to test
 	#   returns    TRUE or FALSE
 	#   note       the number is cut, not rounded: 3.141 matches ~3.14, 3.2 does not; a text without

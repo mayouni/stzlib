@@ -40,7 +40,7 @@ class stzStringWords from stzObject
 
 	# Builds a words helper over a text or over a stzString object, to list, count, rank and replace its words.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, whose words are read
+	#   pxStrOrStzStrObj  a text, or a stzString object, whose words are read
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringWords! Parameter
 	#                     must be a string or stzString object."
@@ -430,7 +430,7 @@ class stzStringWords from stzObject
 	end
 	# TRUE if the text has the given word as a whole word, case-sensitively.
 	#
-	#   pcWord     the word to look for
+	#   ptWord     the word to look for
 	#   returns    TRUE or FALSE
 	#   note       ContainsWordCS(w, 0) ignores case; "qui" in "quick" is FALSE and "fox," with its
 	#              comma is FALSE
@@ -481,8 +481,8 @@ class stzStringWords from stzObject
 		end
 	# Replaces every occurrence of a word by another, case-sensitively, in place.
 	#
-	#   pcOldWord   the word to replace
-	#   pcNewWord   the word to put
+	#   ptOldWord   the word to replace
+	#   ptNewWord   the word to put
 	#   returns     nothing; use ReplaceWordQ to chain
 	#   note        ReplaceWordCS(old, new, 0) ignores case
 	#   warning     The text is rebuilt from its words, so all punctuation is lost and the spaces
@@ -535,7 +535,7 @@ class stzStringWords from stzObject
 		end
 	# Removes every occurrence of a word, case-sensitively, in place.
 	#
-	#   pcWord     the word to remove
+	#   ptWord     the word to remove
 	#   returns    nothing; use RemoveWordQ to chain
 	#   note       RemoveWordCS(word, 0) ignores case
 	#   warning    The text is rebuilt from its words, so all punctuation is lost and the spaces are

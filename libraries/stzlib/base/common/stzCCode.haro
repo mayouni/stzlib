@@ -46,7 +46,7 @@ class stzCCode from stzObject
 
 	# Builds a conditional-code object from a Ring expression written in a string, with its outer braces and extra spaces removed.
 	#
-	#   cCode      the conditional code as text, such as '{ This[@i] = This[@i-1] + 1 }'
+	#   tCode      the conditional code as text, such as '{ This[@i] = This[@i-1] + 1 }'
 	#   returns    nothing; the object is built
 	#   warning    a non-string raises an error
 	#   see        Content

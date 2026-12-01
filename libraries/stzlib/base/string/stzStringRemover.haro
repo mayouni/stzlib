@@ -47,7 +47,7 @@ class stzStringRemover from stzObject
 
 	# Builds a remover over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to edit, or a stzString whose content is edited
+	#   pxStrOrStzStrObj  the text to edit, or a stzString whose content is edited
 	#   returns           nothing; the object is built
 	#   note              pass a plain text and read the result with Content; stzString does it
 	#                     safely by writing the remover result back with Update
@@ -300,8 +300,8 @@ class stzStringRemover from stzObject
 
 	# Deletes the characters from one position to another, both included, in place.
 	#
-	#   n1         the position of the first character to delete, counted from 1
-	#   n2         the position of the last character to delete
+	#   pxN1       the position of the first character to delete, counted from 1
+	#   pxN2       the position of the last character to delete
 	#   returns    nothing; the text changes. RemoveSectionQ returns the remover for chaining
 	#   note       positions count characters, so a Hebrew letter or an emoji is one position
 	#   warning    an end position before the start position kills the whole Ring process with an
@@ -321,8 +321,8 @@ class stzStringRemover from stzObject
 		end
 	# Returns the text with the characters from one position to another deleted, leaving the remover unchanged.
 	#
-	#   n1         the position of the first character to delete, counted from 1
-	#   n2         the position of the last character to delete
+	#   pxN1       the position of the first character to delete, counted from 1
+	#   pxN2       the position of the last character to delete
 	#   returns    a text
 	#   warning    an end position before the start position kills the whole Ring process with an
 	#              engine panic, as RemoveSection does
@@ -338,8 +338,8 @@ class stzStringRemover from stzObject
 
 	# Deletes a number of characters from a given position, in place.
 	#
-	#   nStart     the position of the first character to delete, counted from 1
-	#   nRange     how many characters to delete
+	#   pxStart    the position of the first character to delete, counted from 1
+	#   pxRange    how many characters to delete
 	#   returns    nothing; the text changes. RemoveRangeQ returns the remover for chaining
 	#   note       RemoveRange(2, 3) on banana split gives bna split
 	#   warning    a negative count kills the whole Ring process with an engine panic:
@@ -354,8 +354,8 @@ class stzStringRemover from stzObject
 		end
 	# Returns the text with a number of characters deleted from a given position, leaving the remover unchanged.
 	#
-	#   nStart     the position of the first character to delete, counted from 1
-	#   nRange     how many characters to delete
+	#   pxStart    the position of the first character to delete, counted from 1
+	#   pxRange    how many characters to delete
 	#   returns    a text
 	#   warning    a negative count kills the whole Ring process with an engine panic, as
 	#              RemoveRange does
@@ -436,7 +436,7 @@ class stzStringRemover from stzObject
 		end
 		# Deletes every occurrence of each of the given substrings, one after the other, in place.
 		#
-		#   pacSubStr   the list of substrings to delete
+		#   pvtSubStr   the list of substrings to delete
 		#   returns     nothing; the text changes
 		#   note        the substrings are removed in list order, so an earlier removal can create
 		#               or destroy a later match
@@ -448,7 +448,7 @@ class stzStringRemover from stzObject
 		end
 		# Deletes every occurrence of each of the given substrings, one after the other, in place.
 		#
-		#   pacSubStr   the list of substrings to delete
+		#   pvtSubStr   the list of substrings to delete
 		#   returns     nothing; the text changes
 		#   note        same effect as RemoveAllOfThese
 		#   warning     RemoveTheseCS raises error R14 today (Calling Method without definition:
@@ -459,7 +459,7 @@ class stzStringRemover from stzObject
 		end
 	# Returns the text with every occurrence of each of the given substrings deleted, leaving the remover unchanged.
 	#
-	#   pacSubStr   the list of substrings to delete
+	#   pvtSubStr   the list of substrings to delete
 	#   returns     a text
 	#   note        ManyRemoved(["an", "pl"]) on banana split gives ba sit
 	#   warning     ManyRemovedCS raises error R14 today (Calling Method without definition:
@@ -503,7 +503,7 @@ class stzStringRemover from stzObject
 		end
 	# Empties the text or nearly so today, where the listed pieces were meant to be the ones kept.
 	#
-	#   pacSubStr   the list of substrings to keep
+	#   pvtSubStr   the list of substrings to keep
 	#   returns     nothing; the text changes
 	#   note        do not rely on it; to keep a piece, remove what surrounds it with RemoveSection
 	#               or RemoveFromLeft
@@ -518,7 +518,7 @@ class stzStringRemover from stzObject
 		end
 		# Empties the text or nearly so today, where the listed pieces were meant to be the ones kept.
 		#
-		#   pacSubStr   the list of substrings to keep
+		#   pvtSubStr   the list of substrings to keep
 		#   returns     nothing; the text changes
 		#   note        same defect as RemoveSubStringsExcept
 		#   warning     the text came out empty for banana split with [ "ba" ]: it is
@@ -553,8 +553,8 @@ class stzStringRemover from stzObject
 	end
 	# Deletes every pair made of an opening bound, what lies between and a closing bound, bounds included, in place.
 	#
-	#   pcBound1   the opening bound
-	#   pcBound2   the closing bound
+	#   ptBound1   the opening bound
+	#   ptBound2   the closing bound
 	#   returns    nothing; the text changes. RemoveAnyBetweenQ returns the remover for chaining
 	#   note       on f(x) g(y) with ( and ) it gives f g, and on a text with no pair it changes
 	#              nothing; RemoveAnyBetweenIB removes one section from the first opening bound to
@@ -574,8 +574,8 @@ class stzStringRemover from stzObject
 		end
 		# Deletes every pair made of an opening bound, what lies between and a closing bound, bounds included, in place.
 		#
-		#   pcBound1   the opening bound
-		#   pcBound2   the closing bound
+		#   ptBound1   the opening bound
+		#   ptBound2   the closing bound
 		#   returns    nothing; the text changes
 		#   note       same effect as RemoveAnyBetween; the IB form has the problems described there
 		#   warning    the case flag of RemoveBetweenCS is ignored
@@ -585,8 +585,8 @@ class stzStringRemover from stzObject
 		end
 	# Returns the text with every opening bound, what lies between and the closing bound deleted, leaving the remover unchanged.
 	#
-	#   pcBound1   the opening bound
-	#   pcBound2   the closing bound
+	#   ptBound1   the opening bound
+	#   ptBound2   the closing bound
 	#   returns    a text
 	#   note       [x] and [y] with [ and ] gives  and , one space on each side
 	#   warning    the case flag of AnyBetweenRemovedCS is ignored; AnyBetweenRemovedIB can kill the
@@ -606,8 +606,8 @@ class stzStringRemover from stzObject
 
 	# Deletes the first pair made of an opening bound, what lies between and a closing bound, bounds included, in place.
 	#
-	#   pcBound1   the opening bound
-	#   pcBound2   the closing bound
+	#   ptBound1   the opening bound
+	#   ptBound2   the closing bound
 	#   returns    nothing; the text changes. RemoveFirstBetweenQ returns the remover for chaining
 	#   note       on f(x) g(y) with ( and ) it gives f g(y)
 	#   see        FirstBetweenRemoved, RemoveAnyBetween
@@ -625,8 +625,8 @@ class stzStringRemover from stzObject
 		end
 	# Returns the text with the first opening bound, what lies between and the closing bound deleted, leaving the remover unchanged.
 	#
-	#   pcBound1   the opening bound
-	#   pcBound2   the closing bound
+	#   ptBound1   the opening bound
+	#   ptBound2   the closing bound
 	#   returns    a text
 	#   see        RemoveFirstBetween, AnyBetweenRemoved
 	def FirstBetweenRemoved(ptBound1, ptBound2)
@@ -1047,7 +1047,7 @@ class stzStringRemover from stzObject
 
 	# Deletes the characters at all the given positions, in place.
 	#
-	#   panPos     the list of positions, counted from 1, in any order
+	#   pviPos     the list of positions, counted from 1, in any order
 	#   returns    nothing; the text changes. RemoveCharsAtPositionsQ returns the remover for
 	#              chaining
 	#   note       banana split with 1, 3 and 5 gives aaa split
@@ -1064,7 +1064,7 @@ class stzStringRemover from stzObject
 		end
 	# Returns the text without the characters at all the given positions, leaving the remover unchanged.
 	#
-	#   panPos     the list of positions, counted from 1, in any order
+	#   pviPos     the list of positions, counted from 1, in any order
 	#   returns    a text
 	#   see        RemoveCharsAtPositions, CharRemovedAt
 	def CharsRemovedAtPositions(pviPos)

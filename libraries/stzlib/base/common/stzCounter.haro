@@ -43,7 +43,7 @@ class stzCounter from stzObject
 
 	# Builds a cyclic counter from a hashlist of options that say where to start, how far to step and when to start over.
 	#
-	#   paParams   a hashlist with any of :StartAt, :Step, :WhenYouReach, :AfterYouSkip and
+	#   pxParams   a hashlist with any of :StartAt, :Step, :WhenYouReach, :AfterYouSkip and
 	#              :RestartAt, for example [ :StartAt = 1, :WhenYouReach = 4, :RestartAt = 0 ]
 	#   returns    nothing; the object is built
 	#   see        Counting

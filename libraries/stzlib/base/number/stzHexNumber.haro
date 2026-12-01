@@ -138,7 +138,7 @@ class stzHexNumber from stzObject
 	@tHexNumber
 	# Builds a hexadecimal number from text, with a 0x prefix, a U+ prefix or none, and keeps the digits without the prefix.
 	#
-	#   cNumber    the hex digits 0-9 A-F in either case, optionally written 0x.. or U+..
+	#   pxNumber   the hex digits 0-9 A-F in either case, optionally written 0x.. or U+..
 	#   returns    nothing; the object is built
 	#   note       1A3 and 0x1A3 and U+0041 are all accepted; the case of the digits is kept
 	#   warning    a fractional text such as 0x1F.8, a sign, a text of only 0x and a bare x prefix
@@ -370,7 +370,7 @@ class stzHexNumber from stzObject
 		end
 	# Returns the whole number written in any base from 2 to 36, in lower case and without prefix.
 	#
-	#   n          the base, from 2 to 36
+	#   pxN        the base, from 2 to 36
 	#   returns    a text
 	#   note       IntegerPartToBaseN is the same call; 0xFF in base 2 gives 11111111, in base 36
 	#              gives 73; 0x41 in base 32 gives 21
@@ -408,7 +408,7 @@ class stzHexNumber from stzObject
 	end
 	# Replaces the number with the hex digits of a decimal value, in place.
 	#
-	#   n          the decimal value, an integer of 0 or more
+	#   pxN        the decimal value, an integer of 0 or more
 	#   returns    nothing; the number changes
 	#   note       255 gives FF, 4096 gives 1000, 1000000 gives F4240, 0 gives 0; the digits come
 	#              out in capitals
@@ -424,7 +424,7 @@ class stzHexNumber from stzObject
 	end
 		# Replaces the number with the hex digits of a decimal value, in place.
 		#
-		#   n          the decimal value, an integer of 0 or more
+		#   pxN        the decimal value, an integer of 0 or more
 		#   returns    nothing; the number changes
 		#   note       4096 gives 1000
 		#   warning    same limits as FromDecimalForm
@@ -434,7 +434,7 @@ class stzHexNumber from stzObject
 		end
 	# Replaces the number with the hex digits of an octal value, in place.
 	#
-	#   n          the octal text, with or without the 0o prefix
+	#   pxN        the octal text, with or without the 0o prefix
 	#   returns    nothing; the number changes
 	#   note       0o17 and 17 both give F; 377 gives FF
 	#   see        FromOctal, FromBinaryForm
@@ -443,7 +443,7 @@ class stzHexNumber from stzObject
 	end
 		# Replaces the number with the hex digits of an octal value, in place.
 		#
-		#   n          the octal text, with or without the 0o prefix
+		#   pxN        the octal text, with or without the 0o prefix
 		#   returns    nothing; the number changes
 		#   note       377 gives FF
 		#   see        FromOctalForm
@@ -452,7 +452,7 @@ class stzHexNumber from stzObject
 		end
 	# Replaces the number with the hex digits of a binary value, in place.
 	#
-	#   n          the binary text, which must carry the 0b prefix
+	#   pxN        the binary text, which must carry the 0b prefix
 	#   returns    nothing; the number changes
 	#   note       0b1010 gives A; 11111111 raises
 	#   warning    a binary text without the 0b prefix raises Can't create binary number, whereas
@@ -463,7 +463,7 @@ class stzHexNumber from stzObject
 	end
 		# Replaces the number with the hex digits of a binary value, in place.
 		#
-		#   n          the binary text, which must carry the 0b prefix
+		#   pxN        the binary text, which must carry the 0b prefix
 		#   returns    nothing; the number changes
 		#   note       0b101 gives 5
 		#   warning    a binary text without the 0b prefix raises Can't create binary number

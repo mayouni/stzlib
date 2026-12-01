@@ -74,9 +74,9 @@ class stzRelation from stzObject
 
 	# Appends a weighted relation such as alice knows bob to the store.
 	#
-	#   cSubject        the subject, a text
-	#   cRelationType   the kind of relation, a text
-	#   cObject         the object, a text
+	#   tSubject        the subject, a text
+	#   tRelationType   the kind of relation, a text
+	#   tObject         the object, a text
 	#   nWeight         the strength of the relation, a number
 	#   returns         nothing
 	#   note            positions are counted from 0, in the order of adding
@@ -104,9 +104,9 @@ class stzRelation from stzObject
 		end
 	# Appends a relation with the weight 1.
 	#
-	#   cSubject        the subject, a text
-	#   cRelationType   the kind of relation, a text
-	#   cObject         the object, a text
+	#   tSubject        the subject, a text
+	#   tRelationType   the kind of relation, a text
+	#   tObject         the object, a text
 	#   returns         nothing
 	#   see             Add
 	def AddSimple(tSubject, tRelationType, tObject)

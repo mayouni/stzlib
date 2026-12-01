@@ -43,7 +43,7 @@ class stzStringCaseChanger from stzObject
 
 	# Builds a case changer over a text or over a stzString object.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, whose letters change case
+	#   pxStrOrStzStrObj  a text, or a stzString object, whose letters change case
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringCaseChanger!
 	#                     Parameter must be a string or stzString object."
@@ -272,7 +272,7 @@ class stzStringCaseChanger from stzObject
 
 	# Forces the text into one case, :Upper, :Lower or :Capitalized, in place.
 	#
-	#   pcCase     :Upper or :Uppercase, :Lower or :Lowercase, :Capitalized or :Capital
+	#   ptCase     :Upper or :Uppercase, :Lower or :Lowercase, :Capitalized or :Capital
 	#   returns    nothing; use SetCaseQ to chain
 	#   note       any other value is ignored without a message and the text stays as it was
 	#   see        Uppercase, Lowercase, Capitalize

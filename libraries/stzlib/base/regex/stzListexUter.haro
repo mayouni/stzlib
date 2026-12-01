@@ -72,7 +72,7 @@ class stzListexuter from stzObject
     
     # Registers a trigger: a name paired with a list pattern such as [@N, @S].
     #
-    #   aTrigger   a pair [ name, list pattern ]
+    #   pxTrigger  a pair [ name, list pattern ]
     #   returns    nothing; the trigger is added
     #   note       [ "pair", "[@N, @S]" ] makes a trigger that matches a number followed by a text
     #   warning    a single text, which is meant to name a library pattern, raises R3 because the
@@ -101,7 +101,7 @@ class stzListexuter from stzObject
     end
     # TRUE if a trigger of that name is registered.
     #
-    #   cName      the trigger name
+    #   pxName     the trigger name
     #   returns    TRUE or FALSE, as 1 or 0
     #   note       the name is compared with case
     #   see        AddTrigger
@@ -147,7 +147,7 @@ class stzListexuter from stzObject
     
     # Matches every trigger against a list and its contiguous sublists, runs the attached code on each match and records what changed.
     #
-    #   aList      the list to analyse
+    #   pxList     the list to analyse
     #   returns    nothing; read the outcome with Matches, Results and State
     #   note       Compute is the same call; [1, "a", 2, "b"] with [@N, @S] gives the matches [1,
     #              "a"] and [2, "b"]
@@ -215,7 +215,7 @@ class stzListexuter from stzObject
     
     # Returns every sublist of a list that a list pattern matches: the whole list, items nested inside it, and every contiguous run.
     #
-    #   aList       the list to search
+    #   pxList      the list to search
     #   _oListex_   a stzListex built from the pattern
     #   returns     a list of matches
     #   note        [1, "a", 2, "b"] with [@N, @S] gives [1, "a"] and [2, "b"]; the empty list gives
@@ -282,8 +282,8 @@ class stzListexuter from stzObject
     #
     #   _cTriggerName_   the trigger that matched
     #   _cPattern_       its pattern
-    #   aMatchedValue    the list matched
-    #   aComputedValue   the list the code produced
+    #   pxMatchedValue   the list matched
+    #   pxComputedValue  the list the code produced
     #   returns          nothing; the log grows by one
     #   note             Process calls it for every match whose computed list differs from the
     #                    match; the entry keeps timestamp, computationorder, triggername, pattern,
@@ -313,7 +313,7 @@ class stzListexuter from stzObject
 	
 	# Registers a trigger: a name paired with a list pattern.
 	#
-	#   aTrigger   a pair [ name, list pattern ]
+	#   pxTrigger  a pair [ name, list pattern ]
 	#   returns    nothing; the trigger is added
 	#   note       the same call as AddTrigger
 	#   warning    same limits as AddTrigger
@@ -346,7 +346,7 @@ class stzListexuter from stzObject
 	end
 	# Matches every trigger against a list and its sublists, runs the attached code on each match and records what changed.
 	#
-	#   aList      the list to analyse
+	#   pxList     the list to analyse
 	#   returns    nothing; read the outcome with Matches and Results
 	#   note       the same call as Process
 	#   warning    same limits as Process
@@ -534,7 +534,7 @@ class stzListexuter from stzObject
     
     # Runs the code attached to a trigger on one matched list and returns the list produced.
     #
-    #   aMatchedValue    the matched list
+    #   pxMatchedValue   the matched list
     #   _cTriggerName_   the trigger whose code is run
     #   returns          the list after the code; the match itself when the trigger has no code or
     #                    the code raises

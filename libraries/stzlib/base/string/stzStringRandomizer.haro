@@ -38,7 +38,7 @@ class stzStringRandomizer from stzObject
 
 	# Builds a randomizer over a text or over a stzString object, to shuffle it or draw characters, words and sections from it at random.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, to shuffle or draw from
+	#   pxStrOrStzStrObj  a text, or a stzString object, to shuffle or draw from
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringRandomizer!
 	#                     Parameter must be a string or stzString object."
@@ -321,7 +321,7 @@ class stzStringRandomizer from stzObject
 
 	# Empties the text in most calls today instead of inserting a text at a random place.
 	#
-	#   cStr       the text to insert
+	#   pxStr      the text to insert
 	#   returns    nothing: the text is usually left empty
 	#   warning    Empties the text instead of inserting whenever the random place falls inside it:
 	#              on "hello" with "XY", 6 calls of 8 left "" and the other 2 gave "helloXY", where

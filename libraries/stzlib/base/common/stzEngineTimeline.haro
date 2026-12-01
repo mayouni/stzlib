@@ -74,7 +74,7 @@ class stzEngineTimeline from stzObject
 
 	# Appends an event with a label and a numeric timestamp to the timeline; the same label may be added twice.
 	#
-	#   cLabel       the event's name, a non-empty text
+	#   tLabel       the event's name, a non-empty text
 	#   nTimestamp   when it happened, as a number in any unit you choose
 	#   returns      nothing
 	#   note         events keep the order in which they were added
@@ -196,7 +196,7 @@ class stzEngineTimeline from stzObject
 
 	# Removes the event that has a given label.
 	#
-	#   cLabel     the label of the event to remove
+	#   tLabel     the label of the event to remove
 	#   returns    nothing
 	#   warning    an unknown label is silently ignored: the not-found error the code intends is
 	#              never raised

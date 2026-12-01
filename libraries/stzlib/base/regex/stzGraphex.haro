@@ -35,7 +35,7 @@ class stzGraphex from stzGraph
 	# Compiles a graph pattern into a pattern graph and keeps the target graph; a non-text pattern or a non-graph raises an error.
 	#
 	#   _cPattern_     The pattern, as text, such as "{@Node(a) -> @Edge(x) -> @Node(b)}"
-	#   oTargetGraph   The stzGraph the pattern is matched against
+	#   pxTargetGraph  The stzGraph the pattern is matched against
 	#   returns        nothing; the matcher is built
 	#   note           Match takes the graph again, so the target given here is only the default
 	#   see            Match, NormalizePattern
@@ -433,7 +433,7 @@ class stzGraphex from stzGraph
 
 	# Returns every path of a graph as a list of alternating node and edge labels, with isolated nodes and @Cycle paths added.
 	#
-	#   oGraph     The stzGraph to turn into label paths
+	#   pxGraph    The stzGraph to turn into label paths
 	#   returns    a list of label lists
 	#   warning    paths run between every pair of distinct reachable nodes, so a chain of three
 	#              nodes gives three branches
@@ -577,7 +577,7 @@ class stzGraphex from stzGraph
 	end
 	# Tells whether the pattern occurs in a graph: its labels in order along one path, no negated label on it, and the property constraints met.
 	#
-	#   oTargetGraph   The stzGraph to look in
+	#   pxTargetGraph  The stzGraph to look in
 	#   returns        TRUE or FALSE (1 or 0)
 	#   note           labels match without regard to case unless the token starts with @cs:; a
 	#                  negated label only rules out the path that holds it, so another path may
@@ -659,7 +659,7 @@ class stzGraphex from stzGraph
 		end
 		# Sets how many results the match cache keeps, the oldest dropped first; a value that is not a number is ignored.
 		#
-		#   nSize      The most results to keep
+		#   pxSize     The most results to keep
 		#   returns    the matcher itself, so calls can be chained
 		#   warning    with 0 or a negative number the cache is no longer trimmed and so has no
 		#              bound
@@ -723,9 +723,9 @@ class stzGraphex from stzGraph
 	# Walks the pattern graph depth-first from a node and appends each complete label path to the list given as third argument.
 	#
 	#   _cNodeId_      The id of the pattern node to start from, such as :p1
-	#   aCurrentPath   The labels already on the path, as a list
+	#   pxCurrentPath  The labels already on the path, as a list
 	#   _aBranches_    The list that receives each finished path
-	#   acVisited      Ids already visited, kept for the call and not read
+	#   pxVisited      Ids already visited, kept for the call and not read
 	#   returns        nothing; the branches list is filled
 	#   note           give [ ] for aCurrentPath and acVisited
 	#   warning        an id that is not a pattern node raises error Node does not exist, because
@@ -1120,7 +1120,7 @@ class stzGraphex from stzGraph
 	# TRUE if every pattern label appears in the target in the same order, not necessarily next to each other; labels are compared with case.
 	#
 	#   _aPattern_   The labels to find, as a list
-	#   aTarget      The labels to look in, as a list
+	#   pxTarget     The labels to look in, as a list
 	#   returns      TRUE or FALSE (1 or 0)
 	#   warning      an empty pattern is TRUE
 	#   see          IsSubsequence, MatchBranches
@@ -1152,8 +1152,8 @@ class stzGraphex from stzGraph
 	# TRUE if the pattern labels appear in order in the target; a flag per label marks it negated, and then only the next target item is checked.
 	#
 	#   _aPattern_          The labels to find, as a list
-	#   aTarget             The labels to look in, as a list
-	#   aPatternNegations   One flag per pattern label, 1 for a negated label and 0 otherwise
+	#   pxTarget            The labels to look in, as a list
+	#   pxPatternNegations  One flag per pattern label, 1 for a negated label and 0 otherwise
 	#   returns             TRUE or FALSE (1 or 0)
 	#   warning             a negated label that occurs later in the target is not noticed, since
 	#                       the negation uses up the next target item and the scan goes on
@@ -1270,7 +1270,7 @@ class stzGraphex from stzGraph
 		end
 	# Sets the debug flag on for a true value and off for any other; it changes nothing visible today.
 	#
-	#   pOnOff     1 or TRUE for on, 0 or FALSE for off
+	#   pxOnOff    1 or TRUE for on, 0 or FALSE for off
 	#   returns    nothing; the flag changes
 	#   note       SetDebug is the same call
 	#   warning    the debug branches of the matcher are empty, so debug mode prints nothing
@@ -1284,7 +1284,7 @@ class stzGraphex from stzGraph
 	end
 		# Sets the debug flag on for a true value and off for any other; another spelling of the mode call.
 		#
-		#   pOnOff     1 or TRUE for on, 0 or FALSE for off
+		#   pxOnOff    1 or TRUE for on, 0 or FALSE for off
 		#   returns    nothing; the flag changes
 		#   see        SetDebugMode
 		def SetDebug(pxOnOff)

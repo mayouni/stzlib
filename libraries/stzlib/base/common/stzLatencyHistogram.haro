@@ -65,7 +65,7 @@ class stzLatencyHistogram from stzObject
 	end
 	# Makes this object read and write an engine histogram owned elsewhere, and frees the one it created itself.
 	#
-	#   pEngineHandle   the handle of an engine histogram, such as the one Handle returns
+	#   pxEngineHandle  the handle of an engine histogram, such as the one Handle returns
 	#   returns         nothing
 	#   note            checked with two objects: a sample recorded on the owner showed in the
 	#                   adopter's Count

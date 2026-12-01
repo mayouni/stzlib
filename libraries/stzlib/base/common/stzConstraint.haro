@@ -101,8 +101,8 @@ class stzConstraint from stzObject
 	
 	# Builds a constraint from the object to guard and the condition text, refusing a condition that cannot run on that object.
 	#
-	#   pObject       the object the constraint guards; the constraint keeps a copy of it
-	#   pConstraint   the condition as text, braced or not, such as '{ @.IsLowercase() }',
+	#   pxObject      the object the constraint guards; the constraint keeps a copy of it
+	#   pxConstraint  the condition as text, braced or not, such as '{ @.IsLowercase() }',
 	#                 where @ stands for the object
 	#   returns       nothing; the constraint is built, unnamed
 	#   note          a condition the object does not obey is accepted, only one that cannot run on it is
@@ -160,7 +160,7 @@ class stzConstraint from stzObject
 		end
 	# Gives the constraint a label that Name reads back, replacing any earlier one.
 	#
-	#   pcName     the label as a text; an empty text clears it
+	#   pxName     the label as a text; an empty text clears it
 	#   returns    nothing; SetNameQ returns the constraint for chaining
 	#   warning    a label that is not a text raises Incorrect param type! pcName must be a string.
 	#   see        Name

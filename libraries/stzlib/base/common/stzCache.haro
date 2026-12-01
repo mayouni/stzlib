@@ -114,9 +114,9 @@ class stzCache from stzObject
 		end
 	# Builds a cache whose entries are kept in the file "cache/<name>.txt", creating the folder and the file when missing.
 	#
-	#   pcCacheName     the cache's name, used as the file's name; it may not be empty, hold a
+	#   pxCacheName     the cache's name, used as the file's name; it may not be empty, hold a
 	#                   slash, a backslash or a colon, or contain two dots in a row
-	#   pcStorageType   where entries are kept: :InFile is the only one implemented
+	#   pxStorageType   where entries are kept: :InFile is the only one implemented
 	#   returns         the new cache, which is NOT activated
 	#   note            the file is relative to the current folder; an existing file is kept as it is
 	#   warning         :InMemory and :InDatabase build an object that keeps nothing, and a name
@@ -197,8 +197,8 @@ class stzCache from stzObject
 	end
 	# Returns the number of the first line stored for a function called with given arguments, or 0 when there is none.
 	#
-	#   pcFunc          the name of the function whose result is cached
-	#   pcParamValues   the argument values of the call, as text
+	#   pxFunc          the name of the function whose result is cached
+	#   pxParamValues   the argument values of the call, as text
 	#   returns         the line number from 1, or 0 on a miss
 	#   warning         answers 0 on a cache that is not activated, whatever the file holds; both
 	#                   parts must match exactly, upper and lower case included
@@ -222,8 +222,8 @@ class stzCache from stzObject
 	end
 	# Returns the result stored for a function called with given arguments.
 	#
-	#   pcFunc          the name of the function whose result is cached
-	#   pcParamValues   the argument values of the call, as text
+	#   pxFunc          the name of the function whose result is cached
+	#   pxParamValues   the argument values of the call, as text
 	#   returns         the stored result, as text, or the empty text when the cache is not activated
 	#   warning         raises an error when the cache is activated and holds no entry for that call;
 	#                   a stored number comes back as its text
@@ -241,7 +241,7 @@ class stzCache from stzObject
 	end
 	# Returns the result held on one line of the cache file, whether or not the cache is activated.
 	#
-	#   pnLineNumber   the number of the line to read, from 1
+	#   pxLineNumber   the number of the line to read, from 1
 	#   returns        the third part of that line, as text, with its escapes undone
 	#   warning        raises an error when the line does not exist or has fewer than three parts
 	#   see            CacheFileLines, CacheGetCachedResult
@@ -312,7 +312,7 @@ class stzCache from stzObject
 	end
 	# Joins the parts of an entry into one line, with a bar between the parts.
 	#
-	#   paParts    the parts of the entry, as a list of texts or numbers; a part that is a list is
+	#   pxParts    the parts of the entry, as a list of texts or numbers; a part that is a list is
 	#              first joined with commas
 	#   returns    the line, in which each backslash, bar, line feed and carriage return of a part
 	#              is escaped so that it reads back unchanged; a number is written as Ring writes
@@ -354,7 +354,7 @@ class stzCache from stzObject
 	end
 	# Appends one entry to the end of the cache file.
 	#
-	#   pcEntry    the entry to append, as one line of text, such as the answer of ComposeLine
+	#   pxEntry    the entry to append, as one line of text, such as the answer of ComposeLine
 	#   returns    1
 	#   warning    raises an error for a line that holds a line feed or a carriage return, for a
 	#              text that is not a string, and for :InMemory and :InDatabase, which keep nothing
@@ -374,7 +374,7 @@ class stzCache from stzObject
 	end
 	# Returns a text with each backslash, bar, line feed and carriage return replaced by a two-character escape.
 	#
-	#   pcText    the text to escape
+	#   pxText    the text to escape
 	#   returns   the escaped text, which holds no bar and no end of line
 	#   see       ComposeLine, _UnescapeCacheField
 	def _EscapeCacheField(pxText)
@@ -398,7 +398,7 @@ class stzCache from stzObject
 	end
 	# Returns a text with the two-character escapes of an entry part turned back into the characters they stand for.
 	#
-	#   pcText    the escaped text
+	#   pxText    the escaped text
 	#   returns   the original text
 	#   see       _EscapeCacheField, _SplitCacheLine
 	def _UnescapeCacheField(pxText)
@@ -434,7 +434,7 @@ class stzCache from stzObject
 	end
 	# Returns the parts of one cache line, split at its bars and unescaped.
 	#
-	#   pcLine    one line of the cache file
+	#   pxLine    one line of the cache file
 	#   returns   a list of texts, one per part
 	#   see       ComposeLine, _UnescapeCacheField
 	def _SplitCacheLine(pxLine)
@@ -474,10 +474,10 @@ class stzCacheStorage from stzObject
 
 	# Builds the storage behind a cache, creating its folder and file for :InFile when they are missing.
 	#
-	#   pcCacheName     the cache's name, used as the storage file's name with ".txt" added; it may not
+	#   pxCacheName     the cache's name, used as the storage file's name with ".txt" added; it may not
 	#                   be empty, hold a slash, a backslash or a colon, or contain two dots in a row
-	#   pcStoragePath   the folder that holds the storage file, relative to the current folder or absolute
-	#   pcStorageType   where entries are kept: :InFile, :InMemory or :InDatabase
+	#   pxStoragePath   the folder that holds the storage file, relative to the current folder or absolute
+	#   pxStorageType   where entries are kept: :InFile, :InMemory or :InDatabase
 	#   returns         the new storage
 	#   warning         only :InFile has a file; a name or path that is not usable text, or a type
 	#                   other than the three, raises an error

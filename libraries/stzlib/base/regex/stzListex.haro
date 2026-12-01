@@ -119,7 +119,7 @@ class stzListex from stzObject
 	end
 	# Reads a nested list pattern such as [@N, @S]+ into one nested token holding the tokens of its inside.
 	#
-	#   cNestedPattern     the nested pattern with its quantifier, such as [@N, @S]+
+	#   pxNestedPattern    the nested pattern with its quantifier, such as [@N, @S]+
 	#   _bNegated_         1 if the token is negated
 	#   _bCaseSensitive_   the case flag the inner tokens inherit
 	#   returns            a token with the keyword @NESTED and its nestedTokens
@@ -439,7 +439,7 @@ class stzListex from stzObject
 	end
 	# Cuts a text at the commas that are outside square brackets.
 	#
-	#   cStr       the text to cut
+	#   pxStr      the text to cut
 	#   returns    a list of text, each piece trimmed
 	#   note       @N, [@S, @N], @L gives @N, [@S, @N] and @L
 	#   see        ParsePattern, ParseNestedPattern
@@ -572,7 +572,7 @@ class stzListex from stzObject
 	end
 	# Strips the quotes around a text, but keeps the closing one.
 	#
-	#   cStr       the text, possibly between single or double quotes
+	#   pxStr      the text, possibly between single or double quotes
 	#   returns    a text
 	#   note       a text without quotes comes back as it is
 	#   warning    the closing quote stays: 'abc' gives abc' and "abc" gives abc"
@@ -623,7 +623,7 @@ class stzListex from stzObject
 
 	# TRUE if the whole list matches the pattern, element by element.
 	#
-	#   paList     the list to test
+	#   pxList     the list to test
 	#   returns    TRUE or FALSE, as 1 or 0; FALSE for a value that is not a list
 	#   note       with a fresh matcher or after ClearCache the answers are right for [@N, @S]: [1,
 	#              a] is TRUE, [a, 1] is FALSE; @S{"Hello"} accepts hello and @cs:S{"Hello"} does
@@ -699,9 +699,9 @@ class stzListex from stzObject
 	#
 	#   _aTokens_       the list of tokens
 	#   _aElements_     the list of elements
-	#   nTokenIndex     the 1-based index of the first token
-	#   nElementIndex   the 1-based index of the first element
-	#   aUsedValues     the values already used by unique sets, [ ] to start
+	#   pxTokenIndex    the 1-based index of the first token
+	#   pxElementIndex  the 1-based index of the first element
+	#   pxUsedValues    the values already used by unique sets, [ ] to start
 	#   returns         TRUE or FALSE, as 1 or 0
 	#   note            the tokens of [@N, @S] against [1, a] from 1 and 1 give TRUE, and against
 	#                   [a, 1] give FALSE
@@ -1053,8 +1053,8 @@ class stzListex from stzObject
 	end
 	# TRUE if two values are equal under a type: numbers by value, texts with or without case, any by its kind.
 	#
-	#   xValue1            the first value
-	#   xValue2            the second value
+	#   pxValue1           the first value
+	#   pxValue2           the second value
 	#   _cType_            number, string, list or any
 	#   _bCaseSensitive_   1 to compare with case, 0 to ignore it
 	#   returns            TRUE or FALSE, as 1 or 0
@@ -1119,7 +1119,7 @@ class stzListex from stzObject
 	end
 	# Returns the written form of a value with every space, tab and line break removed, so equal ones read alike.
 	#
-	#   xList      the list, or its text
+	#   pxList     the list, or its text
 	#   returns    a text; [ 1, "a b" ] gives [1,"ab"]
 	#   note       spaces inside a quoted text go too, so "a b" and "ab" read alike; a list is
 	#              first written as text, and an empty text stays empty
@@ -1161,7 +1161,7 @@ class stzListex from stzObject
 
 	# Returns a short key made of a list's length and the sum of the characters of its text, used as the cache key.
 	#
-	#   aList      the list to describe
+	#   pxList     the list to describe
 	#   returns    a text such as 3:550
 	#   note       an empty list gives 0:216
 	#   warning    two lists with the same elements in another order get the same key ([1, 2, 3] and
@@ -1189,7 +1189,7 @@ class stzListex from stzObject
 	end
 	# Sets how many answers the cache may hold.
 	#
-	#   nSize      the largest number of cached answers
+	#   pxSize     the largest number of cached answers
 	#   returns    the matcher itself, so calls chain
 	#   note       CacheInfo reads it back as maxsize, 100 on a new matcher
 	#   see        CacheInfo, ClearCache
@@ -1213,8 +1213,8 @@ class stzListex from stzObject
 
 	# Prints a titled debug message when the debug flag is on, and does nothing otherwise.
 	#
-	#   cMethod    the title
-	#   cMessage   the message
+	#   pxMethod   the title
+	#   pxMessage  the message
 	#   returns    nothing
 	#   see        EnableDebug, DisableDebug
 	def DebugLog(pxMethod, pxMessage)

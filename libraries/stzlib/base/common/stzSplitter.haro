@@ -48,7 +48,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Builds a splitter over N positions, given as a number or as a pair [ N, part width ]; a string or a negative number raises an error.
 	#
-	#   p          the number of positions N, or a pair [ N, width of one part ]
+	#   xP         the number of positions N, or a pair [ N, width of one part ]
 	#   returns    nothing; the splitter is built
 	#   note       A splitter of 0 positions answers [ 1, 0 ] as its content, because the range 1:0
 	#              counts down. Everything it answers is a list of sections, each [ first, last ],
@@ -306,7 +306,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections left when the given position, positions, section or sections are cut out of 1..N.
 	#
-	#   p          a position, a list of positions, a section, a list of sections, or a named pair
+	#   xP         a position, a list of positions, a section, a list of sections, or a named pair
 	#              such as [ :Section, [ 3, 5 ] ]
 	#   returns    a list of sections, each [ first, last ]
 	#   note       SplitAt([ 3, 6 ]) on 10 positions gives [ [ 1, 2 ], [ 4, 5 ], [ 7, 10 ] ]; Split
@@ -412,7 +412,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections on each side of one position, which is itself left out.
 	#
-	#   n          the position to cut out, from 1 to N
+	#   xN         the position to cut out, from 1 to N
 	#   returns    a list of sections; [ [ 2, N ] ] for position 1, [ [ 1, N-1 ] ] for position N
 	#              and [ ] when N is 1
 	#   note       SplitAtPosition(4) on 10 positions gives [ [ 1, 3 ], [ 5, 10 ] ]; a position
@@ -456,7 +456,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections between several positions, which are themselves left out.
 	#
-	#   panPos     the positions to cut out, from 1 to N, in any order
+	#   pxPos      the positions to cut out, from 1 to N, in any order
 	#   returns    a list of sections, each [ first, last ]; [ [ 1, N ] ] for an empty list
 	#   note       [ 3, 6 ] on 10 positions gives [ [ 1, 2 ], [ 4, 5 ], [ 7, 10 ] ]; adjacent or
 	#              repeated positions make no empty section; a position outside 1..N raises an error
@@ -540,7 +540,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections cut just before a position, positions, section or sections, each cut position starting a new section.
 	#
-	#   p          a position, a list of positions, a section, a list of sections, or a named pair
+	#   xP         a position, a list of positions, a section, a list of sections, or a named pair
 	#              such as [ :Position, 4 ]
 	#   returns    a list of sections, each [ first, last ]
 	#   note       SplitBefore(4) on 10 positions gives [ [ 1, 3 ], [ 4, 10 ] ]
@@ -607,7 +607,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns two sections that meet at a position, which starts the second one.
 	#
-	#   n          the position that starts the second section
+	#   xN         the position that starts the second section
 	#   returns    a list of sections; [ [ 1, N ] ] for position 1
 	#   note       SplitBeforePosition(4) on 10 positions gives [ [ 1, 3 ], [ 4, 10 ] ]
 	#   warning    Raises an error for a position outside 1..N
@@ -695,7 +695,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections cut just after a position, positions, section or sections, each cut position ending a section.
 	#
-	#   p          a position, a list of positions, a section, a list of sections, or a named pair
+	#   xP         a position, a list of positions, a section, a list of sections, or a named pair
 	#              such as [ :Position, 4 ]
 	#   returns    a list of sections, each [ first, last ]
 	#   note       SplitAfter(4) on 10 positions gives [ [ 1, 4 ], [ 5, 10 ] ]
@@ -762,7 +762,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns two sections that meet after a position, which ends the first one.
 	#
-	#   n          the position that ends the first section
+	#   xN         the position that ends the first section
 	#   returns    a list of sections; [ [ 1, N ] ] for position N
 	#   note       SplitAfterPosition(4) on 10 positions gives [ [ 1, 4 ], [ 5, 10 ] ]
 	#   warning    Raises an error for a position outside 1..N
@@ -1500,7 +1500,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections of exactly n positions each, dropping a shorter last section.
 	#
-	#   n          the number of positions in each section
+	#   xN         the number of positions in each section
 	#   returns    a list of sections, each [ first, last ]; [ ] when n is larger than N
 	#   note       On 10 positions, n = 3 gives [ [ 1, 3 ], [ 4, 6 ], [ 7, 9 ] ] and the position 10
 	#              is left out
@@ -1608,7 +1608,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns n sections that cover all positions, the larger ones first and sizes differing by at most one.
 	#
-	#   n          how many sections to cut
+	#   xN         how many sections to cut
 	#   returns    a list of n sections; [ ] for n = 0 or for a splitter of 0 positions
 	#   note       On 10 positions, n = 3 gives [ [ 1, 4 ], [ 5, 7 ], [ 8, 10 ] ]; SplitToNSections
 	#              is the same method
@@ -1769,7 +1769,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections left around a position, a section given as a pair, several positions or several sections.
 	#
-	#   p          a position, a pair [ first, last ] taken as a section, a list of three or more
+	#   xP         a position, a pair [ first, last ] taken as a section, a list of three or more
 	#              positions, or a list of sections
 	#   returns    a list of sections, each [ first, last ]
 	#   note       SplitAround([ 3, 6, 8 ]) on 10 positions gives [ [ 1, 2 ], [ 4, 5 ], [ 7, 7 ], [
@@ -1813,7 +1813,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections on each side of one position, which is itself left out.
 	#
-	#   n          the position to leave out, from 1 to N
+	#   xN         the position to leave out, from 1 to N
 	#   returns    a list of sections; [ [ 1, 3 ], [ 5, 10 ] ] for position 4 on 10 positions
 	#   note       the same answer as SplitAtPosition; a position outside 1..N raises an error
 	#   see        SplitAtPosition, SplitAroundPositions
@@ -1837,7 +1837,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections left around several positions, which are left out.
 	#
-	#   panPos     the positions to leave out, from 1 to N, in any order
+	#   pxPos      the positions to leave out, from 1 to N, in any order
 	#   returns    a list of sections, each [ first, last ]
 	#   note       SplitAroundPositions([ 3, 6 ]) on 10 positions gives [ [ 1, 2 ], [ 4, 5 ], [ 7,
 	#              10 ] ]; the same answer as SplitAtPositions; a position outside 1..N raises an error
@@ -1906,7 +1906,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Returns the sections left around several sections, which are left out, sorting them first.
 	#
-	#   paSections   the sections to leave out, each [ first, last ] within 1..N
+	#   pxSections   the sections to leave out, each [ first, last ] within 1..N
 	#   returns      a list of sections, each [ first, last ]
 	#   note         [ [ 8, 9 ], [ 2, 3 ] ] on 12 positions gives [ [ 1, 1 ], [ 4, 7 ], [ 10, 12 ] ];
 	#                overlapping sections are merged; a position outside 1..N raises an error
@@ -1930,7 +1930,7 @@ class stzSplitter from stzListOfNumbers
 	end
 	# Returns the sections that no given section covers, after sorting the given ones by their first position.
 	#
-	#   paSections   the sections, each [ first, last ]
+	#   pxSections   the sections, each [ first, last ]
 	#   returns      a list of sections; [ ] when the argument is not a list
 	#   note         [ ] as the argument gives the whole range [ [ 1, N ] ]; overlapping sections
 	#                are merged
@@ -1984,7 +1984,7 @@ class stzSplitter from stzListOfNumbers
 
 	# Raises a clear error when n is not a position of the splitter, 1 to N.
 	#
-	#   n          the position to check
+	#   xN         the position to check
 	#   returns    nothing; raises an error for a position outside 1..N or for a non-number
 	#   see        SplitAtPosition, SplitAroundSection
 	def _CheckPosition(xN)

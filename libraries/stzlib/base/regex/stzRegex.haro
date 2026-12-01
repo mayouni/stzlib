@@ -687,7 +687,7 @@ class stzRegex from stzObject
 		end
 	# Searches the text for the pattern from a given position onward and keeps the match; TRUE if one is found.
 	#
-	#   nPos       the position to start from, 1 is the first character
+	#   pxPos      the position to start from, 1 is the first character
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       this is a search from the position, not a test that the match starts exactly
 	#              there
@@ -1335,7 +1335,7 @@ class stzRegex from stzObject
 		end
 	# Returns the text that a named group captured in the last match; an empty text for an unknown name or a group that captured nothing.
 	#
-	#   pcName     the name of the group, matched with the same case as in the pattern
+	#   ptName     the name of the group, matched with the same case as in the pattern
 	#   returns    text
 	#   see        NamedGroups, CaptureNames
 	def CaptureByName(ptName)
@@ -1690,7 +1690,7 @@ class stzRegex from stzObject
 		end
 	# Returns the position where a partial or complete match of the pattern starts in the text, 0 when the text cannot match.
 	#
-	#   pcStr      the text typed so far
+	#   pxStr      the text typed so far
 	#   returns    a number, counted in bytes from 1; 0 when the text is neither the beginning of a
 	#              match nor a match (it does not raise)
 	#   note       the same answer as PartialMatchStart
@@ -1717,7 +1717,7 @@ class stzRegex from stzObject
 	end
 	# Returns how many characters of the text the partial or complete match covers: the partial match 123- gives 4.
 	#
-	#   pcStr      the text typed so far
+	#   pxStr      the text typed so far
 	#   returns    a number of characters, not bytes; 0 when there is no match
 	#   note       12 against \d{3} gives 2 and a complete 123 gives 3
 	#   see        PartialMatchStart, PartialMatchInfo
@@ -1827,7 +1827,7 @@ class stzRegex from stzObject
 		end
 	# TRUE if every text of the list matches the recursive pattern, stopping at the first one that does not.
 	#
-	#   pacStr     the list of texts to test, each a text
+	#   pxStr      the list of texts to test, each a text
 	#   returns    TRUE or FALSE (1 or 0)
 	#   warning    raises an error for a non-list, an empty list or a list holding a non-text
 	#   see        MatchRecursive, MatchManyRecursiveXT

@@ -106,7 +106,7 @@ class stzStringList from stzObject
 
 	# Builds the string list from a Ring list whose items are all strings, and raises for anything else.
 	#
-	#   paList     the list of strings to hold
+	#   pxList     the list of strings to hold
 	#   returns    nothing; builds the object
 	#   note       a non-list raises "Can't create stzStringList!", and so does one item that is not
 	#              a string
@@ -161,7 +161,7 @@ class stzStringList from stzObject
 
 	# Returns the string at position n; it raises R2 when n is 0 or past the end.
 	#
-	#   n          the position, 1 is the first
+	#   pxN        the position, 1 is the first
 	#   returns    a string
 	#   see        FirstString, LastString
 	#@ aka  The string at position n.
@@ -193,7 +193,7 @@ class stzStringList from stzObject
 
 	# Appends the string at the end of the list, in place; it raises for a value that is not a string.
 	#
-	#   pcStr      the string to append
+	#   pxStr      the string to append
 	#   returns    nothing; the list changes
 	#   see        Prepend
 	#@ aka  Add the given string at the end of the list (mutating).
@@ -209,7 +209,7 @@ class stzStringList from stzObject
 		end
 	# Puts the string at the start of the list, in place; it raises for a value that is not a string.
 	#
-	#   pcStr      the string to put first
+	#   pxStr      the string to put first
 	#   returns    nothing; the list changes
 	#   see        Add
 	#@ aka  Insert the given string at the start of the list (mutating).
@@ -225,7 +225,7 @@ class stzStringList from stzObject
 		end
 	# Removes the string at position n, in place; it raises "error in range" when n is out of range.
 	#
-	#   n          the position of the string to remove
+	#   pxN        the position of the string to remove
 	#   returns    nothing; the list changes
 	#   note       RemoveStringAtPosition does the same but ignores a bad position silently
 	#   see        RemoveStringAtPosition
@@ -239,8 +239,8 @@ class stzStringList from stzObject
 		end
 	# Replaces the string at position n with the new one, in place; it raises R2 when n is 0 or past the end.
 	#
-	#   n          the position of the string to replace
-	#   pcNewStr   the string that takes its place
+	#   pxN        the position of the string to replace
+	#   ptNewStr   the string that takes its place
 	#   returns    nothing; the list changes
 	#   see        ReplaceString
 	#@ aka  Replace the string at position n with the given one (mutating).
@@ -253,7 +253,7 @@ class stzStringList from stzObject
 		end
 	# Replaces the whole content with a new list of strings, in place; it raises unless every item is a string.
 	#
-	#   paNewList   the new strings, all of them text
+	#   pxNewList   the new strings, all of them text
 	#   returns     nothing; the list changes
 	#   see         Content
 	#@ aka  Replace the whole content with the given list of strings (mutating; the single update point).
@@ -312,7 +312,7 @@ class stzStringList from stzObject
 
 	# Returns all the strings joined as one string, with the separator between each two.
 	#
-	#   pcSep      the text put between the strings
+	#   ptSep      the text put between the strings
 	#   returns    a string
 	#   note       an empty list answers an empty string
 	#   see        Concat
@@ -382,7 +382,7 @@ class stzStringList from stzObject
 	end
 	# TRUE if one string of the list equals the given string as a whole, case-sensitive.
 	#
-	#   pcStr      the string to look for, matched against whole items
+	#   ptStr      the string to look for, matched against whole items
 	#   returns    TRUE or FALSE
 	#   note       Contains("") is FALSE unless an item is empty
 	#   see        ContainsCS, ContainsSubString
@@ -445,7 +445,7 @@ class stzStringList from stzObject
 	end
 	# Returns the positions of every string equal to the given one, case-sensitive.
 	#
-	#   pcStr      the string to look for, matched against whole items
+	#   ptStr      the string to look for, matched against whole items
 	#   returns    a list of numbers; an empty list when none match
 	#   see        FindCS, FindFirst, FindLast
 	def Find(ptStr)
@@ -453,7 +453,7 @@ class stzStringList from stzObject
 	end
 	# Returns the position of the first string equal to the given one, or 0 when none is.
 	#
-	#   pcStr      the string to look for, matched against whole items
+	#   ptStr      the string to look for, matched against whole items
 	#   returns    a number
 	#   see        FindLast, Find
 	#@ aka  The position of the first string equal to pcStr (0 if none).
@@ -466,7 +466,7 @@ class stzStringList from stzObject
 	end
 	# Returns the position of the last string equal to the given one, or 0 when none is.
 	#
-	#   pcStr      the string to look for, matched against whole items
+	#   ptStr      the string to look for, matched against whole items
 	#   returns    a number
 	#   see        FindFirst, Find
 	#@ aka  The position of the last string equal to pcStr (0 if none).
@@ -507,7 +507,7 @@ class stzStringList from stzObject
 		end
 	# Returns the positions of every string equal to the given one, as the plain form does.
 	#
-	#   pcStr      the string to look for, matched against whole items
+	#   ptStr      the string to look for, matched against whole items
 	#   returns    a list of numbers; an empty list when none match
 	#   see        Find
 	def FindString(ptStr)
@@ -542,8 +542,8 @@ class stzStringList from stzObject
 	end
 		# Returns the position of the nth string equal to the given one, or 0 when fewer than n are.
 		#
-		#   n          which occurrence, 1 is the first
-		#   pcStr      the string to look for
+		#   pxN        which occurrence, 1 is the first
+		#   ptStr      the string to look for
 		#   returns    a number
 		#   see        Find, FindFirst
 		def FindNthOccurrence(pxN, ptStr)
@@ -557,7 +557,7 @@ class stzStringList from stzObject
 	end
 		# Returns how many strings of the list equal the given one as a whole, case-sensitive.
 		#
-		#   pcStr      the string to count, matched against whole items
+		#   ptStr      the string to count, matched against whole items
 		#   returns    a number
 		#   see        NumberOfOccurrenceOfSubString
 		def NumberOfOccurrence(ptStr)
@@ -565,7 +565,7 @@ class stzStringList from stzObject
 		end
 		# Returns how many strings of the list equal the given one as a whole, case-sensitive.
 		#
-		#   pcStr      the string to count, matched against whole items
+		#   ptStr      the string to count, matched against whole items
 		#   returns    a number
 		#   see        NumberOfOccurrenceOfSubString
 		def NumberOfOccurrences(ptStr)
@@ -651,7 +651,7 @@ class stzStringList from stzObject
 		end
 	# Removes every string equal to the given one, in place, case-sensitive.
 	#
-	#   pcStr      the string to remove, matched against whole items
+	#   ptStr      the string to remove, matched against whole items
 	#   returns    nothing; the list changes
 	#   see        RemoveFirst, RemoveMany
 	def RemoveAll(ptStr)
@@ -674,7 +674,7 @@ class stzStringList from stzObject
 		end
 	# Removes only the first string equal to the given one, in place, case-sensitive.
 	#
-	#   pcStr      the string to remove, matched against whole items
+	#   ptStr      the string to remove, matched against whole items
 	#   returns    nothing; the list changes
 	#   see        RemoveAll
 	def RemoveFirst(ptStr)
@@ -719,8 +719,8 @@ class stzStringList from stzObject
 	end
 		# Removes the nth string equal to the given one, in place; nothing happens when fewer than n are.
 		#
-		#   n          which occurrence, 1 is the first
-		#   pcStr      the string to remove
+		#   pxN        which occurrence, 1 is the first
+		#   ptStr      the string to remove
 		#   returns    nothing; the list changes
 		#   see        RemoveFirst
 		def RemoveNthOccurrence(pxN, ptStr)
@@ -732,7 +732,7 @@ class stzStringList from stzObject
 		end
 	# Removes the string at position n, in place; a position out of range is ignored silently.
 	#
-	#   n          the position of the string to remove
+	#   pxN        the position of the string to remove
 	#   returns    nothing; the list changes
 	#   see        RemoveAt
 	def RemoveStringAtPosition(pxN)
@@ -742,7 +742,7 @@ class stzStringList from stzObject
 	end
 		# Removes the string at position n, in place; a position out of range is ignored silently.
 		#
-		#   n          the position of the string to remove
+		#   pxN        the position of the string to remove
 		#   returns    nothing; the list changes
 		#   see        RemoveAt
 		#@ aka  The test file says it plainly: "RemoveNthString(3) # or RemoveStringAtPosition(3)". Both spellings, one implementation.
@@ -759,7 +759,7 @@ class stzStringList from stzObject
 		end
 	# Removes the strings at all the given positions in one go, in place; positions out of range are ignored.
 	#
-	#   panPositions   the positions of the strings to remove, read against the original list
+	#   pxPositions    the positions of the strings to remove, read against the original list
 	#   returns        nothing; the list changes
 	#   note           the positions may come in any order
 	#   see            RemoveAt
@@ -782,7 +782,7 @@ class stzStringList from stzObject
 		end
 	# Removes every string equal to any string of the given list, in place, case-sensitive.
 	#
-	#   pacStrings   the strings to remove
+	#   pxStrings    the strings to remove
 	#   returns      nothing; the list changes
 	#   see          RemoveAll
 	def RemoveMany(pxStrings)
@@ -882,8 +882,8 @@ class stzStringList from stzObject
 		end
 	# Replaces the old strings by the new ones pairwise, the first by the first, in place; unequal lengths change nothing.
 	#
-	#   pacOld     the strings to replace
-	#   pacNew     the strings that replace them, one for each old one, or :With = list
+	#   pvtOld     the strings to replace
+	#   pvtNew     the strings that replace them, one for each old one, or :With = list
 	#   returns    nothing; the list changes
 	#   see        ReplaceString
 	def ReplaceManyOneByOne(pvtOld, pvtNew)
@@ -895,8 +895,8 @@ class stzStringList from stzObject
 		end
 	# Takes the string at one position and puts it at another, the others closing up; a bad position changes nothing.
 	#
-	#   pFrom      the position to take the string from, or :StringAtPosition = n
-	#   pTo        the position to put it at, or :ToPosition = n
+	#   pxFrom     the position to take the string from, or :StringAtPosition = n
+	#   pxTo       the position to put it at, or :ToPosition = n
 	#   returns    nothing; the list changes
 	#   note       on a b c d, Move(1, 3) gives b c a d
 	#   see        Swap
@@ -926,8 +926,8 @@ class stzStringList from stzObject
 		end
 	# Exchanges the strings at two positions, in place, every other string staying where it was; a bad position changes nothing.
 	#
-	#   pFirst     the first position, or :BetweenString = n
-	#   pSecond    the second position, or :AndString = n
+	#   pxFirst    the first position, or :BetweenString = n
+	#   pxSecond   the second position, or :AndString = n
 	#   returns    nothing; the list changes
 	#   see        Move
 	#@ aka  Exchange the strings at two positions. Unlike Move(), nothing shifts: the two trade places and every other string stays where it was.
@@ -960,7 +960,7 @@ class stzStringList from stzObject
 	end
 	# Returns the positions of every string equal to the given one, as the plain form does.
 	#
-	#   pcStr      the string to look for, matched against whole items
+	#   ptStr      the string to look for, matched against whole items
 	#   returns    a list of numbers; an empty list when none match
 	#   see        Find
 	def FindAll(ptStr)
@@ -1299,7 +1299,7 @@ class stzStringList from stzObject
 
 	# Sorts the strings in place by a key worked out from each one: numbers by value, texts by code point, equal keys in their order.
 	#
-	#   pcExpr     a W expression that gives one key per string, with @string or @item for the
+	#   pxExpr     a W expression that gives one key per string, with @string or @item for the
 	#              current string and @i for its position
 	#   returns    nothing; the list changes
 	#   note       the keys must be all numbers or all texts, and a mix raises SortBy: ...; a text
@@ -1571,7 +1571,7 @@ class stzStringList from stzObject
 	end
 	# Returns the strings that begin with the prefix, case-sensitive, as a plain list; the list is unchanged.
 	#
-	#   pcPrefix   the text the strings must begin with
+	#   ptPrefix   the text the strings must begin with
 	#   returns    a list of strings
 	#   see        FilterByEndsWith
 	def FilterByStartsWith(ptPrefix)
@@ -1671,7 +1671,7 @@ class stzStringList from stzObject
 
 	# Returns the string closest to the target by the engine's Jaro-Winkler score, the first on a tie; an empty list answers an empty string.
 	#
-	#   pcTarget   the text to compare each string with
+	#   ptTarget   the text to compare each string with
 	#   returns    a string
 	#   see        SimilarTo
 	def MostSimilarTo(ptTarget)
@@ -1725,8 +1725,8 @@ class stzStringList from stzObject
 	end
 	# Returns the strings whose Jaro-Winkler score against the target is at least the threshold, on the engine's 0 to 1000 scale.
 	#
-	#   pcTarget     the text to compare each string with
-	#   nThreshold   the lowest score kept, from 0 to 1000
+	#   ptTarget     the text to compare each string with
+	#   pxThreshold  the lowest score kept, from 0 to 1000
 	#   returns      a list of strings
 	#   note         a threshold of 800 keeps banana for the target banan; a fraction such as 0.8
 	#                keeps most strings
@@ -1828,7 +1828,7 @@ class stzStringList from stzObject
 
 	# TRUE if every string matches the pattern as a whole, so "a." matches ab and "a" does not; an empty list is TRUE.
 	#
-	#   pcRegexPatt   the regular expression, matched against each whole string
+	#   pxRegexPatt   the regular expression, matched against each whole string
 	#   returns       TRUE or FALSE, one verdict for the whole list and never the strings
 	#   note          a pattern that is no valid expression matches nothing, so the verdict is FALSE;
 	#                 an empty pattern or one that is not a text raises, except on an empty list
@@ -1852,7 +1852,7 @@ class stzStringList from stzObject
 	end
 	# Returns the strings that match the pattern as a whole, in their order; an empty list when none does.
 	#
-	#   pcRegexPatt   the regular expression, matched against each whole string
+	#   pxRegexPatt   the regular expression, matched against each whole string
 	#   returns       a list of strings
 	#   note          a pattern that is no valid expression matches nothing; an empty pattern or one
 	#                 that is not a text raises, except on an empty list
@@ -2012,7 +2012,7 @@ class stzStringList from stzObject
 	end
 	# Returns the strings for which the condition is true; an error inside the condition counts as false.
 	#
-	#   pcExpr     a Ring condition, with @string or @item for the current string and @i for its
+	#   ptExpr     a Ring condition, with @string or @item for the current string and @i for its
 	#              position
 	#   returns    a list of strings
 	#   note       StringsW("len(@string) = 2") keeps the two-char strings
@@ -2036,7 +2036,7 @@ class stzStringList from stzObject
 	end
 	# Returns the condition's verdict for every string, 1 or 0, so it lines up with the list position by position.
 	#
-	#   pcExpr     a Ring condition, with @string or @item for the current string and @i for its
+	#   ptExpr     a Ring condition, with @string or @item for the current string and @i for its
 	#              position
 	#   returns    a list of 1 and 0
 	#   see        StringsW

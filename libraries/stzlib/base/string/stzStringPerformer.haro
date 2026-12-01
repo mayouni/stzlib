@@ -63,7 +63,7 @@ class stzStringPerformer from stzObject
 
 	# Builds a performer over a text or over a stzString object, to apply an expression to its characters.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, whose characters are visited
+	#   pxStrOrStzStrObj  a text, or a stzString object, whose characters are visited
 	#   returns           nothing; the object is built
 	#   warning           any other kind of value raises "Can't create stzStringPerformer! Parameter
 	#                     must be a string or stzString object."; nothing here changes the text, so
@@ -105,7 +105,7 @@ class stzStringPerformer from stzObject
 
 	# Replaces every character of the text, in place, by the result of an expression applied to it.
 	#
-	#   pcAction   the expression as text, where @char stands for the character and @i for its
+	#   ptAction   the expression as text, where @char stands for the character and @i for its
 	#              position, such as "upper(@char)"
 	#   returns    nothing; the text becomes the results written one after the other
 	#   note       the text after Perform is the joining of the list Yield gives for the same
@@ -136,9 +136,9 @@ class stzStringPerformer from stzObject
 
 	# Replaces the characters at the given positions, in place, by the result of an expression applied to each.
 	#
-	#   panPos     the positions, from 1, as a list; the order and repeats do not matter, and a
+	#   pxPos      the positions, from 1, as a list; the order and repeats do not matter, and a
 	#              position that is 0, negative or past the end is skipped, as YieldOn skips it
-	#   pcAction   the expression as text, where @char stands for the character and @i for its
+	#   ptAction   the expression as text, where @char stands for the character and @i for its
 	#              position in the whole text, such as "upper(@char)"
 	#   returns    nothing; the other characters stay as they are
 	#   warning    a value that is not a list raises an error, as YieldOn does
@@ -189,9 +189,9 @@ class stzStringPerformer from stzObject
 
 	# Replaces, in place, the characters that meet a condition by the result of an expression applied to each.
 	#
-	#   pcCondition   the condition as text, where @char stands for the character, such as
+	#   pxCondition   the condition as text, where @char stands for the character, such as
 	#                 "isuppercase(@char)"
-	#   pcAction      the expression as text, where @char stands for the character
+	#   ptAction      the expression as text, where @char stands for the character
 	#   returns       nothing; the characters that do not meet the condition stay as they are
 	#   see           PerformOn, YieldW
 	def PerformW(pxCondition, ptAction)
@@ -208,7 +208,7 @@ class stzStringPerformer from stzObject
 
 	# Returns the results of an expression applied to each character, in order, as a list.
 	#
-	#   pcYielder   the expression as text, where @char stands for the character and @i for its
+	#   pxYielder   the expression as text, where @char stands for the character and @i for its
 	#               position, such as "upper(@char)"
 	#   returns     a list with one result per character; [ ] for an empty text
 	#   warning     a text longer than 2000 characters is not accepted and gives [ ], as does any text
@@ -234,8 +234,8 @@ class stzStringPerformer from stzObject
 
 	# Returns the results of an expression for the characters at the given positions only, in the order of the positions.
 	#
-	#   panPos      the positions to read, from 1, in the order wanted
-	#   pcYielder   the expression as text, where @char stands for the character
+	#   pviPos      the positions to read, from 1, in the order wanted
+	#   ptYielder   the expression as text, where @char stands for the character
 	#   returns     a list of results; positions outside the text are skipped
 	#   note        [3, 1] on "abc" with "upper(@char)" gives C, A; 0 and 9 are skipped
 	#   see         Yield, YieldW
@@ -257,9 +257,9 @@ class stzStringPerformer from stzObject
 
 	# Returns the results of an expression for the characters that meet a condition, in text order.
 	#
-	#   pcCondition   the condition as text, where @char stands for the character, such as
+	#   pxCondition   the condition as text, where @char stands for the character, such as
 	#                 "isuppercase(@char)"
-	#   pcYielder     the expression as text, where @char stands for the character
+	#   ptYielder     the expression as text, where @char stands for the character
 	#   returns       a list with one result per character that meets the condition
 	#   see           YieldOn, PerformW
 	def YieldW(pxCondition, ptYielder)

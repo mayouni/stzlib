@@ -86,7 +86,7 @@ class stzNullObject from stzObject
 		end
 	# Returns an empty text whatever the condition says; the condition is not evaluated.
 	#
-	#   pcCondition   a condition, ignored
+	#   pxCondition   a condition, ignored
 	#   returns       an empty text
 	#   see           W, stzTrueObject
 	def Where(pxCondition)
@@ -94,7 +94,7 @@ class stzNullObject from stzObject
 	end
 		# Returns an empty text whatever the condition says, like Where.
 		#
-		#   pcCondition   a condition, ignored
+		#   pxCondition   a condition, ignored
 		#   returns       an empty text
 		#   see           Where
 		def W(pxCondition)
@@ -114,7 +114,7 @@ class stzNullObject from stzObject
 	end
 		# Returns 0 for every argument, even for the null object itself: null is equal to nothing.
 		#
-		#   p          the value to compare, ignored
+		#   xP         the value to compare, ignored
 		#   returns    0, a number
 		#   note       IsEqualToCS gives the same answer, and IsEqualToQ and IsEqualToCSQ return the
 		#              null object so a chain goes on
@@ -124,7 +124,7 @@ class stzNullObject from stzObject
 		end
 		# Returns 0 for every argument, as IsEqualTo does.
 		#
-		#   p          the value to compare, ignored
+		#   xP         the value to compare, ignored
 		#   returns    0, a number
 		#   note       EqualsQ returns the null object so a chain goes on
 		#   see        IsEqualTo

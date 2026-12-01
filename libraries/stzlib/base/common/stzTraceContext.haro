@@ -56,7 +56,7 @@ class stzTraceContext from stzObject
 	end
 	# Replaces the context with one read from an incoming traceparent header.
 	#
-	#   cHeader    the traceparent header, such as
+	#   tHeader    the traceparent header, such as
 	#              '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
 	#   returns    the context itself, so calls chain
 	#   warning    a header that is not well-formed is stored as given: IsValid then answers FALSE

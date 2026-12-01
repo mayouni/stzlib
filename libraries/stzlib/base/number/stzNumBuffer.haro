@@ -100,7 +100,7 @@ class stzNumBuffer from stzObject
 
 	# Builds a buffer of numbers held inside the engine, from a list of numbers or from a size.
 	#
-	#   pInput     a list of numbers, copied into the engine, or a number n for a buffer of n zeros
+	#   pxInput    a list of numbers, copied into the engine, or a number n for a buffer of n zeros
 	#   returns    nothing; the object is built
 	#   note       stzListOfNumbers.ToStzNumBuffer brings a list in; StzNumBufferQ,
 	#              StzNumBufferOfSizeQ and StzNumBufferRangeQ build one; the values are f64
@@ -153,7 +153,7 @@ class stzNumBuffer from stzObject
 	end
 	# Replaces the buffer by a new one of the given size filled with zeros, losing the numbers it held.
 	#
-	#   pnSize     the new number of items
+	#   pxSize     the new number of items
 	#   returns    the buffer itself, so calls chain
 	#   note       the old memory is freed first
 	#   warning    a negative size ends the Ring process: it panics inside stz_stats.dll with exit
@@ -188,7 +188,7 @@ class stzNumBuffer from stzObject
 	end
 	# Returns the number at a position, counted from 1.
 	#
-	#   n          the 1-based position
+	#   pxN        the 1-based position
 	#   returns    a number
 	#   note       NthItem is the same call
 	#   warning    a position of 0 or past the end answers 0 without any error, as a stored zero
@@ -250,8 +250,8 @@ class stzNumBuffer from stzObject
 	end
 	# Writes a number at a position, in place.
 	#
-	#   n          the 1-based position
-	#   v          the number to write
+	#   pxN        the 1-based position
+	#   pxV        the number to write
 	#   returns    the buffer itself, so calls chain
 	#   note       [ 2, 4, 6, 8 ] with 40 at 2 gives [ 2, 40, 6, 8 ]
 	#   warning    a position of 0 or past the end changes nothing and raises no error; a negative
@@ -264,7 +264,7 @@ class stzNumBuffer from stzObject
 	end
 	# Sets every item to one number, in place.
 	#
-	#   v          the number to write everywhere
+	#   pxV        the number to write everywhere
 	#   returns    the buffer itself, so calls chain
 	#   note       FillWithQ is the same call
 	#   see        RangeFrom, Resize
@@ -277,8 +277,8 @@ class stzNumBuffer from stzObject
 		end
 	# Writes an arithmetic sequence over the buffer, in place.
 	#
-	#   pnStart    the first number
-	#   pnStep     the difference between neighbours
+	#   pxStart    the first number
+	#   pxStep     the difference between neighbours
 	#   returns    the buffer itself, so calls chain
 	#   note       3 items from 10 with step 5 give 10, 15, 20; RangeFromQ is the same call
 	#   see        FillWith, AddScalar
@@ -291,7 +291,7 @@ class stzNumBuffer from stzObject
 		end
 	# Adds one number to every item, in place.
 	#
-	#   v          the number to add
+	#   pxV        the number to add
 	#   returns    the buffer itself, so calls chain
 	#   note       10, 15, 20 plus 1 give 11, 16, 21; AddScalarQ is the same call
 	#   see        Scale, AddBuffer
@@ -304,7 +304,7 @@ class stzNumBuffer from stzObject
 		end
 	# Multiplies every item by one number, in place.
 	#
-	#   v          the factor
+	#   pxV        the factor
 	#   returns    the buffer itself, so calls chain
 	#   note       11, 16, 21 times 2 give 22, 32, 42; ScaleQ is the same call
 	#   see        AddScalar, MultiplyBuffer
@@ -317,7 +317,7 @@ class stzNumBuffer from stzObject
 		end
 	# Adds another buffer to this one item by item, in place.
 	#
-	#   poOther    the other stzNumBuffer, of the same length
+	#   pxOther    the other stzNumBuffer, of the same length
 	#   returns    the buffer itself, so calls chain
 	#   note       1, 2, 3 plus 10, 20, 30 give 11, 22, 33; AddBufferQ is the same call
 	#   warning    a buffer of another length raises stzNumBuffer: the two buffers must have the
@@ -335,7 +335,7 @@ class stzNumBuffer from stzObject
 		end
 	# Subtracts another buffer from this one item by item, in place.
 	#
-	#   poOther    the other stzNumBuffer, of the same length
+	#   pxOther    the other stzNumBuffer, of the same length
 	#   returns    the buffer itself, so calls chain
 	#   note       11, 22, 33 minus 10, 20, 30 give 1, 2, 3; SubtractBufferQ is the same call
 	#   warning    a buffer of another length raises stzNumBuffer: the two buffers must have the
@@ -352,7 +352,7 @@ class stzNumBuffer from stzObject
 		end
 	# Multiplies this buffer by another item by item, in place.
 	#
-	#   poOther    the other stzNumBuffer, of the same length
+	#   pxOther    the other stzNumBuffer, of the same length
 	#   returns    the buffer itself, so calls chain
 	#   note       1, 2, 3 times 10, 20, 30 give 10, 40, 90; MultiplyBufferQ is the same call
 	#   warning    a buffer of another length raises stzNumBuffer: the two buffers must have the
@@ -405,7 +405,7 @@ class stzNumBuffer from stzObject
 	end
 	# Returns the dot product with another buffer, the sum of the products item by item.
 	#
-	#   poOther    the other stzNumBuffer, of the same length
+	#   pxOther    the other stzNumBuffer, of the same length
 	#   returns    a number
 	#   note       10, 40, 90 with 10, 20, 30 gives 100 + 800 + 2700 = 3600; DotProduct is the same
 	#              call

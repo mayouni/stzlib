@@ -48,7 +48,7 @@ class stzListOfTexts from stzStringList
 	#==========================================================#
 	# Returns the text of the list closest in meaning to a query: by neural sentence embeddings when a model is loaded, else by shared words.
 	#
-	#   pcQuery    the sentence or phrase to compare with
+	#   ptQuery    the sentence or phrase to compare with
 	#   returns    a text; "" when the list is empty or the query is not a text
 	#   note       the word-overlap fallback knows nothing of synonyms: "a cat on a mat" finds the
 	#              cat sentence and "feline" would not; ties go to the earlier text
@@ -74,7 +74,7 @@ class stzListOfTexts from stzStringList
 		end
 	# Returns the texts of the list whose sentiment is the given polarity.
 	#
-	#   pcPolarity   the sentiment label to keep: "positive", "negative" or "neutral", in any case
+	#   ptPolarity   the sentiment label to keep: "positive", "negative" or "neutral", in any case
 	#   returns      a list of texts, in their order; [ ] when none match or the polarity is not a
 	#                text
 	#   warning      the sentiment scorer is English (VADER): clearly positive French, Arabic and
@@ -103,7 +103,7 @@ class stzListOfTexts from stzStringList
 	#==========================================================#
 	# Returns every text with its relevance score to a query, the most relevant first.
 	#
-	#   pcQuery    the question or keywords the texts are ranked for
+	#   ptQuery    the question or keywords the texts are ranked for
 	#   returns    a list of [ text, score ] pairs; [ ] for an empty list
 	#   note       a cross-encoder is used when a reranker model is loaded, else lexical similarity,
 	#              where texts sharing no word with the query all score 0
@@ -121,7 +121,7 @@ class stzListOfTexts from stzStringList
 		end
 	# Returns the single text of the list best ranked for a query.
 	#
-	#   pcQuery    the question or keywords to rank for
+	#   ptQuery    the question or keywords to rank for
 	#   returns    a text; "" when the list is empty
 	#   see        RankedForQuery
 	#@ aka  The single most relevant text to the query (DATA, a string).

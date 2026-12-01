@@ -53,7 +53,7 @@ class stzStringBoxed from stzObject
 
 	# Builds a boxed-text helper over a text or over a stzString object.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, to draw in a box
+	#   pxStrOrStzStrObj  a text, or a stzString object, to draw in a box
 	#   returns           nothing; the object is built
 	#   warning           any other kind of value raises "Can't create stzStringBoxed! Parameter
 	#                     must be a string or stzString object."

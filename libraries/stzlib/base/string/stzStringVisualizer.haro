@@ -36,7 +36,7 @@ class stzStringVisualizer from stzObject
 
 	# Builds a visualizer over a text or over a stzString object, to print it, mark things in it or frame it.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, to display
+	#   pxStrOrStzStrObj  a text, or a stzString object, to display
 	#   returns           nothing; the object is built
 	#   warning           any other kind of value raises "Can't create stzStringVisualizer!
 	#                     Parameter must be a string or stzString object."; the visualizer only
@@ -169,7 +169,7 @@ class stzStringVisualizer from stzObject
 	end
 	# Returns the text in quotes with a second line of carets under every character covered by an occurrence of a substring.
 	#
-	#   pcSubStr   the substring to mark
+	#   ptSubStr   the substring to mark
 	#   returns    a text of two lines
 	#   note       "banana band" with "an" marks the 2nd to 5th and the 9th to 10th characters;
 	#              overlapping matches are all marked; an absent or empty substring marks nothing;
@@ -289,8 +289,8 @@ class stzStringVisualizer from stzObject
 	end
 	# Returns the text with every occurrence of a substring wrapped in a marker, case-sensitively.
 	#
-	#   pcSubStr   the substring to mark
-	#   pcMarker   the text put before and after each occurrence
+	#   ptSubStr   the substring to mark
+	#   ptMarker   the text put before and after each occurrence
 	#   returns    a text
 	#   note       "banana band" with "an" and "*" gives b*an**an*a b*an*d; an empty marker or an
 	#              absent substring changes nothing; HighlightCS(s, m, 0) ignores case

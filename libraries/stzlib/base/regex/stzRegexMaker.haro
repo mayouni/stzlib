@@ -136,12 +136,12 @@ class stzRegexMaker from stzObject
 
 	# Appends a bracketed character class with a repeat suffix to the pattern, and records the call as a sequence.
 	#
-	#   cType       among for [abc], notAmong for [^abc], anything else for a range like [a-z]
+	#   pxType      among for [abc], notAmong for [^abc], anything else for a range like [a-z]
 	#   _cRange_    the characters as a text or a list, where the word SPACE stands for a blank in
 	#               among and notAmong
-	#   cQuant      repeatedExactly for {n}, repeatedAtLeast for {n,}, repeatedAtMost for ? (one time)
+	#   pxQuant     repeatedExactly for {n}, repeatedAtLeast for {n,}, repeatedAtMost for ? (one time)
 	#               or {0,n}, repeatedBetween for {n,m}, repeatedSeveralTimes or repeatedSeveral for *
-	#   nTimes1     the first count
+	#   pxTimes1    the first count
 	#   _nTimes2_   the second count for repeatedBetween, or a pair such as [ and, 5 ]
 	#   returns     nothing; read the result with Pattern
 	#   note        repeatedAtMost with 1 gives ?, with 3 gives {0,3}
@@ -239,8 +239,8 @@ class stzRegexMaker from stzObject
 	# Appends a class that matches any one of the given characters, repeated as asked.
 	#
 	#   _cChars_    the characters as a text or a list
-	#   cQuant      the repeat kind, as in AddRange
-	#   nTimes1     the first count
+	#   pxQuant     the repeat kind, as in AddRange
+	#   pxTimes1    the first count
 	#   _nTimes2_   the second count
 	#   returns     nothing; read the result with Pattern
 	#   note        AddAmongChars("abc", :repeatedExactly, 3, 0) gives [abc]{3}
@@ -256,8 +256,8 @@ class stzRegexMaker from stzObject
 		# Appends a class that matches any one of the given digits, repeated as asked.
 		#
 		#   _cDigits_   the digits as a text or a list
-		#   cQuant      the repeat kind, as in AddRange
-		#   nTimes1     the first count
+		#   pxQuant     the repeat kind, as in AddRange
+		#   pxTimes1    the first count
 		#   _nTimes2_   the second count
 		#   returns     nothing; read the result with Pattern
 		#   note        no check that the characters are digits
@@ -272,8 +272,8 @@ class stzRegexMaker from stzObject
 	# Appends a class that matches any one character except the given ones, repeated as asked.
 	#
 	#   _cChars_    the characters to exclude, as a text or a list
-	#   cQuant      the repeat kind, as in AddRange
-	#   nTimes1     the first count
+	#   pxQuant     the repeat kind, as in AddRange
+	#   pxTimes1    the first count
 	#   _nTimes2_   the second count
 	#   returns     nothing; read the result with Pattern
 	#   note        gives [^abc]{3} for abc and a count of 3
@@ -288,8 +288,8 @@ class stzRegexMaker from stzObject
 		# Appends a class that matches any one character except the given digits, repeated as asked.
 		#
 		#   _cDigits_   the digits to exclude, as a text or a list
-		#   cQuant      the repeat kind, as in AddRange
-		#   nTimes1     the first count
+		#   pxQuant     the repeat kind, as in AddRange
+		#   pxTimes1    the first count
 		#   _nTimes2_   the second count
 		#   returns     nothing; read the result with Pattern
 		#   see         AddNotAmongChars, AddAmongDigits
@@ -303,8 +303,8 @@ class stzRegexMaker from stzObject
 	# Appends a range class such as [a-f], repeated as asked.
 	#
 	#   _cRange_    the range written with a dash, for example a-f
-	#   cQuant      the repeat kind, as in AddRange
-	#   nTimes1     the first count
+	#   pxQuant     the repeat kind, as in AddRange
+	#   pxTimes1    the first count
 	#   _nTimes2_   the second count
 	#   returns     nothing; read the result with Pattern
 	#   note        the range text is not checked: it goes between the brackets as written
@@ -315,8 +315,8 @@ class stzRegexMaker from stzObject
 		# Appends a digit range class such as [0-9], repeated as asked.
 		#
 		#   _cDigits_   the range written with a dash, or its three characters as a list
-		#   cQuant      the repeat kind, as in AddRange
-		#   nTimes1     the first count
+		#   pxQuant     the repeat kind, as in AddRange
+		#   pxTimes1    the first count
 		#   _nTimes2_   the second count
 		#   returns     nothing; read the result with Pattern
 		#   see         AddCharsRange, AddAmongDigits
@@ -395,7 +395,7 @@ class stzRegexMaker from stzObject
 		end
 	# Returns the nth piece of the pattern.
 	#
-	#   n          the position of the piece, from 1
+	#   pxN        the position of the piece, from 1
 	#   returns    a text
 	#   note       Frag is the same call; the pieces and the sequences are not numbered alike,
 	#              because AddLiteral and the helpers that add text make a piece and no sequence
@@ -410,7 +410,7 @@ class stzRegexMaker from stzObject
 		end
 	# Returns the nth piece of the pattern together with the sequence that made it.
 	#
-	#   n          the position of the piece, from 1
+	#   pxN        the position of the piece, from 1
 	#   returns    a list of two items: the piece, and its sequence as [ type, range, repeat kind,
 	#              count, count2 ] or an empty list when the piece was made by AddLiteral, a group or
 	#              another helper that records no sequence
@@ -561,7 +561,7 @@ class stzRegexMaker from stzObject
 		end
 	# Returns the nth recorded sequence as [ type, range, repeat kind, count, count2 ].
 	#
-	#   n          the position of the sequence, from 1
+	#   pxN        the position of the sequence, from 1
 	#   returns    a list
 	#   note       Seq and Command are the same call; the sequences are numbered apart from the
 	#              pieces, because AddLiteral and the helpers that add text make a piece and no
@@ -585,7 +585,7 @@ class stzRegexMaker from stzObject
 		end
 	# Returns the nth recorded sequence together with the piece of the pattern it made.
 	#
-	#   n          the position of the sequence, from 1
+	#   pxN        the position of the sequence, from 1
 	#   returns    a list of two items: the sequence as [ type, range, repeat kind, count, count2 ],
 	#              and its piece as a text
 	#   note       SeqXT, SequenceAndFragment, SeqAndFrag, SequenceAndItsFragment, SeqAndItsFrag and
@@ -622,7 +622,7 @@ class stzRegexMaker from stzObject
 
 		# Pairs the nth recorded sequence with the piece it made, under the command name.
 		#
-		#   n          the position of the sequence, from 1
+		#   pxN        the position of the sequence, from 1
 		#   returns    a list of the sequence and its piece
 		#   note       the same call as SequenceXT
 		#   warning    raises No sequence n for a position past the last sequence
@@ -632,7 +632,7 @@ class stzRegexMaker from stzObject
 		end
 		# Pairs the nth recorded sequence with the piece it made, in the long command form.
 		#
-		#   n          the position of the sequence, from 1
+		#   pxN        the position of the sequence, from 1
 		#   returns    a list of the sequence and its piece
 		#   note       the same call as SequenceXT
 		#   warning    raises No sequence n for a position past the last sequence
@@ -642,7 +642,7 @@ class stzRegexMaker from stzObject
 		end
 		# Pairs the nth recorded sequence with the piece it made, in the short command form.
 		#
-		#   n          the position of the sequence, from 1
+		#   pxN        the position of the sequence, from 1
 		#   returns    a list of the sequence and its piece
 		#   note       the same call as SequenceXT
 		#   warning    raises No sequence n for a position past the last sequence
@@ -652,7 +652,7 @@ class stzRegexMaker from stzObject
 		end
 		# Pairs the nth recorded sequence with the piece it made, saying that the piece is its own.
 		#
-		#   n          the position of the sequence, from 1
+		#   pxN        the position of the sequence, from 1
 		#   returns    a list of the sequence and its piece
 		#   note       the same call as SequenceXT
 		#   warning    raises No sequence n for a position past the last sequence
@@ -662,7 +662,7 @@ class stzRegexMaker from stzObject
 		end
 		# Pairs the nth recorded sequence with the piece it made, in the short possessive form.
 		#
-		#   n          the position of the sequence, from 1
+		#   pxN        the position of the sequence, from 1
 		#   returns    a list of the sequence and its piece
 		#   note       the same call as SequenceXT
 		#   warning    raises No sequence n for a position past the last sequence
@@ -694,7 +694,7 @@ class stzRegexMaker from stzObject
 		end
 	# Appends a copy of the nth recorded sequence and of the piece it made to the end of the pattern.
 	#
-	#   n          the position of the sequence to repeat, from 1
+	#   pxN        the position of the sequence to repeat, from 1
 	#   returns    nothing; read the result with Pattern
 	#   note       the piece copied is the one the sequence made, whatever literals were added
 	#              around it; after AddCharsRange("a-f", :repeatedExactly, 2, 0) it gives
@@ -716,7 +716,7 @@ class stzRegexMaker from stzObject
 	end
 		# Appends a copy of the nth recorded sequence and of its piece to the end of the pattern.
 		#
-		#   n          the position of the sequence to repeat, from 1
+		#   pxN        the position of the sequence to repeat, from 1
 		#   returns    nothing; read the result with Pattern
 		#   note       the same as RepeatSequence
 		#   see        RepeatSequence
@@ -729,9 +729,9 @@ class stzRegexMaker from stzObject
 
 	# Appends a character class given as a named pair: between two chars, among some chars, or from one char to another.
 	#
-	#   p          the named pair: Between or From with the two end characters, or Among with the
+	#   pxP        the named pair: Between or From with the two end characters, or Among with the
 	#              characters, for example [ between, [ A, [ and, Z ] ] ] or [ among, [ -, SPACE ] ]
-	#   pRepeat    a number for that many times, or a repeat pair such as [ RepeatedExactly, 2 ]
+	#   pxRepeat   a number for that many times, or a repeat pair such as [ RepeatedExactly, 2 ]
 	#   returns    nothing; read the result with Pattern
 	#   note       :Between = [ "A", :And = "Z" ] with :RepeatedExactly = 2Times() gives [A-Z]{2};
 	#              From takes the same shapes as Between; CanContaingChar is the same call
@@ -766,8 +766,8 @@ class stzRegexMaker from stzObject
 	end
 		# Appends a character class given as a named pair, under a misspelled name.
 		#
-		#   p          the named pair: Between, Among or From with their characters
-		#   pRepeat    a number for that many times, or a repeat pair such as [ RepeatedExactly, 2 ]
+		#   pxP        the named pair: Between, Among or From with their characters
+		#   pxRepeat   a number for that many times, or a repeat pair such as [ RepeatedExactly, 2 ]
 		#   returns    nothing; read the result with Pattern
 		#   note       the same call as CanContainAChar, kept under the misspelled name
 		#   see        CanContainAChar
@@ -776,9 +776,9 @@ class stzRegexMaker from stzObject
 		end
 	# Appends a class that matches one character from the first given char to the second, repeated as asked.
 	#
-	#   paChars    the two end characters as a list such as [ A, Z ] or [ A, [ and, Z ] ], or as a
+	#   pxChars    the two end characters as a list such as [ A, Z ] or [ A, [ and, Z ] ], or as a
 	#              text such as A-Z
-	#   pRepeat    a number for that many times, or a pair such as [ RepeatedBetween, [ 2, 4 ] ]
+	#   pxRepeat   a number for that many times, or a pair such as [ RepeatedBetween, [ 2, 4 ] ]
 	#   returns    nothing; read the result with Pattern
 	#   note       [ A, Z ] with 3 gives [A-Z]{3}, and so does A-Z; RepeatedAtMost with 1 writes ? and
 	#              with n writes {0,n}; CanContainCharBetween is the same call
@@ -848,8 +848,8 @@ class stzRegexMaker from stzObject
 		end
 	# Appends a class that matches one of the given characters, repeated as asked.
 	#
-	#   pChars     the characters as a text or a list of chars
-	#   pRepeat    a number for that many times, or a repeat pair such as [ RepeatedAtMost, 1 ]
+	#   pxChars    the characters as a text or a list of chars
+	#   pxRepeat   a number for that many times, or a repeat pair such as [ RepeatedAtMost, 1 ]
 	#   returns    nothing; read the result with Pattern
 	#   note       abc with [ RepeatedAtMost, 1 ] gives [abc]?; CanContainCharAmong is the same call
 	#   warning    a value that is neither a text nor a list of chars raises Incorrect param type!
@@ -887,9 +887,9 @@ class stzRegexMaker from stzObject
 		end
 	# Appends a digit class given as a named pair: between two digits, among some digits, or from one digit to another.
 	#
-	#   p          the named pair: Between or From with the two end digits, or Among with the digits,
+	#   pxP        the named pair: Between or From with the two end digits, or Among with the digits,
 	#              for example [ from, [ 0, [ to, 9 ] ] ] or [ among, 135 ]
-	#   pRepeat    a number for that many times, or a repeat pair such as [ RepeatedExactly, 3 ]
+	#   pxRepeat   a number for that many times, or a repeat pair such as [ RepeatedExactly, 3 ]
 	#   returns    nothing; read the result with Pattern
 	#   note       :From = [ "0", :To = "9" ] with :RepeatedExactly = 3Times() gives [0-9]{3}; Between
 	#              takes the same shapes as From
@@ -919,8 +919,8 @@ class stzRegexMaker from stzObject
 	end
 		# Appends a digit class given as a named pair, under a misspelled name.
 		#
-		#   p          the named pair: Between, Among or From with their digits
-		#   pRepeat    a number for that many times, or a repeat pair such as [ RepeatedExactly, 3 ]
+		#   pxP        the named pair: Between, Among or From with their digits
+		#   pxRepeat   a number for that many times, or a repeat pair such as [ RepeatedExactly, 3 ]
 		#   returns    nothing; read the result with Pattern
 		#   note       the same call as CanContainADigit, kept under the misspelled name
 		#   see        CanContainADigit
@@ -929,9 +929,9 @@ class stzRegexMaker from stzObject
 		end
 	# Appends a class that matches one digit from the first given digit to the second, repeated as asked.
 	#
-	#   paDigits   the two end digits as a list such as [ 0, 9 ] or [ 0, [ to, 9 ] ], or as a text
+	#   pxDigits   the two end digits as a list such as [ 0, 9 ] or [ 0, [ to, 9 ] ], or as a text
 	#              such as 0-9
-	#   pRepeat    a number for that many times, or a pair such as [ RepeatedExactly, 3 ]
+	#   pxRepeat   a number for that many times, or a pair such as [ RepeatedExactly, 3 ]
 	#   returns    nothing; read the result with Pattern
 	#   note       [ 0, 9 ] with 3 gives [0-9]{3}, and so does 0-9; CanContainDigitBetween is the same
 	#              call
@@ -1005,9 +1005,9 @@ class stzRegexMaker from stzObject
 		end
 	# Appends a class that matches one of the given digits, repeated as asked.
 	#
-	#   pDigits    the digits as a text such as 135, or as a list of digits such as [ 1, 3 ] or
+	#   pxDigits   the digits as a text such as 135, or as a list of digits such as [ 1, 3 ] or
 	#              [ "1", "3" ]
-	#   pRepeat    a number for that many times, or a repeat pair such as [ RepeatedExactly, 3 ]
+	#   pxRepeat   a number for that many times, or a repeat pair such as [ RepeatedExactly, 3 ]
 	#   returns    nothing; read the result with Pattern
 	#   note       135 with 3 gives [135]{3}, and so does [ 1, 3, 5 ]; CanContainDigitAmong is the same
 	#              call
@@ -1064,7 +1064,7 @@ class stzRegexMaker from stzObject
 
 	# Appends a text to the pattern exactly as given, with nothing escaped.
 	#
-	#   pcStr      the text to append
+	#   ptStr      the text to append
 	#   returns    nothing; read the result with Pattern
 	#   note       a.b stays a.b, so the dot matches any character; it adds a piece and no sequence
 	#   see        Pattern, AddRange
@@ -1077,7 +1077,7 @@ class stzRegexMaker from stzObject
 	
 	# Appends a shorthand class repeated any number of times, such as [\d]* for digit.
 	#
-	#   pcClass    word, nonWord, digit, nonDigit, space or nonSpace
+	#   ptClass    word, nonWord, digit, nonDigit, space or nonSpace
 	#   returns    nothing; read the result with Pattern
 	#   note       any other name adds nothing and raises nothing; the suffix is always *, zero or
 	#              more
@@ -1110,7 +1110,7 @@ class stzRegexMaker from stzObject
 	end
 		# Appends a shorthand class repeated any number of times.
 		#
-		#   pcClass    word, nonWord, digit, nonDigit, space or nonSpace
+		#   ptClass    word, nonWord, digit, nonDigit, space or nonSpace
 		#   returns    nothing; read the result with Pattern
 		#   note       the same call as AddCharacterClass
 		#   see        AddCharacterClass
@@ -1119,7 +1119,7 @@ class stzRegexMaker from stzObject
 		end
 		# Appends a shorthand class repeated any number of times.
 		#
-		#   pcClass    word, nonWord, digit, nonDigit, space or nonSpace
+		#   ptClass    word, nonWord, digit, nonDigit, space or nonSpace
 		#   returns    nothing; read the result with Pattern
 		#   note       the same call as AddCharacterClass
 		#   see        AddCharacterClass
@@ -1132,7 +1132,7 @@ class stzRegexMaker from stzObject
 	
 	# Appends a ready-made pattern chosen by name from the library's pattern data.
 	#
-	#   pcType     the pattern name, for example email or integer
+	#   ptType     the pattern name, for example email or integer
 	#   returns    nothing; read the result with Pattern
 	#   note       email gives [a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,} and integer gives
 	#              ^-?\d+$
@@ -1153,7 +1153,7 @@ class stzRegexMaker from stzObject
 	
 	# Appends a reference to an earlier group, by name as (?P=name) or by number.
 	#
-	#   pcGroupName   the group name as a text, or the group number
+	#   pxGroupName   the group name as a text, or the group number
 	#   returns       nothing; read the result with Pattern
 	#   note          a name gives (?P=w); the number 1 gives \1, with one backslash, and a number
 	#                 above 9 gives \g{12} so that it is not read as an octal code
@@ -1182,7 +1182,7 @@ class stzRegexMaker from stzObject
 	
 	# Appends a Unicode category escape such as \p{L} for letter.
 	#
-	#   pcCategory   letter, number, punctuation or symbol
+	#   ptCategory   letter, number, punctuation or symbol
 	#   returns      nothing; read the result with Pattern
 	#   note         any other name adds nothing and raises nothing
 	#   see          AddCharacterClass
@@ -1209,7 +1209,7 @@ class stzRegexMaker from stzObject
 	
 	# Appends a word boundary assertion.
 	#
-	#   pcType     start or end for \b, none for \B
+	#   ptType     start or end for \b, none for \B
 	#   returns    nothing; read the result with Pattern
 	#   note       start and end write the same \b
 	#   see        AddLiteral
@@ -1235,8 +1235,8 @@ class stzRegexMaker from stzObject
 	
 	# Appends a group around a pattern: named, non-capturing or atomic.
 	#
-	#   pcName      a group name for (?P<name>...), nonCapturing for (?:...) or atomic for (?>...)
-	#   pcPattern   the pattern inside the group
+	#   pxName      a group name for (?P<name>...), nonCapturing for (?:...) or atomic for (?>...)
+	#   ptPattern   the pattern inside the group
 	#   returns     nothing; read the result with Pattern
 	#   note        unlike DefineGroup it does not remember the group, so ReuseGroupPattern cannot
 	#               find it
@@ -1264,8 +1264,8 @@ class stzRegexMaker from stzObject
 	
 	# Appends a pattern followed by a length behaviour: + for longest, +? for shortest, ++ for complete.
 	#
-	#   pcPattern    the pattern to repeat
-	#   pcBehavior   longest, shortest or complete
+	#   ptPattern    the pattern to repeat
+	#   ptBehavior   longest, shortest or complete
 	#   returns      nothing; read the result with Pattern
 	#   note         any other behaviour adds nothing
 	#   see          AddVariableLength
@@ -1299,8 +1299,8 @@ class stzRegexMaker from stzObject
 	
 	# Appends a pattern followed by a quantifier style: + greedy, +? lazy, ++ possessive.
 	#
-	#   pcPattern      the pattern to repeat
-	#   pcQuantifier   greedy, lazy or possessive
+	#   ptPattern      the pattern to repeat
+	#   ptQuantifier   greedy, lazy or possessive
 	#   returns        nothing; read the result with Pattern
 	#   note           any other style adds nothing
 	#   see            AddMatchLength
@@ -1325,7 +1325,7 @@ class stzRegexMaker from stzObject
 	
 	# Appends an inline comment group that the matcher ignores.
 	#
-	#   pcText     the comment text
+	#   ptText     the comment text
 	#   returns    nothing; read the result with Pattern
 	#   note       year gives (?#year)
 	#   see        AddLiteral
@@ -1343,7 +1343,7 @@ class stzRegexMaker from stzObject
 	
 	# Appends a case flag that applies from that point on.
 	#
-	#   pcMode     insensitive for (?i), sensitive for (?-i) or mixed for (?i:)
+	#   ptMode     insensitive for (?i), sensitive for (?-i) or mixed for (?i:)
 	#   returns    nothing; read the result with Pattern
 	#   note       it is added as a piece, so it only affects what follows it
 	#   see        SetCaseXT
@@ -1371,8 +1371,8 @@ class stzRegexMaker from stzObject
 	
 	# Appends several patterns combined as all-must-match look-aheads, as alternatives, or one after the other.
 	#
-	#   paPatterns   the patterns as a list of texts
-	#   pcMode       and for look-aheads that must all hold, or for alternatives, sequence for the
+	#   pxPatterns   the patterns as a list of texts
+	#   ptMode       and for look-aheads that must all hold, or for alternatives, sequence for the
 	#                patterns written one after the other
 	#   returns      nothing; read the result with Pattern
 	#   note         a and b give (?=a)(?=b) in and mode, (a|b) in or mode and ab in sequence mode;
@@ -1422,8 +1422,8 @@ class stzRegexMaker from stzObject
 
 	# Appends a named group, remembers its pattern for later reuse, and returns how many groups are defined.
 	#
-	#   pcName      the group name
-	#   pcPattern   the pattern inside the group
+	#   pxName      the group name
+	#   ptPattern   the pattern inside the group
 	#   returns     a number, the count of defined groups
 	#   note        tag with [a-z]+ gives (?P<tag>[a-z]+) and 1
 	#   warning     raises an error when the name is not a text
@@ -1446,7 +1446,7 @@ class stzRegexMaker from stzObject
 	end
 	# Appends the pattern of a defined group again, as a non-capturing group.
 	#
-	#   pcGroupName   the name of a group made with DefineGroup
+	#   ptGroupName   the name of a group made with DefineGroup
 	#   returns       nothing; read the result with Pattern
 	#   note          a group made with AddCapturingGroup is not known to it
 	#   warning       raises No group named ... has been defined for an unknown name
@@ -1468,7 +1468,7 @@ class stzRegexMaker from stzObject
 	end
 		# Appends the pattern of a defined group again, as a non-capturing group.
 		#
-		#   pcGroupName   the name of a group made with DefineGroup
+		#   ptGroupName   the name of a group made with DefineGroup
 		#   returns       nothing; read the result with Pattern
 		#   note          the same call as ReuseGroupPattern
 		#   see           ReuseGroupPattern
@@ -1477,7 +1477,7 @@ class stzRegexMaker from stzObject
 		end
 	# Appends a back reference that must match the same text as a defined group, as (?P=name).
 	#
-	#   pcGroupName   the name of a group made with DefineGroup
+	#   ptGroupName   the name of a group made with DefineGroup
 	#   returns       nothing; read the result with Pattern
 	#   note          after DefineGroup("w", "\w+") a blank class and this call, the pattern matches a
 	#                 word twice: the closing tag form is MatchOppositeTagAs
@@ -1503,7 +1503,7 @@ class stzRegexMaker from stzObject
 	end
 	# Appends the closing tag that matches a defined group, as </(?P=name)>.
 	#
-	#   pcTagGroupName   the name of a group made with DefineGroup
+	#   ptTagGroupName   the name of a group made with DefineGroup
 	#   returns          nothing; read the result with Pattern
 	#   note             tag gives </(?P=tag)>
 	#   warning          raises No tag group named ... has been defined for an unknown name
@@ -1528,7 +1528,7 @@ class stzRegexMaker from stzObject
 	end
 	# Appends a lookahead that requires the pattern of a defined group to come next.
 	#
-	#   pcGroupName   the name of a group made with DefineGroup
+	#   ptGroupName   the name of a group made with DefineGroup
 	#   returns       nothing; read the result with Pattern
 	#   note          tag with [a-z]+ gives (?=[a-z]+)
 	#   warning       raises No group named ... has been defined for an unknown name
@@ -1552,7 +1552,7 @@ class stzRegexMaker from stzObject
 	end
 	# Returns the position of a defined group by name, or 0.
 	#
-	#   pcName     the group name
+	#   ptName     the group name
 	#   returns    a number
 	#   note       only groups made with DefineGroup are known
 	#   see        DefineGroup
@@ -1573,7 +1573,7 @@ class stzRegexMaker from stzObject
 
 	# Turns a repeat argument into [ kind, first count, second count ]; private, used by the CanContain methods.
 	#
-	#   pRepeat    a number for exactly that many times, or a pair of a repeat name and a count or a
+	#   pxRepeat   a number for exactly that many times, or a pair of a repeat name and a count or a
 	#              pair of counts
 	#   returns    a list of three values
 	#   note       a number n gives RepeatedExactly, n; the names it accepts are RepeatedExactly,
@@ -1653,7 +1653,7 @@ class stzRegexMaker from stzObject
 	end
 	# Returns the digit a value stands for as a one-char text, or an empty text when it is not a single digit; private.
 	#
-	#   pValue     a one-char text such as 7, or a whole number from 0 to 9
+	#   pxValue    a one-char text such as 7, or a whole number from 0 to 9
 	#   returns    a text of one char, or an empty text
 	#   warning    private: calling it from outside raises R26
 	#   see        CanContainADigitBetween, CanContainADigitAmong
@@ -1681,7 +1681,7 @@ class stzRegexMaker from stzObject
 	end
 	# Returns the lower-case name of a named pair such as [ between, x ], or an empty text for any other value; private.
 	#
-	#   pPair      the value to read
+	#   pxPair     the value to read
 	#   returns    a text
 	#   warning    private: calling it from outside raises R26
 	#   see        CanContainAChar, CanContainADigit
@@ -1698,7 +1698,7 @@ class stzRegexMaker from stzObject
 	end
 	# TRUE if a value is a pair that links two chars: [ and, x ] or [ to, x ], whatever the case of the link word; private.
 	#
-	#   pPair      the value to test
+	#   pxPair     the value to test
 	#   returns    1 or 0
 	#   warning    private: calling it from outside raises R26
 	#   see        CanContainACharBetween, CanContainADigitBetween
@@ -1718,7 +1718,7 @@ class stzRegexMaker from stzObject
 	end
 	# TRUE if a sequence exists at the position; private.
 	#
-	#   n          the position to test
+	#   pxN        the position to test
 	#   returns    1 or 0
 	#   warning    private: calling it from outside raises R26
 	#   see        Sequence, RepeatSequence
@@ -1781,7 +1781,7 @@ class stzRecursiveRegexMaker from stzObject
 	end
 	# Adds a top level, a named piece of pattern with no parent, after the levels already added.
 	#
-	#   cName        the level's name
+	#   pxName       the level's name
 	#   _cPattern_   the pattern text of the level
 	#   returns      nothing
 	#   warning      a name that already exists is added again; the name is matched with case, and
@@ -1799,8 +1799,8 @@ class stzRecursiveRegexMaker from stzObject
 
 	# Adds a level inside an existing level, which becomes its parent.
 	#
-	#   cParentName   the name of an existing level
-	#   cChildName    the name of the new level
+	#   pxParentName  the name of an existing level
+	#   pxChildName   the name of the new level
 	#   _cPattern_    the pattern text of the new level
 	#   returns       nothing
 	#   warning       an unknown parent raises Parent level 'name' not found!
@@ -1820,8 +1820,8 @@ class stzRecursiveRegexMaker from stzObject
 	end
 	# Sets the repeat suffix of a level, such as + or *, replacing the one it had.
 	#
-	#   cLevelName   the name of an existing level
-	#   cQuant       the suffix text, such as + or {2,3}
+	#   pxLevelName  the name of an existing level
+	#   pxQuant      the suffix text, such as + or {2,3}
 	#   returns      nothing
 	#   warning      an unknown level raises Level 'name' not found!
 	#   see          AddLevel, Info
@@ -1879,7 +1879,7 @@ class stzRecursiveRegexMaker from stzObject
 	end
 	# Returns the regular expression of one level, with its children nested inside it; empty for an unknown level.
 	#
-	#   cLevelName   the name of a level, matched with case
+	#   pxLevelName  the name of a level, matched with case
 	#   returns      a text
 	#   note         it is the part of the Pattern text that the level writes, so a child level gives
 	#                its own group and a level named close gives its bare pattern
@@ -1915,7 +1915,7 @@ class stzRecursiveRegexMaker from stzObject
 	end
 	# TRUE if a level of that name exists.
 	#
-	#   cName      the level's name, matched with case
+	#   pxName     the level's name, matched with case
 	#   returns    1 or 0
 	#   see        LevelNames
 	def HasLevel(pxName)
@@ -1923,7 +1923,7 @@ class stzRecursiveRegexMaker from stzObject
 	end
 	# Returns the name of the level a level sits inside; an empty text for a top level or an unknown level.
 	#
-	#   cName      the level's name
+	#   pxName     the level's name
 	#   returns    a text
 	#   see        LevelChildren, AddChildLevel
 	def LevelParent(pxName)
@@ -1939,7 +1939,7 @@ class stzRecursiveRegexMaker from stzObject
 	end
 	# Returns the names of the levels added inside a level, in order; an empty list for an unknown or childless level.
 	#
-	#   cName      the level's name
+	#   pxName     the level's name
 	#   returns    a list of text
 	#   see        LevelParent, AddChildLevel
 	def LevelChildren(pxName)
@@ -2001,7 +2001,7 @@ class stzRecursiveRegexMaker from stzObject
 
 	# Returns the position of the first level with that name, or 0 when there is none.
 	#
-	#   cName      the level's name, matched with case
+	#   pxName     the level's name, matched with case
 	#   returns    a number
 	#   note       private
 	#   see        HasLevel, AddChildLevel
@@ -2133,7 +2133,7 @@ class stzConditionalRegexMaker from stzObject
 
 	# Sets the condition to a look-ahead: the then part applies when pcPattern matches at the current position.
 	#
-	#   pcPattern   the pattern the text must match at this point, such as \d
+	#   pxPattern   the pattern the text must match at this point, such as \d
 	#   returns     the maker itself, so calls chain
 	#   note        a second If call replaces the condition
 	#   warning     a value that is not a text raises Incorrect param type! pcPattern must be a
@@ -2153,7 +2153,7 @@ class stzConditionalRegexMaker from stzObject
 	end
 	# Sets the condition to a negative look-ahead: the then part applies when pcPattern does not match at the current position.
 	#
-	#   pcPattern   the pattern the text must not match at this point
+	#   pxPattern   the pattern the text must not match at this point
 	#   returns     the maker itself, so calls chain
 	#   note        a second If call replaces the condition
 	#   warning     a value that is not a text raises Incorrect param type! pcPattern must be a
@@ -2173,7 +2173,7 @@ class stzConditionalRegexMaker from stzObject
 	end
 	# Sets a condition on a capture group, but builds the text (?1 or (?<name> instead of a conditional, so the pattern is not a conditional.
 	#
-	#   pcGroupName   the group's number or name, as text
+	#   pxGroupName   the group's number or name, as text
 	#   returns       the maker itself, so calls chain
 	#   note          b) for the group 1, where a conditional is written (?(1)a
 	#   warning       with ThenMatch and ElseMatch it gave (?1a
@@ -2196,7 +2196,7 @@ class stzConditionalRegexMaker from stzObject
 
 	# Sets the pattern that applies when the condition holds.
 	#
-	#   pcPattern   the pattern for the then part
+	#   pxPattern   the pattern for the then part
 	#   returns     the maker itself, so calls chain
 	#   note        without an If call, Pattern stays empty
 	#   warning     a value that is not a text raises Incorrect param type! pcPattern must be a
@@ -2220,7 +2220,7 @@ class stzConditionalRegexMaker from stzObject
 
 	# Sets the pattern that applies when the condition does not hold.
 	#
-	#   pcPattern   the pattern for the else part
+	#   pxPattern   the pattern for the else part
 	#   returns     the maker itself, so calls chain
 	#   warning     a value that is not a text raises Incorrect param type! pcPattern must be a
 	#               string
@@ -2243,7 +2243,7 @@ class stzConditionalRegexMaker from stzObject
 
 	# Sets the condition to the text starting here, taking pcText as literal text whose special characters are escaped.
 	#
-	#   pcText     the literal text the subject must start with
+	#   pxText     the literal text the subject must start with
 	#   returns    the maker itself, so calls chain
 	#   note       IfStartsWith("+") builds the condition (?=^\+)
 	#   warning    a value that is not a text raises Incorrect param type! pcText must be a string
@@ -2262,7 +2262,7 @@ class stzConditionalRegexMaker from stzObject
 	end
 	# Sets the condition to the text ending here, taking pcText as literal text whose special characters are escaped.
 	#
-	#   pcText     the literal text the subject must end with
+	#   pxText     the literal text the subject must end with
 	#   returns    the maker itself, so calls chain
 	#   note       IfEndsWith(".edu") builds the condition (?=\.edu$)
 	#   warning    a value that is not a text raises Incorrect param type! pcText must be a string
@@ -2281,7 +2281,7 @@ class stzConditionalRegexMaker from stzObject
 	end
 	# Sets the condition to the text appearing somewhere ahead, taking pcText as literal text whose special characters are escaped.
 	#
-	#   pcText     the literal text the subject must contain
+	#   pxText     the literal text the subject must contain
 	#   returns    the maker itself, so calls chain
 	#   note       IfContains("a.b") builds the condition (?=.*a\.b.*)
 	#   warning    a value that is not a text raises Incorrect param type! pcText must be a string
@@ -2300,7 +2300,7 @@ class stzConditionalRegexMaker from stzObject
 	end
 	# Sets the condition to a look-behind: the then part applies when pcPattern ends just before the current position.
 	#
-	#   pcPattern   the pattern that must come before this point
+	#   pxPattern   the pattern that must come before this point
 	#   returns     the maker itself, so calls chain
 	#   note        the condition built is a look-ahead around a look-behind
 	#   warning     the pair form [ :pattern, "x" ] raises error R24 Using uninitialized variable,
@@ -2320,7 +2320,7 @@ class stzConditionalRegexMaker from stzObject
 	end
 	# Sets the condition to a look-ahead built from pcPattern, which is the same condition IfMatch builds with a nested look-ahead.
 	#
-	#   pcPattern   the pattern that must come after this point
+	#   pxPattern   the pattern that must come after this point
 	#   returns     the maker itself, so calls chain
 	#   note        IfFollowedBy("x") builds (?(?=(?=x))
 	#   warning     a value that is not a text raises Incorrect param type! pcPattern must be a
@@ -2428,7 +2428,7 @@ class stzRegexLookaroundMaker from stzObject
 
 	# Sets a positive look-ahead: the match must be followed by pcPattern, which is not part of it.
 	#
-	#   pcPattern   the pattern that must come next
+	#   pxPattern   the pattern that must come next
 	#   returns     the maker itself, so calls chain
 	#   note        a second look-around call replaces the first; LookingAhead is the same call
 	#   warning     a value that is not a text raises Incorrect param type! pcPattern must be a
@@ -2458,7 +2458,7 @@ class stzRegexLookaroundMaker from stzObject
 		end
 	# Sets a positive look-behind: the match must be preceded by pcPattern, which is not part of it.
 	#
-	#   pcPattern   the pattern that must come before
+	#   pxPattern   the pattern that must come before
 	#   returns     the maker itself, so calls chain
 	#   note        a second look-around call replaces the first; LookingBehind is the same call
 	#   warning     a value that is not a text raises Incorrect param type! pcPattern must be a
@@ -2492,7 +2492,7 @@ class stzRegexLookaroundMaker from stzObject
 
 	# Sets a negative look-ahead: the match must not be followed by pcPattern.
 	#
-	#   pcPattern   the pattern that must not come next
+	#   pxPattern   the pattern that must not come next
 	#   returns     the maker itself, so calls chain
 	#   note        NotLookingAhead is the same call
 	#   warning     a value that is not a text raises Incorrect param type! pcPattern must be a
@@ -2522,7 +2522,7 @@ class stzRegexLookaroundMaker from stzObject
 		end
 	# Sets a negative look-behind: the match must not be preceded by pcPattern.
 	#
-	#   pcPattern   the pattern that must not come before
+	#   pxPattern   the pattern that must not come before
 	#   returns     the maker itself, so calls chain
 	#   note        NotLookingBehind is the same call
 	#   warning     a value that is not a text raises Incorrect param type! pcPattern must be a
@@ -2556,7 +2556,7 @@ class stzRegexLookaroundMaker from stzObject
 
 	# Sets the main pattern that the look-around is attached to.
 	#
-	#   pcPattern   the pattern to match
+	#   pxPattern   the pattern to match
 	#   returns     the maker itself, so calls chain
 	#   note        the main pattern is written after the look-around, so a look-behind belongs
 	#               before it
@@ -2581,7 +2581,7 @@ class stzRegexLookaroundMaker from stzObject
 
 	# Sets a positive look-ahead on a whole word, written with word boundaries.
 	#
-	#   pcWord     the word that must come next
+	#   pxWord     the word that must come next
 	#   returns    the maker itself, so calls chain
 	#   note       the look-ahead is (?=\bword\b); LookingForWord is the same call
 	#   warning    a value that is not a text raises Incorrect param type! pcWord must be a string;
@@ -2608,7 +2608,7 @@ class stzRegexLookaroundMaker from stzObject
 		end
 	# Sets a positive look-behind on a whole word, written with word boundaries.
 	#
-	#   pcWord     the word that must come before
+	#   pxWord     the word that must come before
 	#   returns    the maker itself, so calls chain
 	#   note       the look-behind is (?<=\bword\b); LookingBehindWord is the same call
 	#   warning    a value that is not a text raises Incorrect param type! pcWord must be a string
@@ -2632,7 +2632,7 @@ class stzRegexLookaroundMaker from stzObject
 		end
 	# Sets a negative look-ahead on a whole word, written with word boundaries.
 	#
-	#   pcWord     the word that must not come next
+	#   pxWord     the word that must not come next
 	#   returns    the maker itself, so calls chain
 	#   note       the look-ahead is (?!\bword\b); NotFollowedByWord is the same call
 	#   warning    a value that is not a text raises Incorrect param type! pcWord must be a string;
@@ -2660,7 +2660,7 @@ class stzRegexLookaroundMaker from stzObject
 		end
 	# Sets a negative look-behind on a whole word, written with word boundaries.
 	#
-	#   pcWord     the word that must not come before
+	#   pxWord     the word that must not come before
 	#   returns    the maker itself, so calls chain
 	#   note       the look-behind is (?<!\bword\b); NotPrecededByWord is the same call
 	#   warning    a value that is not a text raises Incorrect param type! pcWord must be a string

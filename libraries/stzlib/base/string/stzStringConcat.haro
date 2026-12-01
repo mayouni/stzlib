@@ -39,7 +39,7 @@ class stzStringConcat from stzObject
 
 	# Builds a concatenation helper over a text or over a stzString object.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, to extend, repeat or join
+	#   pxStrOrStzStrObj  a text, or a stzString object, to extend, repeat or join
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringConcat! Parameter
 	#                     must be a string or stzString object."
@@ -84,7 +84,7 @@ class stzStringConcat from stzObject
 
 	# Adds a text at the end of the text held, in place.
 	#
-	#   pcStr      the text to add at the end
+	#   ptStr      the text to add at the end
 	#   returns    nothing; use ConcatQ to chain
 	#   note       Append is the same method
 	#   see        Concatenated, Append, Prepend
@@ -97,7 +97,7 @@ class stzStringConcat from stzObject
 		end
 	# Returns the text with another text added at its end, leaving the helper unchanged.
 	#
-	#   pcStr      the text to add at the end
+	#   ptStr      the text to add at the end
 	#   returns    a text
 	#   note       a number is turned into its text: "x" with 5 gives "x5"
 	#   see        Concat, Prepended
@@ -122,7 +122,7 @@ class stzStringConcat from stzObject
 		end
 	# Returns the text with several texts added at its end, in order, leaving the helper unchanged.
 	#
-	#   pacStrings   the list of texts to add
+	#   pvtStrings   the list of texts to add
 	#   returns      a text
 	#   note         "abc" with 1 2 3 gives "abc123"
 	#   see          Concatenated
@@ -137,7 +137,7 @@ class stzStringConcat from stzObject
 
 	# Adds a text at the start of the text held, in place.
 	#
-	#   pcStr      the text to put in front
+	#   ptStr      the text to put in front
 	#   returns    nothing; use PrependQ to chain
 	#   see        Prepended, Concat
 	def Prepend(ptStr)
@@ -149,7 +149,7 @@ class stzStringConcat from stzObject
 		end
 	# Returns the text with another text put in front of it, leaving the helper unchanged.
 	#
-	#   pcStr      the text to put in front
+	#   ptStr      the text to put in front
 	#   returns    a text
 	#   note       ">>" before "abc" gives ">>abc"
 	#   see        Prepend
@@ -158,7 +158,7 @@ class stzStringConcat from stzObject
 	end
 	# Adds a text at the end of the text held, in place, exactly as Concat does.
 	#
-	#   pcStr      the text to add at the end
+	#   ptStr      the text to add at the end
 	#   returns    nothing; use AppendQ to chain
 	#   see        Concat, Appended
 	def Append(ptStr)
@@ -177,7 +177,7 @@ class stzStringConcat from stzObject
 
 	# Replaces the text by itself written n times in a row, in place.
 	#
-	#   n          how many times the text appears in the result
+	#   pxN        how many times the text appears in the result
 	#   returns    nothing; use RepeatNTimesQ to chain
 	#   note       0 or a negative n leaves an empty text without an error; Repeat is the same
 	#              method
@@ -196,7 +196,7 @@ class stzStringConcat from stzObject
 		end
 		# Replaces the text by itself written n times in a row, in place, exactly as RepeatNTimes does.
 		#
-		#   n          how many times the text appears in the result
+		#   pxN        how many times the text appears in the result
 		#   returns    nothing
 		#   see        RepeatNTimes
 		def Repeat(pxN)
@@ -204,7 +204,7 @@ class stzStringConcat from stzObject
 		end
 	# Returns the text written n times in a row, leaving the helper unchanged.
 	#
-	#   n          how many times the text appears in the result
+	#   pxN        how many times the text appears in the result
 	#   returns    a text; empty for 0
 	#   note       "abc" 3 times gives "abcabcabc"; Repeated is the same method
 	#   see        RepeatNTimes
@@ -222,7 +222,7 @@ class stzStringConcat from stzObject
 
 	# Puts a separator between every two characters of the text, in place.
 	#
-	#   pcSep      the separator text
+	#   ptSep      the separator text
 	#   returns    nothing; use JoinWithQ to chain
 	#   note       it joins the characters of THIS text, not a list: "abc" with "-" becomes "a-b-c"
 	#   see        JoinedWith
@@ -244,7 +244,7 @@ class stzStringConcat from stzObject
 		end
 	# Returns the text with a separator between every two characters, leaving the helper unchanged.
 	#
-	#   pcSep      the separator text
+	#   ptSep      the separator text
 	#   returns    a text
 	#   note       "שלום" with "·" gives "ש·ל·ו·ם"; an empty separator changes nothing
 	#   see        JoinWith

@@ -43,7 +43,7 @@ class stzDatabase from stzObject
 
 	# Opens a SQLite database, a file path or :memory: for a store that lives only in this process, and raises if it can not be opened.
 	#
-	#   pcPath     the database file, or :memory:
+	#   pxPath     the database file, or :memory:
 	#   returns    nothing; the object is built
 	#   see        Path, IsOpen, Close
 	def init(pxPath)
@@ -78,7 +78,7 @@ class stzDatabase from stzObject
 	end
 	# Runs one DDL or DML statement and returns how many rows it changed; raises on a SQL error.
 	#
-	#   pcSql      the statement text, with its values written in
+	#   pxSql      the statement text, with its values written in
 	#   returns    a number, 0 for a CREATE
 	#   note       values spliced into the text are the caller's to escape; use ExecWith to bind
 	#              them
@@ -96,7 +96,7 @@ class stzDatabase from stzObject
 	end
 	# Returns the rows of a query, each as a list of cells that are all text, NULL being an empty text.
 	#
-	#   pcSql      the SELECT text
+	#   pxSql      the SELECT text
 	#   returns    a list of rows; [ ] when the query matches nothing
 	#   note       a REAL cell reads 9.5 or 10.0, as SQLite writes it
 	#   warning    raises on a malformed query and on one that fails partway; a tab or a line break
@@ -108,7 +108,7 @@ class stzDatabase from stzObject
 	end
 	# Returns the first cell of the first row of a query, an empty text when there is none.
 	#
-	#   pcSql      the SELECT text
+	#   pxSql      the SELECT text
 	#   returns    a text
 	#   see        ValueWith, Rows
 	#@ aka  a single scalar (first cell of the first row), "" when empty
@@ -118,8 +118,8 @@ class stzDatabase from stzObject
 	#-- BOUND STATEMENTS ----------------------------------------------#
 	# Runs one statement whose ? marks are bound to the given values and returns how many rows it changed.
 	#
-	#   pcSql      the statement with ? marks
-	#   paParams   the values in order: a text binds as TEXT, a whole number as INTEGER, any other
+	#   pxSql      the statement with ? marks
+	#   pxParams   the values in order: a text binds as TEXT, a whole number as INTEGER, any other
 	#              number as REAL
 	#   returns    a number
 	#   note       no value can change what the statement says, and none needs escaping
@@ -137,8 +137,8 @@ class stzDatabase from stzObject
 	end
 	# Returns the rows of a query whose ? marks are bound to the given values, every cell as text.
 	#
-	#   pcSql      the SELECT text with ? marks
-	#   paParams   the values in order, as for ExecWith
+	#   pxSql      the SELECT text with ? marks
+	#   pxParams   the values in order, as for ExecWith
 	#   returns    a list of rows of text cells
 	#   note       a value such as x' OR '1'='1 matches nothing, being data
 	#   warning    raises on a count mismatch with the same -1 message as ExecWith
@@ -154,8 +154,8 @@ class stzDatabase from stzObject
 	end
 	# Returns the rows of a bound query with INTEGER and REAL cells as Ring numbers and TEXT and NULL cells as text.
 	#
-	#   pcSql      the SELECT text with ? marks
-	#   paParams   the values in order
+	#   pxSql      the SELECT text with ? marks
+	#   pxParams   the values in order
 	#   returns    a list of rows
 	#   note       a NULL still comes back as an empty text, not as a number
 	#   see        RowsWith, Rows
@@ -170,8 +170,8 @@ class stzDatabase from stzObject
 	end
 	# Returns the first cell of the first row of a bound query, an empty text when there is none.
 	#
-	#   pcSql      the SELECT text with ? marks
-	#   paParams   the values in order
+	#   pxSql      the SELECT text with ? marks
+	#   pxParams   the values in order
 	#   returns    a text
 	#   see        Value, RowsWith
 	def ValueWith(pxSql, pxParams)

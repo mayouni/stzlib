@@ -44,7 +44,7 @@ class stzStringInserter from stzObject
 
 	# Builds an inserter over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to edit, or a stzString whose content is edited
+	#   pxStrOrStzStrObj  the text to edit, or a stzString whose content is edited
 	#   returns           nothing; the object is built
 	#   note              the edit goes to the held text; read it with Content; stzString builds one
 	#                     over itself for its insertions
@@ -86,7 +86,7 @@ class stzStringInserter from stzObject
 	# Inserts a fragment in front of the character at a position, in place.
 	#
 	#   _n_        the 1-based position of the character the fragment goes in front of
-	#   pcSubStr   the fragment to insert
+	#   ptSubStr   the fragment to insert
 	#   returns    nothing; the text changes. InsertBeforeQ returns the inserter for chaining
 	#   note       banana with 4 and - gives ban-ana; positions count characters, so Hebrew, Arabic
 	#              and emoji text is cut where you expect
@@ -116,7 +116,7 @@ class stzStringInserter from stzObject
 		# Inserts a fragment in front of the character at a position, in place.
 		#
 		#   _n_        the 1-based position of the character the fragment goes in front of
-		#   pcSubStr   the fragment to insert
+		#   ptSubStr   the fragment to insert
 		#   returns    nothing; the text changes
 		#   note       the same call as InsertBefore
 		#   warning    a position below 1 or past the end plus one changes nothing and raises no
@@ -128,7 +128,7 @@ class stzStringInserter from stzObject
 	# Inserts a fragment right after the character at a position, in place.
 	#
 	#   _n_        the 1-based position of the character the fragment goes after
-	#   pcSubStr   the fragment to insert
+	#   ptSubStr   the fragment to insert
 	#   returns    nothing; the text changes. InsertAfterQ returns the inserter for chaining
 	#   note       banana with 3 and - gives ban-ana; with 0 it gives -banana
 	#   warning    a position below 0 or past the last character changes nothing and raises no error
@@ -143,7 +143,7 @@ class stzStringInserter from stzObject
 		# Inserts a fragment right after the character at a position, in place.
 		#
 		#   _n_        the 1-based position of the character the fragment goes after
-		#   pcSubStr   the fragment to insert
+		#   ptSubStr   the fragment to insert
 		#   returns    nothing; the text changes
 		#   note       the same call as InsertAfter
 		#   warning    a position below 0 or past the last character changes nothing and raises no
@@ -169,8 +169,8 @@ class stzStringInserter from stzObject
 		end
 	# Inserts a new fragment in front of every occurrence of a fragment, in place.
 	#
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert in front of each occurrence
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert in front of each occurrence
 	#   returns       nothing; the text changes. InsertBeforeSubStringCSQ returns the inserter for
 	#                 chaining
 	#   note          banana with an and _ gives b_an_ana; the search is case-sensitive, and
@@ -193,8 +193,8 @@ class stzStringInserter from stzObject
 		end
 	# Inserts a new fragment right after every occurrence of a fragment, in place.
 	#
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert after each occurrence
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert after each occurrence
 	#   returns       nothing; the text changes. InsertAfterSubStringCSQ returns the inserter for
 	#                 chaining
 	#   note          banana with an and _ gives ban_an_a; ana in banana gives bana_na, one
@@ -225,8 +225,8 @@ class stzStringInserter from stzObject
 	# Inserts a new fragment right after the nth occurrence of a fragment, in place.
 	#
 	#   _n_           the rank of the occurrence, 1 for the first
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertAfterNthQ returns the inserter for chaining
 	#   note          banana with rank 2 of a and - gives bana-na; InsertAfterNthCS(n, sub, new, 0)
 	#                 ignores case
@@ -246,8 +246,8 @@ class stzStringInserter from stzObject
 	# Returns the text with a new fragment inserted right after the nth occurrence of a fragment, leaving the inserter unchanged.
 	#
 	#   _n_           the rank of the occurrence, 1 for the first
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          banana with rank 2 of a and - gives bana-na
 	#   warning       an occurrence that does not exist puts the new fragment in a wrong place, as
@@ -273,8 +273,8 @@ class stzStringInserter from stzObject
 		end
 	# Inserts a new fragment right after the first occurrence of a fragment, in place.
 	#
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertAfterFirstQ returns the inserter for chaining
 	#   note          banana with an and - gives ban-ana; InsertAfterFirstCS(sub, new, 0) ignores
 	#                 case
@@ -295,8 +295,8 @@ class stzStringInserter from stzObject
 	end
 	# Returns the text with a new fragment inserted right after the first occurrence of a fragment, leaving the inserter unchanged.
 	#
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          banana with an and - gives ban-ana
 	#   warning       an absent fragment puts the new one in a wrong place, as InsertAfterFirst does
@@ -317,8 +317,8 @@ class stzStringInserter from stzObject
 		end
 	# Inserts a new fragment right after the last occurrence of a fragment, in place.
 	#
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertAfterLastQ returns the inserter for chaining
 	#   note          banana with an and - gives banan-a; InsertAfterLastCS(sub, new, 0) ignores
 	#                 case
@@ -339,8 +339,8 @@ class stzStringInserter from stzObject
 	end
 	# Returns the text with a new fragment inserted right after the last occurrence of a fragment, leaving the inserter unchanged.
 	#
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          banana with an and - gives banan-a
 	#   warning       an absent fragment puts the new one in a wrong place, as InsertAfterLast does
@@ -369,8 +369,8 @@ class stzStringInserter from stzObject
 	# Inserts a new fragment in front of the nth occurrence of a fragment, in place.
 	#
 	#   _n_           the rank of the occurrence, 1 for the first
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertBeforeNthQ returns the inserter for chaining
 	#   note          banana with rank 2 of an and - gives ban-ana; an occurrence that does not
 	#                 exist changes nothing; InsertBeforeNthCS(n, sub, new, 0) ignores case
@@ -385,8 +385,8 @@ class stzStringInserter from stzObject
 	# Returns the text with a new fragment inserted in front of the nth occurrence of a fragment, leaving the inserter unchanged.
 	#
 	#   _n_           the rank of the occurrence, 1 for the first
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          an occurrence that does not exist returns the text as it is
 	#   see           InsertBeforeNth, InsertedAfterNth
@@ -410,8 +410,8 @@ class stzStringInserter from stzObject
 		end
 	# Inserts a new fragment in front of the first occurrence of a fragment, in place.
 	#
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertBeforeFirstQ returns the inserter for
 	#                 chaining
 	#   note          banana with an and - gives b-anana; an absent fragment changes nothing;
@@ -431,8 +431,8 @@ class stzStringInserter from stzObject
 	end
 	# Returns the text with a new fragment inserted in front of the first occurrence of a fragment, leaving the inserter unchanged.
 	#
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          an absent fragment returns the text as it is
 	#   see           InsertBeforeFirst, InsertedBeforeLast
@@ -452,8 +452,8 @@ class stzStringInserter from stzObject
 		end
 	# Inserts a new fragment in front of the last occurrence of a fragment, in place.
 	#
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertBeforeLastQ returns the inserter for chaining
 	#   note          banana with an and - gives ban-ana; an absent fragment changes nothing;
 	#                 InsertBeforeLastCS(sub, new, 0) ignores case
@@ -472,8 +472,8 @@ class stzStringInserter from stzObject
 	end
 	# Returns the text with a new fragment inserted in front of the last occurrence of a fragment, leaving the inserter unchanged.
 	#
-	#   pcSubStr      the fragment to look for
-	#   pcNewSubStr   the fragment to insert
+	#   ptSubStr      the fragment to look for
+	#   ptNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          an absent fragment returns the text as it is
 	#   see           InsertBeforeLast, InsertedBeforeFirst
@@ -486,7 +486,7 @@ class stzStringInserter from stzObject
 
 	# Inserts a fragment right after the smaller of two positions, in place.
 	#
-	#   pcSubStr   the fragment to insert
+	#   pxSubStr   the fragment to insert
 	#   _n1_       the first position
 	#   _n2_       the second position, which only orders the pair
 	#   returns    nothing; the text changes
@@ -517,7 +517,7 @@ class stzStringInserter from stzObject
 	end
 		# Inserts a fragment right after the smaller of two positions, in place.
 		#
-		#   pcSubStr   the fragment to insert
+		#   pxSubStr   the fragment to insert
 		#   _n1_       the first position
 		#   _n2_       the second position, which only orders the pair
 		#   returns    nothing; the text changes
@@ -530,7 +530,7 @@ class stzStringInserter from stzObject
 		end
 		# Inserts a fragment right after the smaller of two positions, in place.
 		#
-		#   pcSubStr   the fragment to insert
+		#   pxSubStr   the fragment to insert
 		#   _n1_       the first position
 		#   _n2_       the second position, which only orders the pair
 		#   returns    nothing; the text changes
@@ -564,9 +564,9 @@ class stzStringInserter from stzObject
 		end
 	# Replaces what lies between each opening and closing bound with a new fragment, in place.
 	#
-	#   pcSubStr    the fragment that takes the place of the text between the bounds
-	#   pcSubStr1   the opening bound
-	#   pcSubStr2   the closing bound
+	#   pxSubStr    the fragment that takes the place of the text between the bounds
+	#   pxSubStr1   the opening bound
+	#   pxSubStr2   the closing bound
 	#   returns     nothing; the text changes
 	#   note        InsertSubStringBetweenSubStringsCS(new, open, close, 0) ignores case
 	#   warning     it replaces and does not insert: the text that was between the bounds is lost
@@ -578,9 +578,9 @@ class stzStringInserter from stzObject
 	end
 		# Replaces what lies between each opening and closing bound with a new fragment, in place.
 		#
-		#   pcSubStr    the fragment that takes the place of the text between the bounds
-		#   pcSubStr1   the opening bound
-		#   pcSubStr2   the closing bound
+		#   pxSubStr    the fragment that takes the place of the text between the bounds
+		#   pxSubStr1   the opening bound
+		#   pxSubStr2   the closing bound
 		#   returns     nothing; the text changes
 		#   note        the same call as InsertSubStringBetweenSubStrings
 		#   warning     it replaces and does not insert: [a] [b] with - between [ and ] gives [-]
@@ -595,8 +595,8 @@ class stzStringInserter from stzObject
 
 	# Inserts a fragment right after each of several positions of the original text, in place.
 	#
-	#   pcSubStr   the fragment to insert; an empty text changes nothing
-	#   panPos     the list of positions to insert after, whole numbers counted in characters; the empty list changes nothing
+	#   pxSubStr   the fragment to insert; an empty text changes nothing
+	#   pxPos      the list of positions to insert after, whole numbers counted in characters; the empty list changes nothing
 	#   returns    nothing; the text changes. InsertAfterManyPositionsQ returns the inserter for chaining
 	#   note       every position refers to the text as it was before the call: banana with 1, 3, 5
 	#              and - gives b-an-an-a; position 0 puts the fragment at the very start and the
@@ -625,8 +625,8 @@ class stzStringInserter from stzObject
 		end
 	# Inserts a fragment right in front of each of several positions of the original text, in place.
 	#
-	#   pcSubStr   the fragment to insert; an empty text changes nothing
-	#   panPos     the list of positions to insert in front of, whole numbers counted in characters; the empty list changes nothing
+	#   pxSubStr   the fragment to insert; an empty text changes nothing
+	#   pxPos      the list of positions to insert in front of, whole numbers counted in characters; the empty list changes nothing
 	#   returns    nothing; the text changes. InsertBeforeManyPositionsQ returns the inserter for chaining
 	#   note       every position refers to the text as it was before the call: banana with 1, 3, 5
 	#              and - gives -ba-na-na; the length plus one puts the fragment at the very end; a
@@ -654,8 +654,8 @@ class stzStringInserter from stzObject
 		end
 	# Checks the arguments of the two many-positions verbs and returns the distinct positions, the last first.
 	#
-	#   pcSubStr   the fragment to insert
-	#   panPos     the list of positions, whole numbers
+	#   pxSubStr   the fragment to insert
+	#   pxPos      the list of positions, whole numbers
 	#   returns    a list of numbers in descending order, without duplicates; empty for the empty list
 	#   see        InsertAfterManyPositions, InsertBeforeManyPositions
 	def _PositionsFromLastToFirst(pxSubStr, pxPos)

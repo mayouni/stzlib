@@ -37,7 +37,7 @@ class stzStringIO from stzObject
 
 	# Builds an input-output helper over a text or over a stzString object, to save it, load it or convert it to another format.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, to write out or to fill from a file
+	#   pxStrOrStzStrObj  a text, or a stzString object, to write out or to fill from a file
 	#   returns           nothing; the object is built
 	#   warning           any other kind of value raises "Can't create stzStringIO! Parameter must
 	#                     be a string or stzString object."; Given a stzString object, FromFile and
@@ -81,7 +81,7 @@ class stzStringIO from stzObject
 
 	# Replaces the text held by the whole content of a file.
 	#
-	#   pcFilePath   the path of the file to read
+	#   ptFilePath   the path of the file to read
 	#   returns      nothing; use FromFileQ to chain
 	#   note         LoadFrom is the same method; the file is read as UTF-8 bytes, so Hebrew and
 	#                emoji come back intact
@@ -101,7 +101,7 @@ class stzStringIO from stzObject
 		end
 		# Replaces the text held by the whole content of a file, exactly as FromFile does.
 		#
-		#   pcFilePath   the path of the file to read
+		#   ptFilePath   the path of the file to read
 		#   returns      nothing
 		#   see          FromFile
 		def LoadFrom(ptFilePath)
@@ -109,7 +109,7 @@ class stzStringIO from stzObject
 		end
 	# Writes the text held to a file, replacing what the file held.
 	#
-	#   pcFilePath   the path of the file to write
+	#   ptFilePath   the path of the file to write
 	#   returns      nothing
 	#   note         SaveTo and ExportTo are the same method; a path in a folder that does not exist
 	#                is not created and is not run here
@@ -119,7 +119,7 @@ class stzStringIO from stzObject
 	end
 		# Writes the text held to a file, replacing what the file held, exactly as ToFile does.
 		#
-		#   pcFilePath   the path of the file to write
+		#   ptFilePath   the path of the file to write
 		#   returns      nothing
 		#   see          ToFile
 		def SaveTo(ptFilePath)
@@ -127,7 +127,7 @@ class stzStringIO from stzObject
 		end
 		# Writes the text held to a file, replacing what the file held, exactly as ToFile does.
 		#
-		#   pcFilePath   the path of the file to write
+		#   ptFilePath   the path of the file to write
 		#   returns      nothing
 		#   see          ToFile
 		def ExportTo(ptFilePath)
@@ -135,7 +135,7 @@ class stzStringIO from stzObject
 		end
 	# Adds the text held at the end of a file, creating the file when it does not exist.
 	#
-	#   pcFilePath   the path of the file to extend
+	#   ptFilePath   the path of the file to extend
 	#   returns      nothing
 	#   note         the file is read whole and rewritten, so it is not for large files
 	#   see          PrependToFile, ToFile
@@ -148,7 +148,7 @@ class stzStringIO from stzObject
 	end
 	# Adds the text held at the start of a file, creating the file when it does not exist.
 	#
-	#   pcFilePath   the path of the file to extend
+	#   ptFilePath   the path of the file to extend
 	#   returns      nothing
 	#   note         the file is read whole and rewritten
 	#   see          AppendToFile
@@ -161,7 +161,7 @@ class stzStringIO from stzObject
 	end
 	# TRUE if a file exists at the given path.
 	#
-	#   pcFilePath   the path to test
+	#   ptFilePath   the path to test
 	#   returns      TRUE or FALSE
 	#   note         it tests a path, not the text held
 	#   see          FromFile

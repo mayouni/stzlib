@@ -190,7 +190,7 @@ class stzGpu from stzObject
 	end
 	# Uploads a list of numbers to the device as one resident buffer and returns the buffer.
 	#
-	#   paNumbers   a non-empty list of numbers, stored as f32
+	#   pxNumbers   a non-empty list of numbers, stored as f32
 	#   returns     a stzGpuBuffer
 	#   note        not run: it uses the GPU, which sleeps on this machine and was left alone; read
 	#               from the code
@@ -220,7 +220,7 @@ class stzGpu from stzObject
 	# Runs an elementwise kernel over bound vectors and returns the result as a list of numbers, freeing every temporary.
 	#
 	#   poKernel     the stzKernelMaker that describes the computation
-	#   paBindings   a list such as [ :A = aNumbers, :alpha = 2.5 ] that binds each declared vector
+	#   pxBindings   a list such as [ :A = aNumbers, :alpha = 2.5 ] that binds each declared vector
 	#                to a list and each scalar to a number
 	#   returns      a list of numbers
 	#   note         not run: it uses the GPU, which sleeps on this machine and was left alone; read
@@ -245,8 +245,8 @@ class stzGpu from stzObject
 	# Runs a kernel and returns its result as a list, with options: :n, the number of elements to produce when it is not the first input's length.
 	#
 	#   poKernel     the stzKernelMaker
-	#   paBindings   the inputs and scalars by name; the inputs may differ in length (KP0)
-	#   paOptions    :n the output count
+	#   pxBindings   the inputs and scalars by name; the inputs may differ in length (KP0)
+	#   pxOptions    :n the output count
 	#   returns      a list of n numbers
 	#   see          Run, RunQWith
 	def RunWith(poKernel, pxBindings, pxOptions)
@@ -258,8 +258,8 @@ class stzGpu from stzObject
 	# Runs a kernel and returns the result still on the device, with options: :n, the output count.
 	#
 	#   poKernel     the stzKernelMaker
-	#   paBindings   the inputs and scalars by name
-	#   paOptions    :n the output count
+	#   pxBindings   the inputs and scalars by name
+	#   pxOptions    :n the output count
 	#   returns      a stzGpuBuffer
 	#   see          RunQ, RunWith
 	def RunQWith(poKernel, pxBindings, pxOptions)
@@ -350,7 +350,7 @@ class stzGpu from stzObject
 	# Runs a multi-input kernel over buffers that are already resident, with no transfer, and returns the result as a new resident buffer.
 	#
 	#   poKernel     the stzKernelMaker that describes the computation
-	#   paBindings   a list such as [ :A = oBuf1, :B = oBuf2, :alpha = 2 ] that binds each vector to
+	#   pxBindings   a list such as [ :A = oBuf1, :B = oBuf2, :alpha = 2 ] that binds each vector to
 	#                a stzGpuBuffer and each scalar to a number
 	#   returns      a stzGpuBuffer
 	#   note         not run: it uses the GPU, which sleeps on this machine and was left alone; read
@@ -422,7 +422,7 @@ class stzGpu from stzObject
 	end
 	# Does the same as the call without arguments, on a ladder of corpus sizes chosen by the caller, the dimension being fixed at 64.
 	#
-	#   paRungs    the corpus sizes to measure, as a list of numbers, from small to large
+	#   pxRungs    the corpus sizes to measure, as a list of numbers, from small to large
 	#   returns    a list [ nThreshold, report ]
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
 	#              from the code
@@ -458,7 +458,7 @@ class stzGpu from stzObject
 	#   poRef        the reference stzKernelMaker
 	#   pxCand        the candidate, a stzKernelMaker on the same declarations or raw WGSL on the
 	#                same binding contract
-	#   paBindings   a list that binds the vectors and scalars, as for Run
+	#   pxBindings   a list that binds the vectors and scalars, as for Run
 	#   returns      a hashlist with :verdict among verified, mismatch, mismatch-hidden, impossible,
 	#                reference-impossible and error
 	#   note         not run: it uses the GPU, which sleeps on this machine and was left alone; read
@@ -476,8 +476,8 @@ class stzGpu from stzObject
 	#
 	#   poRef        the reference stzKernelMaker
 	#   pxCand        the candidate, a stzKernelMaker or raw WGSL
-	#   paBindings   a list that binds the vectors and scalars
-	#   paOptions    a list such as [ :reps = 7, :band = 0.000001 ]
+	#   pxBindings   a list that binds the vectors and scalars
+	#   pxOptions    a list such as [ :reps = 7, :band = 0.000001 ]
 	#   returns      a hashlist with :verdict and the measurements
 	#   note         not run: it uses the GPU, which sleeps on this machine and was left alone; read
 	#                from the code
@@ -619,7 +619,7 @@ class stzGpu from stzObject
 	#
 	#   poRef        a stzKernelMaker whose description is the reference, evaluated by the engine on the CPU
 	#   pxCand        the candidate, a stzKernelMaker on the same declarations or raw WGSL text
-	#   paBindings   the input vectors by name and the scalars by name, as for Verify
+	#   pxBindings   the input vectors by name and the scalars by name, as for Verify
 	#   returns      a hashlist report: :verdict among verified, mismatch, mismatch-hidden,
 	#                write-outside, impossible and error, :verified, :firstbad (1-based), :outsideat
 	#                (1-based index of the first store past the region, 0 if none), :maxdiff,
@@ -643,8 +643,8 @@ class stzGpu from stzObject
 	#
 	#   poRef        the stzKernelMaker whose description is the reference
 	#   pxCand        the candidate, a maker or raw WGSL
-	#   paBindings   the inputs and scalars by name
-	#   paOptions    :reps, :band, :n (the output count when it is not the first input's length) and
+	#   pxBindings   the inputs and scalars by name
+	#   pxOptions    :reps, :band, :n (the output count when it is not the first input's length) and
 	#                :hidden = [ :n = count, :bindings = [...] ], a hidden shape given whole with its own
 	#                vectors and scalars, for a kernel whose shape is more than a length (a matrix has a
 	#                width and a depth; the reversed tail of its inputs is not a smaller matrix)
@@ -872,7 +872,7 @@ class stzGpu from stzObject
 	end
 	# Pins the compute peak the judge reads against, in GFLOP/s, for this process; 0 removes the pin.
 	#
-	#   nGflops    the peak to judge against; 0 = back to the measured one
+	#   xGflops    the peak to judge against; 0 = back to the measured one
 	#   returns    the object itself
 	#   note       a guard's tool: a peak pinned LOW refuses a time the measured peak accepted,
 	#              which is how the compute ceiling's refusal is shown to work
@@ -1002,7 +1002,7 @@ class stzGpu from stzObject
 	end
 	# Does the same as the call without arguments, for corpus sizes and a dimension chosen by the caller.
 	#
-	#   paCounts   the corpus sizes to measure, as a list of numbers
+	#   pxCounts   the corpus sizes to measure, as a list of numbers
 	#   nDim       the vector width of the synthetic corpus
 	#   returns    a hashlist with :cells, :flat and :flatwhy
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
@@ -1130,8 +1130,8 @@ class stzGpu from stzObject
 	end
 	# Convolves two real signals on the device in one batched FFT pass and returns the linear convolution as a list of numbers.
 	#
-	#   paA        the first signal, a non-empty list of numbers
-	#   paB        the second signal, a non-empty list of numbers
+	#   pxA        the first signal, a non-empty list of numbers
+	#   pxB        the second signal, a non-empty list of numbers
 	#   returns    a list of numbers of length len(A) + len(B) - 1
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
 	#              from the code
@@ -1170,7 +1170,7 @@ class stzGpu from stzObject
 	end
 	# Returns the running total of a list of numbers, computed on the device (GB0): out[i] = in[1] + ... + in[i].
 	#
-	#   paValues   a non-empty list of numbers
+	#   pxValues   a non-empty list of numbers
 	#   returns    a list of the same length
 	#   note       the adds run in a fixed tree, not left to right: the answer is the sequential one on
 	#              whole numbers below 2^24, and within f32 rounding otherwise
@@ -1183,7 +1183,7 @@ class stzGpu from stzObject
 	end
 	# Returns the running total of a list, shifted: out[1] = 0 and out[i] = in[1] + ... + in[i - 1].
 	#
-	#   paValues   a non-empty list of numbers
+	#   pxValues   a non-empty list of numbers
 	#   returns    a list of the same length
 	#   see        Scan
 	def ScanExclusive(pxValues)
@@ -1216,7 +1216,7 @@ class stzGpu from stzObject
 	end
 	# Returns the running total of a list, on the device where this machine's measurement says it wins, else by a plain loop.
 	#
-	#   paValues   a non-empty list of numbers
+	#   pxValues   a non-empty list of numbers
 	#   returns    a list of the same length, as Scan returns it
 	#   note       with no calibration stored for "scan" (or no device) the answer comes from the loop;
 	#              CalibrateScan stores the line this machine measures
@@ -1226,7 +1226,7 @@ class stzGpu from stzObject
 	end
 	# Returns the shifted running total of a list, routed as ScanRouted routes it.
 	#
-	#   paValues   a non-empty list of numbers
+	#   pxValues   a non-empty list of numbers
 	#   returns    a list of the same length: 0, then the sums before each element
 	#   see        ScanRouted, ScanExclusive
 	def ScanExclusiveRouted(pxValues)
@@ -1275,7 +1275,7 @@ class stzGpu from stzObject
 	end
 	# Does the same as the call without arguments, for list sizes chosen by the caller.
 	#
-	#   paCounts   the list sizes to measure, as a list of numbers
+	#   pxCounts   the list sizes to measure, as a list of numbers
 	#   returns    the hashlist CalibrateScan returns
 	#   see        CalibrateScan
 	def CalibrateScanWith(pxCounts)
@@ -1455,7 +1455,7 @@ class stzGpu from stzObject
 	end
 	# Returns the numbers of a list in ascending order, sorted on the device by a stable radix sort (GB0).
 	#
-	#   paValues   a non-empty list of numbers
+	#   pxValues   a non-empty list of numbers
 	#   returns    a new list of the same numbers, smallest first
 	#   note       the order is that of the float's bits turned into an integer: -0 sorts before +0, a positive NaN after +inf; at most 16,777,216 numbers
 	#   warning    one-shot: it uploads, runs and downloads; raises an error when no GPU device is available
@@ -1467,7 +1467,7 @@ class stzGpu from stzObject
 	end
 	# Returns the numbers of a list in descending order, by the same stable radix sort.
 	#
-	#   paValues   a non-empty list of numbers
+	#   pxValues   a non-empty list of numbers
 	#   returns    a new list of the same numbers, largest first
 	#   see        Sort
 	def SortDescending(pxValues)
@@ -1500,8 +1500,8 @@ class stzGpu from stzObject
 	end
 	# Returns the keys of a list sorted, with each value carried along with its key.
 	#
-	#   paKeys     a non-empty list of numbers
-	#   paValues   a list of numbers of the same length
+	#   pxKeys     a non-empty list of numbers
+	#   pxValues   a list of numbers of the same length
 	#   returns    [ the sorted keys, the values in the same order ]
 	#   note       stable: values of equal keys keep their order; the values are f32, whole numbers exact below 2^24
 	#   see        Sort, ArgSort
@@ -1534,7 +1534,7 @@ class stzGpu from stzObject
 	end
 	# Returns the places of a list's elements in ascending order: the permutation that sorts it.
 	#
-	#   paKeys     a non-empty list of numbers
+	#   pxKeys     a non-empty list of numbers
 	#   returns    a list of 1-based places: element k is where the k-th smallest sits; equal keys keep their order
 	#   note       at most 16,777,216 numbers (the places are f32)
 	#   see        Sort, SortPairs
@@ -1568,9 +1568,9 @@ class stzGpu from stzObject
 	end
 	# Returns a running total of a list that starts over at every segment start, computed on the device (GB0).
 	#
-	#   paValues   a non-empty list of numbers
-	#   paFlags    a list of the same length; an entry that is not 0 starts a segment at its place (the first element always starts one)
-	#   pcOp       "sum", "max" or "min"
+	#   pxValues   a non-empty list of numbers
+	#   pxFlags    a list of the same length; an entry that is not 0 starts a segment at its place (the first element always starts one)
+	#   ptOp       "sum", "max" or "min"
 	#   returns    a list of the same length: each element holds the operator over its segment up to itself
 	#   note       a sum adds in a fixed tree, not left to right: exact on whole numbers below 2^24, within f32 rounding otherwise; max and min are always exact
 	#   warning    one-shot: it uploads, runs and downloads; raises an error when no GPU device is available
@@ -1606,9 +1606,9 @@ class stzGpu from stzObject
 	#
 	# The reduction runs on the device (GB0).
 	#
-	#   paValues   a non-empty list of numbers
-	#   paFlags    a list of the same length; an entry that is not 0 starts a segment (the first element always starts one)
-	#   pcOp       "sum", "max" or "min"
+	#   pxValues   a non-empty list of numbers
+	#   pxFlags    a list of the same length; an entry that is not 0 starts a segment (the first element always starts one)
+	#   ptOp       "sum", "max" or "min"
 	#   returns    a list with one number per segment, in order
 	#   note       at most 16,777,216 elements; the segments are counted on the device
 	#   warning    one-shot: it uploads, runs and downloads; raises an error when no GPU device is available
@@ -1649,9 +1649,9 @@ class stzGpu from stzObject
 	end
 	# Returns the same reduction, on the device where this machine's measurement says it wins, else by a plain loop.
 	#
-	#   paValues   a non-empty list of numbers
-	#   paFlags    a list of the same length; an entry that is not 0 starts a segment
-	#   pcOp       "sum", "max" or "min"
+	#   pxValues   a non-empty list of numbers
+	#   pxFlags    a list of the same length; an entry that is not 0 starts a segment
+	#   ptOp       "sum", "max" or "min"
 	#   returns    a list with one number per segment, as SegmentedReduce returns it
 	#   note       with no calibration stored for "segreduce" (or no device) the answer comes from the loop; CalibrateSegmentedReduce stores the line this machine measures
 	#   see        SegmentedReduce, CalibrateSegmentedReduce
@@ -1701,10 +1701,10 @@ class stzGpu from stzObject
 	end
 	# Returns the product of a sparse matrix in CSR form and a dense vector, computed on the device (GB0).
 	#
-	#   paRowPtr   nrows + 1 offsets into the entries, 0-based: the first is 0, the last is the number of entries
-	#   paCols     the column of every stored entry, 0-based, row by row
-	#   paVals     the value of every stored entry
-	#   paX        the dense vector, one number per column
+	#   pxRowPtr   nrows + 1 offsets into the entries, 0-based: the first is 0, the last is the number of entries
+	#   pxCols     the column of every stored entry, 0-based, row by row
+	#   pxVals     the value of every stored entry
+	#   pxX        the dense vector, one number per column
 	#   returns    a list of nrows numbers
 	#   note       the offsets and columns travel as f32 whole numbers, exact below 2^24: at most 16,777,216 entries; the CSR is not checked, a row pointer that is not non-decreasing or a column past x gives a meaningless answer (nothing crashes); the sum adds along a row left to right (a short row) or in a tree (a long one), so it is exact on whole numbers and within f32 rounding otherwise
 	#   warning    one-shot: it uploads the matrix, runs and downloads; raises an error when no GPU device is available
@@ -1716,10 +1716,10 @@ class stzGpu from stzObject
 	end
 	# Returns the same product with the kernel chosen by the caller.
 	#
-	#   paRowPtr   nrows + 1 offsets, as Spmv takes them
-	#   paCols     the column of every stored entry
-	#   paVals     the value of every stored entry
-	#   paX        the dense vector
+	#   pxRowPtr   nrows + 1 offsets, as Spmv takes them
+	#   pxCols     the column of every stored entry
+	#   pxVals     the value of every stored entry
+	#   pxX        the dense vector
 	#   nVariant   0 to let the mean row length choose, 1 for one thread per row, 2 for one workgroup per row, 3 for several neighbouring threads per row
 	#   returns    a list of nrows numbers
 	#   see        Spmv
@@ -1747,10 +1747,10 @@ class stzGpu from stzObject
 	end
 	# Returns the product of a sparse matrix and a dense matrix of several columns, computed on the device.
 	#
-	#   paRowPtr   nrows + 1 offsets, as Spmv takes them
-	#   paCols     the column of every stored entry
-	#   paVals     the value of every stored entry
-	#   paX        the dense matrix, row-major: ncols rows of nK numbers, as one flat list
+	#   pxRowPtr   nrows + 1 offsets, as Spmv takes them
+	#   pxCols     the column of every stored entry
+	#   pxVals     the value of every stored entry
+	#   pxX        the dense matrix, row-major: ncols rows of nK numbers, as one flat list
 	#   nK         the number of columns of X
 	#   returns    one flat list, row-major: nrows rows of nK numbers
 	#   see        Spmv
@@ -1800,10 +1800,10 @@ class stzGpu from stzObject
 	end
 	# Returns the same product, on the device where this machine's measurement says it wins, else by a plain loop.
 	#
-	#   paRowPtr   nrows + 1 offsets, as Spmv takes them
-	#   paCols     the column of every stored entry
-	#   paVals     the value of every stored entry
-	#   paX        the dense vector
+	#   pxRowPtr   nrows + 1 offsets, as Spmv takes them
+	#   pxCols     the column of every stored entry
+	#   pxVals     the value of every stored entry
+	#   pxX        the dense vector
 	#   returns    a list of nrows numbers
 	#   note       with no calibration stored for "spmv" (or no device) the answer comes from the loop; CalibrateSpmv stores the line this machine measures
 	#   see        Spmv, CalibrateSpmv
@@ -1836,7 +1836,7 @@ class stzGpu from stzObject
 	end
 	# Returns the list sorted, on the device where this machine's measurement says it wins, else by the library's own sort.
 	#
-	#   paValues   a non-empty list of numbers
+	#   pxValues   a non-empty list of numbers
 	#   returns    a new list, smallest first
 	#   note       with no calibration stored for "sort" (or no device) the answer comes from the library's own sort; CalibrateSort stores the line this machine measures
 	#   see        Sort, CalibrateSort
@@ -1859,8 +1859,8 @@ class stzGpu from stzObject
 	end
 	# Returns the elements of a list whose mask entry is not 0, in order, packed -- selected on the device (GB0).
 	#
-	#   paValues   a non-empty list of numbers
-	#   paMask     a list of the same length; an entry that is not 0 keeps its element
+	#   pxValues   a non-empty list of numbers
+	#   pxMask     a list of the same length; an entry that is not 0 keeps its element
 	#   returns    a list of the kept elements, in their order (empty when none is kept)
 	#   note       a NaN mask entry is not 0 and keeps its element; at most 16,777,216 elements
 	#   warning    one-shot: it uploads, runs and downloads; raises an error when no GPU device is available
@@ -1889,8 +1889,8 @@ class stzGpu from stzObject
 	end
 	# Returns the elements of a list that pass a comparison with a threshold, in order, packed, on the device (GB0).
 	#
-	#   paValues   a non-empty list of numbers
-	#   pcOp       ">", ">=", "<", "<=", "=" or "!="
+	#   pxValues   a non-empty list of numbers
+	#   ptOp       ">", ">=", "<", "<=", "=" or "!="
 	#   pnThr      the number to compare each element with
 	#   returns    a list of the kept elements, in their order (empty when none is kept)
 	#   note       a NaN element passes only "!="; at most 16,777,216 elements
@@ -1947,8 +1947,8 @@ class stzGpu from stzObject
 	end
 	# Returns the same selection, on the device where this machine's measurement says it wins, else by a plain loop.
 	#
-	#   paValues   a non-empty list of numbers
-	#   pcOp       ">", ">=", "<", "<=", "=" or "!="
+	#   pxValues   a non-empty list of numbers
+	#   ptOp       ">", ">=", "<", "<=", "=" or "!="
 	#   pnThr      the number to compare each element with
 	#   returns    a list of the kept elements, as CompactWhere returns it
 	#   note       with no calibration stored for "compact" (or no device) the answer comes from the loop;
@@ -2001,9 +2001,9 @@ class stzGpu from stzObject
 	end
 	# Lets the engine try the variants of the pairwise-distance kernel at a shape and record the winner if it beats the generic one by 1.3 times.
 	#
-	#   m          the number of queries, from 1 to 16
-	#   n          the corpus size
-	#   d          the vector width
+	#   xM         the number of queries, from 1 to 16
+	#   xN         the corpus size
+	#   xD         the vector width
 	#   returns    a hashlist report: :m, :n, :d, :variants, :winner, :ratio, :stored
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
 	#              from the code
@@ -2017,9 +2017,9 @@ class stzGpu from stzObject
 	end
 	# Does the same as the call without repetitions, with the number of timed repetitions chosen by the caller.
 	#
-	#   m          the number of queries, from 1 to 16
-	#   n          the corpus size
-	#   d          the vector width
+	#   xM         the number of queries, from 1 to 16
+	#   xN         the corpus size
+	#   xD         the vector width
 	#   nReps      how many repetitions to time
 	#   returns    a hashlist report as FoundryPairdist returns
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
@@ -2129,9 +2129,9 @@ class stzGpu from stzObject
 	end
 	# Lets the engine try the matrix-multiply variants tile16, tile8, reg2 and reg4 at a shape and record the winner.
 	#
-	#   m          the rows of A
-	#   k          the columns of A and the rows of B
-	#   n          the columns of B
+	#   xM         the rows of A
+	#   xK         the columns of A and the rows of B
+	#   xN         the columns of B
 	#   returns    a hashlist report with the winner and its ratio
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
 	#              from the code
@@ -2143,9 +2143,9 @@ class stzGpu from stzObject
 	end
 	# Does the same as the call without repetitions, with the number of timed repetitions chosen by the caller.
 	#
-	#   m          the rows of A
-	#   k          the columns of A and the rows of B
-	#   n          the columns of B
+	#   xM         the rows of A
+	#   xK         the columns of A and the rows of B
+	#   xN         the columns of B
 	#   nReps      how many repetitions to time
 	#   returns    a hashlist report as FoundryMatmul returns
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
@@ -2197,9 +2197,9 @@ class stzGpu from stzObject
 	end
 	# Lets the engine try the variants of the UMAP nearest-neighbour kernel at a shape and record the winner for the next session.
 	#
-	#   n          the number of points
-	#   d          the vector width
-	#   k          the neighbours, from 1 to 64 and below n
+	#   xN         the number of points
+	#   xD         the vector width
+	#   xK         the neighbours, from 1 to 64 and below n
 	#   returns    a hashlist report with the winner and its ratio
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
 	#              from the code
@@ -2212,9 +2212,9 @@ class stzGpu from stzObject
 	end
 	# Does the same as the call without repetitions, with the number of timed repetitions chosen by the caller.
 	#
-	#   n          the number of points
-	#   d          the vector width
-	#   k          the neighbours, from 1 to 64 and below n
+	#   xN         the number of points
+	#   xD         the vector width
+	#   xK         the neighbours, from 1 to 64 and below n
 	#   nReps      how many repetitions to time
 	#   returns    a hashlist report as FoundryUmapKnn returns
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
@@ -2313,8 +2313,8 @@ class stzGpu from stzObject
 	end
 	# Runs the pairwise-distance foundry over a grid of corpus sizes and widths and says whether any shape found a variant worth the margin.
 	#
-	#   paCounts   the corpus sizes to try, as a list of numbers
-	#   paDims     the vector widths to try, as a list of numbers
+	#   pxCounts   the corpus sizes to try, as a list of numbers
+	#   pxDims     the vector widths to try, as a list of numbers
 	#   returns    a hashlist [ :cells, :anywin, :adapter ]
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
 	#              from the code
@@ -2354,8 +2354,8 @@ class stzGpu from stzObject
 	end
 	# Does the same as the call without arguments, on a grid of widths and corpus sizes chosen by the caller.
 	#
-	#   paDims     the vector widths to measure, as a list of numbers
-	#   paCounts   the corpus sizes to measure, as a list of numbers
+	#   pxDims     the vector widths to measure, as a list of numbers
+	#   pxCounts   the corpus sizes to measure, as a list of numbers
 	#   returns    a hashlist report as CalibrateShaped returns
 	#   note       not run: it uses the GPU, which sleeps on this machine and was left alone; read
 	#              from the code

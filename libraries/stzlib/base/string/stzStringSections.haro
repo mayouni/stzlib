@@ -39,7 +39,7 @@ class stzStringSections from stzObject
 
 	# Builds a section reader over a text or over a stzString object, to cut sections out of it by position.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, whose sections are read or removed
+	#   pxStrOrStzStrObj  a text, or a stzString object, whose sections are read or removed
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringSections! Parameter
 	#                     must be a string or stzString object."
@@ -111,7 +111,7 @@ class stzStringSections from stzObject
 
 	# Returns a run of characters given by its start and its length, as a text.
 	#
-	#   pnStart    the first position, from 1
+	#   pxStart    the first position, from 1
 	#   pnRange    how many characters
 	#   returns    a text
 	#   note       a run past the end raises "Indexes out of range!"
@@ -127,7 +127,7 @@ class stzStringSections from stzObject
 
 	# Returns several sections at once, one text per [ start, end ] pair, in the order given.
 	#
-	#   paSections   a list of [ start, end ] pairs
+	#   pvSections   a list of [ start, end ] pairs
 	#   returns      a list of texts
 	#   note         each pair is read as for Section
 	#   see          Section, AntiSections
@@ -145,7 +145,7 @@ class stzStringSections from stzObject
 
 	# Returns the stretches of text that lie outside the given sections, in order.
 	#
-	#   paSections   a list of [ start, end ] pairs, covered whatever their order or overlap
+	#   pvSections   a list of [ start, end ] pairs, covered whatever their order or overlap
 	#   returns      a list of texts; [ ] when the sections cover everything
 	#   note         AntiSections([ [3,4] ]) on "abcdefghij" gives "ab" and "efghij"; a pair given
 	#                backwards is swapped; no sections give the whole text as one piece
@@ -260,7 +260,7 @@ class stzStringSections from stzObject
 
 	# Removes several sections, in place, one [ start, end ] pair after the other from the last pair to the first.
 	#
-	#   paSections   a list of [ start, end ] pairs, in ascending order
+	#   pvSections   a list of [ start, end ] pairs, in ascending order
 	#   returns      nothing; use RemoveSectionsQ to chain
 	#   warning      The pairs must be in ascending order of position: [ [7,8], [2,3] ] on
 	#                "0123456789" gives "034567" instead of "034589", because each removal shifts
@@ -278,7 +278,7 @@ class stzStringSections from stzObject
 		end
 	# Returns the text without several sections, leaving the reader unchanged.
 	#
-	#   paSections   a list of [ start, end ] pairs, in ascending order
+	#   pvSections   a list of [ start, end ] pairs, in ascending order
 	#   returns      a text
 	#   warning      The same order requirement: [ [7,8], [2,3] ] gives the wrong text
 	#   see          RemoveSections
@@ -292,7 +292,7 @@ class stzStringSections from stzObject
 
 	# Removes a run of characters given by its start and its length, in place.
 	#
-	#   pnStart    the first position, from 1
+	#   pxStart    the first position, from 1
 	#   pnRange    how many characters
 	#   returns    nothing; use RemoveRangeQ to chain
 	#   note       a length of 0 removes two characters, the one at the start and the one before it,

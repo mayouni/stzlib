@@ -73,7 +73,7 @@ class stzGpuBuffer from stzObject
 
 	# Wraps a buffer that lives on the GPU, given as its engine id and its element count.
 	#
-	#   paIdCount   a list [ nEngineBufferId, nElementCount ], as stzGpu.UploadQ builds it
+	#   pxIdCount   a list [ nEngineBufferId, nElementCount ], as stzGpu.UploadQ builds it
 	#   returns     nothing; the object is built
 	#   warning     the object holds only two numbers, so copies of it share the same device buffer
 	#   see         Id_, Count
@@ -150,7 +150,7 @@ class stzGpuBuffer from stzObject
 	# Does the same as the call without scalars, binding the kernel's scalars by name.
 	#
 	#   oKernel     a stzKernelMaker with exactly one input vector
-	#   paScalars   a list such as [ :alpha = 2.5 ] that gives each declared scalar a number
+	#   pxScalars   a list such as [ :alpha = 2.5 ] that gives each declared scalar a number
 	#   returns     a new stzGpuBuffer
 	#   note        not run: it dispatches on the GPU
 	#   warning     a scalar missing from the list raises an error naming it instead of binding 0

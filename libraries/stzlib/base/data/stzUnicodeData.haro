@@ -704,7 +704,7 @@ class stzUnicodeData from stzObject
 	end
 	# TRUE if a character has exactly this name, compared without regard to case; a part of a name does not count.
 	#
-	#   pcCharName   the full Unicode name, such as LATIN SMALL LETTER A
+	#   pxCharName   the full Unicode name, such as LATIN SMALL LETTER A
 	#   returns      1 or 0, numbers
 	#   see          FindCharName, SearchCharName, CharByName
 	#@ aka  Nothing to load — engine handles the database internally
@@ -716,7 +716,7 @@ class stzUnicodeData from stzObject
 		end
 	# TRUE if a character has exactly this name; it is the same answer as ContainsCharName, with a check that the argument is a text.
 	#
-	#   pcCharName   the full Unicode name
+	#   pxCharName   the full Unicode name
 	#   returns      1 or 0, numbers
 	#   note         it answers 1 or 0, never a position
 	#   warning      raises Incorrect param type for a name that is not a text
@@ -733,7 +733,7 @@ class stzUnicodeData from stzObject
 		end
 	# Returns the names that contain the given words, found by a case-insensitive substring search.
 	#
-	#   pcCharName   the part of a name to look for
+	#   pxCharName   the part of a name to look for
 	#   returns      a list of text, in table order; [ ] when no name matches
 	#   see          CharsNamesContaining, UnicodesOfCharsContaining
 	def SearchCharName(pxCharName)
@@ -748,7 +748,7 @@ class stzUnicodeData from stzObject
 		end
 	# Returns the character with exactly this name, as a one-character text.
 	#
-	#   pcCharName   the full Unicode name
+	#   pxCharName   the full Unicode name
 	#   returns      a text such as a
 	#   warning      raises Character name not found for a name that does not exist
 	#   see          CharUnicodeByName, CharHexCodeByName, ContainsCharName
@@ -761,7 +761,7 @@ class stzUnicodeData from stzObject
 	end
 	# Returns the code point of a named character as a hexadecimal text with the 0x prefix.
 	#
-	#   pcCharName   the full Unicode name
+	#   pxCharName   the full Unicode name
 	#   returns      a text such as 0x61, and the bare prefix 0x for a name that does not exist
 	#   note         digits above 9 are upper case, 0x1F600
 	#   warning      an unknown name is not reported, it gives the prefix alone
@@ -780,7 +780,7 @@ class stzUnicodeData from stzObject
 	end
 	# Returns the decimal code point of a named character.
 	#
-	#   pcCharName   the full Unicode name
+	#   pxCharName   the full Unicode name
 	#   returns      a number, -1 for a name that does not exist
 	#   see          CharHexCodeByName, CharByName
 	def CharUnicodeByName(pxCharName)
@@ -791,7 +791,7 @@ class stzUnicodeData from stzObject
 		end
 	# Returns the character at a hexadecimal code point, with or without the 0x prefix.
 	#
-	#   pcHex      the code point in hexadecimal, such as 0x41 or 05D0
+	#   pxHex      the code point in hexadecimal, such as 0x41 or 05D0
 	#   returns    a one-character text such as A
 	#   see        CharByUnicode, CharNameByHexCode
 	def CharByHexCode(pxHex)
@@ -819,7 +819,7 @@ class stzUnicodeData from stzObject
 		end
 	# Returns the Unicode name of the character at a hexadecimal code point, with or without the 0x prefix.
 	#
-	#   pcHex      the code point in hexadecimal, such as 0x41
+	#   pxHex      the code point in hexadecimal, such as 0x41
 	#   returns    a text such as LATIN CAPITAL LETTER A; an empty text for an empty code or an
 	#              unassigned point
 	#   see        CharNameByUnicode, CharByHexCode
@@ -849,7 +849,7 @@ class stzUnicodeData from stzObject
 	end
 	# Returns the code points of the characters whose name contains the given words.
 	#
-	#   cPartOfName   the part of a name to look for, a text
+	#   tPartOfName   the part of a name to look for, a text
 	#   returns       a list of numbers; [ ] when none
 	#   see           CharsContaining, SearchCharName
 	#@ aka  ==
@@ -880,7 +880,7 @@ class stzUnicodeData from stzObject
 	end
 	# Returns the characters whose name contains the given words, as a list of one-character texts.
 	#
-	#   cPartOfName   the part of a name to look for
+	#   tPartOfName   the part of a name to look for
 	#   returns       a list of text; [ ] when none
 	#   see           UnicodesOfCharsContaining, CharsNamesContaining
 	def CharsContaining(tPartOfName)
@@ -888,7 +888,7 @@ class stzUnicodeData from stzObject
 	end
 	# Returns the full names of the characters whose name contains the given words.
 	#
-	#   pcPartOfName   the part of a name to look for, in any case
+	#   pxPartOfName   the part of a name to look for, in any case
 	#   returns        a list of text, in table order; [ ] when none
 	#   see            CharNamesContaining, SearchCharName
 	def CharsNamesContaining(pxPartOfName)
@@ -896,7 +896,7 @@ class stzUnicodeData from stzObject
 	end
 		# Returns the full names of the characters whose name contains the given words, as CharsNamesContaining does.
 		#
-		#   pcPartOfName   the part of a name to look for, in any case
+		#   pxPartOfName   the part of a name to look for, in any case
 		#   returns        a list of text; [ ] when none
 		#   note           the other spelling of CharsNamesContaining, which calls it
 		#   see            CharsNamesContaining, SearchCharName

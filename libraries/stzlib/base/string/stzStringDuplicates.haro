@@ -40,7 +40,7 @@ class stzStringDuplicates from stzObject
 
 	# Builds a duplicates helper over a text or over a stzString object.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, whose repeated characters or substrings are
+	#   pxStrOrStzStrObj  a text, or a stzString object, whose repeated characters or substrings are
 	#                     examined
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringDuplicates!
@@ -265,7 +265,7 @@ class stzStringDuplicates from stzObject
 		end
 	# Keeps the first occurrence of a substring and removes the later ones, case-sensitively, in place.
 	#
-	#   pcSubStr   the substring whose repeats are removed
+	#   ptSubStr   the substring whose repeats are removed
 	#   returns    nothing; use RemoveDuplicateSubStringQ to chain
 	#   note       RemoveDuplicateSubStringCS(pcSubStr, 0) ignores case
 	#   note       occurrences are the non-overlapping ones counted from the left, so aaaa with aa
@@ -287,7 +287,7 @@ class stzStringDuplicates from stzObject
 	end
 	# Returns the text with the later occurrences of a substring removed, leaving the helper unchanged.
 	#
-	#   pcSubStr   the substring whose repeats are removed
+	#   ptSubStr   the substring whose repeats are removed
 	#   returns    a text
 	#   note       "banana" with "an" gives "bana"; the occurrences are the non-overlapping ones,
 	#              so xaaaax with aa gives xaax and aaa with aa gives aaa; the case flag 0 of

@@ -62,7 +62,7 @@ class stzFourier from stzObject
 
 	# Builds a sequence for frequency analysis from a list of numbers, or of [ re, im ] pairs for complex samples.
 	#
-	#   paSequence   the samples, numbers or [ re, im ] pairs
+	#   pxSequence   the samples, numbers or [ re, im ] pairs
 	#   returns      nothing; the object is built
 	#   warning      anything but a list raises "give me a list of numbers (or of [re, im] pairs)",
 	#                and a sample of another kind raises an error naming its position
@@ -248,7 +248,7 @@ class stzFourier from stzObject
 	end
 	# Returns the linear convolution of the real parts with another list of numbers, which is also the product of two polynomials' coefficients.
 	#
-	#   paOther    the other list of numbers, not empty
+	#   pxOther    the other list of numbers, not empty
 	#   returns    a list of numbers, as long as both lists together minus 1
 	#   note       an empty list raises "give me a non-empty list of numbers"; ConvolvedWithQ
 	#              answers a stzFourier to chain on; 1 2 3 4 convolved with 1 1 is 1 3 5 7 4, up to

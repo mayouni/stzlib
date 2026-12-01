@@ -54,7 +54,7 @@ class stzStringBounder from stzObject
 
 	# Builds a bounder over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to cut, or a stzString whose content is used, any other value
+	#   pxStrOrStzStrObj  the text to cut, or a stzString whose content is used, any other value
 	#                     raises an error
 	#   returns           nothing; the object is built
 	#   note              pass a plain text and read the result with Content; stzString does it
@@ -270,7 +270,7 @@ class stzStringBounder from stzObject
 	#
 	#   _nStartPos_   the position to start from, counted from 1, a negative one counted from the
 	#                 end, or a text to find
-	#   nRange        how many characters to take, a negative number takes them backwards ending at
+	#   pxRange       how many characters to take, a negative number takes them backwards ending at
 	#                 the position
 	#   returns       a text; empty when the number is 0
 	#   note          Range(5, 5) and Range(9, -5) both answer the characters 5 to 9; a text start
@@ -321,8 +321,8 @@ class stzStringBounder from stzObject
 	end
 	# Returns the text found between every pair of an opening and a closing bound, or the single stretch between two positions.
 	#
-	#   pSubStrOrPos1   the opening text or the position before the stretch
-	#   pSubStrOrPos2   the closing text or the position after the stretch, also accepted as :And =
+	#   pxSubStrOrPos1  the opening text or the position before the stretch
+	#   pxSubStrOrPos2  the closing text or the position after the stretch, also accepted as :And =
 	#                   text
 	#   returns         a list of texts; an empty list when no pair is found
 	#   note            the bounds are left out of each result; matching respects case, so
@@ -365,8 +365,8 @@ class stzStringBounder from stzObject
 	end
 	# Returns the text between the first opening bound and its closing bound.
 	#
-	#   pSubStrOrPos1   the opening text or the position before the stretch
-	#   pSubStrOrPos2   the closing text or the position after the stretch
+	#   pxSubStrOrPos1  the opening text or the position before the stretch
+	#   pxSubStrOrPos2  the closing text or the position after the stretch
 	#   returns         a text; an empty text when no pair is found
 	#   note            with two positions it answers the stretch between them, like Between
 	#   see             Between, LastBetween, NthBetween
@@ -405,8 +405,8 @@ class stzStringBounder from stzObject
 	end
 	# Returns the text between the last opening bound and its closing bound.
 	#
-	#   pSubStrOrPos1   the opening text or the position before the stretch
-	#   pSubStrOrPos2   the closing text or the position after the stretch
+	#   pxSubStrOrPos1  the opening text or the position before the stretch
+	#   pxSubStrOrPos2  the closing text or the position after the stretch
 	#   returns         a text; an empty text when no pair is found
 	#   note            with two positions it answers the stretch between them, like Between
 	#   see             Between, FirstBetween, NthBetween
@@ -446,9 +446,9 @@ class stzStringBounder from stzObject
 	end
 	# Returns the text between the nth pair of bounds, counting pairs from 1.
 	#
-	#   n               which pair, from 1
-	#   pSubStrOrPos1   the opening text or the position before the stretch
-	#   pSubStrOrPos2   the closing text or the position after the stretch
+	#   pxN             which pair, from 1
+	#   pxSubStrOrPos1  the opening text or the position before the stretch
+	#   pxSubStrOrPos2  the closing text or the position after the stretch
 	#   returns         a text; an empty text when there is no nth pair or n is 0
 	#   note            with two positions n is ignored and the stretch between them is answered
 	#   see             Between, FirstBetween, LastBetween
@@ -461,9 +461,9 @@ class stzStringBounder from stzObject
 
 	# Replaces the text between every opening and closing bound, keeping the bounds, in place.
 	#
-	#   pcOpen          the opening bound
-	#   pcClose         the closing bound
-	#   pcReplacement   the text that takes the place of what lay between them
+	#   ptOpen          the opening bound
+	#   ptClose         the closing bound
+	#   ptReplacement   the text that takes the place of what lay between them
 	#   returns         nothing; the text changes. Nothing happens when no pair is found
 	#   note            ReplaceBetween("[", "]", "X") turns one [two] three [four] into one [X]
 	#                   three [X]; the IB form of the same name replaces the bounds too
@@ -479,9 +479,9 @@ class stzStringBounder from stzObject
 	end
 	# Replaces the text between the first pair of bounds, keeping the bounds, in place.
 	#
-	#   pcOpen          the opening bound
-	#   pcClose         the closing bound
-	#   pcReplacement   the text that takes the place of what lay between them
+	#   ptOpen          the opening bound
+	#   ptClose         the closing bound
+	#   ptReplacement   the text that takes the place of what lay between them
 	#   returns         nothing; the text changes. Nothing happens when no pair is found
 	#   see             ReplaceBetween, ReplaceLastBetween, FirstBetween
 	def ReplaceFirstBetween(ptOpen, ptClose, ptReplacement)
@@ -494,9 +494,9 @@ class stzStringBounder from stzObject
 	end
 	# Replaces the text between the last pair of bounds, keeping the bounds, in place.
 	#
-	#   pcOpen          the opening bound
-	#   pcClose         the closing bound
-	#   pcReplacement   the text that takes the place of what lay between them
+	#   ptOpen          the opening bound
+	#   ptClose         the closing bound
+	#   ptReplacement   the text that takes the place of what lay between them
 	#   returns         nothing; the text changes. Nothing happens when no pair is found
 	#   see             ReplaceBetween, ReplaceFirstBetween, LastBetween
 	def ReplaceLastBetween(ptOpen, ptClose, ptReplacement)
@@ -509,10 +509,10 @@ class stzStringBounder from stzObject
 	end
 	# Replaces the text between the nth pair of bounds, keeping the bounds, in place.
 	#
-	#   n               which pair, from 1
-	#   pcOpen          the opening bound
-	#   pcClose         the closing bound
-	#   pcReplacement   the text that takes the place of what lay between them
+	#   pxN             which pair, from 1
+	#   ptOpen          the opening bound
+	#   ptClose         the closing bound
+	#   ptReplacement   the text that takes the place of what lay between them
 	#   returns         nothing; the text changes. Nothing happens when there is no nth pair
 	#   note            the rank starts at 1, like NthBetween
 	#   see             ReplaceBetween, NthBetween, RemoveNthBetween
@@ -570,8 +570,8 @@ class stzStringBounder from stzObject
 
 	# Removes the text between every opening and closing bound, keeping the bounds, in place.
 	#
-	#   pcOpen     the opening bound
-	#   pcClose    the closing bound
+	#   ptOpen     the opening bound
+	#   ptClose    the closing bound
 	#   returns    nothing; the text changes. Nothing happens when no pair is found
 	#   note       one [two] three [four] becomes one [] three []; the IB form of the same name
 	#              removes the bounds too
@@ -587,8 +587,8 @@ class stzStringBounder from stzObject
 	end
 	# Removes the text between the first pair of bounds, keeping the bounds, in place.
 	#
-	#   pcOpen     the opening bound
-	#   pcClose    the closing bound
+	#   ptOpen     the opening bound
+	#   ptClose    the closing bound
 	#   returns    nothing; the text changes. Nothing happens when no pair is found
 	#   see        RemoveBetween, RemoveLastBetween, FirstBetween
 	def RemoveFirstBetween(ptOpen, ptClose)
@@ -601,8 +601,8 @@ class stzStringBounder from stzObject
 	end
 	# Removes the text between the last pair of bounds, keeping the bounds, in place.
 	#
-	#   pcOpen     the opening bound
-	#   pcClose    the closing bound
+	#   ptOpen     the opening bound
+	#   ptClose    the closing bound
 	#   returns    nothing; the text changes. Nothing happens when no pair is found
 	#   see        RemoveBetween, RemoveFirstBetween, LastBetween
 	def RemoveLastBetween(ptOpen, ptClose)
@@ -615,9 +615,9 @@ class stzStringBounder from stzObject
 	end
 	# Removes the text between the nth pair of bounds, keeping the bounds, in place.
 	#
-	#   n          which pair, from 1
-	#   pcOpen     the opening bound
-	#   pcClose    the closing bound
+	#   pxN        which pair, from 1
+	#   ptOpen     the opening bound
+	#   ptClose    the closing bound
 	#   returns    nothing; the text changes. Nothing happens when there is no nth pair
 	#   note       the rank starts at 1, like NthBetween
 	#   see        RemoveBetween, NthBetween, ReplaceNthBetween
@@ -812,7 +812,7 @@ class stzStringBounder from stzObject
 	end
 	# TRUE if the text starts with the first bound and ends with the second, or with the same text at both ends.
 	#
-	#   pacBounds   a pair of texts [ start, end ], or one text used at both ends
+	#   pxBounds    a pair of texts [ start, end ], or one text used at both ends
 	#   returns     TRUE or FALSE, as 1 or 0
 	#   note        case matters; IsBoundedBy("[") is FALSE on [abc] because the end is not [
 	#   see         IsBoundedByIn, SubStringIsBoundedBy, IsBoundOf
@@ -850,8 +850,8 @@ class stzStringBounder from stzObject
 	end
 	# TRUE if the text, with the two bounds around it, occurs inside another text.
 	#
-	#   pacBounds   a pair of texts [ before, after ], or one text used on both sides
-	#   pIn         the text to look into, also accepted as :In = text
+	#   pxBounds    a pair of texts [ before, after ], or one text used on both sides
+	#   pxIn        the text to look into, also accepted as :In = text
 	#   returns     TRUE or FALSE, as 1 or 0
 	#   note        abc with ["<", ">"] in x <abc> y is TRUE, in x abc y FALSE
 	#   see         IsBoundedBy, SubStringIsBoundedBy
@@ -880,8 +880,8 @@ class stzStringBounder from stzObject
 	end
 	# TRUE if the held text contains a substring right between the two bounds.
 	#
-	#   pcSubStr    the substring that must sit between the bounds
-	#   pacBounds   a pair of texts [ before, after ], or one text used on both sides
+	#   ptSubStr    the substring that must sit between the bounds
+	#   pxBounds    a pair of texts [ before, after ], or one text used on both sides
 	#   returns     TRUE or FALSE, as 1 or 0
 	#   note        in x <abc> y, abc with ["<", ">"] is TRUE and with "<" alone FALSE
 	#   see         IsBoundedByIn, SubStringIsBetween
@@ -910,9 +910,9 @@ class stzStringBounder from stzObject
 	end
 	# TRUE if a substring lies between two positions or between two texts of the held text.
 	#
-	#   pcSubStr   the substring to look for
-	#   p1         the first position or text
-	#   p2         the second position or text, both of the same kind
+	#   pxSubStr   the substring to look for
+	#   pxP1       the first position or text
+	#   pxP2       the second position or text, both of the same kind
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   warning    an error is raised when p1 and p2 are not both numbers or both texts
 	#   see        SubStringIsBetweenPositions, SubStringIsBetweenSubStrings, SubStringIsBoundedBy
@@ -930,7 +930,7 @@ class stzStringBounder from stzObject
 	end
 	# TRUE if a substring occurs within the characters from one position to another.
 	#
-	#   pcSubStr   the substring to look for
+	#   ptSubStr   the substring to look for
 	#   _n1_       the first position
 	#   _n2_       the last position
 	#   returns    TRUE or FALSE, as 1 or 0
@@ -968,9 +968,9 @@ class stzStringBounder from stzObject
 	end
 	# TRUE if a substring occurs between the first occurrence of one text and the last occurrence of another, taken in either order.
 	#
-	#   pcSubStr    the substring to look for
-	#   pcSubStr1   the first limit text, also accepted as :SubStrings = text
-	#   pcSubStr2   the second limit text, also accepted as :And = text
+	#   ptSubStr    the substring to look for
+	#   pxSubStr1   the first limit text, also accepted as :SubStrings = text
+	#   pxSubStr2   the second limit text, also accepted as :And = text
 	#   returns     TRUE or FALSE, as 1 or 0
 	#   note        the two limits may come in either order: x with y and y with x give the same
 	#               answer
@@ -999,8 +999,8 @@ class stzStringBounder from stzObject
 	end
 	# TRUE if the held text stands on both sides of a substring inside another text.
 	#
-	#   pcSubStr   the substring that sits between the two copies of the held text
-	#   pcInStr    the text to look into, also accepted as :In = text
+	#   pxSubStr   the substring that sits between the two copies of the held text
+	#   pxInStr    the text to look into, also accepted as :In = text
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       with the held text << and the substring abc, x <<abc<< y is TRUE and x <<abc< y
 	#              FALSE
@@ -1014,7 +1014,7 @@ class stzStringBounder from stzObject
 
 	# Returns the character at a position.
 	#
-	#   n          the position, counted in characters from 1
+	#   pxN        the position, counted in characters from 1
 	#   returns    a text of one character; an error is raised when n is below 1 or beyond the last
 	#              character
 	#   see        FirstChar, LastChar, Section

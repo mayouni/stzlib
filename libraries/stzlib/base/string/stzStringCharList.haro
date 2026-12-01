@@ -233,7 +233,7 @@ class stzStringCharList from stzObject
 
 	# Builds the list from a text, from a list of single characters, or from a list of Unicode code points.
 	#
-	#   pValue     a text (split into its characters), a list of single characters (kept as given),
+	#   pxValue    a text (split into its characters), a list of single characters (kept as given),
 	#              or a list of code point numbers (each turned into its character)
 	#   returns    nothing; the object is built
 	#   note       stzListOfChars is the same class under another name
@@ -413,9 +413,9 @@ class stzStringCharList from stzObject
 		end
 	# Returns the characters between two positions, both included, as a list.
 	#
-	#   p1         the start: a position, or a pair such as [ :From, "e" ] naming the first
+	#   pxP1       the start: a position, or a pair such as [ :From, "e" ] naming the first
 	#              occurrence of a character
-	#   p2         the end: a position, or a pair such as [ :To, "l" ] naming the first occurrence
+	#   pxP2       the end: a position, or a pair such as [ :To, "l" ] naming the first occurrence
 	#              of a character
 	#   returns    a list of text; an empty list when the start is after the end
 	#   note       a position below 1 is moved to 1 and a position past the end is moved to the last
@@ -461,7 +461,7 @@ class stzStringCharList from stzObject
 	end
 	# Returns the character at the given position, counted from 1.
 	#
-	#   n          the position of the character, counted from 1
+	#   pxN        the position of the character, counted from 1
 	#   returns    a text of one character
 	#   see        Section, NthCharUnicode
 	def NthChar(pxN)
@@ -497,7 +497,7 @@ class stzStringCharList from stzObject
 
 	# TRUE if the given character is in the list.
 	#
-	#   cChar      the character to look for
+	#   pxChar     the character to look for
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       case counts: l is not L
 	#   see        Find, NumberOfUniqueChars
@@ -512,7 +512,7 @@ class stzStringCharList from stzObject
 	end
 	# Returns the positions at which the given character occurs, in order.
 	#
-	#   cChar      the character to look for
+	#   pxChar     the character to look for
 	#   returns    a list of numbers; an empty list when the character is absent
 	#   see        Contains, Section
 	def Find(pxChar)
@@ -788,7 +788,7 @@ class stzStringCharList from stzObject
 		end
 	# Returns the Unicode code point of the character at the given position.
 	#
-	#   n          the position of the character, counted from 1
+	#   pxN        the position of the character, counted from 1
 	#   returns    a number
 	#   see        Unicodes, NthChar
 	def NthCharUnicode(pxN)
@@ -800,7 +800,7 @@ class stzStringCharList from stzObject
 
 	# TRUE if the character at the given position is a letter, of any script.
 	#
-	#   n          the position of the character, counted from 1
+	#   pxN        the position of the character, counted from 1
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        IsDigitAt, IsUpperAt
 	def IsLetterAt(pxN)
@@ -809,7 +809,7 @@ class stzStringCharList from stzObject
 	end
 	# TRUE if the character at the given position is a digit.
 	#
-	#   n          the position of the character, counted from 1
+	#   pxN        the position of the character, counted from 1
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        IsLetterAt, IsLowerAt
 	def IsDigitAt(pxN)
@@ -818,7 +818,7 @@ class stzStringCharList from stzObject
 	end
 	# TRUE if the character at the given position is a capital letter.
 	#
-	#   n          the position of the character, counted from 1
+	#   pxN        the position of the character, counted from 1
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a letter of a script without capitals, such as Hebrew, answers FALSE
 	#   see        IsLowerAt, IsLetterAt
@@ -828,7 +828,7 @@ class stzStringCharList from stzObject
 	end
 	# TRUE if the character at the given position is a small letter.
 	#
-	#   n          the position of the character, counted from 1
+	#   pxN        the position of the character, counted from 1
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a letter of a script without capitals, such as Hebrew, answers FALSE
 	#   see        IsUpperAt, IsLetterAt
@@ -842,7 +842,7 @@ class stzStringCharList from stzObject
 
 	# Replaces the whole content with the given list of characters.
 	#
-	#   paNewChars   a list of single characters, or a pair [ :With, list ]
+	#   pxNewChars   a list of single characters, or a pair [ :With, list ]
 	#   returns      nothing; the list changes
 	#   see          Content, init
 	def Update(pxNewChars)

@@ -158,8 +158,8 @@ def ParsePattern(pxPattern)
 end
 	# Splits text at an operator and trims each part, ignoring any operator inside parentheses or braces.
 	#
-	#   cStr        the text to split
-	#   cOperator   the operator, such as "->"
+	#   pxStr       the text to split
+	#   pxOperator  the operator, such as "->"
 	#   returns     a list of text
 	#   note        "a->b->(c->d)" gives "a", "b" and "(c->d)"
 	#   see         ParsePattern
@@ -492,7 +492,7 @@ end
 	end
 	# TRUE if the whole text is one parenthesised group, so the first ( closes at the last ).
 	#
-	#   cStr       the text to test, already trimmed
+	#   pxStr      the text to test, already trimmed
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       (a) | (b) is not one group and (a | (b)) is
 	#   see        ParseSingleToken
@@ -525,7 +525,7 @@ end
 	end
 	# Reads the text inside a term's parentheses into constraints: a range 1..5, a set {1;2} or one value for element; 3x3, >4 or <4 for size.
 	#
-	#   cConstraintStr   the text to read
+	#   pxConstraintStr  the text to read
 	#   _cType_          the term type, element or size
 	#   returns          a list of constraints; [ ] for empty text or any other type
 	#   see              ParseSingleToken
@@ -594,7 +594,7 @@ end
 	
 	# TRUE if the matrix satisfies every term of the pattern; a success also records its size, properties and matrix as the matched parts.
 	#
-	#   paMatrix   the matrix to test, a list of rows of numbers, all of the same length
+	#   pxMatrix   the matrix to test, a list of rows of numbers, all of the same length
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a non-matrix or an empty list raises an error; a failed match leaves the earlier
 	#              matched parts as they were
@@ -631,7 +631,7 @@ end
 	# TRUE if the matrix satisfies every token of the list, an alternation needing one alternative and a conjunction all of its conditions.
 	#
 	#   _aTokens_   the parsed tokens
-	#   aMatrix     the matrix to test
+	#   pxMatrix    the matrix to test
 	#   returns     TRUE or FALSE (1 or 0)
 	#   see         Match, MatchSingleToken
 	def MatchTokens(pxTokens, pxMatrix)
@@ -676,7 +676,7 @@ end
 	# TRUE if the matrix satisfies one token, after applying the token's negation.
 	#
 	#   _aToken_   one parsed token
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       a group token is tested through MatchTokens on its inner tokens
 	#   see        MatchTokens, CheckSize, CheckProperty
@@ -760,7 +760,7 @@ end
 	# TRUE if the matrix has the size a token states: rows x cols with a number or m or n for any count, or >n or <n for both.
 	#
 	#   _aToken_   a size token
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       3x3 needs 3 rows and 3 columns, 3xn needs 3 rows and any columns, mxn accepts every
 	#              matrix; >n needs both dimensions strictly above n and <n both strictly below n
@@ -824,9 +824,9 @@ end
 	end
 	# TRUE if a size text such as 3x3, 3xn, mxn, >2 or <4 holds for a matrix of the given dimensions.
 	#
-	#   cValue     the size text, lowercase and trimmed
-	#   nRows      the number of rows of the matrix
-	#   nCols      the number of columns of the matrix
+	#   pxValue    the size text, lowercase and trimmed
+	#   pxRows     the number of rows of the matrix
+	#   pxCols     the number of columns of the matrix
 	#   returns    TRUE or FALSE (1 or 0); FALSE for a text of any other form
 	#   note       > needs both dimensions strictly above the number and < both strictly below it
 	#   see        CheckSize, _SizeDimensionHolds
@@ -867,8 +867,8 @@ end
 	end
 	# TRUE if one side of a size, a number or m or n, holds for a count of rows or columns.
 	#
-	#   cSpec      the side of the size, such as 3, m or n
-	#   nCount     the number of rows or of columns
+	#   pxSpec     the side of the size, such as 3, m or n
+	#   pxCount    the number of rows or of columns
 	#   returns    TRUE or FALSE (1 or 0); m and n accept any count, a number must equal it
 	#   see        _SizeTextHolds
 	def _SizeDimensionHolds(pxSpec, pxCount)
@@ -885,7 +885,7 @@ end
 	# TRUE if the matrix has the named shape: square, rectangular (not square), tall, wide, row or column; any other name gives FALSE.
 	#
 	#   _cShape_   the shape name
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       rowvector and colvector are accepted for row and column
 	#   see        CheckSize, CheckProperty
@@ -913,7 +913,7 @@ end
 	# TRUE if every element of the matrix satisfies the element constraints of the token: a range, a set or one exact value.
 	#
 	#   _aToken_   an element token
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        CheckProperty, Match
 	def CheckElements(pxToken, pxMatrix)
@@ -979,7 +979,7 @@ end
 	# Accepts every matrix, because no text states what a row term should check.
 	#
 	#   _aToken_   a row token
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE, always
 	#   warning    stub kept on purpose: the body is return 1, so a row term never rejects a matrix;
 	#              the syntax and the meaning of a row term are missing from the header, the
@@ -992,7 +992,7 @@ end
 	# Accepts every matrix, because no text states what a col term should check.
 	#
 	#   _aToken_   a token of type col
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE, always
 	#   warning    stub kept on purpose: the body is return 1, so a col term never rejects a matrix;
 	#              the syntax and the meaning of a col term are missing from the header, the
@@ -1005,7 +1005,7 @@ end
 	# TRUE if the matrix is square; the values that a diagonal term states are not tested.
 	#
 	#   _aToken_   a diagonal token
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   warning    stub kept on purpose: it only tests squareness, so diagonal(1) accepts any square
 	#              matrix; the syntax and the meaning of a diagonal term are missing from the
@@ -1030,7 +1030,7 @@ end
 	# TRUE if the matrix has the named property: square, symmetric, diagonal, identity, zero, upper or lower.
 	#
 	#   _cProperty_   the property name, upper and lower also as uppertriangular and lowertriangular
-	#   aMatrix       the matrix to test
+	#   pxMatrix      the matrix to test
 	#   returns       TRUE or FALSE (1 or 0); FALSE for any other name
 	#   see           CheckShape, IsSymmetric, IsDiagonal, IsIdentity
 	def CheckProperty(pxProperty, pxMatrix)
@@ -1128,7 +1128,7 @@ end
 	# Accepts every matrix, because no text names the patterns a pattern term could check.
 	#
 	#   _cPattern_   the pattern name
-	#   aMatrix      the matrix to test
+	#   pxMatrix     the matrix to test
 	#   returns      TRUE, always
 	#   warning      stub kept on purpose: the body is return 1; the names of the patterns and their
 	#                meaning are missing from the header, the blocks and the tests
@@ -1140,7 +1140,7 @@ end
 	# TRUE if the matrix is square; the determinant value that a term states is not tested.
 	#
 	#   _aToken_   a determinant token
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   warning    stub kept on purpose: it only tests squareness, so determinant(5) accepts a square
 	#              matrix whose determinant is -3; whether determinant(5) means equal to 5 and which
@@ -1160,7 +1160,7 @@ end
 	# Accepts every matrix: the sum of its elements is added up and then ignored.
 	#
 	#   _aToken_   a sum token
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE, always
 	#   warning    stub kept on purpose: the body is return 1 after the sum is computed; whether
 	#              sum(45) means equal to 45 and which comparisons exist is not stated anywhere, and
@@ -1189,7 +1189,7 @@ end
 	
 	# Records the size, the matrix and the properties of a matrix as the matched parts of this object.
 	#
-	#   aMatrix    the matrix to describe
+	#   pxMatrix   the matrix to describe
 	#   returns    nothing; the matched parts change
 	#   note       the properties are Square, with Symmetric, Diagonal and Identity when they hold,
 	#              or Rectangular
@@ -1224,7 +1224,7 @@ end
 	end
 	# TRUE if the matrix is square and equal to its transpose.
 	#
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   note       an empty list raises error R2
 	#   see        IsDiagonal, IsIdentity, CheckProperty
@@ -1245,7 +1245,7 @@ end
 	end
 	# TRUE if the matrix is square and every element off the main diagonal is 0.
 	#
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        IsSymmetric, IsIdentity, CheckProperty
 	def IsDiagonal(pxMatrix)
@@ -1265,7 +1265,7 @@ end
 	end
 	# TRUE if the matrix is square with 1 on the main diagonal and 0 everywhere else.
 	#
-	#   aMatrix    the matrix to test
+	#   pxMatrix   the matrix to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        IsDiagonal, IsSymmetric, CheckProperty
 	def IsIdentity(pxMatrix)
@@ -1347,7 +1347,7 @@ end
 	end
 	# Stores a matrix as the target to show in Explain, without matching it.
 	#
-	#   paMatrix   the matrix to keep as target
+	#   pxMatrix   the matrix to keep as target
 	#   returns    nothing; the object changes
 	#   note       Matrix and Size are not changed by it
 	#   warning    the value is not checked: a non-matrix is stored, and Explain then raises "Bad
@@ -1383,7 +1383,7 @@ end
 	
 	# Returns the matrices of a list that match the pattern, in their order.
 	#
-	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   pxMatrices   a list of matrices, or [ "in", list ]
 	#   returns      a list of matrices; [ ] when none match
 	#   note         each tested matrix becomes the target, so the last matching one stays in the
 	#                matched parts
@@ -1414,7 +1414,7 @@ end
 		end
 	# Returns the positions in a list of the matrices that match the pattern.
 	#
-	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   pxMatrices   a list of matrices, or [ "in", list ]
 	#   returns      a list of numbers; [ ] when none match
 	#   see          MatchingMatrices, FindFirstMatchingMatrix
 	def FindMatchingMatrices(pxMatrices)
@@ -1445,7 +1445,7 @@ end
 		end
 	# Returns how many matrices of a list match the pattern.
 	#
-	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   pxMatrices   a list of matrices, or [ "in", list ]
 	#   returns      a number
 	#   see          MatchingMatrices, MatchesAll
 	def CountMatchingMatrices(pxMatrices)
@@ -1474,7 +1474,7 @@ end
 		end
 	# Returns the first matrix of a list that matches the pattern; raises an error when none does.
 	#
-	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   pxMatrices   a list of matrices, or [ "in", list ]
 	#   returns      a matrix
 	#   see          FindFirstMatchingMatrix, MatchingMatrices
 	def FirstMatchingMatrix(pxMatrices)
@@ -1502,7 +1502,7 @@ end
 		end
 	# Returns the position of the first matrix of a list that matches the pattern; raises an error when none does.
 	#
-	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   pxMatrices   a list of matrices, or [ "in", list ]
 	#   returns      a number
 	#   see          FirstMatchingMatrix, FindMatchingMatrices
 	def FindFirstMatchingMatrix(pxMatrices)
@@ -1530,7 +1530,7 @@ end
 		end
 	# TRUE if at least one matrix of the list matches the pattern, whatever its name suggests; FALSE if none does.
 	#
-	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   pxMatrices   a list of matrices, or [ "in", list ]
 	#   returns      TRUE if any matrix matches, FALSE if none does
 	#   note         kept as it is, because test/matrex/27_check_if_matches_any expects FALSE for a list
 	#                where nothing matches; to ask whether none matches, test CountMatchingMatrices = 0
@@ -1562,7 +1562,7 @@ end
 		end
 	# TRUE if every matrix of the list matches the pattern; an empty list gives TRUE.
 	#
-	#   paMatrices   a list of matrices, or [ "in", list ]
+	#   pxMatrices   a list of matrices, or [ "in", list ]
 	#   returns      TRUE or FALSE (1 or 0)
 	#   see          MatchesNone, CountMatchingMatrices
 	def MatchesAll(pxMatrices)
@@ -1594,7 +1594,7 @@ end
 	
 	# Appends a term to the pattern after a -> and parses the pattern again.
 	#
-	#   cConstraint   the term to add, such as property(symmetric)
+	#   pxConstraint  the term to add, such as property(symmetric)
 	#   returns       nothing; the pattern and tokens change
 	#   see           RemoveConstraint, Pattern
 	def AddConstraint(pxConstraint)
@@ -1610,7 +1610,7 @@ end
 	end
 	# Removes the term at a position from the pattern, so that Match stops testing it, and parses the pattern again.
 	#
-	#   nIndex     the position of the term, 1 is the first; a position out of range changes nothing
+	#   pxIndex    the position of the term, 1 is the first; a position out of range changes nothing
 	#   returns    nothing; the pattern text and the tokens change
 	#   note       a term is one part of the pattern between ->, so a part that holds & or | goes as a
 	#              whole; the pattern text is rewritten with " -> " between the parts that remain
@@ -1655,8 +1655,8 @@ end
 	
 	# Returns the share of cells that are equal in two matrices of the same size, from 0 to 1; matrices of different sizes score 0.
 	#
-	#   aMatrix1   the first matrix, or [ "between", m ]
-	#   aMatrix2   the second matrix, or [ "and", m ]
+	#   pxMatrix1  the first matrix, or [ "between", m ]
+	#   pxMatrix2  the second matrix, or [ "and", m ]
 	#   returns    a number from 0 to 1
 	#   note       the wrapped forms are what SimilarityScore(:Between = m1, :And = m2) passes
 	#   see        MostSimilarMatrix, FindMostSimilarMatrix
@@ -1707,7 +1707,7 @@ end
 	# Returns the matrix of a list with the highest similarity score to a target; the first wins a tie, and an empty list raises an error.
 	#
 	#   _aTargetMatrix_   the target matrix, or [ "to", m ]
-	#   paMatrices        a list of matrices, or [ "in", list ]
+	#   pxMatrices        a list of matrices, or [ "in", list ]
 	#   returns           a matrix
 	#   see               FindMostSimilarMatrix, SimilarityScore
 	def MostSimilarMatrix(pxTargetMatrix, pxMatrices)
@@ -1751,7 +1751,7 @@ end
 	# Returns the position in a list of the matrix most similar to a target matrix; the first one wins a tie.
 	#
 	#   _aTargetMatrix_   the target matrix, or [ "to", m ]
-	#   paMatrices        a list of matrices, or [ "in", list ]
+	#   pxMatrices        a list of matrices, or [ "in", list ]
 	#   returns           a number; 0 for an empty list
 	#   see               MostSimilarMatrix, SimilarityScore
 	def FindMostSimilarMatrix(pxTargetMatrix, pxMatrices)
@@ -1803,7 +1803,7 @@ end
 	
 	# Returns how a list splits under the pattern: the counts, the match rate and the matching and non matching matrices.
 	#
-	#   paMatrices   a list of matrices
+	#   pxMatrices   a list of matrices
 	#   returns      a list of [ name, value ] pairs: pattern, totalmatrices, matchingcount,
 	#                nonmatchingcount, matchrate, matching, nonmatching
 	#   warning      an empty list raises error R1, a division by zero
@@ -1837,7 +1837,7 @@ end
 	end
 	# Returns the names among square, symmetric, diagonal, identity, zero, upper and lower that every matching matrix of the list has.
 	#
-	#   paMatrices   a list of matrices
+	#   pxMatrices   a list of matrices
 	#   returns      a list of text; [ ] when no matrix of the list matches the pattern
 	#   note         the matrices that do not match the pattern are left out of the comparison; for
 	#                the matrices [ [[1,0],[0,1]] ] the answer is square, symmetric, diagonal,
@@ -1917,7 +1917,7 @@ end
 	
 	# TRUE if the text is made only of digits, minus signs and dots, so 1-2 and 1.5 both count.
 	#
-	#   cStr       the text to test
+	#   pxStr      the text to test
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        ParseSingleToken
 	def IsNumeric(pxStr)
@@ -1941,7 +1941,7 @@ end
 	
 	# Returns a new matrex whose pattern holds this pattern and the other one joined by &, so a matrix must satisfy both.
 	#
-	#   oOtherMatrex   the matrex to combine with
+	#   pxOtherMatrex  the matrex to combine with
 	#   returns        a stzMatrex; neither original changes
 	#   warning        raises an error when the argument is not a stzMatrex
 	#   see            Or_, Not_
@@ -1961,7 +1961,7 @@ end
 	end
 		# Returns a new matrex whose pattern holds this pattern and the other one joined by &, as And_ does.
 		#
-		#   oOtherMatrex   the matrex to combine with
+		#   pxOtherMatrex  the matrex to combine with
 		#   returns        a stzMatrex; neither original changes
 		#   warning        raises an error when the argument is not a stzMatrex
 		#   see            And_
@@ -1970,7 +1970,7 @@ end
 		end
 	# Returns a new matrex whose pattern holds this pattern and the other one joined by a vertical bar, so a matrix may satisfy either.
 	#
-	#   oOtherMatrex   the matrex to combine with
+	#   pxOtherMatrex  the matrex to combine with
 	#   returns        a stzMatrex; neither original changes
 	#   warning        raises an error when the argument is not a stzMatrex
 	#   see            And_, Not_
@@ -2058,8 +2058,8 @@ end
 	end
 	# Writes the value of one token key as JSON: tokens and constraints become arrays of objects, values an array.
 	#
-	#   cKey       the key of the pair
-	#   vValue     the value of the pair, text, number or list
+	#   pxKey      the key of the pair
+	#   pxValue    the value of the pair, text, number or list
 	#   returns    JSON text
 	#   see        TokenToJSON
 	def _JsonOfTokenValue(pxKey, pxValue)

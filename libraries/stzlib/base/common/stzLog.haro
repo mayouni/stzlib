@@ -90,7 +90,7 @@ class stzLog from stzObject
 
 	# Builds an empty log for one category, with the threshold info, no echo and no cap on the entries kept.
 	#
-	#   pcName     the category stamped on every entry, such as deploy
+	#   pxName     the category stamped on every entry, such as deploy
 	#   returns    nothing; the object is built
 	#   see        SetLevel, SetCap, SetEcho
 	def init(pxName)
@@ -105,7 +105,7 @@ class stzLog from stzObject
 	end
 	# Sets the lowest level that is recorded, so that anything below it is dropped from now on.
 	#
-	#   pcLevel    one of trace, debug, info, warn, error or fatal, in any case
+	#   pxLevel    one of trace, debug, info, warn, error or fatal, in any case
 	#   returns    nothing; use SetLevelQ to chain
 	#   note       entries already recorded stay
 	#   warning    raises an error naming the unknown level for any other text, and keeps the old
@@ -144,7 +144,7 @@ class stzLog from stzObject
 	end
 	# Sets how many entries the log keeps, evicting the oldest first; 0 means no limit.
 	#
-	#   pnCap      the most entries to keep, or 0 for no limit
+	#   pxCap      the most entries to keep, or 0 for no limit
 	#   returns    nothing; use SetCapQ to chain
 	#   note       the cap is applied when the next entry is recorded, so lowering it does not trim
 	#              at once
@@ -159,9 +159,9 @@ class stzLog from stzObject
 	end
 	# Records one entry with a level, a message and structured fields, unless the level is below the threshold.
 	#
-	#   pcLevel    the level of the entry, such as warn
-	#   pcMsg      the message text
-	#   paFields   a list of key and value pairs such as [ [ :part, "api" ] ], or [ ] for none
+	#   pxLevel    the level of the entry, such as warn
+	#   pxMsg      the message text
+	#   pxFields   a list of key and value pairs such as [ [ :part, "api" ] ], or [ ] for none
 	#   returns    the log itself, so writes chain
 	#   note       each entry is a hash-list with seq, ts, level, category, message and fields;
 	#              inside a trace scope a traceId field is added
@@ -202,7 +202,7 @@ class stzLog from stzObject
 	end
 	# Records a message at the lowest level, trace, with no fields.
 	#
-	#   pcMsg      the message text
+	#   pxMsg      the message text
 	#   returns    the log itself, so writes chain
 	#   see        Record, Debug
 	#@ aka  level shortcuts (no fields) -- the common case.
@@ -211,7 +211,7 @@ class stzLog from stzObject
 	end
 	# Records a message at level debug with no fields.
 	#
-	#   pcMsg      the message text
+	#   pxMsg      the message text
 	#   returns    the log itself, so writes chain
 	#   see        Record, Info
 	def Debug(pxMsg)
@@ -219,7 +219,7 @@ class stzLog from stzObject
 	end
 	# Records a message at level info with no fields.
 	#
-	#   pcMsg      the message text
+	#   pxMsg      the message text
 	#   returns    the log itself, so writes chain
 	#   see        Record, Warn
 	def Info(pxMsg)
@@ -227,7 +227,7 @@ class stzLog from stzObject
 	end
 	# Records a message at level warn with no fields.
 	#
-	#   pcMsg      the message text
+	#   pxMsg      the message text
 	#   returns    the log itself, so writes chain
 	#   see        Record, Error
 	def Warn(pxMsg)
@@ -235,7 +235,7 @@ class stzLog from stzObject
 	end
 	# Records a message at level error with no fields.
 	#
-	#   pcMsg      the message text
+	#   pxMsg      the message text
 	#   returns    the log itself, so writes chain
 	#   see        Record, Fatal
 	def Error(pxMsg)
@@ -243,7 +243,7 @@ class stzLog from stzObject
 	end
 	# Records a message at the highest level, fatal, with no fields.
 	#
-	#   pcMsg      the message text
+	#   pxMsg      the message text
 	#   returns    the log itself, so writes chain
 	#   see        Record, Error
 	def Fatal(pxMsg)
@@ -278,7 +278,7 @@ class stzLog from stzObject
 	end
 	# Returns the entries recorded at exactly the given level.
 	#
-	#   pcLevel    the level to keep, in any case
+	#   pxLevel    the level to keep, in any case
 	#   returns    a list of entries; [ ] when none or when the level is unknown
 	#   note       it is an exact match, so asking for warn does not return error
 	#   see        CountOfLevel, Where
@@ -296,7 +296,7 @@ class stzLog from stzObject
 	end
 	# Returns how many entries were recorded at exactly the given level.
 	#
-	#   pcLevel    the level to count, in any case
+	#   pxLevel    the level to count, in any case
 	#   returns    a number; 0 for an unknown level
 	#   see        EntriesOfLevel
 	def CountOfLevel(pxLevel)
@@ -304,8 +304,8 @@ class stzLog from stzObject
 	end
 	# Returns the entries that carry a field with the given key and value.
 	#
-	#   pcKey      the field key to look for, such as part
-	#   pValue     the value that field must have
+	#   pxKey      the field key to look for, such as part
+	#   pxValue    the value that field must have
 	#   returns    a list of entries; [ ] when none match
 	#   note       key and value are compared as text, so 2 and "2" match
 	#   see        OfTrace, Record
@@ -329,7 +329,7 @@ class stzLog from stzObject
 	end
 	# Returns the entries stamped with the given trace id, which links a request's trace to its log lines.
 	#
-	#   pcTraceId   the trace id text
+	#   pxTraceId   the trace id text
 	#   returns     a list of entries; [ ] when none carries that id
 	#   see         Where, Record
 	#@ aka  every entry stamped with this trace id (perf P9) -- the bridge from an alert's trip trace-ids to the log lines of those trips.
@@ -338,7 +338,7 @@ class stzLog from stzObject
 	end
 	# Returns the entries recorded at or after a time given in epoch milliseconds.
 	#
-	#   pnMs       the earliest time to keep, in epoch milliseconds
+	#   pxMs       the earliest time to keep, in epoch milliseconds
 	#   returns    a list of entries, oldest first
 	#   see        Entries
 	#@ aka  entries at or after an epoch-ms timestamp.
@@ -407,7 +407,7 @@ class stzLog from stzObject
 	end
 	# Writes the text rendering of the entries to a file, replacing its contents.
 	#
-	#   pcPath     the file to write
+	#   pxPath     the file to write
 	#   returns    the log itself, so calls chain
 	#   see        AsText, WriteJsonToFile
 	def WriteToFile(pxPath)
@@ -416,7 +416,7 @@ class stzLog from stzObject
 	end
 	# Writes the JSON rendering of the entries to a file, replacing its contents.
 	#
-	#   pcPath     the file to write
+	#   pxPath     the file to write
 	#   returns    the log itself, so calls chain
 	#   see        AsJson, WriteToFile
 	def WriteJsonToFile(pxPath)

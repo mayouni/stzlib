@@ -49,8 +49,8 @@ class stzString from stzObject
 
 	# Applies an operator to the string and a value; [] reads the char at a position and + appends.
 	#
-	#   pOp        the operator, as text
-	#   pValue     the right-hand value
+	#   pxOp       the operator, as text
+	#   pxValue    the right-hand value
 	#   returns    the result of the operator
 	#   see        Update
 	#@ aka  Ring's `obj[n]` syntax dispatches to operator("[]", n). For stzString we want the n-th codepoint (1-based). Negative n counts from the end: Q("ABCDE")[-1] = "E", [-2] = "D".
@@ -447,7 +447,7 @@ class stzString from stzObject
 	end
 	# Returns the runs of identical characters on the left and on the right of a substring, for each occurrence bounded on both sides.
 	#
-	#   pcSub      the substring to look around
+	#   ptSub      the substring to look around
 	#   returns    a flat list: left run, right run, for each such occurrence
 	#   see        Bounds
 	#   example    o1 = new stzString("**ab**")
@@ -516,8 +516,8 @@ class stzString from stzObject
 	end
 	# Returns, for each occurrence of the substring, the chars on its two sides, each side capped to n chars.
 	#
-	#   pcSub      the substring
-	#   n          how many chars on each side
+	#   ptSub      the substring
+	#   pxN        how many chars on each side
 	#   returns    a list of pairs
 	#   see        BoundsOf
 	#@ aka  BoundsOfUpToNChars(pcSub, n): like BoundsOf but cap each PER-OCCURRENCE side at n chars (counted from the inside out). n can also be the list [nBefore, nAfter] for independent caps.
@@ -577,8 +577,8 @@ class stzString from stzObject
 	end
 	# Returns, for each occurrence of the substring, the chars before and after it, with sizes given.
 	#
-	#   nBefore    how many chars before
-	#   nAfter     how many chars after
+	#   pxBefore   how many chars before
+	#   pxAfter    how many chars after
 	#   returns    a list of pairs
 	#   see        BoundsOf
 	def BoundsOfXT3(ptSub, pxBefore, pxAfter)
@@ -661,7 +661,7 @@ class stzString from stzObject
 	end
 	# TRUE if the string has more chars than the given number or text.
 	#
-	#   pVal       a number of chars, or a text to compare with
+	#   pxVal      a number of chars, or a text to compare with
 	#   returns    TRUE or FALSE
 	#   see        HasLessChars
 	def HasMoreChars(pxVal)
@@ -678,7 +678,7 @@ class stzString from stzObject
 		end
 	# TRUE if the string has fewer chars than the given number or text.
 	#
-	#   pVal       a number of chars, or a text to compare with
+	#   pxVal      a number of chars, or a text to compare with
 	#   returns    TRUE or FALSE
 	#   see        HasMoreChars
 	def HasLessChars(pxVal)
@@ -698,7 +698,7 @@ class stzString from stzObject
 		end
 	# TRUE if both strings hold the same number of chars.
 	#
-	#   pVal       the other string, or a number of chars
+	#   pxVal      the other string, or a number of chars
 	#   returns    TRUE or FALSE
 	#   see        HasMoreChars
 	def HasSameNumberOfCharsAs(pxVal)
@@ -758,7 +758,7 @@ class stzString from stzObject
 
 	# Replaces the whole content by the given string, in place.
 	#
-	#   pcNewStr   the new content
+	#   pxNewStr   the new content
 	#   returns    nothing; the string changes
 	#   see        UpdateWith
 	def Update(pxNewStr)
@@ -855,7 +855,7 @@ class stzString from stzObject
 
 	# Returns the char at position n.
 	#
-	#   n          the position, from 1
+	#   pxN        the position, from 1
 	#   returns    a string
 	#   see        NthCharRemoved
 	#@ aka  The char at position n (codepoint-aware).
@@ -1250,7 +1250,7 @@ class stzString from stzObject
 	#
 	#   _n1_          the first position of the section
 	#   _n2_          the last position of the section
-	#   pcNewSubStr   the text that takes its place; :With = text is accepted
+	#   pxNewSubStr   the text that takes its place; :With = text is accepted
 	#   returns       nothing; the text changes
 	#   see           Section, ReplaceAt, RemoveSection
 	#   example       o1.ReplaceSection(2, 4, "-")
@@ -1424,7 +1424,7 @@ class stzString from stzObject
 		end
 	# Returns the pieces of text outside the occurrences of a substring.
 	#
-	#   pcSubStr   the text whose occurrences are cut out
+	#   ptSubStr   the text whose occurrences are cut out
 	#   returns    a list of strings
 	#   see        FindAsSections, Sections
 	#   example    ? @@( o1.FindAntiSections("an") )
@@ -1528,7 +1528,7 @@ class stzString from stzObject
 	end
 	# TRUE if the text contains the given substring.
 	#
-	#   pcSubStr   the text to look for
+	#   ptSubStr   the text to look for
 	#   returns    TRUE or FALSE
 	#   note       case-sensitive: ContainsCS takes the flag
 	#   see        Find, ContainsThese
@@ -1586,7 +1586,7 @@ class stzString from stzObject
 		end
 	# TRUE if the text is one of the items of the given list.
 	#
-	#   paList     the list of strings to look in
+	#   pvList     the list of strings to look in
 	#   returns    TRUE or FALSE
 	#   see        Contains
 	#   example    ? o1.ExistsInList([ "apple", "banana" ])
@@ -1614,7 +1614,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the first occurrence of the substring.
 	#
-	#   pcSubStr   the text to look for
+	#   ptSubStr   the text to look for
 	#   returns    a number; -1 when the substring is absent
 	#   see        Find, FindLast, FindNth
 	#   example    ? o1.FindFirst("an")
@@ -1660,7 +1660,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the next occurrence of the substring after a position.
 	#
-	#   pcSubStr   the text to look for
+	#   ptSubStr   the text to look for
 	#   _nStart_   the position to search after
 	#   returns    a number; 0 when there is none
 	#   see        FindPrevious, FindNth
@@ -1685,7 +1685,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth occurrence of the substring after a given position; 0 when there is none.
 	#
-	#   n          which occurrence, counted from the starting position
+	#   pxN        which occurrence, counted from the starting position
 	#   returns    a number
 	#   see        FindPreviousNth
 	def FindNextNth(pxN, ptSubStr, pxStart)
@@ -1787,7 +1787,7 @@ class stzString from stzObject
 	end
 	# Returns the numbers that come right after the given substring, each as a string.
 	#
-	#   pcSubStr   the text the numbers follow
+	#   ptSubStr   the text the numbers follow
 	#   returns    a list of strings
 	#   see        Numbers
 	#   example    o1 = new stzString("x 12 y 7")
@@ -1940,10 +1940,10 @@ class stzString from stzObject
 		end
 	# Replaces occurrences of a substring within a section by a new one, in place.
 	#
-	#   pA         the substring
-	#   pB         the position the section starts at
-	#   pC         the position it ends at
-	#   pD         the new text
+	#   pxA        the substring
+	#   pxB        the position the section starts at
+	#   pxC        the position it ends at
+	#   pxD        the new text
 	#   returns    nothing; the string changes
 	#   see        Replace
 	#@ aka  ReplaceInSection: replace occurrences of pSubStr within the section [n1, n2] with pNew. Polymorphic on argument order: ReplaceInSection(n1, n2, pSubStr, pNew) -- bounds first ReplaceInSection(pSubStr, pNew, n1, n2) -- substrings first
@@ -1982,7 +1982,7 @@ class stzString from stzObject
 		end
 	# Uppercases a substring wherever it occurs, or a section [ start, end ], in place.
 	#
-	#   p1         the substring, or the section [ start, end ]
+	#   pxP1       the substring, or the section [ start, end ]
 	#   returns    nothing; the string changes
 	#   see        Uppercase
 	#@ aka  UppercaseSubString: uppercase a section or a named substring. Accepts: - UppercaseSubString(pcSub) : every occurrence - UppercaseSubString([n1, n2]) : 1-arg list form
@@ -2034,7 +2034,7 @@ class stzString from stzObject
 	end
 	# Returns a copy keeping n chars at each end with "..." between; the string is unchanged.
 	#
-	#   n          how many chars to keep at each end
+	#   pxN        how many chars to keep at each end
 	#   returns    a string
 	#   see        Shortened
 	def ShortenedN(pxN)
@@ -2072,7 +2072,7 @@ class stzString from stzObject
 		end
 		# Returns a copy keeping the first and last three chars with the given ellipsis between; the string is unchanged.
 		#
-		#   p1         the ellipsis
+		#   pxP1       the ellipsis
 		#   returns    a string
 		#   see        Shortened
 		#@ aka  ShortenedUsing(pcEllipsis): keep first+last 3 chars, glued with the ellipsis.
@@ -2143,7 +2143,7 @@ class stzString from stzObject
 	end
 	# Appends a text, or pads the text with spaces up to a length, in place.
 	#
-	#   pWith      a string to append, or a number: the length to pad to
+	#   pxWith     a string to append, or a number: the length to pad to
 	#   returns    nothing; the text changes
 	#   see        Append
 	#   example    o1.Extend("!")
@@ -2186,7 +2186,7 @@ class stzString from stzObject
 		end
 	# Pads the string with spaces up to position n, in place.
 	#
-	#   n          the position to reach
+	#   pxN        the position to reach
 	#   returns    nothing; the string changes
 	#   see        ExtendTo
 	def ExtendToPosition(pxN)
@@ -2209,8 +2209,8 @@ class stzString from stzObject
 		end
 	# Pads the string with a char up to position n, in place.
 	#
-	#   n          the position to reach
-	#   pcChar     the char used to pad
+	#   pxN        the position to reach
+	#   pxChar     the char used to pad
 	#   returns    nothing; the string changes
 	#   see        ExtendToWith
 	def ExtendToPositionWith(pxN, pxChar)
@@ -2556,7 +2556,7 @@ class stzString from stzObject
 	end
 		# Returns how many times the substring occurs in the text.
 		#
-		#   pcSubStr   the text to count; :Of = text is accepted
+		#   pxSubStr   the text to count; :Of = text is accepted
 		#   returns    a number
 		#   see        Count
 		#   example    ? o1.NumberOfOccurrence("a")
@@ -2620,7 +2620,7 @@ class stzString from stzObject
 	end
 	# Returns the positions of every occurrence of the substring, as a list of numbers.
 	#
-	#   pcSubStr   the text to look for, or a list of texts to look for together
+	#   pxSubStr   the text to look for, or a list of texts to look for together
 	#   returns    a list of numbers; [ ] when it is absent
 	#   note       positions are in characters, not bytes
 	#   note       case-sensitive: FindCS takes the flag
@@ -2681,7 +2681,7 @@ class stzString from stzObject
 	end
 	# Returns the positions of the substring inside a section of the text, counted from the start of the whole text.
 	#
-	#   pcSubStr   the text to look for
+	#   ptSubStr   the text to look for
 	#   _n1_       the first position of the section
 	#   _n2_       the last position of the section
 	#   returns    a list of numbers
@@ -2703,8 +2703,8 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth occurrence of the substring.
 	#
-	#   n          which occurrence, counting from 1
-	#   pcSubStr   the text to look for
+	#   pxN        which occurrence, counting from 1
+	#   ptSubStr   the text to look for
 	#   returns    a number; -1 when there are fewer than n occurrences
 	#   see        Find, FindFirst, FindLast
 	#   example    ? o1.FindNth(2, "an")
@@ -2720,7 +2720,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the last occurrence of the substring.
 	#
-	#   pcSubStr   the text to look for
+	#   ptSubStr   the text to look for
 	#   returns    a number; 0 when the substring is absent
 	#   see        FindFirst, Find, FindNth
 	#   example    ? o1.FindLast("an")
@@ -2741,7 +2741,7 @@ class stzString from stzObject
 	end
 	# TRUE if the text starts with the given prefix.
 	#
-	#   pcSubStr   the prefix to test
+	#   ptSubStr   the prefix to test
 	#   returns    TRUE or FALSE
 	#   see        EndsWith
 	#   example    ? o1.StartsWith("ba")
@@ -2760,7 +2760,7 @@ class stzString from stzObject
 	end
 	# TRUE if the text ends with the given suffix.
 	#
-	#   pcSubStr   the suffix to test
+	#   ptSubStr   the suffix to test
 	#   returns    TRUE or FALSE
 	#   see        StartsWith
 	#   example    ? o1.EndsWith("na")
@@ -3015,8 +3015,8 @@ class stzString from stzObject
 		end
 	# Replaces every occurrence of a substring by another, in place.
 	#
-	#   pcSubStr      the text to replace, or a list of texts
-	#   pcNewSubStr   the text to put instead; :By = text is accepted, and :By = list replaces the
+	#   pxSubStr      the text to replace, or a list of texts
+	#   pxNewSubStr   the text to put instead; :By = text is accepted, and :By = list replaces the
 	#                 occurrences one by one
 	#   returns       nothing; the text changes. ReplaceQ returns the object for chaining
 	#   see           ReplaceAt, ReplaceByMany, Remove
@@ -3071,8 +3071,8 @@ class stzString from stzObject
 		end
 		# Replaces every occurrence of a substring by another, in place, as Replace does.
 		#
-		#   pcSubStr      the text to replace
-		#   pcNewSubStr   the text to put instead
+		#   ptSubStr      the text to replace
+		#   ptNewSubStr   the text to put instead
 		#   returns       nothing; the text changes
 		#   see           Replace
 		#   example       o1.ReplaceAll("an", "AN")
@@ -3122,7 +3122,7 @@ class stzString from stzObject
 		end
 	# Removes every occurrence of a substring, in place.
 	#
-	#   pcSubStr   the text to remove
+	#   ptSubStr   the text to remove
 	#   returns    nothing; the text changes. RemoveQ returns the object for chaining
 	#   see        RemoveAll, RemoveAt, RemoveSection, Replace
 	#   example    o1.Remove("an")
@@ -3139,7 +3139,7 @@ class stzString from stzObject
 		end
 		# Removes every occurrence of a substring, in place, as Remove does.
 		#
-		#   pcSubStr   the text to remove
+		#   ptSubStr   the text to remove
 		#   returns    nothing; the text changes
 		#   see        Remove
 		#   example    o1.RemoveAll("an")
@@ -3513,7 +3513,7 @@ class stzString from stzObject
 		end
 	# Replaces the nth occurrence of the substring by a new one, in place.
 	#
-	#   n          which occurrence
+	#   pxN        which occurrence
 	#   returns    nothing; the string changes
 	#   see        ReplaceNthOccurrence
 	def ReplaceNth(pxN, ptSubStr, ptNewSubStr)
@@ -3694,8 +3694,8 @@ class stzString from stzObject
 	end
 	# Replaces the occurrences of a substring one by one by the items of a list, in place.
 	#
-	#   pcSubStr         the text to replace
-	#   paReplacements   the replacements, used one per occurrence; :By = list is accepted
+	#   ptSubStr         the text to replace
+	#   pxReplacements   the replacements, used one per occurrence; :By = list is accepted
 	#   returns          nothing; the text changes
 	#   see              Replace, ReplaceManyByMany
 	#   example          o1.ReplaceByMany("an", [ "1", "2" ])
@@ -3798,8 +3798,8 @@ class stzString from stzObject
 		end
 	# Replaces the text by a new one only where it lies between the given bounds, in place.
 	#
-	#   pcWhat     the text to replace
-	#   pcNew      the text that takes its place
+	#   ptWhat     the text to replace
+	#   pxNew      the text that takes its place
 	#   returns    nothing; the string changes
 	#   see        Replace
 	#@ aka  ReplaceSubStringBoundedBy(pcWhat, pacBounds, pcNew): replace pcWhat with pcNew only when it sits inside a bounded section. pacBounds may be ["open","close"] OR a single string used both ways. ReplaceSubStringBoundedBy(pcWhat, bounds, :With = new): replace the occurrences of pcWhat that ARE a whole bounded region's content (the same equality contract as FindSubStringBoundedBy; same-string bounds pa
@@ -3858,9 +3858,9 @@ class stzString from stzObject
 		end
 	# Replaces the old text by the new one only where it stands at the given position, in place.
 	#
-	#   n          the position
-	#   pcOld      the text to replace
-	#   pcNew      the text that takes its place
+	#   pxN        the position
+	#   ptOld      the text to replace
+	#   pxNew      the text that takes its place
 	#   returns    nothing; the string changes
 	#   see        Replace
 	#@ aka  ReplaceSubStringAtPosition(n, pcOld, pcNew): replace pcOld with pcNew only at character position n (so pcOld must start at n).
@@ -3889,9 +3889,9 @@ class stzString from stzObject
 		end
 	# Replaces the substring that sits at position n by a new one, in place.
 	#
-	#   n          the position, or a list of positions
-	#   pcOld      the text expected at that position
-	#   pcNew      the text to put there; :By = text is accepted
+	#   pxN        the position, or a list of positions
+	#   ptOld      the text expected at that position
+	#   pxNew      the text to put there; :By = text is accepted
 	#   returns    nothing; the text changes
 	#   see        Replace, ReplaceSection
 	#   example    o1.ReplaceAt(2, "an", "XY")
@@ -3929,8 +3929,8 @@ class stzString from stzObject
 		end
 	# Replaces the char at a position by a new one, in place.
 	#
-	#   pP1        :Position = n
-	#   pP2        :By = the new char
+	#   pxP1       :Position = n
+	#   pxP2       :By = the new char
 	#   returns    nothing; the string changes
 	#   note       written ReplaceCharAt(:Position = n, :By = char)
 	#   see        ReplaceNthChar
@@ -3960,8 +3960,8 @@ class stzString from stzObject
 		end
 	# Replaces the char at position n by a new one, in place.
 	#
-	#   n          the position
-	#   pcNew      the new char
+	#   pxN        the position
+	#   pxNew      the new char
 	#   returns    nothing; the string changes
 	#   see        ReplaceCharAt
 	#@ aka  ReplaceCharAt(n, pcNew) -- single-char-at-position form. (Named-param :Position/:By form lives at ReplaceCharAt2 above.)
@@ -3982,7 +3982,7 @@ class stzString from stzObject
 	end
 	# Replaces the char at each given position by a new char, in place.
 	#
-	#   pNamed     the new char, or :With = char
+	#   pxNamed    the new char, or :With = char
 	#   returns    nothing; the string changes
 	#   see        ReplaceCharsAtPositionsByMany
 	#@ aka  ReplaceCharsAtPositions(anPos, :With/:By = pcNewChar) -- replace the char at each listed position with pcNewChar.
@@ -4016,7 +4016,7 @@ class stzString from stzObject
 		end
 	# Replaces the char at each given position by the matching new char, one by one, in place.
 	#
-	#   paChars    the new chars, one per position
+	#   pxChars    the new chars, one per position
 	#   returns    nothing; the string changes
 	#   see        ReplaceCharsAtPositions
 	#@ aka  ReplaceCharsAtPositionsByMany(anPos, paChars): per-position parallel replacement -- position anPos[i] gets replaced by paChars[i] (cycling if there are more positions than chars).
@@ -4061,8 +4061,8 @@ class stzString from stzObject
 		end
 	# Returns the chars around a section of the string, as the harvest asks.
 	#
-	#   p1         :OnSection = [ start, end ]
-	#   p2         :AndHarvest = [ :NCharsBefore = a, :NCharsAfter = b ]
+	#   pxP1       :OnSection = [ start, end ]
+	#   pxP2       :AndHarvest = [ :NCharsBefore = a, :NCharsAfter = b ]
 	#   returns    a list of the chars harvested
 	#   see        Section
 	#@ aka  Sit(:OnSection = [n1, n2], :AndHarvest = [:NCharsBefore=a, :NCharsAfter=b]) -- "sit on a section" and harvest a chars to the left + b chars to the right of it. Returns [cLeft, cRight]. Sit(:OnSection = [n1,n2] / :OnPosition = n, :AndHarvest = [...] / :AndHarvestSections = [...]): sit on a section (or single position) and harvest what's around it. Harvest specs: :NCharsBefore / :NCharsAfter (fixed 
@@ -4732,9 +4732,9 @@ class stzString from stzObject
 
 	# Inserts a text before position n, in place.
 	#
-	#   n          the position to insert before, or a text to insert before; :Position = n is
+	#   pxN        the position to insert before, or a text to insert before; :Position = n is
 	#              accepted
-	#   pcSubStr   the text to insert
+	#   pxSubStr   the text to insert
 	#   returns    nothing; the text changes
 	#   see        AddXT, Append
 	#   example    o1.InsertBefore(1, ">")
@@ -4812,7 +4812,7 @@ class stzString from stzObject
 		end
 		# Inserts the text before position n, in place.
 		#
-		#   n          the position to insert before
+		#   pxN        the position to insert before
 		#   returns    nothing; the string changes
 		#   see        InsertAfterPosition
 		def InsertBeforePosition(pxN, ptSubStr)
@@ -4820,8 +4820,8 @@ class stzString from stzObject
 		end
 	# Pads the string with a char up to length n, in place.
 	#
-	#   n          the length to reach
-	#   pcChar     the char used to pad
+	#   pxN        the length to reach
+	#   pxChar     the char used to pad
 	#   returns    nothing; the string changes
 	#   see        ExtendTo
 	#@ aka  ExtendToWith(n, pcChar): pad the string out to total length n by appending copies of pcChar at the end.
@@ -4849,7 +4849,7 @@ class stzString from stzObject
 		end
 	# Pads the string to length n by cycling through its own chars, in place.
 	#
-	#   n          the length to reach
+	#   pxN        the length to reach
 	#   returns    nothing; the string changes
 	#   see        ExtendToWith
 	#@ aka  Pad the string to total length n by cycling its own chars (mutating).
@@ -4875,8 +4875,8 @@ class stzString from stzObject
 		end
 	# Pads the string to length n by cycling through the given chars, in place.
 	#
-	#   n                the length to reach
-	#   pcCharsOrRange   the chars to cycle, or a range
+	#   pxN              the length to reach
+	#   pxCharsOrRange   the chars to cycle, or a range
 	#   returns          nothing; the string changes
 	#   see              ExtendToWith
 	#@ aka  Pad the string to total length n by cycling the given chars or range (mutating).
@@ -4980,7 +4980,7 @@ class stzString from stzObject
 		end
 		# Inserts the text before position n, in place.
 		#
-		#   n          the position to insert before
+		#   pxN        the position to insert before
 		#   returns    nothing; the string changes
 		#   see        Insert
 		def InsertAt(pxN, ptSubStr)
@@ -4992,7 +4992,7 @@ class stzString from stzObject
 		end
 	# Inserts the text after a position, or after a given anchor substring, in place.
 	#
-	#   n          the position, or the anchor substring, to insert after
+	#   pxN        the position, or the anchor substring, to insert after
 	#   returns    nothing; the string changes
 	#   see        InsertBefore
 	#@ aka  Insert pcSubStr AFTER position n -- or after the given anchor substring (mutating).
@@ -5027,7 +5027,7 @@ class stzString from stzObject
 		end
 		# Inserts the text after position n, in place.
 		#
-		#   n          the position to insert after
+		#   pxN        the position to insert after
 		#   returns    nothing; the string changes
 		#   see        InsertBeforePosition
 		def InsertAfterPosition(pxN, ptSubStr)
@@ -5035,7 +5035,7 @@ class stzString from stzObject
 		end
 	# Inserts the text after each of the given positions, in place.
 	#
-	#   anPos      the positions to insert after
+	#   pxPos      the positions to insert after
 	#   returns    nothing; the string changes
 	#   see        InsertBeforePositions
 	#@ aka  InsertAfterPositions(anPos, pcStr): insert pcStr after each position in anPos. Walk descending so earlier positions stay valid as later inserts shift the string.
@@ -5086,8 +5086,8 @@ class stzString from stzObject
 		end
 	# Inserts the text after every n chars, in place.
 	#
-	#   n          the chunk size
-	#   pcStr      the text to insert
+	#   pxN        the chunk size
+	#   ptStr      the text to insert
 	#   returns    nothing; the string changes
 	#   see        InsertAfterPositions
 	#@ aka  InsertAfterEachNChars(n, pcStr) -- insert pcStr after every n characters, walking from start by default. :StartingFrom = :End walks from the right.
@@ -5184,7 +5184,7 @@ class stzString from stzObject
 	end
 	# Returns the text with each word reduced to its stem, in the given language.
 	#
-	#   pcLang     the language
+	#   ptLang     the language
 	#   returns    a string
 	#   see        Stemmed
 	# --- Stemming (Snowball, 25 languages) ---
@@ -5203,7 +5203,7 @@ class stzString from stzObject
 		end
 	# Returns the stem of each word, in the given language.
 	#
-	#   pcLang     the language
+	#   ptLang     the language
 	#   returns    a list of strings
 	#   see        StemmedWords
 	def StemmedWordsInLanguage(ptLang)
@@ -5276,7 +5276,7 @@ class stzString from stzObject
 	end
 	# Returns the text with each word replaced by its lemma, in the given language.
 	#
-	#   pcLang     the language
+	#   ptLang     the language
 	#   returns    a string
 	#   see        Lemmatized
 	# --- Lemmatization (dictionary form) ---
@@ -5295,7 +5295,7 @@ class stzString from stzObject
 		end
 	# Returns the lemma of each word, in the given language.
 	#
-	#   pcLang     the language
+	#   ptLang     the language
 	#   returns    a list of strings
 	#   see        LemmatizedWords
 	def LemmatizedWordsInLanguage(ptLang)
@@ -5410,7 +5410,7 @@ class stzString from stzObject
 		end
 	# Returns the named entities of the given type found in the text.
 	#
-	#   pcType     the entity type, such as "PERSON"
+	#   ptType     the entity type, such as "PERSON"
 	#   returns    a list of strings
 	#   see        Entities
 	def EntitiesOfType(ptType)
@@ -5490,7 +5490,7 @@ class stzString from stzObject
 	end
 	# Returns the n key phrases of the text.
 	#
-	#   n          how many phrases
+	#   pxN        how many phrases
 	#   returns    a list of strings
 	#   see        SummarizedIn
 	def KeyPhrases(pxN)
@@ -5515,7 +5515,7 @@ class stzString from stzObject
 	end
 	# Returns the n keywords of the text, best first.
 	#
-	#   n          how many keywords
+	#   pxN        how many keywords
 	#   returns    a list of strings
 	#   see        KeyPhrases
 	def RankedKeywords(pxN)
@@ -5529,7 +5529,7 @@ class stzString from stzObject
 		end
 	# Returns the n sentences that best summarize the text.
 	#
-	#   n          how many sentences
+	#   pxN        how many sentences
 	#   returns    a list of strings
 	#   see        SummarizedIn
 	def SummarySentences(pxN)
@@ -5543,7 +5543,7 @@ class stzString from stzObject
 		end
 	# Returns a summary of the text, shortened to about n sentences.
 	#
-	#   n          how much to keep
+	#   pxN        how much to keep
 	#   returns    a string
 	#   see        KeyPhrases
 	def SummarizedIn(pxN)
@@ -5570,7 +5570,7 @@ class stzString from stzObject
 	#==================================================#
 	# Returns the words with the given part-of-speech tag.
 	#
-	#   pcPenn     the Penn tag
+	#   ptPenn     the Penn tag
 	#   returns    a list of strings
 	#   see        TaggedWords
 	#@ aka  Fluent text-meaning layer -- thin delegators to the text domain (base/natural/stzText). Canonical form is Q(str).Text().<op>(); these keep Q(str).<op>() working too.
@@ -5633,7 +5633,7 @@ class stzString from stzObject
 	end
 	# Returns the sentences with the given polarity, such as positive.
 	#
-	#   pcPolarity   the polarity
+	#   ptPolarity   the polarity
 	#   returns      a list of strings
 	#   see          PositiveSentences
 	def SentencesThatAre(ptPolarity)
@@ -5669,7 +5669,7 @@ class stzString from stzObject
 	end
 	# Returns the sentence of the text closest to the query.
 	#
-	#   pcQuery    the query text
+	#   ptQuery    the query text
 	#   returns    a string
 	#   see        Sentences
 	def MostSimilarSentenceTo(ptQuery)
@@ -5742,8 +5742,8 @@ class stzString from stzObject
 	end
 	# Returns the occurrences of the word with the words around it, within a window.
 	#
-	#   pcWord     the word to look for
-	#   nWindow    how many words on each side
+	#   ptWord     the word to look for
+	#   pxWindow   how many words on each side
 	#   returns    a list of strings
 	#   see        KeyPhrases
 	def InContextWithWindow(ptWord, pxWindow)
@@ -5806,7 +5806,7 @@ class stzString from stzObject
 	end
 	# Returns the parts of the text around a separator.
 	#
-	#   pcSep      the separator; :Using = sep and :By = sep are accepted
+	#   pxSep      the separator; :Using = sep and :By = sep are accepted
 	#   returns    a list of strings; the separator is not in the parts
 	#   see        SplitAt, Words, Lines
 	#   example    o1 = new stzString("the quick fox")
@@ -5949,7 +5949,7 @@ class stzString from stzObject
 		end
 	# Returns the string cut into n parts of near-equal length; the string is unchanged.
 	#
-	#   n          the number of parts
+	#   pxN        the number of parts
 	#   returns    a list of strings
 	#   note       the parts are as even as possible, so "banana" in 4 parts is "ba", "na", "n", "a"
 	#   see        SplitToPartsOfNChars
@@ -6239,7 +6239,7 @@ class stzString from stzObject
 
 	# Returns the n leftmost chars, following the text direction.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    a string
 	#   see        NRightChars
 	#@ aka  The n leftmost chars, as a string (direction-aware).
@@ -6259,7 +6259,7 @@ class stzString from stzObject
 		end
 	# Returns the n rightmost chars, following the text direction.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    a string
 	#   see        NLeftChars
 	#@ aka  The n rightmost chars, as a string (direction-aware).
@@ -6279,7 +6279,7 @@ class stzString from stzObject
 		end
 	# Returns the first n chars of the string.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    a string
 	#   see        FirstNChars
 	#@ aka  The first n chars of the string.
@@ -6288,7 +6288,7 @@ class stzString from stzObject
 	end
 	# Returns the n chars from the end of the string.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    a string
 	#   see        LastNChars
 	#@ aka  The last n chars of the string.
@@ -6377,7 +6377,7 @@ class stzString from stzObject
 	# Replaces several sections by as many new texts, in place.
 	#
 	#   _aSections_      the sections to replace, ascending and not overlapping, each [ start, end ]
-	#   paReplacements   the new texts, one per section
+	#   pxReplacements   the new texts, one per section
 	#   returns          nothing; the text changes
 	#   warning          unsorted or overlapping sections raise an error
 	#   see              ReplaceSection
@@ -6557,7 +6557,7 @@ class stzString from stzObject
 		end
 	# Replaces the run of identical chars at the start by the given text, in place.
 	#
-	#   pWith      the new text, or :With = text
+	#   pxWith     the new text, or :With = text
 	#   returns    nothing; the string changes
 	#   see        ReplaceTrailingChars
 	#@ aka  ReplaceLeadingChars(:With = pcNew) -- collapse the leading run of a single repeated char into one instance of pcNew. Examples: "___VAR---" + :With="*" -> "*VAR---" "aaaaHELLO" + :With="A" -> "AHELLO" If there's no run (the first 2 chars differ), the string is returned unchanged.
@@ -6584,7 +6584,7 @@ class stzString from stzObject
 		end
 	# Replaces the run of identical chars at the end by the given text, in place.
 	#
-	#   pWith      the new text, or :With = text
+	#   pxWith     the new text, or :With = text
 	#   returns    nothing; the string changes
 	#   see        ReplaceLeadingChars
 	#@ aka  Replace the run of identical chars at the end of the string with the given string (mutating).
@@ -6611,7 +6611,7 @@ class stzString from stzObject
 		end
 	# Replaces the leading run and the trailing run of identical chars by the given text, in place.
 	#
-	#   pWith      the new text, or :With = text
+	#   pxWith     the new text, or :With = text
 	#   returns    nothing; the string changes
 	#   see        ReplaceLeadingChars
 	def ReplaceLeadingAndTrailingChars(pxWith)
@@ -6624,7 +6624,7 @@ class stzString from stzObject
 		end
 	# Replaces the leading run by the new text when the leading char equals the given one, in place.
 	#
-	#   pWith      the new text, or :With = text
+	#   pxWith     the new text, or :With = text
 	#   returns    nothing; the string changes
 	#   see        ReplaceLeadingChars
 	#@ aka  ReplaceLeadingChar(pcChar, :With = pcNew) -- replace the leading run only IF the leading char equals pcChar. Otherwise no-op.
@@ -6636,7 +6636,7 @@ class stzString from stzObject
 	end
 	# Replaces the trailing run of the given char by a new text, in place.
 	#
-	#   pWith      the new text
+	#   pxWith     the new text
 	#   returns    nothing; the string changes
 	#   see        ReplaceLeadingChar
 	#@ aka  Replace the trailing run of pcChar with the given string (mutating).
@@ -7186,7 +7186,7 @@ class stzString from stzObject
 	end
 	# Returns the string cut at a position, the char there dropped.
 	#
-	#   n          the position to cut at
+	#   pxN        the position to cut at
 	#   returns    a list of two strings
 	#   see        SplitAroundPositions
 	#@ aka  SplitAroundPosition(n): two pieces around codepoint position n.
@@ -7201,7 +7201,7 @@ class stzString from stzObject
 
 	# Returns each given char with all the positions where it occurs.
 	#
-	#   pacChars   the chars to look for
+	#   pxChars    the chars to look for
 	#   returns    a list of [ char, positions ] pairs
 	#   see        TheseSubstringsZ
 	#@ aka  TheseCharsZ([chars]): each char grouped with ALL its positions -- [ [c, [positions]], ... ].
@@ -7228,7 +7228,7 @@ class stzString from stzObject
 
 	# Pads the string in place to a width with a char on the side given, :Left, :Right or :Center.
 	#
-	#   cDirection   the side to pad: :Left, :Right or :Center
+	#   pxDirection  the side to pad: :Left, :Right or :Center
 	#   returns      nothing; the string changes
 	#   see          AlignedXT
 	#@ aka  Align the content in a field of nWidth chars, padded with cFillChar, to the given direction (mutating).
@@ -7365,7 +7365,7 @@ class stzString from stzObject
 
 	# Returns the text repeated n times; the text is unchanged.
 	#
-	#   n          how many times; n :Times is accepted
+	#   pxN        how many times; n :Times is accepted
 	#   returns    a string
 	#   see        MultiplyBy
 	#   example    ? o1.Repeated(2)
@@ -7398,7 +7398,7 @@ class stzString from stzObject
 		end
 	# Turns the content into n copies of itself joined together, in place.
 	#
-	#   n          how many copies
+	#   pxN        how many copies
 	#   returns    nothing; the string changes
 	#   see        Repeated
 	#@ aka  Turn the content into itself repeated n times (mutating). For a copy, use Repeated.
@@ -7423,7 +7423,7 @@ class stzString from stzObject
 		end
 		# Appends a text at the end, in place.
 		#
-		#   pcStr      the text to append
+		#   ptStr      the text to append
 		#   returns    nothing; the text changes. AppendQ returns the object for chaining
 		#   see        Extend, InsertBefore
 		#   example    o1.Append("!")
@@ -7451,7 +7451,7 @@ class stzString from stzObject
 
 	# TRUE if the text equals the given string, letter case included.
 	#
-	#   pcStr      the string to compare with
+	#   ptStr      the string to compare with
 	#   returns    TRUE or FALSE
 	#   note       IsEqualToCS takes a case-sensitivity flag
 	#   see        IsStrictlyEqualTo
@@ -7472,7 +7472,7 @@ class stzString from stzObject
 		end
 		# TRUE if the given value is a string with exactly the same text.
 		#
-		#   pOther     the value to compare with
+		#   pxOther    the value to compare with
 		#   returns    TRUE or FALSE; FALSE when the value is not a string
 		#   see        IsEqualTo
 		#   example    ? o1.IsStrictlyEqualTo("banana")
@@ -7946,7 +7946,7 @@ class stzString from stzObject
 	end
 	# TRUE if the text contains at least one of the given substrings.
 	#
-	#   paSubStr   the texts to look for
+	#   pvSubStr   the texts to look for
 	#   returns    TRUE or FALSE
 	#   see        Contains, ContainsThese
 	#   example    ? o1.ContainsOneOfThese([ "zz", "na" ])
@@ -7958,8 +7958,8 @@ class stzString from stzObject
 	end
 	# TRUE if at least one of the two substrings occurs.
 	#
-	#   pVal1      the first substring
-	#   pVal2      the second substring
+	#   pxVal1     the first substring
+	#   pxVal2     the second substring
 	#   returns    TRUE or FALSE
 	#   see        ContainsBoth
 	#@ aka  ContainsEither(arg1, arg2): two-arg form covers the narrative shapes. arg2 can be the :Or = "..." named-param, or any string (treated as the second alternative); if arg1 is itself a list of substrings and arg2 is "", we fall back to ContainsOneOfThese.
@@ -8063,7 +8063,7 @@ class stzString from stzObject
 		end
 	# Removes the given char from both ends, in place.
 	#
-	#   pcBound    the char that bounds the string
+	#   ptBound    the char that bounds the string
 	#   returns    nothing; the string changes
 	#   see        RemoveBounds
 	#@ aka  RemoveThisBound(c): remove a specific same-char bound from both ends.
@@ -8107,8 +8107,8 @@ class stzString from stzObject
 	end
 	# Returns the text between the first occurrence of the first bound and the last occurrence of the second.
 	#
-	#   pBound1    the opening bound
-	#   pBound2    the closing bound
+	#   pxBound1   the opening bound
+	#   pxBound2   the closing bound
 	#   returns    a string
 	#   note       it reads from the first opening bound to the last closing one: BoundedBy returns
 	#              each bounded piece instead
@@ -8189,7 +8189,7 @@ class stzString from stzObject
 		end
 	# Returns the pieces of text found between each opening bound and its closing bound.
 	#
-	#   pacBounds   the two bounds, [ open, close ]
+	#   pvtBounds   the two bounds, [ open, close ]
 	#   returns     a list of strings, one per bounded piece
 	#   note        the bounds themselves are not part of the pieces
 	#   see         Between, IsBoundedBy, FindAnyBoundedBy
@@ -8326,8 +8326,8 @@ class stzString from stzObject
 	end
 	# Returns the first text found between the two bounds.
 	#
-	#   pBound1    the opening bound
-	#   pBound2    the closing bound
+	#   pxBound1   the opening bound
+	#   pxBound2   the closing bound
 	#   returns    a string
 	#   see        BetweenSections
 	def FirstBetween(pxBound1, pxBound2)
@@ -8339,8 +8339,8 @@ class stzString from stzObject
 	end
 	# Returns the last text found between the two bounds.
 	#
-	#   pBound1    the opening bound
-	#   pBound2    the closing bound
+	#   pxBound1   the opening bound
+	#   pxBound2   the closing bound
 	#   returns    a string
 	#   see        FirstBetween
 	def LastBetween(pxBound1, pxBound2)
@@ -8352,7 +8352,7 @@ class stzString from stzObject
 	end
 	# Returns the text between the nth pair of the two bounds.
 	#
-	#   n          which pair
+	#   pxN        which pair
 	#   returns    a string
 	#   see        FirstBetween
 	def NthBetween(pxN, pxBound1, pxBound2)
@@ -8360,7 +8360,7 @@ class stzString from stzObject
 	end
 	# Replaces what lies between every pair of the two bounds by the text, the bounds staying, in place.
 	#
-	#   pcReplacement   the text to put between the bounds
+	#   ptReplacement   the text to put between the bounds
 	#   returns         nothing; the string changes
 	#   see             ReplaceFirstBetween
 	# --- ReplaceBetween / RemoveBetween ---
@@ -8374,7 +8374,7 @@ class stzString from stzObject
 	end
 	# Replaces what lies between the first pair of the two bounds by the text, the bounds staying, in place.
 	#
-	#   pcReplacement   the text to put between the bounds
+	#   ptReplacement   the text to put between the bounds
 	#   returns         nothing; the string changes
 	#   see             ReplaceBetween
 	#@ aka  Replace what lies between the FIRST pcOpen...pcClose pair (the bounds stay) -- engine-backed, mutating.
@@ -8387,7 +8387,7 @@ class stzString from stzObject
 	end
 	# Replaces what lies between the last pair of the two bounds by the text, the bounds staying, in place.
 	#
-	#   pcReplacement   the text to put between the bounds
+	#   ptReplacement   the text to put between the bounds
 	#   returns         nothing; the string changes
 	#   see             ReplaceFirstBetween
 	#@ aka  Replace what lies between the LAST pcOpen...pcClose pair (the bounds stay) -- mutating.
@@ -8400,8 +8400,8 @@ class stzString from stzObject
 	end
 	# Replaces what lies between the nth pair of the two bounds by the text, the bounds staying, in place.
 	#
-	#   n               which pair
-	#   pcReplacement   the text to put between the bounds
+	#   pxN             which pair
+	#   ptReplacement   the text to put between the bounds
 	#   returns         nothing; the string changes
 	#   see             ReplaceFirstBetween
 	#@ aka  Replace what lies between the NTH pcOpen...pcClose pair (the bounds stay) -- mutating.
@@ -8450,7 +8450,7 @@ class stzString from stzObject
 	end
 	# Removes what lies between the nth pair of the two bounds, the bounds staying, in place.
 	#
-	#   n          which pair
+	#   pxN        which pair
 	#   returns    nothing; the string changes
 	#   see        RemoveFirstBetween
 	#@ aka  Remove what lies between the NTH pair only (the bounds stay) -- mutating.
@@ -8593,8 +8593,8 @@ class stzString from stzObject
 	end
 	# Replaces each of several substrings by the one at the same place in a second list, in place.
 	#
-	#   paSubStr      the texts to replace
-	#   paNewSubStr   the replacements, in the same order
+	#   pvSubStr      the texts to replace
+	#   pxNewSubStr   the replacements, in the same order
 	#   returns       nothing; the text changes
 	#   see           Replace, ReplaceByMany
 	#   example       o1.ReplaceManyByMany([ "b", "n" ], [ "B", "N" ])
@@ -8634,7 +8634,7 @@ class stzString from stzObject
 	end
 	# TRUE if the text contains every one of the given substrings.
 	#
-	#   pacSubStrings   the texts to look for
+	#   pvtSubStrings   the texts to look for
 	#   returns         TRUE or FALSE
 	#   see             Contains, ContainsOneOfThese
 	#   example         ? o1.ContainsThese([ "ba", "na" ])
@@ -8685,7 +8685,7 @@ class stzString from stzObject
 	end
 	# Returns the occurrences of the substring as [ start, end ] sections.
 	#
-	#   pcSubStr   the text to look for
+	#   ptSubStr   the text to look for
 	#   returns    a list of [ start, end ] pairs
 	#   see        Find, FindAsSection, Sections
 	#   example    ? @@( o1.FindAsSections("an") )
@@ -8723,7 +8723,7 @@ class stzString from stzObject
 	end
 	# Returns the [ start, end ] section of the first occurrence of the substring.
 	#
-	#   pcSubStr   the text to look for
+	#   ptSubStr   the text to look for
 	#   returns    a pair of numbers
 	#   see        FindAsSections, FindFirst
 	#   example    ? @@( o1.FindAsSection("an") )
@@ -8811,8 +8811,8 @@ class stzString from stzObject
 	end
 	# Returns a copy with each substring replaced by its counterpart at the same index; the string is unchanged.
 	#
-	#   paOlds     the substrings to replace
-	#   paNews     the texts that take their place
+	#   pxOlds     the substrings to replace
+	#   pxNews     the texts that take their place
 	#   returns    a string
 	#   see        MultiReplace
 	def MultiReplaced(pxOlds, pxNews)
@@ -8827,8 +8827,8 @@ class stzString from stzObject
 		end
 	# Replaces each substring by its counterpart at the same index, in place.
 	#
-	#   paOlds     the substrings to replace
-	#   paNews     the texts that take their place
+	#   pxOlds     the substrings to replace
+	#   pxNews     the texts that take their place
 	#   returns    nothing; the string changes
 	#   see        MultiReplaced
 	#@ aka  Replace each substring of paOlds with its counterpart in paNews (pairwise, mutating).
@@ -8849,7 +8849,7 @@ class stzString from stzObject
 	end
 	# Returns a copy with each of the given substrings replaced by the new text; the string is unchanged.
 	#
-	#   pacSubStrings   the substrings to replace
+	#   pvtSubStrings   the substrings to replace
 	#   returns         a string
 	#   see             Replaced
 	def ManyReplaced(pvtSubStrings, ptNewSubStr)
@@ -8897,7 +8897,7 @@ class stzString from stzObject
 	end
 	# Removes the nth occurrence of the substring, in place.
 	#
-	#   n          which occurrence
+	#   pxN        which occurrence
 	#   returns    nothing; the string changes
 	#   see        RemoveFirst
 	def RemoveNth(pxN, ptSubStr)
@@ -8909,8 +8909,8 @@ class stzString from stzObject
 
 	# Puts the two texts around the content, in place.
 	#
-	#   pcBefore   the text to put before
-	#   pcAfter    the text to put after
+	#   ptBefore   the text to put before
+	#   ptAfter    the text to put after
 	#   returns    nothing; the string changes
 	#   see        Surrounded
 	#@ aka  wrap, enclose, put around, bracket with
@@ -8924,8 +8924,8 @@ class stzString from stzObject
 		end
 	# Returns the string with the two texts around it; the string is unchanged.
 	#
-	#   pcBefore   the text to put before
-	#   pcAfter    the text to put after
+	#   ptBefore   the text to put before
+	#   ptAfter    the text to put after
 	#   returns    a string
 	#   see        Surround
 	#@ aka  The content with pcBefore and pcAfter around it, as data.
@@ -8990,7 +8990,7 @@ class stzString from stzObject
 	end
 	# TRUE if the other string is made of the same chars, in any order.
 	#
-	#   pcOtherStr   the other string
+	#   pxOtherStr   the other string
 	#   returns      TRUE or FALSE
 	#   see          IsReverseOf
 	def IsAnagramOf(pxOtherStr)
@@ -9149,7 +9149,7 @@ class stzString from stzObject
 	end
 	# TRUE if the whole text can be cut into the given substrings.
 	#
-	#   acSubStr   the substrings the text should be made of
+	#   pxSubStr   the substrings the text should be made of
 	#   returns    TRUE or FALSE
 	#   see        Contains
 	#   example    ? o1.IsMadeOf([ "ba", "na" ])
@@ -9165,7 +9165,7 @@ class stzString from stzObject
 	end
 	# TRUE if every char of the string is the given char.
 	#
-	#   c          the char
+	#   pxC        the char
 	#   returns    TRUE or FALSE
 	#   see        IsMadeOfLetters
 	def IsMadeOfChar(pxC)
@@ -9177,7 +9177,7 @@ class stzString from stzObject
 	end
 	# TRUE if the string is made only of the given substrings, used as many times as needed.
 	#
-	#   acSubStr   the substrings it may be made of, as a list of text
+	#   pxSubStr   the substrings it may be made of, as a list of text
 	#   returns    TRUE or FALSE
 	#   see        IsMadeOf
 	def IsMadeOfSome(pxSubStr)
@@ -9459,7 +9459,7 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs n times or more.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    TRUE or FALSE
 	#   see        NumberOfOccurrences
 	def ContainsNTimes(pxN, ptSubStr)
@@ -9570,7 +9570,7 @@ class stzString from stzObject
 	end
 	# Sets the content to the text form of the given value, in place, and returns it.
 	#
-	#   pItem      the value that becomes the content
+	#   pxItem     the value that becomes the content
 	#   returns    the new content
 	#   see        Update
 	#@ aka  FilledWith(pItem): for an empty (or any) wrapped string, set the content to the string form of pItem and return it. Used for the 'start from an empty stzString and fill it with this value' fluent shape.
@@ -10016,7 +10016,7 @@ class stzString from stzObject
 	end
 	# TRUE if the string is the other string read backwards.
 	#
-	#   pcOtherStr   the other string
+	#   pxOtherStr   the other string
 	#   returns      TRUE or FALSE
 	#   see          IsReverseOf
 	def IsReversedCopyOf(pxOtherStr)
@@ -10160,7 +10160,7 @@ class stzString from stzObject
 	end
 	# TRUE if the char at position n is a control char.
 	#
-	#   n          the position
+	#   pxN        the position
 	#   returns    TRUE or FALSE
 	#   see        IsControl
 	def CharIsControlAt(pxN)
@@ -10169,7 +10169,7 @@ class stzString from stzObject
 	end
 	# TRUE if the char at position n is a combining mark.
 	#
-	#   n          the position
+	#   pxN        the position
 	#   returns    TRUE or FALSE
 	#   see        ContainsDiacritics
 	def CharIsMarkAt(pxN)
@@ -10178,7 +10178,7 @@ class stzString from stzObject
 	end
 	# TRUE if the char at position n is a space.
 	#
-	#   n          the position
+	#   pxN        the position
 	#   returns    TRUE or FALSE
 	#   see        FindSpaces
 	def CharIsSpaceAt(pxN)
@@ -10404,7 +10404,7 @@ class stzString from stzObject
 	end
 	# TRUE if the string starts with any of the given prefixes.
 	#
-	#   pcPrefixes   the prefixes, as a list of text
+	#   pxPrefixes   the prefixes, as a list of text
 	#   returns      TRUE or FALSE
 	#   see          BeginsWithOneOfThese
 	def StartsWithAny(pxPrefixes)
@@ -10458,7 +10458,7 @@ class stzString from stzObject
 	end
 	# TRUE if the string ends with any of the given suffixes.
 	#
-	#   pcSuffixes   the suffixes, as a list of text
+	#   pxSuffixes   the suffixes, as a list of text
 	#   returns      TRUE or FALSE
 	#   see          EndsWith
 	def EndsWithAny(pxSuffixes)
@@ -10479,9 +10479,9 @@ class stzString from stzObject
 	end
 	# Returns the sections of the text between two bounds, with an optional starting position.
 	#
-	#   p1         the opening bound
-	#   p2         the closing bound
-	#   p3         the position to start from
+	#   pxP1       the opening bound
+	#   pxP2       the closing bound
+	#   pxP3       the position to start from
 	#   returns    a list of [ start, end ] pairs
 	#   see        FindBetween
 	#@ aka  FindBetweenAsSections takes EITHER 2 or 3 args (Ring lacks optional params), so the 3-arg form lives at a separate method name -- the alias below accepts both via Ring's lookup rules.
@@ -10572,7 +10572,7 @@ class stzString from stzObject
 	end
 		# Returns the [ start, end ] section of each bounded piece, the bounds left out.
 		#
-		#   pacBounds   the two bounds, [ open, close ], or one text used for both
+		#   pxBounds    the two bounds, [ open, close ], or one text used for both
 		#   returns     a list of [ start, end ] pairs
 		#   see         FindAnyBoundedBy, BoundedBy
 		#   example     o1 = new stzString("<<a>> and <<b>>")
@@ -10591,7 +10591,7 @@ class stzString from stzObject
 		end
 	# Returns the position where each bounded piece starts, the bounds left out.
 	#
-	#   pacBounds   the two bounds, [ open, close ], or one text used for both
+	#   pvtBounds   the two bounds, [ open, close ], or one text used for both
 	#   returns     a list of numbers
 	#   see         BoundedBy, FindAnyBoundedByAsSections
 	#   example     o1 = new stzString("<<a>> and <<b>>")
@@ -11048,7 +11048,7 @@ class stzString from stzObject
 	end
 	# Returns the start position of each maximal run of the given chars.
 	#
-	#   pcChars    the chars the run is made of
+	#   ptChars    the chars the run is made of
 	#   returns    a list of positions
 	#   see        SubStringsMadeOf
 	#@ aka  FindSubStringsMadeOf(pcChar): return the start positions of each MAXIMAL run of pcChar in the content. e.g. "..._...__" with pcChar="_" -> [4, 8]. "Made of" runs: the arg is a POOL of chars ("12" = chars 1 and 2), and a run is a maximal stretch whose every char belongs to the pool.
@@ -11109,8 +11109,8 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth occurrence of the substring, as FindNth does.
 	#
-	#   n          which occurrence, counting from 1
-	#   pcSub      the text to look for; :Of = text is accepted
+	#   pxN        which occurrence, counting from 1
+	#   pxSub      the text to look for; :Of = text is accepted
 	#   returns    a number; -1 when there are fewer than n
 	#   see        FindNth
 	#   example    ? o1.FindNthOccurrence(2, "an")
@@ -11141,7 +11141,7 @@ class stzString from stzObject
 	end
 	# Returns the positions of the first n occurrences of the substring.
 	#
-	#   n          how many occurrences
+	#   pxN        how many occurrences
 	#   returns    a list of positions
 	#   see        FindLastNOccurrences
 	#@ aka  FindFirstNOccurrences(n, pcSub): the first n positions where pcSub appears in the content.
@@ -11157,7 +11157,7 @@ class stzString from stzObject
 	end
 	# Returns the positions of the last n occurrences of the substring.
 	#
-	#   n          how many occurrences
+	#   pxN        how many occurrences
 	#   returns    a list of positions
 	#   see        FindFirstNOccurrences
 	#@ aka  FindLastNOccurrences(n, pcSub): the last n positions.
@@ -11221,7 +11221,7 @@ class stzString from stzObject
 	end
 	# Returns how many times the substring occurs in the text.
 	#
-	#   pcSub      the text to count
+	#   ptSub      the text to count
 	#   returns    a number
 	#   see        Count
 	#   example    ? o1.HowMany("an")
@@ -11344,7 +11344,7 @@ class stzString from stzObject
 	end
 	# Returns each maximal run made of the given char, as a string.
 	#
-	#   pcChar     the char the run is made of
+	#   ptChar     the char the run is made of
 	#   returns    a list of strings
 	#   see        FindSubStringsMadeOf
 	#@ aka  SubStringsMadeOf(pcChar): the actual matching substrings (each maximal run as a single string).
@@ -11361,7 +11361,7 @@ class stzString from stzObject
 	end
 	# Returns, for each occurrence of the substring, the section of its surroundings capped to n chars.
 	#
-	#   n          how many chars on each side
+	#   pxN        how many chars on each side
 	#   returns    a list of [ start, end ] pairs
 	#   see        FindSubStringBounds
 	#@ aka  FindSubStringBoundsUpToNCharsAsSections(pcSub, n) -- for each occurrence of pcSub, return the [startBefore, endBefore] section of up to n chars to its LEFT and the [startAfter, endAfter] section of up to n chars to its RIGHT. Returns a flat list of all such sections.
@@ -11394,7 +11394,7 @@ class stzString from stzObject
 	end
 	# Returns the position where each bounded piece starts, the bounds left out.
 	#
-	#   pacBounds   the two bounds, [ open, close ], or one text used for both
+	#   pxBounds    the two bounds, [ open, close ], or one text used for both
 	#   returns     a list of numbers
 	#   see         FindAnyBoundedBy, BoundedBy
 	#   example     o1 = new stzString("<<a>> and <<b>>")
@@ -11435,8 +11435,8 @@ class stzString from stzObject
 		end
 	# Returns the positions of a text that is the whole content of a bounded piece.
 	#
-	#   pcWhat      the text to look for
-	#   pacBounds   the two bounds, [ open, close ]
+	#   ptWhat      the text to look for
+	#   pxBounds    the two bounds, [ open, close ]
 	#   returns     a list of numbers
 	#   note        an occurrence inside a longer bounded piece does not count
 	#   see         BoundedBy, FindAnyBoundedBy
@@ -11577,7 +11577,7 @@ class stzString from stzObject
 	end
 	# Returns the positions of the occurrences of the substring that sit between bound runs on both sides.
 	#
-	#   pcSubOrOpen   the substring to look for
+	#   pxSubOrOpen   the substring to look for
 	#   returns       a list of positions
 	#   see           FindSubStringBounds
 	#@ aka  FindBoundedSubString(pcSub): the start positions of the occurrences of pcSub that carry non-space bound runs on BOTH sides (a 2-list arg keeps the legacy BoundedBy behavior).
@@ -11600,7 +11600,7 @@ class stzString from stzObject
 	end
 	# Returns the [ start, end ] sections of the bounded substrings; one substring or an [ open, close ] pair.
 	#
-	#   pcSubOrOpen   the substring, or the opening bound
+	#   pxSubOrOpen   the substring, or the opening bound
 	#   returns       a list of [ start, end ] pairs
 	#   see           FindBoundedBy
 	#@ aka  Find the bounded substrings (polymorphic: one substring or an [open, close] pair).
@@ -11688,7 +11688,7 @@ class stzString from stzObject
 		end
 	# Returns the position of the nth next marker after a given position.
 	#
-	#   n          which marker
+	#   pxN        which marker
 	#   _nFrom_    the position to count from
 	#   returns    a number
 	#   see        Marquer
@@ -11819,7 +11819,7 @@ class stzString from stzObject
 	# Returns the sections of the substring found from a position in a direction.
 	#
 	#   _nStartAt_   the position to start from
-	#   pDir         the direction, :Forward or :Backward
+	#   pxDir        the direction, :Forward or :Backward
 	#   returns      a list of [ start, end ] pairs
 	#   see          FindAsSections
 	#@ aka  (Ring is case-insensitive; one method name covers StD / STD.)
@@ -12010,7 +12010,7 @@ class stzString from stzObject
 	end
 	# Removes the leading and trailing whitespace, in place; it needs one argument, which it ignores.
 	#
-	#   p1         ignored, but required by the call
+	#   pxP1       ignored, but required by the call
 	#   returns    nothing; the string changes
 	#   see        Trimmed
 	#@ aka  Shrink(): trim leading + trailing whitespace. Shrink([p1]): Shrink() : Trim Shrink(:ToPosition = N) : keep first N chars Shrink(N) : keep first N chars Implemented as 1-arg with optional sentinel NULL/empty for trim.
@@ -12039,7 +12039,7 @@ class stzString from stzObject
 		end
 	# Keeps n chars at each end with "..." between, in place.
 	#
-	#   n          how many chars to keep at each end
+	#   pxN        how many chars to keep at each end
 	#   returns    nothing; the string changes
 	#   see        ShortenedN
 	#@ aka  ShortenN(n): same as ShortenedN but mutates in place.
@@ -12072,7 +12072,7 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs before the anchor, given as a substring, :Position = n or :SubString = s.
 	#
-	#   pcAnchor   the anchor
+	#   pxAnchor   the anchor
 	#   returns    TRUE or FALSE
 	#   see        ContainsAfter
 	#@ aka  ContainsBefore(pcSub, pcAnchor | :Position = n | :SubString = s): TRUE iff pcSub appears in the content BEFORE the anchor.
@@ -12097,7 +12097,7 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs after the anchor substring.
 	#
-	#   pcAnchor   the substring it must follow
+	#   pxAnchor   the substring it must follow
 	#   returns    TRUE or FALSE
 	#   see        ContainsBefore
 	#@ aka  TRUE if pcSub occurs AFTER the anchor substring.
@@ -12213,7 +12213,7 @@ class stzString from stzObject
 	end
 	# Returns the n chars at the start of the string.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    a string
 	#   see        LastNChars
 	#@ aka  The first n chars, as a string.
@@ -12222,7 +12222,7 @@ class stzString from stzObject
 	end
 	# Returns the n chars at the end of the string.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    a string
 	#   see        FirstNChars
 	#@ aka  The last n chars, as a string.
@@ -12233,7 +12233,7 @@ class stzString from stzObject
 	end
 	# Pads the string with spaces up to length n, in place.
 	#
-	#   n          the length to reach
+	#   pxN        the length to reach
 	#   returns    nothing; the string changes
 	#   see        ExtendTo
 	#@ aka  ExtendToNChars(n): pad content with spaces up to length n.
@@ -12296,7 +12296,7 @@ class stzString from stzObject
 	end
 	# Puts a separator around each occurrence of the given substrings, in place.
 	#
-	#   paSubStr   the substrings, as a list of text
+	#   pvSubStr   the substrings, as a list of text
 	#   returns    nothing; the string changes
 	#   see        SpacifySubStrings
 	#@ aka  SpacifyTheseSubStrings(paSubStr [, pcSep]): wrap each occurrence of every substring in paSubStr with pcSep on each side. pcSep defaults to " " when the second arg is omitted.
@@ -12346,7 +12346,7 @@ class stzString from stzObject
 	end
 	# Returns the substrings that both strings hold.
 	#
-	#   pNamed     :With = the other string
+	#   pxNamed    :With = the other string
 	#   returns    a list of strings
 	#   note       written CommonSubStrings(:With = other)
 	#   see        DiffWith
@@ -12377,7 +12377,7 @@ class stzString from stzObject
 	end
 	# TRUE if the string ends with the given number, written as text.
 	#
-	#   pcNumStr   the number, as text
+	#   pxNumStr   the number, as text
 	#   returns    TRUE or FALSE
 	#   see        EndsWithANumber
 	#@ aka  EndsWithNumberN(pcNumStr): TRUE if the content ENDS with the given number-as-string. Accepts optional leading sign in pcNumStr.
@@ -12478,7 +12478,7 @@ class stzString from stzObject
 	end
 	# TRUE if the dominant script of the text is the given one.
 	#
-	#   pcScript   the script name
+	#   pxScript   the script name
 	#   returns    TRUE or FALSE
 	#   see        Scripts
 	#@ aka  TRUE if the string's dominant script is the given one.
@@ -12507,8 +12507,8 @@ class stzString from stzObject
 	end
 	# Removes the substring that sits at position n, in place.
 	#
-	#   n          the position, or a list of positions
-	#   pcSub      the text expected at that position
+	#   pxN        the position, or a list of positions
+	#   pxSub      the text expected at that position
 	#   returns    nothing; the text changes
 	#   note       both arguments are needed: RemoveAt(n) with one argument raises an error
 	#   see        Remove, RemoveSection
@@ -12827,7 +12827,7 @@ class stzString from stzObject
 	end
 	# Replaces whatever lies between the given bounds by the new text, in place.
 	#
-	#   pcNew      the text that takes its place
+	#   ptNew      the text that takes its place
 	#   returns    nothing; the string changes
 	#   see        ReplaceBetween
 	#@ aka  ReplaceAnyBoundedBy(pacBounds, pcNew): wrapper over the substrings-bounded-by-replace family.
@@ -12869,8 +12869,8 @@ class stzString from stzObject
 	end
 	# Replaces each old text by the new one at the same index, in place.
 	#
-	#   paOld      the texts to replace
-	#   paNew      the texts that take their place
+	#   pxOld      the texts to replace
+	#   pxNew      the texts that take their place
 	#   returns    nothing; the string changes
 	#   see        ReplaceManyWithMany
 	#@ aka  (ReplaceMany 2-list form: per-index pcOld[i] -> pcNew[i] via the existing ReplaceMany above.)
@@ -13067,8 +13067,8 @@ class stzString from stzObject
 	end
 	# Returns the nth char; given a substring too, the position of its nth occurrence.
 	#
-	#   n          the rank
-	#   pcSub      the substring to look for
+	#   pxN        the rank
+	#   pxSub      the substring to look for
 	#   returns    a char, or a number
 	#   note       written Nth(n) for a char, Nth(n, sub) for a position
 	#   see        NthChar
@@ -13084,7 +13084,7 @@ class stzString from stzObject
 	end
 	# Returns the char at position n, with a lenient first-is-1 reading.
 	#
-	#   n          the position
+	#   pxN        the position
 	#   returns    a string
 	#   see        NthChar
 	#@ aka  The char at position n (lenient 1-based form).
@@ -13096,8 +13096,8 @@ class stzString from stzObject
 	end
 	# Returns the last n chars in the return type asked.
 	#
-	#   n          how many chars
-	#   pcType     the return type, such as :String
+	#   pxN        how many chars
+	#   pxType     the return type, such as :String
 	#   returns    the last n chars, in the type asked
 	#   see        LastNChars
 	#@ aka  (NthChar already exists earlier; just expose Nth alias above.)
@@ -13110,8 +13110,8 @@ class stzString from stzObject
 	end
 	# Returns the first n chars in the return type asked.
 	#
-	#   n          how many chars
-	#   pcType     the return type, such as :String
+	#   pxN        how many chars
+	#   pxType     the return type, such as :String
 	#   returns    the first n chars, in the type asked
 	#   see        FirstNChars
 	#@ aka  The first n chars, in the requested return type (QRT).
@@ -13157,7 +13157,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the last occurrence of the substring that ends before a position.
 	#
-	#   pcSub      the text to look for
+	#   ptSub      the text to look for
 	#   _nFrom_    the position to look before; :StartingAt = n is accepted
 	#   returns    a number; 0 when there is none
 	#   see        FindNext, FindNthPrevious
@@ -13175,7 +13175,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth occurrence of the substring before a given position; 0 when there is none.
 	#
-	#   n          which occurrence, counted backwards
+	#   pxN        which occurrence, counted backwards
 	#   _nFrom_    the position to count back from
 	#   returns    a number
 	#   see        FindNextNth
@@ -13307,7 +13307,7 @@ class stzString from stzObject
 	end
 	# Returns the string cut into pieces of the given sizes.
 	#
-	#   anSizes    the sizes of the pieces, in order
+	#   pxSizes    the sizes of the pieces, in order
 	#   returns    a list of strings
 	#   see        SplitToPartsOfNChars
 	#@ aka  SplitToPartsOfSizes(anSizes): split into pieces of the given sizes.
@@ -13339,7 +13339,7 @@ class stzString from stzObject
 	end
 	# Replaces the whole content by the given string, in place.
 	#
-	#   pcNew      the new content
+	#   ptNew      the new content
 	#   returns    nothing; the string changes
 	#   see        Update
 	#@ aka  UpdateWith(pcNew): replace content with pcNew. Alias of Update.
@@ -13383,7 +13383,7 @@ class stzString from stzObject
 	end
 	# Returns the [ start, end ] section of the nth occurrence of the substring.
 	#
-	#   n          which occurrence
+	#   pxN        which occurrence
 	#   returns    a pair [ start, end ]
 	#   see        FindNthAsSection
 	#@ aka  ItemsAndTheirNumberOfOccurrence(): per-char occurrence count returned as [ [char, count], ... ]. NthAsSection(n, pcSub): [start, end] of the n-th occurrence of pcSub.
@@ -13446,8 +13446,8 @@ class stzString from stzObject
 	end
 	# Returns the positions of every occurrence after a given position.
 	#
-	#   pNamedOf           :Of = substring
-	#   pNamedStartingAt   :StartingAt = position
+	#   pxNamedOf          :Of = substring
+	#   pxNamedStartingAt  :StartingAt = position
 	#   returns            a list of positions
 	#   note               written FindNextOccurrences(:Of = sub, :StartingAt = n)
 	#   see                FindNextNth
@@ -13477,8 +13477,8 @@ class stzString from stzObject
 	end
 	# Returns the positions of every occurrence of the substring before a given position.
 	#
-	#   pNamedOf           :Of = substring
-	#   pNamedStartingAt   :StartingAt = position
+	#   pxNamedOf          :Of = substring
+	#   pxNamedStartingAt  :StartingAt = position
 	#   returns            a list of positions
 	#   see                FindPreviousOccurrence
 	#@ aka  The previous occurrence of the substring from the given start position: the position(s).
@@ -13586,7 +13586,7 @@ class stzString from stzObject
 	end
 	# Returns the three chars after a position, as a list.
 	#
-	#   p1         the position
+	#   pxP1       the position
 	#   returns    a list of three chars
 	#   see        Next3CharsAsString
 	#@ aka  More codepoint convenience slices. Next3Chars(:StartingAt = n): the 3 chars AFTER position n (a LIST); Next3CharsAsString returns them as a substring.
@@ -13595,7 +13595,7 @@ class stzString from stzObject
 	end
 	# Returns a copy without the run of the given char at the start; the string is unchanged.
 	#
-	#   c          the char to remove
+	#   pxC        the char to remove
 	#   returns    a string
 	#   see        CharRemovedFromRight
 	#@ aka  CharRemovedFromLeft / FromRight: non-mutating singular form. Accepts a one-arg call (param ignored) for narrative-friendly spellings like CharRemovedFromLeft("*"). CharRemovedFromLeft(c): drop ONE leading char ONLY if it equals c (no-op when c is absent). Non-mutating. The XT form strips the whole run.
@@ -13609,7 +13609,7 @@ class stzString from stzObject
 	end
 	# Returns a copy without the run of the given char at the end; the string is unchanged.
 	#
-	#   c          the char to remove
+	#   pxC        the char to remove
 	#   returns    a string
 	#   see        CharRemovedFromLeft
 	#@ aka  A copy with the trailing run of the given char dropped.
@@ -13703,8 +13703,8 @@ class stzString from stzObject
 	end
 	# Returns a copy keeping n chars at each end with the given text between; the string is unchanged.
 	#
-	#   n          how many chars to keep at each end
-	#   pcSuffix   the text between
+	#   pxN        how many chars to keep at each end
+	#   ptSuffix   the text between
 	#   returns    a string
 	#   see        ShortenedN
 	def ShortenedNUsing(pxN, ptSuffix)
@@ -13733,7 +13733,7 @@ class stzString from stzObject
 		end
 	# Returns how many consecutive chunks of n chars the string yields.
 	#
-	#   n          the chunk size
+	#   pxN        the chunk size
 	#   returns    a number
 	#   see        ConsecutiveSubStringsOfNChars
 	#@ aka  How many consecutive n-char chunks the string splits into.
@@ -13852,7 +13852,7 @@ class stzString from stzObject
 		end
 	# Returns the position of the nth occurrence of the substring after a given position; 0 when there is none.
 	#
-	#   n          which occurrence, counted from the starting position
+	#   pxN        which occurrence, counted from the starting position
 	#   _nFrom_    the position to count from
 	#   returns    a number
 	#   see        FindNextNth
@@ -13884,8 +13884,8 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth occurrence of the substring, counting backward from a position.
 	#
-	#   n          which occurrence, counting from 1
-	#   pcSub      the text to look for
+	#   pxN        which occurrence, counting from 1
+	#   ptSub      the text to look for
 	#   _nFrom_    the position to look before; :StartingAt = n is accepted
 	#   returns    a number; 0 when there are fewer than n
 	#   see        FindPrevious, FindNth
@@ -13962,7 +13962,7 @@ class stzString from stzObject
 	end
 	# Returns the text followed by a line of marks that points at the start of each occurrence of the substring.
 	#
-	#   pcSub      the text to point at
+	#   ptSub      the text to point at
 	#   returns    a string of two lines: ^ under the first character of a match, - elsewhere
 	#   see        Find
 	#   example    ? o1.VizFind("an")
@@ -14081,7 +14081,7 @@ class stzString from stzObject
 		end
 	# Returns the consecutive chunks of n chars.
 	#
-	#   n          the chunk size
+	#   pxN        the chunk size
 	#   returns    a list of strings
 	#   see        ConsecutiveSubStrings
 	#@ aka  SectionsOfSameItems already defined as method; expose as alias in case test calls a slightly different spelling.
@@ -14108,7 +14108,7 @@ class stzString from stzObject
 	end
 	# Returns the [ start, end ] section of the nth occurrence of the substring.
 	#
-	#   n          which occurrence
+	#   pxN        which occurrence
 	#   returns    a pair [ start, end ]
 	#   see        FindNth
 	#@ aka  FindNthAsSection(n, pcSub): [start, end] of the n-th occurrence.
@@ -14120,9 +14120,9 @@ class stzString from stzObject
 	end
 	# Returns the nth char as a stzChar, or with a substring the position of its nth occurrence.
 	#
-	#   n             the rank
-	#   pcSub         the substring to look for
-	#   pStartingAt   the position to start from
+	#   pxN           the rank
+	#   pxSub         the substring to look for
+	#   pxStartingAt  the position to start from
 	#   returns       a stzChar, or a number
 	#   see           NthChar
 	#@ aka  NthStz(n[, pcSub, :StartingAt = N]): 1-arg : the n-th char wrapped in stzChar 3-arg : start position of n-th occurrence of pcSub, optionally from a given position
@@ -14152,8 +14152,8 @@ class stzString from stzObject
 	end
 	# Returns the nth occurrence from a given position as [ substring, [ start, end ] ].
 	#
-	#   n             which occurrence
-	#   pStartingAt   the position to start from
+	#   pxN           which occurrence
+	#   pxStartingAt  the position to start from
 	#   returns       a list [ substring, section ]
 	#   see           FindFirstSZZ
 	#@ aka  The nth occurrence of the substring from the given start position, as [start, end] section(s).
@@ -14181,9 +14181,9 @@ class stzString from stzObject
 	end
 	# Returns the first occurrence found from a position in a direction, as a position.
 	#
-	#   pcSub        the substring
+	#   ptSub        the substring
 	#   _nStartAt_   the position to start from
-	#   pDir         the direction
+	#   pxDir        the direction
 	#   returns      a number
 	#   see          FindAsSectionsStD
 	#@ aka  FirstSTDZ(pcSub, nStartAt, pDir): pos only (no section). The STDZ/STDZZ forms carry the [sub, pos] / [sub, span] grouping.
@@ -14481,9 +14481,9 @@ class stzString from stzObject
 	end
 	# Returns the last occurrence found from a position in a direction, as a position.
 	#
-	#   pcSub        the substring
+	#   ptSub        the substring
 	#   _nStartAt_   the position to start from
-	#   pDir         the direction
+	#   pxDir        the direction
 	#   returns      a number
 	#   see          FirstSTDZ
 	#@ aka  LastSTDZ / LastSTDZZ: positional / sectional last-occurrence directional search from a starting position.
@@ -14537,8 +14537,8 @@ class stzString from stzObject
 	end
 	# Returns the positions of the occurrences wanted: a list of ranks with :Of = substring.
 	#
-	#   p1         the ranks of the occurrences wanted, or the substring
-	#   pNamedOf   :Of = substring
+	#   pxP1       the ranks of the occurrences wanted, or the substring
+	#   pxNamedOf  :Of = substring
 	#   returns    a list of positions
 	#   see        FindNthOccurrence
 	#@ aka  FindOccurrences(pcSub | anN, :Of = pcSub): all positions, or select positions of nth-occurrences from a list.
@@ -14582,9 +14582,9 @@ class stzString from stzObject
 	# Returns the positions of the chosen occurrences, from a position in a direction.
 	#
 	#   _anN_         the ranks of the occurrences wanted
-	#   pNamedOf      :Of = substring
-	#   pStartingAt   :StartingAt = position
-	#   pDir          the direction
+	#   pxNamedOf     :Of = substring
+	#   pxStartingAt  :StartingAt = position
+	#   pxDir         the direction
 	#   returns       a list of positions
 	#   see           FindTheseOccurrencesAsSections
 	#@ aka  FindTheseOccurrencesSD(anN, :Of=pcSub, :StartingAt=N, pDir): typo-tolerant alias accepting optional :StartingAt.
@@ -14597,9 +14597,9 @@ class stzString from stzObject
 	end
 	# Returns the start position of the nth occurrence of the substring, optionally from a given position.
 	#
-	#   n             which occurrence
-	#   pcSub         the substring
-	#   pStartingAt   the position to start from
+	#   pxN           which occurrence
+	#   ptSub         the substring
+	#   pxStartingAt  the position to start from
 	#   returns       a number
 	#   see           NthStz
 	#@ aka  NthStzS(n, pcSub[, :StartingAt = N]): start position of the n-th occurrence of pcSub, optionally starting from a given position. (Spelled NthStzS to avoid case-insensitive collision with NthStz.)
@@ -14629,7 +14629,7 @@ class stzString from stzObject
 	end
 	# Returns the three chars after a position.
 	#
-	#   p1         the position
+	#   pxP1       the position
 	#   returns    a string
 	#   see        PreviousNChars
 	#@ aka  The three chars after the given position, as a string.
@@ -14689,7 +14689,7 @@ class stzString from stzObject
 		end
 	# Returns the first occurrence at or after a position as [ substring, position ].
 	#
-	#   pStartingAt   the position to start from
+	#   pxStartingAt  the position to start from
 	#   returns       a list [ substring, position ]
 	#   see           LastStz
 	#@ aka  FirstStz / LastStz: the [sub, position] grouping of the first / last occurrence at or after :StartingAt (the S = starting-at family is forward-looking).
@@ -14723,7 +14723,7 @@ class stzString from stzObject
 	end
 	# Returns the last occurrence at or after a position as [ substring, position ]; an empty list when there is none.
 	#
-	#   pStartingAt   the position to start from
+	#   pxStartingAt  the position to start from
 	#   returns       a list [ substring, position ]
 	#   see           FirstStz
 	#@ aka  The last occurrence: the substring paired with its position, from the given start position (an empty list when there is no match).
@@ -14740,7 +14740,7 @@ class stzString from stzObject
 	end
 	# Returns the last occurrence from a given position as [ substring, [ start, end ] ].
 	#
-	#   pStartingAt   the position to start from
+	#   pxStartingAt  the position to start from
 	#   returns       a list [ substring, section ]
 	#   see           FindFirstSZZ
 	#@ aka  The SZZ forms group [sub, [start, end]] (per the original archive: FindLastSZZ("♥♥♥", :StartingAt = 6) --> [ "♥♥♥", [13, 15] ]).
@@ -14792,7 +14792,7 @@ class stzString from stzObject
 	end
 	# Returns the first occurrence from a given position as [ substring, [ start, end ] ].
 	#
-	#   pStartingAt   the position to start from
+	#   pxStartingAt  the position to start from
 	#   returns       a list [ substring, section ]
 	#   see           FindFirstSTDZ
 	#@ aka  The first occurrence of the substring from the given start position, as [start, end] section(s).
@@ -14816,8 +14816,8 @@ class stzString from stzObject
 	end
 	# Returns the [ start, end ] sections of the chosen occurrence numbers of a substring.
 	#
-	#   p1         the ranks of the occurrences wanted
-	#   pNamedOf   :Of = substring
+	#   pxP1       the ranks of the occurrences wanted
+	#   pxNamedOf  :Of = substring
 	#   returns    a list of [ start, end ] pairs
 	#   see        FindNthAsSection
 	#@ aka  The [start, end] sections of the chosen occurrence numbers (:Of = sub).
@@ -14854,8 +14854,8 @@ class stzString from stzObject
 	end
 	# Returns the parts of the string around the substring, with a case rule.
 	#
-	#   pcSub            the substring to split around
-	#   pCaseSensitive   1 to compare with case, 0 to ignore case
+	#   ptSub            the substring to split around
+	#   pxCaseSensitive  1 to compare with case, 0 to ignore case
 	#   returns          a list of strings
 	#   see              SplitAroundCSNamed
 	#@ aka  (FindAntiSectionsZZ already exists earlier; the FindExceptZZ helper above covers the gap-sections semantic.)
@@ -14868,8 +14868,8 @@ class stzString from stzObject
 	end
 	# Returns a substring chosen by a flexible form of arguments.
 	#
-	#   p1         the first selector
-	#   p2         the second selector
+	#   pxP1       the first selector
+	#   pxP2       the second selector
 	#   returns    a string
 	#   see        SubString
 	#@ aka  SubStringXT(p1, p2): polymorphic substring DSL. SubStringXT(n, :NCharsFrom = m) -- m chars from pos n SubStringXT(pcSub, :NCharsFrom = m) -- m chars after pcSub SubStringXT(:NCharsBefore = m, pcSub) -- m chars before pcSub
@@ -14958,7 +14958,7 @@ class stzString from stzObject
 	end
 	# Returns the characters this text has in common with another text, each once, in this text's order.
 	#
-	#   pNamed     the other text, as :With = text
+	#   pxNamed    the other text, as :With = text
 	#   returns    a list of one-character strings
 	#   example    ? @@( o1.CommonItems(:With = "band") )
 	#              #--> [ "b", "a", "n" ]
@@ -14996,7 +14996,7 @@ class stzString from stzObject
 	end
 	# Removes the char at position n, in place.
 	#
-	#   n          the position, from 1
+	#   pxN        the position, from 1
 	#   returns    nothing; the string changes
 	#   see        RemoveCharAt
 	#@ aka  FindConsecutiveSubStringsOfNChars(n): positions of each back-to-back n-char identical pair. RemoveNthChar(n): remove the char at codepoint position n. Accepts :First / :Last / :Middle symbolic positions.
@@ -15117,7 +15117,7 @@ class stzString from stzObject
 		end
 	# Returns the parts of the string around the substring, with a case rule.
 	#
-	#   pNamed     :CaseSensitive = 1 or 0
+	#   pxNamed    :CaseSensitive = 1 or 0
 	#   returns    a list of strings
 	#   see        SplitAround
 	#@ aka  SplitAroundCS alias delegating to existing.
@@ -15155,7 +15155,7 @@ class stzString from stzObject
 	end
 	# Returns the distinct substrings that occur at least n times.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    a list of strings
 	#   see        SubStringsOccurringNTimes
 	#@ aka  >= n occurrences (canonical + misspelled alias)
@@ -15164,7 +15164,7 @@ class stzString from stzObject
 	end
 	# Returns the distinct substrings that occur exactly n times.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    a list of strings
 	#   see        SubStringsOccurringNTimes
 	#@ aka  = n occurrences The substrings occurring EXACTLY n times.
@@ -15187,7 +15187,7 @@ class stzString from stzObject
 	end
 	# Returns each char through the yielder, for the chars that meet the condition.
 	#
-	#   pNamedWhere   :Where = condition
+	#   pxNamedWhere  :Where = condition
 	#   returns       a list of values
 	#   see           YieldW
 	#@ aka  YieldCharsW(pcYielder, pNamedWhere): transform every char through the yielder expression via the engine char-map (StzEngineStringMapChars, expr.zig -- no eval). Optional :Where = predicate restricts to the matching chars first (engine FindCharsW). @char binding. Replaces the retired raw-eval YieldCharsWXT.
@@ -15214,7 +15214,7 @@ class stzString from stzObject
 	end
 	# Returns the string cut into pieces of exactly n chars; a shorter last piece is dropped.
 	#
-	#   n          the number of chars in each piece
+	#   pxN        the number of chars in each piece
 	#   returns    a list of strings
 	#   see        SplitToNParts
 	#@ aka  SplitToPartsOfNChars(n): split into pieces of EXACTLY n chars -- a shorter trailing remainder is DROPPED (the XT form keeps it).
@@ -15251,8 +15251,8 @@ class stzString from stzObject
 	end
 	# Returns the n chars that follow the first occurrence of the anchor substring.
 	#
-	#   pcAnchor   the substring to count from
-	#   n          how many chars
+	#   pxAnchor   the substring to count from
+	#   pxN        how many chars
 	#   returns    a string
 	#   see        PreviousNChars
 	#@ aka  PreviousNChars / NextNChars: the n chars before / after the first occurrence of a delimiter substring.
@@ -15285,8 +15285,8 @@ class stzString from stzObject
 	end
 	# Returns the n chars before the anchor, a position or a substring.
 	#
-	#   pcAnchor   the position or the substring to count back from
-	#   n          how many chars
+	#   pxAnchor   the position or the substring to count back from
+	#   pxN        how many chars
 	#   returns    a string
 	#   see        NextNChars
 	#@ aka  The n chars before the given anchor (position or substring).
@@ -15421,7 +15421,7 @@ class stzString from stzObject
 	end
 	# Returns the distinct substrings that occur exactly n times.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    a list of strings
 	#   see        SubStringsOccurringNTimes
 	#@ aka  The substrings occurring EXACTLY n times.
@@ -15430,7 +15430,7 @@ class stzString from stzObject
 	end
 	# Returns the distinct substrings that occur at least n times.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    a list of strings
 	#   see        SubStringsOccurringExactlyNTimes
 	#@ aka  The substrings occurring AT LEAST n times.
@@ -15447,7 +15447,7 @@ class stzString from stzObject
 	end
 	# TRUE if the string starts with the given number.
 	#
-	#   pcNum      the number, as text
+	#   ptNum      the number, as text
 	#   returns    TRUE or FALSE
 	#   see        EndsWithNumberN
 	#@ aka  TRUE if the string starts with the given number (prefix equality).
@@ -15462,7 +15462,7 @@ class stzString from stzObject
 	end
 	# Returns the string cut into parts of n chars, the shorter last part kept.
 	#
-	#   pnOrOptions   the number of chars in each part, or a list that starts with it
+	#   pxOrOptions   the number of chars in each part, or a list that starts with it
 	#   returns       a list of strings
 	#   see           SplitToPartsOfNChars
 	#@ aka  Split into n-char parts with options (keep-remainder form).
@@ -15523,8 +15523,8 @@ class stzString from stzObject
 		end
 	# Returns the nth number that follows the anchor text.
 	#
-	#   n          which number
-	#   pcAnchor   the text to count from
+	#   pxN        which number
+	#   ptAnchor   the text to count from
 	#   returns    a number
 	#   see        NumberComingAfter
 	#@ aka  NthNumberComingAfter(n, pcAnchor): the n-th number after pcAnchor.
@@ -15570,7 +15570,7 @@ class stzString from stzObject
 	end
 	# TRUE if the string is the plural of the given type name, that name plus s.
 	#
-	#   pcType     the type name
+	#   pxType     the type name
 	#   returns    TRUE or FALSE
 	#   see        IsPluralOfAStzType
 	#@ aka  IsPluralOfThisStzType(pcType): TRUE if content is the plural form of pcType (i.e. equal to pcType + "s").
@@ -15617,7 +15617,7 @@ class stzString from stzObject
 	end
 	# Infers the predicate method that a Softanza class offers for this string.
 	#
-	#   p          :From = the class
+	#   pxP        :From = the class
 	#   returns    a string
 	#   note       written InfereMethod(:From = :stzClass)
 	#   see        InfereType
@@ -15734,7 +15734,7 @@ class stzString from stzObject
 	end
 	# TRUE if an expression holds for every character of the text.
 	#
-	#   pcExpr     the expression, as text, where @char stands for the current character
+	#   pxExpr     the expression, as text, where @char stands for the current character
 	#   returns    TRUE or FALSE; TRUE when the expression is empty
 	#   see        Chars
 	#   example    ? o1.Check("@char != 'z'")
@@ -15757,7 +15757,7 @@ class stzString from stzObject
 	end
 	# Returns the distinct substrings that occur fewer than n times.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    a list of strings
 	#   see        SubStringsOccurringNTimes
 	#@ aka  The substrings occurring fewer than n times.
@@ -15800,7 +15800,7 @@ class stzString from stzObject
 	end
 	# Returns a copy with every occurrence of the substring removed; the string is unchanged.
 	#
-	#   pcWhat     the substring to remove
+	#   ptWhat     the substring to remove
 	#   returns    a string
 	#   see        Remove
 	#@ aka  A copy of the string with every occurrence of pcWhat removed; the original is unchanged.
@@ -15811,8 +15811,8 @@ class stzString from stzObject
 	end
 	# TRUE if the string is the opening or the closing bound given as :Open = text and :Close = text.
 	#
-	#   pNamed1    :Open = the opening bound
-	#   pNamed2    :Close = the closing bound
+	#   pxNamed1   :Open = the opening bound
+	#   pxNamed2   :Close = the closing bound
 	#   returns    TRUE or FALSE
 	#   see        AreBoundsOfXT
 	#@ aka  IsBoundOfXT(:Open=, :Close=) -- TRUE iff the content equals one of the bounds (i.e. it IS the opening or closing string).
@@ -15851,7 +15851,7 @@ class stzString from stzObject
 	end
 	# Returns every combination of n chars, taken in order.
 	#
-	#   n          how many chars in each combination
+	#   pxN        how many chars in each combination
 	#   returns    a list of strings
 	#   see        SubStrings
 	#@ aka  Combinations(n): every n-char combination from the content.
@@ -15893,8 +15893,8 @@ class stzString from stzObject
 	end
 	# TRUE if the string contains both bounds, given as :Open = text and :Close = text.
 	#
-	#   pNamed1    :Open = the opening bound
-	#   pNamed2    :Close = the closing bound
+	#   pxNamed1   :Open = the opening bound
+	#   pxNamed2   :Close = the closing bound
 	#   returns    TRUE or FALSE
 	#   see        IsBoundOfXT
 	#@ aka  AreBoundsOfXT(:Open=, :Close=): TRUE iff THIS contains both bounds; the IsBoundOfXT predicate flipped to "we contain something bounded by these".
@@ -15941,7 +15941,7 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs more than n times.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    TRUE or FALSE
 	#   see        ContainsNTimes
 	#@ aka  ContainsMoreThenN(n, pcSub) or (pcSub, n): TRUE iff content contains pcSub strictly more than n times.
@@ -15954,7 +15954,7 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs more than n times.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    TRUE or FALSE
 	#   see        ContainsAtLeastN
 	#@ aka  TRUE if pcSub occurs MORE than n times.
@@ -15966,7 +15966,7 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs n times or more.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    TRUE or FALSE
 	#   see        ContainsExactlyN
 	#@ aka  TRUE if pcSub occurs at least n times.
@@ -15975,7 +15975,7 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs exactly n times.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    TRUE or FALSE
 	#   see        ContainsAtLeastN
 	#@ aka  TRUE if pcSub occurs exactly n times.
@@ -16081,7 +16081,7 @@ class stzString from stzObject
 	end
 	# Returns the bounds of the string, each capped to n chars.
 	#
-	#   p          how many chars at most
+	#   pxP        how many chars at most
 	#   returns    a list of two strings
 	#   see        Bounds
 	#@ aka  The string's bounds, capped to n chars each.
@@ -16229,7 +16229,7 @@ class stzString from stzObject
 		end
 	# Returns the char n places before the last one, so 1 gives the char just before it.
 	#
-	#   n          how far back to count
+	#   pxN        how far back to count
 	#   returns    a string
 	#   see        NthChar
 	#@ aka  NthToLast(n): the n-th-to-last char ("1st to last" = last). NthToLast(n): the char at position len - n (the original: CharAtPosition(NumberOfChars() - n)).
@@ -16267,7 +16267,7 @@ class stzString from stzObject
 		end
 	# Returns the positions of every occurrence of the substring, as Find does.
 	#
-	#   pcSub      the text to look for; :Of = text is accepted
+	#   pxSub      the text to look for; :Of = text is accepted
 	#   returns    a list of numbers
 	#   see        Find
 	#   example    ? @@( o1.Positions("an") )
@@ -16285,7 +16285,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth occurrence of the substring inside any bounded section.
 	#
-	#   n          which occurrence
+	#   pxN        which occurrence
 	#   returns    a number
 	#   see        FindBoundedSubString
 	#@ aka  FindNthBoundedBy(n, pacBounds, pcSub): position of the n-th occurrence of pcSub inside any bounded section.
@@ -16302,7 +16302,7 @@ class stzString from stzObject
 	end
 	# Returns the runs of contiguous chars, or the slices given as [ start, count ] pairs.
 	#
-	#   p1         the slices, each [ start, count ]
+	#   pxP1       the slices, each [ start, count ]
 	#   returns    a list
 	#   see        Section
 	#@ aka  Ranges([aRanges]): contiguous-character ranges, or section-text extraction when given a list of [start, count] ranges. Test 543: o1.Ranges([[1,2],[8,3],...]) -> sliced sections.
@@ -16481,7 +16481,7 @@ class stzString from stzObject
 	end
 	# Returns the n rightmost chars, following the text direction.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    a string
 	#   see        NRightChars
 	#@ aka  The n rightmost chars, direction-aware, as a string.
@@ -16493,7 +16493,7 @@ class stzString from stzObject
 	end
 	# Returns the n leftmost chars, following the text direction.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    a string
 	#   see        NLeftChars
 	#@ aka  The n leftmost chars, direction-aware, as a string.
@@ -16507,7 +16507,7 @@ class stzString from stzObject
 	end
 	# Removes the nth occurrence of the substring, in place.
 	#
-	#   n          which occurrence
+	#   pxN        which occurrence
 	#   returns    nothing; the string changes
 	#   see        RemoveNth
 	#@ aka  RemoveNthOccurrence(n, pcSub): remove the n-th occurrence of pcSub. RemoveNthOccurrence(n, pcSub): remove the n-th occurrence of pcSub; n may be the symbols :First / :Last.
@@ -16548,7 +16548,7 @@ class stzString from stzObject
 		end
 	# Wraps the string with the two bounds, in place.
 	#
-	#   p1         the pair of bounds, [ open, close ]
+	#   pxP1       the pair of bounds, [ open, close ]
 	#   returns    nothing; the string changes
 	#   see        RemoveBounds
 	#@ aka  AddBounds([pcOpen, pcClose]): wrap content with bounds. 1-arg list form accepted: AddBounds(["<<", ">>"]).
@@ -16566,7 +16566,7 @@ class stzString from stzObject
 		end
 	# Puts the given text on both sides of the string, in place.
 	#
-	#   p1         the text to put on both sides
+	#   pxP1       the text to put on both sides
 	#   returns    nothing; the string changes
 	#   see        AddBounds
 	def BoundWith(pxP1)
@@ -16638,8 +16638,8 @@ class stzString from stzObject
 		end
 	# TRUE if the string starts with one of the two given substrings.
 	#
-	#   pcFirst    the first substring
-	#   pSecond    the second substring
+	#   ptFirst    the first substring
+	#   pxSecond   the second substring
 	#   returns    TRUE or FALSE
 	#   see        StartsWithAny
 	def StartsWithEither(ptFirst, pxSecond)
@@ -16720,7 +16720,7 @@ class stzString from stzObject
 	end
 	# TRUE if the string is the given unit repeated.
 	#
-	#   pcUnit     the unit that repeats
+	#   pxUnit     the unit that repeats
 	#   returns    TRUE or FALSE
 	#   see        Repeated
 	#@ aka  IsMultipleOf(pcUnit): TRUE iff content is pcUnit repeated.
@@ -16762,7 +16762,7 @@ class stzString from stzObject
 	end
 	# Tells whether the string occurs inside the given one.
 	#
-	#   pcOther    the string that may hold this one
+	#   pxOther    the string that may hold this one
 	#   returns    TRUE or FALSE
 	#   see        Contains
 	#   example    o1 = new stzString("banana")
@@ -16905,8 +16905,8 @@ class stzString from stzObject
 		end
 	# Returns the positions of the first n occurrences of the substring.
 	#
-	#   n          how many occurrences
-	#   pNamedOf   the substring, as :Of = text
+	#   pxN        how many occurrences
+	#   pxNamedOf  the substring, as :Of = text
 	#   returns    a list of numbers
 	#   see        Find
 	#   example    ? @@( o1.NFirstOccurrences(1, :Of = "an") )
@@ -16959,8 +16959,8 @@ class stzString from stzObject
 	end
 	# Returns the positions of the last n occurrences.
 	#
-	#   n          how many occurrences
-	#   pNamedOf   :Of = substring
+	#   pxN        how many occurrences
+	#   pxNamedOf  :Of = substring
 	#   returns    a list of positions
 	#   see        FindNthOccurrence
 	#@ aka  The positions of the LAST n occurrences.
@@ -17041,9 +17041,9 @@ class stzString from stzObject
 	end
 	# Replaces the chosen occurrences of the substring by the new texts, one by one, in place.
 	#
-	#   p1         the ranks of the occurrences, or the substring
-	#   p2         the substring, or the new texts
-	#   p3         the new texts, or :By = texts
+	#   pxP1       the ranks of the occurrences, or the substring
+	#   pxP2       the substring, or the new texts
+	#   pxP3       the new texts, or :By = texts
 	#   returns    nothing; the string changes
 	#   see        ReplaceWithMany
 	#@ aka  ReplaceOccurrencesByMany: (pcSubStr, paReplacements) : alias of ReplaceByMany (anN, pcSubStr, :By = paReplacements) : replace n-th selected occurrences with each replacement in turn
@@ -17094,7 +17094,7 @@ class stzString from stzObject
 	end
 	# Removes every occurrence of the given char, in place.
 	#
-	#   n          the char to remove
+	#   pxN        the char to remove
 	#   returns    nothing; the string changes
 	#   see        RemoveCharAt
 	#@ aka  Remove every occurrence of the given char (mutating).
@@ -17107,7 +17107,7 @@ class stzString from stzObject
 	end
 	# Returns a copy without any occurrence of the char; the string is unchanged.
 	#
-	#   n          the char to remove
+	#   pxN        the char to remove
 	#   returns    a string
 	#   see        RemoveChar
 	#@ aka  A copy with the given char removed everywhere.
@@ -17118,7 +17118,7 @@ class stzString from stzObject
 	end
 	# Removes the char at position n only when it equals the given one, in place.
 	#
-	#   n          the position
+	#   pxN        the position
 	#   returns    nothing; the string changes
 	#   see        RemoveNthChar
 	#@ aka  Remove the char at position n only if it equals pcChar (mutating).
@@ -17295,7 +17295,7 @@ class stzString from stzObject
 	end
 	# Replaces the nth occurrence after a given position by a new text, in place.
 	#
-	#   n          which occurrence, counted from the starting position
+	#   pxN        which occurrence, counted from the starting position
 	#   _nFrom_    the position to count from
 	#   returns    nothing; the string changes
 	#   see        ReplacePreviousNthOccurrence
@@ -17333,7 +17333,7 @@ class stzString from stzObject
 		end
 	# Replaces the nth occurrence before a given position by a new text, in place.
 	#
-	#   n          which occurrence, counted backwards
+	#   pxN        which occurrence, counted backwards
 	#   _nFrom_    the position to count back from
 	#   returns    nothing; the string changes
 	#   see        ReplaceNextNthOccurrence
@@ -17440,7 +17440,7 @@ class stzString from stzObject
 	end
 	# Returns the pieces of the string split at the separator; with no separator, at whitespace.
 	#
-	#   pcSep      the separator
+	#   pxSep      the separator
 	#   returns    a list of strings
 	#   see        SplitAround
 	#@ aka  Splits([pcSep]): split-on-separator words; 0-arg uses whitespace.
@@ -17493,7 +17493,7 @@ class stzString from stzObject
 	end
 	# Removes the chars of each given [ start, count ] slice, in place.
 	#
-	#   p1         the slices, each [ start, count ]
+	#   pxP1       the slices, each [ start, count ]
 	#   returns    nothing; the string changes
 	#   see        RemoveRange
 	#@ aka  Remove the chars of each given [start, range] slice (mutating).
@@ -17572,7 +17572,7 @@ class stzString from stzObject
 		end
 	# Returns the positions where the condition holds, walking forwards until the stop condition.
 	#
-	#   pNamedUntil   :UntilBefore = expression, and the starting position
+	#   pxNamedUntil  :UntilBefore = expression, and the starting position
 	#   returns       a list of positions
 	#   see           WalkBackwardW
 	#@ aka  Walk forward collecting where the W condition holds (mirror of WalkBackwardW).
@@ -17700,7 +17700,7 @@ class stzString from stzObject
 	end
 	# Tells whether the last char of the string is the given one.
 	#
-	#   pcChar     the char to compare with
+	#   ptChar     the char to compare with
 	#   returns    TRUE or FALSE
 	#   see        HasThisTrailingChar
 	#@ aka  TRUE if the last char equals the given one.
@@ -17709,7 +17709,7 @@ class stzString from stzObject
 	end
 	# Tells whether the first char of the string is the given one.
 	#
-	#   pcChar     the char to compare with
+	#   ptChar     the char to compare with
 	#   returns    TRUE or FALSE
 	#   see        HasThisLeadingChar
 	#@ aka  TRUE if the first char equals the given one.
@@ -17728,8 +17728,8 @@ class stzString from stzObject
 	end
 	# TRUE if the string is the unit repeated exactly n times.
 	#
-	#   n          how many times
-	#   pcUnit     the unit that repeats
+	#   pxN        how many times
+	#   pxUnit     the unit that repeats
 	#   returns    TRUE or FALSE
 	#   see        IsMultipleOf
 	#@ aka  IsNTimesMultipleOf(n, pcUnit): TRUE iff content is pcUnit repeated exactly n times.
@@ -17970,7 +17970,7 @@ class stzString from stzObject
 	end
 	# Returns the nth numbered marker of the text.
 	#
-	#   n          which marker
+	#   pxN        which marker
 	#   returns    a string
 	#   see        FindNthMarquer
 	#@ aka  The nth marquer of the string.
@@ -17984,7 +17984,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth numbered marker.
 	#
-	#   n          which marker
+	#   pxN        which marker
 	#   returns    a number
 	#   see        FindFirstMarquer
 	#@ aka  The position of the nth marquer.
@@ -18026,8 +18026,8 @@ class stzString from stzObject
 	end
 	# Returns the nth numbered marker after a given position.
 	#
-	#   n             which marker
-	#   pStartingAt   the position to count from
+	#   pxN           which marker
+	#   pxStartingAt  the position to count from
 	#   returns       a string
 	#   see           PreviousNthMarquer
 	#@ aka  The nth marquer after the given position.
@@ -18058,7 +18058,7 @@ class stzString from stzObject
 	end
 	# Returns the numbered markers before a given position.
 	#
-	#   pStartingAt   the position to count back from
+	#   pxStartingAt  the position to count back from
 	#   returns       a list of strings
 	#   see           NextMarquers
 	#@ aka  The marquers before the given position.
@@ -18073,7 +18073,7 @@ class stzString from stzObject
 	end
 	# Returns the numbered markers after a given position.
 	#
-	#   pStartingAt   the position to count from
+	#   pxStartingAt  the position to count from
 	#   returns       a list of strings
 	#   see           PreviousMarquers
 	#@ aka  The marquers after the given position.
@@ -18088,8 +18088,8 @@ class stzString from stzObject
 	end
 	# Returns the nth numbered marker before a given position.
 	#
-	#   n             which marker
-	#   pStartingAt   the position to count back from
+	#   pxN           which marker
+	#   pxStartingAt  the position to count back from
 	#   returns       a string
 	#   see           NextNthMarquerST
 	#@ aka  The nth marquer before the given position.
@@ -18100,8 +18100,8 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth previous marker before a given position.
 	#
-	#   n             which marker
-	#   pStartingAt   the position to count back from
+	#   pxN           which marker
+	#   pxStartingAt  the position to count back from
 	#   returns       a number
 	#   see           Marquer
 	#@ aka  The nth occurrence of the substring from the given start position: the position(s).
@@ -18244,7 +18244,7 @@ class stzString from stzObject
 	end
 	# Returns the numbered marker covering the given position.
 	#
-	#   pos        the position
+	#   pxPos      the position
 	#   returns    a string
 	#   see        MarquerByPositions
 	#@ aka  The marquer covering the given position.
@@ -18275,7 +18275,7 @@ class stzString from stzObject
 	end
 	# Returns the nearest numbered marker before a position, with its position.
 	#
-	#   pStartingAt   the position to count back from
+	#   pxStartingAt  the position to count back from
 	#   returns       a list [ marker, position ]
 	#   see           PreviousMarquers
 	#@ aka  PreviousMarquerZ: the nearest previous marquer with its position.
@@ -18319,7 +18319,7 @@ class stzString from stzObject
 	end
 	# Returns the numbered marker at each of the given positions.
 	#
-	#   positions   the positions
+	#   pxPositions  the positions
 	#   returns     a list of strings
 	#   see         MarquerByPosition
 	#@ aka  The marquer at each of the given positions.
@@ -18413,7 +18413,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the next occurrence of the substring after a given position; 0 when there is none.
 	#
-	#   pStartingAt   the position to count from
+	#   pxStartingAt  the position to count from
 	#   returns       a number
 	#   see           FindPreviousOccurrence
 	#@ aka  The position of the next occurrence of pcSub after the given position (0 when there is none).
@@ -18443,7 +18443,7 @@ class stzString from stzObject
 	end
 	# Returns the code point of the given char.
 	#
-	#   c          the char
+	#   pxC        the char
 	#   returns    a number
 	#   see        CharsAndUnicodes
 	#@ aka  The codepoint of the given char.
@@ -18457,7 +18457,7 @@ class stzString from stzObject
 	end
 	# Replaces the content by its hexadecimal digest under the given algorithm, in place; MD5 and SHA256 work.
 	#
-	#   pAlgo      the algorithm, :MD5 or :SHA256
+	#   pxAlgo     the algorithm, :MD5 or :SHA256
 	#   returns    nothing; the string changes
 	#   see        Hashed
 	#@ aka  digest, checksum, sha, md5, fingerprint
@@ -18487,7 +18487,7 @@ class stzString from stzObject
 		end
 		# Returns the hexadecimal digest of the content under the given algorithm; the string is unchanged.
 		#
-		#   pAlgo      the algorithm, :MD5 or :SHA256
+		#   pxAlgo     the algorithm, :MD5 or :SHA256
 		#   returns    a string
 		#   see        Hash
 		#@ aka  The hex digest of the content with the given algorithm, as data.
@@ -18529,7 +18529,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the nearest occurrence of the substring before a given position; 0 when there is none.
 	#
-	#   pStartingAt   the position to count back from
+	#   pxStartingAt  the position to count back from
 	#   returns       a number
 	#   see           FindNextOccurrence
 	#@ aka  The position of the nearest occurrence of pcSub before the given position (0 when there is none).
@@ -18713,8 +18713,8 @@ class stzString from stzObject
 	end
 	# TRUE if the substring sits between the two bounds, whichever bound comes first.
 	#
-	#   pcLeft     the first bound
-	#   pcRight    the second bound
+	#   ptLeft     the first bound
+	#   ptRight    the second bound
 	#   returns    TRUE or FALSE
 	#   see        SubStringIsBoundedBy
 	#@ aka  SubStringComesBetween is order-INDEPENDENT (matches the original): TRUE if pcSub sits between the two bounds in EITHER order.
@@ -18743,8 +18743,8 @@ class stzString from stzObject
 	end
 	# TRUE if the first substring occurs before the second, a substring or :Position = n.
 	#
-	#   pcSub      the substring to test
-	#   pcOther    the substring or :Position = n that it must precede
+	#   ptSub      the substring to test
+	#   pxOther    the substring or :Position = n that it must precede
 	#   returns    TRUE or FALSE
 	#   see        SubStringComesAfter
 	#@ aka  TRUE if pcSub occurs BEFORE pcOther (a substring, or :Position = n).
@@ -18765,8 +18765,8 @@ class stzString from stzObject
 	end
 	# TRUE if the first substring occurs after the second, a substring or :Position = n.
 	#
-	#   pcSub      the substring to test
-	#   pcOther    the substring or :Position = n that it must follow
+	#   ptSub      the substring to test
+	#   pxOther    the substring or :Position = n that it must follow
 	#   returns    TRUE or FALSE
 	#   see        SubStringComesBefore
 	#@ aka  TRUE if pcSub occurs AFTER pcOther (a substring, or :Position = n).
@@ -18786,8 +18786,8 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs before the given position.
 	#
-	#   pcSub      the substring to test
-	#   nPos       the position
+	#   ptSub      the substring to test
+	#   pxPos      the position
 	#   returns    TRUE or FALSE
 	#   see        SubStringComesAfterPos
 	#@ aka  TRUE if pcSub occurs before the given position.
@@ -18801,8 +18801,8 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs after the given position.
 	#
-	#   pcSub      the substring to test
-	#   nPos       the position
+	#   ptSub      the substring to test
+	#   pxPos      the position
 	#   returns    TRUE or FALSE
 	#   see        SubStringComesBeforePos
 	#@ aka  TRUE if pcSub occurs after the given position.
@@ -18835,7 +18835,7 @@ class stzString from stzObject
 	end
 	# Sets the host text of a narrative substring, and returns the string for chaining.
 	#
-	#   pcHost     the host text
+	#   pxHost     the host text
 	#   returns    the string itself
 	#   see        SubStringQ
 	#@ aka  Narrative-sub accessor used by SubStringQ(["sub", :In = "host"]). Stored as the LAST line of the wrapped content separated by char(1), so we don't need a class-level attribute that Ring would require declaring with the other @aContent slots. InQ(host): the host becomes the new content; the prior content is kept as the narrative sub.
@@ -18996,7 +18996,7 @@ class stzString from stzObject
 	end
 	# TRUE if the chain's substring comes before the position.
 	#
-	#   n          the position
+	#   pxN        the position
 	#   returns    TRUE or FALSE
 	#   see        ComesAfterPosition
 	#@ aka  Narrative form: TRUE if the chain's substring comes before the position.
@@ -19007,7 +19007,7 @@ class stzString from stzObject
 	end
 	# TRUE if the chain's substring comes after the position.
 	#
-	#   n          the position
+	#   pxN        the position
 	#   returns    TRUE or FALSE
 	#   see        ComesBeforePosition
 	#@ aka  Narrative form: TRUE if the chain's substring comes after the position.
@@ -19018,8 +19018,8 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs between the two given substrings.
 	#
-	#   pNamedSub   the first bound
-	#   pNamedAnd   the second bound
+	#   pxNamedSub  the first bound
+	#   pxNamedAnd  the second bound
 	#   returns     TRUE or FALSE
 	#   see         SubStringComesBetween
 	#@ aka  TRUE if pcSub occurs between the two given substrings.
@@ -19083,8 +19083,8 @@ class stzString from stzObject
 	#
 	#   _n1_        the position the section starts at
 	#   _n2_        the position it ends at
-	#   nLeftMax    how many chars to take before
-	#   nRightMax   how many chars to take after
+	#   pxLeftMax   how many chars to take before
+	#   pxRightMax  how many chars to take after
 	#   returns     a pair [ before, after ]
 	#   see         SubStringBounds
 	#@ aka  SectionBounds(n1, n2, nLeftMax, nRightMax): the [open, close] bound substrings just before n1 and just after n2.
@@ -19221,7 +19221,7 @@ class stzString from stzObject
 	end
 	# Multiplies every number inside the string by n, in place.
 	#
-	#   n          the factor
+	#   pxN        the factor
 	#   returns    nothing; the string changes
 	#   see        AddN
 	#@ aka  Multiply EVERY number inside the string by n (mutating).
@@ -19232,7 +19232,7 @@ class stzString from stzObject
 	end
 	# Divides every number inside the string by n, in place; the results are whole numbers.
 	#
-	#   n          the divisor
+	#   pxN        the divisor
 	#   returns    nothing; the string changes
 	#   see        AddN
 	#@ aka  Divide every number inside the string by n (mutating).
@@ -19241,7 +19241,7 @@ class stzString from stzObject
 	end
 	# Adds n to every number inside the string, in place.
 	#
-	#   n          the number to add
+	#   pxN        the number to add
 	#   returns    nothing; the string changes
 	#   see        RetrieveN
 	#@ aka  Add n to every number inside the string (mutating).
@@ -19250,7 +19250,7 @@ class stzString from stzObject
 	end
 	# Subtracts n from every number inside the string, in place.
 	#
-	#   n          the number to subtract
+	#   pxN        the number to subtract
 	#   returns    nothing; the string changes
 	#   see        AddN
 	#@ aka  Subtract n from every number inside the string (mutating).
@@ -19259,7 +19259,7 @@ class stzString from stzObject
 	end
 	# Subtracts n from every number inside the string, in place.
 	#
-	#   n          the number to subtract
+	#   pxN        the number to subtract
 	#   returns    nothing; the string changes
 	#   see        AddN
 	#@ aka  Subtract n from every number inside the string (mutating).
@@ -19353,7 +19353,7 @@ class stzString from stzObject
 	end
 	# Sets the content from a URL; no network is used in this version, so it answers an empty string.
 	#
-	#   pcUrl      the URL to read
+	#   ptUrl      the URL to read
 	#   returns    nothing; the string changes
 	#   see        Update
 	#@ aka  URL fetch (stub: no network in this version; answers empty).
@@ -19364,7 +19364,7 @@ class stzString from stzObject
 	end
 	# Puts something, a substring, at a position of the string, before the char there, in place.
 	#
-	#   pNamed     the position, or :BeforePosition = n, or :AfterPosition = n
+	#   pxNamed    the position, or :BeforePosition = n, or :AfterPosition = n
 	#   returns    nothing; the string changes
 	#   note       written Insert(sub, n) or Insert(sub, :BeforePosition = n)
 	#   see        InsertAt, InsertAfter
@@ -19562,8 +19562,8 @@ class stzString from stzObject
 	end
 	# Returns the string with the occurrences of each given substring marked.
 	#
-	#   pacSub     the substrings to mark
-	#   pNamed     the options
+	#   pvtSub     the substrings to mark
+	#   pxNamed    the options
 	#   returns    a string
 	#   see        VizFindBoxed
 	def VizFindManyXT2(pvtSub, pxNamed)
@@ -19663,7 +19663,7 @@ class stzString from stzObject
 	end
 	# Replaces the substring at each given position by the matching new text, in place.
 	#
-	#   paNewList   the new texts, one per position
+	#   pxNewList   the new texts, one per position
 	#   returns     nothing; the string changes
 	#   see         ReplaceSubStringAtPositions
 	#@ aka  Replace the substring at each given position with its counterpart in the new list (mutating).
@@ -19718,7 +19718,7 @@ class stzString from stzObject
 	end
 	# Returns the ISO 639-1 code of the language name, such as "en" for english.
 	#
-	#   pcLanguage   the language name
+	#   pxLanguage   the language name
 	#   returns      a string
 	#   see          LongLanguageAbbreviationFor
 	#@ aka  The ISO 639-1 code for the given language name.
@@ -19741,7 +19741,7 @@ class stzString from stzObject
 	end
 	# Returns the three-letter ISO 639-2 or 639-3 code of the language name.
 	#
-	#   pcLanguage   the language name
+	#   pxLanguage   the language name
 	#   returns      a string
 	#   see          LanguageAbbreviationFor
 	#@ aka  The 3-letter ISO 639-2/3 code for the given language name.
@@ -19846,7 +19846,7 @@ class stzString from stzObject
 	end
 	# Returns the parts of the string around the occurrences of each given substring.
 	#
-	#   pacSub     the substrings to split around
+	#   pxSub      the substrings to split around
 	#   returns    a list of strings
 	#   see        SplitAround
 	#@ aka  Split around the occurrences of EACH given substring.
@@ -19875,7 +19875,7 @@ class stzString from stzObject
 	end
 	# Returns the string cut around one section, the section excluded.
 	#
-	#   aSection   the section, [ start, end ]
+	#   pxSection  the section, [ start, end ]
 	#   _n2_       the end position when two numbers are given
 	#   returns    a list of strings
 	#   see        SplitAroundSections
@@ -19935,9 +19935,9 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth occurrence after a given position.
 	#
-	#   n             which occurrence, counted from the starting position
-	#   pNamedOf      :Of = substring
-	#   pStartingAt   the position to count from
+	#   pxN           which occurrence, counted from the starting position
+	#   pxNamedOf     :Of = substring
+	#   pxStartingAt  the position to count from
 	#   returns       a number
 	#   note          written NextNthOccurrence(n, :Of = sub)
 	#   see           FindNextNth
@@ -20106,7 +20106,7 @@ class stzString from stzObject
 	end
 	# Removes the first n chars, in place.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    nothing; the string changes
 	#   see        RemoveNLastChars
 	#@ aka  Remove the first n chars (mutating).
@@ -20121,7 +20121,7 @@ class stzString from stzObject
 		end
 	# Removes the last n chars, in place.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    nothing; the string changes
 	#   see        RemoveNFirstChars
 	#@ aka  Remove the last n chars (mutating).
@@ -20147,7 +20147,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth occurrence of the substring after a given position; 0 when there is none.
 	#
-	#   n          which occurrence, counted from the starting position
+	#   pxN        which occurrence, counted from the starting position
 	#   _nFrom_    the position to count from
 	#   returns    a number
 	#   see        FindNextNth
@@ -20173,7 +20173,7 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth occurrence before a given position.
 	#
-	#   n          which occurrence, counted backwards
+	#   pxN        which occurrence, counted backwards
 	#   _nFrom_    the position to count back from
 	#   returns    a number
 	#   see        FindPreviousNth
@@ -20197,9 +20197,9 @@ class stzString from stzObject
 	end
 	# Returns the position of the nth occurrence before a given position.
 	#
-	#   n             which occurrence, counted backwards
-	#   pOf           :Of = substring
-	#   pStartingAt   :StartingAt = position
+	#   pxN           which occurrence, counted backwards
+	#   pxOf          :Of = substring
+	#   pxStartingAt  :StartingAt = position
 	#   returns       a number
 	#   note          written FindPreviousNthOccurrence(n, :Of = sub, :StartingAt = pos)
 	#   see           FindPreviousNth
@@ -20217,8 +20217,8 @@ class stzString from stzObject
 		end
 	# Returns the position of the first occurrence of the substring found going backwards from a given position.
 	#
-	#   pOf           :Of = substring
-	#   pStartingAt   :StartingAt = position
+	#   pxOf          :Of = substring
+	#   pxStartingAt  :StartingAt = position
 	#   returns       a number
 	#   see           FindPreviousOccurrence
 	#@ aka  The first occurrence of the substring from the given start position: the position(s).
@@ -20235,8 +20235,8 @@ class stzString from stzObject
 		end
 	# Returns the position of the first occurrence of the substring from a given position, that position included.
 	#
-	#   pOf           :Of = substring
-	#   pStartingAt   :StartingAt = position
+	#   pxOf          :Of = substring
+	#   pxStartingAt  :StartingAt = position
 	#   returns       a number
 	#   see           FindNextOccurrence
 	#@ aka  The first occurrence of the substring from the given start position: the position(s).
@@ -20288,8 +20288,8 @@ class stzString from stzObject
 	end
 	# Returns the distance in chars from the given position to the target.
 	#
-	#   pTarget       the char or substring to reach
-	#   pStartingAt   the position to start from
+	#   pxTarget      the char or substring to reach
+	#   pxStartingAt  the position to start from
 	#   returns       a number
 	#   see           PositionAfter
 	#@ aka  The distance in chars from the given position to the target.
@@ -20313,7 +20313,7 @@ class stzString from stzObject
 		end
 	# TRUE if every one of the given letters occurs, in any order.
 	#
-	#   pacLetters   the letters, as a list of text
+	#   pxLetters    the letters, as a list of text
 	#   returns      TRUE or FALSE
 	#   see          ContainsLetter
 	#@ aka  ContainsTheLetters(pacLetters): TRUE iff content contains every letter in pacLetters (in any order).
@@ -20414,7 +20414,7 @@ class stzString from stzObject
 	end
 	# Returns the parts of the text, cutting wherever the value of the expression changes from one character to the next.
 	#
-	#   pcExpr     the expression, as text, where @char stands for the current character
+	#   ptExpr     the expression, as text, where @char stands for the current character
 	#   returns    a list of strings
 	#   see        PartsAndPartitionersUsingXT, Split
 	#   example    o1 = new stzString("ab12cd")
@@ -20487,7 +20487,7 @@ class stzString from stzObject
 	end
 	# Returns a copy without the last n chars; the string is unchanged.
 	#
-	#   n          how many chars to drop
+	#   pxN        how many chars to drop
 	#   returns    a string
 	#   see        LastCharRemoved
 	#@ aka  A copy with the last n chars removed.
@@ -20498,7 +20498,7 @@ class stzString from stzObject
 	end
 	# Returns a copy without the first n chars; the string is unchanged.
 	#
-	#   n          how many chars to drop
+	#   pxN        how many chars to drop
 	#   returns    a string
 	#   see        LastNCharsRemoved
 	#@ aka  A copy with the first n chars removed.
@@ -20593,7 +20593,7 @@ class stzString from stzObject
 	end
 	# Returns the positions where the condition holds, walking backwards from the end until the stop condition.
 	#
-	#   pNamedUntil   :UntilBefore = expression, and the starting position
+	#   pxNamedUntil  :UntilBefore = expression, and the starting position
 	#   returns       a list of positions
 	#   see           WalkForwardW
 	#@ aka  WalkBackwardW(pcCondition | :StartingAt = N, :UntilBefore = expr): walk content backwards from a starting position; returns the first position where the :UntilBefore predicate is TRUE (named-param form), or all positions where pcCondition is TRUE (string form).
@@ -20634,8 +20634,8 @@ class stzString from stzObject
 	end
 	# Replaces the char at position n by the given one, in place, and returns the string for chaining.
 	#
-	#   n          the position
-	#   pcNew      the new char
+	#   pxN        the position
+	#   ptNew      the new char
 	#   returns    the string itself
 	#   see        ReplaceNthChar
 	#@ aka  ReplaceNthCharQ alias. Replace the char at position n with the given one (chainable).
@@ -20653,7 +20653,7 @@ class stzString from stzObject
 	end
 	# Returns the char at position n as a stzChar object.
 	#
-	#   n          the position, from 1
+	#   pxN        the position, from 1
 	#   returns    a stzChar
 	#   see        NthChar
 	#@ aka  The char at position n, wrapped as a stzChar object.
@@ -20695,7 +20695,7 @@ class stzString from stzObject
 		end
 	# Returns each part of the text with the value of the expression that made it a part.
 	#
-	#   pcExpr     the expression, as text, where @char stands for the current character
+	#   ptExpr     the expression, as text, where @char stands for the current character
 	#   returns    a list of [ part, value ] pairs
 	#   see        PartsUsing
 	#   example    o1 = new stzString("ab12cd")
@@ -20720,7 +20720,7 @@ class stzString from stzObject
 	end
 	# Replaces chars one by one through a map of old to new, in place.
 	#
-	#   p1         the old char, or the map
+	#   pxP1       the old char, or the map
 	#   returns    nothing; the string changes
 	#   see        ReplaceChars
 	#@ aka  ReplaceAllChars(pcOld, pcNew): char-by-char map. ReplaceAllChars: (:With = pcNew) : replace every char with pcNew Two-arg (pcOld, pcNew) form lives in ReplaceAllCharsXT.
@@ -20754,8 +20754,8 @@ class stzString from stzObject
 	end
 	# Returns the nth piece after splitting at the separator.
 	#
-	#   n          which piece
-	#   pcSep      the separator
+	#   pxN        which piece
+	#   ptSep      the separator
 	#   returns    a string
 	#   see        Splits
 	#@ aka  NthSubStringAfterSplittingStringUsing(n, pcSep): the n-th piece after splitting on pcSep.
@@ -20801,7 +20801,7 @@ class stzString from stzObject
 	end
 	# Repeats the text n times, in place; a list distributes the text over its items.
 	#
-	#   n          a number: how many times the text is repeated; a list: each item is appended to a
+	#   pxN        a number: how many times the text is repeated; a list: each item is appended to a
 	#              copy of the text in turn
 	#   returns    nothing; the text changes
 	#   see        Repeated
@@ -20851,8 +20851,8 @@ class stzString from stzObject
 	end
 	# Replaces the first n chars by the given text, in place.
 	#
-	#   n          how many chars
-	#   pcNew      the text that takes their place
+	#   pxN        how many chars
+	#   pxNew      the text that takes their place
 	#   returns    nothing; the string changes
 	#   see        ReplaceLastNChars
 	#@ aka  ReplaceFirstNChars(n, pcNew): replace the first n chars with pcNew.
@@ -20875,8 +20875,8 @@ class stzString from stzObject
 		end
 	# Replaces the last n chars by the given text, in place.
 	#
-	#   n          how many chars
-	#   pcNew      the text that takes their place
+	#   pxN        how many chars
+	#   pxNew      the text that takes their place
 	#   returns    nothing; the string changes
 	#   see        ReplaceFirstNChars
 	#@ aka  Replace the last n chars with the given string (mutating).
@@ -21082,7 +21082,7 @@ class stzString from stzObject
 	end
 	# Replaces the nth occurrence of the substring by a new one, in place.
 	#
-	#   n          which occurrence
+	#   pxN        which occurrence
 	#   returns    nothing; the string changes
 	#   see        ReplaceNth
 	#@ aka  Replace only the nth occurrence of pcSub with pcNew (mutating).
@@ -21146,7 +21146,7 @@ class stzString from stzObject
 	end
 	# Removes the first n chars, in place.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    nothing; the string changes
 	#   see        RemoveNRightChars
 	#@ aka  RemoveNLeftChars / RemoveNRightChars aliases.
@@ -21159,7 +21159,7 @@ class stzString from stzObject
 		end
 	# Removes the last n chars, in place.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    nothing; the string changes
 	#   see        RemoveNLeftChars
 	def RemoveNRightChars(pxN)
@@ -21198,7 +21198,7 @@ class stzString from stzObject
 		end
 	# Replaces each substring by its counterpart at the same index, in place.
 	#
-	#   pacReplacements   the new texts, one per substring
+	#   pxReplacements    the new texts, one per substring
 	#   returns           nothing; the string changes
 	#   see               ReplaceWithMany
 	#@ aka  Replace each substring with its same-index counterpart (pairwise, mutating).
@@ -21218,9 +21218,9 @@ class stzString from stzObject
 		end
 	# Returns the string padded to a width, on the side asked.
 	#
-	#   pN1        :Width = n
-	#   pN2        :PadChar = char
-	#   pN3        :Direction = :Left, :Right or :Center
+	#   pxN1       :Width = n
+	#   pxN2       :PadChar = char
+	#   pxN3       :Direction = :Left, :Right or :Center
 	#   returns    a string
 	#   note       written AlignedXT(:Width = n, :PadChar = " ", :Direction = :Left)
 	#   see        Aligned
@@ -21270,7 +21270,7 @@ class stzString from stzObject
 	end
 	# Keeps the chars whose mask bit is 1 and drops those whose bit is 0, in place.
 	#
-	#   pcMask     the mask, a string of 1 and 0
+	#   pxMask     the mask, a string of 1 and 0
 	#   returns    nothing; the string changes
 	#   see        Redo
 	#@ aka  CompressUsingBinary(pcMask): keep the chars whose mask bit is "1", drop the "0" ones ("ABCDEFGH" x "10011011" -> "ADEGH").
@@ -21342,7 +21342,7 @@ class stzString from stzObject
 	end
 	# TRUE if the given letter occurs in the string.
 	#
-	#   pcLetter   the letter to look for
+	#   pxLetter   the letter to look for
 	#   returns    TRUE or FALSE
 	#   see        ContainsLetters
 	#@ aka  ContainsLetter(pcLetter): TRUE iff content contains pcLetter.
@@ -21353,8 +21353,8 @@ class stzString from stzObject
 	end
 	# TRUE if both of the given substrings occur.
 	#
-	#   pcA        the first substring
-	#   pcB        the second substring
+	#   ptA        the first substring
+	#   ptB        the second substring
 	#   returns    TRUE or FALSE
 	#   see        ContainsEither
 	#@ aka  ContainsBoth(pcA, pcB): TRUE iff content contains BOTH.
@@ -21476,8 +21476,8 @@ class stzString from stzObject
 	end
 	# Inserts each text before the matching position, in place.
 	#
-	#   anPos      the positions to insert before
-	#   pacStr     the texts to insert, one per position
+	#   pxPos      the positions to insert before
+	#   pxStr      the texts to insert, one per position
 	#   returns    nothing; the string changes
 	#   see        InsertBeforePositions
 	#@ aka  InsertSubStrings(anPos, pacStr): insert pacStr[i] at anPos[i], processed from highest position down so earlier positions stay valid.
@@ -21643,7 +21643,7 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs exactly n times.
 	#
-	#   n          the number of occurrences
+	#   pxN        the number of occurrences
 	#   returns    TRUE or FALSE
 	#   see        ContainsNTimes
 	#@ aka  TRUE if pcSub occurs exactly n times.
@@ -21679,7 +21679,7 @@ class stzString from stzObject
 	end
 	# Pads the string with spaces up to length n, in place.
 	#
-	#   n          the length to reach
+	#   pxN        the length to reach
 	#   returns    nothing; the string changes
 	#   see        ExtendToWith
 	#@ aka  Pad the string to length n with spaces (mutating).
@@ -21704,7 +21704,7 @@ class stzString from stzObject
 		end
 	# Removes the first n chars, in place.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    nothing; the string changes
 	#   see        RemoveNCharsRight
 	def RemoveNCharsLeft(pxN)
@@ -21716,7 +21716,7 @@ class stzString from stzObject
 		end
 	# Removes the last n chars, in place.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    nothing; the string changes
 	#   see        RemoveNCharsLeft
 	def RemoveNCharsRight(pxN)
@@ -21756,9 +21756,9 @@ class stzString from stzObject
 	end
 	# Returns the sections of the substrings between the bounds, the bounds given as two arguments.
 	#
-	#   p1         the opening bound
-	#   p2         the closing bound
-	#   p3         the position to start from
+	#   pxP1       the opening bound
+	#   pxP2       the closing bound
+	#   pxP3       the position to start from
 	#   returns    a list of [ start, end ] pairs
 	#   see        FindBoundedByAsSections
 	#@ aka  Same as FindAnyBoundedByAsSections, the pair given as two args.
@@ -21767,9 +21767,9 @@ class stzString from stzObject
 	end
 	# Replaces occurrences of a substring, every one or the chosen ranks, in place.
 	#
-	#   p1         the substring, or the ranks of the occurrences
-	#   p2         the new text, or the substring
-	#   p3         :By = the new text, when ranks are given
+	#   pxP1       the substring, or the ranks of the occurrences
+	#   pxP2       the new text, or the substring
+	#   pxP3       :By = the new text, when ranks are given
 	#   returns    nothing; the string changes
 	#   see        ReplaceNthOccurrence
 	#@ aka  ReplaceOccurrences: (pcOld, pcNew) : every-occurrence replace (anN, :Of = pcOld, :By = pcNew | listOfReplacements) : selected n-th occurrences
@@ -21850,7 +21850,7 @@ class stzString from stzObject
 		end
 	# Returns the offsets from which at least one full window of n chars starts.
 	#
-	#   n          the window size
+	#   pxN        the window size
 	#   returns    a list of positions
 	#   see        ConsecutiveSubStringsOfNChars
 	#@ aka  FindConsecutiveSubStringsOfNChars(n): the unique phase offsets that carry at least one full window (the original returns U(XT) over the per-window phase labels).
@@ -22076,7 +22076,7 @@ class stzString from stzObject
 	end
 	# TRUE if the text begins with the opening bound and ends with the closing one.
 	#
-	#   pacBounds   the two bounds, [ open, close ]
+	#   pxBounds    the two bounds, [ open, close ]
 	#   returns     TRUE or FALSE
 	#   see         BoundedBy, Bounds
 	#   example     o1 = new stzString("<<a>> and <<b>>")
@@ -22128,7 +22128,7 @@ class stzString from stzObject
 	# Returns the chars between two positions, the positions themselves excluded.
 	#
 	#   _nFrom_    the position to start from
-	#   nTo        the position to stop at
+	#   pxTo       the position to stop at
 	#   returns    a string
 	#   see        CharsInSection
 	# --- CharsBetween ---
@@ -22302,7 +22302,7 @@ class stzString from stzObject
 		end
 	# Returns how many times the substring occurs in the text.
 	#
-	#   pcSubStr   the text to count
+	#   ptSubStr   the text to count
 	#   returns    a number
 	#   see        Find, NumberOfOccurrence
 	#   example    ? o1.Count("an")
@@ -22366,8 +22366,8 @@ class stzString from stzObject
 	end
 	# TRUE if the string equals one of the two given values; the second may be written :Or = value.
 	#
-	#   p1         the first value
-	#   p2         the second value
+	#   pxP1       the first value
+	#   pxP2       the second value
 	#   returns    TRUE or FALSE
 	#   see        ContainsEither
 	#@ aka  IsEither(a, :Or = b): TRUE when the content equals either value (string-side override; unwraps the :Or named param).
@@ -22380,7 +22380,7 @@ class stzString from stzObject
 	end
 	# Returns the parts of the text cut at a separator or at a position.
 	#
-	#   pcSepOrPos   a separator, or a position: the character at that position is dropped; :Section
+	#   pxSepOrPos   a separator, or a position: the character at that position is dropped; :Section
 	#                = [ n1, n2 ] cuts out a section
 	#   returns      a list of strings
 	#   see          Split, SplitBeforePositions, SplitAtSections
@@ -22414,7 +22414,7 @@ class stzString from stzObject
 	end
 	# Returns the parts of the text, each starting with an occurrence of the substring.
 	#
-	#   pcSubStr   the text that opens each part
+	#   ptSubStr   the text that opens each part
 	#   returns    a list of strings
 	#   see        SplitAfter, SplitAt
 	#   example    ? @@( o1.SplitBefore("an") )
@@ -22424,7 +22424,7 @@ class stzString from stzObject
 	end
 	# Returns the parts of the text that begin at each of the given positions.
 	#
-	#   anPos      the positions where a new part begins
+	#   pxPos      the positions where a new part begins
 	#   returns    a list of strings
 	#   see        SplitAt, SplitAtSections
 	#   example    o1 = new stzString("the quick fox")
@@ -22462,7 +22462,7 @@ class stzString from stzObject
 	end
 	# Returns the parts of the string cut after each of the given positions; the string is unchanged.
 	#
-	#   anPos      the positions to cut after
+	#   pxPos      the positions to cut after
 	#   returns    a list of strings
 	#   see        SplitAtPositions
 	#@ aka  Split so each given position ENDS a piece.
@@ -22617,7 +22617,7 @@ class stzString from stzObject
 	end
 	# Returns the parts of the text, each ending with an occurrence of the substring.
 	#
-	#   pcSubStr   the text that closes each part
+	#   ptSubStr   the text that closes each part
 	#   returns    a list of strings
 	#   see        SplitBefore, SplitAt
 	#   example    ? @@( o1.SplitAfter("an") )
@@ -22729,7 +22729,7 @@ class stzString from stzObject
 	end
 	# Returns the string cut at a position, the char there dropped; the string is unchanged.
 	#
-	#   n          the position to cut at
+	#   pxN        the position to cut at
 	#   returns    a list of two strings
 	#   see        SplitAtPositions
 	def SplitAtPosition(pxN)
@@ -22738,7 +22738,7 @@ class stzString from stzObject
 	end
 	# Returns the string cut at the given positions, the chars there dropped; the string is unchanged.
 	#
-	#   anPositions   the positions to cut at
+	#   pxPositions   the positions to cut at
 	#   returns       a list of strings
 	#   see           SplitAfterPositions
 	def SplitAtPositions(pxPositions)
@@ -22756,7 +22756,7 @@ class stzString from stzObject
 	end
 	# Inserts the text before every occurrence of the substring, in place.
 	#
-	#   pcInsert   the text to insert
+	#   ptInsert   the text to insert
 	#   returns    nothing; the string changes
 	#   see        InsertAfterSubString
 	def InsertBeforeSubString(ptSubStr, ptInsert)
@@ -22769,7 +22769,7 @@ class stzString from stzObject
 	end
 	# Inserts the text after every occurrence of the substring, in place.
 	#
-	#   pcInsert   the text to insert
+	#   ptInsert   the text to insert
 	#   returns    nothing; the string changes
 	#   see        InsertBeforeSubString
 	def InsertAfterSubString(ptSubStr, ptInsert)
@@ -22782,7 +22782,7 @@ class stzString from stzObject
 	end
 	# Inserts the text before the first occurrence of the substring, in place.
 	#
-	#   pcInsert   the text to insert
+	#   ptInsert   the text to insert
 	#   returns    nothing; the string changes
 	#   see        InsertBeforeLast
 	def InsertBeforeFirst(ptSubStr, ptInsert)
@@ -22795,7 +22795,7 @@ class stzString from stzObject
 	end
 	# Inserts the text after the first occurrence of the substring, in place.
 	#
-	#   pcInsert   the text to insert
+	#   ptInsert   the text to insert
 	#   returns    nothing; the string changes
 	#   see        InsertBeforeLast
 	def InsertAfterFirst(ptSubStr, ptInsert)
@@ -22808,7 +22808,7 @@ class stzString from stzObject
 	end
 	# Inserts the text before the last occurrence of the substring, in place.
 	#
-	#   pcInsert   the text to insert
+	#   ptInsert   the text to insert
 	#   returns    nothing; the string changes
 	#   see        InsertAfterFirst
 	def InsertBeforeLast(ptSubStr, ptInsert)
@@ -22821,7 +22821,7 @@ class stzString from stzObject
 	end
 	# Inserts the text after the last occurrence of the substring, in place.
 	#
-	#   pcInsert   the text to insert
+	#   ptInsert   the text to insert
 	#   returns    nothing; the string changes
 	#   see        InsertAfterFirst
 	def InsertAfterLast(ptSubStr, ptInsert)
@@ -22834,8 +22834,8 @@ class stzString from stzObject
 	end
 	# Inserts the text before the nth occurrence of the substring, in place.
 	#
-	#   n          which occurrence
-	#   pcInsert   the text to insert
+	#   pxN        which occurrence
+	#   ptInsert   the text to insert
 	#   returns    nothing; the string changes
 	#   see        InsertAfterNth
 	def InsertBeforeNth(pxN, ptSubStr, ptInsert)
@@ -22848,8 +22848,8 @@ class stzString from stzObject
 	end
 	# Inserts the text after the nth occurrence of the substring, in place.
 	#
-	#   n          which occurrence
-	#   pcInsert   the text to insert
+	#   pxN        which occurrence
+	#   ptInsert   the text to insert
 	#   returns    nothing; the string changes
 	#   see        InsertBeforeNth
 	def InsertAfterNth(pxN, ptSubStr, ptInsert)
@@ -22861,7 +22861,7 @@ class stzString from stzObject
 
 	# Removes the char at position n, in place.
 	#
-	#   n          the position
+	#   pxN        the position
 	#   returns    nothing; the string changes
 	#   see        RemoveNthChar
 	def RemoveCharAt(pxN)
@@ -22869,7 +22869,7 @@ class stzString from stzObject
 	end
 	# Removes the char at position n, in place.
 	#
-	#   n          the position
+	#   pxN        the position
 	#   returns    nothing; the string changes
 	#   see        RemoveCharAt
 	def RemoveAtPosition(pxN)
@@ -23115,7 +23115,7 @@ class stzString from stzObject
 		end
 	# Puts the separator between the chars of each given substring, in place.
 	#
-	#   pcSep      the separator, as text
+	#   ptSep      the separator, as text
 	#   returns    nothing; the string changes
 	#   see        SpacifyChars
 	def SpacifySubStringsUsing(pvtSubStr, ptSep)
@@ -23143,8 +23143,8 @@ class stzString from stzObject
 		end
 	# Inserts a text at a place given by a named parameter, in place.
 	#
-	#   p1         the text to insert
-	#   p2         where: :After = text, :Before = text, :To = text, :AfterEach = text or
+	#   pxP1       the text to insert
+	#   pxP2       where: :After = text, :Before = text, :To = text, :AfterEach = text or
 	#              :BeforeEach = text
 	#   returns    nothing; the text changes
 	#   see        InsertBefore, Append
@@ -23451,7 +23451,7 @@ class stzString from stzObject
 	end
 	# Removes the run of the given char from the end, in place.
 	#
-	#   c          the char to remove
+	#   pxC        the char to remove
 	#   returns    nothing; the string changes
 	#   see        RemoveThisLeadingChar
 	#@ aka  -- RemoveThisTrailingChar: strip repeated trailing occurrences of a single given char. "abc!!" + RemoveThisTrailingChar("!") -> "abc". Ported from the legacy monolithic archive (~line 27306-27389); standalone byte-level implementation that avoids cascading dependencies on FindRepeatedTrailingChars*.
@@ -23478,7 +23478,7 @@ class stzString from stzObject
 		end
 		# Returns a copy without the run of the given char at the end; the string is unchanged.
 		#
-		#   c          the char to remove
+		#   pxC        the char to remove
 		#   returns    a string
 		#   see        CharRemovedFromRight
 		#@ aka  A copy with the trailing run of the given char removed.
@@ -23489,7 +23489,7 @@ class stzString from stzObject
 		end
 		# Returns a copy without the run of the given char at the start; the string is unchanged.
 		#
-		#   c          the char to remove
+		#   pxC        the char to remove
 		#   returns    a string
 		#   see        ThisTrailingCharRemoved
 		#@ aka  A copy with the leading run of the given char removed.
@@ -23500,7 +23500,7 @@ class stzString from stzObject
 		end
 		# Removes the run of the given char from the end, in place.
 		#
-		#   c          the char to remove
+		#   pxC        the char to remove
 		#   returns    nothing; the string changes
 		#   see        RemoveThisTrailingChar
 		def RemoveThisRepeatedTrailingChar(pxC)
@@ -23512,7 +23512,7 @@ class stzString from stzObject
 		end
 		# Removes the run of the given char from the end, in place.
 		#
-		#   c          the char to remove
+		#   pxC        the char to remove
 		#   returns    nothing; the string changes
 		#   see        RemoveThisTrailingChar
 		def RemoveThisTrailingRepeatedChar(pxC)
@@ -23524,7 +23524,7 @@ class stzString from stzObject
 		end
 	# Removes the run of the given char from the start, in place.
 	#
-	#   c          the char to remove
+	#   pxC        the char to remove
 	#   returns    nothing; the string changes
 	#   see        RemoveThisTrailingChar
 	#@ aka  Remove the leading run of the given char from the start of the string (mutating, codepoint-aware).
@@ -24003,8 +24003,8 @@ class stzString from stzObject
 	end
 	# TRUE if the string holds the text at the given position.
 	#
-	#   p1         the position
-	#   p2         the text
+	#   pxP1       the position
+	#   pxP2       the text
 	#   returns    TRUE or FALSE
 	#   note       written ContainsAt(position, text)
 	#   see        Contains
@@ -24034,7 +24034,7 @@ class stzString from stzObject
 	end
 	# TRUE if the substring occurs at the given position.
 	#
-	#   n          the position
+	#   pxN        the position
 	#   returns    TRUE or FALSE
 	#   see        ContainsAt
 	def ContainsAtPosition(ptSub, pxN)
@@ -24071,7 +24071,7 @@ class stzString from stzObject
 	end
 	# Returns the string with its placeholders filled from the given bindings.
 	#
-	#   paBindings   the values to put in the placeholders
+	#   pxBindings   the values to put in the placeholders
 	#   returns      a string
 	#   see          Surrounded
 	#@ aka  FindWXT: predicate-driven find positions; @char binding. (FindWXT removed -- FindW is the single engine-backed form; it accepts the expressive { } / Q(@char).Method() predicates with no eval. See FindW/FindWCS.)
@@ -24099,7 +24099,7 @@ class stzString from stzObject
 	end
 	# TRUE if every char is of the given kind, such as :Numbers.
 	#
-	#   pcKind     the kind, as a symbol
+	#   pxKind     the kind, as a symbol
 	#   returns    TRUE or FALSE
 	#   see        IsMadeOfNumbers
 	#@ aka  AllCharsAre(pcKind): every char matches the given predicate (which is a symbolic kind like :Chars, :Numbers, :Letters, :Punctuations, :Arabic, :RightToLeft, :Invertible). Engine-backed where the helper exists; falls back to isalpha / isDigit otherwise.
@@ -24412,7 +24412,7 @@ class stzString from stzObject
 	end
 	# TRUE if the chars of the string belong to the named writing system.
 	#
-	#   pcScript   the script name
+	#   ptScript   the script name
 	#   returns    TRUE or FALSE
 	#   see        ScriptIs
 	# --- Script predicates (delegate to stzStringText so they're
@@ -24474,7 +24474,7 @@ class stzString from stzObject
 	end
 	# Returns the word at position n of the text.
 	#
-	#   n          the word number
+	#   pxN        the word number
 	#   returns    a string
 	#   see        FirstWord
 	# --- Word operations (supplement existing Words/NumberOfWords) ---
@@ -24559,7 +24559,7 @@ class stzString from stzObject
 	end
 	# Returns the n most frequent words with their counts, the most frequent first.
 	#
-	#   n          how many words
+	#   pxN        how many words
 	#   returns    a list of [ word, count ] pairs
 	#   see        MostFrequentWord
 	#@ aka  The top-N most frequent words as [[word, count], ...] (count desc). ENGINE-DIRECT one-pass word frequency -- the classic text-analytics workload (search indexing, tag clouds, NLP) that was O(unique x length).
@@ -24609,7 +24609,7 @@ class stzString from stzObject
 	end
 	# Returns the n most frequent chars with their counts.
 	#
-	#   n          how many chars
+	#   pxN        how many chars
 	#   returns    a list of [ char, count ] pairs
 	#   see        MostFrequentChar
 	def MostFrequentChars(pxN)
@@ -24636,7 +24636,7 @@ class stzString from stzObject
 	end
 	# Returns each run of n chars with how many times it occurs.
 	#
-	#   n          the run length
+	#   pxN        the run length
 	#   returns    a list of [ run, count ] pairs
 	#   see        MostFrequentNGrams
 	def NGramsAndTheirCounts(pxN)
@@ -24649,8 +24649,8 @@ class stzString from stzObject
 	end
 	# Returns the most frequent runs of n chars.
 	#
-	#   n          the run length
-	#   nTop       how many to return
+	#   pxN        the run length
+	#   pxTop      how many to return
 	#   returns    a list
 	#   see        NGramsAndTheirCounts
 	def MostFrequentNGrams(pxN, pxTop)
@@ -24665,8 +24665,8 @@ class stzString from stzObject
 	end
 	# Returns the word pairs that occur together at least a given number of times.
 	#
-	#   nMinCount   the least number of occurrences
-	#   nTop        how many to return
+	#   pxMinCount  the least number of occurrences
+	#   pxTop       how many to return
 	#   returns     a list
 	#   see         KeyPhrases
 	def Collocations(pxMinCount, pxTop)
@@ -24674,7 +24674,7 @@ class stzString from stzObject
 	end
 	# Returns the word pairs whose co-occurrence is most significant.
 	#
-	#   nTop       how many to return
+	#   pxTop      how many to return
 	#   returns    a list
 	#   see        Collocations
 	def MostSignificantCollocations(pxTop)
@@ -24769,7 +24769,7 @@ class stzString from stzObject
 		end
 	# Returns the sentence at position n of the text.
 	#
-	#   n          the sentence number
+	#   pxN        the sentence number
 	#   returns    a string
 	#   see        Sentences
 	#@ aka  The nth sentence of the string.
@@ -24817,7 +24817,7 @@ class stzString from stzObject
 	end
 	# Returns the paragraph at position n of the text.
 	#
-	#   n          the paragraph number
+	#   pxN        the paragraph number
 	#   returns    a string
 	#   see        Paragraphs
 	def NthParagraph(pxN)
@@ -25256,7 +25256,7 @@ class stzString from stzObject
 	end
 	# Adds the prefix at the start unless the string already starts with it, in place.
 	#
-	#   pcPrefix   the prefix to ensure
+	#   ptPrefix   the prefix to ensure
 	#   returns    nothing; the string changes
 	#   see        EnsureSuffix
 	def EnsurePrefix(ptPrefix)
@@ -25281,7 +25281,7 @@ class stzString from stzObject
 	end
 	# Removes the prefix from the start of the string when it starts with it, in place.
 	#
-	#   pcPrefix   the prefix to remove
+	#   ptPrefix   the prefix to remove
 	#   returns    nothing; the string changes
 	#   see        RemoveFromEnd
 	def RemoveFromStart(ptPrefix)
@@ -25294,7 +25294,7 @@ class stzString from stzObject
 	end
 	# Removes the suffix from the end of the string when it ends with it, in place.
 	#
-	#   pcSuffix   the suffix to remove
+	#   ptSuffix   the suffix to remove
 	#   returns    nothing; the string changes
 	#   see        RemoveFromStart
 	#@ aka  Remove pcSuffix from the end of the string when it ends with it (mutating).
@@ -25331,7 +25331,7 @@ class stzString from stzObject
 
 	# Returns the line at position n of the text.
 	#
-	#   n          the line number
+	#   pxN        the line number
 	#   returns    a string
 	#   see        FirstLine
 	def NthLine(pxN)
@@ -25460,8 +25460,8 @@ class stzString from stzObject
 	end
 	# TRUE if the string equals neither of the two given strings.
 	#
-	#   pcStr1     the first string
-	#   pcStr2     the second string
+	#   pxStr1     the first string
+	#   ptStr2     the second string
 	#   returns    TRUE or FALSE
 	#   see        IsEither
 	def IsNeither(pxStr1, ptStr2)

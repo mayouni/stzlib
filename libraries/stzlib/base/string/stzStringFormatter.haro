@@ -54,7 +54,7 @@ class stzStringFormatter from stzObject
 
 	# Builds a formatter over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to format, or a stzString whose content is formatted, any other
+	#   pxStrOrStzStrObj  the text to format, or a stzString whose content is formatted, any other
 	#                     value raises an error
 	#   returns           nothing; the object is built
 	#   note              pass a plain text and read the result with Content; stzString does it
@@ -310,7 +310,7 @@ class stzStringFormatter from stzObject
 
 	# Pads the held text on its right with spaces up to a width, so the text sits on the left, in place.
 	#
-	#   nWidth     the width to reach, in characters, a text already that long is left as it is
+	#   pxWidth    the width to reach, in characters, a text already that long is left as it is
 	#   returns    nothing; the text changes. LeftAlignQ returns the formatter for chaining
 	#   see        LeftAligned, RightAlign, PadRight
 	def LeftAlign(pxWidth)
@@ -341,7 +341,7 @@ class stzStringFormatter from stzObject
 		end
 	# Returns the text padded on its right with spaces up to a width, leaving the formatter unchanged.
 	#
-	#   nWidth     the width to reach, in characters, a text already that long is returned as it is
+	#   pxWidth    the width to reach, in characters, a text already that long is returned as it is
 	#   returns    a text
 	#   see        LeftAlign, RightAligned
 	def LeftAligned(pxWidth)
@@ -355,7 +355,7 @@ class stzStringFormatter from stzObject
 
 	# Pads the held text on its left with spaces up to a width, so the text sits on the right, in place.
 	#
-	#   nWidth     the width to reach, in characters, a text already that long is left as it is
+	#   pxWidth    the width to reach, in characters, a text already that long is left as it is
 	#   returns    nothing; the text changes. RightAlignQ returns the formatter for chaining
 	#   see        RightAligned, LeftAlign, PadLeft
 	def RightAlign(pxWidth)
@@ -386,7 +386,7 @@ class stzStringFormatter from stzObject
 		end
 	# Returns the text padded on its left with spaces up to a width, leaving the formatter unchanged.
 	#
-	#   nWidth     the width to reach, in characters, a text already that long is returned as it is
+	#   pxWidth    the width to reach, in characters, a text already that long is returned as it is
 	#   returns    a text
 	#   see        RightAlign, LeftAligned
 	def RightAligned(pxWidth)
@@ -400,7 +400,7 @@ class stzStringFormatter from stzObject
 
 	# Pads the held text on both sides with spaces up to a width, in place; an odd remainder puts the extra space on the right.
 	#
-	#   nWidth     the width to reach, in characters, a text already that long is left as it is
+	#   pxWidth    the width to reach, in characters, a text already that long is left as it is
 	#   returns    nothing; the text changes. CenterAlignQ returns the formatter for chaining
 	#   see        CenterAligned, LeftAlign
 	def CenterAlign(pxWidth)
@@ -431,7 +431,7 @@ class stzStringFormatter from stzObject
 		end
 	# Returns the text padded on both sides with spaces up to a width; an odd remainder puts the extra space on the right.
 	#
-	#   nWidth     the width to reach, in characters, a text already that long is returned as it is
+	#   pxWidth    the width to reach, in characters, a text already that long is returned as it is
 	#   returns    a text
 	#   see        CenterAlign, RightAligned
 	def CenterAligned(pxWidth)
@@ -445,8 +445,8 @@ class stzStringFormatter from stzObject
 
 	# Pads the held text on its left with a chosen character up to a width, in place.
 	#
-	#   nWidth     the width to reach, in characters
-	#   cChar      the padding character, exactly one character, otherwise an error is raised
+	#   pxWidth    the width to reach, in characters
+	#   pxChar     the padding character, exactly one character, otherwise an error is raised
 	#   returns    nothing; the text changes. PadLeftQ returns the formatter for chaining
 	#   note       the same as RightAlign with a fill character instead of a space
 	#   see        PaddedLeft, PadRight, RightAlign
@@ -459,8 +459,8 @@ class stzStringFormatter from stzObject
 		end
 	# Returns the text padded on its left with spaces up to a width, and does not use the padding character.
 	#
-	#   nWidth     the width to reach, in characters
-	#   cChar      accepted but not used
+	#   pxWidth    the width to reach, in characters
+	#   pxChar     accepted but not used
 	#   returns    a text
 	#   note       use PadLeft for a chosen character, or RightAligned for spaces
 	#   warning    the padding character is ignored: PaddedLeft(6, "-") on abc answers three spaces
@@ -472,8 +472,8 @@ class stzStringFormatter from stzObject
 	end
 	# Pads the held text on its right with a chosen character up to a width, in place.
 	#
-	#   nWidth     the width to reach, in characters
-	#   cChar      the padding character, exactly one character, otherwise an error is raised
+	#   pxWidth    the width to reach, in characters
+	#   pxChar     the padding character, exactly one character, otherwise an error is raised
 	#   returns    nothing; the text changes. PadRightQ returns the formatter for chaining
 	#   note       the same as LeftAlign with a fill character instead of a space
 	#   see        PaddedRight, PadLeft, LeftAlign
@@ -486,8 +486,8 @@ class stzStringFormatter from stzObject
 		end
 	# Returns the text padded on its right with spaces up to a width, and does not use the padding character.
 	#
-	#   nWidth     the width to reach, in characters
-	#   cChar      accepted but not used
+	#   pxWidth    the width to reach, in characters
+	#   pxChar     accepted but not used
 	#   returns    a text
 	#   note       use PadRight for a chosen character, or LeftAligned for spaces
 	#   warning    the padding character is ignored: PaddedRight(6, "-") on abc answers abc then
@@ -620,7 +620,7 @@ class stzStringFormatter from stzObject
 
 	# Replaces the held text by itself written n times in a row, in place; 0 gives an empty text.
 	#
-	#   n          how many times to write the text
+	#   pxN        how many times to write the text
 	#   returns    nothing; the text changes. RepeatNTimesQ returns the formatter for chaining
 	#   note       no separator is inserted between the copies
 	#   see        RepeatedNTimes
@@ -637,7 +637,7 @@ class stzStringFormatter from stzObject
 		end
 	# Returns the text written n times in a row, leaving the formatter unchanged.
 	#
-	#   n          how many times to write the text
+	#   pxN        how many times to write the text
 	#   returns    a text
 	#   note       no separator is inserted between the copies
 	#   see        RepeatNTimes

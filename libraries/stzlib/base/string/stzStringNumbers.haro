@@ -46,7 +46,7 @@ class stzStringNumbers from stzObject
 
 	# Builds a number extractor over a text, given as a string or as a stzString object.
 	#
-	#   pStrOrStzStrObj   the text to read numbers from, or a stzString that the object then edits
+	#   pxStrOrStzStrObj  the text to read numbers from, or a stzString that the object then edits
 	#   returns           nothing; the object is built
 	#   note              stzString does not build one: its own Numbers is a different method; build
 	#                     one with new stzStringNumbers("text")
@@ -330,7 +330,7 @@ class stzStringNumbers from stzObject
 
 	# Returns the nth number of the text.
 	#
-	#   n          which number, counting from 1
+	#   pxN        which number, counting from 1
 	#   returns    a number
 	#   note       in 12, -3.5, 7, 10 the second is -3.5
 	#   warning    raises Index out of range! for 0, a negative n or a count beyond the last
@@ -366,7 +366,7 @@ class stzStringNumbers from stzObject
 
 	# Replaces every run of ASCII digits with a value, in place.
 	#
-	#   nNewValue   the value written in place of each run
+	#   pxNewValue  the value written in place of each run
 	#   returns     nothing; the text changes. ReplaceNumbersQ returns the object for chaining
 	#   note        x 5 y 10 z 5.5 with 9 gives x 9 y 9 z 9.9
 	#   warning     each run of digits is replaced on its own, so 5.5 becomes two replacements
@@ -402,7 +402,7 @@ class stzStringNumbers from stzObject
 		end
 	# Returns the text with every run of ASCII digits replaced by a value, leaving the object as it is.
 	#
-	#   nNewValue   the value written in place of each run, joined as text
+	#   pxNewValue  the value written in place of each run, joined as text
 	#   returns     a text
 	#   note        works on a copy, so it is safe on an object built from a stzString
 	#   warning     the signs and points stay: Invoice 12 costs -3.5 with 0 gives Invoice 0 costs

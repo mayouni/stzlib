@@ -46,7 +46,7 @@ class stzIntSeq from stzObject
 
 	# Wraps an engine integer sequence that already exists, taking ownership of it so Release can free it.
 	#
-	#   pHandle    the engine handle of the integer sequence, as produced by an engine call such as
+	#   pxHandle   the engine handle of the integer sequence, as produced by an engine call such as
 	#              the one behind CountingQ
 	#   returns    nothing; the object is built
 	#   see        Release, Disown, Handle
@@ -104,7 +104,7 @@ class stzIntSeq from stzObject
 		end
 	# Returns the number at a position, counted from 1; 0 when the position is below 1, beyond the end or not a number.
 	#
-	#   n          the position of the item, starting at 1
+	#   xN         the position of the item, starting at 1
 	#   returns    a number
 	#   warning    0 is also a real value of a cycle, so At(5) of a short sequence cannot be told
 	#              from a stored 0
@@ -166,7 +166,7 @@ class stzIntSeq from stzObject
 	end
 	# Returns how many times a number occurs in the sequence; 0 when it is not a number.
 	#
-	#   n          the value to count
+	#   xN         the value to count
 	#   returns    a number
 	#   see        At, ToList
 	def CountValue(xN)

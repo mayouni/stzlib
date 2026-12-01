@@ -711,7 +711,7 @@ class stzStringChar from stzString
 
 	# Builds the char object from a one-char text, a codepoint number, a hex form such as U+0061 or 0x61, or a Unicode char name.
 	#
-	#   pChar      the char: one-char text, codepoint number, U+XXXX or 0xXX hex text, Unicode char
+	#   pxChar     the char: one-char text, codepoint number, U+XXXX or 0xXX hex text, Unicode char
 	#              name, or a stzString object
 	#   returns    nothing; builds the object
 	#   note       an empty text, a text of several chars that is neither a hex form nor a name, and
@@ -873,7 +873,7 @@ class stzStringChar from stzString
 
 	# Replaces the held char with the given one, in place.
 	#
-	#   pChar      the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
+	#   pxChar     the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
 	#   returns    nothing; the char changes
 	#   note       written Update("z") or Update(:With = "z"); a text of several chars raises an
 	#              error, as the constructor does
@@ -901,7 +901,7 @@ class stzStringChar from stzString
 	end
 		# Replaces the held char with the given one, in place, exactly as the plain form does.
 		#
-		#   pChar      the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
+		#   pxChar     the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
 		#   returns    nothing; the char changes
 		#   see        Update
 		#@ aka  Same as Update: replace the char (mutating).
@@ -913,7 +913,7 @@ class stzStringChar from stzString
 			end
 		# Replaces the held char with the given one, in place, exactly as the plain form does.
 		#
-		#   pChar      the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
+		#   pxChar     the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
 		#   returns    nothing; the char changes
 		#   see        Update
 		#@ aka  Same as Update: replace the char (mutating).
@@ -925,7 +925,7 @@ class stzStringChar from stzString
 			end
 		# Replaces the held char with the given one, in place, exactly as the plain form does.
 		#
-		#   pChar      the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
+		#   pxChar     the new char: a one-char text, a codepoint number, a U+XXXX text or a char name
 		#   returns    nothing; the char changes
 		#   see        Update
 		#@ aka  Same as Update: replace the char (mutating).
@@ -937,7 +937,7 @@ class stzStringChar from stzString
 			end
 	# Returns the argument as it came, without converting it or checking it is a char; the object is unchanged.
 	#
-	#   pChar      the value to hand back
+	#   pxChar     the value to hand back
 	#   returns    the argument itself
 	#   see        Update
 	#@ aka  The value the char would be updated to (passive twin of Update).
@@ -1366,7 +1366,7 @@ class stzStringChar from stzString
 		end
 	# TRUE if the char is a letter, a Unicode space, or equal to the given char.
 	#
-	#   c          the extra char that also qualifies
+	#   pxC        the extra char that also qualifies
 	#   returns    TRUE or FALSE
 	#   see        IsLetterOrSpace, IsLetterOrSpaceOrThisChar
 	#@ aka  TRUE if the char is a letter, a space, or the given char.
@@ -1379,7 +1379,7 @@ class stzStringChar from stzString
 	end
 	# TRUE if the char equals the given char once both are uppercased, so the test ignores case.
 	#
-	#   c          the char to compare with
+	#   pxC        the char to compare with
 	#   returns    TRUE or FALSE
 	#   note       any char works, not only letters
 	#   see        IsLetter
@@ -1649,7 +1649,7 @@ class stzStringChar from stzString
 		end
 	# TRUE if the char appears in the given list of chars.
 	#
-	#   pacChars   the list of chars to look in
+	#   pxChars    the list of chars to look in
 	#   returns    TRUE or FALSE
 	#   see        IsTheLetter
 	#@ aka  TRUE if the char is one of the given chars.
@@ -2229,7 +2229,7 @@ class stzStringChar from stzString
 		end
 	# TRUE if the char's script is the named one; the name is compared in its case-folded form.
 	#
-	#   pcScript   the script name, as text, such as "latin"
+	#   pxScript   the script name, as text, such as "latin"
 	#   returns    TRUE or FALSE
 	#   note       raises when the argument is not a string
 	#   see        Script, IsLetterInScript
@@ -2242,7 +2242,7 @@ class stzStringChar from stzString
 	end
 	# TRUE if the char is a letter of the named script; a digit or a mark of that script answers FALSE.
 	#
-	#   pcScript   the script name, as text, such as "latin"
+	#   pxScript   the script name, as text, such as "latin"
 	#   returns    TRUE or FALSE
 	#   note       raises when the argument is not a string
 	#   see        ScriptIs, IsLetter
@@ -3303,7 +3303,7 @@ class stzStringChar from stzString
 
 	# Returns the chars from this one up to the given char, both included, in codepoint order; an empty list if it is not above.
 	#
-	#   pcChar     the char to stop at, included
+	#   ptChar     the char to stop at, included
 	#   returns    a list of chars
 	#   note       the same char on both sides answers an empty list, not a list of one
 	#   see        DownTo
@@ -3321,7 +3321,7 @@ class stzStringChar from stzString
 	end
 	# Returns the chars from this one down to the given char, both included, in falling codepoint order; an empty list if it is not below.
 	#
-	#   pcChar     the char to stop at, included
+	#   ptChar     the char to stop at, included
 	#   returns    a list of chars
 	#   note       the same char on both sides answers an empty list, not a list of one
 	#   see        UpTo

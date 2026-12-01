@@ -38,7 +38,7 @@ class stzStringExtractor from stzObject
 
 	# Builds an extractor over a text or over a stzString object; every Extract verb answers the piece and removes it from the text held.
 	#
-	#   pStrOrStzStrObj   a text, or a stzString object, to cut pieces out of
+	#   pxStrOrStzStrObj  a text, or a stzString object, to cut pieces out of
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringExtractor! Parameter
 	#                     must be a string or stzString object."
@@ -83,8 +83,8 @@ class stzStringExtractor from stzObject
 
 	# Removes the characters from one position to another, both included, and returns them.
 	#
-	#   n1         the first position, from 1
-	#   n2         the last position, from 1
+	#   pxN1       the first position, from 1
+	#   pxN2       the last position, from 1
 	#   returns    the extracted text
 	#   note       give n1 not larger than n2
 	#   warning    A start after the end kills the process: ExtractSection(5, 2) and
@@ -103,7 +103,7 @@ class stzStringExtractor from stzObject
 
 	# Removes a run of characters given by its start and its length, and returns them.
 	#
-	#   pnStart    the first position, from 1
+	#   pxStart    the first position, from 1
 	#   pnRange    how many characters
 	#   returns    the extracted text
 	#   note       the Hebrew "שלום עולם" cut at 1 for 3 gives "שלו"
@@ -130,7 +130,7 @@ class stzStringExtractor from stzObject
 		end
 	# Removes every occurrence of a substring from the text held, case-sensitively, and returns the text as it was BEFORE the removal.
 	#
-	#   pcSubStr   the substring to remove
+	#   pxSubStr   the substring to remove
 	#   returns    the whole text as it stood before, not the substring
 	#   note       ExtractCS(pcSubStr, 0) ignores case
 	#   warning    The answer is the full original text, not the part removed: Extract("one") on
@@ -233,7 +233,7 @@ class stzStringExtractor from stzObject
 	# Removes the nth occurrence of a substring, case-sensitively, and returns that substring.
 	#
 	#   _n_        which occurrence, from 1
-	#   pcSubStr   the substring to cut out
+	#   ptSubStr   the substring to cut out
 	#   returns    the substring; an empty text when it is absent
 	#   note       ExtractNthOccurrenceCS(n, pcSubStr, 0) ignores case; "a-b-c-b-d", 2nd "b" leaves
 	#              "a-b-c--d"
@@ -258,7 +258,7 @@ class stzStringExtractor from stzObject
 	end
 	# Removes the first occurrence of a substring, case-sensitively, and returns it.
 	#
-	#   pcSubStr   the substring to cut out
+	#   ptSubStr   the substring to cut out
 	#   returns    the substring; an empty text when it is absent
 	#   note       "a-b-c-b" first "b" leaves "a--c-b"
 	#   see        ExtractLast, ExtractNthOccurrence
@@ -276,7 +276,7 @@ class stzStringExtractor from stzObject
 	end
 	# Removes the last occurrence of a substring, case-sensitively, and returns it.
 	#
-	#   pcSubStr   the substring to cut out
+	#   ptSubStr   the substring to cut out
 	#   returns    the substring; an empty text when it is absent
 	#   see        ExtractFirst, ExtractNthOccurrence
 	def ExtractLast(ptSubStr)
@@ -297,7 +297,7 @@ class stzStringExtractor from stzObject
 	end
 	# Removes every character that meets a W condition and is meant to return them in order.
 	#
-	#   pcCondition   the W condition as text, where @char stands for the character, such as
+	#   ptCondition   the W condition as text, where @char stands for the character, such as
 	#                 "isDigit(@char)"
 	#   returns       nothing today: it raises error R3
 	#   note          the removal is done and only the answer is lost

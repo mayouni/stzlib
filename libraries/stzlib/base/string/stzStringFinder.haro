@@ -48,7 +48,7 @@ class stzStringFinder from stzObject
 
 	# Builds a finder over a text, given as a string, as a stzString object or as a bare engine handle.
 	#
-	#   pStrOrStzStrObjOrHandle   the text to search, a stzString, or the number of an engine string
+	#   pxStrOrStzStrObjOrHandle  the text to search, a stzString, or the number of an engine string
 	#                             handle
 	#   returns                   nothing; the object is built
 	#   note                      finding never edits the text, so a stzString passed in stays
@@ -139,7 +139,7 @@ class stzStringFinder from stzObject
 	end
 	# TRUE if the text holds the given fragment anywhere.
 	#
-	#   pcSubStr   the fragment to look for
+	#   ptSubStr   the fragment to look for
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       ContainsCS(sub, 0) ignores case
 	#   warning    an empty fragment answers FALSE
@@ -168,7 +168,7 @@ class stzStringFinder from stzObject
 	end
 	# TRUE if the text holds every fragment of the list.
 	#
-	#   pacSubStrings   the list of fragments, all of which must be present
+	#   pvtSubStrings   the list of fragments, all of which must be present
 	#   returns         TRUE or FALSE, as 1 or 0
 	#   note            despite the plural, one missing fragment makes it FALSE;
 	#                   ContainsTheseCS(list, 0) ignores case
@@ -227,7 +227,7 @@ class stzStringFinder from stzObject
 	end
 	# Returns the position of every occurrence of a fragment, as a list of numbers.
 	#
-	#   pcSubStr   the fragment to look for, or a list of fragments whose positions are merged and
+	#   ptSubStr   the fragment to look for, or a list of fragments whose positions are merged and
 	#              sorted
 	#   returns    a list of 1-based character positions; [ ] when absent or when the fragment is
 	#              empty
@@ -285,7 +285,7 @@ class stzStringFinder from stzObject
 	# Returns the position of the occurrence of a fragment that has the given rank, counted from 1.
 	#
 	#   _n_        the rank of the occurrence, 1 for the first
-	#   pcSubstr   the fragment to look for
+	#   pxSubstr   the fragment to look for
 	#   returns    a number; -1 when the rank is past the last occurrence or is 0, and 0 when the
 	#              fragment is absent
 	#   note       FindNthCS(n, sub, 0) ignores case
@@ -318,7 +318,7 @@ class stzStringFinder from stzObject
 	end
 	# Returns the position of the first occurrence of a fragment.
 	#
-	#   pcSubstr   the fragment to look for
+	#   ptSubstr   the fragment to look for
 	#   returns    a number; 0 when the fragment is absent
 	#   note       FindFirstCS(sub, 0) ignores case
 	#   see        Find, FindLast, IndexOf
@@ -346,7 +346,7 @@ class stzStringFinder from stzObject
 	end
 	# Returns the position of the last occurrence of a fragment.
 	#
-	#   pcSubStr   the fragment to look for
+	#   ptSubStr   the fragment to look for
 	#   returns    a number; 0 when the fragment is absent
 	#   note       FindLastCS(sub, 0) ignores case
 	#   see        Find, FindFirst
@@ -363,7 +363,7 @@ class stzStringFinder from stzObject
 	end
 	# Returns how many times a fragment occurs in the text.
 	#
-	#   pcSubStr   the fragment to count
+	#   ptSubStr   the fragment to count
 	#   returns    a number; 0 when absent
 	#   note       NumberOfOccurrenceCS(sub, 0) ignores case; banana split ANA holds an twice, and
 	#              three times when case is ignored
@@ -433,7 +433,7 @@ class stzStringFinder from stzObject
 	end
 	# TRUE if the text begins with the given fragment.
 	#
-	#   pcSubStr   the fragment that must come first
+	#   ptSubStr   the fragment that must come first
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       StartsWithCS(sub, 0) ignores case
 	#   warning    an empty fragment answers FALSE
@@ -450,7 +450,7 @@ class stzStringFinder from stzObject
 	end
 	# TRUE if the text ends with the given fragment.
 	#
-	#   pcSubStr   the fragment that must come last
+	#   ptSubStr   the fragment that must come last
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       EndsWithCS(sub, 0) ignores case
 	#   warning    an empty fragment answers FALSE
@@ -481,7 +481,7 @@ class stzStringFinder from stzObject
 	end
 	# Returns each occurrence of a fragment as a [start, end] section.
 	#
-	#   pcSubStr   the fragment to look for
+	#   ptSubStr   the fragment to look for
 	#   returns    a list of [ number, number ] pairs; [ ] when absent
 	#   note       banana split ANA gives [ [ 2, 3 ], [ 4, 5 ] ] for an
 	#   see        Find, FindBetweenAsSection
@@ -523,8 +523,8 @@ class stzStringFinder from stzObject
 		end
 	# Returns the one section lying between the first occurrence of the opening bound and the last occurrence of the closing bound.
 	#
-	#   pcBound1   the opening bound
-	#   pcBound2   the closing bound
+	#   ptBound1   the opening bound
+	#   ptBound2   the closing bound
 	#   returns    a [start, end] pair, excluding the bounds; [ 0, 0 ] when either bound is absent
 	#   note       for each pair separately use FindBoundedByAsSections; FindAnyBetweenAsSection is
 	#              the same call
@@ -579,7 +579,7 @@ class stzStringFinder from stzObject
 		end
 	# Returns the section between each opening bound and the next closing bound after it.
 	#
-	#   pacBounds   a pair [ opening bound, closing bound ] of texts
+	#   pxBounds    a pair [ opening bound, closing bound ] of texts
 	#   returns     a list of [start, end] pairs, excluding the bounds; [ ] when none
 	#   note        f(x) g(y) h(z) with ( and ) gives [ [ 3, 3 ], [ 8, 8 ], [ 13, 13 ] ];
 	#               FindAnyBoundedByAsSections is the same call
@@ -700,7 +700,7 @@ class stzStringFinder from stzObject
 	end
 	# Returns the positions of the characters that satisfy a W condition written over @char.
 	#
-	#   pcCondition   the condition as text, such as @char = 'b' or Q(@char).IsDigit()
+	#   ptCondition   the condition as text, such as @char = 'b' or Q(@char).IsDigit()
 	#   returns       a list of 1-based positions; [ ] when none
 	#   note          a1b22c333 with Q(@char).IsDigit() gives [ 2, 4, 5, 7, 8, 9 ]
 	#   warning       FindCharsWCS(cond, 0) ignores its case flag: the same positions come back for
@@ -720,8 +720,8 @@ class stzStringFinder from stzObject
 	end
 	# Returns the start positions of every substring that satisfies a W condition written over @substring.
 	#
-	#   pcCondition      the condition as text, such as @substring = 'ab'
-	#   pCaseSensitive   meant to switch case on or off
+	#   pxCondition      the condition as text, such as @substring = 'ab'
+	#   pxCaseSensitive  meant to switch case on or off
 	#   returns          a list of 1-based positions, each listed once; [ ] when none
 	#   note             FindW picks this one when the condition names @substring, and FindCharsW
 	#                    otherwise; it tests every substring, so keep texts short
@@ -772,7 +772,7 @@ class stzStringFinder from stzObject
 	end
 	# Returns the position of the first occurrence of a fragment.
 	#
-	#   pcSubStr   the fragment to look for
+	#   ptSubStr   the fragment to look for
 	#   returns    a number; -1 when the fragment is absent
 	#   note       IndexOfCS(sub, 0) ignores case
 	#   warning    unlike FindFirst, an absent fragment answers -1 and not 0
@@ -786,7 +786,7 @@ class stzStringFinder from stzObject
 
 	# Returns the position of every occurrence of one character.
 	#
-	#   pcChar     the character to look for
+	#   ptChar     the character to look for
 	#   returns    a list of 1-based positions; [ ] when absent
 	#   note       works for a Hebrew letter or an emoji: a😀b😀 with 😀 gives [ 2, 4 ]
 	#   see        Find, FindCharsW
@@ -829,7 +829,7 @@ class stzStringFinder from stzObject
 	end
 	# TRUE if the text begins with at least one of the given prefixes.
 	#
-	#   pcPrefixes   the list of candidate prefixes
+	#   pxPrefixes   the list of candidate prefixes
 	#   returns      TRUE or FALSE, as 1 or 0; FALSE when the argument is not a list
 	#   note         StartsWithAnyCS(list, 0) ignores case
 	#   see          StartsWith, EndsWithAny
@@ -854,7 +854,7 @@ class stzStringFinder from stzObject
 	end
 	# TRUE if the text ends with at least one of the given suffixes.
 	#
-	#   pcSuffixes   the list of candidate suffixes
+	#   pxSuffixes   the list of candidate suffixes
 	#   returns      TRUE or FALSE, as 1 or 0; FALSE when the argument is not a list
 	#   note         EndsWithAnyCS(list, 0) ignores case
 	#   see          EndsWith, StartsWithAny
@@ -867,8 +867,8 @@ class stzStringFinder from stzObject
 
 	# Returns the text lying between the nth opening bound and the closing bound that follows it.
 	#
-	#   pcOpen     the opening bound
-	#   pcClose    the closing bound
+	#   ptOpen     the opening bound
+	#   ptClose    the closing bound
 	#   _n_        the rank of the pair, 1 for the first
 	#   returns    a text; an empty text when there is no such pair or the rank is 0
 	#   note       f(x) g(y) h(z) with ( and ) gives y for rank 2
@@ -887,8 +887,8 @@ class stzStringFinder from stzObject
 
 	# Returns the characters lying strictly between two positions, neither of them included.
 	#
-	#   nFrom      the position after which the text starts
-	#   nTo        the position before which it stops
+	#   pxFrom     the position after which the text starts
+	#   pxTo       the position before which it stops
 	#   returns    a text; an empty text when the positions are not apart or the first is 0
 	#   note       positions 3 and 5 of f(x) g(y) h(z) give the one character between them, the
 	#              closing bracket; 1 and 99 give everything after the first character
@@ -906,7 +906,7 @@ class stzStringFinder from stzObject
 
 	# Returns the position of the first match of a regular expression.
 	#
-	#   pcPattern   the regular expression
+	#   ptPattern   the regular expression
 	#   returns     a number; 0 when nothing matches or when the pattern is not valid
 	#   note        FindRegexCS(pattern, 0) ignores case; FindRegex is the same call
 	#   warning     an invalid pattern such as ( answers 0 without any message
@@ -933,7 +933,7 @@ class stzStringFinder from stzObject
 		end
 	# Returns the start position of every match of a regular expression.
 	#
-	#   pcPattern   the regular expression
+	#   ptPattern   the regular expression
 	#   returns     a list of 1-based positions; [ ] when nothing matches
 	#   note        a1b22c333 with [0-9]+ gives [ 2, 4, 7 ], one start per run of digits;
 	#               FindAllRegexCS(pattern, 0) ignores case
