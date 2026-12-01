@@ -172,3 +172,36 @@ French and Hausa.
     it, its licence bars a competing parser, and the licence files themselves are read before any run. Its q8_0 weights
     are 5.8 GB, over 500 MB, and its runner is an install: both are the download bands' third band, so the run on the OCR
     faculty's golden pages is the Principal's to allow.
+- **Taken 2026-12-01 under INTEL-DELEGATE-01**, on the rows that reached this plane between 2026-11-29 and 2026-12-01:
+  - AICHA-PHONE-01: TAKEN. Hearing and speech on a phone belong to this plane, as the Principal's desk ruled on
+    2026-12-01. This plane chooses the models, measures them and keeps the faculty's contract; the engine's native for
+    a phone is built by the Haro desk where this plane names one as the gap. First rung: the hearing models that fit a
+    phone's memory (Whisper tiny and base beside small) scored on the plane's recordings for words, for a domain's
+    terms and for time on four threads.
+  - RADAR-MODELBUDGET-01: ADOPTED. The comparison of the placement plane with a floor, lending, parking and
+    deadline-ordered wakes is written when rung MP4 opens, with what the engine's slots and its one budget already do.
+  - RADAR-DBDAMAGE-01 (b): ADOPTED. A guard runs a governed agent on a store, takes the store's own difference before
+    and after, and counts the runs where the agent's final report and that difference agree.
+  - RADAR-INTENTCONTRACT-01: ADAPTED. A goal, the user's words quoted exactly and a scope travel with every call one
+    model hands to another; the count on the court is taken on the event of an answer path with a planner and a
+    separate local actor existing in the estate. The Aicha desk owns that path and is told.
+  - RADAR-TOOLDOOR-01 (b): ADOPTED. A guard calls a function an agent file forbids once through every route that
+    reaches a function from a file, and each route refuses it.
+  - RADAR-WSPFLOOR-01: ADOPTED as the weight-space court's method from its next run: a random search at equal budget
+    is the floor, and an edit is judged by running its program again on a second trained network of the same shape.
+  - RADAR-DOCLINGV2-01: ADOPTED (b), the mapping of DocLang 0.9 onto the PDF reader's blocks. (a), one run of the
+    500M model on the OCR court's golden pages per language, is recommended: Apache 2.0, Arabic among its most
+    improved languages, and Arabic is where the court's floor stands at 5 of 8. Its weights are over 500 MB, so the
+    download is the Principal's to allow. (c) follows (a).
+  - RADAR-TEAMMATE-01: ADOPTED (b): an agent that takes over another's work runs its tests again and compares its
+    claims with its files before building on it, with a guard whose inherited work holds one planted false claim.
+    DECLINED (a): the court's local models answer one question or route one request, and none holds a teammate's seat;
+    the column is taken on the event of a design giving a local model that seat.
+  - RADAR-KUMOREL-01: ADAPTED. Kumo Relational is the candidate for predicting a column from related tables; it is
+    run beside a simple baseline on the event of a client's golden set of related tables arriving.
+  - RADAR-SDAIADICT-01 (b): ADAPTED. The dictionary's terms are measured as a word list for Arabic hearing by topic,
+    a few dozen terms at a time, since the transcriber reads a short list and a long one costs it time (2.9 times for
+    the long list of 2026-11-27). It is an internal measurement, on the event of twenty recorded Arabic sentences
+    that use those terms existing; no list derived from the dictionary is published before its terms of reuse are known.
+  - RADAR-LOOPMODEL-01 and RADAR-NEMODECISION-01 wait on their events, which the Radar desk checks; this plane
+    measures each on its event. An 8B model's weights are over 500 MB, so that download is the Principal's to allow.
