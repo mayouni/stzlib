@@ -1,0 +1,153 @@
+# _doclang_predict.haro -- a document model's DocLang answers, written as predictions for _doc_score.py, and their
+# boxes set beside the native reader's (RADAR-DOCLINGV2-01 (b)).
+#
+#     DOCLANG_DIR=<answers> DOCLANG_OUT=<predictions dir> haro _doclang_predict.haro     (from base/test/document)
+#     python -I _doc_score.py <golden dir> <predictions dir> doclang <results dir>
+#
+# <answers> holds one <id>_p<n>_150dpi.doclang.txt a page, as base/test/ocr/_rig/_docling_v2_pages.py writes them.
+# The three documents are the ones the :ocr golden set renders: z09 (French, golden_v36), y11 (Arabic, golden_v35)
+# and u06 (Russian, golden_v33). Each page's answer becomes blocks through the library (StzDocLangBlocks); the blocks
+# are written as <id>.doclang.tsv in the shared prediction format, so the model is scored by the function that scores
+# the native reader and Docling's pipeline.
+#
+# The second part pairs each block of the model with the native reader's block of the same page, kind and text, and
+# counts, edge by edge, the pairs whose boxes agree within two steps of DocLang's 512 grid (2.3 points across and
+# 3.3 points down on an A4 page). It prints the counts and writes them to <predictions dir>/doclang.boxes.txt.
+#
+# RUNS ON haro.exe with the library; STZ_ENGINE_DIR names a built engine. No model runs here.
+
+load "../../stzBase.ring"
+
+tIn = SysGet("DOCLANG_DIR")
+tOut = SysGet("DOCLANG_OUT")
+if tIn = "" or tOut = ""
+	? "DOCLANG_DIR and DOCLANG_OUT are not both set"
+	Shutdown(2)
+end
+vDocs = [ [ "z09", "golden_v36", 2 ], [ "y11", "golden_v35", 2 ], [ "u06", "golden_v33", 3 ] ]
+nWidth = 595.28
+tReport = "document" + Char(9) + "model blocks" + Char(9) + "native blocks" + Char(9) + "paired by page, kind and text" + Char(9) + "left edge agrees" + Char(9) + "top" + Char(9) + "right" + Char(9) + "bottom" + Char(9) + "all four" + Char(10)
+nDocs = Len(vDocs)
+for d = 1 to nDocs
+	tId = vDocs[d][1]
+	oPdf = StzPdfQ("_data/" + vDocs[d][2] + "/" + tId + ".pdf")
+	vNative = oPdf.Blocks()
+	vModel = []
+	nPages = vDocs[d][3]
+	for p = 1 to nPages
+		vPage = StzDocLangBlocks(Read(tIn + "/" + tId + "_p" + String(p) + "_150dpi.doclang.txt"), p, nWidth, oPdf.PageHeight(p))
+		nPage = Len(vPage)
+		for b = 1 to nPage
+			vModel + vPage[b]
+		end
+	end
+	tTsv = ""
+	nModel = Len(vModel)
+	for b = 1 to nModel
+		if vModel[b][:kind] = "table"
+			tTsv = tTsv + "table" + Char(9) + "0" + Char(9) + RowsText(vModel[b][:rows]) + Char(10)
+		else
+			tTsv = tTsv + vModel[b][:kind] + Char(9) + String(vModel[b][:level]) + Char(9) + Escaped(vModel[b][:text]) + Char(10)
+		end
+	end
+	Write(tOut + "/" + tId + ".doclang.tsv", tTsv)
+
+	# the boxes: each native block is used once
+	nNative = Len(vNative)
+	vUsed = []
+	for k = 1 to nNative
+		vUsed + false
+	end
+	nPaired = 0
+	nClose = 0
+	vEdge = [ 0, 0, 0, 0 ]
+	nStepX = Float(nWidth) / 256.0f
+	for b = 1 to nModel
+		if vModel[b][:kind] != "table"
+			tText = OneBlank(vModel[b][:text])
+			for k = 1 to nNative
+				if not vUsed[k]
+					if vNative[k][:page] = vModel[b][:page] and vNative[k][:kind] = vModel[b][:kind] and OneBlank(vNative[k][:text]) = tText
+						vUsed[k] = true
+						nPaired = nPaired + 1
+						nStepY = Float(oPdf.PageHeight(vModel[b][:page])) / 256.0f
+						vA = vModel[b][:box]
+						vB = vNative[k][:box]
+						nGood = 0
+						for e = 1 to 4
+							nStep = nStepX
+							if e = 2 or e = 4
+								nStep = nStepY
+							end
+							if Gap(vA[e], vB[e]) <= nStep
+								vEdge[e] = vEdge[e] + 1
+								nGood = nGood + 1
+							end
+						end
+						if nGood = 4
+							nClose = nClose + 1
+						end
+						exit
+					end
+				end
+			end
+		end
+	end
+	tLine = tId + Char(9) + String(nModel) + Char(9) + String(nNative) + Char(9) + String(nPaired) + Char(9) + String(vEdge[1]) + Char(9) + String(vEdge[2]) + Char(9) + String(vEdge[3]) + Char(9) + String(vEdge[4]) + Char(9) + String(nClose)
+	? tLine
+	tReport = tReport + tLine + Char(10)
+end
+Write(tOut + "/doclang.boxes.txt", tReport)
+
+# a table's rows in the prediction format: cells joined by U+001F, rows by U+001E
+func RowsText(vRows)
+	tText = ""
+	nRows = Len(vRows)
+	for r = 1 to nRows
+		if r > 1
+			tText = tText + Char(30)
+		end
+		nCells = Len(vRows[r])
+		for c = 1 to nCells
+			if c > 1
+				tText = tText + Char(31)
+			end
+			tText = tText + Escaped(vRows[r][c])
+		end
+	end
+	return tText
+end
+
+# a text in the prediction format: a backslash, a tab and a line break written as two characters each
+func Escaped(tText)
+	tEsc = ""
+	nLen = Len(tText)
+	for i = 1 to nLen
+		tC = tText[i]
+		if tC = Char(92)
+			tEsc = tEsc + Char(92) + Char(92)
+		elseif tC = Char(9)
+			tEsc = tEsc + Char(92) + "t"
+		elseif tC = Char(10)
+			tEsc = tEsc + Char(92) + "n"
+		elseif tC != Char(13)
+			tEsc = tEsc + tC
+		end
+	end
+	return tEsc
+end
+
+# a text with each run of blanks and line breaks read as one blank, none at its ends
+func OneBlank(tText)
+	return Trim(_StzDlFlat("" + tText))
+end
+
+# the distance between two numbers
+func Gap(nA, nB)
+	nX = Float(nA)
+	nY = Float(nB)
+	if nX > nY
+		return nX - nY
+	end
+	return nY - nX
+end

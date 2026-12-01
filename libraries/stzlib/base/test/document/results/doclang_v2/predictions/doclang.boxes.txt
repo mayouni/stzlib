@@ -1,0 +1,4 @@
+document	model blocks	native blocks	paired by page, kind and text	left edge agrees	top	right	bottom	all four
+z09	28	31	16	16	16	2	16	2
+y11	30	33	5	5	5	5	5	5
+u06	48	47	27	26	27	26	26	26

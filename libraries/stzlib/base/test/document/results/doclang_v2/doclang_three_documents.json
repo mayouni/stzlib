@@ -1,0 +1,52 @@
+{
+ "tool": "doclang",
+ "golden": "three_documents",
+ "documents": [
+  {
+   "text": 0.7777777777777778,
+   "order": 1.0,
+   "headings": 0.8888888888888888,
+   "tables": 0.8181818181818182,
+   "lists": 0.6153846153846154,
+   "furniture": 1.0,
+   "code": 0.5,
+   "id": "u06",
+   "difficulty": "Russian technical manual, 3 pages; numbered headings 1. 2.1; typed Cyrillic-letter list а) б) and decimal 1) nested; two code blocks (Consolas, Cyrillic comments); two-level header table continued across pages; small icon table; running header and \"Стр. N из 3\" footers",
+   "seconds": null
+  },
+  {
+   "text": 0.125,
+   "order": null,
+   "headings": 0.3,
+   "tables": 0.475,
+   "lists": 0.0,
+   "furniture": 0.8571428571428571,
+   "code": null,
+   "id": "y11",
+   "difficulty": "very hard: Arabic insurance policy summary, 2 pages, right-to-left PyMuPDF HTML (dir=rtl), shaped Arabic, RTL grid tables (logical column order right to left), Arabic-Indic and Western numerals, numbered lists with nested hyphens, side-by-side boxes",
+   "seconds": null
+  },
+  {
+   "text": 1.0,
+   "order": 1.0,
+   "headings": 1.0,
+   "tables": 0.8734177215189873,
+   "lists": 1.0,
+   "furniture": 1.0,
+   "code": null,
+   "id": "z09",
+   "difficulty": "medium: French, two timetables side by side, drawn circle bullets and drawn dash bullets, band header, rule-only price table drawn as aligned columns",
+   "seconds": null
+  }
+ ],
+ "macro": {
+  "text": 0.634,
+  "order": 1.0,
+  "headings": 0.73,
+  "tables": 0.722,
+  "lists": 0.538,
+  "furniture": 0.952,
+  "code": 0.5
+ },
+ "seconds_total": null
+}

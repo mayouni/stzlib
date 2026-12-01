@@ -771,6 +771,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "file/stzHtml.ring"     # Engine-backed HTML parser (Zig)
     load "file/stzPdf.ring"      # Engine-backed PDF text-layer reader (Zig)
     load "file/stzPdfLetterhead.ring"  # the letterhead decision, a measured faculty above the reader
+    load "file/stzDocLang.haro"        # a page read by a document model (DocLang), as blocks of the PDF reader
     # image/ -- the IMAGE PLANE (SOFTANZA_IMAGE_INTELLIGENCE.md, IM0): stzImage holds pixels
     # behind one engine handle (stz_image.dll); stzImageGrid holds what an analysis returns
     load "image/stzImage.ring"

@@ -47,15 +47,14 @@ replaces 512 for the values it covers.
 | `<footnote>` | `paragraph` | the reader has no footnote kind |
 | `<formula>` | `paragraph` | the text is the formula's LaTeX source |
 | `<field_region>`, `<field_item>`, `<key>`, `<value>` | one `paragraph` a field item | the text is the key, a blank, the values |
-| `<picture>` | no block | its box goes to the page's figures (`stzPdf.OcrFigures()`), its caption to a `caption` block |
+| `<picture>` | no block | its caption gives a `caption` block |
 | `<page_break/>` | no block | the page number of the blocks that follow goes up by one |
 
 **Text direction.** `<rtl>` wraps right-to-left text. A block's text is in logical order (the order of reading),
 which is also how DocLang writes it, so the wrapper is dropped and the text is kept as it is.
 
-**Style.** A block is bold when the whole of its text sits inside `<bold>`, italic likewise with `<italic>`. The
-other marks (`<underline>`, `<strikethrough>`, `<superscript>`, `<subscript>`, `<handwriting>`) are dropped and
-their text kept.
+**Style.** A block is bold when the whole of its text sits inside `<bold>`. The other marks (`<italic>`,
+`<underline>`, `<strikethrough>`, `<superscript>`, `<subscript>`, `<handwriting>`) are dropped and their text kept.
 
 **Layer.** `<layer value="furniture"/>` marks repeated page material; it adds nothing to a `page_header` or a
 `page_footer`. An element on the `background` layer (a watermark) gives no block.
@@ -85,8 +84,7 @@ Inside `<table>` each cell opens with one tag, and `<nl/>` ends a row. Every row
 
 **A block holds, and DocLang does not give:**
 
-- the type size (`size`). From DocLang it is estimated: the box's height divided by the number of text lines, and
-  the number of lines is itself estimated from the text's length and the box's width;
+- the type size (`size`), which the mapping leaves at 0;
 - the number of lines (`lines`);
 - a heading cut from the start of a paragraph (`runin`);
 - `mono` outside a `<code>` element.
@@ -115,14 +113,15 @@ Granite Docling V2 500M read the seven pages of the `:ocr` golden set on 2026-12
 `<page_footer>`. Each paragraph, heading, table, list item, code element, picture, caption, page header and page footer carries its four `<location>` values: 107 boxes in all. Arabic
 text comes inside `<rtl>` (21 times). No footnote, formula or form field occurs on these pages.
 
-## What the comparison counts
+## The mapping in the library, and what it measured
 
-For one page, read both ways:
+`StzDocLangBlocks(text, page, width, height)` in `base/file/stzDocLang.haro` is this mapping: it returns the records
+`stzPdf.Blocks()` returns. Its guard is `base/test/document/doclang_blocks_narrated.haro`, one hand-written page
+holding every element above.
 
-1. **text**: the share of the reader's blocks whose text the model's blocks hold, and the reverse;
-2. **kind**: among blocks paired by text, the share with the same kind, and for headings the same level;
-3. **box**: among the same pairs, the share whose boxes agree within two grid steps on each edge;
-4. **cells**: for paired tables, the share of cells with the same text at the same place;
-5. **order**: whether the paired blocks come in the same order.
-
-The pairing is by text, never by position in the list, since one side may split what the other joins.
+With it, the model's seven pages were scored by the function that scores every reader of the golden documents
+(`base/test/document/_doc_score.py`), beside the native reader and Docling's pipeline. On the three documents the
+native reader leads on text, lists and code; the model leads on tables (0.72 against 0.69) and, on the French
+document, on headings (1.00 against 0.71). The boxes of the two readers were compared edge by edge on the 48 blocks
+they both hold with the same page, kind and text: the left, top and bottom edges agree within two grid steps on 47,
+48 and 47 of them. Figures and method: `base/test/document/results/doclang_v2/README.md`.

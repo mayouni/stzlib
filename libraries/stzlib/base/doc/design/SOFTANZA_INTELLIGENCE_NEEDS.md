@@ -201,6 +201,12 @@ French and Hausa.
     page's structure: headings, tables with merged cells, lists and code, each with its box. Results and method:
     `base/test/ocr/results/docling_v2/README.md`. **(b) WRITTEN**: `SOFTANZA_DOCLANG_MAPPING.md`, against DocLang
     0.10, the version published on that day.
+    **(b) IN THE LIBRARY the same evening**: `StzDocLangBlocks` (`base/file/stzDocLang.haro`) gives a model's page as the
+    PDF reader's blocks. Scored by the document folder's own scorer on the three documents, the native reader leads on
+    text, lists and code; the model leads on tables (0.72 against 0.69) and finds every heading of the French document
+    (1.00 against 0.71). The two readers' boxes agree within two grid steps on the left, top and bottom edges of 47, 48
+    and 47 of 48 shared blocks. The comparison also showed the native reader's right edge running past the text on one
+    document (z09), which is this plane's next correction in the reader. `base/test/document/results/doclang_v2/README.md`.
   - RADAR-TEAMMATE-01: ADOPTED (b): an agent that takes over another's work runs its tests again and compares its
     claims with its files before building on it, with a guard whose inherited work holds one planted false claim.
     DECLINED (a): the court's local models answer one question or route one request, and none holds a teammate's seat;

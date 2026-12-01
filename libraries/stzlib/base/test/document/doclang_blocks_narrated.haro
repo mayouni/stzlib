@@ -1,0 +1,161 @@
+# A PAGE READ BY A DOCUMENT MODEL, AS BLOCKS OF THE PDF READER -- RADAR-DOCLINGV2-01 (b), narrated
+#
+# DocLang is the markup a document model answers in: each part of a page is an element with a type, a box on a 512
+# grid and a content. StzDocLangBlocks (base/file/stzDocLang.haro) turns one page of it into the records
+# stzPdf.Blocks() gives. This guard writes one page of DocLang by hand, with every element the mapping names, and
+# reads the blocks back.
+#
+#   Scene 1  headings, paragraphs and the box
+#   Scene 2  what is dropped and what is kept: page furniture, a background layer, a picture
+#   Scene 3  a list, its markers and a list inside it
+#   Scene 4  a table: header cells, merged cells, an empty cell, its caption
+#   Scene 5  code, a formula, a footnote
+#   Scene 6  reserved characters, right-to-left text, bold
+#   Scene 7  the tokens under it, a form field, a page break
+#
+# RUNS ON haro.exe with the library; STZ_ENGINE_DIR names a built engine. No model, no file.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+
+tQ = Char(34)
+tPage = "<doclang>"
+tPage = tPage + "<page_header><layer value=" + tQ + "furniture" + tQ + "/>" + GridBox(32, 8, 128, 16) + "Annual report</page_header>"
+tPage = tPage + "<heading>" + GridBox(64, 32, 448, 48) + "Results</heading>"
+tPage = tPage + "<heading level=" + tQ + "3" + tQ + ">" + GridBox(64, 56, 256, 64) + "By region</heading>"
+tPage = tPage + "<text>" + GridBox(64, 72, 448, 96) + "Sales   rose" + Char(10) + "   in every region.</text>"
+tPage = tPage + "<text><layer value=" + tQ + "background" + tQ + "/>" + GridBox(0, 0, 511, 511) + "DRAFT</text>"
+tPage = tPage + "<picture><label value=" + tQ + "chart" + tQ + "/>" + GridBox(64, 100, 448, 180) + "<caption>" + GridBox(64, 184, 300, 192) + "Figure 1: sales by month</caption></picture>"
+tPage = tPage + "<list class=" + tQ + "ordered" + tQ + "><ldiv><marker>1.</marker></ldiv>" + GridBox(64, 200, 300, 208) + "North"
+tPage = tPage + "<list><ldiv/>" + GridBox(80, 210, 300, 218) + "- coast<ldiv><marker><checkbox class=" + tQ + "selected" + tQ + "/></marker></ldiv>" + GridBox(80, 220, 300, 228) + "inland</list>"
+tPage = tPage + "<ldiv><marker>2.</marker></ldiv>" + GridBox(64, 230, 300, 238) + "<text>South</text></list>"
+tPage = tPage + "<table>" + GridBox(64, 260, 448, 320) + "<caption>" + GridBox(64, 248, 300, 256) + "Table 1: totals</caption>"
+tPage = tPage + "<corn/><ched/>2025<lcel/><nl/><rhed/>North<fcel/>12<fcel/>14<nl/><rhed/>South<ecel/><fcel/>9<nl/></table>"
+tPage = tPage + "<code><label value=" + tQ + "Python" + tQ + "/>" + GridBox(64, 330, 448, 350) + "<content>x = 1" + Char(10) + "  y = 2</content></code>"
+tPage = tPage + "<formula>" + GridBox(64, 360, 200, 370) + "a^2 + b^2</formula>"
+tPage = tPage + "<text>" + GridBox(64, 380, 448, 390) + "Fish &amp; chips cost &lt; 5; <![CDATA[it's <cheap>]]></text>"
+tPage = tPage + "<text>" + GridBox(64, 400, 448, 410) + "<rtl>" + "مرحبا بكم" + "</rtl></text>"
+tPage = tPage + "<text>" + GridBox(64, 420, 448, 430) + "<bold>Note</bold></text>"
+tPage = tPage + "<text>" + GridBox(64, 440, 448, 450) + "<bold>Note:</bold> read this.</text>"
+tPage = tPage + "<footnote>" + GridBox(64, 480, 448, 488) + "1 Audited.</footnote>"
+tPage = tPage + "<page_footer><layer value=" + tQ + "furniture" + tQ + "/>" + GridBox(32, 500, 128, 508) + "Page 3</page_footer>"
+tPage = tPage + "</doclang>"
+
+vB = StzDocLangBlocks(tPage, 3, 512, 1024)
+
+Scenario("1. headings, paragraphs and the box")
+Then("the page gives this many blocks", Len(vB), 19)
+Then("a heading with no level is level 1", KindAt(vB, 2) + " " + String(vB[2][:level]) + " " + vB[2][:text], "heading 1 Results")
+Then("a heading keeps the level it states", String(vB[3][:level]) + " " + vB[3][:text], "3 By region")
+Then("a paragraph's blanks and line breaks read as one blank", vB[4][:text], "Sales rose in every region.")
+Then("every block carries its page number", vB[4][:page], 3)
+Then("a box is scaled from the 512 grid to the page's points: x across", BoxText(vB[2][:box], 1) + " " + BoxText(vB[2][:box], 3), "64 448")
+Then("...and y down, here on a page twice as high as the grid", BoxText(vB[2][:box], 2) + " " + BoxText(vB[2][:box], 4), "64 96")
+
+Scenario("2. what is dropped and what is kept")
+Then("the page header is a page_header block", KindAt(vB, 1) + ": " + vB[1][:text], "page_header: Annual report")
+Then("the page footer is the last block", KindAt(vB, 19) + ": " + vB[19][:text], "page_footer: Page 3")
+Then("a text on the background layer gives no block", HoldsText(vB, "DRAFT"), false)
+Then("a picture gives no block, and its caption gives one", KindAt(vB, 5) + ": " + vB[5][:text], "caption: Figure 1: sales by month")
+
+Scenario("3. a list")
+Then("an item opens with its marker", KindAt(vB, 6) + " " + String(vB[6][:level]) + ": " + vB[6][:text], "list_item 1: 1. North")
+Then("an item of the list inside it is one level down", String(vB[7][:level]) + ": " + vB[7][:text], "2: - coast")
+Then("a ticked box reads as its marker", vB[8][:text], "[x] inland")
+Then("the outer list goes on at its own level, a wrapped text read as the item", String(vB[9][:level]) + ": " + vB[9][:text], "1: 2. South")
+
+Scenario("4. a table")
+Then("a caption set over the table comes before it", KindAt(vB, 10) + ": " + vB[10][:text], "caption: Table 1: totals")
+Then("the table is one block", KindAt(vB, 11), "table")
+Then("...of three rows", Len(vB[11][:rows]), 3)
+Then("...each of three places", String(Len(vB[11][:rows][1])) + String(Len(vB[11][:rows][2])) + String(Len(vB[11][:rows][3])), "333")
+Then("a header cell keeps its text; the corner and the merged place are empty", RowText(vB[11][:rows][1]), "|2025|")
+Then("a row header and two cells", RowText(vB[11][:rows][2]), "North|12|14")
+Then("an empty cell stays an empty place", RowText(vB[11][:rows][3]), "South||9")
+Then("the table's box is the one in its head, not the caption's", BoxText(vB[11][:box], 2), "520")
+
+Scenario("5. code, a formula, a footnote")
+Then("code is a code block, set in a fixed-width face", KindAt(vB, 12) + " " + String(vB[12][:mono]), "code 1")
+Then("...whose line breaks and indents are kept", vB[12][:text], "x = 1" + Char(10) + "  y = 2")
+Then("a formula is a paragraph holding its source", KindAt(vB, 13) + ": " + vB[13][:text], "paragraph: a^2 + b^2")
+Then("a footnote is a paragraph", KindAt(vB, 18) + ": " + vB[18][:text], "paragraph: 1 Audited.")
+
+Scenario("6. reserved characters, right-to-left text, bold")
+Then("an entity gives its character and a CDATA section its text unchanged", vB[14][:text], "Fish & chips cost < 5; it's <cheap>")
+Then("right-to-left text is kept as written, without its wrapper", vB[15][:text], "مرحبا بكم")
+Then("a block wholly in bold is bold", vB[16][:bold], 1)
+Then("a block with one bold word is not", String(vB[17][:bold]) + " " + vB[17][:text], "0 Note: read this.")
+
+Scenario("7. the tokens")
+vT = StzDocLangTokens("<text><location value=" + tQ + "5" + tQ + "/>a &amp; b</text>")
+Then("an opening tag, an empty tag, a text and a closing tag", Len(vT), 4)
+Then("...typed", vT[1][1] + " " + vT[2][1] + " " + vT[3][1] + " " + vT[4][1], "open empty text close")
+Then("...named", vT[1][2] + " " + vT[2][2] + " " + vT[4][2], "text location text")
+Then("the text has its entity read", vT[3][3], "a & b")
+vF = StzDocLangBlocks("<doclang><field_region><field_item><key>Name</key><value>Ada</value><value>Lovelace</value></field_item></field_region><page_break/><text>next page</text></doclang>", 1, 512, 512)
+Then("a form field is a paragraph: its key, a blank, its values", vF[1][:kind] + ": " + vF[1][:text], "paragraph: Name Ada Lovelace")
+Then("a page break raises the page number of what follows", String(vF[1][:page]) + " " + String(vF[2][:page]), "1 2")
+Then("an answer with no element gives no block", Len(StzDocLangBlocks("<doclang></doclang>", 1, 595.28, 841.89)), 0)
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# four location values as DocLang writes them
+func GridBox(nX0, nY0, nX1, nY1)
+	tQuote = Char(34)
+	return "<location value=" + tQuote + String(nX0) + tQuote + "/><location value=" + tQuote + String(nY0) + tQuote + "/><location value=" + tQuote + String(nX1) + tQuote + "/><location value=" + tQuote + String(nY1) + tQuote + "/>"
+end
+
+func KindAt(vBlocks, nAt)
+	return vBlocks[nAt][:kind]
+end
+
+# one edge of a box, as a whole number of points
+func BoxText(vBox, nEdge)
+	return String(Decimal(vBox[nEdge], 0))
+end
+
+# a table row's cells, joined by a bar
+func RowText(vRow)
+	tRow = ""
+	nCells = Len(vRow)
+	for c = 1 to nCells
+		if c > 1
+			tRow = tRow + "|"
+		end
+		tRow = tRow + vRow[c]
+	end
+	return tRow
+end
+
+# true when a block's text is exactly tText
+func HoldsText(vBlocks, tText)
+	nBlocks = Len(vBlocks)
+	for i = 1 to nBlocks
+		if vBlocks[i][:text] = tText
+			return true
+		end
+	end
+	return false
+end
+
+func Scenario(tTitle)
+	? ""
+	? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+	if xGot = xExpected
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+		? "    expected: " + String(xExpected)
+		? "    got:      " + String(xGot)
+	end
+end

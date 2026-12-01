@@ -1,0 +1,483 @@
+# stzDocLang -- a page read by a document model, as blocks of the PDF reader (RADAR-DOCLINGV2-01 (b)).
+#
+# DocLang is a markup for a document's content. A model that reads a page image answers in it: each part
+# of the page is an element -- a tag naming its type (<text>, <heading>, <table>), an optional box of
+# four <location> values on a 512 grid, and its content -- and the elements come in reading order.
+#
+# StzDocLangBlocks turns one page of DocLang into the records stzPdf.Blocks() gives for a page of a PDF:
+#
+#   [ :page, :kind, :level, :box = [ x0, y0, x1, y1 ] in points, :size, :bold, :mono, :text, :rows ]
+#
+# so a page read by a model and the same page read by the PDF reader are two lists of the same records.
+# The mapping, element by element, is base/doc/design/SOFTANZA_DOCLANG_MAPPING.md.
+#
+#   vBlocks = StzDocLangBlocks(tDocLang, 1, 595.28, 841.89)
+#   ? vBlocks[1][:kind] + ": " + vBlocks[1][:text]
+#
+# :size is 0: DocLang carries no type size. A picture gives no block; its caption does. A form field
+# (<field_item>) gives a paragraph: its key, a blank, its values. <page_break/> raises the page number
+# of the blocks that follow.
+
+# The blocks of one page. tDocLang is the model's answer for the page, nPage the page's number,
+# nWidth and nHeight the page's size in points (a box's grid values are scaled to them).
+func StzDocLangBlocks(tDocLang, nPage, nWidth, nHeight)
+    vTok = StzDocLangTokens(tDocLang)
+    nTok = Len(vTok)
+    vBlocks = []
+    tMode = ""
+    tLeaf = ""
+    tKind = ""
+    nLevel = 0
+    vLoc = []
+    tText = ""
+    tLayer = ""
+    nBold = 0
+    bPlain = false
+    nDepth = 0
+    bItem = false
+    bMarker = false
+    tMarker = ""
+    vRows = []
+    vRow = []
+    tCell = ""
+    bCell = false
+    vTableLoc = []
+    vAbove = []
+    vBelow = []
+    tBack = ""
+    for i = 1 to nTok
+        tType = vTok[i][1]
+        tName = vTok[i][2]
+        tRaw = vTok[i][3]
+        if tType = "text"
+            if tMode = "leaf"
+                tText = tText + tRaw
+                if Trim(_StzDlFlat(tRaw)) != ""
+                    if nBold = 0
+                        bPlain = true
+                    end
+                end
+            elseif tMode = "list"
+                if bMarker
+                    tMarker = tMarker + tRaw
+                elseif bItem
+                    tText = tText + tRaw
+                end
+            elseif tMode = "table"
+                if bCell
+                    tCell = tCell + tRaw
+                end
+            end
+        elseif tName = "location"
+            nValue = Number(_StzDlAttr(tRaw, "value"))
+            nGrid = 512
+            tGrid = _StzDlAttr(tRaw, "resolution")
+            if tGrid != ""
+                nGrid = Number(tGrid)
+            end
+            if tMode = "leaf" or tMode = "picture"
+                vLoc + [nValue, nGrid]
+            elseif tMode = "list"
+                if bItem
+                    vLoc + [nValue, nGrid]
+                end
+            elseif tMode = "table"
+                if not bCell and Len(vRows) = 0 and Len(vRow) = 0
+                    vTableLoc + [nValue, nGrid]
+                end
+            end
+        elseif tName = "layer"
+            if tMode = "leaf"
+                tLayer = _StzDlAttr(tRaw, "value")
+            end
+        elseif tName = "bold"
+            if tType = "open"
+                nBold = nBold + 1
+            elseif tType = "close"
+                nBold = nBold - 1
+            end
+        elseif tMode = "leaf"
+            if tType = "close" and tName = tLeaf
+                if tLayer != "background"
+                    nIsBold = 0
+                    if not bPlain and Trim(_StzDlFlat(tText)) != ""
+                        nIsBold = 1
+                    end
+                    tOut = tText
+                    nIsMono = 0
+                    if tKind = "code"
+                        nIsMono = 1
+                    else
+                        tOut = Trim(_StzDlFlat(tText))
+                    end
+                    vBlock = _StzDlBlock(nPage, tKind, nLevel, _StzDlBox(vLoc, nWidth, nHeight), nIsBold, nIsMono, tOut, [])
+                    if tBack = "table"
+                        if _StzDlIsAbove(vLoc, vTableLoc) = 1
+                            vAbove + vBlock
+                        else
+                            vBelow + vBlock
+                        end
+                    else
+                        vBlocks + vBlock
+                    end
+                end
+                tMode = tBack
+                tBack = ""
+            elseif tType = "open"
+                if tName = "key" or tName = "value" or tName = "hint"
+                    tText = tText + " "
+                end
+            end
+        elseif tMode = "list"
+            if tName = "ldiv"
+                if tType != "close"
+                    if bItem
+                        vBlocks + _StzDlItem(nPage, nDepth, vLoc, nWidth, nHeight, tMarker, tText)
+                    end
+                    bItem = true
+                    tMarker = ""
+                    tText = ""
+                    vLoc = []
+                end
+            elseif tName = "marker"
+                if tType = "open"
+                    bMarker = true
+                elseif tType = "close"
+                    bMarker = false
+                end
+            elseif tName = "checkbox"
+                if _StzDlAttr(tRaw, "class") = "selected"
+                    tMarker = tMarker + "[x]"
+                else
+                    tMarker = tMarker + "[ ]"
+                end
+            elseif tName = "list"
+                if bItem
+                    vBlocks + _StzDlItem(nPage, nDepth, vLoc, nWidth, nHeight, tMarker, tText)
+                    bItem = false
+                end
+                if tType = "open"
+                    nDepth = nDepth + 1
+                elseif tType = "close"
+                    nDepth = nDepth - 1
+                    if nDepth = 0
+                        tMode = ""
+                    end
+                end
+            end
+        elseif tMode = "table"
+            if tName = "fcel" or tName = "ched" or tName = "rhed" or tName = "corn" or tName = "srow" or tName = "ecel" or tName = "lcel" or tName = "ucel" or tName = "xcel"
+                if bCell
+                    vRow + Trim(_StzDlFlat(tCell))
+                end
+                bCell = true
+                tCell = ""
+            elseif tName = "nl"
+                if bCell
+                    vRow + Trim(_StzDlFlat(tCell))
+                end
+                bCell = false
+                tCell = ""
+                vRows + vRow
+                vRow = []
+            elseif tName = "caption" and tType = "open"
+                tBack = "table"
+                tMode = "leaf"
+                tLeaf = "caption"
+                tKind = "caption"
+                nLevel = 0
+                vLoc = []
+                tText = ""
+                tLayer = ""
+                bPlain = false
+            elseif tName = "table" and tType = "close"
+                if bCell
+                    vRow + Trim(_StzDlFlat(tCell))
+                end
+                if Len(vRow) > 0
+                    vRows + vRow
+                end
+                nAbove = Len(vAbove)
+                for k = 1 to nAbove
+                    vBlocks + vAbove[k]
+                end
+                vBlocks + _StzDlBlock(nPage, "table", 0, _StzDlBox(vTableLoc, nWidth, nHeight), 0, 0, _StzDlRowsText(vRows), vRows)
+                nBelow = Len(vBelow)
+                for k = 1 to nBelow
+                    vBlocks + vBelow[k]
+                end
+                tMode = ""
+            end
+        elseif tMode = "picture"
+            if tName = "caption" and tType = "open"
+                tBack = "picture"
+                tMode = "leaf"
+                tLeaf = "caption"
+                tKind = "caption"
+                nLevel = 0
+                vLoc = []
+                tText = ""
+                tLayer = ""
+                bPlain = false
+            elseif tName = "picture" and tType = "close"
+                tMode = ""
+            end
+        elseif tType = "open"
+            tKindOf = _StzDlKindOf(tName)
+            if tKindOf != ""
+                tMode = "leaf"
+                tLeaf = tName
+                tKind = tKindOf
+                nLevel = 0
+                if tName = "heading" or tName = "field_heading"
+                    nLevel = 1
+                    tLevel = _StzDlAttr(tRaw, "level")
+                    if tLevel != ""
+                        nLevel = Number(tLevel)
+                    end
+                end
+                vLoc = []
+                tText = ""
+                tLayer = ""
+                bPlain = false
+                tBack = ""
+            elseif tName = "table"
+                tMode = "table"
+                vRows = []
+                vRow = []
+                tCell = ""
+                bCell = false
+                vTableLoc = []
+                vAbove = []
+                vBelow = []
+            elseif tName = "list"
+                tMode = "list"
+                nDepth = 1
+                bItem = false
+                bMarker = false
+            elseif tName = "picture"
+                tMode = "picture"
+                vLoc = []
+            end
+        elseif tName = "page_break"
+            nPage = nPage + 1
+        end
+    end
+    return vBlocks
+end
+
+# The tokens of a DocLang text, in order: rows [ type, name, raw ]. The type is "open", "close" or
+# "empty" for a tag (raw is the tag as written) and "text" for the text between tags (raw is the
+# text, entities given their characters, a CDATA section given unchanged).
+func StzDocLangTokens(tDocLang)
+    vTok = []
+    tSrc = "" + tDocLang
+    nLen = Len(tSrc)
+    tAcc = ""
+    nAt = 1
+    while nAt <= nLen
+        tC = tSrc[nAt]
+        if tC != "<"
+            tAcc = tAcc + tC
+            nAt = nAt + 1
+        else
+            if tAcc != ""
+                vTok + ["text", "", _StzDlEntities(tAcc)]
+                tAcc = ""
+            end
+            if _StzDlStartsAt(tSrc, nAt, "<![CDATA[", nLen) = 1
+                tLit = ""
+                nAt = nAt + 9
+                while nAt <= nLen
+                    if _StzDlStartsAt(tSrc, nAt, "]]>", nLen) = 1
+                        nAt = nAt + 3
+                        exit
+                    end
+                    tLit = tLit + tSrc[nAt]
+                    nAt = nAt + 1
+                end
+                vTok + ["text", "", tLit]
+            else
+                tTag = ""
+                while nAt <= nLen
+                    tTag = tTag + tSrc[nAt]
+                    if tSrc[nAt] = ">"
+                        nAt = nAt + 1
+                        exit
+                    end
+                    nAt = nAt + 1
+                end
+                vTok + [_StzDlTagType(tTag), _StzDlTagName(tTag), tTag]
+            end
+        end
+    end
+    if tAcc != ""
+        vTok + ["text", "", _StzDlEntities(tAcc)]
+    end
+    return vTok
+end
+
+# 1 when tSrc holds tPart at position nAt
+func _StzDlStartsAt(tSrc, nAt, tPart, nLen)
+    nPart = Len(tPart)
+    if nAt + nPart - 1 > nLen
+        return 0
+    end
+    for k = 1 to nPart
+        if tSrc[nAt + k - 1] != tPart[k]
+            return 0
+        end
+    end
+    return 1
+end
+
+func _StzDlTagType(tTag)
+    nLen = Len(tTag)
+    if nLen >= 2
+        if tTag[2] = "/"
+            return "close"
+        end
+    end
+    if nLen >= 3
+        if tTag[nLen - 1] = "/"
+            return "empty"
+        end
+    end
+    return "open"
+end
+
+# a tag's name, in lower case
+func _StzDlTagName(tTag)
+    tName = ""
+    nLen = Len(tTag)
+    for k = 2 to nLen
+        tC = tTag[k]
+        if tC = "/" and tName = ""
+            # the slash of a closing tag
+        elseif tC = " " or tC = "/" or tC = ">" or tC = Char(9) or tC = Char(10)
+            exit
+        else
+            tName = tName + tC
+        end
+    end
+    return Lower(tName)
+end
+
+# the value of an attribute of a tag, "" when the tag has none of that name
+func _StzDlAttr(tTag, tAttr)
+    tKey = " " + tAttr + "=" + Char(34)
+    nLen = Len(tTag)
+    nKey = Len(tKey)
+    for k = 1 to nLen - nKey
+        if _StzDlStartsAt(tTag, k, tKey, nLen) = 1
+            tValue = ""
+            for m = k + nKey to nLen
+                if tTag[m] = Char(34)
+                    exit
+                end
+                tValue = tValue + tTag[m]
+            end
+            return tValue
+        end
+    end
+    return ""
+end
+
+func _StzDlEntities(tText)
+    tOut = StzReplace(tText, "&lt;", "<")
+    tOut = StzReplace(tOut, "&gt;", ">")
+    tOut = StzReplace(tOut, "&quot;", Char(34))
+    tOut = StzReplace(tOut, "&apos;", "'")
+    return StzReplace(tOut, "&amp;", "&")
+end
+
+# a text with each run of blanks, tabs and line breaks read as one blank
+func _StzDlFlat(tText)
+    tOut = ""
+    bBlank = false
+    nLen = Len(tText)
+    for k = 1 to nLen
+        tC = tText[k]
+        if tC = " " or tC = Char(9) or tC = Char(10) or tC = Char(13)
+            bBlank = true
+        else
+            if bBlank and tOut != ""
+                tOut = tOut + " "
+            end
+            bBlank = false
+            tOut = tOut + tC
+        end
+    end
+    if bBlank
+        tOut = tOut + " "
+    end
+    return tOut
+end
+
+# the block kind of an element that holds text directly, "" for any other element
+func _StzDlKindOf(tName)
+    if tName = "text" or tName = "footnote" or tName = "formula" or tName = "field_item"
+        return "paragraph"
+    end
+    if tName = "field_heading"
+        return "heading"
+    end
+    if tName = "heading" or tName = "code" or tName = "caption" or tName = "page_header" or tName = "page_footer"
+        return tName
+    end
+    return ""
+end
+
+# four grid values, each with its grid, as a box in points (floats, as the PDF reader's boxes are); four
+# zeros when the element has no box
+func _StzDlBox(vLoc, nWidth, nHeight)
+    if Len(vLoc) < 4
+        return [0.0f, 0.0f, 0.0f, 0.0f]
+    end
+    nW = Float(nWidth)
+    nH = Float(nHeight)
+    return [ Float(vLoc[1][1]) * nW / Float(vLoc[1][2]), Float(vLoc[2][1]) * nH / Float(vLoc[2][2]), Float(vLoc[3][1]) * nW / Float(vLoc[3][2]), Float(vLoc[4][1]) * nH / Float(vLoc[4][2]) ]
+end
+
+# 1 when the box vLoc starts above the box vOther (a caption written inside a table, set over it)
+func _StzDlIsAbove(vLoc, vOther)
+    if Len(vLoc) < 4 or Len(vOther) < 4
+        return 1
+    end
+    if vLoc[2][1] * vOther[2][2] < vOther[2][1] * vLoc[2][2]
+        return 1
+    end
+    return 0
+end
+
+func _StzDlBlock(nPage, tKind, nLevel, vBox, nIsBold, nIsMono, tText, vRows)
+    return [ [:page, nPage], [:kind, tKind], [:level, nLevel], [:box, vBox], [:size, 0], [:bold, nIsBold], [:mono, nIsMono], [:text, tText], [:rows, vRows] ]
+end
+
+func _StzDlItem(nPage, nDepth, vLoc, nWidth, nHeight, tMarker, tText)
+    tOut = Trim(_StzDlFlat(tText))
+    tMark = Trim(_StzDlFlat(tMarker))
+    if tMark != ""
+        tOut = tMark + " " + tOut
+    end
+    return _StzDlBlock(nPage, "list_item", nDepth, _StzDlBox(vLoc, nWidth, nHeight), 0, 0, tOut, [])
+end
+
+# a table's text: its cells joined by a blank, its rows by a line break
+func _StzDlRowsText(vRows)
+    tOut = ""
+    nRows = Len(vRows)
+    for r = 1 to nRows
+        if r > 1
+            tOut = tOut + Char(10)
+        end
+        nCells = Len(vRows[r])
+        for c = 1 to nCells
+            if c > 1
+                tOut = tOut + " "
+            end
+            tOut = tOut + vRows[r][c]
+        end
+    end
+    return tOut
+end
