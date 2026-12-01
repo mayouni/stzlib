@@ -1,0 +1,1823 @@
+#=====================================================================#
+#  STZOUTPUTSCHEMA -- DECLARED STRUCTURE, VALIDATED WHOLES            #
+#  the rung above scalar type checking (C9's working practice)        #
+#=====================================================================#
+/*
+	stzLLMFunction could already say "this call returns a number, a
+	boolean, or one of these three words". It could not say "this call
+	returns a PERSON: a name, an age between 0 and 130, a mood drawn
+	from a closed list, and any number of tags" -- and its own FLOOR
+	NOTE said so in as many words.
+
+	An stzOutputSchema is that missing sentence, declared once:
+
+		oS = StzOutputSchemaQ([
+			[ :field = "name", :type = :string ],
+			[ :field = "age",  :type = :number, :must = [ [ ">=", 0 ], [ "<=", 130 ] ] ],
+			[ :field = "mood", :type = :oneof,  :choices = [ "positive", "negative" ] ],
+			[ :field = "tags", :type = :list,   :of = :string, :optional = 1 ]
+		])
+
+		aV = oS.ParseOutput(cWhateverTheModelSaid)
+		if StzIsTrue(aV[:ok])
+			aPerson = aV[:value]          # the DECLARED shape, nothing else
+		else
+			? oS.CiteFindings(aV[:findings])
+		ok
+
+	STRUCTURE KILLS MALFORMEDNESS, NOT FALSEHOOD.
+	Read that twice before trusting anything this file returns. A
+	schema-valid lie validates: "age: 900000" is refused because 900000
+	is outside the declared band, but "age: 41" for a person who is 62
+	passes every rule here and is simply false. This class promises
+	INTEGRITY -- that the answer has the shape it was asked for, whole,
+	or that there is no answer at all. Truth is a different obligation
+	and needs reversibility, audit and judgement, none of which live
+	here.
+
+	THREE HABITS BORROWED RATHER THAN REINVENTED:
+
+	  - The OPERATOR VOCABULARY is stzGraphRule's, normalized by the
+	    same _StzGraphRuleNormalizeOp(): equals, not-equals, contains,
+	    greaterthan, lessthan, greaterequal, lessequal. A typo raises at
+	    DECLARATION time rather than never matching at run time.
+
+	  - The FINDING SHAPE is the family's unified one,
+	    [ :rule, :subject, :where, :severity, :message ], so a schema
+	    verdict can be handed straight to stzRuleReport.Ingest() and
+	    stand in the same CI gate as the code, agent and security rules.
+	    :subject is always "structured-output"; :where is the field
+	    PATH ("author.name", "tags[2]").
+
+	  - The COURT MANNER is the family's: deterministic, refusing, and
+	    every refusal names the rule that produced it.
+
+	FOUR DECISIONS A READER SHOULD NOT HAVE TO INFER:
+
+	  1. PARTIAL CREDIT IS FORBIDDEN. One missing required field refuses
+	     the whole structure. There is no "mostly valid" return.
+
+	  2. A REPRESENTABLE SCALAR IS COERCED; NOTHING IS GUESSED. The
+	     string "36" satisfies a :number field and comes back as the
+	     number 36. The string "old" does not, and is refused. A closed
+	     enumeration is CLOSED: unlike the scalar ReturnsOneOf() path,
+	     which accepts a unique containment, a :oneof field must match a
+	     choice exactly (after trim and case folding).
+
+	  3. A REQUIRED FIELD THAT IS PRESENT BUT EMPTY IS MISSING. The
+	     model did not answer it. Optional fields may be empty.
+
+	  4. THE VALIDATED VALUE IS THE DECLARED SHAPE -- declared fields,
+	     in DECLARED order, whatever order the model wrote them in.
+	     Fields the schema never declared are reported (as warnings, so
+	     they do not refuse) and DROPPED. RefuseUnknownFields() promotes
+	     them to errors, which is what "a closed language" means when
+	     you want it strictly.
+
+	COMPARISON OPERATORS ON A :list CONSTRAIN ITS ELEMENT COUNT
+	(":must = [ [ '>=', 1 ] ]" on a list reads "at least one element"),
+	and `contains` on a list is MEMBERSHIP. Both are stated in every
+	refusal message so no reader has to remember which it was.
+
+	THE RUNG UNDER THIS FILE IS NOW BUILT, AND THIS FILE DOES NOT
+	RETIRE. ToGBNF() compiles this declaration into a grammar and
+	engine/src/gbnf_machine.zig enforces it AT THE SAMPLER, so a token
+	that would break the SHAPE is never emitted. It cannot enforce
+	VALUE -- no context-free rule says "between 0 and 130" -- so every
+	:must clause here is still checked by this court, and
+	UnenforcedByGrammar() lists exactly which ones the grammar dropped.
+	Constrained decoding and this court are two halves of one promise,
+	not a replacement for one another.
+*/
+
+#---------------------------------------------------------------------#
+#  THE DECLARATION VOCABULARY                                          #
+#---------------------------------------------------------------------#
+
+# The field types. An unknown one raises, exactly as an unknown
+# graph-rule operator does -- a typed declaration that silently never
+# matches is the failure this whole file exists to prevent.
+func StzOutputFieldTypes
+	return [ "string", "number", "boolean", "oneof", "list", "structure" ]
+end
+func _StzOutputNormalizeType(ptType)
+	xT = StzLower(ring_trim(String(ptType)))
+	if xT = "string" or xT = "text" or xT = "str"
+		return "string"
+	elseif xT = "number" or xT = "num" or xT = "int" or xT = "integer" or xT = "float" or xT = "decimal"
+		return "number"
+	elseif xT = "boolean" or xT = "bool" or xT = "flag"
+		return "boolean"
+	elseif xT = "oneof" or xT = "enum" or xT = "choice"
+		return "oneof"
+	elseif xT = "list" or xT = "array" or xT = "listof"
+		return "list"
+	elseif xT = "structure" or xT = "struct" or xT = "object" or xT = "record"
+		return "structure"
+	end
+	StzRaise("stzOutputSchema: unknown field type '" + ptType +
+		"' (use string|number|boolean|oneof|list|structure).")
+end
+# The keys a field declaration may carry. Anything else raises at
+# declaration time: ":requird = 0" quietly leaving a field required is
+# precisely the class of typo a court must not tolerate in its own law.
+func _StzOutputFieldKeys
+	return [ "field", "name", "type", "required", "optional",
+		 "choices", "oneof", "of", "fields", "must", "note", "description" ]
+end
+# Which operators mean anything on which type. Declaring a constraint
+# that cannot apply is a declaration defect, not a runtime miss.
+func _StzOutputOpsFor(ptType)
+	if ptType = "number"
+		return [ "equals", "not-equals", "greaterthan", "lessthan", "greaterequal", "lessequal" ]
+	elseif ptType = "string"
+		return [ "equals", "not-equals", "contains" ]
+	elseif ptType = "boolean"
+		return [ "equals", "not-equals" ]
+	elseif ptType = "oneof"
+		return [ "equals", "not-equals" ]
+	elseif ptType = "list"
+		return [ "equals", "not-equals", "contains", "greaterthan", "lessthan", "greaterequal", "lessequal" ]
+	end
+	return []
+end
+# The engine's field-type codes. Kept beside the type vocabulary above so
+# the two cannot drift: a new type added there without a code here compiles
+# to the WRONG grammar rather than to none, which is the failure a schema
+# compiler must never have.
+func _StzOutputTypeCode(ptType)
+	xT = StzLower(ring_trim(String(ptType)))
+	if xT = "string"
+		return 0
+	elseif xT = "number"
+		return 1
+	elseif xT = "boolean"
+		return 2
+	elseif xT = "oneof"
+		return 3
+	elseif xT = "list"
+		return 4
+	elseif xT = "structure"
+		return 5
+	end
+	return 0
+end
+func _StzOutputAt(ptPath)
+	if ring_trim(String(ptPath)) = ""
+		return ""
+	end
+	return " at '" + ptPath + "'"
+end
+func _StzOutputJoin(pvtWords, ptSep)
+	tC = ""
+	nN = Len(pvtWords)
+	for i = 1 to nN
+		if i > 1
+			tC += ptSep
+		end
+		tC += String(pvtWords[i])
+	end
+	return tC
+end
+func _StzOutputHasWord(pvtWords, ptWord)
+	nN = Len(pvtWords)
+	for i = 1 to nN
+		if (String(pvtWords[i])) = (String(ptWord))
+			return true
+		end
+	end
+	return false
+end
+#---------------------------------------------------------------------#
+#  COMPILING A DECLARATION (the court reads its own law first)         #
+#---------------------------------------------------------------------#
+
+# paFields -> the compiled field list, or a raise. Recursive: a
+# :structure field compiles its own :fields the same way, so a
+# declaration error deep inside reads "author.name" like every other
+# path in this file.
+func _StzOutputCompileFields(pxFields, ptPath)
+	if not IsList(pxFields)
+		StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) +
+			": the declaration must be a LIST of field declarations.")
+	end
+	if Len(pxFields) = 0
+		StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) +
+			": a structure with no fields declares nothing -- name at least one field.")
+	end
+
+	vOut = []
+	vtSeen = []
+	nFlds = Len(pxFields)
+
+	for iFld = 1 to nFlds
+		xRaw = pxFields[iFld]
+		if not IsList(xRaw)
+			StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field #" + String(iFld) +
+				" is not a field declaration (expected a list).")
+		end
+
+		xF = []
+		if Len(xRaw) > 0 and IsList(xRaw[1])
+			xF = _StzOutputCompileHashForm(xRaw, ptPath, iFld)
+		else
+			xF = _StzOutputCompilePositionalForm(xRaw, ptPath, iFld)
+		end
+
+		tSeenKey = StzLower(xF[:name])
+		if _StzOutputHasWord(vtSeen, tSeenKey)
+			StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field '" + xF[:name] +
+				"' is declared twice (Ring folds keys, so two spellings of one name are one field).")
+		end
+		vtSeen + tSeenKey
+		vOut + xF
+	end
+
+	return vOut
+end
+# [ :field = "age", :type = :number, ... ] -- the canonical form.
+func _StzOutputCompileHashForm(pxRaw, ptPath, pnIndex)
+	tName = ""
+	tType = ""
+	bRequired = true
+	vtChoices = []
+	tOf = ""
+	xSub = []
+	xMustRaw = []
+	tNote = ""
+
+	vtAllowed = _StzOutputFieldKeys()
+	nPairs = Len(pxRaw)
+
+	for iPair = 1 to nPairs
+		xPair = pxRaw[iPair]
+		if not (IsList(xPair) and Len(xPair) = 2)
+			StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field #" + String(pnIndex) +
+				" mixes the named form with something else -- use [ :field = .., :type = .. ].")
+		end
+		tK = StzLower(ring_trim(String(xPair[1])))
+		xV = xPair[2]
+
+		if not StzIsTrue(_StzOutputHasWord(vtAllowed, tK))
+			StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": unknown key ':" + xPair[1] +
+				"' in field #" + String(pnIndex) + " (use :" + _StzOutputJoin(vtAllowed, ", :") + ").")
+		end
+
+		if tK = "field" or tK = "name"
+			tName = ring_trim(String(xV))
+		elseif tK = "type"
+			tType = _StzOutputNormalizeType(xV)
+		elseif tK = "required"
+			bRequired = StzIsTrue(_StzOutputTruth(xV))
+		elseif tK = "optional"
+			bRequired = not StzIsTrue(_StzOutputTruth(xV))
+		elseif tK = "choices" or tK = "oneof"
+			vtChoices = _StzOutputCompileChoices(xV, ptPath, tName)
+			if tType = ""
+				tType = "oneof"
+			end
+		elseif tK = "of"
+			tOf = _StzOutputNormalizeType(xV)
+		elseif tK = "fields"
+			xSub = xV
+		elseif tK = "must"
+			xMustRaw = xV
+		elseif tK = "note" or tK = "description"
+			tNote = String(xV)
+		end
+	end
+
+	return _StzOutputSealField(tName, tType, bRequired, vtChoices,
+		tOf, xSub, xMustRaw, tNote, ptPath, pnIndex)
+end
+# [ "age", :number ] / [ "age", :number, "optional" ] /
+# [ "mood", :oneof, [ "up", "down" ] ] / [ "tags", :list, :string ] /
+# [ "author", :structure, [ ...fields... ] ]  -- the compact form, for
+# declarations short enough to read on one line.
+func _StzOutputCompilePositionalForm(pxRaw, ptPath, pnIndex)
+	nParts = Len(pxRaw)
+	if nParts < 2 or nParts > 4
+		StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field #" + String(pnIndex) +
+			" -- the compact form is [ name, type ] with an optional third " +
+			"(choices, element type, sub-fields, or 'optional') and an optional fourth ('optional').")
+	end
+
+	tName = ring_trim(String(pxRaw[1]))
+	tType = _StzOutputNormalizeType(pxRaw[2])
+	bRequired = true
+	vtChoices = []
+	tOf = ""
+	xSub = []
+
+	for iPart = 3 to nParts
+		xV = pxRaw[iPart]
+		if IsList(xV)
+			if tType = "oneof"
+				vtChoices = _StzOutputCompileChoices(xV, ptPath, tName)
+			elseif tType = "structure" or tType = "list"
+				xSub = xV
+			else
+				StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field '" + tName +
+					"' is a " + tType + " -- a list in the compact form only means " +
+					"choices (oneof), or sub-fields (structure, or list of structures).")
+			end
+		else
+			tFlag = StzLower(ring_trim(String(xV)))
+			if tFlag = "optional"
+				bRequired = false
+			elseif tFlag = "required"
+				bRequired = true
+			elseif tType = "list"
+				tOf = _StzOutputNormalizeType(xV)
+			else
+				StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field '" + tName +
+					"' -- '" + xV + "' is not a flag ('optional' / 'required') and this " +
+					"field is not a list, so it cannot be an element type.")
+			end
+		end
+	end
+
+	if tType = "list" and Len(xSub) > 0 and tOf = ""
+		tOf = "structure"
+	end
+
+	return _StzOutputSealField(tName, tType, bRequired, vtChoices,
+		tOf, xSub, [], "", ptPath, pnIndex)
+end
+func _StzOutputCompileChoices(pxChoices, ptPath, ptName)
+	if not IsList(pxChoices) or Len(pxChoices) = 0
+		StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field '" + ptName +
+			"' declares :choices, which must be a non-empty list of words.")
+	end
+	vtOut = []
+	nCh = Len(pxChoices)
+	for iCh = 1 to nCh
+		if IsList(pxChoices[iCh])
+			StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field '" + ptName +
+				"' -- a choice must be a word, not a list.")
+		end
+		tCh = StzLower(ring_trim(String(pxChoices[iCh])))
+		if tCh = ""
+			StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field '" + ptName +
+				"' -- a choice cannot be empty.")
+		end
+		if _StzOutputHasWord(vtOut, tCh)
+			StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field '" + ptName +
+				"' lists the choice '" + tCh + "' twice.")
+		end
+		vtOut + tCh
+	end
+	return vtOut
+end
+func _StzOutputTruth(pxPv)
+	if IsNumber(pxPv)
+		if pxPv = 0
+			return false
+		end
+		return true
+	end
+	xC = StzLower(ring_trim(String(pxPv)))
+	if xC = "1" or xC = "yes" or xC = "true"
+		return true
+	end
+	return false
+end
+# The last gate of the declaration: everything a type needs, it must
+# have; everything it cannot use, it must not carry.
+func _StzOutputSealField(ptName, ptType, pbRequired, pvtChoices, ptOf, pxSub, pxMustRaw, ptNote, ptPath, pnIndex)
+
+	if ptName = ""
+		StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field #" + String(pnIndex) +
+			" has no name.")
+	end
+	if ptType = ""
+		StzRaise("stzOutputSchema" + _StzOutputAt(ptPath) + ": field '" + ptName +
+			"' has no :type (use string|number|boolean|oneof|list|structure).")
+	end
+
+	tChild = ptName
+	if ring_trim(String(ptPath)) != ""
+		tChild = ptPath + "." + ptName
+	end
+
+	if ptType = "oneof" and Len(pvtChoices) = 0
+		StzRaise("stzOutputSchema: field '" + tChild + "' is :oneof and declares no " +
+			":choices -- an enumeration with nothing in it can never be satisfied.")
+	end
+	if ptType != "oneof" and Len(pvtChoices) > 0
+		StzRaise("stzOutputSchema: field '" + tChild + "' declares :choices but is a " +
+			ptType + " -- only :oneof closes an enumeration.")
+	end
+
+	if ptType = "list" and ptOf = ""
+		StzRaise("stzOutputSchema: field '" + tChild + "' is a :list and does not say " +
+			":of what (an unconstrained list validates nothing).")
+	end
+	if ptType != "list" and ptOf != ""
+		StzRaise("stzOutputSchema: field '" + tChild + "' declares :of but is a " +
+			ptType + " -- :of names the ELEMENT type of a :list.")
+	end
+	if ptType = "list" and ptOf = "oneof"
+		StzRaise("stzOutputSchema: field '" + tChild + "' -- a list :of :oneof needs " +
+			"choices the element form cannot carry; declare it :of :string and " +
+			"constrain the elements with :must, or use a list of structures.")
+	end
+	if ptType = "list" and ptOf = "list"
+		StzRaise("stzOutputSchema: field '" + tChild + "' -- a list of lists has no " +
+			"field names to cite in a refusal; use a list of structures.")
+	end
+
+	xFields = []
+	if ptType = "structure"
+		xFields = _StzOutputCompileFields(pxSub, tChild)
+	elseif ptType = "list" and ptOf = "structure"
+		xFields = _StzOutputCompileFields(pxSub, tChild + "[]")
+	elseif Len(pxSub) > 0
+		StzRaise("stzOutputSchema: field '" + tChild + "' declares :fields but is a " +
+			ptType + " -- only a :structure (or a :list of structures) has fields.")
+	end
+
+	xMust = _StzOutputCompileMust(pxMustRaw, ptType, tChild)
+
+	return [
+		[:name, ptName],
+		[:type, ptType],
+		[:required, pbRequired],
+		[:choices, pvtChoices],
+		[:of, ptOf],
+		[:fields, xFields],
+		[:must, xMust],
+		[:note, ptNote]
+	]
+end
+# :must = [ [ ">=", 0 ], [ "<=", 130 ] ] -- pairs of (operator, value),
+# the operator drawn from stzGraphRule's vocabulary and normalized by
+# ITS normalizer, so one typo is one raise here rather than a rule that
+# quietly never fires.
+func _StzOutputCompileMust(pxMustRaw, ptType, ptWhere)
+	vOut = []
+	if not IsList(pxMustRaw)
+		StzRaise("stzOutputSchema: field '" + ptWhere + "' -- :must is a LIST of " +
+			"[ operator, value ] pairs.")
+	end
+	if Len(pxMustRaw) = 0
+		return vOut
+	end
+
+	vtOK = _StzOutputOpsFor(ptType)
+	nMust = Len(pxMustRaw)
+
+	for iMust = 1 to nMust
+		xP = pxMustRaw[iMust]
+		if not (IsList(xP) and Len(xP) = 2)
+			StzRaise("stzOutputSchema: field '" + ptWhere + "' -- :must entry #" + String(iMust) +
+				" must be [ operator, value ].")
+		end
+		tOp = _StzGraphRuleNormalizeOp(xP[1])
+		if tOp = "exists" or tOp = "missing"
+			StzRaise("stzOutputSchema: field '" + ptWhere + "' -- 'exists' / 'missing' is " +
+				"what :required and :optional already say; :must constrains the VALUE.")
+		end
+		if Len(vtOK) = 0
+			StzRaise("stzOutputSchema: field '" + ptWhere + "' is a " + ptType +
+				" and takes no :must constraints -- constrain its fields instead.")
+		end
+		if not StzIsTrue(_StzOutputHasWord(vtOK, tOp))
+			StzRaise("stzOutputSchema: field '" + ptWhere + "' is a " + ptType +
+				" and cannot be constrained with '" + tOp + "' (it takes " +
+				_StzOutputJoin(vtOK, ", ") + ").")
+		end
+		if ptType = "number" and not IsNumber(xP[2])
+			if not StzIsTrue(_StzOutputIsNumeric(String(xP[2])))
+				StzRaise("stzOutputSchema: field '" + ptWhere + "' is a number and '" +
+					String(xP[2]) + "' is not one.")
+			end
+		end
+		vOut + [ tOp, xP[2] ]
+	end
+
+	return vOut
+end
+#---------------------------------------------------------------------#
+#  PARSING WHAT THE MODEL ACTUALLY SAID                                #
+#---------------------------------------------------------------------#
+/*
+	Two shapes are understood, and nothing else is guessed at:
+
+	  JSON  -- the first balanced { .. } found anywhere in the reply, so
+	           a model that wraps its answer in prose or a ```json fence
+	           is still readable. Parsed by the house parser
+	           (JsonToList), not a second one written here.
+
+	  MEMO  -- the yaml-like shape this project writes its own memos in:
+	           "key: value" lines, a bare "key:" opening an indented
+	           block, and "- " opening a list item. Values stay STRINGS;
+	           the field's declared type decides how to read them, which
+	           is why "true" for a :string field stays "true" instead of
+	           becoming 1.
+
+	Anything else is a parse REFUSAL carrying a reason, never a partial
+	list of whatever could be scavenged.
+*/
+
+# [ :ok, :value, :shape, :why ]
+func StzParseModelOutput(ptRaw)
+	tText = _StzOutputStripFences(String(ptRaw))
+	if ring_trim(tText) = ""
+		return [ [:ok, 0], [:value, []], [:shape, ""], [:why, "the model said nothing"] ]
+	end
+
+	tJson = _StzOutputBalancedSpan(tText, "{", "}")
+	if tJson != ""
+		xJ = JsonToList(tJson)
+		if IsList(xJ) and Len(xJ) > 0
+			return [ [:ok, 1], [:value, xJ], [:shape, "json"], [:why, ""] ]
+		end
+		return [ [:ok, 0], [:value, []], [:shape, "json"],
+			 [:why, "the reply looks like JSON but does not parse"] ]
+	end
+
+	xM = _StzOutputParseMemo(tText)
+	if StzIsTrue(xM[:ok])
+		return [ [:ok, 1], [:value, xM[:value]], [:shape, "memo"], [:why, ""] ]
+	end
+
+	return [ [:ok, 0], [:value, []], [:shape, ""], [:why, xM[:why]] ]
+end
+# A fenced block is the answer; the prose around it is not. When there
+# is a fence, only what is inside the FIRST one survives.
+func _StzOutputStripFences(ptRaw)
+	tC = String(ptRaw)
+	xPos = StzFind("```", tC)
+	if Len(xPos) < 2
+		return tC
+	end
+	# skip the language tag that may follow the opening fence
+	tInner = StzMid(tC, xPos[1] + 3, xPos[2] - xPos[1] - 3)
+	vNl = StzFind(Char(10), tInner)
+	if Len(vNl) > 0 and ring_trim(StzMid(tInner, 1, vNl[1] - 1)) != ""
+		tInner = StzMidToEnd(tInner, vNl[1] + 1)
+	end
+	return tInner
+end
+# The first BALANCED span from pcOpen to its matching pcClose, quotes and
+# backslash escapes respected.
+#
+# This walks BYTES on purpose and it is safe to: the delimiters are
+# ASCII, and no byte of a UTF-8 multibyte sequence can be mistaken for
+# one (they all carry the high bit). The span is rebuilt by appending
+# the bytes it spans, so the result is the same well-formed UTF-8 the
+# model produced -- no byte-oriented substr() is taken across it.
+func _StzOutputBalancedSpan(ptText, ptOpen, ptClose)
+	nLen = Len(ptText)
+	nStart = 0
+	for i = 1 to nLen
+		if ptText[i] = ptOpen
+			nStart = i
+			exit
+		end
+	end
+	if nStart = 0
+		return ""
+	end
+
+	nDepth = 0
+	bInStr = false
+	bEsc = false
+	tOut = ""
+
+	for i = nStart to nLen
+		xCh = ptText[i]
+		tOut += xCh
+		if bEsc = true
+			bEsc = false
+			loop
+		end
+		if xCh = Char(92)
+			if bInStr = true
+				bEsc = true
+			end
+			loop
+		end
+		if xCh = Char(34)
+			bInStr = not bInStr
+			loop
+		end
+		if bInStr = true
+			loop
+		end
+		if xCh = ptOpen
+			nDepth++
+		elseif xCh = ptClose
+			nDepth--
+			if nDepth = 0
+				return tOut
+			end
+		end
+	end
+
+	return ""
+end
+# [ :ok, :value, :why ]
+func _StzOutputParseMemo(ptText)
+	vtLines = StzSplit(StzReplace(String(ptText), Char(13), ""), Char(10))
+	vL = []
+	nRaw = Len(vtLines)
+
+	for i = 1 to nRaw
+		tLn = StzReplace(vtLines[i], Char(9), "    ")
+		tT = ring_trim(tLn)
+		if tT = ""
+			loop
+		end
+		if StzLeft(tT, 1) = "#" or StzLeft(tT, 3) = "```"
+			loop
+		end
+		vL + [ _StzOutputIndentOf(tLn), tT ]
+	end
+
+	if Len(vL) = 0
+		return [ [:ok, 0], [:value, []], [:why, "the model said nothing readable"] ]
+	end
+	if StzLeft(vL[1][2], 2) = "- "
+		tWhy = "the reply is a bare list; a structure was declared, " +
+			"so it must open with named fields"
+		return [ [:ok, 0], [:value, []], [:why, tWhy] ]
+	end
+
+	xR = _StzOutputMemoMap(vL, 1, vL[1][1])
+	if not StzIsTrue(xR[:ok])
+		return [ [:ok, 0], [:value, []], [:why, xR[:why]] ]
+	end
+	return [ [:ok, 1], [:value, xR[:value]], [:why, ""] ]
+end
+func _StzOutputIndentOf(ptLine)
+	nN = Len(ptLine)
+	for i = 1 to nN
+		if ptLine[i] != " "
+			return i - 1
+		end
+	end
+	return nN
+end
+# A "key: value" line, or 0 when the line is not one. The rule that
+# keeps "- http://x" a scalar rather than a field: the text before the
+# first colon must be a bare word, and the colon must be followed by a
+# space or by end of line.
+func _StzOutputColonAt(ptLine)
+	xPos = StzFind(":", ptLine)
+	if Len(xPos) = 0
+		return 0
+	end
+	nAt = xPos[1]
+	if nAt < 2
+		return 0
+	end
+	tKey = StzMid(ptLine, 1, nAt - 1)
+	if Len(StzFind(" ", tKey)) > 0 or Len(StzFind("/", tKey)) > 0
+		return 0
+	end
+	if StzLen(ptLine) > nAt
+		if StzMid(ptLine, nAt + 1, 1) != " "
+			return 0
+		end
+	end
+	return nAt
+end
+# [ :ok, :value, :why, :next ] -- a MAP block: every line at pnIndent is
+# "key: value" or "key:" opening a deeper block.
+func _StzOutputMemoMap(pxL, pnStart, pnIndent)
+	vMap = []
+	xI = pnStart
+	nAll = Len(pxL)
+
+	while xI <= nAll
+		nInd = pxL[xI][1]
+		tLn = pxL[xI][2]
+
+		if nInd < pnIndent
+			exit
+		end
+		if nInd > pnIndent
+			tWhy = "unexpected indentation before '" + tLn + "'"
+			return [ [:ok, 0], [:value, []], [:why, tWhy], [:next, xI] ]
+		end
+		if StzLeft(tLn, 2) = "- " or tLn = "-"
+			exit
+		end
+
+		nAt = _StzOutputColonAt(tLn)
+		if nAt = 0
+			tWhy = "'" + tLn + "' is not a 'field: value' line"
+			return [ [:ok, 0], [:value, []], [:why, tWhy], [:next, xI] ]
+		end
+
+		tKey = ring_trim(StzMid(tLn, 1, nAt - 1))
+		tVal = ""
+		if StzLen(tLn) > nAt
+			tVal = ring_trim(StzMidToEnd(tLn, nAt + 1))
+		end
+
+		if tVal != ""
+			vMap + [ tKey, _StzOutputUnquote(tVal) ]
+			xI++
+			loop
+		end
+
+		# "key:" alone -- a deeper block, list or map, or an empty value
+		if xI = nAll or pxL[xI + 1][1] <= pnIndent
+			vMap + [ tKey, "" ]
+			xI++
+			loop
+		end
+
+		nDeep = pxL[xI + 1][1]
+		if StzLeft(pxL[xI + 1][2], 2) = "- " or pxL[xI + 1][2] = "-"
+			xSub = _StzOutputMemoList(pxL, xI + 1, nDeep)
+		else
+			xSub = _StzOutputMemoMap(pxL, xI + 1, nDeep)
+		end
+		if not StzIsTrue(xSub[:ok])
+			return xSub
+		end
+		vMap + [ tKey, xSub[:value] ]
+		xI = xSub[:next]
+	end
+
+	return [ [:ok, 1], [:value, vMap], [:why, ""], [:next, xI] ]
+end
+# [ :ok, :value, :why, :next ] -- a LIST block: "- scalar", or
+# "- key: value" opening a structure element whose remaining fields are
+# indented under it, or "-" alone with the element indented under it.
+func _StzOutputMemoList(pxL, pnStart, pnIndent)
+	vList = []
+	xI = pnStart
+	nAll = Len(pxL)
+
+	while xI <= nAll
+		nInd = pxL[xI][1]
+		tLn = pxL[xI][2]
+
+		if nInd < pnIndent
+			exit
+		end
+		if nInd > pnIndent
+			tWhy = "unexpected indentation before '" + tLn + "'"
+			return [ [:ok, 0], [:value, []], [:why, tWhy], [:next, xI] ]
+		end
+		if StzLeft(tLn, 2) != "- " and tLn != "-"
+			exit
+		end
+
+		tRest = ""
+		if tLn != "-"
+			tRest = ring_trim(StzMidToEnd(tLn, 3))
+		end
+		xI++
+
+		nAt = 0
+		if tRest != ""
+			nAt = _StzOutputColonAt(tRest)
+		end
+
+		if tRest != "" and nAt = 0
+			vList + _StzOutputUnquote(tRest)
+			loop
+		end
+
+		# a structure element
+		vElem = []
+		if nAt > 0
+			tKey = ring_trim(StzMid(tRest, 1, nAt - 1))
+			tVal = ""
+			if StzLen(tRest) > nAt
+				tVal = ring_trim(StzMidToEnd(tRest, nAt + 1))
+			end
+			vElem + [ tKey, _StzOutputUnquote(tVal) ]
+		end
+
+		if xI <= nAll and pxL[xI][1] > pnIndent
+			xMore = _StzOutputMemoMap(pxL, xI, pxL[xI][1])
+			if not StzIsTrue(xMore[:ok])
+				return xMore
+			end
+			nMore = Len(xMore[:value])
+			for j = 1 to nMore
+				vElem + xMore[:value][j]
+			end
+			xI = xMore[:next]
+		end
+
+		if Len(vElem) = 0
+			return [ [:ok, 0], [:value, []], [:why, "a list item is empty"], [:next, xI] ]
+		end
+		vList + vElem
+	end
+
+	return [ [:ok, 1], [:value, vList], [:why, ""], [:next, xI] ]
+end
+func _StzOutputUnquote(ptVal)
+	xC = ring_trim(String(ptVal))
+	xN = StzLen(xC)
+	if xN >= 2
+		tF = StzLeft(xC, 1)
+		tL = StzRight(xC, 1)
+		if (tF = Char(34) and tL = Char(34)) or (tF = "'" and tL = "'")
+			return StzMid(xC, 2, xN - 2)
+		end
+	end
+	return xC
+end
+#---------------------------------------------------------------------#
+#  READING A VALUE AS A DECLARED TYPE                                  #
+#---------------------------------------------------------------------#
+
+# A strict numeric test. ring_number() answers 0 for "old" as readily as
+# for "0", so it cannot be asked whether something IS a number.
+func _StzOutputIsNumeric(ptVal)
+	xC = ring_trim(String(ptVal))
+	nN = Len(xC)
+	if nN = 0
+		return false
+	end
+	# ascii() codes, not string comparison: Ring reads `"o" >= "0"` as
+	# arithmetic and raises R41 "Invalid numeric string" on the very
+	# input this function exists to answer NO about.
+	nI = 1
+	nFirst = Ascii(xC[1])
+	if nFirst = 45 or nFirst = 43
+		nI = 2
+	end
+	nDigits = 0
+	nDots = 0
+	while nI <= nN
+		nA = Ascii(xC[nI])
+		if nA >= 48 and nA <= 57
+			nDigits++
+		elseif nA = 46
+			nDots++
+			if nDots > 1
+				return false
+			end
+		else
+			return false
+		end
+		nI++
+	end
+	if nDigits = 0
+		return false
+	end
+	return true
+end
+# Deliberately NOT _StzGraphRuleValEmpty(): that one reads "0" as empty,
+# which is right for a graph property and wrong here. A boolean answered
+# false, or a count answered zero, is an ANSWER -- treating it as silence
+# would refuse the model for saying no.
+func _StzOutputIsEmptyValue(pxPv)
+	if IsList(pxPv)
+		return (Len(pxPv) = 0)
+	end
+	return (ring_trim(String(pxPv)) = "")
+end
+func _StzOutputFinding(ptRule, ptWhere, ptSeverity, ptMessage)
+	return [ [:rule, ptRule], [:subject, "structured-output"], [:where, ptWhere],
+		 [:severity, ptSeverity], [:message, ptMessage] ]
+end
+func _StzOutputShow(pxPv)
+	if IsList(pxPv)
+		return "a list of " + String(Len(pxPv)) + " item(s)"
+	end
+	xC = ring_trim(String(pxPv))
+	if StzLen(xC) > 40
+		xC = StzLeft(xC, 40) + "..."
+	end
+	return "'" + xC + "'"
+end
+# [ :ok, :value, :findings ] -- one scalar, read as one declared type.
+func _StzOutputReadScalar(pxPv, ptType, pvtChoices, ptWhere)
+	if ptType = "string"
+		if IsList(pxPv)
+			return [ [:ok, 0], [:value, ""], [:findings, [ _StzOutputFinding("type",
+				ptWhere, :error, "field '" + ptWhere + "' was declared a string and " +
+				"the model answered " + _StzOutputShow(pxPv) + ".") ]] ]
+		end
+		return [ [:ok, 1], [:value, ring_trim(String(pxPv))], [:findings, []] ]
+	end
+
+	if ptType = "number"
+		if IsNumber(pxPv)
+			return [ [:ok, 1], [:value, pxPv], [:findings, []] ]
+		end
+		if not IsList(pxPv)
+			if StzIsTrue(_StzOutputIsNumeric(String(pxPv)))
+				return [ [:ok, 1], [:value, Number(ring_trim(String(pxPv)))], [:findings, []] ]
+			end
+		end
+		return [ [:ok, 0], [:value, 0], [:findings, [ _StzOutputFinding("type",
+			ptWhere, :error, "field '" + ptWhere + "' was declared a number and " +
+			"the model answered " + _StzOutputShow(pxPv) + ".") ]] ]
+	end
+
+	if ptType = "boolean"
+		if IsNumber(pxPv)
+			if pxPv = 0
+				return [ [:ok, 1], [:value, 0], [:findings, []] ]
+			end
+			if pxPv = 1
+				return [ [:ok, 1], [:value, 1], [:findings, []] ]
+			end
+		elseif not IsList(pxPv)
+			xC = StzLower(ring_trim(String(pxPv)))
+			if xC = "true" or xC = "yes" or xC = "1"
+				return [ [:ok, 1], [:value, 1], [:findings, []] ]
+			end
+			if xC = "false" or xC = "no" or xC = "0"
+				return [ [:ok, 1], [:value, 0], [:findings, []] ]
+			end
+		end
+		return [ [:ok, 0], [:value, 0], [:findings, [ _StzOutputFinding("type",
+			ptWhere, :error, "field '" + ptWhere + "' was declared a boolean and " +
+			"the model answered " + _StzOutputShow(pxPv) + " (say yes/no or true/false).") ]] ]
+	end
+
+	if ptType = "oneof"
+		if not IsList(pxPv)
+			xC = StzLower(ring_trim(String(pxPv)))
+			if _StzOutputHasWord(pvtChoices, xC)
+				return [ [:ok, 1], [:value, xC], [:findings, []] ]
+			end
+		end
+		return [ [:ok, 0], [:value, ""], [:findings, [ _StzOutputFinding("oneof",
+			ptWhere, :error, "field '" + ptWhere + "' is a closed enumeration (" +
+			_StzOutputJoin(pvtChoices, " | ") + ") and the model answered " +
+			_StzOutputShow(pxPv) + ".") ]] ]
+	end
+
+	return [ [:ok, 0], [:value, ""], [:findings, [ _StzOutputFinding("type",
+		ptWhere, :error, "field '" + ptWhere + "' has no readable type.") ]] ]
+end
+# One :must clause against one value. Comparisons on a LIST speak about
+# its element COUNT, and every message says which reading was used.
+func _StzOutputMustHolds(pxVal, ptType, ptOp, pxWant)
+	if ptType = "list"
+		if ptOp = "contains"
+			nN = Len(pxVal)
+			for i = 1 to nN
+				if not IsList(pxVal[i])
+					if StzLower(ring_trim(String(pxVal[i]))) = StzLower(ring_trim(String(pxWant)))
+						return 1
+					end
+				end
+			end
+			return 0
+		end
+		return _StzOutputCompareNumbers(Len(pxVal), ptOp, pxWant)
+	end
+
+	if ptType = "number"
+		return _StzOutputCompareNumbers(pxVal, ptOp, pxWant)
+	end
+
+	if ptOp = "equals"
+		return _StzGraphRuleValEq(pxVal, pxWant)
+	elseif ptOp = "not-equals"
+		return 1 - _StzGraphRuleValEq(pxVal, pxWant)
+	elseif ptOp = "contains"
+		# StzFind is NEEDLE-FIRST; both sides are folded so the
+		# containment is case-insensitive like the graph rule's equality.
+		return (Len(StzFind(StzLower(String(pxWant)), StzLower(String(pxVal)))) > 0)
+	end
+	return 0
+end
+func _StzOutputCompareNumbers(pnVal, ptOp, pxWant)
+	xW = pxWant
+	if IsString(pxWant) xW = Number(pxWant) end
+	if ptOp = "equals"
+		return (pnVal = xW)
+	elseif ptOp = "not-equals"
+		return (pnVal != xW)
+	elseif ptOp = "greaterthan"
+		return (pnVal > xW)
+	elseif ptOp = "lessthan"
+		return (pnVal < xW)
+	elseif ptOp = "greaterequal"
+		return (pnVal >= xW)
+	elseif ptOp = "lessequal"
+		return (pnVal <= xW)
+	end
+	return false
+end
+func _StzOutputMustPhrase(ptType, ptOp, pxWant)
+	if ptType = "list"
+		if ptOp = "contains"
+			return "must contain " + _StzOutputShow(pxWant)
+		end
+		if ptOp = "equals"
+			return "must hold exactly " + String(pxWant) + " element(s)"
+		elseif ptOp = "not-equals"
+			return "must not hold exactly " + String(pxWant) + " element(s)"
+		elseif ptOp = "greaterthan"
+			return "must hold more than " + String(pxWant) + " element(s)"
+		elseif ptOp = "lessthan"
+			return "must hold fewer than " + String(pxWant) + " element(s)"
+		elseif ptOp = "greaterequal"
+			return "must hold at least " + String(pxWant) + " element(s)"
+		elseif ptOp = "lessequal"
+			return "must hold at most " + String(pxWant) + " element(s)"
+		end
+		return "must satisfy " + ptOp
+	end
+
+	if ptOp = "equals"
+		return "must equal " + _StzOutputShow(pxWant)
+	elseif ptOp = "not-equals"
+		return "must differ from " + _StzOutputShow(pxWant)
+	elseif ptOp = "contains"
+		return "must contain " + _StzOutputShow(pxWant)
+	elseif ptOp = "greaterthan"
+		return "must be greater than " + _StzOutputShow(pxWant)
+	elseif ptOp = "lessthan"
+		return "must be less than " + _StzOutputShow(pxWant)
+	elseif ptOp = "greaterequal"
+		return "must be at least " + _StzOutputShow(pxWant)
+	elseif ptOp = "lessequal"
+		return "must be at most " + _StzOutputShow(pxWant)
+	end
+	return "must satisfy " + ptOp
+end
+#---------------------------------------------------------------------#
+#  THE COURT: FIELD BY FIELD, WHOLE OR NOTHING                         #
+#---------------------------------------------------------------------#
+
+# [ :value, :findings ] -- the validated whole, in DECLARED order, and
+# every complaint the declaration has about what it was given.
+func _StzOutputVerifyFields(pxValue, pvFields, ptPath, pbRefuseUnknown)
+	vFind = []
+	vOut = []
+
+	if not IsList(pxValue)
+		vFind + _StzOutputFinding("shape", _StzOutputPathOr(ptPath), :error,
+			"expected a structure with named fields and got " + _StzOutputShow(pxValue) + ".")
+		return [ [:value, []], [:findings, vFind] ]
+	end
+	if Len(pxValue) > 0 and not StzIsTrue(IsHashList(pxValue))
+		vFind + _StzOutputFinding("shape", _StzOutputPathOr(ptPath), :error,
+			"expected a structure with named fields and got a bare list of " +
+			String(Len(pxValue)) + " item(s).")
+		return [ [:value, []], [:findings, vFind] ]
+	end
+
+	nF = Len(pvFields)
+	for nIF = 1 to nF
+		xFld = pvFields[nIF]
+		tName = xFld[:name]
+		tWhere = ptPath + tName
+
+		bHas = false
+		xRaw = ""
+		if Len(pxValue) > 0
+			if HasKey(pxValue, tName)
+				bHas = true
+				xRaw = pxValue[tName]
+			end
+		end
+
+		if StzIsTrue(bHas) and _StzOutputIsEmptyValue(xRaw) and xFld[:type] != "list"
+			bHas = false
+		end
+
+		if bHas = false
+			if StzIsTrue(xFld[:required])
+				vFind + _StzOutputFinding("required", tWhere, :error,
+					"field '" + tWhere + "' is required and the model did not answer it.")
+			end
+			loop
+		end
+
+		xRes = _StzOutputVerifyOne(xRaw, xFld, tWhere, pbRefuseUnknown)
+		nAdd = Len(xRes[:findings])
+		for iA = 1 to nAdd
+			vFind + xRes[:findings][iA]
+		end
+		if StzIsTrue(xRes[:ok])
+			vOut + [ tName, xRes[:value] ]
+		end
+	end
+
+	# fields nobody declared: reported, and dropped from the whole
+	nGiven = Len(pxValue)
+	for iG = 1 to nGiven
+		xPair = pxValue[iG]
+		if not (IsList(xPair) and Len(xPair) = 2)
+			loop
+		end
+		tGiven = StzLower(ring_trim(String(xPair[1])))
+		bKnown = false
+		for nIF = 1 to nF
+			if StzLower(pvFields[nIF][:name]) = tGiven
+				bKnown = true
+				exit
+			end
+		end
+		if bKnown = false
+			tSev = :warning
+			tTail = " -- it is reported and dropped."
+			if pbRefuseUnknown = true
+				tSev = :error
+				tTail = " -- the schema is closed, so this refuses the answer."
+			end
+			vFind + _StzOutputFinding("unknown-field", ptPath + xPair[1], tSev,
+				"the model added a field '" + xPair[1] + "' the schema never declared" + tTail)
+		end
+	end
+
+	return [ [:value, vOut], [:findings, vFind] ]
+end
+func _StzOutputPathOr(ptPath)
+	if ring_trim(String(ptPath)) = ""
+		return "(the whole answer)"
+	end
+	return ptPath
+end
+# [ :ok, :value, :findings ] -- one field's value against its declaration.
+func _StzOutputVerifyOne(pxRaw, pxFld, ptWhere, pbRefuseUnknown)
+	tType = pxFld[:type]
+	xFind = []
+
+	if tType = "structure"
+		xSub = _StzOutputVerifyFields(pxRaw, pxFld[:fields], ptWhere + ".", pbRefuseUnknown)
+		nS = Len(xSub[:findings])
+		for iS = 1 to nS
+			xFind + xSub[:findings][iS]
+		end
+		if StzIsTrue(_StzOutputHasError(xFind))
+			return [ [:ok, 0], [:value, []], [:findings, xFind] ]
+		end
+		return [ [:ok, 1], [:value, xSub[:value]], [:findings, xFind] ]
+	end
+
+	if tType = "list"
+		if not IsList(pxRaw)
+			xFind + _StzOutputFinding("type", ptWhere, :error,
+				"field '" + ptWhere + "' was declared a list and the model answered " +
+				_StzOutputShow(pxRaw) + ".")
+			return [ [:ok, 0], [:value, []], [:findings, xFind] ]
+		end
+		if Len(pxRaw) > 0 and pxFld[:of] != "structure" and StzIsTrue(IsHashList(pxRaw))
+			xFind + _StzOutputFinding("type", ptWhere, :error,
+				"field '" + ptWhere + "' was declared a list of " + pxFld[:of] +
+				" and the model answered a named structure.")
+			return [ [:ok, 0], [:value, []], [:findings, xFind] ]
+		end
+
+		vItems = []
+		nI = Len(pxRaw)
+		for iI = 1 to nI
+			tAt = ptWhere + "[" + String(iI) + "]"
+			if pxFld[:of] = "structure"
+				xE = _StzOutputVerifyFields(pxRaw[iI], pxFld[:fields], tAt + ".", pbRefuseUnknown)
+				nE = Len(xE[:findings])
+				for iE = 1 to nE
+					xFind + xE[:findings][iE]
+				end
+				vItems + xE[:value]
+			else
+				xS = _StzOutputReadScalar(pxRaw[iI], pxFld[:of], [], tAt)
+				nE = Len(xS[:findings])
+				for iE = 1 to nE
+					xFind + xS[:findings][iE]
+				end
+				if StzIsTrue(xS[:ok])
+					vItems + xS[:value]
+				end
+			end
+		end
+
+		xFind = _StzOutputApplyMust(vItems, pxFld, ptWhere, xFind)
+		if StzIsTrue(_StzOutputHasError(xFind))
+			return [ [:ok, 0], [:value, []], [:findings, xFind] ]
+		end
+		return [ [:ok, 1], [:value, vItems], [:findings, xFind] ]
+	end
+
+	xR = _StzOutputReadScalar(pxRaw, tType, pxFld[:choices], ptWhere)
+	nR = Len(xR[:findings])
+	for iR = 1 to nR
+		xFind + xR[:findings][iR]
+	end
+	if not StzIsTrue(xR[:ok])
+		return [ [:ok, 0], [:value, ""], [:findings, xFind] ]
+	end
+
+	xFind = _StzOutputApplyMust(xR[:value], pxFld, ptWhere, xFind)
+	if StzIsTrue(_StzOutputHasError(xFind))
+		return [ [:ok, 0], [:value, ""], [:findings, xFind] ]
+	end
+	return [ [:ok, 1], [:value, xR[:value]], [:findings, xFind] ]
+end
+func _StzOutputApplyMust(pxVal, pxFld, ptWhere, pxFind)
+	xOut = pxFind
+	xMust = pxFld[:must]
+	nM = Len(xMust)
+	for iM = 1 to nM
+		tOp = xMust[iM][1]
+		xWant = xMust[iM][2]
+		if not StzIsTrue(_StzOutputMustHolds(pxVal, pxFld[:type], tOp, xWant))
+			xOut + _StzOutputFinding(tOp, ptWhere, :error,
+				"field '" + ptWhere + "' " + _StzOutputMustPhrase(pxFld[:type], tOp, xWant) +
+				", and the model answered " + _StzOutputShow(pxVal) + ".")
+		end
+	end
+	return xOut
+end
+func _StzOutputHasError(pxFindings)
+	nN = Len(pxFindings)
+	for i = 1 to nN
+		if (String(pxFindings[i][:severity])) = "error"
+			return true
+		end
+	end
+	return false
+end
+#---------------------------------------------------------------------#
+#  COMPARING TWO VALUES (what a golden case needs)                     #
+#---------------------------------------------------------------------#
+
+# Ring's own `=` answers 0 for two identical lists, so a golden case
+# holding a structure could never pass while it was compared that way.
+# Strings compare trimmed and case-folded, numbers numerically, hash
+# lists key by key regardless of the order they were written in.
+func StzOutputValuesAgree(pxPv1, pxPv2)
+	if IsList(pxPv1) or IsList(pxPv2)
+		if not (IsList(pxPv1) and IsList(pxPv2))
+			return false
+		end
+		if Len(pxPv1) != Len(pxPv2)
+			return false
+		end
+		if Len(pxPv1) = 0
+			return true
+		end
+		if StzIsTrue(IsHashList(pxPv1)) and StzIsTrue(IsHashList(pxPv2))
+			nN = Len(pxPv1)
+			for i = 1 to nN
+				tK = String(pxPv1[i][1])
+				if not StzIsTrue(HasKey(pxPv2, tK))
+					return false
+				end
+				if not StzIsTrue(StzOutputValuesAgree(pxPv1[i][2], pxPv2[tK]))
+					return false
+				end
+			end
+			return true
+		end
+		nN = Len(pxPv1)
+		for i = 1 to nN
+			if not StzIsTrue(StzOutputValuesAgree(pxPv1[i], pxPv2[i]))
+				return false
+			end
+		end
+		return true
+	end
+	if IsNumber(pxPv1) and IsNumber(pxPv2)
+		return (pxPv1 = pxPv2)
+	end
+	return (StzLower(ring_trim(String(pxPv1))) = StzLower(ring_trim(String(pxPv2))))
+end
+# Where two values disagree, named -- so a failing golden says WHICH
+# field moved rather than only that something did.
+func StzOutputValueDiff(pxExpected, pxGot, ptPath)
+	vOut = []
+	tAt = _StzOutputPathOr(ptPath)
+
+	if IsList(pxExpected) and IsList(pxGot) and StzIsTrue(IsHashList(pxExpected)) and StzIsTrue(IsHashList(pxGot))
+		nN = Len(pxExpected)
+		for i = 1 to nN
+			tK = String(pxExpected[i][1])
+			tSub = tK
+			if ring_trim(String(ptPath)) != ""
+				tSub = ptPath + "." + tK
+			end
+			if not StzIsTrue(HasKey(pxGot, tK))
+				vOut + _StzOutputFinding("golden", tSub, :error,
+					"expected field '" + tSub + "' and the answer has none.")
+				loop
+			end
+			xD = StzOutputValueDiff(pxExpected[i][2], pxGot[tK], tSub)
+			nD = Len(xD)
+			for iD = 1 to nD
+				vOut + xD[iD]
+			end
+		end
+		nG = Len(pxGot)
+		for i = 1 to nG
+			tK = String(pxGot[i][1])
+			if not StzIsTrue(HasKey(pxExpected, tK))
+				tSub = tK
+				if ring_trim(String(ptPath)) != ""
+					tSub = ptPath + "." + tK
+				end
+				vOut + _StzOutputFinding("golden", tSub, :error,
+					"the answer has a field '" + tSub + "' the golden does not.")
+			end
+		end
+		return vOut
+	end
+
+	if not StzIsTrue(StzOutputValuesAgree(pxExpected, pxGot))
+		vOut + _StzOutputFinding("golden", tAt, :error,
+			"expected " + _StzOutputShow(pxExpected) + " and got " + _StzOutputShow(pxGot) + ".")
+	end
+	return vOut
+end
+#---------------------------------------------------------------------#
+#  SAYING THE SHAPE OUT LOUD                                           #
+#---------------------------------------------------------------------#
+
+func _StzOutputSampleForType(ptType)
+	if ptType = "boolean"
+		return "<yes or no>"
+	elseif ptType = "number"
+		return "<number>"
+	end
+	return "<text>"
+end
+func _StzOutputSampleFor(pxFld)
+	if pxFld[:type] = "oneof"
+		return "<one of: " + _StzOutputJoin(pxFld[:choices], " | ") + ">"
+	end
+	return _StzOutputSampleForType(pxFld[:type])
+end
+func _StzOutputShapeLines(pvFields, pnIndent)
+	tC = ""
+	tPad = ""
+	for i = 1 to pnIndent
+		tPad += "  "
+	end
+	nN = Len(pvFields)
+	for i = 1 to nN
+		xF = pvFields[i]
+		tT = xF[:type]
+		if tT = "structure"
+			tC += tPad + xF[:name] + ":" + Char(10)
+			tC += _StzOutputShapeLines(xF[:fields], pnIndent + 1)
+		elseif tT = "list"
+			tC += tPad + xF[:name] + ":" + Char(10)
+			if xF[:of] = "structure"
+				tInner = _StzOutputShapeLines(xF[:fields], pnIndent + 2)
+				tC += tPad + "  - (one per item)" + Char(10) + tInner
+			else
+				tC += tPad + "  - " + _StzOutputSampleForType(xF[:of]) + Char(10)
+				tC += tPad + "  - ..." + Char(10)
+			end
+		else
+			tC += tPad + xF[:name] + ": " + _StzOutputSampleFor(xF) + Char(10)
+		end
+	end
+	return tC
+end
+#---------------------------------------------------------------------#
+#  THE FACE                                                            #
+#---------------------------------------------------------------------#
+
+func StzOutputSchemaQ(pxFields)
+	return new stzOutputSchema(pxFields)
+end
+# Declares the shape of an answer once, then judges raw or parsed values against it whole or not at all.
+#
+# A schema lists fields with a type (string, number, boolean, one of, list) and optional rules such
+# as a numeric band. ParseOutput reads model text as JSON or as field: value lines and returns the
+# validated value in declared order, or a refusal that names the rule and the field that failed.
+# Partial credit is forbidden, a scalar that can be represented is coerced (the text 36 becomes the
+# number 36), a closed enumeration must match exactly, and a required field that is present but
+# empty counts as missing. Fields nobody declared are reported and dropped, unless
+# RefuseUnknownFields closes the schema. ToGBNF compiles the shape into a grammar for the sampler,
+# but a grammar fixes shape and never value, so this court still checks every band. Structure kills
+# malformedness, not falsehood: a lie of the right shape validates.
+#
+#   receiver   o1 = new stzOutputSchema([ [ :field = "name", :type = :string ], [ :field = "age",
+#              :type = :number, :must = [ [ ">=", 0 ], [ "<=", 130 ] ] ] ])
+#   example    ? @@(o1.ParseOutput("name: Ana" + char(10) + "age: 36")[:value])
+#              #--> [ [ "name", "Ana" ], [ "age", 36 ] ]
+#              ? o1.Accepts("name: Ana" + char(10) + "age: 900")
+#              #--> 0
+#              ? o1.CiteFindings(o1.Check([ [ "name", "Ana" ], [ "age", 900 ] ]))
+#              #--> [lessequal @ age] field 'age' must be at most '130', and the model answered '900'.
+#   see        stzLLMFunction, stzRuleReport, stzNeuralModel
+class stzOutputSchema from stzObject
+
+	@tName = "output"
+	@xFields = []
+	@bRefuseUnknown = false
+
+	# Compiles a declaration of fields into a schema, judging it now so a faulty declaration never reaches a model.
+	#
+	#   paFields   the declaration, a list of field hash-lists with field, type (string, number,
+	#              boolean, oneof, list or structure) and optional choices, of, must and optional
+	#   returns    nothing; the object is built
+	#   note       the operators are equals, not-equals, contains, greaterthan, lessthan,
+	#              greaterequal and lessequal, and symbols such as >= are normalized
+	#   warning    raises an error for an unknown field type, a mistyped key or an unknown operator,
+	#              naming it
+	#   see        Fields, Verify, ParseOutput
+	#@ aka  The declaration is compiled -- and judged -- HERE. Nothing about a schema is discovered at call time; a defective declaration never reaches a model.
+	def init(pxFields)
+		@xFields = _StzOutputCompileFields(pxFields, "")
+	end
+	# Returns the schema name.
+	#
+	#   returns    a text; output unless SetName changed it
+	#   see        SetName, Describe
+	#@ aka  -- reads -------------------------------------------------------
+	def Name
+		return @tName
+	end
+	# Sets the schema name, shown in descriptions and in the type a function reports.
+	#
+	#   pcName     the new name
+	#   returns    nothing; use SetNameQ to chain
+	#   see        Name, Describe
+	def SetName(ptName)
+		this.SetNameQ(ptName)
+	end
+	def SetNameQ(ptName)
+		if ring_trim(String(ptName)) != ""
+			@tName = ring_trim(String(ptName))
+		end
+		return this
+	end
+	# Returns the compiled fields, in declared order.
+	#
+	#   returns    a list of hash-lists with name, type, required, choices, of, fields, must and
+	#              note
+	#   note       operators in must appear in their normalized spelling, such as greaterequal for
+	#              >=
+	#   see        FieldNames, Field
+	def Fields
+		return @xFields
+	end
+	# Returns how many top-level fields the schema declares.
+	#
+	#   returns    a number
+	#   see        Fields, FieldNames
+	def NumberOfFields
+		return Len(@xFields)
+	end
+	# Returns the names of the declared fields, in declared order.
+	#
+	#   returns    a list of text
+	#   see        RequiredFieldNames, HasField
+	def FieldNames
+		vAc = []
+		nN = Len(@xFields)
+		for i = 1 to nN
+			vAc + @xFields[i][:name]
+		end
+		return vAc
+	end
+	# Returns the names of the fields that must be answered.
+	#
+	#   returns    a list of text; every field not declared optional
+	#   see        FieldNames, HasField
+	def RequiredFieldNames
+		vAc = []
+		nN = Len(@xFields)
+		for i = 1 to nN
+			if StzIsTrue(@xFields[i][:required])
+				vAc + @xFields[i][:name]
+			end
+		end
+		return vAc
+	end
+	# TRUE if a field of that name is declared.
+	#
+	#   pcName     the field name, compared without regard to case
+	#   returns    TRUE or FALSE
+	#   see        Field, FieldNames
+	def HasField(ptName)
+		xC = StzLower(ring_trim(String(ptName)))
+		nN = Len(@xFields)
+		for i = 1 to nN
+			if StzLower(@xFields[i][:name]) = xC
+				return true
+			end
+		end
+		return false
+	end
+	# Returns the compiled declaration of one field.
+	#
+	#   pcName     the field name, compared without regard to case
+	#   returns    a hash-list with name, type, required, choices, of, fields, must and note
+	#   warning    raises an error for a name that is not declared, so test HasField first
+	#   see        HasField, Fields
+	def Field(ptName)
+		xC = StzLower(ring_trim(String(ptName)))
+		nN = Len(@xFields)
+		for i = 1 to nN
+			if StzLower(@xFields[i][:name]) = xC
+				return @xFields[i]
+			end
+		end
+		StzRaise("stzOutputSchema: no field named '" + ptName + "'.")
+	end
+	# TRUE if an undeclared field in an answer refuses the whole answer.
+	#
+	#   returns    TRUE or FALSE; FALSE by default
+	#   see        RefuseUnknownFields, AllowUnknownFields
+	def RefusesUnknownFields
+		return @bRefuseUnknown
+	end
+	# Closes the schema, so that a field nobody declared refuses the answer instead of being reported and dropped.
+	#
+	#   returns    nothing; use RefuseUnknownFieldsQ to chain
+	#   see        AllowUnknownFields, RefusesUnknownFields
+	#@ aka  -- the one knob ------------------------------------------------
+	def RefuseUnknownFields
+		this.RefuseUnknownFieldsQ()
+	end
+	def RefuseUnknownFieldsQ
+		@bRefuseUnknown = true
+		return this
+	end
+	# Reopens the schema, so that an undeclared field is reported as a warning and dropped.
+	#
+	#   returns    nothing; use AllowUnknownFieldsQ to chain
+	#   see        RefuseUnknownFields, RefusesUnknownFields
+	def AllowUnknownFields
+		this.AllowUnknownFieldsQ()
+	end
+	def AllowUnknownFieldsQ
+		@bRefuseUnknown = false
+		return this
+	end
+	# Judges an already parsed value against the declaration.
+	#
+	#   pvValue    the value to judge, a list of [ field, value ] rows
+	#   returns    a hash-list [ :ok, :value, :findings ]; :value holds the declared fields in
+	#              declared order with scalars coerced, and is [ ] when :ok is 0
+	#   note       no partial credit: one error finding refuses the whole value; a warning, such as
+	#              a dropped extra field, does not
+	#   see        ParseOutput, Check, Holds
+	#@ aka  -- the court ---------------------------------------------------
+	def Verify(pxValue)
+		xR = _StzOutputVerifyFields(pxValue, @xFields, "", @bRefuseUnknown)
+		bOK = true
+		if StzIsTrue(_StzOutputHasError(xR[:findings]))
+			bOK = false
+		end
+		xVal = xR[:value]
+		if bOK = false
+			xVal = []
+		end
+		return [ [:ok, bOK], [:value, xVal], [:findings, xR[:findings]] ]
+	end
+	# Returns the findings of judging a value, as the family of rule checks does.
+	#
+	#   pxValue    the value to judge, a list of [ field, value ] rows
+	#   returns    a list of rule rows [ :rule, :subject, :where, :severity, :message ]; [ ] when
+	#              nothing is found
+	#   note       the subject is always structured-output and the where is the field path; the rows
+	#              go straight to stzRuleReport.Ingest
+	#   see        Verify, Holds
+	#@ aka  The family's rule face: run me, hand me back the findings.
+	def Check(pxValue)
+		return this.Verify(pxValue)[:findings]
+	end
+	# TRUE if the value satisfies every rule of the declaration.
+	#
+	#   pxValue    the value to judge, a list of [ field, value ] rows
+	#   returns    TRUE or FALSE
+	#   see        Verify, Check
+	def Holds(pxValue)
+		return this.Verify(pxValue)[:ok]
+	end
+	# Returns how many findings judging a value produces, warnings included.
+	#
+	#   pxValue    the value to judge, a list of [ field, value ] rows
+	#   returns    a number
+	#   see        Check, Holds
+	def NumberOfFindings(pxValue)
+		return Len(this.Check(pxValue))
+	end
+	# Reads raw model text as a structure and judges it, returning the validated whole or the refusal.
+	#
+	#   pcRaw      the raw reply text
+	#   returns    a hash-list [ :ok, :value, :findings, :shape ]; :shape is json or memo, and empty
+	#              when the text could not be read
+	#   note       JSON is found inside prose and code fences, but the line form must hold only
+	#              field: value lines, so a sentence before it refuses the answer; field names
+	#              ignore case
+	#   see        Accepts, Verify, CiteFindings
+	#@ aka  RAW MODEL TEXT to a validated whole, or to a refusal that names the rule it failed. [ :ok, :value, :findings, :shape ]
+	def ParseOutput(ptRaw)
+		xP = StzParseModelOutput(ptRaw)
+		if not StzIsTrue(xP[:ok])
+			return [ [:ok, 0], [:value, []], [:shape, xP[:shape]],
+				 [:findings, [ _StzOutputFinding("parse", "(the whole answer)", :error,
+					"the answer could not be read as a structure: " + xP[:why] + ".") ]] ]
+		end
+		xV = this.Verify(xP[:value])
+		return [ [:ok, xV[:ok]], [:value, xV[:value]], [:shape, xP[:shape]],
+			 [:findings, xV[:findings]] ]
+	end
+	# TRUE if raw model text reads as a structure that satisfies the declaration.
+	#
+	#   pcRaw      the raw reply text
+	#   returns    TRUE or FALSE
+	#   see        ParseOutput, Holds
+	def Accepts(ptRaw)
+		return this.ParseOutput(ptRaw)[:ok]
+	end
+	# TRUE if two values are equal, structures included, which the equals sign cannot say of two lists.
+	#
+	#   pvExpected   the expected value
+	#   pvGot        the value to compare
+	#   returns      TRUE or FALSE
+	#   see          Diff, CiteFindings
+	#@ aka  -- goldens -----------------------------------------------------
+	def Agrees(pxExpected, pxGot)
+		return StzOutputValuesAgree(pxExpected, pxGot)
+	end
+	# Returns, field by field, how two values differ.
+	#
+	#   pxExpected   the expected value
+	#   pxGot        the value to compare
+	#   returns      a list of rule rows with rule golden, one for each field that moved; [ ] when
+	#                they agree
+	#   see          Agrees, CiteFindings
+	def Diff(pxExpected, pxGot)
+		return StzOutputValueDiff(pxExpected, pxGot, "")
+	end
+	# Writes findings as one sentence each, naming the rule and the field, and cuts a long list to four, saying so.
+	#
+	#   paFindings   the findings to write, as Check or Verify returns them
+	#   returns      a text
+	#   note         an empty list gives a sentence saying nothing is to cite
+	#   see          Check, ParseOutput
+	#@ aka  -- saying it out loud ------------------------------------------
+	def CiteFindings(pxFindings)
+		nN = Len(pxFindings)
+		if nN = 0
+			return "nothing to cite -- the answer satisfied every rule."
+		end
+		nShow = nN
+		if nShow > 4
+			nShow = 4
+		end
+		tC = ""
+		for i = 1 to nShow
+			xF = pxFindings[i]
+			if i > 1
+				tC += "; "
+			end
+			tC += "[" + xF[:rule] + " @ " + xF[:where] + "] " + xF[:message]
+		end
+		if nN > nShow
+			tC += " ... and " + (nN - nShow) + " more finding(s)"
+		end
+		return tC
+	end
+	# Returns the instruction that asks a model for exactly this shape, ready to append to a prompt.
+	#
+	#   returns    a text with one placeholder line per field
+	#   note       it is kept short on purpose, since longer wording measured worse on a small model
+	#   see        ToGBNF, Describe
+	#@ aka  The shape, written the way the model should write it. Appended to a prompt, it is the difference between hoping and asking. The shape, written the way the model should write it. Appended to a prompt, it is the difference between hoping and asking.
+	def PromptClause
+		return "Answer with ONLY this structure, one field per line, " +
+			"nothing before it and nothing after it:" + Char(10) + Char(10) +
+			_StzOutputShapeLines(@xFields, 0)
+	end
+	  #-- the grammar half (prompt 42) --------------------------------
+	/*
+		THIS COMPILES THE DECLARATION INTO A GRAMMAR. Something else
+		ENFORCES it, and the difference is still worth stating.
+
+		The court above parses and refuses what a model already said.
+		A grammar makes a violating token unemittable in the first
+		place -- but only once a SAMPLER consumes it, and since
+		2026-08-20 one does: engine/src/gbnf_machine.zig judges every
+		candidate token, and StzGenerateXT([:Grammar = cText]) installs
+		it. IsDecodingConstrained() answers 1 and DecodingStatus()
+		states the coverage, so no caller has to guess which rung an
+		answer came through.
+
+		AND A GRAMMAR CONSTRAINS SHAPE, NEVER VALUE. No context-free
+		rule says "this number is between 0 and 130", so every :must
+		clause is dropped from the grammar -- listed, one line each, by
+		UnenforcedByGrammar(). That is why this court does not retire
+		when constrained decoding lands: it is the half that checks
+		what a grammar structurally cannot.
+	*/
+
+	# Returns the declaration compiled into a GBNF grammar, which the sampler can enforce to fix the shape of a reply.
+	#
+	#   returns    a text, the grammar
+	#   note       a grammar fixes shape, never value or truth, so every must clause is dropped from
+	#              it
+	#   warning    raises an error naming the construct for a declaration a grammar cannot express,
+	#              such as a nested structure
+	#   see        IsExpressibleAsGrammar, UnenforcedByGrammar, Verify
+	#@ aka  The GBNF text for this declaration, or a raise naming the construct that cannot be expressed. Nested structures are REFUSED rather than flattened: a grammar that accepted what this schema rejects would put the two layers into disagreement.
+	def ToGBNF
+		stzenginegbnfbegin()
+		nN = Len(@xFields)
+		for i = 1 to nN
+			xF = @xFields[i]
+			tOps = ""
+			nM = Len(xF[:must])
+			for iM = 1 to nM
+				if iM > 1  tOps += ","  end
+				tOps += xF[:must][iM][1]
+			end
+			nReq = 0
+			if StzIsTrue(xF[:required]) nReq = 1 end
+			xRc = stzenginegbnffield(xF[:name],
+				_StzOutputTypeCode(xF[:type]), nReq,
+				_StzOutputTypeCode(xF[:of]),
+				_StzOutputJoin(xF[:choices], ","), tOps)
+			if xRc != 0
+				StzRaise("stzOutputSchema.ToGBNF: " + stzenginegbnflastrefusal())
+			end
+		end
+		if stzenginegbnfcompile() != 0
+			StzRaise("stzOutputSchema.ToGBNF: " + stzenginegbnflastrefusal())
+		end
+		return stzenginegbnftext()
+	end
+	# TRUE if the declaration can become a grammar at all.
+	#
+	#   returns    TRUE or FALSE; FALSE for a nested structure
+	#   see        ToGBNF, UnenforcedByGrammar
+	#@ aka  TRUE when this declaration can be expressed as a grammar at all.
+	def IsExpressibleAsGrammar
+		try
+			this.ToGBNF()
+		catch
+			return false
+		end
+		return true
+	end
+	# Returns one line for each constraint that the grammar does not carry and the court still checks.
+	#
+	#   returns    a text of lines, such as the must clauses; empty when the grammar carries
+	#              everything
+	#   warning    raises an error for a declaration that cannot be compiled to a grammar
+	#   see        ToGBNF, Verify
+	#@ aka  One line per constraint the grammar does NOT carry. Empty means the grammar carries everything this schema declared.
+	def UnenforcedByGrammar
+		this.ToGBNF()
+		return stzenginegbnfunenforced()
+	end
+	# TRUE if the engine enforces a grammar at the sampler.
+	#
+	#   returns    TRUE or FALSE
+	#   note       the engine answers, not the schema
+	#   see        DecodingStatus, ToGBNF
+	#@ aka  Does anything actually CONSTRAIN DECODING with this grammar? Ask before reporting an answer as grammar-constrained. It answered 0 for as long as that was true; gbnf_machine.zig is the rung underneath it, so it answers 1 since 2026-08-20 -- the ENGINE is the authority on that number, never this comment.
+	def IsDecodingConstrained
+		return stzenginegbnfdecodingsupported()
+	end
+	# Returns what constrained decoding does and what it does not do.
+	#
+	#   returns    a text
+	#   see        IsDecodingConstrained, UnenforcedByGrammar
+	def DecodingStatus
+		return stzenginegbnfdecodingstatus()
+	end
+	# Returns the declaration read back as prose, one line per field, for a narrated test or a reader.
+	#
+	#   returns    a text with a header and one line per field, ending with a note when the schema
+	#              is closed
+	#   see        Fields, PromptClause
+	#@ aka  The declaration read back as prose, for a narrated test or a reader who wants to see what was actually promised.
+	def Describe
+		tC = "schema '" + @tName + "' -- " + String(Len(@xFields)) + " field(s)" + Char(10)
+		nN = Len(@xFields)
+		for i = 1 to nN
+			xF = @xFields[i]
+			tLine = "  " + xF[:name] + " : " + xF[:type]
+			if xF[:type] = "oneof"
+				tLine += " (" + _StzOutputJoin(xF[:choices], " | ") + ")"
+			end
+			if xF[:type] = "list"
+				tLine += " of " + xF[:of]
+			end
+			if StzIsTrue(xF[:required])
+				tLine += " [required]"
+			else
+				tLine += " [optional]"
+			end
+			nM = Len(xF[:must])
+			for iM = 1 to nM
+				tLine += ", " + _StzOutputMustPhrase(xF[:type],
+					xF[:must][iM][1], xF[:must][iM][2])
+			end
+			tC += tLine + Char(10)
+		end
+		if @bRefuseUnknown = true
+			tC += "  (closed: an undeclared field refuses the answer)" + Char(10)
+		end
+		return tC
+	end
+end

@@ -3,7 +3,7 @@
 # Kern's lesson, routed by the Compass: every model call writes a chained
 # record to the security ledger BEFORE its answer returns, and no face can
 # switch it off. The image plane's door has done this since IM3; this guard
-# proves the language models' door (_StzNeuralDoor, stzNeuralModel.ring):
+# proves the language models' door (_StzNeuralDoor, stzNeuralModel.haro):
 #
 #   Scene 1  generate, option probabilities, streaming, chat -- one record each
 #   Scene 2  embeddings, through every face that embeds

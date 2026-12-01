@@ -794,7 +794,7 @@ func _StzVisionVlmLoad(pcDecoder, pcSha, pcFaculty)
 		ok
 		$cStzVisionVlmSlot = _cD_
 		# the slot now holds this decoder: the neural gate checks ITS file's door (SECURITY-MODELDOOR-01)
-		$cStzNeuralModelFile = StzLower(pcDecoder)
+		$tStzNeuralModelFile = StzLower(pcDecoder)
 	ok
 	return _cD_
 # IM7: what SmolVLM says about a picture after a request -- the decoder put in the model slot (only with its

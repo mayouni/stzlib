@@ -67,8 +67,8 @@ Scenario("2. the neural load checks the model FILE's door before the reader open
 EndScenario()
 
 Scenario("3. the neural gate checks the slot's file before a run")
-	cKeepFile = $cStzNeuralModelFile
-	$cStzNeuralModelFile = "slot-fixture.gguf"
+	cKeepFile = $tStzNeuralModelFile
+	$tStzNeuralModelFile = "slot-fixture.gguf"
 	oResp.ShutModel("ADV-SLOT-01", "slot-fixture.gguf", "the model in the slot")
 	cMsg = ""
 	try
@@ -85,7 +85,7 @@ Scenario("3. the neural gate checks the slot's file before a run")
 		cMsg2 = cCatchError
 	done
 	Then("SIBLING -- reopened, the gate passes", cMsg2, "")
-	$cStzNeuralModelFile = cKeepFile
+	$tStzNeuralModelFile = cKeepFile
 EndScenario()
 
 Scenario("4. the OCR door: the GGUF recogniser is refused before it runs, and before its cache answers")
@@ -183,7 +183,7 @@ EndScenario()
 
 Scenario("7. the rule that found AMBIENT-01/02 reads 0 on the five files the fix touched")
 	acF = [ "../../agentic/stzPIAgent.ring", "../../faculty/stzModelsReport.ring", "../../image/stzVision.ring",
-		"../../neural/stzNeuralModel.ring", "../../ocr/stzOcr.ring" ]
+		"../../neural/stzNeuralModel.haro", "../../ocr/stzOcr.ring" ]
 	nHits = 0
 	for i = 1 to len(acF)
 		aF = StzCheckCode(read(acF[i]))

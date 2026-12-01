@@ -108,54 +108,54 @@
 class stzLLMFunction from stzObject
 
 	@tName = ""
-	@cTemplate = ""
-	@cOutType = "string"       # string | number | boolean | oneof | structure
-	@acChoices = []
+	@tTemplate = ""
+	@tOutType = "string"       # string | number | boolean | oneof | structure
+	@vtChoices = []
 	@oSchema = ""              # the stzOutputSchema, when the type is structure
-	@bHasSchema = 0
-	@aLastFindings = []        # why the last validation refused (unified shape)
-	@fResponder = ""           # test/offline door: a FAKE in place of the model
-	@bHasResponder = 0
+	@bHasSchema = false
+	@xLastFindings = []        # why the last validation refused (unified shape)
+	@xResponder = ""           # test/offline door: a FAKE in place of the model
+	@bHasResponder = false
 	@nRetryTemp = 0.7          # attempt 1 is greedy; retries DRAW AGAIN
 	@nRetrySeed = 1000
 	@nMaxTokens = 128
 	@nMaxCalls = 0
 	@nCallsMade = 0
 	@nRetries = 2
-	@aCache = []               # sha -> validated value
-	@aGoldens = []             # [ input, expected ]
-	@cWhy = ""
-	@bConstrain = 1            # constrain DECODING with the schema's grammar
-	@cGrammar = ""             # compiled once, on first live call
-	@cNoGrammarWhy = ""        # why not, when a schema cannot become a grammar
-	@bLastConstrained = 0      # was the last live answer grammar-constrained?
-	@cLastReason = ""          # why the last scalar reply was refused, for the error text
+	@vCache = []               # sha -> validated value
+	@vGoldens = []             # [ input, expected ]
+	@tWhy = ""
+	@bConstrain = true            # constrain DECODING with the schema's grammar
+	@tGrammar = ""             # compiled once, on first live call
+	@tNoGrammarWhy = ""        # why not, when a schema cannot become a grammar
+	@bLastConstrained = false      # was the last live answer grammar-constrained?
+	@tLastReason = ""          # why the last scalar reply was refused, for the error text
 
 	# Builds a typed language-model function with a name, an empty prompt, string output and no budget.
 	#
 	#   pcName     the function name, which keys its memo cache
 	#   returns    nothing; the object is built
 	#   see        SetPrompt, Budget, Call_
-	def init(pcName)
-		@tName = "" + pcName
-
+	def init(ptName)
+		@tName = String(ptName)
+	end
 	# Returns the name the function was built with.
 	#
 	#   returns    a text
 	#   see        SetPrompt
-	def Name_()
+	def Name_
 		return @tName
-
+	end
 	# Sets the prompt template, in which {input} marks where each call puts its input text.
 	#
 	#   pcTemplate   the prompt text with an optional {input} marker
 	#   returns      the function itself, so calls chain
 	#   note         Call_ raises an error while no template is set
 	#   see          Call_, ReturnsStructure
-	def SetPrompt(pcTemplate)
-		@cTemplate = "" + pcTemplate
-		return This
-
+	def SetPrompt(ptTemplate)
+		@tTemplate = String(ptTemplate)
+		return this
+	end
 	# Declares that the answer must be one number, and refuses a reply that is anything else.
 	#
 	# A reply is read as a number when, with quotes, backticks, asterisks and sentence punctuation
@@ -179,10 +179,10 @@ class stzLLMFunction from stzObject
 	#              o1.UseResponder(func cP, nT { return "1,000" })
 	#              ? o1.Call_("How many metres in a kilometre")
 	#              #--> 1000
-	def ReturnsNumber()
-		@cOutType = "number"
-		return This
-
+	def ReturnsNumber
+		@tOutType = "number"
+		return this
+	end
 	# Declares that the answer must be yes or no, kept as 1 or 0, and refuses a reply that is neither.
 	#
 	# A reply is read as yes when it is the whole word yes, y, true or 1 and as no when it is the whole
@@ -206,19 +206,19 @@ class stzLLMFunction from stzObject
 	#              o1.UseResponder(func cP, nT { return "NO." })
 	#              ? o1.Call_("Is the sun cold")
 	#              #--> 0
-	def ReturnsBoolean()
-		@cOutType = "boolean"
-		return This
-
+	def ReturnsBoolean
+		@tOutType = "boolean"
+		return this
+	end
 	# Declares that the answer is free text, trimmed of surrounding whitespace.
 	#
 	#   returns    the function itself, so calls chain
 	#   note       this is the default type
 	#   see        ReturnsNumber, ReturnsOneOf, Call_
-	def ReturnsString()
-		@cOutType = "string"
-		return This
-
+	def ReturnsString
+		@tOutType = "string"
+		return this
+	end
 	# Declares that the answer must be one of a fixed set of choices, kept in lower case.
 	#
 	#   pacChoices   the allowed answers as a list of text, compared without regard to case
@@ -226,15 +226,15 @@ class stzLLMFunction from stzObject
 	#   note         a reply is accepted when it equals a choice, or contains exactly one of the
 	#                choices as a whole word, so reddish is not red
 	#   see          ReturnsString, ReturnsStructure, Call_
-	def ReturnsOneOf(pacChoices)
-		@cOutType = "oneof"
-		@acChoices = []
-		_n_ = len(pacChoices)
-		for _i_ = 1 to _n_
-			@acChoices + StzLower(ring_trim("" + pacChoices[_i_]))
-		next
-		return This
-
+	def ReturnsOneOf(pvtChoices)
+		@tOutType = "oneof"
+		@vtChoices = []
+		nN = Len(pvtChoices)
+		for i = 1 to nN
+			@vtChoices + StzLower(ring_trim(String(pvtChoices[i])))
+		end
+		return this
+	end
 	# Declares that the answer must be a record of the given fields, judged now, so a faulty declaration never reaches a model.
 	#
 	#   paFields   the stzOutputSchema declaration, a list of field hash-lists with field, type and
@@ -245,24 +245,24 @@ class stzLLMFunction from stzObject
 	#   warning    raises an error on the spot for an unknown field type or a mistyped key
 	#   see        Schema, RefuseUnknownFields
 	#@ aka  THE STRUCTURED RUNG. paFields is an stzOutputSchema declaration; it is compiled and judged HERE, so a defective declaration can never reach a model.
-	def ReturnsStructure(paFields)
-		_o_ = new stzOutputSchema(paFields)
-		_o_.SetNameQ(@tName)
-		@oSchema = _o_
-		@bHasSchema = 1
-		@cOutType = "structure"
-		return This
-
-		def ReturnsStructureQ(paFields)
-			return This.ReturnsStructure(paFields)
-
+	def ReturnsStructure(pxFields)
+		oO = new stzOutputSchema(pxFields)
+		oO.SetNameQ(@tName)
+		@oSchema = oO
+		@bHasSchema = true
+		@tOutType = "structure"
+		return this
+	end
+		def ReturnsStructureQ(pxFields)
+			return this.ReturnsStructure(pxFields)
+		end
 	# TRUE if the function returns a declared structure.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ReturnsStructure, Schema
-	def HasSchema()
+	def HasSchema
 		return @bHasSchema
-
+	end
 	# Returns the stzOutputSchema of the declared structure, as a copy to read.
 	#
 	#   returns    the stzOutputSchema object
@@ -271,13 +271,13 @@ class stzLLMFunction from stzObject
 	#   warning    raises an error when the function returns anything but a structure
 	#   see        HasSchema, RefuseUnknownFields
 	#@ aka  A READ. Ring copies on assign, so configuring the returned schema configures a copy and nothing else -- use RefuseUnknownFields() below for the one knob that has to land on the stored one.
-	def Schema()
-		if @bHasSchema = 0
-			stzraise("This function returns a " + @cOutType + ", not a structure -- " +
+	def Schema
+		if @bHasSchema = false
+			StzRaise("This function returns a " + @tOutType + ", not a structure -- " +
 				"declare ReturnsStructure([...]) first.")
-		ok
+		end
 		return @oSchema
-
+	end
 	# Makes the declared structure closed, so that a field the model adds refuses the answer instead of being dropped.
 	#
 	#   returns    the function itself, so calls chain
@@ -285,15 +285,15 @@ class stzLLMFunction from stzObject
 	#   warning    raises an error when the function returns anything but a structure
 	#   see        Schema, LastFindings
 	#@ aka  Closed-world: a field the schema never declared refuses the answer instead of being reported and dropped.
-	def RefuseUnknownFields()
-		if @bHasSchema = 0
-			stzraise("RefuseUnknownFields() needs a structure -- declare ReturnsStructure([...]) first.")
-		ok
-		_o_ = @oSchema
-		_o_.RefuseUnknownFieldsQ()
-		@oSchema = _o_
-		return This
-
+	def RefuseUnknownFields
+		if @bHasSchema = false
+			StzRaise("RefuseUnknownFields() needs a structure -- declare ReturnsStructure([...]) first.")
+		end
+		xO = @oSchema
+		xO.RefuseUnknownFieldsQ()
+		@oSchema = xO
+		return this
+	end
 	# Returns the findings of the last validation, the reasons a reply was refused or trimmed.
 	#
 	#   returns    a list of rule rows [ :rule, :subject, :where, :severity, :message ]; [ ] when
@@ -301,9 +301,9 @@ class stzLLMFunction from stzObject
 	#   note       an open structure reports a dropped extra field here as a warning
 	#   see        CallsMade, Why
 	#@ aka  The findings the LAST validation produced, in the family's unified shape -- so a refusal can be handed to stzRuleReport.Ingest() and stand in the same CI gate as every other rule in the library.
-	def LastFindings()
-		return @aLastFindings
-
+	def LastFindings
+		return @xLastFindings
+	end
 	# Sets the most model calls the function may spend; it is mandatory before the first call.
 	#
 	#   nMaxCalls   the number of model calls allowed in the life of the object
@@ -311,20 +311,20 @@ class stzLLMFunction from stzObject
 	#   note        Call_ raises an error naming the budget when it is exhausted; a memo hit costs
 	#               nothing
 	#   see         SetRetries, CallsMade, Call_
-	def Budget(nMaxCalls)
-		@nMaxCalls = nMaxCalls
-		return This
-
+	def Budget(pxMaxCalls)
+		@nMaxCalls = pxMaxCalls
+		return this
+	end
 	# Sets how many further attempts follow a refused reply.
 	#
 	#   n          the number of retries
 	#   returns    the function itself, so calls chain
 	#   note       the default is 2, so up to 3 attempts
 	#   see        Budget, SetRetrySampling
-	def SetRetries(n)
-		@nRetries = n
-		return This
-
+	def SetRetries(pxN)
+		@nRetries = pxN
+		return this
+	end
 	# Puts a fake in the model place: a function that receives the prompt and the attempt number and returns raw reply text.
 	#
 	#   fResponder   the name of a function with two parameters, prompt text and attempt number
@@ -333,35 +333,35 @@ class stzLLMFunction from stzObject
 	#                responder
 	#   see          IsUsingResponder, SeedAnswer, Call_
 	#@ aka  TEST / OFFLINE DOOR, named for what it is. The responder is a FAKE standing where the model stands: it receives (prompt, attempt) and returns the raw text a model would have returned. It exists so the refusal paths -- the ones that matter most and that no seeded cache can reach -- can be narrated without a GGUF. It spends budget like a real call, and Why() says "FAKE responder" on every answer it 
-	def UseResponder(fResponder)
-		This.UseResponderQ(fResponder)
-
-	def UseResponderQ(fResponder)
-		@fResponder = fResponder
-		@bHasResponder = 1
-		return This
-
+	def UseResponder(pxResponder)
+		this.UseResponderQ(pxResponder)
+	end
+	def UseResponderQ(pxResponder)
+		@xResponder = pxResponder
+		@bHasResponder = true
+		return this
+	end
 	# TRUE if a fake responder stands in for the model.
 	#
 	#   returns    TRUE or FALSE
 	#   see        UseResponder
-	def IsUsingResponder()
+	def IsUsingResponder
 		return @bHasResponder
-
+	end
 	# Returns how many model or responder calls were spent.
 	#
 	#   returns    a number
 	#   see        Budget, Call_
-	def CallsMade()
+	def CallsMade
 		return @nCallsMade
-
+	end
 	# Returns how the last answer came about: memoized, generated, or from a fake responder.
 	#
 	#   returns    a text; empty before the first call
 	#   see        LastFindings, Call_
-	def Why()
-		return @cWhy
-
+	def Why
+		return @tWhy
+	end
 	# Maps an input text to a value of the declared type, from the memo or from the model, or refuses.
 	#
 	#   pcInput    the text that replaces {input} in the prompt
@@ -374,64 +374,64 @@ class stzLLMFunction from stzObject
 	#              when no reply validates, naming why the last one was refused
 	#   see        Of, Budget, SeedAnswer, Why
 	#@ aka  -- the call ------------------------------------------------------------
-	def Call_(pcInput)
-		if @cTemplate = ""
-			stzraise("Declare the Prompt() template first.")
-		ok
+	def Call_(ptInput)
+		if @tTemplate = ""
+			StzRaise("Declare the Prompt() template first.")
+		end
 		if @nMaxCalls = 0
-			stzraise("Budget(n) is MANDATORY before calling (G9: no silent spend).")
-		ok
-		_cPrompt_ = This._EffectivePrompt(pcInput)
-		_cKey_ = StzEngineCryptoSha256(@tName + "|" + @cOutType + "|" + _cPrompt_)
+			StzRaise("Budget(n) is MANDATORY before calling (G9: no silent spend).")
+		end
+		tPrompt = this._EffectivePrompt(ptInput)
+		tKey = StzEngineCryptoSha256(@tName + "|" + @tOutType + "|" + tPrompt)
 
 		# memo hit: deterministic, free
-		if HasKey(@aCache, _cKey_)
-			@cWhy = "memoized (content hash " + StzLeft(_cKey_, 12) +
+		if HasKey(@vCache, tKey)
+			@tWhy = "memoized (content hash " + StzLeft(tKey, 12) +
 				"...) -- deterministic, zero cost"
-			$tStzLastWhyB = @cWhy
+			$tStzLastWhyB = @tWhy
 			$nStzLastCertainty = 1
-			return @aCache[_cKey_]
-		ok
-
-		if @bHasResponder = 0 and StzHasGenerativeModel() = 0
-			stzraise("No generative model loaded (and no memo for this input). Load a GGUF or seed the cache -- refusing rather than guessing.")
-		ok
-
-		@aLastFindings = []
-		_nTry_ = 0
-		while _nTry_ <= @nRetries
-			_nTry_++
-			if @nCallsMade >= @nMaxCalls
-				stzraise("Budget exhausted (" + @nMaxCalls + " call(s)) for '" + @tName + "' -- raise Budget(n) deliberately if more is wanted.")
-			ok
-			@nCallsMade++
-			_cRaw_ = ""
-			if @bHasResponder = 1
-				_fR_ = @fResponder
-				_cRaw_ = call _fR_(_cPrompt_, _nTry_)
-			else
-				_cRaw_ = This._AskModel(_cPrompt_, _nTry_)
-			ok
-			_aVal_ = This._Validate(_cRaw_)
-			if _aVal_[1] = 1
-				@aCache[_cKey_] = _aVal_[2]
-				@cWhy = "generated (attempt " + _nTry_ + "), VALIDATED as " +
-					This._TypeSaid() + ", memoized"
-				if @bHasResponder = 1
-					@cWhy = "FAKE responder (attempt " + _nTry_ + "), VALIDATED as " +
-						This._TypeSaid() + ", memoized -- NOT a live model"
-				ok
-				$tStzLastWhyB = @cWhy
-				return _aVal_[2]
-			ok
+			return @vCache[tKey]
 		end
-		stzraise("The model produced no valid '" + This._TypeSaid() + "' in " +
-			@nRetries + " retries for '" + @tName + "' -- refusing (LAW 3: no garbage escapes as a value)." +
-			This._Citation())
 
-		def Of(pcInput)
-			return This.Call_(pcInput)
+		if not StzIsTrue(@bHasResponder) and not StzIsTrue(StzHasGenerativeModel())
+			StzRaise("No generative model loaded (and no memo for this input). Load a GGUF or seed the cache -- refusing rather than guessing.")
+		end
 
+		@xLastFindings = []
+		nTry = 0
+		while nTry <= @nRetries
+			nTry++
+			if @nCallsMade >= @nMaxCalls
+				StzRaise("Budget exhausted (" + String(@nMaxCalls) + " call(s)) for '" + @tName + "' -- raise Budget(n) deliberately if more is wanted.")
+			end
+			@nCallsMade++
+			tRaw = ""
+			if @bHasResponder = true
+				xR = @xResponder
+				tRaw = call xR(tPrompt, nTry)
+			else
+				tRaw = this._AskModel(tPrompt, nTry)
+			end
+			xVal = this._Validate(tRaw)
+			if xVal[1] = 1
+				@vCache[tKey] = xVal[2]
+				@tWhy = "generated (attempt " + String(nTry) + "), VALIDATED as " +
+					this._TypeSaid() + ", memoized"
+				if @bHasResponder = true
+					@tWhy = "FAKE responder (attempt " + String(nTry) + "), VALIDATED as " +
+						this._TypeSaid() + ", memoized -- NOT a live model"
+				end
+				$tStzLastWhyB = @tWhy
+				return xVal[2]
+			end
+		end
+		StzRaise("The model produced no valid '" + this._TypeSaid() + "' in " +
+			String(@nRetries) + " retries for '" + @tName + "' -- refusing (LAW 3: no garbage escapes as a value)." +
+			this._Citation())
+	end
+		def Of(ptInput)
+			return this.Call_(ptInput)
+		end
 	# Stores a known answer for an input in the memo, so a later call returns it without a model.
 	#
 	#   pcInput    the input text the answer belongs to
@@ -442,47 +442,47 @@ class stzLLMFunction from stzObject
 	#   warning    raises an error when the answer does not satisfy the declared structure
 	#   see        Call_, UseResponder
 	#@ aka  test/offline door: seed a known answer into the memo cache (the golden path for model-free environments; the seed is EXPLICIT)
-	def SeedAnswer(pcInput, pValue)
-		_cPrompt_ = This._EffectivePrompt(pcInput)
-		_cKey_ = StzEngineCryptoSha256(@tName + "|" + @cOutType + "|" + _cPrompt_)
-		_vSeed_ = pValue
+	def SeedAnswer(ptInput, pxValue)
+		tPrompt = this._EffectivePrompt(ptInput)
+		tKey = StzEngineCryptoSha256(@tName + "|" + @tOutType + "|" + tPrompt)
+		xSeed = pxValue
 
 		# A SEEDED structure is validated like a generated one. The door
 		# is for testing, not for smuggling: LAW 3 says no garbage escapes
 		# as a value, and a seed that escaped unchecked would be garbage
 		# arriving through the side entrance.
-		if @bHasSchema = 1
-			_aV_ = []
-			if isString(pValue)
-				_aV_ = @oSchema.ParseOutput(pValue)
+		if @bHasSchema = true
+			xV = []
+			if IsString(pxValue)
+				xV = @oSchema.ParseOutput(pxValue)
 			else
-				_aV_ = @oSchema.Verify(pValue)
-			ok
-			if _aV_[:ok] = 0
-				@aLastFindings = _aV_[:findings]
-				stzraise("The seed for '" + @tName + "' does not satisfy the declared " +
-					"structure -- refusing to seed it." + This._Citation())
-			ok
-			_vSeed_ = _aV_[:value]
-		ok
+				xV = @oSchema.Verify(pxValue)
+			end
+			if not StzIsTrue(xV[:ok])
+				@xLastFindings = xV[:findings]
+				StzRaise("The seed for '" + @tName + "' does not satisfy the declared " +
+					"structure -- refusing to seed it." + this._Citation())
+			end
+			xSeed = xV[:value]
+		end
 
-		@aCache[_cKey_] = _vSeed_
-		return This
-
+		@vCache[tKey] = xSeed
+		return this
+	end
 	# The prompt actually sent. For a structured function it carries the
 	# schema's own clause, so the model is ASKED for the shape rather
 	# than hoped at -- and the memo key is taken over this same text, so
 	# a seed and a call agree on what the question was.
-	def EffectivePrompt(pcInput)
-		return This._EffectivePrompt(pcInput)
-
-	def _EffectivePrompt(pcInput)
-		_c_ = StzReplace(@cTemplate, "{input}", "" + pcInput)
-		if @bHasSchema = 1
-			_c_ = _c_ + char(10) + char(10) + @oSchema.PromptClause()
-		ok
-		return _c_
-
+	def EffectivePrompt(ptInput)
+		return this._EffectivePrompt(ptInput)
+	end
+	def _EffectivePrompt(ptInput)
+		xC = StzReplace(@tTemplate, "{input}", String(ptInput))
+		if @bHasSchema = true
+			xC = xC + Char(10) + Char(10) + @oSchema.PromptClause()
+		end
+		return xC
+	end
 	# A RETRY THAT CANNOT DIFFER IS NOT A RETRY, and this seam is greedy.
 	#
 	# MEASURED 2026-08-20 against the model this repository ships
@@ -532,76 +532,76 @@ class stzLLMFunction from stzObject
 	# the console -- Ring shows nested lists recursively -- so the option
 	# simply had no effect, which is how a grammar was passed and not
 	# applied for the length of one debugging session.
-	def _AskModel(pcPrompt, pnTry)
-		_cG_ = This._GrammarOrEmpty()
-		if _cG_ != ""
-			@bLastConstrained = 1
+	def _AskModel(ptPrompt, pnTry)
+		tG = this._GrammarOrEmpty()
+		if tG != ""
+			@bLastConstrained = true
 		else
-			@bLastConstrained = 0
-		ok
+			@bLastConstrained = false
+		end
 
 		# attempt 1 stays GREEDY -- reproducible, unchanged
-		_nT_ = 0
-		_nS_ = @nRetrySeed
+		nT = 0
+		nS = @nRetrySeed
 		if pnTry > 1
-			_nT_ = @nRetryTemp
-			_nS_ = @nRetrySeed + pnTry
+			nT = @nRetryTemp
+			nS = @nRetrySeed + pnTry
 		else
-			_nT_ = 0
-			_nS_ = @nRetrySeed
-		ok
+			nT = 0
+			nS = @nRetrySeed
+		end
 
-		if _cG_ != ""
-			return StzAskModelXT(pcPrompt, [
-				:MaxTokens   = @nMaxTokens,
-				:Temperature = _nT_,
-				:Seed        = _nS_,
-				:Grammar     = _cG_
+		if tG != ""
+			return StzAskModelXT(ptPrompt, [
+				[:MaxTokens, @nMaxTokens],
+				[:Temperature, nT],
+				[:Seed, nS],
+				[:Grammar, tG]
 			])
-		but pnTry <= 1
-			return StzAskModel(pcPrompt, @nMaxTokens)
+		elseif pnTry <= 1
+			return StzAskModel(ptPrompt, @nMaxTokens)
 		else
-			return StzAskModelXT(pcPrompt, [
-				:MaxTokens   = @nMaxTokens,
-				:Temperature = _nT_,
-				:Seed        = _nS_
+			return StzAskModelXT(ptPrompt, [
+				[:MaxTokens, @nMaxTokens],
+				[:Temperature, nT],
+				[:Seed, nS]
 			])
-		ok
-
+		end
+	end
 	# The grammar this function will constrain with, or "" and a reason.
 	# Compiled ONCE: the declaration does not change between attempts.
-	def _GrammarOrEmpty()
-		@cNoGrammarWhy = ""
-		if @bHasSchema = 0
-			@cNoGrammarWhy = "no structure is declared -- there is nothing to constrain"
+	def _GrammarOrEmpty
+		@tNoGrammarWhy = ""
+		if @bHasSchema = false
+			@tNoGrammarWhy = "no structure is declared -- there is nothing to constrain"
 			return ""
-		ok
-		if @bConstrain = 0
-			@cNoGrammarWhy = "ConstrainDecoding(0) was asked for"
+		end
+		if @bConstrain = false
+			@tNoGrammarWhy = "ConstrainDecoding(0) was asked for"
 			return ""
-		ok
-		if StzConstrainedDecodingSupported() = 0
-			@cNoGrammarWhy = "this build does not enforce a grammar at the sampler"
+		end
+		if not StzIsTrue(StzConstrainedDecodingSupported())
+			@tNoGrammarWhy = "this build does not enforce a grammar at the sampler"
 			return ""
-		ok
-		if @cGrammar != ""
-			return @cGrammar
-		ok
-		_c_ = ""
+		end
+		if @tGrammar != ""
+			return @tGrammar
+		end
+		xC = ""
 		try
-			_c_ = @oSchema.ToGBNF()
+			xC = @oSchema.ToGBNF()
 		catch
 			# A declaration a grammar cannot express (a nested structure)
 			# is NOT an error here. The Ring court validates it exactly as
 			# it did before -- but the fall-back is RECORDED, so nobody
 			# reads an unconstrained answer as a constrained one.
-			_c_ = ""
-			@cNoGrammarWhy = "the declaration cannot be expressed as a grammar: " +
+			xC = ""
+			@tNoGrammarWhy = "the declaration cannot be expressed as a grammar: " +
 				StzLeft(cCatchError, 160)
-		done
-		@cGrammar = _c_
-		return _c_
-
+		end
+		@tGrammar = xC
+		return xC
+	end
 	# Switches grammar-constrained decoding on or off for a structured function.
 	#
 	#   pbYesNo    1 to constrain decoding with the schema grammar, 0 to leave it unconstrained
@@ -610,16 +610,16 @@ class stzLLMFunction from stzObject
 	#   see        IsConstrainingDecoding, WhyNotConstrained
 	#@ aka  -- constrained decoding, asked and answered ---------------------------
 	def ConstrainDecoding(pbYesNo)
-		This.ConstrainDecodingQ(pbYesNo)
-
+		this.ConstrainDecodingQ(pbYesNo)
+	end
 	def ConstrainDecodingQ(pbYesNo)
-		if pbYesNo = 0 or pbYesNo = FALSE
-			@bConstrain = 0
+		if not StzIsTrue(pbYesNo)
+			@bConstrain = false
 		else
-			@bConstrain = 1
-		ok
-		return This
-
+			@bConstrain = true
+		end
+		return this
+	end
 	# TRUE if the next live call will constrain the sampler with the schema grammar.
 	#
 	#   returns    TRUE or FALSE
@@ -627,35 +627,35 @@ class stzLLMFunction from stzObject
 	#              a build without the sampler rung
 	#   see        WhyNotConstrained, ConstrainDecoding
 	#@ aka  Will the NEXT live call be grammar-constrained? Ask this rather than assuming: a nested structure, an off switch, or a build without the sampler rung all answer 0, and WhyNotConstrained() says which.
-	def IsConstrainingDecoding()
-		if This._GrammarOrEmpty() = ""
-			return 0
-		ok
-		return 1
-
+	def IsConstrainingDecoding
+		if this._GrammarOrEmpty() = ""
+			return false
+		end
+		return true
+	end
 	# Returns the reason the next live call will not be grammar-constrained.
 	#
 	#   returns    a text; empty when it will be constrained
 	#   see        IsConstrainingDecoding
-	def WhyNotConstrained()
-		if This._GrammarOrEmpty() != ""
+	def WhyNotConstrained
+		if this._GrammarOrEmpty() != ""
 			return ""
-		ok
-		return @cNoGrammarWhy
-
+		end
+		return @tNoGrammarWhy
+	end
 	# The grammar text itself, for a reader who wants to see what was enforced.
-	def GrammarUsed()
-		return This._GrammarOrEmpty()
-
+	def GrammarUsed
+		return this._GrammarOrEmpty()
+	end
 	# TRUE if the last live answer was drawn under a grammar.
 	#
 	#   returns    TRUE or FALSE
 	#   note       0 for a memo hit and for a fake responder, since neither decoded anything
 	#   see        IsConstrainingDecoding
 	#@ aka  Was the LAST live answer grammar-constrained? (0 for a memo hit and for a fake responder -- neither of them decoded anything.)
-	def WasLastAnswerConstrained()
+	def WasLastAnswerConstrained
 		return @bLastConstrained
-
+	end
 	# Sets the temperature and seed that retries sample with.
 	#
 	#   pnTemperature   the sampling temperature of attempts after the first
@@ -665,13 +665,13 @@ class stzLLMFunction from stzObject
 	#   see             RetryTemperature, SetRetries
 	#@ aka  The sampling a RETRY uses. Attempt 1 never sees these -- it is greedy.
 	def SetRetrySampling(pnTemperature, pnSeed)
-		This.SetRetrySamplingQ(pnTemperature, pnSeed)
-
+		this.SetRetrySamplingQ(pnTemperature, pnSeed)
+	end
 	def SetRetrySamplingQ(pnTemperature, pnSeed)
 		@nRetryTemp = pnTemperature
 		@nRetrySeed = pnSeed
-		return This
-
+		return this
+	end
 	# Sets the most tokens a model reply may hold.
 	#
 	#   pnMax      the token budget of one reply
@@ -679,34 +679,34 @@ class stzLLMFunction from stzObject
 	#   note       the default is 128
 	#   see        SetRetrySampling
 	def SetMaxTokens(pnMax)
-		This.SetMaxTokensQ(pnMax)
-
+		this.SetMaxTokensQ(pnMax)
+	end
 	def SetMaxTokensQ(pnMax)
 		@nMaxTokens = pnMax
-		return This
-
+		return this
+	end
 	# Returns the temperature that retries sample with.
 	#
 	#   returns    a number; 0.7 by default
 	#   see        SetRetrySampling
-	def RetryTemperature()
+	def RetryTemperature
 		return @nRetryTemp
-
-	def _TypeSaid()
-		if @bHasSchema = 1
+	end
+	def _TypeSaid
+		if @bHasSchema = true
 			return "structure(" + @oSchema.Name() + ")"
-		ok
-		return @cOutType
-
-	def _Citation()
-		if @bHasSchema = 1 and len(@aLastFindings) > 0
-			return " WHY: " + @oSchema.CiteFindings(@aLastFindings)
-		ok
-		if @cLastReason != ""
-			return " WHY: " + @cLastReason
-		ok
+		end
+		return @tOutType
+	end
+	def _Citation
+		if StzIsTrue(@bHasSchema) and Len(@xLastFindings) > 0
+			return " WHY: " + @oSchema.CiteFindings(@xLastFindings)
+		end
+		if @tLastReason != ""
+			return " WHY: " + @tLastReason
+		end
 		return ""
-
+	end
 	# Adds an input with the answer it must give, for RunGoldens to check.
 	#
 	#   pcInput     the input text
@@ -714,13 +714,13 @@ class stzLLMFunction from stzObject
 	#   returns     nothing; use AddGoldenQ to chain
 	#   see         RunGoldens, Call_
 	#@ aka  -- golden sets -----------------------------------------------------------
-	def AddGolden(pcInput, pExpected)
-		@aGoldens + [ "" + pcInput, pExpected ]
-
-		def AddGoldenQ(pcInput, pExpected)
-			This.AddGolden(pcInput, pExpected)
-			return This
-
+	def AddGolden(ptInput, pxExpected)
+		@vGoldens + [ String(ptInput), pxExpected ]
+	end
+		def AddGoldenQ(ptInput, pxExpected)
+			this.AddGolden(ptInput, pxExpected)
+			return this
+		end
 	# Calls the function on every golden input and compares each answer with the expected one.
 	#
 	#   returns    a hash-list [ :total, :passed, :failed ]; each failure is a hash-list with input,
@@ -729,37 +729,37 @@ class stzLLMFunction from stzObject
 	#              moved
 	#   see        AddGolden, Call_
 	#@ aka  Goldens hold STRUCTURES as readily as scalars now. Two things had to change for that, and both were real defects rather than gaps: Ring's own `=` answers 0 for two identical lists, so a structured golden could never have passed; and a failing structured case that reports only "expected / got" is unreadable, so the failure now carries the FIELD that moved.
-	def RunGoldens()
-		_nPass_ = 0
-		_aFailed_ = []
-		_n_ = len(@aGoldens)
-		for _i_ = 1 to _n_
-			_vExp_ = @aGoldens[_i_][2]
-			_vGot_ = This.Call_(@aGoldens[_i_][1])
+	def RunGoldens
+		nPass = 0
+		vFailed = []
+		nN = Len(@vGoldens)
+		for i = 1 to nN
+			xExp = @vGoldens[i][2]
+			xGot = this.Call_(@vGoldens[i][1])
 
-			_bSame_ = 0
-			if isList(_vExp_) or isList(_vGot_)
-				_bSame_ = StzOutputValuesAgree(_vExp_, _vGot_)
+			bSame = false
+			if IsList(xExp) or IsList(xGot)
+				bSame = StzIsTrue(StzOutputValuesAgree(xExp, xGot))
 			else
 				# scalars keep their exact comparison, unchanged
-				if _vGot_ = _vExp_
-					_bSame_ = 1
-				ok
-			ok
+				if xGot = xExp
+					bSame = true
+				end
+			end
 
-			if _bSame_ = 1
-				_nPass_++
+			if bSame = true
+				nPass++
 			else
-				_aDiff_ = []
-				if isList(_vExp_) or isList(_vGot_)
-					_aDiff_ = StzOutputValueDiff(_vExp_, _vGot_, "")
-				ok
-				_aFailed_ + [ :input = @aGoldens[_i_][1],
-					:expected = _vExp_, :got = _vGot_, :findings = _aDiff_ ]
-			ok
-		next
-		return [ :total = _n_, :passed = _nPass_, :failed = _aFailed_ ]
-
+				xDiff = []
+				if IsList(xExp) or IsList(xGot)
+					xDiff = StzOutputValueDiff(xExp, xGot, "")
+				end
+				vFailed + [ [:input, @vGoldens[i][1]],
+					[:expected, xExp], [:got, xGot], [:findings, xDiff] ]
+			end
+		end
+		return [ [:total, nN], [:passed, nPass], [:failed, vFailed] ]
+	end
 	#-- validation -------------------------------------------------------------
 
 	# Judges a raw reply against the declared type and answers [ 1, value ] or [ 0, "" ].
@@ -769,158 +769,158 @@ class stzLLMFunction from stzObject
 	#              when it is refused
 	#   note       a refused scalar reply leaves its reason for Call_ in the private reason field
 	#   see        Call_
-	def _Validate(pcRaw)
-		@cLastReason = ""
-		if @cOutType = "structure"
-			_aV_ = @oSchema.ParseOutput(pcRaw)
-			@aLastFindings = _aV_[:findings]
-			if _aV_[:ok] = 1
-				return [ 1, _aV_[:value] ]
-			ok
+	def _Validate(ptRaw)
+		@tLastReason = ""
+		if @tOutType = "structure"
+			xV = @oSchema.ParseOutput(ptRaw)
+			@xLastFindings = xV[:findings]
+			if StzIsTrue(xV[:ok])
+				return [ 1, xV[:value] ]
+			end
 			return [ 0, [] ]
-		ok
+		end
 
-		if @cOutType = "string"
-			return [ 1, ring_trim("" + pcRaw) ]
-		but @cOutType = "boolean"
-			return This._ReadBoolean(pcRaw)
-		but @cOutType = "number"
-			return This._ReadNumber(pcRaw)
-		but @cOutType = "oneof"
-			return This._ReadOneOf(pcRaw)
-		ok
+		if @tOutType = "string"
+			return [ 1, ring_trim(String(ptRaw)) ]
+		elseif @tOutType = "boolean"
+			return this._ReadBoolean(ptRaw)
+		elseif @tOutType = "number"
+			return this._ReadNumber(ptRaw)
+		elseif @tOutType = "oneof"
+			return this._ReadOneOf(ptRaw)
+		end
 		return [ 0, "" ]
-
+	end
 	# Reads a reply as one number, or refuses it and keeps the reason.
 	#
 	#   pcRaw      the raw reply text
 	#   returns    [ 1, number ] when the reply is one number between filler words only, [ 0, 0 ] otherwise
 	#   see        _Tokenize, _ParseNumber, ReturnsNumber
-	def _ReadNumber(pcRaw)
-		_aTok_ = This._Tokenize(pcRaw)
-		_nT_ = len(_aTok_)
-		if _nT_ = 0
+	def _ReadNumber(ptRaw)
+		xTok = this._Tokenize(ptRaw)
+		nT = Len(xTok)
+		if nT = 0
 			return [ 0, 0 ]
-		ok
-		_cFill_ = "|the|answer|result|value|total|number|is|are|was|equals|it|its|that|so|thus|therefore|final|correct|"
-		_nAt_ = 0
-		for _i_ = 1 to _nT_
-			_cK_ = _aTok_[_i_][2]
-			if _cK_ = "number"
-				if _nAt_ > 0
-					@cLastReason = "the reply holds more than one number"
+		end
+		tFill = "|the|answer|result|value|total|number|is|are|was|equals|it|its|that|so|thus|therefore|final|correct|"
+		nAt = 0
+		for i = 1 to nT
+			tK = xTok[i][2]
+			if tK = "number"
+				if nAt > 0
+					@tLastReason = "the reply holds more than one number"
 					return [ 0, 0 ]
-				ok
-				_nAt_ = _i_
-			but _cK_ = "word"
-				if len(StzFind("|" + _aTok_[_i_][1] + "|", _cFill_)) = 0
-					@cLastReason = "the word " + _aTok_[_i_][1] + " is not a plain filler word, so the reply is not one bare number"
+				end
+				nAt = i
+			elseif tK = "word"
+				if Len(StzFind("|" + xTok[i][1] + "|", tFill)) = 0
+					@tLastReason = "the word " + xTok[i][1] + " is not a plain filler word, so the reply is not one bare number"
 					return [ 0, 0 ]
-				ok
+				end
 			else
-				@cLastReason = _aTok_[_i_][5]
-				if @cLastReason = ""
-					@cLastReason = "the token " + StzLeft(_aTok_[_i_][1], 30) + " is not a number written with the digits 0 to 9"
-				ok
+				@tLastReason = xTok[i][5]
+				if @tLastReason = ""
+					@tLastReason = "the token " + StzLeft(xTok[i][1], 30) + " is not a number written with the digits 0 to 9"
+				end
 				return [ 0, 0 ]
-			ok
-		next
-		if _nAt_ = 0
-			@cLastReason = "the reply holds no number"
+			end
+		end
+		if nAt = 0
+			@tLastReason = "the reply holds no number"
 			return [ 0, 0 ]
-		ok
-		if len(StzFind("?", _aTok_[_nAt_][3])) > 0
-			@cLastReason = "the number is followed by a question mark"
+		end
+		if Len(StzFind("?", xTok[nAt][3])) > 0
+			@tLastReason = "the number is followed by a question mark"
 			return [ 0, 0 ]
-		ok
-		return [ 1, _aTok_[_nAt_][4] ]
-
+		end
+		return [ 1, xTok[nAt][4] ]
+	end
 	# Reads a reply as yes or no, or refuses it and keeps the reason.
 	#
 	#   pcRaw      the raw reply text
 	#   returns    [ 1, 1 ] for yes, [ 1, 0 ] for no, [ 0, 0 ] when the reply is refused
 	#   see        _Tokenize, _AnswerOf, ReturnsBoolean
-	def _ReadBoolean(pcRaw)
-		_aTok_ = This._Tokenize(pcRaw)
-		_nT_ = len(_aTok_)
-		if _nT_ = 0
+	def _ReadBoolean(ptRaw)
+		xTok = this._Tokenize(ptRaw)
+		nT = Len(xTok)
+		if nT = 0
 			return [ 0, 0 ]
-		ok
-		_nLead_ = 0 - 1
-		if _nT_ = 1
-			_nLead_ = This._AnswerOf(_aTok_[1][1], 1)
+		end
+		nLead = 0 - 1
+		if nT = 1
+			nLead = this._AnswerOf(xTok[1][1], true)
 		else
-			_nLead_ = This._AnswerOf(_aTok_[1][1], 0)
-		ok
-		if _nLead_ < 0
-			if _nT_ = 1
-				@cLastReason = "the reply is not one of yes, y, true, 1, no, n, false, 0"
+			nLead = this._AnswerOf(xTok[1][1], false)
+		end
+		if nLead < 0
+			if nT = 1
+				@tLastReason = "the reply is not one of yes, y, true, 1, no, n, false, 0"
 			else
-				@cLastReason = "the reply does not begin with yes, true, no or false"
-			ok
+				@tLastReason = "the reply does not begin with yes, true, no or false"
+			end
 			return [ 0, 0 ]
-		ok
-		if len(StzFind("?", _aTok_[1][3])) > 0
-			@cLastReason = "the answer is followed by a question mark"
+		end
+		if Len(StzFind("?", xTok[1][3])) > 0
+			@tLastReason = "the answer is followed by a question mark"
 			return [ 0, 0 ]
-		ok
-		if _nT_ = 1
-			return [ 1, _nLead_ ]
-		ok
-		_cMarks_ = _aTok_[1][3]
-		if len(StzFind(",", _cMarks_)) = 0 and len(StzFind(".", _cMarks_)) = 0 and
-		   len(StzFind("!", _cMarks_)) = 0 and len(StzFind(";", _cMarks_)) = 0 and
-		   len(StzFind(":", _cMarks_)) = 0 and len(StzFind("-", _cMarks_)) = 0
-			@cLastReason = "the first word is not followed by a comma, a period, a dash or a line break"
+		end
+		if nT = 1
+			return [ 1, nLead ]
+		end
+		tMarks = xTok[1][3]
+		if Len(StzFind(",", tMarks)) = 0 and Len(StzFind(".", tMarks)) = 0 and
+		   Len(StzFind("!", tMarks)) = 0 and Len(StzFind(";", tMarks)) = 0 and
+		   Len(StzFind(":", tMarks)) = 0 and Len(StzFind("-", tMarks)) = 0
+			@tLastReason = "the first word is not followed by a comma, a period, a dash or a line break"
 			return [ 0, 0 ]
-		ok
-		_cHedge_ = "|not|never|none|nobody|nothing|neither|nor|maybe|perhaps|possibly|probably|unsure|unknown|uncertain|unclear|depends|cannot|but|however|though|although|except|unless|if|sometimes|partly|mostly|somewhat|"
-		for _i_ = 2 to _nT_
-			if _aTok_[_i_][2] = "word"
-				_w_ = _aTok_[_i_][1]
-				_nP_ = This._AnswerOf(_w_, 0)
-				if _nP_ >= 0
-					if _nP_ != _nLead_
-						@cLastReason = "the reply holds both a yes word and a no word"
+		end
+		tHedge = "|not|never|none|nobody|nothing|neither|nor|maybe|perhaps|possibly|probably|unsure|unknown|uncertain|unclear|depends|cannot|but|however|though|although|except|unless|if|sometimes|partly|mostly|somewhat|"
+		for i = 2 to nT
+			if xTok[i][2] = "word"
+				xW = xTok[i][1]
+				nP = this._AnswerOf(xW, false)
+				if nP >= 0
+					if nP != nLead
+						@tLastReason = "the reply holds both a yes word and a no word"
 						return [ 0, 0 ]
-					ok
-				but len(StzFind("|" + _w_ + "|", _cHedge_)) > 0 or len(StzFind("n't", _w_)) > 0
-					@cLastReason = "the word " + _w_ + " hedges the answer"
+					end
+				elseif Len(StzFind("|" + xW + "|", tHedge)) > 0 or Len(StzFind("n't", xW)) > 0
+					@tLastReason = "the word " + xW + " hedges the answer"
 					return [ 0, 0 ]
-				ok
-			ok
-		next
-		return [ 1, _nLead_ ]
-
+				end
+			end
+		end
+		return [ 1, nLead ]
+	end
 	# Reads a reply as one of the declared choices, as a whole word, or refuses it.
 	#
 	#   pcRaw      the raw reply text
 	#   returns    [ 1, choice ] when the reply equals a choice or holds exactly one choice as a whole
 	#              word, [ 0, "" ] otherwise
 	#   see        ReturnsOneOf
-	def _ReadOneOf(pcRaw)
-		_cT_ = StzLower(ring_trim("" + pcRaw))
-		_nC_ = len(@acChoices)
+	def _ReadOneOf(ptRaw)
+		tT = StzLower(ring_trim(String(ptRaw)))
+		nC = Len(@vtChoices)
 		# exact match first, then unique containment as a whole word
-		for _i_ = 1 to _nC_
-			if _cT_ = @acChoices[_i_]
-				return [ 1, @acChoices[_i_] ]
-			ok
-		next
-		_acCp_ = StzChars(_cT_)
-		_nHits_ = 0
-		_cHit_ = ""
-		for _i_ = 1 to _nC_
-			if @acChoices[_i_] != "" and This._HasWholeWord(_acCp_, _cT_, @acChoices[_i_]) = 1
-				_nHits_++
-				_cHit_ = @acChoices[_i_]
-			ok
-		next
-		if _nHits_ = 1
-			return [ 1, _cHit_ ]
-		ok
+		for i = 1 to nC
+			if tT = @vtChoices[i]
+				return [ 1, @vtChoices[i] ]
+			end
+		end
+		vtCp = StzChars(tT)
+		nHits = 0
+		tHit = ""
+		for i = 1 to nC
+			if @vtChoices[i] != "" and StzIsTrue(this._HasWholeWord(vtCp, tT, @vtChoices[i]))
+				nHits++
+				tHit = @vtChoices[i]
+			end
+		end
+		if nHits = 1
+			return [ 1, tHit ]
+		end
 		return [ 0, "" ]
-
+	end
 	# Tells whether a choice stands in a reply with no letter or digit touching either end of it.
 	#
 	#   pacCp      the characters of the reply, as StzChars gives them
@@ -928,58 +928,58 @@ class stzLLMFunction from stzObject
 	#   pcWord     the choice to look for
 	#   returns    1 when some occurrence is a whole word, 0 otherwise
 	#   see        _ReadOneOf
-	def _HasWholeWord(pacCp, pcText, pcWord)
-		_aPos_ = StzFind(pcWord, pcText)
-		_nP_ = len(_aPos_)
-		if _nP_ = 0
-			return 0
-		ok
-		_nW_ = len(StzChars(pcWord))
-		_nN_ = len(pacCp)
-		for _i_ = 1 to _nP_
-			_p_ = _aPos_[_i_]
-			_bOk_ = 1
-			if _p_ > 1
-				_ch_ = pacCp[_p_ - 1]
-				if StzIsAlpha(_ch_) = 1 or StzIsDigit(_ch_) = 1
-					_bOk_ = 0
-				ok
-			ok
-			if _bOk_ = 1 and (_p_ + _nW_) <= _nN_
-				_ch_ = pacCp[_p_ + _nW_]
-				if StzIsAlpha(_ch_) = 1 or StzIsDigit(_ch_) = 1
-					_bOk_ = 0
-				ok
-			ok
-			if _bOk_ = 1
-				return 1
-			ok
-		next
-		return 0
-
+	def _HasWholeWord(pvtCp, ptText, ptWord)
+		xPos = StzFind(ptWord, ptText)
+		nP = Len(xPos)
+		if nP = 0
+			return false
+		end
+		nW = Len(StzChars(ptWord))
+		nN = Len(pvtCp)
+		for i = 1 to nP
+			xP = xPos[i]
+			bOk = true
+			if xP > 1
+				xCh = pvtCp[xP - 1]
+				if StzIsTrue(StzIsAlpha(xCh)) or StzIsTrue(StzIsDigit(xCh))
+					bOk = false
+				end
+			end
+			if StzIsTrue(bOk) and (xP + nW) <= nN
+				xCh = pvtCp[xP + nW]
+				if StzIsTrue(StzIsAlpha(xCh)) or StzIsTrue(StzIsDigit(xCh))
+					bOk = false
+				end
+			end
+			if bOk = true
+				return true
+			end
+		end
+		return false
+	end
 	# Maps an answer word to 1 for yes, 0 for no, or -1 when it is neither.
 	#
 	#   pcWord     a lower-case word, or the text 1 or 0
 	#   pbShort    1 to accept y, n, 1 and 0 as well as yes, true, no and false
 	#   returns    1, 0 or -1
 	#   see        _ReadBoolean
-	def _AnswerOf(pcWord, pbShort)
-		if pcWord = "yes" or pcWord = "true"
+	def _AnswerOf(ptWord, pbShort)
+		if ptWord = "yes" or ptWord = "true"
 			return 1
-		ok
-		if pcWord = "no" or pcWord = "false"
+		end
+		if ptWord = "no" or ptWord = "false"
 			return 0
-		ok
-		if pbShort = 1
-			if pcWord = "y" or pcWord = "1"
+		end
+		if pbShort = true
+			if ptWord = "y" or ptWord = "1"
 				return 1
-			ok
-			if pcWord = "n" or pcWord = "0"
+			end
+			if ptWord = "n" or ptWord = "0"
 				return 0
-			ok
-		ok
+			end
+		end
 		return 0 - 1
-
+	end
 	# Cuts a reply into tokens, the one reading both the number rule and the boolean rule rest on.
 	#
 	# The reply is lower-cased, its typographic quotes, dashes and spaces are folded to plain ones and
@@ -994,93 +994,93 @@ class stzLLMFunction from stzObject
 	#              numeric-looking token broke); [ ] for an empty reply, one holding a NUL byte or one
 	#              that is not valid UTF-8, the reason being kept in the private reason field
 	#   see        _ParseNumber, _ReadNumber, _ReadBoolean
-	def _Tokenize(pcRaw)
-		_c_ = "" + pcRaw
-		if len(StzFind(char(0), _c_)) > 0
-			@cLastReason = "the reply holds a NUL byte"
+	def _Tokenize(ptRaw)
+		xC = String(ptRaw)
+		if Len(StzFind(Char(0), xC)) > 0
+			@tLastReason = "the reply holds a NUL byte"
 			return []
-		ok
-		_c_ = StzLower(_c_)
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(156), char(34))
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(157), char(34))
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(152), "'")
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(153), "'")
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(147), "-")
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(148), "-")
-		_c_ = StzReplace(_c_, char(226) + char(136) + char(146), "-")
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(144), "-")
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(145), "-")
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(166), "...")
-		_c_ = StzReplace(_c_, char(227) + char(128) + char(130), ".")
-		_c_ = StzReplace(_c_, char(194) + char(160), " ")
-		_c_ = StzReplace(_c_, char(227) + char(128) + char(128), " ")
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(137), " ")
-		_c_ = StzReplace(_c_, char(226) + char(128) + char(175), " ")
-		_c_ = StzReplace(_c_, char(13), " ")
-		_c_ = StzReplace(_c_, char(9), " ")
-		_c_ = StzReplace(_c_, char(11), " ")
-		_c_ = StzReplace(_c_, char(12), " ")
-		_c_ = StzReplace(_c_, char(10), " ; ")
-		if _c_ = "" and ("" + pcRaw) != ""
-			@cLastReason = "the reply is not valid UTF-8 text"
+		end
+		xC = StzLower(xC)
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(156), Char(34))
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(157), Char(34))
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(152), "'")
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(153), "'")
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(147), "-")
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(148), "-")
+		xC = StzReplace(xC, Char(226) + Char(136) + Char(146), "-")
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(144), "-")
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(145), "-")
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(166), "...")
+		xC = StzReplace(xC, Char(227) + Char(128) + Char(130), ".")
+		xC = StzReplace(xC, Char(194) + Char(160), " ")
+		xC = StzReplace(xC, Char(227) + Char(128) + Char(128), " ")
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(137), " ")
+		xC = StzReplace(xC, Char(226) + Char(128) + Char(175), " ")
+		xC = StzReplace(xC, Char(13), " ")
+		xC = StzReplace(xC, Char(9), " ")
+		xC = StzReplace(xC, Char(11), " ")
+		xC = StzReplace(xC, Char(12), " ")
+		xC = StzReplace(xC, Char(10), " ; ")
+		if xC = "" and (String(ptRaw)) != ""
+			@tLastReason = "the reply is not valid UTF-8 text"
 			return []
-		ok
+		end
 
-		_cLeft_ = "([{" + char(34) + "'`*"
-		_cRight_ = ".,;:!?)]}" + char(34) + "'`*-"
-		_aTok_ = []
-		_acPiece_ = StzSplit(_c_, " ")
-		_nPieces_ = len(_acPiece_)
-		for _i_ = 1 to _nPieces_
-			if _acPiece_[_i_] = ""
+		tLeft = "([{" + Char(34) + "'`*"
+		tRight = ".,;:!?)]}" + Char(34) + "'`*-"
+		vTok = []
+		vtPiece = StzSplit(xC, " ")
+		nPieces = Len(vtPiece)
+		for i = 1 to nPieces
+			if vtPiece[i] = ""
 				loop
-			ok
-			_acCp_ = StzChars(_acPiece_[_i_])
-			_nA_ = 1
-			_nZ_ = len(_acCp_)
-			while _nA_ <= _nZ_
-				if len(StzFind(_acCp_[_nA_], _cLeft_)) = 0
-					exit
-				ok
-				_nA_++
 			end
-			_cMarks_ = ""
-			while _nZ_ >= _nA_
-				if len(StzFind(_acCp_[_nZ_], _cRight_)) = 0
+			vtCp = StzChars(vtPiece[i])
+			nA = 1
+			nZ = Len(vtCp)
+			while nA <= nZ
+				if Len(StzFind(vtCp[nA], tLeft)) = 0
 					exit
-				ok
-				_cMarks_ = _acCp_[_nZ_] + _cMarks_
-				_nZ_--
+				end
+				nA++
 			end
-			if _nZ_ < _nA_
-				_nLast_ = len(_aTok_)
-				if _nLast_ > 0
-					_aTok_[_nLast_][3] = _aTok_[_nLast_][3] + _cMarks_
-				ok
+			tMarks = ""
+			while nZ >= nA
+				if Len(StzFind(vtCp[nZ], tRight)) = 0
+					exit
+				end
+				tMarks = vtCp[nZ] + tMarks
+				nZ--
+			end
+			if nZ < nA
+				nLast = Len(vTok)
+				if nLast > 0
+					vTok[nLast][3] = vTok[nLast][3] + tMarks
+				end
 				loop
-			ok
-			_cText_ = ""
-			for _k_ = _nA_ to _nZ_
-				_cText_ = _cText_ + _acCp_[_k_]
-			next
+			end
+			tText = ""
+			for k = nA to nZ
+				tText = tText + vtCp[k]
+			end
 
-			_aNum_ = This._ParseNumber(_cText_)
-			if _aNum_[1] = 1
-				_aTok_ + [ _cText_, "number", _cMarks_, _aNum_[2], "" ]
+			xNum = this._ParseNumber(tText)
+			if xNum[1] = 1
+				vTok + [ tText, "number", tMarks, xNum[2], "" ]
 			else
-				_cBare_ = StzReplace(_cText_, "'", "")
-				if _cBare_ != "" and StzIsAlpha(_cBare_) = 1
-					_aTok_ + [ _cText_, "word", _cMarks_, 0, "" ]
+				tBare = StzReplace(tText, "'", "")
+				if tBare != "" and StzIsTrue(StzIsAlpha(tBare))
+					vTok + [ tText, "word", tMarks, 0, "" ]
 				else
-					_aTok_ + [ _cText_, "other", _cMarks_, 0, _aNum_[3] ]
-				ok
-			ok
-		next
-		if len(_aTok_) = 0
-			@cLastReason = "the reply is empty"
-		ok
-		return _aTok_
-
+					vTok + [ tText, "other", tMarks, 0, xNum[3] ]
+				end
+			end
+		end
+		if Len(vTok) = 0
+			@tLastReason = "the reply is empty"
+		end
+		return vTok
+	end
 	# Reads a text as a number written with the digits 0 to 9, or says why it is not one.
 	#
 	# The grammar is a sign, whole digits, a point and digits, an exponent; whole digits may carry
@@ -1092,130 +1092,135 @@ class stzLLMFunction from stzObject
 	#   returns    [ 1, number, "" ] when it is a number, [ 0, 0, why ] when it is not; why is empty
 	#              for a text that is not even numeric-looking
 	#   see        _Tokenize
-	def _ParseNumber(pcText)
-		_c_ = pcText
-		_n_ = ring_len(_c_)
-		if _n_ = 0
+	def _ParseNumber(ptText)
+		xC = ptText
+		xN = ring_len(xC)
+		if xN = 0
 			return [ 0, 0, "" ]
-		ok
-		_i_ = 1
-		_cSign_ = ""
-		if _c_[1] = "+" or _c_[1] = "-"
-			if _c_[1] = "-"
-				_cSign_ = "-"
-			ok
-			_i_ = 2
-		ok
+		end
+		nI = 1
+		tSign = ""
+		if xC[1] = "+" or xC[1] = "-"
+			if xC[1] = "-"
+				tSign = "-"
+			end
+			nI = 2
+		end
 
 		# whole digits, with an optional comma between groups of three
-		_cInt_ = ""
-		_nGrp_ = 0
-		_bGroups_ = 0
-		while _i_ <= _n_
-			_ch_ = _c_[_i_]
-			if isdigit(_ch_)
-				_cInt_ = _cInt_ + _ch_
-				_nGrp_++
-				_i_++
-			but _ch_ = ","
-				if _bGroups_ = 0 and (_nGrp_ < 1 or _nGrp_ > 3)
-					return [ 0, 0, "the comma in " + StzLeft(_c_, 30) + " does not stand between digit groups of three, so it cannot be read as a thousands mark or as a decimal comma" ]
-				ok
-				if _bGroups_ = 1 and _nGrp_ != 3
-					return [ 0, 0, "the comma in " + StzLeft(_c_, 30) + " does not stand between digit groups of three, so it cannot be read as a thousands mark or as a decimal comma" ]
-				ok
-				_bGroups_ = 1
-				_nGrp_ = 0
-				_i_++
+		tInt = ""
+		nGrp = 0
+		bGroups = false
+		while nI <= xN
+			xCh = xC[nI]
+			if IsDigit(xCh)
+				tInt = tInt + xCh
+				nGrp++
+				nI++
+			elseif xCh = ","
+				if not StzIsTrue(bGroups) and (nGrp < 1 or nGrp > 3)
+					return [ 0, 0, "the comma in " + StzLeft(xC, 30) + " does not stand between digit groups of three, so it cannot be read as a thousands mark or as a decimal comma" ]
+				end
+				if StzIsTrue(bGroups) and nGrp != 3
+					return [ 0, 0, "the comma in " + StzLeft(xC, 30) + " does not stand between digit groups of three, so it cannot be read as a thousands mark or as a decimal comma" ]
+				end
+				bGroups = true
+				nGrp = 0
+				nI++
 			else
 				exit
-			ok
+			end
 		end
-		if _bGroups_ = 1 and _nGrp_ != 3
-			return [ 0, 0, "the comma in " + StzLeft(_c_, 30) + " does not stand between digit groups of three, so it cannot be read as a thousands mark or as a decimal comma" ]
-		ok
+		if StzIsTrue(bGroups) and nGrp != 3
+			return [ 0, 0, "the comma in " + StzLeft(xC, 30) + " does not stand between digit groups of three, so it cannot be read as a thousands mark or as a decimal comma" ]
+		end
 
-		_cFrac_ = ""
-		_bPoint_ = 0
-		if _i_ <= _n_ and _c_[_i_] = "."
-			_bPoint_ = 1
-			_i_++
-			while _i_ <= _n_
-				if isdigit(_c_[_i_])
-					_cFrac_ = _cFrac_ + _c_[_i_]
-					_i_++
+		tFrac = ""
+		bPoint = false
+		if nI <= xN and xC[nI] = "."
+			bPoint = true
+			nI++
+			while nI <= xN
+				if IsDigit(xC[nI])
+					tFrac = tFrac + xC[nI]
+					nI++
 				else
 					exit
-				ok
+				end
 			end
-			if _cFrac_ = ""
+			if tFrac = ""
 				return [ 0, 0, "" ]
-			ok
-		ok
-		if _cInt_ = "" and _bPoint_ = 0
+			end
+		end
+		if tInt = "" and bPoint = false
 			return [ 0, 0, "" ]
-		ok
+		end
 
-		_cExp_ = ""
-		if _i_ <= _n_ and _c_[_i_] = "e"
-			_i_++
-			_cEs_ = ""
-			if _i_ <= _n_ and (_c_[_i_] = "+" or _c_[_i_] = "-")
-				if _c_[_i_] = "-"
-					_cEs_ = "-"
-				ok
-				_i_++
-			ok
-			_cEd_ = ""
-			while _i_ <= _n_
-				if isdigit(_c_[_i_])
-					_cEd_ = _cEd_ + _c_[_i_]
-					_i_++
+		tExp = ""
+		if nI <= xN and xC[nI] = "e"
+			nI++
+			tEs = ""
+			if nI <= xN and (xC[nI] = "+" or xC[nI] = "-")
+				if xC[nI] = "-"
+					tEs = "-"
+				end
+				nI++
+			end
+			tEd = ""
+			while nI <= xN
+				if IsDigit(xC[nI])
+					tEd = tEd + xC[nI]
+					nI++
 				else
 					exit
-				ok
+				end
 			end
-			if _cEd_ = ""
+			if tEd = ""
 				return [ 0, 0, "" ]
-			ok
-			_cExp_ = "e" + _cEs_ + _cEd_
-		ok
-		if _i_ <= _n_
+			end
+			tExp = "e" + tEs + tEd
+		end
+		if nI <= xN
 			return [ 0, 0, "" ]
-		ok
+		end
 
 		# the integer part without its leading zeros says how many digits an integer carries
-		_cSig_ = _cInt_
-		while ring_len(_cSig_) > 0 and _cSig_[1] = "0"
-			_cSig_ = StzRight(_cSig_, ring_len(_cSig_) - 1)
+		tSig = tInt
+		while ring_len(tSig) > 0 and tSig[1] = "0"
+			tSig = StzRight(tSig, ring_len(tSig) - 1)
 		end
-		if _bPoint_ = 0 and _cExp_ = "" and ring_len(_cSig_) > 15
-			return [ 0, 0, "the integer " + StzLeft(_c_, 20) + " has more than 15 digits and cannot be held exactly" ]
-		ok
+		if not StzIsTrue(bPoint) and tExp = "" and ring_len(tSig) > 15
+			return [ 0, 0, "the integer " + StzLeft(xC, 20) + " has more than 15 digits and cannot be held exactly" ]
+		end
 
-		_cLit_ = _cInt_
-		if _cLit_ = ""
-			_cLit_ = "0"
-		ok
-		if _bPoint_ = 1
-			_cLit_ = _cLit_ + "." + _cFrac_
-		ok
-		_nV_ = ring_number(_cSign_ + _cLit_ + _cExp_)
-		if (_nV_ - _nV_) != 0
-			return [ 0, 0, "the number " + StzLeft(_c_, 20) + " is too large to be finite" ]
-		ok
-		if _nV_ = 0
-			_nV_ = 0
-			_bNz_ = 0
-			_cAll_ = _cInt_ + _cFrac_
-			_nAll_ = ring_len(_cAll_)
-			for _k_ = 1 to _nAll_
-				if _cAll_[_k_] != "0"
-					_bNz_ = 1
-				ok
-			next
-			if _bNz_ = 1
-				return [ 0, 0, "the number " + StzLeft(_c_, 20) + " is too small to be told from zero" ]
-			ok
-		ok
-		return [ 1, _nV_, "" ]
+		tLit = tInt
+		if tLit = ""
+			tLit = "0"
+		end
+		if bPoint = true
+			tLit = tLit + "." + tFrac
+		end
+		nV = ring_number(tSign + tLit + tExp)
+		# nV - nV is the zero of nV's own number type, or NaN when nV is not finite (NaN is not >= itself);
+		# a float takes no = or !=, so equality with zero is >= and <=
+		if not ((nV - nV) >= (nV - nV))
+			return [ 0, 0, "the number " + StzLeft(xC, 20) + " is too large to be finite" ]
+		end
+		xZero = nV - nV
+		if nV >= xZero and nV <= xZero
+			nV = xZero
+			bNz = false
+			tAll = tInt + tFrac
+			nAll = ring_len(tAll)
+			for k = 1 to nAll
+				if tAll[k] != "0"
+					bNz = true
+				end
+			end
+			if bNz = true
+				return [ 0, 0, "the number " + StzLeft(xC, 20) + " is too small to be told from zero" ]
+			end
+		end
+		return [ 1, nV, "" ]
+	end
+end

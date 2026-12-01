@@ -192,12 +192,12 @@ ok
     load "linguistic/stzCorpus.haro"
 
     # Modern / neural domain (base/neural/): stzNeural base -> engine + model
-    load "neural/stzNeural.ring"
-    load "neural/stzNeuralEngine.ring"
-    load "neural/stzNeuralModel.ring"
-    load "neural/stzSemanticIndex.ring"
-    load "neural/stzOutputSchema.ring"
-    load "neural/stzLLMFunction.ring"
+    load "neural/stzNeural.haro"
+    load "neural/stzNeuralEngine.haro"
+    load "neural/stzNeuralModel.haro"
+    load "neural/stzSemanticIndex.haro"
+    load "neural/stzOutputSchema.haro"
+    load "neural/stzLLMFunction.haro"
 
     # Model flow (base/faculty/): faculties with a deterministic floor and optional model implementations,
     # wired as a data flow whose stages pass immutable parcels (SOFTANZA_MODEL_FLOW.md)

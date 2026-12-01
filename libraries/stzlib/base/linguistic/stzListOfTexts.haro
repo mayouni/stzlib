@@ -59,7 +59,7 @@ class stzListOfTexts from stzStringList
 		nMsN = Len(@vtContent)
 		if nMsN = 0 return "" end
 		tMsBest = ""
-		nMsBest = -2
+		nMsBest = -2.0f
 		for iMs = 1 to nMsN
 			nMsSim = StzSemanticSimilarity(@vtContent[iMs], ptQuery)
 			if nMsSim > nMsBest

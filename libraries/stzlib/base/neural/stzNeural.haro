@@ -16,20 +16,20 @@
 #                                                              #
 #--------------------------------------------------------------#
 
-  /////////////////////
- ///   FUNCTIONS   ///
-/////////////////////
+  #///////////////////
+ #/   FUNCTIONS   ///
+#///////////////////
 
 # Data-returning shortcuts (no object needed).
-func StzGgmlVersion()
+func StzGgmlVersion
 	return StzEngineNeuralVersion()
-
-func StzGgmlReady()
+end
+func StzGgmlReady
 	return StzEngineNeuralSmoke() = 1
-
-  /////////////////
- ///   CLASS   ///
-/////////////////
+end
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
 # Is the common base of the neural classes, which carries what they share: access to the vendored ggml backend.
 #
@@ -49,13 +49,15 @@ class stzNeural from stzObject
 	#   returns    a text such as 0.0.0-stz
 	#   see        GgmlReady, stzNeuralEngine
 	#@ aka  The vendored ggml build version (common to the whole domain).
-	def GgmlVersion()
+	def GgmlVersion
 		return StzEngineNeuralVersion()
-
+	end
 	# TRUE if the ggml backend is compiled in and runs a small tensor computation end to end.
 	#
 	#   returns    1 or 0, numbers
 	#   see        GgmlVersion, stzNeuralEngine
 	#@ aka  TRUE if the ggml backend is compiled in and executes (context -> tensor -> compute round-trip). Every neural class depends on this being ready.
-	def GgmlReady()
+	def GgmlReady
 		return StzEngineNeuralSmoke() = 1
+	end
+end

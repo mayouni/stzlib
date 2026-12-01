@@ -43,18 +43,18 @@
 # class on purpose: in Ring a func written after a class in the same file
 # becomes a METHOD of that class -- this one was, and was reachable only
 # from inside the index (found by the GS4 guard, 2026-09-09).
-func StzNeuralEmbeddingOf(pcText)
+func StzNeuralEmbeddingOf(ptText)
 	StzNeuralVariantsSync()
 	_StzNeuralGate()
-	_nDim_ = StzEngineNeuralEmbed(pcText)
-	_StzNeuralDoor("embed", "" + _nDim_ + " numbers for " + len(pcText) + " bytes")
-	if _nDim_ = 0 return [] ok
-	_aVec_ = []
-	for _i_ = 0 to _nDim_ - 1
-		_aVec_ + StzEngineNeuralEmbedAt(_i_)
-	next
-	return _aVec_
-
+	nDim = StzEngineNeuralEmbed(ptText)
+	_StzNeuralDoor("embed", String(nDim) + " numbers for " + String(Len(ptText)) + " bytes")
+	if nDim = 0 return [] end
+	vVec = []
+	for i = 0 to nDim - 1
+		vVec + StzEngineNeuralEmbedAt(i)
+	end
+	return vVec
+end
 # Searches texts by meaning: each text is stored with an embedding and a query returns the closest ones by cosine score.
 #
 # Texts are embedded when they are added, with whatever sentence-embedding model the engine holds
@@ -74,10 +74,10 @@ func StzNeuralEmbeddingOf(pcText)
 #   see        stzNeuralModel, stzNeuralEngine, StzNeuralEmbeddingOf
 class stzSemanticIndex from stzObject
 
-	@acTexts = []
-	@aVecs = []
+	@vtTexts = []
+	@vVecs = []
 	@nDim = 0
-	@pDataset = ""
+	@xDataset = ""
 	# GS4 (SOFTANZA_GPU_PLAN.md): the GPU route. When the corpus earned it
 	# -- the shared "pairdist" calibration, shaped or flat, consulted BEFORE
 	# any device exists -- the vectors go resident on the device as f32 once,
@@ -88,7 +88,7 @@ class stzSemanticIndex from stzObject
 	@nGpuCorpus_ = 0
 	@nGpuQuery_ = 0
 	@nGpuDist_ = 0
-	@bGpuTried_ = 0
+	@bGpuTried_ = false
 
 	# Builds an index, embedding and adding each text of the list when one is given.
 	#
@@ -97,11 +97,11 @@ class stzSemanticIndex from stzObject
 	#   warning    a non-empty list needs a loaded embedding model, and raises AddText: no embedding
 	#              model is loaded without one
 	#   see        AddText, AddEmbedded
-	def init(paTexts)
-		if isList(paTexts) and len(paTexts) > 0
-			This.AddTexts(paTexts)
-		ok
-
+	def init(pxTexts)
+		if IsList(pxTexts) and Len(pxTexts) > 0
+			this.AddTexts(pxTexts)
+		end
+	end
 	  #-----------------------------------#
 	 #   FEEDING THE INDEX               #
 	#-----------------------------------#
@@ -114,28 +114,28 @@ class stzSemanticIndex from stzObject
 	#              embedding size changes
 	#   see        AddEmbedded, AddTexts, Search
 	#@ aka  Embeds at ADD time (the model must be loaded), so a bad text fails loudly here and not in the middle of a search.
-	def AddText(pcText)
-		if NOT isString(pcText) or pcText = ""
+	def AddText(ptText)
+		if not IsString(ptText) or ptText = ""
 			StzRaise("AddText: give me a non-empty string.")
-		ok
-		if NOT StzEngineNeuralModelLoaded()
+		end
+		if not StzEngineNeuralModelLoaded()
 			StzRaise("AddText: no embedding model is loaded. Load one first: " +
 			         "new stzNeuralModel(cPathToGgufFile).")
-		ok
-		_aVec_ = StzNeuralEmbeddingOf(pcText)
-		if len(_aVec_) = 0
+		end
+		xVec = StzNeuralEmbeddingOf(ptText)
+		if Len(xVec) = 0
 			StzRaise("AddText: the model returned no embedding for this text.")
-		ok
+		end
 		if @nDim = 0
-			@nDim = len(_aVec_)
-		but len(_aVec_) != @nDim
+			@nDim = Len(xVec)
+		elseif Len(xVec) != @nDim
 			StzRaise("AddText: embedding dim changed mid-index (model swapped?).")
-		ok
-		@acTexts + pcText
-		@aVecs + _aVec_
-		This._InvalidateDataset()
-		return This
-
+		end
+		@vtTexts + ptText
+		@vVecs + xVec
+		this._InvalidateDataset()
+		return this
+	end
 	# Stores a text with an embedding the caller already has, so no model is needed; the vector must have unit length.
 	#
 	#   pcText     the text to index
@@ -145,69 +145,69 @@ class stzSemanticIndex from stzObject
 	#   warning    raises for an empty text, an empty vector and a size different from the first one
 	#   see        AddText, SearchByVectorXT
 	#@ aka  Index a text with an embedding the CALLER already has -- another model, a cache, a wire -- so the index never insists on embedding it again. The vector must be L2-normalised (the score formula assumes it) and of the index's dimension.
-	def AddEmbedded(pcText, paVec)
-		if NOT isString(pcText) or pcText = ""
+	def AddEmbedded(ptText, pxVec)
+		if not IsString(ptText) or ptText = ""
 			StzRaise("AddEmbedded: give me a non-empty string.")
-		ok
-		if NOT isList(paVec) or len(paVec) = 0
+		end
+		if not IsList(pxVec) or Len(pxVec) = 0
 			StzRaise("AddEmbedded: give me the text's embedding as a list of numbers.")
-		ok
+		end
 		if @nDim = 0
-			@nDim = len(paVec)
-		but len(paVec) != @nDim
-			StzRaise("AddEmbedded: this embedding has " + len(paVec) +
-			         " dims, the index holds " + @nDim + ".")
-		ok
-		@acTexts + pcText
-		@aVecs + paVec
-		This._InvalidateDataset()
-		return This
-
+			@nDim = Len(pxVec)
+		elseif Len(pxVec) != @nDim
+			StzRaise("AddEmbedded: this embedding has " + String(Len(pxVec)) +
+			         " dims, the index holds " + String(@nDim) + ".")
+		end
+		@vtTexts + ptText
+		@vVecs + pxVec
+		this._InvalidateDataset()
+		return this
+	end
 	# Adds each text of a list with AddText.
 	#
 	#   paTexts    the list of texts
 	#   returns    the index itself, so calls chain
 	#   warning    raises for a non-list; each text needs the loaded model
 	#   see        AddText
-	def AddTexts(paTexts)
-		if NOT isList(paTexts)
+	def AddTexts(pxTexts)
+		if not IsList(pxTexts)
 			StzRaise("AddTexts: give me a list of strings.")
-		ok
-		_n_ = len(paTexts)
-		for _i_ = 1 to _n_
-			This.AddText(paTexts[_i_])
-		next
-		return This
-
+		end
+		nN = Len(pxTexts)
+		for i = 1 to nN
+			this.AddText(pxTexts[i])
+		end
+		return this
+	end
 	# Returns how many texts the index holds.
 	#
 	#   returns    a number
 	#   see        Texts
-	def Count()
-		return len(@acTexts)
-
+	def Count
+		return Len(@vtTexts)
+	end
 	# Returns the indexed texts in the order they were added.
 	#
 	#   returns    a list of text
 	#   see        Count, Vectors
-	def Texts()
-		return @acTexts
-
+	def Texts
+		return @vtTexts
+	end
 	# Returns the size of the embeddings, 0 while the index is empty.
 	#
 	#   returns    a number
 	#   see        Vectors, AddEmbedded
-	def EmbeddingDim()
+	def EmbeddingDim
 		return @nDim
-
+	end
 	# Returns the stored embeddings, one row per text, in the order added.
 	#
 	#   returns    a list of lists of numbers
 	#   see        Texts, EmbeddingDim
 	#@ aka  The stored embeddings, 1-based rows -- so a caller (or a guard) can recompute a cosine independently of the search path.
-	def Vectors()
-		return @aVecs
-
+	def Vectors
+		return @vVecs
+	end
 	# TRUE if the corpus is resident on the graphics card now; a small corpus never is.
 	#
 	#   returns    1 or 0, numbers
@@ -215,9 +215,9 @@ class stzSemanticIndex from stzObject
 	#              it stays 0 until a calibration finds a win
 	#   see        SearchByVectorXT
 	#@ aka  Is the corpus resident on the GPU right now? Silent seams still owe an honest answer to whoever asks.
-	def UsesGpu()
+	def UsesGpu
 		return (@nGpuCorpus_ > 0)
-
+	end
 	  #-----------------------------------#
 	 #   SEARCHING                       #
 	#-----------------------------------#
@@ -225,22 +225,22 @@ class stzSemanticIndex from stzObject
 	# Top-n semantically closest texts: [ [cText, nCosine, nPosition], ... ]
 	# best first. nCosine is in [-1, 1]; 1 means "the same meaning" and a
 	# query that IS one of the indexed texts scores ~1 against itself.
-	def SearchXT(pcQuery, n)
-		if NOT isString(pcQuery) or pcQuery = ""
+	def SearchXT(ptQuery, pxN)
+		if not IsString(ptQuery) or ptQuery = ""
 			StzRaise("Search: give me a non-empty query string.")
-		ok
-		if NOT (isNumber(n) and n >= 1)
+		end
+		if not (IsNumber(pxN) and pxN >= 1)
 			StzRaise("Search: n must be a positive number.")
-		ok
-		if This.Count() = 0
+		end
+		if this.Count() = 0
 			return []
-		ok
-		_aQ_ = StzNeuralEmbeddingOf(pcQuery)
-		if len(_aQ_) = 0
+		end
+		xQ = StzNeuralEmbeddingOf(ptQuery)
+		if Len(xQ) = 0
 			return []
-		ok
-		return This.SearchByVectorXT(_aQ_, n)
-
+		end
+		return this.SearchByVectorXT(xQ, pxN)
+	end
 	# Returns the n texts closest in meaning to a query embedding, best first, each with its cosine score and position.
 	#
 	#   paQ        the query embedding, of the index's size
@@ -250,42 +250,42 @@ class stzSemanticIndex from stzObject
 	#   warning    raises when the size of paQ differs from the index's or n is below 1
 	#   see        Search, AddEmbedded
 	#@ aka  The same search from a query embedding the caller already holds (the companion of AddEmbedded). ONE search path serves both doors: the route -- CPU resident dataset or GPU resident corpus -- is decided here and nowhere else.
-	def SearchByVectorXT(paQ, n)
-		if NOT isList(paQ) or len(paQ) != @nDim
-			StzRaise("SearchByVector: the query embedding must have " + @nDim + " dims.")
-		ok
-		if NOT (isNumber(n) and n >= 1)
+	def SearchByVectorXT(pxQ, pxN)
+		if not IsList(pxQ) or Len(pxQ) != @nDim
+			StzRaise("SearchByVector: the query embedding must have " + String(@nDim) + " dims.")
+		end
+		if not (IsNumber(pxN) and pxN >= 1)
 			StzRaise("SearchByVector: n must be a positive number.")
-		ok
-		if This.Count() = 0
+		end
+		if this.Count() = 0
 			return []
-		ok
-		_aQ_ = paQ
-		This._EnsureDataset()
-		if @pDataset = ""
+		end
+		xQ = pxQ
+		this._EnsureDataset()
+		if IsString(@xDataset)
 			return []
-		ok
+		end
 		# the GPU route, when the corpus is resident there; a refusal on
 		# the way ("" back) drops the device buffers and the CPU answers
 		if @nGpuCorpus_ > 0
-			_aG_ = This._QueryGpu(_aQ_, n)
-			if isList(_aG_)
-				return _aG_
-			ok
-		ok
+			xG = this._QueryGpu(xQ, pxN)
+			if IsList(xG)
+				return xG
+			end
+		end
 		# interleaved [idx, dist, idx, dist ...], idx 1-based, best first
-		_aRaw_ = StzEngineKnnTopKOn(@pDataset, _aQ_, n)
-		_aOut_ = []
-		_nPairs_ = len(_aRaw_) / 2
-		for _i_ = 1 to _nPairs_
-			_nIdx_ = _aRaw_[2 * _i_ - 1]
-			_nDist_ = _aRaw_[2 * _i_]
+		xRaw = StzEngineKnnTopKOn(@xDataset, xQ, pxN)
+		vOut = []
+		nPairs = Len(xRaw) / 2
+		for i = 1 to nPairs
+			nIdx = xRaw[2 * i - 1]
+			nDist = xRaw[2 * i]
 			# unit vectors: d^2 = 2 - 2 cos  ->  cos = 1 - d^2 / 2
-			_nScore_ = 1 - (_nDist_ * _nDist_) / 2
-			_aOut_ + [ @acTexts[_nIdx_], _nScore_, _nIdx_ ]
-		next
-		return _aOut_
-
+			nScore = 1.0f - (Float(nDist) * Float(nDist)) / 2.0f
+			vOut + [ @vtTexts[nIdx], nScore, nIdx ]
+		end
+		return vOut
+	end
 	# Returns the 5 best matches for a query text, or n with SearchXT; the query is embedded with the loaded model.
 	#
 	#   pcQuery    the query text, not empty
@@ -293,9 +293,9 @@ class stzSemanticIndex from stzObject
 	#   note       the score is 1 for the same meaning, near 0 for unrelated texts
 	#   warning    with no model loaded it answers [ ] without a message, where AddText raises
 	#   see        SearchByVectorXT, Closest
-	def Search(pcQuery)
-		return This.SearchXT(pcQuery, 5)
-
+	def Search(ptQuery)
+		return this.SearchXT(ptQuery, 5)
+	end
 	# Returns the single best matching text for a query, an empty text when there is no hit.
 	#
 	#   pcQuery    the query text, not empty
@@ -303,11 +303,11 @@ class stzSemanticIndex from stzObject
 	#   warning    with no model loaded it answers an empty text without a message
 	#   see        Search
 	#@ aka  The single best text (or "" on an empty index).
-	def Closest(pcQuery)
-		_aHits_ = This.SearchXT(pcQuery, 1)
-		if len(_aHits_) = 0 return "" ok
-		return _aHits_[1][1]
-
+	def Closest(ptQuery)
+		xHits = this.SearchXT(ptQuery, 1)
+		if Len(xHits) = 0 return "" end
+		return xHits[1][1]
+	end
 	  #-----------------------------------#
 	 #   LIFECYCLE                       #
 	#-----------------------------------#
@@ -319,36 +319,36 @@ class stzSemanticIndex from stzObject
 	#              about 0 dims
 	#   see        init
 	#@ aka  Ring has no destructors (the residency lesson): free the resident dataset explicitly when done with the index.
-	def Close()
-		This._InvalidateDataset()
-		@acTexts = []
-		@aVecs = []
+	def Close
+		this._InvalidateDataset()
+		@vtTexts = []
+		@vVecs = []
 		@nDim = 0
-
-	def _InvalidateDataset()
-		if @pDataset != ""
-			StzEngineClusterDataFree(@pDataset)
-			@pDataset = ""
-		ok
+	end
+	def _InvalidateDataset
+		if not IsString(@xDataset)
+			StzEngineClusterDataFree(@xDataset)
+			@xDataset = ""
+		end
 		# a new corpus re-opens the GPU question
-		This._DropGpu()
-		@bGpuTried_ = 0
-
+		this._DropGpu()
+		@bGpuTried_ = false
+	end
 	# Marshal the accumulated vectors into the resident dataset ONCE; every
 	# search after that crosses only the query vector.
-	def _EnsureDataset()
-		if @pDataset != ""
+	def _EnsureDataset
+		if not IsString(@xDataset)
 			return
-		ok
-		_nN_ = len(@aVecs)
-		if _nN_ = 0 or @nDim = 0
+		end
+		nN = Len(@vVecs)
+		if nN = 0 or @nDim = 0
 			return
-		ok
+		end
 		# THE FLATTENING TAX (2026-09-10): the vectors go to the resident dataset
 		# and to the device upload as rows; both doorways walk them
-		@pDataset = StzEngineClusterDataNew(@aVecs, _nN_, @nDim)
-		This._EnsureGpu(@aVecs, _nN_)
-
+		@xDataset = StzEngineClusterDataNew(@vVecs, nN, @nDim)
+		this._EnsureGpu(@vVecs, nN)
+	end
 	# ---- GS4: the GPU route -------------------------------------------------
 
 	# Build-time gate, the vector index seam's shape exactly: the threshold
@@ -366,78 +366,80 @@ class stzSemanticIndex from stzObject
 	# seed: an uncalibrated key routes CPU by the engine's own rule, and
 	# the seam stays dark until a calibration on some hardware finds a
 	# win. test/neural/gs4_knn_ladder_probe.ring is that measurement.
-	def _EnsureGpu(paFlat, nN)
+	def _EnsureGpu(pvFlat, pxN)
 		if @bGpuTried_
 			return
-		ok
-		@bGpuTried_ = 1
+		end
+		@bGpuTried_ = true
 		if StzEngineGpuCalibGet("knn_resident") = 0
 			StzGpuLoadCalibrationDefault()
-		ok
-		if StzEngineGpuCalibRouteShaped("knn_resident", nN, @nDim) = 0
+		end
+		if StzEngineGpuCalibRouteShaped("knn_resident", pxN, @nDim) = 0
 			return
-		ok
+		end
 		if StzEngineGpuIsAvailable() = 0
 			StzEngineGpuInit($tStzGpuRuntime)
-		ok
+		end
 		if StzEngineGpuIsAvailable() = 1
 			StzGpuLoadCalibrationForAdapter()
-		ok
-		if StzEngineGpuShouldDispatchShaped("knn_resident", nN, @nDim) = 0
+		end
+		if StzEngineGpuShouldDispatchShaped("knn_resident", pxN, @nDim) = 0
 			return
-		ok
-		@nGpuCorpus_ = StzEngineGpuBufferNew(nN * @nDim * 4)
+		end
+		@nGpuCorpus_ = StzEngineGpuBufferNew(pxN * @nDim * 4)
 		if @nGpuCorpus_ = 0
 			return
-		ok
-		if StzEngineGpuBufferUploadList(@nGpuCorpus_, paFlat) != 0
-			This._DropGpu()
+		end
+		if StzEngineGpuBufferUploadList(@nGpuCorpus_, pvFlat) != 0
+			this._DropGpu()
 			return
-		ok
+		end
 		@nGpuQuery_ = StzEngineGpuBufferNew(@nDim * 4)
-		@nGpuDist_ = StzEngineGpuBufferNew(nN * 4)
+		@nGpuDist_ = StzEngineGpuBufferNew(pxN * 4)
 		if @nGpuQuery_ = 0 or @nGpuDist_ = 0
-			This._DropGpu()
-		ok
-
+			this._DropGpu()
+		end
+	end
 	# One search on the resident corpus: query up (d floats), pairdist
 	# (1 x n), top-k selected ENGINE-side. The kernel ranks on SQUARED
 	# distance, so the cosine is 1 - d2/2 directly (the CPU path's KnnTopKOn
 	# returns the euclidean distance and squares it). "" on any refusal.
-	def _QueryGpu(paQ, nK)
-		if StzEngineGpuBufferUploadList(@nGpuQuery_, paQ) != 0
-			This._DropGpu()
+	def _QueryGpu(pvQ, pxK)
+		if StzEngineGpuBufferUploadList(@nGpuQuery_, pvQ) != 0
+			this._DropGpu()
 			return ""
-		ok
-		_nN_ = len(@aVecs)
-		if StzEngineGpuOpPairDist(@nGpuQuery_, @nGpuCorpus_, @nGpuDist_, 1, _nN_, @nDim) != 0
-			This._DropGpu()
+		end
+		nN = Len(@vVecs)
+		if StzEngineGpuOpPairDist(@nGpuQuery_, @nGpuCorpus_, @nGpuDist_, 1, nN, @nDim) != 0
+			this._DropGpu()
 			return ""
-		ok
-		_aFlat_ = StzEngineGpuOpTopK(@nGpuDist_, _nN_, nK)
-		if _aFlat_[1] != 0
-			This._DropGpu()
+		end
+		xFlat = StzEngineGpuOpTopK(@nGpuDist_, nN, pxK)
+		if xFlat[1] != 0
+			this._DropGpu()
 			return ""
-		ok
-		_aOut_ = []
-		_nP_ = (len(_aFlat_) - 1) / 2
-		for _i_ = 1 to _nP_
-			_nIdx_ = _aFlat_[(_i_ - 1) * 2 + 2] + 1     # engine 0-based
-			_nD2_ = _aFlat_[(_i_ - 1) * 2 + 3]
-			_aOut_ + [ @acTexts[_nIdx_], 1 - _nD2_ / 2, _nIdx_ ]
-		next
-		return _aOut_
-
-	def _DropGpu()
+		end
+		vOut = []
+		nP = (Len(xFlat) - 1) / 2
+		for i = 1 to nP
+			nIdx = xFlat[(i - 1) * 2 + 2] + 1     # engine 0-based
+			nD2 = xFlat[(i - 1) * 2 + 3]
+			vOut + [ @vtTexts[nIdx], 1.0f - Float(nD2) / 2.0f, nIdx ]
+		end
+		return vOut
+	end
+	def _DropGpu
 		if @nGpuCorpus_ > 0
 			StzEngineGpuBufferFree(@nGpuCorpus_)
 			@nGpuCorpus_ = 0
-		ok
+		end
 		if @nGpuQuery_ > 0
 			StzEngineGpuBufferFree(@nGpuQuery_)
 			@nGpuQuery_ = 0
-		ok
+		end
 		if @nGpuDist_ > 0
 			StzEngineGpuBufferFree(@nGpuDist_)
 			@nGpuDist_ = 0
-		ok
+		end
+	end
+end

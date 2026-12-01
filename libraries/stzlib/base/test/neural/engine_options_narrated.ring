@@ -1,7 +1,7 @@
 # Narrative
 # ---------
 # THE DECISION PRIMITIVE (engine/src/neural_gen.zig: neural_gen_prefill_logits / logit_at / logit_lse;
-# stzNeuralModel.ring: StzOptionProbabilities). A classifier does not need to GENERATE: after the prompt the model
+# stzNeuralModel.haro: StzOptionProbabilities). A classifier does not need to GENERATE: after the prompt the model
 # holds a distribution over its next token, and the FIRST tokens of the candidate answers are enough to tell them apart.
 # Reading that distribution once gives true probabilities (a softmax over the whole vocabulary) with no sampling,
 # no parsing and no grammar -- Choice and Noul in the Jev concordance's vocabulary, and the evidence a parcel carries.

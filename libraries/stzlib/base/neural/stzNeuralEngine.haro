@@ -11,9 +11,9 @@
 #                                                              #
 #--------------------------------------------------------------#
 
-func StzNeuralEngineQ()
+func StzNeuralEngineQ
 	return new stzNeuralEngine()
-
+end
 # Reports which inference backend is linked and whether it is ready, as a facade with no state.
 #
 # It is the first thing to ask before loading a model: IsReady (also IsAvailable) says whether the
@@ -32,41 +32,44 @@ class stzNeuralEngine from stzNeural
 	#
 	#   returns    nothing; the object is built
 	#   see        IsReady, Content
-	def init()
+	def init
+	end
 		# stateless facade over the ggml inference backend.
 
 	# TRUE if the ggml backend is compiled in and executes.
-	def IsReady()
-		return This.GgmlReady()
-
-		def IsAvailable()
-			return This.IsReady()
-
+	def IsReady
+		return this.GgmlReady()
+	end
+		def IsAvailable
+			return this.IsReady()
+		end
 	# Returns the name of the inference backend that runs the models.
 	#
 	#   returns    a text, ggml (CPU) today
 	#   see        IsReady, Content
-	def Backend()
+	def Backend
 		return "ggml (CPU)"
-
+	end
 	# Returns a snapshot of what the engine is: its backend, its ggml version and whether it is ready.
 	#
 	#   returns    a list of [ key, value ] pairs for backend, version and ready
 	#   see        Show, Backend
 	#@ aka  Content() = what the engine IS: its [key, value] snapshot (backend, version, readiness). Show() renders it (the Softanza Show = visualize Content rule).
-	def Content()
+	def Content
 		return [
-			[ "backend", This.Backend() ],
-			[ "version", This.GgmlVersion() ],
-			[ "ready", This.IsReady() ]
+			[ "backend", this.Backend() ],
+			[ "version", this.GgmlVersion() ],
+			[ "ready", this.IsReady() ]
 		]
-
+	end
 	# Prints one line that shows the engine's backend, version and readiness.
 	#
 	#   returns    the engine itself, so calls chain; it prints
 	#   see        Content
-	def Show()
-		_aC_ = This.Content()
-		? "stzNeuralEngine [ backend=" + _aC_[1][2] +
-		  ", version=" + _aC_[2][2] + ", ready=" + _aC_[3][2] + " ]"
-		return This
+	def Show
+		xC = this.Content()
+		? "stzNeuralEngine [ backend=" + String(xC[1][2]) +
+		  ", version=" + String(xC[2][2]) + ", ready=" + String(xC[3][2]) + " ]"
+		return this
+	end
+end

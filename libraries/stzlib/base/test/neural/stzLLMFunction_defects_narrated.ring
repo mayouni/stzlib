@@ -1,7 +1,7 @@
 load "../../stzBase.ring"
 load "../_narrated.ring"
 
-# stzLLMFunction (base/neural/stzLLMFunction.ring) -- the two register rows, ReturnsNumber and ReturnsBoolean, kept
+# stzLLMFunction (base/neural/stzLLMFunction.haro) -- the two register rows, ReturnsNumber and ReturnsBoolean, kept
 # as a guard now that the class reads a reply by rules. Run from inside this folder:
 #     rnxc stzLLMFunction_defects_narrated.ring
 # It needs no model, no network and no DLL beyond the engine: every reply comes from a fake responder
@@ -421,7 +421,7 @@ EndScenario()
 Scenario("13. the doc and the code say what the class does now")
 try
 	Given("the source of the class")
-	$cLfSrc = read("../../neural/stzLLMFunction.ring")
+	$cLfSrc = read("../../neural/stzLLMFunction.haro")
 	Then("the source was read", len($cLfSrc) > 1000, 1)
 	Then("no doc block says today", LfHas($cLfSrc, "today"), 0)
 	Then("no doc block cites the defect file", LfHas($cLfSrc, "w13 defect file"), 0)

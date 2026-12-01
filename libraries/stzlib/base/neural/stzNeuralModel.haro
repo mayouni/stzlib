@@ -18,52 +18,52 @@
 # on first write: Ring raises R24 on reading a global that was never
 # assigned, so a caller who asks StzLastGrammarRun() before any grammar
 # has been used deserves zeros rather than an error.
-$aStzLastGrammarRun = [ :judged = 0, :masked = 0, :steps = 0, :stalled = 0, :complete = 0 ]
+$vStzLastGrammarRun = [ [:judged, 0], [:masked, 0], [:steps, 0], [:stalled, 0], [:complete, 0] ]
 # GK2b: the matmul verdicts are pushed into the neural DLL once -- see StzNeuralVariantsSync()
-$bStzNeuralVariantsSynced_ = 0
+$bStzNeuralVariantsSynced_ = false
 # The file name (lowercase, no folder) of the model in the engine's slot, or "": the name an advisory on a model FILE
 # shuts (stzExposureResponder.Respond), where the architecture is the name a reach table shuts. Set by every load.
-$cStzNeuralModelFile = ""
+$tStzNeuralModelFile = ""
 
 # THE DOOR (COMPASS-KERN-05): every language-model call -- generate, chat, streaming, option
 # probabilities, embed, rerank -- writes a chained model.call record to the security ledger before
 # its answer returns. When no ledger is open the door OPENS the process ledger first, so no face
 # can switch the record off. The image plane's door (base/image/stzVision.ring) is the same rule.
-func _StzNeuralDoor(pcFaculty, pcWhat)
+func _StzNeuralDoor(ptFaculty, ptWhat)
 	# a shut door (stzExposureResponder, W6) withholds the answer here, and _StzNeuralGate refused the run before it
 	_StzNeuralGate()
-	if NOT StzSecurityLedgerIsOpen()
+	if not StzSecurityLedgerIsOpen()
 		StzOpenSecurityLedger(4096)
-	ok
-	StzNoteFact("model.call", "stzNeuralModel", "" + StzEngineNeuralModelArch(), pcFaculty + ": " + pcWhat)
-
+	end
+	StzNoteFact("model.call", "stzNeuralModel", String(StzEngineNeuralModelArch()), ptFaculty + ": " + ptWhat)
+end
 # THE GATE (SECURITY-MODELDOOR-01): every body that runs the model in the engine's slot calls this BEFORE the run, so
 # a shut door refuses the run itself -- a crafted model or a loader bug is reached by the run, and withholding only the
 # answer would leave it reached. It checks the door of the architecture and of the file; a load checks the file's
 # door before it reads a byte (stzNeuralModel.LoadFrom).
-func _StzNeuralGate()
-	StzDoorCheck("model", "" + StzEngineNeuralModelArch(), "stzNeuralModel", 0)
-	if $cStzNeuralModelFile != ""
-		StzDoorCheck("model", $cStzNeuralModelFile, "stzNeuralModel", 0)
-	ok
-
+func _StzNeuralGate
+	StzDoorCheck("model", String(StzEngineNeuralModelArch()), "stzNeuralModel", 0)
+	if $tStzNeuralModelFile != ""
+		StzDoorCheck("model", $tStzNeuralModelFile, "stzNeuralModel", 0)
+	end
+end
 # The file name of a model path, lowercase, without its folder: "D:/m/SmolLM2.gguf" -> "smollm2.gguf". The cut is at
 # the last / or \, an ASCII byte, so a byte slice keeps every UTF-8 character of the name whole.
-func StzModelFileName(pcPath)
-	_c_ = "" + pcPath
-	_n_ = len(_c_)
-	for _i_ = _n_ to 1 step -1
-		if _c_[_i_] = "/" or _c_[_i_] = char(92)
-			return StzLower(right(_c_, _n_ - _i_))
-		ok
-	next
-	return StzLower(_c_)
-
+func StzModelFileName(ptPath)
+	tC = String(ptPath)
+	nN = Len(tC)
+	for i = nN to 1 step -1
+		if tC[i] = "/" or tC[i] = Char(92)
+			return StzLower(Right(tC, nN - i))
+		end
+	end
+	return StzLower(tC)
+end
 # StzNeuralModelQ(cPath) -- construct a model object and load the GGUF at
 # cPath. ONE creation function, named for its class + Q (the house rule).
-func StzNeuralModelQ(pcPath)
-	return new stzNeuralModel(pcPath)
-
+func StzNeuralModelQ(pxPath)
+	return new stzNeuralModel(pxPath)
+end
 # NOTE: there is no StzNeuralModelQ() global. "Using" a model IS the object's
 # own act -- StzNeuralModelQ(cPath) constructs it and its LoadFrom() loads the
 # GGUF into the engine's single active slot, which is what makes the text-meaning
@@ -73,78 +73,78 @@ func StzNeuralModelQ(pcPath)
 # A global verb here would only obscure whose act it is.
 
 # TRUE if a runtime neural embedding model is currently loaded and ready.
-func StzHasNeuralModel()
+func StzHasNeuralModel
 	return StzEngineNeuralModelLoaded() = 1 and StzEngineNeuralModelNEmbd() > 0
-
+end
 # The Softanza models directory (sibling of engine/: libraries/stzlib/models).
 # STZ_MODELS_DIR names it outright, as stzExposure already reads it; then the library's own folder; then the engine's
 # sibling. Until 2026-11-11 only the last was asked, so with STZ_ENGINE_DIR naming a built engine OUTSIDE the tree (how
 # haro.exe loads the library) this answered "" and every model guard read a file that does not exist.
-func StzModelsDir()
-	_d_ = sysget("STZ_MODELS_DIR")
-	if isString(_d_) and _d_ != ""
-		return StzReplace(_d_, char(92), "/")
-	ok
-	if isglobal("$tStzLibDir") and isString($tStzLibDir) and $tStzLibDir != ""
+func StzModelsDir
+	xD = SysGet("STZ_MODELS_DIR")
+	if IsString(xD) and xD != ""
+		return StzReplace(xD, Char(92), "/")
+	end
+	if IsGlobal("$tStzLibDir") and IsString($tStzLibDir) and $tStzLibDir != ""
 		return $tStzLibDir + "/models"
-	ok
-	_e_ = $cEngineDir
-	if isString(_e_) and len(_e_) >= 7 and right(_e_, 7) = "/engine"
-		return left(_e_, len(_e_) - 7) + "/models"
-	ok
+	end
+	xE = $tEngineDir
+	if IsString(xE) and Len(xE) >= 7 and Right(xE, 7) = "/engine"
+		return Left(xE, Len(xE) - 7) + "/models"
+	end
 	return ""
-
+end
 # StzAutoLoadNeuralModel() -- zero-config enablement: if no model is loaded, load
 # the first *.gguf found in the models/ dir. Returns TRUE if a model is now ready.
 # A user just drops a GGUF into libraries/stzlib/models/ and semantic retrieval
 # turns on -- no path to hardcode.
-func StzAutoLoadNeuralModel()
-	if StzHasNeuralModel() return 1 ok
-	_d_ = StzModelsDir()
-	if _d_ = "" or NOT direxists(_d_) return 0 ok
-	_aE_ = dir(_d_)
-	_n_ = len(_aE_)
-	for _i_ = 1 to _n_
-		if _aE_[_i_][2] = 0 and len(_aE_[_i_][1]) >= 5 and right(lower(_aE_[_i_][1]), 5) = ".gguf"
-			StzNeuralModelQ(_d_ + "/" + _aE_[_i_][1])
+func StzAutoLoadNeuralModel
+	if StzHasNeuralModel() return 1 end
+	xD = StzModelsDir()
+	if xD = "" or not DirExists(xD) return 0 end
+	xE = Dir(xD)
+	nN = Len(xE)
+	for i = 1 to nN
+		if xE[i][2] = 0 and Len(xE[i][1]) >= 5 and Right(Lower(xE[i][1]), 5) = ".gguf"
+			StzNeuralModelQ(xD + "/" + xE[i][1])
 			return StzHasNeuralModel()
-		ok
-	next
+		end
+	end
 	return 0
-
+end
 # TRUE if the loaded model carries a token-classification NER head (e.g. a
 # bert-base-NER GGUF) -- then stzText.NamedEntities() upgrades to transformer NER.
-func StzHasNeuralNerModel()
+func StzHasNeuralNerModel
 	return StzEngineNeuralModelLoaded() = 1 and StzEngineNeuralModelHasNer() = 1
-
+end
 # TRUE if the loaded model is a cross-encoder reranker (e.g. jina-reranker GGUF).
 # --- GENERATIVE model (llama-family decoder GGUF) --------------------------
 # TRUE when the loaded model can GENERATE text (a causal decoder: SmolLM2,
 # Qwen2.5, TinyLlama...). The same single engine slot as embeddings/NER.
-func StzHasGenerativeModel()
+func StzHasGenerativeModel
 	if StzEngineNeuralModelLoaded() = 0
 		return 0
-	ok
+	end
 	return StzEngineNeuralHasGenerator()
-
-	func @StzHasGenerativeModel()
+end
+	func @StzHasGenerativeModel
 		return StzHasGenerativeModel()
-
+	end
 # Greedy (deterministic) generation from a RAW prompt. "" when no
 # generative model is loaded.
-func StzGenerate(pcPrompt, pnMaxNewTokens)
-	if StzHasGenerativeModel() = 0
+func StzGenerate(ptPrompt, pnMaxNewTokens)
+	if not StzIsTrue(StzHasGenerativeModel())
 		return ""
-	ok
-	if NOT isNumber(pnMaxNewTokens) or pnMaxNewTokens < 1
+	end
+	if not IsNumber(pnMaxNewTokens) or pnMaxNewTokens < 1
 		pnMaxNewTokens = 64
-	ok
+	end
 	_StzNeuralGate()
-	_cOut_ = StzEngineNeuralGenerate(pcPrompt, pnMaxNewTokens)
-	_StzNeuralDoor("generate", "" + len(_cOut_) + " bytes for a prompt of " + len(pcPrompt))
-	_StzRefuseOverlongPrompt("StzGenerate", _cOut_)
-	return _cOut_
-
+	tOut = StzEngineNeuralGenerate(ptPrompt, pnMaxNewTokens)
+	_StzNeuralDoor("generate", String(Len(tOut)) + " bytes for a prompt of " + String(Len(ptPrompt)))
+	_StzRefuseOverlongPrompt("StzGenerate", tOut)
+	return tOut
+end
 # --- THE PROMPT WINDOW -----------------------------------------------------
 # A prompt is never trimmed. It is prefilled whole (in chunks of at most 256
 # tokens) and bounded by the model's trained context; one that does not fit is
@@ -153,43 +153,43 @@ func StzGenerate(pcPrompt, pnMaxNewTokens)
 # the only symptom was a wrong answer.)
 
 # Tokens the loaded generator can hold at once; 0 when none is loaded.
-func StzModelContextWindow()
+func StzModelContextWindow
 	return StzEngineNeuralGenContextWindow()
-
+end
 # Lower the window below the model's trained context (to bound memory), or 0
 # to restore it. Returns the window now in force.
 func StzSetContextLimit(pnTokens)
 	return StzEngineNeuralGenSetContextLimit(pnTokens)
-
+end
 # How many tokens cText is, by the generator's own tokenizer (0 with none loaded).
-func StzTokenCount(pcText)
-	if StzHasGenerativeModel() = 0
+func StzTokenCount(ptText)
+	if not StzIsTrue(StzHasGenerativeModel())
 		return 0
-	ok
-	return StzEngineNeuralGenTokenize(pcText)
-
+	end
+	return StzEngineNeuralGenTokenize(ptText)
+end
 # 1 when the LAST generation stopped because the context window filled -- not
 # because the model finished and not because the token budget ran out.
-func StzLastGenerationTruncated()
+func StzLastGenerationTruncated
 	return StzEngineNeuralGenTruncated()
-
+end
 # 0 none; 1 no generator loaded; 2 the prompt does not fit the window; 3 a
 # forward pass failed (out of memory).
-func StzLastGenerationError()
+func StzLastGenerationError
 	return StzEngineNeuralGenLastError()
-
+end
 # Tokens in the last prompt handed to a generation.
-func StzLastPromptTokens()
+func StzLastPromptTokens
 	return StzEngineNeuralGenPromptTokens()
-
+end
 # Bytes of graph pool the last forward pass needed (measured, not estimated).
-func StzLastGenerationPoolBytes()
+func StzLastGenerationPoolBytes
 	return StzEngineNeuralGenLastPool()
-
+end
 # 1 when the last generation was ended by :StopOnRepeat.
-func StzLastGenerationStoppedOnRepeat()
+func StzLastGenerationStoppedOnRepeat
 	return StzEngineNeuralStoppedOnRepeat()
-
+end
 # --- THE DECISION PRIMITIVE: probabilities for chosen answers, read -- not generated -------------------------
 # StzOptionProbabilities(pcPrompt, pacOptions) reads the loaded model's next-token distribution once, after the
 # prompt, and returns the probability of each candidate answer: no sampling, no parsing, no grammar.
@@ -200,68 +200,68 @@ func StzLastGenerationStoppedOnRepeat()
 # Candidates are told apart by their FIRST token, so two options that begin with the same token are REFUSED
 # (rather than silently merged). [] when no generator is loaded. An answer with low :mass is the model saying
 # "none of these" -- read it as evidence, not as a choice.
-func StzOptionProbabilities(pcPrompt, pacOptions)
-	if StzHasGenerativeModel() = 0
+func StzOptionProbabilities(ptPrompt, pvtOptions)
+	if not StzIsTrue(StzHasGenerativeModel())
 		return []
-	ok
+	end
 	# an encoder may prepend a BOS to every text: detect it (the first token of two different texts is then the same)
 	StzEngineNeuralGenTokenize("a")
-	_nA_ = StzEngineNeuralGenTokenAt(0)
+	nA = StzEngineNeuralGenTokenAt(0)
 	StzEngineNeuralGenTokenize("b")
-	_nB_ = StzEngineNeuralGenTokenAt(0)
-	_nSkip_ = 0
-	if _nA_ = _nB_ _nSkip_ = 1 ok
-	_aIds_ = []
-	_nOpts_ = len(pacOptions)
-	for _i_ = 1 to _nOpts_
-		_nN_ = StzEngineNeuralGenTokenize(pacOptions[_i_])
-		if _nN_ <= _nSkip_
-			stzraise("StzOptionProbabilities: the option '" + pacOptions[_i_] + "' has no token of its own.")
-		ok
-		_nId_ = StzEngineNeuralGenTokenAt(_nSkip_)
-		if len(StzFind(_nId_, _aIds_)) > 0
-			stzraise("StzOptionProbabilities: two options begin with the same token (" + pacOptions[_i_] + "); they cannot be told apart by one read.")
-		ok
-		add(_aIds_, _nId_)
-	next
-	_StzNeuralDoor("options", "" + len(pacOptions) + " option(s) over a prompt of " + len(pcPrompt) + " bytes")
-	if StzEngineNeuralPrefillLogits(pcPrompt) = 0
+	nB = StzEngineNeuralGenTokenAt(0)
+	nSkip = 0
+	if nA = nB nSkip = 1 end
+	vIds = []
+	nOpts = Len(pvtOptions)
+	for i = 1 to nOpts
+		nN = StzEngineNeuralGenTokenize(pvtOptions[i])
+		if nN <= nSkip
+			StzRaise("StzOptionProbabilities: the option '" + pvtOptions[i] + "' has no token of its own.")
+		end
+		nId = StzEngineNeuralGenTokenAt(nSkip)
+		if Len(StzFind(nId, vIds)) > 0
+			StzRaise("StzOptionProbabilities: two options begin with the same token (" + pvtOptions[i] + "); they cannot be told apart by one read.")
+		end
+		Add(vIds, nId)
+	end
+	_StzNeuralDoor("options", String(Len(pvtOptions)) + " option(s) over a prompt of " + String(Len(ptPrompt)) + " bytes")
+	if StzEngineNeuralPrefillLogits(ptPrompt) = 0
 		return []
-	ok
-	_nLse_ = StzEngineNeuralLogitLse()
-	_aProb_ = []
-	_nMass_ = 0
-	_cBest_ = ""
-	_nBest_ = -1
-	for _i_ = 1 to _nOpts_
-		_nP_ = exp(StzEngineNeuralLogitAt(_aIds_[_i_]) - _nLse_)
-		add(_aProb_, [ pacOptions[_i_], _nP_ ])
-		_nMass_ += _nP_
-		if _nP_ > _nBest_
-			_nBest_ = _nP_
-			_cBest_ = pacOptions[_i_]
-		ok
-	next
-	_aNorm_ = []
-	for _i_ = 1 to _nOpts_
-		if _nMass_ > 0
-			add(_aNorm_, [ pacOptions[_i_], _aProb_[_i_][2] / _nMass_ ])
+	end
+	nLse = StzEngineNeuralLogitLse()
+	vProb = []
+	nMass = 0
+	tBest = ""
+	nBest = -1
+	for i = 1 to nOpts
+		nP = Exp(StzEngineNeuralLogitAt(vIds[i]) - nLse)
+		Add(vProb, [ pvtOptions[i], nP ])
+		nMass += nP
+		if nP > nBest
+			nBest = nP
+			tBest = pvtOptions[i]
+		end
+	end
+	vNorm = []
+	for i = 1 to nOpts
+		if nMass > 0
+			Add(vNorm, [ pvtOptions[i], vProb[i][2] / nMass ])
 		else
-			add(_aNorm_, [ pacOptions[_i_], 0 ])
-		ok
-	next
-	return [ :probabilities = _aProb_, :mass = _nMass_, :best = _cBest_, :normalised = _aNorm_ ]
-
-func _StzRefuseOverlongPrompt(pcWho, pcOut)
-	if pcOut != ""
+			Add(vNorm, [ pvtOptions[i], 0 ])
+		end
+	end
+	return [ [:probabilities, vProb], [:mass, nMass], [:best, tBest], [:normalised, vNorm] ]
+end
+func _StzRefuseOverlongPrompt(ptWho, ptOut)
+	if ptOut != ""
 		return
-	ok
+	end
 	if StzEngineNeuralGenLastError() = 2
-		stzraise(pcWho + ": the prompt (" + StzEngineNeuralGenPromptTokens() +
+		StzRaise(ptWho + ": the prompt (" + StzEngineNeuralGenPromptTokens() +
 			" tokens) does not fit the model's context window (" +
-			StzEngineNeuralGenContextWindow() + " tokens). It is refused, not trimmed.")
-	ok
-
+			String(StzEngineNeuralGenContextWindow()) + " tokens). It is refused, not trimmed.")
+	end
+end
 # Generation with SAMPLING knobs, as a named-options list:
 #   [ :MaxTokens = 64, :Temperature = 0, :TopP = 0.95, :TopK = 40, :Seed = 42 ]
 # Temperature 0 = greedy (deterministic); a temperature with a SEED is
@@ -273,49 +273,49 @@ func _StzRefuseOverlongPrompt(pcWho, pcOut)
 # continue it is never drawn. Read StzLastGrammarRun() afterwards for
 # what masking did, and StzConstrainedDecodingStatus() for what it does
 # NOT cover -- shape, never value, never truth.
-func StzGenerateXT(pcPrompt, paOptions)
-	if StzHasGenerativeModel() = 0
+func StzGenerateXT(ptPrompt, pxOptions)
+	if not StzIsTrue(StzHasGenerativeModel())
 		return ""
-	ok
-	_nMax_ = 64
-	_nTemp_ = 0
-	_nTopP_ = 0.95
-	_nTopK_ = 40
-	_nSeed_ = 42
-	_cGrammar_ = ""
-	_nRepeatPenalty_ = 1
-	_nRepeatLastN_ = 64
-	_nStopOnRepeat_ = 0
-	_nEndBias_ = 0
-	if isList(paOptions)
-		_n_ = len(paOptions)
-		for _i_ = 1 to _n_
-			if isList(paOptions[_i_]) and len(paOptions[_i_]) = 2 and isString(paOptions[_i_][1])
-				_cK_ = lower(paOptions[_i_][1])
-				if _cK_ = "repeatpenalty"
-					_nRepeatPenalty_ = paOptions[_i_][2]
-				but _cK_ = "repeatlastn"
-					_nRepeatLastN_ = paOptions[_i_][2]
-				but _cK_ = "stoponrepeat"
-					_nStopOnRepeat_ = paOptions[_i_][2]
-				but _cK_ = "endbias"
-					_nEndBias_ = paOptions[_i_][2]
-				but _cK_ = "maxtokens"
-					_nMax_ = paOptions[_i_][2]
-				but _cK_ = "temperature"
-					_nTemp_ = paOptions[_i_][2]
-				but _cK_ = "topp"
-					_nTopP_ = paOptions[_i_][2]
-				but _cK_ = "topk"
-					_nTopK_ = paOptions[_i_][2]
-				but _cK_ = "seed"
-					_nSeed_ = paOptions[_i_][2]
-				but _cK_ = "grammar"
-					_cGrammar_ = "" + paOptions[_i_][2]
-				ok
-			ok
-		next
-	ok
+	end
+	nMax = 64
+	nTemp = 0
+	nTopP = 0.95
+	nTopK = 40
+	nSeed = 42
+	tGrammar = ""
+	nRepeatPenalty = 1
+	nRepeatLastN = 64
+	nStopOnRepeat = 0
+	nEndBias = 0
+	if IsList(pxOptions)
+		nN = Len(pxOptions)
+		for i = 1 to nN
+			if IsList(pxOptions[i]) and Len(pxOptions[i]) = 2 and IsString(pxOptions[i][1])
+				tK = Lower(pxOptions[i][1])
+				if tK = "repeatpenalty"
+					nRepeatPenalty = pxOptions[i][2]
+				elseif tK = "repeatlastn"
+					nRepeatLastN = pxOptions[i][2]
+				elseif tK = "stoponrepeat"
+					nStopOnRepeat = pxOptions[i][2]
+				elseif tK = "endbias"
+					nEndBias = pxOptions[i][2]
+				elseif tK = "maxtokens"
+					nMax = pxOptions[i][2]
+				elseif tK = "temperature"
+					nTemp = pxOptions[i][2]
+				elseif tK = "topp"
+					nTopP = pxOptions[i][2]
+				elseif tK = "topk"
+					nTopK = pxOptions[i][2]
+				elseif tK = "seed"
+					nSeed = pxOptions[i][2]
+				elseif tK = "grammar"
+					tGrammar = String(pxOptions[i][2])
+				end
+			end
+		end
+	end
 	# --- GRAMMAR-CONSTRAINED DECODING -------------------------------
 	# With :Grammar = <GBNF text>, a token whose bytes cannot continue
 	# the grammar is never drawn -- the violation is UNEMITTABLE rather
@@ -323,13 +323,13 @@ func StzGenerateXT(pcPrompt, paOptions)
 	# it cannot say "this number is between 0 and 130", and it cannot
 	# make a wrong answer right. StzOutputSchemaQ(...).ToGBNF() writes
 	# the text; UnenforcedByGrammar() lists what it does not carry.
-	if _cGrammar_ != ""
-		_rcG_ = StzEngineNeuralSetGrammar(_cGrammar_)
-		if _rcG_ != 0
-			stzraise("StzGenerateXT: the grammar was refused (code " +
-				_rcG_ + ") -- " + StzEngineNeuralGrammarRefusal())
-		ok
-	ok
+	if tGrammar != ""
+		xRcG = StzEngineNeuralSetGrammar(tGrammar)
+		if xRcG != 0
+			StzRaise("StzGenerateXT: the grammar was refused (code " +
+				String(xRcG) + ") -- " + StzEngineNeuralGrammarRefusal())
+		end
+	end
 
 	# --- TERMINATION AIDS (all OFF unless asked; deterministic under a seed) ---
 	#   :RepeatPenalty n   > 1 divides the logit of a token this answer already
@@ -340,49 +340,49 @@ func StzGenerateXT(pcPrompt, paOptions)
 	#   :EndBias x         while a grammar is satisfied, raises the end-of-text
 	#                      logits by x. HURTS: can end at the first satisfied point.
 	# StzLastGenerationStoppedOnRepeat() says whether StopOnRepeat fired.
-	_bTerm_ = (_nRepeatPenalty_ > 1 or _nStopOnRepeat_ > 0 or _nEndBias_ != 0)
-	if _bTerm_
-		StzEngineNeuralSetTermination(_nRepeatPenalty_, _nRepeatLastN_, _nStopOnRepeat_, _nEndBias_)
-	ok
+	bTerm = (nRepeatPenalty > 1 or nStopOnRepeat > 0 or nEndBias != 0)
+	if bTerm
+		StzEngineNeuralSetTermination(nRepeatPenalty, nRepeatLastN, nStopOnRepeat, nEndBias)
+	end
 
 	_StzNeuralGate()
-	_cOut_ = StzEngineNeuralGenerateXT(pcPrompt, _nMax_, _nTemp_, _nTopP_, _nTopK_, _nSeed_)
-	_StzNeuralDoor("generate", "" + len(_cOut_) + " bytes for a prompt of " + len(pcPrompt))
+	tOut = StzEngineNeuralGenerateXT(ptPrompt, nMax, nTemp, nTopP, nTopK, nSeed)
+	_StzNeuralDoor("generate", String(Len(tOut)) + " bytes for a prompt of " + String(Len(ptPrompt)))
 
-	if _bTerm_
+	if bTerm
 		StzEngineNeuralClearTermination()
-	ok
+	end
 
 	# What masking actually did, read BEFORE the grammar is uninstalled --
 	# a caller who cannot see the numbers cannot tell a constrained run
 	# from an unconstrained one, and that is the claim this rung exists
 	# to make checkable.
-	if _cGrammar_ != ""
-		$aStzLastGrammarRun = [
-			:masked   = StzEngineNeuralGrammarMasked(),
-			:judged   = StzEngineNeuralGrammarJudged(),
-			:steps    = StzEngineNeuralGrammarSteps(),
-			:stalled  = StzEngineNeuralGrammarStalled(),
-			:complete = StzEngineNeuralGrammarComplete()
+	if tGrammar != ""
+		$vStzLastGrammarRun = [
+			[:masked, StzEngineNeuralGrammarMasked()],
+			[:judged, StzEngineNeuralGrammarJudged()],
+			[:steps, StzEngineNeuralGrammarSteps()],
+			[:stalled, StzEngineNeuralGrammarStalled()],
+			[:complete, StzEngineNeuralGrammarComplete()]
 		]
 		StzEngineNeuralClearGrammar()
-	ok
-	_StzRefuseOverlongPrompt("StzGenerateXT", _cOut_)
-	return _cOut_
-
-	func @StzGenerateXT(pcPrompt, paOptions)
-		return StzGenerateXT(pcPrompt, paOptions)
-
+	end
+	_StzRefuseOverlongPrompt("StzGenerateXT", tOut)
+	return tOut
+end
+	func @StzGenerateXT(ptPrompt, pvOptions)
+		return StzGenerateXT(ptPrompt, pvOptions)
+	end
 # TRUE when this build enforces a grammar AT THE SAMPLER. Ask before
 # reporting an answer as grammar-constrained: a compiled grammar and a
 # constrained sampler are two different things.
-func StzConstrainedDecodingSupported()
+func StzConstrainedDecodingSupported
 	return StzEngineGbnfDecodingSupported()
-
+end
 # What constrained decoding does, and what it does NOT do. Read it once.
-func StzConstrainedDecodingStatus()
+func StzConstrainedDecodingStatus
 	return StzEngineGbnfDecodingStatus()
-
+end
 #--- the grammar on its own, with no model in the way ------------------
 # Checking a grammar, and asking whether a piece of text satisfies it,
 # needs no vocabulary and no GGUF. So these three answer without one --
@@ -395,33 +395,33 @@ func StzConstrainedDecodingStatus()
 
 # "" when this build can enforce the grammar; otherwise the refusal,
 # naming the construct it could not take.
-func StzGrammarRefusal(pcGBNF)
-	if StzEngineGrammarSet("" + pcGBNF) = 0
+func StzGrammarRefusal(ptGBNF)
+	if StzEngineGrammarSet(String(ptGBNF)) = 0
 		return ""
-	ok
+	end
 	return StzEngineGrammarRefusal()
-
+end
 # Does cText satisfy the grammar WHOLE -- a complete sentence of it?
 # A legal PREFIX is not enough: "city: Paris" alone answers 0 when the
 # grammar also demands a country line.
-func StzGrammarAccepts(pcGBNF, pcText)
-	if StzEngineGrammarSet("" + pcGBNF) != 0
-		stzraise("StzGrammarAccepts: " + StzEngineGrammarRefusal())
-	ok
-	if StzEngineGrammarAccept("" + pcText) = 0
+func StzGrammarAccepts(ptGBNF, ptText)
+	if StzEngineGrammarSet(String(ptGBNF)) != 0
+		StzRaise("StzGrammarAccepts: " + StzEngineGrammarRefusal())
+	end
+	if StzEngineGrammarAccept(String(ptText)) = 0
 		return 0
-	ok
+	end
 	return StzEngineGrammarCanEnd()
-
+end
 # Could cText still GROW into a sentence of the grammar? This is the
 # question the sampler asks of every candidate token, and the answer that
 # separates a legal prefix from a dead end.
-func StzGrammarCouldContinue(pcGBNF, pcText)
-	if StzEngineGrammarSet("" + pcGBNF) != 0
-		stzraise("StzGrammarCouldContinue: " + StzEngineGrammarRefusal())
-	ok
-	return StzEngineGrammarCanAccept("" + pcText)
-
+func StzGrammarCouldContinue(ptGBNF, ptText)
+	if StzEngineGrammarSet(String(ptGBNF)) != 0
+		StzRaise("StzGrammarCouldContinue: " + StzEngineGrammarRefusal())
+	end
+	return StzEngineGrammarCanAccept(String(ptText))
+end
 # The last constrained run, as numbers:
 #   :judged   -- candidate tokens the grammar looked at
 #   :masked   -- how many of them it refused
@@ -430,16 +430,16 @@ func StzGrammarCouldContinue(pcGBNF, pcText)
 #                there; it did not quietly emit something else)
 #   :complete -- 1 when the grammar was SATISFIED where generation ended,
 #                0 when the token budget cut it off mid-structure
-func StzLastGrammarRun()
-	if NOT isList($aStzLastGrammarRun)
-		return [ :judged = 0, :masked = 0, :steps = 0, :stalled = 0, :complete = 0 ]
-	ok
-	return $aStzLastGrammarRun
-
+func StzLastGrammarRun
+	if not IsList($vStzLastGrammarRun)
+		return [ [:judged, 0], [:masked, 0], [:steps, 0], [:stalled, 0], [:complete, 0] ]
+	end
+	return $vStzLastGrammarRun
+end
 # Ask with sampling options (ChatML-wrapped).
-func StzAskModelXT(pcQuestion, paOptions)
-	return StzGenerateXT(StzChatPrompt("", pcQuestion), paOptions)
-
+func StzAskModelXT(ptQuestion, pxOptions)
+	return StzGenerateXT(StzChatPrompt("", ptQuestion), pxOptions)
+end
 # --- STREAMING: token-by-token generation ------------------------------
 # StzStartGeneration(prompt, options) opens a session; each StzNextToken()
 # returns the next decoded chunk ("" when finished) -- show progress,
@@ -449,121 +449,121 @@ func StzAskModelXT(pcQuestion, paOptions)
 # streaming session has no end hook, so nothing would uninstall the
 # grammar afterwards and the next unrelated generation would inherit it.
 # Constrain a blocking call (StzGenerateXT) instead.
-func StzStartGeneration(pcPrompt, paOptions)
-	if isList(paOptions)
-		_nG_ = len(paOptions)
-		for _iG_ = 1 to _nG_
-			if isList(paOptions[_iG_]) and len(paOptions[_iG_]) = 2 and
-			   isString(paOptions[_iG_][1]) and lower(paOptions[_iG_][1]) = "grammar"
-				stzraise("StzStartGeneration: :Grammar is not supported for a " +
+func StzStartGeneration(ptPrompt, pxOptions)
+	if IsList(pxOptions)
+		nG = Len(pxOptions)
+		for iG = 1 to nG
+			if IsList(pxOptions[iG]) and Len(pxOptions[iG]) = 2 and
+			   IsString(pxOptions[iG][1]) and Lower(pxOptions[iG][1]) = "grammar"
+				StzRaise("StzStartGeneration: :Grammar is not supported for a " +
 					"STREAMING session -- there is no end hook to uninstall it, and " +
 					"a grammar left installed would silently constrain the next " +
 					"generation. Use StzGenerateXT([:Grammar = ...]) instead.")
-			ok
-		next
-	ok
-	if StzHasGenerativeModel() = 0
+			end
+		end
+	end
+	if not StzIsTrue(StzHasGenerativeModel())
 		return 0
-	ok
-	_nMax_ = 64
-	_nTemp_ = 0
-	_nTopP_ = 0.95
-	_nTopK_ = 40
-	_nSeed_ = 42
-	if isList(paOptions)
-		_n_ = len(paOptions)
-		for _i_ = 1 to _n_
-			if isList(paOptions[_i_]) and len(paOptions[_i_]) = 2 and isString(paOptions[_i_][1])
-				_cK_ = lower(paOptions[_i_][1])
-				if _cK_ = "maxtokens"
-					_nMax_ = paOptions[_i_][2]
-				but _cK_ = "temperature"
-					_nTemp_ = paOptions[_i_][2]
-				but _cK_ = "topp"
-					_nTopP_ = paOptions[_i_][2]
-				but _cK_ = "topk"
-					_nTopK_ = paOptions[_i_][2]
-				but _cK_ = "seed"
-					_nSeed_ = paOptions[_i_][2]
-				ok
-			ok
-		next
-	ok
-	_StzNeuralDoor("generate-stream", "started on a prompt of " + len(pcPrompt) + " bytes")
+	end
+	nMax = 64
+	nTemp = 0
+	nTopP = 0.95
+	nTopK = 40
+	nSeed = 42
+	if IsList(pxOptions)
+		nN = Len(pxOptions)
+		for i = 1 to nN
+			if IsList(pxOptions[i]) and Len(pxOptions[i]) = 2 and IsString(pxOptions[i][1])
+				tK = Lower(pxOptions[i][1])
+				if tK = "maxtokens"
+					nMax = pxOptions[i][2]
+				elseif tK = "temperature"
+					nTemp = pxOptions[i][2]
+				elseif tK = "topp"
+					nTopP = pxOptions[i][2]
+				elseif tK = "topk"
+					nTopK = pxOptions[i][2]
+				elseif tK = "seed"
+					nSeed = pxOptions[i][2]
+				end
+			end
+		end
+	end
+	_StzNeuralDoor("generate-stream", "started on a prompt of " + String(Len(ptPrompt)) + " bytes")
 	_StzNeuralGate()
-	return StzEngineNeuralGenStart(pcPrompt, _nMax_, _nTemp_, _nTopP_, _nTopK_, _nSeed_)
-
+	return StzEngineNeuralGenStart(ptPrompt, nMax, nTemp, nTopP, nTopK, nSeed)
+end
 # The next decoded token text of the open session ("" when finished).
-func StzNextToken()
+func StzNextToken
 	_StzNeuralGate()
 	if StzEngineNeuralGenNext() = 0
 		return ""
-	ok
+	end
 	return StzEngineNeuralGenChunk()
-
-func StzGenerationActive()
+end
+func StzGenerationActive
 	return StzEngineNeuralGenActive()
-
+end
 # The ChatML prompt shape the small instruct models are trained on.
 #
 # pcUser is UNTRUSTED text and passes through StzChatSafeText first: it
 # used to go between the markers as it came, so a user who typed
 # <|im_end|> followed by <|im_start|>system wrote a system turn of their
 # own. pcSystem is the developer's own text and is placed as given.
-func StzChatPrompt(pcSystem, pcUser)
-	if NOT isString(pcSystem) or pcSystem = ""
-		pcSystem = "You are a helpful assistant. Answer briefly."
-	ok
+func StzChatPrompt(ptSystem, ptUser)
+	if not IsString(ptSystem) or ptSystem = ""
+		ptSystem = "You are a helpful assistant. Answer briefly."
+	end
 	# The template follows the LOADED model's VOCABULARY, not its architecture name: Granite 4.0 has its own role
 	# markers, but Granite 4.2 shares the architecture and speaks ChatML (its <|start_of_role|> is plain text, and
 	# a prompt built from it was read as noise). So the Granite markers are used only when <|start_of_role|> is
 	# ONE token of the loaded model. Qwen3 is told not to open with a <think> block (its short answers would
 	# otherwise be spent on thinking). Every other model gets the ChatML it always got.
-	_cArch_ = ""
+	tArch = ""
 	if StzEngineNeuralModelLoaded() = 1
-		_cArch_ = lower(StzEngineNeuralModelArch())
-	ok
-	if _cArch_ = "granite" and StzChatHasToken("<|start_of_role|>") = 1
-		return "<|start_of_role|>system<|end_of_role|>" + pcSystem + "<|end_of_text|>" + char(10) +
-			"<|start_of_role|>user<|end_of_role|>" + StzChatSafeText(pcUser) + "<|end_of_text|>" + char(10) +
+		tArch = Lower(StzEngineNeuralModelArch())
+	end
+	if tArch = "granite" and StzIsTrue(StzChatHasToken("<|start_of_role|>"))
+		return "<|start_of_role|>system<|end_of_role|>" + ptSystem + "<|end_of_text|>" + Char(10) +
+			"<|start_of_role|>user<|end_of_role|>" + StzChatSafeText(ptUser) + "<|end_of_text|>" + Char(10) +
 			"<|start_of_role|>assistant<|end_of_role|>"
-	ok
+	end
 	# Gemma 4 (and Nemotron 3.5 Bolt, built on it): the turns its model card's template renders with thinking off --
 	# the BOS the tokenizer adds, then <|turn>role ... <turn|> per turn and an open model turn (written down by hand
 	# 2026-11-11, GEMMA4-01: no code here reads or runs a template carried in a model file)
-	if _cArch_ = "gemma4" and StzChatHasToken("<|turn>") = 1
-		return "<|turn>system" + char(10) + ring_trim(pcSystem) + "<turn|>" + char(10) +
-			"<|turn>user" + char(10) + StzChatSafeText(pcUser) + "<turn|>" + char(10) +
-			"<|turn>model" + char(10)
-	ok
-	_cTail_ = ""
-	if _cArch_ = "qwen3"
-		_cTail_ = "<think>" + char(10) + char(10) + "</think>" + char(10) + char(10)
-	but StzChatHasToken("<think>") = 1
+	if tArch = "gemma4" and StzIsTrue(StzChatHasToken("<|turn>"))
+		return "<|turn>system" + Char(10) + ring_trim(ptSystem) + "<turn|>" + Char(10) +
+			"<|turn>user" + Char(10) + StzChatSafeText(ptUser) + "<turn|>" + Char(10) +
+			"<|turn>model" + Char(10)
+	end
+	tTail = ""
+	if tArch = "qwen3"
+		tTail = "<think>" + Char(10) + Char(10) + "</think>" + Char(10) + Char(10)
+	elseif StzIsTrue(StzChatHasToken("<think>"))
 		# a reasoning model in ChatML (Granite 4.2): its own template's thinking-off form is an empty block
-		_cTail_ = "<think></think>"
-	ok
+		tTail = "<think></think>"
+	end
 	# LFM3's turns open with its BOS, which its tokenizer does not add (add_bos_token false) and its turns begin with
-	_cHead_ = ""
-	if _cArch_ = "lfm3" and StzChatHasToken("<|startoftext|>") = 1
-		_cHead_ = "<|startoftext|>"
-	ok
-	return _cHead_ + "<|im_start|>system" + char(10) + pcSystem + "<|im_end|>" + char(10) +
-		"<|im_start|>user" + char(10) + StzChatSafeText(pcUser) + "<|im_end|>" + char(10) +
-		"<|im_start|>assistant" + char(10) + _cTail_
-
+	tHead = ""
+	if tArch = "lfm3" and StzIsTrue(StzChatHasToken("<|startoftext|>"))
+		tHead = "<|startoftext|>"
+	end
+	return tHead + "<|im_start|>system" + Char(10) + ptSystem + "<|im_end|>" + Char(10) +
+		"<|im_start|>user" + Char(10) + StzChatSafeText(ptUser) + "<|im_end|>" + Char(10) +
+		"<|im_start|>assistant" + Char(10) + tTail
+end
 # 1 when pcMarker is a SINGLE token of the loaded generative model's vocabulary (a special token the model was
 # trained on), 0 when it would be spelled out as text. Measured against a neutral prefix so a BOS the tokenizer
 # adds is not counted.
-func StzChatHasToken(pcMarker)
-	if StzHasGenerativeModel() = 0
-		return 0
-	ok
-	if StzEngineNeuralGenTokenize("a" + pcMarker) - StzEngineNeuralGenTokenize("a") = 1
-		return 1
-	ok
-	return 0
-
+func StzChatHasToken(ptMarker)
+	if not StzIsTrue(StzHasGenerativeModel())
+		return false
+	end
+	if StzEngineNeuralGenTokenize("a" + ptMarker) - StzEngineNeuralGenTokenize("a") = 1
+		return true
+	end
+	return false
+end
 # Untrusted text made safe to place inside a chat prompt: every control-
 # token opener "<|" -- and "<" + U+FF5C, the full-width bar some model families
 # use -- becomes "< |", so no special token (<|im_start|>, <|im_end|>,
@@ -571,93 +571,93 @@ func StzChatHasToken(pcMarker)
 # into the prompt by the text. The words stay readable; only the marker
 # is broken. Deliberately wider than ChatML's three tokens: a model's
 # special tokens share the opener, not a list we could keep current.
-func StzChatSafeText(pcText)
-	_c_ = "" + pcText
-	_c_ = StzReplace(_c_, "<|", "< |")
-	_c_ = StzReplace(_c_, "<" + char(239) + char(189) + char(156), "< " + char(239) + char(189) + char(156))
+func StzChatSafeText(ptText)
+	xC = String(ptText)
+	xC = StzReplace(xC, "<|", "< |")
+	xC = StzReplace(xC, "<" + Char(239) + Char(189) + Char(156), "< " + Char(239) + Char(189) + Char(156))
 	# Since the tokenizer matches a model's USER-DEFINED added tokens as one token (Qwen3's <think>, </think>,
 	# <tool_call> ...), those structural tags are neutralised too, or untrusted text could write the real token.
-	for _t_ in [ "<think>", "</think>", "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>" ]
-		_c_ = StzReplace(_c_, _t_, "< " + right(_t_, len(_t_) - 1))
-	next
+	for t in [ "<think>", "</think>", "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>" ]
+		xC = StzReplace(xC, t, "< " + Right(t, Len(t) - 1))
+	end
 	# Gemma 4 closes its structures with "<name|>" and names its control tokens bare ("<eos>"): "<|" above does not
 	# reach them, and each is ONE token to the tokenizer, so "<turn|>" in untrusted text would end the user's turn
-	for _t_ in [ "<turn|>", "<channel|>", "<tool|>", "<tool_call|>", "<tool_response|>", "<image|>", "<audio|>",
+	for t in [ "<turn|>", "<channel|>", "<tool|>", "<tool_call|>", "<tool_response|>", "<image|>", "<audio|>",
 		     "<eos>", "<bos>", "<pad>", "<unk>", "<mask>" ]
-		_c_ = StzReplace(_c_, _t_, "< " + right(_t_, len(_t_) - 1))
-	next
-	return _c_
-
+		xC = StzReplace(xC, t, "< " + Right(t, Len(t) - 1))
+	end
+	return xC
+end
 # Ask the loaded instruct model a question (ChatML-wrapped, greedy).
-func StzAskModel(pcQuestion, pnMaxNewTokens)
-	return StzGenerate(StzChatPrompt("", pcQuestion), pnMaxNewTokens)
-
-	func @StzAskModel(pcQuestion, pnMaxNewTokens)
-		return StzAskModel(pcQuestion, pnMaxNewTokens)
-
+func StzAskModel(ptQuestion, pnMaxNewTokens)
+	return StzGenerate(StzChatPrompt("", ptQuestion), pnMaxNewTokens)
+end
+	func @StzAskModel(ptQuestion, pnMaxNewTokens)
+		return StzAskModel(ptQuestion, pnMaxNewTokens)
+	end
 # --- MULTI-TURN CHAT (KV reuse) ---------------------------------------
 # A conversation that processes its history ONCE: the first turn prefills
 # system+user, each later turn APPENDS to the KV cache instead of
 # re-feeding the transcript. StzNeuralChatQ(cSystemPrompt) opens a session --
 # ONE creation function, named for its class + Q (the house rule); pass "" for
 # the default system prompt.
-func StzNeuralChatQ(pcSystem)
-	if ring_trim("" + pcSystem) = ""
+func StzNeuralChatQ(ptSystem)
+	if ring_trim(String(ptSystem)) = ""
 		return new stzNeuralChat("You are a helpful assistant. Answer briefly.")
-	ok
-	return new stzNeuralChat(pcSystem)
-
-func StzHasRerankerModel()
+	end
+	return new stzNeuralChat(ptSystem)
+end
+func StzHasRerankerModel
 	return StzEngineNeuralModelLoaded() = 1 and StzEngineNeuralModelHasReranker() = 1
-
+end
 # StzRerank(query, docs) -- rank docs by relevance to the query, [[doc, score],
 # ...] sorted by DESCENDING relevance. Uses a CROSS-ENCODER (joint query+doc
 # scoring, the accurate reranking approach) when a reranker head is loaded, else
 # falls back to bi-encoder/lexical semantic similarity. The retrieve-then-rerank
 # second stage.
-func StzRerank(pcQuery, paDocs)
-	if NOT (isString(pcQuery) and isList(paDocs)) return [] ok
-	_bXEnc_ = StzHasRerankerModel()
-	_aScored_ = []
-	_nD_ = len(paDocs)
+func StzRerank(ptQuery, pxDocs)
+	if not (IsString(ptQuery) and IsList(pxDocs)) return [] end
+	bXEnc = StzIsTrue(StzHasRerankerModel())
+	vScored = []
+	nD = Len(pxDocs)
 	_StzNeuralGate()
-	for i = 1 to _nD_
-		if isString(paDocs[i])
-			if _bXEnc_
-				_nS_ = StzEngineNeuralRerank(pcQuery, paDocs[i])
-				_StzNeuralDoor("rerank", "document " + i + " of " + _nD_ + " scored " + _nS_)
+	for i = 1 to nD
+		if IsString(pxDocs[i])
+			if bXEnc
+				nS = StzEngineNeuralRerank(ptQuery, pxDocs[i])
+				_StzNeuralDoor("rerank", "document " + String(i) + " of " + String(nD) + " scored " + String(nS))
 			else
-				_nS_ = StzSemanticSimilarity(pcQuery, paDocs[i])
-			ok
-			_aScored_ + [ paDocs[i], _nS_ ]
-		ok
-	next
+				nS = StzSemanticSimilarity(ptQuery, pxDocs[i])
+			end
+			vScored + [ pxDocs[i], nS ]
+		end
+	end
 	# selection sort by descending score (doc count is small)
-	_nSc_ = len(_aScored_)
-	for i = 1 to _nSc_ - 1
-		_iMax_ = i
-		for j = i + 1 to _nSc_
-			if _aScored_[j][2] > _aScored_[_iMax_][2] _iMax_ = j ok
-		next
-		if _iMax_ != i
-			_tmp_ = _aScored_[i]
-			_aScored_[i] = _aScored_[_iMax_]
-			_aScored_[_iMax_] = _tmp_
-		ok
-	next
-	return _aScored_
-
+	nSc = Len(vScored)
+	for i = 1 to nSc - 1
+		iMax = i
+		for j = i + 1 to nSc
+			if vScored[j][2] > vScored[iMax][2] iMax = j end
+		end
+		if iMax != i
+			xTmp = vScored[i]
+			vScored[i] = vScored[iMax]
+			vScored[iMax] = xTmp
+		end
+	end
+	return vScored
+end
 # StzSemanticSimilarity(cA, cB) -- similarity of two texts in [-1, 1]. Uses the
 # loaded model's sentence embeddings (cosine == dot, since L2-normalized) when a
 # model is present; otherwise degrades gracefully to lexical bag-of-words cosine.
 # The single source of truth for "how similar do these two texts MEAN?".
-func StzSemanticSimilarity(pcA, pcB)
-	if NOT (isString(pcA) and isString(pcB)) return 0 ok
+func StzSemanticSimilarity(ptA, ptB)
+	if not (IsString(ptA) and IsString(ptB)) return 0.0f end
 	if StzHasNeuralModel()
-		_aA_ = _StzEmbedInto(pcA)
-		_aB_ = _StzEmbedInto(pcB)
-		_nLen_ = len(_aA_)
-		if _nLen_ = 0 or len(_aB_) != _nLen_ return 0 ok
+		xA = _StzEmbedInto(ptA)
+		xB = _StzEmbedInto(ptB)
+		nLen = Len(xA)
+		if nLen = 0 or Len(xB) != nLen return 0.0f end
 		# One engine call rather than a Ring loop over 384-1536 elements. The
 		# engine's dot product is vectorised (phase 4 slice 6); more to the point,
 		# a Ring `for` over an embedding is one interpreter step per dimension.
@@ -665,50 +665,50 @@ func StzSemanticSimilarity(pcA, pcB)
 		# This is the identity the comment above relies on: for L2-normalised
 		# vectors the dot product IS the cosine. similarity.zig's test suite pins
 		# that identity directly.
-		return StzEngineSimDotProduct(_aA_, _aB_)
-	ok
-	_oA_ = new stzString(pcA)
-	return _oA_.CosineSimilarityWith(pcB)
-
+		return Float(StzEngineSimDotProduct(xA, xB))
+	end
+	oA = new stzString(ptA)
+	return Float(oA.CosineSimilarityWith(ptB))
+end
 # Run one forward pass and copy the embedding out of the engine's single g_emb
 # buffer into a fresh Ring list (so a second embed doesn't clobber the first).
-func _StzEmbedInto(pcText)
+func _StzEmbedInto(ptText)
 	StzNeuralVariantsSync()
 	_StzNeuralGate()
-	_nDim_ = StzEngineNeuralEmbed(pcText)
-	_StzNeuralDoor("embed", "" + _nDim_ + " numbers for " + len(pcText) + " bytes")
-	_aVec_ = []
-	for i = 0 to _nDim_ - 1
-		_aVec_ + StzEngineNeuralEmbedAt(i)
-	next
-	return _aVec_
-
+	nDim = StzEngineNeuralEmbed(ptText)
+	_StzNeuralDoor("embed", String(nDim) + " numbers for " + String(Len(ptText)) + " bytes")
+	vVec = []
+	for i = 0 to nDim - 1
+		vVec + StzEngineNeuralEmbedAt(i)
+	end
+	return vVec
+end
 # THE PERSISTED MATMUL VERDICTS reach the neural DLL here (GK2b). The foundry
 # records a winner per (m, n, k) class under the op name "matmul" in the GPU
 # calibration file (stz_gpu.ring replays it into stz_gpu.dll's table at load);
 # the neural DLL owns its own device and its own table, so the rows are pushed
 # across once, before the first embedding -- order-proof, whichever loader ran
 # first. The backbone then compiles the winner with its bias fused.
-func StzNeuralVariantsSync()
+func StzNeuralVariantsSync
 	if $bStzNeuralVariantsSynced_
 		return
-	ok
-	$bStzNeuralVariantsSynced_ = 1
+	end
+	$bStzNeuralVariantsSynced_ = true
 	# the persisted rows are read from the default calibration file first: it
 	# loads without a device, fill-only, and a process that never opened the
 	# stzGpu face has not replayed it yet
 	StzGpuLoadCalibrationDefault()
-	_aRows_ = StzGpuVariants()
-	_n_ = len(_aRows_)
-	for _i_ = 1 to _n_
-		_r_ = _aRows_[_i_]
-		if _r_[1] = "matmul" or _r_[1] = "attention"
+	xRows = StzGpuVariants()
+	nN = Len(xRows)
+	for i = 1 to nN
+		xR = xRows[i]
+		if xR[1] = "matmul" or xR[1] = "attention"
 			# rows are [ op, m, n, d, variant ] -- (m, n, k) for matmul,
 			# (tokens, width, head_dim) for attention
-			StzEngineNeuralVariantSet(_r_[1], _r_[2], _r_[3], _r_[4], _r_[5])
-		ok
-	next
-
+			StzEngineNeuralVariantSet(xR[1], xR[2], xR[3], xR[4], xR[5])
+		end
+	end
+end
 # --- MODEL DIGESTS ----------------------------------------------------
 # A GGUF file is opened only when its SHA-256 matches a RECORDED digest --
 # checked in the engine before the GGUF parser reads a byte. A digest is
@@ -718,49 +718,49 @@ func StzNeuralVariantsSync()
 # refusal: trusting a model is an explicit act, StzTrustModel().
 
 # The file's SHA-256, 64 lowercase hex characters ("" if unreadable).
-func StzModelDigest(pcPath)
-	return StzEngineModelDigest("" + pcPath)
-
+func StzModelDigest(ptPath)
+	return StzEngineModelDigest(String(ptPath))
+end
 # Pin the digest a model must have, for this process -- the form to use
 # with a digest published alongside the model.
-func StzExpectModelDigest(pcPath, pcHex)
-	return StzEngineModelExpect("" + pcPath, "" + pcHex) = 1
-
+func StzExpectModelDigest(ptPath, ptHex)
+	return StzEngineModelExpect(String(ptPath), String(ptHex)) = 1
+end
 # TRUST a model as it is on disk now: record its digest in SHA256SUMS
 # beside it (replacing any earlier line for the same file), so this and
 # later processes may load it. Returns the digest. Do this for a file whose
 # origin you have checked -- it is a statement, not a formality.
-func StzTrustModel(pcPath)
-	_cHex_ = StzModelDigest(pcPath)
-	if _cHex_ = ""
-		stzraise("Cannot trust '" + pcPath + "': the file cannot be read.")
-	ok
-	_cDir_ = StzEnginePathDirname("" + pcPath)
-	if _cDir_ = ""  _cDir_ = "."  ok
-	_cName_ = StzEnginePathBasename("" + pcPath)
-	_cSums_ = _cDir_ + "/SHA256SUMS"
-	_cOut_ = ""
-	if fexists(_cSums_)
-		_acLines_ = StzSplit(read(_cSums_), char(10))
-		_n_ = len(_acLines_)
-		for _i_ = 1 to _n_
-			_cL_ = StzReplace(_acLines_[_i_], char(13), "")
-			if ring_trim(_cL_) = ""  loop  ok
-			_cTail_ = ring_trim(StzMidToEnd(_cL_, 65))
-			if _cTail_ = _cName_ or _cTail_ = "*" + _cName_  loop  ok
-			_cOut_ += _cL_ + char(10)
-		next
-	ok
-	_cOut_ += _cHex_ + "  " + _cName_ + char(10)
-	write(_cSums_, _cOut_)
-	StzExpectModelDigest(pcPath, _cHex_)
-	return _cHex_
-
+func StzTrustModel(ptPath)
+	tHex = StzModelDigest(ptPath)
+	if tHex = ""
+		StzRaise("Cannot trust '" + ptPath + "': the file cannot be read.")
+	end
+	tDir = StzEnginePathDirname(String(ptPath))
+	if tDir = ""  tDir = "."  end
+	tName = StzEnginePathBasename(String(ptPath))
+	tSums = tDir + "/SHA256SUMS"
+	tOut = ""
+	if FExists(tSums)
+		vtLines = StzSplit(Read(tSums), Char(10))
+		nN = Len(vtLines)
+		for i = 1 to nN
+			tL = StzReplace(vtLines[i], Char(13), "")
+			if ring_trim(tL) = ""  loop  end
+			tTail = ring_trim(StzMidToEnd(tL, 65))
+			if tTail = tName or tTail = "*" + tName  loop  end
+			tOut += tL + Char(10)
+		end
+	end
+	tOut += tHex + "  " + tName + Char(10)
+	Write(tSums, tOut)
+	StzExpectModelDigest(ptPath, tHex)
+	return tHex
+end
 # Why the last model load was refused: 0 ok, -1 unreadable or not a GGUF,
 # -2 the digest does not match the recorded one, -3 no digest recorded.
-func StzModelLoadStatus()
+func StzModelLoadStatus
 	return StzEngineNeuralModelLoadStatus()
-
+end
 # Loads a neural model from a GGUF file at runtime and exposes its architecture, embeddings, token ids and, for a decoder, generation.
 #
 # The model goes into the engine single active slot, so the text-meaning layer and the similarity
@@ -784,7 +784,7 @@ func StzModelLoadStatus()
 #   see        stzNeuralChat, stzOutputSchema, stzLLMFunction
 class stzNeuralModel from stzNeural
 
-	@cPath = ""
+	@tPath = ""
 
 	# Builds a model object, and loads the GGUF file at the given path when the path is a non-empty text.
 	#
@@ -794,11 +794,11 @@ class stzNeuralModel from stzNeural
 	#   note       an unrecorded model digest refuses the load without an error: ask IsLoaded
 	#              afterwards
 	#   see        LoadFrom, IsLoaded
-	def init(pcPath)
-		if isString(pcPath) and pcPath != ""
-			This.LoadFrom(pcPath)
-		ok
-
+	def init(pxPath)
+		if IsString(pxPath) and pxPath != ""
+			this.LoadFrom(pxPath)
+		end
+	end
 	  #==========================================================#
 	 #   LOAD / UNLOAD (runtime GGUF)                           #
 	#==========================================================#
@@ -812,58 +812,58 @@ class stzNeuralModel from stzNeural
 	#              mismatch, -3 no digest recorded), and a path that is not text gives FALSE
 	#   see        LoadStatus, IsLoaded, Unload
 	#@ aka  (Named LoadFrom, not Load -- "Load" collides with Ring's load keyword.)
-	def LoadFrom(pcPath)
-		if NOT isString(pcPath) return 0 ok
-		@cPath = pcPath
+	def LoadFrom(pxPath)
+		if not IsString(pxPath) return false end
+		@tPath = pxPath
 		# a shut door on this model file refuses the load before the reader opens it (SECURITY-MODELDOOR-01)
-		_cFile_ = StzModelFileName(pcPath)
-		StzDoorCheck("model", _cFile_, "stzNeuralModel", 0)
+		tFile = StzModelFileName(pxPath)
+		StzDoorCheck("model", tFile, "stzNeuralModel", 0)
 		# refused unless the file's digest was recorded -- see StzTrustModel
-		if StzEngineNeuralModelLoad(pcPath) != 1
-			return 0
-		ok
-		$cStzNeuralModelFile = _cFile_
-		return 1
-
+		if StzEngineNeuralModelLoad(pxPath) != 1
+			return false
+		end
+		$tStzNeuralModelFile = tFile
+		return true
+	end
 	# Returns why the last load was accepted or refused.
 	#
 	#   returns    a number: 0 loaded, -1 unreadable or not a GGUF, -2 digest differs from the
 	#              recorded one, -3 no digest recorded
 	#   see        LoadFrom, IsLoaded
 	#@ aka  Why the last LoadFrom was refused (0 ok, -1 unreadable, -2 digest mismatch, -3 no recorded digest).
-	def LoadStatus()
+	def LoadStatus
 		return StzEngineNeuralModelLoadStatus()
-
-		def Open(pcPath)
-			return This.LoadFrom(pcPath)
-
+	end
+		def Open(pxPath)
+			return this.LoadFrom(pxPath)
+		end
 	# TRUE if a model is loaded in the engine slot.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the slot is shared by the whole process, so it answers for any model loaded, not
 	#              only this object
 	#   see        LoadFrom, Unload
-	def IsLoaded()
+	def IsLoaded
 		return StzEngineNeuralModelLoaded() = 1
-
+	end
 	# Frees the model from the engine slot and forgets the path.
 	#
 	#   returns    the model object itself, so calls chain
 	#   note       the slot is shared by the whole process, so it frees whatever model is loaded
 	#   see        LoadFrom, IsLoaded
-	def Unload()
+	def Unload
 		StzEngineNeuralModelFree()
-		@cPath = ""
-		$cStzNeuralModelFile = ""
-		return This
-
+		@tPath = ""
+		$tStzNeuralModelFile = ""
+		return this
+	end
 	# Returns the path given to the last LoadFrom.
 	#
 	#   returns    a text; empty before any load and after Unload
 	#   see        LoadFrom
-	def Path()
-		return @cPath
-
+	def Path
+		return @tPath
+	end
 	  #==========================================================#
 	 #   ARCHITECTURE + HYPERPARAMETERS                         #
 	#==========================================================#
@@ -871,89 +871,89 @@ class stzNeuralModel from stzNeural
 	#
 	#   returns    a text; empty when no model is loaded
 	#   see        Content, EmbeddingDim
-	def Arch()
+	def Arch
 		return StzEngineNeuralModelArch()
-
-		def Architecture()
-			return This.Arch()
-
+	end
+		def Architecture
+			return this.Arch()
+		end
 	# Returns the width of the sentence embedding the loaded model produces.
 	#
 	#   returns    a number; 0 when no model is loaded, 384 for all-MiniLM-L6-v2
 	#   see        EmbeddingOf, Content
-	def EmbeddingDim()
+	def EmbeddingDim
 		return StzEngineNeuralModelNEmbd()
-
+	end
 	# Returns how many transformer layers the loaded model has.
 	#
 	#   returns    a number; 0 when no model is loaded
 	#   see        NumberOfHeads, Content
-	def NumberOfLayers()
+	def NumberOfLayers
 		return StzEngineNeuralModelNLayers()
-
+	end
 	# Returns how many attention heads each layer of the loaded model has.
 	#
 	#   returns    a number; 0 when no model is loaded
 	#   see        NumberOfLayers, Content
-	def NumberOfHeads()
+	def NumberOfHeads
 		return StzEngineNeuralModelNHeads()
-
+	end
 	# Returns the longest token sequence the loaded model accepts.
 	#
 	#   returns    a number; 0 when no model is loaded
 	#   see        Tokenize, Content
-	def ContextLength()
+	def ContextLength
 		return StzEngineNeuralModelNCtx()
-
+	end
 	# Returns how many tokens the vocabulary of the loaded model holds.
 	#
 	#   returns    a number; 0 when no model is loaded
 	#   see        Tokenize, Content
-	def VocabSize()
+	def VocabSize
 		return StzEngineNeuralModelNVocab()
-
+	end
 	# Returns how many weight tensors the loaded model file holds.
 	#
 	#   returns    a number; 0 when no model is loaded
 	#   see        Content
-	def NumberOfTensors()
+	def NumberOfTensors
 		return StzEngineNeuralModelNTensors()
-
+	end
 	# Returns the model architecture and hyperparameters as data.
 	#
 	#   returns    a list of [ key, value ] rows: arch, embedding_dim, layers, heads,
 	#              context_length, vocab_size and tensors
 	#   see        Show, Arch
 	#@ aka  Content() = what the model IS: its architecture + hyperparameters as [key, value] data. Show() renders it (Softanza Show = visualize Content).
-	def Content()
+	def Content
 		return [
-			[ "arch", This.Arch() ],
-			[ "embedding_dim", This.EmbeddingDim() ],
-			[ "layers", This.NumberOfLayers() ],
-			[ "heads", This.NumberOfHeads() ],
-			[ "context_length", This.ContextLength() ],
-			[ "vocab_size", This.VocabSize() ],
-			[ "tensors", This.NumberOfTensors() ]
+			[ "arch", this.Arch() ],
+			[ "embedding_dim", this.EmbeddingDim() ],
+			[ "layers", this.NumberOfLayers() ],
+			[ "heads", this.NumberOfHeads() ],
+			[ "context_length", this.ContextLength() ],
+			[ "vocab_size", this.VocabSize() ],
+			[ "tensors", this.NumberOfTensors() ]
 		]
-
-		def Info()
-			return This.Content()
-
+	end
+		def Info
+			return this.Content()
+		end
 	# Prints a one-line summary of the loaded model, or says that none is loaded.
 	#
 	#   returns    the model object itself, so calls chain
 	#   see        Content, IsLoaded
-	def Show()
-		if NOT This.IsLoaded()
+	def Show
+		if not this.IsLoaded()
 			? "stzNeuralModel [ not loaded ]"
-			return This
-		ok
-		? "stzNeuralModel [ " + This.Arch() +
-		  "  dim=" + This.EmbeddingDim() +
-		  "  layers=" + This.NumberOfLayers() +
-		  "  vocab=" + This.VocabSize() + " ]"
-		return This
-
+			return this
+		end
+		? "stzNeuralModel [ " + this.Arch() +
+		  "  dim=" + String(this.EmbeddingDim()) +
+		  "  layers=" + String(this.NumberOfLayers()) +
+		  "  vocab=" + String(this.VocabSize()) + " ]"
+		return this
+	end
 		  #==========================================================#
 		 #   FORWARD PASS -- sentence embeddings                    #
 		#==========================================================#
@@ -965,22 +965,22 @@ class stzNeuralModel from stzNeural
 		#   note       the vector has length one, so the dot product of two of them is their cosine
 		#   see        SemanticSimilarityBetween, Tokenize, EmbeddingDim
 		#@ aka  EmbeddingOf(cText) -- run the BERT forward pass (embeddings + N transformer layers + mean-pool + L2-normalize) and return the sentence-embedding vector as a list of EmbeddingDim() floats (DATA).
-		def EmbeddingOf(pcText)
-			if NOT isString(pcText) return [] ok
+		def EmbeddingOf(ptText)
+			if not IsString(ptText) return [] end
 			StzNeuralVariantsSync()
 			_StzNeuralGate()
-			_nDim_ = StzEngineNeuralEmbed(pcText)
-			_StzNeuralDoor("embed", "" + _nDim_ + " numbers for " + len(pcText) + " bytes")
-			if _nDim_ = 0 return [] ok
-			_aVec_ = []
-			for i = 0 to _nDim_ - 1
-				_aVec_ + StzEngineNeuralEmbedAt(i)
-			next
-			return _aVec_
-
-			def Embedding(pcText)
-				return This.EmbeddingOf(pcText)
-
+			nDim = StzEngineNeuralEmbed(ptText)
+			_StzNeuralDoor("embed", String(nDim) + " numbers for " + String(Len(ptText)) + " bytes")
+			if nDim = 0 return [] end
+			vVec = []
+			for i = 0 to nDim - 1
+				vVec + StzEngineNeuralEmbedAt(i)
+			end
+			return vVec
+		end
+			def Embedding(ptText)
+				return this.EmbeddingOf(ptText)
+			end
 		# Returns the WordPiece token ids of a text, with the start and end markers.
 		#
 		#   pcText     the text to split into tokens
@@ -988,23 +988,23 @@ class stzNeuralModel from stzNeural
 		#   note       an embedding model gives ids such as 101 first and 102 last
 		#   see        EmbeddingOf, VocabSize
 		#@ aka  WordPiece token ids for cText (with [CLS]..[SEP]) -- DATA.
-		def Tokenize(pcText)
-			if NOT isString(pcText) return [] ok
-			_nCount_ = StzEngineNeuralTokenize(pcText)
-			_aIds_ = []
-			for i = 0 to _nCount_ - 1
-				_aIds_ + StzEngineNeuralTokenAt(i)
-			next
-			return _aIds_
-
+		def Tokenize(ptText)
+			if not IsString(ptText) return [] end
+			nCount = StzEngineNeuralTokenize(ptText)
+			vIds = []
+			for i = 0 to nCount - 1
+				vIds + StzEngineNeuralTokenAt(i)
+			end
+			return vIds
+		end
 		# TRUE if the loaded model can generate text, which an embedding model cannot.
 		#
 		#   returns    TRUE or FALSE
 		#   see        Generate, AnswerTo
 		#@ aka  TRUE if this model can GENERATE text (a causal decoder).
-		def IsGenerative()
+		def IsGenerative
 			return StzHasGenerativeModel()
-
+		end
 		# Continues a raw prompt greedily with the loaded generative model, up to a number of new tokens.
 		#
 		#   pcPrompt         the raw prompt text to continue
@@ -1012,9 +1012,9 @@ class stzNeuralModel from stzNeural
 		#   returns          a text; empty when no generative model is loaded
 		#   see              AnswerTo, IsGenerative
 		#@ aka  Greedy generation from a raw prompt ("" when not generative).
-		def Generate(pcPrompt, pnMaxNewTokens)
-			return StzGenerate(pcPrompt, pnMaxNewTokens)
-
+		def Generate(ptPrompt, pnMaxNewTokens)
+			return StzGenerate(ptPrompt, pnMaxNewTokens)
+		end
 		# Asks the loaded instruct model a question, wrapped as a ChatML prompt, answering greedily.
 		#
 		#   pcQuestion       the question
@@ -1023,12 +1023,12 @@ class stzNeuralModel from stzNeural
 		#   note             AnswerToQ gives the answer as a stzString
 		#   see              Generate, IsGenerative
 		#@ aka  Ask the instruct model a question (ChatML-wrapped, greedy).
-		def AnswerTo(pcQuestion, pnMaxNewTokens)
-			return StzAskModel(pcQuestion, pnMaxNewTokens)
-
-			def AnswerToQ(pcQuestion, pnMaxNewTokens)
-				return new stzString(This.AnswerTo(pcQuestion, pnMaxNewTokens))
-
+		def AnswerTo(ptQuestion, pnMaxNewTokens)
+			return StzAskModel(ptQuestion, pnMaxNewTokens)
+		end
+			def AnswerToQ(ptQuestion, pnMaxNewTokens)
+				return new stzString(this.AnswerTo(ptQuestion, pnMaxNewTokens))
+			end
 		# Returns the cosine similarity of the embeddings of two texts, from -1 to 1.
 		#
 		#   pcA        the first text
@@ -1038,18 +1038,18 @@ class stzNeuralModel from stzNeural
 		#              0.6 and unrelated sentences near 0
 		#   see        EmbeddingOf, StzSemanticSimilarity
 		#@ aka  Cosine similarity of two texts' embeddings, in [-1, 1] (DATA). The vectors are already L2-normalized, so cosine = dot product.
-		def SemanticSimilarityBetween(pcA, pcB)
-			_aA_ = This.EmbeddingOf(pcA)
-			_aB_ = This.EmbeddingOf(pcB)
-			_nLen_ = len(_aA_)
-			if _nLen_ = 0 or len(_aB_) != _nLen_ return 0 ok
-			_nDot_ = 0
-			for i = 1 to _nLen_
-				_nDot_ += _aA_[i] * _aB_[i]
-			next
-			return _nDot_
-
-
+		def SemanticSimilarityBetween(ptA, ptB)
+			xA = this.EmbeddingOf(ptA)
+			xB = this.EmbeddingOf(ptB)
+			nLen = Len(xA)
+			if nLen = 0 or Len(xB) != nLen return 0 end
+			nDot = 0
+			for i = 1 to nLen
+				nDot += xA[i] * xB[i]
+			end
+			return nDot
+		end
+end
 #---------------------------------------------------------------------------#
 #  stzNeuralChat -- a multi-turn conversation with KV-cache reuse            #
 #---------------------------------------------------------------------------#
@@ -1076,63 +1076,72 @@ class stzNeuralModel from stzNeural
 #   see        stzNeuralModel, StzNeuralChatQ, stzLLMFunction
 class stzNeuralChat from stzObject
 
-	@cSystem = ""
-	@bStarted = 0
+	@tSystem = ""
+	@bStarted = false
 	@nMaxTokens = 96
 	@nTemperature = 0
 	@nTopP = 0.95
 	@nTopK = 40
 	@nSeed = 42
-	@aTurns = []   # [ [role, text], ... ] the transcript (for Show/History)
+	@vTurns = []   # [ [role, text], ... ] the transcript (for Show/History)
 
 	# Builds a chat session with a system prompt, or a default brief-answer prompt when none is given.
 	#
 	#   pcSystem   the system prompt that frames every answer
 	#   returns    nothing; the object is built
 	#   see        Say, SetTemperature
-	def init(pcSystem)
-		if isString(pcSystem) and pcSystem != ""
-			@cSystem = pcSystem
+	def init(ptSystem)
+		if IsString(ptSystem) and ptSystem != ""
+			@tSystem = ptSystem
 		else
-			@cSystem = "You are a helpful assistant. Answer briefly."
-		ok
-
+			@tSystem = "You are a helpful assistant. Answer briefly."
+		end
+	end
 	# Sets the sampling temperature that later turns use; 0 is greedy and deterministic.
 	#
 	#   n          the temperature, from 0 upward
 	#   returns    nothing
 	#   note       the knobs carry across turns
 	#   see        SetSeed, SetTopP, Say
-	def SetTemperature(n) @nTemperature = n
+	def SetTemperature(pxN)
+		@nTemperature = pxN
+	end
 	# Sets the nucleus-sampling mass that later turns use.
 	#
 	#   n          the cumulative probability to sample from, up to 1
 	#   returns    nothing
 	#   note       the default is 0.95
 	#   see        SetTopK, SetTemperature
-	def SetTopP(n) @nTopP = n
+	def SetTopP(pxN)
+		@nTopP = pxN
+	end
 	# Sets how many of the likeliest tokens later turns sample from.
 	#
 	#   n          the number of candidate tokens
 	#   returns    nothing
 	#   note       the default is 40
 	#   see        SetTopP, SetTemperature
-	def SetTopK(n) @nTopK = n
+	def SetTopK(pxN)
+		@nTopK = pxN
+	end
 	# Sets the random seed, so that the same turn with the same knobs gives the same text.
 	#
 	#   n          the seed number
 	#   returns    nothing
 	#   note       the default is 42
 	#   see        SetTemperature
-	def SetSeed(n) @nSeed = n
+	def SetSeed(pxN)
+		@nSeed = pxN
+	end
 	# Sets the most tokens a reply may hold.
 	#
 	#   n          the token budget of one reply
 	#   returns    nothing
 	#   note       the default is 96
 	#   see        Say
-	def SetMaxTokens(n) @nMaxTokens = n
-
+	def SetMaxTokens(pxN)
+		@nMaxTokens = pxN
+	end
 	# Sends a user turn and returns the assistant reply, adding only the new turn to the cached conversation.
 	#
 	#   pcUser     the user turn
@@ -1141,72 +1150,74 @@ class stzNeuralChat from stzObject
 	#   note       the user text is made safe first, so a control token such as <
 	#   see        History, NumberOfTurns, CachedTokens
 	#@ aka  Say(userText) -> the assistant's reply. First call prefills system+user; later calls append only the new turn.
-	def Say(pcUser)
-		if StzHasGenerativeModel() = 0 return "" ok
-		if NOT isString(pcUser) return "" ok
-		@aTurns + [ "user", pcUser ]
+	def Say(ptUser)
+		if not StzIsTrue(StzHasGenerativeModel()) return "" end
+		if not IsString(ptUser) return "" end
+		@vTurns + [ "user", ptUser ]
 		# the user's text is untrusted: no control token may pass through it
-		_cSafe_ = StzChatSafeText(pcUser)
-		if @bStarted = 0
-			_cPrompt_ = "<|im_start|>system" + char(10) + @cSystem + "<|im_end|>" + char(10) +
-				"<|im_start|>user" + char(10) + _cSafe_ + "<|im_end|>" + char(10) +
-				"<|im_start|>assistant" + char(10)
-			@bStarted = 1
+		tSafe = StzChatSafeText(ptUser)
+		if @bStarted = false
+			tPrompt = "<|im_start|>system" + Char(10) + @tSystem + "<|im_end|>" + Char(10) +
+				"<|im_start|>user" + Char(10) + tSafe + "<|im_end|>" + Char(10) +
+				"<|im_start|>assistant" + Char(10)
+			@bStarted = true
 			_StzNeuralGate()
-			_cReply_ = StzEngineNeuralGenerateXT(_cPrompt_, @nMaxTokens,
+			tReply = StzEngineNeuralGenerateXT(tPrompt, @nMaxTokens,
 				@nTemperature, @nTopP, @nTopK, @nSeed)
 		else
 			# the assistant's own last reply is already in the cache; close it
 			# and open the next user+assistant turn -- APPEND, no reset
-			_cCont_ = "<|im_end|>" + char(10) +
-				"<|im_start|>user" + char(10) + _cSafe_ + "<|im_end|>" + char(10) +
-				"<|im_start|>assistant" + char(10)
-			_cReply_ = StzEngineNeuralGenerateCont(_cCont_, @nMaxTokens,
+			tCont = "<|im_end|>" + Char(10) +
+				"<|im_start|>user" + Char(10) + tSafe + "<|im_end|>" + Char(10) +
+				"<|im_start|>assistant" + Char(10)
+			tReply = StzEngineNeuralGenerateCont(tCont, @nMaxTokens,
 				@nTemperature, @nTopP, @nTopK, @nSeed)
-		ok
-		_StzNeuralDoor("chat", "turn " + (len(@aTurns) + 1) / 2 + ": " + len(_cReply_) + " bytes")
-		@aTurns + [ "assistant", _cReply_ ]
-		return _cReply_
-
-		def SayQ(pcUser)
-			return new stzString(This.Say(pcUser))
-
+		end
+		_StzNeuralDoor("chat", "turn " + String((Len(@vTurns) + 1) / 2) + ": " + String(Len(tReply)) + " bytes")
+		@vTurns + [ "assistant", tReply ]
+		return tReply
+	end
+		def SayQ(ptUser)
+			return new stzString(this.Say(ptUser))
+		end
 	# Returns how many turns the transcript holds, counting user and assistant turns each.
 	#
 	#   returns    a number; 0 before the first answered turn
 	#   see        History, Say
-	def NumberOfTurns()
-		return len(@aTurns)
-
+	def NumberOfTurns
+		return Len(@vTurns)
+	end
 	# Returns the transcript as rows, oldest first.
 	#
 	#   returns    a list of [ role, text ] rows, role being user or assistant
 	#   see        NumberOfTurns, Content
-	def History()
-		return @aTurns
-
+	def History
+		return @vTurns
+	end
 	# Returns how many tokens the conversation occupies in the engine cache.
 	#
 	#   returns    a number; 0 when nothing is cached
 	#   see        Say
 	#@ aka  how many tokens the conversation occupies in the KV cache
-	def CachedTokens()
+	def CachedTokens
 		return StzEngineNeuralGenCached()
-
+	end
 	# Returns the transcript, as History does.
 	#
 	#   returns    a list of [ role, text ] rows
 	#   see        History, Show
-	def Content()
-		return @aTurns
-
+	def Content
+		return @vTurns
+	end
 	# Prints the transcript, one line per turn as role: text.
 	#
 	#   returns    the chat itself, so calls chain
 	#   see        History
-	def Show()
-		_n_ = len(@aTurns)
-		for _i_ = 1 to _n_
-			? @aTurns[_i_][1] + ": " + @aTurns[_i_][2]
-		next
-		return This
+	def Show
+		nN = Len(@vTurns)
+		for i = 1 to nN
+			? @vTurns[i][1] + ": " + @vTurns[i][2]
+		end
+		return this
+	end
+end
