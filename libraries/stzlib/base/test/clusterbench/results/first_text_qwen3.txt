@@ -1,0 +1,45 @@
+RADAR-FIRSTWORD-01 (a): qwen3, Qwen3-0.6B-Q4_K_M.gguf, loaded in 386 ms
+task	prompt tokens	reused	read ms	first ms	whole ms	pieces	reply
+text01	51	0	359	398	423	2	mange
+text02	67	21	287	313	313	1	1
+text03	55	21	203	229	280	3	kinyen
+text04	48	23	162	211	235	2	تونس
+text05	123	21	544	573	573	1	B
+text06	112	22	473	499	499	1	C
+text07	46	21	155	180	230	3	lycée
+text08	75	21	321	349	349	1	A
+text09	63	21	254	282	307	2	25
+text10	48	21	176	202	227	2	ruwa
+data01	80	21	337	363	389	2	Sfax
+data02	52	22	177	203	203	1	median
+data03	72	21	291	319	393	4	C) the mode
+data04	49	21	173	199	226	2	26
+data05	80	21	348	376	427	3	3.4
+data06	46	21	163	189	243	3	2.5
+data07	53	21	196	223	351	6	101101
+data08	57	21	215	242	846	24	250 - 200 = 50   50 / 200 = 0.
+data09	104	21	469	498	765	11	A) [1, 2, 3]
+data10	75	21	315	341	341	1	B
+agents01	77	21	313	341	341	1	calculator
+agents02	77	45	203	230	230	1	CSV
+agents03	67	21	269	296	322	2	GOATS
+agents04	91	21	393	419	420	1	4
+agents05	109	21	482	507	507	1	A
+agents06	77	21	326	353	353	1	yes
+agents07	71	22	290	317	317	1	yes
+agents08	63	21	246	274	274	1	UNKNOWN
+agents09	65	21	271	300	300	1	B
+agents10	88	21	375	411	411	1	yes
+sys01	94	21	407	433	457	2	mailer
+sys02	100	21	470	501	501	1	A
+sys03	73	21	320	347	347	1	B
+sys04	95	21	453	481	481	1	A
+sys05	102	22	467	496	496	1	A
+sys06	92	21	427	454	455	1	Report
+sys07	112	21	543	574	574	1	A
+sys08	107	21	486	521	521	1	A
+sys09	111	21	537	565	566	1	C
+sys10	107	21	497	525	877	16	A) the driver's timeout detection and recovery (TDR) resets the GPU
+
+tasks 40, medians: read 320 ms, first text 347 ms, whole answer 353 ms
+first task (nothing of its prompt in the cache): read 359 ms, first text 398 ms, whole answer 423 ms

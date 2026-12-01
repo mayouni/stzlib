@@ -29,7 +29,7 @@ vRows = Lines(Read("tasks.tsv"))
 vRead = []
 vFirst = []
 vWhole = []
-tOut = "RADAR-FIRSTWORD-01 (a): " + tLabel + ", " + tModel + ", loaded in " + String(nLoad) + " ms" + Char(10)
+tOut = "RADAR-FIRSTWORD-01 (a): " + tLabel + ", " + FileName(tModel) + ", loaded in " + String(nLoad) + " ms" + Char(10)
 tOut = tOut + "task" + Char(9) + "prompt tokens" + Char(9) + "reused" + Char(9) + "read ms" + Char(9) + "first ms" + Char(9) + "whole ms" + Char(9) + "pieces" + Char(9) + "reply" + Char(10)
 nRows = Len(vRows)
 for r = 2 to nRows
@@ -69,6 +69,20 @@ tOut = tOut + Char(10) + "tasks " + String(Len(vWhole)) + ", medians: read " + S
 tOut = tOut + "first task (nothing of its prompt in the cache): read " + String(vRead[1]) + " ms, first text " + String(vFirst[1]) + " ms, whole answer " + String(vWhole[1]) + " ms" + Char(10)
 ? tOut
 Write("results/first_text_" + tLabel + ".txt", tOut)
+
+# a path's last part: the file's name
+func FileName(tPath)
+	tName = ""
+	nLen = Len(tPath)
+	for i = 1 to nLen
+		if tPath[i] = "/" or tPath[i] = Char(92)
+			tName = ""
+		else
+			tName = tName + tPath[i]
+		end
+	end
+	return tName
+end
 
 # milliseconds since a clock reading
 func Ms(nSince)

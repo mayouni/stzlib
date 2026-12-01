@@ -1,0 +1,45 @@
+RADAR-FIRSTWORD-01 (a): granite, granite-4.0-1b-Q8_0.gguf, loaded in 1562 ms
+task	prompt tokens	reused	read ms	first ms	whole ms	pieces	reply
+text01	47	0	797	862	925	2	Manger
+text02	63	21	667	732	732	1	4
+text03	51	21	498	560	560	1	Japanese
+text04	46	23	420	483	540	2	Arabic
+text05	119	21	2025	2100	2100	1	B
+text06	102	22	1760	1846	1846	1	C
+text07	46	21	495	560	632	2	Ecole
+text08	71	21	932	1001	1001	1	A
+text09	59	21	655	724	724	1	5
+text10	44	21	439	507	507	1	Wind
+data01	65	21	767	830	890	2	Sousse
+data02	48	22	458	519	519	1	Median
+data03	68	21	757	819	819	1	C
+data04	43	21	388	448	448	1	50
+data05	76	21	895	963	1084	3	3.4
+data06	42	21	378	447	506	2	2500
+data07	45	21	414	472	472	1	45
+data08	49	21	454	520	520	1	25
+data09	100	21	1364	1432	1433	1	B
+data10	71	21	858	920	920	1	B
+agents01	70	21	823	887	887	1	calculator
+agents02	73	45	477	541	605	2	search_docs
+agents03	62	21	733	801	801	1	UNKNOWN
+agents04	87	21	1037	1112	1112	1	3
+agents05	105	21	1337	1410	1411	1	A
+agents06	69	21	761	821	822	1	No
+agents07	67	22	740	805	805	1	Yes
+agents08	59	21	643	707	707	1	UNKNOWN
+agents09	61	21	655	715	715	1	D
+agents10	75	21	876	933	934	1	Yes
+sys01	79	21	893	951	951	1	mailer
+sys02	92	21	1163	1229	1229	1	A
+sys03	67	21	774	838	838	1	B
+sys04	87	21	1043	1106	1106	1	B
+sys05	98	22	1203	1268	1268	1	A
+sys06	86	21	1055	1119	1119	1	Mean
+sys07	102	21	1366	1436	1437	1	A
+sys08	102	21	1264	1345	1345	1	A
+sys09	105	21	1364	1427	1427	1	C
+sys10	103	21	1259	1337	1337	1	A
+
+tasks 40, medians: read 774 ms, first text 838 ms, whole answer 887 ms
+first task (nothing of its prompt in the cache): read 797 ms, first text 862 ms, whole answer 925 ms

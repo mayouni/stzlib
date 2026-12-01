@@ -239,3 +239,46 @@ test series beside it (CPU load 19% at the start, 5% at the end; `results/words_
 - The WHISPER-02 run of 2026-11-16 heard the same eight recordings (hear01 to hear08) and two language checks in 58 s
   through the bench, against 130.8 s here for the eight with the same list. The bench and this rig call the engine
   differently, so that figure is compared through the bench itself.
+
+## The time to the first text of an answer (RADAR-FIRSTWORD-01, 2026-12-01)
+
+`_rig/time_first_text.haro` answers the bench's forty tasks that have no picture and no recording (text, data, agents,
+systems) through the engine's streaming generation, with the bench's own system line, instruction and chat template.
+It loads no library and calls the engine's neural module directly. For each task it reads three times from the clock,
+counted from the moment the question is handed over:
+
+- **question read**: the model has read the question;
+- **first text**: the first visible character has come back, which is what a person sees appear;
+- **whole answer**: the answer has ended.
+
+    RIG_LABEL=bolt RIG_MODEL=<model file> haro _rig/time_first_text.haro     (from this folder, STZ_ENGINE_DIR set)
+
+Two passes on 2026-12-01, 17:18 to 17:23 and 17:24 to 17:29, one model after another in one process each, Haro v0.79,
+the shared engine (its REF.txt names stzlib 5bb8697d2; neural module built 2026-11-23). Each cell gives pass 1 and
+pass 2. Times are medians over the forty tasks, in milliseconds.
+
+| model | reading speed (tokens/s) | question read | first text | whole answer | tasks whose first text comes after 1 s |
+|---|---|---|---|---|---|
+| Qwen3 0.6B, Q4_K_M | 155 / 171 | 339 / 320 | 366 / 347 | 392 / 353 | 0 / 0 |
+| Granite 4.0 1B, Q8_0 | 59 / 59 | 862 / 774 | 930 / 838 | 930 / 887 | 14 / 14 |
+| LFM3 1.7B, Q8_0 | 58 / 59 | 841 / 824 | 897 / 885 | 1,065 / 1,097 | 16 / 16 |
+| Granite 4.2 3B, Q4_K_M | 29 / 34 | 1,710 / 1,521 | 1,794 / 1,594 | 1,883 / 1,594 | 33 / 34 |
+| Nemotron 3.5 Bolt E4B, Q4_K_M | 24 / 27 | 2,158 / 1,794 | 2,278 / 1,913 | 2,279 / 1,917 | 38 / 34 |
+
+What the table shows:
+
+- **The wait for the first text is the reading of the question.** Reading takes 92 to 95% of the time to the first text
+  on every model (median share over the tasks). The questions are 42 to 123 tokens long.
+- **The engine reads the shared opening once.** From the second task on it finds the opening it shares with the task before already
+  read (the system line and what follows it word for word, 21 to 46 tokens) and reads only the rest.
+- **On a one-word answer the first text is the answer.** It comes at 80 to 99% of the time to the whole answer. The time
+  to the first text separates from the time to the whole answer on answers of a sentence or more.
+- **Reading speed orders the models.** The 0.6B model reads six times faster than Bolt, and its first text comes in
+  about 350 ms where Bolt's comes in about 1.9 to 2.3 s.
+- **The two largest models pass one second.** Bolt and Granite 4.2 show their first text after one second on 33 to 38 of
+  the forty tasks on this machine. That is the condition RADAR-FIRSTWORD-01 (b) names for measuring a small model
+  that opens the answer ahead of the chosen model.
+
+The conditions of the two passes: in pass 1 another desk's guard compiled the library beside LFM3 and the start of
+Granite 4.2 (17:19:31 to 17:21); pass 2 ran with no other heavy process. The per-task lines of pass 2 are
+`results/first_text_<label>.txt`.

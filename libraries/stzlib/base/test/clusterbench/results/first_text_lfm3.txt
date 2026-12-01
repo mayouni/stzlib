@@ -1,0 +1,45 @@
+RADAR-FIRSTWORD-01 (a): lfm3, LFM3-1.7B-Q8_0.gguf, loaded in 1986 ms
+task	prompt tokens	reused	read ms	first ms	whole ms	pieces	reply
+text01	49	0	1016	1078	1134	2	manger
+text02	65	22	769	825	825	1	4
+text03	54	22	544	600	713	3	Swahili
+text04	47	24	420	478	545	2	Arabic
+text05	119	22	1844	1901	1901	1	B
+text06	101	23	1456	1512	2039	10	^[259][0-9]{7}$
+text07	48	22	507	571	623	2	École
+text08	75	22	1036	1106	1106	1	C
+text09	65	22	850	918	2272	24	The word 'café' consists of the characters: 'c', 'a', 'f', and 'é
+text10	48	22	457	514	514	1	river
+data01	67	22	824	885	1097	5	Sfax</think>Sfax
+data02	51	23	487	542	594	2	Median
+data03	70	22	867	925	925	1	C
+data04	46	22	405	460	1672	24	17 + 25 = 42, then 42 + 8 = 50.  50  The sum is 
+data05	77	22	890	946	1054	3	3.4
+data06	46	22	429	488	1641	23	2.5 kilograms = 2.5 × 1000 grams = 2500 grams.  2500
+data07	48	22	421	474	1678	24	To convert the binary number 101101 to decimal, we calculate the sum of each bit multiplied by 2 raised to
+data08	52	22	492	543	1712	24	The price increases from 200 to 250. The increase is 250 - 200 = 50. The percentage
+data09	99	22	1208	1260	1260	1	B
+data10	73	22	808	864	864	1	B
+agents01	72	22	761	813	868	2	calculator
+agents02	75	45	493	542	654	3	search_docs
+agents03	66	22	735	793	842	2	UNKNOWN
+agents04	87	22	1084	1138	1139	1	3
+agents05	107	22	1385	1452	2661	24	We need to determine the correct order for deploying a fix. Typically, the steps are: first write the fix (
+agents06	73	22	817	868	868	1	Yes
+agents07	70	23	746	803	804	1	Yes
+agents08	63	22	653	708	764	2	UNKNOWN
+agents09	63	22	658	710	710	1	B
+agents10	79	22	900	962	962	1	Yes
+sys01	85	22	1061	1128	1224	2	mailer
+sys02	98	22	1416	1472	1473	1	A
+sys03	69	22	774	830	830	1	B
+sys04	89	22	1166	1226	1226	1	B
+sys05	95	23	1267	1325	1325	1	B
+sys06	83	22	1007	1060	1060	1	Mean
+sys07	103	22	1263	1322	1322	1	A
+sys08	101	22	1213	1268	1268	1	A
+sys09	100	22	1189	1247	1247	1	C
+sys10	105	22	1291	1345	1346	1	A
+
+tasks 40, medians: read 824 ms, first text 885 ms, whole answer 1097 ms
+first task (nothing of its prompt in the cache): read 1016 ms, first text 1078 ms, whole answer 1134 ms
