@@ -193,6 +193,14 @@ French and Hausa.
     500M model on the OCR court's golden pages per language, is recommended: Apache 2.0, Arabic among its most
     improved languages, and Arabic is where the court's floor stands at 5 of 8. Its weights are over 500 MB, so the
     download is the Principal's to allow. (c) follows (a).
+    **(a) RUN 2026-12-01**, on the Principal's word the same evening ("yes download Granite Docling V2 and continue").
+    On the golden set v2 the 500M model finds French 9 of 9, Russian 7 of 9 and Arabic 1 of 8, at 46.9 seconds a page
+    on this machine's processor; the platform's reader finds Arabic 5 of 8 and the engine's model Russian 8 of 9. The
+    model writes Arabic without the hamza; with that mark set aside on both sides it finds 5 of 8. The floor keeps
+    Arabic, so (c), counting what the engine lacks to run the model itself, stays closed. What the model adds is the
+    page's structure: headings, tables with merged cells, lists and code, each with its box. Results and method:
+    `base/test/ocr/results/docling_v2/README.md`. **(b) WRITTEN**: `SOFTANZA_DOCLANG_MAPPING.md`, against DocLang
+    0.10, the version published on that day.
   - RADAR-TEAMMATE-01: ADOPTED (b): an agent that takes over another's work runs its tests again and compares its
     claims with its files before building on it, with a guard whose inherited work holds one planted false claim.
     DECLINED (a): the court's local models answer one question or route one request, and none holds a teammate's seat;

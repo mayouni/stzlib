@@ -1,0 +1,30 @@
+fr-FR	found	La ligne 12 relie la gare routière à l'hôpital Saint-Lazare en vingt-quatre minutes.
+fr-FR	found	Elle circule toute l'année du lundi au samedi, de 6h40 à 20h15.
+fr-FR	found	Les tickets s'achètent auprès du conducteur ou aux distributeurs de la gare routière.
+fr-FR	found	Les enfants de moins de quatre ans voyagent gratuitement.
+fr-FR	found	Tous les bus de la ligne 12 sont équipés d'une rampe d'accès et d'annonces sonores et visuelles.
+fr-FR	found	Le conducteur peut déployer la rampe sur simple demande.
+fr-FR	found	Les objets oubliés dans un bus sont déposés à l'agence de la gare routière sous vingt-quatre heures.
+fr-FR	found	Ils sont conservés pendant trois mois.
+fr-FR	found	L'agence est ouverte du lundi au vendredi de 8h00 à 17h30.
+ar-SA	found without the marks	يوضح هذا الملخص أهم شروط وثيقة تأمين المنزل الصادرة عن شركة الأمان الوطنية للتأمين.
+ar-SA	missed	ولا يغني هذا الملخص عن قراءة الوثيقة الكاملة، وعند الاختلاف يؤخذ بنص الوثيقة.
+ar-SA	missed	تغطى المقتنيات الثمينة، مثل المجوهرات واللوحات، حتى مبلغ 20,000 ريال فقط ما لم تُذكر في ملحق خاص.
+ar-SA	found without the marks	يمكن دفع القسط السنوي دفعة واحدة أو على قسطين متساويين.
+ar-SA	missed	تجدد الوثيقة تلقائيًا في نهاية المدة ما لم يخطر أحد الطرفين الآخر كتابةً قبل ثلاثين يومًا.
+ar-SA	found without the marks	يحق للمؤمَّن له إلغاء الوثيقة في أي وقت، ويُردّ إليه جزء من القسط عن المدة المتبقية.
+ar-SA	found without the marks	اتصل بمركز الخدمة على مدار الساعة.
+ar-SA	found	صورة من الوثيقة وبطاقة الهوية.
+ru-RU	missed	Шлюз телеметрии ТМ-200 предназначен для сбора данных с датчиков и передачи их на сервер по защищённому каналу.
+ru-RU	found	Настоящее руководство описывает подключение устройства и настройку его параметров.
+ru-RU	found	Для подключения устройства выполните следующие действия.
+ru-RU	missed	Параметры хранятся в текстовом файле config.ini. Пример файла приведён ниже.
+ru-RU	found	Допустимые значения параметров приведены в таблице 1.
+ru-RU	found	Состояние устройства определяется по индикатору на передней панели.
+ru-RU	found	Изготовитель гарантирует соответствие шлюза техническим характеристикам в течение 24 месяцев со дня продажи.
+ru-RU	found	Гарантия не распространяется на устройства, имеющие механические повреждения или следы вскрытия корпуса.
+ru-RU	found	Служба технической поддержки работает по рабочим дням с 9:00 до 18:00.
+
+fr-FR: 9 of 9 sentences found; 9 of 9 without the marks
+ar-SA: 1 of 8 sentences found; 5 of 8 without the marks
+ru-RU: 7 of 9 sentences found; 7 of 9 without the marks

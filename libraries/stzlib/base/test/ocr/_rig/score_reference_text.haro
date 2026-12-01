@@ -1,0 +1,84 @@
+# The :ocr golden set, version v2, applied to a reader that ran outside the library (RADAR-DOCLINGV2-01 a).
+#
+#     OCR_TEXT_DIR=<folder> haro _rig/score_reference_text.haro      (from base/test/ocr, STZ_ENGINE_DIR set)
+#
+# <folder> holds one text file a golden page, named as the page with .txt for .png, one element a line. The pages of
+# a document are joined as the faculty's own readers join them (lines by spaces, pages in order) and each golden
+# sentence is judged by the faculty's checker, "contains" (StzGoldenAgrees) -- the rule the platform reader and the
+# engine's model were filed under, so the three counts compare.
+#
+# A second count is printed beside it for Arabic: the same rule after both sides lose what a reader of Arabic treats
+# as spelling variants of one letter (the hamza carried by alef, waw and ya, the alef with madda, the final alef
+# maqsura) and the short-vowel marks. It says whether a missed sentence was misread or only written without them.
+
+load "../../stzBase.ring"
+load "_data/goldens_v2.ring"
+
+tDir = SysGet("OCR_TEXT_DIR")
+if tDir = ""
+	? "OCR_TEXT_DIR is not set"
+	Shutdown(2)
+end
+vGold = StzOcrGoldensV2("")
+nGold = Len(vGold)
+vLangs = [ "fr-FR", "ar-SA", "ru-RU" ]
+vOf = [ 0, 0, 0 ]
+vStrict = [ 0, 0, 0 ]
+vFolded = [ 0, 0, 0 ]
+tOut = ""
+for g = 1 to nGold
+	vPages = vGold[g][1][:pages]
+	tLang = vGold[g][1][:lang]
+	tExpected = vGold[g][2]
+	tGot = ""
+	nPages = Len(vPages)
+	for p = 1 to nPages
+		tGot = tGot + " " + OneLine(Read(tDir + "/" + StzReplace(vPages[p], ".png", ".txt")))
+	end
+	nLang = 1
+	for k = 1 to 3
+		if vLangs[k] = tLang
+			nLang = k
+		end
+	end
+	vOf[nLang] = vOf[nLang] + 1
+	bStrict = StzGoldenAgrees("contains", tGot, tExpected)
+	bFolded = StzGoldenAgrees("contains", Folded(tGot), Folded(tExpected))
+	tMark = "missed"
+	if bStrict
+		vStrict[nLang] = vStrict[nLang] + 1
+		tMark = "found"
+	end
+	if bFolded
+		vFolded[nLang] = vFolded[nLang] + 1
+		if not bStrict
+			tMark = "found without the marks"
+		end
+	end
+	tOut = tOut + tLang + Char(9) + tMark + Char(9) + tExpected + Char(10)
+end
+tOut = tOut + Char(10)
+for k = 1 to 3
+	tOut = tOut + vLangs[k] + ": " + String(vStrict[k]) + " of " + String(vOf[k]) + " sentences found; " + String(vFolded[k]) + " of " + String(vOf[k]) + " without the marks" + Char(10)
+end
+? tOut
+Write(tDir + "/score.txt", tOut)
+
+# a text on one line: every line break and tab becomes a blank
+func OneLine(tText)
+	tLine = StzReplace(tText, Char(13), "")
+	tLine = StzReplace(tLine, Char(10), " ")
+	return StzReplace(tLine, Char(9), " ")
+end
+
+# the text without the marks named in the header
+func Folded(tText)
+	vPairs = [ [ "أ", "ا" ], [ "إ", "ا" ], [ "آ", "ا" ], [ "ٱ", "ا" ], [ "ؤ", "و" ], [ "ئ", "ي" ], [ "ى", "ي" ],
+	           [ "ً", "" ], [ "ٌ", "" ], [ "ٍ", "" ], [ "َ", "" ], [ "ُ", "" ], [ "ِ", "" ], [ "ّ", "" ], [ "ْ", "" ], [ "ٰ", "" ] ]
+	tFolded = tText
+	nPairs = Len(vPairs)
+	for i = 1 to nPairs
+		tFolded = StzReplace(tFolded, vPairs[i][1], vPairs[i][2])
+	end
+	return tFolded
+end
