@@ -1,8 +1,8 @@
 # Testoor
 
-Evidence that a program works, from the tests it already has
+A testing framework based on graphs and tours, for agentic software
 
-*Keep the tests you have. Testoor runs them and writes down what they show.*
+*A program is a graph. A test is a tour. The record says what each tour showed.*
 
 ## Contents
 

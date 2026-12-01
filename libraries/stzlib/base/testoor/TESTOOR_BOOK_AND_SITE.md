@@ -1,6 +1,6 @@
 # Testoor: the book and the site, a design
 
-*Version 0.1, 2026-12-01, desk stzlib-testoor. For the Principal to read before a page is written. This document is
+*Version 0.2, 2026-12-01, desk stzlib-testoor. For the Principal to read before a page is written. This document is
 committed on this machine and not pushed: stzlib is a public repository, and where the plan of a book that has no
 title yet should live is his to say (section 7, row (e)). Nothing is published until he says so, page by page, as for
 the Aicha book.*
@@ -44,10 +44,20 @@ test. Section 6 puts that reader at the first gate, and section 8 shows what tha
 
 ---
 
-## 2. What Testoor is, in one sentence (for the Principal to rule)
+## 2. What Testoor is (the Principal's three parts, 2026-12-01)
 
-> **Testoor runs the tests a team already has and records what each one shows: which claims were true, which paths of
-> the program the tests took, how strong the evidence is, and what only a person can still check.**
+The Principal ruled the identity on 2026-12-01 (testoor-book `RULINGS.md`, TESTOOR-D04): "We need a more declarative
+title : that conveys a claer identity to testoor as a testing framework, but also as agraph and tour based approach to
+testing for agentic software". Three parts, which the title block, the introduction and the site's first screen each
+say: **a testing framework**; **an approach based on graphs and on tours**; **for agentic software**.
+
+> **Testoor is a testing framework for agentic software, which is software that AI agents help to write and to run.
+> It draws a program as a graph of functions and calls, runs each test as a tour through that graph, and records what
+> each tour showed: which claims were true, which paths were taken, how strong the evidence is, and what only a person
+> can still check.**
+
+The sentence this replaces said only what Testoor does with the tests a team already has. That stays true, and it is
+now the second thing the book says, not the first.
 
 What follows from it, for the book and the site:
 
@@ -67,9 +77,20 @@ What follows from it, for the book and the site:
 **Proposed title block** (each line the author's call, as for Aicha):
 
 - Title: **Testoor**
-- Subtitle: **Evidence that a program works, from the tests it already has**
-- Tagline: **Keep the tests you have. Testoor runs them and writes down what they show.**
+- Subtitle, three candidates drawn on the cover for him to choose from (testoor-book
+  `assets/cover/subtitle-candidates.png`):
+  - (a) **A testing framework based on graphs and tours, for agentic software**: this desk's recommendation; one
+    plain phrase that holds his three parts in his order
+  - (b) **Graph-based and tour-based testing for agentic software**: the shape of the Aicha book's subtitle, the
+    approach named and then whom it serves; it does not say "framework"
+  - (c) **A testing framework for agentic software: every program a graph, every test a tour**: it says at once what
+    the two words mean here
+- Tagline, proposed with (a): **A program is a graph. A test is a tour. The record says what each tour showed.**
 - Series line: the press's (the Softanza book is the first, the Zayn book the third, the Aicha book the fourth).
+- The cover: the white front, on his word of 2026-12-01, "Cover white." (TESTOOR-D03; testoor-book
+  `assets/cover/cover.png`).
+
+The first subtitle, "Evidence that a program works, from the tests it already has", is withdrawn (TESTOOR-D04).
 
 **The name.** Testoor is named after Testour, a town in the north of Tunisia, whose Great Mosque has a clock that runs
 counter-clockwise, its numerals facing the centre (the design's sources: Arab Weekly, Carthage Magazine; restored 2014).
@@ -89,11 +110,19 @@ excursions`), the files carry them (`*_narrated.haro` tours, `logbook.json`), an
 page.
 
 Under C5 and AWF-18 these are a sustained metaphor, which is exactly what AICHA-D28 refused ("a house"). The framework
-leaves the ruling metaphors to the author. This design proposes, for him to rule:
+leaves the ruling metaphors to the author.
 
-- **Titles, part sentences and chapter sentences say the plain thing**: a test, a step, a claim, a path, the graph of
-  calls, an interruption written in advance, the record of a run, a person's verdict. The contents beside this document
-  hold none of the ten names.
+**"Tour" is the author's word, and it stays** (TESTOOR-D04: "a graph and tour based approach to testing"). It is the
+name of Testoor's central idea, as "the court" is a name the Aicha book keeps. C5 then asks three things of it: it is
+said in plain words where it is first used ("a tour is a test written as steps through a program, with a claim at each
+step"); it is mapped once; and its name stays the same through the book. **"Graph" is a plain word of programming**, and
+it is explained where it is first used, since a newcomer reads it as a chart.
+
+For every other travel word, this design proposes, for him to rule:
+
+- **Titles, part sentences and chapter sentences say the plain thing**: a step, a claim, a path, an interruption
+  written in advance, the record of a run, a person's verdict. The contents beside this document were written before
+  TESTOOR-D04 and hold none of the ten names: they are revised for "tour" once the subtitle is chosen (section 7).
 - **One word for one thing**, fixed for the whole book after the readers caught "answer" doing four jobs and "fault"
   doing three:
 
@@ -273,20 +302,27 @@ The loop the Aicha book ran after publication, run here before:
 
 A contents reading (`contents-reader.md`) is run again whenever a title, a part or the order changes.
 
-The order of work: this document is read; then the introduction and Part I; then the site's first screen and its Why
-part, written from Part I's sentences; then one part at a time.
+The order of work: the subtitle is chosen; the contents are revised for the identity of TESTOOR-D04 (a tour named and
+explained in chapter 1, the graph and agentic software named in the introduction, the part on AI agents moved up if
+the contents readers ask for it) and read again by a contents reader and a newcomer; the back cover is composed on the
+white ground; then the introduction and Part I; then the site's first screen and its Why part, written from Part I's
+sentences; then one part at a time.
 
 ---
 
 ## 7. What waits on the Principal
 
+    state:
+      TESTOOR-COVER-01: DECIDED -- the white front, on the Principal's "Cover white." (2026-12-01, TESTOOR-D03)
+
     waiting:
       - TESTOOR-BOOK-01: the book and the site, (a) to (f) -> the Principal
-                 [not routed: this document asks it]
+                 [routed: asked in this desk's chat on 2026-12-01]
                  class: naming
-        (a) the positioning sentence of section 2
-        (b) the title block: title, subtitle, tagline
-        (c) the words: plain words in titles and sentences, one word for one thing, the program's names given once (section 3)
+        (a) the positioning sentence of section 2: its three parts are ruled (TESTOOR-D04); its wording is his to read
+        (b) the title block: which of the three subtitles of section 2, and the tagline
+        (c) the words: "tour" stays, by his own sentence; for the other travel words, plain words in titles and
+            sentences, one word for one thing, the program's names given once (section 3)
         (d) the name's story: may the introduction open on the clock of Testour?
         (e) where they live: a repository testoor-book on the press, a site testoor-site on GitHub Pages;
             and until then, whether this plan may be pushed with stzlib, which is public
