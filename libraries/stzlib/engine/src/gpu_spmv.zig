@@ -135,9 +135,11 @@ const WGSL_LANES = PRELUDE ++
     \\  let valid = r < p.nrows;
     \\  var a = 0u;
     \\  var b = 0u;
+    \\  var mine = valid;
     \\  if (valid) {
     \\    a = u32(rp[r]);
     \\    b = u32(rp[r + 1u]);
+    \\    if (p.p2 > 0u && b - a >= p.p2) { mine = false; b = a; }
     \\  }
     \\  var acc = 0.0;
     \\  for (var e = a + lane; e < b; e = e + t) {
@@ -149,7 +151,47 @@ const WGSL_LANES = PRELUDE ++
     \\    if (lane < s) { sh[l] = sh[l] + sh[l + s]; }
     \\    workgroupBarrier();
     \\  }
-    \\  if (lane == 0u && valid) { y[r] = sh[l]; }
+    \\  if (lane == 0u && mine) { y[r] = sh[l]; }
+    \\}
+;
+
+/// GB0-SPMV-V2b: the vector kernel over a LIST of rows -- workgroup w takes row list[w]. The long rows of a
+/// power-law matrix, which the lanes kernel skips in the same product.
+const WGSL_VECTOR_LIST = PRELUDE ++
+    \\struct P { nrows : u32, k : u32, p1 : u32, p2 : u32 }
+    \\@group(0) @binding(1) var<uniform> p : P;
+    \\@group(0) @binding(2) var<storage, read> rp : array<f32>;
+    \\@group(0) @binding(3) var<storage, read> cols : array<f32>;
+    \\@group(0) @binding(4) var<storage, read> vals : array<f32>;
+    \\@group(0) @binding(5) var<storage, read> x : array<f32>;
+    \\@group(0) @binding(6) var<storage, read_write> y : array<f32>;
+    \\@group(0) @binding(7) var<storage, read> list : array<f32>;
+    \\var<workgroup> sh : array<f32, 256>;
+    \\@compute @workgroup_size(256)
+    \\fn main(@builtin(local_invocation_id) lid : vec3<u32>,
+    \\        @builtin(workgroup_id) wid : vec3<u32>) {
+    \\  let l = lid.x;
+    \\  let w = wid.x + tile.xoff;
+    \\  let valid = w < p.nrows;
+    \\  var r = 0u;
+    \\  var a = 0u;
+    \\  var b = 0u;
+    \\  if (valid) {
+    \\    r = u32(list[w]);
+    \\    a = u32(rp[r]);
+    \\    b = u32(rp[r + 1u]);
+    \\  }
+    \\  var acc = 0.0;
+    \\  for (var e = a + l; e < b; e = e + 256u) {
+    \\    acc = acc + vals[e] * x[u32(cols[e])];
+    \\  }
+    \\  sh[l] = acc;
+    \\  workgroupBarrier();
+    \\  for (var s = 128u; s > 0u; s = s >> 1u) {
+    \\    if (l < s) { sh[l] = sh[l] + sh[l + s]; }
+    \\    workgroupBarrier();
+    \\  }
+    \\  if (l == 0u && valid) { y[r] = sh[0]; }
     \\}
 ;
 
@@ -192,7 +234,7 @@ fn checkBuf(id: i64, nbytes: usize) i32 {
     return gpu.OK;
 }
 
-fn drive(rp: i64, cols: i64, vals: i64, x: i64, y: i64, nrows: usize, nnz: usize, k: usize, variant: u32, lanes: u32) i32 {
+fn drive(rp: i64, cols: i64, vals: i64, x: i64, y: i64, nrows: usize, nnz: usize, k: usize, variant: u32, lanes: u32, skip: u32) i32 {
     if (gpu.stz_gpu_is_available() == 0) {
         gpu.countFallback();
         return gpu.FALLBACK;
@@ -220,7 +262,7 @@ fn drive(rp: i64, cols: i64, vals: i64, x: i64, y: i64, nrows: usize, nnz: usize
 
     if (variant == LANES) {
         const t: u32 = if (lanes != 0) lanes else lanesFor(nnz / nrows);
-        const pl = SpParams{ .nrows = @intCast(nrows), .k = 1, .p1 = t, .p2 = 0 };
+        const pl = SpParams{ .nrows = @intCast(nrows), .k = 1, .p1 = t, .p2 = skip };
         const kern = compile(WGSL_LANES);
         if (kern == 0) return gpu.GPU_ERROR;
         return dispatchP(kern, &pl, &.{ rp, cols, vals, x, y }, ceilDiv(nrows, WG / t));
@@ -244,20 +286,104 @@ pub fn stz_gpu_op_spmv(rp: i64, cols: i64, vals: i64, x: i64, y: i64, nrowsf: f6
     const nrows: usize = @intFromFloat(nrowsf);
     const nnz: usize = @intFromFloat(nnzf);
     const v: u32 = if (variantf == 0) @intFromFloat(stz_gpu_spmv_variant_for(nrowsf, nnzf)) else @intFromFloat(variantf);
-    return drive(rp, cols, vals, x, y, nrows, nnz, 1, v, 0);
+    return drive(rp, cols, vals, x, y, nrows, nnz, 1, v, 0, 0);
 }
 
 /// y = A x by the lanes kernel with T lanes a row, T one of 2, 4, 8, 16, 32: the form the guard
 /// measures each T with (GB0-SPMV-V2).
 pub fn stz_gpu_op_spmv_lanes(rp: i64, cols: i64, vals: i64, x: i64, y: i64, nrowsf: f64, nnzf: f64, tf: f64) callconv(.c) i32 {
     if (tf != 2 and tf != 4 and tf != 8 and tf != 16 and tf != 32) return gpu.BAD_ARG;
-    return drive(rp, cols, vals, x, y, @intFromFloat(nrowsf), @intFromFloat(nnzf), 1, LANES, @intFromFloat(tf));
+    return drive(rp, cols, vals, x, y, @intFromFloat(nrowsf), @intFromFloat(nnzf), 1, LANES, @intFromFloat(tf), 0);
+}
+
+/// GB0-SPMV-V2b: the rows of AUTO_VECTOR_MIN entries or more, for the binned product. A plan is made once
+/// for a matrix and serves every product with it: it reads the nrows + 1 offsets back (one transfer, the
+/// cost the product itself never pays) and, since it has them, refuses offsets that do not start at 0, end
+/// at nnz and never decrease (BAD_ARG). It writes the long rows' indices (0-based, as f32) to `list`, which
+/// must hold nnz / AUTO_VECTOR_MIN entries and at least one (no more rows can be that long), and answers
+/// their number and the lanes the other rows take (lanesFor of their mean length).
+pub fn stz_gpu_spmv_plan(rp: i64, list: i64, nrowsf: f64, nnzf: f64, out_long: *f64, out_lanes: *f64) callconv(.c) i32 {
+    out_long.* = 0;
+    out_lanes.* = 0;
+    if (gpu.stz_gpu_is_available() == 0) {
+        gpu.countFallback();
+        return gpu.FALLBACK;
+    }
+    const nrows: usize = @intFromFloat(nrowsf);
+    const nnz: usize = @intFromFloat(nnzf);
+    if (nrows == 0 or nnz == 0 or rp == 0 or list == 0 or rp == list) return gpu.BAD_ARG;
+    if (nnz > MAX_NNZ) return gpu.TOO_LARGE;
+    const cap = @max(nnz / AUTO_VECTOR_MIN, 1);
+    var st = checkBuf(rp, (nrows + 1) * 4);
+    if (st != gpu.OK) return st;
+    st = checkBuf(list, cap * 4);
+    if (st != gpu.OK) return st;
+    const alloc = std.heap.page_allocator;
+    const offs = alloc.alloc(f32, nrows + 1) catch return gpu.GPU_ERROR;
+    defer alloc.free(offs);
+    st = gpu.stz_gpu_buffer_read(rp, @ptrCast(offs.ptr), @floatFromInt((nrows + 1) * 4));
+    if (st != gpu.OK) return st;
+    if (offs[0] != 0 or offs[nrows] != @as(f32, @floatFromInt(nnz))) return gpu.BAD_ARG;
+    const rows = alloc.alloc(f32, cap) catch return gpu.GPU_ERROR;
+    defer alloc.free(rows);
+    var nlong: usize = 0;
+    var long_nnz: usize = 0;
+    for (0..nrows) |r| {
+        if (!(offs[r + 1] >= offs[r])) return gpu.BAD_ARG; // a decrease, or a NaN
+        const len: usize = @intFromFloat(offs[r + 1] - offs[r]);
+        if (len >= AUTO_VECTOR_MIN) {
+            if (nlong == cap) return gpu.BAD_ARG; // only offsets that pass nnz and come back can get here
+            rows[nlong] = @floatFromInt(r);
+            nlong += 1;
+            long_nnz += len;
+        }
+    }
+    if (nlong > 0) {
+        st = gpu.stz_gpu_buffer_write(list, @ptrCast(rows.ptr), @floatFromInt(nlong * 4));
+        if (st != gpu.OK) return st;
+    }
+    const short_rows = nrows - nlong;
+    const mean: usize = if (short_rows == 0) 0 else (nnz - long_nnz) / short_rows;
+    out_long.* = @floatFromInt(nlong);
+    out_lanes.* = @floatFromInt(lanesFor(mean));
+    return gpu.OK;
+}
+
+/// y = A x in two passes that write y directly, for a matrix whose row lengths are far apart (a power law):
+/// the lanes kernel with `lanes` threads a row over every row SHORTER than AUTO_VECTOR_MIN, and the vector
+/// kernel, a workgroup a row, over the `nlong` rows in `list` (both from stz_gpu_spmv_plan). With nlong 0
+/// it is the lanes product. Measured on the RTX 3050 at about 1,000,000 entries (_probe_spmv_v2b, 2026-12-01):
+/// Zipf rows 0.54 ms against auto's 5.11 and the best single kernel's 1.46; five huge rows among short ones
+/// 0.39 against 6.36 and 1.77.
+pub fn stz_gpu_op_spmv_binned(rp: i64, cols: i64, vals: i64, x: i64, y: i64, list: i64, nrowsf: f64, nnzf: f64, nlongf: f64, tf: f64) callconv(.c) i32 {
+    if (tf != 2 and tf != 4 and tf != 8 and tf != 16 and tf != 32) return gpu.BAD_ARG;
+    if (nlongf < 0 or nlongf != @floor(nlongf)) return gpu.BAD_ARG;
+    const nrows: usize = @intFromFloat(nrowsf);
+    const nnz: usize = @intFromFloat(nnzf);
+    const nlong: usize = @intFromFloat(nlongf);
+    if (nlong > nrows) return gpu.BAD_ARG;
+    const t: u32 = @intFromFloat(tf);
+    if (nlong > 0) {
+        if (list == 0 or list == rp or list == cols or list == vals or list == x or list == y) return gpu.BAD_ARG;
+        const stl = checkBuf(list, nlong * 4);
+        if (stl != gpu.OK) return stl;
+    }
+    // the short rows: drive's checks, then the lanes kernel told to skip the long ones (only when there are
+    // long rows to take them: with nlong 0 nothing is skipped, so no row is left unwritten)
+    const skip: u32 = if (nlong > 0) @intCast(AUTO_VECTOR_MIN) else 0;
+    const st = drive(rp, cols, vals, x, y, nrows, nnz, 1, LANES, t, skip);
+    if (st != gpu.OK or nlong == 0) return st;
+    // the long rows: a workgroup each, from the list
+    const pv = SpParams{ .nrows = @intCast(nlong), .k = 1, .p1 = 0, .p2 = 0 };
+    const kern = compile(WGSL_VECTOR_LIST);
+    if (kern == 0) return gpu.GPU_ERROR;
+    return dispatchP(kern, &pv, &.{ rp, cols, vals, x, y, list }, nlong);
 }
 
 /// Y = A X for a CSR matrix and a dense matrix of k columns (row-major, ncols rows): y is nrows x k.
 pub fn stz_gpu_op_spmm(rp: i64, cols: i64, vals: i64, x: i64, y: i64, nrowsf: f64, nnzf: f64, kf: f64) callconv(.c) i32 {
     if (kf < 1 or kf != @floor(kf)) return gpu.BAD_ARG;
-    return drive(rp, cols, vals, x, y, @intFromFloat(nrowsf), @intFromFloat(nnzf), @intFromFloat(kf), SCALAR, 0);
+    return drive(rp, cols, vals, x, y, @intFromFloat(nrowsf), @intFromFloat(nnzf), @intFromFloat(kf), SCALAR, 0, 0);
 }
 
 test "the variant follows the mean row length" {

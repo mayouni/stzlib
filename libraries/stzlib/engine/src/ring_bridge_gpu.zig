@@ -1106,6 +1106,25 @@ fn ring_OpSpmvLanes(p: *anyopaque) callconv(.c) void {
     rn(p, @floatFromInt(gspmv.stz_gpu_op_spmv_lanes(@intFromFloat(gn(p, 1)), @intFromFloat(gn(p, 2)), @intFromFloat(gn(p, 3)), @intFromFloat(gn(p, 4)), @intFromFloat(gn(p, 5)), gn(p, 6), gn(p, 7), gn(p, 8))));
 }
 
+// SpmvPlan(hRowPtr, hList, nRows, nNnz) -> [status, nLong, nLanes]; the long rows (1,024 entries or more) into hList,
+// which holds nNnz / 1024 entries and at least one, and the lanes for the others (GB0-SPMV-V2b)
+fn ring_SpmvPlan(p: *anyopaque) callconv(.c) void {
+    var nlong: f64 = 0;
+    var lanes: f64 = 0;
+    const st = gspmv.stz_gpu_spmv_plan(@intFromFloat(gn(p, 1)), @intFromFloat(gn(p, 2)), gn(p, 3), gn(p, 4), &nlong, &lanes);
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    R.ring_list_adddouble(out, @floatFromInt(st));
+    R.ring_list_adddouble(out, nlong);
+    R.ring_list_adddouble(out, lanes);
+    R.ring_vm_api_retlist(p, out);
+}
+
+// OpSpmvBinned(hRowPtr, hCols, hVals, hX, hY, hList, nRows, nNnz, nLong, nLanes) -> status; the short rows on the
+// lanes kernel, the nLong rows of hList a workgroup each (GB0-SPMV-V2b)
+fn ring_OpSpmvBinned(p: *anyopaque) callconv(.c) void {
+    rn(p, @floatFromInt(gspmv.stz_gpu_op_spmv_binned(@intFromFloat(gn(p, 1)), @intFromFloat(gn(p, 2)), @intFromFloat(gn(p, 3)), @intFromFloat(gn(p, 4)), @intFromFloat(gn(p, 5)), @intFromFloat(gn(p, 6)), gn(p, 7), gn(p, 8), gn(p, 9), gn(p, 10))));
+}
+
 // OpSpmm(hRowPtr, hCols, hVals, hX, hY, nRows, nNnz, nK) -> status; X is ncols x nK row-major, Y nRows x nK
 fn ring_OpSpmm(p: *anyopaque) callconv(.c) void {
     rn(p, @floatFromInt(gspmv.stz_gpu_op_spmm(@intFromFloat(gn(p, 1)), @intFromFloat(gn(p, 2)), @intFromFloat(gn(p, 3)), @intFromFloat(gn(p, 4)), @intFromFloat(gn(p, 5)), gn(p, 6), gn(p, 7), gn(p, 8))));
@@ -2679,6 +2698,8 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginegpusegscanrelease", .func = &ring_SegScanRelease },
     .{ .name = "stzenginegpuopspmv", .func = &ring_OpSpmv },
     .{ .name = "stzenginegpuopspmvlanes", .func = &ring_OpSpmvLanes },
+    .{ .name = "stzenginegpuspmvplan", .func = &ring_SpmvPlan },
+    .{ .name = "stzenginegpuopspmvbinned", .func = &ring_OpSpmvBinned },
     .{ .name = "stzenginegpuopspmm", .func = &ring_OpSpmm },
     .{ .name = "stzenginegpuspmvvariantfor", .func = &ring_SpmvVariantFor },
     .{ .name = "stzenginegpubufferfilllcg", .func = &ring_BufferFillLcg },
