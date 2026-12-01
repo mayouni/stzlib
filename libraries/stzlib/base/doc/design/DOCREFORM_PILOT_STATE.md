@@ -663,3 +663,7 @@ The glossary matches a parameter by its exact name, so every parameter the port 
 The gate reads 0 errors and 162 warnings: no parameter-role warning is left. The 90 doc-complete warnings that remain all say a method does not state what it returns (stzImage 63, stzExposureResponder 7, stzImageGrid 6, stzOcr 4, stzKernelPuzzle 3, stzFederationAdmission 3). Stale notes found while reading bodies are in the CONCLUSIONS line of this date.
 
 2026-12-01 (last): the 90 returns lines are written (3384402cf). The gate reads 0 errors and 72 warnings, none of them doc-complete: 46 doc-typo-word and 26 doc-internal-shown remain. A blank comment line after a two-line brief stops the first-sentence split, so the brief fails the 140-character floor; write one sentence, a blank line, then the detail.
+
+## 2026-12-01 (end): the doc gate at zero
+
+The gate reads 0 errors and 0 warnings (f0821c088). The 26 pvt* helpers public by position carry `status internal`. The 46 words of method names kept under a misspelling on purpose are in doc/typo-reviewed.txt: typo-tolerant aliases the library keeps (and many guards pin), so they are not renamed. 30 of them have no correctly spelled twin in their class; the twin is owed when the file moves to .haro. The list is in the CONCLUSIONS line of this date.
