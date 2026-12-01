@@ -2072,6 +2072,7 @@ class stzSplitter from stzListOfNumbers
 	#   note       Private: called by the IB forms such as SplitAtSectionIB. The first section grows
 	#              at its end, the last at its start, the ones between on both sides
 	#   see        SplitAtSection
+	#   status     internal
 	def pvtSectionsToSectionsIB(xSections)
 
 		nLen = Len(xSections)

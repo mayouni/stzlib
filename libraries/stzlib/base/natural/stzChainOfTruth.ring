@@ -1036,6 +1036,7 @@ class stzChainOfTruth from stzObject
 	#   returns          a text; '"HUSSEIN"' for 'LetterOf("HUSSEIN")'
 	#   note             private; run through a subclass
 	#   see              pvtFunctionName, pvtFunctionParamType
+	#   status           internal
 	def pvtFunctionParam( pcFunctionCall )
 		_oStzStr_ = new stzString(pcFunctionCall)
 
@@ -1051,6 +1052,7 @@ class stzChainOfTruth from stzObject
 	#   returns          a text; LetterOf for 'LetterOf("HUSSEIN")'
 	#   note             private; run through a subclass
 	#   see              pvtFunctionParam
+	#   status           internal
 	def pvtFunctionName( pcFunctionCall )
 		_oStzStr_ = new stzString(pcFunctionCall)
 
@@ -1067,6 +1069,7 @@ class stzChainOfTruth from stzObject
 	#   warning          the list paSubStr is ignored: the endings in and of are fixed in the code,
 	#                    so [ "per" ] does not make Upper("H") answer 1
 	#   see              pvtFunctionName
+	#   status           internal
 	def pvtFunctionNameFinishesWithOneOfThese( pcFunctionCall, paSubStr )
 		/*
 		pvtFunctionNameContainsOneOfThese( pThing, [ "in", "of" ], :AtTheEnd )
@@ -1090,6 +1093,7 @@ class stzChainOfTruth from stzObject
 	#                    raises error R41 Invalid numeric string, so the OBJECT answer in the code
 	#                    is unreachable
 	#   see              pvtFunctionParam, pvtFunctionParamTypeIsOneOfThese
+	#   status           internal
 	def pvtFunctionParamType( pcFunctionCall )
 		_cParam_ = pvtFunctionParam(pcFunctionCall)
 
@@ -1115,6 +1119,7 @@ class stzChainOfTruth from stzObject
 	#   returns          1 or 0
 	#   note             private; run through a subclass
 	#   see              pvtFunctionParamType
+	#   status           internal
 	def pvtFunctionParamTypeIsOneOfThese( pcFunctionCall, paSubStr )
 		_cType_ = pvtFunctionParamType(pcFunctionCall)
 		return StzFindFirst(_cType_, paSubStr) > 0
@@ -1127,6 +1132,7 @@ class stzChainOfTruth from stzObject
 	#              not a text is never held by a text, and a list is asked through its checker, which
 	#              compares by type and member, telling A from a
 	#   see        Containing, ContainingNo
+	#   status     internal
 	def pvtHolds(p)
 		_pHeld_ = This.Value()
 

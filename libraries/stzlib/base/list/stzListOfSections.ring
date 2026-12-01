@@ -432,6 +432,7 @@ class stzListOfSections from stzLists
 	#   note        private: calling it from outside raises error R26, so it was run through a
 	#               subclass; [ 1, 10 ] and [ 2, 3 ] answer 1, and [ 1, 5 ] and [ 4, 8 ] answer 0
 	#   see         pvtDoOverlap, MergeIncluded
+	#   status      internal
 	func pvtIsInclusive(aSection1, aSection2)
 		# Returns 1 if one section includes the other	
 	
@@ -454,6 +455,7 @@ class stzListOfSections from stzLists
 	#   returns     a [ start, end ] pair
 	#   note        private; run through a subclass: [ 1, 5 ] and [ 4, 8 ] give [ 1, 8 ]
 	#   see         pvtMergeOverlappingSections, MergeIncluded
+	#   status      internal
 	func pvtMergeInclusiveSections(aSection1, aSection2)
 		# Returns a new section that spans both input sections
 		
@@ -469,6 +471,7 @@ class stzListOfSections from stzLists
 	#   returns    a number
 	#   note       private; run through a subclass: 3 and 2 give 2
 	#   see        pvtMax
+	#   status     internal
 	func pvtMin(n1, n2)
 		if n1 < n2
 			return n1
@@ -482,6 +485,7 @@ class stzListOfSections from stzLists
 	#   returns    a number
 	#   note       private; run through a subclass: 3 and 2 give 3
 	#   see        pvtMin
+	#   status     internal
 	func pvtMax(n1, n2)
 		if n1 > n2
 			return n1
@@ -496,6 +500,7 @@ class stzListOfSections from stzLists
 	#   note        private; run through a subclass: [ 1, 5 ] and [ 4, 8 ] answer 1, and [ 1, 5 ]
 	#               and [ 6, 8 ] answer 0, so neighbours do not overlap
 	#   see         pvtIsInclusive, MergeOverlapping
+	#   status      internal
 	def pvtDoOverlap(aSection1, aSection2)
 		# Returns 1 if one section overlaps the other	
 	
@@ -523,6 +528,7 @@ class stzListOfSections from stzLists
 	#   returns     a [ start, end ] pair
 	#   note        private; run through a subclass: [ 1, 5 ] and [ 4, 8 ] give [ 1, 8 ]
 	#   see         pvtMergeInclusiveSections, MergeOverlapping
+	#   status      internal
 	def pvtMergeOverlappingSections(aSection1, aSection2)
 		# Returns a new section that spans both input sections
 		

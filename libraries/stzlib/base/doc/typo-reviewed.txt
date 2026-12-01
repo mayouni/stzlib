@@ -57,3 +57,54 @@ lens
 loss
 bins
 lang
+# 2026-12-01: names the library keeps under a misspelling on purpose, so that a call typed with the
+# typo still works (typo tolerance, doc/design/NNL_REVIEW.md), many pinned by a guard that calls the
+# misspelt name. A person read each definition and its callers: none is a new typo. Where a name has no
+# correctly spelled twin yet, the twin is owed when its file moves to .haro (CONCLUSIONS 2026-12-01).
+# 'tiles' is not a typo: stzKernelMaker.Tiles is the kernel loop that walks its turns in tiles.
+befor
+betweenc
+colmun
+colq
+colse
+commun
+containg
+curren
+defaut
+endd
+equalt
+geatest
+inert
+integr
+laste
+lastt
+lowarcase
+mutch
+nagative
+nams
+negaive
+obejct
+para
+posiitons
+positon
+psoition
+randoom
+rulf
+shwo
+smalles
+sorte
+staring
+stricly
+stringfy
+strinks
+strongs
+swapc
+thqn
+tiles
+valide
+veiw
+wich
+witch
+witht
+worts
+wrtite

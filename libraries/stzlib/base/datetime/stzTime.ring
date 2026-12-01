@@ -1169,6 +1169,7 @@ class stzTime from stzObject
     #   note       a private helper that IsValid and the constructor call; a fractional second
     #              passes
     #   see        IsValid
+    #   status     internal
     def pvtIsValidHMS(_nH_, _nM_, _nS_, _nMs_)
         if _nH_ < 0 or _nH_ > 23
             return 0
@@ -1191,6 +1192,7 @@ class stzTime from stzObject
     #   note       a private helper behind the Add and Subtract methods for seconds, minutes and
     #              hours; the milliseconds are kept
     #   see        AddSeconds
+    #   status     internal
     def pvtAddTotalSeconds(_nSecs_)
         _nTotal_ = This.SecondsSinceMidnight() + _nSecs_
         _nTotal_ = _nTotal_ % 86400
@@ -1206,6 +1208,7 @@ class stzTime from stzObject
     #   returns    a number of milliseconds
     #   note       a private helper behind AddMilliseconds and MSecsTo
     #   see        pvtFromTotalMs, MSecsTo
+    #   status     internal
     def pvtToTotalMs()
         return (@nHour * 3600000) + (@nMinute * 60000) + (@nSecond * 1000) + @nMillisecond
 
@@ -1215,6 +1218,7 @@ class stzTime from stzObject
     #   returns      nothing; the object changes in place
     #   note         a private helper behind AddMilliseconds and SubtractMilliseconds
     #   see          pvtToTotalMs
+    #   status       internal
     def pvtFromTotalMs(_nTotalMs_)
         _nTotalMs_ = _nTotalMs_ % 86400000
         if _nTotalMs_ < 0
@@ -1236,6 +1240,7 @@ class stzTime from stzObject
     #   warning     any other letter that equals a token is replaced too, so a quoted h in hh 'h' mm
     #               becomes the hour
     #   see         ToString
+    #   status      internal
     def pvtFormatTime(_cFormat_)
         _cResult_ = _cFormat_
 

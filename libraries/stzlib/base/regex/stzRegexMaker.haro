@@ -1584,6 +1584,7 @@ class stzRegexMaker from stzObject
 	#              a name it does not know raises Unknown repeat kind, and RepeatedBetween with one
 	#              count instead of two raises Incorrect param type!
 	#   see        CanContainACharBetween
+	#   status     internal
 	def pvtGetRepeat(pxRepeat)
 		# [ :RepatedExactly, 3 ],
 		# [ :RepeatedAtMost, 2 ],
@@ -1657,6 +1658,7 @@ class stzRegexMaker from stzObject
 	#   returns    a text of one char, or an empty text
 	#   warning    private: calling it from outside raises R26
 	#   see        CanContainADigitBetween, CanContainADigitAmong
+	#   status     internal
 	def pvtDigitText(pxValue)
 		if IsNumber(pxValue)
 			if pxValue >= 0
@@ -1685,6 +1687,7 @@ class stzRegexMaker from stzObject
 	#   returns    a text
 	#   warning    private: calling it from outside raises R26
 	#   see        CanContainAChar, CanContainADigit
+	#   status     internal
 	def pvtKindOf(pxPair)
 		if IsList(pxPair)
 			if Len(pxPair) = 2
@@ -1702,6 +1705,7 @@ class stzRegexMaker from stzObject
 	#   returns    1 or 0
 	#   warning    private: calling it from outside raises R26
 	#   see        CanContainACharBetween, CanContainADigitBetween
+	#   status     internal
 	def pvtIsLinkedPair(pxPair)
 		if IsList(pxPair)
 			if Len(pxPair) = 2
@@ -1722,6 +1726,7 @@ class stzRegexMaker from stzObject
 	#   returns    1 or 0
 	#   warning    private: calling it from outside raises R26
 	#   see        Sequence, RepeatSequence
+	#   status     internal
 	def pvtHasSequence(pxN)
 		if IsNumber(pxN)
 			if pxN >= 1
@@ -2003,6 +2008,7 @@ class stzRecursiveRegexMaker from stzObject
 	#   returns    a number
 	#   note       private
 	#   see        HasLevel, AddChildLevel
+	#   status     internal
 	def pvtFindLevelByName(pxName)
 
 		nLevelsLen = Len(@vLevels)
@@ -2020,6 +2026,7 @@ class stzRecursiveRegexMaker from stzObject
 	#   returns    a text; empty for a position out of range
 	#   warning    private: calling it from outside raises R26
 	#   see        Pattern, SubPattern
+	#   status     internal
 	def pvtBuildPattern(pxLevel)
 
 		if pxLevel < 1 or pxLevel > Len(@vLevels)

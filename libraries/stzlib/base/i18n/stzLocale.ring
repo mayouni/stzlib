@@ -2110,6 +2110,7 @@ class stzLocale from stzObject
 	#   warning          raises an error for any other kind; private, so a call from outside the
 	#                    class raises R26
 	#   see              CurrencyISOSymbol, CurrencyNativeSymbol
+	#   status           internal
 	def pvtCurrencyXT(pcTypeOfSymbol)
 		_cCurrencyName_ = ""
 		_nLen_ = len($_aLocaleCountriesXT)
