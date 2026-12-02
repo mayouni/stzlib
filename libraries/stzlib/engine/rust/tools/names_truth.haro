@@ -1,0 +1,119 @@
+# names_truth.haro -- the names each engine library REGISTERS when haro.exe loads it, read by being the host
+#
+# The static count of portmap.haro reads Reg tables in the sources; this reads what the libraries do. haro.exe calls a
+# library's rpp_init at LoadLib, and RingVMCFunctionsList() lists every native registered so far, so the names one
+# library adds are the tail of that list after its load. Every library loads in this one process, in name order.
+#
+#   STZ_ENGINE_DIR   a built engine folder (its zig-out/bin holds the libraries)
+#   STZ_STATIC       optional: a file of "<domain><TAB><name>" lines (portmap.haro writes one with STZ_NAMES_OUT);
+#                    when given, every library's names are compared with it and each difference is printed
+#
+#   haro names_truth.haro
+#
+# The exit code is the number of libraries whose names differ from the static file (0 without one).
+
+$tDir = SysGet("STZ_ENGINE_DIR")
+$tStatic = SysGet("STZ_STATIC")
+if $tDir = ""
+	? "names_truth: STZ_ENGINE_DIR is not set; nothing was loaded"
+	Shutdown(2)
+end
+$tBin = $tDir + "/zig-out/bin"
+$tNL = Char(10)
+$tTab = Char(9)
+
+func Strip(tLine)
+	tL = tLine
+	nN = Len(tL)
+	if nN > 0
+		if tL[nN] = Char(13)
+			tL = Left(tL, nN - 1)
+		end
+	end
+	return tL
+end
+
+# the static names, domain by domain
+mStatic = [:]
+if $tStatic != ""
+	vS = Str2List(Read($tStatic))
+	for i = 1 to Len(vS)
+		tL = Strip(vS[i])
+		nT = SubStr(tL, $tTab)
+		if nT > 0
+			tDom = Left(tL, nT - 1)
+			vHad = mStatic[tDom] else []
+			vHad + Lower(SubStr(tL, nT + 1))
+			mStatic[tDom] = vHad
+		end
+	end
+end
+
+vFiles = Dir($tBin)
+vDll = []
+for i = 1 to Len(vFiles)
+	tF = vFiles[i][1]
+	if Right(tF, 4) = ".dll" and (Left(tF, 4) = "stz_" or Left(tF, 4) = "stk_")
+		vDll + tF
+	end
+end
+vDll = Sort(vDll)
+
+nBefore = Len(RingVMCFunctionsList())
+nDiffer = 0
+nTotal = 0
+for i = 1 to Len(vDll)
+	tDom = Left(vDll[i], Len(vDll[i]) - 4)
+	LoadLib($tBin + "/" + vDll[i])
+	vAll = RingVMCFunctionsList()
+	nNow = Len(vAll)
+	vMine = []
+	for j = nBefore + 1 to nNow
+		vMine + Lower(vAll[j])
+	end
+	nBefore = nNow
+	nTotal = nTotal + Len(vMine)
+	tLine = tDom + " " + String(Len(vMine))
+	if $tStatic != ""
+		vWant = mStatic[tDom] else []
+		mGot = [:]
+		for j = 1 to Len(vMine)
+			mGot[vMine[j]] = true
+		end
+		mWant = [:]
+		vMissing = []
+		for j = 1 to Len(vWant)
+			mWant[vWant[j]] = true
+			bG = mGot[vWant[j]] else false
+			if not bG
+				vMissing + vWant[j]
+			end
+		end
+		vExtra = []
+		for j = 1 to Len(vMine)
+			bW = mWant[vMine[j]] else false
+			if not bW
+				vExtra + vMine[j]
+			end
+		end
+		tLine += " static " + String(Len(vWant))
+		if Len(vMissing) > 0 or Len(vExtra) > 0
+			nDiffer = nDiffer + 1
+			tLine += "  DIFFERS: " + String(Len(vMissing)) + " static only, " + String(Len(vExtra)) + " loaded only"
+			for j = 1 to Len(vMissing)
+				if j <= 5
+					tLine += $tNL + "    static only: " + vMissing[j]
+				end
+			end
+			for j = 1 to Len(vExtra)
+				if j <= 5
+					tLine += $tNL + "    loaded only: " + vExtra[j]
+				end
+			end
+		end
+	end
+	? tLine
+	FFlush(stdout)
+end
+? "libraries loaded " + String(Len(vDll)) + "; names registered " + String(nTotal) + "; libraries whose names differ from the static file " + String(nDiffer)
+Shutdown(nDiffer)
