@@ -1,0 +1,70 @@
+# stzlib-logic R2 -- one run of tier 1 on one program of the set.
+#   STZ_ENGINE_DIR=<engine with stz_logic> haro r2_tier1.haro <name> <out file> <pred/arity> ...
+# Reads data/<name>.dl, runs it to the fixed point, writes the derived predicates' facts sorted, one a line, to the
+# out file, and prints one line:  RESULT|tier1|<name>|<facts written>|<rounds>|<ns to the fixed point>|<engine peak bytes>|<refusal or ok>
+
+load "../../../logic/stzLogicProgram.haro"
+
+vArgs = SysArgv
+nFirst = 0
+nA = Len(vArgs)
+for i = 1 to nA
+	if Right(vArgs[i], 13) = "r2_tier1.haro"
+		nFirst = i + 1
+	end
+end
+tName = vArgs[nFirst]
+tOut = vArgs[nFirst + 1]
+vPreds = []
+for i = nFirst + 2 to nA
+	vPreds + vArgs[i]
+end
+
+oP = new stzLogicProgram()
+oP.BeQuiet()
+tStatus = "ok"
+if not oP.Declare(Read("data/" + tName + ".dl"))
+	tStatus = oP.Refusal()
+end
+oP.ResetPeakBytes()
+if tStatus = "ok"
+	if not oP.Run()
+		tStatus = oP.Refusal()
+	end
+end
+
+vKeys = []
+nP = Len(vPreds)
+for iP = 1 to nP
+	tPred = ""
+	nLen = Len(vPreds[iP])
+	for j = 1 to nLen
+		tC = SubStr(vPreds[iP], j, 1)
+		if tC = "/"
+			exit
+		end
+		tPred = tPred + tC
+	end
+	vF = oP.Facts(tPred)
+	nF = Len(vF)
+	for i = 1 to nF
+		tK = tPred + "("
+		nArgs = Len(vF[i])
+		for j = 1 to nArgs
+			if j > 1
+				tK = tK + ","
+			end
+			tK = tK + vF[i][j]
+		end
+		vKeys + (tK + ")")
+	end
+end
+vKeys = Sort(vKeys)
+hFile = FOpen(tOut, "wb")
+nK = Len(vKeys)
+for i = 1 to nK
+	FWrite(hFile, vKeys[i] + Char(10))
+end
+FClose(hFile)
+? "RESULT|tier1|" + tName + "|" + String(nK) + "|" + String(oP.Rounds()) + "|" + String(oP.RunNanoseconds()) + "|" + String(oP.PeakBytes()) + "|" + tStatus
+oP.Destroy()

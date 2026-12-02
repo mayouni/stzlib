@@ -1,0 +1,150 @@
+# stzlib-logic R2 -- the measurement of tier 1 against SWI-Prolog with tabling, on the fixed program set.
+# Run from inside test/logic/bench on haro.exe, after r2_programs.haro wrote data/ and r2_run.ps1 ran them:
+#   haro r2_table.haro [name ...]
+# With no name, every program of data/PROGRAMS.txt, in its order.
+#
+# r2_run.ps1 ran each program four times -- tier 1, SWI-Prolog, tier 1, SWI-Prolog, alternated so the drift of the
+# machine falls on both arms -- each in its own process, and kept each process's peak working set (the same
+# instrument for both; read every 20 ms, so a run of a few milliseconds reports a lower bound). Each side wrote its
+# derived facts, sorted, one a line; the two files must be equal byte for byte, which compares the answers as sets.
+# Each side reports its own time to the fixed point: tier 1 the engine's run, SWI-Prolog the completion of every
+# table (answers are read after its clock stops). This program reads what the runs kept; it starts no process.
+# Writes out/R2_ROWS.md and prints each row; R2_TABLE.md is the report built from those rows.
+
+
+func Fields(tLine, tSep)
+	vOut = []
+	tCur = ""
+	nLen = Len(tLine)
+	for i = 1 to nLen
+		tC = SubStr(tLine, i, 1)
+		if tC = tSep
+			vOut + Trim(tCur)
+			tCur = ""
+		else
+			tCur = tCur + tC
+		end
+	end
+	vOut + Trim(tCur)
+	return vOut
+end
+
+func Lines(tText)
+	return Fields(Swapped(tText, Char(13), ""), Char(10))
+end
+
+func Swapped(tIn, tOld, tNew)
+	tOut = ""
+	nLen = Len(tIn)
+	for i = 1 to nLen
+		tC = SubStr(tIn, i, 1)
+		if tC = tOld
+			tOut = tOut + tNew
+		else
+			tOut = tOut + tC
+		end
+	end
+	return tOut
+end
+
+# one run's results, read from what r2_run.ps1 kept: [ result fields, peak bytes, wall ms, status ]
+func RunOnce(tSide, vProg, nK)
+	tBase = "out/" + vProg[1] + "." + tSide + "." + String(nK)
+	if not FExists(tBase + ".peak")
+		return [ [], 0, 0, "not run" ]
+	end
+	vPeak = Fields(Lines(Read(tBase + ".peak"))[1], "|")
+	vRes = []
+	vLog = Lines(Read(tBase + ".log"))
+	nLog = Len(vLog)
+	for i = 1 to nLog
+		if Left(vLog[i], 7) = "RESULT|"
+			vRes = Fields(vLog[i], "|")
+		end
+	end
+	return [ vRes, Number(vPeak[1]), Number(vPeak[2]), vPeak[3] ]
+end
+
+func Larger(nX, nY)
+	if nX > nY
+		return nX
+	end
+	return nY
+end
+
+func Ms(nNs)
+	return String(Divide(nNs, 1000000, 1))
+end
+
+func MB(nBytes)
+	return String(Divide(nBytes, 1048576, 1))
+end
+
+vArgs = SysArgv
+nFirst = 0
+nA = Len(vArgs)
+for i = 1 to nA
+	if Right(vArgs[i], 13) = "r2_table.haro"
+		nFirst = i + 1
+	end
+end
+vOnly = []
+if nFirst > 0
+	for i = nFirst to nA
+		vOnly + vArgs[i]
+	end
+end
+
+vProgs = []
+vList = Lines(Read("data/PROGRAMS.txt"))
+nList = Len(vList)
+for i = 1 to nList
+	if vList[i] != "" and Left(vList[i], 1) != "#"
+		vP = Fields(vList[i], "|")
+		if Len(vOnly) = 0 or Find(vOnly, vP[1]) > 0
+			vProgs + vP
+		end
+	end
+end
+
+tTable = "| program | family | size | facts tier 1 | facts SWI | same set | rounds | ms tier 1 (A1, A2) | ms SWI (B1, B2) | peak MB tier 1 process | peak MB SWI process | engine-held MB |" + Char(10)
+tTable = tTable + "|---|---|---|---|---|---|---|---|---|---|---|---|" + Char(10)
+nP = Len(vProgs)
+for iP = 1 to nP
+	vProg = vProgs[iP]
+	vA1 = RunOnce("tier1", vProg, 1)
+	vB1 = RunOnce("swi", vProg, 1)
+	vA2 = RunOnce("tier1", vProg, 2)
+	vB2 = RunOnce("swi", vProg, 2)
+	tSame = "no"
+	if vA1[4] = "done" and vB1[4] = "done" and Len(vA1[1]) >= 8 and Len(vB1[1]) >= 8
+		if Read("out/" + vProg[1] + ".tier1.txt") = Read("out/" + vProg[1] + ".swi.txt")
+			tSame = "yes"
+		end
+	end
+	tFactsA = "-"
+	tRounds = "-"
+	tMsA = vA1[4]
+	tHeld = "-"
+	if Len(vA1[1]) >= 8 and vA2[4] = "done"
+		tFactsA = vA1[1][4]
+		tRounds = vA1[1][5]
+		tMsA = Ms(Number(vA1[1][6])) + ", " + Ms(Number(vA2[1][6]))
+		tHeld = MB(Number(vA1[1][7]))
+		if vA1[1][8] != "ok"
+			tFactsA = tFactsA + " (" + vA1[1][8] + ")"
+		end
+	end
+	tFactsB = "-"
+	tMsB = vB1[4]
+	if Len(vB1[1]) >= 8 and vB2[4] = "done"
+		tFactsB = vB1[1][4]
+		tMsB = Ms(Number(vB1[1][6])) + ", " + Ms(Number(vB2[1][6]))
+	end
+	tRow = "| " + vProg[1] + " | " + vProg[2] + " | " + vProg[3] + " | " + tFactsA + " | " + tFactsB + " | " + tSame + " | " + tRounds +
+		" | " + tMsA + " | " + tMsB + " | " + MB(Larger(vA1[2], vA2[2])) + " | " + MB(Larger(vB1[2], vB2[2])) + " | " + tHeld + " |"
+	? tRow
+	tTable = tTable + tRow + Char(10)
+	Write("out/R2_ROWS.md", tTable)
+end
+? "written: out/R2_ROWS.md (R2_TABLE.md is the report built from it)"

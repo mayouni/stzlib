@@ -1,0 +1,250 @@
+# stzlib-logic R2 -- the fixed program set of the measurement against SWI-Prolog, written once, before any timing.
+# Run from inside test/logic/bench on haro.exe (no engine needed):  haro r2_programs.haro
+#
+# Writes, into data/, each program twice: <name>.dl in the logic core's form, and <name>.pl in Prolog, the same facts
+# and rules, every derived predicate declared `:- table`. `not` becomes `\+`, `!=` becomes `\==`; nothing else differs.
+# Every generated graph comes from a fixed linear congruential generator (MINSTD: 48271, mod 2^31 - 1), so the set is the same on every machine.
+# The list (name, family, size) is the PROGRAMS table at the end of this file and in data/PROGRAMS.txt.
+# Sizes go up to the largest whose result stays inside the 4,000,000-fact budget: points-to on 20,000 statements was
+# in the first list and passes it, so 2,500 took its place before either was timed.
+
+$nSeed = 1
+func NextRand(nMax)
+	$nSeed = ($nSeed * 48271) % 2147483647
+	return ($nSeed % nMax) + 1
+end
+
+func Node(nI)
+	return "n" + String(nI)
+end
+
+# ---------------------------------------------------------------- rule sets (engine form; .pl is derived from it)
+
+$tClosure = "path(X, Y) :- edge(X, Y)." + Char(10) + "path(X, Z) :- path(X, Y), edge(Y, Z)." + Char(10)
+
+$tSameGen = "sg(X, X) :- par(X, _)." + Char(10) + "sg(X, X) :- par(_, X)." + Char(10) +
+	"sg(X, Y) :- par(X, XP), sg(XP, YP), par(Y, YP)." + Char(10)
+
+$tPointsTo = "pt(V, O) :- addr(V, O)." + Char(10) +
+	"pt(V, O) :- assign(V, W), pt(W, O)." + Char(10) +
+	"pt(O2, O) :- store(V, W), pt(V, O2), pt(W, O)." + Char(10) +
+	"pt(V, O) :- load(V, W), pt(W, O2), pt(O2, O)." + Char(10)
+
+# stzGraphRule's three derivations to their closure, as the R1 twin guard holds them
+$tDerivations = "t(X, Y) :- edge(X, Y)." + Char(10) +
+	"t(X, Z) :- t(X, Y), t(Y, Z), X != Z." + Char(10) +
+	"s(X, Y) :- edge(X, Y)." + Char(10) +
+	"s(Y, X) :- s(X, Y)." + Char(10) +
+	"h(X, Y) :- edge(X, Y)." + Char(10) +
+	"h(X, Z) :- h(X, Y), h(Y, Z), X != Z, rank(X, A), rank(Y, B), rank(Z, C), A < B, B < C." + Char(10)
+
+$tNegation = "reach(n1) :- node(n1)." + Char(10) +
+	"reach(Y) :- reach(X), edge(X, Y)." + Char(10) +
+	"unreached(X) :- node(X), not reach(X)." + Char(10) +
+	"sink(X) :- node(X), not edge(X, _)." + Char(10) +
+	"deadend(X) :- reach(X), sink(X)." + Char(10) +
+	"island(X) :- unreached(X), sink(X)." + Char(10)
+
+# ---------------------------------------------------------------- facts
+
+func Edge(nA, nB)
+	return "edge(" + Node(nA) + ", " + Node(nB) + ")."
+end
+
+func ChainFacts(nN)
+	vOut = []
+	for i = 1 to nN - 1
+		vOut + (Edge(i, i + 1))
+	end
+	return vOut
+end
+
+func TreeFacts(nN)
+	vOut = []
+	for i = 2 to nN
+		vOut + (Edge(Floor(i / 2), i))
+	end
+	return vOut
+end
+
+func GridFacts(nK)
+	vOut = []
+	for iRow = 1 to nK
+		for iCol = 1 to nK
+			iN = (iRow - 1) * nK + iCol
+			if iCol < nK
+				vOut + (Edge(iN, iN + 1))
+			end
+			if iRow < nK
+				vOut + (Edge(iN, iN + nK))
+			end
+		end
+	end
+	return vOut
+end
+
+# nEdges distinct edges, no loop, over nNodes nodes
+func RandomFacts(nNodes, nEdges)
+	vOut = []
+	# the targets already drawn from each node: a short list each, so a repeat is found in constant time
+	vTargets = []
+	for i = 1 to nNodes
+		vTargets + []
+	end
+	nGot = 0
+	while nGot < nEdges
+		nA = NextRand(nNodes)
+		nB = NextRand(nNodes)
+		if nA != nB and Find(vTargets[nA], nB) = 0
+			vTargets[nA] + nB
+			vOut + (Edge(nA, nB))
+			nGot++
+		end
+	end
+	return vOut
+end
+
+func NodeFacts(nNodes)
+	vOut = []
+	for i = 1 to nNodes
+		vOut + ("node(" + Node(i) + ").")
+	end
+	return vOut
+end
+
+func RankFacts(nNodes, nRanks)
+	vOut = []
+	for i = 1 to nNodes
+		vOut + ("rank(" + Node(i) + ", " + String(NextRand(nRanks)) + ").")
+	end
+	return vOut
+end
+
+func TreeParentFacts(nN)
+	vOut = []
+	for i = 2 to nN
+		vOut + ("par(" + Node(i) + ", " + Node(Floor(i / 2)) + ").")
+	end
+	return vOut
+end
+
+# variables v1..v(n/4), objects o1..o(n/8); four kinds of statement
+func PointsToFacts(nN)
+	vOut = []
+	nV = Floor(nN / 4)
+	nO = Floor(nN / 8)
+	for i = 1 to nN
+		nKind = NextRand(10)
+		tA = "v" + String(NextRand(nV))
+		if nKind <= 4
+			vOut + ("addr(" + tA + ", o" + String(NextRand(nO)) + ").")
+		elseif nKind <= 7
+			vOut + ("assign(" + tA + ", v" + String(NextRand(nV)) + ").")
+		elseif nKind <= 8
+			vOut + ("store(" + tA + ", v" + String(NextRand(nV)) + ").")
+		else
+			vOut + ("load(" + tA + ", v" + String(NextRand(nV)) + ").")
+		end
+	end
+	return vOut
+end
+
+# ---------------------------------------------------------------- the Prolog form
+
+func Both(vA, vB)
+	vOut = vA
+	nB = Len(vB)
+	for i = 1 to nB
+		vOut + vB[i]
+	end
+	return vOut
+end
+
+func Replaced(tIn, tOld, tNew)
+	tOut = ""
+	nOld = Len(tOld)
+	nAt = 1
+	nLen = Len(tIn)
+	while nAt <= nLen
+		if SubStr(tIn, nAt, nOld) = tOld
+			tOut = tOut + tNew
+			nAt += nOld
+		else
+			tOut = tOut + SubStr(tIn, nAt, 1)
+			nAt++
+		end
+	end
+	return tOut
+end
+
+func WriteProgram(tPath, tHead, vFacts, tRules)
+	hFile = FOpen(tPath, "wb")
+	FWrite(hFile, tHead)
+	nF = Len(vFacts)
+	for i = 1 to nF
+		FWrite(hFile, vFacts[i] + Char(10))
+	end
+	FWrite(hFile, tRules)
+	FClose(hFile)
+end
+
+# ---------------------------------------------------------------- the table, and the writing
+
+# [ name, family, size, facts, rules, derived predicates as name/arity ]
+func AllPrograms
+	vP = []
+	vP + [ "tc_chain_100", "closure, chain", 100, ChainFacts(100), $tClosure, [ "path/2" ] ]
+	vP + [ "tc_chain_400", "closure, chain", 400, ChainFacts(400), $tClosure, [ "path/2" ] ]
+	vP + [ "tc_chain_1000", "closure, chain", 1000, ChainFacts(1000), $tClosure, [ "path/2" ] ]
+	vP + [ "tc_tree_1023", "closure, binary tree", 1023, TreeFacts(1023), $tClosure, [ "path/2" ] ]
+	vP + [ "tc_tree_8191", "closure, binary tree", 8191, TreeFacts(8191), $tClosure, [ "path/2" ] ]
+	vP + [ "tc_tree_65535", "closure, binary tree", 65535, TreeFacts(65535), $tClosure, [ "path/2" ] ]
+	vP + [ "tc_grid_10", "closure, grid", 100, GridFacts(10), $tClosure, [ "path/2" ] ]
+	vP + [ "tc_grid_20", "closure, grid", 400, GridFacts(20), $tClosure, [ "path/2" ] ]
+	vP + [ "tc_grid_40", "closure, grid", 1600, GridFacts(40), $tClosure, [ "path/2" ] ]
+	$nSeed = 101
+	vP + [ "tc_random_100", "closure, random graph (2 edges a node)", 100, RandomFacts(100, 200), $tClosure, [ "path/2" ] ]
+	vP + [ "tc_random_300", "closure, random graph (2 edges a node)", 300, RandomFacts(300, 600), $tClosure, [ "path/2" ] ]
+	vP + [ "tc_random_700", "closure, random graph (2 edges a node)", 700, RandomFacts(700, 1400), $tClosure, [ "path/2" ] ]
+	vP + [ "sg_tree_127", "same generation, binary tree", 127, TreeParentFacts(127), $tSameGen, [ "sg/2" ] ]
+	vP + [ "sg_tree_511", "same generation, binary tree", 511, TreeParentFacts(511), $tSameGen, [ "sg/2" ] ]
+	vP + [ "sg_tree_1023", "same generation, binary tree", 1023, TreeParentFacts(1023), $tSameGen, [ "sg/2" ] ]
+	$nSeed = 202
+	vP + [ "pointsto_1000", "points-to, four rules", 1000, PointsToFacts(1000), $tPointsTo, [ "pt/2" ] ]
+	vP + [ "pointsto_2500", "points-to, four rules", 2500, PointsToFacts(2500), $tPointsTo, [ "pt/2" ] ]
+	vP + [ "pointsto_5000", "points-to, four rules", 5000, PointsToFacts(5000), $tPointsTo, [ "pt/2" ] ]
+	$nSeed = 303
+	vP + [ "derive_random_100", "stzGraphRule's three derivations, random graph", 100, Both(RandomFacts(100, 150), RankFacts(100, 20)), $tDerivations, [ "t/2", "s/2", "h/2" ] ]
+	vP + [ "derive_random_300", "stzGraphRule's three derivations, random graph", 300, Both(RandomFacts(300, 450), RankFacts(300, 20)), $tDerivations, [ "t/2", "s/2", "h/2" ] ]
+	$nSeed = 404
+	vP + [ "neg_random_1000", "stratified negation, random graph", 1000, Both(NodeFacts(1000), RandomFacts(1000, 900)), $tNegation, [ "reach/1", "unreached/1", "sink/1", "deadend/1", "island/1" ] ]
+	vP + [ "neg_random_10000", "stratified negation, random graph", 10000, Both(NodeFacts(10000), RandomFacts(10000, 9000)), $tNegation, [ "reach/1", "unreached/1", "sink/1", "deadend/1", "island/1" ] ]
+	vP + [ "neg_random_100000", "stratified negation, random graph", 100000, Both(NodeFacts(100000), RandomFacts(100000, 90000)), $tNegation, [ "reach/1", "unreached/1", "sink/1", "deadend/1", "island/1" ] ]
+	return vP
+end
+
+tPlHead = ":- style_check(-singleton)." + Char(10) + ":- style_check(-discontiguous)." + Char(10)
+nT0 = Clock()
+vP = AllPrograms()
+? "generated in " + String((Clock() - nT0) / ClocksPerSecond()) + " s"
+nP = Len(vP)
+tList = "# name | family | size | derived predicates" + Char(10)
+for i = 1 to nP
+	vOne = vP[i]
+	WriteProgram("data/" + vOne[1] + ".dl", "#budget 4000000." + Char(10), vOne[4], vOne[5])
+	tHead = tPlHead
+	tD = ""
+	nD = Len(vOne[6])
+	for j = 1 to nD
+		tHead = tHead + ":- table " + vOne[6][j] + "." + Char(10)
+		if j > 1
+			tD = tD + " "
+		end
+		tD = tD + vOne[6][j]
+	end
+	WriteProgram("data/" + vOne[1] + ".pl", tHead, vOne[4], Replaced(Replaced(vOne[5], "not ", "\+ "), " != ", " \== "))
+	tList = tList + vOne[1] + " | " + vOne[2] + " | " + String(vOne[3]) + " | " + tD + Char(10)
+	? vOne[1] + "  " + String(Len(vOne[4])) + " facts"
+end
+Write("data/PROGRAMS.txt", tList)
+? String(nP) + " programs written"

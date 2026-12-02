@@ -1,0 +1,24 @@
+# name | family | size | derived predicates
+tc_chain_100 | closure, chain | 100 | path/2
+tc_chain_400 | closure, chain | 400 | path/2
+tc_chain_1000 | closure, chain | 1000 | path/2
+tc_tree_1023 | closure, binary tree | 1023 | path/2
+tc_tree_8191 | closure, binary tree | 8191 | path/2
+tc_tree_65535 | closure, binary tree | 65535 | path/2
+tc_grid_10 | closure, grid | 100 | path/2
+tc_grid_20 | closure, grid | 400 | path/2
+tc_grid_40 | closure, grid | 1600 | path/2
+tc_random_100 | closure, random graph (2 edges a node) | 100 | path/2
+tc_random_300 | closure, random graph (2 edges a node) | 300 | path/2
+tc_random_700 | closure, random graph (2 edges a node) | 700 | path/2
+sg_tree_127 | same generation, binary tree | 127 | sg/2
+sg_tree_511 | same generation, binary tree | 511 | sg/2
+sg_tree_1023 | same generation, binary tree | 1023 | sg/2
+pointsto_1000 | points-to, four rules | 1000 | pt/2
+pointsto_2500 | points-to, four rules | 2500 | pt/2
+pointsto_5000 | points-to, four rules | 5000 | pt/2
+derive_random_100 | stzGraphRule's three derivations, random graph | 100 | t/2 s/2 h/2
+derive_random_300 | stzGraphRule's three derivations, random graph | 300 | t/2 s/2 h/2
+neg_random_1000 | stratified negation, random graph | 1000 | reach/1 unreached/1 sink/1 deadend/1 island/1
+neg_random_10000 | stratified negation, random graph | 10000 | reach/1 unreached/1 sink/1 deadend/1 island/1
+neg_random_100000 | stratified negation, random graph | 100000 | reach/1 unreached/1 sink/1 deadend/1 island/1
