@@ -1514,18 +1514,26 @@ fn propertyCmd(a: std.mem.Allocator, args: []const []const u8) !void {
         const base = std.fs.path.basename(tour);
         id = if (std.mem.lastIndexOfScalar(u8, base, '.')) |dot| base[0..dot] else base;
     }
+    std.fs.cwd().access(tour, .{}) catch fail(try std.fmt.allocPrint(a, "testoor property: no such tour: {s}" ++ "\n", .{tour}));
     const Ctx = struct {
         spec: R.TourSpec,
         seed: f64,
         timeout: f64,
         start: f64,
+        /// how the last run that did not hold ended: `diverged` when its claim had another result, `broke` when the
+        /// program stopped, and so on -- the counterexample's line says it, so a run that never started is not read
+        /// as a claim refuted
+        failed: []const u8 = "",
         fn holds(ctx: *anyopaque, al: std.mem.Allocator, input_json: []const u8) anyerror!bool {
             const self: *@This() = @ptrCast(@alignCast(ctx));
             const env = try al.alloc(W.Env, 1);
             env[0] = .{ .key = Pr.input_var, .value = input_json };
             self.spec.env = env;
             const w = try R.walkOnceSaid(al, self.spec, self.seed, self.timeout, self.start, null);
-            return std.mem.eql(u8, w.tour.run.state.name(), "kept");
+            const st = w.tour.run.state.name();
+            if (std.mem.eql(u8, st, "kept")) return true;
+            self.failed = st;
+            return false;
         }
     };
     var ctx = Ctx{ .spec = try R.haroTour(a, std.fs.path.dirname(tour) orelse ".", std.fs.path.basename(tour), haro), .seed = seed, .timeout = timeout, .start = start };
@@ -1545,7 +1553,7 @@ fn propertyCmd(a: std.mem.Allocator, args: []const []const u8) !void {
     } else {
         var cb = T.Buf.init(a);
         try Pr.writeValue(&cb, w.record.counterexample.?);
-        sayErr(try std.fmt.allocPrint(a, "testoor property: {s} did not hold: counterexample {s} after {d} shrink(s), the input {d} of those tried ({d} runs, {d} s)" ++ "\n", .{ id, try cb.done(), w.record.shrinks.?, w.record.tried, w.runs, secs }));
+        sayErr(try std.fmt.allocPrint(a, "testoor property: {s} did not hold: counterexample {s}, its run {s}, after {d} shrink(s), the input {d} of those tried ({d} runs, {d} s)" ++ "\n", .{ id, try cb.done(), ctx.failed, w.record.shrinks.?, w.record.tried, w.runs, secs }));
         std.process.exit(1);
     }
 }

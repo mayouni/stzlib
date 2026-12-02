@@ -226,8 +226,10 @@ breaks, or whose claim is different, did not hold.
 - **The record** (`"testoor":"property"`): `tour`, `property` (the record of 4.4, in its key order: `id`, the file's base
   name unless `--id` names one, `domain`, `seed`, `tried`, `of`, `exhaustive`, `held`, `counterexample`, `shrinks`),
   `grade` (`exhausted` when it held on every value of the domain, `generalised` when it held on every input tried of a
-  larger one, null when it did not hold) and `runs`. A line for a person goes to the standard error. **Exit 1** when it did
-  not hold, 0 otherwise.
+  larger one, null when it did not hold) and `runs`. A line for a person goes to the standard error, and names how the
+  counterexample's last run ended (`diverged`, `broke` ...), so a run that never started is not read as a claim refuted.
+  **Exit 1** when it did not hold, 0 otherwise; **exit 2**, refused, when the tour's file is not there. Measured on three
+  seeds of the book's example: first failures at the 11th, 2nd and 13th list, all shrunk to the same `{"xs":[-1]}`.
 - **One run per input costs a process each**: measured 2026-12-02 on haro.exe, a tour of the Testoor book's examples,
   200 lists in 3.7 s; a refutation found at the eleventh list and shrunk in 4 steps, 20 runs in 0.4 s.
 - **The next step**: its grade written into a walk's ladder for the tour's nodes, as a
