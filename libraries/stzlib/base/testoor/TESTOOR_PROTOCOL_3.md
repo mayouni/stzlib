@@ -206,6 +206,49 @@ line is. The face writes the line through the core (op `line`), so key order and
   `"generalised"` and `"exhausted"`, after `"exemplified"`, when any tour of the run carries a property; so does the prose,
   highest grade first: `ladder: 1 exhausted, 1 generalised, 0 exemplified, 1 observed, 1 named, of 4 owned`.
 
+### 4.7 A property walked one run per input: `testoor property` (2026-12-02)
+
+    testoor property TOUR.haro --domain "NAME KIND ..." [--tries N] [--seed S] [--id ID] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]
+
+The property tour of 4.2 to 4.5 runs its loop inside ONE walk, through the library's face (`TestoorProperty`), which only a
+program that loads the library has. A test written in Haro that loads nothing gets the same inputs and the same shrink from
+the core this way: Testoor walks the tour **once for each input**, the input in the variable **`TESTOOR_INPUT`**, a JSON
+object written as 4.2 writes an input (`engine/src/testoor_property.zig`, `walkInputs`). The tour reads it with
+`TestoorInput(NAME)`, from `base/testoor/testoor_input.haro`, a file of Haro that loads nothing, and makes its claims as
+any tour does. A run is judged as a walk judges it; **the claim held on an input when the run is `kept`**, so a run that
+breaks, or whose claim is different, did not hold.
+
+- **The inputs** are the core's, in its order (4.2): every value when the domain is no larger than `--tries` (100 by
+  default), else the origin and draws from `--seed` (5 by default).
+- **The first input that does not hold is shrunk** as 4.3 says, one run per candidate: the first candidate that still
+  fails becomes the input and the candidates are asked again, until none fails. Inputs and shrinks together take at most
+  **1,000 runs**, the library face's bound.
+- **The record** (`"testoor":"property"`): `tour`, `property` (the record of 4.4, in its key order: `id`, the file's base
+  name unless `--id` names one, `domain`, `seed`, `tried`, `of`, `exhaustive`, `held`, `counterexample`, `shrinks`),
+  then, when it did not hold, **`found`**, the input as the walk met it before the shrink (since 2026-12-03, when
+  the Testoor book's chapter 28 needed to show where its shrink began), then `grade` (`exhausted` when it held on every value of the domain, `generalised` when it held on every input tried of a
+  larger one, null when it did not hold) and `runs`. A line for a person goes to the standard error, and names how the
+  counterexample's last run ended (`diverged`, `broke` ...), so a run that never started is not read as a claim refuted.
+  **Exit 1** when it did not hold, 0 otherwise; **exit 2**, refused, when the tour's file is not there. Measured on three
+  seeds of the book's example: first failures at the 11th, 2nd and 13th list, all shrunk to the same `{"xs":[-1]}`;
+  seed 5 found `{"xs":[-14]}` and seed 42 `{"xs":[-5,-4,-1,-18]}`, each shrunk in 4 steps.
+- **One run per input costs a process each**: measured 2026-12-02 on haro.exe, a tour of the Testoor book's examples,
+  200 lists in 3.7 s; a refutation found at the eleventh list and shrunk in 4 steps, 20 runs in 0.4 s.
+- **The next step**: its grade written into a walk's ladder for the tour's nodes, as a
+  property line printed in a walk does (4.6). Its grade is the record's own. `testoor exhaust`'s grade (6.17) takes the
+  same step, for the nodes its tour reaches (decided 2026-12-03, when the Testoor book's chapters 27 and 29 named both).
+
+Tests of the core: "a property walked one run per input: every list of up to three items of 0 or 1, fifteen of them, is
+grade 4"; "a property that fails on one list is refuted by it, and no simpler list fails"; "a property over a domain
+larger than the tries is grade 3, and a failure shrinks to the smallest input" (191 of 191); "a refuted property
+keeps the input as it was found, before the shrink, beside the counterexample" (192 of 192, 2026-12-03). The input file's own test,
+`base/test/testoor/testoor_input_narrated.haro`, reads numbers, texts, nested lists and escapes: 14 of 14.
+
+**The clock file follows `testoor exhaust`** (6.17) the same day: in `base/testoor/testoor_clock.haro`, a weather declared
+without a tick takes the next of the ticks `TESTOOR_SCHEDULE` names, then 1 + Random(5) from the seed; so `testoor exhaust`
+walks every schedule of a Haro tour that loads nothing. Measured on the book's worker example, two kills at picked ticks,
+6 steps: 30 of 36 schedules kept, `[1, 1]` the first counterexample, in 0.8 s.
+
 ## 5. The floor asks for a grade (V4)
 
 A gate can now ask for more than kept claims: that every node a change reaches stand on a grade of the ladder. This is the
@@ -969,7 +1012,8 @@ ticks, and the seed's after; a tick the tour names is the tour's. A tour knows n
 given, `[testoor weather child_killed@3]`, as always.
 
 `exhaust` walks the tour once for every schedule of `--picks` picks in `[1..K]^N` (`--depth`, 6 by default, at most 4,096
-schedules; beyond is refused, never sampled), the first pick varying slowest, and writes the **exhaustion record**
+schedules; beyond is refused, never sampled), the first pick varying slowest, and writes the **exhaustion record** (it exits 1 when a schedule was not kept, 0 when every one was; since 2026-12-02, when
+the Testoor book's Part VI found it exiting 0 on a refutation)
 (`engine/src/testoor_exhaust.zig`): `of` (K^N), `tried`, `kept`, **`grade` 4 only when every schedule of the bound was walked
 and kept**, else null; the `first_counterexample` in order, which is the smallest; and each schedule not kept with its state
 and verdict. Grade 4 holds **inside the bound**: N picks, ticks up to K, the seed `--seed`.
