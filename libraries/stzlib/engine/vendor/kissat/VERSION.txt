@@ -1,0 +1,32 @@
+Kissat 4.0.4 -- the SAT solver (MIT, see LICENSE)
+
+Source:   https://github.com/arminbiere/kissat , tag rel-4.0.4, the archive
+          https://github.com/arminbiere/kissat/archive/refs/tags/rel-4.0.4.tar.gz
+          (532,329 bytes), downloaded 2026-12-02 by stzlib-logic, rung R3 (COMPASS-EXTERCODE-01 (c), ruled by the
+          Principal 2026-12-02; under 10 MB from the upstream project, PRINCIPAL-DOWNLOADBANDS-01).
+
+WHAT IS HERE (205 files): every .c and .h of the archive's src/, flat in src/, with LICENSE (MIT). Not one file is
+edited. Not vendored: src/configure, the scripts, the tests and the makefile.
+  Built by build.zig addKissat into stz_logic only (needs_kissat), from every src/*.c except main.c,
+  application.c and handle.c (the command-line program), with -DNDEBUG -DQUIET -DNPROOFS: no assertions, no
+  messages, no proof files; and -mno-ms-bitfields, which Windows needs: the Microsoft layout of mixed bit-fields
+  makes Kissat's packed watch 8 bytes where it is 4, which its own assertion catches (inline.h:79) and its release
+  build turns into a crash. -DQUIET is also what lets resources.c compile on Windows. The one header the upstream build generates, build.h (version, compiler, id, build),
+  is engine/src/kissat_build/build.h, five lines, the only shim. Called from sat.zig through the IPASIR calls of
+  kissat.h (kissat_init, kissat_add, kissat_solve, kissat_value, kissat_release), kissat_set_conflict_limit, and
+  kissat_terminate from a watchdog thread for the time budget: Kissat 4.0.4 stores the callback of
+  kissat_set_terminate and never calls it.
+  Kissat's own limit, said so a reader is not surprised: kissat_solve is called once per solver; a solver is not
+  incremental.
+
+The archive's sha256 below is the one COMPUTED on download: GitHub publishes no hash for a tag archive, so it cannot
+be compared with an upstream value, and the tree below is the checked-in subset, not the archive.
+
+--- SBOM record (read by engine/tools/sbom.py; keep the keys) ---
+Component:        kissat
+Version:          4.0.4
+Source:           https://github.com/arminbiere/kissat/archive/refs/tags/rel-4.0.4.tar.gz
+Licence:          MIT
+Purl:             pkg:github/arminbiere/kissat@rel-4.0.4
+Archive-SHA-256:  bfe93eaa6323b48011e4b1fcf74b3f2e20f9de544767e728009e5b2018296193
+Tree-Digest:      11662cc3f756040e773d7ab9230a70e57e922a14984462d58fd396a3ed2928cf

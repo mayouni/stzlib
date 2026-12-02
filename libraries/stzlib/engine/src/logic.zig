@@ -210,7 +210,10 @@ fn projHash(t: []const u32, mask: u32) u64 {
 
 // ---------------------------------------------------------------- the program
 
+pub const MAGIC: u64 = 0x5354_5a4c_4f47_0001; // "STZLOG" -- a handle of another kind is refused
+
 pub const Program = struct {
+    magic: u64 = MAGIC,
     counting: *Counting,
     a: Allocator,
     syms: std.ArrayListUnmanaged([]const u8) = .{},
@@ -273,6 +276,7 @@ pub const Program = struct {
         p.nums.deinit(a);
         p.symmap.deinit(a);
         p.msg.deinit(a);
+        p.magic = 0;
         a.destroy(p);
         c.child.destroy(c);
     }

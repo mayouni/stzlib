@@ -19,6 +19,7 @@ const Domain = struct {
     needs_stb: bool = false, // vendored stb_truetype + stb_image (GR1 text/texture)
     needs_webp: bool = false, // vendored libwebp, DECODER ONLY (IM9b) -- SEE addWebp
     needs_quirc: bool = false, // vendored quirc, the QR reader (IM9c) -- SEE addQuirc
+    needs_kissat: bool = false, // vendored Kissat, the SAT solver (stzlib-logic R3) -- SEE addKissat
     needs_textshape: bool = false, // vendored HarfBuzz + SheenBidi (GR2 text pipeline)
     needs_glfw: bool = false, // vendored GLFW (GR5 windowing) -- SEE addGlfw
     needs_miniaudio_dec: bool = false, // miniaudio, decoders only (SN1 portable half)
@@ -129,7 +130,7 @@ const base_domains = [_]Domain{
     .{ .name = "stz_relations", .entry = "src/stz_relations_entry.zig", .needs_ring = true },
     .{ .name = "stz_statemachine", .entry = "src/stz_statemachine_entry.zig", .needs_ring = true },
     // the logic core, tier 1 (stzlib-logic R1, COMPASS-EXTERCODE-01 (b)): rules to a fixed point, written in Zig, vendoring nothing
-    .{ .name = "stz_logic", .entry = "src/stz_logic_entry.zig", .needs_ring = true },
+    .{ .name = "stz_logic", .entry = "src/stz_logic_entry.zig", .needs_ring = true, .needs_kissat = true },
     // Modern/neural tier: vendored ggml (CPU-only) for runtime GGUF inference.
     // needs_wgpu: the forward pass routes big matmuls through the wgpu plane
     // (neural_gpu.zig imports gpu.zig -- headers only, runtime LoadLibrary).
@@ -625,6 +626,37 @@ fn addQuirc(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build)
     lib.addCSourceFiles(.{
         .files = &.{ "vendor/quirc/decode.c", "vendor/quirc/identify.c", "vendor/quirc/quirc.c", "vendor/quirc/version_db.c" },
         .flags = &.{"-fno-sanitize=undefined"},
+    });
+}
+
+// Kissat, the SAT solver (stzlib-logic R3; vendor/kissat/VERSION.txt): every src/*.c but the command-line program
+// (main.c, application.c, handle.c), unedited. -DNDEBUG -DQUIET -DNPROOFS: no assertions, no messages, no proof
+// files. The one header the upstream build generates, build.h, is src/kissat_build/build.h (five lines). Without the
+// UB sanitizer: Kissat packs bits and indexes by design, as its own release build does. -mno-ms-bitfields: on
+// Windows the compiler lays out bit-fields of mixed types the Microsoft way, which makes Kissat's packed watch 8
+// bytes where it is 4 (its own assertion, inline.h:79), and the release build then corrupts memory; GCC's layout is
+// Kissat's. No structure with bit-fields crosses kissat.h, so the flag changes nothing the engine sees. -DQUIET is
+// what lets resources.c compile on Windows (it reads getrusage only to print statistics).
+fn addKissat(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build) void {
+    mod.addIncludePath(b.path("vendor/kissat/src"));
+    mod.addIncludePath(b.path("src/kissat_build"));
+    var files: std.ArrayListUnmanaged([]const u8) = .{};
+    var dir = std.fs.cwd().openDir(b.pathFromRoot("vendor/kissat/src"), .{ .iterate = true }) catch @panic("vendor/kissat/src");
+    defer dir.close();
+    var it = dir.iterate();
+    while (it.next() catch null) |e| {
+        if (e.kind != .file or !std.mem.endsWith(u8, e.name, ".c")) continue;
+        if (std.mem.eql(u8, e.name, "main.c") or std.mem.eql(u8, e.name, "application.c") or std.mem.eql(u8, e.name, "handle.c")) continue;
+        files.append(b.allocator, b.fmt("vendor/kissat/src/{s}", .{e.name})) catch @panic("oom");
+    }
+    std.mem.sort([]const u8, files.items, {}, struct {
+        fn lt(_: void, x: []const u8, y: []const u8) bool {
+            return std.mem.order(u8, x, y) == .lt;
+        }
+    }.lt);
+    lib.addCSourceFiles(.{
+        .files = files.items,
+        .flags = &.{ "-DNDEBUG", "-DQUIET", "-DNPROOFS", "-mno-ms-bitfields", "-fno-sanitize=undefined", "-std=gnu11" },
     });
 }
 
@@ -1274,6 +1306,7 @@ pub fn build(b: *std.Build) void {
         if (dom.needs_stb) addStb(mod, lib, b);
         if (dom.needs_webp) addWebp(mod, lib, b);
         if (dom.needs_quirc) addQuirc(mod, lib, b);
+        if (dom.needs_kissat) addKissat(mod, lib, b);
         if (dom.needs_textshape) addTextShape(mod, lib, b);
         if (dom.needs_glfw) addGlfw(mod, lib, b, target.result.os.tag);
         if (dom.needs_rmlui) {

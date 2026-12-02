@@ -1,0 +1,165 @@
+# Softanza SAT problems -- Kissat 4.0.4, vendored into the engine (stzlib-logic R3, COMPASS-EXTERCODE-01 (c)).
+#
+# A SAT problem is clauses over numbered variables. A literal is a whole number: 3 says "variable 3 is true", -3
+# says "variable 3 is false". A clause holds when one of its literals holds. Solving answers one of three things:
+#   satisfiable    with a model -- a value for every variable -- under which every clause holds. The engine checks
+#                  every clause under the model before it answers; ModelChecked() says so.
+#   unsatisfiable  no model exists.
+#   stopped        the budget ran out first: a number of conflicts (the same on every machine) or of milliseconds.
+#
+# Refusals, named (RefusalCode()):
+#   LOGIC-SAT-LITERAL      a 0 inside a clause, a literal that is not a whole number, or past 2^28 - 1
+#   LOGIC-SAT-BUDGET       more than 50,000,000 literals in all
+#   LOGIC-SAT-SOLVED-ONCE  a clause added, or a solve asked, after the solve: a problem is solved once
+#
+#   example    oS = new stzSatProblem()
+#              oS.AddClause([ 1, 2 ])        # 1 or 2
+#              oS.AddClause([ -1, 2 ])       # not 1, or 2
+#              oS.AddClause([ 1, -2 ])       # 1, or not 2
+#              oS.Solve()
+#              ? oS.IsSatisfiable()          #--> true
+#              ? oS.Model()                  #--> [ 1, 2 ]
+#              oS.Destroy()
+
+load "../../core/common/stkRingLibs.haro"
+load "../../engine/stz_logic.haro"
+
+# Creates an empty SAT problem.
+func StzSatProblem
+	return new stzSatProblem()
+end
+
+# The version of the vendored solver, such as "4.0.4".
+func StzSatSolverVersion
+	return StzEngineLogicSatVersion()
+end
+
+class stzSatProblem
+
+	nHandle   = 0
+	bLive     = false
+	tRefusal  = ""
+	nRefusal  = 0
+	nStatus   = -1
+	nConflicts = 0
+	nMilliseconds = 0
+
+	def init
+		nHandle = StzEngineLogicSatNew()
+		bLive = true
+	end
+
+	# Adds one clause, a list of literals. Answers true when kept; false, with Refusal(), when refused.
+	def AddClause(vLiterals)
+		return this._Answer(StzEngineLogicSatAddClause(nHandle, vLiterals))
+	end
+
+	# Adds many clauses, a list of lists of literals, in one call to the engine.
+	def AddClauses(vClauses)
+		vFlat = []
+		nC = Len(vClauses)
+		for i = 1 to nC
+			nL = Len(vClauses[i])
+			for j = 1 to nL
+				if vClauses[i][j] = 0
+					tRefusal = "LOGIC-SAT-LITERAL: clause " + String(i) + " holds a 0; 0 ends a clause and is no literal"
+					nRefusal = 1
+					return false
+				end
+				vFlat + vClauses[i][j]
+			end
+			vFlat + 0
+		end
+		return this._Answer(StzEngineLogicSatAddClauses(nHandle, vFlat))
+	end
+
+	# The most conflicts the solve may meet before it stops (0: no limit).
+	def SetConflictBudget(nCount)
+		nConflicts = nCount
+	end
+
+	# The most milliseconds the solve may take before it stops (0: no limit).
+	def SetTimeBudget(nMs)
+		nMilliseconds = nMs
+	end
+
+	# Solves the problem once. Answers true when it answered satisfiable or unsatisfiable; false when the budget
+	# stopped it, or when it was refused (Refusal() says which).
+	def Solve
+		nR = StzEngineLogicSatSolve(nHandle, nConflicts, nMilliseconds)
+		if nR < 0
+			tRefusal = StzEngineLogicSatError(nHandle)
+			nRefusal = 3
+			if Left(tRefusal, 21) = "LOGIC-SAT-MODEL-WRONG"
+				nRefusal = 4
+			end
+			return false
+		end
+		nStatus = nR
+		tRefusal = ""
+		nRefusal = 0
+		return nR != 0
+	end
+
+	def IsSatisfiable
+		return nStatus = 10
+	end
+	def IsUnsatisfiable
+		return nStatus = 20
+	end
+	# true when the budget stopped the solve before an answer
+	def WasStopped
+		return nStatus = 0
+	end
+
+	# true when the engine checked every clause under the model it returned
+	def ModelChecked
+		return StzEngineLogicSatStat(nHandle, "checked") = 1
+	end
+
+	# The model as signed literals, one per variable from 1: [ 1, -2, 3 ] says 1 true, 2 false, 3 true.
+	def Model
+		return StzEngineLogicSatModel(nHandle)
+	end
+
+	# true when the variable is true in the model, false otherwise.
+	def Value(nVar)
+		return StzEngineLogicSatValue(nHandle, nVar) = 1
+	end
+
+	def Variables
+		return StzEngineLogicSatStat(nHandle, "variables")
+	end
+	def Clauses
+		return StzEngineLogicSatStat(nHandle, "clauses")
+	end
+	def SolveNanoseconds
+		return StzEngineLogicSatStat(nHandle, "ns")
+	end
+
+	def Refusal
+		return tRefusal
+	end
+	def RefusalCode
+		return StzEngineLogicSatCodeName(nRefusal)
+	end
+
+	# Frees the engine's problem.
+	def Destroy
+		if bLive
+			StzEngineLogicSatFree(nHandle)
+			bLive = false
+		end
+	end
+
+	def _Answer(nCode)
+		nRefusal = nCode
+		if nCode = 0
+			tRefusal = ""
+			return true
+		end
+		tRefusal = StzEngineLogicSatError(nHandle)
+		return false
+	end
+
+end

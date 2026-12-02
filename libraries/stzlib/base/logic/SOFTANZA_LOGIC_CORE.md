@@ -10,6 +10,8 @@ the stzlib-logic desk in three tiers:
 | 2 | questions with unknowns, answered top-down with unification and backtracking | R4 | to come |
 | 3 | constraints over finite sets of values | R5 | to come |
 
+The specialised solvers are vendored beside the core: Kissat (SAT) at R3, built; clingo, HiGHS and Z3 after it.
+
 This note is the contract of tier 1: the program form, the court, the engine API, and how a run is measured.
 
 ## Terms
@@ -113,10 +115,38 @@ The stzlib face is `base/logic/stzLogicProgram.haro`: the class `stzLogicProgram
 `SetBudget`, `Run`, `Facts`, `Count`, `Has`, `Proof`, `ProofText`, `Refusal`, `RefusalCode`, and the figures of the
 last run) and the functions `StzLogicCheck` and `StzLogicFactsOf`.
 
+## The SAT solver (rung R3)
+
+Kissat 4.0.4 (MIT, C) is vendored in `engine/vendor/kissat`, unedited, and compiled into `stz_logic`. It answers
+whether clauses over numbered variables can all hold at once.
+
+- A literal is a whole number: `3` says variable 3 is true, `-3` says it is false. A clause holds when one of its
+  literals does.
+- Solving answers **satisfiable** with a model, **unsatisfiable**, or **stopped** by its budget: a number of
+  conflicts (the same on every machine) and a number of milliseconds. Kissat 4.0.4 stores the callback of
+  `kissat_set_terminate` and never calls it, so the time budget is a watchdog thread that calls `kissat_terminate`
+  at the deadline.
+- Every satisfiable answer is checked by the engine before it is returned: every clause is evaluated under the
+  model. A model that leaves a clause false is refused as `LOGIC-SAT-MODEL-WRONG`.
+- A problem is solved once (Kissat is not incremental).
+
+| name | what is refused |
+|---|---|
+| `LOGIC-SAT-LITERAL` | a 0 inside a clause, a literal that is not a whole number, or past 2^28 - 1 |
+| `LOGIC-SAT-BUDGET` | more than 50,000,000 literals in all |
+| `LOGIC-SAT-SOLVED-ONCE` | a clause added, or a solve asked, after the solve |
+
+The engine API (prefix `StzEngineLogicSat`): `New()`, `Free(h)`, `AddClause(h, lits)`, `AddClauses(h, lits with 0
+after each clause)`, `Solve(h, conflicts, ms)` answering 10, 20 or 0 (or -1 when refused), `Value(h, v)`,
+`Model(h)`, `Stat(h, name)` for `variables`, `clauses`, `literals`, `status`, `checked`, `ns`, `Error(h)`,
+`CodeName(n)`, `Version()`. The stzlib face is `base/logic/stzSatProblem.haro`: the class `stzSatProblem`.
+
 ## Guards
 
 | guard | what it holds |
 |---|---|
 | `base/test/logic/logic_tier1_narrated.haro` | 16 programs against hand-worked answers and a naive evaluator written in the guard; the court's refusals by name; the budget; proofs; provenance on and off |
 | `base/test/logic/logic_graphrule_twin_narrated.haro` | stzGraphRule's transitivity, symmetry and hierarchy, one call and to their closure, against tier 1 on six graphs |
+| `base/test/logic/logic_sat_narrated.haro` | Kissat: models checked again by the guard's own evaluation on 30 random problems and on problems with a known solution; unsatisfiable answers on pigeonhole problems, a complete graph of four in three colours and the empty clause; the budget; the refusals |
 | `zig test -lc src/logic.zig` (in the engine) | the core's own unit tests |
+| `zig test` of `src/sat.zig` with Kissat's sources (in the engine) | the SAT layer's unit tests |

@@ -12,7 +12,12 @@ const rn = R.ring_vm_api_retnumber;
 
 fn prog(p: *anyopaque) ?*Program {
     const raw = R.getHandleOrRaise(p, 1, "logic program") orelse return null;
-    return @ptrCast(@alignCast(raw));
+    const pr: *Program = @ptrCast(@alignCast(raw));
+    if (pr.magic != logic.MAGIC) {
+        R.ring_vm_error(p, "This handle is not a logic program.");
+        return null;
+    }
+    return pr;
 }
 
 fn str(p: *anyopaque, n: c_int) []const u8 {
@@ -237,6 +242,143 @@ fn ring_DefaultBudget(p: *anyopaque) callconv(.c) void {
     rn(p, @floatFromInt(logic.DEFAULT_BUDGET));
 }
 
+// ---------------------------------------------------------------- SAT (Kissat, R3)
+
+const sat = @import("sat.zig");
+
+fn satOf(p: *anyopaque) ?*sat.Sat {
+    const raw = R.getHandleOrRaise(p, 1, "SAT problem") orelse return null;
+    const s: *sat.Sat = @ptrCast(@alignCast(raw));
+    if (s.magic != sat.MAGIC) {
+        R.ring_vm_error(p, "This handle is not a SAT problem.");
+        return null;
+    }
+    return s;
+}
+
+/// a list argument of numbers as literals; a number with no integer meaning reads as a literal past the limit
+fn litList(p: *anyopaque, n: c_int, out: *std.ArrayListUnmanaged(i64)) bool {
+    const lst = R.gl(p, n) orelse return false;
+    const len: usize = @intCast(R.ringListSize(lst));
+    out.ensureTotalCapacity(gpa, len) catch return false;
+    for (0..len) |i| {
+        const item = R.ring_list_getitem_gc(null, lst, @intCast(i + 1)) orelse return false;
+        const v = R.ring_item_getnumber(item);
+        if (@floor(v) != v or @abs(v) > 9.0e15) {
+            out.appendAssumeCapacity(std.math.maxInt(i64));
+        } else out.appendAssumeCapacity(@intFromFloat(v));
+    }
+    return true;
+}
+
+// () -> a SAT problem handle
+fn ring_SatNew(p: *anyopaque) callconv(.c) void {
+    R.retHandle(p, @ptrCast(sat.Sat.create(gpa)));
+}
+
+// (h) -> nothing
+fn ring_SatFree(p: *anyopaque) callconv(.c) void {
+    const s = satOf(p) orelse return;
+    R.releaseParam(p, 1);
+    s.destroy();
+}
+
+// (h, [ literals ]) -> 0 or a refusal's number: one clause
+fn ring_SatAddClause(p: *anyopaque) callconv(.c) void {
+    const s = satOf(p) orelse return rn(p, -1);
+    var lits = std.ArrayListUnmanaged(i64){};
+    defer lits.deinit(gpa);
+    if (!litList(p, 2, &lits)) return rn(p, @floatFromInt(@intFromEnum(sat.Code.literal)));
+    rn(p, @floatFromInt(@intFromEnum(s.addClause(lits.items))));
+}
+
+// (h, [ literals, 0, literals, 0, ... ]) -> 0 or a refusal's number: many clauses, each ended by 0 (DIMACS order)
+fn ring_SatAddClauses(p: *anyopaque) callconv(.c) void {
+    const s = satOf(p) orelse return rn(p, -1);
+    var lits = std.ArrayListUnmanaged(i64){};
+    defer lits.deinit(gpa);
+    if (!litList(p, 2, &lits)) return rn(p, @floatFromInt(@intFromEnum(sat.Code.literal)));
+    var start: usize = 0;
+    for (lits.items, 0..) |l, i| if (l == 0) {
+        const c = s.addClause(lits.items[start..i]);
+        if (c != .none) return rn(p, @floatFromInt(@intFromEnum(c)));
+        start = i + 1;
+    };
+    if (start != lits.items.len) return rn(p, @floatFromInt(@intFromEnum(s.addClause(lits.items[start..]))));
+    rn(p, 0);
+}
+
+// (h, conflicts, ms) -> 10 satisfiable (the model checked), 20 unsatisfiable, 0 stopped by the budget, -1 refused
+fn ring_SatSolve(p: *anyopaque) callconv(.c) void {
+    const s = satOf(p) orelse return rn(p, -1);
+    const c = R.ring_vm_api_getnumber(p, 2);
+    const m = R.ring_vm_api_getnumber(p, 3);
+    const conflicts: u32 = if (c >= 1 and c <= 4.0e9) @intFromFloat(c) else 0;
+    const ms: u32 = if (m >= 1 and m <= 4.0e9) @intFromFloat(m) else 0;
+    if (s.solve(conflicts, ms) != .none) return rn(p, -1);
+    rn(p, @floatFromInt(@intFromEnum(s.status)));
+}
+
+// (h, v) -> 1 true, -1 false, 0 no model
+fn ring_SatValue(p: *anyopaque) callconv(.c) void {
+    const s = satOf(p) orelse return rn(p, 0);
+    const v = R.ring_vm_api_getnumber(p, 2);
+    if (!(v >= 1) or v > 1.0e12) return rn(p, 0);
+    rn(p, @floatFromInt(s.value(@intFromFloat(v))));
+}
+
+// (h) -> the model as signed literals, 1..variables: [ 1, -2, 3, ... ]; [] with no model
+fn ring_SatModel(p: *anyopaque) callconv(.c) void {
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    const s = satOf(p) orelse return R.ring_vm_api_retlist(p, out);
+    if (s.status == .sat) {
+        var v: u32 = 1;
+        while (v <= s.nvars) : (v += 1) R.ring_list_adddouble(out, @as(f64, @floatFromInt(v)) * @as(f64, @floatFromInt(s.model.items[v])));
+    }
+    R.ring_vm_api_retlist(p, out);
+}
+
+// (h, name) -> variables clauses literals status checked ns
+fn ring_SatStat(p: *anyopaque) callconv(.c) void {
+    const s = satOf(p) orelse return rn(p, -1);
+    const n = str(p, 2);
+    const eq = std.ascii.eqlIgnoreCase;
+    var v: f64 = -1;
+    if (eq(n, "variables")) {
+        v = @floatFromInt(s.nvars);
+    } else if (eq(n, "clauses")) {
+        v = @floatFromInt(s.nclauses);
+    } else if (eq(n, "literals")) {
+        v = @floatFromInt(s.lits.items.len - s.nclauses);
+    } else if (eq(n, "status")) {
+        v = @floatFromInt(@intFromEnum(s.status));
+    } else if (eq(n, "checked")) {
+        v = if (s.checked) 1 else 0;
+    } else if (eq(n, "ns")) {
+        v = @floatFromInt(s.solve_ns);
+    }
+    rn(p, v);
+}
+
+// (h) -> the last refusal, "LOGIC-SAT-...: why", or ""
+fn ring_SatError(p: *anyopaque) callconv(.c) void {
+    const s = satOf(p) orelse return retText(p, "");
+    retText(p, s.errorText());
+}
+
+// (n) -> the name of a SAT refusal number
+fn ring_SatCodeName(p: *anyopaque) callconv(.c) void {
+    const v = R.ring_vm_api_getnumber(p, 1);
+    const max = @typeInfo(sat.Code).@"enum".fields.len;
+    if (!(v >= 0) or v >= @as(f64, @floatFromInt(max))) return retText(p, "");
+    retText(p, @as(sat.Code, @enumFromInt(@as(u8, @intFromFloat(v)))).name());
+}
+
+// () -> the vendored solver's version
+fn ring_SatVersion(p: *anyopaque) callconv(.c) void {
+    retText(p, sat.version());
+}
+
 pub const regs = [_]R.Reg{
     .{ .name = "stzenginelogicnew", .func = &ring_New },
     .{ .name = "stzenginelogicfree", .func = &ring_Free },
@@ -257,6 +399,17 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginelogicpredicates", .func = &ring_Predicates },
     .{ .name = "stzenginelogicrules", .func = &ring_Rules },
     .{ .name = "stzenginelogicdefaultbudget", .func = &ring_DefaultBudget },
+    .{ .name = "stzenginelogicsatnew", .func = &ring_SatNew },
+    .{ .name = "stzenginelogicsatfree", .func = &ring_SatFree },
+    .{ .name = "stzenginelogicsataddclause", .func = &ring_SatAddClause },
+    .{ .name = "stzenginelogicsataddclauses", .func = &ring_SatAddClauses },
+    .{ .name = "stzenginelogicsatsolve", .func = &ring_SatSolve },
+    .{ .name = "stzenginelogicsatvalue", .func = &ring_SatValue },
+    .{ .name = "stzenginelogicsatmodel", .func = &ring_SatModel },
+    .{ .name = "stzenginelogicsatstat", .func = &ring_SatStat },
+    .{ .name = "stzenginelogicsaterror", .func = &ring_SatError },
+    .{ .name = "stzenginelogicsatcodename", .func = &ring_SatCodeName },
+    .{ .name = "stzenginelogicsatversion", .func = &ring_SatVersion },
 };
 
 pub fn ringlib_init(pRingState: ?*anyopaque) callconv(.c) void {

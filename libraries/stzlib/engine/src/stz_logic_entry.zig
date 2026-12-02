@@ -18,4 +18,5 @@ comptime {
 
 test {
     _ = logic;
+    _ = @import("sat.zig");
 }

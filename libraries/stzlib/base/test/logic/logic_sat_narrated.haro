@@ -1,0 +1,320 @@
+# The vendored SAT solver (stzlib-logic R3): Kissat 4.0.4 in stz_logic, its answers checked.
+# Run from inside test/logic on haro.exe:  STZ_ENGINE_DIR=<an engine with stz_logic> haro logic_sat_narrated.haro
+#
+# A "satisfiable" answer is checked twice: by the engine, which evaluates every clause under the model before it
+# answers, and here, by this guard's own evaluation in Haro, which trusts nothing the engine says. An
+# "unsatisfiable" answer cannot be checked by evaluation, so it is held on problems known to have no solution: the
+# pigeonhole problems (n + 1 pigeons in n holes, one pigeon a hole), a graph of four nodes all joined to each other
+# in three colours, and the empty clause.
+
+load "../../logic/stzSatProblem.haro"
+
+$nPass = 0
+$nFail = 0
+$nSecStart = 0
+
+func Sec(tTitle)
+	if $nSecStart != 0
+		? "  [section time " + String((Clock() - $nSecStart) / ClocksPerSecond()) + " s]"
+	end
+	$nSecStart = Clock()
+	? Char(10) + "==== " + tTitle
+end
+
+func Scenario(tTitle)
+	? Char(10) + "SCENARIO: " + tTitle
+end
+
+func Shown(xValue)
+	if IsString(xValue)
+		return xValue
+	elseif IsNumber(xValue)
+		return String(xValue)
+	elseif IsList(xValue)
+		tOut = "["
+		nV = Len(xValue)
+		for i = 1 to nV
+			if i > 1
+				tOut = tOut + ", "
+			end
+			tOut = tOut + Shown(xValue[i])
+		end
+		return tOut + "]"
+	end
+	if xValue
+		return "true"
+	end
+	return "false"
+end
+
+func Then(tText, xGot, xWant)
+	if Shown(xGot) = Shown(xWant)
+		? "  THEN  " + tText + "  [PASS]"
+		$nPass++
+	else
+		? "  THEN  " + tText + "  [FAIL]"
+		? "    expected: " + Shown(xWant)
+		? "    got:      " + Shown(xGot)
+		$nFail++
+	end
+end
+
+func Summary
+	? Char(10) + "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+	if $nFail > 0
+		? "STATUS: FAILED"
+	else
+		? "STATUS: OK"
+	end
+end
+
+# ---------------------------------------------------------------- this guard's own check of a model
+
+# the number of clauses false under the model (a list of signed literals, variable v at position v)
+func FalseClauses(vClauses, vModel)
+	nFalse = 0
+	nC = Len(vClauses)
+	for i = 1 to nC
+		bHolds = false
+		nL = Len(vClauses[i])
+		for j = 1 to nL
+			nLit = vClauses[i][j]
+			nVar = nLit
+			if nVar < 0
+				nVar = 0 - nVar
+			end
+			if nVar <= Len(vModel)
+				if (nLit > 0 and vModel[nVar] > 0) or (nLit < 0 and vModel[nVar] < 0)
+					bHolds = true
+					exit
+				end
+			end
+		end
+		if not bHolds
+			nFalse++
+		end
+	end
+	return nFalse
+end
+
+# ---------------------------------------------------------------- problems
+
+$nSeed = 1
+func NextRand(nMax)
+	$nSeed = ($nSeed * 48271) % 2147483647
+	return ($nSeed % nMax) + 1
+end
+
+# random 3-SAT: nClauses clauses of three distinct variables of nVars, each negated or not
+func Random3Sat(nVars, nClauses)
+	vC = []
+	for i = 1 to nClauses
+		nA = NextRand(nVars)
+		nB = NextRand(nVars)
+		while nB = nA
+			nB = NextRand(nVars)
+		end
+		nX = NextRand(nVars)
+		while nX = nA or nX = nB
+			nX = NextRand(nVars)
+		end
+		vOne = []
+		vVars = [ nA, nB, nX ]
+		for j = 1 to 3
+			if NextRand(2) = 1
+				vOne + vVars[j]
+			else
+				vOne + (0 - vVars[j])
+			end
+		end
+		vC + vOne
+	end
+	return vC
+end
+
+# pigeon p in hole h is variable (p - 1) * holes + h
+func Pigeonhole(nPigeons, nHoles)
+	vC = []
+	for p = 1 to nPigeons
+		vOne = []
+		for iH = 1 to nHoles
+			vOne + ((p - 1) * nHoles + iH)
+		end
+		vC + vOne
+	end
+	for iH = 1 to nHoles
+		for iP1 = 1 to nPigeons
+			for iP2 = iP1 + 1 to nPigeons
+				vC + [ 0 - ((iP1 - 1) * nHoles + iH), 0 - ((iP2 - 1) * nHoles + iH) ]
+			end
+		end
+	end
+	return vC
+end
+
+# colouring: node n has colour c when variable (n - 1) * nColours + c is true
+func Colouring(nNodes, vEdges, nColours)
+	vC = []
+	for n = 1 to nNodes
+		vOne = []
+		for c = 1 to nColours
+			vOne + ((n - 1) * nColours + c)
+		end
+		vC + vOne
+		for iC1 = 1 to nColours
+			for iC2 = iC1 + 1 to nColours
+				vC + [ 0 - ((n - 1) * nColours + iC1), 0 - ((n - 1) * nColours + iC2) ]
+			end
+		end
+	end
+	nE = Len(vEdges)
+	for i = 1 to nE
+		for c = 1 to nColours
+			vC + [ 0 - ((vEdges[i][1] - 1) * nColours + c), 0 - ((vEdges[i][2] - 1) * nColours + c) ]
+		end
+	end
+	return vC
+end
+
+func Solved(vClauses)
+	oS = new stzSatProblem()
+	oS.AddClauses(vClauses)
+	oS.Solve()
+	return oS
+end
+
+# ================================================================ the guard
+
+Sec("1: a small problem, answered and checked")
+Scenario("(1 or 2), (not 1 or 2), (1 or not 2)")
+oS = new stzSatProblem()
+Then("the clauses are kept", oS.AddClause([ 1, 2 ]) and oS.AddClause([ -1, 2 ]) and oS.AddClause([ 1, -2 ]), true)
+Then("solved", oS.Solve(), true)
+Then("satisfiable", oS.IsSatisfiable(), true)
+Then("the model: both true", oS.Model(), [ 1, 2 ])
+Then("the engine checked the model", oS.ModelChecked(), true)
+Then("Value(2)", oS.Value(2), true)
+Then("the solver is Kissat 4.0.4", StzSatSolverVersion(), "4.0.4")
+oS.Destroy()
+
+Sec("2: random 3-SAT, every model checked again here")
+$nSeed = 2026
+nSat = 0
+nUnsat = 0
+nBadHere = 0
+nUncheckedByEngine = 0
+for nI = 1 to 30
+	vC = Random3Sat(60, 240)
+	oS = Solved(vC)
+	if oS.IsSatisfiable()
+		nSat++
+		nBadHere += FalseClauses(vC, oS.Model())
+		if not oS.ModelChecked()
+			nUncheckedByEngine++
+		end
+	elseif oS.IsUnsatisfiable()
+		nUnsat++
+	end
+	oS.Destroy()
+end
+? "    30 problems of 60 variables and 240 clauses: " + String(nSat) + " satisfiable, " + String(nUnsat) + " unsatisfiable"
+Scenario("thirty random problems at 4 clauses a variable")
+Then("every problem was answered", nSat + nUnsat, 30)
+Then("no clause is false under any model, by this guard's own evaluation", nBadHere, 0)
+Then("the engine checked every model", nUncheckedByEngine, 0)
+
+Sec("3: problems known to have no solution")
+for nH = 2 to 7
+	Scenario(String(nH + 1) + " pigeons in " + String(nH) + " holes")
+	oS = Solved(Pigeonhole(nH + 1, nH))
+	Then("unsatisfiable", oS.IsUnsatisfiable(), true)
+	oS.Destroy()
+end
+Scenario("four nodes all joined to each other, in three colours")
+oS = Solved(Colouring(4, [ [ 1, 2 ], [ 1, 3 ], [ 1, 4 ], [ 2, 3 ], [ 2, 4 ], [ 3, 4 ] ], 3))
+Then("unsatisfiable", oS.IsUnsatisfiable(), true)
+oS.Destroy()
+Scenario("the empty clause")
+oS = new stzSatProblem()
+oS.AddClause([])
+oS.Solve()
+Then("unsatisfiable", oS.IsUnsatisfiable(), true)
+oS.Destroy()
+
+Sec("4: problems known to have a solution, the model read back as an answer")
+for nH = 2 to 7
+	Scenario(String(nH) + " pigeons in " + String(nH) + " holes")
+	vC = Pigeonhole(nH, nH)
+	oS = Solved(vC)
+	Then("satisfiable", oS.IsSatisfiable(), true)
+	Then("no clause false, by this guard's own evaluation", FalseClauses(vC, oS.Model()), 0)
+	oS.Destroy()
+end
+Scenario("a cycle of five nodes in three colours")
+vEdges = [ [ 1, 2 ], [ 2, 3 ], [ 3, 4 ], [ 4, 5 ], [ 5, 1 ] ]
+vC = Colouring(5, vEdges, 3)
+oS = Solved(vC)
+Then("satisfiable", oS.IsSatisfiable(), true)
+vColour = []
+for n = 1 to 5
+	nCol = 0
+	for c = 1 to 3
+		if oS.Value((n - 1) * 3 + c)
+			nCol = c
+		end
+	end
+	vColour + nCol
+end
+nClash = 0
+for i = 1 to 5
+	if vColour[vEdges[i][1]] = vColour[vEdges[i][2]] or vColour[vEdges[i][1]] = 0
+		nClash++
+	end
+end
+? "    colours: " + Shown(vColour)
+Then("every node has a colour and no edge joins two nodes of one colour", nClash, 0)
+oS.Destroy()
+
+Sec("5: the budget")
+Scenario("11 pigeons in 10 holes, at most 1,000 conflicts")
+oS = new stzSatProblem()
+oS.AddClauses(Pigeonhole(11, 10))
+oS.SetConflictBudget(1000)
+Then("Solve answers false", oS.Solve(), false)
+Then("stopped by the budget, not refused", oS.WasStopped() and oS.Refusal() = "", true)
+oS.Destroy()
+Scenario("12 pigeons in 11 holes, at most 50 milliseconds")
+oS = new stzSatProblem()
+oS.AddClauses(Pigeonhole(12, 11))
+oS.SetTimeBudget(50)
+nT0 = Clock()
+oS.Solve()
+nMs = (Clock() - nT0) * 1000 / ClocksPerSecond()
+? "    stopped after " + String(Divide(oS.SolveNanoseconds(), 1000000, 1)) + " ms"
+Then("stopped by the budget", oS.WasStopped(), true)
+Then("within a second of its 50 ms", nMs < 1000, true)
+oS.Destroy()
+
+Sec("6: refusals, by name")
+Scenario("a 0 inside a clause")
+oS = new stzSatProblem()
+Then("refused", oS.AddClause([ 1, 0, 2 ]), false)
+Then("by name", oS.RefusalCode(), "LOGIC-SAT-LITERAL")
+Scenario("a literal past the largest variable")
+Then("refused", oS.AddClause([ 300000000 ]), false)
+Then("by name", oS.RefusalCode(), "LOGIC-SAT-LITERAL")
+Scenario("a literal that is not a whole number")
+Then("refused", oS.AddClause([ 1.5 ]), false)
+Then("by name", oS.RefusalCode(), "LOGIC-SAT-LITERAL")
+Scenario("a problem is solved once")
+oS.AddClause([ 1 ])
+oS.Solve()
+Then("a second solve is refused", oS.Solve(), false)
+Then("by name", oS.RefusalCode(), "LOGIC-SAT-SOLVED-ONCE")
+Then("a clause after the solve is refused", oS.AddClause([ 2 ]), false)
+Then("by name", oS.RefusalCode(), "LOGIC-SAT-SOLVED-ONCE")
+Then("the first answer stands", oS.IsSatisfiable(), true)
+oS.Destroy()
+
+Sec("end")
+Summary()
