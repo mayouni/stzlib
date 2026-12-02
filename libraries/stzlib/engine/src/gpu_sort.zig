@@ -10,8 +10,8 @@
 //! (flip every bit of a negative, only the sign bit of a positive; descending
 //! flips them all once more), and turned back at the end. One pass:
 //!   LOCAL    a group of 256 sorts its 256 keys by the digit in shared memory,
-//!            four stable one-bit splits (each a scan of the "bit is 0" flags),
-//!            in place, and writes how many keys of each digit it holds and
+//!            each key ranked among its digit's keys by a bit mask (SORT-V2;
+//!            until 2026-12-02 four one-bit splits), in place, and writes how many keys of each digit it holds and
 //!            where each digit starts in it (two 16-entry columns of a table
 //!            laid out digit-major: entry digit * blocks + group);
 //!   SCAN     an exclusive scan of that table (the scan of gpu_scan.zig) says
@@ -81,7 +81,13 @@ const WGSL_PREP = PRELUDE ++
     \\}
 ;
 
-// one pass, phase one: a group sorts its keys by the digit, in place, and counts the digits
+// one pass, phase one: a group sorts its keys by the digit, in place, and counts the digits.
+// SORT-V2: each key is ranked among the keys of its digit by a bit mask, not by four one-bit splits.
+// The 256 threads form eight rows of 32; a thread sets its bit in its row's mask for its digit, and its
+// rank in the row is the number of lower bits set. Sixteen threads then turn each digit's eight row
+// masks into the row's offset inside the digit, and one thread lays the digits end to end. A key's place
+// is its digit's start, plus its row's offset in the digit, plus its rank in the row: lower threads
+// first, so the order is stable. 6 barriers a pass where the four splits took 81.
 const WGSL_LOCAL = PRELUDE ++
     \\struct P { n : u32, shift : u32, nb : u32, pairs : u32 }
     \\@group(0) @binding(1) var<uniform> p : P;
@@ -89,12 +95,11 @@ const WGSL_LOCAL = PRELUDE ++
     \\@group(0) @binding(3) var<storage, read_write> xv : array<f32>;
     \\@group(0) @binding(4) var<storage, read_write> counts : array<f32>;
     \\@group(0) @binding(5) var<storage, read_write> starts : array<f32>;
-    \\var<workgroup> ka : array<u32, 256>;
-    \\var<workgroup> kb : array<u32, 256>;
-    \\var<workgroup> va : array<f32, 256>;
-    \\var<workgroup> sc : array<u32, 256>;
+    \\var<workgroup> masks : array<atomic<u32>, 128>;
+    \\var<workgroup> tot : array<u32, 16>;
     \\var<workgroup> st : array<u32, 16>;
-    \\var<workgroup> en : array<u32, 16>;
+    \\var<workgroup> kb : array<u32, 256>;
+    \\var<workgroup> vb : array<f32, 256>;
     \\@compute @workgroup_size(256)
     \\fn main(@builtin(local_invocation_id) lid : vec3<u32>,
     \\        @builtin(workgroup_id) wid : vec3<u32>) {
@@ -107,46 +112,41 @@ const WGSL_LOCAL = PRELUDE ++
     \\    k = xk[i];
     \\    if (p.pairs == 1u) { v = xv[i]; }
     \\  }
-    \\  for (var b = 0u; b < 4u; b = b + 1u) {
-    \\    let f = select(0u, 1u, ((k >> (p.shift + b)) & 1u) == 0u);
-    \\    sc[l] = f;
-    \\    workgroupBarrier();
-    \\    for (var s = 1u; s < 256u; s = s << 1u) {
-    \\      var t = sc[l];
-    \\      if (l >= s) { t = t + sc[l - s]; }
-    \\      workgroupBarrier();
-    \\      sc[l] = t;
-    \\      workgroupBarrier();
-    \\    }
-    \\    let tz = sc[255];
-    \\    let ex = sc[l] - f;
-    \\    let dst = select(tz + l - ex, ex, f == 1u);
-    \\    workgroupBarrier();
-    \\    kb[dst] = k;
-    \\    if (p.pairs == 1u) { va[dst] = v; }
-    \\    workgroupBarrier();
-    \\    k = kb[l];
-    \\    if (p.pairs == 1u) { v = va[l]; }
-    \\    workgroupBarrier();
-    \\  }
-    \\  if (l < 16u) { st[l] = 0u; en[l] = 0u; }
-    \\  ka[l] = k;
+    \\  if (l < 128u) { atomicStore(&masks[l], 0u); }
     \\  workgroupBarrier();
     \\  let d = (k >> p.shift) & 15u;
-    \\  var dprev = 99u;
-    \\  if (l > 0u) { dprev = (ka[l - 1u] >> p.shift) & 15u; }
-    \\  var dnext = 99u;
-    \\  if (l < 255u) { dnext = (ka[l + 1u] >> p.shift) & 15u; }
-    \\  if (d != dprev) { st[d] = l; }
-    \\  if (d != dnext) { en[d] = l + 1u; }
+    \\  let row = l / 32u;
+    \\  let lane = l % 32u;
+    \\  atomicOr(&masks[row * 16u + d], 1u << lane);
+    \\  workgroupBarrier();
+    \\  let r = countOneBits(atomicLoad(&masks[row * 16u + d]) & ((1u << lane) - 1u));
     \\  workgroupBarrier();
     \\  if (l < 16u) {
-    \\    counts[l * p.nb + g] = f32(en[l] - st[l]);
+    \\    var run = 0u;
+    \\    for (var w = 0u; w < 8u; w = w + 1u) {
+    \\      let c = countOneBits(atomicLoad(&masks[w * 16u + l]));
+    \\      atomicStore(&masks[w * 16u + l], run);
+    \\      run = run + c;
+    \\    }
+    \\    tot[l] = run;
+    \\  }
+    \\  workgroupBarrier();
+    \\  if (l == 0u) {
+    \\    var run = 0u;
+    \\    for (var t = 0u; t < 16u; t = t + 1u) { st[t] = run; run = run + tot[t]; }
+    \\  }
+    \\  workgroupBarrier();
+    \\  let pos = st[d] + atomicLoad(&masks[row * 16u + d]) + r;
+    \\  kb[pos] = k;
+    \\  if (p.pairs == 1u) { vb[pos] = v; }
+    \\  if (l < 16u) {
+    \\    counts[l * p.nb + g] = f32(tot[l]);
     \\    starts[l * p.nb + g] = f32(st[l]);
     \\  }
+    \\  workgroupBarrier();
     \\  if (i < p.n) {
-    \\    xk[i] = k;
-    \\    if (p.pairs == 1u) { xv[i] = v; }
+    \\    xk[i] = kb[l];
+    \\    if (p.pairs == 1u) { xv[i] = vb[l]; }
     \\  }
     \\}
 ;
