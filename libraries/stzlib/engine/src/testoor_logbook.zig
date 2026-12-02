@@ -31,6 +31,14 @@ fn seedJson(b: *Buf, run: V.Run) !void {
 }
 
 /// the tour as the logbook writes it
+/// `--values`: a claim that diverged carries the two results its test printed under it, in the record and in the prose.
+/// Off by default, so a record of before is written as it was (Rule 0)
+pub var write_values: bool = false;
+
+fn hasValues(cl: V.Claim) bool {
+    return write_values and cl.state == .diverged and !std.mem.eql(u8, cl.kind, "promise") and (cl.want.len > 0 or cl.got.len > 0);
+}
+
 pub fn tourJson(b: *Buf, t: V.Tour) !void {
     return tourJsonDetail(b, t, false);
 }
@@ -122,6 +130,12 @@ fn tourJsonIn(b: *Buf, t: V.Tour, detail: bool, v3: bool) !void {
             try b.int(cl.line);
             try b.s(",\"state\":");
             try b.js(cl.state.name());
+            if (hasValues(cl)) {
+                try b.s(",\"expected\":");
+                try b.js(cl.want);
+                try b.s(",\"got\":");
+                try b.js(cl.got);
+            }
             // TR6: who perceived it and what they said, only on a claim a person settles
             if (cl.perceived) |p| {
                 try b.s(",\"perceive\":{\"id\":");
@@ -272,6 +286,12 @@ pub fn tourProse(b: *Buf, t: V.Tour) !void {
             try b.s(cl.state.name());
             try b.s("  ");
             try b.s(cl.claim);
+            if (hasValues(cl)) {
+                try b.s("\n            expected: ");
+                try b.s(cl.want);
+                try b.s("\n            got:      ");
+                try b.s(cl.got);
+            }
         }
     }
     // protocol 3 (V2): a property that did not hold shows its counterexample, shrunk, and the seed that replays it
@@ -622,4 +642,28 @@ pub fn runProse(b: *Buf, st: Settings, tours: []const V.Tour) !void {
         try b.c('\n');
     }
     try summary(b, st, tours);
+}
+
+test "--values: a claim that diverged carries the two results its test printed, written only when asked" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const claims = [_]V.RClaim{.{ .line = 5, .kind = "sees", .claim = "the largest is 6", .want = "" }};
+    const stops = [_]V.RStop{.{ .title = "Prices", .line = 4, .claims = &claims }};
+    const rec = V.Record{ .file = "t.haro", .dialect = "narrated", .asserts = 1, .stops = &stops, .routes = &.{} };
+    const lines = [_]V.Line{
+        .{ .text = "SCENARIO: Prices", .at = 0 },
+        .{ .text = "  THEN  the largest is 6  [FAIL]", .at = 1 },
+        .{ .text = "    expected: 6", .at = 2 },
+        .{ .text = "    got:      10", .at = 3 },
+    };
+    const run = try V.judgeOnly(a, rec, &lines, "finished", 0, 0, "THEN ", null);
+    const cl = run.stops[0].claims.items[0];
+    try std.testing.expectEqualStrings("6", cl.want);
+    try std.testing.expectEqualStrings("10", cl.got);
+    write_values = false;
+    try std.testing.expect(!hasValues(cl));
+    write_values = true;
+    defer write_values = false;
+    try std.testing.expect(hasValues(cl));
 }

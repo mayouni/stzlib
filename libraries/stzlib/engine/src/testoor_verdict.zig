@@ -117,7 +117,9 @@ pub const Meta = struct {
 /// TR6: a claim a person settles carries the registry's entry it was judged by (testoor_perception.zig)
 pub const Perceived = struct { id: []const u8, by: []const u8 = "", date: []const u8 = "", said: []const u8 = "" };
 
-pub const Claim = struct { claim: []const u8, kind: []const u8, line: i64, want: []const u8, state: State, perceived: ?Perceived = null };
+/// `got`, and `want` for a claim that is not a promise, are the two results a test printed under a claim that diverged
+/// (`expected: ...`, `got: ...`): kept always, written only when the run is asked for them (`--values`)
+pub const Claim = struct { claim: []const u8, kind: []const u8, line: i64, want: []const u8, state: State, perceived: ?Perceived = null, got: []const u8 = "" };
 
 pub const Stop = struct {
     title: []const u8,
@@ -312,7 +314,7 @@ pub fn judgeOnly(a: Allocator, rec: Record, lines: []const Line, end: []const u8
     // pass 1: stops open, verdicts land
     const nl = lines.len;
     var cur: usize = 0;
-    for (lines) |ln| {
+    for (lines, 0..) |ln, li| {
         const open = stopOpened(ln.text, stops.items);
         if (open > 0 and open != cur) {
             if (cur > 0 and stops.items[cur - 1].closed < 0) stops.items[cur - 1].closed = ln.at;
@@ -325,6 +327,18 @@ pub fn judgeOnly(a: Allocator, rec: Record, lines: []const Line, end: []const u8
             if (claimNamed(v.text, stops.items)) |w| {
                 stops.items[w.s].claims.items[w.c].state = v.state;
                 stops.items[w.s].claims.items[w.c].perceived = v.perceived;
+                // the two results the test printed under a claim that diverged: `expected: ...`, then `got: ...`
+                if (v.state == .diverged and !std.mem.eql(u8, stops.items[w.s].claims.items[w.c].kind, "promise")) {
+                    var k = li + 1;
+                    while (k < nl and k <= li + 2) : (k += 1) {
+                        const d = T.trimSp(lines[k].text);
+                        if (T.startsWith(d, "expected:")) {
+                            stops.items[w.s].claims.items[w.c].want = T.trimSp(d[9..]);
+                        } else if (T.startsWith(d, "got:")) {
+                            stops.items[w.s].claims.items[w.c].got = T.trimSp(d[4..]);
+                        } else break;
+                    }
+                }
                 if (stops.items[w.s].opened < 0) stops.items[w.s].opened = ln.at;
             } else {
                 // a verdict the reader had no claim for (a dynamic text, a Then() in a loop):

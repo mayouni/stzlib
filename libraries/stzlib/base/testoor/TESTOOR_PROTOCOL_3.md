@@ -1065,6 +1065,17 @@ the golden logbooks are unchanged byte for byte.
   `Seed(7)` and a stepped clock reached the same functions and is named for nothing; the test of a total reached nothing
   that can vary.
 
+### 6.20 The two results of a claim that diverged: `--values`
+
+    testoor walk FOLDER ... --values          (and testoor run MANIFEST ... --values)
+
+A test written in the library's way prints, under a claim that diverged, the result it expected and the result it got
+(`expected: ...`, `got: ...`, the face's `detail` lines of 6.2). The judge keeps them on the claim, always; with
+`--values` the record writes them as two keys of the claim, `"expected"` and `"got"`, and the prose prints them under the
+claim's line. Without it, nothing changes: a record of before is written as it was, and the goldens that hold such lines
+(`judge/02_diverged`, `haro/judge/H7`) are unchanged (Rule 0). A promise keeps its own `want` (6.2) and is not affected.
+Built 2026-12-02 for the Testoor book's chapter 14, on the Principal's "push, then go for Part III"; 187 of 187 core tests.
+
 ## 7. Conformance
 
 Written by hand from section 2 before the code, and reproduced by the core on its first run (`zig build test-testoor`).

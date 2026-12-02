@@ -1,6 +1,6 @@
 # Testoor: the book and the site, a design
 
-*Version 0.7, 2026-12-02, desk stzlib-testoor. For the Principal to read before a page is written. This document is
+*Version 0.8, 2026-12-02, desk stzlib-testoor. For the Principal to read before a page is written. This document is
 committed on this machine and not pushed: stzlib is a public repository, and where the plan of a book that has no
 title yet should live is his to say (section 7, row (e)). Nothing is published until he says so, page by page, as for
 the Aicha book.*
@@ -694,4 +694,30 @@ unsupported 3, overclaim 9; 11 and 12: wrong 4, unsupported 2, overclaim 5), one
 **Owed before the book is published, and the Principal's word decides each:** stzlib `503237263` and `0c169ad59` reach
 GitHub's main with his push, since chapter 9 tells a reader to build Testoor from `0c169ad59` and chapter 10's third
 test is judged only by that build; Testoor's own download (TESTOOR-DOWNLOAD-01) and the book's examples in a place a
-reader takes them from.
+reader takes them from. *(Both commits reached main with TESTOOR-D18's push; Part III moves chapter 9 to `336b660ce`,
+below.)*
+
+**Part III, drafted the same day** (testoor-book `231d4ab`), on the Principal's "push, then go for Part III"
+(TESTOOR-D18). Chapters 13 to 17 run 16 commands of their own (49 in the book, all as printed): five verdicts in one
+run (2 kept, 1 diverged, 1 unreached, 1 unjudged, 1 unperceived), and a promised error counted as a test that ran to
+its end, which answers chapter 11's open question; a colleague's change to `Largest()` shown with `--values`
+(expected -4, got 0) and the decision between the program and the test; one test KEPT on two programs that differ,
+each with a mistake that only more inputs show; the record read line by line, a test HUNG at its deadline, a manifest
+with a test owned and not run and one left out by name, and the exits 0, 1 and 2; the introduction's program in Haro
+and in Python judged by one Testoor, and the same record when a manifest names an AI agent. **Chapter 14 needed
+Testoor itself to change**: `--values` places under a claim that diverged the two results its test printed (stzlib
+`336b660ce`, 187 of 187 tests, goldens unchanged; protocol 3, section 6.20). The book's `narrated.haro` prints them
+and gained `ThenPerceived`; the Python example's manifest names its folder, so it runs from the working folder.
+
+The loop: two fresh verifiers (13 and 14: wrong 2, unsupported 1, overclaim 4; 15 to 17: wrong 10, unsupported 1,
+overclaim 11). Their main finding was a stage: the library's gate with its stage of evidence (protocol 3, 6.15) is
+built, so the pages say so and keep "designed" for Haro's own gate (`TESTOOR_ON_HARO.md`, rung 6). Five newcomer
+readings, one voice reading of the part, and a second newcomer round. **A newcomer found what neither verifier
+did**: a `file` block is read after the chapter's runs, so chapter 14 showed the corrected program where the page
+meant the colleague's (the book's FORM-02). The readers also asked each chapter to say Testoor's record words itself,
+since a chapter is read alone; the voice reading asked that this be done as a line-by-line reading of the run, and
+not as a pasted glossary.
+
+**Owed for Part III, and the Principal's word decides each:** stzlib `336b660ce` reaches GitHub's main with his push,
+since chapter 9 now tells a reader to build that commit and chapter 14's `--values` exists only there; Q-PYTHON17,
+whether chapter 17 keeps its Python run, since the brief keeps other languages to Part XI.
