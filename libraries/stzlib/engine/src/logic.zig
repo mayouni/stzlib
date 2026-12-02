@@ -1126,6 +1126,38 @@ const Plan = struct {
 
 const Pending = struct { rel: u32, start: u32, prov: Prov };
 
+// The facts found in one pass wait in a list before they are added; the list holds each one once, so a fact found by
+// many derivations in the same pass costs one entry, and the budget counts distinct facts (found by R2: points-to on
+// 5,000 statements was refused at 475,889 facts held, its pending list full of the same facts).
+fn pendHash(rel: u32, vals: []const u32) u64 {
+    var h = std.hash.Wyhash.init(@as(u64, rel) *% 0x9e3779b97f4a7c15);
+    h.update(std.mem.sliceAsBytes(vals));
+    return h.final();
+}
+const PendKey = struct { rel: u32, vals: []const u32 };
+const PendCtx = struct {
+    e: *const Eval,
+    pub fn hash(c: PendCtx, k: u32) u64 {
+        const pd = c.e.pend.items[k];
+        return pendHash(pd.rel, c.e.pendVals(pd));
+    }
+    pub fn eql(c: PendCtx, a: u32, b: u32) bool {
+        const pa = c.e.pend.items[a];
+        const pb = c.e.pend.items[b];
+        return pa.rel == pb.rel and std.mem.eql(u32, c.e.pendVals(pa), c.e.pendVals(pb));
+    }
+};
+const PendKeyCtx = struct {
+    e: *const Eval,
+    pub fn hash(_: PendKeyCtx, k: PendKey) u64 {
+        return pendHash(k.rel, k.vals);
+    }
+    pub fn eql(c: PendKeyCtx, a: PendKey, b: u32) bool {
+        const pb = c.e.pend.items[b];
+        return a.rel == pb.rel and std.mem.eql(u32, a.vals, c.e.pendVals(pb));
+    }
+};
+
 const Eval = struct {
     p: *Program,
     a: Allocator,
@@ -1139,6 +1171,7 @@ const Eval = struct {
     pend_vals: std.ArrayListUnmanaged(u32) = .{},
     pend: std.ArrayListUnmanaged(Pending) = .{},
     pend_prems: std.ArrayListUnmanaged(PremRef) = .{},
+    pend_set: std.HashMapUnmanaged(u32, void, PendCtx, 80) = .{},
     stop: Code = .none,
 
     fn init(p: *Program) !Eval {
@@ -1167,6 +1200,7 @@ const Eval = struct {
         e.pend_vals.deinit(e.a);
         e.pend.deinit(e.a);
         e.pend_prems.deinit(e.a);
+        e.pend_set.deinit(e.a);
     }
 
     fn runAll(e: *Eval) Code {
@@ -1501,7 +1535,9 @@ const Eval = struct {
         for (r.head, 0..) |h, i| t[i] = e.valueOf(h);
         const key = t[0..r.head.len];
         if (rel.set.containsAdapted(@as([]const u32, key), KeyCtx{ .rel = rel })) return;
-        // the budget counts every fact held, and what is waiting to be added
+        // found already in this pass: the first derivation stands
+        if (e.pend_set.containsAdapted(PendKey{ .rel = r.head_pred, .vals = key }, PendKeyCtx{ .e = e })) return;
+        // the budget counts every fact held, and the distinct facts waiting to be added
         if (p.totalFacts() + e.pend.items.len + 1 > p.budget) {
             e.stop = p.fail(.budget_exceeded, r.line, "the run reached its fact budget of {d} ({s}, round {d}); the facts derived so far are kept", .{ p.budget, if (p.budget_declared) "declared" else "the default", p.rounds });
             return;
@@ -1524,7 +1560,15 @@ const Eval = struct {
         }
         e.pend.append(e.a, .{ .rel = r.head_pred, .start = start, .prov = pv }) catch {
             e.stop = p.fail(.no_memory, 0, "out of memory", .{});
+            return;
         };
+        e.pend_set.putContext(e.a, @intCast(e.pend.items.len - 1), {}, PendCtx{ .e = e }) catch {
+            e.stop = p.fail(.no_memory, 0, "out of memory", .{});
+        };
+    }
+
+    fn pendVals(e: *const Eval, pd: Pending) []const u32 {
+        return e.pend_vals.items[pd.start .. pd.start + e.p.rels.items[pd.rel].arity];
     }
 
     fn flush(e: *Eval) Code {
@@ -1533,6 +1577,7 @@ const Eval = struct {
             e.pend.clearRetainingCapacity();
             e.pend_vals.clearRetainingCapacity();
             e.pend_prems.clearRetainingCapacity();
+            e.pend_set.clearRetainingCapacity();
         }
         for (e.pend.items) |pd| {
             const rel = p.rels.items[pd.rel];
@@ -1716,6 +1761,20 @@ test "the court refuses" {
             return error.TestUnexpectedResult;
         }
     }
+}
+
+test "the budget counts distinct facts: many derivations of one fact in a pass cost one" {
+    const p = try Program.create(T.allocator);
+    defer p.destroy();
+    // 20 given facts and one derived fact, found 20 times in one pass: 21 facts, within a budget of 25
+    try T.expectEqual(Code.none, p.load(
+        \\#budget 25.
+        \\e(a, 1). e(a, 2). e(a, 3). e(a, 4). e(a, 5). e(a, 6). e(a, 7). e(a, 8). e(a, 9). e(a, 10).
+        \\e(b, 1). e(b, 2). e(b, 3). e(b, 4). e(b, 5). e(b, 6). e(b, 7). e(b, 8). e(b, 9). e(b, 10).
+        \\any :- e(X, Y).
+    ));
+    try T.expectEqual(Code.none, p.run());
+    try T.expectEqual(@as(u64, 21), p.totalFacts());
 }
 
 test "budget refuses past it and keeps what it had" {

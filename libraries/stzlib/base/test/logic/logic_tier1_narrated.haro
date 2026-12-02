@@ -802,6 +802,19 @@ Then("the facts held stay within the budget", oP.FactCount() <= 8, true)
 Then("and the facts derived before the stop are kept", oP.Count("path") > 0, true)
 oP.Destroy()
 
+Scenario("the budget counts distinct facts: one fact found by many derivations in a pass costs one")
+oP = new stzLogicProgram()
+oP.BeQuiet()
+vPairs = []
+for i = 1 to 20
+	vPairs + [ "k" + String(i), "v" ]
+end
+oP.AddFacts("e", vPairs)
+oP.Declare("#budget 25. any :- e(X, Y).")
+Then("20 given facts and one derived fact, found 20 times in one pass, fit a budget of 25", oP.Run(), true)
+Then("21 facts are held", oP.FactCount(), 21)
+oP.Destroy()
+
 Scenario("with no budget declared, the run uses the default and says so")
 oP = new stzLogicProgram()
 oP.Declare("edge(a, b).")
