@@ -1,0 +1,134 @@
+# Softanza answer set programming -- clingo 5.8.3, vendored into the engine (stzlib-logic R6, COMPASS-EXTERCODE-01 (c)).
+#
+# Answer set programming describes a problem by rules, and its solutions are the program's ANSWER SETS: the sets
+# of atoms the rules make true together. A program without negation has exactly one answer set, its fixed point --
+# the same facts tier 1 derives. With `not` and choice rules a program may have several, or none:
+#
+#   a :- not b.   b :- not a.        two answer sets: { a } and { b }
+#   { x(1..3) }.  :- x(1), x(2).     a choice of x values, without x(1) and x(2) together
+#
+# The language is clingo's (gringo's input). Each answer set comes back as a sorted list of atoms written as text,
+# such as "path(a,c)". Bounds: the most answer sets to return (0: all), and a number of milliseconds.
+#
+# Refusals, named (RefusalCode()): LOGIC-ASP-SYNTAX (the text does not parse; clingo's own message follows),
+# LOGIC-ASP-GROUND (grounding refused it -- an unsafe variable, say), LOGIC-ASP-SOLVE.
+#
+#   example    oA = new stzLogicAnswerSets()
+#              oA.Declare("a :- not b. b :- not a.")
+#              oA.Solve()
+#              ? oA.AnswerSets()       #--> [ [ "b" ], [ "a" ] ]  (in the order clingo finds them)
+#              oA.Destroy()
+
+load "../../core/common/stkRingLibs.haro"
+load "../../engine/stz_asp.haro"
+
+# The version of the vendored clingo, such as "5.8.3".
+func StzAnswerSetSolverVersion
+	return StzEngineAspVersion()
+end
+
+class stzLogicAnswerSets
+
+	nHandle   = 0
+	bLive     = false
+	tRefusal  = ""
+	nRefusal  = 0
+	nStatus   = -1
+	nMax      = 0
+	nMilliseconds = 0
+
+	def init
+		nHandle = StzEngineAspNew()
+		bLive = true
+	end
+
+	# Adds program text. true when it parses; false, with Refusal(), when it does not -- nothing of it is kept.
+	def Declare(tProgram)
+		return this._Answer(StzEngineAspAdd(nHandle, tProgram))
+	end
+
+	# The most answer sets a solve returns (0: all of them).
+	def SetMaxAnswerSets(nCount)
+		nMax = nCount
+	end
+
+	# The most milliseconds a solve may take (0: no limit).
+	def SetTimeBudget(nMs)
+		nMilliseconds = nMs
+	end
+
+	# Grounds the program and solves it. true when it answered (answer sets, or that there is none); false when the
+	# time budget stopped it before any answer set, or it was refused (Refusal()).
+	def Solve
+		nR = StzEngineAspSolve(nHandle, nMax, nMilliseconds)
+		if nR < 0
+			tRefusal = StzEngineAspError(nHandle)
+			nRefusal = this._CodeOf(tRefusal)
+			return false
+		end
+		nStatus = nR
+		tRefusal = ""
+		nRefusal = 0
+		return nR != 0
+	end
+
+	def HasAnswerSets
+		return nStatus = 10
+	end
+	def HasNone
+		return nStatus = 20
+	end
+	def WasStopped
+		return nStatus = 0
+	end
+	# true when every answer set was returned (no bound cut the list short)
+	def IsExhaustive
+		return StzEngineAspStat(nHandle, "exhausted") = 1
+	end
+
+	# The answer sets of the last solve: each a sorted list of atoms as text.
+	def AnswerSets
+		return StzEngineAspAnswerSets(nHandle)
+	end
+	def Count
+		return StzEngineAspStat(nHandle, "count")
+	end
+	def SolveNanoseconds
+		return StzEngineAspStat(nHandle, "ns")
+	end
+
+	def Refusal
+		return tRefusal
+	end
+	def RefusalCode
+		return StzEngineAspCodeName(nRefusal)
+	end
+
+	def Destroy
+		if bLive
+			StzEngineAspFree(nHandle)
+			bLive = false
+		end
+	end
+
+	def _Answer(nCode)
+		nRefusal = nCode
+		if nCode = 0
+			tRefusal = ""
+			return true
+		end
+		tRefusal = StzEngineAspError(nHandle)
+		return false
+	end
+
+	def _CodeOf(tText)
+		for i = 1 to 4
+			tName = StzEngineAspCodeName(i)
+			if Left(tText, Len(tName)) = tName
+				return i
+			end
+		end
+		return 0
+	end
+
+end

@@ -20,6 +20,7 @@ const Domain = struct {
     needs_webp: bool = false, // vendored libwebp, DECODER ONLY (IM9b) -- SEE addWebp
     needs_quirc: bool = false, // vendored quirc, the QR reader (IM9c) -- SEE addQuirc
     needs_kissat: bool = false, // vendored Kissat, the SAT solver (stzlib-logic R3) -- SEE addKissat
+    needs_clingo: bool = false, // vendored clingo, answer set programming (stzlib-logic R6) -- SEE addClingo
     needs_textshape: bool = false, // vendored HarfBuzz + SheenBidi (GR2 text pipeline)
     needs_glfw: bool = false, // vendored GLFW (GR5 windowing) -- SEE addGlfw
     needs_miniaudio_dec: bool = false, // miniaudio, decoders only (SN1 portable half)
@@ -131,6 +132,9 @@ const base_domains = [_]Domain{
     .{ .name = "stz_statemachine", .entry = "src/stz_statemachine_entry.zig", .needs_ring = true },
     // the logic core, tier 1 (stzlib-logic R1, COMPASS-EXTERCODE-01 (b)): rules to a fixed point, written in Zig, vendoring nothing
     .{ .name = "stz_logic", .entry = "src/stz_logic_entry.zig", .needs_ring = true, .needs_kissat = true },
+    // answer set programming (stzlib-logic R6): clingo is C++ (exceptions, libc++), so it is a DLL of its own, as
+    // RmlUi is, and stz_logic stays Zig and C
+    .{ .name = "stz_asp", .entry = "src/stz_asp_entry.zig", .needs_ring = true, .needs_clingo = true },
     // Modern/neural tier: vendored ggml (CPU-only) for runtime GGUF inference.
     // needs_wgpu: the forward pass routes big matmuls through the wgpu plane
     // (neural_gpu.zig imports gpu.zig -- headers only, runtime LoadLibrary).
@@ -658,6 +662,48 @@ fn addKissat(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build
         .files = files.items,
         .flags = &.{ "-DNDEBUG", "-DQUIET", "-DNPROOFS", "-mno-ms-bitfields", "-fno-sanitize=undefined", "-std=gnu11" },
     });
+}
+
+// clingo 5.8.3 (stzlib-logic R6; vendor/clingo/VERSION.txt): libclingo, libgringo, clasp with libpotassco, libreify,
+// and the header-only libraries gringo reads, unedited. The two headers clingo's CMake generates are
+// src/clingo_build/clasp/config.h and src/clingo_build/input/clingopath.hh, written from clingo's own templates by
+// substitution (no threads; no search path). C++17 with three of libc++'s C++17 removals kept on request
+// (unary_function, the binders and random_shuffle), which clasp still uses. parallel_solve.cpp is left out: it is
+// built only with threads. -w: the warnings are clingo's, and none is an error.
+fn addClingo(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build) void {
+    const v = "vendor/clingo/";
+    const incs = [_][]const u8{
+        "src/clingo_build",       v ++ "clasp/libpotassco",                 v ++ "clasp",                           v ++ "libgringo",
+        v ++ "libgringo/src",     v ++ "libgringo/gen/src",                 v ++ "libclingo",                       v ++ "libreify",
+        v ++ "third_party/hopscotch-map/include", v ++ "third_party/ordered-map/include", v ++ "third_party/sparse-map/include",
+        v ++ "third_party/variant/include",       v ++ "third_party/optional/include",    v ++ "third_party/wide-integer",
+    };
+    for (incs) |i| mod.addIncludePath(b.path(i));
+    var files: std.ArrayListUnmanaged([]const u8) = .{};
+    const roots = [_][]const u8{ v ++ "clasp/libpotassco/src", v ++ "clasp/src", v ++ "libgringo/src", v ++ "libgringo/gen/src", v ++ "libclingo/src", v ++ "libreify/src" };
+    for (roots) |root| {
+        var dir = std.fs.cwd().openDir(b.pathFromRoot(root), .{ .iterate = true }) catch @panic(root);
+        defer dir.close();
+        var walker = dir.walk(b.allocator) catch @panic("oom");
+        defer walker.deinit();
+        while (walker.next() catch null) |e| {
+            if (e.kind != .file) continue;
+            if (!std.mem.endsWith(u8, e.basename, ".cc") and !std.mem.endsWith(u8, e.basename, ".cpp")) continue;
+            if (std.mem.eql(u8, e.basename, "parallel_solve.cpp")) continue;
+            const rel = std.mem.replaceOwned(u8, b.allocator, e.path, "\\", "/") catch @panic("oom");
+            files.append(b.allocator, b.fmt("{s}/{s}", .{ root, rel })) catch @panic("oom");
+        }
+    }
+    std.mem.sort([]const u8, files.items, {}, struct {
+        fn lt(_: void, x: []const u8, y: []const u8) bool {
+            return std.mem.order(u8, x, y) == .lt;
+        }
+    }.lt);
+    lib.addCSourceFiles(.{
+        .files = files.items,
+        .flags = &.{ "-std=c++17", "-DNDEBUG", "-DCLINGO_NO_VISIBILITY", "-DCLINGO_MAP_TYPE=0", "-DCLASP_HAS_THREADS=0", "-D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION", "-D_LIBCPP_ENABLE_CXX17_REMOVED_BINDERS", "-D_LIBCPP_ENABLE_CXX17_REMOVED_RANDOM_SHUFFLE", "-fno-sanitize=undefined", "-w" },
+    });
+    lib.linkLibCpp();
 }
 
 // libwebp, DECODER ONLY (IM9b of SOFTANZA_IMAGE_INTELLIGENCE.md): src/dec, src/dsp and src/utils of vendor/libwebp,
@@ -1307,6 +1353,15 @@ pub fn build(b: *std.Build) void {
         if (dom.needs_webp) addWebp(mod, lib, b);
         if (dom.needs_quirc) addQuirc(mod, lib, b);
         if (dom.needs_kissat) addKissat(mod, lib, b);
+        if (dom.needs_clingo) {
+            addClingo(mod, lib, b);
+            // C++ STATIC CONSTRUCTORS: Zig's own DLL entry (_DllMainCRTStartup in std/start.zig) calls DllMain and
+            // nothing else when libc is linked, so the mingw C runtime's _CRT_INIT -- which runs __main, the C++
+            // static constructors -- never runs. clingo's first call then reads an unconstructed global (std::cerr)
+            // and crashes inside ucrtbase. mingw's own entry runs _CRT_INIT, then DllMain (measured, stzlib-logic
+            // R6: a global set by a constructor reads 0 under Zig's entry and 42 under this one).
+            lib.entry = .{ .symbol_name = "DllMainCRTStartup" };
+        }
         if (dom.needs_textshape) addTextShape(mod, lib, b);
         if (dom.needs_glfw) addGlfw(mod, lib, b, target.result.os.tag);
         if (dom.needs_rmlui) {

@@ -1,0 +1,22 @@
+# Softanza Engine -- Answer set programming bridge (stzlib-logic R6, clingo 5.8.3)
+#
+# Loads stz_asp.dll. ringlib_init registers its functions natively, by name.
+# Function prefix: StzEngineAsp*. The face is base/logic/stzLogicAnswerSets.haro.
+
+if IsWindows()
+    $tStzAspLib = $tEngineDir + "/zig-out/bin/stz_asp.dll"
+elseif IsLinux()
+    $tStzAspLib = $tEngineDir + "/zig-out/lib/libstz_asp.so"
+elseif isMacOS()
+    $tStzAspLib = $tEngineDir + "/zig-out/lib/libstz_asp.dylib"
+end
+
+# the domain door (SOFTANZA_ONE_HOUR.md W7b): skipped when a manifest leaves it out or DENIED names it
+if not StzDomainWanted("asp")
+    $hStzAspHandle = ""
+elseif FExists($tStzAspLib)
+    $hStzAspHandle = LoadLib($tStzAspLib)
+else
+    ? "WARNING: stz_asp not found at: " + $tStzAspLib
+    $hStzAspHandle = ""
+end

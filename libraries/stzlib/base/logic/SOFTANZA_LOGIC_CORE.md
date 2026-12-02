@@ -10,7 +10,8 @@ the stzlib-logic desk in three tiers:
 | 2 | questions with unknowns, answered top-down with unification and backtracking | R4 | built |
 | 3 | constraints over finite sets of values | R5 | built |
 
-The specialised solvers are vendored beside the core: Kissat (SAT) at R3, built; clingo, HiGHS and Z3 after it.
+The specialised solvers are vendored beside the core: Kissat (SAT) at R3 and clingo (answer set programming) at R6,
+built; HiGHS and Z3 after them.
 
 This note is the contract of tier 1: the program form, the court, the engine API, and how a run is measured.
 
@@ -213,6 +214,32 @@ after each clause)`, `Solve(h, conflicts, ms)` answering 10, 20 or 0 (or -1 when
 `Model(h)`, `Stat(h, name)` for `variables`, `clauses`, `literals`, `status`, `checked`, `ns`, `Error(h)`,
 `CodeName(n)`, `Version()`. The stzlib face is `base/logic/stzSatProblem.haro`: the class `stzSatProblem`.
 
+## Answer set programming: clingo (rung R6)
+
+clingo 5.8.3 (MIT, C++; with Boost-1.0 and CC0 header-only parts) is vendored in `engine/vendor/clingo`, unedited,
+and built into its own DLL, `stz_asp`, because it is C++ and `stz_logic` stays Zig and C (the RmlUi precedent).
+Answer set programming describes a problem by rules; its solutions are the program's **answer sets**, the sets of
+atoms the rules make true together. A program without negation has exactly one, its fixed point -- tier 1's facts.
+
+- Measured before vendoring: 81 sources compile for x86_64-windows with zig c++ 0.15.2 with no source patch; a
+  program solving through `clingo.h` links to 4,168,192 bytes; `stz_asp.dll` is 4,921,856 bytes.
+- The two headers clingo's CMake generates are written from its own templates by substitution, 101 lines, in
+  `engine/src/clingo_build`.
+- **`stz_asp` is linked with mingw's DLL entry, `DllMainCRTStartup`.** Zig's own DLL entry calls `DllMain` and
+  nothing else when libc is linked, so C++ static constructors never run, and clingo's first call crashes on an
+  unconstructed `std::cerr`. Measured on a small DLL: a global set by a constructor reads 0 under Zig's entry and 42
+  under mingw's.
+- Bounds: the most answer sets to return, and milliseconds -- a watchdog calls `clingo_control_interrupt`.
+- Refusals: `LOGIC-ASP-SYNTAX` and `LOGIC-ASP-GROUND` carry clingo's own message (an unsafe variable is refused at
+  grounding: clingo's court refuses what tier 1's LOGIC-UNSAFE-HEAD refuses); `LOGIC-ASP-SOLVE`.
+- Twin: on eight R2 programs -- closures, same generation, points-to over 1,000 statements, stzGraphRule's
+  derivations, stratified negation -- the single answer set holds exactly tier 1's facts. clingo took 3 to 5 times
+  tier 1's time on them (grounding and solving against tier 1's run).
+
+The engine API (prefix `StzEngineAsp`): `New()`, `Free(h)`, `Add(h, text)`, `Solve(h, max, ms)` (10 answer sets,
+20 none, 0 stopped, -1 refused), `AnswerSets(h)`, `Stat(h, name)` for `count`, `exhausted`, `status`, `ns`,
+`Error(h)`, `CodeName(n)`, `Version()`. The stzlib face is `base/logic/stzLogicAnswerSets.haro`.
+
 ## Guards
 
 | guard | what it holds |
@@ -221,6 +248,7 @@ after each clause)`, `Solve(h, conflicts, ms)` answering 10, 20 or 0 (or -1 when
 | `base/test/logic/logic_graphrule_twin_narrated.haro` | stzGraphRule's transitivity, symmetry and hierarchy, one call and to their closure, against tier 1 on six graphs |
 | `base/test/logic/logic_tier2_narrated.haro` | tier 2: hand-worked answers on compound terms; tier 1's facts on seven R2 programs and a small points-to; the court, and where it differs from tier 1's; the bounds; the runtime refusals; a search 9,000 deep |
 | `base/test/logic/logic_tier3_narrated.haro` | tier 3: queens counted and solved by both methods, 50 queens through Kissat, SEND + MORE = MONEY, a Sudoku by both methods, magic squares, colourings, problems with no solution, the budgets, the refusals -- every solution checked again by the guard's own reading |
+| `base/test/logic/logic_asp_narrated.haro` | clingo: answer sets worked out by hand (two, six from a choice, none); the twin with tier 1 on eight R2 programs; the bounds; the refusals |
 | `base/test/logic/logic_sat_narrated.haro` | Kissat: models checked again by the guard's own evaluation on 30 random problems and on problems with a known solution; unsatisfiable answers on pigeonhole problems, a complete graph of four in three colours and the empty clause; the budget; the refusals |
 | `zig test -lc src/query.zig` (in the engine) | tier 2's unit tests, and tier 1's with them |
 | `zig test -lc src/logic.zig` (in the engine) | the core's own unit tests |

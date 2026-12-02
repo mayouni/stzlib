@@ -2,6 +2,7 @@
 # name | version | files | sha256 of the tree (sorted paths and bytes)
 # recorded: 2026-11-05T13:56:32Z
 accesskit | accesskit-c 0.22.3 (official prebuilt, Windows x86_64 MSVC shared release) | 6 | a400f4d366f8d30df583d40f6ee3066c70e9402a7d4d3bd6ef84688d8b9f9ff9
+clingo | clingo 5.8.3 -- answer set programming: the grounder gringo and the solver clasp (MIT, see LICENSE.md) | 250 | 45252ac7b74a80dbe3b84fd0029f479abf10077e7b55f71d956230e41e8fce5f
 curl | curl 8.22.0 (libcurl only) | 418 | 02f5009898c7ca6b5c8a1a291311e3b972b190abaff227173fde0b8b1a7a285e
 ggml | ggml unknown (built as 0.0.0-stz) | 96 | fad015fc974654d60fd905ea776adc9d381ccbf15e40ad3d914e65db252d1b9a
 glfw | GLFW 3.4 -- windowing and input (zlib/libpng licence, see LICENSE.md) | 63 | 5e64546b309c72d66e472d53e71cd76f9b84e8b57eb6913bb4842561b5e35eeb

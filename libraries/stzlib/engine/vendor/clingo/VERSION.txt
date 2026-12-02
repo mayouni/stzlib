@@ -1,0 +1,33 @@
+clingo 5.8.3 -- answer set programming: the grounder gringo and the solver clasp (MIT, see LICENSE.md)
+
+Source:   https://github.com/potassco/clingo , tag v5.8.3, the archive
+          https://github.com/potassco/clingo/archive/refs/tags/v5.8.3.tar.gz
+          (5,506,024 bytes), downloaded 2026-12-02 by stzlib-logic, rung R6 (COMPASS-EXTERCODE-01 (c), ruled by the
+          Principal 2026-12-02; under 10 MB from the upstream project, PRINCIPAL-DOWNLOADBANDS-01). In 5.8.3 clasp
+          and libpotassco are folders of the clingo tree, not submodules, so the archive is whole.
+
+WHAT IS HERE (249 files, 5.8 MB): the sources and headers of libclingo, libgringo (with its parser and lexer as
+gringo ships them generated, in libgringo/gen), clasp and libpotassco, libreify, and the header-only libraries
+gringo reads: tsl hopscotch-map, ordered-map and sparse-map (MIT), mpark variant (Boost 1.0), tl optional (CC0),
+and the one header of wide-integer gringo includes (Boost 1.0) -- each with its licence. Not one file is edited.
+Not vendored: the applications, the Python and Lua bindings, the tests, the examples, the documentation, CMake.
+  Built by build.zig addClingo into stz_asp only (needs_clingo), a DLL of its own because clingo is C++. The two
+headers clingo's CMake generates are engine/src/clingo_build/clasp/config.h (from clasp/clasp/config.h.in, which
+is vendored beside it: no threads) and engine/src/clingo_build/input/clingopath.hh (no search path), 101 lines,
+written by substitution only. Flags: C++17 with three of libc++'s C++17 removals kept on request (unary_function,
+the binders, random_shuffle -- clasp still uses them); parallel_solve.cpp is left out, as clingo's own build does
+without threads. Measured before vendoring (R6): 81 sources compile for x86_64-windows with zig c++ 0.15.2 and a
+program solving through clingo.h links to 4,168,192 bytes.
+  Called from engine/src/asp.zig through clingo.h: clingo_control_new / add / ground / solve (yield mode),
+clingo_solve_handle_*, clingo_model_symbols, clingo_control_interrupt for the time budget.
+
+The archive's sha256 below is the one COMPUTED on download: GitHub publishes no hash for a tag archive.
+
+--- SBOM record (read by engine/tools/sbom.py; keep the keys) ---
+Component:        clingo
+Version:          5.8.3
+Source:           https://github.com/potassco/clingo/archive/refs/tags/v5.8.3.tar.gz
+Licence:          MIT (with Boost-1.0 and CC0-1.0 header-only parts)
+Purl:             pkg:github/potassco/clingo@v5.8.3
+Archive-SHA-256:  25d22cc25f95a8e7a8bac94cbe24b812574de9320250bdcb9d7f7e9e58c2a0d0
+Tree-Digest:      8b252da2bace3dcb059f44a68941674a30a5b694361c261a98d784d84525bb7d

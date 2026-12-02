@@ -1,0 +1,238 @@
+# Answer set programming through the vendored clingo 5.8.3 (stzlib-logic R6), held to tier 1.
+# Run from inside test/logic on haro.exe:  STZ_ENGINE_DIR=<an engine with stz_logic and stz_asp> haro logic_asp_narrated.haro
+#
+# THE TWIN: a program without negation has exactly one answer set, and it is its fixed point -- so clingo's single
+# answer set must hold exactly tier 1's facts, on the R2 programs (closures, same generation, points-to, stzGraphRule's
+# derivations). A stratified program has one answer set too, its layered model, and that is held as well. Answers
+# worked out by hand hold the parts tier 1 does not have: several answer sets, choice rules, constraints, none.
+
+load "../../logic/stzLogicProgram.haro"
+load "../../logic/stzLogicAnswerSets.haro"
+
+$nPass = 0
+$nFail = 0
+$nSecStart = 0
+
+func Sec(tTitle)
+	if $nSecStart != 0
+		? "  [section time " + String((Clock() - $nSecStart) / ClocksPerSecond()) + " s]"
+	end
+	$nSecStart = Clock()
+	? Char(10) + "==== " + tTitle
+end
+
+func Scenario(tTitle)
+	? Char(10) + "SCENARIO: " + tTitle
+end
+
+func Shown(xValue)
+	if IsString(xValue)
+		return xValue
+	elseif IsNumber(xValue)
+		return String(xValue)
+	elseif IsList(xValue)
+		tOut = "["
+		nV = Len(xValue)
+		for i = 1 to nV
+			if i > 1
+				tOut = tOut + ", "
+			end
+			tOut = tOut + Shown(xValue[i])
+		end
+		return tOut + "]"
+	end
+	if xValue
+		return "true"
+	end
+	return "false"
+end
+
+func Then(tText, xGot, xWant)
+	if Shown(xGot) = Shown(xWant)
+		? "  THEN  " + tText + "  [PASS]"
+		$nPass++
+	else
+		? "  THEN  " + tText + "  [FAIL]"
+		? "    expected: " + Shown(xWant)
+		? "    got:      " + Shown(xGot)
+		$nFail++
+	end
+end
+
+func Summary
+	? Char(10) + "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+	if $nFail > 0
+		? "STATUS: FAILED"
+	else
+		? "STATUS: OK"
+	end
+end
+
+func Joined(vKeys, tSep)
+	vSorted = Sort(vKeys)
+	tOut = ""
+	nK = Len(vSorted)
+	for i = 1 to nK
+		if i > 1
+			tOut = tOut + tSep
+		end
+		tOut = tOut + vSorted[i]
+	end
+	return tOut
+end
+
+# every answer set as one text, the sets sorted: "{a} {b}"
+func SetsText(vSets)
+	vK = []
+	nS = Len(vSets)
+	for i = 1 to nS
+		vK + ("{" + Joined(vSets[i], " ") + "}")
+	end
+	return Joined(vK, " ")
+end
+
+# the atoms of one answer set whose predicate is tPred, sorted
+func AtomsOf(vSet, tPred)
+	vK = []
+	nA = Len(vSet)
+	nP = Len(tPred)
+	for i = 1 to nA
+		if Left(vSet[i], nP + 1) = tPred + "(" or vSet[i] = tPred
+			vK + vSet[i]
+		end
+	end
+	return Joined(vK, " ")
+end
+
+func Tier1Atoms(oP, tPred)
+	vK = []
+	vF = oP.Facts(tPred)
+	nF = Len(vF)
+	for i = 1 to nF
+		tK = tPred + "("
+		for j = 1 to Len(vF[i])
+			if j > 1
+				tK = tK + ","
+			end
+			tK = tK + vF[i][j]
+		end
+		vK + (tK + ")")
+	end
+	return Joined(vK, " ")
+end
+
+func R2Text(tName)
+	tText = Read("bench/data/" + tName + ".dl")
+	nAt = 1
+	nLen = Len(tText)
+	while nAt <= nLen and SubStr(tText, nAt, 1) != Char(10)
+		nAt++
+	end
+	return SubStr(tText, nAt + 1, nLen - nAt)
+end
+
+func Solved(tProgram)
+	oA = new stzLogicAnswerSets()
+	oA.Declare(tProgram)
+	oA.Solve()
+	return oA
+end
+
+# ================================================================ the guard
+
+Sec("1: answers worked out by hand")
+Scenario("the solver is clingo 5.8.3")
+Then("its version", StzAnswerSetSolverVersion(), "5.8.3")
+
+Scenario("a :- not b. b :- not a.")
+oA = Solved("a :- not b. b :- not a.")
+Then("two answer sets, { a } and { b }", SetsText(oA.AnswerSets()), "{a} {b}")
+Then("every answer set was returned", oA.IsExhaustive(), true)
+oA.Destroy()
+
+Scenario("a choice of x(1), x(2), x(3), never x(1) with x(2)")
+oA = Solved("{ x(1..3) }. :- x(1), x(2).")
+Then("six answer sets: the eight subsets but the two holding x(1) and x(2)", oA.Count(), 6)
+Then("they are", SetsText(oA.AnswerSets()), "{x(1) x(3)} {x(1)} {x(2) x(3)} {x(2)} {x(3)} {}")
+oA.Destroy()
+
+Scenario("a fact and a constraint against it")
+oA = Solved("a. :- a.")
+Then("answered", oA.Count(), 0)
+Then("no answer set exists", oA.HasNone(), true)
+oA.Destroy()
+
+Scenario("a program tier 1 refuses, recursion through negation, has answer sets here")
+Then("tier 1 refuses it", Left(StzLogicCheck("p :- not q. q :- not p."), 20), "LOGIC-NEGATION-CYCLE")
+oA = Solved("p :- not q. q :- not p.")
+Then("clingo gives its two answer sets", SetsText(oA.AnswerSets()), "{p} {q}")
+oA.Destroy()
+
+Sec("2: the twin -- one answer set, and it is tier 1's fixed point")
+vR2 = [
+	[ "tc_chain_100", [ "path" ] ],
+	[ "tc_grid_10", [ "path" ] ],
+	[ "tc_random_100", [ "path" ] ],
+	[ "tc_tree_1023", [ "path" ] ],
+	[ "sg_tree_127", [ "sg" ] ],
+	[ "pointsto_1000", [ "pt" ] ],
+	[ "derive_random_100", [ "t", "s", "h" ] ],
+	[ "neg_random_1000", [ "reach", "unreached", "sink", "deadend", "island" ] ]
+]
+nR2 = Len(vR2)
+for iR = 1 to nR2
+	vOne = vR2[iR]
+	Scenario(vOne[1])
+	oP = new stzLogicProgram()
+	oP.BeQuiet()
+	oP.Declare(Read("bench/data/" + vOne[1] + ".dl"))
+	oP.Run()
+	oA = new stzLogicAnswerSets()
+	Then("clingo accepts the program", oA.Declare(R2Text(vOne[1])), true)
+	Then("solved", oA.Solve(), true)
+	Then("exactly one answer set", oA.Count() = 1 and oA.IsExhaustive(), true)
+	vSet = oA.AnswerSets()[1]
+	for iP = 1 to Len(vOne[2])
+		tPred = vOne[2][iP]
+		Then(tPred + ": the same atoms as tier 1's facts (" + String(oP.Count(tPred)) + ")", AtomsOf(vSet, tPred), Tier1Atoms(oP, tPred))
+	end
+	? "    clingo " + String(Divide(oA.SolveNanoseconds(), 1000000, 1)) + " ms (grounding and solving), tier 1 " + String(Divide(oP.RunNanoseconds(), 1000000, 1)) + " ms"
+	oA.Destroy()
+	oP.Destroy()
+end
+
+Sec("3: bounds")
+Scenario("at most two answer sets of the six")
+oA = new stzLogicAnswerSets()
+oA.Declare("{ x(1..3) }. :- x(1), x(2).")
+oA.SetMaxAnswerSets(2)
+oA.Solve()
+Then("two returned", oA.Count(), 2)
+Then("and the list is said to be cut short", oA.IsExhaustive(), false)
+oA.Destroy()
+Scenario("12 pigeons in 11 holes, at most 100 milliseconds")
+oA = new stzLogicAnswerSets()
+oA.Declare("pigeon(1..12). hole(1..11). 1 { in(P, H) : hole(H) } 1 :- pigeon(P). :- in(P, H), in(Q, H), P < Q.")
+oA.SetTimeBudget(100)
+nT0 = Clock()
+Then("Solve answers false", oA.Solve(), false)
+Then("stopped by the budget, not refused", oA.WasStopped() and oA.Refusal() = "", true)
+Then("within a second", (Clock() - nT0) / ClocksPerSecond() < 1, true)
+oA.Destroy()
+
+Sec("4: refusals, by name")
+Scenario("a text that does not parse")
+oA = new stzLogicAnswerSets()
+Then("refused", oA.Declare("p(a :- q."), false)
+Then("by name", oA.RefusalCode(), "LOGIC-ASP-SYNTAX")
+? "    " + oA.Refusal()
+oA.Destroy()
+Scenario("an unsafe variable")
+oA = new stzLogicAnswerSets()
+Then("refused, when declared or when grounded", oA.Declare("p(X) :- q(Y). q(a).") and oA.Solve(), false)
+Then("by name", oA.RefusalCode() = "LOGIC-ASP-GROUND" or oA.RefusalCode() = "LOGIC-ASP-SYNTAX", true)
+? "    " + oA.Refusal()
+oA.Destroy()
+
+Sec("end")
+Summary()
