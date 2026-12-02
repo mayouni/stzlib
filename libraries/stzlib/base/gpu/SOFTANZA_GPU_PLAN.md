@@ -5380,6 +5380,32 @@ needs scans of millions of elements faster today. The event the build waits for:
 sorts or compactions at a million elements and more; the GPU desk checks for one at each of its sessions. The three
 kernels are the ones described above, one 256-thread workgroup each, Hillis-Steele inside a chunk as OpScan does.
 
+## GPU-CALIBSHAPED-FLAKE-01 FIXED — a hidden shape counts against the store only where the store's estimate is decisive too (2026-12-02)
+
+**The flake.** `gpu_calibration_shaped_narrated` measures a 2 x 2 grid (widths 16 and 256, corpora 1,000 and 4,000)
+and then checks the store on a shape the grid never held, 64 wide by 2,000. That shape lies between a column the GPU
+loses and a column it wins, so the store interpolates its ratio from four cells that each move from run to run. In
+three gates it was estimated 2.28, 1.67 and 1.27 and measured 1.48, 1.26 and 1.92. The one failure (2026-12-01) was
+the run whose estimate, 1.27, fell inside the margin band, against a decisive measurement of 1.92.
+
+**The fix.** The rule already excused a measurement inside the band [1, 1.69]; it now excuses an estimate there too,
+since the store cannot route with confidence on a guess at its own line. The engine reports the ratio the shaped
+route decides by, `StzEngineGpuCalibEstimateShaped(op, n, d)`: measured for a measured class, interpolated for a
+bracketed one, 0 where the flat line decides. The route and the estimate share one helper (`shapedLog2`), so they
+cannot disagree. The hidden-check row gains a tenth field, the estimate.
+
+**A second defect, found on the way.** When the machine had no default calibration file before the guard ran, the
+guard left its own four-cell file there, and the next run kept that file as "the machine's". It now removes what it
+wrote, and its last check reads both cases.
+
+**Measured** (haro v0.79, engine b080d03b5 and the library fix after it): the guard device-free replays the failing
+gate's four cells and reads 1.273 and the CPU route. Nine device runs with the new hidden check: in the eight that
+reached it, the off-class check passed every time, and three had both sides decisive (measured 2.012, 2.668 and
+3.465 against estimates of 1.831, 1.914 and 1.865), all three agreeing; once the grid's control moved and the guard
+took its confounded path (37 of 37). The four runs on the final guard were 44 of 44 each: started with no
+calibration file, nothing is left after the run; started with one, both files come back byte-identical. Nine
+guards that route or calibrate (425 assertions) give the same totals as the 2026-12-01 gate.
+
 ## NEXT — after the charge (written 2026-10-28): from a checked teaching tool to a production GPU layer
 
 **Where the plane stands.** The charge GK3 to KP3 is through. A kernel can

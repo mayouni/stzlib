@@ -232,10 +232,20 @@ else
 			Remove(StzGpuCalibFileForAdapter())
 		end
 	end
+	# a machine with no default file before the guard has none after it (until 2026-12-02 the
+	# guard left its own four-cell file there, and the next run kept that file as "the machine's")
 	if tBakD != ""
 		Write(StzGpuCalibFileDefault(), tBakD)
+	else
+		if FExists(StzGpuCalibFileDefault())
+			Remove(StzGpuCalibFileDefault())
+		end
 	end
-	chk("the machine's calibration files are back as they were", Read(StzGpuCalibFileDefault()) = tBakD)
+	bBack = not FExists(StzGpuCalibFileDefault())
+	if tBakD != ""
+		bBack = FExists(StzGpuCalibFileDefault()) and Read(StzGpuCalibFileDefault()) = tBakD
+	end
+	chk("the machine's calibration files are back as they were", bBack)
 end
 
 ? ""

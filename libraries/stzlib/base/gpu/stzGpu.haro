@@ -2537,8 +2537,11 @@ class stzGpu from stzObject
 		# estimate inside the band is a guess the store cannot make either.
 		# An estimate of 0 means the flat line decided, and the measurement
 		# alone says whether the shape counts.
+		# (the engine answers a float, compared as floats: = on floats is refused)
 		nEst = StzEngineGpuCalibEstimateShaped("pairdist", pnN, pnD)
-		bDecisive = (nRatio < 1 or nRatio >= 1.69) and (nEst = 0 or nEst < 1 or nEst >= 1.69)
+		fEst = Float(nEst)
+		bEstDecisive = not (fEst > Float(0)) or fEst < Float(1) or fEst >= Float(1.69)
+		bDecisive = (nRatio < 1 or nRatio >= 1.69) and bEstDecisive
 		return [ pnD, pnN, vR[1], vR[2], nPred, nMeas, (nPred = nMeas), nRatio, bDecisive, nEst ]
 	end
 	def _CalibRung(pnCount, pnDim)
