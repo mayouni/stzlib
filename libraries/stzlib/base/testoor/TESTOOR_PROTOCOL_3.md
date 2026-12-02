@@ -1008,7 +1008,8 @@ ticks, and the seed's after; a tick the tour names is the tour's. A tour knows n
 given, `[testoor weather child_killed@3]`, as always.
 
 `exhaust` walks the tour once for every schedule of `--picks` picks in `[1..K]^N` (`--depth`, 6 by default, at most 4,096
-schedules; beyond is refused, never sampled), the first pick varying slowest, and writes the **exhaustion record**
+schedules; beyond is refused, never sampled), the first pick varying slowest, and writes the **exhaustion record** (it exits 1 when a schedule was not kept, 0 when every one was; since 2026-12-02, when
+the Testoor book's Part VI found it exiting 0 on a refutation)
 (`engine/src/testoor_exhaust.zig`): `of` (K^N), `tried`, `kept`, **`grade` 4 only when every schedule of the bound was walked
 and kept**, else null; the `first_counterexample` in order, which is the smallest; and each schedule not kept with its state
 and verdict. Grade 4 holds **inside the bound**: N picks, ticks up to K, the seed `--seed`.

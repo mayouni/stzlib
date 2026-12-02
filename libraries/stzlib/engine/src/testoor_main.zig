@@ -1470,6 +1470,8 @@ fn exhaustCmd(a: std.mem.Allocator, args: []const []const u8) !void {
         if (std.mem.eql(u8, w.state, "kept")) kept += 1;
     }
     sayErr(try std.fmt.allocPrint(a, "testoor exhaust: {d} of {d} schedule(s) kept: {s}" ++ "\n", .{ kept, n, if (kept == n) "grade 4, exhausted inside the bound" else "refuted; the first counterexample is in the record" }));
+    // a schedule that did not keep its claims is a claim refuted, as a run exits 1 for one (protocol 2, 6.17)
+    if (kept < n) std.process.exit(1);
 }
 
 /// `testoor property`: one tour walked once for each input of a domain, its input in TESTOOR_INPUT (testoor_property.zig,
@@ -1553,7 +1555,7 @@ fn propertyCmd(a: std.mem.Allocator, args: []const []const u8) !void {
     } else {
         var cb = T.Buf.init(a);
         try Pr.writeValue(&cb, w.record.counterexample.?);
-        sayErr(try std.fmt.allocPrint(a, "testoor property: {s} did not hold: counterexample {s}, its run {s}, after {d} shrink(s), the input {d} of those tried ({d} runs, {d} s)" ++ "\n", .{ id, try cb.done(), ctx.failed, w.record.shrinks.?, w.record.tried, w.runs, secs }));
+        sayErr(try std.fmt.allocPrint(a, "testoor property: {s} did not hold: counterexample {s}, the run's state {s}, after {d} shrink(s), the input {d} of those tried ({d} runs, {d} s)" ++ "\n", .{ id, try cb.done(), ctx.failed, w.record.shrinks.?, w.record.tried, w.runs, secs }));
         std.process.exit(1);
     }
 }
