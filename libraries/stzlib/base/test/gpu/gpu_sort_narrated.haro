@@ -168,8 +168,8 @@ else
 	nLive = StzEngineGpuCounter(8)
 	StzEngineGpuSortRelease()
 	chk("SortRelease gives the seven scratch buffers back (live buffers " + _T(nLive) + " then " + _T(StzEngineGpuCounter(8)) + ")", _C(StzEngineGpuCounter(8), "=", _A(nLive, "-", 7)))
-	chk("the dispatch counts: 26 for one group, 42 for 100,000, and one more level of scan makes the table longer",
-		_C(StzEngineGpuSortDispatches(100), "=", 26) and _C(StzEngineGpuSortDispatches(100000), "=", 42) and _C(StzEngineGpuSortDispatches(4352), "=", 42) and _C(StzEngineGpuSortDispatches(16777216), "=", 58))
+	chk("the dispatch counts: 26 while the table fits one scan block (up to 128 groups), 42 past it, up to the largest sort",
+		_C(StzEngineGpuSortDispatches(100), "=", 26) and _C(StzEngineGpuSortDispatches(32768), "=", 26) and _C(StzEngineGpuSortDispatches(33024), "=", 42) and _C(StzEngineGpuSortDispatches(100000), "=", 42) and _C(StzEngineGpuSortDispatches(16777216), "=", 42))
 
 	? ""
 	? "-- Scene 5: what it refuses --"

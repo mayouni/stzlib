@@ -185,7 +185,7 @@ else
 	nF0 = StzEngineGpuCounter(3)
 	xRes = StzEngineGpuOpCompactWhere(nHI, nHO, nN, 0, 50000)
 	StzEngineGpuSync()
-	chk("a compaction of 100,000 is " + _T(StzEngineGpuCompactDispatches(nN)) + " dispatches (the counter says " + _T((_A(StzEngineGpuCounter(0), "-", nD0))) + ")", _C(_A(StzEngineGpuCounter(0), "-", nD0), "=", StzEngineGpuCompactDispatches(nN)) and _C(StzEngineGpuCompactDispatches(nN), "=", 7))
+	chk("a compaction of 100,000 is " + _T(StzEngineGpuCompactDispatches(nN)) + " dispatches (the counter says " + _T((_A(StzEngineGpuCounter(0), "-", nD0))) + ")", _C(_A(StzEngineGpuCounter(0), "-", nD0), "=", StzEngineGpuCompactDispatches(nN)) and _C(StzEngineGpuCompactDispatches(nN), "=", 5))
 	chk("...in ONE batch plus the count's read: two queue submits (the counter says " + _T((_A(StzEngineGpuCounter(6), "-", nS0))) + ")", _C(_A(StzEngineGpuCounter(6), "-", nS0), "=", 2))
 	chk("...the scratch (the flags, the places, the count) is kept, not made again: live buffers " + _T(nL0) + " before the call and " + _T(StzEngineGpuCounter(8)) + " after", _C(StzEngineGpuCounter(8), "=", nL0))
 	nLive = StzEngineGpuCounter(8)

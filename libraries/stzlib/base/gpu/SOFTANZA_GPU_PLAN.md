@@ -5358,7 +5358,7 @@ groups, so every batched operation is tiled at 100,003 elements, and checks each
 untiled; then a scan of 16,000,000 elements against the exact answer. **On the library before the fix it fails 9
 of 10** (the shared engine's stz_gpu of 2026-11-23), so the guard sees the defect.
 
-## GB0-SCAN-V2 MEASURED — reduce-then-scan is 4 to 28% faster; DECIDED: BUILD (2026-12-01, decided 2026-12-02)
+## GB0-SCAN-V2 BUILT — reduce-then-scan is 4 to 28% faster; decided BUILD and built (2026-12-01, decided and built 2026-12-02)
 
 **The probe** (scratch, kernels composed from Haro through KernelCompile and DispatchParams, haro v0.79, RTX 3050,
 inclusive f32 scan of ones-in-three, ms per scan, best of 5 of three scans to a sync, two passes in opposite orders,
@@ -5378,8 +5378,9 @@ E=4 needs 15,625 workgroups and no tiles. ~~**The decision:** ... No consumer ne
 faster today. The event the build waits for: a desk that asks for faster scans ...~~ **WITHDRAWN 2026-12-02 under
 PRINCIPAL-ASSESSNOTDEFER-01 (below)**: waiting for a consumer to ask is not a reason. Decided on opportunity and cost:
 
-- **opportunity:** 4 to 28% off the scan from 1 to 16 million elements, and the scan is the floor of four operations
-  (compaction, sort, segmented scan and reduce), so every one of them gains; at 16 million the scan also stops
+- **opportunity:** 4 to 28% off the scan from 1 to 16 million elements, and the scan is the floor of compaction and
+  the sort, so both gain (corrected at the build: the segmented scan and reduce have their own kernels in
+  `gpu_segscan.zig` and do not call this scan); at 16 million the scan also stops
   needing tiles (15,625 workgroups), one submit where there were several;
 - **cost:** three kernels and a new plan in `gpu_scan.zig` behind the same `scan.Plan` / `scan.record` faces its
   four callers already use, so no caller changes; the safety net exists -- the scan, compaction, sort, segmented
@@ -5389,6 +5390,20 @@ PRINCIPAL-ASSESSNOTDEFER-01 (below)**: waiting for a consumer to ask is not a re
 
 The three kernels are the ones described above, one 256-thread workgroup each, Hillis-Steele inside a chunk as
 OpScan does.
+
+**Built** (engine b39534058). A group of 256 threads takes a block of 2048 (E=8): REDUCE sums it; the block totals
+are scanned one level up, EXCLUSIVE, so each entry is its block's offset; DOWN scans the block chunk by chunk from
+that offset, carrying the running total. `2 * levels - 1` dispatches with levels counted in 2048s (1 up to 2,048, 3
+up to 4,194,304, 5 past it), behind the same `scan.Plan` / `scan.record` faces, so compaction and the sort changed
+nowhere. Because the carry runs through the whole block, the exclusive scan equals the inclusive one shifted, to the
+bit, across a block of 2048, where it was 256; the scan guard now checks every such position.
+
+**Measured after the build**, the guards' own timing scenes, 16 million floats, against the morning's gate on the
+same machine: scan 2.6 ms -> 1.9 ms (27% faster; 49 -> 67 GB/s), compaction 6.3 and 6.5 ms -> 5.5 ms; the control, a
+scale pass over the same vector, 1.1 to 1.2 ms both times. Guards on the new engine: scan 55 of 55, compaction 57 of
+57, sort 58 of 58, segmented scan 80 of 80, tiled batch 10 of 10 (its 16 million scan is now three levels, against
+the exact answer), guard zone 65 of 65, soak 36 of 36. The dispatch counts the guards hold changed with the levels:
+a scan of 100,000 is 3 dispatches (was 5), a compaction of 100,000 is 5 (was 7), a sort of 16,777,216 is 42 (was 58).
 
 ## GB0-SORT-V2 BUILT — the radix sort's local phase ranks keys by bit masks: the sort is 2.1 times faster (2026-12-02)
 
@@ -5426,7 +5441,7 @@ and serve as the control, unchanged): 1 million 2.317 / 1.792 ms, 4 million 6.82
 soak 36 of 36.
 
 **What it means for SCAN-V2.** The sort's table scan is now 1.5 ms of 27.9 at 16 million keys, so SCAN-V2 buys the
-sort little; its case stands on the scan itself and on compaction, segmented scan and segmented reduce.
+sort little; its case stands on the scan itself and on compaction.
 
 ## PRINCIPAL-ASSESSNOTDEFER-01 — an improvement is decided on its opportunity and cost, never deferred until a consumer asks (2026-12-02)
 

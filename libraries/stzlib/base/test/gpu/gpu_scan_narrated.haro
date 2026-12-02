@@ -1,15 +1,18 @@
 # GB0 -- THE SCAN, the library layer's first op (SOFTANZA_GPU_PLAN.md, GB0).
 #
 # out[i] = in[0] + ... + in[i] (inclusive) or in[0] + ... + in[i-1] (exclusive),
-# over n f32s, entirely on the device: every group of 256 scans its block in
-# workgroup memory, the block totals are scanned one level up until one group
-# holds them, and the scanned totals are added back down. 2 * levels - 1
+# over n f32s, entirely on the device: every group of 256 threads sums its
+# block of 2048, the block totals are scanned one level up until one group
+# holds them, and every group then scans its block from its block's offset,
+# eight chunks of 256 in workgroup memory (GB0-SCAN-V2). 2 * levels - 1
 # dispatches in ONE submit; the data is never read back in between.
 #
 # Parity discipline, as the op library's guard states it:
 #   - EXACT WITNESSES first: whole numbers whose every partial is exact in
-#     f32 (below 2^24), at sizes that cross each level (1, 255, 256, 257,
-#     65536, 65537, 1,000,003): the device must equal the sequential scan to
+#     f32 (below 2^24), at sizes that cross each chunk and level (1, 255,
+#     256, 257, 2047, 2048, 2049, 65536, 65537, 1,000,003; the third level,
+#     past 4,194,304, is gpu_tiled_batch_narrated's 16,000,000): the device
+#     must equal the sequential scan to
 #     the BIT, whatever the tree.
 #   - a TOLERANCE BAND second, on data whose partials round: the order is a
 #     fixed tree, not left to right, so the band is SET FROM MEASUREMENT.
@@ -47,7 +50,7 @@ else
 	? "-- Scene 1: exact witnesses, whole numbers, across every level --"
 	$nT0 = Clock()
 	StzEngineGpuCountersReset()
-	for nN in [ 1, 255, 256, 257, 65536, 65537, 1000003 ]
+	for nN in [ 1, 255, 256, 257, 2047, 2048, 2049, 65536, 65537, 1000003 ]
 		vIn = []
 		for i = 1 to nN
 			vIn + ((i * 5) % 7)
@@ -107,14 +110,14 @@ else
 	bShift = true
 	nChecked = 0
 	for i = 2 to nN
-		if _C((i - 1) % 256, "!=", 0)
+		if _C((i - 1) % 2048, "!=", 0)
 			nChecked++
 			if _C(xExc[i], "!=", xInc[i - 1])
 				bShift = false
 			end
 		end
 	end
-	chk("exclusive[i] equals inclusive[i - 1] to the bit at every position inside a block (" + _T(nChecked) + " of them, on data whose partials round)", bShift and _C(xExc[1], "=", 0))
+	chk("exclusive[i] equals inclusive[i - 1] to the bit at every position inside a block of 2048, across its chunks of 256 (" + _T(nChecked) + " of them, on data whose partials round)", bShift and _C(xExc[1], "=", 0))
 	nRun = 0
 	nMaxRel = 0
 	nMaxRelExc = 0
@@ -157,14 +160,14 @@ else
 	nF0 = StzEngineGpuCounter(3)
 	StzEngineGpuOpScan(nHI, nHO, nN, 0)
 	StzEngineGpuSync()
-	chk("a scan of 100,000 is " + _T(StzEngineGpuScanDispatches(nN)) + " dispatches (the counter says " + _T((_A(StzEngineGpuCounter(0), "-", nD0))) + ")", _C(_A(StzEngineGpuCounter(0), "-", nD0), "=", StzEngineGpuScanDispatches(nN)) and _C(StzEngineGpuScanDispatches(nN), "=", 5))
+	chk("a scan of 100,000 is " + _T(StzEngineGpuScanDispatches(nN)) + " dispatches (the counter says " + _T((_A(StzEngineGpuCounter(0), "-", nD0))) + ")", _C(_A(StzEngineGpuCounter(0), "-", nD0), "=", StzEngineGpuScanDispatches(nN)) and _C(StzEngineGpuScanDispatches(nN), "=", 3))
 	chk("...in ONE queue submit (the counter says " + _T((_A(StzEngineGpuCounter(6), "-", nS0))) + ")", _C(_A(StzEngineGpuCounter(6), "-", nS0), "=", 1))
 	chk("...the work buffers are gone (live buffers " + _T(nL0) + " before, " + _T(StzEngineGpuCounter(8)) + " after)", _C(StzEngineGpuCounter(8), "=", nL0))
 	chk("...and nothing fell back", _C(StzEngineGpuCounter(3), "=", nF0))
 	xOut = StzEngineGpuBufferDownloadList(nHO, nN)
 	chk("a scan of ones is the ramp 1 .. 100000", _C(xOut[1], "=", 1) and _C(xOut[256], "=", 256) and _C(xOut[257], "=", 257) and _C(xOut[nN], "=", nN))
-	chk("the dispatch counts: 1 up to 256, 3 up to 65,536, 5 up to 16,777,216, 7 past it",
-		_C(StzEngineGpuScanDispatches(256), "=", 1) and _C(StzEngineGpuScanDispatches(257), "=", 3) and _C(StzEngineGpuScanDispatches(65536), "=", 3) and _C(StzEngineGpuScanDispatches(65537), "=", 5) and _C(StzEngineGpuScanDispatches(16777217), "=", 7))
+	chk("the dispatch counts: 1 up to 2,048, 3 up to 4,194,304, 5 past it",
+		_C(StzEngineGpuScanDispatches(2048), "=", 1) and _C(StzEngineGpuScanDispatches(2049), "=", 3) and _C(StzEngineGpuScanDispatches(4194304), "=", 3) and _C(StzEngineGpuScanDispatches(4194305), "=", 5) and _C(StzEngineGpuScanDispatches(16777217), "=", 5))
 
 	? ""
 	? "-- Scene 4: what it refuses --"
