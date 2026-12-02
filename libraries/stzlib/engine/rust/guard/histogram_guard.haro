@@ -1,0 +1,295 @@
+# histogram_guard.haro -- the frozen host guard of the histogram group, on haro.exe
+#
+# WHAT THIS IS. The seven names a stz_histogram library registers, called as stzLatencyHistogram.haro calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/histogram.zig at stzlib 9f08c4dec (the 16
+# bucket bounds 0.1 .. 10000 ms, the overflow answer 100000, the percentile's rank rounded up from 1) and computed by
+# hand. stz_histogram had no host guard in stzlib (PORT-MAP.md); this is its first.
+#
+# It is the first group that passes an engine object by HANDLE, the number Haro's one handle table mints. So beside
+# the arithmetic it asks what a handle must do:
+#   5  a destroyed histogram's handle is refused, never read as an empty histogram; a second destroy releases nothing
+#   6  the input rule: a number that is no handle, a text, NaN, infinity, a missing or an extra argument are refused
+#   7  a histogram stz_perf made (a timer family's child) is read by this library -- stzLatencyHistogram.haro hands
+#      such histograms to these natives, so the library's contract includes them
+# Scenes 5, 6 and 7 run each case in a child process (histogram_refusal.haro), so a library that stops the host is
+# read as an exit code.
+#
+# THE LAW. This file and histogram_refusal.haro are FROZEN at their first commit (stzlib-rust U2b, 2026-12-02), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:
+#   STZ_HISTOGRAM_DLL=<library under test> STZ_PERF_DLL=<a built stz_perf library> haro histogram_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 50.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 50
+$tDll = SysGet("STZ_HISTOGRAM_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_HISTOGRAM_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "histogram guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 5 to 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. an empty histogram", 1)
+Scene("2. six samples, one in the overflow bucket, read back", 2)
+Scene("3. reset", 3)
+Scene("4. two histograms are two", 4)
+Scene("5. destroy, and a destroyed histogram's handle", 5)
+Scene("6. the input rule", 6)
+Scene("7. a histogram stz_perf made, read by this library", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "histogram guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneEmpty()
+		elseif nWhich = 2
+			SceneSamples()
+		elseif nWhich = 3
+			SceneReset()
+		elseif nWhich = 4
+			SceneTwo()
+		elseif nWhich = 5
+			SceneDestroy()
+		elseif nWhich = 6
+			SceneInputRule()
+		else
+			ScenePerf()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "histogram_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "histogram") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (7) -------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	xH = 0
+	try
+		xH = stzenginehistogramcreate()
+		bLive = xH > 0
+		Chk("stzenginehistogramcreate answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehistogramcreate raised: " + e
+	end
+	try
+		Chk("stzenginehistogramrecord answers 0", stzenginehistogramrecord(xH, 1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehistogramrecord raised: " + e
+	end
+	try
+		Chk("stzenginehistogrampercentile answers 1 after one sample of 1", stzenginehistogrampercentile(xH, 50), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehistogrampercentile raised: " + e
+	end
+	try
+		Chk("stzenginehistogramcount answers 1", stzenginehistogramcount(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehistogramcount raised: " + e
+	end
+	try
+		Chk("stzenginehistogramsum answers 1", stzenginehistogramsum(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehistogramsum raised: " + e
+	end
+	try
+		Chk("stzenginehistogramreset answers 0", stzenginehistogramreset(xH), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehistogramreset raised: " + e
+	end
+	try
+		Chk("stzenginehistogramdestroy answers 0", stzenginehistogramdestroy(xH), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehistogramdestroy raised: " + e
+	end
+end
+
+# ---- scene 1: empty (4) ----------------------------------------------------------------------------------------------------
+
+func SceneEmpty
+	xH = stzenginehistogramcreate()
+	Chk("count of an empty histogram = 0", stzenginehistogramcount(xH), 0)
+	Chk("sum of an empty histogram = 0", stzenginehistogramsum(xH), 0)
+	Chk("percentile 50 of an empty histogram = 0", stzenginehistogrampercentile(xH, 50), 0)
+	Chk("percentile 99 of an empty histogram = 0", stzenginehistogrampercentile(xH, 99), 0)
+	stzenginehistogramdestroy(xH)
+end
+
+# ---- scene 2: six samples (13) ---------------------------------------------------------------------------------------------
+# 0.5, 1, 2, 3, 7, 15000 ms land in the buckets bounded by 0.5, 1, 2, 5, 10 and the overflow: one each. The rank of
+# percentile p is ceil(6 * p / 100), at least 1; the answer is the bound of the bucket where the running count reaches
+# the rank, or 100000 in the overflow.
+
+func SceneSamples
+	xH = stzenginehistogramcreate()
+	nZeros = 0
+	vS = [0.5, 1, 2, 3, 7, 15000]
+	for i = 1 to Len(vS)
+		if String(stzenginehistogramrecord(xH, vS[i])) = "0"
+			nZeros = nZeros + 1
+		end
+	end
+	Chk("each of the six records answers 0", nZeros, 6)
+	Chk("count = 6", stzenginehistogramcount(xH), 6)
+	Chk("sum = 15013.5", stzenginehistogramsum(xH), 15013.5)
+	Chk("percentile 50: rank 3 -> 2", stzenginehistogrampercentile(xH, 50), 2)
+	Chk("percentile 0: rank 1 -> 0.5", stzenginehistogrampercentile(xH, 0), 0.5)
+	Chk("percentile 16: rank 1 -> 0.5", stzenginehistogrampercentile(xH, 16), 0.5)
+	Chk("percentile 17: rank 2 -> 1", stzenginehistogrampercentile(xH, 17), 1)
+	Chk("percentile 33.4: rank 3 -> 2", stzenginehistogrampercentile(xH, 33.4), 2)
+	Chk("percentile 80: rank 5 -> 10", stzenginehistogrampercentile(xH, 80), 10)
+	Chk("percentile 90: rank 6, the overflow -> 100000", stzenginehistogrampercentile(xH, 90), 100000)
+	Chk("percentile 100: the overflow -> 100000", stzenginehistogrampercentile(xH, 100), 100000)
+	Chk("percentile -5 is read as 0 -> 0.5", stzenginehistogrampercentile(xH, -5), 0.5)
+	Chk("percentile 150 is read as 100 -> 100000", stzenginehistogrampercentile(xH, 150), 100000)
+	stzenginehistogramdestroy(xH)
+end
+
+# ---- scene 3: reset (6) ----------------------------------------------------------------------------------------------------
+
+func SceneReset
+	xH = stzenginehistogramcreate()
+	stzenginehistogramrecord(xH, 3)
+	stzenginehistogramrecord(xH, 4)
+	Chk("reset answers 0", stzenginehistogramreset(xH), 0)
+	Chk("count after reset = 0", stzenginehistogramcount(xH), 0)
+	Chk("sum after reset = 0", stzenginehistogramsum(xH), 0)
+	Chk("percentile 50 after reset = 0", stzenginehistogrampercentile(xH, 50), 0)
+	stzenginehistogramrecord(xH, 20)
+	Chk("a sample after reset counts: count = 1", stzenginehistogramcount(xH), 1)
+	Chk("20 lands on the bound 20: percentile 50 = 20", stzenginehistogrampercentile(xH, 50), 20)
+	stzenginehistogramdestroy(xH)
+end
+
+# ---- scene 4: two histograms (4) -------------------------------------------------------------------------------------------
+
+func SceneTwo
+	xA = stzenginehistogramcreate()
+	xB = stzenginehistogramcreate()
+	stzenginehistogramrecord(xA, 1)
+	stzenginehistogramrecord(xB, 5000)
+	stzenginehistogramrecord(xB, 5000)
+	Chk("the first counts its own sample: 1", stzenginehistogramcount(xA), 1)
+	Chk("the second counts its own two: 2", stzenginehistogramcount(xB), 2)
+	Chk("the first's percentile 50 = 1", stzenginehistogrampercentile(xA, 50), 1)
+	Chk("the second's percentile 50 = 5000", stzenginehistogrampercentile(xB, 50), 5000)
+	stzenginehistogramdestroy(xA)
+	stzenginehistogramdestroy(xB)
+end
+
+# ---- scene 5: destroy and a destroyed histogram's handle (4) ---------------------------------------------------------------
+
+func SceneDestroy
+	ChkAnswer("destroy answers 0", "destroy", "0")
+	ChkAnswer("a second destroy of the same handle releases nothing and answers 0", "destroytwice", "0")
+	ChkRefused("count on a destroyed histogram's handle is refused", "stalecount")
+	ChkRefused("record on a destroyed histogram's handle is refused", "stalerecord")
+end
+
+# ---- scene 6: the input rule (10) ------------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("count(12345): a number that is no handle", "nohandle")
+	ChkRefused("count(" + $tQ + "h" + $tQ + "): a text where a handle is wanted", "text")
+	ChkRefused("record(h, NaN)", "nan")
+	ChkRefused("record(h, infinity)", "infinity")
+	ChkRefused("record(h, " + $tQ + "3" + $tQ + "): a text where a number is wanted", "textvalue")
+	ChkRefused("percentile(h, NaN)", "pnan")
+	ChkRefused("percentile(h, infinity)", "pinf")
+	ChkRefused("record(h): one argument missing", "missing")
+	ChkRefused("record(h, 1, 2): one argument too many", "extra")
+	ChkAnswer("a refused record records nothing: count = 0", "after", "0")
+end
+
+# ---- scene 7: a histogram stz_perf made (2) --------------------------------------------------------------------------------
+
+func ScenePerf
+	ChkAnswer("record on a timer family's child histogram answers 0", "perfrecord", "0")
+	ChkAnswer("count on it then = 1", "perfcount", "1")
+end

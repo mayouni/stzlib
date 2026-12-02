@@ -1,0 +1,88 @@
+# histogram_refusal.haro -- one case of scenes 5 to 7 of histogram_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust U2b, 2026-12-02). It loads the library STZ_HISTOGRAM_DLL names (and, for the
+# cases of scene 7, the stz_perf library STZ_PERF_DLL names), runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+#   haro histogram_refusal.haro <case>
+
+LoadLib(SysGet("STZ_HISTOGRAM_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	if tCase = "destroy"
+		xH = stzenginehistogramcreate()
+		xA = stzenginehistogramdestroy(xH)
+	elseif tCase = "destroytwice"
+		xH = stzenginehistogramcreate()
+		xA = stzenginehistogramdestroy(xH)
+		xA = stzenginehistogramdestroy(xH)
+	elseif tCase = "stalecount"
+		xH = stzenginehistogramcreate()
+		stzenginehistogramrecord(xH, 1)
+		stzenginehistogramdestroy(xH)
+		xA = stzenginehistogramcount(xH)
+	elseif tCase = "stalerecord"
+		xH = stzenginehistogramcreate()
+		stzenginehistogramdestroy(xH)
+		xA = stzenginehistogramrecord(xH, 1)
+	elseif tCase = "nohandle"
+		xA = stzenginehistogramcount(12345)
+	elseif tCase = "text"
+		xA = stzenginehistogramcount("h")
+	elseif tCase = "nan"
+		xH = stzenginehistogramcreate()
+		xI = Pow(10, 400)
+		xA = stzenginehistogramrecord(xH, xI - xI)
+	elseif tCase = "infinity"
+		xH = stzenginehistogramcreate()
+		xA = stzenginehistogramrecord(xH, Pow(10, 400))
+	elseif tCase = "textvalue"
+		xH = stzenginehistogramcreate()
+		xA = stzenginehistogramrecord(xH, "3")
+	elseif tCase = "pnan"
+		xH = stzenginehistogramcreate()
+		stzenginehistogramrecord(xH, 1)
+		xI = Pow(10, 400)
+		xA = stzenginehistogrampercentile(xH, xI - xI)
+	elseif tCase = "pinf"
+		xH = stzenginehistogramcreate()
+		stzenginehistogramrecord(xH, 1)
+		xA = stzenginehistogrampercentile(xH, Pow(10, 400))
+	elseif tCase = "missing"
+		xH = stzenginehistogramcreate()
+		xA = stzenginehistogramrecord(xH)
+	elseif tCase = "extra"
+		xH = stzenginehistogramcreate()
+		xA = stzenginehistogramrecord(xH, 1, 2)
+	elseif tCase = "after"
+		xH = stzenginehistogramcreate()
+		try
+			xI = Pow(10, 400)
+			stzenginehistogramrecord(xH, xI - xI)
+		catch e
+			xA = 0
+		end
+		xA = stzenginehistogramcount(xH)
+	elseif tCase = "perfrecord" or tCase = "perfcount"
+		LoadLib(SysGet("STZ_PERF_DLL"))
+		xF = stzengineperffamilycreate(2, 16, 4)
+		xP = stzengineperffamilychildhist(xF, "x")
+		xA = stzenginehistogramrecord(xP, 3)
+		if tCase = "perfcount"
+			xA = stzenginehistogramcount(xP)
+		end
+	else
+		Raise("histogram_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
