@@ -239,7 +239,8 @@ pub fn stz_gpu_op_compact_where(in: i64, out: i64, nf: f64, cmpf: f64, thr: f64,
 
 test "a compaction is two passes and a scan" {
     try std.testing.expectEqual(@as(f64, 3), stz_gpu_compact_dispatches(100));
-    try std.testing.expectEqual(@as(f64, 5), stz_gpu_compact_dispatches(1000));
+    try std.testing.expectEqual(@as(f64, 3), stz_gpu_compact_dispatches(2048));
+    try std.testing.expectEqual(@as(f64, 5), stz_gpu_compact_dispatches(2049));
     try std.testing.expectEqual(@as(f64, 0), stz_gpu_compact_dispatches(0));
     try std.testing.expectEqual(@as(usize, 16777216), MAX_N);
 }

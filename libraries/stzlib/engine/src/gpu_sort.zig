@@ -435,7 +435,9 @@ test "a sort is a handful of passes" {
     try std.testing.expectEqual(@as(f64, 0), stz_gpu_sort_dispatches(0));
     // 1 block: a table of 16 entries scans in 1 dispatch: 2 + 8 * 3
     try std.testing.expectEqual(@as(f64, 26), stz_gpu_sort_dispatches(100));
-    // 16 blocks: still 1 dispatch of scan; 17 blocks: a table of 272, two levels, 3 dispatches
-    try std.testing.expectEqual(@as(f64, 26), stz_gpu_sort_dispatches(16 * 256));
-    try std.testing.expectEqual(@as(f64, 2 + 8 * 5), stz_gpu_sort_dispatches(17 * 256));
+    // a table fits one scan block (2048 entries) up to 128 blocks; 129 blocks: a table of 2064, two levels, 3 dispatches
+    try std.testing.expectEqual(@as(f64, 26), stz_gpu_sort_dispatches(128 * 256));
+    try std.testing.expectEqual(@as(f64, 2 + 8 * 5), stz_gpu_sort_dispatches(129 * 256));
+    // the largest sort: a table of 1,048,576 entries, still two levels
+    try std.testing.expectEqual(@as(f64, 2 + 8 * 5), stz_gpu_sort_dispatches(16777216));
 }
