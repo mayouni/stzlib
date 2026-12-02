@@ -226,3 +226,12 @@ French and Hausa.
     that use those terms existing; no list derived from the dictionary is published before its terms of reuse are known.
   - RADAR-LOOPMODEL-01 and RADAR-NEMODECISION-01 wait on their events, which the Radar desk checks; this plane
     measures each on its event. An 8B model's weights are over 500 MB, so that download is the Principal's to allow.
+- **Taken 2026-12-02 under INTEL-DELEGATE-01**:
+  - RADAR-AGENTERGO-01 (a): ADAPTED. Of the four rules a program can check, two are checks of what an agent's run
+    already leaves behind, and are built as code rules in the unified rule shape, so `stzRuleReport` reads them: an
+    irreversible act with no approval recorded beside it in the security ledger (`agent.act`, `reversibility.refused`),
+    and a claim the agent reports whose fact carries no `:source` in its memory. The other two, a plan announced before
+    the first action and missing information named rather than invented, are about what an agent says to a person,
+    and the override rate counts a person's corrections. All three are taken on the event "an answer path where an
+    agent proposes to a person and the person corrects or accepts it exists"; the Aicha desk owns that path. Owner of
+    the two rules and of the event: this desk.
