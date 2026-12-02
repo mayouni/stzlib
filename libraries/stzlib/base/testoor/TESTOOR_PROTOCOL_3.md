@@ -235,7 +235,8 @@ breaks, or whose claim is different, did not hold.
 - **One run per input costs a process each**: measured 2026-12-02 on haro.exe, a tour of the Testoor book's examples,
   200 lists in 3.7 s; a refutation found at the eleventh list and shrunk in 4 steps, 20 runs in 0.4 s.
 - **The next step**: its grade written into a walk's ladder for the tour's nodes, as a
-  property line printed in a walk does (4.6). Its grade is the record's own.
+  property line printed in a walk does (4.6). Its grade is the record's own. `testoor exhaust`'s grade (6.17) takes the
+  same step, for the nodes its tour reaches (decided 2026-12-03, when the Testoor book's chapters 27 and 29 named both).
 
 Tests of the core: "a property walked one run per input: every list of up to three items of 0 or 1, fifteen of them, is
 grade 4"; "a property that fails on one list is refuted by it, and no simpler list fails"; "a property over a domain

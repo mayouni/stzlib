@@ -795,4 +795,42 @@ waits on the Haro desk for a model call named as its own kind in the checker's f
 
 **Owed for Part V, and the Principal's word decides each:** stzlib's main brought level with 1ec52b451, 7f4fce78a,
 cf49a1eca and this entry, since the book's clock file is a copy of cf49a1eca; from the Haro desk, a model call as its
-own kind in the facts (rung 8).
+own kind in the facts (rung 8). *(Main brought level with all four and Part V's entry the same evening, 33ead71dc, under
+TESTOOR-D20.)*
+
+**Part VI, drafted 2026-12-02 and 2026-12-03** (testoor-book, on the Principal's "continue p=next part"). Chapters 27 to
+30 run 17 commands of their own (101 in the book, all as printed, at Haro 854f02b). **Part VI needed a claim over many
+inputs that a Haro test can make without loading the library**: `TestoorProperty` lives in the library's file of the
+retired syntax, so a test of the book's programs could earn no grade above 2. Testoor grew `testoor property TOUR
+--domain ...` (stzlib 7566bfd38, d1eafdf08, 04a4a575e, 60681ec3c; protocol 3 section 4.7): it runs the test once per
+input, the input in the variable TESTOOR_INPUT as JSON, read by `base/testoor/testoor_input.haro` (a file that loads
+nothing, with its test, 14 claims); it tries a domain whole when it is no larger than `--tries`, shrinks the first
+failure one run per candidate, and keeps the input as found beside the counterexample. The clock file learned
+`TestoorPick`, which reads TESTOOR_SCHEDULE, so `testoor exhaust` walks a Haro test's schedules. Chapter 27: a probed
+copy of `shop`, grades 0 to 2 from `walk --ladder` and `report`, then grade 3 (100 of 2,047 lists) and grade 4 (15 of
+15). Chapter 28: the colleague's `Largest()` refuted at the eleventh list, found as `[-14]` and shrunk in four steps to
+`[-1]`, and again from the seed 42, found as `[-5,-4,-1,-18]`; the introduction's holds on 200 lists, grade 3. Chapter
+29: the empty list found by trying a domain whole; the worker's race, 30 of 36 schedules, and its correction, 36 of 36.
+Chapter 30: `haro check` names a text added to a number; `haro check --facts` and `testoor varies` on `shop`, 0 of 4.
+
+**What the readers found**, in two fact-checks (27 and 28: wrong 4, unsupported 3, overclaim 9; 29 and 30: wrong 3,
+overclaim 8), four newcomers, then a voice reading and four newcomers again, and a fact-check of the revision. Five
+findings reach beyond the pages. **The checker's facts are a search, not a proof**: Haro's own source says so
+(vm/src/types.zig, "It is NOT a proof"); it marks `see`, a write to a `$global` and sixteen named functions, and
+`SysGet`, `FGets`, `Dir`, `FExists` and `Rename` are not among them, so `testoor varies` cannot list the book's own
+`TestoorInputText()`, whose result changes at every run of `testoor property`. Chapter 30 says "proves" only of the text
++ number line, and its sentence changed (testoor-book SAYS-04). **Grade 2 is a tour that kept its claims, not a claim
+about the function**: `Total()` stands at 2 from the test of `Average()` (SAYS-05). **A shrink ends where no candidate
+fails, which is not always the smallest failing input** (protocol 3 section 4.3; SAYS-06). **The grades of `testoor
+property` and `testoor exhaust` stay in their own record**, so a walk's floor counts grade 2 at most for a test of the
+book's programs: taking them into a walk's ladder is protocol 3 section 4.7's next step, and chapter 27 says so. **A
+page stated a list that no program printed**: chapter 28 told its shrink from the eleventh list, which Testoor's record
+did not hold; the record now keeps `found` (60681ec3c) and the page quotes it. Two defects of Testoor were found by
+running the pages and repaired before they were printed: `testoor property` read a missing tour file as a
+counterexample (now exit 2, d1eafdf08), and `testoor exhaust` exited 0 on a refutation (now 1, 04a4a575e).
+
+**Owed for Part VI, and the Principal's word decides each:** stzlib's main brought level with 7566bfd38, d1eafdf08,
+04a4a575e, 60681ec3c and this entry, since chapter 9 builds Testoor from 60681ec3c; from the Haro desk, the built-ins
+that read outside the program added to the checker's facts (TESTOOR-FACTS-SOURCES-01). Chapter 49's contents sentence
+says that Testoor "keeps the proofs of Haro's checker"; it is said at its true size, "is designed to keep", when Part X
+is written.
