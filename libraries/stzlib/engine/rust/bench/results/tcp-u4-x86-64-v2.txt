@@ -1,0 +1,15 @@
+round 1 done
+round 2 done
+round 3 done
+round 4 done
+round 5 done
+
+A = <rust-target>/compare/tcp-zig-v2-releasesafe.dll
+B = <rust-target>/compare/tcp-rust.dll
+rounds 5, alternated; times in ms: median (min-max)
+S0 control-loop   A 122 (107-140)   B 117 (104-134)   B/A 0.959   checks agree
+S1 one-byte-round-trip   A 268 (247-322)   B 266 (249-487)   B/A 0.993   checks agree
+S2 connect-accept-close   A 77 (29-160)   B 81 (25-198)   B/A 1.052   checks agree
+S3 60kb-transfer   A 51 (50-65)   B 55 (48-104)   B/A 1.078   checks agree
+S4 last-error-call   A 134 (122-146)   B 129 (117-243)   B/A 0.963   checks agree
+sections S1 to S7, medians summed: A 530 ms, B 531 ms, B/A 1.002

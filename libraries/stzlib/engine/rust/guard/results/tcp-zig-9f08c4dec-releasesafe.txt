@@ -1,0 +1,75 @@
+tcp guard -- library: <zig-engine>/zig-out/bin/stz_tcp.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetcplisten answers a server handle above 0
+  ok   stzenginetcpconnect answers a client handle above 0
+  ok   stzenginetcpaccept answers the server side's handle above 0
+  ok   stzenginetcpsend answers the bytes sent: 2
+  ok   stzenginetcprecv answers them: hi
+  ok   stzenginetcplasterror after a success: empty
+  ok   stzenginetcpclose answers nothing
+  ok   stzenginetcpserverclose answers nothing
+  (scene wall time: 2 ms)
+
+-- Scene 1. a round trip both ways --
+  ok   the client sends hello: 5 bytes
+  ok   the server side reads hello
+  ok   the server side sends world!: 6 bytes
+  ok   the client reads world!
+  ok   the last error is empty
+  ok   sending an empty text answers 0
+  ok   asking for 0 bytes answers an empty text
+  ok   bytes cross as they are: cafe-acute, 5 bytes
+  (scene wall time: 0 ms)
+
+-- Scene 2. recv answers at most what it asks --
+  ok   recv of 4 answers abcd
+  ok   the next recv answers the rest: efghij
+  (scene wall time: 0 ms)
+
+-- Scene 3. 60,000 bytes, read in pieces of at most 64 KB --
+  ok   60,000 bytes arrive whole
+  ok   no recv answers more than 65,536 bytes
+  (scene wall time: 1 ms)
+
+-- Scene 4. the end of the stream --
+  ok   what was sent before the close is read
+  ok   then the end of the stream: an empty text
+  ok   the end of the stream is no error
+  (scene wall time: 0 ms)
+
+-- Scene 5. accept with a timeout --
+  ok   nobody connects within 200 ms: 0
+  ok     and the last error is: accept timed out
+  ok   a connection then is accepted, and the error is empty again
+  (scene wall time: 193 ms)
+
+-- Scene 6. the errors the library reads --
+  ok   connect to a port nobody listens on: 0
+  ok     last error: connect failed: ConnectionRefused
+  ok   connect to an empty host: 0
+  ok     last error: empty host
+  ok   listen on "not an ip": 0
+  ok     last error: listen parse failed: InvalidIPAddressFormat
+  FAIL a second listen on a port in use: 0 -- got [25769803779], wanted [0]
+  FAIL   last error begins: listen bind failed -- got [], wanted [listen bind failed]
+  (scene wall time: 2039 ms)
+
+-- Scene 7. handles and the input rule --
+  ok   send on the null handle 0 answers -1
+  ok     and the last error is: null handle
+  ok   recv on the null handle 0 answers an empty text
+  ok   close of the null handle 0 answers nothing
+  ok   send on a closed connection's handle is refused -- REFUSED This TCP client was destroyed: a copy of it holds a handle that is no longer valid.
+  ok   send on 12345, a number that is no handle, is refused -- REFUSED This TCP client was destroyed: a copy of it holds a handle that is no longer valid.
+  FAIL send on a server's handle, where a connection is wanted, is refused -- got ANSWER -1, wanted a refusal naming the function
+  FAIL connect to port 70000, past 65535 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL connect to port -1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL listen on port 40000.5 -- got ANSWER 1, wanted a refusal naming the function
+  FAIL recv of -1 bytes -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL accept with a timeout of -5 ms -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL accept(server, 100, 2): one argument too many -- got ANSWER 3, wanted a refusal naming the function
+  FAIL send(connection, 42): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming the function
+  (scene wall time: 381 ms)
+
+tcp guard: 38 passed, 10 failed, 0 not run, of 48 assertions

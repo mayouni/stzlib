@@ -320,6 +320,11 @@ impl<'a> Args<'a> {
         Refusal(format!("{}: {}", self.native, text))
     }
 
+    /// How many arguments the call carries: for a native written by hand that takes more than one form.
+    pub fn count(&self) -> usize {
+        self.vals.len()
+    }
+
     /// The call carries exactly `n` arguments.
     pub fn expect(&self, n: usize) -> Result<(), Refusal> {
         let got = self.vals.len();
@@ -542,11 +547,16 @@ thread_local! {
     static TEXT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
+/// What an empty text answer points at.
+static EMPTY: [u8; 1] = [0];
+
 fn answer(out: *mut RppVal, a: Answer) {
     let v = match a {
         Answer::Int(x) => RppVal { bits: x.cast_unsigned(), tag: TAG_INT, len: 0 },
         Answer::Num(f) => RppVal { bits: f.to_bits(), tag: TAG_NUM, len: 0 },
         Answer::Nil => RppVal { bits: 0, tag: TAG_NIL, len: 0 },
+        // an empty text needs no storage: Haro copies no byte of it
+        Answer::Text(bytes) if bytes.is_empty() => RppVal { bits: EMPTY.as_ptr() as u64, tag: TAG_STR, len: 0 },
         Answer::Text(bytes) => TEXT.with(|t| {
             let mut t = t.borrow_mut();
             *t = bytes;

@@ -1,0 +1,14 @@
+# stz_tcp -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The order is the Reg table's of ring_bridge_tcp.zig. A connection and a server cross as handles; the null handle 0
+# is "no connection", as stzTcpClient.ring passes it after a failed connect.
+#
+# name                          function                                                answer
+stzenginetcpconnect             tcp::connect(bytes, u16)                                -> optional<tcp::TcpClient>
+stzenginetcpsend                tcp::send(nullable<tcp::TcpClient>, bytes)              -> i32
+stzenginetcprecv                tcp::recv(nullable<tcp::TcpClient>, usize)              -> bytes
+stzenginetcpclose               tcp::close(release<tcp::TcpClient>)                     -> none
+stzenginetcplisten              tcp::listen(bytes, u16)                                 -> optional<tcp::TcpServer>
+# accept takes a server, or a server and a timeout in ms: two forms, so it is written by hand
+stzenginetcpaccept              native::accept!
+stzenginetcpserverclose         tcp::server_close(release<tcp::TcpServer>)              -> none
+stzenginetcplasterror           tcp::last_error()                                       -> bytes

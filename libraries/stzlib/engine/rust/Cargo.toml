@@ -5,7 +5,7 @@
 
 [workspace]
 resolver = "2"
-members = ["seam", "bridgegen", "cbuild", "numtheory", "histogram", "regex"]
+members = ["seam", "bridgegen", "cbuild", "numtheory", "histogram", "regex", "tcp"]
 
 [workspace.package]
 edition = "2024"

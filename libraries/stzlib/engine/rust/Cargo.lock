@@ -38,3 +38,11 @@ dependencies = [
 [[package]]
 name = "stz_seam"
 version = "0.1.0"
+
+[[package]]
+name = "stz_tcp"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]

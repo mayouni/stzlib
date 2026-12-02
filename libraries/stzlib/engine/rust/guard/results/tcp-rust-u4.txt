@@ -1,0 +1,76 @@
+tcp guard -- library: <rust-target>/compare/tcp-rust.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetcplisten answers a server handle above 0
+  ok   stzenginetcpconnect answers a client handle above 0
+  ok   stzenginetcpaccept answers the server side's handle above 0
+  ok   stzenginetcpsend answers the bytes sent: 2
+  ok   stzenginetcprecv answers them: hi
+  ok   stzenginetcplasterror after a success: empty
+  ok   stzenginetcpclose answers nothing
+  ok   stzenginetcpserverclose answers nothing
+  (scene wall time: 4 ms)
+
+-- Scene 1. a round trip both ways --
+  ok   the client sends hello: 5 bytes
+  ok   the server side reads hello
+  ok   the server side sends world!: 6 bytes
+  ok   the client reads world!
+  ok   the last error is empty
+  ok   sending an empty text answers 0
+  ok   asking for 0 bytes answers an empty text
+  ok   bytes cross as they are: cafe-acute, 5 bytes
+  (scene wall time: 2 ms)
+
+-- Scene 2. recv answers at most what it asks --
+  ok   recv of 4 answers abcd
+  ok   the next recv answers the rest: efghij
+  (scene wall time: 1 ms)
+
+-- Scene 3. 60,000 bytes, read in pieces of at most 64 KB --
+  ok   60,000 bytes arrive whole
+  ok   no recv answers more than 65,536 bytes
+  (scene wall time: 3 ms)
+
+-- Scene 4. the end of the stream --
+  ok   what was sent before the close is read
+  ok   then the end of the stream: an empty text
+  ok   the end of the stream is no error
+  (scene wall time: 2 ms)
+
+-- Scene 5. accept with a timeout --
+  ok   nobody connects within 200 ms: 0
+  ok     and the last error is: accept timed out
+  ok   a connection then is accepted, and the error is empty again
+  (scene wall time: 202 ms)
+
+-- Scene 6. the errors the library reads --
+  ok   connect to a port nobody listens on: 0
+  ok     last error: connect failed: ConnectionRefused
+  ok   connect to an empty host: 0
+  ok     last error: empty host
+  ok   listen on "not an ip": 0
+  ok     last error: listen parse failed: InvalidIPAddressFormat
+  ok   a second listen on a port in use: 0
+  ok     last error begins: listen bind failed
+  (scene wall time: 2031 ms)
+
+-- Scene 7. handles and the input rule --
+  ok   send on the null handle 0 answers -1
+  ok     and the last error is: null handle
+  ok   recv on the null handle 0 answers an empty text
+  ok   close of the null handle 0 answers nothing
+  ok   send on a closed connection's handle is refused -- REFUSED stzenginetcpsend: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   send on 12345, a number that is no handle, is refused -- REFUSED stzenginetcpsend: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   send on a server's handle, where a connection is wanted, is refused -- REFUSED stzenginetcpsend: argument 1 is a handle to another kind of object
+  ok   connect to port 70000, past 65535 -- REFUSED stzenginetcpconnect: argument 2 is 70000, outside the range of an unsigned 16-bit integer
+  ok   connect to port -1 -- REFUSED stzenginetcpconnect: argument 2 is -1, outside the range of an unsigned 16-bit integer
+  ok   listen on port 40000.5 -- REFUSED stzenginetcplisten: argument 2 is 40000.5, which is no whole number
+  ok   recv of -1 bytes -- REFUSED stzenginetcprecv: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   accept with a timeout of -5 ms -- REFUSED stzenginetcpaccept: argument 2 is -5, outside the range of an unsigned 32-bit integer
+  ok   accept(server, 100, 2): one argument too many -- REFUSED stzenginetcpaccept: takes 1 or 2 arguments, and 3 were given
+  ok   send(connection, 42): a number where a text is wanted -- REFUSED stzenginetcpsend: argument 2 is a number where a text is wanted
+  (scene wall time: 249 ms)
+
+tcp guard: 48 passed, 0 failed, 0 not run, of 48 assertions
+ALL GREEN: 48 of 48
