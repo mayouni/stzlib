@@ -767,3 +767,32 @@ its two `observed`. *(All three decided the same evening under his delegation, "
 my behalf and continue" (TESTOOR-D20): the push made; the sentences kept at true size; the count renamed `reached` in
 a protocol 3 run, stzlib `b707d1d8e`, which chapter 9 now builds. Q-PYTHON17 decided with them: chapter 17 keeps its
 Python run.)*
+
+**Part V, drafted the same evening** (testoor-book, on TESTOOR-D20's "continue"). Chapters 22 to 26 run 17 commands of
+their own (84 in the book, all as printed) on three new examples: `dice`, two dice and a throw stamped with the time;
+`worker`, a program that collects from a worker and starts it again; and `testoor/testoor_clock.haro`. **Part V needed
+Testoor's clock in Haro**: the clock face that sets a test's seed, clock and interruptions lived only in the library's
+file of the retired syntax, so a Haro test could set nothing, and the study of rung 4 printed the control lines without
+setting anything. It is now `base/testoor/testoor_clock.haro` (stzlib 1ec52b451, comments corrected in cf49a1eca), a
+file that loads nothing, with its test (6 stops, 25 claims, all kept on haro.exe); a program a test steers reads its
+time from `ClockNow()`. Chapter 22: `haro check --facts` and `testoor varies` on the dice (6 of 16 functions can vary, 4
+by chance, 3 by the clock), and Aicha's 52 of 189 quoted with Haro's commit. Chapter 23: a claim on the time different
+at every run, true once the clock is frozen, then stepped. Chapter 24: seeds 7 and 8, the seed in the record, a run
+with no seed. Chapter 25: an interruption at tick 3 and a jump of a minute, kept in the record as `weather`. Chapter 26:
+two tests that pass, one listed twice by `varies --logbook` for chance and the clock, one listed for nothing.
+
+**What the readers found**, in two fact-checks (22 and 23: wrong 5, unsupported 2, overclaim 9; 24 to 26: overclaim
+10), five newcomers, a voice reading and five newcomers again. Three findings reach beyond the pages. **Haro's
+`Clock()` is not the computer's clock**: it is the C runtime's `clock()`, the milliseconds since the program started on
+Windows, the processor time used elsewhere; the clock file's comments said otherwise and are corrected. **The same seed
+gives the same choices on the same system only**: Haro's `Random()` is the C runtime's, which differs between Windows
+and Linux, so the clock file's choices are bound to an operating system where Testoor's core gives the library a
+generator of its own; chapter 24's sentence says so (testoor-book SAYS-03). **Unseeded, Haro starts from the time in
+whole seconds**: two runs a second apart throw differently, two within one second agree (MEASURE-01). And the library's
+`WeatherKill`, which stops a real second program, is recorded green only on the runtime before Haro; the pages state it
+as the library's code. Rung (g) of TESTOOR-D20 is designed as rung 8 of `TESTOOR_ON_HARO.md` (stzlib 7f4fce78a) and
+waits on the Haro desk for a model call named as its own kind in the checker's facts.
+
+**Owed for Part V, and the Principal's word decides each:** stzlib's main brought level with 1ec52b451, 7f4fce78a,
+cf49a1eca and this entry, since the book's clock file is a copy of cf49a1eca; from the Haro desk, a model call as its
+own kind in the facts (rung 8).
