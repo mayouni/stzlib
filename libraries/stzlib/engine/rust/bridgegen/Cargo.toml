@@ -1,0 +1,13 @@
+[package]
+name = "stz_bridgegen"
+version = "0.1.0"
+description = "The bridge generator: a group's seam.decl, one line per registered name, written into the Rust natives Haro calls"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]

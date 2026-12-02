@@ -147,6 +147,66 @@ pub enum Answer {
     Int(i64),
     /// a double
     Num(f64),
+    /// a text, copied by Haro
+    Text(Vec<u8>),
+    /// nothing (Haro reads it as an empty text, as it reads a Zig bridge that answers nothing)
+    Nil,
+}
+
+/// A value a native's Rust function returns, turned into an Answer -- refused when it cannot cross exactly (a u64 or
+/// a usize past i64's range: Haro's integers are signed and of 64 bits).
+pub trait IntoAnswer {
+    fn into_answer(self, a: &Args) -> Result<Answer, Refusal>;
+}
+
+impl IntoAnswer for i64 {
+    fn into_answer(self, _: &Args) -> Result<Answer, Refusal> {
+        Ok(Answer::Int(self))
+    }
+}
+impl IntoAnswer for i32 {
+    fn into_answer(self, _: &Args) -> Result<Answer, Refusal> {
+        Ok(Answer::Int(i64::from(self)))
+    }
+}
+impl IntoAnswer for u32 {
+    fn into_answer(self, _: &Args) -> Result<Answer, Refusal> {
+        Ok(Answer::Int(i64::from(self)))
+    }
+}
+impl IntoAnswer for u64 {
+    fn into_answer(self, a: &Args) -> Result<Answer, Refusal> {
+        i64::try_from(self)
+            .map(Answer::Int)
+            .map_err(|_| a.refuse(format!("the answer {self} passes the largest 64-bit integer Haro holds")))
+    }
+}
+impl IntoAnswer for usize {
+    fn into_answer(self, a: &Args) -> Result<Answer, Refusal> {
+        i64::try_from(self)
+            .map(Answer::Int)
+            .map_err(|_| a.refuse(format!("the answer {self} passes the largest 64-bit integer Haro holds")))
+    }
+}
+impl IntoAnswer for f64 {
+    fn into_answer(self, _: &Args) -> Result<Answer, Refusal> {
+        Ok(Answer::Num(self))
+    }
+}
+impl IntoAnswer for String {
+    fn into_answer(self, _: &Args) -> Result<Answer, Refusal> {
+        Ok(Answer::Text(self.into_bytes()))
+    }
+}
+impl IntoAnswer for Vec<u8> {
+    fn into_answer(self, _: &Args) -> Result<Answer, Refusal> {
+        Ok(Answer::Text(self))
+    }
+}
+impl IntoAnswer for () {
+    fn into_answer(self, _: &Args) -> Result<Answer, Refusal> {
+        Ok(Answer::Nil)
+    }
 }
 
 /// The arguments of one call, read through the input rule.
@@ -165,13 +225,14 @@ pub fn exact_i64(f: f64) -> Option<i64> {
     if !(-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&f) {
         return None;
     }
-    // The one `as` of the seam, and it is exact: f is whole and inside i64's range, both checked above.
+    // exact: f is whole and inside i64's range, both checked above (each `as` of this file follows such a check)
     Some(f as i64)
 }
 
 fn kind(tag: u32) -> &'static str {
     match tag {
         TAG_NIL => "nothing",
+        TAG_INT | TAG_NUM => "a number",
         TAG_STR => "a text",
         TAG_HANDLE => "a handle",
         TAG_LIST => "a list",
@@ -180,8 +241,18 @@ fn kind(tag: u32) -> &'static str {
     }
 }
 
+/// A double that is a whole number inside u64's range, as that u64; None otherwise.
+pub fn exact_u64(f: f64) -> Option<u64> {
+    if !f.is_finite() || f.fract() != 0.0 || !(0.0..18_446_744_073_709_551_616.0).contains(&f) {
+        return None;
+    }
+    // exact: f is whole and inside u64's range, both checked above
+    Some(f as u64)
+}
+
 impl<'a> Args<'a> {
-    fn refuse(&self, text: String) -> Refusal {
+    /// A refusal of this call, naming the native.
+    pub fn refuse(&self, text: String) -> Refusal {
         Refusal(format!("{}: {}", self.native, text))
     }
 
@@ -227,12 +298,100 @@ impl<'a> Args<'a> {
         let x = self.i64(k)?;
         i32::try_from(x).map_err(|_| self.refuse(format!("argument {k} is {x}, outside the range of a 32-bit integer")))
     }
+
+    /// Argument `k`, an unsigned integer of 32 bits.
+    pub fn u32(&self, k: usize) -> Result<u32, Refusal> {
+        let x = self.i64(k)?;
+        u32::try_from(x)
+            .map_err(|_| self.refuse(format!("argument {k} is {x}, outside the range of an unsigned 32-bit integer")))
+    }
+
+    /// Argument `k`, an unsigned integer of 64 bits: a Haro integer from 0, or a whole double below 2^64.
+    pub fn u64(&self, k: usize) -> Result<u64, Refusal> {
+        let v = self.at(k)?;
+        match v.tag {
+            TAG_INT => {
+                let x = v.bits.cast_signed();
+                u64::try_from(x).map_err(|_| {
+                    self.refuse(format!("argument {k} is {x}, outside the range of an unsigned 64-bit integer"))
+                })
+            }
+            TAG_NUM => {
+                let f = f64::from_bits(v.bits);
+                if f.is_finite() && f.fract() != 0.0 {
+                    return Err(self.refuse(format!("argument {k} is {f}, which is no whole number")));
+                }
+                exact_u64(f).ok_or_else(|| {
+                    self.refuse(format!("argument {k} is {f}, outside the range of an unsigned 64-bit integer"))
+                })
+            }
+            t => Err(self.refuse(format!("argument {k} is {} where a number is wanted", kind(t)))),
+        }
+    }
+
+    /// Argument `k`, a size or an index.
+    pub fn usize(&self, k: usize) -> Result<usize, Refusal> {
+        let x = self.u64(k)?;
+        usize::try_from(x).map_err(|_| self.refuse(format!("argument {k} is {x}, past the largest size of this machine")))
+    }
+
+    /// Argument `k`, a double. A Haro integer is taken when a double holds it exactly (magnitude up to 2^53).
+    pub fn f64(&self, k: usize) -> Result<f64, Refusal> {
+        let v = self.at(k)?;
+        match v.tag {
+            TAG_NUM => Ok(f64::from_bits(v.bits)),
+            TAG_INT => {
+                let x = v.bits.cast_signed();
+                const EXACT: i64 = 9_007_199_254_740_992; // 2^53
+                if (-EXACT..=EXACT).contains(&x) {
+                    // exact: every integer of magnitude up to 2^53 is a double
+                    Ok(x as f64)
+                } else {
+                    Err(self.refuse(format!("argument {k} is {x}, which a double cannot hold exactly")))
+                }
+            }
+            t => Err(self.refuse(format!("argument {k} is {} where a number is wanted", kind(t)))),
+        }
+    }
+
+    /// Argument `k`, a text's bytes as Haro holds them, lent for the call.
+    pub fn bytes(&self, k: usize) -> Result<&'a [u8], Refusal> {
+        let v = self.at(k)?;
+        if v.tag != TAG_STR {
+            return Err(self.refuse(format!("argument {k} is {} where a text is wanted", kind(v.tag))));
+        }
+        if v.len == 0 {
+            return Ok(&[]);
+        }
+        let len = usize::try_from(v.len).unwrap_or(0);
+        // SAFETY: a text argument is `len` bytes at `bits`, lent by Haro for the call (haro native.zig, RppVal.str).
+        Ok(unsafe { std::slice::from_raw_parts(v.bits as *const u8, len) })
+    }
+
+    /// Argument `k`, a text that must be UTF-8: a text that is not is refused, never repaired.
+    pub fn text(&self, k: usize) -> Result<&'a str, Refusal> {
+        let b = self.bytes(k)?;
+        std::str::from_utf8(b)
+            .map_err(|e| self.refuse(format!("argument {k} is no UTF-8 text (from byte {})", e.valid_up_to() + 1)))
+    }
+}
+
+thread_local! {
+    /// The last text answered on this thread; Haro copies it before the call returns to the program.
+    static TEXT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
 fn answer(out: *mut RppVal, a: Answer) {
     let v = match a {
         Answer::Int(x) => RppVal { bits: x.cast_unsigned(), tag: TAG_INT, len: 0 },
         Answer::Num(f) => RppVal { bits: f.to_bits(), tag: TAG_NUM, len: 0 },
+        Answer::Nil => RppVal { bits: 0, tag: TAG_NIL, len: 0 },
+        Answer::Text(bytes) => TEXT.with(|t| {
+            let mut t = t.borrow_mut();
+            *t = bytes;
+            let len = u32::try_from(t.len()).unwrap_or(u32::MAX);
+            RppVal { bits: t.as_ptr() as u64, tag: TAG_STR, len }
+        }),
     };
     // SAFETY: out is the answer slot Haro passes with every call.
     unsafe { *out = v };

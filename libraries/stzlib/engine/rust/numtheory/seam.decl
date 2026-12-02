@@ -1,0 +1,21 @@
+# stz_numtheory -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the natives and the table
+# rpp_init registers. The order is the Reg table's of ring_bridge_numtheory.zig.
+#
+# name                                 function                                answer
+stzengine_numtheory_gcd                numtheory::gcd(i64, i64)                -> i64
+stzengine_numtheory_lcm                numtheory::lcm(i64, i64)                -> i64
+stzengine_numtheory_is_prime           numtheory::is_prime(i64)                -> i32
+stzengine_numtheory_next_prime         numtheory::next_prime(i64)              -> i64
+stzengine_numtheory_prev_prime         numtheory::prev_prime(i64)              -> i64
+stzengine_numtheory_nth_prime          numtheory::nth_prime(i32)               -> i64
+stzengine_numtheory_factorize          numtheory::factorize(i64)               -> i32
+stzengine_numtheory_factor_at          numtheory::factor_at(i32)               -> i64
+stzengine_numtheory_fibonacci          numtheory::fibonacci(i32)               -> i64
+stzengine_numtheory_is_fibonacci       numtheory::is_fibonacci(i64)            -> i32
+stzengine_numtheory_mod_pow            numtheory::mod_pow(i64, i64, i64)       -> i64
+stzengine_numtheory_mod_inv            numtheory::mod_inv(i64, i64)            -> i64
+stzengine_numtheory_divisor_count      numtheory::divisor_count(i64)           -> i32
+stzengine_numtheory_divisor_sum        numtheory::divisor_sum(i64)             -> i64
+stzengine_numtheory_is_perfect         numtheory::is_perfect(i64)              -> i32
+stzengine_numtheory_euler_totient      numtheory::euler_totient(i64)           -> i64

@@ -1,13 +1,18 @@
 //! stz_numtheory -- the Rust twin of the engine's numtheory group (`engine/src/numtheory.zig`,
 //! `ring_bridge_numtheory.zig`, `stz_numtheory_entry.zig`), behind the seam Haro loads the Zig library through.
 //!
-//! The library registers the sixteen names of the Zig Reg table (`bridge.rs`) when Haro calls `rpp_init`, and
-//! exports the sixteen C functions of the Zig file (`abi.rs`). The arithmetic is `numtheory.rs`, carried from the
-//! October 2026 proof of concept (substrate-poc c8623e8), whose Zig source is unchanged at stzlib 9f08c4dec.
+//! The library registers the sixteen names of the Zig Reg table when Haro calls `rpp_init`; its natives are
+//! generated from `seam.decl` by stz_bridgegen (build.rs). It exports the sixteen C functions of the Zig file
+//! (`abi.rs`). The arithmetic is `numtheory.rs`, carried from the October 2026 proof of concept (substrate-poc
+//! c8623e8), whose Zig source is unchanged at stzlib 9f08c4dec.
 
 pub mod abi;
-pub mod bridge;
 pub mod numtheory;
+
+/// The natives and the table `NATIVES`, generated from seam.decl.
+pub mod bridge {
+    include!(concat!(env!("OUT_DIR"), "/bridge.rs"));
+}
 
 use std::ffi::c_int;
 
