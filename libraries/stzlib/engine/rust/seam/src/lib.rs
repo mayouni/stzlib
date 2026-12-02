@@ -174,6 +174,15 @@ pub fn store<T: 'static>(value: T, a: &Args) -> Result<Answer, Refusal> {
     }
 }
 
+/// What a native whose declared answer is `optional<T>` returns: the object's handle, or the null handle 0 when there
+/// is no object (as the Zig bridges answer a null pointer, and as library code tests with StzIsNullValue).
+pub fn store_optional<T: 'static>(value: Option<T>, a: &Args) -> Result<Answer, Refusal> {
+    match value {
+        Some(v) => store(v, a),
+        None => Ok(Answer::Int(0)),
+    }
+}
+
 /// Refuses a value of the wrong kind with the reason, or answers the object's pointer when it is one of ours of type T.
 fn held_at<T: 'static>(a: &Args, k: usize, p: *mut c_void) -> Result<*mut Held<T>, Refusal> {
     // SAFETY: p is non-null and is what Haro's table holds for a live handle: an object some engine library made.
@@ -354,6 +363,13 @@ impl<'a> Args<'a> {
         i32::try_from(x).map_err(|_| self.refuse(format!("argument {k} is {x}, outside the range of a 32-bit integer")))
     }
 
+    /// Argument `k`, an unsigned integer of 16 bits.
+    pub fn u16(&self, k: usize) -> Result<u16, Refusal> {
+        let x = self.i64(k)?;
+        u16::try_from(x)
+            .map_err(|_| self.refuse(format!("argument {k} is {x}, outside the range of an unsigned 16-bit integer")))
+    }
+
     /// Argument `k`, an unsigned integer of 32 bits.
     pub fn u32(&self, k: usize) -> Result<u32, Refusal> {
         let x = self.i64(k)?;
@@ -453,10 +469,34 @@ impl<'a> Args<'a> {
         Ok(unsafe { &(*held).value })
     }
 
+    /// Argument `k`, an object of type T or no object: the null handle 0 and Haro's empty value are "no object" (None),
+    /// as the Zig engine reads them and as library code passes them; anything else must be a live handle of type T.
+    pub fn nullable<T: 'static>(&self, k: usize) -> Result<Option<&'a T>, Refusal> {
+        let v = self.at(k)?;
+        let null = match v.tag {
+            TAG_INT => v.bits == 0,
+            TAG_NUM => f64::from_bits(v.bits) == 0.0,
+            TAG_STR | TAG_NIL => v.len == 0,
+            _ => false,
+        };
+        if null { Ok(None) } else { self.handle::<T>(k).map(Some) }
+    }
+
     /// Argument `k`, released: the object of type T comes out of Haro's table, and every copy of its handle goes
     /// stale. A stale handle releases nothing (None), as in the Zig engine; any other wrong value is refused, and an
     /// object of another library or type is refused before anything is released.
     pub fn release<T: 'static>(&self, k: usize) -> Result<Option<T>, Refusal> {
+        // the null handle 0 and Haro's empty value release nothing, as the Zig engine's releaseParam reads them
+        let v = self.at(k)?;
+        let null = match v.tag {
+            TAG_INT => v.bits == 0,
+            TAG_NUM => f64::from_bits(v.bits) == 0.0,
+            TAG_STR | TAG_NIL => v.len == 0,
+            _ => false,
+        };
+        if null {
+            return Ok(None);
+        }
         let id = self.handle_id(k)?;
         let h = host().ok_or_else(|| self.refuse(String::from("no host: rpp_init has not run")))?;
         // SAFETY: as in `handle`

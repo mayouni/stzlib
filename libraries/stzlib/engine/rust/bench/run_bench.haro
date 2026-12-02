@@ -6,7 +6,7 @@
 # S0, the control, calls no library: if it moves between the two, the run measured the machine, not the libraries.
 #
 #   STZ_BENCH=<bench .haro in this folder> STZ_DLL_A=<path> STZ_DLL_B=<path> STZ_ROUNDS=5 haro run_bench.haro
-# The library's path reaches the bench as STZ_NUMTHEORY_DLL.
+# The library's path reaches the bench as STZ_BENCH_DLL (and as STZ_NUMTHEORY_DLL, which numtheory_bench.haro reads).
 
 load "doors.haro"
 
@@ -46,6 +46,7 @@ for r = 1 to nRounds
 	for k = 1 to 2
 		nLib = vOrder[k]
 		SysSet("STZ_NUMTHEORY_DLL", vDll[nLib])
+		SysSet("STZ_BENCH_DLL", vDll[nLib])
 		rRun = sDoors.Invocation("bench", [sDoors.Place("here", tBench)]).Run()
 		vLines = Str2List(rRun.tOutput)
 		nS = 0

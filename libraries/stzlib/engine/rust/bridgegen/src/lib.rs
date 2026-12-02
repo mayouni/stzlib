@@ -23,49 +23,54 @@
 //! Every registered name is a line here, a hand-written native included, so seam.decl is the one source of a
 //! library's names and of their order.
 //!
-//! Argument types: `i64 i32 u32 u64 usize f64 finite text bytes` (`finite` is an f64 that is not NaN or infinite;
+//! Argument types: `i64 i32 u16 u32 u64 usize f64 finite text bytes` (`finite` is an f64 that is not NaN or infinite;
 //! `text` is `&str`, refused when not UTF-8; `bytes` is `&[u8]`), `handle<path>` (the object a live handle names, lent
-//! for the call, `&path`) and `release<path>` (the object taken out of Haro's handle table, `Option<path>`, None for a
-//! stale handle). Answer types: the same numbers, `text` (a `String`), `bytes` (a `Vec<u8>`), `none`, `zero` (the
-//! function returns nothing and the native answers 0, as the Zig bridges that act do) and `handle<path>` (the function
-//! returns the object, which goes into Haro's handle table; the native answers its handle). A path is taken from the
-//! crate's root. A line the generator cannot read stops the build, naming the line.
+//! for the call, `&path`), `nullable<path>` (the same, or None for the null handle 0 and Haro's empty value, which
+//! library code passes for "no object") and `release<path>` (the object taken out of Haro's handle table,
+//! `Option<path>`, None for a stale or null handle). Answer types: the same numbers, `text` (a `String`), `bytes` (a
+//! `Vec<u8>`), `none`, `zero` (the function returns nothing and the native answers 0, as the Zig bridges that act do),
+//! `handle<path>` (the function returns the object, which goes into Haro's handle table; the native answers its
+//! handle) and `optional<path>` (the function returns `Option<path>`; None answers the null handle 0). A path is taken
+//! from the crate's root. A line the generator cannot read stops the build, naming the line.
 
 use std::fmt::Write as _;
 use std::path::Path;
 
-const ARG_TYPES: [&str; 9] = ["i64", "i32", "u32", "u64", "usize", "f64", "finite", "text", "bytes"];
+const ARG_TYPES: [&str; 10] = ["i64", "i32", "u16", "u32", "u64", "usize", "f64", "finite", "text", "bytes"];
 const ANSWER_TYPES: [&str; 10] = ["i64", "i32", "u32", "u64", "usize", "f64", "text", "bytes", "none", "zero"];
+/// The argument forms that name an object type: `handle<path>`, `nullable<path>`, `release<path>`.
+const OBJECT_ARGS: [&str; 3] = ["handle", "nullable", "release"];
 
-/// `handle<path>` or `release<path>`: the path inside, when the type is that form.
+/// `form<path>`: the path inside, when the type is that form.
 fn object_type<'t>(t: &'t str, form: &str) -> Option<&'t str> {
     let inner = t.strip_prefix(form)?.strip_prefix('<')?.strip_suffix('>')?;
     if is_path(inner) { Some(inner) } else { None }
 }
 
 fn arg_ok(t: &str) -> bool {
-    ARG_TYPES.contains(&t) || object_type(t, "handle").is_some() || object_type(t, "release").is_some()
+    ARG_TYPES.contains(&t) || OBJECT_ARGS.iter().any(|f| object_type(t, f).is_some())
 }
 
 fn answer_ok(t: &str) -> bool {
-    ANSWER_TYPES.contains(&t) || object_type(t, "handle").is_some()
+    ANSWER_TYPES.contains(&t) || object_type(t, "handle").is_some() || object_type(t, "optional").is_some()
 }
 
 /// The reader of argument k of type t, as generated code.
 fn reader(t: &str, k: usize) -> String {
-    if let Some(p) = object_type(t, "handle") {
-        format!("a.handle::<crate::{p}>({k})?")
-    } else if let Some(p) = object_type(t, "release") {
-        format!("a.release::<crate::{p}>({k})?")
-    } else {
-        format!("a.{t}({k})?")
+    for f in OBJECT_ARGS {
+        if let Some(p) = object_type(t, f) {
+            return format!("a.{f}::<crate::{p}>({k})?");
+        }
     }
+    format!("a.{t}({k})?")
 }
 
 /// How the function's value r becomes the answer, as generated code.
 fn answering(t: &str) -> String {
     if object_type(t, "handle").is_some() {
         String::from("::stz_seam::store(r, a)")
+    } else if object_type(t, "optional").is_some() {
+        String::from("::stz_seam::store_optional(r, a)")
     } else if t == "zero" {
         String::from("{ let () = r; Ok(::stz_seam::Answer::Int(0)) }")
     } else {
@@ -250,6 +255,12 @@ mod tests {
         assert!(s.contains("a.finite(2)?"));
         assert!(s.contains("a.release::<crate::h::Hist>(1)?"));
         assert!(s.contains("Answer::Int(0)"));
+        let d = parse("stzengine_r_n   r::new(bytes, u32) -> optional<r::Rx>\nstzengine_r_l   r::limit(nullable<r::Rx>, u16) -> none\n")
+            .unwrap();
+        let s = render(&d);
+        assert!(s.contains("::stz_seam::store_optional(r, a)"));
+        assert!(s.contains("a.nullable::<crate::r::Rx>(1)?"));
+        assert!(s.contains("a.u16(2)?"));
         assert!(parse("stzengine_h_x h::f(handle<not a path>) -> i64").is_err());
         assert!(parse("stzengine_h_x h::f(i64) -> release<h::Hist>").is_err());
     }

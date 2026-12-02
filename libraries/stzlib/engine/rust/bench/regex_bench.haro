@@ -1,0 +1,104 @@
+# regex_bench.haro -- the regex group's bench, one library per process
+#
+# Seven sections over the 17 names, and S0, a loop that calls no library: the control, which must not move between
+# libraries. Each section prints its wall time and a check value; the check must be the same for both libraries.
+#
+#   STZ_BENCH_DLL=<path> haro regex_bench.haro          (run_bench.haro runs it for two libraries, alternating)
+
+LoadLib(SysGet("STZ_BENCH_DLL"))
+
+func Ms(nT0)
+	return Floor((Clock() - nT0) * 1000 / ClocksPerSecond())
+end
+
+func Line(tName, nN, nT0, nCheck)
+	? tName + " n=" + String(nN) + " ms=" + String(Ms(nT0)) + " check=" + String(nCheck)
+	FFlush(stdout)
+end
+
+# the subjects, built once
+tWords = Copy("lorem ipsum dolor sit amet ", 400)
+tNeedle = tWords + "needle"
+tNums = ""
+for i = 1 to 5000
+	tNums += "x" + String(i) + " "
+end
+tMail = "write to ada@example.com today"
+tMeta = Copy("a.b*c+d?(e)[f]{g}|h^i$j ", 400)
+
+nT = Clock()
+nN = 3000000
+nAcc = 0
+for i = 1 to nN
+	nAcc = nAcc + (i * 7) % 13
+end
+Line("S0 control-loop", nN, nT, nAcc)
+
+nT = Clock()
+nN = 200000
+nAcc = 0
+for i = 1 to nN
+	xH = stzengineregexnew("(\d+)-(\w+)", 0)
+	nAcc = nAcc + stzengineregexcapturecount(xH)
+	stzengineregexfree(xH)
+end
+Line("S1 compile-and-free", nN, nT, nAcc)
+
+nT = Clock()
+nN = 20000
+nAcc = 0
+xH = stzengineregexnew("needle", 0)
+for i = 1 to nN
+	nAcc = nAcc + stzengineregexmatch(xH, tNeedle, 1)
+end
+stzengineregexfree(xH)
+Line("S2 literal-in-11kb", nN, nT, nAcc)
+
+nT = Clock()
+nN = 400
+nAcc = 0
+xH = stzengineregexnew("\d+", 0)
+for i = 1 to nN
+	nAcc = nAcc + stzengineregexmatchall(xH, tNums)
+end
+stzengineregexfree(xH)
+Line("S3 match-all-5000-numbers", nN, nT, nAcc)
+
+nT = Clock()
+nN = 300
+nAcc = 0
+xH = stzengineregexnew("(\d+)", 0)
+for i = 1 to nN
+	nAcc = nAcc + Len(stzengineregexreplace(xH, tNums, "<$1>"))
+end
+stzengineregexfree(xH)
+Line("S4 replace-5000-numbers", nN, nT, nAcc)
+
+nT = Clock()
+nN = 250000
+nAcc = 0
+xH = stzengineregexnew("(\w+)@(\w+)\.com", 0)
+for i = 1 to nN
+	stzengineregexmatch(xH, tMail, 1)
+	nAcc = nAcc + Len(stzengineregexcapturetext(xH, 2)) + Len(stzengineregexcapturetext(xH, 3))
+end
+stzengineregexfree(xH)
+Line("S5 match-and-two-captures", nN, nT, nAcc)
+
+nT = Clock()
+nN = 1000000
+nAcc = 0
+xH = stzengineregexnew("\d{3}-\d{2}", 0)
+for i = 1 to nN
+	nAcc = nAcc + stzengineregexmatchtyped(xH, "123-4", 1, 1)
+end
+stzengineregexfree(xH)
+Line("S6 match-typed-partial", nN, nT, nAcc)
+
+nT = Clock()
+nN = 10000
+nAcc = 0
+for i = 1 to nN
+	nAcc = nAcc + Len(stzengineregexescape(tMeta))
+end
+Line("S7 escape-10kb", nN, nT, nAcc)

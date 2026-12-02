@@ -1,0 +1,135 @@
+//! stz_cbuild -- a group's vendored C, built into a static library its Rust crate links (stzlib-rust U3).
+//!
+//! The only C compiler on the machine the engine is built on is Zig's (`zig cc`, clang 20). Two ways to use it are
+//! offered, chosen by the variable `STZ_CBUILD`, so they can be measured against each other:
+//!
+//! * `zigcc` (the default): every C file through `zig cc -c`, two at a time, then `zig ar` -- Zig as a C compiler
+//!   only, driven by this crate;
+//! * `zigbuildlib`: one `zig build-lib -static` over all the files -- the way the engine's own build.zig compiles C,
+//!   with Zig's cache.
+//!
+//! Both compile as the Zig engine compiles its C in ReleaseSafe: `-O2`, undefined-behaviour checks that trap, for
+//! x86-64-v2 (the CPU named in .cargo/config.toml), for the target Rust links (x86_64-windows-gnu). A build prints its
+//! wall time as a cargo warning, which is how U3 measures it.
+//!
+//! Standard library only. The Zig used is `zig` on the PATH, or the one `STZ_ZIG` names.
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::time::Instant;
+
+/// One vendored C library.
+pub struct CLib<'a> {
+    /// the library's name: lib<name>.a
+    pub name: &'a str,
+    /// the folder of its sources, relative to the crate
+    pub dir: &'a str,
+    /// its .c files, relative to `dir`
+    pub files: &'a [&'a str],
+    /// its -D definitions, without the -D
+    pub defines: &'a [&'a str],
+}
+
+const TARGET: &str = "x86_64-windows-gnu";
+const CPU: &str = "x86_64_v2";
+
+fn zig() -> String {
+    std::env::var("STZ_ZIG").unwrap_or_else(|_| String::from("zig"))
+}
+
+fn wait(c: Child, what: &str) {
+    let out = c.wait_with_output().unwrap_or_else(|e| panic!("{what}: {e}"));
+    if !out.status.success() {
+        panic!("{what} failed:\n{}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
+/// Builds `lib` into `$OUT_DIR/lib<name>.a` and tells cargo to link it.
+pub fn build(lib: &CLib) {
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("set by cargo"));
+    let out = PathBuf::from(std::env::var("OUT_DIR").expect("set by cargo"));
+    let src = manifest.join(lib.dir);
+    println!("cargo::rerun-if-changed={}", src.display());
+    println!("cargo::rerun-if-env-changed=STZ_CBUILD");
+    let mode = std::env::var("STZ_CBUILD").unwrap_or_else(|_| String::from("zigcc"));
+    let t0 = Instant::now();
+    let archive = out.join(format!("lib{}.a", lib.name));
+    match mode.as_str() {
+        "zigcc" => zig_cc(lib, &src, &out, &archive),
+        "zigbuildlib" => zig_build_lib(lib, &src, &out, &archive),
+        m => panic!("STZ_CBUILD={m}: the ways are zigcc and zigbuildlib"),
+    }
+    let secs = t0.elapsed().as_secs_f64();
+    let bytes = std::fs::metadata(&archive).map(|m| m.len()).unwrap_or(0);
+    println!("cargo::warning={} via {mode}: {} C files in {secs:.1} s, {bytes} bytes", lib.name, lib.files.len());
+    println!("cargo::rustc-link-search=native={}", out.display());
+    println!("cargo::rustc-link-lib=static={}", lib.name);
+}
+
+fn flags(lib: &CLib, src: &Path) -> Vec<String> {
+    let mut f = vec![
+        format!("-target"),
+        String::from(TARGET),
+        format!("-mcpu={CPU}"),
+        String::from("-O2"),
+        String::from("-fsanitize=undefined"),
+        String::from("-fsanitize-trap=undefined"),
+        format!("-I{}", src.display()),
+    ];
+    f.extend(lib.defines.iter().map(|d| format!("-D{d}")));
+    f
+}
+
+/// `zig cc -c` over each file, two compilers at a time (the machine's cap), then `zig ar rcs`.
+fn zig_cc(lib: &CLib, src: &Path, out: &Path, archive: &Path) {
+    let obj_dir = out.join(format!("{}-obj", lib.name));
+    std::fs::create_dir_all(&obj_dir).expect("object folder");
+    let base = flags(lib, src);
+    let mut objs = Vec::new();
+    let mut running: Vec<(Child, String)> = Vec::new();
+    for f in lib.files {
+        let obj = obj_dir.join(format!("{}.o", f.trim_end_matches(".c")));
+        let mut cmd = Command::new(zig());
+        cmd.arg("cc").args(&base).arg("-c").arg(src.join(f)).arg("-o").arg(&obj);
+        let child = cmd.spawn().unwrap_or_else(|e| panic!("zig cc {f}: {e}"));
+        running.push((child, format!("zig cc {f}")));
+        objs.push(obj);
+        if running.len() == 2 {
+            let (c, what) = running.remove(0);
+            wait(c, &what);
+        }
+    }
+    for (c, what) in running {
+        wait(c, &what);
+    }
+    let _ = std::fs::remove_file(archive);
+    let ar = Command::new(zig()).arg("ar").arg("rcs").arg(archive).args(&objs).spawn().expect("zig ar");
+    wait(ar, "zig ar");
+}
+
+/// One `zig build-lib -static` over every file, ReleaseSafe, with Zig's cache kept in OUT_DIR.
+fn zig_build_lib(lib: &CLib, src: &Path, out: &Path, archive: &Path) {
+    let mut cmd = Command::new(zig());
+    cmd.arg("build-lib")
+        .arg("-static")
+        .arg("-OReleaseSafe")
+        .arg("-target")
+        .arg(TARGET)
+        .arg(format!("-mcpu={CPU}"))
+        .arg("-lc")
+        .arg("--name")
+        .arg(lib.name)
+        .arg(format!("-femit-bin={}", archive.display()))
+        .arg("--cache-dir")
+        .arg(out.join("zig-cache"))
+        .arg("-j2")
+        .arg(format!("-I{}", src.display()));
+    for d in lib.defines {
+        cmd.arg(format!("-D{d}"));
+    }
+    for f in lib.files {
+        cmd.arg(src.join(f));
+    }
+    let c = cmd.spawn().unwrap_or_else(|e| panic!("zig build-lib: {e}"));
+    wait(c, "zig build-lib");
+}
