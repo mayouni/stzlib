@@ -5358,7 +5358,7 @@ groups, so every batched operation is tiled at 100,003 elements, and checks each
 untiled; then a scan of 16,000,000 elements against the exact answer. **On the library before the fix it fails 9
 of 10** (the shared engine's stz_gpu of 2026-11-23), so the guard sees the defect.
 
-## GB0-SCAN-V2 MEASURED — reduce-then-scan is 4 to 28% faster; built when a consumer needs scans at that size (2026-12-01)
+## GB0-SCAN-V2 MEASURED — reduce-then-scan is 4 to 28% faster; DECIDED: BUILD (2026-12-01, decided 2026-12-02)
 
 **The probe** (scratch, kernels composed from Haro through KernelCompile and DispatchParams, haro v0.79, RTX 3050,
 inclusive f32 scan of ones-in-three, ms per scan, best of 5 of three scans to a sync, two passes in opposite orders,
@@ -5374,11 +5374,45 @@ the data where the three-phase scan makes four. E is the number of 256-element c
 
 E=4 and E=8 are 4 to 28% faster than OpScan; E=1 is slower (its one-workgroup scan of the totals is long). Making
 the work buffers once instead of per call is worth at most 7%. At 16 million elements part of the gain is that
-E=4 needs 15,625 workgroups and no tiles. **The decision:** a real gain, under a millisecond in absolute terms, on
-an operation that compaction, sort and segmented scan all build on, so a rewrite reaches all four. No consumer
-needs scans of millions of elements faster today. The event the build waits for: a desk that asks for faster scans,
-sorts or compactions at a million elements and more; the GPU desk checks for one at each of its sessions. The three
-kernels are the ones described above, one 256-thread workgroup each, Hillis-Steele inside a chunk as OpScan does.
+E=4 needs 15,625 workgroups and no tiles. ~~**The decision:** ... No consumer needs scans of millions of elements
+faster today. The event the build waits for: a desk that asks for faster scans ...~~ **WITHDRAWN 2026-12-02 under
+PRINCIPAL-ASSESSNOTDEFER-01 (below)**: waiting for a consumer to ask is not a reason. Decided on opportunity and cost:
+
+- **opportunity:** 4 to 28% off the scan from 1 to 16 million elements, and the scan is the floor of four operations
+  (compaction, sort, segmented scan and reduce), so every one of them gains; at 16 million the scan also stops
+  needing tiles (15,625 workgroups), one submit where there were several;
+- **cost:** three kernels and a new plan in `gpu_scan.zig` behind the same `scan.Plan` / `scan.record` faces its
+  four callers already use, so no caller changes; the safety net exists -- the scan, compaction, sort, segmented
+  scan, guard-zone and tiled-batch guards check every answer against the exact one;
+- **DECIDED: BUILD**, E=8, after GB0-SORT-V2's probe (the sort's passes call the scan, so the two are measured on
+  one footing).
+
+The three kernels are the ones described above, one 256-thread workgroup each, Hillis-Steele inside a chunk as
+OpScan does.
+
+## PRINCIPAL-ASSESSNOTDEFER-01 — an improvement is decided on its opportunity and cost, never deferred until a consumer asks (2026-12-02)
+
+The Principal, in the GPU desk's session, 2026-12-02, answering "A faster design is not built until someone needs
+it. SCAN-V2 is faster but not needed today, so it waits.":
+
+> "You have a tendency to not implement a thing until it is requested by a real case... This is an established
+> practice in the agile mindset, whihc I don't totally adhere to. We are makers of a computational foundation not a
+> business application with tight milestones. Our foundation must be as best as it is possible to do under the
+> guidelines and logic Softanza set for itself, and no better, even the market itself, set for it. ... you should
+> assess the oppootunity and the cost and decide wether Softanza needs to include it, don't pospone it for the sake
+> of idelogistic opninions. Generalise this by sending it as Prinicapl (and Central) ruling that all workers should
+> respect."
+
+What it means for this desk, and for every desk the relay reaches:
+
+1. **"No consumer asks for it yet" is not a reason** to leave a measured improvement unbuilt. Softanza is a
+   foundation: its standard is the best it can be under its own guidelines, not the least a present caller needs.
+2. **Decide on opportunity and cost, and write both down**: what the improvement buys, measured; what it costs to
+   build and to keep; and the verdict, BUILD or NOT BUILT, with the reason in those terms.
+3. **NOT BUILT stays a legitimate verdict** when the measured gain is noise, the cost outweighs it, or it breaks a
+   rule Softanza set for itself -- and it says which.
+4. **A deferral to an event** is reserved for what truly cannot be done yet (a missing runtime, a device, a
+   decision that belongs to someone else), never for the absence of a requester.
 
 ## GPU-CALIBSHAPED-FLAKE-01 FIXED — a hidden shape counts against the store only where the store's estimate is decisive too (2026-12-02)
 
