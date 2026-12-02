@@ -1,0 +1,50 @@
+# unsafe_count.haro -- how much of a Rust group is unsafe code, counted the way the proof of concept counted it
+#
+#   code lines   lines that are not blank and not only a comment
+#   unsafe sites `unsafe {` blocks, `unsafe fn` and `unsafe extern "C" fn` definitions, and `unsafe impl`; a function-
+#                pointer type (a struct field, a `type` alias) is not counted, since no code runs there
+#   attributes   `#[unsafe(no_mangle)]`: edition 2024's mark on an exported name, counted apart -- it is not unsafe code,
+#                it says the name is the library's export
+#
+#   haro unsafe_count.haro <file.rs> [<file.rs> ...]
+
+tQ = Char(34)
+nAllCode = 0
+nAllSites = 0
+nAllAttr = 0
+for a = 3 to Len(sysargv)
+	tPath = sysargv[a]
+	vL = Str2List(Read(tPath))
+	nCode = 0
+	nSites = 0
+	nAttr = 0
+	for i = 1 to Len(vL)
+		tL = Trim(vL[i])
+		if tL = "" or Left(tL, 2) = "//"
+			loop
+		end
+		nCode = nCode + 1
+		if SubStr(tL, "#[unsafe(no_mangle)]") > 0
+			nAttr = nAttr + 1
+			tL = Trim(SubStr(tL, SubStr(tL, "#[unsafe(no_mangle)]") + 20))
+		end
+		nCut = SubStr(tL, "//")
+		if nCut > 0
+			tL = Left(tL, nCut - 1)
+		end
+		# a function-pointer TYPE (a struct field, a `type` alias) is no unsafe code: only what runs is counted
+		bType = SubStr(tL, ": unsafe extern") > 0 or Left(tL, 9) = "pub type " or Left(tL, 5) = "type "
+		if not bType and (SubStr(tL, "unsafe {") > 0 or SubStr(tL, "unsafe fn ") > 0 or SubStr(tL, "unsafe extern " + tQ + "C" + tQ + " fn") > 0 or SubStr(tL, "unsafe impl") > 0)
+			nSites = nSites + 1
+		end
+	end
+	? tPath + ": code lines " + String(nCode) + ", unsafe sites " + String(nSites) + ", export marks " + String(nAttr)
+	nAllCode = nAllCode + nCode
+	nAllSites = nAllSites + nSites
+	nAllAttr = nAllAttr + nAttr
+end
+tPct = "-"
+if nAllCode > 0
+	tPct = String(Divide(nAllSites * 100, nAllCode, 1))
+end
+? "all: code lines " + String(nAllCode) + ", unsafe sites " + String(nAllSites) + " (" + tPct + " per cent of code lines), export marks " + String(nAllAttr)

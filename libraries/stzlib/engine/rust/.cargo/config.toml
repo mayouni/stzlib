@@ -1,0 +1,9 @@
+# Two jobs: this machine freezes under memory pressure (stzlib CLAUDE.md). Offline: every crate is vendored.
+# The CPU every group is built for, so Zig and Rust are compared at one named target (SUBSTRATE-CPU-01): x86-64-v2
+# (SSE4.2 and POPCNT). Which minimum the shipped libraries name is that finding's owner's; this is the comparison's.
+[build]
+jobs = 2
+rustflags = ["-C", "target-cpu=x86-64-v2"]
+
+[net]
+offline = true

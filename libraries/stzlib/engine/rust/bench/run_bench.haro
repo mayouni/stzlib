@@ -1,0 +1,103 @@
+# run_bench.haro -- a group's bench through two libraries, alternated, reported as medians
+#
+# Each round runs the bench once per library, each in its own process (two libraries registering the same names
+# cannot share one), and the order turns every round -- A B, then B A -- so the machine's drift falls on both.
+# The report gives, per section, each library's median and spread, their ratio, and whether the check values agree.
+# S0, the control, calls no library: if it moves between the two, the run measured the machine, not the libraries.
+#
+#   STZ_BENCH=<bench .haro in this folder> STZ_DLL_A=<path> STZ_DLL_B=<path> STZ_ROUNDS=5 haro run_bench.haro
+# The library's path reaches the bench as STZ_NUMTHEORY_DLL.
+
+load "doors.haro"
+
+tBench = SysGet("STZ_BENCH")
+vDll = [SysGet("STZ_DLL_A"), SysGet("STZ_DLL_B")]
+nRounds = 5
+if SysGet("STZ_ROUNDS") != ""
+	nRounds = Number(SysGet("STZ_ROUNDS"))
+end
+tQ = Char(34)
+sDoors = doors.Judge("DEFINE ROOT here AS (AT " + tQ + CurrentDir() + tQ + ", ALLOWS [read]) RATIONALE " + tQ + "the bench folder" + tQ +
+	" DEFINE COMMAND bench AS (ITSELF yes, TAKES [place], QUIET yes) RATIONALE " + tQ + "one bench run, one library" + tQ)
+
+# vMs[lib][section] is a vector of times; vCheck[lib][section] the check of the first run
+vMs = [[], []]
+vCheck = [[], []]
+vNames = []
+
+func Field(tLine, tKey)
+	nAt = SubStr(tLine, tKey + "=")
+	if nAt = 0
+		return ""
+	end
+	tRest = SubStr(tLine, nAt + Len(tKey) + 1)
+	nSp = SubStr(tRest, " ")
+	if nSp > 0
+		tRest = Left(tRest, nSp - 1)
+	end
+	return Trim(tRest)
+end
+
+for r = 1 to nRounds
+	vOrder = [1, 2]
+	if r % 2 = 0
+		vOrder = [2, 1]
+	end
+	for k = 1 to 2
+		nLib = vOrder[k]
+		SysSet("STZ_NUMTHEORY_DLL", vDll[nLib])
+		rRun = sDoors.Invocation("bench", [sDoors.Place("here", tBench)]).Run()
+		vLines = Str2List(rRun.tOutput)
+		nS = 0
+		for j = 1 to Len(vLines)
+			tL = Trim(vLines[j])
+			if Left(tL, 1) = "S"
+				nS = nS + 1
+				if r = 1 and nLib = 1
+					vNames + Left(tL, SubStr(tL, " n=") - 1)
+				end
+				if Len(vMs[nLib]) < nS
+					vMs[nLib] + []
+					vCheck[nLib] + Field(tL, "check")
+				end
+				vMs[nLib][nS] + Number(Field(tL, "ms"))
+			end
+		end
+	end
+	? "round " + String(r) + " done"
+	FFlush(stdout)
+end
+
+func Median(vX)
+	vS = Sort(vX)
+	return vS[Floor((Len(vS) + 1) / 2)]
+end
+
+? ""
+? "A = " + vDll[1]
+? "B = " + vDll[2]
+? "rounds " + String(nRounds) + ", alternated; times in ms: median (min-max)"
+nSumA = 0
+nSumB = 0
+for s = 1 to Len(vNames)
+	vA = vMs[1][s]
+	vB = vMs[2][s]
+	nMa = Median(vA)
+	nMb = Median(vB)
+	if s > 1
+		nSumA = nSumA + nMa
+		nSumB = nSumB + nMb
+	end
+	tRatio = "-"
+	if nMa > 0
+		tRatio = String(Divide(nMb, nMa, 3))
+	end
+	tAgree = "checks agree"
+	if vCheck[1][s] != vCheck[2][s]
+		tAgree = "CHECKS DIFFER: " + vCheck[1][s] + " / " + vCheck[2][s]
+	end
+	vSa = Sort(vA)
+	vSb = Sort(vB)
+	? vNames[s] + "   A " + String(nMa) + " (" + String(vSa[1]) + "-" + String(vSa[Len(vSa)]) + ")   B " + String(nMb) + " (" + String(vSb[1]) + "-" + String(vSb[Len(vSb)]) + ")   B/A " + tRatio + "   " + tAgree
+end
+? "sections S1 to S7, medians summed: A " + String(nSumA) + " ms, B " + String(nSumB) + " ms, B/A " + String(Divide(nSumB, nSumA, 3))

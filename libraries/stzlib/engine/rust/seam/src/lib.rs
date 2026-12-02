@@ -1,0 +1,301 @@
+//! stz_seam -- the engine's side of Haro's native seam, ABI version 3, shared by every Rust group of the engine.
+//!
+//! Haro loads an engine library and calls its `rpp_init(host)` once. The library registers each of its names with
+//! the native that answers it (`host.register`). A call then arrives as `(args, argc, out)`: the arguments as 16-byte
+//! values, and one value to answer in. A return of 0 is an answer; any other return is an error, and `out` then holds
+//! its message, which Haro raises as an error a `try` catches (haro `vm/src/native.zig`, F-103).
+//!
+//! # The input rule (SUBSTRATE-INPUT-01)
+//!
+//! Every conversion at the seam that could lose information is checked, and a value that does not fit is refused
+//! with a message Haro can catch. Nothing is converted silently:
+//!
+//! * a call carries exactly the number of arguments the native declares;
+//! * an integer parameter takes a Haro integer, or a double that is a whole number inside the parameter's range;
+//!   a fraction, a number past the range, infinity, NaN, a text, a list or nothing is refused;
+//! * an integer answer crosses as an integer, exactly. (The Zig engine answers a double, which rounds an answer
+//!   past 2^53; below 2^53 Haro turns that double back into the same integer, so the two agree there.)
+//!
+//! The Zig engine reads every argument as a double, reads a text or a missing argument as 0, and converts with
+//! `@intFromFloat`, which stops the host process in ReleaseSafe when the double does not fit (2,136 sites).
+//!
+//! # A panic is a refusal
+//!
+//! The arithmetic of a group is built with overflow checks on, as Zig's ReleaseSafe builds it. Where ReleaseSafe
+//! stops the host on an overflow, here the panic is caught at the seam and the call is refused, naming the native
+//! and the cause. The panic hook of the library is replaced once, at `rpp_init`, so a refused call writes nothing to
+//! the host's standard error.
+
+use std::cell::RefCell;
+use std::ffi::{CStr, c_char, c_int, c_void};
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::Once;
+use std::sync::atomic::{AtomicPtr, Ordering};
+
+/// The ABI version this seam speaks: Haro's `native.VERSION`. Haro refuses a library that names a later one.
+pub const ABI_VERSION: u32 = 3;
+
+pub const TAG_NIL: u32 = 0;
+pub const TAG_INT: u32 = 1;
+pub const TAG_NUM: u32 = 2;
+pub const TAG_STR: u32 = 3;
+pub const TAG_HANDLE: u32 = 4;
+pub const TAG_LIST: u32 = 5;
+pub const TAG_OBJ: u32 = 6;
+
+/// One value crossing the seam. Sixteen bytes, C layout: an i64, the bits of an f64, or a pointer, read by `tag`;
+/// `len` is a text's length in bytes.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RppVal {
+    pub bits: u64,
+    pub tag: u32,
+    pub len: u32,
+}
+
+pub type RppFn = unsafe extern "C" fn(args: *const RppVal, argc: u32, out: *mut RppVal) -> c_int;
+pub type RppRegister = unsafe extern "C" fn(name: *const c_char, f: RppFn);
+pub type RppList = *mut c_void;
+
+/// What Haro hands `rpp_init`: fifteen functions, in this order (ABI 3). Lists and handles are the VM's; the engine
+/// reaches them only through these.
+#[repr(C)]
+pub struct HostApi {
+    pub register: RppRegister,
+    pub list_new: unsafe extern "C" fn() -> RppList,
+    pub list_push_num: unsafe extern "C" fn(RppList, f64),
+    pub list_push_str: unsafe extern "C" fn(RppList, *const u8, u32),
+    pub list_push_list: unsafe extern "C" fn(RppList, RppList),
+    pub list_len: unsafe extern "C" fn(RppList) -> u32,
+    pub list_tag: unsafe extern "C" fn(RppList, u32) -> u32,
+    pub list_num: unsafe extern "C" fn(RppList, u32) -> f64,
+    pub list_str: unsafe extern "C" fn(RppList, u32, *mut u32) -> *const u8,
+    pub list_list: unsafe extern "C" fn(RppList, u32) -> RppList,
+    pub handle_store: unsafe extern "C" fn(*mut c_void) -> f64,
+    pub handle_resolve: unsafe extern "C" fn(f64) -> *mut c_void,
+    pub handle_state: unsafe extern "C" fn(f64) -> c_int,
+    pub handle_release: unsafe extern "C" fn(f64) -> *mut c_void,
+    pub handle_retire: unsafe extern "C" fn(*mut c_void) -> c_int,
+}
+
+/// Kept from `rpp_init`: the whole of what the engine stores about its host.
+static HOST: AtomicPtr<HostApi> = AtomicPtr::new(std::ptr::null_mut());
+
+/// The host's table, once `rpp_init` has run.
+pub fn host() -> Option<&'static HostApi> {
+    let p = HOST.load(Ordering::Acquire);
+    // SAFETY: the only pointer ever stored is the HostApi Haro handed to rpp_init, which lives as long as the process.
+    unsafe { p.as_ref() }
+}
+
+/// One registered name and the native that answers it.
+pub struct Native {
+    pub name: &'static CStr,
+    pub f: RppFn,
+}
+
+/// The body of a library's `rpp_init`: keep the host, quiet the panic hook, register every native. Answers 0, or 1
+/// when the host is null.
+///
+/// # Safety
+/// `host` is the table Haro hands `rpp_init`, valid for the life of the process.
+pub unsafe fn init(host: *const HostApi, natives: &[Native]) -> c_int {
+    if host.is_null() {
+        return 1;
+    }
+    HOST.store(host.cast_mut(), Ordering::Release);
+    quiet_panics();
+    // SAFETY: host is non-null and is Haro's table; register copies each name before it returns.
+    let register = unsafe { (*host).register };
+    for n in natives {
+        unsafe { register(n.name.as_ptr(), n.f) };
+    }
+    0
+}
+
+thread_local! {
+    /// The message of the last panic on this thread, kept by the hook for the refusal that follows it.
+    static PANIC_TEXT: RefCell<String> = const { RefCell::new(String::new()) };
+    /// The text of the last refusal on this thread. Haro copies it before the native returns to it, so it only has
+    /// to outlive the call.
+    static MESSAGE: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+fn quiet_panics() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        panic::set_hook(Box::new(|info| {
+            let text = if let Some(s) = info.payload().downcast_ref::<&str>() {
+                (*s).to_string()
+            } else if let Some(s) = info.payload().downcast_ref::<String>() {
+                s.clone()
+            } else {
+                String::from("a panic with no message")
+            };
+            PANIC_TEXT.with(|t| *t.borrow_mut() = text);
+        }));
+    });
+}
+
+/// A call refused: the text Haro raises.
+#[derive(Debug)]
+pub struct Refusal(pub String);
+
+/// What a native answers.
+pub enum Answer {
+    /// an integer, exactly
+    Int(i64),
+    /// a double
+    Num(f64),
+}
+
+/// The arguments of one call, read through the input rule.
+pub struct Args<'a> {
+    native: &'static str,
+    vals: &'a [RppVal],
+}
+
+/// A double that is a whole number inside i64's range, as that i64; None for a fraction, a number past the range,
+/// infinity and NaN.
+pub fn exact_i64(f: f64) -> Option<i64> {
+    if !f.is_finite() || f.fract() != 0.0 {
+        return None;
+    }
+    // -2^63 is a double exactly and is i64::MIN; 2^63 is the first double past i64::MAX.
+    if !(-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&f) {
+        return None;
+    }
+    // The one `as` of the seam, and it is exact: f is whole and inside i64's range, both checked above.
+    Some(f as i64)
+}
+
+fn kind(tag: u32) -> &'static str {
+    match tag {
+        TAG_NIL => "nothing",
+        TAG_STR => "a text",
+        TAG_HANDLE => "a handle",
+        TAG_LIST => "a list",
+        TAG_OBJ => "an object",
+        _ => "a value of an unknown kind",
+    }
+}
+
+impl<'a> Args<'a> {
+    fn refuse(&self, text: String) -> Refusal {
+        Refusal(format!("{}: {}", self.native, text))
+    }
+
+    /// The call carries exactly `n` arguments.
+    pub fn expect(&self, n: usize) -> Result<(), Refusal> {
+        let got = self.vals.len();
+        if got == n {
+            return Ok(());
+        }
+        let s = if n == 1 { "" } else { "s" };
+        let verb = if got == 1 { "was" } else { "were" };
+        Err(self.refuse(format!("takes {n} argument{s}, and {got} {verb} given")))
+    }
+
+    fn at(&self, k: usize) -> Result<RppVal, Refusal> {
+        match k.checked_sub(1).and_then(|i| self.vals.get(i)) {
+            Some(v) => Ok(*v),
+            None => Err(self.refuse(format!("argument {k} is missing"))),
+        }
+    }
+
+    /// Argument `k` (1-based, as Haro counts), an integer of 64 bits.
+    pub fn i64(&self, k: usize) -> Result<i64, Refusal> {
+        let v = self.at(k)?;
+        match v.tag {
+            TAG_INT => Ok(v.bits.cast_signed()),
+            TAG_NUM => {
+                let f = f64::from_bits(v.bits);
+                match exact_i64(f) {
+                    Some(x) => Ok(x),
+                    None if f.is_finite() && f.fract() != 0.0 => {
+                        Err(self.refuse(format!("argument {k} is {f}, which is no whole number")))
+                    }
+                    None => Err(self.refuse(format!("argument {k} is {f}, outside the range of a 64-bit integer"))),
+                }
+            }
+            t => Err(self.refuse(format!("argument {k} is {} where a number is wanted", kind(t)))),
+        }
+    }
+
+    /// Argument `k`, an integer of 32 bits.
+    pub fn i32(&self, k: usize) -> Result<i32, Refusal> {
+        let x = self.i64(k)?;
+        i32::try_from(x).map_err(|_| self.refuse(format!("argument {k} is {x}, outside the range of a 32-bit integer")))
+    }
+}
+
+fn answer(out: *mut RppVal, a: Answer) {
+    let v = match a {
+        Answer::Int(x) => RppVal { bits: x.cast_unsigned(), tag: TAG_INT, len: 0 },
+        Answer::Num(f) => RppVal { bits: f.to_bits(), tag: TAG_NUM, len: 0 },
+    };
+    // SAFETY: out is the answer slot Haro passes with every call.
+    unsafe { *out = v };
+}
+
+fn refuse(out: *mut RppVal, text: String) -> c_int {
+    MESSAGE.with(|m| {
+        let mut m = m.borrow_mut();
+        m.clear();
+        m.extend_from_slice(text.as_bytes());
+        let len = u32::try_from(m.len()).unwrap_or(u32::MAX);
+        let v = RppVal { bits: m.as_ptr() as u64, tag: TAG_STR, len };
+        // SAFETY: out is the answer slot Haro passes with every call; the text stays in MESSAGE until the next
+        // refusal on this thread, and Haro copies it before the call returns to the program.
+        unsafe { *out = v };
+    });
+    1
+}
+
+/// Runs one native call: the body reads its arguments through `Args`, and its answer, its refusal or its panic is
+/// written for Haro.
+///
+/// # Safety
+/// `args`, `argc` and `out` are as Haro passes them to a native: `argc` values at `args`, and one answer slot.
+pub unsafe fn call(
+    native: &'static str,
+    args: *const RppVal,
+    argc: u32,
+    out: *mut RppVal,
+    body: impl FnOnce(&Args) -> Result<Answer, Refusal>,
+) -> c_int {
+    let vals: &[RppVal] = if argc == 0 || args.is_null() {
+        &[]
+    } else {
+        // SAFETY: Haro passes argc values at args, valid for the call (u32 to usize widens on every target built).
+        unsafe { std::slice::from_raw_parts(args, argc as usize) }
+    };
+    let a = Args { native, vals };
+    match panic::catch_unwind(AssertUnwindSafe(|| body(&a))) {
+        Ok(Ok(ans)) => {
+            answer(out, ans);
+            0
+        }
+        Ok(Err(Refusal(text))) => refuse(out, text),
+        Err(_) => {
+            let cause = PANIC_TEXT.with(|t| std::mem::take(&mut *t.borrow_mut()));
+            refuse(out, format!("{native}: the engine could not compute this call: {cause}"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::exact_i64;
+
+    #[test]
+    fn exact_i64_takes_whole_numbers_in_range_and_nothing_else() {
+        assert_eq!(exact_i64(12.0), Some(12));
+        assert_eq!(exact_i64(-9_223_372_036_854_775_808.0), Some(i64::MIN));
+        assert_eq!(exact_i64(9_223_372_036_854_775_808.0), None);
+        assert_eq!(exact_i64(12.5), None);
+        assert_eq!(exact_i64(f64::INFINITY), None);
+        assert_eq!(exact_i64(f64::NAN), None);
+        assert_eq!(exact_i64(9.3e18), None);
+    }
+}
