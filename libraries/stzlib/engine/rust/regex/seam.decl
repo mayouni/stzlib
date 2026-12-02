@@ -1,0 +1,22 @@
+# stz_regex -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The order is the Reg table's of ring_bridge_regex.zig. A compiled pattern crosses as a handle; the null handle 0 is
+# "no regex" (a pattern that did not compile), which stzRegex.haro passes on, so the natives take it as Zig does.
+#
+# name                             function                                                         answer
+stzengineregexnew                  regex::new(bytes, u32)                                           -> optional<regex::Regex>
+stzengineregexfree                 regex::free(release<regex::Regex>)                               -> none
+stzengineregexmatch                regex::match_at(nullable<regex::Regex>, bytes, usize)            -> i64
+stzengineregexmatchall             regex::match_all(nullable<regex::Regex>, bytes)                  -> i64
+stzengineregexhasmatch             regex::has_match(nullable<regex::Regex>)                         -> i64
+stzengineregexcapturecount         regex::capture_count(nullable<regex::Regex>)                     -> i64
+stzengineregexcapturestart         regex::capture_start(nullable<regex::Regex>, i32)                -> i64
+stzengineregexcaptureend           regex::capture_end(nullable<regex::Regex>, i32)                  -> i64
+stzengineregexcapturetext          regex::capture_text(nullable<regex::Regex>, i32)                 -> bytes
+stzengineregexreplace              regex::replace(nullable<regex::Regex>, bytes, bytes)             -> bytes
+stzengineregexsetlimits            regex::set_limits(nullable<regex::Regex>, u32, u32, u16)         -> none
+stzengineregexcapturebyname        regex::capture_by_name(nullable<regex::Regex>, bytes)            -> bytes
+stzengineregexnamedgroupcount      regex::named_group_count(nullable<regex::Regex>)                 -> i64
+stzengineregexnamedgroupname       regex::named_group_name(nullable<regex::Regex>, i32)             -> bytes
+stzengineregexpartialmatch         regex::partial_match(nullable<regex::Regex>, bytes, usize)       -> i64
+stzengineregexmatchtyped           regex::match_typed(nullable<regex::Regex>, bytes, usize, u32)    -> i64
+stzengineregexescape               regex::escape(bytes)                                             -> bytes

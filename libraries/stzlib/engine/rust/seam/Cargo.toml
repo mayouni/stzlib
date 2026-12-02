@@ -1,0 +1,13 @@
+[package]
+name = "stz_seam"
+version = "0.1.0"
+description = "The engine's side of Haro's native seam (ABI version 3), shared by every Rust group of Softanza's engine"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]

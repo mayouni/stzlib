@@ -1,0 +1,449 @@
+# regex_guard.haro -- the frozen host guard of the regex group, on haro.exe
+#
+# WHAT THIS IS. The 17 names a stz_regex library registers, called as stzRegex.haro calls them, and compared with
+# values fixed BEFORE either library ran: read from engine/src/regex.zig and ring_bridge_regex.zig at stzlib 9f08c4dec,
+# from pcre2 10.47's documented behaviour (the vendored config: newline LF, no JIT), and computed by hand.
+#
+# The contract as regex.zig writes it: a pattern compiles with UTF and UCP; flags 1 caseless, 2 dot-all, 4 multiline,
+# 8 extended, 16 ungreedy; positions are BYTES, 1-based; capture 1 is the whole match, capture k+1 is group k;
+# capture_start answers the first byte, capture_end the byte after the last; an unset group answers -1 and "";
+# match_all keeps every match's captures one after another; a zero-length match steps one CHARACTER on.
+#
+#   11  handles and the input rule, each case in a child process (regex_refusal.haro): a pattern that does not
+#       compile answers the null handle 0 and the natives answer a null handle as "no object" -- stzRegex.haro relies
+#       on both -- while a destroyed regex's handle, a number that is no handle, and a value no parameter can hold are
+#       refused
+#   12  a capture of 5,000 bytes is answered whole (the Zig bridge's capture buffer is 4,096 bytes)
+#
+# THE LAW. This file and regex_refusal.haro are FROZEN at their first commit (stzlib-rust U3, 2026-12-03), made before
+# either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_REGEX_DLL=<library under test> haro regex_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 111 -- 17 for the seam, 94 in scenes 1 to 12.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 111
+$tDll = SysGet("STZ_REGEX_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_REGEX_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "regex guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$tBs = Char(92)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 11, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. compile and match, positions in bytes", 1)
+Scene("2. the five flags", 2)
+Scene("3. groups: count, places, texts, an unset group", 3)
+Scene("4. named groups", 4)
+Scene("5. match_all, and a zero-length match stepping one character", 5)
+Scene("6. replace: $1, ${1}, a backslash and a digit, $$, zero-length matches", 6)
+Scene("7. the four match types", 7)
+Scene("8. partial_match", 8)
+Scene("9. escape", 9)
+Scene("10. set_limits, and UTF-8 subjects", 10)
+Scene("11. handles and the input rule", 11)
+Scene("12. a capture longer than 4,096 bytes", 12)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "regex guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneMatch()
+		elseif nWhich = 2
+			SceneFlags()
+		elseif nWhich = 3
+			SceneGroups()
+		elseif nWhich = 4
+			SceneNamed()
+		elseif nWhich = 5
+			SceneMatchAll()
+		elseif nWhich = 6
+			SceneReplace()
+		elseif nWhich = 7
+			SceneTypes()
+		elseif nWhich = 8
+			ScenePartial()
+		elseif nWhich = 9
+			SceneEscape()
+		elseif nWhich = 10
+			SceneLimits()
+		elseif nWhich = 11
+			SceneRefusals()
+		else
+			SceneLong()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "regex_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "regex") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (17) ------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	xH = 0
+	try
+		xH = stzengineregexnew("(?<w>o)", 0)
+		bLive = xH > 0
+		Chk("stzengineregexnew answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineregexnew raised: " + e
+	end
+	vCalls = [
+		["stzengineregexmatch", 1], ["stzengineregexhasmatch", 1], ["stzengineregexcapturecount", 2],
+		["stzengineregexcapturestart", 5], ["stzengineregexcaptureend", 6], ["stzengineregexcapturetext", "o"],
+		["stzengineregexcapturebyname", "o"], ["stzengineregexnamedgroupcount", 1], ["stzengineregexnamedgroupname", "w"],
+		["stzengineregexmatchall", 2], ["stzengineregexpartialmatch", 1], ["stzengineregexmatchtyped", 0],
+		["stzengineregexreplace", "hell0 w0rld"], ["stzengineregexsetlimits", ""], ["stzengineregexescape", "a" + $tBs + ".b"]
+	]
+	for i = 1 to Len(vCalls)
+		tName = vCalls[i][1]
+		try
+			xGot = SeamCall(xH, tName)
+			Chk(tName + " answers", xGot, vCalls[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + tName + " raised: " + e
+		end
+	end
+	try
+		Chk("stzengineregexfree answers nothing", stzengineregexfree(xH), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineregexfree raised: " + e
+	end
+end
+
+# each native once, after a match of "(?<w>o)" in "hello world" from position 1
+func SeamCall(xH, tName)
+	if tName = "stzengineregexmatch"
+		return stzengineregexmatch(xH, "hello world", 1)
+	elseif tName = "stzengineregexhasmatch"
+		return stzengineregexhasmatch(xH)
+	elseif tName = "stzengineregexcapturecount"
+		return stzengineregexcapturecount(xH)
+	elseif tName = "stzengineregexcapturestart"
+		return stzengineregexcapturestart(xH, 1)
+	elseif tName = "stzengineregexcaptureend"
+		return stzengineregexcaptureend(xH, 1)
+	elseif tName = "stzengineregexcapturetext"
+		return stzengineregexcapturetext(xH, 2)
+	elseif tName = "stzengineregexcapturebyname"
+		return stzengineregexcapturebyname(xH, "w")
+	elseif tName = "stzengineregexnamedgroupcount"
+		return stzengineregexnamedgroupcount(xH)
+	elseif tName = "stzengineregexnamedgroupname"
+		return stzengineregexnamedgroupname(xH, 1)
+	elseif tName = "stzengineregexmatchall"
+		return stzengineregexmatchall(xH, "hello world")
+	elseif tName = "stzengineregexpartialmatch"
+		return stzengineregexpartialmatch(xH, "hello", 1)
+	elseif tName = "stzengineregexmatchtyped"
+		return stzengineregexmatchtyped(xH, "hello", 1, 0)
+	elseif tName = "stzengineregexreplace"
+		return stzengineregexreplace(xH, "hello world", "0")
+	elseif tName = "stzengineregexsetlimits"
+		return stzengineregexsetlimits(xH, 0, 0, 0)
+	end
+	return stzengineregexescape("a.b")
+end
+
+# ---- scene 1: compile and match (10) ---------------------------------------------------------------------------------------
+
+func SceneMatch
+	xH = stzengineregexnew("hello", 0)
+	Chk("hello in " + $tQ + "say hello world" + $tQ + ": 1", stzengineregexmatch(xH, "say hello world", 1), 1)
+	Chk("  has_match: 1", stzengineregexhasmatch(xH), 1)
+	Chk("  capture 1 starts at byte 5", stzengineregexcapturestart(xH, 1), 5)
+	Chk("  capture 1 ends before byte 10", stzengineregexcaptureend(xH, 1), 10)
+	Chk("  capture 1 text: hello", stzengineregexcapturetext(xH, 1), "hello")
+	Chk("from position 6 there is no hello: 0", stzengineregexmatch(xH, "say hello world", 6), 0)
+	Chk("  has_match after a failed match: 0", stzengineregexhasmatch(xH), 0)
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("^hello$", 0)
+	Chk("^hello$ on hello: 1", stzengineregexmatch(xH, "hello", 1), 1)
+	Chk("^hello$ on " + $tQ + "say hello" + $tQ + ": 0", stzengineregexmatch(xH, "say hello", 1), 0)
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("[abc]+", 0)
+	stzengineregexmatch(xH, "xxbcaxx", 1)
+	Chk("[abc]+ in xxbcaxx: text bca", stzengineregexcapturetext(xH, 1), "bca")
+	stzengineregexfree(xH)
+end
+
+# ---- scene 2: the five flags (10) ------------------------------------------------------------------------------------------
+
+func SceneFlags
+	Chk("hello on HELLO, no flag: 0", MatchOnce("hello", 0, "HELLO"), 0)
+	Chk("hello on HELLO, caseless (1): 1", MatchOnce("hello", 1, "HELLO"), 1)
+	Chk("a.b over a newline, no flag: 0", MatchOnce("a.b", 0, "a" + $tLF + "b"), 0)
+	Chk("a.b over a newline, dot-all (2): 1", MatchOnce("a.b", 2, "a" + $tLF + "b"), 1)
+	Chk("^b after a newline, no flag: 0", MatchOnce("^b", 0, "a" + $tLF + "b"), 0)
+	Chk("^b after a newline, multiline (4): 1", MatchOnce("^b", 4, "a" + $tLF + "b"), 1)
+	Chk("a b c on abc, no flag: 0", MatchOnce("a b c", 0, "abc"), 0)
+	Chk("a b c on abc, extended (8): 1", MatchOnce("a b c", 8, "abc"), 1)
+	xH = stzengineregexnew("a.*b", 0)
+	stzengineregexmatch(xH, "aXbYb", 1)
+	Chk("a.*b on aXbYb, greedy: ends before byte 6", stzengineregexcaptureend(xH, 1), 6)
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("a.*b", 16)
+	stzengineregexmatch(xH, "aXbYb", 1)
+	Chk("a.*b on aXbYb, ungreedy (16): ends before byte 4", stzengineregexcaptureend(xH, 1), 4)
+	stzengineregexfree(xH)
+end
+
+func MatchOnce(tPattern, nFlags, tSubject)
+	xH = stzengineregexnew(tPattern, nFlags)
+	nR = stzengineregexmatch(xH, tSubject, 1)
+	stzengineregexfree(xH)
+	return nR
+end
+
+# ---- scene 3: groups (11) --------------------------------------------------------------------------------------------------
+
+func SceneGroups
+	xH = stzengineregexnew("(\d+)-(\d+)", 0)
+	Chk("(\d+)-(\d+) in " + $tQ + "val 123-456 end" + $tQ + ": 1", stzengineregexmatch(xH, "val 123-456 end", 1), 1)
+	Chk("  capture count 3: the match and two groups", stzengineregexcapturecount(xH), 3)
+	Chk("  capture 1 text: 123-456", stzengineregexcapturetext(xH, 1), "123-456")
+	Chk("  capture 2 text: 123", stzengineregexcapturetext(xH, 2), "123")
+	Chk("  capture 2 starts at byte 5", stzengineregexcapturestart(xH, 2), 5)
+	Chk("  capture 3 text: 456", stzengineregexcapturetext(xH, 3), "456")
+	Chk("  capture 3 ends before byte 12", stzengineregexcaptureend(xH, 3), 12)
+	Chk("  capture 4 does not exist: start -1", stzengineregexcapturestart(xH, 4), -1)
+	Chk("  capture 0 does not exist: text empty", stzengineregexcapturetext(xH, 0), "")
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("(a)|(b)", 0)
+	stzengineregexmatch(xH, "b", 1)
+	Chk("(a)|(b) on b: group 1 is unset, start -1", stzengineregexcapturestart(xH, 2), -1)
+	Chk("  and its text is empty", stzengineregexcapturetext(xH, 2), "")
+	stzengineregexfree(xH)
+end
+
+# ---- scene 4: named groups (6) ---------------------------------------------------------------------------------------------
+# pcre2 keeps its table of names in alphabetical order: month before year.
+
+func SceneNamed
+	xH = stzengineregexnew("(?<year>\d{4})-(?<month>\d{2})", 0)
+	stzengineregexmatch(xH, "on 2026-12 now", 1)
+	Chk("two named groups", stzengineregexnamedgroupcount(xH), 2)
+	Chk("name 1 in alphabetical order: month", stzengineregexnamedgroupname(xH, 1), "month")
+	Chk("name 2: year", stzengineregexnamedgroupname(xH, 2), "year")
+	Chk("name 3 does not exist: empty", stzengineregexnamedgroupname(xH, 3), "")
+	Chk("capture by the name year: 2026", stzengineregexcapturebyname(xH, "year"), "2026")
+	Chk("capture by the name month: 12", stzengineregexcapturebyname(xH, "month"), "12")
+	stzengineregexfree(xH)
+end
+
+# ---- scene 5: match_all (8) ------------------------------------------------------------------------------------------------
+
+func SceneMatchAll
+	xH = stzengineregexnew("\d+", 0)
+	Chk("\d+ in a1b22c333: 3 matches", stzengineregexmatchall(xH, "a1b22c333"), 3)
+	Chk("  3 captures kept", stzengineregexcapturecount(xH), 3)
+	Chk("  capture 1: 1", stzengineregexcapturetext(xH, 1), "1")
+	Chk("  capture 2: 22", stzengineregexcapturetext(xH, 2), "22")
+	Chk("  capture 3: 333, from byte 7", stzengineregexcapturestart(xH, 3), 7)
+	Chk("  has_match: 1", stzengineregexhasmatch(xH), 1)
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("x*", 0)
+	Chk("x* on abc: an empty match at each of 4 places", stzengineregexmatchall(xH, "abc"), 4)
+	Chk("x* on " + $tQ + "a" + Char(195) + Char(169) + $tQ + " (a, then e-acute in two bytes): 3 places, stepping one character", stzengineregexmatchall(xH, "a" + Char(195) + Char(169)), 3)
+	stzengineregexfree(xH)
+end
+
+# ---- scene 6: replace (8) --------------------------------------------------------------------------------------------------
+
+func SceneReplace
+	xH = stzengineregexnew("(\d+)", 0)
+	Chk("$1: a1b22 -> a<1>b<22>", stzengineregexreplace(xH, "a1b22", "<$1>"), "a<1>b<22>")
+	Chk("${1}: the same", stzengineregexreplace(xH, "a1b22", "<${1}>"), "a<1>b<22>")
+	Chk("a backslash and 1: a1b22 -> a[1]b[22]", stzengineregexreplace(xH, "a1b22", "[" + $tBs + "1]"), "a[1]b[22]")
+	Chk("$$ is one dollar: a1 -> a$", stzengineregexreplace(xH, "a1", "$$"), "a$")
+	Chk("$0 is the whole match: a1 -> a(1)", stzengineregexreplace(xH, "a1", "($0)"), "a(1)")
+	Chk("no match leaves the text: abc", stzengineregexreplace(xH, "abc", "-"), "abc")
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("x*", 0)
+	Chk("zero-length matches: x* on ab with - -> -a-b-", stzengineregexreplace(xH, "ab", "-"), "-a-b-")
+	Chk("an empty text answers empty", stzengineregexreplace(xH, "", "-"), "")
+	stzengineregexfree(xH)
+end
+
+# ---- scene 7: the four match types (12) ------------------------------------------------------------------------------------
+
+func SceneTypes
+	xH = stzengineregexnew("\d{3}", 0)
+	Chk("type 0, entire: 123 -> 1", stzengineregexmatchtyped(xH, "123", 1, 0), 1)
+	Chk("type 0, entire: 1234 -> 0", stzengineregexmatchtyped(xH, "1234", 1, 0), 0)
+	Chk("type 0, entire: 12 -> 0", stzengineregexmatchtyped(xH, "12", 1, 0), 0)
+	Chk("type 3, off: 123 -> 0", stzengineregexmatchtyped(xH, "123", 1, 3), 0)
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("\d{3}-\d{2}", 0)
+	Chk("type 1, entire or partial: 123-45 -> 1", stzengineregexmatchtyped(xH, "123-45", 1, 1), 1)
+	Chk("type 1: 123- is on its way -> 2", stzengineregexmatchtyped(xH, "123-", 1, 1), 2)
+	Chk("type 1: 12a -> 0", stzengineregexmatchtyped(xH, "12a", 1, 1), 0)
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("abc", 0)
+	Chk("type 2, first or partial: xabcx -> 1", stzengineregexmatchtyped(xH, "xabcx", 1, 2), 1)
+	Chk("type 2: xxab ends on a partial -> 2", stzengineregexmatchtyped(xH, "xxab", 1, 2), 2)
+	Chk("  the partial starts at byte 3", stzengineregexcapturestart(xH, 1), 3)
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("world", 0)
+	Chk("type 0 from position 7 of " + $tQ + "hello world" + $tQ + ": world -> 1", stzengineregexmatchtyped(xH, "hello world", 7, 0), 1)
+	Chk("a start past the end -> 0", stzengineregexmatchtyped(xH, "hello", 9, 0), 0)
+	stzengineregexfree(xH)
+end
+
+# ---- scene 8: partial_match (3) --------------------------------------------------------------------------------------------
+
+func ScenePartial
+	xH = stzengineregexnew("abc", 0)
+	Chk("abc on zab: a partial at the end -> 2", stzengineregexpartialmatch(xH, "zab", 1), 2)
+	Chk("  the partial starts at byte 2", stzengineregexcapturestart(xH, 1), 2)
+	Chk("  and ends before byte 4", stzengineregexcaptureend(xH, 1), 4)
+	stzengineregexfree(xH)
+end
+
+# ---- scene 9: escape (3) ---------------------------------------------------------------------------------------------------
+
+func SceneEscape
+	Chk("1+1=2? -> 1\+1=2\?", stzengineregexescape("1+1=2?"), "1" + $tBs + "+1=2" + $tBs + "?")
+	Chk("a slash is no metacharacter: x/y -> x/y", stzengineregexescape("x/y"), "x/y")
+	Chk("an empty text -> empty", stzengineregexescape(""), "")
+end
+
+# ---- scene 10: limits and UTF-8 (7) ----------------------------------------------------------------------------------------
+
+func SceneLimits
+	xH = stzengineregexnew("b", 0)
+	Chk("set_limits answers nothing", stzengineregexsetlimits(xH, 0, 5, 0), "")
+	Chk("a subject of 6 bytes past a limit of 5: 0", stzengineregexmatch(xH, "abcdef", 1), 0)
+	Chk("a subject of 3 bytes: 1", stzengineregexmatch(xH, "abc", 1), 1)
+	stzengineregexfree(xH)
+	tE = Char(195) + Char(169)
+	xH = stzengineregexnew(tE, 0)
+	stzengineregexmatch(xH, "caf" + tE, 1)
+	Chk("e-acute in cafe-acute starts at byte 4", stzengineregexcapturestart(xH, 1), 4)
+	Chk("  and ends before byte 6 (two bytes)", stzengineregexcaptureend(xH, 1), 6)
+	Chk("  its text is the two bytes", stzengineregexcapturetext(xH, 1), tE)
+	stzengineregexfree(xH)
+	Chk("E-acute caseless finds e-acute (UTF and UCP)", MatchOnce(Char(195) + Char(137), 1, "caf" + tE), 1)
+end
+
+# ---- scene 11: handles and the input rule (14) -----------------------------------------------------------------------------
+
+func SceneRefusals
+	ChkAnswer("a pattern that does not compile answers the null handle 0", "badpattern", "0")
+	ChkAnswer("an empty pattern answers 0, as regex.zig refuses it", "emptypattern", "0")
+	ChkAnswer("match on the null handle 0 answers 0 (stzRegex.haro calls it so)", "nullmatch", "0")
+	ChkAnswer("capture_text on the null handle 0 answers empty", "nulltext", "")
+	ChkAnswer("a second free of the same handle answers nothing", "freetwice", "")
+	ChkRefused("match on a freed regex's handle is refused", "stalematch")
+	ChkRefused("match on 12345, a number that is no handle, is refused", "nohandle")
+	ChkRefused("match(h, " + $tQ + "abc" + $tQ + ", " + $tQ + "1" + $tQ + "): a text where a position is wanted", "textstart")
+	ChkRefused("match(h, " + $tQ + "abc" + $tQ + ", NaN)", "nanstart")
+	ChkRefused("match(h, " + $tQ + "abc" + $tQ + ", -1): a negative position", "negstart")
+	ChkRefused("match(h, " + $tQ + "abc" + $tQ + ", 1.5): a fraction", "fracstart")
+	ChkRefused("match(h, " + $tQ + "abc" + $tQ + "): one argument missing", "missing")
+	ChkRefused("set_limits(h, 0, 0, 70000): a depth past 65535", "depth")
+	ChkRefused("new(" + $tQ + "a" + $tQ + ", 1.5): flags that are no whole number", "fracflags")
+end
+
+# ---- scene 12: a long capture (2) ------------------------------------------------------------------------------------------
+
+func SceneLong
+	tA = Copy("a", 5000)
+	xH = stzengineregexnew("(a+)", 0)
+	stzengineregexmatch(xH, "<" + tA + ">", 1)
+	tGot = stzengineregexcapturetext(xH, 2)
+	Chk("a capture of 5,000 bytes is answered whole: length 5000", Len(tGot), 5000)
+	Chk("  and capture_by_name of a 5,000-byte group too", LongByName(tA), 5000)
+	stzengineregexfree(xH)
+end
+
+func LongByName(tA)
+	xH = stzengineregexnew("(?<run>a+)", 0)
+	stzengineregexmatch(xH, tA, 1)
+	nLen = Len(stzengineregexcapturebyname(xH, "run"))
+	stzengineregexfree(xH)
+	return nLen
+end

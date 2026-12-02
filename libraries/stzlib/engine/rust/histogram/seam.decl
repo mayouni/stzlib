@@ -1,0 +1,11 @@
+# stz_histogram -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The order is the Reg table's of ring_bridge_histogram.zig. A histogram crosses as a handle in Haro's one table.
+#
+# name                              function                                                   answer
+stzenginehistogramcreate            histogram::create()                                        -> handle<histogram::Histogram>
+stzenginehistogramrecord            histogram::record(handle<histogram::Histogram>, finite)    -> zero
+stzenginehistogrampercentile        histogram::percentile(handle<histogram::Histogram>, finite) -> f64
+stzenginehistogramcount             histogram::count(handle<histogram::Histogram>)             -> u64
+stzenginehistogramsum               histogram::sum(handle<histogram::Histogram>)               -> f64
+stzenginehistogramreset             histogram::reset(handle<histogram::Histogram>)             -> zero
+stzenginehistogramdestroy           histogram::destroy(release<histogram::Histogram>)          -> zero

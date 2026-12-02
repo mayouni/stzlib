@@ -1,0 +1,203 @@
+numtheory guard -- library: <rust-target>/release/stz_numtheory.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_numtheory_gcd answers
+  ok   stzengine_numtheory_lcm answers
+  ok   stzengine_numtheory_is_prime answers
+  ok   stzengine_numtheory_next_prime answers
+  ok   stzengine_numtheory_prev_prime answers
+  ok   stzengine_numtheory_nth_prime answers
+  ok   stzengine_numtheory_factorize answers
+  ok   stzengine_numtheory_factor_at answers
+  ok   stzengine_numtheory_fibonacci answers
+  ok   stzengine_numtheory_is_fibonacci answers
+  ok   stzengine_numtheory_mod_pow answers
+  ok   stzengine_numtheory_mod_inv answers
+  ok   stzengine_numtheory_divisor_count answers
+  ok   stzengine_numtheory_divisor_sum answers
+  ok   stzengine_numtheory_is_perfect answers
+  ok   stzengine_numtheory_euler_totient answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. gcd and lcm --
+  ok   gcd(12, 18) = 6
+  ok   gcd(7, 13) = 1
+  ok   gcd(0, 5) = 5
+  ok   gcd(5, 0) = 5
+  ok   gcd(0, 0) = 0
+  ok   gcd(-12, 8) = 4 (absolute values)
+  ok   gcd(1071, 462) = 21
+  ok   gcd(2^40, 6^20) = 2^20
+  ok   lcm(12, 18) = 36
+  ok   lcm(7, 13) = 91
+  ok   lcm(0, 5) = 0
+  ok   lcm(-4, 6) = 12 (absolute values)
+  ok   lcm(21, 6) = 42
+  ok   lcm(12345, 67890) = 55873470
+  (scene wall time: 0 ms)
+
+-- Scene 2. primes: is_prime, next_prime, prev_prime, nth_prime --
+  ok   is_prime(0) = 0
+  ok   is_prime(1) = 0
+  ok   is_prime(2) = 1
+  ok   is_prime(3) = 1
+  ok   is_prime(4) = 0
+  ok   is_prime(17) = 1
+  ok   is_prime(15) = 0
+  ok   is_prime(97) = 1
+  ok   is_prime(25) = 0
+  ok   is_prime(49) = 0
+  ok   is_prime(999983) = 1
+  ok   is_prime(1000001) = 0 (101 * 9901)
+  ok   is_prime(1000003) = 1
+  ok   is_prime(2147483647) = 1 (2^31 - 1)
+  ok   next_prime(7) = 11
+  ok   next_prime(1) = 2
+  ok   next_prime(-5) = 2
+  ok   next_prime(2) = 3
+  ok   next_prime(3) = 5
+  ok   next_prime(13) = 17
+  ok   next_prime(1000000) = 1000003
+  ok   prev_prime(7) = 5
+  ok   prev_prime(2) = -1 (none below 2)
+  ok   prev_prime(0) = -1
+  ok   prev_prime(-5) = -1
+  ok   prev_prime(3) = 2
+  ok   prev_prime(4) = 3
+  ok   prev_prime(14) = 13
+  ok   prev_prime(1000000) = 999983
+  ok   nth_prime(0) = -1
+  ok   nth_prime(1) = 2
+  ok   nth_prime(2) = 3
+  ok   nth_prime(5) = 11
+  ok   nth_prime(10) = 29
+  ok   nth_prime(100) = 541
+  ok   nth_prime(1000) = 7919
+  (scene wall time: 0 ms)
+
+-- Scene 3. factorize and factor_at --
+  ok   factorize(60) = 4 factors
+  ok     factor_at(0) = 2
+  ok     factor_at(1) = 2
+  ok     factor_at(2) = 3
+  ok     factor_at(3) = 5
+  ok     factor_at(4) = -1 (past the end)
+  ok   factorize(600851475143) = 4 factors
+  ok     factor_at(0) = 71
+  ok     factor_at(1) = 839
+  ok     factor_at(2) = 1471
+  ok     factor_at(3) = 6857
+  ok   factorize(1024) = 10 factors
+  ok     factor_at(9) = 2
+  ok   factorize(2^40) = 40 factors
+  ok     factor_at(39) = 2
+  ok   factorize(97) = 1 factor
+  ok     factor_at(0) = 97
+  ok   factorize(1001) = 3 factors
+  ok     factor_at(0) = 7
+  ok     factor_at(1) = 11
+  ok     factor_at(2) = 13
+  ok   factorize(-60) = 4 (absolute value)
+  ok   factorize(1) = 0
+  ok   factorize(0) = 0
+  ok   factorize(2) = 1
+  ok     factor_at(0) = 2
+  (scene wall time: 0 ms)
+
+-- Scene 4. fibonacci and is_fibonacci --
+  ok   fibonacci(0) = 0
+  ok   fibonacci(1) = 1
+  ok   fibonacci(2) = 1
+  ok   fibonacci(10) = 55
+  ok   fibonacci(20) = 6765
+  ok   fibonacci(50) = 12586269025
+  ok   fibonacci(70) = 190392490709135
+  ok   fibonacci(78) = 8944394323791464
+  ok   fibonacci(-3) = 0
+  ok   is_fibonacci(0) = 1
+  ok   is_fibonacci(1) = 1
+  ok   is_fibonacci(2) = 1
+  ok   is_fibonacci(4) = 0
+  ok   is_fibonacci(55) = 1
+  ok   is_fibonacci(144) = 1
+  ok   is_fibonacci(145) = 0
+  ok   is_fibonacci(12586269025) = 1
+  ok   is_fibonacci(-8) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 5. modular arithmetic: mod_pow, mod_inv --
+  ok   mod_pow(2, 10, 1023) = 1
+  ok   mod_pow(2, 10, 1020) = 4
+  ok   mod_pow(3, 200, 1000000007) = 136318165
+  ok   mod_pow(7, 0, 13) = 1
+  ok   mod_pow(5, 3, 1) = 0
+  ok   mod_pow(123456789, 987654321, 998244353) = 730701112
+  ok   mod_pow(-3, 3, 7) = 1 (base reduced first)
+  ok   mod_pow(2, 10, 0) = -1 (no modulus)
+  ok   mod_pow(2, 10, -5) = -1
+  ok   mod_inv(3, 11) = 4
+  ok   mod_inv(17, 3120) = 2753
+  ok   mod_inv(10, 17) = 12
+  ok   mod_inv(2, 4) = -1 (not coprime)
+  ok   mod_inv(5, 0) = -1
+  ok   mod_inv(1, 1) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 6. divisors: divisor_count, divisor_sum, is_perfect, euler_totient --
+  ok   divisor_count(0) = 0
+  ok   divisor_count(1) = 1
+  ok   divisor_count(12) = 6
+  ok   divisor_count(360) = 24
+  ok   divisor_count(97) = 2
+  ok   divisor_count(1000000) = 49
+  ok   divisor_count(-12) = 6
+  ok   divisor_sum(0) = 0
+  ok   divisor_sum(1) = 1
+  ok   divisor_sum(12) = 28
+  ok   divisor_sum(28) = 56
+  ok   divisor_sum(360) = 1170
+  ok   divisor_sum(1000000) = 2480437
+  ok   is_perfect(6) = 1
+  ok   is_perfect(28) = 1
+  ok   is_perfect(496) = 1
+  ok   is_perfect(8128) = 1
+  ok   is_perfect(10) = 0
+  ok   is_perfect(12) = 0
+  ok   is_perfect(500) = 0
+  ok   is_perfect(1) = 0
+  ok   is_perfect(0) = 0
+  ok   is_perfect(-6) = 0
+  ok   euler_totient(0) = 0
+  ok   euler_totient(1) = 1
+  ok   euler_totient(7) = 6
+  ok   euler_totient(10) = 4
+  ok   euler_totient(36) = 12
+  ok   euler_totient(97) = 96
+  ok   euler_totient(1000) = 400
+  ok   euler_totient(-10) = 4 (absolute value)
+  (scene wall time: 0 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  ok   gcd(12.5, 18): a fraction is no i64 -- REFUSED stzengine_numtheory_gcd: argument 1 is 12.5, which is no whole number
+  ok   gcd(9300000000000000000.0f, 1): past the largest i64 -- REFUSED stzengine_numtheory_gcd: argument 1 is 9300000000000000000, outside the range of a 64-bit integer
+  ok   gcd(-9300000000000000000.0f, 1): below the smallest i64 -- REFUSED stzengine_numtheory_gcd: argument 1 is -9300000000000000000, outside the range of a 64-bit integer
+  ok   gcd(infinity, 1) -- REFUSED stzengine_numtheory_gcd: argument 1 is inf, outside the range of a 64-bit integer
+  ok   gcd(NaN, 1) -- REFUSED stzengine_numtheory_gcd: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   nth_prime(3000000000): past the largest i32 -- REFUSED stzengine_numtheory_nth_prime: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   fibonacci(-2147483649): below the smallest i32 -- REFUSED stzengine_numtheory_fibonacci: argument 1 is -2147483649, outside the range of a 32-bit integer
+  ok   factor_at(3000000000): past the largest i32 -- REFUSED stzengine_numtheory_factor_at: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   gcd("12", 18): a text is no number -- REFUSED stzengine_numtheory_gcd: argument 1 is a text where a number is wanted
+  ok   gcd(12): one argument missing -- REFUSED stzengine_numtheory_gcd: takes 2 arguments, and 1 was given
+  ok   gcd(12, 18, 5): one argument too many -- REFUSED stzengine_numtheory_gcd: takes 2 arguments, and 3 were given
+  ok   after a refusal the library answers the next call: gcd(12, 18) = 6
+  (scene wall time: 201 ms)
+
+-- Scene 8. an answer the type cannot hold is refused; an index outside the table answers -1 --
+  ok   fibonacci(93): the answer passes the largest i64 -- REFUSED stzengine_numtheory_fibonacci: the engine could not compute this call: attempt to add with overflow
+  ok   lcm(2^40, 2^40 + 1): the answer passes the largest i64 -- REFUSED stzengine_numtheory_lcm: the engine could not compute this call: attempt to multiply with overflow
+  ok   gcd(-2^63, 0): the answer, 2^63, passes the largest i64 -- REFUSED stzengine_numtheory_gcd: the engine could not compute this call: attempt to negate with overflow
+  ok   factor_at(-1) = -1: an index before the table, as one past its end
+  (scene wall time: 66 ms)
+
+numtheory guard: 172 passed, 0 failed, 0 not run, of 172 assertions
+ALL GREEN: 172 of 172

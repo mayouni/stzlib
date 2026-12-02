@@ -1,0 +1,704 @@
+# portmap.haro -- the port map of Softanza's engine: one row for each domain entry of build.zig
+#
+# WHAT IT READS, and nothing else: the engine's Zig sources and build.zig as one commit holds them (unpatched, from
+# `git archive`), and the repository's history at that commit through git. It writes one Markdown file.
+#
+#   STZ_REPO   the stzlib repository (git runs there; read only)
+#   STZ_REF    the commit the map is read at
+#   STZ_SRC    a folder holding libraries/stzlib/engine/{build.zig,src/} as STZ_REF has them:
+#                git -C <repo> archive <ref> libraries/stzlib/engine/src libraries/stzlib/engine/build.zig | tar -x -C <folder>
+#   STZ_OUT    the Markdown file to write; empty, the totals alone are printed
+#   STZ_MODE   "map" (the default) or "count" (the name counts alone, for the reconciliation at an older ref)
+#   STZ_NAMES_OUT  optional: a file to receive one "<domain><TAB><name>" line per registered name (names_truth.haro reads it)
+#
+#   haro portmap.haro
+#
+# DEFINITIONS, each one an instrument that can be argued with:
+#   domain          one `.{ .name = "st?_x", .entry = "src/..." }` row of core_domains or base_domains, plus the wasm slice
+#   closure         the .zig files reached from the entry by `@import("<path>.zig")`, followed transitively
+#   production      a file's lines before its first `test "` line or `// .. Tests` banner (the POC's tools/lines.py rule)
+#   own lines       production lines of the closure's files that no other domain reaches; shared files are counted once
+#                   in the engine total and in every domain row that reaches them
+#   registered name a `.name = "<n>"` or `.name = @constCast("<n>")` on a line that also holds `.func` (a Reg table row),
+#                   in a file of the closure -- checked against the names the DLLs register when loaded (names_truth.haro)
+#   vendored C      the needs_* flags of the row, mapped to the folders of engine/vendor they compile in
+#   host guard      a file under base/test or engine/test (.ring or .haro) that calls a registered name of the domain
+#                   directly; the count is of names so reached
+#   calling folder  the base/<plane>/ or core/<part>/ folder (tests excluded) whose files call the domain's names the most;
+#                   "none found" means no library file outside the tests calls one; "called only by engine/<f>.haro" names
+#                   the engine's own file that wraps them
+#   owning desk     the desk protocol/SCOPES.md names for the calling folder, or the desk named for it in $mDeskOf below
+#   weekly churn    lines added and deleted, by git log --numstat, in the closure's files in the 7 days before STZ_REF
+
+load "doors.haro"
+
+$tRepo = SysGet("STZ_REPO")
+$tRef = SysGet("STZ_REF")
+$tSrc = SysGet("STZ_SRC")
+$tOut = SysGet("STZ_OUT")
+$tMode = SysGet("STZ_MODE")
+if $tMode = ""
+	$tMode = "map"
+end
+if $tRepo = "" or $tRef = "" or $tSrc = ""
+	? "portmap: STZ_REPO, STZ_REF and STZ_SRC are all needed (see the head of this file); nothing was read"
+	Shutdown(2)
+end
+$tEng = $tSrc + "/libraries/stzlib/engine"
+$tQ = Char(34)
+$tNL = Char(10)
+# git, run as declared commands in the repository (Haro refuses a command line built as text, D92); every one reads only
+$sDoors = doors.Judge("DEFINE ROOT repo AS (AT " + $tQ + $tRepo + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "the stzlib repository, read by git" + $tQ +
+	" DEFINE COMMAND gitls AS (RUNS " + $tQ + "git" + $tQ + ", TAKES [word, option, option, word, text], IN repo, QUIET yes) RATIONALE " + $tQ + "every engine source file at the ref" + $tQ +
+	" DEFINE COMMAND gitgrep AS (RUNS " + $tQ + "git" + $tQ + ", TAKES [word, option, option, option, option, text, word, text, text], IN repo, QUIET yes) RATIONALE " + $tQ + "the engine names library code calls" + $tQ +
+	" DEFINE COMMAND gitone AS (RUNS " + $tQ + "git" + $tQ + ", TAKES [word, option, option, option, word], IN repo, QUIET yes) RATIONALE " + $tQ + "the commit time of the ref" + $tQ +
+	" DEFINE COMMAND gitlog AS (RUNS " + $tQ + "git" + $tQ + ", TAKES [word, option, option, option, option, word, text, text], IN repo, QUIET yes) RATIONALE " + $tQ + "the engine sources' history" + $tQ)
+
+# ---- the files, held once: parallel vectors indexed through $mIndex ---------------------------------------------------
+$mIndex = [:]
+$vPath = []
+$vRaw = []
+$vProd = []
+$vImports = []
+$vNames = []
+$vReach = []
+$nRegLines = 0
+
+# the desk for each calling folder: protocol/SCOPES.md where it names one (marked S), the plane's desk otherwise (marked P)
+$mDeskOf = [
+	"base/gui": "stzlib-gui (S)",
+	"base/graphics": "stzlib-graphics (S)",
+	"base/graph": "stzlib-graphics (S)",
+	"base/number": "stzlib-math (S)",
+	"base/natural": "stzlib-general (S)",
+	"base/regex": "stzlib-general (S)",
+	"base/doc": "stzlib-docs (S)",
+	"base/list": "stzlib-general (S)",
+	"base/meta": "stzlib-general (S)",
+	"base/string": "stzlib-general (S)",
+	"base/stats": "stzlib-general (S)",
+	"base/sound": "stzlib-sound (S)",
+	"base/education": "stzlib-education (S)",
+	"base/testoor": "stzlib-testoor (S)",
+	"base/payments": "stzlib-payments (S)",
+	"base/security": "stzlib-security (S)",
+	"base/governance": "stzlib-intelligence (S)",
+	"base/gpu": "stzlib-gpu (P)",
+	"base/neural": "stzlib-intelligence (P)",
+	"base/image": "stzlib-intelligence (P)",
+	"base/ocr": "stzlib-intelligence (P)",
+	"base/faculty": "stzlib-intelligence (P)",
+	"base/agentic": "stzlib-intelligence (P)",
+	"base/voice": "stzlib-sound (P)",
+	"base/render": "stzlib-render (P)",
+	"base/html": "stzlib-render (P)",
+	"base/binary": "stzlib-binary (P)",
+	"base/atelier": "stzlib-atelier (P)",
+	"base/math": "stzlib-math (P)",
+	"base/logic": "stzlib-math (P)",
+	"core/common": "stzlib-general (P)",
+	"core/string": "stzlib-general (P)"
+]
+
+func Strip(tLine)
+	tL = tLine
+	nN = Len(tL)
+	if nN > 0
+		if tL[nN] = Char(13)
+			tL = Left(tL, nN - 1)
+		end
+	end
+	return tL
+end
+
+func DirOf(tRel)
+	nCut = 0
+	for i = 1 to Len(tRel)
+		if tRel[i] = "/"
+			nCut = i
+		end
+	end
+	if nCut = 0
+		return ""
+	end
+	return Left(tRel, nCut - 1)
+end
+
+# a/b/../c.zig -> a/c.zig ; ./x.zig -> x.zig
+func Normal(tPath)
+	vParts = []
+	tCur = ""
+	tAll = tPath + "/"
+	for i = 1 to Len(tAll)
+		if tAll[i] = "/"
+			if tCur = ".."
+				if Len(vParts) > 0
+					Del(vParts, Len(vParts))
+				end
+			elseif tCur != "." and tCur != ""
+				vParts + tCur
+			end
+			tCur = ""
+		else
+			tCur += tAll[i]
+		end
+	end
+	tR = ""
+	for i = 1 to Len(vParts)
+		if i > 1
+			tR += "/"
+		end
+		tR += vParts[i]
+	end
+	return tR
+end
+
+# the text between the first quote at or after nFrom and the next quote
+func Quoted(tLine, nFrom)
+	tRest = SubStr(tLine, nFrom)
+	nA = SubStr(tRest, $tQ)
+	if nA = 0
+		return ""
+	end
+	tAfter = SubStr(tRest, nA + 1)
+	nB = SubStr(tAfter, $tQ)
+	if nB = 0
+		return ""
+	end
+	return Left(tAfter, nB - 1)
+end
+
+# a registered name: the literal after `.name = `, joined across `++` as Zig joins them at compile time
+# ("stzengine" ++ "sparsefree" in ring_bridge_matrix.zig, "stzenginebigintis" ++ "negative" in ring_bridge_number.zig)
+func NameAt(tLine, nFrom)
+	tRest = SubStr(tLine, nFrom)
+	nA = SubStr(tRest, $tQ)
+	if nA = 0
+		return ""
+	end
+	tName = ""
+	tWork = SubStr(tRest, nA)
+	while Left(tWork, 1) = $tQ
+		tAfter = SubStr(tWork, 2)
+		nB = SubStr(tAfter, $tQ)
+		if nB = 0
+			return tName
+		end
+		tName += Left(tAfter, nB - 1)
+		tWork = Trim(SubStr(tAfter, nB + 1))
+		if Left(tWork, 2) = "++"
+			tWork = Trim(SubStr(tWork, 3))
+		else
+			tWork = ""
+		end
+	end
+	return tName
+end
+
+func IsTestsMark(tLine)
+	if Left(tLine, 6) = "test " + $tQ
+		return true
+	end
+	if Left(tLine, 3) = "// " and Len(tLine) >= 10
+		if SubStr(tLine, 6, 5) = "Tests"
+			return true
+		end
+	end
+	return false
+end
+
+# read one file once; answers its index
+func FileAt(tRel)
+	nAt = $mIndex[tRel] else 0
+	if nAt > 0
+		return nAt
+	end
+	tPath = $tEng + "/" + tRel
+	tBody = ""
+	if FExists(tPath)
+		tBody = Read(tPath)
+	end
+	vL = Str2List(tBody)
+	nRaw = Len(vL)
+	nProd = nRaw
+	bCut = false
+	vImp = []
+	vNm = []
+	tDir = DirOf(tRel)
+	for i = 1 to Len(vL)
+		tLine = Strip(vL[i])
+		if not bCut
+			if IsTestsMark(tLine)
+				nProd = i - 1
+				bCut = true
+			end
+		end
+		tWork = tLine
+		nI = SubStr(tWork, "@import(" + $tQ)
+		while nI > 0
+			tTarget = Quoted(tWork, nI)
+			if Right(tTarget, 4) = ".zig"
+				if tDir = ""
+					vImp + Normal(tTarget)
+				else
+					vImp + Normal(tDir + "/" + tTarget)
+				end
+			end
+			tWork = SubStr(tWork, nI + 9)
+			nI = SubStr(tWork, "@import(" + $tQ)
+		end
+		nN = SubStr(tLine, ".name = ")
+		if nN > 0
+			if SubStr(tLine, ".func") > 0
+				tName = NameAt(tLine, nN)
+				if tName != ""
+					vNm + tName
+					$nRegLines = $nRegLines + 1
+				end
+			end
+		end
+	end
+	$vPath + tRel
+	$vRaw + nRaw
+	$vProd + nProd
+	$vImports + vImp
+	$vNames + vNm
+	$vReach + []
+	nNew = Len($vPath)
+	$mIndex[tRel] = nNew
+	return nNew
+end
+
+# the closure of an entry, as a vector of file indexes
+func Closure(tEntry)
+	mSeen = [:]
+	vOut = []
+	vStack = [tEntry]
+	while Len(vStack) > 0
+		tRel = vStack[Len(vStack)]
+		Del(vStack, Len(vStack))
+		bSeen = mSeen[tRel] else false
+		if bSeen
+			loop
+		end
+		mSeen[tRel] = true
+		if not FExists($tEng + "/" + tRel)
+			loop
+		end
+		nAt = FileAt(tRel)
+		vOut + nAt
+		vImp = $vImports[nAt]
+		for j = 1 to Len(vImp)
+			vStack + vImp[j]
+		end
+	end
+	return vOut
+end
+
+# ---- the domains of build.zig --------------------------------------------------------------------------------------------
+$vDom = []
+$vEntry = []
+$vFlags = []
+vBuild = Str2List(Read($tEng + "/build.zig"))
+for i = 1 to Len(vBuild)
+	tLine = Strip(vBuild[i])
+	tT = Trim(tLine)
+	if Left(tT, 11) = ".{ .name = " and SubStr(tT, ".entry = ") > 0
+		tName = Quoted(tT, 1)
+		if Left(tName, 4) = "stz_" or Left(tName, 4) = "stk_"
+			$vDom + tName
+			$vEntry + Quoted(tT, SubStr(tT, ".entry = "))
+			vF = []
+			tWork = tT
+			nF = SubStr(tWork, ".needs_")
+			while nF > 0
+				tAfter = SubStr(tWork, nF + 7)
+				nEq = SubStr(tAfter, " = true")
+				nComma = SubStr(tAfter, ",")
+				nEnd = SubStr(tAfter, " }")
+				if nEq > 0 and (nComma = 0 or nEq < nComma) and (nEnd = 0 or nEq < nEnd)
+					tFlag = Left(tAfter, nEq - 1)
+					if tFlag != "ring"
+						vF + tFlag
+					end
+				end
+				tWork = tAfter
+				nF = SubStr(tWork, ".needs_")
+			end
+			$vFlags + vF
+		end
+	end
+end
+# the 97th entry: the wasm slice, built by `zig build wasm`, which registers no name with a host
+nW = 0
+for i = 1 to Len(vBuild)
+	if SubStr(vBuild[i], "src/stz_wasm_entry.zig") > 0
+		nW = i
+	end
+end
+if nW > 0
+	$vDom + "stz_wasm (slice)"
+	$vEntry + "src/stz_wasm_entry.zig"
+	$vFlags + []
+end
+
+$vClosure = []
+for i = 1 to Len($vDom)
+	vC = Closure($vEntry[i])
+	$vClosure + vC
+	for j = 1 to Len(vC)
+		$vReach[vC[j]] + i
+	end
+end
+
+# every .zig file at the ref, for the files no domain reaches
+tLs = $sDoors.Invocation("gitls", ["ls-tree", "-r", "--name-only", $tRef, "libraries/stzlib/engine/src"]).Run().tOutput
+vLs = Str2List(tLs)
+nAllZig = 0
+for i = 1 to Len(vLs)
+	tL = Strip(vLs[i])
+	if Right(tL, 4) = ".zig"
+		tRel = SubStr(tL, Len("libraries/stzlib/engine/") + 1)
+		nAt = FileAt(tRel)
+		nAllZig = nAllZig + 1
+	end
+end
+
+# ---- the names ---------------------------------------------------------------------------------------------------------
+$vDomNames = []
+mAllNames = [:]
+mNameDom = [:]
+nSumPerDll = 0
+nRowsPerDll = 0
+nSurvey = 0
+for i = 1 to Len($vDom)
+	mMine = [:]
+	vMine = []
+	vC = $vClosure[i]
+	for j = 1 to Len(vC)
+		vNm = $vNames[vC[j]]
+		nRowsPerDll = nRowsPerDll + Len(vNm)
+		for k = 1 to Len(vNm)
+			tKey = Lower(vNm[k])
+			bHad = mMine[tKey] else false
+			if not bHad
+				mMine[tKey] = true
+				vMine + tKey
+				mAllNames[tKey] = true
+				vDs = mNameDom[tKey] else []
+				vDs + i
+				mNameDom[tKey] = vDs
+			end
+		end
+	end
+	$vDomNames + vMine
+	nSumPerDll = nSumPerDll + Len(vMine)
+end
+nAllRegDistinct = 0
+mEvery = [:]
+for i = 1 to Len($vNames)
+	vNm = $vNames[i]
+	for k = 1 to Len(vNm)
+		tKey = Lower(vNm[k])
+		bHad = mEvery[tKey] else false
+		if not bHad
+			mEvery[tKey] = true
+			nAllRegDistinct = nAllRegDistinct + 1
+		end
+	end
+end
+# the POC survey's rule (substrate-poc tools/survey.py): stz_ domains only; distinct stzengine* names in the entry and the
+# ring_bridge_* files of the closure; summed over domains
+for i = 1 to Len($vDom)
+	if Left($vDom[i], 4) = "stz_" and SubStr($vDom[i], "(slice)") = 0
+		mS = [:]
+		nS = 0
+		vC = $vClosure[i]
+		for j = 1 to Len(vC)
+			tP = $vPath[vC[j]]
+			tBase = SubStr(tP, Len(DirOf(tP)) + 1)
+			if Left(tBase, 1) = "/"
+				tBase = SubStr(tBase, 2)
+			end
+			if Left(tBase, 12) = "ring_bridge_" or tP = $vEntry[i]
+				vNm = $vNames[vC[j]]
+				for k = 1 to Len(vNm)
+					if Left(vNm[k], 9) = "stzengine"
+						bHad = mS[vNm[k]] else false
+						if not bHad
+							mS[vNm[k]] = true
+							nS = nS + 1
+						end
+					end
+				end
+			end
+		end
+		nSurvey = nSurvey + nS
+	end
+end
+nDistinct = Len(Keys(mAllNames))
+
+? "portmap at " + $tRef + ": " + String(Len($vDom)) + " domain entries, " + String(nAllZig) + " .zig files"
+? "names: Reg-table rows " + String($nRegLines) + "; distinct in all files " + String(nAllRegDistinct) + "; distinct reached by a domain " + String(nDistinct) + "; summed per DLL " + String(nSumPerDll) + " (Reg rows summed per DLL " + String(nRowsPerDll) + "); POC survey rule " + String(nSurvey)
+FFlush(stdout)
+tNamesOut = SysGet("STZ_NAMES_OUT")
+if tNamesOut != ""
+	tN = ""
+	for i = 1 to Len($vDom)
+		vMine = $vDomNames[i]
+		for j = 1 to Len(vMine)
+			tN += $vDom[i] + Char(9) + vMine[j] + $tNL
+		end
+	end
+	Write(tNamesOut, tN)
+end
+if $tMode = "count"
+	Shutdown(0)
+end
+
+# ---- lines, own and shared -----------------------------------------------------------------------------------------------
+nProdAll = 0
+nProdReached = 0
+nRawAll = 0
+for i = 1 to Len($vPath)
+	if Right($vPath[i], 4) = ".zig"
+		nRawAll = nRawAll + $vRaw[i]
+		nProdAll = nProdAll + $vProd[i]
+		if Len($vReach[i]) > 0
+			nProdReached = nProdReached + $vProd[i]
+		end
+	end
+end
+
+# ---- calls from the library: guards and the calling folder ---------------------------------------------------------------
+tGrep = $sDoors.Invocation("gitgrep", ["grep", "-o", "-i", "-I", "-E", "st[zk]engine[a-z0-9_]*|stz_meta_[a-z0-9_]*", $tRef, "libraries/stzlib/*.ring", "libraries/stzlib/*.haro"]).Run().tOutput
+vG = Str2List(tGrep)
+$vTestNames = []
+$vTestFiles = []
+$vLibCalls = []
+for i = 1 to Len($vDom)
+	$vTestNames + [:]
+	$vTestFiles + [:]
+	$vLibCalls + [:]
+end
+for i = 1 to Len(vG)
+	tL = Strip(vG[i])
+	# <ref>:<path>:<token>
+	tRest = SubStr(tL, Len($tRef) + 2)
+	nC = 0
+	for j = Len(tRest) to 1 step -1
+		if tRest[j] = ":"
+			nC = j
+			exit
+		end
+	end
+	if nC = 0
+		loop
+	end
+	tFile = Left(tRest, nC - 1)
+	tTok = Lower(SubStr(tRest, nC + 1))
+	vDs = mNameDom[tTok] else []
+	if Len(vDs) = 0
+		loop
+	end
+	tRel = SubStr(tFile, Len("libraries/stzlib/") + 1)
+	bTest = Left(tRel, 10) = "base/test/" or Left(tRel, 12) = "engine/test/"
+	for j = 1 to Len(vDs)
+		nD = vDs[j]
+		if bTest
+			$vTestNames[nD][tTok] = true
+			$vTestFiles[nD][tFile] = true
+		elseif Left(tRel, 5) = "base/" or Left(tRel, 5) = "core/"
+			tPlane = Left(tRel, 5 + SubStr(SubStr(tRel, 6), "/") - 1)
+			nHad = 0
+			if HasKey($vLibCalls[nD], tPlane)
+				nHad = $vLibCalls[nD][tPlane]
+			end
+			$vLibCalls[nD][tPlane] = nHad + 1
+		elseif Left(tRel, 7) = "engine/" and SubStr(SubStr(tRel, 8), "/") = 0
+			# a wrapper the engine's own .haro file defines; ranked below any library folder
+			tPlane = tRel
+			nHad = 0
+			if HasKey($vLibCalls[nD], tPlane)
+				nHad = $vLibCalls[nD][tPlane]
+			end
+			$vLibCalls[nD][tPlane] = nHad + 1
+		end
+	end
+end
+
+# ---- weekly churn --------------------------------------------------------------------------------------------------------
+# the ref's commit time, and every commit's, read as unix seconds from the CommitDate line of --pretty=fuller
+func CommitTimes(tText)
+	vL = Str2List(tText)
+	vT = []
+	for i = 1 to Len(vL)
+		tL = Strip(vL[i])
+		if Left(tL, 11) = "CommitDate:"
+			vT + Number(Trim(SubStr(tL, 12)))
+		end
+	end
+	return vT
+end
+vWhen = CommitTimes($sDoors.Invocation("gitone", ["log", "-1", "--date=unix", "--pretty=fuller", $tRef]).Run().tOutput)
+nWhen = vWhen[1]
+nSince = nWhen - 604800
+tLog = $sDoors.Invocation("gitlog", ["log", "--numstat", "--date=unix", "--pretty=fuller", "--max-count=3000", $tRef, "libraries/stzlib/engine/src", "libraries/stzlib/engine/build.zig"]).Run().tOutput
+vLog = Str2List(tLog)
+mAdd = [:]
+mDel = [:]
+nWeekAdd = 0
+nWeekDel = 0
+nWeekCommits = 0
+bIn = false
+for i = 1 to Len(vLog)
+	tL = Strip(vLog[i])
+	if Left(tL, 7) = "commit "
+		bIn = false
+		loop
+	end
+	if Left(tL, 11) = "CommitDate:"
+		nC = Number(Trim(SubStr(tL, 12)))
+		bIn = nC > nSince and nC <= nWhen
+		if bIn
+			nWeekCommits = nWeekCommits + 1
+		end
+		loop
+	end
+	if not bIn or tL = "" or Left(tL, 1) = " "
+		loop
+	end
+	nT1 = SubStr(tL, Char(9))
+	if nT1 = 0
+		loop
+	end
+	tA = Left(tL, nT1 - 1)
+	tR2 = SubStr(tL, nT1 + 1)
+	nT2 = SubStr(tR2, Char(9))
+	tD = Left(tR2, nT2 - 1)
+	tP = SubStr(tR2, nT2 + 1)
+	if tA = "-" or Right(tP, 4) != ".zig"
+		loop
+	end
+	tRel = SubStr(tP, Len("libraries/stzlib/engine/") + 1)
+	nA0 = mAdd[tRel] else 0
+	nD0 = mDel[tRel] else 0
+	mAdd[tRel] = nA0 + Number(tA)
+	mDel[tRel] = nD0 + Number(tD)
+	nWeekAdd = nWeekAdd + Number(tA)
+	nWeekDel = nWeekDel + Number(tD)
+end
+
+# ---- the table -----------------------------------------------------------------------------------------------------------
+func CTrees(vF)
+	mTree = [
+		"utf8proc": "utf8proc", "pcre2": "pcre2", "snowball": "snowball", "sqlite": "sqlite", "libuv": "libuv",
+		"libcurl": "curl, nghttp2", "ggml": "ggml", "mbedtls": "mbedtls", "treesitter": "tree-sitter",
+		"wgpu": "wgpu (loaded at run time)", "zlib": "zlib", "stb": "stb", "webp": "libwebp", "quirc": "quirc",
+		"kissat": "kissat", "clingo": "clingo", "highs": "highs", "z3": "z3", "textshape": "harfbuzz, sheenbidi",
+		"glfw": "glfw", "miniaudio_dec": "miniaudio", "miniaudio_dev": "miniaudio", "speech": "(OS: SAPI)",
+		"rmlui": "rmlui", "accesskit": "accesskit (loaded at run time)", "boundary": "(OS: userenv, advapi32)"
+	]
+	tR = ""
+	for i = 1 to Len(vF)
+		tOne = mTree[vF[i]] else vF[i]
+		if SubStr(tR, tOne) = 0
+			if tR != ""
+				tR += ", "
+			end
+			tR += tOne
+		end
+	end
+	if tR = ""
+		tR = "-"
+	end
+	return tR
+end
+vRows = []
+nOwnSum = 0
+for i = 1 to Len($vDom)
+	vC = $vClosure[i]
+	nProd = 0
+	nOwn = 0
+	nAdd = 0
+	nDel = 0
+	for j = 1 to Len(vC)
+		nAt = vC[j]
+		nProd = nProd + $vProd[nAt]
+		if Len($vReach[nAt]) = 1
+			nOwn = nOwn + $vProd[nAt]
+		end
+		tP = $vPath[nAt]
+		nA1 = mAdd[tP] else 0
+		nD1 = mDel[tP] else 0
+		nAdd = nAdd + nA1
+		nDel = nDel + nD1
+	end
+	nOwnSum = nOwnSum + nOwn
+	nNames = Len($vDomNames[i])
+	nTN = Len(Keys($vTestNames[i]))
+	nTF = Len(Keys($vTestFiles[i]))
+	tGuard = "none"
+	if nTN > 0
+		tGuard = "yes: " + String(nTN) + " of " + String(nNames) + " names, " + String(nTF) + " files"
+	end
+	if nNames = 0
+		tGuard = "(no names)"
+	end
+	tTop = ""
+	nTop = 0
+	tWrap = ""
+	for vP in $vLibCalls[i]
+		if Left(vP[1], 7) = "engine/"
+			tWrap = vP[1]
+		elseif vP[2] > nTop
+			nTop = vP[2]
+			tTop = vP[1]
+		end
+	end
+	tOwner = "none found"
+	if tTop != ""
+		tOwner = ($mDeskOf[tTop] else "no desk named") + " -- " + tTop + "/"
+	elseif tWrap != ""
+		tOwner = "none found -- called only by " + tWrap
+	end
+	vRows + [$vDom[i], String(Len(vC)), String(nProd), String(nOwn), String(nNames), CTrees($vFlags[i]), tGuard, tOwner, "+" + String(nAdd) + " -" + String(nDel)]
+end
+
+nNoGuard = 0
+nGuardNames = 0
+for i = 1 to Len($vDom)
+	if Len($vDomNames[i]) > 0 and Len(Keys($vTestNames[i])) = 0
+		nNoGuard = nNoGuard + 1
+	end
+	nGuardNames = nGuardNames + Len(Keys($vTestNames[i]))
+end
+
+tMd = "| domain | files | production lines (closure) | own lines | registered names | vendored C or C++ | host guard (names a test calls directly) | owning desk -- calling folder | Zig churn, 7 days |" + $tNL
+tMd += "|---|---:|---:|---:|---:|---|---|---|---:|" + $tNL
+for i = 1 to Len(vRows)
+	vR = vRows[i]
+	tMd += "| " + vR[1] + " | " + vR[2] + " | " + vR[3] + " | " + vR[4] + " | " + vR[5] + " | " + vR[6] + " | " + vR[7] + " | " + vR[8] + " | " + vR[9] + " |" + $tNL
+end
+tSum = "domains " + String(Len($vDom)) + "; .zig files " + String(nAllZig) + "; raw lines " + String(nRawAll) + "; production lines " + String(nProdAll) + ", of which reached by a domain " + String(nProdReached) + "; own lines summed " + String(nOwnSum) + $tNL
+tSum += "names: Reg-table rows " + String($nRegLines) + "; distinct in all files " + String(nAllRegDistinct) + "; distinct reached by a domain " + String(nDistinct) + "; summed per DLL " + String(nSumPerDll) + " (Reg rows summed per DLL " + String(nRowsPerDll) + "); POC survey rule " + String(nSurvey) + $tNL
+tSum += "guards: domains with names and no test calling one " + String(nNoGuard) + "; names a test calls directly " + String(nGuardNames) + $tNL
+tSum += "week before " + $tRef + ": " + String(nWeekCommits) + " commits to engine sources, .zig +" + String(nWeekAdd) + " -" + String(nWeekDel) + $tNL
+? tSum
+# the table goes between two markers of STZ_OUT, so the prose around it stays the desk's own; a file without them is
+# written whole
+tBlock = "<!-- portmap:begin -- generated by engine/rust/tools/portmap.haro at " + $tRef + "; edit the tool, not these lines -->" + $tNL + $tNL + "```" + $tNL + tSum + "```" + $tNL + $tNL + tMd + $tNL + "<!-- portmap:end -->"
+if $tOut != ""
+	tOld = ""
+	if FExists($tOut)
+		tOld = Read($tOut)
+	end
+	nB = SubStr(tOld, "<!-- portmap:begin")
+	nE = SubStr(tOld, "<!-- portmap:end -->")
+	if nB > 0 and nE > nB
+		Write($tOut, Left(tOld, nB - 1) + tBlock + SubStr(tOld, nE + Len("<!-- portmap:end -->")))
+	else
+		Write($tOut, tBlock + $tNL)
+	end
+	? "written: " + $tOut
+end

@@ -1,0 +1,62 @@
+# seam_gate.haro -- the seam gate: a Rust library registers exactly the names its Zig twin registers, in the same order
+#
+# Both libraries load into this one haro.exe; the names each registers are the tail of RingVMCFunctionsList() after
+# its LoadLib (see names_truth.haro). A name one registers and the other does not fails the gate, and so does the
+# same names in another order (a Reg table is read in order; a later duplicate would shadow differently).
+#
+#   STZ_ZIG_DLL=<path> STZ_RUST_DLL=<path> haro seam_gate.haro
+#
+# Exit code 0 when the two lists are identical; 1 otherwise; 2 when a library is missing.
+
+tZig = SysGet("STZ_ZIG_DLL")
+tRust = SysGet("STZ_RUST_DLL")
+if not FExists(tZig) or not FExists(tRust)
+	? "seam gate: STZ_ZIG_DLL and STZ_RUST_DLL must name two libraries that exist"
+	Shutdown(2)
+end
+
+func NamesOf(tDll)
+	nBefore = Len(RingVMCFunctionsList())
+	LoadLib(tDll)
+	vAll = RingVMCFunctionsList()
+	vMine = []
+	for i = nBefore + 1 to Len(vAll)
+		vMine + vAll[i]
+	end
+	return vMine
+end
+
+vZ = NamesOf(tZig)
+vR = NamesOf(tRust)
+nBad = 0
+mR = [:]
+for i = 1 to Len(vR)
+	mR[Lower(vR[i])] = i
+end
+for i = 1 to Len(vZ)
+	nAt = mR[Lower(vZ[i])] else 0
+	if nAt = 0
+		? "  only in Zig:  " + vZ[i]
+		nBad = nBad + 1
+	elseif nAt != i
+		? "  out of order: " + vZ[i] + " is " + String(i) + " in Zig, " + String(nAt) + " in Rust"
+		nBad = nBad + 1
+	end
+end
+mZ = [:]
+for i = 1 to Len(vZ)
+	mZ[Lower(vZ[i])] = true
+end
+for i = 1 to Len(vR)
+	bIn = mZ[Lower(vR[i])] else false
+	if not bIn
+		? "  only in Rust: " + vR[i]
+		nBad = nBad + 1
+	end
+end
+if nBad = 0
+	? "seam gate: PASS -- " + String(Len(vZ)) + " names, identical and in the same order"
+	Shutdown(0)
+end
+? "seam gate: FAIL -- " + String(nBad) + " differences (Zig " + String(Len(vZ)) + " names, Rust " + String(Len(vR)) + ")"
+Shutdown(1)

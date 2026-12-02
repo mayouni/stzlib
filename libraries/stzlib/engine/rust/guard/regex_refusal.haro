@@ -1,0 +1,65 @@
+# regex_refusal.haro -- one case of scene 11 of regex_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust U3, 2026-12-03). It loads the library STZ_REGEX_DLL names, runs the one case its
+# argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+#   haro regex_refusal.haro <case>
+
+LoadLib(SysGet("STZ_REGEX_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	if tCase = "badpattern"
+		xA = stzengineregexnew("(", 0)
+	elseif tCase = "emptypattern"
+		xA = stzengineregexnew("", 0)
+	elseif tCase = "nullmatch"
+		xA = stzengineregexmatch(0, "abc", 1)
+	elseif tCase = "nulltext"
+		xA = stzengineregexcapturetext(0, 1)
+	elseif tCase = "freetwice"
+		xH = stzengineregexnew("a", 0)
+		xA = stzengineregexfree(xH)
+		xA = stzengineregexfree(xH)
+	elseif tCase = "stalematch"
+		xH = stzengineregexnew("a", 0)
+		stzengineregexfree(xH)
+		xA = stzengineregexmatch(xH, "abc", 1)
+	elseif tCase = "nohandle"
+		xA = stzengineregexmatch(12345, "abc", 1)
+	elseif tCase = "textstart"
+		xH = stzengineregexnew("a", 0)
+		xA = stzengineregexmatch(xH, "abc", "1")
+	elseif tCase = "nanstart"
+		xH = stzengineregexnew("a", 0)
+		xI = Pow(10, 400)
+		xA = stzengineregexmatch(xH, "abc", xI - xI)
+	elseif tCase = "negstart"
+		xH = stzengineregexnew("a", 0)
+		xA = stzengineregexmatch(xH, "abc", -1)
+	elseif tCase = "fracstart"
+		xH = stzengineregexnew("a", 0)
+		xA = stzengineregexmatch(xH, "abc", 1.5)
+	elseif tCase = "missing"
+		xH = stzengineregexnew("a", 0)
+		xA = stzengineregexmatch(xH, "abc")
+	elseif tCase = "depth"
+		xH = stzengineregexnew("a", 0)
+		xA = stzengineregexsetlimits(xH, 0, 0, 70000)
+	elseif tCase = "fracflags"
+		xA = stzengineregexnew("a", 1.5)
+	else
+		Raise("regex_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

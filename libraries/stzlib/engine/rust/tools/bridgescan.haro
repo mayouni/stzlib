@@ -1,0 +1,363 @@
+# bridgescan.haro -- what each registered name's Zig bridge does at the seam, so the bridge generator's reach is counted
+#
+# For every Reg-table row of the engine (the 3,300 registered names PORT-MAP.md counts), it finds the Zig function the
+# row names, reads which host functions that function calls -- through the file's own short names for them
+# (`const gn = R.ring_vm_api_getnumber;`) and through one level of the file's own helpers -- and sorts the name into
+# one kind:
+#
+#   scalar       numbers and texts in, at fixed places 1..n; one number or one text out, or nothing
+#   scalar-raise the same, and the bridge can refuse the call (ring_vm_error)
+#   handle       an engine object passed by handle, in or out; no list
+#   list         a list in or out (read item by item, or built item by item)
+#   variadic     the bridge itself counts its arguments or tests their kinds (paracount, isnumber, isstring, islist),
+#                or reads an argument at a place that is not a constant; a helper's own tests do not count
+#   unread       the row names no function this tool could read
+#
+#   STZ_SRC=<folder holding libraries/stzlib/engine/src as one commit has it> STZ_OUT=<file.tsv> haro bridgescan.haro
+#
+# It prints the count of each kind and writes one line per name: name, file, kind, arguments, answer.
+
+$tSrc = SysGet("STZ_SRC") + "/libraries/stzlib/engine/src"
+$tOut = SysGet("STZ_OUT")
+$tQ = Char(34)
+$tNL = Char(10)
+$tTab = Char(9)
+
+func Strip(tLine)
+	tL = tLine
+	nN = Len(tL)
+	if nN > 0
+		if tL[nN] = Char(13)
+			tL = Left(tL, nN - 1)
+		end
+	end
+	return tL
+end
+
+func IsIdent(tC)
+	return IsAlnum(tC) or tC = "_"
+end
+
+# the registered name of a Reg row, joined across `++`
+func NameAt(tLine, nFrom)
+	tRest = SubStr(tLine, nFrom)
+	nA = SubStr(tRest, $tQ)
+	if nA = 0
+		return ""
+	end
+	tName = ""
+	tWork = SubStr(tRest, nA)
+	while Left(tWork, 1) = $tQ
+		tAfter = SubStr(tWork, 2)
+		nB = SubStr(tAfter, $tQ)
+		if nB = 0
+			return tName
+		end
+		tName += Left(tAfter, nB - 1)
+		tWork = Trim(SubStr(tAfter, nB + 1))
+		if Left(tWork, 2) = "++"
+			tWork = Trim(SubStr(tWork, 3))
+		else
+			tWork = ""
+		end
+	end
+	return tName
+end
+
+# the identifier after `.func = ` (with or without &)
+func FuncAt(tLine)
+	nF = SubStr(tLine, ".func = ")
+	if nF = 0
+		return ""
+	end
+	tRest = Trim(SubStr(tLine, nF + 8))
+	if Left(tRest, 1) = "&"
+		tRest = SubStr(tRest, 2)
+	end
+	tId = ""
+	for i = 1 to Len(tRest)
+		if IsIdent(tRest[i]) or tRest[i] = "."
+			tId += tRest[i]
+		else
+			exit
+		end
+	end
+	return tId
+end
+
+# every call in a body: [identifier, the text between its parentheses up to the first `)`]
+func CallsIn(tBody)
+	vOut = []
+	nN = Len(tBody)
+	tId = ""
+	for i = 1 to nN
+		tC = tBody[i]
+		if IsIdent(tC)
+			tId += tC
+		elseif tC = "("
+			if tId != ""
+				tArgs = ""
+				for j = i + 1 to nN
+					if tBody[j] = ")" or j - i > 60
+						exit
+					end
+					tArgs += tBody[j]
+				end
+				vOut + [tId, tArgs]
+			end
+			tId = ""
+		elseif tC = "."
+			tId = ""
+		else
+			tId = ""
+		end
+	end
+	return vOut
+end
+
+# the canonical host function a called name stands for, or "" when it is none
+func Canon(tId, mAlias)
+	tC = mAlias[tId] else tId
+	return tC
+end
+
+# the place a reader asks for: the second argument when it is a literal number, else 0
+func PlaceOf(tArgs)
+	nC = SubStr(tArgs, ",")
+	if nC = 0
+		return 0
+	end
+	tK = Trim(SubStr(tArgs, nC + 1))
+	nC2 = SubStr(tK, ",")
+	if nC2 > 0
+		tK = Trim(Left(tK, nC2 - 1))
+	end
+	if tK = ""
+		return 0
+	end
+	for i = 1 to Len(tK)
+		if not IsDigit(tK[i])
+			return 0
+		end
+	end
+	return Number(tK)
+end
+
+# a handle read at a constant place fills that place; a handle written is the answer
+func MarkHandle(tId, tArgs)
+	tL = Lower(tId)
+	if Left(tL, 3) = "ret" or SubStr(tL, "retcpointer") > 0 or Left(tL, 5) = "store"
+		$tAnsH = "handle"
+		return
+	end
+	nK = PlaceOf(tArgs)
+	if nK > 0
+		$mPlace[String(nK)] = "handle"
+		if nK > $nMax
+			$nMax = nK
+		end
+	end
+end
+
+vKinds = ["scalar", "scalar-raise", "handle", "list", "variadic", "unread"]
+mCount = [:]
+for i = 1 to Len(vKinds)
+	mCount[vKinds[i]] = 0
+end
+tTsv = ""
+mSeenName = [:]
+
+vFiles = Dir($tSrc)
+for f = 1 to Len(vFiles)
+	tFile = vFiles[f][1]
+	if Right(tFile, 4) != ".zig"
+		loop
+	end
+	tBody = Read($tSrc + "/" + tFile)
+	if SubStr(tBody, ".func") = 0
+		loop
+	end
+	vL = Str2List(tBody)
+	# aliases, functions, Reg rows
+	mAlias = [:]
+	mFn = [:]
+	vRows = []
+	tCur = ""
+	tAcc = ""
+	for i = 1 to Len(vL)
+		tLine = Strip(vL[i])
+		tT = Trim(tLine)
+		if Left(tT, 6) = "const " and SubStr(tT, " = R.") > 0 and Right(tT, 1) = ";"
+			tA = Trim(SubStr(Left(tT, SubStr(tT, " = R.") - 1), 7))
+			tB = SubStr(tT, SubStr(tT, " = R.") + 5)
+			mAlias[tA] = Left(tB, Len(tB) - 1)
+		end
+		if tCur = ""
+			nFn = 0
+			if Left(tLine, 3) = "fn "
+				nFn = 4
+			elseif Left(tLine, 7) = "pub fn "
+				nFn = 8
+			elseif Left(tLine, 10) = "inline fn "
+				nFn = 11
+			end
+			if nFn > 0
+				tRest = SubStr(tLine, nFn)
+				tName = Left(tRest, SubStr(tRest, "(") - 1)
+				if Right(tT, 1) = "}"
+					mFn[tName] = tLine
+				else
+					tCur = tName
+					tAcc = tLine + $tNL
+				end
+			end
+		else
+			tAcc += tLine + $tNL
+			if tLine = "}"
+				mFn[tCur] = tAcc
+				tCur = ""
+				tAcc = ""
+			end
+		end
+		nN = SubStr(tLine, ".name = ")
+		if nN > 0 and SubStr(tLine, ".func") > 0
+			tReg = NameAt(tLine, nN)
+			if tReg != ""
+				vRows + [tReg, FuncAt(tLine)]
+			end
+		end
+	end
+	for r = 1 to Len(vRows)
+		tReg = vRows[r][1]
+		tKey = Lower(tReg)
+		bDone = mSeenName[tKey] else false
+		if bDone
+			loop
+		end
+		mSeenName[tKey] = true
+		tFn = vRows[r][2]
+		tKind = "unread"
+		tArgs = ""
+		tAns = "nothing"
+		if HasKey(mFn, tFn)
+			tB = mFn[tFn] else ""
+			# one level of the file's own helpers that take the call's state
+			vC0 = CallsIn(tB)
+			vHelperPlaces = []
+			for c = 1 to Len(vC0)
+				tH = vC0[c][1]
+				if tH != tFn and HasKey(mFn, tH) and Left(Trim(vC0[c][2]), 1) = "p" and SubStr(Lower(tH), "handle") = 0
+					tHelper = mFn[tH] else ""
+					tB += tHelper
+					vHelperPlaces + [tH, PlaceOf(vC0[c][2])]
+				end
+			end
+			# the native's own calls: only these can make it variadic (a helper's own type tests are its business)
+			mOwn = [:]
+			for c = 1 to Len(vC0)
+				mOwn[String(c)] = Canon(vC0[c][1], mAlias)
+			end
+			vC = CallsIn(tB)
+			nOwn = Len(vC0)
+			bList = false
+			bHandle = false
+			bVar = false
+			bRaise = false
+			$mPlace = [:]
+			$nMax = 0
+			$tAnsH = ""
+			for c = 1 to Len(vC)
+				tId = Canon(vC[c][1], mAlias)
+				tA = vC[c][2]
+				if tId = "ring_vm_api_getnumber" or tId = "ring_vm_api_getstring" or tId = "ring_vm_api_getstringsize"
+					nK = PlaceOf(tA)
+					if nK = 0
+						if c <= nOwn
+							bVar = true
+						end
+					else
+						tKindK = "num"
+						if tId != "ring_vm_api_getnumber"
+							tKindK = "text"
+						end
+						$mPlace[String(nK)] = tKindK
+						if nK > $nMax
+							$nMax = nK
+						end
+					end
+				elseif tId = "ring_vm_api_paracount" or tId = "ring_vm_api_isnumber" or tId = "ring_vm_api_isstring" or tId = "ring_vm_api_islist" or tId = "il" or tId = "ring_vm_api_ispointer"
+					if c <= nOwn
+						bVar = true
+					end
+				elseif SubStr(Lower(tId), "handle") > 0
+					# the file's own handle reader or writer (getHandle, retHandle, ...), or the backend's
+					bHandle = true
+					MarkHandle(tId, tA)
+				elseif tId = "ring_vm_api_getlist" or tId = "gl" or tId = "ring_vm_api_retlist" or tId = "ring_vm_api_newlist" or Left(tId, 10) = "ring_list_" or tId = "ringListSize" or Left(tId, 8) = "ringItem" or Left(tId, 10) = "ring_item_"
+					bList = true
+				elseif tId = "getHandle" or tId = "getHandleOrRaise" or tId = "releaseHandle" or tId = "releaseParam" or tId = "resolveHandle" or tId = "retHandle" or tId = "retHandleOnce" or tId = "storeHandle" or tId = "ring_vm_api_retcpointer" or tId = "ring_vm_api_getcpointer"
+					bHandle = true
+					MarkHandle(tId, tA)
+				elseif tId = "ring_vm_error"
+					bRaise = true
+				elseif tId = "ring_vm_api_retnumber"
+					tAns = "num"
+				elseif tId = "ring_vm_api_retstring" or tId = "ring_vm_api_retstring2"
+					tAns = "text"
+				end
+			end
+			for c = 1 to Len(vHelperPlaces)
+				nK = vHelperPlaces[c][2]
+				if nK > 0
+					bHad = HasKey($mPlace, String(nK))
+					if not bHad
+						$mPlace[String(nK)] = "via " + vHelperPlaces[c][1]
+					end
+					if nK > $nMax
+						$nMax = nK
+					end
+				end
+			end
+			if $tAnsH != "" and tAns = "nothing"
+				tAns = $tAnsH
+			end
+			for k = 1 to $nMax
+				# a place nothing reads is an argument the bridge ignores, not a variable count
+				tAk = $mPlace[String(k)] else "unused"
+				if k > 1
+					tArgs += ","
+				end
+				tArgs += tAk
+			end
+			if bVar
+				tKind = "variadic"
+			elseif bList
+				tKind = "list"
+			elseif bHandle
+				tKind = "handle"
+			elseif bRaise
+				tKind = "scalar-raise"
+			else
+				tKind = "scalar"
+			end
+		end
+		nHad = mCount[tKind] else 0
+		mCount[tKind] = nHad + 1
+		tTsv += tReg + $tTab + tFile + $tTab + tKind + $tTab + tArgs + $tTab + tAns + $tNL
+	end
+end
+
+nAll = 0
+for i = 1 to Len(vKinds)
+	nK = mCount[vKinds[i]] else 0
+	nAll = nAll + nK
+end
+? "registered names read: " + String(nAll)
+for i = 1 to Len(vKinds)
+	nK = mCount[vKinds[i]] else 0
+	? "  " + vKinds[i] + ": " + String(nK)
+end
+if $tOut != ""
+	Write($tOut, tTsv)
+	? "written: " + $tOut
+end

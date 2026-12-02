@@ -1,0 +1,77 @@
+histogram guard -- library: <zig-engine>/zig-out/bin/stz_histogram.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginehistogramcreate answers a handle above 0
+  ok   stzenginehistogramrecord answers 0
+  ok   stzenginehistogrampercentile answers 1 after one sample of 1
+  ok   stzenginehistogramcount answers 1
+  ok   stzenginehistogramsum answers 1
+  ok   stzenginehistogramreset answers 0
+  ok   stzenginehistogramdestroy answers 0
+  (scene wall time: 0 ms)
+
+-- Scene 1. an empty histogram --
+  ok   count of an empty histogram = 0
+  ok   sum of an empty histogram = 0
+  ok   percentile 50 of an empty histogram = 0
+  ok   percentile 99 of an empty histogram = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. six samples, one in the overflow bucket, read back --
+  ok   each of the six records answers 0
+  ok   count = 6
+  ok   sum = 15013.5
+  ok   percentile 50: rank 3 -> 2
+  ok   percentile 0: rank 1 -> 0.5
+  ok   percentile 16: rank 1 -> 0.5
+  ok   percentile 17: rank 2 -> 1
+  ok   percentile 33.4: rank 3 -> 2
+  ok   percentile 80: rank 5 -> 10
+  ok   percentile 90: rank 6, the overflow -> 100000
+  ok   percentile 100: the overflow -> 100000
+  ok   percentile -5 is read as 0 -> 0.5
+  ok   percentile 150 is read as 100 -> 100000
+  (scene wall time: 1 ms)
+
+-- Scene 3. reset --
+  ok   reset answers 0
+  ok   count after reset = 0
+  ok   sum after reset = 0
+  ok   percentile 50 after reset = 0
+  ok   a sample after reset counts: count = 1
+  ok   20 lands on the bound 20: percentile 50 = 20
+  (scene wall time: 0 ms)
+
+-- Scene 4. two histograms are two --
+  ok   the first counts its own sample: 1
+  ok   the second counts its own two: 2
+  ok   the first's percentile 50 = 1
+  ok   the second's percentile 50 = 5000
+  (scene wall time: 0 ms)
+
+-- Scene 5. destroy, and a destroyed histogram's handle --
+  ok   destroy answers 0
+  ok   a second destroy of the same handle releases nothing and answers 0
+  FAIL count on a destroyed histogram's handle is refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL record on a destroyed histogram's handle is refused -- got ANSWER 0, wanted a refusal naming the function
+  (scene wall time: 75 ms)
+
+-- Scene 6. the input rule --
+  FAIL count(12345): a number that is no handle -- got ANSWER 0, wanted a refusal naming the function
+  FAIL count("h"): a text where a handle is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL record(h, NaN) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL record(h, infinity) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL record(h, "3"): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL percentile(h, NaN) -- got ANSWER 100000, wanted a refusal naming the function
+  FAIL percentile(h, infinity) -- got ANSWER 1, wanted a refusal naming the function
+  FAIL record(h): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL record(h, 1, 2): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  FAIL a refused record records nothing: count = 0 -- got ANSWER 1, wanted ANSWER 0
+  (scene wall time: 179 ms)
+
+-- Scene 7. a histogram stz_perf made, read by this library --
+  ok   record on a timer family's child histogram answers 0
+  ok   count on it then = 1
+  (scene wall time: 45 ms)
+
+histogram guard: 38 passed, 12 failed, 0 not run, of 50 assertions

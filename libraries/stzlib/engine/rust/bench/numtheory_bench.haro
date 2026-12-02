@@ -1,0 +1,84 @@
+# numtheory_bench.haro -- the numtheory group's bench, one library per process
+#
+# The sections of the October proof of concept's bench (substrate-poc bench/numtheory_bench.ring), with the same
+# inputs and the same repetitions. S0 calls no library: it is the control, and it must not move between libraries.
+# Each section prints its wall time and a check value; the check must be the same for both libraries.
+#
+#   STZ_NUMTHEORY_DLL=<path> haro numtheory_bench.haro
+# run_bench.haro runs it for two libraries, alternating, and reports the medians.
+
+LoadLib(SysGet("STZ_NUMTHEORY_DLL"))
+
+func Ms(nT0)
+	return Floor((Clock() - nT0) * 1000 / ClocksPerSecond())
+end
+
+func Line(tName, nN, nT0, nCheck)
+	? tName + " n=" + String(nN) + " ms=" + String(Ms(nT0)) + " check=" + String(nCheck)
+	FFlush(stdout)
+end
+
+nT = Clock()
+nN = 15000000
+nAcc = 0
+for i = 1 to nN
+	nAcc = nAcc + (i * 7) % 13
+end
+Line("S0 control-loop", nN, nT, nAcc)
+
+nT = Clock()
+nN = 7500000
+nAcc = 0
+for i = 1 to nN
+	nAcc = nAcc + stzengine_numtheory_gcd(1071 + i, 462)
+end
+Line("S1 gcd-small-operands", nN, nT, nAcc)
+
+nT = Clock()
+nN = 3000000
+nAcc = 0
+for i = 1 to nN
+	nAcc = nAcc + stzengine_numtheory_is_prime(i)
+end
+Line("S2 is_prime-range", nN, nT, nAcc)
+
+nT = Clock()
+nN = 2000
+nAcc = 0
+for i = 1 to nN
+	nAcc = nAcc + stzengine_numtheory_nth_prime(3000)
+end
+Line("S3 nth_prime-3000", nN, nT, nAcc)
+
+nT = Clock()
+nN = 300000
+nAcc = 0
+for i = 1 to nN
+	nK = stzengine_numtheory_factorize(600851475143)
+	nAcc = nAcc + nK + stzengine_numtheory_factor_at(0) + stzengine_numtheory_factor_at(1) + stzengine_numtheory_factor_at(2) + stzengine_numtheory_factor_at(3)
+end
+Line("S4 factorize-600851475143", nN, nT, nAcc)
+
+nT = Clock()
+nN = 2000000
+nAcc = 0
+for i = 1 to nN
+	nAcc = (nAcc + stzengine_numtheory_mod_pow(123456789 + i, 987654321, 998244353)) % 1000000007
+end
+Line("S5 mod_pow-30bit", nN, nT, nAcc)
+
+nT = Clock()
+nN = 1000000
+nAcc = 0
+for i = 1 to nN
+	nAcc = nAcc + stzengine_numtheory_euler_totient(i)
+end
+Line("S6 euler_totient-range", nN, nT, nAcc)
+
+nT = Clock()
+nN = 6000000
+nAcc = 0
+for i = 1 to nN
+	nAcc = (nAcc + stzengine_numtheory_fibonacci(78)) % 1000000007
+end
+Line("S7 fibonacci-78", nN, nT, nAcc)

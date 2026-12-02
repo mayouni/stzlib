@@ -1,0 +1,18 @@
+round 1 done
+round 2 done
+round 3 done
+round 4 done
+round 5 done
+
+A = <rust-target>/compare/regex-zig-v2-releasesafe.dll
+B = <rust-target>/compare/regex-rust-zigcc.dll
+rounds 5, alternated; times in ms: median (min-max)
+S0 control-loop   A 112 (106-123)   B 113 (108-123)   B/A 1.009   checks agree
+S1 compile-and-free   A 187 (177-206)   B 204 (192-234)   B/A 1.091   checks agree
+S2 literal-in-11kb   A 117 (114-132)   B 121 (111-131)   B/A 1.034   checks agree
+S3 match-all-5000-numbers   A 218 (205-221)   B 218 (202-227)   B/A 1.000   checks agree
+S4 replace-5000-numbers   A 254 (246-273)   B 240 (227-277)   B/A 0.945   checks agree
+S5 match-and-two-captures   A 259 (251-267)   B 286 (249-294)   B/A 1.104   checks agree
+S6 match-typed-partial   A 170 (158-174)   B 205 (183-213)   B/A 1.206   checks agree
+S7 escape-10kb   A 216 (206-220)   B 139 (136-146)   B/A 0.644   checks agree
+sections S1 to S7, medians summed: A 1421 ms, B 1413 ms, B/A 0.994

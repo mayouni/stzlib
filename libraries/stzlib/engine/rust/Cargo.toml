@@ -1,0 +1,28 @@
+# The Rust half of Softanza's engine, during the move from Zig (COMPASS-RUSTMOVE-01 (b), desk stzlib-rust).
+#
+# One crate per engine group, behind the same seam Haro loads the Zig libraries through, plus stz_seam, which every
+# group shares. Standard library only: a crate from outside earns its place, is vendored, and is recorded.
+
+[workspace]
+resolver = "2"
+members = ["seam", "bridgegen", "cbuild", "numtheory", "histogram", "regex"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+publish = false
+rust-version = "1.99.1"
+
+# The shipped build, the counterpart of Zig's ReleaseSafe, which the engine ships in:
+#   overflow-checks  an integer overflow is caught, as ReleaseSafe catches it -- and becomes a refusal Haro can read
+#                    (stz_seam), where ReleaseSafe stops the host process
+#   panic = unwind   so stz_seam can catch a panic at the seam; abort would stop the host as Zig does
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "fat"
+panic = "unwind"
+overflow-checks = true
+debug-assertions = false
+debug = false
+strip = true

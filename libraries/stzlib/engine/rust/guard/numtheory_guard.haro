@@ -1,0 +1,439 @@
+# numtheory_guard.haro -- the frozen host guard of the numtheory group, on haro.exe
+#
+# WHAT THIS IS. The sixteen names a stz_numtheory library registers with Haro, called as a Haro program calls them,
+# and compared with values fixed BEFORE either library ran. Scenes 0 to 6 are the 156 assertions of the October 2026
+# proof of concept (substrate-poc c8623e8, guard/numtheory_guard.ring, frozen 2026-10-29), carried to .haro unchanged
+# in what they ask: the twelve test blocks of numtheory.zig and arithmetic facts computed apart from either library.
+# Every expected value there is an integer below 2^53.
+#
+# Scenes 7 and 8 are new, and they are the reason this guard is written again for haro.exe rather than only carried:
+#   7  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a fraction, a number past the
+#      type's range, infinity, NaN, a text, a missing or an extra argument -- is refused with an error Haro can catch,
+#      never converted. 11 cases, and 1 check that the library still answers after a refusal.
+#   8  INPUTS THE TYPE HOLDS WHOSE ANSWER IT DOES NOT. fibonacci(93), the lcm of two numbers whose product passes 2^63,
+#      the gcd of -2^63 and 0: refused, since the answer cannot be returned. factor_at(-1): -1, as for any index outside
+#      the table. 4 cases.
+#   Each case of scenes 7 and 8 runs in a child process (numtheory_refusal.haro, on the same haro), so a library that
+#   STOPS the host on such a value is seen as an exit code, and the guard goes on.
+#
+# THE LAW. This file and numtheory_refusal.haro are FROZEN at their first commit (stzlib-rust U1, 2026-12-02), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_NUMTHEORY_DLL=<absolute path of the library> haro numtheory_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 172 -- 156 carried (scenes 0 to 6), 12 in scene 7, 4 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 172
+$tDll = SysGet("STZ_NUMTHEORY_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_NUMTHEORY_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "numtheory guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 and 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. gcd and lcm", 1)
+Scene("2. primes: is_prime, next_prime, prev_prime, nth_prime", 2)
+Scene("3. factorize and factor_at", 3)
+Scene("4. fibonacci and is_fibonacci", 4)
+Scene("5. modular arithmetic: mod_pow, mod_inv", 5)
+Scene("6. divisors: divisor_count, divisor_sum, is_perfect, euler_totient", 6)
+Scene("7. the input rule: a value the type cannot hold is refused, never converted", 7)
+Scene("8. an answer the type cannot hold is refused; an index outside the table answers -1", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "numtheory guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneGcdLcm()
+		elseif nWhich = 2
+			ScenePrimes()
+		elseif nWhich = 3
+			SceneFactorize()
+		elseif nWhich = 4
+			SceneFibonacci()
+		elseif nWhich = 5
+			SceneModular()
+		elseif nWhich = 6
+			SceneDivisors()
+		elseif nWhich = 7
+			SceneInputRule()
+		else
+			SceneAnswerRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "numtheory_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "numtheory") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (16) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzengine_numtheory_gcd answers", stzengine_numtheory_gcd(12, 18), 6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_gcd raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_lcm answers", stzengine_numtheory_lcm(4, 6), 12)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_lcm raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_is_prime answers", stzengine_numtheory_is_prime(7), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_is_prime raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_next_prime answers", stzengine_numtheory_next_prime(7), 11)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_next_prime raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_prev_prime answers", stzengine_numtheory_prev_prime(7), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_prev_prime raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_nth_prime answers", stzengine_numtheory_nth_prime(10), 29)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_nth_prime raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_factorize answers", stzengine_numtheory_factorize(60), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_factorize raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_factor_at answers", stzengine_numtheory_factor_at(0), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_factor_at raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_fibonacci answers", stzengine_numtheory_fibonacci(10), 55)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_fibonacci raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_is_fibonacci answers", stzengine_numtheory_is_fibonacci(55), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_is_fibonacci raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_mod_pow answers", stzengine_numtheory_mod_pow(2, 10, 1023), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_mod_pow raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_mod_inv answers", stzengine_numtheory_mod_inv(3, 11), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_mod_inv raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_divisor_count answers", stzengine_numtheory_divisor_count(12), 6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_divisor_count raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_divisor_sum answers", stzengine_numtheory_divisor_sum(12), 28)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_divisor_sum raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_is_perfect answers", stzengine_numtheory_is_perfect(28), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_is_perfect raised: " + e
+	end
+	try
+		Chk("stzengine_numtheory_euler_totient answers", stzengine_numtheory_euler_totient(10), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_numtheory_euler_totient raised: " + e
+	end
+end
+
+func SceneGcdLcm
+	Chk("gcd(12, 18) = 6",                       stzengine_numtheory_gcd(12, 18), 6)
+	Chk("gcd(7, 13) = 1",                        stzengine_numtheory_gcd(7, 13), 1)
+	Chk("gcd(0, 5) = 5",                         stzengine_numtheory_gcd(0, 5), 5)
+	Chk("gcd(5, 0) = 5",                         stzengine_numtheory_gcd(5, 0), 5)
+	Chk("gcd(0, 0) = 0",                         stzengine_numtheory_gcd(0, 0), 0)
+	Chk("gcd(-12, 8) = 4 (absolute values)",     stzengine_numtheory_gcd(-12, 8), 4)
+	Chk("gcd(1071, 462) = 21",                   stzengine_numtheory_gcd(1071, 462), 21)
+	Chk("gcd(2^40, 6^20) = 2^20",                stzengine_numtheory_gcd(1099511627776, 3656158440062976), 1048576)
+	Chk("lcm(12, 18) = 36",                      stzengine_numtheory_lcm(12, 18), 36)
+	Chk("lcm(7, 13) = 91",                       stzengine_numtheory_lcm(7, 13), 91)
+	Chk("lcm(0, 5) = 0",                         stzengine_numtheory_lcm(0, 5), 0)
+	Chk("lcm(-4, 6) = 12 (absolute values)",     stzengine_numtheory_lcm(-4, 6), 12)
+	Chk("lcm(21, 6) = 42",                       stzengine_numtheory_lcm(21, 6), 42)
+	Chk("lcm(12345, 67890) = 55873470",          stzengine_numtheory_lcm(12345, 67890), 55873470)
+end
+
+func ScenePrimes
+	Chk("is_prime(0) = 0",                       stzengine_numtheory_is_prime(0), 0)
+	Chk("is_prime(1) = 0",                       stzengine_numtheory_is_prime(1), 0)
+	Chk("is_prime(2) = 1",                       stzengine_numtheory_is_prime(2), 1)
+	Chk("is_prime(3) = 1",                       stzengine_numtheory_is_prime(3), 1)
+	Chk("is_prime(4) = 0",                       stzengine_numtheory_is_prime(4), 0)
+	Chk("is_prime(17) = 1",                      stzengine_numtheory_is_prime(17), 1)
+	Chk("is_prime(15) = 0",                      stzengine_numtheory_is_prime(15), 0)
+	Chk("is_prime(97) = 1",                      stzengine_numtheory_is_prime(97), 1)
+	Chk("is_prime(25) = 0",                      stzengine_numtheory_is_prime(25), 0)
+	Chk("is_prime(49) = 0",                      stzengine_numtheory_is_prime(49), 0)
+	Chk("is_prime(999983) = 1",                  stzengine_numtheory_is_prime(999983), 1)
+	Chk("is_prime(1000001) = 0 (101 * 9901)",    stzengine_numtheory_is_prime(1000001), 0)
+	Chk("is_prime(1000003) = 1",                 stzengine_numtheory_is_prime(1000003), 1)
+	Chk("is_prime(2147483647) = 1 (2^31 - 1)",   stzengine_numtheory_is_prime(2147483647), 1)
+	Chk("next_prime(7) = 11",                    stzengine_numtheory_next_prime(7), 11)
+	Chk("next_prime(1) = 2",                     stzengine_numtheory_next_prime(1), 2)
+	Chk("next_prime(-5) = 2",                    stzengine_numtheory_next_prime(-5), 2)
+	Chk("next_prime(2) = 3",                     stzengine_numtheory_next_prime(2), 3)
+	Chk("next_prime(3) = 5",                     stzengine_numtheory_next_prime(3), 5)
+	Chk("next_prime(13) = 17",                   stzengine_numtheory_next_prime(13), 17)
+	Chk("next_prime(1000000) = 1000003",         stzengine_numtheory_next_prime(1000000), 1000003)
+	Chk("prev_prime(7) = 5",                     stzengine_numtheory_prev_prime(7), 5)
+	Chk("prev_prime(2) = -1 (none below 2)",     stzengine_numtheory_prev_prime(2), -1)
+	Chk("prev_prime(0) = -1",                    stzengine_numtheory_prev_prime(0), -1)
+	Chk("prev_prime(-5) = -1",                   stzengine_numtheory_prev_prime(-5), -1)
+	Chk("prev_prime(3) = 2",                     stzengine_numtheory_prev_prime(3), 2)
+	Chk("prev_prime(4) = 3",                     stzengine_numtheory_prev_prime(4), 3)
+	Chk("prev_prime(14) = 13",                   stzengine_numtheory_prev_prime(14), 13)
+	Chk("prev_prime(1000000) = 999983",          stzengine_numtheory_prev_prime(1000000), 999983)
+	Chk("nth_prime(0) = -1",                     stzengine_numtheory_nth_prime(0), -1)
+	Chk("nth_prime(1) = 2",                      stzengine_numtheory_nth_prime(1), 2)
+	Chk("nth_prime(2) = 3",                      stzengine_numtheory_nth_prime(2), 3)
+	Chk("nth_prime(5) = 11",                     stzengine_numtheory_nth_prime(5), 11)
+	Chk("nth_prime(10) = 29",                    stzengine_numtheory_nth_prime(10), 29)
+	Chk("nth_prime(100) = 541",                  stzengine_numtheory_nth_prime(100), 541)
+	Chk("nth_prime(1000) = 7919",                stzengine_numtheory_nth_prime(1000), 7919)
+end
+
+func SceneFactorize
+	Chk("factorize(60) = 4 factors",             stzengine_numtheory_factorize(60), 4)
+	Chk("  factor_at(0) = 2",                    stzengine_numtheory_factor_at(0), 2)
+	Chk("  factor_at(1) = 2",                    stzengine_numtheory_factor_at(1), 2)
+	Chk("  factor_at(2) = 3",                    stzengine_numtheory_factor_at(2), 3)
+	Chk("  factor_at(3) = 5",                    stzengine_numtheory_factor_at(3), 5)
+	Chk("  factor_at(4) = -1 (past the end)",    stzengine_numtheory_factor_at(4), -1)
+	Chk("factorize(600851475143) = 4 factors",   stzengine_numtheory_factorize(600851475143), 4)
+	Chk("  factor_at(0) = 71",                   stzengine_numtheory_factor_at(0), 71)
+	Chk("  factor_at(1) = 839",                  stzengine_numtheory_factor_at(1), 839)
+	Chk("  factor_at(2) = 1471",                 stzengine_numtheory_factor_at(2), 1471)
+	Chk("  factor_at(3) = 6857",                 stzengine_numtheory_factor_at(3), 6857)
+	Chk("factorize(1024) = 10 factors",          stzengine_numtheory_factorize(1024), 10)
+	Chk("  factor_at(9) = 2",                    stzengine_numtheory_factor_at(9), 2)
+	Chk("factorize(2^40) = 40 factors",          stzengine_numtheory_factorize(1099511627776), 40)
+	Chk("  factor_at(39) = 2",                   stzengine_numtheory_factor_at(39), 2)
+	Chk("factorize(97) = 1 factor",              stzengine_numtheory_factorize(97), 1)
+	Chk("  factor_at(0) = 97",                   stzengine_numtheory_factor_at(0), 97)
+	Chk("factorize(1001) = 3 factors",           stzengine_numtheory_factorize(1001), 3)
+	Chk("  factor_at(0) = 7",                    stzengine_numtheory_factor_at(0), 7)
+	Chk("  factor_at(1) = 11",                   stzengine_numtheory_factor_at(1), 11)
+	Chk("  factor_at(2) = 13",                   stzengine_numtheory_factor_at(2), 13)
+	Chk("factorize(-60) = 4 (absolute value)",   stzengine_numtheory_factorize(-60), 4)
+	Chk("factorize(1) = 0",                      stzengine_numtheory_factorize(1), 0)
+	Chk("factorize(0) = 0",                      stzengine_numtheory_factorize(0), 0)
+	Chk("factorize(2) = 1",                      stzengine_numtheory_factorize(2), 1)
+	Chk("  factor_at(0) = 2",                    stzengine_numtheory_factor_at(0), 2)
+end
+
+func SceneFibonacci
+	Chk("fibonacci(0) = 0",                      stzengine_numtheory_fibonacci(0), 0)
+	Chk("fibonacci(1) = 1",                      stzengine_numtheory_fibonacci(1), 1)
+	Chk("fibonacci(2) = 1",                      stzengine_numtheory_fibonacci(2), 1)
+	Chk("fibonacci(10) = 55",                    stzengine_numtheory_fibonacci(10), 55)
+	Chk("fibonacci(20) = 6765",                  stzengine_numtheory_fibonacci(20), 6765)
+	Chk("fibonacci(50) = 12586269025",           stzengine_numtheory_fibonacci(50), 12586269025)
+	Chk("fibonacci(70) = 190392490709135",       stzengine_numtheory_fibonacci(70), 190392490709135)
+	Chk("fibonacci(78) = 8944394323791464",      stzengine_numtheory_fibonacci(78), 8944394323791464)
+	Chk("fibonacci(-3) = 0",                     stzengine_numtheory_fibonacci(-3), 0)
+	Chk("is_fibonacci(0) = 1",                   stzengine_numtheory_is_fibonacci(0), 1)
+	Chk("is_fibonacci(1) = 1",                   stzengine_numtheory_is_fibonacci(1), 1)
+	Chk("is_fibonacci(2) = 1",                   stzengine_numtheory_is_fibonacci(2), 1)
+	Chk("is_fibonacci(4) = 0",                   stzengine_numtheory_is_fibonacci(4), 0)
+	Chk("is_fibonacci(55) = 1",                  stzengine_numtheory_is_fibonacci(55), 1)
+	Chk("is_fibonacci(144) = 1",                 stzengine_numtheory_is_fibonacci(144), 1)
+	Chk("is_fibonacci(145) = 0",                 stzengine_numtheory_is_fibonacci(145), 0)
+	Chk("is_fibonacci(12586269025) = 1",         stzengine_numtheory_is_fibonacci(12586269025), 1)
+	Chk("is_fibonacci(-8) = 0",                  stzengine_numtheory_is_fibonacci(-8), 0)
+end
+
+func SceneModular
+	Chk("mod_pow(2, 10, 1023) = 1",              stzengine_numtheory_mod_pow(2, 10, 1023), 1)
+	Chk("mod_pow(2, 10, 1020) = 4",              stzengine_numtheory_mod_pow(2, 10, 1020), 4)
+	Chk("mod_pow(3, 200, 1000000007) = 136318165", stzengine_numtheory_mod_pow(3, 200, 1000000007), 136318165)
+	Chk("mod_pow(7, 0, 13) = 1",                 stzengine_numtheory_mod_pow(7, 0, 13), 1)
+	Chk("mod_pow(5, 3, 1) = 0",                  stzengine_numtheory_mod_pow(5, 3, 1), 0)
+	Chk("mod_pow(123456789, 987654321, 998244353) = 730701112", stzengine_numtheory_mod_pow(123456789, 987654321, 998244353), 730701112)
+	Chk("mod_pow(-3, 3, 7) = 1 (base reduced first)", stzengine_numtheory_mod_pow(-3, 3, 7), 1)
+	Chk("mod_pow(2, 10, 0) = -1 (no modulus)",   stzengine_numtheory_mod_pow(2, 10, 0), -1)
+	Chk("mod_pow(2, 10, -5) = -1",               stzengine_numtheory_mod_pow(2, 10, -5), -1)
+	Chk("mod_inv(3, 11) = 4",                    stzengine_numtheory_mod_inv(3, 11), 4)
+	Chk("mod_inv(17, 3120) = 2753",              stzengine_numtheory_mod_inv(17, 3120), 2753)
+	Chk("mod_inv(10, 17) = 12",                  stzengine_numtheory_mod_inv(10, 17), 12)
+	Chk("mod_inv(2, 4) = -1 (not coprime)",      stzengine_numtheory_mod_inv(2, 4), -1)
+	Chk("mod_inv(5, 0) = -1",                    stzengine_numtheory_mod_inv(5, 0), -1)
+	Chk("mod_inv(1, 1) = 0",                     stzengine_numtheory_mod_inv(1, 1), 0)
+end
+
+func SceneDivisors
+	Chk("divisor_count(0) = 0",                  stzengine_numtheory_divisor_count(0), 0)
+	Chk("divisor_count(1) = 1",                  stzengine_numtheory_divisor_count(1), 1)
+	Chk("divisor_count(12) = 6",                 stzengine_numtheory_divisor_count(12), 6)
+	Chk("divisor_count(360) = 24",               stzengine_numtheory_divisor_count(360), 24)
+	Chk("divisor_count(97) = 2",                 stzengine_numtheory_divisor_count(97), 2)
+	Chk("divisor_count(1000000) = 49",           stzengine_numtheory_divisor_count(1000000), 49)
+	Chk("divisor_count(-12) = 6",                stzengine_numtheory_divisor_count(-12), 6)
+	Chk("divisor_sum(0) = 0",                    stzengine_numtheory_divisor_sum(0), 0)
+	Chk("divisor_sum(1) = 1",                    stzengine_numtheory_divisor_sum(1), 1)
+	Chk("divisor_sum(12) = 28",                  stzengine_numtheory_divisor_sum(12), 28)
+	Chk("divisor_sum(28) = 56",                  stzengine_numtheory_divisor_sum(28), 56)
+	Chk("divisor_sum(360) = 1170",               stzengine_numtheory_divisor_sum(360), 1170)
+	Chk("divisor_sum(1000000) = 2480437",        stzengine_numtheory_divisor_sum(1000000), 2480437)
+	Chk("is_perfect(6) = 1",                     stzengine_numtheory_is_perfect(6), 1)
+	Chk("is_perfect(28) = 1",                    stzengine_numtheory_is_perfect(28), 1)
+	Chk("is_perfect(496) = 1",                   stzengine_numtheory_is_perfect(496), 1)
+	Chk("is_perfect(8128) = 1",                  stzengine_numtheory_is_perfect(8128), 1)
+	Chk("is_perfect(10) = 0",                    stzengine_numtheory_is_perfect(10), 0)
+	Chk("is_perfect(12) = 0",                    stzengine_numtheory_is_perfect(12), 0)
+	Chk("is_perfect(500) = 0",                   stzengine_numtheory_is_perfect(500), 0)
+	Chk("is_perfect(1) = 0",                     stzengine_numtheory_is_perfect(1), 0)
+	Chk("is_perfect(0) = 0",                     stzengine_numtheory_is_perfect(0), 0)
+	Chk("is_perfect(-6) = 0",                    stzengine_numtheory_is_perfect(-6), 0)
+	Chk("euler_totient(0) = 0",                  stzengine_numtheory_euler_totient(0), 0)
+	Chk("euler_totient(1) = 1",                  stzengine_numtheory_euler_totient(1), 1)
+	Chk("euler_totient(7) = 6",                  stzengine_numtheory_euler_totient(7), 6)
+	Chk("euler_totient(10) = 4",                 stzengine_numtheory_euler_totient(10), 4)
+	Chk("euler_totient(36) = 12",                stzengine_numtheory_euler_totient(36), 12)
+	Chk("euler_totient(97) = 96",                stzengine_numtheory_euler_totient(97), 96)
+	Chk("euler_totient(1000) = 400",             stzengine_numtheory_euler_totient(1000), 400)
+	Chk("euler_totient(-10) = 4 (absolute value)", stzengine_numtheory_euler_totient(-10), 4)
+end
+
+# ---- scene 7: the input rule (12) ----------------------------------------------------------------------------------------
+# The cases are written in numtheory_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("gcd(12.5, 18): a fraction is no i64", "fraction")
+	ChkRefused("gcd(9300000000000000000.0f, 1): past the largest i64", "abovei64")
+	ChkRefused("gcd(-9300000000000000000.0f, 1): below the smallest i64", "belowi64")
+	ChkRefused("gcd(infinity, 1)", "infinity")
+	ChkRefused("gcd(NaN, 1)", "nan")
+	ChkRefused("nth_prime(3000000000): past the largest i32", "abovei32")
+	ChkRefused("fibonacci(-2147483649): below the smallest i32", "belowi32")
+	ChkRefused("factor_at(3000000000): past the largest i32", "indexabovei32")
+	ChkRefused("gcd(" + $tQ + "12" + $tQ + ", 18): a text is no number", "text")
+	ChkRefused("gcd(12): one argument missing", "missing")
+	ChkRefused("gcd(12, 18, 5): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: gcd(12, 18) = 6", "after", "6")
+end
+
+# ---- scene 8: answers the type cannot hold, and an index outside the table (4) -----------------------------------------
+
+func SceneAnswerRule
+	ChkRefused("fibonacci(93): the answer passes the largest i64", "fib93")
+	ChkRefused("lcm(2^40, 2^40 + 1): the answer passes the largest i64", "lcmover")
+	ChkRefused("gcd(-2^63, 0): the answer, 2^63, passes the largest i64", "gcdmin")
+	ChkAnswer("factor_at(-1) = -1: an index before the table, as one past its end", "negindex", "-1")
+end

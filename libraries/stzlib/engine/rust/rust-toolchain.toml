@@ -1,0 +1,5 @@
+# The Rust toolchain the engine's Rust groups are built with, pinned (stzlib-rust, the engine's substrate owner).
+# On this machine 1.99.1 is installed as the toolchain named "stable"; tools/build.haro checks that `rustc -V`
+# reports exactly this version before it builds, and runs cargo with that toolchain.
+[toolchain]
+channel = "1.99.1"

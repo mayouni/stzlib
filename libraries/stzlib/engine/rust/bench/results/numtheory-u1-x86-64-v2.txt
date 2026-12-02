@@ -1,0 +1,18 @@
+round 1 done
+round 2 done
+round 3 done
+round 4 done
+round 5 done
+
+A = <rust-target>/compare/zig-v2-releasesafe.dll
+B = <rust-target>/compare/rust-v2-release.dll
+rounds 5, alternated; times in ms: median (min-max)
+S0 control-loop   A 584 (571-638)   B 587 (553-650)   B/A 1.005   checks agree
+S1 gcd-small-operands   A 679 (629-723)   B 603 (569-674)   B/A 0.888   checks agree
+S2 is_prime-range   A 311 (301-340)   B 321 (298-344)   B/A 1.032   checks agree
+S3 nth_prime-3000   A 509 (502-527)   B 510 (488-557)   B/A 1.002   checks agree
+S4 factorize-600851475143   A 511 (496-568)   B 496 (491-577)   B/A 0.971   checks agree
+S5 mod_pow-30bit   A 556 (553-592)   B 581 (562-658)   B/A 1.045   checks agree
+S6 euler_totient-range   A 366 (350-437)   B 352 (322-402)   B/A 0.962   checks agree
+S7 fibonacci-78   A 578 (520-590)   B 606 (552-694)   B/A 1.048   checks agree
+sections S1 to S7, medians summed: A 3510 ms, B 3469 ms, B/A 0.988
