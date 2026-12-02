@@ -1412,7 +1412,7 @@ class stzOutputSchema from stzObject
 
 	# Compiles a declaration of fields into a schema, judging it now so a faulty declaration never reaches a model.
 	#
-	#   paFields   the declaration, a list of field hash-lists with field, type (string, number,
+	#   pxFields   the declaration, a list of field hash-lists with field, type (string, number,
 	#              boolean, oneof, list or structure) and optional choices, of, must and optional
 	#   returns    nothing; the object is built
 	#   note       the operators are equals, not-equals, contains, greaterthan, lessthan,
@@ -1434,7 +1434,7 @@ class stzOutputSchema from stzObject
 	end
 	# Sets the schema name, shown in descriptions and in the type a function reports.
 	#
-	#   pcName     the new name
+	#   ptName     the new name
 	#   returns    nothing; use SetNameQ to chain
 	#   see        Name, Describe
 	def SetName(ptName)
@@ -1491,7 +1491,7 @@ class stzOutputSchema from stzObject
 	end
 	# TRUE if a field of that name is declared.
 	#
-	#   pcName     the field name, compared without regard to case
+	#   ptName     the field name, compared without regard to case
 	#   returns    TRUE or FALSE
 	#   see        Field, FieldNames
 	def HasField(ptName)
@@ -1506,7 +1506,7 @@ class stzOutputSchema from stzObject
 	end
 	# Returns the compiled declaration of one field.
 	#
-	#   pcName     the field name, compared without regard to case
+	#   ptName     the field name, compared without regard to case
 	#   returns    a hash-list with name, type, required, choices, of, fields, must and note
 	#   warning    raises an error for a name that is not declared, so test HasField first
 	#   see        HasField, Fields
@@ -1552,7 +1552,7 @@ class stzOutputSchema from stzObject
 	end
 	# Judges an already parsed value against the declaration.
 	#
-	#   pvValue    the value to judge, a list of [ field, value ] rows
+	#   pxValue    the value to judge, a list of [ field, value ] rows
 	#   returns    a hash-list [ :ok, :value, :findings ]; :value holds the declared fields in
 	#              declared order with scalars coerced, and is [ ] when :ok is 0
 	#   note       no partial credit: one error finding refuses the whole value; a warning, such as
@@ -1601,7 +1601,7 @@ class stzOutputSchema from stzObject
 	end
 	# Reads raw model text as a structure and judges it, returning the validated whole or the refusal.
 	#
-	#   pcRaw      the raw reply text
+	#   ptRaw      the raw reply text
 	#   returns    a hash-list [ :ok, :value, :findings, :shape ]; :shape is json or memo, and empty
 	#              when the text could not be read
 	#   note       JSON is found inside prose and code fences, but the line form must hold only
@@ -1622,7 +1622,7 @@ class stzOutputSchema from stzObject
 	end
 	# TRUE if raw model text reads as a structure that satisfies the declaration.
 	#
-	#   pcRaw      the raw reply text
+	#   ptRaw      the raw reply text
 	#   returns    TRUE or FALSE
 	#   see        ParseOutput, Holds
 	def Accepts(ptRaw)
@@ -1630,8 +1630,8 @@ class stzOutputSchema from stzObject
 	end
 	# TRUE if two values are equal, structures included, which the equals sign cannot say of two lists.
 	#
-	#   pvExpected   the expected value
-	#   pvGot        the value to compare
+	#   pxExpected   the expected value
+	#   pxGot        the value to compare
 	#   returns      TRUE or FALSE
 	#   see          Diff, CiteFindings
 	#@ aka  -- goldens -----------------------------------------------------
@@ -1650,7 +1650,7 @@ class stzOutputSchema from stzObject
 	end
 	# Writes findings as one sentence each, naming the rule and the field, and cuts a long list to four, saying so.
 	#
-	#   paFindings   the findings to write, as Check or Verify returns them
+	#   pxFindings   the findings to write, as Check or Verify returns them
 	#   returns      a text
 	#   note         an empty list gives a sentence saying nothing is to cite
 	#   see          Check, ParseOutput

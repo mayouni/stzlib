@@ -667,3 +667,9 @@ The gate reads 0 errors and 162 warnings: no parameter-role warning is left. The
 ## 2026-12-01 (end): the doc gate at zero
 
 The gate reads 0 errors and 0 warnings (f0821c088). The 26 pvt* helpers public by position carry `status internal`. The 46 words of method names kept under a misspelling on purpose are in doc/typo-reviewed.txt: typo-tolerant aliases the library keeps (and many guards pin), so they are not renamed. 30 of them have no correctly spelled twin in their class; the twin is owed when the file moves to .haro. The list is in the CONCLUSIONS line of this date.
+
+## 2026-12-02: module 11 (base/neural) checked, the role pass rerun
+
+Module 11 moved base/neural to .haro (24ab7170d, 6 files). The role pass, run as a dry run first, found 56 role lines whose token the port had renamed (`pcName` to `ptName`, `paFields` to `pxFields`, `pvValue` to `pxValue`, `pcRaw` to `ptRaw`): 22 in stzLLMFunction, 15 in stzNeuralModel, 10 in stzOutputSchema, 9 in stzSemanticIndex, all by stem, none by position. They are renamed in place (doc/tools/wave/role_pass.py --apply); the text column is kept. One method stays unresolved and was open before: stzKernelPuzzle._StzKernelDecl (role `ptRest`, parameter `pcSpec`), which belongs to the gpu desk's port.
+
+Run under haro.exe on the regenerated reference (export 106 s, gate about 10 minutes on a loaded machine): the gate reads 0 errors and 0 warnings, the register 0 defects in 0 classes, findings.json 87, and the four reflect guards 67, 20, 21 and 15 assertions, all passing. A first run with a 590 s cap on each step produced no verdict (the export and gate were cut off on a busy machine), so it counted for nothing and was repeated without the cap.

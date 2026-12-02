@@ -788,7 +788,7 @@ class stzNeuralModel from stzNeural
 
 	# Builds a model object, and loads the GGUF file at the given path when the path is a non-empty text.
 	#
-	#   pcPath     the path of a GGUF model file, or an empty text to build the object without
+	#   pxPath     the path of a GGUF model file, or an empty text to build the object without
 	#              loading
 	#   returns    nothing; the object is built
 	#   note       an unrecorded model digest refuses the load without an error: ask IsLoaded
@@ -804,7 +804,7 @@ class stzNeuralModel from stzNeural
 	#==========================================================#
 	# Loads a GGUF model file into the engine single active model slot, if its SHA-256 digest was recorded as trusted.
 	#
-	#   pcPath     the path of a GGUF model file
+	#   pxPath     the path of a GGUF model file
 	#   returns    TRUE if the model loaded, FALSE if refused
 	#   note       the path is kept even when the load was refused; trust a model first with
 	#              StzTrustModel or StzExpectModelDigest
@@ -959,7 +959,7 @@ class stzNeuralModel from stzNeural
 		#==========================================================#
 		# Runs the forward pass and returns the sentence embedding of a text, unit length.
 		#
-		#   pcText     the sentence to embed
+		#   ptText     the sentence to embed
 		#   returns    a list of EmbeddingDim numbers; [ ] when no model is loaded, for a text that
 		#              is not text and for an empty text
 		#   note       the vector has length one, so the dot product of two of them is their cosine
@@ -983,7 +983,7 @@ class stzNeuralModel from stzNeural
 			end
 		# Returns the WordPiece token ids of a text, with the start and end markers.
 		#
-		#   pcText     the text to split into tokens
+		#   ptText     the text to split into tokens
 		#   returns    a list of numbers; [ ] when no model is loaded or the text is not text
 		#   note       an embedding model gives ids such as 101 first and 102 last
 		#   see        EmbeddingOf, VocabSize
@@ -1007,7 +1007,7 @@ class stzNeuralModel from stzNeural
 		end
 		# Continues a raw prompt greedily with the loaded generative model, up to a number of new tokens.
 		#
-		#   pcPrompt         the raw prompt text to continue
+		#   ptPrompt         the raw prompt text to continue
 		#   pnMaxNewTokens   the most tokens to add, 64 when not a positive number
 		#   returns          a text; empty when no generative model is loaded
 		#   see              AnswerTo, IsGenerative
@@ -1017,7 +1017,7 @@ class stzNeuralModel from stzNeural
 		end
 		# Asks the loaded instruct model a question, wrapped as a ChatML prompt, answering greedily.
 		#
-		#   pcQuestion       the question
+		#   ptQuestion       the question
 		#   pnMaxNewTokens   the most tokens to add, 64 when not a positive number
 		#   returns          a text; empty when no generative model is loaded
 		#   note             AnswerToQ gives the answer as a stzString
@@ -1031,8 +1031,8 @@ class stzNeuralModel from stzNeural
 			end
 		# Returns the cosine similarity of the embeddings of two texts, from -1 to 1.
 		#
-		#   pcA        the first text
-		#   pcB        the second text
+		#   ptA        the first text
+		#   ptB        the second text
 		#   returns    a number; 0 when no model is loaded
 		#   note       for all-MiniLM-L6-v2, a sentence with itself gives 1, two paraphrases about
 		#              0.6 and unrelated sentences near 0
@@ -1087,7 +1087,7 @@ class stzNeuralChat from stzObject
 
 	# Builds a chat session with a system prompt, or a default brief-answer prompt when none is given.
 	#
-	#   pcSystem   the system prompt that frames every answer
+	#   ptSystem   the system prompt that frames every answer
 	#   returns    nothing; the object is built
 	#   see        Say, SetTemperature
 	def init(ptSystem)
@@ -1099,7 +1099,7 @@ class stzNeuralChat from stzObject
 	end
 	# Sets the sampling temperature that later turns use; 0 is greedy and deterministic.
 	#
-	#   n          the temperature, from 0 upward
+	#   pxN        the temperature, from 0 upward
 	#   returns    nothing
 	#   note       the knobs carry across turns
 	#   see        SetSeed, SetTopP, Say
@@ -1108,7 +1108,7 @@ class stzNeuralChat from stzObject
 	end
 	# Sets the nucleus-sampling mass that later turns use.
 	#
-	#   n          the cumulative probability to sample from, up to 1
+	#   pxN        the cumulative probability to sample from, up to 1
 	#   returns    nothing
 	#   note       the default is 0.95
 	#   see        SetTopK, SetTemperature
@@ -1117,7 +1117,7 @@ class stzNeuralChat from stzObject
 	end
 	# Sets how many of the likeliest tokens later turns sample from.
 	#
-	#   n          the number of candidate tokens
+	#   pxN        the number of candidate tokens
 	#   returns    nothing
 	#   note       the default is 40
 	#   see        SetTopP, SetTemperature
@@ -1126,7 +1126,7 @@ class stzNeuralChat from stzObject
 	end
 	# Sets the random seed, so that the same turn with the same knobs gives the same text.
 	#
-	#   n          the seed number
+	#   pxN        the seed number
 	#   returns    nothing
 	#   note       the default is 42
 	#   see        SetTemperature
@@ -1135,7 +1135,7 @@ class stzNeuralChat from stzObject
 	end
 	# Sets the most tokens a reply may hold.
 	#
-	#   n          the token budget of one reply
+	#   pxN        the token budget of one reply
 	#   returns    nothing
 	#   note       the default is 96
 	#   see        Say
@@ -1144,7 +1144,7 @@ class stzNeuralChat from stzObject
 	end
 	# Sends a user turn and returns the assistant reply, adding only the new turn to the cached conversation.
 	#
-	#   pcUser     the user turn
+	#   ptUser     the user turn
 	#   returns    a text, the reply; empty, with nothing recorded, when no generative model is
 	#              loaded or the turn is not text
 	#   note       the user text is made safe first, so a control token such as <

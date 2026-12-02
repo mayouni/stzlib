@@ -92,7 +92,7 @@ class stzSemanticIndex from stzObject
 
 	# Builds an index, embedding and adding each text of the list when one is given.
 	#
-	#   paTexts    a list of texts to index now, or an empty list
+	#   pxTexts    a list of texts to index now, or an empty list
 	#   returns    nothing; the object is built
 	#   warning    a non-empty list needs a loaded embedding model, and raises AddText: no embedding
 	#              model is loaded without one
@@ -108,7 +108,7 @@ class stzSemanticIndex from stzObject
 
 	# Embeds a text with the model the engine holds and stores both; the model must be loaded already.
 	#
-	#   pcText     the text to index, not empty
+	#   ptText     the text to index, not empty
 	#   returns    the index itself, so calls chain
 	#   warning    raises for an empty or non-text argument, when no model is loaded, and when the
 	#              embedding size changes
@@ -138,8 +138,8 @@ class stzSemanticIndex from stzObject
 	end
 	# Stores a text with an embedding the caller already has, so no model is needed; the vector must have unit length.
 	#
-	#   pcText     the text to index
-	#   paVec      its embedding, a list of numbers of the index's size and of norm 1
+	#   ptText     the text to index
+	#   pxVec      its embedding, a list of numbers of the index's size and of norm 1
 	#   returns    the index itself, so calls chain
 	#   note       the norm is not checked, and the score is only a cosine for unit vectors
 	#   warning    raises for an empty text, an empty vector and a size different from the first one
@@ -165,7 +165,7 @@ class stzSemanticIndex from stzObject
 	end
 	# Adds each text of a list with AddText.
 	#
-	#   paTexts    the list of texts
+	#   pxTexts    the list of texts
 	#   returns    the index itself, so calls chain
 	#   warning    raises for a non-list; each text needs the loaded model
 	#   see        AddText
@@ -243,8 +243,8 @@ class stzSemanticIndex from stzObject
 	end
 	# Returns the n texts closest in meaning to a query embedding, best first, each with its cosine score and position.
 	#
-	#   paQ        the query embedding, of the index's size
-	#   n          how many hits to return, 1 or more
+	#   pxQ        the query embedding, of the index's size
+	#   pxN        how many hits to return, 1 or more
 	#   returns    a list of [ text, cosine, position ] rows; [ ] for an empty index
 	#   note       the score is exact, from the unit-vector distance as 1 minus half its square
 	#   warning    raises when the size of paQ differs from the index's or n is below 1
@@ -288,7 +288,7 @@ class stzSemanticIndex from stzObject
 	end
 	# Returns the 5 best matches for a query text, or n with SearchXT; the query is embedded with the loaded model.
 	#
-	#   pcQuery    the query text, not empty
+	#   ptQuery    the query text, not empty
 	#   returns    a list of [ text, cosine, position ] rows, best first
 	#   note       the score is 1 for the same meaning, near 0 for unrelated texts
 	#   warning    with no model loaded it answers [ ] without a message, where AddText raises
@@ -298,7 +298,7 @@ class stzSemanticIndex from stzObject
 	end
 	# Returns the single best matching text for a query, an empty text when there is no hit.
 	#
-	#   pcQuery    the query text, not empty
+	#   ptQuery    the query text, not empty
 	#   returns    a text
 	#   warning    with no model loaded it answers an empty text without a message
 	#   see        Search

@@ -133,7 +133,7 @@ class stzLLMFunction from stzObject
 
 	# Builds a typed language-model function with a name, an empty prompt, string output and no budget.
 	#
-	#   pcName     the function name, which keys its memo cache
+	#   ptName     the function name, which keys its memo cache
 	#   returns    nothing; the object is built
 	#   see        SetPrompt, Budget, Call_
 	def init(ptName)
@@ -148,7 +148,7 @@ class stzLLMFunction from stzObject
 	end
 	# Sets the prompt template, in which {input} marks where each call puts its input text.
 	#
-	#   pcTemplate   the prompt text with an optional {input} marker
+	#   ptTemplate   the prompt text with an optional {input} marker
 	#   returns      the function itself, so calls chain
 	#   note         Call_ raises an error while no template is set
 	#   see          Call_, ReturnsStructure
@@ -221,7 +221,7 @@ class stzLLMFunction from stzObject
 	end
 	# Declares that the answer must be one of a fixed set of choices, kept in lower case.
 	#
-	#   pacChoices   the allowed answers as a list of text, compared without regard to case
+	#   pvtChoices   the allowed answers as a list of text, compared without regard to case
 	#   returns      the function itself, so calls chain
 	#   note         a reply is accepted when it equals a choice, or contains exactly one of the
 	#                choices as a whole word, so reddish is not red
@@ -237,7 +237,7 @@ class stzLLMFunction from stzObject
 	end
 	# Declares that the answer must be a record of the given fields, judged now, so a faulty declaration never reaches a model.
 	#
-	#   paFields   the stzOutputSchema declaration, a list of field hash-lists with field, type and
+	#   pxFields   the stzOutputSchema declaration, a list of field hash-lists with field, type and
 	#              optional must, choices, of and optional
 	#   returns    the function itself, so calls chain
 	#   note       ReturnsStructureQ is the same call; one missing required field refuses the whole
@@ -306,7 +306,7 @@ class stzLLMFunction from stzObject
 	end
 	# Sets the most model calls the function may spend; it is mandatory before the first call.
 	#
-	#   nMaxCalls   the number of model calls allowed in the life of the object
+	#   pxMaxCalls  the number of model calls allowed in the life of the object
 	#   returns     the function itself, so calls chain
 	#   note        Call_ raises an error naming the budget when it is exhausted; a memo hit costs
 	#               nothing
@@ -317,7 +317,7 @@ class stzLLMFunction from stzObject
 	end
 	# Sets how many further attempts follow a refused reply.
 	#
-	#   n          the number of retries
+	#   pxN        the number of retries
 	#   returns    the function itself, so calls chain
 	#   note       the default is 2, so up to 3 attempts
 	#   see        Budget, SetRetrySampling
@@ -327,7 +327,7 @@ class stzLLMFunction from stzObject
 	end
 	# Puts a fake in the model place: a function that receives the prompt and the attempt number and returns raw reply text.
 	#
-	#   fResponder   the name of a function with two parameters, prompt text and attempt number
+	#   pxResponder  the name of a function with two parameters, prompt text and attempt number
 	#   returns      nothing; use UseResponderQ to chain
 	#   note         for offline tests; it spends budget like a real call and Why says FAKE
 	#                responder
@@ -364,7 +364,7 @@ class stzLLMFunction from stzObject
 	end
 	# Maps an input text to a value of the declared type, from the memo or from the model, or refuses.
 	#
-	#   pcInput    the text that replaces {input} in the prompt
+	#   ptInput    the text that replaces {input} in the prompt
 	#   returns    the validated value: a text, a number, 1 or 0, a choice or a list of [ field,
 	#              value ] rows
 	#   note       the same input gives the same answer free from the memo; of is an alias for this
@@ -434,8 +434,8 @@ class stzLLMFunction from stzObject
 		end
 	# Stores a known answer for an input in the memo, so a later call returns it without a model.
 	#
-	#   pcInput    the input text the answer belongs to
-	#   pValue     the answer, judged against the declared structure first
+	#   ptInput    the input text the answer belongs to
+	#   pxValue    the answer, judged against the declared structure first
 	#   returns    the function itself, so calls chain
 	#   note       the key covers name, type and the full prompt, so declare the type and prompt
 	#              before seeding
@@ -709,8 +709,8 @@ class stzLLMFunction from stzObject
 	end
 	# Adds an input with the answer it must give, for RunGoldens to check.
 	#
-	#   pcInput     the input text
-	#   pExpected   the expected answer, a scalar or a structure
+	#   ptInput     the input text
+	#   pxExpected  the expected answer, a scalar or a structure
 	#   returns     nothing; use AddGoldenQ to chain
 	#   see         RunGoldens, Call_
 	#@ aka  -- golden sets -----------------------------------------------------------
@@ -764,7 +764,7 @@ class stzLLMFunction from stzObject
 
 	# Judges a raw reply against the declared type and answers [ 1, value ] or [ 0, "" ].
 	#
-	#   pcRaw      the raw reply text
+	#   ptRaw      the raw reply text
 	#   returns    a list of two items: 1 and the value when the reply validates, 0 and an empty value
 	#              when it is refused
 	#   note       a refused scalar reply leaves its reason for Call_ in the private reason field
@@ -793,7 +793,7 @@ class stzLLMFunction from stzObject
 	end
 	# Reads a reply as one number, or refuses it and keeps the reason.
 	#
-	#   pcRaw      the raw reply text
+	#   ptRaw      the raw reply text
 	#   returns    [ 1, number ] when the reply is one number between filler words only, [ 0, 0 ] otherwise
 	#   see        _Tokenize, _ParseNumber, ReturnsNumber
 	def _ReadNumber(ptRaw)
@@ -837,7 +837,7 @@ class stzLLMFunction from stzObject
 	end
 	# Reads a reply as yes or no, or refuses it and keeps the reason.
 	#
-	#   pcRaw      the raw reply text
+	#   ptRaw      the raw reply text
 	#   returns    [ 1, 1 ] for yes, [ 1, 0 ] for no, [ 0, 0 ] when the reply is refused
 	#   see        _Tokenize, _AnswerOf, ReturnsBoolean
 	def _ReadBoolean(ptRaw)
@@ -894,7 +894,7 @@ class stzLLMFunction from stzObject
 	end
 	# Reads a reply as one of the declared choices, as a whole word, or refuses it.
 	#
-	#   pcRaw      the raw reply text
+	#   ptRaw      the raw reply text
 	#   returns    [ 1, choice ] when the reply equals a choice or holds exactly one choice as a whole
 	#              word, [ 0, "" ] otherwise
 	#   see        ReturnsOneOf
@@ -923,9 +923,9 @@ class stzLLMFunction from stzObject
 	end
 	# Tells whether a choice stands in a reply with no letter or digit touching either end of it.
 	#
-	#   pacCp      the characters of the reply, as StzChars gives them
-	#   pcText     the reply itself
-	#   pcWord     the choice to look for
+	#   pvtCp      the characters of the reply, as StzChars gives them
+	#   ptText     the reply itself
+	#   ptWord     the choice to look for
 	#   returns    1 when some occurrence is a whole word, 0 otherwise
 	#   see        _ReadOneOf
 	def _HasWholeWord(pvtCp, ptText, ptWord)
@@ -959,7 +959,7 @@ class stzLLMFunction from stzObject
 	end
 	# Maps an answer word to 1 for yes, 0 for no, or -1 when it is neither.
 	#
-	#   pcWord     a lower-case word, or the text 1 or 0
+	#   ptWord     a lower-case word, or the text 1 or 0
 	#   pbShort    1 to accept y, n, 1 and 0 as well as yes, true, no and false
 	#   returns    1, 0 or -1
 	#   see        _ReadBoolean
@@ -988,7 +988,7 @@ class stzLLMFunction from stzObject
 	# dashes on its right, and the marks removed on the right stay with the token. A piece that
 	# was nothing but marks is dropped and its marks join the token before it.
 	#
-	#   pcRaw      the raw reply text
+	#   ptRaw      the raw reply text
 	#   returns    a list of tokens [ text, kind, marks, value, why ]; kind is number (value is the
 	#              number), word (letters, with apostrophes inside) or other (why says what a
 	#              numeric-looking token broke); [ ] for an empty reply, one holding a NUL byte or one
@@ -1088,7 +1088,7 @@ class stzLLMFunction from stzObject
 	# of more than 15 digits, a value that is not finite and a non-zero literal that falls to zero
 	# are refused, since the number held would differ from the number written.
 	#
-	#   pcText     one token, lower-cased
+	#   ptText     one token, lower-cased
 	#   returns    [ 1, number, "" ] when it is a number, [ 0, 0, why ] when it is not; why is empty
 	#              for a text that is not even numeric-looking
 	#   see        _Tokenize
