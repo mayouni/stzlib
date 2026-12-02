@@ -247,7 +247,7 @@ fn faceFrom(a: Allocator, v: ?J.Value) !V.Face {
 }
 
 /// the record of a self-describing tour: it says what it is as it runs
-fn selfDescribing(file: []const u8) V.Record {
+pub fn selfDescribing(file: []const u8) V.Record {
     return .{ .file = file, .dialect = "protocol", .asserts = 1, .stops = &.{}, .routes = &.{} };
 }
 

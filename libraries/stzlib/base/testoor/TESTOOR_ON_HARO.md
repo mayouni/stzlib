@@ -1,7 +1,7 @@
 # Testoor on Haro: what the framework took from the language, and what it did not
 
-*Version 0.2, 2026-12-02, desk stzlib-testoor. A reading, a proposal, and a study run on Haro's own files (section 5):
-nothing of the seven rungs is built.*
+*Version 0.3, 2026-12-02, desk stzlib-testoor. Ruled by the Principal: "Yes, re-ground Testoor on Haro, start rungs 1 and
+2". Rungs 1 and 2 are built (section 6); the other five are not.*
 
 **Why this note.** The Principal asked, in this desk's chat on 2026-12-01: "I don't see Haro as a central focus either
 in the boo, site, and may be in the frameowrk design? Did we really take the specifity of Haro, as a languge and a
@@ -132,13 +132,28 @@ nothing double, and the Python example of the book (testoor-book `examples/price
   later, for the doors that `uses` declares, so that a door a function may open and does not open on a given run is
   also named.
 
-## 6. What waits on the Principal
+## 6. Rungs 1 and 2, built
+
+The Principal, 2026-12-02: "Yes, re-ground Testoor on Haro, start rungs 1 and 2". Built the same day in Testoor's core
+(`engine/src/testoor_cases.zig`, `testoor cases`, `testoor walk ROOT --cases`; `TESTOOR_PROTOCOL_3.md` 6.18): a declared
+language's case files are read as tours, unchanged, and a refusal is expected by its name, from the court's machine
+form. Five tests of the core hold the reading and the judging; all 180 pass.
+
+**Measured** on haro `31ffd05`, both runtimes: Haro's 10 case files, 134 cases, **483 claims, all kept, in 53 s**;
+Haro's tree identical before and after. A refusal's name changed in a copy fails its claim. The study's probe covered
+104 of the 134 cases; the core covers all 134, `meta` and the refinements on a copy included.
+
+Not read yet: Haro's case files of other shapes, among them v0.81's `cases/` folders, which the Haro desk began the same
+morning. Each is one more reader of the same kind.
+
+## 7. What waits on the Principal
 
     waiting:
-      - TESTOOR-HARO-01: Testoor on Haro, (a) and (b) -> the Principal
-                 [routed: asked in this desk's chat on 2026-12-01]
+    state:
+      TESTOOR-HARO-01 (a): DECIDED -- "Yes, re-ground Testoor on Haro, start rungs 1 and 2" (the Principal, 2026-12-02)
+
+    waiting:
+      - TESTOOR-HARO-01 (b): whether the book waits -> the Principal
+                 [routed: he asked this desk's opinion, 2026-12-02; its answer is in its reply of that day]
                  class: judgement
-        (a) whether Testoor is re-grounded on Haro as a language of languages: the seven rungs of section 3, studied
-            with the Haro desk before any is built
-        (b) whether the book waits for rungs 1 to 4, so that Haro stands at its centre, or is written on what holds
-            today and gains the part afterwards
+        recommended: the book waits for rung 4 and a new plan, not for rung 3

@@ -959,6 +959,51 @@ and seed 7 fails. Exhausted to depth 6: **30 of 36 schedules kept**, the six whe
 in 18 s. The same tour with a supervisor that restarts every child it sees killed (`race_fixed_narrated.haro`): **36 of 36,
 grade 4.** Finite domains were already tried whole by property tours (section 4.6).
 
+### 6.18 The tests of a declared language: `testoor cases` (TESTOOR_ON_HARO.md, rungs 1 and 2)
+
+    testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]
+    testoor walk ROOT --cases [--haro PATH] [--twin PATH] [--json | --prose] [--seed N]
+
+Ruled by the Principal on 2026-12-02: "Yes, re-ground Testoor on Haro, start rungs 1 and 2". A language declared in Haro is
+tested by sentences, each with the verdict its court must give. Haro keeps them as **case files**, read here unchanged
+(`engine/src/testoor_cases.zig`): each case is a **stop**, and each thing it states is a **claim**.
+
+| what a case states | the claim, judged as Haro's own guard judges it (`spike/haro_forge.py`, ledger_stage) |
+|---|---|
+| `first` | the first line of the output holds the fragment |
+| `refused` | the first line is not `ok` |
+| `counts` | an accepted sentence's `count KIND N` line gives N; a refused sentence counts nothing |
+| `contains`, `lacks` | the whole output holds, or does not hold, each fragment |
+| `diagnose` | **the refusal by its name**: the first diagnostic of the court's machine form has the code, the cites in their order, and the severity when stated |
+| `record` | a refused refinement's record, the second line: its code, every cite stated, and the C2 shape (`code`, `severity`, `message`, `span` with a whole line, `cites`, `language`; no bare boolean or null) |
+| `revert` | the inverse of an admitted refinement restores the sentence byte for byte |
+
+**Rung 2, a refusal by its name.** A claim on a refusal reads `refused as NO_HOLDER, citing rule:NO_HOLDER, article:5`,
+judged from the court's machine form, never from the words of its message: a court that changes its wording keeps its
+claims, and one that changes the refusal fails them.
+
+**A case runs as Haro's guard runs it**: from the folder that holds the courts, with `HARO_NOCACHE=1`, standard output
+only; `meta` is `haro haro.haro ARGS`; `refine` and `audit` work on a copy of the sentence in a fresh folder, shared by the
+steps of a `sequence`, its path written `<copy>` in the output; every other verb is `haro COURT VERB ARGS`. **Testoor
+writes nothing in the language's folder.** With `--twin` (Haro's checked build) every case states one more claim: the
+two runtimes print the same bytes.
+
+**The language is read, never guessed**: `--language`; else the `DEFINE LANGUAGE name` of the declaration that the file's
+`meta` case names; else the most common extension of its sentences that has a court beside it. A case's own `court`
+wins. The courts stand by default in the folder above the case file's (Haro's layout, `spike/vNN/court_cases.json`). The
+first stop names the language and claims its court is there.
+
+`testoor cases` prints Testoor's protocol lines (section 3 of protocol 1): it is a self-describing tour, and
+`testoor walk ROOT --cases` finds every `court_cases.json` under ROOT and runs each through this same program, so one
+logbook judges all of a language family's tests.
+
+**Measured 2026-12-02** on haro `31ffd05` (its tree read only, identical before and after the run), both runtimes: the 10
+case files of Haro's forge guard (languages ledger, bank, clinic, z twice, notice, grants, medium, panel, door), **134
+cases, 483 claims, all kept, 10 tours kept, in 53 s**, each case claiming besides that the two runtimes print the same
+bytes. A refusal's name changed in a copy (`NO_HOLDER` to `NO_OWNER`) fails its claim; nothing else moves. Haro's case
+files of other shapes (`a_cases.json`, `forms_cases.json`, `narration_cases.json`, `multi_cases.json`, and v0.81's
+`cases/` folders judged by `court.py`) are not read yet.
+
 ## 7. Conformance
 
 Written by hand from section 2 before the code, and reproduced by the core on its first run (`zig build test-testoor`).
