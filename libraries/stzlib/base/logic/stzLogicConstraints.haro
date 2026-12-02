@@ -1,0 +1,206 @@
+# Softanza constraints over finite domains -- the logic core's tier 3 (stzlib-logic R5, COMPASS-EXTERCODE-01 (b)).
+#
+# A problem is variables, each taking one of a finite set of whole numbers (its domain), and constraints over them:
+#   linear          a1*x1 + a2*x2 + ... OP c, where OP is one of = != <= >= < >
+#   all different   no two of the listed variables take the same value
+# Solving answers a solution -- a value for every variable that keeps every constraint -- or that there is none, or
+# that the budget stopped it.
+#
+# Two methods give the same kind of answer:
+#   search  removes the values no solution can take (propagation), then tries the variable with the fewest values
+#           left, value by value; it can also count the solutions
+#   SAT     writes the problem as clauses and solves them with the vendored Kissat; it takes all-different and linear
+#           constraints over one or two variables, and refuses a wider linear constraint by name
+# By default the engine takes SAT when every constraint can be written as clauses and the domains hold more than
+# 2,000 values in all, and search otherwise. Every solution is checked against every constraint before it is given.
+#
+# Refusals, named (RefusalCode()): LOGIC-FD-DOMAIN (an empty domain, or one spanning more than 65,536 values),
+# LOGIC-FD-VARIABLE (a variable that does not exist), LOGIC-FD-CONSTRAINT (an unknown operator, or coefficients and
+# variables that do not pair up), LOGIC-FD-NOT-ENCODABLE (SAT asked for a linear constraint over more than two
+# variables), LOGIC-FD-SOLVED-ONCE (a constraint added after the solve).
+#
+#   example    oC = new stzLogicConstraints()
+#              nX = oC.Variable(1, 9)
+#              nY = oC.Variable(1, 9)
+#              oC.Linear([ 1, 1 ], [ nX, nY ], "=", 10)     # x + y = 10
+#              oC.Linear([ 1, -1 ], [ nX, nY ], ">", 4)     # x - y > 4
+#              oC.Solve()
+#              ? oC.Solution()                              #--> [ 8, 2 ]
+#              oC.Destroy()
+
+load "../../core/common/stkRingLibs.haro"
+load "../../engine/stz_logic.haro"
+
+class stzLogicConstraints
+
+	nHandle   = 0
+	bLive     = false
+	tRefusal  = ""
+	nRefusal  = 0
+	nStatus   = -1
+	nMethod   = 0
+	nNodes    = 0
+	nMilliseconds = 0
+
+	def init
+		nHandle = StzEngineLogicFdNew()
+		bLive = true
+	end
+
+	# A variable taking a whole number from nLow to nHigh. Answers its number (from 1); 0 when refused.
+	def Variable(nLow, nHigh)
+		nV = StzEngineLogicFdVar(nHandle, nLow, nHigh)
+		this._Number(nV)
+		return nV
+	end
+
+	# A variable taking one of the listed whole numbers. Answers its number; 0 when refused.
+	def VariableOf(vValues)
+		nV = StzEngineLogicFdVarValues(nHandle, vValues)
+		this._Number(nV)
+		return nV
+	end
+
+	# a1*x1 + a2*x2 + ... OP c, with OP one of "=", "!=", "<=", ">=", "<", ">".
+	def Linear(vCoefficients, vVariables, tOp, nConstant)
+		return this._Answer(StzEngineLogicFdLinear(nHandle, vCoefficients, vVariables, tOp, nConstant))
+	end
+
+	# No two of the listed variables take the same value.
+	def AllDifferent(vVariables)
+		return this._Answer(StzEngineLogicFdAllDifferent(nHandle, vVariables))
+	end
+
+	# The method: "auto" (the default), "search" or "sat".
+	def UseMethod(tMethod)
+		if tMethod = "search"
+			nMethod = 1
+		elseif tMethod = "sat"
+			nMethod = 2
+		else
+			nMethod = 0
+		end
+	end
+
+	# The most search nodes (or SAT conflicts) a solve may spend (0: no limit).
+	def SetNodeBudget(nCount)
+		nNodes = nCount
+	end
+
+	# The most milliseconds a solve may take (0: no limit).
+	def SetTimeBudget(nMs)
+		nMilliseconds = nMs
+	end
+
+	# Solves once. true when it answered (a solution, or that there is none); false when the budget stopped it or it
+	# was refused (Refusal()).
+	def Solve
+		nR = StzEngineLogicFdSolve(nHandle, nMethod, nNodes, nMilliseconds)
+		if nR < 0
+			tRefusal = StzEngineLogicFdError(nHandle)
+			nRefusal = this._CodeOf(tRefusal)
+			return false
+		end
+		nStatus = nR
+		tRefusal = ""
+		nRefusal = 0
+		return nR != 0
+	end
+
+	# Counts the solutions by search, up to nLimit (and within the budgets). The first solution is kept.
+	def CountSolutions(nLimit)
+		nC = StzEngineLogicFdCount(nHandle, nLimit, nNodes, nMilliseconds)
+		if nC < 0
+			tRefusal = StzEngineLogicFdError(nHandle)
+			nRefusal = this._CodeOf(tRefusal)
+			return 0
+		end
+		nStatus = StzEngineLogicFdStat(nHandle, "status")
+		return nC
+	end
+
+	def IsSolved
+		return nStatus = 10
+	end
+	def HasNoSolution
+		return nStatus = 20
+	end
+	def WasStopped
+		return nStatus = 0
+	end
+
+	# The solution, one value per variable in the order they were made.
+	def Solution
+		return StzEngineLogicFdSolution(nHandle)
+	end
+	def Value(nVariable)
+		return StzEngineLogicFdValue(nHandle, nVariable)
+	end
+	# true when the engine checked every constraint under the solution it gives
+	def SolutionChecked
+		return StzEngineLogicFdStat(nHandle, "checked") = 1
+	end
+	# "search" or "sat": the method the last solve used
+	def MethodUsed
+		if StzEngineLogicFdStat(nHandle, "method") = 2
+			return "sat"
+		end
+		return "search"
+	end
+
+	def Nodes
+		return StzEngineLogicFdStat(nHandle, "nodes")
+	end
+	def SatClauses
+		return StzEngineLogicFdStat(nHandle, "satclauses")
+	end
+	def SolveNanoseconds
+		return StzEngineLogicFdStat(nHandle, "ns")
+	end
+
+	def Refusal
+		return tRefusal
+	end
+	def RefusalCode
+		return StzEngineLogicFdCodeName(nRefusal)
+	end
+
+	def Destroy
+		if bLive
+			StzEngineLogicFdFree(nHandle)
+			bLive = false
+		end
+	end
+
+	def _Answer(nCode)
+		nRefusal = nCode
+		if nCode = 0
+			tRefusal = ""
+			return true
+		end
+		tRefusal = StzEngineLogicFdError(nHandle)
+		return false
+	end
+
+	def _Number(nV)
+		if nV = 0
+			tRefusal = StzEngineLogicFdError(nHandle)
+			nRefusal = this._CodeOf(tRefusal)
+		else
+			tRefusal = ""
+			nRefusal = 0
+		end
+	end
+
+	# the refusal's number from its text, "LOGIC-FD-...: why"
+	def _CodeOf(tText)
+		for i = 1 to 7
+			tName = StzEngineLogicFdCodeName(i)
+			if Left(tText, Len(tName)) = tName
+				return i
+			end
+		end
+		return 0
+	end
+
+end

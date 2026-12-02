@@ -502,6 +502,191 @@ fn ring_QStat(p: *anyopaque) callconv(.c) void {
     rn(p, v);
 }
 
+// ---------------------------------------------------------------- tier 3: finite domains (R5)
+
+const fd = @import("fd.zig");
+
+fn fdOf(p: *anyopaque) ?*fd.Problem {
+    const raw = R.getHandleOrRaise(p, 1, "constraint problem") orelse return null;
+    const f: *fd.Problem = @ptrCast(@alignCast(raw));
+    if (f.magic != fd.MAGIC) {
+        R.ring_vm_error(p, "This handle is not a constraint problem.");
+        return null;
+    }
+    return f;
+}
+
+/// a whole number from a Ring number; null when it has no integer meaning
+fn wholeOf(v: f64) ?i64 {
+    if (@floor(v) != v or @abs(v) > 9.0e15) return null;
+    return @intFromFloat(v);
+}
+
+fn wholeList(p: *anyopaque, n: c_int, out: *std.ArrayListUnmanaged(i64)) bool {
+    const lst = R.gl(p, n) orelse return false;
+    const len: usize = @intCast(R.ringListSize(lst));
+    out.ensureTotalCapacity(gpa, len) catch return false;
+    for (0..len) |i| {
+        const item = R.ring_list_getitem_gc(null, lst, @intCast(i + 1)) orelse return false;
+        out.appendAssumeCapacity(wholeOf(R.ring_item_getnumber(item)) orelse return false);
+    }
+    return true;
+}
+
+fn varList(lits: []const i64, out: *std.ArrayListUnmanaged(u32)) bool {
+    out.ensureTotalCapacity(gpa, lits.len) catch return false;
+    for (lits) |v| out.appendAssumeCapacity(if (v < 1 or v > std.math.maxInt(u32)) 0 else @intCast(v));
+    return true;
+}
+
+// () -> a constraint problem handle
+fn ring_FdNew(p: *anyopaque) callconv(.c) void {
+    R.retHandle(p, @ptrCast(fd.Problem.create(gpa)));
+}
+
+fn ring_FdFree(p: *anyopaque) callconv(.c) void {
+    const f = fdOf(p) orelse return;
+    R.releaseParam(p, 1);
+    f.destroy();
+}
+
+// (h, lo, hi) -> the new variable's number, 0 when refused
+fn ring_FdVar(p: *anyopaque) callconv(.c) void {
+    const f = fdOf(p) orelse return rn(p, 0);
+    const lo = wholeOf(R.ring_vm_api_getnumber(p, 2));
+    const hi = wholeOf(R.ring_vm_api_getnumber(p, 3));
+    if (lo == null or hi == null) {
+        _ = f.fail(.domain, "a bound of the domain is not a whole number", .{});
+        return rn(p, 0);
+    }
+    rn(p, @floatFromInt(f.addRange(lo.?, hi.?)));
+}
+
+// (h, [ values ]) -> the new variable's number, 0 when refused
+fn ring_FdVarValues(p: *anyopaque) callconv(.c) void {
+    const f = fdOf(p) orelse return rn(p, 0);
+    var vals = std.ArrayListUnmanaged(i64){};
+    defer vals.deinit(gpa);
+    if (!wholeList(p, 2, &vals)) {
+        _ = f.fail(.domain, "the values of a domain are whole numbers", .{});
+        return rn(p, 0);
+    }
+    rn(p, @floatFromInt(f.addValues(vals.items)));
+}
+
+// (h, [ coefficients ], [ variables ], op, c) -> 0 or a refusal's number
+fn ring_FdLinear(p: *anyopaque) callconv(.c) void {
+    const f = fdOf(p) orelse return rn(p, -1);
+    var coefs = std.ArrayListUnmanaged(i64){};
+    defer coefs.deinit(gpa);
+    var raw = std.ArrayListUnmanaged(i64){};
+    defer raw.deinit(gpa);
+    var vars = std.ArrayListUnmanaged(u32){};
+    defer vars.deinit(gpa);
+    if (!wholeList(p, 2, &coefs) or !wholeList(p, 3, &raw) or !varList(raw.items, &vars))
+        return rn(p, @floatFromInt(@intFromEnum(f.fail(.constraint, "coefficients and variables are lists of whole numbers", .{}))));
+    const op = fd.opOf(str(p, 4)) orelse return rn(p, @floatFromInt(@intFromEnum(f.fail(.constraint, "'{s}' is not an operator; the operators are = != <= >= < >", .{str(p, 4)}))));
+    const c = wholeOf(R.ring_vm_api_getnumber(p, 5)) orelse return rn(p, @floatFromInt(@intFromEnum(f.fail(.constraint, "the constant is not a whole number", .{}))));
+    rn(p, @floatFromInt(@intFromEnum(f.addLinear(coefs.items, vars.items, op, c))));
+}
+
+// (h, [ variables ]) -> 0 or a refusal's number
+fn ring_FdAllDifferent(p: *anyopaque) callconv(.c) void {
+    const f = fdOf(p) orelse return rn(p, -1);
+    var raw = std.ArrayListUnmanaged(i64){};
+    defer raw.deinit(gpa);
+    var vars = std.ArrayListUnmanaged(u32){};
+    defer vars.deinit(gpa);
+    if (!wholeList(p, 2, &raw) or !varList(raw.items, &vars))
+        return rn(p, @floatFromInt(@intFromEnum(f.fail(.constraint, "the variables are a list of whole numbers", .{}))));
+    rn(p, @floatFromInt(@intFromEnum(f.addAllDifferent(vars.items))));
+}
+
+fn methodOf(v: f64) fd.Method {
+    return if (v == 1) .search else if (v == 2) .sat else .auto;
+}
+
+// (h, method 0 auto | 1 search | 2 sat, node budget, ms) -> 10 solved (checked), 20 no solution, 0 stopped, -1 refused
+fn ring_FdSolve(p: *anyopaque) callconv(.c) void {
+    const f = fdOf(p) orelse return rn(p, -1);
+    const nb = R.ring_vm_api_getnumber(p, 3);
+    const ms = R.ring_vm_api_getnumber(p, 4);
+    const c = f.solve(methodOf(R.ring_vm_api_getnumber(p, 2)), if (nb >= 1) @intFromFloat(@min(nb, 1.0e15)) else 0, if (ms >= 1 and ms <= 4.0e9) @intFromFloat(ms) else 0, 1);
+    if (c != .none) return rn(p, -1);
+    rn(p, @floatFromInt(@intFromEnum(f.status)));
+}
+
+// (h, limit, node budget, ms) -> how many solutions search found, up to the limit (-1 refused); the first is kept
+fn ring_FdCount(p: *anyopaque) callconv(.c) void {
+    const f = fdOf(p) orelse return rn(p, -1);
+    const lim = R.ring_vm_api_getnumber(p, 2);
+    const nb = R.ring_vm_api_getnumber(p, 3);
+    const ms = R.ring_vm_api_getnumber(p, 4);
+    const c = f.solve(.search, if (nb >= 1) @intFromFloat(@min(nb, 1.0e15)) else 0, if (ms >= 1 and ms <= 4.0e9) @intFromFloat(ms) else 0, if (lim >= 2) @intFromFloat(@min(lim, 1.0e15)) else 2);
+    if (c != .none) return rn(p, -1);
+    rn(p, @floatFromInt(f.solutions_counted));
+}
+
+// (h, variable) -> its value in the solution (0 with no solution)
+fn ring_FdValue(p: *anyopaque) callconv(.c) void {
+    const f = fdOf(p) orelse return rn(p, 0);
+    const v = R.ring_vm_api_getnumber(p, 2);
+    if (f.status != .solved or !(v >= 1) or v > @as(f64, @floatFromInt(f.solution.items.len))) return rn(p, 0);
+    rn(p, @floatFromInt(f.solution.items[@intFromFloat(v - 1)]));
+}
+
+// (h) -> the solution, one value per variable in order; [] with none
+fn ring_FdSolution(p: *anyopaque) callconv(.c) void {
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    const f = fdOf(p) orelse return R.ring_vm_api_retlist(p, out);
+    if (f.status == .solved) for (f.solution.items) |v| R.ring_list_adddouble(out, @floatFromInt(v));
+    R.ring_vm_api_retlist(p, out);
+}
+
+// (h, name) -> variables constraints status method checked nodes propagations solutions satvariables satclauses ns
+fn ring_FdStat(p: *anyopaque) callconv(.c) void {
+    const f = fdOf(p) orelse return rn(p, -1);
+    const n = str(p, 2);
+    const eq = std.ascii.eqlIgnoreCase;
+    var v: f64 = -1;
+    if (eq(n, "variables")) {
+        v = @floatFromInt(f.doms.items.len);
+    } else if (eq(n, "constraints")) {
+        v = @floatFromInt(f.cons.items.len);
+    } else if (eq(n, "status")) {
+        v = @floatFromInt(@intFromEnum(f.status));
+    } else if (eq(n, "method")) {
+        v = @floatFromInt(@intFromEnum(f.method_used));
+    } else if (eq(n, "checked")) {
+        v = if (f.checked) 1 else 0;
+    } else if (eq(n, "nodes")) {
+        v = @floatFromInt(f.nodes);
+    } else if (eq(n, "propagations")) {
+        v = @floatFromInt(f.propagations);
+    } else if (eq(n, "solutions")) {
+        v = @floatFromInt(f.solutions_counted);
+    } else if (eq(n, "satvariables")) {
+        v = @floatFromInt(f.sat_vars);
+    } else if (eq(n, "satclauses")) {
+        v = @floatFromInt(f.sat_clauses);
+    } else if (eq(n, "ns")) {
+        v = @floatFromInt(f.solve_ns);
+    }
+    rn(p, v);
+}
+
+fn ring_FdError(p: *anyopaque) callconv(.c) void {
+    const f = fdOf(p) orelse return retText(p, "");
+    retText(p, f.errorText());
+}
+
+fn ring_FdCodeName(p: *anyopaque) callconv(.c) void {
+    const v = R.ring_vm_api_getnumber(p, 1);
+    const max = @typeInfo(fd.Code).@"enum".fields.len;
+    if (!(v >= 0) or v >= @as(f64, @floatFromInt(max))) return retText(p, "");
+    retText(p, @as(fd.Code, @enumFromInt(@as(u8, @intFromFloat(v)))).name());
+}
+
 pub const regs = [_]R.Reg{
     .{ .name = "stzenginelogicnew", .func = &ring_New },
     .{ .name = "stzenginelogicfree", .func = &ring_Free },
@@ -545,6 +730,19 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginelogicqunknowns", .func = &ring_QUnknowns },
     .{ .name = "stzenginelogicqanswers", .func = &ring_QAnswers },
     .{ .name = "stzenginelogicqstat", .func = &ring_QStat },
+    .{ .name = "stzenginelogicfdnew", .func = &ring_FdNew },
+    .{ .name = "stzenginelogicfdfree", .func = &ring_FdFree },
+    .{ .name = "stzenginelogicfdvar", .func = &ring_FdVar },
+    .{ .name = "stzenginelogicfdvarvalues", .func = &ring_FdVarValues },
+    .{ .name = "stzenginelogicfdlinear", .func = &ring_FdLinear },
+    .{ .name = "stzenginelogicfdalldifferent", .func = &ring_FdAllDifferent },
+    .{ .name = "stzenginelogicfdsolve", .func = &ring_FdSolve },
+    .{ .name = "stzenginelogicfdcount", .func = &ring_FdCount },
+    .{ .name = "stzenginelogicfdvalue", .func = &ring_FdValue },
+    .{ .name = "stzenginelogicfdsolution", .func = &ring_FdSolution },
+    .{ .name = "stzenginelogicfdstat", .func = &ring_FdStat },
+    .{ .name = "stzenginelogicfderror", .func = &ring_FdError },
+    .{ .name = "stzenginelogicfdcodename", .func = &ring_FdCodeName },
 };
 
 pub fn ringlib_init(pRingState: ?*anyopaque) callconv(.c) void {

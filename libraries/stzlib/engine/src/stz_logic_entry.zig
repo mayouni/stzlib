@@ -20,4 +20,5 @@ test {
     _ = logic;
     _ = @import("sat.zig");
     _ = @import("query.zig");
+    _ = @import("fd.zig");
 }

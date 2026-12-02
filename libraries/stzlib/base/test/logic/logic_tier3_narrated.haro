@@ -1,0 +1,412 @@
+# The logic core's tier 3 (stzlib-logic R5): constraints over finite domains, solved by search or through the
+# vendored Kissat, every solution checked.
+# Run from inside test/logic on haro.exe:  STZ_ENGINE_DIR=<an engine with stz_logic> haro logic_tier3_narrated.haro
+#
+# A solution is checked twice: by the engine, against every constraint, before it is given; and here, by this
+# guard's own reading of what the problem means (no two queens attack, a Sudoku's rows, columns and boxes each hold
+# 1 to 9 and keep the givens). "No solution" is held on problems known to have none, by both methods. Counts are
+# held to the known numbers: 4 solutions for 6 queens, 92 for 8, 8 magic squares of order 3.
+
+load "../../logic/stzLogicConstraints.haro"
+
+$nPass = 0
+$nFail = 0
+$nSecStart = 0
+
+func Sec(tTitle)
+	if $nSecStart != 0
+		? "  [section time " + String((Clock() - $nSecStart) / ClocksPerSecond()) + " s]"
+	end
+	$nSecStart = Clock()
+	? Char(10) + "==== " + tTitle
+end
+
+func Scenario(tTitle)
+	? Char(10) + "SCENARIO: " + tTitle
+end
+
+func Shown(xValue)
+	if IsString(xValue)
+		return xValue
+	elseif IsNumber(xValue)
+		return String(xValue)
+	elseif IsList(xValue)
+		tOut = "["
+		nV = Len(xValue)
+		for i = 1 to nV
+			if i > 1
+				tOut = tOut + ", "
+			end
+			tOut = tOut + Shown(xValue[i])
+		end
+		return tOut + "]"
+	end
+	if xValue
+		return "true"
+	end
+	return "false"
+end
+
+func Then(tText, xGot, xWant)
+	if Shown(xGot) = Shown(xWant)
+		? "  THEN  " + tText + "  [PASS]"
+		$nPass++
+	else
+		? "  THEN  " + tText + "  [FAIL]"
+		? "    expected: " + Shown(xWant)
+		? "    got:      " + Shown(xGot)
+		$nFail++
+	end
+end
+
+func Summary
+	? Char(10) + "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+	if $nFail > 0
+		? "STATUS: FAILED"
+	else
+		? "STATUS: OK"
+	end
+end
+
+func Absolute(nX)
+	if nX < 0
+		return 0 - nX
+	end
+	return nX
+end
+
+# ---------------------------------------------------------------- problems
+
+func Queens(oC, nN)
+	vQ = []
+	for i = 1 to nN
+		vQ + oC.Variable(1, nN)
+	end
+	oC.AllDifferent(vQ)
+	for i = 1 to nN
+		for j = i + 1 to nN
+			oC.Linear([ 1, -1 ], [ vQ[i], vQ[j] ], "!=", j - i)
+			oC.Linear([ 1, -1 ], [ vQ[i], vQ[j] ], "!=", i - j)
+		end
+	end
+	return vQ
+end
+
+# the number of pairs of queens that attack each other, by this guard's own reading
+func Attacks(vRows)
+	nBad = 0
+	nN = Len(vRows)
+	for i = 1 to nN
+		for j = i + 1 to nN
+			if vRows[i] = vRows[j] or Absolute(vRows[i] - vRows[j]) = j - i
+				nBad++
+			end
+		end
+	end
+	return nBad
+end
+
+# a puzzle as 81 digits, 0 for an empty cell
+func SudokuCells(tGrid)
+	vC = []
+	for i = 1 to 81
+		vC + Number(SubStr(tGrid, i, 1))
+	end
+	return vC
+end
+
+func Sudoku(oC, vGiven)
+	vX = []
+	for i = 1 to 81
+		if vGiven[i] = 0
+			vX + oC.Variable(1, 9)
+		else
+			vX + oC.Variable(vGiven[i], vGiven[i])
+		end
+	end
+	for iR = 0 to 8
+		vRow = []
+		vCol = []
+		for iC = 0 to 8
+			vRow + vX[iR * 9 + iC + 1]
+			vCol + vX[iC * 9 + iR + 1]
+		end
+		oC.AllDifferent(vRow)
+		oC.AllDifferent(vCol)
+	end
+	for iBr = 0 to 2
+		for iBc = 0 to 2
+			vBox = []
+			for iR = 0 to 2
+				for iC = 0 to 2
+					vBox + vX[(iBr * 3 + iR) * 9 + iBc * 3 + iC + 1]
+				end
+			end
+			oC.AllDifferent(vBox)
+		end
+	end
+	return vX
+end
+
+# the number of rules a filled grid breaks, by this guard's own reading: each row, column and box holds 1 to 9 once,
+# and every given stays
+func SudokuFaults(vGiven, vSol)
+	nBad = 0
+	for i = 1 to 81
+		if vGiven[i] != 0 and vGiven[i] != vSol[i]
+			nBad++
+		end
+	end
+	for nUnit = 0 to 26
+		vSeen = [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+		for iK = 0 to 8
+			if nUnit < 9
+				nAt = nUnit * 9 + iK + 1
+			elseif nUnit < 18
+				nAt = iK * 9 + (nUnit - 9) + 1
+			else
+				nB = nUnit - 18
+				nAt = (Floor(nB / 3) * 3 + Floor(iK / 3)) * 9 + (nB % 3) * 3 + (iK % 3) + 1
+			end
+			nV = vSol[nAt]
+			if nV < 1 or nV > 9
+				nBad++
+			else
+				vSeen[nV] = vSeen[nV] + 1
+			end
+		end
+		for nV = 1 to 9
+			if vSeen[nV] != 1
+				nBad++
+			end
+		end
+	end
+	return nBad
+end
+
+# ================================================================ the guard
+
+Sec("1: a small problem")
+Scenario("x + y = 10 and x - y > 4, x and y from 1 to 9")
+oC = new stzLogicConstraints()
+nX = oC.Variable(1, 9)
+nY = oC.Variable(1, 9)
+oC.Linear([ 1, 1 ], [ nX, nY ], "=", 10)
+oC.Linear([ 1, -1 ], [ nX, nY ], ">", 4)
+Then("solved", oC.Solve(), true)
+Then("the first solution search reaches", oC.Solution(), [ 8, 2 ])
+Then("checked by the engine", oC.SolutionChecked(), true)
+Then("search was used (18 values in all)", oC.MethodUsed(), "search")
+oC.Destroy()
+
+Sec("2: queens")
+for nN = 6 to 8 step 2
+	Scenario(String(nN) + " queens, every solution counted by search")
+	oC = new stzLogicConstraints()
+	Queens(oC, nN)
+	nCount = oC.CountSolutions(100000)
+	if nN = 6
+		Then("4 solutions", nCount, 4)
+	else
+		Then("92 solutions", nCount, 92)
+	end
+	Then("the first one attacks nothing, by this guard's reading", Attacks(oC.Solution()), 0)
+	oC.Destroy()
+end
+for nN = 8 to 50 step 42
+	Scenario(String(nN) + " queens through Kissat")
+	oC = new stzLogicConstraints()
+	Queens(oC, nN)
+	oC.UseMethod("sat")
+	Then("solved", oC.Solve(), true)
+	Then("by SAT", oC.MethodUsed(), "sat")
+	Then("checked by the engine", oC.SolutionChecked(), true)
+	Then("no two queens attack, by this guard's reading", Attacks(oC.Solution()), 0)
+	? "    " + String(oC.SatClauses()) + " clauses, " + String(Divide(oC.SolveNanoseconds(), 1000000, 1)) + " ms"
+	oC.Destroy()
+end
+Scenario("50 queens with the method left to the engine")
+oC = new stzLogicConstraints()
+Queens(oC, 50)
+Then("solved", oC.Solve(), true)
+Then("it takes SAT: 2,500 values in all", oC.MethodUsed(), "sat")
+Then("no two queens attack", Attacks(oC.Solution()), 0)
+oC.Destroy()
+Scenario("3 queens: no solution, by both methods")
+for nM = 1 to 2
+	oC = new stzLogicConstraints()
+	Queens(oC, 3)
+	if nM = 1
+		oC.UseMethod("search")
+	else
+		oC.UseMethod("sat")
+	end
+	Then("answered", oC.Solve(), true)
+	Then("no solution (" + oC.MethodUsed() + ")", oC.HasNoSolution(), true)
+	oC.Destroy()
+end
+
+Sec("3: SEND + MORE = MONEY")
+Scenario("eight different digits, one sum over eight variables")
+oC = new stzLogicConstraints()
+vL = []
+for i = 1 to 8
+	vL + oC.Variable(0, 9)
+end
+# S E N D M O R Y
+oC.AllDifferent(vL)
+oC.Linear([ 1000, 91, -90, 1, -9000, -900, 10, -1 ], vL, "=", 0)
+oC.Linear([ 1 ], [ vL[1] ], "!=", 0)
+oC.Linear([ 1 ], [ vL[5] ], "!=", 0)
+oC.UseMethod("sat")
+Then("SAT refuses the sum over eight variables", oC.Solve(), false)
+Then("by name", oC.RefusalCode(), "LOGIC-FD-NOT-ENCODABLE")
+oC.UseMethod("auto")
+Then("the engine's own choice solves it", oC.Solve(), true)
+Then("by search", oC.MethodUsed(), "search")
+vS = oC.Solution()
+Then("S E N D M O R Y", vS, [ 9, 5, 6, 7, 1, 0, 8, 2 ])
+nSend = vS[1] * 1000 + vS[2] * 100 + vS[3] * 10 + vS[4]
+nMore = vS[5] * 1000 + vS[6] * 100 + vS[7] * 10 + vS[2]
+nMoney = vS[5] * 10000 + vS[6] * 1000 + vS[3] * 100 + vS[2] * 10 + vS[8]
+Then("9567 + 1085 = 10652, by this guard's arithmetic", nSend + nMore, nMoney)
+oC.Destroy()
+
+Sec("4: a Sudoku, by both methods")
+tGrid = "800000000003600000070090200050007000000045700000100030001000068008500010090000400"
+vGiven = SudokuCells(tGrid)
+vSols = []
+for nM = 1 to 2
+	oC = new stzLogicConstraints()
+	Sudoku(oC, vGiven)
+	if nM = 1
+		oC.UseMethod("search")
+	else
+		oC.UseMethod("sat")
+	end
+	Scenario("the puzzle, by " + oC.MethodUsed())
+	Then("solved", oC.Solve(), true)
+	vSol = oC.Solution()
+	Then("every row, column and box holds 1 to 9 once and every given stays, by this guard's reading", SudokuFaults(vGiven, vSol), 0)
+	? "    " + String(Divide(oC.SolveNanoseconds(), 1000000, 1)) + " ms, " + String(oC.Nodes()) + " search nodes, " + String(oC.SatClauses()) + " clauses"
+	vSols + Shown(vSol)
+	oC.Destroy()
+end
+Then("the two methods give the same grid (the puzzle has one solution)", vSols[1], vSols[2])
+
+Sec("5: sums over three variables: magic squares of order 3")
+Scenario("nine different numbers from 1 to 9, every row, column and diagonal summing to 15")
+oC = new stzLogicConstraints()
+vM = []
+for i = 1 to 9
+	vM + oC.Variable(1, 9)
+end
+oC.AllDifferent(vM)
+vLines = [ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7, 8, 9 ], [ 1, 4, 7 ], [ 2, 5, 8 ], [ 3, 6, 9 ], [ 1, 5, 9 ], [ 3, 5, 7 ] ]
+for i = 1 to 8
+	oC.Linear([ 1, 1, 1 ], [ vM[vLines[i][1]], vM[vLines[i][2]], vM[vLines[i][3]] ], "=", 15)
+end
+Then("8 squares", oC.CountSolutions(1000), 8)
+vSq = oC.Solution()
+nBad = 0
+for i = 1 to 8
+	if vSq[vLines[i][1]] + vSq[vLines[i][2]] + vSq[vLines[i][3]] != 15
+		nBad++
+	end
+end
+Then("the first sums to 15 on every line, by this guard's arithmetic", nBad, 0)
+Then("its centre is 5", vSq[5], 5)
+oC.Destroy()
+
+Sec("6: colours, by both methods")
+for nM = 1 to 2
+	Scenario("a cycle of five nodes, three colours (" + String(nM) + ")")
+	oC = new stzLogicConstraints()
+	vN = []
+	for i = 1 to 5
+		vN + oC.Variable(1, 3)
+	end
+	vE = [ [ 1, 2 ], [ 2, 3 ], [ 3, 4 ], [ 4, 5 ], [ 5, 1 ] ]
+	for i = 1 to 5
+		oC.Linear([ 1, -1 ], [ vN[vE[i][1]], vN[vE[i][2]] ], "!=", 0)
+	end
+	if nM = 2
+		oC.UseMethod("sat")
+	end
+	Then("solved", oC.Solve(), true)
+	vCol = oC.Solution()
+	nClash = 0
+	for i = 1 to 5
+		if vCol[vE[i][1]] = vCol[vE[i][2]]
+			nClash++
+		end
+	end
+	Then("no edge joins two nodes of one colour (" + oC.MethodUsed() + ")", nClash, 0)
+	oC.Destroy()
+end
+Scenario("four nodes all joined to each other, three colours")
+for nM = 1 to 2
+	oC = new stzLogicConstraints()
+	vN = []
+	for i = 1 to 4
+		vN + oC.Variable(1, 3)
+	end
+	oC.AllDifferent(vN)
+	if nM = 2
+		oC.UseMethod("sat")
+	end
+	oC.Solve()
+	Then("no solution (" + oC.MethodUsed() + ")", oC.HasNoSolution(), true)
+	oC.Destroy()
+end
+
+Sec("7: budgets")
+Scenario("12 queens, counted with at most 200 search nodes")
+oC = new stzLogicConstraints()
+Queens(oC, 12)
+oC.SetNodeBudget(200)
+nCount = oC.CountSolutions(1000000)
+? "    " + String(nCount) + " solutions found before the budget (12 queens have 14,200)"
+Then("the count stops short of 14,200", nCount < 14200, true)
+Then("within the budget", oC.Nodes() <= 200, true)
+oC.Destroy()
+Scenario("8 queens, one search node")
+oC = new stzLogicConstraints()
+Queens(oC, 8)
+oC.UseMethod("search")
+oC.SetNodeBudget(1)
+Then("Solve answers false", oC.Solve(), false)
+Then("stopped by the budget, not refused", oC.WasStopped() and oC.Refusal() = "", true)
+oC.Destroy()
+
+Sec("8: refusals, by name")
+oC = new stzLogicConstraints()
+Scenario("an empty domain")
+Then("refused", oC.Variable(5, 4), 0)
+Then("by name", oC.RefusalCode(), "LOGIC-FD-DOMAIN")
+Scenario("a domain spanning 100,001 values")
+Then("refused", oC.Variable(0, 100000), 0)
+Then("by name", oC.RefusalCode(), "LOGIC-FD-DOMAIN")
+nA = oC.Variable(1, 3)
+nB = oC.VariableOf([ 2, 4, 6 ])
+Scenario("a variable that does not exist")
+Then("refused", oC.AllDifferent([ nA, 9 ]), false)
+Then("by name", oC.RefusalCode(), "LOGIC-FD-VARIABLE")
+Scenario("an operator that is not one")
+Then("refused", oC.Linear([ 1, 1 ], [ nA, nB ], "~", 3), false)
+Then("by name", oC.RefusalCode(), "LOGIC-FD-CONSTRAINT")
+Scenario("two coefficients for one variable")
+Then("refused", oC.Linear([ 1, 1 ], [ nA ], "=", 3), false)
+Then("by name", oC.RefusalCode(), "LOGIC-FD-CONSTRAINT")
+Scenario("a domain of listed values is kept as listed")
+oC.Linear([ 1, 1 ], [ nA, nB ], "=", 7)
+Then("solved", oC.Solve(), true)
+tSol = Shown(oC.Solution())
+Then("one of the two solutions, a = 1, b = 6 or a = 3, b = 4", tSol = "[1, 6]" or tSol = "[3, 4]", true)
+Scenario("a problem is solved once")
+Then("a constraint after the solve is refused", oC.AllDifferent([ nA, nB ]), false)
+Then("by name", oC.RefusalCode(), "LOGIC-FD-SOLVED-ONCE")
+oC.Destroy()
+
+Sec("end")
+Summary()

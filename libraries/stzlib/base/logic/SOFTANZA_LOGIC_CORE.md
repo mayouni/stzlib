@@ -8,7 +8,7 @@ the stzlib-logic desk in three tiers:
 |---|---|---|---|
 | 1 | facts and rules over constants, evaluated bottom-up to a fixed point | R1 | built |
 | 2 | questions with unknowns, answered top-down with unification and backtracking | R4 | built |
-| 3 | constraints over finite sets of values | R5 | to come |
+| 3 | constraints over finite sets of values | R5 | built |
 
 The specialised solvers are vendored beside the core: Kissat (SAT) at R3, built; clingo, HiGHS and Z3 after it.
 
@@ -156,6 +156,37 @@ The engine API (prefix `StzEngineLogicQ`): `New()`, `Free(h)`, `Load(h, text)`, 
 `depthdeclared`, `clauses`, `peakbytes`. The stzlib face is `base/logic/stzLogicQuery.haro`: the class
 `stzLogicQuery` and the function `StzLogicQueryCheck`.
 
+## Tier 3: constraints over finite domains (rung R5)
+
+A problem is variables, each taking one of a finite set of whole numbers (its **domain**, at most 65,536 values
+wide), and constraints: **linear** (`a1*x1 + ... OP c`, OP one of `=`, `!=`, `<=`, `>=`, `<`, `>`) and
+**all different**. Solving answers a solution, that there is none, or that the budget stopped it.
+
+- **Search**: propagation removes the values no solution can take -- bounds reasoning on linear constraints, value
+  removal and a pigeonhole count on all-different -- then a depth-first search tries the variable with the fewest
+  values left, value by value. It can count every solution (8 queens: 92; 3 x 3 magic squares: 8).
+- **SAT**: the direct encoding -- one Boolean for each variable and value, exactly one true per variable -- with
+  all-different and linear constraints over one or two variables written as clauses, solved by the vendored
+  Kissat. 50 queens: 203,400 clauses, 319 ms.
+- **The engine's choice**: SAT when every constraint can be written as clauses and the domains hold more than
+  2,000 values in all; search otherwise (a linear constraint over three or more variables is search's).
+- **Every solution, from either method, is checked against every constraint** before it is given.
+
+| name | refused |
+|---|---|
+| `LOGIC-FD-DOMAIN` | an empty domain, or one spanning more than 65,536 values |
+| `LOGIC-FD-VARIABLE` | a variable that does not exist |
+| `LOGIC-FD-CONSTRAINT` | an unknown operator, or coefficients and variables that do not pair up |
+| `LOGIC-FD-NOT-ENCODABLE` | SAT asked for a linear constraint over more than two variables, or to count |
+| `LOGIC-FD-SOLVED-ONCE` | a constraint added after the solve |
+| `LOGIC-FD-SOLUTION-WRONG` | a solution that breaks a constraint (never expected; it is checked) |
+
+The engine API (prefix `StzEngineLogicFd`): `New()`, `Free(h)`, `Var(h, lo, hi)`, `VarValues(h, values)`,
+`Linear(h, coefs, vars, op, c)`, `AllDifferent(h, vars)`, `Solve(h, method, nodes, ms)` (method 0 the engine's
+choice, 1 search, 2 SAT; answers 10, 20 or 0, or -1 when refused), `Count(h, limit, nodes, ms)`, `Value(h, v)`,
+`Solution(h)`, `Stat(h, name)`, `Error(h)`, `CodeName(n)`. The stzlib face is `base/logic/stzLogicConstraints.haro`:
+the class `stzLogicConstraints`.
+
 ## The SAT solver (rung R3)
 
 Kissat 4.0.4 (MIT, C) is vendored in `engine/vendor/kissat`, unedited, and compiled into `stz_logic`. It answers
@@ -189,7 +220,8 @@ after each clause)`, `Solve(h, conflicts, ms)` answering 10, 20 or 0 (or -1 when
 | `base/test/logic/logic_tier1_narrated.haro` | 16 programs against hand-worked answers and a naive evaluator written in the guard; the court's refusals by name; the budget; proofs; provenance on and off |
 | `base/test/logic/logic_graphrule_twin_narrated.haro` | stzGraphRule's transitivity, symmetry and hierarchy, one call and to their closure, against tier 1 on six graphs |
 | `base/test/logic/logic_tier2_narrated.haro` | tier 2: hand-worked answers on compound terms; tier 1's facts on seven R2 programs and a small points-to; the court, and where it differs from tier 1's; the bounds; the runtime refusals; a search 9,000 deep |
+| `base/test/logic/logic_tier3_narrated.haro` | tier 3: queens counted and solved by both methods, 50 queens through Kissat, SEND + MORE = MONEY, a Sudoku by both methods, magic squares, colourings, problems with no solution, the budgets, the refusals -- every solution checked again by the guard's own reading |
 | `base/test/logic/logic_sat_narrated.haro` | Kissat: models checked again by the guard's own evaluation on 30 random problems and on problems with a known solution; unsatisfiable answers on pigeonhole problems, a complete graph of four in three colours and the empty clause; the budget; the refusals |
 | `zig test -lc src/query.zig` (in the engine) | tier 2's unit tests, and tier 1's with them |
 | `zig test -lc src/logic.zig` (in the engine) | the core's own unit tests |
-| `zig test` of `src/sat.zig` with Kissat's sources (in the engine) | the SAT layer's unit tests |
+| `zig test` of `src/fd.zig` with Kissat's sources (in the engine) | tier 3's unit tests, and the SAT layer's with them |
