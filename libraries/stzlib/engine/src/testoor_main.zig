@@ -23,6 +23,7 @@
 //!   testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]
 //!   testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]
 //!   testoor walk ROOT --cases [--haro PATH] [--twin PATH]   (every court_cases.json under ROOT)
+//!   testoor varies (FILE.haro [--haro PATH] | --graph GRAPH.json --facts FACTS.json) [--logbook RUN.json] [--out FILE.json]
 //!   testoor exhaust TOUR.haro --picks N [--depth K] [--seed S] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]
 //!   testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]
 //!   testoor version
@@ -114,6 +115,7 @@ const Xp = @import("testoor_explain.zig");
 const Pp = @import("testoor_propose.zig");
 const Ex = @import("testoor_exhaust.zig");
 const Cs = @import("testoor_cases.zig");
+const Va = @import("testoor_varies.zig");
 const Ck = @import("testoor_clock.zig");
 
 const version_line = "testoor 3.5 (protocol 2; the Zig core)";
@@ -132,7 +134,7 @@ fn say(s: []const u8) void {
 }
 
 fn usage() noreturn {
-    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]\n       testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]\n       testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]\n       testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor bind GRAPH.json \"SENTENCE\" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl\n       testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]\n       testoor exhaust TOUR.haro --picks N [--depth K] [--seed S] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]\n       testoor version\n");
+    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]\n       testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]\n       testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]\n       testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor bind GRAPH.json \"SENTENCE\" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl\n       testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]\n       testoor exhaust TOUR.haro --picks N [--depth K] [--seed S] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]\n       testoor varies (FILE.haro [--haro PATH] | --graph GRAPH.json --facts FACTS.json) [--logbook RUN.json] [--out FILE.json]\n       testoor version\n");
     std.process.exit(2);
 }
 
@@ -1488,6 +1490,96 @@ fn casesCmd(a: std.mem.Allocator, args: []const []const u8) !void {
     try fw.interface.flush();
 }
 
+/// `testoor varies`: what can make two runs differ, for every function of a Haro unit (testoor_varies.zig,
+/// TESTOOR_ON_HARO.md rung 4): the checker's facts (`haro check --facts`) followed on Testoor's graph (`haro graph`)
+fn variesCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    var haro: []const u8 = std.process.getEnvVarOwned(a, "HARO_EXE") catch "haro";
+    var file: []const u8 = "";
+    var graph_file: []const u8 = "";
+    var facts_file: []const u8 = "";
+    var log_file: []const u8 = "";
+    var out: []const u8 = "";
+    var i: usize = 2;
+    while (i < args.len) : (i += 1) {
+        if (i + 1 < args.len and eq(args[i], "--haro")) {
+            haro = args[i + 1];
+            i += 1;
+        } else if (i + 1 < args.len and eq(args[i], "--graph")) {
+            graph_file = args[i + 1];
+            i += 1;
+        } else if (i + 1 < args.len and eq(args[i], "--facts")) {
+            facts_file = args[i + 1];
+            i += 1;
+        } else if (i + 1 < args.len and eq(args[i], "--logbook")) {
+            log_file = args[i + 1];
+            i += 1;
+        } else if (i + 1 < args.len and eq(args[i], "--out")) {
+            out = args[i + 1];
+            i += 1;
+        } else if (file.len == 0 and !std.mem.startsWith(u8, args[i], "--")) {
+            file = args[i];
+        } else usage();
+    }
+    if ((graph_file.len == 0) != (facts_file.len == 0)) fail("testoor varies: --graph and --facts go together; or give a .haro unit\n");
+    if (file.len == 0 and graph_file.len == 0) usage();
+    var graph_text: []const u8 = undefined;
+    var facts_text: []const u8 = undefined;
+    if (graph_file.len > 0) {
+        graph_text = std.fs.cwd().readFileAlloc(a, graph_file, 1 << 30) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor varies: cannot read {s}: {s}" ++ "\n", .{ graph_file, @errorName(e) }));
+        facts_text = std.fs.cwd().readFileAlloc(a, facts_file, 1 << 30) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor varies: cannot read {s}: {s}" ++ "\n", .{ facts_file, @errorName(e) }));
+    } else {
+        std.fs.cwd().access(file, .{}) catch fail(try std.fmt.allocPrint(a, "testoor varies: no such file: {s}" ++ "\n", .{file}));
+        const dir = std.fs.path.dirname(file) orelse ".";
+        const base = std.fs.path.basename(file);
+        const gr = std.process.Child.run(.{ .allocator = a, .argv = &.{ haro, "graph", base }, .cwd = dir, .max_output_bytes = 1 << 30 }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor varies: cannot run {s}: {s}" ++ "\n", .{ haro, @errorName(e) }));
+        if (std.mem.indexOf(u8, gr.stdout, "FILE|") == null)
+            fail(try std.fmt.allocPrint(a, "testoor varies: haro graph printed no unit for {s}" ++ "\n" ++ "{s}", .{ file, gr.stderr }));
+        graph_text = try Hg.fromLines(a, gr.stdout, dir);
+        const fr = std.process.Child.run(.{ .allocator = a, .argv = &.{ haro, "check", "--facts", base }, .cwd = dir, .max_output_bytes = 1 << 30 }) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor varies: cannot run {s}: {s}" ++ "\n", .{ haro, @errorName(e) }));
+        facts_text = fr.stdout;
+    }
+    const gd = J.parse(a, graph_text) catch fail("testoor varies: the graph is not a JSON document\n");
+    const g = G.fromValue(a, gd) catch fail("testoor varies: the graph is not a graph record\n");
+    const fd = J.parse(a, facts_text) catch fail("testoor varies: the facts are not a JSON document (haro check --facts)\n");
+    const sd = Va.seedsFromFacts(a, fd, g) catch fail("testoor varies: the facts hold no functions (haro check --facts)\n");
+    const r = try Va.compute(a, g, sd);
+    // with a run's record: for each tour, the functions it ran that can make two runs differ
+    var tours: ?[]const Va.TourVary = null;
+    if (log_file.len > 0) {
+        const lt = std.fs.cwd().readFileAlloc(a, log_file, 1 << 30) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor varies: cannot read {s}: {s}" ++ "\n", .{ log_file, @errorName(e) }));
+        const ld = J.parse(a, lt) catch fail("testoor varies: the logbook is not a JSON document\n");
+        tours = try Va.toursReached(a, r, g, ld);
+    }
+    try writeOrSay(a, "varies", out, try Va.recordJsonWith(a, r, tours));
+    if (tours) |tv| for (tv) |t| {
+        var tb = T.Buf.init(a);
+        for (t.reached, 0..) |rc, k| {
+            if (k > 0) try tb.s("; ");
+            try tb.s(try std.fmt.allocPrint(a, "{s}: {d} function(s)", .{ rc.kind, rc.functions.len }));
+        }
+        sayErr(try std.fmt.allocPrint(a, "testoor varies: {s} reached {s}" ++ "\n", .{ t.file, if (t.reached.len == 0) "nothing that can vary" else try tb.done() }));
+    };
+    var b = T.Buf.init(a);
+    for (try Va.tally(a, r), 0..) |t, k| {
+        if (k > 0) try b.s(", ");
+        try b.s(try std.fmt.allocPrint(a, "{d} by {s}", .{ t.n, t.kind }));
+    }
+    var may: usize = 0;
+    var open: usize = 0;
+    for (r.listed) |f| {
+        if (f.may_vary) may += 1;
+        if (f.open_reach) open += 1;
+    }
+    sayErr(try std.fmt.allocPrint(a, "testoor varies: {d} of {d} functions can make two runs differ ({s}); {d} may, the facts giving one reason; {d} reach a call by a name built while running; {d} impure functions of the facts not in the graph" ++ "\n", .{
+        Va.varyCount(r), r.functions, try b.done(), may, open, r.unjoined.len,
+    }));
+}
+
 fn sayErr(s: []const u8) void {
     std.fs.File.stderr().writeAll(s) catch {};
 }
@@ -1643,6 +1735,7 @@ pub fn main() !void {
     if (args.len >= 3 and eq(args[1], "draft")) return draftCmd(a, args);
     if (args.len >= 3 and eq(args[1], "exhaust")) return exhaustCmd(a, args);
     if (args.len >= 3 and eq(args[1], "cases")) return casesCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "varies")) return variesCmd(a, args);
     if (args.len >= 3 and eq(args[1], "recall")) return recallCmd(a, args);
     if (args.len >= 3 and eq(args[1], "report")) return report(a, args);
     if (args.len < 3 or (!eq(args[1], "run") and !eq(args[1], "walk"))) usage();

@@ -1,0 +1,9 @@
+load "dice.haro"
+
+print "[testoor stop the total of three prices]"
+vPrices = [4, 10, 6]
+if Total(vPrices) = 20
+    print "[testoor ok the total is 20]"
+else
+    print "[testoor fail the total is 20]"
+end

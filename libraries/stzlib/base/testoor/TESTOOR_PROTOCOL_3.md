@@ -1004,6 +1004,45 @@ bytes. A refusal's name changed in a copy (`NO_HOLDER` to `NO_OWNER`) fails its 
 files of other shapes (`a_cases.json`, `forms_cases.json`, `narration_cases.json`, `multi_cases.json`, and v0.81's
 `cases/` folders judged by `court.py`) are not read yet.
 
+### 6.19 What can make two runs differ: `testoor varies` (TESTOOR_ON_HARO.md, rung 4)
+
+    testoor varies FILE.haro [--haro PATH] [--logbook RUN.json] [--out FILE.json]
+    testoor varies --graph GRAPH.json --facts FACTS.json [--logbook RUN.json] [--out FILE.json]
+
+The Principal, 2026-12-02: "Agreed, start rung 4". Testoor's fourth principle is that whatever changes between two runs
+is written down. In Haro the checker marks each function that touches the world in its own lines (`haro check --facts`,
+`impure`, with the call and the line), and follows no call; Testoor's graph follows them
+(`engine/src/testoor_varies.zig`). Together they name every function that can make two runs differ, by what, and through
+the shortest chain of calls: `Twice -> Rolled`, `calls Random()`.
+
+**A source and an effect.** A source is read from outside, so two runs can differ: **the clock** (Clock, Date, Time,
+EpochTime), **chance** (Random), **a file** (Read, FRead, FOpen), **a person's input** (Input), **another program**
+(System), **code loaded while running** (Eval, LoadLib, LoadLibFile). An effect is done to the outside: **prints**,
+**writes a file** (Write, FWrite, Remove), **writes a global**. A wording the table does not know is kept as written and
+counted as a source.
+
+**Two bounds, each in the record (`bounds`):** the checker's facts give one reason a function, the first met, so a
+function whose reason is an effect may read a source they do not list: it is `may_vary`, never "cannot vary". And a
+caller of a call by a name built while running (an open node) may vary by a call the graph cannot follow: `open_reach`,
+with the chain to the open node.
+
+**The record** (`"testoor":"varies"`): `functions` (the graph's, its files' own statements left out), `vary` (how many
+have a source), `by_kind`, and `listed`, each function with its `ways` (kind, source or effect, the checker's reason and
+line, the chain), `may_vary` and `open_reach`; `unjoined` names an impure function of the facts with no node in the graph.
+**With `--logbook`** (a run made with `--graph` on a probed copy, 6.8), `tours`: for each tour, the functions it ran
+(evidence `observed`) that can vary, grouped by kind, beside its seed and its interruptions. It judges nothing yet: a
+clock a tour sets prints no line, and a seed the tour chose is not told apart from one the runner offered, so which kinds
+a tour controls is not in the record. That check is the rest of the rung.
+
+**Measured 2026-12-02** on haro `31ffd05`:
+- the Aicha program (`aicha.haro`, aicha `91c45df`, read only, its tree identical before and after), in 0.5 s: **52 of 189
+  functions can make two runs differ, 43 by a file, 19 by the clock, 22 by code loaded while running, none by chance**;
+  the longest chain is eight calls, `Talk -> Turn -> Answer -> AnswerByModel -> ModelChoice -> ModelLetter -> LoadModel ->
+  LoadEngine`, `calls LoadLib()`. **51 are `may_vary`**: their first reason is an effect (38 write a global, 10 print),
+  among them `ReadKnowFile` and `ReadAgent`, which read files the facts do not list;
+- a module of four functions and two tests, probed and run (`study/haro/`): the test of two dice reached chance through
+  `Rolled` and `Twice` and the clock through `Stamped`; the test of a total reached nothing that can vary.
+
 ## 7. Conformance
 
 Written by hand from section 2 before the code, and reproduced by the core on its first run (`zig build test-testoor`).

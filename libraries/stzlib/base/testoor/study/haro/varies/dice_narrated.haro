@@ -1,0 +1,15 @@
+load "dice.haro"
+
+print "[testoor stop two dice and the clock]"
+nT = Twice(6)
+if nT >= 2
+    print "[testoor ok two dice give at least 2]"
+else
+    print "[testoor fail two dice give at least 2]"
+end
+nC = Stamped()
+if nC >= 0
+    print "[testoor ok the clock reads a number]"
+else
+    print "[testoor fail the clock reads a number]"
+end
