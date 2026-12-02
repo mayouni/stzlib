@@ -538,9 +538,14 @@ the site's first screen and its Why part, written from Part I's sentences; then 
                         contents' version 11. The ledger's line 450, written before his words reached it, ruled (a)
                         a study with nothing built and (b) no wait; his own words supersede it, relayed to Central
 
+      TESTOOR-SUBTITLESET-01: DECIDED -- "(a)" (the Principal, 2026-12-02, TESTOOR-D16): the setting (a), which the
+                        cover carries; read so as the one question of two put as a choice among a, b and c
+      TESTOOR-BOOKPLAN-01 (a): DECIDED in effect by the same words: the contents' version 13 is the plan written from
+      TESTOOR-BOOKPLAN-01 (f): DECIDED -- "go for the introduction and Part I" (TESTOOR-D16); drafted, section 9
+
     waiting:
       - TESTOOR-SUBTITLESET-01: which of the three settings of the two-level subtitle goes on the cover -> the
-                 Principal
+                 Principal (DECIDED above; kept here as raised, for the record of the stem)
                  [routed: raised again under a stem of its own, as the ledger's line 462 asks; it was
                  TESTOOR-COVER-02, whose stem it shared with a closed row]
                  class: perceptual
@@ -549,8 +554,7 @@ the site's first screen and its Why part, written from Part I's sentences; then 
       - TESTOOR-BOOKPLAN-01: the book and the site, after the re-plan on Haro -> the Principal
                  [routed: in this desk's chat, 2026-12-02; raised under a stem of its own, because the ledger's line
                  452 closed the stem TESTOOR-BOOK and with it the parts (c) to (i) of the earlier row]
-        (a) the contents, version 11 (TESTOOR_BOOK_CONTENTS.md, and the page TESTOOR_BOOK_PLAN.html): his reading;
-            each title is his call. class: naming
+        (a) the contents, version 13: DECIDED in effect (TESTOOR-D16); each title stays his call. class: naming
         (b) Haro on the cover: the ruled subtitle stays as it is; recommended, Haro is named in the back cover's first
             line and in the introduction's (section 2.4). class: naming
         (c) the words: "tour" stays, by his own sentence; plain words for the other travel words; Haro's own words used
@@ -559,7 +563,8 @@ the site's first screen and its Why part, written from Part I's sentences; then 
         (e) where they live: a repository testoor-book on the press (it exists on this machine, with no remote), a
             site testoor-site on GitHub Pages; and until then, whether this plan may be pushed with stzlib, which is
             public. class: outward
-        (f) the go: write the introduction and Part I in the loop of section 6. class: judgement
+        (f) the go: DECIDED, TESTOOR-D16; the introduction and Part I are drafted (section 9) and wait for his
+            reading, with five questions in testoor-book QUESTIONS-FOR-THE-AUTHOR.md. class: judgement
         (g) a rung for agents while they run: a model's answer written in the test as a recorded answer (section
             2.1); not built, not planned, his to ask for. class: judgement
         (h) the seven principles: their names and their count are the author's (section 2.2). class: naming
@@ -630,3 +635,47 @@ changing a claim, which gave the book a chapter. This desk found the fourth kind
 against the code: interruptions that Testoor does not have, and an AI agent credited with what are Testoor's own
 commands. A reader who knows nothing of the project cannot find that kind, which is why the loop of section 6 has a
 verifier before its first newcomer.
+
+---
+
+## 9. The introduction and Part I, drafted (2026-12-02)
+
+On the Principal's "(a), go for the introduction and Part I" (TESTOOR-D16), in the book's own repository, `testoor-book`
+(local, no remote): its brief (`CLAUDE.md`, the framework 0.8), its decisions (`DECISIONS.md`), its questions for the
+author (`QUESTIONS-FOR-THE-AUTHOR.md`), its plan (`src/structure.yaml`, the contents' version 13) and eight pages,
+`src/en/00` to `07`.
+
+**The book runs.** Every command a page prints is given to `haro` or `testoor` in one working folder: Haro's `spike`
+folder at haro `854f02b`, with the book's examples laid over it, each page in a fresh copy (`tools/book_run.py`). A file
+the reader saves and a file the page shows are blocks of their own; nothing printed is typed. **21 runs, all answer as
+printed**, among them two that check what their page claims (a time under a second; a refusal's `why` and `todo` word
+for word). `tools/build_reader.py` writes the pages as a reader reads them, `build/en/`, with every shown file filled
+and every run's verdict, date and commit under it.
+
+**What the pages show, all of it run:** the introduction's test of a two-function Haro program (3 claims true, 1 not
+reached, exit 1) and the same record as data; chapter 1, an agent's fix judged by a run; chapter 2, the ledger's points
+and floors and a refinement accepted, then undone to the same bytes; chapter 3, Aicha's raise refused at the trust stage
+(`TRUST_FLOOR`) and its words accepted on a point floored `llm`; chapter 4, the ledger's declaration judged by the
+meta-court and its court forged in place, a ledger accepted and one refused (`ONE_LIMIT`), and the ledger read back;
+chapter 5, two refinements accepted by every stage, and a test of one day's postings that keeps its claim after the
+first and not after the second; chapter 6, the library's figures of 5 October 2026 and a run repeated with one seed;
+chapter 7, the six habits, and `testoor graph` naming the program's functions.
+
+**The loop of section 6, run once through:** two fresh verifiers (introduction and chapters 1 to 3: wrong 11,
+unsupported 4, overclaim 8; chapters 4 to 7: wrong 8, unsupported 4, overclaim 8), each item checked against the record
+before its fix, the reports in `research/verify/`; one voice reading of the part; two newcomer readings of every page
+(stops, first round to second: 11 to 6, 8 to 4, 6 to 4, 7 to 7, 8 to 7, 9 to 6, 7 to 4, 5 to 4). Among the verifiers'
+findings, read in Haro's code at the pin: the gate's structural stage checks the ledger given and derivation the refined
+one; the inverse is written in the same step; the charter's articles keep their numbers among six. **The readers found
+what no reading of the code would: two sentences that contradicted each other, and a page that leaned on words only an
+earlier page explained.**
+
+**Owed before the part is published, by this desk:** the commits the pages cite are local (stzlib `503237263`, for the
+185 tests) and reach main with the Principal's push; the book's examples and Testoor itself need a place a reader
+downloads them from (Q-DOWNLOAD); the second newcomer readings still list words that a reader with no book on computing
+meets for the first time, and a third reading follows the author's.
+
+**His:** the five questions of `QUESTIONS-FOR-THE-AUTHOR.md` (the name's story, the voice of "What is usually done",
+the order of size of chapter 1, where a reader gets Testoor, the working folder) and a sixth on naming other projects'
+tools (Q-TOOLS); and the reading of the eight pages, `build/en/index.html`, after which a page moves from `draft` on his
+word only.
