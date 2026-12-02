@@ -214,11 +214,26 @@ func _StzReleaseCard(paR, pcVersion)
 	if left(paR[:upstream], len($cStzHubBase) + 1) = $cStzHubBase + "/"
 		_c_ += "base_model: " + right(paR[:upstream], len(paR[:upstream]) - len($cStzHubBase) - 1) + _cNl_
 	ok
-	_c_ += "tags:" + _cNl_ + "- softanza" + _cNl_ + "- gguf" + _cNl_ + "- stz-ocr-graph" + _cNl_ + "---" + _cNl_ + _cNl_
+	# a hearing model is in whisper.cpp's own form; every other converted file is a Softanza graph model
+	_bSpeech_ = 1
+	for _k_ = 1 to len(paR[:paths])
+		if left(paR[:paths][_k_], 7) != "speech/" _bSpeech_ = 0 ok
+	next
+	if _bSpeech_ = 1
+		_c_ += "tags:" + _cNl_ + "- softanza" + _cNl_ + "- whisper" + _cNl_ + "- ggml" + _cNl_ + "- automatic-speech-recognition" + _cNl_ + "---" + _cNl_ + _cNl_
+	else
+		_c_ += "tags:" + _cNl_ + "- softanza" + _cNl_ + "- gguf" + _cNl_ + "- stz-ocr-graph" + _cNl_ + "---" + _cNl_ + _cNl_
+	ok
 	_c_ += "# " + paR[:title] + ", converted for Softanza" + _cNl_ + _cNl_
-	_c_ += "These files are " + paR[:title] + " converted by [Softanza](" + $cStzSoftanzaSource + ") from [its upstream](" + paR[:upstream] +
-	       "). They are GGUF files of architecture `stz-ocr-graph`: the Softanza engine reads them. They are not llama.cpp models, and llama.cpp " +
-	       "cannot run them." + _cNl_ + _cNl_ +
+	_c_ += "These files are " + paR[:title] + " converted by [Softanza](" + $cStzSoftanzaSource + ") from [its upstream](" + paR[:upstream] + "). "
+	if _bSpeech_ = 1
+		_c_ += "Each is a Whisper model in whisper.cpp's own file form (ggml): its header, its 80 mel filters, its vocabulary, then its tensors. " +
+		       "The Softanza engine reads it, and so does whisper.cpp." + _cNl_ + _cNl_
+	else
+		_c_ += "They are GGUF files of architecture `stz-ocr-graph`: the Softanza engine reads them. They are not llama.cpp models, and llama.cpp " +
+		       "cannot run them." + _cNl_ + _cNl_
+	ok
+	_c_ +=
 	       "Release " + pcVersion + ". Softanza fetches a file from here only on a developer's explicit call (`StzModelFetchFile`), streams it to disk, " +
 	       "and keeps it only when its sha256 is the one written in Softanza's own catalogue (`models/catalog.zcat`, in git). This repository is a " +
 	       "mirror; the catalogue is the authority." + _cNl_ + _cNl_
@@ -238,7 +253,7 @@ func _StzReleaseCard(paR, pcVersion)
 	       "against the other implementations of the same faculty. They do not say what it will do on your data, and they are not a benchmark " +
 	       "of the original model." + _cNl_ + _cNl_
 	_c_ += "## Check" + _cNl_ + _cNl_ + "```" + _cNl_ + "sha256sum -c SHA256SUMS" + _cNl_ + "```" + _cNl_ + _cNl_ +
-	       "In Softanza, a graph model is parsed only once its sha256 is the recorded one; a file with any other digest is refused before parsing." + _cNl_ + _cNl_
+	       "In Softanza, a model is read only once its sha256 is the recorded one; a file with any other digest is refused before it is read." + _cNl_ + _cNl_
 	_c_ += "## Licence" + _cNl_ + _cNl_ + _cLic_ + ", as the upstream model: see LICENSE and NOTICE. The upstream model card governs its intended use." + _cNl_
 	return _c_
 

@@ -70,14 +70,18 @@ Scenario("The publish gate: converted files with a permissive licence and its te
 		ok
 	next
 	? "   gate: " + nPass + " publishable, " + nDownload + " linked to their upstream, " + nDerive + " derived"
-	Then("every converted file passes: 17", nPass, 17)
+	Then("every converted file passes: 18 (the 18th is the Hausa hearing model, HAUSA-PUBLISH-01 ruled 2026-12-02)", nPass, 18)
 	Then("every downloaded file is linked, never republished: 12 (the 9th is the optional pack's Bolt GGUF, MP2; the 10th to 12th are the hearing models Whisper small, base and tiny)", nDownload, 12)
 	Then("the derived file (the refused shift patch) is not published", nDerive, 1)
-	Then("one file waits on a decision, named here: where the converted Hausa hearing model would be published (HAUSA-PUBLISH-01): " + @@(aOther), len(aOther) = 1 and StzFindFirst("speech/ggml-small-hausa.bin", "" + aOther[1]) > 0, TRUE)
+	Then("no converted file waits on a decision: " + @@(aOther), len(aOther), 0)
 	nInRepos = 0
 	aR = StzModelRepos()
 	for i = 1 to len(aR)  nInRepos += len(aR[i][:paths])  next
-	Then("the repository rows hold exactly the 17, in 9 repositories", nInRepos = 17 and len(aR) = 9, TRUE)
+	Then("the repository rows hold exactly the 18, in 10 repositories", nInRepos = 18 and len(aR) = 10, TRUE)
+	cHa = _StzReleaseCard(StzModelRepoOf("speech/ggml-small-hausa.bin"), "v0-guard")
+	Then("the Hausa model's card says it is in whisper.cpp's own form, tagged for speech", StzFindFirst("whisper.cpp's own file form", cHa) > 0 and StzFindFirst("- automatic-speech-recognition", cHa) > 0, TRUE)
+	Then("...and does not claim it is a graph model llama.cpp cannot run", StzFindFirst("stz-ocr-graph", cHa) + StzFindFirst("cannot run them", cHa), 0)
+	Then("...and gives its measurement on the hearing golden set", StzFindFirst("implementation `whisper-small-hausa`", cHa) > 0, TRUE)
 
 	cCat = cRes + "/release_demo.zcat"
 	write(cCat, read(StzModelCatalogFile()) + char(10) +

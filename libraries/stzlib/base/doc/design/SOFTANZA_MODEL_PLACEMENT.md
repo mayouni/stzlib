@@ -136,7 +136,7 @@ All of them read the registry's own data; none decides anything the registry doe
   byte for byte; OWL-ViT's two (torch exports) and the Arabic and Cyrillic recognisers (no source on this machine) are marked not replayed.
 - **MP3b built** (2026-11-05, the author's word: "Hugging Face, org softanza"). The machinery is library code; nothing is uploaded by it.
   - *The gate* (`StzModelPublishGate`): only a file Softanza CONVERTED, under a permissive licence, named by a `repo` row whose licence TEXT
-    is in `models/licences/`. 17 files pass, in nine repositories; the 8 downloaded files are linked to their upstream, never republished;
+    is in `models/licences/`. 17 files pass, in nine repositories (18 in ten since 2026-12-02, when the Hausa hearing model was added: HAUSA-PUBLISH-01); the 8 downloaded files are linked to their upstream, never republished;
     the refused OWL-ViT shift patch is derived, so it is remade, never published.
   - *The stager* (`StzModelReleaseStage(version, folder, repos)`): one folder per repository with the catalogued bytes (each copy checked
     again), a model card (hub metadata; what the files are and are not -- not llama.cpp models; each file's sha256, source and steps; what

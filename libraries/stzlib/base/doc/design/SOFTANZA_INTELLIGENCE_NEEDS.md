@@ -250,3 +250,13 @@ French and Hausa.
     small and 13.6% for Whisper base, at 1.4 times small's time on the CPU and 3.2 GB on disk
     (`base/test/clusterbench/README.md`, last section). It is the court's strongest Arabic hearer; the dialect sets wait
     on recordings of them, and an engine path for it is weighed against its size when a client needs Arabic hearing.
+- **Ruled by the Principal in chat, 2026-12-02**, on the two questions this desk had left open:
+  - RADAR-OCRREFERENCE-01: "OCRia-1: yes". The 5.8 GB download and one run on the OCR faculty's golden pages, as an
+    evaluation reference only. Its licence (read before the download, from the published package) names evaluating and
+    benchmarking the model, results published, among its research purposes, which every size of user may do. The
+    package is two llama.cpp files, so it runs on the llama.cpp this desk built from source that morning and nothing is
+    installed. The weights are deleted after the run.
+  - HAUSA-PUBLISH-01: "Add it" -- choice (a). The converted Hausa hearing model gets the catalogue's tenth repository
+    row, `softanza/whisper-small-hausa-ggml`, beside the nine of MP3b, so it goes up with them when the upload runs
+    (MP3B-UPLOAD-01, which waits on a signed-in Hugging Face account). The Principal tests it in a current project
+    meanwhile, from the converted file on this machine.
