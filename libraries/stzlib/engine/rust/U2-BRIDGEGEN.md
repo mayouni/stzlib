@@ -86,3 +86,66 @@ STZ_SRC=<folder holding libraries/stzlib/engine/src at the ref> STZ_OUT=bridge-k
 STZ_RUST_TARGET=<folder> haro tools/build.haro stz_numtheory
 cargo test -p stz_bridgegen -- --nocapture      (with the pinned toolchain; prints the 3,300-declaration timing)
 ```
+
+---
+
+# U2b -- the handle type: an engine object kept in Haro's one handle table
+
+Added the same night, because U3 and every U4 candidate pass handles. Proved on stz_histogram, whose seven names all
+pass a histogram by handle.
+
+## What it is
+
+- **In seam.decl**: an argument `handle<path>` is the object a live handle names, lent for the call (`&path`); an
+  argument `release<path>` takes the object out of the table (`Option<path>`, None for a stale handle, which releases
+  nothing, as in Zig); an answer `handle<path>` puts the returned object in the table and answers its handle. Two
+  more types: `finite` (an f64 that is neither NaN nor infinite) and the answer `zero` (the function returns nothing,
+  the native answers 0, as the Zig bridges that act do).
+- **In stz_seam**: every object a Rust group stores is a `Held<T>`, which starts with a mark (`STZRUSTH`) and the
+  object's Rust type. A handle is refused, never read, when it is stale, when the number was never a handle, when its
+  object was made by another library, or when it holds another type. The Zig engine's `getHandle` answers a null
+  pointer for the first two, which the histogram bridge turns into a silent 0, and casts the last two unchecked.
+
+## Proved on stz_histogram
+
+A new frozen guard, `guard/histogram_guard.haro`, 50 assertions from `histogram.zig` and arithmetic, committed
+(6b3f0cab7) before either library ran. stz_histogram had no host guard.
+
+| measure | Zig | Rust |
+|---|---|---|
+| source | `histogram.zig` 119 production lines; its bridge 72 | `histogram.rs` 59 code lines; `seam.decl` 7 lines; `build.rs` 3 |
+| the frozen guard on haro.exe | **38 of 50**: the arithmetic (seam, empty, six samples and 12 percentiles, reset, two histograms) and scene 7; none of the 12 handle and input-rule cases | **48 of 50**: everything but scene 7 |
+| registered names | 7 | 7, identical and in the same order (seam gate PASS) |
+| library bytes | 734,720 (ReleaseSafe) | 285,184 |
+| unsafe code in the group | -- | 0 in `histogram.rs`; the handle work is in stz_seam |
+
+What the Zig library does with the 12 cases the Rust one refuses, measured: a destroyed histogram's handle reads as
+an empty histogram (count 0) and takes records silently; the number 12345 and the text "h" read as an empty
+histogram; NaN, infinity and the text "3" are recorded (NaN and infinity into the overflow bucket, "3" as 0); a
+percentile of NaN answers 100000 and of infinity answers as the 100th; a missing argument reads as 0 and an extra one
+is ignored. None stopped the host.
+
+## What scene 7 found: a group that cannot move alone
+
+`stzLatencyHistogram.haro` hands these natives two kinds of histogram: its own, and the child histogram of a timer
+family that **stz_perf** makes (`stzengineperffamilychildhist`). The Zig histogram library reads stz_perf's object
+because both compile the same `histogram.zig`. The Rust library refuses it -- "a handle to an object another
+library made" -- so it cannot replace the Zig one while stz_perf is Zig. **stz_histogram and stz_perf move
+together** (RUSTPORT-SHAREDOBJECT-01). `histogram.zig` is also compiled into stz_http.
+
+The Zig comments name two more such crossings, not yet measured: `stz_value` objects read by `stz_list`, and a sound
+buffer's address shared by `stz_sound` and `stz_audiodev`. Each group's frozen guard carries a scene like scene 7
+for the objects its library contract takes from another library; the end-date plan orders such groups as one.
+
+## The generator's reach with the handle type
+
+| kind (bridgescan, 9f08c4dec) | names | written by the generator |
+|---|---:|---|
+| plain numbers and texts | 1,247 | today |
+| handles, in or out | 997 | **today**, when the object is the group's own or its cluster's |
+| a place read through a helper of the file | 639 | once each helper's meaning is declared (most are handles by number) |
+| lists | 374 | with list types |
+| counting or testing arguments | 43 | by hand, registered through seam.decl |
+
+So **2,244 of the 3,300 names (68.0 per cent)** can now be generated, and up to 2,883 (87.4 per cent) once the helpers
+are read. Not run for histogram: the bench (it is not proposed for a switch) -- the gate owned and not run, named.

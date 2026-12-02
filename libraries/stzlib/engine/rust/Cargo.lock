@@ -7,6 +7,14 @@ name = "stz_bridgegen"
 version = "0.1.0"
 
 [[package]]
+name = "stz_histogram"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_numtheory"
 version = "0.1.0"
 dependencies = [

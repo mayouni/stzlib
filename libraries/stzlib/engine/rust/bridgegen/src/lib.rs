@@ -23,15 +23,55 @@
 //! Every registered name is a line here, a hand-written native included, so seam.decl is the one source of a
 //! library's names and of their order.
 //!
-//! Argument types: `i64 i32 u32 u64 usize f64 text bytes` (`text` is `&str`, refused when not UTF-8; `bytes` is
-//! `&[u8]`). Answer types: the same numbers, `text` (a `String`), `bytes` (a `Vec<u8>`) and `none`. A path is taken
-//! from the crate's root. A line the generator cannot read stops the build, naming the line.
+//! Argument types: `i64 i32 u32 u64 usize f64 finite text bytes` (`finite` is an f64 that is not NaN or infinite;
+//! `text` is `&str`, refused when not UTF-8; `bytes` is `&[u8]`), `handle<path>` (the object a live handle names, lent
+//! for the call, `&path`) and `release<path>` (the object taken out of Haro's handle table, `Option<path>`, None for a
+//! stale handle). Answer types: the same numbers, `text` (a `String`), `bytes` (a `Vec<u8>`), `none`, `zero` (the
+//! function returns nothing and the native answers 0, as the Zig bridges that act do) and `handle<path>` (the function
+//! returns the object, which goes into Haro's handle table; the native answers its handle). A path is taken from the
+//! crate's root. A line the generator cannot read stops the build, naming the line.
 
 use std::fmt::Write as _;
 use std::path::Path;
 
-const ARG_TYPES: [&str; 8] = ["i64", "i32", "u32", "u64", "usize", "f64", "text", "bytes"];
-const ANSWER_TYPES: [&str; 9] = ["i64", "i32", "u32", "u64", "usize", "f64", "text", "bytes", "none"];
+const ARG_TYPES: [&str; 9] = ["i64", "i32", "u32", "u64", "usize", "f64", "finite", "text", "bytes"];
+const ANSWER_TYPES: [&str; 10] = ["i64", "i32", "u32", "u64", "usize", "f64", "text", "bytes", "none", "zero"];
+
+/// `handle<path>` or `release<path>`: the path inside, when the type is that form.
+fn object_type<'t>(t: &'t str, form: &str) -> Option<&'t str> {
+    let inner = t.strip_prefix(form)?.strip_prefix('<')?.strip_suffix('>')?;
+    if is_path(inner) { Some(inner) } else { None }
+}
+
+fn arg_ok(t: &str) -> bool {
+    ARG_TYPES.contains(&t) || object_type(t, "handle").is_some() || object_type(t, "release").is_some()
+}
+
+fn answer_ok(t: &str) -> bool {
+    ANSWER_TYPES.contains(&t) || object_type(t, "handle").is_some()
+}
+
+/// The reader of argument k of type t, as generated code.
+fn reader(t: &str, k: usize) -> String {
+    if let Some(p) = object_type(t, "handle") {
+        format!("a.handle::<crate::{p}>({k})?")
+    } else if let Some(p) = object_type(t, "release") {
+        format!("a.release::<crate::{p}>({k})?")
+    } else {
+        format!("a.{t}({k})?")
+    }
+}
+
+/// How the function's value r becomes the answer, as generated code.
+fn answering(t: &str) -> String {
+    if object_type(t, "handle").is_some() {
+        String::from("::stz_seam::store(r, a)")
+    } else if t == "zero" {
+        String::from("{ let () = r; Ok(::stz_seam::Answer::Int(0)) }")
+    } else {
+        String::from("::stz_seam::IntoAnswer::into_answer(r, a)")
+    }
+}
 
 /// One line of a seam.decl.
 #[derive(Debug, PartialEq)]
@@ -97,8 +137,11 @@ pub fn parse(text: &str) -> Result<Vec<Decl>, String> {
             .filter(|a| !a.is_empty())
             .collect();
         for a in &args {
-            if !ARG_TYPES.contains(&a.as_str()) {
-                return Err(bad(&format!("no argument type {a}; the types are {}", ARG_TYPES.join(" "))));
+            if !arg_ok(a) {
+                return Err(bad(&format!(
+                    "no argument type {a}; the types are {}, handle<path> and release<path>",
+                    ARG_TYPES.join(" ")
+                )));
             }
         }
         let after = rest[close + 1..].trim();
@@ -107,8 +150,8 @@ pub fn parse(text: &str) -> Result<Vec<Decl>, String> {
             Some(a) => (a.trim(), true),
             None => (answer, false),
         };
-        if !ANSWER_TYPES.contains(&answer) {
-            return Err(bad(&format!("no answer type {answer}; the types are {}", ANSWER_TYPES.join(" "))));
+        if !answer_ok(answer) {
+            return Err(bad(&format!("no answer type {answer}; the types are {} and handle<path>", ANSWER_TYPES.join(" "))));
         }
         out.push(Decl {
             name: name.to_string(),
@@ -129,7 +172,7 @@ pub fn render(decls: &[Decl]) -> String {
         if d.answer == "native" {
             continue;
         }
-        let reads: Vec<String> = d.args.iter().enumerate().map(|(k, t)| format!("a.{t}({})?", k + 1)).collect();
+        let reads: Vec<String> = d.args.iter().enumerate().map(|(k, t)| reader(t, k + 1)).collect();
         let call = format!("crate::{}({})", d.path, reads.join(", "));
         let value = if d.fallible { format!("{call}.map_err(|e| a.refuse(e))?") } else { call };
         let _ = writeln!(
@@ -137,9 +180,10 @@ pub fn render(decls: &[Decl]) -> String {
             "\nunsafe extern \"C\" fn native_{i}(args: *const ::stz_seam::RppVal, argc: u32, out: *mut ::stz_seam::RppVal) -> ::std::ffi::c_int {{\n    \
              // SAFETY: args, argc and out are as Haro passes them to every native.\n    \
              unsafe {{\n        ::stz_seam::call(\"{name}\", args, argc, out, |a| {{\n            \
-             a.expect({n})?;\n            let r = {value};\n            ::stz_seam::IntoAnswer::into_answer(r, a)\n        }})\n    }}\n}}",
+             a.expect({n})?;\n            let r = {value};\n            {answer}\n        }})\n    }}\n}}",
             name = d.name,
             n = d.args.len(),
+            answer = answering(&d.answer),
         );
     }
     let _ = writeln!(s, "\n/// The names this library registers, in the order of seam.decl.");
@@ -190,6 +234,24 @@ mod tests {
         assert!(!s.contains("fn native_0("));
         assert!(s.contains("fn native_1("));
         assert!(parse("stzengine_a_v   m::bad path!").is_err());
+    }
+
+    #[test]
+    fn writes_handles_releases_and_zero_answers() {
+        let d = parse(
+            "stzengine_h_c   h::create() -> handle<h::Hist>\n\
+             stzengine_h_r   h::record(handle<h::Hist>, finite) -> zero\n\
+             stzengine_h_d   h::destroy(release<h::Hist>) -> zero\n",
+        )
+        .unwrap();
+        let s = render(&d);
+        assert!(s.contains("::stz_seam::store(r, a)"));
+        assert!(s.contains("a.handle::<crate::h::Hist>(1)?"));
+        assert!(s.contains("a.finite(2)?"));
+        assert!(s.contains("a.release::<crate::h::Hist>(1)?"));
+        assert!(s.contains("Answer::Int(0)"));
+        assert!(parse("stzengine_h_x h::f(handle<not a path>) -> i64").is_err());
+        assert!(parse("stzengine_h_x h::f(i64) -> release<h::Hist>").is_err());
     }
 
     /// The engine's whole seam at once: 3,300 declarations, the standing count of PORT-MAP.md.

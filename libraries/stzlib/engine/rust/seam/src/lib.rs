@@ -137,6 +137,61 @@ fn quiet_panics() {
     });
 }
 
+// ---- handles: engine objects kept in Haro's one handle table (ABI 3) --------------------------------------------------
+//
+// A handle is a number Haro's table mints for an object of the engine: `generation * 2^32 + slot + 1`, exact in a
+// double. Releasing it makes every copy of the number stale (haro vm/src/handles.zig). Every object a Rust group puts
+// in the table is a `Held<T>`: a mark, the object's Rust type, then the object. So a handle is refused, never read,
+// when it is stale, when the number was never a handle, when its object was made by another library (a Zig one,
+// during the move), or when it holds another type. The Zig engine's `getHandle` answers a null pointer for the first
+// two, which most bridges turn into a silent 0, and casts the third and fourth without a check.
+
+/// The first word of every object a Rust group keeps in Haro's handle table: "STZRUSTH".
+const HELD_MARK: u64 = u64::from_le_bytes(*b"STZRUSTH");
+
+#[repr(C)]
+struct Held<T> {
+    mark: u64,
+    kind: std::any::TypeId,
+    value: T,
+}
+
+/// Puts `value` in Haro's handle table and answers its handle -- what a native whose declared answer is `handle<T>`
+/// returns.
+pub fn store<T: 'static>(value: T, a: &Args) -> Result<Answer, Refusal> {
+    let h = host().ok_or_else(|| a.refuse(String::from("no host: rpp_init has not run")))?;
+    let held = Box::new(Held { mark: HELD_MARK, kind: std::any::TypeId::of::<T>(), value });
+    let p = Box::into_raw(held);
+    // SAFETY: handle_store is Haro's; it keeps the pointer and answers the id it minted for it.
+    let id = unsafe { (h.handle_store)(p.cast::<c_void>()) };
+    match exact_i64(id) {
+        Some(n) if n > 0 => Ok(Answer::Int(n)),
+        _ => {
+            // SAFETY: p came from Box::into_raw just above, and no handle to it was minted.
+            drop(unsafe { Box::from_raw(p) });
+            Err(a.refuse(format!("Haro's handle table could not keep the object (it answered {id})")))
+        }
+    }
+}
+
+/// Refuses a value of the wrong kind with the reason, or answers the object's pointer when it is one of ours of type T.
+fn held_at<T: 'static>(a: &Args, k: usize, p: *mut c_void) -> Result<*mut Held<T>, Refusal> {
+    // SAFETY: p is non-null and is what Haro's table holds for a live handle: an object some engine library made.
+    // Its first eight bytes are read whatever made it; an object of fewer than eight bytes is not allocated by any
+    // engine library (the smallest heap block is 16 bytes).
+    let mark = unsafe { std::ptr::read_unaligned(p.cast::<u64>()) };
+    if mark != HELD_MARK {
+        return Err(a.refuse(format!("argument {k} is a handle to an object another library made")));
+    }
+    let held = p.cast::<Held<T>>();
+    // SAFETY: the mark says a Rust group made this Held; every Held starts with the same two fields.
+    let kind = unsafe { (*held).kind };
+    if kind != std::any::TypeId::of::<T>() {
+        return Err(a.refuse(format!("argument {k} is a handle to another kind of object")));
+    }
+    Ok(held)
+}
+
 /// A call refused: the text Haro raises.
 #[derive(Debug)]
 pub struct Refusal(pub String);
@@ -352,6 +407,72 @@ impl<'a> Args<'a> {
             }
             t => Err(self.refuse(format!("argument {k} is {} where a number is wanted", kind(t)))),
         }
+    }
+
+    /// Argument `k`, a finite double: NaN and the infinities are refused.
+    pub fn finite(&self, k: usize) -> Result<f64, Refusal> {
+        let f = self.f64(k)?;
+        if f.is_finite() {
+            Ok(f)
+        } else {
+            Err(self.refuse(format!("argument {k} is {f}, and a finite number is wanted")))
+        }
+    }
+
+    /// The number argument `k` holds when it is read as a handle: a whole number from 1 to 2^53.
+    fn handle_id(&self, k: usize) -> Result<f64, Refusal> {
+        let v = self.at(k)?;
+        let n = match v.tag {
+            TAG_INT => Some(v.bits.cast_signed()),
+            TAG_NUM => exact_i64(f64::from_bits(v.bits)),
+            t => return Err(self.refuse(format!("argument {k} is {} where a handle is wanted", kind(t)))),
+        };
+        const LAST: i64 = 9_007_199_254_740_992; // 2^53: every id up to it is a double exactly
+        match n {
+            // exact: a whole number from 1 to 2^53 is a double
+            Some(x) if (1..=LAST).contains(&x) => Ok(x as f64),
+            _ => Err(self.refuse(format!("argument {k} is no handle: a handle is a whole number from 1"))),
+        }
+    }
+
+    /// Argument `k`, the object of type T a live handle names, lent for the call. Refused when the handle is stale,
+    /// was never a handle, names an object another library made, or names another type.
+    pub fn handle<T: 'static>(&self, k: usize) -> Result<&'a T, Refusal> {
+        let id = self.handle_id(k)?;
+        let h = host().ok_or_else(|| self.refuse(String::from("no host: rpp_init has not run")))?;
+        // SAFETY: handle_resolve is Haro's; it answers the pointer a live id names, or null.
+        let p = unsafe { (h.handle_resolve)(id) };
+        if p.is_null() {
+            return Err(self.refuse(format!(
+                "argument {k} is no live handle: its object was destroyed, or the number was never a handle"
+            )));
+        }
+        let held = held_at::<T>(self, k, p)?;
+        // SAFETY: held is a live Held<T> this library's type made; it stays in the table for the whole call, since
+        // only a release takes it out, and a release takes it by value.
+        Ok(unsafe { &(*held).value })
+    }
+
+    /// Argument `k`, released: the object of type T comes out of Haro's table, and every copy of its handle goes
+    /// stale. A stale handle releases nothing (None), as in the Zig engine; any other wrong value is refused, and an
+    /// object of another library or type is refused before anything is released.
+    pub fn release<T: 'static>(&self, k: usize) -> Result<Option<T>, Refusal> {
+        let id = self.handle_id(k)?;
+        let h = host().ok_or_else(|| self.refuse(String::from("no host: rpp_init has not run")))?;
+        // SAFETY: as in `handle`
+        let p = unsafe { (h.handle_resolve)(id) };
+        if p.is_null() {
+            return Ok(None);
+        }
+        let held = held_at::<T>(self, k, p)?;
+        // SAFETY: handle_release is Haro's; it retires the id and answers the pointer it held, which is `held`.
+        let out = unsafe { (h.handle_release)(id) };
+        if out.cast::<Held<T>>() != held {
+            return Err(self.refuse(format!("argument {k}: Haro's table released another object than it named")));
+        }
+        // SAFETY: held came from Box::into_raw in `store` for this type, and the table no longer holds it.
+        let b = unsafe { Box::from_raw(held) };
+        Ok(Some(b.value))
     }
 
     /// Argument `k`, a text's bytes as Haro holds them, lent for the call.
