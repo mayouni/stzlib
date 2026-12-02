@@ -1,0 +1,76 @@
+# Softanza satisfiability modulo theories -- Z3 5.3.3, vendored into the engine (stzlib-logic R8).
+#
+# A problem is written in SMT-LIB 2, the standard language of these solvers: constants are declared with a SORT (Int,
+# Real, Bool, String, a bit-vector of n bits, an array, a function), facts about them are asserted, and check-sat
+# asks whether they can all hold together. Z3 answers "sat" (they can, and get-value shows values that make them
+# hold), "unsat" (they cannot, for ANY values -- a proof), or "unknown". To prove that a statement holds for every
+# value, assert its negation: "unsat" is the proof.
+#
+#   (declare-const x Int)
+#   (assert (< (* x x) 0))      the negation of "every square is at least 0"
+#   (check-sat)                 #--> unsat: no integer has a negative square
+#
+# Kissat, clingo and the logic core's tiers decide over finite things; Z3 decides over integers, reals, bit-vectors,
+# arrays, strings and functions, with quantifiers.
+#
+# Budgets: milliseconds (at the deadline the running check answers "unknown") and megabytes. The defaults are
+# 10,000 ms and 2,048 MB. After Z3 has once run out of its memory budget in a process, it stops recycling some
+# internal ids for the rest of that process: a small leak, never a wrong answer.
+#
+# Refusals, named: LOGIC-SMT-EMPTY, LOGIC-SMT-TOO-LARGE (over 16 MB), LOGIC-SMT-SYNTAX (a zero byte),
+# LOGIC-SMT-BUDGET-UNREADABLE, and LOGIC-SMT-ERROR with Z3's own output and message (a parse error, an unknown
+# symbol, a sort error, memory out). An error never ends the process.
+#
+#   example    ? StzSmtCheck("(declare-const x Int) (assert (> x 2)) (assert (< x 3)) (check-sat)")
+#              #--> unsat
+#              ? StzSmtEval("(declare-const s String) (assert (= (str.++ s " + Char(34) + "ab" + Char(34) + ") " +
+#                           Char(34) + "xyab" + Char(34) + ")) (check-sat) (get-value (s))")
+#              #--> sat ((s "xy"))
+
+load "../../core/common/stkRingLibs.haro"
+load "../../engine/stz_z3.haro"
+
+$nSmtDefaultMs = 10000
+$nSmtDefaultMb = 2048
+
+# The version of the vendored Z3, such as "5.3.3".
+func StzSmtVersion
+	return StzEngineZ3Version()
+end
+
+# Evaluates a script within a budget. Answers [ status, text, milliseconds ]: status 0 answered (text: Z3's output),
+# 1 the time budget ran out, 2 LOGIC-SMT-ERROR (Z3's output and message), 3 refused before Z3 saw the script.
+func StzSmtRun(tScript, nMs, nMb)
+	return StzEngineZ3Eval(tScript, nMs, nMb)
+end
+
+# Z3's output for a script, within the default budget; raises with the named reason when it is refused or Z3 reports
+# an error, and with LOGIC-SMT-STOPPED when the time budget runs out.
+func StzSmtEval(tScript)
+	vR = StzEngineZ3Eval(tScript, $nSmtDefaultMs, $nSmtDefaultMb)
+	if vR[1] = 1
+		Raise("LOGIC-SMT-STOPPED: the time budget of " + String($nSmtDefaultMs) + " ms ran out")
+	elseif vR[1] != 0
+		Raise(vR[2])
+	end
+	return vR[2]
+end
+
+# The first answer of a script: "sat", "unsat" or "unknown" (Z3's first line). Raises as StzSmtEval does.
+func StzSmtCheck(tScript)
+	return StzSmtFirstLine(StzSmtEval(tScript))
+end
+
+# The first line of Z3's output, without its line end.
+func StzSmtFirstLine(tText)
+	tOut = ""
+	nT = Len(tText)
+	for i = 1 to nT
+		tC = SubStr(tText, i, 1)
+		if tC = Char(10) or tC = Char(13)
+			return tOut
+		end
+		tOut = tOut + tC
+	end
+	return tOut
+end

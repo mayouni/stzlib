@@ -264,7 +264,7 @@ The stzlib face is `base/logic/stzLinearSolver.haro`: `StzLinearSolve(solver, ..
 `StzLinearViolation`. Wiring HiGHS in as stzOptimModel's `:highs` tier, which that class refuses today, belongs to
 the class's move to Haro.
 
-## Z3: measured, not vendored (rung R8)
+## Z3: satisfiability modulo theories (rung R8)
 
 Z3 5.3.3 (MIT, C++) has one narrow job in this plan: proving properties of courts and declarations. The rung's rule
 is to measure the built library's size and the build's peak memory first, and to vendor Z3 only if the size is
@@ -296,8 +296,30 @@ built for size:
 | against `stz_string.dll` | 1.67 times | 1.41 times |
 | the C program through `z3.h` | sat (x = 3, y = -3), unsat | the same answers |
 
-Built for size, Z3 is still 9.3 MB over the engine's largest DLL, so it remains outside the engine; whether it
-comes in at that size is the Principal's choice under LOGIC-Z3-SIZE-01.
+The Principal then ruled LOGIC-Z3-SIZE-01 (b), 2026-12-02: "Yes, vendor it". Z3 is the engine domain `stz_z3`, a
+DLL of its own like `stz_asp` and `stz_highs`, so only an app that loads it carries it: `engine/vendor/z3` (Z3's
+`src` with its licence and generator scripts, 2,123 files, none edited), the five generated files in
+`engine/src/z3_build`, built with `-Os`, Z3's release definitions and mingw's DLL entry (Z3 registers its tactics
+through static constructors). As the engine builds it, `stz_z3.dll` is 30,812,160 bytes.
+
+- `engine/src/z3.zig` evaluates a script in SMT-LIB 2, the standard language of these solvers, in a context of its
+  own, and returns Z3's output as text: "sat", "unsat" or "unknown" for each check, then the values asked for.
+- Budgets: milliseconds (a watchdog thread calls `Z3_interrupt`; the running check answers "unknown") and
+  megabytes (Z3's own `memory_max_size`). After Z3 has once run out of its memory budget, it stops recycling some
+  internal ids for the rest of that process: a small leak, never a wrong answer.
+- **Z3's default error handler prints and calls `exit(1)`**: one misspelt symbol would end the caller's process.
+  Every context made here gets a handler that does nothing, and the error is read with `Z3_get_error_code`.
+- Refusals, named: `LOGIC-SMT-EMPTY`, `LOGIC-SMT-TOO-LARGE` (over 16 MB), `LOGIC-SMT-SYNTAX` (a zero byte),
+  `LOGIC-SMT-BUDGET-UNREADABLE`, and `LOGIC-SMT-ERROR` with Z3's own output and message.
+
+The stzlib face is `base/logic/stzSmtSolver.haro`: `StzSmtRun(script, ms, mb)`, `StzSmtEval`, `StzSmtCheck`.
+
+**The first proof is about tier 1's court.** A program with negation can be evaluated in layers exactly when whole
+numbers s(p) exist, one per predicate, with s(head) >= s(premise) for each positive premise and s(head) >
+s(premise) for each negated one. The court answers that question by strongly connected components
+(`LOGIC-NEGATION-CYCLE`); Z3 answers it as a question about integers. On 40 generated programs, Z3's "unsat"
+proves that no layering exists for each of the 29 the court refuses, and for each of the 11 it accepts Z3 gives
+layers that the guard checks against every rule itself.
 
 ## Guards
 
@@ -308,6 +330,7 @@ comes in at that size is the Principal's choice under LOGIC-Z3-SIZE-01.
 | `base/test/logic/logic_tier2_narrated.haro` | tier 2: hand-worked answers on compound terms; tier 1's facts on seven R2 programs and a small points-to; the court, and where it differs from tier 1's; the bounds; the runtime refusals; a search 9,000 deep |
 | `base/test/logic/logic_tier3_narrated.haro` | tier 3: queens counted and solved by both methods, 50 queens through Kissat, SEND + MORE = MONEY, a Sudoku by both methods, magic squares, colourings, problems with no solution, the budgets, the refusals -- every solution checked again by the guard's own reading |
 | `base/test/logic/logic_asp_narrated.haro` | clingo: answer sets worked out by hand (two, six from a choice, none); the twin with tier 1 on eight R2 programs; the bounds; the refusals |
+| `base/test/logic/logic_z3_narrated.haro` | Z3: answers worked out by hand over integers, reals, bit-vectors, strings, functions, a quantifier and an array; the time budget on a 62-bit factoring; the refusals; Z3's errors without the process ending; the court's verdict on 40 programs, proved by Z3 |
 | `base/test/logic/logic_highs_narrated.haro` | HiGHS beside the engine's simplex: base/optim's own models, a hand-worked transportation problem, generated knapsacks and LPs -- same status, same objective, both solutions checked |
 | `base/test/logic/logic_sat_narrated.haro` | Kissat: models checked again by the guard's own evaluation on 30 random problems and on problems with a known solution; unsatisfiable answers on pigeonhole problems, a complete graph of four in three colours and the empty clause; the budget; the refusals |
 | `zig test -lc src/query.zig` (in the engine) | tier 2's unit tests, and tier 1's with them |

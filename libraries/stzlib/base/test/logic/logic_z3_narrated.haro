@@ -1,0 +1,321 @@
+# Z3 5.3.3 in the engine (stzlib-logic R8): answers worked out by hand, the budgets, the refusals, and a proof about
+# tier 1's court.
+# Run from inside test/logic on haro.exe:  STZ_ENGINE_DIR=<an engine with stz_z3 and stz_logic> haro logic_z3_narrated.haro
+#
+# THE COURT PROOF. A program with negation can be evaluated in layers exactly when it is STRATIFIABLE: there are
+# whole numbers s(p), one per predicate, with s(head) >= s(premise) for every positive premise and s(head) >
+# s(premise) for every negated one. That is the textbook definition, and it is a question about integers -- Z3's
+# kind of question. Tier 1's court answers the same question another way, by strongly connected components
+# (LOGIC-NEGATION-CYCLE). For every generated program the guard asks both: Z3's "unsat" PROVES that no layering
+# exists, so the court must refuse; Z3's "sat" comes with the layers, which the guard checks against every rule
+# itself, so the court must accept. Every program is safe by construction (base(X) binds X), so negation is the only
+# reason the court could have.
+
+load "../../logic/stzSmtSolver.haro"
+load "../../logic/stzLogicProgram.haro"
+
+$nPass = 0
+$nFail = 0
+$nSecStart = 0
+
+func Sec(tTitle)
+	if $nSecStart != 0
+		? "  [section time " + String((Clock() - $nSecStart) / ClocksPerSecond()) + " s]"
+	end
+	$nSecStart = Clock()
+	? Char(10) + "==== " + tTitle
+end
+
+func Scenario(tTitle)
+	? Char(10) + "SCENARIO: " + tTitle
+end
+
+func Shown(xValue)
+	if IsString(xValue)
+		return xValue
+	elseif IsNumber(xValue)
+		return String(xValue)
+	elseif IsList(xValue)
+		tOut = "["
+		nV = Len(xValue)
+		for i = 1 to nV
+			if i > 1
+				tOut = tOut + ", "
+			end
+			tOut = tOut + Shown(xValue[i])
+		end
+		return tOut + "]"
+	end
+	if xValue
+		return "true"
+	end
+	return "false"
+end
+
+func Then(tText, xGot, xWant)
+	if Shown(xGot) = Shown(xWant)
+		? "  THEN  " + tText + "  [PASS]"
+		$nPass++
+	else
+		? "  THEN  " + tText + "  [FAIL]"
+		? "    expected: " + Shown(xWant)
+		? "    got:      " + Shown(xGot)
+		$nFail++
+	end
+end
+
+func Summary
+	? Char(10) + "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+	if $nFail > 0
+		? "STATUS: FAILED"
+	else
+		? "STATUS: OK"
+	end
+end
+
+func Q(tText)
+	return Char(34) + tText + Char(34)
+end
+
+# Z3's output with its line ends made one space each, and the last one removed
+func Flat(tText)
+	tOut = ""
+	nT = Len(tText)
+	for i = 1 to nT
+		tC = SubStr(tText, i, 1)
+		if tC = Char(13)
+			# nothing
+		elseif tC = Char(10)
+			if i < nT
+				tOut = tOut + " "
+			end
+		else
+			tOut = tOut + tC
+		end
+	end
+	return tOut
+end
+
+func Starts(tText, tHead)
+	nH = Len(tHead)
+	if Len(tText) < nH
+		return false
+	end
+	return SubStr(tText, 1, nH) = tHead
+end
+
+func Holds(tText, tPart)
+	nP = Len(tPart)
+	nT = Len(tText)
+	for i = 1 to nT - nP + 1
+		if SubStr(tText, i, nP) = tPart
+			return true
+		end
+	end
+	return false
+end
+
+# the lines of a text
+func Lines(tText)
+	vOut = []
+	tLine = ""
+	nT = Len(tText)
+	for i = 1 to nT
+		tC = SubStr(tText, i, 1)
+		if tC = Char(10)
+			vOut + tLine
+			tLine = ""
+		elseif tC != Char(13)
+			tLine = tLine + tC
+		end
+	end
+	if tLine != ""
+		vOut + tLine
+	end
+	return vOut
+end
+
+# the value in a line "((s3 2))" or "((s3 (- 2)))"
+func ValueOf(tLine)
+	nAt = 1
+	while nAt <= Len(tLine) and SubStr(tLine, nAt, 1) != " "
+		nAt++
+	end
+	tRest = SubStr(tLine, nAt + 1, Len(tLine) - nAt)
+	bNeg = false
+	if Starts(tRest, "(- ")
+		bNeg = true
+		tRest = SubStr(tRest, 4, Len(tRest) - 3)
+	end
+	tDigits = ""
+	nR = Len(tRest)
+	for i = 1 to nR
+		tC = SubStr(tRest, i, 1)
+		if Find($vDigits, tC) > 0
+			tDigits = tDigits + tC
+		else
+			exit
+		end
+	end
+	nV = Number(tDigits)
+	if bNeg
+		nV = 0 - nV
+	end
+	return nV
+end
+
+$vDigits = [ "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" ]
+
+$nSeed = 11
+func NextRand(nMax)
+	$nSeed = ($nSeed * 48271) % 2147483647
+	return ($nSeed % nMax) + 1
+end
+
+# ================================================================ the guard
+
+Sec("1: answers worked out by hand")
+Scenario("the solver is Z3 5.3.3")
+Then("its version", StzSmtVersion(), "5.3.3")
+
+Scenario("x > 2 and x + y < 1 over the integers")
+tOut = StzSmtEval("(declare-const x Int) (declare-const y Int) (assert (> x 2)) (assert (< (+ x y) 1)) (check-sat) (get-value (x y))")
+Then("sat, with x = 3 and y = -3", Flat(tOut), "sat ((x 3)  (y (- 3)))")
+
+Scenario("p and not p")
+Then("unsat", StzSmtCheck("(declare-const p Bool) (assert (and p (not p))) (check-sat)"), "unsat")
+
+Scenario("every square of an integer is at least 0: its negation has no integer")
+Then("unsat -- a proof for every integer", StzSmtCheck("(declare-const x Int) (assert (< (* x x) 0)) (check-sat)"), "unsat")
+
+Scenario("x * x = 2")
+Then("no integer", StzSmtCheck("(declare-const x Int) (assert (= (* x x) 2)) (check-sat)"), "unsat")
+Then("a real (the square root of 2)", StzSmtCheck("(declare-const x Real) (assert (= (* x x) 2.0)) (check-sat)"), "sat")
+
+Scenario("x > 2 and x < 3")
+Then("no integer", StzSmtCheck("(declare-const x Int) (assert (> x 2)) (assert (< x 3)) (check-sat)"), "unsat")
+tOut = StzSmtEval("(declare-const x Real) (assert (> x 2.0)) (assert (< x 3.0)) (check-sat) (get-value (x))")
+Then("a real, 5/2", Flat(tOut), "sat ((x (/ 5.0 2.0)))")
+
+Scenario("eight-bit unsigned addition")
+Then("can wrap around: a + b < a for some a and b", StzSmtCheck("(declare-const a (_ BitVec 8)) (declare-const b (_ BitVec 8)) (assert (bvult (bvadd a b) a)) (check-sat)"), "sat")
+Then("a + 0 = a for every a (its negation is unsat)", StzSmtCheck("(declare-const a (_ BitVec 8)) (assert (not (= (bvadd a #x00) a))) (check-sat)"), "unsat")
+tOut = StzSmtEval("(declare-const a (_ BitVec 8)) (assert (= (bvmul a #x03) #x01)) (check-sat) (get-value (a))")
+Then("3a = 1 modulo 256 has the answer 171 (#xab)", Flat(tOut), "sat ((a #xab))")
+
+Scenario("strings")
+tOut = StzSmtEval("(declare-const s String) (assert (= (str.++ s " + Q("ab") + ") " + Q("xyab") + ")) (check-sat) (get-value (s))")
+Then("s + " + Q("ab") + " = " + Q("xyab") + " gives s = " + Q("xy"), Flat(tOut), "sat ((s " + Q("xy") + "))")
+Then("no string is both shorter than 2 and contains " + Q("abc"), StzSmtCheck("(declare-const s String) (assert (< (str.len s) 2)) (assert (str.contains s " + Q("abc") + ")) (check-sat)"), "unsat")
+
+Scenario("a function and a quantifier")
+Then("x = y gives f(x) = f(y), for any f (its negation is unsat)", StzSmtCheck("(declare-fun f (Int) Int) (declare-const x Int) (declare-const y Int) (assert (= x y)) (assert (not (= (f x) (f y)))) (check-sat)"), "unsat")
+Then("f(x) > x for every x contradicts f(0) = 0", StzSmtCheck("(declare-fun f (Int) Int) (assert (forall ((x Int)) (> (f x) x))) (assert (= (f 0) 0)) (check-sat)"), "unsat")
+
+Scenario("an array")
+Then("after a[1] := 5, a[1] is 5 (its negation is unsat)", StzSmtCheck("(declare-const a (Array Int Int)) (assert (not (= (select (store a 1 5) 1) 5))) (check-sat)"), "unsat")
+
+Sec("2: the budgets and the refusals")
+Scenario("factoring a 62-bit number, the product of the primes 2147483647 and 2147483629, in 300 ms")
+tHard = "(declare-const a (_ BitVec 64)) (declare-const b (_ BitVec 64)) (assert (= (bvmul a b) #x3ffffff600000013)) (assert (bvugt a #x0000000000000001)) (assert (bvugt b #x0000000000000001)) (assert (bvult a #x0000000100000000)) (assert (bvult b #x0000000100000000)) (check-sat)"
+vR = StzSmtRun(tHard, 300, 2048)
+Then("the time budget stops it (status 1)", vR[1], 1)
+Then("the check answers unknown", StzSmtFirstLine(vR[2]), "unknown")
+Then("and it stopped near the deadline (under 5 s)", vR[3] < 5000, true)
+
+Scenario("the refusals before Z3 sees the script")
+vR = StzSmtRun("   ", 1000, 100)
+Then("an empty script: refused (status 3)", vR[1], 3)
+Then("named LOGIC-SMT-EMPTY", Starts(vR[2], "LOGIC-SMT-EMPTY"), true)
+vR = StzSmtRun("(check-sat)", 0 - 1, 100)
+Then("negative milliseconds: LOGIC-SMT-BUDGET-UNREADABLE", Starts(vR[2], "LOGIC-SMT-BUDGET-UNREADABLE"), true)
+vR = StzSmtRun("(check-sat)", 1000, 2.5)
+Then("a fraction of a megabyte: LOGIC-SMT-BUDGET-UNREADABLE", Starts(vR[2], "LOGIC-SMT-BUDGET-UNREADABLE"), true)
+vR = StzSmtRun("(check-sat)" + Char(0), 1000, 100)
+Then("a zero byte: LOGIC-SMT-SYNTAX", Starts(vR[2], "LOGIC-SMT-SYNTAX"), true)
+
+Scenario("Z3 reports an error, and the process goes on")
+vR = StzSmtRun("(declare-const x Int) (assert (> y 1)) (check-sat)", 1000, 100)
+Then("an unknown constant: status 2", vR[1], 2)
+Then("named LOGIC-SMT-ERROR", Starts(vR[2], "LOGIC-SMT-ERROR"), true)
+Then("Z3's own message names it", Holds(vR[2], "unknown constant y"), true)
+vR = StzSmtRun("(declare-const x Int) (assert (+ x 1)) (check-sat)", 1000, 100)
+Then("a sort error (an Int asserted): status 2", vR[1], 2)
+vR = StzSmtRun("(assert (> 1", 1000, 100)
+Then("an unclosed parenthesis: status 2", vR[1], 2)
+Then("the next script is answered as before", StzSmtCheck("(declare-const p Bool) (assert p) (check-sat)"), "sat")
+
+Sec("3: Z3 proves tier 1's verdict on negation, program by program")
+nPrograms = 40
+nK = 5
+nRules = 7
+nAccepted = 0
+nRefused = 0
+for nP = 1 to nPrograms
+	# the program, and the same rules as [ head, premise, negated ]
+	tProg = "base(a). base(b). "
+	vRules = []
+	for r = 1 to nRules
+		nH = NextRand(nK)
+		nB = NextRand(nK)
+		bNot = NextRand(3) = 1
+		tNot = ""
+		if bNot
+			tNot = "not "
+		end
+		tProg = tProg + "p" + String(nH) + "(X) :- base(X), " + tNot + "p" + String(nB) + "(X). "
+		vRules + [ nH, nB, bNot ]
+	end
+	# the layering question, for Z3
+	tSmt = ""
+	for i = 1 to nK
+		tSmt = tSmt + "(declare-const s" + String(i) + " Int) "
+	end
+	for r = 1 to nRules
+		tOp = ">="
+		if vRules[r][3]
+			tOp = ">"
+		end
+		tSmt = tSmt + "(assert (" + tOp + " s" + String(vRules[r][1]) + " s" + String(vRules[r][2]) + ")) "
+	end
+	# the question alone first: after unsat there is no model, and get-value would be an error
+	vR = StzSmtRun(tSmt + "(check-sat)", 10000, 1024)
+	tAnswer = StzSmtFirstLine(vR[2])
+	tVerdict = StzLogicCheck(tProg)
+	Scenario("program " + String(nP) + ": " + tProg)
+	Then("Z3 answers it (sat or unsat)", vR[1] = 0 and (tAnswer = "sat" or tAnswer = "unsat"), true)
+	if tAnswer = "unsat"
+		nRefused++
+		Then("Z3 proves no layering exists, and the court refuses it as a negation cycle", Starts(tVerdict, "LOGIC-NEGATION-CYCLE"), true)
+	else
+		nAccepted++
+		Then("Z3 finds a layering, and the court accepts it", tVerdict, "")
+		tAsk = tSmt + "(check-sat) "
+		for i = 1 to nK
+			tAsk = tAsk + "(get-value (s" + String(i) + ")) "
+		end
+		vL = Lines(StzSmtRun(tAsk, 10000, 1024)[2])
+		vS = []
+		for i = 1 to nK
+			vS + ValueOf(vL[i + 1])
+		end
+		bKept = true
+		for r = 1 to nRules
+			nHead = vS[vRules[r][1]]
+			nPrem = vS[vRules[r][2]]
+			if vRules[r][3]
+				if not (nHead > nPrem)
+					bKept = false
+				end
+			elseif not (nHead >= nPrem)
+				bKept = false
+			end
+		end
+		Then("Z3's layers " + Shown(vS) + " keep every rule, checked here", bKept, true)
+	end
+end
+Scenario("the forty programs")
+Then("some are layered and some are not (" + String(nAccepted) + " and " + String(nRefused) + ")", nAccepted > 0 and nRefused > 0, true)
+
+Sec("end")
+Summary()
