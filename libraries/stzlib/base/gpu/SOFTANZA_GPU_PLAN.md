@@ -5390,6 +5390,44 @@ PRINCIPAL-ASSESSNOTDEFER-01 (below)**: waiting for a consumer to ask is not a re
 The three kernels are the ones described above, one 256-thread workgroup each, Hillis-Steele inside a chunk as
 OpScan does.
 
+## GB0-SORT-V2 BUILT — the radix sort's local phase ranks keys by bit masks: the sort is 2.1 times faster (2026-12-02)
+
+**Where the sort's time went.** A pass of the radix sort (`gpu_sort.zig`) is three phases: LOCAL, where a group of
+256 sorts its keys by the 4-bit digit in shared memory; a scan of the 16 x blocks table; and SCATTER. The probe
+composed the sort from Haro (KernelCompile and DispatchParams, haro v0.79, RTX 3050), checked every answer against
+OpSort's element for element, and timed each phase alone (ms summed over the passes, best of 5, two passes in
+opposite orders, on a quiet machine; stage 1, taken under another desk's load, pointed the same way). At 16 million
+keys LOCAL was 44 ms of 57: four one-bit splits, each a 256-wide Hillis-Steele scan, 81 barriers a pass.
+
+**The new LOCAL.** The 256 threads form eight rows of 32. Each thread sets its bit in its row's mask for its digit
+(a workgroup atomic OR); its rank among its row's keys of that digit is the number of lower bits set. Sixteen
+threads turn each digit's eight row masks into each row's offset inside the digit, and one thread lays the sixteen
+digits end to end. A key's place is its digit's start plus its row's offset plus its rank: lower threads first, so
+the sort stays stable. 6 barriers a pass. It needs no subgroup operations, so it runs wherever the old one ran.
+
+| keys | OpSort before | four splits, 4-bit x8 | splits, 8-bit x4 | **masks, 4-bit x8** | masks, 8-bit x4 |
+|---|---|---|---|---|---|
+| 1,000,000 | 5.995 / 3.774 | 3.890 / 3.863 | 4.495 / 4.507 | **2.067 / 2.053** | 2.764 / 2.750 |
+| 4,000,000 | 14.497 / 14.563 | 14.243 / 14.355 | 17.387 / 17.596 | **6.686 / 6.717** | 10.416 / 10.492 |
+| 16,000,000 | 57.705 / 57.913 | 56.366 / 56.792 | 74.477 / 75.275 | **27.888 / 27.599** | 49.216 / 49.021 |
+
+Phases at 16 million, ms: four splits LOCAL 44.0, scan 1.5, SCATTER 8.8; masks 4-bit LOCAL 12.5, scan 1.5, SCATTER
+8.8; masks 8-bit LOCAL 21.0, scan 10.6, SCATTER 5.5. Eight-bit digits halve the passes but make the table sixteen
+times larger, and its scan and the wider local rank cost more than the four passes save.
+
+**Decided on opportunity and cost (PRINCIPAL-ASSESSNOTDEFER-01):** opportunity, the sort 2.1 times faster from 4 to
+16 million keys and 1.8 times at 1 million, and the sort is what argsort, sort-pairs and every GPU ordering stand
+on; cost, one kernel replaced inside `gpu_sort.zig`, same bindings, same table, same scan and scatter, no caller
+changes. **BUILD**, the 4-bit mask form. Built in engine 8008c352c.
+
+**Measured after the build** (the engine's own OpSort, the probe rerun; the probe's split arms are its own copies
+and serve as the control, unchanged): 1 million 2.317 / 1.792 ms, 4 million 6.824 / 6.590, 16 million 27.408 /
+26.854, against 57.7 before. Guards on the new engine: sort 58 of 58, tiled batch 10 of 10, guard zone 65 of 65,
+soak 36 of 36.
+
+**What it means for SCAN-V2.** The sort's table scan is now 1.5 ms of 27.9 at 16 million keys, so SCAN-V2 buys the
+sort little; its case stands on the scan itself and on compaction, segmented scan and segmented reduce.
+
 ## PRINCIPAL-ASSESSNOTDEFER-01 — an improvement is decided on its opportunity and cost, never deferred until a consumer asks (2026-12-02)
 
 The Principal, in the GPU desk's session, 2026-12-02, answering "A faster design is not built until someone needs
