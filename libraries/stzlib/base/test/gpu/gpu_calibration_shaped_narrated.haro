@@ -199,8 +199,11 @@ else
 	else
 		chk("every cell stored its class (ratio readable from the engine)",
 			_C(StzEngineGpuCalibGetShaped("pairdist", 1000, 16), ">", 0) and _C(StzEngineGpuCalibGetShaped("pairdist", 4000, 256), ">", 0))
-		chk("the flat line is either a measured crossover or beyond the ladder (never the old seed)",
-			_C(xRep[:flat], ">", 0) and _C(xRep[:flat], "!=", 256000) and (xRep[:flatwhy] = "crossover" or xRep[:flatwhy] = "beyond-ladder"))
+		# "never the old seed" is read as: the engine holds the line the grid measured. Until 2026-12-02
+		# it was "not 256,000", the old seed's value -- which is also the grid's own crossover when the
+		# 16-wide column crosses at 4,000 (it did, on a loaded machine: 0.425 then 1.619, 3.359 at 256)
+		chk("the flat line is either a measured crossover or beyond the ladder, and the engine holds that line (never the old seed)",
+			_C(xRep[:flat], ">", 0) and (xRep[:flatwhy] = "crossover" or xRep[:flatwhy] = "beyond-ladder") and _C(StzEngineGpuCalibGet("pairdist"), "=", xRep[:flat]))
 		if xRep[:flatwhy] = "beyond-ladder"
 			chk("beyond the ladder means past the largest n*d measured (1,024,000)", _C(xRep[:flat], "=", 1024001))
 		else
