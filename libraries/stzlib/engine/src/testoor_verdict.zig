@@ -489,14 +489,16 @@ fn adoptProtocol(a: Allocator, rec: Record, lines: []const Line) !Adopted {
         const t = T.trimSp(ln.text);
         const tn: i64 = @intCast(t.len);
         if (T.startsWith(t, "[testoor stop ") and endsBracket(t)) {
-            const title = T.sub(t, 15, tn - 15);
+            // the title, the claim and the route are trimmed as the judge trims them: a text that ended in a
+            // space was one claim counted twice, kept and unjudged (found by a probe on Haro's courts, 2026-12-02)
+            const title = T.trimSp(T.sub(t, 15, tn - 15));
             try stops.append(a, .{ .title = title, .line = i, .claims = &.{} });
             try claims.append(a, .empty);
             cur = stops.items.len;
             try out.append(a, .{ .text = title, .at = ln.at });
         } else if ((T.startsWith(t, "[testoor ok ") or T.startsWith(t, "[testoor fail ")) and endsBracket(t)) {
             const ok = T.startsWith(t, "[testoor ok ");
-            const text = if (ok) T.sub(t, 13, tn - 13) else T.sub(t, 15, tn - 15);
+            const text = T.trimSp(if (ok) T.sub(t, 13, tn - 13) else T.sub(t, 15, tn - 15));
             if (cur == 0) {
                 try stops.append(a, .{ .title = "(the tour)", .line = 1, .claims = &.{} });
                 try claims.append(a, .empty);
@@ -522,7 +524,7 @@ fn adoptProtocol(a: Allocator, rec: Record, lines: []const Line) !Adopted {
             try out.append(a, .{ .text = shown, .at = ln.at });
         } else if (T.startsWith(t, "[testoor route ") and endsBracket(t)) {
             const where = if (cur > 0) stops.items[cur - 1].title else "";
-            try routes.append(a, .{ .item = T.sub(t, 16, tn - 16), .stop = where, .line = i });
+            try routes.append(a, .{ .item = T.trimSp(T.sub(t, 16, tn - 16)), .stop = where, .line = i });
         } else if (T.startsWith(t, "[testoor plan ") and endsBracket(t)) {
             // DEVIATION: the reference raises R41 on a plan that is not a number; the core
             // ignores the number and keeps the line

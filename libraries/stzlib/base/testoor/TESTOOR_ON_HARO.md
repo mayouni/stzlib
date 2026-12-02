@@ -1,6 +1,7 @@
 # Testoor on Haro: what the framework took from the language, and what it did not
 
-*Version 0.1, 2026-12-01, desk stzlib-testoor. A reading and a proposal: nothing here is built.*
+*Version 0.2, 2026-12-02, desk stzlib-testoor. A reading, a proposal, and a study run on Haro's own files (section 5):
+nothing of the seven rungs is built.*
 
 **Why this note.** The Principal asked, in this desk's chat on 2026-12-01: "I don't see Haro as a central focus either
 in the boo, site, and may be in the frameowrk design? Did we really take the specifity of Haro, as a languge and a
@@ -99,7 +100,39 @@ list of what varies come from the language, where today a person writes both.
 
 ---
 
-## 5. What waits on the Principal
+## 5. Measured, 2026-12-02: what Haro already gives the first four rungs
+
+A study, run before any rung is built: four probes, read only on Haro (`1eebfd9`, v0.80, its haro.exe), each a short
+program that prints Testoor's own protocol lines, run through `testoor run` (testoor 3.5 at stzlib `c23daf02e` and after
+the fix below). The probes are in `study/haro/`, with the manifests that run them.
+
+| Rung | What was run | What it gave |
+|---|---|---|
+| **1 and 2: Haro's own tests, read unchanged** | the 10 case files of Haro's forge guard (`spike/v23` to `v40/court_cases.json`, the languages ledger, bank, clinic, z, notice, grants, medium, panel, door), each case a stop and each expected result a claim: the first line, "refused", a fragment the court must say, a count, a diagnostic's code | **104 of the 134 cases run, 254 claims, all true, in 4.1 s.** A refusal's text is the claim's expected result, as proposed. One expected text changed on purpose in a copy ("is required" to "is optional") gives one claim different: the probe can fail. The other 30 cases use verbs the probe does not run yet (meta 10, sequence 6, refine 5, walk 3, world 3, narrate-ask 2, ask 1); each is a stop with no claim, which Testoor counts as not judged and names. |
+| **3: the declaration is the domain** | three forged grammars (`bank.gbnf`, `clinic.gbnf`, `ledger.gbnf`), 100 sentences made from each with a seed and a near-miss of each by one change, judged by the forged court; the claim is Haro's own: every sentence is judged, "ok" or refused with the line it names | **600 of 600 judged**, none by an error of the court, 20.6 s. **But a grammar alone makes sentences the court refuses**: of 200 per language, the bank's court admitted 6, the clinic's 6, the ledger's none. The grammar holds the shape and the court holds the rules (a seat that is required, a name that must refer to a declared kind). Generating sentences that are admitted needs the declaration itself, as data: its kinds, their seats, which seats are required, which refer to which kind. The forge emits the grammar and the court, and not that. |
+| **4: the doors are the list of what varies** | `haro check --facts` on four functions (`study/haro/facts_sample.haro`): `Stamped` calls `Clock()`, `Rolled` calls `Random()`, `Twice` calls `Rolled` twice | **Each function that calls the clock, chance, a file, the system or input in its own lines carries `impure`, with the call and the line** ("calls Clock()", line 6). "Direct only: calls are not followed", the facts say, and `Twice` is not marked, though each of its runs draws twice at random. Testoor's graph follows the calls: Haro's direct facts and Testoor's graph together give, for each function, everything that can make two runs differ, without a person writing it. The doors that a function declares with `uses` are not in the facts. |
+
+**A defect in Testoor, found by the probes and fixed.** A claim whose text ended in a space (a court's refusal cut to
+a width) was counted twice, once true and once not judged: 4 of the first grammar run's 604. The protocol reader now
+trims a claim's text, a stop's title and a route's name as the judge trims them (`testoor_verdict.zig`,
+`adoptProtocol`), and a test holds it (`testoor_runner.zig`, "a claim whose text ends in a space is one claim, kept
+once"): it failed before the fix, and all 175 tests of the core pass after it. The grammar run gives 600 of 600 with
+nothing double, and the Python example of the book (testoor-book `examples/prices-python`) gives the same record.
+
+**What the study changes in the seven rungs.**
+
+- Rungs 1 and 2 need nothing from the Haro desk: Haro's case files are data, and their expected results are already
+  claims. What remains is to read them in Testoor's core, where the probe reads them in a script, and to run the 30
+  cases of the other verbs.
+- Rung 3 needs one thing from the Haro desk: **the declaration as data, beside the grammar** (its kinds, their seats,
+  which are required, which refer to which kind), or a generator of admitted sentences that the forge emits with the
+  grammar. With it, inputs come from the declaration and reach what the court admits; without it, generated sentences
+  test the court's refusals almost only.
+- Rung 4 needs nothing to begin: the direct facts exist, and Testoor's graph follows the calls. It asks the Haro desk,
+  later, for the doors that `uses` declares, so that a door a function may open and does not open on a given run is
+  also named.
+
+## 6. What waits on the Principal
 
     waiting:
       - TESTOOR-HARO-01: Testoor on Haro, (a) and (b) -> the Principal

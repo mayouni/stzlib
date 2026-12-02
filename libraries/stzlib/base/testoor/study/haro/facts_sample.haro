@@ -1,0 +1,18 @@
+# Rung 4 of TESTOOR_ON_HARO.md: `haro check --facts facts_sample.haro` marks each function that calls the clock or
+# chance in its own lines; it does not follow calls, and Testoor's graph does.
+
+func Double(nX)
+    return nX * 2
+end
+
+func Stamped
+    return Clock()
+end
+
+func Rolled(nSides)
+    return Random(nSides)
+end
+
+func Twice(nSides)
+    return Rolled(nSides) + Rolled(nSides)
+end
