@@ -679,3 +679,19 @@ meets for the first time, and a third reading follows the author's.
 the order of size of chapter 1, where a reader gets Testoor, the working folder) and a sixth on naming other projects'
 tools (Q-TOOLS); and the reading of the eight pages, `build/en/index.html`, after which a page moves from `draft` on his
 word only.
+
+**Part II, drafted the same day** (testoor-book `64ea146`), on the Principal's "Yes to all six, go for Part II"
+(TESTOOR-D17), which also answered the part's six questions: the introduction now opens on Testour and its clock.
+Chapters 8 to 12 run 12 commands of their own (33 in the book, all as printed): a test read as a tour with its steps
+and claims by line; a first test written from nothing, with the six steps to Haro, Zig and Testoor; the library's three
+ways of writing a test in one run; expected results written in the code (`#-->`); a library's test run on a team's copy
+(`inherit`, `inherited`: 3 held, 1 broken). **Chapter 11 needed Testoor itself to change**: its Haro face skipped every
+line beginning with `#`, and a Haro file of promises was UNJUDGED; the face now reads them (stzlib `0c169ad59`, 186 of
+186 tests, goldens unchanged; protocol 3, section 6.2). The loop ran once through: two verifiers (8 to 10: wrong 5,
+unsupported 3, overclaim 9; 11 and 12: wrong 4, unsupported 2, overclaim 5), one voice reading, two newcomer readings
+(stops 37, then 27).
+
+**Owed before the book is published, and the Principal's word decides each:** stzlib `503237263` and `0c169ad59` reach
+GitHub's main with his push, since chapter 9 tells a reader to build Testoor from `0c169ad59` and chapter 10's third
+test is judged only by that build; Testoor's own download (TESTOOR-DOWNLOAD-01) and the book's examples in a place a
+reader takes them from.
