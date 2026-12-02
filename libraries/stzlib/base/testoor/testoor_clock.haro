@@ -6,7 +6,7 @@
 #   Seed(nSeed)             seeds Haro's Random() and prints "[testoor seed N]": the same seed gives the same choices
 #   ClockTo(tMode, xArg)    "frozen" with a time in milliseconds, which ClockNow() then gives at every call;
 #                           "stepped" with [ start, step ], a clock that moves only when the test moves it;
-#                           "live" with "", the computer's own clock again; prints "[testoor clock MODE]"
+#                           "live" with "", the clock of the run again, Haro's Clock(); prints "[testoor clock MODE]"
 #   ClockNow()              the time in milliseconds, from the clock the test set
 #   ClockTick()             one step of the stepped clock, and the interruptions that fall due at it, each printed once
 #                           as "[testoor weather fired NAME@TICK]" and given back as [ [ name, spec ] ... ]
@@ -15,9 +15,9 @@
 #                           program that stops at that tick; "skew" with [ ms ], the stepped clock jumps forward at
 #                           once; prints "[testoor weather NAME@TICK]"
 #
-# A program that a test steers reads its time from ClockNow(), not from Haro's Clock(): a test can set this clock, and
-# cannot set the computer's. Testoor's `varies` then follows the program's calls to ClockNow(), and to the Clock() that
-# ClockNow() calls when the clock is live, and names each tour that reaches it without setting it.
+# A program that a test steers reads its time from ClockNow(), not from Haro's Clock(), which counts the time since
+# the program started: a test can set this clock, and not Haro's. Testoor's `varies` follows the calls to ClockNow(),
+# and to the Clock() that ClockNow() calls when the clock is live, and names each tour that reaches it without setting it.
 #
 # This file is the Haro form of the reference bodies of base/testoor/stzClock.ring (TR4 of SOFTANZA_TESTOOR_PLAN.md),
 # with the same lines printed. It loads nothing, so a program and its tests load it alone. Differences, all deliberate:
