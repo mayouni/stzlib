@@ -14,6 +14,14 @@
 #   Scene 2  y13: two columns 8 points apart are two columns, and a long cell no longer runs into the next
 #   Scene 3  z10: a table set with character spacing keeps its words whole
 #   Scene 4  x05: a table of Times, read in order
+#   Scene 5  y22: two Courier strings placed apart are two cells (PDFREADER-MONOHEADER-01)
+#   Scene 6  z18: a fixed-width Japanese face is not a character grid, so its header stays one line
+#
+# A fixed-width face never kerns: its glyphs abut exactly. A visible gap between two of them, however narrow, is
+# where the producer placed a second string. In golden_v35/y22 the header words "Line" and "Container" stand
+# 2.4 points apart at 9 points (0.27 em, under the half em at which a proportional face's gap becomes a column),
+# so the reader read "LineContainer" as one cell over two columns. In a fixed-width face it cuts at a fifth of an
+# em -- but not between Japanese or Chinese glyphs, which a fixed-width face such as MS Gothic sets off any grid.
 #
 # RUNS ON haro.exe with the library; STZ_ENGINE_DIR names a built engine. No network, no model.
 
@@ -43,6 +51,16 @@ Then("so do its figures", HasRow(vG, "Αυτόνομα οχήματα|1η|96,5|"
 Scenario("4. x05, Times named without widths")
 vX = StzPdfQ("_data/golden_v34/x05.pdf").Blocks()
 Then("a decision's text, its owner and its date are three cells, each in order", HasRow(vX, "|14.1 Aprobar el acta de la reunión del 12 de mayo de 2026.|Secretario|Inmediato|"), true)
+
+Scenario("5. y22, a Courier header whose words were placed 0.27 em apart")
+vM = StzPdfQ("_data/golden_v35/y22.pdf").Blocks()
+Then("'Line' and 'Container' are two cells of the header row", HasRow(vM, "Line|Container|Description|Pkgs|Gross kg|Vol m3|"), true)
+Then("...and every data row keeps its six cells", HasRow(vM, "01|TCLU4471920|Marine paint, 20 l drums|120|3,840|22.4|"), true)
+Then("no block reads the two words run together", HasText(vM, "LineContainer"), false)
+
+Scenario("6. z18, a fixed-width Japanese face")
+vJ = StzPdfQ("_data/golden_v36/z18.pdf").Blocks()
+Then("the address in the page header is one line", HasText(vJ, "湖畔市水辺町 1-2"), true)
 
 ? ""
 ? "================================================"
@@ -97,6 +115,29 @@ func HasRow(vBlocks, tRow)
 				end
 				if tCells = tRow
 					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+# true when a block's text, or a cell of a table, holds tPart
+func HasText(vBlocks, tPart)
+	nBlocks = Len(vBlocks)
+	for i = 1 to nBlocks
+		if StzFindFirst(tPart, vBlocks[i][:text]) > 0
+			return true
+		end
+		if vBlocks[i][:kind] = "table"
+			vRows = vBlocks[i][:rows]
+			nRows = Len(vRows)
+			for r = 1 to nRows
+				nCells = Len(vRows[r])
+				for c = 1 to nCells
+					if StzFindFirst(tPart, vRows[r][c]) > 0
+						return true
+					end
 				end
 			end
 		end

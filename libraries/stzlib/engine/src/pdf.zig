@@ -3393,7 +3393,11 @@ fn fragments(a: Allocator, pg: Page, page_no: u32, text: []const u8, out: *std.A
                 // a producer that writes its spaces leaves no wide gap between two visible glyphs of one phrase
                 // (but a CJK title letter-spaced by half an em is one phrase: "采 购 订 单")
                 const cjk_pair = isNoSpaceCp(firstCp(glyphText(text, prev))) and isNoSpaceCp(firstCp(glyphText(text, g)));
-                const lim: f32 = if (cjk_pair) 0.8 else 0.5;
+                // (in a fixed-width face glyphs abut exactly and are never kerned: a visible gap between two of them is
+                //  where the producer placed a second string, "Line" and "Container" 0.27 em apart -- golden_v35/y22)
+                //  (a fixed-width face setting Japanese or Chinese is not on a character grid: MS Gothic, golden_v36/z18)
+                const mono_pair = prev.mono and g.mono and !isNoSpaceCp(firstCp(glyphText(text, prev))) and !isNoSpaceCp(firstCp(glyphText(text, g)));
+                const lim: f32 = if (cjk_pair) 0.8 else if (mono_pair) 0.2 else 0.5;
                 // a right-to-left item's marker, set apart at the row's right end (digits and a stop or brackets, three
                 // glyphs or fewer): it belongs to the line, whose text it hangs from
                 var marker_tail = false;
@@ -3707,9 +3711,10 @@ fn makeFrag(a: Allocator, gl: []Glyph, ids_in: []u32, text: []const u8, page_no:
             const gap = if (rtl > ltr) pv.x - (g.x + g.w) else g.x - (pv.x + pv.w);
             const last_space = buf.items.len > 0 and buf.items[buf.items.len - 1] == ' ';
             if (mono) {
-                // code: every missing column is a space
+                // code: every missing column is a space (and a gap of less than a column, off the grid, is a second
+                //  string placed apart: one space)
                 const cw = 0.6 * g.size;
-                if (gap > 0.5 * cw) try buf.appendNTimes(a, ' ', @intFromFloat(@min(40, @round(gap / cw))));
+                if (gap > 0.2 * g.size) try buf.appendNTimes(a, ' ', @intFromFloat(@max(1, @min(40, @round(gap / cw)))));
             } else if (gap > space_gap and !last_space and !(t.len > 0 and t[0] == ' ')) {
                 // (between two glyphs of a no-space script a gap is a space only when it is wide: full-width
                 //  punctuation and justification open gaps that are not word breaks)
