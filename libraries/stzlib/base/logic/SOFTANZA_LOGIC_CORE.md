@@ -264,6 +264,28 @@ The stzlib face is `base/logic/stzLinearSolver.haro`: `StzLinearSolve(solver, ..
 `StzLinearViolation`. Wiring HiGHS in as stzOptimModel's `:highs` tier, which that class refuses today, belongs to
 the class's move to Haro.
 
+## Z3: measured, not vendored (rung R8)
+
+Z3 5.3.3 (MIT, C++) has one narrow job in this plan: proving properties of courts and declarations. The rung's rule
+is to measure the built library's size and the build's peak memory first, and to vendor Z3 only if the size is
+within the engine's practice.
+
+Measured 2026-12-02 with zig c++ 0.15.2 for x86_64-windows, `-O2`, C++20 and the definitions of Z3's own release
+build (`NDEBUG`, `_EXTERNAL_RELEASE`, `_MP_INTERNAL`, `_WINDOWS`), by `base/test/logic/bench/r8_z3_measure.py`:
+
+| what | measured |
+|---|---|
+| sources compiled | 891, with no source patch: the library's 888 (every `.cpp` under `src` but the shell, the tests and the language bindings), `api/dll` and the two sources `update_api.py` generates |
+| build time at two jobs | 1,837 s |
+| build peak at two jobs | 935 MB, the summed working set of the compilers; one compiler reached 633 MB (sampled while `theory_arith.cpp` and `theory_char.cpp` compiled) |
+| objects | 526,702,881 bytes |
+| Z3 as a DLL | 39,715,328 bytes; stripped 37,704,704 (`.text` 22.7 MB, `.rdata` 16.2 MB) |
+| a C program solving through `z3.h` | 35,717,632 bytes; it answers sat with x = 3, y = -3, and unsat for p and not p |
+
+The engine's largest DLL is `stz_string.dll`, 22,621,184 bytes; `stz_highs.dll` is 6,643,200 and `stz_asp.dll`
+4,921,856. Z3 stripped is 1.67 times the largest, so it is not vendored: the row LOGIC-Z3-SIZE-01 carries these
+numbers to the Principal.
+
 ## Guards
 
 | guard | what it holds |
