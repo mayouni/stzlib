@@ -1030,9 +1030,22 @@ with the chain to the open node.
 have a source), `by_kind`, and `listed`, each function with its `ways` (kind, source or effect, the checker's reason and
 line, the chain), `may_vary` and `open_reach`; `unjoined` names an impure function of the facts with no node in the graph.
 **With `--logbook`** (a run made with `--graph` on a probed copy, 6.8), `tours`: for each tour, the functions it ran
-(evidence `observed`) that can vary, grouped by kind, beside its seed and its interruptions. It judges nothing yet: a
-clock a tour sets prints no line, and a seed the tour chose is not told apart from one the runner offered, so which kinds
-a tour controls is not in the record. That check is the rest of the rung.
+(evidence `observed`) that can vary, grouped by kind, beside its seed and its interruptions, then **the check**: what
+the tour controls (`controls`) and every kind it reached and does not control (`uncontrolled`, each with its kind, why,
+and the functions). The summary line of the tour ends `NOT CONTROLLED: chance (it set no seed); the clock (it set no
+clock)`.
+
+**What a tour controls is read from its own lines.** The clock face prints `[testoor clock MODE]` when a tour calls
+`ClockTo(:frozen, ...)` or `ClockTo(:stepped, ...)`, and `[testoor seed N]` when it calls `Seed()`, with its own number or
+with the runner's. The judge keeps both as the tour's `controls`: `clock` (the mode, or null) and `seed` (1 when the tour
+seeded its generators). A seed the runner offers and no `Seed()` uses controls nothing, so the tour's `seed` field alone
+does not count. **Chance** is controlled by a seed; **the clock** by a clock `frozen` or `stepped`; **a file, a person's
+input, another program and code loaded while running** have no line in Testoor's protocol yet, so a tour that reaches one
+is always named, with the reason `nothing in Testoor's protocol sets it yet`.
+
+**Rule 0.** The run's record writes `controls` (`{"clock":"stepped","seed":1}`) only for a tour that reached functions of
+a graph (6.8) and printed a control line. A run without `--graph`, or a tour that sets nothing, is written as before, and
+the golden logbooks are unchanged byte for byte.
 
 **Measured 2026-12-02** on haro `31ffd05`:
 - the Aicha program (`aicha.haro`, aicha `91c45df`, read only, its tree identical before and after), in 0.5 s: **52 of 189
@@ -1040,8 +1053,10 @@ a tour controls is not in the record. That check is the rest of the rung.
   the longest chain is eight calls, `Talk -> Turn -> Answer -> AnswerByModel -> ModelChoice -> ModelLetter -> LoadModel ->
   LoadEngine`, `calls LoadLib()`. **51 are `may_vary`**: their first reason is an effect (38 write a global, 10 print),
   among them `ReadKnowFile` and `ReadAgent`, which read files the facts do not list;
-- a module of four functions and two tests, probed and run (`study/haro/`): the test of two dice reached chance through
-  `Rolled` and `Twice` and the clock through `Stamped`; the test of a total reached nothing that can vary.
+- a module of four functions and three tests, probed and run (`study/haro/varies/`): the test of two dice reached chance
+  through `Rolled` and `Twice` and the clock through `Stamped`, and set neither, so both are named; the same dice under
+  `Seed(7)` and a stepped clock reached the same functions and is named for nothing; the test of a total reached nothing
+  that can vary.
 
 ## 7. Conformance
 

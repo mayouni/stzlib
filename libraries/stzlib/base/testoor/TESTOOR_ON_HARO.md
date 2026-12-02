@@ -1,8 +1,7 @@
 # Testoor on Haro: what the framework took from the language, and what it did not
 
 *Version 0.3, 2026-12-02, desk stzlib-testoor. Ruled by the Principal: "Yes, re-ground Testoor on Haro, start rungs 1 and
-2", then "Agreed, start rung 4". Rungs 1 and 2 are built (section 6), rung 4 in part (section 6); the other four
-are not.*
+2", then "Agreed, start rung 4". Rungs 1, 2 and 4 are built (section 6); the other four are not.*
 
 **Why this note.** The Principal asked, in this desk's chat on 2026-12-01: "I don't see Haro as a central focus either
 in the boo, site, and may be in the frameowrk design? Did we really take the specifity of Haro, as a languge and a
@@ -147,17 +146,17 @@ Haro's tree identical before and after. A refusal's name changed in a copy fails
 Not read yet: Haro's case files of other shapes, among them v0.81's `cases/` folders, which the Haro desk began the same
 morning. Each is one more reader of the same kind.
 
-**Rung 4, built in part, 2026-12-02** (`engine/src/testoor_varies.zig`, `testoor varies`; protocol 3, 6.19), on the
-Principal's "Agreed, start rung 4". The checker's direct facts followed on Testoor's graph name every function that can
-make two runs differ, by what and through which chain; with a run's record, what each tour reached. Four tests of the
-core; all 184 pass. On the Aicha program: **52 of 189 functions vary, 43 by a file, 19 by the clock, 22 by code loaded
+**Rung 4, built 2026-12-02** (`engine/src/testoor_varies.zig`, `testoor varies`; protocol 3, 6.19), on the Principal's
+"Agreed, start rung 4". The checker's direct facts followed on Testoor's graph name every function that can make two
+runs differ, by what and through which chain; with a run's record, what each tour reached, what it controls, and every
+kind it reached and does not control: a test of two dice that sets no seed and no clock is named for both, the same
+test under `Seed(7)` and a stepped clock for neither. Five tests of the core; all 185 pass. On the Aicha program: **52 of 189 functions vary, 43 by a file, 19 by the clock, 22 by code loaded
 while running**, the longest chain eight calls, from `Talk` to `LoadEngine`.
 
 What the rung owes, and to whom:
 
-- **To this desk, the check in a run**: a tour that reaches a function varying by the clock and sets no clock is named.
-  It needs a protocol line when a tour sets its clock, and the record to tell a seed the tour chose from one the runner
-  offered. Neither exists; both are Testoor's to add.
+- **To this desk, a line for the other sources**: a file, a person's input, another program and code loaded while
+  running have no control line in the protocol, so a tour that reaches one is always named.
 - **To the Haro desk, every reason of a function** (HARO-FACTS-ALLREASONS-01, routed through Central): the facts give the
   first reason met, and on Aicha 51 functions are only doubts for it, `ReadKnowFile` among them, whose first reason is
   that it writes a global.

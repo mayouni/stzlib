@@ -76,7 +76,16 @@ fn tourJsonIn(b: *Buf, t: V.Tour, detail: bool, v3: bool) !void {
         if (k > 0) try b.c(',');
         try b.js(w);
     }
-    try b.s("],\"kept\":");
+    try b.c(']');
+    // rung 4 of TESTOOR_ON_HARO.md: what the tour said it controls, written only beside the functions it reached
+    if (t.nodes.len > 0 and (t.controls.clock.len > 0 or t.controls.seed)) {
+        try b.s(",\"controls\":{\"clock\":");
+        if (t.controls.clock.len > 0) try b.js(t.controls.clock) else try b.s("null");
+        try b.s(",\"seed\":");
+        try b.s(if (t.controls.seed) "1" else "0");
+        try b.c('}');
+    }
+    try b.s(",\"kept\":");
     try b.int(r.kept);
     try b.s(",\"diverged\":");
     try b.int(r.diverged);

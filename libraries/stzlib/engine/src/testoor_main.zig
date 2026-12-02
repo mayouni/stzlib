@@ -1562,7 +1562,13 @@ fn variesCmd(a: std.mem.Allocator, args: []const []const u8) !void {
             if (k > 0) try tb.s("; ");
             try tb.s(try std.fmt.allocPrint(a, "{s}: {d} function(s)", .{ rc.kind, rc.functions.len }));
         }
-        sayErr(try std.fmt.allocPrint(a, "testoor varies: {s} reached {s}" ++ "\n", .{ t.file, if (t.reached.len == 0) "nothing that can vary" else try tb.done() }));
+        var ub = T.Buf.init(a);
+        for (t.uncontrolled, 0..) |u, k| {
+            if (k > 0) try ub.s("; ");
+            try ub.s(try std.fmt.allocPrint(a, "{s} ({s})", .{ u.kind, u.why }));
+        }
+        const unc = if (t.uncontrolled.len == 0) "" else try std.fmt.allocPrint(a, "; NOT CONTROLLED: {s}", .{try ub.done()});
+        sayErr(try std.fmt.allocPrint(a, "testoor varies: {s} reached {s}{s}" ++ "\n", .{ t.file, if (t.reached.len == 0) "nothing that can vary" else try tb.done(), unc }));
     };
     var b = T.Buf.init(a);
     for (try Va.tally(a, r), 0..) |t, k| {
