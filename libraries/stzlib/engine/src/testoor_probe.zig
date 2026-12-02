@@ -472,6 +472,51 @@ fn slashes(a: Allocator, p: []const u8) ![]u8 {
     return out;
 }
 
+/// `testoor probe FOLDER --into COPY`: COPY made as a copy of FOLDER, so the probe never writes where the codebase stands,
+/// and a reader whose codebase sits in a git work tree -- a clone, as most are -- probes it in one command. COPY must be
+/// new or empty, and outside FOLDER, since a copy made inside the folder it copies would be walked while written. A `.git`
+/// entry, at any depth, is not copied: the copy is no repository. Every other file is copied as it is, so the tours' data
+/// and helpers come with them. Answers the number of files copied.
+pub fn copyInto(a: Allocator, dir: std.fs.Dir, folder: []const u8, into: []const u8) !usize {
+    const from_abs = try dir.realpathAlloc(a, folder);
+    const here = try dir.realpathAlloc(a, ".");
+    const into_abs = try std.fs.path.resolve(a, &.{ here, into });
+    if (std.ascii.eqlIgnoreCase(into_abs, from_abs)) return error.CopyInsideFolder;
+    if (into_abs.len > from_abs.len and std.ascii.startsWithIgnoreCase(into_abs, from_abs) and
+        (into_abs[from_abs.len] == '/' or into_abs[from_abs.len] == '\\')) return error.CopyInsideFolder;
+    if (dir.openDir(into, .{ .iterate = true })) |d| {
+        var dd = d;
+        defer dd.close();
+        var it = dd.iterate();
+        if (try it.next()) |_| return error.CopyNotEmpty;
+    } else |_| {}
+    try dir.makePath(into);
+    var src = try dir.openDir(folder, .{ .iterate = true });
+    defer src.close();
+    var dst = try dir.openDir(into, .{});
+    defer dst.close();
+    var walker = try src.walk(a);
+    defer walker.deinit();
+    var n: usize = 0;
+    while (try walker.next()) |e| {
+        var parts = std.mem.tokenizeAny(u8, e.path, "/\\");
+        var in_git = false;
+        while (parts.next()) |p| {
+            if (std.mem.eql(u8, p, ".git")) in_git = true;
+        }
+        if (in_git) continue;
+        if (e.kind == .directory) {
+            try dst.makePath(e.path);
+            continue;
+        }
+        if (e.kind != .file) continue;
+        if (std.fs.path.dirname(e.path)) |pd| try dst.makePath(pd);
+        try src.copyFile(e.path, dst, e.path, .{});
+        n += 1;
+    }
+    return n;
+}
+
 /// the relative path from folder `from` to the file `to`, both relative to one place and written with forward slashes
 pub fn relPath(a: Allocator, from: []const u8, to: []const u8) ![]u8 {
     var fp: std.ArrayList([]const u8) = .empty;
@@ -601,6 +646,38 @@ test "the path to the probe file, from a file's folder" {
     try testing.expectEqualStrings("_testoor_probe.haro", try relPath(a, "", "_testoor_probe.haro"));
     try testing.expectEqualStrings("../_testoor_probe.haro", try relPath(a, "sub", "_testoor_probe.haro"));
     try testing.expectEqualStrings("../../_testoor_probe.haro", try relPath(a, "a/b", "_testoor_probe.haro"));
+}
+
+test "a copy for the probe: every file but a .git, never inside the folder it copies, never over a folder that holds files" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.makePath("shop/data");
+    try tmp.dir.makePath("shop/.git/objects");
+    try tmp.dir.writeFile(.{ .sub_path = "shop/prices.haro", .data = "func Total(vPrices)\n    return 0\nend\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "shop/data/prices.txt", .data = "4 10 6\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "shop/.git/HEAD", .data = "ref: refs/heads/main\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "shop/.git/objects/x", .data = "x" });
+    try testing.expectEqual(@as(usize, 2), try copyInto(a, tmp.dir, "shop", "shop-probed"));
+    const text = try tmp.dir.readFileAlloc(a, "shop-probed/prices.haro", 1 << 16);
+    try testing.expectEqualStrings("func Total(vPrices)\n    return 0\nend\n", text);
+    try testing.expectEqualStrings("4 10 6\n", try tmp.dir.readFileAlloc(a, "shop-probed/data/prices.txt", 1 << 16));
+    try testing.expectError(error.FileNotFound, tmp.dir.access("shop-probed/.git", .{}));
+    // the source is as it was
+    try testing.expectEqualStrings("ref: refs/heads/main\n", try tmp.dir.readFileAlloc(a, "shop/.git/HEAD", 1 << 16));
+    // a second copy over the first is refused: it holds files
+    try testing.expectError(error.CopyNotEmpty, copyInto(a, tmp.dir, "shop", "shop-probed"));
+    // a copy inside the folder it copies is refused, whatever the case of its letters
+    try testing.expectError(error.CopyInsideFolder, copyInto(a, tmp.dir, "shop", "shop/probed"));
+    try testing.expectError(error.CopyInsideFolder, copyInto(a, tmp.dir, "shop", "SHOP/probed"));
+    try testing.expectError(error.CopyInsideFolder, copyInto(a, tmp.dir, "shop", "shop"));
+    // an empty folder is a fresh folder
+    try tmp.dir.makePath("empty");
+    try testing.expectEqual(@as(usize, 2), try copyInto(a, tmp.dir, "shop", "empty"));
+    // a name that only begins with the folder's is another folder
+    try testing.expectEqual(@as(usize, 2), try copyInto(a, tmp.dir, "shop", "shopping"));
 }
 
 test "the probe file numbers the ids as the calls do" {

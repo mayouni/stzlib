@@ -441,7 +441,7 @@ Before it, a reach over that unit was a scan of every edge per reached node, bil
 
 ### 6.8 Which functions a tour reached: `testoor probe`, and the side file
 
-    testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]
+    testoor probe FOLDER [--into COPY] [--suffix S ...] [--haro PATH] [--out FILE.json]
     testoor walk FOLDER ... --graph FILE.json --ladder
 
 The ladder's grade 1, **observed**, needs to know which functions a tour ran (section 2), and haro.exe counts no calls
@@ -464,6 +464,13 @@ The ladder's grade 1, **observed**, needs to know which functions a tour ran (se
 - **The check**: haro graph is run again on each probed file; it must name the same definitions on the same lines, finish
   what it finished, and read a call to `TestoorProbeHit` in each probed definition. Else probe exits 2 and names the file.
 - **A copy, never a repository**: a folder in a git work tree is refused, and so is one probed already.
+  **`--into COPY`** makes the copy first and probes it (2026-12-02, `testoor_probe.zig`, `copyInto`): every file of
+  FOLDER but a `.git`, at any depth, into COPY, which must be new or empty and lie outside FOLDER. Testoor made every
+  file it then rewrites, so COPY may stand in a git work tree: a reader whose working folder is a clone probes in one
+  command, and a tour's `load "../x"` still resolves when COPY is FOLDER's sibling. A FOLDER probed already is refused
+  before anything is copied. One line goes to the standard error, `testoor probe: shop copied into shop-probed, 4
+  file(s)`, before the probe's own. Found by the book (testoor-book, Part IV): chapter 19 runs in Haro's `spike`
+  folder, a clone, where the probe refused every folder. One test of the core holds it.
 - **Which files**: the `.haro` files under FOLDER, or those ending in each `--suffix` given (`--suffix .haro --suffix .X`
   for a library whose files are not all `.haro` yet). A path with a part that begins with `_` or `.` is not probed, as a walk does not walk it.
 - **The record** (`--out`): the graph record of what was probed, subject the folder, for `--graph`. Its nodes are the files'
