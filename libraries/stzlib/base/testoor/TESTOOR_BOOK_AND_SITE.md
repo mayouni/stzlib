@@ -542,6 +542,16 @@ the site's first screen and its Why part, written from Part I's sentences; then 
                         cover carries; read so as the one question of two put as a choice among a, b and c
       TESTOOR-BOOKPLAN-01 (a): DECIDED in effect by the same words: the contents' version 13 is the plan written from
       TESTOOR-BOOKPLAN-01 (f): DECIDED -- "go for the introduction and Part I" (TESTOOR-D16); drafted, section 9
+      TESTOOR-BOOKPLAN-01 (b), (c), (e), (g): DECIDED -- by this desk under the Principal's delegation, "take whatever
+                        decision owed to me on my behalf and continue" (2026-12-02, TESTOOR-D20): (b) the subtitle
+                        stays and Haro is named in the back cover's first line and in the introduction; (c) the words
+                        as recommended; (e) the source in testoor-book, the published home the press's address and
+                        testoor-site, each page published after his reading of it; (g) yes, a model's answer written
+                        in the test as the clock and the seed are, designed in Part V's pass and built there if its
+                        cost fits. Each stays his to change
+      TESTOOR-BOOKPLAN-01 (d): DECIDED -- by TESTOOR-D17 (Q-NAME): the introduction opens on the name's story
+      TESTOOR-PUSH-03: DECIDED -- under TESTOOR-D20; stzlib's main brought level with this desk's commits
+      TESTOOR-OBSERVED-01: DECIDED -- under TESTOOR-D20; a protocol 3 run's count is `reached` (stzlib b707d1d8e)
 
     waiting:
       - TESTOOR-SUBTITLESET-01: which of the three settings of the two-level subtitle goes on the cover -> the
@@ -753,4 +763,7 @@ on the line `ladder`, one under the other, the collision that TESTOOR-NAMED-01 s
 **Owed for Part IV, and the Principal's word decides each:** stzlib `c099870b9` reaches GitHub's main with his push,
 since chapter 9 now tells a reader to build it and chapter 19's `--into` exists only there; Q-SAYS4, the three
 sentences at their true size or Testoor grown to the contents' version; Q-OBSERVED, whether Testoor renames one of
-its two `observed`.
+its two `observed`. *(All three decided the same evening under his delegation, "take whatever decision owed to me on
+my behalf and continue" (TESTOOR-D20): the push made; the sentences kept at true size; the count renamed `reached` in
+a protocol 3 run, stzlib `b707d1d8e`, which chapter 9 now builds. Q-PYTHON17 decided with them: chapter 17 keeps its
+Python run.)*
