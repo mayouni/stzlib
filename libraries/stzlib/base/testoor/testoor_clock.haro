@@ -22,8 +22,9 @@
 # This file is the Haro form of the reference bodies of base/testoor/stzClock.ring (TR4 of SOFTANZA_TESTOOR_PLAN.md),
 # with the same lines printed. It loads nothing, so a program and its tests load it alone. Differences, all deliberate:
 #   * "frozen" takes milliseconds, a number; the library's form takes a timestamp of its wall clock
-#   * "child_killed" takes its tick; without one the tick is 1 + Random(5), after a Seed, so the same seed gives the
-#     same tick on the same runtime
+#   * "child_killed" without a tick takes the next of the ticks TESTOOR_SCHEDULE names, as the library's does for
+#     `testoor exhaust`; past them it is 1 + Random(5), after a Seed, so the same seed gives the same tick on the same
+#     runtime
 #   * the core's own state (engine/src/testoor_clock.zig) is the library's; this face keeps its state in Haro globals
 # Its test is base/test/testoor/testoor_clock_face_narrated.haro.
 
@@ -33,6 +34,7 @@ $nTestoorClockStep = 0
 $nTestoorClockTick = 0
 $nTestoorSeed = -1
 $vTestoorWeather = []
+$nTestoorPicks = 0
 
 # the world of a test back to its start: a live clock, no seed, no interruption
 func TestoorReset
@@ -42,7 +44,38 @@ func TestoorReset
     $nTestoorClockTick = 0
     $nTestoorSeed = -1
     $vTestoorWeather = []
+    $nTestoorPicks = 0
     return 1
+end
+
+# the tick of an interruption written without one: the next of the ticks that TESTOOR_SCHEDULE names ("3,1"), which
+# `testoor exhaust` sets to walk every schedule; past them, 1 + Random(5), from the seed the test set
+func TestoorPick
+    $nTestoorPicks = $nTestoorPicks + 1
+    tS = SysGet("TESTOOR_SCHEDULE")
+    if tS != ""
+        vP = []
+        tN = ""
+        nL = Len(tS)
+        for nI = 1 to nL
+            if tS[nI] = ","
+                vP + Number(tN)
+                tN = ""
+            else
+                tN = tN + tS[nI]
+            end
+        end
+        if tN != ""
+            vP + Number(tN)
+        end
+        if $nTestoorPicks <= Len(vP)
+            return vP[$nTestoorPicks]
+        end
+    end
+    if $nTestoorSeed < 0
+        Raise("Weather(:child_killed, [ child ]) picks its tick from the seed: call Seed(nSeed) first.")
+    end
+    return 1 + Random(5)
 end
 
 func Seed(nSeed)
@@ -148,10 +181,7 @@ func Weather(tName, vSpec)
             end
             nTick = vSpec[2]
         else
-            if $nTestoorSeed < 0
-                Raise("Weather(:child_killed, [ child ]) picks its tick from the seed: call Seed(nSeed) first.")
-            end
-            nTick = 1 + Random(5)
+            nTick = TestoorPick()
         end
     elseif tN = "skew"
         if Len(vSpec) < 1

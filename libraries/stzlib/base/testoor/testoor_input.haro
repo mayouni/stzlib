@@ -1,0 +1,155 @@
+# Testoor's input file, in Haro: the input that `testoor property` gives a test at each run.
+#
+# A claim true for many inputs, Testoor's grade 3, or for every input inside a bound, grade 4, is walked by
+# `testoor property TOUR.haro --domain "..."` (TESTOOR_PROTOCOL_3.md 4.7): Testoor makes the inputs of the domain, in its
+# core's order, runs the test once for each, judges each run, and shrinks a failure to the smallest input it can. It gives
+# each run its input in the variable TESTOOR_INPUT, a JSON object with one key for each dimension of the domain: an `int`
+# is a number, a `list` an array, every other kind a text.
+#
+#   TestoorInput(tName)     the value of the dimension tName, as a Haro value: a number, a text, or a list
+#   TestoorInputText        the whole input, as Testoor wrote it
+#
+# It loads nothing, so a test loads it alone. It reads the subset of JSON that Testoor writes: whole numbers, texts,
+# arrays and objects (a `dec` dimension comes as its text, as the protocol says), with the escapes \" \\ \/ \n \t \r. Its test is base/test/testoor/testoor_input_narrated.haro.
+
+func TestoorInputText
+    return SysGet("TESTOOR_INPUT")
+end
+
+func TestoorInput(tName)
+    tJ = TestoorInputText()
+    if tJ = ""
+        Raise("TestoorInput: no input; a test that reads one is walked with testoor property.")
+    end
+    vAll = TestoorJsonRead(tJ)
+    nL = Len(vAll)
+    for nI = 1 to nL
+        if vAll[nI][1] = tName
+            return vAll[nI][2]
+        end
+    end
+    Raise("TestoorInput: the input has no dimension " + tName + ".")
+end
+
+# the value that a JSON text holds: an object is a list of [ key, value ] pairs, an array a list
+func TestoorJsonRead(tJ)
+    $tTestoorJson = tJ
+    $nTestoorJsonAt = 1
+    xV = TestoorJsonValue()
+    return xV
+end
+
+func TestoorJsonBlank
+    nL = Len($tTestoorJson)
+    while $nTestoorJsonAt <= nL
+        tC = $tTestoorJson[$nTestoorJsonAt]
+        if tC = " " or tC = Char(9) or tC = Char(10) or tC = Char(13)
+            $nTestoorJsonAt = $nTestoorJsonAt + 1
+        else
+            return 0
+        end
+    end
+    return 0
+end
+
+func TestoorJsonValue
+    TestoorJsonBlank()
+    tC = $tTestoorJson[$nTestoorJsonAt]
+    if tC = "{"
+        return TestoorJsonObject()
+    elseif tC = "["
+        return TestoorJsonArray()
+    elseif tC = Char(34)
+        return TestoorJsonText()
+    end
+    return TestoorJsonNumber()
+end
+
+func TestoorJsonObject
+    vOut = []
+    $nTestoorJsonAt = $nTestoorJsonAt + 1
+    TestoorJsonBlank()
+    if $tTestoorJson[$nTestoorJsonAt] = "}"
+        $nTestoorJsonAt = $nTestoorJsonAt + 1
+        return vOut
+    end
+    while true
+        TestoorJsonBlank()
+        tKey = TestoorJsonText()
+        TestoorJsonBlank()
+        $nTestoorJsonAt = $nTestoorJsonAt + 1
+        xV = TestoorJsonValue()
+        vOut + [ tKey, xV ]
+        TestoorJsonBlank()
+        tC = $tTestoorJson[$nTestoorJsonAt]
+        $nTestoorJsonAt = $nTestoorJsonAt + 1
+        if tC = "}"
+            return vOut
+        end
+    end
+    return vOut
+end
+
+func TestoorJsonArray
+    vOut = []
+    $nTestoorJsonAt = $nTestoorJsonAt + 1
+    TestoorJsonBlank()
+    if $tTestoorJson[$nTestoorJsonAt] = "]"
+        $nTestoorJsonAt = $nTestoorJsonAt + 1
+        return vOut
+    end
+    while true
+        xV = TestoorJsonValue()
+        vOut + xV
+        TestoorJsonBlank()
+        tC = $tTestoorJson[$nTestoorJsonAt]
+        $nTestoorJsonAt = $nTestoorJsonAt + 1
+        if tC = "]"
+            return vOut
+        end
+    end
+    return vOut
+end
+
+func TestoorJsonText
+    tOut = ""
+    $nTestoorJsonAt = $nTestoorJsonAt + 1
+    nL = Len($tTestoorJson)
+    while $nTestoorJsonAt <= nL
+        tC = $tTestoorJson[$nTestoorJsonAt]
+        $nTestoorJsonAt = $nTestoorJsonAt + 1
+        if tC = Char(34)
+            return tOut
+        end
+        if tC = Char(92)
+            tE = $tTestoorJson[$nTestoorJsonAt]
+            $nTestoorJsonAt = $nTestoorJsonAt + 1
+            if tE = "n"
+                tOut = tOut + Char(10)
+            elseif tE = "t"
+                tOut = tOut + Char(9)
+            elseif tE = "r"
+                tOut = tOut + Char(13)
+            else
+                tOut = tOut + tE
+            end
+        else
+            tOut = tOut + tC
+        end
+    end
+    return tOut
+end
+
+func TestoorJsonNumber
+    tOut = ""
+    nL = Len($tTestoorJson)
+    while $nTestoorJsonAt <= nL
+        tC = $tTestoorJson[$nTestoorJsonAt]
+        if tC = "," or tC = "]" or tC = "}" or tC = " "
+            return Number(tOut)
+        end
+        tOut = tOut + tC
+        $nTestoorJsonAt = $nTestoorJsonAt + 1
+    end
+    return Number(tOut)
+end

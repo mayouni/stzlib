@@ -261,9 +261,157 @@ pub fn op(a: Allocator, req: J.Value) OpError![]u8 {
     return OpError.BadRequest;
 }
 
+// ── a property walked one run per input: `testoor property` (TESTOOR_PROTOCOL_3.md 4.7) ──────────────────────────────
+
+/// how a run of the tour on one input is judged: true when the claims held on it. The command walks the tour with the
+/// input in TESTOOR_INPUT; a test gives a stand-in
+pub const Judge = struct {
+    ctx: *anyopaque,
+    holds: *const fn (ctx: *anyopaque, a: Allocator, input_json: []const u8) anyerror!bool,
+};
+
+/// the record of the walk, the runs it took, and the grade it earns: `exhausted` when the property held on every value of
+/// the domain, `generalised` when it held on every input tried of a larger one, none when it did not hold
+pub const Walked = struct { record: Record, runs: usize, grade: ?[]const u8 };
+
+/// the most runs one property takes, inputs and shrinks together, as the library's face allows evaluations
+pub const max_runs: usize = 1000;
+
+/// the variable in which `testoor property` gives a run its input, as a JSON object
+pub const input_var = "TESTOOR_INPUT";
+
+/// an input as the JSON object a run is given: one key for each dimension
+pub fn inputJson(a: Allocator, d: D.Domain, in: D.Input) ![]const u8 {
+    var b = Buf.init(a);
+    try D.writeInput(&b, d, in);
+    return b.done();
+}
+
+/// The domain's inputs in the core's order (every value when the domain is no larger than `tries`, else the origin and
+/// draws from the seed); the first that does not hold is shrunk -- its candidates tried simplest first, the first that
+/// still fails taken, and asked again -- until none fails or `max_runs` runs are spent. The counterexample is the input
+/// the shrink ends on: every language shrinks to the same one, since the order is the core's.
+pub fn walkInputs(a: Allocator, id: []const u8, domain_text: []const u8, seed: f64, tries: u64, judge: Judge) !Walked {
+    const d = try D.parse(a, domain_text);
+    const ins = try D.inputs(a, d, seed, tries);
+    const of: ?i64 = if (ins.of) |o| @intCast(o) else null;
+    var runs: usize = 0;
+    var tried: i64 = 0;
+    for (ins.inputs) |in| {
+        runs += 1;
+        tried += 1;
+        if (try judge.holds(judge.ctx, a, try inputJson(a, d, in))) continue;
+        var cur = in;
+        var shrinks: i64 = 0;
+        shrinking: while (runs < max_runs) {
+            const cs = try D.shrink(a, d, cur);
+            for (cs) |c| {
+                if (runs >= max_runs) break :shrinking;
+                runs += 1;
+                if (!(try judge.holds(judge.ctx, a, try inputJson(a, d, c)))) {
+                    cur = c;
+                    shrinks += 1;
+                    continue :shrinking;
+                }
+            }
+            break;
+        }
+        const cv = try J.parse(a, try inputJson(a, d, cur));
+        return .{
+            .record = .{ .id = id, .domain = domain_text, .seed = seed, .tried = tried, .of = of, .exhaustive = false, .held = false, .counterexample = cv, .shrinks = shrinks },
+            .runs = runs,
+            .grade = null,
+        };
+    }
+    return .{
+        .record = .{ .id = id, .domain = domain_text, .seed = seed, .tried = tried, .of = of, .exhaustive = ins.exhaustive, .held = true },
+        .runs = runs,
+        .grade = if (ins.exhaustive) "exhausted" else "generalised",
+    };
+}
+
+/// the record `testoor property` writes: the property's record in the line's key order, then the grade and the runs
+pub fn walkedJson(a: Allocator, tour: []const u8, w: Walked) ![]u8 {
+    var b = Buf.init(a);
+    try b.s("{\"testoor\":\"property\",\"protocol\":3,\"tour\":");
+    try b.js(tour);
+    try b.s(",\"property\":");
+    try writeRecord(&b, w.record);
+    try b.s(",\"grade\":");
+    if (w.grade) |g| try b.js(g) else try b.s("null");
+    try b.s(",\"runs\":");
+    try b.int(@intCast(w.runs));
+    try b.c('}');
+    return b.done();
+}
+
 // ── tests ────────────────────────────────────────────────────
 
 const testing = std.testing;
+
+/// a stand-in for a run: the property is "the input's `xs` sums to less than a limit", or "`n` is less than a limit"
+const Stand = struct {
+    limit: i64,
+    runs: usize = 0,
+    fn holds(ctx: *anyopaque, a: Allocator, js: []const u8) anyerror!bool {
+        const self: *Stand = @ptrCast(@alignCast(ctx));
+        self.runs += 1;
+        const v = try J.parse(a, js);
+        if (v.get("xs")) |xs| {
+            var sum: i64 = 0;
+            for (xs.items()) |x| sum += x.int_();
+            return sum < self.limit;
+        }
+        return (v.get("n") orelse return false).int_() < self.limit;
+    }
+};
+
+test "a property walked one run per input: every list of up to three items of 0 or 1, fifteen of them, is grade 4" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var st = Stand{ .limit = 4 };
+    const w = try walkInputs(a, "SUM-UNDER-4", "xs list 0..3 of int 0..1", 5, 100, .{ .ctx = @ptrCast(&st), .holds = Stand.holds });
+    try testing.expect(w.record.held);
+    try testing.expect(w.record.exhaustive);
+    try testing.expectEqual(@as(i64, 15), w.record.tried);
+    try testing.expectEqual(@as(?i64, 15), w.record.of);
+    try testing.expectEqualStrings("exhausted", w.grade.?);
+    try testing.expectEqual(@as(usize, 15), st.runs);
+    const js = try walkedJson(a, "t.haro", w);
+    try testing.expect(std.mem.indexOf(u8, js, "\"grade\":\"exhausted\",\"runs\":15}") != null);
+}
+
+test "a property that fails on one list is refuted by it, and no simpler list fails" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var st = Stand{ .limit = 3 };
+    const w = try walkInputs(a, "SUM-UNDER-3", "xs list 0..3 of int 0..1", 5, 100, .{ .ctx = @ptrCast(&st), .holds = Stand.holds });
+    try testing.expect(!w.record.held);
+    try testing.expect(w.grade == null);
+    var b = Buf.init(a);
+    try writeValue(&b, w.record.counterexample.?);
+    try testing.expectEqualStrings("{\"xs\":[1,1,1]}", try b.done());
+    try testing.expectEqual(@as(?i64, 0), w.record.shrinks);
+}
+
+test "a property over a domain larger than the tries is grade 3, and a failure shrinks to the smallest input" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var held = Stand{ .limit = 2000 };
+    const g = try walkInputs(a, "N-UNDER-2000", "n int 0..1000", 7, 50, .{ .ctx = @ptrCast(&held), .holds = Stand.holds });
+    try testing.expect(g.record.held);
+    try testing.expect(!g.record.exhaustive);
+    try testing.expectEqual(@as(i64, 50), g.record.tried);
+    try testing.expectEqualStrings("generalised", g.grade.?);
+    var st = Stand{ .limit = 10 };
+    const w = try walkInputs(a, "N-UNDER-10", "n int 0..1000", 7, 50, .{ .ctx = @ptrCast(&st), .holds = Stand.holds });
+    try testing.expect(!w.record.held);
+    try testing.expectEqual(@as(i64, 10), w.record.counterexample.?.get("n").?.int_());
+    try testing.expect(w.record.shrinks.? > 0);
+}
 
 test "a line is read, malformed ones are ignored, and the record is written back in order" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);

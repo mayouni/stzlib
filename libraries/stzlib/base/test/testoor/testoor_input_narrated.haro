@@ -1,0 +1,39 @@
+# THE INPUT FILE IN HARO (base/testoor/testoor_input.haro): the input that `testoor property` gives a test, read from
+# TESTOOR_INPUT. Standalone: it reads JSON texts of its own through TestoorJsonRead, the same reader TestoorInput uses,
+# and prints Testoor's own protocol lines, so `testoor walk` judges it.
+
+load "../../testoor/testoor_input.haro"
+
+func Claim(tText, xGot, xWanted)
+    if xGot = xWanted
+        print "[testoor ok " + tText + "]"
+    else
+        print "[testoor fail " + tText + "]"
+    end
+end
+
+print "[testoor stop a number, a text and a list of numbers]"
+vA = TestoorJsonRead('{"n":42,"s":"ab","xs":[1,0,-3]}')
+Claim("three dimensions are read", Len(vA), 3)
+Claim("the first is n", vA[1][1], "n")
+Claim("n is the number 42", vA[1][2], 42)
+Claim("s is the text ab", vA[2][2], "ab")
+Claim("xs holds three numbers", Len(vA[3][2]), 3)
+Claim("the last of xs is -3", vA[3][2][3], -3)
+
+print "[testoor stop an empty list and a nested list]"
+vB = TestoorJsonRead('{"xs":[],"ls":[[1,2],[]]}')
+Claim("an empty list is empty", Len(vB[1][2]), 0)
+Claim("a list of lists keeps its two lists", Len(vB[2][2]), 2)
+Claim("the first inner list holds 1 and 2", vB[2][2][1][2], 2)
+Claim("the second inner list is empty", Len(vB[2][2][2]), 0)
+
+print "[testoor stop the escapes of a text, and blanks between the parts]"
+vC = TestoorJsonRead('{ "t" : "a\"b\\c" , "u":"x\ny" }')
+Claim("a quotation mark and a backslash are read", vC[1][2], 'a"b' + Char(92) + "c")
+Claim("a new line is read", vC[2][2], "x" + Char(10) + "y")
+
+print "[testoor stop a negative number, and a decimal written as a text, as Testoor writes one]"
+vD = TestoorJsonRead('{"k":-7,"r":"0.25"}')
+Claim("-7 is read", vD[1][2], -7)
+Claim("the decimal comes as its text", vD[2][2], "0.25")
