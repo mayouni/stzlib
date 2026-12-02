@@ -235,3 +235,11 @@ French and Hausa.
     and the override rate counts a person's corrections. All three are taken on the event "an answer path where an
     agent proposes to a person and the person corrects or accepts it exists"; the Aicha desk owns that path. Owner of
     the two rules and of the event: this desk.
+    **Corrected the same day, before building**: both checkable rules already hold by construction, so no new check
+    is built. An agent composed by a language model runs at the `sandboxed` posture, which performs reversible work
+    only, and an `external` one no irreversible work: `StzPostureReversibilityRefusal` refuses the rest at the agent
+    file (`stzAgentDeclaration`) and at the commit (`stzGovernance`), so an irreversible act needs in-process code a
+    person wrote, and a model can only propose it. And every fact an agent learns carries its `:source` by default
+    (`stzAgentMemory.LearnXT`), a model's field reads `model:<agent>` and an inherited claim `inherited:<agent>`, and
+    the fact gate refuses an act resting on an unchecked one (`base/agentic/stzFactSource.haro`). What stays open is
+    what an agent says to a person, on the event above.
