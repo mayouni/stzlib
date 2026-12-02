@@ -53,9 +53,9 @@ end
 # the value under the faculty's language key, taken from the call's parameters first, then from the input when it
 # is a record; "" when the faculty is not measured per language or the input names none.
 #
-#   pcFaculty  the faculty's name
-#   pInput     the input as the faculty receives it
-#   paParams   the call's parameters, or [ ]
+#   ptFaculty  the faculty's name
+#   pxInput    the input as the faculty receives it
+#   pvParams   the call's parameters, or [ ]
 #   returns    a lowercase code such as "ru", or ""
 func StzGoldenLanguageOf(ptFaculty, pxInput, pvParams)
 	xIF = _StzFacultyRow(ptFaculty)
@@ -713,7 +713,7 @@ class stzFaculty from stzObject
 
 	# Builds a handle on the faculty declared under that name; it declares nothing itself.
 	#
-	#   pcName     the faculty's name, as declared by StzFacultyQ
+	#   ptName     the faculty's name, as declared by StzFacultyQ
 	#   returns    nothing; the object is built
 	#   note       the definition lives in one process-wide table and the object is only a handle
 	#              over its row, so copies of the object share one definition
@@ -858,7 +858,7 @@ class stzFaculty from stzObject
 	end
 	# Sets the payload type the faculty takes in, from the closed vocabulary; case is folded.
 	#
-	#   pcType     one of text, tokens, vector, record, label, labels, score, number, boolean,
+	#   ptType     one of text, tokens, vector, record, label, labels, score, number, boolean,
 	#              ranking, table, image, audio, document, geo, refusal
 	#   returns    nothing; use SetInputTypeQ to chain
 	#   warning    an unknown type raises an error listing the whole vocabulary, which is closed
@@ -874,7 +874,7 @@ class stzFaculty from stzObject
 		end
 	# Sets the payload type every answer is judged against; case is folded.
 	#
-	#   pcType     one of text, tokens, vector, record, label, labels, score, number, boolean,
+	#   ptType     one of text, tokens, vector, record, label, labels, score, number, boolean,
 	#              ranking, table, image, audio, document, geo, refusal
 	#   returns    nothing; use SetOutputTypeQ to chain
 	#   warning    an unknown type raises an error listing the whole vocabulary, which is closed
@@ -889,7 +889,7 @@ class stzFaculty from stzObject
 		end
 	# Sets the default call parameters of the faculty, replacing those set before.
 	#
-	#   paParams   a list of [ key, value ] pairs such as [ :labels = [ "odd", "even" ] ], the
+	#   pvParams   a list of [ key, value ] pairs such as [ :labels = [ "odd", "even" ] ], the
 	#              starting point of every call
 	#   returns    nothing; use SetParamsQ to chain
 	#   note       the keys the courts read are labels for a label, dim for a vector, schema for a
@@ -907,8 +907,8 @@ class stzFaculty from stzObject
 		end
 	# Declares the deterministic floor implementation, replacing the floor declared before.
 	#
-	#   pcId       the floor's id, the name it is run and measured under
-	#   pcFn       the NAME of a Ring function taking (pInput, aParams) and returning the value
+	#   ptId       the floor's id, the name it is run and measured under
+	#   ptFn       the NAME of a Ring function taking (pInput, aParams) and returning the value
 	#   returns    nothing; use SetFloorQ to chain
 	#   note       the floor is stored with kind floor, version 1, deterministic, licence n/a,
 	#              memory 0 and every language
@@ -934,9 +934,9 @@ class stzFaculty from stzObject
 	# The registry sets aside an implementation that cannot run here, with the reason, before it weighs any
 	# measurement; a measurement marks an item it could not run as UNAVAILABLE, never as wrong.
 	#
-	#   pcImplId      the id of an implementation already added to this faculty, the floor included
-	#   paPlatforms   the operating systems the implementation exists on, where [] means everywhere
-	#   pcProbe       the name of a probe function fn(cLang) that answers [ 1|0, reason ], or "" for none
+	#   ptImplId      the id of an implementation already added to this faculty, the floor included
+	#   pxPlatforms   the operating systems the implementation exists on, where [] means everywhere
+	#   ptProbe       the name of a probe function fn(cLang) that answers [ 1|0, reason ], or "" for none
 	#   returns       nothing; use SetAvailabilityQ to chain
 	#   warning       raises an error when the faculty has no implementation with that id; the platform names
 	#                 and the probe's answer are stored as given and not checked here
@@ -959,7 +959,7 @@ class stzFaculty from stzObject
 		end
 	# Adds a model, dlm or service implementation to the faculty from a specification.
 	#
-	#   paSpec     a list of [ key, value ] pairs: :id and :fn are required, optional :kind (model,
+	#   pxSpec     a list of [ key, value ] pairs: :id and :fn are required, optional :kind (model,
 	#              dlm or service
 	#   returns    nothing; use AddImplementationQ to chain
 	#   note       an implementation with a :needle counts as installed only when a GGUF file whose
@@ -996,8 +996,8 @@ class stzFaculty from stzObject
 		end
 	# Appends one golden to the faculty's set: an input and the answer it should produce.
 	#
-	#   pInput      the input handed to every implementation
-	#   pExpected   the expected answer, compared by the golden checker
+	#   pxInput     the input handed to every implementation
+	#   pxExpected  the expected answer, compared by the golden checker
 	#   returns     nothing; use AddGoldenQ to chain
 	#   note        a golden is a stand-in for judgment computed by the class: no person has checked
 	#               that the expected answers are right
@@ -1013,7 +1013,7 @@ class stzFaculty from stzObject
 		end
 	# Sets the rule that compares an answer with a golden's expected answer.
 	#
-	#   pcChecker   exact, lower, contains, fields, indocs, kwmax or first
+	#   ptChecker   exact, lower, contains, fields, indocs, kwmax or first
 	#   returns     nothing; use SetGoldenCheckerQ to chain
 	#   note        the comparison is made by the class and is not a human judgment of quality
 	#   warning     an unknown name is accepted, and then no answer ever agrees: every
@@ -1028,7 +1028,7 @@ class stzFaculty from stzObject
 		end
 	# Sets the label under which the faculty's measurements are filed.
 	#
-	#   pcVersion   the label of the golden set, such as v2
+	#   ptVersion   the label of the golden set, such as v2
 	#   returns     nothing; use SetGoldenVersionQ to chain
 	#   note        change it when the goldens change, so an old score never stands for a new set
 	#   warning     measurements recorded under the old label are not seen by resolution once the
@@ -1043,7 +1043,7 @@ class stzFaculty from stzObject
 		end
 	# Makes the faculty measured per language: each golden's language is read from one key of its input.
 	#
-	#   pcKey      the input field that holds the language, such as :lang; "" turns it off
+	#   ptKey      the input field that holds the language, such as :lang; "" turns it off
 	#   returns    nothing; use SetGoldenLanguageKeyQ to chain
 	#   note       the key is read from the golden's input or from the call's parameters. RunGoldens then files one
 	#              measurement per language (golden version "v2/ru"), and a call that names one language is resolved
@@ -1077,9 +1077,9 @@ class stzFaculty from stzObject
 	end
 	# Runs the one implementation named by its id and returns the value of its answer; the registry is not asked.
 	#
-	#   pcImplId   the id of the implementation to run, the floor's id included
-	#   pInput     the input handed to the implementation
-	#   paParams   call parameters, merged over the faculty's defaults
+	#   ptImplId   the id of the implementation to run, the floor's id included
+	#   pxInput    the input handed to the implementation
+	#   pvParams   call parameters, merged over the faculty's defaults
 	#   returns    the value of the answer, which for a refusal is the list of findings
 	#   note       RunWithQ returns the parcel, with its provenance, certainty and cost
 	#   warning    an unknown id, a function that raises and an answer the court refuses all come
@@ -1097,8 +1097,8 @@ class stzFaculty from stzObject
 	end
 	# Asks the registry for the implementation that best meets the default requirement, runs it and returns the value of its answer.
 	#
-	#   pInput     the input handed to the chosen implementation
-	#   paParams   call parameters, merged over the faculty's defaults
+	#   pxInput    the input handed to the chosen implementation
+	#   pvParams   call parameters, merged over the faculty's defaults
 	#   returns    the value of the answer, which for a refusal is the list of findings and not an
 	#              empty list
 	#   note       every call adds a row to the model trace; RunQ returns the parcel instead of its

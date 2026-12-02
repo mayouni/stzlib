@@ -37,28 +37,48 @@ class stzLogicAnswerSets
 	nMax      = 0
 	nMilliseconds = 0
 
+	# Creates an empty answer set program, held by the engine until Destroy frees it.
+	#
+	#   returns     nothing; the object is built
+	#   see         Declare, Destroy
 	def init
 		nHandle = StzEngineAspNew()
 		bLive = true
 	end
 
-	# Adds program text. true when it parses; false, with Refusal(), when it does not -- nothing of it is kept.
+	# Adds program text in clingo's language, keeping it when it parses.
+	#
+	#   tProgram    the program text: rules, choice rules and constraints
+	#   returns     TRUE when it parses; else FALSE, and Refusal() names the reason (LOGIC-ASP-SYNTAX)
+	#   note        text that does not parse is not kept
+	#   see         Solve, Refusal
 	def Declare(tProgram)
 		return this._Answer(StzEngineAspAdd(nHandle, tProgram))
 	end
 
-	# The most answer sets a solve returns (0: all of them).
+	# Sets the most answer sets the next solve returns.
+	#
+	#   nCount      a whole number; 0 asks for all of them
+	#   returns     nothing; the bound applies to the next Solve
+	#   see         IsExhaustive, Solve
 	def SetMaxAnswerSets(nCount)
 		nMax = nCount
 	end
 
-	# The most milliseconds a solve may take (0: no limit).
+	# Sets the most milliseconds the next solve may take.
+	#
+	#   nMs         a whole number of milliseconds; 0 sets no limit
+	#   returns     nothing; the bound applies to the next Solve
+	#   see         WasStopped, Solve
 	def SetTimeBudget(nMs)
 		nMilliseconds = nMs
 	end
 
-	# Grounds the program and solves it. true when it answered (answer sets, or that there is none); false when the
-	# time budget stopped it before any answer set, or it was refused (Refusal()).
+	# Grounds the program and solves it, keeping the answer sets for AnswerSets.
+	#
+	#   returns     TRUE when it answered, with answer sets or with the finding that there is none; FALSE when the time budget stopped it before any answer set, or it was refused, and Refusal() says which
+	#   note        a grounding refusal is LOGIC-ASP-GROUND, such as an unsafe variable
+	#   see         HasAnswerSets, HasNone, WasStopped, AnswerSets
 	def Solve
 		nR = StzEngineAspSolve(nHandle, nMax, nMilliseconds)
 		if nR < 0
@@ -72,38 +92,76 @@ class stzLogicAnswerSets
 		return nR != 0
 	end
 
+	# TRUE if the last solve found at least one answer set.
+	#
+	#   returns     TRUE when it found one, else FALSE
+	#   see         HasNone, Solve
 	def HasAnswerSets
 		return nStatus = 10
 	end
+	# TRUE if the last solve proved that the program has no answer set.
+	#
+	#   returns     TRUE when there is none, else FALSE
+	#   see         HasAnswerSets, WasStopped
 	def HasNone
 		return nStatus = 20
 	end
+	# TRUE if the last solve was stopped by its time budget before it could answer.
+	#
+	#   returns     TRUE when stopped, else FALSE
+	#   see         SetTimeBudget, HasNone
 	def WasStopped
 		return nStatus = 0
 	end
-	# true when every answer set was returned (no bound cut the list short)
+	# TRUE if the last solve returned every answer set, with no bound cutting the list short.
+	#
+	#   returns     TRUE when every answer set was returned, else FALSE
+	#   see         SetMaxAnswerSets, AnswerSets
 	def IsExhaustive
 		return StzEngineAspStat(nHandle, "exhausted") = 1
 	end
 
-	# The answer sets of the last solve: each a sorted list of atoms as text.
+	# Returns the answer sets of the last solve, in the order clingo found them.
+	#
+	#   returns     a list of answer sets, each a sorted list of atoms written as text, such as "path(a,c)"
+	#   see         Count, Solve
 	def AnswerSets
 		return StzEngineAspAnswerSets(nHandle)
 	end
+	# Returns how many answer sets the last solve returned.
+	#
+	#   returns     a number
+	#   see         AnswerSets, IsExhaustive
 	def Count
 		return StzEngineAspStat(nHandle, "count")
 	end
+	# Returns the time the last solve took.
+	#
+	#   returns     a number of nanoseconds on the monotonic clock
+	#   see         Solve
 	def SolveNanoseconds
 		return StzEngineAspStat(nHandle, "ns")
 	end
 
+	# Returns the last refusal as text, with clingo's own message after the code.
+	#
+	#   returns     a text; "" when nothing was refused
+	#   see         RefusalCode
 	def Refusal
 		return tRefusal
 	end
+	# Returns the name of the last refusal, such as LOGIC-ASP-GROUND.
+	#
+	#   returns     a text; "" when nothing was refused
+	#   see         Refusal
 	def RefusalCode
 		return StzEngineAspCodeName(nRefusal)
 	end
 
+	# Frees the engine's program, so that the object holds nothing afterwards.
+	#
+	#   returns     nothing
+	#   see         init
 	def Destroy
 		if bLive
 			StzEngineAspFree(nHandle)

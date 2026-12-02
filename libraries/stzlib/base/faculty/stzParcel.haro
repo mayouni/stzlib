@@ -72,8 +72,8 @@ class stzParcel from stzObject
 
 	# Builds a parcel of a payload type around a value, with a content key and no provenance yet.
 	#
-	#   pcType     the payload type of the value, such as text or label
-	#   pValue     the value the parcel carries
+	#   ptType     the payload type of the value, such as text or label
+	#   pxValue    the value the parcel carries
 	#   returns    nothing; the object is built
 	#   note       the key is a SHA-256 of the type and the value, so two parcels of the same type
 	#              and value share it until a run seals it over the chain

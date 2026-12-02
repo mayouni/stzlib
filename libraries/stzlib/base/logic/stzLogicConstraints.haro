@@ -42,36 +42,64 @@ class stzLogicConstraints
 	nNodes    = 0
 	nMilliseconds = 0
 
+	# Creates an empty constraint problem, held by the engine until Destroy frees it.
+	#
+	#   returns     nothing; the object is built
+	#   see         Variable, Destroy
 	def init
 		nHandle = StzEngineLogicFdNew()
 		bLive = true
 	end
 
-	# A variable taking a whole number from nLow to nHigh. Answers its number (from 1); 0 when refused.
+	# Adds a variable that takes a whole number from one bound to another.
+	#
+	#   nLow        the lowest value the variable may take
+	#   nHigh       the highest value the variable may take
+	#   returns     the variable's number, counted from 1; 0 when refused, and Refusal() names the reason (LOGIC-FD-DOMAIN)
+	#   see         VariableOf, Linear
 	def Variable(nLow, nHigh)
 		nV = StzEngineLogicFdVar(nHandle, nLow, nHigh)
 		this._Number(nV)
 		return nV
 	end
 
-	# A variable taking one of the listed whole numbers. Answers its number; 0 when refused.
+	# Adds a variable that takes one of the listed whole numbers.
+	#
+	#   vValues     the values the variable may take, a list of whole numbers
+	#   returns     the variable's number, counted from 1; 0 when refused, and Refusal() names the reason
+	#   see         Variable
 	def VariableOf(vValues)
 		nV = StzEngineLogicFdVarValues(nHandle, vValues)
 		this._Number(nV)
 		return nV
 	end
 
-	# a1*x1 + a2*x2 + ... OP c, with OP one of "=", "!=", "<=", ">=", "<", ">".
+	# Adds the linear constraint a1*x1 + a2*x2 + ... OP c over variables already made.
+	#
+	#   vCoefficients  the coefficients a1, a2, ..., a list of whole numbers
+	#   vVariables     the numbers of the variables x1, x2, ..., one for each coefficient
+	#   tOp            the comparison: "=", "!=", "<=", ">=", "<" or ">"
+	#   nConstant      the constant c on the right
+	#   returns        TRUE when the constraint was added; else FALSE, and Refusal() names the reason (LOGIC-FD-CONSTRAINT or LOGIC-FD-VARIABLE)
+	#   see            AllDifferent, Solve
 	def Linear(vCoefficients, vVariables, tOp, nConstant)
 		return this._Answer(StzEngineLogicFdLinear(nHandle, vCoefficients, vVariables, tOp, nConstant))
 	end
 
-	# No two of the listed variables take the same value.
+	# Adds the constraint that no two of the listed variables take the same value.
+	#
+	#   vVariables  the numbers of the variables, a list
+	#   returns     TRUE when the constraint was added; else FALSE, and Refusal() names the reason
+	#   see         Linear, Solve
 	def AllDifferent(vVariables)
 		return this._Answer(StzEngineLogicFdAllDifferent(nHandle, vVariables))
 	end
 
-	# The method: "auto" (the default), "search" or "sat".
+	# Chooses how the next solve works, by search or by writing the problem as clauses for Kissat.
+	#
+	#   tMethod     "auto" (the default), "search" or "sat"; any other text means "auto"
+	#   returns     nothing; the choice applies to the next Solve
+	#   see         MethodUsed, Solve
 	def UseMethod(tMethod)
 		if tMethod = "search"
 			nMethod = 1
@@ -82,18 +110,29 @@ class stzLogicConstraints
 		end
 	end
 
-	# The most search nodes (or SAT conflicts) a solve may spend (0: no limit).
+	# Sets the most search nodes, or SAT conflicts, a solve may spend.
+	#
+	#   nCount      a whole number; 0 sets no limit
+	#   returns     nothing; the bound applies to the next Solve
+	#   see         Nodes, WasStopped
 	def SetNodeBudget(nCount)
 		nNodes = nCount
 	end
 
-	# The most milliseconds a solve may take (0: no limit).
+	# Sets the most milliseconds a solve may take.
+	#
+	#   nMs         a whole number of milliseconds; 0 sets no limit
+	#   returns     nothing; the bound applies to the next Solve
+	#   see         WasStopped, Solve
 	def SetTimeBudget(nMs)
 		nMilliseconds = nMs
 	end
 
-	# Solves once. true when it answered (a solution, or that there is none); false when the budget stopped it or it
-	# was refused (Refusal()).
+	# Solves the problem once, checking the solution against every constraint before keeping it.
+	#
+	#   returns     TRUE when it answered, with a solution or with the finding that there is none; FALSE when the budget stopped it or it was refused, and Refusal() says which
+	#   note        a constraint added after a solve is refused with LOGIC-FD-SOLVED-ONCE
+	#   see         IsSolved, HasNoSolution, WasStopped, Solution
 	def Solve
 		nR = StzEngineLogicFdSolve(nHandle, nMethod, nNodes, nMilliseconds)
 		if nR < 0
@@ -107,7 +146,11 @@ class stzLogicConstraints
 		return nR != 0
 	end
 
-	# Counts the solutions by search, up to nLimit (and within the budgets). The first solution is kept.
+	# Counts the solutions by search, up to a limit, and keeps the first one.
+	#
+	#   nLimit      the most solutions to count
+	#   returns     a number: how many solutions were counted; 0 when refused, and Refusal() names the reason
+	#   see         Solve, Solution
 	def CountSolutions(nLimit)
 		nC = StzEngineLogicFdCount(nHandle, nLimit, nNodes, nMilliseconds)
 		if nC < 0
@@ -119,28 +162,54 @@ class stzLogicConstraints
 		return nC
 	end
 
+	# TRUE if the last solve found a solution.
+	#
+	#   returns     TRUE when it found one, else FALSE
+	#   see         HasNoSolution, Solution
 	def IsSolved
 		return nStatus = 10
 	end
+	# TRUE if the last solve proved that the problem has no solution.
+	#
+	#   returns     TRUE when there is none, else FALSE
+	#   see         IsSolved, WasStopped
 	def HasNoSolution
 		return nStatus = 20
 	end
+	# TRUE if the last solve was stopped by a budget before it could answer.
+	#
+	#   returns     TRUE when stopped, else FALSE
+	#   see         SetNodeBudget, SetTimeBudget
 	def WasStopped
 		return nStatus = 0
 	end
 
-	# The solution, one value per variable in the order they were made.
+	# Returns the solution of the last solve, one value for each variable in the order they were made.
+	#
+	#   returns     a list of whole numbers; [ ] when there is no solution
+	#   see         Value, SolutionChecked
 	def Solution
 		return StzEngineLogicFdSolution(nHandle)
 	end
+	# Returns the value one variable takes in the solution.
+	#
+	#   nVariable   the number of the variable, counted from 1
+	#   returns     a whole number
+	#   see         Solution
 	def Value(nVariable)
 		return StzEngineLogicFdValue(nHandle, nVariable)
 	end
-	# true when the engine checked every constraint under the solution it gives
+	# TRUE if the engine checked every constraint under the solution it gives.
+	#
+	#   returns     TRUE when checked, else FALSE
+	#   see         Solution
 	def SolutionChecked
 		return StzEngineLogicFdStat(nHandle, "checked") = 1
 	end
-	# "search" or "sat": the method the last solve used
+	# Returns the method the last solve used.
+	#
+	#   returns     "search" or "sat"
+	#   see         UseMethod
 	def MethodUsed
 		if StzEngineLogicFdStat(nHandle, "method") = 2
 			return "sat"
@@ -148,23 +217,47 @@ class stzLogicConstraints
 		return "search"
 	end
 
+	# Returns how many search nodes, or SAT conflicts, the last solve spent.
+	#
+	#   returns     a number
+	#   see         SetNodeBudget, SatClauses
 	def Nodes
 		return StzEngineLogicFdStat(nHandle, "nodes")
 	end
+	# Returns how many clauses the problem was written as, when the last solve used SAT.
+	#
+	#   returns     a number
+	#   see         MethodUsed, Nodes
 	def SatClauses
 		return StzEngineLogicFdStat(nHandle, "satclauses")
 	end
+	# Returns the time the last solve took.
+	#
+	#   returns     a number of nanoseconds on the monotonic clock
+	#   see         Solve
 	def SolveNanoseconds
 		return StzEngineLogicFdStat(nHandle, "ns")
 	end
 
+	# Returns the last refusal as text, "LOGIC-FD-...: why".
+	#
+	#   returns     a text; "" when nothing was refused
+	#   see         RefusalCode
 	def Refusal
 		return tRefusal
 	end
+	# Returns the name of the last refusal, such as LOGIC-FD-DOMAIN.
+	#
+	#   returns     a text; "" when nothing was refused
+	#   see         Refusal
 	def RefusalCode
 		return StzEngineLogicFdCodeName(nRefusal)
 	end
 
+	# Frees the engine's problem, so that the object holds nothing afterwards.
+	#
+	#   returns     nothing
+	#   see         init
 	def Destroy
 		if bLive
 			StzEngineLogicFdFree(nHandle)

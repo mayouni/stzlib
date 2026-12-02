@@ -61,7 +61,7 @@ class stzFlow from stzObject
 
 	# Builds an empty flow of that name, with an empty stzGraph of its own to hold the stages.
 	#
-	#   pcName     the flow's name, shown in findings and in the trace of its parcels
+	#   ptName     the flow's name, shown in findings and in the trace of its parcels
 	#   returns    nothing; the object is built
 	#   note       a flow is built stage by stage with AddStage and ConnectStages, and is checked
 	#              before it runs
@@ -127,9 +127,9 @@ class stzFlow from stzObject
 	end
 	# Adds a stage that runs a declared faculty; the flow names faculties and never models.
 	#
-	#   pcId        the stage's id, unique in the flow
-	#   pcFaculty   the name of a faculty already declared, folded to lower case
-	#   paParams    call parameters of the stage, merged over the faculty's defaults, where any
+	#   ptId        the stage's id, unique in the flow
+	#   ptFaculty   the name of a faculty already declared, folded to lower case
+	#   pvParams    call parameters of the stage, merged over the faculty's defaults, where any
 	#               value that is not a list counts as an empty list
 	#   returns     nothing; use AddStageQ to chain
 	#   note        the stage also becomes a node of the flow's stzGraph
@@ -154,8 +154,8 @@ class stzFlow from stzObject
 		end
 	# Connects the output of one stage to the input of another, in the order given.
 	#
-	#   pcFrom     the id of the producing stage
-	#   pcTo       the id of the consuming stage
+	#   ptFrom     the id of the producing stage
+	#   ptTo       the id of the consuming stage
 	#   returns    nothing; use ConnectStagesQ to chain
 	#   note       the stage with no predecessor receives the input of Run
 	#   warning    raises an error when either stage is not in the flow; nothing is checked about
@@ -177,8 +177,8 @@ class stzFlow from stzObject
 		end
 	# Pins a stage to one implementation by id, or to its floor with floor; the registry never overrides a pin.
 	#
-	#   pcId       the id of the stage
-	#   pImpl      the id of an implementation of the stage's faculty, or the word floor in any case
+	#   ptId       the id of the stage
+	#   pxImpl     the id of an implementation of the stage's faculty, or the word floor in any case
 	#   returns    nothing; use PinStageQ to chain
 	#   note       pinning an implementation clears a floor pin and the reverse; a service can only
 	#              be reached by pinning it by name
@@ -204,8 +204,8 @@ class stzFlow from stzObject
 		end
 	# Restricts the registry's choice for a stage to the implementations listed, still by measured quality.
 	#
-	#   pcId       the id of the stage
-	#   pacImpls   a list of implementation ids the registry may choose among
+	#   ptId       the id of the stage
+	#   pvtImpls   a list of implementation ids the registry may choose among
 	#   returns    nothing; use PinStageToSetQ to chain
 	#   note       the other implementations appear in the plan as rejected, not in the pinned set
 	#   warning    an id outside the faculty is simply never chosen, and when no listed id qualifies
@@ -224,7 +224,7 @@ class stzFlow from stzObject
 		end
 	# Removes every pin from a stage, so the registry chooses for it again.
 	#
-	#   pcId       the id of the stage
+	#   ptId       the id of the stage
 	#   returns    nothing; use UnpinStageQ to chain
 	#   note       it clears the implementation pin, the floor pin and the set
 	#   warning    raises an error when the stage is not in the flow
@@ -278,7 +278,7 @@ class stzFlow from stzObject
 	end
 	# Returns the ids of the stages that feed into a stage.
 	#
-	#   pcId       the id of the stage
+	#   ptId       the id of the stage
 	#   returns    a list of text; [ ] for a first stage and for an id the flow does not have
 	#   note       more than one predecessor is a fan-in finding, because this slice has no merge
 	#              faculty
@@ -511,7 +511,7 @@ class stzFlow from stzObject
 	end
 	# Runs the flow on an input and returns the value of the last stage in run order.
 	#
-	#   pInput     the value handed to every stage that has no predecessor
+	#   pxInput    the value handed to every stage that has no predecessor
 	#   returns    the value of the last stage, which for a refusal is the list of findings
 	#   note       RunQ returns the parcel with the whole provenance chain; the value is that of the
 	#              last stage in order even when the flow has several branches
@@ -526,7 +526,7 @@ class stzFlow from stzObject
 	end
 	# Returns the parcel a stage produced in the last run of the flow.
 	#
-	#   pcId       the id of the stage
+	#   ptId       the id of the stage
 	#   returns    an stzParcel; a refusal parcel with the rule stage-not-run when the stage did not
 	#              run
 	#   see        Run, stzParcel

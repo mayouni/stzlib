@@ -954,7 +954,7 @@ class stzModelPlan from stzObject
 
 	# Wraps a plan produced by the registry so it can be read by name and explained.
 	#
-	#   paPlan     a plan as the registry returns it: a list of [ key, value ] pairs faculty,
+	#   pvPlan     a plan as the registry returns it: a list of [ key, value ] pairs faculty,
 	#              chosen, kind, why, rejected, floor, refusal, findings, pinned
 	#   returns    nothing; the object is built
 	#   note       the plan is kept as a copy, so changing the list afterwards does not change the
@@ -1101,7 +1101,7 @@ class stzModelRegistry from stzObject
 	end
 	# Resolves a requirement to the implementation that should run and returns the plan as data.
 	#
-	#   pReq       a faculty name, an stzRequirement, or the list its Data returns
+	#   pxReq      a faculty name, an stzRequirement, or the list its Data returns
 	#   returns    a plan: a list of [ key, value ] pairs faculty, chosen, kind, why, rejected,
 	#              floor, refusal, findings, pinned and needle
 	#   note       a model is chosen only when its measured score strictly beats the floor's and
@@ -1131,8 +1131,8 @@ class stzModelRegistry from stzObject
 	end
 	# Returns the measurement recorded for one implementation under the faculty's current golden version.
 	#
-	#   pcFaculty   the faculty's name
-	#   pcImpl      the id of the implementation
+	#   ptFaculty   the faculty's name
+	#   ptImpl      the id of the implementation
 	#   returns     a row of [ key, value ] pairs faculty, impl, golden, score, n, conformance,
 	#               date, note; [ ] when none
 	#   note        score is the share of golden inputs whose answer the checker accepted, and
@@ -1146,9 +1146,23 @@ class stzModelRegistry from stzObject
 		if xIF = 0 return [] end
 		return StzMeasurementOf(ptFaculty, ptImpl, $vStzFaculties[xIF][:goldenversion])
 	end
+	# Returns the measurement of one implementation on the items of one language of the faculty's golden set.
+	#
+	# The row is [ ] when the faculty is not measured per language or that language was not measured.
+	#
+	#   ptFaculty  the faculty's name
+	#   ptImpl     the implementation's id
+	#   ptLang     a language code or tag ("ru", "ru-RU")
+	#   returns    a measurement row (faculty, impl, golden, score, n, conformance, date, note), or [ ]
+	#   see        MeasurementOf, RunGoldens, stzFaculty.SetGoldenLanguageKey
+	def MeasurementOfIn(ptFaculty, ptImpl, ptLang)
+		xIF = _StzFacultyRow(ptFaculty)
+		if xIF = 0 return [] end
+		return StzMeasurementOf(ptFaculty, ptImpl, $vStzFaculties[xIF][:goldenversion] + "/" + Lower(Left(StzTextOf(ptLang), 2)))
+	end
 	# Runs the faculty's golden set through every installed implementation, the floor first, and records the scores.
 	#
-	#   pcFaculty   the name of the faculty to measure
+	#   ptFaculty   the name of the faculty to measure
 	#   returns     the rows recorded: one measurement per implementation run
 	#   note        the floor is run first because its score is the bar a model must strictly beat
 	#   warning     raises an error for an unknown faculty; a model whose file is not in the models
@@ -1159,31 +1173,13 @@ class stzModelRegistry from stzObject
 	#               real model: the answer shape is read from the code
 	#   see         RunGoldensFor, Measurements, Resolve
 	#@ aka  RUN a faculty's golden set through EVERY implementation that is installed -- the floor first, because its score is the bar -- and record what was measured. Returns the rows recorded.
-	# The measurement of one implementation on the items of one language of the faculty's golden set, [ ] when
-	# the faculty is not measured per language or that language was not measured.
-	#
-	#   pcFaculty  the faculty's name
-	#   pcImpl     the implementation's id
-	#   pcLang     a language code or tag ("ru", "ru-RU")
-	#   returns    a measurement row (faculty, impl, golden, score, n, conformance, date, note), or [ ]
-	#   see        MeasurementOf, RunGoldens, stzFaculty.SetGoldenLanguageKey
-	def MeasurementOfIn(ptFaculty, ptImpl, ptLang)
-		xIF = _StzFacultyRow(ptFaculty)
-		if xIF = 0 return [] end
-		return StzMeasurementOf(ptFaculty, ptImpl, $vStzFaculties[xIF][:goldenversion] + "/" + Lower(Left(StzTextOf(ptLang), 2)))
-	end
-	# Measures a faculty on its golden set and records the scores.
-	#
-	#   pcFaculty  the name of the faculty to measure
-	#   returns    the rows recorded
-	#   see        RunGoldensFor, Measurements
 	def RunGoldens(ptFaculty)
 		return StzRunGoldens(ptFaculty, [])
 	end
 	# Measures the floor and the named implementations on the golden set and records the scores.
 	#
-	#   pcFaculty    the name of the faculty to measure
-	#   pacImplIds   the ids of the non-floor implementations to measure
+	#   ptFaculty    the name of the faculty to measure
+	#   pvtImplIds   the ids of the non-floor implementations to measure
 	#   returns      the rows recorded: the floor and each named implementation that is installed
 	#   note         the floor is always measured, because it is the bar; implementations not named
 	#                keep their earlier rows
@@ -1196,7 +1192,7 @@ class stzModelRegistry from stzObject
 	end
 	# Writes every measurement to a text file, one line per row after a header, overwriting the file.
 	#
-	#   pcPath     the file to write
+	#   ptPath     the file to write
 	#   returns    nothing; the file is written
 	#   note       each line holds faculty, impl, golden, score, n, conformance, date and note
 	#              separated by vertical bars, so a note containing a bar would not read back whole
@@ -1206,7 +1202,7 @@ class stzModelRegistry from stzObject
 	end
 	# Reads a file written by SaveMeasurements back into the registry and returns how many rows it took.
 	#
-	#   pcPath     the file to read
+	#   ptPath     the file to read
 	#   returns    a number: the rows loaded; 0 for a missing file
 	#   note       a row for an implementation already measured on the same golden version replaces
 	#              it, the saved date is kept, and lines with fewer than six fields are skipped

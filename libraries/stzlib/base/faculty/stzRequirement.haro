@@ -55,7 +55,7 @@ class stzRequirement from stzObject
 
 	# Builds a requirement for a faculty, with the defaults: no quality bar, interactive, local, permissive licences.
 	#
-	#   pcFaculty   the name of the faculty the requirement is for, folded to lower case
+	#   ptFaculty   the name of the faculty the requirement is for, folded to lower case
 	#   returns     nothing; the object is built
 	#   note        a requirement states what is needed and never which model: the registry resolves
 	#               it to an implementation
@@ -84,7 +84,7 @@ class stzRequirement from stzObject
 	end
 	# Sets the quality an implementation must have measured on the golden set to be chosen.
 	#
-	#   pQuality   any (0), good (0.7), best (0.9) or a number
+	#   pxQuality  any (0), good (0.7), best (0.9) or a number
 	#   returns    nothing; use RequireQualityQ to chain
 	#   note       the bar is checked against the measured score, a figure computed by the class
 	#              from the goldens, not judged by a person; the floor is never filtered by it
@@ -100,7 +100,7 @@ class stzRequirement from stzObject
 		end
 	# Records the latency class wanted, interactive by default.
 	#
-	#   pcClass    the latency class as a word, folded to lower case, such as interactive or batch
+	#   ptClass    the latency class as a word, folded to lower case, such as interactive or batch
 	#   returns    nothing; use RequireLatencyQ to chain
 	#   note       the word is kept as given and is not checked against a list
 	#   warning    it is recorded in Data but the registry does not read it today, so it changes no
@@ -130,7 +130,7 @@ class stzRequirement from stzObject
 		end
 	# Sets the languages the chosen implementation must cover.
 	#
-	#   pacLanguages   a list of language codes such as fr and ar
+	#   pvtLanguages   a list of language codes such as fr and ar
 	#   returns        nothing; use RequireLanguagesQ to chain
 	#   note           an empty list asks for nothing
 	#   warning        a text passed instead of a list is stored as given and read letter by letter,
@@ -145,7 +145,7 @@ class stzRequirement from stzObject
 		end
 	# Records whether a service may be used, local by default.
 	#
-	#   pcLocality   local or allow-service, folded to lower case
+	#   ptLocality   local or allow-service, folded to lower case
 	#   returns      nothing; use RequireLocalityQ to chain
 	#   note         the word is kept as given and is not checked against a list
 	#   warning      it is recorded in Data but the registry does not read it today: a service is
@@ -161,7 +161,7 @@ class stzRequirement from stzObject
 		end
 	# Sets the licence policy: permissive keeps only permissive licences, any other word lifts the filter.
 	#
-	#   pcPolicy   permissive or any, folded to lower case
+	#   ptPolicy   permissive or any, folded to lower case
 	#   returns    nothing; use RequireLicenceQ to chain
 	#   note       permissive means apache-2.0, mit, bsd-3-clause, bsd-2-clause, isc, n/a and
 	#              cc0-1.0

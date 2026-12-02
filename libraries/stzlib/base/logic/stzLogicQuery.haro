@@ -54,18 +54,30 @@ class stzLogicQuery
 	tRefusal = ""
 	nRefusal = 0
 
+	# Creates an empty tier-2 program, held by the engine until Destroy frees it.
+	#
+	#   returns     nothing; the object is built
+	#   see         Declare, Destroy
 	def init
 		nHandle = StzEngineLogicQNew()
 		bLive = true
 	end
 
-	# Judges facts and rules and keeps them when the court accepts them. true when kept; false, with Refusal(), when
-	# refused -- a refused text changes nothing.
+	# Judges facts and rules and keeps them when the court accepts them.
+	#
+	#   tProgram    the program text: clauses and the #steps and #depth lines
+	#   returns     TRUE when kept; else FALSE, and Refusal() names the reason
+	#   note        a refused text changes nothing
+	#   see         Check, Ask, Refusal
 	def Declare(tProgram)
 		return this._Answer(StzEngineLogicQLoad(nHandle, tProgram))
 	end
 
-	# The court alone, with what is declared: "" or the named reason.
+	# Judges a program with the court, together with what is already declared, and keeps nothing.
+	#
+	#   tProgram    the program text to judge
+	#   returns     "" when the court would accept it, else the named reason
+	#   see         Declare
 	def Check(tProgram)
 		nCode = StzEngineLogicQCheck(nHandle, tProgram)
 		if nCode = 0
@@ -74,44 +86,77 @@ class stzLogicQuery
 		return StzEngineLogicQError(nHandle)
 	end
 
-	# The most resolution steps a question may take.
+	# Sets the most resolution steps a question may take.
+	#
+	#   nSteps      a whole number of steps
+	#   returns     TRUE when accepted; else FALSE, and Refusal() names the reason (LOGIC-STEPS-UNREADABLE)
+	#   see         StepBudget, Ask
 	def SetStepBudget(nSteps)
 		return this._Answer(StzEngineLogicQSetSteps(nHandle, nSteps))
 	end
 
-	# The most goals nested in one another, and the deepest term an answer may hold.
+	# Sets the most goals nested in one another, and the deepest term an answer may hold.
+	#
+	#   nDepth      a whole number from 1 to 10,000
+	#   returns     TRUE when accepted; else FALSE, and Refusal() names the reason (LOGIC-DEPTH-UNREADABLE)
+	#   see         DepthLimit, Ask
 	def SetDepthLimit(nDepth)
 		return this._Answer(StzEngineLogicQSetDepth(nHandle, nDepth))
 	end
 
+	# Returns the most resolution steps the next question may take.
+	#
+	#   returns     a number; the declared bound, or 1,000,000 when none is declared
+	#   see         SetStepBudget, Steps
 	def StepBudget
 		return StzEngineLogicQStat(nHandle, "stepbudget")
 	end
+	# Returns the most goals that may be nested in one another in the next question.
+	#
+	#   returns     a number; the declared bound, or 2,000 when none is declared
+	#   see         SetDepthLimit, Depth
 	def DepthLimit
 		return StzEngineLogicQStat(nHandle, "depthlimit")
 	end
 
-	# Asks a question. true when every answer was found; false when a bound or a refusal stopped it (Refusal()).
+	# Asks a question made of one goal or several, and keeps every answer for Answers and Values.
+	#
+	#   tQuestion   one goal or several separated by commas; an unknown begins with an uppercase letter
+	#   returns     TRUE when every answer was found; FALSE when a bound or a refusal stopped it, and Refusal() says which
+	#   see         Answers, Values, Unknowns
 	def Ask(tQuestion)
 		return this._Answer(StzEngineLogicQAsk(nHandle, tQuestion))
 	end
 
-	# The named unknowns of the last question, in the order they appear.
+	# Returns the named unknowns of the last question, in the order they appear.
+	#
+	#   returns     a list of texts; [ ] when the question names none
+	#   see         Answers, Values
 	def Unknowns
 		return StzEngineLogicQUnknowns(nHandle)
 	end
 
-	# The answers of the last question: each a list of values (texts), one per unknown, in the order of Unknowns().
+	# Returns the answers of the last question, in the order found.
+	#
+	#   returns     a list of answers, each a list of texts, one value for each unknown in the order of Unknowns
+	#   see         Values, Count
 	def Answers
 		return StzEngineLogicQAnswers(nHandle)
 	end
 
-	# How many answers the last question has.
+	# Returns how many answers the last question has.
+	#
+	#   returns     a number
+	#   see         Answers
 	def Count
 		return StzEngineLogicQStat(nHandle, "answers")
 	end
 
-	# The values one unknown takes across the answers, in the order found.
+	# Returns the values one unknown takes across the answers, in the order found.
+	#
+	#   tUnknown    the name of the unknown, as written in the question
+	#   returns     a list of texts; [ ] when the question has no such unknown
+	#   see         Answers, Unknowns
 	def Values(tUnknown)
 		vNames = this.Unknowns()
 		nAt = 0
@@ -133,27 +178,54 @@ class stzLogicQuery
 		return vOut
 	end
 
-	# Figures of the last question.
+	# Returns how many resolution steps the last question took.
+	#
+	#   returns     a number
+	#   see         StepBudget, Depth
 	def Steps
 		return StzEngineLogicQStat(nHandle, "steps")
 	end
+	# Returns the deepest nesting of goals the last question reached.
+	#
+	#   returns     a number
+	#   see         DepthLimit, Steps
 	def Depth
 		return StzEngineLogicQStat(nHandle, "depth")
 	end
+	# Returns how many calls the last question tabled, each call keeping its answers.
+	#
+	#   returns     a number
+	#   see         Steps
 	def Tables
 		return StzEngineLogicQStat(nHandle, "tables")
 	end
+	# Returns the time the last question took.
+	#
+	#   returns     a number of nanoseconds on the monotonic clock
+	#   see         Ask
 	def AskNanoseconds
 		return StzEngineLogicQStat(nHandle, "ns")
 	end
 
+	# Returns the last refusal as text, "CODE line N: why".
+	#
+	#   returns     a text; "" when nothing was refused
+	#   see         RefusalCode
 	def Refusal
 		return tRefusal
 	end
+	# Returns the name of the last refusal, such as LOGIC-FLOUNDER.
+	#
+	#   returns     a text; "" when nothing was refused
+	#   see         Refusal
 	def RefusalCode
 		return StzEngineLogicQCodeName(nRefusal)
 	end
 
+	# Frees the engine's program, so that the object holds nothing afterwards.
+	#
+	#   returns     nothing
+	#   see         init
 	def Destroy
 		if bLive
 			StzEngineLogicQFree(nHandle)
