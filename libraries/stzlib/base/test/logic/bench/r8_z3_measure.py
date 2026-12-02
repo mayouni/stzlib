@@ -3,12 +3,13 @@ and the build's peak memory at two jobs. Runs Z3's two generators (update_api.py
 compiles every library source two at a time (waiting while free memory is under 4 GB), samples every 0.5 s the summed
 working set of the compiler processes this run started (descendants only), then links Z3 as a DLL and a program that
 solves through z3.h, and the same DLL stripped. Run with -I:
-    python -I r8_z3_measure.py <the unpacked z3-z3-5.3.3 tree> <an empty build folder>
+    python -I r8_z3_measure.py <the unpacked z3-z3-5.3.3 tree> <an empty build folder> [-O2 | -Os]
 Measured 2026-12-02 (SOFTANZA_LOGIC_CORE.md, "Z3: measured, not vendored (rung R8)")."""
 import os, subprocess, sys, time, ctypes, ctypes.wintypes as wt
 
 SRC = os.path.abspath(sys.argv[1])
 OUT = os.path.abspath(sys.argv[2])
+OPT = sys.argv[3] if len(sys.argv) > 3 else '-O2'   # the optimisation level: -O2 (measured first) or -Os
 GEN = os.path.join(OUT, 'gen')
 for d in ['obj', 'gen/api', 'gen/ast/pattern', 'gen/util']:
     os.makedirs(os.path.join(OUT, d), exist_ok=True)
@@ -38,7 +39,7 @@ sources.sort()
 # api/dll (the DLL's own component in Z3's CMake) and the two sources update_api.py generated
 sources += [os.path.join(SRC, 'src', 'api', 'dll', 'dll.cpp'), os.path.join(GEN, 'api', 'api_commands.cpp'), os.path.join(GEN, 'api', 'api_log_macros.cpp')]
 print(f'{len(sources)} sources', flush=True)
-flags = ['-target', 'x86_64-windows-gnu', '-std=c++20', '-O2', '-DNDEBUG', '-D_MP_INTERNAL', '-D_EXTERNAL_RELEASE', '-D_WINDOWS', '-D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR', '-fno-sanitize=undefined', '-w',
+flags = ['-target', 'x86_64-windows-gnu', '-std=c++20', OPT, '-DNDEBUG', '-D_MP_INTERNAL', '-D_EXTERNAL_RELEASE', '-D_WINDOWS', '-D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR', '-fno-sanitize=undefined', '-w',
          '-I' + os.path.join(SRC, 'src'), '-I' + GEN, '-I' + os.path.join(GEN, 'api')]
 
 # ---- memory: free physical, and the working sets of this run's compiler processes
@@ -133,11 +134,11 @@ print(f'object bytes {sum(os.path.getsize(o) for o in objs):,}', flush=True)
 dll = os.path.join(OUT, 'z3probe.dll')
 rsp = os.path.join(OUT, 'objs.rsp')
 open(rsp, 'w').write('\n'.join('"' + o.replace(os.sep, '/') + '"' for o in objs))
-r = subprocess.run(['zig', 'c++', '-target', 'x86_64-windows-gnu', '-shared', '-O2', '@' + rsp, '-ldbghelp', '-o', dll], capture_output=True, text=True)
+r = subprocess.run(['zig', 'c++', '-target', 'x86_64-windows-gnu', '-shared', OPT, '@' + rsp, '-ldbghelp', '-o', dll], capture_output=True, text=True)
 if r.returncode != 0:
     print('DLL LINK FAILED', r.stdout[-1500:], r.stderr[-1500:]); sys.exit(1)
 print(f'DLL {os.path.getsize(dll):,} bytes', flush=True)
-r = subprocess.run(['zig', 'c++', '-target', 'x86_64-windows-gnu', '-shared', '-O2', '@' + rsp, '-ldbghelp', '-s', '-o', dll.replace('.dll', '_stripped.dll')], capture_output=True, text=True)
+r = subprocess.run(['zig', 'c++', '-target', 'x86_64-windows-gnu', '-shared', OPT, '@' + rsp, '-ldbghelp', '-s', '-o', dll.replace('.dll', '_stripped.dll')], capture_output=True, text=True)
 if r.returncode == 0:
     print(f'DLL stripped {os.path.getsize(dll.replace(".dll", "_stripped.dll")):,} bytes', flush=True)
 test = os.path.join(OUT, 'solve.c')
@@ -155,7 +156,7 @@ int main(void) {
 }
 ''')
 exe = os.path.join(OUT, 'solve.exe')
-r = subprocess.run(['zig', 'c++', '-target', 'x86_64-windows-gnu', '-O2', '-I' + os.path.join(SRC, 'src', 'api'), '-x', 'c', test, '-x', 'none', '@' + rsp, '-ldbghelp', '-o', exe], capture_output=True, text=True)
+r = subprocess.run(['zig', 'c++', '-target', 'x86_64-windows-gnu', OPT, '-I' + os.path.join(SRC, 'src', 'api'), '-x', 'c', test, '-x', 'none', '@' + rsp, '-ldbghelp', '-o', exe], capture_output=True, text=True)
 if r.returncode != 0:
     print('EXE LINK FAILED', r.stderr[-1500:]); sys.exit(1)
 print(f'program {os.path.getsize(exe):,} bytes', flush=True)

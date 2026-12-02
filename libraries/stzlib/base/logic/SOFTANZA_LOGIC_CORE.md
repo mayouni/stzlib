@@ -283,8 +283,21 @@ build (`NDEBUG`, `_EXTERNAL_RELEASE`, `_MP_INTERNAL`, `_WINDOWS`), by `base/test
 | a C program solving through `z3.h` | 35,717,632 bytes; it answers sat with x = 3, y = -3, and unsat for p and not p |
 
 The engine's largest DLL is `stz_string.dll`, 22,621,184 bytes; `stz_highs.dll` is 6,643,200 and `stz_asp.dll`
-4,921,856. Z3 stripped is 1.67 times the largest, so it is not vendored: the row LOGIC-Z3-SIZE-01 carries these
-numbers to the Principal.
+4,921,856. Z3 stripped is 1.67 times the largest, so it was not vendored, and the row LOGIC-Z3-SIZE-01 carried these
+numbers to the Principal, who ruled on 2026-12-02: "Go with (c), measure the -Os build" -- the same unedited tree,
+built for size:
+
+| what | `-O2` | `-Os` |
+|---|---|---|
+| build time at two jobs | 1,837 s | 1,858 s |
+| build peak at two jobs | 935 MB | 547 MB (one compiler at 305 MB) |
+| objects | 526,702,881 bytes | 121,183,235 bytes |
+| Z3 as a DLL, stripped | 37,704,704 bytes (`.text` 22.7 MB, `.rdata` 16.2 MB) | 31,930,368 bytes (`.text` 16.1 MB, `.rdata` 14.9 MB) |
+| against `stz_string.dll` | 1.67 times | 1.41 times |
+| the C program through `z3.h` | sat (x = 3, y = -3), unsat | the same answers |
+
+Built for size, Z3 is still 9.3 MB over the engine's largest DLL, so it remains outside the engine; whether it
+comes in at that size is the Principal's choice under LOGIC-Z3-SIZE-01.
 
 ## Guards
 
