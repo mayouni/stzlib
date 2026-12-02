@@ -1,0 +1,174 @@
+# Softanza logic questions -- the logic core's tier 2 (stzlib-logic R4, COMPASS-EXTERCODE-01 (b)).
+#
+# Tier 2 answers QUESTIONS WITH UNKNOWNS over facts and rules whose terms may be compound:
+#
+#   append([], L, L).
+#   append([H | T], L, [H | R]) :- append(T, L, R).
+#
+#   oQ.Ask("append(X, Y, [a, b])")    three answers: X = [], Y = [a, b]; X = [a], Y = [b]; X = [a, b], Y = []
+#
+# A question is one goal or several, separated by commas; an unknown begins with an uppercase letter, and `_` is
+# an unknown whose value is not asked for. Every answer is returned, in the order found, as the values of the named
+# unknowns, written as text. A list is written [a, b] or [H | T].
+#
+# The search is top-down: a goal is matched two ways with the head of each clause (unification), and the clause's
+# body is solved left to right, trying every choice (backtracking). Every call keeps its answers, so a rule that
+# calls itself first -- path(X, Z) :- path(X, Y), edge(Y, Z). -- ends; on a program of tier 1 (constants only)
+# the answers are tier 1's.
+#
+# Bounds, declared in the program or set here:
+#   #steps N.   the most resolution steps a question may take (default 1,000,000)
+#   #depth N.   the most goals nested in one another, and the deepest term an answer holds (default 2,000; at most 10,000)
+#
+# Refusals, named (RefusalCode()): before anything runs, LOGIC-SYNTAX, LOGIC-ARITY, LOGIC-ARITY-LIMIT,
+# LOGIC-NEGATION-CYCLE, LOGIC-STEPS-UNREADABLE, LOGIC-DEPTH-UNREADABLE; while a question runs,
+# LOGIC-STEP-BUDGET-EXCEEDED, LOGIC-DEPTH-LIMIT, LOGIC-FLOUNDER (a goal under `not` asked with an unknown in it),
+# LOGIC-UNBOUND-COMPARISON (an ordering between terms that are not both constants).
+#
+#   example    oQ = new stzLogicQuery()
+#              oQ.Declare("edge(a, b). edge(b, c). path(X, Y) :- edge(X, Y). path(X, Z) :- path(X, Y), edge(Y, Z).")
+#              oQ.Ask("path(a, X)")
+#              ? oQ.Values("X")
+#              #--> [ "b", "c" ]
+#              oQ.Destroy()
+
+load "../../core/common/stkRingLibs.haro"
+load "../../engine/stz_logic.haro"
+
+# The court alone, for a tier-2 program: "" when it would be accepted, else its named reason.
+func StzLogicQueryCheck(tProgram)
+	nDb = StzEngineLogicQNew()
+	nCode = StzEngineLogicQCheck(nDb, tProgram)
+	tOut = ""
+	if nCode != 0
+		tOut = StzEngineLogicQError(nDb)
+	end
+	StzEngineLogicQFree(nDb)
+	return tOut
+end
+
+class stzLogicQuery
+
+	nHandle  = 0
+	bLive    = false
+	tRefusal = ""
+	nRefusal = 0
+
+	def init
+		nHandle = StzEngineLogicQNew()
+		bLive = true
+	end
+
+	# Judges facts and rules and keeps them when the court accepts them. true when kept; false, with Refusal(), when
+	# refused -- a refused text changes nothing.
+	def Declare(tProgram)
+		return this._Answer(StzEngineLogicQLoad(nHandle, tProgram))
+	end
+
+	# The court alone, with what is declared: "" or the named reason.
+	def Check(tProgram)
+		nCode = StzEngineLogicQCheck(nHandle, tProgram)
+		if nCode = 0
+			return ""
+		end
+		return StzEngineLogicQError(nHandle)
+	end
+
+	# The most resolution steps a question may take.
+	def SetStepBudget(nSteps)
+		return this._Answer(StzEngineLogicQSetSteps(nHandle, nSteps))
+	end
+
+	# The most goals nested in one another, and the deepest term an answer may hold.
+	def SetDepthLimit(nDepth)
+		return this._Answer(StzEngineLogicQSetDepth(nHandle, nDepth))
+	end
+
+	def StepBudget
+		return StzEngineLogicQStat(nHandle, "stepbudget")
+	end
+	def DepthLimit
+		return StzEngineLogicQStat(nHandle, "depthlimit")
+	end
+
+	# Asks a question. true when every answer was found; false when a bound or a refusal stopped it (Refusal()).
+	def Ask(tQuestion)
+		return this._Answer(StzEngineLogicQAsk(nHandle, tQuestion))
+	end
+
+	# The named unknowns of the last question, in the order they appear.
+	def Unknowns
+		return StzEngineLogicQUnknowns(nHandle)
+	end
+
+	# The answers of the last question: each a list of values (texts), one per unknown, in the order of Unknowns().
+	def Answers
+		return StzEngineLogicQAnswers(nHandle)
+	end
+
+	# How many answers the last question has.
+	def Count
+		return StzEngineLogicQStat(nHandle, "answers")
+	end
+
+	# The values one unknown takes across the answers, in the order found.
+	def Values(tUnknown)
+		vNames = this.Unknowns()
+		nAt = 0
+		nN = Len(vNames)
+		for i = 1 to nN
+			if vNames[i] = tUnknown
+				nAt = i
+			end
+		end
+		vOut = []
+		if nAt = 0
+			return vOut
+		end
+		vA = this.Answers()
+		nA = Len(vA)
+		for i = 1 to nA
+			vOut + vA[i][nAt]
+		end
+		return vOut
+	end
+
+	# Figures of the last question.
+	def Steps
+		return StzEngineLogicQStat(nHandle, "steps")
+	end
+	def Depth
+		return StzEngineLogicQStat(nHandle, "depth")
+	end
+	def Tables
+		return StzEngineLogicQStat(nHandle, "tables")
+	end
+	def AskNanoseconds
+		return StzEngineLogicQStat(nHandle, "ns")
+	end
+
+	def Refusal
+		return tRefusal
+	end
+	def RefusalCode
+		return StzEngineLogicQCodeName(nRefusal)
+	end
+
+	def Destroy
+		if bLive
+			StzEngineLogicQFree(nHandle)
+			bLive = false
+		end
+	end
+
+	def _Answer(nCode)
+		nRefusal = nCode
+		if nCode = 0
+			tRefusal = ""
+			return true
+		end
+		tRefusal = StzEngineLogicQError(nHandle)
+		return false
+	end
+
+end

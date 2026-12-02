@@ -379,6 +379,129 @@ fn ring_SatVersion(p: *anyopaque) callconv(.c) void {
     retText(p, sat.version());
 }
 
+// ---------------------------------------------------------------- tier 2: questions (R4)
+
+const query = @import("query.zig");
+
+fn qOf(p: *anyopaque) ?*query.Db {
+    const raw = R.getHandleOrRaise(p, 1, "logic question database") orelse return null;
+    const d: *query.Db = @ptrCast(@alignCast(raw));
+    if (d.magic != query.MAGIC) {
+        R.ring_vm_error(p, "This handle is not a logic question database.");
+        return null;
+    }
+    return d;
+}
+
+// () -> a handle
+fn ring_QNew(p: *anyopaque) callconv(.c) void {
+    R.retHandle(p, @ptrCast(query.Db.create(gpa) catch null));
+}
+
+// (h) -> nothing
+fn ring_QFree(p: *anyopaque) callconv(.c) void {
+    const d = qOf(p) orelse return;
+    R.releaseParam(p, 1);
+    d.destroy();
+}
+
+// (h, text) -> 0 when the court accepts the clauses and keeps them, else the refusal's number
+fn ring_QLoad(p: *anyopaque) callconv(.c) void {
+    const d = qOf(p) orelse return rn(p, -1);
+    rn(p, @floatFromInt(@intFromEnum(d.load(str(p, 2)))));
+}
+
+// (h, text) -> the court alone
+fn ring_QCheck(p: *anyopaque) callconv(.c) void {
+    const d = qOf(p) orelse return rn(p, -1);
+    rn(p, @floatFromInt(@intFromEnum(d.check(str(p, 2)))));
+}
+
+// (h, n) -> 0 or LOGIC-STEPS-UNREADABLE's number
+fn ring_QSetSteps(p: *anyopaque) callconv(.c) void {
+    const d = qOf(p) orelse return rn(p, -1);
+    const n: f64 = if (R.ring_vm_api_isnumber(p, 2) != 0) R.ring_vm_api_getnumber(p, 2) else -1;
+    rn(p, @floatFromInt(@intFromEnum(d.setSteps(n))));
+}
+
+// (h, n) -> 0 or LOGIC-DEPTH-UNREADABLE's number
+fn ring_QSetDepth(p: *anyopaque) callconv(.c) void {
+    const d = qOf(p) orelse return rn(p, -1);
+    const n: f64 = if (R.ring_vm_api_isnumber(p, 2) != 0) R.ring_vm_api_getnumber(p, 2) else -1;
+    rn(p, @floatFromInt(@intFromEnum(d.setDepth(n))));
+}
+
+// (h, question) -> 0 when every answer was found, else the refusal's number
+fn ring_QAsk(p: *anyopaque) callconv(.c) void {
+    const d = qOf(p) orelse return rn(p, -1);
+    rn(p, @floatFromInt(@intFromEnum(d.ask(str(p, 2)))));
+}
+
+// (h) -> the last refusal, "CODE line N: why", or ""
+fn ring_QError(p: *anyopaque) callconv(.c) void {
+    const d = qOf(p) orelse return retText(p, "");
+    retText(p, d.errorText());
+}
+
+// (n) -> the name of a tier-2 refusal number
+fn ring_QCodeName(p: *anyopaque) callconv(.c) void {
+    const v = R.ring_vm_api_getnumber(p, 1);
+    const max = @typeInfo(query.Code).@"enum".fields.len;
+    if (!(v >= 0) or v >= @as(f64, @floatFromInt(max))) return retText(p, "");
+    retText(p, @as(query.Code, @enumFromInt(@as(u8, @intFromFloat(v)))).name());
+}
+
+// (h) -> the unknowns of the last question, in the order they appear: [ "X", "Y" ]
+fn ring_QUnknowns(p: *anyopaque) callconv(.c) void {
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    const d = qOf(p) orelse return R.ring_vm_api_retlist(p, out);
+    for (d.q_vars.items) |v| R.ring_list_addstring2(out, v.ptr, @intCast(v.len));
+    R.ring_vm_api_retlist(p, out);
+}
+
+// (h) -> the answers of the last question, in the order found: each a list of values as texts, one per unknown
+fn ring_QAnswers(p: *anyopaque) callconv(.c) void {
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    const d = qOf(p) orelse return R.ring_vm_api_retlist(p, out);
+    for (d.results.items) |r| {
+        const row = R.ring_list_newlist(out) orelse break;
+        for (r.items) |v| R.ring_list_addstring2(row, v.ptr, @intCast(v.len));
+    }
+    R.ring_vm_api_retlist(p, out);
+}
+
+// (h, name) -> answers steps depth tables ns stepbudget depthlimit stepsdeclared depthdeclared clauses peakbytes
+fn ring_QStat(p: *anyopaque) callconv(.c) void {
+    const d = qOf(p) orelse return rn(p, -1);
+    const n = str(p, 2);
+    const eq = std.ascii.eqlIgnoreCase;
+    var v: f64 = -1;
+    if (eq(n, "answers")) {
+        v = @floatFromInt(d.results.items.len);
+    } else if (eq(n, "steps")) {
+        v = @floatFromInt(d.steps_used);
+    } else if (eq(n, "depth")) {
+        v = @floatFromInt(d.depth_used);
+    } else if (eq(n, "tables")) {
+        v = @floatFromInt(d.tables_used);
+    } else if (eq(n, "ns")) {
+        v = @floatFromInt(d.ask_ns);
+    } else if (eq(n, "stepbudget")) {
+        v = @floatFromInt(d.steps);
+    } else if (eq(n, "depthlimit")) {
+        v = @floatFromInt(d.depth);
+    } else if (eq(n, "stepsdeclared")) {
+        v = if (d.steps_declared) 1 else 0;
+    } else if (eq(n, "depthdeclared")) {
+        v = if (d.depth_declared) 1 else 0;
+    } else if (eq(n, "clauses")) {
+        v = @floatFromInt(d.clauses.items.len);
+    } else if (eq(n, "peakbytes")) {
+        v = @floatFromInt(d.counting.peak);
+    }
+    rn(p, v);
+}
+
 pub const regs = [_]R.Reg{
     .{ .name = "stzenginelogicnew", .func = &ring_New },
     .{ .name = "stzenginelogicfree", .func = &ring_Free },
@@ -410,6 +533,18 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginelogicsaterror", .func = &ring_SatError },
     .{ .name = "stzenginelogicsatcodename", .func = &ring_SatCodeName },
     .{ .name = "stzenginelogicsatversion", .func = &ring_SatVersion },
+    .{ .name = "stzenginelogicqnew", .func = &ring_QNew },
+    .{ .name = "stzenginelogicqfree", .func = &ring_QFree },
+    .{ .name = "stzenginelogicqload", .func = &ring_QLoad },
+    .{ .name = "stzenginelogicqcheck", .func = &ring_QCheck },
+    .{ .name = "stzenginelogicqsetsteps", .func = &ring_QSetSteps },
+    .{ .name = "stzenginelogicqsetdepth", .func = &ring_QSetDepth },
+    .{ .name = "stzenginelogicqask", .func = &ring_QAsk },
+    .{ .name = "stzenginelogicqerror", .func = &ring_QError },
+    .{ .name = "stzenginelogicqcodename", .func = &ring_QCodeName },
+    .{ .name = "stzenginelogicqunknowns", .func = &ring_QUnknowns },
+    .{ .name = "stzenginelogicqanswers", .func = &ring_QAnswers },
+    .{ .name = "stzenginelogicqstat", .func = &ring_QStat },
 };
 
 pub fn ringlib_init(pRingState: ?*anyopaque) callconv(.c) void {

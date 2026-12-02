@@ -1,0 +1,339 @@
+# The logic core's tier 2 (stzlib-logic R4): questions with unknowns, unification and backtracking, every call
+# tabled, under a step budget and a depth limit.
+# Run from inside test/logic on haro.exe:  STZ_ENGINE_DIR=<an engine with stz_logic> haro logic_tier2_narrated.haro
+#
+# Two references, as for tier 1: answers worked out by hand on programs with compound terms, and tier 1 itself on
+# programs that are also Datalog -- the R2 programs in bench/data, run by both tiers, every derived predicate asked
+# with all its arguments unknown, and the closures asked from one node too. On those, the two sets of answers must
+# be equal.
+
+load "../../logic/stzLogicProgram.haro"
+load "../../logic/stzLogicQuery.haro"
+
+$nPass = 0
+$nFail = 0
+$nSecStart = 0
+
+func Sec(tTitle)
+	if $nSecStart != 0
+		? "  [section time " + String((Clock() - $nSecStart) / ClocksPerSecond()) + " s]"
+	end
+	$nSecStart = Clock()
+	? Char(10) + "==== " + tTitle
+end
+
+func Scenario(tTitle)
+	? Char(10) + "SCENARIO: " + tTitle
+end
+
+func Shown(xValue)
+	if IsString(xValue)
+		return xValue
+	elseif IsNumber(xValue)
+		return String(xValue)
+	elseif IsList(xValue)
+		tOut = "["
+		nV = Len(xValue)
+		for i = 1 to nV
+			if i > 1
+				tOut = tOut + ", "
+			end
+			tOut = tOut + Shown(xValue[i])
+		end
+		return tOut + "]"
+	end
+	if xValue
+		return "true"
+	end
+	return "false"
+end
+
+func Then(tText, xGot, xWant)
+	if Shown(xGot) = Shown(xWant)
+		? "  THEN  " + tText + "  [PASS]"
+		$nPass++
+	else
+		? "  THEN  " + tText + "  [FAIL]"
+		? "    expected: " + Shown(xWant)
+		? "    got:      " + Shown(xGot)
+		$nFail++
+	end
+end
+
+func Summary
+	? Char(10) + "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+	if $nFail > 0
+		? "STATUS: FAILED"
+	else
+		? "STATUS: OK"
+	end
+end
+
+# ---------------------------------------------------------------- answers as one sorted text
+
+func Joined(vKeys)
+	vSorted = Sort(vKeys)
+	tOut = ""
+	nK = Len(vSorted)
+	for i = 1 to nK
+		if i > 1
+			tOut = tOut + " ; "
+		end
+		tOut = tOut + vSorted[i]
+	end
+	return tOut
+end
+
+func RowText(vRow)
+	tOut = ""
+	nR = Len(vRow)
+	for i = 1 to nR
+		if i > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + vRow[i]
+	end
+	return tOut
+end
+
+# tier 2's answers to a question, sorted
+func Tier2Set(oQ, tQuestion)
+	if not oQ.Ask(tQuestion)
+		return "refused: " + oQ.Refusal()
+	end
+	vK = []
+	vA = oQ.Answers()
+	nA = Len(vA)
+	for i = 1 to nA
+		vK + RowText(vA[i])
+	end
+	return Joined(vK)
+end
+
+# tier 1's facts of a predicate, sorted; with tFirst != "", only the facts whose first value is tFirst, that value left out
+func Tier1Set(oP, tPred, tFirst)
+	vK = []
+	vF = oP.Facts(tPred)
+	nF = Len(vF)
+	for i = 1 to nF
+		if tFirst = ""
+			vK + RowText(vF[i])
+		elseif vF[i][1] = tFirst
+			vOne = []
+			for j = 2 to Len(vF[i])
+				vOne + vF[i][j]
+			end
+			vK + RowText(vOne)
+		end
+	end
+	return Joined(vK)
+end
+
+# the program text of an R2 program, without its #budget line (a tier-1 directive)
+func R2Text(tName)
+	tText = Read("bench/data/" + tName + ".dl")
+	nAt = 1
+	nLen = Len(tText)
+	while nAt <= nLen and SubStr(tText, nAt, 1) != Char(10)
+		nAt++
+	end
+	return SubStr(tText, nAt + 1, nLen - nAt)
+end
+
+func Question(tPred, nArity)
+	tOut = tPred + "("
+	for i = 1 to nArity
+		if i > 1
+			tOut = tOut + ", "
+		end
+		tOut = tOut + "V" + String(i)
+	end
+	return tOut + ")"
+end
+
+# ================================================================ the guard
+
+Sec("1: answers worked out by hand, on compound terms")
+oQ = new stzLogicQuery()
+Then("the list programs are accepted", oQ.Declare("
+append([], L, L).
+append([H | T], L, [H | R]) :- append(T, L, R).
+member(X, [X | _]).
+member(X, [_ | T]) :- member(X, T).
+rev([], []).
+rev([H | T], R) :- rev(T, RT), append(RT, [H], R).
+add(z, Y, Y).
+add(s(X), Y, s(Z)) :- add(X, Y, Z).
+"), true)
+
+Scenario("append(X, Y, [a, b]): every split of a two-item list")
+Then("three answers", Tier2Set(oQ, "append(X, Y, [a, b])"), "[],[a, b] ; [a, b],[] ; [a],[b]")
+Then("the unknowns are X and Y, in order", oQ.Unknowns(), [ "X", "Y" ])
+
+Scenario("member(X, [a, b, c])")
+Then("each item once", Tier2Set(oQ, "member(X, [a, b, c])"), "a ; b ; c")
+
+Scenario("rev([a, b, c], R), through append")
+Then("one answer, the list reversed", Tier2Set(oQ, "rev([a, b, c], R)"), "[c, b, a]")
+
+Scenario("add(X, Y, s(s(z))): every way to make two from two numbers")
+Then("three answers", Tier2Set(oQ, "add(X, Y, s(s(z)))"), "s(s(z)),z ; s(z),s(z) ; z,s(s(z))")
+
+Scenario("a question of two goals sharing an unknown")
+Then("the items of [a, b, c] that are also in [b, c, d]", Tier2Set(oQ, "member(X, [a, b, c]), member(X, [b, c, d])"), "b ; c")
+
+Scenario("an unknown whose value is not asked for")
+Then("_ is not an answer column", Tier2Set(oQ, "append(X, _, [a, b])"), "[] ; [a, b] ; [a]")
+oQ.Destroy()
+
+Sec("2: on programs that are also Datalog, tier 2's answers are tier 1's")
+vR2 = [
+	[ "tc_chain_100", [ [ "path", 2 ] ], "n1" ],
+	[ "tc_grid_10", [ [ "path", 2 ] ], "n1" ],
+	[ "tc_random_100", [ [ "path", 2 ] ], "n7" ],
+	[ "tc_tree_1023", [ [ "path", 2 ] ], "n2" ],
+	[ "sg_tree_127", [ [ "sg", 2 ] ], "n5" ],
+	[ "neg_random_1000", [ [ "reach", 1 ], [ "unreached", 1 ], [ "sink", 1 ], [ "deadend", 1 ], [ "island", 1 ] ], "" ],
+	[ "derive_random_100", [ [ "t", 2 ], [ "s", 2 ], [ "h", 2 ] ], "n3" ]
+]
+# Points-to is not in this list: top-down with a table per call evaluates its store rule with both arguments bound,
+# so each pair of variables becomes a table, nested in the one before -- on 1,000 statements past 10,000 deep, the
+# blow-up SWI-Prolog's variant tabling showed in R2. Tier 1, bottom-up, is the tier for it; the small program below
+# holds tier 2 to tier 1 on the same four rules.
+nR2 = Len(vR2)
+for iR = 1 to nR2
+	vOne = vR2[iR]
+	Scenario(vOne[1])
+	oP = new stzLogicProgram()
+	oP.BeQuiet()
+	oP.Declare(Read("bench/data/" + vOne[1] + ".dl"))
+	oP.Run()
+	oQ = new stzLogicQuery()
+	oQ.SetStepBudget(200000000)
+	# each newly bound call opens a table inside its caller: points-to nests past the default depth of 2,000
+	oQ.SetDepthLimit(10000)
+	Then("tier 2 accepts the program", oQ.Declare(R2Text(vOne[1])), true)
+	nAll = 0
+	for iP = 1 to Len(vOne[2])
+		tPred = vOne[2][iP][1]
+		nAr = vOne[2][iP][2]
+		tT2 = Tier2Set(oQ, Question(tPred, nAr))
+		nAll += oQ.Count()
+		Then(tPred + ": the same set of answers as tier 1's facts (" + String(oP.Count(tPred)) + ")", tT2, Tier1Set(oP, tPred, ""))
+		if vOne[3] != "" and nAr = 2
+			Then(tPred + "(" + vOne[3] + ", X): the same set as tier 1's facts from " + vOne[3], Tier2Set(oQ, tPred + "(" + vOne[3] + ", X)"), Tier1Set(oP, tPred, vOne[3]))
+		end
+	end
+	? "    " + String(nAll) + " answers; tier 2 took " + String(Divide(oQ.AskNanoseconds(), 1000000, 1)) + " ms for the last question, " + String(oQ.Steps()) + " steps, " + String(oQ.Tables()) + " tables; tier 1 took " + String(Divide(oP.RunNanoseconds(), 1000000, 1)) + " ms for the whole program"
+	oQ.Destroy()
+	oP.Destroy()
+end
+
+Scenario("points-to, four rules, on the five statements of the tier-1 guard")
+tPt = "addr(p, a). assign(q, p). addr(t, b). store(q, t). load(r, p).
+pt(V, O) :- addr(V, O).
+pt(V, O) :- assign(V, W), pt(W, O).
+pt(O2, O) :- store(V, W), pt(V, O2), pt(W, O).
+pt(V, O) :- load(V, W), pt(W, O2), pt(O2, O)."
+oP = new stzLogicProgram()
+oP.BeQuiet()
+oP.Declare(tPt)
+oP.Run()
+oQ = new stzLogicQuery()
+oQ.Declare(tPt)
+Then("pt: the same set as tier 1's facts", Tier2Set(oQ, "pt(A, B)"), Tier1Set(oP, "pt", ""))
+Then("and the hand-worked answer", Tier2Set(oQ, "pt(A, B)"), "a,b ; p,a ; q,a ; r,b ; t,b")
+oQ.Destroy()
+oP.Destroy()
+
+Sec("3: the court")
+vCourt = [
+	[ "one predicate with two arities", "p(a). p(a, b).", "LOGIC-ARITY" ],
+	[ "a predicate negated in its own definition", "p(X) :- q(X), not p(X).", "LOGIC-NEGATION-CYCLE" ],
+	[ "recursion through negation across two rules", "p(X) :- q(X), not r(X). r(X) :- p(X).", "LOGIC-NEGATION-CYCLE" ],
+	[ "a step budget that is a word", "#steps lots.", "LOGIC-STEPS-UNREADABLE" ],
+	[ "a depth limit of zero", "#depth 0.", "LOGIC-DEPTH-UNREADABLE" ],
+	[ "a depth limit past 10,000", "#depth 20000.", "LOGIC-DEPTH-UNREADABLE" ],
+	[ "a rule with no goal after :-", "p(a) :- .", "LOGIC-SYNTAX" ],
+	[ "a list that does not close", "p([a, b).", "LOGIC-SYNTAX" ],
+	[ "a directive of tier 1", "#budget 10.", "LOGIC-SYNTAX" ]
+]
+nC = Len(vCourt)
+for iC = 1 to nC
+	Scenario(vCourt[iC][1])
+	oQ = new stzLogicQuery()
+	Then("refused", oQ.Declare(vCourt[iC][2]), false)
+	Then("by name", oQ.RefusalCode(), vCourt[iC][3])
+	Then("the court alone gives the same name", Left(StzLogicQueryCheck(vCourt[iC][2]), Len(vCourt[iC][3])), vCourt[iC][3])
+	? "    " + oQ.Refusal()
+	oQ.Destroy()
+end
+
+Scenario("where the two tiers' courts differ, by design: tier 2 keeps facts and heads with unknowns")
+vDiff = [ "p(X).", "p(X) :- q(Y).", "p(X) :- q(X), not r(Y)." ]
+for iD = 1 to Len(vDiff)
+	Then("tier 1 refuses '" + vDiff[iD] + "'", StzLogicCheck(vDiff[iD]) != "", true)
+	Then("tier 2 accepts it", StzLogicQueryCheck(vDiff[iD]), "")
+end
+
+Sec("4: the bounds, and the refusals of a running question")
+oQ = new stzLogicQuery()
+oQ.Declare("nat(z). nat(s(X)) :- nat(X).")
+Scenario("an endless answer set, under a step budget of 20,000")
+oQ.SetStepBudget(20000)
+Then("the question stops", oQ.Ask("nat(X)"), false)
+Then("by a bound, named", oQ.RefusalCode() = "LOGIC-STEP-BUDGET-EXCEEDED" or oQ.RefusalCode() = "LOGIC-DEPTH-LIMIT", true)
+? "    " + oQ.Refusal()
+Scenario("the same, under a depth limit of 30 and a large step budget")
+oQ.SetStepBudget(100000000)
+oQ.SetDepthLimit(30)
+Then("the question stops", oQ.Ask("nat(X)"), false)
+Then("by the depth limit", oQ.RefusalCode(), "LOGIC-DEPTH-LIMIT")
+Scenario("a bounded question after a stopped one reads no half-solved table")
+oQ.SetDepthLimit(2000)
+Then("nat(s(s(z))) holds", Tier2Set(oQ, "nat(s(s(z)))"), "")
+Then("one answer, with no unknown", oQ.Count(), 1)
+oQ.Destroy()
+
+oQ = new stzLogicQuery()
+oQ.Declare("node(a). node(b). edge(a, b). age(a, 30). age(b, 40). linked(X) :- edge(X, _). early(X) :- not linked(X), node(X). small(X) :- X < 3, node(X).")
+Scenario("a goal under not asked with an unknown in it")
+Then("refused", oQ.Ask("early(X)"), false)
+Then("by name", oQ.RefusalCode(), "LOGIC-FLOUNDER")
+? "    " + oQ.Refusal()
+Scenario("an ordering between an unknown and a constant")
+Then("refused", oQ.Ask("small(X)"), false)
+Then("by name", oQ.RefusalCode(), "LOGIC-UNBOUND-COMPARISON")
+Scenario("the same goals, with the unknown bound first, are answered")
+Then("node(X), not linked(X)", Tier2Set(oQ, "node(X), not linked(X)"), "b")
+Then("age(X, A), A > 35", Tier2Set(oQ, "age(X, A), A > 35"), "b,40")
+oQ.Destroy()
+
+Scenario("a right-recursive search 9,000 goals deep, inside a depth limit of 10,000")
+oQ = new stzLogicQuery()
+vEdges = []
+for i = 1 to 8999
+	vEdges + ("edge(n" + String(i) + ", n" + String(i + 1) + ").")
+end
+tChain = ""
+nE = Len(vEdges)
+for i = 1 to nE
+	tChain = tChain + vEdges[i] + Char(10)
+end
+# the end of the chain from a node: each call has one answer, so the search is 9,000 goals deep and no wider
+oQ.Declare(tChain + "ends(X, X) :- not edge(X, _). ends(X, E) :- edge(X, Y), ends(Y, E).")
+oQ.SetDepthLimit(10000)
+oQ.SetStepBudget(100000000)
+Then("answered, without exhausting the search's stack", oQ.Ask("ends(n1, E)"), true)
+Then("the end of the chain", oQ.Values("E"), [ "n9000" ])
+? "    depth reached " + String(oQ.Depth()) + "; " + String(Divide(oQ.AskNanoseconds(), 1000000, 1)) + " ms"
+Then("asked again, it is answered from the kept tables, nesting nothing", oQ.Ask("ends(n1, E)") and oQ.Depth() <= 2, true)
+oQ.Destroy()
+oQ = new stzLogicQuery()
+oQ.Declare(tChain + "ends(X, X) :- not edge(X, _). ends(X, E) :- edge(X, Y), ends(Y, E).")
+oQ.SetDepthLimit(1000)
+Then("on a fresh program with a depth limit of 1,000, the same question is refused by name", not oQ.Ask("ends(n1, E)") and oQ.RefusalCode() = "LOGIC-DEPTH-LIMIT", true)
+oQ.Destroy()
+
+Sec("end")
+Summary()

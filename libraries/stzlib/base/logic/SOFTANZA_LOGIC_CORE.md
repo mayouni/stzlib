@@ -7,7 +7,7 @@ the stzlib-logic desk in three tiers:
 | tier | what it does | rung | state |
 |---|---|---|---|
 | 1 | facts and rules over constants, evaluated bottom-up to a fixed point | R1 | built |
-| 2 | questions with unknowns, answered top-down with unification and backtracking | R4 | to come |
+| 2 | questions with unknowns, answered top-down with unification and backtracking | R4 | built |
 | 3 | constraints over finite sets of values | R5 | to come |
 
 The specialised solvers are vendored beside the core: Kissat (SAT) at R3, built; clingo, HiGHS and Z3 after it.
@@ -115,6 +115,47 @@ The stzlib face is `base/logic/stzLogicProgram.haro`: the class `stzLogicProgram
 `SetBudget`, `Run`, `Facts`, `Count`, `Has`, `Proof`, `ProofText`, `Refusal`, `RefusalCode`, and the figures of the
 last run) and the functions `StzLogicCheck` and `StzLogicFactsOf`.
 
+## Tier 2: questions with unknowns (rung R4)
+
+Tier 2 answers a question such as `append(X, Y, [a, b])` over facts and rules whose terms may be compound
+(`s(z)`, `[H | T]`). Every answer is returned, in the order found, as the values of the question's named unknowns.
+
+- **Unification** matches two terms both ways, binding unknowns on either side, with the occurs check.
+- **Backtracking**: a goal is tried against each clause of its predicate in turn, and the body of a clause is solved
+  left to right.
+- **Every call is tabled**: the answers of a call are kept under its variant (the call with its unknowns numbered).
+  A call met again while it is being solved reads the answers found so far, and the outermost such call repeats its
+  clauses until a whole pass adds no answer anywhere. So `path(X, Z) :- path(X, Y), edge(Y, Z).` ends, and on a
+  Datalog program the answers equal tier 1's facts (held by the guard on seven of the R2 programs).
+- Clauses are indexed by their first argument, so a call with a bound first argument tries only the clauses that
+  can match.
+- The search runs on a thread of its own with a 64 MB stack (committed while the question runs), so a search 9,000
+  goals deep is answered (48 ms) and the depth limit, not the process, decides how deep a search may go.
+- **Where tier 2 is the wrong tier**: a call with every argument bound becomes a table of its own. On points-to over
+  1,000 statements that is a table per pair of variables, nested past 10,000 deep -- the blow-up SWI-Prolog's
+  variant tabling showed in R2. Tier 1 solves it bottom-up (5,000 statements in R2).
+
+Bounds: `#steps N.` (resolution steps, default 1,000,000, at most 1,000,000,000) and `#depth N.` (goals nested in
+one another and the deepest term an answer holds, default 2,000, at most 10,000).
+
+| name | refused | when |
+|---|---|---|
+| `LOGIC-SYNTAX`, `LOGIC-ARITY`, `LOGIC-ARITY-LIMIT`, `LOGIC-NEGATION-CYCLE` | as in tier 1 | before anything runs |
+| `LOGIC-STEPS-UNREADABLE`, `LOGIC-DEPTH-UNREADABLE` | a bound that is not a whole number in range | before anything runs |
+| `LOGIC-STEP-BUDGET-EXCEEDED`, `LOGIC-DEPTH-LIMIT` | a bound reached | while a question runs |
+| `LOGIC-FLOUNDER` | a goal under `not` asked with a named unknown in it (`_` reads "any value") | while a question runs |
+| `LOGIC-UNBOUND-COMPARISON` | `<`, `>`, `<=`, `>=` between terms that are not both constants | while a question runs |
+
+**The two tiers' courts differ by design**: tier 2 keeps facts and heads with unknowns (`id(X, X).`), which tier 1
+refuses as LOGIC-UNSAFE-HEAD; and tier 2 judges a goal under `not` when it is asked (LOGIC-FLOUNDER), where tier 1
+refuses the rule before it runs (LOGIC-UNSAFE-NEGATION). `=` unifies and `!=` holds when two terms do not unify.
+
+The engine API (prefix `StzEngineLogicQ`): `New()`, `Free(h)`, `Load(h, text)`, `Check(h, text)`,
+`SetSteps(h, n)`, `SetDepth(h, n)`, `Ask(h, question)`, `Error(h)`, `CodeName(n)`, `Unknowns(h)`, `Answers(h)`,
+`Stat(h, name)` for `answers`, `steps`, `depth`, `tables`, `ns`, `stepbudget`, `depthlimit`, `stepsdeclared`,
+`depthdeclared`, `clauses`, `peakbytes`. The stzlib face is `base/logic/stzLogicQuery.haro`: the class
+`stzLogicQuery` and the function `StzLogicQueryCheck`.
+
 ## The SAT solver (rung R3)
 
 Kissat 4.0.4 (MIT, C) is vendored in `engine/vendor/kissat`, unedited, and compiled into `stz_logic`. It answers
@@ -147,6 +188,8 @@ after each clause)`, `Solve(h, conflicts, ms)` answering 10, 20 or 0 (or -1 when
 |---|---|
 | `base/test/logic/logic_tier1_narrated.haro` | 16 programs against hand-worked answers and a naive evaluator written in the guard; the court's refusals by name; the budget; proofs; provenance on and off |
 | `base/test/logic/logic_graphrule_twin_narrated.haro` | stzGraphRule's transitivity, symmetry and hierarchy, one call and to their closure, against tier 1 on six graphs |
+| `base/test/logic/logic_tier2_narrated.haro` | tier 2: hand-worked answers on compound terms; tier 1's facts on seven R2 programs and a small points-to; the court, and where it differs from tier 1's; the bounds; the runtime refusals; a search 9,000 deep |
 | `base/test/logic/logic_sat_narrated.haro` | Kissat: models checked again by the guard's own evaluation on 30 random problems and on problems with a known solution; unsatisfiable answers on pigeonhole problems, a complete graph of four in three colours and the empty clause; the budget; the refusals |
+| `zig test -lc src/query.zig` (in the engine) | tier 2's unit tests, and tier 1's with them |
 | `zig test -lc src/logic.zig` (in the engine) | the core's own unit tests |
 | `zig test` of `src/sat.zig` with Kissat's sources (in the engine) | the SAT layer's unit tests |

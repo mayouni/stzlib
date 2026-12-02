@@ -624,7 +624,7 @@ pub fn writeSym(s: []const u8, w: anytype) !void {
     try w.writeByte('"');
 }
 
-fn isIdent(s: []const u8) bool {
+pub fn isIdent(s: []const u8) bool {
     if (s.len == 0 or !(s[0] >= 'a' and s[0] <= 'z')) return false;
     for (s) |ch| if (!(std.ascii.isAlphanumeric(ch) or ch == '_')) return false;
     if (std.mem.eql(u8, s, "not")) return false;
@@ -652,7 +652,7 @@ pub fn parseNum(s: []const u8) ?f64 {
 
 // ---------------------------------------------------------------- stratification graph
 
-const Edge = struct { from: u32, to: u32, neg: bool, line: u32 };
+pub const Edge = struct { from: u32, to: u32, neg: bool, line: u32 };
 
 fn nameId(a: Allocator, names: *std.StringHashMapUnmanaged(u32), list: *std.ArrayListUnmanaged([]const u8), n: []const u8) !u32 {
     if (names.get(n)) |id| return id;
@@ -674,11 +674,11 @@ fn collectEdges(p: *Program, names: *std.StringHashMapUnmanaged(u32), list: *std
 
 /// Tarjan's components, iterative. comp[v] numbers components in reverse topological order of the condensation
 /// (a component is numbered after every component it can reach), so evaluation goes from the highest number down.
-const Graph = struct {
+pub const Graph = struct {
     comp: []u32,
     ncomp: u32,
 
-    fn build(a: Allocator, n: usize, edges: []const Edge) !Graph {
+    pub fn build(a: Allocator, n: usize, edges: []const Edge) !Graph {
         // adjacency: from -> to
         var start = try a.alloc(u32, n + 1);
         defer a.free(start);
@@ -754,7 +754,7 @@ const Graph = struct {
         return .{ .comp = comp, .ncomp = ncomp };
     }
 
-    fn deinit(g: *Graph, a: Allocator) void {
+    pub fn deinit(g: *Graph, a: Allocator) void {
         a.free(g.comp);
     }
 };
