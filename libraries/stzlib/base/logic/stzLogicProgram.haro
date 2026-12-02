@@ -87,18 +87,30 @@ class stzLogicProgram
 	nRefusal = 0
 	bQuiet   = false
 
+	# Creates an empty logic program, held by the engine until Destroy frees it.
+	#
+	#   returns     nothing; the object is built
+	#   see         Declare, Destroy
 	def init
 		nHandle = StzEngineLogicNew()
 		bLive = true
 	end
 
-	# Judges a program and keeps it when the court accepts it. Answers true when accepted; else false, and Refusal()
-	# names the reason. A refused program changes nothing.
+	# Judges a program and keeps it when the court accepts it, so its facts and rules are held for Run.
+	#
+	#   tProgram    the program text: facts, rules and #budget lines
+	#   returns     TRUE when the program was accepted; else FALSE, and Refusal() names the reason
+	#   note        a refused program changes nothing
+	#   see         Check, Refusal, Run
 	def Declare(tProgram)
 		return this._Answer(StzEngineLogicLoad(nHandle, tProgram))
 	end
 
-	# The court alone, judged with what is already declared: "" when accepted, else the named reason.
+	# Judges a program with the court, together with what is already declared, and keeps nothing.
+	#
+	#   tProgram    the program text to judge
+	#   returns     "" when the court would accept it, else the named reason such as LOGIC-UNSAFE-HEAD
+	#   see         Declare, StzLogicCheck
 	def Check(tProgram)
 		nCode = StzEngineLogicCheck(nHandle, tProgram)
 		if nCode = 0
@@ -107,7 +119,13 @@ class stzLogicProgram
 		return StzEngineLogicError(nHandle)
 	end
 
-	# Adds facts of one predicate in bulk: vFacts is a list of lists, each of the same length (the arity).
+	# Adds facts of one predicate in bulk, without writing them as program text.
+	#
+	#   tPredicate  the name of the predicate the facts belong to
+	#   vFacts      a list of lists, each of the same length (the arity), one list per fact
+	#   returns     TRUE when the facts were added (an empty list adds none); else FALSE, and Refusal() names the reason
+	#   note        a fact whose length differs from the first fact's is refused with LOGIC-ARITY
+	#   see         Declare, Facts
 	def AddFacts(tPredicate, vFacts)
 		nF = Len(vFacts)
 		if nF = 0
@@ -128,17 +146,27 @@ class stzLogicProgram
 		return this._Answer(StzEngineLogicAddFacts(nHandle, tPredicate, nArity, vFlat))
 	end
 
-	# Sets the most facts the run may hold, given and derived together (1 to 1,000,000,000).
+	# Sets the most facts a run may hold, given and derived together.
+	#
+	#   nBudget     a whole number from 1 to 1,000,000,000
+	#   returns     TRUE when the budget was accepted; else FALSE, and Refusal() names the reason (LOGIC-BUDGET-UNREADABLE)
+	#   see         Budget, BudgetIsDeclared
 	def SetBudget(nBudget)
 		return this._Answer(StzEngineLogicSetBudget(nHandle, nBudget))
 	end
 
-	# The fact budget the next run keeps to.
+	# Returns the fact budget the next run keeps to.
+	#
+	#   returns     a number: the declared budget, or the default of 1,000,000 when none is declared
+	#   see         SetBudget, BudgetIsDeclared
 	def Budget
 		return StzEngineLogicStat(nHandle, "budget")
 	end
 
-	# true when a budget was declared (#budget or SetBudget), false when the run uses the default.
+	# TRUE if a budget was declared, by a #budget line or by SetBudget.
+	#
+	#   returns     TRUE when declared, FALSE when the run uses the default budget
+	#   see         Budget, SetBudget
 	def BudgetIsDeclared
 		return StzEngineLogicStat(nHandle, "budgetdeclared") = 1
 	end
@@ -153,13 +181,19 @@ class stzLogicProgram
 		StzEngineLogicSetProvenance(nHandle, 0)
 	end
 
-	# The run does not print the default-budget line.
+	# Stops the run from printing the line that tells it uses the default budget.
+	#
+	#   returns     nothing; the object is set to run quietly
+	#   see         Run
 	def BeQuiet
 		bQuiet = true
 	end
 
-	# Evaluates the program to its fixed point, from the declared facts. Answers true at the fixed point; false when
-	# the budget stopped it (Refusal() says where), keeping the facts derived until then.
+	# Evaluates the program from its declared facts to the fixed point, by semi-naive rounds.
+	#
+	#   returns     TRUE at the fixed point; FALSE when the budget stopped it, and Refusal() says where
+	#   note        a stopped run keeps the facts it had derived; with no budget declared it prints a line naming the default one unless BeQuiet was called
+	#   see         Declare, Refusal, Facts, Rounds
 	def Run
 		if StzEngineLogicStat(nHandle, "budgetdeclared") = 0 and bQuiet = false
 			? "logic: no budget declared; this run holds at most " + String(StzEngineLogicStat(nHandle, "budget")) + " facts (the default)"
@@ -167,38 +201,68 @@ class stzLogicProgram
 		return this._Answer(StzEngineLogicRun(nHandle))
 	end
 
-	# The last refusal, "CODE line N: why", or "".
+	# Returns the last refusal as text, "CODE line N: why".
+	#
+	#   returns     a text; "" when nothing was refused
+	#   see         RefusalCode
 	def Refusal
 		return tRefusal
 	end
 
-	# The name of the last refusal, such as "LOGIC-UNSAFE-HEAD", or "".
+	# Returns the name of the last refusal, such as LOGIC-UNSAFE-HEAD.
+	#
+	#   returns     a text; "" when nothing was refused
+	#   see         Refusal
 	def RefusalCode
 		return StzEngineLogicCodeName(nRefusal)
 	end
 
-	# The facts of one predicate, each a list of texts, in the order the run found them.
+	# Returns the facts of one predicate, in the order the run found them.
+	#
+	#   tPredicate  the name of the predicate to read
+	#   returns     a list of facts, each a list of texts: age(bob, 42) reads [ "bob", "42" ]
+	#   see         Count, Has
 	def Facts(tPredicate)
 		return StzEngineLogicFacts(nHandle, tPredicate)
 	end
 
-	# How many facts one predicate holds.
+	# Returns how many facts one predicate holds.
+	#
+	#   tPredicate  the name of the predicate to count
+	#   returns     a number
+	#   see         Facts, FactCount
 	def Count(tPredicate)
 		return StzEngineLogicCount(nHandle, tPredicate)
 	end
 
-	# true when the fact is held: Has("path", [ "a", "c" ]).
+	# TRUE if the program contains a given or derived fact with these values.
+	#
+	#   tPredicate  the name of the predicate
+	#   vArgs       the fact's values, a list of texts
+	#   returns     TRUE when the fact is held, else FALSE
+	#   example     oP.Has("path", [ "a", "c" ])
+	#   see         Facts, Proof
 	def Has(tPredicate, vArgs)
 		return StzEngineLogicHas(nHandle, tPredicate, vArgs) = 1
 	end
 
-	# The proof of a held fact: a list of [ depth, fact, how ], where how is "given", "rule N: <the rule>" or "shown
-	# above" (a fact proved earlier in the same proof). [] when the fact is not held.
+	# Returns the proof of a held fact, one row for each fact the proof uses.
+	#
+	#   tPredicate  the name of the predicate
+	#   vArgs       the fact's values, a list of texts
+	#   returns     a list of [ depth, fact, how ] rows, where how is "given", "rule N: <the rule>" or "shown above" (a fact proved earlier in the same proof); [ ] when the fact is not held
+	#   note        with provenance disabled it answers only "no provenance kept"
+	#   see         ProofText, Rules, DisableProvenance
 	def Proof(tPredicate, vArgs)
 		return StzEngineLogicProof(nHandle, tPredicate, vArgs)
 	end
 
-	# The proof as text, one fact a line, indented by depth.
+	# Returns the proof of a held fact as text, one fact a line, indented by depth.
+	#
+	#   tPredicate  the name of the predicate
+	#   vArgs       the fact's values, a list of texts
+	#   returns     a text; "" when the fact is not held
+	#   see         Proof
 	def ProofText(tPredicate, vArgs)
 		vProof = this.Proof(tPredicate, vArgs)
 		tOut = ""
@@ -213,39 +277,75 @@ class stzLogicProgram
 		return tOut
 	end
 
-	# The rules, as written; rule N of a proof is the Nth.
+	# Returns the program's rules as written, so that rule N of a proof is the Nth.
+	#
+	#   returns     a list of texts, one rule each
+	#   see         Proof, Predicates
 	def Rules
 		return StzEngineLogicRules(nHandle)
 	end
 
-	# Every predicate: [ name, arity, facts held, rules that conclude it ].
+	# Returns every predicate of the program with its arity and what it holds.
+	#
+	#   returns     a list of [ name, arity, facts held, rules that conclude it ] rows
+	#   see         Rules, Facts
 	def Predicates
 		return StzEngineLogicPredicates(nHandle)
 	end
 
-	# Figures of the last run.
+	# Returns how many rounds the last run took to reach its fixed point.
+	#
+	#   returns     a number
+	#   see         Strata, Firings, Run
 	def Rounds
 		return StzEngineLogicStat(nHandle, "rounds")
 	end
+	# Returns how many layers the last run split the rules into, so that a negated predicate is complete before it is read.
+	#
+	#   returns     a number
+	#   see         Rounds, Run
 	def Strata
 		return StzEngineLogicStat(nHandle, "strata")
 	end
+	# Returns how many times a rule fired in the last run.
+	#
+	#   returns     a number
+	#   see         Derived, Rounds
 	def Firings
 		return StzEngineLogicStat(nHandle, "firings")
 	end
+	# Returns how many facts the last run derived, apart from the given ones.
+	#
+	#   returns     a number
+	#   see         FactCount, Firings
 	def Derived
 		return StzEngineLogicStat(nHandle, "derived")
 	end
+	# Returns how many facts the program holds, given and derived together.
+	#
+	#   returns     a number
+	#   see         Derived, Count, Budget
 	def FactCount
 		return StzEngineLogicStat(nHandle, "facts")
 	end
+	# Returns the time the last run took.
+	#
+	#   returns     a number of nanoseconds on the monotonic clock
+	#   see         Run
 	def RunNanoseconds
 		return StzEngineLogicStat(nHandle, "runns")
 	end
-	# The most bytes the program held at once since it was made (or since ResetPeakBytes).
+	# Returns the most bytes the program held at once since it was made, or since ResetPeakBytes.
+	#
+	#   returns     a number of bytes
+	#   see         ResetPeakBytes
 	def PeakBytes
 		return StzEngineLogicStat(nHandle, "peakbytes")
 	end
+	# Restarts the peak of bytes held, so that PeakBytes measures from now.
+	#
+	#   returns     nothing; the peak starts again from what is held now
+	#   see         PeakBytes
 	def ResetPeakBytes
 		StzEngineLogicResetPeak(nHandle)
 	end
