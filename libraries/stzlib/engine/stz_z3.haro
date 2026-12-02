@@ -1,0 +1,22 @@
+# Softanza Engine -- Satisfiability modulo theories bridge (stzlib-logic R8, Z3 5.3.3)
+#
+# Loads stz_z3.dll. ringlib_init registers its functions natively, by name.
+# Function prefix: StzEngineZ3*. The face is base/logic/stzSmtSolver.haro.
+
+if IsWindows()
+    $tStzZ3Lib = $tEngineDir + "/zig-out/bin/stz_z3.dll"
+elseif IsLinux()
+    $tStzZ3Lib = $tEngineDir + "/zig-out/lib/libstz_z3.so"
+elseif isMacOS()
+    $tStzZ3Lib = $tEngineDir + "/zig-out/lib/libstz_z3.dylib"
+end
+
+# the domain door (SOFTANZA_ONE_HOUR.md W7b): skipped when a manifest leaves it out or DENIED names it
+if not StzDomainWanted("z3")
+    $hStzZ3Handle = ""
+elseif FExists($tStzZ3Lib)
+    $hStzZ3Handle = LoadLib($tStzZ3Lib)
+else
+    ? "WARNING: stz_z3 not found at: " + $tStzZ3Lib
+    $hStzZ3Handle = ""
+end

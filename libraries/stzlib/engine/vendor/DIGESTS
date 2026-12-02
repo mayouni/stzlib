@@ -24,4 +24,5 @@ stb | stb single-file libraries (public domain / MIT dual license) | 6 | 50db8cf
 tree-sitter | tree-sitter (runtime + python and javascript grammars) runtime ABI 15, versions unknown | 62 | 6044e5095d6bbada4cd050d9c15a65ccfb086539f4be7b2d4f995780eea893df
 utf8proc | utf8proc 2.11.3 | 4 | 41b1dc4e131e876f37da692a23687ce25c452204acc5b209480f188079a8bcdb
 wgpu | wgpu-native v29.0.1.1 (official prebuilt, Windows x86_64 MSVC release) | 5 | ae657d16189bc1f8f1f563e61b023848c0c8f9e40472cf719328238b889a1cec
+z3 | Z3 5.3.3 -- satisfiability modulo theories (MIT, see LICENSE.txt) | 2123 | 7f0b1f7ffcc04a1f7f7f71a65f5df43d80537b55832e44096d2b901ae8d5fa06
 zlib | zlib 1.3.1 | 28 | 616c2b221bad7fce71b0d651a1b034ccc30ff17d808e6087b78b115121c1cec6

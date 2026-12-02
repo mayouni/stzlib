@@ -1,0 +1,37 @@
+Z3 5.3.3 -- satisfiability modulo theories (MIT, see LICENSE.txt)
+
+It decides over integers, reals, bit-vectors, arrays, strings and uninterpreted functions, with quantifiers.
+
+Source:   https://github.com/Z3Prover/z3 , release z3-5.3.3, the source archive
+          https://github.com/Z3Prover/z3/releases/download/z3-5.3.3/z3-5.3.3-source.tar.gz
+          (11,136,019 bytes), downloaded 2026-12-02 by stzlib-logic, rung R8 (COMPASS-EXTERCODE-01 (c); band 10 MB to
+          500 MB of PRINCIPAL-DOWNLOADBANDS-01, MIT from the upstream project). Vendored on the Principal's ruling of
+          LOGIC-Z3-SIZE-01, 2026-12-02: "Yes, vendor it" -- after Z3 measured 37.7 MB stripped at -O2 and 31.9 MB at
+          -Os against 22.6 MB for the engine's largest DLL (base/logic/SOFTANZA_LOGIC_CORE.md).
+
+WHAT IS HERE (2,123 files with this one, 24.4 MB): src/ of the release -- every library component (util, math, ast,
+model, params, parsers, sat, nlsat, smt, solver, tactic, qe, muz, opt, ackermannization, cmd_context, and api's own
+sources and headers) -- with LICENSE.txt and the three scripts that generate Z3's build files (scripts/update_api.py,
+mk_pat_db.py, mk_genfile_common.py). Not one file is edited. Not vendored: the shell (z3.exe), the tests, the
+language bindings under src/api (C++, .NET, Java, JavaScript, Julia, OCaml, Python, Go, the MCP server, and api/dll,
+whose one file is an empty DllMain), the examples, the documentation, CMake's and Bazel's top-level files.
+  Built by build.zig addZ3 into stz_z3 only (needs_z3), a DLL of its own because Z3 is C++, with -Os and the
+definitions of Z3's own CMake release build on Windows (NDEBUG, _EXTERNAL_RELEASE, _MP_INTERNAL, _WINDOWS,
+_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR), C++20, and mingw's DLL entry so the static constructors that register Z3's
+tactics run. The five files Z3's CMake generates are in engine/src/z3_build (542 KB), written by Z3's own
+generators from the vendored scripts and headers: api/api_commands.cpp, api/api_log_macros.cpp and .h
+(update_api.py over the nine API headers CMake names), ast/pattern/database.h (mk_pat_db.py), and
+util/z3_version.h (src/util/z3_version.h.in, version 5.3.3.0).
+  Called from engine/src/z3.zig through z3.h: Z3_mk_context, Z3_set_error_handler (Z3's default handler calls
+exit(1)), Z3_eval_smtlib2_string, Z3_interrupt for the time budget, memory_max_size for the memory budget.
+
+The archive's sha256 below is the one COMPUTED on download.
+
+--- SBOM record (read by engine/tools/sbom.py; keep the keys) ---
+Component:        z3
+Version:          5.3.3
+Source:           https://github.com/Z3Prover/z3/releases/download/z3-5.3.3/z3-5.3.3-source.tar.gz
+Licence:          MIT
+Purl:             pkg:github/Z3Prover/z3@z3-5.3.3
+Archive-SHA-256:  6cc8c5d6e3387f6eeaef249e0383299566b2501cf7b7fff6d5836e8dea9011aa
+Tree-Digest:      34065b22b434f46c7678c8d5365dcb58010d31de9f8d3e2bd98c8c2c7a83dddf

@@ -22,6 +22,7 @@ const Domain = struct {
     needs_kissat: bool = false, // vendored Kissat, the SAT solver (stzlib-logic R3) -- SEE addKissat
     needs_clingo: bool = false, // vendored clingo, answer set programming (stzlib-logic R6) -- SEE addClingo
     needs_highs: bool = false, // vendored HiGHS, linear and integer programming (stzlib-logic R7) -- SEE addHighs
+    needs_z3: bool = false, // vendored Z3, satisfiability modulo theories (stzlib-logic R8) -- SEE addZ3
     needs_textshape: bool = false, // vendored HarfBuzz + SheenBidi (GR2 text pipeline)
     needs_glfw: bool = false, // vendored GLFW (GR5 windowing) -- SEE addGlfw
     needs_miniaudio_dec: bool = false, // miniaudio, decoders only (SN1 portable half)
@@ -138,6 +139,8 @@ const base_domains = [_]Domain{
     .{ .name = "stz_asp", .entry = "src/stz_asp_entry.zig", .needs_ring = true, .needs_clingo = true },
     // linear and integer programming (stzlib-logic R7): HiGHS is C++, a DLL of its own, BESIDE optim.zig's simplex
     .{ .name = "stz_highs", .entry = "src/stz_highs_entry.zig", .needs_ring = true, .needs_highs = true },
+    // satisfiability modulo theories (stzlib-logic R8, LOGIC-Z3-SIZE-01 (b)): Z3 is C++, a DLL of its own, 31.9 MB
+    .{ .name = "stz_z3", .entry = "src/stz_z3_entry.zig", .needs_ring = true, .needs_z3 = true },
     // Modern/neural tier: vendored ggml (CPU-only) for runtime GGUF inference.
     // needs_wgpu: the forward pass routes big matmuls through the wgpu plane
     // (neural_gpu.zig imports gpu.zig -- headers only, runtime LoadLibrary).
@@ -707,6 +710,38 @@ fn addClingo(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build
         .flags = &.{ "-std=c++17", "-DNDEBUG", "-DCLINGO_NO_VISIBILITY", "-DCLINGO_MAP_TYPE=0", "-DCLASP_HAS_THREADS=0", "-D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION", "-D_LIBCPP_ENABLE_CXX17_REMOVED_BINDERS", "-D_LIBCPP_ENABLE_CXX17_REMOVED_RANDOM_SHUFFLE", "-fno-sanitize=undefined", "-w" },
     });
     lib.linkLibCpp();
+}
+
+// Z3 5.3.3 (stzlib-logic R8; vendor/z3/VERSION.txt): every .cpp under vendor/z3/src, which holds the library only (the
+// shell, the tests and the language bindings are not vendored), and the two sources Z3's update_api.py generates, in
+// src/z3_build with the three generated headers. Built with -Os: the Principal took Z3 in at its size-built figure,
+// 31.9 MB (LOGIC-Z3-SIZE-01 (b)); clang reads the last -O it is given, and these flags come after Zig's own. The
+// definitions are those of Z3's own CMake release build on Windows. -w: Z3's warnings. dbghelp: Z3's debug.cpp.
+fn addZ3(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build) void {
+    const v = "vendor/z3/src";
+    mod.addIncludePath(b.path(v));
+    mod.addIncludePath(b.path("src/z3_build"));
+    mod.addIncludePath(b.path("src/z3_build/api"));
+    var files: std.ArrayListUnmanaged([]const u8) = .{};
+    var dir = std.fs.cwd().openDir(b.pathFromRoot(v), .{ .iterate = true }) catch @panic(v);
+    defer dir.close();
+    var walker = dir.walk(b.allocator) catch @panic("oom");
+    defer walker.deinit();
+    while (walker.next() catch null) |e| {
+        if (e.kind != .file or !std.mem.endsWith(u8, e.basename, ".cpp")) continue;
+        const rel = std.mem.replaceOwned(u8, b.allocator, e.path, "\\", "/") catch @panic("oom");
+        files.append(b.allocator, b.fmt("{s}/{s}", .{ v, rel })) catch @panic("oom");
+    }
+    files.append(b.allocator, "src/z3_build/api/api_commands.cpp") catch @panic("oom");
+    files.append(b.allocator, "src/z3_build/api/api_log_macros.cpp") catch @panic("oom");
+    std.mem.sort([]const u8, files.items, {}, struct {
+        fn f(_: void, x: []const u8, y: []const u8) bool {
+            return std.mem.order(u8, x, y) == .lt;
+        }
+    }.f);
+    lib.addCSourceFiles(.{ .files = files.items, .flags = &.{ "-std=c++20", "-Os", "-DNDEBUG", "-D_MP_INTERNAL", "-D_EXTERNAL_RELEASE", "-D_WINDOWS", "-D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR", "-fno-sanitize=undefined", "-w" } });
+    lib.linkLibCpp();
+    lib.linkSystemLibrary("dbghelp");
 }
 
 // HiGHS 1.16.0 (stzlib-logic R7; vendor/highs/VERSION.txt): every source under vendor/highs/highs (HiGHS's own
@@ -1410,6 +1445,12 @@ pub fn build(b: *std.Build) void {
         if (dom.needs_highs) {
             addHighs(mod, lib, b);
             // C++ static constructors: the same entry as stz_asp, for the same reason (see there)
+            lib.entry = .{ .symbol_name = "DllMainCRTStartup" };
+        }
+        if (dom.needs_z3) {
+            addZ3(mod, lib, b);
+            // C++ static constructors: the same entry as stz_asp, for the same reason (see there) -- and here they
+            // matter twice: Z3 registers its tactics, probes and simplifiers through static constructors
             lib.entry = .{ .symbol_name = "DllMainCRTStartup" };
         }
         if (dom.needs_textshape) addTextShape(mod, lib, b);
