@@ -14,6 +14,7 @@
 //! Everything a document allocates lives in one arena: a Result is freed whole.
 
 const std = @import("std");
+const std14 = @import("pdf_std14.zig");
 const Allocator = std.mem.Allocator;
 
 // ============================================================================================================
@@ -851,6 +852,7 @@ const Font = struct {
     italic: bool = false,
     mono: bool = false,
     t3_face: []const u8 = "", // a Type3 font's descriptor face name, without its subset tag (a browser's synthetic bold?)
+    std14w: ?[]const std14.Entry = null, // a standard font named without a /Widths array: its published widths, by code point
 
     fn text(f: *const Font, code: u32) []const u8 {
         if (f.cmap.get(code)) |t| return t;
@@ -860,7 +862,20 @@ const Font = struct {
         return "";
     }
     fn width(f: *const Font, code: u32) f32 {
-        return f.widths.get(code) orelse f.dw;
+        if (f.widths.get(code)) |w| return w;
+        // a standard font the file names without widths: the glyph's text, through the font's encoding, finds its
+        // published width (every glyph used to take the 500 default, so a line of Helvetica ran a fifth too long)
+        if (f.std14w) |t| {
+            const s = f.text(code);
+            if (s.len > 0) {
+                const n = std.unicode.utf8ByteSequenceLength(s[0]) catch 1;
+                if (n <= s.len) {
+                    const cp = std.unicode.utf8Decode(s[0..n]) catch 0;
+                    if (std14.widthOf(t, cp)) |w| return w;
+                }
+            }
+        }
+        return f.dw;
     }
 };
 
@@ -1116,6 +1131,9 @@ fn loadFont(d: *Doc, fd: *Dict) !*Font {
             if (fnm == .name and upright) f.t3_face = faceBase(fnm.name);
         }
     }
+    // one of the twelve Latin standard fonts, named without a /Widths array: every reader is expected to know its
+    // widths (PDF 1.7, 9.6.2.2), so they are taken from Adobe's published metrics (pdf_std14.zig)
+    if (!f.two_byte and f.widths.count() == 0 and !(sub == .name and eq(sub.name, "Type3"))) f.std14w = std14.table(base_name);
     const tu = d.resolve(fd.get("ToUnicode") orelse .nul);
     if (tu == .stream) {
         if (d.decode(tu.stream)) |data| {
@@ -1161,6 +1179,7 @@ pub const Glyph = struct {
     t0: u32, // text in Result.text_bytes
     tn: u16,
     actual: bool = false, // its text is a marked span's ActualText: logical, never mirrored
+    ink: f32 = -1, // its own width when character spacing (Tc) moves the pen further; -1 when that is the advance
 };
 
 const Rule = struct { x0: f32, y0: f32, x1: f32, y1: f32 }; // a thin rectangle or a stroked line: a table ruling
@@ -1272,6 +1291,11 @@ const Interp = struct {
             tx *= th;
             const m = mul(it.tm, it.gs.ctm);
             const adv = @abs(tx * m[0]);
+            // the glyph's own extent: positive character spacing (Tc) moves the pen past the ink and is a gap after
+            // the glyph -- a producer that letter-spaces one heading and never resets Tc leaves every later cell 0.9 pt
+            // wider, and two columns 8 pt apart touched (golden_v35/y13). Only the column cut reads it (fragments): the
+            // word spaces keep the advance, or a letter-spaced word reads as spaced letters (golden_v36/z10)
+            const ink: f64 = if (it.gs.tc > 0) @abs((tx - it.gs.tc * th) * m[0]) else adv;
             const size = @sqrt(trm[2] * trm[2] + trm[3] * trm[3]);
             const upright = m[0] > 0 and @abs(m[1]) < 0.2 * @abs(m[0]);
             var t = f.text(code);
@@ -1322,6 +1346,7 @@ const Interp = struct {
                     .italic = f.italic,
                     .t0 = t0,
                     .tn = @intCast(@min(t.len, 65535)),
+                    .ink = if (it.gs.tc > 0) @floatCast(ink) else -1,
                 });
             }
             it.tm = mul(.{ 1, 0, 0, 1, tx, 0 }, it.tm);
@@ -3265,6 +3290,11 @@ fn trimSpace(t: []const u8) []const u8 {
     return t[s0..e];
 }
 
+// a glyph's own width: its advance, less positive character spacing where the producer set it
+fn inkOf(g: Glyph) f32 {
+    return if (g.ink >= 0) g.ink else g.w;
+}
+
 fn isBlankGlyph(t: []const u8) bool {
     return trimSpace(t).len == 0;
 }
@@ -3347,6 +3377,7 @@ fn fragments(a: Allocator, pg: Page, page_no: u32, text: []const u8, out: *std.A
         var st: usize = 0;
         var k: usize = 1;
         var right: f32 = gl[row.items[0]].x + gl[row.items[0]].w;
+        var right_ink: f32 = gl[row.items[0]].x + inkOf(gl[row.items[0]]);
         while (k <= row.items.len) : (k += 1) {
             var cut = k == row.items.len;
             if (!cut) {
@@ -3355,6 +3386,9 @@ fn fragments(a: Allocator, pg: Page, page_no: u32, text: []const u8, out: *std.A
                 // (from the furthest right edge so far: a mark drawn inside its letter leaves no gap after it)
                 const gap = g.x - right;
                 right = @max(right, g.x + g.w);
+                // the same gap from the glyphs' ink, character spacing left out (Glyph.ink)
+                const gap_ink = g.x - right_ink;
+                right_ink = @max(right_ink, g.x + inkOf(g));
                 if (gap > 1.1 * @max(prev.size, g.size) and !justified) cut = true;
                 // a producer that writes its spaces leaves no wide gap between two visible glyphs of one phrase
                 // (but a CJK title letter-spaced by half an em is one phrase: "采 购 订 单")
@@ -3374,7 +3408,7 @@ fn fragments(a: Allocator, pg: Page, page_no: u32, text: []const u8, out: *std.A
                     }
                     if (digit and punct and only and isRtlCp(firstCp(glyphText(text, gl[row.items[k - 1]])))) marker_tail = true;
                 }
-                if (row_spaces and gap > lim * @max(prev.size, g.size) and !isBlankGlyph(glyphText(text, prev)) and !isBlankGlyph(glyphText(text, g))) cut = true;
+                if (row_spaces and @max(gap, gap_ink) > lim * @max(prev.size, g.size) and !isBlankGlyph(glyphText(text, prev)) and !isBlankGlyph(glyphText(text, g))) cut = true;
                 if (marker_tail) cut = false;
                 // a marker in the full-width conventions ("（一）", "1．", "①") set apart from its text by a hanging indent: the
                 // text it heads is the rest of the line
@@ -3403,7 +3437,10 @@ fn fragments(a: Allocator, pg: Page, page_no: u32, text: []const u8, out: *std.A
             if (!cut) continue;
             try out.append(a, try makeFrag(a, gl, row.items[st..k], text, page_no));
             st = k;
-            if (k < row.items.len) right = gl[row.items[k]].x + gl[row.items[k]].w;
+            if (k < row.items.len) {
+                right = gl[row.items[k]].x + gl[row.items[k]].w;
+                right_ink = gl[row.items[k]].x + inkOf(gl[row.items[k]]);
+            }
         }
     }
 }

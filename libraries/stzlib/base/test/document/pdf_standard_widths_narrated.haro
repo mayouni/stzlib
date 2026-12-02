@@ -1,0 +1,122 @@
+# THE STANDARD FONTS' WIDTHS, AND LETTER SPACING LEFT OUT OF A COLUMN GAP -- PDFREADER-RIGHTEDGE-01, narrated
+#
+# A PDF may name one of the standard fonts (Helvetica, Times, Courier) without a table of its widths: every reader is
+# expected to know them. The reader gave every glyph of such a font half an em, so a line of Helvetica ran about a
+# fifth too long; on golden_v36/z09 a paragraph ended 39 points past the edge of the page. It now reads Adobe's
+# published widths (engine/src/pdf_std14.zig). The expected edges below were computed from Adobe's metric files
+# directly, not from the reader.
+#
+# A producer may also set character spacing for one heading and never reset it, so every later glyph moves the pen
+# 0.9 point further (golden_v35/y13). That spacing is a gap after the glyph: the column cut now measures from the
+# ink, and the word spaces still from the pen, so a letter-spaced word stays one word (golden_v36/z10).
+#
+#   Scene 1  z09: the right edges of four headings, against Adobe's metrics, and no block past the page
+#   Scene 2  y13: two columns 8 points apart are two columns, and a long cell no longer runs into the next
+#   Scene 3  z10: a table set with character spacing keeps its words whole
+#   Scene 4  x05: a table of Times, read in order
+#
+# RUNS ON haro.exe with the library; STZ_ENGINE_DIR names a built engine. No network, no model.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+
+Scenario("1. z09, Helvetica named without widths")
+vZ = StzPdfQ("_data/golden_v36/z09.pdf").Blocks()
+Then("the long heading ends where Adobe's widths put it: 526.56", Near(RightOf(vZ, "Ligne 12 : Gare"), 526.56), true)
+Then("'Plaine Mobilité' at 20 points: 176.04", Near(RightOf(vZ, "Plaine Mobilit"), 176.04), true)
+Then("'Direction Hôpital Saint-Lazare' at 10 points: 178.25", Near(RightOf(vZ, "Direction H"), 178.25), true)
+Then("'Tarifs' at 14 points: 74.12", Near(RightOf(vZ, "Tarifs"), 74.12), true)
+Then("no block of the document ends past the page's right edge", WidestRight(vZ) <= 595.28f, true)
+
+Scenario("2. y13, character spacing left set after a heading")
+vY = StzPdfQ("_data/golden_v35/y13.pdf").Blocks()
+Then("'Peso' and 'Fecha' are two cells of the header row", HasRow(vY, "Componente|Peso|Fecha|"), true)
+Then("a row's figure and its date are two cells", HasRow(vY, "Pruebas cortas (dos)|20 %|Semanas 6 y 10|"), true)
+Then("a long cell and the chapter after it are two cells", HasRow(vY, "7|Muestreo y distribuciones muestrales|Cap. 7|Práctica 4|"), true)
+
+Scenario("3. z10, a table set with character spacing")
+vG = StzPdfQ("_data/golden_v36/z10.pdf").Blocks()
+Then("its header words stay whole", HasRow(vG, "Κατηγορία|Θέση|Βαθμολογία|"), true)
+Then("so do its figures", HasRow(vG, "Αυτόνομα οχήματα|1η|96,5|"), true)
+
+Scenario("4. x05, Times named without widths")
+vX = StzPdfQ("_data/golden_v34/x05.pdf").Blocks()
+Then("a decision's text, its owner and its date are three cells, each in order", HasRow(vX, "|14.1 Aprobar el acta de la reunión del 12 de mayo de 2026.|Secretario|Inmediato|"), true)
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# the right edge of the first block whose text begins with tStart; -1 when there is none
+func RightOf(vBlocks, tStart)
+	nBlocks = Len(vBlocks)
+	nStart = Len(tStart)
+	for i = 1 to nBlocks
+		if Left(vBlocks[i][:text], nStart) = tStart
+			return vBlocks[i][:box][3]
+		end
+	end
+	return -1
+end
+
+# true when a right edge is within half a point of the expected one
+func Near(xGot, nExpected)
+	if not IsNumber(xGot)
+		return false
+	end
+	nGap = Float(xGot) - Float(nExpected)
+	return nGap < 0.5f and nGap > -0.5f
+end
+
+func WidestRight(vBlocks)
+	nRight = 0.0f
+	nBlocks = Len(vBlocks)
+	for i = 1 to nBlocks
+		if Float(vBlocks[i][:box][3]) > nRight
+			nRight = Float(vBlocks[i][:box][3])
+		end
+	end
+	return nRight
+end
+
+# true when a table of the blocks holds a row whose cells, each followed by a bar, read tRow
+func HasRow(vBlocks, tRow)
+	nBlocks = Len(vBlocks)
+	for i = 1 to nBlocks
+		if vBlocks[i][:kind] = "table"
+			vRows = vBlocks[i][:rows]
+			nRows = Len(vRows)
+			for r = 1 to nRows
+				tCells = ""
+				nCells = Len(vRows[r])
+				for c = 1 to nCells
+					tCells = tCells + vRows[r][c] + "|"
+				end
+				if tCells = tRow
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+func Scenario(tTitle)
+	? ""
+	? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+	if xGot = xExpected
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+		? "    expected: " + String(xExpected)
+		? "    got:      " + String(xGot)
+	end
+end

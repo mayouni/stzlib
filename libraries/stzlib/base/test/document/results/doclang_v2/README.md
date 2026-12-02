@@ -59,6 +59,11 @@ file puts the text. The right edge agrees on 33. Of the 15 that differ, 14 are o
 right edge runs past the text: one paragraph's box ends at 634.5 points on a page 595.3 points wide. That is a
 finding about the native reader's text width on this document, which the model's boxes made visible.
 
+**Corrected the next day (PDFREADER-RIGHTEDGE-01).** z09 names Helvetica without its widths, and the reader gave every
+glyph half an em. It now reads Adobe's published widths for the standard fonts. With the corrected reader, z09's right
+edges agree on 16 of 16 pairs, and all four edges on 47 or 48 of the 48 (`predictions/doclang.boxes.after.txt`). The
+predictions and scores above are the reader before the correction; `../std14_widths_ab/README.md` measures it.
+
 ## Files
 
 - `predictions/<id>.doclang.tsv`: the model's blocks; `<id>.native.tsv`, `<id>.docling.tsv`: the two other readers.
