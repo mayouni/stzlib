@@ -1,0 +1,47 @@
+# RADAR-VOXTRALAR-01: the 15 FLEURS Arabic recordings heard by Whisper base and Whisper small, beside Voxtral.
+#
+#     haro _rig/hear_arabic_whisper.haro       (from the clusterbench folder, STZ_ENGINE_DIR and STZ_MODELS_DIR set)
+#
+# Each recording is heard plain, the language named (ar), on four threads, by the engine's neural module (no library).
+# The order of the two models turns with each recording, so the machine's drift is spread over both. Writes
+# results/arabic_whisper_base.tsv and results/arabic_whisper_small.tsv (a recording's path, a tab, the words: the
+# format _rig/wer.py reads) and prints each model's seconds.
+
+LoadLib(SysGet("STZ_ENGINE_DIR") + "/zig-out/bin/stz_neural.dll")
+tFolder = SysGet("STZ_MODELS_DIR") + "/speech/"
+vFiles = [ "ggml-base.bin", "ggml-small.bin" ]
+vNames = [ "base", "small" ]
+vRecs = [ "10019390257075855641", "10035416633083120372", "10080665469720750912", "1021284281927612037", "10219273669592698682",
+          "10223562251993082117", "10340788584398631536", "1035166469684084794", "10361044285640817256", "10366294495925707527",
+          "10372562911047932559", "10394942145902478734", "10427622000895658817", "10459237854135592487", "10482686991657251883" ]
+vOut = [ "", "" ]
+vMs = [ 0, 0 ]
+nRecs = Len(vRecs)
+for r = 1 to nRecs
+	tWav = "recordings/fleurs/ar_eg/" + vRecs[r] + ".wav"
+	for k = 0 to 1
+		nArm = (r + k) % 2 + 1
+		nT0 = Clock()
+		tText = StzEngineNeuralWhisperTranscribe(tFolder + vFiles[nArm], tWav, "ar", 160, 4)
+		vMs[nArm] = vMs[nArm] + Floor((Clock() - nT0) * 1000 / ClocksPerSecond())
+		vOut[nArm] = vOut[nArm] + "fleurs/ar_eg/" + vRecs[r] + ".wav" + Char(9) + OneLine(tText) + Char(10)
+	end
+end
+for m = 1 to 2
+	Write("results/arabic_whisper_" + vNames[m] + ".tsv", vOut[m])
+	? vNames[m] + ": " + String(vMs[m] / 1000) + " s for the 15 recordings"
+end
+
+# a transcript on one line
+func OneLine(tText)
+	tLine = ""
+	nLen = Len(tText)
+	for i = 1 to nLen
+		if tText[i] = Char(10) or tText[i] = Char(13) or tText[i] = Char(9)
+			tLine = tLine + " "
+		else
+			tLine = tLine + tText[i]
+		end
+	end
+	return tLine
+end

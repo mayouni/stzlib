@@ -71,7 +71,7 @@ Scenario("The publish gate: converted files with a permissive licence and its te
 	next
 	? "   gate: " + nPass + " publishable, " + nDownload + " linked to their upstream, " + nDerive + " derived"
 	Then("every converted file passes: 17", nPass, 17)
-	Then("every downloaded file is linked, never republished: 10 (the 9th is the optional pack's Bolt GGUF, MP2; the 10th is the hearing model, Whisper small)", nDownload, 10)
+	Then("every downloaded file is linked, never republished: 12 (the 9th is the optional pack's Bolt GGUF, MP2; the 10th to 12th are the hearing models Whisper small, base and tiny)", nDownload, 12)
 	Then("the derived file (the refused shift patch) is not published", nDerive, 1)
 	Then("one file waits on a decision, named here: where the converted Hausa hearing model would be published (HAUSA-PUBLISH-01): " + @@(aOther), len(aOther) = 1 and StzFindFirst("speech/ggml-small-hausa.bin", "" + aOther[1]) > 0, TRUE)
 	nInRepos = 0

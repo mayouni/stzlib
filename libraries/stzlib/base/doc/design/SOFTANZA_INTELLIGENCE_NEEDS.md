@@ -243,3 +243,10 @@ French and Hausa.
     (`stzAgentMemory.LearnXT`), a model's field reads `model:<agent>` and an inherited claim `inherited:<agent>`, and
     the fact gate refuses an act resting on an unchecked one (`base/agentic/stzFactSource.haro`). What stays open is
     what an agent says to a person, on the event above.
+  - RADAR-VOXTRALAR-01: ADOPTED and measured. The Principal approved the download (relayed by stzradar, 2026-12-02 10:20)
+    and chose in this desk's chat how it runs: "option 2, build llama.cpp from source and continue". llama.cpp b12283 was
+    built from its source with Zig in a folder of its own. On the court's 15 FLEURS Arabic recordings Voxtral's 4-bit
+    copy makes 3.7% character errors (1.7% with the hamza and the short-vowel marks set aside), against 8.1% for Whisper
+    small and 13.6% for Whisper base, at 1.4 times small's time on the CPU and 3.2 GB on disk
+    (`base/test/clusterbench/README.md`, last section). It is the court's strongest Arabic hearer; the dialect sets wait
+    on recordings of them, and an engine path for it is weighed against its size when a client needs Arabic hearing.

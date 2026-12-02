@@ -312,3 +312,32 @@ engine reads all three files as they are published.
 
 The two files come from the transcriber's upstream repository at a pinned revision, their sizes and SHA-256 equal to
 the publisher's listing (`models/MODELS.md`).
+
+## Arabic heard by Voxtral, beside Whisper (RADAR-VOXTRALAR-01, 2026-12-02)
+
+Voxtral Mini 4B Realtime Arabic is Mistral's open model (Apache 2.0) that writes Arabic text while it listens, trained
+on Modern Standard Arabic and fourteen dialects. Its 4-bit copy (`Q4_K_M`, 2.15 GB, with its 1.06 GB audio part) was
+run by llama.cpp built from its source (tag b12283) with Zig in a folder of its own, on the CPU, four threads. Whisper
+base and small ran on the engine's own Whisper path. The set is the court's 15 FLEURS Arabic recordings (Modern
+Standard Arabic read aloud, 179 seconds in all), scored by `_rig/arabic_cer.py` against FLEURS' transcriptions.
+
+| model | size on disk | word errors | word errors, marks set aside | character errors | characters, marks set aside | seconds for 179 s of audio |
+|---|---|---|---|---|---|---|
+| Whisper base | 148 MB | 46.5% | 41.0% | 13.6% | 12.2% | 74 |
+| Whisper small | 488 MB | 28.1% | 22.6% | 8.1% | 6.6% | 320 |
+| Voxtral Arabic, 4-bit | 3.2 GB | **13.9%** | **6.1%** | **3.7%** | **1.7%** | 453 |
+
+"Marks set aside" reads the hamza on alef, waw and ya, the madda, the final alef maqsura, the ta marbuta and the
+short-vowel marks as the same letter on both sides: writers and models put them in or leave them out freely.
+
+- **Voxtral makes half Whisper small's character errors and a quarter of base's.** With the marks set aside it gets
+  94 words in 100 right, against 77 for small.
+- **It costs time and memory**: 0.39 times real time on four threads here (453 seconds for 179 seconds of audio),
+  1.4 times small's time, and 3.2 GB on disk against 148 MB for base.
+- **It writes while it listens**: the text of each word comes 480 ms after it is spoken (six steps of 80 ms, the delay written in the model's file), where Whisper
+  waits for the end of the recording.
+
+The times were taken while another desk's guards ran beside them, so they are read as ratios. The court's recordings
+are read Modern Standard Arabic; the dialects Voxtral is trained for wait on recordings of them. Transcripts:
+`results/arabic_voxtral.tsv`, `results/arabic_whisper_base.tsv`, `results/arabic_whisper_small.tsv`; Voxtral's time
+per recording: `results/arabic_voxtral_times.tsv`.
