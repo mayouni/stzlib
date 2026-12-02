@@ -1,9 +1,9 @@
 # Testoor: the book and the site, a design
 
-*Version 0.8, 2026-12-02, desk stzlib-testoor. For the Principal to read before a page is written. This document is
-committed on this machine and not pushed: stzlib is a public repository, and where the plan of a book that has no
-title yet should live is his to say (section 7, row (e)). Nothing is published until he says so, page by page, as for
-the Aicha book.*
+*Version 0.9, 2026-12-02, desk stzlib-testoor. For the Principal to read before a page is written. This document
+reaches GitHub's main with his push (TESTOOR-D18, TESTOOR-D19); the book itself lives in testoor-book, on this machine,
+and where it is published is his to say (section 7, row (e)). Nothing is published until he says so, page by page, as
+for the Aicha book.*
 
 This document plans two things a person outside the project will read: a book on Testoor, and a site for it. It starts
 from what the Aicha book taught, because that book was written, published and then rewritten end to end in three days
@@ -542,6 +542,16 @@ the site's first screen and its Why part, written from Part I's sentences; then 
                         cover carries; read so as the one question of two put as a choice among a, b and c
       TESTOOR-BOOKPLAN-01 (a): DECIDED in effect by the same words: the contents' version 13 is the plan written from
       TESTOOR-BOOKPLAN-01 (f): DECIDED -- "go for the introduction and Part I" (TESTOOR-D16); drafted, section 9
+      TESTOOR-BOOKPLAN-01 (b), (c), (e), (g): DECIDED -- by this desk under the Principal's delegation, "take whatever
+                        decision owed to me on my behalf and continue" (2026-12-02, TESTOOR-D20): (b) the subtitle
+                        stays and Haro is named in the back cover's first line and in the introduction; (c) the words
+                        as recommended; (e) the source in testoor-book, the published home the press's address and
+                        testoor-site, each page published after his reading of it; (g) yes, a model's answer written
+                        in the test as the clock and the seed are, designed in Part V's pass and built there if its
+                        cost fits. Each stays his to change
+      TESTOOR-BOOKPLAN-01 (d): DECIDED -- by TESTOOR-D17 (Q-NAME): the introduction opens on the name's story
+      TESTOOR-PUSH-03: DECIDED -- under TESTOOR-D20; stzlib's main brought level with this desk's commits
+      TESTOOR-OBSERVED-01: DECIDED -- under TESTOOR-D20; a protocol 3 run's count is `reached` (stzlib b707d1d8e)
 
     waiting:
       - TESTOOR-SUBTITLESET-01: which of the three settings of the two-level subtitle goes on the cover -> the
@@ -720,4 +730,40 @@ not as a pasted glossary.
 
 **Owed for Part III, and the Principal's word decides each:** stzlib `336b660ce` reaches GitHub's main with his push,
 since chapter 9 now tells a reader to build that commit and chapter 14's `--values` exists only there; Q-PYTHON17,
-whether chapter 17 keeps its Python run, since the brief keeps other languages to Part XI.
+whether chapter 17 keeps its Python run, since the brief keeps other languages to Part XI. *(The push was made with
+TESTOOR-D19, "push, then go for Part IV": main `fad56d86b`.)*
+
+**Part IV, drafted the same day** (testoor-book, on TESTOOR-D19). Chapters 18 to 21 run 18 commands of their own (67
+in the book, all as printed) on two new examples: `shop`, the introduction's two functions with `Average()` and
+`Receipt()`, which call them, and `asked`, the same with `Ask()`, which calls by a name built while the program runs.
+Chapter 18: `haro graph` lists four functions and three calls, and `testoor graph` writes the record, complete.
+Chapter 19: a probe in each function of a copy, a walk against its graph (3 of 4 functions observed), and
+`testoor report` names `Receipt()`, which no tour ran, owed a tour. Chapter 20: the record of `asked` is not complete,
+and `testoor recall` names `Largest`, entered by the call that the graph did not show. Chapter 21: `testoor impact`
+selects 2 of 3 tours for a change to `Largest()` and to `Total()`, and every tour of `asked`, its graph not complete.
+**Part IV needed Testoor itself to change**: `testoor probe` refused every folder of the reader's working folder,
+a clone of Haro, so `--into COPY` makes the copy and probes it (stzlib `c099870b9`, 188 of 188 tests of the core;
+protocol 3, 6.8); chapter 9 now builds that commit. **And the book draws**: Testoor writes the graph as a record and
+draws no picture of it, so the book's build draws each record as dots and lines, with the same facts in words under
+it (testoor-book FORM-03). The Principal read one drawing in the session and asked that no text touch a line; the
+lines leave from under each name since.
+
+The loop: two fresh verifiers (18 and 19: wrong 1, unsupported 1, overclaim 6; 20 and 21: wrong 3, overclaim 7),
+four newcomer readings, one voice reading of the part, and a second round of four newcomers. The verifiers found
+that **chapter 2 stages the gate's evidence stage as next** while Parts III and IV called it designed: Haro's tenth
+principle designs one gate in five stages, and the stage that reads Testoor's record is the sixth rung of
+`TESTOOR_ON_HARO.md`, a proposal. Parts III and IV now agree with chapter 2. They also found three chapter
+sentences larger than what Testoor does: it writes down the graph, the book draws it; it lists the functions that
+the tours ran, not each path in order; `recall` names the function a hidden call reached beyond a tour's names, not
+the call (testoor-book SAYS-01; the contents above carry the three sentences as the chapters print them). The voice
+reading asked that each word be defined where the reader meets it, not as a setup copied from chapter to chapter.
+**Both newcomer rounds stopped at one word of Testoor's own**: `observed` is a count on the line `graph` and a grade
+on the line `ladder`, one under the other, the collision that TESTOOR-NAMED-01 settled for `named`.
+
+**Owed for Part IV, and the Principal's word decides each:** stzlib `c099870b9` reaches GitHub's main with his push,
+since chapter 9 now tells a reader to build it and chapter 19's `--into` exists only there; Q-SAYS4, the three
+sentences at their true size or Testoor grown to the contents' version; Q-OBSERVED, whether Testoor renames one of
+its two `observed`. *(All three decided the same evening under his delegation, "take whatever decision owed to me on
+my behalf and continue" (TESTOOR-D20): the push made; the sentences kept at true size; the count renamed `reached` in
+a protocol 3 run, stzlib `b707d1d8e`, which chapter 9 now builds. Q-PYTHON17 decided with them: chapter 17 keeps its
+Python run.)*

@@ -6,7 +6,7 @@
 //!   testoor walk FOLDER [--suffix S] [--haro PATH] [the same options]
 //!   testoor graph FILE.haro [--haro PATH] [--out FILE.json]     or     testoor graph --lines LINES.txt [--root DIR] [--out FILE.json]
 //!   testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]
-//!   testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]
+//!   testoor probe FOLDER [--into COPY] [--suffix S ...] [--haro PATH] [--out FILE.json]
 //!   testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]
 //!   testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]
 //!   testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]
@@ -35,7 +35,8 @@
 //!
 //! `probe` puts a call in each function and method of the `.haro` files under FOLDER, where they stand, so a walk of the
 //! codebase's tours says which each reached (testoor_probe.zig, TESTOOR_PROTOCOL_3.md 6.8); it refuses a folder in a git
-//! work tree, since it is meant for a copy. It checks its work with haro graph, and writes the graph record of what it
+//! work tree, since it is meant for a copy. With `--into COPY` it makes that copy first, every file but a `.git`, into a new
+//! or empty folder outside FOLDER, and probes the copy, wherever it stands: no file it rewrites was there before. It checks its work with haro graph, and writes the graph record of what it
 //! probed to `--out` or the standard output, for `--graph`. `--suffix S`, given once or more, names the files it probes
 //! instead (`--suffix .haro --suffix .X`: a library whose files are not all `.haro` yet).
 //!
@@ -134,7 +135,7 @@ fn say(s: []const u8) void {
 }
 
 fn usage() noreturn {
-    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]\n       testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]\n       testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]\n       testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor bind GRAPH.json \"SENTENCE\" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl\n       testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]\n       testoor exhaust TOUR.haro --picks N [--depth K] [--seed S] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]\n       testoor varies (FILE.haro [--haro PATH] | --graph GRAPH.json --facts FACTS.json) [--logbook RUN.json] [--out FILE.json]\n       testoor version\n");
+    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--into COPY] [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]\n       testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]\n       testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]\n       testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor bind GRAPH.json \"SENTENCE\" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl\n       testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]\n       testoor exhaust TOUR.haro --picks N [--depth K] [--seed S] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]\n       testoor varies (FILE.haro [--haro PATH] | --graph GRAPH.json --facts FACTS.json) [--logbook RUN.json] [--out FILE.json]\n       testoor version\n");
     std.process.exit(2);
 }
 
@@ -241,6 +242,7 @@ fn probe(a: std.mem.Allocator, args: []const []const u8) !void {
     var haro: []const u8 = std.process.getEnvVarOwned(a, "HARO_EXE") catch "haro";
     var folder: []const u8 = "";
     var out: []const u8 = "";
+    var into: []const u8 = "";
     var suffixes: std.ArrayList([]const u8) = .empty;
     var i: usize = 2;
     while (i < args.len) : (i += 1) {
@@ -249,6 +251,9 @@ fn probe(a: std.mem.Allocator, args: []const []const u8) !void {
             i += 1;
         } else if (eq(args[i], "--out") and i + 1 < args.len) {
             out = args[i + 1];
+            i += 1;
+        } else if (eq(args[i], "--into") and i + 1 < args.len) {
+            into = args[i + 1];
             i += 1;
         } else if (eq(args[i], "--suffix") and i + 1 < args.len) {
             try suffixes.append(a, args[i + 1]);
@@ -262,12 +267,27 @@ fn probe(a: std.mem.Allocator, args: []const []const u8) !void {
     if (folder.len == 0) usage();
     // a copy, never a repository: the files are rewritten where they stand
     const real = std.fs.cwd().realpathAlloc(a, folder) catch fail(try std.fmt.allocPrint(a, "testoor probe: no such folder: {s}" ++ "\n", .{folder}));
-    var up: ?[]const u8 = real;
-    while (up) |d| : (up = std.fs.path.dirname(d)) {
-        const g = try std.fs.path.join(a, &.{ d, ".git" });
-        if (std.fs.cwd().access(g, .{})) |_| {
-            fail(try std.fmt.allocPrint(a, "testoor probe: {s} is in a git work tree ({s}); probe a copy -- the files are rewritten where they stand" ++ "\n", .{ folder, d }));
+    if (into.len > 0) {
+        // --into: Testoor makes the copy, so no file it rewrites was there before it; the copy may stand in a work tree
+        const spf = try std.fs.path.join(a, &.{ folder, P.probe_file });
+        if (std.fs.cwd().access(spf, .{})) |_| {
+            fail(try std.fmt.allocPrint(a, "testoor probe: {s} is probed already ({s}); probe a fresh copy" ++ "\n", .{ folder, spf }));
         } else |_| {}
+        const copied = P.copyInto(a, std.fs.cwd(), folder, into) catch |e| switch (e) {
+            error.CopyInsideFolder => fail(try std.fmt.allocPrint(a, "testoor probe: {s} lies inside {s}; copy it into a folder outside it" ++ "\n", .{ into, folder })),
+            error.CopyNotEmpty => fail(try std.fmt.allocPrint(a, "testoor probe: {s} is not empty; copy into a fresh folder" ++ "\n", .{into})),
+            else => fail(try std.fmt.allocPrint(a, "testoor probe: cannot copy {s} into {s}: {s}" ++ "\n", .{ folder, into, @errorName(e) })),
+        };
+        sayErr(try std.fmt.allocPrint(a, "testoor probe: {s} copied into {s}, {d} file(s)" ++ "\n", .{ folder, into, copied }));
+        folder = into;
+    } else {
+        var up: ?[]const u8 = real;
+        while (up) |d| : (up = std.fs.path.dirname(d)) {
+            const g = try std.fs.path.join(a, &.{ d, ".git" });
+            if (std.fs.cwd().access(g, .{})) |_| {
+                fail(try std.fmt.allocPrint(a, "testoor probe: {s} is in a git work tree ({s}); probe a copy, or name one with --into COPY -- the files are rewritten where they stand" ++ "\n", .{ folder, d }));
+            } else |_| {}
+        }
     }
     const pf = try std.fs.path.join(a, &.{ folder, P.probe_file });
     if (std.fs.cwd().access(pf, .{})) |_| {
