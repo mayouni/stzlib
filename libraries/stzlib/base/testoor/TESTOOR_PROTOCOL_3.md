@@ -75,10 +75,17 @@ Protocol 2 uses `named` for a **tour's** evidence: the tour's source mentions th
 a mention is written `mentioned`.** So a run that asks for the ladder writes:
 
 - a tour's node row `{"id":..,"evidence":"mentioned","hits":0}` where protocol 2 writes `"evidence":"named"`;
-- the run's graph figures `"graph":{..,"mentioned":0,"observed":5}` where protocol 2 writes `"named"`;
-- the prose `graph: 6 owned, 0 mentioned, 5 observed (three figures, never summed)`.
+- the run's graph figures `"graph":{..,"mentioned":0,"reached":5}` where protocol 2 writes `"named"` and `"observed"`;
+- the prose `graph: 6 owned, 0 mentioned, 5 reached (three figures, never summed)`.
 
-`named` then means one thing in that logbook: the ladder's grade 0. **A run that does not ask for the ladder, and the
+`named` then means one thing in that logbook: the ladder's grade 0.
+
+**And a count is `reached` (TESTOOR-OBSERVED-01, decided for the author under his delegation, 2026-12-02).** The prose
+printed `5 observed` on the line `graph` and `3 observed` on the line `ladder`, one under the other: a count of the nodes
+the tours ran, then grade 1. Every reader of the Testoor book's Part IV, eight newcomers in two rounds, stopped there. So in
+a protocol 3 logbook the run's count is written `reached`, in its `graph` figures and its prose line; `observed` means the
+ladder's grade 1 there. A tour's node row keeps `"evidence":"observed"`, since grade 1 is named after that evidence, and
+nothing reads the run's count back. Goldens L9, L11, L13 and L14 follow. **A run that does not ask for the ladder, and the
 single-tour verdict of the Ring seam (`StzEngineTestoorVerdict`), keep `named` byte for byte**, so nothing that reads protocol 2
 changes. The core holds one evidence and writes its word by the logbook's version.
 

@@ -52,6 +52,10 @@ pub fn tourJsonDetail(b: *Buf, t: V.Tour, detail: bool) !void {
 
 /// TESTOOR-NAMED-01 (b), the author's ruling of 2026-11-08: in a protocol 3 logbook a tour's MENTION of a node is
 /// written `mentioned`, because `named` there is the ladder's grade 0 (the graph holds the node). Protocol 2 keeps `named`.
+/// TESTOOR-OBSERVED-01, decided for the author under his delegation of 2026-12-02: the run's COUNT of the graph's nodes the
+/// tours ran is written `reached` in a protocol 3 logbook (its `graph` figures and its prose line), because `observed` there
+/// is the ladder's grade 1, printed on the next line. A tour's node row keeps `"evidence":"observed"`: the grade is named
+/// after that evidence. Protocol 2 keeps `observed` everywhere.
 fn mentionWord(word: []const u8, v3: bool) []const u8 {
     return if (v3 and eq(word, "named")) "mentioned" else word;
 }
@@ -514,7 +518,7 @@ pub fn runJson(b: *Buf, st: Settings, tours: []const V.Tour) !void {
         try b.int(g.owned);
         try b.s(if (v3) ",\"mentioned\":" else ",\"named\":");
         try b.int(f.named);
-        try b.s(",\"observed\":");
+        try b.s(if (v3) ",\"reached\":" else ",\"observed\":");
         try b.int(f.observed);
         try b.c('}');
     }
@@ -584,7 +588,7 @@ pub fn summary(b: *Buf, st: Settings, tours: []const V.Tour) !void {
         try b.int(f.named);
         try b.s(if (protocolOf(st, tours) == 3) " mentioned, " else " named, ");
         try b.int(f.observed);
-        try b.s(" observed (three figures, never summed)");
+        try b.s(if (protocolOf(st, tours) == 3) " reached (three figures, never summed)" else " observed (three figures, never summed)");
         if (!g.complete) {
             try b.s("\n  graph incomplete: ");
             try b.s(g.why);
