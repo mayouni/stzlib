@@ -1,0 +1,207 @@
+# Testoor's clock face, in Haro: the words a test says to set what can make two runs of it differ.
+#
+# The fourth principle of Testoor is that whatever changes between two runs is written in the test. A test written in
+# Haro says it with these words, and each prints the line that Testoor reads into its record of the run:
+#
+#   Seed(nSeed)             seeds Haro's Random() and prints "[testoor seed N]": the same seed gives the same choices
+#   ClockTo(tMode, xArg)    "frozen" with a time in milliseconds, which ClockNow() then gives at every call;
+#                           "stepped" with [ start, step ], a clock that moves only when the test moves it;
+#                           "live" with "", the computer's own clock again; prints "[testoor clock MODE]"
+#   ClockNow()              the time in milliseconds, from the clock the test set
+#   ClockTick()             one step of the stepped clock, and the interruptions that fall due at it, each printed once
+#                           as "[testoor weather fired NAME@TICK]" and given back as [ [ name, spec ] ... ]
+#   ClockAdvance(nMs)       moves the stepped clock forward by nMs, with no step counted
+#   Weather(tName, vSpec)   an interruption written before the run: "child_killed" with [ child, tick ], a second
+#                           program that stops at that tick; "skew" with [ ms ], the stepped clock jumps forward at
+#                           once; prints "[testoor weather NAME@TICK]"
+#
+# A program that a test steers reads its time from ClockNow(), not from Haro's Clock(): a test can set this clock, and
+# cannot set the computer's. Testoor's `varies` then follows the program's calls to ClockNow(), and to the Clock() that
+# ClockNow() calls when the clock is live, and names each tour that reaches it without setting it.
+#
+# This file is the Haro form of the reference bodies of base/testoor/stzClock.ring (TR4 of SOFTANZA_TESTOOR_PLAN.md),
+# with the same lines printed. It loads nothing, so a program and its tests load it alone. Differences, all deliberate:
+#   * "frozen" takes milliseconds, a number; the library's form takes a timestamp of its wall clock
+#   * "child_killed" takes its tick; without one the tick is 1 + Random(5), after a Seed, so the same seed gives the
+#     same tick on the same runtime
+#   * the core's own state (engine/src/testoor_clock.zig) is the library's; this face keeps its state in Haro globals
+# Its test is base/test/testoor/testoor_clock_face_narrated.haro.
+
+$tTestoorClockMode = "live"
+$nTestoorClockMs = 0
+$nTestoorClockStep = 0
+$nTestoorClockTick = 0
+$nTestoorSeed = -1
+$vTestoorWeather = []
+
+# the world of a test back to its start: a live clock, no seed, no interruption
+func TestoorReset
+    $tTestoorClockMode = "live"
+    $nTestoorClockMs = 0
+    $nTestoorClockStep = 0
+    $nTestoorClockTick = 0
+    $nTestoorSeed = -1
+    $vTestoorWeather = []
+    return 1
+end
+
+func Seed(nSeed)
+    if not IsNumber(nSeed)
+        Raise("Seed(nSeed) wants a number.")
+    end
+    SRandom(nSeed)
+    $nTestoorSeed = nSeed
+    print "[testoor seed " + String(nSeed) + "]"
+    return nSeed
+end
+
+func ClockTo(tMode, xArg)
+    tM = Lower("" + tMode)
+    if tM = "frozen"
+        if not IsNumber(xArg)
+            Raise("ClockTo(:frozen, nMs) wants a time in milliseconds.")
+        end
+        $nTestoorClockMs = xArg
+    elseif tM = "stepped"
+        if not IsList(xArg)
+            Raise("ClockTo(:stepped, [ start, step ]) wants a start and a step.")
+        end
+        if Len(xArg) < 2
+            Raise("ClockTo(:stepped, [ start, step ]) wants a start and a step.")
+        end
+        if not IsNumber(xArg[1])
+            Raise("ClockTo(:stepped, [ start, step ]) wants a start and a step that are numbers.")
+        end
+        if not IsNumber(xArg[2])
+            Raise("ClockTo(:stepped, [ start, step ]) wants a start and a step that are numbers.")
+        end
+        $nTestoorClockMs = xArg[1]
+        $nTestoorClockStep = xArg[2]
+        $nTestoorClockTick = 0
+        $vTestoorWeather = TestoorUnfired($vTestoorWeather)
+    elseif tM = "live"
+        $nTestoorClockMs = 0
+    else
+        Raise("ClockTo: unknown mode " + tM + " (frozen, stepped, live).")
+    end
+    $tTestoorClockMode = tM
+    print "[testoor clock " + tM + "]"
+    return tM
+end
+
+func ClockMode
+    return $tTestoorClockMode
+end
+
+func ClockNow
+    if $tTestoorClockMode = "live"
+        return Clock() * 1000 / ClocksPerSecond()
+    end
+    return $nTestoorClockMs
+end
+
+func ClockAdvance(nMs)
+    if $tTestoorClockMode != "stepped"
+        Raise("ClockAdvance wants ClockTo(:stepped, [ start, step ]) first.")
+    end
+    $nTestoorClockMs = $nTestoorClockMs + nMs
+    return $nTestoorClockMs
+end
+
+func ClockTicks
+    return $nTestoorClockTick
+end
+
+func ClockTick
+    if $tTestoorClockMode != "stepped"
+        Raise("ClockTick wants ClockTo(:stepped, [ start, step ]) first.")
+    end
+    $nTestoorClockTick = $nTestoorClockTick + 1
+    $nTestoorClockMs = $nTestoorClockMs + $nTestoorClockStep
+    vFired = []
+    nW = Len($vTestoorWeather)
+    for nI = 1 to nW
+        if $vTestoorWeather[nI][3] = $nTestoorClockTick
+            if $vTestoorWeather[nI][4] = 0
+                $vTestoorWeather[nI][4] = 1
+                vFired + [ $vTestoorWeather[nI][1], $vTestoorWeather[nI][2] ]
+                print "[testoor weather fired " + $vTestoorWeather[nI][1] + "@" + String($vTestoorWeather[nI][3]) + "]"
+            end
+        end
+    end
+    return vFired
+end
+
+func Weather(tName, vSpec)
+    tN = Lower("" + tName)
+    nTick = 0
+    if not IsList(vSpec)
+        Raise("Weather(tName, vSpec) wants its spec as a list.")
+    end
+    if tN = "child_killed"
+        if Len(vSpec) < 1
+            Raise("Weather(:child_killed, [ child, tick ]).")
+        end
+        if Len(vSpec) >= 2
+            if not IsNumber(vSpec[2])
+                Raise("Weather(:child_killed, [ child, tick ]) wants a tick that is a number.")
+            end
+            nTick = vSpec[2]
+        else
+            if $nTestoorSeed < 0
+                Raise("Weather(:child_killed, [ child ]) picks its tick from the seed: call Seed(nSeed) first.")
+            end
+            nTick = 1 + Random(5)
+        end
+    elseif tN = "skew"
+        if Len(vSpec) < 1
+            Raise("Weather(:skew, [ ms ]).")
+        end
+        if not IsNumber(vSpec[1])
+            Raise("Weather(:skew, [ ms ]) wants milliseconds that are a number.")
+        end
+        if $tTestoorClockMode != "stepped"
+            Raise("Weather(:skew, ...) wants ClockTo(:stepped, [ start, step ]) first.")
+        end
+        $nTestoorClockMs = $nTestoorClockMs + vSpec[1]
+    else
+        Raise("Weather: unknown weather " + tN + " (child_killed, skew).")
+    end
+    $vTestoorWeather + [ tN, vSpec, nTick, 0 ]
+    print "[testoor weather " + tN + "@" + String(nTick) + "]"
+    return nTick
+end
+
+# the names of the interruptions declared so far, in order
+func WeatherDeclared
+    vOut = []
+    nW = Len($vTestoorWeather)
+    for nI = 1 to nW
+        vOut + $vTestoorWeather[nI][1]
+    end
+    return vOut
+end
+
+# [ [ name, tick ] ... ] of what is declared and has not fallen due
+func WeatherPlan
+    vOut = []
+    nW = Len($vTestoorWeather)
+    for nI = 1 to nW
+        if $vTestoorWeather[nI][4] = 0
+            vOut + [ $vTestoorWeather[nI][1], $vTestoorWeather[nI][3] ]
+        end
+    end
+    return vOut
+end
+
+# a restarted stepped clock keeps no interruption that already fell due
+func TestoorUnfired(vWeather)
+    vOut = []
+    nW = Len(vWeather)
+    for nI = 1 to nW
+        if vWeather[nI][4] = 0
+            vOut + vWeather[nI]
+        end
+    end
+    return vOut
+end

@@ -1,0 +1,80 @@
+# THE CLOCK FACE IN HARO (base/testoor/testoor_clock.haro): the words a Haro test says to set what can vary, each with
+# the line Testoor reads. Standalone: it loads the face alone, as a program and its tests do, and prints Testoor's own
+# protocol lines, so `testoor walk` judges it. Every positive has its sibling: a stepped clock moves only when moved,
+# and refuses a tick before it is set; the same seed gives the same draws, and another seed may not.
+
+load "../../testoor/testoor_clock.haro"
+
+func Claim(tText, xGot, xWanted)
+    if xGot = xWanted
+        print "[testoor ok " + tText + "]"
+    else
+        print "[testoor fail " + tText + "]"
+    end
+end
+
+print "[testoor stop the stepped clock moves only when the test moves it]"
+TestoorReset()
+ClockTo(:stepped, [ 1000, 250 ])
+nA = ClockNow()
+ClockTick()
+nB = ClockNow()
+ClockAdvance(750)
+nC = ClockNow()
+ClockTick()
+nD = ClockNow()
+Claim("it starts where it was told", nA, 1000)
+Claim("a tick adds its step", nB, 1250)
+Claim("ClockAdvance adds what it is given", nC, 2000)
+Claim("a tick after that adds the step again", nD, 2250)
+Claim("two ticks have passed", ClockTicks(), 2)
+Claim("the clock did not move by itself", ClockNow(), 2250)
+Claim("its mode is stepped", ClockMode(), "stepped")
+
+print "[testoor stop a frozen clock gives one time at every call]"
+TestoorReset()
+ClockTo(:frozen, 86400000)
+Claim("the first call gives the frozen time", ClockNow(), 86400000)
+Claim("and so does the second", ClockNow(), 86400000)
+
+print "[testoor stop the live clock is the computer's again]"
+TestoorReset()
+ClockTo(:live, "")
+Claim("its mode is live", ClockMode(), "live")
+Claim("it reads a time of zero or more", ClockNow() >= 0, true)
+
+print "[testoor stop the same seed gives the same draws]"
+TestoorReset()
+Seed(7)
+vFirst = [ Random(6), Random(6), Random(6) ]
+Seed(7)
+vSecond = [ Random(6), Random(6), Random(6) ]
+Claim("the first draw is the same", vSecond[1], vFirst[1])
+Claim("the second draw is the same", vSecond[2], vFirst[2])
+Claim("the third draw is the same", vSecond[3], vFirst[3])
+
+print "[testoor stop an interruption falls due at its tick, once]"
+TestoorReset()
+ClockTo(:stepped, [ 0, 100 ])
+nAt = Weather(:child_killed, [ "worker", 3 ])
+Claim("it is declared for tick 3", nAt, 3)
+Claim("it is planned", Len(WeatherPlan()), 1)
+vF1 = ClockTick()
+vF2 = ClockTick()
+vF3 = ClockTick()
+vF4 = ClockTick()
+Claim("nothing falls due at tick 1", Len(vF1), 0)
+Claim("nothing falls due at tick 2", Len(vF2), 0)
+Claim("it falls due at tick 3", Len(vF3), 1)
+Claim("it names the child", vF3[1][2][1], "worker")
+Claim("it falls due once", Len(vF4), 0)
+Claim("nothing is planned after it", Len(WeatherPlan()), 0)
+
+print "[testoor stop a skew makes the stepped clock jump at once]"
+TestoorReset()
+ClockTo(:stepped, [ 1000, 10 ])
+Weather(:skew, [ 60000 ])
+Claim("the clock jumped by the skew", ClockNow(), 61000)
+ClockTick()
+Claim("and a tick then adds its step", ClockNow(), 61010)
+Claim("the skew is declared", WeatherDeclared()[1], "skew")
