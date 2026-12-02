@@ -683,3 +683,9 @@ The returns texts of the engine-backed image methods are checked against the eng
 Module 12 (base/faculty) is not on main: it is branch haroport/m12-faculty at 621a9969a, two WIP commits on 24ab7170d. Read as a copy of that commit, the role pass finds 113 renames (all by stem) and two unresolved methods. One is new: in stzModelRegistry.haro the doc block of RunGoldens stands above MeasurementOfIn instead of above `def RunGoldens` (line 1180), so MeasurementOfIn carries two blocks. Nothing was applied to that branch. The pass and the gate run on the landed commit.
 
 Verification under haro.exe, no time cap: gate 0 errors and 0 warnings, register 0 defects, guards 67, 20, 21 and 15, all passing.
+
+## 2026-12-02 (end): stzLogicProgram documented
+
+Main failed the doc gate after the logic core landed (de38985d1): the new class stzLogicProgram had 21 methods with no usable brief (doc-floor errors, because a method not in the baseline must be documented) and 5 more warnings. The 30 methods now carry a one-sentence brief that begins with a verb, a role for every parameter and a returns line (f33fc2105). One brief failed the check "restates its name" twice: the check refuses a brief that contains its own `name(`, so the Has example moved to an example line. The role pass finds nothing to rename on this tree (0 renames, 0 unresolved, 147 files).
+
+Under haro.exe with no time cap: gate 0 errors and 0 warnings, register 0, guards 67, 20, 21 and 15. Module 12 is still branch haroport/m12-faculty (now dfef89160, five WIP commits), not on main.
