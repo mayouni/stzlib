@@ -1555,7 +1555,9 @@ fn propertyCmd(a: std.mem.Allocator, args: []const []const u8) !void {
     } else {
         var cb = T.Buf.init(a);
         try Pr.writeValue(&cb, w.record.counterexample.?);
-        sayErr(try std.fmt.allocPrint(a, "testoor property: {s} did not hold: counterexample {s}, the run's state {s}, after {d} shrink(s), the input {d} of those tried ({d} runs, {d} s)" ++ "\n", .{ id, try cb.done(), ctx.failed, w.record.shrinks.?, w.record.tried, w.runs, secs }));
+        var fb = T.Buf.init(a);
+        try Pr.writeValue(&fb, w.found.?);
+        sayErr(try std.fmt.allocPrint(a, "testoor property: {s} did not hold: counterexample {s}, the run's state {s}, after {d} shrink(s) from {s}, the input {d} of those tried ({d} runs, {d} s)" ++ "\n", .{ id, try cb.done(), ctx.failed, w.record.shrinks.?, try fb.done(), w.record.tried, w.runs, secs }));
         std.process.exit(1);
     }
 }

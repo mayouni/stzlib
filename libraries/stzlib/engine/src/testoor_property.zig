@@ -271,8 +271,9 @@ pub const Judge = struct {
 };
 
 /// the record of the walk, the runs it took, and the grade it earns: `exhausted` when the property held on every value of
-/// the domain, `generalised` when it held on every input tried of a larger one, none when it did not hold
-pub const Walked = struct { record: Record, runs: usize, grade: ?[]const u8 };
+/// the domain, `generalised` when it held on every input tried of a larger one, none when it did not hold; `found` is the
+/// input that did not hold as the walk met it, before the shrink, so a person sees how far the shrink went
+pub const Walked = struct { record: Record, runs: usize, grade: ?[]const u8, found: ?J.Value = null };
 
 /// the most runs one property takes, inputs and shrinks together, as the library's face allows evaluations
 pub const max_runs: usize = 1000;
@@ -321,6 +322,7 @@ pub fn walkInputs(a: Allocator, id: []const u8, domain_text: []const u8, seed: f
             .record = .{ .id = id, .domain = domain_text, .seed = seed, .tried = tried, .of = of, .exhaustive = false, .held = false, .counterexample = cv, .shrinks = shrinks },
             .runs = runs,
             .grade = null,
+            .found = try J.parse(a, try inputJson(a, d, in)),
         };
     }
     return .{
@@ -330,13 +332,18 @@ pub fn walkInputs(a: Allocator, id: []const u8, domain_text: []const u8, seed: f
     };
 }
 
-/// the record `testoor property` writes: the property's record in the line's key order, then the grade and the runs
+/// the record `testoor property` writes: the property's record in the line's key order, then, when it did not hold, the
+/// input as it was found before the shrink, then the grade and the runs
 pub fn walkedJson(a: Allocator, tour: []const u8, w: Walked) ![]u8 {
     var b = Buf.init(a);
     try b.s("{\"testoor\":\"property\",\"protocol\":3,\"tour\":");
     try b.js(tour);
     try b.s(",\"property\":");
     try writeRecord(&b, w.record);
+    if (w.found) |f| {
+        try b.s(",\"found\":");
+        try writeValue(&b, f);
+    }
     try b.s(",\"grade\":");
     if (w.grade) |g| try b.js(g) else try b.s("null");
     try b.s(",\"runs\":");
@@ -411,6 +418,24 @@ test "a property over a domain larger than the tries is grade 3, and a failure s
     try testing.expect(!w.record.held);
     try testing.expectEqual(@as(i64, 10), w.record.counterexample.?.get("n").?.int_());
     try testing.expect(w.record.shrinks.? > 0);
+}
+
+test "a refuted property keeps the input as it was found, before the shrink, beside the counterexample" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var st = Stand{ .limit = 10 };
+    const w = try walkInputs(a, "N-UNDER-10", "n int 0..1000", 7, 50, .{ .ctx = @ptrCast(&st), .holds = Stand.holds });
+    const f = w.found.?.get("n").?.int_();
+    try testing.expect(f >= 10);
+    try testing.expectEqual(@as(i64, 10), w.record.counterexample.?.get("n").?.int_());
+    try testing.expect(f > 10 or w.record.shrinks.? == 0);
+    const js = try walkedJson(a, "t.haro", w);
+    try testing.expect(std.mem.indexOf(u8, js, "},\"found\":{\"n\":") != null);
+    var held = Stand{ .limit = 2000 };
+    const g = try walkInputs(a, "N-UNDER-2000", "n int 0..1000", 7, 50, .{ .ctx = @ptrCast(&held), .holds = Stand.holds });
+    try testing.expect(g.found == null);
+    try testing.expect(std.mem.indexOf(u8, try walkedJson(a, "t.haro", g), "\"found\"") == null);
 }
 
 test "a line is read, malformed ones are ignored, and the record is written back in order" {
