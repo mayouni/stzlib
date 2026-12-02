@@ -102,7 +102,7 @@ oPlan = new stzUpdatePlan([new stzVirtualOperation("create_file", [[:path, "/out
 Then("outside an agent the plan commits as before", oPlan.Execute()[1][2], 1)
 
 Scenario("7. nothing left behind")
-Then("no caller", $cStzCaller, "")
+Then("no caller", $tStzCaller, "")
 Then("no memory", $xStzCallerMemory, "")
 
 ? ""

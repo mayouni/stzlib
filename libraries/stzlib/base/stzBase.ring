@@ -201,17 +201,17 @@ ok
 
     # Model flow (base/faculty/): faculties with a deterministic floor and optional model implementations,
     # wired as a data flow whose stages pass immutable parcels (SOFTANZA_MODEL_FLOW.md)
-    load "faculty/stzParcel.ring"
-    load "faculty/stzFaculty.ring"
-    load "faculty/stzRequirement.ring"
-    load "faculty/stzModelRegistry.ring"
-    load "faculty/stzCalibration.ring"
-    load "faculty/stzFlow.ring"
-    load "faculty/stzModelCatalog.ring"    # MP3: the model catalogue (models/catalog.zcat) and the setup plan -- it fetches nothing
+    load "faculty/stzParcel.haro"
+    load "faculty/stzFaculty.haro"
+    load "faculty/stzRequirement.haro"
+    load "faculty/stzModelRegistry.haro"
+    load "faculty/stzCalibration.haro"
+    load "faculty/stzFlow.haro"
+    load "faculty/stzModelCatalog.haro"    # MP3: the model catalogue (models/catalog.zcat) and the setup plan -- it fetches nothing
     load "faculty/stzModelPack.haro"       # MP2: the catalogue's optional packs and the target profile (packs, memory)
     load "faculty/stzModelsCheck.haro"     # MP2: the status a deployment script fails on -- each required faculty, answered there or not
-    load "faculty/stzModelsReport.ring"    # MP1/MP2: the real picture of the models -- what can run here, what answers, where (SOFTANZA_MODEL_PLACEMENT.md)
-    load "faculty/stzModelRelease.ring"    # MP3b: the release of converted model files (publish gate, stager, upload script) and the verified fetch
+    load "faculty/stzModelsReport.haro"    # MP1/MP2: the real picture of the models -- what can run here, what answers, where (SOFTANZA_MODEL_PLACEMENT.md)
+    load "faculty/stzModelRelease.haro"    # MP3b: the release of converted model files (publish gate, stager, upload script) and the verified fetch
 
     # Reflection: self-describing objects -- harvest a class's methods + docs from
     # source, then Ask()/ExplainMethod() via the neural tier (near-natural

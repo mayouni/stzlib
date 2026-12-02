@@ -150,7 +150,7 @@ Scenario("5. the OCR door: the platform's model (Windows.Media.Ocr)")
 EndScenario()
 
 Scenario("6. a skill that raises leaves no caller and no workbench behind (SECURITY-AMBIENT-01)")
-	$cStzCaller = ""
+	$tStzCaller = ""
 	nWbBefore = $nStzActiveAgentWorkbench
 	oAg = new stzPIAgent("agent-x")
 	oSk = new stzAgentSkill("falls-over")
@@ -165,7 +165,7 @@ Scenario("6. a skill that raises leaves no caller and no workbench behind (SECUR
 		cMsg = cCatchError
 	done
 	Then("the skill's error still reaches the caller of Cycle", StzFindFirst("the skill fell over", cMsg) > 0, 1)
-	Then("...and $cStzCaller is empty again, not agent-x", $cStzCaller, "")
+	Then("...and $tStzCaller is empty again, not agent-x", $tStzCaller, "")
 	Then("...and the ambient workbench is what it was", $nStzActiveAgentWorkbench, nWbBefore)
 	n0 = _ModelCalls()
 	_StzVisionDoor("classify", "fixture.gguf", "a record after the failed cycle")
@@ -178,11 +178,11 @@ Scenario("6. a skill that raises leaves no caller and no workbench behind (SECUR
 	oS2.SetVerifiedBy(func oM { return 1 })
 	oOk.AddSkill(oS2)
 	Then("SIBLING -- a skill that does not raise still runs and verifies", oOk.Cycle(), 1)
-	Then("...and leaves no caller behind either", $cStzCaller, "")
+	Then("...and leaves no caller behind either", $tStzCaller, "")
 EndScenario()
 
 Scenario("7. the rule that found AMBIENT-01/02 reads 0 on the five files the fix touched")
-	acF = [ "../../agentic/stzPIAgent.ring", "../../faculty/stzModelsReport.ring", "../../image/stzVision.ring",
+	acF = [ "../../agentic/stzPIAgent.ring", "../../faculty/stzModelsReport.haro", "../../image/stzVision.ring",
 		"../../neural/stzNeuralModel.haro", "../../ocr/stzOcr.ring" ]
 	nHits = 0
 	for i = 1 to len(acF)

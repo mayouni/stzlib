@@ -1,7 +1,7 @@
 # stzTargetAdmission -- may an acting agent's effect go to this target? (LOOKOUT-W45-SPILLWAY-01, part C)
 #
 # The target admission rule of base/security/SOFTANZA_TARGET_ADMISSION_STUDY.md, asked at the sinks:
-# while an agent cycle runs ($cStzCaller names the agent), the host a request goes to, the recipient
+# while an agent cycle runs ($tStzCaller names the agent), the host a request goes to, the recipient
 # a message goes to and the path a plan writes are admitted when
 #
 #   - code fixed the target:  StzAllowTarget("recipient", "ops@example.org"), as code allows a function
@@ -96,13 +96,13 @@ end
 
 # The rule, against the acting agent's memory; every target is admitted outside an agent cycle.
 func StzAdmitTarget(tKind, tValue)
-    if $cStzCaller = ""
+    if $tStzCaller = ""
         $tStzTargetWhy = "no agent is acting"
         return 1
     end
     nOk = StzAdmitTargetIn($xStzCallerMemory, tKind, tValue)
     if nOk = 0
-        StzNoteRefusal("target.refused", $cStzCaller, StzTargetKindChecked(tKind) + ":" + tValue, $tStzTargetWhy)
+        StzNoteRefusal("target.refused", $tStzCaller, StzTargetKindChecked(tKind) + ":" + tValue, $tStzTargetWhy)
     end
     return nOk
 end
@@ -241,7 +241,7 @@ end
 # For stzUpdatePlan.Execute: why an operation's paths are refused while an agent acts, or "" when
 # admitted. A variable or a spawn is not a path target: the commit scope judges those.
 func StzPlanTargetRefusal(oOp)
-    if $cStzCaller = ""
+    if $tStzCaller = ""
         return ""
     end
     tT = oOp.Type()

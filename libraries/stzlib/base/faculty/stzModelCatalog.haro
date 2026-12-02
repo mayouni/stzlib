@@ -1,0 +1,363 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZMODELCATALOG                #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : MP3 of SOFTANZA_MODEL_PLACEMENT.md: the     #
+#                  model CATALOGUE the library reads           #
+#                  (models/catalog.zcat) and the SETUP PLAN    #
+#                  it writes from it -- what to fetch or       #
+#                  convert to make a faculty answer, or answer #
+#                  better, on this machine: the files, their   #
+#                  sources, sizes, licences, the exact steps,  #
+#                  the digests to check, whether the steps     #
+#                  were replayed, and what installing changes. #
+#                  It fetches NOTHING by itself: a download is #
+#                  the developer's act (StzModelFetch, in       #
+#                  stzModelRelease.haro).                     #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+$vStzCatalog = []          # [ :files, :requires, :platforms, :replayed, :repos, :releases, :packs ] once read
+$bStzCatalogRead = false
+$tStzCatalogPath = ""      # "" = models/catalog.zcat; a guard may point it at another file
+
+func StzModelCatalogFile
+	if $tStzCatalogPath != "" return $tStzCatalogPath end
+	xD = StzModelsDir()
+	if xD = "" return "" end
+	return xD + "/catalog.zcat"
+end
+# Reads the catalogue once per process.
+#
+#   returns    [ :files = [ [ :path, :bytes, :sha256, :licence, :how, :url, :sourcebytes, :sourcesha256, :steps ] ... ],
+#                :requires = [ [ :faculty, :impl, :paths, :langs ] ... ], :platforms = [ [ :faculty, :impl, :os, :needs, :how ] ... ],
+#                :replayed = [ [ :path, :date, :result ] ... ], :repos = [ [ :repo, :paths, :licencefile, :upstream, :title ] ... ],
+#                :releases = [ [ :repo, :version, :state, :revision, :date ] ... ],
+#                :packs = [ [ :name, :paths, :memory, :title, :note ] ... ] ]
+#   see        StzModelSetupPlan, StzImplementationFiles, StzModelFileState
+func StzModelCatalog
+	if StzIsTrue($bStzCatalogRead) return $vStzCatalog end
+	vF = []
+	vR = []
+	vP = []
+	vY = []
+	vRp = []
+	vRl = []
+	vPk = []
+	tPath = StzModelCatalogFile()
+	if tPath != "" and FExists(tPath)
+		vL = Str2List(Read(tPath))
+		for i = 1 to Len(vL)
+			xL = StzReplace(vL[i], Char(13), "")
+			if Len(xL) = 0 loop end
+			if Left(xL, 1) = "#" loop end
+			xA = _StzCatalogFields(xL)
+			if xA[1] = "file" and Len(xA) >= 10
+				vF + [ [:path, xA[2]], [:bytes, StzNumberOf(xA[3])], [:sha256, xA[4]], [:licence, xA[5]], [:how, xA[6]], [:url, xA[7]],
+					 [:sourcebytes, xA[8]], [:sourcesha256, xA[9]], [:steps, xA[10]] ]
+			elseif xA[1] = "requires" and Len(xA) >= 4
+				tW = ""
+				if Len(xA) >= 5 tW = xA[5] end
+				vLg = []
+				if Left(tW, 5) = "lang=" vLg = _StzFieldsBy(Right(tW, Len(tW) - 5), ",") end
+				vR + [ [:faculty, xA[2]], [:impl, xA[3]], [:paths, _StzFieldsBy(xA[4], ",")], [:langs, vLg] ]
+			elseif xA[1] = "platform" and Len(xA) >= 6
+				vP + [ [:faculty, xA[2]], [:impl, xA[3]], [:os, xA[4]], [:needs, xA[5]], [:how, xA[6]] ]
+			elseif xA[1] = "replayed" and Len(xA) >= 4
+				vY + [ [:path, xA[2]], [:date, xA[3]], [:result, xA[4]] ]
+			elseif xA[1] = "repo" and Len(xA) >= 6
+				vRp + [ [:repo, xA[2]], [:paths, _StzFieldsBy(xA[3], ",")], [:licencefile, xA[4]], [:upstream, xA[5]], [:title, xA[6]] ]
+			elseif xA[1] = "release" and Len(xA) >= 6
+				vRl + [ [:repo, xA[2]], [:version, xA[3]], [:state, xA[4]], [:revision, xA[5]], [:date, xA[6]] ]
+			elseif xA[1] = "pack" and Len(xA) >= 5
+				tNote = ""
+				if Len(xA) >= 6 tNote = xA[6] end
+				vPk + [ [:name, xA[2]], [:paths, _StzFieldsBy(xA[3], ",")], [:memory, StzNumberOf(xA[4])], [:title, xA[5]], [:note, tNote] ]
+			end
+		end
+	end
+	$vStzCatalog = [ [:files, vF], [:requires, vR], [:platforms, vP], [:replayed, vY], [:repos, vRp], [:releases, vRl], [:packs, vPk] ]
+	$bStzCatalogRead = true
+	return $vStzCatalog
+end
+# forget what was read, so the next call reads the file again (a guard that points $tStzCatalogPath elsewhere)
+func StzModelCatalogReload
+	$bStzCatalogRead = false
+	$vStzCatalog = []
+end
+# reads another catalogue file from now on ("" = models/catalog.zcat), forgetting the one read: a .haro caller cannot assign the
+# c-lettered global itself
+func StzModelCatalogUseFile(ptPath)
+	$tStzCatalogPath = ptPath
+	StzModelCatalogReload()
+end
+# the fields of a catalogue line, split on "|" by scanning (a field may hold any character but the bar)
+func _StzCatalogFields(ptLine)
+	return _StzFieldsBy(ptLine, "|")
+end
+# The catalogue row of a file (a path relative to the models directory); [] when it is not catalogued.
+func StzModelCatalogEntry(ptPath)
+	xF = StzModelCatalog()[:files]
+	for i = 1 to Len(xF)
+		if xF[i][:path] = ptPath return xF[i] end
+	end
+	return []
+end
+# The files an implementation needs, for a language ("" = the ones it always needs): from the catalogue's requires rows.
+func StzImplementationFiles(ptFaculty, ptImpl, ptLang)
+	vOut = []
+	vR = StzModelCatalog()[:requires]
+	for i = 1 to Len(vR)
+		xR = vR[i]
+		if xR[:faculty] != ptFaculty or xR[:impl] != ptImpl loop end
+		if Len(xR[:langs]) > 0
+			if ptLang = "" or Len(StzFind(Lower(ptLang), xR[:langs])) = 0 loop end
+		end
+		for k = 1 to Len(xR[:paths])
+			if Len(StzFind(xR[:paths][k], vOut)) = 0 vOut + xR[:paths][k] end
+		end
+	end
+	return vOut
+end
+# The state of a catalogued file here: [ :present, :sizeok, :digest = "" | "ok" | "differs", :reason ]. The digest is computed only when
+# pxDigest is 1 (it reads the whole file: about three seconds a gigabyte); size is always checked.
+func StzModelFileState(ptPath, pxDigest)
+	tFull = StzModelsDir() + "/" + ptPath
+	xE = StzModelCatalogEntry(ptPath)
+	if not FExists(tFull)
+		return [ [:present, 0], [:sizeok, 0], [:digest, ""], [:reason, "not installed: " + ptPath + " is not in " + StzModelsDir()] ]
+	end
+	if Len(xE) = 0
+		return [ [:present, 1], [:sizeok, 1], [:digest, ""], [:reason, "present, but not in the catalogue: nothing to check it against"] ]
+	end
+	nB = _StzFileSize(tFull)
+	if nB != xE[:bytes]
+		return [ [:present, 1], [:sizeok, 0], [:digest, ""], [:reason, "present but " + String(nB) + " bytes, not the catalogued " + String(xE[:bytes]) + ": a partial or a different file"] ]
+	end
+	if StzIsTrue(pxDigest)
+		if Lower(StzModelDigest(tFull)) != Lower(xE[:sha256])
+			return [ [:present, 1], [:sizeok, 1], [:digest, "differs"], [:reason, "present, the right size, but its sha256 is not the catalogued one"] ]
+		end
+		return [ [:present, 1], [:sizeok, 1], [:digest, "ok"], [:reason, "present and intact (sha256 checked)"] ]
+	end
+	return [ [:present, 1], [:sizeok, 1], [:digest, ""], [:reason, "present, the catalogued size"] ]
+end
+# the engine's size (64-bit): ftell's is a 32-bit long on Windows and read -1 for the 6.2 GB Bolt file (MP2, 2026-11-12)
+func _StzFileSize(ptPath)
+	xN = StzEngineFileSize(ptPath)
+	if xN >= 0 return xN end
+	xH = FOpen(ptPath, "rb")
+	if IsEmpty(xH) or not IsPointer(xH) return -1 end
+	FSeek(xH, 0, 2)
+	xN = FTell(xH)
+	FClose(xH)
+	return xN
+end
+# MP3 capability: [ 1, "" ] when every file the catalogue says an implementation needs (for this language) is here at its catalogued size;
+# else [ 0, the first missing file and where its setup is ]. StzImplementationAvailable asks it for every implementation, floor included.
+func StzImplementationFilesAvailable(ptFaculty, ptImpl, ptLang)
+	if ptFaculty = "" return [ 1, "" ] end
+	xP = StzImplementationFiles(ptFaculty, ptImpl, ptLang)
+	for i = 1 to Len(xP)
+		xS = StzModelFileState(xP[i], 0)
+		if not StzIsTrue(xS[:present]) or not StzIsTrue(xS[:sizeok])
+			return [ 0, "needs " + xP[i] + " (" + xS[:reason] + "; see StzModelSetupPlan('" + ptFaculty + "'))" ]
+		end
+	end
+	return [ 1, "" ]
+end
+# THE SETUP PLAN for a faculty ("" = every faculty) on THIS machine: one step per thing to do, never done for you.
+#
+#   returns    a list of steps [ :faculty, :impl, :kind = "file" | "platform", :what, :bytes, :licence, :how, :url, :sha256, :steps,
+#              :replayed, :value ] -- :value says what installing changes, read from the measurements and the court
+#   example    ? StzModelSetupPlanText("ocr")
+#   see        StzModelCatalog, StzModelsReport
+func StzModelSetupPlan(ptFaculty)
+	_StzReportDeclareShipped()
+	vOut = []
+	xN = StzFacultyNames()
+	for f = 1 to Len(xN)
+		tF = xN[f]
+		if ptFaculty != "" and tF != ptFaculty loop end
+		oF = StzFacultyQ(tF)
+		xI = oF.Implementations()
+		xLgs = _StzReportLanguages(tF, oF.GoldenVersion())
+		for i = 1 to Len(xI)
+			tId = xI[i][:id]
+			# the files: the ones always needed, then each measured language's own
+			xPaths = StzImplementationFiles(tF, tId, "")
+			for l = 1 to Len(xLgs)
+				xPl = StzImplementationFiles(tF, tId, xLgs[l])
+				for k = 1 to Len(xPl)
+					if Len(StzFind(xPl[k], xPaths)) = 0 xPaths + xPl[k] end
+				end
+			end
+			for k = 1 to Len(xPaths)
+				xS = StzModelFileState(xPaths[k], 0)
+				if StzIsTrue(xS[:present]) and StzIsTrue(xS[:sizeok]) loop end
+				xE = StzModelCatalogEntry(xPaths[k])
+				vOut + [ [:faculty, tF], [:impl, tId], [:kind, "file"], [:what, xPaths[k] + " -- " + xS[:reason]],
+					   [:bytes, xE[:bytes]], [:licence, xE[:licence]], [:how, xE[:how]], [:url, xE[:url]], [:sha256, xE[:sha256]],
+					   [:steps, xE[:steps]], [:replayed, _StzReplayedOf(xPaths[k])], [:value, _StzSetupValue(tF, tId, "")],
+					   [:path, xPaths[k]], [:fetch, StzModelFetchSource(xPaths[k])] ]
+			end
+			# the platform's own needs, for each measured language it cannot read here
+			xPf = StzModelCatalog()[:platforms]
+			for p = 1 to Len(xPf)
+				if xPf[p][:faculty] != tF or xPf[p][:impl] != tId loop end
+				xLgCheck = xLgs
+				if Len(xLgCheck) = 0 xLgCheck = [ "" ] end
+				for l = 1 to Len(xLgCheck)
+					xAv = StzImplementationAvailable(xI[i], xLgCheck[l])
+					if StzIsTrue(xAv[1]) loop end
+					tWhat = xPf[p][:needs]
+					if xLgCheck[l] != "" tWhat += " ('" + xLgCheck[l] + "')" end
+					vOut + [ [:faculty, tF], [:impl, tId], [:kind, "platform"], [:what, tWhat + " -- " + xAv[2]],
+						   [:bytes, 0], [:licence, ""], [:how, "platform"], [:url, ""], [:sha256, ""],
+						   [:steps, StzReplace(xPf[p][:how], "<tag>", _StzOcrTagFor(xLgCheck[l]))], [:replayed, ""],
+						   [:value, _StzSetupValue(tF, tId, xLgCheck[l])] ]
+				end
+			end
+		end
+	end
+	return vOut
+end
+# a language code as the tag a Windows language pack carries (the common region; the developer may want another)
+func _StzOcrTagFor(ptLang)
+	vT = [ [ "en", "en-US" ], [ "fr", "fr-FR" ], [ "ar", "ar-SA" ], [ "ru", "ru-RU" ], [ "de", "de-DE" ], [ "es", "es-ES" ],
+		 [ "it", "it-IT" ], [ "pt", "pt-PT" ], [ "nl", "nl-NL" ], [ "zh", "zh-CN" ], [ "uk", "uk-UA" ], [ "bg", "bg-BG" ] ]
+	for i = 1 to Len(vT)
+		if vT[i][1] = Lower(ptLang) return vT[i][2] end
+	end
+	return "<tag>"
+end
+func _StzReplayedOf(ptPath)
+	xY = StzModelCatalog()[:replayed]
+	tC = ""
+	for i = 1 to Len(xY)
+		if xY[i][:path] = ptPath tC = xY[i][:result] + " (" + xY[i][:date] + ")" end
+	end
+	if tC = "" return "the steps have not been replayed" end
+	return tC
+end
+# what installing an implementation changes HERE, read from the measurements and the court -- never promised beyond them
+func _StzSetupValue(ptF, ptImpl, ptLang)
+	oF = StzFacultyQ(ptF)
+	tGold = oF.GoldenVersion()
+	if ptLang != ""
+		# for one language: what it would change THERE, which only a measurement in that language can say
+		if Len(StzMeasurementOf(ptF, ptImpl, tGold + "/" + ptLang)) = 0
+			return "unmeasured in '" + ptLang + "': adding it makes '" + ptImpl + "' AVAILABLE for '" + ptLang + "' here, and the choice stays with what is measured there until it is measured in '" + ptLang + "' too (StzRunGoldens)"
+		end
+		tGold = tGold + "/" + ptLang
+	end
+	xM = StzMeasurementOf(ptF, ptImpl, tGold)
+	if Len(xM) = 0 return "unmeasured on " + tGold + ": installing it changes no choice until it is measured" end
+	xI = oF.Implementations()
+	tFloor = ""
+	for i = 1 to Len(xI)
+		if xI[i][:kind] = "floor" tFloor = xI[i][:id] end
+	end
+	if ptImpl = tFloor return "it is the floor (measured " + String(_StzRound2(xM[:score])) + " on " + tGold + "): with it, this faculty has a fallback here" end
+	tInc = StzCourtIncumbent(ptF, tGold)
+	if tInc = "" tInc = tFloor end
+	if ptImpl = tInc return "it is the incumbent (measured " + String(_StzRound2(xM[:score])) + "): without it the faculty does not answer as measured" end
+	xV = StzCourtVerdictOf(ptF, tGold, ptImpl, tInc)
+	if Len(xV) = 0 return "measured " + String(_StzRound2(xM[:score])) + " but with no court evidence against '" + tInc + "': it would not be chosen" end
+	if xV[:verdict] = "upheld" return "measured " + String(_StzRound2(xM[:score])) + " and UPHELD by the court over '" + tInc + "' (" + String(xV[:gains]) + " better, " + String(xV[:losses]) + " worse): installing it makes it the answer" end
+	return "measured " + String(_StzRound2(xM[:score])) + " but REFUSED by the court against '" + tInc + "' (" + String(xV[:gains]) + " better, " + String(xV[:losses]) + " worse): installing it changes no choice"
+end
+# The setup plan as text, for a console. pcFaculty "" = every faculty.
+func StzModelSetupPlanText(ptFaculty)
+	xP = StzModelSetupPlan(ptFaculty)
+	tC = "SOFTANZA SETUP PLAN -- " + StzPlacementOS() + ", this machine; models directory: " + StzModelsDir() + Char(10) +
+	      "Softanza fetches nothing by itself: each step is yours to run. A 'fetch' line is one call that downloads the file and keeps it only" + Char(10) +
+	      "with the sha256 written here (StzModelFetch); every other file is checked against it before use (StzModelVerify)." + Char(10)
+	if Len(xP) = 0
+		return tC + Char(10) + "Nothing to do: every file the catalogue says these faculties need is here, and every platform implementation can run." + Char(10) +
+		       StzModelPacksSetupText()
+	end
+	nBytes = 0
+	for i = 1 to Len(xP)
+		xS = xP[i]
+		tC += Char(10) + ":" + xS[:faculty] + " / " + xS[:impl] + Char(10) + "  needs     " + xS[:what] + Char(10)
+		if xS[:kind] = "file"
+			nBytes += xS[:bytes]
+			tC += "  size      " + String(xS[:bytes]) + " bytes; licence " + xS[:licence] + Char(10) +
+			       "  source    " + xS[:url] + Char(10) +
+			       "  how       " + xS[:how] + ": " + xS[:steps] + Char(10) +
+			       "  check     sha256 " + xS[:sha256] + Char(10) +
+			       "  replayed  " + xS[:replayed] + Char(10)
+			if xS[:fetch] != ""
+				tC += "  fetch     StzModelFetchFile('" + xS[:path] + "')   from " + xS[:fetch] + Char(10)
+			end
+		else
+			tC += "  how       " + xS[:steps] + Char(10)
+		end
+		tC += "  value     " + xS[:value] + Char(10)
+	end
+	if nBytes > 0 tC += Char(10) + "files to fetch or make: " + String(nBytes) + " bytes in all" + Char(10) end
+	# MP2: the optional packs not installed here, one line each -- never in the steps above, which are what the faculties NEED
+	tC += StzModelPacksSetupText()
+	return tC
+end
+# THE SHA256SUMS of one models subdirectory ("vision", "ocr"), written from the catalogue: the file the engine reads before it parses a
+# model (model_digest.zig), and that `sha256sum -c` reads. It is GENERATED, never edited: the catalogue is the one record, and a guard checks the two agree.
+#
+#   returns    the text, one "<sha256>  <file name>" line per catalogued file under pcDir, in catalogue order
+#   see        StzModelSumsWrite
+func StzModelSumsText(ptDir)
+	tC = ""      # no comment line: `sha256sum -c` reads this file as it is
+	xF = StzModelCatalog()[:files]
+	tPre = ptDir + "/"
+	for i = 1 to Len(xF)
+		xP = xF[i][:path]
+		if Left(xP, Len(tPre)) != tPre loop end
+		tName = Right(xP, Len(xP) - Len(tPre))
+		if StzFindFirst("/", tName) > 0 loop end
+		tC += Lower(xF[i][:sha256]) + "  " + tName + Char(10)
+	end
+	return tC
+end
+# the models subdirectories the catalogue names ("vision", "ocr"), in order of first appearance
+func StzModelSumsDirs
+	vOut = []
+	xF = StzModelCatalog()[:files]
+	for i = 1 to Len(xF)
+		xN = StzFindFirst("/", xF[i][:path])
+		if xN = 0 loop end
+		tD = Left(xF[i][:path], xN - 1)
+		if Len(StzFind(tD, vOut)) = 0 vOut + tD end
+	end
+	return vOut
+end
+# Writes models/<dir>/SHA256SUMS for every subdirectory the catalogue names. Returns [ [ file written, lines ] ... ].
+func StzModelSumsWrite
+	vOut = []
+	xD = StzModelSumsDirs()
+	for i = 1 to Len(xD)
+		tDir = StzModelsDir() + "/" + xD[i]
+		if not StzDirExists(tDir) StzDirCreatePath(tDir) end
+		xC = StzModelSumsText(xD[i])
+		Write(tDir + "/SHA256SUMS", xC)
+		xL = Str2List(xC)
+		nN = 0
+		for k = 1 to Len(xL)
+			if Len(xL[k]) > 0 and Left(xL[k], 1) != "#" nN++ end
+		end
+		vOut + [ tDir + "/SHA256SUMS", nN ]
+	end
+	return vOut
+end
+# Every catalogued file that is here, checked against its sha256 (MP4's doctor will build on it). Returns [ [ path, state ] ... ].
+func StzModelVerify
+	vOut = []
+	xF = StzModelCatalog()[:files]
+	for i = 1 to Len(xF)
+		if FExists(StzModelsDir() + "/" + xF[i][:path])
+			vOut + [ xF[i][:path], StzModelFileState(xF[i][:path], 1) ]
+		end
+	end
+	return vOut
+end

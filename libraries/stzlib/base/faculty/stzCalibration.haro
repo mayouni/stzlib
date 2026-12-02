@@ -1,0 +1,114 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZCALIBRATION                 #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : the calibration ledger. Evidentiality was a  #
+#                  declared vocabulary (certain / probable /    #
+#                  apparent); this records, for every answer    #
+#                  whose truth later became known, the band it  #
+#                  was given, the probability it carried and    #
+#                  whether it was RIGHT -- so "certain" can be  #
+#                  checked to be right more often than          #
+#                  "apparent". (COMPASS-JEV-CALIBRATION-01;     #
+#                  SOFTANZA_MODEL_FLOW.md section 9.3.)         #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# rows: [ :faculty, :impl, :band, :p, :correct ]    append-only
+$vStzCalibration = []
+
+# The bands, strongest first. A band is the evidential word an answer carried.
+func StzCalibrationBands
+	return [ "certain", "probable", "apparent" ]
+end
+# the band a probability earns: the SAME thresholds everywhere, so ledgers compare
+func StzBandOfProbability(pnP)
+	if Float(pnP) >= 0.95f return "certain" end
+	if Float(pnP) >= 0.75f return "probable" end
+	return "apparent"
+end
+func StzRecordCalibration(ptFaculty, ptImpl, ptBand, pnP, pxCorrect)
+	Add($vStzCalibration, [ [:faculty, ptFaculty], [:impl, ptImpl], [:band, ptBand], [:p, pnP], [:correct, pxCorrect] ])
+end
+func StzClearCalibration
+	$vStzCalibration = []
+end
+func StzCalibrationRows(ptFaculty, ptImpl)
+	vA = []
+	for i = 1 to Len($vStzCalibration)
+		xR = $vStzCalibration[i]
+		if (ptFaculty = "" or xR[:faculty] = ptFaculty) and (ptImpl = "" or xR[:impl] = ptImpl)
+			Add(vA, xR)
+		end
+	end
+	return vA
+end
+# -> [ [ band, n, accuracy, meanP ] ... ] in band order; accuracy = share RIGHT among answers given that band
+func StzReliability(ptFaculty, ptImpl)
+	xBands = StzCalibrationBands()
+	vOut = []
+	xRows = StzCalibrationRows(ptFaculty, ptImpl)
+	for b = 1 to Len(xBands)
+		xN = 0 nOk = 0 xSp = 0.0f
+		for i = 1 to Len(xRows)
+			if xRows[i][:band] = xBands[b]
+				xN++
+				if StzIsTrue(xRows[i][:correct]) nOk++ end
+				xSp += Float(xRows[i][:p])
+			end
+		end
+		xAcc = -1.0f xMp = -1.0f
+		if xN > 0
+			xAcc = Float(nOk) / Float(xN)
+			xMp = xSp / Float(xN)
+		end
+		Add(vOut, [ xBands[b], xN, xAcc, xMp ])
+	end
+	return vOut
+end
+# The guard's question: is a HIGHER band right at least as often as a LOWER one? Returns findings in the house
+# shape (empty = calibrated as far as the evidence goes). Bands with fewer than pnMin answers are not judged: a
+# verdict on three answers is noise, and the finding says which bands were too thin to judge.
+func StzCalibrationFindings(ptFaculty, ptImpl, pnMin)
+	vF = []
+	xRel = StzReliability(ptFaculty, ptImpl)
+	xLast = ""
+	xLastAcc = -1.0f
+	for i = 1 to Len(xRel)
+		if xRel[i][2] < pnMin
+			if xRel[i][2] > 0
+				xW = _StzFlowFinding("calibration-thin", ptFaculty + ":" + ptImpl + " " + xRel[i][1],
+					"only " + String(xRel[i][2]) + " answer(s) in this band: too few to judge")
+				xW[:severity] = :warning
+				Add(vF, xW)
+			end
+			loop
+		end
+		if xLastAcc >= 0.0f and Float(xRel[i][3]) > xLastAcc + 0.0001f
+			Add(vF, _StzFlowFinding("calibration-inverted", ptFaculty + ":" + ptImpl,
+				"band '" + xRel[i][1] + "' was right " + String(xRel[i][3]) + " of the time but the HIGHER band '" + xLast + "' only " + String(xLastAcc) +
+				": the evidential words do not mean what they say"))
+		end
+		xLast = xRel[i][1]
+		xLastAcc = Float(xRel[i][3])
+	end
+	return vF
+end
+# A plain-text reliability table: the diagram's data, readable without a plot. (The plot-plane render of the
+# same rows is the instrument the design owes; this is its floor.)
+func StzReliabilityText(ptFaculty, ptImpl)
+	xRel = StzReliability(ptFaculty, ptImpl)
+	tC = "reliability of " + ptFaculty + ":" + ptImpl + Char(10)
+	for i = 1 to Len(xRel)
+		tC += "  " + xRel[i][1] + Char(9) + "n=" + String(xRel[i][2])
+		if xRel[i][2] > 0
+			nBar = Floor(Float(xRel[i][3]) * 20.0f)
+			tBar = ""
+			for k = 1 to nBar tBar += "#" end
+			tC += Char(9) + "right " + String(xRel[i][3]) + Char(9) + "mean p " + String(xRel[i][4]) + Char(9) + tBar
+		end
+		tC += Char(10)
+	end
+	return tC
+end

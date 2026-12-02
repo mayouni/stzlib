@@ -6,7 +6,7 @@
 # split by parity into two halves; the court decides on one half (the golden set) and the model it chooses answers the other
 # half (the served set), then the halves change places, so every task is served once and never by a choice made on itself.
 #
-# The court's rule is the registry's (base/faculty/stzModelRegistry.ring, steps 5 and 5b): rank the candidates by their score
+# The court's rule is the registry's (base/faculty/stzModelRegistry.haro, steps 5 and 5b): rank the candidates by their score
 # on the golden set, then by size; keep the first one the court upholds against the floor -- the exact one-sided sign test on
 # the discordant items, P(X >= gains) <= 0.05, gains strictly above losses. The floor answers nothing right; no incumbent is
 # declared. When the court upholds none, the served half is refused: no model answers it (counted apart, cost 0).

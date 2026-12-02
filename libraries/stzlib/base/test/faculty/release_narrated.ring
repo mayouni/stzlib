@@ -88,11 +88,11 @@ Scenario("The publish gate: converted files with a permissive licence and its te
 		"file|vision/__nc__.gguf|10|" + copy("ab", 32) + "|CC-BY-NC-4.0|convert|https://example.org/nc.onnx|10||python engine/tools/onnx_to_gguf.py nc.onnx vision/__nc__.gguf" + char(10) +
 		"file|vision/__nolicencetext__.gguf|10|" + copy("cd", 32) + "|MIT|convert|https://example.org/x.onnx|10||python engine/tools/onnx_to_gguf.py x.onnx vision/__nolicencetext__.gguf" + char(10) +
 		"repo|softanza/__demo__|vision/__nolicencetext__.gguf|licences/__absent__.txt|https://example.org|demo" + char(10))
-	$cStzCatalogPath = cCat
+	$tStzCatalogPath = cCat
 	StzModelCatalogReload()
 	Then("a non-commercial licence is refused, naming the permissive list", StzFindFirst("not on the permissive list", StzModelPublishGate("vision/__nc__.gguf")[2]) > 0, TRUE)
 	Then("a licence whose TEXT is not here is refused: a release carries the text, not the name", StzFindFirst("not its name", StzModelPublishGate("vision/__nolicencetext__.gguf")[2]) > 0, TRUE)
-	$cStzCatalogPath = ""
+	$tStzCatalogPath = ""
 	StzModelCatalogReload()
 EndScenario()
 
@@ -122,12 +122,12 @@ Scenario("Staging a release: the catalogued bytes, a card, the licence, a notice
 	Then("...says what Softanza measured, with the court's word", StzFindFirst("faculty `:ocr`, implementation `ppocr`", cCard) > 0 and StzFindFirst("items;", cCard) > 0, TRUE)
 	Then("...and the limits of that measurement", StzFindFirst("do not say what it will do on your data", cCard) > 0, TRUE)
 	Then("the notice names the upstream and the change", StzFindFirst("modelscope.cn/models/RapidAI/RapidOCR", read(cD + "/NOTICE")) > 0 and StzFindFirst("Nothing was trained", read(cD + "/NOTICE")) > 0, TRUE)
-	$cStzCatalogPath = cD + "/softanza.zcat"
+	$tStzCatalogPath = cD + "/softanza.zcat"
 	StzModelCatalogReload()
 	aM = StzModelCatalog()
 	Then("the manifest is a catalogue Softanza reads: 5 files, their requires rows, 1 repository, 1 staged release",
 	     len(aM[:files]) = 5 and len(aM[:requires]) >= 3 and len(aM[:repos]) = 1 and aM[:releases][1][:state] = "staged", TRUE)
-	$cStzCatalogPath = ""
+	$tStzCatalogPath = ""
 	StzModelCatalogReload()
 	cUp = read(cOut + "/upload.ps1")
 	Then("upload.ps1 creates, uploads and tags this repository, as the author", StzFindFirst("Run @('repos', 'create', 'softanza/ppocr-stzgraph', '--exist-ok')", cUp) > 0 and
@@ -136,12 +136,12 @@ Scenario("Staging a release: the catalogued bytes, a card, the licence, a notice
 
 	cCat = cRes + "/release_wrongbytes.zcat"
 	write(cCat, StzReplace(read(StzModelCatalogFile()), StzModelCatalogEntry("ocr/ppocr_cls.gguf")[:sha256], copy("0", 64)))
-	$cStzCatalogPath = cCat
+	$tStzCatalogPath = cCat
 	StzModelCatalogReload()
 	aS2 = StzModelReleaseStage("v0-guard", cRes + "/release_refused", [ "softanza/ppocr-stzgraph" ])
 	Then("a repository whose file is not the catalogued bytes is NOT staged, and says so", aS2[1][:staged] = 0 and StzFindFirst("only the catalogued bytes", aS2[1][:reason]) > 0, TRUE)
 	Then("...and its upload script uploads nothing", StzFindFirst("Run @('upload'", read(cRes + "/release_refused/upload.ps1")), 0)
-	$cStzCatalogPath = ""
+	$tStzCatalogPath = ""
 	StzModelCatalogReload()
 EndScenario()
 
@@ -178,7 +178,7 @@ Scenario("The fetch of a catalogued file, and where a published release is read 
 	cCat = cRes + "/release_fetch.zcat"
 	write(cCat, read(StzModelCatalogFile()) + char(10) +
 		"file|vision/__fetch__.bin|" + N + "|" + cSha + "|MIT|download|" + cBase + "/big/" + N + "|" + N + "|" + cSha + "|download, save as vision/__fetch__.bin" + char(10))
-	$cStzCatalogPath = cCat
+	$tStzCatalogPath = cCat
 	StzModelCatalogReload()
 	cDir = cRes + "/fetch_models"
 	if fexists(cDir + "/vision/__fetch__.bin") StzEngineFileDelete(cDir + "/vision/__fetch__.bin") ok
@@ -198,7 +198,7 @@ Scenario("The fetch of a catalogued file, and where a published release is read 
 	try StzModelReleaseMark("softanza/ppocr-stzgraph", "v2", "published", "") catch bRaised = 1 done
 	Then("a release marked published without its revision is refused", bRaised, 1)
 	Then("the mark went to the catalogue being read, not to the shipped one", StzFindFirst("0123abcd", read(cCat)) > 0 and StzFindFirst("0123abcd", read(StzModelsDir() + "/catalog.zcat")) = 0, TRUE)
-	$cStzCatalogPath = ""
+	$tStzCatalogPath = ""
 	StzModelCatalogReload()
 	Then("with the shipped catalogue, no release is published yet: every converted file's source is empty", StzModelFetchSource("ocr/ppocr_det.gguf"), "")
 EndScenario()

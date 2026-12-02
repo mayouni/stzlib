@@ -67,7 +67,7 @@ func StzPlacementIsProfile
 end
 
 # Sets a target profile: [ [:os, "linux"], [:memory, 8192], [:packs, [ "support-quality" ]] ] -- each key optional. The operating
-# system is the registry's own ($cStzPlacementOS, set by StzModelsReportFor); this keeps the packs and the memory.
+# system is the registry's own ($tStzPlacementOS, set by StzModelsReportFor); this keeps the packs and the memory.
 func StzPlacementProfileSet(xProfile)
 	$tStzPlacementProfile = "profile"
 	$xStzPlacementPacks = []
@@ -135,7 +135,7 @@ func StzModelPackInstalled(tName)
 	nLenaPaths = Len(xPaths)
 	for i = 1 to nLenaPaths
 		xS = StzModelFileState(xPaths[i], 0)
-		if xS[:present] = 0 or xS[:sizeok] = 0
+		if not StzIsTrue(xS[:present]) or not StzIsTrue(xS[:sizeok])
 			return 0
 		end
 	end
@@ -182,7 +182,7 @@ func StzModelPackState(tName, bDigest)
 		if Len(xE) > 0
 			nBytes = nBytes + xE[:bytes]
 		end
-		if xS[:present] = 0 or xS[:sizeok] = 0 or xS[:digest] = "differs"
+		if not StzIsTrue(xS[:present]) or not StzIsTrue(xS[:sizeok]) or xS[:digest] = "differs"
 			nInstalled = 0
 		end
 	end
@@ -225,7 +225,7 @@ func StzModelPackPlanText(tName)
 	tNl = Char(10)
 	tOut = "OPTIONAL PACK " + tName + " -- " + xS[:title] + tNl
 	tOut = tOut + "  optional  never a default: Softanza answers without it. Where it is installed, its implementations are chosen only where the court upheld them" + tNl
-	if xS[:installed] = 1
+	if StzIsTrue(xS[:installed])
 		tOut = tOut + "  state     installed here (every file present at its catalogued size; StzModelPackState(name, 1) checks the sha256)" + tNl
 	else
 		tOut = tOut + "  state     not installed here" + tNl

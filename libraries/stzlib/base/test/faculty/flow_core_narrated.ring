@@ -1,6 +1,6 @@
 # Narrative
 # ---------
-# THE FLOW (base/faculty/stzFlow.ring, SOFTANZA_MODEL_FLOW.md section 6): faculties wired as a data flow over an
+# THE FLOW (base/faculty/stzFlow.haro, SOFTANZA_MODEL_FLOW.md section 6): faculties wired as a data flow over an
 # stzGraph; CHECKED BEFORE IT RUNS; what passes between stages is an immutable parcel; a stage that refuses stops
 # its branch; and the SAME flow runs on a model, on another, or entirely on its floors -- the substitution contract.
 #
@@ -84,7 +84,7 @@ Scenario("ResolvePlan says what each stage WOULD use and why -- and runs nothing
 	Then("loud has only a floor", aPlan[:stages][3][:chosen], "upper")
 	Then("the footprint is the LARGEST resident model, since the engine has one slot", aPlan[:memory], 80)
 	Then("Why() is one sentence per stage", StzFindFirst("sort (kind): by-words [model]", oF.Why()) > 0, TRUE)
-	Then("planning invoked no implementation: nothing was memoised", len($aStzParcelMemo), 0)
+	Then("planning invoked no implementation: nothing was memoised", len($vStzParcelMemo), 0)
 EndScenario()
 
 Scenario("Run yields a parcel whose provenance is the whole chain")

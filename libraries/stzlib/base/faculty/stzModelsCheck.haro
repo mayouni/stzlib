@@ -114,7 +114,7 @@ func _StzCheckOne(tReq, xThere, xHere)
 		tLang = Right(tFac, Len(tFac) - nSl)
 		tFac = Left(tFac, nSl - 1)
 	end
-	if StzHasFaculty(tFac) = 0
+	if not StzIsTrue(StzHasFaculty(tFac))
 		return _StzCheckRow(tReq, -1, "", "", "no faculty named '" + tFac + "' is declared in this program")
 	end
 	xE = _StzCheckEntry(xThere, tFac, tLang)
@@ -126,7 +126,7 @@ func _StzCheckOne(tReq, xThere, xHere)
 	if Len(xE) = 0
 		return _StzCheckRow(tReq, 0, "", tHere, "':" + tFac + "' is not measured in '" + tLang + "', so no choice is recorded for it there (unknown is not good)")
 	end
-	if xE[:refusal] = 1
+	if StzIsTrue(xE[:refusal])
 		return _StzCheckRow(tReq, 0, "", tHere, "NOTHING would answer there: " + _StzCheckRefusalWhy(xE))
 	end
 	if tBy = ""
@@ -158,10 +158,10 @@ func _StzCheckImplWhy(xE, tBy)
 	nLenI = Len(xI)
 	for i = 1 to nLenI
 		if xI[i][:id] = tBy
-			if xI[i][:available] = 0
+			if not StzIsTrue(xI[i][:available])
 				return "it cannot run there -- " + xI[i][:unavailable]
 			end
-			if xI[i][:installed] = 0
+			if not StzIsTrue(xI[i][:installed])
 				return "it is not installed there (see StzModelSetupPlanText, StzModelPackPlanText)"
 			end
 			return "the registry chose otherwise (" + xE[:reason] + ")"
@@ -177,9 +177,9 @@ func _StzCheckRefusalWhy(xE)
 	nLenI = Len(xI)
 	for i = 1 to nLenI
 		tR = ""
-		if xI[i][:available] = 0
+		if not StzIsTrue(xI[i][:available])
 			tR = xI[i][:unavailable]
-		elseif xI[i][:installed] = 0
+		elseif not StzIsTrue(xI[i][:installed])
 			tR = "not installed"
 		end
 		if tR != ""

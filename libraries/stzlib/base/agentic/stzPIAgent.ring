@@ -203,8 +203,8 @@ class stzPIAgent from stzObject
 		ok
 		# The AMBIENT caller (IM9a), restored the same way: while this agent's skills fire, a faculty it asks
 		# through the registry, and the model door under it, file their ledger records under this agent's name.
-		_cPrevCaller_ = $cStzCaller
-		$cStzCaller = @tName
+		_cPrevCaller_ = $tStzCaller
+		$tStzCaller = @tName
 		# a skill that raises must not leave this agent's name and workbench behind for the next caller (SECURITY-AMBIENT-01):
 		# the loop runs under try, both globals are restored on every exit, and the error is raised again unchanged
 		_cErr_ = ""
@@ -280,7 +280,7 @@ class stzPIAgent from stzObject
 			_cErr_ = cCatchError
 		done
 		$nStzActiveAgentWorkbench = _nPrevWb_
-		$cStzCaller = _cPrevCaller_
+		$tStzCaller = _cPrevCaller_
 		if _cErr_ != ""
 			raise(_cErr_)
 		ok

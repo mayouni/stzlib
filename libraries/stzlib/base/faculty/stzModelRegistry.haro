@@ -1,0 +1,1217 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZMODELREGISTRY               #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : the registry resolves a REQUIREMENT to the   #
+#                  implementation(s) of a faculty, EXPLAINS     #
+#                  itself (Why), and is always overridable by   #
+#                  pinning. It stores what was MEASURED: an     #
+#                  implementation with no measurement is        #
+#                  unknown, never good; and a model earns a     #
+#                  place only by STRICTLY beating the measured  #
+#                  floor on the faculty's golden set.           #
+#                  (Design: SOFTANZA_MODEL_FLOW.md sections 5, 9)#
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+$vStzMeasurements = []        # rows [ :faculty, :impl, :golden, :score, :n, :conformance, :date, :note ]
+$tStzModelPolicy  = "auto"    # auto | deterministic   (deterministic = every faculty on its floor)
+$vStzModelTrace   = []        # one row per resolution: [ :faculty, :chosen, :implicit, :why ]
+$tStzResidentNeedle = ""      # the model currently resident in the engine's single slot
+$vStzSwaps        = []        # [ :needle, :seconds ] -- what load-swap costs, measured
+$vStzCourt        = []        # rows [ :faculty, :golden, :challenger, :other, :gains, :losses, :p, :verdict, :date, :note ]
+$nStzCourtAlpha   = 0.05      # the court's level: a challenger's gains must be this improbable as chance
+$vStzCourtIncumbents = []     # rows [ :faculty, :golden, :impl ] -- who holds the faculty when the court sits
+$tStzPlacementOS  = ""        # MP0: "" = this machine; MP2 sets it to resolve for a declared target
+$vStzPlacementProbes = []     # MP2: [ probe name, the target's answer fn ] pairs that stand in for this machine's probes
+
+# ---- policy: one switch turns the models off -----------------------------------------------------
+# StzModelPolicy(:deterministic) or the environment STZ_MODELS=off. Every faculty then resolves to its floor,
+# which is exactly what the library did before models existed.
+func StzModelPolicy(ptPolicy)
+	ptPolicy = Lower(StzTextOf(ptPolicy))
+	if ptPolicy != "auto" and ptPolicy != "deterministic"
+		StzRaise("StzModelPolicy: :auto or :deterministic -- not '" + ptPolicy + "'.")
+	end
+	$tStzModelPolicy = ptPolicy
+end
+func StzModelPolicyIs
+	if Lower(SysGet("STZ_MODELS")) = "off" return "deterministic" end
+	return $tStzModelPolicy
+end
+func StzModelTrace
+	return $vStzModelTrace
+end
+func StzClearModelTrace
+	$vStzModelTrace = []
+end
+func StzMeasurements
+	return $vStzMeasurements
+end
+func StzClearMeasurements
+	$vStzMeasurements = []
+end
+# ---- measurements ---------------------------------------------------------------------------------------
+func StzRecordMeasurement(ptFaculty, ptImpl, ptGolden, pnScore, pnN, pnConformance, ptNote)
+	# one row per (faculty, implementation, golden version): a new measurement replaces the old
+	for i = Len($vStzMeasurements) to 1 step -1
+		xA = $vStzMeasurements[i]
+		if xA[:faculty] = ptFaculty and xA[:impl] = ptImpl and xA[:golden] = ptGolden
+			Del($vStzMeasurements, i)
+		end
+	end
+	Add($vStzMeasurements, [ [:faculty, ptFaculty], [:impl, ptImpl], [:golden, ptGolden], [:score, pnScore], [:n, pnN],
+				 [:conformance, pnConformance], [:date, Date() + " " + Time()], [:note, ptNote] ])
+end
+func StzMeasurementOf(ptFaculty, ptImpl, ptGolden)
+	for i = 1 to Len($vStzMeasurements)
+		xA = $vStzMeasurements[i]
+		if xA[:faculty] = ptFaculty and xA[:impl] = ptImpl and xA[:golden] = ptGolden return xA end
+	end
+	return []
+end
+# persisted as plain text lines:  faculty|impl|golden|score|n|conformance|date|note   (the .zmdl measurement section)
+func StzSaveMeasurements(ptPath)
+	tC = "# zmdl 1 -- measured quality per implementation (SOFTANZA_MODEL_FLOW.md 9.2)" + Char(10)
+	for i = 1 to Len($vStzMeasurements)
+		xA = $vStzMeasurements[i]
+		tC += xA[:faculty] + "|" + xA[:impl] + "|" + xA[:golden] + "|" + String(xA[:score]) + "|" + String(xA[:n]) + "|" +
+		       String(xA[:conformance]) + "|" + xA[:date] + "|" + xA[:note] + Char(10)
+	end
+	Write(ptPath, tC)
+end
+# The same file, holding only the rows of the faculties named (pacFaculties, a list of names). A measurement bed loads what
+# the whole library has filed -- the image plane's rows load with the library -- so saving everything copied them into the
+# bed's own file (found 2026-11-11 in the support desk's results). A bed saves its own faculties with this.
+func StzSaveMeasurementsOf(ptPath, pvtFaculties)
+	tC = "# zmdl 1 -- measured quality per implementation (SOFTANZA_MODEL_FLOW.md 9.2)" + Char(10)
+	for i = 1 to Len($vStzMeasurements)
+		xA = $vStzMeasurements[i]
+		if Len(StzFind(xA[:faculty], pvtFaculties)) = 0 loop end
+		tC += xA[:faculty] + "|" + xA[:impl] + "|" + xA[:golden] + "|" + String(xA[:score]) + "|" + String(xA[:n]) + "|" +
+		       String(xA[:conformance]) + "|" + xA[:date] + "|" + xA[:note] + Char(10)
+	end
+	Write(ptPath, tC)
+end
+# The fields of a line, split on one character by scanning: an empty field is kept, and nothing global is read. Ring's split() is not
+# used in the registry: it reads the global NL, which a caller's `nL = len(...)` replaces with a number -- found 2026-11-05, when
+# image_quality_narrated.ring did exactly that and the catalogue's next split() raised deep in the standard library.
+func _StzFieldsBy(ptLine, ptSep)
+	vOut = []
+	tC = ""
+	nN = Len(ptLine)
+	for k = 1 to nN
+		if ptLine[k] = ptSep
+			vOut + tC
+			tC = ""
+		else
+			tC += ptLine[k]
+		end
+	end
+	vOut + tC
+	return vOut
+end
+# the words of a text, counted as runs of characters that are not a space, a tab or a line break -- what Ring's split(s, " ") counted,
+# without reading the global NL a caller can overwrite (stzModelRegistry.haro, _StzFieldsBy)
+func _StzWordCount(ptText)
+	nN = 0
+	bIn = false
+	nK = Len(ptText)
+	for i = 1 to nK
+		xCh = ptText[i]
+		if xCh = " " or xCh = Char(9) or xCh = Char(10) or xCh = Char(13)
+			bIn = false
+		else
+			if not StzIsTrue(bIn) nN++ end
+			bIn = true
+		end
+	end
+	return nN
+end
+func StzLoadMeasurements(ptPath)
+	if not FExists(ptPath) return 0 end
+	xL = Str2List(Read(ptPath))
+	nLoaded = 0
+	for i = 1 to Len(xL)
+		if Left(xL[i], 1) = "#" or Len(Trim(xL[i])) = 0 loop end
+		xF = _StzFieldsBy(Trim(xL[i]), "|")
+		if Len(xF) >= 6
+			tNote = ""
+			if Len(xF) >= 8 tNote = xF[8] end
+			tDate = ""
+			if Len(xF) >= 7 tDate = xF[7] end
+			StzRecordMeasurement(xF[1], xF[2], xF[3], StzNumberOf(xF[4]), StzNumberOf(xF[5]), StzNumberOf(xF[6]), tNote)
+			$vStzMeasurements[Len($vStzMeasurements)][:date] = tDate
+			nLoaded++
+		end
+	end
+	return nLoaded
+end
+# ---- the court (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8, written 2026-11-05) ----------------------
+# A measurement that beats another by ONE pair on the same golden set passes "strictly more" and is noise. When two implementations are judged
+# on the SAME items, the evidence is in the DISCORDANT items -- the ones where one agrees and the other does not. The court upholds a
+# challenger over another implementation only when its gains among them are improbable as chance: the exact one-sided sign test (McNemar's,
+# exact), P(X >= gains | discordant, 1/2) <= $nStzCourtAlpha, computed by the engine on the regularized incomplete beta. The verdict is DERIVED
+# from the gains and losses every time it is recorded or loaded; only the counts are evidence. A faculty whose golden set has court records is
+# judged by them. THE COURT IS THE DEFAULT GATE (the author's ruling, 2026-11-05): step 5b runs for EVERY faculty, and a model with no
+# court evidence against the incumbent and the floor is not chosen -- a missing record is not an acquittal. The evidence is made where the
+# measurement is made: StzRunGoldens records, for every ordered pair of the implementations it scored, the gains and losses item by item
+# (and per language, when the faculty is measured per language). A measurement recorded by hand (StzRecordMeasurement) carries no evidence;
+# its author records the counts with StzRecordCourtVerdict, or the model stays out.
+# THE BURDEN IS ON THE CHANGE: the court sits with an INCUMBENT (the implementation that holds the faculty when the challengers are judged;
+# the floor when none is declared). The incumbent must be upheld against the floor; every other implementation must be upheld against the
+# incumbent AND the floor. The incumbent never has to prove itself against a challenger -- a tie leaves things as they were.
+func StzRecordCourtVerdict(ptFaculty, ptGolden, ptChallenger, ptOther, pnGains, pnLosses, ptNote)
+	for i = Len($vStzCourt) to 1 step -1
+		xA = $vStzCourt[i]
+		if xA[:faculty] = ptFaculty and xA[:golden] = ptGolden and xA[:challenger] = ptChallenger and xA[:other] = ptOther
+			Del($vStzCourt, i)
+		end
+	end
+	xN = pnGains + pnLosses
+	xP = StzEngineBinomialUpperTail(pnGains, xN, 0.5)
+	tV = "refused"
+	if pnGains > pnLosses and Float(xP) <= Float($nStzCourtAlpha) tV = "upheld" end
+	Add($vStzCourt, [ [:faculty, ptFaculty], [:golden, ptGolden], [:challenger, ptChallenger], [:other, ptOther], [:gains, pnGains],
+			  [:losses, pnLosses], [:p, xP], [:verdict, tV], [:date, Date() + " " + Time()], [:note, ptNote] ])
+	return tV
+end
+func StzCourtVerdictOf(ptFaculty, ptGolden, ptChallenger, ptOther)
+	for i = 1 to Len($vStzCourt)
+		xA = $vStzCourt[i]
+		if xA[:faculty] = ptFaculty and xA[:golden] = ptGolden and xA[:challenger] = ptChallenger and xA[:other] = ptOther return xA end
+	end
+	return []
+end
+func StzCourtHasRecords(ptFaculty, ptGolden)
+	for i = 1 to Len($vStzCourt)
+		if $vStzCourt[i][:faculty] = ptFaculty and $vStzCourt[i][:golden] = ptGolden return true end
+	end
+	return false
+end
+func StzCourt
+	return $vStzCourt
+end
+func StzSetCourtIncumbent(ptFaculty, ptGolden, ptImpl)
+	for i = Len($vStzCourtIncumbents) to 1 step -1
+		if $vStzCourtIncumbents[i][:faculty] = ptFaculty and $vStzCourtIncumbents[i][:golden] = ptGolden Del($vStzCourtIncumbents, i) end
+	end
+	Add($vStzCourtIncumbents, [ [:faculty, ptFaculty], [:golden, ptGolden], [:impl, ptImpl] ])
+end
+# the incumbent the court sits with; "" when none is declared (the floor then). A per-language golden ("v2/fr") sits with the incumbent of
+# its whole set ("v2") unless one is declared for the language itself.
+func StzCourtIncumbent(ptFaculty, ptGolden)
+	for i = 1 to Len($vStzCourtIncumbents)
+		if $vStzCourtIncumbents[i][:faculty] = ptFaculty and $vStzCourtIncumbents[i][:golden] = ptGolden return $vStzCourtIncumbents[i][:impl] end
+	end
+	xN = StzFind("/", ptGolden)
+	if Len(xN) > 0
+		return StzCourtIncumbent(ptFaculty, Left(ptGolden, xN[1] - 1))
+	end
+	return ""
+end
+# the counts of one implementation against another from two verdict lists of the same items (1 right, 0 wrong or refused)
+func StzCourtCounts(pvA, pvB)
+	nG = 0
+	nL = 0
+	nN = Len(pvA)
+	if Len(pvB) < nN nN = Len(pvB) end
+	for i = 1 to nN
+		if pvA[i] = 1 and pvB[i] = 0 nG++ end
+		if pvA[i] = 0 and pvB[i] = 1 nL++ end
+	end
+	return [ nG, nL ]
+end
+# the court file as lines (StzLoadCourt reads them back): the incumbents, then every record's counts
+func StzSaveCourt(ptPath)
+	tC = "# zcourt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8)" + Char(10) +
+	      "# faculty|golden|challenger|other|gains|losses|p|verdict|date|note   (p and the verdict are recomputed from the counts on load)" + Char(10)
+	for i = 1 to Len($vStzCourtIncumbents)
+		xA = $vStzCourtIncumbents[i]
+		tC += "incumbent|" + xA[:faculty] + "|" + xA[:golden] + "|" + xA[:impl] + Char(10)
+	end
+	for i = 1 to Len($vStzCourt)
+		xA = $vStzCourt[i]
+		tC += xA[:faculty] + "|" + xA[:golden] + "|" + xA[:challenger] + "|" + xA[:other] + "|" + String(xA[:gains]) + "|" + String(xA[:losses]) + "|" +
+		       String(xA[:p]) + "|" + xA[:verdict] + "|" + xA[:date] + "|" + xA[:note] + Char(10)
+	end
+	Write(ptPath, tC)
+	return Len($vStzCourt)
+end
+# The court's file holding only the faculties named, as StzSaveMeasurementsOf; the number of records written.
+func StzSaveCourtOf(ptPath, pvtFaculties)
+	tC = "# zcourt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8)" + Char(10) +
+	      "# faculty|golden|challenger|other|gains|losses|p|verdict|date|note   (p and the verdict are recomputed from the counts on load)" + Char(10)
+	for i = 1 to Len($vStzCourtIncumbents)
+		xA = $vStzCourtIncumbents[i]
+		if Len(StzFind(xA[:faculty], pvtFaculties)) = 0 loop end
+		tC += "incumbent|" + xA[:faculty] + "|" + xA[:golden] + "|" + xA[:impl] + Char(10)
+	end
+	nN = 0
+	for i = 1 to Len($vStzCourt)
+		xA = $vStzCourt[i]
+		if Len(StzFind(xA[:faculty], pvtFaculties)) = 0 loop end
+		tC += xA[:faculty] + "|" + xA[:golden] + "|" + xA[:challenger] + "|" + xA[:other] + "|" + String(xA[:gains]) + "|" + String(xA[:losses]) + "|" +
+		       String(xA[:p]) + "|" + xA[:verdict] + "|" + xA[:date] + "|" + xA[:note] + Char(10)
+		nN++
+	end
+	Write(ptPath, tC)
+	return nN
+end
+func StzClearCourt
+	$vStzCourt = []
+	$vStzCourtIncumbents = []
+end
+# persisted as plain text lines:  faculty|golden|challenger|other|gains|losses|p|verdict|date|note  -- p and the verdict are written for a
+# reader, and RECOMPUTED from the gains and losses when the file is loaded; and  incumbent|faculty|golden|impl  for who holds the faculty
+func StzLoadCourt(ptPath)
+	if not FExists(ptPath) return 0 end
+	xL = Str2List(Read(ptPath))
+	nLoaded = 0
+	for i = 1 to Len(xL)
+		if Left(xL[i], 1) = "#" or Len(Trim(xL[i])) = 0 loop end
+		xF = _StzFieldsBy(Trim(xL[i]), "|")
+		if Len(xF) = 4 and xF[1] = "incumbent"
+			StzSetCourtIncumbent(xF[2], xF[3], Trim(xF[4]))
+			loop
+		end
+		if Len(xF) >= 6
+			tNote = ""
+			if Len(xF) >= 10 tNote = Trim(xF[10]) end
+			StzRecordCourtVerdict(xF[1], xF[2], xF[3], xF[4], StzNumberOf(xF[5]), StzNumberOf(xF[6]), tNote)
+			if Len(xF) >= 9 $vStzCourt[Len($vStzCourt)][:date] = xF[9] end
+			nLoaded++
+		end
+	end
+	return nLoaded
+end
+# ---- MP0: can it run HERE? (SOFTANZA_MODEL_PLACEMENT.md) -------------------------------------------------------------------
+# [ 1|0, reason ] for an implementation row and a language ("" = no particular one). Two checks, cheap, running nothing heavy: the operating
+# system against :platforms, then the implementation's own probe. $tStzPlacementOS, when set, stands for the operating system (MP2 resolves
+# for a declared target that way); $vStzPlacementProbes, when set, answers the probes of that target instead of this machine (both are
+# declared with the registry's other globals at the top of this file: an assignment after a func would belong to that func).
+
+func StzPlacementOS
+	if $tStzPlacementOS != "" return $tStzPlacementOS end
+	if IsWindows() return "windows" end
+	if IsLinux() return "linux" end
+	if IsMacOSX() return "macos" end
+	return "other"
+end
+func StzImplementationAvailable(pxImpl, ptLang)
+	vP = []
+	if HasKey(pxImpl, :platforms) vP = pxImpl[:platforms] end
+	if IsList(vP) and Len(vP) > 0
+		if Len(StzFind(StzPlacementOS(), vP)) = 0
+			return [ 0, "exists only on " + _StzJoinComma(vP) + "; this is " + StzPlacementOS() ]
+		end
+	end
+	# MP2: an implementation in an optional pack needs the memory the pack names, on this machine or the target profile's
+	xPk = StzModelPackAvailable(pxImpl)
+	if not StzIsTrue(xPk[1]) return xPk end
+	# MP3: the files the catalogue says it needs (for this language) must be here -- a floor that needs a model file included
+	if HasKey(pxImpl, :faculty) and IsString(pxImpl[:faculty]) and pxImpl[:faculty] != ""
+		xFiles = StzImplementationFilesAvailable(pxImpl[:faculty], pxImpl[:id], ptLang)
+		if not StzIsTrue(xFiles[1]) return xFiles end
+	end
+	tFn = ""
+	if HasKey(pxImpl, :available) tFn = pxImpl[:available] end
+	if not IsString(tFn) or tFn = "" return [ 1, "" ] end
+	for i = 1 to Len($vStzPlacementProbes)
+		if $vStzPlacementProbes[i][1] = tFn return call $vStzPlacementProbes[i][2](ptLang) end
+	end
+	return call tFn(ptLang)
+end
+func _StzJoinComma(pvList)
+	tC = ""
+	for i = 1 to Len(pvList)
+		if i > 1 tC += ", " end
+		tC += StzTextOf(pvList[i])
+	end
+	return tC
+end
+# ---- what is installed ---------------------------------------------------------------------------------
+# a model implementation is installed when a GGUF whose name contains its :needle is in the models directory
+func StzModelFileFor(ptNeedle)
+	if ptNeedle = "" return "" end
+	tDir = StzModelsDir()
+	if tDir = "" or not DirExists(tDir) return "" end
+	xE = Dir(tDir)
+	for i = 1 to Len(xE)
+		if xE[i][2] = 0 and Right(Lower(xE[i][1]), 5) = ".gguf" and
+		   Len(StzFind(Lower(ptNeedle), Lower(xE[i][1]))) > 0
+			return tDir + "/" + xE[i][1]
+		end
+	end
+	return ""
+end
+func StzImplementationIsInstalled(pxImpl)
+	if pxImpl[:kind] = "floor" return 1 end
+	if pxImpl[:kind] = "service" return 1 end       # reachability is the service's own concern; it is never implicit
+	if pxImpl[:needle] = "" return 1 end            # nothing to install: the implementation carries its own code or weights
+	# MP2: under a target profile, an optional pack's implementation is installed where the profile installs the pack
+	if StzIsTrue(StzPlacementIsProfile())
+		tPk = StzModelPackOf(pxImpl)
+		if tPk != "" return StzModelPackInstalled(tPk) end
+	end
+	# a graph names its weights file by its path under the models directory (the engine loads it, not the slot)
+	if pxImpl[:kind] = "graph" return FExists(StzModelsDir() + "/" + pxImpl[:needle]) end
+	return StzModelFileFor(pxImpl[:needle]) != ""
+end
+# The engine has ONE model slot: making a model resident is a load-swap, and its cost is MEASURED and kept
+# (the residency design, section 11, stays staged until this number says the slot manager is worth its risk).
+func StzEnsureModelResident(ptNeedle)
+	if ptNeedle = "" return true end
+	if $tStzResidentNeedle = ptNeedle and StzEngineNeuralModelLoaded() = 1 return true end
+	tFile = StzModelFileFor(ptNeedle)
+	if tFile = "" StzRaise("The model '" + ptNeedle + "' is not installed in the models directory.") end
+	nT0 = Clock()
+	StzNeuralModelQ(tFile)
+	nS = Float(Clock() - nT0) / Float(ClocksPerSecond())
+	Add($vStzSwaps, [ [:needle, ptNeedle], [:seconds, nS] ])
+	$tStzResidentNeedle = ptNeedle
+	return true
+end
+func StzModelSwapCosts
+	return $vStzSwaps
+end
+# ---- resolution ----------------------------------------------------------------------------------------
+# paReq: the stzRequirement's Data() (or a faculty name); paPins: [ :impl, :set, :floor, :policy, :allowunmeasured ]
+# -> a plan: [ :faculty, :chosen, :kind, :why (list of lines), :rejected, :floor, :refusal, :findings, :pinned ]
+func StzResolveFaculty(pxReq, pxPins)
+	xReq = pxReq
+	if IsString(pxReq)
+		xReq = StzRequirementQ(pxReq).Data()
+	end
+	if IsObject(pxReq)
+		xReq = pxReq.Data()
+	end
+	tFac = xReq[:faculty]
+	xIF = _StzFacultyRow(tFac)
+	if xIF = 0
+		return [ [:faculty, tFac], [:chosen, ""], [:kind, ""], [:why, [ "no faculty named '" + tFac + "'" ]], [:rejected, []],
+			 [:floor, ""], [:refusal, 1], [:pinned, 0],
+			 [:findings, [ _StzFlowFinding("unknown-faculty", tFac, "no faculty is declared with this name") ]] ]
+	end
+	xFac = $vStzFaculties[xIF]
+	xImpls = xFac[:impls]
+	vFloor = []
+	for i = 1 to Len(xImpls)
+		if xImpls[i][:kind] = "floor" vFloor = xImpls[i] end
+	end
+	if Len(vFloor) = 0
+		return [ [:faculty, tFac], [:chosen, ""], [:kind, ""], [:why, [ "the faculty has no floor" ]], [:rejected, []], [:floor, ""],
+			 [:refusal, 1], [:pinned, 0],
+			 [:findings, [ _StzFlowFinding("floor-missing", tFac, "a faculty without a deterministic floor is refused (LAW 2)") ]] ]
+	end
+	vWhy = []
+	vRej = []
+	if not IsList(pxPins) vPins = [] else vPins = pxPins end
+
+	# 1. an explicit pin to the floor, or the process-wide deterministic policy
+	if HasKey(vPins, :floor) and StzIsTrue(vPins[:floor])
+		Add(vWhy, "pinned to the floor '" + vFloor[:id] + "'")
+		return _StzPlan(tFac, vFloor, vWhy, vRej, vFloor, 1)
+	end
+	if StzModelPolicyIs() = "deterministic"
+		Add(vWhy, "the model policy is deterministic (STZ_MODELS=off or StzModelPolicy(:deterministic)): every faculty is on its floor")
+		return _StzPlan(tFac, vFloor, vWhy, vRej, vFloor, 0)
+	end
+
+	# 2. an explicit pin to one implementation: it runs, or the plan is a refusal -- never a silent substitute
+	if HasKey(vPins, :impl) and vPins[:impl] != ""
+		for i = 1 to Len(xImpls)
+			if xImpls[i][:id] = vPins[:impl]
+				if not StzIsTrue(StzImplementationIsInstalled(xImpls[i]))
+					return [ [:faculty, tFac], [:chosen, ""], [:kind, ""], [:why, [ "'" + vPins[:impl] + "' is pinned but not installed" ]],
+						 [:rejected, []], [:floor, vFloor[:id]], [:refusal, 1], [:pinned, 1],
+						 [:findings, [ _StzFlowFinding("pinned-not-installed", tFac + ":" + vPins[:impl], "the pinned implementation is not installed; it is refused, not replaced") ]] ]
+				end
+				Add(vWhy, "pinned to '" + xImpls[i][:id] + "' (" + xImpls[i][:kind] + "); the registry does not override a pin")
+				xM = StzMeasurementOf(tFac, xImpls[i][:id], xFac[:goldenversion])
+				if Len(xM) = 0
+					Add(vWhy, "it is UNMEASURED on golden set " + xFac[:goldenversion] + ": its evidence is :unknown")
+				else
+					Add(vWhy, "measured " + String(xM[:score]) + " on golden set " + xFac[:goldenversion] + " (n=" + String(xM[:n]) + ")")
+				end
+				return _StzPlan(tFac, xImpls[i], vWhy, vRej, vFloor, 1)
+			end
+		end
+		return [ [:faculty, tFac], [:chosen, ""], [:kind, ""], [:why, [ "no implementation '" + vPins[:impl] + "'" ]], [:rejected, []],
+			 [:floor, vFloor[:id]], [:refusal, 1], [:pinned, 1],
+			 [:findings, [ _StzFlowFinding("unknown-implementation", tFac + ":" + vPins[:impl], "the faculty has no such implementation") ]] ]
+	end
+
+	# MP0: CAPABILITY BEFORE QUALITY. The floor first: one that cannot run here (no pack, not this OS) is set aside like an uninstalled
+	# model, and the court then sits without it
+	tLgR = ""
+	if Len(xReq[:languages]) = 1 tLgR = Lower(xReq[:languages][1]) end
+	xFloorAv = StzImplementationAvailable(vFloor, tLgR)
+	bFloorAv = StzIsTrue(xFloorAv[1])
+	if bFloorAv = false
+		Add(vRej, [ vFloor[:id], "unavailable here: " + xFloorAv[2] ])
+		Add(vWhy, "the floor '" + vFloor[:id] + "' is unavailable here (" + xFloorAv[2] + "): the court sits without it")
+	end
+
+	# 3. the hard filters, each recorded when it removes a candidate
+	vCand = []
+	vSet = []
+	if HasKey(vPins, :set) vSet = vPins[:set] end
+	for i = 1 to Len(xImpls)
+		xA = xImpls[i]
+		if xA[:kind] = "floor" loop end
+		if Len(vSet) > 0 and Len(StzFind(xA[:id], vSet)) = 0
+			Add(vRej, [ xA[:id], "not in the pinned set" ])
+			loop
+		end
+		if xA[:kind] = "service"
+			Add(vRej, [ xA[:id], "a service is never selected implicitly; pin it by name" ])
+			loop
+		end
+		xAvC = StzImplementationAvailable(xA, tLgR)
+		if not StzIsTrue(xAvC[1])
+			Add(vRej, [ xA[:id], "unavailable here: " + xAvC[2] ])
+			loop
+		end
+		if not StzIsTrue(StzImplementationIsInstalled(xA))
+			if xA[:kind] = "graph"
+				Add(vRej, [ xA[:id], "not installed (no file " + xA[:needle] + " in the models directory)" ])
+			else
+				Add(vRej, [ xA[:id], "not installed (no GGUF whose name contains '" + xA[:needle] + "')" ])
+			end
+			loop
+		end
+		# OpenMDW (the Linux Foundation's Open Model, Data and Weights licence) is permissive: it asks that the licence and notices travel
+		# with the weights, and limits no use -- Nemotron 3.5 Bolt's (MP2, 2026-11-12)
+		if xReq[:licence] = "permissive" and Len(StzFind(Lower(xA[:licence]), [ "apache-2.0", "mit", "bsd-3-clause", "bsd-2-clause", "isc", "n/a", "cc0-1.0", "openmdw-1.0", "openmdw-1.1" ])) = 0
+			Add(vRej, [ xA[:id], "licence '" + xA[:licence] + "' is not permissive" ])
+			loop
+		end
+		bLangOk = true
+		if Len(xReq[:languages]) > 0 and Len(StzFind("*", xA[:languages])) = 0
+			for l = 1 to Len(xReq[:languages])
+				if Len(StzFind(xReq[:languages][l], xA[:languages])) = 0 bLangOk = false end
+			end
+		end
+		if bLangOk = false
+			Add(vRej, [ xA[:id], "does not cover every required language" ])
+			loop
+		end
+		if xReq[:memory] > 0 and xA[:memory] > xReq[:memory]
+			Add(vRej, [ xA[:id], "needs " + String(xA[:memory]) + " MB, the budget is " + String(xReq[:memory]) + " MB" ])
+			loop
+		end
+		if StzIsTrue(xReq[:deterministic]) and not StzIsTrue(xA[:deterministic])
+			Add(vRej, [ xA[:id], "not deterministic" ])
+			loop
+		end
+		Add(vCand, xA)
+	end
+
+	# 4. the quality gate: measured, and STRICTLY better than the measured floor -- on the requested language's
+	# own measurements when the faculty is measured per language and the requirement names one language
+	tGold = xFac[:goldenversion]
+	if HasKey(xFac, :langkey) and xFac[:langkey] != "" and Len(xReq[:languages]) = 1
+		tLg = Lower(xReq[:languages][1])
+		if StzIsTrue(_StzAnyMeasuredIn(tFac, xImpls, tGold + "/" + tLg))
+			tGold = tGold + "/" + tLg
+			Add(vWhy, "judged on the '" + tLg + "' items of golden set " + xFac[:goldenversion] + " (the faculty is measured per language)")
+		else
+			Add(vWhy, "the golden set " + xFac[:goldenversion] + " has no measured '" + tLg + "' items: judged on the whole set")
+		end
+	end
+	xFM = StzMeasurementOf(tFac, vFloor[:id], tGold)
+	if not StzIsTrue(bFloorAv) xFM = [] end
+	xElig = []
+	for i = 1 to Len(vCand)
+		xA = vCand[i]
+		if Len(xFM) = 0 and bFloorAv = true
+			Add(vRej, [ xA[:id], "the floor is unmeasured on golden set " + tGold + ": there is no bar to beat" ])
+			loop
+		end
+		xM = StzMeasurementOf(tFac, xA[:id], tGold)
+		if Len(xM) = 0
+			Add(vRej, [ xA[:id], "UNMEASURED on golden set " + tGold + " (unknown is not good)" ])
+			loop
+		end
+		if Float(xM[:conformance]) < 1.0f
+			Add(vRej, [ xA[:id], "fails conformance (" + String(xM[:conformance]) + ")" ])
+			loop
+		end
+		if bFloorAv = true
+			if Float(xM[:score]) <= Float(xFM[:score])
+				Add(vRej, [ xA[:id], "does not beat the floor: measured " + String(xM[:score]) + " against the floor's " + String(xFM[:score]) ])
+				loop
+			end
+		end
+		if Float(xM[:score]) < Float(xReq[:quality])
+			Add(vRej, [ xA[:id], "measured " + String(xM[:score]) + " < the requested quality " + String(xReq[:quality]) ])
+			loop
+		end
+		Add(xElig, [ xA, xM ])
+	end
+
+	# 5. rank: higher measured quality, then smaller memory, then name (a tie is reported, not hidden)
+	if Len(xElig) > 1
+		for i = 1 to Len(xElig) - 1
+			for j = i + 1 to Len(xElig)
+				bSwap = false
+				if Float(xElig[j][2][:score]) > Float(xElig[i][2][:score])
+					bSwap = true
+				elseif Float(xElig[j][2][:score]) >= Float(xElig[i][2][:score]) and Float(xElig[j][2][:score]) <= Float(xElig[i][2][:score])
+					if xElig[j][1][:memory] < xElig[i][1][:memory]
+						bSwap = true
+					elseif xElig[j][1][:memory] = xElig[i][1][:memory] and xElig[j][1][:id] < xElig[i][1][:id]
+						bSwap = true
+					end
+				end
+				if bSwap = true
+					xT = xElig[i]
+					xElig[i] = xElig[j]
+					xElig[j] = xT
+				end
+			end
+		end
+	end
+
+	# 5b. THE COURT, the default gate for every faculty: the incumbent stays if it is upheld against the floor, and any other candidate
+	# stays only if it is upheld against the incumbent AND the floor; a missing record is not an acquittal
+	if Len(xElig) > 0
+		tInc = StzCourtIncumbent(tFac, tGold)
+		if tInc = "" tInc = vFloor[:id] end
+		# MP0: the court compares only implementations that can both run here: an unavailable floor or incumbent is not a bar
+		bIncAv = false
+		if tInc = vFloor[:id]
+			bIncAv = bFloorAv
+		else
+			for j = 1 to Len(xElig)
+				if xElig[j][1][:id] = tInc bIncAv = true end
+			end
+		end
+		vKept = []
+		for i = 1 to Len(xElig)
+			tId = xElig[i][1][:id]
+			vOthers = []
+			if StzIsTrue(bFloorAv) Add(vOthers, vFloor[:id]) end
+			if tId != tInc and tInc != vFloor[:id] and StzIsTrue(bIncAv) Add(vOthers, tInc) end
+			bOk = true
+			for k = 1 to Len(vOthers)
+				xV = StzCourtVerdictOf(tFac, tGold, tId, vOthers[k])
+				if Len(xV) = 0
+					Add(vRej, [ tId, "no court evidence against '" + vOthers[k] + "' on golden set " + tGold + " (RunGoldens records it; a hand-recorded measurement does not)" ])
+					bOk = false
+					exit
+				end
+				if xV[:verdict] != "upheld"
+					Add(vRej, [ tId, "the court REFUSED it against '" + vOthers[k] + "' on golden set " + tGold + ": " + String(xV[:gains]) +
+						" gains and " + String(xV[:losses]) + " losses among " + String(xV[:gains] + xV[:losses]) + " discordant items, P = " + String(xV[:p]) ])
+					bOk = false
+					exit
+				end
+			end
+			if StzIsTrue(bOk) Add(vKept, xElig[i]) end
+		end
+		if Len(vKept) > 0
+			if not StzIsTrue(bFloorAv) and (not StzIsTrue(bIncAv) or tInc = vKept[1][1][:id])
+				Add(vWhy, "the court had no implementation to compare '" + vKept[1][1][:id] + "' with here: neither the floor nor an incumbent can run")
+			else
+				Add(vWhy, "the court (incumbent '" + tInc + "') upheld '" + vKept[1][1][:id] + "' on golden set " + tGold)
+			end
+		end
+		xElig = vKept
+	end
+
+	if Len(xElig) > 0
+		xBest = xElig[1]
+		if Len(xFM) > 0
+			Add(vWhy, "'" + xBest[1][:id] + "' (" + xBest[1][:kind] + ") measured " + String(xBest[2][:score]) + " on golden set " + tGold +
+				    " (n=" + String(xBest[2][:n]) + "), which beats the floor's " + String(xFM[:score]) + " and the requested " + String(xReq[:quality]))
+		else
+			Add(vWhy, "'" + xBest[1][:id] + "' (" + xBest[1][:kind] + ") measured " + String(xBest[2][:score]) + " on golden set " + tGold +
+				    " (n=" + String(xBest[2][:n]) + "), the best measured implementation that can run here")
+		end
+		for i = 2 to Len(xElig)
+			Add(vRej, [ xElig[i][1][:id], "eligible but ranked lower (" + String(xElig[i][2][:score]) + " < " + String(xBest[2][:score]) + " or a larger footprint)" ])
+		end
+		if bFloorAv = true
+			Add(vWhy, "the floor '" + vFloor[:id] + "' is kept as the fallback")
+		else
+			Add(vWhy, "there is no fallback here: the floor '" + vFloor[:id] + "' cannot run")
+		end
+		return _StzPlan(tFac, xBest[1], vWhy, vRej, vFloor, 0)
+	end
+
+	# 6. fall back to the floor, SAYING SO -- or refuse, when the requirement asked not to settle for it. MP0: a floor that cannot run here
+	# is no fallback; the refusal then says what is missing, implementation by implementation
+	if bFloorAv = false
+		tWhat = "nothing can answer '" + tFac + "' here: the floor " + xFloorAv[2]
+		for r = 1 to Len(vRej)
+			if vRej[r][1] != vFloor[:id] tWhat += "; " + vRej[r][1] + ": " + vRej[r][2] end
+		end
+		Add(vWhy, tWhat)
+		return [ [:faculty, tFac], [:chosen, ""], [:kind, ""], [:why, vWhy], [:rejected, vRej], [:floor, vFloor[:id]], [:refusal, 1], [:pinned, 0],
+			 [:findings, [ _StzFlowFinding("unavailable-here", tFac, tWhat) ]] ]
+	end
+	Add(vWhy, "no model qualified; the floor '" + vFloor[:id] + "' is used")
+	if StzIsTrue(xReq[:refusebelow])
+		return [ [:faculty, tFac], [:chosen, ""], [:kind, ""], [:why, vWhy], [:rejected, vRej], [:floor, vFloor[:id]], [:refusal, 1], [:pinned, 0],
+			 [:findings, [ _StzFlowFinding("below-quality", tFac, "no implementation met the requirement and it forbids falling back to the floor") ]] ]
+	end
+	return _StzPlan(tFac, vFloor, vWhy, vRej, vFloor, 0)
+end
+# 1 when any implementation of the faculty has a measurement on that golden set (a per-language one included)
+func _StzAnyMeasuredIn(ptFac, pxImpls, ptGold)
+	for i = 1 to Len(pxImpls)
+		if Len(StzMeasurementOf(ptFac, pxImpls[i][:id], ptGold)) > 0 return true end
+	end
+	return false
+end
+func _StzPlan(ptFac, pxChosen, pvWhy, pxRej, pxFloor, pxPinned)
+	return [ [:faculty, ptFac], [:chosen, pxChosen[:id]], [:kind, pxChosen[:kind]], [:why, pvWhy], [:rejected, pxRej],
+		 [:floor, pxFloor[:id]], [:refusal, 0], [:findings, []], [:pinned, pxPinned], [:needle, pxChosen[:needle]] ]
+end
+# ---- RUN a faculty: resolve, make the model resident, run, FALL BACK to the floor if the model fails -----------
+# -> a parcel (a refusal parcel when nothing can answer). pxImplicit marks a resolution the library made on its
+# own (the implicit hooks of the design, section 8); every resolution is recorded in the trace either way.
+func StzRunFaculty(ptFaculty, pxInput, pvParams, pxReq, pxPins, pxImplicit)
+	xReq = pxReq
+	if not IsList(pxReq) or Len(pxReq) = 0
+		xReq = StzRequirementQ(ptFaculty).Data()
+	end
+	if IsObject(pxReq) xReq = pxReq.Data() end
+	# a faculty measured per language: the call's own language is the requirement's, unless one was stated
+	if Len(xReq[:languages]) = 0
+		tLg = StzGoldenLanguageOf(ptFaculty, pxInput, pvParams)
+		if tLg != "" xReq[:languages] = [ tLg ] end
+	end
+	xPlan = StzResolveFaculty(xReq, pxPins)
+	Add($vStzModelTrace, [ [:faculty, ptFaculty], [:chosen, xPlan[:chosen]], [:implicit, pxImplicit], [:refusal, xPlan[:refusal]], [:why, xPlan[:why]] ])
+	if StzIsTrue(xPlan[:refusal])
+		xOR = new stzParcel("refusal", [])
+		xOR._MakeRefusal(xPlan[:findings])
+		_StzNoteFacultyCall(ptFaculty, "", xOR)
+		return xOR
+	end
+	tErr = ""
+	if tErr = ""
+		oP = StzRunImplementation(ptFaculty, xPlan[:chosen], pxInput, pvParams)
+		if not StzIsTrue(oP.IsRefusal()) or StzIsTrue(xPlan[:pinned]) or xPlan[:kind] = "floor"
+			_StzNoteFacultyCall(ptFaculty, xPlan[:chosen], oP)
+			return oP
+		end
+		tErr = "the implementation's answer was refused: " + oP.CiteFindings()
+	end
+	# the chosen model failed and nobody pinned it: the floor answers, and the provenance says it fell back -- if it can run here (MP0);
+	# a floor that cannot is no fallback, and the refusal says both things
+	xAvF = StzImplementationAvailable(_StzImplRow(ptFaculty, xPlan[:floor]), _StzLangOfItem(ptFaculty, pxInput))
+	if not StzIsTrue(xAvF[1])
+		xOR = new stzParcel("refusal", [])
+		xOR._MakeRefusal([ _StzFlowFinding("unavailable-here", ptFaculty, "'" + xPlan[:chosen] + "' failed (" + tErr + ") and the floor '" +
+			xPlan[:floor] + "' cannot run here: " + xAvF[2]) ])
+		_StzNoteFacultyCall(ptFaculty, "", xOR)
+		return xOR
+	end
+	oF = StzRunImplementation(ptFaculty, xPlan[:floor], pxInput, pvParams)
+	if not StzIsTrue(oF.IsRefusal())
+		xProv = oF.Provenance()
+		xProv[1][:detail] = "fell back from '" + xPlan[:chosen] + "': " + tErr
+		oF._SetProvenance(xProv)
+	end
+	_StzNoteFacultyCall(ptFaculty, xPlan[:floor], oF)
+	return oF
+end
+# IM9a: a faculty asked by an AGENT is filed in the ledger under the agent's name -- who asked, which
+# implementation answered, and whether anything ran or the memo answered (a memo hit never reaches a model's
+# door, so without this line the agent's ask would leave no trace at all). Anyone else is not filed here: the
+# models' own doors already record every run.
+func _StzNoteFacultyCall(ptFaculty, ptImpl, poParcel)
+	if $tStzCaller = ""
+		return
+	end
+	if not StzSecurityLedgerIsOpen()
+		StzOpenSecurityLedger(4096)
+	end
+	tHow = "answered"
+	if StzIsTrue(poParcel.IsRefusal())
+		tHow = "refused"
+	end
+	tRan = "it ran"
+	if $bStzMemoHit = true
+		tRan = "from the memo, nothing ran"
+	end
+	StzNoteFact("faculty.call", $tStzCaller, ptFaculty + ":" + ptImpl, tHow + ", " + tRan)
+end
+func StzModelRegistryQ
+	return new stzModelRegistry()
+end
+# score one implementation on the faculty's golden set: [ :score, :n, :conformance ]
+# conformance = the share of golden inputs whose answer the faculty's COURT accepted (it must be 1 to be eligible)
+func StzScoreImplementation(ptFaculty, ptImplId, pvParams)
+	xIF = _StzFacultyRow(ptFaculty)
+	xFac = $vStzFaculties[xIF]
+	xG = xFac[:golden]
+	nOk = 0
+	nValid = 0
+	# a re-measurement replaces the old ledger rows of this implementation (the ledger is of ONE golden version)
+	for r = Len($vStzCalibration) to 1 step -1
+		if $vStzCalibration[r][:faculty] = ptFaculty and $vStzCalibration[r][:impl] = ptImplId Del($vStzCalibration, r) end
+	end
+	nN = Len(xG)
+	# per language, when the faculty is measured so: rows [ lang, ok, valid, n ]
+	vLg = []
+	# the verdict of every item, in golden order (1 right, 0 wrong or refused): the court's evidence -- and per language, rows [ lang, verdicts ]
+	vV = []
+	vLgV = []
+	nUnavail = 0
+	for i = 1 to nN
+		tLg = StzGoldenLanguageOf(ptFaculty, xG[i][1], [])
+		nK = 0
+		if tLg != ""
+			for j = 1 to Len(vLg)
+				if vLg[j][1] = tLg nK = j end
+			end
+			if nK = 0
+				Add(vLg, [ tLg, 0, 0, 0 ])
+				nK = Len(vLg)
+			end
+			vLg[nK][4] = vLg[nK][4] + 1
+		end
+		# MP0: an item this implementation cannot run HERE (no pack, wrong OS) is UNAVAILABLE: it is neither right nor wrong, it is not in
+		# the score's n, and the court skips it (verdict -1)
+		xAv = StzImplementationAvailable(_StzImplRow(ptFaculty, ptImplId), _StzLangOfItem(ptFaculty, xG[i][1]))
+		if not StzIsTrue(xAv[1])
+			Add(vV, -1)
+			if tLg != ""
+				vLg[nK][4] = vLg[nK][4] - 1
+				nQ = 0
+				for j = 1 to Len(vLgV)
+					if vLgV[j][1] = tLg nQ = j end
+				end
+				if nQ = 0
+					Add(vLgV, [ tLg, [] ])
+					nQ = Len(vLgV)
+				end
+				Add(vLgV[nQ][2], -1)
+			end
+			nUnavail++
+			loop
+		end
+		oP = StzRunImplementation(ptFaculty, ptImplId, xG[i][1], pvParams)
+		nV = 0
+		if not StzIsTrue(oP.IsRefusal())
+			nValid++
+			if nK > 0 vLg[nK][3] = vLg[nK][3] + 1 end
+			bRight = StzGoldenAgrees(xFac[:checker], oP.Value(), xG[i][2])
+			if bRight = true
+				nOk++
+				nV = 1
+				if nK > 0 vLg[nK][2] = vLg[nK][2] + 1 end
+			end
+			# the truth is KNOWN here, so an answer that carried a probability goes in the calibration ledger
+			if oP.P() >= 0
+				StzRecordCalibration(ptFaculty, ptImplId, oP.Certainty(), oP.P(), bRight)
+			end
+		end
+		Add(vV, nV)
+		if tLg != ""
+			nQ = 0
+			for j = 1 to Len(vLgV)
+				if vLgV[j][1] = tLg nQ = j end
+			end
+			if nQ = 0
+				Add(vLgV, [ tLg, [] ])
+				nQ = Len(vLgV)
+			end
+			Add(vLgV[nQ][2], nV)
+		end
+	end
+	# the score is over the items this implementation could run here
+	nA = nN - nUnavail
+	if nA <= 0 return [ [:score, 0], [:n, 0], [:conformance, 0], [:bylang, []], [:verdicts, vV], [:bylangverdicts, vLgV], [:unavailable, nUnavail] ] end
+	vBy = []
+	for j = 1 to Len(vLg)
+		if vLg[j][4] > 0
+			Add(vBy, [ vLg[j][1], Float(vLg[j][2]) / Float(vLg[j][4]), vLg[j][4], Float(vLg[j][3]) / Float(vLg[j][4]) ])
+		end
+	end
+	return [ [:score, Float(nOk) / Float(nA)], [:n, nA], [:conformance, Float(nValid) / Float(nA)], [:bylang, vBy], [:verdicts, vV], [:bylangverdicts, vLgV], [:unavailable, nUnavail] ]
+end
+func _StzForgetRows(ptFaculty, ptImplId, ptVersion)
+	for r = Len($vStzMeasurements) to 1 step -1
+		xA = $vStzMeasurements[r]
+		if xA[:faculty] = ptFaculty and xA[:impl] = ptImplId
+			if xA[:golden] = ptVersion or Left(xA[:golden], Len(ptVersion) + 1) = ptVersion + "/"
+				Del($vStzMeasurements, r)
+			end
+		end
+	end
+end
+func _StzImplRow(ptFaculty, ptImplId)
+	xIF = _StzFacultyRow(ptFaculty)
+	if xIF = 0 return [] end
+	xI = $vStzFaculties[xIF][:impls]
+	for i = 1 to Len(xI)
+		if xI[i][:id] = ptImplId return xI[i] end
+	end
+	return []
+end
+# the two-letter language of a golden item ("" when the faculty is not measured per language)
+func _StzLangOfItem(ptFaculty, pxInput)
+	return StzGoldenLanguageOf(ptFaculty, pxInput, [])
+end
+func StzRunGoldens(ptFaculty, pvParams)
+	return StzRunGoldensFor(ptFaculty, [], pvParams)
+end
+# the same, restricted to the named implementations (the floor is always measured: it is the bar)
+func StzRunGoldensFor(ptFaculty, pvtImplIds, pvParams)
+	xIF = _StzFacultyRow(ptFaculty)
+	if xIF = 0 StzRaise("RunGoldens: no faculty named '" + ptFaculty + "'.") end
+	xFac = $vStzFaculties[xIF]
+	vRows = []
+	# the floor first: its score is the bar
+	vOrder = []
+	for i = 1 to Len(xFac[:impls])
+		if xFac[:impls][i][:kind] = "floor" Add(vOrder, xFac[:impls][i]) end
+	end
+	for i = 1 to Len(xFac[:impls])
+		if xFac[:impls][i][:kind] != "floor" Add(vOrder, xFac[:impls][i]) end
+	end
+	vScored = []    # [ id, verdicts, bylangverdicts ] of every implementation scored here: the court's evidence
+	for i = 1 to Len(vOrder)
+		xA = vOrder[i]
+		if not StzIsTrue(StzImplementationIsInstalled(xA)) loop end
+		if Len(pvtImplIds) > 0 and xA[:kind] != "floor" and Len(StzFind(xA[:id], pvtImplIds)) = 0 loop end
+		if xA[:kind] = "service" loop end        # a service is measured only when someone pins and runs it deliberately
+		xS = StzScoreImplementation(ptFaculty, xA[:id], pvParams)
+		Add(vScored, [ xA[:id], xS[:verdicts], xS[:bylangverdicts] ])
+		# a re-measurement REPLACES this implementation's rows on this golden version, its per-language ones included: a language it can
+		# no longer run here must not keep an old row (MP0)
+		_StzForgetRows(ptFaculty, xA[:id], xFac[:goldenversion])
+		if xS[:n] = 0 loop end    # it could run none of the items here: no measurement, rather than a false zero
+		tNoteM = ""
+		if xS[:unavailable] > 0 tNoteM = "measured on " + StzPlacementOS() + "; " + String(xS[:unavailable]) + " item(s) unavailable here, not counted" end
+		StzRecordMeasurement(ptFaculty, xA[:id], xFac[:goldenversion], xS[:score], xS[:n], xS[:conformance], tNoteM)
+		Add(vRows, StzMeasurementOf(ptFaculty, xA[:id], xFac[:goldenversion]))
+		# and one row per language, filed under "<version>/<lang>" (the rows returned stay the whole-set ones)
+		xBy = xS[:bylang]
+		for j = 1 to Len(xBy)
+			StzRecordMeasurement(ptFaculty, xA[:id], xFac[:goldenversion] + "/" + xBy[j][1], xBy[j][2], xBy[j][3], xBy[j][4], "")
+		end
+	end
+	# THE COURT'S EVIDENCE, made where the measurement is made: every ordered pair of the implementations scored on the same items
+	_StzRecordCourtFromScores(ptFaculty, xFac[:goldenversion], vScored)
+	return vRows
+end
+# The court's evidence from verdict lists made elsewhere: paScored is [ [ id, verdicts, bylangverdicts ] ... ], every verdict list over the SAME
+# items in the same order (1 right, 0 wrong or refused); bylangverdicts is [ [ lang, verdicts ] ... ] or []. A guard that scores implementations
+# by hand calls this, so its measurement carries the evidence the default gate asks for.
+func StzRecordCourtFromVerdicts(ptFaculty, ptGolden, pxScored)
+	_StzRecordCourtFromScores(ptFaculty, ptGolden, pxScored)
+	return Len(pxScored) * (Len(pxScored) - 1)
+end
+func _StzRecordCourtFromScores(ptFaculty, ptGolden, pxScored)
+	for a = 1 to Len(pxScored)
+		for b = 1 to Len(pxScored)
+			if a = b loop end
+			xC = StzCourtCounts(pxScored[a][2], pxScored[b][2])
+			StzRecordCourtVerdict(ptFaculty, ptGolden, pxScored[a][1], pxScored[b][1], xC[1], xC[2], "RunGoldens")
+			# per language, on the items of that language both were scored on
+			xLa = pxScored[a][3]
+			xLb = pxScored[b][3]
+			for i = 1 to Len(xLa)
+				for j = 1 to Len(xLb)
+					if xLa[i][1] = xLb[j][1]
+						xC = StzCourtCounts(xLa[i][2], xLb[j][2])
+						StzRecordCourtVerdict(ptFaculty, ptGolden + "/" + xLa[i][1], pxScored[a][1], pxScored[b][1], xC[1], xC[2], "RunGoldens")
+					end
+				end
+			end
+		end
+	end
+end
+# Holds what the registry decided for a requirement: the implementation chosen, those rejected, and why.
+#
+# A plan is the registry's answer made readable. Chosen and Kind say what would run, Rejected lists
+# every implementation turned down with its reason, and Why writes the whole explanation one line
+# per fact. A plan can be a refusal, with an empty chosen id and findings, when a pin cannot be
+# honoured or the requirement forbids settling for the floor. Making a plan runs nothing.
+#
+#   receiver   o1 = StzFacultyQ("planpos")  o1.SetInputType(:text)  o1.SetOutputType(:number)
+#              o1.SetFloor("last", "StzFindLast")  o1 = StzModelRegistryQ().ResolveQ("planpos")
+#   example    ? o1.Chosen()
+#              #--> last
+#              ? o1.Kind()
+#              #--> floor
+#              ? o1.IsFloor()
+#              #--> 1
+#              ? @@( o1.Rejected() )
+#              #--> [ ]
+#   see        stzModelRegistry, stzRequirement
+class stzModelPlan from stzObject
+
+	@xPlan = []
+
+	# Wraps a plan produced by the registry so it can be read by name and explained.
+	#
+	#   paPlan     a plan as the registry returns it: a list of [ key, value ] pairs faculty,
+	#              chosen, kind, why, rejected, floor, refusal, findings, pinned
+	#   returns    nothing; the object is built
+	#   note       the plan is kept as a copy, so changing the list afterwards does not change the
+	#              object
+	#   warning    the list is not checked: an empty list is accepted and the readers then return
+	#              empty values
+	#   see        stzModelRegistry, Data
+	def init(pvPlan)
+		@xPlan = pvPlan
+	end
+	# Returns the plan as the list of [ key, value ] pairs it was built from.
+	#
+	#   returns    a list of pairs: faculty, chosen, kind, why, rejected, floor, refusal, findings,
+	#              pinned and needle
+	#   see        Why, Chosen
+	def Data
+		return @xPlan
+	end
+	# Returns the name of the faculty the plan is for.
+	#
+	#   returns    a text
+	#   see        Chosen, Data
+	def Faculty
+		return @xPlan[:faculty]
+	end
+	# Returns the id of the implementation the plan picked.
+	#
+	#   returns    a text; an empty text when the plan is a refusal
+	#   see        Kind, Floor, IsRefusal
+	def Chosen
+		return @xPlan[:chosen]
+	end
+	# Returns which kind of implementation the plan picked.
+	#
+	#   returns    a text: floor, model, dlm, graph (a model file run by the engine) or service; an empty text for a refusal
+	#   note       the registry picks a service only when it was pinned by name
+	#   see        Chosen, IsFloor
+	def Kind
+		return @xPlan[:kind]
+	end
+	# Returns the id of the faculty's floor, the fallback the plan keeps.
+	#
+	#   returns    a text; an empty text when the faculty is unknown
+	#   note       this is the floor's id and not its row: Floor of the faculty returns the row
+	#   see        Chosen, IsFloor
+	def Floor
+		return @xPlan[:floor]
+	end
+	# TRUE if the plan is a refusal: nothing can answer, or a pin cannot be honoured, or the requirement forbids the floor.
+	#
+	#   returns    TRUE or FALSE
+	#   note       a refusal plan has an empty chosen id and its findings say why
+	#   see        Findings, Why
+	def IsRefusal
+		return @xPlan[:refusal]
+	end
+	# TRUE if the plan picked the faculty's floor, whether the registry fell back to it or it was pinned.
+	#
+	#   returns    TRUE or FALSE
+	#   see        Kind, Chosen
+	def IsFloor
+		return @xPlan[:kind] = "floor"
+	end
+	# Returns each implementation the plan turned down, with the reason.
+	#
+	#   returns    a list of [ id, reason ] pairs; [ ] when nothing was rejected
+	#   note       reasons name the filter: not installed, not permissive, memory, language,
+	#              determinism, unmeasured, not beating the floor, a lower rank, a service
+	#   see        Why, Chosen
+	def Rejected
+		return @xPlan[:rejected]
+	end
+	# Returns the findings of a refusal plan, in the house shape.
+	#
+	#   returns    a list of findings, each [ rule, subject, where, severity, message ]; [ ] when
+	#              the plan is not a refusal
+	#   see        IsRefusal, Why
+	def Findings
+		return @xPlan[:findings]
+	end
+	# Returns the whole explanation: the choice, one line per reason, then each rejection and each finding.
+	#
+	#   returns    a text with one line per fact, starting with the faculty and the chosen
+	#              implementation or REFUSED
+	#   note       the scores it quotes are measured by the registry on the golden set and are not
+	#              judged by a person
+	#   see        Rejected, Findings, Data
+	#@ aka  the whole explanation, one line per fact
+	def Why
+		xC = @xPlan[:faculty] + " -> "
+		if StzIsTrue(@xPlan[:refusal])
+			xC += "REFUSED"
+		else
+			xC += @xPlan[:chosen] + " (" + @xPlan[:kind] + ")"
+		end
+		for i = 1 to Len(@xPlan[:why])
+			xC += Char(10) + "  " + @xPlan[:why][i]
+		end
+		for i = 1 to Len(@xPlan[:rejected])
+			xC += Char(10) + "  rejected " + @xPlan[:rejected][i][1] + ": " + @xPlan[:rejected][i][2]
+		end
+		for i = 1 to Len(@xPlan[:findings])
+			xC += Char(10) + "  finding " + @xPlan[:findings][i][:rule] + ": " + @xPlan[:findings][i][:message]
+		end
+		return xC
+end
+	end
+# Resolves a requirement to the implementation of a faculty that should run, from what was measured, and stores the measurements.
+#
+# The registry trusts only measurements: an implementation with none is unknown and never chosen,
+# and a model is chosen only when its score strictly beats the measured floor on the faculty's
+# golden set and reaches the requested quality. RunGoldens records those scores, SaveMeasurements
+# and LoadMeasurements keep them in a text file, and a pin always overrides the registry. It is a
+# handle on process-wide tables, so every object sees the same measurements.
+# StzModelPolicy(:deterministic), or the environment STZ_MODELS=off, puts every faculty on its
+# floor. Scores are computed by the class from the goldens; no person has judged the output of any
+# model.
+#
+#   receiver   o1 = StzModelRegistryQ()
+#   example    o2 = StzFacultyQ("regpos")
+#              o2.SetInputType(:text)
+#              o2.SetOutputType(:number)
+#              o2.SetFloor("last", "StzFindLast")
+#              o2.AddGolden("b", 2)
+#              o2.AddImplementation([ :id = "first", :kind = "model", :fn = "StzFindFirst", :licence = "mit" ])
+#              ? o1.Resolve("regpos")[:chosen]
+#              #--> last
+#              StzRecordMeasurement("regpos", "last", "v1", 0.5, 2, 1, "")
+#              StzRecordMeasurement("regpos", "first", "v1", 1, 2, 1, "")
+#              ? o1.Resolve("regpos")[:chosen]
+#              #--> first
+#              ? o1.MeasurementOf("regpos", "first")[:score]
+#              #--> 1
+#   see        stzFaculty, stzRequirement, stzModelPlan, stzFlow
+class stzModelRegistry from stzObject
+
+	# Builds a handle on the process-wide registry of measurements; it holds no state of its own.
+	#
+	#   returns    nothing; the object is built
+	#   note       every handle reads the same measurements, the same model trace and the same
+	#              policy, so there is one registry per process
+	#   see        StzModelRegistryQ, Measurements
+	def init
+	end
+	# Resolves a requirement to the implementation that should run and returns the plan as data.
+	#
+	#   pReq       a faculty name, an stzRequirement, or the list its Data returns
+	#   returns    a plan: a list of [ key, value ] pairs faculty, chosen, kind, why, rejected,
+	#              floor, refusal, findings, pinned and needle
+	#   note       a model is chosen only when its measured score strictly beats the floor's and
+	#              reaches the requested quality, and the floor stays as the fallback; under
+	#              StzModelPolicy(:deterministic) or STZ_MODELS=off every faculty resolves to its
+	#              floor; ResolveQ returns the same plan as an stzModelPlan, ready to explain
+	#   warning    an unknown faculty, or one with no floor, gives a plan with refusal 1 and its
+	#              findings, not an error; with no measurement the floor is chosen, because an
+	#              unmeasured model is unknown and never good
+	#   see        ResolveQ, MeasurementOf, stzRequirement
+	#@ aka  stateless handle over the global tables
+	def Resolve(pxReq)
+		return StzResolveFaculty(pxReq, [])
+	end
+	def ResolveQ(pxReq)
+		return new stzModelPlan(StzResolveFaculty(pxReq, []))
+	end
+	# Returns every measurement recorded in the process, in the order recorded.
+	#
+	#   returns    a list of rows, each a list of [ key, value ] pairs: faculty, impl, golden,
+	#              score, n, conformance, date, note
+	#   note       a new measurement of the same implementation on the same golden version replaces
+	#              the old row and goes to the end
+	#   see        MeasurementOf, RunGoldens, SaveMeasurements
+	def Measurements
+		return StzMeasurements()
+	end
+	# Returns the measurement recorded for one implementation under the faculty's current golden version.
+	#
+	#   pcFaculty   the faculty's name
+	#   pcImpl      the id of the implementation
+	#   returns     a row of [ key, value ] pairs faculty, impl, golden, score, n, conformance,
+	#               date, note; [ ] when none
+	#   note        score is the share of golden inputs whose answer the checker accepted, and
+	#               conformance the share the court accepted: both are computed by the class, not
+	#               judged by a person
+	#   warning     an unknown faculty gives [ ] and not an error; after SetGoldenVersion the
+	#               earlier rows are not found
+	#   see         Measurements, RunGoldens
+	def MeasurementOf(ptFaculty, ptImpl)
+		xIF = _StzFacultyRow(ptFaculty)
+		if xIF = 0 return [] end
+		return StzMeasurementOf(ptFaculty, ptImpl, $vStzFaculties[xIF][:goldenversion])
+	end
+	# Runs the faculty's golden set through every installed implementation, the floor first, and records the scores.
+	#
+	#   pcFaculty   the name of the faculty to measure
+	#   returns     the rows recorded: one measurement per implementation run
+	#   note        the floor is run first because its score is the bar a model must strictly beat
+	#   warning     raises an error for an unknown faculty; a model whose file is not in the models
+	#               directory is skipped and a service is never run; an answer that stated a
+	#               probability also enters the calibration ledger; the golden loop writes the
+	#               merged defaults back into the list it passes, so a faculty whose default params
+	#               are not [ key, value ] pairs is scored on grown params; not exercised with a
+	#               real model: the answer shape is read from the code
+	#   see         RunGoldensFor, Measurements, Resolve
+	#@ aka  RUN a faculty's golden set through EVERY implementation that is installed -- the floor first, because its score is the bar -- and record what was measured. Returns the rows recorded.
+	# The measurement of one implementation on the items of one language of the faculty's golden set, [ ] when
+	# the faculty is not measured per language or that language was not measured.
+	#
+	#   pcFaculty  the faculty's name
+	#   pcImpl     the implementation's id
+	#   pcLang     a language code or tag ("ru", "ru-RU")
+	#   returns    a measurement row (faculty, impl, golden, score, n, conformance, date, note), or [ ]
+	#   see        MeasurementOf, RunGoldens, stzFaculty.SetGoldenLanguageKey
+	def MeasurementOfIn(ptFaculty, ptImpl, ptLang)
+		xIF = _StzFacultyRow(ptFaculty)
+		if xIF = 0 return [] end
+		return StzMeasurementOf(ptFaculty, ptImpl, $vStzFaculties[xIF][:goldenversion] + "/" + Lower(Left(StzTextOf(ptLang), 2)))
+	end
+	# Measures a faculty on its golden set and records the scores.
+	#
+	#   pcFaculty  the name of the faculty to measure
+	#   returns    the rows recorded
+	#   see        RunGoldensFor, Measurements
+	def RunGoldens(ptFaculty)
+		return StzRunGoldens(ptFaculty, [])
+	end
+	# Measures the floor and the named implementations on the golden set and records the scores.
+	#
+	#   pcFaculty    the name of the faculty to measure
+	#   pacImplIds   the ids of the non-floor implementations to measure
+	#   returns      the rows recorded: the floor and each named implementation that is installed
+	#   note         the floor is always measured, because it is the bar; implementations not named
+	#                keep their earlier rows
+	#   warning      raises an error for an unknown faculty; ids that are not installed, and
+	#                services, are skipped; not exercised with a real model: the answer shape is
+	#                read from the code
+	#   see          RunGoldens, Measurements
+	def RunGoldensFor(ptFaculty, pvtImplIds)
+		return StzRunGoldensFor(ptFaculty, pvtImplIds, [])
+	end
+	# Writes every measurement to a text file, one line per row after a header, overwriting the file.
+	#
+	#   pcPath     the file to write
+	#   returns    nothing; the file is written
+	#   note       each line holds faculty, impl, golden, score, n, conformance, date and note
+	#              separated by vertical bars, so a note containing a bar would not read back whole
+	#   see        LoadMeasurements, Measurements
+	def SaveMeasurements(ptPath)
+		StzSaveMeasurements(ptPath)
+	end
+	# Reads a file written by SaveMeasurements back into the registry and returns how many rows it took.
+	#
+	#   pcPath     the file to read
+	#   returns    a number: the rows loaded; 0 for a missing file
+	#   note       a row for an implementation already measured on the same golden version replaces
+	#              it, the saved date is kept, and lines with fewer than six fields are skipped
+	#   see        SaveMeasurements, Measurements
+	def LoadMeasurements(ptPath)
+		return StzLoadMeasurements(ptPath)
+	end
+end

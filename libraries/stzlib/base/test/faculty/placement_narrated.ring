@@ -7,7 +7,7 @@
 #   - a MEASUREMENT marks an item it cannot run as UNAVAILABLE: not in its n, not in its score, skipped by the court
 #   - a RESOLUTION sets aside what cannot run here, the floor included, with the reason in the Why; the court sits with what can
 #   - nothing available is a REFUSAL that says what is missing; a failed model never falls back to a floor that cannot run
-#   - $cStzPlacementOS resolves as if on another operating system (what MP2's reports for a deployment target stand on)
+#   - $tStzPlacementOS resolves as if on another operating system (what MP2's reports for a deployment target stand on)
 #
 # The faculty here needs no engine and no model file: the "implementations" are Ring functions of known behaviour.
 #   :greet   say a greeting back in capitals; golden items in English, French and Klingon (tlh)
@@ -39,14 +39,14 @@ Scenario("An implementation says where it can run")
 		oF.AddGolden(aGold[i][1], aGold[i][2])
 	next
 	oF.SetAvailability("native", [ "windows" ], "_PcNativeProbe")
-	$cStzPlacementOS = "windows"
+	$tStzPlacementOS = "windows"
 	Then("the floor can run English here", StzImplementationAvailable(_StzImplRow(:greet, "native"), "en")[1], 1)
 	Then("it cannot run Klingon here, and says why", StzImplementationAvailable(_StzImplRow(:greet, "native"), "tlh")[2], "no 'tlh' pack here")
-	$cStzPlacementOS = "linux"
+	$tStzPlacementOS = "linux"
 	Then("on Linux it cannot run at all: its platforms say so before its probe is asked",
 	     StzImplementationAvailable(_StzImplRow(:greet, "native"), "en")[2], "exists only on windows; this is linux")
 	Then("the model, declared nowhere in particular, runs on Linux", StzImplementationAvailable(_StzImplRow(:greet, "learned"), "tlh")[1], 1)
-	$cStzPlacementOS = "windows"
+	$tStzPlacementOS = "windows"
 EndScenario()
 
 Scenario("A measurement does not count what could not run")
@@ -70,10 +70,10 @@ Scenario("A resolution sets aside what cannot run here, and says so")
 	Then("...and the Why says the floor is unavailable and why", StzFindFirst("the floor 'native' is unavailable here (no 'tlh' pack here)", oP.Why()) > 0, TRUE)
 	Then("...says the court had nothing to compare it with", StzFindFirst("the court had no implementation to compare 'learned' with here", oP.Why()) > 0, TRUE)
 	Then("...and does NOT promise a fallback that cannot run", StzFindFirst("there is no fallback here", oP.Why()) > 0 and StzFindFirst("kept as the fallback", oP.Why()) = 0, TRUE)
-	$cStzPlacementOS = "linux"
+	$tStzPlacementOS = "linux"
 	oP = oReg.ResolveQ(StzRequirementQ(:greet).RequireLanguagesQ([ "en" ]))
 	Then("as on Linux, even English goes to the model: the floor exists only on Windows", oP.Chosen(), "learned")
-	$cStzPlacementOS = "windows"
+	$tStzPlacementOS = "windows"
 EndScenario()
 
 Scenario("Nothing available is a refusal that names what is missing")
@@ -81,11 +81,11 @@ Scenario("Nothing available is a refusal that names what is missing")
 	oG.SetInputTypeQ(:record).SetOutputTypeQ(:text).SetFloorQ("native", "_PcUpper").SetGoldenCheckerQ("exact").SetGoldenVersionQ("v1")
 	oG.AddGolden([ :text = "a", :lang = "en" ], "A")
 	oG.SetAvailability("native", [ "windows" ], "")
-	$cStzPlacementOS = "linux"
+	$tStzPlacementOS = "linux"
 	oP = StzModelRegistryQ().ResolveQ(StzRequirementQ(:greet_nowhere))
 	Then("on Linux, a faculty whose only implementation is Windows-only is a refusal", oP.IsRefusal(), 1)
 	Then("...and the refusal says what cannot run and why", StzFindFirst("nothing can answer 'greet_nowhere' here: the floor exists only on windows", oP.Why()) > 0, TRUE)
-	$cStzPlacementOS = "windows"
+	$tStzPlacementOS = "windows"
 EndScenario()
 
 Scenario("A model that fails never falls back to a floor that cannot run")
@@ -130,10 +130,10 @@ Scenario("The real :ocr on this machine")
 		? "   no platform OCR on this machine: every :ocr call is the model's"
 		Then("no platform OCR here: English goes to the model", oReg.ResolveQ(StzRequirementQ(:ocr).RequireLanguagesQ([ "en" ])).Chosen(), "ppocr")
 	ok
-	$cStzPlacementOS = "linux"
+	$tStzPlacementOS = "linux"
 	Then("as on Linux, French goes to the model: the platform engine exists only on Windows", oReg.ResolveQ(StzRequirementQ(:ocr).RequireLanguagesQ([ "fr" ])).Chosen(), "ppocr")
 	Then("and :faces to yunet, for the same reason", oReg.ResolveQ(StzRequirementQ(:faces)).Chosen(), "yunet")
-	$cStzPlacementOS = ""
+	$tStzPlacementOS = ""
 EndScenario()
 
 Scenario("The report (MP1) says what the registry chooses, here and on another system")
@@ -153,7 +153,7 @@ Scenario("The report (MP1) says what the registry chooses, here and on another s
 	aL = StzModelsReportFor("linux")
 	Then("on Linux the report gives :faces to yunet", _PcEntry(aL, "faces", "")[:chosen], "yunet")
 	Then("...and :ocr in French to the model, the floor being unavailable there", _PcEntry(aL, "ocr", "fr")[:chosen], "ppocr")
-	Then("...and the report sets $cStzPlacementOS back when it is done", $cStzPlacementOS, "")
+	Then("...and the report sets $tStzPlacementOS back when it is done", $tStzPlacementOS, "")
 	cT = StzModelsReportText()
 	Then("the text names what cannot run here and why", StzFindFirst("UNAVAILABLE: no 'ru' language pack here", cT) > 0 or StzOcrPlatformHas("ru-RU"), TRUE)
 	cPage = StzModelsReportPage(StzReplace(WorkingDirectory(), "\", "/") + "/results/models_report.html")

@@ -26,13 +26,13 @@ ok
 nFrom = 0 + sysargv[5]
 nTo = 0 + sysargv[6]
 nRow = _StzFacultyRow("letterhead")
-aG = $aStzFaculties[nRow][:golden]
+aG = $vStzFaculties[nRow][:golden]
 if nTo > len(aG) nTo = len(aG) ok
 aSlice = []
 for i = nFrom to nTo
 	add(aSlice, aG[i])
 next
-$aStzFaculties[nRow][:golden] = aSlice
+$vStzFaculties[nRow][:golden] = aSlice
 aS = StzScoreImplementation("letterhead", cImpl, [])
 ? "SLICE " + cImpl + " ok=" + (aS[:score] * aS[:n]) + " n=" + aS[:n] + " of " + len(aG)
 

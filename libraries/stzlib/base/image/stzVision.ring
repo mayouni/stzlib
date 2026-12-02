@@ -139,9 +139,9 @@ func _StzVisionDoor(pcFaculty, pcFile, pcWhat)
 		StzOpenSecurityLedger(4096)
 	ok
 	_cWhat_ = pcFaculty + ": " + pcWhat + " in " + StzEngineNeuralVisionMs() + " ms"
-	if $cStzCaller != ""
+	if $tStzCaller != ""
 		# IM9a: an agent is acting -- the record says which one (the origin field)
-		StzNoteFactFrom("model.call", "stzImage", pcFile, _cWhat_, "agent:" + $cStzCaller)
+		StzNoteFactFrom("model.call", "stzImage", pcFile, _cWhat_, "agent:" + $tStzCaller)
 		return
 	ok
 	StzNoteFact("model.call", "stzImage", pcFile, _cWhat_)

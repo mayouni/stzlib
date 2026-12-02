@@ -17,13 +17,13 @@ nTo = 0 + sysargv[6]
 StzTicketAppDeclare()
 
 nRow = _StzFacultyRow(cFac)
-aG = $aStzFaculties[nRow][:golden]
+aG = $vStzFaculties[nRow][:golden]
 if nTo > len(aG) nTo = len(aG) ok
 aSlice = []
 for i = nFrom to nTo
 	add(aSlice, aG[i])
 next
-$aStzFaculties[nRow][:golden] = aSlice
+$vStzFaculties[nRow][:golden] = aSlice
 
 t0 = clock()
 aS = StzScoreImplementation(cFac, cImpl, [])

@@ -21,6 +21,6 @@ cNote = ""
 if len(sysargv) >= 8 cNote = sysargv[8] ok
 
 nRow = _StzFacultyRow(cFac)
-StzRecordMeasurement(cFac, cImpl, $aStzFaculties[nRow][:goldenversion], nRight / nItems, nItems, nValid / nItems, cNote)
+StzRecordMeasurement(cFac, cImpl, $vStzFaculties[nRow][:goldenversion], nRight / nItems, nItems, nValid / nItems, cNote)
 StzSaveMeasurements(cStore)
 ? "RECORDED " + cFac + " / " + cImpl + "  score=" + (nRight / nItems) + "  n=" + nItems

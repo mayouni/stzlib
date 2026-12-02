@@ -75,7 +75,7 @@ Scenario("A missing file: the setup plan says what to do, and what it is worth")
 		"file|vision/__not_here__.gguf|1234567|" + copy("ab", 32) + "|MIT|download|https://example.org/demo.gguf|1234567|" + copy("ab", 32) + "|download, save as vision/__not_here__.gguf" + char(10) +
 		"requires|demo|smart|vision/__not_here__.gguf|" + char(10) +
 		"requires|demo_floorless|plain|vision/__not_here__.gguf|" + char(10))
-	$cStzCatalogPath = cCat
+	$tStzCatalogPath = cCat
 	StzModelCatalogReload()
 	oD = StzFacultyQ(:demo)
 	oD.SetInputTypeQ(:text).SetOutputTypeQ(:text).SetFloorQ("plain", "_CatEcho").SetGoldenCheckerQ("exact").SetGoldenVersionQ("v1")
@@ -95,7 +95,7 @@ Scenario("A missing file: the setup plan says what to do, and what it is worth")
 	oP2 = StzModelRegistryQ().ResolveQ(StzRequirementQ(:demo_floorless))
 	Then("a FLOOR whose file is missing cannot run either: the faculty is a refusal that names the file", oP2.IsRefusal() = 1 and StzFindFirst("needs vision/__not_here__.gguf", oP2.Why()) > 0, TRUE)
 	? StzModelSetupPlanText("demo")
-	$cStzCatalogPath = ""
+	$tStzCatalogPath = ""
 	StzModelCatalogReload()
 EndScenario()
 

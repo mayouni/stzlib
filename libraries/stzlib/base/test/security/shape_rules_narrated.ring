@@ -12,11 +12,11 @@ load "../_narrated.ring"
 nl = char(10)
 
 Scenario("1. global-restored-by-hand: PHP2Shell's shape")
-	cPlanted = "func Cycle()" + nl + "	_cPrev_ = $cStzCaller" + nl + "	$cStzCaller = @tName" + nl +
-		"	DoWork()" + nl + "	$cStzCaller = _cPrev_" + nl
-	cGuarded = "func Cycle()" + nl + "	_cPrev_ = $cStzCaller" + nl + "	$cStzCaller = @tName" + nl +
-		"	try" + nl + "		DoWork()" + nl + "	catch" + nl + "		$cStzCaller = _cPrev_" + nl + "		raise(cCatchError)" + nl + "	done" + nl +
-		"	$cStzCaller = _cPrev_" + nl
+	cPlanted = "func Cycle()" + nl + "	_cPrev_ = $tStzCaller" + nl + "	$tStzCaller = @tName" + nl +
+		"	DoWork()" + nl + "	$tStzCaller = _cPrev_" + nl
+	cGuarded = "func Cycle()" + nl + "	_cPrev_ = $tStzCaller" + nl + "	$tStzCaller = @tName" + nl +
+		"	try" + nl + "		DoWork()" + nl + "	catch" + nl + "		$tStzCaller = _cPrev_" + nl + "		raise(cCatchError)" + nl + "	done" + nl +
+		"	$tStzCaller = _cPrev_" + nl
 	cUnrelated = "func Cycle()" + nl + "	_n_ = $nCount" + nl + "	$nCount = 0" + nl + "	DoWork()" + nl
 	Then("fires on a save and a hand restore with no try", Fires(:global_restored_by_hand, cPlanted), 1)
 	Then("silent when a try stands between (negative sibling)", Fires(:global_restored_by_hand, cGuarded), 0)

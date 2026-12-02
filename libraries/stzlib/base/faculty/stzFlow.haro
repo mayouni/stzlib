@@ -17,16 +17,16 @@
 #                                                              #
 #--------------------------------------------------------------#
 
-func StzFlowQ(pcName)
-	return new stzFlow(pcName)
-
+func StzFlowQ(ptName)
+	return new stzFlow(ptName)
+end
 # the stage rows are plain lists: [ :id, :faculty, :params, :impl, :floor, :set ]
-func _StzFlowStageRow(paStages, pcId)
-	for _i_ = 1 to len(paStages)
-		if paStages[_i_][:id] = pcId return _i_ ok
-	next
+func _StzFlowStageRow(pxStages, ptId)
+	for i = 1 to Len(pxStages)
+		if pxStages[i][:id] = ptId return i end
+	end
 	return 0
-
+end
 # Wires faculties into a data flow whose stages are checked before they run and whose results are parcels.
 #
 # A flow names faculties and never models, so any stage can be pinned to one implementation, to a
@@ -52,12 +52,12 @@ func _StzFlowStageRow(paStages, pcId)
 class stzFlow from stzObject
 
 	@tName = ""
-	@aStages = []
-	@aEdges = []              # [ from, to ]
+	@vStages = []
+	@xEdges = []              # [ from, to ]
 	@oGraph = ""
-	@bFloorEverywhere = 0
-	@aParcels = []            # [ id, parcel ] of the last run
-	@aPlanCache = []
+	@bFloorEverywhere = false
+	@vParcels = []            # [ id, parcel ] of the last run
+	@vPlanCache = []
 
 	# Builds an empty flow of that name, with an empty stzGraph of its own to hold the stages.
 	#
@@ -66,26 +66,26 @@ class stzFlow from stzObject
 	#   note       a flow is built stage by stage with AddStage and ConnectStages, and is checked
 	#              before it runs
 	#   see        StzFlowQ, AddStage
-	def init(pcName)
-		@tName = pcName
-		@oGraph = new stzGraph(pcName)
-
+	def init(ptName)
+		@tName = ptName
+		@oGraph = new stzGraph(ptName)
+	end
 	# Returns the name the flow was built with.
 	#
 	#   returns    a text
 	#   see        StzFlowQ, Explain
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Returns the stzGraph the flow composes, with one node per stage and one edge per connection.
 	#
 	#   returns    an stzGraph
 	#   note       cycle detection and reachability of the graph apply to the flow unchanged
 	#   see        AddStage, ConnectStages
 	#@ aka  the stzGraph this flow composes: cycle detection, reachability and the rule gate apply to it unchanged
-	def Graph()
+	def Graph
 		return @oGraph
-
+	end
 	# Returns the stage rows in the order they were added.
 	#
 	#   returns    a list of rows, each a list of [ key, value ] pairs: id, faculty, params, impl,
@@ -95,36 +95,36 @@ class stzFlow from stzObject
 	#   warning    after a run the params of a stage hold the faculty's defaults merged in, because
 	#              the run writes the merge back into the stage's list
 	#   see        StageIds, AddStage, PinStage
-	def Stages()
-		return @aStages
-
+	def Stages
+		return @vStages
+	end
 	# Returns the ids of the stages in the order they were added.
 	#
 	#   returns    a list of text
 	#   note       the order added is not the order run: TopologicalOrder gives the order of the
 	#              data flow
 	#   see        Stages, TopologicalOrder
-	def StageIds()
-		_a_ = []
-		for _i_ = 1 to len(@aStages)
-			add(_a_, @aStages[_i_][:id])
-		next
-		return _a_
-
+	def StageIds
+		vA = []
+		for i = 1 to Len(@vStages)
+			Add(vA, @vStages[i][:id])
+		end
+		return vA
+	end
 	# Returns the connections between stages, in the order they were made.
 	#
 	#   returns    a list of [ from, to ] pairs of stage ids
 	#   see        ConnectStages, Predecessors
-	def Edges()
-		return @aEdges
-
+	def Edges
+		return @xEdges
+	end
 	# Returns how many stages the flow holds.
 	#
 	#   returns    a number
 	#   see        StageIds, AddStage
-	def NumberOfStages()
-		return len(@aStages)
-
+	def NumberOfStages
+		return Len(@vStages)
+	end
 	# Adds a stage that runs a declared faculty; the flow names faculties and never models.
 	#
 	#   pcId        the stage's id, unique in the flow
@@ -137,21 +137,21 @@ class stzFlow from stzObject
 	#               declared, naming the declared ones
 	#   see         ConnectStages, PinStage, StzFacultyQ
 	#@ aka  -- building: active verbs, each with its Q twin ----------------------------------------------
-	def AddStage(pcId, pcFaculty, paParams)
-		if _StzFlowStageRow(@aStages, pcId) > 0
-			stzraise("AddStage: the flow '" + @tName + "' already has a stage '" + pcId + "'.")
-		ok
-		if NOT StzHasFaculty(pcFaculty)
-			stzraise("AddStage: no faculty named '" + pcFaculty + "' is declared (declared: " + @@(StzFacultyNames()) + ").")
-		ok
-		if NOT isList(paParams) paParams = [] ok
-		add(@aStages, [ :id = pcId, :faculty = lower(pcFaculty), :params = paParams, :impl = "", :floor = 0, :set = [] ])
-		@oGraph.AddNode(pcId)
-
-		def AddStageQ(pcId, pcFaculty, paParams)
-			This.AddStage(pcId, pcFaculty, paParams)
-			return This
-
+	def AddStage(ptId, ptFaculty, pvParams)
+		if _StzFlowStageRow(@vStages, ptId) > 0
+			StzRaise("AddStage: the flow '" + @tName + "' already has a stage '" + ptId + "'.")
+		end
+		if not StzHasFaculty(ptFaculty)
+			StzRaise("AddStage: no faculty named '" + ptFaculty + "' is declared (declared: " + @@(StzFacultyNames()) + ").")
+		end
+		if not IsList(pvParams) pvParams = [] end
+		Add(@vStages, [ [:id, ptId], [:faculty, Lower(ptFaculty)], [:params, pvParams], [:impl, ""], [:floor, 0], [:set, []] ])
+		@oGraph.AddNode(ptId)
+	end
+		def AddStageQ(ptId, ptFaculty, pvParams)
+			this.AddStage(ptId, ptFaculty, pvParams)
+			return this
+		end
 	# Connects the output of one stage to the input of another, in the order given.
 	#
 	#   pcFrom     the id of the producing stage
@@ -161,20 +161,20 @@ class stzFlow from stzObject
 	#   warning    raises an error when either stage is not in the flow; nothing is checked about
 	#              types, cycles or fan-in here, those are findings of CheckRules
 	#   see        AddStage, Predecessors, CheckRules
-	def ConnectStages(pcFrom, pcTo)
-		if _StzFlowStageRow(@aStages, pcFrom) = 0
-			stzraise("ConnectStages: no stage '" + pcFrom + "'.")
-		ok
-		if _StzFlowStageRow(@aStages, pcTo) = 0
-			stzraise("ConnectStages: no stage '" + pcTo + "'.")
-		ok
-		add(@aEdges, [ pcFrom, pcTo ])
-		@oGraph.AddEdge(pcFrom, pcTo)
-
-		def ConnectStagesQ(pcFrom, pcTo)
-			This.ConnectStages(pcFrom, pcTo)
-			return This
-
+	def ConnectStages(ptFrom, ptTo)
+		if _StzFlowStageRow(@vStages, ptFrom) = 0
+			StzRaise("ConnectStages: no stage '" + ptFrom + "'.")
+		end
+		if _StzFlowStageRow(@vStages, ptTo) = 0
+			StzRaise("ConnectStages: no stage '" + ptTo + "'.")
+		end
+		Add(@xEdges, [ ptFrom, ptTo ])
+		@oGraph.AddEdge(ptFrom, ptTo)
+	end
+		def ConnectStagesQ(ptFrom, ptTo)
+			this.ConnectStages(ptFrom, ptTo)
+			return this
+		end
 	# Pins a stage to one implementation by id, or to its floor with floor; the registry never overrides a pin.
 	#
 	#   pcId       the id of the stage
@@ -187,21 +187,21 @@ class stzFlow from stzObject
 	#              implementation that is not installed is refused too, never replaced
 	#   see        PinStageToSet, UnpinStage, UseFloorEverywhere
 	#@ aka  Pin a stage to ONE implementation (by id), or to the floor with :floor. The registry never overrides a pin.
-	def PinStage(pcId, pImpl)
-		_i_ = _StzFlowStageRow(@aStages, pcId)
-		if _i_ = 0 stzraise("PinStage: no stage '" + pcId + "'.") ok
-		if isString(pImpl) and lower(pImpl) = "floor"
-			@aStages[_i_][:floor] = 1
-			@aStages[_i_][:impl] = ""
+	def PinStage(ptId, pxImpl)
+		xI = _StzFlowStageRow(@vStages, ptId)
+		if xI = 0 StzRaise("PinStage: no stage '" + ptId + "'.") end
+		if IsString(pxImpl) and Lower(pxImpl) = "floor"
+			@vStages[xI][:floor] = 1
+			@vStages[xI][:impl] = ""
 		else
-			@aStages[_i_][:floor] = 0
-			@aStages[_i_][:impl] = "" + pImpl
-		ok
-
-		def PinStageQ(pcId, pImpl)
-			This.PinStage(pcId, pImpl)
-			return This
-
+			@vStages[xI][:floor] = 0
+			@vStages[xI][:impl] = StzTextOf(pxImpl)
+		end
+	end
+		def PinStageQ(ptId, pxImpl)
+			this.PinStage(ptId, pxImpl)
+			return this
+		end
 	# Restricts the registry's choice for a stage to the implementations listed, still by measured quality.
 	#
 	#   pcId       the id of the stage
@@ -213,15 +213,15 @@ class stzFlow from stzObject
 	#              CheckRules
 	#   see        PinStage, UnpinStage, ResolvePlan
 	#@ aka  Let the registry choose within a set of implementations (still gated by measured quality)
-	def PinStageToSet(pcId, pacImpls)
-		_i_ = _StzFlowStageRow(@aStages, pcId)
-		if _i_ = 0 stzraise("PinStageToSet: no stage '" + pcId + "'.") ok
-		@aStages[_i_][:set] = pacImpls
-
-		def PinStageToSetQ(pcId, pacImpls)
-			This.PinStageToSet(pcId, pacImpls)
-			return This
-
+	def PinStageToSet(ptId, pvtImpls)
+		xI = _StzFlowStageRow(@vStages, ptId)
+		if xI = 0 StzRaise("PinStageToSet: no stage '" + ptId + "'.") end
+		@vStages[xI][:set] = pvtImpls
+	end
+		def PinStageToSetQ(ptId, pvtImpls)
+			this.PinStageToSet(ptId, pvtImpls)
+			return this
+		end
 	# Removes every pin from a stage, so the registry chooses for it again.
 	#
 	#   pcId       the id of the stage
@@ -229,17 +229,17 @@ class stzFlow from stzObject
 	#   note       it clears the implementation pin, the floor pin and the set
 	#   warning    raises an error when the stage is not in the flow
 	#   see        PinStage, PinStageToSet
-	def UnpinStage(pcId)
-		_i_ = _StzFlowStageRow(@aStages, pcId)
-		if _i_ = 0 stzraise("UnpinStage: no stage '" + pcId + "'.") ok
-		@aStages[_i_][:floor] = 0
-		@aStages[_i_][:impl] = ""
-		@aStages[_i_][:set] = []
-
-		def UnpinStageQ(pcId)
-			This.UnpinStage(pcId)
-			return This
-
+	def UnpinStage(ptId)
+		xI = _StzFlowStageRow(@vStages, ptId)
+		if xI = 0 StzRaise("UnpinStage: no stage '" + ptId + "'.") end
+		@vStages[xI][:floor] = 0
+		@vStages[xI][:impl] = ""
+		@vStages[xI][:set] = []
+	end
+		def UnpinStageQ(ptId)
+			this.UnpinStage(ptId)
+			return this
+		end
 	# Puts every stage on its deterministic floor, whatever the pins and the measurements say.
 	#
 	#   returns    nothing; use UseFloorEverywhereQ to chain
@@ -249,33 +249,33 @@ class stzFlow from stzObject
 	#              pin first
 	#   see        UseRegistryChoice, IsOnFloorEverywhere
 	#@ aka  Every stage on its deterministic floor: for a machine with no model, or a test.
-	def UseFloorEverywhere()
-		@bFloorEverywhere = 1
-
-		def UseFloorEverywhereQ()
-			This.UseFloorEverywhere()
-			return This
-
+	def UseFloorEverywhere
+		@bFloorEverywhere = true
+	end
+		def UseFloorEverywhereQ
+			this.UseFloorEverywhere()
+			return this
+		end
 	# Gives the choice back to the registry and the stage pins, undoing UseFloorEverywhere.
 	#
 	#   returns    nothing; use UseRegistryChoiceQ to chain
 	#   see        UseFloorEverywhere, IsOnFloorEverywhere
-	def UseRegistryChoice()
-		@bFloorEverywhere = 0
-
-		def UseRegistryChoiceQ()
-			This.UseRegistryChoice()
-			return This
-
+	def UseRegistryChoice
+		@bFloorEverywhere = false
+	end
+		def UseRegistryChoiceQ
+			this.UseRegistryChoice()
+			return this
+		end
 	# TRUE if the flow was told to run every stage on its floor.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the process-wide model policy is separate: StzModelPolicy(:deterministic) also
 	#              puts every faculty on its floor
 	#   see        UseFloorEverywhere, UseRegistryChoice
-	def IsOnFloorEverywhere()
+	def IsOnFloorEverywhere
 		return @bFloorEverywhere
-
+	end
 	# Returns the ids of the stages that feed into a stage.
 	#
 	#   pcId       the id of the stage
@@ -284,46 +284,46 @@ class stzFlow from stzObject
 	#              faculty
 	#   see        Edges, ConnectStages
 	#@ aka  -- the order ---------------------------------------------------------------------------------
-	def Predecessors(pcId)
-		_a_ = []
-		for _i_ = 1 to len(@aEdges)
-			if @aEdges[_i_][2] = pcId add(_a_, @aEdges[_i_][1]) ok
-		next
-		return _a_
-
+	def Predecessors(ptId)
+		vA = []
+		for i = 1 to Len(@xEdges)
+			if @xEdges[i][2] = ptId Add(vA, @xEdges[i][1]) end
+		end
+		return vA
+	end
 	# Returns the stage ids in an order where every stage comes after the stages feeding it.
 	#
 	#   returns    a list of text; [ ] for an empty flow and for a flow with a cycle
 	#   note       stages that do not depend on each other keep the order they were added in
 	#   see        CheckRules, Run
 	#@ aka  Kahn's algorithm; [] with a cycle (CheckRules reports it)
-	def TopologicalOrder()
-		_aIn_ = []
-		for _i_ = 1 to len(@aStages)
-			add(_aIn_, len(This.Predecessors(@aStages[_i_][:id])))
-		next
-		_aOrder_ = []
-		_aDone_ = []
-		for _round_ = 1 to len(@aStages)
-			_bFound_ = 0
-			for _i_ = 1 to len(@aStages)
-				if len(StzFind(@aStages[_i_][:id], _aDone_)) = 0 and _aIn_[_i_] = 0
-					add(_aOrder_, @aStages[_i_][:id])
-					add(_aDone_, @aStages[_i_][:id])
-					for _e_ = 1 to len(@aEdges)
-						if @aEdges[_e_][1] = @aStages[_i_][:id]
-							_j_ = _StzFlowStageRow(@aStages, @aEdges[_e_][2])
-							_aIn_[_j_] = _aIn_[_j_] - 1
-						ok
-					next
-					_bFound_ = 1
+	def TopologicalOrder
+		vIn = []
+		for i = 1 to Len(@vStages)
+			Add(vIn, Len(this.Predecessors(@vStages[i][:id])))
+		end
+		vOrder = []
+		vDone = []
+		for nRound = 1 to Len(@vStages)
+			bFound = false
+			for i = 1 to Len(@vStages)
+				if Len(StzFind(@vStages[i][:id], vDone)) = 0 and vIn[i] = 0
+					Add(vOrder, @vStages[i][:id])
+					Add(vDone, @vStages[i][:id])
+					for e = 1 to Len(@xEdges)
+						if @xEdges[e][1] = @vStages[i][:id]
+							xJ = _StzFlowStageRow(@vStages, @xEdges[e][2])
+							vIn[xJ] = vIn[xJ] - 1
+						end
+					end
+					bFound = true
 					exit
-				ok
-			next
-			if _bFound_ = 0 return [] ok
-		next
-		return _aOrder_
-
+				end
+			end
+			if not StzIsTrue(bFound) return [] end
+		end
+		return vOrder
+	end
 	# Returns the findings about the flow's wiring, without running anything.
 	#
 	#   returns    a list of findings, each [ rule, subject, where, severity, message ] with subject
@@ -332,55 +332,55 @@ class stzFlow from stzObject
 	#              service-not-pinned as errors, and golden-set-missing as a warning
 	#   see        IsSound, ResolvePlan, Run
 	#@ aka  -- checking BEFORE running --------------------------------------------------------------------
-	def CheckRules()
-		_aF_ = []
-		if len(@aStages) = 0
-			add(_aF_, _StzFlowFinding("empty-flow", @tName, "the flow has no stage"))
-		ok
-		_aOrder_ = This.TopologicalOrder()
-		if len(@aStages) > 0 and len(_aOrder_) = 0
-			add(_aF_, _StzFlowFinding("cycle", @tName, "the flow has a cycle: a data flow must be acyclic"))
-		ok
-		for _i_ = 1 to len(@aStages)
-			_cId_ = @aStages[_i_][:id]
-			_oFac_ = StzFacultyQ(@aStages[_i_][:faculty])
-			if _oFac_.HasFloor() = 0
-				add(_aF_, _StzFlowFinding("floor-missing", _cId_, "the faculty '" + @aStages[_i_][:faculty] + "' has no floor"))
-			ok
-			if len(_oFac_.Goldens()) = 0
+	def CheckRules
+		vF = []
+		if Len(@vStages) = 0
+			Add(vF, _StzFlowFinding("empty-flow", @tName, "the flow has no stage"))
+		end
+		xOrder = this.TopologicalOrder()
+		if Len(@vStages) > 0 and Len(xOrder) = 0
+			Add(vF, _StzFlowFinding("cycle", @tName, "the flow has a cycle: a data flow must be acyclic"))
+		end
+		for i = 1 to Len(@vStages)
+			tId = @vStages[i][:id]
+			oFac = StzFacultyQ(@vStages[i][:faculty])
+			if not StzIsTrue(oFac.HasFloor())
+				Add(vF, _StzFlowFinding("floor-missing", tId, "the faculty '" + @vStages[i][:faculty] + "' has no floor"))
+			end
+			if Len(oFac.Goldens()) = 0
 				# a WARNING: the floor can still run; it is models that cannot be auto-selected without a bar to beat
-				_aW_ = _StzFlowFinding("golden-set-missing", _cId_, "the faculty '" + @aStages[_i_][:faculty] + "' has no golden set: no model may be auto-selected for it")
-				_aW_[:severity] = :warning
-				add(_aF_, _aW_)
-			ok
-			_aPre_ = This.Predecessors(_cId_)
-			if len(_aPre_) > 1
-				add(_aF_, _StzFlowFinding("fan-in", _cId_, "a stage with several predecessors needs an explicit merge faculty; this slice has none"))
-			ok
-			for _p_ = 1 to len(_aPre_)
-				_oPre_ = StzFacultyQ(@aStages[_StzFlowStageRow(@aStages, _aPre_[_p_])][:faculty])
-				if _oPre_.OutputType() != _oFac_.InputType()
-					add(_aF_, _StzFlowFinding("type-mismatch-on-edge", _aPre_[_p_] + " -> " + _cId_,
-						"'" + _aPre_[_p_] + "' yields " + _oPre_.OutputType() + " but '" + _cId_ + "' takes " + _oFac_.InputType()))
-				ok
-			next
+				xW = _StzFlowFinding("golden-set-missing", tId, "the faculty '" + @vStages[i][:faculty] + "' has no golden set: no model may be auto-selected for it")
+				xW[:severity] = :warning
+				Add(vF, xW)
+			end
+			xPre = this.Predecessors(tId)
+			if Len(xPre) > 1
+				Add(vF, _StzFlowFinding("fan-in", tId, "a stage with several predecessors needs an explicit merge faculty; this slice has none"))
+			end
+			for p = 1 to Len(xPre)
+				oPre = StzFacultyQ(@vStages[_StzFlowStageRow(@vStages, xPre[p])][:faculty])
+				if oPre.OutputType() != oFac.InputType()
+					Add(vF, _StzFlowFinding("type-mismatch-on-edge", xPre[p] + " -> " + tId,
+						"'" + xPre[p] + "' yields " + oPre.OutputType() + " but '" + tId + "' takes " + oFac.InputType()))
+				end
+			end
 			# a service is never reached implicitly: if the stage names one, it must be pinned, not left to the registry
-			_aImpls_ = _oFac_.Implementations()
-			for _k_ = 1 to len(_aImpls_)
-				if _aImpls_[_k_][:kind] = "service" and @aStages[_i_][:impl] != _aImpls_[_k_][:id] and len(StzFind(_aImpls_[_k_][:id], @aStages[_i_][:set])) > 0
-					add(_aF_, _StzFlowFinding("service-not-pinned", _cId_, "a service implementation may only be reached by pinning it by name"))
-				ok
-			next
-		next
-		return _aF_
-
+			xImpls = oFac.Implementations()
+			for k = 1 to Len(xImpls)
+				if xImpls[k][:kind] = "service" and @vStages[i][:impl] != xImpls[k][:id] and Len(StzFind(xImpls[k][:id], @vStages[i][:set])) > 0
+					Add(vF, _StzFlowFinding("service-not-pinned", tId, "a service implementation may only be reached by pinning it by name"))
+				end
+			end
+		end
+		return vF
+	end
 	# TRUE if the flow has no finding of error severity, so Run will try it; warnings do not count.
 	#
 	#   returns    TRUE or FALSE
 	#   see        CheckRules, Run
-	def IsSound()
-		return StzFindingsAreSound(This.CheckRules())
-
+	def IsSound
+		return StzFindingsAreSound(this.CheckRules())
+	end
 	# Returns, stage by stage in run order, the implementation each stage would use and why; nothing runs.
 	#
 	#   returns    a list of [ key, value ] pairs: stages, one plan per stage with its stage id
@@ -392,35 +392,35 @@ class stzFlow from stzObject
 	#              nothing toward memory
 	#   see        Why, CheckRules, stzModelPlan
 	#@ aka  what each stage WOULD use, and why -- runs nothing. -> [ :stages = [ plan... ], :findings, :memory ]
-	def ResolvePlan()
-		_aPlans_ = []
-		_nMem_ = 0
-		_aOrder_ = This.TopologicalOrder()
-		for _o_ = 1 to len(_aOrder_)
-			_i_ = _StzFlowStageRow(@aStages, _aOrder_[_o_])
-			_aPlan_ = StzResolveFaculty(@aStages[_i_][:faculty], This._PinsOf(_i_))
-			_aPlan_[:stage] = @aStages[_i_][:id]
-			add(_aPlans_, _aPlan_)
-			if _aPlan_[:refusal] = 0
-				_aImpl_ = This._ImplRecord(@aStages[_i_][:faculty], _aPlan_[:chosen])
-				if len(_aImpl_) > 0 and _aImpl_[:memory] > _nMem_ _nMem_ = _aImpl_[:memory] ok
-			ok
-		next
+	def ResolvePlan
+		vPlans = []
+		nMem = 0
+		xOrder = this.TopologicalOrder()
+		for o = 1 to Len(xOrder)
+			xI = _StzFlowStageRow(@vStages, xOrder[o])
+			xPlan = StzResolveFaculty(@vStages[xI][:faculty], this._PinsOf(xI))
+			xPlan[:stage] = @vStages[xI][:id]
+			Add(vPlans, xPlan)
+			if not StzIsTrue(xPlan[:refusal])
+				xImpl = this._ImplRecord(@vStages[xI][:faculty], xPlan[:chosen])
+				if Len(xImpl) > 0 and xImpl[:memory] > nMem nMem = xImpl[:memory] end
+			end
+		end
 		# the engine has one model slot: stages run one after another, so the footprint is the LARGEST resident model
-		return [ :stages = _aPlans_, :findings = This.CheckRules(), :memory = _nMem_ ]
-
+		return [ [:stages, vPlans], [:findings, this.CheckRules()], [:memory, nMem] ]
+	end
 	def _PinsOf(pnRow)
-		_a_ = [ :impl = @aStages[pnRow][:impl], :floor = @aStages[pnRow][:floor], :set = @aStages[pnRow][:set] ]
-		if @bFloorEverywhere = 1 _a_[:floor] = 1 ok
-		return _a_
-
-	def _ImplRecord(pcFaculty, pcImplId)
-		_aI_ = StzFacultyQ(pcFaculty).Implementations()
-		for _i_ = 1 to len(_aI_)
-			if _aI_[_i_][:id] = pcImplId return _aI_[_i_] ok
-		next
+		vA = [ [:impl, @vStages[pnRow][:impl]], [:floor, @vStages[pnRow][:floor]], [:set, @vStages[pnRow][:set]] ]
+		if StzIsTrue(@bFloorEverywhere) vA[:floor] = 1 end
+		return vA
+	end
+	def _ImplRecord(ptFaculty, ptImplId)
+		xI = StzFacultyQ(ptFaculty).Implementations()
+		for i = 1 to Len(xI)
+			if xI[i][:id] = ptImplId return xI[i] end
+		end
 		return []
-
+	end
 	# Returns, one line per stage in run order, which implementation the stage would use and the first reason.
 	#
 	#   returns    a text starting with the flow's name, then a line per stage
@@ -428,87 +428,87 @@ class stzFlow from stzObject
 	#              plan
 	#   see        ResolvePlan, Explain
 	#@ aka  One sentence per stage
-	def Why()
-		_aP_ = This.ResolvePlan()
-		_c_ = "flow '" + @tName + "'"
-		for _i_ = 1 to len(_aP_[:stages])
-			_a_ = _aP_[:stages][_i_]
-			_c_ += char(10) + "  " + _a_[:stage] + " (" + _a_[:faculty] + "): "
-			if _a_[:refusal] = 1 _c_ += "REFUSED" else _c_ += _a_[:chosen] + " [" + _a_[:kind] + "]" ok
-			if len(_a_[:why]) > 0 _c_ += " -- " + _a_[:why][1] ok
-		next
-		return _c_
-
+	def Why
+		xP = this.ResolvePlan()
+		tC = "flow '" + @tName + "'"
+		for i = 1 to Len(xP[:stages])
+			xA = xP[:stages][i]
+			tC += Char(10) + "  " + xA[:stage] + " (" + xA[:faculty] + "): "
+			if StzIsTrue(xA[:refusal]) tC += "REFUSED" else tC += xA[:chosen] + " [" + xA[:kind] + "]" end
+			if Len(xA[:why]) > 0 tC += " -- " + xA[:why][1] end
+		end
+		return tC
+	end
 	# Returns the flow as declared: its stages with faculty, payload types and pin, then its connections.
 	#
 	#   returns    a text, one line per stage and per connection
 	#   note       it says how each stage is pinned, not which implementation the registry would
 	#              pick: Why does that
 	#   see        Why, Stages, Edges
-	def Explain()
-		_c_ = "flow '" + @tName + "': " + len(@aStages) + " stage(s)"
-		for _i_ = 1 to len(@aStages)
-			_a_ = @aStages[_i_]
-			_cPin_ = "registry choice"
-			if _a_[:floor] = 1 _cPin_ = "pinned to the floor" ok
-			if _a_[:impl] != "" _cPin_ = "pinned to '" + _a_[:impl] + "'" ok
-			_c_ += char(10) + "  stage " + _a_[:id] + ": faculty " + _a_[:faculty] + " (" + StzFacultyQ(_a_[:faculty]).InputType() + " -> " + StzFacultyQ(_a_[:faculty]).OutputType() + "), " + _cPin_
-		next
-		for _i_ = 1 to len(@aEdges)
-			_c_ += char(10) + "  " + @aEdges[_i_][1] + " -> " + @aEdges[_i_][2]
-		next
-		return _c_
-
+	def Explain
+		tC = "flow '" + @tName + "': " + String(Len(@vStages)) + " stage(s)"
+		for i = 1 to Len(@vStages)
+			xA = @vStages[i]
+			tPin = "registry choice"
+			if StzIsTrue(xA[:floor]) tPin = "pinned to the floor" end
+			if xA[:impl] != "" tPin = "pinned to '" + xA[:impl] + "'" end
+			tC += Char(10) + "  stage " + xA[:id] + ": faculty " + xA[:faculty] + " (" + StzFacultyQ(xA[:faculty]).InputType() + " -> " + StzFacultyQ(xA[:faculty]).OutputType() + "), " + tPin
+		end
+		for i = 1 to Len(@xEdges)
+			tC += Char(10) + "  " + @xEdges[i][1] + " -> " + @xEdges[i][2]
+		end
+		return tC
+	end
 	  #-- running ----------------------------------------------------------------------------------
 
 	# The parcel of the LAST stage in order, with the whole provenance chain; or the refusal of the first stage
 	# that refused, naming it. pInput is the value fed to the stages that have no predecessor.
-	def RunQ(pInput)
-		@aParcels = []
-		_aF_ = This.CheckRules()
-		if NOT StzFindingsAreSound(_aF_)
-			_oR_ = new stzParcel("refusal", [])
-			_oR_._MakeRefusal(_aF_)
-			return _oR_
-		ok
-		_aOrder_ = This.TopologicalOrder()
-		_oLast_ = ""
-		for _o_ = 1 to len(_aOrder_)
-			_i_ = _StzFlowStageRow(@aStages, _aOrder_[_o_])
-			_aPre_ = This.Predecessors(_aOrder_[_o_])
-			_vIn_ = pInput
-			_aChain_ = []
-			if len(_aPre_) = 1
-				_oPre_ = This.StageParcelQ(_aPre_[1])
-				_vIn_ = _oPre_.Value()
-				_aChain_ = _oPre_.Provenance()
-			ok
-			_oP_ = StzRunFaculty(@aStages[_i_][:faculty], _vIn_, @aStages[_i_][:params], [], This._PinsOf(_i_), 0)
-			if _oP_.IsRefusal() = 1
-				_aFind_ = _oP_.Findings()
-				for _k_ = 1 to len(_aFind_)
-					_aFind_[_k_][:where] = "stage " + @aStages[_i_][:id] + ": " + _aFind_[_k_][:where]
-				next
-				_oR_ = new stzParcel("refusal", [])
-				_oR_._MakeRefusal(_aFind_)
-				_oR_._SetProvenance(_aChain_)
-				add(@aParcels, [ @aStages[_i_][:id], _oR_ ])
-				return _oR_
-			ok
+	def RunQ(pxInput)
+		@vParcels = []
+		xF = this.CheckRules()
+		if not StzFindingsAreSound(xF)
+			xOR = new stzParcel("refusal", [])
+			xOR._MakeRefusal(xF)
+			return xOR
+		end
+		xOrder = this.TopologicalOrder()
+		oLast = ""
+		for o = 1 to Len(xOrder)
+			xI = _StzFlowStageRow(@vStages, xOrder[o])
+			xPre = this.Predecessors(xOrder[o])
+			xIn = pxInput
+			xChain = []
+			if Len(xPre) = 1
+				oPre = this.StageParcelQ(xPre[1])
+				xIn = oPre.Value()
+				xChain = oPre.Provenance()
+			end
+			oP = StzRunFaculty(@vStages[xI][:faculty], xIn, @vStages[xI][:params], [], this._PinsOf(xI), 0)
+			if StzIsTrue(oP.IsRefusal())
+				xFind = oP.Findings()
+				for k = 1 to Len(xFind)
+					xFind[k][:where] = "stage " + @vStages[xI][:id] + ": " + xFind[k][:where]
+				end
+				xOR = new stzParcel("refusal", [])
+				xOR._MakeRefusal(xFind)
+				xOR._SetProvenance(xChain)
+				Add(@vParcels, [ @vStages[xI][:id], xOR ])
+				return xOR
+			end
 			# extend the chain: the new parcel's provenance is the predecessors' plus its own step
-			_aProv_ = _aChain_
-			_aOwn_ = _oP_.Provenance()
-			for _k_ = 1 to len(_aOwn_)
-				add(_aProv_, _aOwn_[_k_])
-			next
-			_oP_._SetProvenance(_aProv_)
-			_oP_._SealKey()
-			_oP_._SetTrace(@tName + ":" + @aStages[_i_][:id])
-			add(@aParcels, [ @aStages[_i_][:id], _oP_ ])
-			_oLast_ = _oP_
-		next
-		return _oLast_
-
+			xProv = xChain
+			xOwn = oP.Provenance()
+			for k = 1 to Len(xOwn)
+				Add(xProv, xOwn[k])
+			end
+			oP._SetProvenance(xProv)
+			oP._SealKey()
+			oP._SetTrace(@tName + ":" + @vStages[xI][:id])
+			Add(@vParcels, [ @vStages[xI][:id], oP ])
+			oLast = oP
+		end
+		return oLast
+	end
 	# Runs the flow on an input and returns the value of the last stage in run order.
 	#
 	#   pInput     the value handed to every stage that has no predecessor
@@ -520,10 +520,10 @@ class stzFlow from stzObject
 	#              back as the value; the run rewrites the stages' params with the merged defaults;
 	#              not exercised with a real model: the answer shape is read from the code
 	#   see        StageParcelQ, CheckRules, ResolvePlan
-	def Run(pInput)
-		_oP_ = This.RunQ(pInput)
-		return _oP_.Value()
-
+	def Run(pxInput)
+		oP = this.RunQ(pxInput)
+		return oP.Value()
+	end
 	# Returns the parcel a stage produced in the last run of the flow.
 	#
 	#   pcId       the id of the stage
@@ -531,8 +531,10 @@ class stzFlow from stzObject
 	#              run
 	#   see        Run, stzParcel
 	#@ aka  the parcel a stage produced in the last run
-	def StageParcelQ(pcId)
-		for _i_ = 1 to len(@aParcels)
-			if @aParcels[_i_][1] = pcId return @aParcels[_i_][2] ok
-		next
-		return StzRefusalParcelQ(pcId, "stage-not-run", "the stage '" + pcId + "' did not run in the last run")
+	def StageParcelQ(ptId)
+		for i = 1 to Len(@vParcels)
+			if @vParcels[i][1] = ptId return @vParcels[i][2] end
+		end
+		return StzRefusalParcelQ(ptId, "stage-not-run", "the stage '" + ptId + "' did not run in the last run")
+	end
+end

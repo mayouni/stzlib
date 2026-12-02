@@ -149,5 +149,5 @@ func _StzLhModel(paRec, paParams)
 		_cAns_ = "letterhead"
 		_nP_ = _nL_ / (_nL_ + _nC_)
 	ok
-	$aStzImplNote = [ :certainty = StzBandOfProbability(_nP_), :p = _nP_, :detail = "read by probability" ]
+	$vStzImplNote = [ :certainty = StzBandOfProbability(_nP_), :p = _nP_, :detail = "read by probability" ]
 	return _cAns_

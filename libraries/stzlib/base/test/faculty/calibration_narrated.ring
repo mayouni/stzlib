@@ -1,6 +1,6 @@
 # Narrative
 # ---------
-# THE CALIBRATION LEDGER (base/faculty/stzCalibration.ring; COMPASS-JEV-CALIBRATION-01; design section 9.3).
+# THE CALIBRATION LEDGER (base/faculty/stzCalibration.haro; COMPASS-JEV-CALIBRATION-01; design section 9.3).
 # Evidentiality -- certain / probable / apparent -- was a DECLARED vocabulary. This ledger makes it a MEASURED property:
 # for every answer whose truth is known it keeps the band, the probability and whether the answer was RIGHT, and a
 # guard FAILS when a higher band is not right at least as often as a lower one.

@@ -19,24 +19,24 @@
 # A parcel whose producer cannot state a confidence says :unknown -- it never
 # invents one.
 
-func StzParcelQ(pcType, pValue)
-	_oP_ = new stzParcel(pcType, pValue)
-	return _oP_
-
+func StzParcelQ(ptType, pxValue)
+	oP = new stzParcel(ptType, pxValue)
+	return oP
+end
 # A refusal is a parcel too: type "refusal", the findings in the house shape
 # [ :rule, :subject, :where, :severity, :message ] (the value is the list of findings).
-func StzRefusalParcelQ(pcWhere, pcRule, pcMessage)
-	_oP_ = new stzParcel("refusal", [])
-	_oP_._MakeRefusal([ [ :rule = pcRule, :subject = "model-flow", :where = pcWhere,
-			     :severity = :error, :message = pcMessage ] ])
-	return _oP_
-
+func StzRefusalParcelQ(ptWhere, ptRule, ptMessage)
+	oP = new stzParcel("refusal", [])
+	oP._MakeRefusal([ [ [:rule, ptRule], [:subject, "model-flow"], [:where, ptWhere],
+			     [:severity, :error], [:message, ptMessage] ] ])
+	return oP
+end
 # canonical text of any value, so equal values hash equal
-func StzParcelCanonical(pValue)
-	if isString(pValue) return "s:" + pValue ok
-	if isNumber(pValue) return "n:" + pValue ok
-	return "l:" + @@(pValue)
-
+func StzParcelCanonical(pxValue)
+	if IsString(pxValue) return "s:" + pxValue end
+	if IsNumber(pxValue) return "n:" + pxValue end
+	return "l:" + @@(pxValue)
+end
 # Carries a value between the stages of a flow together with its provenance, certainty, cost and content key.
 #
 # A parcel is the only thing that passes between stages. It has no public setter: the library fills
@@ -59,16 +59,16 @@ func StzParcelCanonical(pValue)
 #   see        stzFaculty, stzFlow
 class stzParcel from stzObject
 
-	@cType = ""
-	@vValue = ""
-	@bRefusal = 0
-	@aFindings = []
-	@cCertainty = "unknown"
+	@tType = ""
+	@xValue = ""
+	@bRefusal = false
+	@xFindings = []
+	@tCertainty = "unknown"
 	@nP = -1                     # -1 = no probability stated
-	@aProvenance = []            # one [ :faculty, :implementation, :version, :kind, :detail ] per step
-	@aCost = [ :ms = 0, :tokens_in = 0, :tokens_out = 0 ]
-	@cKey = ""
-	@cTrace = ""
+	@xProvenance = []            # one [ :faculty, :implementation, :version, :kind, :detail ] per step
+	@xCost = [ [:ms, 0], [:tokens_in, 0], [:tokens_out, 0] ]
+	@tKey = ""
+	@tTrace = ""
 
 	# Builds a parcel of a payload type around a value, with a content key and no provenance yet.
 	#
@@ -81,61 +81,61 @@ class stzParcel from stzObject
 	#              parcel, and a parcel built by hand has certainty unknown, no probability and an
 	#              empty chain
 	#   see        StzParcelQ, StzRefusalParcelQ
-	def init(pcType, pValue)
-		@cType = pcType
-		@vValue = pValue
-		@cKey = StzEngineCryptoSha256(pcType + "|" + StzParcelCanonical(pValue))
-
+	def init(ptType, pxValue)
+		@tType = ptType
+		@xValue = pxValue
+		@tKey = StzEngineCryptoSha256(ptType + "|" + StzParcelCanonical(pxValue))
+	end
 	# Returns the payload type of the parcel, or refusal when it is a refusal.
 	#
 	#   returns    a text such as label, number or refusal
 	#   see        Value, IsRefusal
 	#@ aka  -- reading (data) ------------------------------------------------------
-	def Type()
-		return @cType
-
+	def Type
+		return @tType
+	end
 	# Returns the payload the parcel carries.
 	#
 	#   returns    the value, whatever its type; for a refusal, the list of findings
 	#   note       a parcel has no setter, so the value cannot change after it is built
 	#   see        Type, Findings
-	def Value()
-		return @vValue
-
+	def Value
+		return @xValue
+	end
 	# TRUE if the parcel is a refusal: the court rejected the answer, or a stage or the registry could not answer.
 	#
 	#   returns    TRUE or FALSE
 	#   note       a refusal is a parcel too, so a flow can carry it without raising
 	#   see        Findings, CiteFindings, Why
-	def IsRefusal()
+	def IsRefusal
 		return @bRefusal
-
+	end
 	# Returns the findings a refusal carries, in the house shape.
 	#
 	#   returns    a list of findings, each [ rule, subject, where, severity, message ]; [ ] for a
 	#              parcel that is not a refusal
 	#   see        CiteFindings, IsRefusal
-	def Findings()
-		return @aFindings
-
+	def Findings
+		return @xFindings
+	end
 	# Returns the evidential word the producer stated for the answer.
 	#
 	#   returns    a text: unknown unless the implementation stated certain, probable or apparent
 	#   note       the word is whatever the implementation declared and the class never invents one;
 	#              it is not judged by a person, and a floor says unknown unless it states more
 	#   see        P, Why
-	def Certainty()
-		return @cCertainty
-
+	def Certainty
+		return @tCertainty
+	end
 	# Returns the probability the producer stated for the answer, or -1 when it stated none.
 	#
 	#   returns    a number from 0 to 1, or -1
 	#   note       it is the producer's own figure, kept as given; calibration is checked separately
 	#              against the goldens, not by a person
 	#   see        Certainty, Cost
-	def P()
+	def P
 		return @nP
-
+	end
 	# Returns one row for every step that made the parcel, oldest first.
 	#
 	#   returns    a list of rows, each a list of [ key, value ] pairs: faculty, implementation,
@@ -143,23 +143,23 @@ class stzParcel from stzObject
 	#   note       the detail of a floor that answered after a model failed says it fell back and
 	#              why
 	#   see        Chain, Why
-	def Provenance()
-		return @aProvenance
-
+	def Provenance
+		return @xProvenance
+	end
 	# Returns the steps that made the parcel as faculty:implementation texts, oldest first.
 	#
 	#   returns    a list of text such as clean:smart-clean
 	#   note       a parcel from the last stage of a flow lists every stage before it
 	#   see        Provenance, Why
 	#@ aka  The chain of "faculty:implementation" that made this parcel, oldest first.
-	def Chain()
-		_a_ = []
-		_n_ = len(@aProvenance)
-		for _i_ = 1 to _n_
-			add(_a_, @aProvenance[_i_][:faculty] + ":" + @aProvenance[_i_][:implementation])
-		next
-		return _a_
-
+	def Chain
+		vA = []
+		nN = Len(@xProvenance)
+		for i = 1 to nN
+			Add(vA, @xProvenance[i][:faculty] + ":" + @xProvenance[i][:implementation])
+		end
+		return vA
+	end
 	# Returns what producing the answer cost.
 	#
 	#   returns    a list of [ key, value ] pairs: ms, tokens_in and tokens_out
@@ -168,25 +168,25 @@ class stzParcel from stzObject
 	#   warning    the milliseconds are read from Ring's clock around the call, so a fast stand-in
 	#              function reads 0
 	#   see        Provenance, P
-	def Cost()
-		return @aCost
-
+	def Cost
+		return @xCost
+	end
 	# Returns the content key of the parcel: a SHA-256 in hexadecimal.
 	#
 	#   returns    a text of 64 characters
 	#   note       once sealed by a run the key covers the type, the value and the chain, so the
 	#              same value made by two implementations has two keys
 	#   see        Content, Chain
-	def Key()
-		return @cKey
-
+	def Key
+		return @tKey
+	end
 	# Returns the flow and stage that produced the parcel, set only by a flow run.
 	#
 	#   returns    a text such as tidy-sort-loud:sort; an empty text outside a flow
 	#   see        Chain, Key
-	def Trace()
-		return @cTrace
-
+	def Trace
+		return @tTrace
+	end
 	# Returns one sentence per step that made the parcel, with the certainty at the end; for a refusal, the findings.
 	#
 	#   returns    a text such as conf -> m1 (model) [stand-in], ending with the certainty; for a
@@ -194,63 +194,65 @@ class stzParcel from stzObject
 	#   note       the certainty shown is the one the producer stated, not a judgment of quality
 	#   see        CiteFindings, Provenance, Certainty
 	#@ aka  One sentence per step: what ran, as what kind, with what confidence.
-	def Why()
-		if @bRefusal = 1
-			return "REFUSED: " + This.CiteFindings()
-		ok
-		_c_ = ""
-		_n_ = len(@aProvenance)
-		for _i_ = 1 to _n_
-			_aS_ = @aProvenance[_i_]
-			if _c_ != "" _c_ += "; " ok
-			_c_ += _aS_[:faculty] + " -> " + _aS_[:implementation] + " (" + _aS_[:kind] + ")"
-			if _aS_[:detail] != "" _c_ += " [" + _aS_[:detail] + "]" ok
-		next
-		return _c_ + " | certainty " + @cCertainty
-
+	def Why
+		if @bRefusal = true
+			return "REFUSED: " + this.CiteFindings()
+		end
+		tC = ""
+		nN = Len(@xProvenance)
+		for i = 1 to nN
+			xS = @xProvenance[i]
+			if tC != "" tC += "; " end
+			tC += xS[:faculty] + " -> " + xS[:implementation] + " (" + xS[:kind] + ")"
+			if xS[:detail] != "" tC += " [" + xS[:detail] + "]" end
+		end
+		return tC + " | certainty " + @tCertainty
+	end
 	# Returns the findings written as one line each part, rule then place then message.
 	#
 	#   returns    a text such as my-rule at stage x: something failed, parts joined by a slash; an
 	#              empty text when there are none
 	#   see        Findings, Why
-	def CiteFindings()
-		_c_ = ""
-		_n_ = len(@aFindings)
-		for _i_ = 1 to _n_
-			if _c_ != "" _c_ += " / " ok
-			_c_ += @aFindings[_i_][:rule] + " at " + @aFindings[_i_][:where] + ": " + @aFindings[_i_][:message]
-		next
-		return _c_
-
+	def CiteFindings
+		tC = ""
+		nN = Len(@xFindings)
+		for i = 1 to nN
+			if tC != "" tC += " / " end
+			tC += @xFindings[i][:rule] + " at " + @xFindings[i][:where] + ": " + @xFindings[i][:message]
+		end
+		return tC
+	end
 	# Returns a summary of what identifies the parcel, without its value.
 	#
 	#   returns    a list of [ key, value ] pairs: type, refusal, certainty, chain and key
 	#   see        Key, Chain, Type
-	def Content()
-		return [ [ "type", @cType ], [ "refusal", @bRefusal ], [ "certainty", @cCertainty ],
-			 [ "chain", This.Chain() ], [ "key", @cKey ] ]
-
+	def Content
+		return [ [ "type", @tType ], [ "refusal", @bRefusal ], [ "certainty", @tCertainty ],
+			 [ "chain", this.Chain() ], [ "key", @tKey ] ]
+	end
 	  #-- building (internal: a parcel has no public setter) --------------------
 
-	def _MakeRefusal(paFindings)
-		@bRefusal = 1
-		@aFindings = paFindings
-		@vValue = paFindings
-
-	def _SetEvidence(pcCertainty, pnP)
-		@cCertainty = pcCertainty
+	def _MakeRefusal(pxFindings)
+		@bRefusal = true
+		@xFindings = pxFindings
+		@xValue = pxFindings
+	end
+	def _SetEvidence(ptCertainty, pnP)
+		@tCertainty = ptCertainty
 		@nP = pnP
-
-	def _SetProvenance(paProvenance)
-		@aProvenance = paProvenance
-
-	def _SetCost(paCost)
-		@aCost = paCost
-
-	def _SetTrace(pcTrace)
-		@cTrace = pcTrace
-
+	end
+	def _SetProvenance(pxProvenance)
+		@xProvenance = pxProvenance
+	end
+	def _SetCost(pxCost)
+		@xCost = pxCost
+	end
+	def _SetTrace(ptTrace)
+		@tTrace = ptTrace
+	end
 	# Seal the key over the type, the value AND the provenance chain: two parcels with the same value
 	# made by different implementations are different parcels.
-	def _SealKey()
-		@cKey = StzEngineCryptoSha256(@cType + "|" + StzParcelCanonical(@vValue) + "|" + @@(This.Chain()))
+	def _SealKey
+		@tKey = StzEngineCryptoSha256(@tType + "|" + StzParcelCanonical(@xValue) + "|" + @@(this.Chain()))
+	end
+end

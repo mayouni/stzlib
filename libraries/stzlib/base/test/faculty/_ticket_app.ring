@@ -510,7 +510,7 @@ func _TkFirstToken(cWord)
 	return StzEngineNeuralGenTokenAt(_nSkip_)
 
 func _TkNoteChoice(nShare)
-	$aStzImplNote = [ :certainty = StzBandOfProbability(nShare), :p = nShare, :detail = "read by probability" ]
+	$vStzImplNote = [ :certainty = StzBandOfProbability(nShare), :p = nShare, :detail = "read by probability" ]
 
 func _TkKindChoice(cText, aParams)
 	_a_ = _TkChoice("You triage customer-support tickets. Classify the ticket as exactly one of: bug (something is broken or behaves wrongly), billing (money: charges, refunds, invoices, plans, prices), other (a question, request or feedback). Answer with the single word.",

@@ -1,0 +1,392 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZMODELRELEASE                #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : MP3b of SOFTANZA_MODEL_PLACEMENT.md: the    #
+#                  RELEASE of the model files Softanza         #
+#                  converted, and their FETCH. The catalogue   #
+#                  (models/catalog.zcat) says which files a    #
+#                  hub repository holds; the publish gate says #
+#                  which may be published at all; the stager   #
+#                  writes one folder per repository (the files #
+#                  checked against their sha256, a model card, #
+#                  the licence, a notice, SHA256SUMS and a     #
+#                  manifest) and the script the AUTHOR runs to #
+#                  upload them with their own account. The     #
+#                  fetch is the developer's explicit act: one  #
+#                  call, streamed to disk, kept only with the  #
+#                  sha256 this catalogue records -- the hub is #
+#                  a mirror, never the authority.              #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+$tStzHubBase = "https://huggingface.co"
+$tStzSoftanzaSource = "https://github.com/mayouni/stzlib"
+$vtStzPermissiveLicences = [ "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause" ]
+
+# The repository row (catalogue) that holds a file; [] when no repository holds it.
+func StzModelRepoOf(ptPath)
+	xR = StzModelCatalog()[:repos]
+	for i = 1 to Len(xR)
+		if Len(StzFind(ptPath, xR[i][:paths])) > 0 return xR[i] end
+	end
+	return []
+end
+# The catalogue's repository rows.
+func StzModelRepos
+	return StzModelCatalog()[:repos]
+end
+# THE PUBLISH GATE: may Softanza publish this file? [ 1, why ] or [ 0, why not ]. Only a file Softanza CONVERTED, under a permissive
+# licence, named by a repository row whose licence text is here. A downloaded file is its upstream's to publish; a derived file is made
+# from a published one by recorded steps.
+func StzModelPublishGate(ptPath)
+	xE = StzModelCatalogEntry(ptPath)
+	if Len(xE) = 0 return [ 0, ptPath + " is not in the catalogue" ] end
+	if xE[:how] = "download"
+		return [ 0, ptPath + " is downloaded from its upstream (" + xE[:url] + "): Softanza links to it and never republishes it" ]
+	end
+	if xE[:how] = "derive"
+		return [ 0, ptPath + " is derived from " + xE[:url] + " by recorded steps: a derivation is remade, not published" ]
+	end
+	if xE[:how] != "convert" return [ 0, ptPath + ": '" + xE[:how] + "' is not a way of making a file Softanza publishes" ] end
+	if Len(StzFind(xE[:licence], $vtStzPermissiveLicences)) = 0
+		return [ 0, ptPath + " is under " + xE[:licence] + ", which is not on the permissive list (" + _StzJoinComma($vtStzPermissiveLicences) + ")" ]
+	end
+	xR = StzModelRepoOf(ptPath)
+	if Len(xR) = 0 return [ 0, ptPath + " is in no repository row: where it would be published is not decided" ] end
+	if not FExists(StzModelsDir() + "/" + xR[:licencefile])
+		return [ 0, ptPath + ": the licence text " + xR[:licencefile] + " is not in " + StzModelsDir() + " -- a release carries the licence's TEXT, not its name" ]
+	end
+	return [ 1, ptPath + " was converted by Softanza from " + xE[:url] + " (" + xE[:licence] + "), and is published in " + xR[:repo] ]
+end
+# The last PUBLISHED release of a repository: [ :repo, :version, :state, :revision, :date ], or [].
+func StzModelReleaseOf(ptRepo)
+	xL = StzModelCatalog()[:releases]
+	vR = []
+	for i = 1 to Len(xL)
+		if xL[i][:repo] = ptRepo and xL[i][:state] = "published" and xL[i][:revision] != "" vR = xL[i] end
+	end
+	return vR
+end
+# Where StzModelFetch reads a file from: a downloaded file's upstream URL; a converted file's published release; "" when the file can only
+# be MADE (not yet published, or derived) -- the setup plan then gives the steps.
+func StzModelFetchSource(ptPath)
+	xE = StzModelCatalogEntry(ptPath)
+	if Len(xE) = 0 return "" end
+	if xE[:how] = "download" return xE[:url] end
+	if xE[:how] != "convert" return "" end
+	xR = StzModelRepoOf(ptPath)
+	if Len(xR) = 0 return "" end
+	xL = StzModelReleaseOf(xR[:repo])
+	if Len(xL) = 0 return "" end
+	return $tStzHubBase + "/" + xR[:repo] + "/resolve/" + xL[:revision] + "/" + StzEnginePathBasename(ptPath)
+end
+# Records a release's state in the catalogue file (a line appended; the last line about a repository wins): "staged", or "published" with
+# the hub revision -- the commit (or tag) the upload made -- that StzModelFetch reads from.
+func StzModelReleaseMark(ptRepo, ptVersion, ptState, ptRevision)
+	if ptState != "staged" and ptState != "published" StzRaise("StzModelReleaseMark: the state is 'staged' or 'published', not '" + ptState + "'") end
+	if ptState = "published" and ptRevision = "" StzRaise("StzModelReleaseMark: a published release names the hub revision its files are read from") end
+	if Len(StzModelRepoNamed(ptRepo)) = 0 StzRaise("StzModelReleaseMark: no repository row names " + ptRepo) end
+	tC = Read(StzModelCatalogFile())
+	tNl = Char(10)
+	if StzFindFirst(Char(13) + Char(10), tC) > 0 tNl = Char(13) + Char(10) end
+	if Right(tC, 1) != Char(10) tC += tNl end
+	tC += "release|" + ptRepo + "|" + ptVersion + "|" + ptState + "|" + ptRevision + "|" + _StzIsoToday() + tNl
+	Write(StzModelCatalogFile(), tC)
+	StzModelCatalogReload()
+end
+# the repository row by its name
+func StzModelRepoNamed(ptRepo)
+	xR = StzModelCatalog()[:repos]
+	for i = 1 to Len(xR)
+		if xR[i][:repo] = ptRepo return xR[i] end
+	end
+	return []
+end
+func _StzIsoToday
+	tD = Date()
+	return Right(tD, 4) + "-" + tD[4] + tD[5] + "-" + tD[1] + tD[2]
+end
+# THE STAGER: one folder per repository under pcOutDir, ready for the author to upload, and upload.ps1 beside them. A repository is staged
+# only when every one of its files passes the gate AND is here with its catalogued sha256 -- a release publishes the measured bytes, never
+# others -- and the copy is checked again after it is written. paRepos [] = every repository row.
+#
+#   returns    [ [ :repo, :staged = 1|0, :reason, :dir, :bytes ] ... ]
+#   example    aR = StzModelReleaseStage("v1", "D:/release", [])
+#   see        StzModelPublishGate, StzModelReleaseMark
+func StzModelReleaseStage(ptVersion, ptOutDir, pxRepos)
+	vOut = []
+	_StzReportDeclareShipped()      # the faculties' measurements and court, which the model cards quote
+	if not StzDirExists(ptOutDir) StzDirCreatePath(ptOutDir) end
+	vR = StzModelRepos()
+	for i = 1 to Len(vR)
+		xR = vR[i]
+		if Len(pxRepos) > 0 and Len(StzFind(xR[:repo], pxRepos)) = 0 loop end
+		vOut + _StzStageRepo(xR, ptVersion, ptOutDir)
+	end
+	Write(ptOutDir + "/upload.ps1", _StzUploadScript(vOut, ptVersion))
+	return vOut
+end
+func _StzStageRepo(pvR, ptVersion, ptOutDir)
+	tName = StzEnginePathBasename(pvR[:repo])
+	tDir = ptOutDir + "/" + tName
+	xP = pvR[:paths]
+	for k = 1 to Len(xP)
+		xG = StzModelPublishGate(xP[k])
+		if not StzIsTrue(xG[1]) return [ [:repo, pvR[:repo]], [:staged, 0], [:reason, xG[2]], [:dir, ""], [:bytes, 0] ] end
+		xS = StzModelFileState(xP[k], 1)
+		if xS[:digest] != "ok"
+			return [ [:repo, pvR[:repo]], [:staged, 0], [:reason, xP[k] + ": " + xS[:reason] + " -- a release publishes only the catalogued bytes"], [:dir, ""], [:bytes, 0] ]
+		end
+	end
+	if not StzDirExists(tDir) StzDirCreatePath(tDir) end
+	nB = 0
+	for k = 1 to Len(xP)
+		xE = StzModelCatalogEntry(xP[k])
+		tDst = tDir + "/" + StzEnginePathBasename(xP[k])
+		if not (FExists(tDst) and Lower(StzModelDigest(tDst)) = Lower(xE[:sha256]))
+			if StzEngineFileCopy(StzModelsDir() + "/" + xP[k], tDst) != 1
+				return [ [:repo, pvR[:repo]], [:staged, 0], [:reason, "could not copy " + xP[k] + " to " + tDst], [:dir, tDir], [:bytes, 0] ]
+			end
+			if Lower(StzModelDigest(tDst)) != Lower(xE[:sha256])
+				return [ [:repo, pvR[:repo]], [:staged, 0], [:reason, "the copy " + tDst + " is not the catalogued bytes"], [:dir, tDir], [:bytes, 0] ]
+			end
+		end
+		nB += xE[:bytes]
+	end
+	Write(tDir + "/LICENSE", Read(StzModelsDir() + "/" + pvR[:licencefile]))
+	Write(tDir + "/NOTICE", _StzReleaseNotice(pvR))
+	Write(tDir + "/SHA256SUMS", _StzReleaseSums(pvR))
+	Write(tDir + "/softanza.zcat", _StzReleaseManifest(pvR, ptVersion))
+	Write(tDir + "/README.md", _StzReleaseCard(pvR, ptVersion))
+	return [ [:repo, pvR[:repo]], [:staged, 1], [:reason, "staged: " + String(Len(xP)) + " file(s), " + String(nB) + " bytes, each checked against its sha256"], [:dir, tDir], [:bytes, nB] ]
+end
+func _StzReleaseSums(pvR)
+	tC = ""
+	for k = 1 to Len(pvR[:paths])
+		tC += Lower(StzModelCatalogEntry(pvR[:paths][k])[:sha256]) + "  " + StzEnginePathBasename(pvR[:paths][k]) + Char(10)
+	end
+	return tC
+end
+func _StzLicenceOfRepo(pvR)
+	return StzModelCatalogEntry(pvR[:paths][1])[:licence]
+end
+func _StzReleaseNotice(pvR)
+	tNl = Char(10)
+	return pvR[:title] + " -- converted for Softanza" + tNl + tNl +
+		"This repository holds files converted by Softanza (" + $tStzSoftanzaSource + ") from" + tNl +
+		pvR[:upstream] + "." + tNl + tNl +
+		"The original work is licensed under " + _StzLicenceOfRepo(pvR) + "; its full text is in LICENSE, and it governs" + tNl +
+		"these files. Any NOTICE the upstream distribution carries applies to them as well." + tNl + tNl +
+		"Changes: the original model's graph and weights were re-encoded into GGUF files that the Softanza" + tNl +
+		"engine reads (architecture stz-ocr-graph). Nothing was trained. The steps for each file are in" + tNl +
+		"README.md and softanza.zcat." + tNl
+end
+# the catalogue rows of this repository's files, as the manifest a Softanza installation reads
+func _StzReleaseManifest(pvR, ptVersion)
+	tNl = Char(10)
+	tC = "# zcat 1 -- the manifest of " + pvR[:repo] + " " + ptVersion + ", written by StzModelReleaseStage from models/catalog.zcat." + tNl +
+	      "# A path is where the file goes in a Softanza models directory; in this repository the file sits at the root under its name." + tNl +
+	      "# The sha256 a Softanza installation checks is the one in ITS catalogue (in git), not this copy." + tNl
+	for k = 1 to Len(pvR[:paths])
+		xE = StzModelCatalogEntry(pvR[:paths][k])
+		tC += "file|" + xE[:path] + "|" + String(xE[:bytes]) + "|" + xE[:sha256] + "|" + xE[:licence] + "|" + xE[:how] + "|" + xE[:url] + "|" +
+		       String(xE[:sourcebytes]) + "|" + xE[:sourcesha256] + "|" + xE[:steps] + tNl
+	end
+	xRq = StzModelCatalog()[:requires]
+	for i = 1 to Len(xRq)
+		if not _StzAnyIn(xRq[i][:paths], pvR[:paths]) loop end
+		tW = ""
+		if Len(xRq[i][:langs]) > 0 tW = "lang=" + _StzJoinComma(xRq[i][:langs]) end
+		tC += "requires|" + xRq[i][:faculty] + "|" + xRq[i][:impl] + "|" + StzReplace(_StzJoinComma(xRq[i][:paths]), ", ", ",") + "|" + tW + tNl
+	end
+	tC += "repo|" + pvR[:repo] + "|" + StzReplace(_StzJoinComma(pvR[:paths]), ", ", ",") + "|" + pvR[:licencefile] + "|" + pvR[:upstream] + "|" + pvR[:title] + tNl
+	tC += "release|" + pvR[:repo] + "|" + ptVersion + "|staged||" + _StzIsoToday() + tNl
+	return tC
+end
+# THE MODEL CARD: what the files are, where they come from, how each was made, what Softanza measured them to do -- and the limits of that
+func _StzReleaseCard(pvR, ptVersion)
+	tNl = Char(10)
+	tLic = _StzLicenceOfRepo(pvR)
+	tHfLic = Lower(tLic)
+	tC = "---" + tNl + "license: " + tHfLic + tNl + "library_name: softanza" + tNl
+	if Left(pvR[:upstream], Len($tStzHubBase) + 1) = $tStzHubBase + "/"
+		tC += "base_model: " + Right(pvR[:upstream], Len(pvR[:upstream]) - Len($tStzHubBase) - 1) + tNl
+	end
+	# a hearing model is in whisper.cpp's own form; every other converted file is a Softanza graph model
+	bSpeech = true
+	for k = 1 to Len(pvR[:paths])
+		if Left(pvR[:paths][k], 7) != "speech/"
+			bSpeech = false
+		end
+	end
+	if bSpeech
+		tC += "tags:" + tNl + "- softanza" + tNl + "- whisper" + tNl + "- ggml" + tNl + "- automatic-speech-recognition" + tNl + "---" + tNl + tNl
+	else
+		tC += "tags:" + tNl + "- softanza" + tNl + "- gguf" + tNl + "- stz-ocr-graph" + tNl + "---" + tNl + tNl
+	end
+	tC += "# " + pvR[:title] + ", converted for Softanza" + tNl + tNl
+	tC += "These files are " + pvR[:title] + " converted by [Softanza](" + $tStzSoftanzaSource + ") from [its upstream](" + pvR[:upstream] + "). "
+	if bSpeech
+		tC += "Each is a Whisper model in whisper.cpp's own file form (ggml): its header, its 80 mel filters, its vocabulary, then its tensors. " +
+		       "The Softanza engine reads it, and so does whisper.cpp." + tNl + tNl
+	else
+		tC += "They are GGUF files of architecture `stz-ocr-graph`: the Softanza engine reads them. They are not llama.cpp models, and llama.cpp " +
+		       "cannot run them." + tNl + tNl
+	end
+	tC +=
+	       "Release " + ptVersion + ". Softanza fetches a file from here only on a developer's explicit call (`StzModelFetchFile`), streams it to disk, " +
+	       "and keeps it only when its sha256 is the one written in Softanza's own catalogue (`models/catalog.zcat`, in git). This repository is a " +
+	       "mirror; the catalogue is the authority." + tNl + tNl
+	tC += "## Files" + tNl + tNl
+	for k = 1 to Len(pvR[:paths])
+		xE = StzModelCatalogEntry(pvR[:paths][k])
+		tC += "### " + StzEnginePathBasename(xE[:path]) + tNl + tNl +
+		       "- size: " + String(xE[:bytes]) + " bytes" + tNl +
+		       "- sha256: `" + Lower(xE[:sha256]) + "`" + tNl +
+		       "- made from: " + xE[:url]
+		if xE[:sourcesha256] != "" tC += " (sha256 `" + xE[:sourcesha256] + "`)" end
+		tC += tNl + "- steps: `" + xE[:steps] + "`" + tNl +
+		       "- replayed: " + _StzReplayedOf(xE[:path]) + tNl + tNl
+	end
+	tC += "## What Softanza measured" + tNl + tNl + _StzReleaseMeasured(pvR) + tNl
+	tC += "These numbers come from Softanza's own golden sets, each of n items, run on one Windows machine. They say what the file did there, " +
+	       "against the other implementations of the same faculty. They do not say what it will do on your data, and they are not a benchmark " +
+	       "of the original model." + tNl + tNl
+	tC += "## Check" + tNl + tNl + "```" + tNl + "sha256sum -c SHA256SUMS" + tNl + "```" + tNl + tNl +
+	       "In Softanza, a model is read only once its sha256 is the recorded one; a file with any other digest is refused before it is read." + tNl + tNl
+	tC += "## Licence" + tNl + tNl + tLic + ", as the upstream model: see LICENSE and NOTICE. The upstream model card governs its intended use." + tNl
+	return tC
+end
+# one line per faculty and implementation these files serve: each measurement, and where the court puts it
+func _StzReleaseMeasured(pvR)
+	tNl = Char(10)
+	tC = ""
+	vSeen = []
+	xRq = StzModelCatalog()[:requires]
+	xM = StzMeasurements()
+	for i = 1 to Len(xRq)
+		if not _StzAnyIn(xRq[i][:paths], pvR[:paths]) loop end
+		tKey = xRq[i][:faculty] + "/" + xRq[i][:impl]
+		if Len(StzFind(tKey, vSeen)) > 0 loop end
+		vSeen + tKey
+		tF = xRq[i][:faculty]
+		tI = xRq[i][:impl]
+		tC += "- faculty `:" + tF + "`, implementation `" + tI + "`:"
+		nN = 0
+		for m = 1 to Len(xM)
+			if xM[m][:faculty] != tF or xM[m][:impl] != tI loop end
+			if xM[m][:n] = 0 loop end
+			nN++
+			tC += tNl + "  - " + xM[m][:golden] + ": " + String(_StzRound2(xM[m][:score])) + " over " + String(xM[m][:n]) + " items; " +
+			       _StzReleaseCourtLine(tF, tI, xM[m][:golden])
+		end
+		if nN = 0 tC += " not measured yet" end
+		tC += tNl
+	end
+	if tC = "" tC = "- no faculty names these files yet" + tNl end
+	return tC
+end
+func _StzReleaseCourtLine(ptF, ptImpl, ptGold)
+	tInc = StzCourtIncumbent(ptF, ptGold)
+	if tInc = ""
+		# no incumbent recorded: the floor is the bar, as the registry resolves it (and as the setup plan says)
+		xI = StzFacultyQ(ptF).Implementations()
+		for i = 1 to Len(xI)
+			if xI[i][:kind] = "floor" tInc = xI[i][:id] end
+		end
+	end
+	if tInc = "" return "no court has sat on this golden set" end
+	if tInc = ptImpl and not StzCourtHasRecords(ptF, ptGold) return "the floor, with no challenger heard by the court" end
+	if tInc = ptImpl return "the court's incumbent: the answer Softanza gives by default" end
+	xV = StzCourtVerdictOf(ptF, ptGold, ptImpl, tInc)
+	if Len(xV) = 0 return "no court evidence yet against the incumbent '" + tInc + "'" end
+	if xV[:verdict] = "upheld" return "UPHELD by the court over '" + tInc + "' (" + String(xV[:gains]) + " better, " + String(xV[:losses]) + " worse)" end
+	# a challenger the court did not uphold still answers wherever the incumbent cannot run (MP0: capability before quality)
+	return "not upheld against '" + tInc + "' (" + String(xV[:gains]) + " better, " + String(xV[:losses]) + " worse): Softanza chooses it where '" + tInc + "' cannot run"
+end
+# the script the AUTHOR runs, signed in to the hub, to upload what was staged (and nothing else)
+func _StzUploadScript(pxStaged, ptVersion)
+	tNl = Char(13) + Char(10)
+	tC = "# Softanza model release " + ptVersion + " -- written by StzModelReleaseStage on " + _StzIsoToday() + "." + tNl +
+	      "# Run it YOURSELF, signed in to Hugging Face with write access to the organisation that owns the repositories." + tNl +
+	      "# It uploads the folders beside it and nothing else; every model file in them was checked against its sha256 when staged." + tNl +
+	      "#   install the CLI once:   powershell -ExecutionPolicy ByPass -c " + Char(34) + "irm https://hf.co/cli/install.ps1 | iex" + Char(34) + tNl +
+	      "#   sign in once:           hf auth login" + tNl +
+	      "$ErrorActionPreference = " + Char(34) + "Stop" + Char(34) + tNl +
+	      "function Run([string[]]$a) { & hf @a; if ($LASTEXITCODE -ne 0) { throw (" + Char(34) + "hf " + Char(34) + " + ($a -join ' ') + " + Char(34) + " failed" + Char(34) + ") } }" + tNl +
+	      "Run @('auth', 'whoami')" + tNl
+	nUp = 0
+	for i = 1 to Len(pxStaged)
+		xS = pxStaged[i]
+		if not StzIsTrue(xS[:staged])
+			tC += tNl + "# NOT STAGED, not uploaded: " + xS[:repo] + " -- " + xS[:reason] + tNl
+			loop
+		end
+		nUp++
+		tT = StzModelRepoNamed(xS[:repo])[:title]
+		tC += tNl + "# " + xS[:repo] + ": " + String(xS[:bytes]) + " bytes" + tNl +
+		       "Run @('repos', 'create', '" + xS[:repo] + "', '--exist-ok')" + tNl +
+		       "Run @('upload', '" + xS[:repo] + "', '" + xS[:dir] + "', '.', '--commit-message', 'Softanza release " + ptVersion + ": " + StzReplace(tT, "'", "''") + "')" + tNl +
+		       "Run @('repos', 'tag', 'create', '" + xS[:repo] + "', '" + ptVersion + "', '-m', 'Softanza release " + ptVersion + "')" + tNl
+	end
+	tC += tNl + "Write-Host 'Uploaded " + String(nUp) + " repositories. Record each release in the catalogue with the commit its upload printed:'" + tNl
+	for i = 1 to Len(pxStaged)
+		if StzIsTrue(pxStaged[i][:staged])
+			tC += "Write-Host " + Char(34) + "  StzModelReleaseMark('" + pxStaged[i][:repo] + "', '" + ptVersion + "', 'published', '<commit>')" + Char(34) + tNl
+		end
+	end
+	return tC
+end
+# THE FETCH of one catalogued file into the models directory: the developer's explicit act. Streamed to disk, kept only with the sha256 and
+# size this catalogue records (the engine refuses anything else and leaves nothing at the path).
+#
+#   returns    [ :path, :ok = 1|0, :reason, :bytes ]
+#   see        StzModelFetch, StzModelFetchSource
+func StzModelFetchFile(ptPath)
+	return StzModelFetchFileTo(ptPath, StzModelsDir())
+end
+# the same, into another models directory (a deployment's, a guard's)
+func StzModelFetchFileTo(ptPath, ptDir)
+	xE = StzModelCatalogEntry(ptPath)
+	if Len(xE) = 0 return [ [:path, ptPath], [:ok, 0], [:reason, ptPath + " is not in the catalogue: there is no sha256 to fetch it against"], [:bytes, 0] ] end
+	tFull = ptDir + "/" + ptPath
+	if FExists(tFull) and Lower(StzModelDigest(tFull)) = Lower(xE[:sha256])
+		return [ [:path, ptPath], [:ok, 1], [:reason, "already here and intact (sha256 checked)"], [:bytes, xE[:bytes]] ]
+	end
+	tUrl = StzModelFetchSource(ptPath)
+	if tUrl = ""
+		return [ [:path, ptPath], [:ok, 0], [:reason, ptPath + " is not published anywhere Softanza fetches from: make it with its steps (" + xE[:steps] + ")"], [:bytes, 0] ]
+	end
+	xN = StzEngineHttpDownloadVerified(tUrl, tFull, xE[:sha256], xE[:bytes], "")
+	if xN = 1
+		return [ [:path, ptPath], [:ok, 1], [:reason, "fetched from " + tUrl + " and kept: " + String(xE[:bytes]) + " bytes, sha256 the catalogued one"], [:bytes, xE[:bytes]] ]
+	end
+	return [ [:path, ptPath], [:ok, 0], [:reason, _StzFetchCode(xN) + ": " + StzEngineHttpLastError()], [:bytes, StzEngineHttpDownloadBytes()] ]
+end
+func _StzFetchCode(pxN)
+	if pxN = -1 return "the transfer failed" end
+	if pxN = -2 return "the server refused" end
+	if pxN = -3 return "REFUSED, not the catalogued file" end
+	if pxN = -4 return "REFUSED, not the catalogued size" end
+	if pxN = -5 return "the file could not be written" end
+	if pxN = -6 return "no recorded sha256" end
+	return "failed (" + String(pxN) + ")"
+end
+# Fetches every file a faculty's setup plan lists that can be fetched ("" = every faculty), one after the other. Files that can only be
+# made are reported with their steps, not attempted.
+#
+#   returns    [ [ :path, :ok, :reason, :bytes ] ... ]
+func StzModelFetch(ptFaculty)
+	vOut = []
+	vSeen = []
+	xP = StzModelSetupPlan(ptFaculty)
+	for i = 1 to Len(xP)
+		if xP[i][:kind] != "file" loop end
+		if Len(StzFind(xP[i][:path], vSeen)) > 0 loop end
+		vSeen + xP[i][:path]
+		vOut + StzModelFetchFile(xP[i][:path])
+	end
+	return vOut
+end

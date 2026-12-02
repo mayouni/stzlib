@@ -237,8 +237,8 @@ func _StzOcrDoor(pcModel, pcWhat)
 	if NOT StzSecurityLedgerIsOpen()
 		StzOpenSecurityLedger(4096)
 	ok
-	if $cStzCaller != ""
-		StzNoteFactFrom("model.call", "stzOcr", pcModel, "ocr: " + pcWhat, "agent:" + $cStzCaller)
+	if $tStzCaller != ""
+		StzNoteFactFrom("model.call", "stzOcr", pcModel, "ocr: " + pcWhat, "agent:" + $tStzCaller)
 		return
 	ok
 	StzNoteFact("model.call", "stzOcr", pcModel, "ocr: " + pcWhat)
