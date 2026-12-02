@@ -146,12 +146,18 @@ pub const Run = struct {
     stops: []Stop,
 };
 
+/// what a tour said it controls (TESTOOR_ON_HARO.md rung 4): the clock it set (`[testoor clock MODE]`) and whether it
+/// seeded its generators (`[testoor seed N]`, printed by Seed(), with its own number or the runner's); a seed the runner
+/// offers and no Seed() uses is not a control
+pub const Controls = struct { clock: []const u8 = "", seed: bool = false };
+
 pub const Tour = struct {
     file: []const u8,
     dialect: []const u8,
     run: Run,
     flaky: bool,
     weather: []const []const u8,
+    controls: Controls = .{},
     routes: []const RRoute,
     /// protocol 2: the nodes this tour reached or named; empty (and absent from the logbook) otherwise
     nodes: []const G.NodeEv = &.{},
@@ -489,14 +495,16 @@ fn adoptProtocol(a: Allocator, rec: Record, lines: []const Line) !Adopted {
         const t = T.trimSp(ln.text);
         const tn: i64 = @intCast(t.len);
         if (T.startsWith(t, "[testoor stop ") and endsBracket(t)) {
-            const title = T.sub(t, 15, tn - 15);
+            // the title, the claim and the route are trimmed as the judge trims them: a text that ended in a
+            // space was one claim counted twice, kept and unjudged (found by a probe on Haro's courts, 2026-12-02)
+            const title = T.trimSp(T.sub(t, 15, tn - 15));
             try stops.append(a, .{ .title = title, .line = i, .claims = &.{} });
             try claims.append(a, .empty);
             cur = stops.items.len;
             try out.append(a, .{ .text = title, .at = ln.at });
         } else if ((T.startsWith(t, "[testoor ok ") or T.startsWith(t, "[testoor fail ")) and endsBracket(t)) {
             const ok = T.startsWith(t, "[testoor ok ");
-            const text = if (ok) T.sub(t, 13, tn - 13) else T.sub(t, 15, tn - 15);
+            const text = T.trimSp(if (ok) T.sub(t, 13, tn - 13) else T.sub(t, 15, tn - 15));
             if (cur == 0) {
                 try stops.append(a, .{ .title = "(the tour)", .line = 1, .claims = &.{} });
                 try claims.append(a, .empty);
@@ -522,7 +530,7 @@ fn adoptProtocol(a: Allocator, rec: Record, lines: []const Line) !Adopted {
             try out.append(a, .{ .text = shown, .at = ln.at });
         } else if (T.startsWith(t, "[testoor route ") and endsBracket(t)) {
             const where = if (cur > 0) stops.items[cur - 1].title else "";
-            try routes.append(a, .{ .item = T.sub(t, 16, tn - 16), .stop = where, .line = i });
+            try routes.append(a, .{ .item = T.trimSp(T.sub(t, 16, tn - 16)), .stop = where, .line = i });
         } else if (T.startsWith(t, "[testoor plan ") and endsBracket(t)) {
             // DEVIATION: the reference raises R41 on a plan that is not a number; the core
             // ignores the number and keeps the line
@@ -585,6 +593,7 @@ pub fn verdict(a: Allocator, rec: Record, lines: []const Line, meta: Meta) !Tour
     run.first_output_ms = meta.first_output_ms;
     var weather: std.ArrayList([]const u8) = .empty;
     var hits: std.ArrayList(G.Hit) = .empty;
+    var controls: Controls = .{};
     var props: std.ArrayList(Pr.Record) = .empty;
     // the lines as the child printed them: adoption above turns a property line into its verdict, and node, seed and
     // weather lines pass through it unchanged
@@ -599,7 +608,12 @@ pub fn verdict(a: Allocator, rec: Record, lines: []const Line, meta: Meta) !Tour
             if (G.parseNodeLine(t)) |h| try hits.append(a, h);
         } else if (T.startsWith(t, "[testoor seed ")) {
             // DEVIATION: the reference raises R41 on a seed that is not a number
-            if (T.parseNumber(T.sub(t, 15, tn - 15))) |n| run.seed = n;
+            if (T.parseNumber(T.sub(t, 15, tn - 15))) |n| {
+                run.seed = n;
+                controls.seed = true;
+            }
+        } else if (T.startsWith(t, "[testoor clock ") and t.len > 16 and t[t.len - 1] == ']') {
+            controls.clock = T.trimSp(T.sub(t, 16, tn - 16));
         } else if (T.startsWith(t, "[testoor weather ") and !T.startsWith(t, "[testoor weather fired ")) {
             try weather.append(a, T.sub(t, 18, tn - 18));
         }
@@ -612,7 +626,7 @@ pub fn verdict(a: Allocator, rec: Record, lines: []const Line, meta: Meta) !Tour
         }
     }
     const nodes = try G.nodeEvidence(a, meta.graph, hits.items, meta.names);
-    return .{ .file = r.file, .dialect = r.dialect, .run = run, .flaky = false, .weather = weather.items, .routes = r.routes, .nodes = nodes, .properties = props.items };
+    return .{ .file = r.file, .dialect = r.dialect, .run = run, .flaky = false, .weather = weather.items, .controls = controls, .routes = r.routes, .nodes = nodes, .properties = props.items };
 }
 
 // ── reading the goldens' input formats ───────────────────────

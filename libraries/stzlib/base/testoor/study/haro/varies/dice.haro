@@ -1,0 +1,20 @@
+func Rolled(nSides)
+    return Random(nSides)
+end
+
+func Twice(nSides)
+    return Rolled(nSides) + Rolled(nSides)
+end
+
+func Stamped
+    return Clock()
+end
+
+func Total(vPrices)
+    nT = 0
+    nLen = Len(vPrices)
+    for nI = 1 to nLen
+        nT = nT + vPrices[nI]
+    end
+    return nT
+end

@@ -247,7 +247,7 @@ fn faceFrom(a: Allocator, v: ?J.Value) !V.Face {
 }
 
 /// the record of a self-describing tour: it says what it is as it runs
-fn selfDescribing(file: []const u8) V.Record {
+pub fn selfDescribing(file: []const u8) V.Record {
     return .{ .file = file, .dialect = "protocol", .asserts = 1, .stops = &.{}, .routes = &.{} };
 }
 
@@ -309,6 +309,26 @@ test "a signature is the state and the ending, then three letters of each claim"
     };
     const t = try V.verdict(a, selfDescribing("t.py"), &lines, .{ .exit = 0, .hung = false, .stderr = "", .wall_ms = 1000, .seed = 5, .unreadable = false, .face = .{} });
     try testing.expectEqualStrings("diverged/finished,kep,div", try signature(a, t));
+}
+test "a claim whose text ends in a space is one claim, kept once (found by a probe on Haro's courts, 2026-12-02)" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // a court's refusal, cut to a width, can end on a space: the claim was counted kept AND unjudged
+    const lines = [_]V.Line{
+        .{ .text = "[testoor plan 2]", .at = 0.1 },
+        .{ .text = "[testoor stop  s ]", .at = 0.2 },
+        .{ .text = "[testoor ok ends in a space ]", .at = 0.3 },
+        .{ .text = "[testoor fail  starts with one]", .at = 0.4 },
+    };
+    const t = try V.verdict(a, selfDescribing("t.py"), &lines, .{ .exit = 0, .hung = false, .stderr = "", .wall_ms = 1000, .seed = 5, .unreadable = false, .face = .{} });
+    try testing.expectEqualStrings("diverged/finished,kep,div", try signature(a, t));
+    try testing.expectEqual(@as(i64, 1), t.run.kept);
+    try testing.expectEqual(@as(i64, 1), t.run.diverged);
+    try testing.expectEqual(@as(i64, 0), t.run.unjudged);
+    try testing.expectEqual(@as(usize, 1), t.run.stops.len);
+    try testing.expectEqualStrings("s", t.run.stops[0].title);
+    try testing.expectEqual(@as(usize, 2), t.run.stops[0].claims.items.len);
 }
 test "A TOUR WITH NO CLAIM JUDGED NOTHING: it is unjudged whether it broke or finished, and a break still fails the run" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);

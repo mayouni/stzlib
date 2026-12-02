@@ -1,0 +1,20 @@
+load "dice.haro"
+
+# The two lines the library's clock face prints when a test calls Seed(7) and ClockTo(:stepped, ...): this test says
+# what it controls, so a run of it is the same run each time.
+print "[testoor seed 7]"
+print "[testoor clock stepped]"
+
+print "[testoor stop two dice and the clock, both controlled]"
+nT = Twice(6)
+if nT >= 2
+    print "[testoor ok two dice give at least 2]"
+else
+    print "[testoor fail two dice give at least 2]"
+end
+nC = Stamped()
+if nC >= 0
+    print "[testoor ok the clock reads a number]"
+else
+    print "[testoor fail the clock reads a number]"
+end

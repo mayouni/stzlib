@@ -215,6 +215,15 @@ CONCLUSIONS line. A rung does not open until the one it depends on has recorded 
   adds to one whose `operator` prints, `Late` calls a value; each reads as calling nothing. So V5 waits on `uses` (D56 (f)),
   whose closure the compiler checks, and V6 on contracts (D62), which v0.78 does not run yet (`requires` reads as an
   undeclared variable). Routed as HARO-FACTS-CALLS-01.
+- **Testoor re-grounded on Haro, rungs 1 and 2 DONE 2026-12-02** (`TESTOOR_ON_HARO.md`; `TESTOOR_PROTOCOL_3.md` 6.18), on
+  the Principal's "Yes, re-ground Testoor on Haro, start rungs 1 and 2": a declared language's case files read as tours,
+  a refusal expected by its name; Haro's 10 case files, 134 cases, 483 claims kept on both runtimes. Next: rung 4 (Haro's
+  direct facts followed on Testoor's graph), then rung 3 with the Haro desk (the declaration as data).
+- **Rung 4 DONE 2026-12-02** (`TESTOOR_PROTOCOL_3.md` 6.19), on the Principal's "Agreed, start rung 4":
+  `testoor varies` names every function that can make two runs differ, by what, through which chain; with `--logbook`
+  what each tour reached, what it controls, and every kind it reached and does not control. Aicha: 52 of 189 functions
+  vary. From the Haro desk, every reason of a function (HARO-FACTS-ALLREASONS-01) turns 51 doubts into answers; a line
+  for a file, an input, a program or loaded code is a later step of the protocol.
 - **V5 and V6 wait on the Haro desk** (HARO-PROOF-01): the checker's facts per node (`total`, `uses`, profile) as the
   first certificates, then contracts and a discharge path. Testoor records certificates and never checks a proof.
 - *Exit:* a change to a critical refinement point, proposed by an `:llm` posture, is refused unless every node in its

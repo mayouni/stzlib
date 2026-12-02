@@ -275,8 +275,15 @@ and it prints `SCENARIO: <title>`, `  THEN  <claim>  [PASS]` or `[FAIL]` and a c
 - **Read at the top level and inside the file's own functions; never inside a HELPER's body** -- a function named Then,
   Scenario, Summary, Chk, ChkEq or Sec, or one whose body prints `[PASS]`, `[FAIL]` or `[OK]`. A class body is not read. A
   line beginning with `#` is a comment.
-- **The dialect** is `narrated` when the file calls `Scenario(` or `Then(`, else `unknown`; a self-describing tour (one
-  that prints `[testoor ...]` lines) is judged from what it prints, as in protocol 1.1.
+- **An expected result written in the code is a claim** (2026-12-02, for the book's chapter 11, on the Principal's
+  "Yes to all six, go for Part II"): a line `#--> 20` promises that the code above it prints 20, and `? Total(v) #--> 20`
+  says both on one line. Its kind is `promise`, its claim the code (a leading `?` or `print` left out), its `want` the
+  text after `#-->`; the promises of a file are one stop, `(the file)`, judged in order against what the tour printed by
+  the rules of the reference reader (`testoor_promises.zig`). Before this day a `.haro` file of promises was read as
+  `unknown` and its promises were not judged: such a file was `UNJUDGED`.
+- **The dialect** is `narrated` when the file calls `Scenario(` or `Then(`; else `promises` when it holds a promise; else
+  `unknown`. A self-describing tour (one that prints `[testoor ...]` lines) is judged from what it prints, as in
+  protocol 1.1, and so is a file whose own helper prints `[OK]` and `[FAIL]` lines.
 - **A verdict, in a narrated tour, is only a line that begins (spaces aside) with `THEN `.** A program under test prints
   reports of its own (`  FAIL     :triage_extract=... -- ...`), and a report that says FAIL is output, not a failed claim.
   The face carries the rule as data (`verdicts` beside `ignore` and `endings`); a face that leaves it empty reads a verdict
@@ -958,6 +965,105 @@ restarts one child a tick, two kills at picked ticks (`base/test/testoor/_weathe
 and seed 7 fails. Exhausted to depth 6: **30 of 36 schedules kept**, the six where the kills meet refuted, `[1, 1]` the first,
 in 18 s. The same tour with a supervisor that restarts every child it sees killed (`race_fixed_narrated.haro`): **36 of 36,
 grade 4.** Finite domains were already tried whole by property tours (section 4.6).
+
+### 6.18 The tests of a declared language: `testoor cases` (TESTOOR_ON_HARO.md, rungs 1 and 2)
+
+    testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]
+    testoor walk ROOT --cases [--haro PATH] [--twin PATH] [--json | --prose] [--seed N]
+
+Ruled by the Principal on 2026-12-02: "Yes, re-ground Testoor on Haro, start rungs 1 and 2". A language declared in Haro is
+tested by sentences, each with the verdict its court must give. Haro keeps them as **case files**, read here unchanged
+(`engine/src/testoor_cases.zig`): each case is a **stop**, and each thing it states is a **claim**.
+
+| what a case states | the claim, judged as Haro's own guard judges it (`spike/haro_forge.py`, ledger_stage) |
+|---|---|
+| `first` | the first line of the output holds the fragment |
+| `refused` | the first line is not `ok` |
+| `counts` | an accepted sentence's `count KIND N` line gives N; a refused sentence counts nothing |
+| `contains`, `lacks` | the whole output holds, or does not hold, each fragment |
+| `diagnose` | **the refusal by its name**: the first diagnostic of the court's machine form has the code, the cites in their order, and the severity when stated |
+| `record` | a refused refinement's record, the second line: its code, every cite stated, and the C2 shape (`code`, `severity`, `message`, `span` with a whole line, `cites`, `language`; no bare boolean or null) |
+| `revert` | the inverse of an admitted refinement restores the sentence byte for byte |
+
+**Rung 2, a refusal by its name.** A claim on a refusal reads `refused as NO_HOLDER, citing rule:NO_HOLDER, article:5`,
+judged from the court's machine form, never from the words of its message: a court that changes its wording keeps its
+claims, and one that changes the refusal fails them.
+
+**A case runs as Haro's guard runs it**: from the folder that holds the courts, with `HARO_NOCACHE=1`, standard output
+only; `meta` is `haro haro.haro ARGS`; `refine` and `audit` work on a copy of the sentence in a fresh folder, shared by the
+steps of a `sequence`, its path written `<copy>` in the output; every other verb is `haro COURT VERB ARGS`. **Testoor
+writes nothing in the language's folder.** With `--twin` (Haro's checked build) every case states one more claim: the
+two runtimes print the same bytes.
+
+**The language is read, never guessed**: `--language`; else the `DEFINE LANGUAGE name` of the declaration that the file's
+`meta` case names; else the most common extension of its sentences that has a court beside it. A case's own `court`
+wins. The courts stand by default in the folder above the case file's (Haro's layout, `spike/vNN/court_cases.json`). The
+first stop names the language and claims its court is there.
+
+`testoor cases` prints Testoor's protocol lines (section 3 of protocol 1): it is a self-describing tour, and
+`testoor walk ROOT --cases` finds every `court_cases.json` under ROOT and runs each through this same program, so one
+logbook judges all of a language family's tests.
+
+**Measured 2026-12-02** on haro `31ffd05` (its tree read only, identical before and after the run), both runtimes: the 10
+case files of Haro's forge guard (languages ledger, bank, clinic, z twice, notice, grants, medium, panel, door), **134
+cases, 483 claims, all kept, 10 tours kept, in 53 s**, each case claiming besides that the two runtimes print the same
+bytes. A refusal's name changed in a copy (`NO_HOLDER` to `NO_OWNER`) fails its claim; nothing else moves. Haro's case
+files of other shapes (`a_cases.json`, `forms_cases.json`, `narration_cases.json`, `multi_cases.json`, and v0.81's
+`cases/` folders judged by `court.py`) are not read yet.
+
+### 6.19 What can make two runs differ: `testoor varies` (TESTOOR_ON_HARO.md, rung 4)
+
+    testoor varies FILE.haro [--haro PATH] [--logbook RUN.json] [--out FILE.json]
+    testoor varies --graph GRAPH.json --facts FACTS.json [--logbook RUN.json] [--out FILE.json]
+
+The Principal, 2026-12-02: "Agreed, start rung 4". Testoor's fourth principle is that whatever changes between two runs
+is written down. In Haro the checker marks each function that touches the world in its own lines (`haro check --facts`,
+`impure`, with the call and the line), and follows no call; Testoor's graph follows them
+(`engine/src/testoor_varies.zig`). Together they name every function that can make two runs differ, by what, and through
+the shortest chain of calls: `Twice -> Rolled`, `calls Random()`.
+
+**A source and an effect.** A source is read from outside, so two runs can differ: **the clock** (Clock, Date, Time,
+EpochTime), **chance** (Random), **a file** (Read, FRead, FOpen), **a person's input** (Input), **another program**
+(System), **code loaded while running** (Eval, LoadLib, LoadLibFile). An effect is done to the outside: **prints**,
+**writes a file** (Write, FWrite, Remove), **writes a global**. A wording the table does not know is kept as written and
+counted as a source.
+
+**Two bounds, each in the record (`bounds`):** the checker's facts give one reason a function, the first met, so a
+function whose reason is an effect may read a source they do not list: it is `may_vary`, never "cannot vary". And a
+caller of a call by a name built while running (an open node) may vary by a call the graph cannot follow: `open_reach`,
+with the chain to the open node.
+
+**The record** (`"testoor":"varies"`): `functions` (the graph's, its files' own statements left out), `vary` (how many
+have a source), `by_kind`, and `listed`, each function with its `ways` (kind, source or effect, the checker's reason and
+line, the chain), `may_vary` and `open_reach`; `unjoined` names an impure function of the facts with no node in the graph.
+**With `--logbook`** (a run made with `--graph` on a probed copy, 6.8), `tours`: for each tour, the functions it ran
+(evidence `observed`) that can vary, grouped by kind, beside its seed and its interruptions, then **the check**: what
+the tour controls (`controls`) and every kind it reached and does not control (`uncontrolled`, each with its kind, why,
+and the functions). The summary line of the tour ends `NOT CONTROLLED: chance (it set no seed); the clock (it set no
+clock)`.
+
+**What a tour controls is read from its own lines.** The clock face prints `[testoor clock MODE]` when a tour calls
+`ClockTo(:frozen, ...)` or `ClockTo(:stepped, ...)`, and `[testoor seed N]` when it calls `Seed()`, with its own number or
+with the runner's. The judge keeps both as the tour's `controls`: `clock` (the mode, or null) and `seed` (1 when the tour
+seeded its generators). A seed the runner offers and no `Seed()` uses controls nothing, so the tour's `seed` field alone
+does not count. **Chance** is controlled by a seed; **the clock** by a clock `frozen` or `stepped`; **a file, a person's
+input, another program and code loaded while running** have no line in Testoor's protocol yet, so a tour that reaches one
+is always named, with the reason `nothing in Testoor's protocol sets it yet`.
+
+**Rule 0.** The run's record writes `controls` (`{"clock":"stepped","seed":1}`) only for a tour that reached functions of
+a graph (6.8) and printed a control line. A run without `--graph`, or a tour that sets nothing, is written as before, and
+the golden logbooks are unchanged byte for byte.
+
+**Measured 2026-12-02** on haro `31ffd05`:
+- the Aicha program (`aicha.haro`, aicha `91c45df`, read only, its tree identical before and after), in 0.5 s: **52 of 189
+  functions can make two runs differ, 43 by a file, 19 by the clock, 22 by code loaded while running, none by chance**;
+  the longest chain is eight calls, `Talk -> Turn -> Answer -> AnswerByModel -> ModelChoice -> ModelLetter -> LoadModel ->
+  LoadEngine`, `calls LoadLib()`. **51 are `may_vary`**: their first reason is an effect (38 write a global, 10 print),
+  among them `ReadKnowFile` and `ReadAgent`, which read files the facts do not list;
+- a module of four functions and three tests, probed and run (`study/haro/varies/`): the test of two dice reached chance
+  through `Rolled` and `Twice` and the clock through `Stamped`, and set neither, so both are named; the same dice under
+  `Seed(7)` and a stepped clock reached the same functions and is named for nothing; the test of a total reached nothing
+  that can vary.
 
 ## 7. Conformance
 
