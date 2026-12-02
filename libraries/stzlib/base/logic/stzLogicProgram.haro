@@ -1,0 +1,271 @@
+# Softanza logic programs -- the logic core's tier 1 (stzlib-logic R1, COMPASS-EXTERCODE-01 (b)).
+#
+# A logic program is facts and rules over constants. The engine (stz_logic, written in Zig) evaluates it bottom-up to
+# its fixed point -- the state where applying every rule once more adds no new fact -- by semi-naive rounds: each
+# round joins the rules only against the facts that are new since the round before.
+#
+#   edge(a, b). edge(b, c).                      two facts
+#   path(X, Y) :- edge(X, Y).                    a rule: path(X, Y) holds when edge(X, Y) holds
+#   path(X, Z) :- path(X, Y), edge(Y, Z).        a recursive rule
+#   alone(X) :- node(X), not edge(X, _).         negation: edge must be complete in an earlier layer
+#   older(X, Y) :- age(X, A), age(Y, B), A > B. a comparison between bound values
+#   #budget 50000.                               the most facts the run may hold
+#
+# Names: a predicate or a constant begins with a lowercase letter; a variable begins with an uppercase letter or `_`;
+# a number or a "quoted text" is a constant too. `_` alone is a variable of its own each time it is written.
+#
+# THE COURT. A program is judged when it is declared, before anything runs, and refused with a named reason:
+#   LOGIC-SYNTAX             the text does not parse (line and column given)
+#   LOGIC-UNSAFE-HEAD        a variable in the head that no positive premise binds (a fact with a variable is one)
+#   LOGIC-UNSAFE-NEGATION    a named variable under `not` that no positive premise binds
+#   LOGIC-UNSAFE-COMPARISON  a variable in a comparison that no positive premise binds
+#   LOGIC-NEGATION-CYCLE     recursion through negation
+#   LOGIC-ARITY              one predicate used with two arities
+#   LOGIC-ARITY-LIMIT        more than 32 arguments
+#   LOGIC-BUDGET-UNREADABLE  a fact budget that is not a whole number from 1 to 1,000,000,000
+# A refused declaration changes nothing. The run refuses past its budget with LOGIC-BUDGET-EXCEEDED and keeps the
+# facts it had derived. With no budget declared, a run holds at most 1,000,000 facts, and says so when it runs.
+#
+# Constants come back as texts: the fact age(bob, 42) reads [ "bob", "42" ].
+#
+#   example    oP = new stzLogicProgram()
+#              oP.Declare("edge(a, b). edge(b, c). path(X, Y) :- edge(X, Y). path(X, Z) :- path(X, Y), edge(Y, Z).")
+#              oP.Run()
+#              ? oP.Facts("path")
+#              #--> [ [ "a", "b" ], [ "b", "c" ], [ "a", "c" ] ]
+#              ? oP.ProofText("path", [ "a", "c" ])
+#              oP.Destroy()
+
+load "../../core/common/stkRingLibs.haro"
+load "../../engine/stz_logic.haro"
+
+# Creates an empty logic program.
+func StzLogicProgram
+	return new stzLogicProgram()
+end
+
+# The court alone: "" when the program would be accepted, else its named reason. Nothing runs and nothing is kept.
+func StzLogicCheck(tProgram)
+	nProg = StzEngineLogicNew()
+	nCode = StzEngineLogicCheck(nProg, tProgram)
+	tOut = ""
+	if nCode != 0
+		tOut = StzEngineLogicError(nProg)
+	end
+	StzEngineLogicFree(nProg)
+	return tOut
+end
+
+# Declares a program, runs it, and returns the facts of one predicate; raises with the named reason when the court
+# or the run refuses.
+func StzLogicFactsOf(tProgram, tPredicate)
+	oProg = new stzLogicProgram()
+	oProg.BeQuiet()
+	if not oProg.Declare(tProgram)
+		tWhy = oProg.Refusal()
+		oProg.Destroy()
+		Raise(tWhy)
+	end
+	if not oProg.Run()
+		tWhy = oProg.Refusal()
+		oProg.Destroy()
+		Raise(tWhy)
+	end
+	vFacts = oProg.Facts(tPredicate)
+	oProg.Destroy()
+	return vFacts
+end
+
+# A logic program held by the engine: declare facts and rules, run them to the fixed point, read facts and proofs.
+#
+#   see   StzLogicCheck, StzLogicFactsOf
+class stzLogicProgram
+
+	nHandle  = 0
+	bLive    = false
+	tRefusal = ""
+	nRefusal = 0
+	bQuiet   = false
+
+	def init
+		nHandle = StzEngineLogicNew()
+		bLive = true
+	end
+
+	# Judges a program and keeps it when the court accepts it. Answers true when accepted; else false, and Refusal()
+	# names the reason. A refused program changes nothing.
+	def Declare(tProgram)
+		return this._Answer(StzEngineLogicLoad(nHandle, tProgram))
+	end
+
+	# The court alone, judged with what is already declared: "" when accepted, else the named reason.
+	def Check(tProgram)
+		nCode = StzEngineLogicCheck(nHandle, tProgram)
+		if nCode = 0
+			return ""
+		end
+		return StzEngineLogicError(nHandle)
+	end
+
+	# Adds facts of one predicate in bulk: vFacts is a list of lists, each of the same length (the arity).
+	def AddFacts(tPredicate, vFacts)
+		nF = Len(vFacts)
+		if nF = 0
+			return true
+		end
+		nArity = Len(vFacts[1])
+		vFlat = []
+		for i = 1 to nF
+			if Len(vFacts[i]) != nArity
+				tRefusal = "LOGIC-ARITY: fact " + String(i) + " of " + tPredicate + " has " + String(Len(vFacts[i])) + " values, fact 1 has " + String(nArity)
+				nRefusal = 6
+				return false
+			end
+			for j = 1 to nArity
+				vFlat + vFacts[i][j]
+			end
+		end
+		return this._Answer(StzEngineLogicAddFacts(nHandle, tPredicate, nArity, vFlat))
+	end
+
+	# Sets the most facts the run may hold, given and derived together (1 to 1,000,000,000).
+	def SetBudget(nBudget)
+		return this._Answer(StzEngineLogicSetBudget(nHandle, nBudget))
+	end
+
+	# The fact budget the next run keeps to.
+	def Budget
+		return StzEngineLogicStat(nHandle, "budget")
+	end
+
+	# true when a budget was declared (#budget or SetBudget), false when the run uses the default.
+	def BudgetIsDeclared
+		return StzEngineLogicStat(nHandle, "budgetdeclared") = 1
+	end
+
+	# Keeps, for every derived fact, the rule and the facts of its first derivation (the default).
+	def EnableProvenance
+		StzEngineLogicSetProvenance(nHandle, 1)
+	end
+
+	# Keeps no provenance: the run is lighter, and Proof() answers only "no provenance kept".
+	def DisableProvenance
+		StzEngineLogicSetProvenance(nHandle, 0)
+	end
+
+	# The run does not print the default-budget line.
+	def BeQuiet
+		bQuiet = true
+	end
+
+	# Evaluates the program to its fixed point, from the declared facts. Answers true at the fixed point; false when
+	# the budget stopped it (Refusal() says where), keeping the facts derived until then.
+	def Run
+		if StzEngineLogicStat(nHandle, "budgetdeclared") = 0 and bQuiet = false
+			? "logic: no budget declared; this run holds at most " + String(StzEngineLogicStat(nHandle, "budget")) + " facts (the default)"
+		end
+		return this._Answer(StzEngineLogicRun(nHandle))
+	end
+
+	# The last refusal, "CODE line N: why", or "".
+	def Refusal
+		return tRefusal
+	end
+
+	# The name of the last refusal, such as "LOGIC-UNSAFE-HEAD", or "".
+	def RefusalCode
+		return StzEngineLogicCodeName(nRefusal)
+	end
+
+	# The facts of one predicate, each a list of texts, in the order the run found them.
+	def Facts(tPredicate)
+		return StzEngineLogicFacts(nHandle, tPredicate)
+	end
+
+	# How many facts one predicate holds.
+	def Count(tPredicate)
+		return StzEngineLogicCount(nHandle, tPredicate)
+	end
+
+	# true when the fact is held: Has("path", [ "a", "c" ]).
+	def Has(tPredicate, vArgs)
+		return StzEngineLogicHas(nHandle, tPredicate, vArgs) = 1
+	end
+
+	# The proof of a held fact: a list of [ depth, fact, how ], where how is "given", "rule N: <the rule>" or "shown
+	# above" (a fact proved earlier in the same proof). [] when the fact is not held.
+	def Proof(tPredicate, vArgs)
+		return StzEngineLogicProof(nHandle, tPredicate, vArgs)
+	end
+
+	# The proof as text, one fact a line, indented by depth.
+	def ProofText(tPredicate, vArgs)
+		vProof = this.Proof(tPredicate, vArgs)
+		tOut = ""
+		nLines = Len(vProof)
+		for i = 1 to nLines
+			tPad = ""
+			for j = 1 to vProof[i][1]
+				tPad = tPad + "  "
+			end
+			tOut = tOut + tPad + vProof[i][2] + "    <- " + vProof[i][3] + Char(10)
+		end
+		return tOut
+	end
+
+	# The rules, as written; rule N of a proof is the Nth.
+	def Rules
+		return StzEngineLogicRules(nHandle)
+	end
+
+	# Every predicate: [ name, arity, facts held, rules that conclude it ].
+	def Predicates
+		return StzEngineLogicPredicates(nHandle)
+	end
+
+	# Figures of the last run.
+	def Rounds
+		return StzEngineLogicStat(nHandle, "rounds")
+	end
+	def Strata
+		return StzEngineLogicStat(nHandle, "strata")
+	end
+	def Firings
+		return StzEngineLogicStat(nHandle, "firings")
+	end
+	def Derived
+		return StzEngineLogicStat(nHandle, "derived")
+	end
+	def FactCount
+		return StzEngineLogicStat(nHandle, "facts")
+	end
+	def RunNanoseconds
+		return StzEngineLogicStat(nHandle, "runns")
+	end
+	# The most bytes the program held at once since it was made (or since ResetPeakBytes).
+	def PeakBytes
+		return StzEngineLogicStat(nHandle, "peakbytes")
+	end
+	def ResetPeakBytes
+		StzEngineLogicResetPeak(nHandle)
+	end
+
+	# Frees the engine's program; the object holds nothing afterwards.
+	def Destroy
+		if bLive
+			StzEngineLogicFree(nHandle)
+			bLive = false
+		end
+	end
+
+	def _Answer(nCode)
+		nRefusal = nCode
+		if nCode = 0
+			tRefusal = ""
+			return true
+		end
+		tRefusal = StzEngineLogicError(nHandle)
+		return false
+	end
+
+end

@@ -1,0 +1,919 @@
+# The logic core's tier 1 (stzlib-logic R1): rules to a fixed point, its court, its budget and its proofs.
+# Run from inside test/logic on haro.exe:  STZ_ENGINE_DIR=<an engine with stz_logic> haro logic_tier1_narrated.haro
+#
+# A comparison proves sameness, never rightness, so every program here is held to TWO references written apart from
+# the engine:
+#   - answers worked out by hand, for the small programs;
+#   - a naive evaluator written in this file: every rule against every fact, at every round, with layers found by its
+#     own relaxation and not by the engine's components. Every program, small and generated, must give the same set
+#     of facts in the engine and in it.
+# Standalone: it loads the logic face alone, so a defect elsewhere in the library cannot mask one here, and it carries
+# its own small harness (the house one prints a failure with a function of the full library).
+
+load "../../logic/stzLogicProgram.haro"
+
+# ---------------------------------------------------------------- the harness
+
+$nPass = 0
+$nFail = 0
+$nSecStart = 0
+
+func Sec(tTitle)
+	if $nSecStart != 0
+		? "  [section time " + String((Clock() - $nSecStart) / ClocksPerSecond()) + " s]"
+	end
+	$nSecStart = Clock()
+	? Char(10) + "==== " + tTitle
+end
+
+func Scenario(tTitle)
+	? Char(10) + "SCENARIO: " + tTitle
+end
+
+func Shown(xValue)
+	if IsString(xValue)
+		return xValue
+	elseif IsNumber(xValue)
+		return String(xValue)
+	elseif IsList(xValue)
+		tOut = "["
+		nV = Len(xValue)
+		for i = 1 to nV
+			if i > 1
+				tOut = tOut + ", "
+			end
+			tOut = tOut + Shown(xValue[i])
+		end
+		return tOut + "]"
+	end
+	if xValue
+		return "true"
+	end
+	return "false"
+end
+
+func Then(tText, xGot, xWant)
+	if Shown(xGot) = Shown(xWant)
+		? "  THEN  " + tText + "  [PASS]"
+		$nPass++
+	else
+		? "  THEN  " + tText + "  [FAIL]"
+		? "    expected: " + Shown(xWant)
+		? "    got:      " + Shown(xGot)
+		$nFail++
+	end
+end
+
+func Summary
+	? Char(10) + "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+	if $nFail > 0
+		? "STATUS: FAILED"
+	else
+		? "STATUS: OK"
+	end
+end
+
+# ---------------------------------------------------------------- texts of facts, sorted, for set comparison
+
+func FactKey(tPred, vArgs)
+	tOut = tPred
+	nArgs = Len(vArgs)
+	if nArgs > 0
+		tOut = tOut + "("
+		for i = 1 to nArgs
+			if i > 1
+				tOut = tOut + ","
+			end
+			tOut = tOut + vArgs[i]
+		end
+		tOut = tOut + ")"
+	end
+	return tOut
+end
+
+func Joined(vKeys)
+	vSorted = Sort(vKeys)
+	tOut = ""
+	nK = Len(vSorted)
+	for i = 1 to nK
+		if i > 1
+			tOut = tOut + " "
+		end
+		tOut = tOut + vSorted[i]
+	end
+	return tOut
+end
+
+# the engine's facts of the named predicates, as one sorted text
+func EngineSet(oP, vPreds)
+	vK = []
+	nP = Len(vPreds)
+	for iP = 1 to nP
+		vF = oP.Facts(vPreds[iP])
+		nF = Len(vF)
+		for i = 1 to nF
+			vK + FactKey(vPreds[iP], vF[i])
+		end
+	end
+	return Joined(vK)
+end
+
+func EngineCount(oP, vPreds)
+	nAll = 0
+	nP = Len(vPreds)
+	for iP = 1 to nP
+		nAll += oP.Count(vPreds[iP])
+	end
+	return nAll
+end
+
+# ---------------------------------------------------------------- programs as data, and their text
+
+# a rule is [ head, body ]: head [ pred, args ]; a literal [ "pos" | "neg", pred, args ] or [ "cmp", op, [ l, r ] ]
+func IsVar(tTerm)
+	tC = Left(tTerm, 1)
+	if tC = "_"
+		return true
+	end
+	return Upper(tC) = tC and Lower(tC) != tC
+end
+
+func AtomText(tPred, vArgs)
+	tOut = tPred
+	nArgs = Len(vArgs)
+	if nArgs > 0
+		tOut = tOut + "("
+		for i = 1 to nArgs
+			if i > 1
+				tOut = tOut + ", "
+			end
+			tOut = tOut + vArgs[i]
+		end
+		tOut = tOut + ")"
+	end
+	return tOut
+end
+
+func ProgramText(vFacts, vRules)
+	tOut = ""
+	nF = Len(vFacts)
+	for i = 1 to nF
+		tOut = tOut + AtomText(vFacts[i][1], vFacts[i][2]) + "." + Char(10)
+	end
+	nR = Len(vRules)
+	for i = 1 to nR
+		vRule = vRules[i]
+		tOut = tOut + AtomText(vRule[1][1], vRule[1][2])
+		nB = Len(vRule[2])
+		for j = 1 to nB
+			if j = 1
+				tOut = tOut + " :- "
+			else
+				tOut = tOut + ", "
+			end
+			vLit = vRule[2][j]
+			if vLit[1] = "pos"
+				tOut = tOut + AtomText(vLit[2], vLit[3])
+			elseif vLit[1] = "neg"
+				tOut = tOut + "not " + AtomText(vLit[2], vLit[3])
+			else
+				tOut = tOut + vLit[3][1] + " " + vLit[2] + " " + vLit[3][2]
+			end
+		end
+		tOut = tOut + "." + Char(10)
+	end
+	return tOut
+end
+
+# ---------------------------------------------------------------- the naive reference
+
+# The database: $vNaiveKeys holds "pred(a,b)" texts; $vNaivePreds holds [ pred, [ args, ... ] ] per predicate.
+func NaiveAdd(tPred, vArgs)
+	tK = FactKey(tPred, vArgs)
+	if Find($vNaiveKeys, tK) > 0
+		return false
+	end
+	$vNaiveKeys + tK
+	nP = Len($vNaivePreds)
+	for i = 1 to nP
+		if $vNaivePreds[i][1] = tPred
+			$vNaivePreds[i][2] + vArgs
+			return true
+		end
+	end
+	$vNaivePreds + [ tPred, [ vArgs ] ]
+	return true
+end
+
+func NaiveOf(tPred)
+	nP = Len($vNaivePreds)
+	for i = 1 to nP
+		if $vNaivePreds[i][1] = tPred
+			return $vNaivePreds[i][2]
+		end
+	end
+	return []
+end
+
+func BindOf(vBind, tVar)
+	nB = Len(vBind)
+	for i = 1 to nB
+		if vBind[i][1] = tVar
+			return vBind[i][2]
+		end
+	end
+	return ""
+end
+
+func ValueOf(vBind, tTerm)
+	if IsVar(tTerm)
+		return BindOf(vBind, tTerm)
+	end
+	return tTerm
+end
+
+func IsNumText(tIn)
+	nLen = Len(tIn)
+	if nLen = 0
+		return false
+	end
+	vDigits = [ "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" ]
+	nDigits = 0
+	for i = 1 to nLen
+		tC = SubStr(tIn, i, 1)
+		if Find(vDigits, tC) > 0
+			nDigits++
+		elseif tC = "-" and i = 1
+		elseif tC = "."
+		else
+			return false
+		end
+	end
+	return nDigits > 0
+end
+
+func CmpHolds(tOp, tX, tY)
+	if tOp = "="
+		return tX = tY
+	elseif tOp = "!="
+		return tX != tY
+	end
+	if not (IsNumText(tX) and IsNumText(tY))
+		Raise("the naive reference compares numbers only: " + tX + " " + tOp + " " + tY)
+	end
+	nA = Number(tX)
+	nB = Number(tY)
+	if tOp = "<"
+		return nA < nB
+	elseif tOp = ">"
+		return nA > nB
+	elseif tOp = "<="
+		return nA <= nB
+	end
+	return nA >= nB
+end
+
+# extends vBind so that the literal's args match vVals; [ ok, bind ]
+func Unify(vArgs, vVals, vBind)
+	vB = vBind
+	nArgs = Len(vArgs)
+	for i = 1 to nArgs
+		tTerm = vArgs[i]
+		if IsVar(tTerm)
+			if tTerm != "_"
+				tVal = BindOf(vB, tTerm)
+				if tVal = ""
+					vB + [ tTerm, vVals[i] ]
+				elseif tVal != vVals[i]
+					return [ false, [] ]
+				end
+			end
+		elseif tTerm != vVals[i]
+			return [ false, [] ]
+		end
+	end
+	return [ true, vB ]
+end
+
+# every way the body (positive literals first, then the filters) holds; each complete binding adds the head
+func NaiveMatch(vHead, vBody, iAt, vBind, vOut)
+	if iAt > Len(vBody)
+		vArgs = []
+		nH = Len(vHead[2])
+		for j = 1 to nH
+			vArgs + ValueOf(vBind, vHead[2][j])
+		end
+		vOut + [ vHead[1], vArgs ]
+		return vOut
+	end
+	vLit = vBody[iAt]
+	if vLit[1] = "pos"
+		vF = NaiveOf(vLit[2])
+		nF = Len(vF)
+		for nIdx = 1 to nF
+			vU = Unify(vLit[3], vF[nIdx], vBind)
+			if vU[1]
+				vOut = NaiveMatch(vHead, vBody, iAt + 1, vU[2], vOut)
+			end
+		end
+	elseif vLit[1] = "neg"
+		vF = NaiveOf(vLit[2])
+		nF = Len(vF)
+		bFound = false
+		for nIdx = 1 to nF
+			vU = Unify(vLit[3], vF[nIdx], vBind)
+			if vU[1]
+				bFound = true
+				exit
+			end
+		end
+		if not bFound
+			vOut = NaiveMatch(vHead, vBody, iAt + 1, vBind, vOut)
+		end
+	else
+		if CmpHolds(vLit[2], ValueOf(vBind, vLit[3][1]), ValueOf(vBind, vLit[3][2]))
+			vOut = NaiveMatch(vHead, vBody, iAt + 1, vBind, vOut)
+		end
+	end
+	return vOut
+end
+
+func LayerOf(vLayers, tPred)
+	nLy = Len(vLayers)
+	for i = 1 to nLy
+		if vLayers[i][1] = tPred
+			return vLayers[i][2]
+		end
+	end
+	return 0
+end
+
+# layers by relaxation: layer(head) >= layer(q) for a positive q, >= layer(q) + 1 for a negated q
+func NaiveLayers(vRules)
+	vL = []
+	nR = Len(vRules)
+	for iR = 1 to nR
+		vL + [ vRules[iR][1][1], 0 ]
+	end
+	bMoved = true
+	nPass = 0
+	while bMoved
+		bMoved = false
+		nPass++
+		if nPass > nR + 2
+			Raise("the naive reference found no layering")
+		end
+		for iR = 1 to nR
+			tH = vRules[iR][1][1]
+			nB = Len(vRules[iR][2])
+			for j = 1 to nB
+				vLit = vRules[iR][2][j]
+				if vLit[1] != "cmp"
+					nNeed = LayerOf(vL, vLit[2])
+					if vLit[1] = "neg"
+						nNeed++
+					end
+					if LayerOf(vL, tH) < nNeed
+						nLy = Len(vL)
+						for iK = 1 to nLy
+							if vL[iK][1] = tH
+								vL[iK][2] = nNeed
+							end
+						end
+						bMoved = true
+					end
+				end
+			end
+		end
+	end
+	return vL
+end
+
+# positives first, then negations and comparisons, as written otherwise
+func Ordered(vBody)
+	vOut = []
+	nB = Len(vBody)
+	for i = 1 to nB
+		if vBody[i][1] = "pos"
+			vOut + vBody[i]
+		end
+	end
+	for i = 1 to nB
+		if vBody[i][1] != "pos"
+			vOut + vBody[i]
+		end
+	end
+	return vOut
+end
+
+# runs a program naively; answers the sorted text of the named predicates' facts
+$nNaiveRounds = 0
+$vNaiveKeys = []
+$vNaivePreds = []
+func NaiveSet(vFacts, vRules, vPreds)
+	$vNaiveKeys = []
+	$vNaivePreds = []
+	nF = Len(vFacts)
+	for i = 1 to nF
+		NaiveAdd(vFacts[i][1], vFacts[i][2])
+	end
+	vL = NaiveLayers(vRules)
+	nTop = 0
+	nR = Len(vRules)
+	for iR = 1 to nR
+		if LayerOf(vL, vRules[iR][1][1]) > nTop
+			nTop = LayerOf(vL, vRules[iR][1][1])
+		end
+	end
+	$nNaiveRounds = 0
+	for nLayer = 0 to nTop
+		bMore = true
+		while bMore
+			$nNaiveRounds++
+			vNew = []
+			for iR = 1 to nR
+				if LayerOf(vL, vRules[iR][1][1]) = nLayer
+					vNew = NaiveMatch(vRules[iR][1], Ordered(vRules[iR][2]), 1, [], vNew)
+				end
+			end
+			nAdded = 0
+			nN = Len(vNew)
+			for i = 1 to nN
+				if NaiveAdd(vNew[i][1], vNew[i][2])
+					nAdded++
+				end
+			end
+			bMore = nAdded > 0
+		end
+	end
+	vK = []
+	nP = Len(vPreds)
+	for iP = 1 to nP
+		vF = NaiveOf(vPreds[iP])
+		nX = Len(vF)
+		for i = 1 to nX
+			vK + FactKey(vPreds[iP], vF[i])
+		end
+	end
+	return Joined(vK)
+end
+
+# the engine on the same program
+func EngineRun(vFacts, vRules)
+	oP = new stzLogicProgram()
+	oP.BeQuiet()
+	if not oP.Declare(ProgramText(vFacts, vRules))
+		? "    refused: " + oP.Refusal()
+	end
+	oP.Run()
+	return oP
+end
+
+# ---------------------------------------------------------------- small helpers that build programs
+
+func Pos(tPred, vArgs)
+	return [ "pos", tPred, vArgs ]
+end
+func Neg(tPred, vArgs)
+	return [ "neg", tPred, vArgs ]
+end
+func Cmp(tL, tOp, tR)
+	return [ "cmp", tOp, [ tL, tR ] ]
+end
+func Rule(tPred, vArgs, vBody)
+	return [ [ tPred, vArgs ], vBody ]
+end
+func Fact(tPred, vArgs)
+	return [ tPred, vArgs ]
+end
+
+func ClosureRules
+	return [
+		Rule("path", [ "X", "Y" ], [ Pos("edge", [ "X", "Y" ]) ]),
+		Rule("path", [ "X", "Z" ], [ Pos("path", [ "X", "Y" ]), Pos("edge", [ "Y", "Z" ]) ])
+	]
+end
+
+func SameGenRules
+	return [
+		Rule("sg", [ "X", "X" ], [ Pos("par", [ "X", "_" ]) ]),
+		Rule("sg", [ "X", "X" ], [ Pos("par", [ "_", "X" ]) ]),
+		Rule("sg", [ "X", "Y" ], [ Pos("par", [ "X", "XP" ]), Pos("sg", [ "XP", "YP" ]), Pos("par", [ "Y", "YP" ]) ])
+	]
+end
+
+func PointsToRules
+	return [
+		Rule("pt", [ "V", "O" ], [ Pos("addr", [ "V", "O" ]) ]),
+		Rule("pt", [ "V", "O" ], [ Pos("assign", [ "V", "W" ]), Pos("pt", [ "W", "O" ]) ]),
+		Rule("pt", [ "O2", "O" ], [ Pos("store", [ "V", "W" ]), Pos("pt", [ "V", "O2" ]), Pos("pt", [ "W", "O" ]) ]),
+		Rule("pt", [ "V", "O" ], [ Pos("load", [ "V", "W" ]), Pos("pt", [ "W", "O2" ]), Pos("pt", [ "O2", "O" ]) ])
+	]
+end
+
+func Edges(vPairs)
+	vOut = []
+	nP = Len(vPairs)
+	for i = 1 to nP
+		vOut + Fact("edge", vPairs[i])
+	end
+	return vOut
+end
+
+# a small linear congruential generator, so a generated graph is the same on every run and on every machine
+$nSeed = 1
+func NextRand(nMax)
+	$nSeed = ($nSeed * 75 + 74) % 65537
+	return ($nSeed % nMax) + 1
+end
+
+func Node(nI)
+	return "n" + String(nI)
+end
+
+func ChainPairs(nN)
+	vOut = []
+	for i = 1 to nN - 1
+		vOut + [ Node(i), Node(i + 1) ]
+	end
+	return vOut
+end
+
+func ChainEdges(nN)
+	return Edges(ChainPairs(nN))
+end
+
+func TreeEdges(nN)
+	vOut = []
+	for i = 2 to nN
+		vOut + Fact("edge", [ Node(Floor(i / 2)), Node(i) ])
+	end
+	return vOut
+end
+
+func TreeParents(nN)
+	vOut = []
+	for i = 2 to nN
+		vOut + Fact("par", [ Node(i), Node(Floor(i / 2)) ])
+	end
+	return vOut
+end
+
+func GridEdges(nK)
+	vOut = []
+	for iRow = 1 to nK
+		for iCol = 1 to nK
+			iN = (iRow - 1) * nK + iCol
+			if iCol < nK
+				vOut + Fact("edge", [ Node(iN), Node(iN + 1) ])
+			end
+			if iRow < nK
+				vOut + Fact("edge", [ Node(iN), Node(iN + nK) ])
+			end
+		end
+	end
+	return vOut
+end
+
+func RandomEdges(nNodes, nEdges)
+	vOut = []
+	vSeen = []
+	while Len(vOut) < nEdges
+		nA = NextRand(nNodes)
+		nB = NextRand(nNodes)
+		tKey = String(nA) + "-" + String(nB)
+		if Find(vSeen, tKey) = 0
+			vSeen + tKey
+			vOut + Fact("edge", [ Node(nA), Node(nB) ])
+		end
+	end
+	return vOut
+end
+
+func NodesAnd(nNodes, vFacts)
+	vOut = []
+	for i = 1 to nNodes
+		vOut + Fact("node", [ Node(i) ])
+	end
+	nF = Len(vFacts)
+	for i = 1 to nF
+		vOut + vFacts[i]
+	end
+	return vOut
+end
+
+# variables v1..v(n/2), objects o1..o(n/3); four kinds of statement drawn by the generator
+func PointsToFacts(nN)
+	vOut = []
+	nV = Floor(nN / 2)
+	nO = Floor(nN / 3)
+	for i = 1 to nN
+		nKind = NextRand(4)
+		tA = "v" + String(NextRand(nV))
+		if nKind = 1
+			vOut + Fact("addr", [ tA, "o" + String(NextRand(nO)) ])
+		elseif nKind = 2
+			vOut + Fact("assign", [ tA, "v" + String(NextRand(nV)) ])
+		elseif nKind = 3
+			vOut + Fact("store", [ tA, "v" + String(NextRand(nV)) ])
+		else
+			vOut + Fact("load", [ tA, "v" + String(NextRand(nV)) ])
+		end
+	end
+	return vOut
+end
+
+# ---------------------------------------------------------------- the program set: [ name, facts, rules, preds, hand answer or "" ]
+
+func ProgramSet
+	vSet = []
+
+	# a chain a -> b -> c -> d
+	vSet + [ "closure on a chain", Edges([ [ "a", "b" ], [ "b", "c" ], [ "c", "d" ] ]), ClosureRules(), [ "path" ],
+		"path(a,b) path(a,c) path(a,d) path(b,c) path(b,d) path(c,d)" ]
+
+	# a cycle a -> b -> c -> a: every pair, the loops included
+	vSet + [ "closure on a cycle", Edges([ [ "a", "b" ], [ "b", "c" ], [ "c", "a" ] ]), ClosureRules(), [ "path" ],
+		"path(a,a) path(a,b) path(a,c) path(b,a) path(b,b) path(b,c) path(c,a) path(c,b) path(c,c)" ]
+
+	# same generation on a small tree: r has children a, b; a has c, d; b has e
+	vSet + [ "same generation on a tree",
+		[ Fact("par", [ "a", "r" ]), Fact("par", [ "b", "r" ]), Fact("par", [ "c", "a" ]), Fact("par", [ "d", "a" ]), Fact("par", [ "e", "b" ]) ],
+		SameGenRules(), [ "sg" ],
+		"sg(a,a) sg(a,b) sg(b,a) sg(b,b) sg(c,c) sg(c,d) sg(c,e) sg(d,c) sg(d,d) sg(d,e) sg(e,c) sg(e,d) sg(e,e) sg(r,r)" ]
+
+	# stratified negation: what the root does not reach
+	vSet + [ "negation: nodes the root does not reach",
+		[ Fact("node", [ "r" ]), Fact("node", [ "a" ]), Fact("node", [ "b" ]), Fact("node", [ "c" ]), Fact("node", [ "d" ]),
+		  Fact("edge", [ "r", "a" ]), Fact("edge", [ "a", "b" ]), Fact("edge", [ "c", "d" ]) ],
+		[ Rule("reach", [ "r" ], [ Pos("node", [ "r" ]) ]),
+		  Rule("reach", [ "Y" ], [ Pos("reach", [ "X" ]), Pos("edge", [ "X", "Y" ]) ]),
+		  Rule("unreached", [ "X" ], [ Pos("node", [ "X" ]), Neg("reach", [ "X" ]) ]) ],
+		[ "reach", "unreached" ],
+		"reach(a) reach(b) reach(r) unreached(c) unreached(d)" ]
+
+	# three layers: b from e; a = n and not b; c = n and not a
+	vSet + [ "three layers of negation",
+		[ Fact("n", [ "x" ]), Fact("n", [ "y" ]), Fact("n", [ "z" ]), Fact("e", [ "x", "y" ]) ],
+		[ Rule("b", [ "X" ], [ Pos("e", [ "X", "_" ]) ]),
+		  Rule("a", [ "X" ], [ Pos("n", [ "X" ]), Neg("b", [ "X" ]) ]),
+		  Rule("c", [ "X" ], [ Pos("n", [ "X" ]), Neg("a", [ "X" ]) ]) ],
+		[ "a", "b", "c" ],
+		"a(y) a(z) b(x) c(x)" ]
+
+	# comparisons: two steps down a hierarchy whose rank rises, as stzGraphRule's hierarchy derivation reads it
+	vSet + [ "comparisons: a hierarchy whose rank rises",
+		[ Fact("edge", [ "a", "b" ]), Fact("edge", [ "b", "c" ]), Fact("edge", [ "c", "d" ]), Fact("edge", [ "b", "e" ]),
+		  Fact("rank", [ "a", "1" ]), Fact("rank", [ "b", "2" ]), Fact("rank", [ "c", "3" ]), Fact("rank", [ "d", "2" ]), Fact("rank", [ "e", "5" ]) ],
+		[ Rule("hier", [ "X", "Z" ], [ Pos("edge", [ "X", "Y" ]), Pos("edge", [ "Y", "Z" ]), Cmp("X", "!=", "Z"),
+		    Pos("rank", [ "X", "A" ]), Pos("rank", [ "Y", "B" ]), Pos("rank", [ "Z", "C" ]), Cmp("A", "<", "B"), Cmp("B", "<", "C") ]) ],
+		[ "hier" ],
+		"hier(a,c) hier(a,e)" ]
+
+	# a constant in a premise, a repeated variable, a predicate of no argument, and two comparisons on texts
+	vSet + [ "constants, repeated variables and a predicate of no argument",
+		Edges([ [ "a", "b" ], [ "a", "c" ], [ "b", "b" ], [ "c", "a" ] ]),
+		[ Rule("froma", [ "Y" ], [ Pos("edge", [ "a", "Y" ]) ]),
+		  Rule("selfloop", [ "X" ], [ Pos("edge", [ "X", "X" ]) ]),
+		  Rule("hasloop", [], [ Pos("selfloop", [ "_" ]) ]),
+		  Rule("mutual", [ "X", "Y" ], [ Pos("edge", [ "X", "Y" ]), Pos("edge", [ "Y", "X" ]), Cmp("X", "!=", "Y") ]) ],
+		[ "froma", "selfloop", "hasloop", "mutual" ],
+		"froma(b) froma(c) hasloop mutual(a,c) mutual(c,a) selfloop(b)" ]
+
+	# symmetric, then transitive: two relations, one built from the other
+	vSet + [ "symmetric closure, then its transitive closure",
+		Edges([ [ "a", "b" ], [ "b", "c" ] ]),
+		[ Rule("sym", [ "X", "Y" ], [ Pos("edge", [ "X", "Y" ]) ]),
+		  Rule("sym", [ "Y", "X" ], [ Pos("edge", [ "X", "Y" ]) ]),
+		  Rule("conn", [ "X", "Y" ], [ Pos("sym", [ "X", "Y" ]) ]),
+		  Rule("conn", [ "X", "Z" ], [ Pos("conn", [ "X", "Y" ]), Pos("sym", [ "Y", "Z" ]) ]) ],
+		[ "sym", "conn" ],
+		"conn(a,a) conn(a,b) conn(a,c) conn(b,a) conn(b,b) conn(b,c) conn(c,a) conn(c,b) conn(c,c) sym(a,b) sym(b,a) sym(b,c) sym(c,b)" ]
+
+	# points-to, four rules, on a small program: p = &a; q = p; t = &b; *q = t; r = *p
+	vSet + [ "points-to, four rules",
+		[ Fact("addr", [ "p", "a" ]), Fact("assign", [ "q", "p" ]), Fact("addr", [ "t", "b" ]), Fact("store", [ "q", "t" ]), Fact("load", [ "r", "p" ]) ],
+		PointsToRules(), [ "pt" ],
+		"pt(a,b) pt(p,a) pt(q,a) pt(r,b) pt(t,b)" ]
+
+	# generated, held to the naive reference
+	$nSeed = 7
+	vSet + [ "closure on a chain of 25", ChainEdges(25), ClosureRules(), [ "path" ], "" ]
+	vSet + [ "closure on a binary tree of 31", TreeEdges(31), ClosureRules(), [ "path" ], "" ]
+	vSet + [ "closure on a 4 x 4 grid", GridEdges(4), ClosureRules(), [ "path" ], "" ]
+	vSet + [ "closure on a random graph, 14 nodes, 24 edges", RandomEdges(14, 24), ClosureRules(), [ "path" ], "" ]
+	vSet + [ "same generation on a tree of 31", TreeParents(31), SameGenRules(), [ "sg" ], "" ]
+	vSet + [ "negation on a random graph, 16 nodes, 18 edges", NodesAnd(16, RandomEdges(16, 18)),
+		[ Rule("reach", [ "n1" ], [ Pos("node", [ "n1" ]) ]),
+		  Rule("reach", [ "Y" ], [ Pos("reach", [ "X" ]), Pos("edge", [ "X", "Y" ]) ]),
+		  Rule("unreached", [ "X" ], [ Pos("node", [ "X" ]), Neg("reach", [ "X" ]) ]),
+		  Rule("sink", [ "X" ], [ Pos("node", [ "X" ]), Neg("edge", [ "X", "_" ]) ]),
+		  Rule("deadend", [ "X" ], [ Pos("reach", [ "X" ]), Pos("sink", [ "X" ]) ]) ],
+		[ "reach", "unreached", "sink", "deadend" ], "" ]
+	vSet + [ "points-to on a generated program of 30 statements", PointsToFacts(30), PointsToRules(), [ "pt" ], "" ]
+	return vSet
+end
+
+# ================================================================ the guard
+
+Sec("1: every program against the hand-worked answers and the naive reference")
+vSet = ProgramSet()
+nSet = Len(vSet)
+for iS = 1 to nSet
+	vP = vSet[iS]
+	Scenario(vP[1])
+	oP = EngineRun(vP[2], vP[3])
+	tEngine = EngineSet(oP, vP[4])
+	tNaive = NaiveSet(vP[2], vP[3], vP[4])
+	Then("the engine reached its fixed point", oP.Refusal(), "")
+	if vP[5] != ""
+		Then("the engine's facts are the hand-worked answer", tEngine, vP[5])
+		Then("the naive reference's facts are the hand-worked answer", tNaive, vP[5])
+	else
+		? "    " + String(EngineCount(oP, vP[4])) + " facts; engine " + String(oP.Rounds()) + " rounds, naive " + String($nNaiveRounds) + " rounds"
+	end
+	Then("the engine and the naive reference hold the same set", tEngine, tNaive)
+	oP.Destroy()
+end
+
+Sec("2: the court refuses, by name, before anything runs")
+vCourt = [
+	[ "a fact with a variable", "p(X).", "LOGIC-UNSAFE-HEAD" ],
+	[ "a head variable no premise binds", "p(X) :- q(Y).", "LOGIC-UNSAFE-HEAD" ],
+	[ "_ in a head", "p(_) :- q(a).", "LOGIC-UNSAFE-HEAD" ],
+	[ "a variable bound only under not", "p(X) :- q(X), not r(Y).", "LOGIC-UNSAFE-NEGATION" ],
+	[ "a variable bound only in a comparison", "p(X) :- q(X), X < Y.", "LOGIC-UNSAFE-COMPARISON" ],
+	[ "_ in a comparison", "p(X) :- q(X), _ < X.", "LOGIC-UNSAFE-COMPARISON" ],
+	[ "a predicate negated in its own definition", "p(X) :- q(X), not p(X).", "LOGIC-NEGATION-CYCLE" ],
+	[ "recursion through negation across two rules", "p(X) :- q(X), not r(X). r(X) :- p(X).", "LOGIC-NEGATION-CYCLE" ],
+	[ "one predicate with two arities", "p(a). p(a, b).", "LOGIC-ARITY" ],
+	[ "two arities, one in a premise", "p(X) :- q(X). r(X) :- q(X, X).", "LOGIC-ARITY" ],
+	[ "a budget that is a word", "#budget lots.", "LOGIC-BUDGET-UNREADABLE" ],
+	[ "a budget of zero", "#budget 0.", "LOGIC-BUDGET-UNREADABLE" ],
+	[ "a budget past the limit", "#budget 9000000000.", "LOGIC-BUDGET-UNREADABLE" ],
+	[ "a rule with no premise after :-", "p(a) :- .", "LOGIC-SYNTAX" ],
+	[ "a clause with no final point", "p(a)", "LOGIC-SYNTAX" ],
+	[ "a clause that begins with a variable", "X(a).", "LOGIC-SYNTAX" ],
+	[ "an unclosed text", "p(" + Char(34) + "a).", "LOGIC-SYNTAX" ],
+	[ "33 arguments", "p(a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a).", "LOGIC-ARITY-LIMIT" ]
+]
+nC = Len(vCourt)
+for iC = 1 to nC
+	Scenario(vCourt[iC][1])
+	oP = new stzLogicProgram()
+	oP.BeQuiet()
+	Then("declared: refused", oP.Declare(vCourt[iC][2]), false)
+	Then("by name", oP.RefusalCode(), vCourt[iC][3])
+	Then("the court alone gives the same name", Left(StzLogicCheck(vCourt[iC][2]), Len(vCourt[iC][3])), vCourt[iC][3])
+	? "    " + oP.Refusal()
+	oP.Destroy()
+end
+
+Scenario("a refused declaration changes nothing")
+oP = new stzLogicProgram()
+oP.BeQuiet()
+Then("a first program is accepted", oP.Declare("edge(a, b). path(X, Y) :- edge(X, Y)."), true)
+Then("a second, which gives path a second arity, is refused", oP.Declare("edge(b, c). path(X) :- edge(X, _)."), false)
+oP.Run()
+Then("the refused program's fact edge(b, c) is not there", oP.Has("edge", [ "b", "c" ]), false)
+Then("the accepted program ran alone", EngineSet(oP, [ "path" ]), "path(a,b)")
+Then("one rule is held", Len(oP.Rules()), 1)
+oP.Destroy()
+
+Scenario("the court judges a program with what is already declared")
+oP = new stzLogicProgram()
+oP.BeQuiet()
+oP.Declare("p(X) :- q(X), not r(X).")
+Then("a later rule that closes a cycle through the negation is refused", oP.Declare("r(X) :- p(X)."), false)
+Then("by name", oP.RefusalCode(), "LOGIC-NEGATION-CYCLE")
+Then("facts added in bulk with a second arity are refused", oP.AddFacts("q", [ [ "a", "b" ] ]), false)
+Then("by name", oP.RefusalCode(), "LOGIC-ARITY")
+oP.Destroy()
+
+Sec("3: the fact budget")
+Scenario("a declared budget stops the run, by name, and keeps what it had")
+oP = new stzLogicProgram()
+Then("accepted", oP.Declare("#budget 8. edge(a, b). edge(b, c). edge(c, d). edge(d, e). path(X, Y) :- edge(X, Y). path(X, Z) :- path(X, Y), edge(Y, Z)."), true)
+Then("the budget is the declared one", oP.Budget(), 8)
+Then("the run is refused", oP.Run(), false)
+Then("by name", oP.RefusalCode(), "LOGIC-BUDGET-EXCEEDED")
+? "    " + oP.Refusal()
+Then("the facts held stay within the budget", oP.FactCount() <= 8, true)
+Then("and the facts derived before the stop are kept", oP.Count("path") > 0, true)
+oP.Destroy()
+
+Scenario("with no budget declared, the run uses the default and says so")
+oP = new stzLogicProgram()
+oP.Declare("edge(a, b).")
+Then("no budget is declared", oP.BudgetIsDeclared(), false)
+Then("the default is 1,000,000 facts", oP.Budget(), 1000000)
+Then("the run prints its budget line and reaches its fixed point", oP.Run(), true)
+oP.Destroy()
+
+Scenario("a budget that cannot be read")
+oP = new stzLogicProgram()
+oP.BeQuiet()
+Then("SetBudget of 2.5 is refused", oP.SetBudget(2.5), false)
+Then("by name", oP.RefusalCode(), "LOGIC-BUDGET-UNREADABLE")
+Then("SetBudget of -3 is refused", oP.SetBudget(-3), false)
+Then("SetBudget of 0 is refused", oP.SetBudget(0), false)
+Then("SetBudget of 100 is accepted", oP.SetBudget(100), true)
+Then("bulk facts past the budget are refused", oP.AddFacts("e", ChainPairs(102)), false)
+Then("by name", oP.RefusalCode(), "LOGIC-BUDGET-EXCEEDED")
+oP.Destroy()
+
+Sec("4: proofs")
+Scenario("the proof of path(a, d) on a chain")
+oP = new stzLogicProgram()
+oP.BeQuiet()
+oP.Declare("edge(a, b). edge(b, c). edge(c, d). path(X, Y) :- edge(X, Y). path(X, Z) :- path(X, Y), edge(Y, Z).")
+oP.Run()
+? oP.ProofText("path", [ "a", "d" ])
+vProof = oP.Proof("path", [ "a", "d" ])
+Then("six lines", Len(vProof), 6)
+Then("the top line is the fact, by rule 2", vProof[1][2] + " <- " + vProof[1][3], "path(a, d) <- rule 2: path(X, Z) :- path(X, Y), edge(Y, Z).")
+Then("the fourth line is a given fact", vProof[4][2] + " <- " + vProof[4][3], "edge(a, b) <- given")
+Then("a fact not held has no proof", Len(oP.Proof("path", [ "d", "a" ])), 0)
+oP.Destroy()
+
+Scenario("every derived fact of a generated program has a well-founded proof")
+$nSeed = 11
+vF = NodesAnd(16, RandomEdges(16, 26))
+vR = [ Rule("path", [ "X", "Y" ], [ Pos("edge", [ "X", "Y" ]) ]),
+       Rule("path", [ "X", "Z" ], [ Pos("path", [ "X", "Y" ]), Pos("edge", [ "Y", "Z" ]) ]),
+       Rule("cut", [ "X" ], [ Pos("node", [ "X" ]), Neg("path", [ "n1", "X" ]) ]) ]
+oP = EngineRun(vF, vR)
+vBase = []
+nF = Len(vF)
+for i = 1 to nF
+	vBase + AtomText(vF[i][1], vF[i][2])
+end
+nBad = 0
+nLines = 0
+vPreds = [ "path", "cut" ]
+for iP = 1 to 2
+	vFacts = oP.Facts(vPreds[iP])
+	nX = Len(vFacts)
+	for i = 1 to nX
+		vProof = oP.Proof(vPreds[iP], vFacts[i])
+		nLy = Len(vProof)
+		nLines += nLy
+		# depth grows by at most one from a line to the next, a given line is a declared fact, every line is held
+		for iK = 1 to nLy
+			if vProof[iK][3] = "given" and Find(vBase, vProof[iK][2]) = 0
+				nBad++
+			end
+			if iK > 1 and vProof[iK][1] > vProof[iK - 1][1] + 1
+				nBad++
+			end
+		end
+		if Left(vProof[1][3], 5) != "rule "
+			nBad++
+		end
+	end
+end
+? "    " + String(oP.Count("path") + oP.Count("cut")) + " derived facts, " + String(nLines) + " proof lines"
+Then("no proof line breaks the rules above", nBad, 0)
+oP.Destroy()
+
+Sec("5: the cost of provenance, on and off (transitive closure on a chain of 300: 44,850 facts)")
+vChain = ChainPairs(300)
+vCost = []
+for nRep = 1 to 4
+	for nMode = 1 to 2
+		oP = new stzLogicProgram()
+		oP.BeQuiet()
+		oP.AddFacts("edge", vChain)
+		oP.Declare("path(X, Y) :- edge(X, Y). path(X, Z) :- path(X, Y), edge(Y, Z).")
+		if nMode = 2
+			oP.DisableProvenance()
+		end
+		oP.ResetPeakBytes()
+		oP.Run()
+		vCost + [ nMode, oP.RunNanoseconds(), oP.PeakBytes(), oP.Count("path") ]
+		oP.Destroy()
+	end
+end
+# alternated -- on, off, on, off -- so the drift of the machine falls on both arms
+nOnNs = 0
+nOffNs = 0
+nOnB = 0
+nOffB = 0
+nCost = Len(vCost)
+for i = 1 to nCost
+	if vCost[i][1] = 1
+		nOnNs += vCost[i][2]
+		nOnB = vCost[i][3]
+	else
+		nOffNs += vCost[i][2]
+		nOffB = vCost[i][3]
+	end
+end
+? "    provenance on:  " + String(Floor(nOnNs / 4 / 1000)) + " us a run (mean of 4), peak " + String(nOnB) + " bytes"
+? "    provenance off: " + String(Floor(nOffNs / 4 / 1000)) + " us a run (mean of 4), peak " + String(nOffB) + " bytes"
+Scenario("provenance changes the cost, never the answer")
+Then("both give 44,850 facts", vCost[1][4] = 44850 and vCost[2][4] = 44850, true)
+Then("provenance off holds fewer bytes", nOffB < nOnB, true)
+
+Sec("end")
+Summary()

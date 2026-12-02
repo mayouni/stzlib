@@ -1,0 +1,259 @@
+# The logic core's first consumer (stzlib-logic R1): stzGraphRule's three derivations -- transitivity, symmetry and
+# hierarchy -- written as rules, give the same edges as the existing code, on every graph below.
+# Run from inside test/logic on haro.exe:  STZ_ENGINE_DIR=<an engine with stz_logic> haro logic_graphrule_twin_narrated.haro
+#
+# The existing code is base/graph/stzGraphRule.ring and stzGraph.ApplyDerivationRules, run unmodified. Its semantics,
+# read from the code and held here:
+#   - ApplyDerivationRules runs each rule ONCE, in the order the rules were taken; a rule reads the edges the rules
+#     before it added. One call is one step, not a closure, so its rules are NOT recursive: t1(X, Z) :- edge(X, Y),
+#     edge(Y, Z), X != Z.
+#   - Called again until it adds nothing, it reaches the closure, and the closure IS a recursive rule:
+#     t(X, Z) :- t(X, Y), t(Y, Z), X != Z.
+#   - transitivity and hierarchy never add a loop (X != Z); symmetry adds the reverse of every edge;
+#     hierarchy adds X -> Z only when the property rises strictly along X, Y, Z (the order :ascending).
+# The wiring of tier 1 into stzGraph is not done here: it belongs to that module's move to Haro.
+
+load "../../stzBase.ring"
+load "../../logic/stzLogicProgram.haro"
+load "../_narrated.haro"
+
+func RuleDef(xFunc, vParams)
+	return [ [ "type", "derivation" ], [ "function", xFunc ], [ "params", vParams ], [ "message", "twin" ], [ "severity", "info" ] ]
+end
+
+RegisterRuleInGroup("logic_twin_trans", "TRANS", RuleDef(DerivationFunc_Transitivity(), []))
+RegisterRuleInGroup("logic_twin_sym", "SYM", RuleDef(DerivationFunc_Symmetry(), []))
+RegisterRuleInGroup("logic_twin_hier", "HIER", RuleDef(DerivationFunc_Hierarchy(), [ [ "property", "rank" ], [ "order", "ascending" ] ]))
+RegisterRuleInGroup("logic_twin_all", "TRANS", RuleDef(DerivationFunc_Transitivity(), []))
+RegisterRuleInGroup("logic_twin_all", "SYM", RuleDef(DerivationFunc_Symmetry(), []))
+RegisterRuleInGroup("logic_twin_all", "HIER", RuleDef(DerivationFunc_Hierarchy(), [ [ "property", "rank" ], [ "order", "ascending" ] ]))
+
+# ---------------------------------------------------------------- graphs
+
+# [ name, nodes, edges as pairs, ranks as [ node, number ] ]
+func NodeName(nI)
+	return "n" + String(nI)
+end
+
+$nSeed = 3
+func NextRand(nMax)
+	$nSeed = ($nSeed * 75 + 74) % 65537
+	return ($nSeed % nMax) + 1
+end
+
+func Graphs
+	vG = []
+	vG + [ "test 67's access graph", [ "alice", "folder", "file" ], [ [ "alice", "folder" ], [ "folder", "file" ] ],
+		[ [ "alice", 1 ], [ "folder", 2 ], [ "file", 3 ] ] ]
+	vG + [ "an organisation of four levels",
+		[ "ceo", "vp1", "vp2", "m1", "m2", "m3", "e1", "e2" ],
+		[ [ "ceo", "vp1" ], [ "ceo", "vp2" ], [ "vp1", "m1" ], [ "vp1", "m2" ], [ "vp2", "m3" ], [ "m1", "e1" ], [ "m3", "e2" ] ],
+		[ [ "ceo", 1 ], [ "vp1", 2 ], [ "vp2", 2 ], [ "m1", 3 ], [ "m2", 3 ], [ "m3", 3 ], [ "e1", 4 ], [ "e2", 4 ] ] ]
+	vG + [ "a cycle of three", [ "a", "b", "c" ], [ [ "a", "b" ], [ "b", "c" ], [ "c", "a" ] ],
+		[ [ "a", 1 ], [ "b", 2 ], [ "c", 3 ] ] ]
+	vG + [ "two-way edges and a ranked chain", [ "a", "b", "c", "d" ], [ [ "a", "b" ], [ "b", "a" ], [ "b", "c" ], [ "c", "d" ] ],
+		[ [ "a", 5 ], [ "b", 6 ], [ "c", 7 ], [ "d", 1 ] ] ]
+	vNodes = []
+	vRanks = []
+	vPairs = []
+	for i = 1 to 12
+		vNodes + NodeName(i)
+		vRanks + [ NodeName(i), i ]
+		if i > 1
+			vPairs + [ NodeName(i - 1), NodeName(i) ]
+		end
+	end
+	vG + [ "a chain of 12, rank rising", vNodes, vPairs, vRanks ]
+	vNodes = []
+	vRanks = []
+	vPairs = []
+	vSeen = []
+	for i = 1 to 12
+		vNodes + NodeName(i)
+		vRanks + [ NodeName(i), NextRand(6) ]
+	end
+	while Len(vPairs) < 20
+		nA = NextRand(12)
+		nB = NextRand(12)
+		tK = String(nA) + ">" + String(nB)
+		if nA != nB and Find(vSeen, tK) = 0
+			vSeen + tK
+			vPairs + [ NodeName(nA), NodeName(nB) ]
+		end
+	end
+	vG + [ "a random graph, 12 nodes, 20 edges, ranks 1 to 6", vNodes, vPairs, vRanks ]
+	return vG
+end
+
+func BuildGraph(vSpec)
+	oG = new stzGraph("twin")
+	nN = Len(vSpec[2])
+	for i = 1 to nN
+		oG.AddNode(vSpec[2][i])
+	end
+	nR = Len(vSpec[4])
+	for i = 1 to nR
+		oG.SetNodeProperty(vSpec[4][i][1], "rank", vSpec[4][i][2])
+	end
+	nE = Len(vSpec[3])
+	for i = 1 to nE
+		oG.Connect(vSpec[3][i][1], vSpec[3][i][2])
+	end
+	return oG
+end
+
+func EdgeField(vEdge, tKey)
+	nF = Len(vEdge)
+	for i = 1 to nF
+		if vEdge[i][1] = tKey
+			return vEdge[i][2]
+		end
+	end
+	return ""
+end
+
+func GraphSet(oG)
+	vK = []
+	vE = oG.Edges()
+	nE = Len(vE)
+	for i = 1 to nE
+		vK + (EdgeField(vE[i], "from") + ">" + EdgeField(vE[i], "to"))
+	end
+	return Joined(vK)
+end
+
+func Joined(vKeys)
+	vSorted = Sort(vKeys)
+	tOut = ""
+	nK = Len(vSorted)
+	for i = 1 to nK
+		if i > 1
+			tOut = tOut + " "
+		end
+		tOut = tOut + vSorted[i]
+	end
+	return tOut
+end
+
+func EngineSetOf(oP, tPred)
+	vK = []
+	vF = oP.Facts(tPred)
+	nF = Len(vF)
+	for i = 1 to nF
+		vK + (vF[i][1] + ">" + vF[i][2])
+	end
+	return Joined(vK)
+end
+
+# the graph's facts as program text: edge(a, b). rank(a, 1).
+func GraphFacts(vSpec)
+	tOut = ""
+	nE = Len(vSpec[3])
+	for i = 1 to nE
+		tOut = tOut + "edge(" + vSpec[3][i][1] + ", " + vSpec[3][i][2] + ")." + Char(10)
+	end
+	nR = Len(vSpec[4])
+	for i = 1 to nR
+		tOut = tOut + "rank(" + vSpec[4][i][1] + ", " + String(vSpec[4][i][2]) + ")." + Char(10)
+	end
+	return tOut
+end
+
+# ---------------------------------------------------------------- the rules, as tier 1 reads the three derivations
+
+$tRanked = "rank(X, A), rank(Y, B), rank(Z, C), A < B, B < C"
+
+# one step of each, from edge
+$tOneStep = "
+t1(X, Y) :- edge(X, Y).
+t1(X, Z) :- edge(X, Y), edge(Y, Z), X != Z.
+s1(X, Y) :- edge(X, Y).
+s1(Y, X) :- edge(X, Y).
+h1(X, Y) :- edge(X, Y).
+h1(X, Z) :- edge(X, Y), edge(Y, Z), X != Z, " + $tRanked + ".
+"
+
+# each to its closure
+$tClosure = "
+t(X, Y) :- edge(X, Y).
+t(X, Z) :- t(X, Y), t(Y, Z), X != Z.
+s(X, Y) :- edge(X, Y).
+s(Y, X) :- s(X, Y).
+h(X, Y) :- edge(X, Y).
+h(X, Z) :- h(X, Y), h(Y, Z), X != Z, " + $tRanked + ".
+"
+
+# the three in one call, in order: each reads what the one before it added
+$tAllOneStep = "
+a1(X, Y) :- edge(X, Y).
+a1(X, Z) :- edge(X, Y), edge(Y, Z), X != Z.
+a2(X, Y) :- a1(X, Y).
+a2(Y, X) :- a1(X, Y).
+a3(X, Y) :- a2(X, Y).
+a3(X, Z) :- a2(X, Y), a2(Y, Z), X != Z, " + $tRanked + ".
+"
+
+# the three called again until nothing is added: one recursive layer
+$tAllClosure = "
+u(X, Y) :- edge(X, Y).
+u(X, Z) :- u(X, Y), u(Y, Z), X != Z.
+u(Y, X) :- u(X, Y).
+u(X, Z) :- u(X, Y), u(Y, Z), X != Z, " + $tRanked + ".
+"
+
+# ---------------------------------------------------------------- the guard
+
+# one call of ApplyDerivationRules on a fresh graph, with one group's rules
+func OneStep(vSpec, tGroup)
+	oG = BuildGraph(vSpec)
+	oG.UseRulesFrom(tGroup)
+	oG.ApplyDerivationRules()
+	return GraphSet(oG)
+end
+
+# calls until a call adds nothing; returns [ edges, calls ]
+func ToClosure(vSpec, tGroup)
+	oG = BuildGraph(vSpec)
+	oG.UseRulesFrom(tGroup)
+	nCalls = 0
+	bMore = true
+	while bMore
+		nCalls++
+		vRes = oG.ApplyDerivationRulesXT()
+		bMore = Len(EdgeField(vRes, "edgesadded")) > 0
+		if nCalls > 50
+			bMore = false
+		end
+	end
+	return [ GraphSet(oG), nCalls ]
+end
+
+vGraphs = Graphs()
+nG = Len(vGraphs)
+for iG = 1 to nG
+	vSpec = vGraphs[iG]
+	Scenario(vSpec[1])
+	oP = new stzLogicProgram()
+	oP.BeQuiet()
+	Given(String(Len(vSpec[2])) + " nodes, " + String(Len(vSpec[3])) + " edges")
+	Then("the rules are accepted", oP.Declare(GraphFacts(vSpec) + $tOneStep + $tClosure + $tAllOneStep + $tAllClosure), true)
+	Then("the run reaches its fixed point", oP.Run(), true)
+
+	Then("transitivity, one call: the same edges", EngineSetOf(oP, "t1"), OneStep(vSpec, "logic_twin_trans"))
+	Then("symmetry, one call: the same edges", EngineSetOf(oP, "s1"), OneStep(vSpec, "logic_twin_sym"))
+	Then("hierarchy, one call: the same edges", EngineSetOf(oP, "h1"), OneStep(vSpec, "logic_twin_hier"))
+	Then("the three in one call, in order: the same edges", EngineSetOf(oP, "a3"), OneStep(vSpec, "logic_twin_all"))
+
+	vT = ToClosure(vSpec, "logic_twin_trans")
+	Then("transitivity, called until nothing is added (" + String(vT[2]) + " calls): the same edges as its closure", EngineSetOf(oP, "t"), vT[1])
+	vT = ToClosure(vSpec, "logic_twin_sym")
+	Then("symmetry, called until nothing is added (" + String(vT[2]) + " calls): the same edges as its closure", EngineSetOf(oP, "s"), vT[1])
+	vT = ToClosure(vSpec, "logic_twin_hier")
+	Then("hierarchy, called until nothing is added (" + String(vT[2]) + " calls): the same edges as its closure", EngineSetOf(oP, "h"), vT[1])
+	vT = ToClosure(vSpec, "logic_twin_all")
+	Then("the three, called until nothing is added (" + String(vT[2]) + " calls): the same edges as their closure", EngineSetOf(oP, "u"), vT[1])
+	? "    one call adds " + String(oP.Count("a3") - Len(vSpec[3])) + " edges; the closure of the three holds " + String(oP.Count("u")) + "; tier 1 took " + String(oP.Rounds()) + " rounds"
+	oP.Destroy()
+end
+
+Summary()

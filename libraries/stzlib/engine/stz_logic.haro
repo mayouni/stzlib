@@ -1,0 +1,22 @@
+# Softanza Engine -- Logic bridge (stzlib-logic R1, the logic core's tier 1)
+#
+# Loads stz_logic.dll. ringlib_init registers its functions natively, by name.
+# Function prefix: StzEngineLogic*. The face is base/logic/stzLogicProgram.haro.
+
+if IsWindows()
+    $tStzLogicLib = $tEngineDir + "/zig-out/bin/stz_logic.dll"
+elseif IsLinux()
+    $tStzLogicLib = $tEngineDir + "/zig-out/lib/libstz_logic.so"
+elseif isMacOS()
+    $tStzLogicLib = $tEngineDir + "/zig-out/lib/libstz_logic.dylib"
+end
+
+# the domain door (SOFTANZA_ONE_HOUR.md W7b): skipped when a manifest leaves it out or DENIED names it
+if not StzDomainWanted("logic")
+    $hStzLogicHandle = ""
+elseif FExists($tStzLogicLib)
+    $hStzLogicHandle = LoadLib($tStzLogicLib)
+else
+    ? "WARNING: stz_logic not found at: " + $tStzLogicLib
+    $hStzLogicHandle = ""
+end

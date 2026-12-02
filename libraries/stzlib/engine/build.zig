@@ -128,6 +128,8 @@ const base_domains = [_]Domain{
     .{ .name = "stz_intseq", .entry = "src/stz_intseq_entry.zig", .needs_ring = true },
     .{ .name = "stz_relations", .entry = "src/stz_relations_entry.zig", .needs_ring = true },
     .{ .name = "stz_statemachine", .entry = "src/stz_statemachine_entry.zig", .needs_ring = true },
+    // the logic core, tier 1 (stzlib-logic R1, COMPASS-EXTERCODE-01 (b)): rules to a fixed point, written in Zig, vendoring nothing
+    .{ .name = "stz_logic", .entry = "src/stz_logic_entry.zig", .needs_ring = true },
     // Modern/neural tier: vendored ggml (CPU-only) for runtime GGUF inference.
     // needs_wgpu: the forward pass routes big matmuls through the wgpu plane
     // (neural_gpu.zig imports gpu.zig -- headers only, runtime LoadLibrary).

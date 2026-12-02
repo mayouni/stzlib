@@ -1,0 +1,122 @@
+# The logic core
+
+The logic core gives Softanza rules with variables, evaluated by the engine. It is written in Zig, in the engine
+domain `stz_logic`, and vendors nothing. It follows the ruling COMPASS-EXTERCODE-01 (b) of 2026-12-02 and is built by
+the stzlib-logic desk in three tiers:
+
+| tier | what it does | rung | state |
+|---|---|---|---|
+| 1 | facts and rules over constants, evaluated bottom-up to a fixed point | R1 | built |
+| 2 | questions with unknowns, answered top-down with unification and backtracking | R4 | to come |
+| 3 | constraints over finite sets of values | R5 | to come |
+
+This note is the contract of tier 1: the program form, the court, the engine API, and how a run is measured.
+
+## Terms
+
+- **A fact** is a predicate applied to constants: `edge(a, b).`
+- **A rule** concludes a fact (its head) when its premises hold: `path(X, Z) :- path(X, Y), edge(Y, Z).`
+- **The fixed point** is the state where applying every rule once more adds no new fact.
+- **Semi-naive evaluation** joins the rules, at each round, only against the facts that are new since the round
+  before. The engine evaluates every program this way.
+- **A layer** (a stratum) is a group of predicates that depend on each other. A rule may say `not p(X)` only when
+  `p` is complete in an earlier layer; this is stratified negation.
+- **The court** reads a program and refuses it, with a named reason, before anything runs.
+- **Provenance** is, for each derived fact, the rule and the facts that matched the rule's positive premises the
+  first time the fact was derived. A proof is read from it.
+
+## The program form
+
+```
+% a comment runs to the end of the line; // does too
+#budget 50000.                               the most facts the run may hold, given and derived together
+edge(a, b).                                  a fact
+path(X, Y) :- edge(X, Y).                    a rule
+path(X, Z) :- path(X, Y), edge(Y, Z).        a recursive rule
+alone(X) :- node(X), not edge(X, _).         a negated premise
+older(X, Y) :- age(X, A), age(Y, B), A > B. a comparison
+done :- edge(a, _).                          a predicate of no argument
+```
+
+- A predicate and a constant begin with a lowercase letter, then letters, digits or `_`.
+- A variable begins with an uppercase letter or `_`. `_` alone is a new variable each time it is written: it reads
+  "any value".
+- A number (`42`, `-3`, `2.5`) and a quoted text (`"New York"`) are constants too.
+- The comparisons are `<`, `>`, `<=`, `>=`, `=` and `!=`. `=` and `!=` compare constants as written, so `1` and
+  `1.0` are two constants. The four orderings compare two numbers as numbers and anything else by bytes.
+- A program may be declared in several parts. Each part is judged with everything declared before it.
+
+## The court
+
+A declaration is judged before it is kept. A refused declaration changes nothing.
+
+| name | what is refused | example |
+|---|---|---|
+| `LOGIC-SYNTAX` | text that does not parse; the line and column are given | `p(a) :- .` |
+| `LOGIC-UNSAFE-HEAD` | a head variable that no positive premise binds; a fact with a variable | `p(X) :- q(Y).` |
+| `LOGIC-UNSAFE-NEGATION` | a named variable under `not` that no positive premise binds | `p(X) :- q(X), not r(Y).` |
+| `LOGIC-UNSAFE-COMPARISON` | a variable in a comparison that no positive premise binds | `p(X) :- q(X), X < Y.` |
+| `LOGIC-NEGATION-CYCLE` | recursion through negation: a predicate that depends on its own negation | `p(X) :- q(X), not r(X). r(X) :- p(X).` |
+| `LOGIC-ARITY` | one predicate used with two numbers of arguments | `p(a). p(a, b).` |
+| `LOGIC-ARITY-LIMIT` | a predicate with more than 32 arguments | |
+| `LOGIC-BUDGET-UNREADABLE` | a budget that is not a whole number from 1 to 1,000,000,000 | `#budget lots.` |
+
+The run itself refuses one thing:
+
+| name | when |
+|---|---|
+| `LOGIC-BUDGET-EXCEEDED` | the facts held would pass the budget; the facts derived until then are kept |
+
+With no budget declared, a run holds at most 1,000,000 facts, and the stzlib face prints that line when it runs.
+
+**Haro's court and the engine's court refuse the same programs.** The Haro form of rules belongs to Haro's WORLD and
+ASK strata, which the Haro desk designs; this table is the engine's half of that agreement. A program that one court
+refuses and the other accepts is a finding for both desks.
+
+## Evaluation
+
+1. The predicate graph (an edge from each premise's predicate to the head's) is cut into its strongly connected
+   components. A negated edge inside a component is `LOGIC-NEGATION-CYCLE`.
+2. Components are evaluated in dependency order. In each, round 0 applies every rule of the component to all the
+   facts; each later round applies, for every rule and every premise inside the component, the rule with that
+   premise read from the facts new in the round before, the premises before it from the older facts, and the
+   premises after it from all facts. The component is done when a round adds nothing.
+3. Each rule's body is ordered once per round: the premise read from the new facts first, then the positive premise
+   with the most bound arguments, each negation and comparison as soon as its variables are bound. A premise with
+   bound arguments is answered by a hash index on those arguments, built once and extended as facts are added.
+4. Facts are interned: each constant is a 32-bit number, and a fact is a row of them.
+
+## The engine API (prefix `StzEngineLogic`)
+
+| function | answers |
+|---|---|
+| `New()` | a program handle |
+| `Free(h)` | nothing; the handle is released |
+| `Load(h, text)` | 0 when the court accepts the text and keeps it, else the refusal's number |
+| `Check(h, text)` | the same judgement; nothing is kept |
+| `AddFacts(h, pred, arity, values)` | 0 or a refusal; `values` holds n x arity constants in fact order |
+| `SetBudget(h, n)` | 0 or `LOGIC-BUDGET-UNREADABLE` |
+| `SetProvenance(h, 0 or 1)` | nothing; provenance is on by default |
+| `Run(h)` | 0 at the fixed point, else `LOGIC-BUDGET-EXCEEDED` |
+| `Error(h)` | the last refusal, `CODE line N: why` |
+| `CodeName(n)` | the name of a refusal number |
+| `Facts(h, pred)` | a list of facts, each a list of texts, in the order they were found |
+| `Count(h, pred)`, `Has(h, pred, args)` | how many facts; whether one is held |
+| `Proof(h, pred, args)` | a list of `[ depth, fact, how ]`; how is `given`, `rule N: <rule>` or `shown above` |
+| `Stat(h, name)` | `rounds`, `strata`, `firings`, `derived`, `facts`, `given`, `rules`, `budget`, `budgetdeclared`, `provenance`, `ran`, `runns`, `peakbytes`, `bytes` |
+| `ResetPeak(h)`, `Predicates(h)`, `Rules(h)`, `DefaultBudget()` | the peak counter restarted; `[ name, arity, count, rules ]` per predicate; the rules as written; 1,000,000 |
+
+The refusal numbers: 0 none, 1 syntax, 2 unsafe head, 3 unsafe negation, 4 unsafe comparison, 5 negation cycle,
+6 arity, 7 arity limit, 8 budget unreadable, 9 budget exceeded, 10 no memory.
+
+The stzlib face is `base/logic/stzLogicProgram.haro`: the class `stzLogicProgram` (`Declare`, `Check`, `AddFacts`,
+`SetBudget`, `Run`, `Facts`, `Count`, `Has`, `Proof`, `ProofText`, `Refusal`, `RefusalCode`, and the figures of the
+last run) and the functions `StzLogicCheck` and `StzLogicFactsOf`.
+
+## Guards
+
+| guard | what it holds |
+|---|---|
+| `base/test/logic/logic_tier1_narrated.haro` | 16 programs against hand-worked answers and a naive evaluator written in the guard; the court's refusals by name; the budget; proofs; provenance on and off |
+| `base/test/logic/logic_graphrule_twin_narrated.haro` | stzGraphRule's transitivity, symmetry and hierarchy, one call and to their closure, against tier 1 on six graphs |
+| `zig test -lc src/logic.zig` (in the engine) | the core's own unit tests |
