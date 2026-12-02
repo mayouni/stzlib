@@ -262,6 +262,10 @@ French and Hausa.
     benchmarking the model, results published, among its research purposes, which every size of user may do. The
     package is two llama.cpp files, so it runs on the llama.cpp this desk built from source that morning and nothing is
     installed. The weights are deleted after the run.
+    **Measured the same day** (`base/test/ocr/results/ocria1/README.md`): on the seven golden pages it finds French
+    9 of 9, Arabic 6 of 8 (8 of 8 with the vowel marks set aside; no word misread) and Russian 9 of 9, the best of
+    every reader measured, at 263 seconds a page, 5.6 times Granite Docling V2. It stays a reference: the faculty's
+    readers are measured against it, and nothing Softanza ships calls it. Weights deleted after the run.
   - HAUSA-PUBLISH-01: "Add it" -- choice (a). The converted Hausa hearing model gets the catalogue's tenth repository
     row, `softanza/whisper-small-hausa-ggml`, beside the nine of MP3b, so it goes up with them when the upload runs
     (MP3B-UPLOAD-01, which waits on a signed-in Hugging Face account). The Principal tests it in a current project

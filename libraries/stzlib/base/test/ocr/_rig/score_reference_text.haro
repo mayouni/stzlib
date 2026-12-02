@@ -42,8 +42,8 @@ for g = 1 to nGold
 		end
 	end
 	vOf[nLang] = vOf[nLang] + 1
-	bStrict = StzGoldenAgrees("contains", tGot, tExpected)
-	bFolded = StzGoldenAgrees("contains", Folded(tGot), Folded(tExpected))
+	bStrict = Agrees(tGot, tExpected)
+	bFolded = Agrees(Folded(tGot), Folded(tExpected))
 	tMark = "missed"
 	if bStrict
 		vStrict[nLang] = vStrict[nLang] + 1
@@ -81,4 +81,10 @@ func Folded(tText)
 		tFolded = StzReplace(tFolded, vPairs[i][1], vPairs[i][2])
 	end
 	return tFolded
+end
+
+# the faculty's checker, "contains", as true or false (the library answers 1 or 0)
+func Agrees(tGot, tExpected)
+	tSays = String(StzGoldenAgrees("contains", tGot, tExpected))
+	return tSays = "1" or tSays = "true"
 end
