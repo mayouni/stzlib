@@ -59,7 +59,7 @@ folder at stzlib `cc4452160`.
 
 ## 3. What it would change in Testoor
 
-Seven rungs, proposed in the order of what each costs. Each names what it needs from the Haro desk, and each would be
+Seven rungs, proposed in the order of what each costs, and an eighth added on 2026-12-02. Each names what it needs from the Haro desk, and each would be
 asked through Central.
 
 1. **Read the neighbours' tests.** Testoor's first principle is to read the tests that exist. Haro's fixtures and
@@ -81,6 +81,23 @@ asked through Central.
    refinement points, when the language's gate takes it.
 7. **A graph for each altitude.** The graph record of Testoor holds dots and lines of any kind; a declaration and a
    declared program can each give one.
+8. **A model's answer is one more thing that varies** (2026-12-02, TESTOOR-BOOKPLAN-01 (g), decided under the
+   Principal's delegation, "take whatever decision owed to me on my behalf and continue", TESTOOR-D20). A program that
+   asks an AI model gets an answer that can differ at the next run, as a clock and a seed do. So a test writes the
+   answer down, before the run, as it writes the clock and the seed, and Testoor reads it as what the tour controls:
+   - **the face**: `Answer(tAsked, tAnswer)` in the clock face (`testoor_clock.haro`) records the answer that a model
+     must give to a question, and prints `[testoor answer N]`, N the count recorded so far; a program asks its model
+     through `ModelAnswer(tAsked)`, which gives the recorded answer when there is one, and asks the model otherwise;
+   - **the record**: the tour's `controls` gains `answers` (the count), as it holds `clock` and `seed`;
+   - **varies**: a fifth source, **a model**, for a function that calls a model's native (Haro's `ask`, the library's
+     model calls), controlled when the tour recorded an answer, named `NOT CONTROLLED: a model (it recorded no answer)`
+     otherwise;
+   - **the claim**: a recorded answer makes the run the same; it proves nothing of the model. A test of the model itself
+     is a test of its answers over many questions, which is grade 3 of the ladder, not this rung.
+   *Needs:* from the Haro desk, the natives that call a model named in the checker's facts as their own kind (today a
+   model call reads as a file or as code loaded while running, Aicha's `LoadEngine` among them). Assessed for the book's
+   Part V: designed there, built when the facts name a model call, since a source the checker cannot name is a source
+   `varies` cannot list.
 
 Rungs 1 and 2 are a reader's work. Rungs 3 and 4 are the two that change what Testoor is: with them its domain and its
 list of what varies come from the language, where today a person writes both.
