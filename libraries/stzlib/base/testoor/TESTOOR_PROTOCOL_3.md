@@ -275,8 +275,15 @@ and it prints `SCENARIO: <title>`, `  THEN  <claim>  [PASS]` or `[FAIL]` and a c
 - **Read at the top level and inside the file's own functions; never inside a HELPER's body** -- a function named Then,
   Scenario, Summary, Chk, ChkEq or Sec, or one whose body prints `[PASS]`, `[FAIL]` or `[OK]`. A class body is not read. A
   line beginning with `#` is a comment.
-- **The dialect** is `narrated` when the file calls `Scenario(` or `Then(`, else `unknown`; a self-describing tour (one
-  that prints `[testoor ...]` lines) is judged from what it prints, as in protocol 1.1.
+- **An expected result written in the code is a claim** (2026-12-02, for the book's chapter 11, on the Principal's
+  "Yes to all six, go for Part II"): a line `#--> 20` promises that the code above it prints 20, and `? Total(v) #--> 20`
+  says both on one line. Its kind is `promise`, its claim the code (a leading `?` or `print` left out), its `want` the
+  text after `#-->`; the promises of a file are one stop, `(the file)`, judged in order against what the tour printed by
+  the rules of the reference reader (`testoor_promises.zig`). Before this day a `.haro` file of promises was read as
+  `unknown` and its promises were not judged: such a file was `UNJUDGED`.
+- **The dialect** is `narrated` when the file calls `Scenario(` or `Then(`; else `promises` when it holds a promise; else
+  `unknown`. A self-describing tour (one that prints `[testoor ...]` lines) is judged from what it prints, as in
+  protocol 1.1, and so is a file whose own helper prints `[OK]` and `[FAIL]` lines.
 - **A verdict, in a narrated tour, is only a line that begins (spaces aside) with `THEN `.** A program under test prints
   reports of its own (`  FAIL     :triage_extract=... -- ...`), and a report that says FAIL is output, not a failed claim.
   The face carries the rule as data (`verdicts` beside `ignore` and `endings`); a face that leaves it empty reads a verdict

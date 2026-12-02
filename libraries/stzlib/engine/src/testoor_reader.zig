@@ -16,6 +16,10 @@
 //!     function named Then, Scenario, Summary, Chk, ChkEq or Sec, or one whose body prints `[PASS]`, `[FAIL]` or
 //!     `[OK]` -- that is the verdict's shape, not a claim of the file. A class body is not read either
 //!   * a line that begins with `#` is a comment; a claim before any stop opens the stop `(the tour)`
+//!   * an EXPECTED RESULT WRITTEN IN THE CODE is a claim too (a promise, as the reference reader read it): a line
+//!     `#--> 20` promises that the code above it prints 20, and `? Total(v) #--> 20` says both on one line. The
+//!     promises of a file are one stop, `(the file)`, judged in order against what the tour printed; a file that holds
+//!     them and no `Scenario(` is of dialect `promises`
 //!   * a file with no `Scenario(` and no `Then(` is of dialect `unknown`, and a self-describing one is judged from
 //!     the `[testoor ...]` lines it prints, as before
 //!
@@ -161,10 +165,32 @@ pub fn readHaro(a: Allocator, file: []const u8, source: []const u8) !Read {
     var muted = false;
     var asserts: i64 = 0;
     var narrated = false;
+    var promises: std.ArrayList(V.RClaim) = .empty;
+    var last_code: []const u8 = "";
     for (lines, 0..) |raw, k| {
         const n: i64 = @intCast(k + 1);
         const t = trimWs(raw);
-        if (t.len == 0 or t[0] == '#') continue;
+        if (t.len == 0) continue;
+        // a promise on its own line: what the code above it must print
+        if (std.mem.startsWith(u8, t, "#-->")) {
+            if (!muted) {
+                asserts += 1;
+                try promises.append(a, .{ .line = n, .kind = "promise", .claim = last_code, .want = trimWs(t[4..]) });
+            }
+            continue;
+        }
+        if (t[0] == '#') continue;
+        // a promise beside its code, on one line
+        if (std.mem.indexOf(u8, t, "#-->")) |at| {
+            const code = printedPart(trimWs(t[0..at]));
+            if (!muted) {
+                asserts += 1;
+                try promises.append(a, .{ .line = n, .kind = "promise", .claim = code, .want = trimWs(t[at + 4 ..]) });
+            }
+            last_code = code;
+            continue;
+        }
+        last_code = printedPart(t);
         if (startsCi(t, "func ")) {
             const name = funcName(t);
             muted = false;
@@ -209,12 +235,22 @@ pub fn readHaro(a: Allocator, file: []const u8, source: []const u8) !Read {
             try stops.items[cur.?].claims.append(a, .{ .line = n, .kind = "perceives", .claim = claim, .want = "" });
         }
     }
+    // the promises of the file are one stop, as the reference reader made them
+    if (promises.items.len > 0) try stops.append(a, .{ .title = "(the file)", .line = 1, .claims = promises });
     var rstops = try a.alloc(V.RStop, stops.items.len);
     for (stops.items, 0..) |s, k| rstops[k] = .{ .title = s.title, .line = s.line, .claims = s.claims.items };
+    const dialect = if (narrated) "narrated" else if (promises.items.len > 0) "promises" else "unknown";
     return .{
-        .record = .{ .file = file, .dialect = if (narrated) "narrated" else "unknown", .asserts = asserts, .stops = rstops, .routes = &.{} },
+        .record = .{ .file = file, .dialect = dialect, .asserts = asserts, .stops = rstops, .routes = &.{} },
         .lines = lines.len,
     };
+}
+
+/// the expression a line prints, as a promise's claim names it: `? Total(v)` is `Total(v)`
+fn printedPart(t: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, t, "? ")) return trimWs(t[2..]);
+    if (startsCi(t, "print ")) return trimWs(t[6..]);
+    return t;
 }
 
 /// the record as the Ring face wrote it (`record.json` in the goldens), on one line
@@ -302,4 +338,23 @@ test "the names a tour calls: functions and methods, once each, never in a strin
     try std.testing.expectEqualStrings("Then", ns[1]);
     try std.testing.expectEqualStrings("Gross", ns[2]);
     try std.testing.expectEqualStrings("Total", ns[3]);
+}
+
+test "an expected result written in the code is a claim: `#-->` under its code, or beside it" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const src = "load \"prices.haro\"\n\n? Total([4, 10, 6])\n#--> 20\n? Total([]) #--> 0\n# a note, not a promise\n";
+    const rd = try readHaro(a, "p_narrated.haro", src);
+    try std.testing.expectEqualStrings("promises", rd.record.dialect);
+    try std.testing.expectEqual(@as(usize, 1), rd.record.stops.len);
+    try std.testing.expectEqualStrings("(the file)", rd.record.stops[0].title);
+    const cl = rd.record.stops[0].claims;
+    try std.testing.expectEqual(@as(usize, 2), cl.len);
+    try std.testing.expectEqualStrings("Total([4, 10, 6])", cl[0].claim);
+    try std.testing.expectEqualStrings("20", cl[0].want);
+    try std.testing.expectEqual(@as(i64, 4), cl[0].line);
+    try std.testing.expectEqualStrings("Total([])", cl[1].claim);
+    try std.testing.expectEqualStrings("0", cl[1].want);
+    try std.testing.expectEqualStrings("promise", cl[1].kind);
 }
