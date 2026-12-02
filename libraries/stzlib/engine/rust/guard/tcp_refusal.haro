@@ -1,0 +1,75 @@
+# tcp_refusal.haro -- one case of scene 7 of tcp_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust U4, 2026-12-03). It loads the library STZ_TCP_DLL names, runs the one case its
+# argument names (on 127.0.0.1 only), and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+#   haro tcp_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TCP_DLL"))
+
+# a listener on a free port of 127.0.0.1 and a client connected to it: [server, client]
+func Pair
+	for k = 1 to 30
+		nPort = 40000 + Random(20000)
+		xS = stzenginetcplisten("127.0.0.1", nPort)
+		if String(xS) != "0"
+			xC = stzenginetcpconnect("127.0.0.1", nPort)
+			return [xS, xC]
+		end
+	end
+	return [0, 0]
+end
+
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "nullsend"
+		xA = stzenginetcpsend(0, "x")
+	elseif tCase = "nullerror"
+		stzenginetcpsend(0, "x")
+		xA = stzenginetcplasterror()
+	elseif tCase = "nullrecv"
+		xA = stzenginetcprecv(0, 10)
+	elseif tCase = "nullclose"
+		xA = stzenginetcpclose(0)
+	elseif tCase = "staleclient"
+		vP = Pair()
+		stzenginetcpclose(vP[2])
+		xA = stzenginetcpsend(vP[2], "x")
+	elseif tCase = "nohandle"
+		xA = stzenginetcpsend(12345, "x")
+	elseif tCase = "wrongkind"
+		vP = Pair()
+		xA = stzenginetcpsend(vP[1], "x")
+	elseif tCase = "portbig"
+		xA = stzenginetcpconnect("127.0.0.1", 70000)
+	elseif tCase = "portneg"
+		xA = stzenginetcpconnect("127.0.0.1", -1)
+	elseif tCase = "portfrac"
+		xA = stzenginetcplisten("127.0.0.1", 40000.5)
+	elseif tCase = "recvneg"
+		vP = Pair()
+		xA = stzenginetcprecv(vP[2], -1)
+	elseif tCase = "timeoutneg"
+		vP = Pair()
+		xA = stzenginetcpaccept(vP[1], -5)
+	elseif tCase = "acceptextra"
+		vP = Pair()
+		xA = stzenginetcpaccept(vP[1], 100, 2)
+	elseif tCase = "sendnumber"
+		vP = Pair()
+		xA = stzenginetcpsend(vP[2], 42)
+	else
+		Raise("tcp_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

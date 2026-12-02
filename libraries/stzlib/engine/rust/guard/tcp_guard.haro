@@ -1,0 +1,295 @@
+# tcp_guard.haro -- the frozen host guard of the tcp group, on haro.exe, on the loopback only
+#
+# WHAT THIS IS. The 8 names a stz_tcp library registers, called as stzTcpClient.ring and stzTcpServer.ring call them,
+# both ends in this one process on 127.0.0.1, compared with values fixed BEFORE either library ran: read from
+# engine/src/tcp.zig and ring_bridge_tcp.zig at stzlib 9f08c4dec. Nothing here leaves the machine; no name is resolved.
+#
+# The contract as tcp.zig and the library write it: connect, listen and accept answer a handle, or 0 with the last
+# error set; the last error is empty after a success, "accept timed out" after a timeout, "empty host", or a cause
+# after a prefix ("connect failed: ", "listen parse failed: ", "listen bind failed: "); recv answers at most what its
+# second argument asks, and an empty text at the end of the stream; close and server_close answer nothing; the null
+# handle 0 is "no connection" (send -1, the error "null handle"), a closed connection's handle raises.
+#
+#   7  handles and the input rule, each case in a child process (tcp_refusal.haro)
+#
+# THE LAW. This file and tcp_refusal.haro are FROZEN at their first commit (stzlib-rust U4, 2026-12-03), made before
+# either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_TCP_DLL=<library under test> haro tcp_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 48.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 48
+$tDll = SysGet("STZ_TCP_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_TCP_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "tcp guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. a round trip both ways", 1)
+Scene("2. recv answers at most what it asks", 2)
+Scene("3. 60,000 bytes, read in pieces of at most 64 KB", 3)
+Scene("4. the end of the stream", 4)
+Scene("5. accept with a timeout", 5)
+Scene("6. the errors the library reads", 6)
+Scene("7. handles and the input rule", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "tcp guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneRoundTrip()
+		elseif nWhich = 2
+			SceneMax()
+		elseif nWhich = 3
+			SceneLarge()
+		elseif nWhich = 4
+			SceneEnd()
+		elseif nWhich = 5
+			SceneTimeout()
+		elseif nWhich = 6
+			SceneErrors()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "tcp_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "tcp") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a listener on a free port of 127.0.0.1: [port, server handle]; [0, 0] when thirty ports were all taken
+func Listener
+	for k = 1 to 30
+		nPort = 40000 + Random(20000)
+		xS = stzenginetcplisten("127.0.0.1", nPort)
+		if String(xS) != "0"
+			return [nPort, xS]
+		end
+	end
+	return [0, 0]
+end
+
+# ---- scene 0: the seam (8) -------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	vL = Listener()
+	bLive = vL[2] > 0
+	Chk("stzenginetcplisten answers a server handle above 0", bLive, true)
+	xC = stzenginetcpconnect("127.0.0.1", vL[1])
+	bLive = xC > 0
+	Chk("stzenginetcpconnect answers a client handle above 0", bLive, true)
+	xA = stzenginetcpaccept(vL[2], 2000)
+	bLive = xA > 0
+	Chk("stzenginetcpaccept answers the server side's handle above 0", bLive, true)
+	Chk("stzenginetcpsend answers the bytes sent: 2", stzenginetcpsend(xC, "hi"), 2)
+	Chk("stzenginetcprecv answers them: hi", stzenginetcprecv(xA, 10), "hi")
+	Chk("stzenginetcplasterror after a success: empty", stzenginetcplasterror(), "")
+	Chk("stzenginetcpclose answers nothing", stzenginetcpclose(xC), "")
+	stzenginetcpclose(xA)
+	Chk("stzenginetcpserverclose answers nothing", stzenginetcpserverclose(vL[2]), "")
+end
+
+# ---- scene 1: a round trip (8) ---------------------------------------------------------------------------------------------
+
+func SceneRoundTrip
+	vL = Listener()
+	xC = stzenginetcpconnect("127.0.0.1", vL[1])
+	xA = stzenginetcpaccept(vL[2], 2000)
+	Chk("the client sends hello: 5 bytes", stzenginetcpsend(xC, "hello"), 5)
+	Chk("the server side reads hello", stzenginetcprecv(xA, 100), "hello")
+	Chk("the server side sends world!: 6 bytes", stzenginetcpsend(xA, "world!"), 6)
+	Chk("the client reads world!", stzenginetcprecv(xC, 100), "world!")
+	Chk("the last error is empty", stzenginetcplasterror(), "")
+	Chk("sending an empty text answers 0", stzenginetcpsend(xC, ""), 0)
+	Chk("asking for 0 bytes answers an empty text", stzenginetcprecv(xC, 0), "")
+	tE = Char(195) + Char(169)
+	stzenginetcpsend(xC, "caf" + tE)
+	Chk("bytes cross as they are: cafe-acute, 5 bytes", stzenginetcprecv(xA, 100), "caf" + tE)
+	stzenginetcpclose(xC)
+	stzenginetcpclose(xA)
+	stzenginetcpserverclose(vL[2])
+end
+
+# ---- scene 2: recv answers at most what it asks (2) ------------------------------------------------------------------------
+
+func SceneMax
+	vL = Listener()
+	xC = stzenginetcpconnect("127.0.0.1", vL[1])
+	xA = stzenginetcpaccept(vL[2], 2000)
+	stzenginetcpsend(xC, "abcdefghij")
+	Chk("recv of 4 answers abcd", stzenginetcprecv(xA, 4), "abcd")
+	Chk("the next recv answers the rest: efghij", stzenginetcprecv(xA, 100), "efghij")
+	stzenginetcpclose(xC)
+	stzenginetcpclose(xA)
+	stzenginetcpserverclose(vL[2])
+end
+
+# ---- scene 3: a larger message (2) -----------------------------------------------------------------------------------------
+
+func SceneLarge
+	vL = Listener()
+	xC = stzenginetcpconnect("127.0.0.1", vL[1])
+	xA = stzenginetcpaccept(vL[2], 2000)
+	stzenginetcpsend(xC, Copy("x", 60000))
+	nTotal = 0
+	nBiggest = 0
+	for k = 1 to 200
+		if nTotal < 60000
+			nGot = Len(stzenginetcprecv(xA, 100000))
+			nTotal = nTotal + nGot
+			if nGot > nBiggest
+				nBiggest = nGot
+			end
+		end
+	end
+	Chk("60,000 bytes arrive whole", nTotal, 60000)
+	bCap = nBiggest <= 65536
+	Chk("no recv answers more than 65,536 bytes", bCap, true)
+	stzenginetcpclose(xC)
+	stzenginetcpclose(xA)
+	stzenginetcpserverclose(vL[2])
+end
+
+# ---- scene 4: the end of the stream (3) ------------------------------------------------------------------------------------
+
+func SceneEnd
+	vL = Listener()
+	xC = stzenginetcpconnect("127.0.0.1", vL[1])
+	xA = stzenginetcpaccept(vL[2], 2000)
+	stzenginetcpsend(xC, "last")
+	stzenginetcpclose(xC)
+	Chk("what was sent before the close is read", stzenginetcprecv(xA, 100), "last")
+	Chk("then the end of the stream: an empty text", stzenginetcprecv(xA, 100), "")
+	Chk("the end of the stream is no error", stzenginetcplasterror(), "")
+	stzenginetcpclose(xA)
+	stzenginetcpserverclose(vL[2])
+end
+
+# ---- scene 5: accept with a timeout (3) ------------------------------------------------------------------------------------
+
+func SceneTimeout
+	vL = Listener()
+	Chk("nobody connects within 200 ms: 0", stzenginetcpaccept(vL[2], 200), 0)
+	Chk("  and the last error is: accept timed out", stzenginetcplasterror(), "accept timed out")
+	xC = stzenginetcpconnect("127.0.0.1", vL[1])
+	xA = stzenginetcpaccept(vL[2], 2000)
+	Chk("a connection then is accepted, and the error is empty again", stzenginetcplasterror(), "")
+	stzenginetcpclose(xC)
+	stzenginetcpclose(xA)
+	stzenginetcpserverclose(vL[2])
+end
+
+# ---- scene 6: the errors the library reads (8) -----------------------------------------------------------------------------
+
+func SceneErrors
+	vL = Listener()
+	nPort = vL[1]
+	stzenginetcpserverclose(vL[2])
+	Chk("connect to a port nobody listens on: 0", stzenginetcpconnect("127.0.0.1", nPort), 0)
+	Chk("  last error: connect failed: ConnectionRefused", stzenginetcplasterror(), "connect failed: ConnectionRefused")
+	Chk("connect to an empty host: 0", stzenginetcpconnect("", 80), 0)
+	Chk("  last error: empty host", stzenginetcplasterror(), "empty host")
+	Chk("listen on " + $tQ + "not an ip" + $tQ + ": 0", stzenginetcplisten("not an ip", 40000), 0)
+	Chk("  last error: listen parse failed: InvalidIPAddressFormat", stzenginetcplasterror(), "listen parse failed: InvalidIPAddressFormat")
+	vL = Listener()
+	Chk("a second listen on a port in use: 0", stzenginetcplisten("127.0.0.1", vL[1]), 0)
+	Chk("  last error begins: listen bind failed", Left(stzenginetcplasterror(), 18), "listen bind failed")
+	stzenginetcpserverclose(vL[2])
+end
+
+# ---- scene 7: handles and the input rule (14) ------------------------------------------------------------------------------
+
+func SceneRefusals
+	ChkAnswer("send on the null handle 0 answers -1", "nullsend", "-1")
+	ChkAnswer("  and the last error is: null handle", "nullerror", "null handle")
+	ChkAnswer("recv on the null handle 0 answers an empty text", "nullrecv", "")
+	ChkAnswer("close of the null handle 0 answers nothing", "nullclose", "")
+	ChkRefused("send on a closed connection's handle is refused", "staleclient")
+	ChkRefused("send on 12345, a number that is no handle, is refused", "nohandle")
+	ChkRefused("send on a server's handle, where a connection is wanted, is refused", "wrongkind")
+	ChkRefused("connect to port 70000, past 65535", "portbig")
+	ChkRefused("connect to port -1", "portneg")
+	ChkRefused("listen on port 40000.5", "portfrac")
+	ChkRefused("recv of -1 bytes", "recvneg")
+	ChkRefused("accept with a timeout of -5 ms", "timeoutneg")
+	ChkRefused("accept(server, 100, 2): one argument too many", "acceptextra")
+	ChkRefused("send(connection, 42): a number where a text is wanted", "sendnumber")
+end
