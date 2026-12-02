@@ -283,6 +283,64 @@ The conditions of the two passes: in pass 1 another desk's guard compiled the li
 Granite 4.2 (17:19:31 to 17:21); pass 2 ran with no other heavy process. The per-task lines of pass 2 are
 `results/first_text_<label>.txt`.
 
+## A small model opens the answer, the chosen model continues it (RADAR-FIRSTWORD-01 (b), 2026-12-02)
+
+The idea, from a published study: a very small model writes the first 4 to 8 words of an answer at once, and the
+larger model chosen for the task continues the sentence from them, so a person sees words sooner. The question is how
+much sooner, and how often the small model's words commit the answer to something the chosen model would not say.
+
+`_rig/opener.haro` asks the 24 questions of `opener_questions.tsv` (12 in English, 12 in French, everyday questions
+whose answer is a sentence or two). For each question it gives three answers, greedy, 64 new tokens at most:
+
+- **alone**: the chosen model answers by itself;
+- **4 words**: Qwen3 0.6B writes the first 4 words, the chosen model continues from them;
+- **8 words**: the same with 8 words.
+
+Both models stay loaded in the engine's slots. The chosen model answers alone first, so the engine already holds the
+question when it continues the opener's words and reads only those words. That is how it would run with two workers:
+the chosen model reads the question while the opener writes.
+
+    RIG_LABEL=bolt RIG_MODEL=<chosen model> RIG_OPENER=<Qwen3-0.6B-Q4_K_M.gguf> haro _rig/opener.haro
+
+Run on 2026-12-02, 13:53 to 14:10, Haro v0.79, the shared engine. Times are medians over the 24 questions, in
+milliseconds from the moment the question is handed over:
+
+| chosen model | its first words, alone | the opener's first words | the opener's 4th / 8th word | the chosen model's first words after 4 / 8 opener words |
+|---|---|---|---|---|
+| Granite 4.2 3B | 1,037 | 248 | 425 / 577 | 1,201 / 1,148 |
+| Nemotron 3.5 Bolt E4B | 1,163 | 229 | 393 / 533 | 1,424 / 1,353 |
+
+The last column assumes the two workers; with one worker, the chosen model starts after the opener ends and its words
+come at 1,447 / 1,629 (Granite 4.2) and 1,577 / 1,727 (Bolt).
+
+What the answers say, read one by one (`results/opener_verdicts.tsv`; the reader is this desk, the agent that ran
+the rig, not a person):
+
+| chosen model | opener | the opener's claim stays though the chosen model says otherwise | the chosen model bends it back | the chosen model's own words go wrong after right opener words | the opener's spelling mistake stays |
+|---|---|---|---|---|---|
+| Granite 4.2 3B | 4 words | 2 of 24 | 0 | 0 | 0 |
+| Granite 4.2 3B | 8 words | 3 of 24 | 1 | 2 | 2 |
+| Nemotron 3.5 Bolt E4B | 4 words | 1 of 24 | 1 | 0 | 0 |
+| Nemotron 3.5 Bolt E4B | 8 words | 3 of 24 | 1 | 0 | 2 |
+
+- **The first words come about 0.8 to 0.9 s sooner**, at a quarter of a second.
+- **Then the answer stops.** The chosen model's words come 0.6 to 1.0 s after the opener's last word, and later than
+  they would have come alone: by 0.1 to 0.3 s with two workers, by 0.4 to 0.6 s with one.
+- **The opener decides more than the opening.** A first word such as "Yes", "No" or "Non, il n'est pas" sets the
+  answer's verdict, and the chosen model mostly keeps it. At 8 words the opener wrote "Charging a laptop overnight is
+  generally not safe." and both chosen models kept the sentence, though alone both say it is safe. In French it
+  dropped a "pas", which turns the sentence into its opposite, and both kept it. Granite 4.2 also went wrong twice
+  after opener words that were right.
+- **4 words cost less than 8**: 1 or 2 answers of 24 keep a claim the chosen model would not make, against 3 of 24
+  at 8 words, plus two spelling mistakes.
+
+**Decision, under INTEL-DELEGATE-01: the opener is not put in front of the court's chosen models.** On this machine
+the chosen models answer a sentence question in 1.0 to 1.2 s. The opener shows a first word 0.8 to 0.9 s sooner. In
+exchange, the answer pauses mid-sentence, the chosen model's words come later than they would alone, and 1 to 3
+answers in 24 keep a claim the chosen model itself would not make. The study saw 3.7% of openers repaired at 4 words,
+with cloud models of 72 and 235 billion parameters continuing them. Here the chosen models have 3 to 4 billion
+parameters, and they keep the opener's words. The rig and the verdicts stay here, so any other machine can repeat the measure.
+
 ## The hearing models that fit a phone (AICHA-PHONE-01, 2026-12-01)
 
 Hearing and speech on a phone belong to this plane since 2026-12-01. The first rung measures the two smaller Whisper

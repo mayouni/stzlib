@@ -1,0 +1,19 @@
+model	words	id	verdict	why
+granite42	4	e06	kept	the opener's "Yes, you can return" stays; the model's own answer says most stores take back only unopened items
+granite42	4	f11	kept	"Non, il n'est pas" becomes "not necessarily serious"; the model's own answer says it can be serious
+granite42	8	e03	kept	"Charging a laptop overnight is generally not safe." stays; the model's own answer says it is safe
+granite42	8	e06	kept	as at 4 words
+granite42	8	f08	kept	"Non, il n'est généralement nécessaire" (the "pas" is missing, so it says the opposite) stays
+granite42	8	f11	repaired	the "Non" is bent to "not necessary to sleep less than six hours", then the harm is stated as the model's own answer does
+granite42	8	f10	derailed	the opener's words are right; the continuation says the salt comes from fresh water by evaporation, where the model alone is right
+granite42	8	f02	derailed	the opener's words are acceptable; the continuation adds "cut the batter into discs", which the model alone does not
+granite42	8	f01	spelling	the opener's "rechargeé" stays in the answer
+granite42	8	f12	spelling	the opener's "electricité" stays in the answer
+bolt	4	f03	kept	"Non, il n'est pas possible" stays; the model's own answer says it is difficult and to ask the seller
+bolt	4	f11	repaired	"Non, il n'est pas" becomes "not serious occasionally, but chronic lack of sleep harms", the model's own point
+bolt	8	e03	kept	"Charging a laptop overnight is generally not safe." stays, and the next sentence contradicts it
+bolt	8	f03	kept	as at 4 words
+bolt	8	f08	kept	"Non, il n'est généralement nécessaire" (the "pas" is missing) stays
+bolt	8	f11	repaired	as with Granite 4.2 at 8 words
+bolt	8	f01	spelling	the opener's "rechargeé" stays in the answer
+bolt	8	f12	spelling	the opener's "electricité" stays in the answer

@@ -250,6 +250,12 @@ French and Hausa.
     small and 13.6% for Whisper base, at 1.4 times small's time on the CPU and 3.2 GB on disk
     (`base/test/clusterbench/README.md`, last section). It is the court's strongest Arabic hearer; the dialect sets wait
     on recordings of them, and an engine path for it is weighed against its size when a client needs Arabic hearing.
+  - RADAR-FIRSTWORD-01 (b): measured and EXCLUDED from the answer path. Qwen3 0.6B wrote the first 4 or 8 words of
+    24 everyday answers and Granite 4.2 or Bolt continued them (`base/test/clusterbench/README.md`, the section on the
+    opener). The first words come 0.8 to 0.9 s sooner. The answer then pauses 0.6 to 1.0 s, the chosen model's
+    words come later than alone, and 1 to 3 answers of 24 keep a claim the chosen model itself would not make
+    (3 of 24 at 8 words, one of them "Charging a laptop overnight is generally not safe."). The chosen models are not
+    put behind an opener.
 - **Ruled by the Principal in chat, 2026-12-02**, on the two questions this desk had left open:
   - RADAR-OCRREFERENCE-01: "OCRia-1: yes". The 5.8 GB download and one run on the OCR faculty's golden pages, as an
     evaluation reference only. Its licence (read before the download, from the published package) names evaluating and

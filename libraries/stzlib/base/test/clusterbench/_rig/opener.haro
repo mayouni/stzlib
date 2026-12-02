@@ -1,0 +1,250 @@
+# RADAR-FIRSTWORD-01 (b): a small model opens the answer, the chosen model continues it.
+#
+#     RIG_LABEL=bolt RIG_MODEL=<chosen model file> RIG_OPENER=<opener model file> haro _rig/opener.haro
+#                                                         (from the clusterbench folder, STZ_ENGINE_DIR set)
+#
+# The 24 questions of opener_questions.tsv (12 in English, 12 in French) ask for an answer of a sentence or two. For each
+# question, three answers, greedy, 64 new tokens at most, the same system line:
+#
+#     alone   the chosen model answers by itself
+#     open4   the opener (Qwen3 0.6B) writes the first 4 words, then the chosen model continues from them
+#     open8   the same with the first 8 words
+#
+# The two models are held at once in the engine's slots, so switching between them reads no file. The 4-word opener is
+# the first 4 words of the 8-word one: greedy decoding gives the same words. Within a question the chosen model answers
+# alone first, so the engine holds the question when it continues an opener and reads only the opener's words: that is
+# the arrangement where the chosen model reads the question while the opener writes. Every time is read from the clock,
+# in milliseconds from the moment the model is handed its prompt. Writes results/opener_<label>.tsv.
+
+LoadLib(SysGet("STZ_ENGINE_DIR") + "/zig-out/bin/stz_neural.dll")
+tLabel = SysGet("RIG_LABEL")
+tSystem = "Answer the question in one or two sentences."
+if StzEngineNeuralSlotLoad("opener", SysGet("RIG_OPENER")) = 0
+	? "the opener's load was refused: " + StzEngineNeuralSlotStatus()
+	Shutdown(2)
+end
+if StzEngineNeuralSlotLoad("chosen", SysGet("RIG_MODEL")) = 0
+	? "the chosen model's load was refused: " + StzEngineNeuralSlotStatus()
+	Shutdown(2)
+end
+
+vRows = Lines(Read("opener_questions.tsv"))
+tOut = "id" + Char(9) + "arm" + Char(9) + "opener first ms" + Char(9) + "opener done ms" + Char(9) + "prompt tokens" + Char(9) + "reused" + Char(9) + "read ms" + Char(9) + "first ms" + Char(9) + "whole ms" + Char(9) + "answer" + Char(10)
+nRows = Len(vRows)
+for r = 2 to nRows
+	vC = Cells(vRows[r])
+	if Len(vC) < 3
+		loop
+	end
+	tId = vC[1]
+	tAsk = vC[3]
+	tBase = Prompt(tLabel, tSystem, tAsk)
+
+	# the chosen model alone
+	StzEngineNeuralSlotSelect("chosen")
+	vA = Answer(tBase, 64)
+	tOut = tOut + Row(tId, "alone", "", "", vA, vA[6])
+
+	# the opener: 8 words, and the time its 4th and 8th words were complete
+	StzEngineNeuralSlotSelect("opener")
+	vO = Open(Prompt("qwen3", tSystem, tAsk))
+	vN = [ 4, 8 ]
+	for k = 1 to 2
+		tWords = FirstWords(vO[1], vN[k])
+		StzEngineNeuralSlotSelect("chosen")
+		vB = Answer(tBase + tWords, 64)
+		tOut = tOut + Row(tId, "open" + String(vN[k]), String(vO[2]), String(vO[2 + k]), vB, tWords + vB[6])
+	end
+	? tId + " done"
+end
+Write("results/opener_" + tLabel + ".tsv", tOut)
+? "written: results/opener_" + tLabel + ".tsv"
+
+# one answer through the streaming generation: [ prompt tokens, reused, read ms, first ms, whole ms, text ]
+func Answer(tPrompt, nMax)
+	nT0 = Clock()
+	nOk = StzEngineNeuralGenStart(tPrompt, nMax, 0, 1, 0, 1)
+	nRead = Ms(nT0)
+	nFirst = -1
+	tText = ""
+	while nOk != 0 and StzEngineNeuralGenNext() != 0
+		tPiece = StzEngineNeuralGenChunk()
+		tText = tText + tPiece
+		if nFirst < 0 and Visible(tPiece) = 1
+			nFirst = Ms(nT0)
+		end
+	end
+	nWhole = Ms(nT0)
+	if nFirst < 0
+		nFirst = nWhole
+	end
+	return [ StzEngineNeuralGenPromptTokens(), StzEngineNeuralGenReusedTokens(), nRead, nFirst, nWhole, tText ]
+end
+
+# the opener's first words: [ text, first ms, ms when 4 words were complete, ms when 8 were ]
+func Open(tPrompt)
+	nT0 = Clock()
+	nOk = StzEngineNeuralGenStart(tPrompt, 32, 0, 1, 0, 1)
+	nFirst = -1
+	nFour = -1
+	nEight = -1
+	tText = ""
+	while nOk != 0 and StzEngineNeuralGenNext() != 0
+		tText = tText + StzEngineNeuralGenChunk()
+		if nFirst < 0 and Visible(tText) = 1
+			nFirst = Ms(nT0)
+		end
+		nW = WordsDone(tText)
+		if nFour < 0 and nW >= 4
+			nFour = Ms(nT0)
+		end
+		if nW >= 8
+			nEight = Ms(nT0)
+			exit
+		end
+	end
+	nEnd = Ms(nT0)
+	if nFour < 0
+		nFour = nEnd
+	end
+	if nEight < 0
+		nEight = nEnd
+	end
+	return [ tText, nFirst, nFour, nEight ]
+end
+
+# the number of words a text holds that a blank already follows (a word still being written is not counted)
+func WordsDone(tText)
+	nDone = 0
+	bIn = false
+	nLen = Len(tText)
+	for i = 1 to nLen
+		if Blank(tText[i]) = 1
+			if bIn
+				nDone = nDone + 1
+			end
+			bIn = false
+		else
+			bIn = true
+		end
+	end
+	return nDone
+end
+
+# a text's first n words, its leading blanks taken off, with no blank after the last
+func FirstWords(tText, nWords)
+	tOut = ""
+	nSeen = 0
+	bIn = false
+	nLen = Len(tText)
+	for i = 1 to nLen
+		if Blank(tText[i]) = 1
+			if bIn
+				nSeen = nSeen + 1
+				if nSeen = nWords
+					return tOut
+				end
+			end
+			bIn = false
+			if tOut != ""
+				tOut = tOut + " "
+			end
+		else
+			bIn = true
+			tOut = tOut + tText[i]
+		end
+	end
+	return tOut
+end
+
+func Blank(tChar)
+	if tChar = " " or tChar = Char(9) or tChar = Char(10) or tChar = Char(13)
+		return 1
+	end
+	return 0
+end
+
+func Row(tId, tArm, tOpenFirst, tOpenDone, vA, tAnswer)
+	return tId + Char(9) + tArm + Char(9) + tOpenFirst + Char(9) + tOpenDone + Char(9) + String(vA[1]) + Char(9) + String(vA[2]) + Char(9) + String(vA[3]) + Char(9) + String(vA[4]) + Char(9) + String(vA[5]) + Char(9) + OneLine(tAnswer) + Char(10)
+end
+
+# milliseconds since a clock reading
+func Ms(nSince)
+	return Floor((Clock() - nSince) * 1000 / ClocksPerSecond())
+end
+
+# 1 when a text holds a character a person sees (not a blank, a tab or a line end)
+func Visible(tPiece)
+	nLen = Len(tPiece)
+	for i = 1 to nLen
+		if Blank(tPiece[i]) = 0
+			return 1
+		end
+	end
+	return 0
+end
+
+# the lines of a text, its carriage returns taken off
+func Lines(tText)
+	vOut = []
+	tCur = ""
+	nLen = Len(tText)
+	for i = 1 to nLen
+		if tText[i] = Char(10)
+			vOut + tCur
+			tCur = ""
+		elseif tText[i] != Char(13)
+			tCur = tCur + tText[i]
+		end
+	end
+	if tCur != ""
+		vOut + tCur
+	end
+	return vOut
+end
+
+# a line cut at its tabs, and only at its tabs
+func Cells(tLine)
+	vOut = []
+	tCur = ""
+	nLen = Len(tLine)
+	for i = 1 to nLen
+		if tLine[i] = Char(9)
+			vOut + tCur
+			tCur = ""
+		else
+			tCur = tCur + tLine[i]
+		end
+	end
+	vOut + tCur
+	return vOut
+end
+
+# a text on one line
+func OneLine(tText)
+	tOut = ""
+	nLen = Len(tText)
+	for i = 1 to nLen
+		if tText[i] = Char(10) or tText[i] = Char(13) or tText[i] = Char(9)
+			tOut = tOut + " "
+		else
+			tOut = tOut + tText[i]
+		end
+	end
+	return tOut
+end
+
+# run.haro's chat template, chosen by the label
+func Prompt(tLab, tSys, tUser)
+	if Left(tLab, 4) = "bolt"
+		return "<|turn>system" + Char(10) + tSys + "<turn|>" + Char(10) + "<|turn>user" + Char(10) + tUser + "<turn|>" + Char(10) + "<|turn>model" + Char(10)
+	end
+	tChat = "<|im_start|>system" + Char(10) + tSys + "<|im_end|>" + Char(10) + "<|im_start|>user" + Char(10) + tUser + "<|im_end|>" + Char(10) + "<|im_start|>assistant" + Char(10)
+	if Left(tLab, 5) = "qwen3"
+		return tChat + "<think>" + Char(10) + Char(10) + "</think>" + Char(10) + Char(10)
+	end
+	if Left(tLab, 9) = "granite42"
+		return tChat + "<think></think>"
+	end
+	return tChat
+end
