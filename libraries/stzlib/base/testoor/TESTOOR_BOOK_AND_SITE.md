@@ -1,6 +1,6 @@
 # Testoor: the book and the site, a design
 
-*Version 0.6, 2026-12-01, desk stzlib-testoor. For the Principal to read before a page is written. This document is
+*Version 0.7, 2026-12-02, desk stzlib-testoor. For the Principal to read before a page is written. This document is
 committed on this machine and not pushed: stzlib is a public repository, and where the plan of a book that has no
 title yet should live is his to say (section 7, row (e)). Nothing is published until he says so, page by page, as for
 the Aicha book.*
@@ -12,6 +12,13 @@ from what the Aicha book taught, because that book was written, published and th
 Beside this document: `TESTOOR_BOOK_CONTENTS.md`, the book's full contents with a sentence under every part and every
 chapter, and `TESTOOR_BOOK_PLAN.html`, the same contents and the site's first screen drawn as a page. The cover, its
 back and the Principal's rulings are in the book's own folder, `testoor-book`, on this machine.
+
+**Version 0.7 re-plans the contents with Haro at the centre.** The Principal asked on 2026-12-01: "I don't see Haro as a
+central focus either in the boo, site, and may be in the frameowrk design? Did we really take the specifity of Haro, as a
+languge and a languge of languages, in the thinking behind Testoor ?" The measured answer was no
+(`TESTOOR_ON_HARO.md`); he ruled "Yes, re-ground Testoor on Haro, start rungs 1 and 2" and then "Agreed, start rung 4",
+on this desk's recommendation that the book wait for rung 4 and a new plan. Rungs 1, 2 and 4 are built (stzlib
+`d3575b85c`, `503237263`), and the contents' version 10 is that new plan: section 2.4 says what changed, and why.
 
 ---
 
@@ -26,7 +33,7 @@ there, and what this design does about it from the start.
 |---|---|---|---|---|
 | 1 | **The positioning comes before the pages.** A book written on the wrong idea of what the product is gets withdrawn whole. | AICHA-D07: "The second title you choosed does not reflect the depth and reach of Aicha" | the first book, withdrawn and rebuilt from the ground up | section 2 states what Testoor is and does, in one sentence, for the Principal to rule before chapter 1 |
 | 2 | **The page speaks to a reader outside the project.** Never from the side of whoever wrote it: no account of what was tried, no question to the author on the page. | AICHA-D25: "you take your own perspective as an AI agent who wrote the book ... NEVER DO THIS" | Part VII rewritten, then every part | every chapter speaks to its reader only (C6, AWF-17); questions to the author live in one file of the book's repository |
-| 3 | **The product and the platform are two things.** | AICHA-D25: "I still don't see a clear separation between what Aicha is and what Softanza is" | a new chapter 4 and a rewritten Part VII | Part I says what Softanza's paradigm is and why its gate needs Testoor; chapter 41, "What Testoor does for any program", says what Testoor does alone |
+| 3 | **The product and the platform are two things.** | AICHA-D25: "I still don't see a clear separation between what Aicha is and what Softanza is" | a new chapter 4 and a rewritten Part VII | Part I says what Softanza's paradigm is, what Haro is, and why its gate needs Testoor; chapter 49, "What Testoor does for any program, and what Haro adds", says what Testoor does alone |
 | 4 | **The contents read as the book.** An introduction that sets the scene; a part's title names what it gives; one sentence under every part and chapter; never open on what is wrong. | AICHA-D27: "Reading the book table of content alone should give a first quick cohesive reading" | the whole plan redone; the framework's C13 written for every book | the contents were read five times by fresh readers, each version before it was shown (section 8) |
 | 5 | **No figure where a plain word exists.** | AICHA-D28: "avoid these kinds of unproductive metahpors!" ("a house" for an organisation, 353 places) | 353 replacements, a new check in the framework (AWF-18) | **the largest risk for this book**: Testoor's own words are figures (section 3) |
 | 6 | **Every term explained, every general word named.** Never "the field". A section's title says what it holds. | AICHA-D31: "you are raising a mental confusion from the start!" | "the field" replaced 261 times; the framework's C14 | each chapter passes a newcomer reading before it is shown (section 6) |
@@ -161,6 +168,45 @@ A test that brings a failure back, step by step, is a clock that runs backwards.
 and the introduction may open on it **only if the author says so** (C4: the author's particulars are his). A reader of
 the contents asked what the name means: the introduction is where it is said.
 
+### 2.4 Haro at the centre: what version 10 of the contents changes
+
+Read on haro `854f02b` (`README.md`, `doc/PRINCIPLES.md` principles 9 to 13, `doc/PROOF.md` sections 0 and 5.3 to 5.5,
+the ledger's declaration `spike/ledger_v23.haro` and its cases `spike/v23/court_cases.json`), read only.
+
+Haro's README opens: "Haro is a language of languages: a world is declared in it, every sentence is judged by a court
+generated from that declaration, and every refusal is named". Version 9 of the contents named Haro in three sentences of
+44 chapters, each time as "the programming language of Softanza". Version 10 makes Haro the ground the book stands on,
+in four moves:
+
+1. **Part I says what Haro is**, in two chapters of its own: the language in which every change is a refinement (a
+   refinement is a text of the language, judged before it is kept: Haro's principle 10), and a language of languages (a
+   declaration, and the court that Haro makes from it: principle 9).
+2. **Each principle's part says its Haro ground**, in its sentence:
+
+   | Principle | What Haro gives it, built | Where in the contents |
+   |---|---|---|
+   | 1 Read the tests | a language's case files, read as tours unchanged (rung 1) | Part IX, chapter 38 |
+   | 2 Say exactly what happened | every claim judged and every refusal named (principles 4 and 13); a refusal expected by its name (rung 2) | Part III's sentence; chapter 39 |
+   | 3 See the program as a graph | the graph from Haro's own reading of a program (`haro graph`) | Part IV's sentence; chapter 18 |
+   | 4 Write down what changes | Haro's checker marks each function that touches the world; Testoor follows the calls and names the tour that does not set what it reaches (rung 4) | Part V's sentence; chapters 22 and 26 |
+   | 5 Grade the evidence | Haro's design of proof is built on the grades: "proof is a grade of evidence a checker gives for exact source bytes, Testoor records it" (`PROOF.md` 0.1) | Part VI's sentence; chapter 30 |
+   | 6 Test the tests | "a check that cannot fail is no check" (Haro's README); one verdict on two builds (`--twin`) | Part VII's sentence; chapter 40 |
+   | 7 Keep a person's verdict | nothing of Haro's own: the principle is the estate's perception law | Part VIII, unchanged |
+
+3. **Part V is rebuilt on rung 4.** The fourth principle stops being a habit that a person must remember: chapter 22
+   names what can make two runs differ, from the code; chapter 26 names the tour that reaches it without setting it.
+4. **A new Part IX tests a language made in Haro by its own cases**, and **Part X opens on Haro's own gate**: Aicha, an
+   AI agent, proposes to raise an account's ceiling from 5,000,000 to 9,000,000 and is refused at the trust stage (case
+   L7); the same change by an author the rule allows is admitted and undone byte for byte (L9). Both run through Testoor.
+
+Unchanged: the seven principles and their order, the ruled subtitle, the tagline, Part VIII, and Part XI (any software)
+as the proof that the principles are sound. The examples of the book are written in Haro, except in Part XI.
+
+**What the book does not take from Haro, and why.** Rung 3 (every sentence of a language inside a limit, grade four for
+a whole language) waits on the Haro desk (HARO-DECLARATION-DATA-01): its chapter is added to Part IX when it runs, and
+the plan names it in section 4.4 only. Rungs 5 to 7 (a claim's class, the language's own gate, a graph per altitude) are
+not built; the book tells the gate as it is today (section 4.4).
+
 ---
 
 ## 3. The words: Testoor's names are figures
@@ -207,8 +253,13 @@ For every other travel word, this design proposes, for him to rule:
   which the program calls a court": "Testoor's files call such a test a *tour*, and each step a *stop*."
 - **A chapter's body may use a program's name after the chapter has said it**, in every chapter that uses it (AWF-17: a
   reader opening the book at that chapter understands it).
-- **"Weather", "souvenir" and "court" do not appear in the book's prose at all**; they stay in the commands and the
-  files.
+- **"Weather", "souvenir" and Testoor's "court" do not appear in the book's prose at all**; they stay in the commands
+  and the files.
+- **Haro's own words are Haro's, and the book uses them as Haro does** (version 10): a **declaration** (what a person
+  writes to make a language), a **sentence** (a text written in that language), **admitted** and **refused**, a
+  **refinement**, and the **court**, the program that Haro makes from a declaration to judge each sentence. "Court" is
+  the language's own name, as "tour" is Testoor's: said in plain words where it is first used (chapter 4), mapped once,
+  and never used for Testoor's shared shape of a verdict.
 - **The verbs follow**: Testoor *runs* a test, where the command says `walk`; the tests *run* a path.
 
 The same rule holds for the site.
@@ -219,29 +270,45 @@ The same rule holds for the site.
 
 ### 4.1 The plan
 
-An introduction, ten parts, 44 chapters, a conclusion and four appendices. The plan follows the weight of TESTOOR-D07:
-the paradigm and its gate open the book (Part I), with the need that Softanza had first for its own code; the seven
-principles follow, one to a part, each part's sentence ending on what the principle gives the gate (Parts II to
-VIII); Part IX returns to the gate with the principles; Part X tells the use for any software as the proof that the
-principles are sound.
+An introduction, eleven parts, 52 chapters, a conclusion and five appendices (contents version 13). The plan follows the
+weight of TESTOOR-D07 and stands on Haro (section 2.4): the paradigm, its gate and Haro open the book (Part I), with the
+need that Softanza had first for its own code; the seven principles follow, one to a part, each part's sentence saying
+its Haro ground and what the principle gives the gate (Parts II to VIII); Part IX tests a language made in Haro by its
+own cases; Part X returns to the gate, on Haro's own refinements; Part XI tells the use for any software as the proof
+that the principles are sound.
 
 | Part | Title | Its chapters |
 |---|---|---|
-| | Introduction: Testing in the agentic era | the agentic era; Softanza's paradigm, a refinement and its gate; Testoor made for that gate, from first principles; a tour and a graph; any software as the proof; for whom the book is |
-| I | Refinement-Oriented Programming, and the evidence it needs | 1 Why the agentic era needs another way of programming · 2 A refinement, and the gate it must pass · 3 Why a gate needs tests · 4 Softanza needed it first for its own code · 5 Six habits that Testoor sets aside |
-| II | Read the tests, do not rewrite them | 6 A test, read as a tour · 7 Your first test, from start to finish · 8 Three ways of writing a test, all read · 9 Expected results written in the code · 10 The platform's tests, run on your program |
-| III | Say exactly what happened | 11 Five verdicts on one claim · 12 When a claim is false · 13 What a passing tour tells you · 14 What ran, and what did not · 15 A record of every run · 16 One small program that judges |
-| IV | See the program as a graph | 17 Functions as dots, calls as lines · 18 The paths that a tour takes · 19 Checking the graph against a run · 20 Which tours to run after a change |
-| V | Write down what changes between two runs | 21 A clock that the test sets · 22 A seed for every random choice · 23 Interruptions written in advance |
-| VI | Grade the evidence | 24 Six grades of evidence · 25 True for many inputs · 26 True for every input inside a limit · 27 Proved by a checker |
-| VII | Test the tests | 28 Would the tours find a mistake? · 29 A check that needs no expected result · 30 How Testoor's verdicts are checked · 31 This book, run by Testoor |
-| VIII | Keep a person's verdict | 32 A person's verdict, recorded · 33 Four mistakes found by listening |
-| IX | Testoor at the gate | 34 The tours that a refinement concerns · 35 A refinement kept on its evidence · 36 Stronger evidence for an agent's refinement · 37 Several options, one result · 38 A claim that an agent removed or rewrote · 39 What Testoor proposes, and a person decides |
-| X | Any software: the proof that the principles are sound | 40 A program in Python, tested by Testoor · 41 What Testoor does for any program · 42 Testoor in your team · 43 Testoor beside other testing tools · 44 A report for those who decide |
-| | Conclusion: Seven principles for the agentic era | Refinement-Oriented Programming rests on them; that they serve any software is the proof that they are sound |
+| | Introduction: Testing in the agentic era | the agentic era; Softanza's paradigm, a refinement and its gate; Haro, where the paradigm is a rule, and a language of languages; Testoor made for that gate, from first principles; a tour and a graph; Testoor stands on Haro; any software as the proof; for whom the book is |
+| I | Refinement-Oriented Programming, Haro, and the evidence a gate needs | 1 Why the agentic era needs another way of programming · 2 A refinement, and the gate it must pass · 3 Haro, the language in which every change is a refinement · 4 Haro, a language of languages · 5 Why a gate needs tests · 6 Softanza needed it first for its own code · 7 Six habits that Testoor does not follow |
+| II | Read the tests, do not rewrite them | 8 A test, read as a tour · 9 Your first test, from start to finish · 10 Three ways of writing a test, all read by Testoor · 11 Expected results written in the code · 12 The library's tests, run on a version made from it |
+| III | Say exactly what happened | 13 Five verdicts on one claim · 14 When a claim is false · 15 What a passing tour tells you · 16 A record of every run, and of what did not run · 17 The same verdicts for a person, a program and an agent |
+| IV | See the program as a graph | 18 Functions as dots, calls as lines · 19 The paths that a tour takes · 20 Checking the graph against a run · 21 Which tours to run after a change |
+| V | Write down what changes between two runs | 22 What can make two runs differ, found in the code · 23 A clock that the test sets · 24 A seed for every random choice · 25 Interruptions of a run, written in the test before it runs · 26 A tour that does not set what it depends on |
+| VI | Grade the evidence | 27 Six grades of evidence · 28 True for many inputs · 29 True for every input inside a limit · 30 Proved by a checker |
+| VII | Test the tests | 31 Would the tours find a mistake? · 32 A check that needs no expected result · 33 How Testoor's verdicts are checked · 34 This book, run by Testoor |
+| VIII | Keep a person's verdict | 35 A person's verdict, recorded · 36 Four mistakes found by listening |
+| IX | A language made in Haro, tested by its own cases | 37 A language declared in Haro, and its court · 38 A language's cases, read as tours · 39 A refusal expected by its name · 40 Two versions of Haro, one verdict |
+| X | Testoor at the gate | 41 A refinement checked by Haro, run as a tour · 42 The tours that a refinement concerns · 43 A refinement kept on its evidence · 44 Stronger evidence for an agent's refinement · 45 Several options for one task, checked to agree · 46 A claim that an agent removed or rewrote · 47 What Testoor proposes, and a person decides |
+| XI | Any software: Testoor outside Softanza | 48 A program in Python, tested by Testoor · 49 What Testoor does for any program, and what it does more with Haro · 50 Testoor in your team · 51 Testoor beside other testing tools · 52 A report for those who decide |
+| | Conclusion: Seven principles for the agentic era | Refinement-Oriented Programming is built on them; Testoor applies them most fully to a program written in Haro; that they serve programs in other languages shows that they belong to testing itself |
 
-Appendices: A, the ways of writing a test that Testoor reads; B, the commands; C, the records that Testoor writes; D, the
-glossary.
+Appendices: A, the ways of writing a test that Testoor reads; B, the commands; C, the records that Testoor writes; D, Haro
+for the reader of this book, the words that its examples use; E, the glossary.
+
+**"Proof" is a grade, so Part XI says "shows".** The Principal's words for the use on any software are "a proof of the
+good design" (TESTOOR-D07). The book gives "proof" one meaning, grade five, what a checker establishes for all inputs, and
+a contents reader of round 7 read "the proof that the principles are sound" as claiming that grade from one example. Part
+XI's title and the conclusion now say that the use on programs in other languages **shows that the principles belong
+to testing itself, and not to one project**: his idea, at its true size, in words that do not collide with the ladder. A
+reader of round 8 refused the intermediate wording, "shows that they are correct", as more than one example can show.
+"Sound" went too: in Part VIII it means what a person hears.
+
+**Which depends on which, said once.** Testoor works on a program in any language; on a program written in Haro it does
+more, because it uses what Haro knows (its graph, its checker's marks, its languages' cases). Haro's design of proof
+names Testoor's ladder (`PROOF.md` 0.1), but the contents no longer say so: two readers in two rounds could not tell
+which of the two depended on the other while both directions were on the page. The book says it where it belongs,
+in chapter 30.
 
 **A test and a tour.** A test is what a programmer or an agent writes; a tour is that test as Testoor reads it and
 runs it. A principle, which is about testing in general, says "test"; a sentence on what Testoor does says "tour".
@@ -251,11 +318,15 @@ Three rounds of readers found the two words mixed, and the rule is now held in e
 set aside "a second language for writing claims" in another, and a reader caught the contradiction. The three ways
 that Testoor reads are the library's, which existed before Testoor.
 
-**Which parts need Haro.** Part IV's sentence and chapter 41 say it: Testoor runs the tours of any program and judges
-their claims (the `testoor run` command takes a list of tests, each with the command that starts it); it draws the graph
-itself for a program written in Haro, and takes it from a tool made for the language for any other program
-(`testoor graph --lines`). Giving a program its clock and putting mistakes into it on purpose are done today for code
-written in Haro.
+**Which parts need Haro.** The introduction says it once and chapter 49 lists it, in the same terms (version 13, after
+a reader of round 9 found the two disagreeing): for a program in any language, Testoor runs the tours, judges their
+claims and writes the record (`testoor run` takes a list of tests, each with the command that starts it), and takes the
+graph from a tool written for that language (`testoor graph --lines`, not yet run on such a tool: section 4.4). For a
+program written in Haro it does all that the other parts show: the graph checked against a run and the tours chosen
+after a change (`probe`, `impact`), what can make two runs differ (`varies`), the clock, the seed and the interruptions,
+many inputs and every input inside a limit (`exhaust`), the proofs of the checker (grade five, waiting on the Haro desk),
+mistakes put in on purpose (`mutants`) and a language's cases (`cases`). So the examples are written in Haro, except in
+Part XI.
 
 **What the plan leaves to the site.** The Aicha book has a chapter "The research, dated". Two readers of this plan's
 contents could not tell what such a chapter holds, so the dated research is a page of the site (section 5), where each
@@ -285,7 +356,7 @@ The Aicha book's ten elements (its SHAPE-02 and SHAPE-03), which the Principal h
 ### 4.3 The book tests itself
 
 **Every example printed in the book is a test, and the book's build runs them with Testoor.** The verdict printed under
-each block is read from the build's record, never typed (C1, C11). Chapter 31 prints that record. No other AYOUNI book can
+each block is read from the build's record, never typed (C1, C11). Chapter 34 prints that record. No other AYOUNI book can
 do this with its own subject, and it answers, on the page, the question a reader of a book on testing asks first: were
 these examples run?
 
@@ -294,64 +365,88 @@ these examples run?
 These stay in this document, not in the book (PRINCIPAL-AFFIRM-01, clause 4). Each was found by reading the contents'
 sentences against Testoor's code and documents on 2026-12-01 (stzlib `a9b579322`):
 
-- **Chapters 1 to 3 and 34 to 37** tell Refinement-Oriented Programming as the library does it today: a gate of five
+- **Chapters 1, 2, 5 and 42 to 45** tell Refinement-Oriented Programming as the library does it today: a gate of five
   stages on the values that a program marks as open (`base/refine/stzRefinableCode`), and a sixth stage, evidence, in
   `stzVerifiedRefinement` (`TESTOOR_PROTOCOL_3.md` 6.15), measured by one guard of 35 assertions on a planted program.
   The wider environment of the paradigm is at the stage that the Softanza site states for it. Each chapter says which
   of the two it shows, and its runs are the guard's. Chapter 1's "a thousand changes in an hour" is the sentence of the
   Softanza site on the paradigm, and the author's to keep.
-- **Part IX shows six of the seven principles at the gate.** A person's verdict (Part VIII) is not part of the gate
+- **Part X shows six of the seven principles at the gate.** A person's verdict (Part VIII) is not part of the gate
   today, so the conclusion says that the paradigm rests on the principles, and an earlier version's "needs all seven at
   once" was removed after a reader counted.
-- **Chapter 36** says that an agent cannot weaken the rule that applies to it: the policy's two settings are themselves
+- **Chapter 44** says that an agent cannot weaken the rule that applies to it: the policy's two settings are themselves
   behind a floor of trust (6.15). "Every claim true, a claim that could not be judged stops it" is the policy for an
   agent on a value whose tier reaches the policy's. The chapter prints that policy.
-- **Chapter 37** is measured by the same guard: a planted `sort` with three options, of which `reversed` is named as
+- **Chapter 45** is measured by the same guard: a planted `sort` with three options, of which `reversed` is named as
   the one whose tours answer otherwise.
-- **Chapter 4** gives figures measured on 2026-10-05 at stzlib `044b9dcd2`, when the library was written in the
+- **Chapter 6** gives figures measured on 2026-10-05 at stzlib `044b9dcd2`, when the library was written in the
   language that Softanza has since retired. The chapter gives them with their date, names no language, and gives
   today's count beside them, read at build.
-- **Chapter 16** says that the judge depends on no programming language: the core links no language's runtime. Reading
+- **Chapter 17** says that the judge depends on no programming language: the core links no language's runtime. Reading
   a test file still needs a reader for its way of writing; the chapter says which readers exist.
-- **Chapter 23** first said "a slow reply or a lost connection". Testoor's interruptions today are two: a second
+- **Chapter 25** first said "a slow reply or a lost connection". Testoor's interruptions today are two: a second
   program stopped at a chosen moment, and the clock jumping forward (`testoor_clock.zig`, `Kind = { child_killed, skew
   }`). The contents now say those two.
-- **Chapter 39** first said that an AI agent explains a failure and drafts new tours. In Testoor those are its own
+- **Chapter 47** first said that an AI agent explains a failure and drafts new tours. In Testoor those are its own
   commands, and none uses an AI model: `explain` names the functions to suspect, `draft` writes six lines that hold no
   claim until a person writes one, `bind --confirm` records a person's name (6.16). The contents now say that.
-- **Chapter 38** says that Testoor compares the record after a change with the record before it and names each claim
+- **Chapter 46** says that Testoor compares the record after a change with the record before it and names each claim
   that is no longer there. The comparison of two records is the `testoor inherited` command (6.14, the kind
   `missing`); it has been run on a library and an older version of it, never yet on an agent's change. That run is made
   before the chapter is drafted.
-- **Chapter 30** says that Testoor's verdicts are checked against stored verdicts on tests a person decided: that holds
+- **Chapter 33** says that Testoor's verdicts are checked against stored verdicts on tests a person decided: that holds
   today (the `golden/` folder, and 174 tests of the core). A run that puts mistakes on purpose into Testoor's own core,
-  as chapter 28 does for a library, has not been made; it is made before chapter 30 is drafted, and the chapter then
+  as chapter 31 does for a library, has not been made; it is made before chapter 33 is drafted, and the chapter then
   says both.
-- **Chapter 27** says that grade five is the name Testoor's record gives to a checker's proof. The Haro checker proves
+- **Chapter 30** says that grade five is the name Testoor's record gives to a checker's proof. The Haro checker proves
   that a function always ends; Testoor reading those facts for each function waits on the Haro desk
   (HARO-FACTS-CALLS-01). The chapter tells it by its stage.
-- **Chapter 26** says fifteen lists (1, 2, 4 and 8), and every pair of steps at which two interruptions can happen. The
+- **Chapter 29** says fifteen lists (1, 2, 4 and 8), and every pair of steps at which two interruptions can happen. The
   second is the `testoor exhaust` command (at most six steps and 4,096 combinations); the first is a claim over a
   domain small enough to be tried whole. The chapter's runs give both, with their bounds.
-- **Chapter 8** says three ways of writing a test, and that most tests of the library are written in the first.
+- **Chapter 10** says three ways of writing a test, and that most tests of the library are written in the first.
   Testoor's first reader knew six forms; the chapter names the ones that its runs show, counted on the library at the
   pinned commit.
-- **Chapter 33** tells four mistakes found by the author's ear; how they are told is his to confirm.
-- **Chapter 42** says that a team makes Testoor run at each change to the program. Testoor gives, when it finishes, a
+- **Chapter 36** tells four mistakes found by the author's ear; how they are told is his to confirm.
+- **Chapter 50** says that a team makes Testoor run at each change to the program. Testoor gives, when it finishes, a
   number that other tools read (0, 1 or 2); a worked example with one such tool is written and run before the chapter is
   drafted.
-- **Chapter 40** is run: on 2026-12-01 a program of two functions in Python went through the `testoor run` command,
+- **Chapter 48** is run: on 2026-12-01 a program of two functions in Python went through the `testoor run` command,
   three claims true, one never reached, the number 1 at the end (testoor-book `examples/prices-python/`, with its
   record). Tests written in Python have gone through Testoor since 2026-11-03 (the guard
   `base/test/testoor/testoor_protocol_narrated.haro`, 55 assertions). **This document said until version 0.5 that no
   such run had been made: that was this desk's error.**
-- **Chapter 41** says that the graph of a program in another language is taken from a tool made for the language. That
+- **Chapter 49** says that the graph of a program in another language is taken from a tool made for the language. That
   half is not run: no graph has been taken from another tool's list for a program that is not written in Haro. The
   chapter says it at its true size until it is run.
-- **Chapter 43** names JUnit and pytest and says that it shows Testoor working beside a tool that a team keeps. One such
+- **Chapter 51** names JUnit and pytest and says that it shows Testoor working beside a tool that a team keeps. One such
   run, with one of the two, is made before the chapter is drafted; naming another project's tool is the author's call.
-- **Chapter 7** says that a reader copies the Testoor program to a computer. A download of the program, with its
+- **Chapter 9** says that a reader copies the Testoor program to a computer. A download of the program, with its
   SHA-256, exists once the site's Start page does.
+- **Chapters 3, 4, 37, 39 and 41 are read on Haro's own files**, at haro `854f02b`: the ledger's declaration
+  (`spike/ledger_v23.haro`, 88 lines) and the court made from it; case L6 (two limits on one account, refused as
+  `ONE_LIMIT`), case L7 (Aicha's raise of a ceiling from 5,000,000 to 9,000,000, `AUTHOR aicha, POSTURE llm`, refused
+  at the trust stage) and case L9 (the same raise by an external author, admitted, and undone byte for byte). Their runs
+  are `testoor cases` on those files, made when the chapters are drafted. **Chapter 3 tells the paradigm at its true
+  size**: in Haro today a refinement is judged for the values that a declared language opens to change (the cases of
+  the verb `refine`); "every named thing is a refinement point, by the language" is Haro's principle 10, ruled, and
+  the chapter says which of the two each example shows.
+- **Chapter 22** gives Aicha's 52 functions of 189 that can make two runs differ, measured on aicha `91c45df` with haro
+  `31ffd05`; the figure is read again at build. Haro's facts give one reason a function, the first met
+  (HARO-FACTS-ALLREASONS-01), so 51 of Aicha's functions are doubts: the chapter gives the count with that bound, and
+  names the sources it does not cover (a file, a person's input, another program and code loaded while running have no
+  control line in Testoor's protocol: chapter 26 names a tour that reaches one, always).
+- **Chapter 26** is the run of `study/haro/varies/` (stzlib `503237263`): the dice named twice, the same dice under a
+  seed and a stepped clock named for nothing, the total reaching nothing.
+- **Chapter 38** gives 134 cases and 483 claims, measured at haro `31ffd05` on both builds; the figures are read at
+  build and move with Haro's case files (v0.81 began `cases/` folders of another shape, which Testoor does not read yet:
+  the chapter gives what it read).
+- **Chapter 40** is `testoor walk --cases --twin` with the fast build (`vm/zig-out`) and the checked build
+  (`vm/zig-out-safe`); its claim is that the two printed the same bytes.
+- **A chapter is owed to rung 3** and is not in the contents: every sentence of a language inside a limit, grade four
+  for a whole language (Haro's `PROOF.md` 5.5). The study made 600 sentences from three forged grammars; all were
+  judged, and the courts admitted 6, 6 and 0 of 200, because the grammar holds the shape and the court the rules. It
+  waits on the declaration as data (HARO-DECLARATION-DATA-01) and joins Part IX when it runs.
 
 ### 4.5 Where the book lives
 
@@ -384,14 +479,14 @@ one has reached.
 
 | Part | Its pages | What each page holds |
 |---|---|---|
-| **Why** | The gate needs evidence · Seven principles · The research | Refinement-Oriented Programming, its gate, and why Softanza needed Testoor for its own code first; each principle beside the habit of testing that it questions; each idea of Testoor with the date of its first public code |
-| **How** | How it works · Six grades · Runs that repeat | read, run, judge, record; the grades with one example each; the clock, the interruptions written in advance, every pair of steps |
-| **At the gate** | A refinement kept on its evidence · An agent's refinement · What Testoor proposes | the tours a refinement concerns, and the record on which it is kept or refused; stronger evidence for an agent, and a claim that an agent removed; what Testoor drafts and a person finishes |
+| **Why** | The gate needs evidence · Haro and Testoor · Seven principles · The research | Refinement-Oriented Programming, its gate, and why Softanza needed Testoor for its own code first; Haro, the language in which every change is a refinement and a language of languages, and what it gives Testoor; each principle beside the habit of testing that it questions and its Haro ground; each idea of Testoor with the date of its first public code |
+| **How** | How it works · Six grades · Runs that repeat · A language tested by its cases | read, run, judge, record; the grades with one example each; what can make two runs differ, found in Haro's code, and the clock, the seed and the interruptions that a test sets; a language made in Haro, its court and its cases run as tours |
+| **At the gate** | A refinement checked by Haro · A refinement kept on its evidence · An agent's refinement · What Testoor proposes | Haro's own case of an AI agent's change refused, and of the same change admitted and undone; the tours a refinement concerns, and the record on which it is kept or refused; stronger evidence for an agent, and a claim that an agent removed; what Testoor drafts and a person finishes |
 | **Any software** | A program in Python · In your team · Beside other tools | the run that shows Testoor outside Softanza, told as the proof that its principles are sound; the first day and the weeks after; Testoor beside a tool that a team keeps |
 | **Start** | Download · The book | the program and a folder of two tests, with its SHA-256; the book's contents and a link to the press |
 
 The first screen says the focus first: testing for Refinement-Oriented Programming, Softanza's paradigm for the
-agentic era. Its plain example is the run of chapter 40, which exists: four claims on a small program, three true, one
+agentic era, on Haro, the language that makes the paradigm a rule. Its plain example is the run of chapter 48, which exists: four claims on a small program, three true, one
 never reached, and the number that Testoor gives.
 
 ### 5.4 Its checks, from the first build
@@ -431,29 +526,43 @@ the site's first screen and its Why part, written from Part I's sentences; then 
     state:
       TESTOOR-COVER-01: DECIDED -- the white front, on the Principal's "Cover white." (2026-12-01, TESTOOR-D03)
       TESTOOR-BOOK-01 (a), the positioning: DECIDED -- the four statements (TESTOOR-D06) and their weight: the focus
-                        is Softanza and Refinement-Oriented Programming; any software is the proof of the design
-                        (TESTOOR-D07, "Good.")
-      TESTOOR-BOOK-01 (b), the subtitle: DECIDED -- "(c)" of the four (TESTOOR-D08)
+                        is Softanza and Refinement-Oriented Programming; any software shows that the design is
+                        sound (TESTOOR-D07, "Good.")
+      TESTOOR-BOOK-01 (b), the subtitle: DECIDED -- "(c)" of the four (TESTOOR-D08), in two levels (TESTOOR-D09);
+                        closed in the ledger, line 452. The variant with the two words "testing framework" is
+                        withdrawn: the ruled subtitle stands as it is
+      TESTOOR-HARO-01 (a): DECIDED -- "Yes, re-ground Testoor on Haro, start rungs 1 and 2" (2026-12-02, TESTOOR-D13);
+                        rungs 1 and 2 built (stzlib d3575b85c)
+      TESTOOR-HARO-01 (b): DECIDED -- "Agreed, start rung 4" (2026-12-02), on this desk's recommendation that the
+                        book wait for rung 4 and a new plan; rung 4 built (stzlib 503237263); the new plan is the
+                        contents' version 11. The ledger's line 450, written before his words reached it, ruled (a)
+                        a study with nothing built and (b) no wait; his own words supersede it, relayed to Central
 
     waiting:
-      - TESTOOR-BOOK-01: the book and the site, (b) to (i) -> the Principal
-                 [routed: asked in this desk's chat on 2026-12-01]
-                 class: naming
-        (b) "testing framework": the subtitle opens on "Testing"; does he want the two words "testing framework" in
-            it (the variant is drawn beside it)? Then the tagline and the back cover's lines
-        (c) the words: "tour" stays, by his own sentence; for the other travel words, plain words in titles and
-            sentences, one word for one thing, the program's names given once (section 3)
-        (d) the name's story: may the introduction open on the clock of Testour?
+      - TESTOOR-SUBTITLESET-01: which of the three settings of the two-level subtitle goes on the cover -> the
+                 Principal
+                 [routed: raised again under a stem of its own, as the ledger's line 462 asks; it was
+                 TESTOOR-COVER-02, whose stem it shared with a closed row]
+                 class: perceptual
+                 artefact: testoor-book assets/cover/subtitle-styles.png, at testoor-book f307273, on this machine
+                 act: name a, b or c
+      - TESTOOR-BOOKPLAN-01: the book and the site, after the re-plan on Haro -> the Principal
+                 [routed: in this desk's chat, 2026-12-02; raised under a stem of its own, because the ledger's line
+                 452 closed the stem TESTOOR-BOOK and with it the parts (c) to (i) of the earlier row]
+        (a) the contents, version 11 (TESTOOR_BOOK_CONTENTS.md, and the page TESTOOR_BOOK_PLAN.html): his reading;
+            each title is his call. class: naming
+        (b) Haro on the cover: the ruled subtitle stays as it is; recommended, Haro is named in the back cover's first
+            line and in the introduction's (section 2.4). class: naming
+        (c) the words: "tour" stays, by his own sentence; plain words for the other travel words; Haro's own words used
+            as Haro's, "court" among them (section 3). class: naming
+        (d) the name's story: may the introduction open on the clock of Testour? class: naming
         (e) where they live: a repository testoor-book on the press (it exists on this machine, with no remote), a
             site testoor-site on GitHub Pages; and until then, whether this plan may be pushed with stzlib, which is
-            public
-        (f) the go: write the introduction and Part I in the loop of section 6
+            public. class: outward
+        (f) the go: write the introduction and Part I in the loop of section 6. class: judgement
         (g) a rung for agents while they run: a model's answer written in the test as a recorded answer (section
-            2.1); not built, not planned, his to ask for
-        (h) the contents' titles, each his call: the plan of section 4.1
-        (i) the seven principles: their names and their count are the author's (section 2.2)
-
----
+            2.1); not built, not planned, his to ask for. class: judgement
+        (h) the seven principles: their names and their count are the author's (section 2.2). class: naming
 
 ## 8. The readings this plan has had
 
@@ -478,6 +587,17 @@ again on them: the same chapters, placed under the seven principles, with ten ne
 |---|---|---|---|---|
 | 6 | version 8: ten parts, 41 chapters, a conclusion, under the subtitle of TESTOOR-D08 | **4 serious**: Refinement-Oriented Programming stood in Part IX alone, six chapters of 41, and Parts I to VIII read as a general testing manual; the conclusion said that the paradigm needs all seven principles, and Part IX used four; test and tour still mixed in three places; the six habits promised a reason in a later part, and two had none | **5 stops**: the subtitle's words before any explanation; a list of refusals made of words explained only later; fifteen lists where the reader counted fourteen; three ways of one operation on one line; a value that a program declares open | version 9, beside this document: the paradigm, the refinement and its gate open the book; each principle's part ends on what it gives the gate; Part IX returns to the gate with the principles; a run on a program in Python opens Part X; Testoor brings no way of its own of writing a test; each word explained where it is first used. **Version 9 has not been read by a fresh reader.** |
 
+After rungs 1, 2 and 4 were built, the contents were planned again with Haro at the centre (section 2.4) and read
+again:
+
+| Round | What was read | The contents reader | The newcomer | What changed after it |
+|---|---|---|---|---|
+| 7 | version 10: eleven parts, 52 chapters, Haro in Part I, in each principle's part, in a new Part IX and at the gate | **3 serious**: "the proof" in Part XI's title claimed grade five from one example; "Testoor stands on Haro" beside "Haro's design of proof stands on these grades", so the reader could not tell which depends on which; the examples are written in Haro and nothing teaches the reader enough Haro, or how to install it. Wording: the six habits promised a reason in Parts II to VIII and three parts gave none; "three ways to sort" and the refused ceiling each told twice | **7 stops**: a refinement that was a change and then a text; a sentence of a bank's language; "there" in chapter 12; a judge that "depends on no programming language"; proof and checker used before they are said; stored verdicts compared with nothing named; Haro "built twice". The introduction gave about twenty new words in one paragraph | version 11: the introduction in short sentences, each with one new word, and a refinement shown as a text before Haro checks it; "uses what Haro knows" in place of "stands on", and Part VI says that Haro takes its design of proof from the grades; chapter 9 installs Haro and teaches the words a test needs, and an appendix gives the words the examples use; the checker said in Part V before chapter 30 uses it; Part XI titled "Testoor outside Softanza" and the conclusion "shows that they are correct"; each habit sends the reader to its part; two versions of Haro in place of two builds |
+
+| 8 | version 11 | **3 serious**: both directions of dependence on the page, Testoor on Haro and Haro on Testoor, and chapter 49 crediting Haro with the clock and the mistakes that are Testoor's; "shows that they are correct" claims more than use elsewhere can show; chapter 16 said the number is zero when no claim is false, and chapter 48 gave 1 with no claim false | **4 stops**: "paradigm" never said; "saying verified of"; the platform's tests on "my program", with nothing to picture; "Haro takes its own design of proof from these grades", which went in a circle | version 12: one sentence of the introduction says that Testoor works on any program and does more with Haro; Part VI says that Haro's checker gives proofs and Testoor keeps them; chapter 49 says what Testoor does more with Haro, and that a team not writing in Haro installs Testoor alone; chapter 16 gives the three numbers as the code decides them (`testoor_logbook.zig`, `exitCode`); chapter 48 says the tour stopped before its end; chapter 12 tells what `testoor inherit` does; "names" became "lists" where a newcomer read it as giving a name |
+
+| 9 | version 12 | **3 serious**: chapter 49 called the clock, the mistakes put in on purpose and the graph Haro's alone, while chapters 23, 31 and Part IV gave them with no limit; Part II said that a team's tests are evidence from the first day, and chapter 10 that a test written for another tool keeps running in that tool; Part II said that Testoor changes no line of a test, and chapter 12 changes one, in a copy | **2 stops**: chapter 4's list of four things in one sentence, with "domain" unsaid; "the same library offered in another programming language" | version 13: the introduction and chapter 49 say, in the same terms, what Testoor does for a program in any language and what it does for a program in Haro; Part II says that Testoor reads the tests written in a way it knows and that a test written for another tool keeps running there; chapter 12 says the one line it changes, in a copy, and tests a version made from the library; chapter 4 says the declaration's three things one at a time; "accepts" for Haro's "admits"; the checker has one meaning, Part V's. **Version 13 has not been read by a fresh reader**: the next round reads the version the Principal has seen |
+
 **What the readers asked for and this plan leaves to the author:**
 
 - **The name.** Every contents reader said that "Testoor" is never explained. The introduction is where it is said, if
@@ -487,6 +607,16 @@ again on them: the same chapters, placed under the seven principles, with ten ne
 - **Other tools by name.** The newcomer could identify no "usual testing tool" until one was named; chapter 33 names
   JUnit and pytest. Whether the book names them is his.
 - **How long a run takes.** One reader expected it. It belongs in chapter 32, with figures read from a run.
+- **The subtitle in plain words.** The newcomer of round 8 asked for it, "How to test programs when AI agents write
+  them". The subtitle is ruled (TESTOOR-D08, D09) and stays; the introduction says each of its words, "paradigm" since
+  version 12.
+- **Which languages besides Python get a graph, how long a run takes, how tests share their set-up.** Asked by the
+  contents reader of round 8. The first is chapter 49's, the second chapter 16's, the third chapter 10's, each with a
+  run behind it.
+- **Programs that use a database or a network.** The contents reader of round 7 expected a chapter on testing code
+  that talks to a database or another computer, once a false copy of a platform is set aside. Chapter 12 runs a
+  platform's own tests on the program, and chapter 25 stops a second program at a chosen step; whether the book gives
+  this its own chapter is the author's call, and it is drafted only with a run behind it.
 - **A conclusion.** Two readers expected one, in two rounds. The plan now has one, of one sentence, on the three roles of
   the tagline. The Aicha book has none: whether this one stays is his.
 
