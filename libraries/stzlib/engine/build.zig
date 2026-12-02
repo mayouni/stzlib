@@ -21,6 +21,7 @@ const Domain = struct {
     needs_quirc: bool = false, // vendored quirc, the QR reader (IM9c) -- SEE addQuirc
     needs_kissat: bool = false, // vendored Kissat, the SAT solver (stzlib-logic R3) -- SEE addKissat
     needs_clingo: bool = false, // vendored clingo, answer set programming (stzlib-logic R6) -- SEE addClingo
+    needs_highs: bool = false, // vendored HiGHS, linear and integer programming (stzlib-logic R7) -- SEE addHighs
     needs_textshape: bool = false, // vendored HarfBuzz + SheenBidi (GR2 text pipeline)
     needs_glfw: bool = false, // vendored GLFW (GR5 windowing) -- SEE addGlfw
     needs_miniaudio_dec: bool = false, // miniaudio, decoders only (SN1 portable half)
@@ -135,6 +136,8 @@ const base_domains = [_]Domain{
     // answer set programming (stzlib-logic R6): clingo is C++ (exceptions, libc++), so it is a DLL of its own, as
     // RmlUi is, and stz_logic stays Zig and C
     .{ .name = "stz_asp", .entry = "src/stz_asp_entry.zig", .needs_ring = true, .needs_clingo = true },
+    // linear and integer programming (stzlib-logic R7): HiGHS is C++, a DLL of its own, BESIDE optim.zig's simplex
+    .{ .name = "stz_highs", .entry = "src/stz_highs_entry.zig", .needs_ring = true, .needs_highs = true },
     // Modern/neural tier: vendored ggml (CPU-only) for runtime GGUF inference.
     // needs_wgpu: the forward pass routes big matmuls through the wgpu plane
     // (neural_gpu.zig imports gpu.zig -- headers only, runtime LoadLibrary).
@@ -703,6 +706,48 @@ fn addClingo(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build
         .files = files.items,
         .flags = &.{ "-std=c++17", "-DNDEBUG", "-DCLINGO_NO_VISIBILITY", "-DCLINGO_MAP_TYPE=0", "-DCLASP_HAS_THREADS=0", "-D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION", "-D_LIBCPP_ENABLE_CXX17_REMOVED_BINDERS", "-D_LIBCPP_ENABLE_CXX17_REMOVED_RANDOM_SHUFFLE", "-fno-sanitize=undefined", "-w" },
     });
+    lib.linkLibCpp();
+}
+
+// HiGHS 1.16.0 (stzlib-logic R7; vendor/highs/VERSION.txt): every source under vendor/highs/highs (HiGHS's own
+// lists: the simplex, MIP, IPX, basiclu, PDLP and HIPO's C++, all MIT) and the extras API linked statically without
+// HIPO, so HiGHS offers no extras and loads no library (HIGHS_SHARED_EXTRAS_LIBRARY is off in the generated
+// src/highs_build/HConfig.h, 22 lines from HiGHS's template). METIS (Apache-2.0) is not vendored. C11 and C++17;
+// HIGHS_EXTRAS_VERSION is the definition HiGHS's own extern/CMakeLists.txt gives the extras API. -w: HiGHS's warnings.
+fn addHighs(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build) void {
+    const v = "vendor/highs/";
+    mod.addIncludePath(b.path("src/highs_build"));
+    mod.addIncludePath(b.path(v ++ "extern"));
+    const subs = [_][]const u8{ "", "interfaces", "io", "io/filereader", "ipm", "ipm/ipx", "ipm/basiclu", "lp_data", "mip", "model", "parallel", "pdlp", "pdlp/cupdlp", "pdlp/hipdlp", "presolve", "qpsolver", "simplex", "util" };
+    for (subs) |sd| mod.addIncludePath(b.path(b.fmt("{s}highs/{s}", .{ v, sd })));
+    var cfiles: std.ArrayListUnmanaged([]const u8) = .{};
+    var cxxfiles: std.ArrayListUnmanaged([]const u8) = .{};
+    const roots = [_][]const u8{ v ++ "highs", v ++ "extern" };
+    for (roots) |root| {
+        var dir = std.fs.cwd().openDir(b.pathFromRoot(root), .{ .iterate = true }) catch @panic(root);
+        defer dir.close();
+        var walker = dir.walk(b.allocator) catch @panic("oom");
+        defer walker.deinit();
+        while (walker.next() catch null) |e| {
+            if (e.kind != .file) continue;
+            const rel = std.mem.replaceOwned(u8, b.allocator, e.path, "\\", "/") catch @panic("oom");
+            const path = b.fmt("{s}/{s}", .{ root, rel });
+            if (std.mem.endsWith(u8, e.basename, ".c")) {
+                cfiles.append(b.allocator, path) catch @panic("oom");
+            } else if (std.mem.endsWith(u8, e.basename, ".cc") or std.mem.endsWith(u8, e.basename, ".cpp")) {
+                cxxfiles.append(b.allocator, path) catch @panic("oom");
+            }
+        }
+    }
+    const lt = struct {
+        fn f(_: void, x: []const u8, y: []const u8) bool {
+            return std.mem.order(u8, x, y) == .lt;
+        }
+    }.f;
+    std.mem.sort([]const u8, cfiles.items, {}, lt);
+    std.mem.sort([]const u8, cxxfiles.items, {}, lt);
+    lib.addCSourceFiles(.{ .files = cfiles.items, .flags = &.{ "-std=c11", "-DNDEBUG", "-fno-sanitize=undefined", "-w" } });
+    lib.addCSourceFiles(.{ .files = cxxfiles.items, .flags = &.{ "-std=c++17", "-DNDEBUG", "-DHIGHS_EXTRAS_VERSION=\"1.16.0\"", "-fno-sanitize=undefined", "-w" } });
     lib.linkLibCpp();
 }
 
@@ -1360,6 +1405,11 @@ pub fn build(b: *std.Build) void {
             // static constructors -- never runs. clingo's first call then reads an unconstructed global (std::cerr)
             // and crashes inside ucrtbase. mingw's own entry runs _CRT_INIT, then DllMain (measured, stzlib-logic
             // R6: a global set by a constructor reads 0 under Zig's entry and 42 under this one).
+            lib.entry = .{ .symbol_name = "DllMainCRTStartup" };
+        }
+        if (dom.needs_highs) {
+            addHighs(mod, lib, b);
+            // C++ static constructors: the same entry as stz_asp, for the same reason (see there)
             lib.entry = .{ .symbol_name = "DllMainCRTStartup" };
         }
         if (dom.needs_textshape) addTextShape(mod, lib, b);

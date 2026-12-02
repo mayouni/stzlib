@@ -10,8 +10,8 @@ the stzlib-logic desk in three tiers:
 | 2 | questions with unknowns, answered top-down with unification and backtracking | R4 | built |
 | 3 | constraints over finite sets of values | R5 | built |
 
-The specialised solvers are vendored beside the core: Kissat (SAT) at R3 and clingo (answer set programming) at R6,
-built; HiGHS and Z3 after them.
+The specialised solvers are vendored beside the core: Kissat (SAT) at R3, clingo (answer set programming) at R6 and
+HiGHS (linear and integer programming) at R7, built; Z3 after them, once its size is measured.
 
 This note is the contract of tier 1: the program form, the court, the engine API, and how a run is measured.
 
@@ -240,6 +240,30 @@ The engine API (prefix `StzEngineAsp`): `New()`, `Free(h)`, `Add(h, text)`, `Sol
 20 none, 0 stopped, -1 refused), `AnswerSets(h)`, `Stat(h, name)` for `count`, `exhausted`, `status`, `ns`,
 `Error(h)`, `CodeName(n)`, `Version()`. The stzlib face is `base/logic/stzLogicAnswerSets.haro`.
 
+## Linear and integer programming: HiGHS (rung R7)
+
+HiGHS 1.16.0 (MIT; BSD-3 and zlib header-only parts) is vendored in `engine/vendor/highs`, unedited, and built into
+its own DLL, `stz_highs` (C++, mingw's DLL entry, as `stz_asp`). It stands **beside** the engine's own simplex and
+branch-and-bound (`optim.zig`), never instead of them: `StzEngineHighsSolve` takes exactly the arguments
+`StzEngineOptimSolve` takes, so one model goes to both.
+
+- Measured before vendoring: 237 sources compile for x86_64-windows with zig c++ 0.15.2 with no source patch; a
+  program solving through `highs_c_api.h` links to 5,956,608 bytes; `stz_highs.dll` is 6,643,200 bytes.
+- `HConfig.h` is written from HiGHS's template (22 lines): no zlib, no HIPO, no shared extras library -- so HiGHS
+  loads no library by name (the default build would look for `highs_extras.dll` while logging). METIS (Apache-2.0,
+  used only by HIPO) is not vendored.
+- HiGHS runs with one thread, its output off, and a time limit when one is given.
+- **Every HiGHS solution is checked** against each row, bound and whole number (tolerance 1e-6 scaled by the size of
+  the number compared) before it is returned; a solution that fails is status 6, never "optimal".
+  `StzEngineHighsViolation` applies the same check to any solution, the engine's own included.
+- Twin: on the eight models of base/optim's own test (`optim_modelling_narrated.ring`), a transportation problem
+  worked out by hand (465), four knapsacks and four dense LPs, both solvers give the same status and objectives
+  equal within 1e-6 of their size, and both solutions keep the model.
+
+The stzlib face is `base/logic/stzLinearSolver.haro`: `StzLinearSolve(solver, ...)` with "engine" or "highs", and
+`StzLinearViolation`. Wiring HiGHS in as stzOptimModel's `:highs` tier, which that class refuses today, belongs to
+the class's move to Haro.
+
 ## Guards
 
 | guard | what it holds |
@@ -249,6 +273,7 @@ The engine API (prefix `StzEngineAsp`): `New()`, `Free(h)`, `Add(h, text)`, `Sol
 | `base/test/logic/logic_tier2_narrated.haro` | tier 2: hand-worked answers on compound terms; tier 1's facts on seven R2 programs and a small points-to; the court, and where it differs from tier 1's; the bounds; the runtime refusals; a search 9,000 deep |
 | `base/test/logic/logic_tier3_narrated.haro` | tier 3: queens counted and solved by both methods, 50 queens through Kissat, SEND + MORE = MONEY, a Sudoku by both methods, magic squares, colourings, problems with no solution, the budgets, the refusals -- every solution checked again by the guard's own reading |
 | `base/test/logic/logic_asp_narrated.haro` | clingo: answer sets worked out by hand (two, six from a choice, none); the twin with tier 1 on eight R2 programs; the bounds; the refusals |
+| `base/test/logic/logic_highs_narrated.haro` | HiGHS beside the engine's simplex: base/optim's own models, a hand-worked transportation problem, generated knapsacks and LPs -- same status, same objective, both solutions checked |
 | `base/test/logic/logic_sat_narrated.haro` | Kissat: models checked again by the guard's own evaluation on 30 random problems and on problems with a known solution; unsatisfiable answers on pigeonhole problems, a complete graph of four in three colours and the empty clause; the budget; the refusals |
 | `zig test -lc src/query.zig` (in the engine) | tier 2's unit tests, and tier 1's with them |
 | `zig test -lc src/logic.zig` (in the engine) | the core's own unit tests |

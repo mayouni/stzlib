@@ -1,0 +1,74 @@
+# Softanza linear and integer programming through two solvers (stzlib-logic R7, COMPASS-EXTERCODE-01 (c)).
+#
+# A model is variables with bounds (some of them whole numbers), an objective to maximise or minimise, and linear
+# constraints. Two solvers take the same model in the same form, so one model can be solved by both and the answers
+# compared:
+#   "engine"  the engine's own simplex and branch-and-bound (optim.zig, in stz_stats)
+#   "highs"   HiGHS 1.16.0, vendored (stz_highs) -- beside the engine's solver, never instead of it
+#
+# The dense form, the one stzOptimModel builds:
+#   vObj     n objective coefficients            bMaximize   true to maximise
+#   vLb      n lower bounds                      vUb, vHasUb n upper bounds, and 1 where a bound exists
+#   vInt     n flags, 1 for a whole-number variable
+#   vMat     m * n coefficients, row by row      vSense      m senses: -1 for <=, 0 for =, 1 for >=
+#   vRhs     m right-hand sides                  nN, nM      the numbers of variables and of constraints
+#
+# The answer is [ status, objective, values ]: status 0 optimal, 1 unbounded, 2 infeasible, 3 a limit stopped it,
+# 4 refused, 6 a solution that failed its check. Every HiGHS solution is checked against the model before it is
+# given; StzLinearViolation checks any solution with the same yardstick.
+#
+#   example    vR = StzLinearSolve("highs", [ 3, 2 ], true, [ 0, 0 ], [ 40, 0 ], [ 1, 0 ], [ 0, 1 ],
+#                                  [ 1, 1, 2, 1 ], [ -1, -1 ], [ 50, 80 ], 2, 2)
+#              ? vR[2]          #--> 130
+#              ? vR[3]          #--> [ 30, 20 ]
+
+load "../../core/common/stkRingLibs.haro"
+load "../../engine/stz_highs.haro"
+load "../../engine/stz_stats.haro"
+
+# The version of the vendored HiGHS, such as "1.16.0".
+func StzHighsVersion
+	return StzEngineHighsVersion()
+end
+
+# Solves a model with one of the two solvers, "engine" or "highs". Answers [ status, objective, values ], or [] when
+# the arguments do not make a model.
+func StzLinearSolve(tSolver, vObj, bMaximize, vLb, vUb, vHasUb, vInt, vMat, vSense, vRhs, nN, nM)
+	nMax = 0
+	if bMaximize
+		nMax = 1
+	end
+	if tSolver = "highs"
+		vR = StzEngineHighsSolve(vObj, nMax, vLb, vUb, vHasUb, vInt, vMat, vSense, vRhs, nN, nM, 0)
+		if not IsList(vR)
+			return []
+		end
+		vX = []
+		for i = 7 to Len(vR)
+			vX + vR[i]
+		end
+		return [ vR[1], vR[2], vX ]
+	end
+	vR = StzEngineOptimSolve(vObj, nMax, vLb, vUb, vHasUb, vInt, vMat, vSense, vRhs, nN, nM, 0)
+	if not IsList(vR)
+		return []
+	end
+	vX = []
+	for i = 6 to Len(vR)
+		vX + vR[i]
+	end
+	# the engine's codes: 0 optimal, 1 unbounded, 2 infeasible, 3 iteration limit, 4 node limit, 5 a free variable
+	nStatus = vR[1]
+	if nStatus = 4
+		nStatus = 3
+	elseif nStatus = 5
+		nStatus = 4
+	end
+	return [ nStatus, vR[2], vX ]
+end
+
+# The largest violation of the model by the values vX: 0 when vX keeps every constraint, bound and whole number
+# within tolerance (1e-6, scaled by the size of the number compared).
+func StzLinearViolation(vObj, vLb, vUb, vHasUb, vInt, vMat, vSense, vRhs, nN, nM, vX)
+	return StzEngineHighsViolation(vObj, 0, vLb, vUb, vHasUb, vInt, vMat, vSense, vRhs, nN, nM, vX)
+end

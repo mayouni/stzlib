@@ -7,6 +7,7 @@ curl | curl 8.22.0 (libcurl only) | 418 | 02f5009898c7ca6b5c8a1a291311e3b972b190
 ggml | ggml unknown (built as 0.0.0-stz) | 96 | fad015fc974654d60fd905ea776adc9d381ccbf15e40ad3d914e65db252d1b9a
 glfw | GLFW 3.4 -- windowing and input (zlib/libpng licence, see LICENSE.md) | 63 | 5e64546b309c72d66e472d53e71cd76f9b84e8b57eb6913bb4842561b5e35eeb
 harfbuzz | HarfBuzz 14.3.0 -- the text SHAPER (MIT-style, see COPYING) | 449 | 8ee14642356a98c4840872dfdc8d149397da7eeb25e812d192f97754775a2022
+highs | HiGHS 1.16.0 -- linear, mixed-integer and quadratic programming (MIT, see LICENSE.txt) | 540 | 482435b94e5df956991139272069ee285a570891a9f1dc29b3c2c3de0e2ec8cb
 kissat | Kissat 4.0.4 -- the SAT solver (MIT, see LICENSE) | 207 | f297da14ba65516fcc5a11e436d6ed8d3e44411ca4e89767ae0cffc9731e13bd
 libuv | libuv 1.52.1 | 121 | e94438d2cf463d515716bc299898167d35c3c31aacf79a9efb4f1d463753f563
 libwebp | libwebp 1.5.0 -- the DECODER only | 89 | b313a273c631d62f455910472705ca04e4bf948c5a35381e82c6ac335e256887

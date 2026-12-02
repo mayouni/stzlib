@@ -1,0 +1,203 @@
+# HiGHS 1.16.0 beside the engine's own simplex (stzlib-logic R7): one model, two solvers, the same answer.
+# Run from inside test/logic on haro.exe:  STZ_ENGINE_DIR=<an engine with stz_highs and stz_stats> haro logic_highs_narrated.haro
+#
+# The first models are the real ones of base/optim's own test (base/test/optim/optim_modelling_narrated.ring): the
+# mixed-integer model of stzOptimModel's own documentation, an integer model and its relaxation, a binary, a bounded
+# variable, an infeasible model and an unbounded one. Then a transportation problem worked out by hand, and models
+# generated with a fixed generator. For every model: the two solvers give the same status; where both find an optimum
+# the objectives are equal within TOL; HiGHS's solution is checked by the engine before it is given, and the
+# engine's own solution is checked here with the same yardstick (StzLinearViolation).
+
+load "../../logic/stzLinearSolver.haro"
+
+$nPass = 0
+$nFail = 0
+$nSecStart = 0
+# engine numbers arrive as integers when whole and as floats otherwise; the guard computes with floats
+$nTol = 0.000001f
+
+func Sec(tTitle)
+	if $nSecStart != 0
+		? "  [section time " + String((Clock() - $nSecStart) / ClocksPerSecond()) + " s]"
+	end
+	$nSecStart = Clock()
+	? Char(10) + "==== " + tTitle
+end
+
+func Scenario(tTitle)
+	? Char(10) + "SCENARIO: " + tTitle
+end
+
+func Shown(xValue)
+	if IsString(xValue)
+		return xValue
+	elseif IsNumber(xValue)
+		return String(xValue)
+	elseif IsList(xValue)
+		tOut = "["
+		nV = Len(xValue)
+		for i = 1 to nV
+			if i > 1
+				tOut = tOut + ", "
+			end
+			tOut = tOut + Shown(xValue[i])
+		end
+		return tOut + "]"
+	end
+	if xValue
+		return "true"
+	end
+	return "false"
+end
+
+func Then(tText, xGot, xWant)
+	if Shown(xGot) = Shown(xWant)
+		? "  THEN  " + tText + "  [PASS]"
+		$nPass++
+	else
+		? "  THEN  " + tText + "  [FAIL]"
+		? "    expected: " + Shown(xWant)
+		? "    got:      " + Shown(xGot)
+		$nFail++
+	end
+end
+
+func Summary
+	? Char(10) + "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+	if $nFail > 0
+		? "STATUS: FAILED"
+	else
+		? "STATUS: OK"
+	end
+end
+
+func Absolute(nX)
+	nF = Float(nX)
+	if nF < 0.0f
+		return 0.0f - nF
+	end
+	return nF
+end
+
+# a model: [ name, obj, maximize, lb, ub, hasUb, int, mat, sense, rhs, n, m, the hand-worked objective or "" ]
+func Twin(vM)
+	Scenario(vM[1])
+	vE = StzLinearSolve("engine", vM[2], vM[3], vM[4], vM[5], vM[6], vM[7], vM[8], vM[9], vM[10], vM[11], vM[12])
+	vH = StzLinearSolve("highs", vM[2], vM[3], vM[4], vM[5], vM[6], vM[7], vM[8], vM[9], vM[10], vM[11], vM[12])
+	Then("both solvers give the same status (" + String(vH[1]) + ")", vE[1], vH[1])
+	if vH[1] = 0 and vE[1] = 0
+		nDiff = Absolute(Float(vE[2]) - Float(vH[2]))
+		nScale = 1.0f + Absolute(vH[2])
+		Then("the objectives are equal within 1e-6 of their size (engine " + String(vE[2]) + ", HiGHS " + String(vH[2]) + ")", nDiff <= $nTol * nScale, true)
+		Then("HiGHS's solution keeps the model", Float(StzLinearViolation(vM[2], vM[4], vM[5], vM[6], vM[7], vM[8], vM[9], vM[10], vM[11], vM[12], vH[3])) <= 0.0f, true)
+		Then("the engine's solution keeps the model", Float(StzLinearViolation(vM[2], vM[4], vM[5], vM[6], vM[7], vM[8], vM[9], vM[10], vM[11], vM[12], vE[3])) <= 0.0f, true)
+		if not IsString(vM[13])
+			Then("the objective is the one worked out by hand", Absolute(Float(vH[2]) - Float(vM[13])) <= $nTol * nScale, true)
+		end
+	end
+	return [ vE, vH ]
+end
+
+$nSeed = 7
+func NextRand(nMax)
+	$nSeed = ($nSeed * 48271) % 2147483647
+	return ($nSeed % nMax) + 1
+end
+
+func Zeros(nN)
+	vOut = []
+	for i = 1 to nN
+		vOut + 0
+	end
+	return vOut
+end
+
+func Ones(nN)
+	vOut = []
+	for i = 1 to nN
+		vOut + 1
+	end
+	return vOut
+end
+
+# ================================================================ the guard
+
+Sec("1: the models of base/optim's own test")
+Scenario("the solver is HiGHS 1.16.0")
+Then("its version", StzHighsVersion(), "1.16.0")
+vModels = [
+	[ "maximise 3x + 2y; x + y <= 50, 2x + y <= 80; x in 0..40, y a whole number",
+	  [ 3, 2 ], true, [ 0, 0 ], [ 40, 0 ], [ 1, 0 ], [ 0, 1 ], [ 1, 1, 2, 1 ], [ -1, -1 ], [ 50, 80 ], 2, 2, 130 ],
+	[ "maximise a + b; 2a + 2b <= 5; a and b whole numbers",
+	  [ 1, 1 ], true, [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 1, 1 ], [ 2, 2 ], [ -1 ], [ 5 ], 2, 1, 2 ],
+	[ "the same, relaxed: a and b real",
+	  [ 1, 1 ], true, [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 2, 2 ], [ -1 ], [ 5 ], 2, 1, 2.5 ],
+	[ "maximise p; p <= 5; p binary",
+	  [ 1 ], true, [ 0 ], [ 1 ], [ 1 ], [ 1 ], [ 1 ], [ -1 ], [ 5 ], 1, 1, 1 ],
+	[ "maximise x; x <= 7; x in 0..10",
+	  [ 1 ], true, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 7 ],
+	[ "maximise 3x + 2y; x in 0..40, y in 0..30",
+	  [ 3, 2 ], true, [ 0, 0 ], [ 40, 30 ], [ 1, 1 ], [ 0, 0 ], [ 1, 1, 2, 1 ], [ -1, -1 ], [ 50, 80 ], 2, 2, 130 ],
+	[ "infeasible: x >= 5 and x <= 2",
+	  [ 1 ], true, [ 0 ], [ 0 ], [ 0 ], [ 0 ], [ 1, 1 ], [ 1, -1 ], [ 5, 2 ], 1, 2, "" ],
+	[ "unbounded: maximise x with x - y <= 1",
+	  [ 1, 0 ], true, [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 1, -1 ], [ -1 ], [ 1 ], 2, 1, "" ]
+]
+for i = 1 to Len(vModels)
+	vR = Twin(vModels[i])
+	if i = 1
+		Then("x = 30 and y = 20, as stzOptimModel's documentation says", vR[2][3], [ 30, 20 ])
+	elseif i = 7
+		Then("infeasible", vR[2][1], 2)
+	elseif i = 8
+		Then("unbounded", vR[2][1], 1)
+	end
+end
+
+Sec("2: a transportation problem worked out by hand")
+# supplies 20 and 30, demands 10, 25 and 15; costs 8 6 10 / 9 12 13; x = (x11 x12 x13 x21 x22 x23)
+# by hand: x12 = 20, x21 = 10, x22 = 5, x23 = 15, cost 465 -- optimal by the duals u = (0, 6), v = (3, 6, 7)
+vT = [ "two supplies, three demands, every supply sent and every demand met",
+	[ 8, 6, 10, 9, 12, 13 ], false, Zeros(6), Zeros(6), Zeros(6), Zeros(6),
+	[ 1, 1, 1, 0, 0, 0,
+	  0, 0, 0, 1, 1, 1,
+	  1, 0, 0, 1, 0, 0,
+	  0, 1, 0, 0, 1, 0,
+	  0, 0, 1, 0, 0, 1 ], [ 0, 0, 0, 0, 0 ], [ 20, 30, 10, 25, 15 ], 6, 5, 465 ]
+vR = Twin(vT)
+
+Sec("3: generated models")
+for nK = 1 to 4
+	# a knapsack of 12 items: values 1..40, weights 1..30, capacity 100
+	nN = 12
+	vV = []
+	vW = []
+	for i = 1 to nN
+		vV + NextRand(40)
+		vW + NextRand(30)
+	end
+	Twin([ "a knapsack of 12 items, " + String(nK), vV, true, Zeros(nN), Ones(nN), Ones(nN), Ones(nN), vW, [ -1 ], [ 100 ], nN, 1, "" ])
+end
+for nK = 1 to 4
+	# a dense LP: 20 variables, 10 rows <= 50..100, every coefficient 1..9
+	nN = 20
+	nM = 10
+	vC = []
+	for j = 1 to nN
+		vC + NextRand(9)
+	end
+	vA = []
+	vB = []
+	vS = []
+	for i = 1 to nM
+		for j = 1 to nN
+			vA + NextRand(9)
+		end
+		vB + (49 + NextRand(51))
+		vS + (0 - 1)
+	end
+	Twin([ "an LP of 20 variables and 10 rows, " + String(nK), vC, true, Zeros(nN), Zeros(nN), Zeros(nN), Zeros(nN), vA, vS, vB, nN, nM, "" ])
+end
+
+Sec("end")
+Summary()

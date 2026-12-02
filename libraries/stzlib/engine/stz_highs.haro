@@ -1,0 +1,22 @@
+# Softanza Engine -- Linear and integer programming bridge (stzlib-logic R7, HiGHS 1.16.0)
+#
+# Loads stz_highs.dll. ringlib_init registers its functions natively, by name.
+# Function prefix: StzEngineHighs*. The face is base/logic/stzLinearSolver.haro.
+
+if IsWindows()
+    $tStzHighsLib = $tEngineDir + "/zig-out/bin/stz_highs.dll"
+elseif IsLinux()
+    $tStzHighsLib = $tEngineDir + "/zig-out/lib/libstz_highs.so"
+elseif isMacOS()
+    $tStzHighsLib = $tEngineDir + "/zig-out/lib/libstz_highs.dylib"
+end
+
+# the domain door (SOFTANZA_ONE_HOUR.md W7b): skipped when a manifest leaves it out or DENIED names it
+if not StzDomainWanted("highs")
+    $hStzHighsHandle = ""
+elseif FExists($tStzHighsLib)
+    $hStzHighsHandle = LoadLib($tStzHighsLib)
+else
+    ? "WARNING: stz_highs not found at: " + $tStzHighsLib
+    $hStzHighsHandle = ""
+end

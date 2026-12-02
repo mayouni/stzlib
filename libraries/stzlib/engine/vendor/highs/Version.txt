@@ -1,0 +1,33 @@
+HiGHS 1.16.0 -- linear, mixed-integer and quadratic programming (MIT, see LICENSE.txt)
+
+Source:   https://github.com/ERGO-Code/HiGHS , tag v1.16.0, the archive
+          https://github.com/ERGO-Code/HiGHS/archive/refs/tags/v1.16.0.tar.gz
+          (3,577,374 bytes), downloaded 2026-12-02 by stzlib-logic, rung R7 (COMPASS-EXTERCODE-01 (c), ruled by the
+          Principal 2026-12-02; under 10 MB from the upstream project, PRINCIPAL-DOWNLOADBANDS-01).
+
+WHAT IS HERE (540 files): every source and header under highs/ (MIT) but an example and two CUDA tests that are no
+part of the library, with HConfig.h.in; from extern/, the extras API (HighsExtrasApi*, HighsExtrasExternalDeps*,
+HighsMetis.h -- HiGHS's own, MIT) and the headers it includes: AMD's (BSD-3, headers only), RCM's and the BLAS
+declarations (MIT, headers only), pdqsort (zlib); LICENSE.txt and THIRD_PARTY_NOTICES.md. Not one file is edited.
+NOT vendored: extern/metis (Apache-2.0, used only by the HIPO interior-point solver through the shared extras
+library -- HiGHS's own MIT builds leave it out too), the AMD, RCM and BLAS sources (HIPO only), zstr (compressed
+model input), CLI11 and Catch (the application and the tests), the bindings, the documentation and CMake.
+  Built by build.zig addHighs into stz_highs only (needs_highs), a DLL of its own because HiGHS is C++, linked with
+mingw's DLL entry so C++ static constructors run (see stz_asp in build.zig). The generated header is
+engine/src/highs_build/HConfig.h, 22 lines, from highs/HConfig.h.in by substitution: no zlib, no HIPO, and
+HIGHS_SHARED_EXTRAS_LIBRARY off, so the extras API is linked statically without HIPO and HiGHS loads no library by
+name. Measured before vendoring (R7): 237 sources compile for x86_64-windows with zig c++ 0.15.2, and a program
+solving through highs_c_api.h links to 5,956,608 bytes.
+  Called from engine/src/highs.zig through highs_c_api.h (Highs_passMip, Highs_run, Highs_getSolution, options
+output_flag 0, threads 1, time_limit), BESIDE the engine's own simplex and branch-and-bound (optim.zig).
+
+The archive's sha256 below is the one COMPUTED on download: GitHub publishes no hash for a tag archive.
+
+--- SBOM record (read by engine/tools/sbom.py; keep the keys) ---
+Component:        highs
+Version:          1.16.0
+Source:           https://github.com/ERGO-Code/HiGHS/archive/refs/tags/v1.16.0.tar.gz
+Licence:          MIT (with BSD-3 and zlib header-only parts)
+Purl:             pkg:github/ERGO-Code/HiGHS@v1.16.0
+Archive-SHA-256:  0fa9da512955fb08c6cca7bfb274ca12e8a0e8a12e44189bd6e0c355ce7701bc
+Tree-Digest:      (see below)
