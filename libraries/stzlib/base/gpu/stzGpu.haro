@@ -2531,8 +2531,15 @@ class stzGpu from stzObject
 		# a shape near the line (ratio inside [1, 1.69], the margin either
 		# side) is MARGINAL: its verdict can flip run to run, and it is not
 		# evidence against the store. :decisive says whether it counts.
-		bDecisive = (nRatio < 1 or nRatio >= 1.69)
-		return [ pnD, pnN, vR[1], vR[2], nPred, nMeas, (nPred = nMeas), nRatio, bDecisive ]
+		# The same holds for the store's own estimate (GPU-CALIBSHAPED-FLAKE-01,
+		# 2026-12-02): interpolated between cells that each move run to run,
+		# 64 x 2,000 was estimated 2.28, 1.67 and 1.27 in three gates, so an
+		# estimate inside the band is a guess the store cannot make either.
+		# An estimate of 0 means the flat line decided, and the measurement
+		# alone says whether the shape counts.
+		nEst = StzEngineGpuCalibEstimateShaped("pairdist", pnN, pnD)
+		bDecisive = (nRatio < 1 or nRatio >= 1.69) and (nEst = 0 or nEst < 1 or nEst >= 1.69)
+		return [ pnD, pnN, vR[1], vR[2], nPred, nMeas, (nPred = nMeas), nRatio, bDecisive, nEst ]
 	end
 	def _CalibRung(pnCount, pnDim)
 		vVecs = []

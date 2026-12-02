@@ -511,6 +511,11 @@ fn ring_CalibGetShaped(p: *anyopaque) callconv(.c) void {
     rn(p, gpu.stz_gpu_calib_get_shaped(name.ptr, @floatFromInt(name.len), gn(p, 2), gn(p, 3)));
 }
 
+fn ring_CalibEstimateShaped(p: *anyopaque) callconv(.c) void {
+    const name = getStr(p, 1);
+    rn(p, gpu.stz_gpu_calib_estimate_shaped(name.ptr, @floatFromInt(name.len), gn(p, 2), gn(p, 3)));
+}
+
 fn ring_CalibRouteShaped(p: *anyopaque) callconv(.c) void {
     const name = getStr(p, 1);
     rn(p, @floatFromInt(gpu.stz_gpu_calib_route_shaped(name.ptr, @floatFromInt(name.len), gn(p, 2), gn(p, 3))));
@@ -2630,6 +2635,7 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginegpucalibsetshaped", .func = &ring_CalibSetShaped },
     .{ .name = "stzenginegpucalibfillshaped", .func = &ring_CalibFillShaped },
     .{ .name = "stzenginegpucalibgetshaped", .func = &ring_CalibGetShaped },
+    .{ .name = "stzenginegpucalibestimateshaped", .func = &ring_CalibEstimateShaped },
     .{ .name = "stzenginegpucalibrouteshaped", .func = &ring_CalibRouteShaped },
     .{ .name = "stzenginegpushoulddispatchshaped", .func = &ring_ShouldDispatchShaped },
     .{ .name = "stzenginegpushapeclass", .func = &ring_ShapeClass },

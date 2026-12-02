@@ -2132,19 +2132,39 @@ fn bracketedLog2(h: u64, cn: u8, cd: u8, explicit_only: bool) ?f64 {
 pub fn stz_gpu_calib_route_shaped(name: [*]const u8, name_len: f64, n: f64, d: f64) callconv(.c) i32 {
     const h = nameHash(name, name_len);
     const flat = findFlat(h);
+    if (shapedLog2(h, n, d)) |lr| return if (lr >= std.math.log2(CALIB_MARGIN)) 1 else 0;
+    const t = if (flat) |f| f.threshold else 0;
+    if (t <= 0) return 0;
+    return if (n * d >= t) 1 else 0;
+}
+
+/// The log2 ratio the shaped route decides by for (n, d): the class's own
+/// measured ratio, under the authority order, else the interpolated one;
+/// null when neither applies and the flat line decides. One helper for the
+/// route and for the estimate below, so the two cannot disagree.
+fn shapedLog2(h: u64, n: f64, d: f64) ?f64 {
+    const flat = findFlat(h);
     const flat_explicit = flat != null and flat.?.explicit;
     const cn = shapeClass(n);
     const cd = shapeClass(d);
     if (findShaped(h, cn, cd)) |s| {
         if (s.ratio > 0) {
             const flat_outranks = flat_explicit and !s.explicit;
-            if (!flat_outranks) return if (s.ratio >= CALIB_MARGIN) 1 else 0;
+            if (!flat_outranks) return std.math.log2(s.ratio);
         }
     }
-    if (bracketedLog2(h, cn, cd, flat_explicit)) |lr| return if (lr >= std.math.log2(CALIB_MARGIN)) 1 else 0;
-    const t = if (flat) |f| f.threshold else 0;
-    if (t <= 0) return 0;
-    return if (n * d >= t) 1 else 0;
+    return bracketedLog2(h, cn, cd, flat_explicit);
+}
+
+/// The cpu/gpu ratio the shaped route decides by for (n, d): measured for a
+/// measured class, interpolated for a bracketed one, 0 when the flat line
+/// decides. Added 2026-12-02 (GPU-CALIBSHAPED-FLAKE-01): a store's estimate
+/// near the margin is a guess the store itself cannot make with confidence,
+/// so a check of the store counts a miss only where the estimate, like the
+/// measurement, is outside the margin band.
+pub fn stz_gpu_calib_estimate_shaped(name: [*]const u8, name_len: f64, n: f64, d: f64) callconv(.c) f64 {
+    if (shapedLog2(nameHash(name, name_len), n, d)) |lr| return std.math.pow(f64, 2.0, lr);
+    return 0;
 }
 
 /// The shaped gate: device present AND the shaped decision says GPU.
@@ -2173,6 +2193,11 @@ test "the shaped route: an unmeasured class between measured ones is interpolate
     try std.testing.expectEqual(@as(i32, 1), stz_gpu_calib_route_shaped(op.ptr, op.len, 2000, 1024));
     // 64 x 100000, beyond the largest measured corpus: no bracket, the flat line decides (GPU: n*d is past it)
     try std.testing.expectEqual(@as(i32, 1), stz_gpu_calib_route_shaped(op.ptr, op.len, 100000, 64));
+    // the estimate the route decides by: measured where measured, interpolated where bracketed, 0 where the flat line decides
+    try std.testing.expectApproxEqAbs(@as(f64, 3.4), stz_gpu_calib_estimate_shaped(op.ptr, op.len, 1000, 256), 1e-9);
+    const e64 = stz_gpu_calib_estimate_shaped(op.ptr, op.len, 2000, 64);
+    try std.testing.expect(e64 > 1.3 and e64 < 2.0);
+    try std.testing.expectEqual(@as(f64, 0), stz_gpu_calib_estimate_shaped(op.ptr, op.len, 2000, 1024));
     calib.clearRetainingCapacity();
     calib_shaped.clearRetainingCapacity();
 }

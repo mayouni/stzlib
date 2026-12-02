@@ -67,6 +67,23 @@ StzEngineGpuCalibSetShaped(tOp, 4000, 256, 0)
 chk("setting a class to 0 clears it: back to the flat line", _C(StzEngineGpuCalibRouteShaped(tOp, 4000, 256), "=", 1))
 StzEngineGpuCalibFill(tOp, 999999)
 chk("a fill never overrides a set value", _C(StzEngineGpuCalibGet(tOp), "=", 1))
+# the estimate the route decides by (GPU-CALIBSHAPED-FLAKE-01): the four cells of the 2026-12-01
+# gate, where 64 x 2,000 lies between a 16-wide column that loses and a 256-wide one that wins
+tOp2 = "gk1_estimate_test"
+StzEngineGpuCalibSet(tOp2, 1024001)
+StzEngineGpuCalibSetShaped(tOp2, 1000, 16, 0.359)
+StzEngineGpuCalibSetShaped(tOp2, 4000, 16, 0.428)
+StzEngineGpuCalibSetShaped(tOp2, 1000, 256, 2.637)
+StzEngineGpuCalibSetShaped(tOp2, 4000, 256, 6.477)
+nEst = StzEngineGpuCalibEstimateShaped(tOp2, 2000, 64)
+? "    estimate for 64 x 2,000 from that gate's cells: " + _T(nEst)
+chk("a measured class's estimate is its measured ratio", _C(_StzAbs(_A(StzEngineGpuCalibEstimateShaped(tOp2, 1000, 256), "-", 2.637)), "<", 0.0005))
+chk("an unmeasured class between them is interpolated: 1.27, inside the margin band, so the route says CPU", _C(nEst, ">", 1.25) and _C(nEst, "<", 1.29) and _C(StzEngineGpuCalibRouteShaped(tOp2, 2000, 64), "=", 0))
+chk("a class nothing brackets has no estimate (0): the flat line decides it", _C(StzEngineGpuCalibEstimateShaped(tOp2, 2000, 1024), "=", 0))
+StzEngineGpuCalibSetShaped(tOp2, 1000, 16, 0)
+StzEngineGpuCalibSetShaped(tOp2, 4000, 16, 0)
+StzEngineGpuCalibSetShaped(tOp2, 1000, 256, 0)
+StzEngineGpuCalibSetShaped(tOp2, 4000, 256, 0)
 
 oG = new stzGpu
 if not oG.IsAvailable()
@@ -192,13 +209,15 @@ else
 		nHid = Len(xRep[:hidden])
 		for i = 1 to nHid
 			xHid = xRep[:hidden][i]
-			? "    hidden d " + _T(xHid[1]) + "  n " + _T(xHid[2]) + "  cpu " + _T(xHid[3]) + " ms  gpu " + _T(xHid[4]) + " ms  ratio " + _T(xHid[8]) + "  predicted " + _T(xHid[5]) + "  measured " + _T(xHid[6]) + "  agree " + _T(xHid[7]) + "  decisive " + _T(xHid[9])
+			? "    hidden d " + _T(xHid[1]) + "  n " + _T(xHid[2]) + "  cpu " + _T(xHid[3]) + " ms  gpu " + _T(xHid[4]) + " ms  ratio " + _T(xHid[8]) + "  predicted " + _T(xHid[5]) + "  measured " + _T(xHid[6]) + "  agree " + _T(xHid[7]) + "  estimate " + _T(xHid[10]) + "  decisive " + _T(xHid[9])
 		end
 		chk("TWO hidden shapes were checked (one in a measured class, one in an unmeasured one)", _C(nHid, "=", 2))
 		chk("...and both were actually measured (both routes ran)", _C(xRep[:hidden][1][3], ">", 0) and _C(xRep[:hidden][1][4], ">", 0) and _C(xRep[:hidden][2][3], ">", 0))
 		# a hidden shape counts against the store only when its measurement is
-		# DECISIVE (ratio outside the margin band); a marginal shape agrees or
-		# disagrees by noise, and a guard that fails by noise teaches nothing
+		# DECISIVE (ratio outside the margin band) AND the store's estimate is
+		# too (since 2026-12-02); a marginal shape agrees or disagrees by
+		# noise, and a guard that fails by noise teaches nothing
+		chk("the decisive flag reads both sides: the estimate the store routed by is in the report", _C(Len(xRep[:hidden][2]), "=", 10))
 		chk("the in-class hidden shape agrees with its class's verdict (or is marginal)", xRep[:hidden][1][7] or not xRep[:hidden][1][9])
 		chk("the off-class hidden shape agrees with the estimate between measured classes, or the flat line where none brackets it (or is marginal)", xRep[:hidden][2][7] or not xRep[:hidden][2][9])
 		chk("the ladder now holds every cell AND the hidden checks", _C(Len(StzGpuCalibrationLadder()), ">=", 6))
