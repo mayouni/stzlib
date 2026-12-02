@@ -41,15 +41,6 @@ end
 func StzKernelPuzzlesFolder
 	return _StzBaseDir() + "/education/program/courses/kernel-puzzles/exercises"
 end
-# Builds a stzKernelMaker from a description text, so a description read from a file or typed in a page becomes a maker.
-#
-# The text holds the lines a maker's Spec() writes: in, scalar, out, guard, body and the group lines.
-#
-#   pcSpec     the description, one directive per line
-#   returns    a stzKernelMaker
-#   note       KP1 (2026-10-24): the bridge between the two runners; Spec() of the result is the
-#              text again, line for line
-#   see        stzKernelMaker.Spec
 # GL0: a declaration's name and its type word, from 'a', 'a int', 'a float' or
 # 'a vec3'; another word is kept on the name, for the engine to refuse.
 func _StzKernelDecl(ptRest)
@@ -113,6 +104,15 @@ func _StzKernelRows(pxV, nW)
 	end
 	return vA
 end
+# Builds a stzKernelMaker from a description text, so a description read from a file or typed in a page becomes a maker.
+#
+# The text holds the lines a maker's Spec() writes: in, scalar, out, guard, body and the group lines.
+#
+#   ptSpec     the description, one directive per line
+#   returns    a stzKernelMaker
+#   note       KP1 (2026-10-24): the bridge between the two runners; Spec() of the result is the
+#              text again, line for line
+#   see        stzKernelMaker.Spec
 func StzKernelMakerFromSpec(ptSpec)
 	oKer = new stzKernelMaker
 	vLines = StzSplit(StzReplace(ptSpec, Char(13), ""), Char(10))
