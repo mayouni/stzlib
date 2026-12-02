@@ -1,0 +1,64 @@
+# numtheory_refusal.haro -- one case of scenes 7 and 8 of numtheory_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust U1, 2026-12-02). It loads the library STZ_NUMTHEORY_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro numtheory_refusal.haro <case>
+
+LoadLib(SysGet("STZ_NUMTHEORY_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "fraction"
+		xA = stzengine_numtheory_gcd(12.5, 18)
+	elseif tCase = "abovei64"
+		xA = stzengine_numtheory_gcd(9300000000000000000.0f, 1)
+	elseif tCase = "belowi64"
+		xA = stzengine_numtheory_gcd(-9300000000000000000.0f, 1)
+	elseif tCase = "infinity"
+		xA = stzengine_numtheory_gcd(Pow(10, 400), 1)
+	elseif tCase = "nan"
+		xI = Pow(10, 400)
+		xA = stzengine_numtheory_gcd(xI - xI, 1)
+	elseif tCase = "abovei32"
+		xA = stzengine_numtheory_nth_prime(3000000000)
+	elseif tCase = "belowi32"
+		xA = stzengine_numtheory_fibonacci(-2147483649)
+	elseif tCase = "indexabovei32"
+		xA = stzengine_numtheory_factor_at(3000000000)
+	elseif tCase = "text"
+		xA = stzengine_numtheory_gcd("12", 18)
+	elseif tCase = "missing"
+		xA = stzengine_numtheory_gcd(12)
+	elseif tCase = "extra"
+		xA = stzengine_numtheory_gcd(12, 18, 5)
+	elseif tCase = "after"
+		try
+			xA = stzengine_numtheory_gcd(9300000000000000000.0f, 1)
+		catch e
+			xA = 0
+		end
+		xA = stzengine_numtheory_gcd(12, 18)
+	elseif tCase = "fib93"
+		xA = stzengine_numtheory_fibonacci(93)
+	elseif tCase = "lcmover"
+		xA = stzengine_numtheory_lcm(1099511627776, 1099511627777)
+	elseif tCase = "gcdmin"
+		xA = stzengine_numtheory_gcd(-9223372036854775807 - 1, 0)
+	elseif tCase = "negindex"
+		xN = stzengine_numtheory_factorize(60)
+		xA = stzengine_numtheory_factor_at(-1)
+	else
+		Raise("numtheory_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
