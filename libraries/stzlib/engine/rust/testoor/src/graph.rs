@@ -453,3 +453,69 @@ pub fn impact_json(b: &mut Buf, im: &Impact) {
     }
     b.c(b'}');
 }
+
+// ---- what a tour reported, and what it named (unit T4) -------------------------------------------------------------
+
+/// a node a tour reported reaching, with how many times
+pub struct Hit {
+    pub id: Vec<u8>,
+    pub hits: i64,
+}
+
+/// one row of a tour's nodes record
+pub struct NodeEv {
+    pub id: Vec<u8>,
+    pub evidence: &'static [u8],
+    pub hits: i64,
+}
+
+const MAX_COUNT_DIGITS: usize = 15;
+
+/// A `[testoor node ID]` or `[testoor node ID N]` line, or None when the line is not one or its count is malformed (a
+/// malformed line is ignored and stays ordinary output). `t` is trimmed.
+pub fn parse_node_line(t: &[u8]) -> Option<Hit> {
+    const OPEN: &[u8] = b"[testoor node ";
+    if !t.starts_with(OPEN) || t.len() < OPEN.len() + 1 || t.last() != Some(&b']') {
+        return None;
+    }
+    let inner = crate::text::trim_sp(&t[OPEN.len()..t.len() - 1]);
+    let mut it = inner.split(|&c| c == b' ').filter(|w| !w.is_empty());
+    let id = it.next()?;
+    let Some(count) = it.next() else { return Some(Hit { id: id.to_vec(), hits: 1 }) };
+    if it.next().is_some() || count.len() > MAX_COUNT_DIGITS || !count.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    // at most 15 digits: below 10^15, an i64
+    let n = count.iter().fold(0i64, |n, &ch| n * 10 + i64::from(ch - b'0'));
+    Some(Hit { id: id.to_vec(), hits: n })
+}
+
+/// The nodes record of one tour. With a graph the rows follow the graph's order and spelling; without one, the ids as
+/// the tour reported them, first seen first.
+pub fn node_evidence(g: Option<&Graph>, reported: &[Hit], names: &[&[u8]]) -> Vec<NodeEv> {
+    let mut out: Vec<NodeEv> = Vec::new();
+    if let Some(gr) = g {
+        for n in &gr.nodes {
+            let hits = reported.iter().filter(|h| same_id(gr.fold, &h.id, n.id)).fold(0i64, |t, h| t.saturating_add(h.hits));
+            if hits > 0 {
+                out.push(NodeEv { id: n.id.to_vec(), evidence: b"observed", hits });
+                continue;
+            }
+            if names.iter().any(|nm| same_id(gr.fold, nm, n.name)) {
+                out.push(NodeEv { id: n.id.to_vec(), evidence: b"named", hits: 0 });
+            }
+        }
+        return out;
+    }
+    for h in reported {
+        if let Some(o) = out.iter_mut().find(|o| o.id == h.id) {
+            o.hits = o.hits.saturating_add(h.hits);
+            continue;
+        }
+        // a first report of zero hits proves nothing, but a later report may add to it
+        out.push(NodeEv { id: h.id.clone(), evidence: b"observed", hits: h.hits });
+    }
+    // drop the ones that never got a hit
+    out.retain(|o| o.hits > 0);
+    out
+}

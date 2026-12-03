@@ -1,11 +1,13 @@
 //! The text-in, text-out surface, ported from `engine/src/testoor_api.zig` at stzlib 9f08c4dec: a request is a JSON
 //! document, an answer is the bytes the reference would have written. Unit T1 carries the route join's two calls, unit
-//! T2 the property's operations, unit T3 the impact record.
+//! T2 the property's operations, unit T3 the impact record, unit T4 the verdict.
 
 use crate::diff;
 use crate::graph::{self, TourNames};
 use crate::json::{self, Value};
+use crate::logbook;
 use crate::property;
+use crate::verdict;
 use crate::routes::{self, Finding, Item, Map, Untouched, Walk};
 use crate::text::Buf;
 
@@ -16,6 +18,7 @@ pub enum Error {
     BadJson,
     BadDomain,
     OutOfMemory,
+    BadOutputLine,
 }
 
 impl Error {
@@ -25,6 +28,7 @@ impl Error {
             Error::BadJson => "Testoor: the request is not a JSON document",
             Error::BadDomain => "Testoor: the domain cannot be read, or the input is not one of its values",
             Error::OutOfMemory => "Testoor: out of memory",
+            Error::BadOutputLine => "Testoor: a line of the tour's output has no numeric arrival time",
         })
     }
 }
@@ -114,6 +118,47 @@ fn strings<'a>(v: Option<Value<'a>>) -> Vec<&'a [u8]> {
 
 fn text_or_empty<'a>(v: Value<'a>, key: &[u8]) -> &'a [u8] {
     v.get(key).map_or(&b""[..], |x| x.str_())
+}
+
+impl From<verdict::Missing> for Error {
+    fn from(_: verdict::Missing) -> Error {
+        Error::BadRequest
+    }
+}
+
+impl From<verdict::BadOutputLine> for Error {
+    fn from(_: verdict::BadOutputLine) -> Error {
+        Error::BadOutputLine
+    }
+}
+
+/// The judgement of one walked tour: {"record":<tour record>,"output":"<ms TAB text per line>" or [[text, ms]...],
+/// "meta":<walk facts>}, and with protocol 2 a "graph" and the "names" the tour's source mentions -> the tour as the
+/// logbook writes it; with "detail":1 each stop also says the milliseconds it opened and closed at.
+pub fn verdict_json(request: &[u8]) -> Result<Vec<u8>, Error> {
+    let doc = json::parse(request)?;
+    let req = doc.root();
+    let rec = verdict::record_from_value(field(req, b"record")?)?;
+    let mut meta = verdict::meta_from_value(field(req, b"meta")?)?;
+    if let Some(gv) = req.get(b"graph") {
+        meta.graph = Some(graph::from_value(gv));
+    }
+    if let Some(nv) = req.get(b"names") {
+        meta.names = strings(Some(nv));
+    }
+    let out_v = field(req, b"output")?;
+    let lines = match out_v.arr() {
+        Some(_) => verdict::lines_from_value(out_v)?,
+        None => verdict::lines_from_text(out_v.str_())?,
+    };
+    let tour = verdict::verdict(&rec, &lines, &meta);
+    let detail = req.get(b"detail").is_some_and(|d| d.truthy());
+    let mut b = Buf::new();
+    logbook::tour_json_detail(&mut b, &tour, detail);
+    if b.len() > property::ANSWER_MAX {
+        return Err(Error::OutOfMemory);
+    }
+    Ok(b.done())
 }
 
 /// The impact record (protocol 2 section 5) for a change: {"graph":<graph record>,"changed":[ids],

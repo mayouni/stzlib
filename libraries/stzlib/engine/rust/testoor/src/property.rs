@@ -214,6 +214,39 @@ pub fn write_record(b: &mut Buf, r: &Record) {
     b.c(b'}');
 }
 
+/// A property line a tour printed, read (unit T4): its id and whether it held, and the record written back in the
+/// core's key order. The Zig keeps the record, which points into the line's own JSON; this keeps what is read of it.
+pub struct Line {
+    pub id: Vec<u8>,
+    pub held: bool,
+    pub record: Vec<u8>,
+}
+
+/// `[testoor property {...}]`, trimmed; None when it is not one, or is malformed (it then stays ordinary output)
+pub fn parse_line(t: &[u8]) -> Option<Line> {
+    if !t.starts_with(PREFIX) || t.len() < PREFIX.len() + 2 || t.last() != Some(&b']') {
+        return None;
+    }
+    let body = crate::text::trim_sp(&t[PREFIX.len()..t.len() - 1]);
+    if body.first() != Some(&b'{') {
+        return None;
+    }
+    let doc = crate::json::parse(body).ok()?;
+    let r = from_value(doc.root())?;
+    let mut b = Buf::new();
+    write_record(&mut b, &r);
+    Some(Line { id: r.id.to_vec(), held: r.held, record: b.done() })
+}
+
+/// a cheap test a reader can make without parsing: the line has a property's shape
+pub fn looks_like_line(t: &[u8]) -> bool {
+    t.starts_with(PREFIX)
+        && t.get(PREFIX.len()) == Some(&b'{')
+        && t.len() > PREFIX.len() + 2
+        && t.last() == Some(&b']')
+        && t[t.len() - 2] == b'}'
+}
+
 fn fits(b: &Buf) -> Result<(), OpError> {
     if b.len() > ANSWER_MAX { Err(OpError::OutOfMemory) } else { Ok(()) }
 }

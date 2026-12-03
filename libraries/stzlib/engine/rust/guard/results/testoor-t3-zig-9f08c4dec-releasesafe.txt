@@ -1,0 +1,79 @@
+testoor T3 guard -- library: <desk-engine>/zig-out/bin/stz_testoor.dll
+
+-- Scene 0. the seam: impact answers --
+  ok   stzenginetestoorimpact answers: an empty graph
+  (scene wall time: 2 ms)
+
+-- Scene 1. the golden records --
+  ok   protocol 2, 01_complete: a complete graph selects by the reach's names
+  ok   protocol 2, 02_open_graph: an open node selects every tour
+  ok   protocol 2, 03_two_changed: two changed nodes
+  ok   protocol 3, 04_reach_widened_capped: the reach widened by an open node, and the nodes it caps
+  ok   haro, I1: the face's names select a tour
+  ok   haro, I2: an open node selects every tour
+  ok   haro, I3: a diff selects by the lines it changed
+  ok   haro, I4: a line no node holds selects every tour
+  ok   haro, I5: a line that holds no code changes nothing
+  (scene wall time: 2 ms)
+
+-- Scene 2. the graph, the reach and the selection --
+  ok   the graph record: a key it does not know is ignored, an open node makes it not complete and names the cause, an edge with no from is dropped
+  ok   a record that says complete:false keeps its own reason
+  ok   an empty record and no change: a complete, empty graph, and no method
+  ok   complete written as a text is not true: the graph is not complete
+  ok   the reach is the closure of callers, found in order, and a cycle ends
+  ok   two changed ids, none repeated under the fold: Z, A, then their callers
+  ok   a complete graph selects by name, under the fold
+  ok   a graph that is not complete selects every tour
+  ok   with no fold, callee is not Callee
+  ok   a fold of ASCII in capitals is no fold
+  ok   the ascii fold folds A to Z only: E acute is not e acute
+  ok   a change that reaches a file's own statements selects every tour
+  ok   a function only the tour names selects that tour alone
+  ok   protocol 3: the reach widened by every open node and its callers, and the nodes each open node caps
+  ok   an id with a quote and a backslash is written with the escapes
+  ok   a changed id that is no text is the empty text, and the method is the first
+  ok   tours that are no objects: no file, no names
+  ok   a graph that is no object is a complete, empty graph
+  ok   protocol 2.9 is protocol 2
+  ok   protocol written as a text is protocol 2
+  (scene wall time: 0 ms)
+
+-- Scene 3. a change read from a diff --
+  ok   a line names the definition it stands in: a function, a class's body (its subclasses' methods too), the file's statements
+  ok   a line no node holds leaves the record not complete; a tour is selected for itself; another file obliges nothing
+  ok   a library beside the unit, diffed from its own tree, is placed through the two folders
+  ok   a removed definition changes whatever still answers its name; one edited in place is no removal
+  ok   a line that holds no code changes nothing: a comment is quiet, a # line inside a string is code
+  ok   without the file's text every changed line is code
+  ok   a removed definition that was only a comment's text removes nothing
+  ok   a diff is read on its new side, by its counts: a removed line that reads like a header, a deleted file
+  ok   a plain diff -u with timestamps, and a path with no git prefix
+  ok   a graph record with no files places no line
+  ok   a deleted file the graph still holds
+  ok   the diff's reason comes before the graph's own
+  ok   a rename with no hunk: the new name, outside the unit
+  ok   an id named and the same id from the diff, under the fold: once, as named
+  ok   a header path in quotes
+  ok   an empty line inside a hunk is a context line whose space was taken off
+  ok   a no-newline marker inside a hunk is no line
+  ok   a line that is none of a hunk's ends the hunk early
+  ok   a hunk header with no new range is read past
+  ok   a tour is selected for its file only through its own path, at
+  (scene wall time: 0 ms)
+
+-- Scene 4. the request rule, and requests at the edges --
+  ok   impact(5): a number is no request -- REFUSED Testoor: one string argument is expected
+  ok   impact(): the request missing -- REFUSED Testoor: one string argument is expected
+  ok   impact({}, {}): two arguments -- REFUSED Testoor: one string argument is expected
+  ok   a request that is no JSON -- REFUSED Testoor: the request is not a JSON document
+  ok   an empty request: no graph -- REFUSED Testoor: the request is missing a field the core reads
+  ok   a request that is an array -- REFUSED Testoor: the request is missing a field the core reads
+  ok   changed ids and no graph -- REFUSED Testoor: the request is missing a field the core reads
+  FAIL a hunk whose second added line lands one past i64 (child) -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER {"testoor":"logbook","kind":"impact","protocol":2,"subject":"","changed":["F"],"method":"F","complete":true,"why":"","names":["F"],"selected":[],"skipped":[],"diff":{"files":1,"hunks":1,"lines":2,"quiet":0,"touched":[],"outside":[],"removed":[]}}
+  FAIL a hunk whose old count is the least i64, then a context line (child) -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER {"testoor":"logbook","kind":"impact","protocol":2,"subject":"","changed":[],"method":"","complete":true,"why":"","names":[],"selected":[],"skipped":[],"diff":{"files":1,"hunks":1,"lines":0,"quiet":0,"touched":[],"outside":[],"removed":[]}}
+  FAIL a request holding 200,000 nested arrays in a member impact does not read (child) -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER {"testoor":"logbook","kind":"impact","protocol":2,"subject":"","changed":[],"method":"","complete":true,"why":"","names":[],"selected":[],"skipped":[]}
+  ok   after a refusal the library answers the next call
+  (scene wall time: 183 ms)
+
+testoor T3 guard: 58 passed, 3 failed, 0 not run, of 61 assertions

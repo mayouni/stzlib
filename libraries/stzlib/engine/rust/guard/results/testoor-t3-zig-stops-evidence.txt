@@ -1,0 +1,23 @@
+testoor-t3-zig-stops-evidence.txt -- the Zig library's answers to the three child cases of testoor_t3_guard.haro (scene 4)
+stzlib-rust batch 6, unit T3, phase 2, 2026-12-03. Guard and fixtures frozen at 2691512e4. Zig library:
+<desk-engine>/zig-out/bin/stz_testoor.dll (built at stzlib 9f08c4dec, ReleaseSafe). Runtime: haro.exe built from haro main
+(vm/zig-out/bin). TESTOOR_SCHEDULE unset, and TEMP and TMP a fresh empty folder (<temp>) for every run.
+
+1. In the guard (testoor-t3-zig-9f08c4dec-releasesafe.txt, scene 4), each child wrote nothing and the host stopped:
+     hunkline   a hunk whose second added line lands one past i64          STOPPED, code 3
+     hunkcount  a hunk whose old count is the least i64, then a context    STOPPED, code 3
+     deep       a request holding 200,000 nested arrays in a member        STOPPED, code 3
+
+2. Each child alone, from the guard folder (haro testoor_t3_refusal.haro <case>); standard output was empty every time:
+     hunkline   exit 3; standard error: "thread <n> panic: integer overflow", then frames in stz_testoor.dll (no symbols)
+     hunkcount  exit 3; standard error: "thread <n> panic: integer overflow", the same frames
+     deep       exit 139 (the shell: "Segmentation fault"); standard error: "Stack Overflow" / "aborting due to recursive panic"
+   The exit code of a stopped host moves between 3, 5 and 139 from one run to the next, as in T1 and T2.
+
+READING.
+  - hunkline: testoor_diff.zig parse sets pos to the new start minus 1 (9223372036854775806) and adds 1 per added line
+    without a check; the second `+` line passes i64, and ReleaseSafe panics.
+  - hunkcount: the old count is read as -9223372036854775808; the context line takes 1 from it without a check.
+  - deep: the request is read by testoor_json.zig's recursive reader (TESTOOR-DEEPJSON-01).
+  A panic is no error Haro can catch: the host stops. The Rust library keeps the hunk's line and counts in i128 and its
+  reader keeps its own stack, and answers all three (testoor-t3-rust-first.txt).
