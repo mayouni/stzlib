@@ -1,0 +1,558 @@
+# neural_guard_c.haro -- part C of the neural guard (NEURAL-SPLIT-01): the text model; loaded by neural_guard.haro,
+# which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# WHAT THIS IS. Part C's 29 names -- the model's load and its refusals, its information (architecture, sizes, keys,
+# tensors, vocabulary), the tokenizer, the sentence embedding and the per-token states on the CPU, NER and rerank --
+# compared with values read from engine/src/neural_embed.zig and ring_bridge_neural.zig at stzlib 9f08c4dec, from the
+# model files' own metadata (read before either library ran, by a reader of the GGUF format written apart from both),
+# and from the tiny BERT fixture's INDEPENDENT numpy reference (base/test/neural/bert_parity_expected.ring, generated
+# with the fixture by tools/gen_tiny_bert.py, seed 42).
+#
+# MODELS (NEURAL-SPLIT-01, ruling 4: only models already on this machine; a scene whose model is not given prints
+# NOT RUN and its assertions count as not run). Each is opened only once its SHA-256 is recorded, which this file does
+# with stzenginemodelexpect before each load:
+#   STZ_NEURAL_TINY_BERT   the absolute path of tiny_bert.gguf (libraries/stzlib/base/test/neural/ in a full checkout)
+#                          83,072 bytes, SHA-256 4b05f810bd22ac6720d32dc92283da64afc96aadcdaf8cc8cd6eb9d6046f892e;
+#                          bert, 32 wide, 2 layers, 2 heads, 64 positions, 24 tokens, 37 tensors, 13 keys
+#   STZ_NEURAL_MODELS      the folder holding the two below (libraries/stzlib/models/ on the machine that keeps them)
+#     all-MiniLM-L6-v2.Q8_0.gguf            25,008,064 bytes,
+#                          SHA-256 e5ec722e8c82dc4ffaf965175ca472f5da3f97b695590b5b0780bdbfa29bcaf3;
+#                          bert, 384 wide, 6 layers, 12 heads, 512 positions, 30,522 tokens, 101 tensors, 24 keys
+#     jina-reranker-v1-turbo-en-Q8_0.gguf   41,719,968 bytes,
+#                          SHA-256 6633027dd42a9490313504ce698dcd8bbd44f8694e58ab555e2d06d8535f4f86;
+#                          jina-bert-v2 (ALiBi, GEGLU, a cls head), 384 wide, 6 layers, 12 heads, 8,192 positions,
+#                          61,056 tokens, 102 tensors
+#   OWED: a BERT token-classification (NER) model -- a GGUF carrying ner.classifier.weight and ner.labels, such as the
+#   bert-base-NER conversion neural_embed.zig names -- is not on this machine; NER is guarded here on models without
+#   the head (0 entities, empty texts and types).
+#
+# UNITS, as neural_embed.zig and the bridge count them:
+#   tokenize, embedtokens, ner          a COUNT (tokens with [CLS] and [SEP]; entities); 0 on failure
+#   tokenat(i), embedat(i), tokenvalue(t, d), nertext(i), nertype(i), modelkey(i), modelkeytype(i), modeltensorname(i),
+#   vocabtoken(i)                       0-based indexes
+#   embed                               the vector's DIMENSION (its width), each value an f32 of a unit vector
+#   modelloadstatus                     0 ok, -1 unreadable, -2 digest mismatch, -3 no recorded digest, -4 shut
+#   modelkeytype                        GGUF types: 4 u32, 6 f32, 7 bool, 8 string, 9 array; -1 outside
+#   rerank                              a score, higher more relevant; 0 without a head
+#
+# THE LAW. Frozen with neural_guard.haro once part C's scenes are written, before any library runs under them; never
+# edited to pass.
+#
+# ASSERTION COUNT: 102 -- C0 29, C1 5, C2 10, C3 8, C4 10, C5 7, C6 11, C7 7, C8 15 (children in neural_refusal_c.haro).
+
+func PartCCount
+	return 102
+end
+
+func PartC
+	Scene("C0. the seam: each of part C's 29 names answers a call, with no model", "c", 0)
+	Scene("C1. loads refused: no file, no recorded digest, a wrong digest, a file that is no GGUF", "c", 1)
+	Scene("C2. the tiny BERT: its information", "c", 2)
+	Scene("C3. the tiny BERT: the tokenizer, id by id against the reference", "c", 3)
+	Scene("C4. the tiny BERT: embeddings against the independent numpy forward", "c", 4)
+	Scene("C5. the tiny BERT: per-token states, no NER head, no reranker", "c", 5)
+	Scene("C6. all-MiniLM-L6-v2: information, tokens, a unit vector, meaning", "c", 6)
+	Scene("C7. jina-reranker-v1-turbo-en: a cross-encoder orders the relevant document first", "c", 7)
+	Scene("C8. the input rule", "c", 8)
+end
+
+func SceneC(nWhich)
+	if nWhich = 0
+		SceneC0()
+	elseif nWhich = 1
+		SceneC1()
+	elseif nWhich = 2
+		SceneC2()
+	elseif nWhich = 3
+		SceneC3()
+	elseif nWhich = 4
+		SceneC4()
+	elseif nWhich = 5
+		SceneC5()
+	elseif nWhich = 6
+		SceneC6()
+	elseif nWhich = 7
+		SceneC7()
+	else
+		SceneC8()
+	end
+end
+
+# ---- part C's helpers (named Nc...: the part files share one program) ---------------------------------------------------
+
+$tNcTinyHex = "4b05f810bd22ac6720d32dc92283da64afc96aadcdaf8cc8cd6eb9d6046f892e"
+$tNcMiniHex = "e5ec722e8c82dc4ffaf965175ca472f5da3f97b695590b5b0780bdbfa29bcaf3"
+$tNcJinaHex = "6633027dd42a9490313504ce698dcd8bbd44f8694e58ab555e2d06d8535f4f86"
+
+# the tiny BERT's path, or "" when it is not given or not there
+func NcTiny
+	tP = SysGet("STZ_NEURAL_TINY_BERT")
+	if tP = "" or not FExists(tP)
+		return ""
+	end
+	return tP
+end
+
+# a model of the models folder, or "" when it is not there
+func NcModel(tName)
+	tDir = SysGet("STZ_NEURAL_MODELS")
+	if tDir = ""
+		return ""
+	end
+	tP = tDir + "/" + tName
+	if not FExists(tP)
+		return ""
+	end
+	return tP
+end
+
+func NcNotRun(nCount, tWhy)
+	? "  NOT RUN: " + tWhy + " (" + String(nCount) + " assertions not run)"
+end
+
+# two numbers within fTol of each other
+func NcNear(xA, xB, fTol)
+	if not IsNumber(xA) or not IsNumber(xB)
+		return false
+	end
+	fD = Float(xA) - Float(xB)
+	if fD < 0.0f
+		fD = 0.0f - fD
+	end
+	return fD <= fTol
+end
+
+# the count tokenize answers, then its ids: "n:id,id,..."
+func NcTokens(tText)
+	nN = stzengineneuraltokenize(tText)
+	tOut = String(nN) + ":"
+	for i = 0 to nN - 1
+		if i > 0
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzengineneuraltokenat(i))
+	end
+	return tOut
+end
+
+# the first nN values of the last embedding
+func NcVector(nN)
+	vOut = []
+	for i = 0 to nN - 1
+		Add(vOut, stzengineneuralembedat(i))
+	end
+	return vOut
+end
+
+# every value of vGot within fTol of vWant, the lengths equal
+func NcAllNear(vGot, vWant, fTol)
+	nN = Len(vWant)
+	if Len(vGot) != nN
+		return false
+	end
+	for i = 1 to nN
+		if not NcNear(vGot[i], vWant[i], fTol)
+			return false
+		end
+	end
+	return true
+end
+
+# the dot product of two vectors of numbers
+func NcDot(vA, vB)
+	fS = 0.0f
+	nN = Len(vA)
+	for i = 1 to nN
+		fS = fS + Float(vA[i]) * Float(vB[i])
+	end
+	return fS
+end
+
+# the five reference cases of bert_parity_expected.ring: text, token ids, the 32 values of the embedding
+func NcCases
+	return [
+		[ "the cat sat on the mat .", "9:1,4,5,6,7,4,8,20,2",
+		  [ -0.0381085463, 0.075797379, 0.19369632, 0.246281013, 0.167625949, 0.00735563785, 0.0197791643, -0.162456542, -0.178109139, 0.33250609, -0.211648703, 0.163589612, -0.00739964237, -0.051934883, 0.0163901821, -0.10359218, -0.264156431, 0.0661375821, -0.335514635, -0.120639391, -0.0112792496, -0.0816545039, 0.146362692, -0.190969467, -0.133780643, 0.144193694, 0.0621758141, 0.349440694, -0.136431992, -0.0658813268, 0.383379459, -0.107432343 ] ],
+		[ "hello world , a big red sun", "9:1,12,13,21,14,15,16,17,2",
+		  [ 0.0410114415, 0.212950602, -0.0391742922, 0.402742773, 0.260295182, 0.0949106738, -0.0437504947, -0.143122211, -0.104105346, 0.146097541, -0.256480068, 0.0165321399, 0.108565025, -0.082809411, 0.221283004, -0.0786443576, -0.151146784, 0.100380607, -0.472896039, 0.0641796067, -0.0544669889, -0.134954691, 0.0410256498, -0.162973136, -0.171316624, 0.117183931, 0.0167916603, 0.191791713, -0.126169711, -0.107973285, 0.315741301, -0.0230282955 ] ],
+		[ "the dog runs fast", "7:1,4,9,22,18,11,2",
+		  [ 0.240257204, 0.0831588507, 0.039475061, 0.325782955, -0.038007278, 0.0519586578, -0.192454189, 0.0530949458, -0.0758218989, 0.0139234997, -0.267595917, 0.058277756, 0.0748022273, -0.0713865831, 0.0261191577, -0.0579215363, -0.0167329181, 0.286580592, -0.639518499, 0.173532099, -0.00598686468, 0.0754560009, 0.00579871517, -0.0631449297, -0.0653155595, -0.0807212889, 0.123092666, 0.224377632, -0.156553105, -0.0728913397, 0.195960388, -0.110604584 ] ],
+		[ "walking the dog", "6:1,23,19,4,9,2",
+		  [ 0.0277743228, 0.22626923, 0.0583979972, 0.292952925, 0.2375101, 0.0241835676, -0.209291562, -0.173413634, 0.0197015181, -0.0486527458, -0.283918619, -0.00711853197, 0.239539325, 0.0343796052, 0.0328789204, -0.135583326, 0.0129668443, 0.159381494, -0.391025335, 0.0473130085, -0.261681885, -0.0653635114, 0.14624168, -0.0779482797, -0.0998691246, 0.09983816, 0.0478420556, 0.348937184, -0.12084458, -0.13001509, 0.252654761, -0.215025038 ] ],
+		[ "the zebra ran", "5:1,4,3,10,2",
+		  [ 0.131401628, 0.0388052315, 0.157965481, 0.245554879, 0.286073357, 0.0876766071, -0.0404318832, -0.0670077428, -0.254650027, 0.141671672, -0.220757425, -0.0270607732, 0.0355017446, -0.124028042, 0.0204719808, -0.0670772046, -0.0403120853, 0.250164419, -0.28694284, -0.0592283793, 0.0455793589, -0.0394515581, 0.16713126, -0.345466346, -0.204765737, 0.124260873, 0.0626131967, 0.3764247, -0.168495208, 0.0384205468, 0.23932606, -0.230840668 ] ]
+	]
+end
+
+# load the tiny BERT with its digest recorded: 1 when it is in place
+func NcLoadTiny
+	stzenginemodelexpect(NcTiny(), $tNcTinyHex)
+	return stzengineneuralmodelload(NcTiny())
+end
+
+# ---- C0: the seam, with no model (29) ---------------------------------------------------------------------------------
+
+func SceneC0
+	try
+		Chk("vocabtoken(0) = the empty text", stzengineneuralvocabtoken(0), "")
+	catch e
+		Chk("stzengineneuralvocabtoken raised: " + e, false, true)
+	end
+	try
+		Chk("modeltensorname(0) = the empty text", stzengineneuralmodeltensorname(0), "")
+	catch e
+		Chk("stzengineneuralmodeltensorname raised: " + e, false, true)
+	end
+	try
+		Chk("tokenize(abc) = 0: no vocabulary", stzengineneuraltokenize("abc"), 0)
+	catch e
+		Chk("stzengineneuraltokenize raised: " + e, false, true)
+	end
+	try
+		Chk("tokenat(0) = -1", stzengineneuraltokenat(0), -1)
+	catch e
+		Chk("stzengineneuraltokenat raised: " + e, false, true)
+	end
+	try
+		Chk("embed(abc) = 0", stzengineneuralembed("abc"), 0)
+	catch e
+		Chk("stzengineneuralembed raised: " + e, false, true)
+	end
+	try
+		Chk("embedat(0) = 0", stzengineneuralembedat(0), 0)
+	catch e
+		Chk("stzengineneuralembedat raised: " + e, false, true)
+	end
+	try
+		Chk("embedtokens(abc) = 0", stzengineneuralembedtokens("abc"), 0)
+	catch e
+		Chk("stzengineneuralembedtokens raised: " + e, false, true)
+	end
+	try
+		Chk("tokendim() = 0", stzengineneuraltokendim(), 0)
+	catch e
+		Chk("stzengineneuraltokendim raised: " + e, false, true)
+	end
+	try
+		Chk("tokenvalue(0, 0) = 0", stzengineneuraltokenvalue(0, 0), 0)
+	catch e
+		Chk("stzengineneuraltokenvalue raised: " + e, false, true)
+	end
+	try
+		Chk("modelhasner() = 0", stzengineneuralmodelhasner(), 0)
+	catch e
+		Chk("stzengineneuralmodelhasner raised: " + e, false, true)
+	end
+	try
+		Chk("ner(abc) = 0", stzengineneuralner("abc"), 0)
+	catch e
+		Chk("stzengineneuralner raised: " + e, false, true)
+	end
+	try
+		Chk("nertext(0) = the empty text", stzengineneuralnertext(0), "")
+	catch e
+		Chk("stzengineneuralnertext raised: " + e, false, true)
+	end
+	try
+		Chk("nertype(0) = the empty text", stzengineneuralnertype(0), "")
+	catch e
+		Chk("stzengineneuralnertype raised: " + e, false, true)
+	end
+	try
+		Chk("modelhasreranker() = 0", stzengineneuralmodelhasreranker(), 0)
+	catch e
+		Chk("stzengineneuralmodelhasreranker raised: " + e, false, true)
+	end
+	try
+		Chk("rerank(a, b) = 0", stzengineneuralrerank("a", "b"), 0)
+	catch e
+		Chk("stzengineneuralrerank raised: " + e, false, true)
+	end
+	try
+		Chk("modelload(the empty text) = 0", stzengineneuralmodelload(""), 0)
+	catch e
+		Chk("stzengineneuralmodelload raised: " + e, false, true)
+	end
+	try
+		Chk("modelloadstatus() = -1: the empty path is unreadable", stzengineneuralmodelloadstatus(), -1)
+	catch e
+		Chk("stzengineneuralmodelloadstatus raised: " + e, false, true)
+	end
+	try
+		Chk("modelfree() = 1", stzengineneuralmodelfree(), 1)
+	catch e
+		Chk("stzengineneuralmodelfree raised: " + e, false, true)
+	end
+	try
+		Chk("modelloaded() = 0", stzengineneuralmodelloaded(), 0)
+	catch e
+		Chk("stzengineneuralmodelloaded raised: " + e, false, true)
+	end
+	try
+		Chk("modelarch() = the empty text", stzengineneuralmodelarch(), "")
+	catch e
+		Chk("stzengineneuralmodelarch raised: " + e, false, true)
+	end
+	try
+		Chk("modelnembd() = 0", stzengineneuralmodelnembd(), 0)
+	catch e
+		Chk("stzengineneuralmodelnembd raised: " + e, false, true)
+	end
+	try
+		Chk("modelnlayers() = 0", stzengineneuralmodelnlayers(), 0)
+	catch e
+		Chk("stzengineneuralmodelnlayers raised: " + e, false, true)
+	end
+	try
+		Chk("modelnheads() = 0", stzengineneuralmodelnheads(), 0)
+	catch e
+		Chk("stzengineneuralmodelnheads raised: " + e, false, true)
+	end
+	try
+		Chk("modelnctx() = 0", stzengineneuralmodelnctx(), 0)
+	catch e
+		Chk("stzengineneuralmodelnctx raised: " + e, false, true)
+	end
+	try
+		Chk("modelnvocab() = 0", stzengineneuralmodelnvocab(), 0)
+	catch e
+		Chk("stzengineneuralmodelnvocab raised: " + e, false, true)
+	end
+	try
+		Chk("modelntensors() = 0", stzengineneuralmodelntensors(), 0)
+	catch e
+		Chk("stzengineneuralmodelntensors raised: " + e, false, true)
+	end
+	try
+		Chk("modelkvcount() = 0", stzengineneuralmodelkvcount(), 0)
+	catch e
+		Chk("stzengineneuralmodelkvcount raised: " + e, false, true)
+	end
+	try
+		Chk("modelkey(0) = the empty text", stzengineneuralmodelkey(0), "")
+	catch e
+		Chk("stzengineneuralmodelkey raised: " + e, false, true)
+	end
+	try
+		Chk("modelkeytype(0) = -1", stzengineneuralmodelkeytype(0), -1)
+	catch e
+		Chk("stzengineneuralmodelkeytype raised: " + e, false, true)
+	end
+end
+
+# ---- C1: loads refused (5) --------------------------------------------------------------------------------------------
+
+func SceneC1
+	tTemp = SysGet("TEMP")
+	if tTemp = ""
+		tTemp = SysGet("TMPDIR")
+	end
+	if tTemp = ""
+		tTemp = "/tmp"
+	end
+	tWork = ""
+	for k = 1 to 20
+		tTry = tTemp + "/stzneural_guard_c_" + String(Random(999999999))
+		if tWork = "" and not DirExists(tTry)
+			tWork = tTry
+		end
+	end
+	MakeDir(tWork)
+	tFile = tWork + "/notgguf.gguf"
+	Write(tFile, "this is no GGUF file")
+	try
+		SceneC1Checks(tWork, tFile)
+	catch e
+		Chk("scene C1 raised: " + e, false, true)
+	end
+	Remove(tFile)
+end
+
+func SceneC1Checks(tWork, tFile)
+	Chk("modelload(a file that is not there) = 0, status -1", String(stzengineneuralmodelload(tWork + "/absent.gguf")) + "," + String(stzengineneuralmodelloadstatus()), "0,-1")
+	Chk("modelload(a file with no recorded digest) = 0, status -3", String(stzengineneuralmodelload(tFile)) + "," + String(stzengineneuralmodelloadstatus()), "0,-3")
+	tZeros = Copy("0", 64)
+	Chk("modelexpect(the file, 64 zeros) = 1, then modelload = 0, status -2", String(stzenginemodelexpect(tFile, tZeros)) + "," + String(stzengineneuralmodelload(tFile)) + "," + String(stzengineneuralmodelloadstatus()), "1,0,-2")
+	tHex = stzenginemodeldigest(tFile)
+	Chk("modelexpect(the file, its own digest) = 1, then modelload = 0, status -1: no GGUF", String(stzenginemodelexpect(tFile, tHex)) + "," + String(stzengineneuralmodelload(tFile)) + "," + String(stzengineneuralmodelloadstatus()), "1,0,-1")
+	Chk("modelloaded() = 0 after the refusals", stzengineneuralmodelloaded(), 0)
+end
+
+# ---- C2: the tiny BERT, its information (10) --------------------------------------------------------------------------
+
+func SceneC2
+	if NcTiny() = ""
+		NcNotRun(10, "STZ_NEURAL_TINY_BERT does not name the tiny BERT")
+		return
+	end
+	Chk("modelexpect(tiny, its recorded digest) = 1", stzenginemodelexpect(NcTiny(), $tNcTinyHex), 1)
+	Chk("modelload(tiny) = 1, status 0", String(stzengineneuralmodelload(NcTiny())) + "," + String(stzengineneuralmodelloadstatus()), "1,0")
+	Chk("modelloaded() = 1, modelarch() = bert", String(stzengineneuralmodelloaded()) + "," + stzengineneuralmodelarch(), "1,bert")
+	Chk("width, layers, heads, positions = 32, 2, 2, 64", String(stzengineneuralmodelnembd()) + "," + String(stzengineneuralmodelnlayers()) + "," + String(stzengineneuralmodelnheads()) + "," + String(stzengineneuralmodelnctx()), "32,2,2,64")
+	Chk("tokens, tensors, keys = 24, 37, 13", String(stzengineneuralmodelnvocab()) + "," + String(stzengineneuralmodelntensors()) + "," + String(stzengineneuralmodelkvcount()), "24,37,13")
+	Chk("modelkey(0), (12), (13)", stzengineneuralmodelkey(0) + "," + stzengineneuralmodelkey(12) + "," + stzengineneuralmodelkey(13), "general.architecture,tokenizer.ggml.unknown_token_id,")
+	Chk("modelkeytype(0, 2, 8, 9, 13) = string, u32, f32, array, none", String(stzengineneuralmodelkeytype(0)) + "," + String(stzengineneuralmodelkeytype(2)) + "," + String(stzengineneuralmodelkeytype(8)) + "," + String(stzengineneuralmodelkeytype(9)) + "," + String(stzengineneuralmodelkeytype(13)), "8,4,6,9,-1")
+	Chk("modeltensorname(0), (36), (37): the file's order, sorted by name", stzengineneuralmodeltensorname(0) + "," + stzengineneuralmodeltensorname(36) + "," + stzengineneuralmodeltensorname(37), "blk.0.attn_k.bias,token_types.weight,")
+	Chk("vocabtoken(1), (18), (23), (24), (-1)", stzengineneuralvocabtoken(1) + "," + stzengineneuralvocabtoken(18) + "," + stzengineneuralvocabtoken(23) + "," + stzengineneuralvocabtoken(24) + "," + stzengineneuralvocabtoken(-1), "[CLS],##s,walk,,")
+	Chk("no NER head, no reranker: 0, 0", String(stzengineneuralmodelhasner()) + "," + String(stzengineneuralmodelhasreranker()), "0,0")
+	stzengineneuralmodelfree()
+end
+
+# ---- C3: the tiny BERT, the tokenizer (8) -----------------------------------------------------------------------------
+
+func SceneC3
+	if NcTiny() = "" or NcLoadTiny() != 1
+		NcNotRun(8, "the tiny BERT is not given or did not load")
+		return
+	end
+	vCases = NcCases()
+	for i = 1 to 5
+		Chk("tokenize(" + vCases[i][1] + ") = the reference ids", NcTokens(vCases[i][1]), vCases[i][2])
+	end
+	Chk("tokenize(the empty text) = 0, and tokenat(0) = -1", String(stzengineneuraltokenize("")) + "," + String(stzengineneuraltokenat(0)), "0,-1")
+	Chk("tokenize(The CAT): an uncased vocabulary lower-cases", NcTokens("The CAT"), "4:1,4,5,2")
+	stzengineneuraltokenize("the cat")
+	Chk("tokenat(-1), tokenat(99) = -1, -1", String(stzengineneuraltokenat(-1)) + "," + String(stzengineneuraltokenat(99)), "-1,-1")
+	stzengineneuralmodelfree()
+end
+
+# ---- C4: the tiny BERT, embeddings against numpy (10) -----------------------------------------------------------------
+# The band is the library's own parity test's (bert_parity_narrated.ring): 2e-5, measured at 1.64e-7 on the Zig.
+
+func SceneC4
+	if NcTiny() = "" or NcLoadTiny() != 1
+		NcNotRun(10, "the tiny BERT is not given or did not load")
+		return
+	end
+	vCases = NcCases()
+	for i = 1 to 5
+		nDim = stzengineneuralembed(vCases[i][1])
+		Chk("embed(" + vCases[i][1] + ") = 32 values, each within 2e-5 of numpy's", nDim = 32 and NcAllNear(NcVector(32), vCases[i][3], 0.00002f), true)
+	end
+	stzengineneuralembed(vCases[1][1])
+	vFirst = NcVector(32)
+	stzengineneuralembed(vCases[1][1])
+	vAgain = NcVector(32)
+	nSame = 1
+	for i = 1 to 32
+		if String(vFirst[i]) != String(vAgain[i])
+			nSame = 0
+		end
+	end
+	Chk("the same text embedded twice gives the same 32 values", nSame, 1)
+	Chk("the vector is a unit vector within 1e-5", NcNear(NcDot(vFirst, vFirst), 1, 0.00001f), true)
+	tLong = Copy("the ", 70)
+	nTok = stzengineneuraltokenize(tLong)
+	nEmb = stzengineneuralembed(tLong)
+	tKept = "kept"
+	if String(stzengineneuralembedat(0)) != String(vFirst[1])
+		tKept = "changed"
+	end
+	Chk("70 words: 72 tokens, embed = 0 (72 positions past the model's 64), the last vector kept", String(nTok) + "," + String(nEmb) + "," + tKept, "72,0,kept")
+	Chk("embedat(32), embedat(-1) = 0, 0", String(stzengineneuralembedat(32)) + "," + String(stzengineneuralembedat(-1)), "0,0")
+	Chk("embed(the empty text) = 0", stzengineneuralembed(""), 0)
+	stzengineneuralmodelfree()
+end
+
+# ---- C5: the tiny BERT, per-token states, no heads (7) ----------------------------------------------------------------
+
+func SceneC5
+	if NcTiny() = "" or NcLoadTiny() != 1
+		NcNotRun(7, "the tiny BERT is not given or did not load")
+		return
+	end
+	nTok = stzengineneuralembedtokens("the cat sat")
+	nDim = stzengineneuraltokendim()
+	Chk("embedtokens(the cat sat) = 5 tokens, tokendim() = 32", String(nTok) + "," + String(nDim), "5,32")
+	# the mean of the five states, normalized, is the sentence embedding (neural_embed_text pools exactly so)
+	vMean = []
+	for d = 0 to 31
+		fS = 0.0f
+		for t = 0 to 4
+			fS = fS + Float(stzengineneuraltokenvalue(t, d))
+		end
+		Add(vMean, fS / 5.0f)
+	end
+	fNorm = Sqrt(NcDot(vMean, vMean))
+	vUnit = []
+	for d = 1 to 32
+		Add(vUnit, Float(vMean[d]) / fNorm)
+	end
+	stzengineneuralembed("the cat sat")
+	Chk("the five states pooled and normalized = embed(the cat sat), within 1e-5", NcAllNear(NcVector(32), vUnit, 0.00001f), true)
+	stzengineneuralembedtokens("the cat sat")
+	Chk("tokenvalue(5, 0), (0, 32), (-1, 0) = 0, 0, 0", String(stzengineneuraltokenvalue(5, 0)) + "," + String(stzengineneuraltokenvalue(0, 32)) + "," + String(stzengineneuraltokenvalue(-1, 0)), "0,0,0")
+	Chk("ner(the cat) = 0: no head; nertext(0), nertype(0) empty", String(stzengineneuralner("the cat")) + "," + stzengineneuralnertext(0) + "," + stzengineneuralnertype(0), "0,,")
+	Chk("rerank(the cat, the dog) = 0: no head", stzengineneuralrerank("the cat", "the dog"), 0)
+	Chk("a refused load frees the model in place: modelload(absent) = 0, modelloaded() = 0", String(stzengineneuralmodelload(NcTiny() + ".absent")) + "," + String(stzengineneuralmodelloaded()), "0,0")
+	Chk("modelfree() = 1, modelarch() empty", String(stzengineneuralmodelfree()) + "," + stzengineneuralmodelarch(), "1,")
+end
+
+# ---- C6: all-MiniLM-L6-v2 (11) ----------------------------------------------------------------------------------------
+
+func SceneC6
+	tM = NcModel("all-MiniLM-L6-v2.Q8_0.gguf")
+	if tM = ""
+		NcNotRun(11, "STZ_NEURAL_MODELS does not hold all-MiniLM-L6-v2.Q8_0.gguf")
+		return
+	end
+	Chk("modelexpect = 1, modelload = 1, status 0", String(stzenginemodelexpect(tM, $tNcMiniHex)) + "," + String(stzengineneuralmodelload(tM)) + "," + String(stzengineneuralmodelloadstatus()), "1,1,0")
+	Chk("bert, 384 wide, 6 layers, 12 heads, 512 positions", stzengineneuralmodelarch() + "," + String(stzengineneuralmodelnembd()) + "," + String(stzengineneuralmodelnlayers()) + "," + String(stzengineneuralmodelnheads()) + "," + String(stzengineneuralmodelnctx()), "bert,384,6,12,512")
+	Chk("30522 tokens, 101 tensors, 24 keys", String(stzengineneuralmodelnvocab()) + "," + String(stzengineneuralmodelntensors()) + "," + String(stzengineneuralmodelkvcount()), "30522,101,24")
+	Chk("modelkeytype(9) = bool, (16) = array; modelkey(23)", String(stzengineneuralmodelkeytype(9)) + "," + String(stzengineneuralmodelkeytype(16)) + "," + stzengineneuralmodelkey(23), "7,9,general.quantization_version")
+	Chk("tokenize(hello world): metaspace pieces", NcTokens("hello world"), "4:101,7592,2088,102")
+	Chk("tokenize(Hello, World!): lower-cased, punctuation its own token", NcTokens("Hello, World!"), "6:101,7592,1010,2088,999,102")
+	Chk("vocabtoken(7592) = the metaspace, then hello", stzengineneuralvocabtoken(7592), Char(226) + Char(150) + Char(129) + "hello")
+	nDim = stzengineneuralembed("hello world")
+	vH = NcVector(384)
+	Chk("embed(hello world) = 384, a unit vector within 1e-5", nDim = 384 and NcNear(NcDot(vH, vH), 1, 0.00001f), true)
+	stzengineneuralembed("a cat sits on the mat")
+	vCat = NcVector(384)
+	stzengineneuralembed("a kitten rests on a rug")
+	vKit = NcVector(384)
+	stzengineneuralembed("stock markets fell sharply today")
+	vStk = NcVector(384)
+	Chk("a cat on a mat is nearer a kitten on a rug than falling stock markets", NcDot(vCat, vKit) > NcDot(vCat, vStk), true)
+	Chk("no NER head, no reranker: hasner, hasreranker, ner, rerank = 0", String(stzengineneuralmodelhasner()) + "," + String(stzengineneuralmodelhasreranker()) + "," + String(stzengineneuralner("Paris is in France")) + "," + String(stzengineneuralrerank("a", "b")), "0,0,0,0")
+	Chk("modelfree() = 1", stzengineneuralmodelfree(), 1)
+end
+
+# ---- C7: jina-reranker-v1-turbo-en (7) --------------------------------------------------------------------------------
+
+func SceneC7
+	tM = NcModel("jina-reranker-v1-turbo-en-Q8_0.gguf")
+	if tM = ""
+		NcNotRun(7, "STZ_NEURAL_MODELS does not hold jina-reranker-v1-turbo-en-Q8_0.gguf")
+		return
+	end
+	Chk("modelexpect = 1, modelload = 1, status 0", String(stzenginemodelexpect(tM, $tNcJinaHex)) + "," + String(stzengineneuralmodelload(tM)) + "," + String(stzengineneuralmodelloadstatus()), "1,1,0")
+	Chk("jina-bert-v2, 384 wide, 6 layers, 12 heads, 8192 positions", stzengineneuralmodelarch() + "," + String(stzengineneuralmodelnembd()) + "," + String(stzengineneuralmodelnlayers()) + "," + String(stzengineneuralmodelnheads()) + "," + String(stzengineneuralmodelnctx()), "jina-bert-v2,384,6,12,8192")
+	Chk("61056 tokens, 102 tensors", String(stzengineneuralmodelnvocab()) + "," + String(stzengineneuralmodelntensors()), "61056,102")
+	Chk("a reranker, no NER head: 1, 0", String(stzengineneuralmodelhasreranker()) + "," + String(stzengineneuralmodelhasner()), "1,0")
+	tQ = "how do I reverse a string"
+	xRel = stzengineneuralrerank(tQ, "Reverse the characters of the string")
+	xOff = stzengineneuralrerank(tQ, "Compute the average of a list of numbers")
+	Chk("the relevant document scores above the other (the library's own reranker scenario)", Float(xRel) > Float(xOff), true)
+	Chk("  and its score is not 0: the head ran", Float(xRel) > 0.0f or Float(xRel) < 0.0f, true)
+	Chk("modelfree() = 1", stzengineneuralmodelfree(), 1)
+end
+
+# ---- C8: the input rule (15, in child processes: neural_refusal_c.haro) -----------------------------------------------
+
+func SceneC8
+	ChkRefused("tokenize(42): a number where the text is wanted",               "c", "tokenizenumber")
+	ChkRefused("tokenat(1.5): an index that is no whole number",                "c", "tokenatfraction")
+	ChkRefused("tokenat(a text)",                                               "c", "tokenattext")
+	ChkRefused("tokenvalue(0): an argument missing",                            "c", "tokenvaluemissing")
+	ChkRefused("embedat(2^31): past a C int (the Zig stops the host)",          "c", "embedatbig")
+	ChkRefused("nertext(-1) (the Zig's @intCast stops the host)",              "c", "nertextnegative")
+	ChkRefused("nertype(-1) (the Zig's @intCast stops the host)",              "c", "nertypenegative")
+	ChkRefused("modelkey(1.5)",                                                 "c", "keyfraction")
+	ChkRefused("modelload(42)",                                                 "c", "loadnumber")
+	ChkRefused("rerank(a): an argument missing",                                "c", "rerankmissing")
+	ChkRefused("modelfree(1): an argument where none is taken",                 "c", "freeextra")
+	ChkRefused("modelnembd(1): an argument where none is taken",                "c", "nembdextra")
+	ChkAnswer("nertext(5) = the empty text: past the last entity",              "c", "nertextpast", "")
+	ChkAnswer("embed(the empty text) = 0",                                      "c", "embedempty", "0")
+	ChkAnswer("a refusal leaves the library working: modelloaded() after it",   "c", "after", "0")
+end
