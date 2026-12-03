@@ -390,6 +390,9 @@ name = "stz_neural"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_cbuild",
+ "stz_ggml",
+ "stz_gpucore",
  "stz_seam",
 ]
 

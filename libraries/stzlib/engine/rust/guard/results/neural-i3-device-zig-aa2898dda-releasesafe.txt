@@ -1,0 +1,45 @@
+# results header -- neural guard part I, scene I3 (the device), its child neural_device_i.haro run ALONE (frozen at
+# 79992ffa3): 40 assertions, one '  ok' or '  FAIL' line each. Library: the Zig library, <shared-engine>/zig-out/bin/stz_neural.dll (aa2898dda, ReleaseSafe), SHA-256 a182c2384608df9a1402c4e4d0c07fe30242d25b92a5703ec6c05e1a56409aa2.
+# STZ_WGPU_DLL = <shared-engine>/zig-out/bin/wgpu_native.dll (the same file for both libraries), STZ_NEURAL_TINY_BERT =
+# <tiny-bert>. Run under the machine's GPU lease: byte 0 of both real stz_gpu_lease_*.lock files in the user's TEMP
+# held for the run (lease_run.py), the run's own TEMP and TMP a fresh empty folder removed after it.
+  ok   gpustate() = 0: untried in a fresh library
+  ok   gpuruntimepath(wgpu-native) = 1
+  ok   backbonef16available() = 0 or 1
+  ok   gpustate() = 1: f16available opened the device
+  ok   modelexpect(tiny, its digest) = 1, modelload(tiny) = 1
+  ok   backbonesupported() = 1
+  ok   routereset = 1, embed(the cat) = 32, routecount(1) = 1: under the line of 32 tokens, the CPU
+  ok   backboneembed(the cat) answers 32 numbers
+  ok   a unit vector: its squared length within 1e-4 of 1
+  ok   the GPU's vector and the CPU's: cosine 0.999 or more
+  ok   backbonedispatches() = 18: Q, K and V as one product
+  ok   attentionvariantused() = 0, weightsf16() = 0
+  ok   backboneweightbytes() above 0
+  ok   phasems(4) above 0, and phases 0 to 3 sum to it within 1e-6 ms
+  ok   three products: backbonedispatches() = 22
+  ok   the same weight bytes either way
+  ok   the same vector within 1e-5 a value
+  ok   setmintokens(2): embed(the cat) = 32, served by the backbone: routecount(0) = 1, (1) = 0
+  ok   embedat reads the backbone's vector, within 1e-6 a value
+  ok   variantset(attention, 4, 32, 16, red64) = 0; the forward used variant 1
+  ok   red64's vector within 1e-5 of the generic's
+  ok   gpucounter(16): variant dispatches counted, 1 or more
+  ok   variantset(matmul, 4, 96, 32, reg8) = 0; the vector within 1e-5 of the generic's
+  ok   variantclear() = 1
+  ok   setweightsf16(1): weightsf16() = f16available() (taken only when granted)
+  ok   the weight bytes halve at f16 (unchanged when f16 is not granted)
+  ok   the f16 forward's vector: cosine 0.999 or more with the f32 one
+  ok   setthreshold(1): embed(the cat) = 32 and the router claimed 1 product or more
+  ok   no scalar fallback, the state still 1
+  ok   the CPU graph with its products on the GPU: cosine 0.999 or more with the CPU's
+  ok   setthreshold(1.5e9): embed = 32, no product claimed
+  ok   attentionfoundry(4, 384, 2, 3, 0) = 0: a head of 192
+  ok   3 judged, hidden 3, red64/128/256 not eligible (-1), no winner, ratio 1
+  ok   mask 2 (red64 only): 0, then -1, -2, -2
+  ok   with a device: 1 token, 30 wide in 4 heads, 257 tokens = 3, 3, 3
+  ok   attentionfoundry(14, 32, 2, 3, 0) = 0, hidden 11, 3 judged
+  ok   each RED variant was judged: verified 0 or 1
+  ok   the winner is 0 to 3, its ratio 1 or more
+  ok   mask 16, the broken sibling alone: 0, and it is never verified (slot 28 = 0)
+  ok   gpustate() = 1 at the end, and the GPU layer dispatched (gpucounter(2) above 0)
