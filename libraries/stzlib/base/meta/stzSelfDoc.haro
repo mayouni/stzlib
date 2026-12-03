@@ -56,7 +56,7 @@ class stzSelfDoc from stzObject
 
 	# Reads a class's methods and doc blocks from its source, including the ones it inherits, so it can answer questions about them.
 	#
-	#   pcTarget   a class name, or the path of a .ring file for the class it names
+	#   ptTarget   a class name, or the path of a .ring file for the class it names
 	#   returns    nothing; the object is built
 	#   note       a path harvests only that file's class, with no inherited methods
 	#   warning    anything that is not a text raises an error; an unknown class name builds an
@@ -127,7 +127,7 @@ class stzSelfDoc from stzObject
 	end
 	# TRUE if the class has a method of that name, own or inherited; case is ignored.
 	#
-	#   pcName     the method name
+	#   ptName     the method name
 	#   returns    TRUE or FALSE
 	#   see        MethodNames, DescriptionOf
 	def HasMethod(ptName)
@@ -135,7 +135,7 @@ class stzSelfDoc from stzObject
 	end
 	# Returns the brief written above a method.
 	#
-	#   pcName     the method name, in any case
+	#   ptName     the method name, in any case
 	#   returns    a text; empty for an unknown method or an undocumented one
 	#   see        ExplainMethod, RecordOf
 	def DescriptionOf(ptName)
@@ -145,7 +145,7 @@ class stzSelfDoc from stzObject
 	end
 	# Returns the class that defines a method: this class or an ancestor it inherits from.
 	#
-	#   pcName     the method name
+	#   ptName     the method name
 	#   returns    a text; empty for an unknown method
 	#   see        NumberOfInheritedMethods, DescriptionOf
 	#@ aka  The class that actually DEFINES pcName (this class or an ancestor it inherits from). "" if the method is unknown.
@@ -172,7 +172,7 @@ class stzSelfDoc from stzObject
 	#==========================================================#
 	# Explains a method in plain words: its brief, parameter roles, return, notes, see-also, example and the form its name implies.
 	#
-	#   pcName     the method name
+	#   ptName     the method name
 	#   returns    a multi-line text; a sentence saying the method is absent for an unknown name
 	#   note       everything is read from what the author wrote and from the tests; nothing is
 	#              invented or generated
@@ -242,7 +242,7 @@ class stzSelfDoc from stzObject
 	end
 	# Returns what the author wrote in a method's doc block, field by field.
 	#
-	#   pcName     the method name
+	#   ptName     the method name
 	#   returns    a hash list [ :name, :brief, :params, :fields, :returns, :notes, :see, :example,
 	#              :since, :status ]; an empty list for an unknown method
 	#   note       the record is read from the class's own source, so an inherited method answers
@@ -267,7 +267,7 @@ class stzSelfDoc from stzObject
 	#==========================================================#
 	# Returns the three methods whose meaning best matches a plain-English question, best first.
 	#
-	#   pcQuestion   the question in plain English
+	#   ptQuestion   the question in plain English
 	#   returns      a list of [ name, score, description ] rows; empty when nothing shares a word
 	#                with the question
 	#   note         the word match runs first and a loaded embedding or reranker model rescues
@@ -279,8 +279,8 @@ class stzSelfDoc from stzObject
 	end
 	# Returns the methods whose meaning best matches a question, up to a number asked for, best first.
 	#
-	#   pcQuestion   the question in plain English
-	#   n            how many methods to return, 3 when below 1
+	#   ptQuestion   the question in plain English
+	#   pxN          how many methods to return, 3 when below 1
 	#   returns      a list of [ name, score, description ] rows
 	#   note         a question about an entity of the world, such as what is X, puts a (world) row
 	#                first
@@ -371,7 +371,7 @@ class stzSelfDoc from stzObject
 	end
 	# Returns the name of the single method that best matches a question.
 	#
-	#   pcQuestion   the question in plain English
+	#   ptQuestion   the question in plain English
 	#   returns      a text; empty when nothing matches
 	#   note         it can pick a method whose words overlap the question rather than the one
 	#                meant, such as init for a question about a precondition
@@ -387,7 +387,7 @@ class stzSelfDoc from stzObject
 	#==========================================================#
 	# Turns a plain-English intent into a call template on this class, by grammar when the class has the method and by meaning otherwise.
 	#
-	#   pcIntent   what is wanted, in plain English
+	#   ptIntent   what is wanted, in plain English
 	#   returns    a text such as Q(...).Forget("...", "...", "...") followed by how it was resolved
 	#   note       when nothing matches it says that no method in the class does
 	#   see        MethodForIntent, Ask
@@ -423,7 +423,7 @@ class stzSelfDoc from stzObject
 	end
 	# Returns the name of the method that an intent resolves to, by grammar first and then by retrieval.
 	#
-	#   pcIntent   what is wanted, in plain English
+	#   ptIntent   what is wanted, in plain English
 	#   returns    a text; empty when nothing matches
 	#   see        HowTo, BestMethodFor
 	#@ aka  The resolved method NAME only (DATA), grammar-first then retrieval.

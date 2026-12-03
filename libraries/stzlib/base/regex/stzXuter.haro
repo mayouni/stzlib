@@ -99,10 +99,14 @@ class stzXuter from stzObject
 	@vLastPositions = []
 	@vLastResults = []
 
+	# Creates an empty Xuter: no trigger, no code, no thought.
+	#
+	#   returns    nothing; the object is built
+	#   see        AddTrigger, Process
 	def init
 	end
 
-	# The medium this Xuter reads: number, time or graph.
+	# Returns the medium this Xuter reads: number, time or graph.
 	#
 	#   returns    a text
 	#   see        Process
@@ -226,7 +230,7 @@ class stzXuter from stzObject
 		return xValue
 	end
 
-	# TRUE when a computed value differs from the match: another type, or another value.
+	# TRUE if a computed value differs from the match: another type, or another value.
 	#
 	#   pxComputed   the value the codes produced
 	#   pxMatched    the matched value
@@ -267,7 +271,7 @@ class stzXuter from stzObject
 		return nId
 	end
 
-	# The log of thoughts: one entry for each match whose value the codes changed.
+	# Returns the log of thoughts, one entry for each match whose value the codes changed.
 	#
 	#   returns    a list of entries, each a list of [ key, value ] pairs
 	#   note       State is the same call
@@ -275,11 +279,15 @@ class stzXuter from stzObject
 	def Thoughts
 		return @vThoughts
 	end
+	# Returns the log of thoughts, the same call as Thoughts.
+	#
+	#   returns    a list of entries, each a list of [ key, value ] pairs
+	#   see        Thoughts, Why
 	def State
 		return @vThoughts
 	end
 
-	# The lines that say why a thought exists: its own line, then those of the thoughts it was made from.
+	# Returns the lines that say why a thought exists: its own line, then those of the thoughts it was made from.
 	#
 	#   pnId       a thought's id
 	#   returns    a list of texts, the thought first; [ ] for an unknown id
@@ -290,7 +298,10 @@ class stzXuter from stzObject
 		return StzThoughtsWhy(@vThoughts, pnId)
 	end
 
-	# The codes that raised during the last run: [ :trigger, :value, :error ] each.
+	# Returns the codes that raised during the last run, one record each.
+	#
+	#   returns    a list of records [ :trigger, :value, :error ]; [ ] when no code raised
+	#   see        RunCodes, Process
 	def Failures
 		return @vFailures
 	end
@@ -301,15 +312,31 @@ class stzXuter from stzObject
 		@vFailures = []
 	end
 
+	# Returns the trigger that matched, for each match of the last run.
+	#
+	#   returns    a list of trigger names, in the order of Matches
+	#   see        Matches, Process
 	def Triggers
 		return @vLastTriggers
 	end
+	# Returns the matched values of the last run, trigger by trigger.
+	#
+	#   returns    a list of values, in the order found
+	#   see        Positions, Results
 	def Matches
 		return @vLastMatches
 	end
+	# Returns the position of each match of the last run in its input.
+	#
+	#   returns    a list of numbers, in the order of Matches
+	#   see        Matches
 	def Positions
 		return @vLastPositions
 	end
+	# Returns what the codes made of each match of the last run.
+	#
+	#   returns    a list of values, in the order of Matches
+	#   see        Matches, Failures
 	def Results
 		return @vLastResults
 	end
@@ -332,6 +359,12 @@ class stzNumbrexuter from stzXuter
 
 	@tMedium = "number"
 
+	# Finds the numbers of an input that a stzNumbrex pattern matches, each paired with its rank.
+	#
+	#   pxInput    the input
+	#   ptPattern  the pattern, in the language of this Xuter's medium
+	#   returns    a list of [ match, position ] pairs; [ ] when the input is no number and no list
+	#   see        stzNumbrex, Process
 	def FindMatchesZ(pxInput, ptPattern)
 		vFound = []
 		vInput = []
@@ -371,6 +404,12 @@ class stzTimexuter from stzXuter
 
 	@tMedium = "time"
 
+	# Finds the dates and durations of an input that a stzTimex pattern matches.
+	#
+	#   pxInput    the input
+	#   ptPattern  the pattern, in the language of this Xuter's medium
+	#   returns    a list of [ match, position ] pairs; [ ] when nothing matches
+	#   see        stzTimex, Process
 	def FindMatchesZ(pxInput, ptPattern)
 		vFound = []
 		oTmx = new stzTimex(ptPattern)
@@ -417,6 +456,12 @@ class stzGraphexuter from stzXuter
 
 	@tMedium = "graph"
 
+	# Finds the paths of a graph that a stzGraphex pattern matches.
+	#
+	#   pxInput    the input
+	#   ptPattern  the pattern, in the language of this Xuter's medium
+	#   returns    a list of [ match, position ] pairs; [ ] when the input is no stzGraph
+	#   see        stzGraphex, Process
 	def FindMatchesZ(pxInput, ptPattern)
 		vFound = []
 		if not StzIsTrue(@IsStzGraph(pxInput))

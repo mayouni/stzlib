@@ -87,7 +87,7 @@ end
 class stzCodeRule from stzGraphRule
 	# Builds a code rule of that name in the code domain; it is a graph rule whose checker queries a code graph.
 	#
-	#   pcName     the rule's name
+	#   ptName     the rule's name
 	#   returns    nothing; the object is built
 	#   see        stzCodeRuleSet, stzGraphRule
 	def init(ptName)

@@ -221,7 +221,9 @@ class stzListexuter from stzObject
     # Helper Methods   #
     #------------------#
     
-    # Returns every sublist of a list that a list pattern matches: the runs of items nested inside it, and every contiguous run of its own items, the whole list among them.
+    # Returns every sublist of a list that a list pattern matches, nested runs and runs of its own items alike.
+    #
+    # The runs are those of the items nested inside the list, and every contiguous run of its own items, the whole list among them.
     #
     #   pxList      the list to search
     #   pxListex    a stzListex built from the pattern
@@ -294,12 +296,16 @@ class stzListexuter from stzObject
         @vFailures = []
     end
 
-	# The medium this Xuter reads: the text list.
+	# Returns the medium this Xuter reads: the list.
+	#
+	#   returns    the text "list"
+	#   see        Process
 	def Medium
 		return "list"
 	end
-	# The state log in the shape every Xuter shares: one thought per entry, with :id, :xuter, :trigger, :pattern,
-	# :medium, :value, :computed, :position, :dependson and :round.
+	# Returns the state log in the shape every Xuter shares, one thought for each entry.
+	#
+	# An entry carries :id, :xuter, :trigger, :pattern, :medium, :value, :computed, :position, :dependson and :round.
 	#
 	#   returns    a list of entries, each a list of [ key, value ] pairs
 	#   note       State keeps its own shape for its callers; :dependson is [ ] here, since a thought of one Xuter is
@@ -316,7 +322,7 @@ class stzListexuter from stzObject
 		end
 		return vOut
 	end
-	# The lines that say why a thought exists, as every Xuter says them.
+	# Returns the lines that say why a thought exists, as every Xuter says them.
 	#
 	#   pnId       a thought's id, its rank in Thoughts
 	#   returns    a list of texts; [ ] for an unknown id

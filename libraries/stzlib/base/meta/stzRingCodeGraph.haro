@@ -58,7 +58,7 @@ class stzRingCodeGraph from stzCodeGraph
 
 	# Builds a Ring code graph, scanning every .ring file of a folder, or an empty graph when the path is empty.
 	#
-	#   pcRootPath   the folder to scan, below which every sub-folder is scanned too
+	#   ptRootPath   the folder to scan, below which every sub-folder is scanned too
 	#   returns      nothing; the object is built
 	#   warning      a path that is not a folder raises the file-system error of dir
 	#   see          ScanSource, StzRingCodeGraphFromSource
@@ -110,8 +110,8 @@ class stzRingCodeGraph from stzCodeGraph
 	end
 	# Scans one Ring source text: class headers with their parent, methods, and the calls found in method bodies.
 	#
-	#   pcContent   the Ring source text
-	#   pcFile      the file name recorded for what it finds
+	#   ptContent   the Ring source text
+	#   ptFile      the file name recorded for what it finds
 	#   returns     nothing
 	#   note        call edges appear only after BuildGraph and the private resolve step that
 	#               StzRingCodeGraphFromSource and the folder constructor run, so a graph filled by
@@ -299,7 +299,7 @@ class stzRingCodeGraph from stzCodeGraph
 	end
 	# Returns the methods whose body calls the named method, by name.
 	#
-	#   pcMethod   the name of the method that is called
+	#   ptMethod   the name of the method that is called
 	#   returns    a list of hash lists [ :class, :method ], without repeats
 	#   note       the name is matched without regard to case
 	#   see        CalleesOf, CallEdges
@@ -322,8 +322,8 @@ class stzRingCodeGraph from stzCodeGraph
 	end
 	# Returns the names of the defined methods that one method calls.
 	#
-	#   pcClass    the class of the calling method
-	#   pcMethod   the calling method
+	#   ptClass    the class of the calling method
+	#   ptMethod   the calling method
 	#   returns    a list of text
 	#   note       the class and method are matched without regard to case; an unknown pair answers
 	#              an empty list

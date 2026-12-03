@@ -282,12 +282,16 @@ class stzRegexuter from stzObject
 		@vFailures = []
 	end
 
-	# The medium this Xuter reads: the text text.
+	# Returns the medium this Xuter reads: the text.
+	#
+	#   returns    the text "text"
+	#   see        Process
 	def Medium
 		return "text"
 	end
-	# The state log in the shape every Xuter shares: one thought per entry, with :id, :xuter, :trigger, :pattern,
-	# :medium, :value, :computed, :position, :dependson and :round.
+	# Returns the state log in the shape every Xuter shares, one thought for each entry.
+	#
+	# An entry carries :id, :xuter, :trigger, :pattern, :medium, :value, :computed, :position, :dependson and :round.
 	#
 	#   returns    a list of entries, each a list of [ key, value ] pairs
 	#   note       State keeps its own shape for its callers; :dependson is [ ] here, since a thought of one Xuter is
@@ -304,7 +308,7 @@ class stzRegexuter from stzObject
 		end
 		return vOut
 	end
-	# The lines that say why a thought exists, as every Xuter says them.
+	# Returns the lines that say why a thought exists, as every Xuter says them.
 	#
 	#   pnId       a thought's id, its rank in Thoughts
 	#   returns    a list of texts; [ ] for an unknown id
@@ -321,7 +325,7 @@ class stzRegexuter from stzObject
 	def Failures
 		return @vFailures
 	end
-	# TRUE when a computed value differs from the match: another type, or another value.
+	# TRUE if a computed value differs from the match: another type, or another value.
 	#
 	#   pxComputed    the value the codes produced
 	#   pxMatched     the text matched

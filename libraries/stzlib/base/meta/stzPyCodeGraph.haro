@@ -91,7 +91,7 @@ class stzPyCodeGraph from stzCodeGraph
 
 	# Builds a Python code graph, scanning a folder of .py files with the indentation floor when a path is given.
 	#
-	#   pcRootPath   the folder to scan, or an empty text for an empty graph to fill with ScanSource
+	#   ptRootPath   the folder to scan, or an empty text for an empty graph to fill with ScanSource
 	#   returns      nothing; the object is built
 	#   note         a path that is not a folder raises the file-system error of dir
 	#   warning      the floor is a structural scan with no dependency and no call edges; use
@@ -121,8 +121,8 @@ class stzPyCodeGraph from stzCodeGraph
 	end
 	# Parses a Python source text with Python's own ast, through a spawned interpreter, and adds what it finds, calls included.
 	#
-	#   pcSource   the Python source text
-	#   pcFile     the file name recorded for what it finds
+	#   ptSource   the Python source text
+	#   ptFile     the file name recorded for what it finds
 	#   returns    nothing; call BuildGraph afterwards
 	#   note       not run when this was documented: it spawns a system interpreter; the backend is
 	#              read from the code
@@ -241,8 +241,8 @@ class stzPyCodeGraph from stzCodeGraph
 	end
 	# Scans one Python source text with the indentation floor and adds its classes, methods, functions and imports to the graph.
 	#
-	#   pcSource   the Python source text
-	#   pcFile     the file name recorded for what it finds
+	#   ptSource   the Python source text
+	#   ptFile     the file name recorded for what it finds
 	#   returns    nothing; call BuildGraph afterwards
 	#   note       reads class headers with several bases, def and async def, and import and from
 	#              lines; it records no call edges
