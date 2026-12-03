@@ -1,0 +1,115 @@
+gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 275 assertions in 11 parts -- scenes: device
+
+-- Scene A0. the seam: each of part A's 56 names answers a call, with no device -- SKIPPED: a CPU scene, and STZ_GPU_GUARD_SCENES is device
+
+-- Scene A1. the error slots, and a runtime that cannot load -- SKIPPED: a CPU scene, and STZ_GPU_GUARD_SCENES is device
+
+-- Scene A2. the counters: a refusal for want of a device is counted where it is refused -- SKIPPED: a CPU scene, and STZ_GPU_GUARD_SCENES is device
+
+-- Scene A3. the VRAM budget and the tile limit -- SKIPPED: a CPU scene, and STZ_GPU_GUARD_SCENES is device
+
+-- Scene A4. calibration: the flat line -- SKIPPED: a CPU scene, and STZ_GPU_GUARD_SCENES is device
+
+-- Scene A5. calibration: the shaped store, interpolated and never extrapolated -- SKIPPED: a CPU scene, and STZ_GPU_GUARD_SCENES is device
+
+-- Scene A6. the readers that need no device: lease, close hooks, memory witness, features -- SKIPPED: a CPU scene, and STZ_GPU_GUARD_SCENES is device
+
+-- Scene A7. the list arguments, with no device: what the bridge refuses before the device is asked -- SKIPPED: a CPU scene, and STZ_GPU_GUARD_SCENES is device
+
+-- Scene A8. the input rule -- SKIPPED: a CPU scene, and STZ_GPU_GUARD_SCENES is device
+
+-- Scene A9. a device, tiny sizes: buffers, kernels, dispatch, tiles, batches, frames, textures, eviction, loss (one child process, under the GPU lease) --
+  ok   init(wgpu-native) = 1: a device is open
+  ok   isavailable() = 1
+  ok   adaptercount() >= 1
+  ok   selectedadapter() is one of them
+  ok   adaptername(selected) names the device
+  ok   lease(0) = 1 taken, 2 taken after a wait, or 4 off
+  ok   lease(3): held unless the lease is off
+  ok   vraminuse() = 0
+  ok   buffernew(16) answers an id above 0
+  ok   buffersize = 16 bytes
+  ok   vraminuse() = 16
+  ok   counter(8) = 1 live buffer
+  ok   uploadlist(b, [1, 2.5, -3, 4]) = 0
+  ok   downloadlist(b, 4) reads them back
+  ok   counter(2) = 32 bytes moved: 16 up, 16 down
+  ok   uploadlist(b, two rows of 2) = 0
+  ok   the rows land row-major
+  ok   uploadlist of 5 numbers (20 bytes) into 16 = 3
+  ok   downloadlist(b, 5) = the empty list: 20 bytes past 16
+  ok   downloadlist(b, 2) reads the first 8 bytes
+  ok   uploadlistu32(c, [1, 2, 3, 4294967295]) = 0
+  ok   read as i32s: 4294967295 is -1
+  ok   filli32(c, -7, 4) = 0
+  ok   downloadi32list(c, 4) = four -7
+  ok   filli32(c, 1, 5): 20 bytes into 16 = 3
+  ok   kernelcompile(the doubling kernel) answers an id >= 1
+  ok   the same text again answers the same id, from the cache
+  ok   counter(4) = 1 compile, counter(5) = 1 hit
+  ok   dispatch(k, [b], 1, 1) = 0, sync() = 0
+  ok   each item doubled
+  ok   dispatch with no buffer = 3
+  ok   dispatch of a kernel id past the last = 3
+  ok   dispatch of 0 workgroups = 3
+  ok   dispatch over an id that is no live buffer = 2 (STALE)
+  ok   kernelcompile(WGSL that does not parse) = 0
+  ok   and firsterror() names the cause
+  ok   the params kernel is the next id: a refused compile keeps none
+  ok   dispatchparams(k2, 3, [10], [b], 1) = 0
+  ok   items 1 to 3 got 10, item 4 none: nElems is 3
+  ok   batchbegin() = 0, batchactive() = 1
+  ok   two dispatches inside the batch = 0, 0
+  ok   batchend() = 0, batchactive() = 0
+  ok   both ran: each item times 4
+  ok   batchend() again = 3
+  ok   framebegin() = 0, again = 0 (idempotent), frameactive() = 1
+  ok   a dispatch in the frame = 0, frameend() = 0
+  ok   frameactive() = 0, frameend() again = 3
+  ok   the frame's dispatch ran
+  ok   dispatch(k, [d], 4, 1) in 4 tiles = 0
+  ok   all 16 items doubled, each tile at its offset
+  ok   texturenew(2, 2, nearest) answers an id above 0
+  ok   texturewidth, textureheight = 2, 2
+  ok   vraminuse() = 112: buffers 16 + 16 + 64, texture 16
+  ok   texturewrite(t, 16 bytes) = 0
+  ok   texturewrite(t, 15 bytes) = 3
+  ok   a render target takes no write = 3
+  ok   texturefree(target) = 0, again = 2, its width = -1
+  ok   texturenew(0, 2, 1), (2, 2, 5), (16385, 1, 1) = 0, 0, 0
+  ok   texturefree(t) = 0, counter(13) = 0 live textures
+  ok   bufferfree(b) = 0, again = 2, buffersize(b) = -1
+  ok   vraminuse() = 0, counter(8) = 0
+  ok   the third 16 evicts the first: buffersize(e1) = -1, buffersize(e3) = 16
+  ok   counter(7) = 1 eviction, vraminuse() = 32
+  ok   buffernew(64) past the whole budget = 0
+  ok   shutdown() = 1, isavailable() = 0, lease(3) = 0
+  ok   buffernew(16) = 0 with no device, selectedadapter() = -1
+  ok   the adapters are kept
+  ok   init() again = 1
+  ok   simulatedeviceloss() = 1: the loss is noticed, isavailable() = 0
+  ok   init() after the loss = 1: a new device
+  ok   shutdown() = 1
+  (scene wall time: 3388 ms)
+
+-- Part B (colour, the host contract, 3D math, meshes, the PNG codec): no scenes yet --
+
+-- Part C (shaped text, the glyph atlas): no scenes yet --
+
+-- Part D1 (the WGSL transpiler): no scenes yet --
+
+-- Part D2 (the WGSL interpreter, fragments, specs): no scenes yet --
+
+-- Part E (the op library, the foundry): no scenes yet --
+
+-- Part F (scan, compact, sort, segmented scan, FFT, SpMV): no scenes yet --
+
+-- Part G (the checker): no scenes yet --
+
+-- Part H (the fuzzer): no scenes yet --
+
+-- Part I (render passes, surfaces, the 3D scene): no scenes yet --
+
+-- Part J (the 2D scene): no scenes yet --
+
+gpu guard: 71 passed, 0 failed, 204 not run, of 275 assertions

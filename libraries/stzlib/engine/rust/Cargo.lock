@@ -211,6 +211,23 @@ name = "stz_ggml"
 version = "0.1.0"
 
 [[package]]
+name = "stz_gpu"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_gpucore",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_gpucore"
+version = "0.1.0"
+dependencies = [
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_graph"
 version = "0.1.0"
 dependencies = [

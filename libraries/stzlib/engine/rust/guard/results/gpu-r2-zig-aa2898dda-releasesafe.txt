@@ -1,0 +1,2196 @@
+gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions in 11 parts -- scenes: all
+
+-- Scene A0. the seam: each of part A's 56 names answers a call, with no device --
+  ok   init(a path where no file is) = 0
+  ok   isavailable() = 0
+  ok   adaptercount() = 0: no runtime, no adapters
+  ok   adaptername(0) = the empty text
+  ok   selectadapter(0) = 0: no adapter 0
+  ok   selectedadapter() = -1
+  ok   lasterror() = wgpu runtime not loadable
+  ok   firsterror() = wgpu runtime not loadable
+  ok   errorclear() = 1
+  ok   framebegin() = 1 (FALLBACK)
+  ok   frameend() = 3 (BAD_ARG: no frame is open)
+  ok   frameactive() = 0
+  ok   shutdown() = 1
+  ok   vrambudget() = 1073741824 bytes (1 << 30, the default)
+  ok   setvrambudget(4096): vrambudget() = 4096
+  ok   vraminuse() = 0
+  ok   tilelimit() = 32768 workgroups (the default)
+  ok   settilelimit(64): tilelimit() = 64
+  ok   counter(15) = -1: no counter 15
+  ok   countersreset() = 1
+  ok   closehooks(0) = 0
+  ok   processmemory(3) = -1: 0 to 2 only
+  ok   lease(0) = 0: no lease was asked for
+  ok   simulatedeviceloss() = 0: no device to lose
+  ok   buffernew(16) = 0
+  ok   bufferfree(1) = 2 (STALE)
+  ok   buffersize(1) = -1
+  ok   bufferuploadlist(1, [1, 2]) = 1 (FALLBACK)
+  ok   bufferuploadlistu32(1, [1, 2]) = 1 (FALLBACK)
+  ok   bufferdownloadlist(1, 2) = the empty list
+  ok   bufferfilli32(1, 7, 2) = 1 (FALLBACK)
+  ok   bufferdownloadi32list(1, 2) = the empty list
+  ok   kernelcompile(a kernel) = 0
+  ok   dispatch(1, [1], 1, 1) = 1 (FALLBACK)
+  ok   sync() = 1 (FALLBACK)
+  ok   batchbegin() = 1 (FALLBACK)
+  ok   batchend() = 3 (BAD_ARG: no batch is open)
+  ok   batchactive() = 0
+  ok   calibset(a0, 100) = 1
+  ok   calibget(a0) = 100
+  ok   shoulddispatch(a0, 1000) = 0: no device
+  ok   calibfill(a0, 50) = 1
+  ok   calibsetshaped(a0, 1000, 16, 2) = 1
+  ok   calibfillshaped(a0, 1000, 256, 4) = 1
+  ok   calibgetshaped(a0, 1000, 16) = 2
+  ok   calibestimateshaped(a0, 1000, 16) = 2
+  ok   calibrouteshaped(a0, 1000, 16) = 1: log2 2 is past log2 1.3
+  ok   shoulddispatchshaped(a0, 1000, 16) = 0: no device
+  ok   shapeclass(1000) = 10
+  ok   dispatchparams(1, 4, [], [1], 1) = 1 (FALLBACK)
+  ok   feature(0) = 0
+  ok   texturenew(2, 2, 1) = 0
+  ok   texturefree(1) = 2 (STALE)
+  ok   texturewidth(1) = -1
+  ok   textureheight(1) = -1
+  ok   texturewrite(1, 4 bytes) = 1 (FALLBACK)
+  (scene wall time: 0 ms)
+
+-- Scene A1. the error slots, and a runtime that cannot load --
+  ok   after errorclear, lasterror() = the empty text
+  ok   after errorclear, firsterror() = the empty text
+  ok   init(a path where no file is) = 0
+  ok   lasterror() = wgpu runtime not loadable
+  ok   firsterror() = wgpu runtime not loadable
+  ok   init(kernel32.dll, which has none of wgpu's functions) = 0
+  ok   lasterror() = wgpu runtime not loadable
+  ok   init(a path where no file is) = 0 again: kernel32 was not kept
+  ok   isavailable() = 0
+  ok   errorclear empties the last slot
+  (scene wall time: 1 ms)
+
+-- Scene A2. the counters: a refusal for want of a device is counted where it is refused --
+  ok   after countersreset, counter(0) = 0
+  ok   after countersreset, counter(1) = 0
+  ok   after countersreset, counter(2) = 0
+  ok   after countersreset, counter(3) = 0
+  ok   after countersreset, counter(4) = 0
+  ok   after countersreset, counter(5) = 0
+  ok   after countersreset, counter(6) = 0
+  ok   after countersreset, counter(7) = 0
+  ok   after countersreset, counter(8) = 0
+  ok   after countersreset, counter(9) = 0
+  ok   after countersreset, counter(10) = 0
+  ok   after countersreset, counter(11) = 0
+  ok   after countersreset, counter(12) = 0
+  ok   after countersreset, counter(13) = 0
+  ok   after countersreset, counter(14) = 0
+  ok   counter(-1) = -1
+  ok   counter(15) = -1
+  ok   buffernew with no device counts one fallback
+  ok   bufferuploadlist with no device counts one
+  ok   frameend and batchend refuse before the device: none counted
+  ok   kernelcompile with no device counts one
+  ok   an empty list is BAD_ARG in the bridge: none counted
+  ok   texturenew with no device counts one
+  ok   no byte moved
+  ok   no submit
+  ok   countersreset: counter(3) = 0
+  ok   countersreset keeps the live-buffer gauge, here 0
+  (scene wall time: 0 ms)
+
+-- Scene A3. the VRAM budget and the tile limit --
+  ok   vrambudget() = 1073741824
+  ok   setvrambudget(0) is ignored
+  ok   setvrambudget(-5) is ignored
+  ok   setvrambudget(2048.9) = 2048 bytes: cut toward zero
+  ok   setvrambudget(1) = 1
+  ok   setvrambudget(1 << 30) restores the default
+  ok   tilelimit() = 32768
+  ok   settilelimit(0.5) is ignored: under 1
+  ok   settilelimit(1) = 1
+  ok   settilelimit(100.7) = 100: cut toward zero
+  ok   settilelimit(-3) is ignored
+  ok   settilelimit(32768) restores the default
+  ok   vraminuse() = 0: no buffer was ever made
+  (scene wall time: 0 ms)
+
+-- Scene A4. calibration: the flat line --
+  ok   calibget(never set) = 0
+  ok   calibset(a4op, 1000): calibget = 1000
+  ok   shoulddispatch(a4op, 5000) = 0: no device
+  ok   calibfill does not replace a value set
+  ok   calibset replaces
+  ok   calibfill(a4fresh, 50) fills an unset name
+  ok   a second fill does not replace the first
+  ok   calibset(a4fresh, 0) = 0
+  ok   a fill over 0 fills
+  ok   calibget(A4OP) = 0: names are bytes, case counts
+  ok   a UTF-8 name (h, e-acute, te: 5 bytes) is kept
+  ok   and is not its ASCII twin
+  ok   the empty name is a name
+  (scene wall time: 0 ms)
+
+-- Scene A5. calibration: the shaped store, interpolated and never extrapolated --
+  ok   shapeclass(0) = 0
+  ok   shapeclass(1) = 0
+  ok   shapeclass(2) = 1
+  ok   shapeclass(3) = 2
+  ok   shapeclass(16) = 4
+  ok   shapeclass(1024) = 10
+  ok   shapeclass(1025) = 11
+  ok   shapeclass(-5) = 0
+  ok   shapeclass(10^30) = 63: the cap
+  ok   calibgetshaped(a5, 1000, 16) = 0.5
+  ok   the same class (600 is class 10, 9 is class 4) = 0.5
+  ok   class 11 was never measured: 0
+  ok   route(a5, 1000, 16) = 0: log2 0.5 = -1
+  ok   estimate(a5, 1000, 16) = 0.5
+  ok   estimate at class 11 = 2: interpolated between 0.5 and 8
+  ok   route at class 11 = 1
+  ok   estimate at class 13 = 0: never extrapolated
+  ok   route at class 13 = 0: no flat line either
+  ok   estimate(a5, 1000, 64) = 2: between the widths
+  ok   route(a5, 1000, 64) = 1
+  ok   a filled class decides alone: route = 1 (log2 4 = 2)
+  ok   a flat line set explicitly outranks it: 16000 < 10^9, route 0
+  ok   and the estimate is 0: the flat line decides
+  ok   set explicitly, the class decides again: route 1
+  ok   estimate 4
+  ok   a fill does not replace a measured class
+  ok   route(a5flat, 100, 10) = 1: 1000 >= 500
+  ok   route(a5flat, 10, 10) = 0: 100 < 500
+  ok   shoulddispatchshaped(a5flat, 100, 10) = 0: no device
+  (scene wall time: 0 ms)
+
+-- Scene A6. the readers that need no device: lease, close hooks, memory witness, features --
+  ok   lease(0) = 0: none was asked for
+  ok   lease(1) = 0 ms waited
+  ok   lease(2) = 0: no other holder met
+  ok   lease(3) = 0: none held
+  ok   lease(4) = -1
+  ok   lease(-1) = -1
+  ok   closehooks(0) = 0: no layer registered one
+  ok   closehooks(1) = 0: none dropped
+  ok   closehooks(2) = -1
+  ok   closehooks(-1) = -1
+  ok   processmemory(-1) = -1
+  ok   processmemory(3) = -1
+  ok   feature(0) = 0: no adapter offered shader-f16
+  ok   feature(1) = 0
+  ok   feature(2) = 0
+  ok   feature(3) = 0
+  ok   feature(9) = 0
+  (scene wall time: 0 ms)
+
+-- Scene A7. the list arguments, with no device: what the bridge refuses before the device is asked --
+  ok   uploadlist(1, []) = 3
+  ok   uploadlist(1, 5): no list = 3
+  ok   uploadlist(1, [[1, 2], [3]]): a ragged row = 3
+  ok   uploadlist(1, [[], [1]]): an empty first row = 3
+  ok   uploadlist(1, [[1, 2], 3]): a row that is no list = 3
+  ok   uploadlist(1, [[1, 2], [3, 4]]) = 1
+  ok   uploadlist(1, [1, 2.5, -3]) = 1
+  ok   uploadlistu32(1, []) = 3
+  ok   uploadlistu32(1, a text) = 3
+  ok   uploadlistu32(1, [1, 2]) = 1
+  ok   filli32(1, 7, 0) = 3
+  ok   filli32(1, 7, 3) = 1
+  ok   downloadlist(1, 0) = the empty list
+  ok   downloadi32list(1, 0) = the empty list
+  ok   dispatch(1, [], 1, 1) = 3
+  ok   dispatch(1, 9 ids, 1, 1) = 3
+  ok   dispatch(1, 7, 1, 1): no list = 3
+  ok   dispatchparams(1, 4, 15 scalars, [1], 1) = 3
+  ok   dispatchparams(1, 4, 14 scalars, [1], 1) = 1
+  ok   dispatchparams(1, 4, [], [], 1) = 3
+  ok   dispatchparams(1, 4, 0, [1], 1): scalars that are no list are none = 1
+  (scene wall time: 0 ms)
+
+-- Scene A8. the input rule --
+  FAIL buffersize() with no argument is refused -- got ANSWER -1, wanted a refusal naming the native
+  FAIL buffersize(1, 2) with an extra argument is refused -- got ANSWER -1, wanted a refusal naming the native
+  FAIL bufferfree(a text) is refused -- got ANSWER 2, wanted a refusal naming the native
+  FAIL bufferfree(1.5): an id that is no whole number is refused -- got ANSWER 2, wanted a refusal naming the native
+  FAIL setvrambudget(infinity) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL settilelimit(infinity) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL uploadlistu32(1, [2^32]) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL uploadlistu32(1, [-1]) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  ok   uploadlistu32(1, [2.7]): 2.7 is cut to 2, then FALLBACK
+  FAIL uploadlist(1, [1, a text]) is refused (the Zig reads 0) -- got ANSWER 1, wanted a refusal naming the native
+  FAIL dispatch(1, [a text], 1, 1) is refused (the Zig reads id 0) -- got ANSWER 1, wanted a refusal naming the native
+  FAIL downloadlist(1, -1) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL adaptername(2^31) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  ok   dispatch(1, [1], infinity, 1) = 1: the device is asked first
+  ok   texturenew(2, 2, infinity) = 0: the device is asked first
+  FAIL dispatchparams(1, 2.5, ...) is refused: nElems is a whole u32 -- got ANSWER 1, wanted a refusal naming the native
+  FAIL dispatchparams(1, -1, ...) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL a refusal leaves the library working: vrambudget() after it -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1073741824]
+  (scene wall time: 785 ms)
+
+-- Scene A9. a device, tiny sizes: buffers, kernels, dispatch, tiles, batches, frames, textures, eviction, loss (one child process, under the GPU lease) --
+  ok   init(wgpu-native) = 1: a device is open
+  ok   isavailable() = 1
+  ok   adaptercount() >= 1
+  ok   selectedadapter() is one of them
+  ok   adaptername(selected) names the device
+  ok   lease(0) = 1 taken, 2 taken after a wait, or 4 off
+  ok   lease(3): held unless the lease is off
+  ok   vraminuse() = 0
+  ok   buffernew(16) answers an id above 0
+  ok   buffersize = 16 bytes
+  ok   vraminuse() = 16
+  ok   counter(8) = 1 live buffer
+  ok   uploadlist(b, [1, 2.5, -3, 4]) = 0
+  ok   downloadlist(b, 4) reads them back
+  ok   counter(2) = 32 bytes moved: 16 up, 16 down
+  ok   uploadlist(b, two rows of 2) = 0
+  ok   the rows land row-major
+  ok   uploadlist of 5 numbers (20 bytes) into 16 = 3
+  ok   downloadlist(b, 5) = the empty list: 20 bytes past 16
+  ok   downloadlist(b, 2) reads the first 8 bytes
+  ok   uploadlistu32(c, [1, 2, 3, 4294967295]) = 0
+  ok   read as i32s: 4294967295 is -1
+  ok   filli32(c, -7, 4) = 0
+  ok   downloadi32list(c, 4) = four -7
+  ok   filli32(c, 1, 5): 20 bytes into 16 = 3
+  ok   kernelcompile(the doubling kernel) answers an id >= 1
+  ok   the same text again answers the same id, from the cache
+  ok   counter(4) = 1 compile, counter(5) = 1 hit
+  ok   dispatch(k, [b], 1, 1) = 0, sync() = 0
+  ok   each item doubled
+  ok   dispatch with no buffer = 3
+  ok   dispatch of a kernel id past the last = 3
+  ok   dispatch of 0 workgroups = 3
+  ok   dispatch over an id that is no live buffer = 2 (STALE)
+  ok   kernelcompile(WGSL that does not parse) = 0
+  ok   and firsterror() names the cause
+  ok   the params kernel is the next id: a refused compile keeps none
+  ok   dispatchparams(k2, 3, [10], [b], 1) = 0
+  ok   items 1 to 3 got 10, item 4 none: nElems is 3
+  ok   batchbegin() = 0, batchactive() = 1
+  ok   two dispatches inside the batch = 0, 0
+  ok   batchend() = 0, batchactive() = 0
+  ok   both ran: each item times 4
+  ok   batchend() again = 3
+  ok   framebegin() = 0, again = 0 (idempotent), frameactive() = 1
+  ok   a dispatch in the frame = 0, frameend() = 0
+  ok   frameactive() = 0, frameend() again = 3
+  ok   the frame's dispatch ran
+  ok   dispatch(k, [d], 4, 1) in 4 tiles = 0
+  ok   all 16 items doubled, each tile at its offset
+  ok   texturenew(2, 2, nearest) answers an id above 0
+  ok   texturewidth, textureheight = 2, 2
+  ok   vraminuse() = 112: buffers 16 + 16 + 64, texture 16
+  ok   texturewrite(t, 16 bytes) = 0
+  ok   texturewrite(t, 15 bytes) = 3
+  ok   a render target takes no write = 3
+  ok   texturefree(target) = 0, again = 2, its width = -1
+  ok   texturenew(0, 2, 1), (2, 2, 5), (16385, 1, 1) = 0, 0, 0
+  ok   texturefree(t) = 0, counter(13) = 0 live textures
+  ok   bufferfree(b) = 0, again = 2, buffersize(b) = -1
+  ok   vraminuse() = 0, counter(8) = 0
+  ok   the third 16 evicts the first: buffersize(e1) = -1, buffersize(e3) = 16
+  ok   counter(7) = 1 eviction, vraminuse() = 32
+  ok   buffernew(64) past the whole budget = 0
+  ok   shutdown() = 1, isavailable() = 0, lease(3) = 0
+  ok   buffernew(16) = 0 with no device, selectedadapter() = -1
+  ok   the adapters are kept
+  ok   init() again = 1
+  ok   simulatedeviceloss() = 1: the loss is noticed, isavailable() = 0
+  ok   init() after the loss = 1: a new device
+  ok   shutdown() = 1
+  (scene wall time: 2755 ms)
+
+-- Scene B0. the seam: each of part B's 34 names answers a call --
+  ok   colorrampstep(blue, 0.62) = 4488447 (0x447cff)
+  ok   colormixoklab(red, blue, 0) = red
+  ok   colormute(0x00aa00, 0, 0.7) = 10395294 (0x9e9e9e): no chroma kept is a grey
+  ok   colorlightness(black) = 0
+  ok   colorcontrastwcag(c, c) = 1
+  ok   colorcontrastapca(c, c) = 0
+  ok   colorhue(black) = 0
+  ok   colorchroma(black) = 0
+  ok   hostversion() = 1
+  ok   hostgroup() = 256
+  ok   hostmargin() = 256
+  ok   hostdefaultband() = 0.000001
+  ok   hostdefaultreps() = 7
+  ok   hostgroups(257) = 2
+  ok   hosthiddencount(7) = 5
+  ok   hosthiddenlen(4000, 4000, 2857) = 2857
+  ok   hostparamsbytes(3) = 20
+  ok   hosthiddeninput([1..6], 1, 6, 4) = the last 4, reversed
+  ok   pngencode(0, 1, empty, 1) = the empty text
+  ok   imagedecode(no image) = the empty list
+  ok   imagegrid(one 1x1 tile) answers [w, h, bytes]
+  ok   pnglaststat() before any encode = 0, 6, 0 and no rows
+  ok   meshcube(2) = 4294967297: slot 0, generation 1
+  ok   meshsphere(1, 2, 6) = 0: fewer than 3 segments
+  ok   meshtorus(0, 1, 8, 6) = 0: a ring radius of 0
+  ok   meshplane(1) = 4294967298: slot 1, generation 1
+  ok   meshfromobj(empty) = 0
+  ok   meshcustom([], [1], [0]) = 0
+  ok   meshfree(the cube) = 0
+  ok   meshstats(0) = the empty list
+  ok   mat4lookat(eye 0,0,5 at the origin, up y) = a translation of -5 in z
+  ok   mat4perspective(90, 2, 1, 3)
+  ok   mat4mul([1], [1]) answers nothing: no 16 numbers
+  ok   mat4project([1], 0, 0, 0, 1, 1) = the empty list
+  (scene wall time: 1 ms)
+
+-- Scene B1. colour: Oklab lightness, hue and chroma, WCAG and APCA contrast, ramp steps, mixes, mutes --
+  ok   lightness(white) = 0.9999999934735462
+  ok   lightness(red) = 0.6279553606145516
+  ok   hue(red) = 29.23388519234264 degrees
+  ok   chroma(red) = 0.25768330773615666
+  ok   hue(blue) = 264.05202063805507 degrees
+  ok   chroma(0x336699) = 0.09866435965710138
+  ok   wcag(white, black) = 21
+  ok   wcag(black, white) = 21: symmetric
+  ok   wcag(0x777777, white) = 4.478089453577214
+  ok   apca(black text on white) = 106.04067321268862
+  ok   apca(white text on black) = -107.88473318309848
+  ok   apca(0x777777 on white) = 71.11110332561125
+  ok   rampstep(blue, 0.92) = 14214655 (0xd8e5ff)
+  ok   rampstep(blue, 0.30) = 6021 (0x001785)
+  ok   rampstep(red, 0.5) = 12320768 (0xbc0000)
+  ok   rampstep(grey, 0.5) = 6513507 (0x636363): a grey stays grey
+  ok   mixoklab(red, blue, 0.5) = 9196450 (0x8c53a2)
+  ok   mixoklab(red, blue, 1) = blue
+  ok   mixoklab(white, black, 0.5) = 6513507 (0x636363)
+  ok   mixoklab(red, blue, -3) = red: t clamped to 0
+  ok   mixoklab(red, blue, 7) = blue: t clamped to 1
+  ok   mute(red, 0.3, 0.5) = 9065033 (0x8a5249)
+  ok   mute(red, -1, 0.5) = 6513507: a negative fraction keeps no chroma
+  (scene wall time: 0 ms)
+
+-- Scene B2. the host contract's numbers, and the hidden input --
+  ok   groups(0) = 0
+  ok   groups(1) = 1
+  ok   groups(256) = 1
+  ok   groups(4000) = 16
+  ok   groups(-5) = 0: a negative is read as 0
+  ok   groups(2.9) = 1: cut to 2
+  ok   groups(NaN) = 0
+  ok   hiddencount(0) = 1
+  ok   hiddencount(2) = 1
+  ok   hiddencount(256) = 181: 182, even, one less
+  ok   hiddencount(4000) = 2857
+  ok   hiddenlen(1, 10, 3) = 1: at least one
+  ok   hiddenlen(8000, 4000, 2857) = 5714: twice n keeps twice nb
+  ok   hiddenlen(5, 0, 3) = 1: n of 0
+  ok   paramsbytes(0) = 8
+  ok   paramsbytes(14) = 64
+  ok   paramsbytes(40) = 64: the cap
+  ok   paramsbytes(-2) = 8
+  ok   hiddeninput([1..6], 2, 3, 2): vec2 elements, each pair kept in order
+  ok   hiddeninput([1..6], 1.5, 6, 4): w cut to 1
+  ok   hiddeninput(7, ...) = the empty list: no list
+  ok   hiddeninput([], ...) = the empty list
+  ok   hiddeninput([1, 2], 0.5, 2, 2) = the empty list: w below 1
+  ok   hiddeninput([0.1, 0.2], 1, 2, 2): each float an f32
+  ok   hiddeninput(7 floats, w 2, 3, 2): 3 whole elements, the 7th float not one
+  (scene wall time: 0 ms)
+
+-- Scene B3. 3D math: lookat, perspective, mul, project --
+  ok   lookat(eye 4,3,10 at -1,2,0, up y)
+  ok   perspective(60, 1.5, 0.5, 40)
+  ok   mul(translate 1,2,3; scale 2): the scale first
+  ok   mul(scale 2; translate 1,2,3): the translation scaled
+  ok   mul(identity, all 0.1) = all the f32 of 0.1
+  ok   mul(15 numbers, identity) answers nothing
+  ok   mul(identity, 15 numbers) answers nothing
+  ok   mul(a text, identity) answers nothing
+  ok   project(identity, 0.5, -0.5, 0.25, 200 x 100) = 150, 75, 0.25, visible
+  ok   project(w = -1) = 0, 0, 0, 0: behind the eye
+  ok   project(a text, ...) = the empty list
+  ok   project(15 numbers, ...) = the empty list
+  ok   project(perspective 90, 2, 1, 3; the near plane's centre) = depth 0
+  ok   project(...; the far plane's centre) = depth 1
+  (scene wall time: 0 ms)
+
+-- Scene B4. meshes: the builders, the custom layout, the OBJ reader, free and stale --
+  ok   cube(2) takes slot 0 at generation 2: id 8589934593
+  ok   cube stats: 24 vertices (faces apart), 36 indices, 3 attributes, 8 floats, 3,3,2
+  ok   sphere(1, 12, 6): 7 x 13 vertices, 6 x 12 x 6 indices
+  ok   sphere(1, 3, 1) = 0: fewer than 2 rings
+  ok   sphere(1, 2, 6) = 0: fewer than 3 segments
+  ok   torus(2, 0.5, 8, 6): 9 x 7 vertices, 8 x 6 x 6 indices
+  ok   torus(2, 0.5, 2, 6) = 0: fewer than 3 segments
+  ok   torus(2, -0.5, 8, 6) = 0: a tube radius below 0
+  ok   plane(3): 4 vertices, 6 indices
+  ok   custom([3, 3, 2, 4], 36 floats, [0, 1, 2]): 3 vertices of 12 floats
+  ok   custom: an index past the last vertex = 0
+  ok   custom: an attribute of 5 floats = 0
+  ok   custom: floats that are no whole vertex = 0
+  ok   custom: 9 attributes = 0
+  ok   custom: no vertex floats = 0
+  ok   custom: indices that are no list = 0
+  ok   custom([2.9], ...): the float count cut to 2
+  ok   obj: a quad with a normal, fanned: 4 vertices, 6 indices
+  ok   obj: the same quad by negative indices
+  ok   obj: a triangle with no normal
+  ok   obj: a coordinate that is no number = 0
+  ok   obj: index 0 = 0
+  ok   obj: an index past the last vertex = 0
+  ok   obj: no face = 0
+  ok   obj: a face of 2 corners only = 0: no triangle
+  ok   obj: 0x1p1, 1_0 and -2.5e1 are numbers as the Zig reads them
+  ok   obj: 1_ is no number = 0
+  ok   obj: CRLF lines, comments, o g s usemtl, v/vt/vn corners
+  ok   obj: one corner three times is one vertex
+  FAIL obj: a face of 70 corners keeps all 70 (the Zig keeps 64) -- got [64,186,3,8,3,3,2], wanted [70,204,3,8,3,3,2]
+  ok   free(cube) = 0 OK
+  ok   free(cube) again = 2 STALE
+  ok   stats of the freed cube = the empty list
+  ok   free(0) = 2 STALE
+  ok   a new cube takes slot 0 at generation 3: id 12884901889
+  (scene wall time: 0 ms)
+
+-- Scene B5. the PNG codec: indexed, RGB and RGBA files, the statistic, decoding, the image grid --
+  ok   2x2 of 3 colours: an indexed file, every byte
+  ok   its statistic: 3 colours, type 3, 92 bytes, both rows filter 0
+  ok   decoded back: the same pixels
+  ok   level 0 is read as level 1: the same bytes
+  ok   level 9 decodes to the same pixels
+  ok   1x2 with an alpha of 128: indexed with a tRNS chunk, every byte
+  ok   its statistic: 2 colours, type 3, 101 bytes
+  ok   decoded back: the alpha kept
+  ok   17x16 of 272 opaque colours: RGB, 91 bytes, every row Paeth
+  ok   decoded back: the same 272 pixels
+  ok   the same with one alpha of 7: RGBA, 101 bytes
+  ok   decoded back: the alpha kept
+  ok   encode(2, 2, 3 bytes) = the empty text: not w x h x 4
+  ok   a refused encode leaves the statistic as it was
+  ok   encode(0, 2, ...) = the empty text
+  ok   decode(empty) = the empty list
+  ok   decode(the first 40 bytes of a PNG) = the empty list
+  ok   grid of 2 tiles in 2 columns, gutter 1, on blue: 5x3
+  ok   grid of 3 tiles in 2 columns, no gutter: the empty cell is the background
+  ok   grid: fewer bytes than the tiles = the empty list
+  ok   grid: a tile width of 0 = the empty list
+  ok   grid: 0 columns = the empty list
+  (scene wall time: 2 ms)
+
+-- Scene B6. the input rule --
+  FAIL colorlightness() with no argument is refused -- got ANSWER 0, wanted a refusal naming the native
+  FAIL colorlightness(1, 2) with an extra argument is refused -- got ANSWER 0.030377408234069075, wanted a refusal naming the native
+  FAIL colorlightness(-1) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL colorlightness(2^32) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL colorlightness(1.5) is refused: a colour is a whole u32 -- got ANSWER 0.030377408234069075, wanted a refusal naming the native
+  FAIL colorlightness(a text) is refused -- got ANSWER 0, wanted a refusal naming the native
+  FAIL hostgroups(infinity) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL hosthiddenlen(2^62, 1, 8) is refused: len * nb overflows (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL hostparamsbytes(2^62) = 64, the cap (the Zig's 4 * k overflows and stops the host) -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 64]
+  FAIL hosthiddeninput([1..6], 1, 0, 0): n and nb read as 1, the whole input reversed (the Zig writes past its buffer) -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 6,5,4,3,2,1]
+  FAIL hosthiddeninput([1, 2], 1, 1, 4) is refused: 8 elements of 2 (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL hosthiddeninput([1, a text], ...) is refused (the Zig reads 0) -- got ANSWER 0,1, wanted a refusal naming the native
+  FAIL hosthiddeninput([1, 2], infinity, ...) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL meshsphere(1, 2^32 - 1, 2) = 0: too many vertices to index (the Zig stops the host) -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
+  FAIL meshsphere(1, -3, 6) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL meshcustom([256], ...) is refused: no byte (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL meshcustom(..., [-1]) is refused: no u32 index (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL meshcustom([a text], ...) is refused (the Zig reads 0) -- got ANSWER 0, wanted a refusal naming the native
+  FAIL mat4mul(a matrix holding a text, ...) is refused (the Zig reads 0) -- got ANSWER 1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1, wanted a refusal naming the native
+  FAIL pngencode(2^32 - 1, 2^32 - 1, empty) = the empty text: w * 4 * h is past a size (the Zig stops the host) -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
+  FAIL pngencode(-1, ...) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL imagegrid(..., red 256, ...) is refused: no byte (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL imagegrid(empty, 2^32 - 1, 2^32 - 1, ...) = the empty list: tile bytes past a size (the Zig stops the host) -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
+  FAIL meshfree(1.5) is refused: an id is a whole number -- got ANSWER 2, wanted a refusal naming the native
+  FAIL a refusal leaves the library working: hostgroup() after it -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 256]
+  (scene wall time: 1715 ms)
+
+-- Scene C0. the seam: each of part C's 15 names answers a call, with no device --
+  ok   fontload(the empty text) = 0: fewer than 12 bytes
+  ok   fontfree(0) = 2 (STALE)
+  ok   fontglyphcount(0) = -1
+  ok   fontaddfallback(0, 0) = 2 (STALE: the primary is asked first)
+  ok   fontfallbackcount(0) = -1
+  ok   fontclearfallbacks(0) = 2 (STALE)
+  ok   textlayout(0, abc, 20) = the empty list
+  ok   textlayoutxt(0, abc, 20, 0) = the empty list
+  ok   textlayoutjustified(0, abc, 20, 100) = the empty list
+  ok   textrects(0, abc, 20, 0, 1) = the empty list
+  ok   textcaretrect(0, abc, 20, 0, 0) = the empty list
+  ok   textindexat(0, abc, 20, 5) = the empty list
+  ok   glyphbitmap(0, 36, 20) = the empty list
+  ok   atlasstats() = 1024, 1024, 0 entries, 0 uploads, 0 dropped
+  ok   atlasreset() = 1
+  (scene wall time: 0 ms)
+
+-- Scene C1. fonts: loading, ids, the glyph count, freeing --
+  ok   fontload(11 bytes) = 0: fewer than 12
+  ok   fontload(100 bytes that are no font) = 0: HarfBuzz finds no glyph
+  ok   fontload(arial.ttf) = 4294967297: slot 0, generation 1
+  ok   fontglyphcount = maxp.numGlyphs read from the file (4652)
+  ok   a second load = 4294967298: slot 1
+  ok   fontfree(the first) = 0
+  ok   fontfree(the first) again = 2 (STALE)
+  ok   fontglyphcount(the freed id) = -1
+  ok   textlayout(the freed id, abc, 20) = the empty list
+  ok   a third load reuses slot 0 at generation 2: 8589934593
+  ok     and has the same glyph count
+  (scene wall time: 4 ms)
+
+-- Scene C2. a Latin line, abc at 20 px --
+  ok   textlayout(abc, 20) answers 16 items
+  ok     one run
+  ok     three glyphs
+  ok     each glyph has 9 fields
+  ok     clusters 0, 1, 2 (bytes)
+  ok     cluster ends 1, 2, 3
+  ok     levels 0, 0, 0 (left to right)
+  ok     every glyph drawn by the font asked
+  ok     the first pen is 0
+  ok     each pen is the pen before plus the advance before
+  ok     the width is the last pen plus its advance
+  ok     x = pen for every glyph: no offset in plain Latin
+  ok     y = 0 for every glyph
+  ok     every gid is a glyph of the font: 0 < gid < 4652
+  ok     three letters, three gids
+  ok     the ascender is above 0
+  ok     the descender is above 0
+  ok     the line gap is 0 or more
+  ok     the ink reaches above the baseline, and not past the ascender
+  ok     the ink below the baseline is 0 or more
+  ok     not rtl, no fallback, no notdef, height 0, not vertical, not justified, no kashida, no stretch
+  ok     at 40 px every advance is twice its 20 px one, within 4/64 px
+  ok     at 40 px the ascender is twice its 20 px one, within 4/64 px
+  ok     the same text laid out again gives the same glyphs
+  (scene wall time: 1 ms)
+
+-- Scene C3. a right-to-left line, dal alef reh at 20 px --
+  ok   textlayout(dal alef reh, 20): one run
+  ok     the paragraph is right to left
+  ok     three glyphs
+  ok     levels 1, 1, 1
+  ok     clusters 4, 2, 0: visual order, the last letter first
+  ok     cluster ends 6, 4, 2
+  ok     pens from 0, each the pen before plus the advance before
+  ok     the width is the last pen plus its advance
+  ok     no notdef
+  (scene wall time: 1 ms)
+
+-- Scene C4. a mixed line: three runs in visual order, and the rects of a byte range --
+  ok   textlayout(abc dar xyz, 20): three runs
+  ok     the paragraph is left to right
+  ok     eleven glyphs
+  ok     clusters in visual order
+  ok     levels
+  ok     cluster ends
+  ok     pens from 0, each the pen before plus the advance before
+  ok   textrects(bytes 2 to 6): two rects, the range crosses the bidi seam
+  ok     the first spans c and the space
+  ok     the second spans dal, the visually last letter of the RTL run
+  ok   textrects(bytes 4 to 10): one rect over the Arabic word
+  ok   textrects(3, 3): an empty range selects nothing
+  ok   textrects(5, 2): an end before the start selects nothing
+  (scene wall time: 1 ms)
+
+-- Scene C5. the caret, and the index at a point --
+  ok   indexat(a quarter into a) = 0, leading, caret 0
+  ok   indexat(three quarters into b) = 1, trailing, caret 2
+  ok   indexat(-5): a point left of the line is the first glyph's leading half
+  ok   indexat(width + 5): right of the line is the last glyph's trailing half
+  ok   caretrect(0, leading) = [0, -ascender, 0, line height]
+  ok   caretrect(0, trailing) sits at b's pen
+  ok   caretrect(1, leading) sits at b's pen
+  ok   caretrect(3): past the last byte, at the width (an LTR paragraph)
+  ok   RTL caretrect(0, leading): dal's leading edge is its right edge
+  ok   RTL caretrect(0, trailing): its left edge
+  ok   RTL caretrect(6): past the last byte, at 0 (an RTL paragraph)
+  ok   RTL indexat(a quarter into the first glyph) = reh, trailing, caret 6
+  ok   RTL indexat(three quarters into the last glyph) = dal, leading, caret 0
+  (scene wall time: 1 ms)
+
+-- Scene C6. a vertical column --
+  ok   textlayoutxt(ab, 20, vertical): vertical = 1
+  ok     width = 0: the pen went down, not right
+  ok     two glyphs
+  ok     pens from 0, each the pen before plus the advance before
+  ok     the height is the last pen plus its advance
+  ok     every advance is above 0 (the pen travels down)
+  ok     one run
+  ok   textlayoutxt(ab, 20, 0) is textlayout(ab, 20)
+  ok   textlayoutxt(ab, 20, 5): any flag but 0 is vertical
+  (scene wall time: 0 ms)
+
+-- Scene C7. the fallback chain --
+  ok   arial alone, a + a Hangul syllable: 1 notdef glyph
+  ok     no fallback glyph
+  ok     the Hangul glyph is gid 0
+  ok   fontaddfallback(arial, malgun) = 0
+  ok   fontfallbackcount(arial) = 1
+  ok   adding it again = 0, and the chain is still 1 long
+  ok   with the chain: no notdef
+  ok     one fallback glyph
+  ok     a drawn by arial, the syllable by malgun
+  ok     clusters 0, 1 and ends 1, 4
+  ok   fontaddfallback(arial, arial) = 3: a font naming itself
+  ok   fontaddfallback(arial, 0) = 3: an unknown fallback
+  ok   fontaddfallback(a freed font, malgun) = 2 (STALE)
+  ok   fontclearfallbacks(arial) = 0, and the chain is empty
+  ok     so the syllable is a notdef again
+  ok   eight distinct fallbacks are taken
+  ok     a ninth = 3: the chain is at its limit (8)
+  ok     fontfallbackcount = 8
+  ok   fontclearfallbacks(a freed font) = 2 (STALE)
+  ok   a freed fallback is skipped: 1 notdef, 0 fallback glyphs
+  (scene wall time: 39 ms)
+
+-- Scene C8. justification: spaces, and kashida --
+  ok   justified(a b, its own width): not justified, the width unchanged
+  ok   justified(a b, 5 px less): never compressed
+  ok   justified(a b, 10 px more): justified = 1
+  ok     no kashida in Latin
+  ok     the one space grew by 10 px
+  ok     the width is the target
+  ok     b's pen moved right by 10 px
+  ok     the space's advance grew by 10 px
+  ok   justified(beit beit, 32 px, 40 px more): justified = 1
+  ok     no kashida: in arial.ttf teh's final form is its isolated glyph, so no word ending in teh joins
+  ok     the one space takes the whole 40 px
+  ok     the width is the target
+  ok     the natural line's glyphs, no tatweel
+  ok   justified(beh yeh beh yeh, 32 px, 40 px more): justified = 1
+  ok     6 kashidas: 6 tatweels of 6.625 px fit in 40 px, a 7th would pass the target
+  ok     the one space takes the remaining 0.25 px
+  ok     the width is the target
+  ok     every cluster and cluster end is a byte of the caller's 9-byte text
+  ok     11 glyphs: the natural 5 and the 6 tatweels
+  (scene wall time: 1 ms)
+
+-- Scene C9. glyph bitmaps --
+  ok   glyphbitmap(H, 32) answers 5 items
+  ok     w and h above 0
+  ok     w * h bytes of coverage
+  ok     the top is above the baseline: yoff < 0
+  ok     xoff >= 0: H's left side bearing is positive
+  ok     the top within 1 px of the layout's ink top
+  ok     a stem is solid: some coverage byte is above 200
+  ok     at 64 px, w and h are twice the 32 px ones, within 2 px
+  ok   glyphbitmap(the space's gid) = 0, 0, 0, 0, the empty text: ink-free, valid
+  ok   glyphbitmap(a gid past the font) = 0, 0, 0, 0, the empty text
+  ok   glyphbitmap(H, size 0) = the empty list
+  ok   glyphbitmap(a freed font) = the empty list
+  (scene wall time: 1 ms)
+
+-- Scene C10. the atlas: no layout and no raster is an atlas entry --
+  ok   atlasstats() after every layout and raster above = 1024, 1024, 0, 0, 0
+  ok   atlasreset() = 1
+  ok   atlasstats() after it = 1024, 1024, 0, 0, 0
+  (scene wall time: 0 ms)
+
+-- Scene C11. answers at the edges --
+  ok   textlayout(the empty text) = the empty list
+  ok   textlayout(abc, size 0) = the empty list
+  ok   textlayout(abc, size -3) = the empty list
+  ok   textlayoutjustified(abc, target -1): the natural line, not justified
+  ok   textlayout(ab LF cd): the first paragraph only, every cluster below byte 3
+  ok   textrects(abc, 0 to 100): one rect over the whole line
+  ok   textcaretrect(the empty text) = the empty list
+  ok   textindexat(the empty text) = the empty list
+  ok   glyphbitmap(36, size -1) = the empty list
+  ok   textlayout(byte FF then a): a line of 2 glyphs, the byte that is no UTF-8 shaped as one
+  (scene wall time: 1 ms)
+
+-- Scene C12. the input rule --
+  FAIL fontload(42): a number where the font's bytes are wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL fontfree(1.5): an id that is no whole number -- got ANSWER 2, wanted a refusal naming the native
+  FAIL fontfree(a text) -- got ANSWER 2, wanted a refusal naming the native
+  FAIL fontglyphcount() with no argument -- got ANSWER -1, wanted a refusal naming the native
+  FAIL textlayout(f, abc, NaN) (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL textlayout(f, abc, 40000000): size * 64 past a C int (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL textlayoutxt(f, abc, 20, NaN): a flag that is NaN -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL textlayoutjustified(f, abc, 20, NaN) -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL textrects(f, abc, 20, -1, 2) (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL textrects(f, abc, 20, 0.5, 2): a byte offset that is no whole number -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL textcaretrect(f, abc, 20, 2^32, 0) (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL textcaretrect(f, abc, 20, 0, NaN): a flag that is NaN -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL textindexat(f, abc, 20, NaN) -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL glyphbitmap(f, -1, 20) (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL glyphbitmap(f, 2^31, 20): past a C int (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL glyphbitmap(f, 36, infinity) (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL atlasstats(1): an argument where none is taken -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL fontaddfallback(f, 1.5) -- got ANSWER 3, wanted a refusal naming the native
+  FAIL textlayout(f, 42, 20): a number where the text is wanted -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  ok   a refusal leaves the library working: fontglyphcount(f) after it
+  ok   textlayout(f, abc, 20.5): a size that is a fraction is a size (16 items)
+  (scene wall time: 944 ms)
+
+-- Scene D1.0 the seam: each of part D1's 2 names answers a call --
+  ok   wgslelementwise(spec) answers a kernel
+  ok   wgslerror() answers, empty after an admitted spec
+  (scene wall time: 0 ms)
+
+-- Scene D1.1 whole kernels, byte for byte --
+  ok   a float body: the edge proof's kernel (scalars in the params, a float % and /)
+  ok   the default form: one if on one line
+  ok   a guard and a sum: the guard's if, the sum's loop before the store, a neighbour read
+  ok   an atomic output: i32 counters, the index bounded, the value an int
+  ok   a stage and a reduce: shared memory zeroed, a bounded read per thread, the halving tree
+  ok   ints: i32 reads, stz_div and stz_rem, the output written through f32
+  ok   vec2 buffers: an input read as two floats, an output stored component by component
+  ok   iterate with a stop: the state, the clamped trip count, the break
+  ok   a width: 16 x 16 tiles, @row and @col
+  ok   when: select with the false value first
+  ok   a guard with and: the source's spacing kept around &&
+  (scene wall time: 0 ms)
+
+-- Scene D1.2 the lines the Zig test blocks hold --
+  ok   KP0: @i is f32(i)
+  ok   KP1: an input never read stays bound
+  ok   basics: a scalar, two inputs
+  ok   GT0: inversesqrt in any case, written inverseSqrt
+  ok   GL0: when as select
+  ok   GL0 types: int(...)
+  ok   GL0 types: float(...) and a float division
+  ok   GL0 types: two untyped numbers are floats
+  ok   GL0 types: @i and n as ints
+  ok   GL0 types: an int remainder in a guard
+  ok   GL0 types: an int index
+  ok   GL0 vectors: a constructor and length
+  ok   GL0 vectors: swizzles and dot
+  ok   GL0 typed buffers: a vec3 input
+  ok   GL0 typed buffers: a vec2 neighbour read
+  ok   GL0 atomics: max=
+  ok   GL0 loops: a vec2 state
+  ok   GL0 loops: the clamped trip count
+  ok   GL0 loops: the stop
+  ok   GL0 loops: an int state
+  ok   KP3: a read across the group
+  ok   GL0 3-D grids: the slice's index
+  ok   GL0 3-D grids: a scalar depth
+  ok   KP3: the tiled matmul's loop
+  ok   KP3: the accumulate
+  (scene wall time: 0 ms)
+
+-- Scene D1.3 refusals, each by its whole sentence --
+  ok   an undeclared vector
+  ok   an input named i
+  ok   a scalar named n
+  ok   a semicolon
+  ok   an unknown function
+  ok   the output read
+  ok   a function not called
+  ok   an input that is the output
+  ok   a quote
+  ok   a wrong arity
+  ok   a vector function on numbers
+  ok   a comparison in a body
+  ok   a sum inside a sum
+  ok   a sum of 3 arguments
+  ok   a sum's variable that is a name
+  ok   an index that ends
+  ok   = in a guard
+  ok   two guards
+  ok   and in a body
+  ok   and beside or
+  ok   a bare value as a condition
+  ok   an int and a float
+  ok   sqrt of an int
+  ok   a float into an int output
+  ok   a literal past i32
+  ok   a type that is not one
+  ok   a component a vec2 has not
+  ok   a vec3 of 2 numbers
+  ok   an atomic output of size 0
+  ok   an index written on a plain output
+  ok   a loop past 4,096
+  ok   a step of another type
+  ok   a stage that reads its own array
+  ok   a reduce over 300
+  ok   a shared array of 2,000
+  ok   a width of 24
+  ok   a depth with no width
+  ok   @row with no width
+  ok   @i in the tiles count
+  ok   no input
+  ok   a sixth input
+  ok   a number with two points
+  (scene wall time: 1 ms)
+
+-- Scene D1.4 the error slot --
+  ok   a refusal leaves its sentence
+  ok   reading it does not empty it
+  ok   an admitted spec empties it
+  (scene wall time: 0 ms)
+
+-- Scene D1.5 the capacities that refuse by name --
+  ok   an expression of 4,092 bytes is admitted
+  ok   one of 4,101 bytes is refused
+  ok   a stage's value of 2,052 bytes is refused
+  ok   twelve stages of 927 bytes, a schedule of 12,336, are refused
+  (scene wall time: 0 ms)
+
+-- Scene D1.6 answered whole: a kernel past 8,192 bytes, a sentence past 256 --
+  FAIL a kernel past 8,192 bytes, whole -- got [], wanted [struct StzTile { xoff : u32, p0 : u32, p1 : u32, p2 : u32 }
+@group(0) @binding(0) var<uniform> tile : StzTile;
+struct P { n : u32, pad : u32 }
+@group(0) @binding(1) var<uniform> p : P;
+@group(0) @binding(2) var<storage, read> v_a : array<f32>;
+@group(0) @binding(3) var<storage, read_write> v_c : array<f32>;
+var<workgroup> w_t : array<f32, 256>;
+fn rd_a(k : i32) -> f32 {
+  if (k < 0 || u32(k) >= arrayLength(&v_a)) { return 0.0; }
+  return v_a[u32(k)];
+}
+fn sh_t(k : i32) -> f32 {
+  if (k < 0 || k >= 256) { return 0.0; }
+  return w_t[u32(k)];
+}
+@compute @workgroup_size(256)
+fn main(@builtin(workgroup_id) wid : vec3<u32>, @builtin(local_invocation_index) l : u32) {
+  let g = wid.x + tile.xoff;
+  let i = g * 256u + l;
+  _ = p.n;
+  for (var z_ : u32 = l; z_ < 256u; z_ = z_ + 256u) { w_t[z_] = 0.0; }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  {
+    let ix = i32(f32(l));
+    if (ix >= 0 && ix < 256) { w_t[ix] = rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)) + rd_a(i32(i)); }
+  }
+  workgroupBarrier();
+  if (i < p.n) {
+    v_c[i] = sh_t(i32(0f));
+  }
+}
+]
+  FAIL and no refusal -- got [kernel too large for the output buffer], wanted []
+  FAIL a refusal of 321 bytes, whole -- got [|], wanted [|unknown spec line: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx']
+  (scene wall time: 0 ms)
+
+-- Scene D1.7 the input rule --
+  FAIL wgslelementwise(5): a number is no spec -- got ANSWER , wanted a refusal naming the native
+  FAIL wgslelementwise(): the spec missing -- got ANSWER , wanted a refusal naming the native
+  FAIL wgslelementwise(a, b): one argument too many -- got ANSWER , wanted a refusal naming the native
+  FAIL wgslelementwise([1]): a list is no spec -- got ANSWER , wanted a refusal naming the native
+  FAIL wgslerror(1): one argument too many -- got ANSWER , wanted a refusal naming the native
+  ok   after a refusal the library answers the next call: a kernel's first line
+  (scene wall time: 190 ms)
+
+-- Scene D2.0 the seam: each of part D2's 15 names answers a call --
+  ok   specinlen = 4 floats for 4 elements
+  ok   specoutlen = 4
+  ok   specoutatomic = 0
+  ok   specoutsize = 0
+  ok   specoutidentity = 0
+  ok   specsanitizenext = 1
+  ok   speceval doubles three elements (under the sanitizer)
+  ok   sanitizereport = empty: no shared memory to watch
+  ok   sanitizecount(0) = 0
+  ok   sanitizeline(0) = 0
+  ok   specevalflops = 3: one multiplication per element
+  ok   specflops = 1
+  ok   specoutwidth = 1
+  ok   specinwidth = 1
+  ok   wgslfragment answers a shader
+  (scene wall time: 0 ms)
+
+-- Scene D2.1 the spec readers: the host contract --
+  ok   specinlen of a vec2 input: 2 floats an element
+  ok   specinlen of a number input: 1
+  ok   specinlen past the inputs: 1 float an element
+  ok   specinlen of a refused spec: 0
+  ok   specoutlen of a vec3 output: 3 floats an element
+  ok   specoutlen of 7 counters: 7, whatever n
+  ok   specoutatomic of counters = 1
+  ok   specoutatomic of floats = 0
+  ok   specoutsize = 7
+  ok   specoutidentity of += is 0
+  ok   specoutidentity of max= is the least int
+  ok   specoutidentity of min= is the greatest int
+  ok   specoutwidth of a vec3 output = 3
+  ok   specoutwidth of a refused spec = 1
+  ok   specinwidth of a vec2 input = 2
+  ok   specinwidth of a refused spec = 1
+  ok   specflops: % round * + neg - is 6
+  ok   specflops of a sum: * + the read, the pass: 4, the loop counted once
+  ok   specflops of a refused spec = 0
+  (scene wall time: 0 ms)
+
+-- Scene D2.2 the interpreter's values, exact --
+  ok   GK6: a truncated %, round to even
+  ok   and the operations it ran: 6 an element
+  ok   KP0: @i
+  ok   KP0: a guard leaves its refused elements NaN
+  ok   KP0: a stencil reads 0 outside the input
+  ok   KP0: a sum of four
+  ok   and its operations: 4 a pass, 4 passes, 2 elements
+  ok   KP0: a sum to a scalar
+  ok   GL0 types: truncating division, a remainder with the dividend's sign
+  ok   GL0 types: by zero, the dividend and 0
+  ok   GL0 types: the product wraps on 32 bits
+  ok   GL0 types: int() toward zero, saturating at 2147483520
+  ok   GL0 types: float() and a float division
+  ok   GL0 types: @i and n as ints
+  ok   GL0 types: an int sum, an int when, the generic functions
+  ok   GL0 vectors: length of a constructor
+  ok   GL0 vectors: a spread number, a swizzle of a swizzle, a dot
+  ok   GL0 vectors: cross, normalize, reflect, mix, when, floor
+  ok   GL0 vectors: a constructor of a vector and numbers, a spread
+  ok   GL0 typed buffers: a vec3 input
+  ok   GL0 typed buffers: a vec2 output, two numbers an element
+  ok   GL0 typed buffers: a vec2 neighbour, zero outside
+  ok   GL0 typed buffers: a refused vec2 element is two NaNs
+  ok   GL0 atomics: a histogram drops an index outside
+  ok   GL0 atomics: max= from the least int
+  ok   GL0 atomics: min= from the greatest int (2147483648 as an f32)
+  ok   GL0 atomics: a guard, a when
+  ok   GL0 atomics: the adds wrap
+  ok   GL0 loops: Collatz, a vec2 state, a stop
+  ok   GL0 loops: iterate as a sum
+  ok   GL0 loops: sum, the same
+  ok   GL0 loops: an empty and a backwards range keep the init
+  ok   GL0 loops: a factorial in ints
+  ok   GL0 loops: a float state divides
+  ok   GL0 loops: an int state truncates
+  ok   GL0 loops: a data bound clamped to 4096, a negative one runs nothing
+  ok   GL0 loops: a vector state
+  ok   GL0 loops: a loop in a guard
+  ok   KP3: a stage and a read across the group: each group reversed
+  ok   KP3: a reduce over a partial last group
+  ok   fract: x - floor(x)
+  ok   step(1, x): 0 below the edge, 1 from it
+  ok   clamp(x, 0, 1)
+  ok   mix(0, 10, t)
+  ok   smoothstep(0, 4, x): t * t * (3 - 2t)
+  ok   round: the ties to even
+  (scene wall time: 1 ms)
+
+-- Scene D2.3 the transcendental functions, bounded --
+  ok   sin, within 1e-5
+  ok   cos, within 1e-5
+  ok   tan, within 1e-5
+  ok   exp, within 1e-5
+  ok   log, within 1e-5
+  ok   pow(x, 1.5), within 1e-5
+  ok   atan2(x, 2), within 1e-5
+  ok   asin(x / 4), within 1e-5
+  ok   acos(x / 4), within 1e-5
+  ok   tanh, within 1e-5
+  ok   GK4: gelu with tanh, within 1e-6 of the f32 trace
+  ok   inversesqrt: a correctly rounded root, then a division -- exact
+  (scene wall time: 0 ms)
+
+-- Scene D2.4 the sanitizer, and the bridge's flag --
+  ok   specsanitizenext arms the next speceval
+  ok   a refused spec does not take the flag
+  ok   the race's answer: slot 0 holds the last writer's value, 252 and 508
+  ok   race: 252 collisions a group, 2 groups
+  ok   race: line 4
+  ok   the race, said whole
+  ok   no other kind
+  ok   an unarmed speceval leaves the last report
+  ok   one value from every thread: named, and said harmless
+  ok   dropped: 128 writes past an array of 128
+  ok   dropped, said whole
+  ok   past: thread 255 reads slot 256
+  ok   past, said whole
+  ok   unwritten: no stage at all, 256 reads
+  ok   unwritten, said whole
+  ok   a max over slots nobody wrote: their zero wins
+  ok   and the sanitizer names both: the race and the unwritten slots
+  ok   a sum over unwritten slots names none of them; the writes past are dropped
+  ok   dropped past 256, said whole
+  (scene wall time: 1 ms)
+
+-- Scene D2.5 the interpreter's refusals --
+  ok   a width scalar that is not whole
+  ok   a width scalar not a multiple of 16
+  ok   elements that are not whole tiles
+  ok   elements that are not whole slices
+  ok   a depth scalar of 0
+  ok   a refused spec: [] and its sentence
+  ok   two lengths for one input: [] and no sentence
+  ok   inputs shorter than their lengths: []
+  ok   n of 0: []
+  (scene wall time: 1 ms)
+
+-- Scene D2.6 the fragment stage --
+  ok   a colour and a scalar: the whole shader
+  ok   a texture, a let and a swizzle on it: the whole shader
+  ok   no declaration: the unused field keeps the struct
+  ok   not a builtin
+  ok   not a swizzle
+  ok   an undeclared name
+  ok   a body that assigns another name
+  ok   the output read
+  ok   a foreign character
+  ok   no body
+  ok   a scalar swizzled
+  ok   a texture read as a value
+  ok   a statement after @out
+  ok   no @out
+  ok   a seventh colour
+  ok   sample of an undeclared texture
+  ok   a function not called
+  (scene wall time: 0 ms)
+
+-- Scene D2.7 answered where the Zig answers nothing --
+  FAIL a vector expression 68 slots deep is evaluated -- got [], wanted [17,17]
+  FAIL a shader past 8,192 bytes, whole -- got [], wanted [struct Frame { viewProj : mat4x4<f32>, lightDir : vec4<f32>, lightColor : vec4<f32>, ambient : vec4<f32> }
+struct Instance { model : mat4x4<f32>, normalMat : mat4x4<f32>, color : vec4<f32> }
+struct M { c_base : vec4<f32> }
+@group(0) @binding(0) var<storage, read> frame : Frame;
+@group(0) @binding(1) var<storage, read> instances : array<Instance>;
+@group(0) @binding(2) var<storage, read> m : M;
+fn stzToLinear3(c : vec3<f32>) -> vec3<f32> {
+  let hi = pow((c + vec3<f32>(0.055)) / vec3<f32>(1.055), vec3<f32>(2.4));
+  let lo = c / vec3<f32>(12.92);
+  return select(hi, lo, c <= vec3<f32>(0.04045));
+}
+fn stzToLinear4(c : vec4<f32>) -> vec4<f32> {
+  return vec4<f32>(stzToLinear3(c.rgb), c.a);
+}
+fn stzToSrgb3(c : vec3<f32>) -> vec3<f32> {
+  let v = max(c, vec3<f32>(0.0));
+  let hi = vec3<f32>(1.055) * pow(v, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);
+  let lo = v * vec3<f32>(12.92);
+  return select(hi, lo, v <= vec3<f32>(0.0031308));
+}
+struct VSOut { @builtin(position) pos : vec4<f32>, @location(0) nrm : vec3<f32>, @location(1) col : vec4<f32>, @location(2) uv : vec2<f32>, @location(3) wpos : vec3<f32> }
+@vertex
+fn vmain(@location(0) position : vec3<f32>, @location(1) normal : vec3<f32>, @location(2) uv : vec2<f32>, @builtin(instance_index) ii : u32) -> VSOut {
+  let inst = instances[ii];
+  let world = inst.model * vec4<f32>(position, 1.0);
+  var o : VSOut;
+  o.pos = frame.viewProj * world;
+  o.nrm = normalize((inst.normalMat * vec4<f32>(normal, 0.0)).xyz);
+  o.col = inst.color;
+  o.uv = uv;
+  o.wpos = world.xyz;
+  return o;
+}
+@fragment
+fn fmain(in : VSOut) -> @location(0) vec4<f32> {
+  let f_normal = normalize(in.nrm);
+  let f_position = in.wpos;
+  let f_uv = in.uv;
+  let f_color = stzToLinear4(in.col);
+  let f_lambert = max(dot(f_normal, -normalize(frame.lightDir.xyz)), 0.0);
+  let lc_base = stzToLinear4(m.c_base);
+  if (m.c_base.a < -1.0e30) { discard; }
+  let v_x1 = 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0;
+  let v_x2 = 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0;
+  let v_x3 = 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0;
+  let v_x4 = 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0;
+  let v_x5 = 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0;
+  let v_x6 = 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0;
+  let v_x7 = 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0;
+  let v_x8 = 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0 + 1.0;
+  let stz_out = lc_base * v_x8;
+  return vec4<f32>(stzToSrgb3(stz_out.rgb), stz_out.a);
+}
+]
+  FAIL and no refusal -- got [material too large for the output buffer], wanted []
+  FAIL a refusal of 321 bytes, whole -- got [|], wanted [|unknown spec line: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx']
+  (scene wall time: 0 ms)
+
+-- Scene D2.8 the input rule --
+  FAIL speceval(5, ...): a number is no spec -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL speceval(spec, 5, ...): the inputs are a list -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL speceval(spec, ['1'], ...): an input that is a text -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL speceval(spec, [1], ['1'], ...): a length that is a text -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL speceval(..., 1.5f, ...): n is whole -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL speceval(..., -1, ...): n is not negative -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL speceval with four arguments -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL speceval(..., 5): the scalars are a list -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL specinlen(spec, 1.5f, 3): k is whole -- got ANSWER 3, wanted a refusal naming the native
+  FAIL specoutlen(spec): n missing -- got ANSWER 0, wanted a refusal naming the native
+  FAIL sanitizecount(0.5f): the kind is whole -- got ANSWER 0, wanted a refusal naming the native
+  FAIL specinwidth(spec, '1'): k is a number -- got ANSWER 1, wanted a refusal naming the native
+  FAIL wgslfragment(5): a number is no material -- got ANSWER , wanted a refusal naming the native
+  FAIL specsanitizenext(1): one argument too many -- got ANSWER 1, wanted a refusal naming the native
+  FAIL specevalflops(1): one argument too many -- got ANSWER 0, wanted a refusal naming the native
+  ok   after a refusal the library answers the next call: specoutwidth = 3
+  (scene wall time: 476 ms)
+
+-- Scene E0. the seam: each of part E's 22 names answers a call, with no device --
+  ok   opmatmul(1, 2, 3, 2, 2, 2) = 1 (FALLBACK)
+  ok   oppairdist(1, 2, 3, 1, 2, 2) = 1
+  ok   opaxpby(1, 1, 1, 2, 3, 4) = 1
+  ok   opmul(1, 2, 3, 4) = 1
+  ok   opscaleinplace(1, 2, 4) = 1
+  ok   opsoftmax(1, 2, 4) = 1
+  ok   opsum(1, 4) = [1, 0]
+  ok   opdot(1, 2, 4) = [1, 0]
+  ok   optopk(1, 4, 2) = [1]
+  ok   foundrysplitk(8, 16, 8, 2, 3, 0) = 1
+  ok   foundrysplitkresult(10) = 0: the slots were cleared
+  ok   foundrymatmulf16(8, 8, 8, 3) = 1
+  ok   foundryf16result(0) = 0
+  ok   bufferfilllcg(1, 4, 7) = 1
+  ok   foundrypairdist(1, 64, 8, 3, 0) = 1
+  ok   foundrymatmul(8, 8, 8, 3, 0) = 1
+  ok   mmvariantname(3) = reg4
+  ok   foundryresult(0) = 0
+  ok   variantset(pairdist, 1, 4096, 384, 3) = 0
+  ok   variantget(pairdist, 1, 4096, 384) = 3
+  ok   variantclear() = 1
+  ok   variantname(2) = row4
+  (scene wall time: 0 ms)
+
+-- Scene E1. with no device every op and every foundry run answers FALLBACK, counted where it is refused --
+  ok   opmatmul = 1, counter(3) = 1
+  ok   bufferfilllcg = 1, not counted: counter(3) = 1
+  ok   foundrypairdist = 1, counter(3) = 2
+  ok   foundrymatmul = 1, counter(3) = 3
+  ok   foundrysplitk = 1, counter(3) = 4
+  ok   foundrymatmulf16 = 1, counter(3) = 5
+  ok   optopk(1, 4, 0) = [3]: refused by the bridge, not counted
+  ok   optopk(1, 4, 2) = [1], counter(3) = 6
+  ok   opsum(1, 4) = [1, 0], counter(3) = 7
+  ok   axpby, mul, scaleinplace, softmax, pairdist = 1 each, counter(3) = 12
+  ok   opdot = [1, 0], counter(3) = 13
+  ok   a FALLBACK run leaves the slots at 0: foundryresult(0), (6), splitkresult(10), f16result(0)
+  (scene wall time: 0 ms)
+
+-- Scene E2. the variants' names --
+  ok   mmvariantname(0 .. 7)
+  ok   mmvariantname(8) = the empty text: past the last
+  ok   mmvariantname(-1) = tile16: below 0 is 0
+  ok   mmvariantname(2.7) = reg2: cut toward zero
+  ok   mmvariantname(NaN) = tile16: the larger of NaN and 0 is 0
+  ok   variantname(0 .. 4)
+  ok   variantname(5) = the empty text
+  ok   variantname(3.9) = row4s: cut toward zero
+  (scene wall time: 1 ms)
+
+-- Scene E3. the variant table: shape classes, the test-only variants refused --
+  ok   variantclear() = 1
+  ok   variantget(pairdist, 1, 4096, 384) = 0: an empty table
+  ok   variantset(pairdist, 1, 4096, 384, 3) = 0, variantget = 3
+  ok   variantget(pairdist, 1, 3000, 300) = 3: the same classes
+  ok   variantget(pairdist, 1, 64, 384) = 0: another n-class
+  ok   variantget(pairdist, 2, 4096, 384) = 0: another m-class
+  ok   variantset(pairdist, .., 4) = 3: the broken variant is test only
+  ok   variantset(pairdist, .., 5) = 3: past the list
+  ok   variantset(pairdist, 1, 4096, 384, 1) = 0 replaces the entry: variantget = 1
+  ok   variantset(matmul, 256, 1536, 384, 3) = 0, variantget = 3
+  ok   variantset(matmul, .., 4) = 3: broken
+  ok   variantset(matmul, .., 7) = 0: reg8p, a real variant above the test index; variantget = 7
+  ok   variantset(matmul, .., 8) = 3: past the list
+  ok   variantget(Matmul, 256, 1536, 384) = 0: another name
+  ok   variantset(conv, 1, 1, 1, 2) = 0, variantget = 2: any other op takes pairdist's list
+  ok   variantset(conv, 1, 1, 1, 4) = 3
+  ok   variantset(pairdist, 1, 8, 8, -5) = 0, variantget = 0: below 0 is 0
+  ok   variantset(pairdist, 1, 16, 16, 2.9) = 0, variantget = 2: cut toward zero
+  ok   variantset(pairdist, 1, 32, 32, NaN) = 0, variantget = 0: NaN is 0
+  ok   variantclear() = 1, then variantget(pairdist, 1, 4096, 384) = 0
+  (scene wall time: 0 ms)
+
+-- Scene E4. the result slots outside their range --
+  ok   foundryresult(-1), foundryresult(50) = 0, 0
+  ok   foundrysplitkresult(-1), (16) = 0, 0
+  ok   foundryf16result(-1), (24) = 0, 0
+  (scene wall time: 0 ms)
+
+-- Scene E5. the input rule --
+  FAIL opmatmul(1.5, ..): an id that is no whole number -- got ANSWER 1, wanted a refusal naming the native
+  FAIL opmatmul(a text, ..) -- got ANSWER 1, wanted a refusal naming the native
+  FAIL opsum(1): an argument missing -- got ANSWER 1,0, wanted a refusal naming the native
+  FAIL opsum(1, 4, 5): an argument too many -- got ANSWER 1,0, wanted a refusal naming the native
+  FAIL optopk(1, 4, 2.5): k is no whole number -- got ANSWER 1, wanted a refusal naming the native
+  FAIL optopk(1, 4, -1) (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL foundrysplitkresult(1.5) -- got ANSWER 0, wanted a refusal naming the native
+  FAIL foundryresult(a text) -- got ANSWER 0, wanted a refusal naming the native
+  FAIL foundrymatmulf16(8, 8, 8): three arguments -- got ANSWER 1, wanted a refusal naming the native
+  FAIL foundrymatmulf16(8, 8, 8, 3, 1, 1): six arguments -- got ANSWER 1, wanted a refusal naming the native
+  FAIL mmvariantname(infinity) (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL variantname(infinity) (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL variantset(pairdist, 1, 1, 1, infinity) (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL variantset(42, ..): a number where the op's name is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL variantget(pairdist, 1, 1): an argument missing -- got ANSWER 0, wanted a refusal naming the native
+  FAIL variantclear(1): an argument where none is taken -- got ANSWER 1, wanted a refusal naming the native
+  ok   opmatmul(1, 2, 3, -1, 2, 2) = 1: the device is asked first
+  ok   foundrymatmulf16(8, 8, 8, 3, 1) = 1: five arguments are taken
+  ok   bufferfilllcg(1, -1, 7) = 1: the device is asked first
+  ok   optopk(1, 4, 65537) = [3]: k past 65,536, refused by the bridge
+  ok   foundrypairdist(1, 64, 8, infinity, 0) = 1: no device, the reps unread
+  FAIL a refusal leaves the library working: variantname(1) after it = row -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER row]
+  (scene wall time: 836 ms)
+
+-- Scene E6. a device, tiny sizes: every op on exact data, every matmul and pairdist variant, top-k, the LCG fill, the foundry (one child process, under the GPU lease) --
+  ok   init(wgpu-native) = 1: a device is open
+  ok   opaxpby(2, a, 3, b, out, 4) = 0
+  ok     out = 2 a + 3 b = 32, 64, 96, 128
+  ok   opmul(a, b, out, 4) = 0
+  ok     out = a .* b = 10, 40, 90, 160
+  ok   opsum(b, 4) = [0, 100]
+  ok   opdot(a, b, 4) = [0, 300]
+  ok   opsum(b, 2): the first 2 = [0, 30]
+  ok   opsum(b, 5): 5 f32s past 16 bytes = [3, 0]
+  ok   opsum(b, 0) = [3, 0]
+  ok   opaxpby over an id that is no live buffer = 2 (STALE)
+  ok   opmul(a, b, out, 0) = 3 (BAD_ARG)
+  ok   opscaleinplace(a, 0.5, 4) = 0
+  ok     a = 0.5, 1, 1.5, 2
+  ok   opsoftmax(a, out, 4) = 0 on four zeros
+  ok     out = 0.25 each: exp(0) / 4
+  ok   opsoftmax(a, b, 4) on 2, 0, 0, 0 = 0
+  ok     the first is the largest, the other three equal, the four sum to 1 within 1e-6
+  ok   opsum(300 ones) = [0, 300]: two partials
+  ok   opdot(ones, ones, 300) = [0, 300]
+  ok   opmatmul(A, B, C, 2, 3, 2) = 0
+  ok     C = 58, 64, 139, 154
+  ok     counter(14) = 0: the generic kernel is no variant dispatch
+  ok   opmatmul with m = 0 = 3
+  ok   opmatmul with C too small for 3 x 2 = 3
+  ok   variant tile8: set = 0, opmatmul = 0, C right
+  ok   variant reg2
+  ok   variant reg4
+  ok   variant reg4s
+  ok   variant reg8
+  ok   variant reg8p
+  ok   counter(14) = 6: each variant's dispatch counted
+  ok   oppairdist(A, B, D, 1, 3, 2) = 0
+  ok     D = 1, 4, 25
+  ok   variant row for (1, 3, 2): set = 0, oppairdist = 0, D right
+  ok   oppairdist(A, B, D, 1, 2, 4) = 0, D = 1, 4
+  ok   variant row for (1, 2, 4)
+  ok   variant row4
+  ok   variant row4s
+  ok   counter(14) = 10: four more variant dispatches
+  ok   optopk(t, 5, 3) = [0, 1,1, 3,1, 4,3]: the tie on the lower index first
+  ok   optopk(t, 5, 10): all five, sorted
+  ok   optopk(t, 6, 2): 6 f32s past 20 bytes = [3]
+  ok   optopk(t, 5, 0) = [3]
+  ok   bufferfilllcg(l, 4, 12345) = 0
+  ok     the first value is 342300 / 2^24
+  ok     every value is in [0, 1)
+  ok   bufferfilllcg(l, 0, 1) = 3
+  ok   bufferfilllcg(l, 5, 1): 20 bytes into 16 = 5 (GPU_ERROR: the write fails)
+  ok   foundrypairdist(1, 64, 8, 3, mask 16: broken only) = 0
+  ok     slots 0, 6, 7, 8: 3 real variants, hidden n 45, 1536 FLOPs (3 m n d), 2336 bytes
+  ok     variants 1 to 3 not asked: -2 each
+  ok     the broken variant refused by the checker: slot 30 = 0
+  ok     no winner: slot 3 = 0
+  ok   foundrymatmul(8, 8, 8, 3, mask 16) = 0
+  ok     slots 0, 6, 7, 8: 6 real variants, hidden n 5, 1024 FLOPs (2 m k n), 768 bytes
+  ok     variants 1 to 7: the broken one refused (0), the others not asked (-2)
+  ok     no winner: slot 3 = 0
+  ok   foundrypairdist(17, ..) = 3: m past 16
+  ok   foundrymatmul(0, 8, 8, 3, 0) = 3
+  ok   foundrysplitk(8, 16, 8, 2 splits, 3, rival 0) = 0
+  ok     slots 10, 11: 2 splits, 2 workgroups (one 64 x 64 tile, twice)
+  ok     slot 0 = 1 or -1: the pair agreed with the generic within the band
+  ok   foundrysplitk with 65 splits, and with the broken rival = 3, 3
+  ok   foundrymatmulf16(4, 8, 4, 2) = 0
+  ok     slot 0 = feature(1): measured exactly when shader-f16 was granted
+  ok     slots 9, 10, 15: the weights' 128 and 64 bytes, 4 turns (0 when not measured)
+  ok     the largest errors: below 1e-4 with f32 weights, below 1e-2 with f16
+  ok   foundrymatmulf16(4, 7, 3, 2): k n odd = 3 when f16 was granted, 0 when not (asked first)
+  (scene wall time: 2765 ms)
+
+-- Scene F0. the seam: each of part F's 23 names answers a call, with no device --
+  ok   stzenginegpuopconvolvereal: no device, 1
+  ok   stzenginegpuconvolvesize(3, 2) = 4
+  ok   stzenginegpuopscan: no device, 1
+  ok   stzenginegpuscandispatches(100) = 1
+  ok   stzenginegpuopcompact: no device, [1, 0]
+  ok   stzenginegpuopcompactwhere: no device, [1, 0]
+  ok   stzenginegpucompactdispatches(100) = 3
+  ok   stzenginegpucompactrelease() = 0
+  ok   stzenginegpuopsort: no device, 1
+  ok   stzenginegpuopsortpairs: no device, 1
+  ok   stzenginegpuopargsort: no device, 1
+  ok   stzenginegpusortdispatches(100) = 26
+  ok   stzenginegpusortrelease() = 0
+  ok   stzenginegpuopsegscan: no device, 1
+  ok   stzenginegpuopsegreduce: no device, [1, 0]
+  ok   stzenginegpusegscandispatches(256) = 1
+  ok   stzenginegpusegscanrelease() = 0
+  ok   stzenginegpuopspmv: no device, 1
+  ok   stzenginegpuopspmvlanes: no device, 1
+  ok   stzenginegpuspmvplan: no device, [1, 0, 0]
+  ok   stzenginegpuopspmvbinned: no device, 1
+  ok   stzenginegpuopspmm: no device, 1
+  ok   stzenginegpuspmvvariantfor(1000, 4000) = 3 lanes
+  (scene wall time: 0 ms)
+
+-- Scene F1. the counts that need no device: dispatches, the transform size, the SpMV variant --
+  ok   scandispatches(1) = 1
+  ok   scandispatches(2048) = 1: one block
+  ok   scandispatches(2049) = 3: two levels
+  ok   scandispatches(4194304) = 3
+  ok   scandispatches(4194305) = 5: three levels
+  ok   scandispatches(16000000) = 5
+  ok   scandispatches(0) = 0
+  ok   scandispatches(2049.9) = 3: the count cut toward zero
+  ok   compactdispatches(2048) = 3
+  ok   compactdispatches(2049) = 5
+  ok   compactdispatches(0) = 0
+  ok   sortdispatches(0) = 0
+  ok   sortdispatches(32768) = 26: a table of 2,048
+  ok   sortdispatches(33024) = 42: a table of 2,064
+  ok   sortdispatches(16777216) = 42
+  ok   sortdispatches(100.5) = 26
+  ok   segscandispatches(1) = 1
+  ok   segscandispatches(257) = 3: two levels of 256
+  ok   segscandispatches(65536) = 3
+  ok   segscandispatches(65537) = 5
+  ok   segscandispatches(0) = 0
+  ok   convolvesize(1, 1) = 2: never below 2
+  ok   convolvesize(5, 4) = 8
+  ok   convolvesize(0, 5) = 0
+  ok   convolvesize(5, 0) = 0
+  ok   convolvesize(2880000, 48000) = 4194304
+  ok   convolvesize(48000, 48000) = 131072
+  ok   convolvesize(2.9, 2.9) = 4: 2 and 2, 3 samples
+  ok   spmvvariantfor(1000, 3000) = 1: mean 3
+  ok   spmvvariantfor(1000, 1023000) = 3: mean 1023
+  ok   spmvvariantfor(1000, 1024000) = 2: mean 1024
+  ok   spmvvariantfor(10, 20000) = 2
+  ok   spmvvariantfor(0, 0) = 1: no row
+  ok   spmvvariantfor(2, 8.9) = 3: nnz cut to 8, mean 4
+  ok   spmvvariantfor(3, 11) = 1: mean 3
+  (scene wall time: 0 ms)
+
+-- Scene F2. with no device: what each op refuses before the device is asked, and the fallbacks it counts --
+  ok   opscan(1, 2, 4, 0) = 1 and counter(3) = 1
+  ok   opscan(1, 2, 0, 7) = 1: the device is asked before n and the mode
+  ok   opconvolvereal(1, 0, 2, 0, 3) = 1: before the lengths
+  ok   opcompact with no mask (0): [3, 0], before the device
+  ok   opcompact with mask = in: [3, 0]
+  ok   opcompactwhere cmp 6: [3, 0]
+  ok   opcompactwhere cmp -1: [3, 0]
+  ok   opcompactwhere cmp 2.5: [3, 0]
+  ok   opsort with no input (0) = 3
+  ok   opsort with no output (0) = 3
+  ok   opsortpairs with no value output (0) = 3
+  ok   opargsort with no output (0) = 3
+  ok   opsegscan(1, 2, 3, 0, 0) = 1: the device before n
+  ok   opsegreduce op 7: [1, 0], the device before the op
+  ok   opspmv variant 4 = 3
+  ok   opspmv variant 0.5 = 3
+  ok   opspmv variant -1 = 3
+  ok   opspmvlanes t 3 = 3
+  ok   opspmvlanes t 64 = 3
+  ok   opspmvlanes t 1 = 3
+  ok   opspmvbinned t 3 = 3
+  ok   opspmvbinned nlong -1 = 3
+  ok   opspmvbinned nlong 0.5 = 3
+  ok   opspmvbinned nlong 3 past nrows 2 = 3
+  ok   opspmvbinned nlong 1 with no list (0) = 3
+  ok   opspmvbinned nlong 1 with list = rowptr = 3
+  ok   opspmvbinned nlong 1 with list = y = 3
+  ok   opspmvbinned nlong 1: the list is looked at before the device, no live buffer = 2
+  ok   opspmm k 0 = 3
+  ok   opspmm k 1.5 = 3
+  ok   opspmm k -2 = 3
+  ok   spmvplan(0, 2, 2, 2) = [1, 0, 0]: the device before the ids
+  ok   counter(3) = 6: only the calls that reached the device's absence counted it
+  (scene wall time: 0 ms)
+
+-- Scene F3. the input rule --
+  FAIL scandispatches(-1): a count with no value of a size -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL convolvesize(-1, 2): a negative length -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL opcompact(1, 2, 3, -4): n is cut before the device is asked -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL opsort(1, 2, -4, 0): n is cut before the device is asked -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL opsegscan(1, 2, 3, -4, 0): n is cut first -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL opspmv(..., -2, 2, 1): the row count is cut before the device is asked -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL opspmvbinned(..., -2, 2, 0, 4): the row count is cut first -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL opscan("1", 2, 4, 0): a text where an id is wanted -- got ANSWER 1, wanted a refusal naming the native
+  FAIL opsort(1, 2, 4): one argument missing -- got ANSWER 1, wanted a refusal naming the native
+  FAIL scandispatches(1, 2): one argument too many -- got ANSWER 1, wanted a refusal naming the native
+  FAIL after a refusal the library answers the next call: convolvesize(3, 2) = 4 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 4]
+  (scene wall time: 920 ms)
+
+-- Scene F4. a device, tiny sizes: scan, compaction, sort, segmented scan, SpMV, FFT, against the CPU (one child process, under the GPU lease) --
+  ok   init(wgpu-native) = 1: a device is open
+  ok   opscan(a, o, 8, 0) = 0
+  ok   inclusive: the running totals
+  ok   opscan(a, o, 8, 1) = 0
+  ok   exclusive: shifted, 0 first
+  ok   opscan(a, o, 5, 0): the first 5 written, the rest kept
+  ok   opscan over 3,000 ones = 0, in scandispatches(3000) = 3 dispatches
+  ok   its running totals: 1 to 3000
+  ok   exclusive over 3,000: 0 to 2999
+  ok   opscan(a, a, 8, 0) = 3: in and out the same buffer
+  ok   opscan(a, o, 9, 0) = 3: 36 bytes past 32
+  ok   opscan mode 2 = 3
+  ok   opscan n 0 = 3
+  ok   opscan from a freed id = 2
+  ok   opcompact(in, mask, out, 6) = [0, 3]
+  ok   the kept 5, 3, 7 at the front, in order
+  ok   opcompactwhere gt 2: [0, 3], 5, 3, 7
+  ok   opcompactwhere le 2: [0, 3], -1, 0, 2
+  ok   opcompactwhere eq 0: [0, 1], 0
+  ok   opcompactwhere ne 0: [0, 5]
+  ok   opcompactwhere gt 100: [0, 0], none kept
+  ok   past the count nothing is written: gt 4 keeps 5, 7
+  ok   opcompact with mask = out: [3, 0]
+  ok   opcompact n 7 past the buffers: [3, 0]
+  ok   opcompact into a freed id: [2, 0]
+  ok   compactrelease() = 0
+  ok   the scratch is given back: vraminuse falls
+  ok   a compaction after the release makes it again
+  ok   opsort ascending = 0: -1, -1, 0.5, 2, 3, 10
+  ok   opsort descending
+  ok   opsortpairs ascending, stable: keys 0,0,1,1 with values 1,3,0,2
+  ok   opsortpairs descending, stable: keys 1,1,0,0 with values 0,2,1,3
+  ok   opargsort ascending: 1, 3, 0, 2 (ties in their order)
+  ok   opargsort descending: 0, 2, 1, 3
+  ok   opsort over 300 (two groups) = 0, in sortdispatches(300) = 26 dispatches
+  ok   sorted: 1 to 300
+  ok   opsort(k, k) = 3
+  ok   opsortpairs with the values buffer as the keys' output = 3
+  ok   opsort n 7 past the buffers = 3
+  ok   sortrelease() = 0
+  ok   a sort after the release
+  ok   opsegscan sum: 3, 4 | 4, 5, 10 | 9
+  ok   opsegscan max
+  ok   opsegscan min
+  ok   a flag at element 0 changes nothing
+  ok   opsegreduce sum: [0, 3], 4, 10, 9
+  ok   opsegreduce max: [0, 3], 3, 5, 9
+  ok   opsegreduce min: [0, 3], 1, 1, 9
+  ok   opsegscan over 300 = 0, in segscandispatches(300) = 3 dispatches
+  ok   the running total starts over at element 261
+  ok   opsegreduce over 300: [0, 2], 260 and 40
+  ok   opsegscan operator 3 = 3
+  ok   opsegscan with flags = out = 3
+  ok   segscanrelease() = 0
+  ok   opspmv auto (scalar: mean 2) = 0: 7, 6, 32
+  ok   opspmv variant 1 (scalar)
+  ok   opspmv variant 2 (a workgroup a row)
+  ok   opspmv variant 3 (lanes)
+  ok   opspmvlanes t 4
+  ok   opspmvlanes t 32
+  ok   opspmm k 2: X = [[1, 1], [2, 0], [3, 1]], A X = [[7, 3], [6, 0], [32, 10]]
+  ok   spmvplan: no long row, 2 lanes for a mean of 2
+  ok   spmvplan of decreasing offsets = [3, 0, 0]
+  ok   spmvplan of offsets that end short of nnz = [3, 0, 0]
+  ok   opspmvbinned with no long row: the lanes product
+  ok   spmvplan: one long row, 2 lanes for the other (mean 1)
+  ok   the long row's index in the list: 0
+  ok   opspmvbinned: the long row by a workgroup, the short by lanes: 1024, 2
+  ok   opspmv auto on it (lanes, mean 512): 1024, 2
+  ok   opspmv with rowptr = cols = 3
+  ok   opspmv of 4 rows over a rowptr of 4 offsets = 3
+  ok   opspmv nnz 0 = 3
+  ok   opconvolvereal([2, 3], [4]) = 0: 8, 12 (a transform of 2, exact)
+  ok   five ones by four ones = 0, in 4 + 3 * log2(8) = 13 dispatches
+  ok   ...1, 2, 3, 4, 4, 3, 2, 1 within 1e-4
+  ok   [1, 2, 3] by [1, 1] = 0: 1, 3, 5, 3 within 1e-4
+  ok   opconvolvereal into an out of 2 for 4 samples = 3
+  ok   opconvolvereal na 0 = 3
+  ok   opconvolvereal from a freed id = 3: BAD_ARG, not STALE
+  ok   shutdown() = 1
+  (scene wall time: 1075 ms)
+
+-- Scene G0. the seam: each of part G's 12 names answers a call, with no device --
+  ok   verify(...) = 1 (FALLBACK)
+  ok   verifyresult(0) = 5: the verdict of a refused verify is error
+  ok   verifyspec(...) = 1 (FALLBACK)
+  ok   verifyerror() = the empty text
+  ok   verifyroofline(...) = -1: no device
+  ok   verifyjudge(16, 1) = 5: no device
+  ok   verifyjudgeflops(16, 0, 1) = 5: no device
+  ok   verifydeclareflops(100, 200) = 1
+  ok   verifypeakgflops() = 0: no device
+  ok   verifypeakmeasuredgflops() = 0: no device
+  ok   verifypeakset(0) = 1
+  ok   wake(10) = 0: no device
+  (scene wall time: 0 ms)
+
+-- Scene G1. the result slots with no device: reset, the margin, the fallback counted --
+  ok   verify with no device = 1
+  ok   and counts one fallback
+  ok   verifyresult(0) = 5: error
+  ok   verifyresult(1) = 0
+  ok   verifyresult(3) = -1: no bad element
+  ok   verifyresult(6) = -1: no GPU clock
+  ok   verifyresult(7) = -1
+  ok   verifyresult(21) = 0: verify keeps no margin
+  ok   verifyresult(31) = 0: the last slot
+  ok   verifyresult(32) = 0: past the slots
+  ok   verifyresult(-1) = 0
+  ok   verifyspec with no device = 1
+  ok   and counts one fallback
+  ok   verifyresult(21) = 256: verifyspec states its NaN margin
+  ok   verifyerror() = the empty text
+  ok   verifyroofline with no device = -1
+  ok   verifyjudge with no device = 5
+  ok   verifyjudgeflops with no device = 5
+  ok   wake with no device = 0
+  ok   none of those four counted a fallback
+  ok   verifyresult(0) still 5: they write no slot
+  (scene wall time: 0 ms)
+
+-- Scene G2. the bridge's BAD_ARG before the device: scalars, id lists --
+  ok   verify with 15 scalars = 3
+  ok   verify whose visible ids are no list = 3
+  ok   verify whose hidden ids are empty = 3
+  ok   verify with 9 visible ids = 3
+  ok   verifyroofline with 15 scalars = 3
+  ok   verifyroofline whose ids are a text = 3
+  ok   verifyspec with 15 scalars = 3
+  ok   verifyspec with 15 hidden scalars (a 12th argument) = 3
+  ok   verifyspec whose visible ids are no list = 3
+  ok   no fallback was counted: the device was never asked
+  (scene wall time: 0 ms)
+
+-- Scene G3. the input rule --
+  FAIL verify with 12 arguments is refused -- got ANSWER 1, wanted a refusal naming the native
+  FAIL verifyresult(2^31) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL verify with nA = -1 is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL verify with nA = 4.5 is refused: n is a whole u32 -- got ANSWER 1, wanted a refusal naming the native
+  FAIL verify with a text among the ids is refused (the Zig reads 0) -- got ANSWER 1, wanted a refusal naming the native
+  FAIL verifyroofline with nElems = -1 is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL verifyroofline with a text scalar is refused (the Zig reads 0) -- got ANSWER -1, wanted a refusal naming the native
+  ok   wake(infinity) = 0: the device is asked first
+  ok   verifyjudge(infinity, 1) = 5: the device is asked first
+  ok   verifyspec with hidden scalars, no device = 1
+  FAIL a refusal leaves the checker working: verifyresult(0) after it -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 5]
+  (scene wall time: 382 ms)
+
+-- Scene G4. the checker on a device: floors, judges, a pinned peak, verify, roofline, verifyspec (one child process, under the GPU lease) --
+  ok   init(wgpu-native) = 1: a device is open
+  ok   wake(400) dispatches copies
+  ok   verifypeakgflops() > 0: a peak was measured
+  ok   with no pin, the peak used is the peak measured
+  ok   verifyjudge(10^15 bytes, 0.001 ms) = 3: faster than the bus
+  ok   its floors exist: copy GB/s, submit ms, and a floor over 1 ms for 10^15 bytes
+  ok   verifyjudge(16 bytes, 1000 ms) = 0
+  ok   verifypeakset(1) = 1, verifypeakgflops() = 1
+  ok   verifyjudgeflops(16, 10^9, 1) = 3: refused by the pinned compute ceiling
+  ok   its compute floor is 10^9 / (10^9 x 1.15) x 1000 ms, between 869 and 870
+  ok   verifyjudgeflops(16, 1, 1000) = 0
+  ok   verifypeakset(0) clears the pin: the peak used is the measured one again
+  ok   the five kernels compile
+  ok   the six buffers are made
+  ok   the inputs are filled: [1, 2, 3, 4] and [1, ..., 8]
+  ok   verify(ref, a correct candidate) = 0 (OK)
+  ok   it passes correctness: no bad element, verdict 0, 3 or 4
+  ok   the largest differences are 0 and 0, over 3 repetitions
+
+Line 95 Error (TYPE_LETTER) : `nClocks` is lettered n, a number, and is given a text 
+in file <guard>/gpu_device_g.haro 
+  the child ended with code 1 after 18 of 35 assertions: the rest did not run
+  (scene wall time: 2686 ms)
+
+-- Scene H0. the seam: each of part H's 5 names answers a call, with no device --
+  ok   fuzzresult(0) = 0: no run yet
+  ok   fuzzfirst() = the empty text
+  ok   fuzzlog() = the empty text
+  ok   fuzzcase(20261028, 0, every kind) = case 0, a map
+  ok   fuzzrun(20261028, 12, every kind, 0.001) = 1 with no device
+  (scene wall time: 0 ms)
+
+-- Scene H1. fuzzcase: fifteen descriptions, byte for byte, and the masks that name no kind --
+  ok   fuzzcase(20261028, 0, 32319) = description 0
+  ok   fuzzcase(20261028, 1, 32319) = description 1
+  ok   fuzzcase(20261028, 2, 32319) = description 2
+  ok   fuzzcase(20261028, 3, 32319) = description 3
+  ok   fuzzcase(20261028, 4, 32319) = description 4
+  ok   fuzzcase(20261028, 5, 32319) = description 5
+  ok   fuzzcase(20261028, 6, 32319) = description 6
+  ok   fuzzcase(20261028, 7, 32319) = description 7
+  ok   fuzzcase(20261028, 8, 32319) = description 8
+  ok   fuzzcase(20261028, 9, 32319) = description 9
+  ok   fuzzcase(20261028, 10, 32319) = description 10
+  ok   fuzzcase(20261028, 11, 32319) = description 11
+  ok   fuzzcase(7, 42, 1) = description 12
+  ok   fuzzcase(20261028, 5, 9) = description 13
+  ok   fuzzcase(12345678901234, 3, 32319) = description 14
+  ok   a mask with no kind answers the empty text
+  ok   MUTATE alone names no kind: the empty text
+  ok   the control bits do not change a description
+  (scene wall time: 0 ms)
+
+-- Scene H2. fuzzrun with no device: the generator and both readers, no device, the counts --
+  ok   fuzzrun(20261028, 24, every kind, 0.001) = 1 with no device
+  ok   24 generated
+  ok   none refused by both readers, none admitted by one, none compiled, none run
+  ok   no first defective case, no element
+  ok   2 cases of each of kinds 0 to 5
+  ok   2 cases of each of kinds 6 to 11
+  ok   6 of the 24 descriptions hold a when()
+  ok   no defect: fuzzfirst and fuzzlog are empty
+  ok   fuzzrun of 0 cases = 3, after clearing the slots
+  ok   fuzzrun of MUTATE alone (no kind) = 3
+  (scene wall time: 1 ms)
+
+-- Scene H3. the input rule --
+  FAIL fuzzcase(-1, 0, 1) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL fuzzcase(1, -1, 1) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL fuzzcase(1, 0, 2^32) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL fuzzcase(1.5, 0, 1) is refused: a seed is a whole number -- got ANSWER in a, wanted a refusal naming the native
+  FAIL fuzzcase(a text, 0, 1) is refused (the Zig reads 0) -- got ANSWER in a, wanted a refusal naming the native
+  FAIL fuzzcase(1, 0) with a missing argument is refused -- got ANSWER , wanted a refusal naming the native
+  FAIL fuzzresult(2^31) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  ok   fuzzrun(1, 1, 1, 0.001) = 1 with no device
+  FAIL a refusal leaves the library working: fuzzresult(5) after it -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
+  (scene wall time: 660 ms)
+
+-- Scene H4. fuzzrun on a device: every case agrees, and the race control is named (one child process, under the GPU lease) --
+  ok   init(wgpu-native) = 1: a device is open
+  ok   fuzzrun(20261028, 24, every kind, 0.00001) = 0 (OK)
+  ok   24 generated, 24 run, 24 agreed
+  ok   none refused by both readers or by one, none refused by the compiler, none disagreed, none stored outside, no device error
+  ok   no first defective case, and the first case and the log are empty
+  ok   exact and inexact cases make the 24, and the sanitizer found no race
+  ok   under RACE, 12 group kernels: OK, races found, none MISSED
+  ok   shutdown() = 1
+  (scene wall time: 1079 ms)
+
+-- Scene I0. the seam: each of part I's 39 names answers a call, with no device --
+  ok   stzenginegpusurfacenew(1234, 0, 64, 64): no device, 0
+  ok   stzenginegpusurfacefree(1) = 2
+  ok   stzenginegpusurfaceresize(1, 32, 32) = 2
+  ok   stzenginegpusurfacesetpresentmode(1, 1) = 2
+  ok   stzenginegpusurfaceacquire(1) = 0
+  ok   stzenginegpusurfacepresent(1) = 2
+  ok   stzenginegpusurfaceformatname(1) = the empty text
+  ok   stzenginegpusurfacestat(1, 0) = -1
+  ok   stzenginegpuscene3dsetparent(1, 1, -1) = 2
+  ok   stzenginegpuscene3dhierarchydepth(1) = -1
+  ok   stzenginegpuscene3dcyclesrefused(1) = -1
+  ok   stzenginegpuscene3dworldposition(1, 1) = the empty list
+  ok   stzenginegpuscene3ddrawtotarget(1, 2, 0, 0, 0) = 0
+  ok   stzenginegpurenderpipeline: no device, 0
+  ok   stzenginegpurenderbegin: no device, 1
+  ok   stzenginegpurenderdraw: no device, 1
+  ok   stzenginegpurenderdrawindexed: no device, 1
+  ok   stzenginegpurenderend() with no pass = 3
+  ok   stzenginegpurenderactive() = 0
+  ok   stzenginegputargetread(1) = the empty text
+  ok   stzenginegpuscene3dnew(0, 8) = 0
+  ok   stzenginegpuscene3dfree(1) = 2
+  ok   stzenginegpuscene3dclear(1, 255) = 2
+  ok   stzenginegpuscene3dcamera(1, ...) = 2
+  ok   stzenginegpuscene3dlight(1, ...) = 2
+  ok   stzenginegpuscene3dadd(1, ...) = 0
+  ok   stzenginegpuscene3dsettransform(1, 1, ...) = 2
+  ok   stzenginegpuscene3dsetcolor(1, 1, 255) = 2
+  ok   stzenginegpuscene3dstats(1) = the empty list
+  ok   stzenginegpuscene3dtopixels(1) = the empty text
+  ok   stzenginegpuscene3dtopng(1, 1) = the empty text
+  ok   stzenginegpuscene3dsetmaterial(1, x, [1]) = 2
+  ok   stzenginegpuscene3dsetmaterialtextures(1, [1]) = 2
+  ok   stzenginegpuscene3dmaterialtexturecount(1) = -1
+  ok   stzenginegpuscene3dhasmaterial(1) = -1
+  ok   stzenginegpuscene3dinstancebuffer(1) = 0
+  ok   stzenginegpuscene3dinstancestride() = 36
+  ok   stzenginegpuscene3dsetgpudriven(1, 1) = 2
+  ok   stzenginegpuscene3disgpudriven(1) = -1
+  (scene wall time: 0 ms)
+
+-- Scene I1. with no device: the pass machine and the surfaces, and the fallbacks they count --
+  ok   renderpipeline with no device = 0, counter(3) = 1
+  ok   renderpipeline blend 7 = 0: the device is asked before the blend
+  ok   renderbegin = 1 (FALLBACK)
+  ok   renderdraw = 1: the device before the pass
+  ok   renderdrawindexed = 1: the device before the count
+  ok   renderend = 3: no pass is open, and no device is asked
+  ok   renderactive = 0
+  ok   surfacenew(1234, 0, 64, 64) = 0
+  ok   surfacenew(0, 0, 64, 64) = 0: the device is asked before the handle
+  ok   surfaceacquire(5) = 0: the id is looked at before the device
+  ok   targetread(5) = the empty text: no texture has that id
+  ok   counter(3) = 7: the two pipelines, begin, the two draws, the two surfacenews
+  (scene wall time: 0 ms)
+
+-- Scene I2. the 3D scene's CPU state: sizes, instances, transforms, colours, camera, light --
+  ok   scene3dnew(8, 8) answers an id above 0
+  ok   scene3dnew(0, 8), (8, 0.5), (16385, 8), (8, 16385) = 0, 0, 0, 0
+  ok   scene3dnew(16384, 16384): the largest, made with no device
+  ok   its free = 0
+  ok   scene3dnew(1.5, 1.9): cut toward zero to 1 x 1, an id
+  ok   its free = 0
+  ok   meshcube(1), part B's, answers an id above 0
+  ok   add(s, cube, at the origin, red) = 1
+  ok   add a second = 2
+  ok   add with mesh 0 = 0
+  ok   add with a mesh id no mesh has = 0
+  ok   stats = [2, 0, 0, 0, 0]: two instances, nothing resident, nothing drawn
+  ok   settransform(s, 1, at 1, 2, 3) = 0
+  ok   worldposition(s, 1) = [1, 2, 3]
+  ok   worldposition(s, 2) = [0, 0, 0]
+  ok   settransform index 0 = 3
+  ok   settransform index 3 past the two = 3
+  ok   worldposition index 0 and 3 = the empty list
+  ok   setcolor(s, 2, 255) = 0
+  ok   setcolor index 3 = 3
+  ok   setcolor(s, 1, -7) = 0: a colour outside 0 to 4294967295 is 0
+  ok   setcolor(s, 1, 4294967296) = 0
+  ok   camera(s, eye 0 0 5, target 0 0 0, 45, 0.1, 100) = 0
+  ok   camera near 0 = 3
+  ok   camera near -1 = 3
+  ok   camera far = near = 3
+  ok   camera far below near = 3
+  ok   camera fovy 0 = 3
+  ok   camera fovy 180 = 3
+  ok   camera fovy 179.5 = 0
+  ok   light(s, dir 0 0 -1, white, black) = 0
+  ok   clear(s, 255), (s, -1), (s, 4294967296) = 0, 0, 0
+  ok   topixels with no device = the empty text
+  ok   topng with no device = the empty text
+  ok   drawtotarget(s, 5, 0, 8, 8) with no device = 0
+  ok   counter(3) = 3: each render asked for the device once
+  ok   instancebuffer = 0: the scene never rendered
+  ok   free(s) = 0
+  ok   free(s) again = 2
+  ok   after the free: stats the empty list, add 0
+  (scene wall time: 0 ms)
+
+-- Scene I3. the hierarchy: parents, depth, world positions, cycles counted on every resolve --
+  ok   three instances: 1, 2, 3
+  ok   hierarchydepth = 0: flat
+  ok   setparent(s, 2, 1), (s, 3, 2) = 0, 0
+  ok   hierarchydepth = 2, resolved now, never rendered
+  ok   worldposition of 3 = [1, 2, 3]: 1 + 2 + 3
+  ok   worldposition of 2 = [1, 2, 0]
+  ok   setparent(s, 3, 3) = 3: its own parent
+  ok   setparent index 0 = 3
+  ok   setparent index 4 past the three = 3
+  ok   setparent parent 4 past the three = 3
+  ok   setparent parent 0 = 3: -1 is no parent, 0 is no instance
+  ok   setparent parent -2 = 3
+  ok   a parent added after its child: setparent(s, 1, 4) = 0, D scales by 2
+  ok   hierarchydepth = 3
+  ok   worldposition of 3 = [2, 4, 6]: the chain scaled by 2
+  ok   a child at (1, 0, 0) of a parent turned 90 degrees about z is at (0, 1, 0)
+  ok   a scale of 0, 0, 0 is read as 1, 1, 1: the child stays at (1, 1, 1)
+  ok   an angle with an axis of length 0 turns nothing: the child stays at (1, 0, 0)
+  ok   setparent(s, 1, -1) = 0 clears; hierarchydepth = 2
+  ok   cyclesrefused = 0
+  ok   setparent(s, 1, 2) = 0: 1 and 2 are each other's parent
+  ok   hierarchydepth = 2, and the cycle counted once
+  ok   worldposition of 1 = [2, 2, 0], and a second refusal counted
+  ok   worldposition of 3 = [1, 2, 3]: its parent 2 is (1, 2, 0); a third refusal
+  ok   free = 0
+  (scene wall time: 0 ms)
+
+-- Scene I4. materials, textures and the GPU-driven flag, with no device --
+  ok   hasmaterial = 0, materialtexturecount = 0
+  ok   setmaterial(s, wgsl, [1, 0, 0, 1]) = 0
+  ok   hasmaterial = 1
+  ok   38 values = 0
+  ok   39 values = 3
+  ok   39 values for a scene not live = 3: the count is looked at before the scene
+  ok   a values argument that is no list carries none = 0
+  ok   8,192 bytes of WGSL = 0
+  ok   8,193 bytes = 3
+  ok   hasmaterial = 1: the refused material changed nothing
+  ok   setmaterial(s, empty, []) = 0 clears it; hasmaterial = 0
+  ok   setmaterialtextures five ids = 3
+  ok   five ids for a scene not live = 3: the count before the scene
+  ok   setmaterialtextures(s, []) = 0, count 0
+  ok   an id no texture has = 2, count still 0
+  ok   an ids argument that is no list carries none = 0
+  ok   setgpudriven(s, 0.5) = 0: any nonzero number is on; isgpudriven = 1
+  ok   setgpudriven(s, 0) = 0; isgpudriven = 0
+  ok   instancestride = 36: model 16, normal matrix 16, colour 4
+  ok   a scene with a material and GPU-driven: 1, 1
+  ok   free = 0
+  FAIL the next scene, in the freed slot, keeps nothing of the freed scene: hasmaterial 0, isgpudriven 0 (the PORT's; the Zig keeps both) -- got [1,1], wanted [0,0]
+  ok   its free = 0
+  (scene wall time: 0 ms)
+
+-- Scene I5. the input rule --
+  FAIL settransform(1, -1, ...): an index with no value of a size -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL setcolor(1, -1, 255): an index with no value of a size -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL setparent(1, 1, 3000000000): a parent past a 32-bit integer -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL drawtotarget(1, 2, 0, -1, 8): a width with no value of a 32-bit unsigned integer -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL topng(1, 3000000000): a level past a 32-bit integer -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL setmaterial(1, x, [1, a]): an item that is no number (the PORT's; the Zig reads it as 0) -- got ANSWER 2, wanted a refusal naming the native
+  FAIL setmaterialtextures(1, [a]): an item that is no number (the PORT's; the Zig reads it as 0) -- got ANSWER 2, wanted a refusal naming the native
+  FAIL renderbegin("1", 0, 0, 0, 1): a text where an id is wanted -- got ANSWER 1, wanted a refusal naming the native
+  FAIL camera(1, ...) with nine arguments: one missing -- got ANSWER 2, wanted a refusal naming the native
+  FAIL renderend(1): one argument too many -- got ANSWER 3, wanted a refusal naming the native
+  FAIL after a refusal the library answers the next call: instancestride() = 36 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 36]
+  (scene wall time: 502 ms)
+
+-- Scene I6. a device, 8 x 8 targets: pipelines, passes, draws, readback, the 3D scene rendered (one child process, under the GPU lease) --
+  ok   init(wgpu-native) = 1: a device is open
+  ok   renderpipeline(wgsl, 2,4, 0) answers an id above 0; counter(10) = 1
+  ok   the same text again: the same id, from the cache; counter(11) = 1
+  ok   blend 1 is another pipeline, after the first
+  ok   blend 2 = 0
+  ok   formats 5, the empty text, 2,12 = 0, 0, 0
+  ok   WGSL that does not parse = 0, and counter(9) rose
+  ok   after it the cache still answers the first id
+  ok   an 8 x 8 render target
+  ok   renderbegin(t, blue) = 0; renderactive = 1
+  ok   a second renderbegin = 3: one pass at a time
+  ok   targetread during the pass = the empty text
+  ok   renderend = 0; renderactive = 0
+  ok   targetread = 256 bytes; pixels (0, 0) and (7, 7) the clear blue
+  ok   cleared red, a full-screen green triangle: begin, draw, end = 0, 0, 0
+  ok   one draw counted in counter(12)
+  ok   every pixel green
+  ok   cleared red, the triangle by its indices 0, 1, 2: begin, drawindexed, end = 0, 0, 0
+  ok   every pixel green
+  ok   cleared red, nothing drawn: every pixel red
+  ok   in a pass: draw of 0 vertices = 3
+  ok   in a pass: pipelines 0 and 99 = 3, 3
+  ok   in a pass: a freed vertex buffer = 2
+  ok   in a pass: sampling the target the pass writes = 3
+  ok   in a pass: drawindexed of a freed index buffer = 2, of 0 indices = 3
+  ok   renderend = 0: the refused draws left the pass whole
+  ok   with no pass: draw = 3, end = 3
+  ok   renderbegin on a sampled texture = 3, on a freed target = 2
+  ok   targetread of a sampled texture, of a freed one = the empty text twice
+  ok   inside a frame: framebegin, begin red, draw, end, frameend = 0, 0, 0, 0, 0
+  ok   the frame's one submit drew it: every pixel green
+  ok   surfacenew with a zero handle, and with a side of 0 = 0, 0 (no window is touched)
+  ok   a red cube at the origin is instance 1
+  ok   topixels = 256 bytes; (0, 0) black, (3, 3) and (4, 4) red
+  ok   stats = [1, 1, 1, 1, 1]: one instance, one mesh resident, one draw, one geometry and one transform upload
+  ok   instancebuffer: a buffer of 144 bytes, one instance of 36 floats
+  ok   a second render uploads the transforms, not the geometry: [1, 1, 1, 1, 2]
+  ok   the cube moved to x = 10, out of view: (3, 3) black; [1, 1, 1, 1, 3]
+  ok   a second cube, at x = 10: instance 2
+  ok   two instances of one mesh, ONE draw: (3, 3) red; [2, 1, 1, 1, 4]
+  ok   a plane, another mesh, at x = 10: instance 3
+  ok   two meshes, two draws, two geometry uploads: [3, 2, 2, 2, 5]
+  ok   topng begins with the PNG signature
+  ok   topng is pngencode(8, 8, topixels, 1), byte for byte
+  ok   GPU-driven: zeros written over the instances draw nothing, and the CPU writes none: (3, 3) black; [3, 2, 2, 2, 7]
+  ok   GPU-driven off: the CPU's transforms again, (3, 3) red; [3, 2, 2, 2, 8]
+  ok   drawtotarget(s, t, 0, 8, 8) = 1
+  ok   the target holds the scene: (0, 0) black, (4, 3) red
+  ok   setmaterial(s, a tint shader, [0, 1, 0, 1]) = 0
+  ok   the material draws the tint at @binding(2): (3, 3) green; both meshes uploaded again, [3, 2, 2, 4, 10]
+  ok   setmaterialtextures(s, [a sampled texture]) = 0, count 1
+  ok   a new material drops the textures: count 0
+  ok   the new tint: (3, 3) blue
+  ok   setmaterial(s, empty, []) = 0: the built-in shading again, (3, 3) red
+  ok   free = 0
+  ok   shutdown() = 1
+  (scene wall time: 524 ms)
+
+-- Scene J0. the seam: each of part J's 35 names answers a call, with no device --
+  ok   stzenginegpusceneresize(1, 8, 8) = 2
+  ok   stzenginegpuscenecirclestroke(1, ...) = 2
+  ok   stzenginegpusceneroundrect(1, ...) = 2
+  ok   stzenginegpusceneroundrectstroke(1, ...) = 2
+  ok   stzenginegpusceneellipse(1, ...) = 2
+  ok   stzenginegpusceneellipsestroke(1, ...) = 2
+  ok   stzenginegpuscenedrawovertarget(1, 2, 0, 0, 0) = 0
+  ok   stzenginegpusceneimage(1, ..., 1 x 1, 4 bytes) = 2
+  ok   stzenginegpuscenereset(1) = 2
+  ok   stzenginegpuscenedrawtotarget(1, 2, 0, 0, 0) = 0
+  ok   stzenginegpuscenenew(0, 8) = 0
+  ok   stzenginegpuscenefree(1) = 2
+  ok   stzenginegpusceneclear(1, 255) = 2
+  ok   stzenginegpuscenerect(1, ...) = 2
+  ok   stzenginegpuscenerectgradient(1, ...) = 2
+  ok   stzenginegpuscenecircle(1, ...) = 2
+  ok   stzenginegpusceneline(1, ...) = 2
+  ok   stzenginegpuscenepolyline(1, [0, 0, 8, 8], 1, 255) = 2
+  ok   stzenginegpuscenepolygon(1, [0, 0, 8, 0, 8, 8], 255) = 2
+  ok   stzenginegpuscenemesh(1, a triangle, [0, 1, 2]) = 2
+  ok   stzenginegpuscenetext(1, 0, a, ...) = 2
+  ok   stzenginegpuscenetextxt(1, 0, a, ..., 1) = 2
+  ok   stzenginegpuscenetextjustified(1, 0, a, ..., 50) = 2
+  ok   stzenginegpuscenecommandcount(1) = -1
+  ok   stzenginegpuscenestats(1) = the empty list
+  ok   stzenginegpuscenetosvg(1) = the empty text
+  ok   stzenginegpuscenetopng(1, 1) = the empty text
+  ok   stzenginegpuscenetopngss(1, 1, 2) = the empty text
+  ok   stzenginegpuscenesetview(1, 0, 0, 4, 4) = 0
+  ok   stzenginegpuscenesetpicktag(1, 7) = 2
+  ok   stzenginegpuscenesetsvgident(1, a, b) = 2
+  ok   stzenginegpuscenepick(1, 1, 1, 0) = 0
+  ok   stzenginegpuscenetopixels(1) = the empty text
+  ok   stzenginegpuscenetopixelsss(1, 2) = the empty text
+  ok   stzenginegpucirclesegments(5) = 13
+  (scene wall time: 0 ms)
+
+-- Scene J1. scenes: ids, sizes, the null handle, resize, the background --
+  ok   new(8, 8) = 4294967297: the first scene, slot 1 at generation 1, (1 << 32) | 1
+  ok   new(0, 8), (8, 0.5), (16385, 8), (8, 16385) = 0, 0, 0, 0
+  ok   a second scene while the first lives = 4294967298: slot 2
+  ok   free(first) = 0, free(first) again = 2
+  ok   new(8, 8) = 8589934593: the freed slot 1 again, at generation 2
+  ok   commandcount = 0; of the freed id = -1
+  ok   the null handle 0 is no scene: free 2, commandcount -1, stats and tosvg empty, pick 0, setview 0, topixels empty
+  ok   an empty scene's SVG: the svg element and nothing in it
+  ok   new(1.5, 1.9) is cut toward zero: a 1 x 1 scene
+  ok   resize(s, 0, 8), (s, 8, 16385) = 3, 3
+  ok   resize(s, 16, 9) = 0, the same size again = 0; the SVG is 16 x 9
+  ok   clear(s, 0x112233FF) = 0: an opaque background rect
+  ok   clear(s, 0x11223380): its alpha written as fill-opacity, 128 / 255 = 0.502
+  ok   clear(s, 0x11223300): alpha 0 draws no background
+  ok   clear(s, -5), (s, 4294967296), (s, 4294967295.9) = 0, 0, 0: outside 0 to 2^32 - 1 a colour is 0, so no background
+  ok   clear(s, 255.9) is cut toward zero to 255: opaque black
+  ok   clear of the freed id = 2
+  ok   drawtotarget(s, 5, 0, 20, 10) with no device = 0, and the scene is 20 x 10: the size is set before the device is asked
+  ok   drawtotarget(s, 5, 0, 0, 10) = 0: a w of 0 resizes nothing
+  ok   drawovertarget(s, 5, 0, 16385, 16385) = 0: a size past 16384 resizes nothing
+  ok   drawovertarget(s, 5, 0, 30, 30) = 0, and the scene is 30 x 30
+  ok   free both = 0, 0
+  (scene wall time: 0 ms)
+
+-- Scene J2. shapes to SVG: rects, gradients, circles, lines, polygons, and how a number is written --
+  ok   nine commands: rect, two gradients, circle, line, polyline, polygon, two rects = 0 each
+  ok   commandcount = 9
+  ok   line 1: the svg element, 100 x 50
+  ok   line 2: the gradients' defs open
+  ok   line 3: gradient g0, along x (x2 = 1): from red to blue, the colours' alpha unwritten
+  ok   line 4: gradient g1, vertical (y2 = 1): from blue to red
+  ok   line 5: the defs close
+  ok   line 6: x 1.0625 written 1.063 (half up), alpha 0x80 written fill-opacity 0.502
+  ok   line 7: the first gradient's rect
+  ok   line 8: the second gradient's rect
+  ok   line 9: a true circle, r 12.5
+  ok   line 10: a line is a 2-point polyline, round joins and caps
+  ok   line 11: a polyline, its stroke's alpha 0x40 written 0.251, width 0.5
+  ok   line 12: a polygon, alpha 0 written 0.000 (an opacity keeps its decimals)
+  ok   line 13: 0.0625 written 0.063, 16777217 the f32 16777216, 1234567.5 whole, 0.3
+  ok   line 14: -2.5, -0.0001 written -0, 2.0005 the f32 written 2
+  ok   line 15: the svg closes
+  ok   the document is 15 lines, each ended by a line feed
+  ok   rect w 0, h -1 = 3, 3
+  ok   rect on a freed id: w 0 = 3 (the size is looked at before the id), w 1 = 2
+  ok   circle r 0, r -1 = 3, 3
+  ok   line width 0 = 3
+  ok   polyline [0, 0, 1], [0, 0], [], 5 (no list), a good list of width 0 = 3, 3, 3, 3, 3
+  ok   polygon of 2 points, [], a text (no list) = 3, 3, 3
+  ok   rectgradient h 0 = 3
+  ok   commandcount still 9: the refused commands added nothing
+  ok   free = 0
+  (scene wall time: 1 ms)
+
+-- Scene J3. outlines made in the engine: circle segments, stroked circles, ellipses, rounded rectangles --
+  ok   circlesegments of 0.1, 1, 5, 20, 100, 500, 2000, 1e9, -3, 0
+  ok   the sagitta r (1 - cos(pi / n)) is at most 0.15 at r 5, 20, 100, 500 and 2000 (gpu_scene.zig's own test)
+  ok   eight outlines = 0 each
+  ok   commandcount = 8
+  ok   circlestroke(10, 10, r 1): 12 segments, 13 points, the first repeated to close
+  ok   circlestroke(4, 4, r 2), red
+  ok   ellipse(50, 25, rx 20, ry 10): a polygon of circlesegments(20) = 26 points
+  ok   ellipsestroke: the same 26 points and the first again
+  ok   roundrect r 0: 36 points, each corner 9 times
+  ok   roundrect r 2: four quarter circles of 9 points
+  ok   roundrect 10 x 4, r 9: the radius held to 2, half the shorter side
+  ok   roundrectstroke r 2: the 36 points and the first again, width 1.5
+  ok   circlestroke r 0, width 0; ellipse rx 0, ry -1; ellipsestroke width 0; roundrect w 0, h 0, r -1; roundrectstroke width 0 = 3 each
+  ok   the five on a freed id = 2 each
+  ok   commandcount still 8
+  ok   free = 0
+  (scene wall time: 1 ms)
+
+-- Scene J4. identities in the document, and the pick --
+  ok   setsvgident refuses a name beginning with a digit, holding a space or a quote, a class holding <, a name beginning with -, a byte past ASCII: 3 each
+  ok   setsvgident on a freed id = 2
+  ok   thirteen calls, identities and draws = 0 each
+  ok   ONE group per identity: an id, a class, both empty clears, the same name set twice is two groups, the last group closed
+  ok   reset takes the identity with the commands: the next rect is in no group
+  ok   the picking scene's thirteen calls = 0 each: a background of tag 0, then tags 7 to 12
+  ok   pick(25, 25) = 8: the circle drawn over the rect is the topmost
+  ok   pick(12, 12) = 7: the rect
+  ok   pick(5, 5) = 0: tag 0, the background, is never picked
+  ok   pick(70, 51) = 9: within half the line's width 2
+  ok   pick(70, 53) = 0, with a tolerance of 2 = 9
+  ok   pick(70, 65) = 10: inside the triangle
+  ok   pick(59, 59) = 0, with a tolerance of 2 = 10: within 2 of its outline
+  ok   pick(15, 85) = 11, (29, 85) = 0: a text's box is 3 bytes * size 10 * 0.6 = 18 wide, from y - size to y + 0.3 size
+  ok   pick(91, 91) = 12, (93, 93) = 0: a mesh is picked within 2 of a vertex
+  ok   pick on a freed id = 0; setpicktag on it = 2
+  ok   reset keeps the tag being drawn: a rect after it is 12
+  ok   a command of tag 0 is never picked: (50, 50) = 0
+  ok   a tag past 32 bits is kept whole: 123456789012
+  ok   free both = 0, 0
+  FAIL a scene made in a freed scene's slot keeps nothing of it: its rect has no tag, pick 0 (the PORT's; the Zig keeps the freed scene's tag, 77) -- got [77,0], wanted [0,0]
+  (scene wall time: 0 ms)
+
+-- Scene J5. meshes: the door's checks, one polygon per triangle --
+  ok   verts of 2 vertices, of 19 numbers; indices [0, 1], 4 of them, 3 past 3 vertices, -1 (read as 2^32 - 1); verts no list, indices no list, verts [] = 3 each
+  ok   a good mesh on a freed id = 2
+  ok   indices [0, 1, 2.9]: 2.9 cut toward zero to 2, taken; commandcount = 1
+  ok   four vertices, three triangles = 0
+  ok   triangle 0, 1, 2: filled with vertex 0's red
+  ok   triangle 2, 3, 0: vertex 2's blue, alpha 128 written 0.502
+  ok   triangle 3, 0, 1: vertex 3's channels 1.9, 2, 3, 4 cut to rgb(1,2,3), alpha 4 written 0.016
+  ok   stats: 1 command, 9 shape vertices (3 per triangle), one segment, one build
+  ok   a channel of 256 spills into the byte above it, ORed: (2, 256, 0, 255) is rgb(3,0,0)
+  ok   free the three = 0, 0, 0
+  (scene wall time: 0 ms)
+
+-- Scene J6. the tessellation, counted with no device: vertices, segments, builds, drops --
+  ok   an empty scene: nothing, and one build
+  ok   a rect: 6 vertices, one shape segment, build 2
+  ok   asked again: a still scene is not tessellated again, builds stays 2
+  ok   a circle of radius 5: 13 segments, 39 vertices; still one segment
+  ok   a circle of radius 0.1: 12 segments, 36 vertices
+  ok   reset empties the list; the build count goes on
+  ok   a line of width 2: one quad, and a disc of radius 1 (12 segments) at each end, 6 + 72
+  ok   a polyline of 3 points: 2 quads and 3 discs, 12 + 108
+  ok   an L of 6 points, one reflex corner: 4 triangles (gpu_scene.zig's own test)
+  ok   a rounded rectangle of radius 0: 36 points, 3 triangles
+  ok   an ellipse of 26 points: 24 triangles
+  ok   a text in font 0, no font: dropped, COUNTED, and no segment
+  ok   the SVG drops it too, and counts its drop on the same gauge: 2
+  ok   rect, image, rect: 12 shape and 6 text vertices, 3 segments; the image's texture asked for once, counted in counter(3)
+  ok   asked again, nothing built: counter(3) still 1
+  ok   two images in a row: two segments, never merged
+  ok   setview(s, 0, 0, 4, 4) = 1: it counts one build, and the next stats builds again
+  ok   setview on a freed id = 0
+  ok   free = 0
+  (scene wall time: 0 ms)
+
+-- Scene J7. images: the checks, and the SVG's base64 PNG --
+  ok   iw 0, ih 0, w 0, h -1, 7 bytes for 2 x 1 samples = 3 each
+  ok   a good image on a freed id = 2
+  ok   a red sample in the box (1, 2, 3, 4): one image element, preserveAspectRatio none, the PNG in base64
+  ok   bytes past iw * ih * 4 are not kept: the same PNG
+  ok   2 x 2 samples
+  ok   reset = 0: no command, nothing in the SVG
+  ok   free = 0
+  (scene wall time: 1 ms)
+
+-- Scene J8. views, and every render with no device --
+  ok   setview(s, 0, 0, 4, 4) = 1; setview(s, 1.5, 2.5, -1, 0) = 1, the whole scene again
+  ok   the SVG is the whole scene, whatever the view
+  ok   topixels = the empty text
+  ok   topng(s, 1) = the empty text
+  ok   topngss(s, 1, 2) = the empty text
+  ok   topixelsss(s, 0) = the empty text: ss 0 is held to 1
+  ok   drawtotarget(s, 5, 0, 0, 0) = 0
+  ok   drawovertarget(s, 5, 0, 0, 0) = 0
+  ok   counter(3) = 6: each render asked for the device once
+  ok   the stats are as before: no render built anything
+  ok   free = 0
+  (scene wall time: 0 ms)
+
+-- Scene J9. the Zig's 32-byte number buffer, passed --
+  ok   x = 2^93: 32 bytes, written whole by both
+  FAIL x = 2^96: 33 bytes, written whole (the PORT's; the Zig's buffer fails the document and it answers the empty text) -- got [no line 3], wanted [<rect x="79228162514264340000000000000" y="0" width="1" height="1" fill="rgb(0,0,0)"/>]
+  FAIL a point at x = 2^96, written whole (the PORT's; the Zig answers the empty text) -- got [no line 4], wanted [<polyline points="79228162514264340000000000000,0 0,0" fill="none" stroke="rgb(0,0,0)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>]
+  ok   free = 0
+  (scene wall time: 0 ms)
+
+-- Scene J10. text with a font: glyph outlines in the SVG, glyph quads in the tessellation --
+  ok   fontload(arial.ttf), part C's, answers an id above 0
+  ok   text abc at 20 px = 0: three glyphs with ink, 18 text vertices, one text segment
+  ok   its SVG: one path, beginning with a move and ending with a close, filled black
+  ok   the glyph atlas dropped nothing (part C's atlasstats, item 5)
+  ok   a b: the space has no ink and no quad, 12 text vertices
+  ok   textxt ab down a column (flag 1): two glyphs, 12 text vertices
+  ok   textjustified a b to 150 px: still two glyphs with ink, nothing dropped
+  ok   the justified line is drawn otherwise than the natural one: its b moved right
+  ok   a text's alpha 0x80 is its path's fill-opacity 0.502
+  ok   text empty, size 0, size -1 = 3, 3, 3; on a freed scene = 2
+  ok   the font freed, a text in it: taken (0), and dropped when drawn, counted
+  ok   free both = 0, 0
+  (scene wall time: 3 ms)
+
+-- Scene J11. the input rule --
+  FAIL free(1.5): an id that is no whole number -- got ANSWER 2, wanted a refusal naming the native
+  FAIL commandcount("1"): a text where an id is wanted -- got ANSWER -1, wanted a refusal naming the native
+  FAIL resize(1, -1, 8): a size with no value of a 32-bit unsigned integer -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL resize(1, 8.5, 8): a size that is no whole number (the input rule; the Zig cuts it) -- got ANSWER 2, wanted a refusal naming the native
+  FAIL new(NaN, 8): NaN passes the size check and has no integer value (the Zig stops the host) -- got ANSWER 4294967297, wanted a refusal naming the native
+  FAIL rect(1, ..., NaN): a colour packedColor cannot convert (the Zig stops the host) -- got ANSWER 2, wanted a refusal naming the native
+  FAIL circlestroke(1, ..., -1): a colour read as a whole u32 (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL mesh(1, a triangle, [0, 1, 4294967296]): an index past 32 bits (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL mesh(1, verts with an item a, ...): an item that is no number (the PORT's; the Zig reads it as 0) -- got ANSWER 2, wanted a refusal naming the native
+  FAIL polyline(1, [0, 0, a, 1], ...): an item that is no number (the PORT's; the Zig reads it as 0) -- got ANSWER 2, wanted a refusal naming the native
+  FAIL setview(s, 0, 0, 5000000000, 8): a view width past 32 bits (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL image(1, ..., 4294967295 x 4294967295 samples, ...): a byte count past a size (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL tosvg of a mesh whose vertex has a channel of -1: no u32 to pack (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL stats of a text of NaN size in a live font: the text pipeline refuses it (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL topngss(1, 1, 1.5): a supersampling that is no whole number -- got ANSWER , wanted a refusal naming the native
+  FAIL drawtotarget(1, 2, 3000000000, 0, 0): a format past a 32-bit integer -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL rect(1, 0, 0, 8, 8) with five arguments: one missing -- got ANSWER 2, wanted a refusal naming the native
+  FAIL free(1, 2): one argument too many -- got ANSWER 2, wanted a refusal naming the native
+  ok   polygon(1, 5, 255): an argument that is no list is the bridge's BAD_ARG, not a refusal
+  ok   after a refusal the library answers the next call: circlesegments(5) = 13
+  (scene wall time: 969 ms)
+
+-- Scene J12. a device, 8 x 8 scenes: rendered, supersampled, viewed, encoded, drawn into targets (one child process, under the GPU lease) --
+  ok   init(wgpu-native) = 1: a device is open
+  ok   an 8 x 8 scene cleared red: topixels is 256 bytes, every pixel red
+  ok   stats: nothing drawn, one build, one upload (an empty build is uploaded too)
+  ok   a green rect over the whole scene: every pixel green
+  ok   stats: 6 vertices, one segment, build 2, upload 2, no draw refused
+  ok   rendered again: the same picture, and a still scene is not uploaded again
+  ok   a blue rect over the left half, drawn after: (0, 0) and (3, 7) blue, (4, 0) and (7, 7) green
+  ok   stats: 12 vertices, still one segment, build 3, upload 3
+  ok   topixelsss(s, 2): rendered 16 x 16 and box-averaged, byte for byte topixels
+  ok   topixelsss(s, 9): held to 4, 32 x 32, byte for byte topixels
+  ok   topng(s, 1) is pngencode(8, 8, topixels, 1), byte for byte
+  ok   topngss(s, 1, 2) is topng(s, 1), byte for byte
+  ok   setview(s, 4, 0, 4, 8) = 1: the right half, 4 x 8 = 128 bytes, every pixel green
+  ok   setview(s, 0, 0, 4, 8) = 1: the left half, every pixel blue
+  ok   topng through the view is pngencode(4, 8, topixels, 1)
+  ok   setview(s, 0, 0, 0, 0) = 1: the whole scene again, (0, 0) blue and (7, 7) green
+  ok   drawtotarget(s2, t, 0, 0, 0) = 1: the target holds the scene, every pixel blue
+  ok   drawtotarget(s2, a 16 x 16 target, 0, 16, 16) = 1: the scene resized to it, 1024 bytes, every pixel blue
+  ok   a target cleared red, then drawovertarget(s3, t, 0, 0, 0) = 1 with a green left half: the right half keeps its red
+  ok   an image of one red sample over the black scene, tinted white = 0: every pixel red
+  ok   stats: 6 TEXT vertices, one image segment, no draw refused
+  ok   a white sample tinted green: every pixel green
+  ok   a white H at 8 px over black draws through the glyph atlas: not every pixel is black; no glyph dropped, no text draw refused
+  ok   shutdown() = 1, init() again = 1
+  FAIL the green image scene drawn on the new device: every pixel green (the PORT's; the Zig keeps the old image pipeline and texture ids, its draw is refused and the picture is the black clear) -- got [0,0,0,255], wanted [0,255,0,255]
+  FAIL and no text draw refused (the PORT's; the Zig refuses the image's draw: 1) -- got [1], wanted [0]
+  ok   free the five scenes, and the font = 0 each
+  ok   shutdown() = 1
+  (scene wall time: 1073 ms)
+
+gpu guard: 1617 passed, 166 failed, 17 not run, of 1800 assertions
