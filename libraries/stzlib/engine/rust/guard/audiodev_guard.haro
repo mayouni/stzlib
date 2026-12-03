@@ -1,5 +1,11 @@
 # audiodev_guard.haro -- the frozen host guard of the audiodev group, on haro.exe
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1
+# (e804c6616) compared a fractional microsecond count, which Haro holds as a float, with whole-number literals on two
+# lines (scene 4's worst lateness, scene 8's per-block time); Haro refuses an integer and a float in one comparison,
+# so scene 4 would raise in its first iteration with its sink open and its tone playing. Revision 2 compares them as
+# floats; those two lines change and nothing else. No library had run under revision 1.
+#
 # WHAT THIS IS. The 25 names a stz_audiodev library registers -- the PER-OS half of the sound plane: what devices
 # there are, the playback SINK that drains a pre-rendered ring to the speakers, and CAPTURE that fills a ring from a
 # microphone -- called as stzSound calls them, and compared with values fixed BEFORE either library ran: read from
@@ -571,7 +577,7 @@ func SceneSpeed
 		fPerSec = Float(nFrames) * 1000.0f / Float(nMs)
 		ChkNear("...frames asked for each second, within a quarter of " + String(nRate), fPerSec, Float(nRate), Float(nRate) * 0.25f)
 		nWorst = stzengineaudiodevplaybackworstus(xK)
-		bOk = nWorst >= 0 and nWorst < 10000
+		bOk = Float(nWorst) >= 0.0f and Float(nWorst) < 10000.0f
 		Chk("...the worst callback inside the 10 ms period -- " + String(nWorst) + " us", bOk, true)
 		tMeasured = tMeasured + String(nRate) + " Hz ring: " + String(Floor(fPerSec)) + " frames/s; "
 		stzengineaudiodevplaybackclose(xK)
@@ -719,7 +725,7 @@ func SceneTotals
 		Chk("the closed sinks' callbacks were added up -- " + String(nCb), bOk, true)
 		bOk = nFr > 0
 		Chk("...their frames -- " + String(nFr), bOk, true)
-		bOk = nUs > 0 and nUs < 10000
+		bOk = Float(nUs) > 0.0f and Float(nUs) < 10000.0f
 		Chk("...the worst callback, inside the 10 ms period -- " + String(nUs) + " us", bOk, true)
 	end
 	Chk("shutdown: 1", stzengineaudiodevshutdown(), 1)
