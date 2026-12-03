@@ -1,0 +1,67 @@
+# gui_refusal.haro -- one case of scene 7 of gui_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust, gui group, 2026-12-03). It loads the library STZ_GUI_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case opens a window: the library has none.
+#
+#   haro gui_refusal.haro <case>
+
+LoadLib(SysGet("STZ_GUI_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "ctxfrac"
+		xA = stzengineguicontextnew(1.5, 100)
+	elseif tCase = "ctxbig"
+		xA = stzengineguicontextnew(2147483648, 100)
+	elseif tCase = "ctxtext"
+		xA = stzengineguicontextnew("320", 200)
+	elseif tCase = "idfrac"
+		xA = stzengineguiupdate(1.5)
+	elseif tCase = "idtext"
+		xA = stzengineguirender("abc")
+	elseif tCase = "rmlnum"
+		xA = stzengineguiloadrml(1, 42)
+	elseif tCase = "boxzero"
+		xA = stzengineguielementbox(1, "a" + Char(0) + "b")
+	elseif tCase = "textzero"
+		xA = stzengineguisettext(1, "a", "x" + Char(0) + "y")
+	elseif tCase = "stylezero"
+		xA = stzengineguisetstyle(1, "a", "width", "1px" + Char(0))
+	elseif tCase = "familyzero"
+		xA = stzengineguifontregister("a" + Char(0) + "b", "0123456789abcdef")
+	elseif tCase = "focuszero"
+		xA = stzengineguifocus(1, Char(0))
+	elseif tCase = "movetext"
+		xA = stzengineguipointermove(1, "x", 1, 0)
+	elseif tCase = "keybig"
+		xA = stzengineguikey(1, 2147483648, 1, 0)
+	elseif tCase = "sourcefrac"
+		xA = stzengineguisetinputsource(1.5)
+	elseif tCase = "timetext"
+		xA = stzengineguisettime("x")
+	elseif tCase = "missing"
+		xA = stzengineguicontextfree()
+	elseif tCase = "extra"
+		xA = stzengineguishutdown(1)
+	elseif tCase = "after"
+		try
+			xA = stzengineguiupdate(1.5)
+		catch e
+			xA = 0
+		end
+		xA = stzengineguiisavailable()
+	else
+		Raise("gui_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
