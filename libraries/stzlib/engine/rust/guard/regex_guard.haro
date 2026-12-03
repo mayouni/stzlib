@@ -18,16 +18,25 @@
 # THE LAW. This file and regex_refusal.haro are FROZEN at their first commit (stzlib-rust U3, 2026-12-03), made before
 # either library ran under them; run unchanged against both; never edited to pass.
 #
+# REVISION 2 (stzlib-rust batch 7, 2026-12-03). Scene 13 is added -- the EMPTY SUBJECT -- and nothing else changes:
+# string's phase 2 found that the Rust libraries handed pcre2 the dangling placeholder pointer of an empty byte slice
+# as the subject, and pcre2's step back from it wrapped the address, so the C build's trap stopped the host (exit
+# 0x13) on a match against "". Revision 1 had no empty subject, so it could not see this. The values are the Zig's at
+# stzlib 9f08c4dec: Haro hands a bridge a real buffer for "" (engine/ring_api_haro.zig), so regex.zig matches over it
+# -- ^$ matches; a* matches at byte 1 with length 0 (end before byte 1); match_all finds the one empty match and keeps
+# one capture; a pattern that needs a character finds none; match_typed 0 (the entire subject) matches the empty one.
+# Revision 1's runs are results/regex-*; revision 2 is frozen before either library runs under it.
+#
 # RUN, from this folder:   STZ_REGEX_DLL=<library under test> haro regex_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 111 -- 17 for the seam, 94 in scenes 1 to 12.
+# ASSERTION COUNT: 121 -- 17 for the seam, 94 in scenes 1 to 12, 10 in scene 13 (revision 2).
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 111
+$nExpected = 121
 $tDll = SysGet("STZ_REGEX_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_REGEX_DLL does not name a library"
@@ -56,6 +65,7 @@ Scene("9. escape", 9)
 Scene("10. set_limits, and UTF-8 subjects", 10)
 Scene("11. handles and the input rule", 11)
 Scene("12. a capture longer than 4,096 bytes", 12)
+Scene("13. the empty subject (revision 2)", 13)
 
 nNotRun = $nExpected - $nPass - $nFail
 ? ""
@@ -96,8 +106,10 @@ func Scene(tTitle, nWhich)
 			SceneLimits()
 		elseif nWhich = 11
 			SceneRefusals()
-		else
+		elseif nWhich = 12
 			SceneLong()
+		else
+			SceneEmpty()
 		end
 	catch e
 		$nFail = $nFail + 1
@@ -446,4 +458,25 @@ func LongByName(tA)
 	nLen = Len(stzengineregexcapturebyname(xH, "run"))
 	stzengineregexfree(xH)
 	return nLen
+end
+
+# ---- scene 13: the empty subject (10) -- REVISION 2 ------------------------------------------------------------------------
+
+func SceneEmpty
+	xH = stzengineregexnew("^$", 0)
+	Chk("^$ on the empty subject: 1", stzengineregexmatch(xH, "", 1), 1)
+	Chk("  has_match: 1", stzengineregexhasmatch(xH), 1)
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("a*", 0)
+	Chk("a* on the empty subject: 1", stzengineregexmatch(xH, "", 1), 1)
+	Chk("  capture 1 starts at byte 1", stzengineregexcapturestart(xH, 1), 1)
+	Chk("  capture 1 ends before byte 1: length 0", stzengineregexcaptureend(xH, 1), 1)
+	Chk("  capture 1 text: empty", stzengineregexcapturetext(xH, 1), "")
+	Chk("match_all of a* on the empty subject: 1, the one empty match", stzengineregexmatchall(xH, ""), 1)
+	Chk("  1 capture kept", stzengineregexcapturecount(xH), 1)
+	Chk("match_typed 0 (the entire subject) of a* on the empty subject: 1", stzengineregexmatchtyped(xH, "", 1, 0), 1)
+	stzengineregexfree(xH)
+	xH = stzengineregexnew("a", 0)
+	Chk("match_all of a on the empty subject: 0", stzengineregexmatchall(xH, ""), 0)
+	stzengineregexfree(xH)
 end

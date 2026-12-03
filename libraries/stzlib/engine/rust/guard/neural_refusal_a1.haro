@@ -1,0 +1,97 @@
+# neural_refusal_a1.haro -- one child case of part A1 of the neural guard, run as a child process
+#
+# FROZEN with neural_guard.haro once part A1's cases are written (stzlib-rust batch 6, 2026-12-03). It loads the
+# library STZ_NEURAL_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case writes a file.
+#
+#   haro neural_refusal_a1.haro <case>
+
+LoadLib(SysGet("STZ_NEURAL_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "smokeextra"
+		xA = stzengineneuralsmoke(1)
+	elseif tCase = "computeextra"
+		xA = stzengineneuralcomputesmoke(1)
+	elseif tCase = "versionextra"
+		xA = stzengineneuralversion(1)
+	elseif tCase = "beginnumber"
+		xA = stzengineneuralggufbegin(5, "x")
+	elseif tCase = "beginmissing"
+		xA = stzengineneuralggufbegin("x")
+	elseif tCase = "beginzero"
+		xA = stzengineneuralggufbegin("s" + Char(0) + "z", "x")
+	elseif tCase = "addnumbername"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor(5, 1, 1, [1])
+	elseif tCase = "addfraction"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("w", 1.5f, 2, [1, 2, 3, 4])
+	elseif tCase = "addpast"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("w", 3000000000, 1, [1])
+	elseif tCase = "addnotlist"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("w", 1, 2, "12")
+	elseif tCase = "addtextitem"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("w", 1, 2, [1, "a"])
+	elseif tCase = "addrowtext"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("w", 2, 1, [[1], ["a"]])
+	elseif tCase = "addrownotlist"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("w", 2, 1, [[1], 5])
+	elseif tCase = "addmissing"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("w", 1, 1)
+	elseif tCase = "addlongname"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor(Copy("n", 64), 1, 1, [1])
+	elseif tCase = "addzeroname"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("a" + Char(0) + "b", 1, 1, [1])
+	elseif tCase = "writenumber"
+		xA = stzengineneuralggufwrite(5)
+	elseif tCase = "inspectnumber"
+		xA = stzengineneuralggufinspect(5)
+	elseif tCase = "archextra"
+		xA = stzengineneuralggufinspectarch(1)
+	elseif tCase = "name63"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor(Copy("n", 63), 1, 1, [1])
+	elseif tCase = "addduplicate"
+		stzengineneuralggufbegin("s", "x")
+		stzengineneuralggufaddtensor("w", 1, 1, [1])
+		xA = stzengineneuralggufaddtensor("w", 1, 1, [2])
+	elseif tCase = "addnegative"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("w", -1, 2, [1, 2])
+	elseif tCase = "addoverflow"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("w", 65536, 65536, [1])
+	elseif tCase = "addshort"
+		stzengineneuralggufbegin("s", "x")
+		xA = stzengineneuralggufaddtensor("w", 2, 2, [1, 2, 3])
+	elseif tCase = "after"
+		try
+			xA = stzengineneuralggufbegin(5, "x")
+		catch e
+			xA = 0
+		end
+		xA = stzengineneuralsmoke()
+	else
+		Raise("neural_refusal_a1: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

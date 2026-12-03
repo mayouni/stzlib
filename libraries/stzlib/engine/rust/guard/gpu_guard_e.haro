@@ -1,0 +1,295 @@
+# gpu_guard_e.haro -- part E of the gpu guard (GPU-SPLIT-01): the op library, the foundry; loaded by gpu_guard.haro,
+# which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
+#
+# WHAT THIS IS. Part E's 22 names -- the ops (axpby, mul, scale in place, softmax, sum, dot, top-k, matmul, pairwise
+# distance), the foundry (the pairdist and matmul enumerations under part G's checker, split-K, the f16-weight matmul,
+# the LCG fill) and the variant table -- compared with values read from engine/src/gpu_ops.zig, gpu_foundry.zig and
+# ring_bridge_gpu.zig at stzlib 9f08c4dec and worked out by hand. Scenes E0 to E4 run in this process with NO device:
+# every op answers FALLBACK there, counted where it is refused, and the variant table and the names need no device.
+# Scene E5 is the input rule, in child cases (gpu_refusal_e.haro); scene E6 is the device scene, one child process
+# under the GPU lease (gpu_device_e.haro), on tiny sizes with exact data.
+#
+# UNITS, as gpu_ops.zig, gpu_foundry.zig and the bridge count them:
+#   n, m, k, d of every op                   ELEMENTS, each one f32 (4 bytes); a buffer holds n f32s when its size in
+#                                            BYTES is at least 4 n
+#   matmul(a, b, c, m, k, n)                 C (m x n) = A (m x k) B (k x n), row-major
+#   pairdist(a, b, d, m, n, dim)             D (m x n), squared L2 between the rows of A (m x dim) and B (n x dim)
+#   opsum, opdot                             [status, value]
+#   optopk(id, n, k)                         [status, index, value, index, value, ...]: the k smallest of n f32s,
+#                                            indices 0-based, ties on the lower index
+#   bufferfilllcg(id, count, seed)           count f32s, x = x * 1664525 + 1013904223 mod 2^32, value (x >> 8) / 2^24
+#   foundry shapes, reps, mask               ELEMENTS; reps a count of timed alternations; mask bit v asks variant v
+#   foundryresult(i)                         slot 0 real variants, 3 winner, 6 hidden n (ELEMENTS), 7 FLOPs, 8 BYTES,
+#                                            10 + 5 v the verdict of variant v (1 verified, 0 refused, -1 not
+#                                            eligible, -2 not asked); 0 outside 0 to 49
+#   foundrysplitkresult(i)                   slot 0 verified (1, 0, -1), 10 splits, 11 WORKGROUPS; 0 outside 0 to 15
+#   foundryf16result(i)                      slot 0 measured (1/0), 9 and 10 the weights' BYTES (f32, f16), 11 and 12
+#                                            the largest error (f32, f16 weights), 15 turns; 0 outside 0 to 23
+#   variant indices                          matmul 0 tile16, 1 tile8, 2 reg2, 3 reg4, 4 broken (test only), 5 reg4s,
+#                                            6 reg8, 7 reg8p; pairdist 0 tile16, 1 row, 2 row4, 3 row4s, 4 broken
+#   shape classes                            ceil(log2(x)), 0 for x <= 1
+#   statuses                                 0 OK, 1 FALLBACK (no device), 2 STALE, 3 BAD_ARG, 4 TOO_LARGE,
+#                                            5 GPU_ERROR
+#   counter(3)                               fallbacks; counter(14) variant dispatches
+#
+# THE LAW. Frozen with gpu_guard.haro once part E's scenes are written, before any library runs under them; never edited
+# to pass.
+#
+# ASSERTION COUNT: 156 -- E0 22, E1 12, E2 8, E3 20, E4 3, E5 22 (children in gpu_refusal_e.haro), E6 69 (the device
+# scene, gpu_device_e.haro, one child process).
+
+func PartECount
+	return 156
+end
+
+func PartE
+	Scene("E0. the seam: each of part E's 22 names answers a call, with no device", "e", 0)
+	Scene("E1. with no device every op and every foundry run answers FALLBACK, counted where it is refused", "e", 1)
+	Scene("E2. the variants' names", "e", 2)
+	Scene("E3. the variant table: shape classes, the test-only variants refused", "e", 3)
+	Scene("E4. the result slots outside their range", "e", 4)
+	Scene("E5. the input rule", "e", 5)
+	DeviceScene("E6. a device, tiny sizes: every op on exact data, every matmul and pairdist variant, top-k, the LCG fill, the foundry", "e", 69)
+end
+
+func SceneE(nWhich)
+	if nWhich = 0
+		SceneE0()
+	elseif nWhich = 1
+		SceneE1()
+	elseif nWhich = 2
+		SceneE2()
+	elseif nWhich = 3
+		SceneE3()
+	elseif nWhich = 4
+		SceneE4()
+	else
+		SceneE5()
+	end
+end
+
+# ---- E0: the seam (22) ------------------------------------------------------------------------------------------------
+
+func SceneE0
+	try
+		Chk("opmatmul(1, 2, 3, 2, 2, 2) = 1 (FALLBACK)", stzenginegpuopmatmul(1, 2, 3, 2, 2, 2), 1)
+	catch e
+		SeamFail("stzenginegpuopmatmul", e)
+	end
+	try
+		Chk("oppairdist(1, 2, 3, 1, 2, 2) = 1", stzenginegpuoppairdist(1, 2, 3, 1, 2, 2), 1)
+	catch e
+		SeamFail("stzenginegpuoppairdist", e)
+	end
+	try
+		Chk("opaxpby(1, 1, 1, 2, 3, 4) = 1", stzenginegpuopaxpby(1, 1, 1, 2, 3, 4), 1)
+	catch e
+		SeamFail("stzenginegpuopaxpby", e)
+	end
+	try
+		Chk("opmul(1, 2, 3, 4) = 1", stzenginegpuopmul(1, 2, 3, 4), 1)
+	catch e
+		SeamFail("stzenginegpuopmul", e)
+	end
+	try
+		Chk("opscaleinplace(1, 2, 4) = 1", stzenginegpuopscaleinplace(1, 2, 4), 1)
+	catch e
+		SeamFail("stzenginegpuopscaleinplace", e)
+	end
+	try
+		Chk("opsoftmax(1, 2, 4) = 1", stzenginegpuopsoftmax(1, 2, 4), 1)
+	catch e
+		SeamFail("stzenginegpuopsoftmax", e)
+	end
+	try
+		Chk("opsum(1, 4) = [1, 0]", ListText(stzenginegpuopsum(1, 4)), "1,0")
+	catch e
+		SeamFail("stzenginegpuopsum", e)
+	end
+	try
+		Chk("opdot(1, 2, 4) = [1, 0]", ListText(stzenginegpuopdot(1, 2, 4)), "1,0")
+	catch e
+		SeamFail("stzenginegpuopdot", e)
+	end
+	try
+		Chk("optopk(1, 4, 2) = [1]", ListText(stzenginegpuoptopk(1, 4, 2)), "1")
+	catch e
+		SeamFail("stzenginegpuoptopk", e)
+	end
+	try
+		Chk("foundrysplitk(8, 16, 8, 2, 3, 0) = 1", stzenginegpufoundrysplitk(8, 16, 8, 2, 3, 0), 1)
+	catch e
+		SeamFail("stzenginegpufoundrysplitk", e)
+	end
+	try
+		Chk("foundrysplitkresult(10) = 0: the slots were cleared", stzenginegpufoundrysplitkresult(10), 0)
+	catch e
+		SeamFail("stzenginegpufoundrysplitkresult", e)
+	end
+	try
+		Chk("foundrymatmulf16(8, 8, 8, 3) = 1", stzenginegpufoundrymatmulf16(8, 8, 8, 3), 1)
+	catch e
+		SeamFail("stzenginegpufoundrymatmulf16", e)
+	end
+	try
+		Chk("foundryf16result(0) = 0", stzenginegpufoundryf16result(0), 0)
+	catch e
+		SeamFail("stzenginegpufoundryf16result", e)
+	end
+	try
+		Chk("bufferfilllcg(1, 4, 7) = 1", stzenginegpubufferfilllcg(1, 4, 7), 1)
+	catch e
+		SeamFail("stzenginegpubufferfilllcg", e)
+	end
+	try
+		Chk("foundrypairdist(1, 64, 8, 3, 0) = 1", stzenginegpufoundrypairdist(1, 64, 8, 3, 0), 1)
+	catch e
+		SeamFail("stzenginegpufoundrypairdist", e)
+	end
+	try
+		Chk("foundrymatmul(8, 8, 8, 3, 0) = 1", stzenginegpufoundrymatmul(8, 8, 8, 3, 0), 1)
+	catch e
+		SeamFail("stzenginegpufoundrymatmul", e)
+	end
+	try
+		Chk("mmvariantname(3) = reg4", stzenginegpummvariantname(3), "reg4")
+	catch e
+		SeamFail("stzenginegpummvariantname", e)
+	end
+	try
+		Chk("foundryresult(0) = 0", stzenginegpufoundryresult(0), 0)
+	catch e
+		SeamFail("stzenginegpufoundryresult", e)
+	end
+	try
+		Chk("variantset(pairdist, 1, 4096, 384, 3) = 0", stzenginegpuvariantset("pairdist", 1, 4096, 384, 3), 0)
+	catch e
+		SeamFail("stzenginegpuvariantset", e)
+	end
+	try
+		Chk("variantget(pairdist, 1, 4096, 384) = 3", stzenginegpuvariantget("pairdist", 1, 4096, 384), 3)
+	catch e
+		SeamFail("stzenginegpuvariantget", e)
+	end
+	try
+		Chk("variantclear() = 1", stzenginegpuvariantclear(), 1)
+	catch e
+		SeamFail("stzenginegpuvariantclear", e)
+	end
+	try
+		Chk("variantname(2) = row4", stzenginegpuvariantname(2), "row4")
+	catch e
+		SeamFail("stzenginegpuvariantname", e)
+	end
+end
+
+# ---- E1: FALLBACK, counted (12) ---------------------------------------------------------------------------------------
+# counter(3) counts fallbacks: each op counts its own at its first gate, each foundry run at its own; the LCG fill
+# answers FALLBACK and does not count it; top-k with k = 0 is refused by the bridge before the op is asked.
+
+func SceneE1
+	stzenginegpucountersreset()
+	Chk("opmatmul = 1, counter(3) = 1", String(stzenginegpuopmatmul(1, 2, 3, 2, 2, 2)) + "," + String(stzenginegpucounter(3)), "1,1")
+	Chk("bufferfilllcg = 1, not counted: counter(3) = 1", String(stzenginegpubufferfilllcg(1, 4, 7)) + "," + String(stzenginegpucounter(3)), "1,1")
+	Chk("foundrypairdist = 1, counter(3) = 2", String(stzenginegpufoundrypairdist(1, 64, 8, 3, 0)) + "," + String(stzenginegpucounter(3)), "1,2")
+	Chk("foundrymatmul = 1, counter(3) = 3", String(stzenginegpufoundrymatmul(8, 8, 8, 3, 0)) + "," + String(stzenginegpucounter(3)), "1,3")
+	Chk("foundrysplitk = 1, counter(3) = 4", String(stzenginegpufoundrysplitk(8, 16, 8, 2, 3, 0)) + "," + String(stzenginegpucounter(3)), "1,4")
+	Chk("foundrymatmulf16 = 1, counter(3) = 5", String(stzenginegpufoundrymatmulf16(8, 8, 8, 3)) + "," + String(stzenginegpucounter(3)), "1,5")
+	Chk("optopk(1, 4, 0) = [3]: refused by the bridge, not counted", ListText(stzenginegpuoptopk(1, 4, 0)) + ";" + String(stzenginegpucounter(3)), "3;5")
+	Chk("optopk(1, 4, 2) = [1], counter(3) = 6", ListText(stzenginegpuoptopk(1, 4, 2)) + ";" + String(stzenginegpucounter(3)), "1;6")
+	Chk("opsum(1, 4) = [1, 0], counter(3) = 7", ListText(stzenginegpuopsum(1, 4)) + ";" + String(stzenginegpucounter(3)), "1,0;7")
+	tFive = String(stzenginegpuopaxpby(1, 1, 1, 2, 3, 4)) + "," + String(stzenginegpuopmul(1, 2, 3, 4)) + "," + String(stzenginegpuopscaleinplace(1, 2, 4)) + "," + String(stzenginegpuopsoftmax(1, 2, 4)) + "," + String(stzenginegpuoppairdist(1, 2, 3, 1, 2, 2))
+	Chk("axpby, mul, scaleinplace, softmax, pairdist = 1 each, counter(3) = 12", tFive + ";" + String(stzenginegpucounter(3)), "1,1,1,1,1;12")
+	Chk("opdot = [1, 0], counter(3) = 13", ListText(stzenginegpuopdot(1, 2, 4)) + ";" + String(stzenginegpucounter(3)), "1,0;13")
+	Chk("a FALLBACK run leaves the slots at 0: foundryresult(0), (6), splitkresult(10), f16result(0)", String(stzenginegpufoundryresult(0)) + "," + String(stzenginegpufoundryresult(6)) + "," + String(stzenginegpufoundrysplitkresult(10)) + "," + String(stzenginegpufoundryf16result(0)), "0,0,0,0")
+end
+
+# ---- E2: the names (8) ------------------------------------------------------------------------------------------------
+
+func SceneE2
+	tAll = ""
+	for i = 0 to 7
+		if i > 0
+			tAll = tAll + ","
+		end
+		tAll = tAll + stzenginegpummvariantname(i)
+	end
+	Chk("mmvariantname(0 .. 7)", tAll, "tile16,tile8,reg2,reg4,broken,reg4s,reg8,reg8p")
+	Chk("mmvariantname(8) = the empty text: past the last", stzenginegpummvariantname(8), "")
+	Chk("mmvariantname(-1) = tile16: below 0 is 0", stzenginegpummvariantname(-1), "tile16")
+	Chk("mmvariantname(2.7) = reg2: cut toward zero", stzenginegpummvariantname(2.7), "reg2")
+	xInf = Pow(10, 400)
+	Chk("mmvariantname(NaN) = tile16: the larger of NaN and 0 is 0", stzenginegpummvariantname(xInf - xInf), "tile16")
+	tPd = ""
+	for i = 0 to 4
+		if i > 0
+			tPd = tPd + ","
+		end
+		tPd = tPd + stzenginegpuvariantname(i)
+	end
+	Chk("variantname(0 .. 4)", tPd, "tile16,row,row4,row4s,broken")
+	Chk("variantname(5) = the empty text", stzenginegpuvariantname(5), "")
+	Chk("variantname(3.9) = row4s: cut toward zero", stzenginegpuvariantname(3.9), "row4s")
+end
+
+# ---- E3: the variant table (20) ---------------------------------------------------------------------------------------
+# A class is ceil(log2(x)): 4096 and 3000 are class 12, 384 and 300 class 9, 1 class 0, 2 class 1, 64 class 6.
+
+func SceneE3
+	Chk("variantclear() = 1", stzenginegpuvariantclear(), 1)
+	Chk("variantget(pairdist, 1, 4096, 384) = 0: an empty table", stzenginegpuvariantget("pairdist", 1, 4096, 384), 0)
+	Chk("variantset(pairdist, 1, 4096, 384, 3) = 0, variantget = 3", String(stzenginegpuvariantset("pairdist", 1, 4096, 384, 3)) + "," + String(stzenginegpuvariantget("pairdist", 1, 4096, 384)), "0,3")
+	Chk("variantget(pairdist, 1, 3000, 300) = 3: the same classes", stzenginegpuvariantget("pairdist", 1, 3000, 300), 3)
+	Chk("variantget(pairdist, 1, 64, 384) = 0: another n-class", stzenginegpuvariantget("pairdist", 1, 64, 384), 0)
+	Chk("variantget(pairdist, 2, 4096, 384) = 0: another m-class", stzenginegpuvariantget("pairdist", 2, 4096, 384), 0)
+	Chk("variantset(pairdist, .., 4) = 3: the broken variant is test only", stzenginegpuvariantset("pairdist", 1, 4096, 384, 4), 3)
+	Chk("variantset(pairdist, .., 5) = 3: past the list", stzenginegpuvariantset("pairdist", 1, 4096, 384, 5), 3)
+	Chk("variantset(pairdist, 1, 4096, 384, 1) = 0 replaces the entry: variantget = 1", String(stzenginegpuvariantset("pairdist", 1, 4096, 384, 1)) + "," + String(stzenginegpuvariantget("pairdist", 1, 4096, 384)), "0,1")
+	Chk("variantset(matmul, 256, 1536, 384, 3) = 0, variantget = 3", String(stzenginegpuvariantset("matmul", 256, 1536, 384, 3)) + "," + String(stzenginegpuvariantget("matmul", 256, 1536, 384)), "0,3")
+	Chk("variantset(matmul, .., 4) = 3: broken", stzenginegpuvariantset("matmul", 256, 1536, 384, 4), 3)
+	Chk("variantset(matmul, .., 7) = 0: reg8p, a real variant above the test index; variantget = 7", String(stzenginegpuvariantset("matmul", 256, 1536, 384, 7)) + "," + String(stzenginegpuvariantget("matmul", 256, 1536, 384)), "0,7")
+	Chk("variantset(matmul, .., 8) = 3: past the list", stzenginegpuvariantset("matmul", 256, 1536, 384, 8), 3)
+	Chk("variantget(Matmul, 256, 1536, 384) = 0: another name", stzenginegpuvariantget("Matmul", 256, 1536, 384), 0)
+	Chk("variantset(conv, 1, 1, 1, 2) = 0, variantget = 2: any other op takes pairdist's list", String(stzenginegpuvariantset("conv", 1, 1, 1, 2)) + "," + String(stzenginegpuvariantget("conv", 1, 1, 1)), "0,2")
+	Chk("variantset(conv, 1, 1, 1, 4) = 3", stzenginegpuvariantset("conv", 1, 1, 1, 4), 3)
+	Chk("variantset(pairdist, 1, 8, 8, -5) = 0, variantget = 0: below 0 is 0", String(stzenginegpuvariantset("pairdist", 1, 8, 8, -5)) + "," + String(stzenginegpuvariantget("pairdist", 1, 8, 8)), "0,0")
+	Chk("variantset(pairdist, 1, 16, 16, 2.9) = 0, variantget = 2: cut toward zero", String(stzenginegpuvariantset("pairdist", 1, 16, 16, 2.9)) + "," + String(stzenginegpuvariantget("pairdist", 1, 16, 16)), "0,2")
+	xInf = Pow(10, 400)
+	Chk("variantset(pairdist, 1, 32, 32, NaN) = 0, variantget = 0: NaN is 0", String(stzenginegpuvariantset("pairdist", 1, 32, 32, xInf - xInf)) + "," + String(stzenginegpuvariantget("pairdist", 1, 32, 32)), "0,0")
+	Chk("variantclear() = 1, then variantget(pairdist, 1, 4096, 384) = 0", String(stzenginegpuvariantclear()) + "," + String(stzenginegpuvariantget("pairdist", 1, 4096, 384)), "1,0")
+end
+
+# ---- E4: the slots outside their range (3) ----------------------------------------------------------------------------
+
+func SceneE4
+	Chk("foundryresult(-1), foundryresult(50) = 0, 0", String(stzenginegpufoundryresult(-1)) + "," + String(stzenginegpufoundryresult(50)), "0,0")
+	Chk("foundrysplitkresult(-1), (16) = 0, 0", String(stzenginegpufoundrysplitkresult(-1)) + "," + String(stzenginegpufoundrysplitkresult(16)), "0,0")
+	Chk("foundryf16result(-1), (24) = 0, 0", String(stzenginegpufoundryf16result(-1)) + "," + String(stzenginegpufoundryf16result(24)), "0,0")
+end
+
+# ---- E5: the input rule (22, in child processes: gpu_refusal_e.haro) --------------------------------------------------
+
+func SceneE5
+	ChkRefused("opmatmul(1.5, ..): an id that is no whole number",                      "e", "idfraction")
+	ChkRefused("opmatmul(a text, ..)",                                                  "e", "idtext")
+	ChkRefused("opsum(1): an argument missing",                                         "e", "summissing")
+	ChkRefused("opsum(1, 4, 5): an argument too many",                                  "e", "sumextra")
+	ChkRefused("optopk(1, 4, 2.5): k is no whole number",                               "e", "kfraction")
+	ChkRefused("optopk(1, 4, -1) (the Zig stops the host)",                             "e", "knegative")
+	ChkRefused("foundrysplitkresult(1.5)",                                              "e", "slotfraction")
+	ChkRefused("foundryresult(a text)",                                                 "e", "slottext")
+	ChkRefused("foundrymatmulf16(8, 8, 8): three arguments",                            "e", "f16three")
+	ChkRefused("foundrymatmulf16(8, 8, 8, 3, 1, 1): six arguments",                     "e", "f16six")
+	ChkRefused("mmvariantname(infinity) (the Zig stops the host)",                      "e", "mminf")
+	ChkRefused("variantname(infinity) (the Zig stops the host)",                        "e", "pdinf")
+	ChkRefused("variantset(pairdist, 1, 1, 1, infinity) (the Zig stops the host)",      "e", "setinf")
+	ChkRefused("variantset(42, ..): a number where the op's name is wanted",            "e", "setnumber")
+	ChkRefused("variantget(pairdist, 1, 1): an argument missing",                       "e", "getmissing")
+	ChkRefused("variantclear(1): an argument where none is taken",                      "e", "clearextra")
+	ChkAnswer("opmatmul(1, 2, 3, -1, 2, 2) = 1: the device is asked first",             "e", "mnegative", "1")
+	ChkAnswer("foundrymatmulf16(8, 8, 8, 3, 1) = 1: five arguments are taken",          "e", "f16five", "1")
+	ChkAnswer("bufferfilllcg(1, -1, 7) = 1: the device is asked first",                 "e", "lcgnegative", "1")
+	ChkAnswer("optopk(1, 4, 65537) = [3]: k past 65,536, refused by the bridge",        "e", "kbig", "3")
+	ChkAnswer("foundrypairdist(1, 64, 8, infinity, 0) = 1: no device, the reps unread",  "e", "repsinf", "1")
+	ChkAnswer("a refusal leaves the library working: variantname(1) after it = row",    "e", "after", "row")
+end
