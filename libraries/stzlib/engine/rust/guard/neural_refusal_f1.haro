@@ -1,0 +1,58 @@
+# neural_refusal_f1.haro -- one child case of part F1 of the neural guard, run as a child process
+#
+# FROZEN with neural_guard.haro once part F1's cases are written (stzlib-rust batch 6, 2026-12-03). It loads the library
+# STZ_NEURAL_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case reads a model: each is refused at its arguments, before any file is opened (the model path "m" names none).
+#
+#   haro neural_refusal_f1.haro <case>
+
+LoadLib(SysGet("STZ_NEURAL_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "infonumber"
+		xA = stzengineneuralocrgraphinfo(5)
+	elseif tCase = "infoextra"
+		xA = stzengineneuralocrgraphinfo("m", "n")
+	elseif tCase = "paritymissing"
+		xA = stzengineneuralocrgraphparity("m", "i", "e", "")
+	elseif tCase = "parityfraction"
+		xA = stzengineneuralocrgraphparity("m", "i", "e", "", 1.5f)
+	elseif tCase = "paritythreads"
+		xA = stzengineneuralocrgraphparity("m", "i", "e", "", 513)
+	elseif tCase = "errorextra"
+		xA = stzengineneuralocrgrapherror(1)
+	elseif tCase = "namesnumber"
+		xA = stzengineneuraltensornames(1)
+	elseif tCase = "slicenegative"
+		xA = stzengineneuraltensorslice("m", "c0", -1, 1)
+	elseif tCase = "slicefraction"
+		xA = stzengineneuraltensorslice("m", "c0", 0, 2.5f)
+	elseif tCase = "digestlist"
+		xA = stzengineneuraltensordigest([1], "c0")
+	elseif tCase = "patchnegative"
+		xA = stzengineneuralpatchremovedirection("m", "o", "c0", -1, 1, "1")
+	elseif tCase = "patchmissing"
+		xA = stzengineneuralpatchremovedirection("m", "o", "c0", 0, 1)
+	elseif tCase = "comparenumber"
+		xA = stzengineneuralf32compare(1, "")
+	elseif tCase = "after"
+		try
+			stzengineneuralf32compare(1, "")
+		catch tIgnored
+		end
+		xA = Len(stzengineneuralf32compare("abcd", "abcd"))
+	else
+		Raise("neural_refusal_f1: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch tErr
+	tOut = "REFUSED " + tErr
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

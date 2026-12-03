@@ -1,0 +1,744 @@
+# neural_guard_f2.haro -- part F2 of the neural guard (NEURAL-SPLIT-01): OCR; loaded by neural_guard.haro,
+# which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# WHAT THIS IS. Part F2's 11 names -- the PP-OCR read of a page (ocrread, ocrreadwith, ocrstats), what a scanned page
+# shows besides its letters (ocrmarks, ocrdarkbands, ocrfigures, ocrwipedrawn, ocrregion), the page turned level and
+# sharpened (ocrdeskew, ocrprepare) and the platform's engine called in process (ocrplatformread) -- compared with
+# values read from engine/src/ocr_pipeline.zig, ocr_winrt.zig and ring_bridge_neural.zig at stzlib 9f08c4dec and
+# worked out by hand on synthetic pages this file draws itself (24-bit BMPs, written to a folder of its own under
+# TEMP). Each page and the hand count behind its answer is beside its scene.
+#
+# MODELS AND PAGES (NEURAL-SPLIT-01, ruling 4: only what is already on this machine; a scene whose files are not
+# given prints NOT RUN and its assertions count as not run). Each model is opened only once its SHA-256 is recorded,
+# which F2.7 does with stzenginemodelexpect before it reads:
+#   STZ_NEURAL_OCR_MODELS  the folder of the PP-OCR graphs (libraries/stzlib/models/ocr/ on the machine that keeps
+#                          them, with their SHA256SUMS), written by engine/tools/onnx_to_gguf.py:
+#     ppocr_det.gguf            9,833,504 bytes, d529164359a42058103ca877b94f4514a0f99a007717564666c0433b7882728e
+#     ppocr_cls.gguf              536,480 bytes, e97b5b1cd558889cc9029c81a065131aa75f2d3783d0e4841d88ecb88aaf955a
+#     ppocr_rec.gguf           21,291,904 bytes, 243acf5d162c9239d105b66050ff2116f9d84f4c4c81dc0e4db219cec2c25f02
+#     ppocr_rec_cyrillic.gguf   7,988,640 bytes, 02b1adf6774c19e44bb4851d7eebc63bc9eed9cb3d2f14a42babdcf40f176b01
+#     ppocr_rec_arabic.gguf     7,937,728 bytes, c1563b1f5f9f412d927c3a48b1b6c9863ed0176efdcaafa9ca658c6a9abae8d3
+#   STZ_NEURAL_OCR_PAGES   the folder of the OCR golden pages (libraries/stzlib/base/test/ocr/_data in a full
+#                          checkout), 150-dpi grey PNGs:
+#     z09_p1_150dpi.png    78,550 bytes, 1241 x 1754, 04bb4a5c60a918e76c3c47bb5b5b9e8633212792c2bd04b07f242f06a2a5ca41
+#     u06_p1_150dpi.png   112,189 bytes, 1240 x 1754, 3b36dfb075f132ae353b9e7ab70f519212533a28faf942505c452b29863ea30f
+#     y11_p1_150dpi.png    81,932 bytes, 1240 x 1755, 03d594d8c2ec99a3b65bffd24d55cd79a729bf17b5f0382b1afd8c5a8790c3b9
+#   OWED: nothing a scene needs. The recognisers of the other scripts RapidOCR lists (latin, devanagari, korean,
+#   japan, ...) are not on this machine, and no scene reads them.
+#   THE PLATFORM (F2.8): Windows with the fr-FR OCR language pack (this machine has fr-FR and ar-SA); without it the
+#   scene prints NOT RUN. F2.0 and F2.1 also read the platform's answers for a language no pack has ("zz-ZZ") and for
+#   a language that is no UTF-8: they are written for Windows, where WinRT is always there.
+#
+# THE ANSWERS. Every number crosses as a double, written here as Haro writes it (100, 3.75). A list is written
+# [a,b,[c]] by F2Text. A row of ocrread is [ text, score, x0, y0, x1, y1, flipped ]; of ocrmarks [ [ marks ],
+# [ strokes ] ]; of ocrfigures [ kind, x0, y0, x1, y1, ex0, ex1 ] per box; of ocrplatformread [ summary, [ lines ] ].
+# The pixels per point at 0 or below is 150/72. A failure answers [] (or -999, or 0), and stzengineneuralocrgrapherror
+# (part F1's name, the error text both parts write) says why.
+#
+# THE LAW. Frozen with neural_guard.haro once part F2's scenes are written, before any library runs under them;
+# never edited to pass.
+#
+# ASSERTION COUNT: 75 -- F2.0 11, F2.1 8, F2.2 4, F2.3 5, F2.4 3, F2.5 7, F2.6 7, F2.7 9, F2.8 6, F2.9 15 (children in
+# neural_refusal_f2.haro).
+
+func PartF2Count
+	return 75
+end
+
+func PartF2
+	$tF2Work = F2MakeWork()
+	Scene("F2.0. the seam: each of part F2's 11 names answers a call, with no model and no image", "f2", 0)
+	Scene("F2.1. failures and their sentences, in the Zig's order", "f2", 1)
+	Scene("F2.2. page marks: rules, a dot, a fill, stroke widths (page A)", "f2", 2)
+	Scene("F2.3. dark bands with light text, written out for the model (page B)", "f2", 3)
+	Scene("F2.4. stamps and logos (page C)", "f2", 4)
+	Scene("F2.5. a drawn stroke wiped, and regions cut out (pages D and A)", "f2", 5)
+	Scene("F2.6. the skew, the level copy, the sharpness, the sharpening (pages E and F)", "f2", 6)
+	Scene("F2.7. PP-OCR on three golden pages: Latin, Cyrillic, Arabic", "f2", 7)
+	Scene("F2.8. the platform's engine (Windows.Media.Ocr, fr-FR)", "f2", 8)
+	Scene("F2.9. the input rule", "f2", 9)
+end
+
+func SceneF2(nWhich)
+	if nWhich = 0
+		SceneF20()
+	elseif nWhich = 1
+		SceneF21()
+	elseif nWhich = 2
+		SceneF22()
+	elseif nWhich = 3
+		SceneF23()
+	elseif nWhich = 4
+		SceneF24()
+	elseif nWhich = 5
+		SceneF25()
+	elseif nWhich = 6
+		SceneF26()
+	elseif nWhich = 7
+		SceneF27()
+	elseif nWhich = 8
+		SceneF28()
+	else
+		SceneF29()
+	end
+end
+
+# ---- part F2's helpers (named F2...: the part files share one program) -------------------------------------------------
+
+$tF2Work = ""
+
+# a folder of this part's own under TEMP, for its pages and what the library writes
+func F2MakeWork
+	tTemp = SysGet("TEMP")
+	if tTemp = ""
+		tTemp = SysGet("TMPDIR")
+	end
+	if tTemp = ""
+		tTemp = "/tmp"
+	end
+	tWork = ""
+	for k = 1 to 20
+		tTry = tTemp + "/stzneural_guard_f2_" + String(Random(999999999))
+		if tWork = "" and not DirExists(tTry)
+			tWork = tTry
+		end
+	end
+	MakeDir(tWork)
+	return tWork
+end
+
+# a file of the work folder
+func F2Path(tName)
+	return $tF2Work + "/" + tName
+end
+
+func F2NotRun(nCount, tWhy)
+	? "  NOT RUN: " + tWhy + " (" + String(nCount) + " assertions not run)"
+end
+
+# the last failure's sentence (part F1's name)
+func F2Err
+	return stzengineneuralocrgrapherror()
+end
+
+# an answer as text: a list as [a,b,[c]], a number as Haro writes it
+func F2Text(xV)
+	if not IsList(xV)
+		return String(xV)
+	end
+	tOut = "["
+	nN = Len(xV)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + F2Text(xV[k])
+	end
+	return tOut + "]"
+end
+
+# the bytes a run of hex digits names
+func F2Hex(tHex)
+	tOut = ""
+	nAt = 1
+	nN = Len(tHex)
+	while nAt < nN
+		tOut = tOut + Char(FromHex(SubStr(tHex, nAt, 2)))
+		nAt = nAt + 2
+	end
+	return tOut
+end
+
+# a number as nBytes bytes, little-endian
+func F2Le(nV, nBytes)
+	tOut = ""
+	nR = nV
+	for k = 1 to nBytes
+		tOut = tOut + Char(nR % 256)
+		nR = Floor(nR / 256)
+	end
+	return tOut
+end
+
+# A 24-bit BMP of a white nW x nH page, the rectangles [ x0, y0, x1, y1, r, g, b ] painted in order (x1 and y1 past
+# the last pixel). Every page here is a multiple of 4 pixels wide, so no row is padded.
+func F2Bmp(nW, nH, vRects)
+	nRow = nW * 3
+	tHead = "BM" + F2Le(54 + nRow * nH, 4) + F2Le(0, 4) + F2Le(54, 4) + F2Le(40, 4) + F2Le(nW, 4) + F2Le(nH, 4) + F2Le(1, 2) + F2Le(24, 2) + F2Le(0, 4) + F2Le(nRow * nH, 4) + F2Le(0, 16)
+	vBy = []
+	for k = 1 to nH
+		vBy + []
+	end
+	nR = Len(vRects)
+	for k = 1 to nR
+		for nY = vRects[k][2] to vRects[k][4] - 1
+			vBy[nY + 1] + k
+		end
+	end
+	tWhite = Copy(Char(255), nRow)
+	tBody = ""
+	nY = nH - 1
+	while nY >= 0
+		tRow = tWhite
+		vK = vBy[nY + 1]
+		nK = Len(vK)
+		for i = 1 to nK
+			vR = vRects[vK[i]]
+			tPx = Char(vR[7]) + Char(vR[6]) + Char(vR[5])
+			tRow = Left(tRow, vR[1] * 3) + Copy(tPx, vR[3] - vR[1]) + SubStr(tRow, vR[3] * 3 + 1)
+		end
+		tBody = tBody + tRow
+		nY = nY - 1
+	end
+	return tHead + tBody
+end
+
+# a page written to the work folder: its path
+func F2Page(tName, nW, nH, vRects)
+	tP = F2Path(tName)
+	Write(tP, F2Bmp(nW, nH, vRects))
+	return tP
+end
+
+# the three bytes at a 0-based offset of a file, "b,g,r" (a BMP stores blue first)
+func F2Bytes(tFile, nOff)
+	if not FExists(tFile)
+		return "no file"
+	end
+	tB = Read(tFile)
+	if Len(tB) < nOff + 3
+		return "short file"
+	end
+	return String(Ascii(SubStr(tB, nOff + 1, 1))) + "," + String(Ascii(SubStr(tB, nOff + 2, 1))) + "," + String(Ascii(SubStr(tB, nOff + 3, 1)))
+end
+
+# a file's size, or "no file"
+func F2Size(tFile)
+	if not FExists(tFile)
+		return "no file"
+	end
+	return String(Len(Read(tFile)))
+end
+
+# "yes" when x is a number from fLo to fHi
+func F2Within(xV, fLo, fHi)
+	if not IsNumber(xV)
+		return "not a number: " + F2Text(xV)
+	end
+	if Float(xV) >= fLo and Float(xV) <= fHi
+		return "yes"
+	end
+	return String(xV)
+end
+
+# "yes" when tText holds tPart
+func F2Has(tText, tPart)
+	if not IsString(tText)
+		return "not a text: " + F2Text(tText)
+	end
+	if SubStr(tText, tPart) > 0
+		return "yes"
+	end
+	return tText
+end
+
+# the texts of a read's rows, joined by a line feed
+func F2Texts(vRows)
+	tOut = ""
+	if not IsList(vRows)
+		return tOut
+	end
+	nN = Len(vRows)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + Lf()
+		end
+		tOut = tOut + vRows[k][1]
+	end
+	return tOut
+end
+
+# Page A, 300 x 200 (F2.2): a black rule 200 x 2 (x 40-239, y 50-51), a black rule 2 x 60 (x 270-271, y 100-159), a
+# black dot 6 x 6 (x 20-25, y 120-125), a grey (200) fill 80 x 20 (x 100-179, y 120-139) and a black bar 3 x 10 (x
+# 200-202, y 160-169)
+func F2PageA
+	vR = [[40, 50, 240, 52, 0, 0, 0], [270, 100, 272, 160, 0, 0, 0], [20, 120, 26, 126, 0, 0, 0], [100, 120, 180, 140, 200, 200, 200], [200, 160, 203, 170, 0, 0, 0]]
+	return F2Page("page_a.bmp", 300, 200, vR)
+end
+
+# Page B, 400 x 200 (F2.3): a dark band (30, 30, 30) across the page (y 20-79) with a white "text" 100 x 16 on it
+# (x 50-149, y 40-55); page B2 the band alone
+func F2PageB
+	return F2Page("page_b.bmp", 400, 200, [[0, 20, 400, 80, 30, 30, 30], [50, 40, 150, 56, 255, 255, 255]])
+end
+
+# Page C, 300 x 300 (F2.4): a blue (0, 0, 255) square ring (x 100-199, y 100-199, 4 px thick) holding a blue line
+# (x 130-169, y 145-154); a black line (x 20-79, y 250-259); a red (255, 0, 0) emblem 20 x 36 (x 22-41, y 22-57)
+# beside a black "word" 44 x 30 (x 45-88, y 25-54)
+func F2PageC
+	vR = [[100, 100, 200, 104, 0, 0, 255], [100, 196, 200, 200, 0, 0, 255], [100, 104, 104, 196, 0, 0, 255], [196, 104, 200, 196, 0, 0, 255], [130, 145, 170, 155, 0, 0, 255], [20, 250, 80, 260, 0, 0, 0], [22, 22, 42, 58, 255, 0, 0], [45, 25, 89, 55, 0, 0, 0]]
+	return F2Page("page_c.bmp", 300, 300, vR)
+end
+
+# Page D, 300 x 200 (F2.5): a black line of text 200 x 14 (x 50-249, y 100-113) and a red pen stroke 260 x 2 under it
+# (x 20-279, y 120-121)
+func F2PageD
+	return F2Page("page_d.bmp", 300, 200, [[50, 100, 250, 114, 0, 0, 0], [20, 120, 280, 122, 255, 0, 0]])
+end
+
+# Page E, 600 x 400 (F2.6): eight lines of black dashes 6 x 2, one every 12 px from x = 40 to 554, line n at y = 60 +
+# 40 n, each dash lower by x * tan(1 degree), rounded: lines turned by 1 degree, their y growing with x
+func F2PageE
+	vR = []
+	for i = 0 to 7
+		nBase = 60 + 40 * i
+		nX = 40
+		while nX <= 554
+			nDy = Floor((nX * 1745506 + 50000000) / 100000000)
+			vR + [nX, nBase + nDy, nX + 6, nBase + nDy + 2, 0, 0, 0]
+			nX = nX + 12
+		end
+	end
+	return F2Page("page_e.bmp", 600, 400, vR)
+end
+
+# Page F, 400 x 200 (F2.6): a black bar 10 x 160 (x 100-109, y 20-179) with a grey (128) column on each side: every
+# edge is two steps of 127 and 128, so the steepest steps are 128 over a contrast of 255 -- a soft page
+func F2PageF
+	return F2Page("page_f.bmp", 400, 200, [[99, 20, 100, 180, 128, 128, 128], [100, 20, 110, 180, 0, 0, 0], [110, 20, 111, 180, 128, 128, 128]])
+end
+
+# ---- F2.0: the seam (11) ----------------------------------------------------------------------------------------------
+# With no model and no image: a read of a folder with no graph fails on the detector's file (its digest cannot be
+# read: "the file could not be read"); a page function on a file that is not there answers its failure value; ocrstats
+# has read nothing yet; ocrfigures and ocrwipedrawn with no box that has a height answer before they read the image
+# (one zero box: the bridge reads an empty cBoxes as one item); the platform's engine has no pack for "zz-ZZ", and says
+# so before it reads the image.
+
+func SceneF20
+	tAbsent = F2Path("absent.png")
+	tDir = $tF2Work + "/"
+	try
+		Chk("ocrread(a folder with no graph) = [], the detector's file could not be read", F2Text(stzengineneuralocrread(tDir, tAbsent, 1)) + "|" + F2Err(), "[]|the file could not be read: " + tDir + "ppocr_det.gguf")
+	catch e
+		Chk("stzengineneuralocrread raised: " + e, false, true)
+	end
+	try
+		Chk("ocrreadwith(the same, the default recogniser) = [], the same sentence", F2Text(stzengineneuralocrreadwith(tDir, "", tAbsent, 0)) + "|" + F2Err(), "[]|the file could not be read: " + tDir + "ppocr_det.gguf")
+	catch e
+		Chk("stzengineneuralocrreadwith raised: " + e, false, true)
+	end
+	try
+		Chk("ocrstats() = six zeros: nothing read yet", F2Text(stzengineneuralocrstats()), "[0,0,0,0,0,0]")
+	catch e
+		Chk("stzengineneuralocrstats raised: " + e, false, true)
+	end
+	try
+		Chk("ocrmarks(no file) = [], the image could not be opened", F2Text(stzengineneuralocrmarks(tAbsent, 1, "")) + "|" + F2Err(), "[]|the image could not be opened: " + tAbsent + " (FileNotFound)")
+	catch e
+		Chk("stzengineneuralocrmarks raised: " + e, false, true)
+	end
+	try
+		Chk("ocrdeskew(no file) = -999", stzengineneuralocrdeskew(tAbsent, F2Path("level0.bmp"), 0.3), -999)
+	catch e
+		Chk("stzengineneuralocrdeskew raised: " + e, false, true)
+	end
+	try
+		Chk("ocrprepare(no file) = []", F2Text(stzengineneuralocrprepare(tAbsent, F2Path("prep0.bmp"), 0.3, 1)), "[]")
+	catch e
+		Chk("stzengineneuralocrprepare raised: " + e, false, true)
+	end
+	try
+		Chk("ocrdarkbands(no file) = []", F2Text(stzengineneuralocrdarkbands(tAbsent, 1, F2Path("band0"))), "[]")
+	catch e
+		Chk("stzengineneuralocrdarkbands raised: " + e, false, true)
+	end
+	try
+		Chk("ocrfigures(no file, no box) = one text row: the image is not read", F2Text(stzengineneuralocrfigures(tAbsent, 1, "")), "[[,0,0,0,0,0,0]]")
+	catch e
+		Chk("stzengineneuralocrfigures raised: " + e, false, true)
+	end
+	try
+		Chk("ocrwipedrawn(no file, no box) = [0]: the image is not read", F2Text(stzengineneuralocrwipedrawn(tAbsent, F2Path("wipe0.bmp"), 1, "")), "[0]")
+	catch e
+		Chk("stzengineneuralocrwipedrawn raised: " + e, false, true)
+	end
+	try
+		Chk("ocrregion(no file) = 0", stzengineneuralocrregion(tAbsent, F2Path("region0.bmp"), 0, 0, 1, 1, 1), 0)
+	catch e
+		Chk("stzengineneuralocrregion raised: " + e, false, true)
+	end
+	try
+		Chk("ocrplatformread(no file, zz-ZZ) = [NO ENGINE for zz-ZZ, []]", F2Text(stzengineneuralocrplatformread(tAbsent, "zz-ZZ", 40)), "[NO ENGINE for zz-ZZ,[]]")
+	catch e
+		Chk("stzengineneuralocrplatformread raised: " + e, false, true)
+	end
+end
+
+# ---- F2.1: failures and their sentences (8) ---------------------------------------------------------------------------
+# A file that is no image is not decoded; a folder is no file (IsDir, the Zig's OpenFile); the bridges of ocrfigures and
+# ocrwipedrawn read the image once a box has a height. A failure whose error has no sentence of its own -- the band's
+# file cannot be written into a folder that is not there (FileNotFound) -- keeps the sentence already there: the bridge
+# writes the error's name only when no sentence is set, and only a read clears it. The platform's engine refuses a
+# language that is no UTF-8 (InvalidUtf8), whatever sentence was there.
+
+func SceneF21
+	tAbsent = F2Path("absent.png")
+	tNot = F2Path("not_an_image.png")
+	Write(tNot, "this is no image")
+	Chk("ocrmarks(a file that is no image) = [], not decoded", F2Text(stzengineneuralocrmarks(tNot, 1, "")) + "|" + F2Err(), "[]|the image could not be decoded (PNG, JPEG or BMP): " + tNot)
+	Chk("ocrmarks(a folder) = [], IsDir", F2Text(stzengineneuralocrmarks($tF2Work, 1, "")) + "|" + F2Err(), "[]|the image could not be opened: " + $tF2Work + " (IsDir)")
+	Chk("ocrdeskew(a file that is no image) = -999, not decoded", String(stzengineneuralocrdeskew(tNot, F2Path("level1.bmp"), 0.3)) + "|" + F2Err(), "-999|the image could not be decoded (PNG, JPEG or BMP): " + tNot)
+	Chk("ocrregion(no file) = 0, not opened", String(stzengineneuralocrregion(tAbsent, F2Path("region1.bmp"), 0, 0, 1, 1, 1)) + "|" + F2Err(), "0|the image could not be opened: " + tAbsent + " (FileNotFound)")
+	Chk("ocrfigures(a file that is no image, a box with a height) = [], not decoded", F2Text(stzengineneuralocrfigures(tNot, 1, "1 2 3 4")) + "|" + F2Err(), "[]|the image could not be decoded (PNG, JPEG or BMP): " + tNot)
+	Chk("ocrwipedrawn(no file, a box with a height) = [], not opened", F2Text(stzengineneuralocrwipedrawn(tAbsent, F2Path("wipe1.bmp"), 1, "1 2 3 4")) + "|" + F2Err(), "[]|the image could not be opened: " + tAbsent + " (FileNotFound)")
+	tB = F2PageB()
+	Chk("ocrdarkbands(page B, into a folder that is not there) = [], the sentence before stays", F2Text(stzengineneuralocrdarkbands(tB, 1, F2Path("no_folder/band"))) + "|" + F2Err(), "[]|the image could not be opened: " + tAbsent + " (FileNotFound)")
+	Chk("ocrplatformread(no file, a language that is no UTF-8) = [], InvalidUtf8", F2Text(stzengineneuralocrplatformread(tAbsent, Char(255), 40)) + "|" + F2Err(), "[]|InvalidUtf8")
+	Remove(tNot)
+end
+
+# ---- F2.2: page marks on page A (4) -----------------------------------------------------------------------------------
+# At 1 pixel per point the paper is 255 (the commonest grey from 128 up): shading below 249, a rule's ink below 225, a
+# dot's ink below 175, a stroke below 128. FILL: the grey area is one component below 249, 80 x 20 (at least 20 wide,
+# 5 to 600 tall), all of it shaded: [fill, 100, 120, 180, 140] (80 tall or less: not a panel). The rules' and the dot's
+# components below 249 are too thin or too small. RULES: rows 50 and 51 hold a run 200 long below 225 (28 or more):
+# one segment 2 thick (at most ceil(2.5) = 3), paper 3 px above and below it on 40 of 40 samples: [rule, 40, 50,
+# 240, 52]; columns 270 and 271 a run 60 long (19 or more): [rule, 270, 100, 272, 160]. The fill's runs are 20 and 80
+# thick, the dot's and the bar's runs too short. DOT: 6 x 6 below 175, 2.5 to 9 on each side, full, nothing inked from
+# x 8 to 18 beside it: [dot, 20, 120, 26, 126]; the bar is 10 tall (more than 9). The order: fills, horizontal rules,
+# vertical rules, dots. STROKES: the box 195 155 208 175 holds the bar alone: its ink is 30 pixels of (255 - 0) / 255
+# = 30; the chamfer distance is 3 on the bar's edges and 6 down its middle column (rows 161-168), which is the ridge:
+# 8 pixels; 30 / 8 = 3.75. A box 2 wide or less is 0, a box with no ink 0. At the default 150/72 the thresholds grow
+# (rules 58 and 39 long, 6 thick, dots 5.2 to 18.75, fills 41.7 x 10.4) and keep the same marks. A box over the long
+# rule makes it a line's letters (no rule); its stroke is 160 / 160 = 1: every pixel of a 2-px line is ridge. cBoxes:
+# an item of fewer than four numbers is dropped, spaces between numbers are one separator.
+
+func SceneF22
+	tA = F2PageA()
+	tMarks = "[[fill,100,120,180,140],[rule,40,50,240,52],[rule,270,100,272,160],[dot,20,120,26,126]]"
+	Chk("ocrmarks(A, 1, three boxes) = the four marks, strokes 3.75, 0, 0", F2Text(stzengineneuralocrmarks(tA, 1, "195 155 208 175;0 0 2 2;10 10 40 30")), "[" + tMarks + ",[3.75,0,0]]")
+	Chk("ocrmarks(A, 0, the same) = the same: 0 is 150/72", F2Text(stzengineneuralocrmarks(tA, 0, "195 155 208 175;0 0 2 2;10 10 40 30")), "[" + tMarks + ",[3.75,0,0]]")
+	Chk("ocrmarks(A, 1, a short item, two spaces) = strokes 3.75, 0", F2Text(stzengineneuralocrmarks(tA, 1, "195 155 208 175;5 6 7;0  0 2 2")), "[" + tMarks + ",[3.75,0]]")
+	Chk("ocrmarks(A, 1, a box over the long rule) = no such rule, stroke 1", F2Text(stzengineneuralocrmarks(tA, 1, "100 40 180 60")), "[[[fill,100,120,180,140],[rule,270,100,272,160],[dot,20,120,26,126]],[1]]")
+end
+
+# ---- F2.3: dark bands on page B (5) -----------------------------------------------------------------------------------
+# Paper 255, cells of 2 px (round(2 * 1), at least 2) darker than 127 when their mean is: the band's cells, but the
+# white text's (x 25-74, y 20-27 in cells), one 4-connected region 200 x 30 cells, 5,600 dark of 6,000 (three fifths or
+# more), 400 x 60 px (40 x 6 or more); no row or column to trim: [0, 20, 400, 80]. Its brightest channel: 22,400
+# pixels of 30, 1,600 of 255: the median 30, the 99.5th percentile 255 (a span of 60 or more), 1,600 above the middle
+# (a hundredth or more): text. Stretched and inverted (the band 255, the text 0), enlarged twice to 800 x 120: a BMP
+# of 54 + 2,400 x 120 = 288,054 bytes; its pixel (200, 56) samples the text only (0), (0, 0) the band only (255). At
+# 150/72 (cells of 4 px) the same band. Page B2, the band with nothing written on it, spans no level: no band.
+
+func SceneF23
+	tB = F2PageB()
+	tPre = F2Path("band")
+	Chk("ocrdarkbands(B, 1) = one band, its file named", F2Text(stzengineneuralocrdarkbands(tB, 1, tPre)), "[[0,20,400,80," + tPre + "_1.bmp]]")
+	Chk("the band's file: 800 x 120, 288,054 bytes", F2Size(tPre + "_1.bmp"), "288054")
+	Chk("the band's file: dark text on light, (200, 56) and (0, 0)", F2Bytes(tPre + "_1.bmp", 151854) + ";" + F2Bytes(tPre + "_1.bmp", 285654), "0,0,0;255,255,255")
+	tPre2 = F2Path("band_default")
+	Chk("ocrdarkbands(B, 0) = the same band at 150/72", F2Text(stzengineneuralocrdarkbands(tB, 0, tPre2)), "[[0,20,400,80," + tPre2 + "_1.bmp]]")
+	tB2 = F2Page("page_b2.bmp", 400, 200, [[0, 20, 400, 80, 30, 30, 30]])
+	Chk("ocrdarkbands(B2: no text on the band) = []", F2Text(stzengineneuralocrdarkbands(tB2, 1, F2Path("band_b2"))), "[]")
+	Remove(tPre + "_1.bmp")
+	Remove(tPre2 + "_1.bmp")
+end
+
+# ---- F2.4: stamps and logos on page C (3) -----------------------------------------------------------------------------
+# Cells of 2 px (round(1.4), at least 2); coloured ink: channels more than 60 apart, the lowest under 190. Three blobs,
+# in raster order: the emblem (cells 11-20 x 11-28, 180 cells, full), the ring (cells 50-99 x 50-99, 384 of 2,500
+# cells: 0.15 filled), the blue line (cells 65-84 x 72-77). The boxes' heights 14, 14, 40: the median 14. BOX 1 (128
+# 143 172 157): its ink is the blue line, all coloured (share 1); the emblem is 20 wide (4 x 14 or more is wanted) and
+# the box 14 tall (no logo); the ring is 100 x 100, about square, 0.15 filled, and holds the box's middle (150, 150):
+# [stamp, 100, 100, 200, 200, 0, 0]. BOX 2 (18 248 82 262): black ink, nothing coloured: [, 0, ...]. BOX 3 (20 20 90
+# 60): 720 red of 2,040 inked pixels (0.35: 0.05 to 0.6), 40 tall (2.5 x 14 or more), the emblem 36 tall (0.8 x 40 or
+# more) and crossing the box: [logo, 20, 20, 90, 60, 22, 42] (the box grown to the emblem's, the emblem 22 to 42).
+# No box with a height: no image read. Page A has no colour: no figure.
+
+func SceneF24
+	tC = F2PageC()
+	Chk("ocrfigures(C, 1, three boxes) = a stamp, text, a logo", F2Text(stzengineneuralocrfigures(tC, 1, "128 143 172 157;18 248 82 262;20 20 90 60")), "[[stamp,100,100,200,200,0,0],[,0,0,0,0,0,0],[logo,20,20,90,60,22,42]]")
+	Chk("ocrfigures(C, 1, no box) = one text row", F2Text(stzengineneuralocrfigures(tC, 1, "")), "[[,0,0,0,0,0,0]]")
+	Chk("ocrfigures(A: no colour, 1, a box) = text", F2Text(stzengineneuralocrfigures(F2PageA(), 1, "195 155 208 175")), "[[,0,0,0,0,0,0]]")
+end
+
+# ---- F2.5: a drawn stroke wiped, regions cut out (7) ------------------------------------------------------------------
+# PAGE D, cells of 2 px: the red stroke is one blob, cells 10-139 x 60, 130 cells; the lines' boxes 48 98 252 116 and
+# 48 20 252 34 (heights 18 and 14: the median 18; the third box has no height) cover cell rows 49-58 and 10-17, none of
+# the stroke's: it is DRAWN (mostly outside the lines, 1 cell thick, 260 px long: 18 or more). Box 1's ink is black
+# (not coloured), and from 0.3 of a line above to 0.3 below (cell rows 46-60) across its cells (24-126) it meets the
+# stroke: touched. Box 2 has no ink and meets nothing. The copy: every pixel near the stroke's cells (2 cells around)
+# whose channels are more than 25 apart and lowest under 220 is white; the black text is kept: (100, 120) white,
+# (100, 105) black, 54 + 900 x 200 = 180,054 bytes. Page A has no colour: nothing touched, nothing written.
+# REGIONS of page A: 100 120 180 140 at 1x is the fill, 80 x 20 (54 + 240 x 20 = 4,854 bytes, its pixels 200); a NaN
+# scale is 8 (std.math.clamp answers the upper bound for NaN): 640 x 160, 307,254 bytes; 0.5 is 1; a rectangle whose
+# right is left of its left is 1 pixel wide (x1 is at least x0 + 1): 50 50 10 10 is the pixel (50, 50), on the long
+# rule: black, 54 + 4 bytes.
+
+func SceneF25
+	tD = F2PageD()
+	tOut = F2Path("wiped.bmp")
+	Chk("ocrwipedrawn(D, 1, three boxes) = [1, 0, 0]", F2Text(stzengineneuralocrwipedrawn(tD, tOut, 1, "48 98 252 116;48 20 252 34;0 0 0 0")), "[1,0,0]")
+	Chk("the copy: 180,054 bytes, (100, 120) white, (100, 105) black", F2Size(tOut) + "|" + F2Bytes(tOut, 71454) + ";" + F2Bytes(tOut, 84954), "180054|255,255,255;0,0,0")
+	tA = F2PageA()
+	tNone = F2Path("wiped_none.bmp")
+	Chk("ocrwipedrawn(A: no colour) = [0], nothing written", F2Text(stzengineneuralocrwipedrawn(tA, tNone, 1, "195 155 208 175")) + "|" + F2Size(tNone), "[0]|no file")
+	tR = F2Path("region.bmp")
+	Chk("ocrregion(A, the fill, 1) = 1: 4,854 bytes of grey 200", String(stzengineneuralocrregion(tA, tR, 100, 120, 180, 140, 1)) + "|" + F2Size(tR) + "|" + F2Bytes(tR, 4614), "1|4854|200,200,200")
+	xNan = Pow(10, 400) - Pow(10, 400)
+	Chk("ocrregion(A, the fill, NaN) = 1: 8 times, 307,254 bytes", String(stzengineneuralocrregion(tA, tR, 100, 120, 180, 140, xNan)) + "|" + F2Size(tR), "1|307254")
+	Chk("ocrregion(A, the fill, 0.5) = 1: at least 1 time", String(stzengineneuralocrregion(tA, tR, 100, 120, 180, 140, 0.5)) + "|" + F2Size(tR), "1|4854")
+	Chk("ocrregion(A, 50 50 10 10) = 1: one black pixel", String(stzengineneuralocrregion(tA, tR, 50, 50, 10, 10, 1)) + "|" + F2Size(tR) + "|" + F2Bytes(tR, 54), "1|58|0,0,0")
+	Remove(tOut)
+	Remove(tR)
+end
+
+# ---- F2.6: the skew, the level copy, the sharpness, the sharpening (7) -------------------------------------------------
+# PAGE E: its ink points (every second pixel below 175, at most 15 of the 25 around them inked, a twentieth of each
+# side left out) fall into the sharpest rows when the search turns them by the lines' own angle: about +1 degree (a
+# line's y grows with x; the dashes' rounding moves the best angle within a tenth of a degree of it). It is 0.3 or
+# more: the level copy is written, 600 x 400 (720,054 bytes); asked for 5 degrees or more, it answers 0 and writes
+# nothing. A blank page has fewer than 200 ink points: level. ocrprepare(E): the steepest steps are 255 over a
+# contrast of 255, sharpness 1 (0.76 or more: not sharpened), written (turned). PAGE F: 160 rows of steps of 128 at the
+# bar's two sides, the most of them: the steepest 0.1% (64 of 64,620 steps) are 128, over a contrast of 255: 0.50196 (0.5
+# to 0.76: sharpened when it may be); fewer than 200 ink points (the bar is dense): level. Sharpened, the copy is 400 x
+# 200 (240,054 bytes), the bar's middle (105, 100) still black and the paper (300, 100) still white.
+
+func SceneF26
+	tE = F2PageE()
+	tLevel = F2Path("level.bmp")
+	Chk("ocrdeskew(E, 0.3) = about 1 degree, the level copy written", F2Within(stzengineneuralocrdeskew(tE, tLevel, 0.3), 0.8f, 1.1f) + "|" + F2Size(tLevel), "yes|720054")
+	tLevel5 = F2Path("level5.bmp")
+	Chk("ocrdeskew(E, 5) = 0, nothing written", String(stzengineneuralocrdeskew(tE, tLevel5, 5)) + "|" + F2Size(tLevel5), "0|no file")
+	tBlank = F2Page("blank.bmp", 200, 200, [])
+	tLevelB = F2Path("level_blank.bmp")
+	Chk("ocrdeskew(a blank page, 0.1) = 0, nothing written", String(stzengineneuralocrdeskew(tBlank, tLevelB, 0.1)) + "|" + F2Size(tLevelB), "0|no file")
+	vP = stzengineneuralocrprepare(tE, F2Path("prep_e.bmp"), 0.5, 1)
+	if IsList(vP) and Len(vP) = 4
+		Chk("ocrprepare(E, 0.5, may sharpen) = [about 1, 1, 0, 1]", F2Within(vP[1], 0.8f, 1.1f) + "," + String(vP[2]) + "," + String(vP[3]) + "," + String(vP[4]), "yes,1,0,1")
+	else
+		Chk("ocrprepare(E, 0.5, may sharpen) = [about 1, 1, 0, 1]", F2Text(vP), "a list of 4")
+	end
+	tPrepF = F2Path("prep_f.bmp")
+	vF = stzengineneuralocrprepare(F2PageF(), tPrepF, 0.5, 1)
+	if IsList(vF) and Len(vF) = 4
+		Chk("ocrprepare(F, 0.5, may sharpen) = [0, 0.50196, 1, 1], written", String(vF[1]) + "," + F2Within(vF[2], 0.5019f, 0.5021f) + "," + String(vF[3]) + "," + String(vF[4]) + "|" + F2Size(tPrepF), "0,yes,1,1|240054")
+	else
+		Chk("ocrprepare(F, 0.5, may sharpen) = [0, 0.50196, 1, 1], written", F2Text(vF), "a list of 4")
+	end
+	Chk("the sharpened copy: the bar's middle black, the paper white", F2Bytes(tPrepF, 119169) + ";" + F2Bytes(tPrepF, 119754), "0,0,0;255,255,255")
+	tPrepF2 = F2Path("prep_f2.bmp")
+	vF2 = stzengineneuralocrprepare(F2Path("page_f.bmp"), tPrepF2, 0.5, 0)
+	if IsList(vF2) and Len(vF2) = 4
+		Chk("ocrprepare(F, 0.5, may not sharpen) = [0, 0.50196, 0, 0], nothing written", String(vF2[1]) + "," + F2Within(vF2[2], 0.5019f, 0.5021f) + "," + String(vF2[3]) + "," + String(vF2[4]) + "|" + F2Size(tPrepF2), "0,yes,0,0|no file")
+	else
+		Chk("ocrprepare(F, 0.5, may not sharpen) = [0, 0.50196, 0, 0], nothing written", F2Text(vF2), "a list of 4")
+	end
+	Remove(tLevel)
+	Remove(tPrepF)
+	Remove(F2Path("prep_e.bmp"))
+end
+
+# ---- F2.7: PP-OCR on three golden pages (9) ---------------------------------------------------------------------------
+# Each read is of a region ocrregion cuts from a page (at 1x): z09's title (180 185 1110 255: 930 x 70), z09's first
+# paragraph (70 295 1140 352: two lines), u06's first heading (110 285 600 330) read with the Cyrillic recogniser, and
+# a line of y11 (115 1225 330 1262) read with the Arabic one (right to left: its words come back in logical order).
+# The models are read from a folder named with a closing "/", so each graph's path is the folder and its name.
+
+$vF2Models = ["ppocr_det.gguf", "ppocr_cls.gguf", "ppocr_rec.gguf", "ppocr_rec_cyrillic.gguf", "ppocr_rec_arabic.gguf"]
+$vF2Hex = ["d529164359a42058103ca877b94f4514a0f99a007717564666c0433b7882728e", "e97b5b1cd558889cc9029c81a065131aa75f2d3783d0e4841d88ecb88aaf955a", "243acf5d162c9239d105b66050ff2116f9d84f4c4c81dc0e4db219cec2c25f02", "02b1adf6774c19e44bb4851d7eebc63bc9eed9cb3d2f14a42babdcf40f176b01", "c1563b1f5f9f412d927c3a48b1b6c9863ed0176efdcaafa9ca658c6a9abae8d3"]
+
+# the models folder with its closing "/", or "" when a model is not there
+func F2Models
+	tDir = SysGet("STZ_NEURAL_OCR_MODELS")
+	if tDir = ""
+		return ""
+	end
+	tDir = tDir + "/"
+	for k = 1 to 5
+		if not FExists(tDir + $vF2Models[k])
+			return ""
+		end
+	end
+	return tDir
+end
+
+# a golden page, or "" when it is not there
+func F2Golden(tName)
+	tDir = SysGet("STZ_NEURAL_OCR_PAGES")
+	if tDir = ""
+		return ""
+	end
+	tP = tDir + "/" + tName
+	if not FExists(tP)
+		return ""
+	end
+	return tP
+end
+
+# a region of a golden page written to the work folder: its path ("" when it could not be cut)
+func F2Region(tPage, tName, nX0, nY0, nX1, nY1)
+	tP = F2Path(tName)
+	if stzengineneuralocrregion(tPage, tP, nX0, nY0, nX1, nY1, 1) != 1
+		return ""
+	end
+	return tP
+end
+
+# "yes" when every row of a read is [ text, a score from 0.5 to 1, a box inside nW x nH, flipped 0 ]
+func F2RowsSane(vRows, nW, nH)
+	if not IsList(vRows)
+		return "not a list: " + F2Text(vRows)
+	end
+	nN = Len(vRows)
+	for k = 1 to nN
+		vR = vRows[k]
+		if not IsList(vR) or Len(vR) != 7
+			return "row " + String(k) + " is " + F2Text(vR)
+		end
+		if F2Within(vR[2], 0.5f, 1.0f) != "yes" or F2Within(vR[3], 0.0f, Float(nW)) != "yes" or F2Within(vR[5], 0.0f, Float(nW)) != "yes"
+			return "row " + String(k) + " is " + F2Text(vR)
+		end
+		if F2Within(vR[4], 0.0f, Float(nH)) != "yes" or F2Within(vR[6], 0.0f, Float(nH)) != "yes" or String(vR[7]) != "0"
+			return "row " + String(k) + " is " + F2Text(vR)
+		end
+		if Float(vR[3]) >= Float(vR[5]) or Float(vR[4]) >= Float(vR[6])
+			return "row " + String(k) + " has an empty box: " + F2Text(vR)
+		end
+	end
+	return "yes"
+end
+
+func SceneF27
+	tModels = F2Models()
+	tZ09 = F2Golden("z09_p1_150dpi.png")
+	tU06 = F2Golden("u06_p1_150dpi.png")
+	tY11 = F2Golden("y11_p1_150dpi.png")
+	if tModels = "" or tZ09 = "" or tU06 = "" or tY11 = ""
+		F2NotRun(9, "STZ_NEURAL_OCR_MODELS and STZ_NEURAL_OCR_PAGES do not name the five graphs and the three pages")
+		return
+	end
+	tExp = ""
+	for k = 1 to 5
+		if k > 1
+			tExp = tExp + ","
+		end
+		tExp = tExp + String(stzenginemodelexpect(tModels + $vF2Models[k], $vF2Hex[k]))
+	end
+	Chk("modelexpect(each of the five graphs, its recorded digest) = 1", tExp, "1,1,1,1,1")
+	tTitle = F2Region(tZ09, "z09_title.bmp", 180, 185, 1110, 255)
+	vT = stzengineneuralocrread(tModels, tTitle, 4)
+	Chk("ocrread(z09's title) = one line: Ligne 12 ... Saint-Lazare", String(Len(vT)) + "|" + F2Has(F2Texts(vT), "Ligne 12") + "|" + F2Has(F2Texts(vT), "Saint-Lazare"), "1|yes|yes")
+	tScore = "no row"
+	if IsList(vT) and Len(vT) > 0
+		tScore = F2Within(vT[1][2], 0.9f, 1.0f)
+	end
+	Chk("its row: a score from 0.9 to 1, a box inside 930 x 70, not flipped", F2RowsSane(vT, 930, 70) + "|" + tScore, "yes|yes")
+	vS = stzengineneuralocrstats()
+	Chk("ocrstats() after it: 1 box, the three stages and the whole timed, no vote for 180", F2Text(vS[1]) + "," + F2Within(vS[2], 0.000001f, 1000000.0f) + "," + F2Within(vS[3], 0.0f, 1000000.0f) + "," + F2Within(vS[4], 0.000001f, 1000000.0f) + "," + F2Within(vS[5], 0.000001f, 1000000.0f) + "," + F2Text(vS[6]), "1,yes,yes,yes,yes,0")
+	tPara = F2Region(tZ09, "z09_para.bmp", 70, 295, 1140, 352)
+	vP = stzengineneuralocrread(tModels, tPara, 4)
+	tOrder = "no"
+	tFirst = ""
+	tSecond = ""
+	if IsList(vP) and Len(vP) = 2
+		if Float(vP[1][4]) < Float(vP[2][4])
+			tOrder = "yes"
+		end
+		tFirst = vP[1][1]
+		tSecond = vP[2][1]
+	end
+	Chk("ocrread(z09's paragraph) = two lines, top first: ... relie la gare ..., ... samedi ...", F2Text(Len(vP)) + "|" + tOrder + "|" + F2Has(tFirst, "relie la gare") + "|" + F2Has(tSecond, "samedi"), "2|yes|yes|yes")
+	tHead = F2Region(tU06, "u06_head.bmp", 110, 285, 600, 330)
+	vC = stzengineneuralocrreadwith(tModels, "ppocr_rec_cyrillic.gguf", tHead, 4)
+	Chk("ocrreadwith(u06's heading, Cyrillic) = Naznachenie", F2Has(F2Texts(vC), F2Hex("d0b0d0b7d0bdd0b0d187d0b5d0bdd0b8")) + "|" + F2RowsSane(vC, 490, 45), "yes|yes")
+	tLine = F2Region(tY11, "y11_line.bmp", 115, 1225, 330, 1262)
+	vA = stzengineneuralocrreadwith(tModels, "ppocr_rec_arabic.gguf", tLine, 4)
+	Chk("ocrreadwith(y11's line, Arabic) = hawl, al-muqtanayat, in logical order", F2Has(F2Texts(vA), F2Hex("d8add988d984")) + "|" + F2Has(F2Texts(vA), F2Hex("d8a7d984d985d982d8aad986d98ad8a7d8aa")) + "|" + F2RowsSane(vA, 215, 37), "yes|yes|yes")
+	Chk("ocrreadwith(a recogniser that is not there) = [], its file could not be read", F2Text(stzengineneuralocrreadwith(tModels, "absent.gguf", tTitle, 2)) + "|" + F2Err(), "[]|the file could not be read: " + tModels + "absent.gguf")
+	tAbsent = F2Path("absent.png")
+	Chk("ocrread(an image that is not there) = [], not opened", F2Text(stzengineneuralocrread(tModels, tAbsent, 2)) + "|" + F2Err(), "[]|the image could not be opened: " + tAbsent + " (FileNotFound)")
+end
+
+# ---- F2.8: the platform's engine, fr-FR (6) ---------------------------------------------------------------------------
+# The same two regions of z09 as F2.7, read by Windows.Media.Ocr in process. The summary is "lang <lang>  image <w>x<h>
+# lines <n>  words <n>  angle 0  ms <n>  scale <k>  reread <n>  in process" (the milliseconds are not compared); the
+# title is one line of 8 words, its box in the image's pixels with the medians of its words' tops and bottoms; nTarget
+# NaN is 40. An image that is not there, with a language that has an engine: "NO IMAGE at <path>" (the image is read
+# after the engine is made), and the image's sentence.
+
+func F2Summary(vR)
+	if not IsList(vR) or Len(vR) != 2
+		return ""
+	end
+	return vR[1]
+end
+
+func SceneF28
+	tZ09 = F2Golden("z09_p1_150dpi.png")
+	if tZ09 = ""
+		F2NotRun(6, "STZ_NEURAL_OCR_PAGES does not name z09_p1_150dpi.png")
+		return
+	end
+	tTitle = F2Region(tZ09, "z09_title_p.bmp", 180, 185, 1110, 255)
+	vT = stzengineneuralocrplatformread(tTitle, "fr-FR", 40)
+	tSum = F2Summary(vT)
+	if tSum = "" or Left(tSum, 9) = "NO ENGINE"
+		F2NotRun(6, "this machine has no fr-FR engine for Windows.Media.Ocr: " + F2Text(vT))
+		return
+	end
+	tHead = "lang fr-FR  image 930x70  lines 1  words 8  angle 0  ms "
+	Chk("ocrplatformread(z09's title, fr-FR): the summary", F2Has(tSum, tHead) + "|" + String(SubStr(tSum, tHead)) + "|" + F2Has(tSum, "  reread 0  in process"), "yes|1|yes")
+	tWant = F2Hex("4c69676e65203132203a204761726520726f757469c3a87265202d2048c3b4706974616c205361696e742d4c617a617265")
+	tBox = "no line"
+	tMid = ""
+	tLine = "no line"
+	if IsList(vT[2]) and Len(vT[2]) = 1 and IsList(vT[2][1]) and Len(vT[2][1]) = 7
+		vL = vT[2][1]
+		tLine = String(vL[1] = tWant)
+		tBox = F2Within(vL[2], 11.0f, 17.0f) + F2Within(vL[3], 14.0f, 20.0f) + F2Within(vL[4], 913.0f, 919.0f) + F2Within(vL[5], 55.0f, 61.0f)
+		tMid = F2Within(vL[6], 16.5f, 18.5f) + F2Within(vL[7], 48.5f, 50.5f)
+	end
+	Chk("its one line: Ligne 12 : Gare routiere - Hopital Saint-Lazare", F2Text(Len(vT[2])) + "|" + tLine, "1|true")
+	Chk("its box (about 14 17 916 58) and medians (about 17.5, 49.5)", tBox + "|" + tMid, "yesyesyesyes|yesyes")
+	tPara = F2Region(tZ09, "z09_para_p.bmp", 70, 295, 1140, 352)
+	vP = stzengineneuralocrplatformread(tPara, "fr-FR", 40)
+	tLast = ""
+	tCount = "no list"
+	if IsList(vP) and Len(vP) = 2 and IsList(vP[2])
+		tCount = String(Len(vP[2]))
+		if Len(vP[2]) > 0
+			tLast = vP[2][Len(vP[2])][1]
+		end
+	end
+	Chk("ocrplatformread(z09's paragraph): two lines, the second lundi au samedi, de 6h40 a 20h15.", tCount + "|" + String(tLast = F2Hex("6c756e64692061752073616d6564692c206465203668343020c3a02032306831352e")), "2|true")
+	xNan = Pow(10, 400) - Pow(10, 400)
+	tSumNan = F2Summary(stzengineneuralocrplatformread(tTitle, "fr-FR", xNan))
+	tScale40 = SubStr(tSum, SubStr(tSum, "  scale "))
+	tScaleNan = SubStr(tSumNan, SubStr(tSumNan, "  scale "))
+	Chk("ocrplatformread(the title, fr-FR, NaN): nTarget 40, the same scale", String(tScaleNan = tScale40) + "|" + F2Has(tSumNan, tHead), "true|yes")
+	tAbsent = F2Path("absent.png")
+	Chk("ocrplatformread(no file, fr-FR) = [NO IMAGE at the path, []], not opened", F2Text(stzengineneuralocrplatformread(tAbsent, "fr-FR", 40)) + "|" + F2Err(), "[NO IMAGE at " + tAbsent + ",[]]|the image could not be opened: " + tAbsent + " (FileNotFound)")
+end
+
+# ---- F2.9: the input rule (15, in child processes: neural_refusal_f2.haro) --------------------------------------------
+
+func SceneF29
+	ChkRefused("ocrread(.., 1.5): threads that are no whole number",                       "f2", "readfraction")
+	ChkRefused("ocrread(.., a text): threads that are text",                               "f2", "readtext")
+	ChkRefused("ocrread(dir, image): an argument missing",                                 "f2", "readmissing")
+	ChkRefused("ocrread(.., 2^31): past a C int (the Zig stops the host)",                 "f2", "readbig")
+	ChkRefused("ocrstats(1): an argument where none is taken",                             "f2", "statsextra")
+	ChkRefused("ocrmarks(42, ..): a number where the image's path is wanted",              "f2", "marksnumber")
+	ChkRefused("ocrmarks(.., a text, ..): a text where the pixels per point are wanted",   "f2", "markstextppt")
+	ChkRefused("ocrmarks(a page, 10^30): no size for 2.5 x ppt (the Zig stops the host)",  "f2", "markshugeppt")
+	ChkRefused("ocrdarkbands(a page, 10^30): no cell size (the Zig stops the host)",       "f2", "bandshugeppt")
+	ChkRefused("ocrfigures(a page, 10^30, a box): no cell size (the Zig stops the host)",  "f2", "figureshugeppt")
+	ChkRefused("ocrdeskew(image, out): an argument missing",                               "f2", "deskewmissing")
+	ChkRefused("ocrregion(.., a text, ..): a text where a number is wanted",               "f2", "regiontext")
+	ChkRefused("ocrplatformread(image, lang): an argument missing",                        "f2", "platformmissing")
+	ChkAnswer("ocrregion(no file, five NaNs) = 0: a NaN is taken, the file is not there",  "f2", "regionnan", "0")
+	ChkAnswer("a refusal leaves the library working: ocrstats() has six numbers after it", "f2", "after", "6")
+end

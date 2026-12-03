@@ -1,0 +1,733 @@
+# gpu_guard_j.haro -- part J of the gpu guard (GPU-SPLIT-01): the 2D scene; loaded by gpu_guard.haro, which holds the
+# scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
+#
+# WHAT THIS IS. Part J's 35 names -- the 2D display list of gpu_scene.zig (GR2b): a painter-ordered list of shape, text,
+# image and mesh commands in PIXEL space, y down, and its two renderers, the SVG tier (vector text, no device) and the
+# GPU tier (tessellated to triangles, drawn through part I's render passes in one pass, read back) -- compared with
+# values read from gpu_scene.zig and ring_bridge_gpu.zig at stzlib 9f08c4dec and worked out by hand. Scenes J0 to J10
+# run in this process with NO device: the display list, its SVG, the tessellation and its statistics, the pick, the
+# identities and the views answer in full, and every render answers the empty text or 0, counted in counter(3).
+# Scene J11 is the input rule, in child cases (gpu_refusal_j.haro); scene J12 is the device scene, one child process
+# under the GPU lease (gpu_device_j.haro): 8 x 8 scenes rendered, read back, encoded and drawn into targets, pixel by
+# pixel. Nine names reach a device (free, reset, stats, topng, topngss, topixels, topixelsss, drawtotarget,
+# drawovertarget); J0 calls each with an id no scene has, which answers before any device is asked.
+#
+# HOW THE ZIG WRITES A NUMBER IN THE SVG (svgNum): {d:.3} -- the SHORTEST decimal digits of the double, rounded HALF UP
+# at the third decimal (so 0.0625 is 0.063, where the exact value would round to even), written with three decimals
+# -- then the trailing zeros and the point dropped (2.500 is 2.5, 3.000 is 3, -0.000 is -0). An opacity keeps its
+# three decimals (0.000). Every coordinate is first an f32 (@floatCast): 16777217 is written 16777216, 0.3 is 0.3.
+# THE ONE FIXED BUFFER the bridge's answers pass through is that number's: 32 bytes in the Zig, so a number of 29
+# digits or more before the point fails the whole document, which the Zig answers as the empty text; the port writes
+# it whole (J9, the PORT's). svgFill's 64 bytes and the gradient's and the header's 256 bytes cannot be passed by any
+# colour, id or size the names accept.
+#
+# UNITS, as gpu_scene.zig and the bridge count them:
+#   scene ids                                 (generation << 32) | (slot + 1), generation 1 at a slot's birth and one
+#                                             more at each free; 0 is no scene; an id no live scene has answers STALE
+#                                             (2), -1, 0 or the empty answer as each name says
+#   scenenew(w, h), resize, the views         PIXELS; a scene is 1 to 16384 a side (scenenew cuts a fraction toward
+#                                             zero; outside it answers 0, resize BAD_ARG)
+#   positions, sizes, radii, widths           scene PIXELS, x right and y DOWN, each kept as an f32
+#   colours                                   one number 0xRRGGBBAA; clear, rect, gradient, circle, line, polyline,
+#                                             polygon and the texts read it as packedColor (outside 0 to 4294967295 it
+#                                             is 0, a fraction cut); the stroked circle and ellipse, the rounded
+#                                             rectangles, the ellipse and the image's tint as a whole u32
+#   polyline, polygon points                  a flat list [x0, y0, x1, y1, ...]: at least 2 points for a line, 3 for
+#                                             a polygon
+#   mesh(id, verts, indices)                  verts x, y, r, g, b, a per vertex, channels 0 to 255; indices 0-based,
+#                                             three per triangle
+#   image(id, x, y, w, h, iw, ih, rgba, tint) iw x ih SAMPLES of RGBA8 BYTES (at least iw * ih * 4, the first that many
+#                                             kept), stretched over the w x h box
+#   texts                                     a font id (part C's), UTF-8 BYTES, x and y the pen at the BASELINE, the
+#                                             size PIXELS per em; the vertical flag any number but 0; the justified
+#                                             width PIXELS
+#   circlesegments(r)                         SEGMENTS: ceil(pi / acos(1 - 0.15 / r)), 12 to 512 (12 at r <= 0.15)
+#   pick(id, x, y, tol)                       the tag of the topmost command under the point, 0 for none; tol PIXELS
+#   setpicktag(id, tag), setsvgident(id, name, classes)
+#                                             every command drawn after it carries the tag / belongs to the element; a
+#                                             name begins with a letter or _ and holds letters, digits, _ - and .;
+#                                             classes the same and spaces; refused (3), never escaped
+#   stats(id)                                 [commands, shape VERTICES (6 floats each), text VERTICES (8 floats each),
+#                                             draw SEGMENTS, builds, vertex uploads, strings dropped, glyphs dropped,
+#                                             shape draws refused, text draws refused]; a build is counted when the
+#                                             list changed, and setview counts one more
+#   setview(id, x, y, w, h)                   the rectangle of the scene a render covers, PIXELS; w 0 is the whole
+#                                             scene; 1 set, 0 for no scene
+#   topixels, topixelsss(id, ss)              RGBA8 BYTES, w * h * 4 of the view, rows top to bottom; ss 1 to 4
+#                                             (clamped), the render ss times larger each way, box-averaged down
+#   topng(id, level), topngss                 PNG BYTES (zlib level 1 unless 1 to 9)
+#   drawtotarget, drawovertarget(id, target, format, w, h)
+#                                             format 0 RGBA8, 1 BGRA8; w and h both nonzero resize the scene first
+#                                             (1 to 16384, else nothing); 1 drawn, 0 not
+#   statuses                                  0 OK, 2 STALE, 3 BAD_ARG
+#   counter(3)                                part A's: refusals for want of a device
+#
+# THE LAW. Frozen with gpu_guard.haro once part J's scenes are written (stzlib-rust batch 6, 2026-12-03), before either
+# library ran under them; never edited to pass.
+#
+# Seven assertions check the port where it departs from the Zig on purpose, each named in its text: a scene made in a
+# freed scene's slot keeps nothing of it (J4), a number past the Zig's 32-byte buffer written whole (J9, two), an item
+# of a list that is no number refused (J11, two), and, in the device scene, an image drawn again after the device is
+# closed and opened (J12, two).
+#
+# ASSERTION COUNT: 232 -- J0 35, J1 22, J2 27, J3 16, J4 21, J5 10, J6 19, J7 7, J8 11, J9 4, J10 12, J11 20 (children
+# in gpu_refusal_j.haro), J12 28 (the device scene, gpu_device_j.haro, one child process).
+
+func PartJCount
+	return 232
+end
+
+func PartJ
+	Scene("J0. the seam: each of part J's 35 names answers a call, with no device", "j", 0)
+	Scene("J1. scenes: ids, sizes, the null handle, resize, the background", "j", 1)
+	Scene("J2. shapes to SVG: rects, gradients, circles, lines, polygons, and how a number is written", "j", 2)
+	Scene("J3. outlines made in the engine: circle segments, stroked circles, ellipses, rounded rectangles", "j", 3)
+	Scene("J4. identities in the document, and the pick", "j", 4)
+	Scene("J5. meshes: the door's checks, one polygon per triangle", "j", 5)
+	Scene("J6. the tessellation, counted with no device: vertices, segments, builds, drops", "j", 6)
+	Scene("J7. images: the checks, and the SVG's base64 PNG", "j", 7)
+	Scene("J8. views, and every render with no device", "j", 8)
+	Scene("J9. the Zig's 32-byte number buffer, passed", "j", 9)
+	Scene("J10. text with a font: glyph outlines in the SVG, glyph quads in the tessellation", "j", 10)
+	Scene("J11. the input rule", "j", 11)
+	DeviceScene("J12. a device, 8 x 8 scenes: rendered, supersampled, viewed, encoded, drawn into targets", "j", 28)
+end
+
+func SceneJ(nWhich)
+	if nWhich = 0
+		SceneJ0()
+	elseif nWhich = 1
+		SceneJ1()
+	elseif nWhich = 2
+		SceneJ2()
+	elseif nWhich = 3
+		SceneJ3()
+	elseif nWhich = 4
+		SceneJ4()
+	elseif nWhich = 5
+		SceneJ5()
+	elseif nWhich = 6
+		SceneJ6()
+	elseif nWhich = 7
+		SceneJ7()
+	elseif nWhich = 8
+		SceneJ8()
+	elseif nWhich = 9
+		SceneJ9()
+	elseif nWhich = 10
+		SceneJ10()
+	else
+		SceneJ11()
+	end
+end
+
+# ---- part J's helpers (named J...: the part files share one program) -----------------------------------------------------
+
+# the text with ' made a double quote and | a line feed: SVG written readably
+func JX(tT)
+	return SubStr(SubStr(tT, "'", Char(34)), "|", Char(10))
+end
+
+# a whole SVG document of w x h holding the body (written with ' and |)
+func JSvg(nW, nH, tBody)
+	return JX("<svg xmlns='http://www.w3.org/2000/svg' width='" + String(nW) + "' height='" + String(nH) + "' viewBox='0 0 " + String(nW) + " " + String(nH) + "'>|" + tBody + "</svg>|")
+end
+
+# line nWhich (from 1) of a text, without its line feed
+func JLine(tT, nWhich)
+	nRow = 1
+	tCur = ""
+	nN = Len(tT)
+	for k = 1 to nN
+		if tT[k] = Char(10)
+			if nRow = nWhich
+				return tCur
+			end
+			nRow = nRow + 1
+			tCur = ""
+		else
+			tCur = tCur + tT[k]
+		end
+	end
+	if nRow = nWhich
+		return tCur
+	end
+	return "no line " + String(nWhich)
+end
+
+# how many times tNeedle occurs in tT
+func JCount(tT, tNeedle)
+	return Floor((Len(tT) - Len(SubStr(tT, tNeedle, ""))) / Len(tNeedle))
+end
+
+# 2 to the power nP, as a float doubled nP times (exact)
+func JPow2(nP)
+	fX = 1.0f
+	for k = 1 to nP
+		fX = fX * 2.0f
+	end
+	return fX
+end
+
+# standard base64 with = padding, as Zig's std.base64.standard.Encoder writes it
+func JB64(tB)
+	tA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	tOut = ""
+	nN = Len(tB)
+	nI = 1
+	while nI <= nN
+		nB0 = Ascii(tB[nI])
+		nB1 = 0
+		nB2 = 0
+		if nI + 1 <= nN
+			nB1 = Ascii(tB[nI + 1])
+		end
+		if nI + 2 <= nN
+			nB2 = Ascii(tB[nI + 2])
+		end
+		nV = nB0 * 65536 + nB1 * 256 + nB2
+		tOut = tOut + tA[Floor(nV / 262144) + 1] + tA[(Floor(nV / 4096) % 64) + 1]
+		if nI + 1 <= nN
+			tOut = tOut + tA[(Floor(nV / 64) % 64) + 1]
+		else
+			tOut = tOut + "="
+		end
+		if nI + 2 <= nN
+			tOut = tOut + tA[(nV % 64) + 1]
+		else
+			tOut = tOut + "="
+		end
+		nI = nI + 3
+	end
+	return tOut
+end
+
+# one opaque red triangle: three vertices x, y, r, g, b, a
+func JTri
+	return [0, 0, 255, 0, 0, 255, 8, 0, 255, 0, 0, 255, 0, 8, 255, 0, 0, 255]
+end
+
+# arial.ttf from Windows' fonts folder, read only
+func JArial
+	return Read(SysGet("SystemRoot") + "/Fonts/arial.ttf")
+end
+
+# ---- J0: the seam (35) ------------------------------------------------------------------------------------------------------
+# Id 1 is generation 0 of slot 1, which no scene ever has.
+
+func SceneJ0
+	vSeam = [
+		["stzenginegpusceneresize(1, 8, 8) = 2", 2], ["stzenginegpuscenecirclestroke(1, ...) = 2", 2],
+		["stzenginegpusceneroundrect(1, ...) = 2", 2], ["stzenginegpusceneroundrectstroke(1, ...) = 2", 2],
+		["stzenginegpusceneellipse(1, ...) = 2", 2], ["stzenginegpusceneellipsestroke(1, ...) = 2", 2],
+		["stzenginegpuscenedrawovertarget(1, 2, 0, 0, 0) = 0", 0], ["stzenginegpusceneimage(1, ..., 1 x 1, 4 bytes) = 2", 2],
+		["stzenginegpuscenereset(1) = 2", 2], ["stzenginegpuscenedrawtotarget(1, 2, 0, 0, 0) = 0", 0],
+		["stzenginegpuscenenew(0, 8) = 0", 0], ["stzenginegpuscenefree(1) = 2", 2],
+		["stzenginegpusceneclear(1, 255) = 2", 2], ["stzenginegpuscenerect(1, ...) = 2", 2],
+		["stzenginegpuscenerectgradient(1, ...) = 2", 2], ["stzenginegpuscenecircle(1, ...) = 2", 2],
+		["stzenginegpusceneline(1, ...) = 2", 2], ["stzenginegpuscenepolyline(1, [0, 0, 8, 8], 1, 255) = 2", 2],
+		["stzenginegpuscenepolygon(1, [0, 0, 8, 0, 8, 8], 255) = 2", 2], ["stzenginegpuscenemesh(1, a triangle, [0, 1, 2]) = 2", 2],
+		["stzenginegpuscenetext(1, 0, a, ...) = 2", 2], ["stzenginegpuscenetextxt(1, 0, a, ..., 1) = 2", 2],
+		["stzenginegpuscenetextjustified(1, 0, a, ..., 50) = 2", 2], ["stzenginegpuscenecommandcount(1) = -1", -1],
+		["stzenginegpuscenestats(1) = the empty list", ""], ["stzenginegpuscenetosvg(1) = the empty text", ""],
+		["stzenginegpuscenetopng(1, 1) = the empty text", ""], ["stzenginegpuscenetopngss(1, 1, 2) = the empty text", ""],
+		["stzenginegpuscenesetview(1, 0, 0, 4, 4) = 0", 0], ["stzenginegpuscenesetpicktag(1, 7) = 2", 2],
+		["stzenginegpuscenesetsvgident(1, a, b) = 2", 2], ["stzenginegpuscenepick(1, 1, 1, 0) = 0", 0],
+		["stzenginegpuscenetopixels(1) = the empty text", ""], ["stzenginegpuscenetopixelsss(1, 2) = the empty text", ""],
+		["stzenginegpucirclesegments(5) = 13", 13]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], J0Call(i), vSeam[i][2])
+		catch e
+			SeamFail(vSeam[i][1], e)
+		end
+	end
+end
+
+func J0Call(nI)
+	if nI = 1
+		return stzenginegpusceneresize(1, 8, 8)
+	elseif nI = 2
+		return stzenginegpuscenecirclestroke(1, 4, 4, 2, 1, 255)
+	elseif nI = 3
+		return stzenginegpusceneroundrect(1, 0, 0, 8, 8, 2, 255)
+	elseif nI = 4
+		return stzenginegpusceneroundrectstroke(1, 0, 0, 8, 8, 2, 1, 255)
+	elseif nI = 5
+		return stzenginegpusceneellipse(1, 4, 4, 3, 2, 255)
+	elseif nI = 6
+		return stzenginegpusceneellipsestroke(1, 4, 4, 3, 2, 1, 255)
+	elseif nI = 7
+		return stzenginegpuscenedrawovertarget(1, 2, 0, 0, 0)
+	elseif nI = 8
+		return stzenginegpusceneimage(1, 0, 0, 8, 8, 1, 1, "abcd", 4294967295)
+	elseif nI = 9
+		return stzenginegpuscenereset(1)
+	elseif nI = 10
+		return stzenginegpuscenedrawtotarget(1, 2, 0, 0, 0)
+	elseif nI = 11
+		return stzenginegpuscenenew(0, 8)
+	elseif nI = 12
+		return stzenginegpuscenefree(1)
+	elseif nI = 13
+		return stzenginegpusceneclear(1, 255)
+	elseif nI = 14
+		return stzenginegpuscenerect(1, 0, 0, 8, 8, 255)
+	elseif nI = 15
+		return stzenginegpuscenerectgradient(1, 0, 0, 8, 8, 255, 4294967295, 0)
+	elseif nI = 16
+		return stzenginegpuscenecircle(1, 4, 4, 2, 255)
+	elseif nI = 17
+		return stzenginegpusceneline(1, 0, 0, 8, 8, 1, 255)
+	elseif nI = 18
+		return stzenginegpuscenepolyline(1, [0, 0, 8, 8], 1, 255)
+	elseif nI = 19
+		return stzenginegpuscenepolygon(1, [0, 0, 8, 0, 8, 8], 255)
+	elseif nI = 20
+		return stzenginegpuscenemesh(1, JTri(), [0, 1, 2])
+	elseif nI = 21
+		return stzenginegpuscenetext(1, 0, "a", 0, 10, 10, 255)
+	elseif nI = 22
+		return stzenginegpuscenetextxt(1, 0, "a", 0, 10, 10, 255, 1)
+	elseif nI = 23
+		return stzenginegpuscenetextjustified(1, 0, "a", 0, 10, 10, 255, 50)
+	elseif nI = 24
+		return stzenginegpuscenecommandcount(1)
+	elseif nI = 25
+		return ListText(stzenginegpuscenestats(1))
+	elseif nI = 26
+		return stzenginegpuscenetosvg(1)
+	elseif nI = 27
+		return stzenginegpuscenetopng(1, 1)
+	elseif nI = 28
+		return stzenginegpuscenetopngss(1, 1, 2)
+	elseif nI = 29
+		return stzenginegpuscenesetview(1, 0, 0, 4, 4)
+	elseif nI = 30
+		return stzenginegpuscenesetpicktag(1, 7)
+	elseif nI = 31
+		return stzenginegpuscenesetsvgident(1, "a", "b")
+	elseif nI = 32
+		return stzenginegpuscenepick(1, 1, 1, 0)
+	elseif nI = 33
+		return stzenginegpuscenetopixels(1)
+	elseif nI = 34
+		return stzenginegpuscenetopixelsss(1, 2)
+	else
+		return stzenginegpucirclesegments(5)
+	end
+end
+
+# ---- J1: scenes (22) --------------------------------------------------------------------------------------------------------
+# No part before J makes a 2D scene, so the first one takes slot 1 at generation 1.
+
+func SceneJ1
+	nS1 = stzenginegpuscenenew(8, 8)
+	Chk("new(8, 8) = 4294967297: the first scene, slot 1 at generation 1, (1 << 32) | 1", nS1, 4294967297)
+	Chk("new(0, 8), (8, 0.5), (16385, 8), (8, 16385) = 0, 0, 0, 0", String(stzenginegpuscenenew(0, 8)) + "," + String(stzenginegpuscenenew(8, 0.5)) + "," + String(stzenginegpuscenenew(16385, 8)) + "," + String(stzenginegpuscenenew(8, 16385)), "0,0,0,0")
+	nS2 = stzenginegpuscenenew(8, 8)
+	Chk("a second scene while the first lives = 4294967298: slot 2", nS2, 4294967298)
+	Chk("free(first) = 0, free(first) again = 2", String(stzenginegpuscenefree(nS1)) + "," + String(stzenginegpuscenefree(nS1)), "0,2")
+	nS = stzenginegpuscenenew(8, 8)
+	Chk("new(8, 8) = 8589934593: the freed slot 1 again, at generation 2", nS, 8589934593)
+	Chk("commandcount = 0; of the freed id = -1", String(stzenginegpuscenecommandcount(nS)) + "," + String(stzenginegpuscenecommandcount(nS1)), "0,-1")
+	Chk("the null handle 0 is no scene: free 2, commandcount -1, stats and tosvg empty, pick 0, setview 0, topixels empty", String(stzenginegpuscenefree(0)) + "," + String(stzenginegpuscenecommandcount(0)) + "," + ListText(stzenginegpuscenestats(0)) + "," + stzenginegpuscenetosvg(0) + "," + String(stzenginegpuscenepick(0, 1, 1, 0)) + "," + String(stzenginegpuscenesetview(0, 0, 0, 4, 4)) + "," + stzenginegpuscenetopixels(0), "2,-1,,,0,0,")
+	Chk("an empty scene's SVG: the svg element and nothing in it", stzenginegpuscenetosvg(nS), JSvg(8, 8, ""))
+	nCut = stzenginegpuscenenew(1.5, 1.9)
+	Chk("new(1.5, 1.9) is cut toward zero: a 1 x 1 scene", stzenginegpuscenetosvg(nCut), JSvg(1, 1, ""))
+	stzenginegpuscenefree(nCut)
+	Chk("resize(s, 0, 8), (s, 8, 16385) = 3, 3", String(stzenginegpusceneresize(nS, 0, 8)) + "," + String(stzenginegpusceneresize(nS, 8, 16385)), "3,3")
+	Chk("resize(s, 16, 9) = 0, the same size again = 0; the SVG is 16 x 9", String(stzenginegpusceneresize(nS, 16, 9)) + "," + String(stzenginegpusceneresize(nS, 16, 9)) + ";" + stzenginegpuscenetosvg(nS), "0,0;" + JSvg(16, 9, ""))
+	Chk("clear(s, 0x112233FF) = 0: an opaque background rect", String(stzenginegpusceneclear(nS, 287454207)) + ";" + stzenginegpuscenetosvg(nS), "0;" + JSvg(16, 9, "<rect x='0' y='0' width='16' height='9' fill='rgb(17,34,51)'/>|"))
+	stzenginegpusceneclear(nS, 287454080)
+	Chk("clear(s, 0x11223380): its alpha written as fill-opacity, 128 / 255 = 0.502", stzenginegpuscenetosvg(nS), JSvg(16, 9, "<rect x='0' y='0' width='16' height='9' fill='rgb(17,34,51)' fill-opacity='0.502'/>|"))
+	stzenginegpusceneclear(nS, 287453952)
+	Chk("clear(s, 0x11223300): alpha 0 draws no background", stzenginegpuscenetosvg(nS), JSvg(16, 9, ""))
+	Chk("clear(s, -5), (s, 4294967296), (s, 4294967295.9) = 0, 0, 0: outside 0 to 2^32 - 1 a colour is 0, so no background", String(stzenginegpusceneclear(nS, -5)) + "," + String(stzenginegpusceneclear(nS, 4294967296)) + "," + String(stzenginegpusceneclear(nS, 4294967295.9)) + ";" + stzenginegpuscenetosvg(nS), "0,0,0;" + JSvg(16, 9, ""))
+	stzenginegpusceneclear(nS, 255.9)
+	Chk("clear(s, 255.9) is cut toward zero to 255: opaque black", stzenginegpuscenetosvg(nS), JSvg(16, 9, "<rect x='0' y='0' width='16' height='9' fill='rgb(0,0,0)'/>|"))
+	Chk("clear of the freed id = 2", stzenginegpusceneclear(nS1, 255), 2)
+	tBlack20 = JSvg(20, 10, "<rect x='0' y='0' width='20' height='10' fill='rgb(0,0,0)'/>|")
+	Chk("drawtotarget(s, 5, 0, 20, 10) with no device = 0, and the scene is 20 x 10: the size is set before the device is asked", String(stzenginegpuscenedrawtotarget(nS, 5, 0, 20, 10)) + ";" + stzenginegpuscenetosvg(nS), "0;" + tBlack20)
+	Chk("drawtotarget(s, 5, 0, 0, 10) = 0: a w of 0 resizes nothing", String(stzenginegpuscenedrawtotarget(nS, 5, 0, 0, 10)) + ";" + stzenginegpuscenetosvg(nS), "0;" + tBlack20)
+	Chk("drawovertarget(s, 5, 0, 16385, 16385) = 0: a size past 16384 resizes nothing", String(stzenginegpuscenedrawovertarget(nS, 5, 0, 16385, 16385)) + ";" + stzenginegpuscenetosvg(nS), "0;" + tBlack20)
+	Chk("drawovertarget(s, 5, 0, 30, 30) = 0, and the scene is 30 x 30", String(stzenginegpuscenedrawovertarget(nS, 5, 0, 30, 30)) + ";" + stzenginegpuscenetosvg(nS), "0;" + JSvg(30, 30, "<rect x='0' y='0' width='30' height='30' fill='rgb(0,0,0)'/>|"))
+	Chk("free both = 0, 0", String(stzenginegpuscenefree(nS)) + "," + String(stzenginegpuscenefree(nS2)), "0,0")
+end
+
+# ---- J2: shapes to SVG (27) -------------------------------------------------------------------------------------------------
+# Colours: 4278190208 = 0xFF000080, 4278190335 = 0xFF0000FF, 65535 = 0x0000FFFF, 16711935 = 0x00FF00FF,
+# 65344 = 0x0000FF40 (64 / 255 = 0.251), 2155905024 = 0x80808000. Numbers: 1.0625 and 0.0625 are written 1.063 and
+# 0.063 (half up, on the shortest digits); 16777217 is the f32 16777216; 0.3 is the f32 0.30000001192..., written 0.3;
+# -0.0001 is written -0; 2.0005 is the f32 2.00049996..., written 2.
+
+func SceneJ2
+	nS = stzenginegpuscenenew(100, 50)
+	tSt = String(stzenginegpuscenerect(nS, 1.0625, 2, 3.5, 4, 4278190208))
+	tSt = tSt + "," + String(stzenginegpuscenerectgradient(nS, 0, 0, 10, 20, 4278190335, 65535, 0))
+	tSt = tSt + "," + String(stzenginegpuscenerectgradient(nS, 0, 20, 10, 20, 65535, 4278190335, 1))
+	tSt = tSt + "," + String(stzenginegpuscenecircle(nS, 50, 25, 12.5, 16711935))
+	tSt = tSt + "," + String(stzenginegpusceneline(nS, 0, 0, 100, 50, 2, 255))
+	tSt = tSt + "," + String(stzenginegpuscenepolyline(nS, [1, 2, 3.25, 4, 5, 6.5], 0.5, 65344))
+	tSt = tSt + "," + String(stzenginegpuscenepolygon(nS, [10, 10, 20, 10, 15, 20], 2155905024))
+	tSt = tSt + "," + String(stzenginegpuscenerect(nS, 0.0625, 16777217, 1234567.5, 0.3, 255))
+	tSt = tSt + "," + String(stzenginegpuscenerect(nS, -2.5, -0.0001, 2.0005, 12.5, 255))
+	Chk("nine commands: rect, two gradients, circle, line, polyline, polygon, two rects = 0 each", tSt, "0,0,0,0,0,0,0,0,0")
+	Chk("commandcount = 9", stzenginegpuscenecommandcount(nS), 9)
+	tSvg = stzenginegpuscenetosvg(nS)
+	Chk("line 1: the svg element, 100 x 50", JLine(tSvg, 1), JX("<svg xmlns='http://www.w3.org/2000/svg' width='100' height='50' viewBox='0 0 100 50'>"))
+	Chk("line 2: the gradients' defs open", JLine(tSvg, 2), "<defs>")
+	Chk("line 3: gradient g0, along x (x2 = 1): from red to blue, the colours' alpha unwritten", JLine(tSvg, 3), JX("<linearGradient id='g0' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='rgb(255,0,0)'/><stop offset='1' stop-color='rgb(0,0,255)'/></linearGradient>"))
+	Chk("line 4: gradient g1, vertical (y2 = 1): from blue to red", JLine(tSvg, 4), JX("<linearGradient id='g1' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='rgb(0,0,255)'/><stop offset='1' stop-color='rgb(255,0,0)'/></linearGradient>"))
+	Chk("line 5: the defs close", JLine(tSvg, 5), "</defs>")
+	Chk("line 6: x 1.0625 written 1.063 (half up), alpha 0x80 written fill-opacity 0.502", JLine(tSvg, 6), JX("<rect x='1.063' y='2' width='3.5' height='4' fill='rgb(255,0,0)' fill-opacity='0.502'/>"))
+	Chk("line 7: the first gradient's rect", JLine(tSvg, 7), JX("<rect x='0' y='0' width='10' height='20' fill='url(#g0)'/>"))
+	Chk("line 8: the second gradient's rect", JLine(tSvg, 8), JX("<rect x='0' y='20' width='10' height='20' fill='url(#g1)'/>"))
+	Chk("line 9: a true circle, r 12.5", JLine(tSvg, 9), JX("<circle cx='50' cy='25' r='12.5' fill='rgb(0,255,0)'/>"))
+	Chk("line 10: a line is a 2-point polyline, round joins and caps", JLine(tSvg, 10), JX("<polyline points='0,0 100,50' fill='none' stroke='rgb(0,0,0)' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/>"))
+	Chk("line 11: a polyline, its stroke's alpha 0x40 written 0.251, width 0.5", JLine(tSvg, 11), JX("<polyline points='1,2 3.25,4 5,6.5' fill='none' stroke='rgb(0,0,255)' stroke-opacity='0.251' stroke-width='0.5' stroke-linejoin='round' stroke-linecap='round'/>"))
+	Chk("line 12: a polygon, alpha 0 written 0.000 (an opacity keeps its decimals)", JLine(tSvg, 12), JX("<polygon points='10,10 20,10 15,20' fill='rgb(128,128,128)' fill-opacity='0.000'/>"))
+	Chk("line 13: 0.0625 written 0.063, 16777217 the f32 16777216, 1234567.5 whole, 0.3", JLine(tSvg, 13), JX("<rect x='0.063' y='16777216' width='1234567.5' height='0.3' fill='rgb(0,0,0)'/>"))
+	Chk("line 14: -2.5, -0.0001 written -0, 2.0005 the f32 written 2", JLine(tSvg, 14), JX("<rect x='-2.5' y='-0' width='2' height='12.5' fill='rgb(0,0,0)'/>"))
+	Chk("line 15: the svg closes", JLine(tSvg, 15), "</svg>")
+	Chk("the document is 15 lines, each ended by a line feed", JCount(tSvg, Char(10)), 15)
+	Chk("rect w 0, h -1 = 3, 3", String(stzenginegpuscenerect(nS, 0, 0, 0, 8, 255)) + "," + String(stzenginegpuscenerect(nS, 0, 0, 8, -1, 255)), "3,3")
+	Chk("rect on a freed id: w 0 = 3 (the size is looked at before the id), w 1 = 2", String(stzenginegpuscenerect(1, 0, 0, 0, 8, 255)) + "," + String(stzenginegpuscenerect(1, 0, 0, 1, 8, 255)), "3,2")
+	Chk("circle r 0, r -1 = 3, 3", String(stzenginegpuscenecircle(nS, 4, 4, 0, 255)) + "," + String(stzenginegpuscenecircle(nS, 4, 4, -1, 255)), "3,3")
+	Chk("line width 0 = 3", stzenginegpusceneline(nS, 0, 0, 8, 8, 0, 255), 3)
+	Chk("polyline [0, 0, 1], [0, 0], [], 5 (no list), a good list of width 0 = 3, 3, 3, 3, 3", String(stzenginegpuscenepolyline(nS, [0, 0, 1], 1, 255)) + "," + String(stzenginegpuscenepolyline(nS, [0, 0], 1, 255)) + "," + String(stzenginegpuscenepolyline(nS, [], 1, 255)) + "," + String(stzenginegpuscenepolyline(nS, 5, 1, 255)) + "," + String(stzenginegpuscenepolyline(nS, [0, 0, 8, 8], 0, 255)), "3,3,3,3,3")
+	Chk("polygon of 2 points, [], a text (no list) = 3, 3, 3", String(stzenginegpuscenepolygon(nS, [0, 0, 1, 1], 255)) + "," + String(stzenginegpuscenepolygon(nS, [], 255)) + "," + String(stzenginegpuscenepolygon(nS, "x", 255)), "3,3,3")
+	Chk("rectgradient h 0 = 3", stzenginegpuscenerectgradient(nS, 0, 0, 8, 0, 255, 255, 0), 3)
+	Chk("commandcount still 9: the refused commands added nothing", stzenginegpuscenecommandcount(nS), 9)
+	Chk("free = 0", stzenginegpuscenefree(nS), 0)
+end
+
+# ---- J3: outlines made in the engine (16) ---------------------------------------------------------------------------------
+# circlesegments(r) = ceil(pi / acos(1 - 0.15 / r)) held to 12 to 512: r 5 gives pi / 0.24557 = 12.79, so 13; r 20,
+# 25.63 so 26; r 100, 57.35 so 58; r 500, 128.25 so 129; r 2000, 256.51 so 257. A stroked circle's points are
+# (cx + r cos t, cy + r sin t) in f32 at t = 2 pi i / n, closed by repeating the first; an ellipse is a polygon of
+# circlesegments(max(rx, ry)) points, its stroke the same closed; a rounded rectangle is 36 points, 9 per corner
+# clockwise from the top-left, the radius held to half the shorter side. Each value below was worked out by hand to
+# 3 decimals, and none lies within 0.00007 of a rounding boundary.
+
+func SceneJ3
+	tSeg = ""
+	vR = [0.1, 1, 5, 20, 100, 500, 2000, 1000000000, -3, 0]
+	nR = Len(vR)
+	for i = 1 to nR
+		if i > 1
+			tSeg = tSeg + ","
+		end
+		tSeg = tSeg + String(stzenginegpucirclesegments(vR[i]))
+	end
+	Chk("circlesegments of 0.1, 1, 5, 20, 100, 500, 2000, 1e9, -3, 0", tSeg, "12,12,13,26,58,129,257,512,12,12")
+	vRad = [5, 20, 100, 500, 2000]
+	nOk = 0
+	for i = 1 to 5
+		nSeg = stzenginegpucirclesegments(vRad[i])
+		if Float(vRad[i]) * (1.0f - Cos(3.141592653589793f / Float(nSeg))) <= 0.15f
+			nOk = nOk + 1
+		end
+	end
+	Chk("the sagitta r (1 - cos(pi / n)) is at most 0.15 at r 5, 20, 100, 500 and 2000 (gpu_scene.zig's own test)", nOk, 5)
+	nS = stzenginegpuscenenew(100, 50)
+	tSt = String(stzenginegpuscenecirclestroke(nS, 10, 10, 1, 0.5, 255))
+	tSt = tSt + "," + String(stzenginegpuscenecirclestroke(nS, 4, 4, 2, 1, 4278190335))
+	tSt = tSt + "," + String(stzenginegpusceneellipse(nS, 50, 25, 20, 10, 255))
+	tSt = tSt + "," + String(stzenginegpusceneellipsestroke(nS, 50, 25, 20, 10, 1, 255))
+	tSt = tSt + "," + String(stzenginegpusceneroundrect(nS, 0, 0, 10, 10, 0, 255))
+	tSt = tSt + "," + String(stzenginegpusceneroundrect(nS, 0, 0, 10, 10, 2, 255))
+	tSt = tSt + "," + String(stzenginegpusceneroundrect(nS, 0, 0, 10, 4, 9, 255))
+	tSt = tSt + "," + String(stzenginegpusceneroundrectstroke(nS, 0, 0, 10, 10, 2, 1.5, 255))
+	Chk("eight outlines = 0 each", tSt, "0,0,0,0,0,0,0,0")
+	Chk("commandcount = 8", stzenginegpuscenecommandcount(nS), 8)
+	tSvg = stzenginegpuscenetosvg(nS)
+	tEll = "70,25 69.419,27.393 67.709,29.647 64.97,31.631 61.361,33.23 57.092,34.35 52.411,34.927 47.589,34.927 42.908,34.35 38.639,33.23 35.03,31.631 32.291,29.647 30.581,27.393 30,25 30.581,22.607 32.291,20.353 35.03,18.369 38.639,16.77 42.908,15.65 47.589,15.073 52.411,15.073 57.092,15.65 61.361,16.77 64.97,18.369 67.709,20.353 69.419,22.607"
+	tRr2 = "0,2 0.038,1.61 0.152,1.235 0.337,0.889 0.586,0.586 0.889,0.337 1.235,0.152 1.61,0.038 2,0 8,0 8.39,0.038 8.765,0.152 9.111,0.337 9.414,0.586 9.663,0.889 9.848,1.235 9.962,1.61 10,2 10,8 9.962,8.39 9.848,8.765 9.663,9.111 9.414,9.414 9.111,9.663 8.765,9.848 8.39,9.962 8,10 2,10 1.61,9.962 1.235,9.848 0.889,9.663 0.586,9.414 0.337,9.111 0.152,8.765 0.038,8.39 0,8"
+	tRr0 = "0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 10,0 10,0 10,0 10,0 10,0 10,0 10,0 10,0 10,0 10,10 10,10 10,10 10,10 10,10 10,10 10,10 10,10 10,10 0,10 0,10 0,10 0,10 0,10 0,10 0,10 0,10 0,10"
+	tClamp = "0,2 0.038,1.61 0.152,1.235 0.337,0.889 0.586,0.586 0.889,0.337 1.235,0.152 1.61,0.038 2,0 8,0 8.39,0.038 8.765,0.152 9.111,0.337 9.414,0.586 9.663,0.889 9.848,1.235 9.962,1.61 10,2 10,2 9.962,2.39 9.848,2.765 9.663,3.111 9.414,3.414 9.111,3.663 8.765,3.848 8.39,3.962 8,4 2,4 1.61,3.962 1.235,3.848 0.889,3.663 0.586,3.414 0.337,3.111 0.152,2.765 0.038,2.39 0,2"
+	Chk("circlestroke(10, 10, r 1): 12 segments, 13 points, the first repeated to close", JLine(tSvg, 2), JX("<polyline points='11,10 10.866,10.5 10.5,10.866 10,11 9.5,10.866 9.134,10.5 9,10 9.134,9.5 9.5,9.134 10,9 10.5,9.134 10.866,9.5 11,10' fill='none' stroke='rgb(0,0,0)' stroke-width='0.5' stroke-linejoin='round' stroke-linecap='round'/>"))
+	Chk("circlestroke(4, 4, r 2), red", JLine(tSvg, 3), JX("<polyline points='6,4 5.732,5 5,5.732 4,6 3,5.732 2.268,5 2,4 2.268,3 3,2.268 4,2 5,2.268 5.732,3 6,4' fill='none' stroke='rgb(255,0,0)' stroke-width='1' stroke-linejoin='round' stroke-linecap='round'/>"))
+	Chk("ellipse(50, 25, rx 20, ry 10): a polygon of circlesegments(20) = 26 points", JLine(tSvg, 4), JX("<polygon points='" + tEll + "' fill='rgb(0,0,0)'/>"))
+	Chk("ellipsestroke: the same 26 points and the first again", JLine(tSvg, 5), JX("<polyline points='" + tEll + " 70,25' fill='none' stroke='rgb(0,0,0)' stroke-width='1' stroke-linejoin='round' stroke-linecap='round'/>"))
+	Chk("roundrect r 0: 36 points, each corner 9 times", JLine(tSvg, 6), JX("<polygon points='" + tRr0 + "' fill='rgb(0,0,0)'/>"))
+	Chk("roundrect r 2: four quarter circles of 9 points", JLine(tSvg, 7), JX("<polygon points='" + tRr2 + "' fill='rgb(0,0,0)'/>"))
+	Chk("roundrect 10 x 4, r 9: the radius held to 2, half the shorter side", JLine(tSvg, 8), JX("<polygon points='" + tClamp + "' fill='rgb(0,0,0)'/>"))
+	Chk("roundrectstroke r 2: the 36 points and the first again, width 1.5", JLine(tSvg, 9), JX("<polyline points='" + tRr2 + " 0,2' fill='none' stroke='rgb(0,0,0)' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'/>"))
+	tBad = String(stzenginegpuscenecirclestroke(nS, 4, 4, 0, 1, 255)) + "," + String(stzenginegpuscenecirclestroke(nS, 4, 4, 2, 0, 255))
+	tBad = tBad + "," + String(stzenginegpusceneellipse(nS, 4, 4, 0, 2, 255)) + "," + String(stzenginegpusceneellipse(nS, 4, 4, 2, -1, 255))
+	tBad = tBad + "," + String(stzenginegpusceneellipsestroke(nS, 4, 4, 2, 2, 0, 255))
+	tBad = tBad + "," + String(stzenginegpusceneroundrect(nS, 0, 0, 0, 8, 1, 255)) + "," + String(stzenginegpusceneroundrect(nS, 0, 0, 8, 0, 1, 255)) + "," + String(stzenginegpusceneroundrect(nS, 0, 0, 8, 8, -1, 255))
+	tBad = tBad + "," + String(stzenginegpusceneroundrectstroke(nS, 0, 0, 8, 8, 1, 0, 255))
+	Chk("circlestroke r 0, width 0; ellipse rx 0, ry -1; ellipsestroke width 0; roundrect w 0, h 0, r -1; roundrectstroke width 0 = 3 each", tBad, "3,3,3,3,3,3,3,3,3")
+	tStale = String(stzenginegpuscenecirclestroke(1, 4, 4, 2, 1, 255)) + "," + String(stzenginegpusceneellipse(1, 4, 4, 2, 2, 255)) + "," + String(stzenginegpusceneellipsestroke(1, 4, 4, 2, 2, 1, 255))
+	tStale = tStale + "," + String(stzenginegpusceneroundrect(1, 0, 0, 8, 8, 1, 255)) + "," + String(stzenginegpusceneroundrectstroke(1, 0, 0, 8, 8, 1, 1, 255))
+	Chk("the five on a freed id = 2 each", tStale, "2,2,2,2,2")
+	Chk("commandcount still 8", stzenginegpuscenecommandcount(nS), 8)
+	Chk("free = 0", stzenginegpuscenefree(nS), 0)
+end
+
+# ---- J4: identities and the pick (21) ---------------------------------------------------------------------------------------
+
+func SceneJ4
+	nS = stzenginegpuscenenew(20, 20)
+	tQ = Char(34)
+	tRef = String(stzenginegpuscenesetsvgident(nS, "1a", "")) + "," + String(stzenginegpuscenesetsvgident(nS, "a b", "")) + "," + String(stzenginegpuscenesetsvgident(nS, "a" + tQ, ""))
+	tRef = tRef + "," + String(stzenginegpuscenesetsvgident(nS, "", "c<")) + "," + String(stzenginegpuscenesetsvgident(nS, "-a", "")) + "," + String(stzenginegpuscenesetsvgident(nS, Char(195) + Char(169), ""))
+	Chk("setsvgident refuses a name beginning with a digit, holding a space or a quote, a class holding <, a name beginning with -, a byte past ASCII: 3 each", tRef, "3,3,3,3,3,3")
+	Chk("setsvgident on a freed id = 2", stzenginegpuscenesetsvgident(1, "a", ""), 2)
+	tSt = String(stzenginegpuscenesetsvgident(nS, "web", "node big")) + String(stzenginegpuscenerect(nS, 0, 0, 10, 10, 255)) + String(stzenginegpuscenecircle(nS, 5, 5, 2, 255))
+	tSt = tSt + String(stzenginegpuscenesetsvgident(nS, "db", "")) + String(stzenginegpuscenerect(nS, 10, 10, 5, 5, 255))
+	tSt = tSt + String(stzenginegpuscenesetsvgident(nS, "", "edge")) + String(stzenginegpusceneline(nS, 0, 0, 20, 20, 1, 255))
+	tSt = tSt + String(stzenginegpuscenesetsvgident(nS, "", "")) + String(stzenginegpuscenerect(nS, 0, 10, 5, 5, 255))
+	tSt = tSt + String(stzenginegpuscenesetsvgident(nS, "_a-b.9", "")) + String(stzenginegpuscenerect(nS, 1, 1, 1, 1, 255))
+	tSt = tSt + String(stzenginegpuscenesetsvgident(nS, "_a-b.9", "")) + String(stzenginegpuscenerect(nS, 2, 2, 1, 1, 255))
+	Chk("thirteen calls, identities and draws = 0 each", tSt, "0000000000000")
+	tWant = "<g id='web' class='node big'>|<rect x='0' y='0' width='10' height='10' fill='rgb(0,0,0)'/>|<circle cx='5' cy='5' r='2' fill='rgb(0,0,0)'/>|</g>|"
+	tWant = tWant + "<g id='db'>|<rect x='10' y='10' width='5' height='5' fill='rgb(0,0,0)'/>|</g>|"
+	tWant = tWant + "<g class='edge'>|<polyline points='0,0 20,20' fill='none' stroke='rgb(0,0,0)' stroke-width='1' stroke-linejoin='round' stroke-linecap='round'/>|</g>|"
+	tWant = tWant + "<rect x='0' y='10' width='5' height='5' fill='rgb(0,0,0)'/>|"
+	tWant = tWant + "<g id='_a-b.9'>|<rect x='1' y='1' width='1' height='1' fill='rgb(0,0,0)'/>|</g>|<g id='_a-b.9'>|<rect x='2' y='2' width='1' height='1' fill='rgb(0,0,0)'/>|</g>|"
+	Chk("ONE group per identity: an id, a class, both empty clears, the same name set twice is two groups, the last group closed", stzenginegpuscenetosvg(nS), JSvg(20, 20, tWant))
+	stzenginegpuscenereset(nS)
+	stzenginegpuscenerect(nS, 0, 0, 1, 1, 255)
+	Chk("reset takes the identity with the commands: the next rect is in no group", stzenginegpuscenetosvg(nS), JSvg(20, 20, "<rect x='0' y='0' width='1' height='1' fill='rgb(0,0,0)'/>|"))
+	nP = stzenginegpuscenenew(100, 100)
+	tSt = String(stzenginegpuscenerect(nP, 0, 0, 100, 100, 255)) + String(stzenginegpuscenesetpicktag(nP, 7)) + String(stzenginegpuscenerect(nP, 10, 10, 20, 20, 255))
+	tSt = tSt + String(stzenginegpuscenesetpicktag(nP, 8)) + String(stzenginegpuscenecircle(nP, 25, 25, 5, 255))
+	tSt = tSt + String(stzenginegpuscenesetpicktag(nP, 9)) + String(stzenginegpusceneline(nP, 50, 50, 90, 50, 2, 255))
+	tSt = tSt + String(stzenginegpuscenesetpicktag(nP, 10)) + String(stzenginegpuscenepolygon(nP, [60, 60, 80, 60, 70, 80], 255))
+	tSt = tSt + String(stzenginegpuscenesetpicktag(nP, 11)) + String(stzenginegpuscenetext(nP, 0, "abc", 10, 90, 10, 255))
+	tSt = tSt + String(stzenginegpuscenesetpicktag(nP, 12)) + String(stzenginegpuscenemesh(nP, [90, 90, 0, 0, 0, 255, 95, 90, 0, 0, 0, 255, 90, 95, 0, 0, 0, 255], [0, 1, 2]))
+	Chk("the picking scene's thirteen calls = 0 each: a background of tag 0, then tags 7 to 12", tSt, "0000000000000")
+	Chk("pick(25, 25) = 8: the circle drawn over the rect is the topmost", stzenginegpuscenepick(nP, 25, 25, 0), 8)
+	Chk("pick(12, 12) = 7: the rect", stzenginegpuscenepick(nP, 12, 12, 0), 7)
+	Chk("pick(5, 5) = 0: tag 0, the background, is never picked", stzenginegpuscenepick(nP, 5, 5, 0), 0)
+	Chk("pick(70, 51) = 9: within half the line's width 2", stzenginegpuscenepick(nP, 70, 51, 0), 9)
+	Chk("pick(70, 53) = 0, with a tolerance of 2 = 9", String(stzenginegpuscenepick(nP, 70, 53, 0)) + "," + String(stzenginegpuscenepick(nP, 70, 53, 2)), "0,9")
+	Chk("pick(70, 65) = 10: inside the triangle", stzenginegpuscenepick(nP, 70, 65, 0), 10)
+	Chk("pick(59, 59) = 0, with a tolerance of 2 = 10: within 2 of its outline", String(stzenginegpuscenepick(nP, 59, 59, 0)) + "," + String(stzenginegpuscenepick(nP, 59, 59, 2)), "0,10")
+	Chk("pick(15, 85) = 11, (29, 85) = 0: a text's box is 3 bytes * size 10 * 0.6 = 18 wide, from y - size to y + 0.3 size", String(stzenginegpuscenepick(nP, 15, 85, 0)) + "," + String(stzenginegpuscenepick(nP, 29, 85, 0)), "11,0")
+	Chk("pick(91, 91) = 12, (93, 93) = 0: a mesh is picked within 2 of a vertex", String(stzenginegpuscenepick(nP, 91, 91, 0)) + "," + String(stzenginegpuscenepick(nP, 93, 93, 0)), "12,0")
+	Chk("pick on a freed id = 0; setpicktag on it = 2", String(stzenginegpuscenepick(1, 25, 25, 0)) + "," + String(stzenginegpuscenesetpicktag(1, 3)), "0,2")
+	stzenginegpuscenereset(nP)
+	stzenginegpuscenerect(nP, 0, 0, 10, 10, 255)
+	Chk("reset keeps the tag being drawn: a rect after it is 12", stzenginegpuscenepick(nP, 5, 5, 0), 12)
+	stzenginegpuscenesetpicktag(nP, 0)
+	stzenginegpuscenecircle(nP, 50, 50, 5, 255)
+	Chk("a command of tag 0 is never picked: (50, 50) = 0", stzenginegpuscenepick(nP, 50, 50, 0), 0)
+	stzenginegpuscenesetpicktag(nP, 123456789012)
+	stzenginegpuscenerect(nP, 60, 60, 5, 5, 255)
+	Chk("a tag past 32 bits is kept whole: 123456789012", stzenginegpuscenepick(nP, 62, 62, 0), 123456789012)
+	Chk("free both = 0, 0", String(stzenginegpuscenefree(nS)) + "," + String(stzenginegpuscenefree(nP)), "0,0")
+	# every scene is free now: a new one takes slot 1, and the next one, after it is freed, slot 1 again
+	nA = stzenginegpuscenenew(8, 8)
+	stzenginegpuscenesetpicktag(nA, 77)
+	stzenginegpuscenefree(nA)
+	nB = stzenginegpuscenenew(8, 8)
+	stzenginegpuscenerect(nB, 0, 0, 8, 8, 255)
+	Chk("a scene made in a freed scene's slot keeps nothing of it: its rect has no tag, pick 0 (the PORT's; the Zig keeps the freed scene's tag, 77)", String(stzenginegpuscenepick(nB, 1, 1, 0)) + "," + String(stzenginegpuscenefree(nB)), "0,0")
+end
+
+# ---- J5: meshes (10) ----------------------------------------------------------------------------------------------------------
+# A mesh's SVG is one polygon per triangle, filled with the FIRST vertex's colour, each channel cut toward zero and
+# packed (r << 24) | (g << 16) | (b << 8) | a in 32 bits: 1.9 is 1; 128 / 255 = 0.502, 4 / 255 = 0.016; a channel of
+# 256 spills into the byte above it, ORed: (2 << 24) | (256 << 16) | 255 = 0x030000FF.
+
+func SceneJ5
+	nS = stzenginegpuscenenew(20, 20)
+	vT = JTri()
+	tBad = String(stzenginegpuscenemesh(nS, [0, 0, 255, 0, 0, 255, 8, 0, 255, 0, 0, 255], [0, 1, 0])) + "," + String(stzenginegpuscenemesh(nS, [0, 0, 255, 0, 0, 255, 8, 0, 255, 0, 0, 255, 0, 8, 255, 0, 0, 255, 1], [0, 1, 2]))
+	tBad = tBad + "," + String(stzenginegpuscenemesh(nS, vT, [0, 1])) + "," + String(stzenginegpuscenemesh(nS, vT, [0, 1, 2, 0])) + "," + String(stzenginegpuscenemesh(nS, vT, [0, 1, 3])) + "," + String(stzenginegpuscenemesh(nS, vT, [0, 1, -1]))
+	tBad = tBad + "," + String(stzenginegpuscenemesh(nS, 5, [0, 1, 2])) + "," + String(stzenginegpuscenemesh(nS, vT, "x")) + "," + String(stzenginegpuscenemesh(nS, [], [0, 1, 2]))
+	Chk("verts of 2 vertices, of 19 numbers; indices [0, 1], 4 of them, 3 past 3 vertices, -1 (read as 2^32 - 1); verts no list, indices no list, verts [] = 3 each", tBad, "3,3,3,3,3,3,3,3,3")
+	Chk("a good mesh on a freed id = 2", stzenginegpuscenemesh(1, vT, [0, 1, 2]), 2)
+	Chk("indices [0, 1, 2.9]: 2.9 cut toward zero to 2, taken; commandcount = 1", String(stzenginegpuscenemesh(nS, vT, [0, 1, 2.9])) + "," + String(stzenginegpuscenecommandcount(nS)), "0,1")
+	nS2 = stzenginegpuscenenew(20, 20)
+	vV = [0, 0, 255, 0, 0, 255, 10, 0, 0, 255, 0, 255, 10, 10, 0, 0, 255, 128, 0, 10, 1.9, 2, 3, 4]
+	Chk("four vertices, three triangles = 0", stzenginegpuscenemesh(nS2, vV, [0, 1, 2, 2, 3, 0, 3, 0, 1]), 0)
+	tSvg = stzenginegpuscenetosvg(nS2)
+	Chk("triangle 0, 1, 2: filled with vertex 0's red", JLine(tSvg, 2), JX("<polygon points='0,0 10,0 10,10' fill='rgb(255,0,0)'/>"))
+	Chk("triangle 2, 3, 0: vertex 2's blue, alpha 128 written 0.502", JLine(tSvg, 3), JX("<polygon points='10,10 0,10 0,0' fill='rgb(0,0,255)' fill-opacity='0.502'/>"))
+	Chk("triangle 3, 0, 1: vertex 3's channels 1.9, 2, 3, 4 cut to rgb(1,2,3), alpha 4 written 0.016", JLine(tSvg, 4), JX("<polygon points='0,10 0,0 10,0' fill='rgb(1,2,3)' fill-opacity='0.016'/>"))
+	Chk("stats: 1 command, 9 shape vertices (3 per triangle), one segment, one build", ListText(stzenginegpuscenestats(nS2)), "1,9,0,1,1,0,0,0,0,0")
+	nS3 = stzenginegpuscenenew(20, 20)
+	stzenginegpuscenemesh(nS3, [0, 0, 2, 256, 0, 255, 1, 0, 0, 0, 0, 255, 0, 1, 0, 0, 0, 255], [0, 1, 2])
+	Chk("a channel of 256 spills into the byte above it, ORed: (2, 256, 0, 255) is rgb(3,0,0)", JLine(stzenginegpuscenetosvg(nS3), 2), JX("<polygon points='0,0 1,0 0,1' fill='rgb(3,0,0)'/>"))
+	Chk("free the three = 0, 0, 0", String(stzenginegpuscenefree(nS)) + "," + String(stzenginegpuscenefree(nS2)) + "," + String(stzenginegpuscenefree(nS3)), "0,0,0")
+end
+
+# ---- J6: the tessellation, counted (19) -----------------------------------------------------------------------------------
+# stats = [commands, shape vertices, text vertices, segments, builds, uploads, strings dropped, glyphs dropped, shape
+# draws refused, text draws refused]. A rect is 2 triangles, 6 vertices; a circle of n segments 3n; a stroke of p
+# points a quad (6) per segment and a disc of radius width / 2 at every point; a polygon of n points n - 2 triangles
+# by ear clipping. A rounded rectangle of radius 0 is 36 points, 32 of them repeats: a repeat is no corner and is
+# dropped, two ears are clipped, and the 18 points then left on one edge close as one last triangle -- 3 triangles, 9
+# vertices. An ellipse of 26 points is 24 triangles, 72 vertices. An image is 6 TEXT vertices and a segment of its own.
+
+func SceneJ6
+	nS = stzenginegpuscenenew(8, 8)
+	Chk("an empty scene: nothing, and one build", ListText(stzenginegpuscenestats(nS)), "0,0,0,0,1,0,0,0,0,0")
+	stzenginegpuscenerect(nS, 0, 0, 4, 4, 255)
+	Chk("a rect: 6 vertices, one shape segment, build 2", ListText(stzenginegpuscenestats(nS)), "1,6,0,1,2,0,0,0,0,0")
+	Chk("asked again: a still scene is not tessellated again, builds stays 2", ListText(stzenginegpuscenestats(nS)), "1,6,0,1,2,0,0,0,0,0")
+	stzenginegpuscenecircle(nS, 4, 4, 5, 255)
+	Chk("a circle of radius 5: 13 segments, 39 vertices; still one segment", ListText(stzenginegpuscenestats(nS)), "2,45,0,1,3,0,0,0,0,0")
+	stzenginegpuscenecircle(nS, 4, 4, 0.1, 255)
+	Chk("a circle of radius 0.1: 12 segments, 36 vertices", ListText(stzenginegpuscenestats(nS)), "3,81,0,1,4,0,0,0,0,0")
+	stzenginegpuscenereset(nS)
+	Chk("reset empties the list; the build count goes on", ListText(stzenginegpuscenestats(nS)), "0,0,0,0,5,0,0,0,0,0")
+	stzenginegpusceneline(nS, 0, 0, 8, 0, 2, 255)
+	Chk("a line of width 2: one quad, and a disc of radius 1 (12 segments) at each end, 6 + 72", ListText(stzenginegpuscenestats(nS)), "1,78,0,1,6,0,0,0,0,0")
+	stzenginegpuscenereset(nS)
+	stzenginegpuscenepolyline(nS, [0, 0, 8, 0, 8, 8], 2, 255)
+	Chk("a polyline of 3 points: 2 quads and 3 discs, 12 + 108", ListText(stzenginegpuscenestats(nS)), "1,120,0,1,7,0,0,0,0,0")
+	stzenginegpuscenereset(nS)
+	stzenginegpuscenepolygon(nS, [0, 0, 10, 0, 10, 4, 4, 4, 4, 10, 0, 10], 255)
+	Chk("an L of 6 points, one reflex corner: 4 triangles (gpu_scene.zig's own test)", ListText(stzenginegpuscenestats(nS)), "1,12,0,1,8,0,0,0,0,0")
+	stzenginegpuscenereset(nS)
+	stzenginegpusceneroundrect(nS, 0, 0, 10, 10, 0, 255)
+	Chk("a rounded rectangle of radius 0: 36 points, 3 triangles", ListText(stzenginegpuscenestats(nS)), "1,9,0,1,9,0,0,0,0,0")
+	stzenginegpuscenereset(nS)
+	stzenginegpusceneellipse(nS, 50, 25, 20, 10, 255)
+	Chk("an ellipse of 26 points: 24 triangles", ListText(stzenginegpuscenestats(nS)), "1,72,0,1,10,0,0,0,0,0")
+	stzenginegpuscenereset(nS)
+	stzenginegpuscenetext(nS, 0, "a", 0, 10, 10, 255)
+	Chk("a text in font 0, no font: dropped, COUNTED, and no segment", ListText(stzenginegpuscenestats(nS)), "1,0,0,0,11,0,1,0,0,0")
+	Chk("the SVG drops it too, and counts its drop on the same gauge: 2", String(stzenginegpuscenetosvg(nS) = JSvg(8, 8, "")) + ";" + ListText(stzenginegpuscenestats(nS)), "true;1,0,0,0,11,0,2,0,0,0")
+	stzenginegpuscenereset(nS)
+	stzenginegpucountersreset()
+	stzenginegpuscenerect(nS, 0, 0, 4, 4, 255)
+	stzenginegpusceneimage(nS, 0, 0, 8, 8, 1, 1, "abcd", 4294967295)
+	stzenginegpuscenerect(nS, 4, 4, 4, 4, 255)
+	Chk("rect, image, rect: 12 shape and 6 text vertices, 3 segments; the image's texture asked for once, counted in counter(3)", ListText(stzenginegpuscenestats(nS)) + ";" + String(stzenginegpucounter(3)), "3,12,6,3,12,0,0,0,0,0;1")
+	Chk("asked again, nothing built: counter(3) still 1", ListText(stzenginegpuscenestats(nS)) + ";" + String(stzenginegpucounter(3)), "3,12,6,3,12,0,0,0,0,0;1")
+	stzenginegpuscenereset(nS)
+	stzenginegpusceneimage(nS, 0, 0, 4, 4, 1, 1, "abcd", 4294967295)
+	stzenginegpusceneimage(nS, 4, 4, 4, 4, 1, 1, "abcd", 4294967295)
+	Chk("two images in a row: two segments, never merged", ListText(stzenginegpuscenestats(nS)), "2,0,12,2,13,0,0,0,0,0")
+	Chk("setview(s, 0, 0, 4, 4) = 1: it counts one build, and the next stats builds again", String(stzenginegpuscenesetview(nS, 0, 0, 4, 4)) + ";" + ListText(stzenginegpuscenestats(nS)), "1;2,0,12,2,15,0,0,0,0,0")
+	Chk("setview on a freed id = 0", stzenginegpuscenesetview(1, 0, 0, 4, 4), 0)
+	Chk("free = 0", stzenginegpuscenefree(nS), 0)
+end
+
+# ---- J7: images (7) -----------------------------------------------------------------------------------------------------------
+# The SVG tier carries an image as a PNG in base64: pngencode(iw, ih, the kept bytes, 1), part B's encoder, in
+# standard base64 with = padding.
+
+func SceneJ7
+	nS = stzenginegpuscenenew(8, 8)
+	tR = Char(255) + Char(0) + Char(0) + Char(255)
+	tBad = String(stzenginegpusceneimage(nS, 0, 0, 8, 8, 0, 1, tR, 255)) + "," + String(stzenginegpusceneimage(nS, 0, 0, 8, 8, 1, 0, tR, 255))
+	tBad = tBad + "," + String(stzenginegpusceneimage(nS, 0, 0, 0, 8, 1, 1, tR, 255)) + "," + String(stzenginegpusceneimage(nS, 0, 0, 8, -1, 1, 1, tR, 255))
+	tBad = tBad + "," + String(stzenginegpusceneimage(nS, 0, 0, 8, 8, 2, 1, "abcdefg", 255))
+	Chk("iw 0, ih 0, w 0, h -1, 7 bytes for 2 x 1 samples = 3 each", tBad, "3,3,3,3,3")
+	Chk("a good image on a freed id = 2", stzenginegpusceneimage(1, 0, 0, 8, 8, 1, 1, tR, 255), 2)
+	tB64 = JB64(stzenginegpupngencode(1, 1, tR, 1))
+	Chk("a red sample in the box (1, 2, 3, 4): one image element, preserveAspectRatio none, the PNG in base64", String(stzenginegpusceneimage(nS, 1, 2, 3, 4, 1, 1, tR, 4294967295)) + ";" + JLine(stzenginegpuscenetosvg(nS), 2), "0;" + JX("<image x='1' y='2' width='3' height='4' preserveAspectRatio='none' href='data:image/png;base64," + tB64 + "'/>"))
+	Chk("bytes past iw * ih * 4 are not kept: the same PNG", String(stzenginegpusceneimage(nS, 0, 0, 2, 2, 1, 1, tR + "zzzz", 255)) + ";" + JLine(stzenginegpuscenetosvg(nS), 3), "0;" + JX("<image x='0' y='0' width='2' height='2' preserveAspectRatio='none' href='data:image/png;base64," + tB64 + "'/>"))
+	tFour = tR + Char(0) + Char(255) + Char(0) + Char(255) + Char(0) + Char(0) + Char(255) + Char(255) + Char(255) + Char(255) + Char(255) + Char(255)
+	Chk("2 x 2 samples", String(stzenginegpusceneimage(nS, 4, 4, 4, 4, 2, 2, tFour, 255)) + ";" + JLine(stzenginegpuscenetosvg(nS), 4), "0;" + JX("<image x='4' y='4' width='4' height='4' preserveAspectRatio='none' href='data:image/png;base64," + JB64(stzenginegpupngencode(2, 2, tFour, 1)) + "'/>"))
+	Chk("reset = 0: no command, nothing in the SVG", String(stzenginegpuscenereset(nS)) + "," + String(stzenginegpuscenecommandcount(nS)) + ";" + stzenginegpuscenetosvg(nS), "0,0;" + JSvg(8, 8, ""))
+	Chk("free = 0", stzenginegpuscenefree(nS), 0)
+end
+
+# ---- J8: views, and renders with no device (11) ---------------------------------------------------------------------------
+# A render asks for the device first: with none, each counts one refusal in counter(3) and builds nothing.
+
+func SceneJ8
+	nS = stzenginegpuscenenew(8, 8)
+	stzenginegpuscenerect(nS, 0, 0, 4, 4, 255)
+	Chk("setview(s, 0, 0, 4, 4) = 1; setview(s, 1.5, 2.5, -1, 0) = 1, the whole scene again", String(stzenginegpuscenesetview(nS, 0, 0, 4, 4)) + "," + String(stzenginegpuscenesetview(nS, 1.5, 2.5, -1, 0)), "1,1")
+	Chk("the SVG is the whole scene, whatever the view", stzenginegpuscenetosvg(nS), JSvg(8, 8, "<rect x='0' y='0' width='4' height='4' fill='rgb(0,0,0)'/>|"))
+	tBefore = ListText(stzenginegpuscenestats(nS))
+	stzenginegpucountersreset()
+	Chk("topixels = the empty text", stzenginegpuscenetopixels(nS), "")
+	Chk("topng(s, 1) = the empty text", stzenginegpuscenetopng(nS, 1), "")
+	Chk("topngss(s, 1, 2) = the empty text", stzenginegpuscenetopngss(nS, 1, 2), "")
+	Chk("topixelsss(s, 0) = the empty text: ss 0 is held to 1", stzenginegpuscenetopixelsss(nS, 0), "")
+	Chk("drawtotarget(s, 5, 0, 0, 0) = 0", stzenginegpuscenedrawtotarget(nS, 5, 0, 0, 0), 0)
+	Chk("drawovertarget(s, 5, 0, 0, 0) = 0", stzenginegpuscenedrawovertarget(nS, 5, 0, 0, 0), 0)
+	Chk("counter(3) = 6: each render asked for the device once", stzenginegpucounter(3), 6)
+	Chk("the stats are as before: no render built anything", ListText(stzenginegpuscenestats(nS)) = tBefore, true)
+	Chk("free = 0", stzenginegpuscenefree(nS), 0)
+end
+
+# ---- J9: the 32-byte number buffer (4) --------------------------------------------------------------------------------------
+# 2^93 is 9.903520314283042e27: its shortest 16 digits then 12 zeros, 28 digits, and the point and three decimals make
+# 32 bytes, the most the Zig's buffer holds. 2^96 is 7.922816251426434e28: 29 digits, 33 bytes.
+
+func SceneJ9
+	nS = stzenginegpuscenenew(8, 8)
+	stzenginegpuscenerect(nS, JPow2(93), 0, 1, 1, 255)
+	Chk("x = 2^93: 32 bytes, written whole by both", stzenginegpuscenetosvg(nS), JSvg(8, 8, "<rect x='9903520314283042000000000000' y='0' width='1' height='1' fill='rgb(0,0,0)'/>|"))
+	stzenginegpuscenerect(nS, JPow2(96), 0, 1, 1, 255)
+	Chk("x = 2^96: 33 bytes, written whole (the PORT's; the Zig's buffer fails the document and it answers the empty text)", JLine(stzenginegpuscenetosvg(nS), 3), JX("<rect x='79228162514264340000000000000' y='0' width='1' height='1' fill='rgb(0,0,0)'/>"))
+	stzenginegpuscenepolyline(nS, [JPow2(96), 0, 0, 0], 1, 255)
+	Chk("a point at x = 2^96, written whole (the PORT's; the Zig answers the empty text)", JLine(stzenginegpuscenetosvg(nS), 4), JX("<polyline points='79228162514264340000000000000,0 0,0' fill='none' stroke='rgb(0,0,0)' stroke-width='1' stroke-linejoin='round' stroke-linecap='round'/>"))
+	Chk("free = 0", stzenginegpuscenefree(nS), 0)
+end
+
+# ---- J10: text with a font (12) ---------------------------------------------------------------------------------------------
+# arial.ttf, read from Windows' fonts folder. A glyph's outline cannot be worked out by hand: what depends on the font
+# is asserted as what the Zig source guarantees -- ONE path per text in the SVG, beginning with a move (M) and ending
+# with a close (Z), filled with the text's colour; six text vertices per glyph that has ink and none for a space; the
+# justified line drawn otherwise than the natural one.
+
+func SceneJ10
+	nF = stzenginegpufontload(JArial())
+	Chk("fontload(arial.ttf), part C's, answers an id above 0", nF > 0, true)
+	nS = stzenginegpuscenenew(200, 60)
+	Chk("text abc at 20 px = 0: three glyphs with ink, 18 text vertices, one text segment", String(stzenginegpuscenetext(nS, nF, "abc", 10, 40, 20, 255)) + ";" + ListText(stzenginegpuscenestats(nS)), "0;1,0,18,1,1,0,0,0,0,0")
+	tLine = JLine(stzenginegpuscenetosvg(nS), 2)
+	Chk("its SVG: one path, beginning with a move and ending with a close, filled black", String(JCount(stzenginegpuscenetosvg(nS), "<path ")) + ";" + String(Left(tLine, 10) = JX("<path d='M")) + ";" + String(Right(tLine, 22) = JX("Z' fill='rgb(0,0,0)'/>")), "1;true;true")
+	vAtlas = stzenginegpuatlasstats()
+	Chk("the glyph atlas dropped nothing (part C's atlasstats, item 5)", vAtlas[5], 0)
+	stzenginegpuscenereset(nS)
+	Chk("a b: the space has no ink and no quad, 12 text vertices", String(stzenginegpuscenetext(nS, nF, "a b", 10, 40, 20, 255)) + ";" + ListText(stzenginegpuscenestats(nS)), "0;1,0,12,1,2,0,0,0,0,0")
+	stzenginegpuscenereset(nS)
+	Chk("textxt ab down a column (flag 1): two glyphs, 12 text vertices", String(stzenginegpuscenetextxt(nS, nF, "ab", 10, 10, 20, 255, 1)) + ";" + ListText(stzenginegpuscenestats(nS)), "0;1,0,12,1,3,0,0,0,0,0")
+	stzenginegpuscenereset(nS)
+	Chk("textjustified a b to 150 px: still two glyphs with ink, nothing dropped", String(stzenginegpuscenetextjustified(nS, nF, "a b", 0, 40, 20, 255, 150)) + ";" + ListText(stzenginegpuscenestats(nS)), "0;1,0,12,1,4,0,0,0,0,0")
+	nN = stzenginegpuscenenew(200, 60)
+	stzenginegpuscenetext(nN, nF, "a b", 0, 40, 20, 255)
+	Chk("the justified line is drawn otherwise than the natural one: its b moved right", JLine(stzenginegpuscenetosvg(nS), 2) != JLine(stzenginegpuscenetosvg(nN), 2), true)
+	stzenginegpuscenereset(nS)
+	stzenginegpuscenetext(nS, nF, "a", 0, 40, 20, 4278190208)
+	tAlpha = JX("Z' fill='rgb(255,0,0)' fill-opacity='0.502'/>")
+	Chk("a text's alpha 0x80 is its path's fill-opacity 0.502", Right(JLine(stzenginegpuscenetosvg(nS), 2), Len(tAlpha)), tAlpha)
+	Chk("text empty, size 0, size -1 = 3, 3, 3; on a freed scene = 2", String(stzenginegpuscenetext(nS, nF, "", 0, 40, 20, 255)) + "," + String(stzenginegpuscenetext(nS, nF, "a", 0, 40, 0, 255)) + "," + String(stzenginegpuscenetext(nS, nF, "a", 0, 40, -1, 255)) + "," + String(stzenginegpuscenetext(1, nF, "a", 0, 40, 20, 255)), "3,3,3,2")
+	tFree = String(stzenginegpufontfree(nF))
+	stzenginegpuscenereset(nS)
+	Chk("the font freed, a text in it: taken (0), and dropped when drawn, counted", tFree + "," + String(stzenginegpuscenetext(nS, nF, "a", 0, 40, 20, 255)) + ";" + ListText(stzenginegpuscenestats(nS)), "0,0;1,0,0,0,5,0,1,0,0,0")
+	Chk("free both = 0, 0", String(stzenginegpuscenefree(nS)) + "," + String(stzenginegpuscenefree(nN)), "0,0")
+end
+
+# ---- J11: the input rule (20) -----------------------------------------------------------------------------------------------
+# The cases are written in gpu_refusal_j.haro; each is named here by its word. No case opens a device. NaN is made as
+# Pow(10, 400) - Pow(10, 400), infinity less itself.
+
+func SceneJ11
+	ChkRefused("free(1.5): an id that is no whole number", "j", "fracid")
+	ChkRefused("commandcount(" + $tQ + "1" + $tQ + "): a text where an id is wanted", "j", "textid")
+	ChkRefused("resize(1, -1, 8): a size with no value of a 32-bit unsigned integer", "j", "negsize")
+	ChkRefused("resize(1, 8.5, 8): a size that is no whole number (the input rule; the Zig cuts it)", "j", "fracsize")
+	ChkRefused("new(NaN, 8): NaN passes the size check and has no integer value (the Zig stops the host)", "j", "nanscene")
+	ChkRefused("rect(1, ..., NaN): a colour packedColor cannot convert (the Zig stops the host)", "j", "nancolor")
+	ChkRefused("circlestroke(1, ..., -1): a colour read as a whole u32 (the Zig stops the host)", "j", "negcolor")
+	ChkRefused("mesh(1, a triangle, [0, 1, 4294967296]): an index past 32 bits (the Zig stops the host)", "j", "meshindex")
+	ChkRefused("mesh(1, verts with an item a, ...): an item that is no number (the PORT's; the Zig reads it as 0)", "j", "meshitem")
+	ChkRefused("polyline(1, [0, 0, a, 1], ...): an item that is no number (the PORT's; the Zig reads it as 0)", "j", "polyitem")
+	ChkRefused("setview(s, 0, 0, 5000000000, 8): a view width past 32 bits (the Zig stops the host)", "j", "bigview")
+	ChkRefused("image(1, ..., 4294967295 x 4294967295 samples, ...): a byte count past a size (the Zig stops the host)", "j", "bigimage")
+	ChkRefused("tosvg of a mesh whose vertex has a channel of -1: no u32 to pack (the Zig stops the host)", "j", "meshcolor")
+	ChkRefused("stats of a text of NaN size in a live font: the text pipeline refuses it (the Zig stops the host)", "j", "nansize")
+	ChkRefused("topngss(1, 1, 1.5): a supersampling that is no whole number", "j", "fracss")
+	ChkRefused("drawtotarget(1, 2, 3000000000, 0, 0): a format past a 32-bit integer", "j", "bigformat")
+	ChkRefused("rect(1, 0, 0, 8, 8) with five arguments: one missing", "j", "missing")
+	ChkRefused("free(1, 2): one argument too many", "j", "extra")
+	ChkAnswer("polygon(1, 5, 255): an argument that is no list is the bridge's BAD_ARG, not a refusal", "j", "nolist", "3")
+	ChkAnswer("after a refusal the library answers the next call: circlesegments(5) = 13", "j", "after", "13")
+end

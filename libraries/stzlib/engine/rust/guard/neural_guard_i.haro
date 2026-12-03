@@ -1,0 +1,394 @@
+# neural_guard_i.haro -- part I of the neural guard (NEURAL-SPLIT-01): the GPU routes; loaded by neural_guard.haro,
+# which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# WHAT THIS IS. Part I's 31 names -- the per-node router ggml offers every matrix product to (its runtime path, work
+# line, state and counters), the resident BERT backbone (its routing line in tokens, its knobs, its forward pass), the
+# attention foundry and the variant table, and the vision tower's knobs -- compared with values read from
+# engine/src/neural_gpu.zig, neural_backbone.zig, neural_vit.zig, gpu_ops.zig and ring_bridge_neural.zig at stzlib
+# 9f08c4dec and worked out by hand.
+#
+# TWO PROCESSES. Scenes I0 to I2 and I4 run in the guard's process and never open a device: no runtime path is ever
+# given there, so the first GPU path tried latches the router's state to 2 (failed or absent), which I0 does on
+# purpose, and every GPU route then declines to the CPU. Scene I3 is ONE child process, neural_device_i.haro, which
+# opens the device (through stzengineneuralgpuruntimepath, under the GPU lease, as every opening is) and works on the
+# tiny BERT: a forward of 4 tokens, 32 wide, 2 layers. Part I runs last of the eleven parts; what earlier parts leave
+# (a model in place, the route counters, the tower's setting) is put back or read as a relation by each scene.
+#
+# MODELS (NEURAL-SPLIT-01, ruling 4: only models already on this machine):
+#   STZ_NEURAL_TINY_BERT   the absolute path of tiny_bert.gguf (libraries/stzlib/base/test/neural/ in a full checkout)
+#                          83,072 bytes, SHA-256 4b05f810bd22ac6720d32dc92283da64afc96aadcdaf8cc8cd6eb9d6046f892e;
+#                          bert, 32 wide, 2 layers, 2 heads (16 wide), 64 positions, 24 tokens; "the cat" is 4 tokens
+#   STZ_WGPU_DLL           the absolute path of wgpu_native.dll (scene I3 only)
+#   OWED: a SigLIP vision projector -- the tower's pass is reached only through part H's vision-language model, whose
+#   projector is not on this machine; part I guards the tower's knobs and its declined state, not its pass.
+#
+# UNITS, as the Zig counts them:
+#   work (gpusetthreshold, gputhreshold)  m * k * n of a matrix product, a COUNT of multiply-adds; default 1.5e9
+#   tokens (backbonesetmintokens)          the routing line of the embedding seam; default 32; taken at 2 or more
+#   gpustate                               0 untried, 1 live, 2 failed or absent (latched)
+#   gpucounter(n)                          0 nodes the router claimed, 1 scalar fallbacks, n >= 2 the GPU layer's
+#                                          counter n - 2 (2 dispatches, 16 variant dispatches); -1 past the last
+#   backbonephasems(n)                     MILLISECONDS of the last forward: 0 gather, 1 encode, 2 wait, 3 readback,
+#                                          4 whole; -1 for another n; all 0 after a forward that did not run
+#   backboneweightbytes                    BYTES of the weight matrices the last forward bound (k * n * 4, or * 2 at f16)
+#   attentionfoundryresult(i)              0 the variants judged, 3 the winner, 4 its ratio, 6 the hidden token count,
+#                                          8 + 5 v + {0 verified (1, 0 not, -1 not eligible, -2 masked out), ...}
+#   variants                               matmul: 0 tile16, 1 tile8, 2 reg2, 3 reg4, 4 broken (test only), 5 reg4s,
+#                                          6 reg8, 7 reg8p; attention: 0 scan64, 1 red64, 2 red128, 3 red256, 4 broken;
+#                                          the table keys each size by its power-of-two class (1000 and 1024: one class)
+#   statuses                               0 OK, 1 FALLBACK (no device), 3 BAD_ARG
+#
+# Divergences from the Zig column, asserted here as the Rust library answers (each in the port's report): a skip mask
+# past a u32 and a counter index whose n - 2 passes an i32 are refused (the Zig stops the host -- I4).
+#
+# THE LAW. Frozen with neural_guard.haro once part I's scenes are written, before any library runs under them;
+# never edited to pass.
+#
+# ASSERTION COUNT: 122 -- I0 31, I1 27, I2 9, I3 40 (in neural_device_i.haro), I4 15 (children in neural_refusal_i.haro).
+
+func PartICount
+	return 122
+end
+
+func PartI
+	Scene("I0. the seam: each of part I's 31 names answers a call, with no device and no model", "i", 0)
+	Scene("I1. the knobs: the work line, the routing line, the phases, the variant names and table, the counters", "i", 1)
+	Scene("I2. the tiny BERT on the CPU: the routing line, a backbone that declines, the same vector", "i", 2)
+	NiDeviceScene("I3. the device: the tiny BERT's forward on the GPU, its variants, f16, the per-node router, the attention foundry", 40)
+	Scene("I4. the input rule", "i", 4)
+end
+
+func SceneI(nWhich)
+	if nWhich = 0
+		SceneI0()
+	elseif nWhich = 1
+		SceneI1()
+	elseif nWhich = 2
+		SceneI2()
+	else
+		SceneI4()
+	end
+end
+
+# ---- helpers (Ni: part I's own names) ---------------------------------------------------------------------------------
+
+func NiSeamFail(tName, tErr)
+	$nFail = $nFail + 1
+	? "  FAIL " + tName + " raised: " + tErr
+end
+
+func NiTiny
+	return SysGet("STZ_NEURAL_TINY_BERT")
+end
+
+func NiTinyHex
+	return "4b05f810bd22ac6720d32dc92283da64afc96aadcdaf8cc8cd6eb9d6046f892e"
+end
+
+func NiList(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+# the last embedding's first nN values
+func NiVector(nN)
+	vOut = []
+	for i = 0 to nN - 1
+		Add(vOut, stzengineneuralembedat(i))
+	end
+	return vOut
+end
+
+# the device scene: neural_device_i.haro in ONE child process, nCount assertions; its "  ok   " and "  FAIL " lines are
+# counted here, and printed
+func NiDeviceScene(tTitle, nCount)
+	? ""
+	if SysGet("STZ_WGPU_DLL") = "" or NiTiny() = ""
+		? "-- Scene " + tTitle + " -- NOT RUN: STZ_WGPU_DLL or STZ_NEURAL_TINY_BERT is not set (" + String(nCount) + " assertions not run)"
+		return
+	end
+	? "-- Scene " + tTitle + " (one child process, under the GPU lease) --"
+	nT0 = Clock()
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "neural_device_i.haro"), "device"]).Run()
+	vLines = Str2List(rRun.tOutput)
+	nLines = Len(vLines)
+	nOk = 0
+	nBad = 0
+	for k = 1 to nLines
+		tLine = vLines[k]
+		if Right(tLine, 1) = Char(13)
+			tLine = Left(tLine, Len(tLine) - 1)
+		end
+		if Left(tLine, 7) = "  ok   "
+			nOk = nOk + 1
+		elseif Left(tLine, 7) = "  FAIL "
+			nBad = nBad + 1
+		end
+		? tLine
+	end
+	if nOk + nBad > nCount
+		? "  FAIL the child printed " + String(nOk + nBad) + " assertion lines where the scene has " + String(nCount)
+		nBad = nBad + 1
+	end
+	if nOk + nBad < nCount
+		? "  the child ended with code " + String(rRun.iCode) + " after " + String(nOk + nBad) + " of " + String(nCount) + " assertions: the rest did not run"
+	end
+	$nPass = $nPass + nOk
+	$nFail = $nFail + nBad
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# ---- I0: the seam (31) -------------------------------------------------------------------------------------------------
+# No model in place (the model an earlier part left is freed first), no runtime path: each answer below is fixed.
+
+func SceneI0
+	stzengineneuralmodelfree()
+	try
+		Chk("visiongpu(1) = 1: the tower on the GPU", stzengineneuralvisiongpu(1), 1)
+	catch e
+		NiSeamFail("stzengineneuralvisiongpu", e)
+	end
+	try
+		Chk("visiongpustats() answers 7 numbers", Len(stzengineneuralvisiongpustats()), 7)
+	catch e
+		NiSeamFail("stzengineneuralvisiongpustats", e)
+	end
+	try
+		Chk("visiongpumessage() = an empty text: no pass failed on a device", stzengineneuralvisiongpumessage(), "")
+	catch e
+		NiSeamFail("stzengineneuralvisiongpumessage", e)
+	end
+	try
+		Chk("visiongpuskip(0) = 0", stzengineneuralvisiongpuskip(0), 0)
+	catch e
+		NiSeamFail("stzengineneuralvisiongpuskip", e)
+	end
+	try
+		Chk("backboneembed(the cat) = []: no model", Len(stzengineneuralbackboneembed("the cat")), 0)
+	catch e
+		NiSeamFail("stzengineneuralbackboneembed", e)
+	end
+	try
+		Chk("backbonesupported() = 0: no model", stzengineneuralbackbonesupported(), 0)
+	catch e
+		NiSeamFail("stzengineneuralbackbonesupported", e)
+	end
+	try
+		Chk("backbonesetmintokens(32) = 1", stzengineneuralbackbonesetmintokens(32), 1)
+	catch e
+		NiSeamFail("stzengineneuralbackbonesetmintokens", e)
+	end
+	try
+		Chk("backbonesetweightsf16(0) answers nothing (an empty text)", stzengineneuralbackbonesetweightsf16(0), "")
+	catch e
+		NiSeamFail("stzengineneuralbackbonesetweightsf16", e)
+	end
+	try
+		Chk("backbonedispatches() = 0: no forward ran in this process", stzengineneuralbackbonedispatches(), 0)
+	catch e
+		NiSeamFail("stzengineneuralbackbonedispatches", e)
+	end
+	try
+		Chk("backbonephasems(4) = 0", stzengineneuralbackbonephasems(4), 0)
+	catch e
+		NiSeamFail("stzengineneuralbackbonephasems", e)
+	end
+	try
+		Chk("backbonesetmergeqkv(1) answers nothing (an empty text)", stzengineneuralbackbonesetmergeqkv(1), "")
+	catch e
+		NiSeamFail("stzengineneuralbackbonesetmergeqkv", e)
+	end
+	try
+		Chk("backbonemergeqkv() = 1", stzengineneuralbackbonemergeqkv(), 1)
+	catch e
+		NiSeamFail("stzengineneuralbackbonemergeqkv", e)
+	end
+	try
+		Chk("backboneweightsf16() = 0", stzengineneuralbackboneweightsf16(), 0)
+	catch e
+		NiSeamFail("stzengineneuralbackboneweightsf16", e)
+	end
+	try
+		Chk("backbonef16available() = 0: no runtime path, so no device", stzengineneuralbackbonef16available(), 0)
+	catch e
+		NiSeamFail("stzengineneuralbackbonef16available", e)
+	end
+	try
+		Chk("backboneweightbytes() = 0", stzengineneuralbackboneweightbytes(), 0)
+	catch e
+		NiSeamFail("stzengineneuralbackboneweightbytes", e)
+	end
+	try
+		Chk("backbonemintokens() = 32", stzengineneuralbackbonemintokens(), 32)
+	catch e
+		NiSeamFail("stzengineneuralbackbonemintokens", e)
+	end
+	try
+		Chk("backboneroutecount(0) = 0: the backbone never served without a device", stzengineneuralbackboneroutecount(0), 0)
+	catch e
+		NiSeamFail("stzengineneuralbackboneroutecount", e)
+	end
+	try
+		Chk("backboneroutereset() = 1", stzengineneuralbackboneroutereset(), 1)
+	catch e
+		NiSeamFail("stzengineneuralbackboneroutereset", e)
+	end
+	try
+		Chk("attentionfoundry(14, 32, 2, 3, 0) = 1: FALLBACK, no device", stzengineneuralattentionfoundry(14, 32, 2, 3, 0), 1)
+	catch e
+		NiSeamFail("stzengineneuralattentionfoundry", e)
+	end
+	try
+		Chk("attentionfoundryresult(0) = 0: the call cleared the results", stzengineneuralattentionfoundryresult(0), 0)
+	catch e
+		NiSeamFail("stzengineneuralattentionfoundryresult", e)
+	end
+	try
+		Chk("attentionvariantname(1) = red64", stzengineneuralattentionvariantname(1), "red64")
+	catch e
+		NiSeamFail("stzengineneuralattentionvariantname", e)
+	end
+	try
+		Chk("attentionvariantused() = 0", stzengineneuralattentionvariantused(), 0)
+	catch e
+		NiSeamFail("stzengineneuralattentionvariantused", e)
+	end
+	try
+		Chk("variantset(matmul, 64, 64, 64, 6) = 0", stzengineneuralvariantset("matmul", 64, 64, 64, 6), 0)
+	catch e
+		NiSeamFail("stzengineneuralvariantset", e)
+	end
+	try
+		Chk("variantget(matmul, 64, 64, 64) = 6", stzengineneuralvariantget("matmul", 64, 64, 64), 6)
+	catch e
+		NiSeamFail("stzengineneuralvariantget", e)
+	end
+	try
+		Chk("variantclear() = 1", stzengineneuralvariantclear(), 1)
+	catch e
+		NiSeamFail("stzengineneuralvariantclear", e)
+	end
+	try
+		Chk("gpuruntimepath(an empty text) = 1: changes nothing", stzengineneuralgpuruntimepath(""), 1)
+	catch e
+		NiSeamFail("stzengineneuralgpuruntimepath", e)
+	end
+	try
+		Chk("gpusetthreshold(1500000000) = 1", stzengineneuralgpusetthreshold(1500000000), 1)
+	catch e
+		NiSeamFail("stzengineneuralgpusetthreshold", e)
+	end
+	try
+		Chk("gputhreshold() = 1500000000", stzengineneuralgputhreshold(), 1500000000)
+	catch e
+		NiSeamFail("stzengineneuralgputhreshold", e)
+	end
+	try
+		Chk("gpustate() = 2: f16available tried, and there is no runtime path", stzengineneuralgpustate(), 2)
+	catch e
+		NiSeamFail("stzengineneuralgpustate", e)
+	end
+	try
+		Chk("gpucounter(0) = 0: no node was claimed", stzengineneuralgpucounter(0), 0)
+	catch e
+		NiSeamFail("stzengineneuralgpucounter", e)
+	end
+	try
+		Chk("gpucountersreset() = 1", stzengineneuralgpucountersreset(), 1)
+	catch e
+		NiSeamFail("stzengineneuralgpucountersreset", e)
+	end
+end
+
+# ---- I1: the knobs (27) ---------------------------------------------------------------------------------------------------
+
+func SceneI1
+	Chk("setthreshold(0.5) = 1, threshold unchanged: a line under 1 is not taken", String(stzengineneuralgpusetthreshold(0.5)) + "," + String(stzengineneuralgputhreshold()), "1,1500000000")
+	Chk("setthreshold(1) = 1, threshold = 1", String(stzengineneuralgpusetthreshold(1)) + "," + String(stzengineneuralgputhreshold()), "1,1")
+	Chk("setthreshold(1500000000): the default again", String(stzengineneuralgpusetthreshold(1500000000)) + "," + String(stzengineneuralgputhreshold()), "1,1500000000")
+	Chk("setmintokens(1.9) = 1, mintokens unchanged: a line under 2 is not taken", String(stzengineneuralbackbonesetmintokens(1.9)) + "," + String(stzengineneuralbackbonemintokens()), "1,32")
+	Chk("setmintokens(2) = 1, mintokens = 2", String(stzengineneuralbackbonesetmintokens(2)) + "," + String(stzengineneuralbackbonemintokens()), "1,2")
+	Chk("setmintokens(32): the default again", String(stzengineneuralbackbonesetmintokens(32)) + "," + String(stzengineneuralbackbonemintokens()), "1,32")
+	Chk("phasems(-1), phasems(5) = -1, -1", String(stzengineneuralbackbonephasems(-1)) + "," + String(stzengineneuralbackbonephasems(5)), "-1,-1")
+	Chk("phasems(0 to 4) = 0: no forward ran", String(stzengineneuralbackbonephasems(0)) + "," + String(stzengineneuralbackbonephasems(1)) + "," + String(stzengineneuralbackbonephasems(2)) + "," + String(stzengineneuralbackbonephasems(3)) + "," + String(stzengineneuralbackbonephasems(4)), "0,0,0,0,0")
+	Chk("attentionvariantname(0 to 5) = scan64, red64, red128, red256, broken and the empty text", stzengineneuralattentionvariantname(0) + "," + stzengineneuralattentionvariantname(1) + "," + stzengineneuralattentionvariantname(2) + "," + stzengineneuralattentionvariantname(3) + "," + stzengineneuralattentionvariantname(4) + "," + stzengineneuralattentionvariantname(5), "scan64,red64,red128,red256,broken,")
+	Chk("attentionvariantname(-7) = scan64 (under 0 is 0), (2.7) = red128 (cut toward zero)", stzengineneuralattentionvariantname(-7) + "," + stzengineneuralattentionvariantname(2.7), "scan64,red128")
+	stzengineneuralbackbonesetmergeqkv(0)
+	tA = String(stzengineneuralbackbonemergeqkv())
+	stzengineneuralbackbonesetmergeqkv(5)
+	Chk("setmergeqkv(0): mergeqkv = 0; setmergeqkv(5): mergeqkv = 1", tA + "," + String(stzengineneuralbackbonemergeqkv()), "0,1")
+	stzengineneuralbackbonesetweightsf16(1)
+	tA = String(stzengineneuralbackboneweightsf16())
+	stzengineneuralbackbonesetweightsf16(0)
+	Chk("setweightsf16(1): weightsf16 = 0, the LAST forward's, and none ran", tA, "0")
+	stzengineneuralbackboneroutereset()
+	Chk("routecount(0), routecount(7) = 0, 0 after routereset", String(stzengineneuralbackboneroutecount(0)) + "," + String(stzengineneuralbackboneroutecount(7)), "0,0")
+	stzengineneuralvariantclear()
+	Chk("variantset(matmul, 1024, 768, 768, 6) = 0, variantget = 6", String(stzengineneuralvariantset("matmul", 1024, 768, 768, 6)) + "," + String(stzengineneuralvariantget("matmul", 1024, 768, 768)), "0,6")
+	Chk("variantget(matmul, 1000, 700, 700) = 6: the same classes", stzengineneuralvariantget("matmul", 1000, 700, 700), 6)
+	Chk("variantget(matmul, 1025, 768, 768) = 0: 1025 is the next class", stzengineneuralvariantget("matmul", 1025, 768, 768), 0)
+	Chk("variantset(matmul, .., 4) = 3, (.., 8) = 3: the test variant, and one past the list", String(stzengineneuralvariantset("matmul", 1, 1, 1, 4)) + "," + String(stzengineneuralvariantset("matmul", 1, 1, 1, 8)), "3,3")
+	Chk("variantset(attention, 4, 32, 16, 4) = 3, (.., 3) = 0, variantget = 3", String(stzengineneuralvariantset("attention", 4, 32, 16, 4)) + "," + String(stzengineneuralvariantset("attention", 4, 32, 16, 3)) + "," + String(stzengineneuralvariantget("attention", 4, 32, 16)), "3,0,3")
+	Chk("variantset(matmul, 2, 2, 2, 6) = 0, then (.., -2) = 0: under 0 is 0, variantget = 0", String(stzengineneuralvariantset("matmul", 2, 2, 2, 6)) + "," + String(stzengineneuralvariantset("matmul", 2, 2, 2, -2)) + "," + String(stzengineneuralvariantget("matmul", 2, 2, 2)), "0,0,0")
+	Chk("variantclear() = 1, then variantget(matmul, 1024, 768, 768) = 0", String(stzengineneuralvariantclear()) + "," + String(stzengineneuralvariantget("matmul", 1024, 768, 768)), "1,0")
+	Chk("countersreset = 1, then gpucounter(0), (1), (2) = 0, 0, 0", String(stzengineneuralgpucountersreset()) + "," + String(stzengineneuralgpucounter(0)) + "," + String(stzengineneuralgpucounter(1)) + "," + String(stzengineneuralgpucounter(2)), "1,0,0,0")
+	Chk("gpucounter(-1), gpucounter(17) = -1, -1: past the GPU layer's counters", String(stzengineneuralgpucounter(-1)) + "," + String(stzengineneuralgpucounter(17)), "-1,-1")
+	Chk("attentionfoundry(0, 0, 0, 0, 0) = 1: no device answers before the sizes are read", stzengineneuralattentionfoundry(0, 0, 0, 0, 0), 1)
+	Chk("attentionfoundryresult(-1), (33) = 0, 0", String(stzengineneuralattentionfoundryresult(-1)) + "," + String(stzengineneuralattentionfoundryresult(33)), "0,0")
+	Chk("visiongpu(0.5) = 0, visiongpu(-1) = 0 (unchanged), visiongpu(1) = 1", String(stzengineneuralvisiongpu(0.5)) + "," + String(stzengineneuralvisiongpu(-1)) + "," + String(stzengineneuralvisiongpu(1)), "0,0,1")
+	vS = stzengineneuralvisiongpustats()
+	Chk("visiongpustats: views, last ms, failed step and the three phases = 0: no view was made", NiList([vS[1], vS[2], vS[4], vS[5], vS[6], vS[7]]), "0,0,0,0,0,0")
+	Chk("gpuruntimepath(a path) = 1, but f16available = 0 and gpustate = 2: the failed state is latched", String(stzengineneuralgpuruntimepath("C:/no such folder/wgpu_native.dll")) + "," + String(stzengineneuralbackbonef16available()) + "," + String(stzengineneuralgpustate()), "1,0,2")
+end
+
+# ---- I2: the tiny BERT on the CPU (9) -------------------------------------------------------------------------------------
+
+func SceneI2
+	if NiTiny() = ""
+		? "  NOT RUN: STZ_NEURAL_TINY_BERT does not name the tiny BERT (9 assertions not run)"
+		return
+	end
+	Chk("modelexpect(tiny, its digest) = 1, modelload = 1", String(stzenginemodelexpect(NiTiny(), NiTinyHex())) + "," + String(stzengineneuralmodelload(NiTiny())), "1,1")
+	Chk("backbonesupported() = 1: learned positions, an FFN with a bias, no gate", stzengineneuralbackbonesupported(), 1)
+	Chk("routereset = 1, embed(the cat) = 32, routecount(1) = 1, routecount(0) = 0: 4 tokens are under the line", String(stzengineneuralbackboneroutereset()) + "," + String(stzengineneuralembed("the cat")) + "," + String(stzengineneuralbackboneroutecount(1)) + "," + String(stzengineneuralbackboneroutecount(0)), "1,32,1,0")
+	vCpu = NiVector(32)
+	Chk("setmintokens(2) = 1, embed(the cat) = 32: the backbone declines (no device), the CPU serves: routecount(1) = 2, (0) = 0", String(stzengineneuralbackbonesetmintokens(2)) + "," + String(stzengineneuralembed("the cat")) + "," + String(stzengineneuralbackboneroutecount(1)) + "," + String(stzengineneuralbackboneroutecount(0)), "1,32,2,0")
+	Chk("the vector is the CPU's, value for value", NiList(NiVector(32)), NiList(vCpu))
+	Chk("backboneembed(the cat) = []: no device", Len(stzengineneuralbackboneembed("the cat")), 0)
+	Chk("phasems(4) = 0: a forward that did not run reads zeros", stzengineneuralbackbonephasems(4), 0)
+	Chk("backboneembed(an empty text) = []: fewer than 2 tokens", Len(stzengineneuralbackboneembed("")), 0)
+	Chk("setmintokens(32) = 1, gpustate = 2", String(stzengineneuralbackbonesetmintokens(32)) + "," + String(stzengineneuralgpustate()), "1,2")
+	stzengineneuralmodelfree()
+end
+
+# ---- I4: the input rule (15) ----------------------------------------------------------------------------------------------
+# The cases are written in neural_refusal_i.haro; each is named here by its word.
+
+func SceneI4
+	ChkAnswer("a fresh library: threshold, min tokens, merge, f16, state, tower = 1500000000, 32, 1, 0, 0, 1", "i", "defaults", "1500000000,32,1,0,0,1")
+	ChkAnswer("visiongpuskip(1.5) = 0: a mask is cut toward zero, as @intFromFloat cuts it", "i", "skipfrac", "0")
+	ChkRefused("visiongpuskip(4294967296): a mask past a u32", "i", "skipbig")
+	ChkRefused("backbonephasems(1.5): a fraction of an index", "i", "phasefrac")
+	ChkRefused("gpucounter(-2147483648): the index minus 2 passes an i32", "i", "counterlow")
+	ChkRefused("gpucounter(" + Q("x") + "): a text where an index is wanted", "i", "countertext")
+	ChkRefused("attentionfoundry(" + Q("x") + ", 32, 2, 3, 0): a text where a count is wanted", "i", "foundrytext")
+	ChkRefused("attentionfoundry(14, 32, 2, 3): one argument missing", "i", "foundrymissing")
+	ChkRefused("variantset(42, 1, 1, 1, 6): a number where the op's name is wanted", "i", "variantnum")
+	ChkRefused("variantset(matmul, 1, 1, 1, 2^64): a variant past the machine's sizes", "i", "variantbig")
+	ChkRefused("gpuruntimepath(5): a number where a path is wanted", "i", "pathnum")
+	ChkRefused("backboneembed(5): a number where a text is wanted", "i", "embednum")
+	ChkRefused("backbonesetmergeqkv(1.5): a fraction where an i32 is wanted", "i", "mergefrac")
+	ChkRefused("gpustate(1): one argument too many", "i", "extra")
+	ChkAnswer("after a refusal the library answers the next call: gpustate() = 0", "i", "after", "0")
+end

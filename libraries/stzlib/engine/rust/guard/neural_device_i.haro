@@ -1,0 +1,220 @@
+# neural_device_i.haro -- the device scene of part I of the neural guard (scene I3), run as ONE child process
+#
+# FROZEN with neural_guard.haro once part I's scenes are written (stzlib-rust batch 7), before either library ran under
+# it; never edited to pass. It loads the library STZ_NEURAL_DLL names, gives it the wgpu-native library STZ_WGPU_DLL
+# names as its runtime path, opens the device (under the GPU lease, as every opening is) and works on the tiny BERT
+# (STZ_NEURAL_TINY_BERT): 4 tokens ("the cat"), 32 wide, 2 layers of 2 heads 16 wide. It prints one "  ok   " or
+# "  FAIL " line per assertion, which the guard counts.
+#
+# WHAT IS EXACT AND WHAT IS BOUNDED. Counts are exact, from the Zig: a forward is 18 dispatches with Q, K and V as one
+# product (the embedding LayerNorm, 8 a layer, the pool) and 22 with three; the weight bytes do not depend on that
+# switch and halve at f16; the attention foundry's slots for a head of 192 (no RED variant fits it) are -1. Vectors
+# are BOUNDED: the GPU's GELU is the tanh form in f32 where ggml's CPU uses a table, so the GPU vector and the CPU
+# vector agree to a cosine of 0.999, stated below; two GPU forwards of the same weights agree to 1e-5 a value (1e-6
+# for the same forward read twice); a vector of the pool is a unit vector to 1e-4 in its squared length.
+#
+# ASSERTION COUNT: 40, every one a Chk line below, each run once (no loop).
+#
+#   haro neural_device_i.haro device
+
+LoadLib(SysGet("STZ_NEURAL_DLL"))
+$tHex = "4b05f810bd22ac6720d32dc92283da64afc96aadcdaf8cc8cd6eb9d6046f892e"
+$tTiny = SysGet("STZ_NEURAL_TINY_BERT")
+
+# ---- the device opens ----------------------------------------------------------------------------------------------------
+
+Chk("gpustate() = 0: untried in a fresh library", stzengineneuralgpustate(), 0)
+Chk("gpuruntimepath(wgpu-native) = 1", stzengineneuralgpuruntimepath(SysGet("STZ_WGPU_DLL")), 1)
+nF16 = stzengineneuralbackbonef16available()
+Chk("backbonef16available() = 0 or 1", DIn(nF16, [0, 1]), true)
+nState = stzengineneuralgpustate()
+Chk("gpustate() = 1: f16available opened the device", nState, 1)
+if String(nState) != "1"
+	? "  (the device did not open; the rest of the scene does not run)"
+	FFlush(stdout)
+	Shutdown(0)
+end
+Chk("modelexpect(tiny, its digest) = 1, modelload(tiny) = 1", String(stzenginemodelexpect($tTiny, $tHex)) + "," + String(stzengineneuralmodelload($tTiny)), "1,1")
+Chk("backbonesupported() = 1", stzengineneuralbackbonesupported(), 1)
+
+# ---- the forward against the CPU ---------------------------------------------------------------------------------------
+
+Chk("routereset = 1, embed(the cat) = 32, routecount(1) = 1: under the line of 32 tokens, the CPU", String(stzengineneuralbackboneroutereset()) + "," + String(stzengineneuralembed("the cat")) + "," + String(stzengineneuralbackboneroutecount(1)), "1,32,1")
+vCpu = DVector(32)
+vGpu = stzengineneuralbackboneembed("the cat")
+Chk("backboneembed(the cat) answers 32 numbers", Len(vGpu), 32)
+Chk("a unit vector: its squared length within 1e-4 of 1", DNear(DDot(vGpu, vGpu), 1, 0.0001f), true)
+Chk("the GPU's vector and the CPU's: cosine 0.999 or more", DCosAtLeast(vGpu, vCpu, 0.999f), true)
+Chk("backbonedispatches() = 18: Q, K and V as one product", stzengineneuralbackbonedispatches(), 18)
+Chk("attentionvariantused() = 0, weightsf16() = 0", String(stzengineneuralattentionvariantused()) + "," + String(stzengineneuralbackboneweightsf16()), "0,0")
+xW1 = stzengineneuralbackboneweightbytes()
+Chk("backboneweightbytes() above 0", Float(xW1) > 0.0f, true)
+fWhole = Float(stzengineneuralbackbonephasems(4))
+fSum = Float(stzengineneuralbackbonephasems(0)) + Float(stzengineneuralbackbonephasems(1)) + Float(stzengineneuralbackbonephasems(2)) + Float(stzengineneuralbackbonephasems(3))
+Chk("phasems(4) above 0, and phases 0 to 3 sum to it within 1e-6 ms", fWhole > 0.0f and DNear(fSum, fWhole, 0.000001f), true)
+
+stzengineneuralbackbonesetmergeqkv(0)
+vThree = stzengineneuralbackboneembed("the cat")
+Chk("three products: backbonedispatches() = 22", stzengineneuralbackbonedispatches(), 22)
+Chk("the same weight bytes either way", String(stzengineneuralbackboneweightbytes()), String(xW1))
+Chk("the same vector within 1e-5 a value", DAllNear(vThree, vGpu, 0.00001f), true)
+stzengineneuralbackbonesetmergeqkv(1)
+
+# ---- the routed embedding --------------------------------------------------------------------------------------------------
+
+stzengineneuralbackbonesetmintokens(2)
+stzengineneuralbackboneroutereset()
+Chk("setmintokens(2): embed(the cat) = 32, served by the backbone: routecount(0) = 1, (1) = 0", String(stzengineneuralembed("the cat")) + "," + String(stzengineneuralbackboneroutecount(0)) + "," + String(stzengineneuralbackboneroutecount(1)), "32,1,0")
+Chk("embedat reads the backbone's vector, within 1e-6 a value", DAllNear(DVector(32), vGpu, 0.000001f), true)
+stzengineneuralbackbonesetmintokens(32)
+
+# ---- the variant table reaches the forward --------------------------------------------------------------------------------
+
+stzengineneuralvariantclear()
+nSet = stzengineneuralvariantset("attention", 4, 32, 16, 1)
+stzengineneuralgpucountersreset()
+vRed = stzengineneuralbackboneembed("the cat")
+Chk("variantset(attention, 4, 32, 16, red64) = 0; the forward used variant 1", String(nSet) + "," + String(stzengineneuralattentionvariantused()), "0,1")
+Chk("red64's vector within 1e-5 of the generic's", DAllNear(vRed, vGpu, 0.00001f), true)
+Chk("gpucounter(16): variant dispatches counted, 1 or more", Float(stzengineneuralgpucounter(16)) >= 1.0f, true)
+nSet = stzengineneuralvariantset("matmul", 4, 96, 32, 6)
+vReg = stzengineneuralbackboneembed("the cat")
+Chk("variantset(matmul, 4, 96, 32, reg8) = 0; the vector within 1e-5 of the generic's", String(nSet) + "," + String(DAllNear(vReg, vGpu, 0.00001f)), "0," + String(true))
+Chk("variantclear() = 1", stzengineneuralvariantclear(), 1)
+
+# ---- f16 weights -----------------------------------------------------------------------------------------------------------
+
+stzengineneuralbackbonesetweightsf16(1)
+vHalf = stzengineneuralbackboneembed("the cat")
+Chk("setweightsf16(1): weightsf16() = f16available() (taken only when granted)", stzengineneuralbackboneweightsf16(), nF16)
+fWantBytes = Float(xW1)
+if String(nF16) = "1"
+	fWantBytes = Float(xW1) / 2.0f
+end
+Chk("the weight bytes halve at f16 (unchanged when f16 is not granted)", DNear(stzengineneuralbackboneweightbytes(), fWantBytes, 0.0f), true)
+Chk("the f16 forward's vector: cosine 0.999 or more with the f32 one", DCosAtLeast(vHalf, vGpu, 0.999f), true)
+stzengineneuralbackbonesetweightsf16(0)
+
+# ---- the per-node router --------------------------------------------------------------------------------------------------
+
+stzengineneuralgpusetthreshold(1)
+stzengineneuralgpucountersreset()
+nDim = stzengineneuralembed("the cat")
+Chk("setthreshold(1): embed(the cat) = 32 and the router claimed 1 product or more", String(nDim) + "," + String(Float(stzengineneuralgpucounter(0)) >= 1.0f), "32," + String(true))
+Chk("no scalar fallback, the state still 1", String(stzengineneuralgpucounter(1)) + "," + String(stzengineneuralgpustate()), "0,1")
+Chk("the CPU graph with its products on the GPU: cosine 0.999 or more with the CPU's", DCosAtLeast(DVector(32), vCpu, 0.999f), true)
+stzengineneuralgpusetthreshold(1500000000)
+stzengineneuralgpucountersreset()
+Chk("setthreshold(1.5e9): embed = 32, no product claimed", String(stzengineneuralembed("the cat")) + "," + String(stzengineneuralgpucounter(0)), "32,0")
+
+# ---- the attention foundry ------------------------------------------------------------------------------------------------
+
+Chk("attentionfoundry(4, 384, 2, 3, 0) = 0: a head of 192", stzengineneuralattentionfoundry(4, 384, 2, 3, 0), 0)
+Chk("3 judged, hidden 3, red64/128/256 not eligible (-1), no winner, ratio 1", DList([DR(0), DR(6), DR(13), DR(18), DR(23), DR(3), DR(4)]), "3,3,-1,-1,-1,0,1")
+Chk("mask 2 (red64 only): 0, then -1, -2, -2", DList([stzengineneuralattentionfoundry(4, 384, 2, 3, 2), DR(13), DR(18), DR(23)]), "0,-1,-2,-2")
+Chk("with a device: 1 token, 30 wide in 4 heads, 257 tokens = 3, 3, 3", DList([stzengineneuralattentionfoundry(1, 32, 2, 3, 0), stzengineneuralattentionfoundry(4, 30, 4, 3, 0), stzengineneuralattentionfoundry(257, 32, 2, 3, 0)]), "3,3,3")
+Chk("attentionfoundry(14, 32, 2, 3, 0) = 0, hidden 11, 3 judged", DList([stzengineneuralattentionfoundry(14, 32, 2, 3, 0), DR(6), DR(0)]), "0,11,3")
+Chk("each RED variant was judged: verified 0 or 1", DIn(DR(13), [0, 1]) and DIn(DR(18), [0, 1]) and DIn(DR(23), [0, 1]), true)
+Chk("the winner is 0 to 3, its ratio 1 or more", DIn(DR(3), [0, 1, 2, 3]) and Float(DR(4)) >= 1.0f, true)
+Chk("mask 16, the broken sibling alone: 0, and it is never verified (slot 28 = 0)", DList([stzengineneuralattentionfoundry(14, 32, 2, 3, 16), DR(28)]), "0,0")
+Chk("gpustate() = 1 at the end, and the GPU layer dispatched (gpucounter(2) above 0)", String(stzengineneuralgpustate()) + "," + String(Float(stzengineneuralgpucounter(2)) > 0.0f), "1," + String(true))
+
+stzengineneuralmodelfree()
+Shutdown(0)
+
+# ---- the helpers --------------------------------------------------------------------------------------------------------
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		? "  ok   " + tWhat
+	else
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+	FFlush(stdout)
+end
+
+func DList(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+func DVector(nN)
+	vOut = []
+	for i = 0 to nN - 1
+		Add(vOut, stzengineneuralembedat(i))
+	end
+	return vOut
+end
+
+func DDot(vA, vB)
+	fS = 0.0f
+	nN = Len(vA)
+	for i = 1 to nN
+		fS = fS + Float(vA[i]) * Float(vB[i])
+	end
+	return fS
+end
+
+# the cosine of two vectors of the same length is fC or more (squared, so no root is taken)
+func DCosAtLeast(vA, vB, fC)
+	if not IsList(vA) or not IsList(vB) or Len(vA) != Len(vB) or Len(vA) = 0
+		return false
+	end
+	fD = DDot(vA, vB)
+	if fD <= 0.0f
+		return false
+	end
+	return fD * fD >= fC * fC * DDot(vA, vA) * DDot(vB, vB)
+end
+
+func DNear(xA, xB, fTol)
+	if not IsNumber(xA) or not IsNumber(xB)
+		return false
+	end
+	fD = Float(xA) - Float(xB)
+	if fD < 0.0f
+		fD = 0.0f - fD
+	end
+	return fD <= fTol
+end
+
+func DAllNear(vA, vB, fTol)
+	if not IsList(vA) or not IsList(vB) or Len(vA) != Len(vB) or Len(vA) = 0
+		return false
+	end
+	nN = Len(vA)
+	for i = 1 to nN
+		if not DNear(vA[i], vB[i], fTol)
+			return false
+		end
+	end
+	return true
+end
+
+func DIn(xV, vSet)
+	nN = Len(vSet)
+	for i = 1 to nN
+		if String(xV) = String(vSet[i])
+			return true
+		end
+	end
+	return false
+end
+
+func DR(nI)
+	return stzengineneuralattentionfoundryresult(nI)
+end

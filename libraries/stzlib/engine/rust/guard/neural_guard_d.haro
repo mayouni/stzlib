@@ -1,0 +1,641 @@
+# neural_guard_d.haro -- part D of the neural guard (NEURAL-SPLIT-01): generation I; loaded by neural_guard.haro,
+# which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# WHAT THIS IS. Part D's 29 names -- the generator's detection, the greedy and the sampled generations, the threads,
+# the tokenizer's probe, the prompt window, the grammar's switch and counters, the termination aids, and the
+# probabilities of chosen tokens -- called as a Haro program calls them. Every expected value is read from
+# engine/src/neural_gen.zig and ring_bridge_neural.zig at stzlib 9f08c4dec, from the model file's own metadata (read
+# before either library ran, by a reader of the GGUF format written apart from both), and worked out by hand. NO
+# ASSERTION NAMES A SENTENCE THE MODEL WRITES: a model's text is asserted only through what the source fixes --
+# determinism (the same call twice, a fixed seed, one thread or four), the identities of the sampler (temperature 0
+# and top-k 1 both take the first largest logit), the shapes a grammar forces, the window's and the stops' arithmetic.
+#
+# MODEL (NEURAL-SPLIT-01, ruling 4: only a model already on this machine; when it is not given, scenes D.1 to D.8
+# print NOT RUN and their assertions count as not run). Opened only once its SHA-256 is recorded, which scene D.1
+# does with stzenginemodelexpect before the load (part A0), through part C's stzengineneuralmodelload:
+#   STZ_NEURAL_MODELS   the folder holding smollm2-135m-instruct-q8_0.gguf (the model-placement desk's
+#                       model folder on this machine): 144,811,360 bytes,
+#                       SHA-256 5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83.
+#   Its metadata, as the independent reader gives it: general.architecture llama; llama.context_length 8192;
+#   30 blocks, 576 wide, 9 heads, 3 KV heads; 49,152 tokens with 49,152 token types and 48,900 merges;
+#   tokenizer.ggml.model gpt2, pre smollm, add_bos_token false, bos 1, eos 2. Tokens 0 to 16 are CONTROL (type 3):
+#   0 "<|endoftext|>", 1 "<|im_start|>", 2 "<|im_end|>"; no USER-DEFINED token. "x" is 104, "a" 81, "b" 82, "Ġ" (a
+#   space, U+0120) 216, "Ċ" (a line feed, U+010A) 198, and "Ā" (the byte 0, U+0100) is a token. 49,135 tokens decode
+#   to a non-empty piece: every token but the 17 control ones (each valid UTF-8, none empty). The longest token made
+#   of 'a' only has 4 letters; no token joins a letter and a line feed ("x\n", "\na", "b\n" ... are not tokens).
+#
+# THE CONTRACT, as neural_gen.zig writes it:
+#   * hasgenerator() is 1 for a llama-family decoder (and qwen2, qwen3, smollm, granite, gemma4; lfm3 by its own
+#     contract), 0 with no model. gencontextwindow() is the trained context (8192 here), or the lower limit set by
+#     gensetcontextlimit(n) (n <= 0 restores it; a limit at or above the trained context leaves the trained one); with
+#     no generator it is 0, and so is what gensetcontextlimit answers.
+#   * gentokenize(c) answers how many ids the generator's tokenizer makes of c (no BOS here: add_bos_token false),
+#     gentokenat(i) the 0-based id i or -1 past the end, genprobetext() the ids decoded as generation decodes them
+#     (a control token decodes to nothing). The cut: a letter run, a digit run, a symbol run, each with one leading
+#     space glued on; a whitespace run on its own; control tokens matched literally, longest first.
+#   * generate(c, n) is generatext(c, n, 0, 1, 0, 0): greedy. A start that does not begin answers "" and says why in
+#     genlasterror(): 1 no generator, 2 the prompt does not fit the window (prompt + cache + one token), 3 a forward
+#     pass failed. Each step: when n tokens were produced, or the cache holds the window (gentruncated() becomes 1),
+#     it stops before drawing; an end-of-generation token stops it too. The sampler (temperature > 0) sorts the
+#     candidates, keeps top-k (at most 200), takes the softmax at the temperature, then the top-p nucleus, and draws
+#     from the seed's generator: top-k 1 keeps the first largest logit, which is what temperature 0 takes.
+#     genprompttokens() is the last start's prompt in tokens; genlastpool() the last forward pass's pool in bytes;
+#     genstepphases() six millisecond figures; gensetthreads(a, b) clamps each to 1..64 and answers 1 -- the split
+#     never changes the order of a sum, so the text does not depend on it.
+#   * setgrammar(c): 0 installed; part B's refusal code (its sentence in grammarrefusal()); -100 with no tokenizer to
+#     mask over; "" clears and answers 0. While a grammar is on, a token is a candidate only when its WHOLE piece is
+#     legal from where the machine stands; end-of-generation is a candidate exactly when the grammar is satisfied,
+#     its logit raised by the end bias. Per step, grammarjudged() grows by the tokens with a non-empty piece (49,135
+#     here) and grammarmasked() by those refused; grammarsteps() counts the tokens drawn; grammarstalled() is 1 when
+#     a step had no candidate; grammarcomplete() is 1 when the grammar is satisfied where the generation stopped.
+#   * settermination(nPenalty, nLastN, nStop, nBias) and cleartermination() answer 1. A stop of N ends the
+#     generation once the same non-blank line, or the same block of up to 16 lines, has been written N times running:
+#     the token that completes it is kept in the text, and stoppedonrepeat() is 1.
+#   * prefilllogits(c) reads c as a fresh sequence (1, or 0 with genlasterror; "" answers 0 with error 0) and keeps its
+#     next-token logits: logitat(id) is one (-1e30 outside the vocabulary), logitlse() the log-sum-exp of them all (0
+#     with none), which is above every logit. A prompt the cache already holds is kept and only its last token read:
+#     the logits are the same, bit for bit.
+#
+# TEXTS ANSWERED WHOLE (scene D.8): a probe's text holding the byte 0 is answered whole (the Zig's bridge answers a C
+# string, which ends there), and a probe of 4,200 bytes is answered whole.
+#
+# THE LAW. Frozen with neural_guard.haro once part D's scenes are written (stzlib-rust batch 7, 2026-12-03), before
+# any library runs under them; never edited to pass. The arithmetic of each scene is written beside its assertions.
+#
+# ASSERTION COUNT: 147 -- 30 for the seam with no model, 8 for the model and the window's size, 16 for the tokenizer,
+# 13 for generation, 13 for the prompt window, 18 for the grammar, 21 for the termination aids, 11 for the logits,
+# 4 for whole texts, 13 for the input rule. (PartDCount below is the count.)
+
+func PartDCount
+	return 147
+end
+
+$bDModel = false
+
+func PartD
+	Scene("D.0 the seam: each of the 29 names answers, with no model in place", "d", 0)
+	Scene("D.1 the model in place: the generator and its window", "d", 1)
+	Scene("D.2 the tokenizer's probe", "d", 2)
+	Scene("D.3 generation: greedy, sampled, seeded, on one thread or four", "d", 3)
+	Scene("D.4 the prompt window: refused, and filled", "d", 4)
+	Scene("D.5 the grammar: the shape it forces, its counters, its refusals", "d", 5)
+	Scene("D.6 the termination aids: a repeated line, a repeated block, a penalty, an end bias", "d", 6)
+	Scene("D.7 the probabilities of chosen tokens", "d", 7)
+	Scene("D.8 texts answered whole", "d", 8)
+	Scene("D.9 the input rule", "d", 9)
+end
+
+func SceneD(nWhich)
+	if nWhich = 0
+		SceneDSeam()
+	elseif nWhich = 1
+		SceneDModel()
+	elseif nWhich = 2
+		SceneDTokenizer()
+	elseif nWhich = 3
+		SceneDGenerate()
+	elseif nWhich = 4
+		SceneDWindow()
+	elseif nWhich = 5
+		SceneDGrammar()
+	elseif nWhich = 6
+		SceneDTermination()
+	elseif nWhich = 7
+		SceneDLogits()
+	elseif nWhich = 8
+		SceneDWhole()
+	else
+		SceneDInput()
+	end
+end
+
+# ---- the helpers of part D ------------------------------------------------------------------------------------------------
+
+# the model file, or "" when it is not given
+func DModel
+	tDir = SysGet("STZ_NEURAL_MODELS")
+	if tDir = ""
+		return ""
+	end
+	tP = tDir + "/smollm2-135m-instruct-q8_0.gguf"
+	if not FExists(tP)
+		return ""
+	end
+	return tP
+end
+
+func DNotRun(nCount, tWhy)
+	? "  NOT RUN: " + tWhy + " (" + String(nCount) + " assertions not run)"
+end
+
+# the scene needs the model: true when it is in place, else the scene's assertions are reported not run
+func DNeedModel(nCount)
+	if $bDModel
+		return true
+	end
+	DNotRun(nCount, "the model is not in place (STZ_NEURAL_MODELS, scene D.1)")
+	return false
+end
+
+# "yes" or "no"
+func DYes(bCond)
+	if bCond
+		return "yes"
+	end
+	return "no"
+end
+
+# a number below -1e25: the logit of a token outside the vocabulary (-1e30)
+func DVeryLow(xV)
+	if not IsNumber(xV)
+		return false
+	end
+	fBig = 1000000.0f * 1000000.0f * 1000000.0f * 1000000.0f * 10.0f
+	return Float(xV) < 0.0f - fBig
+end
+
+# every byte of tText is one of the bytes of tSet (and tText is not empty)
+func DOnly(tText, tSet)
+	if Len(tText) = 0
+		return false
+	end
+	for i = 1 to Len(tText)
+		if SubStr(tSet, tText[i]) = 0
+			return false
+		end
+	end
+	return true
+end
+
+# the GBNF literal of n letters "a": root ::= "aaa...a"
+func DGrammarA(nN)
+	return 'root ::= "' + Copy("a", nN) + '"'
+end
+
+# ---- D.0 the seam ----------------------------------------------------------------------------------------------------------
+
+func SceneDSeam
+	# whatever part C's scenes left in place goes first: part D's no-model answers need no model
+	try
+		stzengineneuralmodelfree()
+	catch e
+		? "  (stzengineneuralmodelfree raised: " + e + ")"
+	end
+	xA = "raised"
+	try
+		xA = stzengineneuralsetgrammar('root ::= "a"')
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("setgrammar(root ::= " + Q("a") + ") = -100: no tokenizer to mask over", xA, -100)
+	xA = "raised"
+	try
+		xA = stzengineneuralcleargrammar()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("cleargrammar() = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralgrammaractive()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammaractive() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgrammarmasked()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarmasked() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgrammarjudged()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarjudged() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgrammarsteps()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarsteps() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgrammarstalled()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarstalled() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgrammarcomplete()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarcomplete() = 0: no grammar is on", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgrammarrefusal()
+	catch e
+		xA = "raised: " + e
+	end
+	# the grammar parsed (the machine cleared its refusal), then the machine was cleared again: no sentence
+	Chk("grammarrefusal() = empty", xA, "")
+	xA = "raised"
+	try
+		xA = stzengineneuralhasgenerator()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("hasgenerator() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgenerate("hello", 4)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("generate(hello, 4) = empty", xA, "")
+	xA = "raised"
+	try
+		xA = stzengineneuralgenlasterror()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("genlasterror() = 1: no generator", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralgensetthreads(4, 4)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gensetthreads(4, 4) = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralgentokenize("hello")
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gentokenize(hello) = 0: no tokenizer", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgentokenat(0)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gentokenat(0) = -1", xA, -1)
+	xA = "raised"
+	try
+		xA = stzengineneuralgenprobetext()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("genprobetext() = empty", xA, "")
+	xA = "raised"
+	try
+		xA = stzengineneuralgeneratext("hello", 4, 0.5, 0.9, 40, 7)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("generatext(hello, 4, 0.5, 0.9, 40, 7) = empty", xA, "")
+	xA = "raised"
+	try
+		xA = stzengineneuralgencontextwindow()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gencontextwindow() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgensetcontextlimit(0)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gensetcontextlimit(0) = 0: no generator", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgentruncated()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gentruncated() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgenprompttokens()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("genprompttokens() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgenlastpool()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("genlastpool() = 0: no forward pass yet", xA, 0)
+	xA = "raised"
+	try
+		xA = Len(stzengineneuralgenstepphases())
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("genstepphases() is a list of 6", xA, 6)
+	xA = "raised"
+	try
+		xA = stzengineneuralsettermination(1, 64, 0, 0)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("settermination(1, 64, 0, 0) = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralcleartermination()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("cleartermination() = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralstoppedonrepeat()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("stoppedonrepeat() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralprefilllogits("hello")
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("prefilllogits(hello) = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuralgenlasterror()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("genlasterror() = 1 after the prefill: no generator", xA, 1)
+	xA = "raised"
+	try
+		xA = DYes(DVeryLow(stzengineneurallogitat(0)))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("logitat(0) = -1e30: no logits", xA, "yes")
+	xA = "raised"
+	try
+		xA = stzengineneurallogitlse()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("logitlse() = 0: no logits", xA, 0)
+end
+
+# ---- D.1 the model in place ------------------------------------------------------------------------------------------------
+
+func SceneDModel
+	tM = DModel()
+	if tM = ""
+		DNotRun(8, "STZ_NEURAL_MODELS does not hold smollm2-135m-instruct-q8_0.gguf")
+		return
+	end
+	Chk("modelexpect(the model, its SHA-256) = 1", stzenginemodelexpect(tM, "5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83"), 1)
+	nLoad = stzengineneuralmodelload(tM)
+	Chk("modelload(the model) = 1", nLoad, 1)
+	$bDModel = (nLoad = 1)
+	Chk("hasgenerator() = 1: a llama decoder", stzengineneuralhasgenerator(), 1)
+	Chk("gencontextwindow() = 8192, llama.context_length", stzengineneuralgencontextwindow(), 8192)
+	Chk("gensetcontextlimit(100) = 100", stzengineneuralgensetcontextlimit(100), 100)
+	Chk("gensetcontextlimit(9000) = 8192: a limit above the trained context leaves it", stzengineneuralgensetcontextlimit(9000), 8192)
+	Chk("gensetcontextlimit(-1) = 8192: no limit", stzengineneuralgensetcontextlimit(-1), 8192)
+	Chk("gensetcontextlimit(0) = 8192", stzengineneuralgensetcontextlimit(0), 8192)
+end
+
+# ---- D.2 the tokenizer -----------------------------------------------------------------------------------------------------
+
+func SceneDTokenizer
+	if not DNeedModel(16)
+		return
+	end
+	# "x": one letter run, no merge: the token "x" (104)
+	Chk("gentokenize(x) = 1", stzengineneuralgentokenize("x"), 1)
+	Chk("gentokenat(0) = 104, the token x", stzengineneuralgentokenat(0), 104)
+	Chk("gentokenat(1) = -1: past the end", stzengineneuralgentokenat(1), -1)
+	Chk("genprobetext() = x", stzengineneuralgenprobetext(), "x")
+	# "x" then a whitespace run of one line feed: x (104), then "Ċ" (198)
+	Chk("gentokenize(x + LF) = 2", stzengineneuralgentokenize("x" + Lf()), 2)
+	Chk("gentokenat(1) = 198, the line feed", stzengineneuralgentokenat(1), 198)
+	# one space, with nothing after it to glue to: a whitespace run, "Ġ" (216)
+	Chk("gentokenize(one space) = 1", stzengineneuralgentokenize(" "), 1)
+	Chk("gentokenat(0) = 216, the space", stzengineneuralgentokenat(0), 216)
+	Chk("gentokenize(empty) = 0: no BOS (add_bos_token false)", stzengineneuralgentokenize(""), 0)
+	# a control token matched literally, then the BPE of "user"
+	nN = stzengineneuralgentokenize("<|im_start|>user")
+	Chk("gentokenize(<|im_start|>user) holds more than one id", DYes(nN > 1), "yes")
+	Chk("gentokenat(0) = 1, <|im_start|>", stzengineneuralgentokenat(0), 1)
+	Chk("genprobetext() = user: a control token decodes to nothing", stzengineneuralgenprobetext(), "user")
+	Chk("gentokenize(<|im_end|>) = 1", stzengineneuralgentokenize("<|im_end|>"), 1)
+	Chk("gentokenat(0) = 2, <|im_end|> (the eos)", stzengineneuralgentokenat(0), 2)
+	Chk("genprobetext() = empty", stzengineneuralgenprobetext(), "")
+	# every byte has a token, and a piece decodes to its bytes: a text comes back whole
+	tS = "Hello, world! The quick brown fox jumps over 13 lazy dogs."
+	stzengineneuralgentokenize(tS)
+	Chk("a sentence's ids decode to the sentence", stzengineneuralgenprobetext(), tS)
+end
+
+# ---- D.3 generation --------------------------------------------------------------------------------------------------------
+
+func DChat
+	return "<|im_start|>user" + Lf() + "Name a color." + "<|im_end|>" + Lf() + "<|im_start|>assistant" + Lf()
+end
+
+func SceneDGenerate
+	if not DNeedModel(13)
+		return
+	end
+	tP = DChat()
+	nP = stzengineneuralgentokenize(tP)
+	tFirst = stzengineneuralgenerate(tP, 12)
+	Chk("genlasterror() = 0 after a greedy generation", stzengineneuralgenlasterror(), 0)
+	Chk("genprompttokens() = gentokenize(the prompt)", stzengineneuralgenprompttokens(), nP)
+	Chk("generate(p, 12) twice: the same text", stzengineneuralgenerate(tP, 12), tFirst)
+	Chk("generatext(p, 12, 0, 1, 0, 0) = generate(p, 12)", stzengineneuralgeneratext(tP, 12, 0, 1, 0, 0), tFirst)
+	Chk("generatext(p, 12, 0.7, 1, top-k 1, 99) = generate(p, 12): top-k 1 is the first largest logit", stzengineneuralgeneratext(tP, 12, 0.7, 1, 1, 99), tFirst)
+	tSeeded = stzengineneuralgeneratext(tP, 12, 0.9, 0.95, 40, 7)
+	Chk("generatext(p, 12, 0.9, 0.95, 40, seed 7) twice: the same text", stzengineneuralgeneratext(tP, 12, 0.9, 0.95, 40, 7), tSeeded)
+	tOne = stzengineneuralgenerate(tP, 1)
+	Chk("generate(p, 1) begins generate(p, 12)", Left(tFirst, Len(tOne)), tOne)
+	Chk("genlastpool() is above 0 after a forward pass", DYes(Float(stzengineneuralgenlastpool()) > 0.0f), "yes")
+	Chk("genstepphases() is a list of 6", Len(stzengineneuralgenstepphases()), 6)
+	Chk("gensetthreads(1, 1) = 1", stzengineneuralgensetthreads(1, 1), 1)
+	Chk("generate(p, 12) on one thread = on four", stzengineneuralgenerate(tP, 12), tFirst)
+	Chk("gensetthreads(4, 4) = 1", stzengineneuralgensetthreads(4, 4), 1)
+	Chk("gentruncated() = 0", stzengineneuralgentruncated(), 0)
+end
+
+# ---- D.4 the prompt window -------------------------------------------------------------------------------------------------
+
+func SceneDWindow
+	if not DNeedModel(13)
+		return
+	end
+	Chk("gensetcontextlimit(4) = 4", stzengineneuralgensetcontextlimit(4), 4)
+	# "x x x x x": "x" then four " x" -- five ids, and 5 >= 4: refused, never trimmed
+	nX = stzengineneuralgentokenize("x x x x x")
+	Chk("generate(x x x x x, 4) = empty: the prompt does not fit", stzengineneuralgenerate("x x x x x", 4), "")
+	Chk("genlasterror() = 2", stzengineneuralgenlasterror(), 2)
+	Chk("genprompttokens() = gentokenize(x x x x x)", stzengineneuralgenprompttokens(), nX)
+	# one prompt token in a window of 4: the cache holds 1, then 2, 3, 4 after three tokens, and the fourth step stops
+	# before drawing. The grammar (30 a's) keeps end-of-generation out, and each token is 1 to 4 a's: 3 to 12 a's.
+	Chk("setgrammar(30 a's) = 0", stzengineneuralsetgrammar(DGrammarA(30)), 0)
+	tT = stzengineneuralgenerate("x", 10)
+	Chk("generate(x, 10) in a window of 4: three tokens, 3 to 12 a's", DYes(DOnly(tT, "a") and Len(tT) >= 3 and Len(tT) <= 12), "yes")
+	Chk("gentruncated() = 1: the window filled", stzengineneuralgentruncated(), 1)
+	Chk("genlasterror() = 0", stzengineneuralgenlasterror(), 0)
+	Chk("grammarsteps() = 3", stzengineneuralgrammarsteps(), 3)
+	# three steps judged the 49,135 tokens with a piece each: 3 * 49135 = 147405
+	Chk("grammarjudged() = 147405", stzengineneuralgrammarjudged(), 147405)
+	Chk("grammarcomplete() = 0: fewer than 30 a's", stzengineneuralgrammarcomplete(), 0)
+	Chk("gensetcontextlimit(0) = 8192", stzengineneuralgensetcontextlimit(0), 8192)
+	Chk("cleargrammar() = 1", stzengineneuralcleargrammar(), 1)
+end
+
+# ---- D.5 the grammar -------------------------------------------------------------------------------------------------------
+
+func SceneDGrammar
+	if not DNeedModel(18)
+		return
+	end
+	Chk("setgrammar(30 a's) = 0", stzengineneuralsetgrammar(DGrammarA(30)), 0)
+	Chk("grammaractive() = 1", stzengineneuralgrammaractive(), 1)
+	# only a's are legal until the 30th; then only the end: the text is the grammar's
+	Chk("generate(x, 64) = 30 a's", stzengineneuralgenerate("x", 64), Copy("a", 30))
+	Chk("grammarcomplete() = 1", stzengineneuralgrammarcomplete(), 1)
+	Chk("grammarstalled() = 0", stzengineneuralgrammarstalled(), 0)
+	nSteps = stzengineneuralgrammarsteps()
+	nJudged = stzengineneuralgrammarjudged()
+	# every step judged the 49,135 tokens with a piece -- the steps that drew a token and the one that drew the end
+	Chk("grammarjudged() = (grammarsteps() + 1) * 49135", nJudged, (nSteps + 1) * 49135)
+	# each token is 1 to 4 a's: 30 a's take 8 to 30 tokens
+	Chk("grammarsteps() is 8 to 30", DYes(nSteps >= 8 and nSteps <= 30), "yes")
+	nMasked = stzengineneuralgrammarmasked()
+	Chk("grammarmasked() is above 0 and below grammarjudged()", DYes(nMasked > 0 and nMasked < nJudged), "yes")
+	tAB = "root ::= [ab] [ab] [ab] [ab] [ab] [ab] [ab] [ab] [ab] [ab]"
+	Chk("setgrammar(ten of [ab]) = 0", stzengineneuralsetgrammar(tAB), 0)
+	tS = stzengineneuralgeneratext("x", 64, 1, 1, 0, 11)
+	Chk("generatext(x, 64, 1, 1, 0, seed 11) = ten a's and b's", DYes(DOnly(tS, "ab") and Len(tS) = 10), "yes")
+	Chk("the same seed again: the same text", stzengineneuralgeneratext("x", 64, 1, 1, 0, 11), tS)
+	tG = stzengineneuralgenerate("x", 64)
+	Chk("under the grammar, generatext(x, 64, 0.9, 1, top-k 1, 5) = generate(x, 64)", stzengineneuralgeneratext("x", 64, 0.9, 1, 1, 5), tG)
+	Chk("setgrammar(empty) = 0: cleared", stzengineneuralsetgrammar(""), 0)
+	Chk("grammaractive() = 0", stzengineneuralgrammaractive(), 0)
+	# "x" is a rule nobody defines: part B's refusal M4, code -3
+	Chk("setgrammar(root ::= x) = -3", stzengineneuralsetgrammar("root ::= x"), -3)
+	Chk("grammaractive() = 0 after a refusal", stzengineneuralgrammaractive(), 0)
+	Chk("grammarrefusal() begins GBNF-M4", Left(stzengineneuralgrammarrefusal(), 7), "GBNF-M4")
+	Chk("cleargrammar() = 1", stzengineneuralcleargrammar(), 1)
+end
+
+# ---- D.6 the termination aids ----------------------------------------------------------------------------------------------
+
+func SceneDTermination
+	if not DNeedModel(21)
+		return
+	end
+	# six lines "x", forced; a stop of 2 ends at the second: no token joins a letter and a line feed, so the text is a
+	# prefix of the grammar's that holds "x\nx\n" and not the third line feed
+	tX = Copy("x" + Lf(), 6)
+	Chk("setgrammar(six lines x) = 0", stzengineneuralsetgrammar('root ::= "x\nx\nx\nx\nx\nx\n"'), 0)
+	Chk("settermination(1, 64, 2, 0) = 1", stzengineneuralsettermination(1, 64, 2, 0), 1)
+	tR = stzengineneuralgenerate("x", 64)
+	Chk("the text begins with two lines x", Left(tR, 4), "x" + Lf() + "x" + Lf())
+	Chk("the text is a prefix of the grammar's", Left(tX, Len(tR)), tR)
+	Chk("stoppedonrepeat() = 1", stzengineneuralstoppedonrepeat(), 1)
+	Chk("grammarcomplete() = 0", stzengineneuralgrammarcomplete(), 0)
+	# lines a, b, a, b, ...: no line repeats the one before, but the block (a, b) is written twice after four lines
+	Chk("setgrammar(a, b three times) = 0", stzengineneuralsetgrammar('root ::= "a\nb\na\nb\na\nb\n"'), 0)
+	tB = stzengineneuralgenerate("x", 64)
+	Chk("the text begins with a, b, a, b", Left(tB, 8), "a" + Lf() + "b" + Lf() + "a" + Lf() + "b" + Lf())
+	Chk("stoppedonrepeat() = 1: a block of 2 lines", stzengineneuralstoppedonrepeat(), 1)
+	Chk("cleartermination() = 1", stzengineneuralcleartermination(), 1)
+	# a penalty changes the logits, not the shape the grammar forces
+	Chk("setgrammar(30 a's) = 0", stzengineneuralsetgrammar(DGrammarA(30)), 0)
+	Chk("settermination(1.5, 64, 0, 0) = 1", stzengineneuralsettermination(1.5, 64, 0, 0), 1)
+	Chk("generate(x, 64) under a penalty of 1.5 = 30 a's", stzengineneuralgenerate("x", 64), Copy("a", 30))
+	Chk("stoppedonrepeat() = 0", stzengineneuralstoppedonrepeat(), 0)
+	# an end bias of 1000 raises the end above every logit the moment the grammar is satisfied: after one token
+	Chk("settermination(1, 64, 0, 1000) = 1", stzengineneuralsettermination(1, 64, 0, 1000), 1)
+	Chk("setgrammar(root ::= " + Q("a") + "+) = 0", stzengineneuralsetgrammar('root ::= "a"+'), 0)
+	tE = stzengineneuralgenerate("x", 64)
+	Chk("grammarsteps() = 1: the end at the first chance", stzengineneuralgrammarsteps(), 1)
+	Chk("the text is one token: 1 to 4 a's", DYes(DOnly(tE, "a") and Len(tE) <= 4), "yes")
+	Chk("grammarcomplete() = 1", stzengineneuralgrammarcomplete(), 1)
+	Chk("cleartermination() = 1", stzengineneuralcleartermination(), 1)
+	Chk("cleargrammar() = 1", stzengineneuralcleargrammar(), 1)
+end
+
+# ---- D.7 the probabilities of chosen tokens --------------------------------------------------------------------------------
+
+func SceneDLogits
+	if not DNeedModel(11)
+		return
+	end
+	Chk("prefilllogits(The answer is) = 1", stzengineneuralprefilllogits("The answer is"), 1)
+	Chk("genlasterror() = 0", stzengineneuralgenlasterror(), 0)
+	Chk("logitat(-1) = -1e30", DYes(DVeryLow(stzengineneurallogitat(-1))), "yes")
+	Chk("logitat(49152) = -1e30: past the vocabulary", DYes(DVeryLow(stzengineneurallogitat(49152))), "yes")
+	Chk("logitat(0) is a logit", DYes(not DVeryLow(stzengineneurallogitat(0))), "yes")
+	fLse = Float(stzengineneurallogitlse())
+	Chk("logitlse() is above logitat(104)", DYes(fLse > Float(stzengineneurallogitat(104))), "yes")
+	Chk("logitlse() is above logitat(0)", DYes(fLse > Float(stzengineneurallogitat(0))), "yes")
+	xL = stzengineneurallogitat(104)
+	# the second read keeps the prompt's first tokens in the cache and reads its last: the same logits, bit for bit
+	stzengineneuralprefilllogits("The answer is")
+	Chk("the same prompt again: logitat(104) the same, bit for bit", String(stzengineneurallogitat(104)), String(xL))
+	Chk("the same prompt again: logitlse() the same, bit for bit", String(Float(stzengineneurallogitlse())), String(fLse))
+	Chk("prefilllogits(empty) = 0", stzengineneuralprefilllogits(""), 0)
+	Chk("genlasterror() = 0: an empty prompt is no error", stzengineneuralgenlasterror(), 0)
+end
+
+# ---- D.8 texts answered whole ----------------------------------------------------------------------------------------------
+
+func SceneDWhole
+	if not DNeedModel(4)
+		return
+	end
+	# "a", then a symbol run of the byte 0 (the token U+0100), then "b": three ids, which decode to the three bytes
+	Chk("gentokenize(a, the byte 0, b) = 3", stzengineneuralgentokenize("a" + Char(0) + "b"), 3)
+	Chk("genprobetext() is 3 bytes: the byte 0 does not end it", Len(stzengineneuralgenprobetext()), 3)
+	tLong = Copy("The quick brown fox. ", 200)
+	stzengineneuralgentokenize(tLong)
+	tBack = stzengineneuralgenprobetext()
+	Chk("a probe of 4,200 bytes: its length", Len(tBack), 4200)
+	Chk("a probe of 4,200 bytes: the text", tBack, tLong)
+	try
+		stzengineneuralmodelfree()
+	catch e
+		? "  (stzengineneuralmodelfree raised: " + e + ")"
+	end
+	$bDModel = false
+end
+
+# ---- D.9 the input rule ----------------------------------------------------------------------------------------------------
+
+func SceneDInput
+	ChkRefused("setgrammar(5): a number is no grammar", "d", "grammarnumber")
+	ChkRefused("generate(x): the token budget missing", "d", "generatemissing")
+	ChkRefused("generate(x, 1.5f): a budget is a whole number", "d", "generatefraction")
+	ChkRefused("generate(x, 3000000000): a budget past 32 bits", "d", "generatepast")
+	ChkRefused("generatext with five arguments", "d", "generatextfive")
+	ChkRefused("gentokenat(-1): a negative index", "d", "tokenatnegative")
+	ChkRefused("gentokenat(2.5f): an index is a whole number", "d", "tokenatfraction")
+	ChkRefused("logitat(a): a text is no token id", "d", "logitattext")
+	ChkRefused("settermination with three arguments", "d", "terminationthree")
+	ChkRefused("gensetthreads(1): one argument missing", "d", "threadsone")
+	ChkRefused("hasgenerator(1): one argument too many", "d", "hasgeneratorextra")
+	ChkRefused("gensetcontextlimit(x): a text is no limit", "d", "limittext")
+	ChkAnswer("after a refusal the library answers the next call: gensetthreads(4, 4) = 1", "d", "after", "1")
+end

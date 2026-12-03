@@ -1,0 +1,89 @@
+# neural_refusal_f2.haro -- one child case of part F2 of the neural guard (scene F2.9, the input rule), run as a child
+# process
+#
+# FROZEN with neural_guard.haro once part F2's cases are written (stzlib-rust batch 6). It loads the library
+# STZ_NEURAL_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case loads a model. The cases that need a page draw a white 4 x 4 BMP under TEMP and remove it.
+#
+#   haro neural_refusal_f2.haro <case>
+
+LoadLib(SysGet("STZ_NEURAL_DLL"))
+tCase = sysargv[3]
+tOut = ""
+tTemp = SysGet("TEMP")
+if tTemp = ""
+	tTemp = SysGet("TMPDIR")
+end
+if tTemp = ""
+	tTemp = "/tmp"
+end
+tStem = tTemp + "/stzneural_refusal_f2_" + String(Random(999999999))
+tPage = tStem + ".bmp"
+tAbsent = tStem + "_absent.png"
+xHuge = Pow(10, 30)
+xNan = Pow(10, 400) - Pow(10, 400)
+try
+	xA = 0
+	if tCase = "readfraction"
+		xA = stzengineneuralocrread(".", tAbsent, 1.5)
+	elseif tCase = "readtext"
+		xA = stzengineneuralocrread(".", tAbsent, "4")
+	elseif tCase = "readmissing"
+		xA = stzengineneuralocrread(".", tAbsent)
+	elseif tCase = "readbig"
+		xA = stzengineneuralocrread(".", tAbsent, 2147483648)
+	elseif tCase = "statsextra"
+		xA = stzengineneuralocrstats(1)
+	elseif tCase = "marksnumber"
+		xA = stzengineneuralocrmarks(42, 1, "")
+	elseif tCase = "markstextppt"
+		xA = stzengineneuralocrmarks(tAbsent, "1", "")
+	elseif tCase = "markshugeppt"
+		F2cWhite(tPage)
+		xA = stzengineneuralocrmarks(tPage, xHuge, "")
+	elseif tCase = "bandshugeppt"
+		F2cWhite(tPage)
+		xA = stzengineneuralocrdarkbands(tPage, xHuge, tStem + "_band")
+	elseif tCase = "figureshugeppt"
+		F2cWhite(tPage)
+		xA = stzengineneuralocrfigures(tPage, xHuge, "0 0 4 4")
+	elseif tCase = "deskewmissing"
+		xA = stzengineneuralocrdeskew(tAbsent, tStem + "_level.bmp")
+	elseif tCase = "regiontext"
+		xA = stzengineneuralocrregion(tAbsent, tStem + "_region.bmp", "0", 0, 1, 1, 1)
+	elseif tCase = "platformmissing"
+		xA = stzengineneuralocrplatformread(tAbsent, "fr-FR")
+	elseif tCase = "regionnan"
+		xA = stzengineneuralocrregion(tAbsent, tStem + "_region.bmp", xNan, xNan, xNan, xNan, xNan)
+	elseif tCase = "after"
+		F2cWhite(tPage)
+		try
+			stzengineneuralocrmarks(tPage, xHuge, "")
+		catch eInner
+			xA = 0
+		end
+		xA = Len(stzengineneuralocrstats())
+	else
+		Raise("neural_refusal_f2: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+if FExists(tPage)
+	Remove(tPage)
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
+
+# a white 4 x 4 page, a 24-bit BMP (rows of 12 bytes: no padding)
+func F2cWhite(tPath)
+	tHead = "BM" + Char(102) + Char(0) + Char(0) + Char(0) + Copy(Char(0), 4) + Char(54) + Copy(Char(0), 3) + Char(40) + Copy(Char(0), 3)
+	tHead = tHead + Char(4) + Copy(Char(0), 3) + Char(4) + Copy(Char(0), 3) + Char(1) + Char(0) + Char(24) + Char(0) + Copy(Char(0), 4)
+	tHead = tHead + Char(48) + Copy(Char(0), 3) + Copy(Char(0), 16)
+	Write(tPath, tHead + Copy(Char(255), 48))
+end
