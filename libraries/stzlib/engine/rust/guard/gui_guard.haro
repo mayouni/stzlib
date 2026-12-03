@@ -53,6 +53,12 @@
 # THE LAW. This file and gui_refusal.haro are FROZEN at their first commit (stzlib-rust, gui group, 2026-12-03), made
 # before either library ran under them; run unchanged against both, with a person at the machine; never edited to pass.
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (de0d3a718) expected an empty text from
+# focused with no document. Both libraries answered stz1_0, and so does the source. stz_rmlui.cpp names the first
+# context "stz" + (contexts + 1) + "_" + Rml::GetNumContexts(), which is stz1_0 (line 795). With no document,
+# GetFocusElement() is the context's root element, whose id is the context's name (line 1317 answers its id).
+# Revision 2 expects stz1_0; nothing else changes. Revision 1's runs are kept as results/gui-r1-*.
+#
 # RUN, from this folder:   STZ_GUI_DLL=<library under test> haro gui_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
@@ -539,7 +545,7 @@ func SceneContexts
 	Chk("setstyle with no document = 2", stzengineguisetstyle(xC1, "a", "width", "1px"), 2)
 	Chk("focus with no document = 2", stzengineguifocus(xC1, "a"), 2)
 	Chk("focusmove with no document = 2", stzengineguifocusmove(xC1, 0), 2)
-	Chk("focused with no document = an empty text", stzengineguifocused(xC1), "")
+	Chk("focused with no document = the context root's id, stz1_0", stzengineguifocused(xC1), "stz1_0")
 	Chk("loadrml(an empty text) = 3: BAD_ARG", stzengineguiloadrml(xC1, ""), 3)
 	xC2 = stzengineguicontextnew(100, 50)
 	Chk("a second context is 4294967298: slot 2", xC2, 4294967298)
