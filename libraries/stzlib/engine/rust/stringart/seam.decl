@@ -1,0 +1,15 @@
+# stz_stringart -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_stringart.zig's Reg table. Texts cross as bytes (stringart.zig measures and cuts BYTES).
+# A pad, border, corner or line character is one byte, which the bridge reads with @intFromFloat into a u8; the seam
+# has no u8 reader, so it is read as a u16 and the group refuses a code past 255 (Zig stops the host there).
+#
+# name                               function                                    answer
+stzengine_stringart_pad_left         stringart::pad_left(bytes, i32, u16)        -> bytes?
+stzengine_stringart_pad_right        stringart::pad_right(bytes, i32, u16)       -> bytes?
+stzengine_stringart_center           stringart::center(bytes, i32, u16)          -> bytes?
+stzengine_stringart_repeat           stringart::repeat(bytes, i32)               -> bytes?
+stzengine_stringart_box_line         stringart::box_line(bytes, i32, u16)        -> bytes?
+stzengine_stringart_box_top          stringart::box_top(i32, u16, u16)           -> bytes?
+stzengine_stringart_indent           stringart::indent(bytes, i32)               -> bytes?
+stzengine_stringart_truncate         stringart::truncate(bytes, i32)             -> bytes
+stzengine_stringart_visible_len      stringart::visible_len(bytes)               -> usize

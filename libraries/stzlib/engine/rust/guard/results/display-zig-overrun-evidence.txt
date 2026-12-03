@@ -1,0 +1,52 @@
+# display, Zig library: the four long-answer cases of scene 7 run alone, and one case outside the guard (format_percent
+# of a 64-byte number), standard output and standard error together (the first lines of each)
+# library: <shared-engine>/zig-out/bin/stz_display.dll (shared engine, aa2898dda, ReleaseSafe); runtime haro 6152918
+#
+# WHAT IT SHOWS. ring_bridge_display.zig (9f08c4dec) gives each function a buffer on the stack and passes it as `&buf`,
+# a [*]u8 with no length: 256 bytes for tree_prefix (line 63), 4,096 for bar_chart (46), progress_bar (55) and ruler
+# (71), 64 for format_percent (28). display.zig writes with no bound:
+#   bar_chart     98-99    @memset(out[0..filled], fill); @memset(out[filled..w], empty)
+#   progress_bar  110-111  @memset(out[1 .. 1 + filled], '#'); @memset(out[1 + filled .. 1 + inner], '-')
+#   tree_prefix   126-142  6 bytes per level, then 10: past 256 bytes from depth 43
+#   ruler         160-164  3 bytes per place: past 4,096 bytes from width 1,366
+#   format_percent 63      out[l] = '%' with l up to 64, the length format_number may answer
+# The frames the unwinder prints are the bytes written: 0x2e2e.. the empty byte '.', 0x2d2d.. the '-' of progress_bar,
+# 0x..94e280.. the UTF-8 of the box-drawing characters -- return addresses overwritten with data the program chose.
+
+== case treedeep: tree_prefix(50, 1) -- 304 bytes into 256
+Illegal instruction at address 0x7ffb3c61f364
+???:?:?: 0x7ffb3c5b2739 in ??? (stz_display.dll)
+???:?:?: 0x208094e28094e293 in ??? (???)
+???:?:?: 0x1 in ??? (???)
+== exit code 3
+
+== case rulerwide: ruler(2000, 10) -- 6,000 bytes into 4,096
+Segmentation fault at address 0xffffffffffffffff
+???:?:?: 0x7ffb3c5b2aaa in ??? (stz_display.dll)
+???:?:?: 0x94e2bc94e28094e1 in ??? (???)
+???:?:?: 0xe28094e28094e27f in ??? (???)
+== exit code 3
+
+== case barwide: bar_chart(1, 2, 5000, 35, 46)
+Segmentation fault at address 0xffffffffffffffff
+???:?:?: 0x7ffb3c5b2298 in ??? (stz_display.dll)
+???:?:?: 0x2e2e2e2e2e2e2e2d in ??? (???)
+???:?:?: 0x2e2e2e2e2e2e2e2d in ??? (???)
+== exit code 3
+
+== case progresswide: progress_bar(1, 2, 5000)
+Segmentation fault at address 0xffffffffffffffff
+???:?:?: 0x7ffb3c5b256a in ??? (stz_display.dll)
+???:?:?: 0x2d2d2d2d2d2d2d2c in ??? (???)
+???:?:?: 0x2d2d2d2d2d2d2d2c in ??? (???)
+== exit code 3
+
+== case percent64 (not a guard case): format_percent(5e45, 15) -- the number is 48 digits, a point and 15 decimals,
+== 64 bytes, so display.zig writes the % at out[64], ONE byte past the bridge's 64-byte buffer, and the bridge reads
+== 65 bytes back from it. Run three times on each library:
+Zig:  length 65, last byte code 37, 500000000000000000000000000000000000000000000000.000000000000000%   exit code 0 (x3)
+Rust: length 65, last byte code 37, the same text                                                  exit code 0 (x3)
+# The Zig answer is right, and the write and read past the buffer went unseen: a silent overrun of one byte, which
+# no guard of the answer can catch. The probe is not in the frozen guard.
+
+# The Rust library answers the four guard cases whole (304, 6000, 5000, 5000 bytes): display-rust-first.txt.

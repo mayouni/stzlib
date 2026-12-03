@@ -1,0 +1,14 @@
+# stz_splitter -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_splitter.zig's Reg table. Every split fills the one table of parts of the process,
+# which part_at and part_len read by an index from 0; texts cross as bytes, since splitter.zig cuts BYTES.
+#
+# name                               function                                    answer
+stzengine_splitter_by_str            splitter::by_str(bytes, bytes)              -> usize
+stzengine_splitter_by_width          splitter::by_width(bytes, i32)              -> usize
+stzengine_splitter_by_any_char       splitter::by_any_char(bytes, bytes)         -> usize
+stzengine_splitter_keep_delim        splitter::keep_delim(bytes, bytes)          -> usize
+stzengine_splitter_limit             splitter::limit(bytes, bytes, i32)          -> usize
+stzengine_splitter_lines             splitter::lines(bytes)                      -> usize
+stzengine_splitter_words             splitter::words(bytes)                      -> usize
+stzengine_splitter_part_at           splitter::part_at(i32)                      -> bytes
+stzengine_splitter_part_len          splitter::part_len(i32)                     -> usize

@@ -117,6 +117,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_display"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_embed"
 version = "0.1.0"
 dependencies = [
@@ -279,6 +287,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_splitter"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_statemachine"
 version = "0.1.0"
 dependencies = [
@@ -295,7 +311,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_stringart"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_tcp"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_text"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",

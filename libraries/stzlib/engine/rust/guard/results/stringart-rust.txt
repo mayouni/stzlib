@@ -1,0 +1,113 @@
+stringart guard -- library: <rust-target>/release/stz_stringart.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_stringart_pad_left answers
+  ok   stzengine_stringart_pad_right answers
+  ok   stzengine_stringart_center answers
+  ok   stzengine_stringart_repeat answers
+  ok   stzengine_stringart_box_line answers
+  ok   stzengine_stringart_box_top answers
+  ok   stzengine_stringart_indent answers
+  ok   stzengine_stringart_truncate answers
+  ok   stzengine_stringart_visible_len answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. pad_left, pad_right, center: widths in bytes --
+  ok   pad_left(hi, 6, space) (stringart.zig's test)
+  ok   pad_right(hi, 6, .) (stringart.zig's test)
+  ok   center(hi, 8, space) (stringart.zig's test)
+  ok   center(hi, 7, *): the odd place goes right
+  ok   center(abc, 4, -): one place, on the right
+  ok   pad_left(hello, 3, .): wider than the width, whole
+  ok   pad_right(hello, 5, .): as wide as the width, whole
+  ok   pad_left(hi, 0, .): empty
+  ok   pad_left(hi, -4, .): empty
+  ok   pad_left of an empty text to 3: ...
+  ok   center of an empty text to 0: empty
+  ok   center(x, 1, .): x
+  ok   pad_left(cafe-acute, 6, .): 5 bytes, so ONE point
+  ok   pad_right(e-acute, 3, .): 2 bytes, so one point
+  ok   center(e-acute, 4, *): two places, one each side
+  (scene wall time: 0 ms)
+
+-- Scene 2. repeat --
+  ok   repeat(ab, 3) (stringart.zig's test)
+  ok   repeat(ab, 0): empty
+  ok   repeat(ab, -1): empty
+  ok   repeat of an empty text: empty
+  ok   repeat(x, 1): x
+  ok   repeat(e-acute, 3): 6 bytes
+  ok   repeat(ab, 3000): 6,000 bytes, whole
+  (scene wall time: 0 ms)
+
+-- Scene 3. box_top and box_line --
+  ok   box_top(10, +, -) (stringart.zig's test)
+  ok   box_top(3, +, -)
+  ok   box_top(2, +, -): empty (a width of 2 or less)
+  ok   box_top(0, +, -): empty
+  ok   box_line(hi, 10, |) (stringart.zig's test)
+  ok   box_line(hello, 5, |): the text cut to the 3 inner places
+  ok   box_line(abc, 5, |): exactly the inner width
+  ok   box_line of an empty text, 4, #
+  ok   box_line(hi, 2, |): empty
+  ok   box_line(cafe-acute, 6, |): 4 inner bytes, the cut inside e-acute
+  ok   box_line(cafe-acute, 7, |): 5 inner bytes, whole
+  (scene wall time: 0 ms)
+
+-- Scene 4. indent --
+  ok   indent(hello, 4) (stringart.zig's test)
+  ok   indent(hello, 0): hello
+  ok   indent(hello, -3): hello
+  ok   indent of an empty text by 2: two spaces
+  ok   indent of an empty text by 0: empty
+  ok   indent(e-acute, 1)
+  (scene wall time: 0 ms)
+
+-- Scene 5. truncate: widths in bytes --
+  ok   truncate(hello world, 8) (stringart.zig's test)
+  ok   truncate(hi, 8) (stringart.zig's test)
+  ok   truncate(hello, 5): as wide, whole
+  ok   truncate(hello, 4): h...
+  ok   truncate(hello, 3): ...
+  ok   truncate(hello, 2): ..
+  ok   truncate(hello, 1): .
+  ok   truncate(hello, 0): empty
+  ok   truncate(hello, -1): empty
+  ok   truncate(cafe-acute au lait, 7): 4 bytes kept, the cut inside e-acute
+  ok   truncate(cafe-acute, 5): 5 bytes, whole
+  ok   truncate(cafe-acute, 4): c...
+  (scene wall time: 0 ms)
+
+-- Scene 6. visible_len: bytes --
+  ok   visible_len(hello): 5
+  ok   visible_len of an empty text: 0
+  ok   visible_len(cafe-acute): 5 BYTES (4 characters)
+  ok   visible_len of one box-drawing line character: 3 bytes
+  (scene wall time: 0 ms)
+
+-- Scene 7. answers past 4,096 bytes, whole --
+  ok   pad_left(x, 5000, .): 5,000 bytes
+  ok   center(x, 4097, *): 4,097 bytes
+  ok   pad_right of a 5,000-byte text to 10: whole, 5,000 bytes
+  ok   indent of a 5,000-byte text by 2: 5,002 bytes
+  ok   box_top(5000, +, -): 5,000 bytes
+  ok   box_line(hi, 5000, |): 5,000 bytes
+  ok   truncate of a 6,000-byte text to 5000: 5,000 bytes
+  (scene wall time: 128 ms)
+
+-- Scene 8. the input rule --
+  ok   pad_left(a, 3, 256): no byte has the code 256 -- REFUSED stzengine_stringart_pad_left: the pad code 256 is no byte (0 to 255)
+  ok   pad_left(a, 3, -1): no byte has the code -1 -- REFUSED stzengine_stringart_pad_left: argument 3 is -1, outside the range of an unsigned 16-bit integer
+  ok   pad_left(a, 3, 46.5): a fraction is no code -- REFUSED stzengine_stringart_pad_left: argument 3 is 46.5, which is no whole number
+  ok   pad_left(a, 3, "."): a text where a code is wanted -- REFUSED stzengine_stringart_pad_left: argument 3 is a text where a number is wanted
+  ok   box_top(5, 300, 45): a corner code past 255 -- REFUSED stzengine_stringart_box_top: the corner code 300 is no byte (0 to 255)
+  ok   center(a, 3000000000, .): past the largest i32 -- REFUSED stzengine_stringart_center: argument 2 is 3000000000, outside the range of a 32-bit integer
+  ok   repeat(a, NaN) -- REFUSED stzengine_stringart_repeat: argument 2 is NaN, outside the range of a 64-bit integer
+  ok   visible_len(5): a number where a text is wanted -- REFUSED stzengine_stringart_visible_len: argument 1 is a number where a text is wanted
+  ok   pad_left(a, 3): one argument missing -- REFUSED stzengine_stringart_pad_left: takes 3 arguments, and 2 were given
+  ok   visible_len("a", "b"): one argument too many -- REFUSED stzengine_stringart_visible_len: takes 1 argument, and 2 were given
+  ok   after a refusal the library answers the next call: visible_len(abc) = 3
+  (scene wall time: 198 ms)
+
+stringart guard: 82 passed, 0 failed, 0 not run, of 82 assertions
+ALL GREEN: 82 of 82

@@ -1,0 +1,131 @@
+text guard -- library: <shared-engine>/zig-out/bin/stz_text.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetextparagraphcount answers
+  ok   stzenginetextsplitparagraphs answers
+  ok   stzenginetextsentencecount answers
+  ok   stzenginetextsplitsentences answers
+  ok   stzenginetextwordcount answers
+  ok   stzenginetextcharcount answers
+  ok   stzenginetextlinecount answers
+  ok   stzenginetextsyllablecount answers
+  ok   stzenginetextfleschreadingease answers
+  ok   stzenginetextfleschkincaidgrade answers
+  ok   stzenginetexttruncate answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. paragraphs: count and split --
+  ok   three paragraphs (text.zig's test): 3
+  ok   no blank line (text.zig's test): 1
+  ok   an empty text: 0
+  ok   blanks and two LFs only: 0
+  ok   a single LF does not end a paragraph: 1
+  ok   LF, space, tab, CR, LF ends one: 2
+  ok   split joins the three with one LF
+  ok   split trims each paragraph
+  ok   split of an empty text: empty
+  ok   split of one paragraph: itself
+  ok   a, LF, b, LF, LF, c: 2 paragraphs
+  ok     and the first keeps its own single LF in the split
+  (scene wall time: 0 ms)
+
+-- Scene 2. sentences: count and split --
+  ok   three ends (text.zig's test): 3
+  ok   no end, not blank (text.zig's test): 1
+  ok   an empty text: 0
+  ok   a blank text: 0
+  ok   Mr. J. Smith arrived. He sat.: the initial J. is no end, Mr. is: 3
+  ok   a point before a digit is no end: Pi is 3.14 today. -> 1
+  ok   Wait... what? Yes.: the last point of ... ends one: 3
+  ok   Really?!: ? before ! is no end: 1
+  ok   split (text.zig's test)
+  ok   split of three
+  ok   split keeps the initial inside its sentence
+  ok   One. two: one end, so count 1
+  ok     while split answers the tail too
+  ok   split of an empty text: empty
+  (scene wall time: 0 ms)
+
+-- Scene 3. words, characters (bytes) and lines --
+  ok   five words (text.zig's test)
+  ok   words of an empty text: 0
+  ok   words split by spaces, a tab, an LF, a CR: 4
+  ok   words of a blank text: 0
+  ok   char_count leaves the blanks out (text.zig's test): ab cd ef -> 6
+  ok   char_count of space, tab, CR, LF: 0
+  ok   char_count of an empty text: 0
+  ok   three lines (text.zig's test)
+  ok   lines of an empty text: 0
+  ok   a final LF opens a last line: a, LF -> 2
+  ok   LF, LF -> 3
+  ok   a CR is no line end: x, CR, LF, y -> 2
+  (scene wall time: 0 ms)
+
+-- Scene 4. syllables and the two readability scores --
+  ok   beautiful: 3
+  ok   The: 1 (a final e of a one-syllable word stays)
+  ok   cake: 1 (a final e drops one)
+  ok   rhythm: 1 (y is a vowel)
+  ok   queue: 1 (one run of vowels)
+  ok   be: 1 (two letters keep their e)
+  ok   the cat sat: 3
+  ok   don't stop: 2 (the apostrophe is inside the word)
+  ok   an empty text: 0
+  ok   123 !!: no letter, 0
+  ok   HELLO: 2 (case is folded)
+  ok   TAKE: 1 (a final capital E drops one too)
+  ok   reading ease of The cat sat.: 119.19
+  ok   grade of The cat sat.: -2.62
+  ok   reading ease of Beautiful days. Go.: 64.31
+  ok   grade of Beautiful days. Go.: 4.66
+  ok   reading ease of an empty text: 0
+  ok   grade of a blank text: 0
+  (scene wall time: 0 ms)
+
+-- Scene 5. truncate by words --
+  ok   four words (text.zig's test)
+  ok   fewer words than the limit (text.zig's test): whole
+  ok   exactly two words and no blank after: whole
+  ok   a blank after the last word counts as a cut: a b  -> a b...
+  ok   one word of three
+  ok   max_words 0: empty
+  ok   max_words -3: empty
+  ok   an empty text: empty
+  ok   leading blanks are kept
+  (scene wall time: 0 ms)
+
+-- Scene 6. UTF-8 subjects: every length and count in bytes --
+  ok   words of cafe-acute au lait: 3
+  ok   char_count of cafe-acute: 5 BYTES (4 characters)
+  ok   syllables of cafe-acute: 1 (e-acute is no letter to text.zig: the word is caf)
+  ok   syllables of na-i-diaeresis-ve: 2 (na and ve)
+  ok   truncate cafe-acute au lait to 2 words
+  ok   split Cafe-acute. The-acute.
+  ok   lines of cafe-acute, LF, the-acute: 2
+  ok   paragraphs of e-acute, LF, LF, e-acute: 2
+  ok   reading ease of Cafe-acute.: as Go., 121.22
+  (scene wall time: 0 ms)
+
+-- Scene 7. long texts are answered whole --
+  FAIL split_paragraphs of a 70,000-byte paragraph: 70,000 bytes -- got [65536], wanted [70000]
+  FAIL split_sentences of a 70,000-byte sentence: 70,000 bytes -- got [65536], wanted [70000]
+  FAIL truncate of a 70,000-byte word to 1 word: 70,000 bytes -- got [65536], wanted [70000]
+  FAIL truncate of that word and one more to 1 word: 70,000 bytes and ... -- got [65536], wanted [70003]
+  ok   25,000 paragraphs ab
+  FAIL   split: 25,000 times ab joined by LF, 74,999 bytes -- got [65536], wanted [74999]
+  (scene wall time: 1 ms)
+
+-- Scene 8. the input rule, and a score past a 32-bit integer --
+  FAIL word_count(42): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL word_count([1, 2]): a list where a text is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL word_count(): the argument missing -- got ANSWER 0, wanted a refusal naming the native
+  FAIL word_count("a", "b"): one argument too many -- got ANSWER 1, wanted a refusal naming the native
+  FAIL truncate("a b", 1.5): a fraction is no i32 -- got ANSWER a..., wanted a refusal naming the native
+  FAIL truncate("a b", 3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL truncate("a b", NaN) -- got ANSWER , wanted a refusal naming the native
+  FAIL truncate("a b", "1"): a text where a number is wanted -- got ANSWER , wanted a refusal naming the native
+  FAIL reading ease of 21,200,000 words in one sentence: the score times 100 passes a 32-bit integer -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  ok   after a refusal the library answers the next call: word_count(a b c) = 3
+  (scene wall time: 571 ms)
+
+text guard: 87 passed, 14 failed, 0 not run, of 101 assertions

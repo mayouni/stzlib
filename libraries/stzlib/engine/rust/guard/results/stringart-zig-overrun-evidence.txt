@@ -1,0 +1,65 @@
+# stringart, Zig library: the seven long-answer cases of scene 7 run alone, standard output and standard error together
+# (the first lines of each; the rest repeats the last frame)
+# library: <shared-engine>/zig-out/bin/stz_stringart.dll (shared engine, aa2898dda, ReleaseSafe); runtime haro 6152918
+#
+# WHAT IT SHOWS. Every bridge of ring_bridge_stringart.zig (9f08c4dec) gives its function a 4,096-byte buffer on the
+# stack -- lines 15, 25, 35, 54, 63, 72, 81: `var buf: [4096]u8 = undefined;` -- and passes it as `&buf`, a [*]u8
+# with no length. stringart.zig writes as many bytes as the width or the text asks, with no bound:
+#   pad_left  18-19  @memset(out[0..pad_count], pad_char); @memcpy(out[pad_count .. pad_count + src_len], ...)
+#   pad_right 27, 30-31   center 39, 45-47   box_line 72-77   box_top 85-86   indent 92, 96-97   truncate 105, 112-115
+# So a width past 4,096, or a text past 4,096 bytes, overwrites the bridge's stack frame. The frames the unwinder
+# prints are the caller's own bytes: 0x2e2e.. is the pad byte '.', 0x6161.. the text's 'a', 0x2d2d.. the line byte
+# '-', 0x2020.. the spaces of box_line -- the return addresses were overwritten with data the Haro program chose.
+# With indent, pad_right and truncate the overwriting bytes are copied from the caller's TEXT, so any byte values.
+# (repeat_str is the one function that bounds itself: MAX_LINE, which cuts its answer at 4,096 bytes instead.)
+
+== case padlong: pad_left("x", 5000, 46)
+Segmentation fault at address 0xffffffffffffffff
+???:?:?: 0x7ffb445d1515 in ??? (stz_stringart.dll)
+???:?:?: 0x2e2e2e2e2e2e2e2d in ??? (???)
+???:?:?: 0x2e2e2e2e2e2e2e2d in ??? (???)
+== exit code 3
+
+== case centerlong: center("x", 4097, 42) -- ONE byte past the buffer
+Illegal instruction at address 0x7ffb4463db84
+???:?:?: 0x7ffb445d1d53 in ??? (stz_stringart.dll)
+???:?:?: 0x7ffb445d299a in ??? (stz_stringart.dll)
+<haro>\vm\src\main.zig:7303:22: 0x7ff63ba35b99 in runFrom (haro_zcu.obj)
+== exit code 3
+
+== case textlong: pad_right(Copy("a", 5000), 10, 46) -- a text wider than the width is copied whole
+Segmentation fault at address 0xffffffffffffffff
+???:?:?: 0x7ffb445d1a89 in ??? (stz_stringart.dll)
+???:?:?: 0x6161616161616160 in ??? (???)
+???:?:?: 0x6161616161616160 in ??? (???)
+== exit code 3
+
+== case indentlong: indent(Copy("a", 5000), 2)
+Segmentation fault at address 0xffffffffffffffff
+???:?:?: 0x7ffb445d256a in ??? (stz_stringart.dll)
+???:?:?: 0x6161616161616160 in ??? (???)
+???:?:?: 0x6161616161616160 in ??? (???)
+== exit code 3
+
+== case boxtoplong: box_top(5000, 43, 45)
+Segmentation fault at address 0xffffffffffffffff
+???:?:?: 0x7ffb445d2398 in ??? (stz_stringart.dll)
+???:?:?: 0x2d2d2d2d2d2d2d2c in ??? (???)
+???:?:?: 0x2d2d2d2d2d2d2d2c in ??? (???)
+== exit code 3
+
+== case boxlinelong: box_line("hi", 5000, 124)
+Segmentation fault at address 0xffffffffffffffff
+???:?:?: 0x7ffb445d2187 in ??? (stz_stringart.dll)
+???:?:?: 0x202020202020201f in ??? (???)
+???:?:?: 0x202020202020201f in ??? (???)
+== exit code 3
+
+== case truncatelong: truncate(Copy("a", 6000), 5000)
+Segmentation fault at address 0xffffffffffffffff
+???:?:?: 0x7ffb445d274c in ??? (stz_stringart.dll)
+???:?:?: 0x6161616161616160 in ??? (???)
+???:?:?: 0x6161616161616160 in ??? (???)
+== exit code 3
+
+# The Rust library answers each whole (5000, 4097, 5000, 5002, 5000, 5000, 5000 bytes): stringart-rust-first.txt.
