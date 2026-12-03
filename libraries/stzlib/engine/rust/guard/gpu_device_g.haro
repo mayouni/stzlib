@@ -8,6 +8,11 @@
 # Float(), with float literals; those four lines change and nothing else, and no expected value moves. The wake()
 # answers stay as they were: wake answers a whole count, which reaches Haro as an integer.
 #
+# REVISION 3, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 2 (a8f7c0214) put the text of
+# verifyresult(14) in an n-lettered name, which Haro refuses (TYPE_LETTER), so on both libraries the child stopped
+# after 18 of 35 assertions with 17 not run (gpu phase 2, round 2). Revision 3 names it tClocks, on its two lines;
+# nothing else changes, and no expected value moves.
+#
 # FROZEN with gpu_guard.haro once part G's scenes are written (stzlib-rust batch 6, 2026-12-03), before any library
 # runs under it; never edited to pass. It loads the library STZ_GPU_DLL names, opens a device with the wgpu-native
 # STZ_WGPU_DLL names -- under the GPU lease, as every opening is -- and prints one "  ok   " or "  FAIL " line per
@@ -92,8 +97,8 @@ Chk("verify(ref, a correct candidate) = 0 (OK)", nSt, 0)
 nV = stzenginegpuverifyresult(0)
 Chk("it passes correctness: no bad element, verdict 0, 3 or 4", String(stzenginegpuverifyresult(3)) = "-1" and (String(nV) = "0" or String(nV) = "3" or String(nV) = "4"), true)
 Chk("the largest differences are 0 and 0, over 3 repetitions", String(stzenginegpuverifyresult(1)) + "," + String(stzenginegpuverifyresult(2)) + "," + String(stzenginegpuverifyresult(15)), "0,0,3")
-nClocks = String(stzenginegpuverifyresult(14))
-Chk("one clock or two", nClocks = "1" or nClocks = "2", true)
+tClocks = String(stzenginegpuverifyresult(14))
+Chk("one clock or two", tClocks = "1" or tClocks = "2", true)
 nSt = stzenginegpuverify(nRef, nBad, 4, [], [nInA, nOutA], 1, 1, 8, [nInB, nOutB], 2, 2, 3, 0)
 Chk("a candidate wrong at element 2: status 0, verdict 1, first bad 2, largest difference 1", String(nSt) + "," + String(stzenginegpuverifyresult(0)) + "," + String(stzenginegpuverifyresult(3)) + "," + String(stzenginegpuverifyresult(1)), "0,1,2,1")
 nSt = stzenginegpuverify(nRef, nHid, 4, [], [nInA, nOutA], 1, 1, 8, [nInB, nOutB], 2, 2, 3, 0)
