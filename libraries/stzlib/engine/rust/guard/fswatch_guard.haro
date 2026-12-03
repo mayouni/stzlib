@@ -1,0 +1,485 @@
+# fswatch_guard.haro -- the frozen host guard of the fswatch group, on haro.exe, in a fresh folder of its own
+#
+# WHAT THIS IS. The 4 names a stz_fswatch library registers, called as stzFolderWatcher.ring calls them, and compared
+# with values fixed BEFORE either library ran: read from engine/src/fswatch.zig and ring_bridge_fswatch.zig at stzlib
+# 9f08c4dec, and counted by hand.
+#
+# The contract as fswatch.zig and the library write it: start answers a watcher, or the null handle 0 with the last
+# error "empty path" for an empty path; a thread of the watcher lists its folder every 250 ms and compares each entry's
+# modification time and size with the last listing; poll answers the events queued since the last poll, each one
+# "<kind><tab><name><newline>", the kind ADD, MOD or DEL and the name the entry's name inside the folder, and empties
+# the queue; a file present at the start is not reported; a folder that cannot be opened lists nothing, so its watcher
+# reports nothing and start's last error stays empty; within one scan the ADD and MOD events come in the order of the
+# listing, then the DEL events; stop ends the watcher and answers nothing; one last error serves the process, emptied by
+# each start and by nothing else.
+#
+# WHERE IT WRITES. Every file this guard makes, changes or removes is inside ONE fresh folder it makes under the system's
+# temp folder (TEMP, else TMPDIR, else /tmp): a staging folder s, where a file is written before it is moved into a
+# watched folder whole, and one watched folder w<n> per scene. At the end it removes the files it left there, then the
+# folders, through a declared command (python's os.rmdir, which removes only an empty folder: Haro has no built-in that
+# removes a folder). Every wait is bounded: a poll every 50 ms, at most 100 of them, about 5 seconds.
+#
+#   8  handles and the input rule, each case in a child process (fswatch_refusal.haro): the null handle 0 and Haro's
+#      empty value are "no watcher"; a stopped watcher's handle, a number that is no handle, and a value no parameter can
+#      hold are refused; a second stop releases nothing
+#   7  more than 64 KB of events is answered whole by one poll (the Zig bridge's buffer is 64 KB)
+#
+# THE LAW. This file and fswatch_refusal.haro are FROZEN at their first commit (stzlib-rust batch 2, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_FSWATCH_DLL=<library under test> haro fswatch_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 43 -- 4 for the seam, 39 in scenes 1 to 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 43
+$tDll = SysGet("STZ_FSWATCH_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_FSWATCH_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "fswatch guard -- library: " + $tDll
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word, text], QUIET yes) RATIONALE " + $tQ + "one case of scene 8, in a child process" + $tQ +
+	" DEFINE COMMAND remover AS (RUNS " + $tQ + "python" + $tQ + ", TAKES [option, text, text], QUIET yes) RATIONALE " + $tQ + "the empty folders of the work folder and the work folder, removed at the end" + $tQ)
+
+# the work folder: fresh, under the system's temp folder
+tTemp = SysGet("TEMP")
+if tTemp = ""
+	tTemp = SysGet("TMPDIR")
+end
+if tTemp = ""
+	tTemp = "/tmp"
+end
+$tWork = ""
+for k = 1 to 20
+	tTry = tTemp + "/stzfswatch_guard_" + String(Random(999999999))
+	if $tWork = "" and not DirExists(tTry)
+		$tWork = tTry
+	end
+end
+if $tWork = ""
+	? "GUARD CANNOT RUN: no fresh folder could be named under " + tTemp
+	Shutdown($nExpected)
+end
+$tStage = $tWork + "/s"
+try
+	MakeDir($tStage)
+catch e
+	? "GUARD CANNOT RUN: the work folder could not be made: " + e
+	Shutdown($nExpected)
+end
+? "work folder: " + $tWork
+FFlush(stdout)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. ADD, MOD and DEL", 1)
+Scene("2. files present at the start, unchanged", 2)
+Scene("3. several files at once", 3)
+Scene("4. two watchers of one folder", 4)
+Scene("5. a name that is not ASCII", 5)
+Scene("6. a folder that does not exist, an empty path, the last error", 6)
+Scene("7. more than 64 KB of events in one poll", 7)
+Scene("8. handles and the input rule", 8)
+
+Cleanup()
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "fswatch guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneKinds()
+		elseif nWhich = 2
+			SceneStill()
+		elseif nWhich = 3
+			SceneSeveral()
+		elseif nWhich = 4
+			SceneTwo()
+		elseif nWhich = 5
+			SceneName()
+		elseif nWhich = 6
+			SceneErrors()
+		elseif nWhich = 7
+			SceneLarge()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "fswatch_refusal.haro"), tCase, $tWork]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "fswatch") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# one event as poll writes it
+func Ev(tKind, tName)
+	return tKind + Char(9) + tName + Char(10)
+end
+
+# a watched folder of its own for one scene: w<n> in the work folder
+func Fresh(nScene)
+	tDir = $tWork + "/w" + String(nScene)
+	MakeDir(tDir)
+	return tDir
+end
+
+# a file written in the staging folder, which no watcher reads
+func Stage(tName, tText)
+	Write($tStage + "/" + tName, tText)
+end
+
+# a staged file moved into a watched folder in one step, so a watcher finds it whole or not at all
+func Bring(tName, tInto)
+	Rename($tStage + "/" + tName, tInto + "/" + tName)
+end
+
+# the events a watcher reports until tWant is among them: a poll every 50 ms, at most 100 of them
+func Gather(xW, tWant)
+	tAll = ""
+	for k = 1 to 100
+		tAll = tAll + String(stzenginefswatchpoll(xW))
+		if SubStr(tAll, tWant) > 0
+			return tAll
+		end
+		SysSleep(50)
+	end
+	return tAll
+end
+
+# the events a watcher reports, after tSoFar, until they hold nBytes: a poll every 50 ms, at most 100 of them
+func GatherBytes(xW, tSoFar, nBytes)
+	tAll = tSoFar
+	for k = 1 to 100
+		if Len(tAll) >= nBytes
+			return tAll
+		end
+		tAll = tAll + String(stzenginefswatchpoll(xW))
+		SysSleep(50)
+	end
+	return tAll
+end
+
+# what a watcher reports in the next 700 ms, when nothing changes: about three of its 250 ms scans
+func Settle(xW)
+	SysSleep(700)
+	return String(stzenginefswatchpoll(xW))
+end
+
+# the k-th name of 100 bytes: n001 then 96 x
+func LongName(nK)
+	return "n" + Right("00" + String(nK), 3) + Copy("x", 96)
+end
+
+# the files left in the work folder's folders, then the folders, then the work folder; what stays is named
+func Cleanup
+	? ""
+	try
+		vDirs = Dir($tWork)
+		nDirs = Len(vDirs)
+		for i = 1 to nDirs
+			if vDirs[i][2] = 1
+				tSub = $tWork + "/" + vDirs[i][1]
+				vFiles = Dir(tSub)
+				nFiles = Len(vFiles)
+				for j = 1 to nFiles
+					if vFiles[j][2] = 0
+						Remove(tSub + "/" + vFiles[j][1])
+					end
+				end
+			end
+		end
+		hCall = $sDoors.Invocation("remover", ["-c", "import os,sys; w=sys.argv[1]; [os.rmdir(os.path.join(w,d)) for d in sorted(os.listdir(w))]; os.rmdir(w)", $tWork])
+		System(hCall)
+	catch e
+		? "the work folder could not be emptied: " + e
+	end
+	if DirExists($tWork)
+		? "NOTE: the work folder is still there; remove it by hand: " + $tWork
+	else
+		? "the work folder is removed"
+	end
+end
+
+# ---- scene 0: the seam (4) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	tDir = Fresh(0)
+	xW = 0
+	try
+		xW = stzenginefswatchstart(tDir)
+		bLive = xW > 0
+		Chk("stzenginefswatchstart answers a watcher's handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefswatchstart raised: " + e
+	end
+	try
+		Chk("stzenginefswatchlasterror answers an empty text after a start", stzenginefswatchlasterror(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefswatchlasterror raised: " + e
+	end
+	try
+		Chk("stzenginefswatchpoll answers an empty text when nothing changed", stzenginefswatchpoll(xW), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefswatchpoll raised: " + e
+	end
+	try
+		Chk("stzenginefswatchstop answers nothing", stzenginefswatchstop(xW), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefswatchstop raised: " + e
+	end
+end
+
+# ---- scene 1: ADD, MOD and DEL (4) -----------------------------------------------------------------------------------------
+
+func SceneKinds
+	tDir = Fresh(1)
+	xW = stzenginefswatchstart(tDir)
+	Stage("b.txt", "bee")
+	Bring("b.txt", tDir)
+	tAll = Gather(xW, Ev("ADD", "b.txt"))
+	tAll = tAll + Settle(xW)
+	Chk("a file that arrives is reported once: ADD, a tab, b.txt, a newline", tAll, Ev("ADD", "b.txt"))
+	Write(tDir + "/b.txt", "bee bee bee")
+	tAll = Gather(xW, Ev("MOD", "b.txt"))
+	tAll = tAll + Settle(xW)
+	# a write the watcher finds half done (the file emptied, not yet written) reads as two changes of the same file
+	if tAll = Ev("MOD", "b.txt") + Ev("MOD", "b.txt")
+		tAll = Ev("MOD", "b.txt")
+	end
+	Chk("the file written again, longer, is reported modified: MOD b.txt", tAll, Ev("MOD", "b.txt"))
+	Rename(tDir + "/b.txt", tDir + "/c.txt")
+	tAll = Gather(xW, Ev("DEL", "b.txt"))
+	tAll = tAll + Settle(xW)
+	Chk("a rename inside the folder, seen by one scan: ADD c.txt, then DEL b.txt", tAll, Ev("ADD", "c.txt") + Ev("DEL", "b.txt"))
+	Remove(tDir + "/c.txt")
+	tAll = Gather(xW, Ev("DEL", "c.txt"))
+	tAll = tAll + Settle(xW)
+	Chk("a file removed is reported once: DEL c.txt", tAll, Ev("DEL", "c.txt"))
+	stzenginefswatchstop(xW)
+end
+
+# ---- scene 2: files present at the start, unchanged (3) --------------------------------------------------------------------
+
+func SceneStill
+	tDir = Fresh(2)
+	Stage("x.txt", "ex")
+	Stage("y.txt", "why")
+	Bring("x.txt", tDir)
+	Bring("y.txt", tDir)
+	xW = stzenginefswatchstart(tDir)
+	SysSleep(1000)
+	Chk("two files present at the start, unchanged: nothing is reported in a second", stzenginefswatchpoll(xW), "")
+	Chk("  nor in the next 700 ms", Settle(xW), "")
+	Remove(tDir + "/x.txt")
+	Remove(tDir + "/y.txt")
+	tAll = GatherBytes(xW, "", 20)
+	tAll = tAll + Settle(xW)
+	# the order of two removals one scan finds is the watcher's own
+	if tAll = Ev("DEL", "y.txt") + Ev("DEL", "x.txt")
+		tAll = Ev("DEL", "x.txt") + Ev("DEL", "y.txt")
+	end
+	Chk("both removed: one DEL each, in either order", tAll, Ev("DEL", "x.txt") + Ev("DEL", "y.txt"))
+	stzenginefswatchstop(xW)
+end
+
+# ---- scene 3: several files at once (4) ------------------------------------------------------------------------------------
+
+func SceneSeveral
+	tDir = Fresh(3)
+	xW = stzenginefswatchstart(tDir)
+	for k = 1 to 3
+		Stage("f" + String(k) + ".txt", Copy("f", k))
+	end
+	for k = 1 to 3
+		Bring("f" + String(k) + ".txt", tDir)
+	end
+	tAll = GatherBytes(xW, "", 33)
+	tAll = tAll + Settle(xW)
+	bHas = SubStr(tAll, Ev("ADD", "f1.txt")) > 0
+	Chk("three files arrive: f1.txt is reported added", bHas, true)
+	bHas = SubStr(tAll, Ev("ADD", "f2.txt")) > 0
+	Chk("  f2.txt too", bHas, true)
+	bHas = SubStr(tAll, Ev("ADD", "f3.txt")) > 0
+	Chk("  f3.txt too", bHas, true)
+	Chk("  and nothing else: 33 bytes of events, three of 11", Len(tAll), 33)
+	stzenginefswatchstop(xW)
+	for k = 1 to 3
+		Remove(tDir + "/f" + String(k) + ".txt")
+	end
+end
+
+# ---- scene 4: two watchers of one folder (2) -------------------------------------------------------------------------------
+
+func SceneTwo
+	tDir = Fresh(4)
+	xA = stzenginefswatchstart(tDir)
+	xB = stzenginefswatchstart(tDir)
+	Stage("g.txt", "gee")
+	Bring("g.txt", tDir)
+	tA = Gather(xA, Ev("ADD", "g.txt"))
+	tB = Gather(xB, Ev("ADD", "g.txt"))
+	Chk("two watchers of one folder: the first reports the file", tA, Ev("ADD", "g.txt"))
+	Chk("  and the second, polled after the first was drained, reports it too", tB, Ev("ADD", "g.txt"))
+	stzenginefswatchstop(xA)
+	stzenginefswatchstop(xB)
+	Remove(tDir + "/g.txt")
+end
+
+# ---- scene 5: a name that is not ASCII (1) ---------------------------------------------------------------------------------
+
+func SceneName
+	tDir = Fresh(5)
+	tName = "caf" + Char(195) + Char(169) + ".txt"
+	xW = stzenginefswatchstart(tDir)
+	Stage(tName, "x")
+	Bring(tName, tDir)
+	tAll = Gather(xW, Ev("ADD", tName))
+	tAll = tAll + Settle(xW)
+	Chk("cafe-acute.txt is reported in its UTF-8 bytes", tAll, Ev("ADD", tName))
+	stzenginefswatchstop(xW)
+	Remove(tDir + "/" + tName)
+end
+
+# ---- scene 6: a folder that does not exist, an empty path, the last error (7) ----------------------------------------------
+
+func SceneErrors
+	xW = stzenginefswatchstart($tWork + "/none")
+	bLive = xW > 0
+	Chk("a folder that does not exist: start still answers a watcher", bLive, true)
+	Chk("  and the last error is empty", stzenginefswatchlasterror(), "")
+	SysSleep(700)
+	Chk("  and the watcher reports nothing", stzenginefswatchpoll(xW), "")
+	Chk("start of an empty path answers the null handle 0", stzenginefswatchstart(""), 0)
+	Chk("  and the last error is: empty path", stzenginefswatchlasterror(), "empty path")
+	stzenginefswatchpoll(xW)
+	Chk("a poll leaves the last error as it was", stzenginefswatchlasterror(), "empty path")
+	stzenginefswatchstop(xW)
+	tDir = Fresh(6)
+	xV = stzenginefswatchstart(tDir)
+	Chk("a start that succeeds empties the last error", stzenginefswatchlasterror(), "")
+	stzenginefswatchstop(xV)
+end
+
+# ---- scene 7: more than 64 KB of events in one poll (2) --------------------------------------------------------------------
+
+func SceneLarge
+	tDir = Fresh(7)
+	xW = stzenginefswatchstart(tDir)
+	for k = 1 to 700
+		Stage(LongName(k), "x")
+	end
+	for k = 1 to 700
+		Bring(LongName(k), tDir)
+	end
+	SysSleep(1500)
+	tFirst = String(stzenginefswatchpoll(xW))
+	tAll = GatherBytes(xW, tFirst, 73500)
+	tAll = tAll + Settle(xW)
+	bBig = Len(tFirst) > 65536
+	Chk("700 files arrive: one poll answers more than 65,536 bytes of events", bBig, true)
+	Chk("  and every event arrives: 700 ADD lines of 105 bytes, 73,500 bytes", Len(tAll), 73500)
+	stzenginefswatchstop(xW)
+	for k = 1 to 700
+		Remove(tDir + "/" + LongName(k))
+	end
+end
+
+# ---- scene 8: handles and the input rule (16) ------------------------------------------------------------------------------
+# The cases are written in fswatch_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkAnswer("poll of the null handle 0 answers an empty text", "nullpoll", "")
+	ChkAnswer("poll of Haro's empty value answers an empty text", "emptypoll", "")
+	ChkAnswer("stop of the null handle 0 answers nothing", "nullstop", "")
+	ChkAnswer("a second stop of the same watcher answers nothing", "stoptwice", "")
+	ChkRefused("poll of a stopped watcher's handle is refused", "stalepoll")
+	ChkRefused("poll of 12345, a number that is no handle, is refused", "nohandle")
+	ChkRefused("poll(1.5): a fraction is no handle", "frachandle")
+	ChkRefused("poll(-1): a negative number is no handle", "neghandle")
+	ChkRefused("poll(" + $tQ + "abc" + $tQ + "): a text is no handle", "texthandle")
+	ChkRefused("start(42): a number where a text is wanted", "startnumber")
+	ChkRefused("start(): one argument missing", "startmissing")
+	ChkRefused("start(path, 1): one argument too many", "startextra")
+	ChkRefused("poll(watcher, 1): one argument too many", "pollextra")
+	ChkRefused("lasterror(1): one argument too many", "errorextra")
+	ChkRefused("stop(): one argument missing", "stopmissing")
+	ChkAnswer("after a refusal the library answers the next call: start of an empty path answers 0", "after", "0")
+end

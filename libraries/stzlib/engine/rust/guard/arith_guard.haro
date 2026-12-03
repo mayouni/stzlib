@@ -1,0 +1,270 @@
+# arith_guard.haro -- the frozen host guard of the arith group, on haro.exe
+#
+# WHAT THIS IS. The two names a stz_arith library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/arith.zig and ring_bridge_arith.zig at
+# stzlib 9f08c4dec (its ten test blocks first) and computed by hand. stz_arith had no host guard in stzlib, and nothing
+# in the library calls it (PORT-MAP.md); this is its first.
+#
+# The contract as arith.zig writes it: an expression of numbers (digits with at most one point), + - * / %, parentheses
+# and a unary minus or plus, with spaces, tabs, carriage returns and line feeds between them; * / % bind before + -,
+# and each level goes left to right. % is Zig's @mod, the floored remainder with the divisor's sign. An expression that
+# is empty, longer than 1,024 bytes, does not parse, divides by 0 or is followed by anything but spaces has no value:
+# eval answers 0, evald its default. Every expected double is one whose text is exact.
+#
+# Scenes 5 and 6 run each case in a child process (arith_refusal.haro, on the same haro), so a library that STOPS the
+# host on such a value is seen as an exit code, and the guard goes on:
+#   5  DEEP EXPRESSIONS INSIDE THE LIMIT: 511 nested parentheses, 1,023 unary minuses. 2 cases.
+#   6  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a number or a list where the
+#      expression is wanted, a text where the default is, an integer no double holds exactly, a missing or an extra
+#      argument -- is refused with an error Haro can catch, never converted. 8 cases, and 1 check that the library
+#      still answers after a refusal.
+#
+# THE LAW. This file and arith_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_ARITH_DLL=<absolute path of the library> haro arith_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 71 -- 2 for the seam, 10 test blocks, 26 for the grammar, 18 for expressions with no value, 4 for
+# the length limit, 2 in scene 5, 9 in scene 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 71
+$tDll = SysGet("STZ_ARITH_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_ARITH_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "arith guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 5 and 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the ten test blocks of arith.zig", 1)
+Scene("2. the grammar: precedence, order, signs, numbers, spaces, the remainder", 2)
+Scene("3. an expression with no value: eval answers 0, evald its default", 3)
+Scene("4. the length limit: 1,024 bytes", 4)
+Scene("5. deep expressions inside the limit", 5)
+Scene("6. the input rule: a value the type cannot hold is refused, never converted", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "arith guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneTestBlocks()
+		elseif nWhich = 2
+			SceneGrammar()
+		elseif nWhich = 3
+			SceneNoValue()
+		elseif nWhich = 4
+			SceneLimit()
+		elseif nWhich = 5
+			SceneDeep()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "arith_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "arith") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (2) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginearitheval answers", stzenginearitheval("2+3"), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginearitheval raised: " + e
+	end
+	try
+		Chk("stzenginearithevald answers", stzenginearithevald("bad", 42), 42)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginearithevald raised: " + e
+	end
+end
+
+# ---- scene 1: the ten test blocks (10) --------------------------------------------------------------------------------
+
+func SceneTestBlocks
+	Chk("2+3 = 5",                                  stzenginearitheval("2+3"), 5)
+	Chk("2+3*4 = 14: * before +",                   stzenginearitheval("2+3*4"), 14)
+	Chk("(2+3)*4 = 20",                             stzenginearitheval("(2+3)*4"), 20)
+	Chk("3.14*2 = 6.28",                            stzenginearitheval("3.14*2"), 6.28f)
+	Chk("-5+3 = -2",                                stzenginearitheval("-5+3"), -2)
+	Chk("10/4 = 2.5",                               stzenginearitheval("10/4"), 2.5f)
+	Chk("10%3 = 1",                                 stzenginearitheval("10%3"), 1)
+	Chk("5/0 has no value: eval answers 0",         stzenginearitheval("5/0"), 0)
+	Chk("evald(bad, 42) = 42",                      stzenginearithevald("bad", 42), 42)
+	Chk("' 1 + 2 ' = 3: spaces are skipped",        stzenginearitheval(" 1 + 2 "), 3)
+end
+
+# ---- scene 2: the grammar (26) ----------------------------------------------------------------------------------------
+
+func SceneGrammar
+	Chk("100 = 100",                                stzenginearitheval("100"), 100)
+	Chk("2*(3+4)*5 = 70",                           stzenginearitheval("2*(3+4)*5"), 70)
+	Chk("2--3 = 5: a unary minus after a minus",    stzenginearitheval("2--3"), 5)
+	Chk("--5 = 5",                                  stzenginearitheval("--5"), 5)
+	Chk("+5 = 5: a unary plus",                     stzenginearitheval("+5"), 5)
+	Chk("-(2+3) = -5",                              stzenginearitheval("-(2+3)"), -5)
+	Chk("2*-3 = -6",                                stzenginearitheval("2*-3"), -6)
+	Chk("8/2/2 = 2: left to right",                 stzenginearitheval("8/2/2"), 2)
+	Chk("10-2-3 = 5: left to right",                stzenginearitheval("10-2-3"), 5)
+	Chk("2+3*4-6/2 = 11",                           stzenginearitheval("2+3*4-6/2"), 11)
+	Chk("((7)) = 7",                                stzenginearitheval("((7))"), 7)
+	Chk("0.1+0.2 = 0.30000000000000004, in doubles", stzenginearitheval("0.1+0.2"), 0.30000000000000004f)
+	Chk("1/3 = 0.3333333333333333",                 stzenginearitheval("1/3"), 0.3333333333333333f)
+	Chk("7/2 = 3.5",                                stzenginearitheval("7/2"), 3.5f)
+	Chk(".5+.5 = 1: a number may start with its point", stzenginearitheval(".5+.5"), 1)
+	Chk("5. = 5: a number may end with its point",  stzenginearitheval("5."), 5)
+	Chk("007 = 7",                                  stzenginearitheval("007"), 7)
+	Chk("tab 3 line-feed * carriage-return 2 = 6: all three are spaces", stzenginearitheval(Char(9) + "3" + Char(10) + "*" + Char(13) + "2"), 6)
+	Chk("7.5%2 = 1.5",                              stzenginearitheval("7.5%2"), 1.5f)
+	Chk("-7%3 = 2: % has the divisor's sign",       stzenginearitheval("-7%3"), 2)
+	Chk("7%-3 = -2",                                stzenginearitheval("7%-3"), -2)
+	Chk("-7%-3 = -1",                               stzenginearitheval("-7%-3"), -1)
+	Chk("0/5 = 0",                                  stzenginearitheval("0/5"), 0)
+	Chk("1.5*1.5 = 2.25",                           stzenginearitheval("1.5*1.5"), 2.25f)
+	Chk("2*3%4 = 2: * and % left to right",         stzenginearitheval("2*3%4"), 2)
+	Chk("12345678901234567890 is the double nearest it", stzenginearitheval("12345678901234567890"), 12345678901234567890.0f)
+end
+
+# ---- scene 3: an expression with no value (18) ------------------------------------------------------------------------
+
+func SceneNoValue
+	Chk("empty: 0",                                 stzenginearitheval(""), 0)
+	Chk("spaces only: 0",                           stzenginearitheval("   "), 0)
+	Chk("(2+3 unclosed: 0",                         stzenginearitheval("(2+3"), 0)
+	Chk("2+ with nothing after: 0",                 stzenginearitheval("2+"), 0)
+	Chk("2 3, a number after the expression: 0",    stzenginearitheval("2 3"), 0)
+	Chk("abc: 0",                                   stzenginearitheval("abc"), 0)
+	Chk(". alone: 0",                               stzenginearitheval("."), 0)
+	Chk("2) with no opening: 0",                    stzenginearitheval("2)"), 0)
+	Chk("*5 with nothing before: 0",                stzenginearitheval("*5"), 0)
+	Chk("1.5.2, two points: 0",                     stzenginearitheval("1.5.2"), 0)
+	Chk("5%0, a remainder by 0: 0",                 stzenginearitheval("5%0"), 0)
+	Chk("1e3, no exponent notation: 0",             stzenginearitheval("1e3"), 0)
+	Chk("evald(empty, 7) = 7",                      stzenginearithevald("", 7), 7)
+	Chk("evald(5/0, -1) = -1",                      stzenginearithevald("5/0", -1), -1)
+	Chk("evald(2+2, 42) = 4: a value wins",         stzenginearithevald("2+2", 42), 4)
+	Chk("evald((, 1.5) = 1.5",                      stzenginearithevald("(", 1.5f), 1.5f)
+	Chk("evald(0, 9) = 0: a value of 0 is a value", stzenginearithevald("0", 9), 0)
+	Chk("evald(x, -2.5) = -2.5",                    stzenginearithevald("x", -2.5f), -2.5f)
+end
+
+# ---- scene 4: the length limit (4) ------------------------------------------------------------------------------------
+# "1" and 511 times "+1" is 1,023 bytes and worth 512; one space before it makes 1,024 bytes, two make 1,025.
+
+func SceneLimit
+	tLong = "1" + Copy("+1", 511)
+	Chk("1,023 bytes: 512",                         stzenginearitheval(tLong), 512)
+	Chk("1,024 bytes, the longest evaluated: 512",  stzenginearitheval(" " + tLong), 512)
+	Chk("1,025 bytes, past the limit: 0",           stzenginearitheval("  " + tLong), 0)
+	Chk("1,025 bytes, evald: the default 99",       stzenginearithevald("  " + tLong, 99), 99)
+end
+
+# ---- scene 5: deep expressions inside the limit (2) ---------------------------------------------------------------------
+
+func SceneDeep
+	ChkAnswer("511 nested parentheses around 1 (1,023 bytes) = 1", "deepparens", "1")
+	ChkAnswer("1,023 unary minuses before 1 (1,024 bytes) = -1", "deepminus", "-1")
+end
+
+# ---- scene 6: the input rule (9) ---------------------------------------------------------------------------------------
+# The cases are written in arith_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("eval(5): a number is no expression", "number")
+	ChkRefused("eval([1]): a list is no expression", "list")
+	ChkRefused("eval(): the expression missing", "missing")
+	ChkRefused("eval(" + $tQ + "1" + $tQ + ", " + $tQ + "2" + $tQ + "): one argument too many", "extra")
+	ChkRefused("evald(" + $tQ + "1+1" + $tQ + "): the default missing", "dmissing")
+	ChkRefused("evald(" + $tQ + "1+1" + $tQ + ", " + $tQ + "x" + $tQ + "): a text is no default", "dtext")
+	ChkRefused("evald(" + $tQ + "1+1" + $tQ + ", 2^53 + 1): no double holds it exactly", "dbigint")
+	ChkRefused("evald(5, 1): a number is no expression", "dnumber")
+	ChkAnswer("after a refusal the library answers the next call: eval(2+2) = 4", "after", "4")
+end

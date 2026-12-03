@@ -1,0 +1,69 @@
+# reaxis_refusal.haro -- one case of scenes 7 and 8 of reaxis_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_REAXIS_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# Each child is a new process, so its table starts empty.
+#
+#   haro reaxis_refusal.haro <case>
+
+LoadLib(SysGet("STZ_REAXIS_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "fire127" or tCase = "fire128"
+		nRules = 128
+		if tCase = "fire127"
+			nRules = 127
+		end
+		tAction = Copy("a", 128)
+		for i = 1 to nRules
+			xA = stzenginereaxisaddrule("", tAction)
+		end
+		xA = stzenginereaxisemit("e")
+	elseif tCase = "addnumber"
+		xA = stzenginereaxisaddrule(5, "a")
+	elseif tCase = "addaction"
+		xA = stzenginereaxisaddrule("a", 5)
+	elseif tCase = "addmissing"
+		xA = stzenginereaxisaddrule("a")
+	elseif tCase = "addextra"
+		xA = stzenginereaxisaddrule("a", "b", "c")
+	elseif tCase = "emitnumber"
+		xA = stzenginereaxisemit(5)
+	elseif tCase = "emitmissing"
+		xA = stzenginereaxisemit()
+	elseif tCase = "matchlist"
+		xA = stzenginereaxismatchcount([1])
+	elseif tCase = "countextra"
+		xA = stzenginereaxisrulecount(1)
+	elseif tCase = "clearextra"
+		xA = stzenginereaxisclear(1)
+	elseif tCase = "removefraction"
+		xA = stzenginereaxisremoverule(1.5f)
+	elseif tCase = "removepast"
+		xA = stzenginereaxisremoverule(3000000000)
+	elseif tCase = "removetext"
+		xA = stzenginereaxisremoverule("1")
+	elseif tCase = "removemissing"
+		xA = stzenginereaxisremoverule()
+	elseif tCase = "after"
+		try
+			xA = stzenginereaxisaddrule(5, "a")
+		catch e
+			xA = 0
+		end
+		xA = stzenginereaxisaddrule("a", "b")
+	else
+		Raise("reaxis_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

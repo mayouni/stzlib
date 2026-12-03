@@ -1,0 +1,342 @@
+# reaxis_guard.haro -- the frozen host guard of the reaxis group, on haro.exe
+#
+# WHAT THIS IS. The six names a stz_reaxis library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/reaxis.zig and ring_bridge_reaxis.zig at
+# stzlib 9f08c4dec (its five test blocks first) and computed by hand. stz_reaxis had no host guard in stzlib, and
+# nothing in the library calls it (PORT-MAP.md); this is its first.
+#
+# The contract as reaxis.zig writes it: one table of the process holds up to 128 rules, each a pattern and an action;
+# an add answers the new rule's index, the first free slot, or -1 when the table is full. An event fires every active
+# rule whose pattern it contains, compared byte for byte (an empty pattern is in every event), and emit answers how
+# many fired. match_count counts the rules whose pattern equals the one given. remove of an index outside the table or
+# of an empty slot removes nothing; remove and clear answer nothing. The table is the process's, so each scene begins
+# with clear.
+#
+# Scene 6 asks that a pattern be kept whole: reaxis.zig keeps at most 128 bytes of a pattern and of an action.
+# Scenes 7 and 8 run each case in a child process (reaxis_refusal.haro, on the same haro), so a library that STOPS
+# the host on such a value is seen as an exit code, and the guard goes on:
+#   7  EVERY RULE FIRES WITH A LONG ACTION. 127 and 128 rules of 128-byte actions, all fired by one event: 127 and 128.
+#      The Zig bridge writes the fired actions into a 16,384-byte buffer it does not bound; 128 of them need 16,512.
+#   8  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a number or a list where a text
+#      is wanted, a fraction, a number past the range of an i32, a text where an index is wanted, a missing or an extra
+#      argument -- is refused with an error Haro can catch, never converted. 13 cases, and 1 check that the library
+#      still answers after a refusal, and added nothing on the refused call.
+#
+# THE LAW. This file and reaxis_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_REAXIS_DLL=<absolute path of the library> haro reaxis_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 72 -- 6 for the seam, 44 in scenes 1 to 5, 6 in scene 6, 2 in scene 7, 14 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 72
+$tDll = SysGet("STZ_REAXIS_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_REAXIS_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "reaxis guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 and 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. add and count", 1)
+Scene("2. emit: an event fires the rules whose pattern it contains", 2)
+Scene("3. match_count: the rules whose pattern equals the one given", 3)
+Scene("4. remove, and the slot it frees", 4)
+Scene("5. the table holds 128", 5)
+Scene("6. a pattern past 128 bytes is kept whole", 6)
+Scene("7. every rule fires with a long action", 7)
+Scene("8. the input rule: a value the type cannot hold is refused, never converted", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "reaxis guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneAdd()
+		elseif nWhich = 2
+			SceneEmit()
+		elseif nWhich = 3
+			SceneMatchCount()
+		elseif nWhich = 4
+			SceneRemove()
+		elseif nWhich = 5
+			SceneTable()
+		elseif nWhich = 6
+			SceneWhole()
+		elseif nWhich = 7
+			SceneFullFire()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "reaxis_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "reaxis") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (6) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginereaxisclear answers nothing", stzenginereaxisclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereaxisclear raised: " + e
+	end
+	try
+		Chk("stzenginereaxisaddrule answers index 0", stzenginereaxisaddrule("error", "alert"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereaxisaddrule raised: " + e
+	end
+	try
+		Chk("stzenginereaxisrulecount answers 1", stzenginereaxisrulecount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereaxisrulecount raised: " + e
+	end
+	try
+		Chk("stzenginereaxisemit answers 1", stzenginereaxisemit("system error occurred"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereaxisemit raised: " + e
+	end
+	try
+		Chk("stzenginereaxismatchcount answers 1", stzenginereaxismatchcount("error"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereaxismatchcount raised: " + e
+	end
+	try
+		Chk("stzenginereaxisremoverule answers nothing", stzenginereaxisremoverule(0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereaxisremoverule raised: " + e
+	end
+end
+
+# ---- scene 1: add and count (8) ---------------------------------------------------------------------------------------
+
+func SceneAdd
+	stzenginereaxisclear()
+	Chk("add(error, alert) = 0",                    stzenginereaxisaddrule("error", "alert"), 0)
+	Chk("rule_count = 1",                           stzenginereaxisrulecount(), 1)
+	Chk("add(warn, log) = 1",                       stzenginereaxisaddrule("warn", "log"), 1)
+	Chk("rule_count = 2",                           stzenginereaxisrulecount(), 2)
+	Chk("add(error, alert) again = 2: a rule may repeat", stzenginereaxisaddrule("error", "alert"), 2)
+	Chk("rule_count = 3",                           stzenginereaxisrulecount(), 3)
+	stzenginereaxisclear()
+	Chk("after clear, rule_count = 0",              stzenginereaxisrulecount(), 0)
+	Chk("after clear, the first add is index 0 again", stzenginereaxisaddrule("x", "y"), 0)
+end
+
+# ---- scene 2: emit (11) -----------------------------------------------------------------------------------------------
+
+func SceneEmit
+	stzenginereaxisclear()
+	stzenginereaxisaddrule("error", "alert")
+	stzenginereaxisaddrule("warn", "log")
+	Chk("emit(system error occurred) = 1",          stzenginereaxisemit("system error occurred"), 1)
+	Chk("emit(all good) = 0",                       stzenginereaxisemit("all good"), 0)
+	Chk("emit(error and warn) = 2",                 stzenginereaxisemit("error and warn"), 2)
+	Chk("emit(error) = 1: the event is the pattern", stzenginereaxisemit("error"), 1)
+	Chk("emit(err) = 0: shorter than the pattern",  stzenginereaxisemit("err"), 0)
+	Chk("emit(ERROR) = 0: bytes compared as they are", stzenginereaxisemit("ERROR"), 0)
+	Chk("emit(empty) = 0",                          stzenginereaxisemit(""), 0)
+	Chk("emit(warnerror) = 2",                      stzenginereaxisemit("warnerror"), 2)
+	Chk("emit(errorerror) = 1: a rule fires once per event", stzenginereaxisemit("errorerror"), 1)
+	stzenginereaxisaddrule("", "always")
+	Chk("an empty pattern is in every event: emit(anything) = 1", stzenginereaxisemit("anything"), 1)
+	Chk("even in the empty event: emit(empty) = 1", stzenginereaxisemit(""), 1)
+end
+
+# ---- scene 3: match_count (7) -----------------------------------------------------------------------------------------
+
+func SceneMatchCount
+	stzenginereaxisclear()
+	stzenginereaxisaddrule("error", "a1")
+	stzenginereaxisaddrule("error", "a2")
+	stzenginereaxisaddrule("warn", "a3")
+	Chk("match_count(error) = 2",                   stzenginereaxismatchcount("error"), 2)
+	Chk("match_count(warn) = 1",                    stzenginereaxismatchcount("warn"), 1)
+	Chk("match_count(err) = 0: equal patterns only", stzenginereaxismatchcount("err"), 0)
+	Chk("match_count(errors) = 0",                  stzenginereaxismatchcount("errors"), 0)
+	Chk("match_count(empty) = 0",                   stzenginereaxismatchcount(""), 0)
+	Chk("match_count(ERROR) = 0",                   stzenginereaxismatchcount("ERROR"), 0)
+	stzenginereaxisaddrule("", "x")
+	Chk("with an empty pattern added, match_count(empty) = 1", stzenginereaxismatchcount(""), 1)
+end
+
+# ---- scene 4: remove (12) ---------------------------------------------------------------------------------------------
+
+func SceneRemove
+	stzenginereaxisclear()
+	xI = stzenginereaxisaddrule("test", "action")
+	Chk("add(test, action) = 0",                    xI, 0)
+	Chk("remove(0) answers nothing",                stzenginereaxisremoverule(xI), "")
+	Chk("rule_count after the remove = 0",          stzenginereaxisrulecount(), 0)
+	stzenginereaxisremoverule(xI)
+	Chk("a second remove(0) removes nothing: rule_count = 0", stzenginereaxisrulecount(), 0)
+	Chk("a removed rule does not fire: emit(test) = 0", stzenginereaxisemit("test"), 0)
+	stzenginereaxisclear()
+	stzenginereaxisaddrule("a", "x")
+	stzenginereaxisaddrule("b", "x")
+	stzenginereaxisaddrule("c", "x")
+	stzenginereaxisremoverule(1)
+	Chk("remove(1) of three: rule_count = 2",       stzenginereaxisrulecount(), 2)
+	Chk("the next add takes the first free slot: 1", stzenginereaxisaddrule("d", "x"), 1)
+	Chk("rule_count = 3",                           stzenginereaxisrulecount(), 3)
+	stzenginereaxisremoverule(-1)
+	Chk("remove(-1), before the table, removes nothing: 3", stzenginereaxisrulecount(), 3)
+	stzenginereaxisremoverule(128)
+	Chk("remove(128), past the table, removes nothing: 3", stzenginereaxisrulecount(), 3)
+	stzenginereaxisremoverule(127)
+	Chk("remove(127), an empty slot, removes nothing: 3", stzenginereaxisrulecount(), 3)
+	Chk("b is gone, d took its slot: match_count(b) = 0", stzenginereaxismatchcount("b"), 0)
+end
+
+# ---- scene 5: the table holds 128 (6) ---------------------------------------------------------------------------------
+
+func SceneTable
+	stzenginereaxisclear()
+	nBad = 0
+	for i = 1 to 128
+		if String(stzenginereaxisaddrule("p" + String(i), "a")) != String(i - 1)
+			nBad = nBad + 1
+		end
+	end
+	Chk("128 adds answer the indexes 0 to 127",     nBad, 0)
+	Chk("the 129th add = -1: the table is full",    stzenginereaxisaddrule("one more", "a"), -1)
+	Chk("rule_count = 128",                         stzenginereaxisrulecount(), 128)
+	stzenginereaxisremoverule(5)
+	Chk("after remove(5), the next add = 5",        stzenginereaxisaddrule("again", "a"), 5)
+	Chk("rule_count = 128 again",                   stzenginereaxisrulecount(), 128)
+	Chk("emit(p12) = 2: p1 and p12 are in it",      stzenginereaxisemit("p12"), 2)
+	stzenginereaxisclear()
+end
+
+# ---- scene 6: a pattern past 128 bytes is kept whole (6) ---------------------------------------------------------------
+# The pattern is 128 x's and TAIL, 132 bytes. An event holding only the 128 x's does not hold the pattern.
+
+func SceneWhole
+	stzenginereaxisclear()
+	tLong = Copy("x", 128) + "TAIL"
+	Chk("add(the 132-byte pattern, a) = 0",         stzenginereaxisaddrule(tLong, "a"), 0)
+	Chk("emit(the pattern) = 1",                    stzenginereaxisemit(tLong), 1)
+	Chk("emit(zz + the pattern + zz) = 1",          stzenginereaxisemit("zz" + tLong + "zz"), 1)
+	Chk("emit(its first 128 bytes) = 0: they are not the pattern", stzenginereaxisemit(Copy("x", 128)), 0)
+	Chk("match_count(the pattern) = 1",             stzenginereaxismatchcount(tLong), 1)
+	Chk("match_count(its first 128 bytes) = 0",     stzenginereaxismatchcount(Copy("x", 128)), 0)
+	stzenginereaxisclear()
+end
+
+# ---- scene 7: every rule fires with a long action (2) ------------------------------------------------------------------
+
+func SceneFullFire
+	ChkAnswer("127 rules of 128-byte actions, one event fires all: 127", "fire127", "127")
+	ChkAnswer("128 rules of 128-byte actions, one event fires all: 128", "fire128", "128")
+end
+
+# ---- scene 8: the input rule (14) --------------------------------------------------------------------------------------
+# The cases are written in reaxis_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("add(5, " + $tQ + "a" + $tQ + "): a number is no pattern", "addnumber")
+	ChkRefused("add(" + $tQ + "a" + $tQ + ", 5): a number is no action", "addaction")
+	ChkRefused("add(" + $tQ + "a" + $tQ + "): the action missing", "addmissing")
+	ChkRefused("add(a, b, c): one argument too many", "addextra")
+	ChkRefused("emit(5): a number is no event", "emitnumber")
+	ChkRefused("emit(): the event missing", "emitmissing")
+	ChkRefused("match_count([1]): a list is no pattern", "matchlist")
+	ChkRefused("rule_count(1): one argument too many", "countextra")
+	ChkRefused("clear(1): one argument too many", "clearextra")
+	ChkRefused("remove(1.5): a fraction is no index", "removefraction")
+	ChkRefused("remove(3000000000): past the largest i32", "removepast")
+	ChkRefused("remove(" + $tQ + "1" + $tQ + "): a text is no index", "removetext")
+	ChkRefused("remove(): the index missing", "removemissing")
+	ChkAnswer("after a refused add, the next add is index 0: nothing was added", "after", "0")
+end

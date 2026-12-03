@@ -1,0 +1,52 @@
+# arith_refusal.haro -- one case of scenes 5 and 6 of arith_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_ARITH_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro arith_refusal.haro <case>
+
+LoadLib(SysGet("STZ_ARITH_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "deepparens"
+		xA = stzenginearitheval(Copy("(", 511) + "1" + Copy(")", 511))
+	elseif tCase = "deepminus"
+		xA = stzenginearitheval(Copy("-", 1023) + "1")
+	elseif tCase = "number"
+		xA = stzenginearitheval(5)
+	elseif tCase = "list"
+		xA = stzenginearitheval([1])
+	elseif tCase = "missing"
+		xA = stzenginearitheval()
+	elseif tCase = "extra"
+		xA = stzenginearitheval("1", "2")
+	elseif tCase = "dmissing"
+		xA = stzenginearithevald("1+1")
+	elseif tCase = "dtext"
+		xA = stzenginearithevald("1+1", "x")
+	elseif tCase = "dbigint"
+		xA = stzenginearithevald("1+1", 9007199254740993)
+	elseif tCase = "dnumber"
+		xA = stzenginearithevald(5, 1)
+	elseif tCase = "after"
+		try
+			xA = stzenginearitheval(5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginearitheval("2+2")
+	else
+		Raise("arith_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

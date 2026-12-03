@@ -1,0 +1,431 @@
+# smallfn_guard.haro -- the frozen host guard of the smallfn group, on haro.exe
+#
+# WHAT THIS IS. The nineteen names a stz_smallfn library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/smallfn.zig and ring_bridge_smallfn.zig
+# at stzlib 9f08c4dec (its eight test blocks first), from the Zig 0.15.2 sources the group calls (std.math.pow, and
+# the language reference's @min, @max, @round and @mod), and computed by hand. stz_smallfn had no host guard in
+# stzlib, and nothing in the library calls it (PORT-MAP.md); this is its first.
+#
+# The contract as smallfn.zig writes it: every argument and every answer is a double, but the sign and the three tests,
+# which answer 1, 0 or -1. A divisor of 0 answers 0 (fmod); a negative answers 0 (sqrt); 0 and a negative answer 0
+# (log_e, log10). @min and @max answer the operand that is not NaN. @round takes a half away from zero. @mod has the
+# divisor's sign: (@divFloor(a, b) * b) + @mod(a, b) == a. std.math.pow answers its own special cases (pow(1, NaN) = 1,
+# pow(x, 0.5) is the square root, a negative base with a fractional exponent is NaN) and multiplies by squaring.
+# Every expected double is one whose text is exact; a NaN is asked through is_nan, since its text carries a sign bit
+# the IEEE operations leave free.
+#
+# Scene 6 runs each case in a child process (smallfn_refusal.haro, on the same haro), so a library that STOPS the host
+# on such a value is seen as an exit code, and the guard goes on:
+#   6  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a text or a list where a number is
+#      wanted, an integer no double holds exactly (2^53 + 1), a missing or an extra argument -- is refused with an error
+#      Haro can catch, never converted. 9 cases, and 1 check that the library still answers after a refusal.
+#
+# THE LAW. This file and smallfn_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_SMALLFN_DLL=<absolute path of the library> haro smallfn_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 136 -- 19 for the seam, 107 in scenes 1 to 5, 10 in scene 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 136
+$tDll = SysGet("STZ_SMALLFN_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_SMALLFN_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "smallfn guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. min, max, abs, sign", 1)
+Scene("2. clamp, lerp, map_range", 2)
+Scene("3. is_nan, is_inf, is_finite", 3)
+Scene("4. ceil, floor, round, trunc", 4)
+Scene("5. fmod, pow, sqrt, log_e, log10", 5)
+Scene("6. the input rule: a value the type cannot hold is refused, never converted", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "smallfn guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneMinMax()
+		elseif nWhich = 2
+			SceneClampLerp()
+		elseif nWhich = 3
+			SceneTests()
+		elseif nWhich = 4
+			SceneRounding()
+		elseif nWhich = 5
+			SceneMath()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "smallfn_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "small") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (19) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xI = Pow(10, 400)
+	try
+		Chk("stzenginesmallmin answers", stzenginesmallmin(2, 5), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallmin raised: " + e
+	end
+	try
+		Chk("stzenginesmallmax answers", stzenginesmallmax(2, 5), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallmax raised: " + e
+	end
+	try
+		Chk("stzenginesmallabs answers", stzenginesmallabs(-3), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallabs raised: " + e
+	end
+	try
+		Chk("stzenginesmallsign answers", stzenginesmallsign(-5), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallsign raised: " + e
+	end
+	try
+		Chk("stzenginesmallclamp answers", stzenginesmallclamp(10, 0, 5), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallclamp raised: " + e
+	end
+	try
+		Chk("stzenginesmalllerp answers", stzenginesmalllerp(0, 10, 0.5f), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmalllerp raised: " + e
+	end
+	try
+		Chk("stzenginesmallmaprange answers", stzenginesmallmaprange(5, 0, 10, 0, 100), 50)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallmaprange raised: " + e
+	end
+	try
+		Chk("stzenginesmallisnan answers", stzenginesmallisnan(xI - xI), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallisnan raised: " + e
+	end
+	try
+		Chk("stzenginesmallisinf answers", stzenginesmallisinf(xI), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallisinf raised: " + e
+	end
+	try
+		Chk("stzenginesmallisfinite answers", stzenginesmallisfinite(42), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallisfinite raised: " + e
+	end
+	try
+		Chk("stzenginesmallceil answers", stzenginesmallceil(3.2f), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallceil raised: " + e
+	end
+	try
+		Chk("stzenginesmallfloor answers", stzenginesmallfloor(3.9f), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallfloor raised: " + e
+	end
+	try
+		Chk("stzenginesmallround answers", stzenginesmallround(3.5f), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallround raised: " + e
+	end
+	try
+		Chk("stzenginesmalltrunc answers", stzenginesmalltrunc(3.9f), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmalltrunc raised: " + e
+	end
+	try
+		Chk("stzenginesmallfmod answers", stzenginesmallfmod(7, 3), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallfmod raised: " + e
+	end
+	try
+		Chk("stzenginesmallpow answers", stzenginesmallpow(2, 3), 8)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallpow raised: " + e
+	end
+	try
+		Chk("stzenginesmallsqrt answers", stzenginesmallsqrt(9), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallsqrt raised: " + e
+	end
+	try
+		Chk("stzenginesmallloge answers", stzenginesmallloge(1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmallloge raised: " + e
+	end
+	try
+		Chk("stzenginesmalllog10 answers", stzenginesmalllog10(1000), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmalllog10 raised: " + e
+	end
+end
+
+# ---- scene 1: min, max, abs, sign (18) --------------------------------------------------------------------------------
+
+func SceneMinMax
+	xI = Pow(10, 400)
+	xN = xI - xI
+	xM = 0.0f - xI
+	Chk("min(2, 5) = 2",                            stzenginesmallmin(2, 5), 2)
+	Chk("max(2, 5) = 5",                            stzenginesmallmax(2, 5), 5)
+	Chk("min(-1.5, 0.5) = -1.5",                    stzenginesmallmin(-1.5f, 0.5f), -1.5f)
+	Chk("max(-1.5, 0.5) = 0.5",                     stzenginesmallmax(-1.5f, 0.5f), 0.5f)
+	Chk("min(NaN, 4) = 4: @min answers the operand that is not NaN", stzenginesmallmin(xN, 4), 4)
+	Chk("max(4, NaN) = 4",                          stzenginesmallmax(4, xN), 4)
+	Chk("min(-infinity, 0) = -infinity",            stzenginesmallmin(xM, 0), xM)
+	Chk("abs(-3) = 3",                              stzenginesmallabs(-3), 3)
+	Chk("abs(2.5) = 2.5",                           stzenginesmallabs(2.5f), 2.5f)
+	Chk("abs(0) = 0",                               stzenginesmallabs(0), 0)
+	Chk("abs(-infinity) = infinity",                stzenginesmallabs(xM), xI)
+	Chk("sign(-5) = -1",                            stzenginesmallsign(-5), -1)
+	Chk("sign(5) = 1",                              stzenginesmallsign(5), 1)
+	Chk("sign(0) = 0",                              stzenginesmallsign(0), 0)
+	Chk("sign(-0.0) = 0",                           stzenginesmallsign(-0.0f), 0)
+	Chk("sign(NaN) = 0: neither above nor below 0", stzenginesmallsign(xN), 0)
+	Chk("sign(-infinity) = -1",                     stzenginesmallsign(xM), -1)
+	Chk("sign(0.001) = 1",                          stzenginesmallsign(0.001f), 1)
+end
+
+# ---- scene 2: clamp, lerp, map_range (21) -----------------------------------------------------------------------------
+
+func SceneClampLerp
+	xI = Pow(10, 400)
+	xN = xI - xI
+	Chk("clamp(10, 0, 5) = 5",                      stzenginesmallclamp(10, 0, 5), 5)
+	Chk("clamp(-1, 0, 5) = 0",                      stzenginesmallclamp(-1, 0, 5), 0)
+	Chk("clamp(3, 0, 5) = 3",                       stzenginesmallclamp(3, 0, 5), 3)
+	Chk("clamp(2.5, 0, 5) = 2.5",                   stzenginesmallclamp(2.5f, 0, 5), 2.5f)
+	Chk("clamp(NaN, 0, 5) = 5: @min(NaN, 5) answers 5", stzenginesmallclamp(xN, 0, 5), 5)
+	Chk("clamp(3, 5, 0) = 5: lo above hi, the @max taken last wins", stzenginesmallclamp(3, 5, 0), 5)
+	Chk("lerp(0, 10, 0.5) = 5",                     stzenginesmalllerp(0, 10, 0.5f), 5)
+	Chk("lerp(0, 10, 0) = 0",                       stzenginesmalllerp(0, 10, 0), 0)
+	Chk("lerp(0, 10, 1) = 10",                      stzenginesmalllerp(0, 10, 1), 10)
+	Chk("lerp(10, 20, 0.25) = 12.5",                stzenginesmalllerp(10, 20, 0.25f), 12.5f)
+	Chk("lerp(2, 4, 2) = 6: t past 1 goes on",      stzenginesmalllerp(2, 4, 2), 6)
+	Chk("lerp(5, 5, 0.3) = 5",                      stzenginesmalllerp(5, 5, 0.3f), 5)
+	Chk("map_range(5, 0, 10, 0, 100) = 50",         stzenginesmallmaprange(5, 0, 10, 0, 100), 50)
+	Chk("map_range(0, 0, 10, 0, 100) = 0",          stzenginesmallmaprange(0, 0, 10, 0, 100), 0)
+	Chk("map_range(10, 0, 10, 0, 100) = 100",       stzenginesmallmaprange(10, 0, 10, 0, 100), 100)
+	Chk("map_range(5, 0, 10, 100, 0) = 50",         stzenginesmallmaprange(5, 0, 10, 100, 0), 50)
+	Chk("map_range(2, 0, 10, 100, 0) = 80: a reversed output range", stzenginesmallmaprange(2, 0, 10, 100, 0), 80)
+	Chk("map_range(7, 3, 3, 1, 9) = 1: an empty input range answers out_lo", stzenginesmallmaprange(7, 3, 3, 1, 9), 1)
+	Chk("map_range(15, 0, 10, 0, 100) = 150: not clamped", stzenginesmallmaprange(15, 0, 10, 0, 100), 150)
+	Chk("map_range(1, 0, 4, 0, 1) = 0.25",          stzenginesmallmaprange(1, 0, 4, 0, 1), 0.25f)
+	Chk("map_range(-5, -10, 0, 0, 1) = 0.5",        stzenginesmallmaprange(-5, -10, 0, 0, 1), 0.5f)
+end
+
+# ---- scene 3: is_nan, is_inf, is_finite (12) ---------------------------------------------------------------------------
+
+func SceneTests
+	xI = Pow(10, 400)
+	xN = xI - xI
+	xM = 0.0f - xI
+	Chk("is_nan(NaN) = 1",                          stzenginesmallisnan(xN), 1)
+	Chk("is_nan(1) = 0",                            stzenginesmallisnan(1), 0)
+	Chk("is_nan(infinity) = 0",                     stzenginesmallisnan(xI), 0)
+	Chk("is_inf(infinity) = 1",                     stzenginesmallisinf(xI), 1)
+	Chk("is_inf(-infinity) = 1",                    stzenginesmallisinf(xM), 1)
+	Chk("is_inf(NaN) = 0",                          stzenginesmallisinf(xN), 0)
+	Chk("is_inf(1.5) = 0",                          stzenginesmallisinf(1.5f), 0)
+	Chk("is_finite(42) = 1",                        stzenginesmallisfinite(42), 1)
+	Chk("is_finite(0) = 1",                         stzenginesmallisfinite(0), 1)
+	Chk("is_finite(infinity) = 0",                  stzenginesmallisfinite(xI), 0)
+	Chk("is_finite(-infinity) = 0",                 stzenginesmallisfinite(xM), 0)
+	Chk("is_finite(NaN) = 0",                       stzenginesmallisfinite(xN), 0)
+end
+
+# ---- scene 4: rounding (14) -------------------------------------------------------------------------------------------
+
+func SceneRounding
+	xI = Pow(10, 400)
+	Chk("ceil(3.2) = 4",                            stzenginesmallceil(3.2f), 4)
+	Chk("floor(3.9) = 3",                           stzenginesmallfloor(3.9f), 3)
+	Chk("round(3.5) = 4",                           stzenginesmallround(3.5f), 4)
+	Chk("trunc(3.9) = 3",                           stzenginesmalltrunc(3.9f), 3)
+	Chk("ceil(-3.2) = -3",                          stzenginesmallceil(-3.2f), -3)
+	Chk("floor(-3.2) = -4",                         stzenginesmallfloor(-3.2f), -4)
+	Chk("round(2.5) = 3: a half goes away from zero", stzenginesmallround(2.5f), 3)
+	Chk("round(-2.5) = -3",                         stzenginesmallround(-2.5f), -3)
+	Chk("round(2.4) = 2",                           stzenginesmallround(2.4f), 2)
+	Chk("round(-0.4) = 0",                          stzenginesmallround(-0.4f), 0)
+	Chk("round(0.5) = 1",                           stzenginesmallround(0.5f), 1)
+	Chk("trunc(-3.9) = -3",                         stzenginesmalltrunc(-3.9f), -3)
+	Chk("ceil(5) = 5",                              stzenginesmallceil(5), 5)
+	Chk("floor(infinity) = infinity",               stzenginesmallfloor(xI), xI)
+end
+
+# ---- scene 5: fmod, pow, sqrt, log_e, log10 (42) ----------------------------------------------------------------------
+
+func SceneMath
+	xI = Pow(10, 400)
+	xN = xI - xI
+	xM = 0.0f - xI
+	Chk("fmod(7, 3) = 1",                           stzenginesmallfmod(7, 3), 1)
+	Chk("fmod(-7, 3) = 2: @mod has the divisor's sign", stzenginesmallfmod(-7, 3), 2)
+	Chk("fmod(7.5, 2) = 1.5",                       stzenginesmallfmod(7.5f, 2), 1.5f)
+	Chk("fmod(5, 0) = 0: a divisor of 0 answers 0", stzenginesmallfmod(5, 0), 0)
+	Chk("fmod(6, 3) = 0",                           stzenginesmallfmod(6, 3), 0)
+	Chk("fmod(7, -3) = -2: the divisor's sign, as @mod's identity says", stzenginesmallfmod(7, -3), -2)
+	Chk("fmod(-7, -3) = -1",                        stzenginesmallfmod(-7, -3), -1)
+	Chk("pow(2, 3) = 8",                            stzenginesmallpow(2, 3), 8)
+	Chk("pow(2, 10) = 1024",                        stzenginesmallpow(2, 10), 1024)
+	Chk("pow(10, 3) = 1000",                        stzenginesmallpow(10, 3), 1000)
+	Chk("pow(2, -1) = 0.5",                         stzenginesmallpow(2, -1), 0.5f)
+	Chk("pow(10, -2) = 0.01",                       stzenginesmallpow(10, -2), 0.01f)
+	Chk("pow(1.5, 2) = 2.25",                       stzenginesmallpow(1.5f, 2), 2.25f)
+	Chk("pow(-2, 3) = -8",                          stzenginesmallpow(-2, 3), -8)
+	Chk("pow(-2, 2) = 4",                           stzenginesmallpow(-2, 2), 4)
+	Chk("pow(9, 0.5) = 3: the square root",         stzenginesmallpow(9, 0.5f), 3)
+	Chk("pow(2, 0.5) = 1.4142135623730951",         stzenginesmallpow(2, 0.5f), 1.4142135623730951f)
+	Chk("pow(4, -0.5) = 0.5",                       stzenginesmallpow(4, -0.5f), 0.5f)
+	Chk("pow(5, 0) = 1",                            stzenginesmallpow(5, 0), 1)
+	Chk("pow(1, NaN) = 1: pow(1, y) is 1 for every y", stzenginesmallpow(1, xN), 1)
+	Chk("pow(NaN, 0) = 1",                          stzenginesmallpow(xN, 0), 1)
+	Chk("pow(-8, 1.5) is NaN: a negative base, a fractional exponent", stzenginesmallisnan(stzenginesmallpow(-8, 1.5f)), 1)
+	Chk("pow(0, -1) = infinity",                    stzenginesmallpow(0, -1), xI)
+	Chk("pow(0, 3) = 0",                            stzenginesmallpow(0, 3), 0)
+	Chk("pow(2, infinity) = infinity",              stzenginesmallpow(2, xI), xI)
+	Chk("pow(0.5, infinity) = 0",                   stzenginesmallpow(0.5f, xI), 0)
+	Chk("pow(-1, infinity) = 1",                    stzenginesmallpow(-1, xI), 1)
+	Chk("pow(-infinity, 3) = -infinity",            stzenginesmallpow(xM, 3), xM)
+	Chk("sqrt(9) = 3",                              stzenginesmallsqrt(9), 3)
+	Chk("sqrt(2) = 1.4142135623730951",             stzenginesmallsqrt(2), 1.4142135623730951f)
+	Chk("sqrt(-4) = 0: a negative answers 0",       stzenginesmallsqrt(-4), 0)
+	Chk("sqrt(0.25) = 0.5",                         stzenginesmallsqrt(0.25f), 0.5f)
+	Chk("sqrt(0) = 0",                              stzenginesmallsqrt(0), 0)
+	Chk("log_e(1) = 0",                             stzenginesmallloge(1), 0)
+	Chk("log_e(2) = 0.6931471805599453",            stzenginesmallloge(2), 0.6931471805599453f)
+	Chk("log_e(0) = 0: 0 answers 0",                stzenginesmallloge(0), 0)
+	Chk("log_e(-1) = 0: a negative answers 0",      stzenginesmallloge(-1), 0)
+	Chk("log10(1000) = 3",                          stzenginesmalllog10(1000), 3)
+	Chk("log10(10) = 1",                            stzenginesmalllog10(10), 1)
+	Chk("log10(1) = 0",                             stzenginesmalllog10(1), 0)
+	Chk("log10(0) = 0",                             stzenginesmalllog10(0), 0)
+	Chk("log10(-10) = 0",                           stzenginesmalllog10(-10), 0)
+end
+
+# ---- scene 6: the input rule (10) --------------------------------------------------------------------------------------
+# The cases are written in smallfn_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("min(" + $tQ + "2" + $tQ + ", 5): a text is no number", "text")
+	ChkRefused("pow(2, " + $tQ + "3" + $tQ + "): a text is no number", "texttwo")
+	ChkRefused("abs([1, 2]): a list is no number", "list")
+	ChkRefused("min(2): one argument missing", "missing")
+	ChkRefused("abs(1, 2): one argument too many", "extra")
+	ChkRefused("sqrt(): the argument missing", "none")
+	ChkRefused("map_range(1, 2, 3, 4): the fifth argument missing", "mapmissing")
+	ChkRefused("abs(2^53 + 1): no double holds it exactly", "bigint")
+	ChkRefused("sign(-(2^53 + 1)): no double holds it exactly", "bignegint")
+	ChkAnswer("after a refusal the library answers the next call: abs(-3) = 3", "after", "3")
+end
