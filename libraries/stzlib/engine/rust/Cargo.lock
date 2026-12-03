@@ -245,6 +245,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_natlang"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_number"
 version = "0.1.0"
 dependencies = [

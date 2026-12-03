@@ -1,0 +1,34 @@
+# stz_natlang -- the names the library registers with Haro, the Rust function that answers each, and their types, in
+# the order of ring_bridge_natlang.zig's Reg table: eleven text measures (natlang.zig) and fifteen names of the n-gram
+# model (ngram.zig). The measures read bytes, as natlang.zig does. The model reads its corpus and its words as UTF-8
+# texts (ngram.zig lowercases them through utf8proc), and crosses as a handle; the null handle 0 is "no model", which
+# the bridge answers with 0 (and with nothing where it answers a list), so the natives take it as Zig does. The three
+# names that answer a list are written by hand (native.rs).
+#
+# name                                 function                                                   answer
+stzengine_natlang_word_count           natlang::word_count(bytes)                                 -> i32
+stzengine_natlang_sentence_count       natlang::sentence_count(bytes)                             -> i32
+stzengine_natlang_char_count           natlang::char_count(bytes)                                 -> i32
+stzengine_natlang_syllable_count       natlang::syllable_count(bytes)                             -> i32
+stzengine_natlang_avg_word_len         natlang::avg_word_len(bytes)                               -> f64
+stzengine_natlang_is_upper             natlang::is_upper(bytes)                                   -> i32
+stzengine_natlang_is_lower             natlang::is_lower(bytes)                                   -> i32
+stzengine_natlang_is_title             natlang::is_title(bytes)                                   -> i32
+stzengine_natlang_has_digits           natlang::has_digits(bytes)                                 -> i32
+stzengine_natlang_is_alpha             natlang::is_alpha(bytes)                                   -> i32
+stzengine_natlang_is_alnum             natlang::is_alnum(bytes)                                   -> i32
+stzengine_ngram_train                  natlang::train(text)                                       -> handle<natlang::NgramModel>
+stzengine_ngram_add_doc                natlang::add_doc(nullable<natlang::NgramModel>, text)      -> none
+stzengine_ngram_bigram_prob            natlang::bigram_prob(nullable<natlang::NgramModel>, text, text) -> f64
+stzengine_ngram_log_prob               natlang::log_prob(nullable<natlang::NgramModel>, text)     -> f64
+stzengine_ngram_token_count            natlang::token_count(nullable<natlang::NgramModel>)        -> usize
+stzengine_ngram_vocab_size             natlang::vocab_size(nullable<natlang::NgramModel>)         -> usize
+stzengine_ngram_free                   natlang::free(release<natlang::NgramModel>)                -> none
+stzengine_ngram_uni_count              natlang::uni_count(nullable<natlang::NgramModel>, text)    -> u32
+stzengine_ngram_doc_count              natlang::doc_count(nullable<natlang::NgramModel>)          -> usize
+stzengine_ngram_tf                     natlang::tf(nullable<natlang::NgramModel>, text, usize)    -> u32
+stzengine_ngram_df                     natlang::df(nullable<natlang::NgramModel>, text)           -> u32
+stzengine_ngram_idf                    natlang::idf(nullable<natlang::NgramModel>, text)          -> f64
+stzengine_ngram_vocab                  native::vocab!
+stzengine_ngram_most_frequent          native::most_frequent!
+stzengine_ngram_top_terms              native::top_terms!
