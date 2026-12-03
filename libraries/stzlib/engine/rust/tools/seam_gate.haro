@@ -29,19 +29,22 @@ end
 vZ = NamesOf(tZig)
 vR = NamesOf(tRust)
 nBad = 0
-mR = [:]
-for i = 1 to Len(vR)
-	mR[Lower(vR[i])] = i
+# position by position: a Reg table is read in order, and a name a table registers twice (string's
+# stzenginestringremove, at 105 and 106) must sit at the same two places on both sides -- a map from name to one
+# position cannot say that, so the gate compares the two lists entry by entry
+nMin = Len(vZ)
+if Len(vR) < nMin
+	nMin = Len(vR)
 end
-for i = 1 to Len(vZ)
-	nAt = mR[Lower(vZ[i])] else 0
-	if nAt = 0
-		? "  only in Zig:  " + vZ[i]
-		nBad = nBad + 1
-	elseif nAt != i
-		? "  out of order: " + vZ[i] + " is " + String(i) + " in Zig, " + String(nAt) + " in Rust"
+for i = 1 to nMin
+	if Lower(vZ[i]) != Lower(vR[i])
+		? "  at " + String(i) + ": Zig " + vZ[i] + ", Rust " + vR[i]
 		nBad = nBad + 1
 	end
+end
+if Len(vZ) != Len(vR)
+	? "  Zig registers " + String(Len(vZ)) + " entries, Rust " + String(Len(vR))
+	nBad = nBad + 1
 end
 mZ = [:]
 for i = 1 to Len(vZ)
