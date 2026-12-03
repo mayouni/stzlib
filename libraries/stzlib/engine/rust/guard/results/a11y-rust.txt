@@ -1,5 +1,5 @@
-# results header (stzlib-rust desk): a11y guard (frozen at 4aca9ce88), the Rust library <rust-target>/release/stz_a11y.dll, SHA-256 c714fe28bcab888647104e3ec2609fe8201f5bfdc5e884938b2387f6a1bece58, with the Rust stz_window.dll and the vendored accesskit.dll, a fresh TEMP. The first run, which needed no fix.
-# PERCEIVED by the Principal at the machine, 2026-12-03 23:51 (CENTRAL-PERCEPTGATE-01): the window 'stz a11y guard' appeared in both runs. The ASK (Narrator announces the window and the 'Save' button) is UNPERCEIVED: Narrator was not running -- answered 'Seen, no Narrator'.
+# results header (stzlib-rust desk): a11y guard (frozen at 4aca9ce88), the Rust library <rust-target>/release/stz_a11y.dll, SHA-256 c714fe28bcab888647104e3ec2609fe8201f5bfdc5e884938b2387f6a1bece58, with the Rust stz_window.dll and the vendored accesskit.dll, a fresh TEMP, Narrator on. The first run, which needed no fix.
+# PERCEIVED by the Principal at the machine, 2026-12-04 00:30 (CENTRAL-PERCEPTGATE-01), with Narrator running: the ASK (did Narrator announce the window 'stz a11y guard' and a button 'Save'?) -- 'Yes, both runs'. The same guard and libraries as the a11y-silent-* runs, which Narrator did not hear.
 a11y guard -- library: <rust-target>/release/stz_a11y.dll
 window library: <rust-target>/release/stz_window.dll -- AccessKit: <repo>\libraries\stzlib\engine\rust\guard\..\..\vendor\accesskit\lib\accesskit.dll
 THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the ASK lines.
@@ -22,7 +22,7 @@ THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the 
   ok   lasterror unchanged since scene 0
   ok   attach(0) = -1: BAD_ARG
   ok   attach(-5) = -1: a negative handle
-  (scene wall time: 2 ms)
+  (scene wall time: 6 ms)
 
 -- Scene 2. a window 'stz a11y guard' with a 'Save' button, read by a screen reader for about three seconds --
   ok   the window library opens a window
@@ -34,7 +34,7 @@ THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the 
   ok   update(the three-control tree) = 0
   ok   stats: 1 update
   ok   stats: 3 nodes
-  (activations, the times a screen reader asked for the tree: 0 -- not counted)
+  (activations, the times a screen reader asked for the tree: 1 -- not counted)
   ASK  With Narrator running, did it announce the window 'stz a11y guard' and a button 'Save'?
   ok   update(no nodes) = -1: refused, not published
   ok   lasterror says so
@@ -58,7 +58,7 @@ THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the 
   ok   attach to the same window again: a new number
   ok   detach the new one = 0
   ok   the window library frees the window
-  (scene wall time: 3071 ms)
+  (scene wall time: 3079 ms)
 
 -- Scene 3. the input rule and the host stops, each case in a child process (some open a window for an instant) --
   ok   islive(65536): slot bits 0 name no adapter
@@ -71,7 +71,7 @@ THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the 
   ok   islive(1, 2): one argument too many -- REFUSED stzenginea11yislive: takes 1 argument, and 2 were given
   ok   load(42): a number where a path is wanted -- REFUSED stzenginea11yload: argument 1 is a number where a text is wanted
   ok   after a refusal the library answers the next call: islive(1) = 0
-  (scene wall time: 342 ms)
+  (scene wall time: 560 ms)
 
 a11y guard: 55 passed, 0 failed, 0 not run, of 55 assertions
 questions for the person: 1 (ASK lines above; not counted)

@@ -1,5 +1,5 @@
-# results header (stzlib-rust desk): a11y guard (frozen at 4aca9ce88), the Zig library <shared-engine>/zig-out/bin/stz_a11y.dll (aa2898dda, ReleaseSafe), with the Zig stz_window.dll and the vendored accesskit.dll, a fresh TEMP.
-# PERCEIVED by the Principal at the machine, 2026-12-03 23:51 (CENTRAL-PERCEPTGATE-01): the window 'stz a11y guard' appeared in both runs. The ASK (Narrator announces the window and the 'Save' button) is UNPERCEIVED: Narrator was not running -- answered 'Seen, no Narrator'.
+# results header (stzlib-rust desk): a11y guard (frozen at 4aca9ce88), the Zig library <shared-engine>/zig-out/bin/stz_a11y.dll (aa2898dda, ReleaseSafe), with the Zig stz_window.dll and the vendored accesskit.dll, a fresh TEMP, Narrator on.
+# PERCEIVED by the Principal at the machine, 2026-12-04 00:30 (CENTRAL-PERCEPTGATE-01), with Narrator running: the ASK (did Narrator announce the window 'stz a11y guard' and a button 'Save'?) -- 'Yes, both runs'. The same guard and libraries as the a11y-silent-* runs, which Narrator did not hear.
 a11y guard -- library: <shared-engine>/zig-out/bin/stz_a11y.dll
 window library: <shared-engine>/zig-out/bin/stz_window.dll -- AccessKit: <repo>\libraries\stzlib\engine\rust\guard\..\..\vendor\accesskit\lib\accesskit.dll
 THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the ASK lines.
@@ -13,7 +13,7 @@ THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the 
   ok   stzenginea11ydetach answers -1
   ok   stzenginea11yislive answers 0
   ok   stzenginea11ystats answers an empty list
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene 1. the runtime loads once --
   ok   load(the AccessKit runtime) = 1
@@ -22,7 +22,7 @@ THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the 
   ok   lasterror unchanged since scene 0
   ok   attach(0) = -1: BAD_ARG
   ok   attach(-5) = -1: a negative handle
-  (scene wall time: 4 ms)
+  (scene wall time: 3 ms)
 
 -- Scene 2. a window 'stz a11y guard' with a 'Save' button, read by a screen reader for about three seconds --
   ok   the window library opens a window
@@ -58,7 +58,7 @@ THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the 
   ok   attach to the same window again: a new number
   ok   detach the new one = 0
   ok   the window library frees the window
-  (scene wall time: 3083 ms)
+  (scene wall time: 3092 ms)
 
 -- Scene 3. the input rule and the host stops, each case in a child process (some open a window for an instant) --
   FAIL islive(65536): slot bits 0 name no adapter -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 0
@@ -71,7 +71,7 @@ THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the 
   FAIL islive(1, 2): one argument too many -- got ANSWER 0, wanted a refusal naming the function
   FAIL load(42): a number where a path is wanted -- got ANSWER 0, wanted a refusal naming the function
   ok   after a refusal the library answers the next call: islive(1) = 0
-  (scene wall time: 429 ms)
+  (scene wall time: 516 ms)
 
 a11y guard: 46 passed, 9 failed, 0 not run, of 55 assertions
 questions for the person: 1 (ASK lines above; not counted)
