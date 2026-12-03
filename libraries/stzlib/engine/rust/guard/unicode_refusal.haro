@@ -1,0 +1,69 @@
+# unicode_refusal.haro -- one case of scene 13 of unicode_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 2, 2026-12-03). It loads the library STZ_UNICODE_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro unicode_refusal.haro <case>
+
+LoadLib(SysGet("STZ_UNICODE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "fraction"
+		xA = stzengineunicodecategory(0.5)
+	elseif tCase = "abovei32"
+		xA = stzengineunicodecategory(3000000000)
+	elseif tCase = "belowi32"
+		xA = stzengineunicodecategory(-2147483649)
+	elseif tCase = "infinity"
+		xA = stzengineunicodecategory(Pow(10, 400))
+	elseif tCase = "nan"
+		xI = Pow(10, 400)
+		xA = stzengineunicodecategory(xI - xI)
+	elseif tCase = "text"
+		xA = stzengineunicodecategory("A")
+	elseif tCase = "missing"
+		xA = stzengineunicodecategory()
+	elseif tCase = "extra"
+		xA = stzengineunicodecategory(65, 1)
+	elseif tCase = "negpos"
+		xA = stzengineunicodeiterate("abc", -1)
+	elseif tCase = "fracpos"
+		xA = stzengineunicodeiterate("abc", 1.5)
+	elseif tCase = "numtext"
+		xA = stzengineunicodeiterate(65, 0)
+	elseif tCase = "fracform"
+		xA = stzengineunicodenormalize("abc", 0.5)
+	elseif tCase = "indexabovei32"
+		xA = stzengineunicodecptobyte("abc", 3000000000)
+	elseif tCase = "badupper"
+		xA = stzengineunicodetoupperstr(Char(255))
+	elseif tCase = "badtitle"
+		xA = stzengineunicodetotitlestr(Char(195))
+	elseif tCase = "badfold"
+		xA = stzengineunicodecasefold("a" + Char(255))
+	elseif tCase = "badnorm"
+		xA = stzengineunicodenormalize(Char(237) + Char(160) + Char(128), 0)
+	elseif tCase = "badcount"
+		xA = stzengineunicodegraphemecount("ab" + Char(192) + Char(128))
+	elseif tCase = "after"
+		try
+			xA = stzengineunicodecategory(3000000000)
+		catch e
+			xA = 0
+		end
+		xA = stzengineunicodecategory(65)
+	else
+		Raise("unicode_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

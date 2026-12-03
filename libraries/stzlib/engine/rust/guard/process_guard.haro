@@ -1,0 +1,773 @@
+# process_guard.haro -- the frozen host guard of the process group, on haro.exe, on Windows
+#
+# WHAT THIS IS. The 37 names a stz_process library registers -- 29 for the operating system's boundary (boundary.zig:
+# an AppContainer for files and network, a job object for children, memory and processor time) and 8 for the process's
+# own facts (process.zig) -- called as stzNodeBoundary.haro, stzNodeSupervisor.ring and the security tests call them,
+# and compared with values fixed BEFORE either library ran: read from boundary.zig, process.zig and
+# ring_bridge_process.zig at stzlib 9f08c4dec (their test blocks among them), and computed by hand.
+#
+# The contract. A GRANT is one of 16 numbered slots (1 to 16, the first free): a name of 1 to 64 letters, digits, '.',
+# '-' and '_'; up to 32 read and 32 write paths of 1 to 1000 bytes; up to 4 capabilities; children 0 to 64; memory 16 MB
+# to 1 TB; processor seconds from 0; an environment list of up to 32 names. Once started a grant is fixed and runs once.
+# A number that names no grant answers the neutral value and "no grant <n>" in error(0). start answers the process id,
+# wait 1 when the run ended, end ends the whole job. The install calls (profile, grant_path, has_rule, revoke,
+# rules_left, delete_profile) take a profile name or "cap:" and a capability name.
+#
+# WHAT IT DOES TO THIS MACHINE, and nothing else:
+#   - it starts only %SystemRoot%\System32\cmd.exe, with /c echo, /c exit 7, or /c and a loop that does nothing; every
+#     wait is bounded (30 s at most); a loop is ended by end() or by its grant's processor limit, and the job is killed
+#     when its grant is freed or the guard ends
+#   - it writes only inside two fresh folders it makes under %TEMP% (stz_rust_pg_<n> and stz_rust_pt_<n>): the
+#     output files, three small files, and the access rules it grants there -- which it revokes before it ends
+#   - it creates one AppContainer profile, stz.rust.guard, and deletes it before it ends (and deletes one left by an
+#     interrupted run when it begins); the capability stz.rust.guard.cap is only a name, never a profile
+#   Scenes 0 to 3 and 6 to 8 touch nothing but this process. Scenes 4 and 5 do the above.
+#
+#   6  the input rule: a number where a text is wanted and a text where a number is, a fraction, a number past i64,
+#      NaN, infinity, a missing and an extra argument are refused, never converted
+#   7  a walk of a relative path is refused (rules_left takes an absolute path)
+#   Each case of scenes 6 and 7 runs in a child process (process_refusal.haro), so a library that stops the host is
+#   read as an exit code. No child starts a process or touches a file.
+#
+# THE LAW. This file and process_refusal.haro are FROZEN at their first commit (stzlib-rust batch 3, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_PROCESS_DLL=<absolute path of the library> haro process_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 230 -- 37 for the seam, 193 in scenes 1 to 8 (14 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 230
+$tDll = SysGet("STZ_PROCESS_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_PROCESS_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "process guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tBs = Char(92)
+$tName = "stz.rust.guard"
+$tCap = "stz.rust.guard.cap"
+$tCmd = $tQ + SysGet("SystemRoot") + $tBs + "System32" + $tBs + "cmd.exe" + $tQ
+$tStamp = String(Random(999999999)) + "_" + String(Random(999999999))
+$tWork = FreshFolder(SysGet("TEMP") + $tBs + "stz_rust_pg_" + $tStamp)
+$tTree = FreshFolder(SysGet("TEMP") + $tBs + "stz_rust_pt_" + $tStamp)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 6 and 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. a grant's name, and the 16 grants", 1)
+Scene("2. a grant's fields and their bounds", 2)
+Scene("3. trustees: what the install calls refuse before they ask Windows", 3)
+Scene("4. runs inside the boundary: cmd.exe", 4)
+Scene("5. install and removal on a fresh folder: profile, grant_path, has_rule, rules_left, revoke", 5)
+Scene("6. the input rule: a value the type cannot hold is refused, never converted", 6)
+Scene("7. a walk of a relative path is refused", 7)
+Scene("8. the process's own facts", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "process guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneGrants()
+		elseif nWhich = 2
+			SceneFields()
+		elseif nWhich = 3
+			SceneTrustees()
+		elseif nWhich = 4
+			SceneRuns()
+		elseif nWhich = 5
+			SceneInstall()
+		elseif nWhich = 6
+			SceneInputRule()
+		elseif nWhich = 7
+			SceneRelativeWalk()
+		else
+			SceneProcess()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "process_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function (every name begins stzengineboundary or stzengineprocess),
+	# and it is not Haro's error for a name nobody registered (R3)
+	tLow = Lower(tGot)
+	bNamed = SubStr(tLow, "stzengineboundary") > 0 or SubStr(tLow, "stzengineprocess") > 0
+	if Left(tGot, 8) = "REFUSED " and bNamed and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# the first of base_1, base_2, ... that does not exist yet (Haro's Random is seeded by the second, so two runs may
+# draw the same base); made by the scene that uses it
+func FreshFolder(tBase)
+	for i = 1 to 1000
+		tTry = tBase + "_" + String(i)
+		if not DirExists(tTry) and not FExists(tTry)
+			return tTry
+		end
+	end
+	return tBase + "_last"
+end
+
+# a file's text, or "" when it is not there
+func ReadOr(tPath)
+	if not FExists(tPath)
+		return ""
+	end
+	return Read(tPath)
+end
+
+# ---- scene 0: the seam (37) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. Nothing here
+# reaches Windows but the process's own facts: the grant is built and freed unstarted, and every install call is given
+# a name it refuses before it asks.
+
+func SceneSeam
+	try
+		Chk("stzengineboundarynew answers the first grant, 1", stzengineboundarynew($tName), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarynew raised: " + e
+	end
+	try
+		Chk("stzengineboundaryread answers 1", stzengineboundaryread(1, "C:" + $tBs + "stz-guard-r"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryread raised: " + e
+	end
+	try
+		Chk("stzengineboundarywrite answers 1", stzengineboundarywrite(1, "C:" + $tBs + "stz-guard-w"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarywrite raised: " + e
+	end
+	try
+		Chk("stzengineboundarynetwork answers 1", stzengineboundarynetwork(1, 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarynetwork raised: " + e
+	end
+	try
+		Chk("stzengineboundarycapability answers 1", stzengineboundarycapability(1, $tCap), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarycapability raised: " + e
+	end
+	try
+		Chk("stzengineboundarychildren answers 1", stzengineboundarychildren(1, 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarychildren raised: " + e
+	end
+	try
+		Chk("stzengineboundarymemory answers 1", stzengineboundarymemory(1, 64), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarymemory raised: " + e
+	end
+	try
+		Chk("stzengineboundaryprocessor answers 1", stzengineboundaryprocessor(1, 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryprocessor raised: " + e
+	end
+	try
+		Chk("stzengineboundaryoutput answers 1", stzengineboundaryoutput(1, "", ""), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryoutput raised: " + e
+	end
+	try
+		Chk("stzengineboundaryenvkeep answers 1", stzengineboundaryenvkeep(1, ""), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryenvkeep raised: " + e
+	end
+	try
+		Chk("stzengineboundarystart answers 0 for grant 99, which is none", stzengineboundarystart(99, "x"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarystart raised: " + e
+	end
+	try
+		Chk("stzengineboundarywait answers 0", stzengineboundarywait(99, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarywait raised: " + e
+	end
+	try
+		Chk("stzengineboundaryend answers 0", stzengineboundaryend(99), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryend raised: " + e
+	end
+	try
+		Chk("stzengineboundaryfree answers 1 for grant 1", stzengineboundaryfree(1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryfree raised: " + e
+	end
+	try
+		Chk("stzengineboundarypid answers 0", stzengineboundarypid(99), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarypid raised: " + e
+	end
+	try
+		Chk("stzengineboundaryexitcode answers -1", stzengineboundaryexitcode(99), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryexitcode raised: " + e
+	end
+	try
+		Chk("stzengineboundarypeakmb answers 0", stzengineboundarypeakmb(99), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarypeakmb raised: " + e
+	end
+	try
+		Chk("stzengineboundarywallms answers 0", stzengineboundarywallms(99), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarywallms raised: " + e
+	end
+	try
+		Chk("stzengineboundarygrantms answers 0", stzengineboundarygrantms(99), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarygrantms raised: " + e
+	end
+	try
+		Chk("stzengineboundarygranted answers 0", stzengineboundarygranted(99), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarygranted raised: " + e
+	end
+	try
+		Chk("stzengineboundarymessages answers nothing", stzengineboundarymessages(99), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarymessages raised: " + e
+	end
+	try
+		Chk("stzengineboundaryerror(0) says why: no grant 99", stzengineboundaryerror(0), "no grant 99")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryerror raised: " + e
+	end
+	try
+		Chk("stzengineboundaryhasrule answers -1 for a name with a space", stzengineboundaryhasrule("bad name", "C:" + $tBs + "x"), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryhasrule raised: " + e
+	end
+	try
+		Chk("stzengineboundaryrevoke answers -1", stzengineboundaryrevoke("bad name", "C:" + $tBs + "x"), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryrevoke raised: " + e
+	end
+	try
+		Chk("stzengineboundarydeleteprofile answers -1", stzengineboundarydeleteprofile("bad name"), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarydeleteprofile raised: " + e
+	end
+	try
+		Chk("stzengineboundaryprofile answers -1", stzengineboundaryprofile("bad name"), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryprofile raised: " + e
+	end
+	try
+		Chk("stzengineboundarygrantpath answers -1", stzengineboundarygrantpath("bad name", "C:" + $tBs + "x", 0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarygrantpath raised: " + e
+	end
+	try
+		Chk("stzengineboundaryrulesleft answers -1", stzengineboundaryrulesleft("bad name", "C:" + $tBs + "x", 0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundaryrulesleft raised: " + e
+	end
+	try
+		Chk("stzengineboundarywalked answers 0", stzengineboundarywalked(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineboundarywalked raised: " + e
+	end
+	try
+		xPid = stzengineprocesspid()
+		bAbove = xPid > 0
+		Chk("stzengineprocesspid answers a number above 0", bAbove, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocesspid raised: " + e
+	end
+	try
+		Chk("stzengineprocessuptimens answers a number from 0", Float(stzengineprocessuptimens()) >= 0.0f, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessuptimens raised: " + e
+	end
+	try
+		Chk("stzengineprocessuptimems answers a number from 0", Float(stzengineprocessuptimems()) >= 0.0f, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessuptimems raised: " + e
+	end
+	try
+		Chk("stzengineprocessuptimes answers a number from 0", Float(stzengineprocessuptimes()) >= 0.0f, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessuptimes raised: " + e
+	end
+	try
+		Chk("stzengineprocessarch answers x86_64 on this machine", stzengineprocessarch(), "x86_64")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessarch raised: " + e
+	end
+	try
+		Chk("stzengineprocessos answers windows", stzengineprocessos(), "windows")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessos raised: " + e
+	end
+	try
+		Chk("stzengineprocessendian answers 0, little", stzengineprocessendian(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessendian raised: " + e
+	end
+	try
+		Chk("stzengineprocessptrsize answers 8", stzengineprocessptrsize(), 8)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessptrsize raised: " + e
+	end
+end
+
+# ---- scene 1: names and the 16 grants -----------------------------------------------------------------------------------
+
+func SceneGrants
+	Chk("new with an empty name: 0",                              stzengineboundarynew(""), 0)
+	Chk("why",                                                    stzengineboundaryerror(0), "a grant's name is 1 to 64 letters, digits, '.', '-' or '_'; got ''")
+	Chk("a name with a space: 0",                                 stzengineboundarynew("has space"), 0)
+	Chk("why, quoting it",                                        stzengineboundaryerror(0), "a grant's name is 1 to 64 letters, digits, '.', '-' or '_'; got 'has space'")
+	Chk("a name of 65 letters: 0",                                stzengineboundarynew(Copy("a", 65)), 0)
+	Chk("a name of 81 letters: 0",                                stzengineboundarynew(Copy("b", 81)), 0)
+	Chk("the reason quotes its first 80",                         stzengineboundaryerror(0), "a grant's name is 1 to 64 letters, digits, '.', '-' or '_'; got '" + Copy("b", 80) + "'")
+	Chk("a name of 64 letters is taken: grant 1, the first free", stzengineboundarynew(Copy("a", 64)), 1)
+	Chk("letters, digits, '.', '-' and '_': grant 2",             stzengineboundarynew("stz.node-1_a"), 2)
+	Chk("free(1) answers 1",                                      stzengineboundaryfree(1), 1)
+	Chk("free(2) answers 1",                                      stzengineboundaryfree(2), 1)
+	nRight = 0
+	for i = 1 to 16
+		if String(stzengineboundarynew("stz.g" + String(i))) = String(i)
+			nRight = nRight + 1
+		end
+	end
+	Chk("16 grants take the numbers 1 to 16",                     nRight, 16)
+	Chk("a 17th: 0",                                              stzengineboundarynew("stz.g17"), 0)
+	Chk("why",                                                    stzengineboundaryerror(0), "all 16 grants are in use; free one first")
+	Chk("free(5) answers 1",                                      stzengineboundaryfree(5), 1)
+	Chk("the next grant takes the freed number, 5",               stzengineboundarynew("stz.g5b"), 5)
+	nRight = 0
+	for i = 1 to 16
+		if String(stzengineboundaryfree(i)) = "1"
+			nRight = nRight + 1
+		end
+	end
+	Chk("each of the 16 frees answers 1",                         nRight, 16)
+	Chk("a freed grant frees no more: free(3) = 0",               stzengineboundaryfree(3), 0)
+	Chk("why",                                                    stzengineboundaryerror(0), "no grant 3")
+	Chk("free(0): 0",                                             stzengineboundaryfree(0), 0)
+	Chk("free(17): 0",                                            stzengineboundaryfree(17), 0)
+	Chk("why",                                                    stzengineboundaryerror(0), "no grant 17")
+end
+
+# ---- scene 2: a grant's fields ------------------------------------------------------------------------------------------
+
+func SceneFields
+	nG = stzengineboundarynew("stz.rust.fields")
+	Chk("the grant is number 1",                                  nG, 1)
+	Chk("read of an empty path: 0",                               stzengineboundaryread(1, ""), 0)
+	Chk("why",                                                    stzengineboundaryerror(1), "a path is 1 to 1000 bytes")
+	Chk("read of 1,001 bytes: 0",                                 stzengineboundaryread(1, Copy("p", 1001)), 0)
+	Chk("read of 1,000 bytes: 1",                                 stzengineboundaryread(1, Copy("p", 1000)), 1)
+	nRight = 0
+	for i = 1 to 31
+		if String(stzengineboundaryread(1, "C:" + $tBs + "r" + String(i))) = "1"
+			nRight = nRight + 1
+		end
+	end
+	Chk("31 more reads: 1 each, 32 in all",                       nRight, 31)
+	Chk("a 33rd: 0",                                              stzengineboundaryread(1, "C:" + $tBs + "r33"), 0)
+	Chk("why",                                                    stzengineboundaryerror(1), "a grant holds at most 32 paths of each kind")
+	Chk("writes are counted apart: write answers 1",              stzengineboundarywrite(1, "C:" + $tBs + "w"), 1)
+	Chk("children 0: 1",                                          stzengineboundarychildren(1, 0), 1)
+	Chk("children 64: 1",                                         stzengineboundarychildren(1, 64), 1)
+	Chk("children 65: 0",                                         stzengineboundarychildren(1, 65), 0)
+	Chk("children -1: 0",                                         stzengineboundarychildren(1, -1), 0)
+	Chk("memory 16 MB: 1",                                        stzengineboundarymemory(1, 16), 1)
+	Chk("memory 15 MB: 0",                                        stzengineboundarymemory(1, 15), 0)
+	Chk("memory 1048576 MB: 1",                                   stzengineboundarymemory(1, 1048576), 1)
+	Chk("memory 1048577 MB: 0",                                   stzengineboundarymemory(1, 1048577), 0)
+	Chk("processor 0 s: 1",                                       stzengineboundaryprocessor(1, 0), 1)
+	Chk("processor 2.5 s: 1",                                     stzengineboundaryprocessor(1, 2.5), 1)
+	Chk("processor -1 s: 0",                                      stzengineboundaryprocessor(1, -1), 0)
+	Chk("network 1: 1",                                           stzengineboundarynetwork(1, 1), 1)
+	Chk("network 0: 1",                                           stzengineboundarynetwork(1, 0), 1)
+	Chk("capability stz.library: 1",                              stzengineboundarycapability(1, "stz.library"), 1)
+	Chk("a capability named with a space: 0",                     stzengineboundarycapability(1, "bad name"), 0)
+	Chk("why",                                                    stzengineboundaryerror(1), "a capability's name is 1 to 64 letters, digits, '.', '-' or '_'")
+	Chk("a capability named cap:x: 0, ':' is no letter",          stzengineboundarycapability(1, "cap:x"), 0)
+	nRight = 0
+	for i = 2 to 4
+		if String(stzengineboundarycapability(1, "stz.c" + String(i))) = "1"
+			nRight = nRight + 1
+		end
+	end
+	Chk("three more: 1 each, 4 in all",                           nRight, 3)
+	Chk("a 5th: 0",                                               stzengineboundarycapability(1, "stz.c5"), 0)
+	Chk("why",                                                    stzengineboundaryerror(1), "a grant carries at most 4 capabilities")
+	Chk("env_keep of nothing switches the list on: 1",            stzengineboundaryenvkeep(1, ""), 1)
+	Chk("env_keep PATH: 1",                                       stzengineboundaryenvkeep(1, "PATH"), 1)
+	Chk("a name holding '=': 0",                                  stzengineboundaryenvkeep(1, "A=B"), 0)
+	Chk("why",                                                    stzengineboundaryerror(1), "a variable's name is letters, digits, '_', '.', '-', '(' or ')'")
+	Chk("a name of 129 bytes: 0",                                 stzengineboundaryenvkeep(1, Copy("v", 129)), 0)
+	Chk("why",                                                    stzengineboundaryerror(1), "a variable's name is 1 to 128 bytes")
+	Chk("ProgramFiles(x86): 1",                                   stzengineboundaryenvkeep(1, "ProgramFiles(x86)"), 1)
+	nRight = 0
+	for i = 1 to 30
+		if String(stzengineboundaryenvkeep(1, "STZ_V" + String(i))) = "1"
+			nRight = nRight + 1
+		end
+	end
+	Chk("30 more: 1 each, 32 kept",                               nRight, 30)
+	Chk("a 33rd: 0",                                              stzengineboundaryenvkeep(1, "STZ_V31"), 0)
+	Chk("why",                                                    stzengineboundaryerror(1), "a grant keeps at most 32 variables")
+	Chk("output to nowhere: 1",                                   stzengineboundaryoutput(1, "", ""), 1)
+	Chk("a grant not started: pid 0",                             stzengineboundarypid(1), 0)
+	Chk("exit code -1",                                           stzengineboundaryexitcode(1), -1)
+	Chk("peak_mb 0",                                              stzengineboundarypeakmb(1), 0)
+	Chk("wall_ms 0",                                              stzengineboundarywallms(1), 0)
+	Chk("grant_ms 0",                                             stzengineboundarygrantms(1), 0)
+	Chk("granted 0",                                              stzengineboundarygranted(1), 0)
+	Chk("no messages",                                            stzengineboundarymessages(1), "")
+	Chk("wait: 0",                                                stzengineboundarywait(1, 0), 0)
+	Chk("end: 0",                                                 stzengineboundaryend(1), 0)
+	Chk("free answers 1",                                         stzengineboundaryfree(1), 1)
+	Chk("read on grant 99: 0",                                    stzengineboundaryread(99, "C:" + $tBs + "x"), 0)
+	Chk("why",                                                    stzengineboundaryerror(0), "no grant 99")
+	Chk("read on grant 0: 0",                                     stzengineboundaryread(0, "C:" + $tBs + "x"), 0)
+	Chk("why",                                                    stzengineboundaryerror(0), "no grant 0")
+	Chk("read on grant -1: 0",                                    stzengineboundaryread(-1, "C:" + $tBs + "x"), 0)
+	Chk("the error of a number that is no grant says so",         stzengineboundaryerror(42), "no grant 42")
+	Chk("children on grant 99: 0",                                stzengineboundarychildren(99, 1), 0)
+	Chk("exit code of grant 99: -1",                              stzengineboundaryexitcode(99), -1)
+end
+
+# ---- scene 3: trustees ---------------------------------------------------------------------------------------------------
+
+func SceneTrustees
+	tX = "C:" + $tBs + "x"
+	Chk("has_rule for cap: and no name: -1",                      stzengineboundaryhasrule("cap:", tX), -1)
+	Chk("revoke for a name with a space: -1",                     stzengineboundaryrevoke("has space", tX), -1)
+	Chk("delete_profile of an empty name: -1",                    stzengineboundarydeleteprofile(""), -1)
+	Chk("delete_profile of cap:stz.x, which is no profile: -1",   stzengineboundarydeleteprofile("cap:stz.x"), -1)
+	Chk("profile of a name with a space: -1",                     stzengineboundaryprofile("bad name"), -1)
+	Chk("why",                                                    stzengineboundaryerror(0), "a profile's name is 1 to 64 letters, digits, '.', '-' or '_'")
+	Chk("profile of 65 letters: -1",                              stzengineboundaryprofile(Copy("a", 65)), -1)
+	Chk("grant_path for cap: and a name with a space: -1",        stzengineboundarygrantpath("cap:has space", tX, 0), -1)
+	Chk("why",                                                    stzengineboundaryerror(0), "a trustee is a profile name, or cap: and a capability name, of 1 to 64 letters, digits, '.', '-' or '_'")
+	Chk("rules_left for an empty name: -1",                       stzengineboundaryrulesleft("", tX, 0), -1)
+	Chk("and it walked nothing",                                  stzengineboundarywalked(), 0)
+end
+
+# ---- scene 4: runs inside the boundary -----------------------------------------------------------------------------------
+# Every run is cmd.exe from System32, which an AppContainer may read and run. Its output goes to files the guard reads.
+
+func SceneRuns
+	MakeDir($tWork)
+	stzengineboundarydeleteprofile($tName)
+
+	# an echo
+	tOut = $tWork + $tBs + "echo.txt"
+	nG = stzengineboundarynew($tName)
+	Chk("a grant: number 1",                                      nG, 1)
+	Chk("write the work folder: 1",                               stzengineboundarywrite(1, $tWork), 1)
+	Chk("output and errors to one file: 1",                       stzengineboundaryoutput(1, tOut, tOut), 1)
+	Chk("memory 64 MB: 1",                                        stzengineboundarymemory(1, 64), 1)
+	xPid = stzengineboundarystart(1, $tCmd + " /c echo stz-rust-guard")
+	bAbove = xPid > 0
+	Chk("start answers the process id, above 0",                  bAbove, true)
+	Chk("pid(1) is that id",                                      stzengineboundarypid(1), xPid)
+	Chk("wait(1, 30000): 1, the run ended",                       stzengineboundarywait(1, 30000), 1)
+	Chk("its exit code is 0",                                     stzengineboundaryexitcode(1), 0)
+	Chk("the node wrote what it echoed",                          SubStr(ReadOr(tOut), "stz-rust-guard") > 0, true)
+	Chk("one path was granted, the work folder",                  stzengineboundarygranted(1), 1)
+	Chk("the job told of the process: NEW_PROCESS",               SubStr(stzengineboundarymessages(1), "NEW_PROCESS") > 0, true)
+	Chk("and of its exit: EXIT_PROCESS",                          SubStr(stzengineboundarymessages(1), "EXIT_PROCESS") > 0, true)
+	Chk("the run took some time: wall_ms above 0",                Float(stzengineboundarywallms(1)) > 0.0f, true)
+	Chk("grant_ms from 0",                                        Float(stzengineboundarygrantms(1)) >= 0.0f, true)
+	Chk("peak_mb from 0",                                         Float(stzengineboundarypeakmb(1)) >= 0.0f, true)
+	Chk("the work folder's list now names the container",         stzengineboundaryhasrule($tName, $tWork), 1)
+	Chk("a second start on the same grant: 0",                    stzengineboundarystart(1, $tCmd + " /c echo again"), 0)
+	Chk("why",                                                    stzengineboundaryerror(1), "a grant runs once; make a new grant for the next run")
+	Chk("a path added after the start: 0",                        stzengineboundaryread(1, $tWork), 0)
+	Chk("why",                                                    stzengineboundaryerror(1), "the grant is fixed once its run has started")
+	Chk("network after the start: 0",                             stzengineboundarynetwork(1, 1), 0)
+	Chk("children after the start: 0",                            stzengineboundarychildren(1, 1), 0)
+	Chk("memory after the start: 0",                              stzengineboundarymemory(1, 128), 0)
+	Chk("processor after the start: 0",                           stzengineboundaryprocessor(1, 1), 0)
+	Chk("output after the start: 0",                              stzengineboundaryoutput(1, "", ""), 0)
+	Chk("a capability after the start: 0",                        stzengineboundarycapability(1, "stz.x"), 0)
+	Chk("env_keep after the start: 0",                            stzengineboundaryenvkeep(1, ""), 0)
+	Chk("wait on an ended run: 1 at once",                        stzengineboundarywait(1, 0), 1)
+	Chk("end of an ended run: 0",                                 stzengineboundaryend(1), 0)
+	Chk("free answers 1",                                         stzengineboundaryfree(1), 1)
+
+	# the same folder again: its list already gives the access, so nothing is granted
+	tOut = $tWork + $tBs + "again.txt"
+	stzengineboundarynew($tName)
+	stzengineboundarywrite(1, $tWork)
+	stzengineboundaryoutput(1, tOut, tOut)
+	stzengineboundarystart(1, $tCmd + " /c echo again")
+	Chk("a second run on the work folder ends: 1",                stzengineboundarywait(1, 30000), 1)
+	Chk("and grants nothing: the rule was there",                 stzengineboundarygranted(1), 0)
+	stzengineboundaryfree(1)
+
+	# an exit code
+	stzengineboundarynew($tName)
+	stzengineboundarywrite(1, $tWork)
+	stzengineboundaryprocessor(1, 5)
+	stzengineboundarystart(1, $tCmd + " /c exit 7")
+	Chk("cmd /c exit 7 ends: 1",                                  stzengineboundarywait(1, 30000), 1)
+	Chk("with exit code 7",                                       stzengineboundaryexitcode(1), 7)
+	stzengineboundaryfree(1)
+
+	# a loop that does nothing, ended by end(); its processor limit is the second stop
+	stzengineboundarynew($tName)
+	stzengineboundarywrite(1, $tWork)
+	stzengineboundaryprocessor(1, 10)
+	stzengineboundarystart(1, $tCmd + " /c for /l %i in (1,0,2) do rem")
+	Chk("the loop still runs after 300 ms: wait answers 0",       stzengineboundarywait(1, 300), 0)
+	Chk("and has no exit code yet: -1",                           stzengineboundaryexitcode(1), -1)
+	Chk("end answers 1: it was running",                          stzengineboundaryend(1), 1)
+	Chk("the job was ended with 0xC000013A",                      stzengineboundaryexitcode(1), 3221225786)
+	Chk("wait now answers 1 at once",                             stzengineboundarywait(1, 0), 1)
+	stzengineboundaryfree(1)
+
+	# the same loop under a processor limit of half a second: Windows ends the job
+	stzengineboundarynew($tName)
+	stzengineboundarywrite(1, $tWork)
+	stzengineboundaryprocessor(1, 0.5)
+	stzengineboundarystart(1, $tCmd + " /c for /l %i in (1,0,2) do rem")
+	Chk("a loop past its processor time is ended: wait(1, 20000) = 1", stzengineboundarywait(1, 20000), 1)
+	Chk("the job says why: END_OF_JOB_TIME",                      SubStr(stzengineboundarymessages(1), "END_OF_JOB_TIME") > 0, true)
+	stzengineboundaryfree(1)
+
+	# the environment (R20): no list, an empty list, a list naming the variable
+	SysSet("STZ_RUST_GUARD_VAR", "kept-value")
+	Chk("with no list the node reads the variable",               RunEcho("env0.txt", 0, ""), "[kept-value]")
+	Chk("with an empty list it does not",                         RunEcho("env1.txt", 1, ""), "[%STZ_RUST_GUARD_VAR%]")
+	Chk("with a list naming it, it does",                         RunEcho("env2.txt", 1, "STZ_RUST_GUARD_VAR"), "[kept-value]")
+
+	# a write path that does not exist stops the start
+	tMissing = $tWork + $tBs + "missing"
+	stzengineboundarynew($tName)
+	stzengineboundarywrite(1, tMissing)
+	Chk("a write path that does not exist: start answers 0",      stzengineboundarystart(1, $tCmd + " /c echo x"), 0)
+	Chk("why",                                                    stzengineboundaryerror(1), "the granted path does not exist: " + tMissing)
+	Chk("pid stays 0",                                            stzengineboundarypid(1), 0)
+	stzengineboundaryfree(1)
+end
+
+# one echo of [%STZ_RUST_GUARD_VAR%] in a fresh grant; nKeep 1 switches the list on and keeps tKeep (when not empty)
+func RunEcho(tFile, nKeep, tKeep)
+	tOut = $tWork + $tBs + tFile
+	nG = stzengineboundarynew($tName)
+	stzengineboundarywrite(nG, $tWork)
+	stzengineboundaryoutput(nG, tOut, tOut)
+	if nKeep = 1
+		stzengineboundaryenvkeep(nG, "")
+		if tKeep != ""
+			stzengineboundaryenvkeep(nG, tKeep)
+		end
+	end
+	stzengineboundarystart(nG, $tCmd + " /c echo [%STZ_RUST_GUARD_VAR%]")
+	stzengineboundarywait(nG, 30000)
+	stzengineboundaryfree(nG)
+	return Trim(ReadOr(tOut))
+end
+
+# ---- scene 5: install and removal ---------------------------------------------------------------------------------------
+# On a second fresh folder, outside the work folder (whose rule its contents would inherit).
+
+func SceneInstall
+	MakeDir($tTree)
+	Chk("delete the profile the runs made: 0",                    stzengineboundarydeleteprofile($tName), 0)
+	Chk("profile: 1, created",                                    stzengineboundaryprofile($tName), 1)
+	Chk("profile again: 0, it exists",                            stzengineboundaryprofile($tName), 0)
+	Chk("a fresh folder's list does not name the container",      stzengineboundaryhasrule($tName, $tTree), 0)
+	Chk("grant_path to read: 1, written",                         stzengineboundarygrantpath($tName, $tTree, 0), 1)
+	Chk("again: 0, the folder already gives that access",         stzengineboundarygrantpath($tName, $tTree, 0), 0)
+	Chk("has_rule: 1",                                            stzengineboundaryhasrule($tName, $tTree), 1)
+	Chk("rules_left on the folder alone: 1",                      stzengineboundaryrulesleft($tName, $tTree, 0), 1)
+	Chk("walked: 1",                                              stzengineboundarywalked(), 1)
+	Write($tTree + $tBs + "a.txt", "a")
+	MakeDir($tTree + $tBs + "sub")
+	Write($tTree + $tBs + "sub" + $tBs + "b.txt", "b")
+	Chk("what is made inside inherits the rule: rules_left = 4",  stzengineboundaryrulesleft($tName, $tTree, 0), 4)
+	Chk("walked: 4, the folder, a.txt, sub and sub's b.txt",      stzengineboundarywalked(), 4)
+	Chk("a limit of 2 stops the walk: rules_left = 2",            stzengineboundaryrulesleft($tName, $tTree, 2), 2)
+	Chk("walked: 2",                                              stzengineboundarywalked(), 2)
+	Chk("revoke answers 0",                                       stzengineboundaryrevoke($tName, $tTree), 0)
+	Chk("has_rule: 0",                                            stzengineboundaryhasrule($tName, $tTree), 0)
+	Chk("and nothing in the tree names it: rules_left = 0",       stzengineboundaryrulesleft($tName, $tTree, 0), 0)
+	Chk("walked: 4",                                              stzengineboundarywalked(), 4)
+	Chk("grant_path to write: 1",                                 stzengineboundarygrantpath($tName, $tTree, 1), 1)
+	Chk("a read asked after it is already given: 0",              stzengineboundarygrantpath($tName, $tTree, 0), 0)
+	Chk("revoke answers 0",                                       stzengineboundaryrevoke($tName, $tTree), 0)
+	tCapT = "cap:" + $tCap
+	Chk("grant_path to a capability: 1",                          stzengineboundarygrantpath(tCapT, $tTree, 0), 1)
+	Chk("has_rule of the capability: 1",                          stzengineboundaryhasrule(tCapT, $tTree), 1)
+	Chk("and not of the profile: 0",                              stzengineboundaryhasrule($tName, $tTree), 0)
+	Chk("revoke the capability: 0",                               stzengineboundaryrevoke(tCapT, $tTree), 0)
+	Chk("has_rule of the capability: 0",                          stzengineboundaryhasrule(tCapT, $tTree), 0)
+	tMissing = $tTree + $tBs + "missing"
+	Chk("grant_path on a path that does not exist: -1",           stzengineboundarygrantpath($tName, tMissing, 0), -1)
+	Chk("why",                                                    stzengineboundaryerror(0), "the granted path does not exist: " + tMissing)
+	Chk("has_rule on it: -1",                                     stzengineboundaryhasrule($tName, tMissing), -1)
+	Chk("revoke on it: 2, ERROR_FILE_NOT_FOUND",                  stzengineboundaryrevoke($tName, tMissing), 2)
+	Chk("rules_left on it: -1",                                   stzengineboundaryrulesleft($tName, tMissing, 0), -1)
+	Chk("why",                                                    stzengineboundaryerror(0), "the access list of " + tMissing + " cannot be read")
+	Chk("the work folder's rule is revoked: 0",                   stzengineboundaryrevoke($tName, $tWork), 0)
+	Chk("and gone",                                               stzengineboundaryhasrule($tName, $tWork), 0)
+	Chk("nothing in the work folder names the container",         stzengineboundaryrulesleft($tName, $tWork, 0), 0)
+	Chk("the profile is deleted: 0",                              stzengineboundarydeleteprofile($tName), 0)
+end
+
+# ---- scene 6: the input rule --------------------------------------------------------------------------------------------
+# The cases are written in process_refusal.haro; each is named here by its word. None starts a process or touches a file.
+
+func SceneInputRule
+	ChkRefused("new(42): a number where a name is wanted", "newnumber")
+	ChkRefused("read(" + $tQ + "1" + $tQ + ", path): a text where a grant is wanted", "idtext")
+	ChkRefused("read(1.5, path): a fraction is no grant", "idfraction")
+	ChkRefused("read(100000000000000000000, path): past the largest i64", "idabove")
+	ChkRefused("read(1, 42): a number where a path is wanted", "pathnumber")
+	ChkRefused("wait(1, NaN)", "waitnan")
+	ChkRefused("children(1, 1.5): a fraction is no count", "childrenfraction")
+	ChkRefused("processor(1, infinity)", "processorinf")
+	ChkRefused("network(1, NaN)", "networknan")
+	ChkRefused("start(1): the command line missing", "startmissing")
+	ChkRefused("pid(1, 2): one argument too many", "pidextra")
+	ChkRefused("processpid(1): an argument where none is taken", "processpidextra")
+	ChkAnswer("a refused new makes no grant: the next new is grant 1", "after", "1")
+end
+
+# ---- scene 7: a relative walk -------------------------------------------------------------------------------------------
+
+func SceneRelativeWalk
+	ChkRefused("rules_left on " + $tQ + "." + $tQ + ": a walk takes an absolute path", "relativewalk")
+end
+
+# ---- scene 8: the process's own facts -----------------------------------------------------------------------------------
+
+func SceneProcess
+	xT1 = stzengineprocessuptimens()
+	SysSleep(50)
+	xT2 = stzengineprocessuptimens()
+	Chk("uptime advances: at least 30 ms over a sleep of 50",     Float(xT2) - Float(xT1) >= 30000000.0f, true)
+	xM1 = stzengineprocessuptimems()
+	xN = stzengineprocessuptimens()
+	xM2 = stzengineprocessuptimems()
+	Chk("ms and ns read one clock: the ms before <= the ns / 10^6", Float(xM1) <= Float(xN) / 1000000.0f, true)
+	Chk("and the ns / 10^6 <= the ms after",                      Float(xN) / 1000000.0f <= Float(xM2), true)
+	xS = stzengineprocessuptimes()
+	xN2 = stzengineprocessuptimens()
+	Chk("s and ns read one clock: the s before <= the ns after / 10^9", Float(xS) <= Float(xN2) / 1000000000.0f, true)
+	Chk("an uptime, not the epoch: under an hour",                Float(xS) < 3600.0f, true)
+	Chk("the process id is the same on every call",               stzengineprocesspid(), stzengineprocesspid())
+end

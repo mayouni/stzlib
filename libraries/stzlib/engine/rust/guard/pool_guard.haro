@@ -1,0 +1,514 @@
+# pool_guard.haro -- the frozen host guard of the pool group, on haro.exe
+#
+# WHAT THIS IS. The 16 names a stz_pool library registers with Haro, called as stzCancelToken.haro and the library's
+# network tests call them, and compared with values fixed BEFORE either library ran: read from engine/src/pool.zig,
+# engine/src/cancel.zig and ring_bridge_pool.zig at stzlib 9f08c4dec (their test blocks first) and worked out by hand.
+#
+# The contract as pool.zig writes it: a pool of worker threads (0 means 4) with a queue (create_xt: at most
+# `max_queue` waiting jobs, 0 for no bound); submit answers the job's id, from 1 per pool, -1 for the null pool, -2
+# when the queue is full ("queue full (backpressure)"), -4 once the pool drains ("pool draining"); a refused job takes
+# no id. A poll answers -1 while the job waits or runs, -2 for an id the pool does not hold; once the job is done it
+# drains it and answers its status, and the body only for a status of 0 or more. poll_with_deadline waits up to its
+# deadline and answers -4 when the time runs out first (0: poll at once). Job kind 0 is an HTTP GET of the argument:
+# the response's status and body, -1 for a transport error; any other kind answers -99. A job whose token is signalled
+# before a worker takes it is skipped: -5. drain stops new work, waits, and answers how many jobs remain (0: all
+# finished). The null handle 0, and Haro's empty value, are "no object": -1 for pending, inflight, submit and drain,
+# -2 for a poll, 0 for a token.
+#
+# THE SERVER. Scenes 2 to 5 fetch from 127.0.0.1 only, through Haro's own one-shot server: WebServe(port) listens,
+# and WebBye(text) accepts ONE connection, answers it 200 with the text, and closes. A worker whose GET the server
+# has not answered yet is HELD -- running -- which is how these scenes put jobs in the queue on purpose. A held job is
+# released only after a poll with a deadline has seen it run (-4), so no scene waits on a server nobody calls.
+#
+#   2  a body of 5,000,000 bytes is answered whole (the Zig bridge's poll buffer is 4 MiB).
+#   7  HANDLES, each case in a child process (pool_refusal.haro): a destroyed pool's or token's handle, a number that
+#      is no handle, a text, and a handle to the other kind of object are refused; a second destroy releases nothing.
+#   8  THE INPUT RULE (SUBSTRATE-INPUT-01): a fraction, a negative number, one past u32, a text where a number is
+#      wanted, a number where a text is wanted, a missing or an extra argument -- each refused, never converted.
+#
+# THE LAW. This file and pool_refusal.haro are FROZEN at their first commit (stzlib-rust batch 3, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library; they
+# are never edited to pass: an assertion found wrong is reported, with its evidence.
+#
+# RUN, from this folder:
+#   STZ_POOL_DLL=<absolute path of the library under test> haro pool_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 116 -- 16 for the seam, 78 in scenes 1 to 6, 8 in scene 7, 14 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 116
+$tDll = SysGet("STZ_POOL_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_POOL_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "pool guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 and 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. jobs that need no network: ids, statuses, draining a polled job", 1)
+Scene("2. an HTTP GET from 127.0.0.1", 2)
+Scene("3. the queue, and its bound", 3)
+Scene("4. cancel tokens", 4)
+Scene("5. drain", 5)
+Scene("6. the null handle 0 is no pool", 6)
+Scene("7. handles: destroyed, foreign, not a handle", 7)
+Scene("8. the input rule: a value the type cannot hold is refused, never converted", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "pool guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneNoNetwork()
+		elseif nWhich = 2
+			SceneGet()
+		elseif nWhich = 3
+			SceneQueue()
+		elseif nWhich = 4
+			SceneCancel()
+		elseif nWhich = 5
+			SceneDrain()
+		elseif nWhich = 6
+			SceneNull()
+		elseif nWhich = 7
+			SceneHandles()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "pool_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function (each of the group's names holds pool or cancel), and it is
+# not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	tLow = Lower(tGot)
+	bNamed = SubStr(tLow, "pool") > 0 or SubStr(tLow, "cancel") > 0
+	if Left(tGot, 8) = "REFUSED " and bNamed and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a port on 127.0.0.1 Haro's one-shot server now listens on; 0 when none of 20 tries was free. A listener a scene left
+# open when it stopped is closed first: WebServe answers 1 at once while one is open, whatever port it is asked for.
+func ServePort
+	WebDone()
+	for i = 1 to 20
+		nPort = 20000 + Random(40000)
+		if WebServe(nPort) = 1
+			return nPort
+		end
+	end
+	return 0
+end
+
+func Url(nPort, tPath)
+	return "http://127.0.0.1:" + String(nPort) + tPath
+end
+
+# answers the held GET with tBody -- only when a poll saw the job run (-4); otherwise nothing waits, and the
+# listener is closed
+func Release(nHeld, tBody)
+	if nHeld = -4
+		WebBye(tBody)
+	else
+		WebDone()
+	end
+end
+
+# ---- scene 0: the seam (16) ------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xP = 0
+	xQ = 0
+	xT = 0
+	try
+		xP = stzenginepoolcreate(2)
+		bLive = xP > 0
+		Chk("stzenginepoolcreate answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepoolcreate raised: " + e
+	end
+	try
+		xQ = stzenginepoolcreatext(1, 2)
+		bLive = xQ > 0
+		Chk("stzenginepoolcreatext answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepoolcreatext raised: " + e
+	end
+	try
+		Chk("stzenginepoollasterror answers the empty text after a create", stzenginepoollasterror(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepoollasterror raised: " + e
+	end
+	try
+		Chk("stzenginepoolsubmit answers 1, the first id", stzenginepoolsubmit(xP, 7, "x"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepoolsubmit raised: " + e
+	end
+	try
+		Chk("stzenginepoolpollwithdeadline answers the empty text for job kind 7", stzenginepoolpollwithdeadline(xP, 1, 5000), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepoolpollwithdeadline raised: " + e
+	end
+	try
+		Chk("stzenginepoollaststatus answers -99, an unknown job kind", stzenginepoollaststatus(), -99)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepoollaststatus raised: " + e
+	end
+	try
+		Chk("stzenginepoolpoll answers the empty text", stzenginepoolpoll(xP, 1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepoolpoll raised: " + e
+	end
+	try
+		Chk("stzenginepoolpending answers 0", stzenginepoolpending(xP), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepoolpending raised: " + e
+	end
+	try
+		Chk("stzenginepoolinflight answers 0", stzenginepoolinflight(xP), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepoolinflight raised: " + e
+	end
+	try
+		xT = stzenginecancelcreate()
+		bLive = xT > 0
+		Chk("stzenginecancelcreate answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecancelcreate raised: " + e
+	end
+	try
+		Chk("stzenginecancelsignal answers 0", stzenginecancelsignal(xT), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecancelsignal raised: " + e
+	end
+	try
+		Chk("stzenginecanceliscancelled answers 1", stzenginecanceliscancelled(xT), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecanceliscancelled raised: " + e
+	end
+	try
+		Chk("stzenginepoolsubmitwithcancel answers 1, the second pool's first id", stzenginepoolsubmitwithcancel(xQ, 7, "x", xT), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepoolsubmitwithcancel raised: " + e
+	end
+	try
+		Chk("stzenginepooldrain answers 0", stzenginepooldrain(xQ, 5000), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepooldrain raised: " + e
+	end
+	try
+		Chk("stzenginepooldestroy answers nothing", stzenginepooldestroy(xQ), "")
+		stzenginepooldestroy(xP)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepooldestroy raised: " + e
+	end
+	try
+		Chk("stzenginecanceldestroy answers 0", stzenginecanceldestroy(xT), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecanceldestroy raised: " + e
+	end
+end
+
+# ---- scene 1: no network (17) ----------------------------------------------------------------------------------------------
+
+func SceneNoNetwork
+	xP = stzenginepoolcreate(2)
+	Chk("last_error is the empty text after a create",      stzenginepoollasterror(), "")
+	Chk("the first job's id is 1",                           stzenginepoolsubmit(xP, 0, "not a url"), 1)
+	Chk("the second's is 2",                                 stzenginepoolsubmit(xP, 7, "anything"), 2)
+	Chk("a URL that does not parse: its poll answers the empty text", stzenginepoolpollwithdeadline(xP, 1, 5000), "")
+	Chk("and status -1, a transport error",                  stzenginepoollaststatus(), -1)
+	Chk("a second poll of it answers the empty text",        stzenginepoolpoll(xP, 1), "")
+	Chk("status -2: a polled job is drained",                stzenginepoollaststatus(), -2)
+	Chk("job kind 7: the empty text",                        stzenginepoolpollwithdeadline(xP, 2, 5000), "")
+	Chk("status -99: an unknown job kind",                   stzenginepoollaststatus(), -99)
+	Chk("poll of an id never given: the empty text",         stzenginepoolpoll(xP, 99999), "")
+	Chk("status -2",                                         stzenginepoollaststatus(), -2)
+	Chk("a deadline poll of it: the empty text, at once",    stzenginepoolpollwithdeadline(xP, 99999, 1000), "")
+	Chk("status -2",                                         stzenginepoollaststatus(), -2)
+	nId = stzenginepoolsubmit(xP, 0, "ftp://127.0.0.1/x")
+	stzenginepoolpollwithdeadline(xP, nId, 5000)
+	Chk("a scheme other than http: status -1",               stzenginepoollaststatus(), -1)
+	nId = stzenginepoolsubmit(xP, 0, "http://127.0.0.1:1/")
+	stzenginepoolpollwithdeadline(xP, nId, 20000)
+	Chk("a port nobody listens on: status -1",               stzenginepoollaststatus(), -1)
+	Chk("pending = 0",                                       stzenginepoolpending(xP), 0)
+	Chk("inflight = 0",                                      stzenginepoolinflight(xP), 0)
+	stzenginepooldestroy(xP)
+end
+
+# ---- scene 2: an HTTP GET (6) ----------------------------------------------------------------------------------------------
+
+func SceneGet
+	xP = stzenginepoolcreate(1)
+	nPort = ServePort()
+	nId = stzenginepoolsubmit(xP, 0, Url(nPort, "/hello"))
+	stzenginepoolpollwithdeadline(xP, nId, 1000)
+	nHeld = stzenginepoollaststatus()
+	Chk("while the server has not answered, the job runs: a poll with a deadline of 1 s answers -4", nHeld, -4)
+	Chk("inflight = 1",                                      stzenginepoolinflight(xP), 1)
+	Release(nHeld, "hello from the guard")
+	tBody = stzenginepoolpollwithdeadline(xP, nId, 10000)
+	Chk("the GET answers status 200",                        stzenginepoollaststatus(), 200)
+	Chk("and the body the server sent",                      tBody, "hello from the guard")
+	nPort = ServePort()
+	nId = stzenginepoolsubmit(xP, 0, Url(nPort, "/big"))
+	stzenginepoolpollwithdeadline(xP, nId, 1000)
+	nHeld = stzenginepoollaststatus()
+	Release(nHeld, Copy("z", 5000000))
+	tBody = stzenginepoolpollwithdeadline(xP, nId, 20000)
+	Chk("a body of 5,000,000 bytes: status 200",             stzenginepoollaststatus(), 200)
+	Chk("answered whole: 5,000,000 bytes",                   Len(tBody), 5000000)
+	stzenginepooldestroy(xP)
+end
+
+# ---- scene 3: the queue and its bound (21) ---------------------------------------------------------------------------------
+# One worker, a queue of 2. Job 1 is a GET the server holds, so jobs 2 and 3 wait in the queue.
+
+func SceneQueue
+	xQ = stzenginepoolcreatext(1, 2)
+	nPort = ServePort()
+	nA = stzenginepoolsubmit(xQ, 0, Url(nPort, "/hold"))
+	Chk("the held GET is job 1",                             nA, 1)
+	stzenginepoolpollwithdeadline(xQ, nA, 1000)
+	nHeld = stzenginepoollaststatus()
+	Chk("it runs: a poll with a deadline answers -4",        nHeld, -4)
+	Chk("inflight = 1",                                      stzenginepoolinflight(xQ), 1)
+	Chk("pending = 0",                                       stzenginepoolpending(xQ), 0)
+	Chk("job 2 waits in the queue",                          stzenginepoolsubmit(xQ, 7, "b"), 2)
+	Chk("job 3 waits in the queue",                          stzenginepoolsubmit(xQ, 7, "c"), 3)
+	Chk("pending = 2",                                       stzenginepoolpending(xQ), 2)
+	Chk("a fourth is refused, the queue holds 2: -2",        stzenginepoolsubmit(xQ, 7, "d"), -2)
+	Chk("last_error = queue full (backpressure)",            stzenginepoollasterror(), "queue full (backpressure)")
+	Chk("poll of job 2 while it waits: the empty text",      stzenginepoolpoll(xQ, 2), "")
+	Chk("status -1: not done",                               stzenginepoollaststatus(), -1)
+	Chk("a deadline poll of 50 ms of job 2: the empty text", stzenginepoolpollwithdeadline(xQ, 2, 50), "")
+	Chk("status -4: the time ran out",                       stzenginepoollaststatus(), -4)
+	stzenginepoolpollwithdeadline(xQ, 2, 0)
+	Chk("a deadline of 0 polls at once: status -1",          stzenginepoollaststatus(), -1)
+	Release(nHeld, "held")
+	Chk("job 1, answered: its body",                         stzenginepoolpollwithdeadline(xQ, nA, 10000), "held")
+	Chk("status 200",                                        stzenginepoollaststatus(), 200)
+	stzenginepoolpollwithdeadline(xQ, 2, 10000)
+	Chk("job 2 ran: status -99",                             stzenginepoollaststatus(), -99)
+	stzenginepoolpollwithdeadline(xQ, 3, 10000)
+	Chk("job 3 ran: status -99",                             stzenginepoollaststatus(), -99)
+	Chk("the next job is 4: the refused one took no id",     stzenginepoolsubmit(xQ, 7, "e"), 4)
+	stzenginepoolpollwithdeadline(xQ, 4, 10000)
+	Chk("pending = 0",                                       stzenginepoolpending(xQ), 0)
+	Chk("inflight = 0",                                      stzenginepoolinflight(xQ), 0)
+	stzenginepooldestroy(xQ)
+end
+
+# ---- scene 4: cancel tokens (14) -------------------------------------------------------------------------------------------
+
+func SceneCancel
+	xT = stzenginecancelcreate()
+	bLive = xT > 0
+	Chk("cancel_create answers a handle above 0",            bLive, true)
+	Chk("a new token is not cancelled: 0",                   stzenginecanceliscancelled(xT), 0)
+	Chk("signal answers 0",                                  stzenginecancelsignal(xT), 0)
+	Chk("is_cancelled = 1",                                  stzenginecanceliscancelled(xT), 1)
+	Chk("a second signal answers 0",                         stzenginecancelsignal(xT), 0)
+	Chk("is_cancelled = 1 still",                            stzenginecanceliscancelled(xT), 1)
+	Chk("is_cancelled(0) = 0: the null token",               stzenginecanceliscancelled(0), 0)
+	Chk("signal(0) answers 0",                               stzenginecancelsignal(0), 0)
+	Chk("cancel_destroy(0) answers 0",                       stzenginecanceldestroy(0), 0)
+	xP = stzenginepoolcreate(1)
+	nId = stzenginepoolsubmitwithcancel(xP, 7, "x", xT)
+	stzenginepoolpollwithdeadline(xP, nId, 5000)
+	Chk("a job whose token is already signalled is skipped: status -5", stzenginepoollaststatus(), -5)
+	xU = stzenginecancelcreate()
+	nId = stzenginepoolsubmitwithcancel(xP, 7, "x", xU)
+	stzenginepoolpollwithdeadline(xP, nId, 5000)
+	Chk("with a token not signalled the job runs: status -99", stzenginepoollaststatus(), -99)
+	nId = stzenginepoolsubmitwithcancel(xP, 7, "x", 0)
+	stzenginepoolpollwithdeadline(xP, nId, 5000)
+	Chk("with the null token the job runs: status -99",      stzenginepoollaststatus(), -99)
+	nPort = ServePort()
+	nA = stzenginepoolsubmit(xP, 0, Url(nPort, "/hold"))
+	stzenginepoolpollwithdeadline(xP, nA, 1000)
+	nHeld = stzenginepoollaststatus()
+	xV = stzenginecancelcreate()
+	nB = stzenginepoolsubmitwithcancel(xP, 7, "x", xV)
+	stzenginecancelsignal(xV)
+	Release(nHeld, "ok")
+	stzenginepoolpollwithdeadline(xP, nA, 10000)
+	stzenginepoolpollwithdeadline(xP, nB, 10000)
+	Chk("a job signalled while it waits in the queue is skipped when its turn comes: -5", stzenginepoollaststatus(), -5)
+	Chk("cancel_destroy answers 0",                          stzenginecanceldestroy(xT), 0)
+	stzenginecanceldestroy(xU)
+	stzenginecanceldestroy(xV)
+	stzenginepooldestroy(xP)
+end
+
+# ---- scene 5: drain (8) ----------------------------------------------------------------------------------------------------
+
+func SceneDrain
+	xP = stzenginepoolcreate(1)
+	Chk("drain of an idle pool = 0",                         stzenginepooldrain(xP, 1000), 0)
+	Chk("then submit = -4",                                  stzenginepoolsubmit(xP, 7, "x"), -4)
+	Chk("last_error = pool draining",                        stzenginepoollasterror(), "pool draining")
+	stzenginepooldestroy(xP)
+	xP = stzenginepoolcreate(1)
+	nPort = ServePort()
+	nA = stzenginepoolsubmit(xP, 0, Url(nPort, "/hold"))
+	stzenginepoolpollwithdeadline(xP, nA, 1000)
+	nHeld = stzenginepoollaststatus()
+	stzenginepoolsubmit(xP, 7, "q")
+	Chk("drain of 100 ms with one job running and one queued = 2", stzenginepooldrain(xP, 100), 2)
+	Chk("submit once a drain began = -4",                    stzenginepoolsubmit(xP, 7, "x"), -4)
+	Release(nHeld, "drained")
+	Chk("drain of 10 s once the server answers = 0",         stzenginepooldrain(xP, 10000), 0)
+	Chk("a drained pool's results are still polled: the held job's body", stzenginepoolpollwithdeadline(xP, nA, 1000), "drained")
+	Chk("its status: 200",                                   stzenginepoollaststatus(), 200)
+	stzenginepooldestroy(xP)
+end
+
+# ---- scene 6: the null handle (12) -----------------------------------------------------------------------------------------
+
+func SceneNull
+	Chk("pending(0) = -1",                                   stzenginepoolpending(0), -1)
+	Chk("inflight(0) = -1",                                  stzenginepoolinflight(0), -1)
+	Chk("submit(0, 0, x) = -1",                              stzenginepoolsubmit(0, 0, "x"), -1)
+	Chk("last_error = null pool",                            stzenginepoollasterror(), "null pool")
+	Chk("submit_with_cancel(0, 0, x, 0) = -1",               stzenginepoolsubmitwithcancel(0, 0, "x", 0), -1)
+	Chk("poll(0, 1): the empty text",                        stzenginepoolpoll(0, 1), "")
+	Chk("status -2",                                         stzenginepoollaststatus(), -2)
+	Chk("poll_with_deadline(0, 1, 100): the empty text",     stzenginepoolpollwithdeadline(0, 1, 100), "")
+	Chk("status -2",                                         stzenginepoollaststatus(), -2)
+	Chk("drain(0, 10) = -1",                                 stzenginepooldrain(0, 10), -1)
+	Chk("pool_destroy(0) answers nothing",                   stzenginepooldestroy(0), "")
+	Chk("pending(the empty text) = -1: no pool either",      stzenginepoolpending(""), -1)
+end
+
+# ---- scene 7: handles (8) --------------------------------------------------------------------------------------------------
+# The cases are written in pool_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkAnswer("a second pool_destroy of the same handle releases nothing and answers nothing", "destroytwice", "")
+	ChkRefused("pending on a destroyed pool's handle", "stalepending")
+	ChkAnswer("a second cancel_destroy of the same handle releases nothing and answers 0", "canceltwice", "0")
+	ChkRefused("is_cancelled on a destroyed token's handle", "stalecancel")
+	ChkRefused("pending(12345): a number that is no handle", "nohandle")
+	ChkRefused("is_cancelled(a pool's handle): a handle to another kind of object", "foreign")
+	ChkRefused("submit_with_cancel(p, 7, x, a pool's handle as the token)", "foreigntoken")
+	ChkRefused("pending(" + $tQ + "p" + $tQ + "): a text where a handle is wanted", "texthandle")
+end
+
+# ---- scene 8: the input rule (14) ------------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("create(1.5): a fraction of a worker", "fracworkers")
+	ChkRefused("create(-1): a negative count", "negworkers")
+	ChkRefused("create(4294967296): past the largest u32", "aboveu32")
+	ChkRefused("create_xt(1, -1): a negative queue bound", "negqueue")
+	ChkRefused("submit(p, -1, x): a negative job kind", "negkind")
+	ChkRefused("submit(p, 0, 42): a number is no argument text", "numarg")
+	ChkRefused("poll(p, -1): a negative id", "negid")
+	ChkRefused("poll(p, 1.5): a fraction of an id", "fracid")
+	ChkRefused("poll_with_deadline(p, 1, -5): a negative deadline", "negdeadline")
+	ChkRefused("drain(p, -1): a negative timeout", "negtimeout")
+	ChkRefused("poll(p, " + $tQ + "1" + $tQ + "): a text is no id", "textid")
+	ChkRefused("submit(p, 0): one argument missing", "missing")
+	ChkRefused("pending(p, 1): one argument too many", "extra")
+	ChkAnswer("a refused submit takes no id, and the library answers the next call: submit = 1", "after", "1")
+end

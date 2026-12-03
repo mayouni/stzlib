@@ -1,0 +1,91 @@
+# resilience_refusal.haro -- one case of scenes 8 and 9 of resilience_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 3, 2026-12-03). It loads the library STZ_RESILIENCE_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro resilience_refusal.haro <case>
+
+LoadLib(SysGet("STZ_RESILIENCE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	if tCase = "ratedestroytwice"
+		xH = stzengineratecreate(3, 0)
+		xA = stzengineratedestroy(xH)
+		xA = stzengineratedestroy(xH)
+	elseif tCase = "staletake"
+		xH = stzengineratecreate(3, 0)
+		stzengineratedestroy(xH)
+		xA = stzengineratetrytake(xH, 1)
+	elseif tCase = "circuitdestroytwice"
+		xH = stzenginecircuitcreate(3, 1000)
+		xA = stzenginecircuitdestroy(xH)
+		xA = stzenginecircuitdestroy(xH)
+	elseif tCase = "stalestate"
+		xH = stzenginecircuitcreate(3, 1000)
+		stzenginecircuitdestroy(xH)
+		xA = stzenginecircuitstate(xH)
+	elseif tCase = "nohandle"
+		xA = stzengineratetrytake(12345, 1)
+	elseif tCase = "foreign"
+		xH = stzenginecircuitcreate(3, 1000)
+		xA = stzengineratedestroy(xH)
+	elseif tCase = "texthandle"
+		xA = stzengineratetrytake("h", 1)
+	elseif tCase = "fracattempt"
+		xA = stzengineretrydelayms(1.5, 100, 5000, 1)
+	elseif tCase = "negattempt"
+		xA = stzengineretrydelayms(-1, 100, 5000, 1)
+	elseif tCase = "aboveu32"
+		xA = stzengineretrydelayms(4294967296, 100, 5000, 1)
+	elseif tCase = "negbase"
+		xA = stzengineretrydelayms(0, -100, 5000, 1)
+	elseif tCase = "nanseed"
+		xI = Pow(10, 400)
+		xA = stzengineretrydelayms(0, 100, 5000, xI - xI)
+	elseif tCase = "aboveu64"
+		xA = stzengineretrydelayms(0, 100, 5000, 18446744073709551616.0f)
+	elseif tCase = "textbase"
+		xA = stzengineretrydelayms(0, "100", 5000, 1)
+	elseif tCase = "negcapacity"
+		xA = stzengineratecreate(-1, 0)
+	elseif tCase = "negtake"
+		xH = stzengineratecreate(3, 0)
+		xA = stzengineratetrytake(xH, -1)
+	elseif tCase = "fractake"
+		xH = stzengineratecreate(3, 0)
+		xA = stzengineratetrytake(xH, 2.5)
+	elseif tCase = "negreset"
+		xA = stzenginecircuitcreate(3, -1)
+	elseif tCase = "missing"
+		xA = stzengineratecreate(3)
+	elseif tCase = "extra"
+		xH = stzenginecircuitcreate(3, 1000)
+		xA = stzenginecircuitstate(xH, 1)
+	elseif tCase = "waitnorefill"
+		xH = stzengineratecreate(2, 0)
+		stzengineratetrytake(xH, 2)
+		xA = stzengineratewaitfor(xH, 1)
+	elseif tCase = "after"
+		xH = stzengineratecreate(1, 0)
+		try
+			xA = stzengineratetrytake(xH, -1)
+		catch e
+			xA = 0
+		end
+		xA = stzengineratetrytake(xH, 1)
+	else
+		Raise("resilience_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

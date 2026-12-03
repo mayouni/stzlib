@@ -1,0 +1,57 @@
+# compress_refusal.haro -- one case of scene 9 of compress_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 2, 2026-12-03). It loads the library STZ_COMPRESS_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# A case that names an archive names it inside a fresh folder of the temp folder.
+#
+#   haro compress_refusal.haro <case>
+
+LoadLib(SysGet("STZ_COMPRESS_DLL"))
+tCase = sysargv[3]
+tDir = TempName()
+MakeDir(tDir)
+tZip = tDir + "/r.zip"
+tOut = ""
+try
+	xA = 0
+	if tCase = "number"
+		xA = stzenginecompresscrc32(5)
+	elseif tCase = "missing"
+		xA = stzenginecompresscrc32()
+	elseif tCase = "extra"
+		xA = stzenginecompresscrc32("a", "b")
+	elseif tCase = "fraction"
+		xA = stzenginezipwrite(tZip, "a", "1", "x", 0.5)
+	elseif tCase = "textfornumber"
+		xA = stzenginezipwrite(tZip, "a", "1", "x", "1")
+	elseif tCase = "writemissing"
+		xA = stzenginezipwrite(tZip, "a", "1", "x")
+	elseif tCase = "crcnumber"
+		xA = stzenginezipcrc(5, "a")
+	elseif tCase = "decompnumber"
+		xA = stzenginecompresssimpledecompress(7)
+	elseif tCase = "namesmissing"
+		xA = stzenginezipnames()
+	elseif tCase = "after"
+		try
+			xA = stzenginecompresscrc32(5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginecompresscrc32("abc")
+	elseif tCase = "sizeoverflow"
+		xN = stzenginezipwrite(tZip, "a" + Char(10) + "b", "1,18446744073709551615", "xy", 0)
+		xA = String(xN) + " | " + stzengineziplasterror()
+	else
+		Raise("compress_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

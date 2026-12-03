@@ -1,0 +1,63 @@
+# time_refusal.haro -- one case of scene 4 of time_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_TIME_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro time_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TIME_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "sleepnegative"
+		xA = stzenginetimesleepms(-1)
+	elseif tCase = "sleepfraction"
+		xA = stzenginetimesleepms(2.5)
+	elseif tCase = "sleepnan"
+		xI = Pow(10, 400)
+		xA = stzenginetimesleepms(xI - xI)
+	elseif tCase = "sleepinfinity"
+		xA = stzenginetimesleepms(Pow(10, 400))
+	elseif tCase = "sleeptext"
+		xA = stzenginetimesleepms("10")
+	elseif tCase = "sleepoverflow"
+		xA = stzenginetimesleepms(20000000000000)
+	elseif tCase = "sleepmissing"
+		xA = stzenginetimesleepms()
+	elseif tCase = "sleepextra"
+		xA = stzenginetimesleepms(1, 2)
+	elseif tCase = "nowmsextra"
+		xA = stzenginetimenowms(1)
+	elseif tCase = "nowusextra"
+		xA = stzenginetimenowus(1)
+	elseif tCase = "nownsextra"
+		xA = stzenginetimenowns(1)
+	elseif tCase = "wallmsextra"
+		xA = stzenginetimewallms(1)
+	elseif tCase = "resolutionextra"
+		xA = stzenginetimeresolutionns(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginetimesleepms(-1)
+		catch e
+			xA = 0
+		end
+		if stzenginetimenowms() > 1577836800000
+			xA = 1
+		else
+			xA = 0
+		end
+	else
+		Raise("time_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

@@ -1,0 +1,53 @@
+# text_refusal.haro -- one case of scene 8 of text_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_TEXT_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro text_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TEXT_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "numbertext"
+		xA = stzenginetextwordcount(42)
+	elseif tCase = "listtext"
+		xA = stzenginetextwordcount([1, 2])
+	elseif tCase = "missing"
+		xA = stzenginetextwordcount()
+	elseif tCase = "extra"
+		xA = stzenginetextwordcount("a", "b")
+	elseif tCase = "truncfrac"
+		xA = stzenginetexttruncate("a b", 1.5)
+	elseif tCase = "truncabove"
+		xA = stzenginetexttruncate("a b", 3000000000)
+	elseif tCase = "truncnan"
+		xI = Pow(10, 400)
+		xA = stzenginetexttruncate("a b", xI - xI)
+	elseif tCase = "trunctext"
+		xA = stzenginetexttruncate("a b", "1")
+	elseif tCase = "freover"
+		# 21,200,000 words of one letter and one syllable, and no sentence end (so 1 sentence):
+		# 206.835 - 1.015 * 21200000 - 84.6 = -21517877.765, times 100 below -2147483648
+		xA = stzenginetextfleschreadingease(Copy("a ", 21200000))
+	elseif tCase = "after"
+		try
+			xA = stzenginetextwordcount(42)
+		catch e
+			xA = 0
+		end
+		xA = stzenginetextwordcount("a b c")
+	else
+		Raise("text_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

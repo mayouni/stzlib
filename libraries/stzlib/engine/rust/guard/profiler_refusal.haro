@@ -1,0 +1,54 @@
+# profiler_refusal.haro -- one case of scene 6 of profiler_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_PROFILER_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro profiler_refusal.haro <case>
+
+LoadLib(SysGet("STZ_PROFILER_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "beginnumber"
+		xA = stzengineprofilerbegin(42)
+	elseif tCase = "endnumber"
+		xA = stzengineprofilerend(42)
+	elseif tCase = "totalnsnumber"
+		xA = stzengineprofilertotalns(42)
+	elseif tCase = "totalmsnumber"
+		xA = stzengineprofilertotalms(42)
+	elseif tCase = "callsnumber"
+		xA = stzengineprofilermetacalls(42)
+	elseif tCase = "avgnumber"
+		xA = stzengineprofileravgns(42)
+	elseif tCase = "resetnumber"
+		xA = stzengineprofilerreset(42)
+	elseif tCase = "beginmissing"
+		xA = stzengineprofilerbegin()
+	elseif tCase = "beginextra"
+		xA = stzengineprofilerbegin("a", "b")
+	elseif tCase = "clearextra"
+		xA = stzengineprofilermetaclear(1)
+	elseif tCase = "countextra"
+		xA = stzengineprofilercnt(1)
+	elseif tCase = "after"
+		try
+			xA = stzengineprofilerbegin(42)
+		catch e
+			xA = 1
+		end
+		xA = stzengineprofilerbegin("x")
+	else
+		Raise("profiler_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

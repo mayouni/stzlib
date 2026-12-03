@@ -1,0 +1,84 @@
+# softanzuter_refusal.haro -- one case of scenes 14 and 15 of softanzuter_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 3, 2026-12-03). It loads the library STZ_SOFTANZUTER_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro softanzuter_refusal.haro <case>
+
+LoadLib(SysGet("STZ_SOFTANZUTER_DLL"))
+tCase = sysargv[3]
+tCov = "covers the refusal cases"
+tOut = ""
+try
+	xA = 0
+	if tCase = "createnumber"
+		xA = stzenginezutercreate(42)
+	elseif tCase = "fraction"
+		xA = stzenginezutercreate("a")
+		xA = stzenginezutersetstate(1.5, 0)
+	elseif tCase = "abovei32"
+		xA = stzenginezutercreate("a")
+		xA = stzenginezutersetstate(0, 3000000000)
+	elseif tCase = "msgnumber"
+		xA = stzenginezutercreate("a")
+		xA = stzenginezutersendmsg(0, 0, 42)
+	elseif tCase = "msgmissing"
+		xA = stzenginezutercreate("a")
+		xA = stzenginezutersendmsg(0, 0)
+	elseif tCase = "regmissing"
+		xA = stzenginezutercreate("a")
+		xA = stzengineagentloopregister(0, 0, 1, 0, 0, 0, 10)
+	elseif tCase = "regfraction"
+		xA = stzenginezutercreate("a")
+		xA = stzengineagentloopregister(0, 0, 1, 0, 0, 0, 1.5, tCov)
+	elseif tCase = "regabovei64"
+		xA = stzenginezutercreate("a")
+		xA = stzengineagentloopregister(0, 0, 1, 0, 0, 0, 9300000000000000000.0f, tCov)
+	elseif tCase = "ticknan"
+		xI = Pow(10, 400)
+		xA = stzengineagentlooptick(xI - xI)
+	elseif tCase = "tickinf"
+		xA = stzengineagentlooptick(Pow(10, 400))
+	elseif tCase = "ticktext"
+		xA = stzengineagentlooptick("1000")
+	elseif tCase = "noteextra"
+		xA = stzengineagentloopnoteevents(0, 1, 2, 3)
+	elseif tCase = "countextra"
+		xA = stzenginezutercount(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginezutercreate(42)
+		catch e
+			xA = 0
+		end
+		xA = stzenginezutercount()
+	elseif tCase = "pendingover"
+		xA = stzenginezutercreate("e")
+		xA = stzengineagentloopregister(0, 0, 1, 1, 0, 0, 0, tCov)
+		xA = stzengineagentloopnoteevents(0, 3000000000, 1)
+	elseif tCase = "pendingkept"
+		xA = stzenginezutercreate("e")
+		xA = stzengineagentloopregister(0, 0, 1, 1, 0, 0, 0, tCov)
+		try
+			xA = stzengineagentloopnoteevents(0, 3000000000, 1)
+		catch e
+			xA = 0
+		end
+		xA = stzengineagentlooptick(1000)
+	elseif tCase = "tickover"
+		xA = stzenginezutercreate("t")
+		xA = stzengineagentloopregister(0, 0, 1, 0, 0, 0, 9223372036854775807, tCov)
+		xA = stzengineagentlooptick(1000)
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

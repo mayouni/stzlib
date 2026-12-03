@@ -1,0 +1,475 @@
+# resilience_guard.haro -- the frozen host guard of the resilience group, on haro.exe
+#
+# WHAT THIS IS. The 13 names a stz_resilience library registers with Haro, called as stzRateLimiter.haro,
+# stzRetryBudget.haro and the library's tests call them, and compared with values fixed BEFORE either library ran: read
+# from engine/src/resilience.zig and ring_bridge_resilience.zig at stzlib 9f08c4dec (its test blocks first) and
+# computed by hand -- the seeded retry delays from Zig 0.15.2's std source (SplitMix64, Xoshiro256++, uintLessThan),
+# worked out apart from either library and checked against Xoshiro256.zig's own test vector.
+#
+# The contract as resilience.zig writes it:
+#   retry_delay_ms(attempt, base, max, seed): a delay drawn evenly from 0 to the window, both ends included; the
+#     window is base doubled once per attempt, cut to max the first time it passes max / 2, and cut to max at the end;
+#     a base or a window of 0 answers 0; a seed answers the same delay every time, the seed 0 draws from the system;
+#   a rate limiter: a bucket of `capacity` tokens, full at creation, refilled at `refill` tokens a second up to its
+#     capacity; try_take answers 1 and takes, or 0 and takes nothing; wait_for sleeps until the tokens are there and
+#     answers the milliseconds slept; available answers the tokens now, as a number with a fraction;
+#   a circuit breaker: closed (0) until `threshold` failures in a row (0 means 5), then open (1) and blocking until
+#     `reset` ms have passed (0 means 5,000), then half-open (2): calls pass, a success closes it, a failure opens it
+#     again; reset closes it; a success forgets the failures;
+#   the null handle 0, and Haro's empty value, are "no object": the neutral answer (0, 0, -1 for the state, nothing
+#     for an action), as the bridge's getHandleOrRaise reads them.
+#
+#   6  TIMED: half-open after a sleep of 150 ms against a reset of 100 ms; scene 4 sleeps 50 ms.
+#   8  HANDLES, each case in a child process (resilience_refusal.haro): a destroyed object's handle, a number that is
+#      no handle, a text, and a handle to the other kind of object are refused; a second destroy releases nothing.
+#   9  THE INPUT RULE (SUBSTRATE-INPUT-01): a value a parameter cannot hold -- a fraction, a negative number, one past
+#      u32 or u64, NaN, a text where a number is wanted, a missing or an extra argument -- is refused, never
+#      converted; and wait_for on a limiter that refills nothing, short of tokens, is refused rather than waited for.
+#      In a child process, so a library that STOPS the host on a case is read as an exit code.
+#
+# THE LAW. This file and resilience_refusal.haro are FROZEN at their first commit (stzlib-rust batch 3, 2026-12-03),
+# made before either library ran under them. They run unchanged against the Zig library and against the Rust library;
+# they are never edited to pass: an assertion found wrong is reported, with its evidence.
+#
+# RUN, from this folder:
+#   STZ_RESILIENCE_DLL=<absolute path of the library under test> haro resilience_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 117 -- 13 for the seam, 82 in scenes 1 to 7, 7 in scene 8, 15 in scene 9.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 117
+$tDll = SysGet("STZ_RESILIENCE_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_RESILIENCE_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "resilience guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 8 and 9, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. retry_delay_ms with a seed: the Zig draw, exactly", 1)
+Scene("2. retry_delay_ms with the seed 0: a draw inside the window", 2)
+Scene("3. a rate limiter that refills nothing: exact tokens", 3)
+Scene("4. a rate limiter that refills", 4)
+Scene("5. a circuit breaker: closed, open, reset, success", 5)
+Scene("6. a circuit breaker: half-open after its reset time", 6)
+Scene("7. the null handle 0 is no object", 7)
+Scene("8. handles: destroyed, foreign, not a handle", 8)
+Scene("9. the input rule: a value the type cannot hold is refused, never converted", 9)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "resilience guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneRetrySeeded()
+		elseif nWhich = 2
+			SceneRetrySystem()
+		elseif nWhich = 3
+			SceneRateExact()
+		elseif nWhich = 4
+			SceneRateRefill()
+		elseif nWhich = 5
+			SceneCircuit()
+		elseif nWhich = 6
+			SceneHalfOpen()
+		elseif nWhich = 7
+			SceneNull()
+		elseif nWhich = 8
+			SceneHandles()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "resilience_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function (each of the group's names holds retry, rate or circuit),
+# and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	tLow = Lower(tGot)
+	bNamed = SubStr(tLow, "retry") > 0 or SubStr(tLow, "rate") > 0 or SubStr(tLow, "circuit") > 0
+	if Left(tGot, 8) = "REFUSED " and bNamed and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (13) ------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xR = 0
+	xC = 0
+	try
+		Chk("stzengineretrydelayms answers 82 for (0, 100, 5000, seed 42)", stzengineretrydelayms(0, 100, 5000, 42), 82)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineretrydelayms raised: " + e
+	end
+	try
+		xR = stzengineratecreate(3, 0)
+		bLive = xR > 0
+		Chk("stzengineratecreate answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineratecreate raised: " + e
+	end
+	try
+		Chk("stzengineratetrytake answers 1", stzengineratetrytake(xR, 1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineratetrytake raised: " + e
+	end
+	try
+		Chk("stzengineratewaitfor answers 0: the tokens are there", stzengineratewaitfor(xR, 1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineratewaitfor raised: " + e
+	end
+	try
+		Chk("stzenginerateavailable answers 1", stzenginerateavailable(xR), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerateavailable raised: " + e
+	end
+	try
+		Chk("stzengineratedestroy answers nothing", stzengineratedestroy(xR), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineratedestroy raised: " + e
+	end
+	try
+		xC = stzenginecircuitcreate(1, 1000)
+		bLive = xC > 0
+		Chk("stzenginecircuitcreate answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecircuitcreate raised: " + e
+	end
+	try
+		Chk("stzenginecircuitcanpass answers 1", stzenginecircuitcanpass(xC), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecircuitcanpass raised: " + e
+	end
+	try
+		Chk("stzenginecircuitrecordsuccess answers nothing", stzenginecircuitrecordsuccess(xC), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecircuitrecordsuccess raised: " + e
+	end
+	try
+		Chk("stzenginecircuitrecordfailure answers nothing", stzenginecircuitrecordfailure(xC), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecircuitrecordfailure raised: " + e
+	end
+	try
+		Chk("stzenginecircuitstate answers 1: one failure opened it", stzenginecircuitstate(xC), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecircuitstate raised: " + e
+	end
+	try
+		Chk("stzenginecircuitreset answers nothing", stzenginecircuitreset(xC), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecircuitreset raised: " + e
+	end
+	try
+		Chk("stzenginecircuitdestroy answers nothing", stzenginecircuitdestroy(xC), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecircuitdestroy raised: " + e
+	end
+end
+
+# ---- scene 1: seeded retry delays (16) -------------------------------------------------------------------------------------
+# Each draw is Xoshiro256++ seeded through SplitMix64 with the seed, then intRangeAtMost(0, window): one 64-bit draw x
+# answers floor(x * (window + 1) / 2^64) unless Lemire's rejection asks for another.
+
+func SceneRetrySeeded
+	Chk("(0, 0, 1000, 1) = 0: a base of 0",                  stzengineretrydelayms(0, 0, 1000, 1), 0)
+	Chk("(5, 0, 1000, 1) = 0",                               stzengineretrydelayms(5, 0, 1000, 1), 0)
+	Chk("(3, 100, 0, 7) = 0: a max of 0 leaves no window",   stzengineretrydelayms(3, 100, 0, 7), 0)
+	Chk("(0, 100, 5000, 42) = 82: window 100",               stzengineretrydelayms(0, 100, 5000, 42), 82)
+	Chk("(3, 100, 5000, 42) = 652: window 800",              stzengineretrydelayms(3, 100, 5000, 42), 652)
+	Chk("(20, 100, 5000, 42) = 4072: window cut to 5000",    stzengineretrydelayms(20, 100, 5000, 42), 4072)
+	Chk("(4294967295, 100, 5000, 42) = 4072: the largest attempt, the same window", stzengineretrydelayms(4294967295, 100, 5000, 42), 4072)
+	Chk("(1, 1, 1000, 1) = 2: window 2",                     stzengineretrydelayms(1, 1, 1000, 1), 2)
+	Chk("(0, 1, 1000, 123) = 1: window 1",                   stzengineretrydelayms(0, 1, 1000, 123), 1)
+	Chk("(0, 7000, 5000, 9) = 2995: a base past the max is cut to it", stzengineretrydelayms(0, 7000, 5000, 9), 2995)
+	Chk("(2, 250, 100000, 2026) = 427: window 1000",         stzengineretrydelayms(2, 250, 100000, 2026), 427)
+	Chk("(10, 100, 5000, 7) = 276: window 5000",             stzengineretrydelayms(10, 100, 5000, 7), 276)
+	Chk("(0, 1000, 1000, 99) = 173: window 1000, at the max", stzengineretrydelayms(0, 1000, 1000, 99), 173)
+	Chk("(5, 3, 1000, 2^63 - 1) = 61: window 96, the largest seed", stzengineretrydelayms(5, 3, 1000, 9223372036854775807), 61)
+	Chk("(3, 100, 5000, 42) again = 652: a seed answers the same delay", stzengineretrydelayms(3, 100, 5000, 42), 652)
+	Chk("(62, 1, 2^63 - 1, 5) = 1346717793744191239: window 2^62, answered exactly", stzengineretrydelayms(62, 1, 9223372036854775807, 5), 1346717793744191239)
+end
+
+# ---- scene 2: the seed 0 (4) -----------------------------------------------------------------------------------------------
+
+func SceneRetrySystem
+	nIn = 0
+	for i = 1 to 50
+		xD = stzengineretrydelayms(3, 100, 5000, 0)
+		if xD >= 0 and xD <= 800
+			nIn = nIn + 1
+		end
+	end
+	Chk("50 draws with the seed 0 and a window of 800 all fall in 0 to 800", nIn, 50)
+	nIn = 0
+	for i = 1 to 50
+		xD = stzengineretrydelayms(0, 1, 1000, 0)
+		if xD = 0 or xD = 1
+			nIn = nIn + 1
+		end
+	end
+	Chk("50 draws with the seed 0 and a window of 1 are each 0 or 1", nIn, 50)
+	xFirst = stzengineretrydelayms(0, 1000000, 1000000, 0)
+	bDiffer = false
+	for i = 1 to 50
+		if stzengineretrydelayms(0, 1000000, 1000000, 0) != xFirst
+			bDiffer = true
+		end
+	end
+	Chk("51 draws with the seed 0 and a window of 1,000,000 are not all one value", bDiffer, true)
+	Chk("(0, 0, 1000, 0) = 0: a base of 0 draws nothing",    stzengineretrydelayms(0, 0, 1000, 0), 0)
+end
+
+# ---- scene 3: a bucket that refills nothing (14) ---------------------------------------------------------------------------
+
+func SceneRateExact
+	xR = stzengineratecreate(5, 0)
+	Chk("a new bucket of 5 holds 5",                         stzenginerateavailable(xR), 5)
+	Chk("try_take(2) = 1",                                   stzengineratetrytake(xR, 2), 1)
+	Chk("available = 3",                                     stzenginerateavailable(xR), 3)
+	Chk("try_take(4) = 0: more than the bucket holds now",   stzengineratetrytake(xR, 4), 0)
+	Chk("available = 3: a denied take takes nothing",        stzenginerateavailable(xR), 3)
+	Chk("try_take(3) = 1",                                   stzengineratetrytake(xR, 3), 1)
+	Chk("available = 0",                                     stzenginerateavailable(xR), 0)
+	Chk("try_take(0) = 1: no token is always there",         stzengineratetrytake(xR, 0), 1)
+	Chk("try_take(1) = 0",                                   stzengineratetrytake(xR, 1), 0)
+	stzengineratedestroy(xR)
+	xR = stzengineratecreate(5, 0)
+	Chk("wait_for(2) = 0: the tokens are there, no wait",    stzengineratewaitfor(xR, 2), 0)
+	Chk("available = 3 after wait_for took 2",               stzenginerateavailable(xR), 3)
+	stzengineratedestroy(xR)
+	xZ = stzengineratecreate(0, 0)
+	Chk("a bucket of 0 holds 0",                             stzenginerateavailable(xZ), 0)
+	Chk("try_take(1) from it = 0",                           stzengineratetrytake(xZ, 1), 0)
+	Chk("wait_for(0) from it = 0",                           stzengineratewaitfor(xZ, 0), 0)
+	stzengineratedestroy(xZ)
+end
+
+# ---- scene 4: a bucket that refills (8) ------------------------------------------------------------------------------------
+
+func SceneRateRefill
+	xR = stzengineratecreate(3, 1)
+	Chk("bucket of 3 refilling 1 a second: take 1 = 1",      stzengineratetrytake(xR, 1), 1)
+	Chk("take 1 = 1",                                        stzengineratetrytake(xR, 1), 1)
+	Chk("take 1 = 1",                                        stzengineratetrytake(xR, 1), 1)
+	Chk("a fourth take 1 = 0: no whole token has come back", stzengineratetrytake(xR, 1), 0)
+	stzengineratedestroy(xR)
+	xR = stzengineratecreate(2, 1000)
+	Chk("bucket of 2 refilling 1,000 a second: take 2 = 1",  stzengineratetrytake(xR, 2), 1)
+	SysSleep(50)
+	Chk("after 50 ms it is full again, cut at its capacity: available = 2", stzenginerateavailable(xR), 2)
+	Chk("take 2 = 1",                                        stzengineratetrytake(xR, 2), 1)
+	nW = stzengineratewaitfor(xR, 1)
+	Chk("wait_for(1) on the empty bucket waits from 1 to 1,000 ms", nW >= 1 and nW <= 1000, true)
+	stzengineratedestroy(xR)
+end
+
+# ---- scene 5: closed, open, reset, success (17) ----------------------------------------------------------------------------
+
+func SceneCircuit
+	xC = stzenginecircuitcreate(3, 1000)
+	Chk("a new breaker is closed: state 0",                  stzenginecircuitstate(xC), 0)
+	Chk("can_pass = 1",                                      stzenginecircuitcanpass(xC), 1)
+	stzenginecircuitrecordfailure(xC)
+	stzenginecircuitrecordfailure(xC)
+	Chk("state 0 after 2 failures of 3",                     stzenginecircuitstate(xC), 0)
+	Chk("can_pass = 1",                                      stzenginecircuitcanpass(xC), 1)
+	stzenginecircuitrecordfailure(xC)
+	Chk("state 1 after the third: open",                     stzenginecircuitstate(xC), 1)
+	Chk("can_pass = 0: 1,000 ms have not passed",            stzenginecircuitcanpass(xC), 0)
+	stzenginecircuitrecordfailure(xC)
+	Chk("state 1: a failure while open changes nothing",     stzenginecircuitstate(xC), 1)
+	stzenginecircuitreset(xC)
+	Chk("state 0 after reset",                               stzenginecircuitstate(xC), 0)
+	Chk("can_pass = 1 after reset",                          stzenginecircuitcanpass(xC), 1)
+	stzenginecircuitrecordfailure(xC)
+	stzenginecircuitrecordfailure(xC)
+	stzenginecircuitrecordsuccess(xC)
+	Chk("2 failures then a success: state 0",                stzenginecircuitstate(xC), 0)
+	stzenginecircuitrecordfailure(xC)
+	stzenginecircuitrecordfailure(xC)
+	Chk("2 more failures: state 0, the success forgot the earlier ones", stzenginecircuitstate(xC), 0)
+	stzenginecircuitrecordfailure(xC)
+	Chk("the third in a row: state 1",                       stzenginecircuitstate(xC), 1)
+	stzenginecircuitrecordsuccess(xC)
+	Chk("a success closes even an open breaker: state 0",    stzenginecircuitstate(xC), 0)
+	stzenginecircuitdestroy(xC)
+	xC = stzenginecircuitcreate(0, 0)
+	for i = 1 to 4
+		stzenginecircuitrecordfailure(xC)
+	end
+	Chk("threshold 0 means 5: state 0 after 4 failures",     stzenginecircuitstate(xC), 0)
+	stzenginecircuitrecordfailure(xC)
+	Chk("state 1 after the fifth",                           stzenginecircuitstate(xC), 1)
+	Chk("reset 0 means 5,000 ms: can_pass = 0",              stzenginecircuitcanpass(xC), 0)
+	stzenginecircuitdestroy(xC)
+	xC = stzenginecircuitcreate(1, 0)
+	stzenginecircuitrecordfailure(xC)
+	Chk("threshold 1 opens on the first failure: state 1",   stzenginecircuitstate(xC), 1)
+	stzenginecircuitdestroy(xC)
+end
+
+# ---- scene 6: half-open (11) -----------------------------------------------------------------------------------------------
+
+func SceneHalfOpen
+	xC = stzenginecircuitcreate(2, 100)
+	stzenginecircuitrecordfailure(xC)
+	stzenginecircuitrecordfailure(xC)
+	Chk("2 failures of 2: state 1",                          stzenginecircuitstate(xC), 1)
+	Chk("can_pass = 0 at once",                              stzenginecircuitcanpass(xC), 0)
+	SysSleep(150)
+	Chk("after 150 ms of a 100 ms reset: can_pass = 1",      stzenginecircuitcanpass(xC), 1)
+	Chk("state 2: half-open",                                stzenginecircuitstate(xC), 2)
+	Chk("can_pass = 1 again: half-open lets calls through",  stzenginecircuitcanpass(xC), 1)
+	stzenginecircuitrecordfailure(xC)
+	Chk("a failure while half-open opens it again: state 1", stzenginecircuitstate(xC), 1)
+	Chk("can_pass = 0: its 100 ms start again",              stzenginecircuitcanpass(xC), 0)
+	SysSleep(150)
+	Chk("after 150 ms more: can_pass = 1",                   stzenginecircuitcanpass(xC), 1)
+	Chk("state 2",                                           stzenginecircuitstate(xC), 2)
+	stzenginecircuitrecordsuccess(xC)
+	Chk("a success while half-open closes it: state 0",      stzenginecircuitstate(xC), 0)
+	Chk("can_pass = 1",                                      stzenginecircuitcanpass(xC), 1)
+	stzenginecircuitdestroy(xC)
+end
+
+# ---- scene 7: the null handle (12) -----------------------------------------------------------------------------------------
+
+func SceneNull
+	Chk("try_take(0, 1) = 0",                                stzengineratetrytake(0, 1), 0)
+	Chk("wait_for(0, 1) = 0",                                stzengineratewaitfor(0, 1), 0)
+	Chk("available(0) = 0",                                  stzenginerateavailable(0), 0)
+	Chk("ratedestroy(0) answers nothing",                    stzengineratedestroy(0), "")
+	Chk("can_pass(0) = 0",                                   stzenginecircuitcanpass(0), 0)
+	Chk("state(0) = -1",                                     stzenginecircuitstate(0), -1)
+	Chk("record_success(0) answers nothing",                 stzenginecircuitrecordsuccess(0), "")
+	Chk("record_failure(0) answers nothing",                 stzenginecircuitrecordfailure(0), "")
+	Chk("circuitreset(0) answers nothing",                   stzenginecircuitreset(0), "")
+	Chk("circuitdestroy(0) answers nothing",                 stzenginecircuitdestroy(0), "")
+	Chk("available(the empty text) = 0: no object either",   stzenginerateavailable(""), 0)
+	Chk("state(the empty text) = -1",                        stzenginecircuitstate(""), -1)
+end
+
+# ---- scene 8: handles (7) --------------------------------------------------------------------------------------------------
+# The cases are written in resilience_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkAnswer("a second ratedestroy of the same handle releases nothing and answers nothing", "ratedestroytwice", "")
+	ChkRefused("try_take on a destroyed limiter's handle", "staletake")
+	ChkAnswer("a second circuitdestroy of the same handle releases nothing and answers nothing", "circuitdestroytwice", "")
+	ChkRefused("state on a destroyed breaker's handle", "stalestate")
+	ChkRefused("try_take(12345, 1): a number that is no handle", "nohandle")
+	ChkRefused("ratedestroy(a circuit breaker's handle): a handle to another kind of object, refused before anything is released", "foreign")
+	ChkRefused("try_take(" + $tQ + "h" + $tQ + ", 1): a text where a handle is wanted", "texthandle")
+end
+
+# ---- scene 9: the input rule (15) ------------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("retry(1.5, 100, 5000, 1): a fraction of an attempt", "fracattempt")
+	ChkRefused("retry(-1, 100, 5000, 1): a negative attempt", "negattempt")
+	ChkRefused("retry(4294967296, 100, 5000, 1): past the largest u32", "aboveu32")
+	ChkRefused("retry(0, -100, 5000, 1): a negative base", "negbase")
+	ChkRefused("retry(0, 100, 5000, NaN): a NaN seed", "nanseed")
+	ChkRefused("retry(0, 100, 5000, 2^64): past the largest u64", "aboveu64")
+	ChkRefused("retry(0, " + $tQ + "100" + $tQ + ", 5000, 1): a text is no number", "textbase")
+	ChkRefused("ratecreate(-1, 0): a negative capacity", "negcapacity")
+	ChkRefused("try_take(h, -1): a negative count", "negtake")
+	ChkRefused("try_take(h, 2.5): a fraction of a token", "fractake")
+	ChkRefused("circuitcreate(3, -1): a negative reset time", "negreset")
+	ChkRefused("ratecreate(3): one argument missing", "missing")
+	ChkRefused("circuitstate(h, 1): one argument too many", "extra")
+	ChkRefused("wait_for(1) on a bucket that refills nothing and is empty: never, so refused", "waitnorefill")
+	ChkAnswer("a refused take takes nothing, and the library answers the next call: try_take(h, 1) = 1", "after", "1")
+end

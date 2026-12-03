@@ -1,0 +1,442 @@
+# uuid_guard.haro -- the frozen host guard of the uuid group, on haro.exe
+#
+# WHAT THIS IS. The six names a stz_uuid library registers, called as stzUUID.ring calls them, and compared with values
+# fixed BEFORE either library ran: read from engine/src/uuid.zig and ring_bridge_uuid.zig at stzlib 9f08c4dec (its nine
+# test blocks among them) and worked out by hand. stz_uuid had no host guard in stzlib; this is its first.
+#
+# A version-4 UUID is random, so no assertion names one. What is asserted of a random answer is its SHAPE (36 bytes,
+# dashes at 9, 14, 19 and 24, the version digit 4 at 15, the variant digit 8, 9, a or b at 20, lowercase hex elsewhere;
+# 32 bytes and the same two digits at 13 and 17 for the compact form), its RELATIONS (is_valid answers 1 for it,
+# version 4, compare 0 with itself and with its upper case) and, over 200 draws, that no two are equal and that the
+# digits vary as random digits do (all four variant digits seen; more than 8 of the 16 values at the first position --
+# each fails by chance with a probability below 1e-20). The fixed texts (is_valid, version, compare, nil) are exact.
+#
+#   0  the seam: every registered name answers one call
+#   1  one v4, its shape and relations          2  one compact v4, its shape
+#   3  200 draws of each form                   4  is_valid             5  version
+#   6  compare                                  7  nil
+#   8  the input rule: each case in a child process (uuid_refusal.haro), so a library that STOPS the host on it is
+#      read as an exit code
+#
+# THE LAW. This file and uuid_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass. A reason one cannot run is a
+# finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_UUID_DLL=<absolute path of the library under test> haro uuid_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 86 -- 6 in scene 0, 10 in 1, 5 in 2, 6 in 3, 19 in 4, 10 in 5, 13 in 6, 5 in 7, 12 in 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 86
+$tDll = SysGet("STZ_UUID_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_UUID_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "uuid guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 8, in a child process" + $tQ)
+
+# the UUID of RFC 4122's examples, as uuid.zig's tests use it, in both cases
+$tU = "550e8400-e29b-41d4-a716-446655440000"
+$tUU = "550E8400-E29B-41D4-A716-446655440000"
+$tNil = "00000000-0000-0000-0000-000000000000"
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. one v4: its shape and its relations", 1)
+Scene("2. one compact v4: its shape", 2)
+Scene("3. 200 draws of each form", 3)
+Scene("4. is_valid: a version-4 UUID of 36 bytes, either case", 4)
+Scene("5. version: the digit at byte 15 of any text of 15 bytes or more", 5)
+Scene("6. compare: 36 bytes each, A to F read as a to f, -2 for any other length", 6)
+Scene("7. nil", 7)
+Scene("8. the input rule: a value the type cannot hold is refused, never converted", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "uuid guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneOneV4()
+		elseif nWhich = 2
+			SceneOneCompact()
+		elseif nWhich = 3
+			SceneDraws()
+		elseif nWhich = 4
+			SceneIsValid()
+		elseif nWhich = 5
+			SceneVersion()
+		elseif nWhich = 6
+			SceneCompare()
+		elseif nWhich = 7
+			SceneNil()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "uuid_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "uuid") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- the shape of a random answer -------------------------------------------------------------------------------------------
+
+# how many bytes of tText are lowercase hex digits, the positions in vSkip left out
+func LowerHexCount(tText, vSkip)
+	nN = 0
+	nLenText = Len(tText)
+	nLenSkip = Len(vSkip)
+	for i = 1 to nLenText
+		bSkip = false
+		for j = 1 to nLenSkip
+			if vSkip[j] = i
+				bSkip = true
+			end
+		end
+		if not bSkip
+			if SubStr("0123456789abcdef", tText[i]) > 0
+				nN = nN + 1
+			end
+		end
+	end
+	return nN
+end
+
+# 1 when xText has the shape of uuid_v4's answer, 0 otherwise
+func IsV4Shape(xText)
+	if not IsString(xText)
+		return 0
+	end
+	if Len(xText) != 36
+		return 0
+	end
+	if xText[9] + xText[14] + xText[19] + xText[24] != "----"
+		return 0
+	end
+	if xText[15] != "4"
+		return 0
+	end
+	if SubStr("89ab", xText[20]) = 0
+		return 0
+	end
+	if LowerHexCount(xText, [9, 14, 19, 24]) != 32
+		return 0
+	end
+	return 1
+end
+
+# 1 when xText has the shape of uuid_v4_compact's answer, 0 otherwise
+func IsCompactShape(xText)
+	if not IsString(xText)
+		return 0
+	end
+	if Len(xText) != 32
+		return 0
+	end
+	if xText[13] != "4"
+		return 0
+	end
+	if SubStr("89ab", xText[17]) = 0
+		return 0
+	end
+	if LowerHexCount(xText, []) != 32
+		return 0
+	end
+	return 1
+end
+
+# how many texts of vTexts equal an earlier one
+func Repeats(vTexts)
+	nN = 0
+	nLenTexts = Len(vTexts)
+	for i = 2 to nLenTexts
+		for j = 1 to i - 1
+			if vTexts[j] = vTexts[i]
+				nN = nN + 1
+				exit
+			end
+		end
+	end
+	return nN
+end
+
+# ---- scene 0: the seam (6) --------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzengineuuidv4 answers a text of 36 bytes", Len(stzengineuuidv4()), 36)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineuuidv4 raised: " + e
+	end
+	try
+		Chk("stzengineuuidv4compact answers a text of 32 bytes", Len(stzengineuuidv4compact()), 32)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineuuidv4compact raised: " + e
+	end
+	try
+		Chk("stzengineuuidisvalid answers 1 for " + $tU, stzengineuuidisvalid($tU), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineuuidisvalid raised: " + e
+	end
+	try
+		Chk("stzengineuuidversion answers 4 for " + $tU, stzengineuuidversion($tU), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineuuidversion raised: " + e
+	end
+	try
+		Chk("stzengineuuidnil answers the nil UUID", stzengineuuidnil(), $tNil)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineuuidnil raised: " + e
+	end
+	try
+		Chk("stzengineuuidcompare answers 0 for a UUID and itself", stzengineuuidcompare($tU, $tU), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineuuidcompare raised: " + e
+	end
+end
+
+# ---- scene 1: one v4 (10) ---------------------------------------------------------------------------------------------------
+# uuid.zig: 16 random bytes; byte 7's high nibble set to 4, byte 9's two high bits to 10; written as lowercase hex in
+# groups of 8, 4, 4, 4 and 12 digits joined by dashes.
+
+func SceneOneV4
+	tV = stzengineuuidv4()
+	Chk("36 bytes", Len(tV), 36)
+	Chk("dashes at bytes 9, 14, 19 and 24", tV[9] + tV[14] + tV[19] + tV[24], "----")
+	Chk("the version digit at byte 15 is 4", tV[15], "4")
+	Chk("the variant digit at byte 20 is 8, 9, a or b", SubStr("89ab", tV[20]) > 0, true)
+	Chk("the other 32 bytes are lowercase hex digits", LowerHexCount(tV, [9, 14, 19, 24]), 32)
+	Chk("is_valid answers 1 for it", stzengineuuidisvalid(tV), 1)
+	Chk("version answers 4 for it", stzengineuuidversion(tV), 4)
+	Chk("compare answers 0 for it and itself", stzengineuuidcompare(tV, tV), 0)
+	Chk("compare answers 0 for it and its upper case", stzengineuuidcompare(tV, Upper(tV)), 0)
+	Chk("is_valid answers 1 for its upper case", stzengineuuidisvalid(Upper(tV)), 1)
+end
+
+# ---- scene 2: one compact v4 (5) --------------------------------------------------------------------------------------------
+# The same 16 bytes, the same two settings, as 32 hex digits and no dash: the version digit at 13, the variant at 17.
+
+func SceneOneCompact
+	tV = stzengineuuidv4compact()
+	Chk("32 bytes", Len(tV), 32)
+	Chk("no dash", SubStr(tV, "-"), 0)
+	Chk("the version digit at byte 13 is 4", tV[13], "4")
+	Chk("the variant digit at byte 17 is 8, 9, a or b", SubStr("89ab", tV[17]) > 0, true)
+	Chk("all 32 bytes are lowercase hex digits", LowerHexCount(tV, []), 32)
+end
+
+# ---- scene 3: 200 draws of each form (6) ------------------------------------------------------------------------------------
+
+func SceneDraws
+	vV = []
+	vC = []
+	for k = 1 to 200
+		vV + stzengineuuidv4()
+		vC + stzengineuuidv4compact()
+	end
+	nGood = 0
+	for k = 1 to 200
+		nGood = nGood + IsV4Shape(vV[k])
+	end
+	Chk("200 v4 answers, each of v4's shape", nGood, 200)
+	Chk("no two of the 200 v4 answers are equal", Repeats(vV), 0)
+	tSeen = ""
+	tFirst = ""
+	for k = 1 to 200
+		# only an answer of v4's shape is read, so a wrong answer fails the two checks below rather than the scene
+		if IsV4Shape(vV[k]) = 1
+			tV = vV[k]
+			if SubStr(tSeen, tV[20]) = 0
+				tSeen = tSeen + tV[20]
+			end
+			if SubStr(tFirst, tV[1]) = 0
+				tFirst = tFirst + tV[1]
+			end
+		end
+	end
+	Chk("all four variant digits 8, 9, a, b are seen among the 200", Len(tSeen), 4)
+	Chk("the first digit takes more than 8 of its 16 values among the 200", Len(tFirst) > 8, true)
+	nGood = 0
+	for k = 1 to 200
+		nGood = nGood + IsCompactShape(vC[k])
+	end
+	Chk("200 compact answers, each of the compact shape", nGood, 200)
+	Chk("no two of the 200 compact answers are equal", Repeats(vC), 0)
+end
+
+# ---- scene 4: is_valid (19) -------------------------------------------------------------------------------------------------
+# uuid.zig: 1 when the text is 36 bytes, dashes at bytes 9, 14, 19 and 24, a hex digit of either case everywhere else,
+# 4 at byte 15 and 8, 9, a, b, A or B at byte 20; 0 otherwise.
+
+func SceneIsValid
+	Chk("is_valid(" + $tU + ") = 1",                   stzengineuuidisvalid($tU), 1)
+	Chk("is_valid of its upper case = 1",              stzengineuuidisvalid($tUU), 1)
+	Chk("is_valid(nil) = 0: its version digit is 0",   stzengineuuidisvalid($tNil), 0)
+	Chk("is_valid(not-a-uuid-at-all-definitely-not-36) = 0 (uuid.zig's test)", stzengineuuidisvalid("not-a-uuid-at-all-definitely-not-36"), 0)
+	Chk("35 bytes = 0",                                stzengineuuidisvalid(Left($tU, 35)), 0)
+	Chk("37 bytes = 0",                                stzengineuuidisvalid($tU + "0"), 0)
+	Chk("an empty text = 0",                           stzengineuuidisvalid(""), 0)
+	Chk("x where the first dash stands = 0",           stzengineuuidisvalid("550e8400xe29b-41d4-a716-446655440000"), 0)
+	Chk("a dash where a digit stands = 0",             stzengineuuidisvalid("550e8400-e29b-41d4-a716-44665544-000"), 0)
+	Chk("g, no hex digit, at the end = 0",             stzengineuuidisvalid("550e8400-e29b-41d4-a716-44665544000g"), 0)
+	Chk("version digit 1 = 0",                         stzengineuuidisvalid("550e8400-e29b-11d4-a716-446655440000"), 0)
+	Chk("variant digit c = 0",                         stzengineuuidisvalid("550e8400-e29b-41d4-c716-446655440000"), 0)
+	Chk("variant digit 7 = 0",                         stzengineuuidisvalid("550e8400-e29b-41d4-7716-446655440000"), 0)
+	Chk("variant digit 8 = 1",                         stzengineuuidisvalid("550e8400-e29b-41d4-8716-446655440000"), 1)
+	Chk("variant digit 9 = 1",                         stzengineuuidisvalid("550e8400-e29b-41d4-9716-446655440000"), 1)
+	Chk("variant digit B, upper case = 1",             stzengineuuidisvalid("550e8400-e29b-41d4-B716-446655440000"), 1)
+	Chk("upper and lower case mixed = 1",              stzengineuuidisvalid("550E8400-e29b-41D4-a716-4466554400FF"), 1)
+	Chk("36 dashes = 0",                               stzengineuuidisvalid(Copy("-", 36)), 0)
+	Chk("36 bytes ending in a two-byte letter = 0",    stzengineuuidisvalid("550e8400-e29b-41d4-a716-4466554400" + Char(195) + Char(169)), 0)
+end
+
+# ---- scene 5: version (10) --------------------------------------------------------------------------------------------------
+# uuid.zig: -1 for a text shorter than 15 bytes; else the digit 0 to 9 at byte 15, or -1 when that byte is no digit.
+
+func SceneVersion
+	Chk("version(" + $tU + ") = 4",                    stzengineuuidversion($tU), 4)
+	Chk("version digit 1 = 1",                         stzengineuuidversion("550e8400-e29b-11d4-a716-446655440000"), 1)
+	Chk("version digit 7 = 7",                         stzengineuuidversion("550e8400-e29b-71d4-a716-446655440000"), 7)
+	Chk("version(nil) = 0",                            stzengineuuidversion($tNil), 0)
+	Chk("15 bytes ending in 5 = 5",                    stzengineuuidversion("550e8400-e29b-5"), 5)
+	Chk("18 bytes, no UUID, digit 9 at byte 15 = 9",   stzengineuuidversion("550e8400-e29b-91d4"), 9)
+	Chk("14 bytes = -1",                               stzengineuuidversion("550e8400-e29b-"), -1)
+	Chk("an empty text = -1",                          stzengineuuidversion(""), -1)
+	Chk("x at byte 15 = -1",                           stzengineuuidversion("550e8400-e29b-x1d4-a716-446655440000"), -1)
+	Chk("A at byte 15, a hex digit but no decimal one = -1", stzengineuuidversion("550e8400-e29b-A1d4-a716-446655440000"), -1)
+end
+
+# ---- scene 6: compare (13) --------------------------------------------------------------------------------------------------
+# uuid.zig: -2 unless both texts are 36 bytes; else byte by byte, A to F read as a to f (and no other byte changed),
+# -1 at the first byte that is smaller, 1 at the first that is greater, 0 when none differs.
+
+func SceneCompare
+	Chk("a UUID and itself = 0 (uuid.zig's test)",     stzengineuuidcompare($tU, $tU), 0)
+	Chk("a UUID and its upper case = 0 (uuid.zig's test)", stzengineuuidcompare($tU, $tUU), 0)
+	Chk("...000 before ...001 = -1",                   stzengineuuidcompare($tU, "550e8400-e29b-41d4-a716-446655440001"), -1)
+	Chk("...001 after ...000 = 1",                     stzengineuuidcompare("550e8400-e29b-41d4-a716-446655440001", $tU), 1)
+	Chk("the first differing byte decides: 650e...000 after 550e...000 = 1", stzengineuuidcompare("650e8400-e29b-41d4-a716-000000000000", $tU), 1)
+	Chk("nil before any other = -1",                   stzengineuuidcompare($tNil, $tU), -1)
+	Chk("F read as f, after e = 1",                    stzengineuuidcompare("F50e8400-e29b-41d4-a716-446655440000", "e50e8400-e29b-41d4-a716-446655440000"), 1)
+	Chk("G is not folded: G (71) before g (103) = -1", stzengineuuidcompare("G50e8400-e29b-41d4-a716-446655440000", "g50e8400-e29b-41d4-a716-446655440000"), -1)
+	Chk("any two texts of 36 bytes: 36 z after 36 y = 1", stzengineuuidcompare(Copy("z", 36), Copy("y", 36)), 1)
+	Chk("35 bytes and 36 = -2",                        stzengineuuidcompare(Left($tU, 35), $tU), -2)
+	Chk("36 bytes and 37 = -2",                        stzengineuuidcompare($tU, $tU + "0"), -2)
+	Chk("36 bytes and an empty text = -2",             stzengineuuidcompare($tU, ""), -2)
+	Chk("two empty texts = -2",                        stzengineuuidcompare("", ""), -2)
+end
+
+# ---- scene 7: nil (5) -------------------------------------------------------------------------------------------------------
+
+func SceneNil
+	tN = stzengineuuidnil()
+	Chk("nil = 00000000-0000-0000-0000-000000000000 (uuid.zig's test)", tN, $tNil)
+	Chk("nil is 36 bytes", Len(tN), 36)
+	Chk("is_valid(nil) = 0", stzengineuuidisvalid(tN), 0)
+	Chk("version(nil) = 0", stzengineuuidversion(tN), 0)
+	Chk("a second nil compares 0 with the first", stzengineuuidcompare(tN, stzengineuuidnil()), 0)
+end
+
+# ---- scene 8: the input rule (12) -------------------------------------------------------------------------------------------
+# The cases are written in uuid_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("is_valid(42): a number where a text is wanted", "validnumber")
+	ChkRefused("version(42): a number where a text is wanted", "versionnumber")
+	ChkRefused("compare(" + $tU + ", 42): a number where a text is wanted", "comparenumber")
+	ChkRefused("compare(42, " + $tU + "): a number where a text is wanted", "comparenumberfirst")
+	ChkRefused("is_valid([1, 2]): a list where a text is wanted", "validlist")
+	ChkRefused("is_valid(): one argument missing", "validmissing")
+	ChkRefused("compare(" + $tU + "): one argument missing", "comparemissing")
+	ChkRefused("is_valid(" + $tU + ", " + $tU + "): one argument too many", "validextra")
+	ChkRefused("v4(1): one argument too many", "v4extra")
+	ChkRefused("v4compact(1): one argument too many", "compactextra")
+	ChkRefused("nil(1): one argument too many", "nilextra")
+	ChkAnswer("after a refusal the library answers the next call: is_valid = 1", "after", "1")
+end

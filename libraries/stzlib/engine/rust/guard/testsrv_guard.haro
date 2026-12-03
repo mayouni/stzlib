@@ -1,0 +1,492 @@
+# testsrv_guard.haro -- the frozen host guard of the testsrv group, on haro.exe, on the loopback only
+#
+# WHAT THIS IS. The four names a stz_testsrv library registers, called as the library's tests call them
+# (73_http_loopback_narrated.ring, credential_broker_narrated.haro, engine_door_narrated.ring), and compared with values
+# fixed BEFORE either library ran: read from engine/src/testserver.zig, seclog_door.zig and ring_bridge_testsrv.zig at
+# stzlib 9f08c4dec and worked out by hand. stz_testsrv had no guard of its own; this is its first.
+#
+# The group is two things. A loopback HTTP/1.1 server for the HTTP client's tests: one per process, bound to
+# 127.0.0.1, one request per connection, every answer "HTTP/1.1 <status> OK", a Content-Length, "Connection: close",
+# the route's own headers, an empty line and the body, by path: /status/{n}, /headers, /echo, /big/{n}, /slow/{ms},
+# /redirect/{n}, /auth, /setcookie, /checkcookie, /reqheaders, and "ok" for any other. A number in a path is read as
+# Zig's std.fmt.parseInt reads it (a sign, and _ between digits, are taken). And the engine door's test probe: a
+# model-shaped call that writes its record through stz_seclog's exported door, found in the process or beside the
+# library, answering 1 when written and 0 when missed, with a count of the missed.
+#
+# Nothing here leaves the machine: the server binds 127.0.0.1, and the guard's HTTP client is a tcp library (the tcp
+# group, whose own guard is tcp_guard.haro) connecting to 127.0.0.1. No name is resolved.
+#
+#   0  the seam                                 1  start and stop
+#   2  the routes, each answer compared whole
+#   3  what fixed buffers must not lose: a body of 100,000 bytes, a method of 60, a header of 600 and of 10,000 --
+#      testserver.zig reads a request into 64 KB and writes a route's header into 64, 512 and 9,000 bytes
+#   4  the door in this process: whatever it finds, an answer of 0 is counted as missed and an answer of 1 is not
+#   5  the door with stz_seclog in the process: written, a record in stz_seclog's ledger, nothing missed
+#   6  two requests that stop the Zig host: a status past 65535, a Content-Length of 2^64 - 1; the server must live on
+#   7  the input rule
+# Scenes 5, 6 and 7 run each case in a child process (testsrv_refusal.haro), so a library that STOPS the host on it is
+# read as an exit code.
+#
+# RUNS ON Windows: the door is wired there only (seclog_door.zig answers 0 elsewhere), and the scenes that time a
+# request read Haro's Clock(), which is the wall clock there.
+#
+# THE LAW. This file and testsrv_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass. A reason one cannot run is a
+# finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_TESTSRV_DLL=<library under test> STZ_TCP_DLL=<a tcp library whose guard is green, the HTTP client>
+#   STZ_SECLOG_DLL=<a stz_seclog library, its file named stz_seclog.dll> haro testsrv_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 74 -- 4 in scene 0, 11 in 1, 34 in 2, 4 in 3, 4 in 4, 3 in 5, 2 in 6, 12 in 7.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 74
+$tDll = SysGet("STZ_TESTSRV_DLL")
+$tTcpDll = SysGet("STZ_TCP_DLL")
+$tSeclogDll = SysGet("STZ_SECLOG_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_TESTSRV_DLL does not name a library (the library under test)"
+	Shutdown($nExpected)
+end
+if $tTcpDll = "" or not FExists($tTcpDll)
+	? "GUARD CANNOT RUN: STZ_TCP_DLL does not name a library (the tcp library this guard's HTTP client runs on)"
+	Shutdown($nExpected)
+end
+if $tSeclogDll = "" or not FExists($tSeclogDll)
+	? "GUARD CANNOT RUN: STZ_SECLOG_DLL does not name a library (the stz_seclog scene 5 loads)"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+LoadLib($tTcpDll)
+? "testsrv guard -- library: " + $tDll
+? "  HTTP client on: " + $tTcpDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tCrlf = Char(13) + Char(10)
+$nPort = 0
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 5 to 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. start and stop", 1)
+Scene("2. the routes, each answer compared whole", 2)
+Scene("3. what a fixed buffer must not lose", 3)
+Scene("4. the door in this process: an answer of 0 is counted as missed", 4)
+Scene("5. the door with stz_seclog in the process", 5)
+Scene("6. two requests that must not stop the host", 6)
+Scene("7. the input rule: a value the type cannot hold is refused, never converted", 7)
+
+# a server a scene left running is stopped, so the process ends with no thread of it
+try
+	stzenginetestserverstop()
+catch e
+	nIgnored = 0
+end
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "testsrv guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneStartStop()
+		elseif nWhich = 2
+			SceneRoutes()
+		elseif nWhich = 3
+			SceneWhole()
+		elseif nWhich = 4
+			SceneDoorHere()
+		elseif nWhich = 5
+			SceneDoorSeclog()
+		elseif nWhich = 6
+			SceneHostStops()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# a text as the report shows it: CR and LF written as \r and \n, at most 160 bytes
+func Shown(xText)
+	if not IsString(xText)
+		return String(xText)
+	end
+	tOut = ""
+	nLen = Len(xText)
+	nTo = nLen
+	if nTo > 160
+		nTo = 160
+	end
+	for i = 1 to nTo
+		tC = xText[i]
+		if tC = Char(13)
+			tOut = tOut + "\r"
+		elseif tC = Char(10)
+			tOut = tOut + "\n"
+		else
+			tOut = tOut + tC
+		end
+	end
+	if nLen > 160
+		tOut = tOut + "... (" + String(nLen) + " bytes)"
+	end
+	return tOut
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + Shown(xGot) + "], wanted [" + Shown(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "testsrv_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function (stzenginetestsrv... or stzenginetestserver...), and it is
+	# not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginetest") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- the HTTP client, over the tcp library, on 127.0.0.1 ----------------------------------------------------------------------
+
+# sends the whole of tData on the connection xC; answers the bytes sent
+func SendAll(xC, tData)
+	nLen = Len(tData)
+	nSent = 0
+	for k = 1 to 100000
+		if nSent >= nLen
+			exit
+		end
+		if nSent = 0
+			tRest = tData
+		else
+			tRest = Right(tData, nLen - nSent)
+		end
+		nN = stzenginetcpsend(xC, tRest)
+		if nN <= 0
+			exit
+		end
+		nSent = nSent + nN
+	end
+	return nSent
+end
+
+# reads the connection xC to its end: the server closes it after its answer
+func ReadAll(xC)
+	tAll = ""
+	for k = 1 to 100000
+		tPart = stzenginetcprecv(xC, 65536)
+		if tPart = ""
+			exit
+		end
+		tAll = tAll + tPart
+	end
+	return tAll
+end
+
+# one request to the server on $nPort, and the whole answer; an empty text when nothing answers
+func Http(tReq)
+	if $nPort <= 0
+		return ""
+	end
+	xC = stzenginetcpconnect("127.0.0.1", $nPort)
+	if String(xC) = "0"
+		return ""
+	end
+	SendAll(xC, tReq)
+	tAll = ReadAll(xC)
+	stzenginetcpclose(xC)
+	return tAll
+end
+
+# a request: its line, Host, the headers given (each ending in CR LF), the empty line, the body
+func Request(tMethod, tPath, tHeaders, tBody)
+	return tMethod + " " + tPath + " HTTP/1.1" + $tCrlf + "Host: 127.0.0.1" + $tCrlf + tHeaders + $tCrlf + tBody
+end
+
+func HttpGet(tPath, tHeaders)
+	return Http(Request("GET", tPath, tHeaders, ""))
+end
+
+# the answer testserver.zig writes: the status line, Content-Length, Connection, the route's headers, the empty line,
+# the body
+func Resp(nStatus, tBody, tExtra)
+	return "HTTP/1.1 " + String(nStatus) + " OK" + $tCrlf + "Content-Length: " + String(Len(tBody)) + $tCrlf +
+		"Connection: close" + $tCrlf + tExtra + $tCrlf + tBody
+end
+
+# a listener of the tcp library on a free port of 127.0.0.1: [port, server handle]; [0, 0] when thirty ports were taken
+func Listener
+	for k = 1 to 30
+		nP = 40000 + Random(20000)
+		xS = stzenginetcplisten("127.0.0.1", nP)
+		if String(xS) != "0"
+			return [nP, xS]
+		end
+	end
+	return [0, 0]
+end
+
+# ---- scene 0: the seam (4) --------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		nR = stzenginetestsrvdoorprobe("llama", "the seam")
+		bOne = nR = 0 or nR = 1
+		Chk("stzenginetestsrvdoorprobe answers 1 or 0", bOne, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestsrvdoorprobe raised: " + e
+	end
+	try
+		bFrom = stzenginetestsrvdoormissed() >= 0
+		Chk("stzenginetestsrvdoormissed answers a count from 0", bFrom, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestsrvdoormissed raised: " + e
+	end
+	try
+		nP = stzenginetestserverstart(0)
+		bPort = nP >= 1 and nP <= 65535
+		Chk("stzenginetestserverstart(0) answers a port from 1 to 65535", bPort, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestserverstart raised: " + e
+	end
+	try
+		Chk("stzenginetestserverstop answers 0", stzenginetestserverstop(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestserverstop raised: " + e
+	end
+end
+
+# ---- scene 1: start and stop (11) -------------------------------------------------------------------------------------------
+
+func SceneStartStop
+	nP = stzenginetestserverstart(0)
+	$nPort = nP
+	bPort = nP >= 1 and nP <= 65535
+	Chk("start(0) answers the port it bound, from 1 to 65535", bPort, true)
+	Chk("start(0) again while it runs = -1: one server per process", stzenginetestserverstart(0), -1)
+	Chk("start on its own port while it runs = -1", stzenginetestserverstart(nP), -1)
+	Chk("it answers on that port: GET / = 200 ok", HttpGet("/", ""), Resp(200, "ok", ""))
+	Chk("stop = 0", stzenginetestserverstop(), 0)
+	Chk("after the stop nobody listens there: connect answers 0", stzenginetcpconnect("127.0.0.1", nP), 0)
+	Chk("stop with no server running = 0", stzenginetestserverstop(), 0)
+	nP = stzenginetestserverstart(0)
+	$nPort = nP
+	bPort = nP >= 1 and nP <= 65535
+	Chk("start(0) after a stop answers a port again", bPort, true)
+	Chk("...and it answers: GET / = 200 ok", HttpGet("/", ""), Resp(200, "ok", ""))
+	stzenginetestserverstop()
+	vL = Listener()
+	Chk("start on a port another listener holds = -1", stzenginetestserverstart(vL[1]), -1)
+	stzenginetestserverstop()
+	stzenginetcpserverclose(vL[2])
+	vL = Listener()
+	nFree = vL[1]
+	stzenginetcpserverclose(vL[2])
+	Chk("start on a free port it is given answers that port", stzenginetestserverstart(nFree), nFree)
+	stzenginetestserverstop()
+end
+
+# ---- scene 2: the routes (34) -----------------------------------------------------------------------------------------------
+
+func SceneRoutes
+	$nPort = stzenginetestserverstart(0)
+	tN = $tCrlf
+	Chk("GET / = 200 ok",                              HttpGet("/", ""), Resp(200, "ok", ""))
+	Chk("any other path = 200 ok: /anything/else",     HttpGet("/anything/else", ""), Resp(200, "ok", ""))
+	Chk("the query is part of the path: /headers?x=1 = 200 ok", HttpGet("/headers?x=1", ""), Resp(200, "ok", ""))
+	Chk("/status/404 = status 404",                    HttpGet("/status/404", ""), Resp(404, "status", ""))
+	Chk("/status/201 = status 201",                    HttpGet("/status/201", ""), Resp(201, "status", ""))
+	Chk("/status/abc, no number: status 200",          HttpGet("/status/abc", ""), Resp(200, "status", ""))
+	Chk("/status/ with nothing after it: status 200",  HttpGet("/status/", ""), Resp(200, "status", ""))
+	Chk("/status/+204: a sign is taken, status 204",   HttpGet("/status/+204", ""), Resp(204, "status", ""))
+	Chk("/headers = 200 headers, X-Test-Header: softanza", HttpGet("/headers", ""), Resp(200, "headers", "X-Test-Header: softanza" + tN))
+	Chk("POST /echo of hello world: the body back, X-Method: POST",
+		Http(Request("POST", "/echo", "Content-Length: 11" + tN, "hello world")), Resp(200, "hello world", "X-Method: POST" + tN))
+	Chk("PUT /echo of nothing: an empty body, X-Method: PUT",
+		Http(Request("PUT", "/echo", "Content-Length: 0" + tN, "")), Resp(200, "", "X-Method: PUT" + tN))
+	Chk("/big/10 = 10 x",                              HttpGet("/big/10", ""), Resp(200, Copy("x", 10), ""))
+	Chk("/big/0 = an empty body",                      HttpGet("/big/0", ""), Resp(200, "", ""))
+	Chk("/big/1_000: _ between digits is taken, 1000 x", HttpGet("/big/1_000", ""), Resp(200, Copy("x", 1000), ""))
+	Chk("/big/100000 = 100,000 x, written in pieces of 64 KB", HttpGet("/big/100000", ""), Resp(200, Copy("x", 100000), ""))
+	Chk("/redirect/3 = 302 to /redirect/2",            HttpGet("/redirect/3", ""), Resp(302, "", "Location: /redirect/2" + tN))
+	Chk("/redirect/0 = 200 redirected",                HttpGet("/redirect/0", ""), Resp(200, "redirected", ""))
+	Chk("/redirect/x, no number, read as 0 = 200 redirected", HttpGet("/redirect/x", ""), Resp(200, "redirected", ""))
+	Chk("/auth with no Authorization = 401 and its challenge", HttpGet("/auth", ""),
+		Resp(401, "", "WWW-Authenticate: Basic realm=" + $tQ + "softanza" + $tQ + tN))
+	Chk("/auth with Authorization = 200 authed",       HttpGet("/auth", "Authorization: Basic dTpw" + tN), Resp(200, "authed", ""))
+	Chk("a header's name in any case: aUtHoRiZaTiOn = 200 authed", HttpGet("/auth", "aUtHoRiZaTiOn:  x" + tN), Resp(200, "authed", ""))
+	Chk("/setcookie = 200 set, Set-Cookie: sid=abc123", HttpGet("/setcookie", ""), Resp(200, "set", "Set-Cookie: sid=abc123" + tN))
+	Chk("/checkcookie with Cookie: sid=abc123 = that value", HttpGet("/checkcookie", "Cookie: sid=abc123" + tN), Resp(200, "sid=abc123", ""))
+	Chk("a header's value is trimmed of spaces and tabs", HttpGet("/checkcookie", "Cookie:   sid=1 " + Char(9) + tN), Resp(200, "sid=1", ""))
+	Chk("/checkcookie with no Cookie = none",          HttpGet("/checkcookie", ""), Resp(200, "none", ""))
+	tReq = Request("GET", "/reqheaders", "X-Key: secret-123" + tN, "")
+	Chk("/reqheaders: the request's header block back, X-Seen-Key: its X-Key", Http(tReq), Resp(200, tReq, "X-Seen-Key: secret-123" + tN))
+	tReq = Request("GET", "/reqheaders", "Accept: text/plain" + tN, "")
+	Chk("/reqheaders with no X-Key: X-Seen-Key: none", Http(tReq), Resp(200, tReq, "X-Seen-Key: none" + tN))
+	tReq = Request("GET", "/reqheaders", "x-KEY: k1" + tN + "X-Key: k2" + tN, "")
+	Chk("/reqheaders with two X-Key: the first is read", Http(tReq), Resp(200, tReq, "X-Seen-Key: k1" + tN))
+	nT0 = Clock()
+	tGot = HttpGet("/slow/100", "")
+	nMs = (Clock() - nT0) * 1000 / ClocksPerSecond()
+	Chk("/slow/100 = 200 slow",                        tGot, Resp(200, "slow", ""))
+	Chk("...after at least 80 ms",                     nMs >= 80, true)
+	xC = stzenginetcpconnect("127.0.0.1", $nPort)
+	SendAll(xC, "GET /" + Copy("a", 65531))
+	Chk("a request whose header block does not end within 64 KB gets no answer", ReadAll(xC), "")
+	stzenginetcpclose(xC)
+	xSlow = stzenginetcpconnect("127.0.0.1", $nPort)
+	SendAll(xSlow, Request("GET", "/slow/400", "", ""))
+	nT0 = Clock()
+	tGot = HttpGet("/", "")
+	nMs = (Clock() - nT0) * 1000 / ClocksPerSecond()
+	Chk("while /slow/400 waits on one connection, GET / on another is answered", tGot, Resp(200, "ok", ""))
+	Chk("...in less than 300 ms: one thread per connection", nMs < 300, true)
+	Chk("then /slow/400 answers 200 slow",             ReadAll(xSlow), Resp(200, "slow", ""))
+	stzenginetcpclose(xSlow)
+	stzenginetestserverstop()
+end
+
+# ---- scene 3: what a fixed buffer must not lose (4) -------------------------------------------------------------------------
+
+func SceneWhole
+	$nPort = stzenginetestserverstart(0)
+	tN = $tCrlf
+	tBody = Copy("b", 100000)
+	Chk("POST /echo of 100,000 bytes: all 100,000 back",
+		Http(Request("POST", "/echo", "Content-Length: 100000" + tN, tBody)), Resp(200, tBody, "X-Method: POST" + tN))
+	tMethod = Copy("M", 60)
+	Chk("a method of 60 bytes on /echo: X-Method carries all 60",
+		Http(Request(tMethod, "/echo", "", "")), Resp(200, "", "X-Method: " + tMethod + tN))
+	tKey = Copy("k", 600)
+	tReq = Request("GET", "/reqheaders", "X-Key: " + tKey + tN, "")
+	Chk("an X-Key of 600 bytes on /reqheaders: answered, X-Seen-Key whole", Http(tReq), Resp(200, tReq, "X-Seen-Key: " + tKey + tN))
+	tKey = Copy("k", 10000)
+	tReq = Request("GET", "/reqheaders", "X-Key: " + tKey + tN, "")
+	Chk("an X-Key of 10,000 bytes on /reqheaders: answered, X-Seen-Key whole", Http(tReq), Resp(200, tReq, "X-Seen-Key: " + tKey + tN))
+	stzenginetestserverstop()
+end
+
+# ---- scene 4: the door in this process (4) ----------------------------------------------------------------------------------
+# This process loaded no stz_seclog, so what the door finds depends on the library's folder: an answer of 1 (written)
+# or 0 (missed). Either way the count of the missed must follow the answers, and the door is looked for once.
+
+func SceneDoorHere
+	nM0 = stzenginetestsrvdoormissed()
+	nR = stzenginetestsrvdoorprobe("llama", "scene 4")
+	nM1 = stzenginetestsrvdoormissed()
+	bOne = nR = 0 or nR = 1
+	Chk("a probe answers 1 (written) or 0 (missed)", bOne, true)
+	Chk("missed grows by 1 - the answer", nM1 - nM0, 1 - nR)
+	nSame = 0
+	for k = 1 to 20
+		if stzenginetestsrvdoorprobe("llama", "call " + String(k)) = nR
+			nSame = nSame + 1
+		end
+	end
+	nM2 = stzenginetestsrvdoormissed()
+	Chk("20 more probes answer as the first: the door is looked for once", nSame, 20)
+	Chk("...and missed grows by 20 times (1 - the answer)", nM2 - nM1, 20 * (1 - nR))
+end
+
+# ---- scene 5: the door with stz_seclog in the process (3) -------------------------------------------------------------------
+# Each child loads STZ_SECLOG_DLL and answers: the probe's answer, the records stz_seclog's door counted, the missed.
+
+func SceneDoorSeclog
+	ChkAnswer("stz_seclog loaded before the library: written, 1 record, 0 missed", "door", "1 1 0")
+	ChkAnswer("stz_seclog loaded after the library, before the first probe: written, 1 record, 0 missed", "doorlate", "1 1 0")
+	ChkAnswer("50 probes: 50 written, 50 records, 0 missed", "doorfifty", "50 50 0")
+end
+
+# ---- scene 6: two requests that must not stop the host (2) ------------------------------------------------------------------
+# testserver.zig converts the status with @intCast to u16 and adds the Content-Length to the header's length; past
+# their types, ReleaseSafe stops the process from the connection's thread. Each child sends one, then GET /.
+
+func SceneHostStops
+	ChkAnswer("GET /status/70000, a status no u16 holds: the server lives on, GET / answers ok", "statusbig", "ok")
+	ChkAnswer("a Content-Length of 18446744073709551615: the server lives on, GET / answers ok", "clenhuge", "ok")
+end
+
+# ---- scene 7: the input rule (12) -------------------------------------------------------------------------------------------
+# The cases are written in testsrv_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("start(70000): past the largest u16", "startabove")
+	ChkRefused("start(-1): below the smallest u16", "startnegative")
+	ChkRefused("start(8080.5): a fraction is no port", "startfraction")
+	ChkRefused("start(" + $tQ + "0" + $tQ + "): a text is no number", "starttext")
+	ChkRefused("start(): one argument missing", "startmissing")
+	ChkRefused("start(0, 1): one argument too many", "startextra")
+	ChkRefused("stop(1): one argument too many", "stopextra")
+	ChkRefused("doorprobe(42, " + $tQ + "x" + $tQ + "): a number where a text is wanted", "probenumber")
+	ChkRefused("doorprobe(" + $tQ + "x" + $tQ + ", 42): a number where a text is wanted", "probenumbersecond")
+	ChkRefused("doorprobe(" + $tQ + "x" + $tQ + "): one argument missing", "probemissing")
+	ChkRefused("doormissed(1): one argument too many", "missedextra")
+	ChkAnswer("after a refusal the library answers the next call: start(0) answers a port", "after", "1")
+end

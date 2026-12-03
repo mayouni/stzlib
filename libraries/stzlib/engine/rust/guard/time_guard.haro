@@ -1,0 +1,285 @@
+# time_guard.haro -- the frozen host guard of the time group, on haro.exe
+#
+# WHAT THIS IS. The six names a stz_time library registers, called as the library calls them (stzAgentHost.ring,
+# stzAppServer.ring, stzAppCluster.ring read StzEngineTimeNowMs), and compared with facts fixed BEFORE either library
+# ran: read from engine/src/time.zig and ring_bridge_time.zig at stzlib 9f08c4dec (its three test blocks among them).
+# stz_time had no host guard in stzlib; this is its first.
+#
+# A clock's answer is never known in advance, so no assertion names one. What is asserted is its SHAPE and RANGE (an
+# integer; milliseconds after 2020-01-01, the bound of time.zig's own test, and before 2100-01-01) and its RELATIONS:
+# time.zig reads ONE clock, the wall clock in nanoseconds since 1970 (std.time.nanoTimestamp), so nowms and wallms are
+# the same reading in milliseconds, nowus in microseconds and nowns in nanoseconds -- each read between two nowms reads
+# lies between them (a margin of one second is allowed for the wall clock being set while the guard runs); and a sleep
+# of 50 ms advances the clock by at least 40 ms (Windows may end a sleep up to one 15.6 ms tick early) and by less
+# than 10 s.
+#
+#   0  the seam: every registered name answers one call
+#   1  the wall clock, read as nowms, wallms and nowus
+#   2  nowns: an integer of nanoseconds -- a nanosecond count of today passes 2^53, so it must cross as an integer to
+#      stay exact (a double keeps it to 256 ns, and in a .haro program a float mixes with no integer)
+#   3  sleepms: it answers nothing, and the clock moves by what it slept
+#   4  the input rule, each case in a child process (time_refusal.haro), so a library that STOPS the host on it is
+#      read as an exit code; among them sleepms(20000000000000), whose 20,000,000,000,000 ms in nanoseconds pass
+#      the largest unsigned 64-bit integer: refused, as an answer the type cannot hold
+#
+# THE LAW. This file and time_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass. A reason one cannot run is a
+# finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_TIME_DLL=<absolute path of the library under test> haro time_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 35 -- 6 in scene 0, 5 in 1, 4 in 2, 6 in 3, 14 in 4.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 35
+$tDll = SysGet("STZ_TIME_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_TIME_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "time guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 4, in a child process" + $tQ)
+
+# 2020-01-01T00:00:00Z and 2100-01-01T00:00:00Z in milliseconds since 1970 (the first is time.zig's own test bound)
+$nYear2020Ms = 1577836800000
+$nYear2100Ms = 4102444800000
+# the margin a relation between two reads of the wall clock allows: one second
+$nMarginMs = 1000
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the wall clock, read as nowms, wallms and nowus", 1)
+Scene("2. nowns: an integer of nanoseconds since 1970", 2)
+Scene("3. sleepms: it answers nothing, and the clock moves by what it slept", 3)
+Scene("4. the input rule: a value the type cannot hold is refused, never converted", 4)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "time guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneWall()
+		elseif nWhich = 2
+			SceneNs()
+		elseif nWhich = 3
+			SceneSleep()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "time_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "time") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (6) --------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginetimenowms answers a time after 2020-01-01", stzenginetimenowms() > $nYear2020Ms, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimenowms raised: " + e
+	end
+	try
+		Chk("stzenginetimenowus answers a time after 2020-01-01", stzenginetimenowus() > $nYear2020Ms * 1000, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimenowus raised: " + e
+	end
+	try
+		Chk("stzenginetimenowns answers a time after 2020-01-01", stzenginetimenowns() > $nYear2020Ms * 1000000, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimenowns raised: " + e
+	end
+	try
+		Chk("stzenginetimewallms answers a time after 2020-01-01", stzenginetimewallms() > $nYear2020Ms, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimewallms raised: " + e
+	end
+	try
+		Chk("stzenginetimesleepms(1) answers nothing", stzenginetimesleepms(1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimesleepms raised: " + e
+	end
+	try
+		Chk("stzenginetimeresolutionns answers 1, the resolution time.zig claims", stzenginetimeresolutionns(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimeresolutionns raised: " + e
+	end
+end
+
+# ---- scene 1: the wall clock (5) --------------------------------------------------------------------------------------------
+
+func SceneWall
+	nMs0 = stzenginetimenowms()
+	nWall = stzenginetimewallms()
+	nUs = stzenginetimenowus()
+	nMs1 = stzenginetimenowms()
+	bIn = nMs0 > $nYear2020Ms and nMs0 < $nYear2100Ms
+	Chk("nowms lies between 2020-01-01 and 2100-01-01", bIn, true)
+	bIn = nWall > $nYear2020Ms and nWall < $nYear2100Ms
+	Chk("wallms lies between 2020-01-01 and 2100-01-01", bIn, true)
+	bIn = nWall >= nMs0 - $nMarginMs and nWall <= nMs1 + $nMarginMs
+	Chk("wallms, read between two nowms reads, lies between them: one clock", bIn, true)
+	nUsMs = Floor(nUs / 1000)
+	bIn = nUsMs >= nMs0 - $nMarginMs and nUsMs <= nMs1 + $nMarginMs
+	Chk("nowus / 1000, read between two nowms reads, lies between them: one clock", bIn, true)
+	nBack = 0
+	nLast = stzenginetimenowms()
+	for k = 1 to 200
+		nNow = stzenginetimenowms()
+		if nNow < nLast
+			nBack = nBack + 1
+		end
+		nLast = nNow
+	end
+	Chk("200 successive nowms reads never step back", nBack, 0)
+end
+
+# ---- scene 2: nowns (4) -----------------------------------------------------------------------------------------------------
+
+func SceneNs
+	nMs0 = stzenginetimenowms()
+	nNs = stzenginetimenowns()
+	nMs1 = stzenginetimenowms()
+	Chk("nowns has 19 digits, as a nanosecond count of 2001 to 2286 has", Len(String(nNs)), 19)
+	nNsMs = Floor(nNs / 1000000)
+	bIn = nNsMs >= nMs0 - $nMarginMs and nNsMs <= nMs1 + $nMarginMs
+	Chk("nowns / 1000000, read between two nowms reads, lies between them: an integer, one clock", bIn, true)
+	nA = stzenginetimenowns()
+	stzenginetimesleepms(20)
+	nB = stzenginetimenowns()
+	bIn = nB - nA >= 10000000
+	Chk("across sleepms(20), nowns advances by at least 10,000,000 ns", bIn, true)
+	bIn = nB - nA < 10000000000
+	Chk("...and by less than 10 s", bIn, true)
+end
+
+# ---- scene 3: sleepms (6) ---------------------------------------------------------------------------------------------------
+
+func SceneSleep
+	nT0 = stzenginetimenowms()
+	xR = stzenginetimesleepms(50)
+	nT1 = stzenginetimenowms()
+	Chk("sleepms(50) answers nothing", xR, "")
+	bIn = nT1 - nT0 >= 40
+	Chk("...and nowms advanced by at least 40 ms", bIn, true)
+	bIn = nT1 - nT0 < 10000
+	Chk("...and by less than 10 s", bIn, true)
+	nU0 = stzenginetimenowus()
+	stzenginetimesleepms(30)
+	nU1 = stzenginetimenowus()
+	bIn = nU1 - nU0 >= 20000
+	Chk("across sleepms(30), nowus advances by at least 20,000 us", bIn, true)
+	nT0 = stzenginetimenowms()
+	xR = stzenginetimesleepms(0)
+	nT1 = stzenginetimenowms()
+	Chk("sleepms(0) answers nothing", xR, "")
+	bIn = nT1 - nT0 < 1000
+	Chk("...and returns within a second", bIn, true)
+end
+
+# ---- scene 4: the input rule (14) -------------------------------------------------------------------------------------------
+# The cases are written in time_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("sleepms(-1): below the smallest unsigned 64-bit integer", "sleepnegative")
+	ChkRefused("sleepms(2.5): a fraction is no whole number of ms", "sleepfraction")
+	ChkRefused("sleepms(NaN)", "sleepnan")
+	ChkRefused("sleepms(infinity)", "sleepinfinity")
+	ChkRefused("sleepms(" + $tQ + "10" + $tQ + "): a text is no number", "sleeptext")
+	ChkRefused("sleepms(20000000000000): its nanoseconds pass the largest unsigned 64-bit integer", "sleepoverflow")
+	ChkRefused("sleepms(): one argument missing", "sleepmissing")
+	ChkRefused("sleepms(1, 2): one argument too many", "sleepextra")
+	ChkRefused("nowms(1): one argument too many", "nowmsextra")
+	ChkRefused("nowus(1): one argument too many", "nowusextra")
+	ChkRefused("nowns(1): one argument too many", "nownsextra")
+	ChkRefused("wallms(1): one argument too many", "wallmsextra")
+	ChkRefused("resolutionns(1): one argument too many", "resolutionextra")
+	ChkAnswer("after a refusal the library answers the next call: nowms after 2020-01-01", "after", "1")
+end

@@ -1,0 +1,60 @@
+# unidata_refusal.haro -- one case of scene 10 of unidata_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 2, 2026-12-03). It loads the library STZ_UNIDATA_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# The child inherits STZ_ENGINE_DIR from the guard.
+#
+#   haro unidata_refusal.haro <case>
+
+LoadLib(SysGet("STZ_UNIDATA_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "fraction"
+		xA = stzengineunidatacharname(65.5)
+	elseif tCase = "abovei32"
+		xA = stzengineunidatacharname(3000000000)
+	elseif tCase = "belowi32"
+		xA = stzengineunidatacharname(-3000000000)
+	elseif tCase = "text"
+		xA = stzengineunidatacharname("65")
+	elseif tCase = "nan"
+		xI = Pow(10, 400)
+		xA = stzengineunidatacharname(xI - xI)
+	elseif tCase = "numberforname"
+		xA = stzengineunidatafindbyname(65)
+	elseif tCase = "missing"
+		xA = stzengineunidatacharname()
+	elseif tCase = "extra"
+		xA = stzengineunidatacharname(65, 1)
+	elseif tCase = "rangemissing"
+		xA = stzengineunidatacharsinrange(65)
+	elseif tCase = "wordfraction"
+		xA = stzenginerefwordat(1.5, 0)
+	elseif tCase = "platformfraction"
+		xA = stzenginerefrescmd("ListFiles", 0.5)
+	elseif tCase = "fieldmissing"
+		xA = stzenginerefcountryfield("France")
+	elseif tCase = "numberforcountry"
+		xA = stzenginerefcountryintfield(74, "id")
+	elseif tCase = "after"
+		try
+			xA = stzengineunidatacharname(65.5)
+		catch e
+			xA = 0
+		end
+		xA = stzengineunidatacharname(65)
+	else
+		Raise("unidata_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

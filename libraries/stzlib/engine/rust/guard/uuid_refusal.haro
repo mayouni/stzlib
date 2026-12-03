@@ -1,0 +1,55 @@
+# uuid_refusal.haro -- one case of scene 8 of uuid_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_UUID_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro uuid_refusal.haro <case>
+
+LoadLib(SysGet("STZ_UUID_DLL"))
+tCase = sysargv[3]
+tU = "550e8400-e29b-41d4-a716-446655440000"
+tOut = ""
+try
+	xA = 0
+	if tCase = "validnumber"
+		xA = stzengineuuidisvalid(42)
+	elseif tCase = "versionnumber"
+		xA = stzengineuuidversion(42)
+	elseif tCase = "comparenumber"
+		xA = stzengineuuidcompare(tU, 42)
+	elseif tCase = "comparenumberfirst"
+		xA = stzengineuuidcompare(42, tU)
+	elseif tCase = "validlist"
+		xA = stzengineuuidisvalid([1, 2])
+	elseif tCase = "validmissing"
+		xA = stzengineuuidisvalid()
+	elseif tCase = "comparemissing"
+		xA = stzengineuuidcompare(tU)
+	elseif tCase = "validextra"
+		xA = stzengineuuidisvalid(tU, tU)
+	elseif tCase = "v4extra"
+		xA = stzengineuuidv4(1)
+	elseif tCase = "compactextra"
+		xA = stzengineuuidv4compact(1)
+	elseif tCase = "nilextra"
+		xA = stzengineuuidnil(1)
+	elseif tCase = "after"
+		try
+			xA = stzengineuuidisvalid(42)
+		catch e
+			xA = 0
+		end
+		xA = stzengineuuidisvalid(tU)
+	else
+		Raise("uuid_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

@@ -1,0 +1,930 @@
+# unicode_guard.haro -- the frozen host guard of the unicode group, on haro.exe
+#
+# WHAT THIS IS. The 40 names a stz_unicode library registers with Haro, called as the library's Haro code calls them
+# (stzStringChar.haro, stzPrimitives.haro), and compared with values fixed BEFORE either library ran: read from
+# engine/src/unicode.zig and ring_bridge_unicode.zig at stzlib 9f08c4dec (their test blocks first), from the Unicode
+# data the vendored utf8proc 2.11.3 carries (general categories, bidirectional classes, simple case mappings,
+# SpecialCasing as unicode.zig writes it out, decompositions, CaseFolding, the UAX #29 grapheme rules), and computed by
+# hand. Every text that is not ASCII is written as its UTF-8 bytes, Char(n), each byte computed by hand from its code
+# point; the labels name the code points.
+#
+# THE UNITS, as unicode.zig counts them:
+#   a code point is a number (decimal here; the label gives U+hex); a text is UTF-8 bytes; Len() counts BYTES
+#   iterate(t, n) and cp_byte_len(t, n) take a BYTE offset counted from 0, and cp_byte_len answers a length in BYTES
+#   cp_to_byte(t, n) takes a CODE POINT index counted from 1 and answers a BYTE position counted from 1
+#   byte_to_cp(t, n) takes a BYTE position counted from 1 and answers a CODE POINT index counted from 1, or -1 for a
+#   byte inside a code point; one past the end answers one past the end in both
+#   grapheme_count answers a count of extended grapheme CLUSTERS
+#
+#   0     the seam: each of the 40 names answers one call
+#   1-11  categories, classes, numeric values, case (code points and texts), normalization, folding and marks,
+#         graphemes, UTF-8 positions, scripts, bidirectional classes and widths
+#   12    a text longer than 4,096 bytes is answered whole: the Zig bridge converts case through a 4,096-byte buffer
+#   13    THE INPUT RULE, each case in a child process (unicode_refusal.haro, on the same haro): a value a parameter's
+#         type cannot hold -- a fraction, a number past i32, infinity, NaN, a text for a number, a number for a text,
+#         a negative byte offset, a missing or an extra argument -- is refused, never converted; and a text that is
+#         not UTF-8 is refused by the names that read code points from it (case conversion, normalization, folding,
+#         graphemes), where the Zig answers what it read before the first bad byte, or an empty text
+#
+# THE LAW. This file and unicode_refusal.haro are FROZEN at their first commit (stzlib-rust batch 2, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_UNICODE_DLL=<absolute path of the library> haro unicode_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 418 -- 40 for the seam; 40, 60, 29, 17, 23, 14, 12, 18, 53, 62 and 24 in scenes 1 to 11; 7 in
+# scene 12; 19 in scene 13.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 418
+$tDll = SysGet("STZ_UNICODE_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_UNICODE_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "unicode guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$tCR = Char(13)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 13, in a child process" + $tQ)
+
+# UTF-8 subjects used by several scenes, byte by byte
+$tEacute = Char(195) + Char(169)                                   # U+00E9 e-acute
+$tEacuteUp = Char(195) + Char(137)                                 # U+00C9 E-acute
+$tAcute = Char(204) + Char(129)                                    # U+0301 combining acute
+$tEuro = Char(226) + Char(130) + Char(172)                         # U+20AC euro sign
+$tGrin = Char(240) + Char(159) + Char(152) + Char(128)             # U+1F600 grinning face
+$tSharpS = Char(195) + Char(159)                                   # U+00DF sharp s
+$tMarhaba = Char(217) + Char(133) + Char(216) + Char(177) + Char(216) + Char(173) + Char(216) + Char(168) + Char(216) + Char(167)   # U+0645 0631 062D 0628 0627
+$tAlphaBetaGamma = Char(206) + Char(177) + Char(206) + Char(178) + Char(206) + Char(179)      # U+03B1 03B2 03B3
+$tAlphaBetaGammaUp = Char(206) + Char(145) + Char(206) + Char(146) + Char(206) + Char(147)    # U+0391 0392 0393
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. general categories, as numbers and as names", 1)
+Scene("2. character classes", 2)
+Scene("3. numeric_value: the number a character means, -1 for none", 3)
+Scene("4. case of one code point", 4)
+Scene("5. case of a text: lower, upper with SpecialCasing, title", 5)
+Scene("6. normalization: NFC, NFD, NFKC, NFKD", 6)
+Scene("7. case folding and stripping marks", 7)
+Scene("8. grapheme clusters (UAX 29), counted and judged by pairs", 8)
+Scene("9. UTF-8 positions: iterate, cp_byte_len, encode, cp_to_byte, byte_to_cp", 9)
+Scene("10. script detection by code point ranges", 10)
+Scene("11. bidirectional class and display width", 11)
+Scene("12. a text longer than 4,096 bytes is answered whole", 12)
+Scene("13. the input rule: a value the type cannot hold is refused, never converted", 13)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "unicode guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneCategories()
+		elseif nWhich = 2
+			SceneClasses()
+		elseif nWhich = 3
+			SceneNumeric()
+		elseif nWhich = 4
+			SceneCaseCp()
+		elseif nWhich = 5
+			SceneCaseText()
+		elseif nWhich = 6
+			SceneNormalize()
+		elseif nWhich = 7
+			SceneFoldMarks()
+		elseif nWhich = 8
+			SceneGraphemes()
+		elseif nWhich = 9
+			ScenePositions()
+		elseif nWhich = 10
+			SceneScripts()
+		elseif nWhich = 11
+			SceneBidiWidth()
+		elseif nWhich = 12
+			SceneLong()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# 1 when two texts are the same bytes, 0 otherwise: for long texts, so a failure does not print thousands of bytes
+func Same(tA, tB)
+	if tA = tB
+		return 1
+	end
+	return 0
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "unicode_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "unicode") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (40) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzengineunicodecategory answers", stzengineunicodecategory(65), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodecategory raised: " + e
+	end
+	try
+		Chk("stzengineunicodecategorystring answers", stzengineunicodecategorystring(65), "Lu")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodecategorystring raised: " + e
+	end
+	try
+		Chk("stzengineunicodeisletter answers", stzengineunicodeisletter(65), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeisletter raised: " + e
+	end
+	try
+		Chk("stzengineunicodeisdigit answers", stzengineunicodeisdigit(48), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeisdigit raised: " + e
+	end
+	try
+		Chk("stzengineunicodeisnumber answers", stzengineunicodeisnumber(48), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeisnumber raised: " + e
+	end
+	try
+		Chk("stzengineunicodenumericvalue answers", stzengineunicodenumericvalue(55), 7)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodenumericvalue raised: " + e
+	end
+	try
+		Chk("stzengineunicodeisupper answers", stzengineunicodeisupper(65), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeisupper raised: " + e
+	end
+	try
+		Chk("stzengineunicodeislower answers", stzengineunicodeislower(97), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeislower raised: " + e
+	end
+	try
+		Chk("stzengineunicodeisspace answers", stzengineunicodeisspace(32), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeisspace raised: " + e
+	end
+	try
+		Chk("stzengineunicodeispunctuation answers", stzengineunicodeispunctuation(33), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeispunctuation raised: " + e
+	end
+	try
+		Chk("stzengineunicodeissymbol answers", stzengineunicodeissymbol(43), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeissymbol raised: " + e
+	end
+	try
+		Chk("stzengineunicodeismark answers", stzengineunicodeismark(769), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeismark raised: " + e
+	end
+	try
+		Chk("stzengineunicodeiscontrol answers", stzengineunicodeiscontrol(7), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeiscontrol raised: " + e
+	end
+	try
+		Chk("stzengineunicodeisvalid answers", stzengineunicodeisvalid(65), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeisvalid raised: " + e
+	end
+	try
+		Chk("stzengineunicodebidiclass answers", stzengineunicodebidiclass(65), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodebidiclass raised: " + e
+	end
+	try
+		Chk("stzengineunicodecharwidth answers", stzengineunicodecharwidth(65), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodecharwidth raised: " + e
+	end
+	try
+		Chk("stzengineunicodetolower answers", stzengineunicodetolower(65), 97)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodetolower raised: " + e
+	end
+	try
+		Chk("stzengineunicodetoupper answers", stzengineunicodetoupper(97), 65)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodetoupper raised: " + e
+	end
+	try
+		Chk("stzengineunicodetotitle answers", stzengineunicodetotitle(97), 65)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodetotitle raised: " + e
+	end
+	try
+		Chk("stzengineunicodetolowerstr answers", stzengineunicodetolowerstr("ABC"), "abc")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodetolowerstr raised: " + e
+	end
+	try
+		Chk("stzengineunicodetoupperstr answers", stzengineunicodetoupperstr("abc"), "ABC")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodetoupperstr raised: " + e
+	end
+	try
+		Chk("stzengineunicodetotitlestr answers", stzengineunicodetotitlestr("hello world"), "Hello World")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodetotitlestr raised: " + e
+	end
+	try
+		Chk("stzengineunicodenormalize answers", stzengineunicodenormalize("e" + $tAcute, 0), $tEacute)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodenormalize raised: " + e
+	end
+	try
+		Chk("stzengineunicodecasefold answers", stzengineunicodecasefold("ABC"), "abc")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodecasefold raised: " + e
+	end
+	try
+		Chk("stzengineunicodestripmarks answers", stzengineunicodestripmarks($tEacute), "e")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodestripmarks raised: " + e
+	end
+	try
+		Chk("stzengineunicodegraphemecount answers", stzengineunicodegraphemecount("hello"), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodegraphemecount raised: " + e
+	end
+	try
+		Chk("stzengineunicodegraphemebreak answers", stzengineunicodegraphemebreak(97, 98), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodegraphemebreak raised: " + e
+	end
+	try
+		Chk("stzengineunicodeiterate answers", stzengineunicodeiterate("A", 0), 65)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeiterate raised: " + e
+	end
+	try
+		Chk("stzengineunicodecpbytelen answers", stzengineunicodecpbytelen($tEacute, 0), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodecpbytelen raised: " + e
+	end
+	try
+		Chk("stzengineunicodeencode answers", stzengineunicodeencode(65), "A")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeencode raised: " + e
+	end
+	try
+		Chk("stzengineunicodecptobyte answers", stzengineunicodecptobyte("Abc", 2), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodecptobyte raised: " + e
+	end
+	try
+		Chk("stzengineunicodebytetocp answers", stzengineunicodebytetocp("Abc", 2), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodebytetocp raised: " + e
+	end
+	try
+		Chk("stzengineunicodeisarabic answers", stzengineunicodeisarabic(1575), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeisarabic raised: " + e
+	end
+	try
+		Chk("stzengineunicodeislatin answers", stzengineunicodeislatin(65), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeislatin raised: " + e
+	end
+	try
+		Chk("stzengineunicodeisgreek answers", stzengineunicodeisgreek(945), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeisgreek raised: " + e
+	end
+	try
+		Chk("stzengineunicodeiscyrillic answers", stzengineunicodeiscyrillic(1040), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeiscyrillic raised: " + e
+	end
+	try
+		Chk("stzengineunicodeishebrew answers", stzengineunicodeishebrew(1488), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeishebrew raised: " + e
+	end
+	try
+		Chk("stzengineunicodeiscjk answers", stzengineunicodeiscjk(19968), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeiscjk raised: " + e
+	end
+	try
+		Chk("stzengineunicodeisdevanagari answers", stzengineunicodeisdevanagari(2325), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeisdevanagari raised: " + e
+	end
+	try
+		Chk("stzengineunicodeisthai answers", stzengineunicodeisthai(3585), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunicodeisthai raised: " + e
+	end
+end
+
+# ---- scene 1: general categories (40) ----------------------------------------------------------------------------------
+# utf8proc's numbering (utf8proc.h): Cn 0, Lu 1, Ll 2, Lt 3, Lm 4, Lo 5, Mn 6, Mc 7, Me 8, Nd 9, Nl 10, No 11, Pc 12,
+# Pd 13, Ps 14, Pe 15, Pi 16, Pf 17, Po 18, Sm 19, Sc 20, Sk 21, So 22, Zs 23, Zl 24, Zp 25, Cc 26, Cf 27, Cs 28, Co 29.
+# A number outside 0..U+10FFFF reads utf8proc's first property entry, whose category is Cn.
+
+func SceneCategories
+	Chk("category(U+0041 A) = 1 Lu",                     stzengineunicodecategory(65), 1)
+	Chk("category(U+0061 a) = 2 Ll",                     stzengineunicodecategory(97), 2)
+	Chk("category(U+01C5 Dz with caron, titlecase) = 3 Lt", stzengineunicodecategory(453), 3)
+	Chk("category(U+02B0 modifier small h) = 4 Lm",      stzengineunicodecategory(688), 4)
+	Chk("category(U+05D0 Hebrew alef) = 5 Lo",           stzengineunicodecategory(1488), 5)
+	Chk("category(U+0301 combining acute) = 6 Mn",       stzengineunicodecategory(769), 6)
+	Chk("category(U+0903 Devanagari visarga) = 7 Mc",    stzengineunicodecategory(2307), 7)
+	Chk("category(U+20DD enclosing circle) = 8 Me",      stzengineunicodecategory(8413), 8)
+	Chk("category(U+0030 0) = 9 Nd",                     stzengineunicodecategory(48), 9)
+	Chk("category(U+2160 Roman numeral one) = 10 Nl",    stzengineunicodecategory(8544), 10)
+	Chk("category(U+00B2 superscript two) = 11 No",      stzengineunicodecategory(178), 11)
+	Chk("category(U+005F low line) = 12 Pc",             stzengineunicodecategory(95), 12)
+	Chk("category(U+002D hyphen-minus) = 13 Pd",         stzengineunicodecategory(45), 13)
+	Chk("category(U+0028 left parenthesis) = 14 Ps",     stzengineunicodecategory(40), 14)
+	Chk("category(U+0029 right parenthesis) = 15 Pe",    stzengineunicodecategory(41), 15)
+	Chk("category(U+00AB left guillemet) = 16 Pi",       stzengineunicodecategory(171), 16)
+	Chk("category(U+00BB right guillemet) = 17 Pf",      stzengineunicodecategory(187), 17)
+	Chk("category(U+0021 !) = 18 Po",                    stzengineunicodecategory(33), 18)
+	Chk("category(U+002B +) = 19 Sm",                    stzengineunicodecategory(43), 19)
+	Chk("category(U+0024 $) = 20 Sc",                    stzengineunicodecategory(36), 20)
+	Chk("category(U+005E circumflex) = 21 Sk",           stzengineunicodecategory(94), 21)
+	Chk("category(U+00A9 copyright) = 22 So",            stzengineunicodecategory(169), 22)
+	Chk("category(U+0020 space) = 23 Zs",                stzengineunicodecategory(32), 23)
+	Chk("category(U+2028 line separator) = 24 Zl",       stzengineunicodecategory(8232), 24)
+	Chk("category(U+2029 paragraph separator) = 25 Zp",  stzengineunicodecategory(8233), 25)
+	Chk("category(U+0007 bell) = 26 Cc",                 stzengineunicodecategory(7), 26)
+	Chk("category(U+200B zero width space) = 27 Cf",     stzengineunicodecategory(8203), 27)
+	Chk("category(U+D800 a surrogate) = 28 Cs",          stzengineunicodecategory(55296), 28)
+	Chk("category(U+E000 private use) = 29 Co",          stzengineunicodecategory(57344), 29)
+	Chk("category(U+0378 unassigned) = 0 Cn",            stzengineunicodecategory(888), 0)
+	Chk("category(-1) = 0, outside the code space",      stzengineunicodecategory(-1), 0)
+	Chk("category(U+110000) = 0, past the code space",   stzengineunicodecategory(1114112), 0)
+	Chk("category_string(U+0041) = Lu",                  stzengineunicodecategorystring(65), "Lu")
+	Chk("category_string(U+0301) = Mn",                  stzengineunicodecategorystring(769), "Mn")
+	Chk("category_string(U+0030) = Nd",                  stzengineunicodecategorystring(48), "Nd")
+	Chk("category_string(U+0020) = Zs",                  stzengineunicodecategorystring(32), "Zs")
+	Chk("category_string(U+05D0) = Lo",                  stzengineunicodecategorystring(1488), "Lo")
+	Chk("category_string(U+0378) = Cn",                  stzengineunicodecategorystring(888), "Cn")
+	Chk("category_string(-1) = Cn",                      stzengineunicodecategorystring(-1), "Cn")
+	Chk("category_string(U+E000) = Co",                  stzengineunicodecategorystring(57344), "Co")
+end
+
+# ---- scene 2: character classes (60) -----------------------------------------------------------------------------------
+# is_letter Lu..Lo; is_digit Nd; is_number Nd..No; is_space Zs or one of TAB LF VT FF CR SPACE U+0085 U+00A0;
+# is_punctuation Pc..Po; is_symbol Sm..So; is_mark Mn..Me; is_control Cc or Cf; is_valid 0..U+10FFFF but surrogates.
+
+func SceneClasses
+	Chk("is_letter(U+0041) = 1",                         stzengineunicodeisletter(65), 1)
+	Chk("is_letter(U+00E9 e-acute) = 1",                 stzengineunicodeisletter(233), 1)
+	Chk("is_letter(U+0627 Arabic alef) = 1",             stzengineunicodeisletter(1575), 1)
+	Chk("is_letter(U+4E00 CJK one) = 1",                 stzengineunicodeisletter(19968), 1)
+	Chk("is_letter(U+01C5 titlecase) = 1",               stzengineunicodeisletter(453), 1)
+	Chk("is_letter(U+0020) = 0",                         stzengineunicodeisletter(32), 0)
+	Chk("is_letter(U+0035 5) = 0",                       stzengineunicodeisletter(53), 0)
+	Chk("is_digit(U+0037 7) = 1",                        stzengineunicodeisdigit(55), 1)
+	Chk("is_digit(U+0667 Arabic-Indic seven) = 1",       stzengineunicodeisdigit(1639), 1)
+	Chk("is_digit(U+00B2 superscript two, No) = 0",      stzengineunicodeisdigit(178), 0)
+	Chk("is_digit(U+0061) = 0",                          stzengineunicodeisdigit(97), 0)
+	Chk("is_number(U+0037) = 1",                         stzengineunicodeisnumber(55), 1)
+	Chk("is_number(U+00B2, No) = 1",                     stzengineunicodeisnumber(178), 1)
+	Chk("is_number(U+2160 Roman one, Nl) = 1",           stzengineunicodeisnumber(8544), 1)
+	Chk("is_number(U+2460 circled one, No) = 1",         stzengineunicodeisnumber(9312), 1)
+	Chk("is_number(U+0061) = 0",                         stzengineunicodeisnumber(97), 0)
+	Chk("is_upper(U+0041) = 1",                          stzengineunicodeisupper(65), 1)
+	Chk("is_upper(U+0391 Greek Alpha) = 1",              stzengineunicodeisupper(913), 1)
+	Chk("is_upper(U+0035) = 0",                          stzengineunicodeisupper(53), 0)
+	Chk("is_upper(U+0061) = 0",                          stzengineunicodeisupper(97), 0)
+	Chk("is_upper(U+01C5 titlecase) = 0",                stzengineunicodeisupper(453), 0)
+	Chk("is_lower(U+0061) = 1",                          stzengineunicodeislower(97), 1)
+	Chk("is_lower(U+03B1 Greek alpha) = 1",              stzengineunicodeislower(945), 1)
+	Chk("is_lower(U+0041) = 0",                          stzengineunicodeislower(65), 0)
+	Chk("is_lower(U+0627 alef, no case) = 0",            stzengineunicodeislower(1575), 0)
+	Chk("is_space(U+0020) = 1",                          stzengineunicodeisspace(32), 1)
+	Chk("is_space(U+0009 tab) = 1",                      stzengineunicodeisspace(9), 1)
+	Chk("is_space(U+000A line feed) = 1",                stzengineunicodeisspace(10), 1)
+	Chk("is_space(U+000D carriage return) = 1",          stzengineunicodeisspace(13), 1)
+	Chk("is_space(U+0085 next line) = 1",                stzengineunicodeisspace(133), 1)
+	Chk("is_space(U+00A0 no-break space) = 1",           stzengineunicodeisspace(160), 1)
+	Chk("is_space(U+3000 ideographic space, Zs) = 1",    stzengineunicodeisspace(12288), 1)
+	Chk("is_space(U+200B zero width space, Cf) = 0",     stzengineunicodeisspace(8203), 0)
+	Chk("is_space(U+0061) = 0",                          stzengineunicodeisspace(97), 0)
+	Chk("is_punctuation(U+0021) = 1",                    stzengineunicodeispunctuation(33), 1)
+	Chk("is_punctuation(U+005F low line) = 1",           stzengineunicodeispunctuation(95), 1)
+	Chk("is_punctuation(U+00AB guillemet) = 1",          stzengineunicodeispunctuation(171), 1)
+	Chk("is_punctuation(U+060C Arabic comma) = 1",       stzengineunicodeispunctuation(1548), 1)
+	Chk("is_punctuation(U+002B, Sm) = 0",                stzengineunicodeispunctuation(43), 0)
+	Chk("is_symbol(U+002B) = 1",                         stzengineunicodeissymbol(43), 1)
+	Chk("is_symbol(U+0024) = 1",                         stzengineunicodeissymbol(36), 1)
+	Chk("is_symbol(U+20AC euro) = 1",                    stzengineunicodeissymbol(8364), 1)
+	Chk("is_symbol(U+00A9 copyright) = 1",               stzengineunicodeissymbol(169), 1)
+	Chk("is_symbol(U+0021, Po) = 0",                     stzengineunicodeissymbol(33), 0)
+	Chk("is_mark(U+0301) = 1",                           stzengineunicodeismark(769), 1)
+	Chk("is_mark(U+064E Arabic fatha) = 1",              stzengineunicodeismark(1614), 1)
+	Chk("is_mark(U+0903, Mc) = 1",                       stzengineunicodeismark(2307), 1)
+	Chk("is_mark(U+20DD, Me) = 1",                       stzengineunicodeismark(8413), 1)
+	Chk("is_mark(U+0061) = 0",                           stzengineunicodeismark(97), 0)
+	Chk("is_control(U+0000) = 1",                        stzengineunicodeiscontrol(0), 1)
+	Chk("is_control(U+007F delete) = 1",                 stzengineunicodeiscontrol(127), 1)
+	Chk("is_control(U+200B, Cf) = 1",                    stzengineunicodeiscontrol(8203), 1)
+	Chk("is_control(U+00AD soft hyphen, Cf) = 1",        stzengineunicodeiscontrol(173), 1)
+	Chk("is_control(U+0020) = 0",                        stzengineunicodeiscontrol(32), 0)
+	Chk("is_valid(U+0000) = 1",                          stzengineunicodeisvalid(0), 1)
+	Chk("is_valid(U+10FFFF) = 1",                        stzengineunicodeisvalid(1114111), 1)
+	Chk("is_valid(U+D800 surrogate) = 0",                stzengineunicodeisvalid(55296), 0)
+	Chk("is_valid(U+DFFF surrogate) = 0",                stzengineunicodeisvalid(57343), 0)
+	Chk("is_valid(U+110000) = 0",                        stzengineunicodeisvalid(1114112), 0)
+	Chk("is_valid(-1) = 0",                              stzengineunicodeisvalid(-1), 0)
+end
+
+# ---- scene 3: numeric_value (29) ---------------------------------------------------------------------------------------
+# From unicode.zig's four test blocks: ASCII; a compatibility decomposition made of ASCII digits only; the distance
+# back to the zero of an Nd run of ten; -1 for a character with no whole value. U+24F9 is the gap the Zig test pins.
+
+func SceneNumeric
+	Chk("numeric_value(U+0030 0) = 0",                   stzengineunicodenumericvalue(48), 0)
+	Chk("numeric_value(U+0035 5) = 5",                   stzengineunicodenumericvalue(53), 5)
+	Chk("numeric_value(U+0039 9) = 9",                   stzengineunicodenumericvalue(57), 9)
+	Chk("numeric_value(U+24EA circled zero) = 0",        stzengineunicodenumericvalue(9450), 0)
+	Chk("numeric_value(U+2460 circled one) = 1",         stzengineunicodenumericvalue(9312), 1)
+	Chk("numeric_value(U+2468 circled nine) = 9",        stzengineunicodenumericvalue(9320), 9)
+	Chk("numeric_value(U+2469 circled ten) = 10",        stzengineunicodenumericvalue(9321), 10)
+	Chk("numeric_value(U+2473 circled twenty) = 20",     stzengineunicodenumericvalue(9331), 20)
+	Chk("numeric_value(U+FF17 fullwidth seven) = 7",     stzengineunicodenumericvalue(65303), 7)
+	Chk("numeric_value(U+00B2 superscript two) = 2",     stzengineunicodenumericvalue(178), 2)
+	Chk("numeric_value(U+00B3 superscript three) = 3",   stzengineunicodenumericvalue(179), 3)
+	Chk("numeric_value(U+2084 subscript four) = 4",      stzengineunicodenumericvalue(8324), 4)
+	Chk("numeric_value(U+0660 Arabic-Indic zero) = 0",   stzengineunicodenumericvalue(1632), 0)
+	Chk("numeric_value(U+0667 Arabic-Indic seven) = 7",  stzengineunicodenumericvalue(1639), 7)
+	Chk("numeric_value(U+0669 Arabic-Indic nine) = 9",   stzengineunicodenumericvalue(1641), 9)
+	Chk("numeric_value(U+06F3 extended Arabic-Indic three) = 3", stzengineunicodenumericvalue(1779), 3)
+	Chk("numeric_value(U+096B Devanagari five) = 5",     stzengineunicodenumericvalue(2411), 5)
+	Chk("numeric_value(U+096A Devanagari four) = 4",     stzengineunicodenumericvalue(2410), 4)
+	Chk("numeric_value(U+0E58 Thai eight) = 8",          stzengineunicodenumericvalue(3672), 8)
+	Chk("numeric_value(U+09EC Bengali six) = 6",         stzengineunicodenumericvalue(2540), 6)
+	Chk("numeric_value(U+0041 A) = -1",                  stzengineunicodenumericvalue(65), -1)
+	Chk("numeric_value(U+0020) = -1",                    stzengineunicodenumericvalue(32), -1)
+	Chk("numeric_value(U+0021) = -1",                    stzengineunicodenumericvalue(33), -1)
+	Chk("numeric_value(U+0627 alef) = -1",               stzengineunicodenumericvalue(1575), -1)
+	Chk("numeric_value(U+4E2D CJK middle) = -1",         stzengineunicodenumericvalue(20013), -1)
+	Chk("numeric_value(-1) = -1",                        stzengineunicodenumericvalue(-1), -1)
+	Chk("numeric_value(U+110000) = -1",                  stzengineunicodenumericvalue(1114112), -1)
+	Chk("numeric_value(U+24F9 double circled five) = -1, the gap unicode.zig's test pins", stzengineunicodenumericvalue(9465), -1)
+	Chk("numeric_value(U+00BD one half) = -1: it decomposes to 1, a fraction slash, 2", stzengineunicodenumericvalue(189), -1)
+end
+
+# ---- scene 4: case of one code point (17) ------------------------------------------------------------------------------
+# utf8proc's simple (one to one) mappings; a code point with none, or outside the code space, answers itself.
+
+func SceneCaseCp
+	Chk("to_lower(U+0041) = U+0061",                     stzengineunicodetolower(65), 97)
+	Chk("to_upper(U+0061) = U+0041",                     stzengineunicodetoupper(97), 65)
+	Chk("to_title(U+0061) = U+0041",                     stzengineunicodetotitle(97), 65)
+	Chk("to_lower(U+00DF sharp s) = itself",             stzengineunicodetolower(223), 223)
+	Chk("to_lower(U+0391 Alpha) = U+03B1",               stzengineunicodetolower(913), 945)
+	Chk("to_upper(U+03B1 alpha) = U+0391",               stzengineunicodetoupper(945), 913)
+	Chk("to_title(U+01C6 dz with caron) = U+01C5",       stzengineunicodetotitle(454), 453)
+	Chk("to_upper(U+01C6) = U+01C4",                     stzengineunicodetoupper(454), 452)
+	Chk("to_lower(U+01C5) = U+01C6",                     stzengineunicodetolower(453), 454)
+	Chk("to_lower(U+0130 I with dot above) = U+0069",    stzengineunicodetolower(304), 105)
+	Chk("to_upper(U+0131 dotless i) = U+0049",           stzengineunicodetoupper(305), 73)
+	Chk("to_lower(U+0410 Cyrillic A) = U+0430",          stzengineunicodetolower(1040), 1072)
+	Chk("to_upper(U+044F Cyrillic ya) = U+042F",         stzengineunicodetoupper(1103), 1071)
+	Chk("to_lower(U+0627 alef) = itself",                stzengineunicodetolower(1575), 1575)
+	Chk("to_upper(U+0035) = itself",                     stzengineunicodetoupper(53), 53)
+	Chk("to_lower(-1) = -1",                             stzengineunicodetolower(-1), -1)
+	Chk("to_upper(U+110000) = itself",                   stzengineunicodetoupper(1114112), 1114112)
+end
+
+# ---- scene 5: case of a text (23) --------------------------------------------------------------------------------------
+# to_upper_str expands SpecialCasing's unconditional entries unicode.zig lists (sharp s to SS, ligatures, n preceded by
+# apostrophe); to_lower_str expands U+0130 to i and U+0307; to_title_str titles a letter after a boundary (a code point
+# that is neither a letter nor a digit) and lowers every other letter.
+
+func SceneCaseText
+	tDzLow = Char(199) + Char(134)                                              # U+01C6
+	tCyr = Char(208) + Char(191) + Char(209) + Char(128) + Char(208) + Char(184) + Char(208) + Char(178) + Char(208) + Char(181) + Char(209) + Char(130)
+	tCyrUp = Char(208) + Char(159) + Char(208) + Char(160) + Char(208) + Char(152) + Char(208) + Char(146) + Char(208) + Char(149) + Char(208) + Char(162)
+	Chk("upper(hello) = HELLO",                                  stzengineunicodetoupperstr("hello"), "HELLO")
+	Chk("upper(U+03B1 03B2 03B3) = U+0391 0392 0393",            stzengineunicodetoupperstr($tAlphaBetaGamma), $tAlphaBetaGammaUp)
+	Chk("upper(stra + U+00DF + e) = STRASSE (sharp s to SS)",    stzengineunicodetoupperstr("stra" + $tSharpS + "e"), "STRASSE")
+	Chk("upper(U+FB01 fi ligature + x) = FIX",                   stzengineunicodetoupperstr(Char(239) + Char(172) + Char(129) + "x"), "FIX")
+	Chk("upper(U+0149) = U+02BC + N",                            stzengineunicodetoupperstr(Char(197) + Char(137)), Char(202) + Char(188) + "N")
+	Chk("upper(U+01C6) = U+01C4",                                stzengineunicodetoupperstr(tDzLow), Char(199) + Char(132))
+	Chk("upper(Cyrillic privet) = PRIVET",                       stzengineunicodetoupperstr(tCyr), tCyrUp)
+	Chk("upper(Arabic marhaba) = itself, a script without case", stzengineunicodetoupperstr($tMarhaba), $tMarhaba)
+	Chk("upper of the empty text = empty",                       stzengineunicodetoupperstr(""), "")
+	Chk("lower(HELLO) = hello",                                  stzengineunicodetolowerstr("HELLO"), "hello")
+	Chk("lower(U+0391 0392 0393) = U+03B1 03B2 03B3",            stzengineunicodetolowerstr($tAlphaBetaGammaUp), $tAlphaBetaGamma)
+	Chk("lower(U+0130) = i + U+0307 (three bytes)",              stzengineunicodetolowerstr(Char(196) + Char(176)), "i" + Char(204) + Char(135))
+	Chk("lower(U+1E9E capital sharp s) = U+00DF",                stzengineunicodetolowerstr(Char(225) + Char(186) + Char(158)), $tSharpS)
+	Chk("lower(U+00C0 00C9 00CE) = U+00E0 00E9 00EE",            stzengineunicodetolowerstr(Char(195) + Char(128) + $tEacuteUp + Char(195) + Char(142)), Char(195) + Char(160) + $tEacute + Char(195) + Char(174))
+	Chk("lower of the empty text = empty",                       stzengineunicodetolowerstr(""), "")
+	Chk("title(hello world) = Hello World",                      stzengineunicodetotitlestr("hello world"), "Hello World")
+	Chk("title(HELLO wORLD) = Hello World",                      stzengineunicodetotitlestr("HELLO wORLD"), "Hello World")
+	Chk("title(o'neil) = O'Neil: an apostrophe is a boundary",   stzengineunicodetotitlestr("o'neil"), "O'Neil")
+	Chk("title(abc123def) = Abc123def: a digit is no boundary",  stzengineunicodetotitlestr("abc123def"), "Abc123def")
+	Chk("title(123abc) = 123abc: after a digit, letters lower",  stzengineunicodetotitlestr("123abc"), "123abc")
+	Chk("title(U+01C6 + emal) = U+01C5 + emal",                  stzengineunicodetotitlestr(tDzLow + "emal"), Char(199) + Char(133) + "emal")
+	Chk("title(e-acute + lan vital) = E-acute + lan Vital",      stzengineunicodetotitlestr($tEacute + "lan vital"), $tEacuteUp + "lan Vital")
+	Chk("title(U+03B1 03B2 03B3 space 03B4 03B5 03B6) = U+0391 03B2 03B3 space 0394 03B5 03B6", stzengineunicodetotitlestr($tAlphaBetaGamma + " " + Char(206) + Char(180) + Char(206) + Char(181) + Char(206) + Char(182)), Char(206) + Char(145) + Char(206) + Char(178) + Char(206) + Char(179) + " " + Char(206) + Char(148) + Char(206) + Char(181) + Char(206) + Char(182))
+end
+
+# ---- scene 6: normalization (14) ---------------------------------------------------------------------------------------
+# Form 0 NFC, 1 NFD, 2 NFKC, 3 NFKD; another form answers the empty text, as unicode.zig answers null for it.
+
+func SceneNormalize
+	tFi = Char(239) + Char(172) + Char(129)                                     # U+FB01
+	tAring = Char(195) + Char(133)                                              # U+00C5
+	tHan = Char(237) + Char(149) + Char(156)                                    # U+D55C hangul syllable han
+	tJamo = Char(225) + Char(132) + Char(146) + Char(225) + Char(133) + Char(161) + Char(225) + Char(134) + Char(171)   # U+1112 1161 11AB
+	Chk("NFC(e + U+0301) = U+00E9 (two bytes)",                  stzengineunicodenormalize("e" + $tAcute, 0), $tEacute)
+	Chk("NFD(U+00E9) = e + U+0301",                              stzengineunicodenormalize($tEacute, 1), "e" + $tAcute)
+	Chk("NFKC(U+FB01 fi ligature) = fi",                         stzengineunicodenormalize(tFi, 2), "fi")
+	Chk("NFKD(U+FB01) = fi",                                     stzengineunicodenormalize(tFi, 3), "fi")
+	Chk("NFC(U+FB01) = itself: a compatibility mapping only",    stzengineunicodenormalize(tFi, 0), tFi)
+	Chk("NFKC(U+2460 circled one) = 1",                          stzengineunicodenormalize(Char(226) + Char(145) + Char(160), 2), "1")
+	Chk("NFC(U+212B angstrom sign) = U+00C5",                    stzengineunicodenormalize(Char(226) + Char(132) + Char(171), 0), tAring)
+	Chk("NFC(A + U+030A ring above) = U+00C5",                   stzengineunicodenormalize("A" + Char(204) + Char(138), 0), tAring)
+	Chk("NFD(U+D55C) = U+1112 1161 11AB (Hangul, computed)",     stzengineunicodenormalize(tHan, 1), tJamo)
+	Chk("NFC(U+1112 1161 11AB) = U+D55C",                        stzengineunicodenormalize(tJamo, 0), tHan)
+	Chk("normalize(abc, 4): no form 4, empty",                   stzengineunicodenormalize("abc", 4), "")
+	Chk("normalize(abc, -1): no form -1, empty",                 stzengineunicodenormalize("abc", -1), "")
+	Chk("normalize of the empty text = empty",                   stzengineunicodenormalize("", 0), "")
+	Chk("NFKD(plain) = plain",                                   stzengineunicodenormalize("plain", 3), "plain")
+end
+
+# ---- scene 7: case folding and marks (12) ------------------------------------------------------------------------------
+# casefold: full case folding (CaseFolding.txt C and F), then composed. strip_marks: decomposed, every Mn, Mc and Me
+# removed, composed again.
+
+func SceneFoldMarks
+	tKataba = Char(217) + Char(131) + Char(217) + Char(142) + Char(216) + Char(170) + Char(217) + Char(142) + Char(216) + Char(168) + Char(217) + Char(142)   # U+0643 064E 062A 064E 0628 064E
+	tKtb = Char(217) + Char(131) + Char(216) + Char(170) + Char(216) + Char(168)  # U+0643 062A 0628
+	Chk("casefold(ABC) = abc",                                   stzengineunicodecasefold("ABC"), "abc")
+	Chk("casefold(Stra + U+00DF + e) = strasse",                 stzengineunicodecasefold("Stra" + $tSharpS + "e"), "strasse")
+	Chk("casefold(U+03A3 0391 03A3) = U+03C3 03B1 03C3",         stzengineunicodecasefold(Char(206) + Char(163) + Char(206) + Char(145) + Char(206) + Char(163)), Char(207) + Char(131) + Char(206) + Char(177) + Char(207) + Char(131))
+	Chk("casefold(U+00C9) = U+00E9",                             stzengineunicodecasefold($tEacuteUp), $tEacute)
+	Chk("casefold(Arabic marhaba) = itself",                     stzengineunicodecasefold($tMarhaba), $tMarhaba)
+	Chk("casefold of the empty text = empty",                    stzengineunicodecasefold(""), "")
+	Chk("strip_marks(U+00E9) = e",                               stzengineunicodestripmarks($tEacute), "e")
+	Chk("strip_marks(caf + U+00E9) = cafe",                      stzengineunicodestripmarks("caf" + $tEacute), "cafe")
+	Chk("strip_marks(U+00C5 + ngstr + U+00F6 + m) = Angstrom",   stzengineunicodestripmarks(Char(195) + Char(133) + "ngstr" + Char(195) + Char(182) + "m"), "Angstrom")
+	Chk("strip_marks(kataba with three fathas) = the three letters", stzengineunicodestripmarks(tKataba), tKtb)
+	Chk("strip_marks(plain) = plain",                            stzengineunicodestripmarks("plain"), "plain")
+	Chk("strip_marks of the empty text = empty",                 stzengineunicodestripmarks(""), "")
+end
+
+# ---- scene 8: graphemes (18) -------------------------------------------------------------------------------------------
+# grapheme_count walks the text with utf8proc's state (so regional indicators pair, and emoji ZWJ sequences hold);
+# grapheme_break judges one pair with no state.
+
+func SceneGraphemes
+	tFlags = Char(240) + Char(159) + Char(135) + Char(171) + Char(240) + Char(159) + Char(135) + Char(183) + Char(240) + Char(159) + Char(135) + Char(169) + Char(240) + Char(159) + Char(135) + Char(170)   # U+1F1EB 1F1F7 1F1E9 1F1EA: two flags
+	tZwj = Char(226) + Char(128) + Char(141)                                    # U+200D
+	tFamily = Char(240) + Char(159) + Char(145) + Char(168) + tZwj + Char(240) + Char(159) + Char(145) + Char(169) + tZwj + Char(240) + Char(159) + Char(145) + Char(167)   # U+1F468 200D 1F469 200D 1F467
+	tThumb = Char(240) + Char(159) + Char(145) + Char(141) + Char(240) + Char(159) + Char(143) + Char(189)   # U+1F44D 1F3FD
+	tJamo = Char(225) + Char(132) + Char(146) + Char(225) + Char(133) + Char(161) + Char(225) + Char(134) + Char(171)   # U+1112 1161 11AB
+	Chk("grapheme_count(hello) = 5",                             stzengineunicodegraphemecount("hello"), 5)
+	Chk("grapheme_count of the empty text = 0",                  stzengineunicodegraphemecount(""), 0)
+	Chk("grapheme_count(U+00E9, two bytes) = 1",                 stzengineunicodegraphemecount($tEacute), 1)
+	Chk("grapheme_count(e + U+0301, three bytes) = 1",           stzengineunicodegraphemecount("e" + $tAcute), 1)
+	Chk("grapheme_count(cafe + U+0301) = 4",                     stzengineunicodegraphemecount("cafe" + $tAcute), 4)
+	Chk("grapheme_count(two flags, four regional indicators) = 2", stzengineunicodegraphemecount(tFlags), 2)
+	Chk("grapheme_count(man ZWJ woman ZWJ girl) = 1",            stzengineunicodegraphemecount(tFamily), 1)
+	Chk("grapheme_count(thumbs up + skin tone modifier) = 1",    stzengineunicodegraphemecount(tThumb), 1)
+	Chk("grapheme_count(a CR LF b) = 3: CR LF is one cluster",   stzengineunicodegraphemecount("a" + $tCR + $tLF + "b"), 3)
+	Chk("grapheme_count(Hangul jamo L V T) = 1",                 stzengineunicodegraphemecount(tJamo), 1)
+	Chk("grapheme_count(Arabic marhaba, five letters) = 5",      stzengineunicodegraphemecount($tMarhaba), 5)
+	Chk("grapheme_break(a, b) = 1",                              stzengineunicodegraphemebreak(97, 98), 1)
+	Chk("grapheme_break(e, U+0301) = 0: a mark extends",         stzengineunicodegraphemebreak(101, 769), 0)
+	Chk("grapheme_break(CR, LF) = 0",                            stzengineunicodegraphemebreak(13, 10), 0)
+	Chk("grapheme_break(LF, a) = 1",                             stzengineunicodegraphemebreak(10, 97), 1)
+	Chk("grapheme_break(a, U+200D ZWJ) = 0",                     stzengineunicodegraphemebreak(97, 8205), 0)
+	Chk("grapheme_break(U+1112 jamo L, U+1161 jamo V) = 0",      stzengineunicodegraphemebreak(4370, 4449), 0)
+	Chk("grapheme_break(U+1F1EB, U+1F1F7), a pair of regional indicators = 0", stzengineunicodegraphemebreak(127467, 127479), 0)
+end
+
+# ---- scene 9: UTF-8 positions (53) -------------------------------------------------------------------------------------
+# iterate and cp_byte_len: a BYTE offset from 0. cp_to_byte: a CODE POINT index from 1 -> a BYTE position from 1.
+# byte_to_cp: a BYTE position from 1 -> a CODE POINT index from 1. tS = a, U+20AC, U+1F600, b: bytes 1, 2-4, 5-8, 9.
+
+func ScenePositions
+	tS = "a" + $tEuro + $tGrin + "b"
+	Chk("iterate(A, 0) = 65",                                    stzengineunicodeiterate("A", 0), 65)
+	Chk("iterate(U+00E9, 0) = 233",                              stzengineunicodeiterate($tEacute, 0), 233)
+	Chk("iterate(U+00E9, 1) = -1: byte 1 is a continuation byte", stzengineunicodeiterate($tEacute, 1), -1)
+	Chk("iterate(a + U+00E9, 1) = 233",                          stzengineunicodeiterate("a" + $tEacute, 1), 233)
+	Chk("iterate(U+20AC, 0) = 8364",                             stzengineunicodeiterate($tEuro, 0), 8364)
+	Chk("iterate(U+1F600, 0) = 128512",                          stzengineunicodeiterate($tGrin, 0), 128512)
+	Chk("iterate(abc, 3) = -1: past the end",                    stzengineunicodeiterate("abc", 3), -1)
+	Chk("iterate of the empty text = -1",                        stzengineunicodeiterate("", 0), -1)
+	Chk("iterate(byte FF, 0) = -1",                              stzengineunicodeiterate(Char(255), 0), -1)
+	Chk("iterate(C0 80, an overlong NUL, 0) = -1",               stzengineunicodeiterate(Char(192) + Char(128), 0), -1)
+	Chk("iterate(ED A0 80, a surrogate's bytes, 0) = -1",        stzengineunicodeiterate(Char(237) + Char(160) + Char(128), 0), -1)
+	Chk("iterate(F4 90 80 80, past U+10FFFF, 0) = -1",           stzengineunicodeiterate(Char(244) + Char(144) + Char(128) + Char(128), 0), -1)
+	Chk("iterate(C3 alone, a cut sequence, 0) = -1",             stzengineunicodeiterate(Char(195), 0), -1)
+	Chk("cp_byte_len(a, 0) = 1 byte",                            stzengineunicodecpbytelen("a", 0), 1)
+	Chk("cp_byte_len(U+00E9, 0) = 2 bytes",                      stzengineunicodecpbytelen($tEacute, 0), 2)
+	Chk("cp_byte_len(U+20AC, 0) = 3 bytes",                      stzengineunicodecpbytelen($tEuro, 0), 3)
+	Chk("cp_byte_len(U+1F600, 0) = 4 bytes",                     stzengineunicodecpbytelen($tGrin, 0), 4)
+	Chk("cp_byte_len(U+00E9, 1) = 0: inside a code point",       stzengineunicodecpbytelen($tEacute, 1), 0)
+	Chk("cp_byte_len(abc, 5) = 0: past the end",                 stzengineunicodecpbytelen("abc", 5), 0)
+	Chk("cp_byte_len(byte FF, 0) = 0",                           stzengineunicodecpbytelen(Char(255), 0), 0)
+	Chk("encode(65) = A",                                        stzengineunicodeencode(65), "A")
+	Chk("encode(233) = C3 A9",                                   stzengineunicodeencode(233), $tEacute)
+	Chk("encode(8364) = E2 82 AC",                               stzengineunicodeencode(8364), $tEuro)
+	Chk("encode(128512) = F0 9F 98 80",                          stzengineunicodeencode(128512), $tGrin)
+	Chk("encode(U+10FFFF) = F4 8F BF BF",                        stzengineunicodeencode(1114111), Char(244) + Char(143) + Char(191) + Char(191))
+	Chk("encode(-1) = empty",                                    stzengineunicodeencode(-1), "")
+	Chk("encode(U+110000) = empty",                              stzengineunicodeencode(1114112), "")
+	Chk("encode(0) is one byte",                                 Len(stzengineunicodeencode(0)), 1)
+	Chk("encode(U+007F) is one byte",                            Len(stzengineunicodeencode(127)), 1)
+	Chk("encode(U+0080) is two bytes",                           Len(stzengineunicodeencode(128)), 2)
+	Chk("encode(U+07FF) is two bytes",                           Len(stzengineunicodeencode(2047)), 2)
+	Chk("encode(U+0800) is three bytes",                         Len(stzengineunicodeencode(2048)), 3)
+	Chk("encode(U+FFFF) is three bytes",                         Len(stzengineunicodeencode(65535)), 3)
+	Chk("encode(U+10000) is four bytes",                         Len(stzengineunicodeencode(65536)), 4)
+	Chk("cp_to_byte(tS, code point 1) = byte 1",                 stzengineunicodecptobyte(tS, 1), 1)
+	Chk("cp_to_byte(tS, code point 2) = byte 2",                 stzengineunicodecptobyte(tS, 2), 2)
+	Chk("cp_to_byte(tS, code point 3) = byte 5",                 stzengineunicodecptobyte(tS, 3), 5)
+	Chk("cp_to_byte(tS, code point 4) = byte 9",                 stzengineunicodecptobyte(tS, 4), 9)
+	Chk("cp_to_byte(tS, code point 5, one past) = byte 10",      stzengineunicodecptobyte(tS, 5), 10)
+	Chk("cp_to_byte(tS, code point 6) = -1",                     stzengineunicodecptobyte(tS, 6), -1)
+	Chk("cp_to_byte(tS, code point 0) = -1",                     stzengineunicodecptobyte(tS, 0), -1)
+	Chk("cp_to_byte of the empty text = -1",                     stzengineunicodecptobyte("", 1), -1)
+	Chk("cp_to_byte(U+00E9 + x, code point 2) = byte 3",         stzengineunicodecptobyte($tEacute + "x", 2), 3)
+	Chk("cp_to_byte(FF + a, code point 2) = -1: the walk stops at the bad byte", stzengineunicodecptobyte(Char(255) + "a", 2), -1)
+	Chk("byte_to_cp(tS, byte 1) = code point 1",                 stzengineunicodebytetocp(tS, 1), 1)
+	Chk("byte_to_cp(tS, byte 2) = code point 2",                 stzengineunicodebytetocp(tS, 2), 2)
+	Chk("byte_to_cp(tS, byte 3) = -1: inside U+20AC",            stzengineunicodebytetocp(tS, 3), -1)
+	Chk("byte_to_cp(tS, byte 5) = code point 3",                 stzengineunicodebytetocp(tS, 5), 3)
+	Chk("byte_to_cp(tS, byte 8) = -1: inside U+1F600",           stzengineunicodebytetocp(tS, 8), -1)
+	Chk("byte_to_cp(tS, byte 9) = code point 4",                 stzengineunicodebytetocp(tS, 9), 4)
+	Chk("byte_to_cp(tS, byte 10, one past) = code point 5",      stzengineunicodebytetocp(tS, 10), 5)
+	Chk("byte_to_cp(tS, byte 11) = -1",                          stzengineunicodebytetocp(tS, 11), -1)
+	Chk("byte_to_cp(tS, byte 0) = -1",                           stzengineunicodebytetocp(tS, 0), -1)
+end
+
+# ---- scene 10: scripts (62) --------------------------------------------------------------------------------------------
+# The ranges unicode.zig writes, at their edges.
+
+func SceneScripts
+	Chk("is_arabic(U+05FF) = 0",                         stzengineunicodeisarabic(1535), 0)
+	Chk("is_arabic(U+0600) = 1",                         stzengineunicodeisarabic(1536), 1)
+	Chk("is_arabic(U+06FF) = 1",                         stzengineunicodeisarabic(1791), 1)
+	Chk("is_arabic(U+0700) = 0",                         stzengineunicodeisarabic(1792), 0)
+	Chk("is_arabic(U+0750) = 1",                         stzengineunicodeisarabic(1872), 1)
+	Chk("is_arabic(U+08A0) = 1",                         stzengineunicodeisarabic(2208), 1)
+	Chk("is_arabic(U+FB50) = 1",                         stzengineunicodeisarabic(64336), 1)
+	Chk("is_arabic(U+FEFF) = 1",                         stzengineunicodeisarabic(65279), 1)
+	Chk("is_arabic(U+1EE00) = 1",                        stzengineunicodeisarabic(126464), 1)
+	Chk("is_arabic(U+0041) = 0",                         stzengineunicodeisarabic(65), 0)
+	Chk("is_latin(U+0041 A) = 1",                        stzengineunicodeislatin(65), 1)
+	Chk("is_latin(U+005A Z) = 1",                        stzengineunicodeislatin(90), 1)
+	Chk("is_latin(U+005B [) = 0",                        stzengineunicodeislatin(91), 0)
+	Chk("is_latin(U+0061 a) = 1",                        stzengineunicodeislatin(97), 1)
+	Chk("is_latin(U+007A z) = 1",                        stzengineunicodeislatin(122), 1)
+	Chk("is_latin(U+00C0) = 1",                          stzengineunicodeislatin(192), 1)
+	Chk("is_latin(U+00D7 multiplication sign) = 0",      stzengineunicodeislatin(215), 0)
+	Chk("is_latin(U+00F7 division sign) = 0",            stzengineunicodeislatin(247), 0)
+	Chk("is_latin(U+00FF) = 1",                          stzengineunicodeislatin(255), 1)
+	Chk("is_latin(U+024F) = 1",                          stzengineunicodeislatin(591), 1)
+	Chk("is_latin(U+02AF, IPA) = 1",                     stzengineunicodeislatin(687), 1)
+	Chk("is_latin(U+02B0) = 0",                          stzengineunicodeislatin(688), 0)
+	Chk("is_latin(U+1E00) = 1",                          stzengineunicodeislatin(7680), 1)
+	Chk("is_latin(U+FB00) = 1",                          stzengineunicodeislatin(64256), 1)
+	Chk("is_latin(U+FB07) = 0",                          stzengineunicodeislatin(64263), 0)
+	Chk("is_greek(U+03B1) = 1",                          stzengineunicodeisgreek(945), 1)
+	Chk("is_greek(U+0370) = 1",                          stzengineunicodeisgreek(880), 1)
+	Chk("is_greek(U+03FF) = 1",                          stzengineunicodeisgreek(1023), 1)
+	Chk("is_greek(U+0400) = 0",                          stzengineunicodeisgreek(1024), 0)
+	Chk("is_greek(U+1F00) = 1",                          stzengineunicodeisgreek(7936), 1)
+	Chk("is_greek(U+1FFF) = 1",                          stzengineunicodeisgreek(8191), 1)
+	Chk("is_cyrillic(U+0410) = 1",                       stzengineunicodeiscyrillic(1040), 1)
+	Chk("is_cyrillic(U+052F) = 1",                       stzengineunicodeiscyrillic(1327), 1)
+	Chk("is_cyrillic(U+0530) = 0",                       stzengineunicodeiscyrillic(1328), 0)
+	Chk("is_cyrillic(U+1C80) = 1",                       stzengineunicodeiscyrillic(7296), 1)
+	Chk("is_cyrillic(U+1C90) = 0",                       stzengineunicodeiscyrillic(7312), 0)
+	Chk("is_cyrillic(U+A640) = 1",                       stzengineunicodeiscyrillic(42560), 1)
+	Chk("is_hebrew(U+05D0) = 1",                         stzengineunicodeishebrew(1488), 1)
+	Chk("is_hebrew(U+0590) = 1",                         stzengineunicodeishebrew(1424), 1)
+	Chk("is_hebrew(U+05FF) = 1",                         stzengineunicodeishebrew(1535), 1)
+	Chk("is_hebrew(U+FB1D) = 1",                         stzengineunicodeishebrew(64285), 1)
+	Chk("is_hebrew(U+FB4F) = 1",                         stzengineunicodeishebrew(64335), 1)
+	Chk("is_hebrew(U+FB50) = 0",                         stzengineunicodeishebrew(64336), 0)
+	Chk("is_cjk(U+4E00) = 1",                            stzengineunicodeiscjk(19968), 1)
+	Chk("is_cjk(U+9FFF) = 1",                            stzengineunicodeiscjk(40959), 1)
+	Chk("is_cjk(U+3400) = 1",                            stzengineunicodeiscjk(13312), 1)
+	Chk("is_cjk(U+3042 hiragana a) = 1",                 stzengineunicodeiscjk(12354), 1)
+	Chk("is_cjk(U+30A2 katakana a) = 1",                 stzengineunicodeiscjk(12450), 1)
+	Chk("is_cjk(U+AC00 hangul ga) = 1",                  stzengineunicodeiscjk(44032), 1)
+	Chk("is_cjk(U+D7AF) = 1",                            stzengineunicodeiscjk(55215), 1)
+	Chk("is_cjk(U+D7B0) = 0",                            stzengineunicodeiscjk(55216), 0)
+	Chk("is_cjk(U+20000) = 1",                           stzengineunicodeiscjk(131072), 1)
+	Chk("is_cjk(U+2A6DF) = 1",                           stzengineunicodeiscjk(173791), 1)
+	Chk("is_cjk(U+2A6E0) = 0",                           stzengineunicodeiscjk(173792), 0)
+	Chk("is_cjk(U+0041) = 0",                            stzengineunicodeiscjk(65), 0)
+	Chk("is_devanagari(U+0900) = 1",                     stzengineunicodeisdevanagari(2304), 1)
+	Chk("is_devanagari(U+097F) = 1",                     stzengineunicodeisdevanagari(2431), 1)
+	Chk("is_devanagari(U+0980, Bengali) = 0",            stzengineunicodeisdevanagari(2432), 0)
+	Chk("is_devanagari(U+A8E0) = 1",                     stzengineunicodeisdevanagari(43232), 1)
+	Chk("is_thai(U+0E00) = 1",                           stzengineunicodeisthai(3584), 1)
+	Chk("is_thai(U+0E7F) = 1",                           stzengineunicodeisthai(3711), 1)
+	Chk("is_thai(U+0E80) = 0",                           stzengineunicodeisthai(3712), 0)
+end
+
+# ---- scene 11: bidirectional class and width (24) ----------------------------------------------------------------------
+# utf8proc's numbering (utf8proc.h): L 1, LRE 2, LRO 3, R 4, AL 5, RLE 6, RLO 7, PDF 8, EN 9, ES 10, ET 11, AN 12,
+# CS 13, NSM 14, BN 15, B 16, S 17, WS 18, ON 19, LRI 20, RLI 21, FSI 22, PDI 23; utf8proc's first property entry, read
+# for a number outside the code space, has class 0.
+
+func SceneBidiWidth
+	Chk("bidi_class(U+0041) = 1 L",                      stzengineunicodebidiclass(65), 1)
+	Chk("bidi_class(U+05D0 Hebrew alef) = 4 R",          stzengineunicodebidiclass(1488), 4)
+	Chk("bidi_class(U+0627 Arabic alef) = 5 AL",         stzengineunicodebidiclass(1575), 5)
+	Chk("bidi_class(U+0031 1) = 9 EN",                   stzengineunicodebidiclass(49), 9)
+	Chk("bidi_class(U+002B +) = 10 ES",                  stzengineunicodebidiclass(43), 10)
+	Chk("bidi_class(U+0024 $) = 11 ET",                  stzengineunicodebidiclass(36), 11)
+	Chk("bidi_class(U+0661 Arabic-Indic one) = 12 AN",   stzengineunicodebidiclass(1633), 12)
+	Chk("bidi_class(U+002C comma) = 13 CS",              stzengineunicodebidiclass(44), 13)
+	Chk("bidi_class(U+0301) = 14 NSM",                   stzengineunicodebidiclass(769), 14)
+	Chk("bidi_class(U+0000) = 15 BN",                    stzengineunicodebidiclass(0), 15)
+	Chk("bidi_class(U+000A) = 16 B",                     stzengineunicodebidiclass(10), 16)
+	Chk("bidi_class(U+0009) = 17 S",                     stzengineunicodebidiclass(9), 17)
+	Chk("bidi_class(U+0020) = 18 WS",                    stzengineunicodebidiclass(32), 18)
+	Chk("bidi_class(U+0021) = 19 ON",                    stzengineunicodebidiclass(33), 19)
+	Chk("bidi_class(U+202A) = 2 LRE",                    stzengineunicodebidiclass(8234), 2)
+	Chk("bidi_class(U+2066) = 20 LRI",                   stzengineunicodebidiclass(8294), 20)
+	Chk("bidi_class(U+2069) = 23 PDI",                   stzengineunicodebidiclass(8297), 23)
+	Chk("bidi_class(-1) = 0",                            stzengineunicodebidiclass(-1), 0)
+	Chk("charwidth(U+0041) = 1",                         stzengineunicodecharwidth(65), 1)
+	Chk("charwidth(U+4E00) = 2",                         stzengineunicodecharwidth(19968), 2)
+	Chk("charwidth(U+0301) = 0",                         stzengineunicodecharwidth(769), 0)
+	Chk("charwidth(U+FF21 fullwidth A) = 2",             stzengineunicodecharwidth(65313), 2)
+	Chk("charwidth(U+3042 hiragana a) = 2",              stzengineunicodecharwidth(12354), 2)
+	Chk("charwidth(U+AC00 hangul ga) = 2",               stzengineunicodecharwidth(44032), 2)
+end
+
+# ---- scene 12: long texts (7) ------------------------------------------------------------------------------------------
+# The Zig bridge converts case into a 4,096-byte buffer and answers the part that fitted. casefold has no such buffer
+# (utf8proc allocates), and is the control.
+
+func SceneLong
+	tUp = stzengineunicodetoupperstr(Copy("a", 5000))
+	Chk("upper of 5,000 bytes: 5000 bytes",                      Len(tUp), 5000)
+	Chk("  and they are 5,000 A",                                Same(tUp, Copy("A", 5000)), 1)
+	tLow = stzengineunicodetolowerstr(Copy($tEacuteUp, 3000))
+	Chk("lower of 3,000 E-acute (6,000 bytes): 6000 bytes",      Len(tLow), 6000)
+	Chk("  and they are 3,000 e-acute",                          Same(tLow, Copy($tEacute, 3000)), 1)
+	Chk("upper of 3,000 sharp s (6,000 bytes) = 3,000 SS: 6000 bytes", Len(stzengineunicodetoupperstr(Copy($tSharpS, 3000))), 6000)
+	Chk("title of 2,000 'ab ' = 2,000 'Ab '",                    Same(stzengineunicodetotitlestr(Copy("ab ", 2000)), Copy("Ab ", 2000)), 1)
+	Chk("casefold of 5,000 bytes: 5000 bytes (the control)",     Len(stzengineunicodecasefold(Copy("A", 5000))), 5000)
+end
+
+# ---- scene 13: the input rule (19) -------------------------------------------------------------------------------------
+# The cases are written in unicode_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("category(0.5): a fraction is no i32", "fraction")
+	ChkRefused("category(3000000000): past the largest i32", "abovei32")
+	ChkRefused("category(-2147483649): below the smallest i32", "belowi32")
+	ChkRefused("category(infinity)", "infinity")
+	ChkRefused("category(NaN)", "nan")
+	ChkRefused("category(" + $tQ + "A" + $tQ + "): a text is no number", "text")
+	ChkRefused("category(): the argument missing", "missing")
+	ChkRefused("category(65, 1): one argument too many", "extra")
+	ChkRefused("iterate(abc, -1): a negative byte offset", "negpos")
+	ChkRefused("iterate(abc, 1.5): a fractional byte offset", "fracpos")
+	ChkRefused("iterate(65, 0): a number is no text", "numtext")
+	ChkRefused("normalize(abc, 0.5): a fractional form", "fracform")
+	ChkRefused("cp_to_byte(abc, 3000000000): an index past the largest i32", "indexabovei32")
+	ChkRefused("to_upper_str(byte FF): no UTF-8", "badupper")
+	ChkRefused("to_title_str(byte C3 alone): no UTF-8", "badtitle")
+	ChkRefused("casefold(a + byte FF): no UTF-8", "badfold")
+	ChkRefused("normalize(ED A0 80, a surrogate's bytes, NFC): no UTF-8", "badnorm")
+	ChkRefused("grapheme_count(ab + C0 80, an overlong NUL): no UTF-8", "badcount")
+	ChkAnswer("after a refusal the library answers the next call: category(65) = 1", "after", "1")
+end

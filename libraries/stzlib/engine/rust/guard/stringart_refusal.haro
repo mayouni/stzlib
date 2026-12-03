@@ -1,0 +1,67 @@
+# stringart_refusal.haro -- one case of scenes 7 and 8 of stringart_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_STRINGART_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered (for the cases of scene 7, the length in bytes of the text it answered)
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro stringart_refusal.haro <case>
+
+LoadLib(SysGet("STZ_STRINGART_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "padlong"
+		xA = Len(stzengine_stringart_pad_left("x", 5000, 46))
+	elseif tCase = "centerlong"
+		xA = Len(stzengine_stringart_center("x", 4097, 42))
+	elseif tCase = "textlong"
+		xA = Len(stzengine_stringart_pad_right(Copy("a", 5000), 10, 46))
+	elseif tCase = "indentlong"
+		xA = Len(stzengine_stringart_indent(Copy("a", 5000), 2))
+	elseif tCase = "boxtoplong"
+		xA = Len(stzengine_stringart_box_top(5000, 43, 45))
+	elseif tCase = "boxlinelong"
+		xA = Len(stzengine_stringart_box_line("hi", 5000, 124))
+	elseif tCase = "truncatelong"
+		xA = Len(stzengine_stringart_truncate(Copy("a", 6000), 5000))
+	elseif tCase = "padchar256"
+		xA = stzengine_stringart_pad_left("a", 3, 256)
+	elseif tCase = "padcharneg"
+		xA = stzengine_stringart_pad_left("a", 3, -1)
+	elseif tCase = "padcharfrac"
+		xA = stzengine_stringart_pad_left("a", 3, 46.5)
+	elseif tCase = "padchartext"
+		xA = stzengine_stringart_pad_left("a", 3, ".")
+	elseif tCase = "corner300"
+		xA = stzengine_stringart_box_top(5, 300, 45)
+	elseif tCase = "widthabove"
+		xA = stzengine_stringart_center("a", 3000000000, 46)
+	elseif tCase = "repeatnan"
+		xI = Pow(10, 400)
+		xA = stzengine_stringart_repeat("a", xI - xI)
+	elseif tCase = "numbersrc"
+		xA = stzengine_stringart_visible_len(5)
+	elseif tCase = "missing"
+		xA = stzengine_stringart_pad_left("a", 3)
+	elseif tCase = "extra"
+		xA = stzengine_stringart_visible_len("a", "b")
+	elseif tCase = "after"
+		try
+			xA = stzengine_stringart_pad_left("a", 3, 256)
+		catch e
+			xA = 0
+		end
+		xA = stzengine_stringart_visible_len("abc")
+	else
+		Raise("stringart_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

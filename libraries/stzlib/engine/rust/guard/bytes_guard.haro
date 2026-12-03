@@ -1,0 +1,569 @@
+# bytes_guard.haro -- the frozen host guard of the bytes group, on haro.exe
+#
+# WHAT THIS IS. The 25 names a stz_bytes library registers with Haro, called as stzBytes.ring and stzUrl.ring call
+# them, and compared with values fixed BEFORE either library ran: read from engine/src/bytes.zig and
+# ring_bridge_bytes.zig at stzlib 9f08c4dec (its fifteen test blocks first) and computed by hand.
+#
+# The contract as bytes.zig and its bridge write it: a byte buffer is an engine object that crosses as a HANDLE in
+# Haro's one table. Positions count from 1. at answers the byte or -1; left, right and mid answer an empty text for a
+# negative count or a position outside the buffer; insert at length + 1 appends, and an insert, remove or replace at a
+# position outside the buffer changes nothing. to_base64 is the standard alphabet with = padding, to_hex is lower case,
+# to_percent keeps A-Z a-z 0-9 - _ . ~ and writes every other byte as %XX in upper case. from_base64 and from_hex
+# answer 1 and replace the buffer, or 0; from_percent decodes each %XX of two hex digits, keeps any other byte, and
+# answers 1. The null handle 0 is "no buffer": every read answers its neutral value and every change does nothing.
+# Every text answer is sized from the buffer itself (the bridge's own fix of 2026-11-02), so scene 4 asks for 100000
+# bytes back whole.
+#
+# Scenes 6 to 8 run each case in a child process (bytes_refusal.haro, on the same haro), so a library that STOPS the
+# host on such a value is seen as an exit code, and the guard goes on:
+#   6  HANDLES. A freed buffer's handle, a number that is no handle and a text are refused, never read as "no
+#      buffer"; a second free releases nothing. 4 cases.
+#   7  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a number where a text is wanted, a
+#      text where a number is, a fraction, a number past the range, a fill byte outside 0 to 255, NaN, a missing or an
+#      extra argument -- is refused with an error Haro can catch, never converted. 11 cases, and 1 check that the
+#      library still answers after a refusal.
+#   8  A NEGATIVE COUNT OR SIZE where bytes.zig converts it to usize (remove, replace, resize, fill), which stops the
+#      host: refused, and the buffer is left as it was; where bytes.zig returns before the conversion (a position
+#      before 1), nothing changes, as in Zig. 6 cases.
+#
+# THE LAW. This file and bytes_refusal.haro are FROZEN at their first commit (stzlib-rust batch 3, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_BYTES_DLL=<absolute path of the library> haro bytes_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 173 -- 25 for the seam, 126 in scenes 1 to 5, 4 in scene 6, 12 in scene 7, 6 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 173
+$tDll = SysGet("STZ_BYTES_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_BYTES_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "bytes guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 6 to 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the test blocks of bytes.zig", 1)
+Scene("2. the edges of each call", 2)
+Scene("3. the null handle 0 is no buffer", 3)
+Scene("4. 100000 bytes come back whole", 4)
+Scene("5. two buffers are two", 5)
+Scene("6. a freed, unknown or text handle is refused", 6)
+Scene("7. the input rule: a value the type cannot hold is refused, never converted", 7)
+Scene("8. a negative count or size", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "bytes guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneTests()
+		elseif nWhich = 2
+			SceneEdges()
+		elseif nWhich = 3
+			SceneNull()
+		elseif nWhich = 4
+			SceneWhole()
+		elseif nWhich = 5
+			SceneTwo()
+		elseif nWhich = 6
+			SceneHandles()
+		elseif nWhich = 7
+			SceneInputRule()
+		else
+			SceneNegative()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "bytes_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginebytes") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (25) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. A call that
+# changes a buffer answers nothing, which Haro reads as an empty text.
+
+func SceneSeam
+	xN = 0
+	xB = 0
+	try
+		xN = stzenginebytesnew()
+		bLive = xN > 0
+		Chk("stzenginebytesnew answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesnew raised: " + e
+	end
+	try
+		xB = stzenginebytesfrom("hello")
+		bLive = xB > 0
+		Chk("stzenginebytesfrom answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesfrom raised: " + e
+	end
+	try
+		Chk("stzenginebytesdata answers", stzenginebytesdata(xB), "hello")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesdata raised: " + e
+	end
+	try
+		Chk("stzenginebytessize answers", stzenginebytessize(xB), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytessize raised: " + e
+	end
+	try
+		Chk("stzenginebytesisempty answers", stzenginebytesisempty(xN), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesisempty raised: " + e
+	end
+	try
+		Chk("stzenginebytesclear answers nothing", stzenginebytesclear(xN), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesclear raised: " + e
+	end
+	try
+		Chk("stzenginebytesappend answers nothing", stzenginebytesappend(xN, "abc"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesappend raised: " + e
+	end
+	try
+		Chk("stzenginebytesat answers", stzenginebytesat(xB, 1), 104)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesat raised: " + e
+	end
+	try
+		Chk("stzenginebytesinsert answers nothing", stzenginebytesinsert(xN, 1, "z"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesinsert raised: " + e
+	end
+	try
+		Chk("stzenginebytesremove answers nothing", stzenginebytesremove(xN, 1, 1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesremove raised: " + e
+	end
+	try
+		Chk("stzenginebytesleft answers", stzenginebytesleft(xB, 2), "he")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesleft raised: " + e
+	end
+	try
+		Chk("stzenginebytesright answers", stzenginebytesright(xB, 2), "lo")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesright raised: " + e
+	end
+	try
+		Chk("stzenginebytesmid answers", stzenginebytesmid(xB, 2, 3), "ell")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesmid raised: " + e
+	end
+	try
+		Chk("stzenginebytesfill answers nothing", stzenginebytesfill(xN, 65, 3), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesfill raised: " + e
+	end
+	try
+		Chk("stzenginebytesreplace answers nothing", stzenginebytesreplace(xN, 1, 1, "B"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesreplace raised: " + e
+	end
+	try
+		Chk("stzenginebytesresize answers nothing", stzenginebytesresize(xN, 2), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesresize raised: " + e
+	end
+	try
+		Chk("stzenginebytestolower answers", stzenginebytestolower(xN), "ba")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytestolower raised: " + e
+	end
+	try
+		Chk("stzenginebytestoupper answers", stzenginebytestoupper(xB), "HELLO")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytestoupper raised: " + e
+	end
+	try
+		Chk("stzenginebytestobase64 answers", stzenginebytestobase64(xB), "aGVsbG8=")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytestobase64 raised: " + e
+	end
+	try
+		Chk("stzenginebytesfrombase64 answers", stzenginebytesfrombase64(xN, "aGk="), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesfrombase64 raised: " + e
+	end
+	try
+		Chk("stzenginebytestohex answers", stzenginebytestohex(xN), "6869")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytestohex raised: " + e
+	end
+	try
+		Chk("stzenginebytesfromhex answers", stzenginebytesfromhex(xN, "4142"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesfromhex raised: " + e
+	end
+	try
+		Chk("stzenginebytestopercent answers", stzenginebytestopercent(xB), "hello")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytestopercent raised: " + e
+	end
+	try
+		Chk("stzenginebytesfrompercent answers", stzenginebytesfrompercent(xN, "a%20b"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesfrompercent raised: " + e
+	end
+	try
+		Chk("stzenginebytesfree answers nothing", stzenginebytesfree(xN), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebytesfree raised: " + e
+	end
+end
+
+# ---- scene 1: the test blocks of bytes.zig (36) -----------------------------------------------------------------------
+
+func SceneTests
+	xB = stzenginebytesfrom("hello")
+	Chk("lifecycle: size of hello = 5",               stzenginebytessize(xB), 5)
+	Chk("lifecycle: at(1) = 104 (h)",                 stzenginebytesat(xB, 1), 104)
+	xW = stzenginebytesfrom("Hello World")
+	Chk("base64: Hello World -> SGVsbG8gV29ybGQ=",    stzenginebytestobase64(xW), "SGVsbG8gV29ybGQ=")
+	xC = stzenginebytesnew()
+	Chk("base64: from_base64 back = 1",               stzenginebytesfrombase64(xC, "SGVsbG8gV29ybGQ="), 1)
+	Chk("  data = Hello World",                       stzenginebytesdata(xC), "Hello World")
+	Chk("  size = 11",                                stzenginebytessize(xC), 11)
+	xA = stzenginebytesfrom("AB")
+	Chk("hex: AB -> 4142",                            stzenginebytestohex(xA), "4142")
+	Chk("hex: from_hex(4142) = 1",                    stzenginebytesfromhex(xC, "4142"), 1)
+	Chk("  data = AB",                                stzenginebytesdata(xC), "AB")
+	xE = stzenginebytesnew()
+	Chk("empty: is_empty = 1",                        stzenginebytesisempty(xE), 1)
+	Chk("empty: size = 0",                            stzenginebytessize(xE), 0)
+	Chk("empty: data is empty",                       stzenginebytesdata(xE), "")
+	stzenginebytesappend(xE, "abc")
+	Chk("append abc: size = 3",                       stzenginebytessize(xE), 3)
+	Chk("  is_empty = 0",                             stzenginebytesisempty(xE), 0)
+	stzenginebytesclear(xE)
+	Chk("clear: size 0, is_empty 1",                  String(stzenginebytessize(xE)) + " " + String(stzenginebytesisempty(xE)), "0 1")
+	xI = stzenginebytesfrom("ac")
+	stzenginebytesinsert(xI, 2, "b")
+	Chk("insert(2, b) into ac -> abc",                stzenginebytesdata(xI), "abc")
+	Chk("  at(2) = 98 (b)",                           stzenginebytesat(xI, 2), 98)
+	xR = stzenginebytesfrom("abcde")
+	stzenginebytesremove(xR, 2, 2)
+	Chk("remove(2, 2) from abcde -> ade",             stzenginebytesdata(xR), "ade")
+	Chk("left(hello, 3) = hel",                       stzenginebytesleft(xB, 3), "hel")
+	Chk("right(hello, 2) = lo",                       stzenginebytesright(xB, 2), "lo")
+	Chk("mid(hello, 2, 3) = ell",                     stzenginebytesmid(xB, 2, 3), "ell")
+	xF = stzenginebytesnew()
+	stzenginebytesfill(xF, 255, 4)
+	Chk("fill(255, 4): size = 4",                     stzenginebytessize(xF), 4)
+	Chk("  at(1) = 255",                              stzenginebytesat(xF, 1), 255)
+	Chk("  hex = ffffffff",                           stzenginebytestohex(xF), "ffffffff")
+	xZ = stzenginebytesfrom("abc")
+	stzenginebytesresize(xZ, 5)
+	Chk("resize(abc, 5): size = 5",                   stzenginebytessize(xZ), 5)
+	Chk("  at(4) = 0",                                stzenginebytesat(xZ, 4), 0)
+	Chk("  hex = 6162630000",                         stzenginebytestohex(xZ), "6162630000")
+	stzenginebytesresize(xZ, 2)
+	Chk("resize(2) -> ab",                            stzenginebytesdata(xZ), "ab")
+	xU = stzenginebytesfrom("Hello")
+	Chk("to_upper(Hello) = HELLO",                    stzenginebytestoupper(xU), "HELLO")
+	Chk("to_lower(Hello) = hello",                    stzenginebytestolower(xU), "hello")
+	xP = stzenginebytesfrom("a b&c")
+	Chk("to_percent(a b&c) = a%20b%26c",              stzenginebytestopercent(xP), "a%20b%26c")
+	Chk("from_percent(a%20b%26c) = 1",                stzenginebytesfrompercent(xC, "a%20b%26c"), 1)
+	Chk("  data = a b&c",                             stzenginebytesdata(xC), "a b&c")
+	xX = stzenginebytesfrom("abcde")
+	stzenginebytesreplace(xX, 2, 2, "XY")
+	Chk("replace(2, 2, XY) in abcde -> aXYde",        stzenginebytesdata(xX), "aXYde")
+	xO = stzenginebytesfrom("ab")
+	Chk("at(0) = -1",                                 stzenginebytesat(xO, 0), -1)
+	Chk("at(3) = -1",                                 stzenginebytesat(xO, 3), -1)
+end
+
+# ---- scene 2: the edges of each call (52) -----------------------------------------------------------------------------
+
+func SceneEdges
+	xB = stzenginebytesfrom("hello")
+	Chk("left(0) is empty",                           stzenginebytesleft(xB, 0), "")
+	Chk("left(-1) is empty: a negative count",        stzenginebytesleft(xB, -1), "")
+	Chk("left(99) = hello",                           stzenginebytesleft(xB, 99), "hello")
+	Chk("right(-1) is empty",                         stzenginebytesright(xB, -1), "")
+	Chk("right(99) = hello",                          stzenginebytesright(xB, 99), "hello")
+	Chk("mid(0, 2) is empty: a position before 1",    stzenginebytesmid(xB, 0, 2), "")
+	Chk("mid(2, -1) is empty",                        stzenginebytesmid(xB, 2, -1), "")
+	Chk("mid(6, 1) is empty: past the end",           stzenginebytesmid(xB, 6, 1), "")
+	Chk("mid(4, 99) = lo",                            stzenginebytesmid(xB, 4, 99), "lo")
+	Chk("at(-5) = -1",                                stzenginebytesat(xB, -5), -1)
+	xI = stzenginebytesfrom("abc")
+	stzenginebytesinsert(xI, 0, "x")
+	Chk("insert at 0 changes nothing",                stzenginebytesdata(xI), "abc")
+	stzenginebytesinsert(xI, 4, "d")
+	Chk("insert at length + 1 appends -> abcd",       stzenginebytesdata(xI), "abcd")
+	stzenginebytesinsert(xI, 6, "x")
+	Chk("insert past length + 1 changes nothing",     stzenginebytesdata(xI), "abcd")
+	stzenginebytesinsert(xI, 1, "")
+	Chk("insert of an empty text changes nothing",    stzenginebytesdata(xI), "abcd")
+	stzenginebytesremove(xI, 0, 1)
+	Chk("remove at 0 changes nothing",                stzenginebytesdata(xI), "abcd")
+	stzenginebytesremove(xI, 5, 1)
+	Chk("remove past the end changes nothing",        stzenginebytesdata(xI), "abcd")
+	stzenginebytesremove(xI, 3, 99)
+	Chk("remove(3, 99) removes to the end -> ab",     stzenginebytesdata(xI), "ab")
+	stzenginebytesappend(xI, "")
+	Chk("append of an empty text changes nothing",    stzenginebytesdata(xI), "ab")
+	stzenginebytesreplace(xI, 1, 0, "X")
+	Chk("replace(1, 0, X) inserts -> Xab",            stzenginebytesdata(xI), "Xab")
+	stzenginebytesreplace(xI, 9, 1, "Y")
+	Chk("replace past the end changes nothing",       stzenginebytesdata(xI), "Xab")
+	stzenginebytesreplace(xI, 2, 99, "")
+	Chk("replace(2, 99, empty) removes to the end -> X", stzenginebytesdata(xI), "X")
+	stzenginebytesresize(xI, 0)
+	Chk("resize(0) -> size 0",                        stzenginebytessize(xI), 0)
+	stzenginebytesfill(xI, 0, 3)
+	Chk("fill(0, 3) -> hex 000000",                   stzenginebytestohex(xI), "000000")
+	stzenginebytesfill(xI, 66, 0)
+	Chk("fill(66, 0) -> size 0",                      stzenginebytessize(xI), 0)
+	tMixed = "@[" + Char(96) + "{AZaz09"
+	xH = stzenginebytesfrom(tMixed)
+	Chk("to_upper moves a-z only",                    stzenginebytestoupper(xH), "@[" + Char(96) + "{AZAZ09")
+	Chk("to_lower moves A-Z only",                    stzenginebytestolower(xH), "@[" + Char(96) + "{azaz09")
+	xQ = stzenginebytesnew()
+	Chk("from_hex(00FFa0) = 1: either case",          stzenginebytesfromhex(xQ, "00FFa0"), 1)
+	Chk("  to_hex = 00ffa0",                          stzenginebytestohex(xQ), "00ffa0")
+	Chk("  size = 3",                                 stzenginebytessize(xQ), 3)
+	Chk("  at(2) = 255",                              stzenginebytesat(xQ, 2), 255)
+	xS = stzenginebytesfrom("-_.~ /?")
+	Chk("to_percent(-_.~ /?) = -_.~%20%2F%3F",        stzenginebytestopercent(xS), "-_.~%20%2F%3F")
+	Chk("from_percent(%41%4a%zz%4) = 1",              stzenginebytesfrompercent(xQ, "%41%4a%zz%4"), 1)
+	Chk("  a % without two hex digits is kept -> AJ%zz%4", stzenginebytesdata(xQ), "AJ%zz%4")
+	Chk("from_percent of an empty text: 1, and size 0", String(stzenginebytesfrompercent(xQ, "")) + " " + String(stzenginebytessize(xQ)), "1 0")
+	xK = stzenginebytesfrom("keep")
+	Chk("from_base64(abc) = 0: a length not a multiple of 4", stzenginebytesfrombase64(xK, "abc"), 0)
+	Chk("from_base64(ab!=) = 0: a character outside the alphabet", stzenginebytesfrombase64(xK, "ab!="), 0)
+	Chk("from_base64(QR==) = 0: bits left after the last byte", stzenginebytesfrombase64(xK, "QR=="), 0)
+	Chk("from_base64(Q===) = 0: too much padding",    stzenginebytesfrombase64(xK, "Q==="), 0)
+	Chk("from_base64 of an empty text = 0",           stzenginebytesfrombase64(xK, ""), 0)
+	Chk("  a failed from_base64 leaves the buffer: keep", stzenginebytesdata(xK), "keep")
+	Chk("from_base64(QQ==) = 1",                      stzenginebytesfrombase64(xK, "QQ=="), 1)
+	Chk("  data = A",                                 stzenginebytesdata(xK), "A")
+	stzenginebytesfrombase64(xK, "QUI=")
+	Chk("from_base64(QUI=) -> AB",                    stzenginebytesdata(xK), "AB")
+	stzenginebytesfrombase64(xK, "QUJD")
+	Chk("from_base64(QUJD) -> ABC",                   stzenginebytesdata(xK), "ABC")
+	Chk("from_hex of an empty text = 0",              stzenginebytesfromhex(xK, ""), 0)
+	Chk("from_hex(abc) = 0: an odd length",           stzenginebytesfromhex(xK, "abc"), 0)
+	Chk("  both leave the buffer: ABC",               stzenginebytesdata(xK), "ABC")
+	Chk("from_hex(zz) = 0",                           stzenginebytesfromhex(xK, "zz"), 0)
+	Chk("to_base64 of a: YQ==",                       stzenginebytestobase64(stzenginebytesfrom("a")), "YQ==")
+	Chk("to_base64 of ab: YWI=",                      stzenginebytestobase64(stzenginebytesfrom("ab")), "YWI=")
+	Chk("to_base64 of abc: YWJj",                     stzenginebytestobase64(stzenginebytesfrom("abc")), "YWJj")
+	xE = stzenginebytesnew()
+	Chk("an empty buffer: base64, hex, percent and data all empty", "[" + stzenginebytestobase64(xE) + stzenginebytestohex(xE) + stzenginebytestopercent(xE) + stzenginebytesdata(xE) + "]", "[]")
+end
+
+# ---- scene 3: the null handle 0 (28) ----------------------------------------------------------------------------------
+# bytes.zig answers each call on no buffer with its neutral value, and the bridge reads 0 and Haro's empty value as no
+# buffer. A negative count on no buffer changes nothing: bytes.zig returns before it converts the count.
+
+func SceneNull
+	Chk("data(0) is empty",                           stzenginebytesdata(0), "")
+	Chk("size(0) = 0",                                stzenginebytessize(0), 0)
+	Chk("is_empty(0) = 1",                            stzenginebytesisempty(0), 1)
+	Chk("at(0, 1) = -1",                              stzenginebytesat(0, 1), -1)
+	Chk("left(0, 1) is empty",                        stzenginebytesleft(0, 1), "")
+	Chk("right(0, 1) is empty",                       stzenginebytesright(0, 1), "")
+	Chk("mid(0, 1, 1) is empty",                      stzenginebytesmid(0, 1, 1), "")
+	Chk("to_lower(0) is empty",                       stzenginebytestolower(0), "")
+	Chk("to_upper(0) is empty",                       stzenginebytestoupper(0), "")
+	Chk("to_base64(0) is empty",                      stzenginebytestobase64(0), "")
+	Chk("to_hex(0) is empty",                         stzenginebytestohex(0), "")
+	Chk("to_percent(0) is empty",                     stzenginebytestopercent(0), "")
+	Chk("from_base64(0, QQ==) = 0",                   stzenginebytesfrombase64(0, "QQ=="), 0)
+	Chk("from_hex(0, 41) = 0",                        stzenginebytesfromhex(0, "41"), 0)
+	Chk("from_percent(0, a) = 0",                     stzenginebytesfrompercent(0, "a"), 0)
+	Chk("clear(0) answers nothing",                   stzenginebytesclear(0), "")
+	Chk("append(0, a) answers nothing",               stzenginebytesappend(0, "a"), "")
+	Chk("insert(0, 1, a) answers nothing",            stzenginebytesinsert(0, 1, "a"), "")
+	Chk("remove(0, 1, 1) answers nothing",            stzenginebytesremove(0, 1, 1), "")
+	Chk("fill(0, 65, 1) answers nothing",             stzenginebytesfill(0, 65, 1), "")
+	Chk("replace(0, 1, 1, a) answers nothing",        stzenginebytesreplace(0, 1, 1, "a"), "")
+	Chk("resize(0, 3) answers nothing",               stzenginebytesresize(0, 3), "")
+	Chk("free(0) answers nothing",                    stzenginebytesfree(0), "")
+	Chk("size of Haro's empty value = 0",             stzenginebytessize(""), 0)
+	Chk("remove(0, 1, -1) answers nothing",           stzenginebytesremove(0, 1, -1), "")
+	Chk("replace(0, 1, -1, a) answers nothing",       stzenginebytesreplace(0, 1, -1, "a"), "")
+	Chk("resize(0, -1) answers nothing",              stzenginebytesresize(0, -1), "")
+	Chk("fill(0, 65, -1) answers nothing",            stzenginebytesfill(0, 65, -1), "")
+end
+
+# ---- scene 4: 100000 bytes come back whole (7) ------------------------------------------------------------------------
+# 100000 = 3 * 33333 + 1, so base64 is 33334 groups of 4: 133336 characters.
+
+func SceneWhole
+	tBig = Copy("a", 100000)
+	xL = stzenginebytesfrom(tBig)
+	Chk("size = 100000",                              stzenginebytessize(xL), 100000)
+	bSame = stzenginebytesdata(xL) = tBig
+	Chk("data is the 100000 bytes",                   bSame, true)
+	Chk("to_base64 has 133336 characters",            Len(stzenginebytestobase64(xL)), 133336)
+	Chk("to_hex has 200000 characters",               Len(stzenginebytestohex(xL)), 200000)
+	Chk("to_upper has 100000 characters",             Len(stzenginebytestoupper(xL)), 100000)
+	Chk("to_percent has 100000 characters",           Len(stzenginebytestopercent(xL)), 100000)
+	Chk("mid(2, 99998) has 99998 characters",         Len(stzenginebytesmid(xL, 2, 99998)), 99998)
+end
+
+# ---- scene 5: two buffers are two (3) ---------------------------------------------------------------------------------
+
+func SceneTwo
+	xA = stzenginebytesfrom("a")
+	xB = stzenginebytesfrom("b")
+	bDiffer = xA != xB
+	Chk("two buffers have two handles",               bDiffer, true)
+	stzenginebytesappend(xA, "x")
+	Chk("appending to one leaves the other: b",       stzenginebytesdata(xB), "b")
+	Chk("  and the one it went to: ax",               stzenginebytesdata(xA), "ax")
+end
+
+# ---- scene 6: handles (4) ---------------------------------------------------------------------------------------------
+# The cases are written in bytes_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkRefused("size of a freed buffer's handle is refused", "stale")
+	ChkAnswer("a second free of one handle releases nothing", "freetwice", "[]")
+	ChkRefused("size(12345): a number that is no handle", "nohandle")
+	ChkRefused("size(" + $tQ + "abc" + $tQ + "): a text where a handle is wanted", "texthandle")
+end
+
+# ---- scene 7: the input rule (12) -------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("from(5): a number where a text is wanted", "fromnumber")
+	ChkRefused("at(h, " + $tQ + "1" + $tQ + "): a text where a position is wanted", "attext")
+	ChkRefused("at(h, 1.5): a fraction is no position", "atfraction")
+	ChkRefused("at(h, 2147483648): past the largest i32", "atabovei32")
+	ChkRefused("insert(h, 1, 5): a number where a text is wanted", "insertnumber")
+	ChkRefused("fill(h, 256, 1): no byte is 256", "fillabove255")
+	ChkRefused("fill(h, -1, 1): no byte is -1", "fillnegbyte")
+	ChkRefused("fill(h, NaN, 1)", "fillnan")
+	ChkRefused("at(h): one argument missing", "missing")
+	ChkRefused("size(h, 1): one argument too many", "extra")
+	ChkRefused("new(1): an argument to a call that takes none", "newextra")
+	ChkAnswer("after a refusal the library answers the next call: at(ab, 1) = 97", "after", "97")
+end
+
+# ---- scene 8: a negative count or size (6) ----------------------------------------------------------------------------
+
+func SceneNegative
+	ChkRefused("remove(abc, 1, -1)", "removeneg")
+	ChkRefused("replace(abc, 1, -1, x)", "replaceneg")
+	ChkRefused("resize(abc, -1)", "resizeneg")
+	ChkRefused("fill(abc, 65, -1)", "fillneg")
+	ChkAnswer("a refused fill leaves the buffer: abc", "fillnegkeeps", "abc")
+	ChkAnswer("remove(abc, 0, -1): a position before 1 changes nothing, as in Zig", "removenegpos0", "abc")
+end

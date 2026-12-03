@@ -1,0 +1,347 @@
+# text_guard.haro -- the frozen host guard of the text group, on haro.exe
+#
+# WHAT THIS IS. The 11 names a stz_text library registers with Haro, called as a Haro program calls them, and compared
+# with values fixed BEFORE either library ran: read from engine/src/text.zig, ascii.zig (lower) and
+# ring_bridge_text.zig at stzlib 9f08c4dec, from text.zig's own test blocks, and computed by hand.
+#
+# The contract as text.zig writes it, and every count here is of BYTES, as text.zig counts them:
+#   - a word ends at an ASCII space, tab, CR or LF; char_count counts the BYTES that are none of those four, so
+#     e-acute (two bytes, Char(195) + Char(169)) counts 2;
+#   - a paragraph ends at a run of blanks holding two LFs or more; split_paragraphs joins the trimmed paragraphs with
+#     one LF (a paragraph keeps its own single line breaks);
+#   - a sentence ends at . ! or ? followed by a blank or the end, except a . after a lone capital (an initial), a .
+#     before a digit or another .; sentence_count answers 1 for a text with no end that is not blank;
+#   - a syllable is a run of the ASCII vowels a e i o u y inside a run of ASCII letters and the apostrophe, less a
+#     final e; a byte past 127 is no letter, so e-acute ends a word;
+#   - the two readability scores are rounded to hundredths (text.zig keeps them times 100 in a 32-bit integer);
+#   - truncate keeps the text up to the blank after its max_words-th word, then "...".
+#
+# Scenes:
+#   0  the seam: every registered name answers one call
+#   1-5  paragraphs, sentences, words-characters-lines, syllables and readability, truncate
+#   6  UTF-8 subjects: lengths and counts in bytes
+#   7  long texts are answered whole (the Zig bridge writes them into a 65,536-byte buffer and cuts the rest)
+#   8  the input rule, each case in a child process (text_refusal.haro): a value a parameter's type cannot hold is
+#      refused, never converted; a readability score past a 32-bit integer times 100 is refused (Zig's
+#      @intFromFloat stops the host there); the library answers after a refusal
+#
+# THE LAW. This file and text_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_TEXT_DLL=<library under test> haro text_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 101 -- 11 for the seam, 12 + 14 + 12 + 18 + 9 in scenes 1 to 5, 9 in scene 6, 6 in scene 7,
+# 10 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 101
+$tDll = SysGet("STZ_TEXT_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_TEXT_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "text guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$tCR = Char(13)
+$tTab = Char(9)
+$tE = Char(195) + Char(169)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. paragraphs: count and split", 1)
+Scene("2. sentences: count and split", 2)
+Scene("3. words, characters (bytes) and lines", 3)
+Scene("4. syllables and the two readability scores", 4)
+Scene("5. truncate by words", 5)
+Scene("6. UTF-8 subjects: every length and count in bytes", 6)
+Scene("7. long texts are answered whole", 7)
+Scene("8. the input rule, and a score past a 32-bit integer", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "text guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneParagraphs()
+		elseif nWhich = 2
+			SceneSentences()
+		elseif nWhich = 3
+			SceneCounts()
+		elseif nWhich = 4
+			SceneReadability()
+		elseif nWhich = 5
+			SceneTruncate()
+		elseif nWhich = 6
+			SceneUtf8()
+		elseif nWhich = 7
+			SceneLong()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "text_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginetext") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (11) ------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	vCalls = [
+		["stzenginetextparagraphcount", 2], ["stzenginetextsplitparagraphs", "a" + $tLF + "b"],
+		["stzenginetextsentencecount", 2], ["stzenginetextsplitsentences", "Hi." + $tLF + "Bye."],
+		["stzenginetextwordcount", 2], ["stzenginetextcharcount", 4], ["stzenginetextlinecount", 2],
+		["stzenginetextsyllablecount", 2], ["stzenginetextfleschreadingease", 121.22f],
+		["stzenginetextfleschkincaidgrade", -3.4f], ["stzenginetexttruncate", "a b..."]
+	]
+	nCalls = Len(vCalls)
+	for i = 1 to nCalls
+		tName = vCalls[i][1]
+		try
+			xGot = SeamCall(tName)
+			Chk(tName + " answers", xGot, vCalls[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + tName + " raised: " + e
+		end
+	end
+end
+
+func SeamCall(tName)
+	if tName = "stzenginetextparagraphcount"
+		return stzenginetextparagraphcount("a" + $tLF + $tLF + "b")
+	elseif tName = "stzenginetextsplitparagraphs"
+		return stzenginetextsplitparagraphs("a" + $tLF + $tLF + "b")
+	elseif tName = "stzenginetextsentencecount"
+		return stzenginetextsentencecount("Hi. Bye.")
+	elseif tName = "stzenginetextsplitsentences"
+		return stzenginetextsplitsentences("Hi. Bye.")
+	elseif tName = "stzenginetextwordcount"
+		return stzenginetextwordcount("one two")
+	elseif tName = "stzenginetextcharcount"
+		return stzenginetextcharcount("ab cd")
+	elseif tName = "stzenginetextlinecount"
+		return stzenginetextlinecount("a" + $tLF + "b")
+	elseif tName = "stzenginetextsyllablecount"
+		return stzenginetextsyllablecount("hello")
+	elseif tName = "stzenginetextfleschreadingease"
+		return stzenginetextfleschreadingease("Go.")
+	elseif tName = "stzenginetextfleschkincaidgrade"
+		return stzenginetextfleschkincaidgrade("Go.")
+	end
+	return stzenginetexttruncate("a b c", 2)
+end
+
+# ---- scene 1: paragraphs (12) ----------------------------------------------------------------------------------------------
+
+func SceneParagraphs
+	tThree = "First paragraph." + $tLF + $tLF + "Second paragraph." + $tLF + $tLF + "Third paragraph."
+	Chk("three paragraphs (text.zig's test): 3", stzenginetextparagraphcount(tThree), 3)
+	Chk("no blank line (text.zig's test): 1", stzenginetextparagraphcount("Just one paragraph with no double newlines."), 1)
+	Chk("an empty text: 0", stzenginetextparagraphcount(""), 0)
+	Chk("blanks and two LFs only: 0", stzenginetextparagraphcount("   " + $tLF + $tLF + "  "), 0)
+	Chk("a single LF does not end a paragraph: 1", stzenginetextparagraphcount("a" + $tLF + "b"), 1)
+	Chk("LF, space, tab, CR, LF ends one: 2", stzenginetextparagraphcount("a" + $tLF + " " + $tTab + $tCR + $tLF + "b"), 2)
+	Chk("split joins the three with one LF", stzenginetextsplitparagraphs(tThree), "First paragraph." + $tLF + "Second paragraph." + $tLF + "Third paragraph.")
+	Chk("split trims each paragraph", stzenginetextsplitparagraphs("  a  " + $tLF + $tLF + $tLF + "  b  "), "a" + $tLF + "b")
+	Chk("split of an empty text: empty", stzenginetextsplitparagraphs(""), "")
+	Chk("split of one paragraph: itself", stzenginetextsplitparagraphs("only one"), "only one")
+	Chk("a, LF, b, LF, LF, c: 2 paragraphs", stzenginetextparagraphcount("a" + $tLF + "b" + $tLF + $tLF + "c"), 2)
+	Chk("  and the first keeps its own single LF in the split", stzenginetextsplitparagraphs("a" + $tLF + "b" + $tLF + $tLF + "c"), "a" + $tLF + "b" + $tLF + "c")
+end
+
+# ---- scene 2: sentences (14) -----------------------------------------------------------------------------------------------
+
+func SceneSentences
+	Chk("three ends (text.zig's test): 3", stzenginetextsentencecount("Hello world. How are you? I am fine!"), 3)
+	Chk("no end, not blank (text.zig's test): 1", stzenginetextsentencecount("No punctuation here"), 1)
+	Chk("an empty text: 0", stzenginetextsentencecount(""), 0)
+	Chk("a blank text: 0", stzenginetextsentencecount("   "), 0)
+	Chk("Mr. J. Smith arrived. He sat.: the initial J. is no end, Mr. is: 3", stzenginetextsentencecount("Mr. J. Smith arrived. He sat."), 3)
+	Chk("a point before a digit is no end: Pi is 3.14 today. -> 1", stzenginetextsentencecount("Pi is 3.14 today."), 1)
+	Chk("Wait... what? Yes.: the last point of ... ends one: 3", stzenginetextsentencecount("Wait... what? Yes."), 3)
+	Chk("Really?!: ? before ! is no end: 1", stzenginetextsentencecount("Really?!"), 1)
+	Chk("split (text.zig's test)", stzenginetextsplitsentences("First sentence. Second sentence."), "First sentence." + $tLF + "Second sentence.")
+	Chk("split of three", stzenginetextsplitsentences("Hello world. How are you? I am fine!"), "Hello world." + $tLF + "How are you?" + $tLF + "I am fine!")
+	Chk("split keeps the initial inside its sentence", stzenginetextsplitsentences("Mr. J. Smith arrived. He sat."), "Mr." + $tLF + "J. Smith arrived." + $tLF + "He sat.")
+	Chk("One. two: one end, so count 1", stzenginetextsentencecount("One. two"), 1)
+	Chk("  while split answers the tail too", stzenginetextsplitsentences("One. two"), "One." + $tLF + "two")
+	Chk("split of an empty text: empty", stzenginetextsplitsentences(""), "")
+end
+
+# ---- scene 3: words, characters, lines (12) --------------------------------------------------------------------------------
+
+func SceneCounts
+	Chk("five words (text.zig's test)", stzenginetextwordcount("The quick brown fox jumps"), 5)
+	Chk("words of an empty text: 0", stzenginetextwordcount(""), 0)
+	Chk("words split by spaces, a tab, an LF, a CR: 4", stzenginetextwordcount("  a" + $tTab + "b" + $tLF + "c" + $tCR + $tLF + "d  "), 4)
+	Chk("words of a blank text: 0", stzenginetextwordcount("   "), 0)
+	Chk("char_count leaves the blanks out (text.zig's test): ab cd ef -> 6", stzenginetextcharcount("ab cd ef"), 6)
+	Chk("char_count of space, tab, CR, LF: 0", stzenginetextcharcount(" " + $tTab + $tCR + $tLF), 0)
+	Chk("char_count of an empty text: 0", stzenginetextcharcount(""), 0)
+	Chk("three lines (text.zig's test)", stzenginetextlinecount("line1" + $tLF + "line2" + $tLF + "line3"), 3)
+	Chk("lines of an empty text: 0", stzenginetextlinecount(""), 0)
+	Chk("a final LF opens a last line: a, LF -> 2", stzenginetextlinecount("a" + $tLF), 2)
+	Chk("LF, LF -> 3", stzenginetextlinecount($tLF + $tLF), 3)
+	Chk("a CR is no line end: x, CR, LF, y -> 2", stzenginetextlinecount("x" + $tCR + $tLF + "y"), 2)
+end
+
+# ---- scene 4: syllables and readability (18) -------------------------------------------------------------------------------
+# The cat sat.: 3 words, 1 sentence, 3 syllables: 206.835 - 1.015 * 3 - 84.6 * 1 = 119.19; 0.39 * 3 + 11.8 - 15.59 = -2.62.
+# Beautiful days. Go.: 3 words, 2 sentences, 5 syllables (3 + 1 + 1): 206.835 - 1.015 * 1.5 - 84.6 * 5 / 3 = 64.3125,
+# rounded to 64.31; 0.39 * 1.5 + 11.8 * 5 / 3 - 15.59 = 4.66166..., rounded to 4.66.
+
+func SceneReadability
+	Chk("beautiful: 3", stzenginetextsyllablecount("beautiful"), 3)
+	Chk("The: 1 (a final e of a one-syllable word stays)", stzenginetextsyllablecount("The"), 1)
+	Chk("cake: 1 (a final e drops one)", stzenginetextsyllablecount("cake"), 1)
+	Chk("rhythm: 1 (y is a vowel)", stzenginetextsyllablecount("rhythm"), 1)
+	Chk("queue: 1 (one run of vowels)", stzenginetextsyllablecount("queue"), 1)
+	Chk("be: 1 (two letters keep their e)", stzenginetextsyllablecount("be"), 1)
+	Chk("the cat sat: 3", stzenginetextsyllablecount("the cat sat"), 3)
+	Chk("don't stop: 2 (the apostrophe is inside the word)", stzenginetextsyllablecount("don't stop"), 2)
+	Chk("an empty text: 0", stzenginetextsyllablecount(""), 0)
+	Chk("123 !!: no letter, 0", stzenginetextsyllablecount("123 !!"), 0)
+	Chk("HELLO: 2 (case is folded)", stzenginetextsyllablecount("HELLO"), 2)
+	Chk("TAKE: 1 (a final capital E drops one too)", stzenginetextsyllablecount("TAKE"), 1)
+	Chk("reading ease of The cat sat.: 119.19", stzenginetextfleschreadingease("The cat sat."), 119.19f)
+	Chk("grade of The cat sat.: -2.62", stzenginetextfleschkincaidgrade("The cat sat."), -2.62f)
+	Chk("reading ease of Beautiful days. Go.: 64.31", stzenginetextfleschreadingease("Beautiful days. Go."), 64.31f)
+	Chk("grade of Beautiful days. Go.: 4.66", stzenginetextfleschkincaidgrade("Beautiful days. Go."), 4.66f)
+	Chk("reading ease of an empty text: 0", stzenginetextfleschreadingease(""), 0)
+	Chk("grade of a blank text: 0", stzenginetextfleschkincaidgrade("   "), 0)
+end
+
+# ---- scene 5: truncate (9) -------------------------------------------------------------------------------------------------
+
+func SceneTruncate
+	Chk("four words (text.zig's test)", stzenginetexttruncate("The quick brown fox jumps over the lazy dog", 4), "The quick brown fox...")
+	Chk("fewer words than the limit (text.zig's test): whole", stzenginetexttruncate("Hi there", 10), "Hi there")
+	Chk("exactly two words and no blank after: whole", stzenginetexttruncate("Hi there", 2), "Hi there")
+	Chk("a blank after the last word counts as a cut: a b  -> a b...", stzenginetexttruncate("a b ", 2), "a b...")
+	Chk("one word of three", stzenginetexttruncate("one two three", 1), "one...")
+	Chk("max_words 0: empty", stzenginetexttruncate("x", 0), "")
+	Chk("max_words -3: empty", stzenginetexttruncate("x", -3), "")
+	Chk("an empty text: empty", stzenginetexttruncate("", 5), "")
+	Chk("leading blanks are kept", stzenginetexttruncate("  lead", 1), "  lead")
+end
+
+# ---- scene 6: UTF-8 subjects, in bytes (9) ---------------------------------------------------------------------------------
+
+func SceneUtf8
+	tCafe = "caf" + $tE
+	Chk("words of cafe-acute au lait: 3", stzenginetextwordcount(tCafe + " au lait"), 3)
+	Chk("char_count of cafe-acute: 5 BYTES (4 characters)", stzenginetextcharcount(tCafe), 5)
+	Chk("syllables of cafe-acute: 1 (e-acute is no letter to text.zig: the word is caf)", stzenginetextsyllablecount(tCafe), 1)
+	Chk("syllables of na-i-diaeresis-ve: 2 (na and ve)", stzenginetextsyllablecount("na" + Char(195) + Char(175) + "ve"), 2)
+	Chk("truncate cafe-acute au lait to 2 words", stzenginetexttruncate(tCafe + " au lait", 2), tCafe + " au...")
+	Chk("split Cafe-acute. The-acute.", stzenginetextsplitsentences("Caf" + $tE + ". Th" + $tE + "."), "Caf" + $tE + "." + $tLF + "Th" + $tE + ".")
+	Chk("lines of cafe-acute, LF, the-acute: 2", stzenginetextlinecount(tCafe + $tLF + "th" + $tE), 2)
+	Chk("paragraphs of e-acute, LF, LF, e-acute: 2", stzenginetextparagraphcount($tE + $tLF + $tLF + $tE), 2)
+	Chk("reading ease of Cafe-acute.: as Go., 121.22", stzenginetextfleschreadingease("Caf" + $tE + "."), 121.22f)
+end
+
+# ---- scene 7: long texts, whole (6) ----------------------------------------------------------------------------------------
+
+func SceneLong
+	tLong = Copy("a", 70000)
+	Chk("split_paragraphs of a 70,000-byte paragraph: 70,000 bytes", Len(stzenginetextsplitparagraphs(tLong)), 70000)
+	Chk("split_sentences of a 70,000-byte sentence: 70,000 bytes", Len(stzenginetextsplitsentences(tLong)), 70000)
+	Chk("truncate of a 70,000-byte word to 1 word: 70,000 bytes", Len(stzenginetexttruncate(tLong, 1)), 70000)
+	Chk("truncate of that word and one more to 1 word: 70,000 bytes and ...", Len(stzenginetexttruncate(tLong + " b", 1)), 70003)
+	tMany = Copy("ab" + $tLF + $tLF, 25000)
+	Chk("25,000 paragraphs ab", stzenginetextparagraphcount(tMany), 25000)
+	Chk("  split: 25,000 times ab joined by LF, 74,999 bytes", Len(stzenginetextsplitparagraphs(tMany)), 74999)
+end
+
+# ---- scene 8: the input rule, in children (10) -----------------------------------------------------------------------------
+# The cases are written in text_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("word_count(42): a number where a text is wanted", "numbertext")
+	ChkRefused("word_count([1, 2]): a list where a text is wanted", "listtext")
+	ChkRefused("word_count(): the argument missing", "missing")
+	ChkRefused("word_count(" + $tQ + "a" + $tQ + ", " + $tQ + "b" + $tQ + "): one argument too many", "extra")
+	ChkRefused("truncate(" + $tQ + "a b" + $tQ + ", 1.5): a fraction is no i32", "truncfrac")
+	ChkRefused("truncate(" + $tQ + "a b" + $tQ + ", 3000000000): past the largest i32", "truncabove")
+	ChkRefused("truncate(" + $tQ + "a b" + $tQ + ", NaN)", "truncnan")
+	ChkRefused("truncate(" + $tQ + "a b" + $tQ + ", " + $tQ + "1" + $tQ + "): a text where a number is wanted", "trunctext")
+	ChkRefused("reading ease of 21,200,000 words in one sentence: the score times 100 passes a 32-bit integer", "freover")
+	ChkAnswer("after a refusal the library answers the next call: word_count(a b c) = 3", "after", "3")
+end

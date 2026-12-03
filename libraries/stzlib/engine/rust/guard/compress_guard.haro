@@ -1,0 +1,434 @@
+# compress_guard.haro -- the frozen host guard of the compress group, on haro.exe
+#
+# WHAT THIS IS. The 12 names a stz_compress library registers -- the ZIP container (stzZipFile.ring's engine), and the
+# checksums and small codecs of compressor.zig -- called as the library calls them, and compared with values fixed
+# BEFORE either library ran: read from engine/src/compressor.zig, zip_archive.zig and ring_bridge_compress.zig at
+# stzlib 9f08c4dec (their test blocks among them), from the published check values of CRC-32 ("123456789" is
+# CBF43926) and Adler-32 ("Wikipedia" is 11E60398), from the ZIP format's own record layout, and computed by hand.
+#
+# The contract as the Zig writes it: crc32 of no bytes is 0 and adler32 of no bytes is 1; RLE is pairs (count 1..255,
+# byte); "simple" writes a literal as 00 then the byte and a back-reference of 3 to 255 bytes, 1 to 255 bytes back,
+# as (offset, length, FF); a malformed input to a decoder answers an empty text. An archive is written with each
+# entry DEFLATE when that is smaller, else STORED; a failed zip call answers "", 0 or -1 and keeps its reason, which
+# stzengineziplasterror answers ("" after a success).
+#
+#   4  the codecs answer whole: the Zig bridge encodes into 65,536 bytes and decodes into 262,144, and answers an
+#      empty text past them
+#   8  where the Zig does otherwise: a reason longer than the Zig's 512-byte buffer is kept whole, and an archive
+#      whose entry climbs out of the folder ("../") is not extracted (the Zig leaves that check to stzZipFile.ring)
+#   9  the input rule, each case in a child process (compress_refusal.haro), and sizes whose sum passes the largest
+#      size, on which the Zig's addition overflows
+#
+# FILES. Every archive this guard writes is in one fresh folder of the system's temp folder (TempName), and every
+# path it names is inside that folder.
+#
+# THE LAW. This file and compress_refusal.haro are FROZEN at their first commit (stzlib-rust batch 2, 2026-12-03),
+# made before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_COMPRESS_DLL=<library under test> haro compress_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 106 -- 12 for the seam, 83 in scenes 1 to 8, 11 in scene 9.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 106
+$tDll = SysGet("STZ_COMPRESS_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_COMPRESS_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+$tDir = TempName()
+MakeDir($tDir)
+if not DirExists($tDir)
+	? "GUARD CANNOT RUN: cannot make a folder at " + $tDir
+	Shutdown($nExpected)
+end
+? "compress guard -- library: " + $tDll
+? "folder: " + $tDir
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 9, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. crc32 and adler32", 1)
+Scene("2. RLE", 2)
+Scene("3. the simple back-reference codec", 3)
+Scene("4. the codecs answer whole", 4)
+Scene("5. an archive written, read, appended to and extracted", 5)
+Scene("6. a stored entry, byte for byte where the clock does not write", 6)
+Scene("7. the reasons a zip call keeps", 7)
+Scene("8. a long reason kept whole; an entry that climbs out of the folder", 8)
+Scene("9. the input rule", 9)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "compress guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneChecksums()
+		elseif nWhich = 2
+			SceneRle()
+		elseif nWhich = 3
+			SceneSimple()
+		elseif nWhich = 4
+			SceneWhole()
+		elseif nWhich = 5
+			SceneRoundTrip()
+		elseif nWhich = 6
+			SceneStored()
+		elseif nWhich = 7
+			SceneReasons()
+		elseif nWhich = 8
+			SceneBeyondZig()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "compress_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function (every registered name begins "stzengine"), and it is not
+# Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# the bytes of a short text in lower-case hex, two digits each
+func HexOf(tS)
+	tOut = ""
+	nN = Len(tS)
+	for i = 1 to nN
+		tH = Hex(Ascii(tS[i]))
+		if Len(tH) = 1
+			tH = "0" + tH
+		end
+		tOut = tOut + tH
+	end
+	return tOut
+end
+
+# a zip call's answer and the reason it kept
+func WithReason(xAnswer)
+	return String(xAnswer) + " | " + stzengineziplasterror()
+end
+
+# ---- scene 0: the seam (12) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	tSeam = $tDir + "/seam.zip"
+	try
+		Chk("stzenginezipwrite answers", stzenginezipwrite(tSeam, "s.txt", "5", "hello", 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezipwrite raised: " + e
+	end
+	try
+		Chk("stzenginezipnames answers", stzenginezipnames(tSeam), "s.txt")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezipnames raised: " + e
+	end
+	try
+		Chk("stzenginezipread answers", stzenginezipread(tSeam, "s.txt"), "hello")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezipread raised: " + e
+	end
+	try
+		Chk("stzenginezipcrc answers", stzenginezipcrc(tSeam, "s.txt"), 907060870)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezipcrc raised: " + e
+	end
+	try
+		Chk("stzenginezipextractall answers", stzenginezipextractall(tSeam, $tDir + "/seamout"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezipextractall raised: " + e
+	end
+	try
+		Chk("stzengineziplasterror answers", stzengineziplasterror(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineziplasterror raised: " + e
+	end
+	try
+		Chk("stzenginecompresscrc32 answers", stzenginecompresscrc32("abc"), 891568578)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecompresscrc32 raised: " + e
+	end
+	try
+		Chk("stzenginecompressadler32 answers", stzenginecompressadler32("abc"), 38600999)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecompressadler32 raised: " + e
+	end
+	try
+		Chk("stzenginecompressrleencode answers", HexOf(stzenginecompressrleencode("AAB")), "02410142")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecompressrleencode raised: " + e
+	end
+	try
+		Chk("stzenginecompressrledecode answers", stzenginecompressrledecode(Hex2Str("0341")), "AAA")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecompressrledecode raised: " + e
+	end
+	try
+		Chk("stzenginecompresssimple answers", HexOf(stzenginecompresssimple("ABCDE")), "00410042004300440045")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecompresssimple raised: " + e
+	end
+	try
+		Chk("stzenginecompresssimpledecompress answers", stzenginecompresssimpledecompress(Hex2Str("0041")), "A")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecompresssimpledecompress raised: " + e
+	end
+end
+
+# ---- scene 1: checksums (12) ------------------------------------------------------------------------------------------
+
+func SceneChecksums
+	Chk("crc32 of no bytes = 0",                 stzenginecompresscrc32(""), 0)
+	Chk("crc32(a) = E8B7BE43",                   stzenginecompresscrc32("a"), 3904355907)
+	Chk("crc32(abc) = 352441C2",                 stzenginecompresscrc32("abc"), 891568578)
+	Chk("crc32(hello) = 3610A686 (zip_archive.zig's test)", stzenginecompresscrc32("hello"), 907060870)
+	Chk("crc32(123456789) = CBF43926, the check value", stzenginecompresscrc32("123456789"), 3421780262)
+	Chk("crc32(The quick brown fox ...) = 414FA339", stzenginecompresscrc32("The quick brown fox jumps over the lazy dog"), 1095738169)
+	Chk("crc32 of one zero byte = D202EF8D",      stzenginecompresscrc32(Char(0)), 3523407757)
+	Chk("adler32 of no bytes = 1",               stzenginecompressadler32(""), 1)
+	Chk("adler32(a) = 0x00620062",               stzenginecompressadler32("a"), 6422626)
+	Chk("adler32(abc) = 0x024D0127",             stzenginecompressadler32("abc"), 38600999)
+	Chk("adler32(Wikipedia) = 11E60398",          stzenginecompressadler32("Wikipedia"), 300286872)
+	Chk("adler32 of 70,000 x: a = 13313, b = 11304, both past the modulus", stzenginecompressadler32(Copy("x", 70000)), 740832257)
+end
+
+# ---- scene 2: RLE (10) -------------------------------------------------------------------------------------------------
+
+func SceneRle
+	Chk("rle_encode(AAABBBCCDDDDDD) = 03 A 03 B 02 C 06 D", HexOf(stzenginecompressrleencode("AAABBBCCDDDDDD")), "0341034202430644")
+	Chk("rle_encode(ABC) = six bytes (compressor.zig's test)", HexOf(stzenginecompressrleencode("ABC")), "014101420143")
+	Chk("rle_encode of no bytes is empty",       stzenginecompressrleencode(""), "")
+	Chk("rle_encode of 300 A: a run stops at 255", HexOf(stzenginecompressrleencode(Copy("A", 300))), "ff412d41")
+	Chk("rle_encode of two zero bytes",          HexOf(stzenginecompressrleencode(Char(0) + Char(0))), "0200")
+	Chk("rle_decode(03 A) = AAA",                stzenginecompressrledecode(Hex2Str("0341")), "AAA")
+	Chk("rle_decode(rle_encode(x)) = x",         stzenginecompressrledecode(stzenginecompressrleencode("AAABBBCCDDDDDD")), "AAABBBCCDDDDDD")
+	Chk("rle_decode of an odd length is empty",  stzenginecompressrledecode("A"), "")
+	Chk("rle_decode(00 A): a count of 0 gives nothing", stzenginecompressrledecode(Hex2Str("0041")), "")
+	Chk("rle_decode of no bytes is empty",       stzenginecompressrledecode(""), "")
+end
+
+# ---- scene 3: the simple codec (11) -----------------------------------------------------------------------------------
+
+func SceneSimple
+	tRep = "ABCABCABCABCDEFDEFDEFDEF"
+	Chk("simple(ABCDE): five literals",          HexOf(stzenginecompresssimple("ABCDE")), "00410042004300440045")
+	Chk("simple(ABCABC...DEF): two 9-byte references 3 back", HexOf(stzenginecompresssimple(tRep)), "0041004200430309ff0044004500460309ff")
+	Chk("simple of 10 A: a reference that overlaps itself", HexOf(stzenginecompresssimple(Copy("A", 10))), "00410109ff")
+	Chk("simple of no bytes is empty",           stzenginecompresssimple(""), "")
+	Chk("simple_decompress(simple(ABCDE))",      stzenginecompresssimpledecompress(stzenginecompresssimple("ABCDE")), "ABCDE")
+	Chk("simple_decompress(simple(ABCABC...DEF))", stzenginecompresssimpledecompress(stzenginecompresssimple(tRep)), tRep)
+	Chk("simple_decompress(simple(10 A))",       stzenginecompresssimpledecompress(stzenginecompresssimple(Copy("A", 10))), Copy("A", 10))
+	Chk("simple_decompress of one byte is empty", stzenginecompresssimpledecompress("A"), "")
+	Chk("simple_decompress(01 02 FF): a reference before the start", stzenginecompresssimpledecompress(Hex2Str("0102ff")), "")
+	Chk("simple_decompress(01 02 03): no FF marker", stzenginecompresssimpledecompress(Hex2Str("010203")), "")
+	Chk("simple_decompress(00 41 05): cut short", stzenginecompresssimpledecompress(Hex2Str("004105")), "")
+end
+
+# ---- scene 4: whole answers (7) ---------------------------------------------------------------------------------------
+
+func SceneWhole
+	tEnc = stzenginecompressrleencode(Copy("AB", 20000))
+	Chk("rle_encode of 40,000 alternating bytes: 80,000 bytes", Len(tEnc), 80000)
+	Chk("  beginning 01 A 01 B",                 HexOf(Left(tEnc, 4)), "01410142")
+	tDec = stzenginecompressrledecode(Copy(Hex2Str("ff5a"), 1100))
+	Chk("rle_decode of 1,100 runs of 255 Z: 280,500 bytes", Len(tDec), 280500)
+	Chk("  all of them Z",                       tDec = Copy("Z", 280500), true)
+	tAll = ""
+	for i = 0 to 255
+		tAll = tAll + Char(i)
+	end
+	tIn = Copy(tAll, 160)
+	tPacked = stzenginecompresssimple(tIn)
+	Chk("simple of 160 times the 256 bytes: no reference reaches 256 back, 81,920 bytes", Len(tPacked), 81920)
+	Chk("  and simple_decompress gives the 40,960 bytes back", stzenginecompresssimpledecompress(tPacked) = tIn, true)
+	Chk("simple_decompress of a literal and 1,176 references of 255: 299,881 A",
+		stzenginecompresssimpledecompress(Hex2Str("0041") + Copy(Hex2Str("01ffff"), 1176)) = Copy("A", 299881), true)
+end
+
+# ---- scene 5: an archive's round trip (18) ----------------------------------------------------------------------------
+# zip_archive.zig's own test: a stored entry and a deflated one, then an append that replaces one and adds an empty one.
+
+func SceneRoundTrip
+	tZip = $tDir + "/t.zip"
+	tOut = $tDir + "/out"
+	tB = Copy("b", 65)
+	Chk("write a.txt (5 bytes) and sub/b.txt (65 bytes)", stzenginezipwrite(tZip, "a.txt" + $tLF + "sub/b.txt", "5,65", "hello" + tB, 0), 1)
+	Chk("  the last error is empty after it",    stzengineziplasterror(), "")
+	Chk("  names",                               stzenginezipnames(tZip), "a.txt" + $tLF + "sub/b.txt")
+	Chk("  read a.txt",                          stzenginezipread(tZip, "a.txt"), "hello")
+	Chk("  read sub/b.txt",                      stzenginezipread(tZip, "sub/b.txt"), tB)
+	Chk("  crc a.txt = 3610A686",                stzenginezipcrc(tZip, "a.txt"), 907060870)
+	Chk("  crc sub/b.txt = crc32 of its bytes",  stzenginezipcrc(tZip, "sub/b.txt"), stzenginecompresscrc32(tB))
+	Chk("append a.txt (2 bytes) and c.txt (0 bytes)", stzenginezipwrite(tZip, "a.txt" + $tLF + "c.txt", "2,0", "hi", 1), 1)
+	Chk("  names: the old kept first, a.txt replaced", stzenginezipnames(tZip), "sub/b.txt" + $tLF + "a.txt" + $tLF + "c.txt")
+	Chk("  read a.txt = hi",                     stzenginezipread(tZip, "a.txt"), "hi")
+	Chk("  read c.txt is empty, and no error",   stzenginezipread(tZip, "c.txt") + "|" + stzengineziplasterror(), "|")
+	Chk("extract_all writes 3 files",            stzenginezipextractall(tZip, tOut), 3)
+	Chk("  sub/b.txt on disk",                   Read(tOut + "/sub/b.txt"), tB)
+	Chk("  a.txt on disk",                       Read(tOut + "/a.txt"), "hi")
+	Chk("  c.txt on disk",                       FExists(tOut + "/c.txt"), true)
+	Chk("write a folder entry, dir/",            stzenginezipwrite($tDir + "/d.zip", "dir/", "0", "", 0), 1)
+	Chk("  extract_all makes it and counts no file", stzenginezipextractall($tDir + "/d.zip", $tDir + "/dout"), 0)
+	Chk("  the folder is there",                 DirExists($tDir + "/dout/dir"), true)
+end
+
+# ---- scene 6: a stored entry's bytes (6) ------------------------------------------------------------------------------
+# "hello" deflates to 7 bytes, so it is stored: a local header of 30 bytes, the name, the 5 bytes (40), a central record
+# of 46 bytes and the name (51), the end record (22) -- 113 bytes. Only the time and date fields depend on the clock.
+
+func SceneStored
+	tZip = $tDir + "/stored.zip"
+	Chk("write a.txt = hello",                   stzenginezipwrite(tZip, "a.txt", "5", "hello", 0), 1)
+	tA = Read(tZip)
+	Chk("  113 bytes",                           Len(tA), 113)
+	Chk("  a local header first",                HexOf(Left(tA, 4)), "504b0304")
+	Chk("  version 2.0, UTF-8 names, stored",    HexOf(Right(Left(tA, 10), 6)), "140000080000")
+	Chk("  CRC, then both sizes 5",              HexOf(Right(Left(tA, 26), 12)), "86a610360500000005000000")
+	Chk("  the end record: 1 entry, 51 bytes of directory at 40", HexOf(Right(tA, 22)), "504b0506000000000100010033000000280000000000")
+end
+
+# ---- scene 7: the reasons kept (15) -----------------------------------------------------------------------------------
+
+func SceneReasons
+	tMissing = $tDir + "/missing.zip"
+	tJunk = $tDir + "/junk.zip"
+	tShort = $tDir + "/short.zip"
+	tGood = $tDir + "/good.zip"
+	tBad = $tDir + "/bad.zip"
+	tPatched = $tDir + "/patched.zip"
+	Write(tJunk, "not a zip archive, plainly")
+	Write(tShort, "PK")
+	stzenginezipwrite(tGood, "a.txt", "5", "hello", 0)
+	Chk("names of no file",                      WithReason(stzenginezipnames(tMissing)), " | cannot read the archive: " + tMissing)
+	Chk("names of a text",                       WithReason(stzenginezipnames(tJunk)), " | not a zip archive (no end of central directory)")
+	Chk("names of 2 bytes",                      WithReason(stzenginezipnames(tShort)), " | not a zip archive (too short)")
+	Chk("read of no such entry",                 WithReason(stzenginezipread(tGood, "nosuch")), " | no entry named 'nosuch'")
+	Chk("crc of no such entry",                  WithReason(stzenginezipcrc(tGood, "nosuch")), "-1 | no entry named 'nosuch'")
+	Chk("write two names, one size",             WithReason(stzenginezipwrite(tBad, "a" + $tLF + "b", "1", "xy", 0)), "0 | fewer sizes than names")
+	Chk("write a size that is no number",        WithReason(stzenginezipwrite(tBad, "a", "x", "x", 0)), "0 | a size is not a number: x")
+	Chk("write a size past the data",            WithReason(stzenginezipwrite(tBad, "a", "5", "abc", 0)), "0 | the sizes run past the data")
+	Chk("write sizes short of the data",         WithReason(stzenginezipwrite(tBad, "a", "1", "ab", 0)), "0 | the sizes do not add up to the data")
+	Chk("write an empty name",                   WithReason(stzenginezipwrite(tBad, $tLF + "b", "0,0", "", 0)), "0 | an entry name is empty or too long")
+	Chk("  and none of those wrote a file",      FExists(tBad), false)
+	tA = Read(tGood)
+	Write(tPatched, Left(tA, 35) + "j" + Right(tA, Len(tA) - 36))
+	Chk("read an entry whose first byte was changed", WithReason(stzenginezipread(tPatched, "a.txt")), " | the CRC of 'a.txt' does not match")
+	Write(tPatched, Left(tA, 50) + Char(99) + Right(tA, Len(tA) - 51))
+	Chk("read an entry whose method reads 99",   WithReason(stzenginezipread(tPatched, "a.txt")), " | 'a.txt' uses compression method 99, which is not read")
+	Write(tPatched, Left(tA, 48) + Char(1) + Right(tA, Len(tA) - 49))
+	Chk("read an entry whose flags say encrypted", WithReason(stzenginezipread(tPatched, "a.txt")), " | 'a.txt' is encrypted")
+	Chk("extract_all of no file",                WithReason(stzenginezipextractall(tMissing, $tDir + "/never")), "-1 | cannot read the archive: " + tMissing)
+end
+
+# ---- scene 8: where the Zig does otherwise (4) ------------------------------------------------------------------------
+
+func SceneBeyondZig
+	tLong = $tDir + "/" + Copy("n", 600) + ".zip"
+	Chk("the reason for a path of 600 letters is kept whole", WithReason(stzenginezipnames(tLong)), " | cannot read the archive: " + tLong)
+	tSlip = $tDir + "/slip.zip"
+	Chk("write an entry named ../escape.txt",    stzenginezipwrite(tSlip, "../escape.txt", "3", "bad", 0), 1)
+	Chk("  extract_all refuses the archive: -1", stzenginezipextractall(tSlip, $tDir + "/slip/out"), -1)
+	Chk("  and nothing was written beside the folder", FExists($tDir + "/slip/escape.txt"), false)
+end
+
+# ---- scene 9: the input rule (11) -------------------------------------------------------------------------------------
+# The cases are written in compress_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("crc32(5): a number is no text", "number")
+	ChkRefused("crc32(): the argument missing", "missing")
+	ChkRefused("crc32(a, b): one argument too many", "extra")
+	ChkRefused("zip_write(..., 0.5): a fraction is no flag", "fraction")
+	ChkRefused("zip_write(..., " + $tQ + "1" + $tQ + "): a text is no flag", "textfornumber")
+	ChkRefused("zip_write without its flag", "writemissing")
+	ChkRefused("zip_crc(5, a): a number is no path", "crcnumber")
+	ChkRefused("simple_decompress(7): a number is no text", "decompnumber")
+	ChkRefused("zip_names(): the path missing", "namesmissing")
+	ChkAnswer("after a refusal the library answers the next call: crc32(abc)", "after", "891568578")
+	ChkAnswer("sizes 1 and 2^64 - 1: they run past the data, and the call answers", "sizeoverflow", "0 | the sizes run past the data")
+end
