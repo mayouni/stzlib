@@ -8,6 +8,9 @@
 #
 #   TestoorInput(tName)     the value of the dimension tName, as a Haro value: a number, a text, or a list
 #   TestoorInputText        the whole input, as Testoor wrote it
+#   TestoorShown(xValue)    a value written as JSON text, so that two values compare as two texts: a number or a
+#                           decimal as String() writes it, a text in quotes, a list as an array, a boolean as true or
+#                           false (`testoor excursions --show TestoorShown`, TESTOOR_PROTOCOL_3.md 6.12)
 #
 # It loads nothing, so a test loads it alone. It reads the subset of JSON that Testoor writes: whole numbers, texts,
 # arrays and objects (a `dec` dimension comes as its text, as the protocol says), with the escapes \" \\ \/ \n \t \r. Its test is base/test/testoor/testoor_input_narrated.haro.
@@ -152,4 +155,53 @@ func TestoorJsonNumber
         $nTestoorJsonAt = $nTestoorJsonAt + 1
     end
     return Number(tOut)
+end
+
+# a value written as JSON text: two values that hold the same thing give the same text, so a claim compares them as texts
+func TestoorShown(xValue)
+    tType = Type(xValue)
+    if tType = "LIST"
+        tOut = "["
+        nL = Len(xValue)
+        for nI = 1 to nL
+            if nI > 1
+                tOut = tOut + ","
+            end
+            tOut = tOut + TestoorShown(xValue[nI])
+        end
+        return tOut + "]"
+    elseif tType = "STRING"
+        return TestoorJsonQuoted(xValue)
+    elseif tType = "BOOLEAN"
+        if xValue = true
+            return "true"
+        end
+        return "false"
+    elseif tType = "NUMBER" or tType = "DECIMAL"
+        return String(xValue)
+    end
+    return "<" + tType + ">"
+end
+
+# a text in quotation marks, its quotation marks, backslashes and control signs escaped as JSON escapes them
+func TestoorJsonQuoted(tText)
+    tOut = Char(34)
+    nL = Len(tText)
+    for nI = 1 to nL
+        tC = tText[nI]
+        if tC = Char(34)
+            tOut = tOut + Char(92) + Char(34)
+        elseif tC = Char(92)
+            tOut = tOut + Char(92) + Char(92)
+        elseif tC = Char(10)
+            tOut = tOut + Char(92) + "n"
+        elseif tC = Char(9)
+            tOut = tOut + Char(92) + "t"
+        elseif tC = Char(13)
+            tOut = tOut + Char(92) + "r"
+        else
+            tOut = tOut + tC
+        end
+    end
+    return tOut + Char(34)
 end

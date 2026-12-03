@@ -833,4 +833,37 @@ counterexample (now exit 2, d1eafdf08), and `testoor exhaust` exited 0 on a refu
 04a4a575e, 60681ec3c and this entry, since chapter 9 builds Testoor from 60681ec3c; from the Haro desk, the built-ins
 that read outside the program added to the checker's facts (TESTOOR-FACTS-SOURCES-01). Chapter 49's contents sentence
 says that Testoor "keeps the proofs of Haro's checker"; it is said at its true size, "is designed to keep", when Part X
-is written.
+is written. *(Main brought level with Part VI's commits the same night, 5ed26a831, under TESTOOR-D20.)*
+
+**Part VII, drafted 2026-12-03** (testoor-book, on the Principal's "continue"). Chapters 31 to 34 run 17 commands of
+their own (118 in the book, all as printed, at Haro 854f02b), and the book is now run by Testoor itself: 35 tours, 226
+of 226 claims kept. **Each chapter needed an addition to Testoor before it could run on the book's programs, which
+load nothing.** Chapter 31, mistakes put in on purpose: `testoor mutants --into` takes a copy that `testoor probe
+--into` made inside a git work tree, which a reader's clone of Haro is (3aaac8759); the survivor's finding said "no
+claim depends on what this return answers", false when one example sits where the mutant agrees (`Average([0, 1])`,
+1 - 0.5 = 0.5), and now says no claim told the two answers apart (64d28496d). Chapter 32, the check with no expected
+result: `testoor excursions --input NAME --show FUNC` writes the three-ways test for `testoor property` to run once per
+input, and `TestoorShown()` writes a value as JSON for the comparison (3aaac8759); a raise claim written as a literal
+left every run unjudged and is joined at run time now (bbcc13e75); on 200 lists the book's class `PriceList` shows its
+planted mistake at the second, shrunk to `[0, -1]`, and the corrected class holds, grade 3. Chapter 33, Testoor's
+verdicts checked: `testoor golden DIR` judges stored cases again, the person's account compared first (61911b702,
+150ce13f1); eight one-line mistakes put into `testoor_verdict.zig` were all caught, seven by the stored cases (2 to 74
+files each), the eighth, an exit code of 1 read as finished, by another core test alone (protocol 3 section 6.21).
+Chapter 34: `tools/book_tour.py` runs a chapter as a tour printing Testoor's protocol, `tools/book_testoor.py` gives
+the book to `testoor run`, and a `record` block prints the record (testoor-book FORM-04).
+
+**What the readers found**, in two fact-checks (31 to 34: wrong 11, unsupported 3, overclaim 18), four newcomers, then a
+voice reading and four newcomers again. Three findings reach beyond the pages. **A stored case carries the reading
+rules it was judged with, so a change to the reader's own rules passed every case unseen**: chapter 33 took the rule
+`detail` out of H7's `meta.json` "as if the judge were changed", and nothing held `testoor_reader.zig`'s Haro face to
+it; a test does now (fbff733f2, core 195 of 195), and the face without the rule fails it and no other test. **The book
+does not judge itself through Testoor alone**: the book's program decides each block's claim and Testoor gives each
+chapter its verdict, the record and the exit code; chapter 34's sentence says so (SAYS-09). **A stage line called built
+work designed**: the knob-space excursion is `StzRefineVerified`'s `Excursion(point)` (6.15); chapter 32's designed
+line is rung 5 of TESTOOR_ON_HARO.md, a claim that says how closely it compares. Chapter 9 says where Haro's `spike`
+comes from and not where the book's own examples come from, which every part since Part IV uses: owed with the
+download that TESTOOR-D17 placed on the site's Start page.
+
+**Owed for Part VII, and the Principal's word decides each:** stzlib's main brought level with 3aaac8759, bbcc13e75,
+64d28496d, 61911b702, fbff733f2, 150ce13f1 and this entry, since chapter 9 builds Testoor from fbff733f2; the book's
+examples downloadable, for chapter 9; a stored case of a tour that ends with the exit code 1 and prints no ending text.

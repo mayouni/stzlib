@@ -733,6 +733,11 @@ with their callers, tours, returns and mutants; the `mutants`, each with its num
 it wraps (`text`) and the tours that ran its function; the `passed` returns; and the `tours` a mutant names, with their verdict in
 the logbook (the runner's one-line signature: the state, the ending, the first three letters of each claim's state) and their wall
 time. With `--into COPY` the calls are written into a copy, which is refused when it is in a git work tree or holds mutants already.
+**A copy `testoor probe --into` made is taken in a work tree** (2026-12-03): it holds the probe's file `_testoor_probe.haro` at
+its root, and probe refuses to rewrite a folder of a work tree where it stands, so every file of such a copy was written by
+Testoor. The usual flow is then one folder from end to end: `testoor probe SRC --into COPY`, a walk of COPY with `--graph`,
+`testoor mutants RUN.json --graph GRAPH.json --root COPY --into COPY`, and `testoor mutate PLAN.json` from where the walk ran --
+a reader's working folder that is itself a clone, as the Testoor book's is, works as it stands.
 
 **The walk** (`mutate`, run from the folder the logbook named the tours from, inside the copy). Each tour of the plan is walked
 once with no mutant on, its **baseline**: a tour whose verdict is not the logbook's is **unsteady**, and judges no mutant. Then
@@ -771,6 +776,10 @@ answer, and a plan aimed with `--target` at the five functions killed 5 of their
 takes). Writing it found the slices refusing a number they were written to widen: their parameter was lettered a text,
 and `"" + x` is refused; it is lettered x and widened with `String()` now.
 
+**The next step** (decided 2026-12-03, when the Testoor book's chapter 31 named it): the mutation record read beside the
+grades of a walk, in `testoor report`: a function whose mutant survived named beside its grade 2, `exemplified`, since that
+grade says a kept tour ran it and the survivor says no claim of that tour told its answer from another.
+
 ### 6.12 Three ways of one operation must agree: `testoor excursions` (roadmap P5, TR5)
 
     testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]
@@ -805,6 +814,16 @@ in a `try`; a raise is a claim of its own, its text built at run time (6.2), so 
 loads `--load` in order (by default `../../stzBase.ring` and `../_narrated.haro`, for a tour in a folder of `base/test`). Write
 it again from the graph rather than by hand.
 
+**One input at a time, for `testoor property`** (2026-12-03). `--input NAME` writes a tour that reads its one input with
+`TestoorInput(NAME)` (the input file of 4.7) and walks every triple that takes no parameter and is not of chance on it,
+whatever its class's domain: the record names the domain `the input NAME`, one input. The tour opens one scenario a
+triple, holds the three claims without an input's number, closes no scenario and prints no summary, since `testoor
+property TOUR --domain "NAME ..."` runs it once for each input and its record counts them. `--show FUNC` names the
+function that writes a value as text for the claims to compare, in place of the library's `@@`: a program that loads
+nothing of the library names `TestoorShown`, from the same input file, which writes a value as JSON. So a class that is
+no part of the library has its three ways checked on hundreds of inputs that Testoor makes, and its failure shrunk as
+4.3 shrinks one. Golden X1 is unchanged; the core's test of the form is "a tour walked once per input".
+
 **The record** (`"testoor":"excursions"`): the classes holding a triple, how many were walked and their claims, the count of
 those not walked by reason (`with_parameters`, `of_chance`, `no_domain`, `unread`), and each triple with its class, its three
 names, file, lines, parameters, and either its domain and inputs or why it was not walked. Golden
@@ -822,6 +841,10 @@ with `FINDINGS.md`): two are refusals by design -- `stzListOfLists.Flatten` and 
 repaired: `stzStringList` takes a list of texts, and the lists of lists, pairs and numbers hold no empty list, which their
 constructors refuse; and the Haro face read a caught error's text, printed under a failed claim, as the tour's own break
 (the face now leaves the helper's `expected:` and `got:` lines out of its endings; golden `haro/judge/H7`).
+
+**The next step** (decided 2026-12-03, when the Testoor book's chapter 32 named it): the tour of the library's own triples
+written with `--input` and run by `testoor property` on inputs the core makes, as the book runs the tour of its class
+`PriceList` on 200 lists, where the library's tour runs today on the 3 to 8 inputs of each class's domain.
 
 **The differential across a knob's options** the roadmap names with TR5 has no subject in the library's own code: an
 `<R:ALGO>` tag stands only in documents and in the strings of the refinable code's tests. It is P6's knob-space excursion,
@@ -1133,6 +1156,38 @@ A test written in the library's way prints, under a claim that diverged, the res
 claim's line. Without it, nothing changes: a record of before is written as it was, and the goldens that hold such lines
 (`judge/02_diverged`, `haro/judge/H7`) are unchanged (Rule 0). A promise keeps its own `want` (6.2) and is not affected.
 Built 2026-12-02 for the Testoor book's chapter 14, on the Principal's "push, then go for Part III"; 187 of 187 core tests.
+
+### 6.21 The stored verdicts, judged again: `testoor golden`
+
+    testoor golden DIR
+
+The golden harness (`engine/src/testoor_golden_test.zig`) holds the core to every case under `base/testoor/golden/` each
+time its tests run: the same inputs must give the same bytes. `testoor golden` does the same for the judge cases of any
+folder, so a person can watch it (`engine/src/testoor_golden.zig`, which the harness now calls too: one judge of a case,
+not two). A **case** is a folder that holds `record.json` (what a face read of the tour), `output.txt` (what it printed)
+and `meta.json` (how it ended), with the verdict a person checked once, `expected.json` and `expected.txt`; a case of
+protocol 2 or 3 may hold `graph.json`, `names.txt` and `perceptions.json`. DIR is one case, or a folder of them, walked in
+the order of their names, those whose name begins with `.` or `_` left out.
+
+One line for each case: `SAME     PATH`, or `DIFFERS  PATH  FILE, line N` and the two lines, `stored:` and `now:`, cut
+around the first sign where they part when they are long; the paths written with `/` on every system. `expected.txt`, the
+account a person reads, is compared first, then `expected.json`. A line for a person
+to the standard error, `N case(s): K the same as their stored verdict, M different`. **Exit 1** when a case differs or
+cannot be judged, **2** when DIR holds no case. Measured 2026-12-03: the 7 cases of `golden/haro/judge/` and the 14 of
+`golden/judge/` the same. Written for the Testoor book's chapter 33, where a reader runs it on a copy of a case: H7, whose
+`meta.json` without the face's `detail` rule (the rule that keeps `expected:` and `got:` lines out of the endings) is
+judged `BROKE` where the stored verdict says `DIVERGED`, the defect the rule repaired on 2026-11-29 (6.12). A case
+stores the face it was read with, and the harness judges it with that face, so a change to the reader's own rules would
+pass it unseen: a test of the core holds `testoor_reader.zig`'s Haro face to H7's (2026-12-03), and the reader's face
+with its `detail` rule removed fails that test and no other.
+
+**Mistakes put into the judge on purpose, 2026-12-03**: eight, one line each of `engine/src/testoor_verdict.zig`, one at a
+time, each walked by `zig build test-testoor` and the file restored after it. **All eight were caught.** Seven failed the
+golden cases, from 2 to 74 expected files apart: a diverged claim ranked below a kept one (28 files), a tour killed at its
+deadline read as finished (4), a line marked `[fail]` read as kept (18), a claim left after a break read as unjudged (8),
+a tour that judged no claim read as kept (2), a verdict marker read in one case only (74), a line `[ok]` not read as kept
+(50). The eighth, a program that exits 1 read as finished, failed one test of the core and no golden case: no stored
+verdict turns on an exit code of 1 alone, and a case that pins it is owed.
 
 ## 7. Conformance
 
