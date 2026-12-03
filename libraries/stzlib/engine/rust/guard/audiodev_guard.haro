@@ -6,6 +6,11 @@
 # so scene 4 would raise in its first iteration with its sink open and its tone playing. Revision 2 compares them as
 # floats; those two lines change and nothing else. No library had run under revision 1.
 #
+# REVISION 3, frozen at its own commit (stzlib-rust, 2026-12-04). Under revision 2 (2b6dd2953) ToneInto multiplied a
+# float by Sin(0.0f), which Haro answers as the INTEGER 0 (HARO-WHOLEFLOAT-01), so scenes 5 and 6 raised NUMBER_MIX at
+# their first sample on both libraries alike, before any beep was written (19 not run). Revision 3 reads the sine
+# through Float(); that one line changes and nothing else. Revision 2's runs are kept as results/audiodev-r2-*.
+#
 # WHAT THIS IS. The 25 names a stz_audiodev library registers -- the PER-OS half of the sound plane: what devices
 # there are, the playback SINK that drains a pre-rendered ring to the speakers, and CAPTURE that fills a ring from a
 # microphone -- called as stzSound calls them, and compared with values fixed BEFORE either library ran: read from
@@ -283,7 +288,7 @@ func ToneInto(xB, nRate, nStart, nLen, fHz, fAmp)
 		if fBack < fFade
 			fEnv = fBack / fFade
 		end
-		stzenginesoundset(xB, nStart + i, 1, fAmp * fEnv * Sin(fW * fI))
+		stzenginesoundset(xB, nStart + i, 1, fAmp * fEnv * Float(Sin(fW * fI)))
 	end
 end
 
