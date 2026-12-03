@@ -1,4 +1,4 @@
-# results header (stzlib-rust desk): the whole stats guard (frozen: master 8f4b2127c, a 74bc903c5, b 8f4b2127c, c 9f835dbfe, d dc4988478, e 79992ffa3) on the final Rust build of the committed sources, SHA-256 3dbb409c71e2bea0a8bc6ad3549a4b627117ce1c54f2731ddc76f4b68105c8f2; fresh TEMP; STZ_WGPU_DLL unset, so e11's 25 are not run here (they ran 25 of 25 in stats-e-device-rust.txt).
+# results header (stzlib-rust desk): the whole stats guard, every part with the device scene (frozen: master 8f4b2127c, a 74bc903c5, b 8f4b2127c, c 9f835dbfe, d dc4988478, e 79992ffa3), on the final Rust build of the tree at 46ec55d3f, Rust stz_stats.dll SHA-256 87e2ada281a87eb8dbfa1ab97c21b9aa541e5b927f92151e2d42aab224509c2e; STZ_WGPU_DLL=<shared-engine>/zig-out/bin/wgpu_native.dll, the real lease held (lease_run.py), a fresh TEMP. The first run, which needed no fix.
 stats guard -- library: <rust-target>/release/stz_stats.dll
 
 -- Scene a0. the seam: the 54 names of part (a) answer a call --
@@ -56,7 +56,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   stzenginenumbufvariance, kind 0 (population) of 4, 6, 8, 10, 12: 40/5 = 8
   ok   stzenginenumbufstddev, kind 1 (sample): the square root of 10
   ok   stzenginenumbuffree: 1
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene a1. one data set --
   ok   [1..5]: count 5
@@ -195,7 +195,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   1 to 4194304: the sum N(N+1)/2 = 8796095119360, exact
   ok     population variance (N^2 - 1)/12, within 1000
   ok     sample variance N(N+1)/12, within 1000
-  (scene wall time: 32 ms)
+  (scene wall time: 22 ms)
 
 -- Scene a5. handles and the input rule --
   ok   statscreate of an empty list: the null handle 0
@@ -227,7 +227,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   statscount(): one argument missing -- REFUSED stzenginestatscount: takes 1 argument, and 0 were given
   ok   statscount(h, 1): one argument too many -- REFUSED stzenginestatscount: takes 1 argument, and 2 were given
   ok   statsweightedmean([1], 5): the weights are no list -- REFUSED stzenginestatsweightedmean: argument 2 is a number where a list of numbers is wanted
-  (scene wall time: 761 ms)
+  (scene wall time: 529 ms)
 
 -- Scene b0. the seam: the 42 names of part (b) answer a call --
   ok   stzenginetukeyfourths of 1, 2, 3, 4: depths 1.5 and 3.5 -> 1.5, 3.5
@@ -272,7 +272,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   stzenginechi2independence of [[10, 20], [30, 40]]: n 100
   ok   stzengineanova of 1, 2, 3 | 4, 5, 6: F = 13.5 / (4/4) = 13.5
   ok   stzenginecorrelationtest of y = 2x: r 1, statistic inf, p 0
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene b1. special functions and distributions --
   ok   erf(1) = 0.8427007929497149 (special.zig)
@@ -543,7 +543,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   tukeysmooth of a list holding NaN: compared, not sorted, five values
   ok   tukeypolish of a table holding NaN: selected, not sorted, six items
   ok   tukeywindowmedians of a list holding NaN: selected, two medians
-  (scene wall time: 580 ms)
+  (scene wall time: 467 ms)
 
 -- Scene c0. the seam: the 24 names of part (c) answer a call --
   ok   stzenginetreeid3 answers the tree
@@ -652,7 +652,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   ...y = 1
   ok   log at -1 is not finite: status 4, 0 iterations, 1 evaluation, x -1
   ok   the null handle 0: 0
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene c4. the simplex and the solver: optimal, unbounded, infeasible, a branch and bound, a node limit --
   ok   simplexrun of a 2 x 2 program: x = 4, y = 0
@@ -746,7 +746,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   bayestrain(model, 42, x): a number where the text is wanted -- REFUSED stzenginebayestrain: argument 2 is a number where a text is wanted
   ok   gradvalueat with an argument too many -- REFUSED stzenginegradvalueat: takes 2 arguments, and 3 were given
   ok   after a refused gradat the tape still answers: x*y at (2, 3) = 6
-  (scene wall time: 343 ms)
+  (scene wall time: 297 ms)
 
 -- Scene c11. handles after a free, and of another kind --
   ok   a second gradfree of the same handle releases nothing: 0
@@ -757,7 +757,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   gradnodes on a model's handle: another kind -- REFUSED stzenginegradnodes: argument 1 is a handle to another kind of object
   ok   bayesstats on a tape's handle: another kind -- REFUSED stzenginebayesstats: argument 1 is a handle to another kind of object
   ok   gradnodes(12345): a number that is no handle -- REFUSED stzenginegradnodes: argument 1 is no live handle: its object was destroyed, or the number was never a handle
-  (scene wall time: 179 ms)
+  (scene wall time: 128 ms)
 
 -- Scene d0. the seam: the 24 names of part (d) answer a call --
   ok   stzengineeigengeneral: diag(2, 3) has 2 and 3
@@ -905,7 +905,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   an x with no spread has no slope: 0
   ok   one point has no line: 0
   ok   over the shorter list: [1, 2] and [2, 4]
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene d6. the input rule --
   ok   eigengeneral(m, -1): a negative size -- REFUSED stzengineeigengeneral: argument 2 is -1, outside the range of an unsigned 64-bit integer
@@ -927,7 +927,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   fft(re, im, 0, 1): one argument too many -- REFUSED stzenginefft: takes 3 arguments, and 4 were given
   ok   after a refusal the library answers the next call: the dominant bin of the sine is 1
   ok   framecorrmatrix of fewer values than rows x cols answers 0
-  (scene wall time: 423 ms)
+  (scene wall time: 336 ms)
 
 -- Scene e0. the seam: the 61 names of part (e) answer a call, with no device --
   ok   stzenginetsnegpustate: 0, nothing has asked for the device
@@ -1145,7 +1145,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   localradiiofnew of the origin, k 4: every distance 1, radius 1
   ok   localradiiofnew of (3, 0), k 2: 4 and a weight of e^-18.6 on 10
   ok   localradiiofnew with k 5 past n: 0
-  (scene wall time: 8 ms)
+  (scene wall time: 5 ms)
 
 -- Scene e6. trustworthiness --
   ok   0 1 2 3 10 drawn 0 1 2 3 0.5, k 1: T = 1 - 9/15 = 0.4 (trustworthiness.zig)
@@ -1211,7 +1211,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok     the density line of intercept 0: the centroid itself
   ok     20 epochs: the same seed, the same placement
   ok     k 5 past n: 0
-  (scene wall time: 13 ms)
+  (scene wall time: 8 ms)
 
 -- Scene e8. the parametric fits and the decoder --
   ok   ptsnetransform, one linear layer: (13, 27), (12, 26)
@@ -1308,7 +1308,7 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok     cleared: 0
   ok   the variants' names 0 to 5: generic tile tile4 chunk broken, then nothing
   ok     a name of -2 reads @max(-2, 0) = 0: generic
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene e10. the input rule --
   ok   knntopk of a text where a list is wanted -- REFUSED stzengineknntopk: argument 1 is a text where a list of numbers is wanted
@@ -1365,8 +1365,35 @@ stats guard -- library: <rust-target>/release/stz_stats.dll
   ok   tsnegpusetminn(NaN): @max(NaN, 1) = 1
   ok   umapknnvariantname(NaN): @max(NaN, 0) = 0, generic
   ok   umapknnfoundry(n 1.5, ...) with no device: FALLBACK before n is read, 1
-  (scene wall time: 1137 ms)
+  (scene wall time: 887 ms)
 
--- Scene e11. a device, tiny sizes: the joint P, the k-NN, k-means, the witness, the foundry, two fits -- NOT RUN: STZ_WGPU_DLL is not set (25 assertions not run)
+-- Scene e11. a device, tiny sizes: the joint P, the k-NN, k-means, the witness, the foundry, two fits (one child process, under the GPU lease) --
+  ok   tsnegpustate() = 0: nothing has asked for the device yet
+  ok   tsnegpuruntimepath(STZ_WGPU_DLL) = 1
+  ok   tsnegpujointp asked for the device past its gate: tsnegpustate() = 1, the device opened
+  ok   tsnegpujointp of the simplex, on the device: 16 entries
+  ok     an entry off the diagonal is 1/12, within f32's error
+  ok     the diagonal is 0
+  ok     the 16 entries sum to 1, within f32's error
+  ok   tsnegpucounter: 1 P built on the device, 0 fallbacks
+  ok   umapknn of the line 0..3, k 2, on the device: the CPU's table
+  ok   umapgpucounter: 1 table on the device, 0 by a foundry variant, 0 fallbacks
+  ok   kmeansgpurun of two clusters: the CPU's answer, bit for bit
+  ok   kmeansgpucounter: 3 iterations on the device, 1 run, 0 resolved by the CPU, 0 fallbacks
+  ok   trustworthiness forced onto the device (mode 2): the CPU's 0.375
+  ok   umapgpucounter(5) = 1: the witness ran on the device
+  ok   umapknnfoundry(64, 4, 4, 3 repetitions, mask 16: the broken sibling only) = 0, OK
+  ok     the broken sibling is refused by the checker: slot 28 = 0
+  ok     tile, tile4 and chunk were not asked: slots 13, 18, 23 = -2
+  ok     slot 0 = 3 real variants, slot 6 = the hidden n 45, slot 3 = no winner
+  ok   a t-SNE fit of 10 points past the gate lowered to 4: 2 + 60 + 20 numbers
+  ok     60 epochs on the device, 1 fit served, 1 P built there, 0 fallbacks
+  ok     every coordinate is finite
+  ok   a UMAP fit of 10 points past the gate lowered to 4: 3 + 20 numbers
+  ok     50 epochs on the device, 1 fit served, 0 fallbacks
+  ok     every coordinate is finite
+  ok   the gates are back: tsnegpuminn() = 500, umapgpuminn() = 1000
+  (scene wall time: 1949 ms)
 
-stats guard: 1237 passed, 0 failed, 25 not run, of 1262 assertions
+stats guard: 1262 passed, 0 failed, 0 not run, of 1262 assertions
+ALL GREEN: 1262 of 1262
