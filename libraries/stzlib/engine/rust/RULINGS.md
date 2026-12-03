@@ -27,6 +27,19 @@ Principal's, and nothing is deleted, switched in the shared engine, or changed i
 - **RUSTPORT-ENDDATE-01 (a), the end date: DECIDED.** The Principal set the pace: the port is finished as fast as the
   work allows, not by 30 April 2027. The date is re-measured from the night's throughput and written here in the
   morning.
+  **Measured the morning of 2026-12-03, 10:41.** At the delegation (about 01:00) 4 groups had a Rust twin; at 10:41,
+  51 of the 97 are committed, every one green on its FIRST run under a guard frozen before either library ran (two
+  under a guard revision 2, both libraries having agreed against revision 1): 47 groups in about 9.7 hours, 4.8 an
+  hour, with 9 to 12 helpers writing in parallel and this desk freezing, verifying and landing. Of the 46 left, 31
+  are being written (batch 4: perf, hashmap, value, html, similarity, sequence; batch 5: list, string and stk_string,
+  json, csv, db, seclog, intseq, random, yielder, stats, locale and stk_locale, natlang, meta, http, ws, reactor, file
+  and stk_file, system, table, matrix, graph, geo); 9 link large vendored trees (image, neural, gpu, highs, z3, logic,
+  testoor, wasm, asp); 6 are devices (a11y, audiodev, sound, voice, window, gui), whose guards make sound and open
+  windows and so run with a person at the machine (CENTRAL-PERCEPTGATE-01).
+  **The date: every group green on its frozen guard by 2026-12-06** -- batches 4 and 5 by the end of 2026-12-03, the
+  vendored nine on 2026-12-04 and 05, the devices when the Principal is present. A group SWITCHES after that, one by
+  one, on its replay and (where a caller feels speed) its bench; the shared engine's switch and the deletion of the
+  Zig are not this desk's to do (see the reading above) and follow the last switch.
 - **RUSTPORT-ENDDATE-01 (b), the order: DECIDED as proposed, led by throughput.** First the groups the generator
   writes whole (pure Zig, then over vendored C), then handle groups, then lists, then the device and model planes.
 - **RUSTPORT-ENDDATE-01 (c) and RUSTPORT-UNCALLED-01, the 22 groups nothing calls: DECIDED -- ported, not retired.**
