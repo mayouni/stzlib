@@ -1,5 +1,12 @@
 # image_guard.haro -- the frozen host guard of the image group, on haro.exe
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1
+# (8256a125a) had two lines wrong, both libraries agreeing against them: image_refusal.haro's "cannyhugel2" wrote
+# 0 - Pow(10, 300), which Haro refuses as integer - float before any call is made, and image_guard.haro's blur with
+# sigma NaN expected "not nan", where the NaN Haro makes from inf - inf carries its sign bit and Zig's {d} prints it
+# "-nan". Revision 2 writes the threshold as 0.0f - Pow(10, 300) and expects "not -nan"; nothing else changes.
+# Revision 1's runs are kept as results/image-r1-*.
+#
 # WHAT THIS IS. The 79 names a stz_image library registers (ONE image type -- 1, 3 or 4 channels of bytes -- and the
 # grids of f64 an analysis answers, both as gen-keyed handle NUMBERS; the codecs; drawing; channels; geometry;
 # filters; OpenCV's classical operations; warps and polygons; sharpness and the perceptual hash; QR and 1D codes),
@@ -1090,7 +1097,7 @@ func SceneFilters
 	Chk("blur with sigma 0: refused", Refusal(stzengineimageblur(nIA, 0)), "0|image: a blur needs 0 < sigma <= 100, not 0")
 	Chk("blur with sigma 150: refused", Refusal(stzengineimageblur(nIA, 150)), "0|image: a blur needs 0 < sigma <= 100, not 150")
 	Chk("blur with sigma -1.5: refused", Refusal(stzengineimageblur(nIA, -1.5)), "0|image: a blur needs 0 < sigma <= 100, not -1.5")
-	Chk("blur with sigma NaN: refused, NaN named", Refusal(stzengineimageblur(nIA, nInf - nInf)), "0|image: a blur needs 0 < sigma <= 100, not nan")
+	Chk("blur with sigma NaN: refused, NaN named", Refusal(stzengineimageblur(nIA, nInf - nInf)), "0|image: a blur needs 0 < sigma <= 100, not -nan")
 	Chk("otsu of two flat levels, 40 and 200: the first split, 40", stzengineimageotsu(stzengineimagefromraw(4, 2, 1, Copy(Char(40), 4) + Copy(Char(200), 4))), 40)
 	Chk("otsu of A", stzengineimageotsu(nIA), 30)
 	Chk("otsu of C, through its gray", stzengineimageotsu(nIC), 76)

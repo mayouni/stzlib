@@ -1,5 +1,12 @@
 # image_refusal.haro -- one case of scenes 12 and 13 of image_guard.haro, run as a child process
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1
+# (8256a125a) had two lines wrong, both libraries agreeing against them: image_refusal.haro's "cannyhugel2" wrote
+# 0 - Pow(10, 300), which Haro refuses as integer - float before any call is made, and image_guard.haro's blur with
+# sigma NaN expected "not nan", where the NaN Haro makes from inf - inf carries its sign bit and Zig's {d} prints it
+# "-nan". Revision 2 writes the threshold as 0.0f - Pow(10, 300) and expects "not -nan"; nothing else changes.
+# Revision 1's runs are kept as results/image-r1-*.
+#
 # FROZEN with the guard (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_IMAGE_DLL names, runs the one case
 # its argument names, and writes ONE line:
 #   ANSWER <value>     the last call answered (for most of scene 13: the answer, a bar, and the error it left)
@@ -198,7 +205,7 @@ try
 	elseif tCase = "cannyhuge"
 		xA = Made(stzengineimagecanny(Edge(), Pow(10, 300), Pow(10, 301), 0))
 	elseif tCase = "cannyhugel2"
-		xA = Made(stzengineimagecanny(Edge(), 0 - Pow(10, 300), 10, 1))
+		xA = Made(stzengineimagecanny(Edge(), 0.0f - Pow(10, 300), 10, 1))
 	elseif tCase = "adaptivehuge"
 		xA = Made(stzengineimageadaptivemean(Edge(), 3, Pow(10, 300)))
 	elseif tCase = "dothuge"
