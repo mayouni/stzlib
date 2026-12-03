@@ -1,0 +1,383 @@
+# watch_guard.haro -- the frozen host guard of the watch group, on haro.exe
+#
+# WHAT THIS IS. The eleven names a stz_watch library registers -- 64 stopwatches and a monotonic timestamp -- called
+# as the library calls them (StzEngineWatchTimestampNs and Ms bracket a request in stzAppServer, stzAppBackend,
+# stzComputeFederation, stzNetCalibrate and the cluster's deadlines), and compared with what engine/src/watch.zig and
+# ring_bridge_watch.zig at stzlib 9f08c4dec say, BEFORE either library ran. The contract: a stopwatch id is 0 to 63,
+# and any other answers -1 (the elapsed readings -1 ns, so -1/1000 us, -1/10^6 ms, -1/10^9 s); stop of a watch that
+# does not run and resume of a watch that runs answer -2; start begins again from 0, resume adds to what was counted,
+# reset zeroes and stops; us, ms and s are the nanoseconds divided by 1000, 10^6 and 10^9; the timestamp counts
+# nanoseconds from the library's load on a monotonic clock, not from the epoch. stz_watch had no host guard of its
+# stopwatches in stzlib (PORT-MAP.md: 2 of 11 names called by a test).
+#
+# A CLOCK IS ASKED FOR RELATIONS, NEVER FOR ITS VALUES. No assertion names what a clock reads: a later reading is not
+# smaller than an earlier one, a stopped watch holds, the time counted after a known wait is at least that wait, a
+# stopwatch's time lies inside the timestamps read around it, and the units agree exactly (the same division of the
+# same double). THE WAITS: SysSleep(n) sleeps n ms, and Windows may end a sleep up to one timer tick (15.625 ms) early,
+# so each wait sleeps 20 ms longer than the wait its assertion counts on (120 ms for 100, 70 for 50, 50 for 30). An
+# answer that is a whole number crosses as an integer and a fraction as a float, and the two never mix in a
+# comparison, so every reading is compared through Float(), and an exact equality of floats as two inequalities.
+#
+#   7  the input rule: a negative id, a fraction, a number past u32, a text, NaN, infinity, a missing and an extra
+#      argument are refused, never converted. Each case runs in a child process (watch_refusal.haro), so a library that
+#      stops the host is read as an exit code.
+#
+# THE LAW. This file and watch_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_WATCH_DLL=<absolute path of the library> haro watch_guard.haro
+# The exit code is the number of assertions that failed or did not run. Its sleeps add up to 445 ms.
+#
+# ASSERTION COUNT: 74 -- 11 for the seam, 63 in scenes 1 to 7 (10 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 74
+$tDll = SysGet("STZ_WATCH_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_WATCH_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "watch guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. ids outside 0 to 63", 1)
+Scene("2. start, stop, resume, reset: what each answers and what it leaves", 2)
+Scene("3. a stopped watch holds, a running watch advances, and the units agree", 3)
+Scene("4. a known wait", 4)
+Scene("5. resume adds a second run and not the time stood stopped", 5)
+Scene("6. the timestamp: monotonic, from the library's load", 6)
+Scene("7. the input rule: a value the type cannot hold is refused, never converted", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "watch guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneBounds()
+		elseif nWhich = 2
+			SceneStates()
+		elseif nWhich = 3
+			SceneHoldAndAdvance()
+		elseif nWhich = 4
+			SceneKnownWait()
+		elseif nWhich = 5
+			SceneResume()
+		elseif nWhich = 6
+			SceneTimestamp()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# a reading equals a float exactly: two inequalities, since = on two floats is refused
+func Same(xGot, fWant)
+	fGot = Float(xGot)
+	return fGot >= fWant and fGot <= fWant
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "watch_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginewatch") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (11) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. Watch 0 is
+# started, stopped, resumed and reset, so its readings are all 0 after.
+
+func SceneSeam
+	try
+		Chk("stzenginewatchstart answers 0", stzenginewatchstart(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchstart raised: " + e
+	end
+	try
+		Chk("stzenginewatchstop answers 0", stzenginewatchstop(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchstop raised: " + e
+	end
+	try
+		Chk("stzenginewatchresume answers 0", stzenginewatchresume(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchresume raised: " + e
+	end
+	try
+		Chk("stzenginewatchreset answers 0", stzenginewatchreset(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchreset raised: " + e
+	end
+	try
+		Chk("stzenginewatchelapsedns answers 0 after a reset", stzenginewatchelapsedns(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchelapsedns raised: " + e
+	end
+	try
+		Chk("stzenginewatchelapsedus answers 0 after a reset", stzenginewatchelapsedus(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchelapsedus raised: " + e
+	end
+	try
+		Chk("stzenginewatchelapsedms answers 0 after a reset", stzenginewatchelapsedms(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchelapsedms raised: " + e
+	end
+	try
+		Chk("stzenginewatchelapseds answers 0 after a reset", stzenginewatchelapseds(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchelapseds raised: " + e
+	end
+	try
+		Chk("stzenginewatchisrunning answers 0 after a reset", stzenginewatchisrunning(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchisrunning raised: " + e
+	end
+	try
+		Chk("stzenginewatchtimestampns answers a number from 0", Float(stzenginewatchtimestampns()) >= 0.0f, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchtimestampns raised: " + e
+	end
+	try
+		Chk("stzenginewatchtimestampms answers a number from 0", Float(stzenginewatchtimestampms()) >= 0.0f, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewatchtimestampms raised: " + e
+	end
+end
+
+# ---- scene 1: ids outside 0 to 63 (13) ----------------------------------------------------------------------------------
+
+func SceneBounds
+	Chk("start(64): -1, the ids are 0 to 63",                     stzenginewatchstart(64), -1)
+	Chk("stop(64): -1",                                           stzenginewatchstop(64), -1)
+	Chk("resume(64): -1",                                         stzenginewatchresume(64), -1)
+	Chk("reset(64): -1",                                          stzenginewatchreset(64), -1)
+	Chk("is_running(65): -1",                                     stzenginewatchisrunning(65), -1)
+	Chk("elapsed_ns(64) = -1",                                    stzenginewatchelapsedns(64), -1)
+	Chk("elapsed_us(64) = -1 / 1000",                             stzenginewatchelapsedus(64), -0.001f)
+	Chk("elapsed_ms(64) = -1 / 10^6",                             stzenginewatchelapsedms(64), -0.000001f)
+	Chk("elapsed_s(64) = -1 / 10^9",                              stzenginewatchelapseds(64), -0.000000001f)
+	Chk("start(4294967295), the largest u32: -1",                 stzenginewatchstart(4294967295), -1)
+	Chk("start(63), the last id: 0",                              stzenginewatchstart(63), 0)
+	stzenginewatchreset(63)
+	Chk("a watch never started does not run: is_running(40) = 0", stzenginewatchisrunning(40), 0)
+	Chk("and has counted 0 ns",                                   stzenginewatchelapsedns(40), 0)
+end
+
+# ---- scene 2: the states of one watch (14) ------------------------------------------------------------------------------
+
+func SceneStates
+	stzenginewatchreset(5)
+	Chk("a reset watch does not run",                             stzenginewatchisrunning(5), 0)
+	Chk("stop of a watch that does not run: -2",                  stzenginewatchstop(5), -2)
+	Chk("resume of a stopped watch answers 0",                    stzenginewatchresume(5), 0)
+	Chk("then it runs",                                           stzenginewatchisrunning(5), 1)
+	Chk("resume of a running watch: -2",                          stzenginewatchresume(5), -2)
+	Chk("start of a running watch answers 0: it starts again",    stzenginewatchstart(5), 0)
+	Chk("it runs",                                                stzenginewatchisrunning(5), 1)
+	Chk("stop answers 0",                                         stzenginewatchstop(5), 0)
+	Chk("it no longer runs",                                      stzenginewatchisrunning(5), 0)
+	Chk("a second stop: -2",                                      stzenginewatchstop(5), -2)
+	Chk("reset of a stopped watch answers 0",                     stzenginewatchreset(5), 0)
+	stzenginewatchstart(5)
+	Chk("reset of a running watch answers 0",                     stzenginewatchreset(5), 0)
+	Chk("and stops it",                                           stzenginewatchisrunning(5), 0)
+	Chk("and zeroes it",                                          stzenginewatchelapsedns(5), 0)
+end
+
+# ---- scene 3: hold, advance, units (6) ----------------------------------------------------------------------------------
+
+func SceneHoldAndAdvance
+	stzenginewatchstart(6)
+	SysSleep(5)
+	stzenginewatchstop(6)
+	xE = stzenginewatchelapsedns(6)
+	SysSleep(30)
+	Chk("a stopped watch holds: the same reading 30 ms later",    stzenginewatchelapsedns(6), xE)
+	Chk("its microseconds are its nanoseconds / 1000, exactly",   Same(stzenginewatchelapsedus(6), Float(xE) / 1000.0f), true)
+	Chk("its milliseconds are its nanoseconds / 10^6, exactly",   Same(stzenginewatchelapsedms(6), Float(xE) / 1000000.0f), true)
+	Chk("its seconds are its nanoseconds / 10^9, exactly",        Same(stzenginewatchelapseds(6), Float(xE) / 1000000000.0f), true)
+	stzenginewatchstart(6)
+	xA = stzenginewatchelapsedns(6)
+	SysSleep(30)
+	xB = stzenginewatchelapsedns(6)
+	Chk("a running watch advances: a reading 30 ms later is larger", Float(xB) > Float(xA), true)
+	xC = stzenginewatchelapsedns(6)
+	Chk("and the next is not smaller",                            Float(xC) >= Float(xB), true)
+	stzenginewatchstop(6)
+end
+
+# ---- scene 4: a known wait (7) ------------------------------------------------------------------------------------------
+# A sleep of 120 ms is a wait of at least 100 ms (see THE WAITS above). The timestamps read just before start and just
+# after stop bracket the watch's run, so its time is at most their difference.
+
+func SceneKnownWait
+	xT0 = stzenginewatchtimestampns()
+	stzenginewatchstart(7)
+	SysSleep(120)
+	stzenginewatchstop(7)
+	xT1 = stzenginewatchtimestampns()
+	Chk("after a wait of at least 100 ms: elapsed_ms >= 100",     Float(stzenginewatchelapsedms(7)) >= 100.0f, true)
+	Chk("elapsed_ns >= 100,000,000",                              Float(stzenginewatchelapsedns(7)) >= 100000000.0f, true)
+	Chk("elapsed_us >= 100,000",                                  Float(stzenginewatchelapsedus(7)) >= 100000.0f, true)
+	Chk("elapsed_s >= 0.1",                                       Float(stzenginewatchelapseds(7)) >= 0.1f, true)
+	Chk("the run lies inside the timestamps read around it",      Float(stzenginewatchelapsedns(7)) <= Float(xT1) - Float(xT0), true)
+	Chk("the unit is right: elapsed_ms < 60,000",                 Float(stzenginewatchelapsedms(7)) < 60000.0f, true)
+	Chk("elapsed_s < 60",                                         Float(stzenginewatchelapseds(7)) < 60.0f, true)
+end
+
+# ---- scene 5: resume (6) ------------------------------------------------------------------------------------------------
+# Run 70 ms, stop, stand stopped 70 ms, resume, run 70 ms, stop. Each 70 ms is at least 50.
+
+func SceneResume
+	stzenginewatchreset(8)
+	stzenginewatchstart(8)
+	SysSleep(70)
+	stzenginewatchstop(8)
+	xT1 = stzenginewatchtimestampns()
+	xE1 = stzenginewatchelapsedns(8)
+	Chk("the first run counted at least 50 ms",                   Float(xE1) >= 50000000.0f, true)
+	SysSleep(70)
+	stzenginewatchresume(8)
+	SysSleep(70)
+	stzenginewatchstop(8)
+	xT2 = stzenginewatchtimestampns()
+	xE2 = stzenginewatchelapsedns(8)
+	Chk("resume adds the second run: at least 50 ms more",        Float(xE2) - Float(xE1) >= 50000000.0f, true)
+	Chk("and not the time it stood stopped: what it added is at least 50 ms less than the clock's", Float(xE2) - Float(xE1) + 50000000.0f <= Float(xT2) - Float(xT1), true)
+	stzenginewatchstart(8)
+	Chk("start begins again from 0: a reading now is below the total before it", Float(stzenginewatchelapsedns(8)) < Float(xE2), true)
+	Chk("reset answers 0",                                        stzenginewatchreset(8), 0)
+	Chk("and zeroes the total",                                   stzenginewatchelapsedns(8), 0)
+end
+
+# ---- scene 6: the timestamp (7) -----------------------------------------------------------------------------------------
+
+func SceneTimestamp
+	xT1 = stzenginewatchtimestampns()
+	SysSleep(50)
+	xT2 = stzenginewatchtimestampns()
+	Chk("a timestamp read later is larger",                       Float(xT2) > Float(xT1), true)
+	Chk("by at least the 30 ms waited",                           Float(xT2) - Float(xT1) >= 30000000.0f, true)
+	xM1 = stzenginewatchtimestampms()
+	xN = stzenginewatchtimestampns()
+	xM2 = stzenginewatchtimestampms()
+	Chk("ms and ns read one clock: the ms before <= the ns / 10^6", Float(xM1) <= Float(xN) / 1000000.0f, true)
+	Chk("and the ns / 10^6 <= the ms after",                      Float(xN) / 1000000.0f <= Float(xM2), true)
+	Chk("counted from 0",                                         Float(xM1) >= 0.0f, true)
+	Chk("from the library's load, not the epoch: under an hour",  Float(xM2) < 3600000.0f, true)
+	nBack = 0
+	xPrev = stzenginewatchtimestampns()
+	for i = 1 to 1000
+		xNow = stzenginewatchtimestampns()
+		if Float(xNow) < Float(xPrev)
+			nBack = nBack + 1
+		end
+		xPrev = xNow
+	end
+	Chk("1,000 readings in a row: none smaller than the one before", nBack, 0)
+end
+
+# ---- scene 7: the input rule (10) ---------------------------------------------------------------------------------------
+# The cases are written in watch_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("start(-1): a negative id is no u32", "negative")
+	ChkRefused("start(1.5): a fraction is no id", "fraction")
+	ChkRefused("start(4294967296): past the largest u32", "aboveu32")
+	ChkRefused("start(" + $tQ + "3" + $tQ + "): a text where an id is wanted", "text")
+	ChkRefused("start(NaN)", "nan")
+	ChkRefused("elapsed_ns(infinity)", "infinity")
+	ChkRefused("start(): the id missing", "missing")
+	ChkRefused("start(1, 2): one argument too many", "extra")
+	ChkRefused("timestamp_ns(1): an argument where none is taken", "tsextra")
+	ChkAnswer("a refused start starts nothing: is_running(1) = 0", "after", "0")
+end

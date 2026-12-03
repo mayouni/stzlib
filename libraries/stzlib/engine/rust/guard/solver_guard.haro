@@ -1,0 +1,306 @@
+# solver_guard.haro -- the frozen host guard of the solver group, on haro.exe
+#
+# WHAT THIS IS. The eight names a stz_solver library registers, called as a Haro program calls them, and compared with
+# values fixed BEFORE either library ran: read from engine/src/solver.zig and ring_bridge_solver.zig at stzlib
+# 9f08c4dec and computed by hand. The test blocks of the registered functions are carried into scenes 1 to 5. Every
+# expected double is chosen so its text is exact (2.5, -0.25, 7.5); answers are compared as text. stz_solver had no
+# host guard in stzlib, and no library file calls it (PORT-MAP.md); this is its first.
+#
+# The contract as solver.zig writes it: every argument is a double, NaN and the infinities included; NaN is also an
+# answer, meaning "no root" (a linear equation with a = 0, a quadratic with a negative discriminant); a quadratic with
+# a = 0 is solved as the linear equation b x + c = 0; inverse_lerp of an empty range answers 0; clamp is
+# @max(min, @min(max, value)), so a NaN value yields to the upper bound and inverted bounds answer the lower one. The
+# Reg table registers map_range as stzenginessolvermaprange, with a doubled s, and this guard calls it by that name.
+#
+#   6  THE INPUT RULE: a text, a list, a missing and an extra argument, and an integer a double cannot hold exactly
+#      (2^53 + 1) are refused, never converted. Each case runs in a child process (solver_refusal.haro, on the same
+#      haro), so a library that STOPS the host on such a value is seen as an exit code, and the guard goes on.
+#
+# THE LAW. This file and solver_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_SOLVER_DLL=<absolute path of the library> haro solver_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 69 -- 8 for the seam, 53 in scenes 1 to 5, 8 in scene 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 69
+$tDll = SysGet("STZ_SOLVER_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_SOLVER_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "solver guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. linear: a x + b = 0", 1)
+Scene("2. the discriminant of a x^2 + b x + c", 2)
+Scene("3. the two roots of a quadratic", 3)
+Scene("4. lerp and inverse_lerp", 4)
+Scene("5. clamp and map_range", 5)
+Scene("6. the input rule: a value the type cannot hold is refused, never converted", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "solver guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneLinear()
+		elseif nWhich = 2
+			SceneDiscriminant()
+		elseif nWhich = 3
+			SceneRoots()
+		elseif nWhich = 4
+			SceneLerp()
+		elseif nWhich = 5
+			SceneClamp()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# a NaN is written "nan" or "-nan" by its sign bit, which carries no meaning: both read as "nan"
+func NaNText(xV)
+	tV = String(xV)
+	if tV = "-nan"
+		return "nan"
+	end
+	return tV
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "solver_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "solver") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (8) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginesolverlinear answers -2 for 3x + 6 = 0", stzenginesolverlinear(3, 6), -2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesolverlinear raised: " + e
+	end
+	try
+		Chk("stzenginesolverquadraticdiscriminant answers 1 for x^2 - 3x + 2", stzenginesolverquadraticdiscriminant(1, -3, 2), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesolverquadraticdiscriminant raised: " + e
+	end
+	try
+		Chk("stzenginesolverquadraticroot1 answers 2 for x^2 - 3x + 2", stzenginesolverquadraticroot1(1, -3, 2), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesolverquadraticroot1 raised: " + e
+	end
+	try
+		Chk("stzenginesolverquadraticroot2 answers 1 for x^2 - 3x + 2", stzenginesolverquadraticroot2(1, -3, 2), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesolverquadraticroot2 raised: " + e
+	end
+	try
+		Chk("stzenginesolverlerp answers 5 halfway from 0 to 10", stzenginesolverlerp(0, 10, 0.5), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesolverlerp raised: " + e
+	end
+	try
+		Chk("stzenginesolverinverselerp answers 0.5 for 5 in 0..10", stzenginesolverinverselerp(0, 10, 5), 0.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesolverinverselerp raised: " + e
+	end
+	try
+		Chk("stzenginesolverclamp answers 5 for 5 in 0..10", stzenginesolverclamp(5, 0, 10), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesolverclamp raised: " + e
+	end
+	try
+		Chk("stzenginessolvermaprange answers 50 for 5 from 0..10 to 0..100", stzenginessolvermaprange(5, 0, 10, 0, 100), 50)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginessolvermaprange raised: " + e
+	end
+end
+
+# ---- scene 1: linear (7) ---------------------------------------------------------------------------------------------------
+
+func SceneLinear
+	xI = Pow(10, 400)
+	xN = xI - xI
+	Chk("linear(3, 6) = -2",                     stzenginesolverlinear(3, 6), -2)
+	Chk("linear(1, -5) = 5",                     stzenginesolverlinear(1, -5), 5)
+	Chk("linear(2, 1) = -0.5",                   stzenginesolverlinear(2, 1), -0.5)
+	Chk("linear(4, -10) = 2.5",                  stzenginesolverlinear(4, -10), 2.5)
+	Chk("linear(0, 5) is NaN: no root",          NaNText(stzenginesolverlinear(0, 5)), "nan")
+	Chk("linear(0, 0) is NaN: a = 0 decides",    NaNText(stzenginesolverlinear(0, 0)), "nan")
+	Chk("linear(NaN, 1) is NaN",                 NaNText(stzenginesolverlinear(xN, 1)), "nan")
+end
+
+# ---- scene 2: the discriminant (6) -----------------------------------------------------------------------------------------
+
+func SceneDiscriminant
+	Chk("disc(1, -2, 1) = 0",                    stzenginesolverquadraticdiscriminant(1, -2, 1), 0)
+	Chk("disc(1, -3, 2) = 1",                    stzenginesolverquadraticdiscriminant(1, -3, 2), 1)
+	Chk("disc(1, 0, 1) = -4",                    stzenginesolverquadraticdiscriminant(1, 0, 1), -4)
+	Chk("disc(2, 5, -3) = 49",                   stzenginesolverquadraticdiscriminant(2, 5, -3), 49)
+	Chk("disc(0.5, 1, 0.5) = 0",                 stzenginesolverquadraticdiscriminant(0.5, 1, 0.5), 0)
+	Chk("disc(0, 3, 7) = 9",                     stzenginesolverquadraticdiscriminant(0, 3, 7), 9)
+end
+
+# ---- scene 3: the roots (16) -----------------------------------------------------------------------------------------------
+# root1 is (-b + sqrt d) / 2a and root2 is (-b - sqrt d) / 2a, so with a < 0 root1 is the smaller.
+
+func SceneRoots
+	Chk("x^2 - 3x + 2: root1 = 2",               stzenginesolverquadraticroot1(1, -3, 2), 2)
+	Chk("  root2 = 1",                           stzenginesolverquadraticroot2(1, -3, 2), 1)
+	Chk("2x^2 + 5x - 3: root1 = 0.5",            stzenginesolverquadraticroot1(2, 5, -3), 0.5)
+	Chk("  root2 = -3",                          stzenginesolverquadraticroot2(2, 5, -3), -3)
+	Chk("x^2 - 2x + 1: root1 = 1 (d = 0)",       stzenginesolverquadraticroot1(1, -2, 1), 1)
+	Chk("  root2 = 1",                           stzenginesolverquadraticroot2(1, -2, 1), 1)
+	Chk("4x^2 + 4x + 1: root1 = -0.5",           stzenginesolverquadraticroot1(4, 4, 1), -0.5)
+	Chk("  root2 = -0.5",                        stzenginesolverquadraticroot2(4, 4, 1), -0.5)
+	Chk("-x^2 + 4: root1 = -2 (a < 0)",          stzenginesolverquadraticroot1(-1, 0, 4), -2)
+	Chk("  root2 = 2",                           stzenginesolverquadraticroot2(-1, 0, 4), 2)
+	Chk("x^2 + 1: root1 is NaN (d < 0)",         NaNText(stzenginesolverquadraticroot1(1, 0, 1)), "nan")
+	Chk("  root2 is NaN",                        NaNText(stzenginesolverquadraticroot2(1, 0, 1)), "nan")
+	Chk("a = 0, 2x - 4: root1 = 2, the linear root", stzenginesolverquadraticroot1(0, 2, -4), 2)
+	Chk("  root2 = 2",                           stzenginesolverquadraticroot2(0, 2, -4), 2)
+	Chk("a = 0, b = 0, c = 5: root1 is NaN",     NaNText(stzenginesolverquadraticroot1(0, 0, 5)), "nan")
+	Chk("  root2 is NaN",                        NaNText(stzenginesolverquadraticroot2(0, 0, 5)), "nan")
+end
+
+# ---- scene 4: lerp and inverse_lerp (11) -----------------------------------------------------------------------------------
+
+func SceneLerp
+	Chk("lerp(0, 10, 0.5) = 5",                  stzenginesolverlerp(0, 10, 0.5), 5)
+	Chk("lerp(2, 4, 0.25) = 2.5",                stzenginesolverlerp(2, 4, 0.25), 2.5)
+	Chk("lerp(10, 20, 2) = 30: t past 1 extends the line", stzenginesolverlerp(10, 20, 2), 30)
+	Chk("lerp(5, -5, 0.5) = 0",                  stzenginesolverlerp(5, -5, 0.5), 0)
+	Chk("lerp(1, 3, -1) = -1",                   stzenginesolverlerp(1, 3, -1), -1)
+	Chk("lerp(7, 7, 100) = 7",                   stzenginesolverlerp(7, 7, 100), 7)
+	Chk("inverse_lerp(0, 10, 5) = 0.5",          stzenginesolverinverselerp(0, 10, 5), 0.5)
+	Chk("inverse_lerp(2, 2, 7) = 0: an empty range", stzenginesolverinverselerp(2, 2, 7), 0)
+	Chk("inverse_lerp(10, 20, 25) = 1.5",        stzenginesolverinverselerp(10, 20, 25), 1.5)
+	Chk("inverse_lerp(4, 0, 1) = 0.75: a falling range", stzenginesolverinverselerp(4, 0, 1), 0.75)
+	Chk("inverse_lerp(0, 8, -2) = -0.25",        stzenginesolverinverselerp(0, 8, -2), -0.25)
+end
+
+# ---- scene 5: clamp and map_range (13) -------------------------------------------------------------------------------------
+
+func SceneClamp
+	xI = Pow(10, 400)
+	xN = xI - xI
+	Chk("clamp(5, 0, 10) = 5",                   stzenginesolverclamp(5, 0, 10), 5)
+	Chk("clamp(-5, 0, 10) = 0",                  stzenginesolverclamp(-5, 0, 10), 0)
+	Chk("clamp(15, 0, 10) = 10",                 stzenginesolverclamp(15, 0, 10), 10)
+	Chk("clamp(10, 0, 10) = 10: the bound itself", stzenginesolverclamp(10, 0, 10), 10)
+	Chk("clamp(2.25, 0, 10) = 2.25",             stzenginesolverclamp(2.25, 0, 10), 2.25)
+	Chk("clamp(5, 10, 0) = 10: inverted bounds answer the lower one", stzenginesolverclamp(5, 10, 0), 10)
+	Chk("clamp(NaN, 0, 10) = 10: @min passes over a NaN", stzenginesolverclamp(xN, 0, 10), 10)
+	Chk("clamp(5, -infinity, infinity) = 5",     stzenginesolverclamp(5, 0.0f - xI, xI), 5)
+	Chk("map_range(5, 0, 10, 0, 100) = 50",      stzenginessolvermaprange(5, 0, 10, 0, 100), 50)
+	Chk("map_range(15, 10, 20, 100, 200) = 150", stzenginessolvermaprange(15, 10, 20, 100, 200), 150)
+	Chk("map_range(3, 3, 3, 7, 9) = 7: an empty range maps to the start", stzenginessolvermaprange(3, 3, 3, 7, 9), 7)
+	Chk("map_range(1, 0, 4, 10, 0) = 7.5: onto a falling range", stzenginessolvermaprange(1, 0, 4, 10, 0), 7.5)
+	Chk("map_range(20, 0, 10, 0, 100) = 200: no clamping", stzenginessolvermaprange(20, 0, 10, 0, 100), 200)
+end
+
+# ---- scene 6: the input rule (8) -------------------------------------------------------------------------------------------
+# The cases are written in solver_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("linear(" + $tQ + "3" + $tQ + ", 6): a text is no number", "text")
+	ChkRefused("quadraticroot1(1, -3, " + $tQ + "2" + $tQ + "): a text as the third argument", "textthird")
+	ChkRefused("clamp([1], 0, 10): a list is no number", "list")
+	ChkRefused("linear(9007199254740993, 1): 2^53 + 1, which no double holds exactly", "inexact")
+	ChkRefused("linear(3): one argument missing", "missing")
+	ChkRefused("linear(3, 6, 1): one argument too many", "extra")
+	ChkRefused("map_range(5, 0, 10, 0): the fifth argument missing", "maprangefour")
+	ChkAnswer("after a refusal the library answers the next call: linear(3, 6) = -2", "after", "-2")
+end

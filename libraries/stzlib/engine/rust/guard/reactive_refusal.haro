@@ -1,0 +1,57 @@
+# reactive_refusal.haro -- one case of scenes 4 and 6 of reactive_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_REACTIVE_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro reactive_refusal.haro <case>
+
+LoadLib(SysGet("STZ_REACTIVE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "createnumber"
+		xA = stzengine_reactive_create_channel(42)
+	elseif tCase = "emitnumber"
+		xA = stzengine_reactive_create_channel("c")
+		xA = stzengine_reactive_emit("c", 42)
+	elseif tCase = "unsubtext"
+		xA = stzengine_reactive_unsubscribe("1")
+	elseif tCase = "unsubfraction"
+		xA = stzengine_reactive_unsubscribe(1.5)
+	elseif tCase = "unsubabove"
+		xA = stzengine_reactive_unsubscribe(3000000000)
+	elseif tCase = "unsubnan"
+		xI = Pow(10, 400)
+		xA = stzengine_reactive_unsubscribe(xI - xI)
+	elseif tCase = "unsubinf"
+		xA = stzengine_reactive_unsubscribe(Pow(10, 400))
+	elseif tCase = "missing"
+		xA = stzengine_reactive_create_channel()
+	elseif tCase = "extra"
+		xA = stzengine_reactive_create_channel("a", "b")
+	elseif tCase = "countextra"
+		xA = stzengine_reactive_channel_count(1)
+	elseif tCase = "after"
+		try
+			xA = stzengine_reactive_create_channel(42)
+		catch e
+			xA = 0
+		end
+		xA = stzengine_reactive_channel_count()
+	elseif tCase = "firstgen"
+		xA = stzengine_reactive_create_channel("first")
+		xA = stzengine_reactive_channel_generation("first")
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

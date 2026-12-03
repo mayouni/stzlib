@@ -1,0 +1,372 @@
+# gridnav_guard.haro -- the frozen host guard of the gridnav group, on haro.exe
+#
+# WHAT THIS IS. The nine names a stz_gridnav library registers, called as stzGridNav.ring calls them, and compared with
+# values fixed BEFORE either library ran: read from engine/src/gridnav.zig and ring_bridge_gridnav.zig at stzlib
+# 9f08c4dec (its eight test blocks among them), and computed by hand. The contract: one process-wide grid of rows x
+# cols and one position; create answers 0 and puts the position at (0, 0), or -1 for a side of 0 or less and changes
+# nothing; set_pos keeps any position, inside the grid or not, and answers nothing; move takes a direction, 0 up,
+# 1 right, 2 down, 3 left, and answers 0, or -1 for another direction or a step off the grid, which leaves the position;
+# neighbor_count counts the up, down, left and right cells inside the grid; is_valid answers 1 or 0; distance is the
+# Manhattan distance and needs no grid; reset forgets the grid and puts the position at (0, 0).
+#
+# The grid is process-wide, so every scene begins with create or reset and asks only what its own calls made.
+#   8  the input rule: a fraction, a number past i32 either way, a text, NaN, infinity, a missing and an extra
+#      argument are refused, never converted
+#   9  an answer or a step the arithmetic of i32 cannot hold is refused, never wrapped: a distance past 2^31 - 1, the
+#      row above -2^31, the row below 2^31 - 1
+#   Each case of scenes 8 and 9 runs in a child process (gridnav_refusal.haro), so a library that stops the host is
+#   read as an exit code.
+#
+# THE LAW. This file and gridnav_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_GRIDNAV_DLL=<absolute path of the library> haro gridnav_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 95 -- 9 for the seam, 86 in scenes 1 to 9 (14 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 95
+$tDll = SysGet("STZ_GRIDNAV_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_GRIDNAV_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "gridnav guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 8 and 9, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. create: the sides, the position it sets, a refused create", 1)
+Scene("2. set_pos keeps any position", 2)
+Scene("3. move: four directions, the edges, from outside the grid", 3)
+Scene("4. neighbor_count", 4)
+Scene("5. is_valid", 5)
+Scene("6. distance", 6)
+Scene("7. reset", 7)
+Scene("8. the input rule: a value the type cannot hold is refused, never converted", 8)
+Scene("9. an answer or a step past i32 is refused, never wrapped", 9)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "gridnav guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneCreate()
+		elseif nWhich = 2
+			ScenePosition()
+		elseif nWhich = 3
+			SceneMove()
+		elseif nWhich = 4
+			SceneNeighbors()
+		elseif nWhich = 5
+			SceneIsValid()
+		elseif nWhich = 6
+			SceneDistance()
+		elseif nWhich = 7
+			SceneReset()
+		elseif nWhich = 8
+			SceneInputRule()
+		else
+			ScenePastI32()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "gridnav_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function (every name begins stzenginegrid), and it is not Haro's
+	# error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginegrid") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (9) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginegridcreate answers 0", stzenginegridcreate(5, 5), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegridcreate raised: " + e
+	end
+	try
+		Chk("stzenginegridsetpos answers nothing", stzenginegridsetpos(1, 2), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegridsetpos raised: " + e
+	end
+	try
+		Chk("stzenginegridgetrow answers 1", stzenginegridgetrow(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegridgetrow raised: " + e
+	end
+	try
+		Chk("stzenginegridgetcol answers 2", stzenginegridgetcol(), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegridgetcol raised: " + e
+	end
+	try
+		Chk("stzenginegridmove answers 0: right, to (1, 3)", stzenginegridmove(1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegridmove raised: " + e
+	end
+	try
+		Chk("stzenginegridneighborcount answers 4 at (1, 3) of 5 x 5", stzenginegridneighborcount(), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegridneighborcount raised: " + e
+	end
+	try
+		Chk("stzenginegridisvalid answers 1 for (4, 4)", stzenginegridisvalid(4, 4), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegridisvalid raised: " + e
+	end
+	try
+		Chk("stzenginegriddistance answers 7 from (1, 2) to (4, 6)", stzenginegriddistance(1, 2, 4, 6), 7)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegriddistance raised: " + e
+	end
+	try
+		Chk("stzenginegridreset answers nothing", stzenginegridreset(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegridreset raised: " + e
+	end
+end
+
+# ---- scene 1: create (14) -----------------------------------------------------------------------------------------------
+
+func SceneCreate
+	Chk("create(5, 5) answers 0",                                 stzenginegridcreate(5, 5), 0)
+	Chk("the position starts at row 0",                           stzenginegridgetrow(), 0)
+	Chk("and column 0",                                           stzenginegridgetcol(), 0)
+	stzenginegridsetpos(2, 3)
+	Chk("create(0, 5): -1",                                       stzenginegridcreate(0, 5), -1)
+	Chk("create(5, 0): -1",                                       stzenginegridcreate(5, 0), -1)
+	Chk("create(-1, 5): -1",                                      stzenginegridcreate(-1, 5), -1)
+	Chk("a refused create keeps the grid: (4, 4) is still in it", stzenginegridisvalid(4, 4), 1)
+	Chk("and the position: row 2",                                stzenginegridgetrow(), 2)
+	Chk("create(4, 6) answers 0",                                 stzenginegridcreate(4, 6), 0)
+	Chk("a new grid puts the position back at row 0",             stzenginegridgetrow(), 0)
+	Chk("and column 0",                                           stzenginegridgetcol(), 0)
+	Chk("create(1, 1), the smallest grid, answers 0",             stzenginegridcreate(1, 1), 0)
+	Chk("create(2147483647, 2147483647), the largest, answers 0", stzenginegridcreate(2147483647, 2147483647), 0)
+	Chk("its last cell is in it",                                 stzenginegridisvalid(2147483646, 2147483646), 1)
+end
+
+# ---- scene 2: set_pos (6) -----------------------------------------------------------------------------------------------
+
+func ScenePosition
+	stzenginegridcreate(10, 10)
+	Chk("set_pos(3, 7) answers nothing",                          stzenginegridsetpos(3, 7), "")
+	Chk("row = 3",                                                stzenginegridgetrow(), 3)
+	Chk("col = 7",                                                stzenginegridgetcol(), 7)
+	stzenginegridsetpos(20, -4)
+	Chk("set_pos keeps a position outside the grid: row 20",      stzenginegridgetrow(), 20)
+	Chk("col -4",                                                 stzenginegridgetcol(), -4)
+	Chk("which is_valid answers 0",                               stzenginegridisvalid(20, -4), 0)
+end
+
+# ---- scene 3: move (24) -------------------------------------------------------------------------------------------------
+
+func SceneMove
+	stzenginegridcreate(5, 5)
+	stzenginegridsetpos(2, 2)
+	Chk("move 1, right: 0",                                       stzenginegridmove(1), 0)
+	Chk("col = 3",                                                stzenginegridgetcol(), 3)
+	Chk("move 2, down: 0",                                        stzenginegridmove(2), 0)
+	Chk("row = 3",                                                stzenginegridgetrow(), 3)
+	Chk("move 0, up: 0",                                          stzenginegridmove(0), 0)
+	Chk("row = 2",                                                stzenginegridgetrow(), 2)
+	Chk("move 3, left: 0",                                        stzenginegridmove(3), 0)
+	Chk("col = 2",                                                stzenginegridgetcol(), 2)
+	Chk("move 4, no direction: -1",                               stzenginegridmove(4), -1)
+	Chk("move -1, no direction: -1",                              stzenginegridmove(-1), -1)
+	Chk("the position did not change: row 2",                     stzenginegridgetrow(), 2)
+	Chk("col 2",                                                  stzenginegridgetcol(), 2)
+	stzenginegridcreate(3, 3)
+	Chk("from (0, 0), up: -1, off the grid",                      stzenginegridmove(0), -1)
+	Chk("left: -1",                                               stzenginegridmove(3), -1)
+	Chk("still at row 0",                                         stzenginegridgetrow(), 0)
+	Chk("col 0",                                                  stzenginegridgetcol(), 0)
+	Chk("right: 0",                                               stzenginegridmove(1), 0)
+	Chk("right again: 0",                                         stzenginegridmove(1), 0)
+	Chk("a third right, from the last column: -1",                stzenginegridmove(1), -1)
+	Chk("col = 2",                                                stzenginegridgetcol(), 2)
+	stzenginegridsetpos(2, 2)
+	Chk("from the last cell, down: -1",                           stzenginegridmove(2), -1)
+	stzenginegridsetpos(10, 10)
+	Chk("from outside the grid, a step that stays outside: -1",   stzenginegridmove(0), -1)
+	stzenginegridsetpos(3, 1)
+	Chk("from the row below the grid, up into it: 0",             stzenginegridmove(0), 0)
+	Chk("row = 2",                                                stzenginegridgetrow(), 2)
+end
+
+# ---- scene 4: neighbor_count (8) ----------------------------------------------------------------------------------------
+
+func SceneNeighbors
+	stzenginegridcreate(5, 5)
+	stzenginegridsetpos(0, 0)
+	Chk("a corner of 5 x 5 has 2",                                stzenginegridneighborcount(), 2)
+	stzenginegridsetpos(0, 2)
+	Chk("an edge has 3",                                          stzenginegridneighborcount(), 3)
+	stzenginegridsetpos(2, 2)
+	Chk("the middle has 4",                                       stzenginegridneighborcount(), 4)
+	stzenginegridsetpos(4, 4)
+	Chk("the opposite corner has 2",                              stzenginegridneighborcount(), 2)
+	stzenginegridsetpos(9, 9)
+	Chk("a position far outside has 0",                           stzenginegridneighborcount(), 0)
+	stzenginegridsetpos(5, 2)
+	Chk("the row below the grid has 1, the cell (4, 2) above it", stzenginegridneighborcount(), 1)
+	stzenginegridcreate(1, 1)
+	Chk("the one cell of 1 x 1 has 0",                            stzenginegridneighborcount(), 0)
+	stzenginegridcreate(1, 3)
+	stzenginegridsetpos(0, 1)
+	Chk("the middle of 1 x 3 has 2",                              stzenginegridneighborcount(), 2)
+end
+
+# ---- scene 5: is_valid (6) ----------------------------------------------------------------------------------------------
+
+func SceneIsValid
+	stzenginegridcreate(4, 6)
+	Chk("(0, 0) of 4 x 6 is in it",                               stzenginegridisvalid(0, 0), 1)
+	Chk("(3, 5) is in it",                                        stzenginegridisvalid(3, 5), 1)
+	Chk("(4, 0) is past the rows",                                stzenginegridisvalid(4, 0), 0)
+	Chk("(0, 6) is past the columns",                             stzenginegridisvalid(0, 6), 0)
+	Chk("(-1, 0) is not",                                         stzenginegridisvalid(-1, 0), 0)
+	Chk("(0, -1) is not",                                         stzenginegridisvalid(0, -1), 0)
+end
+
+# ---- scene 6: distance (7) ----------------------------------------------------------------------------------------------
+
+func SceneDistance
+	Chk("from (1, 2) to (4, 6): 3 + 4 = 7",                       stzenginegriddistance(1, 2, 4, 6), 7)
+	Chk("from (3, 3) to itself: 0",                               stzenginegriddistance(3, 3, 3, 3), 0)
+	Chk("from (4, 6) back to (1, 2): 7",                          stzenginegriddistance(4, 6, 1, 2), 7)
+	Chk("from (-3, -4) to (2, 5): 5 + 9 = 14",                    stzenginegriddistance(-3, -4, 2, 5), 14)
+	stzenginegridreset()
+	Chk("distance needs no grid: from (0, 0) to (3, 4) = 7",      stzenginegriddistance(0, 0, 3, 4), 7)
+	Chk("from (-2147483648, 0) to (-1, 0): 2147483647, the largest i32", stzenginegriddistance(-2147483648, 0, -1, 0), 2147483647)
+	Chk("from (0, 0) to (2147483647, 0): 2147483647",             stzenginegriddistance(0, 0, 2147483647, 0), 2147483647)
+end
+
+# ---- scene 7: reset (7) -------------------------------------------------------------------------------------------------
+
+func SceneReset
+	stzenginegridcreate(5, 5)
+	stzenginegridsetpos(3, 4)
+	Chk("reset answers nothing",                                  stzenginegridreset(), "")
+	Chk("the position is back at row 0",                          stzenginegridgetrow(), 0)
+	Chk("and column 0",                                           stzenginegridgetcol(), 0)
+	Chk("no grid: (0, 0) is not in it",                           stzenginegridisvalid(0, 0), 0)
+	Chk("no step is possible",                                    stzenginegridmove(1), -1)
+	Chk("no neighbour",                                           stzenginegridneighborcount(), 0)
+	Chk("create after reset answers 0",                           stzenginegridcreate(2, 2), 0)
+end
+
+# ---- scene 8: the input rule (10) ---------------------------------------------------------------------------------------
+# The cases are written in gridnav_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("create(2.5, 3): a fraction is no i32", "fraction")
+	ChkRefused("create(3000000000, 3): past the largest i32", "abovei32")
+	ChkRefused("create(-2147483649, 3): below the smallest i32", "belowi32")
+	ChkRefused("create(" + $tQ + "3" + $tQ + ", 3): a text where a number is wanted", "text")
+	ChkRefused("create(NaN, 3)", "nan")
+	ChkRefused("move(infinity)", "infinity")
+	ChkRefused("set_pos(1): one argument missing", "missing")
+	ChkRefused("create(3, 3, 3): one argument too many", "extra")
+	ChkRefused("get_row(1): an argument where none is taken", "rowextra")
+	ChkAnswer("a refused set_pos moves nothing: col = 2", "after", "2")
+end
+
+# ---- scene 9: past i32 (4) ----------------------------------------------------------------------------------------------
+
+func ScenePastI32
+	ChkRefused("distance(-2147483648, 0, 2147483647, 0): the answer, 2^32 - 1, passes the largest i32", "distanceover")
+	ChkRefused("distance(0, 0, 2147483647, 2147483647): the sum of the two sides passes the largest i32", "sumover")
+	ChkRefused("move up from row -2147483648: the row above is no i32", "moveover")
+	ChkRefused("neighbor_count at row 2147483647: the row below is no i32", "neighborover")
+end

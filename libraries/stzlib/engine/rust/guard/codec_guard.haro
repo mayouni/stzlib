@@ -1,0 +1,325 @@
+# codec_guard.haro -- the frozen host guard of the codec group, on haro.exe
+#
+# WHAT THIS IS. The seven names a stz_codec library registers, called as a Haro program calls them, and compared with
+# values fixed BEFORE either library ran: read from engine/src/codec.zig and ring_bridge_codec.zig at stzlib 9f08c4dec
+# and from the documented behaviour of Zig 0.15's std.base64.standard (the standard alphabet, padding required, no
+# bits set past the last byte), and computed by hand. The file's eight test blocks are carried into scenes 1 to 5.
+# stz_codec had no host guard in stzlib, and no library file calls it (PORT-MAP.md); this is its first.
+#
+# The contract as codec.zig and its bridge write it: every argument and answer is a text of bytes; an input a decoder
+# cannot read answers an empty text; hexadecimal is written in lower case and read in either; URL encoding keeps
+# A-Z a-z 0-9 - _ . ~ and writes every other byte as % and two upper-case digits; URL decoding reads + as a space and
+# keeps a % with fewer than two characters after it.
+#
+# Three scenes ask what the Zig bridge does not answer:
+#   2  a padded Base64 text decodes to its bytes and no more: "QQ==" is the one byte "A" (codec_base64_decode answers
+#      calcSizeUpperBound bytes, three for every four characters)
+#   6  LONG ANSWERS are answered whole: each case passes the bridge's buffer of 65,536 bytes, past which the Zig
+#      bridge answers an empty text (ROT13: the first 65,536 bytes). They write nothing past the buffer, so they run
+#      in this process.
+#   7  THE INPUT RULE: a number or a list where a text is wanted, a missing and an extra argument are refused, never
+#      converted. Each case runs in a child process (codec_refusal.haro, on the same haro), so a library that STOPS
+#      the host on such a value is seen as an exit code, and the guard goes on.
+#
+# THE LAW. This file and codec_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_CODEC_DLL=<absolute path of the library> haro codec_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 70 -- 7 for the seam, 51 in scenes 1 to 5, 7 in scene 6, 5 in scene 7.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 70
+$tDll = SysGet("STZ_CODEC_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_CODEC_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "codec guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tEacute = Char(195) + Char(169)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. Base64 encoding", 1)
+Scene("2. Base64 decoding, and what it refuses", 2)
+Scene("3. hexadecimal", 3)
+Scene("4. URL encoding and decoding", 4)
+Scene("5. ROT13", 5)
+Scene("6. answers longer than 65,536 bytes are answered whole", 6)
+Scene("7. the input rule: a value the type cannot hold is refused, never converted", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "codec guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneBase64Encode()
+		elseif nWhich = 2
+			SceneBase64Decode()
+		elseif nWhich = 3
+			SceneHex()
+		elseif nWhich = 4
+			SceneUrl()
+		elseif nWhich = 5
+			SceneRot13()
+		elseif nWhich = 6
+			SceneLong()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a long or binary text compared whole; a failure names the two lengths rather than printing the texts
+func ChkLong(tWhat, tGot, tWant)
+	if tGot = tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(Len(tGot)) + " bytes, wanted these " + String(Len(tWant))
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "codec_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "codec") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# the 256 bytes 0 to 255, in order
+func AllBytes
+	tAll = ""
+	for i = 0 to 255
+		tAll = tAll + Char(i)
+	end
+	return tAll
+end
+
+# ---- scene 0: the seam (7) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginecodecbase64encode answers SGVsbG8sIFdvcmxkIQ==", stzenginecodecbase64encode("Hello, World!"), "SGVsbG8sIFdvcmxkIQ==")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecodecbase64encode raised: " + e
+	end
+	try
+		Chk("stzenginecodecbase64decode answers Softanza Engine", stzenginecodecbase64decode("U29mdGFuemEgRW5naW5l"), "Softanza Engine")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecodecbase64decode raised: " + e
+	end
+	try
+		Chk("stzenginecodechexencode answers 4142", stzenginecodechexencode("AB"), "4142")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecodechexencode raised: " + e
+	end
+	try
+		Chk("stzenginecodechexdecode answers Test", stzenginecodechexdecode("54657374"), "Test")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecodechexdecode raised: " + e
+	end
+	try
+		Chk("stzenginecodecurlencode answers a%20b", stzenginecodecurlencode("a b"), "a%20b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecodecurlencode raised: " + e
+	end
+	try
+		Chk("stzenginecodecurldecode answers a b", stzenginecodecurldecode("a%20b"), "a b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecodecurldecode raised: " + e
+	end
+	try
+		Chk("stzenginecodecrot13 answers Uryyb", stzenginecodecrot13("Hello"), "Uryyb")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecodecrot13 raised: " + e
+	end
+end
+
+# ---- scene 1: Base64 encoding (7) ------------------------------------------------------------------------------------------
+
+func SceneBase64Encode
+	Chk("the empty text: empty",                 stzenginecodecbase64encode(""), "")
+	Chk("A: QQ==",                               stzenginecodecbase64encode("A"), "QQ==")
+	Chk("AB: QUI=",                              stzenginecodecbase64encode("AB"), "QUI=")
+	Chk("ABC: QUJD",                             stzenginecodecbase64encode("ABC"), "QUJD")
+	Chk("Softanza Engine: U29mdGFuemEgRW5naW5l", stzenginecodecbase64encode("Softanza Engine"), "U29mdGFuemEgRW5naW5l")
+	Chk("bytes 251 and 255: +/8=",               stzenginecodecbase64encode(Char(251) + Char(255)), "+/8=")
+	Chk("three bytes 255: ////",                 stzenginecodecbase64encode(Copy(Char(255), 3)), "////")
+end
+
+# ---- scene 2: Base64 decoding (13) -----------------------------------------------------------------------------------------
+
+func SceneBase64Decode
+	tHello = stzenginecodecbase64decode("SGVsbG8sIFdvcmxkIQ==")
+	Chk("SGVsbG8sIFdvcmxkIQ== decodes to Hello, World!", tHello, "Hello, World!")
+	Chk("  13 bytes: the two = stand for no byte", Len(tHello), 13)
+	Chk("QQ==: A, one byte",                     stzenginecodecbase64decode("QQ=="), "A")
+	Chk("QUI=: AB",                              stzenginecodecbase64decode("QUI="), "AB")
+	Chk("QUJD: ABC",                             stzenginecodecbase64decode("QUJD"), "ABC")
+	ChkLong("+/8=: bytes 251 and 255",           stzenginecodecbase64decode("+/8="), Char(251) + Char(255))
+	Chk("the empty text: empty",                 stzenginecodecbase64decode(""), "")
+	Chk("QUI, a length that is no multiple of 4: empty", stzenginecodecbase64decode("QUI"), "")
+	Chk("Q!==, a character outside the alphabet: empty", stzenginecodecbase64decode("Q!=="), "")
+	Chk("QR==, a bit set past the last byte: empty", stzenginecodecbase64decode("QR=="), "")
+	Chk("QU=D, a = before the end: empty",       stzenginecodecbase64decode("QU=D"), "")
+	Chk("QUJ and a space: empty",                stzenginecodecbase64decode("QUJ "), "")
+	tAll = AllBytes()
+	ChkLong("the 256 bytes, encoded then decoded, come back", stzenginecodecbase64decode(stzenginecodecbase64encode(tAll)), tAll)
+end
+
+# ---- scene 3: hexadecimal (11) ---------------------------------------------------------------------------------------------
+
+func SceneHex
+	Chk("AB: 4142",                              stzenginecodechexencode("AB"), "4142")
+	Chk("Test: 54657374",                        stzenginecodechexencode("Test"), "54657374")
+	Chk("bytes 0, 255, 16: 00ff10, lower case",  stzenginecodechexencode(Char(0) + Char(255) + Char(16)), "00ff10")
+	Chk("the empty text: empty",                 stzenginecodechexencode(""), "")
+	Chk("4142: AB",                              stzenginecodechexdecode("4142"), "AB")
+	Chk("4a4B: JK, either case",                 stzenginecodechexdecode("4a4B"), "JK")
+	ChkLong("00ff10: bytes 0, 255, 16",          stzenginecodechexdecode("00ff10"), Char(0) + Char(255) + Char(16))
+	Chk("414, an odd length: empty",             stzenginecodechexdecode("414"), "")
+	Chk("4G, no hexadecimal digit: empty",       stzenginecodechexdecode("4G"), "")
+	Chk("the empty text: empty",                 stzenginecodechexdecode(""), "")
+	tAll = AllBytes()
+	ChkLong("the 256 bytes, encoded then decoded, come back", stzenginecodechexdecode(stzenginecodechexencode(tAll)), tAll)
+end
+
+# ---- scene 4: URL (14) -----------------------------------------------------------------------------------------------------
+
+func SceneUrl
+	Chk("hello world&foo=bar: hello%20world%26foo%3Dbar", stzenginecodecurlencode("hello world&foo=bar"), "hello%20world%26foo%3Dbar")
+	Chk("a-b_c.d~e is kept",                     stzenginecodecurlencode("a-b_c.d~e"), "a-b_c.d~e")
+	Chk("AZaz09 is kept",                        stzenginecodecurlencode("AZaz09"), "AZaz09")
+	Chk("e-acute: %C3%A9, its two bytes",        stzenginecodecurlencode($tEacute), "%C3%A9")
+	Chk("/?+: %2F%3F%2B",                        stzenginecodecurlencode("/?+"), "%2F%3F%2B")
+	Chk("the empty text: empty",                 stzenginecodecurlencode(""), "")
+	Chk("hello%20world%26foo%3Dbar decodes back", stzenginecodecurldecode("hello%20world%26foo%3Dbar"), "hello world&foo=bar")
+	Chk("a+b: a b",                              stzenginecodecurldecode("a+b"), "a b")
+	Chk("%41%42: AB",                            stzenginecodecurldecode("%41%42"), "AB")
+	ChkLong("%c3%a9, lower case: e-acute",       stzenginecodecurldecode("%c3%a9"), $tEacute)
+	Chk("100%: a % at the end is kept",          stzenginecodecurldecode("100%"), "100%")
+	Chk("%4: a % with one character after it is kept", stzenginecodecurldecode("%4"), "%4")
+	Chk("%zz: no hexadecimal digits: empty",     stzenginecodecurldecode("%zz"), "")
+	Chk("name=Ada&city=Paris, encoded then decoded, comes back", stzenginecodecurldecode(stzenginecodecurlencode("name=Ada&city=Paris")), "name=Ada&city=Paris")
+end
+
+# ---- scene 5: ROT13 (6) ----------------------------------------------------------------------------------------------------
+
+func SceneRot13
+	Chk("Hello: Uryyb",                          stzenginecodecrot13("Hello"), "Uryyb")
+	Chk("Uryyb: Hello, twice is the identity",   stzenginecodecrot13("Uryyb"), "Hello")
+	Chk("Softanza: Fbsgnamn",                    stzenginecodecrot13("Softanza"), "Fbsgnamn")
+	Chk("abc-XYZ 123: nop-KLM 123",              stzenginecodecrot13("abc-XYZ 123"), "nop-KLM 123")
+	Chk("e-acute is kept",                       stzenginecodecrot13($tEacute), $tEacute)
+	Chk("the empty text: empty",                 stzenginecodecrot13(""), "")
+end
+
+# ---- scene 6: long answers (7) ---------------------------------------------------------------------------------------------
+
+func SceneLong
+	ChkLong("ROT13 of 70,000 bytes: 70,000 bytes", stzenginecodecrot13(Copy("a", 70000)), Copy("n", 70000))
+	ChkLong("Base64 of 60,000 bytes: 80,000 characters", stzenginecodecbase64encode(Copy("a", 60000)), Copy("YWFh", 20000))
+	ChkLong("Base64 of 100,000 characters decodes to 75,000 bytes", stzenginecodecbase64decode(Copy("YWFh", 25000)), Copy("a", 75000))
+	ChkLong("hexadecimal of 40,000 bytes: 80,000 characters", stzenginecodechexencode(Copy("a", 40000)), Copy("61", 40000))
+	ChkLong("140,000 hexadecimal digits decode to 70,000 bytes", stzenginecodechexdecode(Copy("61", 70000)), Copy("a", 70000))
+	ChkLong("URL encoding of 30,000 spaces: 90,000 characters", stzenginecodecurlencode(Copy(" ", 30000)), Copy("%20", 30000))
+	ChkLong("URL decoding of 70,000 bytes: 70,000 bytes", stzenginecodecurldecode(Copy("a", 70000)), Copy("a", 70000))
+end
+
+# ---- scene 7: the input rule (5) -------------------------------------------------------------------------------------------
+# The cases are written in codec_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("base64encode(42): a number where a text is wanted", "number")
+	ChkRefused("hexencode([1]): a list where a text is wanted", "list")
+	ChkRefused("urldecode(): the argument missing", "missing")
+	ChkRefused("rot13(" + $tQ + "a" + $tQ + ", " + $tQ + "b" + $tQ + "): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: base64encode(Hello) = SGVsbG8=", "after", "SGVsbG8=")
+end

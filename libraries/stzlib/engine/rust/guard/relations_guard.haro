@@ -1,0 +1,342 @@
+# relations_guard.haro -- the frozen host guard of the relations group, on haro.exe
+#
+# WHAT THIS IS. The eight names a stz_relations library registers, called as stzRelation.haro calls them, and compared
+# with values fixed BEFORE either library ran: read from engine/src/relations.zig and ring_bridge_relations.zig at
+# stzlib 9f08c4dec, and computed by hand. The contract: one process-wide table of 256 weighted triples (subject, type,
+# object); add takes the first free position from 0 and answers it, or -1 when the table is full; a position outside
+# 0 to 255, or one holding nothing, reads as an empty text and a weight of 0; remove answers 1 whatever it removed, and
+# no other position moves; clear answers nothing and empties the table. stz_relations had no host guard in stzlib;
+# stzRelation's tests call its names through the class.
+#
+# The table is process-wide, so every scene begins with clear and asks only what its own calls made.
+#   5  a subject of 100 bytes, a type of 80 and an object of 65 are answered whole (relations.zig keeps the first 64
+#      bytes of each, MAX_STR)
+#   7  the input rule: a number where a text is wanted and a text where a number is, a weight that is NaN or infinite,
+#      a fraction, a number past i32, a missing and an extra argument are refused, never converted. Each case runs in
+#      a child process (relations_refusal.haro), so a library that stops the host is read as an exit code.
+#
+# THE LAW. This file and relations_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03),
+# made before either library ran under them. They run unchanged against the Zig library and against the Rust library,
+# and the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_RELATIONS_DLL=<absolute path of the library> haro relations_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 83 -- 8 for the seam, 75 in scenes 1 to 7 (13 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 83
+$tDll = SysGet("STZ_RELATIONS_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_RELATIONS_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "relations guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. add, and read every field back", 1)
+Scene("2. positions that hold nothing", 2)
+Scene("3. remove: the others keep their positions", 3)
+Scene("4. clear", 4)
+Scene("5. texts longer than 64 bytes", 5)
+Scene("6. a full table of 256 relations", 6)
+Scene("7. the input rule: a value the type cannot hold is refused, never converted", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "relations guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneAddRead()
+		elseif nWhich = 2
+			SceneEmptyPositions()
+		elseif nWhich = 3
+			SceneRemove()
+		elseif nWhich = 4
+			SceneClear()
+		elseif nWhich = 5
+			SceneLongTexts()
+		elseif nWhich = 6
+			SceneFullTable()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "relations_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function (every name begins stzenginerel), and it is not Haro's
+	# error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginerel") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (8) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. The guard's
+# process starts with an empty table, so the first relation takes position 0.
+
+func SceneSeam
+	try
+		Chk("stzenginereladd answers the first position, 0", stzenginereladd("seam", "r", "o", 1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereladd raised: " + e
+	end
+	try
+		Chk("stzenginerelcount answers 1", stzenginerelcount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerelcount raised: " + e
+	end
+	try
+		Chk("stzenginerelsubject answers seam", stzenginerelsubject(0), "seam")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerelsubject raised: " + e
+	end
+	try
+		Chk("stzenginerelobject answers o", stzenginerelobject(0), "o")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerelobject raised: " + e
+	end
+	try
+		Chk("stzenginereltype answers r", stzenginereltype(0), "r")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereltype raised: " + e
+	end
+	try
+		Chk("stzenginerelweight answers 1", stzenginerelweight(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerelweight raised: " + e
+	end
+	try
+		Chk("stzenginerelremove answers 1", stzenginerelremove(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerelremove raised: " + e
+	end
+	try
+		Chk("stzenginerelclear answers nothing", stzenginerelclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerelclear raised: " + e
+	end
+end
+
+# ---- scene 1: add and read (20) -----------------------------------------------------------------------------------------
+
+func SceneAddRead
+	stzenginerelclear()
+	Chk("after clear: count = 0",                                 stzenginerelcount(), 0)
+	Chk("add alice knows bob 0.8: position 0",                    stzenginereladd("alice", "knows", "bob", 0.8), 0)
+	Chk("subject(0) = alice",                                     stzenginerelsubject(0), "alice")
+	Chk("type(0) = knows",                                        stzenginereltype(0), "knows")
+	Chk("object(0) = bob",                                        stzenginerelobject(0), "bob")
+	Chk("weight(0) = 0.8",                                        stzenginerelweight(0), 0.8)
+	Chk("add cat is_a animal 1: position 1",                      stzenginereladd("cat", "is_a", "animal", 1), 1)
+	Chk("add dog is_a animal -2.5: position 2",                   stzenginereladd("dog", "is_a", "animal", -2.5), 2)
+	Chk("count = 3",                                              stzenginerelcount(), 3)
+	Chk("weight(1) = 1",                                          stzenginerelweight(1), 1)
+	Chk("weight(2) = -2.5",                                       stzenginerelweight(2), -2.5)
+	Chk("type(1) = is_a",                                         stzenginereltype(1), "is_a")
+	Chk("object(2) = animal",                                     stzenginerelobject(2), "animal")
+	Chk("subject(1) = cat",                                       stzenginerelsubject(1), "cat")
+	Chk("three empty texts and a weight of 0: position 3",        stzenginereladd("", "", "", 0), 3)
+	Chk("its subject is empty",                                   stzenginerelsubject(3), "")
+	Chk("its weight is 0",                                        stzenginerelweight(3), 0)
+	Chk("count = 4",                                              stzenginerelcount(), 4)
+	Chk("the same triple again is another relation: position 4",  stzenginereladd("alice", "knows", "bob", 0.8), 4)
+	Chk("count = 5",                                              stzenginerelcount(), 5)
+end
+
+# ---- scene 2: positions that hold nothing (9) ---------------------------------------------------------------------------
+
+func SceneEmptyPositions
+	stzenginerelclear()
+	stzenginereladd("a", "r", "b", 2)
+	Chk("subject(-1) is empty",                                   stzenginerelsubject(-1), "")
+	Chk("object(256), past the table, is empty",                  stzenginerelobject(256), "")
+	Chk("type(1000) is empty",                                    stzenginereltype(1000), "")
+	Chk("weight(-1) = 0",                                         stzenginerelweight(-1), 0)
+	Chk("weight(256) = 0",                                        stzenginerelweight(256), 0)
+	Chk("subject(200), a position never used, is empty",          stzenginerelsubject(200), "")
+	Chk("weight(200) = 0",                                        stzenginerelweight(200), 0)
+	Chk("subject(-2147483648), the smallest i32, is empty",       stzenginerelsubject(-2147483648), "")
+	Chk("weight(2147483647), the largest i32, = 0",               stzenginerelweight(2147483647), 0)
+end
+
+# ---- scene 3: remove (12) -----------------------------------------------------------------------------------------------
+
+func SceneRemove
+	stzenginerelclear()
+	stzenginereladd("a", "r", "x", 1)
+	stzenginereladd("b", "r", "x", 1)
+	stzenginereladd("c", "r", "x", 1)
+	Chk("remove(1) answers 1",                                    stzenginerelremove(1), 1)
+	Chk("count = 2",                                              stzenginerelcount(), 2)
+	Chk("the removed position reads empty",                       stzenginerelsubject(1), "")
+	Chk("and weighs 0",                                           stzenginerelweight(1), 0)
+	Chk("the others keep their positions: subject(2) = c",        stzenginerelsubject(2), "c")
+	Chk("remove(1) again answers 1",                              stzenginerelremove(1), 1)
+	Chk("and removes nothing: count = 2",                         stzenginerelcount(), 2)
+	Chk("remove(-1) answers 1",                                   stzenginerelremove(-1), 1)
+	Chk("remove(256) answers 1",                                  stzenginerelremove(256), 1)
+	Chk("count = 2",                                              stzenginerelcount(), 2)
+	Chk("the next add takes the freed position 1",                stzenginereladd("d", "r", "x", 1), 1)
+	Chk("count = 3",                                              stzenginerelcount(), 3)
+end
+
+# ---- scene 4: clear (6) -------------------------------------------------------------------------------------------------
+
+func SceneClear
+	stzenginereladd("e", "r", "x", 1)
+	Chk("clear answers nothing",                                  stzenginerelclear(), "")
+	Chk("count = 0",                                              stzenginerelcount(), 0)
+	Chk("subject(0) is empty",                                    stzenginerelsubject(0), "")
+	Chk("weight(0) = 0",                                          stzenginerelweight(0), 0)
+	Chk("the next add takes position 0",                          stzenginereladd("e", "r", "x", 1), 0)
+	Chk("count = 1",                                              stzenginerelcount(), 1)
+end
+
+# ---- scene 5: texts longer than 64 bytes (7) ----------------------------------------------------------------------------
+
+func SceneLongTexts
+	stzenginerelclear()
+	tS = Copy("s", 100)
+	tT = Copy("t", 80)
+	tO = Copy("o", 65)
+	stzenginereladd(tS, tT, tO, 1)
+	tGot = stzenginerelsubject(0)
+	Chk("a subject of 100 bytes comes back whole: 100 bytes",     Len(tGot), 100)
+	Chk("and they are the bytes added",                           tGot = tS, true)
+	Chk("a type of 80 bytes comes back whole",                    stzenginereltype(0) = tT, true)
+	Chk("an object of 65 bytes comes back whole",                 stzenginerelobject(0) = tO, true)
+	tX64 = Copy("x", 64)
+	stzenginereladd(tX64, "r", tX64, 1)
+	Chk("a subject of 64 bytes comes back whole",                 stzenginerelsubject(1) = tX64, true)
+	tE = Char(195) + Char(169)
+	stzenginereladd("caf" + tE, "r", Char(255), 1)
+	Chk("UTF-8 comes back as added",                              stzenginerelsubject(2) = "caf" + tE, true)
+	Chk("bytes that are no UTF-8 too",                            stzenginerelobject(2) = Char(255), true)
+end
+
+# ---- scene 6: a full table (8) ------------------------------------------------------------------------------------------
+
+func SceneFullTable
+	stzenginerelclear()
+	nRight = 0
+	for i = 1 to 256
+		if String(stzenginereladd("s" + String(i), "r", "o", i)) = String(i - 1)
+			nRight = nRight + 1
+		end
+	end
+	Chk("256 relations take the positions 0 to 255",              nRight, 256)
+	Chk("a 257th: -1, the table is full",                         stzenginereladd("late", "r", "o", 1), -1)
+	Chk("count = 256",                                            stzenginerelcount(), 256)
+	Chk("weight(255) = 256",                                      stzenginerelweight(255), 256)
+	Chk("subject(255) = s256",                                    stzenginerelsubject(255), "s256")
+	stzenginerelremove(100)
+	Chk("after a remove, the next add takes the freed position 100", stzenginereladd("late", "r", "o", 1), 100)
+	Chk("count = 256",                                            stzenginerelcount(), 256)
+	stzenginerelclear()
+	Chk("clear empties a full table: count = 0",                  stzenginerelcount(), 0)
+end
+
+# ---- scene 7: the input rule (13) ---------------------------------------------------------------------------------------
+# The cases are written in relations_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("add(42, r, o, 1): a number where the subject's text is wanted", "subjectnumber")
+	ChkRefused("add(s, 42, o, 1): a number where the type's text is wanted", "typenumber")
+	ChkRefused("add(s, r, 42, 1): a number where the object's text is wanted", "objectnumber")
+	ChkRefused("add(s, r, o, " + $tQ + "1" + $tQ + "): a text where the weight is wanted", "weighttext")
+	ChkRefused("add(s, r, o, NaN): a weight is a finite number", "weightnan")
+	ChkRefused("add(s, r, o, infinity)", "weightinfinity")
+	ChkRefused("subject(1.5): a fraction is no position", "fraction")
+	ChkRefused("subject(3000000000): past the largest i32", "abovei32")
+	ChkRefused("weight(" + $tQ + "0" + $tQ + "): a text where a position is wanted", "positiontext")
+	ChkRefused("remove(NaN)", "removenan")
+	ChkRefused("add(s, r, o): the weight missing", "missing")
+	ChkRefused("count(1): an argument where none is taken", "countextra")
+	ChkAnswer("a refused add adds nothing: count = 0", "after", "0")
+end
