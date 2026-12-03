@@ -101,6 +101,12 @@ Xuters over the existing pattern languages: numbers (stzNumbrex: "a prime", "a v
 durations (stzTimex) and graphs (stzGraphex). The Regexuter and the Listexuter take the same shape without changing
 what their callers see.
 
+**S1 is done** (2026-12-03): `base/regex/stzXuter.haro` writes the contract once and holds the Xuters of numbers
+(`StzNbxuter`), dates (`StzTmxuter`) and graphs (`StzGxuter`); the text and list Xuters answer `Medium`, `Thoughts`
+and `Why` as well, their `State` unchanged. Every Why line has one form whatever the medium (`StzThoughtsWhy`). Guard
+`base/test/regex/softanzuter_s1_narrated.haro`, 22 assertions. A code's error is read through Haro's bound form
+(`catch oErr`, `oErr.Message()`), ahead of the day `cCatchError` is refused (D52).
+
 **S2 -- the Softanzuter (rung 2).** Opens after the Principal has read this note. Several Xuters on one shared log.
 Each Xuter names the media it reads; every new thought is offered, in the next round, to each Xuter that reads its
 medium. Rules fixed before building:

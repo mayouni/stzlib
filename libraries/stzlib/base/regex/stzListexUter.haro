@@ -293,6 +293,37 @@ class stzListexuter from stzObject
         @vActiveComputations = []
         @vFailures = []
     end
+
+	# The medium this Xuter reads: the text list.
+	def Medium
+		return "list"
+	end
+	# The state log in the shape every Xuter shares: one thought per entry, with :id, :xuter, :trigger, :pattern,
+	# :medium, :value, :computed, :position, :dependson and :round.
+	#
+	#   returns    a list of entries, each a list of [ key, value ] pairs
+	#   note       State keeps its own shape for its callers; :dependson is [ ] here, since a thought of one Xuter is
+	#              made from the input itself
+	#   see        State, Why
+	def Thoughts
+		vOut = []
+		nEntries = Len(@vState)
+		for nAt = 1 to nEntries
+			vE = @vState[nAt]
+			vOut + [ [ :id, nAt ], [ :xuter, "list" ], [ :trigger, vE[:triggername] ], [ :pattern, vE[:pattern] ],
+			         [ :medium, "list" ], [ :value, vE[:matchedvalue] ], [ :computed, vE[:computedvalue] ],
+			         [ :position, vE[:position] ], [ :dependson, [] ], [ :round, 0 ] ]
+		end
+		return vOut
+	end
+	# The lines that say why a thought exists, as every Xuter says them.
+	#
+	#   pnId       a thought's id, its rank in Thoughts
+	#   returns    a list of texts; [ ] for an unknown id
+	#   see        Thoughts, StzThoughtsWhy
+	def Why(pnId)
+		return StzThoughtsWhy(this.Thoughts(), pnId)
+	end
     # Returns the codes that raised during the last run, one record each.
     #
     #   returns    a list of records [ :trigger, :value, :error ]: the trigger whose code raised, the
@@ -585,8 +616,8 @@ class stzListexuter from stzObject
                 tCode = xPair[2]
                 try
                     xValue = call tCode(xValue)
-                catch
-                    @vFailures + [ [ :trigger, pxTriggerName ], [ :value, xValue ], [ :error, Trim(cCatchError) ] ]
+                catch oErr
+                    @vFailures + [ [ :trigger, pxTriggerName ], [ :value, xValue ], [ :error, Trim(oErr.Message()) ] ]
                 end
             end
         end
