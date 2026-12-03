@@ -1,0 +1,1088 @@
+# sound_guard_c.haro -- part (c) of the sound guard (SOUND-SPLIT-01): the graph, the stream and the timeline
+#
+# WHAT THIS IS. The 46 names of part (c) -- the sound graph (oscillators, sources, gain, mix, pan, filters, delay,
+# envelopes), Prepare and the offline render, the control a running graph takes (gain and frequency ramps, a source's
+# rate, a retrigger, rewind), the timeline of placed notes, and the stream that renders into a ring on its own producer
+# thread -- called as stzSound calls them, and compared with values fixed BEFORE either library ran: read from
+# engine/src/soundgraph.zig, sounddsp.zig and ring_bridge_sound.zig at stzlib 9f08c4dec (their test blocks among them),
+# and computed by hand. Loaded by sound_guard.haro, which holds the scaffolding; its children are sound_refusal_c.haro.
+#
+# NOTHING HERE MAKES A SOUND: every stream is drained on this thread (streamdrain), the device-free consumer; a stream
+# played to a device is audiodev_guard.haro's, with a person at the machine.
+#
+# The contract. Nodes are 1-BASED here and 0 means "failed"; a node below 1 is no node. A timeline frame is 1-based
+# (frame 1 is the timeline's first rendered frame). Statuses: 0 OK, 2 stale, 3 refused, 7 not prepared, 8 already
+# prepared. Graph counters: 0 graphs live (a gauge), 1 blocks, 2 frames, 3 refusals, 4 stale hits. Stream counters:
+# 0 streams live, 1 producer blocks, 2 producer stalls. Timeline counters: 0 placed, 1 late, 2 the worst lateness in
+# frames, 3 refused, 4 retired, 5 armed now, 6 cancelled, 7 cancels too late.
+#
+# Exact where the f32 is exact. An oscillator at a quarter of the rate walks phases 0, 1/4, 1/2, 3/4, which band-limit
+# by hand: the square to 0 1 0 -1, the saw to 0 -1/2 0 1/2, the triangle to -2/3 0 2/3 0 (the triangle within 1e-6);
+# the sine to 0 1 0 -1 within 1e-6 (sin of pi is not 0). Graphs at 8 Hz turn seconds into whole frames, so a delay and
+# an envelope are traced frame by frame beside their scene. The filters are asserted by what they pass and stop, as
+# soundgraph.zig's tests assert them.
+#
+#   c10 the input rule, and the cases the Zig does not survive: each case in a child process
+#
+# THE LAW. This file and sound_refusal_c.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# ASSERTION COUNT: 233 -- 46 for the seam, 187 in scenes c1 to c10 (19 of them in child processes); counted with
+#   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" sound_guard_c.haro
+
+func CountC
+	return 233
+end
+
+func PartC
+	SceneC("c0. the seam: the 46 names of part (c) answer a call", 0)
+	SceneC("c1. building a graph, and the two-phase contract", 1)
+	SceneC("c2. the oscillators at a quarter of the rate, band-limited by hand", 2)
+	SceneC("c3. source, gain, mix, pan, delay and envelope, frame by frame", 3)
+	SceneC("c4. the filters: what they pass and stop, and the block size not heard", 4)
+	SceneC("c5. control: ramps that arrive, a source's rate, a retrigger, rewind, the allocation witness", 5)
+	SceneC("c6. the timeline: a note at its frame, a late note counted, refusals, start order, withdrawal by tag", 6)
+	SceneC("c7. a render to a file", 7)
+	SceneC("c8. the stream, drained on this thread", 8)
+	SceneC("c9. stale ids and the counters", 9)
+	SceneC("c10. the input rule, and the cases the Zig does not survive", 10)
+end
+
+func SceneC(tTitle, nWhich)
+	nT0 = SceneOpen(tTitle)
+	try
+		if nWhich = 0
+			SceneC0()
+		elseif nWhich = 1
+			SceneC1()
+		elseif nWhich = 2
+			SceneC2()
+		elseif nWhich = 3
+			SceneC3()
+		elseif nWhich = 4
+			SceneC4()
+		elseif nWhich = 5
+			SceneC5()
+		elseif nWhich = 6
+			SceneC6()
+		elseif nWhich = 7
+			SceneC7()
+		elseif nWhich = 8
+			SceneC8()
+		elseif nWhich = 9
+			SceneC9()
+		else
+			SceneC10()
+		end
+	catch e
+		SceneRaised(e)
+	end
+	SceneClose(nT0)
+end
+
+# every sample of a buffer, frame by frame and channel by channel, joined by commas
+func SamplesC(xB)
+	tOut = ""
+	nF = stzenginesoundframes(xB)
+	nCh = stzenginesoundchannels(xB)
+	for i = 1 to nF
+		for j = 1 to nCh
+			if i > 1 or j > 1
+				tOut = tOut + ","
+			end
+			tOut = tOut + String(stzenginesoundget(xB, i, j))
+		end
+	end
+	return tOut
+end
+
+# a mono buffer at nRate holding the given samples
+func MonoC(vS, nRate)
+	nN = Len(vS)
+	xB = stzenginesoundnewsilent(nN, 1, nRate)
+	for i = 1 to nN
+		stzenginesoundset(xB, i, 1, vS[i])
+	end
+	return xB
+end
+
+# the largest magnitude of channel nCh over frames nFrom..nTo (1-based)
+func MaxAbsC(xB, nFrom, nTo, nCh)
+	fMax = 0.0f
+	for i = nFrom to nTo
+		fV = Abs(Float(stzenginesoundget(xB, i, nCh)))
+		if fV > fMax
+			fMax = fV
+		end
+	end
+	return fMax
+end
+
+# true when every sample of channel 1 is within fTol of the matching one of the list vWant
+func CloseC(xB, vWant, fTol)
+	bOk = true
+	nN = Len(vWant)
+	for i = 1 to nN
+		if Abs(Float(stzenginesoundget(xB, i, 1)) - Float(vWant[i])) > fTol
+			bOk = false
+		end
+	end
+	return bOk
+end
+
+# a prepared graph of one oscillator; answers the graph
+func OscGraphC(nCh, nRate, nBlock, nWave, fHz, fAmp)
+	xG = stzenginesoundgraphnew(nCh, nRate, nBlock)
+	nO = stzenginesoundgraphaddosc(xG, nWave, fHz, fAmp)
+	stzenginesoundgraphsetoutput(xG, nO)
+	stzenginesoundgraphprepare(xG)
+	return xG
+end
+
+# a prepared graph of one source playing xBuf (looped when bLoop); answers the graph
+func SourceGraphC(nRate, nBlock, xBuf, nLoop)
+	xG = stzenginesoundgraphnew(1, nRate, nBlock)
+	nS = stzenginesoundgraphaddsource(xG, xBuf, nLoop)
+	stzenginesoundgraphsetoutput(xG, nS)
+	stzenginesoundgraphprepare(xG)
+	return xG
+end
+
+# the graph's lasterror
+func GErrC
+	return stzenginesoundgraphlasterror()
+end
+
+# ---- c0: the seam (46) -------------------------------------------------------------------------------------------------
+# Each name inside its own try. One graph of ten nodes, in creation order: 1 osc, 2 source, 3 gain of 1, 4 mix of 3,
+# 5 pan of 4, 6 filter of 5, 7 delay of 6, 8 envelope of 7, 9 envelope-at of 8, 10 timeline; the output is 9.
+
+func SceneC0
+	xG = 0
+	xS = 0
+	xBuf = stzenginesoundnewsilent(16, 1, 48000)
+	stzenginesoundset(xBuf, 1, 1, 0.5)
+	tFile = SoundTempPath("graph", ".wav")
+	try
+		xG = stzenginesoundgraphnew(1, 48000, 64)
+		bLive = xG > 0
+		Chk("stzenginesoundgraphnew answers a graph above 0", bLive, true)
+	catch e
+		SceneRaised("stzenginesoundgraphnew: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphaddosc: node 1", stzenginesoundgraphaddosc(xG, 0, 440, 0.5), 1)
+	catch e
+		SceneRaised("stzenginesoundgraphaddosc: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphaddsource: node 2", stzenginesoundgraphaddsource(xG, xBuf, 0), 2)
+	catch e
+		SceneRaised("stzenginesoundgraphaddsource: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphaddgain of node 1: node 3", stzenginesoundgraphaddgain(xG, 1, 0.5), 3)
+	catch e
+		SceneRaised("stzenginesoundgraphaddgain: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphaddmix: node 4", stzenginesoundgraphaddmix(xG), 4)
+	catch e
+		SceneRaised("stzenginesoundgraphaddmix: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphmixadd of node 3 into 4: 0", stzenginesoundgraphmixadd(xG, 4, 3), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphmixadd: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphaddpan of node 4: node 5", stzenginesoundgraphaddpan(xG, 4, 0.5), 5)
+	catch e
+		SceneRaised("stzenginesoundgraphaddpan: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphaddfilter of node 5: node 6", stzenginesoundgraphaddfilter(xG, 5, 0, 1000, 0.707), 6)
+	catch e
+		SceneRaised("stzenginesoundgraphaddfilter: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphadddelay of node 6: node 7", stzenginesoundgraphadddelay(xG, 6, 0.01, 0.3, 0.5), 7)
+	catch e
+		SceneRaised("stzenginesoundgraphadddelay: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphaddenvelope of node 7: node 8", stzenginesoundgraphaddenvelope(xG, 7, 0.01, 0.01, 0.8, 0.01, 0.5), 8)
+	catch e
+		SceneRaised("stzenginesoundgraphaddenvelope: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphaddenvelopeat of node 8: node 9", stzenginesoundgraphaddenvelopeat(xG, 8, 0, 0, 1, 0, 0, 0), 9)
+	catch e
+		SceneRaised("stzenginesoundgraphaddenvelopeat: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphaddtimeline: node 10", stzenginesoundgraphaddtimeline(xG), 10)
+	catch e
+		SceneRaised("stzenginesoundgraphaddtimeline: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphsetoutput to node 9: 0", stzenginesoundgraphsetoutput(xG, 9), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphsetoutput: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphnodecount: 10", stzenginesoundgraphnodecount(xG), 10)
+	catch e
+		SceneRaised("stzenginesoundgraphnodecount: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphisprepared before Prepare: 0", stzenginesoundgraphisprepared(xG), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphisprepared: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphprepare: 0", stzenginesoundgraphprepare(xG), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphprepare: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphrewind: 0", stzenginesoundgraphrewind(xG), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphrewind: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphtriggernode of node 1: 0", stzenginesoundgraphtriggernode(xG, 1), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphtriggernode: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphrenderblock: 0", stzenginesoundgraphrenderblock(xG), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphrenderblock: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphsetgain of node 3 to 0.25 over 5 ms: 0", stzenginesoundgraphsetgain(xG, 3, 0.25, 5), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphsetgain: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphcurrentgain: still 0.5 until the next block", stzenginesoundgraphcurrentgain(xG, 3), 0.5)
+	catch e
+		SceneRaised("stzenginesoundgraphcurrentgain: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphsetfrequency of node 1 to 880: 0", stzenginesoundgraphsetfrequency(xG, 1, 880, 0), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphsetfrequency: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphcurrentfrequency: still 440 until the next block", stzenginesoundgraphcurrentfrequency(xG, 1), 440)
+	catch e
+		SceneRaised("stzenginesoundgraphcurrentfrequency: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphsetrate of the source to 2: 0", stzenginesoundgraphsetrate(xG, 2, 2), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphsetrate: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphtimelineplace at frame 1: 0", stzenginesoundgraphtimelineplace(xG, 10, xBuf, 1, 1), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphtimelineplace: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphtimelineplacetagged at frame 100, tag 7: 0", stzenginesoundgraphtimelineplacetagged(xG, 10, xBuf, 100, 1, 7), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphtimelineplacetagged: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphtimelinenow: one block rendered, 64", stzenginesoundgraphtimelinenow(xG, 10), 64)
+	catch e
+		SceneRaised("stzenginesoundgraphtimelinenow: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphtimelinecancel of tag 7 from frame 1: 1 note", stzenginesoundgraphtimelinecancel(xG, 10, 7, 1), 1)
+	catch e
+		SceneRaised("stzenginesoundgraphtimelinecancel: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphtimelinecounter 0 (placed): 2", stzenginesoundgraphtimelinecounter(xG, 10, 0), 2)
+	catch e
+		SceneRaised("stzenginesoundgraphtimelinecounter: " + e)
+	end
+	try
+		xT = stzenginesoundgraphtobuffer(xG, 128)
+		Chk("stzenginesoundgraphtobuffer of 128 frames: 128", stzenginesoundframes(xT), 128)
+		stzenginesoundfree(xT)
+	catch e
+		SceneRaised("stzenginesoundgraphtobuffer: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphtofile of 64 frames at 32 bits: 0", stzenginesoundgraphtofile(xG, 64, tFile, 32), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphtofile: " + e)
+	end
+	try
+		bOk = stzenginesoundgraphcounter(0) >= 1
+		Chk("stzenginesoundgraphcounter 0 (live): at least 1", bOk, true)
+	catch e
+		SceneRaised("stzenginesoundgraphcounter: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphcountersreset answers 1", stzenginesoundgraphcountersreset(), 1)
+	catch e
+		SceneRaised("stzenginesoundgraphcountersreset: " + e)
+	end
+	try
+		bOk = stzenginesoundgraphalloccount() >= 1
+		Chk("stzenginesoundgraphalloccount: at least 1", bOk, true)
+	catch e
+		SceneRaised("stzenginesoundgraphalloccount: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphlasterror answers a text", IsString(stzenginesoundgraphlasterror()), true)
+	catch e
+		SceneRaised("stzenginesoundgraphlasterror: " + e)
+	end
+	try
+		xS = stzenginesoundstreamstart(xG, 4096)
+		bLive = xS > 0
+		Chk("stzenginesoundstreamstart answers a stream above 0", bLive, true)
+	catch e
+		SceneRaised("stzenginesoundstreamstart: " + e)
+	end
+	try
+		bOk = stzenginesoundstreamringptr(xS) > 0
+		Chk("stzenginesoundstreamringptr: an address above 0", bOk, true)
+	catch e
+		SceneRaised("stzenginesoundstreamringptr: " + e)
+	end
+	SysSleep(30)
+	try
+		bOk = stzenginesoundstreamreadable(xS) >= 0
+		Chk("stzenginesoundstreamreadable: 0 or more", bOk, true)
+	catch e
+		SceneRaised("stzenginesoundstreamreadable: " + e)
+	end
+	try
+		bOk = stzenginesoundstreamframeswritten(xS) >= 0
+		Chk("stzenginesoundstreamframeswritten: 0 or more", bOk, true)
+	catch e
+		SceneRaised("stzenginesoundstreamframeswritten: " + e)
+	end
+	try
+		Chk("stzenginesoundstreamframesread: nothing read yet, 0", stzenginesoundstreamframesread(xS), 0)
+	catch e
+		SceneRaised("stzenginesoundstreamframesread: " + e)
+	end
+	try
+		Chk("stzenginesoundstreamunderruns: 0", stzenginesoundstreamunderruns(xS), 0)
+	catch e
+		SceneRaised("stzenginesoundstreamunderruns: " + e)
+	end
+	try
+		Chk("stzenginesoundstreamunderrunevents: 0", stzenginesoundstreamunderrunevents(xS), 0)
+	catch e
+		SceneRaised("stzenginesoundstreamunderrunevents: " + e)
+	end
+	try
+		nGot = stzenginesoundstreamdrain(xS, 64, 0)
+		bOk = nGot >= 0 and nGot <= 64
+		Chk("stzenginesoundstreamdrain of 64: 0 to 64 frames", bOk, true)
+	catch e
+		SceneRaised("stzenginesoundstreamdrain: " + e)
+	end
+	try
+		bOk = stzenginesoundstreamcounter(0) >= 1
+		Chk("stzenginesoundstreamcounter 0 (live): at least 1", bOk, true)
+	catch e
+		SceneRaised("stzenginesoundstreamcounter: " + e)
+	end
+	try
+		Chk("stzenginesoundstreamstop: 0", stzenginesoundstreamstop(xS), 0)
+	catch e
+		SceneRaised("stzenginesoundstreamstop: " + e)
+	end
+	try
+		Chk("stzenginesoundgraphfree: 0", stzenginesoundgraphfree(xG), 0)
+	catch e
+		SceneRaised("stzenginesoundgraphfree: " + e)
+	end
+	stzenginesoundfree(xBuf)
+	try
+		if FExists(tFile)
+			Remove(tFile)
+		end
+	catch e
+		? "  (could not remove the file of this scene: " + e + ")"
+	end
+end
+
+# ---- c1: building, and the two-phase contract (22) ----------------------------------------------------------------------
+
+func SceneC1
+	nR0 = stzenginesoundgraphcounter(3)
+	nBad = stzenginesoundgraphnew(0, 48000, 64) + stzenginesoundgraphnew(9, 48000, 64) + stzenginesoundgraphnew(1, 0, 64)
+	nBad = nBad + stzenginesoundgraphnew(1, 48000, 0) + stzenginesoundgraphnew(1, 48000, 1048577)
+	Chk("0 or 9 channels, rate 0, block 0 or 2^20 + 1: each 0", nBad, 0)
+	Chk("...why", GErrC(), "graphNew: channels 1..8, rate > 0, block 1..1048576")
+	xG = stzenginesoundgraphnew(1, 48000, 16)
+	Chk("render before Prepare: 7", stzenginesoundgraphrenderblock(xG), 7)
+	Chk("Prepare with no node: 3", stzenginesoundgraphprepare(xG), 3)
+	Chk("...why", GErrC(), "prepare: the graph has no nodes")
+	Chk("waveform 4: no node, 0", stzenginesoundgraphaddosc(xG, 4, 440, 1), 0)
+	Chk("0 Hz: no node, 0", stzenginesoundgraphaddosc(xG, 0, 0, 1), 0)
+	nO = stzenginesoundgraphaddosc(xG, 0, 440, 1)
+	Chk("an oscillator: node 1", nO, 1)
+	Chk("Prepare with no output: 3", stzenginesoundgraphprepare(xG), 3)
+	Chk("an output that does not exist (node 2 of 1): 3", stzenginesoundgraphsetoutput(xG, 2), 3)
+	Chk("a gain of node 0 (below 1, no node): 0", stzenginesoundgraphaddgain(xG, 0, 1), 0)
+	nM = stzenginesoundgraphaddmix(xG)
+	Chk("a mix of a later node -- a cycle cannot be expressed: 3", stzenginesoundgraphmixadd(xG, nO, nM), 3)
+	Chk("...why", GErrC(), "mixAdd: both must exist and the input must precede the mix")
+	nBad = stzenginesoundgraphaddfilter(xG, nO, 3, 1000, 1) + stzenginesoundgraphaddfilter(xG, nO, 0, 24000, 1) + stzenginesoundgraphaddfilter(xG, nO, 0, 1000, 0)
+	Chk("filter kind 3, 24000 Hz at 48000, q 0: each 0", nBad, 0)
+	nBad = stzenginesoundgraphadddelay(xG, nO, 0, 0.5, 0.5) + stzenginesoundgraphadddelay(xG, nO, 61, 0.5, 0.5) + stzenginesoundgraphadddelay(xG, nO, 1, 1, 0.5)
+	Chk("delay of 0 s, 61 s, feedback 1: each 0", nBad, 0)
+	nBad = stzenginesoundgraphaddenvelope(xG, nO, -1, 0, 1, 0, 0) + stzenginesoundgraphaddenvelope(xG, nO, 0, 0, 2, 0, 0)
+	Chk("envelope with a negative attack, sustain 2: each 0", nBad, 0)
+	stzenginesoundgraphsetoutput(xG, nO)
+	Chk("Prepare: 0", stzenginesoundgraphprepare(xG), 0)
+	Chk("prepared: 1", stzenginesoundgraphisprepared(xG), 1)
+	Chk("a node after Prepare: 0", stzenginesoundgraphaddosc(xG, 0, 100, 1), 0)
+	Chk("a mix input after Prepare: 8", stzenginesoundgraphmixadd(xG, nM, nO), 8)
+	Chk("Prepare twice: 8", stzenginesoundgraphprepare(xG), 8)
+	Chk("...every refusal counted (counter 3): 24", stzenginesoundgraphcounter(3) - nR0, 24)
+	stzenginesoundgraphfree(xG)
+end
+
+# ---- c2: the oscillators (9) --------------------------------------------------------------------------------------------
+# 12000 Hz at 48000: phases 0, 1/4, 1/2, 3/4, dt 1/4. polyBLEP is -1 at phase 0 and 0 elsewhere here; polyBLAMP is
+# 1/3 at phase 0. Square: 1-1-0, 1, -1+1, -1 = 0 1 0 -1. Saw: (2ph-1) - blep = 0, -1/2, 0, 1/2. Triangle: naive
+# -1 0 1 0 plus 4dt (blamp(ph) - blamp(ph+1/2)) = -2/3, 0, 2/3, 0. Two blocks of 4, so the phase crosses a block.
+
+func SceneC2
+	xG = OscGraphC(1, 48000, 4, 0, 12000, 1)
+	xB = stzenginesoundgraphtobuffer(xG, 8)
+	Chk("the sine at rate/4: 0 1 0 -1 twice, within 1e-6", CloseC(xB, [0, 1, 0, -1, 0, 1, 0, -1], 0.000001f), true)
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = OscGraphC(1, 48000, 4, 1, 12000, 1)
+	xB = stzenginesoundgraphtobuffer(xG, 8)
+	Chk("the square: 0 1 0 -1 twice, exactly", SamplesC(xB), "0,1,0,-1,0,1,0,-1")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = OscGraphC(1, 48000, 4, 2, 12000, 1)
+	xB = stzenginesoundgraphtobuffer(xG, 8)
+	Chk("the saw: 0 -0.5 0 0.5 twice, exactly", SamplesC(xB), "0,-0.5,0,0.5,0,-0.5,0,0.5")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = OscGraphC(1, 48000, 4, 3, 12000, 1)
+	xB = stzenginesoundgraphtobuffer(xG, 4)
+	ChkNear("the triangle: -2/3 at phase 0", stzenginesoundget(xB, 1, 1), -0.6666666666666666, 0.000001)
+	Chk("...0 at 1/4", stzenginesoundget(xB, 2, 1), 0)
+	ChkNear("...2/3 at 1/2", stzenginesoundget(xB, 3, 1), 0.6666666666666666, 0.000001)
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = OscGraphC(1, 48000, 4, 2, 12000, 0.5)
+	xB = stzenginesoundgraphtobuffer(xG, 4)
+	Chk("the amplitude scales: a saw at 0.5, 0 -0.25 0 0.25", SamplesC(xB), "0,-0.25,0,0.25")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = OscGraphC(2, 48000, 4, 1, 12000, 1)
+	xB = stzenginesoundgraphtobuffer(xG, 4)
+	Chk("in stereo an oscillator is the same in both channels", SamplesC(xB), "0,0,1,1,0,0,-1,-1")
+	Chk("...2 channels", stzenginesoundchannels(xB), 2)
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+end
+
+# ---- c3: nodes frame by frame (15) --------------------------------------------------------------------------------------
+# soundgraph.zig's source test: 0.25 0.5 0.75 1, then silence. A graph at 8 Hz: a delay of 0.25 s is 2 frames; an
+# impulse through it with feedback 0.5 and wet 0.5 (dry 0.5) is 0.5, then the echoes 0.5, 0.25, 0.125 two frames apart.
+# An envelope at 8 Hz: attack 0.5 s (4 frames: 0, 1/4, 1/2, 3/4), decay 0, sustain 1, gate 0.75 s (6 frames), release
+# 0.25 s (2 frames: 1, 1/2); started 0.25 s late it is the same two frames later. Attack 0.25, decay 0.25 to sustain
+# 0.5: 0, 1/2, 1, 3/4, then 1/2 to the gate, then 1/2 and 1/4.
+
+func SceneC3
+	xBuf = MonoC([0.25, 0.5, 0.75, 1], 48000)
+	xG = SourceGraphC(48000, 8, xBuf, 0)
+	xB = stzenginesoundgraphtobuffer(xG, 8)
+	Chk("a source plays its buffer, then silence", SamplesC(xB), "0.25,0.5,0.75,1,0,0,0,0")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = SourceGraphC(48000, 8, xBuf, 1)
+	xB = stzenginesoundgraphtobuffer(xG, 8)
+	Chk("...looped, it plays it again", SamplesC(xB), "0.25,0.5,0.75,1,0.25,0.5,0.75,1")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = stzenginesoundgraphnew(1, 48000, 4)
+	nO = stzenginesoundgraphaddosc(xG, 2, 12000, 1)
+	nGn = stzenginesoundgraphaddgain(xG, nO, 0.5)
+	stzenginesoundgraphsetoutput(xG, nGn)
+	stzenginesoundgraphprepare(xG)
+	xB = stzenginesoundgraphtobuffer(xG, 4)
+	Chk("a gain of 0.5 on the saw: 0 -0.25 0 0.25", SamplesC(xB), "0,-0.25,0,0.25")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = stzenginesoundgraphnew(1, 48000, 4)
+	nA = stzenginesoundgraphaddosc(xG, 2, 12000, 0.25)
+	nB = stzenginesoundgraphaddosc(xG, 2, 12000, 0.5)
+	nM = stzenginesoundgraphaddmix(xG)
+	stzenginesoundgraphmixadd(xG, nM, nA)
+	stzenginesoundgraphmixadd(xG, nM, nB)
+	stzenginesoundgraphsetoutput(xG, nM)
+	stzenginesoundgraphprepare(xG)
+	xB = stzenginesoundgraphtobuffer(xG, 4)
+	Chk("a mix sums exactly: saws at 0.25 and 0.5, 0 -0.375 0 0.375", SamplesC(xB), "0,-0.375,0,0.375")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	vPans = [0, 1, 0.5, 2]
+	vL = []
+	vR = []
+	for k = 1 to 4
+		xG = stzenginesoundgraphnew(2, 48000, 4)
+		nO = stzenginesoundgraphaddosc(xG, 1, 12000, 1)
+		nP = stzenginesoundgraphaddpan(xG, nO, vPans[k])
+		stzenginesoundgraphsetoutput(xG, nP)
+		stzenginesoundgraphprepare(xG)
+		xB = stzenginesoundgraphtobuffer(xG, 4)
+		Add(vL, stzenginesoundget(xB, 2, 1))
+		Add(vR, stzenginesoundget(xB, 2, 2))
+		stzenginesoundfree(xB)
+		stzenginesoundgraphfree(xG)
+	end
+	Chk("pan 0: all left (frame 2 is 1): left 1, right 0", String(vL[1]) + " " + String(vR[1]), "1 0")
+	ChkNear("pan 1: all right -- left is cos(pi/2), within 1e-12 of 0", vL[2], 0, 0.000000000001)
+	Chk("...right 1", vR[2], 1)
+	ChkNear("pan 0.5: constant power, cos(pi/4) in each", vL[3], 0.7071067811865476, 0.000001)
+	Chk("...the same in both", String(vL[3]), String(vR[3]))
+	Chk("pan 2 is clamped to 1", String(vL[4]) + " " + String(vR[4]), String(vL[2]) + " " + String(vR[2]))
+	xImp = MonoC([1, 0, 0, 0, 0, 0, 0, 0], 8)
+	xG = stzenginesoundgraphnew(1, 8, 8)
+	nS = stzenginesoundgraphaddsource(xG, xImp, 0)
+	nD = stzenginesoundgraphadddelay(xG, nS, 0.25, 0.5, 0.5)
+	stzenginesoundgraphsetoutput(xG, nD)
+	stzenginesoundgraphprepare(xG)
+	xB = stzenginesoundgraphtobuffer(xG, 8)
+	Chk("a delay at 8 Hz: 0.5 dry, echoes 0.5 0.25 0.125 two frames apart", SamplesC(xB), "0.5,0,0.5,0,0.25,0,0.125,0")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xOnes = MonoC([1, 1, 1, 1, 1, 1, 1, 1], 8)
+	xG = stzenginesoundgraphnew(1, 8, 8)
+	nS = stzenginesoundgraphaddsource(xG, xOnes, 0)
+	nE = stzenginesoundgraphaddenvelope(xG, nS, 0.5, 0, 1, 0.25, 0.75)
+	stzenginesoundgraphsetoutput(xG, nE)
+	stzenginesoundgraphprepare(xG)
+	xB = stzenginesoundgraphtobuffer(xG, 8)
+	Chk("an envelope at 8 Hz: the attack, the sustain, the release", SamplesC(xB), "0,0.25,0.5,0.75,1,1,1,0.5")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = stzenginesoundgraphnew(1, 8, 8)
+	nS = stzenginesoundgraphaddsource(xG, xOnes, 0)
+	nE = stzenginesoundgraphaddenvelopeat(xG, nS, 0.5, 0, 1, 0.25, 0.75, 0.25)
+	stzenginesoundgraphsetoutput(xG, nE)
+	stzenginesoundgraphprepare(xG)
+	xB = stzenginesoundgraphtobuffer(xG, 8)
+	Chk("...started 0.25 s late: two frames of silence first", SamplesC(xB), "0,0,0,0.25,0.5,0.75,1,1")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = stzenginesoundgraphnew(1, 8, 8)
+	nS = stzenginesoundgraphaddsource(xG, xOnes, 0)
+	nE = stzenginesoundgraphaddenvelope(xG, nS, 0.25, 0.25, 0.5, 0.25, 0.75)
+	stzenginesoundgraphsetoutput(xG, nE)
+	stzenginesoundgraphprepare(xG)
+	xB = stzenginesoundgraphtobuffer(xG, 8)
+	Chk("...a decay to a sustain of 0.5", SamplesC(xB), "0,0.5,1,0.75,0.5,0.5,0.5,0.25")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = SourceGraphC(48000, 4, xBuf, 0)
+	stzenginesoundfree(xBuf)
+	xB = stzenginesoundgraphtobuffer(xG, 4)
+	Chk("a source whose buffer was freed plays silence", SamplesC(xB), "0,0,0,0")
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	stzenginesoundfree(xImp)
+	stzenginesoundfree(xOnes)
+end
+
+# ---- c4: the filters (6) ------------------------------------------------------------------------------------------------
+# soundgraph.zig's tests: a lowpass at 200 Hz takes a 12 kHz sine below 0.05 and leaves a 50 Hz one above 0.8 (frames
+# 2049..4096, after the start has settled); a saw through a lowpass renders the same at blocks of 32 and 500, within
+# 1e-6 over 512 frames. A highpass at 200 Hz passes 12 kHz; a bandpass at 1000 Hz passes 1000 Hz.
+
+func SceneC4
+	vCases = [[0, 200, 12000], [0, 200, 50], [1, 200, 12000], [2, 1000, 1000]]
+	vMax = []
+	for k = 1 to 4
+		xG = stzenginesoundgraphnew(1, 48000, 256)
+		nO = stzenginesoundgraphaddosc(xG, 0, vCases[k][3], 1)
+		nF = stzenginesoundgraphaddfilter(xG, nO, vCases[k][1], vCases[k][2], 0.707)
+		stzenginesoundgraphsetoutput(xG, nF)
+		stzenginesoundgraphprepare(xG)
+		xB = stzenginesoundgraphtobuffer(xG, 4096)
+		Add(vMax, MaxAbsC(xB, 2049, 4096, 1))
+		stzenginesoundfree(xB)
+		stzenginesoundgraphfree(xG)
+	end
+	bOk = vMax[1] < 0.05f
+	Chk("a lowpass at 200 Hz stops 12 kHz (below 0.05) -- " + String(vMax[1]), bOk, true)
+	bOk = vMax[2] > 0.8f
+	Chk("...and passes 50 Hz (above 0.8) -- " + String(vMax[2]), bOk, true)
+	bOk = vMax[3] > 0.8f
+	Chk("a highpass at 200 Hz passes 12 kHz -- " + String(vMax[3]), bOk, true)
+	bOk = vMax[4] > 0.8f
+	Chk("a bandpass at 1000 Hz passes 1000 Hz -- " + String(vMax[4]), bOk, true)
+	vOut = []
+	vBlocks = [32, 500]
+	for k = 1 to 2
+		xG = stzenginesoundgraphnew(1, 48000, vBlocks[k])
+		nO = stzenginesoundgraphaddosc(xG, 2, 300, 0.9)
+		nF = stzenginesoundgraphaddfilter(xG, nO, 0, 800, 1.2)
+		stzenginesoundgraphsetoutput(xG, nF)
+		stzenginesoundgraphprepare(xG)
+		Add(vOut, stzenginesoundgraphtobuffer(xG, 512))
+		stzenginesoundgraphfree(xG)
+	end
+	fWorst = 0.0f
+	for i = 1 to 512
+		fD = Abs(Float(stzenginesoundget(vOut[1], i, 1)) - Float(stzenginesoundget(vOut[2], i, 1)))
+		if fD > fWorst
+			fWorst = fD
+		end
+	end
+	bOk = fWorst <= 0.000001f
+	Chk("the block size is not heard: blocks of 32 and 500 agree within 1e-6", bOk, true)
+	bOk = MaxAbsC(vOut[1], 1, 512, 1) > 0.1f
+	Chk("...and they are not both silent", bOk, true)
+	stzenginesoundfree(vOut[1])
+	stzenginesoundfree(vOut[2])
+end
+
+# ---- c5: control (34) ---------------------------------------------------------------------------------------------------
+# soundgraph.zig's tests. A square at 1 Hz stands in for DC (frame 1 sits on its step and is 0). A gain set to 0 over
+# 10 ms (480 frames) arrives, and reaches 0 between frames 401 and 561; set over 0 ms the junction is a full step. A
+# frequency ramp of 10 ms has left 440 and not reached 880 after one block of 64, and is 880 after ten more. A source
+# of 0, 0.1 .. 0.7 at rate 2 reads frames 1, 3, 5, 7 (exactly), then stops at the last frame; at rate 0.5, frame 2 is
+# half way from 0 to 0.1. Two voices at full; one retriggered starts its 20 ms attack again while the other plays.
+
+func SceneC5
+	xG = stzenginesoundgraphnew(1, 48000, 64)
+	nO = stzenginesoundgraphaddosc(xG, 1, 1, 1)
+	nGn = stzenginesoundgraphaddgain(xG, nO, 1)
+	stzenginesoundgraphsetoutput(xG, nGn)
+	stzenginesoundgraphprepare(xG)
+	Chk("a gain node starts at its value: 1", stzenginesoundgraphcurrentgain(xG, nGn), 1)
+	xBefore = stzenginesoundgraphtobuffer(xG, 128)
+	Chk("set to 0 over 10 ms: 0", stzenginesoundgraphsetgain(xG, nGn, 0, 10), 0)
+	xB = stzenginesoundgraphtobuffer(xG, 1024)
+	ChkNear("...it ARRIVES: the gain is 0", stzenginesoundgraphcurrentgain(xG, nGn), 0, 0.0001)
+	nAt = 0
+	for i = 2 to 1024
+		if nAt = 0 and Abs(Float(stzenginesoundget(xB, i, 1))) < 0.000001f
+			nAt = i
+		end
+	end
+	bOk = nAt >= 401 and nAt <= 561
+	Chk("...at about 480 frames, not a tenth of it nor ten times -- frame " + String(nAt), bOk, true)
+	fWorst = Abs(Float(stzenginesoundget(xB, 1, 1)) - Float(stzenginesoundget(xBefore, 128, 1)))
+	for i = 2 to 1024
+		fD = Abs(Float(stzenginesoundget(xB, i, 1)) - Float(stzenginesoundget(xB, i - 1, 1)))
+		if fD > fWorst
+			fWorst = fD
+		end
+	end
+	bOk = fWorst < 0.01f
+	Chk("...and it never steps: every frame within 0.01 of the one before", bOk, true)
+	stzenginesoundfree(xBefore)
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = stzenginesoundgraphnew(1, 48000, 64)
+	nO = stzenginesoundgraphaddosc(xG, 1, 1, 1)
+	nGn = stzenginesoundgraphaddgain(xG, nO, 1)
+	stzenginesoundgraphsetoutput(xG, nGn)
+	stzenginesoundgraphprepare(xG)
+	xBefore = stzenginesoundgraphtobuffer(xG, 128)
+	stzenginesoundgraphsetgain(xG, nGn, 0, 0)
+	xB = stzenginesoundgraphtobuffer(xG, 16)
+	bOk = Abs(Float(stzenginesoundget(xB, 1, 1)) - Float(stzenginesoundget(xBefore, 128, 1))) > 0.9f
+	Chk("over 0 ms the junction is a full step: the click the ramp removes", bOk, true)
+	Chk("...and the gain is 0 at once", stzenginesoundgraphcurrentgain(xG, nGn), 0)
+	Chk("a gain set on a node that is not a gain: 3", stzenginesoundgraphsetgain(xG, nO, 0, 0), 3)
+	Chk("...why", GErrC(), "setGain: that node is not a gain")
+	stzenginesoundfree(xBefore)
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = OscGraphC(1, 48000, 64, 0, 440, 0.5)
+	Chk("the frequency before any render: -1", stzenginesoundgraphcurrentfrequency(xG, 1), -1)
+	stzenginesoundgraphrenderblock(xG)
+	Chk("after one block: 440", stzenginesoundgraphcurrentfrequency(xG, 1), 440)
+	Chk("set to 880 over 10 ms: 0", stzenginesoundgraphsetfrequency(xG, 1, 880, 10), 0)
+	stzenginesoundgraphrenderblock(xG)
+	fMid = stzenginesoundgraphcurrentfrequency(xG, 1)
+	bOk = Float(fMid) > 441.0f and Float(fMid) < 879.0f
+	Chk("...one block later it has left 440 and not reached 880 -- " + String(fMid), bOk, true)
+	for k = 1 to 10
+		stzenginesoundgraphrenderblock(xG)
+	end
+	Chk("...ten blocks later it is 880", stzenginesoundgraphcurrentfrequency(xG, 1), 880)
+	Chk("30000 Hz at 48000 (past Nyquist): 3", stzenginesoundgraphsetfrequency(xG, 1, 30000, 0), 3)
+	stzenginesoundgraphfree(xG)
+	xRamp = MonoC([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7], 48000)
+	xG = SourceGraphC(48000, 4, xRamp, 0)
+	Chk("a source at rate 2: 0", stzenginesoundgraphsetrate(xG, 1, 2), 0)
+	xB = stzenginesoundgraphtobuffer(xG, 8)
+	tWant = String(stzenginesoundget(xRamp, 1, 1)) + "," + String(stzenginesoundget(xRamp, 3, 1)) + "," + String(stzenginesoundget(xRamp, 5, 1)) + "," + String(stzenginesoundget(xRamp, 7, 1)) + ",0,0,0,0"
+	Chk("...reads frames 1, 3, 5, 7, then stops at the last", SamplesC(xB), tWant)
+	Chk("rate 0: 3", stzenginesoundgraphsetrate(xG, 1, 0), 3)
+	Chk("rate 100: 3", stzenginesoundgraphsetrate(xG, 1, 100), 3)
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	xG = SourceGraphC(48000, 4, xRamp, 0)
+	stzenginesoundgraphsetrate(xG, 1, 0.5)
+	xB = stzenginesoundgraphtobuffer(xG, 4)
+	ChkNear("a source at rate 0.5: frame 2 half way from 0 to 0.1", stzenginesoundget(xB, 2, 1), 0.05, 0.000001)
+	ChkNear("...frame 3 is frame 2 of the source", stzenginesoundget(xB, 3, 1), 0.1, 0.000001)
+	Chk("a rate on a node that is not a source: 3", stzenginesoundgraphsetrate(xG, 0, 2), 3)
+	stzenginesoundfree(xB)
+	stzenginesoundgraphfree(xG)
+	stzenginesoundfree(xRamp)
+	xG = stzenginesoundgraphnew(1, 48000, 64)
+	nAo = stzenginesoundgraphaddosc(xG, 0, 1000, 1)
+	nAe = stzenginesoundgraphaddenvelope(xG, nAo, 0.02, 0, 1, 0, 10)
+	nBo = stzenginesoundgraphaddosc(xG, 0, 1500, 1)
+	nBe = stzenginesoundgraphaddenvelope(xG, nBo, 0.02, 0, 1, 0, 10)
+	nM = stzenginesoundgraphaddmix(xG)
+	stzenginesoundgraphmixadd(xG, nM, nAe)
+	stzenginesoundgraphmixadd(xG, nM, nBe)
+	stzenginesoundgraphsetoutput(xG, nM)
+	stzenginesoundgraphprepare(xG)
+	xWarm = stzenginesoundgraphtobuffer(xG, 4096)
+	fFull = MaxAbsC(xWarm, 3001, 4096, 1)
+	bOk = fFull > 1.5f
+	Chk("two voices at full: their peak above 1.5 -- " + String(fFull), bOk, true)
+	Chk("retrigger voice A: 0", stzenginesoundgraphtriggernode(xG, nAe), 0)
+	xAfter = stzenginesoundgraphtobuffer(xG, 4096)
+	fJust = MaxAbsC(xAfter, 1, 64, 1)
+	bOk = fJust < fFull * 0.65f and fJust > fFull * 0.35f
+	Chk("...the next block is about ONE voice: A restarts, B plays on -- " + String(fJust), bOk, true)
+	bOk = MaxAbsC(xAfter, 2001, 4096, 1) > fFull * 0.9f
+	Chk("...and 20 ms later both are loud again", bOk, true)
+	Chk("retrigger node 1000: 3", stzenginesoundgraphtriggernode(xG, 1000), 3)
+	Chk("retrigger node 0 (below 1): 3", stzenginesoundgraphtriggernode(xG, 0), 3)
+	stzenginesoundfree(xWarm)
+	stzenginesoundfree(xAfter)
+	stzenginesoundgraphfree(xG)
+	xG = stzenginesoundgraphnew(2, 48000, 128)
+	nO = stzenginesoundgraphaddosc(xG, 3, 220, 0.7)
+	nD = stzenginesoundgraphadddelay(xG, nO, 0.005, 0.5, 0.5)
+	stzenginesoundgraphsetoutput(xG, nD)
+	stzenginesoundgraphprepare(xG)
+	xFirst = stzenginesoundgraphtobuffer(xG, 512)
+	nA0 = stzenginesoundgraphalloccount()
+	Chk("rewind: 0", stzenginesoundgraphrewind(xG), 0)
+	Chk("...and rewind allocates nothing", stzenginesoundgraphalloccount() - nA0, 0)
+	xSecond = stzenginesoundgraphtobuffer(xG, 512)
+	Chk("...the graph repeats itself exactly, both channels", SamplesC(xSecond), SamplesC(xFirst))
+	stzenginesoundfree(xFirst)
+	stzenginesoundfree(xSecond)
+	stzenginesoundgraphfree(xG)
+	xG = stzenginesoundgraphnew(2, 48000, 64)
+	nO = stzenginesoundgraphaddosc(xG, 0, 440, 0.5)
+	nF = stzenginesoundgraphaddfilter(xG, nO, 0, 1000, 0.707)
+	nD = stzenginesoundgraphadddelay(xG, nF, 0.01, 0.4, 0.5)
+	nE = stzenginesoundgraphaddenvelope(xG, nD, 0.001, 0.001, 0.8, 0.001, 0.05)
+	stzenginesoundgraphsetoutput(xG, nE)
+	nA0 = stzenginesoundgraphalloccount()
+	stzenginesoundgraphprepare(xG)
+	Chk("Prepare allocates the arena, the scratch and the delay line: 3", stzenginesoundgraphalloccount() - nA0, 3)
+	nA1 = stzenginesoundgraphalloccount()
+	nOk = 0
+	for k = 1 to 200
+		nOk = nOk + stzenginesoundgraphrenderblock(xG)
+	end
+	Chk("200 renders, each 0", nOk, 0)
+	Chk("...and they allocate NOTHING", stzenginesoundgraphalloccount() - nA1, 0)
+	stzenginesoundgraphfree(xG)
+end
+
+# ---- c6: the timeline (43) ----------------------------------------------------------------------------------------------
+# soundgraph.zig's MU2 tests. A note of 0.1 .. 0.5 placed at frames 1 and 101 at gain 1, and at 127 at gain 2, so it
+# straddles the block edge 128|129. A note asked for at frame 11 when 128 frames are already rendered plays from the
+# top of the next block: late by 118. Three notes meet at output frame 6: A (1 at its frame 6) placed at 1, C (-1 at
+# its frame 4) at 3, B (1e-8 at its frame 2) at 5 -- in f32 (1 - 1) + 1e-8 is not (1e-8 + 1) - 1, so only START order
+# gives the offline mix's sum. MU3: loop 1's notes at 11, 201, 301 and loop 2's at 201; after one block the note at 11
+# is sounding, so withdrawing loop 1 from frame 1 cancels two and leaves the sounding one to play out.
+
+func SceneC6
+	xG = stzenginesoundgraphnew(1, 48000, 64)
+	nT = stzenginesoundgraphaddtimeline(xG)
+	stzenginesoundgraphsetoutput(xG, nT)
+	stzenginesoundgraphprepare(xG)
+	xN = MonoC([0.1, 0.2, 0.3, 0.4, 0.5], 48000)
+	nOk = stzenginesoundgraphtimelineplace(xG, nT, xN, 1, 1) + stzenginesoundgraphtimelineplace(xG, nT, xN, 101, 1) + stzenginesoundgraphtimelineplace(xG, nT, xN, 127, 2)
+	Chk("three notes placed: each 0", nOk, 0)
+	xB = stzenginesoundgraphtobuffer(xG, 256)
+	ChkNear("frame 1: the note's first sample", stzenginesoundget(xB, 1, 1), 0.1, 0.000001)
+	ChkNear("frame 5: its last", stzenginesoundget(xB, 5, 1), 0.5, 0.000001)
+	Chk("frame 6: silence", stzenginesoundget(xB, 6, 1), 0)
+	ChkNear("frame 101: the second, inside a block", stzenginesoundget(xB, 101, 1), 0.1, 0.000001)
+	ChkNear("frame 128: the third's second sample at gain 2, before the edge", stzenginesoundget(xB, 128, 1), 0.4, 0.000001)
+	ChkNear("frame 129: its third, after the edge", stzenginesoundget(xB, 129, 1), 0.6, 0.000001)
+	ChkNear("frame 131: its last", stzenginesoundget(xB, 131, 1), 1, 0.000001)
+	Chk("frame 132: silence", stzenginesoundget(xB, 132, 1), 0)
+	Chk("placed 3", stzenginesoundgraphtimelinecounter(xG, nT, 0), 3)
+	Chk("retired 3", stzenginesoundgraphtimelinecounter(xG, nT, 4), 3)
+	Chk("armed 0", stzenginesoundgraphtimelinecounter(xG, nT, 5), 0)
+	Chk("late 0", stzenginesoundgraphtimelinecounter(xG, nT, 1), 0)
+	Chk("the timeline's clock: 256", stzenginesoundgraphtimelinenow(xG, nT), 256)
+	stzenginesoundfree(xB)
+	stzenginesoundgraphrewind(xG)
+	stzenginesoundgraphrenderblock(xG)
+	stzenginesoundgraphrenderblock(xG)
+	Chk("a note asked for at frame 11 after 128 frames: placed, 0", stzenginesoundgraphtimelineplace(xG, nT, xN, 11, 1), 0)
+	stzenginesoundgraphrenderblock(xG)
+	Chk("...it is late, counted: 1", stzenginesoundgraphtimelinecounter(xG, nT, 1), 1)
+	Chk("...by 118 frames", stzenginesoundgraphtimelinecounter(xG, nT, 2), 118)
+	stzenginesoundgraphfree(xG)
+	xG = stzenginesoundgraphnew(2, 48000, 64)
+	nO = stzenginesoundgraphaddosc(xG, 0, 440, 1)
+	nT = stzenginesoundgraphaddtimeline(xG)
+	stzenginesoundgraphsetoutput(xG, nT)
+	stzenginesoundgraphprepare(xG)
+	xRate44 = stzenginesoundnewsilent(8, 1, 44100)
+	xThree = stzenginesoundnewsilent(8, 3, 48000)
+	xDead = stzenginesoundnewsilent(8, 1, 48000)
+	stzenginesoundfree(xDead)
+	Chk("a note on a node that is not a timeline: 3", stzenginesoundgraphtimelineplace(xG, nO, xN, 1, 1), 3)
+	Chk("...why", GErrC(), "timelinePlace: that node is not a timeline")
+	Chk("a note at 44100 on a 48000 graph: 3", stzenginesoundgraphtimelineplace(xG, nT, xRate44, 1, 1), 3)
+	Chk("...why", GErrC(), "timelinePlace: the note's sample rate is not the graph's -- a different pitch, silently")
+	Chk("three channels into two: 3", stzenginesoundgraphtimelineplace(xG, nT, xThree, 1, 1), 3)
+	Chk("a freed buffer: 3", stzenginesoundgraphtimelineplace(xG, nT, xDead, 1, 1), 3)
+	Chk("frame 0 (below 1): 3", stzenginesoundgraphtimelineplace(xG, nT, xN, 0, 1), 3)
+	Chk("...none of them placed", stzenginesoundgraphtimelinecounter(xG, nT, 0), 0)
+	nOk = 0
+	for k = 1 to 512
+		nOk = nOk + stzenginesoundgraphtimelineplace(xG, nT, xN, 100001, 1)
+	end
+	Chk("512 notes fill the 512 slots: each 0", nOk, 0)
+	Chk("the 513th: 3", stzenginesoundgraphtimelineplace(xG, nT, xN, 100001, 1), 3)
+	Chk("...counted refused: 1", stzenginesoundgraphtimelinecounter(xG, nT, 3), 1)
+	Chk("...armed 512", stzenginesoundgraphtimelinecounter(xG, nT, 5), 512)
+	Chk("rewind empties it: armed 0", stzenginesoundgraphrewind(xG) + stzenginesoundgraphtimelinecounter(xG, nT, 5), 0)
+	Chk("...the clock at 0", stzenginesoundgraphtimelinenow(xG, nT), 0)
+	Chk("counter 8 does not exist: -1", stzenginesoundgraphtimelinecounter(xG, nT, 8), -1)
+	Chk("the clock of a node that is not a timeline: -1", stzenginesoundgraphtimelinenow(xG, nO), -1)
+	stzenginesoundgraphfree(xG)
+	stzenginesoundfree(xRate44)
+	stzenginesoundfree(xThree)
+	xG = stzenginesoundgraphnew(1, 48000, 64)
+	nT = stzenginesoundgraphaddtimeline(xG)
+	stzenginesoundgraphsetoutput(xG, nT)
+	stzenginesoundgraphprepare(xG)
+	xA = stzenginesoundnewsilent(8, 1, 48000)
+	xC = stzenginesoundnewsilent(8, 1, 48000)
+	xBb = stzenginesoundnewsilent(8, 1, 48000)
+	stzenginesoundset(xA, 6, 1, 1)
+	stzenginesoundset(xC, 4, 1, -1)
+	stzenginesoundset(xBb, 2, 1, 0.00000001)
+	stzenginesoundgraphtimelineplace(xG, nT, xBb, 5, 1)
+	stzenginesoundgraphtimelineplace(xG, nT, xA, 1, 1)
+	stzenginesoundgraphtimelineplace(xG, nT, xC, 3, 1)
+	xLive = stzenginesoundgraphtobuffer(xG, 64)
+	xOff = stzenginesoundnewsilent(64, 1, 48000)
+	stzenginesoundmixinto(xOff, xA, 1, 1)
+	stzenginesoundmixinto(xOff, xC, 3, 1)
+	stzenginesoundmixinto(xOff, xBb, 5, 1)
+	bOk = Abs(Float(stzenginesoundget(xOff, 6, 1))) > 0.0f
+	Chk("in start order the sum at frame 6 is 1e-8, not 0: the order is audible to the bit", bOk, true)
+	Chk("...and the live render equals the offline mix to the bit", String(stzenginesoundget(xLive, 6, 1)), String(stzenginesoundget(xOff, 6, 1)))
+	vGone = [xA, xC, xBb, xLive, xOff]
+	for k = 1 to 5
+		stzenginesoundfree(vGone[k])
+	end
+	stzenginesoundgraphfree(xG)
+	xG = stzenginesoundgraphnew(1, 48000, 64)
+	nT = stzenginesoundgraphaddtimeline(xG)
+	stzenginesoundgraphsetoutput(xG, nT)
+	stzenginesoundgraphprepare(xG)
+	xDec = stzenginesoundnewsilent(100, 1, 48000)
+	for i = 1 to 100
+		stzenginesoundset(xDec, i, 1, Pow(0.999f, Float(i - 1)))
+	end
+	nOk = stzenginesoundgraphtimelineplacetagged(xG, nT, xDec, 11, 1, 1) + stzenginesoundgraphtimelineplacetagged(xG, nT, xDec, 201, 1, 1)
+	nOk = nOk + stzenginesoundgraphtimelineplacetagged(xG, nT, xDec, 301, 1, 1) + stzenginesoundgraphtimelineplacetagged(xG, nT, xDec, 201, 1, 2)
+	Chk("loop 1 at 11, 201, 301 and loop 2 at 201: each 0", nOk, 0)
+	stzenginesoundgraphrenderblock(xG)
+	Chk("withdraw loop 1 from frame 1: three flagged", stzenginesoundgraphtimelinecancel(xG, nT, 1, 1), 3)
+	xB = stzenginesoundgraphtobuffer(xG, 512)
+	Chk("...two withdrawn before they sounded", stzenginesoundgraphtimelinecounter(xG, nT, 6), 2)
+	Chk("...one refused: it was sounding, and plays out", stzenginesoundgraphtimelinecounter(xG, nT, 7), 1)
+	bOk = Float(stzenginesoundget(xB, 11, 1)) > 0.5f
+	Chk("...the sounding note is still there 64 frames on", bOk, true)
+	ChkNear("...at frame 201 only loop 2's note sounds: 1, not 2", stzenginesoundget(xB, 201 - 64, 1), 1, 0.000001)
+	Chk("...at frame 301 nothing: loop 1's third note was withdrawn", stzenginesoundget(xB, 301 - 64, 1), 0)
+	Chk("a withdrawal from frame -5 is refused: -1", stzenginesoundgraphtimelinecancel(xG, nT, 1, -5), -1)
+	stzenginesoundfree(xB)
+	stzenginesoundfree(xDec)
+	stzenginesoundfree(xN)
+	stzenginesoundgraphfree(xG)
+end
+
+# ---- c7: a render to a file (5) -----------------------------------------------------------------------------------------
+
+func SceneC7
+	tFile = SoundTempPath("tofile", ".wav")
+	xG = OscGraphC(1, 48000, 4, 1, 12000, 1)
+	Chk("8 frames of the square to a WAV of 16 bits: 0", stzenginesoundgraphtofile(xG, 8, tFile, 16), 0)
+	xL = stzenginesoundloadfile(tFile)
+	Chk("...it loads: 8 frames", stzenginesoundframes(xL), 8)
+	Chk("...the square, 0 1 0 -1 (1 rounds to 32767 of 32768)", SamplesC(xL), "0,0.999969482421875,0,-0.999969482421875,0,0.999969482421875,0,-0.999969482421875")
+	stzenginesoundfree(xL)
+	Chk("at 24 bits: savewav refuses, 3", stzenginesoundgraphtofile(xG, 8, SoundTempPath("bits", ".wav"), 24), 3)
+	stzenginesoundgraphfree(xG)
+	xU = stzenginesoundgraphnew(1, 48000, 4)
+	stzenginesoundgraphaddosc(xU, 0, 440, 1)
+	Chk("a graph not prepared renders nothing: 3", stzenginesoundgraphtofile(xU, 8, SoundTempPath("none", ".wav"), 16), 3)
+	stzenginesoundgraphfree(xU)
+	try
+		if FExists(tFile)
+			Remove(tFile)
+		end
+	catch e
+		? "  (could not remove the file of this scene: " + e + ")"
+	end
+end
+
+# ---- c8: the stream, drained on this thread (22) -------------------------------------------------------------------------
+# soundgraph.zig's SN3 tests. A sine at rate/4 in a ring, drained after the producer is ahead: 0 1 0 -1 in order, no
+# underrun. A ring of 256 drained of 200000 at once: the shortfall is counted, in frames (asked - got, within 1) and in
+# events. Drained in sips of 128 every 5 ms: 40 sips give 5120 frames, no underrun, and the producer stalled on a full
+# ring (the healthy state). Two streams at once each keep their own signal. A stopped stream's id is stale everywhere.
+
+func SceneC8
+	xG = OscGraphC(1, 48000, 64, 0, 12000, 1)
+	xS = stzenginesoundstreamstart(xG, 4096)
+	bOk = xS > 0
+	Chk("a stream on a ring of 4096: above 0", bOk, true)
+	Chk("...its ring's address is a multiple of 64", stzenginesoundstreamringptr(xS) % 64, 0)
+	SysSleep(50)
+	bOk = stzenginesoundstreamreadable(xS) >= 256
+	Chk("...the producer got ahead: at least 256 frames waiting", bOk, true)
+	xOut = stzenginesoundnewsilent(256, 1, 48000)
+	Chk("drain 256 into a buffer: 256", stzenginesoundstreamdrain(xS, 256, xOut), 256)
+	vWant = []
+	for k = 1 to 64
+		Add(vWant, 0)
+		Add(vWant, 1)
+		Add(vWant, 0)
+		Add(vWant, -1)
+	end
+	Chk("...0 1 0 -1 in order, within 1e-6", CloseC(xOut, vWant, 0.000001f), true)
+	Chk("...no underrun", stzenginesoundstreamunderruns(xS), 0)
+	Chk("...256 frames read", stzenginesoundstreamframesread(xS), 256)
+	bOk = stzenginesoundstreamframeswritten(xS) >= 256
+	Chk("...at least as many written", bOk, true)
+	xG2 = OscGraphC(1, 48000, 64, 0, 12000, 0.5)
+	xS2 = stzenginesoundstreamstart(xG2, 4096)
+	SysSleep(50)
+	xOut2 = stzenginesoundnewsilent(256, 1, 48000)
+	stzenginesoundstreamdrain(xS2, 256, xOut2)
+	stzenginesoundstreamdrain(xS, 256, xOut)
+	Chk("two streams at once: the first keeps its own signal", CloseC(xOut, vWant, 0.000001f), true)
+	ChkNear("...the second its own amplitude, 0.5", stzenginesoundget(xOut2, 2, 1), 0.5, 0.000001)
+	Chk("stop the second: 0", stzenginesoundstreamstop(xS2), 0)
+	Chk("stop the first: 0", stzenginesoundstreamstop(xS), 0)
+	Chk("...its id is stale: the ring's address 0", stzenginesoundstreamringptr(xS), 0)
+	Chk("...underruns -1", stzenginesoundstreamunderruns(xS), -1)
+	Chk("...stopped again: 2", stzenginesoundstreamstop(xS), 2)
+	stzenginesoundfree(xOut)
+	stzenginesoundfree(xOut2)
+	stzenginesoundgraphfree(xG2)
+	stzenginesoundgraphfree(xG)
+	xG = OscGraphC(1, 48000, 64, 0, 440, 0.5)
+	xS = stzenginesoundstreamstart(xG, 256)
+	nGot = stzenginesoundstreamdrain(xS, 200000, 0)
+	bOk = nGot < 200000
+	Chk("a ring of 256 drained of 200000 at once: short -- " + String(nGot), bOk, true)
+	ChkNear("...the shortfall is counted in frames: 200000 - got", stzenginesoundstreamunderruns(xS), 200000 - nGot, 1)
+	bOk = stzenginesoundstreamunderrunevents(xS) > 0
+	Chk("...and in events", bOk, true)
+	stzenginesoundstreamstop(xS)
+	stzenginesoundgraphfree(xG)
+	xG = stzenginesoundgraphnew(2, 48000, 128)
+	nO = stzenginesoundgraphaddosc(xG, 2, 220, 0.4)
+	nF = stzenginesoundgraphaddfilter(xG, nO, 0, 2000, 0.8)
+	stzenginesoundgraphsetoutput(xG, nF)
+	stzenginesoundgraphprepare(xG)
+	nStalls = stzenginesoundstreamcounter(2)
+	xS = stzenginesoundstreamstart(xG, 8192)
+	nTotal = 0
+	for k = 1 to 40
+		SysSleep(5)
+		nTotal = nTotal + stzenginesoundstreamdrain(xS, 128, 0)
+	end
+	Chk("drained in 40 sips of 128, slower than the producer fills: 5120", nTotal, 5120)
+	Chk("...no underrun", stzenginesoundstreamunderruns(xS) + stzenginesoundstreamunderrunevents(xS), 0)
+	bOk = stzenginesoundstreamcounter(2) > nStalls
+	Chk("...the producer stalled on a full ring (counter 2): it was ahead", bOk, true)
+	stzenginesoundstreamstop(xS)
+	vIds = []
+	for k = 1 to 17
+		Add(vIds, stzenginesoundstreamstart(xG, 256))
+	end
+	Chk("the 17th stream at once is refused: 0", vIds[17], 0)
+	for k = 1 to 16
+		stzenginesoundstreamstop(vIds[k])
+	end
+	stzenginesoundgraphfree(xG)
+end
+
+# ---- c9: stale ids and the counters (12) -----------------------------------------------------------------------------------
+# soundgraph.zig's tests: a freed graph is STALE everywhere, and every stale use is counted (counter 4). The counters
+# reset to 0 but the live gauge, restored from the table. A block of 64 counts one block and 64 frames.
+
+func SceneC9
+	xG = OscGraphC(1, 48000, 64, 0, 440, 1)
+	stzenginesoundgraphcountersreset()
+	Chk("after a reset the live gauge counts the graphs alive (at least this one)", stzenginesoundgraphcounter(0) >= 1, true)
+	stzenginesoundgraphrenderblock(xG)
+	Chk("one block rendered (counter 1)", stzenginesoundgraphcounter(1), 1)
+	Chk("...of 64 frames (counter 2)", stzenginesoundgraphcounter(2), 64)
+	nS0 = stzenginesoundgraphcounter(4)
+	Chk("free: 0", stzenginesoundgraphfree(xG), 0)
+	Chk("free again: 2", stzenginesoundgraphfree(xG), 2)
+	Chk("node count of the freed graph: -1", stzenginesoundgraphnodecount(xG), -1)
+	Chk("prepared of the freed graph: -1", stzenginesoundgraphisprepared(xG), -1)
+	Chk("a render of it: 2", stzenginesoundgraphrenderblock(xG), 2)
+	Chk("a node added to it: 0", stzenginesoundgraphaddosc(xG, 0, 440, 1), 0)
+	Chk("a stream of it: 0", stzenginesoundstreamstart(xG, 256), 0)
+	Chk("...six stale uses counted (counter 4)", stzenginesoundgraphcounter(4) - nS0, 6)
+	Chk("counter 5 (past the list): 0", stzenginesoundgraphcounter(5) + stzenginesoundstreamcounter(3), 0)
+end
+
+# ---- c10: the input rule, and the cases the Zig does not survive (19) -------------------------------------------------------
+# The cases are written in sound_refusal_c.haro; each is named here by its word.
+
+func SceneC10
+	ChkRefused("c", "graphnew(1.5, 48000, 64): a fraction of a channel count", "channelsfraction")
+	ChkRefused("c", "graphaddosc(graph, -1, 440, 1): a negative waveform", "waveformnegative")
+	ChkRefused("c", "graphaddsource(graph, " + $tQ + "x" + $tQ + ", 0): a text where the buffer is wanted", "sourcetext")
+	ChkRefused("c", "graphtofile(graph, 4, 42, 16): a number where the path is wanted", "pathnumber")
+	ChkRefused("c", "streamstart(graph, -1): a negative capacity", "capacitynegative")
+	ChkRefused("c", "graphcounter(-1): a negative counter", "counternegative")
+	ChkRefused("c", "graphnodecount(): an argument missing", "missing")
+	ChkRefused("c", "graphnodecount(graph, 1): an argument too many", "extra")
+	ChkRefused("c", "graphsetgain(graph, gain, 0, NaN): a ramp of NaN ms (the Zig's @intFromFloat of it stops)", "rampnan")
+	ChkRefused("c", "graphsetgain(graph, gain, 0, 1e300): a ramp past u32 frames (the Zig stops)", "rampbig")
+	ChkRefused("c", "graphaddenvelope(graph, 1, NaN, ...): an attack of NaN s (the Zig stops)", "attacknan")
+	ChkRefused("c", "graphaddenvelope(graph, 1, 1e300, ...): an attack past usize frames (the Zig stops)", "attackbig")
+	ChkRefused("c", "graphtimelineplace(graph, timeline, note, 1e300, 1): a frame past u64 (the Zig stops)", "framebig")
+	ChkRefused("c", "graphtimelineplacetagged(..., 2^33): a tag past u32 (the Zig stops)", "tagbig")
+	ChkRefused("c", "graphtimelinecounter(graph, timeline, 2^33): a counter past u32 (the Zig stops)", "whichbig")
+	ChkAnswer("c", "after a refused call the library still answers: 1 node", "after", "1")
+	ChkAnswer("c", "graphsetgain(graph, gain, 0, -5): a ramp below 0 is no ramp, 0", "rampnegative", "0")
+	ChkAnswer("c", "a graph freed while its stream renders: the stream stops cleanly, 0", "freedduringstream", "0")
+	ChkAnswer("c", "a note whose buffer is freed after it was placed still plays as placed: 0.5", "notefreed", "0.5")
+end
