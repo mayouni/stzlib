@@ -1,4 +1,4 @@
-//! A golden case, judged again (TESTOOR_PROTOCOL_3.md 6.20). A case is a folder that holds what a face read of one tour
+//! A golden case, judged again (TESTOOR_PROTOCOL_3.md 6.21). A case is a folder that holds what a face read of one tour
 //! (`record.json`), what the tour printed (`output.txt`) and how it ended (`meta.json`), with the verdict a person checked
 //! once, written two ways (`expected.json`, `expected.txt`); a case of protocol 2 or 3 may also hold the graph it is
 //! judged against (`graph.json`, `names.txt`) and a registry of perceptions (`perceptions.json`). The golden harness

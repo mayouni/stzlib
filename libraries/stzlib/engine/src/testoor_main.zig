@@ -853,7 +853,7 @@ fn around(a: std.mem.Allocator, line: []const u8, col: usize) ![]const u8 {
 }
 
 /// `testoor golden DIR`: every judge case under DIR, or DIR itself when it is one, judged again by the core and set
-/// against the verdict stored with it (testoor_golden.zig, TESTOOR_PROTOCOL_3.md 6.20). One line for each case, `SAME` or
+/// against the verdict stored with it (testoor_golden.zig, TESTOOR_PROTOCOL_3.md 6.21). One line for each case, `SAME` or
 /// `DIFFERS` with the first line where the two verdicts part; exit 1 when a case differs, 2 when DIR holds no case.
 fn goldenCmd(a: std.mem.Allocator, args: []const []const u8) !void {
     const dir = args[2];
