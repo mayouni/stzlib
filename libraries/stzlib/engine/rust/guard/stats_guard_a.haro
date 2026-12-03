@@ -1,0 +1,672 @@
+# stats_guard_a.haro -- part (a) of the stats guard (STATS-SPLIT-01): descriptive statistics and the number buffer
+#
+# WHAT THIS IS. The 54 names of part (a) -- stzenginestats* (32) and stzenginenumbuf* (22) -- called as stzDataSet,
+# stzListOfNumbers and stzNumBuffer call them, and compared with values fixed BEFORE either library ran: read from
+# engine/src/stats.zig, numbuf.zig and ring_bridge_stats.zig at stzlib 9f08c4dec (their test blocks among them), and
+# computed by hand. Loaded by stats_guard.haro, which holds the scaffolding; its children are stats_refusal_a.haro.
+#
+# The contract as stats.zig and numbuf.zig write it: a data set keeps its values and a sorted copy; the variance is the
+# SAMPLE one (N - 1) unless a name says population; the percentile is linear between the ranks around p/100 * (n - 1);
+# the sum is compensated (1e16 then a thousand ones sums to 1e16 + 1000); skewness and kurtosis are the adjusted sample
+# ones, 0 below three and four values; the geometric mean is 0 when a value is 0 or below, the harmonic mean when one
+# is 0; a trimmed mean takes floor(n * pct / 100) values off each end, the whole mean when that leaves none; two data
+# sets are paired over the shorter one; the regression answers the text "slope,intercept", or an empty text. A buffer
+# is 1-based, zero-filled, changed in place, and answers 0 for an index or a buffer that is not there; numbufvariance's
+# kind 0 is the population variance, any other the sample one. The null handle 0 answers 0, or an empty text.
+#
+# Exact values are whole numbers, halves and quarters, which the arithmetic gives exactly in any order; a square root,
+# a logarithm, a cube and a quotient that does not end are compared within a bound (ChkNear) of at most 1e-12 for a
+# value near 1 -- a thousand times the error of the last bit, and far below any wrong formula.
+#
+#   a5  handles and the input rule, each case in a child process (stats_refusal_a.haro)
+#
+# THE LAW. This file and stats_refusal_a.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# ASSERTION COUNT: 210 -- 54 for the seam, 156 in scenes a1 to a5.
+
+func CountA
+	return 210
+end
+
+func PartA
+	SceneA("a0. the seam: the 54 names of part (a) answer a call", 0)
+	SceneA("a1. one data set", 1)
+	SceneA("a2. two data sets: correlation, covariance, regression, rank correlation", 2)
+	SceneA("a3. the weighted mean", 3)
+	SceneA("a4. the number buffer", 4)
+	SceneA("a5. handles and the input rule", 5)
+end
+
+func SceneA(tTitle, nWhich)
+	nT0 = SceneOpen(tTitle)
+	try
+		if nWhich = 0
+			SceneA0()
+		elseif nWhich = 1
+			SceneA1()
+		elseif nWhich = 2
+			SceneA2()
+		elseif nWhich = 3
+			SceneA3()
+		elseif nWhich = 4
+			SceneA4()
+		else
+			SceneA5()
+		end
+	catch e
+		SceneRaised(e)
+	end
+	SceneClose(nT0)
+end
+
+# ---- scene a0: the seam (54) ---------------------------------------------------------------------------------------------
+# Each name inside its own try. The data set is [2, 4, 4, 4, 5, 5, 7, 9]: n 8, sum 40, mean 5, the squared deviations
+# 9 1 1 1 0 0 4 16 summing to 32 -- population variance 4, sample variance 32/7.
+
+func SceneA0
+	xH = 0
+	try
+		xH = stzenginestatscreate([2, 4, 4, 4, 5, 5, 7, 9])
+		bLive = xH > 0
+		Chk("stzenginestatscreate answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatscreate raised: " + e
+	end
+	try
+		Chk("stzenginestatscount: 8", stzenginestatscount(xH), 8)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatscount raised: " + e
+	end
+	try
+		Chk("stzenginestatsmean: 5", stzenginestatsmean(xH), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsmean raised: " + e
+	end
+	try
+		Chk("stzenginestatssum: 40", stzenginestatssum(xH), 40)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatssum raised: " + e
+	end
+	try
+		Chk("stzenginestatsmin: 2", stzenginestatsmin(xH), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsmin raised: " + e
+	end
+	try
+		Chk("stzenginestatsmax: 9", stzenginestatsmax(xH), 9)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsmax raised: " + e
+	end
+	try
+		Chk("stzenginestatsrange: 7", stzenginestatsrange(xH), 7)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsrange raised: " + e
+	end
+	try
+		Chk("stzenginestatsmedian: (4 + 5) / 2 = 4.5", stzenginestatsmedian(xH), 4.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsmedian raised: " + e
+	end
+	try
+		ChkNear("stzenginestatsvariance, the sample one: 32/7", stzenginestatsvariance(xH), 4.571428571428571, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsvariance raised: " + e
+	end
+	try
+		ChkNear("stzenginestatsstddev: the square root of 32/7", stzenginestatsstddev(xH), 2.138089935299395, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsstddev raised: " + e
+	end
+	try
+		ChkNear("stzenginestatsvariancesample: 32/7", stzenginestatsvariancesample(xH), 4.571428571428571, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsvariancesample raised: " + e
+	end
+	try
+		Chk("stzenginestatsvariancepopulation: 32/8 = 4", stzenginestatsvariancepopulation(xH), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsvariancepopulation raised: " + e
+	end
+	try
+		ChkNear("stzenginestatsstddevsample: the square root of 32/7", stzenginestatsstddevsample(xH), 2.138089935299395, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsstddevsample raised: " + e
+	end
+	try
+		Chk("stzenginestatsstddevpopulation: 2", stzenginestatsstddevpopulation(xH), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsstddevpopulation raised: " + e
+	end
+	try
+		ChkNear("stzenginestatscoeffofvariation: sqrt(32/7) / 5 * 100", stzenginestatscoeffofvariation(xH), 42.7617987059879, 0.000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatscoeffofvariation raised: " + e
+	end
+	try
+		Chk("stzenginestatspercentile 75: 5 * 0.75 + 7 * 0.25 = 5.5", stzenginestatspercentile(xH, 75), 5.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatspercentile raised: " + e
+	end
+	try
+		Chk("stzenginestatsq1: 4", stzenginestatsq1(xH), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsq1 raised: " + e
+	end
+	try
+		Chk("stzenginestatsq2: 4.5", stzenginestatsq2(xH), 4.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsq2 raised: " + e
+	end
+	try
+		Chk("stzenginestatsq3: 5.5", stzenginestatsq3(xH), 5.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsq3 raised: " + e
+	end
+	try
+		Chk("stzenginestatsiqr: 1.5", stzenginestatsiqr(xH), 1.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsiqr raised: " + e
+	end
+	try
+		ChkNear("stzenginestatsskewness: (8/42) * 42 / (32/7)^1.5", stzenginestatsskewness(xH), 0.8184875533567997, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsskewness raised: " + e
+	end
+	try
+		ChkNear("stzenginestatskurtosis: (72/210) * 356 * 49 / 1024 - 147/30 = 0.940625", stzenginestatskurtosis(xH), 0.940625, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatskurtosis raised: " + e
+	end
+	try
+		ChkNear("stzenginestatsgeometricmean: 201600^(1/8)", stzenginestatsgeometricmean(xH), 4.603215596046737, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsgeometricmean raised: " + e
+	end
+	try
+		ChkNear("stzenginestatsharmonicmean: 10080/2399", stzenginestatsharmonicmean(xH), 4.2017507294706125, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsharmonicmean raised: " + e
+	end
+	try
+		Chk("stzenginestatscontainsoutliers: 9 is past q3 + 1.5 * iqr = 7.75: 1", stzenginestatscontainsoutliers(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatscontainsoutliers raised: " + e
+	end
+	try
+		Chk("stzenginestatstrimmedmean 25: [4, 4, 5, 5], 4.5", stzenginestatstrimmedmean(xH, 25), 4.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatstrimmedmean raised: " + e
+	end
+	try
+		Chk("stzenginestatscorrelation of the data set with itself: 1", stzenginestatscorrelation(xH, xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatscorrelation raised: " + e
+	end
+	try
+		ChkNear("stzenginestatscovariance with itself: the sample variance, 32/7", stzenginestatscovariance(xH, xH), 4.571428571428571, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatscovariance raised: " + e
+	end
+	try
+		Chk("stzenginestatsrankcorrelation with itself: 1", stzenginestatsrankcorrelation(xH, xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsrankcorrelation raised: " + e
+	end
+	try
+		Chk("stzenginestatsregression on itself: 1,0", stzenginestatsregression(xH, xH), "1,0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsregression raised: " + e
+	end
+	try
+		Chk("stzenginestatsweightedmean of [1, 2, 3] by [1, 1, 2]: 9/4 = 2.25", stzenginestatsweightedmean([1, 2, 3], [1, 1, 2]), 2.25)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsweightedmean raised: " + e
+	end
+	try
+		Chk("stzenginestatsfree answers nothing", stzenginestatsfree(xH), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsfree raised: " + e
+	end
+	xB = 0
+	xB2 = 0
+	xC = 0
+	try
+		xB = stzenginenumbufnew(5)
+		bLive = xB > 0
+		Chk("stzenginenumbufnew answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufnew raised: " + e
+	end
+	try
+		xB2 = stzenginenumbuffromlist([1, 2, 3])
+		bLive = xB2 > 0
+		Chk("stzenginenumbuffromlist answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbuffromlist raised: " + e
+	end
+	try
+		Chk("stzenginenumbuftolist answers 1, 2, 3", Joined(stzenginenumbuftolist(xB2)), "1,2,3")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbuftolist raised: " + e
+	end
+	try
+		Chk("stzenginenumbuflen: 5", stzenginenumbuflen(xB), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbuflen raised: " + e
+	end
+	try
+		xC = stzenginenumbufclone(xB2)
+		bLive = xC > 0
+		Chk("stzenginenumbufclone answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufclone raised: " + e
+	end
+	try
+		Chk("stzenginenumbufget element 2: 2", stzenginenumbufget(xB2, 2), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufget raised: " + e
+	end
+	try
+		Chk("stzenginenumbufset element 1 to 7: 1", stzenginenumbufset(xB, 1, 7), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufset raised: " + e
+	end
+	try
+		Chk("stzenginenumbuffill with 3: 1", stzenginenumbuffill(xB, 3), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbuffill raised: " + e
+	end
+	try
+		Chk("stzenginenumbufrange from 1 by 1: 1", stzenginenumbufrange(xB, 1, 1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufrange raised: " + e
+	end
+	try
+		Chk("stzenginenumbufaddscalar 1: 1", stzenginenumbufaddscalar(xB, 1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufaddscalar raised: " + e
+	end
+	try
+		Chk("stzenginenumbufscale 2: 1 (the buffer is now 4, 6, 8, 10, 12)", stzenginenumbufscale(xB, 2), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufscale raised: " + e
+	end
+	try
+		Chk("stzenginenumbufadd [1, 2, 3] + its clone: 1", stzenginenumbufadd(xB2, xC), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufadd raised: " + e
+	end
+	try
+		Chk("stzenginenumbufsub its clone back: 1", stzenginenumbufsub(xB2, xC), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufsub raised: " + e
+	end
+	try
+		Chk("stzenginenumbufmul by its clone: 1 (now 1, 4, 9)", stzenginenumbufmul(xB2, xC), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufmul raised: " + e
+	end
+	try
+		Chk("stzenginenumbufsum of 4, 6, 8, 10, 12: 40", stzenginenumbufsum(xB), 40)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufsum raised: " + e
+	end
+	try
+		Chk("stzenginenumbufmean: 8", stzenginenumbufmean(xB), 8)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufmean raised: " + e
+	end
+	try
+		Chk("stzenginenumbufmin: 4", stzenginenumbufmin(xB), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufmin raised: " + e
+	end
+	try
+		Chk("stzenginenumbufmax: 12", stzenginenumbufmax(xB), 12)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufmax raised: " + e
+	end
+	try
+		Chk("stzenginenumbufdot of 1, 4, 9 and 1, 2, 3: 36", stzenginenumbufdot(xB2, xC), 36)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufdot raised: " + e
+	end
+	try
+		Chk("stzenginenumbufvariance, kind 0 (population) of 4, 6, 8, 10, 12: 40/5 = 8", stzenginenumbufvariance(xB, 0), 8)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufvariance raised: " + e
+	end
+	try
+		ChkNear("stzenginenumbufstddev, kind 1 (sample): the square root of 10", stzenginenumbufstddev(xB, 1), 3.1622776601683795, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbufstddev raised: " + e
+	end
+	try
+		Chk("stzenginenumbuffree: 1", stzenginenumbuffree(xB), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbuffree raised: " + e
+	end
+	stzenginenumbuffree(xB2)
+	stzenginenumbuffree(xC)
+end
+
+# ---- scene a1: one data set (45) -----------------------------------------------------------------------------------------
+
+func SceneA1
+	# [1, 2, 3, 4, 5]: mean 3, squared deviations 4 1 0 1 4 = 10 -- sample variance 2.5, population 2
+	xH = stzenginestatscreate([1, 2, 3, 4, 5])
+	Chk("[1..5]: count 5",                               stzenginestatscount(xH), 5)
+	Chk("  sum 15",                                      stzenginestatssum(xH), 15)
+	Chk("  mean 3",                                      stzenginestatsmean(xH), 3)
+	Chk("  median 3",                                    stzenginestatsmedian(xH), 3)
+	Chk("  min 1",                                       stzenginestatsmin(xH), 1)
+	Chk("  max 5",                                       stzenginestatsmax(xH), 5)
+	Chk("  range 4",                                     stzenginestatsrange(xH), 4)
+	Chk("  sample variance 10/4 = 2.5",                  stzenginestatsvariancesample(xH), 2.5)
+	Chk("  population variance 10/5 = 2",                stzenginestatsvariancepopulation(xH), 2)
+	ChkNear("  sample standard deviation: sqrt(2.5)",    stzenginestatsstddevsample(xH), 1.5811388300841898, 0.000000000001)
+	ChkNear("  population standard deviation: sqrt(2)",  stzenginestatsstddevpopulation(xH), 1.4142135623730951, 0.000000000001)
+	Chk("  q1: rank 1, 2",                               stzenginestatsq1(xH), 2)
+	Chk("  q3: rank 3, 4",                               stzenginestatsq3(xH), 4)
+	Chk("  iqr 2",                                       stzenginestatsiqr(xH), 2)
+	Chk("  percentile 0: the least, 1",                  stzenginestatspercentile(xH, 0), 1)
+	Chk("  percentile 100: the greatest, 5",             stzenginestatspercentile(xH, 100), 5)
+	Chk("  percentile 62.5: rank 2.5, 3.5",              stzenginestatspercentile(xH, 62.5), 3.5)
+	ChkNear("  percentile 30: rank 1.2, 2.2",            stzenginestatspercentile(xH, 30), 2.2, 0.000000000001)
+	ChkNear("  skewness 0: the deviations cancel",       stzenginestatsskewness(xH), 0, 0.000000000001)
+	ChkNear("  kurtosis: (30/24) * 34/6.25 - 8 = -1.2",  stzenginestatskurtosis(xH), -1.2, 0.000000000001)
+	ChkNear("  coefficient of variation: sqrt(2.5) / 3 * 100", stzenginestatscoeffofvariation(xH), 52.70462766947299, 0.000000001)
+	ChkNear("  geometric mean: 120^(1/5)",               stzenginestatsgeometricmean(xH), 2.605171084697352, 0.000000000001)
+	ChkNear("  harmonic mean: 300/137",                  stzenginestatsharmonicmean(xH), 2.18978102189781, 0.000000000001)
+	Chk("  no value outside the fences: 0",              stzenginestatscontainsoutliers(xH), 0)
+	stzenginestatsfree(xH)
+	xH = stzenginestatscreate([1, 2, 3, 4, 100])
+	Chk("[1, 2, 3, 4, 100], trimmed 20: floor(1) off each end, [2, 3, 4], 3", stzenginestatstrimmedmean(xH, 20), 3)
+	Chk("  trimmed 0: the mean, 22",                     stzenginestatstrimmedmean(xH, 0), 22)
+	Chk("  trimmed 60: floor(3) off each end leaves none, the mean, 22", stzenginestatstrimmedmean(xH, 60), 22)
+	Chk("  100 is past q3 + 1.5 * iqr = 7: an outlier, 1", stzenginestatscontainsoutliers(xH), 1)
+	stzenginestatsfree(xH)
+	xH = stzenginestatscreate([7])
+	Chk("one value [7]: count 1",                        stzenginestatscount(xH), 1)
+	Chk("  mean 7",                                      stzenginestatsmean(xH), 7)
+	Chk("  sample variance 0 (it needs two values)",     stzenginestatsvariancesample(xH), 0)
+	Chk("  population variance 0",                       stzenginestatsvariancepopulation(xH), 0)
+	Chk("  skewness 0 (it needs three)",                 stzenginestatsskewness(xH), 0)
+	stzenginestatsfree(xH)
+	xH = stzenginestatscreate([[1, 2], [3, 4]])
+	Chk("rows [[1, 2], [3, 4]], walked row by row: count 4", stzenginestatscount(xH), 4)
+	Chk("  sum 10",                                      stzenginestatssum(xH), 10)
+	Chk("  median 2.5",                                  stzenginestatsmedian(xH), 2.5)
+	stzenginestatsfree(xH)
+	xH = stzenginestatscreate([5, 1, 4, 2, 3])
+	Chk("[5, 1, 4, 2, 3], given unsorted: median 3",    stzenginestatsmedian(xH), 3)
+	Chk("  min 1",                                       stzenginestatsmin(xH), 1)
+	Chk("  max 5",                                       stzenginestatsmax(xH), 5)
+	stzenginestatsfree(xH)
+	xH = stzenginestatscreate([-3, -1, 0, 1, 3])
+	Chk("[-3, -1, 0, 1, 3]: mean 0",                     stzenginestatsmean(xH), 0)
+	Chk("  median 0",                                    stzenginestatsmedian(xH), 0)
+	Chk("  coefficient of variation 0 (the mean is 0)",  stzenginestatscoeffofvariation(xH), 0)
+	Chk("  geometric mean 0 (a value is 0 or below)",    stzenginestatsgeometricmean(xH), 0)
+	Chk("  harmonic mean 0 (a value is 0)",              stzenginestatsharmonicmean(xH), 0)
+	stzenginestatsfree(xH)
+	vL = [10000000000000000.0f]
+	for k = 1 to 1000
+		Add(vL, 1)
+	end
+	xH = stzenginestatscreate(vL)
+	Chk("1e16 then a thousand ones: the compensated sum, 10000000000001000", stzenginestatssum(xH), 10000000000001000)
+	stzenginestatsfree(xH)
+end
+
+# ---- scene a2: two data sets (22) ----------------------------------------------------------------------------------------
+
+func SceneA2
+	xX = stzenginestatscreate([1, 2, 3, 4, 5])
+	xY = stzenginestatscreate([2, 4, 6, 8, 10])
+	Chk("x = [1..5], y = 2x: correlation 1",             stzenginestatscorrelation(xX, xY), 1)
+	Chk("  covariance 20/4 = 5",                         stzenginestatscovariance(xX, xY), 5)
+	Chk("  regression 2,0",                              stzenginestatsregression(xX, xY), "2,0")
+	Chk("  rank correlation 1",                          stzenginestatsrankcorrelation(xX, xY), 1)
+	stzenginestatsfree(xY)
+	xY = stzenginestatscreate([10, 8, 6, 4, 2])
+	Chk("y = 12 - 2x: correlation -1",                   stzenginestatscorrelation(xX, xY), -1)
+	Chk("  covariance -5",                               stzenginestatscovariance(xX, xY), -5)
+	Chk("  regression -2,12",                            stzenginestatsregression(xX, xY), "-2,12")
+	Chk("  rank correlation 1 - 6 * 40 / 120 = -1",      stzenginestatsrankcorrelation(xX, xY), -1)
+	stzenginestatsfree(xY)
+	xY = stzenginestatscreate([3, 2, 2, 3, 5])
+	Chk("y = [3, 2, 2, 3, 5]: regression 5/10 and 3 - 1.5: 0.5,1.5", stzenginestatsregression(xX, xY), "0.5,1.5")
+	ChkNear("  correlation 5 / sqrt(10 * 6)",            stzenginestatscorrelation(xX, xY), 0.6454972243679028, 0.000000000001)
+	Chk("  covariance 5/4 = 1.25",                       stzenginestatscovariance(xX, xY), 1.25)
+	stzenginestatsfree(xY)
+	xA = stzenginestatscreate([1, 2, 2, 3])
+	xB = stzenginestatscreate([1, 2, 3, 4])
+	ChkNear("rank correlation with a tie (ranks 1, 2.5, 2.5, 4): 1 - 6 * 0.5 / 60 = 0.95", stzenginestatsrankcorrelation(xA, xB), 0.95, 0.000000000001)
+	stzenginestatsfree(xA)
+	stzenginestatsfree(xB)
+	xY = stzenginestatscreate([2, 4, 6])
+	Chk("lengths 5 and 3, paired over 3: regression 2,0", stzenginestatsregression(xX, xY), "2,0")
+	Chk("  covariance 4/2 = 2",                          stzenginestatscovariance(xX, xY), 2)
+	stzenginestatsfree(xY)
+	xA = stzenginestatscreate([1])
+	xB = stzenginestatscreate([2])
+	Chk("one pair: correlation 0",                       stzenginestatscorrelation(xA, xB), 0)
+	Chk("  covariance 0",                                stzenginestatscovariance(xA, xB), 0)
+	Chk("  regression: an empty text",                   stzenginestatsregression(xA, xB), "")
+	stzenginestatsfree(xA)
+	stzenginestatsfree(xB)
+	xA = stzenginestatscreate([3, 3, 3])
+	xB = stzenginestatscreate([1, 2, 3])
+	Chk("x with no spread: regression, an empty text",   stzenginestatsregression(xA, xB), "")
+	Chk("  correlation 0",                               stzenginestatscorrelation(xA, xB), 0)
+	stzenginestatsfree(xA)
+	stzenginestatsfree(xB)
+	xA = stzenginestatscreate([0, 1])
+	xB = stzenginestatscreate([0, Pow(10, 200)])
+	bLong = Len(stzenginestatsregression(xA, xB)) > 128
+	Chk("a slope near 1e200: the text, over 128 bytes, is answered whole", bLong, true)
+	stzenginestatsfree(xA)
+	stzenginestatsfree(xB)
+	Chk("the null handle 0 and a data set: correlation 0", stzenginestatscorrelation(0, xX), 0)
+	Chk("  regression: an empty text",                   stzenginestatsregression(0, xX), "")
+	stzenginestatsfree(xX)
+end
+
+# ---- scene a3: the weighted mean (5) -------------------------------------------------------------------------------------
+
+func SceneA3
+	Chk("[1, 2, 3] by [1, 1]: over the shorter, 3/2 = 1.5", stzenginestatsweightedmean([1, 2, 3], [1, 1]), 1.5)
+	Chk("weights that sum to 0: 0",                      stzenginestatsweightedmean([1, 2], [0, 0]), 0)
+	Chk("an empty list: 0",                              stzenginestatsweightedmean([], [1]), 0)
+	Chk("rows [[1, 2], [3, 4]] by four ones: 10/4 = 2.5", stzenginestatsweightedmean([[1, 2], [3, 4]], [1, 1, 1, 1]), 2.5)
+	Chk("[2, 4] by [0.5, 0.5]: 3/1 = 3",                 stzenginestatsweightedmean([2, 4], [0.5, 0.5]), 3)
+end
+
+# ---- scene a4: the number buffer (55) ------------------------------------------------------------------------------------
+
+func SceneA4
+	xB = stzenginenumbufnew(5)
+	Chk("a new buffer of 5: length 5",                   stzenginenumbuflen(xB), 5)
+	Chk("  element 1 is 0",                              stzenginenumbufget(xB, 1), 0)
+	Chk("  element 5 is 0",                              stzenginenumbufget(xB, 5), 0)
+	stzenginenumbufrange(xB, 1, 1)
+	Chk("range from 1 by 1: element 1 is 1",             stzenginenumbufget(xB, 1), 1)
+	Chk("  element 5 is 5",                              stzenginenumbufget(xB, 5), 5)
+	Chk("  element 0, before the first: 0",              stzenginenumbufget(xB, 0), 0)
+	Chk("  element 6, past the last: 0",                 stzenginenumbufget(xB, 6), 0)
+	Chk("set element 3 to 99: 1",                        stzenginenumbufset(xB, 3, 99), 1)
+	Chk("  element 3 is 99",                             stzenginenumbufget(xB, 3), 99)
+	Chk("  set element 6: 0",                            stzenginenumbufset(xB, 6, 1), 0)
+	Chk("  set element 0: 0",                            stzenginenumbufset(xB, 0, 1), 0)
+	Chk("  the buffer: 1, 2, 99, 4, 5",                  Joined(stzenginenumbuftolist(xB)), "1,2,99,4,5")
+	Chk("  sum 111",                                     stzenginenumbufsum(xB), 111)
+	ChkNear("  mean 111/5",                              stzenginenumbufmean(xB), 22.2, 0.000000000001)
+	Chk("  min 1",                                       stzenginenumbufmin(xB), 1)
+	Chk("  max 99",                                      stzenginenumbufmax(xB), 99)
+	stzenginenumbuffree(xB)
+	xB = stzenginenumbufnew(4)
+	stzenginenumbufrange(xB, 1, 1)
+	stzenginenumbufscale(xB, 2)
+	stzenginenumbufaddscalar(xB, 1)
+	Chk("1..4 scaled by 2, plus 1: element 1 is 3",      stzenginenumbufget(xB, 1), 3)
+	Chk("  element 4 is 9",                              stzenginenumbufget(xB, 4), 9)
+	Chk("  sum 24",                                      stzenginenumbufsum(xB), 24)
+	xO = stzenginenumbufnew(4)
+	stzenginenumbuffill(xO, 1)
+	Chk("plus a buffer of four ones: 1",                 stzenginenumbufadd(xB, xO), 1)
+	Chk("  sum 28",                                      stzenginenumbufsum(xB), 28)
+	xS = stzenginenumbufnew(2)
+	Chk("plus a buffer of 2: refused, 0",                stzenginenumbufadd(xB, xS), 0)
+	Chk("  and nothing was added: sum 28",               stzenginenumbufsum(xB), 28)
+	Chk("minus the ones: 1",                             stzenginenumbufsub(xB, xO), 1)
+	Chk("  the buffer: 3, 5, 7, 9",                      Joined(stzenginenumbuftolist(xB)), "3,5,7,9")
+	Chk("times itself, the same buffer twice: 1",        stzenginenumbufmul(xB, xB), 1)
+	Chk("  the buffer: 9, 25, 49, 81",                   Joined(stzenginenumbuftolist(xB)), "9,25,49,81")
+	stzenginenumbufadd(xB, xB)
+	Chk("plus itself: 18, 50, 98, 162",                  Joined(stzenginenumbuftolist(xB)), "18,50,98,162")
+	stzenginenumbuffree(xB)
+	stzenginenumbuffree(xO)
+	stzenginenumbuffree(xS)
+	xB = stzenginenumbufnew(1001)
+	stzenginenumbuffill(xB, 1)
+	stzenginenumbufset(xB, 1, 10000000000000000.0f)
+	Chk("1e16 then a thousand ones: the compensated sum, 10000000000001000", stzenginenumbufsum(xB), 10000000000001000)
+	stzenginenumbuffree(xB)
+	xB = stzenginenumbuffromlist([2, 4, 4, 4, 5, 5, 7, 9])
+	Chk("[2, 4, 4, 4, 5, 5, 7, 9]: variance kind 0 (population) 4", stzenginenumbufvariance(xB, 0), 4)
+	ChkNear("  kind 1 (sample) 32/7",                    stzenginenumbufvariance(xB, 1), 4.571428571428571, 0.000000000001)
+	Chk("  standard deviation kind 0: 2",                stzenginenumbufstddev(xB, 0), 2)
+	ChkNear("  kind 7 is the sample one too",            stzenginenumbufvariance(xB, 7), 4.571428571428571, 0.000000000001)
+	stzenginenumbuffree(xB)
+	xA = stzenginenumbuffromlist([1, 2, 3])
+	xC = stzenginenumbuffromlist([4, 5, 6])
+	Chk("dot of 1, 2, 3 and 4, 5, 6: 32",                stzenginenumbufdot(xA, xC), 32)
+	Chk("  min 1",                                       stzenginenumbufmin(xA), 1)
+	Chk("  max 3",                                       stzenginenumbufmax(xA), 3)
+	Chk("  mean 2",                                      stzenginenumbufmean(xA), 2)
+	xS = stzenginenumbuffromlist([1, 2])
+	Chk("dot of two lengths: 0",                         stzenginenumbufdot(xA, xS), 0)
+	xK = stzenginenumbufclone(xA)
+	stzenginenumbufset(xK, 1, 100)
+	Chk("a clone changed: the original's element 1 is still 1", stzenginenumbufget(xA, 1), 1)
+	Chk("  the clone's is 100",                          stzenginenumbufget(xK, 1), 100)
+	stzenginenumbuffree(xA)
+	stzenginenumbuffree(xC)
+	stzenginenumbuffree(xS)
+	stzenginenumbuffree(xK)
+	xB = stzenginenumbuffromlist([[1, 2], [3, 4]])
+	Chk("from rows [[1, 2], [3, 4]]: length 4",          stzenginenumbuflen(xB), 4)
+	Chk("  sum 10",                                      stzenginenumbufsum(xB), 10)
+	stzenginenumbuffree(xB)
+	Chk("from an empty list: the null handle 0",         stzenginenumbuffromlist([]), 0)
+	xB = stzenginenumbufnew(0)
+	bLive = xB > 0
+	Chk("a new buffer of 0: a handle above 0",           bLive, true)
+	Chk("  length 0",                                    stzenginenumbuflen(xB), 0)
+	Chk("  sum 0",                                       stzenginenumbufsum(xB), 0)
+	Chk("  mean 0",                                      stzenginenumbufmean(xB), 0)
+	Chk("  min 0",                                       stzenginenumbufmin(xB), 0)
+	stzenginenumbuffree(xB)
+	Chk("the null handle 0: length 0",                   stzenginenumbuflen(0), 0)
+	Chk("  sum 0",                                       stzenginenumbufsum(0), 0)
+	Chk("  element 1: 0",                                stzenginenumbufget(0, 1), 0)
+	Chk("  as a list: the number 0, as the bridge answers it", stzenginenumbuftolist(0), 0)
+	# 4,194,304 values: the sum passes the 4 Mi gate and the sum of squares the 1 Mi gate, so both are cut in chunks
+	xB = stzenginenumbufnew(4194304)
+	stzenginenumbufrange(xB, 1, 1)
+	Chk("1 to 4194304: the sum N(N+1)/2 = 8796095119360, exact", stzenginenumbufsum(xB), 8796095119360)
+	ChkNear("  population variance (N^2 - 1)/12, within 1000", stzenginenumbufvariance(xB, 0), 1466015503701.25, 1000)
+	ChkNear("  sample variance N(N+1)/12, within 1000",  stzenginenumbufvariance(xB, 1), 1466015853226.6667, 1000)
+	stzenginenumbuffree(xB)
+end
+
+# ---- scene a5: handles and the input rule (29) ---------------------------------------------------------------------------
+# The cases are written in stats_refusal_a.haro; each is named here by its word.
+
+func SceneA5
+	ChkAnswer("a", "statscreate of an empty list: the null handle 0", "emptycreate", "0")
+	ChkAnswer("a", "statscreate of ragged rows: the null handle 0", "raggedcreate", "0")
+	ChkAnswer("a", "statscount of the null handle 0: 0", "nullcount", "0")
+	ChkAnswer("a", "statscount of Haro's empty value: 0", "emptycount", "0")
+	ChkAnswer("a", "a second statsfree of the same data set answers nothing", "freetwice", "")
+	ChkAnswer("a", "a second numbuffree of the same buffer answers 1, and frees nothing", "numbuffreetwice", "1")
+	ChkAnswer("a", "statstrimmedmean of 1e300 percent: past half, the mean, 5", "trimhuge", "5")
+	ChkAnswer("a", "after a refusal the library answers the next call: statscount of [1, 2, 3] is 3", "after", "3")
+	ChkRefused("a", "statscount of a freed data set's handle is refused", "stalecount")
+	ChkRefused("a", "numbuflen of a freed buffer's handle is refused", "stalenumbuf")
+	ChkRefused("a", "numbuflen of a data set's handle, another kind, is refused", "wrongkind")
+	ChkRefused("a", "statscount of 12345, a number that is no handle, is refused", "nohandle")
+	ChkRefused("a", "statscreate(" + $tQ + "abc" + $tQ + "): a text where a list is wanted", "createtext")
+	ChkRefused("a", "statscreate of a list holding a text", "createtextitem")
+	ChkRefused("a", "statscreate of a list holding NaN", "createnan")
+	ChkRefused("a", "statspercentile 101", "pctover")
+	ChkRefused("a", "statspercentile NaN", "pctnan")
+	ChkRefused("a", "statspercentile of a text", "pcttext")
+	ChkRefused("a", "statstrimmedmean -10", "trimneg")
+	ChkRefused("a", "statstrimmedmean NaN", "trimnan")
+	ChkRefused("a", "numbufnew(-1)", "newneg")
+	ChkRefused("a", "numbufnew(2.5)", "newfrac")
+	ChkRefused("a", "numbufget(b, -1)", "getneg")
+	ChkRefused("a", "numbufget(b, 1.5)", "getfrac")
+	ChkRefused("a", "numbufvariance(b, 0.5): a fraction is no kind", "kindfrac")
+	ChkRefused("a", "numbufset(b, 1, " + $tQ + "x" + $tQ + "): a text where a number is wanted", "settext")
+	ChkRefused("a", "statscount(): one argument missing", "countmissing")
+	ChkRefused("a", "statscount(h, 1): one argument too many", "countextra")
+	ChkRefused("a", "statsweightedmean([1], 5): the weights are no list", "weightednotlist")
+end
