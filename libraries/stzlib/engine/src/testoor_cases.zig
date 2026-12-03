@@ -49,7 +49,9 @@ pub const Case = struct {
     revert: bool = false,
 };
 
-pub const Claim = struct { text: []const u8, ok: bool };
+/// A claim, and for one that names a value, what was expected and what the court gave: printed under the claim when it
+/// fails, as the `expected:` and `got:` lines the judge keeps (protocol 3 section 6.20)
+pub const Claim = struct { text: []const u8, ok: bool, want: []const u8 = "", got: []const u8 = "" };
 
 fn strs(a: Allocator, v: ?J.Value) ![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
@@ -208,7 +210,7 @@ pub fn judge(a: Allocator, c: Case, out_raw: []const u8) ![]Claim {
     const accepted = std.mem.eql(u8, first, "ok");
     var claims: std.ArrayList(Claim) = .empty;
 
-    if (c.first) |f| try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the first line holds {s}", .{try quoted(a, f)}), .ok = std.mem.indexOf(u8, first, f) != null });
+    if (c.first) |f| try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the first line holds {s}", .{try quoted(a, f)}), .ok = std.mem.indexOf(u8, first, f) != null, .want = f, .got = first });
     if (c.refused) try claims.append(a, .{ .text = "the sentence is refused", .ok = !T.startsWith(first, "ok") });
     for (c.counts) |k| {
         var got: ?i64 = null;
@@ -216,13 +218,14 @@ pub fn judge(a: Allocator, c: Case, out_raw: []const u8) ![]Claim {
             const head = try std.fmt.allocPrint(a, "count {s} ", .{k.kind});
             if (T.startsWith(l, head)) got = std.fmt.parseInt(i64, std.mem.trim(u8, l[head.len..], " "), 10) catch null;
         };
-        try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the sentence holds {d} {s}", .{ k.n, k.kind }), .ok = got != null and got.? == k.n });
+        try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the sentence holds {d} {s}", .{ k.n, k.kind }), .ok = got != null and got.? == k.n, .want = try std.fmt.allocPrint(a, "{d} {s}", .{ k.n, k.kind }), .got = if (got) |g| try std.fmt.allocPrint(a, "{d} {s}", .{ g, k.kind }) else if (accepted) try std.fmt.allocPrint(a, "no count of {s}", .{k.kind}) else "a refusal" });
     }
     for (c.contains) |f| try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the court says {s}", .{try quoted(a, f)}), .ok = std.mem.indexOf(u8, out, f) != null });
     for (c.lacks) |f| try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the court does not say {s}", .{try quoted(a, f)}), .ok = std.mem.indexOf(u8, out, f) == null });
     if (c.diagnose) |want| {
         // rung 2: the refusal is expected by its name, read from the court's machine form
         var ok = false;
+        var gave: []const u8 = "no diagnostic";
         if (J.parse(a, out)) |doc| {
             if (doc.get("diagnostics")) |ds| {
                 const items = ds.items();
@@ -232,11 +235,14 @@ pub fn judge(a: Allocator, c: Case, out_raw: []const u8) ![]Claim {
                     const cites: []const J.Value = if (d.get("cites")) |x| x.items() else &.{};
                     ok = std.mem.eql(u8, code, want.code) and citesEqual(cites, want.cites);
                     if (want.severity) |sv| ok = ok and std.mem.eql(u8, if (d.get("severity")) |x| x.str_() else "", sv);
+                    var gc: std.ArrayList([]const u8) = .empty;
+                    for (cites) |x| try gc.append(a, x.str_());
+                    gave = if (gc.items.len > 0) try std.fmt.allocPrint(a, "{s}, citing {s}", .{ code, try joinList(a, gc.items) }) else code;
                 }
             }
         } else |_| {}
         const cites = if (want.cites.len > 0) try std.fmt.allocPrint(a, ", citing {s}", .{try joinList(a, want.cites)}) else "";
-        try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "refused as {s}{s}", .{ want.code, cites }), .ok = ok });
+        try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "refused as {s}{s}", .{ want.code, cites }), .ok = ok, .want = try std.fmt.allocPrint(a, "{s}{s}", .{ want.code, cites }), .got = gave });
     }
     if (c.record) |want| {
         var ok = false;
@@ -428,7 +434,11 @@ pub fn tour(a: Allocator, ctx: Ctx, cases: []const Case, w: *std.Io.Writer) !voi
         try w.flush();
         if (claimCount(c, false) == 0) continue;
         const out = try runCase(a, ctx, c, ctx.haro, "haro");
-        for (try judge(a, c, out)) |cl| try w.print("[testoor {s} {s}]\n", .{ if (cl.ok) "ok" else "fail", try clean(a, cl.text) });
+        for (try judge(a, c, out)) |cl| {
+            try w.print("[testoor {s} {s}]\n", .{ if (cl.ok) "ok" else "fail", try clean(a, cl.text) });
+            // a claim that failed shows what was expected and what the court gave, which the judge keeps on the claim
+            if (!cl.ok and cl.want.len > 0) try w.print("    expected: {s}\n    got:      {s}\n", .{ try clean(a, cl.want), try clean(a, cl.got) });
+        }
         if (ctx.twin) |twin| {
             const out2 = try runCase(a, ctx, c, twin, "checked");
             try w.print("[testoor {s} the checked build prints the same bytes]\n", .{if (std.mem.eql(u8, out, out2)) "ok" else "fail"});
@@ -497,9 +507,14 @@ test "a refusal expected by its words and by its name (rung 2)" {
     try testing.expectEqual(@as(usize, 1), named.len);
     try testing.expect(named[0].ok);
     try testing.expectEqualStrings("refused as NO_HOLDER, citing rule:NO_HOLDER, article:5", named[0].text);
+    // what was expected and what the court gave travel with the claim, for the lines printed under it when it fails
+    try testing.expectEqualStrings("NO_HOLDER, citing rule:NO_HOLDER, article:5", named[0].want);
     // another name, or the same cites in another order, is another refusal
     const other = try judge(a, cs[2], "{\"diagnostics\": [{\"code\": \"NO_FLOW\", \"cites\": [\"rule:NO_HOLDER\", \"article:5\"]}]}");
     try testing.expect(!other[0].ok);
+    // the refusal the court gave instead, by its name and its cites, for the line `got:` under the failed claim
+    try testing.expectEqualStrings("NO_FLOW, citing rule:NO_HOLDER, article:5", other[0].got);
+    try testing.expectEqualStrings("no diagnostic", (try judge(a, cs[2], "not a machine form"))[0].got);
     const order = try judge(a, cs[2], "{\"diagnostics\": [{\"code\": \"NO_HOLDER\", \"cites\": [\"article:5\", \"rule:NO_HOLDER\"]}]}");
     try testing.expect(!order[0].ok);
     try testing.expect(!(try judge(a, cs[2], "not a machine form"))[0].ok);
