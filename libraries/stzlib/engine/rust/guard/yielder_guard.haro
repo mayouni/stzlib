@@ -28,21 +28,34 @@
 #       i64) is a float, which to_string writes in 101 characters and to_int refuses; a NaN item is a float. yielder's
 #       bridge converts every number with @intFromFloat to i64 first, which stops the host on 10^100. 4 cases.
 #
-# THE LAW. This file and yielder_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
-# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
-# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+# REVISION 2 (stzlib-rust batch 5, 2026-12-03, YIELDER-LISTHANDLE-01). Revision 1 asked the handle family only for its
+# answer on the null handle 0 and its refusal of a handle it cannot read, because the Rust list group did not exist and
+# its lists were not a type this library could read. They now are one type (stz_listcore), so revision 2 adds scene 11:
+# the eight handle-family names on REAL list handles made by stz_list (STZ_LIST_DLL, the same side as the yielder in
+# each run: the Zig yielder with the Zig list library, the Rust one with the Rust one). It asks each operation on a
+# list stz_list built item by item (boxed: both libraries read its items), that stz_list reads the lists the yielder
+# answers, that a list stz_list holds DENSE (a marshalled Haro list no other call has boxed) is read whole -- yielder.zig
+# reads its empty boxed items there -- and, in child processes, that a value handle and a freed list's handle are
+# refused. Besides scene 11 and its two child cases, only the loading of STZ_LIST_DLL and one branch of the scene
+# dispatch were added: scenes 0 to 10, their assertions and the cases of revision 1 are unchanged.
+#
+# THE LAW. This file and yielder_refusal.haro are FROZEN at the commit of each revision, made before either library ran
+# under it (revision 1: stzlib-rust batch 5, 2026-12-03; revision 2: its own commit, the same day). They run unchanged
+# against the Zig libraries and against the Rust libraries, and the result files sit in results/ (revision 1's as
+# yielder-r1-*). They are never edited to pass: a reason one cannot run is a finding, recorded.
 #
 # RUN, from this folder:
-#   STZ_YIELDER_DLL=<absolute path of the library> haro yielder_guard.haro
-# The exit code is the number of assertions that failed or did not run.
+#   STZ_YIELDER_DLL=<absolute path of the library> STZ_LIST_DLL=<the list library of the same side> haro yielder_guard.haro
+# The exit code is the number of assertions that failed or did not run. Without STZ_LIST_DLL, scene 11 cannot run.
 #
-# ASSERTION COUNT: 116 -- 15 for the seam, 84 in scenes 1 to 7, 3 in scene 8, 10 in scene 9, 4 in scene 10.
+# ASSERTION COUNT: 132 -- 15 for the seam, 84 in scenes 1 to 7, 3 in scene 8, 10 in scene 9, 4 in scene 10, 16 in scene
+# 11 (2 of them in child processes).
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 116
+$nExpected = 132
 $tDll = SysGet("STZ_YIELDER_DLL")
 if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_YIELDER_DLL is not set (the absolute path of the library under test)"
@@ -54,6 +67,13 @@ if not FExists($tDll)
 end
 LoadLib($tDll)
 ? "yielder guard -- library: " + $tDll
+$tListDll = SysGet("STZ_LIST_DLL")
+if $tListDll != "" and FExists($tListDll)
+	LoadLib($tListDll)
+	? "  lists made by: " + $tListDll
+else
+	? "  STZ_LIST_DLL does not name a library: scene 11 cannot run"
+end
 FFlush(stdout)
 
 $tQ = Char(34)
@@ -71,6 +91,7 @@ Scene("7. a float written in full", 7)
 Scene("8. a handle the library cannot read is refused", 8)
 Scene("9. the input rule: a value the type cannot hold is refused, never converted", 9)
 Scene("10. items the Zig cannot take", 10)
+Scene("11. the handle family on lists made by stz_list (revision 2)", 11)
 
 nNotRun = $nExpected - $nPass - $nFail
 ? ""
@@ -107,8 +128,10 @@ func Scene(tTitle, nWhich)
 			SceneHandles()
 		elseif nWhich = 9
 			SceneInputRule()
-		else
+		elseif nWhich = 10
 			SceneItems()
+		else
+			SceneListHandles()
 		end
 	catch e
 		$nFail = $nFail + 1
@@ -454,4 +477,41 @@ func SceneItems
 	ChkAnswer("to_string of the item 10^100: 101 characters", "tostringbig", "101")
 	ChkRefused("map_direct([10^100], 6): to_int passes i64", "tointbig")
 	ChkAnswer("type_name of a NaN item: float", "nanitem", "float")
+end
+
+# ---- scene 11: the handle family on lists made by stz_list (16), revision 2 ---------------------------------------------
+# The list [3, -1, "ab", 2.5] is built item by item (stzenginelistnew, then appends), so both list libraries hold it
+# boxed and both yielders read its items. A list's items are read back through stz_list (contenttoringlist), written by
+# Items. Transforms: 0 type_name, 1 abs, 3 double; filters: 0 is_string, 1 is_number, 2 is_int, 7 is_positive;
+# reductions: 0 sum, 4 count.
+
+func ListItems(xH)
+	return Items(stzenginelistcontenttoringlist(xH))
+end
+
+func SceneListHandles
+	xB = stzenginelistnew()
+	stzenginelistappendint(xB, 3)
+	stzenginelistappendint(xB, -1)
+	stzenginelistappendstring(xB, "ab")
+	stzenginelistappendfloat(xB, 2.5)
+	Chk("map abs over [3, -1, ab, 2.5]",          ListItems(stzengineyieldermap(xB, 1)), "3|1|ab|2.5")
+	Chk("filter is_number",                       ListItems(stzengineyielderfilter(xB, 1)), "3|-1|2.5")
+	Chk("reduce sum: 3 - 1 + 2.5 = 4.5",          stzengineyielderreduce(xB, 0), 4.5)
+	Chk("reduce count: 4",                        stzengineyielderreduce(xB, 4), 4)
+	Chk("reduce_concat by -",                     stzengineyielderreduceconcat(xB, "-"), "3--1-ab-2.5")
+	Chk("filter_map is_positive, then double",    ListItems(stzengineyielderfiltermap(xB, 7, 3)), "6|5")
+	Chk("count_where is_string: 1",               stzengineyieldercountwhere(xB, 0), 1)
+	Chk("map_indexed type_name",                  ListItems(stzengineyieldermapindexed(xB, 0)), "[1,int]|[2,int]|[3,string]|[4,float]")
+	xM = stzengineyieldermap(xB, 3)
+	Chk("stz_list reads the list the yielder answers: the sum of [6, -2, ab, 5] is 9", stzenginelistsum(xM), 9)
+	Chk("free of a list the yielder answered answers nothing", stzengineyielderfree(xM), "")
+	Chk("free of a list stz_list made answers nothing", stzengineyielderfree(xB), "")
+	xD = stzenginelistmarshalfromringlist([1, 2, 3])
+	Chk("a list stz_list holds dense (marshalled, not boxed) is read whole: map double", ListItems(stzengineyieldermap(xD, 3)), "2|4|6")
+	Chk("  count_where is_int over it: 3",        stzengineyieldercountwhere(xD, 2), 3)
+	stzenginelistlen(xD)
+	Chk("  the same list once stz_list boxed it: map double", ListItems(stzengineyieldermap(xD, 3)), "2|4|6")
+	ChkRefused("map of a value handle stz_list made: another kind of object", "valuehandle")
+	ChkRefused("map of a list stz_list freed: a stale handle", "stalelist")
 end
