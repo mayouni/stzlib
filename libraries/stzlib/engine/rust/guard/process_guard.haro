@@ -1,5 +1,11 @@
 # process_guard.haro -- the frozen host guard of the process group, on haro.exe, on Windows
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1 (frozen
+# at c37bb8240) read the echoed environment with Trim(ReadOr(tOut)), and Haro's Trim removes neither CR nor LF, so the
+# three environment assertions compared "[kept-value]" CR LF with "[kept-value]" and failed on both libraries, which
+# both wrote exactly the expected text before the line end. Revision 2 strips the line end before Trim; that one
+# function changes and nothing else. Revision 1's runs are kept as results/process-r1-*.
+#
 # WHAT THIS IS. The 37 names a stz_process library registers -- 29 for the operating system's boundary (boundary.zig:
 # an AppContainer for files and network, a job object for children, memory and processor time) and 8 for the process's
 # own facts (process.zig) -- called as stzNodeBoundary.haro, stzNodeSupervisor.ring and the security tests call them,
@@ -678,7 +684,11 @@ func RunEcho(tFile, nKeep, tKeep)
 	stzengineboundarystart(nG, $tCmd + " /c echo [%STZ_RUST_GUARD_VAR%]")
 	stzengineboundarywait(nG, 30000)
 	stzengineboundaryfree(nG)
-	return Trim(ReadOr(tOut))
+	tR = ReadOr(tOut)
+	while Len(tR) > 0 and (Right(tR, 1) = Char(10) or Right(tR, 1) = Char(13))
+		tR = Left(tR, Len(tR) - 1)
+	end
+	return Trim(tR)
 end
 
 # ---- scene 5: install and removal ---------------------------------------------------------------------------------------

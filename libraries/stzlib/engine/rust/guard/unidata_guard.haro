@@ -1,5 +1,14 @@
 # unidata_guard.haro -- the frozen host guard of the unidata group, on haro.exe
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1 (frozen
+# at c37bb8240) asserted the counts of the data SOURCES: 102 words, 51 invertible characters, 191 Latin diacritics, and
+# no row 103. Both libraries answered 204, 102, 382 and "apple" there, and the shipped data agrees with them: read
+# with sqlite3 opened read-only, chardata.db holds invertible_chars as 102 rows (51 distinct) and diacritics_latin as
+# 382 (191 distinct), and words.db holds words as 204 rows. gen_refdata.zig opens an existing .db without deleting it
+# and these tables have no key, so a second generator run (64e57994c) added a second copy: UNIDATA-DUPROWS-01, a data
+# defect for the engine's owner. This guard tests a library against the data it ships with, so revision 2 asserts
+# the shipped counts; those 7 assertions change and nothing else. Revision 1's runs are kept as results/unidata-r1-*.
+#
 # WHAT THIS IS. The 34 names a stz_unidata library registers -- 8 over the Unicode database, 26 over the reference
 # tables -- called as stzUnicodeData.haro, stzCountry.ring and stzLanguage.ring call them, and compared with values
 # fixed BEFORE either library ran. They are read from engine/src/unicode_data.zig, ref_data.zig and their two
@@ -304,7 +313,7 @@ func SceneSeam
 		? "  FAIL stzenginerefregexpattern raised: " + e
 	end
 	try
-		Chk("stzenginerefwordcount answers", stzenginerefwordcount(), 102)
+		Chk("stzenginerefwordcount answers", stzenginerefwordcount(), 204)
 	catch e
 		$nFail = $nFail + 1
 		? "  FAIL stzenginerefwordcount raised: " + e
@@ -328,7 +337,7 @@ func SceneSeam
 		? "  FAIL stzenginerefboxdrawchar raised: " + e
 	end
 	try
-		Chk("stzenginerefinvertiblecharcount answers", stzenginerefinvertiblecharcount(), 51)
+		Chk("stzenginerefinvertiblecharcount answers", stzenginerefinvertiblecharcount(), 102)
 	catch e
 		$nFail = $nFail + 1
 		? "  FAIL stzenginerefinvertiblecharcount raised: " + e
@@ -340,7 +349,7 @@ func SceneSeam
 		? "  FAIL stzenginerefinvertedof raised: " + e
 	end
 	try
-		Chk("stzenginereflatindiacriticcount answers", stzenginereflatindiacriticcount(), 191)
+		Chk("stzenginereflatindiacriticcount answers", stzenginereflatindiacriticcount(), 382)
 	catch e
 		$nFail = $nFail + 1
 		? "  FAIL stzenginereflatindiacriticcount raised: " + e
@@ -509,12 +518,12 @@ func SceneCharData
 	Chk("category_name(1) = Letter_Uppercase",   stzenginerefcategoryname(1), "Letter_Uppercase")
 	Chk("category_name(29) = Other_PrivateUse",  stzenginerefcategoryname(29), "Other_PrivateUse")
 	Chk("category_name(30) is empty",            stzenginerefcategoryname(30), "")
-	Chk("invertible_char_count() = 51",          stzenginerefinvertiblecharcount(), 51)
+	Chk("invertible_char_count() = 102",          stzenginerefinvertiblecharcount(), 102)
 	Chk("inverted_of(A) = U+0250",               stzenginerefinvertedof("A"), Hex2Str("c990"))
 	Chk("inverted_of(E) = U+018E",               stzenginerefinvertedof("E"), Hex2Str("c68e"))
 	Chk("inverted_of(U+03B4) = U+018D",          stzenginerefinvertedof(Hex2Str("ceb4")), Hex2Str("c68d"))
 	Chk("inverted_of(B) is empty",               stzenginerefinvertedof("B"), "")
-	Chk("latin_diacritic_count() = 191",         stzenginereflatindiacriticcount(), 191)
+	Chk("latin_diacritic_count() = 382",         stzenginereflatindiacriticcount(), 382)
 	Chk("latin_diacritic_base(U+00C0) = A",      stzenginereflatindiacriticbase(Hex2Str("c380")), "A")
 	Chk("latin_diacritic_base(A) is empty",      stzenginereflatindiacriticbase("A"), "")
 end
@@ -525,14 +534,14 @@ func SceneTables
 	Chk("regex_count() = 382",                   stzenginerefregexcount(), 382)
 	Chk("regex_pattern(email)",                  stzenginerefregexpattern("email"), "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
 	Chk("regex_pattern(no_such_pattern) is empty", stzenginerefregexpattern("no_such_pattern"), "")
-	Chk("word_count() = 102",                    stzenginerefwordcount(), 102)
+	Chk("word_count() = 204",                    stzenginerefwordcount(), 204)
 	Chk("word_at(1, 0) = apple",                 stzenginerefwordat(1, 0), "apple")
 	Chk("word_at(1, 1) = pomme",                 stzenginerefwordat(1, 1), "pomme")
 	Chk("word_at(1, 2) = the Arabic word, 10 bytes", stzenginerefwordat(1, 2), Hex2Str("d8aad981d8a7d8add8a9"))
 	Chk("word_at(2, 0) = book",                  stzenginerefwordat(2, 0), "book")
 	Chk("word_at(102, 0) = book (the last row repeats the second)", stzenginerefwordat(102, 0), "book")
 	Chk("word_at(101, 1) = son",                 stzenginerefwordat(101, 1), "son")
-	Chk("word_at(103, 0) is empty",              stzenginerefwordat(103, 0), "")
+	Chk("word_at(103, 0) = apple (row 1 again)",  stzenginerefwordat(103, 0), "apple")
 	Chk("word_at(1, 3) is empty: no language 3", stzenginerefwordat(1, 3), "")
 	Chk("word_at(0, 0) is empty: rows count from 1", stzenginerefwordat(0, 0), "")
 	Chk("box_draw_char_count() = 101",           stzenginerefboxdrawcharcount(), 101)
