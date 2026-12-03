@@ -1,0 +1,319 @@
+# gpu_device_f.haro -- the device scene of part F of the gpu guard (scene F4), run as ONE child process
+#
+# FROZEN with gpu_guard.haro once part F's scenes are written (stzlib-rust batch 6, 2026-12-03), before either library
+# ran under it; never edited to pass. It loads the library STZ_GPU_DLL names, opens a device with the wgpu-native
+# STZ_WGPU_DLL names -- under the GPU lease, as every opening is -- and runs the seventeen names of part F that need a
+# device on tiny sizes (at most 3,000 f32s, 12 KB a buffer), each kernel's answer compared with the answer worked out
+# on the CPU: by hand for the small cases, by a loop in this file for the larger ones. It prints one "  ok   " or
+# "  FAIL " line per assertion, which the guard counts, and closes the device.
+#
+# UNITS: as gpu_guard_f.haro states them -- every count n is a number of f32s (4 bytes each), a buffer's size is in
+# BYTES, a list answer is [status, count] (compaction, segmented reduction) or [status, long rows, lanes] (the SpMV
+# plan); statuses 0 OK, 1 FALLBACK, 2 STALE, 3 BAD_ARG, 4 TOO_LARGE, 5 GPU_ERROR; counter(0) counts dispatches. Every
+# value is exact (each f32 written is one an f32 holds, every sum a whole number below 2^24) but the FFT's, which
+# is compared within 1e-4 where its transform is longer than 2.
+#
+# ASSERTION COUNT: 80, every one a Chk line below, each run once (no loop).
+#
+#   haro gpu_device_f.haro device
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+
+nInit = stzenginegpuinit(SysGet("STZ_WGPU_DLL"))
+Chk("init(wgpu-native) = 1: a device is open", nInit, 1)
+if nInit != 1
+	? "  (the device did not open: lasterror = " + stzenginegpulasterror() + "; the rest of the scene does not run)"
+	FFlush(stdout)
+	Shutdown(0)
+end
+
+# a freed buffer, for the STALE cases
+nF = Fresh(8)
+stzenginegpubufferfree(nF)
+
+# ---- the scan: 8 numbers, then 3,000 (two levels) --------------------------------------------------------------------
+nA = Up([1, 2, 3, 4, 5, 6, 7, 8])
+nO = Fresh(8)
+Chk("opscan(a, o, 8, 0) = 0", stzenginegpuopscan(nA, nO, 8, 0), 0)
+Chk("inclusive: the running totals", Down(nO, 8), "1,3,6,10,15,21,28,36")
+Chk("opscan(a, o, 8, 1) = 0", stzenginegpuopscan(nA, nO, 8, 1), 0)
+Chk("exclusive: shifted, 0 first", Down(nO, 8), "0,1,3,6,10,15,21,28")
+Chk("opscan(a, o, 5, 0): the first 5 written, the rest kept", String(stzenginegpuopscan(nA, nO, 5, 0)) + ";" + Down(nO, 8), "0;1,3,6,10,15,15,21,28")
+nBig = Up(Ones(3000))
+nBigO = Fresh(3000)
+stzenginegpucountersreset()
+nSt = stzenginegpuopscan(nBig, nBigO, 3000, 0)
+Chk("opscan over 3,000 ones = 0, in scandispatches(3000) = 3 dispatches", String(nSt) + "," + String(stzenginegpucounter(0)), "0,3")
+Chk("its running totals: 1 to 3000", Down(nBigO, 3000), Span(1, 3000))
+Chk("exclusive over 3,000: 0 to 2999", String(stzenginegpuopscan(nBig, nBigO, 3000, 1)) + ";" + Down(nBigO, 3000), "0;" + Span(0, 2999))
+Chk("opscan(a, a, 8, 0) = 3: in and out the same buffer", stzenginegpuopscan(nA, nA, 8, 0), 3)
+Chk("opscan(a, o, 9, 0) = 3: 36 bytes past 32", stzenginegpuopscan(nA, nO, 9, 0), 3)
+Chk("opscan mode 2 = 3", stzenginegpuopscan(nA, nO, 8, 2), 3)
+Chk("opscan n 0 = 3", stzenginegpuopscan(nA, nO, 0, 0), 3)
+Chk("opscan from a freed id = 2", stzenginegpuopscan(nF, nO, 8, 0), 2)
+
+# ---- compaction ---------------------------------------------------------------------------------------------------------
+nIn = Up([5, -1, 3, 0, 7, 2])
+nMask = Up([1, 0, 1, 0, 1, 0])
+nOut = Fresh(6)
+Chk("opcompact(in, mask, out, 6) = [0, 3]", ListText(stzenginegpuopcompact(nIn, nMask, nOut, 6)), "0,3")
+Chk("the kept 5, 3, 7 at the front, in order", Down(nOut, 3), "5,3,7")
+Chk("opcompactwhere gt 2: [0, 3], 5, 3, 7", ListText(stzenginegpuopcompactwhere(nIn, nOut, 6, 0, 2)) + ";" + Down(nOut, 3), "0,3;5,3,7")
+Chk("opcompactwhere le 2: [0, 3], -1, 0, 2", ListText(stzenginegpuopcompactwhere(nIn, nOut, 6, 3, 2)) + ";" + Down(nOut, 3), "0,3;-1,0,2")
+Chk("opcompactwhere eq 0: [0, 1], 0", ListText(stzenginegpuopcompactwhere(nIn, nOut, 6, 4, 0)) + ";" + Down(nOut, 1), "0,1;0")
+Chk("opcompactwhere ne 0: [0, 5]", ListText(stzenginegpuopcompactwhere(nIn, nOut, 6, 5, 0)) + ";" + Down(nOut, 5), "0,5;5,-1,3,7,2")
+Chk("opcompactwhere gt 100: [0, 0], none kept", ListText(stzenginegpuopcompactwhere(nIn, nOut, 6, 0, 100)), "0,0")
+stzenginegpubufferuploadlist(nOut, [9, 9, 9, 9, 9, 9])
+Chk("past the count nothing is written: gt 4 keeps 5, 7", ListText(stzenginegpuopcompactwhere(nIn, nOut, 6, 0, 4)) + ";" + Down(nOut, 6), "0,2;5,7,9,9,9,9")
+Chk("opcompact with mask = out: [3, 0]", ListText(stzenginegpuopcompact(nIn, nMask, nMask, 6)), "3,0")
+Chk("opcompact n 7 past the buffers: [3, 0]", ListText(stzenginegpuopcompact(nIn, nMask, nOut, 7)), "3,0")
+Chk("opcompact into a freed id: [2, 0]", ListText(stzenginegpuopcompact(nIn, nMask, nF, 6)), "2,0")
+nV0 = stzenginegpuvraminuse()
+Chk("compactrelease() = 0", stzenginegpucompactrelease(), 0)
+Chk("the scratch is given back: vraminuse falls", stzenginegpuvraminuse() < nV0, true)
+Chk("a compaction after the release makes it again", ListText(stzenginegpuopcompact(nIn, nMask, nOut, 6)) + ";" + Down(nOut, 3), "0,3;5,3,7")
+
+# ---- the radix sort -----------------------------------------------------------------------------------------------------
+nK = Up([3, -1, 2, -1, 0.5, 10])
+nSo = Fresh(6)
+Chk("opsort ascending = 0: -1, -1, 0.5, 2, 3, 10", String(stzenginegpuopsort(nK, nSo, 6, 0)) + ";" + Down(nSo, 6), "0;-1,-1,0.5,2,3,10")
+Chk("opsort descending", String(stzenginegpuopsort(nK, nSo, 6, 1)) + ";" + Down(nSo, 6), "0;10,3,2,0.5,-1,-1")
+nPk = Up([1, 0, 1, 0])
+nPv = Up([0, 1, 2, 3])
+nOk = Fresh(4)
+nOv = Fresh(4)
+Chk("opsortpairs ascending, stable: keys 0,0,1,1 with values 1,3,0,2", String(stzenginegpuopsortpairs(nPk, nPv, nOk, nOv, 4, 0)) + ";" + Down(nOk, 4) + ";" + Down(nOv, 4), "0;0,0,1,1;1,3,0,2")
+Chk("opsortpairs descending, stable: keys 1,1,0,0 with values 0,2,1,3", String(stzenginegpuopsortpairs(nPk, nPv, nOk, nOv, 4, 1)) + ";" + Down(nOk, 4) + ";" + Down(nOv, 4), "0;1,1,0,0;0,2,1,3")
+nAk = Up([2, 1, 2, 1])
+nAi = Fresh(4)
+Chk("opargsort ascending: 1, 3, 0, 2 (ties in their order)", String(stzenginegpuopargsort(nAk, nAi, 4, 0)) + ";" + Down(nAi, 4), "0;1,3,0,2")
+Chk("opargsort descending: 0, 2, 1, 3", String(stzenginegpuopargsort(nAk, nAi, 4, 1)) + ";" + Down(nAi, 4), "0;0,2,1,3")
+nLst = Up(Down300())
+nLso = Fresh(300)
+stzenginegpucountersreset()
+nSt = stzenginegpuopsort(nLst, nLso, 300, 0)
+Chk("opsort over 300 (two groups) = 0, in sortdispatches(300) = 26 dispatches", String(nSt) + "," + String(stzenginegpucounter(0)), "0,26")
+Chk("sorted: 1 to 300", Down(nLso, 300), Span(1, 300))
+Chk("opsort(k, k) = 3", stzenginegpuopsort(nK, nK, 6, 0), 3)
+Chk("opsortpairs with the values buffer as the keys' output = 3", stzenginegpuopsortpairs(nPk, nPv, nPv, nOv, 4, 0), 3)
+Chk("opsort n 7 past the buffers = 3", stzenginegpuopsort(nK, nSo, 7, 0), 3)
+Chk("sortrelease() = 0", stzenginegpusortrelease(), 0)
+Chk("a sort after the release", String(stzenginegpuopsort(nK, nSo, 6, 0)) + ";" + Down(nSo, 6), "0;-1,-1,0.5,2,3,10")
+
+# ---- segmented scan and reduction ---------------------------------------------------------------------------------------
+nSv = Up([3, 1, 4, 1, 5, 9])
+nSf = Up([0, 0, 1, 0, 0, 1])
+nSo2 = Fresh(6)
+Chk("opsegscan sum: 3, 4 | 4, 5, 10 | 9", String(stzenginegpuopsegscan(nSv, nSf, nSo2, 6, 0)) + ";" + Down(nSo2, 6), "0;3,4,4,5,10,9")
+Chk("opsegscan max", String(stzenginegpuopsegscan(nSv, nSf, nSo2, 6, 1)) + ";" + Down(nSo2, 6), "0;3,3,4,4,5,9")
+Chk("opsegscan min", String(stzenginegpuopsegscan(nSv, nSf, nSo2, 6, 2)) + ";" + Down(nSo2, 6), "0;3,1,4,1,1,9")
+nSf1 = Up([1, 0, 1, 0, 0, 1])
+Chk("a flag at element 0 changes nothing", String(stzenginegpuopsegscan(nSv, nSf1, nSo2, 6, 0)) + ";" + Down(nSo2, 6), "0;3,4,4,5,10,9")
+Chk("opsegreduce sum: [0, 3], 4, 10, 9", ListText(stzenginegpuopsegreduce(nSv, nSf, nSo2, 6, 0)) + ";" + Down(nSo2, 3), "0,3;4,10,9")
+Chk("opsegreduce max: [0, 3], 3, 5, 9", ListText(stzenginegpuopsegreduce(nSv, nSf, nSo2, 6, 1)) + ";" + Down(nSo2, 3), "0,3;3,5,9")
+Chk("opsegreduce min: [0, 3], 1, 1, 9", ListText(stzenginegpuopsegreduce(nSv, nSf, nSo2, 6, 2)) + ";" + Down(nSo2, 3), "0,3;1,1,9")
+nOnes = Up(Ones(300))
+nFl = Up(FlagAt(300, 261))
+nSeg = Fresh(300)
+stzenginegpucountersreset()
+nSt = stzenginegpuopsegscan(nOnes, nFl, nSeg, 300, 0)
+Chk("opsegscan over 300 = 0, in segscandispatches(300) = 3 dispatches", String(nSt) + "," + String(stzenginegpucounter(0)), "0,3")
+Chk("the running total starts over at element 261", Down(nSeg, 300), Span(1, 260) + "," + Span(1, 40))
+Chk("opsegreduce over 300: [0, 2], 260 and 40", ListText(stzenginegpuopsegreduce(nOnes, nFl, nSeg, 300, 0)) + ";" + Down(nSeg, 2), "0,2;260,40")
+Chk("opsegscan operator 3 = 3", stzenginegpuopsegscan(nSv, nSf, nSo2, 6, 3), 3)
+Chk("opsegscan with flags = out = 3", stzenginegpuopsegscan(nSv, nSf, nSf, 6, 0), 3)
+Chk("segscanrelease() = 0", stzenginegpusegscanrelease(), 0)
+
+# ---- SpMV: A = [[1, 0, 2], [0, 3, 0], [4, 5, 6]], x = [1, 2, 3], A x = [7, 6, 32] ---------------------------------------
+nRp = Up([0, 2, 3, 6])
+nCo = Up([0, 2, 1, 0, 1, 2])
+nVa = Up([1, 2, 3, 4, 5, 6])
+nX = Up([1, 2, 3])
+nY = Fresh(3)
+Chk("opspmv auto (scalar: mean 2) = 0: 7, 6, 32", String(stzenginegpuopspmv(nRp, nCo, nVa, nX, nY, 3, 6, 0)) + ";" + Down(nY, 3), "0;7,6,32")
+stzenginegpubufferuploadlist(nY, [0, 0, 0])
+Chk("opspmv variant 1 (scalar)", String(stzenginegpuopspmv(nRp, nCo, nVa, nX, nY, 3, 6, 1)) + ";" + Down(nY, 3), "0;7,6,32")
+stzenginegpubufferuploadlist(nY, [0, 0, 0])
+Chk("opspmv variant 2 (a workgroup a row)", String(stzenginegpuopspmv(nRp, nCo, nVa, nX, nY, 3, 6, 2)) + ";" + Down(nY, 3), "0;7,6,32")
+stzenginegpubufferuploadlist(nY, [0, 0, 0])
+Chk("opspmv variant 3 (lanes)", String(stzenginegpuopspmv(nRp, nCo, nVa, nX, nY, 3, 6, 3)) + ";" + Down(nY, 3), "0;7,6,32")
+stzenginegpubufferuploadlist(nY, [0, 0, 0])
+Chk("opspmvlanes t 4", String(stzenginegpuopspmvlanes(nRp, nCo, nVa, nX, nY, 3, 6, 4)) + ";" + Down(nY, 3), "0;7,6,32")
+stzenginegpubufferuploadlist(nY, [0, 0, 0])
+Chk("opspmvlanes t 32", String(stzenginegpuopspmvlanes(nRp, nCo, nVa, nX, nY, 3, 6, 32)) + ";" + Down(nY, 3), "0;7,6,32")
+nX2 = Up([1, 1, 2, 0, 3, 1])
+nY2 = Fresh(6)
+Chk("opspmm k 2: X = [[1, 1], [2, 0], [3, 1]], A X = [[7, 3], [6, 0], [32, 10]]", String(stzenginegpuopspmm(nRp, nCo, nVa, nX2, nY2, 3, 6, 2)) + ";" + Down(nY2, 6), "0;7,3,6,0,32,10")
+nList = Fresh(1)
+Chk("spmvplan: no long row, 2 lanes for a mean of 2", ListText(stzenginegpuspmvplan(nRp, nList, 3, 6)), "0,0,2")
+nRpDown = Up([0, 2, 1, 6])
+Chk("spmvplan of decreasing offsets = [3, 0, 0]", ListText(stzenginegpuspmvplan(nRpDown, nList, 3, 6)), "3,0,0")
+nRpShort = Up([0, 2, 3, 5])
+Chk("spmvplan of offsets that end short of nnz = [3, 0, 0]", ListText(stzenginegpuspmvplan(nRpShort, nList, 3, 6)), "3,0,0")
+stzenginegpubufferuploadlist(nY, [0, 0, 0])
+Chk("opspmvbinned with no long row: the lanes product", String(stzenginegpuopspmvbinned(nRp, nCo, nVa, nX, nY, nList, 3, 6, 0, 2)) + ";" + Down(nY, 3), "0;7,6,32")
+# a long row: row 0 holds 1,024 ones (columns 0 to 1023), row 1 one 2 (column 0); x is 1,024 ones
+nLRp = Up([0, 1024, 1025])
+nLCo = Up(LongCols())
+nLVa = Up(LongVals())
+nLX = Up(Ones(1024))
+nLY = Fresh(2)
+nLList = Fresh(1)
+Chk("spmvplan: one long row, 2 lanes for the other (mean 1)", ListText(stzenginegpuspmvplan(nLRp, nLList, 2, 1025)), "0,1,2")
+Chk("the long row's index in the list: 0", Down(nLList, 1), "0")
+Chk("opspmvbinned: the long row by a workgroup, the short by lanes: 1024, 2", String(stzenginegpuopspmvbinned(nLRp, nLCo, nLVa, nLX, nLY, nLList, 2, 1025, 1, 2)) + ";" + Down(nLY, 2), "0;1024,2")
+stzenginegpubufferuploadlist(nLY, [0, 0])
+Chk("opspmv auto on it (lanes, mean 512): 1024, 2", String(stzenginegpuopspmv(nLRp, nLCo, nLVa, nLX, nLY, 2, 1025, 0)) + ";" + Down(nLY, 2), "0;1024,2")
+Chk("opspmv with rowptr = cols = 3", stzenginegpuopspmv(nRp, nRp, nVa, nX, nY, 3, 6, 1), 3)
+Chk("opspmv of 4 rows over a rowptr of 4 offsets = 3", stzenginegpuopspmv(nRp, nCo, nVa, nX, nY, 4, 6, 1), 3)
+Chk("opspmv nnz 0 = 3", stzenginegpuopspmv(nRp, nCo, nVa, nX, nY, 3, 0, 1), 3)
+
+# ---- FFT convolution ----------------------------------------------------------------------------------------------------
+nCa = Up([2, 3])
+nCb = Up([4])
+nCo2 = Fresh(2)
+Chk("opconvolvereal([2, 3], [4]) = 0: 8, 12 (a transform of 2, exact)", String(stzenginegpuopconvolvereal(nCa, 2, nCb, 1, nCo2)) + ";" + Down(nCo2, 2), "0;8,12")
+nC5 = Up(Ones(5))
+nC4 = Up(Ones(4))
+nCo8 = Fresh(8)
+stzenginegpucountersreset()
+nSt = stzenginegpuopconvolvereal(nC5, 5, nC4, 4, nCo8)
+Chk("five ones by four ones = 0, in 4 + 3 * log2(8) = 13 dispatches", String(nSt) + "," + String(stzenginegpucounter(0)), "0,13")
+Chk("...1, 2, 3, 4, 4, 3, 2, 1 within 1e-4", ListNear(stzenginegpubufferdownloadlist(nCo8, 8), [1.0f, 2.0f, 3.0f, 4.0f, 4.0f, 3.0f, 2.0f, 1.0f], 0.0001f), "near")
+nCa3 = Up([1, 2, 3])
+nCb2 = Up([1, 1])
+nCo4 = Fresh(4)
+nSt = stzenginegpuopconvolvereal(nCa3, 3, nCb2, 2, nCo4)
+Chk("[1, 2, 3] by [1, 1] = 0: 1, 3, 5, 3 within 1e-4", String(nSt) + ";" + ListNear(stzenginegpubufferdownloadlist(nCo4, 4), [1.0f, 3.0f, 5.0f, 3.0f], 0.0001f), "0;near")
+Chk("opconvolvereal into an out of 2 for 4 samples = 3", stzenginegpuopconvolvereal(nCa3, 3, nCb2, 2, nCo2), 3)
+Chk("opconvolvereal na 0 = 3", stzenginegpuopconvolvereal(nCa3, 0, nCb2, 2, nCo4), 3)
+Chk("opconvolvereal from a freed id = 3: BAD_ARG, not STALE", stzenginegpuopconvolvereal(nF, 2, nCb2, 2, nCo4), 3)
+
+Chk("shutdown() = 1", stzenginegpushutdown(), 1)
+FFlush(stdout)
+Shutdown(0)
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		? "  ok   " + tWhat
+	else
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		tWant = String(xWant)
+		if Len(tWant) > 200
+			tWant = Left(tWant, 200) + "... (" + String(Len(tWant)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + tWant + "]"
+	end
+	FFlush(stdout)
+end
+
+func ListText(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+# a buffer holding the numbers of vNumbers, each one f32
+func Up(vNumbers)
+	nId = stzenginegpubuffernew(4 * Len(vNumbers))
+	stzenginegpubufferuploadlist(nId, vNumbers)
+	return nId
+end
+
+# a buffer of nCount f32s
+func Fresh(nCount)
+	return stzenginegpubuffernew(4 * nCount)
+end
+
+# the first nCount f32s of a buffer, as text
+func Down(nId, nCount)
+	return ListText(stzenginegpubufferdownloadlist(nId, nCount))
+end
+
+# the whole numbers nFrom to nTo, joined by commas
+func Span(nFrom, nTo)
+	tOut = ""
+	for k = nFrom to nTo
+		if k > nFrom
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(k)
+	end
+	return tOut
+end
+
+func Ones(nCount)
+	vOut = []
+	for k = 1 to nCount
+		Add(vOut, 1)
+	end
+	return vOut
+end
+
+# 300 down to 1
+func Down300
+	vOut = []
+	for k = 1 to 300
+		Add(vOut, 301 - k)
+	end
+	return vOut
+end
+
+# nCount zeros but a 1 at position nAt (counted from 1)
+func FlagAt(nCount, nAt)
+	vOut = []
+	for k = 1 to nCount
+		if k = nAt
+			Add(vOut, 1)
+		else
+			Add(vOut, 0)
+		end
+	end
+	return vOut
+end
+
+# the columns of the long-row matrix: 0 to 1023, then 0
+func LongCols
+	vOut = []
+	for k = 0 to 1023
+		Add(vOut, k)
+	end
+	Add(vOut, 0)
+	return vOut
+end
+
+# its values: 1,024 ones, then 2
+func LongVals
+	vOut = Ones(1024)
+	Add(vOut, 2)
+	return vOut
+end
+
+# "near" when every item of xL is within fTol of the float at its place in vWant, else what differs
+func ListNear(xL, vWant, fTol)
+	if not IsList(xL)
+		return "no list"
+	end
+	nN = Len(vWant)
+	if Len(xL) != nN
+		return "a list of " + String(Len(xL)) + " where " + String(nN) + " were wanted"
+	end
+	for k = 1 to nN
+		if Abs(Float(xL[k]) - vWant[k]) > fTol
+			return "item " + String(k) + " is " + String(xL[k]) + ", wanted " + String(vWant[k])
+		end
+	end
+	return "near"
+end
