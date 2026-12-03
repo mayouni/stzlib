@@ -21,6 +21,8 @@
 //!
 //! This file is stz_http's; stz_reactor compiles it in, as it compiles client.rs, so stz_http follows libcurl's rule
 //! (its transport stands in for libcurl) and stz_reactor's own TCP requests and channels follow libuv's.
+//! libuv's rule also connects an unspecified address (0.0.0.0, ::) to this machine's own (127.0.0.1, ::1) on Windows,
+//! as its uv__tcp_try_connect does through uv__convert_to_localhost_if_unspecified; libcurl's converts nothing.
 
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
@@ -52,14 +54,29 @@ pub fn initial_rtt(addr: &SocketAddr, rule: Rule) -> Option<u16> {
     }
 }
 
-/// Connects to `addr`, within `timeout` when one is given (a timeout of zero is taken as 1 ms).
+/// libuv's uv__convert_to_localhost_if_unspecified (src/win/winsock.c): the unspecified address 0.0.0.0 becomes
+/// 127.0.0.1 and :: becomes ::1, the port (and an IPv6 flowinfo and scope id) kept; any other address is kept whole.
+pub fn unspecified_to_loopback(addr: &SocketAddr) -> SocketAddr {
+    match addr {
+        SocketAddr::V4(a) if a.ip().is_unspecified() => SocketAddr::from((Ipv4Addr::LOCALHOST, a.port())),
+        SocketAddr::V6(a) if a.ip().is_unspecified() => {
+            SocketAddr::V6(std::net::SocketAddrV6::new(Ipv6Addr::LOCALHOST, a.port(), a.flowinfo(), a.scope_id()))
+        }
+        _ => *addr,
+    }
+}
+
+/// Connects to `addr`, within `timeout` when one is given (a timeout of zero is taken as 1 ms). Under libuv's rule on
+/// Windows, an unspecified address is first made this machine's own, as libuv's uv__tcp_try_connect connects to the
+/// address uv__convert_to_localhost_if_unspecified gives it (a Windows path of libuv; libcurl converts nothing).
 pub fn connect(addr: &SocketAddr, timeout: Option<Duration>, rule: Rule) -> io::Result<TcpStream> {
-    if let Some(r) = without_retransmissions(addr, timeout, rule) {
+    let target = if rule == Rule::Libuv && cfg!(windows) { unspecified_to_loopback(addr) } else { *addr };
+    if let Some(r) = without_retransmissions(&target, timeout, rule) {
         return r;
     }
     match timeout {
-        Some(t) => TcpStream::connect_timeout(addr, t.max(Duration::from_millis(1))),
-        None => TcpStream::connect(addr),
+        Some(t) => TcpStream::connect_timeout(&target, t.max(Duration::from_millis(1))),
+        None => TcpStream::connect(target),
     }
 }
 
@@ -275,7 +292,7 @@ mod win {
 
 #[cfg(test)]
 mod tests {
-    use super::{Rule, connect, initial_rtt};
+    use super::{Rule, connect, initial_rtt, unspecified_to_loopback};
     use std::net::{SocketAddr, TcpListener};
     use std::time::{Duration, Instant};
 
@@ -306,5 +323,31 @@ mod tests {
             assert_eq!(e, Some(std::io::ErrorKind::ConnectionRefused));
             assert!(t0.elapsed() < Duration::from_millis(1000), "took {:?}", t0.elapsed());
         }
+    }
+
+    #[test]
+    fn an_unspecified_address_becomes_this_machines_own_port_kept() {
+        let a = |s: &str| s.parse::<SocketAddr>().unwrap_or_else(|_| SocketAddr::from(([9, 9, 9, 9], 9)));
+        assert_eq!(unspecified_to_loopback(&a("0.0.0.0:8080")), a("127.0.0.1:8080"));
+        assert_eq!(unspecified_to_loopback(&a("[::]:443")), a("[::1]:443"));
+        assert_eq!(unspecified_to_loopback(&a("[::%7]:443")), a("[::1%7]:443"));
+        // only the address that is all zeros: anything else is kept whole
+        assert_eq!(unspecified_to_loopback(&a("0.0.0.1:80")), a("0.0.0.1:80"));
+        assert_eq!(unspecified_to_loopback(&a("10.0.0.1:80")), a("10.0.0.1:80"));
+        assert_eq!(unspecified_to_loopback(&a("[::2]:80")), a("[::2]:80"));
+    }
+
+    /// On Windows, as libuv: a connect to 0.0.0.0 under libuv's rule reaches a listener on 127.0.0.1; under libcurl's,
+    /// which converts nothing, Windows refuses the address.
+    #[cfg(windows)]
+    #[test]
+    fn libuvs_rule_connects_to_0_0_0_0_as_this_machine_and_curls_does_not() {
+        let l = TcpListener::bind("127.0.0.1:0");
+        let port = l.as_ref().ok().and_then(|l| l.local_addr().ok()).map_or(0, |a| a.port());
+        let any = SocketAddr::from(([0, 0, 0, 0], port));
+        let s = connect(&any, None, Rule::Libuv);
+        assert_eq!(s.as_ref().ok().and_then(|s| s.peer_addr().ok()), Some(SocketAddr::from(([127, 0, 0, 1], port))));
+        assert!(connect(&any, Some(Duration::from_millis(500)), Rule::Libuv).is_ok());
+        assert!(connect(&any, Some(Duration::from_millis(500)), Rule::Curl).is_err());
     }
 }

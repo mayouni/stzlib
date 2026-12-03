@@ -1,6 +1,8 @@
 # RUST-LOOPBACKRTO-01 rerun: stz_reactor after the fix -- its TCP requests and channel dials to 127.0.0.0/8 or ::1 are made
-# with no SYN retransmissions (SIO_TCP_INITIAL_RTO, libuv's rule, http/src/loopback.rs compiled in); TEMP/TMP fresh for this
-# run. The first run, before the fix, is kept in reactor-rust-first.txt. Guard frozen at 310c0edb4.
+# with no SYN retransmissions (SIO_TCP_INITIAL_RTO, libuv's rule, http/src/loopback.rs compiled in), and, with this run's
+# addition, an unspecified address (0.0.0.0, ::) is first made 127.0.0.1 or ::1, port kept, as libuv's
+# uv__convert_to_localhost_if_unspecified does on Windows. TEMP/TMP fresh for this run. The first run, before the fix, is
+# kept in reactor-rust-first.txt. Guard frozen at 310c0edb4.
 reactor guard -- library: <rust-target>/release/stz_reactor.dll
 
 -- Scene 0. the seam: every registered name answers a call --
@@ -51,7 +53,7 @@ reactor guard -- library: <rust-target>/release/stz_reactor.dll
   ok   stzenginereactorcurlpoll answers an empty text for a drained job
   ok   stzenginereactorcurllaststatus answers -1
   ok   stzenginereactordestroy answers 0
-  (scene wall time: 52 ms)
+  (scene wall time: 63 ms)
 
 -- Scene 1. timers and the job table --
   ok   a first timer of 300 ms: job 1
@@ -84,7 +86,7 @@ reactor guard -- library: <rust-target>/release/stz_reactor.dll
   ok   listen on a port in use: a negative answer
   ok   listen on a host that is no address: -1
   ok   listen on localhost, read as 127.0.0.1: a server
-  (scene wall time: 1 ms)
+  (scene wall time: 2 ms)
 
 -- Scene 3. HTTP and STZM framing --
   ok   two pipelined requests: the first is one event
@@ -112,7 +114,7 @@ reactor guard -- library: <rust-target>/release/stz_reactor.dll
   ok   setinbox on a server it does not hold: -2
   ok   overflow of a server it does not hold: -1
   ok   pendingdata of a server it does not hold: -1
-  (scene wall time: 2038 ms)
+  (scene wall time: 2035 ms)
 
 -- Scene 5. client channels --
   ok   a channel id above 0
@@ -127,7 +129,7 @@ reactor guard -- library: <rust-target>/release/stz_reactor.dll
   ok   a dial nobody answers: event 3
   ok   ...for conn 1
   ok   a host that is no address: event 3 for conn 0
-  (scene wall time: 7 ms)
+  (scene wall time: 8 ms)
 
 -- Scene 6. child processes --
   ok   cmd /c echo hello: its output
@@ -142,7 +144,7 @@ reactor guard -- library: <rust-target>/release/stz_reactor.dll
   ok   a child that exited, not yet drained: kill answers -3
   ok   kill of a timer: -4
   ok   kill of a job never held: -2
-  (scene wall time: 413 ms)
+  (scene wall time: 403 ms)
 
 -- Scene 7. HTTP requests as jobs --
   ok   a GET job reaches the server: one request
@@ -191,7 +193,7 @@ reactor guard -- library: <rust-target>/release/stz_reactor.dll
   ok   tlsrequest with a CA file that cannot be read: status -4
   ok   tlsrequest with a client certificate that cannot be read: status -4
   ok   tlsrequest, insecure, to a port nobody listens on: status -1
-  (scene wall time: 2041 ms)
+  (scene wall time: 2022 ms)
 
 -- Scene 10. the null handle and a destroyed reactor --
   ok   submittimer on the null handle 0: -1
@@ -200,14 +202,14 @@ reactor guard -- library: <rust-target>/release/stz_reactor.dll
   ok   serverport on 0: -2
   ok   listen on 0: -1
   ok   a destroyed reactor's handle is refused -- REFUSED stzenginereactorsubmittimer: argument 1 is no live handle: its object was destroyed, or the number was never a handle
-  (scene wall time: 21 ms)
+  (scene wall time: 19 ms)
 
 -- Scene 11. answers of 5 MiB, past the Zig bridge's 4 MiB buffers --
   ok   pack of a text of 5 MiB: a frame of 5 MiB + 55 bytes (header 50, tag 1, length 4)
   ok   unpack of a frame carrying 5 MiB: the text whole
   ok   a request of 5 MiB is one data event, whole
   ok   an answer of 5 MiB reaches the request whole
-  (scene wall time: 35 ms)
+  (scene wall time: 48 ms)
 
 -- Scene 12. the input rule: a value the type cannot hold is refused, never converted --
   ok   submittimer(r, -1): below the smallest u64 -- REFUSED stzenginereactorsubmittimer: argument 2 is -1, outside the range of an unsigned 64-bit integer
@@ -225,7 +227,7 @@ reactor guard -- library: <rust-target>/release/stz_reactor.dll
   ok   spawnkill(r, 1, 2.5): a fraction is no signal -- REFUSED stzenginereactorspawnkill: argument 3 is 2.5, which is no whole number
   ok   stzmpack(1, 0, 0, 0, 0): one argument too many -- REFUSED stzenginestzmpack: takes 4 arguments, and 5 were given
   ok   after a refusal the library answers the next call: a new reactor above 0
-  (scene wall time: 247 ms)
+  (scene wall time: 254 ms)
 
 reactor guard: 185 passed, 0 failed, 0 not run, of 185 assertions
 ALL GREEN: 185 of 185
