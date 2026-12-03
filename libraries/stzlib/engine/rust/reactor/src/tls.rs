@@ -1,91 +1,100 @@
-//! TLS in the reactor: a listener that terminates TLS, a client channel over TLS, and the one-shot mutual-TLS request,
-//! as engine/src/reactor.zig at stzlib 9f08c4dec builds them on the vendored Mbed TLS.
+//! TLS in the reactor (REACTOR-HTTPS-01), over the vendored Mbed TLS through stz_tls, as engine/src/reactor.zig at
+//! stzlib 9f08c4dec makes it: a listener that terminates TLS (listentls), a client channel over TLS (connecttls), and
+//! the one-shot mutual-TLS request (tlsrequest). The handshakes themselves run on the connections' threads
+//! (server.rs); this file builds each configuration in reactor.zig's order, with its numbers:
 //!
-//! OWED, REACTOR-HTTPS-01: the TLS itself is to be built over the vendored Mbed TLS before this group switches, as
-//! POOL-HTTPS-01 rules for pool. Until then each entry makes the checks reactor.zig makes before any connection, with
-//! its numbers, and stops where the TLS would begin with TLS_OWED (-20), a number of its own:
-//! * the client verification policy, fail-closed: verify 1 checks the peer, -1 is the insecure mode named, anything
-//!   else is refused (-18);
-//! * a certificate, key or CA file that cannot be read: -13, -14 and -17 for a listener or a channel; -4 (setup) for
-//!   the one-shot request, whose status keeps -4 for an unreadable CA file as tls_request does;
-//! * the one-shot request connects first (status -1 when it cannot), then stops at the handshake.
+//! * listentls (setupServerTls): -12 the random generator, -13 the certificate, -14 the key, -16 the pair refused,
+//!   -17 the CA file of the mutual check; then the listen's own answer (a server id, or a bind's error);
+//! * connecttls (setupChanTls): -12, then this node's certificate when both files are named (-13, -14, -16), then the
+//!   CLIENT POLICY, fail-closed (applyClientVerify): verify 1 checks the peer against the CA file (-17) or the system's
+//!   trust store (-19 when it has none), -1 is the insecure mode named, anything else is refused (-18);
+//! * tlsrequest: its status says where it stopped: -4 setup (a CA, certificate or key that cannot be read included),
+//!   -18 / -19 the policy, -1 no connection, -2 the handshake, -3 the peer's certificate, 0 sent -- and the answer is
+//!   the response, framed (its head and Content-Length body) or read until a 2-second silence or the close.
 //!
-//! A file here is "readable" when it opens as a file; Mbed TLS would also parse it, so a file that opens but holds no
-//! certificate is refused at -20 here where reactor.zig answers -13. The paths are not bounded to 1024 bytes (-10 in
-//! reactor.zig), and no system trust store is counted for verify 1 without a CA file (-19 there when it is empty).
+//! Differences from the Zig column: a configuration error of Mbed TLS's defaults (-15 in reactor.zig) reads as -12,
+//! the two being made in one step here; the paths have no 1,024-byte bound (-10 there); the response of tlsrequest is
+//! kept whole (4 MiB there).
 
 use crate::reactor::Reactor;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::time::{Duration, Instant};
 
 pub const VERIFY_REQUIRED: i32 = 1;
 pub const INSECURE_NO_VERIFY: i32 = -1;
+pub const ERR_SEED: i32 = -12;
 pub const ERR_CERT: i32 = -13;
 pub const ERR_KEY: i32 = -14;
+pub const ERR_OWN_CERT: i32 = -16;
 pub const ERR_CA_FILE: i32 = -17;
 pub const ERR_VERIFY_OFF: i32 = -18;
-/// What a TLS entry answers where the TLS would begin, until REACTOR-HTTPS-01 is built.
-pub const TLS_OWED: i32 = -20;
+pub const ERR_NO_ANCHOR: i32 = -19;
 
 static CLIENT_STATUS: AtomicI32 = AtomicI32::new(0);
 
-/// The file a path names opens as a file (what mbedtls_x509_crt_parse_file and mbedtls_pk_parse_keyfile open first).
-fn readable(path: &[u8]) -> bool {
-    let Ok(p) = std::str::from_utf8(path) else { return false };
-    std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false) && std::fs::File::open(p).is_ok()
+/// This node's certificate and key, read as setupChanTls and setupServerTls read them.
+fn own(b: &mut stz_tls::Builder, cert: &[u8], key: &[u8]) -> Result<(), i32> {
+    b.own_files(cert, key).map_err(|e| match e {
+        stz_tls::TlsError::CertFile => ERR_CERT,
+        stz_tls::TlsError::KeyFile => ERR_KEY,
+        _ => ERR_OWN_CERT,
+    })
 }
 
-/// applyClientVerify, before its trust anchor is loaded: 0, -18 or -17.
-fn client_verify(ca: &[u8], verify: i32) -> i32 {
+/// applyClientVerify: 0, or -18, -17, -19.
+fn policy(b: &mut stz_tls::Builder, ca: &[u8], verify: i32) -> i32 {
     if verify == INSECURE_NO_VERIFY {
-        return 0;
+        return match b.verify(stz_tls::Verify::None) {
+            Ok(()) => 0,
+            Err(_) => ERR_SEED,
+        };
     }
     if verify != VERIFY_REQUIRED {
         return ERR_VERIFY_OFF;
     }
-    if !ca.is_empty() && !readable(ca) {
-        return ERR_CA_FILE;
+    let v = if ca.is_empty() { stz_tls::Verify::System } else { stz_tls::Verify::CaFile(ca) };
+    match b.verify(v) {
+        Ok(()) => 0,
+        Err(stz_tls::TlsError::NoAnchor) => ERR_NO_ANCHOR,
+        Err(_) => ERR_CA_FILE,
     }
-    0
 }
 
-/// reactor_listen_tls: -1 no reactor or a stopped one; -13 the certificate, -14 the key, -17 a CA named that cannot
-/// be read (setupServerTls's order); then TLS_OWED.
+/// reactor_listen_tls: a server id, or -1 (no reactor, a stopped one), a setup error, or the listen's own error.
 #[allow(clippy::too_many_arguments)]
 pub fn listen_tls(
     r: Option<&Reactor>,
-    _host: &[u8],
-    _port: u16,
-    _mode: i32,
+    host: &[u8],
+    port: u16,
+    mode: i32,
     cert: &[u8],
     key: &[u8],
     ca: &[u8],
-    _require_client: i32,
+    require_client: i32,
 ) -> i64 {
     let Some(r) = r else { return -1 };
     if r.inner.stopping() {
         return -1;
     }
-    if !readable(cert) {
-        return i64::from(ERR_CERT);
+    let Ok(mut b) = stz_tls::Builder::server(b"softanza-reactor-tls") else { return i64::from(ERR_SEED) };
+    if let Err(code) = own(&mut b, cert, key) {
+        return i64::from(code);
     }
-    if !readable(key) {
-        return i64::from(ERR_KEY);
-    }
-    if !ca.is_empty() && !readable(ca) {
+    if !ca.is_empty() && b.client_auth(ca, require_client != 0).is_err() {
         return i64::from(ERR_CA_FILE);
     }
-    i64::from(TLS_OWED)
+    crate::server::listen_with(Some(r), host, port, mode, Some(b.done()))
 }
 
-/// reactor_connect_tls: -1 no reactor or a stopped one; this node's certificate and key when both are named (-13,
-/// -14); the verification policy (-18, -17); then TLS_OWED.
+/// reactor_connect_tls: a channel id, or -1, or a setup error; the handshake runs after the dial, and its link-up
+/// (an accept event) comes only when it is done.
 #[allow(clippy::too_many_arguments)]
 pub fn connect_tls(
     r: Option<&Reactor>,
-    _host: &[u8],
-    _port: u16,
-    _mode: i32,
+    host: &[u8],
+    port: u16,
+    mode: i32,
     cert: &[u8],
     key: &[u8],
     ca: &[u8],
@@ -95,47 +104,135 @@ pub fn connect_tls(
     if r.inner.stopping() {
         return -1;
     }
+    let Ok(mut b) = stz_tls::Builder::client(b"softanza-chan-tls") else { return i64::from(ERR_SEED) };
     if !cert.is_empty() && !key.is_empty() {
-        if !readable(cert) {
-            return i64::from(ERR_CERT);
-        }
-        if !readable(key) {
-            return i64::from(ERR_KEY);
+        if let Err(code) = own(&mut b, cert, key) {
+            return i64::from(code);
         }
     }
-    let v = client_verify(ca, verify);
-    if v != 0 {
-        return i64::from(v);
+    let p = policy(&mut b, ca, verify);
+    if p != 0 {
+        return i64::from(p);
     }
-    i64::from(TLS_OWED)
+    crate::server::connect_with(Some(r), host, port, mode, Some(b.done()))
 }
 
-/// reactor_tls_request: the answer is "" until REACTOR-HTTPS-01 is built; the status (tls_client_status) says where
-/// it stopped: -18 the policy, -4 a CA, certificate or key that cannot be read, -1 no connection, TLS_OWED connected
-/// and stopped at the handshake.
-pub fn tls_request(host: &[u8], port: u16, _req: &[u8], cert: &[u8], key: &[u8], ca: &[u8], verify: i32) -> Vec<u8> {
-    CLIENT_STATUS.store(-4, Ordering::Relaxed);
-    let v = client_verify(ca, verify);
-    if v != 0 {
-        if v != ERR_CA_FILE {
-            CLIENT_STATUS.store(v, Ordering::Relaxed);
+/// What tls_request reads at a time before it looks for the end of the response (its read timeout is 2 s).
+const READ_IDLE: Duration = Duration::from_millis(2000);
+
+/// reactor_tls_request: the response ("" when the request stopped before it was sent); the status is
+/// tls_client_status.
+pub fn tls_request(host: &[u8], port: u16, req: &[u8], cert: &[u8], key: &[u8], ca: &[u8], verify: i32) -> Vec<u8> {
+    let status = |v: i32| CLIENT_STATUS.store(v, Ordering::Relaxed);
+    status(-4);
+    let Ok(h) = std::str::from_utf8(host) else { return Vec::new() };
+    let Ok(mut b) = stz_tls::Builder::client(b"softanza-tls-client") else { return Vec::new() };
+    let p = policy(&mut b, ca, verify);
+    if p != 0 {
+        // an unreadable CA file leaves the status at setup (-4), as tls_request leaves it
+        if p != ERR_CA_FILE {
+            status(p);
         }
         return Vec::new();
     }
-    if !cert.is_empty() && !key.is_empty() && (!readable(cert) || !readable(key)) {
+    if !cert.is_empty() && !key.is_empty() && own(&mut b, cert, key).is_err() {
         return Vec::new();
     }
-    CLIENT_STATUS.store(-1, Ordering::Relaxed);
-    let Ok(h) = std::str::from_utf8(host) else { return Vec::new() };
+    let conf = b.done();
+
+    status(-1);
+    // mbedtls_net_connect: each address of the host in turn
     let Ok(addrs) = (h, port).to_socket_addrs() else { return Vec::new() };
-    // mbedtls_net_connect tries each address in turn
-    if !addrs.into_iter().any(|a| TcpStream::connect(a).is_ok()) {
+    let Some(sock) = addrs.into_iter().find_map(|a| TcpStream::connect(a).ok()) else { return Vec::new() };
+
+    status(-2);
+    let deadline = Instant::now().checked_add(READ_IDLE);
+    let Ok(mut sess) = conf.handshake_only(sock, h, deadline, &|| false) else { return Vec::new() };
+    if verify != INSECURE_NO_VERIFY && !sess.verified() {
+        status(-3);
         return Vec::new();
     }
-    CLIENT_STATUS.store(TLS_OWED, Ordering::Relaxed);
-    Vec::new()
+
+    status(0);
+    if sess.write_all(req, None).is_err() {
+        return Vec::new();
+    }
+    // the framed HTTP response, or what came before a silence of 2 s or the close
+    let mut out: Vec<u8> = Vec::new();
+    let mut buf = vec![0u8; 16 * 1024];
+    while crate::framing::http_request_len(&out).is_none() {
+        match sess.read(&mut buf, Instant::now().checked_add(READ_IDLE)) {
+            Ok(n) => out.extend_from_slice(&buf[..n]),
+            Err(_) => break,
+        }
+    }
+    sess.close();
+    out
 }
 
 pub fn tls_client_status() -> i32 {
     CLIENT_STATUS.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{connect_tls, listen_tls, tls_client_status, tls_request};
+    use crate::{reactor, server};
+    use std::process::{Command, Stdio};
+
+    /// A self-signed P-256 certificate for 127.0.0.1 and its key, made now by openssl in a fresh temporary folder.
+    fn make_cert() -> Option<(String, String)> {
+        let dir = std::env::temp_dir().join(format!("stz_reactor_tls_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).ok()?;
+        let (cert, key) = (dir.join("cert.pem"), dir.join("key.pem"));
+        let ok = Command::new("openssl")
+            .args(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout"])
+            .arg(&key)
+            .arg("-out")
+            .arg(&cert)
+            .args(["-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .ok()?
+            .success();
+        ok.then(|| (cert.to_string_lossy().into_owned(), key.to_string_lossy().into_owned()))
+    }
+
+    #[test]
+    fn a_tls_listener_its_request_and_a_tls_channel() {
+        let _serial = crate::reactor::lock(&server::TEST_LOCK);
+        let Some((cert, key)) = make_cert() else {
+            eprintln!("openssl could not be run: the reactor's TLS is not tested here");
+            return;
+        };
+        let r = reactor::create();
+        let r = r.as_ref();
+        let sid = u64::try_from(listen_tls(r, b"127.0.0.1", 0, 1, cert.as_bytes(), key.as_bytes(), b"", 0)).unwrap_or(0);
+        assert!(sid > 0);
+        let port = u16::try_from(server::port(r, sid)).unwrap_or(0);
+        let req = b"GET /tls HTTP/1.1\r\nHost: x\r\n\r\n";
+        assert_eq!(tls_request(b"127.0.0.1", port, req, b"", b"", cert.as_bytes(), 1), Vec::<u8>::new());
+        assert_eq!(tls_client_status(), 0);
+        assert_eq!(server::await_event(r, sid, 3000), server::ACCEPT);
+        assert_eq!(server::await_event(r, sid, 3000), server::DATA);
+        assert_eq!(server::last_data(), req.to_vec());
+        let _ = tls_request(b"127.0.0.1", port, req, b"", b"", b"", 1);
+        assert_eq!(tls_client_status(), -2);
+        assert_eq!(listen_tls(r, b"127.0.0.1", 0, 1, cert.as_bytes(), b"no-such-key.pem", b"", 0), -14);
+
+        let raw = u64::try_from(listen_tls(r, b"127.0.0.1", 0, 0, cert.as_bytes(), key.as_bytes(), b"", 0)).unwrap_or(0);
+        let rport = u16::try_from(server::port(r, raw)).unwrap_or(0);
+        let ch = u64::try_from(connect_tls(r, b"127.0.0.1", rport, 0, b"", b"", cert.as_bytes(), 1)).unwrap_or(0);
+        assert_eq!(server::await_event(r, ch, 5000), server::ACCEPT);
+        assert_eq!(server::await_event(r, raw, 3000), server::ACCEPT);
+        let s1 = server::last_conn();
+        assert_eq!(server::write(r, ch, 1, b"ping", 0), 0);
+        assert_eq!(server::await_event(r, raw, 3000), server::DATA);
+        assert_eq!(server::last_data(), b"ping".to_vec());
+        assert_eq!(server::write(r, raw, s1, b"pong", 0), 0);
+        assert_eq!(server::await_event(r, ch, 3000), server::DATA);
+        assert_eq!(server::last_data(), b"pong".to_vec());
+        assert_eq!(connect_tls(r, b"127.0.0.1", rport, 0, b"", b"", b"", 0), -18);
+    }
 }

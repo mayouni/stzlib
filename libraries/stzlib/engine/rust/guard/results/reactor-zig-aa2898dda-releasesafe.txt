@@ -1,3 +1,7 @@
+# results header -- reactor guard REVISION 3, frozen at 93e0ce59d (one assertion of scene 13 reads three events). TEMP/TMP
+# fresh for this run; every socket on 127.0.0.1.
+# INSTRUMENT, the same on both runs (only STZ_REACTOR_DLL changes): STZ_OPENSSL=C:/Git/mingw64/bin/openssl.exe (scene 13's
+# certificate, made at run time).
 reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
 
 -- Scene 0. the seam: every registered name answers a call --
@@ -48,7 +52,7 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   ok   stzenginereactorcurlpoll answers an empty text for a drained job
   ok   stzenginereactorcurllaststatus answers -1
   ok   stzenginereactordestroy answers 0
-  (scene wall time: 101 ms)
+  (scene wall time: 84 ms)
 
 -- Scene 1. timers and the job table --
   ok   a first timer of 300 ms: job 1
@@ -62,7 +66,7 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   ok   ...poll drains it: 0, then -2
   ok   a timer of 50 ms is awaited after at least 40 ms and within 1 s
   ok   10 timers of 20 ms: each awaited to 0
-  (scene wall time: 390 ms)
+  (scene wall time: 387 ms)
 
 -- Scene 2. a TCP request against the reactor's own server --
   ok   the server accepts: event 1
@@ -81,7 +85,7 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   ok   listen on a port in use: a negative answer
   ok   listen on a host that is no address: -1
   ok   listen on localhost, read as 127.0.0.1: a server
-  (scene wall time: 16 ms)
+  (scene wall time: 15 ms)
 
 -- Scene 3. HTTP and STZM framing --
   ok   two pipelined requests: the first is one event
@@ -94,7 +98,7 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   ok   ...bytes that are no frame close the connection: event 3
   ok   ...and the request sees the end: an empty answer, status 0
   ok   raw mode: the bytes as they come
-  (scene wall time: 17 ms)
+  (scene wall time: 15 ms)
 
 -- Scene 4. the bounded inbox --
   ok   DropNewest: one queued, one overflow
@@ -109,7 +113,7 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   ok   setinbox on a server it does not hold: -2
   ok   overflow of a server it does not hold: -1
   ok   pendingdata of a server it does not hold: -1
-  (scene wall time: 2048 ms)
+  (scene wall time: 2045 ms)
 
 -- Scene 5. client channels --
   ok   a channel id above 0
@@ -124,7 +128,7 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   ok   a dial nobody answers: event 3
   ok   ...for conn 1
   ok   a host that is no address: event 3 for conn 0
-  (scene wall time: 20 ms)
+  (scene wall time: 24 ms)
 
 -- Scene 6. child processes --
   ok   cmd /c echo hello: its output
@@ -139,7 +143,7 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   ok   a child that exited, not yet drained: kill answers -3
   ok   kill of a timer: -4
   ok   kill of a job never held: -2
-  (scene wall time: 414 ms)
+  (scene wall time: 409 ms)
 
 -- Scene 7. HTTP requests as jobs --
   ok   a GET job reaches the server: one request
@@ -151,7 +155,7 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   ok   a port nobody listens on: an empty text
   ok   ...status -1
   ok   method 9: status -1
-  (scene wall time: 25 ms)
+  (scene wall time: 30 ms)
 
 -- Scene 8. STZM frames --
   ok   pack(1): the header, then 01 and 1.0 as f64 little-endian
@@ -188,7 +192,7 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   ok   tlsrequest with a CA file that cannot be read: status -4
   ok   tlsrequest with a client certificate that cannot be read: status -4
   ok   tlsrequest, insecure, to a port nobody listens on: status -1
-  (scene wall time: 2024 ms)
+  (scene wall time: 2046 ms)
 
 -- Scene 10. the null handle and a destroyed reactor --
   ok   submittimer on the null handle 0: -1
@@ -197,14 +201,14 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   ok   serverport on 0: -2
   ok   listen on 0: -1
   FAIL a destroyed reactor's handle is refused -- got REFUSED This reactor was destroyed: a copy of it holds a handle that is no longer valid., wanted a refusal naming the function
-  (scene wall time: 33 ms)
+  (scene wall time: 34 ms)
 
 -- Scene 11. answers of 5 MiB, past the Zig bridge's 4 MiB buffers --
   FAIL pack of a text of 5 MiB: a frame of 5 MiB + 55 bytes (header 50, tag 1, length 4) -- got [0], wanted [5242935]
   ok   unpack of a frame carrying 5 MiB: the text whole
   FAIL a request of 5 MiB is one data event, whole -- got [-3 false], wanted [2 true]
   FAIL an answer of 5 MiB reaches the request whole -- got [0], wanted [5242880]
-  (scene wall time: 47 ms)
+  (scene wall time: 46 ms)
 
 -- Scene 12. the input rule: a value the type cannot hold is refused, never converted --
   FAIL submittimer(r, -1): below the smallest u64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
@@ -222,6 +226,27 @@ reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
   FAIL spawnkill(r, 1, 2.5): a fraction is no signal -- got ANSWER -2, wanted a refusal naming the function
   FAIL stzmpack(1, 0, 0, 0, 0): one argument too many -- got ANSWER STZM 	                                                 ð?, wanted a refusal naming the function
   FAIL after a refusal the library answers the next call: a new reactor above 0 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1]
-  (scene wall time: 772 ms)
+  (scene wall time: 866 ms)
 
-reactor guard: 166 passed, 19 failed, 0 not run, of 185 assertions
+-- Scene 13. TLS on the wire: a listener, the one-shot request, a channel, an https job --
+  ok   listentls with a certificate and key made now: a server
+  ok   tlsrequest, the certificate as its own CA: no answer comes, so an empty text
+  ok   ...its status 0: verified, sent
+  ok   the TLS server accepted it: event 1
+  ok   ...and read the request, decrypted, framed: event 2
+  ok   tlsrequest checked against the system's roots: the handshake fails, status -2
+  ok   tlsrequest in the insecure mode, named: status 0
+  ok   listentls demanding a client certificate (mutual TLS): a server
+  ok   tlsrequest presenting its certificate: status 0; the server accepts it and reads the request
+  ok   tlsrequest with no certificate: the previous connection closes, then the server accepts this one and closes it before any data
+  ok   connecttls, the certificate as its CA: a channel; link-up once its handshake is done: event 1
+  ok   ...the TLS server accepted it: event 1
+  ok   the channel writes; the server reads ping, decrypted
+  ok   the server writes; the channel reads pong, decrypted
+  ok   connecttls checked against the system's roots: the handshake fails, the channel closes: event 3
+  ok   an https job, verification on, to that certificate: an empty text, status -1
+  ok   listentls with a key that cannot be read: -14
+  ok   listentls whose client CA cannot be read: -17
+  (scene wall time: 6147 ms)
+
+reactor guard: 184 passed, 19 failed, 0 not run, of 203 assertions

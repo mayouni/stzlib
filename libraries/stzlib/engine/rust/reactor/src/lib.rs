@@ -1,7 +1,8 @@
 //! stz_reactor -- the Rust twin of the engine's reactor group (`engine/src/reactor.zig`, `stzm.zig`,
 //! `http_framing.zig`, `calib.zig`, `ring_bridge_reactor.zig`, `stz_reactor_entry.zig`), behind the seam Haro loads the
 //! Zig library through: timers, TCP requests, child processes and HTTP requests run off the caller's thread; servers
-//! and client channels whose events the caller drains; the STZM message frames. TLS is owed (REACTOR-HTTPS-01).
+//! and client channels whose events the caller drains; the STZM message frames. TLS runs over the vendored Mbed TLS
+//! through stz_tls (REACTOR-HTTPS-01).
 //!
 //! Its 47 names are generated from `seam.decl` by stz_bridgegen; four, which read a value of any kind or answer a
 //! list, are written by hand (native.rs). The HTTP requests run on stz_http's own transport, its client.rs and

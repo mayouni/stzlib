@@ -451,6 +451,7 @@ version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_seam",
+ "stz_tls",
 ]
 
 [[package]]
