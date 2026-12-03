@@ -221,6 +221,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_list"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_listcore",
+ "stz_seam",
+ "stz_valuecore",
+]
+
+[[package]]
+name = "stz_listcore"
+version = "0.1.0"
+dependencies = [
+ "stz_valuecore",
+]
+
+[[package]]
 name = "stz_locale"
 version = "0.1.0"
 dependencies = [
