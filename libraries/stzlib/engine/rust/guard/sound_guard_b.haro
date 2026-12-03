@@ -1,0 +1,599 @@
+# sound_guard_b.haro -- part (b) of the sound guard (SOUND-SPLIT-01): synthesis and instruments
+#
+# WHAT THIS IS. The 22 names of part (b) -- the earcons (four motifs and a muted one), the plucked string, the table
+# of twenty instruments and their notes with the self-tuning's two readings, the formant voice and its formants, PSOLA
+# retuning with its two readings, and the two pitch instruments (the guided one and the unguided one with its
+# clarity) -- called as stzSound calls them, and compared with values fixed BEFORE either library ran: read from
+# engine/src/sounddsp.zig, soundinstr.zig, sound.zig and ring_bridge_sound.zig at stzlib 9f08c4dec (their test blocks
+# among them), and worked out by hand on the very samples this file builds. Loaded by sound_guard.haro, which holds the
+# scaffolding; its children are sound_refusal_b.haro. NOTHING HERE PLAYS A SOUND: every render goes into a buffer, and
+# the guard reads its samples.
+#
+# The contract. A render answers a new mono buffer (an id, as part (a) states it), or 0: a counted refusal (counter 9)
+# with the reason in lasterror -- the instrument's own text for a note and a vowel. The muted earcon, and a value with
+# no motif, answer 0 with no refusal: silence is their rendering. Instruments and vowels are 1-BASED here (1 piano ..
+# 20 kalangu; 1 a, 2 e, 3 i, 4 o, 5 u) and 0-based in the engine; below 1 is none. A frame is 1-based; below 1 is frame
+# 1. The measurements answer Hz, or 0 for no such pitch, a stale buffer (a counted stale hit, counter 8) or one that
+# is not mono. The readers answer what the last note, pitchof or retune left: noterawcents and notetuningcents (0 for an
+# engine tuned by construction: FM and the membranes), pitchclarity, retunemarks and retunefromhz.
+#
+# Exact where the arithmetic is: frame counts (each the Zig's @intFromFloat of a product in doubles -- so a vowel held
+# 1 s is 55199 frames, since 1 + 0.15 is 1.1499999999999999 in a double), the instrument table, the formant table, the
+# first samples of a pluck (its noise is a fixed integer sequence: k / 2^23 - 1, then the damping 0.996 x 0.5 x the sum
+# of two, all in f32), an earcon's silent note starts and its peak (the sine reaches 1 exactly at frame 1201: 770 x
+# 1200 / 48000 = 19.25 cycles), and the 0 of every refusal. Within a stated bound where a value rides sin: an earcon
+# sample within 1e-7 (one f32 unit at 0.3, and the sine's last bit is a library's). A MEASURED pitch is held to the bar
+# the Zig's own test holds it to, written in Hz: 2 cents is hz x (1 - 2^(-2/1200)) below the note, rounded down (0.3751
+# at 324.96 Hz, 0.2540 at 220 Hz), and the pure sine's hundredth of a cent is 0.0016962 Hz at 293.6648 Hz.
+#
+#   b0 the seam: the 22 names answer a call
+#   b1 the earcons: frames at two rates, the samples of info, the silent starts of danger, muted is no refusal
+#   b2 the plucked string: its noise and its damping to the bit, frames, the period's limits, two refusals
+#   b3 the instruments: the table (names, honest names, engines, pitch classes, ranges), lookup by name, the formants
+#   b4 notes: a string, a piano and a drum on their pitch, the tuning readings, a glide, strokes, and every refusal
+#   b5 the formant voice: on its pitch, its frames, and its refusals
+#   b6 the pitch instruments: a pure sine, an octave away, silence, the edges, the unguided reader on a string and noise
+#   b7 retuning: a falling syllable held on one note, what the retune found, and its refusals
+#   b8 the input rule, and three answers the Zig does not give: each case in a child process
+#
+# THE LAW. This file and sound_refusal_b.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# ASSERTION COUNT: 196 -- 22 for the seam, 157 in scenes b1 to b7, 17 in b8 (in child processes); counted with
+#   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" sound_guard_b.haro
+
+func CountB
+	return 196
+end
+
+func PartB
+	SceneB("b0. the seam: the 22 names of part (b) answer a call", 0)
+	SceneB("b1. the earcons: frames, the samples of info, the silent starts of danger, muted", 1)
+	SceneB("b2. the plucked string: its noise and damping to the bit, the period's limits", 2)
+	SceneB("b3. the instruments: the table, lookup by name, the formants", 3)
+	SceneB("b4. notes: on pitch, the tuning readings, a glide, strokes, refusals", 4)
+	SceneB("b5. the formant voice: on pitch, frames, refusals", 5)
+	SceneB("b6. the pitch instruments: a sine, an octave, silence, the edges, a string and noise", 6)
+	SceneB("b7. retuning: a falling syllable held on one note, and its refusals", 7)
+	SceneB("b8. the input rule, and three answers the Zig does not give", 8)
+end
+
+func SceneB(tTitle, nWhich)
+	nT0 = SceneOpen(tTitle)
+	try
+		if nWhich = 0
+			SceneB0()
+		elseif nWhich = 1
+			SceneB1()
+		elseif nWhich = 2
+			SceneB2()
+		elseif nWhich = 3
+			SceneB3()
+		elseif nWhich = 4
+			SceneB4()
+		elseif nWhich = 5
+			SceneB5()
+		elseif nWhich = 6
+			SceneB6()
+		elseif nWhich = 7
+			SceneB7()
+		else
+			SceneB8()
+		end
+	catch e
+		SceneRaised(e)
+	end
+	SceneClose(nT0)
+end
+
+# ---- part (b)'s helpers -------------------------------------------------------------------------------------------------
+
+func ErrB
+	return stzenginesoundlasterror()
+end
+
+func CtrB(nI)
+	return stzenginesoundcounter(nI)
+end
+
+# frees every buffer of the list
+func FreeB(vB)
+	nN = Len(vB)
+	for k = 1 to nN
+		stzenginesoundfree(vB[k])
+	end
+end
+
+# a mono sine at 48000 Hz, as the Zig test writes it: sample i (from 0) is fAmp * Sin(2 pi fHz i / 48000), an f32
+func SineB(fHz, nFrames, fAmp)
+	xB = stzenginesoundnewsilent(nFrames, 1, 48000)
+	for i = 1 to nFrames
+		stzenginesoundset(xB, i, 1, fAmp * Sin(2.0f * 3.141592653589793f * fHz * Float(i - 1) / 48000.0f))
+	end
+	return xB
+end
+
+# the Zig test's noise: its Lcg from 0x2545F491 (625341585), s = s * 1664525 + 1013904223 mod 2^32, each sample
+# ((s >> 8) / 2^23 - 1) * 0.5 -- exact in an f32; 60000 frames at 48000 Hz
+func NoiseB
+	xB = stzenginesoundnewsilent(60000, 1, 48000)
+	nS = 625341585
+	for i = 1 to 60000
+		nS = (nS * 1664525 + 1013904223) % 4294967296
+		stzenginesoundset(xB, i, 1, (Float(Floor(nS / 256)) / 8388608.0f - 1.0f) * 0.5f)
+	end
+	return xB
+end
+
+# the Zig test's falling syllable (MU5 a'): 26460 frames at 22050 Hz -- 0.1 s of silence, then an impulse per glottal
+# period, the pitch falling 180 -> 140 Hz over 1.1 s as 180 (140 / 180)^(t / 1.1), through two resonances (700 Hz
+# over 100 Hz and 1200 Hz over 120 Hz); sample 0.02 ya + 0.01 yb. Its impulses number the integral of that pitch:
+# 198 (1 - 7/9) / ln(9/7) = 175.08.
+func SyllableB
+	xB = stzenginesoundnewsilent(26460, 1, 22050)
+	fRate = 22050.0f
+	fPi = 3.141592653589793f
+	fRa = Exp(0.0f - fPi * 100.0f / fRate)
+	fRb = Exp(0.0f - fPi * 120.0f / fRate)
+	fCa = 0.0f - 2.0f * fRa * Cos(2.0f * fPi * 700.0f / fRate)
+	fCb = 0.0f - 2.0f * fRb * Cos(2.0f * fPi * 1200.0f / fRate)
+	fPh = 0.0f
+	fY1a = 0.0f
+	fY2a = 0.0f
+	fY1b = 0.0f
+	fY2b = 0.0f
+	for i = 2205 to 26459
+		fT = Float(i - 2205) / fRate
+		fPh = fPh + 180.0f * Pow(140.0f / 180.0f, fT / 1.1f) / fRate
+		fE = 0.0f
+		if fPh >= 1.0f
+			fPh = fPh - 1.0f
+			fE = 1.0f
+		end
+		fYa = fE - fCa * fY1a - fRa * fRa * fY2a
+		fY2a = fY1a
+		fY1a = fYa
+		fYb = fE - fCb * fY1b - fRb * fRb * fY2b
+		fY2b = fY1b
+		fY1b = fYb
+		stzenginesoundset(xB, i + 1, 1, 0.02f * fYa + 0.01f * fYb)
+	end
+	return xB
+end
+
+# ---- b0: the seam (22) -------------------------------------------------------------------------------------------------
+# Each name inside its own try. The note is a darbouka (15) at 150 Hz held 0.5 s: a membrane is tuned by construction,
+# so both tuning readings are 0, and its frames are 0.5 x 48000 = 24000 (its tail is 0). measurepitch with a guess of 0
+# answers 0 at its first test; pitchof with fmin above fmax sets the clarity to 0 and answers 0 at its first test;
+# retune at 50 Hz (below 60) is refused after it sets its two readings to 0.
+
+func SceneB0
+	xN = 0
+	xE = 0
+	xP = 0
+	xV = 0
+	try
+		xE = stzenginesoundearconof(2, 48000)
+		Chk("stzenginesoundearconof: the info earcon is a buffer", xE > 0, true)
+	catch e
+		SceneRaised("stzenginesoundearconof: " + e)
+	end
+	try
+		Chk("stzenginesoundearconframes: info at 48000 Hz is 0.1 s, 4800", stzenginesoundearconframes(2, 48000), 4800)
+	catch e
+		SceneRaised("stzenginesoundearconframes: " + e)
+	end
+	try
+		xP = stzenginesoundpluckof(200, 48000, 0.5, 0.996)
+		Chk("stzenginesoundpluckof: a 200 Hz pluck is a buffer", xP > 0, true)
+	catch e
+		SceneRaised("stzenginesoundpluckof: " + e)
+	end
+	try
+		Chk("stzenginesoundinstrumentcount: 20", stzenginesoundinstrumentcount(), 20)
+	catch e
+		SceneRaised("stzenginesoundinstrumentcount: " + e)
+	end
+	try
+		Chk("stzenginesoundinstrumentname(1): piano", stzenginesoundinstrumentname(1), "piano")
+	catch e
+		SceneRaised("stzenginesoundinstrumentname: " + e)
+	end
+	try
+		Chk("stzenginesoundinstrumenthonestname(1): hammeredstring", stzenginesoundinstrumenthonestname(1), "hammeredstring")
+	catch e
+		SceneRaised("stzenginesoundinstrumenthonestname: " + e)
+	end
+	try
+		Chk("stzenginesoundinstrumentengine(1): 0, a pluck", stzenginesoundinstrumentengine(1), 0)
+	catch e
+		SceneRaised("stzenginesoundinstrumentengine: " + e)
+	end
+	try
+		Chk("stzenginesoundinstrumentpitchclass(1): 0, harmonic", stzenginesoundinstrumentpitchclass(1), 0)
+	catch e
+		SceneRaised("stzenginesoundinstrumentpitchclass: " + e)
+	end
+	try
+		Chk("stzenginesoundinstrumentlow(1): 55 Hz", stzenginesoundinstrumentlow(1), 55)
+	catch e
+		SceneRaised("stzenginesoundinstrumentlow: " + e)
+	end
+	try
+		Chk("stzenginesoundinstrumenthigh(1): 2000 Hz", stzenginesoundinstrumenthigh(1), 2000)
+	catch e
+		SceneRaised("stzenginesoundinstrumenthigh: " + e)
+	end
+	try
+		Chk("stzenginesoundinstrumentindex(piano): 1", stzenginesoundinstrumentindex("piano"), 1)
+	catch e
+		SceneRaised("stzenginesoundinstrumentindex: " + e)
+	end
+	try
+		xN = stzenginesoundnoteof(15, 150, 0, 0.5, 0.8, 0, 48000)
+		Chk("stzenginesoundnoteof: a darbouka note of 24000 frames", stzenginesoundframes(xN), 24000)
+	catch e
+		SceneRaised("stzenginesoundnoteof: " + e)
+	end
+	try
+		Chk("stzenginesoundnoterawcents: a membrane never listens, 0", stzenginesoundnoterawcents(), 0)
+	catch e
+		SceneRaised("stzenginesoundnoterawcents: " + e)
+	end
+	try
+		Chk("stzenginesoundnotetuningcents: 0", stzenginesoundnotetuningcents(), 0)
+	catch e
+		SceneRaised("stzenginesoundnotetuningcents: " + e)
+	end
+	try
+		Chk("stzenginesoundmeasurepitch with a guess of 0: 0", stzenginesoundmeasurepitch(xN, 1, 0, 0), 0)
+	catch e
+		SceneRaised("stzenginesoundmeasurepitch: " + e)
+	end
+	try
+		xV = stzenginesoundvowelof(1, 220, 0, 0.5, 0.8, 0.2, 0, 48000)
+		Chk("stzenginesoundvowelof: an a of 0.65 s, 31200 frames", stzenginesoundframes(xV), 31200)
+	catch e
+		SceneRaised("stzenginesoundvowelof: " + e)
+	end
+	try
+		Chk("stzenginesoundretune at 50 Hz: refused, 0", stzenginesoundretune(xN, 50, 1, 0), 0)
+	catch e
+		SceneRaised("stzenginesoundretune: " + e)
+	end
+	try
+		Chk("stzenginesoundpitchof with fmin above fmax: 0", stzenginesoundpitchof(xN, 1, 2048, 2000, 50), 0)
+	catch e
+		SceneRaised("stzenginesoundpitchof: " + e)
+	end
+	try
+		Chk("stzenginesoundpitchclarity: 0", stzenginesoundpitchclarity(), 0)
+	catch e
+		SceneRaised("stzenginesoundpitchclarity: " + e)
+	end
+	try
+		Chk("stzenginesoundretunemarks: 0", stzenginesoundretunemarks(), 0)
+	catch e
+		SceneRaised("stzenginesoundretunemarks: " + e)
+	end
+	try
+		Chk("stzenginesoundretunefromhz: 0", stzenginesoundretunefromhz(), 0)
+	catch e
+		SceneRaised("stzenginesoundretunefromhz: " + e)
+	end
+	try
+		Chk("stzenginesoundvowelformant(a, 220 Hz, F1): 650, the tenor table", stzenginesoundvowelformant(1, 220, 1), 650)
+	catch e
+		SceneRaised("stzenginesoundvowelformant: " + e)
+	end
+	FreeB([xN, xE, xP, xV])
+end
+
+# ---- b1: the earcons (24) ----------------------------------------------------------------------------------------------
+# A motif is its notes times seconds x rate, each truncated: danger 3 x 0.06 s, warning 2 x 0.09 s, info 1 x 0.1 s,
+# success 2 x 0.08 s; at 48000 Hz 2880 x 3, 4320 x 2, 4800, 3840 x 2; at 44100 Hz 0.06 x 44100 is 2645.9999999999995
+# and rounds to the double 2646, so danger is 7938. A note is ramped over 0.006 x 48000 = 288 frames at both ends: its
+# first sample is 0. Info is a 770 Hz sine at 0.32: frame 2 is 0.32 x (1/288) x sin(2 pi 770 / 48000)
+# = 0.00011180243219559282, frame 301 is 0.32 x sin(2 pi x 4.8125) = -0.32 sin(3 pi / 8) = -0.29564145040361176, frame
+# 4800 is -(frame 2), and the peak is the f32 of 0.32, 0.319999992847442626953125, at frame 1201 (19.25 cycles).
+
+func SceneB1
+	Chk("danger at 48000 Hz: 8640 frames", stzenginesoundearconframes(0, 48000), 8640)
+	Chk("warning: 8640", stzenginesoundearconframes(1, 48000), 8640)
+	Chk("info: 4800", stzenginesoundearconframes(2, 48000), 4800)
+	Chk("success: 7680", stzenginesoundearconframes(3, 48000), 7680)
+	Chk("muted: 0", stzenginesoundearconframes(4, 48000), 0)
+	Chk("danger at 44100 Hz: 3 x 2646 = 7938", stzenginesoundearconframes(0, 44100), 7938)
+	Chk("info at 44100 Hz: 4410", stzenginesoundearconframes(2, 44100), 4410)
+	nR0 = CtrB(9)
+	Chk("earconof(muted): 0", stzenginesoundearconof(4, 48000), 0)
+	Chk("earconof(5), a value with no motif: 0", stzenginesoundearconof(5, 48000), 0)
+	Chk("...and neither is a refusal", CtrB(9) - nR0, 0)
+	xI = stzenginesoundearconof(2, 48000)
+	Chk("info: 4800 frames", stzenginesoundframes(xI), 4800)
+	Chk("...mono", stzenginesoundchannels(xI), 1)
+	Chk("...at 48000 Hz", stzenginesoundrate(xI), 48000)
+	Chk("...frame 1 is 0: the ramp starts at silence", stzenginesoundget(xI, 1, 1), 0)
+	ChkNear("...frame 2: 0.00011180243219559282", stzenginesoundget(xI, 2, 1), 0.00011180243219559282f, 0.0000000001)
+	ChkNear("...frame 301: -0.32 sin(3 pi / 8)", stzenginesoundget(xI, 301, 1), -0.29564145040361176, 0.0000001)
+	ChkNear("...frame 4800: -(frame 2)", stzenginesoundget(xI, 4800, 1), -0.00011180243219559282f, 0.0000000001)
+	ChkNear("...its peak is the f32 of 0.32, exactly", stzenginesoundpeak(xI), 0.319999992847442626953125f, 0.000000000001)
+	xD = stzenginesoundearconof(0, 48000)
+	Chk("danger: 8640 frames", stzenginesoundframes(xD), 8640)
+	Chk("...frame 1 is 0", stzenginesoundget(xD, 1, 1), 0)
+	Chk("...its second note starts at silence, frame 2881", stzenginesoundget(xD, 2881, 1), 0)
+	Chk("...and its third, frame 5761", stzenginesoundget(xD, 5761, 1), 0)
+	xI44 = stzenginesoundearconof(2, 44100)
+	Chk("info at 44100 Hz: 4410 frames", stzenginesoundframes(xI44), 4410)
+	Chk("...at 44100 Hz", stzenginesoundrate(xI44), 44100)
+	FreeB([xI, xD, xI44])
+end
+
+# ---- b2: the plucked string (18) ---------------------------------------------------------------------------------------
+# A pluck is seconds x rate frames. Its delay line is N = round(rate / hz - 0.5) samples, 2 to 4096: 200 Hz at 48000
+# is round(239.5) = 240; 12 Hz is round(3999.5) = 4000, accepted; 11.7 Hz is round(4102.06) = 4102, refused; 30000 Hz
+# is round(1.1) = 1, refused. The line is filled by the Lcg from 0x2545F491 and is the first N samples out:
+# s1 = 3801556156, s1 >> 8 = 14849828, so frame 1 is 14849828 / 2^23 - 1 = 1615305 / 2097152 = 0.770237445831298828125,
+# and frame 2 is 107351 / 1048576 = 0.10237789154052734375 -- whatever the pitch. Frame N + 1 is the first damped
+# sample, f32(0.996) x 0.5 x (frame 1 + frame 2) in f32: 1822687 / 4194304 = 0.4345624446868896484375. Exact: the
+# bound 1e-15 is below a millionth of the f32's own unit there.
+
+func SceneB2
+	xP = stzenginesoundpluckof(200, 48000, 0.5, 0.996)
+	Chk("200 Hz for 0.5 s: 24000 frames", stzenginesoundframes(xP), 24000)
+	Chk("...mono, at 48000 Hz", String(stzenginesoundchannels(xP)) + "/" + String(stzenginesoundrate(xP)), "1/48000")
+	ChkNear("...frame 1: 1615305 / 2^21", stzenginesoundget(xP, 1, 1), 0.770237445831298828125f, 0.000000000000001)
+	ChkNear("...frame 2: 107351 / 2^20", stzenginesoundget(xP, 2, 1), 0.10237789154052734375f, 0.000000000000001)
+	ChkNear("...frame 241, the first damped: 1822687 / 2^22", stzenginesoundget(xP, 241, 1), 0.4345624446868896484375f, 0.000000000000001)
+	xP44 = stzenginesoundpluckof(200, 44100, 0.5, 0.996)
+	Chk("at 44100 Hz: 22050 frames", stzenginesoundframes(xP44), 22050)
+	xLow = stzenginesoundpluckof(12, 48000, 0.5, 0.996)
+	Chk("12 Hz, a line of 4000: accepted, 24000 frames", stzenginesoundframes(xLow), 24000)
+	ChkNear("...the same noise whatever the pitch: frame 1", stzenginesoundget(xLow, 1, 1), 0.770237445831298828125f, 0.000000000000001)
+	nR0 = CtrB(9)
+	Chk("11.7 Hz, a line of 4102: refused, 0", stzenginesoundpluckof(11.7, 48000, 0.5, 0.996), 0)
+	Chk("...why", ErrB(), "pluckOf: that pitch has no period that fits (too low, or not positive)")
+	Chk("30000 Hz, a line of 1: refused, 0", stzenginesoundpluckof(30000, 48000, 0.5, 0.996), 0)
+	Chk("0 Hz: refused, 0", stzenginesoundpluckof(0, 48000, 0.5, 0.996), 0)
+	Chk("-200 Hz: refused, 0", stzenginesoundpluckof(-200, 48000, 0.5, 0.996), 0)
+	Chk("...four refusals counted", CtrB(9) - nR0, 4)
+	Chk("0 seconds: refused, 0", stzenginesoundpluckof(200, 48000, 0, 0.996), 0)
+	Chk("...why", ErrB(), "pluckOf: seconds must be positive")
+	Chk("-1 second: refused, 0", stzenginesoundpluckof(200, 48000, -1, 0.996), 0)
+	Chk("...six refusals in all", CtrB(9) - nR0, 6)
+	FreeB([xP, xP44, xLow])
+end
+
+# ---- b3: the instruments (35) ------------------------------------------------------------------------------------------
+# The table, in its order: 1 piano, 2 guitar, 3 harp, 4 bell, 5 epiano, 6 brass, 7 flute, 8 oud, 9 koto, 10 kora,
+# 11 metallophone, 12 drumkit, 13 mezwed, 14 zokra, 15 darbouka, 16 bendir, 17 kakaki, 18 sarewa, 19 imzad, 20 kalangu.
+# Engines: 0 pluck, 1 bow, 2 wind, 3 FM, 4 membrane; pitch classes: 0 harmonic, 1 inharmonic, 2 none. Out of range:
+# "" for a name, -1 for a number. A name is found without ASCII case. The formants are the Csound table's: the tenor's
+# below 330 Hz, the soprano's from it; a: tenor 650 / 1080, soprano 800 / 1150; i: tenor 290 / 1870, soprano 270 / 2140.
+
+func SceneB3
+	Chk("20 instruments", stzenginesoundinstrumentcount(), 20)
+	Chk("1: piano", stzenginesoundinstrumentname(1), "piano")
+	Chk("8: oud", stzenginesoundinstrumentname(8), "oud")
+	Chk("13: mezwed", stzenginesoundinstrumentname(13), "mezwed")
+	Chk("20: kalangu", stzenginesoundinstrumentname(20), "kalangu")
+	Chk("0: none, an empty text", stzenginesoundinstrumentname(0), "")
+	Chk("21: none", stzenginesoundinstrumentname(21), "")
+	Chk("honest name of 12: synthkit", stzenginesoundinstrumenthonestname(12), "synthkit")
+	Chk("honest name of 13: twinreedpipe", stzenginesoundinstrumenthonestname(13), "twinreedpipe")
+	Chk("honest name of 21: none", stzenginesoundinstrumenthonestname(21), "")
+	Chk("bell (4): FM, 3", stzenginesoundinstrumentengine(4), 3)
+	Chk("...inharmonic, 1", stzenginesoundinstrumentpitchclass(4), 1)
+	Chk("flute (7): wind, 2", stzenginesoundinstrumentengine(7), 2)
+	Chk("drumkit (12): membrane, 4", stzenginesoundinstrumentengine(12), 4)
+	Chk("...no pitch, 2", stzenginesoundinstrumentpitchclass(12), 2)
+	Chk("imzad (19): bow, 1", stzenginesoundinstrumentengine(19), 1)
+	Chk("flute: 250 Hz to 2000 Hz", String(stzenginesoundinstrumentlow(7)) + "/" + String(stzenginesoundinstrumenthigh(7)), "250/2000")
+	Chk("kakaki (17): 60 Hz to 400 Hz", String(stzenginesoundinstrumentlow(17)) + "/" + String(stzenginesoundinstrumenthigh(17)), "60/400")
+	Chk("out of range: -1 for the engine, the class, low and high", String(stzenginesoundinstrumentengine(21)) + "/" + String(stzenginesoundinstrumentpitchclass(-3)) + "/" + String(stzenginesoundinstrumentlow(99)) + "/" + String(stzenginesoundinstrumenthigh(0)), "-1/-1/-1/-1")
+	Chk("index of Oud: 8", stzenginesoundinstrumentindex("Oud"), 8)
+	Chk("index of OUD: 8", stzenginesoundinstrumentindex("OUD"), 8)
+	Chk("index of kalangu: 20", stzenginesoundinstrumentindex("kalangu"), 20)
+	Chk("index of violin: 0, none", stzenginesoundinstrumentindex("violin"), 0)
+	Chk("index of an empty text: 0", stzenginesoundinstrumentindex(""), 0)
+	Chk("index of oud with a space: 0", stzenginesoundinstrumentindex("oud "), 0)
+	Chk("a at 220 Hz: F1 650", stzenginesoundvowelformant(1, 220, 1), 650)
+	Chk("...F2 1080", stzenginesoundvowelformant(1, 220, 2), 1080)
+	Chk("a at 440 Hz, the soprano: F1 800", stzenginesoundvowelformant(1, 440, 1), 800)
+	Chk("...F2 1150", stzenginesoundvowelformant(1, 440, 2), 1150)
+	Chk("i at 329 Hz, the tenor: F1 290", stzenginesoundvowelformant(3, 329, 1), 290)
+	Chk("i at 330 Hz, the soprano: F2 2140", stzenginesoundvowelformant(3, 330, 2), 2140)
+	Chk("u at 220 Hz: F2 600", stzenginesoundvowelformant(5, 220, 2), 600)
+	Chk("which 3: 0", stzenginesoundvowelformant(1, 220, 3), 0)
+	Chk("vowel 6: 0", stzenginesoundvowelformant(6, 220, 1), 0)
+	Chk("vowel 0: 0", stzenginesoundvowelformant(0, 220, 1), 0)
+end
+
+# ---- b4: notes (29) ----------------------------------------------------------------------------------------------------
+# The Zig test "every pitched instrument, low, middle and high, is within 2 cents" plays each at lo x 1.2, the
+# geometric middle and hi x 0.8, held 1.2 s at velocity 0.8, and reads a harmonic one by measureHz from frame 12000 and
+# an inharmonic one by the spectral reader from frame 480 (16384 frames within 6 percent). The middles here: piano
+# sqrt(66 x 1600) = 324.96153618543843, guitar sqrt(96 x 960) = 303.5786553761644, darbouka sqrt(96 x 320)
+# = 175.27121840165316. Frames are (hold + tail) x 48000: piano (1.2 + 0.4) x 48000 = 76800, guitar (tail 0.25) 69600,
+# darbouka (tail 0) 57600, a flute glide held 0.5 s (tail 0.15) 31200, a drumkit stroke held 1 s 48000. A string's
+# pitch moves cent for cent with its correction (its period is rate / (hz c)), so the error the tuning leaves is raw +
+# tuning, held to the same 2 cents. The refusals, in renderNote's order: no instrument, then hold 0..60 and velocity
+# 0..1 and a rate of 8000 Hz at least, then the range, then a glide on a pluck or an FM voice, then the stroke (three
+# for a hand drum, nine for the kit, one for the rest). A hold of 0 is refused before any render, as no instrument is.
+
+func SceneB4
+	xPiano = stzenginesoundnoteof(1, 324.96153618543843, 0, 1.2, 0.8, 0, 48000)
+	Chk("piano at 324.96 Hz held 1.2 s: 76800 frames", stzenginesoundframes(xPiano), 76800)
+	Chk("...mono, at 48000 Hz", String(stzenginesoundchannels(xPiano)) + "/" + String(stzenginesoundrate(xPiano)), "1/48000")
+	Chk("...the error the tuning leaves, raw + tuning, is within 2 cents", Abs(Float(stzenginesoundnoterawcents()) + Float(stzenginesoundnotetuningcents())) <= 2.0f, true)
+	ChkNear("...and measured from frame 12001 it is within 2 cents", stzenginesoundmeasurepitch(xPiano, 12001, 324.96153618543843, 0), 324.96153618543843, 0.3751)
+	xGuitar = stzenginesoundnoteof(2, 303.5786553761644, 0, 1.2, 0.8, 0, 48000)
+	Chk("guitar at 303.58 Hz held 1.2 s: 69600 frames", stzenginesoundframes(xGuitar), 69600)
+	ChkNear("...within 2 cents", stzenginesoundmeasurepitch(xGuitar, 12001, 303.5786553761644, 0), 303.5786553761644, 0.3505)
+	xDarb = stzenginesoundnoteof(15, 175.27121840165316, 0, 1.2, 0.8, 0, 48000)
+	Chk("darbouka at 175.27 Hz held 1.2 s: 57600 frames", stzenginesoundframes(xDarb), 57600)
+	Chk("...a membrane is tuned by construction: raw 0", stzenginesoundnoterawcents(), 0)
+	Chk("...tuning 0", stzenginesoundnotetuningcents(), 0)
+	ChkNear("...its mode, read by the spectral instrument from frame 481, within 2 cents", stzenginesoundmeasurepitch(xDarb, 481, 175.27121840165316, 1), 175.27121840165316, 0.2023)
+	xFlute = stzenginesoundnoteof(7, 400, 500, 0.5, 0.8, 0, 48000)
+	Chk("a flute glides 400 -> 500 Hz: 31200 frames", stzenginesoundframes(xFlute), 31200)
+	xKit = stzenginesoundnoteof(12, 100, 0, 1, 0.8, 8, 48000)
+	Chk("the kit's ninth stroke (8): 48000 frames", stzenginesoundframes(xKit), 48000)
+	nR0 = CtrB(9)
+	Chk("instrument 21: refused, 0", stzenginesoundnoteof(21, 440, 0, 1, 0.8, 0, 48000), 0)
+	Chk("...why", ErrB(), "no instrument with that index")
+	Chk("instrument 0: refused, 0", stzenginesoundnoteof(0, 440, 0, 1, 0.8, 0, 48000), 0)
+	Chk("hold 0: refused, 0", stzenginesoundnoteof(1, 440, 0, 0, 0.8, 0, 48000), 0)
+	Chk("...why", ErrB(), "hold must be 0..60 s and velocity 0..1")
+	Chk("hold 61: refused, 0", stzenginesoundnoteof(1, 440, 0, 61, 0.8, 0, 48000), 0)
+	Chk("velocity 0: refused, 0", stzenginesoundnoteof(1, 440, 0, 1, 0, 0, 48000), 0)
+	Chk("rate 4000: refused, 0", stzenginesoundnoteof(1, 440, 0, 1, 0.8, 0, 4000), 0)
+	Chk("...why", ErrB(), "hold must be 0..60 s and velocity 0..1")
+	Chk("a piano at 3000 Hz: refused, 0", stzenginesoundnoteof(1, 3000, 0, 1, 0.8, 0, 48000), 0)
+	Chk("...why", ErrB(), "that pitch is outside this instrument's range")
+	Chk("a guitar gliding 196 -> 300 Hz: refused, 0", stzenginesoundnoteof(2, 196, 300, 1, 0.8, 0, 48000), 0)
+	Chk("...why", ErrB(), "this instrument cannot glide: a pluck and an FM voice hold one pitch")
+	Chk("a piano's stroke 1: refused, 0", stzenginesoundnoteof(1, 440, 0, 1, 0.8, 1, 48000), 0)
+	Chk("...why", ErrB(), "that stroke is not one this instrument has")
+	Chk("the kit's stroke 9: refused, 0", stzenginesoundnoteof(12, 100, 0, 1, 0.8, 9, 48000), 0)
+	Chk("...ten refusals counted", CtrB(9) - nR0, 10)
+	FreeB([xPiano, xGuitar, xDarb, xFlute, xKit])
+end
+
+# ---- b5: the formant voice (16) ----------------------------------------------------------------------------------------
+# The Zig test "MU5: a sung vowel is on its pitch" sings each vowel at 147, 220, 440 and 660 Hz, held 2 s, velocity
+# 0.8, breath 0.2, no vibrato, and reads each by measureHz from frame 24000 within 2 cents: 0.2540 Hz at 220, 0.5080 at
+# 440. Frames are (hold + 0.15) x rate: 2.15 x 48000 = 103200, and (1 + 0.15) x 48000 = 55199, since 1 + 0.15 is
+# 1.1499999999999999 in a double. The voice sings 80 to 1100 Hz; a hold outside 0..60 s is refused before any render;
+# velocity 0..1, breath 0..1, vibrato 0..100 cents and a rate of 8000 Hz at least are refused by the render.
+
+func SceneB5
+	xA = stzenginesoundvowelof(1, 220, 0, 2, 0.8, 0.2, 0, 48000)
+	Chk("a at 220 Hz held 2 s: 103200 frames", stzenginesoundframes(xA), 103200)
+	ChkNear("...within 2 cents, from frame 24001", stzenginesoundmeasurepitch(xA, 24001, 220, 0), 220, 0.2540)
+	xU = stzenginesoundvowelof(5, 440, 0, 2, 0.8, 0.2, 0, 48000)
+	ChkNear("u at 440 Hz: within 2 cents", stzenginesoundmeasurepitch(xU, 24001, 440, 0), 440, 0.5080)
+	xE = stzenginesoundvowelof(2, 147, 0, 1, 0.8, 0.2, 0, 48000)
+	Chk("e held 1 s: 55199 frames, not 55200", stzenginesoundframes(xE), 55199)
+	nR0 = CtrB(9)
+	Chk("vowel 6: refused, 0", stzenginesoundvowelof(6, 220, 0, 1, 0.8, 0.2, 25, 48000), 0)
+	Chk("...why", ErrB(), "that stroke is not one this instrument has")
+	Chk("vowel 0: refused, 0", stzenginesoundvowelof(0, 220, 0, 1, 0.8, 0.2, 25, 48000), 0)
+	Chk("50 Hz: refused, 0", stzenginesoundvowelof(1, 50, 0, 1, 0.8, 0.2, 25, 48000), 0)
+	Chk("...why", ErrB(), "that pitch is outside this instrument's range")
+	Chk("a glide to 1200 Hz: refused, 0", stzenginesoundvowelof(1, 220, 1200, 1, 0.8, 0.2, 25, 48000), 0)
+	Chk("hold 0: refused, 0", stzenginesoundvowelof(1, 220, 0, 0, 0.8, 0.2, 25, 48000), 0)
+	Chk("...why", ErrB(), "hold must be 0..60 s and velocity 0..1")
+	Chk("hold 61: refused, 0", stzenginesoundvowelof(1, 220, 0, 61, 0.8, 0.2, 25, 48000), 0)
+	Chk("breath 2: refused, 0", stzenginesoundvowelof(1, 220, 0, 1, 0.8, 2, 25, 48000), 0)
+	Chk("vibrato 101 cents: refused, 0", stzenginesoundvowelof(1, 220, 0, 1, 0.8, 0.2, 101, 48000), 0)
+	Chk("...eight refusals counted", CtrB(9) - nR0, 8)
+	FreeB([xA, xU, xE])
+end
+
+# ---- b6: the pitch instruments (19) ------------------------------------------------------------------------------------
+# The Zig tests: a sine of 293.6648 Hz at 0.5 over 16384 frames, read from frame 1000, is within a hundredth of a cent
+# (0.0016962 Hz); silence reads 0; a sine at 440 read with a guess of 220 reads 0 (an octave away). measureHz answers 0
+# when from + 4096 + its longest lag (ceil(1.25 x 48000 / 293.6648) = 205) + 2 passes the end: from frame 13001. The
+# spectral reader answers 0 when from + 16384 passes the end. "MU7: the unguided pitch reader" plays a guitar (2) at
+# 196 Hz held 1 s (60000 frames) and reads it from frame 4800 over 2048 frames between 50 and 2000 Hz: within 2 cents
+# (0.2262 Hz), clarity above 0.8; and the Lcg's noise at 0.5 is no note: 0, or a clarity under 0.5. pitchof answers 0
+# when from + win + ceil(rate / fmin) + 2 passes the end (from frame 56992 at 50 Hz) or when the lags number more than
+# 4096 (fmin 10: 4800 - 24 + 1).
+
+func SceneB6
+	xS = SineB(293.6648f, 16384, 0.5f)
+	ChkNear("a pure sine of 293.6648 Hz, from frame 1001: within a hundredth of a cent", stzenginesoundmeasurepitch(xS, 1001, 293.6648, 0), 293.6648, 0.0016962)
+	Chk("...from frame 13001 the window passes the end: 0", stzenginesoundmeasurepitch(xS, 13001, 293.6648, 0), 0)
+	Chk("...the spectral reader from frame 2: 0", stzenginesoundmeasurepitch(xS, 2, 293.6648, 1), 0)
+	Chk("...a guess of -1: 0", stzenginesoundmeasurepitch(xS, 1001, -1, 0), 0)
+	xS440 = SineB(440.0f, 16384, 1.0f)
+	Chk("a sine at 440 Hz read near 220: 0, an octave away", stzenginesoundmeasurepitch(xS440, 1001, 220, 0), 0)
+	xQ = stzenginesoundnewsilent(16384, 1, 48000)
+	Chk("silence: 0", stzenginesoundmeasurepitch(xQ, 1001, 220, 0), 0)
+	xSt = stzenginesoundnewsilent(16384, 2, 48000)
+	Chk("a stereo buffer: 0", stzenginesoundmeasurepitch(xSt, 1001, 220, 0), 0)
+	Chk("...and pitchof 0", stzenginesoundpitchof(xSt, 1, 2048, 50, 2000), 0)
+	xG = stzenginesoundnoteof(2, 196, 0, 1, 0.8, 0, 48000)
+	Chk("a guitar at 196 Hz held 1 s: 60000 frames", stzenginesoundframes(xG), 60000)
+	ChkNear("...pitchof from frame 4801, no guess: within 2 cents", stzenginesoundpitchof(xG, 4801, 2048, 50, 2000), 196, 0.2262)
+	Chk("...its clarity above 0.8", Float(stzenginesoundpitchclarity()) > 0.8f, true)
+	Chk("...from frame 59001 the window passes the end: 0", stzenginesoundpitchof(xG, 59001, 2048, 50, 2000), 0)
+	Chk("...fmin 10, 4777 lags: 0", stzenginesoundpitchof(xG, 4801, 2048, 10, 2000), 0)
+	Chk("...fmin 0: 0", stzenginesoundpitchof(xG, 4801, 2048, 0, 2000), 0)
+	Chk("...and the clarity of a refused window is 0", stzenginesoundpitchclarity(), 0)
+	xN = NoiseB()
+	xP = stzenginesoundpitchof(xN, 4801, 2048, 50, 2000)
+	Chk("the Lcg's noise is no note: 0, or a clarity under 0.5", Float(xP) < 1.0f or Float(stzenginesoundpitchclarity()) < 0.5f, true)
+	FreeB([xS, xS440, xQ, xSt, xG, xN])
+	nH0 = CtrB(8)
+	Chk("a freed buffer: measurepitch 0", stzenginesoundmeasurepitch(xS, 1001, 293.6648, 0), 0)
+	Chk("...pitchof 0", stzenginesoundpitchof(xG, 4801, 2048, 50, 2000), 0)
+	Chk("...two stale lookups counted", CtrB(8) - nH0, 2)
+end
+
+# ---- b7: retuning (16) -------------------------------------------------------------------------------------------------
+# The Zig test "MU5 (a'): a syllable whose pitch FALLS is retuned to hold one note": the syllable above, retuned to
+# 220 Hz held 1.2 s with no vibrato, reads within 2 cents (0.2540 Hz) at 0.25, 0.55 and 0.85 s: frames 5513, 12128
+# and 18743 (0.55 x 22050 is 12127.500000000002). The face's buffer is (hold + 0.05) x rate + 1 frames, at the
+# source's rate: 1.25 x 22050 + 1 = 27563.5, so 27563. The marks are one per period the walk finds, at most the
+# syllable's 175.08 impulses and at least ten fewer (it starts where voicing is found and stops a period from the
+# end); the syllable's own pitch, read where it is loudest, is between 140 and 180 Hz. The refusals, in retune's
+# order: 60..1000 Hz, hold above 0.05 and up to 30 s, vibrato 0..100 cents (the reason text is the instrument's
+# R_ARGS); a syllable under 4096 frames (R_BUFFER); a peak under 1e-4 (silence). And before them, a stereo buffer.
+
+func SceneB7
+	xSyl = SyllableB()
+	xR = stzenginesoundretune(xSyl, 220, 1.2, 0)
+	Chk("the syllable retuned to 220 Hz held 1.2 s: 27563 frames", stzenginesoundframes(xR), 27563)
+	Chk("...mono, at the source's 22050 Hz", String(stzenginesoundchannels(xR)) + "/" + String(stzenginesoundrate(xR)), "1/22050")
+	nM = stzenginesoundretunemarks()
+	Chk("...the marks: 165 to 176", nM >= 165 and nM <= 176, true)
+	ChkNear("...the syllable's own pitch: 140 to 180 Hz", stzenginesoundretunefromhz(), 160, 20)
+	ChkNear("...at 0.25 s it is 220 Hz within 2 cents", stzenginesoundmeasurepitch(xR, 5513, 220, 0), 220, 0.2540)
+	ChkNear("...at 0.55 s", stzenginesoundmeasurepitch(xR, 12128, 220, 0), 220, 0.2540)
+	ChkNear("...at 0.85 s", stzenginesoundmeasurepitch(xR, 18743, 220, 0), 220, 0.2540)
+	nR0 = CtrB(9)
+	xQ = stzenginesoundnewsilent(8000, 1, 22050)
+	Chk("silence: refused, 0", stzenginesoundretune(xQ, 220, 1, 0), 0)
+	Chk("...why", ErrB(), "retuneOf: no voiced syllable found to retune")
+	xSt = stzenginesoundnewsilent(8000, 2, 22050)
+	Chk("a stereo syllable: refused, 0", stzenginesoundretune(xSt, 220, 1, 0), 0)
+	Chk("...why", ErrB(), "retuneOf: the syllable must be mono -- ToMono first")
+	Chk("hold 0.05: refused, 0", stzenginesoundretune(xSyl, 220, 0.05, 0), 0)
+	Chk("...why", ErrB(), "hold must be 0..60 s and velocity 0..1")
+	xShort = stzenginesoundnewsilent(4095, 1, 22050)
+	stzenginesoundset(xShort, 100, 1, 0.5)
+	Chk("a syllable of 4095 frames: refused, 0", stzenginesoundretune(xShort, 220, 1, 0), 0)
+	Chk("...why", ErrB(), "the buffer is smaller than the note")
+	Chk("...four refusals counted", CtrB(9) - nR0, 4)
+	FreeB([xSyl, xR, xQ, xSt, xShort])
+end
+
+# ---- b8: the input rule (17) -------------------------------------------------------------------------------------------
+# A call the seam refuses names the native: a missing or extra argument, a text for a number or a number for a text, a
+# fraction where the bridge cuts a whole number, and a number @intFromFloat cannot cut (negative, past its type) where
+# the Zig stops the host. Three answers differ from the Zig's on purpose: a pitch of NaN is refused where the Zig's
+# conversion lets NaN through as an unspecified integer; an instrument past 2^32 is no instrument where the Zig stops
+# the host; and the last frame of a retune (frame 27563 of 27563), which the Zig's retune never writes and leaves as
+# whatever memory the buffer got, is 0 -- the child plays the syllable of b7 for it.
+
+func SceneB8
+	ChkRefused("b", "instrumentname() with no argument is refused", "missing")
+	ChkRefused("b", "instrumentcount(1) with an extra argument is refused", "extra")
+	ChkRefused("b", "instrumentname(a text) is refused", "textinst")
+	ChkRefused("b", "instrumentindex(a number) is refused", "numname")
+	ChkRefused("b", "earconof(info, rate 48000.5) is refused: a rate is a whole number", "fracrate")
+	ChkRefused("b", "earconof(-1, ...) is refused (the Zig stops the host)", "negvalue")
+	ChkRefused("b", "pluckof(..., rate -1, ...) is refused (the Zig stops the host)", "negrate")
+	ChkRefused("b", "pluckof(..., 1e300 seconds, ...) is refused (the Zig stops the host)", "bigseconds")
+	ChkRefused("b", "pluckof(1e-300 Hz, ...) is refused: its period is past every size (the Zig stops the host)", "tinyhz")
+	ChkRefused("b", "noteof(..., stroke -1, ...) is refused (the Zig stops the host)", "negvariant")
+	ChkRefused("b", "retune(..., hold -1, ...) is refused: its frames are negative (the Zig stops the host)", "neghold")
+	ChkRefused("b", "pitchof(..., window -1, ...) is refused (the Zig stops the host)", "negwin")
+	ChkRefused("b", "pitchof(..., fmin 1e-300, ...) is refused: its longest lag is past every size (the Zig stops the host)", "tinyfmin")
+	ChkRefused("b", "pluckof(NaN Hz, ...) is refused (the Zig's conversion lets NaN through)", "nanhz")
+	ChkAnswer("b", "instrumentname(2^32 + 1): no instrument, an empty text (the Zig stops the host)", "biginst", "0")
+	ChkAnswer("b", "the last frame of a retune is 0 (the Zig leaves it unwritten)", "lastframe", "0")
+	ChkAnswer("b", "a refusal leaves the library working: instrumentcount() after it", "after", "20")
+end
