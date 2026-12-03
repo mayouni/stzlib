@@ -1,0 +1,85 @@
+embed guard -- library: <shared-engine>/zig-out/bin/stz_embed.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineembedversionmajor answers 0
+  ok   stzengineembedversionminor answers 8
+  ok   stzengineembedversionpatch answers 0
+  ok   stzengineembedversionstring answers 0.8.0
+  ok   stzengineembedbuildos answers windows
+  ok   stzengineembedbuildarch answers a processor of the Zig test's list
+  ok   stzengineembedclearfeatures answers nothing
+  ok   stzengineembedregisterfeature answers slot 0 in a cleared table
+  ok   stzengineembedhasfeature answers 1 for it
+  ok   stzengineembedfeaturecount answers 1
+  (scene wall time: 3 ms)
+
+-- Scene 1. the version and the build --
+  ok   the version string is the three numbers joined by points
+  ok   the system the library was built for is this one: windows
+  ok   the processor is x86_64, aarch64, x86 or arm
+  (scene wall time: 0 ms)
+
+-- Scene 2. register, look up, disable, enable again --
+  ok   an unknown name answers -1
+  ok   a cleared table counts 0
+  ok   unicode takes slot 0
+  ok   pcre2 takes slot 1
+  ok   unicode is enabled: 1
+  ok   two names are counted
+  ok   registering unicode again with 0 answers its slot, 0
+  ok   unicode is now disabled: 0
+  ok   a disabled name is still counted: 2
+  ok   enabling it again answers slot 0
+  ok   unicode is enabled again: 1
+  ok   Unicode is another name, byte for byte: slot 2
+  ok   a prefix of a name is not the name: -1
+  ok   flag with -7 takes slot 3
+  ok   any number but 0 enables: 1
+  ok   the empty name is a name of 0 bytes: slot 4
+  ok     and it is enabled: 1
+  ok   five names are counted
+  (scene wall time: 0 ms)
+
+-- Scene 3. a name is at most 32 bytes, counted in bytes --
+  ok   a name of 32 bytes takes slot 0
+  ok   a name of 33 bytes is refused: -1
+  ok   a name of 42 bytes is refused: -1 (the Zig test's case)
+  ok   the 33-byte name is unknown: -1
+  ok   the refused names were not counted: 1
+  ok   sixteen e-acute, 32 bytes, take slot 1
+  ok   seventeen e-acute, 34 bytes in 17 characters, are refused: -1
+  ok   the 32-byte e-acute name is enabled: 1
+  (scene wall time: 0 ms)
+
+-- Scene 4. the table holds 64 names --
+  ok   f1 to f64 take slots 0 to 63, each its own
+  ok   64 names are counted
+  ok   a 65th name finds no slot: -2
+  ok     and is unknown: -1
+  ok   a known name is still changed in a full table: f10 answers slot 9
+  ok     and f10 is disabled: 0
+  ok   still 64 names
+  (scene wall time: 0 ms)
+
+-- Scene 5. clear --
+  ok   a, b and c are counted: 3
+  ok   clear answers nothing
+  ok   a cleared table counts 0
+  ok   a cleared name is unknown: -1
+  ok   a cleared table fills from slot 0: c takes slot 0
+  (scene wall time: 0 ms)
+
+-- Scene 6. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL registerfeature("x", 1.5): a fraction is no i32 -- got ANSWER 0, wanted a refusal naming the function
+  FAIL registerfeature("x", 3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL registerfeature("x", NaN) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL registerfeature("x", infinity) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL registerfeature(42, 1): a number where a name is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL registerfeature("x", "1"): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL registerfeature("x"): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL hasfeature("x", 1): one argument too many -- got ANSWER -1, wanted a refusal naming the function
+  FAIL versionmajor(1): an argument where none is taken -- got ANSWER 0, wanted a refusal naming the function
+  FAIL a refused registerfeature registers nothing: featurecount = 0 -- got [ANSWER 1], wanted [ANSWER 0]
+  (scene wall time: 306 ms)
+
+embed guard: 51 passed, 10 failed, 0 not run, of 61 assertions

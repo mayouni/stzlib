@@ -1,0 +1,97 @@
+codec guard -- library: <shared-engine>/zig-out/bin/stz_codec.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginecodecbase64encode answers SGVsbG8sIFdvcmxkIQ==
+  ok   stzenginecodecbase64decode answers Softanza Engine
+  ok   stzenginecodechexencode answers 4142
+  ok   stzenginecodechexdecode answers Test
+  ok   stzenginecodecurlencode answers a%20b
+  ok   stzenginecodecurldecode answers a b
+  ok   stzenginecodecrot13 answers Uryyb
+  (scene wall time: 1 ms)
+
+-- Scene 1. Base64 encoding --
+  ok   the empty text: empty
+  ok   A: QQ==
+  ok   AB: QUI=
+  ok   ABC: QUJD
+  ok   Softanza Engine: U29mdGFuemEgRW5naW5l
+  ok   bytes 251 and 255: +/8=
+  ok   three bytes 255: ////
+  (scene wall time: 0 ms)
+
+-- Scene 2. Base64 decoding, and what it refuses --
+  FAIL SGVsbG8sIFdvcmxkIQ== decodes to Hello, World! -- got [Hello, World!ªª], wanted [Hello, World!]
+  FAIL   13 bytes: the two = stand for no byte -- got [15], wanted [13]
+  FAIL QQ==: A, one byte -- got [Aªª], wanted [A]
+  FAIL QUI=: AB -- got [ABª], wanted [AB]
+  ok   QUJD: ABC
+  FAIL +/8=: bytes 251 and 255 -- got 3 bytes, wanted these 2
+  ok   the empty text: empty
+  ok   QUI, a length that is no multiple of 4: empty
+  ok   Q!==, a character outside the alphabet: empty
+  ok   QR==, a bit set past the last byte: empty
+  ok   QU=D, a = before the end: empty
+  ok   QUJ and a space: empty
+  FAIL the 256 bytes, encoded then decoded, come back -- got 258 bytes, wanted these 256
+  (scene wall time: 0 ms)
+
+-- Scene 3. hexadecimal --
+  ok   AB: 4142
+  ok   Test: 54657374
+  ok   bytes 0, 255, 16: 00ff10, lower case
+  ok   the empty text: empty
+  ok   4142: AB
+  ok   4a4B: JK, either case
+  ok   00ff10: bytes 0, 255, 16
+  ok   414, an odd length: empty
+  ok   4G, no hexadecimal digit: empty
+  ok   the empty text: empty
+  ok   the 256 bytes, encoded then decoded, come back
+  (scene wall time: 0 ms)
+
+-- Scene 4. URL encoding and decoding --
+  ok   hello world&foo=bar: hello%20world%26foo%3Dbar
+  ok   a-b_c.d~e is kept
+  ok   AZaz09 is kept
+  ok   e-acute: %C3%A9, its two bytes
+  ok   /?+: %2F%3F%2B
+  ok   the empty text: empty
+  ok   hello%20world%26foo%3Dbar decodes back
+  ok   a+b: a b
+  ok   %41%42: AB
+  ok   %c3%a9, lower case: e-acute
+  ok   100%: a % at the end is kept
+  ok   %4: a % with one character after it is kept
+  ok   %zz: no hexadecimal digits: empty
+  ok   name=Ada&city=Paris, encoded then decoded, comes back
+  (scene wall time: 1 ms)
+
+-- Scene 5. ROT13 --
+  ok   Hello: Uryyb
+  ok   Uryyb: Hello, twice is the identity
+  ok   Softanza: Fbsgnamn
+  ok   abc-XYZ 123: nop-KLM 123
+  ok   e-acute is kept
+  ok   the empty text: empty
+  (scene wall time: 0 ms)
+
+-- Scene 6. answers longer than 65,536 bytes are answered whole --
+  FAIL ROT13 of 70,000 bytes: 70,000 bytes -- got 65536 bytes, wanted these 70000
+  FAIL Base64 of 60,000 bytes: 80,000 characters -- got 0 bytes, wanted these 80000
+  FAIL Base64 of 100,000 characters decodes to 75,000 bytes -- got 0 bytes, wanted these 75000
+  FAIL hexadecimal of 40,000 bytes: 80,000 characters -- got 0 bytes, wanted these 80000
+  FAIL 140,000 hexadecimal digits decode to 70,000 bytes -- got 0 bytes, wanted these 70000
+  FAIL URL encoding of 30,000 spaces: 90,000 characters -- got 0 bytes, wanted these 90000
+  FAIL URL decoding of 70,000 bytes: 70,000 bytes -- got 0 bytes, wanted these 70000
+  (scene wall time: 2 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL base64encode(42): a number where a text is wanted -- got ANSWER , wanted a refusal naming the function
+  FAIL hexencode([1]): a list where a text is wanted -- got ANSWER , wanted a refusal naming the function
+  FAIL urldecode(): the argument missing -- got ANSWER , wanted a refusal naming the function
+  FAIL rot13("a", "b"): one argument too many -- got ANSWER n, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: base64encode(Hello) = SGVsbG8=
+  (scene wall time: 83 ms)
+
+codec guard: 53 passed, 17 failed, 0 not run, of 70 assertions

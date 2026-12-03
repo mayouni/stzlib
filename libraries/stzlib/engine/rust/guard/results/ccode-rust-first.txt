@@ -1,0 +1,94 @@
+ccode guard -- library: <rust-target>/release/stz_ccode.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_ccode_type_name answers int for 1
+  ok   stzengine_ccode_sizeof answers 4 for 1
+  ok   stzengine_ccode_is_keyword answers 1 for int
+  ok   stzengine_ccode_include answers #include <stdio.h>
+  ok   stzengine_ccode_define answers #define MAX_SIZE 1024
+  ok   stzengine_ccode_typedef answers typedef int64_t i64;
+  ok   stzengine_ccode_struct_field answers the field line
+  ok   stzengine_ccode_escape_string escapes a double quote
+  (scene wall time: 0 ms)
+
+-- Scene 1. type_name: 18 types, and an id outside them --
+  ok   ids 0 to 17 name void, int, float, double, char, char*, int*, void*, int8_t .. uint64_t, bool, size_t
+  ok   id 18 is outside: void
+  ok   id -1 is outside: void
+  ok   id 1000 is outside: void
+  (scene wall time: 0 ms)
+
+-- Scene 2. sizeof --
+  ok   ids 0 to 17 have sizes 0 4 4 8 1, pointers 8, 1 2 4 8 twice, bool 1, size_t 8
+  ok   id 18 is outside, void: 0
+  ok   id -5 is outside, void: 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. is_keyword --
+  ok   each of the 37 C99 keywords answers 1
+  ok   myvar: 0
+  ok   Int: 0, case counts
+  ok   the empty text: 0
+  ok   bool: 0, not in the C99 list
+  ok   int with a space after it: 0
+  ok   integer: 0
+  ok   17 letters, past the longest keyword: 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. include and define --
+  ok   include stdio.h as a system header
+  ok   include mylib.h as a local header
+  ok   any number but 0 is a system header: 2
+  ok     and -1
+  ok   an empty header answers empty
+  ok   define MAX_SIZE 1024
+  ok   define DEBUG with no value: no space after the name
+  ok   define with an empty name answers empty
+  ok   define a macro with parameters
+  (scene wall time: 0 ms)
+
+-- Scene 5. typedef and struct_field --
+  ok   typedef int64_t i64;
+  ok   typedef char* cstr;
+  ok   typedef of id 99 is of void
+  ok   typedef with an empty name answers empty
+  ok   struct field int count
+  ok   struct field double x
+  ok   struct field size_t n
+  ok   struct field with an empty name answers empty
+  (scene wall time: 0 ms)
+
+-- Scene 6. escape_string --
+  ok   the Zig test: a newline and two double quotes
+  ok   a tab
+  ok   a carriage return
+  ok   a backslash is doubled
+  ok   a zero byte
+  ok   the empty text answers empty
+  ok   abc is kept
+  ok   the two bytes of e-acute are kept
+  ok   3,000 double quotes escape to 6,000 bytes, whole
+  (scene wall time: 0 ms)
+
+-- Scene 7. long answers are answered whole --
+  ok   include of a 600-byte header: 611 bytes, whole
+  ok   define of a 600-byte name and the value 1: 610 bytes, whole
+  ok   define of a 5,000-byte name and the value 1: 5,010 bytes, whole
+  ok   typedef int of a 300-byte name: 313 bytes, whole
+  ok   struct field int of a 300-byte name: 309 bytes, whole
+  (scene wall time: 106 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  ok   type_name(1.5): a fraction is no i32 -- REFUSED stzengine_ccode_type_name: argument 1 is 1.5, which is no whole number
+  ok   type_name(3000000000): past the largest i32 -- REFUSED stzengine_ccode_type_name: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   sizeof(NaN) -- REFUSED stzengine_ccode_sizeof: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   include("stdio.h", "1"): a text where a number is wanted -- REFUSED stzengine_ccode_include: argument 2 is a text where a number is wanted
+  ok   include(42, 1): a number where a text is wanted -- REFUSED stzengine_ccode_include: argument 1 is a number where a text is wanted
+  ok   escape_string([1]): a list where a text is wanted -- REFUSED stzengine_ccode_escape_string: argument 1 is a list where a text is wanted
+  ok   is_keyword(): the argument missing -- REFUSED stzengine_ccode_is_keyword: takes 1 argument, and 0 were given
+  ok   typedef(1, "x", 2): one argument too many -- REFUSED stzengine_ccode_typedef: takes 2 arguments, and 3 were given
+  ok   after a refusal the library answers the next call: type_name(1) = int
+  (scene wall time: 175 ms)
+
+ccode guard: 63 passed, 0 failed, 0 not run, of 63 assertions
+ALL GREEN: 63 of 63

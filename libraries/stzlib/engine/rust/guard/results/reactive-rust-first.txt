@@ -1,0 +1,126 @@
+reactive guard -- library: <rust-target>/release/stz_reactive.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_reactive_clear_all answers nothing
+  ok   stzengine_reactive_create_channel answers the first slot, 0
+  ok   stzengine_reactive_subscribe answers the first id, 1
+  ok   stzengine_reactive_emit answers the subscribers it reached, 1
+  ok   stzengine_reactive_channel_count answers 1
+  ok   stzengine_reactive_event_count answers 1
+  ok   stzengine_reactive_sub_count answers 1
+  ok   stzengine_reactive_last_event answers x
+  ok   stzengine_reactive_channel_generation answers a number above 0
+  ok   stzengine_reactive_unsubscribe answers 0
+  ok   stzengine_reactive_destroy_channel answers 0
+  (scene wall time: 0 ms)
+
+-- Scene 1. channels: create, destroy, count, names --
+  ok   after clear_all no channel is open: count = 0
+  ok   create clicks: the first free slot, 0
+  ok   count = 1
+  ok   create clicks again: -2, the name is taken
+  ok   create keys: slot 1
+  ok   names are compared byte for byte: Keys is another, slot 2
+  ok   count = 3
+  ok   destroy clicks answers 0
+  ok   count = 2
+  ok   destroy clicks again: -2, no channel holds the name
+  ok   create mouse takes the freed slot 0
+  ok   create with an empty name: -1
+  ok   a name of 64 bytes is taken: slot 3
+  ok   a name of 65 bytes: -1
+  ok   subscribe to a name of 65 bytes: -2, no channel holds it
+  ok   destroy with an empty name: -1
+  ok   count = 4: mouse, keys, Keys and the 64-byte name
+  (scene wall time: 0 ms)
+
+-- Scene 2. subscriptions: ids, counts, a full channel, a destroyed channel --
+  ok   subscribe to data: id 1
+  ok   a second subscription: id 2
+  ok   sub_count of data = 2
+  ok   unsubscribe 1 answers 0
+  ok   sub_count of data = 1
+  ok   unsubscribe 1 again: -2, no such subscription
+  ok   unsubscribe 0: -1
+  ok   unsubscribe -5: -1
+  ok   unsubscribe 999: -2
+  ok   subscribe to nope: -2
+  ok   subscribe with an empty name: -1
+  ok   sub_count of nope: -2
+  ok   sub_count with an empty name: -1
+  ok   sixteen subscriptions to full answer the ids 3 to 18
+  ok   a seventeenth: -3, sixteen is the most a channel holds
+  ok   sub_count of full = 16
+  ok   unsubscribe 3 answers 0
+  ok   then full takes one more: id 19 (the refused one took no id)
+  ok   subscribe to gone: id 20
+  ok   its subscription went with it: unsubscribe 20 answers -2
+  ok   gone made again has no subscriber
+  ok   data kept its one subscriber
+  ok   after clear_all the ids start again at 1
+  (scene wall time: 0 ms)
+
+-- Scene 3. events: emit, event_count, last_event --
+  ok   emit hello reaches the one subscriber: 1
+  ok   event_count = 1
+  ok   emit world: 1
+  ok   event_count = 2
+  ok   last_event = world
+  ok   emit to nope: -2
+  ok   emit with an empty name: -1
+  ok   event_count of nope: -2
+  ok   event_count with an empty name: -1
+  ok   last_event of nope is empty
+  ok   last_event with an empty name is empty
+  ok   a channel nothing was emitted on: its last_event is empty
+  ok   emit on a channel with no subscriber reaches 0
+  ok   and is counted: event_count = 1
+  ok   an empty event: emit answers 1
+  ok   event_count = 3
+  ok   an empty event empties last_event
+  ok   an event of 256 bytes comes back whole
+  ok   an event of 1,000 bytes comes back whole: 1,000 bytes
+  ok   and they are the bytes emitted
+  ok   bytes that are no UTF-8 come back as emitted
+  ok   event_count = 6
+  (scene wall time: 0 ms)
+
+-- Scene 4. generations: a channel made again is a new channel, and nothing rewinds the count --
+  ok   a channel's generation is above 0
+  ok   traffic does not change it
+  ok   orders made again is a new channel: the next generation
+  ok   and its event_count starts again at 0
+  ok   clear_all does not rewind the count: the next one again
+  ok   each channel made takes the next generation
+  ok   the generation of a name no channel holds: -2
+  ok   the generation with an empty name: -1
+  ok   the first channel a process makes has generation 1
+  (scene wall time: 29 ms)
+
+-- Scene 5. a full table of 64 channels --
+  ok   64 channels take the slots 0 to 63
+  ok   a 65th: -3, the table is full
+  ok   count = 64
+  ok   destroy c10 answers 0
+  ok   the next channel takes its slot, 9
+  ok   clear_all answers nothing
+  ok   and closes every channel: count = 0
+  ok   a cleared name names no channel: event_count of c1 = -2
+  (scene wall time: 0 ms)
+
+-- Scene 6. the input rule: a value the type cannot hold is refused, never converted --
+  ok   create_channel(42): a number where a name is wanted -- REFUSED stzengine_reactive_create_channel: argument 1 is a number where a text is wanted
+  ok   emit("c", 42): a number where the event's text is wanted -- REFUSED stzengine_reactive_emit: argument 2 is a number where a text is wanted
+  ok   unsubscribe("1"): a text where an id is wanted -- REFUSED stzengine_reactive_unsubscribe: argument 1 is a text where a number is wanted
+  ok   unsubscribe(1.5): a fraction is no i32 -- REFUSED stzengine_reactive_unsubscribe: argument 1 is 1.5, which is no whole number
+  ok   unsubscribe(3000000000): past the largest i32 -- REFUSED stzengine_reactive_unsubscribe: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   unsubscribe(NaN) -- REFUSED stzengine_reactive_unsubscribe: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   unsubscribe(infinity) -- REFUSED stzengine_reactive_unsubscribe: argument 1 is inf, outside the range of a 64-bit integer
+  ok   create_channel(): the name missing -- REFUSED stzengine_reactive_create_channel: takes 1 argument, and 0 were given
+  ok   create_channel("a", "b"): one argument too many -- REFUSED stzengine_reactive_create_channel: takes 1 argument, and 2 were given
+  ok   channel_count(1): an argument where none is taken -- REFUSED stzengine_reactive_channel_count: takes 0 arguments, and 1 was given
+  ok   a refused create_channel makes no channel: count = 0
+  (scene wall time: 346 ms)
+
+reactive guard: 101 passed, 0 failed, 0 not run, of 101 assertions
+ALL GREEN: 101 of 101

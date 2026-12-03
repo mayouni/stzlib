@@ -1,0 +1,102 @@
+watch guard -- library: <rust-target>/release/stz_watch.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginewatchstart answers 0
+  ok   stzenginewatchstop answers 0
+  ok   stzenginewatchresume answers 0
+  ok   stzenginewatchreset answers 0
+  ok   stzenginewatchelapsedns answers 0 after a reset
+  ok   stzenginewatchelapsedus answers 0 after a reset
+  ok   stzenginewatchelapsedms answers 0 after a reset
+  ok   stzenginewatchelapseds answers 0 after a reset
+  ok   stzenginewatchisrunning answers 0 after a reset
+  ok   stzenginewatchtimestampns answers a number from 0
+  ok   stzenginewatchtimestampms answers a number from 0
+  (scene wall time: 0 ms)
+
+-- Scene 1. ids outside 0 to 63 --
+  ok   start(64): -1, the ids are 0 to 63
+  ok   stop(64): -1
+  ok   resume(64): -1
+  ok   reset(64): -1
+  ok   is_running(65): -1
+  ok   elapsed_ns(64) = -1
+  ok   elapsed_us(64) = -1 / 1000
+  ok   elapsed_ms(64) = -1 / 10^6
+  ok   elapsed_s(64) = -1 / 10^9
+  ok   start(4294967295), the largest u32: -1
+  ok   start(63), the last id: 0
+  ok   a watch never started does not run: is_running(40) = 0
+  ok   and has counted 0 ns
+  (scene wall time: 0 ms)
+
+-- Scene 2. start, stop, resume, reset: what each answers and what it leaves --
+  ok   a reset watch does not run
+  ok   stop of a watch that does not run: -2
+  ok   resume of a stopped watch answers 0
+  ok   then it runs
+  ok   resume of a running watch: -2
+  ok   start of a running watch answers 0: it starts again
+  ok   it runs
+  ok   stop answers 0
+  ok   it no longer runs
+  ok   a second stop: -2
+  ok   reset of a stopped watch answers 0
+  ok   reset of a running watch answers 0
+  ok   and stops it
+  ok   and zeroes it
+  (scene wall time: 0 ms)
+
+-- Scene 3. a stopped watch holds, a running watch advances, and the units agree --
+  ok   a stopped watch holds: the same reading 30 ms later
+  ok   its microseconds are its nanoseconds / 1000, exactly
+  ok   its milliseconds are its nanoseconds / 10^6, exactly
+  ok   its seconds are its nanoseconds / 10^9, exactly
+  ok   a running watch advances: a reading 30 ms later is larger
+  ok   and the next is not smaller
+  (scene wall time: 100 ms)
+
+-- Scene 4. a known wait --
+  ok   after a wait of at least 100 ms: elapsed_ms >= 100
+  ok   elapsed_ns >= 100,000,000
+  ok   elapsed_us >= 100,000
+  ok   elapsed_s >= 0.1
+  ok   the run lies inside the timestamps read around it
+  ok   the unit is right: elapsed_ms < 60,000
+  ok   elapsed_s < 60
+  (scene wall time: 130 ms)
+
+-- Scene 5. resume adds a second run and not the time stood stopped --
+  ok   the first run counted at least 50 ms
+  ok   resume adds the second run: at least 50 ms more
+  ok   and not the time it stood stopped: what it added is at least 50 ms less than the clock's
+  ok   start begins again from 0: a reading now is below the total before it
+  ok   reset answers 0
+  ok   and zeroes the total
+  (scene wall time: 225 ms)
+
+-- Scene 6. the timestamp: monotonic, from the library's load --
+  ok   a timestamp read later is larger
+  ok   by at least the 30 ms waited
+  ok   ms and ns read one clock: the ms before <= the ns / 10^6
+  ok   and the ns / 10^6 <= the ms after
+  ok   counted from 0
+  ok   from the library's load, not the epoch: under an hour
+  ok   1,000 readings in a row: none smaller than the one before
+  (scene wall time: 64 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  ok   start(-1): a negative id is no u32 -- REFUSED stzenginewatchstart: argument 1 is -1, outside the range of an unsigned 32-bit integer
+  ok   start(1.5): a fraction is no id -- REFUSED stzenginewatchstart: argument 1 is 1.5, which is no whole number
+  ok   start(4294967296): past the largest u32 -- REFUSED stzenginewatchstart: argument 1 is 4294967296, outside the range of an unsigned 32-bit integer
+  ok   start("3"): a text where an id is wanted -- REFUSED stzenginewatchstart: argument 1 is a text where a number is wanted
+  ok   start(NaN) -- REFUSED stzenginewatchstart: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   elapsed_ns(infinity) -- REFUSED stzenginewatchelapsedns: argument 1 is inf, outside the range of a 64-bit integer
+  ok   start(): the id missing -- REFUSED stzenginewatchstart: takes 1 argument, and 0 were given
+  ok   start(1, 2): one argument too many -- REFUSED stzenginewatchstart: takes 1 argument, and 2 were given
+  ok   timestamp_ns(1): an argument where none is taken -- REFUSED stzenginewatchtimestampns: takes 0 arguments, and 1 was given
+  ok   a refused start starts nothing: is_running(1) = 0
+  (scene wall time: 237 ms)
+
+watch guard: 74 passed, 0 failed, 0 not run, of 74 assertions
+ALL GREEN: 74 of 74

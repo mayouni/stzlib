@@ -1,0 +1,14 @@
+# stz_relations -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_relations.zig's Reg table. A subject, type or object is a text read as bytes (the
+# bridge's gs and gl); a position is an i32 (@intFromFloat into an i32); the weight is the double the bridge reads,
+# refused when NaN or infinite.
+#
+# name                      function                                            answer
+stzenginereladd             relations::add(bytes, bytes, bytes, finite)         -> i32
+stzenginerelcount           relations::count()                                  -> i32
+stzenginerelsubject         relations::subject(i32)                             -> bytes
+stzenginerelobject          relations::object(i32)                              -> bytes
+stzenginereltype            relations::rel_type(i32)                            -> bytes
+stzenginerelweight          relations::weight(i32)                              -> f64
+stzenginerelremove          relations::remove(i32)                              -> i32
+stzenginerelclear           relations::clear()                                  -> none

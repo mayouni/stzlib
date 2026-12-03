@@ -1,0 +1,93 @@
+ccode guard -- library: <shared-engine>/zig-out/bin/stz_ccode.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_ccode_type_name answers int for 1
+  ok   stzengine_ccode_sizeof answers 4 for 1
+  ok   stzengine_ccode_is_keyword answers 1 for int
+  ok   stzengine_ccode_include answers #include <stdio.h>
+  ok   stzengine_ccode_define answers #define MAX_SIZE 1024
+  ok   stzengine_ccode_typedef answers typedef int64_t i64;
+  ok   stzengine_ccode_struct_field answers the field line
+  ok   stzengine_ccode_escape_string escapes a double quote
+  (scene wall time: 2 ms)
+
+-- Scene 1. type_name: 18 types, and an id outside them --
+  ok   ids 0 to 17 name void, int, float, double, char, char*, int*, void*, int8_t .. uint64_t, bool, size_t
+  ok   id 18 is outside: void
+  ok   id -1 is outside: void
+  ok   id 1000 is outside: void
+  (scene wall time: 0 ms)
+
+-- Scene 2. sizeof --
+  ok   ids 0 to 17 have sizes 0 4 4 8 1, pointers 8, 1 2 4 8 twice, bool 1, size_t 8
+  ok   id 18 is outside, void: 0
+  ok   id -5 is outside, void: 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. is_keyword --
+  ok   each of the 37 C99 keywords answers 1
+  ok   myvar: 0
+  ok   Int: 0, case counts
+  ok   the empty text: 0
+  ok   bool: 0, not in the C99 list
+  ok   int with a space after it: 0
+  ok   integer: 0
+  ok   17 letters, past the longest keyword: 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. include and define --
+  ok   include stdio.h as a system header
+  ok   include mylib.h as a local header
+  ok   any number but 0 is a system header: 2
+  ok     and -1
+  ok   an empty header answers empty
+  ok   define MAX_SIZE 1024
+  ok   define DEBUG with no value: no space after the name
+  ok   define with an empty name answers empty
+  ok   define a macro with parameters
+  (scene wall time: 0 ms)
+
+-- Scene 5. typedef and struct_field --
+  ok   typedef int64_t i64;
+  ok   typedef char* cstr;
+  ok   typedef of id 99 is of void
+  ok   typedef with an empty name answers empty
+  ok   struct field int count
+  ok   struct field double x
+  ok   struct field size_t n
+  ok   struct field with an empty name answers empty
+  (scene wall time: 0 ms)
+
+-- Scene 6. escape_string --
+  ok   the Zig test: a newline and two double quotes
+  ok   a tab
+  ok   a carriage return
+  ok   a backslash is doubled
+  ok   a zero byte
+  ok   the empty text answers empty
+  ok   abc is kept
+  ok   the two bytes of e-acute are kept
+  FAIL 3,000 double quotes escape to 6,000 bytes, whole -- got 4096 bytes, wanted these 6000
+  (scene wall time: 0 ms)
+
+-- Scene 7. long answers are answered whole --
+  FAIL include of a 600-byte header: 611 bytes, whole -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER whole]
+  FAIL define of a 600-byte name and the value 1: 610 bytes, whole -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER whole]
+  FAIL define of a 5,000-byte name and the value 1: 5,010 bytes, whole -- got [ANSWER length 0], wanted [ANSWER whole]
+  FAIL typedef int of a 300-byte name: 313 bytes, whole -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER whole]
+  FAIL struct field int of a 300-byte name: 309 bytes, whole -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER whole]
+  (scene wall time: 147 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL type_name(1.5): a fraction is no i32 -- got ANSWER int, wanted a refusal naming the function
+  FAIL type_name(3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL sizeof(NaN) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL include("stdio.h", "1"): a text where a number is wanted -- got ANSWER #include "stdio.h", wanted a refusal naming the function
+  FAIL include(42, 1): a number where a text is wanted -- got ANSWER , wanted a refusal naming the function
+  FAIL escape_string([1]): a list where a text is wanted -- got ANSWER , wanted a refusal naming the function
+  FAIL is_keyword(): the argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL typedef(1, "x", 2): one argument too many -- got ANSWER typedef int x;, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: type_name(1) = int
+  (scene wall time: 271 ms)
+
+ccode guard: 49 passed, 14 failed, 0 not run, of 63 assertions

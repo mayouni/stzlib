@@ -1,0 +1,16 @@
+# stz_reactive -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_reactive.zig's Reg table. A name or an event is a text read as bytes (the Zig bridge's
+# gs and gl), compared byte for byte; a subscription id is an i32 (@intFromFloat into reactive_unsubscribe's i32).
+#
+# name                                      function                                       answer
+stzengine_reactive_create_channel           reactive::create_channel(bytes)                -> i32
+stzengine_reactive_subscribe                reactive::subscribe(bytes)                     -> i32
+stzengine_reactive_unsubscribe              reactive::unsubscribe(i32)                     -> i32
+stzengine_reactive_emit                     reactive::emit(bytes, bytes)                   -> i32
+stzengine_reactive_channel_count            reactive::channel_count()                      -> i32
+stzengine_reactive_event_count              reactive::event_count(bytes)                   -> i64
+stzengine_reactive_sub_count                reactive::sub_count(bytes)                     -> i32
+stzengine_reactive_last_event               reactive::last_event(bytes)                    -> bytes
+stzengine_reactive_destroy_channel          reactive::destroy_channel(bytes)               -> i32
+stzengine_reactive_clear_all                reactive::clear_all()                          -> none
+stzengine_reactive_channel_generation       reactive::channel_generation(bytes)            -> i64

@@ -1,0 +1,94 @@
+solver guard -- library: <rust-target>/release/stz_solver.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginesolverlinear answers -2 for 3x + 6 = 0
+  ok   stzenginesolverquadraticdiscriminant answers 1 for x^2 - 3x + 2
+  ok   stzenginesolverquadraticroot1 answers 2 for x^2 - 3x + 2
+  ok   stzenginesolverquadraticroot2 answers 1 for x^2 - 3x + 2
+  ok   stzenginesolverlerp answers 5 halfway from 0 to 10
+  ok   stzenginesolverinverselerp answers 0.5 for 5 in 0..10
+  ok   stzenginesolverclamp answers 5 for 5 in 0..10
+  ok   stzenginessolvermaprange answers 50 for 5 from 0..10 to 0..100
+  (scene wall time: 0 ms)
+
+-- Scene 1. linear: a x + b = 0 --
+  ok   linear(3, 6) = -2
+  ok   linear(1, -5) = 5
+  ok   linear(2, 1) = -0.5
+  ok   linear(4, -10) = 2.5
+  ok   linear(0, 5) is NaN: no root
+  ok   linear(0, 0) is NaN: a = 0 decides
+  ok   linear(NaN, 1) is NaN
+  (scene wall time: 0 ms)
+
+-- Scene 2. the discriminant of a x^2 + b x + c --
+  ok   disc(1, -2, 1) = 0
+  ok   disc(1, -3, 2) = 1
+  ok   disc(1, 0, 1) = -4
+  ok   disc(2, 5, -3) = 49
+  ok   disc(0.5, 1, 0.5) = 0
+  ok   disc(0, 3, 7) = 9
+  (scene wall time: 0 ms)
+
+-- Scene 3. the two roots of a quadratic --
+  ok   x^2 - 3x + 2: root1 = 2
+  ok     root2 = 1
+  ok   2x^2 + 5x - 3: root1 = 0.5
+  ok     root2 = -3
+  ok   x^2 - 2x + 1: root1 = 1 (d = 0)
+  ok     root2 = 1
+  ok   4x^2 + 4x + 1: root1 = -0.5
+  ok     root2 = -0.5
+  ok   -x^2 + 4: root1 = -2 (a < 0)
+  ok     root2 = 2
+  ok   x^2 + 1: root1 is NaN (d < 0)
+  ok     root2 is NaN
+  ok   a = 0, 2x - 4: root1 = 2, the linear root
+  ok     root2 = 2
+  ok   a = 0, b = 0, c = 5: root1 is NaN
+  ok     root2 is NaN
+  (scene wall time: 0 ms)
+
+-- Scene 4. lerp and inverse_lerp --
+  ok   lerp(0, 10, 0.5) = 5
+  ok   lerp(2, 4, 0.25) = 2.5
+  ok   lerp(10, 20, 2) = 30: t past 1 extends the line
+  ok   lerp(5, -5, 0.5) = 0
+  ok   lerp(1, 3, -1) = -1
+  ok   lerp(7, 7, 100) = 7
+  ok   inverse_lerp(0, 10, 5) = 0.5
+  ok   inverse_lerp(2, 2, 7) = 0: an empty range
+  ok   inverse_lerp(10, 20, 25) = 1.5
+  ok   inverse_lerp(4, 0, 1) = 0.75: a falling range
+  ok   inverse_lerp(0, 8, -2) = -0.25
+  (scene wall time: 1 ms)
+
+-- Scene 5. clamp and map_range --
+  ok   clamp(5, 0, 10) = 5
+  ok   clamp(-5, 0, 10) = 0
+  ok   clamp(15, 0, 10) = 10
+  ok   clamp(10, 0, 10) = 10: the bound itself
+  ok   clamp(2.25, 0, 10) = 2.25
+  ok   clamp(5, 10, 0) = 10: inverted bounds answer the lower one
+  ok   clamp(NaN, 0, 10) = 10: @min passes over a NaN
+  ok   clamp(5, -infinity, infinity) = 5
+  ok   map_range(5, 0, 10, 0, 100) = 50
+  ok   map_range(15, 10, 20, 100, 200) = 150
+  ok   map_range(3, 3, 3, 7, 9) = 7: an empty range maps to the start
+  ok   map_range(1, 0, 4, 10, 0) = 7.5: onto a falling range
+  ok   map_range(20, 0, 10, 0, 100) = 200: no clamping
+  (scene wall time: 0 ms)
+
+-- Scene 6. the input rule: a value the type cannot hold is refused, never converted --
+  ok   linear("3", 6): a text is no number -- REFUSED stzenginesolverlinear: argument 1 is a text where a number is wanted
+  ok   quadraticroot1(1, -3, "2"): a text as the third argument -- REFUSED stzenginesolverquadraticroot1: argument 3 is a text where a number is wanted
+  ok   clamp([1], 0, 10): a list is no number -- REFUSED stzenginesolverclamp: argument 1 is a list where a number is wanted
+  ok   linear(9007199254740993, 1): 2^53 + 1, which no double holds exactly -- REFUSED stzenginesolverlinear: argument 1 is 9007199254740993, which a double cannot hold exactly
+  ok   linear(3): one argument missing -- REFUSED stzenginesolverlinear: takes 2 arguments, and 1 was given
+  ok   linear(3, 6, 1): one argument too many -- REFUSED stzenginesolverlinear: takes 2 arguments, and 3 were given
+  ok   map_range(5, 0, 10, 0): the fifth argument missing -- REFUSED stzenginessolvermaprange: takes 5 arguments, and 4 were given
+  ok   after a refusal the library answers the next call: linear(3, 6) = -2
+  (scene wall time: 189 ms)
+
+solver guard: 69 passed, 0 failed, 0 not run, of 69 assertions
+ALL GREEN: 69 of 69

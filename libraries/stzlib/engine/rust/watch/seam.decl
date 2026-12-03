@@ -1,0 +1,16 @@
+# stz_watch -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_watch.zig's Reg table. A stopwatch id is a u32 (the bridge's @intFromFloat into the
+# watch functions' u32); an elapsed time and a timestamp are the double the Zig functions answer.
+#
+# name                          function                        answer
+stzenginewatchstart             watch::start(u32)               -> i32
+stzenginewatchstop              watch::stop(u32)                -> i32
+stzenginewatchresume            watch::resume(u32)              -> i32
+stzenginewatchreset             watch::reset(u32)               -> i32
+stzenginewatchelapsedns         watch::elapsed_ns(u32)          -> f64
+stzenginewatchelapsedus         watch::elapsed_us(u32)          -> f64
+stzenginewatchelapsedms         watch::elapsed_ms(u32)          -> f64
+stzenginewatchelapseds          watch::elapsed_s(u32)           -> f64
+stzenginewatchisrunning         watch::is_running(u32)          -> i32
+stzenginewatchtimestampns       watch::timestamp_ns()           -> f64
+stzenginewatchtimestampms       watch::timestamp_ms()           -> f64
