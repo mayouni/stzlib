@@ -1,0 +1,11 @@
+# SEAM-LIST-01, the demonstration of the list forms. stz_bridgegen's tests check that this file renders into
+# demo_bridge.rs byte for byte; stz_seam's tests compile demo_bridge.rs against functions of their own
+# (seam/src/lib.rs, tests::demo) and call every native through a host of their own.
+
+stzengine_demo_dot      tests::demo::dot(list<finite>, list<finite>) -> f64?
+stzengine_demo_sum      tests::demo::sum(list<i64>) -> i64?
+stzengine_demo_join     tests::demo::join(list<text>, text) -> text
+stzengine_demo_sizes    tests::demo::sizes(list<bytes>) -> list
+stzengine_demo_scale    tests::demo::scale(list<f64>, f64) -> list
+stzengine_demo_echo     tests::demo::echo(list<any>) -> list
+stzengine_demo_grid     tests::demo::grid(usize, usize) -> list?
