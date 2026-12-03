@@ -563,6 +563,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_sound"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_splitter"
 version = "0.1.0"
 dependencies = [
