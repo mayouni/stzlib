@@ -38,6 +38,12 @@
 # THE LAW. This file and stats_refusal_d.haro are FROZEN at their owner's first commit (stzlib-rust batch 6,
 # 2026-12-03), made before either library ran under them; run unchanged against both; never edited to pass.
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (e804c6616) expected 12 items from
+# the eigensystem of diag(2, 3). The Zig bridge (ring_EigenSystem) answers the rank, then each eigenvalue as
+# (re, im), then the n x n eigenvectors as (re, im): 1 + 2n + 2n^2 = 13 items for n = 2. The expected text lacked
+# one 0, so the assertion failed on both libraries alike (stats phase 2). Revision 2 writes the 13 items; nothing
+# else changes. Revision 1's runs are kept as results/stats-d-r1-*.
+#
 # ASSERTION COUNT: 149 -- d0 24 (the seam), d1 18, d2 18, d3 26, d4 20, d5 24, d6 19. The master's grep counts 126:
 # the seam's 24 rows run through the one Chk line of SceneD0's loop.
 
@@ -219,7 +225,7 @@ func SceneD1
 	Chk("the rotation [[0, -1], [1, 0]] has 0 + i and 0 - i, in that order", Joined(stzengineeigengeneral([[0, -1], [1, 0]], 2)), "0,1,0,-1")
 	Chk("an upper triangle has its diagonal 1, 4, 6", Joined(stzengineeigengeneral([[1, 2, 3], [0, 4, 5], [0, 0, 6]], 3)), "1,0,4,0,6,0")
 	Chk("the defective [[1, 1], [0, 1]] has 1 twice", Joined(stzengineeigengeneral([1, 1, 0, 1], 2)), "1,0,1,0")
-	Chk("eigensystem of diag(2, 3): count 2, values 2 and 3, the identity", Joined(stzengineeigensystem([[2, 0], [0, 3]], 2)), "2,2,0,3,0,1,0,0,0,0,1,0")
+	Chk("eigensystem of diag(2, 3): count 2, values 2 and 3, the identity", Joined(stzengineeigensystem([[2, 0], [0, 3]], 2)), "2,2,0,3,0,1,0,0,0,0,0,1,0")
 	vD = stzengineeigensystem([1, 1, 0, 1], 2)
 	Chk("the defective matrix has ONE independent eigenvector", vD[1], 1)
 	vT = stzengineeigensystem([2, 0, 0, 2], 2)
