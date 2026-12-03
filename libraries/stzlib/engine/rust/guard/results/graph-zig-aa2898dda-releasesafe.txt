@@ -1,0 +1,394 @@
+graph guard -- library: <shared-engine>/zig-out/bin/stz_graph.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginegraphlayoutsnapalign answers x: 0, 0
+  ok   stzenginegraphlayoutcoords answers x: 0, 0
+  ok   stzenginegraphcreate answers a handle, a number from 1
+  ok   stzenginegraphfree answers nothing
+  ok   stzenginegraphaddnode answers the new node's index, 3
+  ok   stzenginegraphaddedge answers 1 for an edge already there
+  ok   stzenginegraphneighbors answers B
+  ok   stzenginegraphshortestpath answers A, B, C
+  ok   stzenginegraphpathexists answers 1
+  ok   stzenginegraphbfs answers A, B, C
+  ok   stzenginegraphdfs answers A, B, C
+  ok   stzenginegraphdijkstra answers A, B, C
+  ok   stzenginegraphdijkstradistance answers 2
+  ok   stzenginegraphisbipartite answers 1
+  ok   stzenginegraphnumberofscc answers 4
+  ok   stzenginegraphstronglyconnectedcomponents answers X | A | B | C
+  ok   stzenginegraphmstweight answers -1 (X is apart)
+  ok   stzenginegraphmstedges answers A, B, 1 | B, C, 1
+  ok   stzenginegrapharticulationpoints answers B
+  ok   stzenginegraphbridges answers B, C | A, B
+  ok   stzenginegraphclosenessall answers A=2/3, B=1, C=0, X=0
+  ok   stzenginegraphclosenessof answers 1 for B
+  ok   stzenginegraphbetweennessall answers A=0, B=1, C=0, X=0
+  ok   stzenginegraphbetweennessof answers 1 for B
+  ok   stzenginegraphsetedgecost answers 1
+  ok   stzenginegraphmincostmaxflow answers flow 1 at cost 2
+  ok   stzenginegraphnumberofcommunities answers 2
+  ok   stzenginegraphcommunities answers A, B, C | X
+  ok   stzenginegraphmaxflow answers 1
+  ok   stzenginegraphmincut answers the edge A, B
+  ok   stzenginegraphclusteringall answers 0 for every node
+  ok   stzenginegraphclusteringof answers 0 for B
+  ok   stzenginegraphdiameter answers 2
+  ok   stzenginegraphradius answers 1
+  ok   stzenginegraphaveragepathlength answers 4/3
+  ok   stzenginegrapheccentricitiesall answers A=2, B=1, C=0, X=0
+  ok   stzenginegrapheccentricityof answers 2 for A
+  ok   stzenginegraphcorenumbersall answers A=1, B=1, C=1, X=0
+  ok   stzenginegraphcorenumberof answers 1 for B
+  ok   stzenginegraphpagerankall answers 4 pairs
+  ok   stzenginegraphpagerankof answers a share between 0 and 1
+  ok   stzenginegraphsetcoords answers 1
+  ok   stzenginegraphastar answers A, B, C
+  ok   stzenginegraphastarweighted answers A, B, C
+  ok   stzenginegraphsetedgeweight answers 1
+  ok   stzenginegraphastarplan answers route and explored A, B, C
+  ok   stzenginegraphreachable answers B, C
+  ok   stzenginegraphhascycle answers 0
+  ok   stzenginegraphindegree answers 1 for B
+  ok   stzenginegraphoutdegree answers 1 for A
+  ok   stzenginegraphtopologicalsort answers A, X, B, C
+  ok   stzenginegraphconnectedcomponents answers 2
+  ok   stzenginegraphimpactall answers A=2, B=1, C=0, X=0
+  ok   stzenginegraphimpactallnaive answers A=2, B=1, C=0, X=0
+  ok   stzenginegraphlayersall answers A=0, B=1, C=2, X=0
+  ok   stzenginegraphdegreeall answers A=1, B=2, C=1, X=0
+  ok   stzenginegraphindegreeall answers A=0, B=1, C=1, X=0
+  ok   stzenginegraphoutdegreeall answers A=1, B=1, C=0, X=0
+  ok   stzenginegraphlayoutforce answers a lone node where it was seeded
+  ok   stzenginegraphlayoutsweep uncrosses 0->3, 1->2: order 0, 1, 3, 2
+  ok   stzenginegraphlayoutcrossings counts 1 crossing
+  (scene wall time: 1 ms)
+
+-- Scene 1. the test blocks of graph.zig --
+  ok   setedgeweight(C, D, 99) answers 1
+  ok   astarplan A -> D: route A, B, D
+  ok   astarplan A -> D: explored A, C, B, D
+  ok   setcoords(S, 0, 0) answers 1
+  ok   astar S -> G, Euclidean: S, A, G
+  ok   core numbers: A=2, B=2, C=2, D=1
+  ok   pagerank of A on a 3-cycle: 1/3
+  ok   pagerank of a 3-cycle sums to 1
+  ok   astarweighted s -> t: s, a, t
+  ok   astar s -> t, raw Euclidean: s, t (f 3 beats f 4)
+  ok   mincostmaxflow s -> t: flow 4, cost 10
+  ok   numberofcommunities: 2
+  ok   communities: A, B, C | D, E, F
+  ok   maxflow s -> t: 5
+  ok   mincut s -> t: s, a | s, b
+  ok   clustering of A: 1/3
+  ok   clustering of B: 1
+  ok   clustering of D: 0 (one neighbour)
+  ok   diameter: 4
+  ok   radius: 1
+  ok   eccentricities: A=4, B=3, C=2, D=1, E=0
+  ok   average path length: 20 / 10 = 2
+  ok   betweenness: A=0, B=3, C=4, D=3, E=0
+  ok   closeness of A: 4 / 10 = 0.4
+  ok   mstedges: A, B, 1 | B, C, 2 | C, D, 3
+  ok   mstweight: 6
+  ok   articulation points: B, C
+  ok   bridges, in the order found: B, C | A, B
+  ok   numberofscc: 2
+  ok   strongly connected components: A, B, C | D
+  ok   mstweight with a lone X: -1
+  ok   bfs from A: A, B, C, D
+  ok   dfs from A: A, B, D, C
+  ok   dijkstra A -> D: A, B, D
+  ok   dijkstradistance A -> D: 10
+  ok   dijkstradistance D -> A: -1, unreachable
+  ok   a path A - B - C is bipartite
+  ok   a triangle is not bipartite
+  ok   addnode Alice, B, C, Alice: 0, 1, 2, 0
+  ok   neighbors of A: B, C
+  ok   shortestpath A -> C: A, B, C (B is A's first edge)
+  ok   pathexists A -> C: 1
+  ok   pathexists A -> D: 0
+  ok   reachable from A: B, C
+  ok   connected components of A - B and C: 2
+  ok   topological sort of A->B, B->C, A->C: A, B, C
+  ok   A -> B -> C has no cycle
+  ok   with C -> A it has one
+  ok   outdegree of A: 2
+  ok   indegree of A: 0
+  ok   indegree of C: 2
+  ok   an undirected A - B: B's neighbour is A
+  (scene wall time: 1 ms)
+
+-- Scene 2. building a graph: nodes, edges, names --
+  ok   addnode a on an empty graph: 0
+  ok   addnode b: 1
+  ok   addnode a again: 0, its own index
+  ok   addedge a - c adds c: answers 1
+  ok   addnode c: 2, the index the edge gave it
+  ok   addedge a - c again: 1, nothing added
+  ok   neighbors of a: c, once
+  ok   neighbors of c: a (undirected)
+  ok   a directed x -> y added twice is one edge
+  ok   outdegree of x: 1
+  ok   the first weight stays: x -> y costs 1
+  ok   addedge s -> s answers 1
+  ok   neighbors of s: s
+  ok   a self-loop is a cycle
+  ok   layers of a self-loop: s=0
+  ok   an undirected self-loop is stored twice: u, u
+  FAIL a name holding a newline is one name: 2 neighbours -- got [3], wanted [2]
+  FAIL   and it comes back whole -- got [a], wanted [a
+b]
+  FAIL bfs from a lone node named by the empty text: one name -- got [0], wanted [1]
+  ok   a UTF-8 name comes back as given
+  ok   indegree of p in an undirected p - q: 1
+  ok   setedgeweight(p, q, 5) answers 1
+  ok     p -> q now costs 5
+  ok     q -> p still costs 3
+  ok   setcoords of an unknown node answers 0
+  ok   setedgecost of an edge that is not there answers 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. traversals --
+  ok   bfs from A: A, B, C, D, E
+  ok   dfs from A: A, B, D, E, C
+  ok   reachable from A, in node order: B, C, D, E
+  ok   reachable from F: G
+  ok   reachable from E: nothing
+  ok   shortestpath A -> E: A, B, D, E
+  ok   shortestpath A -> F: none
+  ok   shortestpath A -> A: A
+  ok   pathexists A -> E: 1
+  ok   pathexists E -> A: 0
+  ok   pathexists A -> A: 1
+  ok   pathexists to an unknown node: 0
+  ok   topological sort: A, F, B, C, G, D, E
+  ok   no cycle
+  ok   indegree of D: 2
+  ok   outdegree of A: 2
+  ok   indegree of an unknown node: 0
+  ok   neighbors of A: B, C
+  ok   neighbors of E: none
+  ok   neighbors of an unknown node: none
+  ok   bfs from an unknown node: none
+  ok   with E -> A: a cycle
+  ok     and no topological order
+  ok   undirected a - b, c - d, e: 3 components
+  ok   an undirected graph has no topological order
+  ok   hascycle of an undirected graph: 0
+  FAIL dfs from S: S, B1, W, B2, B3, B4, B5 -- got [S,B1,B3,B4,B5,B2], wanted [S,B1,W,B2,B3,B4,B5]
+  ok   reachable from S: B1, B2, B3, B4, B5, W
+  ok   bfs from S: S, B1, B2, B3, B4, B5, W
+  (scene wall time: 0 ms)
+
+-- Scene 4. weighted paths and A* --
+  ok   dijkstra A -> E: A, C, B, D, E
+  ok   dijkstradistance A -> E: 7
+  ok   dijkstradistance A -> D: 4
+  ok   dijkstradistance E -> A: -1
+  ok   dijkstradistance A -> A: 0
+  ok   dijkstradistance to an unknown node: -1
+  ok   dijkstra A -> A: A
+  ok   dijkstra E -> A: none
+  ok   astar A -> E, no heuristic: A, C, B, D, E
+  ok   astarplan A -> E: route A, C, B, D, E
+  ok   astarplan A -> E: closed A, C, B, D, E
+  ok   astarplan E -> A: no route
+  ok   astarplan E -> A: E closed, nothing after
+  ok   astar to an unknown node: none
+  ok   setedgeweight(A, C, 10) answers 1
+  ok     dijkstra A -> E: A, B, D, E
+  ok     dijkstradistance A -> E: 8
+  ok   setedgeweight to an unknown node answers 0
+  ok   setedgeweight of B -> A, no such edge, answers 0
+  ok   dijkstra X -> Y over a 0 weight: X, Y
+  ok   dijkstradistance X -> Y: 0
+  ok   astar X -> Y: X, M, Y (0.75 beats the 1 a 0 counts)
+  ok   dijkstra P -> R: P, Q, R
+  ok   dijkstradistance P -> R: 0.75
+  ok   astar S -> G, Manhattan: S, A, G
+  ok   astarweighted S -> G, Manhattan: S, A, G
+  (scene wall time: 0 ms)
+
+-- Scene 5. flows and spanning trees --
+  ok   maxflow over a weight of 0: capacity 1
+  ok   maxflow s -> s: 0
+  ok   maxflow to an unknown node: 0
+  ok   mincostmaxflow to an unknown node: 0, 0
+  ok   mincostmaxflow s -> s: 0, 0
+  ok   mincostmaxflow at dyadic costs: flow 1, cost 0.75
+  ok   maxflow through two narrow last edges: 2
+  ok   mincut: a, t | b, t
+  ok   mincut s -> s: none
+  ok   mstweight of a dyadic triangle: 0.75
+  ok   mstedges: A, B, 0.25 | B, C, 0.5
+  ok   mstweight of A -> B (2), B -> A (1): 1
+  ok   mstedges: A, B, 1
+  ok   mstweight of an empty graph: -1
+  ok   mstweight of one node: 0
+  ok   mstedges of one node: none
+  (scene wall time: 0 ms)
+
+-- Scene 6. structure: components, cuts, colouring, communities --
+  ok   an undirected square is bipartite
+  ok   A->B, C->B, C->D, A->D (a square read both ways) is bipartite
+  ok   A->B, B->C, A->C (a triangle read both ways) is not
+  ok   an empty graph is bipartite
+  ok   two cycles joined one way: 2 components
+  ok     A, B | C, D
+  ok   a cycle has no articulation point
+  ok     and no bridge
+  ok   a star's centre is its articulation point
+  ok     and every edge a bridge, in the order found
+  ok   three lone nodes: 3 communities
+  ok     a | b | c
+  ok     and 3 components
+  (scene wall time: 0 ms)
+
+-- Scene 7. per-node metrics --
+  ok   pagerank of A in A -> B: 0.5 / 1.425
+  ok   pagerank of B: 0.925 / 1.425
+  ok   pagerankof an unknown node: 0
+  ok   closenessof an unknown node: 0
+  ok   closeness: A=2/3, B=1, C=2/3
+  ok   betweenness, halved for an undirected graph: A=0, B=1, C=0
+  ok   eccentricities: A=2, B=1, C=2
+  ok   diameter: 2
+  ok   radius: 1
+  ok   average path length: 8 / 6
+  ok   impact: every node reaches the other two
+  ok   K4 core numbers: 3 each
+  ok   K4 clustering: 1 each
+  ok   impact: A=2, B=1, C=0, D=1
+  ok   impact, one BFS per node: the same
+  ok   layers (longest path): A=0, B=1, C=2, D=0
+  ok   degree: A=2, B=2, C=3, D=1
+  ok   indegree: A=0, B=1, C=3, D=0
+  ok   outdegree: A=2, B=1, C=0, D=1
+  ok   impact on A <-> B: A=1, B=1
+  ok   layers of a cycle: refused, an empty list
+  ok   impact of a graph with no node: an empty list
+  (scene wall time: 0 ms)
+
+-- Scene 8. the layout: crossings, sweep, coordinates, snap, force --
+  ok   crossings of K2,2 at positions 1, 2: 1
+  ok   crossings of a chain of three ranks: 0
+  ok   crossings of 0->5, 1->4, 2->3: 3
+  ok   crossings with an empty list: -1
+  ok   sweep undoes 0->5, 1->4, 2->3: 0, 1, 2, 5, 4, 3
+  ok   sweep with no crossing to remove keeps 0, 2, 1
+  ok   sweep with an empty list answers nothing
+  ok   coords of 0 over 1, 2: 0, -0.5, 0.5
+  ok     with a half-width demand of 0.5 on each child: 0, -1, 1
+  ok   a malformed CSR answers the even spread: 0, 0, 2
+  ok   a separation that is not positive: the even spread, 0, 0, -1
+  ok   coords with an empty list answers nothing
+  ok   coords, flow rule, 8 arguments: 0, 0, 1, 2, 0
+  ok   coords, flow rule, 11 arguments: 0, 0, 1, 2, 0
+  ok   coords, peers: 1, 0, 1, 2, 0
+  ok   coords: the tenth argument (pins) is not read
+  ok   snapalign 0 -> 1 at x 0 and 0.5: 0.5, 0.5
+  ok   snapalign with x of another length: x unchanged
+  ok   snapalign with an empty x answers nothing
+  ok   force, one round: -2, 0, 4, 0
+  ok   force with the edge 0 -> 1: 7, 0, 5, 0
+  ok   force, two rounds: x of node 0 near -2 - 2/3
+  ok     x of node 1 near 4 + 2/3
+  ok   force capped by the temperature: x of node 0 near -100
+  ok     x of node 1 near 100.05
+  ok   force on an odd-length seed: its last number untouched
+  (scene wall time: 0 ms)
+
+-- Scene 9. size: answers past every fixed buffer of the bridge --
+  ok   neighbors of the hub: 1,200 names
+  ok     the first: hub-leaf-0001
+  ok     the last, whole: hub-leaf-1200
+  ok   reachable from the hub: 1,200 names
+  ok   shortestpath along the chain: 1,200 names
+  ok     ending at chain-node-1200
+  ok   bfs along the chain: 1,200 names
+  ok   dfs along the chain: 1,200 names
+  ok   dijkstra along the chain: 1,200 names
+  ok   dijkstradistance along the chain: 1199
+  FAIL astar along the chain: 1,200 names (past 8 KB) -- got [513], wanted [1200]
+  FAIL   ending at chain-node-1200, whole -- got [NO ITEM 1200], wanted [chain-node-1200]
+  FAIL astarweighted along the chain: 1,200 names -- got [513], wanted [1200]
+  FAIL astarplan route: 1,200 names -- got [513], wanted [1200]
+  FAIL astarplan explored: 1,200 names (past 16 KB) -- got [1025], wanted [1200]
+  FAIL   the last closed: chain-node-1200, whole -- got [NO ITEM 1200], wanted [chain-node-1200]
+  ok   topological sort of B: 2,401 names
+  FAIL topological sort a, (300 bytes), b: the long name whole -- got [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx], wanted [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+  FAIL degreeall: the long name whole -- got [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx], wanted [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+  FAIL betweennessof the long name: 1 (a -> b passes it) -- got [0], wanted [1]
+  FAIL strongly connected components: a | (long) | b, the long name whole -- got [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx], wanted [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+  FAIL mstedges: the long name whole -- got [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx], wanted [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+  ok   neighbors of a: the long name whole
+  ok   impact of 20,000 lone nodes: 20,000 pairs
+  ok   impact of 20,001 nodes: refused, an empty list
+  ok   impact, one BFS per node, of 20,001: refused too
+  (scene wall time: 407 ms)
+
+-- Scene 10. the null handle 0 and a destroyed graph --
+  ok   addnode(0, a): -1
+  ok   addedge(0, a, b, 1): 0
+  ok   neighbors(0, a): none
+  ok   pathexists(0, a, b): 0
+  ok   dijkstradistance(0, a, b): -1
+  ok   isbipartite(0): 0
+  ok   numberofscc(0): 0
+  ok   mstweight(0): -1
+  ok   closenessof(0, a): 0
+  ok   mincostmaxflow(0, s, t): 0, 0
+  ok   numberofcommunities(0): 0
+  ok   maxflow(0, s, t): 0
+  ok   diameter(0): 0
+  ok   setcoords(0, a, 1, 1): 0
+  ok   astarplan(0, ..): two empty lists
+  ok   hascycle(0): 0
+  ok   indegree(0, a): 0
+  ok   connectedcomponents(0): 0
+  ok   impactall(0): none
+  ok   free(0) releases nothing and answers nothing
+  ok   the empty text is the null handle too: addnode answers -1
+  ok   a second free of the same handle releases nothing and answers nothing
+  FAIL addnode on a destroyed graph's handle is refused -- got ANSWER -1, wanted a refusal naming the function
+  FAIL neighbors on a destroyed graph's handle is refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL layersall on a destroyed graph's handle is refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  (scene wall time: 80 ms)
+
+-- Scene 11. the input rule --
+  FAIL create(1.5): a fraction is no i32 -- got ANSWER 1, wanted a refusal naming the function
+  FAIL create(3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL create("1"): a text where a number is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL create(): the argument is missing -- got ANSWER 1, wanted a refusal naming the function
+  FAIL create(1, 2): one argument too many -- got ANSWER 1, wanted a refusal naming the function
+  FAIL addnode(g, 5): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL addedge(g, a, b, NaN): a weight must be finite -- got ANSWER 1, wanted a refusal naming the function
+  FAIL addedge(g, a, b, infinity) -- got ANSWER 1, wanted a refusal naming the function
+  FAIL addedge(g, a, b): the weight is missing -- got ANSWER 1, wanted a refusal naming the function
+  FAIL setcoords(g, a, NaN, 0): a coordinate must be finite -- got ANSWER 1, wanted a refusal naming the function
+  FAIL astar(g, a, b, 2.5): a fraction is no mode -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL astar(g, a, b, 3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL addnode(1.5, a): 1.5 is no handle -- got ANSWER -1, wanted a refusal naming the function
+  FAIL addnode(-3, a): -3 is no handle -- got ANSWER -1, wanted a refusal naming the function
+  FAIL addnode("x", a): a text is no handle -- got ANSWER -1, wanted a refusal naming the function
+  FAIL neighbors(g): the node is missing -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL layoutsweep with a text in a list -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL layoutsweep with -1 in a list: no u32 -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL layoutsweep with 1.5 in a list: no whole number -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL layoutsweep(5, ..): a number where a list is wanted -- got ANSWER , wanted a refusal naming the function
+  FAIL layoutsweep with an in-edge range past the list of sources -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL layoutsweep with -1 sweeps -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL layoutforce with -1 iterations -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL layoutforce with a seed of 1e39: past the largest f32 -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL layoutforce with k NaN -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL layoutcoords with a separation of NaN -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL layoutcoords with 7 arguments -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL layoutcoords with 12 arguments -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL layoutsnapalign with 8 arguments -- got ANSWER , wanted a refusal naming the function
+  FAIL layoutcrossings with a position of 0 (positions count from 1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL layoutcrossings with 4294967296 in a list: past the largest u32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: addnode answers 0
+  (scene wall time: 9671 ms)
+
+graph guard: 305 passed, 49 failed, 0 not run, of 354 assertions

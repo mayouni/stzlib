@@ -1,0 +1,122 @@
+# stz_geo -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_geo.zig's Reg table (105 names). The 77 that take a list or answer one are written by
+# hand in src/native.rs (the seam has no list type); the 28 that take and answer numbers or a text are generated.
+#
+# Types read from the Zig bridge: gn(p, k) -> f64 (every number, NaN and the infinities included, as the Zig
+# reads them); @intFromFloat(gn) into i64 or i32 -> that type; argUsize / argU64 (a negative number is 0) -> i64,
+# with the clamp to 0 in the function; rn(p, @floatFromInt(x)) -> the integer type of x; retstring -> text.
+#
+# name                             function                                          answer
+stzenginegeohaversine              geo::haversine(f64, f64, f64, f64)                -> f64
+stzenginegeohaversinemiles         geo::haversine_miles(f64, f64, f64, f64)          -> f64
+stzenginegeobearing                geo::bearing(f64, f64, f64, f64)                  -> f64
+stzenginegeomidpointlat            geo::midpoint_lat(f64, f64, f64, f64)             -> f64
+stzenginegeomidpointlon            geo::midpoint_lon(f64, f64, f64, f64)             -> f64
+stzenginegeodestinationlat         geo::destination_lat(f64, f64, f64, f64)          -> f64
+stzenginegeodestinationlon         geo::destination_lon(f64, f64, f64, f64)          -> f64
+stzenginegeoisvalidlat             geo::is_valid_lat(f64)                            -> i32
+stzenginegeoisvalidlon             geo::is_valid_lon(f64)                            -> i32
+stzenginegeoisvalidcoord           geo::is_valid_coord(f64, f64)                     -> i32
+stzenginegeokm2miles               geo::km_to_miles(f64)                             -> f64
+stzenginegeomiles2km               geo::miles_to_km(f64)                             -> f64
+stzenginegeorad2deg                geo::rad_to_deg(f64)                              -> f64
+stzenginegeodeg2rad                geo::deg_to_rad(f64)                              -> f64
+# GE0: the sphere
+stzenginegeoproject                native::project!
+stzenginegeoinvert                 native::invert!
+stzenginegeoprojectline            native::project_line!
+stzenginegeoprojectring            native::project_ring!
+stzenginegeoprojectringfilled      native::project_ring_filled!
+stzenginegeoprojectpolygonfilled   native::project_polygon_filled!
+stzenginegeoholesdropped           native::holes_dropped()                           -> u32
+stzenginegeoringcontains           native::ring_contains!
+stzenginegeograticule              native::graticule!
+stzenginegeooutline                native::outline!
+stzenginegeocircle                 native::circle!
+stzenginegeohexbin                 native::hex_bin!
+stzenginegeohexagon                native::hexagon!
+stzenginegeofitpoints              native::fit_points!
+stzenginegeofitsphere              native::fit_sphere!
+stzenginegeointerpolate            native::interpolate!
+stzenginegeoringarea               native::ring_area!
+stzenginegeokindcount              native::kind_count()                              -> usize
+stzenginegeokindname               native::kind_name(i64)                            -> text
+stzenginegeokindtraits             native::kind_traits!
+# GE7a: point patterns
+stzenginegeonearestneighbour       native::nearest_neighbour!
+stzenginegeoclarkevans             native::clark_evans!
+stzenginegeoringlength             native::ring_length!
+stzenginegeoripleyk                native::ripley_k!
+stzenginegeogfunction              native::g_function!
+stzenginegeoffunction              native::f_function!
+stzenginegeokenvelope              native::k_envelope!
+stzenginegeosampleinside           native::sample_inside!
+stzenginegeomaterncluster          native::matern_cluster!
+stzenginegeohardcore               native::hard_core!
+stzenginegeomeancentre             native::mean_centre!
+stzenginegeospatialmedian          native::spatial_median!
+stzenginegeoellipse                native::ellipse!
+stzenginegeoellipsering            native::ellipse_ring!
+# GE7b: fields
+stzenginegeogridover               native::grid_over!
+stzenginegeogridmask               native::grid_mask!
+stzenginegeokerneldensity          native::kernel_density!
+stzenginegeofieldstats             native::field_stats!
+stzenginegeofieldat                native::field_at!
+stzenginegeocontour                native::contour!
+stzenginegeofieldimage             native::field_image!
+stzenginegeoreadasciigrid          native::read_ascii_grid!
+# GE7c: interpolation
+stzenginegeoidwfield               native::idw_field!
+stzenginegeovariogram              native::variogram!
+stzenginegeofitvariogram           native::fit_variogram!
+stzenginegeovariogramat            native::variogram_at!
+stzenginegeokrigefield             native::krige_field!
+stzenginegeokrigeat                native::krige_at!
+stzenginegeocrossvalidate          native::cross_validate!
+# GE8: the ellipsoid
+stzenginegeoellipsoidcount         native::ellipsoid_count()                         -> usize
+stzenginegeoellipsoidname          native::ellipsoid_name(i64)                       -> text
+stzenginegeoellipsoidat            native::ellipsoid_at!
+stzenginegeogeodesicinverse        native::geodesic_inverse!
+stzenginegeogeodesicdirect         native::geodesic_direct!
+stzenginegeogeodesicline           native::geodesic_line!
+stzenginegeorhumbinverse           native::rhumb_inverse!
+stzenginegeorhumbdirect            native::rhumb_direct!
+stzenginegeorhumbline              native::rhumb_line!
+stzenginegeomeridianarc            native::meridian_arc(f64, f64, f64)               -> f64
+stzenginegeolatitudeatarc          native::latitude_at_arc(f64, f64, f64)            -> f64
+stzenginegeoparallellength         native::parallel_length(f64, f64, f64)            -> f64
+stzenginegeotoecef                 native::to_ecef!
+stzenginegeofromecef               native::from_ecef!
+stzenginegeotoenu                  native::to_enu!
+stzenginegeofromenu                native::from_enu!
+stzenginegeogeodesicarea           native::geodesic_area!
+# GE7d: point processes
+stzenginegeoprocesscount           native::process_count()                           -> i64
+stzenginegeoprocessname            native::process_name(i64)                         -> text
+stzenginegeoprocessgenerate        native::process_generate!
+stzenginegeoprocessexpected        native::process_expected!
+stzenginegeoprocessenvelope        native::process_envelope!
+stzenginegeoprocessthin            native::process_thin!
+stzenginegeoprocessescapes         native::process_escapes!
+stzenginegeopoissoncount           native::poisson_count(f64, i64)                   -> usize
+stzenginegeomaterniiceiling        geo_process::matern_ii_intensity(f64, f64)        -> f64
+# GE9: the gallery's distortion
+stzenginegeodistortionat           native::distortion_at!
+stzenginegeodistortionsummary      native::distortion_summary!
+stzenginegeoindicatrix             native::indicatrix!
+stzenginegeoutmzone                native::utm_zone!
+stzenginegeoutmprojection          native::utm_projection!
+stzenginegeokindclaims             native::kind_claims!
+# GE10: furniture and flow
+stzenginegeojulianday              geo_furniture::julian_day(i32, i32, i32, f64)     -> f64
+stzenginegeosunat                  native::sun_at!
+stzenginegeoterminator             native::terminator!
+stzenginegeonightcap               native::night_cap!
+stzenginegeosolarelevation         native::solar_elevation(f64, f64, f64, f64)       -> f64
+stzenginegeoscalebar               native::scale_bar!
+stzenginegeostreamline             native::streamline!
+stzenginegeovectorfield            native::vector_field!
+stzenginegeoevenstreamlines        native::even_streamlines!
+stzenginegeospeedat                native::speed_at!

@@ -1,0 +1,59 @@
+# stz_table -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_table.zig's Reg table.
+#
+# A table crosses as a handle to a table::Table: every bridge reads it with getT/getTC (R.getHandle), so the null
+# handle 0 and Haro's empty value are no table, which each name answers neutrally (0, -1, an empty text, the null
+# handle, an empty list), and a stale or foreign handle is refused. free releases it (R.releaseHandle: a stale handle
+# releases nothing). A value CountInCol, ContainsInCol and FilterRows compare with is a nullable handle to a
+# table::Node, stz_valuecore's (the bridge's getV). A column, a row and a range end are i64s, an index from 0 (the
+# bridge's @intFromFloat into i64), and a negative one names nothing; the sort direction, a group-by's function, a
+# pivot group-by's function, the case dial and a cross-tab's two total switches are i32s; a cross-tab's function is
+# read as an i64 and refused outside 0 to 255 (the bridge's @intFromFloat into u8). A name, a text cell, a needle and
+# the three cross-tab presentation texts are bytes. The bridges that answer nothing (rn never called) are `none`.
+# fill reads a list, and content and the two finds answer lists, which the seam has no type for: written by hand.
+#
+# name                            function                                                                      answer
+stzenginetablefill                native::fill!
+stzenginetablecontent             native::content!
+stzenginetablenew                 table::new()                                                                  -> handle<table::Table>
+stzenginetablefree                table::free(release<table::Table>)                                            -> none
+stzenginetablenumcols             table::num_cols(nullable<table::Table>)                                       -> i64
+stzenginetablenumrows             table::num_rows(nullable<table::Table>)                                       -> i64
+stzenginetableaddcol              table::add_col(nullable<table::Table>, bytes)                                 -> i64
+stzenginetableremovecol           table::remove_col(nullable<table::Table>, i64)                                -> none
+stzenginetablefindcol             table::find_col(nullable<table::Table>, bytes)                                -> i64
+stzenginetablecolname             table::col_name(nullable<table::Table>, i64)                                  -> bytes
+stzenginetablerenamecol           table::rename_col(nullable<table::Table>, i64, bytes)                         -> none
+stzenginetableaddrow              table::add_row(nullable<table::Table>)                                        -> i64
+stzenginetableremoverow           table::remove_row(nullable<table::Table>, i64)                                -> none
+stzenginetablesetcellint          table::set_cell_int(nullable<table::Table>, i64, i64, i64)                    -> none
+stzenginetablesetcellfloat        table::set_cell_float(nullable<table::Table>, i64, i64, f64)                  -> none
+stzenginetablesetcellstring       table::set_cell_string(nullable<table::Table>, i64, i64, bytes)               -> none
+stzenginetablegetcellint          table::get_cell_int(nullable<table::Table>, i64, i64)                         -> i64?
+stzenginetablegetcellfloat        table::get_cell_float(nullable<table::Table>, i64, i64)                       -> f64
+stzenginetablegetcellstring       table::get_cell_string(nullable<table::Table>, i64, i64)                      -> bytes
+stzenginetablegetcelltype         table::get_cell_type(nullable<table::Table>, i64, i64)                        -> i32
+stzenginetablesorton              table::sort_on(nullable<table::Table>, i64, i32)                              -> none
+stzenginetableswaprows            table::swap_rows(nullable<table::Table>, i64, i64)                            -> none
+stzenginetablereverserows         table::reverse_rows(nullable<table::Table>)                                   -> none
+stzenginetablesumcol              table::sum_col(nullable<table::Table>, i64)                                   -> f64
+stzenginetablesumcolrange         table::sum_col_range(nullable<table::Table>, i64, i64, i64)                   -> f64
+stzenginetableavgcol              table::avg_col(nullable<table::Table>, i64)                                   -> f64
+stzenginetablemincol              table::min_col(nullable<table::Table>, i64)                                   -> f64
+stzenginetablemaxcol              table::max_col(nullable<table::Table>, i64)                                   -> f64
+stzenginetableproductcol          table::product_col(nullable<table::Table>, i64)                               -> f64
+stzenginetablecountnonnull        table::count_non_null(nullable<table::Table>, i64)                            -> i64
+stzenginetablecountincol          table::count_in_col(nullable<table::Table>, i64, nullable<table::Node>)       -> i64
+stzenginetablecontainsincol       table::contains_in_col(nullable<table::Table>, i64, nullable<table::Node>)    -> i32
+stzenginetablefillint             table::fill_int(nullable<table::Table>, i64)                                  -> none
+stzenginetablefillfloat           table::fill_float(nullable<table::Table>, f64)                                -> none
+stzenginetableclone               table::clone(nullable<table::Table>)                                          -> optional<table::Table>
+stzenginetablegroupby             table::group_by(nullable<table::Table>, i64, i64, i32)                        -> optional<table::Table>
+stzenginetablefilterrows          table::filter_rows(nullable<table::Table>, i64, nullable<table::Node>)        -> optional<table::Table>
+stzenginetablefindcellstringcs    native::find_cell_string_cs!
+stzenginetablefindincolstringcs   native::find_in_col_string_cs!
+stzenginepivotgroupby1            pivot::group_by1(nullable<table::Table>, i64, i64, i32)                       -> optional<table::Table>?
+stzenginepivotgroupby2            pivot::group_by2(nullable<table::Table>, i64, i64, i64, i32)                  -> optional<table::Table>?
+stzenginepivotgroupby3            pivot::group_by3(nullable<table::Table>, i64, i64, i64, i64, i32)             -> optional<table::Table>?
+stzenginepivotcrosstab1           pivot::cross_tab1(nullable<table::Table>, i64, i64, i64, i64, i32, i32, bytes, bytes, bytes) -> optional<table::Table>?
+stzenginepivotcrosstab2           pivot::cross_tab2(nullable<table::Table>, i64, i64, i64, i64, i64, i32, i32, bytes, bytes, bytes) -> optional<table::Table>?

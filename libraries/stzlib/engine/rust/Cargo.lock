@@ -182,6 +182,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_geo"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_graph"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_gridnav"
 version = "0.1.0"
 dependencies = [
@@ -265,6 +281,14 @@ dependencies = [
 
 [[package]]
 name = "stz_locale"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_matrix"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -517,6 +541,16 @@ version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_seam",
+]
+
+[[package]]
+name = "stz_table"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+ "stz_valuecore",
 ]
 
 [[package]]

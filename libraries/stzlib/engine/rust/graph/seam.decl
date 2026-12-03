@@ -1,0 +1,69 @@
+# stz_graph -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_graph.zig's Reg table (stzlib 9f08c4dec). A graph crosses as a handle in Haro's one
+# table; the null handle 0 is "no graph", as the Zig bridges read it (a neutral answer), and a stale handle is
+# refused. The 34 names that answer a list, and the five layout names that take lists, are written by hand
+# (src/native.rs): the seam has no list type yet. Weights, costs and coordinates are finite: NaN or infinity means
+# nothing there.
+#
+# name                                      function                                                          answer
+stzenginegraphlayoutsnapalign               native::layout_snap_align!
+stzenginegraphlayoutcoords                  native::layout_coords!
+stzenginegraphcreate                        graph::create(i32)                                                -> handle<graph::Graph>
+stzenginegraphfree                          graph::free(release<graph::Graph>)                                -> none
+stzenginegraphaddnode                       graph::add_node(nullable<graph::Graph>, bytes)                    -> i32
+stzenginegraphaddedge                       graph::add_edge(nullable<graph::Graph>, bytes, bytes, finite)     -> i32
+stzenginegraphneighbors                     native::neighbors!
+stzenginegraphshortestpath                  native::shortest_path!
+stzenginegraphpathexists                    graph::path_exists(nullable<graph::Graph>, bytes, bytes)          -> i32
+stzenginegraphbfs                           native::bfs!
+stzenginegraphdfs                           native::dfs!
+stzenginegraphdijkstra                      native::dijkstra!
+stzenginegraphdijkstradistance              graph::dijkstra_distance(nullable<graph::Graph>, bytes, bytes)    -> f64
+stzenginegraphisbipartite                   graph::is_bipartite(nullable<graph::Graph>)                       -> i32
+stzenginegraphnumberofscc                   graph::number_of_scc(nullable<graph::Graph>)                      -> u32
+stzenginegraphstronglyconnectedcomponents   native::strongly_connected_components!
+stzenginegraphmstweight                     graph::mst_weight(nullable<graph::Graph>)                         -> f64
+stzenginegraphmstedges                      native::mst_edges!
+stzenginegrapharticulationpoints            native::articulation_points!
+stzenginegraphbridges                       native::bridges!
+stzenginegraphclosenessall                  native::closeness_all!
+stzenginegraphclosenessof                   graph::closeness_of(nullable<graph::Graph>, bytes)                -> f64
+stzenginegraphbetweennessall                native::betweenness_all!
+stzenginegraphbetweennessof                 graph::betweenness_of(nullable<graph::Graph>, bytes)              -> f64
+stzenginegraphsetedgecost                   graph::set_edge_cost(nullable<graph::Graph>, bytes, bytes, finite) -> i32
+stzenginegraphmincostmaxflow                native::min_cost_max_flow!
+stzenginegraphnumberofcommunities           graph::number_of_communities(nullable<graph::Graph>)              -> usize
+stzenginegraphcommunities                   native::communities!
+stzenginegraphmaxflow                       graph::max_flow(nullable<graph::Graph>, bytes, bytes)             -> f64
+stzenginegraphmincut                        native::min_cut!
+stzenginegraphclusteringall                 native::clustering_all!
+stzenginegraphclusteringof                  graph::clustering_of(nullable<graph::Graph>, bytes)               -> f64
+stzenginegraphdiameter                      graph::diameter(nullable<graph::Graph>)                           -> f64
+stzenginegraphradius                        graph::radius(nullable<graph::Graph>)                             -> f64
+stzenginegraphaveragepathlength             graph::average_path_length(nullable<graph::Graph>)                -> f64
+stzenginegrapheccentricitiesall             native::eccentricities_all!
+stzenginegrapheccentricityof                graph::eccentricity_of(nullable<graph::Graph>, bytes)             -> f64
+stzenginegraphcorenumbersall                native::core_numbers_all!
+stzenginegraphcorenumberof                  graph::core_number_of(nullable<graph::Graph>, bytes)              -> f64
+stzenginegraphpagerankall                   native::pagerank_all!
+stzenginegraphpagerankof                    graph::pagerank_of(nullable<graph::Graph>, bytes)                 -> f64
+stzenginegraphsetcoords                     graph::set_coords(nullable<graph::Graph>, bytes, finite, finite)  -> i32
+stzenginegraphastar                         native::astar!
+stzenginegraphastarweighted                 native::astar_weighted!
+stzenginegraphsetedgeweight                 graph::set_edge_weight(nullable<graph::Graph>, bytes, bytes, finite) -> i32
+stzenginegraphastarplan                     native::astar_plan!
+stzenginegraphreachable                     native::reachable!
+stzenginegraphhascycle                      graph::has_cycle(nullable<graph::Graph>)                          -> i32
+stzenginegraphindegree                      graph::in_degree(nullable<graph::Graph>, bytes)                   -> usize
+stzenginegraphoutdegree                     graph::out_degree(nullable<graph::Graph>, bytes)                  -> usize
+stzenginegraphtopologicalsort               native::topological_sort!
+stzenginegraphconnectedcomponents           graph::connected_components(nullable<graph::Graph>)               -> u32
+stzenginegraphimpactall                     native::impact_all!
+stzenginegraphimpactallnaive                native::impact_all_naive!
+stzenginegraphlayersall                     native::layers_all!
+stzenginegraphdegreeall                     native::degree_all!
+stzenginegraphindegreeall                   native::in_degree_all!
+stzenginegraphoutdegreeall                  native::out_degree_all!
+stzenginegraphlayoutforce                   native::layout_force!
+stzenginegraphlayoutsweep                   native::layout_sweep!
+stzenginegraphlayoutcrossings               native::layout_crossings!

@@ -1,0 +1,475 @@
+matrix guard -- library: <shared-engine>/zig-out/bin/stz_matrix.dll
+
+-- Scene 0. the seam: every registered name but the three ggml ones answers a call --
+  ok   stzenginesparsefrommatrix answers a handle
+  ok   stzenginesparsefree answers nothing
+  ok   stzenginesparsennz answers 4
+  ok   stzenginesparsedensity answers 1
+  ok   stzenginesparserows answers 2
+  ok   stzenginesparsecols answers 2
+  ok   stzenginesparsetomatrix answers a 2x2
+  ok   stzenginesparsemultiply answers a 2x2
+  ok   stzenginematrixsvdfull answers a list of 12
+  ok   stzenginematrixnew answers a 2x3
+  ok   stzenginematrixfree answers nothing
+  ok   stzenginematrixrows answers 2
+  ok   stzenginematrixcols answers 2
+  ok   stzenginematrixset answers nothing
+  ok   stzenginematrixget answers 2
+  ok   stzenginematrixsum answers 10
+  ok   stzenginematrixmin answers 2
+  ok   stzenginematrixmax answers 4
+  ok   stzenginematrixmean answers 2.5
+  ok   stzenginematrixaddscalar answers nothing
+  ok   stzenginematrixmultiplyscalar answers nothing
+  ok   stzenginematrixupdateregion answers nothing
+  ok   stzenginematrixaddmatrix answers 0
+  ok   stzenginematrixmultiply answers a 2x2
+  ok   stzenginematrixtranspose answers a 2x2
+  ok   stzenginematrixdeterminant answers 4
+  ok   stzenginematrixinverse answers a 2x2
+  ok   stzenginematrixsolve answers a 2x1
+  ok   stzenginematrixleastsquares answers a 2x1
+  ok   stzenginematrixcholesky answers a 2x2
+  ok   stzenginematrixeigenvalues answers a 2x1
+  ok   stzenginematrixeigenvectors answers a 2x2
+  ok   stzenginematrixconditionnumber answers 1 for I
+  ok   stzenginematrixrank answers 2
+  ok   stzenginematrixsingularvalues answers a 2x1
+  ok   stzenginematrixrankgeneral answers 2
+  ok   stzenginematrixconditiongeneral answers 1 for I
+  ok   stzenginematrixpseudoinverse answers a 2x2
+  ok   stzenginematrixlowrank answers a 2x2
+  ok   stzenginematrixmatrixpower answers a 2x2
+  ok   stzenginematrixcholeskyinverse answers a 2x2
+  ok   stzenginematrixqrinverse answers a 2x2
+  ok   stzenginematrixluinverse answers a 2x2
+  ok   stzenginematrixlul answers a 2x2
+  ok   stzenginematrixluu answers a 2x2
+  ok   stzenginematrixlup answers a 2x2
+  ok   stzenginematrixqrq answers a 2x2
+  ok   stzenginematrixqrr answers a 2x2
+  ok   stzenginematrixschurq answers a 2x2
+  ok   stzenginematrixsqrtgeneral answers a 2x2
+  ok   stzenginematrixexp answers a 1x1
+  ok   stzenginematrixlog answers a 1x1
+  ok   stzenginematrixsin answers a 1x1
+  ok   stzenginematrixsinh answers a 1x1
+  ok   stzenginematrixtan answers a 1x1
+  ok   stzenginematrixatan answers a 1x1
+  ok   stzenginematrixasin answers a 1x1
+  ok   stzenginematrixasec answers a 1x1
+  ok   stzenginematrixacsc answers a 1x1
+  ok   stzenginematrixasech answers a 1x1
+  ok   stzenginematrixacsch answers a 1x1
+  ok   stzenginematrixacot answers a 1x1
+  ok   stzenginematrixacoth answers a 1x1
+  ok   stzenginematrixcot answers a 1x1
+  ok   stzenginematrixcoth answers a 1x1
+  ok   stzenginematrixsec answers a 1x1
+  ok   stzenginematrixcsc answers a 1x1
+  ok   stzenginematrixsech answers a 1x1
+  ok   stzenginematrixcsch answers a 1x1
+  ok   stzenginematrixacos answers a 1x1
+  ok   stzenginematrixasinh answers a 1x1
+  ok   stzenginematrixacosh answers a 1x1
+  ok   stzenginematrixatanh answers a 1x1
+  ok   stzenginematrixtanh answers a 1x1
+  ok   stzenginematrixcosh answers a 1x1
+  ok   stzenginematrixcos answers a 1x1
+  ok   stzenginematrixpowergeneral answers a 1x1
+  ok   stzenginematrixschurt answers a 2x2
+  ok   stzenginematrixschurinverse answers a 2x2
+  ok   stzenginematrixcholeskyfactorinverse answers a 2x2
+  ok   stzenginematrixeigenreconstruct answers a 2x2
+  ok   stzenginematrixminnormsolve answers a 2x1
+  ok   stzenginematrixispositivedefinite answers 1
+  ok   stzenginematrixpower answers nothing
+  ok   stzenginematrixnewfromlist answers a 2x2
+  (scene wall time: 8 ms)
+
+-- Scene 1. making, reading and freeing; the null handle; NewFromList --
+  ok   new(3, 4) is 3 x 4
+  ok   new(0, 5): the null handle 0
+  ok   new(-1, 3): the null handle 0
+  ok   new(3, 0): the null handle 0
+  ok   a new matrix holds zeros
+  ok   set then get, row by row
+  ok   get(1, 2) = 6 (0-based)
+  ok   get(5, 5), outside: 0
+  ok   set(2, 0), outside: ignored
+  ok   set answers nothing
+  ok   rows = 2
+  ok   cols = 3
+  ok   set keeps a fraction: 0.5 then -2.25
+  ok   free answers nothing
+  ok   rows of the null handle: 0
+  ok   cols of the null handle: 0
+  ok   sum of the null handle: 0
+  ok   get on the null handle: 0
+  ok   set on the null handle: nothing
+  ok   multiply of two null handles: 0
+  ok   transpose of the null handle: 0
+  ok   inverse of the null handle: 0
+  ok   free of the null handle: nothing
+  ok   rows of Haro's empty value: 0 (no matrix)
+  ok   NewFromList(2, 2, [[1,2],[3,4]])
+  ok   NewFromList: a short row leaves zeros
+  ok   NewFromList: a missing row is zeros
+  ok   NewFromList: items past the shape not read
+  ok   NewFromList: fractions and negatives
+  ok   NewFromList(0, 2, ...): the null handle 0
+  ok   NewFromList(2, 0, ...): the null handle 0
+  ok   NewFromList(1, 1, an empty list): a zero
+  (scene wall time: 0 ms)
+
+-- Scene 2. sums and extremes, elementwise operations, regions, AddMatrix --
+  ok   sum [[1,2],[3,4]] = 10
+  ok   min = 1
+  ok   max = 4
+  ok   mean = 2.5
+  ok   addscalar answers nothing
+  ok     and every cell grew by 10
+  ok   multiplyscalar(2) doubles every cell
+  ok   mean of [[1,2,3],[4,5,6]] = 3.5
+  ok   min with a negative: -7
+  ok   max: 3
+  ok   power 2, elementwise
+  ok   power 0.5: square roots, exact
+  ok   power -1: reciprocals, exact (-8 gives -0.125)
+  ok   power 0: every cell 1, 0^0 included
+  ok   power 1.5 of -4: NaN
+  ok   power 3 of 0.5: 0.125
+  ok   updateregion answers nothing
+  ok     add 1 over the whole: sum 9
+  ok   op 1 multiplies row 2 by 5: sum 21
+  ok   bounds clamp to row 1, columns 1..3
+  ok   op 7 adds: cell (3,3) is 3
+  ok   an empty region (r1 > r2) changes nothing: sum 53
+  ok   updateregion on the null handle: nothing
+  ok   addmatrix answers 0
+  ok     and the sum is in the first
+  ok   addmatrix of different shapes: -2
+  ok   addmatrix(a, null): -1
+  ok   addmatrix(null, a): -1
+  ok   addmatrix(a, a) answers 0
+  ok     and doubles it
+  (scene wall time: 0 ms)
+
+-- Scene 3. products and transposes --
+  ok   [[1,2],[3,4]] * [[5,6],[7,8]] = [[19,22],[43,50]]
+  ok   2x3 * 3x2 = [[58,64],[139,154]]
+  ok   2x3 * 2x3: shapes disagree, 0
+  ok   multiply by the null handle: 0
+  ok   transpose of 2x3
+  ok   transpose twice is the matrix
+  ok   [[0.5,0.25]] * [[2],[4]] = [[2]], exact
+  (scene wall time: 0 ms)
+
+-- Scene 4. determinants, inverses, the LU and QR factors --
+  ok   det [[1,2],[3,4]] = -2
+  ok   det [[6,1,1],[4,-2,5],[2,8,7]] = -306
+  ok   det [[1,2,3],[0,1,4],[5,6,0]] = 1, exactly
+  ok   det diag(2,3,4,5) = 120 (through LU)
+  ok   det of a row swap of I4 = -1
+  ok   det of a 4x4 with a zero row = 0
+  ok   det of a 2x3 = 0
+  ok   det of the null handle = 0
+  ok   det [[7]] = 7
+  ok   inverse [[4,2],[2,2]], Gauss-Jordan, exact
+  ok   inverse [[4,7],[2,6]] = [[0.6,-0.7],[-0.2,0.4]] within 1e-12
+  ok   inverse of singular [[1,2],[2,4]]: 0
+  ok   inverse of a 2x3: 0
+  ok   luinverse [[4,2],[2,2]], exact
+  ok   luinverse of [[1,2,3],[4,5,6],[5,7,9]] (rank 2): 0
+  ok   luinverse of a 2x3: 0
+  ok   choleskyinverse [[4,2],[2,2]], exact
+  ok   choleskyinverse of [[1,2],[2,1]] (not PD): 0
+  ok   choleskyfactorinverse: L^-1 of L = [[2,0],[1,1]]
+  ok   cholesky [[4,2],[2,2]] = [[2,0],[1,1]]
+  ok   cholesky of L L' for L = [[2,0,0],[1,3,0],[1,1,1]]
+  ok   cholesky of non-symmetric [[4,1],[2,2]]: 0
+  ok   cholesky of [[1,2],[2,1]] (not PD): 0
+  ok   ispositivedefinite [[4,2],[2,2]] = 1
+  ok   ispositivedefinite [[1,2],[2,1]] = 0
+  ok   ispositivedefinite of non-symmetric = 0
+  ok   ispositivedefinite of the null handle = 0
+  ok   qrinverse [[4,2],[2,2]] within 1e-12
+  ok   qrinverse of a wide 2x3: 0
+  ok   qrinverse of rank-deficient [[1,2],[2,4]]: 0
+  ok   qrinverse of tall [[1],[1]] = [[0.5,0.5]] within 1e-15
+  ok   lul = [[1,0,0],[0.25,1,0],[0.5,2/3,1]] within 1e-15
+  ok   luu = [[8,7,9],[0,-0.75,-1.25],[0,0,-2/3]] within 1e-15
+  ok   lup = [[0,0,1],[1,0,0],[0,1,0]]
+  ok   P*A = L*U within 1e-12
+  ok   lul of a singular matrix: 0
+  ok   lul of a 2x3: 0
+  ok   qrq of a 4x3 is 4x3
+  ok   qrr of a 4x3 is 3x3
+  ok   R[0][0] = -sqrt(70) within 1e-12 (sign kept from the reflection)
+  ok   Q has orthonormal columns: Q'Q = I within 1e-12
+  ok   Q*R = A within 1e-12
+  ok   qrq of a wide 2x3: 0
+  ok   qrr of rank-deficient [[1,0],[2,0],[3,0]]: R[1][1] = 0
+  ok   qrr of the null handle: 0
+  (scene wall time: 1 ms)
+
+-- Scene 5. systems: Solve, LeastSquares, MinNormSolve, PseudoInverse --
+  ok   solve [[4,2],[2,2]] x = [6,4]: [1,1]
+  ok   solve [[4,2],[2,2]] x = [10,6]: [2,1]
+  ok   solve with a singular A: 0
+  ok   solve with b of the wrong shape: 0
+  ok   solve with a non-square A: 0
+  ok   leastsquares of a consistent 3x2: [1,1] within 1e-12
+  ok   leastsquares line through (0,1),(1,3),(2,4): [7/6, 1.5] within 1e-12
+  ok   leastsquares of rank-deficient [[1,2],[2,4],[3,6]]: 0
+  ok   leastsquares of an underdetermined 2x3: 0
+  ok   leastsquares with b of the wrong rows: 0
+  ok   minnormsolve [[1,1]] x = [2]: [1,1] within 1e-12
+  ok   minnormsolve rank-deficient [[1,1],[1,1]] x = [2,2]: [1,1] within 1e-12
+  ok   minnormsolve with b of the wrong shape: 0
+  ok   pseudoinverse diag(3,4) = diag(1/3, 1/4) within 1e-15
+  ok   pseudoinverse of wide [[1,1]] = [[0.5],[0.5]] within 1e-15
+  ok   pseudoinverse of [[1,1],[1,1]] = all 0.25 within 1e-12
+  ok   pseudoinverse of invertible [[4,2],[2,2]] is its inverse within 1e-12
+  ok   pseudoinverse of a 3x2 is 2x3
+  ok   Penrose: A A+ A = A within 1e-12
+  (scene wall time: 0 ms)
+
+-- Scene 6. symmetric eigen: values, vectors, condition, rank, MatrixPower, EigenReconstruct --
+  ok   eigenvalues [[2,1],[1,2]] = [3,1], descending
+  ok   eigenvectors: columns (1,1)/sqrt2 and (1,-1)/sqrt2 within 1e-15
+  ok   eigenvalues diag(1,5,3) = [5,3,1]
+  ok   eigenvectors diag(1,5,3): e2, e3, e1
+  ok   eigenvalues of non-symmetric [[1,2],[3,4]]: 0
+  ok   eigenvalues of a 2x3: 0
+  ok   conditionnumber [[2,1],[1,2]] = 3
+  ok   conditionnumber of singular [[1,1],[1,1]] = inf
+  ok   conditionnumber of non-symmetric = nan
+  ok   conditionnumber of the null handle = nan
+  ok   conditionnumber of a 2x3 = nan
+  ok   rank [[2,1],[1,2]] = 2
+  ok   rank [[1,1],[1,1]] = 1
+  ok   rank of the null handle = -1
+  ok   rank of a 2x3 = -1
+  ok   rank of non-symmetric = 0
+  ok   matrixpower diag(4,9)^0.5 = diag(2,3), exact
+  ok   matrixpower diag(4,9)^-1 = diag(0.25, fl(1/9))
+  ok   matrixpower [[2,1],[1,2]]^2 = [[5,4],[4,5]] within 1e-12
+  ok   matrixpower [[2,1],[1,2]]^-1 = [[2,-1],[-1,2]]/3 within 1e-12
+  ok   matrixpower of non-symmetric: 0
+  ok   matrixpower -1 of singular [[1,1],[1,1]]: 0
+  ok   matrixpower 0.5 of [[1,2],[2,1]] (eigenvalue -1): 0
+  ok   matrixpower 2 of indefinite [[1,2],[2,1]] = [[5,4],[4,5]] within 1e-12
+  ok   eigenreconstruct diag(4,9), k=1: the 9 alone
+  ok   eigenreconstruct diag(4,9), k=2: the matrix
+  ok   eigenreconstruct k=0: 0
+  ok   eigenreconstruct of non-symmetric: 0
+  (scene wall time: 1 ms)
+
+-- Scene 7. the SVD of any shape --
+  ok   singularvalues diag(3,4) = [4,3]
+  ok   singularvalues of wide [[3,4]] = [5]
+  ok   singularvalues of [[1,0],[0,1],[0,0]] = [1,1]
+  ok   singularvalues [[3,0],[4,0]] = [5,0]
+  ok   rankgeneral [[3,0],[4,0]] = 1
+  ok   rankgeneral diag(3,4) = 2
+  ok   rankgeneral of [[1,2],[2,4],[3,6]] = 1
+  ok   rankgeneral of wide [[1,2,3],[2,4,6]] = 1
+  ok   rankgeneral of a zero matrix = 0
+  ok   rankgeneral of the null handle = -1
+  ok   conditiongeneral diag(3,4) = 4/3
+  ok   conditiongeneral [[3,0],[4,0]] = inf
+  ok   conditiongeneral of the null handle = nan
+  ok   conditiongeneral of I3 = 1
+  ok   lowrank diag(3,4), k=1: the 4 alone
+  ok   lowrank diag(3,4), k=2: the matrix
+  ok   lowrank k=0: 0
+  ok   svdfull diag(3,4) = [1, 2, U, S, V]
+  ok   svdfull of wide [[3,4]]: U = [1], S = [5], V = [0.6, 0.8]
+  ok   svdfull of the null handle: 0
+  ok   svdfull of a 3x2: 2 + 3*2 + 2 + 2*2 = 14 numbers
+  (scene wall time: 0 ms)
+
+-- Scene 8. the Schur decomposition and the square root --
+  ok   schurq of upper-triangular [[1,2],[0,3]] = I
+  ok   schurt of [[1,2],[0,3]] is the matrix
+  ok   schurt of the rotation [[0,-1],[1,0]] keeps its 2x2 block
+  ok   schurinverse [[1,2],[0,3]] = [[1,-2/3],[0,1/3]] within 1e-15
+  ok   schurinverse of singular [[1,2],[2,4]]: 0
+  ok   schurq of W is orthogonal: Q'Q = I within 1e-12
+  ok   Q T Q' = W within 1e-8
+  ok   sqrtgeneral diag(4,9) = diag(2,3)
+  ok   sqrtgeneral of defective [[1,1],[0,1]] = [[1,0.5],[0,1]]
+  ok   sqrtgeneral of the 90-degree rotation: the 45-degree one within 1e-15
+  ok   sqrtgeneral of diag(-4,9) (a negative eigenvalue): 0
+  ok   sqrtgeneral of a 2x3: 0
+  ok   sqrt(W)^2 = W within 1e-7
+  ok   sqrtgeneral of the null handle: 0
+  ok   schurq of the null handle: 0
+  (scene wall time: 1 ms)
+
+-- Scene 9. exp, log and the general power --
+  ok   exp of the zero matrix = I
+  ok   exp of nilpotent N = I + N
+  ok   exp [[0.5]] = 1.6487212707001282 within 1e-14
+  ok   exp [[1]] = e within 1e-14
+  ok   exp(A) exp(-A) = I within 1e-9
+  ok   log of I = 0
+  ok   log of [[1,1],[0,1]] = N, exactly
+  ok   log [[2]] = ln 2 within 1e-13
+  ok   log of singular [[1,2],[2,4]]: 0
+  ok   log of diag(-1,1) (a negative eigenvalue): 0
+  ok   exp(log(W)) = W within 1e-7
+  ok   powergeneral(I + N, 2) = I + 2N, exactly
+  ok   powergeneral(diag(4,9), 0.5) = diag(2,3) within 1e-12
+  ok   powergeneral(W, 0.5)^2 = W within 1e-7
+  ok   powergeneral of singular: 0
+  ok   exp of a 2x3: 0
+  ok   log of the null handle: 0
+  (scene wall time: 5 ms)
+
+-- Scene 10. the circular and hyperbolic functions and their inverses --
+  ok   sin(N) = N
+  ok   cos(N) = I
+  ok   tan(N) = N
+  ok   sec(N) = I
+  ok   csc(N): sin(N) is singular, 0
+  ok   cot(N): sin(N) is singular, 0
+  ok   sinh(N) = N
+  ok   cosh(N) = I
+  ok   tanh(N) = N
+  ok   sech(N) = I
+  ok   csch(N): 0
+  ok   coth(N): 0
+  ok   atan(N) = N
+  ok   asin(N) = N
+  ok   acos(N) = (pi/2) I - N
+  ok   acot(N) = (pi/2) I - N
+  ok   asinh(N) = N
+  ok   atanh(N) = N
+  ok   acosh(N): sqrt(-I), 0
+  ok   asec(N): N is singular, 0
+  ok   acsc(N): 0
+  ok   asech(N): 0
+  ok   acsch(N): 0
+  ok   acoth(N): 0
+  ok   sin [[0.5]]
+  ok   cos [[0.5]]
+  ok   tan [[0.5]]
+  ok   sec [[0.5]]
+  ok   csc [[0.5]]
+  ok   cot [[0.5]]
+  ok   sinh [[0.5]]
+  ok   cosh [[0.5]]
+  ok   tanh [[0.5]]
+  ok   sech [[0.5]]
+  ok   csch [[0.5]]
+  ok   coth [[0.5]]
+  ok   atan [[0.5]]
+  ok   asin [[0.5]] = pi/6
+  ok   acos [[0.5]] = pi/3
+  ok   acot [[0.5]] = pi/2 - atan 0.5
+  ok   asinh [[0.5]]
+  ok   atanh [[0.5]]
+  ok   asech [[0.5]] = acosh 2
+  ok   acsch [[0.5]] = asinh 2
+  ok   acosh [[2]]
+  ok   asec [[2]] = acos 0.5
+  ok   acsc [[2]] = asin 0.5
+  ok   acoth [[2]] = atanh 0.5
+  ok   acsch [[2]] = asinh 0.5
+  ok   asinh [[2]]
+  ok   asin [[2]]: past 1, 0
+  ok   acosh [[0.5]]: below 1, 0
+  ok   acosh [[-2]]: the negative ray, 0
+  ok   atanh [[1]]: log(0), 0
+  ok   asec [[0.5]]: acos 2, 0
+  ok   acoth [[0.5]]: atanh 2, 0
+  (scene wall time: 8 ms)
+
+-- Scene 11. sparse CSR matrices --
+  ok   frommatrix at tol 0 keeps 3 values
+  ok   density 3/6 = 0.5
+  ok   rows 2
+  ok   cols 3
+  ok   tomatrix gives the matrix back
+  ok   tol 1.5 keeps the 2 and the 3
+  ok   tol -1 keeps every cell, zeros too
+  ok     density 1
+  ok   sparse * ones(3x2) = all 3
+  ok   sparse * [1,2,3]' = [7, 9]
+  ok   sparse 2x3 * dense 2x2: shapes disagree, 0
+  ok   nnz of the null handle: 0
+  ok   density of the null handle: 0
+  ok   rows of the null handle: 0
+  ok   cols of the null handle: 0
+  ok   tomatrix of the null handle: 0
+  ok   multiply with a null sparse: 0
+  ok   multiply with a null dense: 0
+  ok   frommatrix of the null handle: 0
+  ok   free answers nothing
+  ok   fractions and negatives round-trip at tol 0
+  ok   values at or below tol come back as 0
+  (scene wall time: 0 ms)
+
+-- Scene 12. size: the thread gates, a 70 x 70 square root, a long list --
+  ok   300 x 300 product: C[0][0] = 3*2 + 299*2 = 604
+  ok     C[0][299] = 604
+  ok     C[299][299] = 600
+  ok     its sum = 54001200
+  ok   det of the 1024 x 1024 triangle = 2^10 = 1024
+  ok   70 x 70 square root: cell (0,0) = 1
+  ok     cell (69,69) = 70
+  ok     cell (10,20) = 0
+  ok     its sum = 1 + 2 + ... + 70 = 2485
+  ok   svdfull of a 40 x 2: 2 + 80 + 2 + 4 = 88 numbers, whole
+  (scene wall time: 1075 ms)
+
+-- Scene 13. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL new(2.5, 3): a fraction is no i32 -- got ANSWER 1, wanted a refusal naming the function
+  FAIL new(3000000000, 1): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL new("2", 3): a text is no number -- got ANSWER 0, wanted a refusal naming the function
+  FAIL new(2): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL new(2, 3, 4): one argument too many -- got ANSWER 1, wanted a refusal naming the function
+  FAIL get(h, -1, 0): a negative row -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL set(h, 0, -1, 5): a negative column -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL get(h, 0.5, 0): a fraction is no index -- got ANSWER 0, wanted a refusal naming the function
+  FAIL get(h, 3000000000, 0): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL set(h, 0, 0, "x"): a text is no value -- got ANSWER , wanted a refusal naming the function
+  ok   set(h, 0, 0, NaN) keeps a NaN: a matrix holds one
+  FAIL updateregion with a text value -- got ANSWER , wanted a refusal naming the function
+  FAIL updateregion(h, 1.5, ...): a fraction is no op -- got ANSWER , wanted a refusal naming the function
+  FAIL matrixpower(h, NaN): the power must be finite -- got ANSWER 2, wanted a refusal naming the function
+  FAIL powergeneral(h, infinity): the power must be finite -- got ANSWER 2, wanted a refusal naming the function
+  FAIL sparsefrommatrix(h, NaN): the threshold must be finite -- got ANSWER 2, wanted a refusal naming the function
+  FAIL lowrank(h, 1.5): a fraction is no rank -- got ANSWER 2, wanted a refusal naming the function
+  FAIL eigenreconstruct(h, 3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL newfromlist(-1, 2, ...): a negative dimension -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL newfromlist(3000000000, 1, ...): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL newfromlist(2, 2, a text): no list -- got ANSWER 0, wanted a refusal naming the function
+  FAIL newfromlist(1, 2, [[1, a text]]): a text item -- got ANSWER 1, wanted a refusal naming the function
+  FAIL newfromlist(2, 1, [5, [1]]): a row that is no list -- got ANSWER 1, wanted a refusal naming the function
+  FAIL newfromlist(1, 1, [[[1]]]): an item that is a list -- got ANSWER 1, wanted a refusal naming the function
+  FAIL newfromlist(2, 2): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL svdfull(): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  ok   new(2000000000, 2000000000): no memory holds it, the null handle 0
+  FAIL after a refusal the library answers the next call: rows of a new 2x2 = 2 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 2
+  (scene wall time: 1400 ms)
+
+-- Scene 14. handles: stale, of another kind, no handle, the empty value --
+  FAIL get on a freed matrix's handle -- got ANSWER 0, wanted a refusal naming the function
+  ok   a second free of one handle frees nothing
+  FAIL nnz on a freed sparse matrix's handle -- got ANSWER 0, wanted a refusal naming the function
+  FAIL sparsennz on a dense matrix's handle -- got ANSWER 4, wanted a refusal naming the function
+  FAIL matrixrows on a sparse matrix's handle -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL matrixfree on a sparse matrix's handle -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL sparsefree on a dense matrix's handle -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL matrixrows(12345): no live handle -- got ANSWER 0, wanted a refusal naming the function
+  FAIL matrixrows(-1): no handle is negative -- got ANSWER 0, wanted a refusal naming the function
+  FAIL matrixrows(0.5): no handle is a fraction -- got ANSWER 0, wanted a refusal naming the function
+  FAIL matrixrows("x"): a text is no handle -- got ANSWER 0, wanted a refusal naming the function
+  ok   matrixrows of Haro's empty value: 0 (no matrix)
+  (scene wall time: 551 ms)
+
+matrix guard: 391 passed, 36 failed, 0 not run, of 427 assertions

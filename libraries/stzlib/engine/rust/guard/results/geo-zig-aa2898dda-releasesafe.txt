@@ -1,0 +1,412 @@
+geo guard -- library: <shared-engine>/zig-out/bin/stz_geo.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginegeohaversine of a place to itself: 0
+  ok   stzenginegeohaversinemiles of a place to itself: 0
+  ok   stzenginegeobearing due north: 0 (atan2(0, sin 10 deg) is 0)
+  ok   stzenginegeomidpointlat on the equator: 0
+  ok   stzenginegeomidpointlon of a place and itself at 0: 0
+  ok   stzenginegeodestinationlat going nowhere: 0
+  ok   stzenginegeodestinationlon going nowhere: 0
+  ok   stzenginegeoisvalidlat(45): 1
+  ok   stzenginegeoisvalidlon(-180): 1
+  ok   stzenginegeoisvalidcoord(13.5117, 2.1251): 1
+  ok   stzenginegeokm2miles(0): 0
+  ok   stzenginegeomiles2km(0): 0
+  ok   stzenginegeorad2deg(0): 0
+  ok   stzenginegeodeg2rad(0): 0
+  ok   stzenginegeoproject (0, 0) on the equirectangular: [480, 250]
+  ok   stzenginegeoinvert (480, 250): [0, 0]
+  ok   stzenginegeoprojectline of a short line: one piece
+  ok   stzenginegeoprojectring of a triangle: one piece
+  ok   stzenginegeoprojectringfilled of a triangle: one polygon
+  ok   stzenginegeoprojectpolygonfilled of one ring: one polygon
+  ok   stzenginegeoholesdropped after a polygon of one ring: 0
+  ok   stzenginegeoringcontains the centre of a box: 1
+  ok   stzenginegeograticule every 30 degrees: 12 meridians and 6 parallels
+  ok   stzenginegeooutline: one piece
+  ok   stzenginegeocircle of 8 points, closed: 9 pairs
+  ok   stzenginegeohexbin of one point: [[0, 0, 1]]
+  ok   stzenginegeohexagon: six corners, 12 numbers
+  ok   stzenginegeofitpoints: [scale, tx, ty]
+  ok   stzenginegeofitsphere: [scale, tx, ty]
+  ok   stzenginegeointerpolate between a place and itself: the place
+  ok   stzenginegeoringarea of two points: 0
+  ok   stzenginegeokindcount: 44
+  ok   stzenginegeokindname(0): Equirectangular
+  ok   stzenginegeokindtraits(10), the orthographic: [0, 0, 1, 90]
+  ok   stzenginegeonearestneighbour of two places: two distances
+  ok   stzenginegeoclarkevans of one place: [0, 0, 0, 0]
+  ok   stzenginegeoringlength of one point: 0
+  ok   stzenginegeoripleyk of two places 111 km apart, radii 50 and 200, area 100: [0, 100]
+  ok   stzenginegeogfunction of the same at 50 and 200: [0, 1]
+  ok   stzenginegeoffunction at 10000 km, all of the window: [1]
+  ok   stzenginegeokenvelope at one radius: [lo, hi, mean]
+  ok   stzenginegeosampleinside 5 places: 10 numbers
+  ok   stzenginegeomaterncluster of 2 parents and 3 children: at most 6 places
+  ok   stzenginegeohardcore 5 places 1 km apart: 10 numbers
+  ok   stzenginegeomeancentre of (10, 0) and (-10, 0): [0, 0] (the sines cancel exactly)
+  ok   stzenginegeospatialmedian of (10, 0) and (-10, 0): [0, 0]
+  ok   stzenginegeoellipse of one place: its place and zeros
+  ok   stzenginegeoellipsering of 4 points: 8 numbers
+  ok   stzenginegeogridover: six numbers
+  ok   stzenginegeogridmask of a 3 x 3 grid: 9 numbers
+  ok   stzenginegeokerneldensity on a 5 x 5 grid: 25 values
+  ok   stzenginegeofieldstats of [1, unknown, 3, 2]: [1, 3, 3, 1]
+  ok   stzenginegeofieldat the middle of [0, 1, 2, 3]: 1.5 (four weights of 0.25)
+  ok   stzenginegeocontour round a peak: one line
+  ok   stzenginegeofieldimage of 2 x 2 pixels: 16 bytes
+  ok   stzenginegeoreadasciigrid: [grid, values]
+  ok   stzenginegeoidwfield on a 2 x 2 grid: 4 values
+  ok   stzenginegeovariogram of three samples, 2 lags to 300 km: 2 bins
+  ok   stzenginegeofitvariogram: five numbers
+  ok   stzenginegeovariogramat spherical at half the range: 1 + 2 (0.75 - 0.0625) = 2.375
+  ok   stzenginegeokrigefield: [estimate, variance]
+  ok   stzenginegeokrigeat: [estimate, variance]
+  ok   stzenginegeocrossvalidate: [mean error, rmse]
+  ok   stzenginegeoellipsoidcount: 15
+  ok   stzenginegeoellipsoidname(1): WGS84
+  ok   stzenginegeoellipsoidat(1): nine numbers
+  ok   stzenginegeogeodesicinverse: six numbers
+  ok   stzenginegeogeodesicdirect: five numbers
+  ok   stzenginegeogeodesicline of 5 points: 10 numbers
+  ok   stzenginegeorhumbinverse: [s12, azimuth]
+  ok   stzenginegeorhumbdirect: [lat, lon]
+  ok   stzenginegeorhumbline of 5 points: 10 numbers
+  ok   stzenginegeomeridianarc to the equator: 0
+  ok   stzenginegeolatitudeatarc of 0 m: 0
+  ok   stzenginegeoparallellength of the sphere's equator: 2 pi R
+  ok   stzenginegeotoecef of (0, 0, 0): [a, 0, 0]
+  ok   stzenginegeofromecef of (a, 0, 0): [0, 0, 0]
+  ok   stzenginegeotoenu of the origin itself: [0, 0, 0]
+  ok   stzenginegeofromenu of no offset: the origin [0, 0, 0]
+  ok   stzenginegeogeodesicarea of two points: [0, 0]
+  ok   stzenginegeoprocesscount: 7
+  ok   stzenginegeoprocessname(1): Poisson
+  ok   stzenginegeoprocessgenerate of a binomial 5: 10 numbers
+  ok   stzenginegeoprocessexpected of a Poisson 0.5 per km2 over 100 km2: 50
+  ok   stzenginegeoprocessenvelope at one radius: [lo, hi, mean]
+  ok   stzenginegeoprocessthin keeping all (p = 1): the same points
+  ok   stzenginegeoprocessescapes of 1 in [0, 2]: [0]
+  ok   stzenginegeopoissoncount at rate 0: 0
+  ok   stzenginegeomaterniiceiling at radius 0: the proposal, 10
+  ok   stzenginegeodistortionat: seven numbers
+  ok   stzenginegeodistortionsummary: six numbers
+  ok   stzenginegeoindicatrix of 16 points: 32 numbers
+  ok   stzenginegeoutmzone of Paris: zone 31 north, meridian 3, band U
+  ok   stzenginegeoutmprojection: eleven numbers
+  ok   stzenginegeokindclaims(1), the equirectangular: [0, 0, 1, 0]
+  ok   stzenginegeojulianday of 2000-01-01 12:00: 2451545 (whole numbers and halves only)
+  ok   stzenginegeosunat: four numbers
+  ok   stzenginegeoterminator of 8 points: 16 numbers
+  ok   stzenginegeonightcap of 8 points: 16 numbers
+  ok   stzenginegeosolarelevation under the sun: 90 (acos 1 is 0)
+  ok   stzenginegeoscalebar: four numbers
+  ok   stzenginegeostreamline east across a uniform wind: 18 points
+  ok   stzenginegeovectorfield every 5th node of 11 x 11: 9 arrows of 5 numbers
+  ok   stzenginegeoevenstreamlines answers a list
+  ok   stzenginegeospeedat a node of a uniform wind of 1: 1
+  (scene wall time: 4 ms)
+
+-- Scene 1. geo.zig: distances, bearings and conversions on a 6371 km sphere --
+  ok   London to Paris is between 340 and 345 km (geo.zig's test)
+  ok   a place to itself is 0 km (a = 0, atan2(0, 1) = 0)
+  ok   London to Paris in miles is the km times 0.621371 (one product, the same)
+  ok   London to Paris bears between 140 and 160 degrees (geo.zig's test)
+  ok   the midpoint of (0, 0) and (0, 10) is on the equator: 0
+  ok   ...at longitude 5
+  ok   latitude 91 is not valid
+  ok   longitude 181 is not valid
+  ok   latitude -90 is valid (the bound is closed)
+  ok   (0, 200) is no valid coordinate
+  ok   km2miles(miles2km(1)) is 1
+  ok   deg2rad(180) is pi (180 times the same pi/180, one product)
+  ok   rad2deg(pi) is 180 (pi times the same 180/pi, one product)
+  ok   km2miles(1) is 0.621371 (1 times the constant)
+  ok   (0, 0) to (0, 90) is a quarter of the 6371 km circle: 10007.543398010288
+  ok   (0, 0) bears due east to (0, 90): 90
+  ok   1000 km north of (0, 0) is latitude 1000 / 6371 rad: 8.993216059187306
+  ok   100 km north of Niamey is north of it and south of 15 (geo.zig's test)
+  ok   1000 km due east along the equator is longitude 8.993216059187306
+  (scene wall time: 0 ms)
+
+-- Scene 2. projections: names, claims, forward values, the round trip of all 44, rings on the sphere --
+  ok   kind 15 is EqualEarth
+  ok   kind 43 is SinuMollweide, the last
+  ok   kind 44 has no name: the table's own length bounds it
+  ok   kind -1 has no name
+  ok   the azimuthal equal-area: equal-area, azimuthal, clipped at 180 - 0.001
+  ok   the Mercator: conformal, not clipped
+  ok   kind 44 has no traits
+  ok   the Bonne (38th, counted from 1) claims equal area and no symmetry about the equator
+  ok   there is no 45th kind to claim anything
+  ok   claims are counted from 1: there is no 0th
+  ok   Mollweide (Newton on 2t + sin 2t)
+  ok   Equal Earth (its four coefficients)
+  ok   Natural Earth (its polynomial)
+  ok   Winkel tripel (Aitoff and equirectangular, averaged)
+  ok   Hammer
+  ok   orthographic
+  ok   azimuthal equidistant
+  ok   sinusoidal
+  ok   Mercator
+  ok   Eckert IV (Newton on its auxiliary angle)
+  ok   conformal conic, parallels 30 and 30
+  ok   Bonne, parallel 45
+  ok   all 44 projections invert their own forward at (12.5, 41.9) to 1e-6 degree
+  ok   the far side of the globe is not drawn: (170, 0) on the orthographic
+  ok   the near side is: (10, 0)
+  ok   a rotated orthographic inverts its forward too (geo_projection.zig's test)
+  ok   the Mercator has no image past 85.05 degrees
+  ok   a click outside the orthographic disc inverts to nothing (the answer is checked)
+  ok   a box contains its centre (geo_projection.zig's test)
+  ok   ...not (20, 0)
+  ok   ...not (0, 20)
+  ok   on a square's western meridian north of it: outside
+  ok   ...south of it: outside
+  ok   on its eastern meridian north of it: outside
+  ok   its middle: inside
+  ok   a triangle's western vertex meridian above it: outside
+  ok   the triangle holds (3, 2)
+  ok   the cap south of 60S holds the south pole (it wraps the antimeridian)
+  ok   ...and not the north pole
+  ok   the area of an octant is an eighth of the sphere: pi / 2 sr
+  ok   a triangle (0,0) (10,0) (0,10), anticlockwise: its spherical excess 0.015308233537242411 sr
+  ok   ...clockwise: the same, negative
+  ok   halfway from (0, 0) to (90, 0) on the great circle: (45, 0)
+  (scene wall time: 4 ms)
+
+-- Scene 3. lines and rings on paper: pieces, seams, fills, holes, the graticule, fits, hexagons, circles --
+  ok   a line along the equator is one piece of two points, from (480, 250)
+  ok   ...to 480 + 150 (10 pi / 180)
+  ok   a line across the seam is cut in two
+  ok   a ring is closed on the paper: its last point is its first (the same rotated point placed again)
+  ok   a small square fills as one polygon
+  ok   a square with a hole fills as one polygon, the hole bridged in
+  ok   ...and no hole was dropped
+  ok   an outer ring across the antimeridian is cut in two
+  ok   ...and its one hole is counted as dropped
+  ok   a graticule step of 0 or less means 10: 36 meridians and 17 parallels
+  ok   the whole sphere fitted into 960 x 500
+  ok   two places fitted into a 100 px square
+  ok   nothing on the visible side: no fit
+  ok   hexagonal bins: (0,0) and (0.1,0.1) share a cell; (6,6) is the cell at (3 sqrt 3, 6) (square roots and products only)
+  ok   a hexagon's first corner is at 30 degrees: (cos 30, sin 30)
+  ok   a circle is closed: its last point is computed as its first
+  ok   ...and starts due north, at (0, 10)
+  ok   a circle of fewer than 8 points is made of 8
+  (scene wall time: 1 ms)
+
+-- Scene 4. point patterns: neighbours, Clark-Evans, K, G, F, centres, the ellipse, seeded patterns --
+  ok   nearest neighbours along a meridian, 1 and 2 degrees on the 6371.0088 km sphere
+  ok   the length of a ring, closed
+  ok   Clark-Evans of a 1-degree square of 4 places in 10000 km2, no perimeter
+  ok   Clark-Evans with no area: zeros
+  ok   Ripley's K of 3 places at 150 and 250 km, area 600: pair counts 2 and 4 times 100
+  ok   G of the same: 2 of 3 within 150 km, all within 250 (2/3 is one division)
+  ok   the mean centre of two places either side of the pole is the pole
+  ok   the ellipse of a cross 2 by 4 degrees: centre, standard distance, axes, bearing 0
+  ok   an ellipse ring with its major axis east starts 100 km east, on the equator
+  ok   an ellipse ring of fewer than 3 points is made of 3
+  ok   20 places sampled inside the window: 40 numbers
+  ok   the same seed samples the same places
+  ok   another seed samples others
+  ok   every sampled place is inside the window's box
+  ok   a hard core of 20 places 20 km apart: no pair closer (haversine on 6371 km, so 19.99)
+  ok   a Matern cluster keeps only places inside the window, at most 20
+  ok   the K envelope: three numbers a radius, lo <= mean <= hi at each
+  ok   F rises from 0 to 1 and never falls
+  ok   F reaches 1 past the window's diagonal
+  (scene wall time: 0 ms)
+
+-- Scene 5. fields: the grid, the mask, kernel density, sampling, contours, the raster, the ESRI ASCII grid --
+  ok   a grid of 20 km cells over a 1-degree box starts at its corner, 6 x 6 nodes
+  ok   ...its latitude step is 20 km: (20 / 6371.0088) / (pi / 180)
+  ok   a box of fewer than four numbers has no grid
+  ok   the mask of a 3 x 3 grid over a 2-degree square: the four nodes inside
+  ok   quartic density at the point itself: 3 / (pi 10^2) per km2
+  ok   0.1 degree south and 0.1 degree west are the same distance: the same value
+  ok   clipped to a window: 9 nodes inside known, 16 outside unknown
+  ok   a bandwidth of 0 gives 0 everywhere
+  ok   statistics of an all-unknown field: [0, 0, 0, 2]
+  ok   a quarter of the way along the bottom row: 0.25 (weights 0.75 and 0.25)
+  ok   past the grid's eastern node: unknown
+  ok   west of the grid: unknown
+  ok   one corner unknown: the known three renormalised, 1.25 / 0.75 (dyadic weights)
+  ok   the contour round a peak is closed: five points, the last the first
+  ok   ...every crossing halfway between nodes: coordinates in {0.5, 1, 1.5}
+  ok   a cell with an unknown corner draws no contour
+  ok   a 2 x 2 raster of a field of 5 in class [0, 10]: four pixels of the palette at alpha 200
+  ok   a raster of width 0 is the empty text
+  ok   a palette shorter than its classes: the empty text
+  ok   an ASCII grid by its corner: nodes half a cell in
+  ok   ...its rows flipped south first, NODATA unknown
+  ok   by its centre: nodes where it says
+  ok   Zig's number forms: 1_000, 0x1p-1, +2 and .5
+  ok   a header key it does not know: no grid
+  ok   data shorter than the header says: no grid
+  ok   a value that is no number: no grid
+  (scene wall time: 0 ms)
+
+-- Scene 6. interpolation: IDW, the variogram and its fit, kriging, cross-validation --
+  ok   gamma at 0 is 0 whatever the nugget
+  ok   spherical past the range: the whole sill, 3
+  ok   exponential at its practical range: 1 - e^-3
+  ok   gaussian at its practical range: 1 - e^-3
+  ok   a model past the three: 0
+  ok   IDW is the measurement at a sample: 10 and 20
+  ok   ...and weighs 1/d^2 between: (0, 1)
+  ok   a node outside the window is unknown
+  ok   the empirical variogram: (1 + 4) / (2 x 2) from 2 pairs, 9 / 2 from 1
+  ok   ...at their mean distances
+  ok   the spherical fit of an exact spherical: range 100 +- 1, nugget 0.5 and sill 2 +- 0.05
+  ok   the best of the three is the spherical
+  ok   a model past the three fits nothing
+  ok   kriging honours a sample: 10 there, with variance 0
+  ok   the kriged field at the three sampled nodes: 10, 20, 30, variance 0
+  ok   one sample is too few to krige
+  ok   cross-validating a constant field: no error at all
+  (scene wall time: 0 ms)
+
+-- Scene 7. the ellipsoid: the table, geodesics, rhumb lines, the meridian, ECEF and ENU, the area --
+  ok   the 15th ellipsoid is the old sphere
+  ok   there is no 16th
+  ok   nor a 0th
+  ok   the 7th is Bessel 1841
+  ok   WGS84: a, f, b, e2, e'2 and the third flattening
+  ok   ...its surface, 2 pi (a^2 + b^2 atanh(e) / e), to 1 m2
+  ok   ...its authalic radius, to 1e-6 m
+  ok   ...its quarter meridian, 10001965.729 m (the series in n), to 1 mm
+  ok   there is no 16th ellipsoid's data
+  ok   the sphere: f, e2, e'2 and n are 0 exactly, b is a
+  ok   ...its surface is 4 pi R^2
+  ok   ...its quarter meridian pi R / 2, to 1e-6 m
+  ok   on the sphere, a quarter of the equator: pi R / 2 m, due east, closed form (0 iterations)
+  ok   WGS84 equator to pole along a meridian: the quarter meridian, to 1 mm
+  ok   WGS84 a quarter of the equator: a pi / 2
+  ok   JFK to LHR: 5551759.4003 m to 1 mm, leaving at 51.1988828456 degrees
+  ok   (0, 0) to (1, 1) on WGS84: 156899.5683 m to 1 mm
+  ok   the direct problem from JFK along that azimuth and distance arrives at LHR
+  ok   a geodesic line ends exactly where it was asked to
+  ok   a line of fewer than 2 points is made of 2
+  ok   a rhumb due east along the equator: 10 degrees of a, bearing 90
+  ok   1000 km due north: longitude 0, and the meridian arc to the latitude reached is 1000 km
+  ok   the latitude at the meridian arc of 45 degrees is 45
+  ok   the parallel at 60N on WGS84: 2 pi N cos 60
+  ok   ECEF of a height over the north pole and back: (90, 0, h)
+  ok   (45, 45, 100 m) to ECEF and back
+  ok   a place to ENU about another and back
+  ok   on the sphere, a triangle's area is its excess R^2 (to 1000 m2) and its perimeter the sum of its arcs
+  (scene wall time: 0 ms)
+
+-- Scene 8. point processes: counts, expectations, generation, thinning, the envelope --
+  ok   the 7th process is SSI
+  ok   there is no 8th
+  ok   nor a 0th
+  ok   a Poisson count at rate 10, seed 7: 9
+  ok   at rate 3.5, seed 1: 2
+  ok   at rate 1000, seed 42 (two draws of 500): 1028
+  ok   at rate 0.5, seed 99: 0
+  ok   at a negative rate: 0
+  ok   Matern II's ceiling at a proposal of 0: 0
+  ok   ...at an enormous proposal: 1 / (pi r^2)
+  ok   expected count of a binomial 30: 30
+  ok   of an inhomogeneous surface [1, unknown, 3] over 3 km2: the mean 4/3 times 3 (the unknown read as 0)
+  ok   of a Matern cluster 0.01 x 200 x 10 x (100 / 200): 10
+  ok   of a Matern II with no radius: its proposal times the area, 100
+  ok   a kind past the seven is Poisson: 2 x 5
+  ok   a binomial pattern of 20 in the window: 40 numbers, all inside
+  ok   the same seed draws the same pattern
+  ok   a cap of 5 keeps 5
+  ok   a Poisson at intensity 0 draws nothing
+  ok   an inhomogeneous process over a zero surface draws nothing
+  ok   an SSI of 12 places 25 km apart: no pair closer (haversine on 6371 km, so 24.99)
+  ok   thinning 10 places at p 0.5, seed 5: places 1, 2, 3, 7, 8 (counted from 0)
+  ok   thinning at p 0 keeps nothing
+  ok   escapes: below the band, above it, inside it
+  ok   an envelope shorter than three a radius: nothing
+  ok   the G envelope of a binomial: three numbers a radius, ordered, all in [0, 1]
+  (scene wall time: 0 ms)
+
+-- Scene 9. distortion: Tissot from the Jacobian, the gallery's claims, the summary, UTM --
+  ok   the equirectangular at (0, 0): h, k and the areal scale 1, no angular deformation
+  ok   ...at (0, 60): k = 1 / cos 60 = 2
+  ok   every projection that claims equal area has areal scale 1 at (20, 30) and (-100, -50)
+  ok   every projection that claims conformality deforms no angle at (20, 30) and (-40, -50)
+  ok   at the pole a parallel has no length: no distortion answered
+  ok   the equirectangular summary samples all 648 places and its areal scale is never below 1
+  ok   a summary of fewer than 2 x 2 samples 2 x 2
+  ok   an indicatrix behind the globe has no point on the paper
+  ok   Norway's exception: (5, 60) is zone 32
+  ok   Svalbard's: (10, 78) is zone 33
+  ok   Buenos Aires: zone 21 south, meridian -57, band H, northing 10000000
+  ok   past 84 N: band Z
+  ok   UTM zone 31: transverse Mercator, scale 0.9996, the rest 0 but the rotation and the precision
+  ok   ...rotated to its meridian, 3 E
+  ok   a zone below 1 is zone 1: meridian 177 W
+  ok   the orthographic and Equal Earth claim what they are
+  (scene wall time: 0 ms)
+
+-- Scene 10. furniture and flow: the Julian day, the sun, the scale bar, streamlines, arrows --
+  ok   1999-12-31 00:00 is Julian day 2451543.5 (floors, whole numbers and halves)
+  ok   2000-02-29 06:00 is 2451603.75
+  ok   the sun at J2000.0: declination, subsolar longitude, equation of time
+  ok   the antisolar point sees the sun at -90
+  ok   a quarter turn away the sun is on the horizon
+  ok   the terminator of a sun over (0, 0) passes the pole: its first point (0, 90)
+  ok   a circle 45 degrees round the sun closes on itself: its last point is its first, (0, 45)
+  ok   a night cap of fewer than 8 points is made of 8
+  ok   a 100 px scale bar at the equator: 5000 km (a nice number, 5 x 10^3), the map's scale varying
+  ok   ...drawn 5000 km long in pixels: 5000 x (0.1 degree on the paper) / (0.1 degree of the equator)
+  ok   a streamline east across a uniform wind: half a degree a step, exactly
+  ok   a streamline seeded off the grid is its seed alone
+  ok   the speed between nodes of a uniform wind of 1
+  ok   the speed off the grid: 0
+  ok   the first arrow: at (0, 0), (1, 0), speed 1
+  ok   every node when every is 0: 121 arrows
+  ok   evenly spaced streamlines: [n, ends, points], ends rising, the length they add up to
+  ok   ...the first along the seed's latitude, 5
+  ok   a separation of 0 draws no streamline
+  (scene wall time: 0 ms)
+
+-- Scene 11. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL ringarea(5): a number where a list is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL ringarea([0, "a", ...]): a text in a list of numbers -- got ANSWER 0.00000013919824914356732, wanted a refusal naming the function
+  FAIL ringarea([0, [1], ...]): a list in a list of numbers -- got ANSWER 0.00000013919824914356732, wanted a refusal naming the function
+  FAIL project(P, "a", 0): a text where a number is wanted -- got ANSWER a list of 2, wanted a refusal naming the function
+  FAIL haversine(0, 0, 0): a missing argument -- got ANSWER 0, wanted a refusal naming the function
+  FAIL haversine(0, 0, 0, 0, 0): an extra argument -- got ANSWER 0, wanted a refusal naming the function
+  FAIL project with the kind 2.5: no whole number -- got ANSWER a list of 2, wanted a refusal naming the function
+  FAIL project with the kind 1e20: past a 64-bit integer (the Zig stops) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL sampleinside of 2.5 places -- got ANSWER a list of 4, wanted a refusal naming the function
+  FAIL sampleinside of NaN places (the Zig stops) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL sampleinside of infinity places (the Zig stops) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL circle of 8.5 points -- got ANSWER a list of 18, wanted a refusal naming the function
+  FAIL a grid of 2.5 nodes a row -- got ANSWER a list of 6, wanted a refusal naming the function
+  FAIL a grid of 2^40 x 2^40 nodes: the count overflows (the Zig stops) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL julianday of the year 2000.5 -- got ANSWER 2451544.5, wanted a refusal naming the function
+  FAIL julianday of the year 3000000000: past a 32-bit integer (the Zig stops) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL kindname(1e20): past a 64-bit integer (the Zig stops) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL utmzone at longitude NaN (the Zig stops) -- got ANSWER a list of 6, wanted a refusal naming the function
+  FAIL readasciigrid(5): a number where a text is wanted -- got ANSWER a list of 0, wanted a refusal naming the function
+  FAIL fitvariogram with the model NaN (the Zig stops) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL variogramat with the model 0.5 -- got ANSWER 0.14950000000000002, wanted a refusal naming the function
+  FAIL hexbin of a place at 1e300: its cell is past a 64-bit integer (the Zig stops) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL an SSI of 50 places with a cap of 5: more than its buffer holds (the Zig writes past it and stops) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL geodesicline of NaN points (the Zig stops) -- got ANSWER a list of 200000, wanted a refusal naming the function
+  FAIL ellipsoidname(1.5) -- got ANSWER WGS84, wanted a refusal naming the function
+  FAIL an intensity surface holding the text "x" (only the unknown "" is read, as 0) -- got ANSWER 4, wanted a refusal naming the function
+  FAIL haversine of 2^53 + 1: an integer no double holds -- got ANSWER 3541.316850948166, wanted a refusal naming the function
+  ok   after a refusal the library still answers
+  (scene wall time: 925 ms)
+
+-- Scene 12. size: answers past every clamp of the bridge --
+  ok   a circle asked for 5000 points is clamped to 3600, closed: 7202 numbers
+  ok   a geodesic line asked for 150000 points is clamped to 100000: 200000 numbers
+  ok   ...and still ends exactly where it was asked to
+  ok   nearest neighbours of 3000 places 0.1 degree apart: 3000 distances, each about 11.1 km
+  ok   a density on a 200 x 200 grid: 40000 values
+  ok   a graticule every degree: 360 meridians and 161 parallels
+  (scene wall time: 96 ms)
+
+geo guard: 343 passed, 27 failed, 0 not run, of 370 assertions
