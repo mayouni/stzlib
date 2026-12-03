@@ -1,0 +1,58 @@
+# neural_refusal_e.haro -- one child case of part E of the neural guard, run as a child process
+#
+# FROZEN with neural_guard.haro once part E's cases are written (stzlib-rust batch 7, 2026-12-03). It loads the library
+# STZ_NEURAL_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code. No
+# case loads a model. Each number past its type is one the Zig bridge converts with @intFromFloat, which stops the
+# host there.
+#
+#   haro neural_refusal_e.haro <case>
+
+LoadLib(SysGet("STZ_NEURAL_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "bigbudget"
+		xA = stzengineneuralslotsetbudget(1e300)
+	elseif tCase = "bigname"
+		xA = stzengineneuralslotnameat(3000000000)
+	elseif tCase = "fractionname"
+		xA = stzengineneuralslotnameat(1.5f)
+	elseif tCase = "bigstat"
+		xA = stzengineneuralslotstat(3000000000)
+	elseif tCase = "bigspec"
+		xA = stzengineneuralgeneratespec("hi", 3000000000, 2)
+	elseif tCase = "biglookup"
+		xA = stzengineneuralgeneratelookup("hi", 4, 2, 3000000000)
+	elseif tCase = "bigtopk"
+		xA = stzengineneuralgenstart("hi", 4, 0, 1, 3000000000, 0)
+	elseif tCase = "bigreuse"
+		xA = stzengineneuralgensetprefixreuse(3000000000)
+	elseif tCase = "bigsave"
+		xA = stzengineneuralgenprefixsave("x", 3000000000)
+	elseif tCase = "numbername"
+		xA = stzengineneuralslotload(5, "x")
+	elseif tCase = "extra"
+		xA = stzengineneuralslotcount(1)
+	elseif tCase = "missing"
+		xA = stzengineneuralgeneratecont("hi", 4, 0, 1, 0)
+	elseif tCase = "after"
+		try
+			xA = stzengineneuralslotstat(3000000000)
+		catch e
+			xA = 0
+		end
+		xA = stzengineneuralslotcount()
+	else
+		Raise("neural_refusal_e: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
