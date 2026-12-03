@@ -1,0 +1,713 @@
+# stats_guard_b.haro -- part (b) of the stats guard (STATS-SPLIT-01): special functions, hypothesis tests, Tukey
+#
+# WHAT THIS IS. The 42 names of part (b) -- 17 special functions and distributions (special.zig), 8 hypothesis tests
+# (hypothesis.zig) and 17 of Tukey's exploratory tier (eda.zig) -- called as their Softanza classes call them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/special.zig, hypothesis.zig, eda.zig and
+# ring_bridge_stats.zig at stzlib 9f08c4dec (their test blocks give the published values: erf, the normal, t, chi-square
+# and F quantiles, R's medpolish "deaths" example, the fourths at every n mod 4, the resistant line with a wild point),
+# and computed by hand. Where a hand value needed a calculator (a square root, a logarithm, a closed form of the t
+# distribution), it was Python's math module, checked against scipy -- a third implementation -- and never either
+# library. Loaded by stats_guard.haro, which holds the scaffolding; its children are stats_refusal_b.haro.
+#
+# The contract as the Zig writes it. Special functions: erf through the regularized gamma P(1/2, x^2); gamma and lgamma
+# are Zig std's (a factorial table to 22, +inf at 0, NaN at a negative whole number, 0 below -184, +inf above 172);
+# a parameter out of its domain answers NaN; a quantile answers -inf at p 0, +inf at p 1, NaN outside; the critical value
+# takes a level in percent and answers t when df > 0, else the normal one; the binomial upper tail is 1 for k <= 0 and
+# 0 for k > n. A test answers the list [statistic, df, p-value, effect size, n, ok], and ok 0 means NO TEST WAS RUN:
+# every field is then 0 (FailedB). Tukey: fourths by depth (d(M) = (n+1)/2, d(F) = (floor(d(M))+1)/2), the percentile
+# quartiles linear between ranks, fences at the multiplier times the spread (a convention from 0.5 takes the percentile
+# quartiles), letter values row by row [depth, lower, upper, mid, spread] until the depth is 1 (levels clamped to 1..32),
+# mad unscaled, the biweight midvariance, the trimean (F + 2M + F)/4, the median polish [common, rows, columns, residual
+# rows, sweeps, converged], the resistant line [slope, intercept, last pass], spread-level and non-additivity [slope,
+# intercept, power = 1 - slope, ok], the ladder's rungs [power, slope, residual fourth-spread, ok], R's smoothers by
+# kind 0..5 (3, 3R, S, 3RSS, 3RS3R, 3RSR) and end rule 1 copy, 2 Tukey, Hanning, window medians and 4253H. A list
+# answer that has no data answers the empty text, and mad, biweight and trimean answer 0.
+#
+# Exact values are whole numbers, halves, quarters and eighths, which the arithmetic gives exactly in any order (the
+# depth averages, the medians of the polish, the closed tables of the smoothers); a value through a logarithm, an
+# exponential, a continued fraction or a bisection is compared within a bound (ChkNearB). The bound of a published value
+# is the Zig test block's own; a hand value's is 1e-14 to 1e-12 near 1, a thousand times the last-bit error or more.
+#
+# TWO LOCAL CHECKS. ChkNearB is the master's ChkNear with Near read as the boolean it is: the master's line 103 compares
+# Near(...) with 1, which Haro refuses (TYPE_MISMATCH), so every ChkNear fails on any library (reported to the desk with
+# evidence, 2026-12-03, at phase 2 of part (a)); the master is frozen and this part cannot use it. ChkNanB passes a NaN
+# of either sign, since Zig's NaN and a NaN made by inf - inf differ in their sign bit.
+#
+#   b6  the input rule and the NaN reaches of @max and @min, each case in a child process (stats_refusal_b.haro)
+#
+# THE LAW. This file and stats_refusal_b.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# ASSERTION COUNT, counted with
+#   grep -cE "^\s*(Chk|ChkNear|ChkNearB|ChkNanB|ChkRefused|ChkAnswer)\(" stats_guard_b.haro
+# 295 -- 42 for the seam, 253 in scenes b1 to b6 (83, 64, 29, 35, 18, 24).
+
+func CountB
+	return 295
+end
+
+func PartB
+	SceneB("b0. the seam: the 42 names of part (b) answer a call", 0)
+	SceneB("b1. special functions and distributions", 1)
+	SceneB("b2. hypothesis tests", 2)
+	SceneB("b3. Tukey: fourths, quartiles, fences, letter values, mad, biweight, trimean", 3)
+	SceneB("b4. Tukey: median polish, the resistant line, spread-level, the ladder, non-additivity", 4)
+	SceneB("b5. Tukey: the smoothers", 5)
+	SceneB("b6. the input rule, and NaN at @max and @min", 6)
+end
+
+func SceneB(tTitle, nWhich)
+	nT0 = SceneOpen(tTitle)
+	try
+		if nWhich = 0
+			SceneB0()
+		elseif nWhich = 1
+			SceneB1()
+		elseif nWhich = 2
+			SceneB2()
+		elseif nWhich = 3
+			SceneB3()
+		elseif nWhich = 4
+			SceneB4()
+		elseif nWhich = 5
+			SceneB5()
+		else
+			SceneB6()
+		end
+	catch e
+		SceneRaised(e)
+	end
+	SceneClose(nT0)
+end
+
+# ---- the local checks ---------------------------------------------------------------------------------------------------
+
+# a number within xTol of xWant (Near answers a boolean)
+func ChkNearB(tWhat, xGot, xWant, xTol)
+	bOk = false
+	if IsNumber(xGot)
+		bOk = Near(xGot, xWant, xTol)
+	end
+	if bOk
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "] within " + String(xTol)
+	end
+end
+
+# a NaN, of either sign
+func ChkNanB(tWhat, xGot)
+	bOk = false
+	if IsNumber(xGot)
+		if SubStr(String(xGot), "nan") > 0
+			bOk = true
+		end
+	end
+	if bOk
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted NaN"
+	end
+end
+
+# the rows of a list of lists, each joined by commas, the rows by semicolons
+func RowsB(vL)
+	tOut = ""
+	nN = Len(vL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ";"
+		end
+		tOut = tOut + Joined(vL[k])
+	end
+	return tOut
+end
+
+# the answer of a test that was not run: every field 0, ok 0
+func FailedB
+	return "0,0,0,0,0,0"
+end
+
+# ---- scene b0: the seam (42) ---------------------------------------------------------------------------------------------
+# Each name inside its own try, on a case whose answer is exact or published.
+
+func SceneB0
+	try
+		Chk("stzenginetukeyfourths of 1, 2, 3, 4: depths 1.5 and 3.5 -> 1.5, 3.5", Joined(stzenginetukeyfourths([1, 2, 3, 4])), "1.5,3.5")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeyfourths raised: " + e
+	end
+	try
+		Chk("stzenginetukeyquartiles of 1, 2, 3, 4: ranks 0.75 and 2.25 -> 1.75, 3.25", Joined(stzenginetukeyquartiles([1, 2, 3, 4])), "1.75,3.25")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeyquartiles raised: " + e
+	end
+	try
+		Chk("stzenginetukeyfences of 1, 2, 3, 4 at 1.5, by the fourths: 1.5 - 3, 3.5 + 3", Joined(stzenginetukeyfences([1, 2, 3, 4], 1.5, 0)), "-1.5,6.5")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeyfences raised: " + e
+	end
+	try
+		Chk("stzenginetukeylettervalues of 1..9 at 3 levels: M, F, E", Len(stzenginetukeylettervalues([1, 2, 3, 4, 5, 6, 7, 8, 9], 3)), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeylettervalues raised: " + e
+	end
+	try
+		Chk("stzenginetukeymad of 1, 2, 3, 4, 100: |x - 3| = 2 1 0 1 97 -> 1", stzenginetukeymad([1, 2, 3, 4, 100]), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeymad raised: " + e
+	end
+	try
+		ChkNearB("stzenginetukeybiweight of 1, 2, 3, 4, 100 at c 9: 5 num / den^2 by hand", stzenginetukeybiweight([1, 2, 3, 4, 100], 9), 2.0289119132821813, 0.000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeybiweight raised: " + e
+	end
+	try
+		Chk("stzenginetukeytrimean of 1..5: (2 + 2*3 + 4) / 4 = 3", stzenginetukeytrimean([1, 2, 3, 4, 5]), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeytrimean raised: " + e
+	end
+	try
+		Chk("stzenginetukeypolish of [[1, 2], [3, 4]]: the common value 2.5", stzenginetukeypolish([[1, 2], [3, 4]], 0.01, 10)[1], 2.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeypolish raised: " + e
+	end
+	try
+		Chk("stzenginetukeyline of y = 2x on 1..6, no extra pass: slope 2, intercept 0, pass 0", Joined(stzenginetukeyline([1, 2, 3, 4, 5, 6], [2, 4, 6, 8, 10, 12], 0)), "2,0,0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeyline raised: " + e
+	end
+	try
+		Chk("stzenginetukeyspreadlevel of spreads equal to medians 2, 8: slope 1, power 0", Joined(stzenginetukeyspreadlevel([2, 8], [2, 8])), "1,0,0,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeyspreadlevel raised: " + e
+	end
+	try
+		Chk("stzenginetukeyladder of [[1, 2], [3, 4]] at power 1: an additive table, slope 0, scale 0", Joined(stzenginetukeyladder([[1, 2], [3, 4]], [1])[1]), "1,0,0,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeyladder raised: " + e
+	end
+	try
+		Chk("stzenginetukeynonadditivity of [[1, 2], [3, 4]]: residuals 0, slope 0, power 1", Joined(stzenginetukeynonadditivity([[1, 2], [3, 4]])), "0,0,1,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeynonadditivity raised: " + e
+	end
+	try
+		Chk("stzenginetukeythreshold: eda.RECOMMEND_THRESHOLD, 0.5", stzenginetukeythreshold(), 0.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeythreshold raised: " + e
+	end
+	try
+		Chk("stzenginetukeysmooth of 1, 5, 2, 8, 3 by 3, ends copied: 1, 2, 5, 3, 3", Joined(stzenginetukeysmooth([1, 5, 2, 8, 3], 0, 1, 0, 0)), "1,2,5,3,3")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeysmooth raised: " + e
+	end
+	try
+		Chk("stzenginetukeyhanning of 0, 4, 0, 4: 0, 2, 2, 4", Joined(stzenginetukeyhanning([0, 4, 0, 4])), "0,2,2,4")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeyhanning raised: " + e
+	end
+	try
+		Chk("stzenginetukeywindowmedians of 1, 3, 2, 5 by 2: 2, 2.5, 3.5", Joined(stzenginetukeywindowmedians([1, 3, 2, 5], 2)), "2,2.5,3.5")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeywindowmedians raised: " + e
+	end
+	try
+		Chk("stzenginetukeysmooth4253h of one spike of 10 in zeros: all zeros", Joined(stzenginetukeysmooth4253h([0, 0, 0, 10, 0, 0, 0], 0)), "0,0,0,0,0,0,0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetukeysmooth4253h raised: " + e
+	end
+	try
+		Chk("stzengineerf of 0: 0", stzengineerf(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineerf raised: " + e
+	end
+	try
+		Chk("stzengineerfc of 0: Q(1/2, 0) = 1", stzengineerfc(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineerfc raised: " + e
+	end
+	try
+		Chk("stzenginelgamma of 1: log 0! = 0", stzenginelgamma(1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelgamma raised: " + e
+	end
+	try
+		Chk("stzenginegammafn of 5: 4! = 24", stzenginegammafn(5), 24)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegammafn raised: " + e
+	end
+	try
+		Chk("stzenginegammap of 1 at 0: 0", stzenginegammap(1, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegammap raised: " + e
+	end
+	try
+		Chk("stzenginebinomialuppertail of k 0: P(X >= 0) = 1", stzenginebinomialuppertail(0, 5, 0.3), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebinomialuppertail raised: " + e
+	end
+	try
+		Chk("stzenginegammaq of 1 at 0: 1", stzenginegammaq(1, 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegammaq raised: " + e
+	end
+	try
+		Chk("stzenginebetai of 2, 3 at 1: 1", stzenginebetai(2, 3, 1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebetai raised: " + e
+	end
+	try
+		Chk("stzenginenormalcdf of 0: 0.5", stzenginenormalcdf(0), 0.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenormalcdf raised: " + e
+	end
+	try
+		Chk("stzenginenormalquantile of 0: -inf", stzenginenormalquantile(0), "-inf")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenormalquantile raised: " + e
+	end
+	try
+		Chk("stzenginetcdf of 0 at df 5: 0.5", stzenginetcdf(0, 5), 0.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetcdf raised: " + e
+	end
+	try
+		Chk("stzenginetquantile of 1 at df 4: inf", stzenginetquantile(1, 4), "inf")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetquantile raised: " + e
+	end
+	try
+		Chk("stzenginechi2cdf of 0 at df 3: 0", stzenginechi2cdf(0, 3), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginechi2cdf raised: " + e
+	end
+	try
+		Chk("stzenginechi2quantile of 0 at df 3: -inf", stzenginechi2quantile(0, 3), "-inf")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginechi2quantile raised: " + e
+	end
+	try
+		Chk("stzenginefcdf of 0 at 3, 10: 0", stzenginefcdf(0, 3, 10), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefcdf raised: " + e
+	end
+	try
+		Chk("stzenginefquantile of 1 at 3, 10: inf", stzenginefquantile(1, 3, 10), "inf")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefquantile raised: " + e
+	end
+	try
+		ChkNearB("stzenginecriticalvalue of 95 at df 0: the normal 1.959963984540054 (special.zig)", stzenginecriticalvalue(95, 0), 1.959963984540054, 0.0000000002)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecriticalvalue raised: " + e
+	end
+	try
+		Chk("stzenginetonesample of 1..5 against 3: t 0, df 4, p 1, effect 0, n 5, ok", Joined(stzenginetonesample([1, 2, 3, 4, 5], 3)), "0,4,1,0,5,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetonesample raised: " + e
+	end
+	try
+		Chk("stzenginetwelch of 1..5 against 2..6: t = -1 / sqrt(0.5 + 0.5) = -1", stzenginetwelch([1, 2, 3, 4, 5], [2, 3, 4, 5, 6])[1], -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetwelch raised: " + e
+	end
+	try
+		Chk("stzenginetstudent of 1..5 against 2..6: t = -1 / sqrt(2.5 * 0.4) = -1", stzenginetstudent([1, 2, 3, 4, 5], [2, 3, 4, 5, 6])[1], -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetstudent raised: " + e
+	end
+	try
+		Chk("stzenginetpaired of 1, 2, 3 against 0, 0, 0: df 2", stzenginetpaired([1, 2, 3], [0, 0, 0])[2], 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetpaired raised: " + e
+	end
+	try
+		Chk("stzenginechi2gof of 10, 20, 30 against 20 each: 100/20 + 0 + 100/20 = 10", stzenginechi2gof([10, 20, 30], [20, 20, 20])[1], 10)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginechi2gof raised: " + e
+	end
+	try
+		Chk("stzenginechi2independence of [[10, 20], [30, 40]]: n 100", stzenginechi2independence([10, 20, 30, 40], 2, 2)[5], 100)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginechi2independence raised: " + e
+	end
+	try
+		Chk("stzengineanova of 1, 2, 3 | 4, 5, 6: F = 13.5 / (4/4) = 13.5", stzengineanova([1, 2, 3, 4, 5, 6], [3, 3])[1], 13.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineanova raised: " + e
+	end
+	try
+		Chk("stzenginecorrelationtest of y = 2x: r 1, statistic inf, p 0", Joined(stzenginecorrelationtest([1, 2, 3], [2, 4, 6])), "inf,1,0,1,3,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecorrelationtest raised: " + e
+	end
+end
+
+# ---- scene b1: special functions and distributions ------------------------------------------------------------------------
+# Published values are special.zig's test blocks, within their own bounds; the rest by hand: sqrt(pi) = 1.7724538509055159,
+# 1 - e^-2.5 = 0.9179150013761012, I_0.4(2, 3) = 1 - 0.6^4 - 4 (0.4)(0.6)^3 = 0.5248, the t distribution at 2 df
+# F(t) = 1/2 + t / (2 sqrt(2 + t^2)), and the binomial tails as sums of (n choose k) / 2^n.
+
+func SceneB1
+	ChkNearB("erf(1) = 0.8427007929497149 (special.zig)",                 stzengineerf(1), 0.8427007929497149, 0.00000000000001)
+	ChkNearB("erf(-1) = -0.8427007929497149, odd",                         stzengineerf(-1), -0.8427007929497149, 0.00000000000001)
+	ChkNearB("erf(2) = 0.9953222650189527 (special.zig)",                 stzengineerf(2), 0.9953222650189527, 0.00000000000001)
+	ChkNearB("erf(0.5) = 0.5204998778130465 (special.zig)",               stzengineerf(0.5), 0.5204998778130465, 0.00000000000001)
+	ChkNanB("erf(NaN) is NaN",                                             stzengineerf(Pow(10, 400) - Pow(10, 400)))
+	ChkNearB("erfc(1) = 0.15729920705028513 (special.zig)",               stzengineerfc(1), 0.15729920705028513, 0.00000000000002)
+	ChkNearB("erfc(2) = 0.004677734981047266 (special.zig)",              stzengineerfc(2), 0.004677734981047266, 0.000000000000005)
+	ChkNearB("erfc(6) = 2.1519736712498913e-17, kept from cancellation (read times 1e17)", stzengineerfc(6) * 100000000000000000.0f, 2.1519736712498913, 0.0000000003)
+	ChkNearB("erfc(-1) = 1 + erf(1)",                                      stzengineerfc(-1), 1.8427007929497148, 0.00000000000001)
+	Chk("gamma(1) = 0! = 1",                                               stzenginegammafn(1), 1)
+	Chk("gamma(0) = 1/0 = inf",                                            stzenginegammafn(0), "inf")
+	ChkNanB("gamma(-2): a pole, NaN",                                      stzenginegammafn(-2))
+	Chk("gamma(200): past 172, inf",                                       stzenginegammafn(200), "inf")
+	Chk("gamma(-201.5): below -184, (-201.5 mod 2) = 0.5 -> +0",           stzenginegammafn(-201.5), 0)
+	ChkNearB("gamma(0.5) = sqrt(pi) = 1.7724538509055159",                 stzenginegammafn(0.5), 1.7724538509055159, 0.0000000000001)
+	ChkNearB("gamma(-0.5) = -2 sqrt(pi) = -3.5449077018110318",            stzenginegammafn(-0.5), -3.5449077018110318, 0.000000000001)
+	ChkNearB("gamma(4.5) = 105/16 sqrt(pi) = 11.631728396567448",          stzenginegammafn(4.5), 11.631728396567448, 0.000000000001)
+	ChkNearB("lgamma(0.5) = log sqrt(pi) = 0.5723649429247",               stzenginelgamma(0.5), 0.5723649429247, 0.00000000000001)
+	ChkNearB("lgamma(3) = log 2! = 0.6931471805599453",                    stzenginelgamma(3), 0.6931471805599453, 0.000000000000001)
+	ChkNearB("lgamma(-0.5) = log |gamma(-0.5)| = log(2 sqrt(pi))",         stzenginelgamma(-0.5), 1.2655121234846454, 0.000000000001)
+	ChkNearB("lgamma(200) = log 199! = 857.9336698258575, Lanczos in logs", stzenginelgamma(200), 857.9336698258575, 0.000000001)
+	Chk("lgamma(0) = inf",                                                 stzenginelgamma(0), "inf")
+	Chk("lgamma(-3) = inf",                                                stzenginelgamma(-3), "inf")
+	ChkNearB("P(1, 2.5) = 1 - e^-2.5 = 0.9179150013761012",                stzenginegammap(1, 2.5), 0.9179150013761012, 0.00000000000001)
+	ChkNearB("Q(1, 2.5) = e^-2.5 = 0.0820849986238988",                    stzenginegammaq(1, 2.5), 0.0820849986238988, 0.00000000000001)
+	ChkNearB("P(0.5, 1) = erf(1)",                                         stzenginegammap(0.5, 1), 0.8427007929497149, 0.00000000000001)
+	Chk("P(3, 0) = 0",                                                     stzenginegammap(3, 0), 0)
+	Chk("Q(3, 0) = 1",                                                     stzenginegammaq(3, 0), 1)
+	ChkNanB("P(-1, 1): a not above 0, NaN",                                stzenginegammap(-1, 1))
+	ChkNanB("P(0, 1): a not above 0, NaN",                                 stzenginegammap(0, 1))
+	ChkNanB("Q(1, -1): x below 0, NaN",                                    stzenginegammaq(1, -1))
+	ChkNearB("I_0.4(2, 3) = 0.5248",                                       stzenginebetai(2, 3, 0.4), 0.5248, 0.00000000000001)
+	ChkNearB("I_0.6(3, 2) = 1 - I_0.4(2, 3) = 0.4752",                     stzenginebetai(3, 2, 0.6), 0.4752, 0.00000000000001)
+	ChkNearB("I_0.37(1, 1) = 0.37 (special.zig)",                          stzenginebetai(1, 1, 0.37), 0.37, 0.00000000000001)
+	Chk("I_0(2, 3) = 0",                                                   stzenginebetai(2, 3, 0), 0)
+	Chk("I_-1(2, 3) = 0",                                                  stzenginebetai(2, 3, -1), 0)
+	Chk("I_2(2, 3) = 1",                                                   stzenginebetai(2, 3, 2), 1)
+	ChkNanB("I_0.5(0, 1): a not above 0, NaN",                             stzenginebetai(0, 1, 0.5))
+	ChkNearB("binomial upper tail k 1, n 2, q 1/2: 1 - 1/4 = 0.75",        stzenginebinomialuppertail(1, 2, 0.5), 0.75, 0.00000000000001)
+	ChkNearB("binomial upper tail k 3, n 3, q 1/2: 1/8",                   stzenginebinomialuppertail(3, 3, 0.5), 0.125, 0.00000000000001)
+	ChkNearB("binomial upper tail k 2, n 4, q 1/2: 11/16",                 stzenginebinomialuppertail(2, 4, 0.5), 0.6875, 0.00000000000001)
+	Chk("binomial upper tail k -1: 1",                                     stzenginebinomialuppertail(-1, 5, 0.3), 1)
+	Chk("binomial upper tail k 6 above n 5: 0",                            stzenginebinomialuppertail(6, 5, 0.3), 0)
+	ChkNearB("normalcdf(1.96) = 0.9750021048517795 (special.zig)",        stzenginenormalcdf(1.96), 0.9750021048517795, 0.0000000000002)
+	ChkNearB("normalcdf(1) = 0.8413447460685429 (special.zig)",           stzenginenormalcdf(1), 0.8413447460685429, 0.0000000000002)
+	ChkNearB("normalcdf(-1) = 0.15865525393145705 (special.zig)",         stzenginenormalcdf(-1), 0.15865525393145705, 0.0000000000002)
+	ChkNearB("normalquantile(0.975) = 1.959963984540054 (special.zig)",   stzenginenormalquantile(0.975), 1.959963984540054, 0.0000000002)
+	ChkNearB("normalquantile(0.95) = 1.6448536269514722 (special.zig)",   stzenginenormalquantile(0.95), 1.6448536269514722, 0.0000000002)
+	ChkNearB("normalquantile(0.995) = 2.5758293035489004 (special.zig)",  stzenginenormalquantile(0.995), 2.5758293035489004, 0.0000000003)
+	ChkNearB("normalquantile(0.5) = 0",                                    stzenginenormalquantile(0.5), 0.0, 0.000000000001)
+	Chk("normalquantile(1) = inf",                                         stzenginenormalquantile(1), "inf")
+	ChkNanB("normalquantile(1.5): outside 0..1, NaN",                      stzenginenormalquantile(1.5))
+	ChkNearB("tcdf(1, 2) = 1/2 + 1/(2 sqrt 3)",                            stzenginetcdf(1, 2), 0.7886751345948129, 0.0000000000001)
+	ChkNearB("tcdf(-1, 2) = 1/2 - 1/(2 sqrt 3)",                           stzenginetcdf(-1, 2), 0.21132486540518708, 0.0000000000001)
+	ChkNearB("tcdf(2.7764451051977987, 4) = 0.975 (special.zig)",         stzenginetcdf(2.7764451051977987, 4), 0.975, 0.0000000001)
+	ChkNanB("tcdf at df 0: NaN",                                           stzenginetcdf(1, 0))
+	ChkNearB("tquantile(0.975, 4) = 2.7764451051977987 (special.zig)",    stzenginetquantile(0.975, 4), 2.7764451051977987, 0.000000003)
+	ChkNearB("tquantile(0.975, 1) = 12.706204736432095 (special.zig)",    stzenginetquantile(0.975, 1), 12.706204736432095, 0.00000002)
+	ChkNearB("tquantile(0.975, 9) = 2.2621571627409915 (special.zig)",    stzenginetquantile(0.975, 9), 2.2621571627409915, 0.000000003)
+	ChkNearB("tquantile(0.975, 30) = 2.0422724563012373 (special.zig)",   stzenginetquantile(0.975, 30), 2.0422724563012373, 0.000000003)
+	ChkNearB("tquantile(0.75, 2) = sqrt(2/3)",                             stzenginetquantile(0.75, 2), 0.816496580927726, 0.0000000001)
+	ChkNanB("tquantile at df -1: NaN (special.zig)",                       stzenginetquantile(0.5, -1))
+	Chk("tquantile(0, 4) = -inf",                                          stzenginetquantile(0, 4), "-inf")
+	ChkNearB("chi2cdf(2, 2) = P(1, 1) = 1 - e^-1",                         stzenginechi2cdf(2, 2), 0.6321205588285577, 0.00000000000001)
+	ChkNearB("chi2cdf(3.841458820694124, 1) = 0.95 (special.zig)",        stzenginechi2cdf(3.841458820694124, 1), 0.95, 0.0000000001)
+	Chk("chi2cdf(-1, 3) = 0",                                              stzenginechi2cdf(-1, 3), 0)
+	ChkNanB("chi2cdf at df 0: NaN",                                        stzenginechi2cdf(1, 0))
+	ChkNearB("chi2quantile(0.95, 1) = 3.841458820694124 (special.zig)",   stzenginechi2quantile(0.95, 1), 3.841458820694124, 0.000000004)
+	ChkNearB("chi2quantile(0.95, 2) = 5.991464547107979 (special.zig)",   stzenginechi2quantile(0.95, 2), 5.991464547107979, 0.000000006)
+	ChkNearB("chi2quantile(0.95, 9) = 16.918977604620448 (special.zig)",  stzenginechi2quantile(0.95, 9), 16.918977604620448, 0.00000002)
+	ChkNearB("chi2quantile(0.5, 2) = 2 log 2",                             stzenginechi2quantile(0.5, 2), 1.3862943611198906, 0.0000000001)
+	Chk("chi2quantile(1, 3) = inf",                                        stzenginechi2quantile(1, 3), "inf")
+	ChkNearB("fcdf(1, 2, 2) = I_0.5(1, 1) = 1/2",                          stzenginefcdf(1, 2, 2), 0.5, 0.00000000000001)
+	ChkNearB("fcdf(3.708264819046839, 3, 10) = 0.95 (special.zig)",       stzenginefcdf(3.708264819046839, 3, 10), 0.95, 0.000000000001)
+	Chk("fcdf(-1, 3, 10) = 0",                                             stzenginefcdf(-1, 3, 10), 0)
+	ChkNanB("fcdf at d1 0: NaN",                                           stzenginefcdf(1, 0, 10))
+	ChkNearB("fquantile(0.95, 3, 10) = 3.708264819046839 (special.zig)",  stzenginefquantile(0.95, 3, 10), 3.708264819046839, 0.000000004)
+	ChkNearB("fquantile(0.5, 2, 2) = 1",                                   stzenginefquantile(0.5, 2, 2), 1.0, 0.0000000001)
+	ChkNanB("fquantile at d2 -1: NaN",                                     stzenginefquantile(0.5, 2, -1))
+	ChkNearB("criticalvalue(95, 4) = t 2.7764451051977987 (special.zig)", stzenginecriticalvalue(95, 4), 2.7764451051977987, 0.000000003)
+	ChkNearB("criticalvalue(90, 0) = 1.6448536269514722 (special.zig)",   stzenginecriticalvalue(90, 0), 1.6448536269514722, 0.0000000002)
+	ChkNearB("criticalvalue(99, 0) = 2.5758293035489004 (special.zig)",   stzenginecriticalvalue(99, 0), 2.5758293035489004, 0.0000000003)
+	ChkNearB("criticalvalue(97, 0) = 2.1700903775845606 (special.zig)",   stzenginecriticalvalue(97, 0), 2.1700903775845606, 0.000000003)
+end
+
+# ---- scene b2: hypothesis tests ---------------------------------------------------------------------------------------------
+# [statistic, df, p, effect, n, ok]. By hand: [1, 2, 6] against 0 has mean 3, variance 7, t = sqrt(27/7), p by the
+# 2-df closed form; 1..5 against 1 has t = 2 sqrt 2 and p by the 4-df form 1/2 + t/(2 sqrt(4 + t^2)) (1 + 1/(2 (1 +
+# t^2/4))); 1..5 against 2..6 has t = -1 on 8 df; the paired 1, 2, 3 against zeros has t = 2 sqrt 3 and p = 1 - sqrt(6/7);
+# the goodness of fit has chi2 10 on 2 df and p = e^-5; the 2x2 table has chi2 50/63 on 1 df and p = erfc(sqrt(25/63));
+# the anova has F 13.5 on (1, 4), p = P(|t_4| > sqrt 13.5); the correlation of 1..4 with 1, 3, 2, 4 is r 0.8 on 2 df,
+# where p = 1 - r exactly. The p-values of 5 and 36/17 df are scipy's (a third implementation), within 1e-10.
+
+func SceneB2
+	vR = stzenginetonesample([1, 2, 6], 0)
+	ChkNearB("one sample [1, 2, 6] against 0: t = sqrt(27/7)",             vR[1], 1.9639610121239315, 0.0000000000001)
+	Chk("  df 2, n 3, ok",                                                 Joined([vR[2], vR[5], vR[6]]), "2,3,1")
+	ChkNearB("  p = 2 (1 - F_2(t))",                                       vR[3], 0.18849732879931097, 0.000000000001)
+	ChkNearB("  effect 3 / sqrt 7",                                        vR[4], 1.1338934190276817, 0.0000000000001)
+	vR = stzenginetonesample([1, 2, 3, 4, 5], 1)
+	ChkNearB("one sample 1..5 against 1: t = 2 / sqrt(2.5 / 5) = 2 sqrt 2", vR[1], 2.8284271247461903, 0.0000000000001)
+	Chk("  df 4, n 5, ok",                                                 Joined([vR[2], vR[5], vR[6]]), "4,5,1")
+	ChkNearB("  p by the 4-df closed form",                                vR[3], 0.04742065558431961, 0.000000000001)
+	ChkNearB("  effect 2 / sqrt 2.5",                                      vR[4], 1.2649110640673518, 0.0000000000001)
+	Chk("one sample of three equal values: no variation, not run",        Joined(stzenginetonesample([7, 7, 7], 0)), FailedB())
+	Chk("one sample of one value: not run",                               Joined(stzenginetonesample([5], 0)), FailedB())
+	Chk("one sample of an empty list: not run",                           Joined(stzenginetonesample([], 0)), FailedB())
+	vR = stzenginetstudent([1, 2, 3, 4, 5], [2, 3, 4, 5, 6])
+	Chk("Student 1..5 against 2..6: t -1, df 8, n 10, ok",                Joined([vR[1], vR[2], vR[5], vR[6]]), "-1,8,10,1")
+	ChkNearB("  p = 2 (1 - F_8(1))",                                       vR[3], 0.34659350708733416, 0.000000000001)
+	ChkNearB("  effect -1 / sqrt 2.5",                                     vR[4], -0.6324555320336759, 0.0000000000001)
+	vR = stzenginetwelch([1, 2, 3, 4, 5], [2, 3, 4, 5, 6])
+	Chk("Welch on equal variances and sizes: t -1, df 1 / 0.125 = 8, n 10", Joined([vR[1], vR[2], vR[5], vR[6]]), "-1,8,10,1")
+	ChkNearB("  p as Student's",                                           vR[3], 0.34659350708733416, 0.000000000001)
+	ChkNearB("  effect by the pooled deviation, -1 / sqrt 2.5",            vR[4], -0.6324555320336759, 0.0000000000001)
+	vR = stzenginetstudent([1, 2, 3, 4, 5], [1, 3])
+	ChkNearB("Student 1..5 against 1, 3: pooled variance 12/5, t = 1 / sqrt 1.68", vR[1], 0.7715167498104596, 0.0000000000001)
+	Chk("  df 5, n 7, ok",                                                 Joined([vR[2], vR[5], vR[6]]), "5,7,1")
+	ChkNearB("  p on 5 df (scipy)",                                        vR[3], 0.47526342997752047, 0.0000000001)
+	ChkNearB("  effect 1 / sqrt 2.4",                                      vR[4], 0.6454972243679028, 0.0000000000001)
+	vR = stzenginetwelch([1, 2, 3, 4, 5], [1, 3])
+	ChkNearB("Welch 1..5 against 1, 3: t = 1 / sqrt(0.5 + 1)",            vR[1], 0.8164965809277261, 0.0000000000001)
+	ChkNearB("  df = 1.5^2 / (0.25/4 + 1/1) = 36/17",                      vR[2], 2.1176470588235294, 0.0000000000001)
+	ChkNearB("  p on 36/17 df (scipy)",                                    vR[3], 0.49584745282552906, 0.0000000001)
+	ChkNearB("  effect by the pooled deviation, 1 / sqrt 2.4",             vR[4], 0.6454972243679028, 0.0000000000001)
+	Chk("  n 7, ok",                                                       Joined([vR[5], vR[6]]), "7,1")
+	Chk("Student with a group of one: not run",                           Joined(stzenginetstudent([1], [1, 2])), FailedB())
+	Chk("Student of two constant groups: pooled variance 0, not run",     Joined(stzenginetstudent([3, 3], [3, 3])), FailedB())
+	Chk("Welch of two constant groups: not run",                          Joined(stzenginetwelch([3, 3], [3, 3])), FailedB())
+	vR = stzenginetpaired([1, 2, 3], [0, 0, 0])
+	ChkNearB("paired 1, 2, 3 against zeros: t = 2 / (1 / sqrt 3) = 2 sqrt 3", vR[1], 3.4641016151377544, 0.0000000000001)
+	ChkNearB("  p = 1 - sqrt(6/7)",                                        vR[3], 0.07417990022744858, 0.000000000001)
+	Chk("  df 2, effect 2 / 1 = 2, n 3, ok",                               Joined([vR[2], vR[4], vR[5], vR[6]]), "2,2,3,1")
+	Chk("paired lists of two lengths: not run",                           Joined(stzenginetpaired([1, 2, 3], [1, 2])), FailedB())
+	vR = stzenginechi2gof([10, 20, 30], [20, 20, 20])
+	Chk("goodness of fit: chi2 10, df 2, n 60, ok",                        Joined([vR[1], vR[2], vR[5], vR[6]]), "10,2,60,1")
+	ChkNearB("  p = 1 - P(1, 5) = e^-5",                                   vR[3], 0.006737946999085467, 0.000000000001)
+	ChkNearB("  effect sqrt(10/60)",                                       vR[4], 0.408248290463863, 0.00000000000001)
+	Chk("goodness of fit with an expected 0: not run",                    Joined(stzenginechi2gof([10, 20], [20, 0])), FailedB())
+	Chk("goodness of fit of two lengths: not run",                        Joined(stzenginechi2gof([1, 2, 3], [1, 2])), FailedB())
+	Chk("goodness of fit of no observations: not run",                    Joined(stzenginechi2gof([0, 0], [1, 1])), FailedB())
+	vR = stzenginechi2independence([10, 20, 30, 40], 2, 2)
+	ChkNearB("independence of [[10, 20], [30, 40]]: chi2 = 1/3 + 2/9 + 1/7 + 2/21 = 50/63", vR[1], 0.7936507936507936, 0.00000000000001)
+	Chk("  df 1, n 100, ok",                                               Joined([vR[2], vR[5], vR[6]]), "1,100,1")
+	ChkNearB("  p = erfc(sqrt(25/63))",                                    vR[3], 0.37299848361348714, 0.000000000001)
+	ChkNearB("  effect sqrt(50/63 / 100)",                                 vR[4], 0.0890870806374748, 0.00000000000001)
+	Chk("independence of the same table given as rows: df 1, n 100",      Joined([stzenginechi2independence([[10, 20], [30, 40]], 2, 2)[2], stzenginechi2independence([[10, 20], [30, 40]], 2, 2)[5]]), "1,100")
+	Chk("independence where rows x cols is not the length: not run",      Joined(stzenginechi2independence([10, 20, 30], 2, 2)), FailedB())
+	Chk("independence of one row: not run",                               Joined(stzenginechi2independence([1, 2], 1, 2)), FailedB())
+	Chk("independence of a negative count: not run",                      Joined(stzenginechi2independence([1, -2, 3, 4], 2, 2)), FailedB())
+	Chk("independence with an empty row: not run",                        Joined(stzenginechi2independence([0, 0, 1, 1], 2, 2)), FailedB())
+	vR = stzengineanova([1, 2, 3, 4, 5, 6], [3, 3])
+	Chk("anova 1, 2, 3 | 4, 5, 6: F 13.5, df 1, n 6, ok",                  Joined([vR[1], vR[2], vR[5], vR[6]]), "13.5,1,6,1")
+	ChkNearB("  p = P(|t_4| > sqrt 13.5)",                                 vR[3], 0.021311641128756713, 0.000000000001)
+	ChkNearB("  effect 13.5 / 17.5",                                       vR[4], 0.7714285714285715, 0.00000000000001)
+	Chk("anova of one group: not run",                                    Joined(stzengineanova([1, 2, 3], [3])), FailedB())
+	Chk("anova with a group of size 0: not run",                          Joined(stzengineanova([1, 2, 3, 4, 5, 6], [3, 0])), FailedB())
+	Chk("anova whose sizes pass the values: not run",                     Joined(stzengineanova([1, 2, 3, 4, 5, 6], [3, 4])), FailedB())
+	Chk("anova of constant groups: no variation within, not run",         Joined(stzengineanova([1, 1, 1, 2, 2, 2], [3, 3])), FailedB())
+	Chk("anova of one value per group: not run",                          Joined(stzengineanova([1, 2], [1, 1])), FailedB())
+	Chk("correlation of y = 3 - x: r -1, statistic inf, p 0",             Joined(stzenginecorrelationtest([1, 2, 3], [3, 2, 1])), "inf,1,0,-1,3,1")
+	vR = stzenginecorrelationtest([1, 2, 3, 4], [1, 3, 2, 4])
+	ChkNearB("correlation of 1..4 with 1, 3, 2, 4: r = 4 / sqrt(5 * 5) = 0.8", vR[4], 0.8, 0.000000000000001)
+	ChkNearB("  t = 0.8 sqrt(2 / 0.36) = 4 sqrt 2 / 3",                    vR[1], 1.885618083164127, 0.0000000000001)
+	ChkNearB("  p = 1 - r = 0.2 on 2 df",                                  vR[3], 0.2, 0.000000000001)
+	Chk("  df 2, n 4, ok",                                                 Joined([vR[2], vR[5], vR[6]]), "2,4,1")
+	Chk("correlation of two points: not run",                             Joined(stzenginecorrelationtest([1, 2], [1, 2])), FailedB())
+	Chk("correlation with a constant list: not run",                      Joined(stzenginecorrelationtest([1, 1, 1], [1, 2, 3])), FailedB())
+	Chk("correlation of two lengths: not run",                            Joined(stzenginecorrelationtest([1, 2, 3], [1, 2])), FailedB())
+end
+
+# ---- scene b3: Tukey's order statistics --------------------------------------------------------------------------------------
+# eda.zig's own worked examples: the fourths at every n mod 4, the box-plot sample 2, 4, 4, 5, 7, 9, 12, 25 (fourths 4
+# and 10.5, percentile quartiles 4 and 9.75), the letter values of 1..9 at depths 5, 3, 2, 1.5, 1, and the mad of 1..9
+# (2, and still 2 with 1e9 in place of 9).
+
+func SceneB3
+	Chk("fourths of 1..5: depths 2 and 4",                                 Joined(stzenginetukeyfourths([1, 2, 3, 4, 5])), "2,4")
+	Chk("fourths of 1..6: depths 2 and 5",                                 Joined(stzenginetukeyfourths([1, 2, 3, 4, 5, 6])), "2,5")
+	Chk("fourths of 1..7: depths 2.5 and 5.5",                             Joined(stzenginetukeyfourths([1, 2, 3, 4, 5, 6, 7])), "2.5,5.5")
+	Chk("fourths of the box-plot sample: 4 and 10.5 (eda.zig)",           Joined(stzenginetukeyfourths([2, 4, 4, 5, 7, 9, 12, 25])), "4,10.5")
+	Chk("fourths of 9, 1, 5, 3, 7, sorted first: 3 and 7",                 Joined(stzenginetukeyfourths([9, 1, 5, 3, 7])), "3,7")
+	Chk("fourths of an empty list: the empty text",                       stzenginetukeyfourths([]), "")
+	Chk("fourths of ragged rows: the empty text",                         stzenginetukeyfourths([[1, 2], [3]]), "")
+	Chk("quartiles of the box-plot sample: 4 and 9.75 (eda.zig)",         Joined(stzenginetukeyquartiles([2, 4, 4, 5, 7, 9, 12, 25])), "4,9.75")
+	Chk("quartiles of one value: that value twice",                       Joined(stzenginetukeyquartiles([5])), "5,5")
+	Chk("fences of the box-plot sample by the fourths: 4 - 1.5 * 6.5, 10.5 + 9.75", Joined(stzenginetukeyfences([2, 4, 4, 5, 7, 9, 12, 25], 1.5, 0)), "-5.75,20.25")
+	Chk("fences by the percentile quartiles: 4 - 1.5 * 5.75, 9.75 + 8.625", Joined(stzenginetukeyfences([2, 4, 4, 5, 7, 9, 12, 25], 1.5, 1)), "-4.625,18.375")
+	Chk("fences at convention 0.5: the percentile quartiles",             Joined(stzenginetukeyfences([2, 4, 4, 5, 7, 9, 12, 25], 1.5, 0.5)), "-4.625,18.375")
+	Chk("fences of an empty list: the empty text",                        stzenginetukeyfences([], 1.5, 0), "")
+	vR = stzenginetukeylettervalues([5, 1, 9, 3, 7, 2, 8, 4, 6], 3)
+	Chk("letter values of 1..9 shuffled, 3 levels: three rows",           Len(vR), 3)
+	Chk("  M at depth 5: 5, 5, mid 5, spread 0",                           Joined(vR[1]), "5,5,5,5,0")
+	Chk("  F at depth 3: 3 and 7, mid 5, spread 4",                        Joined(vR[2]), "3,3,7,5,4")
+	Chk("  E at depth 2: 2 and 8, mid 5, spread 6",                        Joined(vR[3]), "2,2,8,5,6")
+	vR = stzenginetukeylettervalues([5, 1, 9, 3, 7, 2, 8, 4, 6], 10)
+	Chk("letter values at 10 levels: they stop at depth 1, five rows",    Len(vR), 5)
+	Chk("  depth 1.5: 1.5 and 8.5",                                        Joined(vR[4]), "1.5,1.5,8.5,5,7")
+	Chk("  depth 1: the extremes 1 and 9",                                 Joined(vR[5]), "1,1,9,5,8")
+	Chk("letter values at 0 levels: clamped to 1, one row",               Len(stzenginetukeylettervalues([1, 2, 3], 0)), 1)
+	Chk("letter values of an empty list: the empty text",                 stzenginetukeylettervalues([], 3), "")
+	Chk("mad of 1..9: |x - 5| sorted 0 1 1 2 2 3 3 4 4 -> 2 (eda.zig)",    stzenginetukeymad([1, 2, 3, 4, 5, 6, 7, 8, 9]), 2)
+	Chk("mad with 1e9 in place of 9: still 2 (eda.zig)",                   stzenginetukeymad([1, 2, 3, 4, 5, 6, 7, 8, 1000000000]), 2)
+	Chk("mad of an empty list: 0",                                         stzenginetukeymad([]), 0)
+	Chk("biweight of a constant list: mad 0, so 0",                        stzenginetukeybiweight([5, 5, 5], 9), 0)
+	Chk("biweight of an empty list: 0",                                    stzenginetukeybiweight([], 9), 0)
+	Chk("trimean of 1, 2, 3, 4: (1.5 + 2 * 2.5 + 3.5) / 4 = 2.5",          stzenginetukeytrimean([1, 2, 3, 4]), 2.5)
+	Chk("trimean of an empty list: 0",                                     stzenginetukeytrimean([]), 0)
+end
+
+# ---- scene b4: two-way tables and lines -------------------------------------------------------------------------------------
+# R's ?medpolish "deaths" example, as eda.zig's test block reproduces it: overall 8, rows 6 -1 0 2 -8, columns 0 -1 0,
+# converged in 2 sweeps. By hand: [[1, 2], [3, 4]] polishes in one sweep to 2.5, rows -1 1, columns -0.5 0.5, residuals
+# 0; [[1, 4], [9, 16]] (the squares) to 7.5, rows -5 5, columns -2.5 2.5, residuals 1 -1 / -1 1 in 2 sweeps, whose
+# comparison values are +-12.5/7.5, so the non-additivity slope is 7.5/12.5 = 0.6 and the residual fourth-spread 2.
+
+func SceneB4
+	vR = stzenginetukeypolish([[14, 15, 14], [7, 4, 7], [8, 2, 10], [15, 9, 10], [0, 2, 0]], 0.01, 10)
+	Chk("polish of R's deaths: overall 8",                                 vR[1], 8)
+	Chk("  rows 6, -1, 0, 2, -8",                                          Joined(vR[2]), "6,-1,0,2,-8")
+	Chk("  columns 0, -1, 0",                                              Joined(vR[3]), "0,-1,0")
+	Chk("  residuals as R's",                                              RowsB(vR[4]), "0,2,0;0,-2,0;0,-5,2;5,0,0;0,3,0")
+	Chk("  2 sweeps, converged",                                           Joined([vR[5], vR[6]]), "2,1")
+	vR = stzenginetukeypolish([[14, 15, 14], [7, 4, 7], [8, 2, 10], [15, 9, 10], [0, 2, 0]], 0.01, 1)
+	Chk("the deaths polished one sweep at most: overall 8, 1 sweep, not converged", Joined([vR[1], vR[5], vR[6]]), "8,1,0")
+	vR = stzenginetukeypolish([[1, 2], [3, 4]], 0, 10)
+	Chk("polish of [[1, 2], [3, 4]], eps 0 read as 0.01: 2.5, 1 sweep, converged", Joined([vR[1], vR[5], vR[6]]), "2.5,1,1")
+	Chk("  rows -1, 1",                                                    Joined(vR[2]), "-1,1")
+	Chk("  columns -0.5, 0.5",                                             Joined(vR[3]), "-0.5,0.5")
+	Chk("  residuals 0",                                                   RowsB(vR[4]), "0,0;0,0")
+	Chk("polish of a flat list: the empty text",                          stzenginetukeypolish([1, 2, 3], 0.01, 10), "")
+	Chk("polish of an empty list: the empty text",                        stzenginetukeypolish([], 0.01, 10), "")
+	Chk("polish of ragged rows: the empty text",                          stzenginetukeypolish([[1, 2], [3]], 0.01, 10), "")
+	Chk("line of y = 3x + 2 on 1..9: slope 3, intercept 2, done at pass 1 (eda.zig)", Joined(stzenginetukeyline([1, 2, 3, 4, 5, 6, 7, 8, 9], [5, 8, 11, 14, 17, 20, 23, 26, 29], 5)), "3,2,1")
+	Chk("the same with y(5) = 1e6: slope 3, intercept 2, resisted (eda.zig)", Joined(stzenginetukeyline([1, 2, 3, 4, 5, 6, 7, 8, 9], [5, 8, 11, 14, 1000000, 20, 23, 26, 29], 5)), "3,2,1")
+	Chk("line of y = 2x with 99 passes asked: clamped to 50, done at pass 1", Joined(stzenginetukeyline([1, 2, 3, 4, 5, 6], [2, 4, 6, 8, 10, 12], 99)), "2,0,1")
+	Chk("line of two lengths: the empty text",                            stzenginetukeyline([1, 2, 3], [1, 2], 0), "")
+	Chk("line of two points: the empty text",                             stzenginetukeyline([1, 2], [1, 2], 0), "")
+	Chk("spread-level of medians 1, 2, 4 with equal spreads: slope 1 by the line", Joined(stzenginetukeyspreadlevel([1, 2, 4], [1, 2, 4])), "1,0,0,1")
+	Chk("spread-level with a median 0: no slope",                         Joined(stzenginetukeyspreadlevel([0, 1], [1, 1])), "0,0,1,0")
+	Chk("spread-level of two equal medians: no slope",                    Joined(stzenginetukeyspreadlevel([1, 1], [1, 2])), "0,0,1,0")
+	Chk("spread-level of three equal medians: the line and least squares both fail", Joined(stzenginetukeyspreadlevel([3, 3, 3], [1, 2, 3])), "0,0,1,0")
+	Chk("spread-level of two lengths: the empty text",                    stzenginetukeyspreadlevel([1, 2], [1]), "")
+	vR = stzenginetukeyladder([[1, 2], [3, 4]], [1, 2])
+	Chk("ladder of [[1, 2], [3, 4]] at powers 1 and 2: two rungs",         Len(vR), 2)
+	Chk("  power 1: slope 0, scale 0, ok",                                 Joined(vR[1]), "1,0,0,1")
+	Chk("  power 2: the squares, residual fourth-spread 2, ok",            Joined([vR[2][1], vR[2][3], vR[2][4]]), "2,2,1")
+	ChkNearB("  power 2: non-additivity slope 7.5 / 12.5 = 0.6",           vR[2][2], 0.6, 0.000000000001)
+	vR = stzenginetukeyladder([[0, 2], [3, 4]], [0, -1])
+	Chk("ladder of a table holding 0 at power 0: log refused, the rung not ok", Joined(vR[1]), "0,0,0,0")
+	Chk("  at power -1: the same",                                         Joined(vR[2]), "-1,0,0,0")
+	Chk("ladder of a flat list: the empty text",                          stzenginetukeyladder([1, 2], [1]), "")
+	vR = stzenginetukeynonadditivity([[1, 4], [9, 16]])
+	ChkNearB("non-additivity of the squares: slope 0.6",                   vR[1], 0.6, 0.000000000001)
+	ChkNearB("  power 1 - 0.6 = 0.4",                                      vR[3], 0.4, 0.000000000001)
+	Chk("  intercept 0, ok",                                               Joined([vR[2], vR[4]]), "0,1")
+	Chk("non-additivity of a table whose overall is 0: no slope",         Joined(stzenginetukeynonadditivity([[-1, 1], [-1, 1]])), "0,0,1,0")
+	Chk("non-additivity of a flat list: the empty text",                  stzenginetukeynonadditivity([1, 2, 3, 4]), "")
+end
+
+# ---- scene b5: the smoothers ------------------------------------------------------------------------------------------------
+# By hand, R's smooth.c on 1, 5, 2, 8, 3: the running medians of 3 give 2, 5, 3 inside; Tukey's end rule keeps 1
+# (med3(-4, 1, 2)) and 3 (med3(3, 3, -1)); repeated to convergence (3R) it is 1, 2, 3, 3, 3, which no split changes, so
+# 3RSS, 3RS3R and 3RSR answer it too; twicing adds the 3-smooth of the rough 0, 3, -3, 5, 0, which is 0, 0, 3, 0, 0.
+# 4253H on 5, 0, 0, 0, 0, 0, 5: every running median is 0 inside, and Hanning gives 5/4 beside each end.
+
+func SceneB5
+	Chk("smooth 3 with Tukey's end rule: 1, 2, 5, 3, 3",                   Joined(stzenginetukeysmooth([1, 5, 2, 8, 3], 0, 2, 0, 0)), "1,2,5,3,3")
+	Chk("smooth 3R, ends copied: 1, 2, 3, 3, 3",                           Joined(stzenginetukeysmooth([1, 5, 2, 8, 3], 1, 1, 0, 0)), "1,2,3,3,3")
+	Chk("smooth S of 1..5: no flat pair to split, unchanged",              Joined(stzenginetukeysmooth([1, 2, 3, 4, 5], 2, 1, 0, 0)), "1,2,3,4,5")
+	Chk("smooth 3RSS: 1, 2, 3, 3, 3",                                      Joined(stzenginetukeysmooth([1, 5, 2, 8, 3], 3, 1, 0, 0)), "1,2,3,3,3")
+	Chk("smooth 3RS3R: 1, 2, 3, 3, 3",                                     Joined(stzenginetukeysmooth([1, 5, 2, 8, 3], 4, 1, 0, 0)), "1,2,3,3,3")
+	Chk("smooth 3RSR: 1, 2, 3, 3, 3",                                      Joined(stzenginetukeysmooth([1, 5, 2, 8, 3], 5, 1, 0, 0)), "1,2,3,3,3")
+	Chk("smooth 3 twiced: 1, 2, 5, 3, 3 plus 0, 0, 3, 0, 0",               Joined(stzenginetukeysmooth([1, 5, 2, 8, 3], 0, 1, 0, 1)), "1,2,8,3,3")
+	Chk("smooth of kind 6: the empty text",                                stzenginetukeysmooth([1, 5, 2, 8, 3], 6, 1, 0, 0), "")
+	Chk("smooth with end rule 3: the empty text",                          stzenginetukeysmooth([1, 5, 2, 8, 3], 0, 3, 0, 0), "")
+	Chk("smooth of three values: the empty text",                          stzenginetukeysmooth([1, 5, 2], 0, 1, 0, 0), "")
+	Chk("hanning of two values: copied",                                   Joined(stzenginetukeyhanning([1, 2])), "1,2")
+	Chk("hanning of an empty list: the empty text",                        stzenginetukeyhanning([]), "")
+	Chk("window medians of 1, 3, 2, 5 by 3: 2, 3",                         Joined(stzenginetukeywindowmedians([1, 3, 2, 5], 3)), "2,3")
+	Chk("window medians by 5 of four values: the empty text",              stzenginetukeywindowmedians([1, 3, 2, 5], 5), "")
+	Chk("window medians by 0: the empty text",                             stzenginetukeywindowmedians([1, 3, 2, 5], 0), "")
+	Chk("4253H of 5, 0, 0, 0, 0, 0, 5: 5, 1.25, 0, 0, 0, 1.25, 5",          Joined(stzenginetukeysmooth4253h([5, 0, 0, 0, 0, 0, 5], 0)), "5,1.25,0,0,0,1.25,5")
+	Chk("4253H twiced: the rough smooths to 0, the same",                  Joined(stzenginetukeysmooth4253h([5, 0, 0, 0, 0, 0, 5], 1)), "5,1.25,0,0,0,1.25,5")
+	Chk("4253H of six values: the empty text",                             stzenginetukeysmooth4253h([1, 2, 3, 4, 5, 6], 0), "")
+end
+
+# ---- scene b6: the input rule, and NaN at @max and @min, in children ------------------------------------------------------
+
+func SceneB6
+	ChkRefused("b", "tukeyfourths of a list holding NaN: refused, NaN has no place in an order", "fourthsnan")
+	ChkRefused("b", "tukeyfourths of a list holding a text: refused", "fourthstext")
+	ChkRefused("b", "tukeymad of a text where a list is wanted: refused", "madtext")
+	ChkRefused("b", "tukeyline of xs holding NaN: refused", "linenan")
+	ChkRefused("b", "tukeyladder of a table holding infinity: refused", "ladderinf")
+	ChkRefused("b", "tukeysmooth of kind 1.5: refused, no whole number", "smoothfraction")
+	ChkRefused("b", "tukeysmooth of kind NaN: refused", "smoothnan")
+	ChkRefused("b", "tukeywindowmedians of a window of 1e300: refused", "windowhuge")
+	ChkRefused("b", "tukeypolish of 1e300 sweeps: refused", "polishhuge")
+	ChkRefused("b", "chi2independence of -1 rows: refused", "indepnegative")
+	ChkRefused("b", "chi2independence of 2.5 rows: refused", "indepfraction")
+	ChkRefused("b", "anova of a group size 2.5: refused", "anovafraction")
+	ChkRefused("b", "anova of a group size NaN: refused", "anovanan")
+	ChkRefused("b", "tonesample of a list holding a text: refused", "onesampletext")
+	ChkRefused("b", "tonesample of a list holding NaN: refused, no test runs on it", "onesamplenan")
+	ChkRefused("b", "tonesample against a mu of NaN: refused", "onesamplemunan")
+	ChkRefused("b", "twelch of a list holding infinity: refused", "welchinf")
+	ChkRefused("b", "erf of a text: refused", "erftext")
+	ChkAnswer("b", "tukeypolish of R's deaths at NaN sweeps: @max(1, NaN) is 1, one sweep of the two it needs", "polishnansweeps", "1")
+	ChkAnswer("b", "tukeylettervalues of NaN levels: @min(NaN, 32) is 32, five rows of 1..9", "lettersnan", "5")
+	ChkAnswer("b", "tukeyline of NaN passes: @min(NaN, 50) is 50, done at pass 1", "linenaniter", "1")
+	ChkAnswer("b", "tukeysmooth of a list holding NaN: compared, not sorted, five values", "smoothnanlist", "5")
+	ChkAnswer("b", "tukeypolish of a table holding NaN: selected, not sorted, six items", "polishnantable", "6")
+	ChkAnswer("b", "tukeywindowmedians of a list holding NaN: selected, two medians", "windownan", "2")
+end

@@ -1,5 +1,11 @@
 # stats_guard.haro -- the frozen host guard of the stats group, on haro.exe: the master of its five parts
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1
+# (74bc903c5) wrote ChkNear as bOk = (Near(...) = 1); Near answers a boolean, and Haro refuses = between a boolean
+# and a number (TYPE_MISMATCH), so every ChkNear raised: part (a) ran 108 of 210 on Rust and 85 on Zig with 88 not
+# run, on both libraries alike. Revision 2 reads Near's answer as it is; that one line changes and nothing else.
+# Revision 1's runs are kept as results/stats-a-r1-*.
+#
 # WHAT THIS IS. The 205 names a stz_stats library registers are too many for one guard, as they are for one port, so
 # STATS-SPLIT-01 cuts both in five parts:
 #   (a) descriptive statistics and the number buffer   stats_guard_a.haro, stats_refusal_a.haro   WRITTEN
@@ -100,7 +106,7 @@ end
 func ChkNear(tWhat, xGot, xWant, xTol)
 	bOk = false
 	if IsNumber(xGot)
-		bOk = (Near(xGot, xWant, xTol) = 1)
+		bOk = Near(xGot, xWant, xTol)
 	end
 	if bOk
 		$nPass = $nPass + 1

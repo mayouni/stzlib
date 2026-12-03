@@ -1,0 +1,89 @@
+# stats_refusal_b.haro -- one case of scene b6 of the stats guard (part (b), stats_guard_b.haro), run as a child process
+#
+# FROZEN with stats_guard_b.haro (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_STATS_DLL names, runs the
+# one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+# The refusals are the input rule of part (b): a list item that is not a number, NaN in a list the Tukey tier sorts, a
+# value that is not finite in a table the ladder sorts the residuals of or in a hypothesis test, an argument that is
+# no list where a list is wanted, and a count, kind or size the Zig bridge converts with @intFromFloat that is no whole
+# number of its type (a fraction, NaN, 1e300, a negative size). The answers are the cases a NaN scalar reaches a Zig
+# @max or @min, which answers the other operand: one sweep, 32 letter values, 50 passes of the line; and NaN taken
+# where the Tukey tier only selects or compares.
+#
+#   haro stats_refusal_b.haro <case>
+
+LoadLib(SysGet("STZ_STATS_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	vR = []
+	xI = Pow(10, 400)
+	xNan = xI - xI
+	if tCase = "fourthsnan"
+		xA = stzenginetukeyfourths([1, xNan, 3])
+	elseif tCase = "fourthstext"
+		xA = stzenginetukeyfourths([1, "a", 3])
+	elseif tCase = "madtext"
+		xA = stzenginetukeymad("abc")
+	elseif tCase = "linenan"
+		xA = stzenginetukeyline([1, xNan, 3], [1, 2, 3], 0)
+	elseif tCase = "ladderinf"
+		xA = stzenginetukeyladder([[1, xI], [3, 4]], [1])
+	elseif tCase = "smoothfraction"
+		xA = stzenginetukeysmooth([1, 5, 2, 8, 3], 1.5, 1, 0, 0)
+	elseif tCase = "smoothnan"
+		xA = stzenginetukeysmooth([1, 5, 2, 8, 3], xNan, 1, 0, 0)
+	elseif tCase = "windowhuge"
+		xA = stzenginetukeywindowmedians([1, 3, 2, 5], Pow(10, 300))
+	elseif tCase = "polishhuge"
+		xA = stzenginetukeypolish([[1, 2], [3, 4]], 0.01, Pow(10, 300))
+	elseif tCase = "indepnegative"
+		xA = stzenginechi2independence([10, 20, 30, 40], -1, 2)
+	elseif tCase = "indepfraction"
+		xA = stzenginechi2independence([10, 20, 30, 40], 2.5, 2)
+	elseif tCase = "anovafraction"
+		xA = stzengineanova([1, 2, 3, 4, 5, 6], [3, 2.5])
+	elseif tCase = "anovanan"
+		xA = stzengineanova([1, 2, 3, 4, 5, 6], [3, xNan])
+	elseif tCase = "onesampletext"
+		xA = stzenginetonesample([1, "a", 3], 0)
+	elseif tCase = "onesamplenan"
+		xA = stzenginetonesample([1, xNan, 3], 0)
+	elseif tCase = "onesamplemunan"
+		xA = stzenginetonesample([1, 2, 3], xNan)
+	elseif tCase = "welchinf"
+		xA = stzenginetwelch([1, 2, xI], [1, 2, 3])
+	elseif tCase = "erftext"
+		xA = stzengineerf("abc")
+	elseif tCase = "polishnansweeps"
+		vR = stzenginetukeypolish([[14, 15, 14], [7, 4, 7], [8, 2, 10], [15, 9, 10], [0, 2, 0]], 0.01, xNan)
+		xA = vR[5]
+	elseif tCase = "lettersnan"
+		vR = stzenginetukeylettervalues([1, 2, 3, 4, 5, 6, 7, 8, 9], xNan)
+		xA = Len(vR)
+	elseif tCase = "linenaniter"
+		vR = stzenginetukeyline([1, 2, 3, 4, 5, 6], [2, 4, 6, 8, 10, 12], xNan)
+		xA = vR[3]
+	elseif tCase = "smoothnanlist"
+		vR = stzenginetukeysmooth([1, xNan, 2, 8, 3], 0, 1, 0, 0)
+		xA = Len(vR)
+	elseif tCase = "polishnantable"
+		vR = stzenginetukeypolish([[1, xNan], [3, 4]], 0.01, 10)
+		xA = Len(vR)
+	elseif tCase = "windownan"
+		vR = stzenginetukeywindowmedians([1, xNan, 3], 2)
+		xA = Len(vR)
+	else
+		Raise("stats_refusal_b: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
