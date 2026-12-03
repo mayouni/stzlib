@@ -1,0 +1,48 @@
+# testoor_t4_refusal.haro -- one case of scene 3 of testoor_t4_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_TESTOOR_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro testoor_t4_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TESTOOR_DLL"))
+tCase = sysargv[3]
+tQ = Char(34)
+tOut = ""
+tRec = "{'file':'t.ring','dialect':'narrated','asserts':1,'stops':[{'title':'S','line':1,'claims':[{'line':2,'kind':'sees','claim':'it works','want':''}]}],'routes':[]}"
+tMeta = "{'exit':0,'hung':0,'stderr':'','wall_ms':1000}"
+try
+	xA = 0
+	if tCase = "detailbig"
+		# one line arriving at 10^19 ms; with detail, the stop it opens says when it opened and closed: 10^19 ms, past i64
+		tReq = "{'record':" + tRec + ",'meta':" + tMeta + ",'output':'10000000000000000000~tSCENARIO: S~n','detail':1}"
+		xA = stzenginetestoorverdict(SubStr(SubStr(tReq, "'", tQ), "~", Char(92)))
+	elseif tCase = "deepprop"
+		# a self-describing tour printing one property line whose counterexample nests 200,000 arrays; the answer is
+		# compared here and reported by its length
+		tNest = Copy("[", 200000) + Copy("]", 200000)
+		tReq = "{'record':{'file':'d.py','dialect':'protocol','asserts':0,'stops':[],'routes':[]},'meta':" + tMeta + ",'output':'1~t[testoor property {~'id~':~'D~',~'tried~':1,~'held~':false,~'counterexample~':" + tNest + "}]~n'}"
+		tGot = stzenginetestoorverdict(SubStr(SubStr(tReq, "'", tQ), "~", Char(92)))
+		tWant = SubStr("{'file':'d.py','dialect':'protocol','state':'diverged','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':0,'diverged':1,'unreached':0,'unjudged':0,'stops':[{'title':'(the tour)','line':1,'state':'diverged','wall_ms':0,'seed':null,'claims':[{'claim':'property D','kind':'property','line':1,'state':'diverged'}]}],'routes':[],'properties':[{'id':'D','tried':1,'exhaustive':false,'held':false,'counterexample':", "'", tQ) + tNest + "}]}"
+		tSame = "differs"
+		if tGot = tWant
+			tSame = "same"
+		end
+		xA = String(Len(tGot)) + " " + tSame
+	elseif tCase = "deep"
+		# the member x holds 200,000 nested arrays; the verdict reads only record, meta, output, graph, names and detail
+		tReq = "{'record':" + tRec + ",'meta':" + tMeta + ",'output':'','x':"
+		xA = stzenginetestoorverdict(SubStr(SubStr(tReq, "'", tQ), "~", Char(92)) + Copy("[", 200000) + Copy("]", 200000) + "}")
+	else
+		Raise("testoor_t4_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

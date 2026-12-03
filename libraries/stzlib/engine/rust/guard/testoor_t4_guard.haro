@@ -1,0 +1,341 @@
+# testoor_t4_guard.haro -- the frozen host guard of unit T4 of the testoor group, on haro.exe
+#
+# WHAT THIS IS. The testoor group is ported in five units (TESTOOR-SPLIT-01); a stz_testoor library registers all 14
+# names from unit T1. This guard judges T4's one name, stzenginetestoorverdict: the whole judgement of one walked tour
+# (its record, its output and the facts of its walk in; the tour as the logbook writes it out) -- how it ended, which
+# claims its verdicts land on, its promises, its pictures, a self-describing tour's own lines, its node, seed, clock,
+# weather and property lines. Expected values were fixed BEFORE either library ran: scene 1 reads the judge goldens of
+# base/testoor/golden/ (judge, protocol2/judge, protocol3/judge and haro/judge), copied byte for byte from stzlib
+# 9f08c4dec into fixtures/testoor/ (MANIFEST.txt holds each file's SHA-256), and builds each request as
+# testoor_golden_test.zig judgeCase builds it; scene 2 was read from engine/src/testoor_verdict.zig,
+# testoor_promises.zig, testoor_perception.zig, testoor_logbook.zig, testoor_graph.zig, testoor_property.zig,
+# testoor_text.zig, testoor_api.zig and ring_bridge_testoor.zig at 9f08c4dec and computed by hand, then checked by a
+# second implementation of the same rules, which reproduces the 31 golden records of scene 1 it can be given.
+#
+# THE ONE GOLDEN NOT COMPARED WITH ITS FILE. H5_a_person_settles_a_claim is judged in the Zig's test against the
+# perception registry beside it (perceptions.json), which settles two of its claims. The verdict name's request has no
+# field for a registry -- the registry is the testoor command line's -- so through the name every claim the tour marks
+# `[testoor perceive ID]` is unperceived. Scene 1 compares H5 with that answer, written out here, and perceptions.json is
+# not copied. H6's registry entry is itself unperceived, so H6 is compared with its own expected.json.
+#
+# STATE. None: the verdict keeps nothing between calls. Run it with TESTOOR_SCHEDULE unset all the same.
+#
+# A request is written with ' for each double quote and ~ for each backslash; Js() turns them into " and \ first.
+#
+#   0    the seam: verdict answers
+#   1    the 32 judge goldens, each compared byte for byte with its expected.json (H5 as above)
+#   2    the request's two output forms, detail, seeds, controls, nodes, a self-describing tour, promises, endings,
+#        a hung and an unreadable tour, a picture, a graph
+#   3    THE REQUEST RULE: a wrong argument, a request that is no JSON or lacks a field, an output line with no numeric
+#        time; and, each in a child process (testoor_t4_refusal.haro, on the same haro), a stop opened at 10^19 ms with
+#        detail, a property line whose counterexample nests 200,000 arrays, and a request nested 200,000 levels deep,
+#        each answered: the Zig casts the milliseconds to an integer, and reads JSON by recursion
+#
+# THE LAW. This file and testoor_t4_refusal.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03),
+# made before either library ran under them, with the fixtures they read. They run unchanged against the Zig library
+# (built at 9f08c4dec) and against the Rust library, and the result files sit in results/. They are never edited to
+# pass.
+#
+# RUN, from this folder:
+#   STZ_TESTOOR_DLL=<absolute path of the library> haro testoor_t4_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 70 -- 1 for the seam; 32, 19 and 18 in scenes 1 to 3.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 70
+$tDll = SysGet("STZ_TESTOOR_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_TESTOOR_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "testoor T4 guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tBs = Char(92)
+$tLF = Char(10)
+$tFx = CurrentDir() + "/fixtures/testoor/"
+$kRequest = "the request is missing a field the core reads"
+$kJson = "the request is not a JSON document"
+$kOutput = "a line of the tour's output has no numeric arrival time"
+# a record of one stop S and one claim, and the facts of a walk that finished
+$tRec = "{'file':'t.ring','dialect':'narrated','asserts':1,'stops':[{'title':'S','line':1,'claims':[{'line':2,'kind':'sees','claim':'it works','want':''}]}],'routes':[]}"
+$tMeta = "{'exit':0,'hung':0,'stderr':'','wall_ms':1000}"
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 3, in a child process" + $tQ)
+
+Scene("0. the seam: verdict answers", 0)
+Scene("1. the judge goldens", 1)
+Scene("2. the request, read and judged", 2)
+Scene("3. the request rule, and requests at the edges", 3)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "testoor T4 guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneGolden()
+		elseif nWhich = 2
+			SceneHand()
+		else
+			SceneRequestRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a request written with ' for " and ~ for a backslash
+func Js(tText)
+	return SubStr(SubStr(tText, "'", $tQ), "~", $tBs)
+end
+
+# a text as the core's buffer writes it: quotes, and the five escapes (backslash, quote, TAB, LF, CR)
+func Esc(tText)
+	tE = SubStr(tText, $tBs, $tBs + $tBs)
+	tE = SubStr(tE, $tQ, $tBs + $tQ)
+	tE = SubStr(tE, Char(9), $tBs + "t")
+	tE = SubStr(tE, $tLF, $tBs + "n")
+	tE = SubStr(tE, Char(13), $tBs + "r")
+	return $tQ + tE + $tQ
+end
+
+# the answer to a request, compared with what is wanted; a refusal fails the assertion
+func ChkI(tWhat, tReq, tWant)
+	try
+		Chk(tWhat, stzenginetestoorverdict(tReq), tWant)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- raised: " + e
+	end
+end
+
+# a judge golden: its request built from the case's files, the answer and a line feed compared with expected.json
+func ChkGolden(tSub, tCase)
+	tDir = $tFx + tSub + "/" + tCase + "/"
+	try
+		Chk(tSub + "/" + tCase, stzenginetestoorverdict(JudgeRequest(tDir)) + $tLF, Read(tDir + "expected.json"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL " + tSub + "/" + tCase + " -- raised: " + e
+	end
+end
+
+# the request testoor_golden_test.zig judgeCase makes of a case: its record.json, meta.json and output.txt, and with
+# protocol 2 its graph.json and the lines of names.txt
+func JudgeRequest(tDir)
+	tR = Js("{'record':") + Read(tDir + "record.json") + Js(",'meta':") + Read(tDir + "meta.json") + Js(",'output':") + Esc(Read(tDir + "output.txt"))
+	if FExists(tDir + "graph.json")
+		tR = tR + Js(",'graph':") + Read(tDir + "graph.json")
+	end
+	if FExists(tDir + "names.txt")
+		tN = Read(tDir + "names.txt")
+		if Right(tN, 1) = $tLF
+			tN = Left(tN, Len(tN) - 1)
+		end
+		tR = tR + Js(",'names':[") + $tQ + SubStr(tN, $tLF, $tQ + "," + $tQ) + $tQ + "]"
+	end
+	return tR + "}"
+end
+
+# a refusal: the library's own (it names the group, and it is not Haro's R3), saying tKind when tKind is not ""
+func Judge(tWhat, tGot, tKind)
+	nKind = 1
+	if tKind = ""
+		nKind = 1
+	else
+		nKind = SubStr(tGot, tKind)
+	end
+	if Left(tGot, 8) = "REFUSED " and nKind > 0 and SubStr(Lower(tGot), "testoor") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + Left(tGot, 300) + ", wanted a refusal naming the group and saying: " + tKind
+	end
+end
+
+func ChkBad(tWhat, tReq, tKind)
+	tGot = ""
+	try
+		tGot = "ANSWER " + String(stzenginetestoorverdict(Js(tReq)))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge(tWhat, tGot, tKind)
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "testoor_t4_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkChildAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + Left(tGot, 300) + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (1) --------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	try
+		Chk("stzenginetestoorverdict answers: a tour that printed nothing", stzenginetestoorverdict(Js("{'record':" + $tRec + ",'meta':" + $tMeta + ",'output':''}")), Js("{'file':'t.ring','dialect':'narrated','state':'unjudged','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':0,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'unjudged','wall_ms':0,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'unjudged'}]}],'routes':[]}"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestoorverdict raised: " + e
+	end
+end
+
+# ---- scene 1: the judge goldens (32) ------------------------------------------------------------------------------------
+
+func SceneGolden
+	vJudge = ["01_kept_timed", "02_diverged", "03_unjudged_branch", "04_not_started", "05_broke_midway", "06_hung", "07_promise_spellings", "08_promise_lie_and_prose", "09_error_promise", "10_multiline_block", "11_picture", "12_protocol_python", "13_unreadable", "14_exact_case"]
+	vTwo = ["15_nodes_named_observed", "16_node_line_count", "17_routes_and_claims", "18_nodes_on_a_diverged_tour", "19_nodes_on_an_unjudged_tour"]
+	vThree = ["20_property_exhausted", "21_property_failed", "22_property_text_generalised", "23_invoice_rate_exhausted", "24_invoice_amount_exhausted", "25_invoice_report_generalised"]
+	vHaro = ["H1_a_report_line_is_not_a_verdict", "H2_a_repeated_claim_is_a_second_check", "H3_a_slow_start_is_named", "H4_a_picture_report_is_not_a_verdict", "H6_unperceived_is_no_failure", "H7_a_reported_error_is_not_a_break"]
+	nCount = Len(vJudge)
+	for i = 1 to nCount
+		ChkGolden("judge", vJudge[i])
+	end
+	nCount = Len(vTwo)
+	for i = 1 to nCount
+		ChkGolden("protocol2/judge", vTwo[i])
+	end
+	nCount = Len(vThree)
+	for i = 1 to nCount
+		ChkGolden("protocol3/judge", vThree[i])
+	end
+	nCount = Len(vHaro)
+	for i = 1 to nCount
+		ChkGolden("haro/judge", vHaro[i])
+	end
+	# H5 without its registry: the three marked claims unperceived, the tour unperceived
+	try
+		Chk("haro/judge/H5_a_person_settles_a_claim, through the name: no registry, so every marked claim is unperceived", stzenginetestoorverdict(JudgeRequest($tFx + "haro/judge/H5_a_person_settles_a_claim/")), Js("{'file':'voices_narrated.haro','dialect':'narrated','state':'unperceived','end':'finished','exit':0,'wall_ms':1380,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'unperceived':3,'stops':[{'title':'the voices','line':5,'state':'unperceived','wall_ms':1250,'seed':5,'claims':[{'claim':'the retuned voice holds its note within ten cents','kind':'sees','line':6,'state':'kept'},{'claim':'the retuned voice sings','kind':'perceives','line':7,'state':'unperceived','perceive':{'id':'voice.retuned'}},{'claim':'the formant voice sings','kind':'perceives','line':8,'state':'unperceived','perceive':{'id':'voice.formant'}},{'claim':'the old voice sounds human','kind':'perceives','line':9,'state':'unperceived','perceive':{'id':'voice.old'}}]}],'routes':[]}"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL haro/judge/H5_a_person_settles_a_claim raised: " + e
+	end
+end
+
+# ---- scene 2: the request, read and judged (19) -------------------------------------------------------------------------
+
+func SceneHand
+	ChkI("the live form: [text, ms] pairs, a carriage return inside a line kept", Js("{'record':{'file':'t.ring','dialect':'narrated','asserts':1,'stops':[{'title':'S','line':1,'claims':[{'line':2,'kind':'sees','claim':'a~rb','want':''}]}],'routes':[]},'meta':" + $tMeta + ",'output':[['SCENARIO: S',100],['  THEN  a~rb  [PASS]',200]]}"), Js("{'file':'t.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':100,'seed':null,'claims':[{'claim':'a~rb','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}"))
+	ChkI("the text form: carriage returns removed first, so the claim is another", Js("{'record':{'file':'t.ring','dialect':'narrated','asserts':1,'stops':[{'title':'S','line':1,'claims':[{'line':2,'kind':'sees','claim':'a~rb','want':''}]}],'routes':[]},'meta':" + $tMeta + ",'output':'100~tSCENARIO: S~n200~t  THEN  a~rb  [PASS]~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'unjudged','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'unjudged','wall_ms':100,'seed':null,'claims':[{'claim':'a~rb','kind':'sees','line':2,'state':'unjudged'},{'claim':'ab','kind':'sees','line':0,'state':'kept'}]}],'routes':[]}"))
+	ChkI("detail: each stop says the milliseconds it opened and closed at", Js("{'record':" + $tRec + ",'meta':" + $tMeta + ",'output':'100~tSCENARIO: S~n250~t  THEN  it works  [PASS]~n400~tdone~n','detail':1}"), Js("{'file':'t.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':300,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}],'opened_ms':100,'closed_ms':400}],'routes':[]}"))
+	ChkI("the same without detail: no opened or closed", Js("{'record':" + $tRec + ",'meta':" + $tMeta + ",'output':'100~tSCENARIO: S~n250~t  THEN  it works  [PASS]~n400~tdone~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':300,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}"))
+	ChkI("a printed seed wins over the runner's; the clock, the weather and the nodes the tour reached", Js("{'record':" + $tRec + ",'meta':{'exit':0,'hung':0,'stderr':'','wall_ms':1000,'seed':7},'output':'100~tSCENARIO: S~n150~t[testoor seed 42]~n200~t[testoor clock frozen]~n250~t[testoor weather rain]~n300~t[testoor weather fired rain]~n350~t[testoor node a.b 2]~n400~t  THEN  it works  [PASS]~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1000,'seed':42,'flaky':0,'weather':['rain'],'controls':{'clock':'frozen','seed':1},'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':300,'seed':42,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'a.b','evidence':'observed','hits':2}]}"))
+	ChkI("a negative seed is written null", Js("{'record':" + $tRec + ",'meta':{'exit':0,'hung':0,'stderr':'','wall_ms':1000,'seed':-1},'output':'100~tSCENARIO: S~n200~t  THEN  it works  [PASS]~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':100,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}"))
+	ChkI("the first output's time, written when the walk measured one; seed -0 is 0; a wall time with decimals", Js("{'record':" + $tRec + ",'meta':{'exit':0,'hung':0,'stderr':'','wall_ms':1000.25,'seed':-0,'first_output_ms':12.5},'output':'100~tSCENARIO: S~n200~t  THEN  it works  [PASS]~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1000.25,'first_output_ms':12.50,'seed':0,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':100,'seed':0,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}"))
+	ChkI("node lines without a graph: first seen first, a zero proves nothing, ids exact, a malformed count ignored", Js("{'record':" + $tRec + ",'meta':" + $tMeta + ",'output':'100~tSCENARIO: S~n110~t[testoor node b 0]~n120~t[testoor node a]~n130~t[testoor node b 2]~n140~t[testoor node c 0]~n150~t[testoor node A]~n160~t[testoor node x y]~n170~t[testoor node d 1234567890123456]~n200~t  THEN  it works  [PASS]~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':100,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'b','evidence':'observed','hits':2},{'id':'a','evidence':'observed','hits':1},{'id':'A','evidence':'observed','hits':1}]}"))
+	ChkI("a self-describing tour: stops, ok and fail, a route, and the claims a plan owes; 0.6 - 0.2 seconds is 399 ms", Js("{'record':{'file':'t.ring','dialect':'protocol','asserts':0,'stops':[],'routes':[]},'meta':" + $tMeta + ",'output':'100~t[testoor plan 4]~n200~t[testoor stop  first  ]~n300~t[testoor ok one ]~n400~t[testoor route R1]~n500~t[testoor fail two]~n600~t[testoor end timed]~n'}"), Js("{'file':'t.ring','dialect':'protocol','state':'diverged','end':'finished-timed','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':1,'unreached':0,'unjudged':2,'stops':[{'title':'first','line':2,'state':'diverged','wall_ms':399,'seed':null,'claims':[{'claim':'one','kind':'sees','line':3,'state':'kept'},{'claim':'two','kind':'sees','line':5,'state':'diverged'},{'claim':'(planned claim 3)','kind':'sees','line':0,'state':'unjudged'},{'claim':'(planned claim 4)','kind':'sees','line':0,'state':'unjudged'}]}],'routes':[{'item':'R1','stop':'first','line':4}]}"))
+	ChkI("a tour with no asserts that prints protocol verdicts is read as self-describing", Js("{'record':{'file':'t.ring','dialect':'narrated','asserts':0,'stops':[],'routes':[]},'meta':" + $tMeta + ",'output':'100~t[testoor ok alone]~n'}"), Js("{'file':'t.ring','dialect':'protocol','state':'kept','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'(the tour)','line':1,'state':'kept','wall_ms':0,'seed':null,'claims':[{'claim':'alone','kind':'sees','line':1,'state':'kept'}]}],'routes':[]}"))
+	ChkI("a verdict the record has no claim for joins the stop in progress", Js("{'record':" + $tRec + ",'meta':" + $tMeta + ",'output':'100~tSCENARIO: S~n200~t  THEN  it works  [PASS]~n300~t  THEN  a loop step  [FAIL]~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'diverged','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':1,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'diverged','wall_ms':199,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'},{'claim':'a loop step','kind':'sees','line':0,'state':'diverged'}]}],'routes':[]}"))
+	ChkI("promises: TRUE prints 1, a symbol bare, a list one item a line, an empty text, a short one equal and a long one contained", Js("{'record':{'file':'t.ring','dialect':'promises','asserts':1,'stops':[{'title':'S','line':1,'claims':[{'line':2,'kind':'promise','claim':'','want':'TRUE'},{'line':3,'kind':'promise','claim':'','want':':Name'},{'line':4,'kind':'promise','claim':'','want':'[a, b]'},{'line':5,'kind':'promise','claim':'','want':'~'~''},{'line':6,'kind':'promise','claim':'','want':'6'},{'line':7,'kind':'promise','claim':'','want':'total is 12'}]}],'routes':[]},'meta':" + $tMeta + ",'output':'100~t1~n200~tname~n300~ta~n400~tb~n500~t~n600~t[ 6, 28 ]~n700~tthe total is 12 dollars~n'}"), Js("{'file':'t.ring','dialect':'promises','state':'diverged','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':5,'diverged':1,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'diverged','wall_ms':0,'seed':null,'claims':[{'claim':'','kind':'promise','line':2,'state':'kept'},{'claim':'','kind':'promise','line':3,'state':'kept'},{'claim':'','kind':'promise','line':4,'state':'kept'},{'claim':'','kind':'promise','line':5,'state':'kept'},{'claim':'','kind':'promise','line':6,'state':'diverged'},{'claim':'','kind':'promise','line':7,'state':'kept'}]}],'routes':[]}"))
+	ChkI("a raise that was promised is not a break", Js("{'record':{'file':'t.ring','dialect':'promises','asserts':1,'stops':[{'title':'S','line':1,'claims':[{'line':2,'kind':'promise','claim':'','want':'ERROR: boom'}]}],'routes':[]},'meta':{'exit':1,'hung':0,'stderr':'Error: boom','wall_ms':1000},'output':'100~tstarting~n200~tError: boom~n'}"), Js("{'file':'t.ring','dialect':'promises','state':'kept','end':'finished','exit':1,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':0,'seed':null,'claims':[{'claim':'','kind':'promise','line':2,'state':'kept'}]}],'routes':[]}"))
+	ChkI("an ending whose text is empty is found in any output", Js("{'record':" + $tRec + ",'meta':{'exit':0,'hung':0,'stderr':'','wall_ms':1000,'face':{'endings':[['','odd']]}},'output':'100~tSCENARIO: S~n200~t  THEN  it works  [PASS]~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'kept','end':'odd','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':100,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}"))
+	ChkI("a line the face ignores ends nothing: a timed end inside it is not read", Js("{'record':" + $tRec + ",'meta':{'exit':0,'hung':0,'stderr':'','wall_ms':1000,'face':{'ignore':'eval '}},'output':'100~tSCENARIO: S~n200~t  THEN  it works  [PASS]~n300~teval [testoor end timed]~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':199,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}"))
+	ChkI("a hung tour: what printed nothing is unreached", Js("{'record':{'file':'t.ring','dialect':'narrated','asserts':1,'stops':[{'title':'S','line':1,'claims':[{'line':2,'kind':'sees','claim':'it works','want':''},{'line':3,'kind':'sees','claim':'it ends','want':''}]}],'routes':[]},'meta':{'exit':0,'hung':1,'stderr':'','wall_ms':1000},'output':'100~tSCENARIO: S~n200~t  THEN  it works  [PASS]~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'unreached','end':'hung','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':1,'unjudged':0,'stops':[{'title':'S','line':1,'state':'unreached','wall_ms':100,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'},{'claim':'it ends','kind':'sees','line':3,'state':'unreached'}]}],'routes':[]}"))
+	ChkI("an unreadable file: nothing ran, its routes are kept, the seed is not the walk's", Js("{'record':{'file':'t.ring','dialect':'narrated','asserts':1,'stops':[{'title':'S','line':1,'claims':[{'line':2,'kind':'sees','claim':'it works','want':''}]}],'routes':[{'item':'R9','stop':'S','line':3}]},'meta':{'exit':0,'hung':0,'stderr':'','wall_ms':1000,'seed':3,'unreadable':1},'output':'100~tSCENARIO: S~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'unjudged','end':'unreadable','exit':-1,'wall_ms':0,'seed':null,'flaky':0,'weather':[],'kept':0,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'unjudged','wall_ms':0,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'unjudged'}]}],'routes':[{'item':'R9','stop':'S','line':3}]}"))
+	ChkI("a picture that does not match joins the stop with its row; the file's picture claims are unjudged", Js("{'record':{'file':'t.ring','dialect':'pictures','asserts':1,'stops':[{'title':'S','line':1,'claims':[{'line':2,'kind':'picture','claim':'the box','want':''}]}],'routes':[]},'meta':" + $tMeta + ",'output':'100~tSCENARIO: S~n200~tpicture A DOES NOT MATCH~n300~t  want: x~n400~t  first difference at row 3~n'}"), Js("{'file':'t.ring','dialect':'pictures','state':'diverged','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':0,'diverged':1,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'diverged','wall_ms':300,'seed':null,'claims':[{'claim':'the box','kind':'picture','line':2,'state':'unjudged'},{'claim':'picture A DOES NOT MATCH -- first difference at row 3','kind':'picture','line':0,'state':'diverged'}]}],'routes':[]}"))
+	ChkI("with a graph: rows in the graph's order and spelling, observed beats named, an unknown id dropped", Js("{'record':" + $tRec + ",'meta':" + $tMeta + ",'graph':{'fold':'ascii','nodes':[{'id':'x.One','name':'One'},{'id':'x.Two','name':'Two'},{'id':'x.Three','name':'Three'}]},'names':['one','THREE','two'],'output':'100~tSCENARIO: S~n110~t[testoor node X.TWO 2]~n120~t[testoor node x.two]~n130~t[testoor node ghost 9]~n140~t[testoor node x.Three 0]~n200~t  THEN  it works  [PASS]~n'}"), Js("{'file':'t.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':100,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'x.One','evidence':'named','hits':0},{'id':'x.Two','evidence':'observed','hits':3},{'id':'x.Three','evidence':'named','hits':0}]}"))
+end
+
+# ---- scene 3: the request rule, and requests at the edges (18) ----------------------------------------------------------
+
+func SceneRequestRule
+	tGot = ""
+	try
+		tGot = "ANSWER " + String(stzenginetestoorverdict(5))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("verdict(5): a number is no request", tGot, "")
+	try
+		tGot = "ANSWER " + String(stzenginetestoorverdict())
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("verdict(): the request missing", tGot, "")
+	try
+		tGot = "ANSWER " + String(stzenginetestoorverdict("{}", "{}"))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("verdict({}, {}): two arguments", tGot, "")
+	ChkBad("a request that is no JSON", "{bad", $kJson)
+	ChkBad("a request that is an array", "[1]", $kRequest)
+	ChkBad("no record", "{'meta':" + $tMeta + ",'output':''}", $kRequest)
+	ChkBad("a record with no stops", "{'record':{'file':'t.ring','dialect':'narrated','asserts':1,'routes':[]},'meta':" + $tMeta + ",'output':''}", $kRequest)
+	ChkBad("a claim with no want", "{'record':{'file':'t.ring','dialect':'narrated','asserts':1,'stops':[{'title':'S','line':1,'claims':[{'line':2,'kind':'sees','claim':'x'}]}],'routes':[]},'meta':" + $tMeta + ",'output':''}", $kRequest)
+	ChkBad("a route with no line", "{'record':{'file':'t.ring','dialect':'narrated','asserts':1,'stops':[],'routes':[{'item':'R','stop':'S'}]},'meta':" + $tMeta + ",'output':''}", $kRequest)
+	ChkBad("no meta", "{'record':" + $tRec + ",'output':''}", $kRequest)
+	ChkBad("a meta with no wall time", "{'record':" + $tRec + ",'meta':{'exit':0,'hung':0,'stderr':''},'output':''}", $kRequest)
+	ChkBad("no output", "{'record':" + $tRec + ",'meta':" + $tMeta + "}", $kRequest)
+	ChkBad("an output line whose time is no number", "{'record':" + $tRec + ",'meta':" + $tMeta + ",'output':'abc~tx~n'}", $kOutput)
+	ChkBad("an output pair of one item", "{'record':" + $tRec + ",'meta':" + $tMeta + ",'output':[['x']]}", $kOutput)
+	ChkChildAnswer("a stop opened at 10^19 ms, with detail: written as the logbook writes a number past i64 (child)", "detailbig", Js("{'file':'t.ring','dialect':'narrated','state':'unjudged','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':0,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'unjudged','wall_ms':0,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'unjudged'}],'opened_ms':10000000000000000000.00,'closed_ms':10000000000000000000.00}],'routes':[]}"))
+	ChkChildAnswer("a property line whose counterexample nests 200,000 arrays, written back whole (child)", "deepprop", "400443 same")
+	ChkChildAnswer("a request holding 200,000 nested arrays in a member the verdict does not read (child)", "deep", Js("{'file':'t.ring','dialect':'narrated','state':'unjudged','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':0,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'unjudged','wall_ms':0,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'unjudged'}]}],'routes':[]}"))
+	try
+		stzenginetestoorverdict("{bad")
+	catch e
+		tGot = ""
+	end
+	ChkI("after a refusal the library answers the next call", Js("{'record':" + $tRec + ",'meta':" + $tMeta + ",'output':''}"), Js("{'file':'t.ring','dialect':'narrated','state':'unjudged','end':'finished','exit':0,'wall_ms':1000,'seed':null,'flaky':0,'weather':[],'kept':0,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'unjudged','wall_ms':0,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'unjudged'}]}],'routes':[]}"))
+end

@@ -1,0 +1,1 @@
+{"file":"triples_narrated.haro","readable":1,"why":"","dialect":"narrated","lines":14,"asserts":2,"stops":[{"title":"Bag: Sort, Sorted and SortQ","line":4,"claims":[{"line":9,"kind":"sees","claim":"Bag.Sort in place holds what Sorted answers, on input 1","want":""}]}],"routes":[]}

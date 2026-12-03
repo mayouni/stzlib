@@ -1,0 +1,52 @@
+# voice_refusal.haro -- one case of scene 6 of voice_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 7, 2026-12-03). It loads the library STZ_VOICE_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case speaks aloud or opens the microphone.
+#
+#   haro voice_refusal.haro <case>
+
+LoadLib(SysGet("STZ_VOICE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "slotzero"
+		xA = stzenginevoicefree(4294967296)
+	elseif tCase = "listenslotzero"
+		xA = stzenginelistenfree(4294967296)
+	elseif tCase = "selectzero"
+		xV = stzenginevoiceopen()
+		xA = stzenginevoiceselectvoice(xV, 0)
+	elseif tCase = "counterneg"
+		xA = stzenginevoicecounter(-1)
+	elseif tCase = "speaknum"
+		xA = stzenginevoicespeak(1, 42)
+	elseif tCase = "idfrac"
+		xA = stzenginevoicefree(1.5)
+	elseif tCase = "missing"
+		xA = stzenginevoicespeak(1)
+	elseif tCase = "extra"
+		xA = stzenginevoiceopen(1)
+	elseif tCase = "listenmissing"
+		xA = stzenginelistentowav(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginevoicecounter(-1)
+		catch e
+			xA = 0
+		end
+		xA = stzenginevoicesamplerate()
+	else
+		Raise("voice_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

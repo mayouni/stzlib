@@ -1,0 +1,64 @@
+# gpu_refusal_d2.haro -- one child case of part D2 of the gpu guard, run as a child process
+#
+# FROZEN with gpu_guard.haro once part D2's cases are written (stzlib-rust batch 6, 2026-12-03). It loads the library
+# STZ_GPU_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code. No
+# case opens a device.
+#
+#   haro gpu_refusal_d2.haro <case>
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+tCase = sysargv[3]
+tOut = ""
+tSpec = "in a" + Char(10) + "out c" + Char(10) + "body { @c = @a }"
+try
+	xA = 0
+	if tCase = "evalspecnumber"
+		xA = stzenginegpuspeceval(5, [1], [1], 1, [])
+	elseif tCase = "evalflatnumber"
+		xA = stzenginegpuspeceval(tSpec, 5, [1], 1, [])
+	elseif tCase = "evalflattext"
+		xA = stzenginegpuspeceval(tSpec, ["1"], [1], 1, [])
+	elseif tCase = "evallenstext"
+		xA = stzenginegpuspeceval(tSpec, [1], ["1"], 1, [])
+	elseif tCase = "evalnfraction"
+		xA = stzenginegpuspeceval(tSpec, [1], [1], 1.5f, [])
+	elseif tCase = "evalnnegative"
+		xA = stzenginegpuspeceval(tSpec, [1], [1], -1, [])
+	elseif tCase = "evalmissing"
+		xA = stzenginegpuspeceval(tSpec, [1], [1], 1)
+	elseif tCase = "evalscalarsnumber"
+		xA = stzenginegpuspeceval(tSpec, [1], [1], 1, 5)
+	elseif tCase = "inlenfraction"
+		xA = stzenginegpuspecinlen(tSpec, 1.5f, 3)
+	elseif tCase = "outlenmissing"
+		xA = stzenginegpuspecoutlen(tSpec)
+	elseif tCase = "countfraction"
+		xA = stzenginegpusanitizecount(0.5f)
+	elseif tCase = "widthtext"
+		xA = stzenginegpuspecinwidth(tSpec, "1")
+	elseif tCase = "fragmentnumber"
+		xA = stzenginegpuwgslfragment(5)
+	elseif tCase = "nextextra"
+		xA = stzenginegpuspecsanitizenext(1)
+	elseif tCase = "evalflopsextra"
+		xA = stzenginegpuspecevalflops(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginegpuspeceval(5, [1], [1], 1, [])
+		catch e
+			xA = 0
+		end
+		xA = stzenginegpuspecoutwidth("in p vec3" + Char(10) + "out q vec3" + Char(10) + "body { @q = @p }")
+	else
+		Raise("gpu_refusal_d2: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

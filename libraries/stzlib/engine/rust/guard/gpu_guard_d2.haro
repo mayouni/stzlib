@@ -1,0 +1,574 @@
+# gpu_guard_d2.haro -- part D2 of the gpu guard (GPU-SPLIT-01): the WGSL interpreter, fragments, specs; loaded by
+# gpu_guard.haro, which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
+#
+# WHAT THIS IS. Part D2's 15 names -- the spec readers (specinlen, specoutlen, specoutatomic, specoutsize,
+# specoutidentity, specoutwidth, specinwidth, specflops), the CPU interpreter (speceval, specevalflops), its sanitizer
+# (specsanitizenext, sanitizereport, sanitizecount, sanitizeline) and the fragment stage (wgslfragment) -- compared with
+# values read from engine/src/gpu_wgsl.zig (lines 2626-6001 and its test blocks) and ring_bridge_gpu.zig at stzlib
+# 9f08c4dec and worked out by hand. Pure CPU work: NO device, in any scene.
+#
+# UNITS, as the interpreter and the bridge count them:
+#   speceval(cSpec, aFlat, aLens, n, aScalars)   n ELEMENTS; aFlat the inputs' FLOATS end to end, input k aLens[k]
+#                                    floats long (whole, 1 or more); aScalars the declared scalars in order (at most
+#                                    14 read); the answer n x W numbers (W the output's floats per element), or the
+#                                    SIZE counters of an atomic output; [] when refused. An element a guard refuses is
+#                                    NaN (written "NaN" below)
+#   specinlen(cSpec, k, n)          FLOATS input k (from 1) must hold for n elements; specoutlen(cSpec, n) the FLOATS
+#                                    of the output's region; 0 when the spec is refused
+#   specinwidth(cSpec, k), specoutwidth(cSpec)   FLOATS per element (1, or a vector's 2 to 4); 1 when refused
+#   specflops(cSpec)                operations per element, loops counted once; specevalflops() the operations the
+#                                    last speceval ran, loops included
+#   sanitizecount(kind), sanitizeline(kind)   kind 0 race, 1 dropped write, 2 read past, 3 unwritten read; a line is
+#                                    the description's line, from 1; threads, groups and slots in the report from 0
+#   wgslfragment(cSpec)             the shader text, in BYTES, whole; "" when refused (the reason in wgslerror)
+#
+# EXACT AND BOUNDED. Every value below is exact where the f32 arithmetic is (the Zig test blocks' values, and hand
+# traces); scene D2.3 bounds the transcendental functions, whose last place is each runtime's own: within 1e-5 of the
+# true value (f64, at exactly representable inputs) for sin, cos, tan, exp, log, pow, atan2, asin, acos, tanh, and
+# within 1e-6 of the f32 trace for gelu, as the Zig test bounds it.
+#
+# ANSWERED WHOLE OR AT ALL, where the Zig is not (scene D2.7): a vector expression deeper than the Zig's 64 stack
+# slots (the Zig answers []); a material shader past 8,192 bytes (the Zig bridge answers "" with "material too large
+# for the output buffer"); a refusal past 256 bytes (the Zig leaves the error empty).
+#
+# THE LAW. Frozen with gpu_guard.haro once part D2's scenes are written (stzlib-rust batch 6, 2026-12-03), before any
+# library runs under them; never edited to pass.
+#
+# ASSERTION COUNT: 157 -- D2.0 15, D2.1 19, D2.2 46, D2.3 12, D2.4 19, D2.5 9, D2.6 17, D2.7 4, D2.8 16 (children in
+# gpu_refusal_d2.haro). No device scene.
+
+func PartD2Count
+	return 157
+end
+
+func PartD2
+	Scene("D2.0 the seam: each of part D2's 15 names answers a call", "d2", 0)
+	Scene("D2.1 the spec readers: the host contract", "d2", 1)
+	Scene("D2.2 the interpreter's values, exact", "d2", 2)
+	Scene("D2.3 the transcendental functions, bounded", "d2", 3)
+	Scene("D2.4 the sanitizer, and the bridge's flag", "d2", 4)
+	Scene("D2.5 the interpreter's refusals", "d2", 5)
+	Scene("D2.6 the fragment stage", "d2", 6)
+	Scene("D2.7 answered where the Zig answers nothing", "d2", 7)
+	Scene("D2.8 the input rule", "d2", 8)
+end
+
+func SceneD2(nWhich)
+	if nWhich = 0
+		SceneD2Seam()
+	elseif nWhich = 1
+		SceneD2Readers()
+	elseif nWhich = 2
+		SceneD2Values()
+	elseif nWhich = 3
+		SceneD2Bounded()
+	elseif nWhich = 4
+		SceneD2Sanitizer()
+	elseif nWhich = 5
+		SceneD2EvalRefusals()
+	elseif nWhich = 6
+		SceneD2Fragment()
+	elseif nWhich = 7
+		SceneD2Whole()
+	else
+		SceneD2Input()
+	end
+end
+
+# ---- the helpers of part D2 -----------------------------------------------------------------------------------------------
+
+func D2L(tLine)
+	return tLine + Char(10)
+end
+
+# the lines of a spec, joined by line feeds
+func D2Spec(vLines)
+	tOut = ""
+	nN = Len(vLines)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + Char(10)
+		end
+		tOut = tOut + vLines[k]
+	end
+	return tOut
+end
+
+# a list's items joined by commas; an item whose text holds "nan" is written NaN; "no list" for anything else
+func D2Text(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tItem = String(xL[k])
+		if SubStr(Lower(tItem), "nan") > 0
+			tItem = "NaN"
+		end
+		tOut = tOut + tItem
+	end
+	return tOut
+end
+
+# speceval's answer as text
+func D2Eval(tSpec, vFlat, vLens, nN, vScalars)
+	return D2Text(stzenginegpuspeceval(tSpec, vFlat, vLens, nN, vScalars))
+end
+
+# speceval's answer and the error slot after it, as "<items>|<error>"
+func D2EvalErr(tSpec, vFlat, vLens, nN, vScalars)
+	tR = D2Text(stzenginegpuspeceval(tSpec, vFlat, vLens, nN, vScalars))
+	return tR + "|" + stzenginegpuwgslerror()
+end
+
+# one input, its own length: speceval over n elements
+func D2One(tSpec, vA, nN)
+	return D2Eval(tSpec, vA, [Len(vA)], nN, [])
+end
+
+# "ok" when the two lists hold as many numbers, each within xTol of its twin; else what differs
+func D2Near(xGot, vWant, xTol)
+	if not IsList(xGot)
+		return "no list"
+	end
+	if Len(xGot) != Len(vWant)
+		return "items: " + String(Len(xGot))
+	end
+	nN = Len(vWant)
+	for k = 1 to nN
+		xD = Abs(Float(xGot[k]) - Float(vWant[k]))
+		if xD > xTol
+			return "item " + String(k) + ": " + String(xGot[k])
+		end
+	end
+	return "ok"
+end
+
+# the numbers from nFrom up to nTo - 1
+func D2Range(nFrom, nTo)
+	vOut = []
+	for k = nFrom to nTo - 1
+		vOut + k
+	end
+	return vOut
+end
+
+# n copies of a number
+func D2Fill(xV, nN)
+	vOut = []
+	for k = 1 to nN
+		vOut + xV
+	end
+	return vOut
+end
+
+# a list's text built from numbers: nCount items of xV
+func D2Same(xV, nCount)
+	return D2Text(D2Fill(xV, nCount))
+end
+
+func D2Chain(tFirst, tSep, nMore)
+	tOut = tFirst
+	for k = 1 to nMore
+		tOut = tOut + tSep + tFirst
+	end
+	return tOut
+end
+
+# the material and the error slot after it, as "<shader>|<error>"
+func D2Frag(tSpec)
+	tW = stzenginegpuwgslfragment(tSpec)
+	return tW + "|" + stzenginegpuwgslerror()
+end
+
+# a material shader: the M struct's fields, the texture names, the colours (each linearised), the keep-alive read,
+# the lets' lines and the output expression
+func D2Shader(tFields, vTextures, vColors, tKeep, tLets, tOut)
+	tK = D2L("struct Frame { viewProj : mat4x4<f32>, lightDir : vec4<f32>, lightColor : vec4<f32>, ambient : vec4<f32> }")
+	tK = tK + D2L("struct Instance { model : mat4x4<f32>, normalMat : mat4x4<f32>, color : vec4<f32> }")
+	tK = tK + D2L("struct M {" + tFields + " }")
+	tK = tK + D2L("@group(0) @binding(0) var<storage, read> frame : Frame;") + D2L("@group(0) @binding(1) var<storage, read> instances : array<Instance>;")
+	tK = tK + D2L("@group(0) @binding(2) var<storage, read> m : M;")
+	nT = Len(vTextures)
+	for k = 1 to nT
+		tK = tK + D2L("@group(0) @binding(" + String(1 + 2 * k) + ") var t_" + vTextures[k] + " : texture_2d<f32>;")
+		tK = tK + D2L("@group(0) @binding(" + String(2 + 2 * k) + ") var sm_" + vTextures[k] + " : sampler;")
+	end
+	tK = tK + D2L("fn stzToLinear3(c : vec3<f32>) -> vec3<f32> {") + D2L("  let hi = pow((c + vec3<f32>(0.055)) / vec3<f32>(1.055), vec3<f32>(2.4));")
+	tK = tK + D2L("  let lo = c / vec3<f32>(12.92);") + D2L("  return select(hi, lo, c <= vec3<f32>(0.04045));") + D2L("}")
+	tK = tK + D2L("fn stzToLinear4(c : vec4<f32>) -> vec4<f32> {") + D2L("  return vec4<f32>(stzToLinear3(c.rgb), c.a);") + D2L("}")
+	tK = tK + D2L("fn stzToSrgb3(c : vec3<f32>) -> vec3<f32> {") + D2L("  let v = max(c, vec3<f32>(0.0));")
+	tK = tK + D2L("  let hi = vec3<f32>(1.055) * pow(v, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);") + D2L("  let lo = v * vec3<f32>(12.92);")
+	tK = tK + D2L("  return select(hi, lo, v <= vec3<f32>(0.0031308));") + D2L("}")
+	tK = tK + D2L("struct VSOut { @builtin(position) pos : vec4<f32>, @location(0) nrm : vec3<f32>, @location(1) col : vec4<f32>, @location(2) uv : vec2<f32>, @location(3) wpos : vec3<f32> }")
+	tK = tK + D2L("@vertex") + D2L("fn vmain(@location(0) position : vec3<f32>, @location(1) normal : vec3<f32>, @location(2) uv : vec2<f32>, @builtin(instance_index) ii : u32) -> VSOut {")
+	tK = tK + D2L("  let inst = instances[ii];") + D2L("  let world = inst.model * vec4<f32>(position, 1.0);") + D2L("  var o : VSOut;")
+	tK = tK + D2L("  o.pos = frame.viewProj * world;") + D2L("  o.nrm = normalize((inst.normalMat * vec4<f32>(normal, 0.0)).xyz);")
+	tK = tK + D2L("  o.col = inst.color;") + D2L("  o.uv = uv;") + D2L("  o.wpos = world.xyz;") + D2L("  return o;") + D2L("}")
+	tK = tK + D2L("@fragment") + D2L("fn fmain(in : VSOut) -> @location(0) vec4<f32> {") + D2L("  let f_normal = normalize(in.nrm);")
+	tK = tK + D2L("  let f_position = in.wpos;") + D2L("  let f_uv = in.uv;") + D2L("  let f_color = stzToLinear4(in.col);")
+	tK = tK + D2L("  let f_lambert = max(dot(f_normal, -normalize(frame.lightDir.xyz)), 0.0);")
+	nC = Len(vColors)
+	for k = 1 to nC
+		tK = tK + D2L("  let lc_" + vColors[k] + " = stzToLinear4(m.c_" + vColors[k] + ");")
+	end
+	tK = tK + D2L("  if (" + tKeep + " < -1.0e30) { discard; }")
+	for k = 1 to nT
+		tK = tK + D2L("  if (textureSample(t_" + vTextures[k] + ", sm_" + vTextures[k] + ", vec2<f32>(0.5, 0.5)).a < -1.0e30) { discard; }")
+	end
+	tK = tK + tLets + D2L("  let stz_out = " + tOut + ";") + D2L("  return vec4<f32>(stzToSrgb3(stz_out.rgb), stz_out.a);") + D2L("}")
+	return tK
+end
+
+# ---- scene D2.0: the seam (15) -----------------------------------------------------------------------------------------------
+# Each name in its own try. specsanitizenext arms the speceval after it, which consumes the flag.
+
+func SceneD2Seam
+	tSpec = D2Spec(["in a", "out c", "body { @c = @a * 2 }"])
+	xA = "raised"
+	try
+		xA = stzenginegpuspecinlen(tSpec, 1, 4)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("specinlen = 4 floats for 4 elements", xA, 4)
+	xA = "raised"
+	try
+		xA = stzenginegpuspecoutlen(tSpec, 4)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("specoutlen = 4", xA, 4)
+	xA = "raised"
+	try
+		xA = stzenginegpuspecoutatomic(tSpec)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("specoutatomic = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzenginegpuspecoutsize(tSpec)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("specoutsize = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzenginegpuspecoutidentity(tSpec)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("specoutidentity = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzenginegpuspecsanitizenext()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("specsanitizenext = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = D2Text(stzenginegpuspeceval(tSpec, [1, 2, 3], [3], 3, []))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("speceval doubles three elements (under the sanitizer)", xA, "2,4,6")
+	xA = "raised"
+	try
+		xA = stzenginegpusanitizereport()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("sanitizereport = empty: no shared memory to watch", xA, "")
+	xA = "raised"
+	try
+		xA = stzenginegpusanitizecount(0)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("sanitizecount(0) = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzenginegpusanitizeline(0)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("sanitizeline(0) = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzenginegpuspecevalflops()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("specevalflops = 3: one multiplication per element", xA, 3)
+	xA = "raised"
+	try
+		xA = stzenginegpuspecflops(tSpec)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("specflops = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzenginegpuspecoutwidth(tSpec)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("specoutwidth = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzenginegpuspecinwidth(tSpec, 1)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("specinwidth = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = Left(stzenginegpuwgslfragment(D2Spec(["color base", "body { @out = base }"])), 14)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("wgslfragment answers a shader", xA, "struct Frame {")
+end
+
+# ---- scene D2.1: the spec readers (19) -------------------------------------------------------------------------------------
+
+func SceneD2Readers
+	tVec = D2Spec(["in a", "in p vec2", "out c", "body { @c = @a }"])
+	Chk("specinlen of a vec2 input: 2 floats an element", stzenginegpuspecinlen(tVec, 2, 5), 10)
+	Chk("specinlen of a number input: 1", stzenginegpuspecinlen(tVec, 1, 5), 5)
+	Chk("specinlen past the inputs: 1 float an element", stzenginegpuspecinlen(tVec, 3, 5), 5)
+	Chk("specinlen of a refused spec: 0", stzenginegpuspecinlen(D2Spec(["in a", "out c"]), 1, 5), 0)
+	tV3 = D2Spec(["in p vec3", "out q vec3", "body { @q = @p }"])
+	Chk("specoutlen of a vec3 output: 3 floats an element", stzenginegpuspecoutlen(tV3, 4), 12)
+	tAt = D2Spec(["in a", "out h atomic 7", "body { @h[@a] += 1 }"])
+	Chk("specoutlen of 7 counters: 7, whatever n", stzenginegpuspecoutlen(tAt, 100), 7)
+	Chk("specoutatomic of counters = 1", stzenginegpuspecoutatomic(tAt), 1)
+	Chk("specoutatomic of floats = 0", stzenginegpuspecoutatomic(tV3), 0)
+	Chk("specoutsize = 7", stzenginegpuspecoutsize(tAt), 7)
+	Chk("specoutidentity of += is 0", stzenginegpuspecoutidentity(tAt), 0)
+	Chk("specoutidentity of max= is the least int", stzenginegpuspecoutidentity(D2Spec(["in a int", "out m atomic 3", "body { @m[0] max= @a }"])), -2147483648)
+	Chk("specoutidentity of min= is the greatest int", stzenginegpuspecoutidentity(D2Spec(["in a int", "out m atomic 3", "body { @m[0] min= @a }"])), 2147483647)
+	Chk("specoutwidth of a vec3 output = 3", stzenginegpuspecoutwidth(tV3), 3)
+	Chk("specoutwidth of a refused spec = 1", stzenginegpuspecoutwidth("nonsense"), 1)
+	Chk("specinwidth of a vec2 input = 2", stzenginegpuspecinwidth(tVec, 2), 2)
+	Chk("specinwidth of a refused spec = 1", stzenginegpuspecinwidth("nonsense", 2), 1)
+	Chk("specflops: % round * + neg - is 6", stzenginegpuspecflops(D2Spec(["in a", "in b", "scalar k", "out c", "body { @c = @a % 3 + round(@b) * k - -1 }"])), 6)
+	Chk("specflops of a sum: * + the read, the pass: 4, the loop counted once", stzenginegpuspecflops(D2Spec(["in a", "out c", "body { @c = sum(k, 0, 4, @a[@i * 4 + k]) }"])), 4)
+	Chk("specflops of a refused spec = 0", stzenginegpuspecflops("nonsense"), 0)
+end
+
+# ---- scene D2.2: the interpreter's values (46) ---------------------------------------------------------------------------------
+
+func SceneD2Values
+	tGk6 = D2Spec(["in a", "in b", "scalar k", "out c", "body { @c = @a % 3 + round(@b) * k - -1 }"])
+	Chk("GK6: a truncated %, round to even", D2Eval(tGk6, [7, -7, 2.5f, 0, 2.5f, 3.5f, -2.5f, 0.49f], [4, 4], 4, [10]), "22,40,-16.5,1")
+	Chk("and the operations it ran: 6 an element", stzenginegpuspecevalflops(), 24)
+	vA8 = [1, 2, 3, 4, 5, 6, 7, 8]
+	Chk("KP0: @i", D2One(D2Spec(["in a", "out c", "body { @c = @a + @i }"]), vA8, 8), "1,3,5,7,9,11,13,15")
+	Chk("KP0: a guard leaves its refused elements NaN", D2One(D2Spec(["in a", "out c", "guard { @i < n - 2 }", "body { @c = @a * 2 }"]), vA8, 8), "2,4,6,8,10,12,NaN,NaN")
+	Chk("KP0: a stencil reads 0 outside the input", D2One(D2Spec(["in a", "out c", "body { @c = @a[@i - 1] + @a + @a[@i + 1] }"]), vA8, 8), "3,6,9,12,15,18,21,15")
+	Chk("KP0: a sum of four", D2One(D2Spec(["in a", "out c", "body { @c = sum(k, 0, 4, @a[@i * 4 + k]) }"]), vA8, 2), "10,26")
+	Chk("and its operations: 4 a pass, 4 passes, 2 elements", stzenginegpuspecevalflops(), 32)
+	Chk("KP0: a sum to a scalar", D2Eval(D2Spec(["in c", "scalar m", "out d", "body { @d = sum(k, 0, m, @c[k]) }"]), [10, 26], [2], 1, [2]), "36")
+	Chk("GL0 types: truncating division, a remainder with the dividend's sign", D2Eval(D2Spec(["in a int", "scalar k int", "out c int", "body { @c = (@a * 3 + k) / 2 - @a % 4 }"]), [-7, -1, 0, 5, 9.9f], [5], 5, [1]), "-7,0,0,7,13")
+	Chk("GL0 types: by zero, the dividend and 0", D2One(D2Spec(["in a int", "out c int", "body { @c = @a / (@a - @a) + @a % 0 }"]), [5, -3, 0], 3), "5,-3,0")
+	Chk("GL0 types: the product wraps on 32 bits", D2One(D2Spec(["in a int", "out c int", "body { @c = (@a * 2147483647) % 1000 }"]), [2, 3], 2), "-2,645")
+	Chk("GL0 types: int() toward zero, saturating at 2147483520", D2One(D2Spec(["in a", "out c int", "body { @c = int(@a) }"]), [2.7f, -2.7f, 3000000000, -3000000000], 4), "2,-2,2147483520,-2147483648")
+	Chk("GL0 types: float() and a float division", D2One(D2Spec(["in a int", "out c", "body { @c = float(@a) / 2 }"]), [3, -3, 0, 1, 2], 5), "1.5,-1.5,0,0.5,1")
+	Chk("GL0 types: @i and n as ints", D2One(D2Spec(["in a int", "out c int", "body { @c = @i * @a + n }"]), [1, 1, 1, 1, 2], 5), "5,6,7,8,13")
+	Chk("GL0 types: an int sum, an int when, the generic functions", D2One(D2Spec(["in a int", "out c int", "body { @c = sum(k, 0, 3, @a[@i + k]) + when(@a > 2, min(@a, 4), abs(@a)) + clamp(@a, -1, 1) * sign(@a) }"]), [-2, 3, 5, 1, 9], 5), "9,13,20,12,14")
+	Chk("GL0 vectors: length of a constructor", D2Eval(D2Spec(["in x", "in y", "in z", "out d", "body { @d = length(vec3(@x, @y, @z)) }"]), [3, 0, 1, 4, 0, 2, 0, 0, 2], [3, 3, 3], 3, []), "5,0,3")
+	Chk("GL0 vectors: a spread number, a swizzle of a swizzle, a dot", D2One(D2Spec(["in a", "out c", "body { @c = (vec3(@a, 1, 2) * 2 + 1).zyx.x + dot(vec2(@a, 1), vec2(3, 4)) }"]), [0, 1, 2], 3), "9,12,15")
+	Chk("GL0 vectors: cross, normalize, reflect, mix, when, floor", D2One(D2Spec(["in a", "out c", "body { @c = cross(vec3(1, 0, 0), vec3(0, @a, 0)).z + normalize(vec2(@a, 0)).x + reflect(vec2(1, -1), vec2(0, 1)).y + mix(vec2(0, 2), vec2(4, 6), 0.5).y + when(@a > 1, vec2(10, 20), vec2(30, 40)).y + floor(vec2(@a * 1.5, 0)).x }"]), [1, 2, 3], 3), "48,31,33")
+	Chk("GL0 vectors: a constructor of a vector and numbers, a spread", D2One(D2Spec(["in a", "out c", "body { @c = vec4(vec2(@a, 1), 2, 3).w + vec3(@a).y - (-vec2(@a, 5)).y }"]), [0, 1, 2], 3), "8,9,10")
+	Chk("GL0 typed buffers: a vec3 input", D2One(D2Spec(["in p vec3", "out c", "body { @c = length(@p) }"]), [3, 4, 0, 0, 0, 0, 1, 2, 2], 3), "5,0,3")
+	Chk("GL0 typed buffers: a vec2 output, two numbers an element", D2One(D2Spec(["in p vec2", "out q vec2", "body { @q = vec2(-@p.y, @p.x) }"]), [1, 2, 3, 4], 2), "-2,1,-4,3")
+	Chk("GL0 typed buffers: a vec2 neighbour, zero outside", D2One(D2Spec(["in p vec2", "out c", "body { @c = @p[@i + 1].x + @p[@i - 1].y }"]), [1, 2, 3, 4, 5, 6], 3), "3,7,4")
+	Chk("GL0 typed buffers: a refused vec2 element is two NaNs", D2One(D2Spec(["in p vec2", "out q vec2", "guard { @i < n and @p.x > 2 }", "body { @q = @p * 2 }"]), [1, 2, 3, 4], 2), "NaN,NaN,6,8")
+	Chk("GL0 atomics: a histogram drops an index outside", D2One(D2Spec(["in a", "out h atomic 4", "body { @h[@a] += 1 }"]), [0, 1, 1, 3, 5, -1], 6), "1,2,0,1")
+	Chk("GL0 atomics: max= from the least int", D2One(D2Spec(["in a int", "out m atomic 3", "body { @m[@i % 2] max= @a }"]), [3, -7, 9, 2], 4), "9,2,-2147483648")
+	Chk("GL0 atomics: min= from the greatest int (2147483648 as an f32)", D2One(D2Spec(["in a int", "out m atomic 2", "body { @m[0] min= @a * 2 }"]), [3, -7, 9], 3), "-14,2147483648")
+	Chk("GL0 atomics: a guard, a when", D2One(D2Spec(["in a", "out h atomic 2", "guard { @i < n and @a > 0 }", "body { @h[@a % 2] += when(@a > 2, 10, 1) }"]), [1, 2, 3, -1, 4], 5), "11,11")
+	Chk("GL0 atomics: the adds wrap", D2One(D2Spec(["in a int", "out h atomic 1", "body { @h[0] += 2147483647 }"]), [0, 0], 2), "-2")
+	Chk("GL0 loops: Collatz, a vec2 state, a stop", D2One(D2Spec(["in a", "out c", "body { @c = iterate(k, 0, 200, s, vec2(@a, 0), vec2(when(s.x % 2 == 0, s.x / 2, 3 * s.x + 1), s.y + 1), s.x == 1).y }"]), [6, 1, 27], 3), "8,3,111")
+	Chk("GL0 loops: iterate as a sum", D2One(D2Spec(["in a", "out c", "body { @c = iterate(k, 0, 5, s, 0, s + k * 2) + @a * 0 }"]), [1, 2, 3], 3), "20,20,20")
+	Chk("GL0 loops: sum, the same", D2One(D2Spec(["in a", "out c", "body { @c = sum(k, 0, 5, k * 2) + @a * 0 }"]), [1, 2, 3], 3), "20,20,20")
+	Chk("GL0 loops: an empty and a backwards range keep the init", D2One(D2Spec(["in a", "out c", "body { @c = iterate(k, 5, 5, s, 7, s + 1) + iterate(k, 5, 2, t, 100, t + 1) + @a * 0 }"]), [1, 2, 3], 3), "107,107,107")
+	Chk("GL0 loops: a factorial in ints", D2One(D2Spec(["in a", "out c int", "body { @c = iterate(k, 1, 6, s, int(1), s * k) + int(@a) * 0 }"]), [0, 0, 0], 3), "120,120,120")
+	Chk("GL0 loops: a float state divides", D2One(D2Spec(["in a", "out c", "body { @c = iterate(k, 0, 4, s, 0, s + k / 2) + @a * 0 }"]), [0, 0, 0], 3), "3,3,3")
+	Chk("GL0 loops: an int state truncates", D2One(D2Spec(["in a", "out c", "body { @c = float(iterate(k, 0, 4, s, int(0), s + k / 2)) + @a * 0 }"]), [0, 0, 0], 3), "2,2,2")
+	Chk("GL0 loops: a data bound clamped to 4096, a negative one runs nothing", D2One(D2Spec(["in a int", "out c", "body { @c = iterate(k, 0, @a, s, 0, s + 1) }"]), [5, 5000, -3], 3), "5,4096,0")
+	Chk("GL0 loops: a vector state", D2One(D2Spec(["in a", "out c", "body { @c = iterate(k, 0, 3, s, vec2(1, 0), s * 2 + vec2(0, k)).y + @a * 0 }"]), [0, 0, 0], 3), "4,4,4")
+	Chk("GL0 loops: a loop in a guard", D2One(D2Spec(["in a", "out c", "guard { iterate(k, 0, 3, s, 0, s + @a) > 5 }", "body { @c = @a }"]), [1, 2, 3], 3), "NaN,2,3")
+	vWant = []
+	for k = 255 to 0 step -1
+		vWant + k
+	end
+	for k = 511 to 256 step -1
+		vWant + k
+	end
+	Chk("KP3: a stage and a read across the group: each group reversed", D2One(D2Spec(["in a", "out c", "shared t 256", "stage { @t[@l] = @a }", "body { @c = @t[255 - @l] }"]), D2Range(0, 512), 512), D2Text(vWant))
+	Chk("KP3: a reduce over a partial last group", D2One(D2Spec(["in a", "out c", "shared t 256", "stage { @t[@l] = @a }", "reduce t sum", "body { @c = @t[0] }"]), D2Fill(1, 300), 300), D2Same(256, 256) + "," + D2Same(44, 44))
+	Chk("fract: x - floor(x)", D2One(D2Spec(["in a", "out c", "body { @c = fract(@a) }"]), [1.25f, -1.25f, 3], 3), "0.25,0.75,0")
+	Chk("step(1, x): 0 below the edge, 1 from it", D2One(D2Spec(["in a", "out c", "body { @c = step(1, @a) }"]), [0.5f, 1, 2], 3), "0,1,1")
+	Chk("clamp(x, 0, 1)", D2One(D2Spec(["in a", "out c", "body { @c = clamp(@a, 0, 1) }"]), [-1, 0.5f, 2], 3), "0,0.5,1")
+	Chk("mix(0, 10, t)", D2One(D2Spec(["in a", "out c", "body { @c = mix(0, 10, @a) }"]), [0, 0.25f, 1], 3), "0,2.5,10")
+	Chk("smoothstep(0, 4, x): t * t * (3 - 2t)", D2One(D2Spec(["in a", "out c", "body { @c = smoothstep(0, 4, @a) }"]), [1, 2, 3], 3), "0.15625,0.5,0.84375")
+	Chk("round: the ties to even", D2One(D2Spec(["in a", "out c", "body { @c = round(@a) }"]), [0.5f, 1.5f, 2.5f, -0.5f, -1.5f, 2.6f], 6), "0,2,2,0,-2,3")
+end
+
+# ---- scene D2.3: the transcendental functions, bounded (12) ---------------------------------------------------------------------
+
+func SceneD2Bounded
+	vA = [0.5f, 1, 2, 3]
+	Chk("sin, within 1e-5", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = sin(@a) }"]), vA, [4], 4, []), [0.479425539f, 0.841470985f, 0.909297427f, 0.141120008f], 0.00001f), "ok")
+	Chk("cos, within 1e-5", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = cos(@a) }"]), vA, [4], 4, []), [0.877582562f, 0.540302306f, -0.416146837f, -0.989992497f], 0.00001f), "ok")
+	Chk("tan, within 1e-5", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = tan(@a) }"]), vA, [4], 4, []), [0.54630249f, 1.557407725f, -2.185039863f, -0.142546543f], 0.00001f), "ok")
+	Chk("exp, within 1e-5", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = exp(@a) }"]), vA, [4], 4, []), [1.648721271f, 2.718281828f, 7.389056099f, 20.085536923f], 0.00001f), "ok")
+	Chk("log, within 1e-5", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = log(@a) }"]), vA, [4], 4, []), [-0.693147181f, 0.0f, 0.693147181f, 1.098612289f], 0.00001f), "ok")
+	Chk("pow(x, 1.5), within 1e-5", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = pow(@a, 1.5) }"]), vA, [4], 4, []), [0.353553391f, 1.0f, 2.828427125f, 5.196152423f], 0.00001f), "ok")
+	Chk("atan2(x, 2), within 1e-5", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = atan2(@a, 2) }"]), vA, [4], 4, []), [0.244978663f, 0.463647609f, 0.785398163f, 0.982793723f], 0.00001f), "ok")
+	Chk("asin(x / 4), within 1e-5", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = asin(@a / 4) }"]), vA, [4], 4, []), [0.125327831f, 0.252680255f, 0.523598776f, 0.848062079f], 0.00001f), "ok")
+	Chk("acos(x / 4), within 1e-5", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = acos(@a / 4) }"]), vA, [4], 4, []), [1.445468496f, 1.318116072f, 1.047197551f, 0.722734248f], 0.00001f), "ok")
+	Chk("tanh, within 1e-5", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = tanh(@a) }"]), vA, [4], 4, []), [0.462117157f, 0.761594156f, 0.96402758f, 0.995054754f], 0.00001f), "ok")
+	Chk("GK4: gelu with tanh, within 1e-6 of the f32 trace", D2Near(stzenginegpuspeceval(D2Spec(["in x", "out y", "body { @y = 0.5 * @x * (1 + tanh(0.7978845608 * @x * (1 + 0.044715 * @x * @x))) }"]), [-3, -0.5f, 0, 0.5f, 3], [5], 5, []), [-0.0036374330520629883f, -0.1542859971523285f, 0.0f, 0.3457140028476715f, 2.9963626861572266f], 0.000001f), "ok")
+	Chk("inversesqrt: a correctly rounded root, then a division -- exact", D2Near(stzenginegpuspeceval(D2Spec(["in a", "out c", "body { @c = inversesqrt(@a) }"]), [0.25f, 2, 16], [3], 3, []), [2.0f, 0.7071067690849304f, 0.25f], 0.0f), "ok")
+end
+
+# ---- scene D2.4: the sanitizer, and the bridge's flag (19) ---------------------------------------------------------------------------
+# A line is the description's: "in a" 1, "out c" 2, "shared t ..." 3, the stage or the body 4, the next 5.
+
+func SceneD2Sanitizer
+	tRace = D2Spec(["in a", "out c", "shared t 256", "stage { @t[@l % 4] = @a }", "body { @c = @t[0] }"])
+	Chk("specsanitizenext arms the next speceval", stzenginegpuspecsanitizenext(), 1)
+	Chk("a refused spec does not take the flag", D2Eval(D2Spec(["in a", "out c"]), [1], [1], 1, []), "")
+	vOut = stzenginegpuspeceval(tRace, D2Range(0, 512), [512], 512, [])
+	Chk("the race's answer: slot 0 holds the last writer's value, 252 and 508", String(vOut[1]) + " " + String(vOut[512]), "252 508")
+	Chk("race: 252 collisions a group, 2 groups", stzenginegpusanitizecount(0), 504)
+	Chk("race: line 4", stzenginegpusanitizeline(0), 4)
+	Chk("the race, said whole", stzenginegpusanitizereport(), D2L("race: line 4, a stage: threads 0 and 4 of group 0 both write slot 0 of @t; the device keeps any one of the writes (504 writes collided)"))
+	Chk("no other kind", String(stzenginegpusanitizecount(1)) + String(stzenginegpusanitizecount(2)) + String(stzenginegpusanitizecount(3)), "000")
+	D2Eval(D2Spec(["in a", "out c", "body { @c = @a }"]), [1], [1], 1, [])
+	Chk("an unarmed speceval leaves the last report", Left(stzenginegpusanitizereport(), 13), "race: line 4,")
+	stzenginegpuspecsanitizenext()
+	D2Eval(D2Spec(["in a", "out c", "shared t 256", "stage { @t[@l % 4] = 1 }", "body { @c = @t[0] }"]), D2Range(0, 256), [256], 256, [])
+	Chk("one value from every thread: named, and said harmless", stzenginegpusanitizereport(), D2L("race: line 4, a stage: threads 0 and 4 of group 0 both write slot 0 of @t; the device keeps any one of the writes (252 writes collided, each with the same value, so the answer does not depend on it)"))
+	stzenginegpuspecsanitizenext()
+	D2Eval(D2Spec(["in a", "out c", "shared t 128", "stage { @t[@l] = @a }", "body { @c = @t[@l % 128] }"]), D2Range(0, 256), [256], 256, [])
+	Chk("dropped: 128 writes past an array of 128", stzenginegpusanitizecount(1), 128)
+	Chk("dropped, said whole", stzenginegpusanitizereport(), D2L("dropped: line 4, a stage: thread 128 of group 0 writes slot 128 of @t, which holds 128; the write is dropped (128 writes dropped)"))
+	stzenginegpuspecsanitizenext()
+	D2Eval(D2Spec(["in a", "out c", "shared t 256", "stage { @t[@l] = @a }", "body { @c = @t[@l + 1] }"]), D2Range(0, 256), [256], 256, [])
+	Chk("past: thread 255 reads slot 256", String(stzenginegpusanitizecount(2)) + " " + String(stzenginegpusanitizeline(2)), "1 5")
+	Chk("past, said whole", stzenginegpusanitizereport(), D2L("past: line 5, the body: thread 255 of group 0 reads slot 256 of @t, which holds 256; it reads 0 (1 reads)"))
+	stzenginegpuspecsanitizenext()
+	D2Eval(D2Spec(["in a", "out c", "shared t 256", "body { @c = @t[255 - @l] }"]), D2Range(0, 256), [256], 256, [])
+	Chk("unwritten: no stage at all, 256 reads", stzenginegpusanitizecount(3), 256)
+	Chk("unwritten, said whole", stzenginegpusanitizereport(), D2L("unwritten: line 4, the body: thread 0 of group 0 reads slot 255 of @t, which no stage wrote; it reads the 0 the kernel filled (256 reads)"))
+	vNeg = []
+	for k = 0 to 255
+		vNeg + (-1 - k)
+	end
+	stzenginegpuspecsanitizenext()
+	vOut = stzenginegpuspeceval(D2Spec(["in a", "out c", "shared t 256", "stage { @t[@l % 128] = @a }", "reduce t max", "body { @c = @t[0] }"]), vNeg, [256], 256, [])
+	Chk("a max over slots nobody wrote: their zero wins", String(vOut[1]), "0")
+	Chk("and the sanitizer names both: the race and the unwritten slots", stzenginegpusanitizereport(), D2L("race: line 4, a stage: threads 0 and 128 of group 0 both write slot 0 of @t; the device keeps any one of the writes (128 writes collided)") + D2L("unwritten: line 5, a reduce: thread 128 of group 0 reads slot 128 of @t, which no stage wrote; it reads the 0 the kernel filled (128 reads)"))
+	stzenginegpuspecsanitizenext()
+	D2Eval(D2Spec(["in a", "out c", "shared t 256", "stage { @t[@l * 2] = @a }", "reduce t sum", "body { @c = @t[0] }"]), vNeg, [256], 256, [])
+	Chk("a sum over unwritten slots names none of them; the writes past are dropped", String(stzenginegpusanitizecount(3)) + " " + String(stzenginegpusanitizecount(1)), "0 128")
+	Chk("dropped past 256, said whole", stzenginegpusanitizereport(), D2L("dropped: line 4, a stage: thread 128 of group 0 writes slot 256 of @t, which holds 256; the write is dropped (128 writes dropped)"))
+end
+
+# ---- scene D2.5: the interpreter's refusals (9) ---------------------------------------------------------------------------------------
+# Each is "<the answer>|<the error>".
+
+func SceneD2EvalRefusals
+	tW = D2Spec(["in a", "scalar w", "out c", "width w", "body { @c = @a }"])
+	Chk("a width scalar that is not whole", D2EvalErr(tW, D2Range(0, 256), [256], 256, [20.5f]), "|the width scalar must be a whole number above 0")
+	Chk("a width scalar not a multiple of 16", D2EvalErr(tW, D2Range(0, 256), [256], 256, [24]), "|width 24 is not a multiple of 16")
+	Chk("elements that are not whole tiles", D2EvalErr(tW, D2Range(0, 256), [256], 100, [16]), "|100 elements are not whole 16-row tiles of width 16")
+	tD = D2Spec(["in a", "scalar w", "scalar d", "out c", "width w", "depth d", "body { @c = @slice + @a * 0 }"])
+	Chk("elements that are not whole slices", D2EvalErr(tD, D2Range(0, 2048), [2048], 1536, [32, 2]), "|1536 elements are not 2 whole slices of 16-row tiles of width 32")
+	Chk("a depth scalar of 0", D2EvalErr(tD, D2Range(0, 2048), [2048], 1024, [32, 0]), "|the depth scalar must be a whole number above 0")
+	Chk("a refused spec: [] and its sentence", D2EvalErr(D2Spec(["in a", "out c", "body { @c = @zz }"]), [1], [1], 1, []), "|undeclared vector '@zz'")
+	Chk("two lengths for one input: [] and no sentence", D2EvalErr(D2Spec(["in a", "out c", "body { @c = @a }"]), [1, 2], [1, 1], 1, []), "|")
+	Chk("inputs shorter than their lengths: []", D2EvalErr(D2Spec(["in a", "out c", "body { @c = @a }"]), [1, 2], [3], 1, []), "|")
+	Chk("n of 0: []", D2EvalErr(D2Spec(["in a", "out c", "body { @c = @a }"]), [1, 2], [2], 0, []), "|")
+end
+
+# ---- scene D2.6: the fragment stage (17) ---------------------------------------------------------------------------------------------
+
+func SceneD2Fragment
+	tSpec = D2Spec(["color base", "scalar glow", "body { @out = base * (1.0 + glow * @normal.y) }"])
+	Chk("a colour and a scalar: the whole shader", stzenginegpuwgslfragment(tSpec), D2Shader(" c_base : vec4<f32>, s_glow : f32", [], ["base"], "m.c_base.a", "", "lc_base * (1.0 + m.s_glow * f_normal.y)"))
+	tSpec = D2Spec(["color tint", "texture mask", "body { let k = sample(mask, @uv); @out = tint * k.r }"])
+	Chk("a texture, a let and a swizzle on it: the whole shader", stzenginegpuwgslfragment(tSpec), D2Shader(" c_tint : vec4<f32>", ["mask"], ["tint"], "m.c_tint.a", D2L("  let v_k = textureSample(t_mask, sm_mask, f_uv);"), "lc_tint * v_k.r"))
+	Chk("no declaration: the unused field keeps the struct", stzenginegpuwgslfragment(D2Spec(["body { @out = @color }"])), D2Shader(" unused : f32", [], [], "m.unused", "", "f_color"))
+	Chk("not a builtin", D2Frag(D2Spec(["color base", "body { @out = @gloss }"])), "|'@gloss' is not a fragment builtin (@normal @position @uv @lambert @color)")
+	Chk("not a swizzle", D2Frag(D2Spec(["color base", "body { @out = base.q }"])), "|'q' is not a swizzle (use x y z w or r g b a)")
+	Chk("an undeclared name", D2Frag(D2Spec(["color base", "body { @out = missing * 2.0 }"])), "|unknown name 'missing' (not a declared colour or scalar, not a whitelisted function)")
+	Chk("a body that assigns another name", D2Frag(D2Spec(["color base", "body { @c = base }"])), "|a material assigns '@out', not '@c'")
+	Chk("the output read", D2Frag(D2Spec(["color base", "body { @out = @out }"])), "|'@out' cannot be read, only assigned")
+	Chk("a foreign character", D2Frag(D2Spec(["color base", "body { @out = base $ 2.0 }"])), "|character '$' is not part of the material language")
+	Chk("no body", D2Frag(D2Spec(["color base", ""])), "|no body (ForEachFragment missing)")
+	Chk("a scalar swizzled", D2Frag(D2Spec(["scalar s", "body { @out = s.x }"])), "|'s' is a scalar -- it has no components to swizzle")
+	Chk("a texture read as a value", D2Frag(D2Spec(["texture t", "body { @out = t }"])), "|'t' is a texture -- read it with sample(t, @uv)")
+	Chk("a statement after @out", D2Frag(D2Spec(["body { @out = @color; let k = 1.0 }"])), "|'@out' must be the LAST statement")
+	Chk("no @out", D2Frag(D2Spec(["body { let k = 1.0 }"])), "|no '@out = ...' -- a material must produce a colour")
+	Chk("a seventh colour", D2Frag(D2Spec(["color a", "color b", "color c", "color d", "color e", "color f", "color g", "body { @out = a }"])), "|too many colours (max 6)")
+	Chk("sample of an undeclared texture", D2Frag(D2Spec(["texture t", "body { @out = sample(u, @uv) }"])), "|'u' is not a declared texture (say 'texture u')")
+	Chk("a function not called", D2Frag(D2Spec(["body { @out = sqrt 2.0 }"])), "|function 'sqrt' needs '('")
+end
+
+# ---- scene D2.7: answered where the Zig answers nothing (4) --------------------------------------------------------------------------
+# Seventeen vec4s pending one inside the other hold 68 slots, past the Zig's 64; the answer is 17 x 1. Eight lets of 951
+# bytes put the shader past 8,192 bytes.
+
+func SceneD2Whole
+	tV = "vec4(1, 2, 3, 4)"
+	tE = tV
+	for k = 1 to 16
+		tE = tV + " + (" + tE + ")"
+	end
+	Chk("a vector expression 68 slots deep is evaluated", D2One(D2Spec(["in a", "out c", "body { @c = (" + tE + ").x + @a * 0 }"]), [0, 0], 2), "17,17")
+	tLet = D2Chain("1.0", " + ", 158)
+	tBody = ""
+	tLets = ""
+	for k = 1 to 8
+		tBody = tBody + "let x" + String(k) + " = " + tLet + "; "
+		tLets = tLets + D2L("  let v_x" + String(k) + " = " + tLet + ";")
+	end
+	tWant = D2Shader(" c_base : vec4<f32>", [], ["base"], "m.c_base.a", tLets, "lc_base * v_x8")
+	Chk("a shader past 8,192 bytes, whole", stzenginegpuwgslfragment(D2Spec(["color base", "body { " + tBody + "@out = base * x8 }"])), tWant)
+	Chk("and no refusal", stzenginegpuwgslerror(), "")
+	tLine = Copy("x", 300)
+	Chk("a refusal of 321 bytes, whole", D2Frag(D2Spec(["color base", tLine, "body { @out = base }"])), "|unknown spec line: '" + tLine + "'")
+end
+
+# ---- scene D2.8: the input rule (16) ----------------------------------------------------------------------------------------------------
+# The cases are written in gpu_refusal_d2.haro; each is named here by its word.
+
+func SceneD2Input
+	ChkRefused("speceval(5, ...): a number is no spec", "d2", "evalspecnumber")
+	ChkRefused("speceval(spec, 5, ...): the inputs are a list", "d2", "evalflatnumber")
+	ChkRefused("speceval(spec, ['1'], ...): an input that is a text", "d2", "evalflattext")
+	ChkRefused("speceval(spec, [1], ['1'], ...): a length that is a text", "d2", "evallenstext")
+	ChkRefused("speceval(..., 1.5f, ...): n is whole", "d2", "evalnfraction")
+	ChkRefused("speceval(..., -1, ...): n is not negative", "d2", "evalnnegative")
+	ChkRefused("speceval with four arguments", "d2", "evalmissing")
+	ChkRefused("speceval(..., 5): the scalars are a list", "d2", "evalscalarsnumber")
+	ChkRefused("specinlen(spec, 1.5f, 3): k is whole", "d2", "inlenfraction")
+	ChkRefused("specoutlen(spec): n missing", "d2", "outlenmissing")
+	ChkRefused("sanitizecount(0.5f): the kind is whole", "d2", "countfraction")
+	ChkRefused("specinwidth(spec, '1'): k is a number", "d2", "widthtext")
+	ChkRefused("wgslfragment(5): a number is no material", "d2", "fragmentnumber")
+	ChkRefused("specsanitizenext(1): one argument too many", "d2", "nextextra")
+	ChkRefused("specevalflops(1): one argument too many", "d2", "evalflopsextra")
+	ChkAnswer("after a refusal the library answers the next call: specoutwidth = 3", "d2", "after", "3")
+end

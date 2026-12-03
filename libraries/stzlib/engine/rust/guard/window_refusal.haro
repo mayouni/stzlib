@@ -1,0 +1,51 @@
+# window_refusal.haro -- one case of scene 4 of window_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 7, 2026-12-03). It loads the library STZ_WINDOW_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# A case that a library does not refuse may open a window for an instant; it closes when the child ends.
+#
+#   haro window_refusal.haro <case>
+
+LoadLib(SysGet("STZ_WINDOW_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "newfrac"
+		xA = stzenginewindownew(1.5, 100, "x")
+	elseif tCase = "newbig"
+		xA = stzenginewindownew(2147483648, 100, "x")
+	elseif tCase = "newtext"
+		xA = stzenginewindownew("320", 200, "x")
+	elseif tCase = "titlenum"
+		xA = stzenginewindownew(100, 100, 42)
+	elseif tCase = "idfrac"
+		xA = stzenginewindowwidth(1.5)
+	elseif tCase = "idtext"
+		xA = stzenginewindowisopen("abc")
+	elseif tCase = "missing"
+		xA = stzenginewindowsetsize(1, 2)
+	elseif tCase = "extra"
+		xA = stzenginewindowshutdown(1)
+	elseif tCase = "keybig"
+		xA = stzenginewindowkeydown(1, 2147483648)
+	elseif tCase = "after"
+		try
+			xA = stzenginewindowwidth(1.5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginewindowisavailable()
+	else
+		Raise("window_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

@@ -1,0 +1,409 @@
+# window_guard.haro -- the frozen host guard of the window group, on haro.exe
+#
+# WHAT THIS IS. The 23 names a stz_window library registers -- windows and input over GLFW -- called as the library
+# calls them, and compared with values fixed BEFORE either library ran: read from engine/src/window.zig and
+# ring_bridge_window.zig at stzlib 9f08c4dec, and from GLFW 3.4's documented behaviour on Windows (a window's
+# framebuffer is its size in pixels).
+#
+# A PERSON RUNS THIS GUARD (CENTRAL-PERCEPTGATE-01). It OPENS WINDOWS on the screen. What appears is named in each
+# scene's title: small windows titled "stz window guard: ...", one of them kept open about two seconds while it is
+# polled, grown from 320 x 200 to 640 x 400 and retitled. Questions for the person are printed as "ASK ..." lines;
+# they are NOT counted: the count is only what an instrument reads back (sizes, states, numbers).
+#
+# UNITS. A window is a number: its slot (from 1) in the low 32 bits, its generation above; a freed window's number is
+# STALE. Sizes are pixels; width and height read the framebuffer at the last poll (the size asked for before the first
+# poll); deltatime is seconds between the last two polls; keys are GLFW key codes 0..511, mouse buttons 0..7. Status:
+# 0 OK, 1 FALLBACK (no display), 2 STALE, 3 BAD_ARG.
+#
+# Divergences from the Zig column, asserted here as the Rust library answers (each in the port's report): a slot taken
+# again keeps its generation (Zig resets it, so a freed window's number names the next window opened in its slot --
+# scene 2), and the last error is answered whole (Zig keeps 256 bytes).
+#
+# THE LAW. This file and window_refusal.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03), made
+# before either library ran under them; run unchanged against both, with a person at the machine; never edited to pass.
+#
+# RUN, from this folder, at a Windows desktop:   STZ_WINDOW_DLL=<library under test> haro window_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 89 -- 23 for the seam, 28 in scene 1, 20 in scene 2, 8 in scene 3, 10 in scene 4.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nAsked = 0
+$nExpected = 89
+$tDll = SysGet("STZ_WINDOW_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_WINDOW_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "window guard -- library: " + $tDll
+? "THIS GUARD OPENS WINDOWS: run it with a person at the machine, who answers the ASK lines."
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 4, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call -- a window 'stz window guard: seam' opens and closes", 0)
+Scene("1. one window: 'stz window guard: one' opens at 320 x 200, grows to 640 x 400, is retitled, stays about two seconds", 1)
+Scene("2. stale numbers, and a slot taken again -- 'stz window guard: two' opens and closes", 2)
+Scene("3. shutdown and a second start -- 'stz window guard: three' and 'four' open and close", 3)
+Scene("4. the input rule, each case in a child process (some open a window for an instant)", 4)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "window guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+? "questions for the person: " + String($nAsked) + " (ASK lines above; not counted)"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneOne()
+		elseif nWhich = 2
+			SceneStale()
+		elseif nWhich = 3
+			SceneShutdown()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a question for the person at the machine: printed, never counted
+func Ask(tQuestion)
+	$nAsked = $nAsked + 1
+	? "  ASK  " + tQuestion
+	FFlush(stdout)
+end
+
+# a number answered as an integer or as a float, compared as a float
+func Above(xN, fFloor)
+	if not IsNumber(xN)
+		return false
+	end
+	return Float(xN) > fFloor
+end
+
+# the window polled for nMs milliseconds, so a person sees it; the polls it made
+func Linger(xW, nMs)
+	nT0 = Clock()
+	nPolls = 0
+	while (Clock() - nT0) * 1000 < nMs * ClocksPerSecond()
+		stzenginewindowpoll(xW)
+		nPolls = nPolls + 1
+	end
+	return nPolls
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "window_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function (every registered name begins "stzengine"), and it is not
+# Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (23) -----------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xW = 0
+	try
+		Chk("stzenginewindowisavailable answers 1: there is a display", stzenginewindowisavailable(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowisavailable raised: " + e
+	end
+	try
+		Chk("stzenginewindowlasterror answers a text", IsString(stzenginewindowlasterror()), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowlasterror raised: " + e
+	end
+	try
+		xW = stzenginewindownew(320, 200, "stz window guard: seam")
+		Chk("stzenginewindownew answers a number above 0", Above(xW, 0.0f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindownew raised: " + e
+	end
+	try
+		Chk("stzenginewindownativehandle answers a number above 0 (an HWND)", Above(stzenginewindownativehandle(xW), 0.0f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindownativehandle raised: " + e
+	end
+	try
+		Chk("stzenginewindownativedisplay answers 0 on Windows", stzenginewindownativedisplay(xW), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindownativedisplay raised: " + e
+	end
+	try
+		Chk("stzenginewindowisopen answers 1", stzenginewindowisopen(xW), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowisopen raised: " + e
+	end
+	try
+		Chk("stzenginewindowpoll answers 0 (OK)", stzenginewindowpoll(xW), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowpoll raised: " + e
+	end
+	try
+		Chk("stzenginewindowwidth answers 320", stzenginewindowwidth(xW), 320)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowwidth raised: " + e
+	end
+	try
+		Chk("stzenginewindowheight answers 200", stzenginewindowheight(xW), 200)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowheight raised: " + e
+	end
+	try
+		Chk("stzenginewindowwasresized answers 0", stzenginewindowwasresized(xW), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowwasresized raised: " + e
+	end
+	try
+		Chk("stzenginewindowdeltatime answers a number", IsNumber(stzenginewindowdeltatime(xW)), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowdeltatime raised: " + e
+	end
+	try
+		Chk("stzenginewindowframecount answers 1 after one poll", stzenginewindowframecount(xW), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowframecount raised: " + e
+	end
+	try
+		Chk("stzenginewindowkeydown answers 0 for key -1", stzenginewindowkeydown(xW, -1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowkeydown raised: " + e
+	end
+	try
+		Chk("stzenginewindowkeypressed answers 0 for key 600", stzenginewindowkeypressed(xW, 600), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowkeypressed raised: " + e
+	end
+	try
+		Chk("stzenginewindowmousex answers a number", IsNumber(stzenginewindowmousex(xW)), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowmousex raised: " + e
+	end
+	try
+		Chk("stzenginewindowmousey answers a number", IsNumber(stzenginewindowmousey(xW)), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowmousey raised: " + e
+	end
+	try
+		Chk("stzenginewindowmousedown answers 0 for button 8", stzenginewindowmousedown(xW, 8), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowmousedown raised: " + e
+	end
+	try
+		Chk("stzenginewindowmouseclicked answers 0 for button -1", stzenginewindowmouseclicked(xW, -1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowmouseclicked raised: " + e
+	end
+	try
+		Chk("stzenginewindowsetsize answers 0", stzenginewindowsetsize(xW, 360, 240), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowsetsize raised: " + e
+	end
+	try
+		Chk("stzenginewindowsettitle answers 0", stzenginewindowsettitle(xW, "stz window guard: seam, renamed"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowsettitle raised: " + e
+	end
+	try
+		Chk("stzenginewindowrequestclose answers 0", stzenginewindowrequestclose(xW), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowrequestclose raised: " + e
+	end
+	try
+		Chk("stzenginewindowfree answers 0", stzenginewindowfree(xW), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowfree raised: " + e
+	end
+	try
+		Chk("stzenginewindowshutdown answers 1", stzenginewindowshutdown(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewindowshutdown raised: " + e
+	end
+end
+
+# ---- scene 1: one window (28) ---------------------------------------------------------------------------------------------
+
+func SceneOne
+	xW = stzenginewindownew(320, 200, "stz window guard: one")
+	Chk("new(320, 200) answers a number above 0", Above(xW, 0.0f), true)
+	Chk("isopen = 1", stzenginewindowisopen(xW), 1)
+	Chk("width before any poll = 320, the size asked for", stzenginewindowwidth(xW), 320)
+	Chk("height before any poll = 200", stzenginewindowheight(xW), 200)
+	Chk("framecount before any poll = 0", stzenginewindowframecount(xW), 0)
+	Chk("deltatime before any poll = 0", stzenginewindowdeltatime(xW), 0)
+	Chk("wasresized before any poll = 0", stzenginewindowwasresized(xW), 0)
+	Chk("poll = 0", stzenginewindowpoll(xW), 0)
+	Chk("framecount = 1", stzenginewindowframecount(xW), 1)
+	Chk("width after a poll = 320: the framebuffer, in pixels", stzenginewindowwidth(xW), 320)
+	Chk("wasresized = 0: the size did not change", stzenginewindowwasresized(xW), 0)
+	Chk("setsize(640, 400) = 0", stzenginewindowsetsize(xW, 640, 400), 0)
+	Chk("width = 320 still: a new size is seen at the next poll", stzenginewindowwidth(xW), 320)
+	Chk("poll = 0", stzenginewindowpoll(xW), 0)
+	Chk("width = 640", stzenginewindowwidth(xW), 640)
+	Chk("height = 400", stzenginewindowheight(xW), 400)
+	Chk("wasresized = 1", stzenginewindowwasresized(xW), 1)
+	Chk("poll = 0", stzenginewindowpoll(xW), 0)
+	Chk("wasresized = 0 at the next poll", stzenginewindowwasresized(xW), 0)
+	Chk("framecount = 3", stzenginewindowframecount(xW), 3)
+	Chk("deltatime above 0: time passes between two polls", Above(stzenginewindowdeltatime(xW), 0.0f), true)
+	Chk("settitle = 0", stzenginewindowsettitle(xW, "stz window guard: one, renamed"), 0)
+	nPolls = Linger(xW, 2000)
+	? "  (polled " + String(nPolls) + " times in about two seconds)"
+	Ask("Did a window titled 'stz window guard: one, renamed' show, about 640 by 400 pixels, for about two seconds?")
+	Chk("framecount above 3 after two seconds of polling", Above(stzenginewindowframecount(xW), 3.0f), true)
+	Chk("setsize(0, 10) = 3: BAD_ARG", stzenginewindowsetsize(xW, 0, 10), 3)
+	Chk("new(0, 10) = 0: no window", stzenginewindownew(0, 10, "x"), 0)
+	Chk("requestclose = 0", stzenginewindowrequestclose(xW), 0)
+	Chk("isopen = 0 after requestclose", stzenginewindowisopen(xW), 0)
+	Chk("free = 0", stzenginewindowfree(xW), 0)
+end
+
+# ---- scene 2: stale numbers, and a slot taken again (20) ------------------------------------------------------------------
+
+func SceneStale
+	xOld = stzenginewindownew(200, 120, "stz window guard: two")
+	stzenginewindowfree(xOld)
+	Chk("free of a freed window = 2: STALE", stzenginewindowfree(xOld), 2)
+	Chk("isopen(stale) = 0", stzenginewindowisopen(xOld), 0)
+	Chk("requestclose(stale) = 2", stzenginewindowrequestclose(xOld), 2)
+	Chk("poll(stale) = 2", stzenginewindowpoll(xOld), 2)
+	Chk("width(stale) = -1", stzenginewindowwidth(xOld), -1)
+	Chk("height(stale) = -1", stzenginewindowheight(xOld), -1)
+	Chk("framecount(stale) = 0", stzenginewindowframecount(xOld), 0)
+	Chk("keydown(stale, 65) = 0", stzenginewindowkeydown(xOld, 65), 0)
+	Chk("setsize(stale) = 2", stzenginewindowsetsize(xOld, 100, 100), 2)
+	Chk("settitle(stale) = 2", stzenginewindowsettitle(xOld, "x"), 2)
+	Chk("nativehandle(stale) = 0", stzenginewindownativehandle(xOld), 0)
+	xNew = stzenginewindownew(200, 120, "stz window guard: two, again")
+	Chk("a new window in the freed slot answers a number above 0", Above(xNew, 0.0f), true)
+	Chk("its number differs from the freed one: the generation moved on", String(xNew) = String(xOld), false)
+	Chk("isopen(the freed number) = 0, the new window open in its slot", stzenginewindowisopen(xOld), 0)
+	Chk("width(the freed number) = -1", stzenginewindowwidth(xOld), -1)
+	Chk("isopen(the new number) = 1", stzenginewindowisopen(xNew), 1)
+	Chk("free(the new number) = 0", stzenginewindowfree(xNew), 0)
+	Chk("free(0) = 2", stzenginewindowfree(0), 2)
+	Chk("free(-5) = 2", stzenginewindowfree(-5), 2)
+	Chk("isopen(4294967296): slot bits 0 name no window", stzenginewindowisopen(4294967296), 0)
+end
+
+# ---- scene 3: shutdown and a second start (8) -----------------------------------------------------------------------------
+
+func SceneShutdown
+	xA = stzenginewindownew(160, 100, "stz window guard: three")
+	Chk("new answers a number above 0", Above(xA, 0.0f), true)
+	Chk("shutdown = 1: every window freed, GLFW ended", stzenginewindowshutdown(), 1)
+	Chk("isopen(a window shutdown freed) = 0", stzenginewindowisopen(xA), 0)
+	Chk("free(it) = 2: STALE", stzenginewindowfree(xA), 2)
+	Chk("isavailable = 1: GLFW starts again", stzenginewindowisavailable(), 1)
+	xB = stzenginewindownew(160, 100, "stz window guard: four")
+	Chk("new after the second start answers a number above 0", Above(xB, 0.0f), true)
+	Chk("free = 0", stzenginewindowfree(xB), 0)
+	Chk("shutdown = 1", stzenginewindowshutdown(), 1)
+	Ask("Did two small windows, 'stz window guard: three' and 'four', open and close?")
+end
+
+# ---- scene 4: the input rule (10) -----------------------------------------------------------------------------------------
+# The cases are written in window_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("new(1.5, 100, x): a fraction of a pixel", "newfrac")
+	ChkRefused("new(2147483648, 100, x): past the largest i32", "newbig")
+	ChkRefused("new(" + $tQ + "320" + $tQ + ", 200, x): a text where a number is wanted", "newtext")
+	ChkRefused("new(100, 100, 42): a number where a title is wanted", "titlenum")
+	ChkRefused("width(1.5): a fraction of a window number", "idfrac")
+	ChkRefused("isopen(" + $tQ + "abc" + $tQ + "): a text where a window number is wanted", "idtext")
+	ChkRefused("setsize(1, 2): one argument missing", "missing")
+	ChkRefused("shutdown(1): one argument too many", "extra")
+	ChkRefused("keydown(1, 2147483648): a key past the largest i32", "keybig")
+	ChkAnswer("after a refusal the library answers the next call: isavailable() = 1", "after", "1")
+end
