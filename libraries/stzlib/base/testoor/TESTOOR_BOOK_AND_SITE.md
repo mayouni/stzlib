@@ -870,4 +870,29 @@ download that TESTOOR-D17 placed on the site's Start page.
 
 **Owed for Part VII, and the Principal's word decides each:** stzlib's main brought level with 3aaac8759, bbcc13e75,
 64d28496d, 61911b702, fbff733f2, 150ce13f1 and this entry, since chapter 9 builds Testoor from fbff733f2; the book's
-examples downloadable, for chapter 9; a stored case of a tour that ends with the exit code 1 and prints no ending text.
+examples downloadable, for chapter 9; a stored case of a tour that ends with the exit code 1 and prints no ending text. *(Main brought level with Part VII's commits, c29b4e240, under TESTOOR-D20.)*
+
+**Part VIII, drafted 2026-12-03** (testoor-book, on the Principal's "continue"). Chapters 35 and 36 run 9 commands of
+their own (127 in the book, all as printed; the book run by Testoor, 37 tours kept). **No addition to Testoor was
+needed**: the perception registry of protocol 3 section 6.13 is built, and both chapters run on it. Chapter 35 walks a
+test of the sound plane's three voices with the library's own verdicts (`examples/voices/perceptions.json`, stzlib's
+`base/perceptions.json` with its artefact fields restated so that no file of the former host language is named): 3
+unperceived without the registry, 2 kept and 1 owed with it, the Principal's words beside each kept claim in the record;
+a `yes` without a name is refused (exit 2); `testoor perceptions` finds the formant voice past due on 2027-01-02.
+Chapter 36 tells the four reports of the morning of 14 August 2026 from the library's own sources (the voice plan, and
+commits 7c105f3ea, 2103daf47 and 7f8a925a1), then writes the first again in a file of the book: `tone.haro` writes one
+second of a 440 Hz tone at 22050 samples a second, once with its own rate in the WAV header and once with 44100; every
+counted claim holds on both files, read back from disk, and the two heard claims stay unperceived for the reader's ears.
+
+**What the readers found**, in a fact-check (35 and 36: wrong 4, unsupported 3, overclaim 3), two newcomers, then a voice
+reading and two newcomers again. Two findings reach beyond the pages. **Haro's `Sin(0.0f)` gives the whole number 0**,
+which then refuses to mix with a float, so `tone.haro` wraps each sine in `Float()` (routed to the Haro desk,
+TESTOOR-HARO-SINZERO-01). **A verdict outlives the file it was given on**: the voices' two `yes` date from 27 September
+2026, and nothing ties them to the bytes heard; protocol 3 section 6.13 names the next step, a verdict kept with the
+SHA-256 of the artefact (c64e9d694), and chapters 35 and 36 say so. The words "ring" for a buffer of samples are written
+"circular buffer" in the book, to stay clear of the retired host language's name.
+
+**Owed for Part VIII, and the Principal's word decides each:** stzlib's main brought level with c64e9d694 and this entry;
+from the Haro desk, `Sin()` of a float giving a float (TESTOOR-HARO-SINZERO-01); and his own listening, if he wishes it,
+to the two tones the book writes (chapter 36's `sound/tone_right.wav` and `tone_wrong.wav`), which the book leaves to
+its reader.

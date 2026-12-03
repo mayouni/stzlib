@@ -75,7 +75,7 @@ The sixth principle: a test that passes has shown little if it would also pass o
 The seventh principle: some results reach a person through a sense, as a sound or a picture, and no number in the record can say whether they are right; such a claim is not called verified until a person has listened or looked, and the record keeps that person's name and words.
 
 35. A person's verdict, recorded. For a sound, a colour or a written sentence, the evidence is a person's name, the date and their words, and Testoor writes them in the record beside the claim.
-36. Four mistakes found by listening. In the part of Softanza that plays sound, four mistakes, among them speech that played at twice its speed, were found by a person who listened, while every test passed.
+36. Four mistakes found by listening. In the part of Softanza that plays sound, four mistakes in what a listener heard, among them speech that played at twice its speed, were found by a person who listened, while that part's tests passed.
 
 **Part IX. A language made in Haro, tested by its own cases**
 A language made in Haro comes with its cases: sentences written in it, each with the verdict that the language's court must give. Testoor runs these cases as tours, as Haro writes them, and this part applies the principles to a whole language and not only to a program; Part X then uses the same cases at the gate.
