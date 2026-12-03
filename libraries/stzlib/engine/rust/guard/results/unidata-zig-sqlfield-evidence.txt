@@ -1,0 +1,14 @@
+unidata-zig-sqlfield-evidence.txt -- what the Zig stz_unidata answers when a field is written as SQL (UNIDATA-SQLFIELD-01)
+Library: <shared-engine>/zig-out/bin/stz_unidata.dll (stzlib aa2898dda, ReleaseSafe), data <shared-engine>/data; guard unidata_guard.haro scene 8, frozen at c37bb8240.
+ref_data.zig formats the field text into the statement ("SELECT {s} FROM countries WHERE name=?1 COLLATE NOCASE"), so each field below ran as SQL.
+The Rust library answers "" (0 for the number) to each, as stzCountry.ring documents for an unknown field.
+
+-- Scene 8. a field is named by its column, never written into the statement --
+  FAIL country_field(France, alpha2||alpha3) is empty, not FRFRA -- got [FRFRA], wanted []
+  FAIL country_field(France, phone_code AS x) is empty -- got [+33], wanted []
+  FAIL country_int_field(France, id+1) = 0, not 75 -- got [75], wanted [0]
+  FAIL language_field(english, upper(name)) is empty -- got [ENGLISH], wanted []
+  FAIL country_field_by_alpha2(FR, a sub-query) is empty -- got [261], wanted []
+  FAIL language_field_by_abbr(en, name||'x') is empty -- got [englishx], wanted []
+  ok   country_field(France, an empty field) is empty
+  (scene wall time: 0 ms)

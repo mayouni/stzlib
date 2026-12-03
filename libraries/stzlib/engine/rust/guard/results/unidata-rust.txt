@@ -1,0 +1,222 @@
+unidata guard -- library: <rust-target>/release/stz_unidata.dll
+data: <shared-engine>/data (the seven files of stzlib 9f08c4dec, by size)
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineunidatacharname answers
+  ok   stzengineunidatacharcategory answers
+  ok   stzengineunidatafindbyname answers
+  ok   stzengineunidatacharsinrange answers
+  ok   stzengineunidatacount answers
+  ok   stzengineunidatacharinfo answers
+  ok   stzengineunidatacodepointbyname answers
+  ok   stzengineunidatacontainsname answers
+  ok   stzenginerefscriptcount answers
+  ok   stzenginerefscriptname answers
+  ok   stzenginerefdirectioncount answers
+  ok   stzenginerefdirectionname answers
+  ok   stzenginerefcategorycount answers
+  ok   stzenginerefcategoryname answers
+  ok   stzenginerefregexcount answers
+  ok   stzenginerefregexpattern answers
+  ok   stzenginerefwordcount answers
+  ok   stzenginerefwordat answers
+  ok   stzenginerefboxdrawcharcount answers
+  ok   stzenginerefboxdrawchar answers
+  ok   stzenginerefinvertiblecharcount answers
+  ok   stzenginerefinvertedof answers
+  ok   stzenginereflatindiacriticcount answers
+  ok   stzenginereflatindiacriticbase answers
+  ok   stzenginerefrescmdcount answers
+  ok   stzenginerefrescmd answers
+  ok   stzenginerefcountrycount answers
+  ok   stzenginerreflanguagecount answers
+  ok   stzenginerefcountryname answers
+  ok   stzenginerefcountryfield answers
+  ok   stzenginerefcountryfieldbyalpha2 answers
+  ok   stzenginerefcountryintfield answers
+  ok   stzenginerreflanguagefield answers
+  ok   stzenginerreflanguagefieldbyabbr answers
+  (scene wall time: 11 ms)
+
+-- Scene 1. names and categories by code point --
+  ok   char_name(65) = LATIN CAPITAL LETTER A
+  ok   char_name(97) = LATIN SMALL LETTER A
+  ok   char_name(8364) = EURO SIGN
+  ok   char_name(0) = <control>
+  ok   char_name(19968) = <CJK Ideograph, First>
+  ok   char_name(19969) is empty: inside a range, no row
+  ok   char_name(1114109) = <Plane 16 Private Use, Last>
+  ok   char_name(-1) is empty
+  ok   char_name(1114112) is empty: past the last code point
+  ok   char_category(65) = Lu
+  ok   char_category(48) = Nd
+  ok   char_category(8364) = Sc
+  ok   char_category(768) = Mn
+  ok   char_category(0) = Cc
+  ok   char_category(19969) is empty
+  (scene wall time: 1 ms)
+
+-- Scene 2. the whole row of a code point --
+  ok   char_info(65)
+  ok   char_info(97)
+  ok   char_info(40): mirrored, an old name
+  ok   char_info(49): decimal, digit, numeric
+  ok   char_info(192): a decomposition
+  ok   char_info(768): combining class 230
+  ok   char_info(8364)
+  ok   char_info(0)
+  ok   char_info(19969) is empty
+  (scene wall time: 0 ms)
+
+-- Scene 3. count, and a code point by its name --
+  ok   count() = 34939
+  ok   codepoint_by_name(EURO SIGN) = 8364
+  ok   codepoint_by_name(euro sign) = 8364 (any case)
+  ok   codepoint_by_name(Latin Capital Letter A) = 65
+  ok   codepoint_by_name(NO SUCH CHARACTER) = -1
+  ok   codepoint_by_name of an empty name = -1
+  ok   codepoint_by_name(EURO) = -1 (a whole name only)
+  ok   contains_name(EURO SIGN) = 1
+  ok   contains_name(euro sign) = 1
+  ok   contains_name(NO SUCH CHARACTER) = 0
+  ok   contains_name of an empty name = 0
+  (scene wall time: 10 ms)
+
+-- Scene 4. search by name, and a range of code points --
+  ok   find_by_name(EURO): nine rows
+  ok   find_by_name(euro): the same nine
+  ok   find_by_name(FLEURON): three rows
+  ok   find_by_name(NO SUCH NAME AT ALL) is empty
+  ok   find_by_name(LETTER): 1,000 of its 10,862 rows
+  ok   chars_in_range(65, 70): A to F
+  ok   chars_in_range(70, 65) is empty
+  ok   chars_in_range(0, 0): 0 in hex is 0
+  ok   chars_in_range(19968, 19970): one row
+  ok   chars_in_range(-5, -1) is empty
+  (scene wall time: 16 ms)
+
+-- Scene 5. chardata.db: scripts, directions, categories, invertible and diacritized characters --
+  ok   script_count() = 157
+  ok   script_name(3) = Latin
+  ok   script_name(0) = Unknown
+  ok   script_name(8) = Arabic
+  ok   script_name(156) = Yezidi
+  ok   script_name(157) is empty
+  ok   script_name(-1) is empty
+  ok   direction_count() = 19
+  ok   direction_name(0) = LeftToRight
+  ok   direction_name(13) = RightToLeftArabic
+  ok   direction_name(18) = BoundaryNeutral
+  ok   direction_name(19) is empty
+  ok   category_count() = 30
+  ok   category_name(1) = Letter_Uppercase
+  ok   category_name(29) = Other_PrivateUse
+  ok   category_name(30) is empty
+  ok   invertible_char_count() = 102
+  ok   inverted_of(A) = U+0250
+  ok   inverted_of(E) = U+018E
+  ok   inverted_of(U+03B4) = U+018D
+  ok   inverted_of(B) is empty
+  ok   latin_diacritic_count() = 382
+  ok   latin_diacritic_base(U+00C0) = A
+  ok   latin_diacritic_base(A) is empty
+  (scene wall time: 1 ms)
+
+-- Scene 6. regex.db, words.db, boxdraw.db, syscmd.db --
+  ok   regex_count() = 382
+  ok   regex_pattern(email)
+  ok   regex_pattern(no_such_pattern) is empty
+  ok   word_count() = 204
+  ok   word_at(1, 0) = apple
+  ok   word_at(1, 1) = pomme
+  ok   word_at(1, 2) = the Arabic word, 10 bytes
+  ok   word_at(2, 0) = book
+  ok   word_at(102, 0) = book (the last row repeats the second)
+  ok   word_at(101, 1) = son
+  ok   word_at(103, 0) = apple (row 1 again)
+  ok   word_at(1, 3) is empty: no language 3
+  ok   word_at(0, 0) is empty: rows count from 1
+  ok   box_draw_char_count() = 101
+  ok   box_draw_char(LightH) = U+2500
+  ok   box_draw_char(HeavyV) = U+2503
+  ok   box_draw_char(lighth) is empty: names match by case
+  ok   box_draw_char(NoSuch) is empty
+  ok   rescmd_count() = 12
+  ok   rescmd(ListFiles, 0): Windows
+  ok   rescmd(ListFiles, 1): Unix
+  ok   rescmd(ListFiles, 2): any platform but 0 is Unix
+  ok   rescmd(CountLines, 0): two quotes kept
+  ok   rescmd(NoSuch, 0) is empty
+  (scene wall time: 1 ms)
+
+-- Scene 7. i18n.db: countries and languages --
+  ok   country_count() = 261
+  ok   language_count() = 323
+  ok   country_name(74) = France
+  ok   country_name(225) = United_States
+  ok   country_name(0) is empty
+  ok   country_name(264) is empty
+  ok   country_field(France, alpha2) = FR
+  ok   country_field(france, currency) = Euro
+  ok   country_field(FRANCE, alpha3) = FRA
+  ok   country_field(Japan, phone_code) = +81
+  ok   country_field(France, id) = 74, as text
+  ok   country_field(France, currency_base) = 100
+  ok   country_field(France, no_such_field) is empty
+  ok   country_field(Atlantis, alpha2) is empty
+  ok   country_field_by_alpha2(US, currency)
+  ok   country_field_by_alpha2(fr, name) = France
+  ok   country_field_by_alpha2(MA, alpha3) = MAR
+  ok   country_field_by_alpha2(ZZ, name) is empty
+  ok   country_int_field(France, id) = 74
+  ok   country_int_field(France, currency_base) = 100
+  ok   country_int_field(Morocco, phone_code) = 212 (+212 read as a number)
+  ok   country_int_field(France, name) = 0
+  ok   country_int_field(Atlantis, id) = 0
+  ok   country_int_field(France, no_such_field) = 0
+  ok   language_field(english, short_abbr) = en
+  ok   language_field(French, long_abbr) = fra
+  ok   language_field(arabic, default_country) = egypt
+  ok   language_field(english, no_such_field) is empty
+  ok   language_field(klingon, short_abbr) is empty
+  ok   language_field_by_abbr(en, name) = english
+  ok   language_field_by_abbr(FR, native_name) = French
+  ok   language_field_by_abbr(ar, long_abbr) = ara
+  ok   language_field_by_abbr(qq, name) is empty
+  (scene wall time: 1 ms)
+
+-- Scene 8. a field is named by its column, never written into the statement --
+  ok   country_field(France, alpha2||alpha3) is empty, not FRFRA
+  ok   country_field(France, phone_code AS x) is empty
+  ok   country_int_field(France, id+1) = 0, not 75
+  ok   language_field(english, upper(name)) is empty
+  ok   country_field_by_alpha2(FR, a sub-query) is empty
+  ok   language_field_by_abbr(en, name||'x') is empty
+  ok   country_field(France, an empty field) is empty
+  (scene wall time: 0 ms)
+
+-- Scene 9. a listing is answered whole --
+  ok   chars_in_range(0, 1114111): every row, 1,126,338 bytes
+  ok     its last line is U+10FFFD's
+  ok   find_by_name of 600 % then EURO SIGN: two rows
+  (scene wall time: 34 ms)
+
+-- Scene 10. the input rule --
+  ok   char_name(65.5): a fraction is no i32 -- REFUSED stzengineunidatacharname: argument 1 is 65.5, which is no whole number
+  ok   char_name(3000000000): past the largest i32 -- REFUSED stzengineunidatacharname: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   char_name(-3000000000): below the smallest i32 -- REFUSED stzengineunidatacharname: argument 1 is -3000000000, outside the range of a 32-bit integer
+  ok   char_name("65"): a text is no number -- REFUSED stzengineunidatacharname: argument 1 is a text where a number is wanted
+  ok   char_name(NaN) -- REFUSED stzengineunidatacharname: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   find_by_name(65): a number is no text -- REFUSED stzengineunidatafindbyname: argument 1 is a number where a text is wanted
+  ok   char_name(): one argument missing -- REFUSED stzengineunidatacharname: takes 1 argument, and 0 were given
+  ok   char_name(65, 1): one argument too many -- REFUSED stzengineunidatacharname: takes 1 argument, and 2 were given
+  ok   chars_in_range(65): one argument missing -- REFUSED stzengineunidatacharsinrange: takes 2 arguments, and 1 was given
+  ok   word_at(1.5, 0): a fraction is no row number -- REFUSED stzenginerefwordat: argument 1 is 1.5, which is no whole number
+  ok   rescmd(ListFiles, 0.5): a fraction is no platform -- REFUSED stzenginerefrescmd: argument 2 is 0.5, which is no whole number
+  ok   country_field(France): the field missing -- REFUSED stzenginerefcountryfield: takes 2 arguments, and 1 was given
+  ok   country_int_field(74, id): a number is no country name -- REFUSED stzenginerefcountryintfield: argument 1 is a number where a text is wanted
+  ok   after a refusal the library answers the next call: char_name(65)
+  (scene wall time: 249 ms)
+
+unidata guard: 184 passed, 0 failed, 0 not run, of 184 assertions
+ALL GREEN: 184 of 184

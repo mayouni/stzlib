@@ -384,6 +384,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_unidata"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_url"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,41 @@
+# stz_unidata -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order ring_bridge_unidata.zig's ringlib_init registers them: its own Reg table, then ring_bridge_refdata.zig's.
+# Every answer is fallible: a data file that cannot be opened is refused (db.rs). The names are the Zig's, spelling
+# included: "rescmd" for the system commands, and "rref" in the three language names (the library calls them
+# StzEngineRefLanguage..., which no library registers).
+#
+# name                               function                                            answer
+stzengineunidatacharname             unidata::char_name(i32)                             -> bytes?
+stzengineunidatacharcategory         unidata::char_category(i32)                         -> bytes?
+stzengineunidatafindbyname           unidata::find_by_name(bytes)                        -> bytes?
+stzengineunidatacharsinrange         unidata::chars_in_range(i32, i32)                   -> bytes?
+stzengineunidatacount                unidata::count()                                    -> i32?
+stzengineunidatacharinfo             unidata::char_info(i32)                             -> bytes?
+stzengineunidatacodepointbyname      unidata::codepoint_by_name(bytes)                   -> i32?
+stzengineunidatacontainsname         unidata::contains_name(bytes)                       -> i32?
+stzenginerefscriptcount              refdata::script_count()                             -> i32?
+stzenginerefscriptname               refdata::script_name(i32)                           -> bytes?
+stzenginerefdirectioncount           refdata::direction_count()                          -> i32?
+stzenginerefdirectionname            refdata::direction_name(i32)                        -> bytes?
+stzenginerefcategorycount            refdata::category_count()                           -> i32?
+stzenginerefcategoryname             refdata::category_name(i32)                         -> bytes?
+stzenginerefregexcount               refdata::regex_count()                              -> i32?
+stzenginerefregexpattern             refdata::regex_pattern(bytes)                       -> bytes?
+stzenginerefwordcount                refdata::word_count()                               -> i32?
+stzenginerefwordat                   refdata::word_at(i32, i32)                          -> bytes?
+stzenginerefboxdrawcharcount         refdata::box_draw_char_count()                      -> i32?
+stzenginerefboxdrawchar              refdata::box_draw_char(bytes)                       -> bytes?
+stzenginerefinvertiblecharcount      refdata::invertible_char_count()                    -> i32?
+stzenginerefinvertedof               refdata::inverted_of(bytes)                         -> bytes?
+stzenginereflatindiacriticcount      refdata::latin_diacritic_count()                    -> i32?
+stzenginereflatindiacriticbase       refdata::latin_diacritic_base(bytes)                -> bytes?
+stzenginerefrescmdcount              refdata::system_command_count()                     -> i32?
+stzenginerefrescmd                   refdata::system_command(bytes, i32)                 -> bytes?
+stzenginerefcountrycount             refdata::country_count()                            -> i32?
+stzenginerreflanguagecount           refdata::language_count()                           -> i32?
+stzenginerefcountryname              refdata::country_name(i32)                          -> bytes?
+stzenginerefcountryfield             refdata::country_field(bytes, bytes)                -> bytes?
+stzenginerefcountryfieldbyalpha2     refdata::country_field_by_alpha2(bytes, bytes)      -> bytes?
+stzenginerefcountryintfield          refdata::country_int_field(bytes, bytes)            -> i32?
+stzenginerreflanguagefield           refdata::language_field(bytes, bytes)               -> bytes?
+stzenginerreflanguagefieldbyabbr     refdata::language_field_by_abbr(bytes, bytes)       -> bytes?
