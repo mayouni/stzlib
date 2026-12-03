@@ -1,3 +1,8 @@
+# gpu guard run of 2026-12-03 on the Zig library: <shared-engine>/zig-out/bin/stz_gpu.dll (aa2898dda, ReleaseSafe),
+# SHA-256 0b5235013f3bf8b769f62455b817b85868d8deacb3cf4a498887676d1726317c, the column the Rust library built from the
+# sources of 46ec55d3f (SHA-256 2eadba797a9a8af415639dcf81577ea4cc994db4f34ebc8cc8bec882cc630384) is compared with;
+# the guard files of revision 3 (a4b9d660c, unchanged in 46ec55d3f); STZ_WGPU_DLL set (wgpu-native v29.0.1.1, SHA-256
+# 5e26249c40dcdac43f5adca3195fcf40e4ec6c67472b38510165f411fcc198e7), every device scene run under the GPU lease.
 gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions in 11 parts -- scenes: all
 
 -- Scene A0. the seam: each of part A's 56 names answers a call, with no device --
@@ -57,7 +62,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   texturewidth(1) = -1
   ok   textureheight(1) = -1
   ok   texturewrite(1, 4 bytes) = 1 (FALLBACK)
-  (scene wall time: 0 ms)
+  (scene wall time: 3 ms)
 
 -- Scene A1. the error slots, and a runtime that cannot load --
   ok   after errorclear, lasterror() = the empty text
@@ -70,7 +75,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   init(a path where no file is) = 0 again: kernel32 was not kept
   ok   isavailable() = 0
   ok   errorclear empties the last slot
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene A2. the counters: a refusal for want of a device is counted where it is refused --
   ok   after countersreset, counter(0) = 0
@@ -229,7 +234,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   FAIL dispatchparams(1, 2.5, ...) is refused: nElems is a whole u32 -- got ANSWER 1, wanted a refusal naming the native
   FAIL dispatchparams(1, -1, ...) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
   FAIL a refusal leaves the library working: vrambudget() after it -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1073741824]
-  (scene wall time: 511 ms)
+  (scene wall time: 608 ms)
 
 -- Scene A9. a device, tiny sizes: buffers, kernels, dispatch, tiles, batches, frames, textures, eviction, loss (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -303,7 +308,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   simulatedeviceloss() = 1: the loss is noticed, isavailable() = 0
   ok   init() after the loss = 1: a new device
   ok   shutdown() = 1
-  (scene wall time: 2151 ms)
+  (scene wall time: 2269 ms)
 
 -- Scene B0. the seam: each of part B's 34 names answers a call --
   ok   colorrampstep(blue, 0.62) = 4488447 (0x447cff)
@@ -340,7 +345,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   mat4perspective(90, 2, 1, 3)
   ok   mat4mul([1], [1]) answers nothing: no 16 numbers
   ok   mat4project([1], 0, 0, 0, 1, 1) = the empty list
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene B1. colour: Oklab lightness, hue and chroma, WCAG and APCA contrast, ramp steps, mixes, mutes --
   ok   lightness(white) = 0.9999999934735462
@@ -449,7 +454,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   stats of the freed cube = the empty list
   ok   free(0) = 2 STALE
   ok   a new cube takes slot 0 at generation 3: id 12884901889
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene B5. the PNG codec: indexed, RGB and RGBA files, the statistic, decoding, the image grid --
   ok   2x2 of 3 colours: an indexed file, every byte
@@ -474,7 +479,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   grid: fewer bytes than the tiles = the empty list
   ok   grid: a tile width of 0 = the empty list
   ok   grid: 0 columns = the empty list
-  (scene wall time: 2 ms)
+  (scene wall time: 3 ms)
 
 -- Scene B6. the input rule --
   FAIL colorlightness() with no argument is refused -- got ANSWER 0, wanted a refusal naming the native
@@ -502,7 +507,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   FAIL imagegrid(empty, 2^32 - 1, 2^32 - 1, ...) = the empty list: tile bytes past a size (the Zig stops the host) -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
   FAIL meshfree(1.5) is refused: an id is a whole number -- got ANSWER 2, wanted a refusal naming the native
   FAIL a refusal leaves the library working: hostgroup() after it -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 256]
-  (scene wall time: 1052 ms)
+  (scene wall time: 1066 ms)
 
 -- Scene C0. the seam: each of part C's 15 names answers a call, with no device --
   ok   fontload(the empty text) = 0: fewer than 12 bytes
@@ -520,7 +525,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   glyphbitmap(0, 36, 20) = the empty list
   ok   atlasstats() = 1024, 1024, 0 entries, 0 uploads, 0 dropped
   ok   atlasreset() = 1
-  (scene wall time: 0 ms)
+  (scene wall time: 19 ms)
 
 -- Scene C1. fonts: loading, ids, the glyph count, freeing --
   ok   fontload(11 bytes) = 0: fewer than 12
@@ -534,7 +539,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   textlayout(the freed id, abc, 20) = the empty list
   ok   a third load reuses slot 0 at generation 2: 8589934593
   ok     and has the same glyph count
-  (scene wall time: 3 ms)
+  (scene wall time: 5 ms)
 
 -- Scene C2. a Latin line, abc at 20 px --
   ok   textlayout(abc, 20) answers 16 items
@@ -561,7 +566,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok     at 40 px every advance is twice its 20 px one, within 4/64 px
   ok     at 40 px the ascender is twice its 20 px one, within 4/64 px
   ok     the same text laid out again gives the same glyphs
-  (scene wall time: 1 ms)
+  (scene wall time: 7 ms)
 
 -- Scene C3. a right-to-left line, dal alef reh at 20 px --
   ok   textlayout(dal alef reh, 20): one run
@@ -617,7 +622,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok     one run
   ok   textlayoutxt(ab, 20, 0) is textlayout(ab, 20)
   ok   textlayoutxt(ab, 20, 5): any flag but 0 is vertical
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene C7. the fallback chain --
   ok   arial alone, a + a Hangul syllable: 1 notdef glyph
@@ -640,7 +645,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok     fontfallbackcount = 8
   ok   fontclearfallbacks(a freed font) = 2 (STALE)
   ok   a freed fallback is skipped: 1 notdef, 0 fallback glyphs
-  (scene wall time: 23 ms)
+  (scene wall time: 24 ms)
 
 -- Scene C8. justification: spaces, and kashida --
   ok   justified(a b, its own width): not justified, the width unchanged
@@ -696,7 +701,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   textindexat(the empty text) = the empty list
   ok   glyphbitmap(36, size -1) = the empty list
   ok   textlayout(byte FF then a): a line of 2 glyphs, the byte that is no UTF-8 shaped as one
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene C12. the input rule --
   FAIL fontload(42): a number where the font's bytes are wanted -- got ANSWER 0, wanted a refusal naming the native
@@ -720,12 +725,12 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   FAIL textlayout(f, 42, 20): a number where the text is wanted -- got REFUSED Bad parameter type!, wanted a refusal naming the native
   ok   a refusal leaves the library working: fontglyphcount(f) after it
   ok   textlayout(f, abc, 20.5): a size that is a fraction is a size (16 items)
-  (scene wall time: 584 ms)
+  (scene wall time: 618 ms)
 
 -- Scene D1.0 the seam: each of part D1's 2 names answers a call --
   ok   wgslelementwise(spec) answers a kernel
   ok   wgslerror() answers, empty after an admitted spec
-  (scene wall time: 0 ms)
+  (scene wall time: 9 ms)
 
 -- Scene D1.1 whole kernels, byte for byte --
   ok   a float body: the edge proof's kernel (scalars in the params, a float % and /)
@@ -739,7 +744,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   a width: 16 x 16 tiles, @row and @col
   ok   when: select with the false value first
   ok   a guard with and: the source's spacing kept around &&
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene D1.2 the lines the Zig test blocks hold --
   ok   KP0: @i is f32(i)
@@ -767,7 +772,7 @@ gpu guard -- library: <shared-engine>/zig-out/bin/stz_gpu.dll -- 1800 assertions
   ok   GL0 3-D grids: a scalar depth
   ok   KP3: the tiled matmul's loop
   ok   KP3: the accumulate
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene D1.3 refusals, each by its whole sentence --
   ok   an undeclared vector
@@ -917,7 +922,7 @@ fn main(@builtin(workgroup_id) wid : vec3<u32>, @builtin(local_invocation_index)
 ]
   FAIL and no refusal -- got [kernel too large for the output buffer], wanted []
   FAIL a refusal of 321 bytes, whole -- got [|], wanted [|unknown spec line: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx']
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene D1.7 the input rule --
   FAIL wgslelementwise(5): a number is no spec -- got ANSWER , wanted a refusal naming the native
@@ -926,7 +931,7 @@ fn main(@builtin(workgroup_id) wid : vec3<u32>, @builtin(local_invocation_index)
   FAIL wgslelementwise([1]): a list is no spec -- got ANSWER , wanted a refusal naming the native
   FAIL wgslerror(1): one argument too many -- got ANSWER , wanted a refusal naming the native
   ok   after a refusal the library answers the next call: a kernel's first line
-  (scene wall time: 96 ms)
+  (scene wall time: 95 ms)
 
 -- Scene D2.0 the seam: each of part D2's 15 names answers a call --
   ok   specinlen = 4 floats for 4 elements
@@ -944,7 +949,7 @@ fn main(@builtin(workgroup_id) wid : vec3<u32>, @builtin(local_invocation_index)
   ok   specoutwidth = 1
   ok   specinwidth = 1
   ok   wgslfragment answers a shader
-  (scene wall time: 0 ms)
+  (scene wall time: 19 ms)
 
 -- Scene D2.1 the spec readers: the host contract --
   ok   specinlen of a vec2 input: 2 floats an element
@@ -1163,7 +1168,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   FAIL specsanitizenext(1): one argument too many -- got ANSWER 1, wanted a refusal naming the native
   FAIL specevalflops(1): one argument too many -- got ANSWER 0, wanted a refusal naming the native
   ok   after a refusal the library answers the next call: specoutwidth = 3
-  (scene wall time: 339 ms)
+  (scene wall time: 302 ms)
 
 -- Scene E0. the seam: each of part E's 22 names answers a call, with no device --
   ok   opmatmul(1, 2, 3, 2, 2, 2) = 1 (FALLBACK)
@@ -1188,7 +1193,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   variantget(pairdist, 1, 4096, 384) = 3
   ok   variantclear() = 1
   ok   variantname(2) = row4
-  (scene wall time: 0 ms)
+  (scene wall time: 11 ms)
 
 -- Scene E1. with no device every op and every foundry run answers FALLBACK, counted where it is refused --
   ok   opmatmul = 1, counter(3) = 1
@@ -1268,7 +1273,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   optopk(1, 4, 65537) = [3]: k past 65,536, refused by the bridge
   ok   foundrypairdist(1, 64, 8, infinity, 0) = 1: no device, the reps unread
   FAIL a refusal leaves the library working: variantname(1) after it = row -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER row]
-  (scene wall time: 547 ms)
+  (scene wall time: 505 ms)
 
 -- Scene E6. a device, tiny sizes: every op on exact data, every matmul and pairdist variant, top-k, the LCG fill, the foundry (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -1340,7 +1345,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok     slots 9, 10, 15: the weights' 128 and 64 bytes, 4 turns (0 when not measured)
   ok     the largest errors: below 1e-4 with f32 weights, below 1e-2 with f16
   ok   foundrymatmulf16(4, 7, 3, 2): k n odd = 3 when f16 was granted, 0 when not (asked first)
-  (scene wall time: 2565 ms)
+  (scene wall time: 2572 ms)
 
 -- Scene F0. the seam: each of part F's 23 names answers a call, with no device --
   ok   stzenginegpuopconvolvereal: no device, 1
@@ -1366,7 +1371,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   stzenginegpuopspmvbinned: no device, 1
   ok   stzenginegpuopspmm: no device, 1
   ok   stzenginegpuspmvvariantfor(1000, 4000) = 3 lanes
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene F1. the counts that need no device: dispatches, the transform size, the SpMV variant --
   ok   scandispatches(1) = 1
@@ -1454,7 +1459,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   FAIL opsort(1, 2, 4): one argument missing -- got ANSWER 1, wanted a refusal naming the native
   FAIL scandispatches(1, 2): one argument too many -- got ANSWER 1, wanted a refusal naming the native
   FAIL after a refusal the library answers the next call: convolvesize(3, 2) = 4 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 4]
-  (scene wall time: 623 ms)
+  (scene wall time: 685 ms)
 
 -- Scene F4. a device, tiny sizes: scan, compaction, sort, segmented scan, SpMV, FFT, against the CPU (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -1537,7 +1542,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   opconvolvereal na 0 = 3
   ok   opconvolvereal from a freed id = 3: BAD_ARG, not STALE
   ok   shutdown() = 1
-  (scene wall time: 924 ms)
+  (scene wall time: 1067 ms)
 
 -- Scene G0. the seam: each of part G's 12 names answers a call, with no device --
   ok   verify(...) = 1 (FALLBACK)
@@ -1603,7 +1608,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   verifyjudge(infinity, 1) = 5: the device is asked first
   ok   verifyspec with hidden scalars, no device = 1
   FAIL a refusal leaves the checker working: verifyresult(0) after it -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 5]
-  (scene wall time: 380 ms)
+  (scene wall time: 402 ms)
 
 -- Scene G4. the checker on a device: floors, judges, a pinned peak, verify, roofline, verifyspec (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -1641,7 +1646,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   verifyspec(an output of 4 floats) = 3, the shape assert names both numbers
   ok   a later wake(50) settles and answers its copies
   ok   shutdown() = 1, then verifypeakgflops() = 0: the floors went with the device
-  (scene wall time: 2984 ms)
+  (scene wall time: 2999 ms)
 
 -- Scene H0. the seam: each of part H's 5 names answers a call, with no device --
   ok   fuzzresult(0) = 0: no run yet
@@ -1683,7 +1688,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   no defect: fuzzfirst and fuzzlog are empty
   ok   fuzzrun of 0 cases = 3, after clearing the slots
   ok   fuzzrun of MUTATE alone (no kind) = 3
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene H3. the input rule --
   FAIL fuzzcase(-1, 0, 1) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
@@ -1695,7 +1700,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   FAIL fuzzresult(2^31) is refused (the Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
   ok   fuzzrun(1, 1, 1, 0.001) = 1 with no device
   FAIL a refusal leaves the library working: fuzzresult(5) after it -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
-  (scene wall time: 382 ms)
+  (scene wall time: 416 ms)
 
 -- Scene H4. fuzzrun on a device: every case agrees, and the race control is named (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -1706,7 +1711,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   exact and inexact cases make the 24, and the sanitizer found no race
   ok   under RACE, 12 group kernels: OK, races found, none MISSED
   ok   shutdown() = 1
-  (scene wall time: 441 ms)
+  (scene wall time: 425 ms)
 
 -- Scene I0. the seam: each of part I's 39 names answers a call, with no device --
   ok   stzenginegpusurfacenew(1234, 0, 64, 64): no device, 0
@@ -1860,7 +1865,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   free = 0
   FAIL the next scene, in the freed slot, keeps nothing of the freed scene: hasmaterial 0, isgpudriven 0 (the PORT's; the Zig keeps both) -- got [1,1], wanted [0,0]
   ok   its free = 0
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene I5. the input rule --
   FAIL settransform(1, -1, ...): an index with no value of a size -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
@@ -1874,7 +1879,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   FAIL camera(1, ...) with nine arguments: one missing -- got ANSWER 2, wanted a refusal naming the native
   FAIL renderend(1): one argument too many -- got ANSWER 3, wanted a refusal naming the native
   FAIL after a refusal the library answers the next call: instancestride() = 36 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 36]
-  (scene wall time: 457 ms)
+  (scene wall time: 465 ms)
 
 -- Scene I6. a device, 8 x 8 targets: pipelines, passes, draws, readback, the 3D scene rendered (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -1933,7 +1938,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   setmaterial(s, empty, []) = 0: the built-in shading again, (3, 3) red
   ok   free = 0
   ok   shutdown() = 1
-  (scene wall time: 869 ms)
+  (scene wall time: 441 ms)
 
 -- Scene J0. the seam: each of part J's 35 names answers a call, with no device --
   ok   stzenginegpusceneresize(1, 8, 8) = 2
@@ -1971,7 +1976,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   stzenginegpuscenetopixels(1) = the empty text
   ok   stzenginegpuscenetopixelsss(1, 2) = the empty text
   ok   stzenginegpucirclesegments(5) = 13
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene J1. scenes: ids, sizes, the null handle, resize, the background --
   ok   new(8, 8) = 4294967297: the first scene, slot 1 at generation 1, (1 << 32) | 1
@@ -2045,7 +2050,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   the five on a freed id = 2 each
   ok   commandcount still 8
   ok   free = 0
-  (scene wall time: 1 ms)
+  (scene wall time: 2 ms)
 
 -- Scene J4. identities in the document, and the pick --
   ok   setsvgident refuses a name beginning with a digit, holding a space or a quote, a class holding <, a name beginning with -, a byte past ASCII: 3 each
@@ -2069,7 +2074,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   a tag past 32 bits is kept whole: 123456789012
   ok   free both = 0, 0
   FAIL a scene made in a freed scene's slot keeps nothing of it: its rect has no tag, pick 0 (the PORT's; the Zig keeps the freed scene's tag, 77) -- got [77,0], wanted [0,0]
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene J5. meshes: the door's checks, one polygon per triangle --
   ok   verts of 2 vertices, of 19 numbers; indices [0, 1], 4 of them, 3 past 3 vertices, -1 (read as 2^32 - 1); verts no list, indices no list, verts [] = 3 each
@@ -2114,7 +2119,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   2 x 2 samples
   ok   reset = 0: no command, nothing in the SVG
   ok   free = 0
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene J8. views, and every render with no device --
   ok   setview(s, 0, 0, 4, 4) = 1; setview(s, 1.5, 2.5, -1, 0) = 1, the whole scene again
@@ -2128,7 +2133,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   counter(3) = 6: each render asked for the device once
   ok   the stats are as before: no render built anything
   ok   free = 0
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene J9. the Zig's 32-byte number buffer, passed --
   ok   x = 2^93: 32 bytes, written whole by both
@@ -2150,7 +2155,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   ok   text empty, size 0, size -1 = 3, 3, 3; on a freed scene = 2
   ok   the font freed, a text in it: taken (0), and dropped when drawn, counted
   ok   free both = 0, 0
-  (scene wall time: 3 ms)
+  (scene wall time: 6 ms)
 
 -- Scene J11. the input rule --
   FAIL free(1.5): an id that is no whole number -- got ANSWER 2, wanted a refusal naming the native
@@ -2173,7 +2178,7 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   FAIL free(1, 2): one argument too many -- got ANSWER 2, wanted a refusal naming the native
   ok   polygon(1, 5, 255): an argument that is no list is the bridge's BAD_ARG, not a refusal
   ok   after a refusal the library answers the next call: circlesegments(5) = 13
-  (scene wall time: 607 ms)
+  (scene wall time: 777 ms)
 
 -- Scene J12. a device, 8 x 8 scenes: rendered, supersampled, viewed, encoded, drawn into targets (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -2204,6 +2209,6 @@ fn fmain(in : VSOut) -> @location(0) vec4<f32> {
   FAIL and no text draw refused (the PORT's; the Zig refuses the image's draw: 1) -- got [1], wanted [0]
   ok   free the five scenes, and the font = 0 each
   ok   shutdown() = 1
-  (scene wall time: 935 ms)
+  (scene wall time: 519 ms)
 
 gpu guard: 1634 passed, 166 failed, 0 not run, of 1800 assertions

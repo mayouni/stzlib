@@ -1,3 +1,8 @@
+# gpu guard run of 2026-12-03 on the Rust library built from the sources of 46ec55d3f (the gpu crates, gpu/num and
+# gpu/wgsl after the W->WGSL move into stz_wgsl): <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dll,
+# 3,606,528 bytes, SHA-256 2eadba797a9a8af415639dcf81577ea4cc994db4f34ebc8cc8bec882cc630384; the guard files of
+# revision 3 (a4b9d660c, unchanged in 46ec55d3f); STZ_WGPU_DLL set (wgpu-native v29.0.1.1, SHA-256
+# 5e26249c40dcdac43f5adca3195fcf40e4ec6c67472b38510165f411fcc198e7), every device scene run under the GPU lease.
 gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dll -- 1800 assertions in 11 parts -- scenes: all
 
 -- Scene A0. the seam: each of part A's 56 names answers a call, with no device --
@@ -57,7 +62,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   texturewidth(1) = -1
   ok   textureheight(1) = -1
   ok   texturewrite(1, 4 bytes) = 1 (FALLBACK)
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene A1. the error slots, and a runtime that cannot load --
   ok   after errorclear, lasterror() = the empty text
@@ -229,7 +234,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   dispatchparams(1, 2.5, ...) is refused: nElems is a whole u32 -- REFUSED stzenginegpudispatchparams: argument 2 is 2.5, which is no whole number
   ok   dispatchparams(1, -1, ...) is refused (the Zig stops the host) -- REFUSED stzenginegpudispatchparams: argument 2 is -1, outside the range of an unsigned 32-bit integer
   ok   a refusal leaves the library working: vrambudget() after it
-  (scene wall time: 352 ms)
+  (scene wall time: 467 ms)
 
 -- Scene A9. a device, tiny sizes: buffers, kernels, dispatch, tiles, batches, frames, textures, eviction, loss (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -303,7 +308,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   simulatedeviceloss() = 1: the loss is noticed, isavailable() = 0
   ok   init() after the loss = 1: a new device
   ok   shutdown() = 1
-  (scene wall time: 1025 ms)
+  (scene wall time: 477 ms)
 
 -- Scene B0. the seam: each of part B's 34 names answers a call --
   ok   colorrampstep(blue, 0.62) = 4488447 (0x447cff)
@@ -340,7 +345,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   mat4perspective(90, 2, 1, 3)
   ok   mat4mul([1], [1]) answers nothing: no 16 numbers
   ok   mat4project([1], 0, 0, 0, 1, 1) = the empty list
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene B1. colour: Oklab lightness, hue and chroma, WCAG and APCA contrast, ramp steps, mixes, mutes --
   ok   lightness(white) = 0.9999999934735462
@@ -449,7 +454,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   stats of the freed cube = the empty list
   ok   free(0) = 2 STALE
   ok   a new cube takes slot 0 at generation 3: id 12884901889
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene B5. the PNG codec: indexed, RGB and RGBA files, the statistic, decoding, the image grid --
   ok   2x2 of 3 colours: an indexed file, every byte
@@ -502,7 +507,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   imagegrid(empty, 2^32 - 1, 2^32 - 1, ...) = the empty list: tile bytes past a size (the Zig stops the host)
   ok   meshfree(1.5) is refused: an id is a whole number -- REFUSED stzenginegpumeshfree: argument 1 is 1.5, which is no whole number
   ok   a refusal leaves the library working: hostgroup() after it
-  (scene wall time: 493 ms)
+  (scene wall time: 590 ms)
 
 -- Scene C0. the seam: each of part C's 15 names answers a call, with no device --
   ok   fontload(the empty text) = 0: fewer than 12 bytes
@@ -534,7 +539,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   textlayout(the freed id, abc, 20) = the empty list
   ok   a third load reuses slot 0 at generation 2: 8589934593
   ok     and has the same glyph count
-  (scene wall time: 1 ms)
+  (scene wall time: 2 ms)
 
 -- Scene C2. a Latin line, abc at 20 px --
   ok   textlayout(abc, 20) answers 16 items
@@ -561,7 +566,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok     at 40 px every advance is twice its 20 px one, within 4/64 px
   ok     at 40 px the ascender is twice its 20 px one, within 4/64 px
   ok     the same text laid out again gives the same glyphs
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene C3. a right-to-left line, dal alef reh at 20 px --
   ok   textlayout(dal alef reh, 20): one run
@@ -589,7 +594,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   textrects(bytes 4 to 10): one rect over the Arabic word
   ok   textrects(3, 3): an empty range selects nothing
   ok   textrects(5, 2): an end before the start selects nothing
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene C5. the caret, and the index at a point --
   ok   indexat(a quarter into a) = 0, leading, caret 0
@@ -605,7 +610,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   RTL caretrect(6): past the last byte, at 0 (an RTL paragraph)
   ok   RTL indexat(a quarter into the first glyph) = reh, trailing, caret 6
   ok   RTL indexat(three quarters into the last glyph) = dal, leading, caret 0
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene C6. a vertical column --
   ok   textlayoutxt(ab, 20, vertical): vertical = 1
@@ -640,7 +645,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok     fontfallbackcount = 8
   ok   fontclearfallbacks(a freed font) = 2 (STALE)
   ok   a freed fallback is skipped: 1 notdef, 0 fallback glyphs
-  (scene wall time: 13 ms)
+  (scene wall time: 12 ms)
 
 -- Scene C8. justification: spaces, and kashida --
   ok   justified(a b, its own width): not justified, the width unchanged
@@ -677,7 +682,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   glyphbitmap(a gid past the font) = 0, 0, 0, 0, the empty text
   ok   glyphbitmap(H, size 0) = the empty list
   ok   glyphbitmap(a freed font) = the empty list
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene C10. the atlas: no layout and no raster is an atlas entry --
   ok   atlasstats() after every layout and raster above = 1024, 1024, 0, 0, 0
@@ -720,7 +725,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   textlayout(f, 42, 20): a number where the text is wanted -- REFUSED stzenginegputextlayout: argument 2 is a number where a text is wanted
   ok   a refusal leaves the library working: fontglyphcount(f) after it
   ok   textlayout(f, abc, 20.5): a size that is a fraction is a size (16 items)
-  (scene wall time: 430 ms)
+  (scene wall time: 386 ms)
 
 -- Scene D1.0 the seam: each of part D1's 2 names answers a call --
   ok   wgslelementwise(spec) answers a kernel
@@ -840,7 +845,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   wgslelementwise([1]): a list is no spec -- REFUSED stzenginegpuwgslelementwise: argument 1 is a list where a text is wanted
   ok   wgslerror(1): one argument too many -- REFUSED stzenginegpuwgslerror: takes 0 arguments, and 1 was given
   ok   after a refusal the library answers the next call: a kernel's first line
-  (scene wall time: 125 ms)
+  (scene wall time: 95 ms)
 
 -- Scene D2.0 the seam: each of part D2's 15 names answers a call --
   ok   specinlen = 4 floats for 4 elements
@@ -880,7 +885,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   specflops: % round * + neg - is 6
   ok   specflops of a sum: * + the read, the pass: 4, the loop counted once
   ok   specflops of a refused spec = 0
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene D2.2 the interpreter's values, exact --
   ok   GK6: a truncated %, round to even
@@ -929,7 +934,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   mix(0, 10, t)
   ok   smoothstep(0, 4, x): t * t * (3 - 2t)
   ok   round: the ties to even
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene D2.3 the transcendental functions, bounded --
   ok   sin, within 1e-5
@@ -1024,7 +1029,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   specsanitizenext(1): one argument too many -- REFUSED stzenginegpuspecsanitizenext: takes 0 arguments, and 1 was given
   ok   specevalflops(1): one argument too many -- REFUSED stzenginegpuspecevalflops: takes 0 arguments, and 1 was given
   ok   after a refusal the library answers the next call: specoutwidth = 3
-  (scene wall time: 313 ms)
+  (scene wall time: 285 ms)
 
 -- Scene E0. the seam: each of part E's 22 names answers a call, with no device --
   ok   opmatmul(1, 2, 3, 2, 2, 2) = 1 (FALLBACK)
@@ -1129,7 +1134,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   optopk(1, 4, 65537) = [3]: k past 65,536, refused by the bridge
   ok   foundrypairdist(1, 64, 8, infinity, 0) = 1: no device, the reps unread
   ok   a refusal leaves the library working: variantname(1) after it = row
-  (scene wall time: 456 ms)
+  (scene wall time: 432 ms)
 
 -- Scene E6. a device, tiny sizes: every op on exact data, every matmul and pairdist variant, top-k, the LCG fill, the foundry (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -1201,7 +1206,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok     slots 9, 10, 15: the weights' 128 and 64 bytes, 4 turns (0 when not measured)
   ok     the largest errors: below 1e-4 with f32 weights, below 1e-2 with f16
   ok   foundrymatmulf16(4, 7, 3, 2): k n odd = 3 when f16 was granted, 0 when not (asked first)
-  (scene wall time: 2059 ms)
+  (scene wall time: 2053 ms)
 
 -- Scene F0. the seam: each of part F's 23 names answers a call, with no device --
   ok   stzenginegpuopconvolvereal: no device, 1
@@ -1227,7 +1232,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   stzenginegpuopspmvbinned: no device, 1
   ok   stzenginegpuopspmm: no device, 1
   ok   stzenginegpuspmvvariantfor(1000, 4000) = 3 lanes
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene F1. the counts that need no device: dispatches, the transform size, the SpMV variant --
   ok   scandispatches(1) = 1
@@ -1315,7 +1320,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   opsort(1, 2, 4): one argument missing -- REFUSED stzenginegpuopsort: takes 4 arguments, and 3 were given
   ok   scandispatches(1, 2): one argument too many -- REFUSED stzenginegpuscandispatches: takes 1 argument, and 2 were given
   ok   after a refusal the library answers the next call: convolvesize(3, 2) = 4
-  (scene wall time: 263 ms)
+  (scene wall time: 183 ms)
 
 -- Scene F4. a device, tiny sizes: scan, compaction, sort, segmented scan, SpMV, FFT, against the CPU (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -1398,7 +1403,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   opconvolvereal na 0 = 3
   ok   opconvolvereal from a freed id = 3: BAD_ARG, not STALE
   ok   shutdown() = 1
-  (scene wall time: 334 ms)
+  (scene wall time: 331 ms)
 
 -- Scene G0. the seam: each of part G's 12 names answers a call, with no device --
   ok   verify(...) = 1 (FALLBACK)
@@ -1437,7 +1442,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   wake with no device = 0
   ok   none of those four counted a fallback
   ok   verifyresult(0) still 5: they write no slot
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene G2. the bridge's BAD_ARG before the device: scalars, id lists --
   ok   verify with 15 scalars = 3
@@ -1464,7 +1469,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   verifyjudge(infinity, 1) = 5: the device is asked first
   ok   verifyspec with hidden scalars, no device = 1
   ok   a refusal leaves the checker working: verifyresult(0) after it
-  (scene wall time: 208 ms)
+  (scene wall time: 196 ms)
 
 -- Scene G4. the checker on a device: floors, judges, a pinned peak, verify, roofline, verifyspec (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -1502,7 +1507,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   verifyspec(an output of 4 floats) = 3, the shape assert names both numbers
   ok   a later wake(50) settles and answers its copies
   ok   shutdown() = 1, then verifypeakgflops() = 0: the floors went with the device
-  (scene wall time: 2961 ms)
+  (scene wall time: 2935 ms)
 
 -- Scene H0. the seam: each of part H's 5 names answers a call, with no device --
   ok   fuzzresult(0) = 0: no run yet
@@ -1510,7 +1515,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   fuzzlog() = the empty text
   ok   fuzzcase(20261028, 0, every kind) = case 0, a map
   ok   fuzzrun(20261028, 12, every kind, 0.001) = 1 with no device
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene H1. fuzzcase: fifteen descriptions, byte for byte, and the masks that name no kind --
   ok   fuzzcase(20261028, 0, 32319) = description 0
@@ -1556,7 +1561,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   fuzzresult(2^31) is refused (the Zig stops the host) -- REFUSED stzenginegpufuzzresult: argument 1 is 2147483648, outside the range of a 32-bit integer
   ok   fuzzrun(1, 1, 1, 0.001) = 1 with no device
   ok   a refusal leaves the library working: fuzzresult(5) after it
-  (scene wall time: 173 ms)
+  (scene wall time: 143 ms)
 
 -- Scene H4. fuzzrun on a device: every case agrees, and the race control is named (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -1567,7 +1572,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   exact and inexact cases make the 24, and the sanitizer found no race
   ok   under RACE, 12 group kernels: OK, races found, none MISSED
   ok   shutdown() = 1
-  (scene wall time: 463 ms)
+  (scene wall time: 360 ms)
 
 -- Scene I0. the seam: each of part I's 39 names answers a call, with no device --
   ok   stzenginegpusurfacenew(1234, 0, 64, 64): no device, 0
@@ -1609,7 +1614,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   stzenginegpuscene3dinstancestride() = 36
   ok   stzenginegpuscene3dsetgpudriven(1, 1) = 2
   ok   stzenginegpuscene3disgpudriven(1) = -1
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene I1. with no device: the pass machine and the surfaces, and the fallbacks they count --
   ok   renderpipeline with no device = 0, counter(3) = 1
@@ -1735,7 +1740,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   camera(1, ...) with nine arguments: one missing -- REFUSED stzenginegpuscene3dcamera: takes 10 arguments, and 9 were given
   ok   renderend(1): one argument too many -- REFUSED stzenginegpurenderend: takes 0 arguments, and 1 was given
   ok   after a refusal the library answers the next call: instancestride() = 36
-  (scene wall time: 264 ms)
+  (scene wall time: 203 ms)
 
 -- Scene I6. a device, 8 x 8 targets: pipelines, passes, draws, readback, the 3D scene rendered (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -1794,7 +1799,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   setmaterial(s, empty, []) = 0: the built-in shading again, (3, 3) red
   ok   free = 0
   ok   shutdown() = 1
-  (scene wall time: 1012 ms)
+  (scene wall time: 349 ms)
 
 -- Scene J0. the seam: each of part J's 35 names answers a call, with no device --
   ok   stzenginegpusceneresize(1, 8, 8) = 2
@@ -1930,7 +1935,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   a tag past 32 bits is kept whole: 123456789012
   ok   free both = 0, 0
   ok   a scene made in a freed scene's slot keeps nothing of it: its rect has no tag, pick 0 (the PORT's; the Zig keeps the freed scene's tag, 77)
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene J5. meshes: the door's checks, one polygon per triangle --
   ok   verts of 2 vertices, of 19 numbers; indices [0, 1], 4 of them, 3 past 3 vertices, -1 (read as 2^32 - 1); verts no list, indices no list, verts [] = 3 each
@@ -1975,7 +1980,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   2 x 2 samples
   ok   reset = 0: no command, nothing in the SVG
   ok   free = 0
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene J8. views, and every render with no device --
   ok   setview(s, 0, 0, 4, 4) = 1; setview(s, 1.5, 2.5, -1, 0) = 1, the whole scene again
@@ -2011,7 +2016,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   text empty, size 0, size -1 = 3, 3, 3; on a freed scene = 2
   ok   the font freed, a text in it: taken (0), and dropped when drawn, counted
   ok   free both = 0, 0
-  (scene wall time: 3 ms)
+  (scene wall time: 2 ms)
 
 -- Scene J11. the input rule --
   ok   free(1.5): an id that is no whole number -- REFUSED stzenginegpuscenefree: argument 1 is 1.5, which is no whole number
@@ -2034,7 +2039,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   free(1, 2): one argument too many -- REFUSED stzenginegpuscenefree: takes 1 argument, and 2 were given
   ok   polygon(1, 5, 255): an argument that is no list is the bridge's BAD_ARG, not a refusal
   ok   after a refusal the library answers the next call: circlesegments(5) = 13
-  (scene wall time: 445 ms)
+  (scene wall time: 323 ms)
 
 -- Scene J12. a device, 8 x 8 scenes: rendered, supersampled, viewed, encoded, drawn into targets (one child process, under the GPU lease) --
   ok   init(wgpu-native) = 1: a device is open
@@ -2065,7 +2070,7 @@ gpu guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_gpu.dl
   ok   and no text draw refused (the PORT's; the Zig refuses the image's draw: 1)
   ok   free the five scenes, and the font = 0 each
   ok   shutdown() = 1
-  (scene wall time: 481 ms)
+  (scene wall time: 412 ms)
 
 gpu guard: 1800 passed, 0 failed, 0 not run, of 1800 assertions
 ALL GREEN: 1800 of 1800
