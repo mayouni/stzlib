@@ -1,0 +1,20 @@
+[package]
+name = "stk_string"
+version = "0.1.0"
+description = "The Rust twin of the engine's stk_string library: the string group built a second time, as build.zig builds it"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stk_string"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+stz_seam = { path = "../seam" }
+
+[build-dependencies]
+stz_bridgegen = { path = "../bridgegen" }
+stz_cbuild = { path = "../cbuild" }

@@ -27,6 +27,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "stk_string"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_adverb"
 version = "0.1.0"
 dependencies = [
@@ -574,6 +583,15 @@ name = "stz_stream"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_string"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 

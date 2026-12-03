@@ -1,0 +1,2034 @@
+string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions in 8 parts
+
+-- Scene A0. the seam: each of part A's 27 names answers a call --
+  ok   stzenginestringnew answers a handle above 0
+  ok   stzenginestring answers a handle above 0
+  ok   stzenginestringdata answers its text
+  ok   stzenginestringsize answers 6 bytes
+  ok   stzenginestringcount answers 5 codepoints
+  ok   stzenginestringappend answers nothing
+  ok   stzenginestringinsert answers nothing
+  ok   stzenginestringlasterror answers 0
+  ok   stzenginestringclearerror answers nothing
+  ok   stzenginestringcharslist answers 7 texts for >héllo!
+  ok   stzenginestringfree answers nothing
+  ok   stzenginecharunicode answers 65 for A
+  ok   stzenginechartoutf8 answers e-acute for 233
+  ok   stzenginecharisletter answers 1 for 65
+  ok   stzenginecharisdigit answers 1 for 48
+  ok   stzenginecharisupper answers 1 for 65
+  ok   stzenginecharislower answers 1 for 97
+  ok   stzenginefindresultcount answers 3 for a in banana
+  ok   stzenginefindresultget answers 2, the first a
+  ok   stzenginefindresultfree answers nothing
+  ok   stzenginestrlistcount answers 3
+  ok   stzenginestrlistget answers a string of ab
+  ok   stzenginestrlistfree answers nothing
+  ok   stzenginewordfreqcount answers 2
+  ok   stzenginewordfreqword answers a string of b
+  ok   stzenginewordfreqnum answers 3
+  ok   stzenginewordfreqfree answers nothing
+  (scene wall time: 2 ms)
+
+-- Scene A1. lifecycle: bytes and codepoints --
+  ok   size(héllo) = 6: bytes
+  ok   count(héllo) = 5: codepoints
+  ok   data(héllo) = its text
+  ok   size(new) = 0
+  ok   count(new) = 0
+  ok   data(new) = the empty text
+  ok   string(the empty text) answers a handle above 0
+  ok   data(string of the empty text) = the empty text
+  ok   after append: héllo wörld
+  ok   size = 13 bytes
+  ok   count = 11 codepoints: the count follows the edit
+  ok   insert at byte 0: before the first byte
+  ok   insert at byte 1000: cut to the end
+  ok   insert at byte 1: after the first byte
+  ok   an empty append or insert changes nothing
+  ok   count = 14 codepoints
+  ok   size = 16 bytes
+  ok   size(beh, grinning face) = 6 bytes: 2 + 4
+  ok   count(beh, grinning face) = 2 codepoints
+  ok   insert into a new string: x
+  (scene wall time: 0 ms)
+
+-- Scene A2. the error state --
+  ok   string(byte 255) answers the null handle 0: no UTF-8
+  ok   last_error = 2: invalid UTF-8
+  ok   last_error = 0 after clear_error
+  ok   string(a cut two-byte sequence) answers 0
+  ok   last_error = 2
+  ok   last_error = 0: making a string clears it
+  ok   append to the null handle: last_error = 4, no string
+  ok   insert into the null handle: last_error = 4
+  ok   an append that works: last_error = 0
+  ok   data = oky
+  (scene wall time: 0 ms)
+
+-- Scene A3. the null handle 0 is no object --
+  ok   data(0) = the empty text
+  ok   size(0) = 0
+  ok   count(0) = 0
+  ok   charslist(0) is an empty list
+  ok   free(0) answers nothing
+  ok   findresultcount(0) = 0
+  ok   findresultget(0, 1) = -1
+  ok   strlistcount(0) = 0
+  ok   strlistget(0, 1) answers an empty string
+  ok   wordfreqcount(0) = 0
+  ok   wordfreqnum(0, 1) = 0
+  ok   wordfreqword(0, 1) answers an empty string
+  ok   data(the empty text) = the empty text: no object
+  ok   size(the empty text) = 0
+  (scene wall time: 0 ms)
+
+-- Scene A4. the char names --
+  ok   charunicode(A) = 65
+  ok   charunicode(e-acute) = 233
+  ok   charunicode(beh) = 1576
+  ok   charunicode(grinning face) = 128512
+  ok   charunicode(the empty text) = 0
+  ok   charunicode(a cut two-byte sequence) = 0
+  ok   charunicode(ab) = 97: the first codepoint only
+  ok   chartoutf8(65) = A
+  ok   chartoutf8(233) = e-acute
+  ok   chartoutf8(128512) = the grinning face's 4 bytes
+  ok   chartoutf8(55296) = the empty text: a surrogate
+  ok   chartoutf8(1114112) = the empty text: past U+10FFFF
+  ok   chartoutf8(4294967295) = the empty text
+  ok   isletter(65) = 1
+  ok   isletter(49) = 0
+  ok   isletter(1576), beh = 1
+  ok   isdigit(49) = 1
+  ok   isdigit(1635), Arabic-Indic three = 1
+  ok   isupper(65) = 1
+  ok   isupper(1576) = 0: beh has no case
+  ok   isupper(201), E-acute = 1
+  ok   islower(97) = 1
+  ok   islower(65) = 0
+  ok   islower(233), e-acute = 1
+  (scene wall time: 0 ms)
+
+-- Scene A5. the chars list --
+  ok   charslist(a e-acute b face) has 4 items
+  ok   item 1 = a
+  ok   item 2 = e-acute, its 2 bytes together
+  ok   item 4 = the grinning face
+  ok   item 4 is 4 bytes long
+  ok   charslist(new) is an empty list
+  ok   charslist(ab) has 2 items
+  (scene wall time: 0 ms)
+
+-- Scene A6. the result handles: find result, string list, word frequency --
+  ok   find a in banana: 3 positions
+  ok   position 1 = 2
+  ok   position 2 = 4
+  ok   position 3 = 6
+  ok   position 4 = -1: past the end
+  ok   position 0 = -1
+  ok   position -1 = -1
+  ok   findresultfree answers nothing
+  ok   find a in e-acute a e-acute a: 2 positions
+  ok   position 2 = 4: codepoints, not bytes (6)
+  ok   windows of 2 in abcd: 3 items
+  ok   item 1 = ab
+  ok   item 2 = cd: phase 0 steps by 2
+  ok   item 3 = bc: then phase 1
+  ok   item 4: past the end, an empty string
+  ok   item 0: an empty string
+  ok   strlistfree answers nothing
+  ok   windows of 2 in a e-acute b: 2 items
+  ok   item 1 = a e-acute: codepoints
+  ok   item 2 = e-acute b
+  ok   word frequencies, top 2: 2 words
+  ok   word 1 = b
+  ok   count 1 = 3
+  ok   word 2 = a
+  ok   count 2 = 2
+  ok   word 3: past the end, an empty string
+  ok   count 3 = 0: past the end
+  ok   count 0 = 0
+  ok   wordfreqfree answers nothing
+  ok   top 0 keeps all 3 words
+  ok   in first-seen order: word 3 = c
+  ok   count 3 = 1
+  (scene wall time: 0 ms)
+
+-- Scene A7. handles and the input rule --
+  ok   a second free of the same string releases nothing and answers nothing
+  ok   size on a freed string's handle -- REFUSED stzenginestringsize: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   size(12345): a number that is no handle -- REFUSED stzenginestringsize: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   size("abc"): a text where a handle is wanted -- REFUSED stzenginestringsize: argument 1 is a text where a handle is wanted
+  ok   findresultcount(a string's handle): a handle to another kind of object -- REFUSED stzenginefindresultcount: argument 1 is a handle to another kind of object
+  ok   string(42): a number where a text is wanted -- REFUSED stzenginestring: argument 1 is a number where a text is wanted
+  ok   insert(h, -1, x): a negative byte offset -- REFUSED stzenginestringinsert: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   insert(h, 1.5, x): a fraction of a byte -- REFUSED stzenginestringinsert: argument 2 is 1.5, which is no whole number
+  ok   chartoutf8(-1): a negative codepoint -- REFUSED stzenginechartoutf8: argument 1 is -1, outside the range of an unsigned 32-bit integer
+  ok   chartoutf8(4294967296): past the largest u32 -- REFUSED stzenginechartoutf8: argument 1 is 4294967296, outside the range of an unsigned 32-bit integer
+  ok   isletter(4294967295): a codepoint past 2^31 - 1 -- REFUSED stzenginecharisletter: the engine could not compute this call: a codepoint past 2^31 - 1: TryFromIntError(PosOverflow)
+  ok   findresultget(0, 2147483648): an index past the largest i32 -- REFUSED stzenginefindresultget: argument 2 is 2147483648, outside the range of a 32-bit integer
+  ok   size(): the argument missing -- REFUSED stzenginestringsize: takes 1 argument, and 0 were given
+  ok   size(h, 1): one argument too many -- REFUSED stzenginestringsize: takes 1 argument, and 2 were given
+  ok   after a refusal the library answers the next call: data(string(ok)) = ok
+  (scene wall time: 323 ms)
+
+-- Scene B0. the seam: each of part B's 101 names answers a call --
+  ok   stzenginestringfindfirst: o at 5
+  ok   stzenginestringfindfirstfrom: o from 6 at 8
+  ok   stzenginestringbytetocp: byte 3 is codepoint 3
+  ok   stzenginestringcountof: 3 l
+  ok   stzenginestringfinddupsecutivecharscs: 1 (the second l)
+  ok   stzenginestringfinddupsecutivesubstringcs: ab after ab in abab, 1
+  ok   stzenginestringfindlast: o at 8
+  ok   stzenginestringcontains: World, 1
+  ok   stzenginestringstartswith: Hell, 1
+  ok   stzenginestringendswith: 123, 1
+  ok   stzenginestringfind: 3 l
+  ok   stzenginestringequals: ab = ab, 1
+  ok   stzenginestringfindnth: the third l at 10
+  ok   stzenginestringstartswithletter: 1
+  ok   stzenginestringstartswithdigit: 0
+  ok   stzenginestringendswithletter: 0
+  ok   stzenginestringendswithdigit: 1
+  ok   stzenginestringfindchar: 3 l
+  ok   stzenginestringduplicatesubstringscs: a, ab, b in abab
+  ok   stzenginestringbeginswithanyx: x|He, 1
+  ok   stzenginestringfinisheswithanyx: 12|23, 1
+  ok   stzenginestringbetweenfirstcs: b in a[b]c
+  ok   stzenginestringfindfirstcs: WORLD without case at 7
+  ok   stzenginestringfindfirstfromcs: O from 6 without case at 8
+  ok   stzenginestringfindcs: L without case, 3
+  ok   stzenginestringfindlastcs: L without case at 10
+  ok   stzenginestringcountofcs: L without case, 3
+  ok   stzenginestringcontainscs: WORLD without case, 1
+  ok   stzenginestringstartswithcs: HELLO without case, 1
+  ok   stzenginestringendswithcs: WORLD 123 without case, 1
+  ok   stzenginestringequalscs: AB = ab without case, 1
+  ok   stzenginestringfindnthcs: the second L without case at 4
+  ok   stzenginestringbeginswithanyxcs: x|HE without case, 1
+  ok   stzenginestringfinisheswithanyxcs: X|123 without case, 1
+  ok   stzenginestringssectioncp: codepoints 1 to 5, Hello
+  ok   stzenginestringfindpositionscs: o at 2 places
+  ok   stzenginestringcountcharsoftype: 10 letters
+  ok   stzenginestringchartypeat: H is upper, 3
+  ok   stzenginestringfindcharsoftype: 3 digits
+  ok   stzenginestringextractcharsoftype: the digits 123
+  ok   stzenginestringuniquechars: helo
+  ok   stzenginestringuniquecharscount: 4 in hello
+  ok   stzenginestringcountleadingchar: 2 a in aab
+  ok   stzenginestringcounttrailingchar: 2 b in abb
+  ok   stzenginestringcountchar: 3 l
+  ok   stzenginestringcountoverlapping: aa in aaaa, 3
+  ok   stzenginestringcharunicodeat: H is 72
+  ok   stzenginestringcharcategoryat: H is Lu, 1
+  ok   stzenginestringcharcategorystringat: H is Lu
+  ok   stzenginestringcharispunctuationat: the comma of a,b, 1
+  ok   stzenginestringcharissymbolat: the + of a+b, 1
+  ok   stzenginestringcharismarkat: a combining acute, 1
+  ok   stzenginestringchariscontrolat: a tab, 1
+  ok   stzenginestringcharisspaceat: codepoint 6, 1
+  ok   stzenginestringcountanychar: l or o, 5
+  ok   stzenginestringcountruns: aabccc, 3
+  ok   stzenginestringcountconsonants: 7
+  ok   stzenginestringcountvowels: 3
+  ok   stzenginestringlongestrun: aabccc, 3
+  ok   stzenginestringcountsentences: One. Two! Three?, 3
+  ok   stzenginestringdigitsum: 6
+  ok   stzenginestringcountupper: 2
+  ok   stzenginestringcountlower: 8
+  ok   stzenginestringcountuniquechars: 11
+  ok   stzenginestringcountparagraphs: a, a blank line, b: 2
+  ok   stzenginestringcountsubstring: aa in aaaa, 2
+  ok   stzenginestringcountwordsmatching: a in a b a, 2
+  ok   stzenginestringcountdigits: 3
+  ok   stzenginestringcountspaces: 2
+  ok   stzenginestringcountletters: 10
+  ok   stzenginestringcountpunctuation: a,b.c!, 3
+  ok   stzenginestringcountsymbols: a+b=c, 2
+  ok   stzenginestringcountmarks: a combining acute, 1
+  ok   stzenginestringcountcontrols: a tab and a line feed, 2
+  ok   stzenginestringcountarabic: ab, beh, teh: 2
+  ok   stzenginestringcountlatin: 10
+  ok   stzenginestringcountgreek: alpha, beta: 2
+  ok   stzenginestringcountcyrillic: de, a: 1
+  ok   stzenginestringcounthebrew: alef: 1
+  ok   stzenginestringcountarabicletters: beh, teh, Arabic-Indic three: 2
+  ok   stzenginestringcountlatinletters: ab1, 2
+  ok   stzenginestringisarabic: beh, teh: 1
+  ok   stzenginestringislatin: abc, 1
+  ok   stzenginestringisarabicletters: beh, teh: 1
+  ok   stzenginestringislatinletters: ab, 1
+  ok   stzenginestringonlyarabic: beh of a, beh, 1
+  ok   stzenginestringonlylatin: a of a, beh, 1
+  ok   stzenginestringonlyarabicletters: beh of beh, three
+  ok   stzenginestringonlylatinletters: ab of a1b
+  ok   stzenginestringisgreek: alpha, beta: 1
+  ok   stzenginestringiscyrillic: de: 1
+  ok   stzenginestringishebrew: alef: 1
+  ok   stzenginestringhasarabic: a, beh: 1
+  ok   stzenginestringhaslatin: beh, a: 1
+  ok   stzenginestringhasgreek: a, alpha: 1
+  ok   stzenginestringhascyrillic: a, de: 1
+  ok   stzenginestringhashebrew: a, alef: 1
+  ok   stzenginestringcountcjk: two ideographs, 2
+  ok   stzenginestringcountdevanagari: ka, 1
+  ok   stzenginestringcountthai: ko kai, 1
+  ok   stzenginestringduplicatedchars: a, b in abcab
+  (scene wall time: 3 ms)
+
+-- Scene B1. find: codepoints, cases, overlaps --
+  ok   findfirst(S, b) = 3: codepoints, not bytes (4)
+  ok   findfirst(S, e-acute) = 2
+  ok   findfirstfrom(S, e-acute, 3) = 4
+  ok   findfirstfrom(S, e-acute, 5) = -1
+  ok   findlast(S, e-acute) = 4
+  ok   findnth(S, e-acute, 2) = 4
+  ok   findnth(S, e-acute, 3) = -1
+  ok   findnth(S, e-acute, 0) = -1
+  ok   countof(S, e-acute) = 2
+  ok   bytetocp(S, 4) = 3: byte 4 starts codepoint 3
+  ok   bytetocp(S, 3) = -1: byte 3 is inside e-acute
+  ok   findfirst(S, the empty text) = -1
+  ok   findfirst(S, z) = -1
+  ok   findfirstcs(S, E-acute, 0) = 2: folded
+  ok   findfirstcs(S, E-acute, 1) = -1
+  ok   findcs(aaa, aa): 2 places, overlapping
+  ok   the second at 2
+  ok   countof(aaa, aa) = 1: not overlapping
+  ok   countoverlapping(aaa, aa) = 2
+  ok   countsubstring(aaa, aa) = 1
+  ok   findfirstfrom(abcabc, abc, 2) = 4
+  ok   findfirstfrom(abc, a, 0) = 1: a start of 0 reads as 1
+  ok   startswith(S1, the empty text) = 1
+  ok   endswith(S1, 1234) = 0
+  ok   startswithcs(E-acute COLE, e-acute co, 0) = 1
+  ok   equals(ab, abc) = 0
+  ok   equalscs(STRASSE, strasse with sharp s, 0) = 1: folded
+  ok   findlastcs(aAa, A, 0) = 3
+  ok   betweenfirstcs(x(a)(b), (, ), 1) = a
+  ok   betweenfirstcs(abc, (, ), 1) = the empty text
+  ok   ssectioncp(S, 2, 4) = e-acute b e-acute
+  ok   ssectioncp(S, 4, 2) = the empty text: reversed
+  ok   ssectioncp(S, 2, 9) = the empty text: past the end
+  ok   finddupsecutivecharscs(aAbb, 0): 2 places
+  ok   the first at 2: A after a, without case
+  ok   finddupsecutivesubstringcs(xabab, AB, 0): 1 place
+  ok   at 4, the second ab
+  ok   findchar(S, 233): 2 places
+  ok   the second at 4
+  ok   beginswithanyx(S1, |Hel) = 1: the empty alternative skipped
+  ok   finisheswithanyxcs(S1, x|y, 1) = 0
+  ok   duplicatesubstringscs(aA, 0) = A: folded
+  ok   duplicatesubstringscs(a, 1) = the empty text
+  ok   findpositionscs(e-acute a e-acute a, a): 2 positions
+  ok   the second = 4: codepoints
+  (scene wall time: 0 ms)
+
+-- Scene B2. count: char types, runs, scripts --
+  ok   countcharsoftype(S1, 3) = 2 upper
+  ok   countcharsoftype(S1, 2) = 2 spaces
+  ok   countcharsoftype(S1, 20) = 3 vowels
+  ok   countcharsoftype(S1, 99) = 0: no such type
+  ok   chartypeat(S1, 2) = 4: e is lower
+  ok   chartypeat(S1, 6) = 2: a space
+  ok   chartypeat(S1, 13) = 1: a digit
+  ok   chartypeat(a comma, 2) = 5: anything else
+  ok   chartypeat(S1, 16) = -1: past the end
+  ok   chartypeat(S1, 0) = -1
+  ok   chartypeat(an ideograph, 1) = 0: a letter with no case
+  ok   charunicodeat(S, 2) = 233
+  ok   charunicodeat(S, 6) = -1
+  ok   charcategorystringat(S1, 6) = Zs
+  ok   charcategorystringat(S1, 99) = the empty text
+  ok   charcategoryat(S1, 13) = 9: Nd
+  ok   charispunctuationat(S1, 99) = -1
+  ok   uniquechars(S) = a e-acute b c
+  ok   uniquecharscount(S) = 4
+  ok   countuniquechars(S) = 4
+  ok   duplicatedchars(a e-acute a e-acute) = a, e-acute
+  ok   countchar(S, 233) = 2
+  ok   countleadingchar(e-acute e-acute a, 233) = 2
+  ok   counttrailingchar(a e-acute e-acute, 233) = 2
+  ok   countanychar(S, e-acute c) = 3
+  ok   countruns(the empty text) = 0
+  ok   longestrun(ab) = 1
+  ok   countsentences(Mr. Smith left. He ran.) = 2: Mr. is no end
+  ok   countparagraphs(a, 3 line feeds, b, 2 line feeds, c) = 3
+  ok   countwordsmatching(ab  ab abc, ab) = 2
+  ok   digitsum(a9b9) = 18
+  ok   countvowels(A E e-acute) = 2: ASCII only
+  ok   countconsonants(B C e-acute) = 2
+  ok   isarabic(the empty text) = 0
+  ok   islatin(ab1) = 0: a digit is no Latin letter
+  ok   hasarabic(abc) = 0
+  ok   extractcharsoftype(S1, 3) = HW
+  ok   findcharsoftype(S, 0): 5 letters
+  ok   countlatin(S) = 5: e-acute is Latin-1
+  ok   countletters(S) = 5
+  (scene wall time: 1 ms)
+
+-- Scene B3. the null handle 0 is no string --
+  ok   findfirst(0, a) = -1
+  ok   findfirstfrom(0, a, 1) = -1
+  ok   bytetocp(0, 1) = -1
+  ok   countof(0, a) = 0
+  ok   contains(0, a) = 0
+  ok   startswith(0, the empty text) = 0
+  ok   find(0, a): an empty find result
+  ok   findchar(0, 97) answers the null handle 0
+  ok   countletters(0) = 0
+  ok   chartypeat(0, 1) = -1
+  ok   uniquechars(0) answers the null handle 0
+  ok   duplicatesubstringscs(0, 1) answers an empty string
+  ok   ssectioncp(0, 1, 2) answers the null handle 0
+  ok   equals(0, 0) = 0
+  ok   charcategorystringat(0, 1) = the empty text
+  ok   findpositionscs(0, a, 1) is an empty list
+  (scene wall time: 0 ms)
+
+-- Scene B4. the input rule --
+  ok   findfirst(h, 42): a number where a text is wanted -- REFUSED stzenginestringfindfirst: argument 2 is a number where a text is wanted
+  ok   findfirstfrom(h, a, -1): a negative start -- REFUSED stzenginestringfindfirstfrom: argument 3 is -1, outside the range of an unsigned 64-bit integer
+  ok   findfirstfrom(h, a, 1.5): a fraction of a codepoint -- REFUSED stzenginestringfindfirstfrom: argument 3 is 1.5, which is no whole number
+  ok   findnth(h, a, 2147483648): past the largest i32 -- REFUSED stzenginestringfindnth: argument 3 is 2147483648, outside the range of a 32-bit integer
+  ok   bytetocp(h, 2147483648): a byte position past 2^31 - 1 -- REFUSED stzenginestringbytetocp: the engine could not compute this call: a byte position past 2^31: TryFromIntError(PosOverflow)
+  ok   countchar(h, -1): a negative codepoint -- REFUSED stzenginestringcountchar: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   findchar(h, 4294967296): past the largest u32 -- REFUSED stzenginestringfindchar: argument 2 is 4294967296, outside the range of an unsigned 32-bit integer
+  ok   ssectioncp(h, 1.5, 2): a fraction of a codepoint -- REFUSED stzenginestringssectioncp: argument 2 is 1.5, which is no whole number
+  ok   chartypeat(h, "1"): a text where a number is wanted -- REFUSED stzenginestringchartypeat: argument 2 is a text where a number is wanted
+  ok   findcs(h, a): one argument missing -- REFUSED stzenginestringfindcs: takes 3 arguments, and 2 were given
+  ok   countletters(h, 1): one argument too many -- REFUSED stzenginestringcountletters: takes 1 argument, and 2 were given
+  ok   contains on a freed string's handle -- REFUSED stzenginestringcontains: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   after a refusal the library answers the next call: findfirst(abc, c) = 3
+  (scene wall time: 300 ms)
+
+-- Scene C0. the seam: each of part C's 73 names answers a call --
+  ok   stzenginestringreplacemanycs: l to L and o to 0
+  ok   stzenginestringreplace: World to There, in place
+  ok   stzenginestringreplacerange: codepoints 7 to 11 to There
+  ok   stzenginestringpadleft: 42 to 5 with 0
+  ok   stzenginestringpadright: hi to 5 with .
+  ok   stzenginestringremoverange: 6 codepoints from 6
+  ok   stzenginestringtrimleft: the leading spaces of  ab  
+  ok   stzenginestringtrimright: the trailing spaces of  ab  
+  ok   stzenginestringreplacefirst: the first l to L
+  ok   stzenginestringreplacelast: the last l to L
+  ok   stzenginestringreplacenth: the second l to L
+  ok   stzenginestringinsertcp: a comma at codepoint 6, in place
+  ok   stzenginestringremove: every l
+  ok   stzenginestringremovecharat: codepoint 1
+  ok   stzenginestringremovecharsoftype: the digits (1)
+  ok   stzenginestringtrim:  ab  
+  ok   stzenginestringreplacecharat: codepoint 1 to J
+  ok   stzenginestringsimplify:  a   b  
+  ok   stzenginestringcenter: ab in 6 with *
+  ok   stzenginestringremoveconsecutiveduplicates: aabbbc
+  ok   stzenginestringreplacesubstring: codepoints 7 to 11 to There
+  ok   stzenginestringreplacechar: every l (108) to L (76)
+  ok   stzenginestringremovefirst: the first l
+  ok   stzenginestringremovelast: the last l
+  ok   stzenginestringremoventh: occurrence 1 counted from 0, the second l
+  ok   stzenginestringinsertbeforeeach: < before each -
+  ok   stzenginestringinsertaftereach: > after each -
+  ok   stzenginestringinsertbeforeeachcs: - before each x without case
+  ok   stzenginestringinsertaftereachcs: - after each x without case
+  ok   stzenginestringremoveprefix: Hello 
+  ok   stzenginestringremovesuffix:  123
+  ok   stzenginestringsqueezechar: the runs of - (45)
+  ok   stzenginestringzfill: 7 to 3
+  ok   stzenginestringtabexpand: a tab to 2 spaces
+  ok   stzenginestringreplaceat: 5 codepoints from 1 to Howdy
+  ok   stzenginestringcenterpad: x in 4 with -
+  ok   stzenginestringremovewhitespace: the two spaces
+  ok   stzenginestringljust: hi to 4 with .
+  ok   stzenginestringrjust: hi to 4 with .
+  ok   stzenginestringindent: two lines by 2
+  ok   stzenginestringdedent: two lines indented by 2
+  ok   stzenginestringsqueeze: aabbcc
+  ok   stzenginestringstripchars: l and o
+  ok   stzenginestringkeepchars: l and o
+  ok   stzenginestringreplace2: Hello to Bye and 123 to 456
+  ok   stzenginestringreplaceanychar: l and o to *
+  ok   stzenginestringremovebetween: every [ ] span
+  ok   stzenginestringremovebetweenall: every [ ] span
+  ok   stzenginestringreplacebetween: every [ ] span to !
+  ok   stzenginestringreplacebetweenall: every [ ] span to !
+  ok   stzenginestringcollapsespaces:  a   b  
+  ok   stzenginestringremovevowels
+  ok   stzenginestringtrimchars: x from both ends of xxabxx
+  ok   stzenginestringremoveduplicatewords: a b a c b
+  ok   stzenginestringremovepunctuation: a,b.c!
+  ok   stzenginestringremoventhword: word 2 of one two three
+  ok   stzenginestringinsertwordat: two as word 2
+  ok   stzenginestringreplacefirstbetween: the first [ ] span to !
+  ok   stzenginestringreplacenthbetween: span 1 counted from 0 to !
+  ok   stzenginestringreplacelastbetween: the last [ ] span to !
+  ok   stzenginestringremovefirstbetween: the first [ ] span
+  ok   stzenginestringremoventhbetween: span 1 counted from 0
+  ok   stzenginestringremovelastbetween: the last [ ] span
+  ok   stzenginestringleftpad: 42 to 5 bytes with 0
+  ok   stzenginestringrightpad: hi to 5 bytes with .
+  ok   stzenginestringnormalizespaces: spaces and tabs
+  ok   stzenginestringremoveblanklines: a, spaces, b
+  ok   stzenginestringexpandtabs: a tab to 2 spaces
+  ok   stzenginestringreplacecs: WORLD to There without case, in place
+  ok   stzenginestringremovecs: every L without case
+  ok   stzenginestringreplacefirstcs: the first L without case to _
+  ok   stzenginestringreplacelastcs: the last L without case to _
+  ok   stzenginestringreplacenthcs: the second L without case to _
+  (scene wall time: 3 ms)
+
+-- Scene C1. replace: codepoints, cases, spans --
+  ok   replacerange(S, 2, 3, -) = a-c: codepoints
+  ok   replacerange(S, 5, 9, !): a count past the end stops at it
+  ok   replacerange(S, 0, 1, <): a start of 0 reads as 1
+  ok   replacerange(S, 9, 1, !): a start past the end appends
+  ok   replacerange(the empty string, 1, 1, x) = the empty text
+  ok   replace answers nothing
+  ok   after replace(aaa, a, bb): bbbbbb
+  ok   replace(abc, the empty text, x) changes nothing
+  ok   replacecs answers nothing
+  ok   after replacecs(E-acute cole e-acute cole, e-acute COLE, x, 0): x x
+  ok   replacecs(aBb, B, -, 1) = a-b: with case
+  ok   replacefirst(S, e-acute, e)
+  ok   replacelast(S, e-acute, e)
+  ok   replacenth(S, e-acute, e, 3): no third, S
+  ok   replacenth(S, e-acute, e, 0): n below 1, S
+  ok   replacefirst(S, the empty text, <): found at the start
+  ok   replacefirstcs(S, E-acute, E, 0): folded
+  ok   replacelastcs(S, E-acute, E, 0): folded
+  ok   replacenthcs(aAaA, a, -, 3, 0) = aA-A
+  ok   replacefirstcs(S, the empty text, <, 0): S
+  ok   replacelast(aaa, aa, b) = ab: occurrences overlap
+  ok   replacenth(aaa, aa, b, 2) = ab
+  ok   replacecharat(S, 2, E): codepoint 2
+  ok   replacecharat(S, 0, x): below 1, S
+  ok   replacecharat(S, 9, x): past the end, S
+  ok   replacecharat(S, 3, the empty text) removes b
+  ok   replacesubstring(S, 2, 4, -) = a-c: both included
+  ok   replacesubstring(S, 4, 9, !): an end past the end
+  ok   replacesubstring(S, 6, 7, !): a start past the end, the null handle 0
+  ok   replacesubstring(S, 0, 2, x): below 1, the null handle 0
+  ok   replacesubstring(S, 3, 2, x): reversed, the null handle 0
+  ok   replacechar(S, 233, 101): e-acute to e
+  ok   replacechar(abc, 98, 55296): a surrogate, the null handle 0
+  ok   replacechar(abc, 98, 1114112): past U+10FFFF, the null handle 0
+  ok   replaceat(S, 2, 3, -) = a-c
+  ok   replaceat(S, 4, 9, !): a count past the end
+  ok   replaceat(S, 6, 1, !): a start past the end, S
+  ok   replaceat(S, 2, 0, x): a count of 0, S
+  ok   replace2(ab, a, b, b, a) = ba: one pass
+  ok   replace2(the empty string, a, b, c, d) = the empty text
+  ok   replaceanychar(S, e-acute c, *) = a*b**
+  ok   replaceanychar(S, the empty set, *): S
+  ok   replacemanycs(abc, a|ab, 1|2, 1) = 1bc: the first in the list wins
+  ok   replacemanycs(aXb, x, no news, 0) = ab: without case
+  ok   replacemanycs(abc, no olds, z, 1): abc
+  ok   replacemanycs(a-b, - NUL, + NUL, 1) = a+b: a last NUL ends the list
+  ok   replacemanycs(ab, a|b, x, 1) = x: b has no new
+  ok   replacebetween(a[x]b[y, [, ], !) = a!b[y: an open span stays
+  ok   replacebetween(a[x]b, the empty text, ], !): unchanged
+  ok   replacebetween(<<a>>, <<, >>, -) = -
+  ok   replacefirstbetween(a]b[x], [, ], !) = a]b!
+  ok   replacenthbetween(a[x]b[y]c, [, ], !, 5): no span 5
+  ok   replacenthbetween(a[x]b[y]c, [, ], !, -1): unchanged
+  ok   replacelastbetween(abc, [, ], !): no span
+  ok   replacelastbetween(a[x]b[y, [, ], !) = a!b[y: the last closed span
+  (scene wall time: 0 ms)
+
+-- Scene C2. remove and insert: types, words, lines --
+  ok   remove(S, e-acute) = abc
+  ok   remove(S, the empty text): S
+  ok   remove(aaaa, aa) = the empty text
+  ok   removecs(aAbB, A, 0) = bB
+  ok   removecs(aAbB, A, 1) = abB
+  ok   removecs(S, E-acute, 0) = abc: folded
+  ok   removerange(S, 2, 3) = ac: codepoints
+  ok   removerange(S, 4, 0): a count of 0, S
+  ok   removerange(S, 4, 5): a count past the end
+  ok   removerange(S, 9, 2): a start past the end, S
+  ok   removecharat(S, 2)
+  ok   removecharat(S, 0): 0 reads as 1
+  ok   removecharsoftype(aB1 ,, 0): letters
+  ok   removecharsoftype(aB1 ,, 2): spaces
+  ok   removecharsoftype(aB1 ,, 3): upper
+  ok   removecharsoftype(aB1 ,, 4): lower
+  ok   removecharsoftype(aB1 ,, 5): neither letter, digit nor space
+  ok   removecharsoftype(aB1 ,, 9): no such type
+  ok   removecharsoftype(S, 0): e-acute is a letter
+  ok   removeconsecutiveduplicates(a e-acute e-acute a)
+  ok   removefirst(abab, ab) = ab
+  ok   removelast(abcab, ab) = abc
+  ok   removenth(ababab, ab, 0) = abab: counted from 0
+  ok   removenth(ababab, ab, 3): no occurrence 3
+  ok   removenth(aaa, aa, 1) = a: occurrences overlap
+  ok   removeprefix(abc, abcd): longer, abc
+  ok   removesuffix(abc, b): not a suffix, abc
+  ok   removewhitespace(a b tab c line feed) = abc
+  ok   removewhitespace(a em-space b) = ab: Unicode spaces
+  ok   removevowels(Ab e-acute cE): ASCII vowels only
+  ok   removeduplicatewords(a  b tab a b) = a b
+  ok   removeduplicatewords(the empty string) = the empty text
+  ok   removepunctuation(a-b_c~ e-acute): ASCII punctuation
+  ok   removenthword(one two three, 4): no word 4
+  ok   removenthword(one two three, 0): below 1
+  ok   removenthword(  one   two  , 1) = two
+  ok   removenthword(300 words, 1) keeps the other 299
+  ok   insertwordat(a b, 0, z) = z a b
+  ok   insertwordat(a b, 9, z) = a b z
+  ok   insertwordat(the empty string, 1, z) = z
+  ok   insertwordat(a  b, 2, the empty text) = a  b
+  ok   insertwordat(300 words, 301, z) keeps every word
+  ok   removeduplicatewords(300 words, then w300) drops the repeat
+  ok   removeblanklines(lf a lf lf b lf) = a lf b
+  ok   removeblanklines(a cr lf b): unchanged
+  ok   insertcp answers nothing
+  ok   after insertcp(abc, 1, <): <abc
+  ok   insertcp(<abc, 5, >): just past the end appends
+  ok   insertcp(<abc>, 9, !): further, nothing
+  ok   insertcp(<abc>, 0, ^): 0 reads as 1
+  ok   insertcp(S, 3, -): codepoint 3, after e-acute
+  ok   insertcp(.., 1, the empty text): nothing
+  ok   insertbeforeeach(abc, the empty text, -): abc
+  ok   insertaftereach(aaa, aa, -) = aa-a: no overlap
+  ok   insertbeforeeachcs(S, E-acute, <, 0): folded
+  ok   insertaftereachcs(S, E-acute, >, 1): with case, S
+  ok   insertbeforeeachcs(aXbx, x, -, 1) = aXb-x
+  ok   insertaftereach(a-b, -, the empty text) = a-b
+  ok   stripchars(S, e-acute) = abc
+  ok   stripchars(S, the empty set): S
+  ok   keepchars(S, e-acute b)
+  ok   keepchars(S, the empty set) = the empty text
+  ok   removeprefix(S, a e-acute)
+  ok   removesuffix(S, e-acute c)
+  (scene wall time: 1 ms)
+
+-- Scene C3. trim, pad and spaces --
+  ok   trim(tab  a b  lf) = a b
+  ok   trim(three spaces) = the empty text
+  ok   trimleft( a ) = a 
+  ok   trimright( a ) =  a
+  ok   trim(em-space a em-space) = a: Unicode spaces
+  ok   trimchars(xyaxy, yx) = a
+  ok   trimchars(e-acute a e-acute, e-acute) = a
+  ok   trimchars(xx, x) = the empty text
+  ok   simplify( a  tab lf  b ) = a b
+  ok   simplify(a em em b) = a b
+  ok   simplify(em a em) = a and one space: the end trims ASCII only
+  ok   padleft(S, 7, -): codepoints
+  ok   padleft(ab, 4, the empty pad): spaces
+  ok   padleft(ab, 4, xy): the pad text once per codepoint
+  ok   padright(ab, -3, -): ab
+  ok   padright(S, 6, e-acute)
+  ok   center(ab, 5, 46) = .ab..: the odd one on the right
+  ok   center(abc, 2, 46) = abc
+  ok   center(ab, -1, 46): the null handle 0
+  ok   center(a, 3, 233): e-acute a e-acute
+  ok   center(ab, 4, 55296): a surrogate, the null handle 0
+  ok   centerpad(ab, 5, the empty pad) = ab
+  ok   centerpad(a, 4, xy) = xyaxyxy
+  ok   zfill(S, 7): codepoints
+  ok   zfill(-5, 4) = 00-5: no sign
+  ok   zfill(5, 0) = 5
+  ok   ljust(S, 6, *): codepoints
+  ok   rjust(ab, 3, the empty pad) = ab
+  ok   ljust(ab, 0, *) = ab
+  ok   leftpad(S, 9, *): BYTES, S holds 7
+  ok   leftpad(ab, 4, xyz): the first byte
+  ok   rightpad(ab, 4, the empty text): NUL
+  ok   rightpad(abc, 2, *) = abc
+  ok   indent(a lf lf b, 1)
+  ok   indent(ab, 0) = ab
+  ok   dedent(  a lf lf     b): the empty line skipped
+  ok   dedent(  a lf space): a blank line no longer than the indent empties
+  ok   dedent(a lf   b): no common indent, unchanged
+  ok   tabexpand(tab a, 0): unchanged
+  ok   expandtabs(tab a, 0): 4 spaces
+  ok   collapsespaces( a tab lf b ) = a b
+  ok   collapsespaces(the empty string) = the empty text
+  ok   normalizespaces( a lf  b): spaces and tabs only
+  ok   squeeze(aab e-acute e-acute b)
+  ok   squeeze(the empty string) = the empty text
+  ok   squeezechar(e-acute e-acute a e-acute, 233)
+  ok   squeezechar(aa, 98) = aa
+  ok   trimleft(e-acute) = e-acute: not a space
+  ok   center(the empty string, 2, 45) = --
+  (scene wall time: 0 ms)
+
+-- Scene C4. the null handle 0 is no string --
+  ok   replacemanycs(0, a, b, 1): an empty string
+  ok   replace(0, a, b): nothing
+  ok   replacerange(0, 1, 1, x): the null handle 0
+  ok   padleft(0, 3, x): an empty string
+  ok   padright(0, 3, x): an empty string
+  ok   removerange(0, 1, 1): an empty string
+  ok   trimleft(0): an empty string
+  ok   trimright(0): an empty string
+  ok   replacefirst(0, a, b): the null handle 0
+  ok   replacelast(0, a, b): the null handle 0
+  ok   replacenth(0, a, b, 1): the null handle 0
+  ok   insertcp(0, 1, x): nothing
+  ok   remove(0, a): the null handle 0
+  ok   removecharat(0, 1): an empty string
+  ok   removecharsoftype(0, 0): the null handle 0
+  ok   trim(0): the null handle 0
+  ok   replacecharat(0, 1, x): the null handle 0
+  ok   simplify(0): the null handle 0
+  ok   center(0, 3, 42): the null handle 0
+  ok   removeconsecutiveduplicates(0): the null handle 0
+  ok   replacesubstring(0, 1, 1, x): the null handle 0
+  ok   replacechar(0, 97, 98): the null handle 0
+  ok   removefirst(0, a): the null handle 0
+  ok   removelast(0, a): the null handle 0
+  ok   removenth(0, a, 0): the null handle 0
+  ok   insertbeforeeach(0, a, x): the null handle 0
+  ok   insertaftereach(0, a, x): the null handle 0
+  ok   insertbeforeeachcs(0, a, x, 0): the null handle 0
+  ok   insertaftereachcs(0, a, x, 1): the null handle 0
+  ok   removeprefix(0, a): the null handle 0
+  ok   removesuffix(0, a): the null handle 0
+  ok   squeezechar(0, 97): the null handle 0
+  ok   zfill(0, 3): the null handle 0
+  ok   tabexpand(0, 2): the null handle 0
+  ok   replaceat(0, 1, 1, x): the null handle 0
+  ok   centerpad(0, 3, x): an empty string
+  ok   removewhitespace(0): an empty string
+  ok   ljust(0, 3, x): an empty string
+  ok   rjust(0, 3, x): an empty string
+  ok   indent(0, 2): an empty string
+  ok   dedent(0): an empty string
+  ok   squeeze(0): an empty string
+  ok   stripchars(0, a): an empty string
+  ok   keepchars(0, a): an empty string
+  ok   replace2(0, a, b, c, d): an empty string
+  ok   replaceanychar(0, a, x): an empty string
+  ok   removebetween(0, [, ]): the null handle 0
+  ok   removebetweenall(0, [, ]): the null handle 0
+  ok   replacebetween(0, [, ], x): the null handle 0
+  ok   replacebetweenall(0, [, ], x): the null handle 0
+  ok   collapsespaces(0): the null handle 0
+  ok   removevowels(0): the null handle 0
+  ok   trimchars(0, x): the null handle 0
+  ok   removeduplicatewords(0): the null handle 0
+  ok   removepunctuation(0): the null handle 0
+  ok   removenthword(0, 1): the null handle 0
+  ok   insertwordat(0, 1, w): the null handle 0
+  ok   replacefirstbetween(0, [, ], x): the null handle 0
+  ok   replacenthbetween(0, [, ], x, 0): the null handle 0
+  ok   replacelastbetween(0, [, ], x): the null handle 0
+  ok   removefirstbetween(0, [, ]): the null handle 0
+  ok   removenthbetween(0, [, ], 0): the null handle 0
+  ok   removelastbetween(0, [, ]): the null handle 0
+  ok   leftpad(0, 3, x): the null handle 0
+  ok   rightpad(0, 3, x): the null handle 0
+  ok   normalizespaces(0): the null handle 0
+  ok   removeblanklines(0): the null handle 0
+  ok   expandtabs(0, 2): the null handle 0
+  ok   replacecs(0, a, b, 0): nothing
+  ok   removecs(0, a, 0): the null handle 0
+  ok   replacefirstcs(0, a, b, 0): the null handle 0
+  ok   replacelastcs(0, a, b, 0): the null handle 0
+  ok   replacenthcs(0, a, b, 1, 0): the null handle 0
+  (scene wall time: 0 ms)
+
+-- Scene C5. the input rule --
+  ok   replace(h, 42, x): a number where a text is wanted -- REFUSED stzenginestringreplace: argument 2 is a number where a text is wanted
+  ok   replacerange(h, -1, 1, x): a negative start -- REFUSED stzenginestringreplacerange: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   removerange(h, 1.5, 1): a fraction of a codepoint -- REFUSED stzenginestringremoverange: argument 2 is 1.5, which is no whole number
+  ok   padleft(h, 2147483648, x): past the largest i32 -- REFUSED stzenginestringpadleft: argument 2 is 2147483648, outside the range of a 32-bit integer
+  ok   replacechar(h, 97, -1): a negative codepoint -- REFUSED stzenginestringreplacechar: argument 3 is -1, outside the range of an unsigned 32-bit integer
+  ok   center(h, 9, 2097152): a pad past 2^21 -- REFUSED stzenginestringcenter: the engine could not compute this call: a codepoint past 2^21
+  ok   zfill(h, "5"): a text where a number is wanted -- REFUSED stzenginestringzfill: argument 2 is a text where a number is wanted
+  ok   replacecs(h, a, b): one argument missing -- REFUSED stzenginestringreplacecs: takes 4 arguments, and 3 were given
+  ok   trim(h, 1): one argument too many -- REFUSED stzenginestringtrim: takes 1 argument, and 2 were given
+  ok   replace on a freed string's handle -- REFUSED stzenginestringreplace: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   after a refusal the library answers the next call: replacefirst(abc, a, x) = xbc
+  (scene wall time: 281 ms)
+
+-- Scene D0. the seam: each of part D's 73 names answers a call --
+  ok   stzenginestringmid: 5 bytes from byte 6 of Hello World
+  ok   stzenginestringtrimmed:  ab  
+  ok   stzenginestringsubstrings: abc
+  ok   stzenginestringsubstringsuniquecs: aba, with case
+  ok   stzenginestringsubstringsbycountcs: abab, exactly 2
+  ok   stzenginestringconsecutivesubstringsofn: abcd by 2
+  ok   stzenginestringconsecutivesubstrings: abcd
+  ok   stzenginestringwindowsuptohalf: abcd
+  ok   stzenginestringsplitallcs: a,b,,c at the comma
+  ok   stzenginestringsplitcount: a,b,,c
+  ok   stzenginestringsplitget: part 2 of a,b,,c
+  ok   stzenginestringcharat: codepoint 2 of h e-acute llo
+  ok   stzenginestringmidcp: 3 codepoints from 2
+  ok   stzenginestringgraphemecount: e, combining acute, x
+  ok   stzenginestringnormalize: e and combining acute to NFC
+  ok   stzenginestringstripmarks: e-acute
+  ok   stzenginestringnthchar: codepoint 2
+  ok   stzenginestringslice: 2 codepoints from 2
+  ok   stzenginestringbetween: [a][b]
+  ok   stzenginestringbetweenall: [a][b]
+  ok   stzenginestringbetweenallcs: (A without case in (Ax)(ay)
+  ok   stzenginestringleftcp: 2 codepoints
+  ok   stzenginestringrightcp: 2 codepoints
+  ok   stzenginestringlinescount: a b c on 3 lines
+  ok   stzenginestringwordcount:  one  two three 
+  ok   stzenginestringbetweennth: opener 1 counted from 0
+  ok   stzenginestringcountbetween: [a][b][c]
+  ok   stzenginestringlinessplitcount: CRLF, CR, LF
+  ok   stzenginestringlineat: line 3 of a CRLF b CR c LF d
+  ok   stzenginestringcharattostring: codepoint 2
+  ok   stzenginestringwordat: word 2 of Hello, world!
+  ok   stzenginestringsubstring: codepoints 2 to 4
+  ok   stzenginestringcountwords: Hello, world!
+  ok   stzenginestringnthword: word 1
+  ok   stzenginestringcharsbetween: between codepoints 2 and 5 of abcdef
+  ok   stzenginestringpartition: key=value=x
+  ok   stzenginestringpartitionafter: key=value=x
+  ok   stzenginestringrpartition: key=value=x
+  ok   stzenginestringrpartitionafter: key=value=x
+  ok   stzenginestringchunk: chunk 2 of 3 in abcdefg
+  ok   stzenginestringcountlines: a b c on 3 lines
+  ok   stzenginestringsortlines: b a c
+  ok   stzenginestringuniquelines: a b a
+  ok   stzenginestringuniquelinescs: a A b without case
+  ok   stzenginestringreverselines: a b c
+  ok   stzenginestringswapwords: words 1 and 3
+  ok   stzenginestringfirstword: Hello, world!
+  ok   stzenginestringlastword: Hello, world!
+  ok   stzenginestringwordssplit: Hello, world!
+  ok   stzenginestringsortnullitems: b a c
+  ok   stzenginestringuniquenullitems: a b a
+  ok   stzenginestringsentencecount: Hi. Yes! No?
+  ok   stzenginestringsearchtokens: ab and three ideographs
+  ok   stzenginestringcpcount: h e-acute llo
+  ok   stzenginestringcharssplit: a e-acute b
+  ok   stzenginestringleft: 3 bytes of Hello
+  ok   stzenginestringright: 3 bytes of Hello
+  ok   stzenginestringsplitcountcs: aXbxc at x without case
+  ok   stzenginestringsplitgetcs: part 2 of aXbxc without case
+  ok   stzenginestringsortlinescs: b A c without case
+  ok   stzenginestringpartitioncs: keyEQvalue at eq without case
+  ok   stzenginestringpartitionaftercs: keyEQvalue at eq without case
+  ok   stzenginestringrpartitioncs: aEQbeqc at eq without case
+  ok   stzenginestringrpartitionaftercs: aEQbeqc at EQ without case
+  ok   stzenginestringsortnullitemscs: b A c without case
+  ok   stzenginestringuniquenullitemscs: a A b without case
+  ok   stzenginestringbetweencs: (A without case in (Ax)(ay)
+  ok   stzenginestringbetweenfirst: [a][b]
+  ok   stzenginestringbetweenlast: [a][b]
+  ok   stzenginestringsearchtokenslist: ab and three ideographs
+  ok   stzenginestringwordssplitlist: Hello, world!
+  ok   stzenginestringboundedbylist: [a][b]
+  ok   stzenginestringsentenceslist: three sentences
+  (scene wall time: 2 ms)
+
+-- Scene D1. bytes: mid, left, right, trimmed --
+  ok   mid(S, 0, 1) = h: start counted from 0
+  ok   mid(S, 1, 2) = e-acute, its 2 bytes
+  ok   mid(S, 1, 1) cuts e-acute: the null handle 0
+  ok   and the error is 2, invalid UTF-8
+  ok   mid(S, 6, 3): from the end, an empty string
+  ok   mid(S, 3, 100) = llo: cut at the end
+  ok   left(S, 3) = h e-acute: 3 bytes
+  ok   left(S, 2) cuts e-acute: the null handle 0
+  ok   left(S, 100) = the whole text
+  ok   right(S, 3) = llo
+  ok   right(S, 5) = e-acute llo: 5 bytes
+  ok   right(S, 4) cuts e-acute: the null handle 0
+  ok   right(S, 0): an empty string
+  ok   right(S, 6) = the whole text
+  ok   trimmed(  ab  ) = ab
+  ok   trimmed(tab a b LF) = a b: the inner space stays
+  ok   trimmed(ideographic space ab ideographic space, space) = ab
+  ok   trimmed(three spaces): an empty string
+  ok   trimmed(the empty text's string): an empty string
+  (scene wall time: 0 ms)
+
+-- Scene D2. codepoints: chars, slices, substrings, normal forms --
+  ok   nthchar(S, 1) = h
+  ok   nthchar(S, 2) = e-acute: codepoints
+  ok   nthchar(S, 5) = o
+  ok   nthchar(S, 6): past the end, an empty string
+  ok   nthchar(S, 0) = h: 0 reads as 1
+  ok   nthchar(F, 2) = the grinning face
+  ok   slice(S, 2, 3) = e-acute l l
+  ok   slice(S, 4, 10) = lo: cut at the end
+  ok   slice(S, 6, 2): past the end, an empty string
+  ok   slice(S, 2, 0): an empty string
+  ok   charat(S, 2) = 233
+  ok   charat(F, 2) = 128512
+  ok   charat(S, 6) = -1: one past the end
+  ok   charat(S, 7) = -1
+  ok   charat(S, 0) = 104: 0 reads as 1
+  ok   midcp(S, 2, 3) = e-acute l l
+  ok   midcp(S, 4, 10) = lo
+  ok   midcp(S, 2, 0): an empty string
+  ok   midcp(S, 2, -5): a negative count is 0
+  ok   midcp(S, 7, 1): past the end, an empty string
+  ok   leftcp(S, 2) = h e-acute
+  ok   leftcp(S, 9) = the whole text
+  ok   rightcp(S, 2) = lo
+  ok   rightcp(S, 4) = e-acute llo
+  ok   rightcp(S, 9) = the whole text
+  ok   rightcp(S, 0): an empty string
+  ok   charattostring(F, 2) = the grinning face
+  ok   charattostring(S, 6): the null handle 0
+  ok   charattostring(S, 0): the null handle 0, below 1
+  ok   substring(S, 2, 4) = e-acute l l: both ends included
+  ok   substring(S, 3, 3) = l
+  ok   substring(S, 1, 5) = the whole text
+  ok   substring(S, 4, 2): reversed, the null handle 0
+  ok   substring(S, 0, 2): below 1, the null handle 0
+  ok   substring(S, 6, 7): a start past the end, 0
+  ok   substring(S, 1, 7): an empty string, as Zig answers
+  ok   charsbetween(S, 1, 5) = e-acute l l: both ends out
+  ok   charsbetween(S, 2, 3): nothing between, an empty string
+  ok   charsbetween(S, 3, 9) = lo: to the end
+  ok   cpcount(S) = 5
+  ok   cpcount(F) = 3
+  ok   graphemecount(e, combining acute, x) = 2
+  ok   graphemecount(S) = 5
+  ok   normalize(e-acute, 1): NFD, e and combining acute
+  ok   normalize(fi ligature, 2): NFKC, f i
+  ok   normalize(fi ligature, 0): NFC keeps it
+  ok   normalize(S, 7): no such form, an empty string
+  ok   normalize(the empty text's string, 0): an empty string
+  ok   stripmarks(C-cedilla a va) = Ca va
+  ok   stripmarks(the empty text's string): an empty string
+  (scene wall time: 2 ms)
+
+-- Scene D3. substring enumeration --
+  ok   substrings(a e-acute): codepoints
+  ok   substrings(the empty text's string): an empty list
+  ok   substringsuniquecs(aAa, 0): A and Aa repeat a and aA
+  ok   substringsuniquecs(aAa, 1): with case
+  ok   substringsbycountcs(abab, 2, 0, 1): at least twice
+  ok   substringsbycountcs(abab, 1, 1, 1): exactly once
+  ok   substringsbycountcs(aAa, 2, 0, 0): counted with case
+  ok   consecutivesubstringsofn(abcde, 2): phase 0, phase 1
+  ok   consecutivesubstringsofn(abc, 4): longer, empty
+  ok   consecutivesubstringsofn(abc, 0): empty
+  ok   consecutivesubstringsofn(abc, -1): empty
+  ok   consecutivesubstrings(a): one codepoint, empty
+  ok   consecutivesubstrings(abcde): windows 1 and 2
+  ok   windowsuptohalf(abcde): sliding by 1
+  ok   windowsuptohalf(a e-acute b e-acute): codepoints
+  ok   consecutivesubstringsofn(a e-acute b e-acute, 3)
+  (scene wall time: 0 ms)
+
+-- Scene D4. between delimiters and bounded regions --
+  ok   between(B): a, bc, the empty region
+  ok   betweenall(B): the same
+  ok   countbetween(B) = 3
+  ok   betweennth(B, 0) = a: openers counted from 0
+  ok   betweennth(B, 2): the empty region, an empty string
+  ok   betweennth(B, 3): an opener with no closer, 0
+  ok   betweennth(B, 9): no such opener, 0
+  ok   betweenlast(B): the empty region, an empty string
+  ok   betweenlast([a][bc]x) = bc
+  ok   betweenfirst(B) = a
+  ok   betweenfirst(x[a): no closer, an empty string
+  ok   betweenfirst(abc): no opener, an empty string
+  ok   betweenfirst(abc, the empty text, ]): an empty string
+  ok   betweenlast(abc): none, the null handle 0
+  ok   betweennth([a], the empty text, ], 0): 0
+  ok   between(abc, the empty text, ]): an empty string
+  ok   betweencs(<B>q</B>, <b>, </b>, 0) = q
+  ok   betweencs(<B>q</B>, <b>, </b>, 1): with case, empty
+  ok   betweenallcs([A][b], 0): the original case kept
+  ok   boundedbylist(B, 1): a, bc, the empty region
+  ok   boundedbylist('a'b'c', ', ', 1): the closer opens
+  ok   boundedbylist(<B>q</b><b>r</B>, 0): without case
+  ok   boundedbylist(x, the empty text, ], 1): an empty list
+  ok   boundedbylist(Sigma x Sigma, final sigma, 0) = x
+  ok   countbetween(((x)), (, )) = 1
+  (scene wall time: 0 ms)
+
+-- Scene D5. split by a separator, chars split --
+  ok   splitallcs(,a,): empty parts at both ends
+  ok   splitallcs(abc, the empty text): the whole text
+  ok   splitallcs(the empty text's string): one empty part
+  ok   splitallcs(aXbxc, x, 0): without case
+  ok   splitallcs(aXbxc, x, 1): with case
+  ok   splitallcs(a::b:::c, ::): resumes after each
+  ok   splitcount(abc, the empty text) = 1
+  ok   splitcount(the empty text's string, ,) = 1
+  ok   splitcountcs(aXbxc, X, 1) = 2
+  ok   splitget(a,b,,c, 3): the empty part, an empty string
+  ok   splitget(a,b,,c, 4) = c
+  ok   splitget(a,b,,c, 5): past the last part, 0
+  ok   splitget(a,b, 0): below 1, 0
+  ok   splitget(a,b, the empty text, 1): 0
+  ok   splitgetcs(aXbxc, x, 3, 0) = c
+  ok   splitgetcs(e-acute,e-acute, 2, 1) = e-acute
+  ok   charssplit(a face b): one item per codepoint
+  ok   charssplit(the empty text's string): an empty string
+  ok   splitallcs(x E-acute y e-acute z, e-acute, 0)
+  (scene wall time: 0 ms)
+
+-- Scene D6. lines --
+  ok   linescount(L) = 3: LF only
+  ok   countlines(L) = 3
+  ok   linessplitcount(L) = 4: CR, LF, CRLF
+  ok   lineat(L, 1) = b
+  ok   lineat(L, 2) = a: CRLF is one end
+  ok   lineat(L, 3) = c
+  ok   lineat(L, 4) = a
+  ok   lineat(L, 5): past the last line, 0
+  ok   lineat(L, 0): below 1, 0
+  ok   lineat(a LF, 2): the empty last line, an empty string
+  ok   linescount(the empty text's string) = 0
+  ok   linessplitcount(the empty text's string) = 0
+  ok   sortlines(L) = a a b c, joined by LF
+  ok   uniquelines(L) = b a c
+  ok   reverselines(L) = a c a b
+  ok   sortlinescs(b B a, 1) = B a b: bytes
+  ok   sortlinescs(b B a, 0) = a b B: folded, equal keys kept in order
+  ok   uniquelinescs(Ab ab AB c, 0) = Ab c
+  ok   uniquelinescs(Ab ab AB c, 1): all four
+  ok   sortlines(b LF): the empty last line sorts first
+  ok   reverselines(the empty text's string): an empty string
+  ok   sortlines(the empty text's string): an empty string
+  (scene wall time: 0 ms)
+
+-- Scene D7. NUL-separated items --
+  ok   sortnullitems(b a <empty> c): the empty item first
+  ok   uniquenullitems(b a b <empty> <empty>) = b a <empty>
+  ok   sortnullitemscs(b B a, 0) = a b B
+  ok   sortnullitemscs(b B a, 1) = B a b
+  ok   uniquenullitemscs(x X y, 0) = x y
+  ok   uniquenullitemscs(x X y, 1) = x X y
+  ok   sortnullitems(the empty text's string): an empty string
+  ok   uniquenullitems(solo) = solo
+  (scene wall time: 0 ms)
+
+-- Scene D8. words and sentences --
+  ok   countwords(W) = 5
+  ok   wordcount(a,b c) = 2: cut at white space
+  ok   countwords(a,b c) = 3: a comma parts two letters
+  ok   wordat(W, 3) = It's: an apostrophe joins
+  ok   wordat(W, 4) = 3.14: a point joins two numbers
+  ok   wordat(W, 6): past the last word, 0
+  ok   wordat(W, 0): below 1, 0
+  ok   nthword(W, 5) = now
+  ok   nthword(W, 6): an empty string
+  ok   nthword(W, 0): an empty string
+  ok   firstword(  ...  ): no word, an empty string
+  ok   lastword(W) = now
+  ok   wordssplit(W): the five words
+  ok   wordssplitlist(W): the five words
+  ok   wordssplitlist(the empty text's string): an empty list
+  ok   searchtokenslist(three ideographs, x): pairs, then x
+  ok   searchtokens(one ideograph): itself
+  ok   wordssplitlist(two ideographs): one word each
+  ok   sentenceslist: Dr. does not end a sentence
+  ok   sentenceslist: 3.5 does not end a sentence
+  ok   sentenceslist(two spaces): an empty list
+  ok   sentencecount(Wait... What?!) = 5: the bytes . ! ?
+  ok   swapwords(  one   two three , 1, 2): one space between
+  ok   swapwords(one two, 1, 3): past the last word, the text
+  ok   swapwords(one two, 0, 1): below 1, an empty string
+  ok   swapwords(one two, 2, 2) = one two
+  ok   swapwords(300 words, 1, 2): every word kept
+  ok   swapwords(300 words, 1, 300): word 300 swapped
+  (scene wall time: 0 ms)
+
+-- Scene D9. partition and chunk --
+  ok   partition(a=b=c, =) = a
+  ok   partitionafter(a=b=c, =) = b=c
+  ok   rpartition(a=b=c, =) = a=b
+  ok   rpartitionafter(a=b=c, =) = c
+  ok   partition(a=b=c, ;): none, the whole text
+  ok   partitionafter(a=b=c, ;): none, an empty string
+  ok   rpartition(a=b=c, ;): none, an empty string
+  ok   rpartitionafter(a=b=c, ;): none, the whole text
+  ok   partition(a=b=c, the empty text): the whole text
+  ok   partitionafter(a=b=c, the empty text): an empty string
+  ok   rpartition(a=b=c, the empty text): an empty string
+  ok   rpartitionafter(a=b=c, the empty text): the whole text
+  ok   partition(ab, abc): a longer separator, the whole text
+  ok   partitioncs(xSEPy, sep, 1): with case, the whole text
+  ok   partitionaftercs(x E-acute y, e-acute, 0) = y
+  ok   rpartitioncs(aXbXc, x, 0) = aXb
+  ok   chunk(abcdefg, 3, 3) = g: the last chunk shorter
+  ok   chunk(abcdefg, 3, 4): past the end, 0
+  ok   chunk(abcdef, 3, 3): just past the end, 0
+  ok   chunk(a e-acute b face, 2, 2) = b face: codepoints
+  ok   chunk(abc, 0, 1): a size below 1, 0
+  ok   chunk(abc, 2, 0): a chunk below 1, 0
+  (scene wall time: 0 ms)
+
+-- Scene D10. the null handle 0 is no string --
+  ok   mid(0, 0, 1): an empty string
+  ok   trimmed(0): the null handle 0
+  ok   substrings(0): 0
+  ok   substringsuniquecs(0, 1): 0
+  ok   substringsbycountcs(0, 2, 0, 1): 0
+  ok   consecutivesubstringsofn(0, 2): 0
+  ok   consecutivesubstrings(0): 0
+  ok   windowsuptohalf(0): 0
+  ok   splitallcs(0, ,, 1): an empty list
+  ok   splitcount(0, ,) = 0
+  ok   splitget(0, ,, 1): 0
+  ok   charat(0, 1) = -1
+  ok   midcp(0, 1, 1): an empty string
+  ok   graphemecount(0) = 0
+  ok   normalize(0, 0): an empty string
+  ok   stripmarks(0): an empty string
+  ok   nthchar(0, 1): an empty string
+  ok   slice(0, 1, 1): an empty string
+  ok   between(0, [, ]): an empty string
+  ok   betweenall(0, [, ]): an empty string
+  ok   betweenallcs(0, [, ], 0): an empty string
+  ok   leftcp(0, 1): an empty string
+  ok   rightcp(0, 1): an empty string
+  ok   linescount(0) = 0
+  ok   wordcount(0) = 0
+  ok   betweennth(0, [, ], 0): 0
+  ok   countbetween(0, [, ]) = 0
+  ok   linessplitcount(0) = 0
+  ok   lineat(0, 1): 0
+  ok   charattostring(0, 1): 0
+  ok   wordat(0, 1): 0
+  ok   substring(0, 1, 1): 0
+  ok   countwords(0) = 0
+  ok   nthword(0, 1): an empty string
+  ok   charsbetween(0, 1, 3): an empty string
+  ok   partition(0, =): an empty string
+  ok   partitionafter(0, =): an empty string
+  ok   rpartition(0, =): an empty string
+  ok   rpartitionafter(0, =): an empty string
+  ok   chunk(0, 1, 1): 0
+  ok   countlines(0) = 0
+  ok   sortlines(0): 0
+  ok   uniquelines(0): 0
+  ok   uniquelinescs(0, 0): 0
+  ok   reverselines(0): 0
+  ok   swapwords(0, 1, 2): 0
+  ok   firstword(0): 0
+  ok   lastword(0): 0
+  ok   wordssplit(0): 0
+  ok   sortnullitems(0): 0
+  ok   uniquenullitems(0): 0
+  ok   sentencecount(0) = 0
+  ok   searchtokens(0): 0
+  ok   cpcount(0) = 0
+  ok   charssplit(0): 0
+  ok   left(0, 1): an empty string
+  ok   right(0, 1): an empty string
+  ok   splitcountcs(0, ,, 0) = 0
+  ok   splitgetcs(0, ,, 1, 0): 0
+  ok   sortlinescs(0, 0): 0
+  ok   partitioncs(0, =, 0): an empty string
+  ok   partitionaftercs(0, =, 0): an empty string
+  ok   rpartitioncs(0, =, 0): an empty string
+  ok   rpartitionaftercs(0, =, 0): an empty string
+  ok   sortnullitemscs(0, 0): 0
+  ok   uniquenullitemscs(0, 0): 0
+  ok   betweencs(0, [, ], 1): an empty string
+  ok   betweenfirst(0, [, ]): 0
+  ok   betweenlast(0, [, ]): 0
+  ok   searchtokenslist(0): an empty list
+  ok   wordssplitlist(0): an empty list
+  ok   boundedbylist(0, [, ], 1): an empty list
+  ok   sentenceslist(0): an empty list
+  (scene wall time: 1 ms)
+
+-- Scene D11. the input rule and the host stops --
+  ok   midcp on a freed string's handle -- REFUSED stzenginestringmidcp: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   splitcount("abc", ,): a text where a handle is wanted -- REFUSED stzenginestringsplitcount: argument 1 is a text where a handle is wanted
+  ok   splitcount(h, 42): a number where a text is wanted -- REFUSED stzenginestringsplitcount: argument 2 is a number where a text is wanted
+  ok   mid(h, -1, 2): a negative byte offset -- REFUSED stzenginestringmid: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   slice(h, 1.5, 1): a fraction of a codepoint -- REFUSED stzenginestringslice: argument 2 is 1.5, which is no whole number
+  ok   lineat(h, 2147483648): past the largest i32 -- REFUSED stzenginestringlineat: argument 2 is 2147483648, outside the range of a 32-bit integer
+  ok   chunk(h, "3", 1): a text where a number is wanted -- REFUSED stzenginestringchunk: argument 2 is a text where a number is wanted
+  ok   betweennth(h, [, ]): one argument missing -- REFUSED stzenginestringbetweennth: takes 4 arguments, and 3 were given
+  ok   cpcount(h, 1): one argument too many -- REFUSED stzenginestringcpcount: takes 1 argument, and 2 were given
+  ok   boundedbylist(h, [, ]): one argument missing -- REFUSED stzenginestringboundedbylist: takes 4 arguments, and 3 were given
+  ok   wordssplitlist on a freed string's handle -- REFUSED stzenginestringwordssplitlist: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   after a refusal the library answers the next call: partition(abc=d, =) = abc
+  ok   substring(abc, 1, 4): one past the end, the null handle 0
+  ok   substring(abc, 2, 5): further past the end, the null handle 0
+  ok   betweencs(dotted I twice [a], [, ], 0): the fold is longer, a region past the end -- REFUSED stzenginestringbetweencs: the engine could not compute this call: a case fold made the text longer, and a region found in the fold lies past the end of the text
+  ok   charsbetween(h, 2147483647, 2147483647): an empty string
+  ok   sortlinescs(e-acute cut by a line feed, 0): 3 bytes, the lines by their bytes
+  (scene wall time: 406 ms)
+
+-- Scene E0. the seam: each of part E's 94 names answers a call --
+  ok   stzenginestringtoupper: abc gives ABC
+  ok   stzenginestringtolower: ABC gives abc
+  ok   stzenginestringdotless: i gives dotless i
+  ok   stzenginestringgroupinsert: 1234567 by 3 from the right
+  ok   stzenginestringtotitle: hello world gives Hello World
+  ok   stzenginestringfoldcase: ABC gives abc
+  ok   stzenginestringisempty: the empty string, 1
+  ok   stzenginestringisnumeric: 123, 1
+  ok   stzenginestringisalpha: abc, 1
+  ok   stzenginestringispalindrome: racecar, 1
+  ok   stzenginestringisascii: abc, 1
+  ok   stzenginestringisuppercase: ABC, 1
+  ok   stzenginestringislowercase: abc, 1
+  ok   stzenginestringiswhitespace: two spaces, 1
+  ok   stzenginestringisonlytype: 123 all digits (type 1), 1
+  ok   stzenginestringswapcase: aB gives Ab
+  ok   stzenginestringisalphaonly: abc, 1
+  ok   stzenginestringisalnum: a1, 1
+  ok   stzenginestringcontainschar: b (98) in abc, 1
+  ok   stzenginestringistitlecase: Hello World, 1
+  ok   stzenginestringisword: well-known, 1
+  ok   stzenginestringisnumericstring: -42, 1
+  ok   stzenginestringishexstring: 0xFF, 1
+  ok   stzenginestringisbinarystring: 0b101, 1
+  ok   stzenginestringisoctalstring: 0o17, 1
+  ok   stzenginestringprefixcount: ab twice at the start of ababx
+  ok   stzenginestringsuffixcount: ab twice at the end of xabab
+  ok   stzenginestringcommonprefix: hello world, hello there
+  ok   stzenginestringcommonsuffix: running, jumping
+  ok   stzenginestringcompare: abc before abd, -1
+  ok   stzenginestringischarssortedasc: abc, 1
+  ok   stzenginestringischarssorteddesc: cba, 1
+  ok   stzenginestringcapitalizefirst: hello gives Hello
+  ok   stzenginestringdecapitalizefirst: Hello gives hello
+  ok   stzenginestringcontainsanyof: x or o in hello, 1
+  ok   stzenginestringcontainsallof: h and o in hello, 1
+  ok   stzenginestringispunctuation: .,! all punctuation, 1
+  ok   stzenginestringissymbol: plus, equals, dollar all symbols, 1
+  ok   stzenginestringismark: a combining acute, 1
+  ok   stzenginestringiscontrol: a tab, 1
+  ok   stzenginestringhaspunctuation: a,b, 1
+  ok   stzenginestringhassymbol: a+b, 1
+  ok   stzenginestringhasmark: e and a combining acute, 1
+  ok   stzenginestringisalphanumeric: abc123, 1
+  ok   stzenginestringtocamelcase: hello world gives helloWorld
+  ok   stzenginestringtosnakecase: helloWorld gives hello_world
+  ok   stzenginestringtokebabcase: helloWorld gives hello-world
+  ok   stzenginestringisdigit: 123, 1
+  ok   stzenginestringisblank: a space, 1
+  ok   stzenginestringtopascalcase: hello world gives HelloWorld
+  ok   stzenginestringisidentifier: _a1, 1
+  ok   stzenginestringcontainsonly: abba of a and b, 1
+  ok   stzenginestringcapitalizewords: hello world gives Hello World
+  ok   stzenginestringisanagram: listen, silent, 1
+  ok   stzenginestringispangram: the quick brown fox..., 1
+  ok   stzenginestringtosentencecase: hELLO WORLD gives Hello world
+  ok   stzenginestringisbalanced: (a[b]{c}), 1
+  ok   stzenginestringisemaillike: user@example.com, 1
+  ok   stzenginestringisurllike: https://x.org, 1
+  ok   stzenginestringisfloat: 3.14, 1
+  ok   stzenginestringtoalternatingcase: hello gives hElLo
+  ok   stzenginestringiscamelcase: camelCase, 1
+  ok   stzenginestringcommonchars: hello, world gives lo
+  ok   stzenginestringissnakecase: snake_case, 1
+  ok   stzenginestringiskebabcase: kebab-case, 1
+  ok   stzenginestringlongestcommonprefix: interview, internet
+  ok   stzenginestringlongestcommonsuffix: walking, talking
+  ok   stzenginestringtotitlecasestrict: hELLO wORLD gives Hello World
+  ok   stzenginestringhammingweight: A (0x41) has 2 bits set
+  ok   stzenginestringispalindromewords: dog cat dog, 1
+  ok   stzenginestringtospongebobcase: hello gives HeLlO
+  ok   stzenginestringtodotcase: helloWorld gives hello.world
+  ok   stzenginestringtopathcase: helloWorld gives hello/world
+  ok   stzenginestringtoconstantcase: helloWorld gives HELLO_WORLD
+  ok   stzenginestringcommonality: abc, bcd share 2
+  ok   stzenginestringdiffchars: abc less bcd gives a
+  ok   stzenginestringisisogram: abc, 1
+  ok   stzenginestringcontainslatin: abc, 1
+  ok   stzenginestringcontainsarabic: beh, 1
+  ok   stzenginestringhasmixedcase: Ab, 1
+  ok   stzenginestringcomparecs: ABC = abc without case, 0
+  ok   stzenginestringprefixcountcs: ab twice in AbAbx without case
+  ok   stzenginestringsuffixcountcs: ab twice in xAbAb without case
+  ok   stzenginestringcommonprefixcs: HELLO there, hello world without case
+  ok   stzenginestringcommonsuffixcs: RUNNING, jumping without case
+  ok   stzenginestringcommoncharscs: HELLO, world without case gives LO
+  ok   stzenginestringlongestcommonprefixcs: ab, ac with case gives a
+  ok   stzenginestringlongestcommonsuffixcs: xb, yb with case gives b
+  ok   stzenginestringcommonalitycs: ABC, bcd share 2 without case
+  ok   stzenginestringdiffcharscs: ABC less bcd without case gives A
+  ok   stzenginestringcontainsanyofcs: x or o in HELLO without case, 1
+  ok   stzenginestringcontainsallofcs: h and o in HELLO without case, 1
+  ok   stzenginestringcontainsonlycs: ABBA of a and b without case, 1
+  ok   stzenginestringisanagramcs: Listen, Silent without case, 1
+  (scene wall time: 1 ms)
+
+-- Scene E1. inspect: classes, shapes, sets --
+  ok   isempty(a) = 0
+  ok   isnumeric(12a) = 0
+  ok   isnumeric of the empty string = 0
+  ok   isnumeric(Arabic-Indic three) = 0: ASCII digits only
+  ok   isdigit(1, Arabic-Indic three) = 1: any Nd codepoint
+  ok   isalpha(h e-acute llo) = 1
+  ok   isalpha(ab1) = 0
+  ok   ispalindrome(a e-acute a) = 1
+  ok   ispalindrome(e-acute a e-acute) = 1: codepoints, not bytes
+  ok   ispalindrome(ab e-acute) = 0
+  ok   isascii(e-acute) = 0
+  ok   isuppercase(ABC 123) = 1: what is not a letter is skipped
+  ok   isuppercase(123) = 0: no letter
+  ok   islowercase(e-acute t e-acute) = 1
+  ok   iswhitespace(tab, line feed, space) = 1
+  ok   iswhitespace of the empty string = 0
+  ok   isonlytype(ABC, 3 upper) = 1
+  ok   isonlytype(AbC, 3 upper) = 0
+  ok   isonlytype(abc, 42) = 0: no such type
+  ok   isonlytype(Arabic-Indic three, 1; 9 number) = 1
+  ok   istitlecase(Hello world) = 0
+  ok   istitlecase(Hello-World) = 0: only a space starts a word
+  ok   istitlecase(123) = 0: no letter
+  ok   containschar(h e-acute, 233) = 1: a codepoint number
+  ok   containschar(h e-acute, 195) = 0: a lead byte is no codepoint
+  ok   isword(12345) = 0: digits alone
+  ok   isword(hello world) = 0
+  ok   isword(beh, fatha, tatweel) = 1
+  ok   isnumericstring(+) = 0: a sign alone
+  ok   isnumericstring(-, Arabic-Indic three, 2) = 1
+  ok   isnumericstring(1.5) = 0
+  ok   ishexstring(0x) = 0: a prefix alone
+  ok   ishexstring(cafe) = 1
+  ok   ishexstring(0xG1) = 0
+  ok   isbinarystring(102) = 0
+  ok   isoctalstring(0O78) = 0
+  ok   ischarssortedasc(aab e-acute) = 1: 97 97 98 233
+  ok   ischarssortedasc of the empty string = 1
+  ok   ischarssorteddesc(abc) = 0
+  ok   containsanyof(abc, the empty text) = 0
+  ok   containsallof(abc, the empty text) = 1
+  ok   containsallof(abc, ad) = 0
+  ok   containsanyof(ABC, a) = 0: with case
+  ok   containsanyofcs(ABC, a, 0) = 1: without case
+  ok   containsanyofcs(caf E-acute, e-acute, 0) = 1
+  ok   containsanyofcs(caf E-acute, e-acute, 1) = 0
+  ok   containsonly(abc, ab) = 0
+  ok   containsonly(the empty string, the empty text) = 1
+  ok   containsonly(a, the empty text) = 0
+  ok   containsonlycs(AbA, ab, 0) = 1
+  ok   containsonly(e-acute a, a e-acute) = 1: whole codepoints
+  ok   isalphanumeric(abc-1) = 0
+  ok   isblank of the empty string = 1
+  ok   isblank( a ) = 0
+  ok   isidentifier(1abc) = 0
+  ok   isidentifier(e-acute t e-acute _2) = 1: Unicode letters
+  ok   isanagram(ab, abb) = 0
+  ok   isanagram of two empty strings = 1
+  ok   isanagram(Listen, Silent) = 0: with case
+  ok   ispangram(a to y) = 0: 25 bytes
+  ok   ispangram(A to Z) = 1
+  ok   isbalanced((]) = 0
+  ok   isbalanced()() = 0
+  ok   isbalanced(() = 0
+  ok   isbalanced of the empty string = 1
+  ok   isbalanced of 1025 ( then 1025 ) = 1: any depth
+  ok   isemaillike(a@b.c) = 1
+  ok   isemaillike(a@@b.c) = 0
+  ok   isemaillike(@ab.c) = 0
+  ok   isemaillike(ab@.c) = 0
+  ok   isemaillike(ab@c.) = 0
+  ok   isemaillike(ab@cd) = 0
+  ok   isurllike(http://a) = 1
+  ok   isurllike(ftp://a) = 0
+  ok   isurllike(HTTP://a) = 0
+  ok   isfloat(.5) = 1
+  ok   isfloat(5.) = 1
+  ok   isfloat(.) = 0
+  ok   isfloat(1.2.3) = 0
+  ok   isfloat(-0.5) = 1
+  ok   isfloat(12) = 0: no dot
+  ok   iscamelcase(Camel) = 0
+  ok   iscamelcase(camel) = 0: no upper case letter
+  ok   iscamelcase(camel_Case) = 0
+  ok   issnakecase(a1_b2) = 1
+  ok   issnakecase(snake__case) = 0
+  ok   issnakecase(snake_) = 0
+  ok   issnakecase(snake) = 0: one word
+  ok   issnakecase(Snake_case) = 0
+  ok   iskebabcase(a-b-c) = 1
+  ok   iskebabcase(a--b) = 0
+  ok   ispalindromewords(a b a) = 1
+  ok   ispalindromewords(a b c) = 0
+  ok   ispalindromewords(  dog   cat  dog ) = 1: runs of spaces
+  ok   ispalindromewords of the empty string = 1
+  ok   ispalindromewords(256 words a, then b) = 0: every word judged
+  ok   isisogram(Alpha) = 0: A and a
+  ok   isisogram(abc-d) = 1
+  ok   containslatin(e-acute) = 1: lead byte C3
+  ok   containslatin(beh) = 0
+  ok   containslatin(alpha) = 0
+  ok   containsarabic(a beh) = 1
+  ok   containsarabic(abc) = 0
+  ok   hasmixedcase(ab) = 0
+  ok   hasmixedcase(e-acute A) = 1
+  ok   ispunctuation(a.) = 0
+  ok   issymbol(the copyright sign) = 1
+  ok   ismark(e, a combining acute) = 0: e is no mark
+  ok   iscontrol(tab, a) = 0
+  ok   haspunctuation(abc) = 0
+  ok   hassymbol(abc) = 0
+  ok   hasmark(abc) = 0
+  (scene wall time: 0 ms)
+
+-- Scene E2. compare: order, prefixes, suffixes, common characters --
+  ok   compare(abc, abc) = 0
+  ok   compare(abd, abc) = 1
+  ok   compare(ab, abc) = -1: a prefix comes first
+  ok   compare(abc, ab) = 1
+  ok   compare of two empty strings = 0
+  ok   compare(z, e-acute) = -1: 122 before 233
+  ok   compare(e-acute, f) = 1
+  ok   compare of one string with itself = 0
+  ok   comparecs(ABC, abd, 0) = -1: without case
+  ok   comparecs(ABC, abc, 1) = -1: A (65) before a (97)
+  ok   comparecs(STRASSE, strasse with sharp s, 0) = 0: the case fold
+  ok   prefixcount(abababx, ab) = 3
+  ok   prefixcount(ab, ab) = 1
+  ok   prefixcount(aaa, aa) = 1: repetitions do not overlap
+  ok   prefixcount(abc, the empty text) = 0
+  ok   prefixcount(x, ab) = 0
+  ok   suffixcount(xababab, ab) = 3
+  ok   suffixcount(e-acute e-acute, e-acute) = 2
+  ok   prefixcountcs(ABABx, ab, 0) = 2
+  ok   suffixcountcs(xABab, Ab, 0) = 2
+  ok   commonprefix(h e-acute llo, h e-acute lp) = h e-acute l
+  ok   commonprefix(abc, xyz) = the empty text
+  ok   commonprefix(e-acute, E-acute) = empty: whole codepoints
+  ok   longestcommonprefix(e-acute, E-acute) = the byte C3: bytes
+  ok   commonsuffix(caf e-acute, th e-acute) = e-acute
+  ok   commonsuffix(e-acute, copyright) = empty: they share only A9
+  ok   longestcommonsuffix(e-acute, copyright) = the byte A9
+  ok   commonsuffix(the empty string, a) = the empty text
+  ok   commonprefixcs(Stra sharp-s e, STRASSE, 0) = all of the first
+  ok   commonsuffixcs(WALKING, talking, 0) = ALKING
+  ok   commonchars(a e-acute b, e-acute b a) = ab: ASCII bytes
+  ok   commoncharscs(a e-acute b, E-acute B, 0) = e-acute b
+  ok   commonchars(aab, ba) = ab: each once
+  ok   diffchars(hello, world) = he
+  ok   diffchars(e-acute a, E-acute) = the byte A9, a: bytes
+  ok   diffcharscs(e-acute a, E-acute, 0) = a
+  ok   commonality(aabbc, cab) = 3
+  ok   commonality(e-acute, E-acute) = 1: the lead byte C3
+  ok   commonalitycs(e-acute, E-acute, 0) = 1
+  ok   hammingweight(e-acute) = 8: C3 and A9 have 4 bits each
+  ok   hammingweight of the empty string = 0
+  ok   longestcommonprefixcs(ABc, abd, 0) = AB
+  ok   longestcommonsuffixcs(xBC, ybc, 0) = BC
+  ok   longestcommonsuffix(ab, the empty string) = the empty text
+  (scene wall time: 0 ms)
+
+-- Scene E3. transform: cases, named cases, dotless, groups --
+  ok   toupper(h e-acute llo) = H E-acute LLO
+  ok   toupper(stra sharp-s e) = STRASSE
+  ok   toupper of the empty string = the empty text
+  ok   tolower(ABC E-acute) = abc e-acute
+  ok   tolower(I-dot) = i and a combining dot above
+  ok   totitle(hELLO wORLD) = Hello World
+  ok   totitle(x1y z) = X1y Z: a digit continues a word
+  ok   foldcase(Stra sharp-s e) = strasse
+  ok   foldcase of the empty string = the empty text
+  ok   swapcase(h e-acute LLO) = H E-acute llo
+  ok   swapcase(a1 B) = A1 b
+  ok   swapcase(sharp s) = SS
+  ok   capitalizefirst(e-acute t e-acute) = as it is: ASCII only
+  ok   capitalizefirst of the empty string = the empty text
+  ok   decapitalizefirst(ABC) = aBC
+  ok   tocamelcase(Hello World) = helloWorld
+  ok   tocamelcase(my_var-name) = myVarName
+  ok   tocamelcase(ABC) = aBC: the first lowered, the rest as written
+  ok   tosnakecase(Hello World) = hello_world
+  ok   tosnakecase(HTTPServer) = httpserver: no lower-to-upper step
+  ok   tosnakecase(a-b c) = a_b_c
+  ok   tokebabcase(my_var Name) = my-var-name
+  ok   topascalcase(hello_world-foo bar) = HelloWorldFooBar
+  ok   topascalcase(helloWorld) = HelloWorld
+  ok   topascalcase(HELLO) = Hello
+  ok   topascalcase of the empty string = the empty text
+  ok   capitalizewords(hello  wORLD) = Hello  WORLD: the rest as written
+  ok   capitalizewords(e-acute t e-acute x) = E-acute t e-acute X
+  ok   tosentencecase(123 abc DEF) = 123 Abc def
+  ok   tosentencecase(e-acute COLE) = e-acute cole
+  ok   toalternatingcase(hello world) = hElLo WoRlD: letters in turn
+  ok   tospongebobcase(hello world) = HeLlO wOrLd
+  ok   totitlecasestrict(the CAT, line feed, sat) = The Cat, Sat
+  ok   totitlecasestrict(x-ray y) = X-ray Y
+  ok   todotcase(HelloWorld) = hello.world
+  ok   todotcase(a__b) = a.b
+  ok   topathcase(my-file name) = my/file/name
+  ok   toconstantcase(hello world-x) = HELLO_WORLD_X
+  ok   toconstantcase(HTTPServer) = HTTPSERVER
+  ok   toconstantcase(  a) = A
+  ok   dotless(i j e-acute) = dotless i, dotless j, e
+  ok   dotless(noon beh) = dotless beh twice: noon joins forward
+  ok   dotless(noon) = noon ghunna: a final noon
+  ok   dotless(noon, space) = noon ghunna, space
+  ok   dotless(abc) = abc
+  ok   groupinsert(1234567, comma, 3, 0) = 123,456,7: from the left
+  ok   groupinsert(123456, space, 3, 1) = 123 456
+  ok   groupinsert(abc, comma, 0, 0) = abc: a step of 0
+  ok   groupinsert(abc, the empty text, 1, 0) = abc
+  ok   groupinsert(4 e-acute, -, 2, 0): codepoints, not bytes
+  ok   groupinsert(ab, --, 1, 0) = a--b
+  (scene wall time: 0 ms)
+
+-- Scene E4. the null handle 0 is no string --
+  ok   toupper(0) = an empty string
+  ok   tolower(0) = an empty string
+  ok   totitle(0) = an empty string
+  ok   foldcase(0) = an empty string
+  ok   tocamelcase(0) = an empty string
+  ok   tosnakecase(0) = an empty string
+  ok   tokebabcase(0) = an empty string
+  ok   swapcase(0) = 0
+  ok   dotless(0) = 0
+  ok   groupinsert(0, comma, 3, 0) = 0
+  ok   capitalizefirst(0) = 0
+  ok   decapitalizefirst(0) = 0
+  ok   topascalcase(0) = 0
+  ok   capitalizewords(0) = 0
+  ok   tosentencecase(0) = 0
+  ok   toalternatingcase(0) = 0
+  ok   totitlecasestrict(0) = 0
+  ok   tospongebobcase(0) = 0
+  ok   todotcase(0) = 0
+  ok   topathcase(0) = 0
+  ok   toconstantcase(0) = 0
+  ok   commonprefix(0, a) = 0
+  ok   commonsuffix(a, 0) = 0
+  ok   commonchars(0, a) = 0
+  ok   longestcommonprefix(0, a) = 0
+  ok   longestcommonsuffixcs(a, 0, 1) = 0
+  ok   diffchars(0, a) = 0
+  ok   compare(0, a) = -2
+  ok   compare(a, 0) = -2
+  ok   comparecs(0, 0, 0) = -2
+  ok   prefixcount(0, a) = 0
+  ok   commonality(0, a) = 0
+  ok   hammingweight(0) = 0
+  ok   isanagram(0, a) = 0
+  ok   isempty(0) = 1
+  ok   isascii(0) = 1
+  ok   isblank(0) = 1
+  ok   containsonly(0, a) = 1
+  ok   isbalanced(0) = 1
+  ok   isnumeric(0) = 0
+  ok   ispalindrome(0) = 0
+  ok   ischarssortedasc(0) = 0
+  ok   ispalindromewords(0) = 0
+  ok   isisogram(0) = 0
+  ok   containsallof(0, the empty text) = 0
+  ok   isempty(the empty text) = 1: no string
+  ok   compare(the empty text, the empty text) = -2: no strings
+  ok   toupper(the empty text) = an empty string
+  ok   swapcase(the empty text) = 0
+  (scene wall time: 0 ms)
+
+-- Scene E5. the input rule --
+  ok   isonlytype(h, 1.5): a fraction of a type -- REFUSED stzenginestringisonlytype: argument 2 is 1.5, which is no whole number
+  ok   isonlytype(h, 2147483648): past the largest i32 -- REFUSED stzenginestringisonlytype: argument 2 is 2147483648, outside the range of a 32-bit integer
+  ok   containschar(h, 2147483648): a codepoint past the largest i32 -- REFUSED stzenginestringcontainschar: argument 2 is 2147483648, outside the range of a 32-bit integer
+  ok   groupinsert(h, comma, -1, 0): a negative step -- REFUSED stzenginestringgroupinsert: argument 3 is -1, outside the range of an unsigned 64-bit integer
+  ok   groupinsert(h, comma, 2.5, 0): a fraction of a step -- REFUSED stzenginestringgroupinsert: argument 3 is 2.5, which is no whole number
+  ok   groupinsert(h, comma, 2, 2147483648): backward past the largest i32 -- REFUSED stzenginestringgroupinsert: argument 4 is 2147483648, outside the range of a 32-bit integer
+  ok   groupinsert(h, 42, 2, 0): a number where the separator text is wanted -- REFUSED stzenginestringgroupinsert: argument 2 is a number where a text is wanted
+  ok   prefixcount(h, 42): a number where a text is wanted -- REFUSED stzenginestringprefixcount: argument 2 is a number where a text is wanted
+  ok   comparecs(h, h, "0"): a text where the case number is wanted -- REFUSED stzenginestringcomparecs: argument 3 is a text where a number is wanted
+  ok   toupper(): the argument missing -- REFUSED stzenginestringtoupper: takes 1 argument, and 0 were given
+  ok   compare(h): the second argument missing -- REFUSED stzenginestringcompare: takes 2 arguments, and 1 was given
+  ok   isempty(h, 1): one argument too many -- REFUSED stzenginestringisempty: takes 1 argument, and 2 were given
+  ok   isempty on a freed string's handle -- REFUSED stzenginestringisempty: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   isempty(12345): a number that is no handle -- REFUSED stzenginestringisempty: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   compare(h, a find result's handle): a handle to another kind of object -- REFUSED stzenginestringcompare: argument 2 is a handle to another kind of object
+  ok   ispalindrome of the bytes E2 61 62: Zig indexes past the end and stops the host -- REFUSED stzenginestringispalindrome: the engine could not compute this call: index out of bounds: the len is 3 but the index is 3
+  ok   groupinsert backward of the bytes 80 80: Zig's count goes below zero and stops the host -- REFUSED stzenginestringgroupinsert: the engine could not compute this call: attempt to subtract with overflow
+  ok   after a refusal the library answers the next call: data(toupper(ok)) = OK
+  (scene wall time: 455 ms)
+
+-- Scene F0. the seam: each of part F's 102 names answers a call --
+  ok   stzenginestringreverse: abc
+  ok   stzenginestringrepeat: ab 3 times
+  ok   stzenginestringconcat: ab, cd
+  ok   stzenginestringurlencode: a b
+  ok   stzenginestringurldecode: a%20b
+  ok   stzenginestringspacify: abc
+  ok   stzenginestringbytesperchar: a e-acute
+  ok   stzenginestringsortcharsasc: cab
+  ok   stzenginestringsortcharsdesc: cab
+  ok   stzenginestringhash: oqaa, its FNV-1a below 2^53
+  ok   stzenginestringsha256: abc
+  ok   stzenginestringmd5: abc
+  ok   stzenginestringblake3: abc
+  ok   stzenginestringhmacsha256: RFC 4231 case 2
+  ok   stzenginestringdetectscript: Hello, 1 Latin
+  ok   stzenginestringscriptname: Hello
+  ok   stzenginestringdetectdirection: Hello, 0 LTR
+  ok   stzenginestringdirectionname: Hello
+  ok   stzenginestringhasrtl: abc, 0
+  ok   stzenginestringscriptcount: Hello 123, 1
+  ok   stzenginestringscriptcountall: Hello 123, 2 with common
+  ok   stzenginestringscriptnameslist: a1, 2 names
+  ok   stzenginestringlocalecompare: Hello, hello: 0
+  ok   stzenginestringcopy: abc
+  ok   stzenginestringrepeatchar: 42 three times
+  ok   stzenginestringtruncate: abcdef to 3 and ..
+  ok   stzenginestringwrapat: aa bb cc at 4
+  ok   stzenginestringensureprefix: Hello  before World
+  ok   stzenginestringensuresuffix: ! after Hello
+  ok   stzenginestringcharfrequency: aab
+  ok   stzenginestringonlyletters: a1b2
+  ok   stzenginestringonlydigits: a1b2
+  ok   stzenginestringonlypunctuation: a,b.
+  ok   stzenginestringonlysymbols: a+b=c
+  ok   stzenginestringonlyspaces: a b tab c
+  ok   stzenginestringonlymarks: e and a combining acute
+  ok   stzenginestringonlycontrols: A, byte 1, B
+  ok   stzenginestringinterleave: - between abc
+  ok   stzenginestringsurround: [ab]
+  ok   stzenginestringrotate: abcde by 2
+  ok   stzenginestringrepeattolength: ab to 5
+  ok   stzenginestringswapchars: 1 and 3 of abc
+  ok   stzenginestringencodehex: AB
+  ok   stzenginestringdecodehex: 4142
+  ok   stzenginestringreversewords: one two three
+  ok   stzenginestringmask: secret keeping 1
+  ok   stzenginestringonlyvowels: Hello World
+  ok   stzenginestringslug: Hello World! Test
+  ok   stzenginestringcameltowords: camelCaseString
+  ok   stzenginestringinitials: Hello World
+  ok   stzenginestringescapehtml: <a&b>
+  ok   stzenginestringunescapehtml: &lt;a&gt;
+  ok   stzenginestringtitlesmart: the lord of the rings
+  ok   stzenginestringcaesar: abc by 3
+  ok   stzenginestringmirror: abc
+  ok   stzenginestringrepeateachchar: abc twice
+  ok   stzenginestringtobinary: A
+  ok   stzenginestringsortwords: banana apple cherry
+  ok   stzenginestringuniquewords: a b a c
+  ok   stzenginestringbinary: 01000001
+  ok   stzenginestringrunlengthencode: aaabbc
+  ok   stzenginestringrunlengthdecode: 3a2b1c
+  ok   stzenginestringzigzag: HELLO on 3 rails
+  ok   stzenginestringtomorse: SOS
+  ok   stzenginestringtobase64: Hello
+  ok   stzenginestringbase64: SGVsbG8=
+  ok   stzenginestringxorcipher: A xor 1
+  ok   stzenginestringxorcipherkey: AB xor byte 1
+  ok   stzenginestringxorencryptb64: Hello with key
+  ok   stzenginestringxordecryptb64: IwAVBwo= with key
+  ok   stzenginestringentropy: aabb, 100
+  ok   stzenginestringcharfrequencytop: abb
+  ok   stzenginestringwrapwith: < ab >
+  ok   stzenginestringabbreviate: abcdefgh to 6
+  ok   stzenginestringtohex: Hi
+  ok   stzenginestringhex: 4869
+  ok   stzenginestringvigenereencrypt: hello with key
+  ok   stzenginestringatbash: abc
+  ok   stzenginestringtruncatewords: one two three to 2
+  ok   stzenginestringrot47: Hello
+  ok   stzenginestringreverseeachword: ab cd
+  ok   stzenginestringstriptags: <b>hi</b>
+  ok   stzenginestringtoslug: Hello World
+  ok   stzenginestringdeduplicatelines: a, b, a
+  ok   stzenginestringquote: hi in '
+  ok   stzenginestringunquote: 'hi'
+  ok   stzenginestringtocsvfield: a,b
+  ok   stzenginestringnumberlines: a, b
+  ok   stzenginestringhide: abcdef keeping 1 and 2
+  ok   stzenginestringchop: abc
+  ok   stzenginestringscanint: x-42y
+  ok   stzenginestringtonumber: -1.5e2
+  ok   stzenginestringtoordinal: 23
+  ok   stzenginestringallsubstringscs: abc with case
+  ok   stzenginestringuniquecharscs: AaB without case
+  ok   stzenginestringsubstringscount: abc, 6
+  ok   stzenginestringsubstringsofnchars: Hello by 2
+  ok   stzenginestringensureprefixcs: HE on Hello without case
+  ok   stzenginestringensuresuffixcs: LO on Hello without case
+  ok   stzenginestringdeduplicatelinescs: a, A without case
+  ok   stzenginestringsortwordscs: b A c without case
+  ok   stzenginestringuniquewordscs: a A b without case
+  (scene wall time: 13 ms)
+
+-- Scene F1. format: codepoints, words, numbers --
+  ok   reverse(S): codepoints
+  ok   reverse(the empty string) = the empty text
+  ok   repeat(ab, 0) = the empty text
+  ok   repeat(the empty string, 3) = the empty text
+  ok   concat(0, ab) = ab: no string reads as empty
+  ok   spacify(S)
+  ok   bytesperchar(S) = 1 2 1 2 1
+  ok   sortcharsasc(e-acute b a) = a b e-acute: by codepoint
+  ok   sortcharsdesc(e-acute b a)
+  ok   repeatchar(233, 2) = two e-acutes
+  ok   repeatchar(42, 0) = the empty text
+  ok   repeatchar(55296, 1): a surrogate, the null handle 0
+  ok   truncate(S, 3, ...): codepoints, then the ellipsis
+  ok   truncate(abc, 3, ...) = abc: it fits
+  ok   truncate(abc, 0, ...) = the empty text
+  ok   truncate(abcd, 2, the empty text) = ab
+  ok   wrapat(aaa bbb ccc, 5)
+  ok   wrapat(abcdef, 3): no space, unchanged
+  ok   wrapat(a b, 0): unchanged
+  ok   ensureprefix(ab, the empty text) = ab
+  ok   ensureprefix(xab, x) = xab
+  ok   ensuresuffix(ab, b) = ab
+  ok   ensuresuffixcs(abC, c, 0) = abC
+  ok   ensuresuffixcs(abC, c, 1) = abCc
+  ok   ensureprefixcs(e-acute t, E-acute, 0): already there
+  ok   charfrequency(e-acute a e-acute)
+  ok   onlyletters(alpha beta 1)
+  ok   interleave(ab, the empty text) = ab
+  ok   interleave(S, ,)
+  ok   rotate(S, -1): one to the right
+  ok   rotate(S, 5) = S
+  ok   rotate(S, 7) = rotate(S, 2)
+  ok   repeattolength(S, 7)
+  ok   repeattolength(ab, 0) = the empty text
+  ok   swapchars(S, 2, 3)
+  ok   swapchars(S, 1, 9): past the end, S
+  ok   swapchars(S, 2, 2) = S
+  ok   reversewords(  a  b  ) = b a
+  ok   reversewords(three spaces): no word, unchanged
+  ok   mask(S, *, 2)
+  ok   mask(abcd, *, 2) = abcd: nothing left to mask
+  ok   mask(abc, the empty text, 0) = abc
+  ok   mask(abc, ##, 0): the mask text per codepoint
+  ok   slug(--Hello__World--) = hello-world
+  ok   toslug( Hi there ) = -hi-there: a leading dash kept
+  ok   cameltowords(XMLParser) = XML Parser
+  ok   initials( hello  big lf world) = hbw
+  ok   titlesmart(a tale of two cities)
+  ok   mirror(S)
+  ok   repeateachchar(e-acute a, 2)
+  ok   repeateachchar(ab, 0) = the empty text
+  ok   charfrequencytop(abcab) = a: the first on a tie
+  ok   abbreviate(abc, 3) = abc
+  ok   abbreviate(abcdef, 2) = ...
+  ok   abbreviate(S, 4) = a...: codepoints
+  ok   abbreviate(abc, -1) = the empty text
+  ok   striptags(a<b>c</b>d) = acd
+  ok   deduplicatelines(a lf lf a lf) = a lf
+  ok   deduplicatelinescs(H e-acute, H E-acute, 0): folded
+  ok   numberlines(the empty string) = 1: 
+  ok   hide(abc, the empty text, 0, 0): NUL bytes
+  ok   hide(abc, *, 2, 2) = abc
+  ok   chop(S): the last byte
+  ok   chop(the empty string) = the empty text
+  ok   scanint(abc) = 0
+  ok   scanint(12-3) = 12
+  ok   scanint(-) = 0
+  ok   tonumber(  42abc) = 42
+  ok   tonumber(abc) = 0
+  ok   tonumber(.5e1) = 5
+  ok   tonumber(1e3) = 1000
+  ok   tonumber(+7) = 7
+  ok   toordinal(11) = 11th
+  ok   toordinal(1) = 1st
+  ok   toordinal(102) = 102nd
+  ok   toordinal(-3) = -3rd
+  ok   toordinal(x) = xth
+  ok   sortwordscs(b B a, 1) = B a b: bytes
+  ok   sortwordscs(b B a, 0) = a b B: folded, stable
+  ok   uniquewordscs(H e-acute, H E-acute, x, 0)
+  ok   uniquewords(a  a) = a
+  ok   runlengthencode(twelve a) = 12a
+  ok   runlengthdecode(12a) = twelve a
+  ok   runlengthdecode(ab) = ab: a missing count is 1
+  ok   runlengthdecode(3) = the empty text
+  ok   truncatewords(one two, 5) = one two
+  ok   truncatewords(one, 0) = the empty text
+  ok   reverseeachword( ab  c ) =  ba  c 
+  ok   allsubstringscs(aa, 0): each distinct once
+  ok   allsubstringscs(aa, 1): all three
+  ok   allsubstringscs(e-acute b, 1): codepoints
+  ok   uniquecharscs(e-acute E-acute a, 0)
+  ok   uniquecharscs(e-acute E-acute, 1)
+  ok   substringscount(S) = 15
+  ok   substringscount(the empty string) = 0
+  ok   substringsofnchars(S, 4)
+  ok   substringsofnchars(ab, 3) = the empty text
+  ok   sortwords(300 words) sorts every word
+  ok   uniquewords(300 words, then w399) drops the repeat
+  ok   deduplicatelines(1,025 lines, then the last) reads every line
+  ok   reversewords(8,193 words) keeps every word
+  ok   swapchars(32,769 codepoints, 1, 32769)
+  (scene wall time: 36 ms)
+
+-- Scene F2. encode: byte forms, ciphers, digests --
+  ok   urlencode(a/b~c) = a%2Fb~c
+  ok   urlencode(e-acute) = %C3%A9: bytes, capital hex
+  ok   urldecode(%C3%A9) = e-acute
+  ok   urldecode(%zz%4): not hex, as it is
+  ok   urldecode(%41) = A
+  ok   urldecode(%4): too short, as it is
+  ok   hash(oqaa) = 3018934245886863
+  ok   hash(abc) is the same twice
+  ok   hash(abc) is not hash(abd)
+  ok   sha256(the empty string)
+  ok   md5(the empty string)
+  ok   blake3(the empty string)
+  ok   blake3(1,025 bytes i mod 251): two chunks
+  ok   sha256(1,025 bytes i mod 251)
+  ok   md5(1,025 bytes i mod 251)
+  ok   hmacsha256(hello, a 100-byte key): hashed first
+  ok   hmacsha256(the empty string, k)
+  ok   hmacsha256(abc, the empty key): the null handle 0
+  ok   encodehex(e-acute) = c3a9
+  ok   decodehex(4G41) = A: a pair that is not hex skipped
+  ok   decodehex(414) = A: the odd digit dropped
+  ok   tohex(the empty string) = the empty text
+  ok   escapehtml(quote, apostrophe)
+  ok   escapehtml(the empty string) = the empty text
+  ok   unescapehtml(&amp;lt;) = &lt;: one pass
+  ok   unescapehtml(&nbsp;&): as it is
+  ok   caesar(xyz, 3) = abc
+  ok   caesar(abc, -1) = zab
+  ok   caesar(Hello, World, 13)
+  ok   tobinary(AB)
+  ok   tobinary(the empty string) = the empty text
+  ok   binary(01000001 0100) = A: a short group ends it
+  ok   binary(0100000x) = the empty text
+  ok   binary(  01000010) = B: spaces skipped
+  ok   tomorse(Hi 5)
+  ok   tomorse(a,b): the comma dropped
+  ok   tobase64(a) = YQ==
+  ok   tobase64(ab) = YWI=
+  ok   tobase64(abc) = YWJj
+  ok   tobase64(the empty string) = the empty text
+  ok   base64(YQ==) = a
+  ok   base64(YWJj) = abc
+  ok   base64(YWI): no group of four, the empty text
+  ok   base64(*WJj): not base64, the empty text
+  ok   xorcipher(A, 257): the low byte, @
+  ok   xorcipherkey(abc, the empty key): the null handle 0
+  ok   xorencryptb64(Hello, key) = IwAVBwo=
+  ok   xordecryptb64 of xorencryptb64 gives Arabic back
+  ok   entropy(the empty string) = 0
+  ok   entropy(aaaa) = 0
+  ok   entropy(abcd) = 200
+  ok   entropy(aab) = 91: each term truncated
+  ok   entropy(Hello World 123) = 331
+  ok   vigenereencrypt(Hello, World, key)
+  ok   vigenereencrypt(abc, b1): a key digit moves nothing
+  ok   vigenereencrypt(abc, the empty key): the null handle 0
+  ok   atbash(Hello) = Svool
+  ok   rot47 twice gives Hi! back
+  ok   zigzag(abc, 1): below 2 rails, abc
+  ok   zigzag(WEAREDISCOVERED, 3)
+  ok   zigzag(abcdef, 9): more rails than bytes
+  ok   zigzag(the empty string, 3) = the empty text
+  ok   quote(hi, the empty text): NUL bytes
+  ok   quote(hi, <>): the first byte
+  ok   unquote('hi quote): no pair, unchanged
+  ok   unquote(two backquotes) = the empty text
+  ok   unquote(x) = x
+  ok   tocsvfield(plain) = plain
+  ok   tocsvfield(say quote hi quote): quotes doubled
+  ok   tocsvfield(a lf b): quoted
+  (scene wall time: 0 ms)
+
+-- Scene F3. locale: scripts and directions --
+  ok   detectscript(Arabic) = 2
+  ok   detectscript(Hebrew) = 3
+  ok   detectscript(Cyrillic) = 4
+  ok   detectscript(Greek) = 5
+  ok   detectscript(CJK) = 6
+  ok   detectscript(Devanagari) = 7
+  ok   detectscript(Thai) = 8
+  ok   detectscript(123 !) = 0: no script
+  ok   detectscript(Hello and Arabic) = 99: mixed
+  ok   detectscript(the empty string) = 0
+  ok   scriptname(Hebrew) = Hebrew
+  ok   scriptname(123) = Unknown
+  ok   scriptname(Hello and Arabic) = Mixed
+  ok   detectdirection(Hebrew) = 1: R is right-to-left
+  ok   detectdirection(Hello and Hebrew) = 2
+  ok   detectdirection(12345) = 3: digits do not vote
+  ok   detectdirection(,) = 3
+  ok   detectdirection(a Hebrew point) = 3
+  ok   detectdirection(Arabic and 123) = 1
+  ok   directionname(123) = Neutral
+  ok   directionname(Hello and Hebrew) = Mixed
+  ok   directionname(Arabic) = RTL
+  ok   hasrtl(an Arabic-Indic digit) = 1: AN counts here
+  ok   hasrtl(12) = 0
+  ok   hasrtl(Hebrew) = 1
+  ok   scriptcount(Hello and Cyrillic) = 2
+  ok   scriptcountall(Hello and Cyrillic) = 3: common too
+  ok   scriptcount(123) = 0
+  ok   scriptcountall(123) = 1
+  ok   scriptcount(the empty string) = 0
+  ok   scriptnameslist(a 1 alpha b alef acute): 5 names
+  ok   the second is common
+  ok   the third is greek
+  ok   the fifth is inherited
+  ok   scriptnameslist(the empty string): no name
+  ok   scriptnameslist(hiragana katakana hangul): hiragana first
+  ok   ...and hangul third
+  ok   localecompare(apple, Banana) = -1: folded
+  ok   localecompare(b, A) = 1
+  ok   localecompare(Strasse with sharp s, STRASSE) = 0
+  ok   localecompare(the empty string, a) = -1
+  (scene wall time: 1 ms)
+
+-- Scene F4. the null handle 0 is no string --
+  ok   reverse(0): an empty string
+  ok   repeat(0, 2): an empty string
+  ok   concat(0, 0): an empty string
+  ok   urlencode(0): the null handle 0
+  ok   urldecode(0): the null handle 0
+  ok   spacify(0): the null handle 0
+  ok   bytesperchar(0): the null handle 0
+  ok   sortcharsasc(0): the null handle 0
+  ok   sortcharsdesc(0): the null handle 0
+  ok   hash(0) = 0
+  ok   sha256(0): the null handle 0
+  ok   md5(0): the null handle 0
+  ok   blake3(0): the null handle 0
+  ok   hmacsha256(0, k): the null handle 0
+  ok   detectscript(0) = 0
+  ok   scriptname(0) = Unknown
+  ok   detectdirection(0) = 3
+  ok   directionname(0) = Neutral
+  ok   hasrtl(0) = 0
+  ok   scriptcount(0) = 0
+  ok   scriptcountall(0) = 0
+  ok   scriptnameslist(0): no name
+  ok   localecompare(0, 0) = 0
+  ok   copy(0): the null handle 0
+  ok   repeatchar(42, 0): an empty string (it takes no handle)
+  ok   truncate(0, 3, ...): the null handle 0
+  ok   wrapat(0, 3): the null handle 0
+  ok   ensureprefix(0, a): the null handle 0
+  ok   ensuresuffix(0, a): the null handle 0
+  ok   charfrequency(0): the null handle 0
+  ok   onlyletters(0): an empty string
+  ok   onlydigits(0): an empty string
+  ok   onlypunctuation(0): an empty string
+  ok   onlysymbols(0): an empty string
+  ok   onlyspaces(0): an empty string
+  ok   onlymarks(0): an empty string
+  ok   onlycontrols(0): an empty string
+  ok   interleave(0, -): an empty string
+  ok   surround(0, [, ]): an empty string
+  ok   rotate(0, 1): the null handle 0
+  ok   repeattolength(0, 3): the null handle 0
+  ok   swapchars(0, 1, 2): the null handle 0
+  ok   encodehex(0): the null handle 0
+  ok   decodehex(0): the null handle 0
+  ok   reversewords(0): the null handle 0
+  ok   mask(0, *, 1): the null handle 0
+  ok   onlyvowels(0): the null handle 0
+  ok   slug(0): the null handle 0
+  ok   cameltowords(0): the null handle 0
+  ok   initials(0): the null handle 0
+  ok   escapehtml(0): the null handle 0
+  ok   unescapehtml(0): the null handle 0
+  ok   titlesmart(0): the null handle 0
+  ok   caesar(0, 1): the null handle 0
+  ok   mirror(0): the null handle 0
+  ok   repeateachchar(0, 2): the null handle 0
+  ok   tobinary(0): the null handle 0
+  ok   sortwords(0): the null handle 0
+  ok   uniquewords(0): the null handle 0
+  ok   binary(0): the null handle 0
+  ok   runlengthencode(0): the null handle 0
+  ok   runlengthdecode(0): the null handle 0
+  ok   zigzag(0, 3): the null handle 0
+  ok   tomorse(0): the null handle 0
+  ok   tobase64(0): the null handle 0
+  ok   base64(0): the null handle 0
+  ok   xorcipher(0, 1): the null handle 0
+  ok   xorcipherkey(0, k): the null handle 0
+  ok   xorencryptb64(0, k): the null handle 0
+  ok   xordecryptb64(0, k): the null handle 0
+  ok   entropy(0) = 0
+  ok   charfrequencytop(0): the null handle 0
+  ok   wrapwith(0, <, >): the null handle 0
+  ok   abbreviate(0, 3): the null handle 0
+  ok   tohex(0): the null handle 0
+  ok   hex(0): the null handle 0
+  ok   vigenereencrypt(0, k): the null handle 0
+  ok   atbash(0): the null handle 0
+  ok   truncatewords(0, 1): the null handle 0
+  ok   rot47(0): the null handle 0
+  ok   reverseeachword(0): the null handle 0
+  ok   striptags(0): the null handle 0
+  ok   toslug(0): the null handle 0
+  ok   deduplicatelines(0): the null handle 0
+  ok   quote(0, quote): the null handle 0
+  ok   unquote(0): the null handle 0
+  ok   tocsvfield(0): the null handle 0
+  ok   numberlines(0): the null handle 0
+  ok   hide(0, *, 1, 1): the null handle 0
+  ok   chop(0): the null handle 0
+  ok   scanint(0) = 0
+  ok   tonumber(0) = 0
+  ok   toordinal(0): the null handle 0
+  ok   allsubstringscs(0, 1): the null handle 0
+  ok   uniquecharscs(0, 1): the null handle 0
+  ok   substringscount(0) = 0
+  ok   substringsofnchars(0, 1): an empty string
+  ok   ensureprefixcs(0, a, 0): the null handle 0
+  ok   ensuresuffixcs(0, a, 0): the null handle 0
+  ok   deduplicatelinescs(0, 0): the null handle 0
+  ok   sortwordscs(0, 0): the null handle 0
+  ok   uniquewordscs(0, 0): the null handle 0
+  (scene wall time: 0 ms)
+
+-- Scene F5. the input rule --
+  ok   interleave(h, 42): a number where a text is wanted -- REFUSED stzenginestringinterleave: argument 2 is a number where a text is wanted
+  ok   repeat(h, 1.5): a fraction of a count -- REFUSED stzenginestringrepeat: argument 2 is 1.5, which is no whole number
+  ok   repeat(h, 2147483648): past the largest i32 -- REFUSED stzenginestringrepeat: argument 2 is 2147483648, outside the range of a 32-bit integer
+  ok   repeatchar(-1, 2): a negative codepoint -- REFUSED stzenginestringrepeatchar: argument 1 is -1, outside the range of an unsigned 32-bit integer
+  ok   repeatchar(2097152, 1): a codepoint past 2^21 -- REFUSED stzenginestringrepeatchar: the engine could not compute this call: a codepoint past 2^21
+  ok   caesar(h, "3"): a text where a number is wanted -- REFUSED stzenginestringcaesar: argument 2 is a text where a number is wanted
+  ok   hmacsha256(h): one argument missing -- REFUSED stzenginestringhmacsha256: takes 2 arguments, and 1 was given
+  ok   md5(h, 1): one argument too many -- REFUSED stzenginestringmd5: takes 1 argument, and 2 were given
+  ok   sha256 on a freed string's handle -- REFUSED stzenginestringsha256: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   scanint(99999999999): past i32 -- REFUSED stzenginestringscanint: the engine could not compute this call: a number past i32
+  ok   runlengthdecode(a count of twenty nines): past usize -- REFUSED stzenginestringrunlengthdecode: the engine could not compute this call: a count past usize
+  ok   substringscount(65,536 codepoints): past i32 -- REFUSED stzenginestringsubstringscount: the engine could not compute this call: a count of substrings past i32: TryFromIntError(PosOverflow)
+  ok   substringscount(46,341 codepoints) = 1073767311: inside i32
+  ok   after a refusal the library answers the next call: md5(abc)
+  (scene wall time: 314 ms)
+
+-- Scene G0. the seam: each of part G's 9 names answers a call --
+  ok   stzenginestringregexextractall: \d+ in a1b22c333
+  ok   stzenginestringregexismatch: \w+ in hello world
+  ok   stzenginestringregexcount: \d+ in abc123def456
+  ok   stzenginestringregexfindfirst: \d+ in hello 123 world
+  ok   stzenginestringregexfindall: \d in a1b2c3
+  ok   stzenginestringregexreplaceall: \w+ to X in hello world
+  ok   stzenginestringregexsplitcount: :+ in one::two::three
+  ok   stzenginestringregexsplitget: part 2 at :+
+  ok   stzenginestringregexextractalllist: \d+ in a1b22c333
+  (scene wall time: 4 ms)
+
+-- Scene G1. match, count, first position --
+  ok   ismatch(Hello World, ^hello, 0) = 0: with case
+  ok   ismatch(Hello World, ^hello, 1) = 1: flag 1, caseless
+  ok   ismatch(abc, ^xyz$, 0) = 0
+  ok   count(alpha beta, gamma delta; \p{L}+) = 2: Unicode letters
+  ok   count(abc123def456, xyz) = 0
+  ok   count(aaaa, aa) = 2: one after another
+  ok   count(baaa, a*) = 3: empty at 0, aaa, empty at the end
+  ok   findfirst(caf e-acute 123, \d+) = 6: codepoints
+  ok   findfirst(hello world, \d+) = 0: none
+  ok   findfirst(x face y, y) = 3: the face is one codepoint
+Illegal instruction at address 0x7ffb1bd2da76
+???:?:?: 0x7ffb1bbeafe2 in ??? (???)
+???:?:?: 0x7ffb1bc816b4 in ??? (???)
+D:\GitHub\haro\vm\src\main.zig:7303:22: 0x7ff63ba35b99 in runFrom (haro_zcu.obj)
+                if (f(&buf, n_args, &out) != 0) {
+                     ^
+D:\GitHub\haro\vm\src\haro.zig:4618:29: 0x7ff63b9c6a31 in main (haro_zcu.obj)
+                try runImage(parts, argv[2]);
+                            ^
+D:\Zig\lib\std\start.zig:602:28: 0x7ff63b9eb93e in main (haro_zcu.obj)
+    return callMainWithArgs(@as(usize, @intCast(c_argc)), @as([*][*:0]u8, @ptrCast(c_argv)), envp);
+                           ^
+D:\Zig\lib\libc\mingw\crt\crtexe.c:259:0: 0x7ff63bb9000b in __tmainCRTStartup (crt2.obj)
+    mainret = _tmain (argc, argv, envp);
+
+D:\Zig\lib\libc\mingw\crt\crtexe.c:179:0: 0x7ff63bb9006b in mainCRTStartup (crt2.obj)
+  ret = __tmainCRTStartup ();
+
+???:?:?: 0x7ffb9115dda6 in ??? (KERNEL32.DLL)
+???:?:?: 0x7ffb92e79c5b in ??? (ntdll.dll)
