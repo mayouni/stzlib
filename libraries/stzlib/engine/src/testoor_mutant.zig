@@ -812,7 +812,7 @@ pub fn recordJson(a: Allocator, subject: []const u8, plan_file: []const u8, base
         try b.s(",\"where\":");
         try b.js(try std.fmt.allocPrint(a, "{s}:{d}", .{ j.file, j.line }));
         try b.s(",\"severity\":\"warning\",\"message\":");
-        try b.js(try std.fmt.allocPrint(a, "line {d} answers another {s} when mutant {d} is on (`{s}`), and none of the {d} tour(s) that ran {s} changed its verdict: no claim of theirs depends on what this return answers", .{ j.line, j.v.kind, j.k, j.text, j.walked, j.target }));
+        try b.js(try std.fmt.allocPrint(a, "line {d} answers another {s} when mutant {d} is on (`{s}`), and none of the {d} tour(s) that ran {s} changed its verdict: no claim of theirs told the two answers apart", .{ j.line, j.v.kind, j.k, j.text, j.walked, j.target }));
         try b.c('}');
     }
     try b.s("]}\n");
