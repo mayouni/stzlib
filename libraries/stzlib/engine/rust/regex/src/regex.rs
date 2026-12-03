@@ -82,8 +82,10 @@ impl State {
     }
 
     fn run(&mut self, inp: &[u8], start: usize, opts: u32) -> c_int {
-        // SAFETY: code and md are this State's; inp is lent for the call and pcre2 reads inp.len() bytes of it.
-        unsafe { ffi::pcre2_match_8(self.code, inp.as_ptr(), inp.len(), start, opts, self.md, self.mctx) }
+        let subject = subject_ptr(inp);
+        // SAFETY: code and md are this State's; subject points at inp.len() readable bytes (a real buffer even for an
+        // empty subject), lent for the call.
+        unsafe { ffi::pcre2_match_8(self.code, subject, inp.len(), start, opts, self.md, self.mctx) }
     }
 
     /// pair i of the last match's ovector
@@ -122,6 +124,16 @@ impl State {
         }
         self.input[s..e].to_vec()
     }
+}
+
+/// The one byte an empty subject points at. An empty slice's pointer is a dangling placeholder (the address 1 for a
+/// byte slice); pcre2 steps back from the subject pointer, the address wraps, and the C build's pointer-overflow trap
+/// stops the host -- so every subject pcre2 is handed is a real buffer, its length unchanged (0).
+static EMPTY_SUBJECT: [u8; 1] = [0];
+
+/// The pointer pcre2 is given for a subject: the subject's own, or EMPTY_SUBJECT's when it is empty.
+fn subject_ptr(inp: &[u8]) -> *const u8 {
+    if inp.is_empty() { EMPTY_SUBJECT.as_ptr() } else { inp.as_ptr() }
 }
 
 fn options(flags: u32) -> u32 {
@@ -552,4 +564,30 @@ pub fn escape(inp: &[u8]) -> Vec<u8> {
         out.push(c);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // an empty subject is matched over a real buffer (stzlib-rust batch 7: the dangling pointer of an empty slice
+    // stopped the host in pcre2)
+    #[test]
+    fn empty_subject() {
+        let caret = new(b"^$", 0);
+        assert_eq!(match_at(caret.as_ref(), b"", 1), 1);
+        assert_eq!(has_match(caret.as_ref()), 1);
+        assert_eq!(match_all(caret.as_ref(), b""), 1);
+        let star = new(b"a*", 0);
+        assert_eq!(match_at(star.as_ref(), b"", 1), 1);
+        assert_eq!(capture_start(star.as_ref(), 1), 1);
+        assert_eq!(capture_end(star.as_ref(), 1), 1);
+        assert_eq!(capture_text(star.as_ref(), 1), Vec::<u8>::new());
+        assert_eq!(match_all(star.as_ref(), b""), 1);
+        assert_eq!(capture_count(star.as_ref()), 1);
+        assert_eq!(match_typed(star.as_ref(), b"", 1, 0), 1);
+        let a = new(b"a", 0);
+        assert_eq!(match_all(a.as_ref(), b""), 0);
+        assert_eq!(replace(star.as_ref(), b"", b"x"), Vec::<u8>::new());
+    }
 }
