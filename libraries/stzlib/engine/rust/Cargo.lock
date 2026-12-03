@@ -210,6 +210,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_profiler"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_reactive"
 version = "0.1.0"
 dependencies = [
@@ -327,7 +335,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_testsrv"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_text"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_time"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -361,6 +385,14 @@ dependencies = [
 
 [[package]]
 name = "stz_url"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_uuid"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",

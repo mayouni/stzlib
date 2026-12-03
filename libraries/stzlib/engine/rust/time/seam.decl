@@ -1,0 +1,13 @@
+# stz_time -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_time.zig's Reg table. A reading answers an integer, exactly: the Zig bridge answers a
+# double, which keeps a nanosecond count of today to 256 ns. A reading the type cannot hold (before 1678 or after
+# 2262 for nanoseconds) is refused (`?`), never wrapped.
+#
+# name                          function                                answer
+stzenginetimenowms              time::now_ms()                          -> i64?
+stzenginetimenowus              time::now_us()                          -> i64?
+stzenginetimenowns              time::now_ns()                          -> i64?
+stzenginetimewallms             time::wall_ms()                         -> i64?
+# the Zig bridge answers nothing after the sleep
+stzenginetimesleepms            time::sleep_ms(u64)                     -> none
+stzenginetimeresolutionns       time::resolution_ns()                   -> u64

@@ -1,0 +1,9 @@
+# stz_testsrv -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_testsrv.zig's Reg table: the engine door's test probe, then the loopback HTTP server.
+#
+# name                          function                                        answer
+stzenginetestsrvdoorprobe       testsrv::door_probe(bytes, bytes)               -> i32
+stzenginetestsrvdoormissed      testsrv::door_missed()                          -> u64
+stzenginetestserverstart        testsrv::server_start(u16)                      -> i32
+# the Zig bridge answers 0 after the stop
+stzenginetestserverstop         testsrv::server_stop()                          -> zero

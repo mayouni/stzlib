@@ -1,0 +1,11 @@
+# stz_uuid -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_uuid.zig's Reg table. v4 and v4compact answer `text?`: drawing the random bytes can fail,
+# and a failure is refused, never answered as a UUID.
+#
+# name                          function                                answer
+stzengineuuidv4                 uuid::v4()                              -> text?
+stzengineuuidv4compact          uuid::v4_compact()                      -> text?
+stzengineuuidisvalid            uuid::is_valid(bytes)                   -> i32
+stzengineuuidversion            uuid::version(bytes)                    -> i32
+stzengineuuidnil                uuid::nil()                             -> text
+stzengineuuidcompare            uuid::compare(bytes, bytes)             -> i32

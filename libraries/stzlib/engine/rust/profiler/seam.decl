@@ -1,0 +1,14 @@
+# stz_profiler -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_profiler.zig's Reg table. A timer is named by its bytes; the table is the process's.
+#
+# name                          function                                answer
+stzengineprofilerbegin          profiler::begin(bytes)                  -> i32
+stzengineprofilerend            profiler::end(bytes)                    -> i32
+stzengineprofilertotalns        profiler::total_ns(bytes)               -> f64
+stzengineprofilertotalms        profiler::total_ms(bytes)               -> f64
+stzengineprofilermetacalls      profiler::calls(bytes)                  -> u64
+stzengineprofileravgns          profiler::avg_ns(bytes)                 -> f64
+stzengineprofilerreset          profiler::reset(bytes)                  -> i32
+# the Zig bridge answers nothing after the clear
+stzengineprofilermetaclear      profiler::clear()                       -> none
+stzengineprofilercnt            profiler::count()                       -> u32

@@ -1,0 +1,117 @@
+profiler guard -- library: <rust-target>/release/stz_profiler.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineprofilerbegin answers 0 for a new timer
+  ok   stzengineprofilerend answers 0 for the running timer
+  ok   stzengineprofilertotalns answers a number from 0
+  ok   stzengineprofilertotalms answers a number from 0
+  ok   stzengineprofilermetacalls answers 1 after one span
+  ok   stzengineprofileravgns answers a number from 0
+  ok   stzengineprofilerreset answers 0 for a known timer
+  ok   stzengineprofilermetaclear answers nothing
+  ok   stzengineprofilercnt answers 0 after the clear
+  (scene wall time: 0 ms)
+
+-- Scene 1. profiler.zig's six test blocks --
+  ok   begin/end: begin(test) = 0
+  ok   begin/end: end(test) = 0
+  ok   begin/end: calls(test) = 1
+  ok   total: total_ns(t) >= 0
+  ok   multiple calls: calls(m) = 2
+  ok   avg: avg_ns(a) >= 0
+  ok   count/clear: count = 2
+  ok   count/clear: count after clear = 0
+  ok   reset: reset(r) = 0
+  ok   reset: calls(r) after the reset = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. every answer code --
+  ok   end of a name never begun = -1
+  ok   total_ns of it = -1
+  ok   total_ms of it = -1
+  ok   avg_ns of it = -1
+  ok   calls of it = 0
+  ok   reset of it = -1
+  ok   count = 0: asking about a name makes no timer
+  ok   begin(a) = 0
+  ok   begin(a) again while it runs = -3
+  ok   end(a) = 0
+  ok   end(a) again, no longer running = -2
+  ok   begin(a) once more = 0: a stopped timer begins again
+  ok   calls(a) = 2
+  ok   a name of 64 bytes is taken: begin = 0
+  ok   a name of 65 bytes is not: begin = -1
+  ok   end of the 65-byte name = -1: no timer has it
+  ok   end of the 64-byte name = 0
+  ok   names are exact bytes: calls(case) = 0 when Case ran
+  ok   calls(Case) = 1
+  ok   the empty name is a name: begin = 0
+  ok   end of the empty name = 0
+  ok   calls of the empty name = 1
+  ok   32 two-byte letters, 64 bytes: begin = 0
+  ok   33 two-byte letters, 66 bytes: begin = -1
+  ok   count = 5: a, the 64 n, Case, the empty name, the 32 letters
+  (scene wall time: 0 ms)
+
+-- Scene 3. the table's 128 timers --
+  ok   128 timers of distinct names begin: each answers 0
+  ok   count = 128
+  ok   a 129th name finds no free timer: begin = -2
+  ok   calls of the 129th = 0: no timer was made
+  ok   a name already held and running: begin = -3, the table full
+  ok   end(t1) = 0
+  ok   begin(t1) again, the table full = 0: it is found, not made
+  ok   all 128 end: each answers 0
+  ok   clear frees all 128: count = 0
+  ok   and a new name begins = 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. a clear while a timer runs: the next timer starts clean --
+  ok   a clear while w runs: count = 0
+  ok   a new timer v, made in the place w held: begin = 0
+  ok   end(v) = 0
+  ok   calls(v) = 1
+  ok   v's span is its own: below 100 ms, where w had run 200 ms
+  ok   end(w) = -1: w went with the clear
+  ok   begin(q) = 0
+  ok   reset(q) while it runs = 0
+  ok   end(q) after the reset = -2: the reset stopped it
+  ok   begin(q) = 0 again
+  (scene wall time: 200 ms)
+
+-- Scene 5. durations, and reset --
+  ok   a span of at least 50 ms by Clock(): total_ns >= 45,000,000
+  ok   ...and below 60 s
+  ok   total_ms agrees with total_ns / 1,000,000 in its whole part
+  ok   one span: avg_ns = total_ns
+  ok   calls = 1
+  ok   a second span of at least 20 ms adds at least 15,000,000 ns
+  ok   calls = 2
+  ok   avg_ns agrees with total_ns / 2 in its whole part
+  ok   reset(s) = 0
+  ok   after the reset: total_ns = 0
+  ok   total_ms = 0
+  ok   avg_ns = 0: no span
+  ok   calls = 0
+  ok   a timer that runs and never ended: total_ns = 0
+  ok   its calls = 0
+  ok   its avg_ns = 0
+  (scene wall time: 70 ms)
+
+-- Scene 6. the input rule: a value the type cannot hold is refused, never converted --
+  ok   begin(42): a number where a name is wanted -- REFUSED stzengineprofilerbegin: argument 1 is a number where a text is wanted
+  ok   end(42) -- REFUSED stzengineprofilerend: argument 1 is a number where a text is wanted
+  ok   total_ns(42) -- REFUSED stzengineprofilertotalns: argument 1 is a number where a text is wanted
+  ok   total_ms(42) -- REFUSED stzengineprofilertotalms: argument 1 is a number where a text is wanted
+  ok   calls(42) -- REFUSED stzengineprofilermetacalls: argument 1 is a number where a text is wanted
+  ok   avg_ns(42) -- REFUSED stzengineprofileravgns: argument 1 is a number where a text is wanted
+  ok   reset(42) -- REFUSED stzengineprofilerreset: argument 1 is a number where a text is wanted
+  ok   begin(): one argument missing -- REFUSED stzengineprofilerbegin: takes 1 argument, and 0 were given
+  ok   begin("a", "b"): one argument too many -- REFUSED stzengineprofilerbegin: takes 1 argument, and 2 were given
+  ok   clear(1): one argument too many -- REFUSED stzengineprofilermetaclear: takes 0 arguments, and 1 was given
+  ok   count(1): one argument too many -- REFUSED stzengineprofilercnt: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: begin = 0
+  (scene wall time: 273 ms)
+
+profiler guard: 92 passed, 0 failed, 0 not run, of 92 assertions
+ALL GREEN: 92 of 92
