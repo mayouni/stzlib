@@ -338,7 +338,8 @@ pub fn tourSourceWith(a: Allocator, f: Found, loads: []const []const u8, given: 
             try b.s(try std.fmt.allocPrint(a, "\tThen(\"{s}.{s} leaves its object as it was\", tKept, tFresh)\n", .{ t.class, t.verbed }));
             try b.s(try std.fmt.allocPrint(a, "\tThen(\"{s}.{s} answers the object {s} leaves\", tC, tA)\n", .{ t.class, t.verbq, t.verb }));
             try b.s("catch e\n");
-            try b.s(try std.fmt.allocPrint(a, "\tThen(\"{s}.{s}, {s} and {s} raise nothing\", e, \"\")\n", .{ t.class, t.verb, t.verbed, t.verbq }));
+            // the text built at run time, as the library's form builds it, so the face counts the claim only when it happens
+            try b.s(try std.fmt.allocPrint(a, "\tThen(\"{s}.{s}, {s} and {s} raise \" + \"nothing\", e, \"\")\n", .{ t.class, t.verb, t.verbed, t.verbq }));
             try b.s("end\n");
             continue;
         }
@@ -744,6 +745,7 @@ test "a tour walked once per input: every triple on the input testoor property g
     try testing.expect(std.mem.indexOf(u8, tour, "xTestoorInput = TestoorInput(\"xs\")\n") != null);
     try testing.expect(std.mem.indexOf(u8, tour, "\toA = new PriceList(xTestoorInput)\n\toA.Sort()\n\ttA = TestoorShown(oA.Content())\n") != null);
     try testing.expect(std.mem.indexOf(u8, tour, "Then(\"PriceList.Sorted leaves its object as it was\", tKept, tFresh)") != null);
+    try testing.expect(std.mem.indexOf(u8, tour, "raise \" + \"nothing\", e, \"\")") != null);
     try testing.expect(std.mem.indexOf(u8, tour, "@@") == null);
     try testing.expect(std.mem.indexOf(u8, tour, "Summary()") == null and std.mem.indexOf(u8, tour, "EndScenario()") == null);
 }
