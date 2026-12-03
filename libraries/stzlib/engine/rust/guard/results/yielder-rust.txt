@@ -1,4 +1,5 @@
 yielder guard -- library: <rust-target>/release/stz_yielder.dll
+  lists made by: <rust-target>/release/stz_list.dll
 
 -- Scene 0. the seam: every registered name answers a call --
   ok   stzengineyieldermap(0, 1) answers nothing
@@ -127,7 +128,7 @@ yielder guard -- library: <rust-target>/release/stz_yielder.dll
   ok   map(12345, 1): a number that is no handle -- REFUSED stzengineyieldermap: argument 1 is no live handle: its object was destroyed, or the number was never a handle
   ok   reduce("abc", 0): a text where a handle is wanted -- REFUSED stzengineyielderreduce: argument 1 is a text where a handle is wanted
   ok   free(12345) releases nothing and answers nothing
-  (scene wall time: 60 ms)
+  (scene wall time: 89 ms)
 
 -- Scene 9. the input rule: a value the type cannot hold is refused, never converted --
   ok   map_direct([1], 17): no transform 17 -- REFUSED stzengineyieldermapdirect: argument 2 is 17, and there is no transform 17: they are 0 to 16
@@ -140,14 +141,33 @@ yielder guard -- library: <rust-target>/release/stz_yielder.dll
   ok   map_direct([1]): one argument missing -- REFUSED stzengineyieldermapdirect: takes 2 arguments, and 1 was given
   ok   count_where_direct([1], 1, 2): one argument too many -- REFUSED stzengineyieldercountwheredirect: takes 2 arguments, and 3 were given
   ok   after a refusal the library answers the next call: abs of -2 = 2
-  (scene wall time: 153 ms)
+  (scene wall time: 263 ms)
 
 -- Scene 10. items the Zig cannot take --
   ok   map_direct([-2^63], 1): its abs passes i64 -- REFUSED stzengineyieldermapdirect: the engine could not compute this call: attempt to negate with overflow
   ok   to_string of the item 10^100: 101 characters
   ok   map_direct([10^100], 6): to_int passes i64 -- REFUSED stzengineyieldermapdirect: the engine could not compute this call: to_int of 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000: no 64-bit integer holds it
   ok   type_name of a NaN item: float
-  (scene wall time: 67 ms)
+  (scene wall time: 105 ms)
 
-yielder guard: 116 passed, 0 failed, 0 not run, of 116 assertions
-ALL GREEN: 116 of 116
+-- Scene 11. the handle family on lists made by stz_list (revision 2) --
+  ok   map abs over [3, -1, ab, 2.5]
+  ok   filter is_number
+  ok   reduce sum: 3 - 1 + 2.5 = 4.5
+  ok   reduce count: 4
+  ok   reduce_concat by -
+  ok   filter_map is_positive, then double
+  ok   count_where is_string: 1
+  ok   map_indexed type_name
+  ok   stz_list reads the list the yielder answers: the sum of [6, -2, ab, 5] is 9
+  ok   free of a list the yielder answered answers nothing
+  ok   free of a list stz_list made answers nothing
+  ok   a list stz_list holds dense (marshalled, not boxed) is read whole: map double
+  ok     count_where is_int over it: 3
+  ok     the same list once stz_list boxed it: map double
+  ok   map of a value handle stz_list made: another kind of object -- REFUSED stzengineyieldermap: argument 1 is a handle to another kind of object
+  ok   map of a list stz_list freed: a stale handle -- REFUSED stzengineyieldermap: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  (scene wall time: 55 ms)
+
+yielder guard: 132 passed, 0 failed, 0 not run, of 132 assertions
+ALL GREEN: 132 of 132

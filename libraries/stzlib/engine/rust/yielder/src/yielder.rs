@@ -13,7 +13,9 @@
 //! * a number past the 17 transforms, the 17 filters or the 10 reductions is refused; yielder.zig's `@enumFromInt`
 //!   of it stops the host;
 //! * a float is written in full by to_string and by the concatenation; the Zig writes it into 64 bytes and answers
-//!   ? when it does not fit (a float below 1e-60 or so, written plain).
+//!   ? when it does not fit (a float below 1e-60 or so, written plain);
+//! * the handle family reads a list stz_list keeps dense (a marshalled Haro list not yet boxed) whole; yielder.zig
+//!   reads its boxed items, which are empty then, and answers an empty list, 0 or an empty text.
 
 /// An item of a list: value.zig's StzValue.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,9 +28,45 @@ pub enum Value {
     List(Vec<Value>),
 }
 
-/// A list the handle family reads and answers: the shape of list.zig's StzList.
-pub struct List {
-    pub items: Vec<Value>,
+/// A list the handle family reads and answers: stz_list's own list object (stz_listcore), so a handle stz_list makes is
+/// one this library reads, and a list this library answers is one stz_list reads, as list.zig's StzList is one type
+/// for both Zig libraries.
+pub use stz_listcore::List;
+use stz_listcore::Plain;
+
+fn value_of(p: &Plain) -> Value {
+    match p {
+        Plain::Null => Value::Null,
+        Plain::Bool(b) => Value::Bool(*b),
+        Plain::Int(n) => Value::Int(*n),
+        Plain::Float(f) => Value::Float(*f),
+        Plain::Str(s) => Value::Str(s.clone()),
+        Plain::List(items) => Value::List(items.iter().map(value_of).collect()),
+    }
+}
+
+fn plain_of(v: &Value) -> Plain {
+    match v {
+        Value::Null => Plain::Null,
+        Value::Bool(b) => Plain::Bool(*b),
+        Value::Int(n) => Plain::Int(*n),
+        Value::Float(f) => Plain::Float(*f),
+        Value::Str(s) => Plain::Str(s.clone()),
+        Value::List(items) => Plain::List(items.iter().map(plain_of).collect()),
+    }
+}
+
+/// The items of a list stz_list made, whatever storage Zig would hold it in. yielder.zig reads `items.items`, which is
+/// EMPTY while list.zig keeps a list dense (a Haro list marshalled into ints, floats or texts, not yet boxed by another
+/// call), so the Zig answers an empty list, 0 or an empty text for such a list; here its items are read (a divergence).
+pub fn values_of(l: &List) -> Vec<Value> {
+    l.snaps().iter().map(value_of).collect()
+}
+
+/// A new list of these values, boxed, as yielder.zig builds its answers (StzList.init, then items appended).
+pub fn list_of(items: &[Value]) -> List {
+    let plains: Vec<Plain> = items.iter().map(plain_of).collect();
+    List::from_plains(&plains)
 }
 
 /// Zig's `@floatFromInt` of an i64, the nearest double: the high half times 2^32 is exact, and the one addition
