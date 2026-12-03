@@ -1162,10 +1162,21 @@ protocol 2 or 3 may hold `graph.json`, `names.txt` and `perceptions.json`. DIR i
 the order of their names, those whose name begins with `.` or `_` left out.
 
 One line for each case: `SAME     PATH`, or `DIFFERS  PATH  FILE, line N` and the two lines, `stored:` and `now:`, cut
-around the first sign where they part when they are long; the paths written with `/` on every system. A line for a person
+around the first sign where they part when they are long; the paths written with `/` on every system. `expected.txt`, the
+account a person reads, is compared first, then `expected.json`. A line for a person
 to the standard error, `N case(s): K the same as their stored verdict, M different`. **Exit 1** when a case differs or
 cannot be judged, **2** when DIR holds no case. Measured 2026-12-03: the 7 cases of `golden/haro/judge/` and the 14 of
-`golden/judge/` the same. Written for the Testoor book's chapter 33, where a reader runs it on a copy of a case.
+`golden/judge/` the same. Written for the Testoor book's chapter 33, where a reader runs it on a copy of a case: H7, whose
+`meta.json` without the face's `detail` rule (the rule that keeps `expected:` and `got:` lines out of the endings) is
+judged `BROKE` where the stored verdict says `DIVERGED`, the defect the rule repaired on 2026-11-29 (6.12).
+
+**Mistakes put into the judge on purpose, 2026-12-03**: eight, one line each of `engine/src/testoor_verdict.zig`, one at a
+time, each walked by `zig build test-testoor` and the file restored after it. **All eight were caught.** Seven failed the
+golden cases, from 2 to 74 expected files apart: a diverged claim ranked below a kept one (28 files), a tour killed at its
+deadline read as finished (4), a line marked `[fail]` read as kept (18), a claim left after a break read as unjudged (8),
+a tour that judged no claim read as kept (2), a verdict marker read in one case only (74), a line `[ok]` not read as kept
+(50). The eighth, a program that exits 1 read as finished, failed one test of the core and no golden case: no stored
+verdict turns on an exit code of 1 alone, and a case that pins it is owed.
 
 ## 7. Conformance
 

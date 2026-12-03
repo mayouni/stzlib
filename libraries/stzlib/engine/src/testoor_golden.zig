@@ -87,14 +87,14 @@ pub fn firstDifference(a: Allocator, stored: []const u8, now: []const u8) !?Diff
     return .{ .line = i + 1, .stored = if (i < ss.len) ss[i] else "(no line)", .now = if (i < ns.len) ns[i] else "(no line)" };
 }
 
-/// One case judged again and set against its stored verdict: the first difference in `expected.json`, then in
-/// `expected.txt`, or none.
+/// One case judged again and set against its stored verdict: the first difference in `expected.txt`, the account a
+/// person reads, then in `expected.json`, or none.
 pub const Checked = struct { file: []const u8 = "", diff: ?Difference = null };
 
 pub fn check(a: Allocator, base: []const u8) !Checked {
     const w = try written(a, try judge(a, base));
-    if (try firstDifference(a, try readCaseFile(a, base, "expected.json"), w.json)) |d| return .{ .file = "expected.json", .diff = d };
     if (try firstDifference(a, try readCaseFile(a, base, "expected.txt"), w.prose)) |d| return .{ .file = "expected.txt", .diff = d };
+    if (try firstDifference(a, try readCaseFile(a, base, "expected.json"), w.json)) |d| return .{ .file = "expected.json", .diff = d };
     return .{};
 }
 
