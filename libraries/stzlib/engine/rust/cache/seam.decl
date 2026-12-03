@@ -1,0 +1,14 @@
+# stz_cache -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_cache.zig's Reg table. Keys and values are texts read as bytes (gs/gss); the time to
+# live is read as Zig reads it (@intFromFloat into u64); clear answers nothing, as its Zig bridge does.
+#
+# name                          function                                answer
+stzenginecacheput               cache::put(bytes, bytes, u64)           -> i32
+stzenginecacheget               cache::get(bytes)                       -> bytes
+stzenginecachehas               cache::has(bytes)                       -> i32
+stzenginecacheremove            cache::remove(bytes)                    -> i32
+stzenginecacheclear             cache::clear()                          -> none
+stzenginecachesize              cache::size()                           -> u32
+stzenginecachehitcount          cache::hit_count()                      -> u64
+stzenginecachemisscount         cache::miss_count()                     -> u64
+stzenginecachehitrate           cache::hit_rate()                       -> f64

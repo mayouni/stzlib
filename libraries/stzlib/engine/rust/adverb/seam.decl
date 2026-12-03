@@ -1,0 +1,12 @@
+# stz_adverb -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_adverb.zig's Reg table. A name is a text read as bytes (gs/gl); flags are read as Zig
+# reads them (@intFromFloat into u32); clear and init_defaults answer nothing, as their Zig bridges do.
+#
+# name                                  function                                        answer
+stzengine_adverb_define                 adverb::adv_define(bytes, u32)                  -> i32
+stzengine_adverb_flags                  adverb::adv_flags(bytes)                        -> u32
+stzengine_adverb_has_flag               adverb::adv_has_flag(bytes, u32)                -> i32
+stzengine_adverb_compose                adverb::adv_compose(bytes, bytes)               -> u32
+stzengine_adverb_count                  adverb::adv_count()                             -> i32
+stzengine_adverb_clear                  adverb::adv_clear()                             -> none
+stzengine_adverb_init_defaults          adverb::adv_init_defaults()                     -> none

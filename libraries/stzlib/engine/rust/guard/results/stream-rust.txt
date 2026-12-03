@@ -1,0 +1,145 @@
+stream guard -- library: <rust-target>/release/stz_stream.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginestreamopen answers 0
+  ok   stzenginestreamwrite answers 3 for abc
+  ok   stzenginestreamsize answers 3
+  ok   stzenginestreamavailable answers 3
+  ok   stzenginestreampeek answers ab
+  ok   stzenginestreamread answers ab
+  ok   stzenginestreamseek answers 0
+  ok   stzenginestreamreset answers 0
+  ok   stzenginestreamisopen answers 1
+  ok   stzenginestreamclose answers 0
+  (scene wall time: 0 ms)
+
+-- Scene 1. open, close, is_open --
+  ok   open(0) = 0
+  ok   is_open(0) = 1
+  ok   close(0) = 0
+  ok   is_open(0) = 0 after close
+  ok   open(31) = 0: the last number of the table
+  ok   is_open(31) = 1
+  ok   close(31) = 0
+  ok   open(32) = -1: past the table
+  ok   is_open(32) = 0
+  ok   close(32) = -1
+  ok   close(30), never opened, = 0: any number of the table closes
+  ok   open(4294967295) = -1: the largest u32, past the table
+  ok   is_open(4294967295) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. write and read, in bytes --
+  ok   write(1, hello stream) = 12
+  ok   size(1) = 12
+  ok   available(1) = 12
+  ok   read(1, 64) = hello stream
+  ok   available(1) = 0 once all is read
+  ok   size(1) = 12 still: reading does not change the size
+  ok   read(1, 64) = the empty text: nothing is left
+  ok   write(1, ab) = 2, after what was read
+  ok   size(1) = 14
+  ok   read(1, 1) = a
+  ok   read(1, 5) = b: fewer bytes than asked
+  ok   write(1, the empty text) = 0
+  ok   read(1, 0) = the empty text
+  ok   available(1) = 3: a read of 0 takes nothing
+  ok   write(1, e-acute) = 2: a two-byte character counts two bytes
+  ok   read(1, 64) = xyz then e-acute's two bytes
+  (scene wall time: 0 ms)
+
+-- Scene 3. peek does not move the read cursor --
+  ok   peek(2, 64) = abc
+  ok   available(2) = 3: peek moved nothing
+  ok   peek(2, 2) = ab
+  ok   read(2, 1) = a
+  ok   peek(2, 64) = bc: peek starts at the read cursor
+  ok   available(2) = 2
+  (scene wall time: 0 ms)
+
+-- Scene 4. seek --
+  ok   read(3, 3) of abcdef = abc
+  ok   seek(3, 0) = 0
+  ok   available(3) = 6 after seeking to 0
+  ok   seek(3, 4) = 0
+  ok   read(3, 64) = ef
+  ok   seek(3, 6) = 0: the end of what was written is a place
+  ok   available(3) = 0
+  ok   seek(3, 7) = -2: past what was written
+  ok   available(3) = 0: a seek answered -2 leaves the cursor
+  ok   seek(3, 2), then peek(3, 2) = cd
+  (scene wall time: 0 ms)
+
+-- Scene 5. reset --
+  ok   reset(4) = 0
+  ok   size(4) = 0 after reset
+  ok   available(4) = 0 after reset
+  ok   read(4, 64) = the empty text after reset
+  ok   write(4, new) = 3
+  ok   read(4, 64) = new
+  (scene wall time: 0 ms)
+
+-- Scene 6. a stream not open, and a number past the table --
+  ok   write(5, x) = -1: stream 5 is not open
+  ok   available(5) = -1
+  ok   size(5) = -1
+  ok   reset(5) = -1
+  ok   seek(5, 0) = -1
+  ok   read(5, 10) = the empty text
+  ok   peek(5, 10) = the empty text
+  ok   write(32, x) = -1: past the table
+  ok   available(32) = -1
+  ok   size(32) = -1
+  ok   reset(32) = -1
+  ok   seek(32, 0) = -1
+  ok   read(32, 4) = the empty text
+  ok   peek(32, 4) = the empty text
+  ok   size(6) = -1 once closed
+  ok   read(6, 10) = the empty text: a closed stream's bytes are not read
+  ok   open(6) again = 0
+  ok   size(6) = 0: opening empties the stream
+  (scene wall time: 0 ms)
+
+-- Scene 7. a stream holds 65,536 bytes --
+  ok   write(7, 65,536 bytes) = 65536
+  ok   size(7) = 65536
+  ok   write(7, y) = -2: the stream is full
+  ok   size(7) = 65536: nothing of it was written
+  ok   read(7, 100000) answers the whole stream: 65536 bytes
+  ok   available(7) = 0
+  ok   write(7, y) = -2 still: reading frees no room
+  ok   after reset, write(7, 65,537 bytes) = -2: more than a stream holds
+  ok   size(7) = 0: nothing of it was written
+  ok   write(7, 60,000 bytes) = 60000
+  ok   write(7, 5,536 bytes) = 5536: the stream is exactly full
+  ok   write(7, c) = -2
+  ok   peek(7, 65536) = the 60,000 a then the 5,536 b
+  (scene wall time: 1 ms)
+
+-- Scene 8. two streams are two --
+  ok   size(8) = 5
+  ok   size(9) = 4
+  ok   read(8, 64) = eight
+  ok   read(9, 64) = nine
+  ok   closing 8 leaves 9 open: is_open(9) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 9. the input rule: a value the type cannot hold is refused, never converted --
+  ok   open(1.5): a fraction is no stream number -- REFUSED stzenginestreamopen: argument 1 is 1.5, which is no whole number
+  ok   open(-1): a negative number is no u32 -- REFUSED stzenginestreamopen: argument 1 is -1, outside the range of an unsigned 32-bit integer
+  ok   open(4294967296): past the largest u32 -- REFUSED stzenginestreamopen: argument 1 is 4294967296, outside the range of an unsigned 32-bit integer
+  ok   open(infinity) -- REFUSED stzenginestreamopen: argument 1 is inf, outside the range of a 64-bit integer
+  ok   open(NaN) -- REFUSED stzenginestreamopen: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   open("1"): a text is no number -- REFUSED stzenginestreamopen: argument 1 is a text where a number is wanted
+  ok   write(0, 42): a number is no text -- REFUSED stzenginestreamwrite: argument 2 is a number where a text is wanted
+  ok   read(0, -1): a negative count -- REFUSED stzenginestreamread: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   read(0, 2.5): a fraction is no count -- REFUSED stzenginestreamread: argument 2 is 2.5, which is no whole number
+  ok   seek(0, -1): a negative position -- REFUSED stzenginestreamseek: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   seek(0, 4294967296): past the largest u32 -- REFUSED stzenginestreamseek: argument 2 is 4294967296, outside the range of an unsigned 32-bit integer
+  ok   write(0): one argument missing -- REFUSED stzenginestreamwrite: takes 2 arguments, and 1 was given
+  ok   size(0, 1): one argument too many -- REFUSED stzenginestreamsize: takes 1 argument, and 2 were given
+  ok   a refused write writes nothing, and the library answers the next call: size = 3
+  (scene wall time: 349 ms)
+
+stream guard: 111 passed, 0 failed, 0 not run, of 111 assertions
+ALL GREEN: 111 of 111

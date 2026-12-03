@@ -1,0 +1,128 @@
+cache guard -- library: <rust-target>/release/stz_cache.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginecacheclear answers nothing
+  ok   stzenginecacheput answers 0
+  ok   stzenginecacheget answers v
+  ok   stzenginecachehas answers 1
+  ok   stzenginecachesize answers 1
+  ok   stzenginecachehitcount answers 1
+  ok   stzenginecachemisscount answers 0
+  ok   stzenginecachehitrate answers 1
+  ok   stzenginecacheremove answers 0
+  (scene wall time: 0 ms)
+
+-- Scene 1. put and get --
+  ok   put(mykey, myvalue, 0) = 0
+  ok   get(mykey) = myvalue
+  ok   size = 1
+  ok   put(k, old, 0) = 0
+  ok   put(k, new, 0) = 0: a key that is there is replaced
+  ok   get(k) = new
+  ok   size = 2: the replaced key is one entry
+  ok   put(e, the empty text, 0) = 0: an empty value
+  ok   has(e) = 1
+  ok   get(e) = the empty text
+  ok   put(the empty text, nothing, 0) = 0: the empty key is a key
+  ok   get(the empty key) = nothing
+  ok   get(MYKEY) = the empty text: keys are bytes, case counts
+  ok   has(MYKEY) = 0
+  ok   put(e-acute, accent, 0) = 0: a key of two bytes
+  ok   get(e-acute) = accent
+  (scene wall time: 0 ms)
+
+-- Scene 2. has and remove --
+  ok   has(testkey) = 1
+  ok   remove(testkey) = 0
+  ok   has(testkey) = 0 once removed
+  ok   remove(testkey) again = -1: no such key
+  ok   get(testkey) = the empty text
+  ok   size = 0
+  ok   remove(never) = -1
+  (scene wall time: 0 ms)
+
+-- Scene 3. size and clear --
+  ok   size = 2
+  ok   clear answers nothing
+  ok   size = 0 after clear
+  ok   has(a) = 0 after clear
+  ok   get(b) = the empty text after clear
+  (scene wall time: 0 ms)
+
+-- Scene 4. hits and misses --
+  ok   hit_count = 0 after clear
+  ok   miss_count = 0 after clear
+  ok   hit_rate = 0 before any get
+  ok   get(k) = v: a hit
+  ok   get(x) = the empty text: a miss
+  ok   hit_count = 1
+  ok   miss_count = 1
+  ok   hit_rate = 0.5
+  ok   hit_count = 3 after two more hits
+  ok   hit_rate = 0.75
+  ok   has(x) = 0
+  ok   miss_count = 1 still: has counts nothing
+  ok   a get of an empty value is a hit: hit_count = 4
+  ok   clear sets hit_count to 0
+  ok   and miss_count to 0
+  ok   a get after clear misses: miss_count = 1
+  ok   hit_rate = 0 with misses only
+  (scene wall time: 0 ms)
+
+-- Scene 5. a key of 128 bytes, a value of 4,096 --
+  ok   put(a key of 128 bytes) = 0
+  ok   get(that key) = v
+  ok   put(a key of 129 bytes) = -1
+  ok   has(the key of 129 bytes) = 0: nothing was kept
+  ok   put(big, a value of 4,096 bytes) = 0
+  ok   get(big) answers the 4,096 bytes whole
+  ok   put(big2, a value of 4,097 bytes) = -1
+  ok   has(big2) = 0
+  ok   put(big, a value of 4,097 bytes) = -1
+  ok   get(big) = its 4,096 bytes still: a refused put changes nothing
+  (scene wall time: 1 ms)
+
+-- Scene 6. 256 entries --
+  ok   each of 256 puts of a new key answers 0
+  ok   size = 256
+  ok   put(one more) = -2: the cache is full
+  ok   has(one more) = 0
+  ok   put(key1, again) = 0: a key that is there is replaced when full
+  ok   get(key1) = again
+  ok   remove(key2) = 0
+  ok   put(one more) = 0: the freed entry is taken
+  ok   size = 256
+  ok   get(key256) = 256
+  (scene wall time: 0 ms)
+
+-- Scene 7. a time to live --
+  ok   put(short, s, 1 ms) = 0
+  ok   put(long, l, 600,000 ms) = 0
+  ok   put(none, n, 0) = 0
+  ok   has(short) = 0 after 50 ms: it lived 1 ms
+  ok   size = 2: the expired entry, once looked up, is dropped
+  ok   get(short) = the empty text
+  ok   has(long) = 1
+  ok   get(long) = l
+  ok   has(none) = 1: a time to live of 0 never ends
+  ok   put(short, s2, 0) = 0 again
+  ok   get(short) = s2
+  (scene wall time: 52 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  ok   put(42, v, 0): a number is no key -- REFUSED stzenginecacheput: argument 1 is a number where a text is wanted
+  ok   put(k, 42, 0): a number is no value -- REFUSED stzenginecacheput: argument 2 is a number where a text is wanted
+  ok   put(k, v, -1): a negative time to live -- REFUSED stzenginecacheput: argument 3 is -1, outside the range of an unsigned 64-bit integer
+  ok   put(k, v, 1.5): a fraction of a millisecond -- REFUSED stzenginecacheput: argument 3 is 1.5, which is no whole number
+  ok   put(k, v, NaN) -- REFUSED stzenginecacheput: argument 3 is NaN, outside the range of an unsigned 64-bit integer
+  ok   put(k, v, 2^64): past the largest u64 -- REFUSED stzenginecacheput: argument 3 is 18446744073709552000, outside the range of an unsigned 64-bit integer
+  ok   put(k, v, "0"): a text is no number -- REFUSED stzenginecacheput: argument 3 is a text where a number is wanted
+  ok   get(42): a number is no key -- REFUSED stzenginecacheget: argument 1 is a number where a text is wanted
+  ok   put(k, v): one argument missing -- REFUSED stzenginecacheput: takes 3 arguments, and 2 were given
+  ok   size(1): one argument too many -- REFUSED stzenginecachesize: takes 0 arguments, and 1 was given
+  ok   a refused put keeps nothing: has(k) = 0
+  ok   after a refusal the library answers the next call: get(k) = v
+  (scene wall time: 330 ms)
+
+cache guard: 97 passed, 0 failed, 0 not run, of 97 assertions
+ALL GREEN: 97 of 97
