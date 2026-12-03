@@ -1,0 +1,254 @@
+neural guard -- library: <rust-target>/release/stz_neural.dll -- 202 names registered -- 196 assertions in 11 parts
+
+-- Scene A0.0 the 202 names of the Reg table, registered in its order --
+  ok   the library registers 202 names
+  ok   each in the place the Reg table gives it
+  ok   part A0: its 4 names are registered
+  ok   part A1: its 8 names are registered
+  ok   part B: its 15 names are registered
+  ok   part C: its 29 names are registered
+  ok   part D: its 29 names are registered
+  ok   part E: its 31 names are registered
+  ok   part F1: its 9 names are registered
+  ok   part F2: its 11 names are registered
+  ok   part G: its 19 names are registered
+  ok   part H: its 16 names are registered
+  ok   part I: its 31 names are registered
+  (scene wall time: 1 ms)
+
+-- Scene A0.1 the run record and the shut list, in a process that ran no model --
+  ok   refusal() = empty: no model was refused
+  ok   runrecords() = five zeros: no run asked, written, missed or refused, no shut check
+  (scene wall time: 0 ms)
+
+-- Scene A0.2 model digests --
+  ok   digest of a file holding abc (FIPS 180-2)
+  ok   digest of an empty file
+  ok   digest of the 56-byte two-block text
+  ok   digest of one million a's
+  ok   digest of a file that does not exist = empty
+  ok   digest of a folder = empty
+  ok   the file rewritten empty: its new digest, not the one cached
+  ok   expect(path, 64 lowercase hex) = 1
+  ok   expect(path, 64 uppercase hex) = 1
+  ok   expect(path, abc) = 0: not 64 characters
+  ok   expect(path, 64 g's) = 0: not hex
+  ok   expect(path, 65 hex) = 0
+  (scene wall time: 28 ms)
+
+-- Scene A0.3 the input rule --
+  ok   modeldigest(5): a number is no path -- REFUSED stzenginemodeldigest: argument 1 is a number where a text is wanted
+  ok   modeldigest(): the path missing -- REFUSED stzenginemodeldigest: takes 1 argument, and 0 were given
+  ok   modeldigest(a, b): one argument too many -- REFUSED stzenginemodeldigest: takes 1 argument, and 2 were given
+  ok   modelexpect(a): the digest missing -- REFUSED stzenginemodelexpect: takes 2 arguments, and 1 was given
+  ok   modelexpect(a, 5): a number is no digest -- REFUSED stzenginemodelexpect: argument 2 is a number where a text is wanted
+  ok   refusal(1): one argument too many -- REFUSED stzengineneuralrefusal: takes 0 arguments, and 1 was given
+  ok   runrecords(1): one argument too many -- REFUSED stzengineneuralrunrecords: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: modelexpect = 1
+  (scene wall time: 246 ms)
+
+-- Part A1 (the ggml foundation, the GGUF export): no scenes yet --
+
+-- Scene B.0 the seam: each of the 15 names answers --
+  ok   gbnfbegin() answers
+  ok   gbnffield(city, text, required) = 0
+  ok   gbnfcompile() = 0
+  ok   gbnftext() begins root ::= city-line
+  ok   gbnflastrefusal() = empty after a compile
+  ok   gbnfunenforced() = empty: no :must was declared
+  ok   gbnfdecodingsupported() = 1
+  ok   gbnfdecodingstatus() is 827 bytes
+  ok   grammarset(root ::= yes) = 0
+  ok   grammarreset() = 1
+  ok   grammaraccept(y) = 1
+  ok   grammarcanaccept(es) = 1
+  ok   grammarcanend() = 0 after y
+  ok   grammarlive() = 1
+  ok   grammarrefusal() = empty after a grammar was set
+  (scene wall time: 0 ms)
+
+-- Scene B.1 schema -> GBNF: the grammar texts --
+  ok   city + founded: the codes
+  ok   city + founded: one rule per field, then the terminals
+  ok   mood (one of) + ok (boolean): the codes
+  ok   mood + ok: a closed alternation, and boolean
+  ok   city (required 7) + note (required 0): the codes
+  ok   city + note: any number but 0 is required; the optional field is ? in the root
+  ok   four lists: the codes
+  ok   lists: a head line, then + (required) or * (optional) element lines; a list of one-of holds text
+  ok   names with a space, an underscore and a point: the codes
+  ok   the rule names fold to '-', the terminals keep the names
+  ok   a quote in a name; a quote, a backslash, a tab, a newline, a return in choices: the codes
+  ok   each is escaped in its terminal
+  ok   choices with spaces around them, empty ones, and only blanks: the codes
+  ok   trimmed of spaces, the empty ones skipped; only blanks is an empty group
+  ok   :must operators on two fields: the codes
+  ok   each operator is reported, by field, in order; the empty ones skipped
+  ok   decoding is supported: 1
+  ok   the status, word for word
+  ok   a new declaration holds no text
+  (scene wall time: 1 ms)
+
+-- Scene B.2 schema -> GBNF: the refusals, each by its sentence --
+  ok   compile with no field: F2
+  ok   and there is no text
+  ok   type 6: F3
+  ok   type -1: F3
+  ok   a name of 0 bytes: F7
+  ok   a name of 65 bytes: F7
+  ok   a name of 64 bytes is declared
+  ok   and a declared field leaves the last refusal as it was
+  ok   a structure: F5, by name
+  ok   a list of structures: F5, by name
+  ok   one of, with no choices: F4, by name
+  ok   a refused field between two declared ones: the codes
+  ok   the refused field is not in the grammar
+  ok   the compile cleared the last refusal
+  ok   gbnfbegin() clears the last refusal
+  ok   64 fields are declared
+  ok   a 65th: F1, before the empty name is looked at
+  ok   a grammar of exactly 8,192 bytes compiles
+  ok   and its text is 8,192 bytes
+  ok   and the :must of its last field is reported
+  ok   8,193 bytes: F6
+  ok   and there is no text
+  ok   and no report
+  (scene wall time: 0 ms)
+
+-- Scene B.3 the machine: what a grammar accepts --
+  ok   root ::= "yes": set
+  ok   can accept y, yes, n, yex
+  ok   testing did not move it: one position, not at an end
+  ok   accept yes
+  ok   now it may end
+  ok   root ::= "yes" "\n": set
+  ok   can accept yes, ye, yesterday, yes!: a piece is judged whole
+  ok   testing did not move it
+  ok   accept yes and a line feed, then it may end
+  ok   after the end nothing more is accepted
+  ok   root ::= "cat" | "car": set
+  ok   two live positions at the start
+  ok   after ca: still two
+  ok   after t: one, at the end
+  ok   a refused piece does not move it
+  ok   root ::= [a-c] [^x] [0-9a-f]: set
+  ok   a range: accept b
+  ok   a negated class: can accept x, y, a line feed
+  ok   accept y
+  ok   two ranges in one class: can accept g, F, 5, e
+  ok   accept e, then it may end
+  ok   root ::= [\]\-a]: set
+  ok   an escaped ] and - are members: can accept ], -, a, b
+  ok   root ::= [a-]: set
+  ok   a - before ] is a member, not a range: can accept -, a, b
+  ok   root ::= "a"+ "b"? "c"*: set
+  ok   + means at least one: it may not end yet
+  ok   accept a, then it may end
+  ok   accept aaab
+  ok   ? means at most one: can accept b, a, c
+  ok   accept cc, then it may end
+  ok   can accept a, b, c
+  ok   the number rule: set
+  ok   can accept -12.5, 1., --1, 1.2.3, 1x
+  ok   accept 42, then it may end
+  ok   accept a point: it may not end
+  ok   accept 5: it may end
+  ok   reset: 1, and back at the start
+  ok   at the start again: can accept 7, a point
+  ok   a comment, a forward rule, a | that continues on the next line: set
+  ok   accept fine, then it may end
+  ok   root ::= "": set
+  ok   it may end at once
+  ok   an empty piece is not accepted, tested or taken
+  ok   and nothing follows the end
+  ok   an empty grammar text is refused
+  ok   with no grammar: reset, live, can end, can accept, accept are all 0
+  ok   a two-byte character in a literal: set
+  ok   its first byte is a valid prefix, its second alone is not
+  ok   accept both bytes, then it may end
+  ok   escapes é \x41 \t: set
+  ok   they are the bytes C3 A9, A, a tab
+  (scene wall time: 0 ms)
+
+-- Scene B.4 the machine: the refusals, each by its sentence --
+  ok   an empty text: M1
+  ok   a literal never closed: M1
+  ok   a malformed \x in a literal: M1 at its byte
+  ok   a class never closed: M1
+  ok   a malformed \x in a class: M1 at its byte
+  ok   a malformed range bound: M1
+  ok   a group never closed: M1
+  ok   a repeat with nothing before it: M1
+  ok   no rule name: M1 at its byte
+  ok   a name with no ::=: M1
+  ok   a rule defined twice: M8
+  ok   a rule never defined: M4
+  ok   no root: M9
+  ok   a two-byte character in a class: M5
+  ok   a two-byte character as a range bound: M5
+  ok   a rule that begins with itself: M7
+  ok   a rule that begins with itself after a rule that matches nothing: M7
+  ok   13 groups deep: M6
+  ok   12 groups deep: set, accept a, then it may end
+  ok   193 alternatives: M10
+  ok   192 alternatives: set, 192 live positions
+  ok   129 rules: M2
+  ok   128 rules: set, accept 127 a's, then it may end
+  ok   one rule of 1,025 elements: M3
+  ok   one rule of 1,024 elements: set, accept, then it may end
+  ok   8,201 elements in all: M3
+  ok   8,192 elements in all: set, accept the 8,175 bytes, then it may end
+  (scene wall time: 3 ms)
+
+-- Scene B.5 the two halves agree: a compiled schema drives the machine --
+  ok   a five-field schema: the codes
+  ok   its grammar is set on the machine
+  ok   a memo that follows the schema is accepted, and may end
+  ok   the optional note is accepted after it
+  ok   and nothing after that
+  ok   reset; can accept: a number with a letter, a field out of order, an empty text, a negative fraction
+  ok   a list head with no element: accepted, and may not end
+  ok   a required list needs an element: can accept one, the note, another field
+  (scene wall time: 1 ms)
+
+-- Scene B.6 texts answered whole --
+  ok   120 choices, 599 bytes: the codes
+  ok   all 120 are alternated
+  ok   twelve :must operators: the codes
+  ok   the 1,428-byte report, whole
+  ok   a 600-byte name with no ::=: the 642-byte sentence, whole
+  (scene wall time: 0 ms)
+
+-- Scene B.7 the input rule --
+  ok   gbnffield(5, ...): a number is no name -- REFUSED stzenginegbnffield: argument 1 is a number where a text is wanted
+  ok   gbnffield(a, 1.5f, ...): a type is a whole number -- REFUSED stzenginegbnffield: argument 2 is 1.5, which is no whole number
+  ok   gbnffield(a, 3000000000, ...): a type past 32 bits -- REFUSED stzenginegbnffield: argument 2 is 3000000000, outside the range of a 32-bit integer
+  ok   gbnffield with five arguments -- REFUSED stzenginegbnffield: takes 6 arguments, and 5 were given
+  ok   gbnffield with seven arguments -- REFUSED stzenginegbnffield: takes 6 arguments, and 7 were given
+  ok   grammarset(5): a number is no grammar -- REFUSED stzenginegrammarset: argument 1 is a number where a text is wanted
+  ok   grammarset(): the grammar missing -- REFUSED stzenginegrammarset: takes 1 argument, and 0 were given
+  ok   grammaraccept([1]): a list is no piece -- REFUSED stzenginegrammaraccept: argument 1 is a list where a text is wanted
+  ok   grammarcanend(1): one argument too many -- REFUSED stzenginegrammarcanend: takes 0 arguments, and 1 was given
+  ok   gbnfbegin(1): one argument too many -- REFUSED stzenginegbnfbegin: takes 0 arguments, and 1 was given
+  ok   gbnftext(1): one argument too many -- REFUSED stzenginegbnftext: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: grammarset = 0
+  (scene wall time: 277 ms)
+
+-- Part C (the text model): no scenes yet --
+
+-- Part D (generation I): no scenes yet --
+
+-- Part E (generation II and the model slots): no scenes yet --
+
+-- Part F1 (the graphs): no scenes yet --
+
+-- Part F2 (OCR): no scenes yet --
+
+-- Part G (vision): no scenes yet --
+
+-- Part H (the VLM and speech): no scenes yet --
+
+-- Part I (the GPU routes): no scenes yet --
+
+neural guard: 196 passed, 0 failed, 0 not run, of 196 assertions
+ALL GREEN: 196 of 196

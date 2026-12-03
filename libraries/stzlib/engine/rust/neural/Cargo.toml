@@ -1,0 +1,20 @@
+[package]
+name = "stz_neural"
+version = "0.1.0"
+description = "The Rust twin of the engine's neural group, behind Haro's seam: stz_neural.dll (NEURAL-SPLIT-01, part A0 and part B)"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_neural"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+stz_seam = { path = "../seam" }
+
+[build-dependencies]
+# part A1 adds stz_ggml here (the shared ggml build and FFI, RUSTPORT-CPP-01)
+stz_bridgegen = { path = "../bridgegen" }

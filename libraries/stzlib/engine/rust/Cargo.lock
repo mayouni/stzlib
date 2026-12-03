@@ -329,6 +329,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_neural"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_number"
 version = "0.1.0"
 dependencies = [
@@ -563,6 +571,14 @@ dependencies = [
 
 [[package]]
 name = "stz_tcp"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_testoor"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",

@@ -1,0 +1,41 @@
+testoor-zig-deep-evidence.txt -- the Zig library's answer to the "deep" case of testoor_t1_guard.haro (scene 6)
+stzlib-rust batch 6, unit T1, phase 2, 2026-12-03. Guard frozen at d5fafcb48. Zig library: <desk-engine>/zig-out/bin/stz_testoor.dll
+(built at stzlib 9f08c4dec, ReleaseSafe). Rust library: <rust-target>/release/stz_testoor.dll. Runtime: haro.exe built from haro main
+(vm/zig-out/bin), whose PE header reserves a 16 MiB stack for its main thread. TESTOOR_SCHEDULE unset for every run.
+
+THE CASE. routes of the request {"items":[],"x":[[[ ... ]]]}, the member x holding 200,000 nested arrays. The route join
+reads only items, walks, untouched and court, so the right answer is the empty routes record (122 bytes):
+  {"testoor":"logbook","kind":"routes","owned":0,"walked":0,"unwalked":[],"unknown":[],"untouched_methods":[],"findings":[]}
+
+1. In the guard (testoor-t1-zig-9f08c4dec-releasesafe.txt, scene 6):
+     FAIL routes of a request holding 200,000 nested arrays in a member it does not read -- got STOPPED: the child wrote
+          nothing and ended with code 5
+
+2. The child alone, from the guard folder:
+     STZ_TESTOOR_DLL=<desk-engine>/zig-out/bin/stz_testoor.dll haro testoor_t1_refusal.haro deep
+   standard output: nothing; the shell: "Segmentation fault"
+   standard error:
+     Stack Overflow
+     aborting due to recursive panic
+
+3. The same request at other depths (a scratch program calling stzenginetestoorroutes once and printing the answer's
+   length; when the host stops, the exit code is 3, 5 or 139 from one run to the next, with the same two lines on
+   standard error):
+     depth       Zig                                                   Rust
+     1,000       answered 122 bytes                                    --
+     10,000      answered 122 bytes                                    --
+     20,000      answered 122 bytes                                    --
+     30,000      answered 122 bytes                                    --
+     35,000      Stack Overflow, aborting due to recursive panic       --
+     40,000      Stack Overflow, aborting due to recursive panic       --
+     60,000      Stack Overflow, aborting due to recursive panic       --
+     100,000     Stack Overflow, aborting due to recursive panic       --
+     200,000     Stack Overflow, aborting due to recursive panic       answered 122 bytes
+     1,000,000   --                                                    answered 122 bytes
+
+READING. testoor_json.zig reads a request by recursive descent -- value() calls array() or object(), which call value()
+-- so each level of nesting costs stack frames, and the host's 16 MiB runs out between 30,000 and 35,000 levels (about
+480 to 560 bytes a level). The host process stops; Haro's try cannot catch it. Every name that takes a request reads it
+this way (routes, routesprose, property, impact, verdict, runjson, runprose, runexit, tourprose), so a request nested
+past that depth stops the host whichever of them is called. The Rust reader (testoor/src/json.rs) keeps its own stack
+and holds the document flat, and answers at every depth measured. Finding TESTOOR-DEEPJSON-01.
