@@ -1,0 +1,86 @@
+# replay-bytes.txt -- the switch rule's second gate for bytes: real library calls replayed through the Zig and the Rust library
+# (stzlib-rust, 2026-12-03)
+#
+# RECORDED: the library programs below, from stzlib main c27b2f8c6 (read with git archive into a scratch folder, the
+# shared working tree untouched), each run once on haro.exe with HARO_TRACE_NATIVE=1, STZ_ENGINE_DIR=<shared-engine>
+# (the Zig engine, stzlib aa2898dda ReleaseSafe) and a fresh TEMP; standard error kept, filtered to the NCALL lines of
+# the ten groups. This group's calls in the trace: 272.
+# REPLAYED: tools/replay.haro (a9b8a265a), STZ_NAMES = engine/rust/bytes/seam.decl, STZ_DLL_A = <shared-engine>/zig-out/bin/
+# stz_bytes.dll, STZ_DLL_B = <rust-target>/release/stz_bytes.dll. Its comparison is line by line; the per-call table below runs
+# the same replay program once per library with each refusal's text added, and compares call by call.
+#
+# Programs traced (one trace serves every group whose calls it holds):
+#   diagram/exporters_narrated.ring exit 0 | (first batch)
+#   common/hostile_globals_narrated.ring exit 1 | (first batch)
+#   render/escape_sinks_narrated.ring exit 0 | (first batch)
+#   json/00_json_narrated.ring exit 0 | (first batch)
+#   list/00_list_narrated.ring | exit 0 | calls of the ten groups 776
+#   list/01_deeplist_narrated.ring | exit 0 | calls of the ten groups 480
+#   list/stzList_properties_mixed_narrated.haro | exit 0 | calls of the ten groups 4561
+#   hashlist/00_hashlist_narrated.ring | exit 0 | calls of the ten groups 439
+#   table/00_table_narrated.ring | exit 0 | calls of the ten groups 417
+#   table/t04_find_cells_narrated.ring | exit 0 | calls of the ten groups 706
+#   csv/00_csv_narrated.ring | exit 0 | calls of the ten groups 434
+#   regex/00_regex_narrated.ring | exit 0 | calls of the ten groups 1050
+#   regex/stzRegex_defects_narrated.ring | exit 2 | calls of the ten groups 2878
+#   number/00_number_narrated.ring | exit 0 | calls of the ten groups 491
+#   number/number_digit_groups_narrated.ring | exit 0 | calls of the ten groups 414
+#   datetime/00_datetime_narrated.ring | exit 0 | calls of the ten groups 515
+#   date/00_date_narrated.ring | exit 0 | calls of the ten groups 446
+#   datetime/stzDate_defects_narrated.ring | exit 0 | calls of the ten groups 25035
+#   listofbytes/00_listofbytes_narrated.ring | exit 0 | calls of the ten groups 408
+#   network/stzUrl_defects_narrated.haro | exit 0 | calls of the ten groups 638
+#   number/stzListOfBytes_defects_narrated.ring | exit 0 | calls of the ten groups 497
+#   table/t05_sorting_narrated.ring | exit 0 | calls of the ten groups 890
+#   table/aggregation_from_base_narrated.ring | exit 0 | calls of the ten groups 434
+#   csv/csv_multilingual_stress_narrated.ring | exit 0 | calls of the ten groups 838
+
+== tools/replay.haro's report
+calls of the group kept 272, skipped 0 (not replayable), other groups' calls 0
+  differs: Zig [R 2 ]  Rust [E 2]
+  differs: Zig [R 5 ]  Rust [E 5]
+  differs: Zig [R 8 ]  Rust [E 8]
+  differs: Zig [R 11 ]  Rust [E 11]
+  differs: Zig [R 14 ]  Rust [E 14]
+  differs: Zig [R 17 ]  Rust [E 17]
+  differs: Zig [R 20 ]  Rust [E 20]
+  differs: Zig [R 23 ]  Rust [E 23]
+  differs: Zig [R 26 ]  Rust [E 26]
+  differs: Zig [R 29 ]  Rust [E 29]
+  differs: Zig [R 32 ]  Rust [E 32]
+  differs: Zig [R 35 ]  Rust [E 35]
+  differs: Zig [R 38 ]  Rust [E 38]
+  differs: Zig [R 41 ]  Rust [E 41]
+  differs: Zig [R 44 ]  Rust [E 44]
+  differs: Zig [R 47 ]  Rust [E 47]
+  differs: Zig [R 50 ]  Rust [E 50]
+  differs: Zig [R 53 ]  Rust [E 53]
+  differs: Zig [R 56 ]  Rust [E 56]
+  differs: Zig [R 59 ]  Rust [E 59]
+answers the same 164, different 108 (A = <shared-engine>/zig-out/bin/stz_bytes.dll, B = <rust-target>/release/stz_bytes.dll)
+
+== per call (the same calls; classes: HANDLE-ARG = a handle id recorded in another process, HANDLE-ANSWER = the libraries number
+==   their handles differently, BOTH-REFUSE = both refuse with different texts, OTHER = read by hand below)
+  #2 HANDLE-ARG StzEngineBytesToHex(4294967392)
+      Zig  ('R', '')
+      Rust ('E', 'stzenginebytestohex: argument 1 is no live handle: its object was destroyed, or the number was never a handle')
+  #8 HANDLE-ARG StzEngineBytesToPercent(4376571674706)
+      Zig  ('R', '')
+      Rust ('E', 'stzenginebytestopercent: argument 1 is no live handle: its object was destroyed, or the number was never a handle')
+  #134 HANDLE-ARG StzEngineBytesFromPercent(365072220251, "/C:/dir/a%20b.txt")
+      Zig  ('R', '0')
+      Rust ('E', 'stzenginebytesfrompercent: argument 1 is no live handle: its object was destroyed, or the number was never a handle')
+  #135 HANDLE-ARG StzEngineBytesSize(365072220251)
+      Zig  ('R', '0')
+      Rust ('E', 'stzenginebytessize: argument 1 is no live handle: its object was destroyed, or the number was never a handle')
+  #136 HANDLE-ARG StzEngineBytesLeft(365072220251, 15)
+      Zig  ('R', '')
+      Rust ('E', 'stzenginebytesleft: argument 1 is no live handle: its object was destroyed, or the number was never a handle')
+bytes: calls 272; per call: same 164, differ 108 (HANDLE-ARG 108, HANDLE-ANSWER 0, BOTH-REFUSE 0, OTHER 0); no answer line: Zig 0, Rust 0
+  HANDLE-ARG: stzenginebytestopercent 57, stzenginebytesfrompercent 13, stzenginebytessize 13, stzenginebytesleft 13, stzenginebytestohex 12
+  calls with no dead handle (a real comparison): 164; same 164, different 0
+    by name: stzenginebytesfree 82, stzenginebytesfrom 69, stzenginebytesnew 13
+
+== reading
+Every difference is an argument that was a HANDLE in the recorded run. haro.exe's trace prints a handle argument as its number (not as <tag>, as replay.haro's header expects), so replay.haro keeps these calls and replays them in a new process, where the recorded id names no object: the Zig reads the unknown id as null and gives its neutral answer (0, the empty text, -1, or 'Bad parameter type!'), and the Rust refuses it ('argument 1 is no live handle'). That is the known divergence (a refusal where the Zig reads a stale handle as null), produced here by the replay itself, not by the application. No difference is new.
+The real comparisons are the creations (BytesFrom, BytesNew, which answer handles numbered the same way in both runs) and the frees; no bytes value call ran on a live handle.
