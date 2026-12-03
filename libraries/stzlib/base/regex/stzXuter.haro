@@ -52,6 +52,36 @@ func StzThoughtsWhy(pvThoughts, pnId)
 	return vLines
 end
 
+# A thought of a log with every thought it was made from, each once, the thought first: Why as plain data, for a
+# program that writes its own sentences.
+#
+#   pvThoughts   a log of thoughts, as Thoughts gives it
+#   pnId         the id of the thought asked about
+#   returns      a list of thoughts; [ ] for an unknown id
+func StzThoughtsWhyXT(pvThoughts, pnId)
+	vOut = []
+	vQueue = [ pnId ]
+	vSeen = []
+	nAt = 1
+	while nAt <= Len(vQueue)
+		nThis = vQueue[nAt]
+		nAt = nAt + 1
+		if nThis < 1 or nThis > Len(pvThoughts) or Find(vSeen, nThis) > 0
+			loop
+		end
+		vSeen + nThis
+		vOut + pvThoughts[nThis]
+		vFrom = pvThoughts[nThis][:dependson]
+		nFrom = Len(vFrom)
+		for nF = 1 to nFrom
+			if IsNumber(vFrom[nF])
+				vQueue + vFrom[nF]
+			end
+		end
+	end
+	return vOut
+end
+
 # A value as a person reads it in a Why line: a text as it is, a number in figures, a graph as "the graph".
 func StzThoughtShown(pxValue, ptMedium)
 	if IsString(pxValue)
@@ -128,6 +158,18 @@ class stzXuter from stzObject
 			StzRaise("Can't proceed! Trigger name already exists: " + pxTrigger[1])
 		end
 		@vTriggers + pxTrigger
+	end
+
+	# Registers a list of triggers, each a pair [ name, pattern ], in their order.
+	#
+	#   pvTriggers  a list of pairs
+	#   returns     nothing; the triggers are added
+	#   see         AddTrigger
+	def AddTriggers(pvTriggers)
+		nNew = Len(pvTriggers)
+		for nAt = 1 to nNew
+			this.AddTrigger(pvTriggers[nAt])
+		end
 	end
 
 	# TRUE if a trigger of that name is registered.
@@ -219,9 +261,9 @@ class stzXuter from stzObject
 		for nAt = 1 to nCodes
 			xPair = @vCodesPerTrigger[nAt]
 			if xPair[1] = pxTriggerName and StzIsTrue(StzIsFunctionValue(xPair[2]))
-				tCode = xPair[2]
+				xCode = xPair[2]
 				try
-					xValue = call tCode(xValue)
+					xValue = call xCode(xValue)
 				catch oErr
 					@vFailures + [ [ :trigger, pxTriggerName ], [ :value, xValue ], [ :error, Trim(oErr.Message()) ] ]
 				end
@@ -298,6 +340,15 @@ class stzXuter from stzObject
 		return StzThoughtsWhy(@vThoughts, pnId)
 	end
 
+	# The same as Why, as plain data: the thought and every thought it was made from.
+	#
+	#   pnId       a thought's id
+	#   returns    a list of thoughts, as Thoughts gives them
+	#   see        Why, StzThoughtsWhyXT
+	def WhyXT(pnId)
+		return StzThoughtsWhyXT(@vThoughts, pnId)
+	end
+
 	# Returns the codes that raised during the last run, one record each.
 	#
 	#   returns    a list of records [ :trigger, :value, :error ]; [ ] when no code raised
@@ -331,6 +382,13 @@ class stzXuter from stzObject
 	#   returns    a list of numbers, in the order of Matches
 	#   see        Matches
 	def Positions
+		return @vLastPositions
+	end
+	# Returns where each match of the last run ends; for these media a match is one item, so it ends where it starts.
+	#
+	#   returns    a list of numbers, in the order of Matches
+	#   see        Positions
+	def Lasts
 		return @vLastPositions
 	end
 	# Returns what the codes made of each match of the last run.

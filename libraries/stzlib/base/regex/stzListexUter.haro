@@ -330,6 +330,29 @@ class stzListexuter from stzObject
 	def Why(pnId)
 		return StzThoughtsWhy(this.Thoughts(), pnId)
 	end
+	# The same as Why, as plain data: the thought and every thought it was made from.
+	def WhyXT(pnId)
+		return StzThoughtsWhyXT(this.Thoughts(), pnId)
+	end
+	# Registers a list of triggers, each a pair [ name, list pattern ] or a list pattern alone, in their order.
+	def AddTriggers(pvTriggers)
+		nNew = Len(pvTriggers)
+		for nAt = 1 to nNew
+			this.AddTrigger(pvTriggers[nAt])
+		end
+	end
+	# Returns the position of the last item of each match of the last run.
+	#
+	#   returns    a list of numbers, parallel to Matches and Positions
+	#   see        Positions, Matches
+	def Lasts
+		vOut = []
+		nFound = Len(@vLastMatches)
+		for nAt = 1 to nFound
+			vOut + (@vLastPositions[nAt] + Len(@vLastMatches[nAt]) - 1)
+		end
+		return vOut
+	end
     # Returns the codes that raised during the last run, one record each.
     #
     #   returns    a list of records [ :trigger, :value, :error ]: the trigger whose code raised, the
@@ -619,9 +642,9 @@ class stzListexuter from stzObject
         for iLoopCodesPerTrigger1 = 1 to nCodesPerTrigger1Len
         	xPair = @vCodesPerTrigger[iLoopCodesPerTrigger1]
             if xPair[1] = pxTriggerName and StzIsTrue(StzIsFunctionValue(xPair[2]))
-                tCode = xPair[2]
+                xCode = xPair[2]
                 try
-                    xValue = call tCode(xValue)
+                    xValue = call xCode(xValue)
                 catch oErr
                     @vFailures + [ [ :trigger, pxTriggerName ], [ :value, xValue ], [ :error, Trim(oErr.Message()) ] ]
                 end

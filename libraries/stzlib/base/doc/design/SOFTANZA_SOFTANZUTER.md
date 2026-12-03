@@ -392,3 +392,63 @@ this desk and the Aicha desk. The approach holds there if the rules settle at le
 model, with at most 50 rules, and **not one settled answer wrong** -- a wrong answer given with certainty costs
 more than "I do not know". Below that, the domain is the models' and the Softanzuter keeps its three other places
 around them.
+
+## 14. S2a and S2b built (2026-12-03), and one point of section 13 changed by the first user's needs
+
+The Aicha desk's needs reached this desk as the building began (softanza `mailbox/stzlib-intelligence.md`, 2026-12-03
+22:14; aicha `doc/AICHA-DESIGN.md` section 9.13). Two facts in them changed where the shared state lives:
+
+- **Aicha's page runs in a visitor's browser with no library and no engine.** A Softanzuter "written in Haro alone,
+  with no engine call on its path, would run there as it is". The knowledge-graph class is not that.
+- **Aicha's knowledge is its own graph** (each fact keeps its file and its line), and it needs faculties it writes
+  itself, as code, reading and writing the same state.
+
+So the state of section 13 is held by the machine itself, as plain data, behind a small set of calls; the agent's
+knowledge-graph memory joins it on a computer in the next rung (S2b-2 below). What section 13 decided otherwise
+stands and is built.
+
+**`base/regex/stzSoftanzuter.haro`, one file, Haro alone** (`StzSoftanzuterQ()`):
+
+- **what is known**: `Seed`, `SeedXT` (a fact with its file and line). Seeds stay from one call to the next;
+- **readers**: `AddReader` (any Xuter: each match becomes the fact [ line, trigger's name, value ]) and `AddReaderF`
+  (a plain function of the line);
+- **thinking**: `AddRule` (patterns joined by their variables give facts; `[ :no, s, p, o ]` looks for an absence),
+  `AddRuleF` (the conclusion computed by a function of what was found) and `AddFaculty` (code that is handed the
+  mind each round, reads it with `Ask` and writes with `Conclude`);
+- **one call for one line**: `Think`, then `Thoughts`, `Facts`, `Has`, `Values`, `Ask`, `Settled`, `Rounds`,
+  `Failures`, `Refusals`, `Covered` (the stretches of the line that were read);
+- **Why as plain data**: `WhyXT` gives a thought with everything it rests on; each step has its kind, faculty, rule,
+  the words read with their first and last character, the fact written, the steps it rests on, its round, its source.
+
+The rules of the cascade are those of section 13, and each is held by an assertion: a rule only adds facts; the
+writes of a round wait until every rule of the round has looked, so two rules that disagree give the same result in
+either order; rules that look for an absence wait for the others; a fact against an absence relied on is refused and
+recorded; the bound on rounds (8 unless set) is recorded when reached and the thoughts so far are kept; no clock
+enters a thought. A time limit is not enforced: it would cut the same line differently on a slower machine, and
+Aicha replays its lines.
+
+**Guards.** `base/test/regex/softanzuter_s2_alone_narrated.haro` loads the one file and nothing else: 40 assertions
+on the Aicha desk's chains 1, 2 and 5 and on the rules above. Five faults planted in a copy of the file: four are
+caught, and the fifth changed nothing because the writes of a round already wait.
+`softanzuter_s2_narrated.haro` holds the library's Xuters as readers, on a French line with accents: 16 assertions.
+With S0, S1 and the two older guards: 153 assertions, all green on haro.exe.
+
+**Asked by the Aicha desk and added to the Xuters**: `AddTriggers` (a list in one call), `Lasts` (the last character
+of each match), `WhyXT` (Why as plain data), and a function value as code beside a function's name.
+
+**The time of one line** (`base/test/regex/_softanzuter_time.haro`, median of 20 calls, this machine, haro.exe):
+
+| what | time a line |
+|---|---|
+| the cascade alone: 100 facts, 20 rules, three readers that are functions, 5 rounds | about 1 ms |
+| the text Xuter alone: 500 triggers (8 ms to add them) | 26 ms |
+| both | 28 ms |
+
+Aicha's bound is 300 ms. The reading is nine tenths of the time and the thinking is not where the cost is: the text
+Xuter prepares each of its 500 patterns again on every line. That is S3's first finding, before S3 opens.
+
+**What remains of S2.**
+
+- **S2b-2 -- the agent.** `stzPIAgent.Pursue` on this cascade, and the settled facts written into `stzAgentMemory`
+  with their source. The security desk's guards on the agent run before and after.
+- **S2c, S2d, SG** as section 13 wrote them.

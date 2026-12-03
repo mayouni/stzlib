@@ -1,0 +1,354 @@
+load "../../regex/stzSoftanzuter.haro"
+
+# THE SOFTANZUTER, RUNG S2 -- perceive and think, ON HARO ALONE (SOFTANZUTER-REVIVAL-01 (a); SOFTANZA_SOFTANZUTER.md)
+#
+# This guard loads one file, base/regex/stzSoftanzuter.haro, and nothing else: no library, no engine. What passes here
+# runs wherever Haro runs, a browser included. Its readers are plain functions; the library's Xuters as readers are
+# held by softanzuter_s2_narrated.haro.
+#
+# The scenes are a small clinic's knowledge and the lines a person types (the Aicha desk's chains 1, 2 and 5):
+#
+#   1  "How much for two ultrasounds on Monday?"   three readers, a join, a computed total, an absence
+#   2  "And the pharmacy?"                         the question of the turn before is kept when the line asks nothing
+#   3  "Can I come on Sunday for a blood test?"    a rule of the owner, used twice in a chain, before any absence
+#   4  the rules of the cascade: the same facts under every order of the rules; a bound on rounds, recorded; a fact
+#      against an absence relied on, refused; a code that raises, recorded; the same input, the same thoughts
+#   5  what a person is shown: the steps as plain data, with the file and line of each fact used
+#
+# Run from base/test/regex:  haro softanzuter_s2_alone_narrated.haro
+
+$nPass = 0
+$nFail = 0
+$nCalls = 0
+
+func Scene(tTitle)
+	? ""
+	? "SCENARIO: " + tTitle
+end
+
+func Check(tWhat, xGot, xExpected)
+	bSame = false
+	if IsString(xGot) and IsString(xExpected)
+		bSame = (xGot = xExpected)
+	elseif IsNumber(xGot) and IsNumber(xExpected)
+		bSame = (xGot = xExpected)
+	end
+	if bSame
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+		? "    expected: " + String(xExpected)
+		? "    got:      " + String(xGot)
+	end
+end
+
+# 1 for true, 0 for false: a verdict as a number
+func Yes(bValue)
+	if bValue
+		return 1
+	end
+	return 0
+end
+
+# where a word starts in a line (1 for its first character), 0 when it is not there; capitals count
+func PlaceOf(tLine, tWord)
+	nLine = Len(tLine)
+	nWord = Len(tWord)
+	for nStart = 1 to nLine - nWord + 1
+		bHere = true
+		for nK = 1 to nWord
+			if tLine[nStart + nK - 1] != tWord[nK]
+				bHere = false
+				exit
+			end
+		end
+		if bHere
+			return nStart
+		end
+	end
+	return 0
+end
+
+# a reading [ what, value, first, last, read ] when the word stands in the line
+func ReadingOf(tLine, tWord, tWhat, xValue)
+	nAt = PlaceOf(tLine, tWord)
+	if nAt = 0
+		return []
+	end
+	return [ tWhat, xValue, nAt, nAt + Len(tWord) - 1, tWord ]
+end
+
+func AddIfRead(vReadings, vOne)
+	vOut = vReadings
+	if Len(vOne) > 0
+		vOut + vOne
+	end
+	return vOut
+end
+
+# the readers: each a function of the line
+func ReadNumbers(tLine)
+	vOut = []
+	vOut = AddIfRead(vOut, ReadingOf(tLine, "two", "count", 2))
+	vOut = AddIfRead(vOut, ReadingOf(tLine, "ten", "count", 10))
+	return vOut
+end
+func ReadWords(tLine)
+	vOut = []
+	vOut = AddIfRead(vOut, ReadingOf(tLine, "ultrasound", "names", "ultrasound"))
+	vOut = AddIfRead(vOut, ReadingOf(tLine, "pharmacy", "names", "pharmacy"))
+	vOut = AddIfRead(vOut, ReadingOf(tLine, "blood test", "names", "blood-test"))
+	vOut = AddIfRead(vOut, ReadingOf(tLine, "How much", "asks", "costs"))
+	return vOut
+end
+func ReadDays(tLine)
+	vOut = []
+	vOut = AddIfRead(vOut, ReadingOf(tLine, "Monday", "day", "monday"))
+	vOut = AddIfRead(vOut, ReadingOf(tLine, "Sunday", "day", "sunday"))
+	return vOut
+end
+func ReadAndRaise(tLine)
+	Raise("this reader cannot read")
+	return []
+end
+
+# a conclusion that is computed: the count times the price of one
+func Total(vFound)
+	return [ [ "answer", "total", vFound[:n] * vFound[:p] ] ]
+end
+func OneMore(vFound)
+	return [ [ "counter", "at", vFound[:v] + 1 ] ]
+end
+func RuleThatRaises(vFound)
+	Raise("this rule cannot reckon")
+	return []
+end
+
+# a faculty written as code: it reads the mind and concludes through it
+func Greets(oMind)
+	$nCalls = $nCalls + 1
+	vFound = oMind.AskXT([ "line", "names", "?x" ])
+	nFound = Len(vFound)
+	for nAt = 1 to nFound
+		oMind.Conclude("greeter", [ "answer", "mentions", vFound[nAt][1][1][2] ], vFound[nAt][2], "")
+	end
+end
+
+# the clinic: what its folder knows, each fact with its file and line
+func Clinic
+	oMind = StzSoftanzuterQ()
+	oMind.SeedXT("ultrasound", "costs", 15000, "prices.txt:3")
+	oMind.SeedXT("sahel-clinic", "closed-on", "sunday", "hours.txt:2")
+	oMind.SeedXT("sahel-clinic", "closes-at", "18:00", "hours.txt:1")
+	oMind.SeedXT("pharmacy", "closes-at", "20:00", "hours.txt:4")
+	oMind.SeedXT("blood-test", "done-at", "laboratory", "services.txt:5")
+	oMind.SeedXT("laboratory", "part-of", "diagnostics", "places.txt:1")
+	oMind.SeedXT("diagnostics", "part-of", "sahel-clinic", "places.txt:2")
+	oMind.AddReaderF("numbers", "ReadNumbers")
+	oMind.AddReaderF("words", "ReadWords")
+	oMind.AddReaderF("days", "ReadDays")
+	return oMind
+end
+
+# the rules of scene 3, in the order asked: 1 as written, 2 reversed
+func ComeRules(oMind, nOrder)
+	vNames = [ "part-closed", "where", "cannot", "can" ]
+	vWhens = [ [ [ "?part", "part-of", "?whole" ], [ "?whole", "closed-on", "?d" ] ],
+	           [ [ "line", "names", "?svc" ], [ "?svc", "done-at", "?place" ] ],
+	           [ [ "line", "place", "?pl" ], [ "line", "day", "?d" ], [ "?pl", "closed-on", "?d" ] ],
+	           [ [ "line", "place", "?pl" ], [ "line", "day", "?d" ], [ :no, "?pl", "closed-on", "?d" ] ] ]
+	vThens = [ [ [ "?part", "closed-on", "?d" ] ],
+	           [ [ "line", "place", "?place" ] ],
+	           [ [ "answer", "can-come", "no" ] ],
+	           [ [ "answer", "can-come", "yes" ] ] ]
+	for nAt = 1 to 4
+		nPick = nAt
+		if nOrder = 2
+			nPick = 5 - nAt
+		end
+		oMind.AddRule(vNames[nPick], vWhens[nPick], vThens[nPick])
+	end
+end
+
+# two rules that fire in the same round and disagree: flag writes what quiet relies on the absence of
+func Lamp(nOrder)
+	oMind = StzSoftanzuterQ()
+	oMind.Seed("lamp", "is", "here")
+	oMind.AddRule("first", [ [ "lamp", "is", "here" ], [ :no, "lamp", "was", "seen" ] ], [ [ "lamp", "step", "one" ] ])
+	if nOrder = 1
+		oMind.AddRule("flag", [ [ "lamp", "step", "one" ] ], [ [ "lamp", "flag", "on" ] ])
+	end
+	oMind.AddRule("quiet", [ [ "lamp", "step", "one" ], [ :no, "lamp", "flag", "on" ] ], [ [ "lamp", "mode", "quiet" ] ])
+	if nOrder = 2
+		oMind.AddRule("flag", [ [ "lamp", "step", "one" ] ], [ [ "lamp", "flag", "on" ] ])
+	end
+	oMind.Think("go")
+	return oMind
+end
+
+# every fact of a mind as one text, the facts sorted: two minds hold the same facts when these are the same
+func FactsAsText(oMind)
+	vFacts = oMind.Facts()
+	vTexts = []
+	nFacts = Len(vFacts)
+	for nAt = 1 to nFacts
+		vTexts + oMind.Shown(vFacts[nAt])
+	end
+	for nPass = 2 to nFacts
+		tKeep = vTexts[nPass]
+		nBack = nPass - 1
+		while nBack >= 1
+			if vTexts[nBack] > tKeep
+				vTexts[nBack + 1] = vTexts[nBack]
+				nBack = nBack - 1
+			else
+				exit
+			end
+		end
+		vTexts[nBack + 1] = tKeep
+	end
+	tAll = ""
+	for nAt = 1 to nFacts
+		tAll = tAll + vTexts[nAt] + ";"
+	end
+	return tAll
+end
+
+# the thoughts of a call as one text, in their order
+func ThoughtsAsText(oMind)
+	vT = oMind.Thoughts()
+	tAll = ""
+	nT = Len(vT)
+	for nAt = 1 to nT
+		tAll = tAll + String(vT[nAt][:id]) + ":" + vT[nAt][:kind] + ":" + vT[nAt][:rule] + ":" + oMind.Shown(vT[nAt][:wrote]) + ":" + oMind.Shown(vT[nAt][:from]) + ";"
+	end
+	return tAll
+end
+
+Scene("1. How much for two ultrasounds on Monday?")
+	oM1 = Clinic()
+	oM1.AddRule("price", [ [ "line", "names", "?x" ], [ "line", "asks", "costs" ], [ "?x", "costs", "?p" ] ], [ [ "line", "unit-price", "?p" ] ])
+	oM1.AddRuleF("total", [ [ "line", "unit-price", "?p" ], [ "line", "count", "?n" ] ], "Total")
+	oM1.AddRule("open", [ [ "line", "day", "?d" ], [ :no, "sahel-clinic", "closed-on", "?d" ] ], [ [ "answer", "open-on", "?d" ] ])
+	oM1.Think("How much for two ultrasounds on Monday?")
+	Check("the numbers reader read two, the words reader the name and the question, the days reader Monday",
+	      Yes(oM1.Has("line", "count", 2) and oM1.Has("line", "names", "ultrasound") and oM1.Has("line", "asks", "costs") and oM1.Has("line", "day", "monday")), 1)
+	Check("the price of one came from the folder's fact, joined on the name", oM1.Values("line", "unit-price")[1], 15000)
+	Check("the total was computed from what two faculties wrote: 30000", oM1.Values("answer", "total")[1], 30000)
+	Check("no fact says the clinic is closed on Monday, so it is open", Yes(oM1.Has("answer", "open-on", "monday")), 1)
+	Check("the thoughts settled", Yes(oM1.Settled()), 1)
+	Check("what the readers read covers four stretches of the line", Len(oM1.Covered()), 4)
+	Check("...the first of them the words How much, 1 to 8", oM1.Shown(oM1.Covered()[1]), "[ 1, 8 ]")
+
+Scene("2. And the pharmacy? -- after: When does Sahel Clinic close?")
+	oM2 = Clinic()
+	oM2.Seed("turn", "asked", "closes-at")
+	oM2.AddRule("keep the question", [ [ "line", "names", "?x" ], [ "turn", "asked", "?r" ], [ :no, "line", "asks", "?any" ] ], [ [ "line", "asks-kept", "?r" ] ])
+	oM2.AddRule("answer it", [ [ "line", "names", "?x" ], [ "line", "asks-kept", "?r" ], [ "?x", "?r", "?v" ] ], [ [ "answer", "?r", "?v" ] ])
+	oM2.Think("And the pharmacy?")
+	Check("the line asks nothing, so the question of the turn before is kept", Yes(oM2.Has("line", "asks-kept", "closes-at")), 1)
+	Check("...and answered for the new name: 20:00", oM2.Values("answer", "closes-at")[1], "20:00")
+	oM2.Think("How much for two ultrasounds on Monday?")
+	Check("a line that asks its own question does not take the old one", Yes(oM2.Has("line", "asks-kept", "closes-at")), 0)
+	Check("the seeds stay from one call to the next", Yes(oM2.Has("turn", "asked", "closes-at")), 1)
+	Check("...and what the call before read does not", Yes(oM2.Has("line", "names", "pharmacy")), 0)
+
+Scene("3. Can I come on Sunday for a blood test?")
+	oM3 = Clinic()
+	ComeRules(oM3, 1)
+	oM3.Think("Can I come on Sunday for a blood test?")
+	Check("the owner's rule closed the laboratory through two parts-of", Yes(oM3.Has("laboratory", "closed-on", "sunday")), 1)
+	Check("the answer is no", oM3.Values("answer", "can-come")[1], "no")
+	Check("...and never yes: the rule that looks for an absence waited for the others", Yes(oM3.Has("answer", "can-come", "yes")), 0)
+	oM3.Think("Can I come on Monday for a blood test?")
+	Check("on Monday nothing closes the laboratory, so the answer is yes", oM3.Values("answer", "can-come")[1], "yes")
+
+Scene("4. The rules of the cascade")
+	oA = Clinic()
+	ComeRules(oA, 1)
+	oA.Think("Can I come on Sunday for a blood test?")
+	oB = Clinic()
+	ComeRules(oB, 2)
+	oB.Think("Can I come on Sunday for a blood test?")
+	Check("the rules in the opposite order reach the same facts", FactsAsText(oB), FactsAsText(oA))
+	oC = Clinic()
+	ComeRules(oC, 1)
+	oC.Think("Can I come on Sunday for a blood test?")
+	Check("the same seeds and the same line give the same thoughts, in the same order", ThoughtsAsText(oC), ThoughtsAsText(oA))
+
+	oLoop = StzSoftanzuterQ()
+	oLoop.Seed("counter", "at", 1)
+	oLoop.AddRuleF("one more", [ [ "counter", "at", "?v" ] ], "OneMore")
+	oLoop.SetRounds(4)
+	oLoop.Think("go")
+	Check("a rule that feeds itself is stopped by the bound of rounds", oLoop.Rounds(), 4)
+	Check("...the thoughts are not settled", Yes(oLoop.Settled()), 0)
+	Check("...the refusal is recorded, with its reason", Left(oLoop.Refusals()[1][:reason], 7), "rounds:")
+	Check("...and the thoughts of the rounds that ran are kept: the counter reached 5", Yes(oLoop.Has("counter", "at", 5)), 1)
+
+	oBad = StzSoftanzuterQ()
+	oBad.Seed("lamp", "is", "here")
+	oBad.AddRule("quiet", [ [ "lamp", "is", "here" ], [ :no, "lamp", "flag", "on" ] ], [ [ "lamp", "mode", "quiet" ] ])
+	oBad.AddRule("flag", [ [ "lamp", "mode", "quiet" ] ], [ [ "lamp", "flag", "on" ] ])
+	oBad.Think("go")
+	Check("a fact that goes against an absence already relied on is refused", Yes(oBad.Has("lamp", "flag", "on")), 0)
+	Check("...and the refusal is recorded, with the fact it refused", oBad.Shown(oBad.Refusals()[1][:wanted]), "[ lamp, flag, on ]")
+	Check("...its reason named", Left(oBad.Refusals()[1][:reason], 8), "absence:")
+
+	Check("two rules of one round that disagree give the same facts in either order", FactsAsText(Lamp(2)), FactsAsText(Lamp(1)))
+	oLamp = Lamp(1)
+	Check("...the rule that relied on the absence stands, and the fact against it is refused", Yes(oLamp.Has("lamp", "mode", "quiet") and not oLamp.Has("lamp", "flag", "on")), 1)
+
+	oFail = Clinic()
+	oFail.AddReaderF("broken reader", "ReadAndRaise")
+	oFail.AddRuleF("broken rule", [ [ "line", "names", "?x" ] ], "RuleThatRaises")
+	oFail.AddRule("price", [ [ "line", "names", "?x" ], [ "?x", "costs", "?p" ] ], [ [ "answer", "price", "?p" ] ])
+	oFail.Think("an ultrasound")
+	Check("a reader and a rule whose code raises are each recorded as a failure", Len(oFail.Failures()), 2)
+	Check("...with what went wrong", oFail.Failures()[1][:reason], "raised: this reader cannot read")
+	Check("...and the other faculties still conclude", oFail.Values("answer", "price")[1], 15000)
+
+	$nCalls = 0
+	oCode = Clinic()
+	oCode.AddFaculty("greeter", "Greets")
+	oCode.Think("the pharmacy")
+	Check("a faculty written as code reads the mind and concludes through it", Yes(oCode.Has("answer", "mentions", "pharmacy")), 1)
+	Check("...it is called each round, and a fact it writes again is not written twice", Yes($nCalls >= 2 and Len(oCode.Values("answer", "mentions")) = 1), 1)
+
+	bRefused = false
+	try
+		oCode.AddRule("loose", [ [ "line", "names", "?x" ] ], [ [ "answer", "is", "?never" ] ])
+	catch oErr
+		bRefused = true
+	end
+	Check("a rule that writes a variable no pattern finds is refused when it is added", Yes(bRefused), 1)
+
+Scene("5. What a person is shown")
+	nTotal = oM1.IdOfFact("answer", "total", 30000)
+	vSteps = oM1.WhyXT(nTotal)
+	Check("the total rests on five steps: itself, the price of one, the count, and what the price rests on", Yes(Len(vSteps) >= 5), 1)
+	Check("the first step is the total, written by the rule total", vSteps[1][:rule], "total")
+	Check("...it names the steps it rests on", Len(vSteps[1][:from]), 2)
+	nFromFile = 0
+	nReadTwo = 0
+	nSteps = Len(vSteps)
+	for nAt = 1 to nSteps
+		if vSteps[nAt][:source] = "prices.txt:3"
+			nFromFile = nFromFile + 1
+		end
+		if vSteps[nAt][:read] = "two" and vSteps[nAt][:first] = 14 and vSteps[nAt][:last] = 16 and vSteps[nAt][:faculty] = "numbers"
+			nReadTwo = nReadTwo + 1
+		end
+	end
+	Check("one step is the folder's fact, with its file and its line", nFromFile, 1)
+	Check("one step is the word two, read by the numbers faculty at 14 to 16", nReadTwo, 1)
+	Check("every step is plain data: a kind, a faculty, a fact of three terms", Yes(IsString(vSteps[2][:kind]) and IsString(vSteps[2][:faculty]) and Len(vSteps[2][:wrote]) = 3), 1)
+	Check("the same steps read as lines, for a quick look", Left(oM1.Why(nTotal)[1], 1), "#")
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
