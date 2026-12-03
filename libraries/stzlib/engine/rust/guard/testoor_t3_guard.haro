@@ -1,0 +1,387 @@
+# testoor_t3_guard.haro -- the frozen host guard of unit T3 of the testoor group, on haro.exe
+#
+# WHAT THIS IS. The testoor group is ported in five units (TESTOOR-SPLIT-01); a stz_testoor library registers all 14
+# names from unit T1. This guard judges T3's one name, stzenginetestoorimpact: the impact record of a change over the
+# program's own graph -- the reach (the changed ids and their callers), the names a tour would mention them by, the
+# tours to walk again; with protocol 3 the reach widened by every open node and the nodes each open node caps; and with
+# a diff, the ids its lines fall in. Expected values were fixed BEFORE either library ran: scene 1 reads the golden
+# files of base/testoor/golden/ (protocol2/impact, protocol3/impact and haro/impact), copied byte for byte from stzlib
+# 9f08c4dec into fixtures/testoor/ (MANIFEST.txt holds each file's SHA-256), and builds each haro/impact request as
+# testoor_golden_test.zig builds it; scenes 2 and 3 were read from engine/src/testoor_graph.zig, testoor_diff.zig,
+# testoor_harograph.zig, testoor_json.zig, testoor_api.zig and ring_bridge_testoor.zig at 9f08c4dec (their test blocks
+# first) and computed by hand, then checked by a second implementation of the same rules, which reproduces the nine
+# golden records of scene 1.
+#
+# THE TOURS' NAMES. The Zig's golden test asks the reader (testoor_reader.zig namesOf, unit T5) for the names each tour
+# file calls; this guard carries them, read by hand from fixtures/testoor/haro/impact/*/tours/*.txt by namesOf's rule:
+# every identifier followed by ( outside a string or a comment, in the order first met, once. t_gross.txt calls
+# Scenario, Then and Gross; t_label.txt Scenario, Then and Label; t_twice.txt Scenario, Then and Twice (after a dot).
+#
+# STATE. None: impact keeps nothing between calls. Run it with TESTOOR_SCHEDULE unset all the same.
+#
+# A request is written with ' for each double quote and ~ for each backslash; Js() turns them into " and \ first.
+#
+#   0    the seam: impact answers
+#   1    the nine golden records, each compared byte for byte with its expected.json
+#   2    the graph record, the reach, the names and the selection; protocol 3's widened reach and caps
+#   3    a change read from a diff: where its lines land, quiet lines, removed definitions, tours, files outside
+#   4    THE REQUEST RULE: a wrong argument, a request that is no JSON or has no graph; and, each in a child process
+#        (testoor_t3_refusal.haro, on the same haro), two hunk headers at the edge of i64 and a request nested 200,000
+#        levels deep, each answered: the Zig steps a hunk's counters without a check, and reads a request by recursion
+#
+# THE LAW. This file and testoor_t3_refusal.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03),
+# made before either library ran under them, with the fixtures they read. They run unchanged against the Zig library
+# (built at 9f08c4dec) and against the Rust library, and the result files sit in results/. They are never edited to
+# pass.
+#
+# RUN, from this folder:
+#   STZ_TESTOOR_DLL=<absolute path of the library> haro testoor_t3_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 61 -- 1 for the seam; 9, 20, 20 and 11 in scenes 1 to 4.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 61
+$tDll = SysGet("STZ_TESTOOR_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_TESTOOR_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "testoor T3 guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tBs = Char(92)
+$tLF = Char(10)
+$tFx = CurrentDir() + "/fixtures/testoor/"
+$tCapEa = Char(195) + Char(137) + "a"                              # U+00C9, then a
+$tEa = Char(195) + Char(169) + "a"                                 # U+00E9, then a
+$kRequest = "the request is missing a field the core reads"
+$kJson = "the request is not a JSON document"
+# the graph testoor_diff.zig's tests read changes against: a file's statements, a function, two classes' methods, a library
+$tUnit = "{'fold':'ascii','nodes':[{'id':'<top>:inv.haro','name':'<top>','kind':'top','file':'inv.haro','line':0},{'id':'Gross','name':'Gross','kind':'function','file':'inv.haro','line':3},{'id':'stzA.Run','name':'Run','kind':'method','file':'inv.haro','line':10},{'id':'stzB.Run','name':'Run','kind':'method','file':'inv.haro','line':15},{'id':'Round2','name':'Round2','kind':'function','file':'lib/money.ring','line':3}],'edges':[],'files':['inv.haro','lib/money.ring','lib/consts.ring'],'classes':[{'name':'stzA','parent':'','file':'inv.haro','line':8},{'name':'stzB','parent':'stzA','file':'inv.haro','line':14}]}"
+# a cycle of callers, and a caller of another id
+$tCycle = "{'fold':'ascii','edges':[{'from':'B','to':'A'},{'from':'C','to':'B'},{'from':'A','to':'C'},{'from':'D','to':'Z'}]}"
+# a unit whose file runs Setup when it is loaded, and Setup calls Rate
+$tTop = "{'fold':'ascii','nodes':[{'id':'<top>:m.haro','name':'<top>','kind':'top','file':'m.haro'},{'id':'Setup','name':'Setup','kind':'function'},{'id':'Rate','name':'Rate','kind':'function'},{'id':'Alone','name':'Alone','kind':'function'}],'edges':[{'from':'<top>:m.haro','to':'Setup'},{'from':'Setup','to':'Rate'}]}"
+# four tours, each naming one name
+$tFour = "'tours':[{'file':'t1','names':['callee']},{'file':'t2','names':['CALLER']},{'file':'t3','names':['other']},{'file':'t4','names':[]}]"
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 4, in a child process" + $tQ)
+
+Scene("0. the seam: impact answers", 0)
+Scene("1. the golden records", 1)
+Scene("2. the graph, the reach and the selection", 2)
+Scene("3. a change read from a diff", 3)
+Scene("4. the request rule, and requests at the edges", 4)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "testoor T3 guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneGolden()
+		elseif nWhich = 2
+			SceneGraph()
+		elseif nWhich = 3
+			SceneDiff()
+		else
+			SceneRequestRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a request written with ' for " and ~ for a backslash
+func Js(tText)
+	return SubStr(SubStr(tText, "'", $tQ), "~", $tBs)
+end
+
+# a text as the core's buffer writes it: quotes, and the five escapes (backslash, quote, TAB, LF, CR)
+func Esc(tText)
+	tE = SubStr(tText, $tBs, $tBs + $tBs)
+	tE = SubStr(tE, $tQ, $tBs + $tQ)
+	tE = SubStr(tE, Char(9), $tBs + "t")
+	tE = SubStr(tE, $tLF, $tBs + "n")
+	tE = SubStr(tE, Char(13), $tBs + "r")
+	return $tQ + tE + $tQ
+end
+
+# the answer to a request, compared with what is wanted; a refusal fails the assertion
+func ChkI(tWhat, tReq, tWant)
+	try
+		Chk(tWhat, stzenginetestoorimpact(tReq), tWant)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- raised: " + e
+	end
+end
+
+# a golden record: the answer and a line feed, byte for byte the case's expected.json
+func ChkGolden(tWhat, tReq, tCase)
+	try
+		Chk(tWhat, stzenginetestoorimpact(tReq) + $tLF, Read($tFx + tCase + "/expected.json"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- raised: " + e
+	end
+end
+
+# a refusal: the library's own (it names the group, and it is not Haro's R3), saying tKind when tKind is not ""
+func Judge(tWhat, tGot, tKind)
+	nKind = 1
+	if tKind = ""
+		nKind = 1
+	else
+		nKind = SubStr(tGot, tKind)
+	end
+	if Left(tGot, 8) = "REFUSED " and nKind > 0 and SubStr(Lower(tGot), "testoor") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + Left(tGot, 300) + ", wanted a refusal naming the group and saying: " + tKind
+	end
+end
+
+func ChkBad(tWhat, tReq, tKind)
+	tGot = ""
+	try
+		tGot = "ANSWER " + String(stzenginetestoorimpact(Js(tReq)))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge(tWhat, tGot, tKind)
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "testoor_t3_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkChildAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + Left(tGot, 300) + ", wanted ANSWER " + tWant
+	end
+end
+
+# a tour as testoor_golden_test.zig hands it to the core: its file, its path under tours/ when the case holds a diff,
+# and the names it calls (written with ', joined by commas)
+func TourJson(tFile, nAt, tNames)
+	tT = "{" + $tQ + "file" + $tQ + ":" + Esc(tFile)
+	if nAt = 1
+		tT = tT + "," + $tQ + "at" + $tQ + ":" + Esc("tours/" + tFile)
+	end
+	return tT + "," + $tQ + "names" + $tQ + ":[" + Js(tNames) + "]}"
+end
+
+# a haro/impact request as testoor_golden_test.zig builds it: protocol 3, the case's graph.json, the ids of its
+# changed.txt (one id and a line feed in each case here), its diff.patch with an empty root and repo and the texts of
+# src/ (tSrc: the one file's path, or ""), then the tours in the order of their file names
+func HaroRequest(tCase, vTours, tSrc)
+	tDir = $tFx + "haro/impact/" + tCase + "/"
+	tR = Js("{'protocol':3,'graph':") + Read(tDir + "graph.json") + Js(",'changed':[")
+	if FExists(tDir + "changed.txt")
+		tId = Read(tDir + "changed.txt")
+		if Right(tId, 1) = $tLF
+			tId = Left(tId, Len(tId) - 1)
+		end
+		if tId = ""
+			tId = ""
+		else
+			tR = tR + Esc(tId)
+		end
+	end
+	tR = tR + "]"
+	nAt = 0
+	if FExists(tDir + "diff.patch")
+		nAt = 1
+		tR = tR + Js(",'diff':") + Esc(Read(tDir + "diff.patch")) + Js(",'root':'','repo':'','texts':[")
+		if tSrc = ""
+			tR = tR + "]"
+		else
+			tR = tR + Js("{'path':") + Esc(tSrc) + Js(",'text':") + Esc(Read(tDir + "src/" + tSrc + ".txt")) + "}]"
+		end
+	end
+	tR = tR + Js(",'tours':[")
+	nCount = Len(vTours)
+	for i = 1 to nCount
+		if i > 1
+			tR = tR + ","
+		end
+		tR = tR + TourJson(vTours[i][1], nAt, vTours[i][2])
+	end
+	return tR + "]}"
+end
+
+# ---- scene 0: the seam (1) --------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	try
+		Chk("stzenginetestoorimpact answers: an empty graph", stzenginetestoorimpact(Js("{'graph':{}}")), Js("{'testoor':'logbook','kind':'impact','protocol':2,'subject':'','changed':[],'method':'','complete':true,'why':'','names':[],'selected':[],'skipped':[]}"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestoorimpact raised: " + e
+	end
+end
+
+# ---- scene 1: the golden records (9) ------------------------------------------------------------------------------------
+
+func SceneGolden
+	vTwo = [["t_gross.txt", "'Scenario','Then','Gross'"], ["t_label.txt", "'Scenario','Then','Label'"]]
+	vThree = [["t_gross.txt", "'Scenario','Then','Gross'"], ["t_label.txt", "'Scenario','Then','Label'"], ["t_twice.txt", "'Scenario','Then','Twice'"]]
+	ChkGolden("protocol 2, 01_complete: a complete graph selects by the reach's names", Read($tFx + "protocol2/impact/01_complete/request.json"), "protocol2/impact/01_complete")
+	ChkGolden("protocol 2, 02_open_graph: an open node selects every tour", Read($tFx + "protocol2/impact/02_open_graph/request.json"), "protocol2/impact/02_open_graph")
+	ChkGolden("protocol 2, 03_two_changed: two changed nodes", Read($tFx + "protocol2/impact/03_two_changed/request.json"), "protocol2/impact/03_two_changed")
+	ChkGolden("protocol 3, 04_reach_widened_capped: the reach widened by an open node, and the nodes it caps", Read($tFx + "protocol3/impact/04_reach_widened_capped/request.json"), "protocol3/impact/04_reach_widened_capped")
+	ChkGolden("haro, I1: the face's names select a tour", HaroRequest("I1_names_select_a_tour", vTwo, ""), "haro/impact/I1_names_select_a_tour")
+	ChkGolden("haro, I2: an open node selects every tour", HaroRequest("I2_an_open_node_selects_every_tour", vTwo, ""), "haro/impact/I2_an_open_node_selects_every_tour")
+	ChkGolden("haro, I3: a diff selects by the lines it changed", HaroRequest("I3_a_diff_selects_by_the_lines_it_changed", vThree, ""), "haro/impact/I3_a_diff_selects_by_the_lines_it_changed")
+	ChkGolden("haro, I4: a line no node holds selects every tour", HaroRequest("I4_a_line_no_node_holds_selects_every_tour", vThree, ""), "haro/impact/I4_a_line_no_node_holds_selects_every_tour")
+	ChkGolden("haro, I5: a line that holds no code changes nothing", HaroRequest("I5_a_line_that_holds_no_code_changes_nothing", vThree, "inv.haro"), "haro/impact/I5_a_line_that_holds_no_code_changes_nothing")
+end
+
+# ---- scene 2: the graph, the reach and the selection (20) ---------------------------------------------------------------
+
+func SceneGraph
+	tHead = "{'testoor':'logbook','kind':'impact','protocol':2,'subject':''"
+	ChkI("the graph record: a key it does not know is ignored, an open node makes it not complete and names the cause, an edge with no from is dropped", Js("{'graph':{'testoor':'graph','protocol':2,'fold':'ascii','future':1,'nodes':[{'id':'f.A','name':'A','line':3,'colour':'red'},{'id':'f.B','open':true,'line':9}],'edges':[{'from':'f.B','to':'f.A','kind':'call','line':10},{'to':'no-from'}]},'changed':['f.A']}"), Js(tHead + ",'changed':['f.A'],'method':'f.A','complete':false,'why':'node f.B dispatches by a name built at run time (line 9)','names':['a','f.b'],'selected':[],'skipped':[]}"))
+	ChkI("a record that says complete:false keeps its own reason", Js("{'graph':{'complete':false,'why':'gave up at line 4'},'changed':['X']}"), Js(tHead + ",'changed':['X'],'method':'X','complete':false,'why':'gave up at line 4','names':['X'],'selected':[],'skipped':[]}"))
+	ChkI("an empty record and no change: a complete, empty graph, and no method", Js("{'graph':{},'changed':[]}"), Js(tHead + ",'changed':[],'method':'','complete':true,'why':'','names':[],'selected':[],'skipped':[]}"))
+	ChkI("complete written as a text is not true: the graph is not complete", Js("{'graph':{'complete':'yes'}}"), Js(tHead + ",'changed':[],'method':'','complete':false,'why':'the graph is not complete','names':[],'selected':[],'skipped':[]}"))
+	ChkI("the reach is the closure of callers, found in order, and a cycle ends", Js("{'graph':" + $tCycle + ",'changed':['a'],'protocol':3}"), Js("{'testoor':'logbook','kind':'impact','protocol':3,'subject':'','changed':['a'],'method':'a','complete':true,'why':'','names':['a','b','c'],'selected':[],'skipped':[],'reach':['a','B','C'],'widened':[],'capped':[]}"))
+	ChkI("two changed ids, none repeated under the fold: Z, A, then their callers", Js("{'graph':" + $tCycle + ",'changed':['Z','z','A']}"), Js(tHead + ",'changed':['Z','z','A'],'method':'Z','complete':true,'why':'','names':['z','a','d','b','c'],'selected':[],'skipped':[]}"))
+	ChkI("a complete graph selects by name, under the fold", Js("{'graph':{'fold':'ascii','edges':[{'from':'Caller','to':'Callee'}]},'changed':['Callee']," + $tFour + "}"), Js(tHead + ",'changed':['Callee'],'method':'Callee','complete':true,'why':'','names':['callee','caller'],'selected':['t1','t2'],'skipped':['t3','t4']}"))
+	ChkI("a graph that is not complete selects every tour", Js("{'graph':{'fold':'ascii','complete':false,'why':'open','edges':[{'from':'Caller','to':'Callee'}]},'changed':['Callee']," + $tFour + "}"), Js(tHead + ",'changed':['Callee'],'method':'Callee','complete':false,'why':'open','names':['callee','caller'],'selected':['t1','t2','t3','t4'],'skipped':[]}"))
+	ChkI("with no fold, callee is not Callee", Js("{'graph':{'edges':[{'from':'Caller','to':'Callee'}]},'changed':['Callee'],'tours':[{'file':'t1','names':['callee']},{'file':'t2','names':['Caller']}]}"), Js(tHead + ",'changed':['Callee'],'method':'Callee','complete':true,'why':'','names':['Callee','Caller'],'selected':['t2'],'skipped':['t1']}"))
+	ChkI("a fold of ASCII in capitals is no fold", Js("{'graph':{'fold':'ASCII','edges':[{'from':'Caller','to':'Callee'}]},'changed':['Callee'],'tours':[{'file':'t1','names':['callee']},{'file':'t2','names':['Caller']}]}"), Js(tHead + ",'changed':['Callee'],'method':'Callee','complete':true,'why':'','names':['Callee','Caller'],'selected':['t2'],'skipped':['t1']}"))
+	ChkI("the ascii fold folds A to Z only: E acute is not e acute", Js("{'graph':{'fold':'ascii','nodes':[{'id':'" + $tCapEa + "'}]},'changed':['" + $tEa + "'],'tours':[{'file':'t','names':['" + $tCapEa + "']}]}"), Js(tHead + ",'changed':['" + $tEa + "'],'method':'" + $tEa + "','complete':true,'why':'','names':['" + $tEa + "'],'selected':[],'skipped':['t']}"))
+	ChkI("a change that reaches a file's own statements selects every tour", Js("{'graph':" + $tTop + ",'changed':['Rate'],'tours':[{'file':'t1','names':['alone']},{'file':'t2','names':[]}]}"), Js(tHead + ",'changed':['Rate'],'method':'Rate','complete':true,'why':'','names':['rate','setup','<top>'],'selected':['t1','t2'],'skipped':[]}"))
+	ChkI("a function only the tour names selects that tour alone", Js("{'graph':" + $tTop + ",'changed':['Alone'],'tours':[{'file':'t1','names':['alone']},{'file':'t2','names':[]}]}"), Js(tHead + ",'changed':['Alone'],'method':'Alone','complete':true,'why':'','names':['alone'],'selected':['t1'],'skipped':['t2']}"))
+	ChkI("protocol 3: the reach widened by every open node and its callers, and the nodes each open node caps", Js("{'graph':{'fold':'ascii','nodes':[{'id':'A'},{'id':'B'},{'id':'X','open':true},{'id':'C'},{'id':'D'},{'id':'L1'},{'id':'L2'},{'id':'Z','open':true},{'id':'Q'},{'id':'<top>:m.haro','name':'<top>','kind':'top'}],'edges':[{'from':'A','to':'B'},{'from':'b','to':'X'},{'from':'C','to':'D'},{'from':'L1','to':'L2'},{'from':'L2','to':'L1'},{'from':'L2','to':'Z'},{'from':'Q','to':'ext'},{'from':'ext','to':'X'},{'from':'<top>:m.haro','to':'C'}]},'changed':['B'],'protocol':3}"), Js("{'testoor':'logbook','kind':'impact','protocol':3,'subject':'','changed':['B'],'method':'B','complete':false,'why':'node X dispatches by a name built at run time (line 0)','names':['b','a'],'selected':[],'skipped':[],'reach':['B','A','X','ext','Q','Z','L2','L1'],'widened':['X','Z'],'capped':[{'id':'B','by':'X'},{'id':'A','by':'X'},{'id':'X','by':'X'},{'id':'ext','by':'X'},{'id':'Q','by':'X'},{'id':'Z','by':'Z'},{'id':'L2','by':'Z'},{'id':'L1','by':'Z'}]}"))
+	ChkI("an id with a quote and a backslash is written with the escapes", Js("{'graph':{},'changed':['a~'b~~c']}"), Js(tHead + ",'changed':['a~'b~~c'],'method':'a~'b~~c','complete':true,'why':'','names':['a~'b~~c'],'selected':[],'skipped':[]}"))
+	ChkI("a changed id that is no text is the empty text, and the method is the first", Js("{'graph':{},'changed':[5,'A']}"), Js(tHead + ",'changed':['','A'],'method':'','complete':true,'why':'','names':['','A'],'selected':[],'skipped':[]}"))
+	ChkI("tours that are no objects: no file, no names", Js("{'graph':{},'changed':['A'],'tours':[5,{'names':['a']}]}"), Js(tHead + ",'changed':['A'],'method':'A','complete':true,'why':'','names':['A'],'selected':[],'skipped':['','']}"))
+	ChkI("a graph that is no object is a complete, empty graph", Js("{'graph':5,'changed':['A']}"), Js(tHead + ",'changed':['A'],'method':'A','complete':true,'why':'','names':['A'],'selected':[],'skipped':[]}"))
+	ChkI("protocol 2.9 is protocol 2", Js("{'graph':" + $tCycle + ",'changed':['a'],'protocol':2.9}"), Js(tHead + ",'changed':['a'],'method':'a','complete':true,'why':'','names':['a','b','c'],'selected':[],'skipped':[]}"))
+	ChkI("protocol written as a text is protocol 2", Js("{'graph':" + $tCycle + ",'changed':['a'],'protocol':'3'}"), Js(tHead + ",'changed':['a'],'method':'a','complete':true,'why':'','names':['a','b','c'],'selected':[],'skipped':[]}"))
+end
+
+# ---- scene 3: a change read from a diff (20) ----------------------------------------------------------------------------
+
+func SceneDiff
+	tHead = "{'testoor':'logbook','kind':'impact','protocol':2,'subject':''"
+	tText = "# the invoice unit~nx = 1~nfunc Gross(n)~n~treturn n * 1.2~n~tcT = `~n# a heading inside a string~n`~nclass stzA~n~tnX = 5~n~tdef Run()~n~t~treturn 1~n"
+	tQuiet = "--- a/inv.haro~n+++ b/inv.haro~n@@ -1,0 +1 @@~n+# the invoice unit~n@@ -6,0 +6 @@~n+# a heading inside a string~n@@ -9 +8,0 @@~n-# a note~n@@ -6 +5,0 @@~n-# an old heading~n"
+	ChkI("a line names the definition it stands in: a function, a class's body (its subclasses' methods too), the file's statements", Js("{'graph':" + $tUnit + ",'diff':'--- a/inv.haro~n+++ b/inv.haro~n@@ -4,0 +4 @@~n+x~n@@ -9,0 +9 @@~n+y~n@@ -1,0 +1 @@~n+z~n'}"), Js(tHead + ",'changed':['Gross','stzA.Run','stzB.Run','<top>:inv.haro'],'method':'Gross','complete':true,'why':'','names':['gross','run','<top>'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':3,'lines':3,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("a line no node holds leaves the record not complete; a tour is selected for itself; another file obliges nothing", Js("{'graph':" + $tUnit + ",'diff':'--- a/app/lib/consts.ring~n+++ b/app/lib/consts.ring~n@@ -2,0 +2 @@~n+c~n--- a/t/t_gross.haro~n+++ b/t/t_gross.haro~n@@ -7,0 +7 @@~n+t~n--- a/README.md~n+++ b/README.md~n@@ -1,0 +1 @@~n+r~n--- a/app/lib/money.ring~n+++ b/app/lib/money.ring~n@@ -4,0 +4 @@~n+m~n','root':'D:/r/app','repo':'D:/r','tours':[{'file':'t_gross.haro','at':'D:/r/app/../t/t_gross.haro','names':[]}]}"), Js(tHead + ",'changed':['Round2'],'method':'Round2','complete':false,'why':'the change to lib/consts.ring at line 2 is in no node of the graph','names':['round2'],'selected':['t_gross.haro'],'skipped':[],'diff':{'files':4,'hunks':4,'lines':4,'quiet':0,'touched':['t_gross.haro'],'outside':['README.md'],'removed':[]}}"))
+	ChkI("a library beside the unit, diffed from its own tree, is placed through the two folders", Js("{'graph':{'nodes':[{'id':'stzList.Add','name':'Add','kind':'method','file':'../.stzlib/base/list/stzList.ring','line':40}],'edges':[],'files':['../.stzlib/base/list/stzList.ring'],'classes':[]},'diff':'--- a/base/list/stzList.ring~n+++ b/base/list/stzList.ring~n@@ -41,0 +41 @@~n+x~n','root':'C:/f/guards','repo':'C:/f/.stzlib'}"), Js(tHead + ",'changed':['stzList.Add'],'method':'stzList.Add','complete':true,'why':'','names':['Add'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':1,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("a removed definition changes whatever still answers its name; one edited in place is no removal", Js("{'graph':" + $tUnit + ",'diff':'--- a/lib/old.ring~n+++ /dev/null~n@@ -1 +0,0 @@~n-def Run()~n--- a/inv.haro~n+++ b/inv.haro~n@@ -3 +3 @@~n-func Gross(n)~n+func gross(n)~n'}"), Js(tHead + ",'changed':['stzA.Run','stzB.Run','<top>:inv.haro','Gross'],'method':'stzA.Run','complete':true,'why':'','names':['run','<top>','gross'],'selected':[],'skipped':[],'diff':{'files':2,'hunks':2,'lines':3,'quiet':0,'touched':[],'outside':['lib/old.ring'],'removed':['Run']}}"))
+	ChkI("a line that holds no code changes nothing: a comment is quiet, a # line inside a string is code", Js("{'graph':" + $tUnit + ",'diff':'" + tQuiet + "','texts':[{'path':'inv.haro','text':'" + tText + "'}]}"), Js(tHead + ",'changed':['Gross'],'method':'Gross','complete':true,'why':'','names':['gross'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':4,'lines':4,'quiet':2,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("without the file's text every changed line is code", Js("{'graph':" + $tUnit + ",'diff':'" + tQuiet + "'}"), Js(tHead + ",'changed':['<top>:inv.haro','Gross','stzA.Run','stzB.Run'],'method':'<top>:inv.haro','complete':true,'why':'','names':['<top>','gross','run'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':4,'lines':4,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("a removed definition that was only a comment's text removes nothing", Js("{'graph':" + $tUnit + ",'diff':'--- a/inv.haro~n+++ b/inv.haro~n@@ -2,2 +1,0 @@~n-/* the old helper:~n-def Run()~n','texts':[{'path':'inv.haro','text':'/* kept~n*/~nfunc Gross(n)~n'}]}"), Js(tHead + ",'changed':[],'method':'','complete':true,'why':'','names':[],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':2,'quiet':2,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("a diff is read on its new side, by its counts: a removed line that reads like a header, a deleted file", Js("{'graph':" + $tUnit + ",'diff':'diff --git a/inv.haro b/inv.haro~nindex 1..2 100644~n--- a/inv.haro~n+++ b/inv.haro~n@@ -5,3 +5,3 @@ func Vat(n)~n func Vat(n)~n-~treturn n * 0.2~n+~treturn n * 0.19~n ~n@@ -20,2 +20,0 @@~n--- a line that reads like a header~n-def Old()~ndiff --git a/gone.ring b/gone.ring~ndeleted file mode 100644~n--- a/gone.ring~n+++ /dev/null~n@@ -1 +0,0 @@~n-func Gone()~n'}"), Js(tHead + ",'changed':['Gross','stzB.Run'],'method':'Gross','complete':true,'why':'','names':['gross','run'],'selected':[],'skipped':[],'diff':{'files':2,'hunks':3,'lines':5,'quiet':0,'touched':[],'outside':['gone.ring'],'removed':['Old','Gone']}}"))
+	ChkI("a plain diff -u with timestamps, and a path with no git prefix", Js("{'graph':" + $tUnit + ",'diff':'--- lib/money.ring~t2026-11-27 06:00~n+++ lib/money.ring~t2026-11-27 06:01~n@@ -3 +3 @@~n-x~n+y~n'}"), Js(tHead + ",'changed':['Round2'],'method':'Round2','complete':false,'why':'the change to lib/money.ring at line 2 is in no node of the graph','names':['round2'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':2,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("a graph record with no files places no line", Js("{'graph':{},'diff':'--- a/x.ring~n+++ b/x.ring~n@@ -1 +1 @@~n-a~n+b~n'}"), Js(tHead + ",'changed':[],'method':'','complete':false,'why':'the graph record names no files, so no line of the diff could be placed','names':[],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':2,'quiet':0,'touched':[],'outside':['x.ring'],'removed':[]}}"))
+	ChkI("a deleted file the graph still holds", Js("{'graph':" + $tUnit + ",'diff':'--- a/lib/consts.ring~n+++ /dev/null~n@@ -1 +0,0 @@~n-RATE = 1~n'}"), Js(tHead + ",'changed':[],'method':'','complete':false,'why':'lib/consts.ring is deleted and the graph still holds it: the graph is older than the change','names':[],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':1,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("the diff's reason comes before the graph's own", Js("{'graph':{'complete':false,'why':'W'},'diff':'--- a/x.ring~n+++ b/x.ring~n@@ -1 +1 @@~n-a~n+b~n'}"), Js(tHead + ",'changed':[],'method':'','complete':false,'why':'the graph record names no files, so no line of the diff could be placed; W','names':[],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':2,'quiet':0,'touched':[],'outside':['x.ring'],'removed':[]}}"))
+	ChkI("a rename with no hunk: the new name, outside the unit", Js("{'graph':" + $tUnit + ",'diff':'diff --git a/old.haro b/new.haro~nsimilarity index 100%~nrename from old.haro~nrename to new.haro~n'}"), Js(tHead + ",'changed':[],'method':'','complete':true,'why':'','names':[],'selected':[],'skipped':[],'diff':{'files':1,'hunks':0,'lines':0,'quiet':0,'touched':[],'outside':['new.haro'],'removed':[]}}"))
+	ChkI("an id named and the same id from the diff, under the fold: once, as named", Js("{'graph':" + $tUnit + ",'changed':['gross'],'diff':'--- a/inv.haro~n+++ b/inv.haro~n@@ -4 +4 @@~n-a~n+b~n'}"), Js(tHead + ",'changed':['gross'],'method':'gross','complete':true,'why':'','names':['gross'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':2,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("a header path in quotes", Js("{'graph':{'nodes':[{'id':'F','file':'my file.haro','line':1}],'files':['my file.haro']},'diff':'--- ~'a/my file.haro~'~n+++ ~'b/my file.haro~'~n@@ -1,0 +1 @@~n+x~n'}"), Js(tHead + ",'changed':['F'],'method':'F','complete':true,'why':'','names':['F'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':1,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("an empty line inside a hunk is a context line whose space was taken off", Js("{'graph':" + $tUnit + ",'diff':'--- a/inv.haro~n+++ b/inv.haro~n@@ -6,3 +6,3 @@~n a~n~n-d~n+c~n'}"), Js(tHead + ",'changed':['Gross','stzA.Run','stzB.Run'],'method':'Gross','complete':true,'why':'','names':['gross','run'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':2,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("a no-newline marker inside a hunk is no line", Js("{'graph':" + $tUnit + ",'diff':'--- a/inv.haro~n+++ b/inv.haro~n@@ -4 +4 @@~n-a~n~~ No newline at end of file~n+b~n'}"), Js(tHead + ",'changed':['Gross'],'method':'Gross','complete':true,'why':'','names':['gross'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':2,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("a line that is none of a hunk's ends the hunk early", Js("{'graph':" + $tUnit + ",'diff':'--- a/inv.haro~n+++ b/inv.haro~n@@ -4,3 +4,3 @@~n-a~nx~n+b~n'}"), Js(tHead + ",'changed':['Gross'],'method':'Gross','complete':true,'why':'','names':['gross'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':1,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("a hunk header with no new range is read past", Js("{'graph':" + $tUnit + ",'diff':'--- a/inv.haro~n+++ b/inv.haro~n@@ -9~n+b~n'}"), Js(tHead + ",'changed':[],'method':'','complete':true,'why':'','names':[],'selected':[],'skipped':[],'diff':{'files':1,'hunks':0,'lines':0,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkI("a tour is selected for its file only through its own path, at", Js("{'graph':" + $tUnit + ",'diff':'--- a/inv.haro~n+++ b/inv.haro~n@@ -4 +4 @@~n-a~n+b~n','tours':[{'file':'t_x.haro','at':'tours/t_x.haro','names':['nothing']},{'file':'inv.haro','names':[]}]}"), Js(tHead + ",'changed':['Gross'],'method':'Gross','complete':true,'why':'','names':['gross'],'selected':[],'skipped':['t_x.haro','inv.haro'],'diff':{'files':1,'hunks':1,'lines':2,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+end
+
+# ---- scene 4: the request rule, and requests at the edges (11) ----------------------------------------------------------
+
+func SceneRequestRule
+	tHead = "{'testoor':'logbook','kind':'impact','protocol':2,'subject':''"
+	tGot = ""
+	try
+		tGot = "ANSWER " + String(stzenginetestoorimpact(5))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("impact(5): a number is no request", tGot, "")
+	try
+		tGot = "ANSWER " + String(stzenginetestoorimpact())
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("impact(): the request missing", tGot, "")
+	try
+		tGot = "ANSWER " + String(stzenginetestoorimpact("{}", "{}"))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("impact({}, {}): two arguments", tGot, "")
+	ChkBad("a request that is no JSON", "{bad", $kJson)
+	ChkBad("an empty request: no graph", "{}", $kRequest)
+	ChkBad("a request that is an array", "[1]", $kRequest)
+	ChkBad("changed ids and no graph", "{'changed':['A']}", $kRequest)
+	ChkChildAnswer("a hunk whose second added line lands one past i64 (child)", "hunkline", Js(tHead + ",'changed':['F'],'method':'F','complete':true,'why':'','names':['F'],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':2,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkChildAnswer("a hunk whose old count is the least i64, then a context line (child)", "hunkcount", Js(tHead + ",'changed':[],'method':'','complete':true,'why':'','names':[],'selected':[],'skipped':[],'diff':{'files':1,'hunks':1,'lines':0,'quiet':0,'touched':[],'outside':[],'removed':[]}}"))
+	ChkChildAnswer("a request holding 200,000 nested arrays in a member impact does not read (child)", "deep", Js(tHead + ",'changed':[],'method':'','complete':true,'why':'','names':[],'selected':[],'skipped':[]}"))
+	try
+		stzenginetestoorimpact("{bad")
+	catch e
+		tGot = ""
+	end
+	ChkI("after a refusal the library answers the next call", Js("{'graph':{}}"), Js(tHead + ",'changed':[],'method':'','complete':true,'why':'','names':[],'selected':[],'skipped':[]}"))
+end

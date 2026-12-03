@@ -1,0 +1,45 @@
+# MANIFEST.txt -- the golden files of base/testoor/golden/ the testoor guards read, copied byte for byte from stzlib 9f08c4dec
+# (git show 9f08c4dec:libraries/stzlib/base/testoor/golden/<path>, each checked against git cat-file blob), at their
+# relative paths under golden/. Ruling TESTOOR-SPLIT-01 (1): frozen with the unit guard that first reads them.
+#
+# Unit T3 (impact), stzlib-rust batch 6, 2026-12-03: the three impact sets -- haro/impact (5 cases), protocol2/impact (3),
+# protocol3/impact (1). 37 files.
+#
+# sha256                                                            bytes  path
+7f2444bd772d9384240f42464a9507d7528aeccec1d8f0723c726338ce295e54       4  haro/impact/I1_names_select_a_tour/changed.txt
+ec6f73eb739fee366367f090c54a8cdf3b8ff4f9b5d02905d41d3503ee9de471     282  haro/impact/I1_names_select_a_tour/expected.json
+a53feaf45b502ad1c8f25429b6c85edf80a247012cda632ba7692ea4a3db1a1b     545  haro/impact/I1_names_select_a_tour/graph.json
+bceded265329ac61fb99d621006aa40307885d7bc8227f2d8a207a79a6e4cd3c      72  haro/impact/I1_names_select_a_tour/tours/t_gross.txt
+0db29787d64edb935727c1df74332df8fdae7a37d5aa44dce6e18e9361e755ac      72  haro/impact/I1_names_select_a_tour/tours/t_label.txt
+7f2444bd772d9384240f42464a9507d7528aeccec1d8f0723c726338ce295e54       4  haro/impact/I2_an_open_node_selects_every_tour/changed.txt
+288b09de59e1480cdd36440c889075bcd02daf1abf1f9fcb0b092f31b373530a     439  haro/impact/I2_an_open_node_selects_every_tour/expected.json
+3e8851ed872756945140fd66291efadbddf6032ecb9aa80c67493aabd4d2a1c7     766  haro/impact/I2_an_open_node_selects_every_tour/graph.json
+bceded265329ac61fb99d621006aa40307885d7bc8227f2d8a207a79a6e4cd3c      72  haro/impact/I2_an_open_node_selects_every_tour/tours/t_gross.txt
+0db29787d64edb935727c1df74332df8fdae7a37d5aa44dce6e18e9361e755ac      72  haro/impact/I2_an_open_node_selects_every_tour/tours/t_label.txt
+f05810795b77b00dbdef4bc15193615f18cbb13009072fbb969f13a4f3cb4186     581  haro/impact/I3_a_diff_selects_by_the_lines_it_changed/diff.patch
+e8970b1e9eb12d8354f63774a0c5478509e2f8463bca75e019a8f6aa7a835347     413  haro/impact/I3_a_diff_selects_by_the_lines_it_changed/expected.json
+072efbb20b8fa077ce96b648ae7b9cef1632302082922bb6f824691d82d17cbc     931  haro/impact/I3_a_diff_selects_by_the_lines_it_changed/graph.json
+bceded265329ac61fb99d621006aa40307885d7bc8227f2d8a207a79a6e4cd3c      72  haro/impact/I3_a_diff_selects_by_the_lines_it_changed/tours/t_gross.txt
+0db29787d64edb935727c1df74332df8fdae7a37d5aa44dce6e18e9361e755ac      72  haro/impact/I3_a_diff_selects_by_the_lines_it_changed/tours/t_label.txt
+d5c8da4d576d11e2f5b753d9fa6f533f1a94a90fb730bf5486437d49ddb90f2c      76  haro/impact/I3_a_diff_selects_by_the_lines_it_changed/tours/t_twice.txt
+d8afccfb9f2719141e27eee42a9a5f07ec9f47375fe72879f38e003ec1b3db6d     294  haro/impact/I4_a_line_no_node_holds_selects_every_tour/diff.patch
+516fa971dac76e89f9108f99e98a942edcdae3a1963d5845e2c16d61b6dc095d     481  haro/impact/I4_a_line_no_node_holds_selects_every_tour/expected.json
+072efbb20b8fa077ce96b648ae7b9cef1632302082922bb6f824691d82d17cbc     931  haro/impact/I4_a_line_no_node_holds_selects_every_tour/graph.json
+bceded265329ac61fb99d621006aa40307885d7bc8227f2d8a207a79a6e4cd3c      72  haro/impact/I4_a_line_no_node_holds_selects_every_tour/tours/t_gross.txt
+0db29787d64edb935727c1df74332df8fdae7a37d5aa44dce6e18e9361e755ac      72  haro/impact/I4_a_line_no_node_holds_selects_every_tour/tours/t_label.txt
+d5c8da4d576d11e2f5b753d9fa6f533f1a94a90fb730bf5486437d49ddb90f2c      76  haro/impact/I4_a_line_no_node_holds_selects_every_tour/tours/t_twice.txt
+87538e2a8c92ef647f86767bc64abeb435956896347bfa6357dc42d37ec21812     277  haro/impact/I5_a_line_that_holds_no_code_changes_nothing/diff.patch
+2d80cd5b5f9d9050400d74d93923803e8b8d4875c495d1d65c3afd03c44d0648     350  haro/impact/I5_a_line_that_holds_no_code_changes_nothing/expected.json
+072efbb20b8fa077ce96b648ae7b9cef1632302082922bb6f824691d82d17cbc     931  haro/impact/I5_a_line_that_holds_no_code_changes_nothing/graph.json
+41990d52205d21d680c6bebe31d28f12fa125dd8ee383f31e6b7607a00c5a70c     262  haro/impact/I5_a_line_that_holds_no_code_changes_nothing/src/inv.haro.txt
+bceded265329ac61fb99d621006aa40307885d7bc8227f2d8a207a79a6e4cd3c      72  haro/impact/I5_a_line_that_holds_no_code_changes_nothing/tours/t_gross.txt
+0db29787d64edb935727c1df74332df8fdae7a37d5aa44dce6e18e9361e755ac      72  haro/impact/I5_a_line_that_holds_no_code_changes_nothing/tours/t_label.txt
+d5c8da4d576d11e2f5b753d9fa6f533f1a94a90fb730bf5486437d49ddb90f2c      76  haro/impact/I5_a_line_that_holds_no_code_changes_nothing/tours/t_twice.txt
+29dd000d1a36e4e912e33b7275361b8d5d225e1ea0d98975ea99291c4d7dc083     332  protocol2/impact/01_complete/expected.json
+760388658869adb4a199915f4f0e5ba67b7f7ac7de2c9c343749a84d9a181054    1961  protocol2/impact/01_complete/request.json
+5bd666045526c5b1e53fcf3a1c27b83a2a07472469b4888501e8848014ab800a     403  protocol2/impact/02_open_graph/expected.json
+08052f76b47fa318b31f400f33b5fd52bd41393b3b295919d39c280ac92c06ea    2089  protocol2/impact/02_open_graph/request.json
+9d62502437ef478b6f60f20f87648d3933ba09e44bc211fecc5c3d2a4aaf6e63     359  protocol2/impact/03_two_changed/expected.json
+91df83eab359afcd9e3b4bce291bfda9cc6c7674f1ed651eeda214bf55915c24    1979  protocol2/impact/03_two_changed/request.json
+9ed8adac747064f74d0a1d69c32efeb4fc91dd28cc9fcf6b0d87c0ff430cadfe     600  protocol3/impact/04_reach_widened_capped/expected.json
+dbfa766334eba2f6bd367dc8bcbcbfc335899b1c6fe8437fcd21af9579f22159    1947  protocol3/impact/04_reach_widened_capped/request.json
