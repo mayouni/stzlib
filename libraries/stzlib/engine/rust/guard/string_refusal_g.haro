@@ -1,0 +1,68 @@
+# string_refusal_g.haro -- one child case of part G of the string guard, run as a child process
+#
+# FROZEN with string_guard.haro once part G's cases are written (stzlib-rust batch 6, 2026-12-03). It loads the library
+# STZ_STRING_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro string_refusal_g.haro <case>
+#
+# The cases split600 and bigref are the ones where Zig stops the host; each is run here, in a child, so that a stop
+# costs one assertion and not the guard.
+
+LoadLib(SysGet("STZ_STRING_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = stzenginestring("abc")
+	if tCase = "stale"
+		stzenginestringfree(xH)
+		xA = stzenginestringregexismatch(xH, "a", 0)
+	elseif tCase = "texthandle"
+		xA = stzenginestringregexcount("abc", "a", 0)
+	elseif tCase = "numpat"
+		xA = stzenginestringregexcount(xH, 42, 0)
+	elseif tCase = "negflags"
+		xA = stzenginestringregexismatch(xH, "a", -1)
+	elseif tCase = "fracflags"
+		xA = stzenginestringregexismatch(xH, "a", 1.5)
+	elseif tCase = "bigflags"
+		xA = stzenginestringregexismatch(xH, "a", 4294967296)
+	elseif tCase = "textflags"
+		xA = stzenginestringregexfindfirst(xH, "a", "1")
+	elseif tCase = "missing"
+		xA = stzenginestringregexreplaceall(xH, "a", "b")
+	elseif tCase = "extra"
+		xA = stzenginestringregexsplitcount(xH, "a", 0, 1)
+	elseif tCase = "listmissing"
+		xA = stzenginestringregexextractalllist(xH, "a")
+	elseif tCase = "liststale"
+		stzenginestringfree(xH)
+		xA = stzenginestringregexextractalllist(xH, "a", 0)
+	elseif tCase = "after"
+		try
+			xA = stzenginestringregexcount(xH, 42, 0)
+		catch e
+			xA = 0
+		end
+		xA = stzenginestringdata(stzenginestringregexreplaceall(stzenginestring("abc"), "b", "x", 0))
+	elseif tCase = "split600"
+		tText = "w1"
+		for i = 2 to 600
+			tText = tText + ",w" + String(i)
+		end
+		xA = stzenginestringregexsplitget(stzenginestring(tText), ",", 0, 600)
+	elseif tCase = "bigref"
+		xA = stzenginestringdata(stzenginestringregexreplaceall(xH, "c", "$99999999999999999999999", 0))
+	else
+		Raise("string_refusal_g: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
