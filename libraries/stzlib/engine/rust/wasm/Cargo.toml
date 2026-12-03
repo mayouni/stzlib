@@ -21,5 +21,13 @@ aggregation = []
 numtheory = []
 pattern = []
 graph = []
-gpu = []
-sound = []
+gpu = ["dep:stz_wgsl", "dep:stz_gpunum"]
+sound = ["dep:stz_sounddsp"]
+
+# The pure crates the gpu and sound groups read -- the same Rust sources stz_gpu.dll and stz_sound.dll re-export, as
+# the Zig compiles gpu_wgsl.zig, sounddsp.zig and soundinstr.zig into both its DLLs and stz.wasm. An off group's crate
+# is not compiled.
+[dependencies]
+stz_wgsl = { path = "../gpu/wgsl", optional = true }
+stz_gpunum = { path = "../gpu/num", optional = true }
+stz_sounddsp = { path = "../sound/dsp", optional = true }

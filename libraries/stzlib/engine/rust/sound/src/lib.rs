@@ -18,7 +18,8 @@
 
 pub mod buffers;
 pub mod ffi;
-pub mod num;
+// the pure crate stz_sounddsp (sound/dsp), which stz.wasm compiles in too, re-exported (RUSTPORT-WASM-01)
+pub use stz_sounddsp::num;
 pub mod part_a;
 pub mod part_b;
 pub mod part_c;

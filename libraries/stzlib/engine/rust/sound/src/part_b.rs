@@ -23,8 +23,8 @@
 //! (`instr::retune`; the Zig stops marking when the face's frames / 16 + 64 scratch is full); the sines, exponentials
 //! and powers come from Rust's libm, so a rendered sample can differ from the Zig's in its last bits.
 
-pub mod dsp;
-pub mod instr;
+// the pure crate stz_sounddsp's part (b), re-exported under these paths: stz.wasm reads the same files too
+pub use stz_sounddsp::part_b::{dsp, instr};
 
 use crate::buffers::{sound, zeros};
 use crate::num::{f64_of_usize, usize_trunc};

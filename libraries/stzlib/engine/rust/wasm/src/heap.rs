@@ -35,8 +35,9 @@ fn heap_base() -> usize {
     (&raw const __heap_base).addr()
 }
 
+/// The linear memory's size in bytes, now (mem.rs bounds every region the page names by it).
 #[cfg(target_arch = "wasm32")]
-fn memory_bytes() -> usize {
+pub(crate) fn memory_bytes() -> usize {
     core::arch::wasm32::memory_size(0).saturating_mul(PAGE)
 }
 

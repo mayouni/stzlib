@@ -9,9 +9,10 @@
 //! * `wgpu` -- the C interface of wgpu-native v29.0.1.1 that the group calls, declared by hand from its headers;
 //! * `win` -- the Windows functions declared by hand (loading a library, the lease's byte lock);
 //! * `gpu` -- the lifecycle layer itself;
-//! * `num` -- the number conversions, each as the Zig makes it.
+//! * `num` -- the number conversions, each as the Zig makes it: the pure crate stz_gpunum (gpu/num), re-exported
+//!   under its old path, which stz_wgsl and stz.wasm read too (RUSTPORT-WASM-01).
 
 pub mod gpu;
-pub mod num;
+pub use stz_gpunum as num;
 pub mod win;
 pub mod wgpu;

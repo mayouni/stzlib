@@ -15,7 +15,8 @@
 //! ramp in frames past u32, an envelope time past usize, a NaN where a time is wanted) stops the Zig's host; here the
 //! call is refused, naming the function.
 
-pub mod dsp;
+// the pure crate stz_sounddsp's part (c), re-exported under this path: stz.wasm reads the same file (RUSTPORT-WASM-01)
+pub use stz_sounddsp::part_c::dsp;
 pub mod graph;
 pub mod stream;
 

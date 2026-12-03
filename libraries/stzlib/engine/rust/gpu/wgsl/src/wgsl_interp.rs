@@ -26,7 +26,7 @@ use crate::wgsl::{
     reserved_name, split_top, swizzle_of, valid_ident, vec_meet, vec_of, vec_same, vec_width, vmap_arg,
 };
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
-use stz_gpucore::num::{cut_i32, cut_usize, f32_of, f64_of_usize};
+use stz_gpunum::{cut_i32, cut_usize, f32_of, f64_of_usize};
 
 pub const MAX_OPS: usize = 512;
 pub const MAX_CONSTS: usize = 128;
@@ -1659,7 +1659,7 @@ impl Runtime {
         if !raw.is_nan() && raw.abs() < 1e15 {
             i64::try_from(cut_i32(f64::from(raw.trunc()), "slot").map(i64::from).unwrap_or_else(|_| {
                 // past i32 but below 1e15: the f64 cut toward zero
-                stz_gpucore::num::cut_i64(f64::from(raw.trunc()), "slot").unwrap_or(-1)
+                stz_gpunum::cut_i64(f64::from(raw.trunc()), "slot").unwrap_or(-1)
             }))
             .unwrap_or(-1)
         } else {
@@ -2538,6 +2538,13 @@ fn sanitize_locked(progs: &Programs, rt: &mut Runtime, ins: &[&[f32]], lens: &[f
     Ok(rt.san_f.iter().map(|f| i32::from(f.count > 0.0)).sum())
 }
 
+/// The sanitizer's findings cleared, as stz_gpu_spec_sanitize clears them before it evaluates anything: for a caller
+/// that refuses a call before it reaches `spec_sanitize` -- stz.wasm's C entry, whose input and scalar counts are
+/// signed, refuses a negative one, and the Zig has cleared the findings by then (RUSTPORT-WASM-01).
+pub fn sanitize_clear() {
+    interp().rt.san_f = [SanFinding::new(); SAN_KINDS];
+}
+
 // ---- the readers of the description compiled last ----------------------------------------------------------------------
 
 /// The operations the last evaluation executed, loops included.
@@ -2710,7 +2717,7 @@ pub fn san_report() -> Vec<u8> {
 
 /// A count, whole, as the Zig prints @intFromFloat of it.
 fn count_text(c: f64) -> String {
-    stz_gpucore::num::cut_u64(c, "count").map_or_else(|_| String::from("0"), |v| v.to_string())
+    stz_gpunum::cut_u64(c, "count").map_or_else(|_| String::from("0"), |v| v.to_string())
 }
 
 // ---- the registered names (ring_bridge_gpu.zig: ring_Spec*, ring_Sanitize*) -----------------------------------------------

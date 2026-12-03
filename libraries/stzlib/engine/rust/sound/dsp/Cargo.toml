@@ -1,0 +1,14 @@
+[package]
+name = "stz_sounddsp"
+version = "0.1.0"
+description = "The arithmetic of a sound -- sounddsp.zig and soundinstr.zig: the waveforms, the biquad, the envelope, the earcons, the plucked string and the twenty instruments -- pure Rust, shared by stz_sound (which re-exports its modules) and stz.wasm (RUSTPORT-WASM-01)"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+stz_seam = { path = "../../seam" }

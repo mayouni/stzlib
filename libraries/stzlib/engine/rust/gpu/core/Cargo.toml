@@ -12,3 +12,4 @@ path = "src/lib.rs"
 
 [dependencies]
 stz_seam = { path = "../../seam" }
+stz_gpunum = { path = "../num" }

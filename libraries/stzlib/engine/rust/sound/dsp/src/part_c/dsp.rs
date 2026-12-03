@@ -90,6 +90,18 @@ pub fn biquad_of(kind: u32, freq: f64, q: f64, rate: u32) -> Biquad {
     Biquad { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 }
 }
 
+/// biquadStep: one sample through a direct-form-I biquad, advancing the four state values; the caller owns the state,
+/// because a filter node holds one set per channel. (soundwasm.zig's render calls it; soundgraph.zig's render, ported
+/// in part (c)'s graph.rs, writes the same arithmetic in place. Added with RUSTPORT-WASM-01, which wires stz.wasm.)
+pub fn biquad_step(bq: Biquad, x: f64, x1: &mut f64, x2: &mut f64, y1: &mut f64, y2: &mut f64) -> f64 {
+    let y = bq.b0 * x + bq.b1 * *x1 + bq.b2 * *x2 - bq.a1 * *y1 - bq.a2 * *y2;
+    *x2 = *x1;
+    *x1 = x;
+    *y2 = *y1;
+    *y1 = y;
+    y
+}
+
 /// ADSR in frames; `gate_frames` how long the note is held, `start_frames` when it begins.
 pub struct Envelope {
     pub a_frames: usize,
@@ -128,4 +140,27 @@ pub fn env_at(e: &Envelope, p0: usize) -> f64 {
     }
     let t = f64_of(rp) / f64_of(e.r_frames);
     e.sustain * (1.0 - t)
+}
+
+// The Zig test block of sounddsp.zig at 9f08c4dec that reads biquadStep, its expectations as the Zig writes them.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lowpass_passes_dc_at_unity_and_a_highpass_blocks_it() {
+        let lp = biquad_of(FILTER_LOWPASS, 1000.0, 0.707, 48000);
+        let hp = biquad_of(FILTER_HIGHPASS, 1000.0, 0.707, 48000);
+        let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+        let mut last = 0.0;
+        for _ in 0..2000 {
+            last = biquad_step(lp, 1.0, &mut x1, &mut x2, &mut y1, &mut y2);
+        }
+        assert!((last - 1.0).abs() <= 1e-6, "{last}");
+        let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+        for _ in 0..2000 {
+            last = biquad_step(hp, 1.0, &mut x1, &mut x2, &mut y1, &mut y2);
+        }
+        assert!(last.abs() <= 1e-6, "{last}");
+    }
 }

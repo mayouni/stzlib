@@ -25,10 +25,9 @@ pub use stz_gpucore::gpu;
 
 pub mod bridge_a;
 pub mod native_a;
-pub mod wgsl;
-// part D2: the spec interpreter and its sanitizer, the fragment stage
-pub mod wgsl_fragment;
-pub mod wgsl_interp;
+// parts D1 and D2: the transpiler, the spec interpreter and its sanitizer, the fragment stage -- the pure crate
+// stz_wgsl (gpu/wgsl), which stz.wasm compiles in too, re-exported under the paths they had here (RUSTPORT-WASM-01)
+pub use stz_wgsl::{wgsl, wgsl_fragment, wgsl_interp};
 
 // part B: the colour science, the host contract, 3D math, meshes and the PNG codec (zlib and stb_image)
 pub mod bridge_b;

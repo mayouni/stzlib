@@ -1,5 +1,11 @@
-//! The number conversions the GPU plane makes, written so that no `as` narrows (the desk's rule) and each converts
-//! as the Zig does:
+//! stz_gpunum: the number conversions the GPU plane makes, written so that no `as` narrows (the desk's rule) and each
+//! converts as the Zig does.
+//!
+//! A crate of its own, pure (the standard library and stz_seam's two exact conversions, no C, no call to the system),
+//! so that both sides of the GPU plane read the same file (RUSTPORT-WASM-01): stz_gpucore re-exports it as
+//! `stz_gpucore::num`, the path every GPU file has always named, and stz_wgsl -- the transpiler and the interpreter,
+//! which stz.wasm compiles in for wasm32 where stz_gpucore's wgpu loader cannot go -- takes it directly. The file was
+//! stz_gpucore's `src/num.rs` until then, moved here unchanged below this paragraph.
 //!
 //! * `f32_of` is Zig's `@floatCast` from f64 to f32: IEEE round to nearest, ties to even, a value past f32 becoming
 //!   an infinity (the algorithm of stz_file's pdf/num.rs, kept the same);

@@ -218,10 +218,19 @@ dependencies = [
  "stz_cbuild",
  "stz_gpucore",
  "stz_seam",
+ "stz_wgsl",
 ]
 
 [[package]]
 name = "stz_gpucore"
+version = "0.1.0"
+dependencies = [
+ "stz_gpunum",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_gpunum"
 version = "0.1.0"
 dependencies = [
  "stz_seam",
@@ -589,6 +598,14 @@ dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
  "stz_seam",
+ "stz_sounddsp",
+]
+
+[[package]]
+name = "stz_sounddsp"
+version = "0.1.0"
+dependencies = [
+ "stz_seam",
 ]
 
 [[package]]
@@ -783,6 +800,11 @@ dependencies = [
 [[package]]
 name = "stz_wasm"
 version = "0.1.0"
+dependencies = [
+ "stz_gpunum",
+ "stz_sounddsp",
+ "stz_wgsl",
+]
 
 [[package]]
 name = "stz_watch"
@@ -790,6 +812,13 @@ version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_seam",
+]
+
+[[package]]
+name = "stz_wgsl"
+version = "0.1.0"
+dependencies = [
+ "stz_gpunum",
 ]
 
 [[package]]

@@ -17,15 +17,18 @@
 //! * aggregation: stz_wasm_entry.zig's own (a mean and a sum over a marshalled array);
 //! * graph: graph.zig's C ABI, carried here (a graph is a pointer the page holds, nodes are numbered, the components
 //!   are written as labels) -- the Rust graph crate ports the Haro surface over handles, another API;
-//! * gpu: the host contract (gpu_host.zig) and the roof numbers, carried here exactly; the W->WGSL transpiler and its
-//!   interpreter wait on the Rust gpu crate, and until it lands their exports refuse (-1) or answer what the Zig
-//!   answers before any description is compiled;
-//! * sound: waits on the Rust sound crate; until it lands its exports refuse (-1), or answer the Zig's answer for
-//!   nothing there (0 frames, 0 instruments, -1 for an instrument out of range).
+//! * gpu: the W->WGSL transpiler, the interpreter and its sanitizer, and the roofs from the crate stz_wgsl
+//!   (engine/rust/gpu/wgsl), which stz_gpu.dll re-exports -- one Rust gpu_wgsl.zig for both, as in the Zig; the host
+//!   contract (gpu_host.zig) is carried here;
+//! * sound: the waveforms, the biquad, the envelope, the earcons and the twenty instruments from the crate
+//!   stz_sounddsp (engine/rust/sound/dsp), which stz_sound.dll re-exports -- one sounddsp.zig and one soundinstr.zig
+//!   for both; the browser's graph is soundwasm.zig's own, ported in sound.rs (no registered name reaches it, so
+//!   stz_sound has no twin of it).
 //!
 //! Differences from the Zig column: an array at offset 0 with a length is read as empty and nothing is written there
-//! (stz_alloc answers 0 for "no room", never for a block; Rust cannot read through a null pointer); a sum that passes
-//! the address space answers "no room" where the Zig wraps.
+//! (stz_alloc answers 0 for "no room", never for a block; Rust cannot read through a null pointer); an array that
+//! runs past the end of the linear memory is cut there, where the Zig's access traps; a sum that passes the address
+//! space answers "no room" where the Zig wraps. gpu.rs and sound.rs name their own.
 
 mod heap;
 mod mem;
