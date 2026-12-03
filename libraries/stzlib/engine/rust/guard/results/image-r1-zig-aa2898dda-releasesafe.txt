@@ -1,0 +1,554 @@
+image guard -- library: <shared-engine>/zig-out/bin/stz_image.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineimagelasterror answers why the last call was refused
+  ok   stzengineimagenew answers a handle
+  ok   stzengineimagefromraw answers a handle
+  ok   stzengineimagefree answers 1
+  ok   stzengineimagetake answers 1
+  ok   stzengineimagelive answers a count of at least 3
+  ok   stzengineimagebox answers 1
+  ok   stzengineimagedot answers 1
+  ok   stzengineimagedecode answers a handle
+  ok   stzengineimageload of a missing file answers 0
+  ok   stzengineimagedecodekeep answers a handle
+  ok   stzengineimageloadkeep of a missing file answers 0
+  ok   stzengineimagecodes answers an empty list for a picture with no code
+  ok   stzengineimagelaplacianvar answers the variance
+  ok   stzengineimagephash answers 16 hex digits
+  ok   stzengineimageorientation answers 1
+  ok   stzengineimageorientationapplied answers 0
+  ok   stzengineimagetopng answers the PNG
+  ok   stzengineimagesavepng answers 1
+  ok   stzengineimagesavebmp answers 1
+  ok   stzengineimagewidth answers 3
+  ok   stzengineimageheight answers 2
+  ok   stzengineimagechannels answers 1
+  ok   stzengineimageat answers 50 at (2, 2)
+  ok   stzengineimageraw answers the bytes
+  ok   stzengineimageconvert answers a handle
+  ok   stzengineimageinvert answers a handle
+  ok   stzengineimagecrop answers a handle
+  ok   stzengineimageflip answers a handle
+  ok   stzengineimagerotate answers a handle
+  ok   stzengineimageresize answers a handle
+  ok   stzengineimageblur answers a handle
+  ok   stzengineimageotsu answers the split
+  ok   stzengineimagethreshold answers a handle
+  ok   stzengineimagehistogram answers a grid
+  ok   stzengineimagetogrid answers a grid
+  ok   stzengineimagefromgrid answers a handle
+  ok   stzengineimagefromgridscaled answers a handle
+  ok   stzengineimagegridrows answers 2
+  ok   stzengineimagegridcols answers 3
+  ok   stzengineimagegridat answers 60 at (2, 3)
+  ok   stzengineimagegridmax answers 60
+  ok   stzengineimagegridmin answers 10
+  ok   stzengineimagegridsum answers 210
+  ok   stzengineimagegridfree answers 1
+  ok   stzengineimagegridlive answers a count of at least 1
+  ok   stzengineimagesavejpeg answers 1
+  ok   stzengineimagetojpeg answers a JPEG stream
+  ok   stzengineimagetodatauri answers a data URI
+  ok   stzengineimagewithmask answers a handle
+  ok   stzengineimagemaskiou answers 1 for two equal masks
+  ok   stzengineimagegridfromf32 answers a grid
+  ok   stzengineimagegridmeanbymask answers the two means
+  ok   stzengineimagemorph answers a handle
+  ok   stzengineimagemedian answers a handle
+  ok   stzengineimageequalize answers a handle
+  ok   stzengineimagesobel answers a grid
+  ok   stzengineimagecanny answers a handle
+  ok   stzengineimageintegral answers a grid
+  ok   stzengineimageadaptivemean answers a handle
+  ok   stzengineimagesauvola answers a handle
+  ok   stzengineimagematchtemplate answers a grid
+  ok   stzengineimagecomponents answers two grids
+  ok   stzengineimagecomponentat answers a handle
+  ok   stzengineimagedepthscore answers an empty list when no pixel is valid
+  ok   stzengineimagetextluminance answers six facts
+  ok   stzengineimagefft2 answers a grid
+  ok   stzengineimagegridargmax answers [row, column, value]
+  ok   stzengineimagecompare answers four zeros for a picture and itself
+  ok   stzengineimageforeground answers a handle
+  ok   stzengineimageforegroundtolerance answers a number
+  ok   stzengineimagewarp answers a handle
+  ok   stzengineimageperspectivefrom answers 9 numbers
+  ok   stzengineimageaffinefrom answers 9 numbers
+  ok   stzengineimagerotationmatrix answers 9 numbers
+  ok   stzengineimagecontours answers one contour
+  ok   stzengineimageapproxpoly answers 3 points
+  ok   stzengineimageconvexhull answers 3 points
+  ok   stzengineimageminarearect answers 4 corners and an area
+  (scene wall time: 11 ms)
+
+-- Scene 1. handles: new, fromraw, free, take, live --
+  ok   new 4 x 3 x 3 filled with 9: 4 x 3 x 3
+  ok     its 36 bytes are 9
+  ok     at (4, 3), channel 3: 9
+  ok     at (5, 1), past the width: -1
+  ok     at (1, 1), channel 4, past the channels: -1
+  ok     at (0, 1): -1
+  ok   live counts it: one more than before
+  ok   new 0 x 3: refused
+  ok   new with 2 channels: refused by name
+  ok   new with 300 channels: read as 0, refused
+  ok   new with fill 999: the fill clamps to 255
+  ok   fromraw 3 x 2 x 1: the bytes kept
+  ok     at (2, 2): 50
+  ok   fromraw of 3 bytes for 2 x 2 x 1: refused, saying what was given and needed
+  ok   fromraw with 5 channels: the channels refused first
+  ok   fromraw of width 0: refused
+  ok   free: 1
+  ok   free again: 0, the handle is retired
+  ok   a retired handle is no image: width 0, height 0, channels 0
+  ok     at answers -1
+  ok     raw answers nothing
+  ok   a new image never takes a retired handle's number
+  ok     and the retired one stays dead
+  ok   the handle 0: free 0, width 0, at -1, raw nothing
+  ok   the handle 12345, never made: width 0
+  ok   take: 1
+  ok     the target now holds the source: 1 x 1 x 3, xyz
+  ok     the source is retired
+  ok   take of itself: refused
+  ok   take from no image: refused
+  ok   take into no image: refused
+  ok   a made image is upright: orientation 1, applied 0
+  ok   orientation of no image: 0
+  ok   live is back where the scene began
+  (scene wall time: 0 ms)
+
+-- Scene 2. codecs out: the engine's PNG byte for byte, BMP, JPEG, data URIs, files --
+  ok   topng of A (3 x 2 gray, 6 levels): indexed, each row's filter chosen, byte for byte
+  ok   topng of C (2 x 2 RGB, 4 colours): indexed
+  ok   topng of D (2 x 1 RGBA, alpha below 255): indexed with a tRNS chunk
+  ok   topng of E (17 x 16 RGB, 272 colours, opaque): truecolour without the alpha channel, Paeth
+  ok   topng of F (the same, alpha 200): RGBA
+  ok   topng of no image: nothing
+  ok   decode of topng(A): an indexed PNG reads as RGB, the gray repeated
+  ok   decode of topng(C): the bytes back
+  ok   decode of topng(D): indexed with tRNS reads as RGBA, the bytes back
+  ok   decode of topng(E): the bytes back
+  ok   decode of topng(F): the bytes back
+  ok   savepng: 1
+  ok     the file holds topng's bytes
+  ok   load: the picture back, in RGB
+  ok   loadkeep: the same
+  ok   savebmp of A: 1
+  ok     the file: 24-bit, rows bottom-up and padded to 4 bytes, gray repeated
+  ok   load of that BMP: A in RGB
+  ok   savebmp of C: BGR, bottom-up
+  ok   savejpeg at quality 90: 1
+  ok     loaded: 16 x 16, three channels (stb_image_write writes YCbCr)
+  ok     a flat 128 comes back 128 (a block of DC alone loses nothing)
+  ok   tojpeg: a JPEG stream, FF D8 to FF D9
+  ok   tojpeg at quality 500 clamps to 100: still a JPEG
+  ok   tojpeg at quality -3 clamps to 1: still a JPEG
+  ok   tojpeg of no image: nothing
+  ok   todatauri at quality 0: the PNG in base64
+  ok   todatauri at quality 80: a JPEG data URI
+  ok   todatauri of no image: nothing
+  ok   savepng of no image: refused
+  ok   savejpeg of no image: refused
+  ok   savebmp of no image: refused
+  ok   savepng into a folder that does not exist: refused, the path named
+  ok   load of a missing file: refused, the path named
+  ok   loadkeep of a missing file: the same
+  FAIL load of a path past 256 bytes: the error names it WHOLE (the Zig keeps its errors in 256 bytes) -- got [0|image: cannot read 'C:\Use], wanted [0|image: cannot read '<temp>\stz_image_guard_25275\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.png']
+  (scene wall time: 51 ms)
+
+-- Scene 3. codecs in: PNG, BMP, TGA, GIF, WebP, JPEG, TIFF, and the EXIF orientation --
+  ok   decode of nothing: refused
+  ok   decode of a text that is no picture: refused with stb_image's reason
+  ok   an RGB PNG made by hand
+  ok   a gray + alpha PNG widens to RGBA
+  ok   a 16-bit gray PNG keeps each sample's high byte
+  ok   a BMP made by hand (24-bit, bottom-up, padded rows)
+  ok   a TGA made by hand (true colour, top-left origin, BGR)
+  ok   a GIF: four channels, alpha 255
+  ok   a lossless RGB WebP: three channels, the pixels
+  ok   a lossless RGBA WebP: four channels, the pixels
+  ok   an animated WebP: refused by name
+  ok   a gray JPEG of a flat 128: one channel, every pixel 128
+  ok   TIFF gray, uncompressed, little-endian
+  ok   TIFF RGB, big-endian, two strips
+  ok   TIFF PackBits
+  ok   TIFF LZW
+  ok   TIFF Deflate (compression 8)
+  ok   TIFF Deflate (compression 32946, the old number)
+  ok   TIFF LZW with the horizontal predictor
+  ok   TIFF WhiteIsZero: the gray inverted
+  ok   TIFF palette: the colour map's high bytes
+  ok   TIFF gray + alpha widens to RGBA
+  ok   TIFF RGBA
+  ok   TIFF tiled: refused by name
+  ok   TIFF of 16 bits a sample: refused
+  ok   TIFF CMYK: refused
+  ok   TIFF YCbCr: refused
+  ok   TIFF JPEG compression: refused
+  ok   TIFF with separate planes: refused
+  ok   TIFF of floating samples: refused
+  ok   TIFF of width 0: refused
+  ok   TIFF of mixed sample sizes: refused
+  ok   TIFF photometric 7: refused
+  ok   TIFF palette without a map: refused
+  ok   TIFF palette with a short map: refused
+  ok   TIFF gray of 3 samples: refused
+  ok   TIFF RGB of 2 samples: refused
+  ok   TIFF of 65536 x 65536: too large
+  ok   TIFF of 2 strips and 1 offset: refused
+  ok   TIFF of 2 strips and no byte counts: refused
+  ok   TIFF predictor 3: refused
+  ok   TIFF LZW strip that cannot be decoded: refused
+  ok   TIFF directory cut short: refused
+  ok   PNG eXIf orientation 2 (mirror): turned on decode
+  ok   PNG eXIf orientation 3 (half turn)
+  ok   PNG eXIf orientation 4 (flip)
+  ok   PNG eXIf orientation 5 (transpose)
+  ok   PNG eXIf orientation 6 (quarter turn clockwise)
+  ok   PNG eXIf orientation 7 (transverse)
+  ok   PNG eXIf orientation 8 (quarter turn counter-clockwise)
+  ok     orientation 6 recorded, and applied
+  ok   decodekeep of the same: the pixels as stored, orientation 6 recorded, not applied
+  ok   PNG eXIf orientation 1: unchanged, not applied
+  ok   PNG eXIf orientation 9, out of range: read as 1
+  ok   TIFF with orientation 6 in its own directory: turned
+  ok   JPEG with an EXIF orientation 6 in APP1: shown 2 x 3, recorded and applied
+  ok   decodekeep of the JPEG: 3 x 2 as stored
+  ok   WebP with an EXIF chunk, orientation 6: turned, the pixels
+  (scene wall time: 9 ms)
+
+-- Scene 4. drawing in place: box and dot, clipped --
+  ok   box at (1, 1), 3 x 2, white, thickness 1: 1
+  ok     drawn in place: the outline of the rectangle
+  ok   box of thickness 2 round a 6 x 6 RGB picture: a ring two pixels deep
+  ok   box starting outside the picture: clipped
+  ok   box of thickness 100 on 5 x 5: the thickness stops at half the side, the box filled
+  ok   box on RGBA: the alpha of each drawn pixel is 255
+  ok   box of width 0: 1, nothing drawn
+  ok   a colour of 300 clamps to 255
+  ok   box on no image: refused
+  ok   dot at (2, 2), radius 1, red: 1
+  ok     the five pixels within the radius
+  ok   dot on gray: red drawn as its gray, 76
+  ok   dot at (1.5, 1.5), radius 1: the four pixels around the point
+  ok   dot of radius 0: the one pixel
+  ok   dot on no image: refused
+  (scene wall time: 1 ms)
+
+-- Scene 5. channels: convert, invert, withmask, componentat, maskiou --
+  ok   convert C to one channel: OpenCV 5's gray (76, 150, 29, 255)
+  ok   convert A to three channels: the gray repeated
+  ok   convert A to four: alpha 255
+  ok   convert D to three: the alpha dropped
+  ok   convert D to one: the gray of its colour
+  ok   the gray of (0, 1, 201) is 23: 23.501 rounds down in OpenCV 5
+  ok   convert to 2 channels: refused
+  ok   convert of no image: refused
+  ok   invert C
+  ok   invert D: the alpha kept
+  ok   withmask: an RGBA copy whose alpha is the mask
+  ok   withmask of a 3 x 2 mask on a 2 x 2 picture: refused
+  ok   withmask of no mask: refused
+  ok   componentat (1, 1), level 128: the 8-connected part holding the pixel
+  ok   componentat (5, 1): the other part
+  ok   componentat (4, 3), level 50: a lower level joins more
+  ok   componentat a pixel below the level: an empty mask
+  ok   componentat x 0: 0
+  ok   componentat outside the picture: refused, the point 0-based
+  ok   maskiou of 1 shared of 3 in: 0.3333333333333333
+  ok   maskiou of two empty masks: 1
+  ok   maskiou of masks of different lengths: -1
+  ok   maskiou at level -5 (read as 0): every pixel in, 1
+  (scene wall time: 0 ms)
+
+-- Scene 6. geometry: crop, flip, rotate, resize --
+  ok   crop of A at (2, 1), 2 x 2
+  ok   crop leaving the picture: refused, 0-based in the error
+  ok   crop of width 0: refused
+  ok   crop at x 0: 0
+  ok   flip left-right
+  ok   flip top-bottom
+  ok   flip with 2 (any number but 0 is left-right), on RGB
+  ok   rotate one quarter clockwise: 2 x 3
+  ok   rotate two quarters
+  ok   rotate -1: three quarters
+  ok   rotate 4: unchanged
+  ok   rotate 5: one quarter
+  ok   resize nearest to 5 x 3
+  ok   resize bilinear down to 2 x 1
+  ok   resize bilinear up to 6 x 4
+  ok   resize bilinear of RGB to 3 x 3
+  ok   resize area, 4 x 4 to 2 x 2: the exact averages
+  ok   resize area, 4 x 4 to 3 x 3: weighted by the area covered
+  ok   resize area growing is bilinear
+  ok   resize with mode 9 is bilinear
+  ok   resize to 0 x 2: refused
+  (scene wall time: 0 ms)
+
+-- Scene 7. blur, Otsu, thresholds, histograms, grids, depth, text luminance --
+  ok   blur of 0 0 255 0 0, sigma 0.8: a 5-tap kernel, REFLECT_101
+  ok   blur of a flat picture: unchanged
+  ok   blur of one pixel: unchanged
+  ok   blur with sigma 0: refused
+  ok   blur with sigma 150: refused
+  ok   blur with sigma -1.5: refused
+  FAIL blur with sigma NaN: refused, NaN named -- got [0|image: a blur needs 0 < sigma <= 100, not -nan], wanted [0|image: a blur needs 0 < sigma <= 100, not nan]
+  ok   otsu of two flat levels, 40 and 200: the first split, 40
+  ok   otsu of A
+  ok   otsu of C, through its gray
+  ok   otsu of a flat picture: 0
+  ok   otsu of no image: -1
+  ok   threshold A at 30: 255 above, 0 at and below
+  ok   threshold C at 100, through its gray
+  ok   threshold at -1: all 255
+  ok   threshold of no image: refused
+  ok   histogram of the gray: a 1 x 256 grid
+  ok     one pixel at level 10, column 11
+  ok     six pixels in all
+  ok   histogram of C's green: 2 at 0 and 2 at 255
+  ok   histogram of channel 2 of a 1-channel picture: refused
+  ok   histogram of channel -7: the gray
+  ok   togrid of A: 2 rows of 3, the pixels
+  ok     max 60, min 10, sum 210
+  ok     at (9, 9) and at (0, 1): 0
+  ok   togrid of C's red
+  ok   togrid of channel 2 of A: refused
+  ok   fromgrid of togrid: A back
+  ok   fromgridscaled: min to 0, max to 255, linearly
+  ok   fromgridscaled of a flat grid: mid-gray 128
+  ok   gridfromf32 of 1.5 and -2.25
+  ok   gridfromf32 with 8 bytes for 2 x 2: 0
+  ok   gridfromf32 of 0 rows: 0
+  ok   gridfromf32 of -1 rows (read as 0): 0
+  ok   fromgrid rounds and clamps: -5, 300, 127.5 to 0, 255, 128
+  ok   gridlive counts a new grid
+  ok   gridfree: 1, again: 0
+  ok   a freed grid answers 0: rows, at, sum
+  ok   fromgrid of no grid: refused
+  ok   gridmeanbymask: inside (gray >= 128 of the mask) 45, outside 15
+  ok   gridmeanbymask of a mask of another size: []
+  ok   depthscore of the row floor against depths 1 and 2
+  ok   depthscore of an exact inverse depth: AbsRel 0, delta1 1, 2 pixels
+  ok   depthscore counts only the mask's pixels
+  ok   depthscore with a prediction of another size: []
+  ok   depthscore with a prediction that is no grid: []
+  ok   textluminance of black ink on white: text 0, background 1, spread 0, 4 ink, 80 far, split 0
+  ok   textluminance of a box past the picture: clamped, the same
+  ok   textluminance of a box with no pixel far from the ink: background 0, 0 pixels
+  ok   textluminance of a flat box: []
+  ok   textluminance of a box whose end is before its start: []
+  ok   textluminance of no image: []
+  (scene wall time: 0 ms)
+
+-- Scene 8. OpenCV's operations: morphology, median, equalize, Sobel, Canny, local thresholds, matching, components, FFT --
+  ok   erode, rect 3
+  ok   dilate, rect 3
+  ok   open, rect 3
+  ok   close, rect 3
+  ok   gradient, rect 3
+  ok   tophat, rect 3
+  ok   blackhat, rect 3
+  ok   dilate, cross 3
+  ok   dilate, ellipse 5
+  ok   erode, ellipse 7
+  ok   morph op 7: refused
+  ok   morph shape 3: refused
+  ok   morph kernel 4: refused
+  ok   morph kernel 257: refused
+  ok   median 3
+  ok   median 3 of A, border REPLICATE
+  ok   median 2: refused
+  ok   equalize A
+  ok   equalize C, through its gray
+  ok   equalize a flat picture: unchanged
+  ok   sobel dx of A, REFLECT_101
+  ok   sobel dy of A
+  ok   sobel dx and dy of A
+  ok   scharr dx of A
+  ok   sobel of dx 0 and dy 0: refused
+  ok   sobel of dx 2: refused
+  ok   scharr of dx and dy: refused
+  ok   canny 50, 150
+  ok   canny 150, 50: the thresholds swapped first
+  ok   canny L2 300, 600
+  ok   canny 1000, 2000: no edge
+  ok   integral of A: 3 x 4, row 0 and column 0 zero
+  ok   adaptivemean 3, C 0
+  ok   adaptivemean 3, C 5
+  ok   adaptivemean 5, C 2 on the step
+  ok   adaptivemean block 4: refused
+  ok   adaptivemean block 1: refused
+  ok   sauvola 3, k 0.2, R 128 on the step
+  ok   sauvola 3, k 0.5, R 64 on A
+  ok   sauvola window 2: refused
+  ok   sauvola R 0: refused
+  ok   matchtemplate: an (H-h+1) x (W-w+1) grid, 1 where the template sits
+  ok     every score
+  ok   matchtemplate of a flat template on a flat picture: 1
+  ok   matchtemplate of a template on a flat picture: 0
+  ok   matchtemplate of a larger template: refused
+  ok   matchtemplate of no template: refused
+  ok   components, 8-connected: the labels
+  ok     one statistics row per component
+  ok     left, top, width, height, area, centroid x, centroid y
+  ok   components, 4-connected: more of them
+  ok     their statistics
+  ok   components of a picture with none: a statistics grid of 0 rows of 7
+  ok   components of no image: [0, 0]
+  ok   fft2 of 2 x 2: the magnitudes
+  ok   fft2 shifted: the zero frequency at the centre
+  ok   fft2 log of one black pixel: log(1 + 0) is 0
+  ok   fft2 of 3 x 2 (Bluestein): the largest magnitude is the sum, at (1, 1)
+  ok   gridargmax of A's grid
+  ok   gridargmax of a flat grid: the first
+  ok   gridargmax of no grid: []
+  ok   compare A with A2: pixels differing, largest, mean, mean square
+  ok   compare C with C2
+  ok   compare of two shapes: []
+  ok   compare with no image: []
+  ok   foreground, tolerance measured: the blob and the band that differ from the border
+  ok     the tolerance it measured
+  ok   foreground, tolerance 40
+  ok     the tolerance used: 40
+  ok   foreground, tolerance 1
+  ok   foreground of no image: refused
+  (scene wall time: 1 ms)
+
+-- Scene 9. warps, matrices, contours, polygons, and the point text --
+  ok   warp by the identity: A
+  ok   warp by a shift of 1: the fill comes in at the left
+  ok   warp by a shift of 0.5: blended
+  ok   warp by a scale of 0.5
+  ok   warp in perspective
+  ok   warp affine ignores the last row
+  ok   warp to 0 x 2: refused
+  ok   warp by a singular matrix: refused
+  ok   warp of no image: refused
+  ok   perspectivefrom a square onto a square twice its size
+  ok   perspectivefrom a square onto a quadrilateral
+  ok   perspectivefrom 3 pairs: []
+  ok   perspectivefrom collinear points: []
+  ok   affinefrom a shift
+  ok   affinefrom a quarter turn
+  ok   affinefrom collinear points: []
+  ok   affinefrom 2 pairs: []
+  ok   rotationmatrix about (2, 3), 90 degrees, scale 1: cos(pi/2) is 6.123233995736766e-17
+  ok   contours, simple: the corners of each outer border
+  ok   contours, every point
+  ok   contours of one pixel
+  ok   contours of a black picture: []
+  ok   contours of no image: []
+  ok   approxpoly at epsilon 1: the four corners
+  ok   approxpoly at epsilon 0.05: every point
+  ok   approxpoly of 2 points: as given
+  ok   approxpoly of nothing: []
+  ok   the point text: , and spaces separate, an item of one number is dropped, a third ends the item
+  ok   the point text: hexadecimal, underscores, exponents, and 0 for what is no number
+  ok   convexhull: the collinear and inner points dropped
+  ok   convexhull of one point
+  ok   convexhull of nothing: []
+  ok   minarearect of an axis-aligned rectangle: its corners and area 8
+  ok   minarearect of a diamond: the rotated square, area 8
+  ok   minarearect of one point: the point four times, area 0
+  FAIL minarearect of no point: four corners at 0 and area 0 (the Zig answers corners it never wrote) -- got [[-0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000037206620809969885,-0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000037206620809969885],[-0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000037206620809969885,-0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000037206620809969885],[-0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000037206620809969885,-0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000037206620809969885],[-0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000037206620809969885,-0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000037206620809969885],[0,0]], wanted [[0,0],[0,0],[0,0],[0,0],[0,0]]
+  (scene wall time: 0 ms)
+
+-- Scene 10. sharpness and the perceptual hash --
+  ok   laplacianvar of A
+  ok   laplacianvar of the 7 x 7 test picture
+  ok   laplacianvar of C, through its gray
+  ok   laplacianvar of a flat picture: 0
+  ok   laplacianvar of no image: -1
+  ok   phash of the 32 x 32 pattern
+  ok     it leaves no image behind (its gray and its reduction are freed)
+  ok   phash of the same pattern at twice the size: the same hash
+  ok   phash of no image: nothing
+  (scene wall time: 1 ms)
+
+-- Scene 11. codes: QR and the 1D symbologies --
+  ok   a QR code (version 1, level L): one code, qr, HELLO
+  ok     its place: four corners, eight numbers
+  ok   a QR payload holding a NUL byte crosses whole: A NUL B ~
+  ok   a mirrored QR code: read by the flip
+  ok   EAN-13
+  ok   UPC-A (an EAN-13 whose first digit is 0)
+  ok   EAN-8
+  ok     a 1D code's place: the two ends of the scan line, four numbers
+  ok   Code 128, set B
+  FAIL Code 128, set C, 66 digits: read whole (the Zig drops a text past 64 characters) -- got [], wanted [code128:012345678901234567890123456789012345678901234567890123456789012345]
+  ok   a picture with no code: []
+  ok   codes of no image: []
+  (scene wall time: 149 ms)
+
+-- Scene 12. the input rule --
+  FAIL new("2", 2, 1, 0): a text where a size is wanted -- got ANSWER 0, wanted a refusal naming image
+  FAIL new(2.5, 2, 1, 0): a fraction -- got ANSWER 4294967298, wanted a refusal naming image
+  FAIL new(-2, 2, 1, 0): a negative size -- got ANSWER 0, wanted a refusal naming image
+  FAIL new(5000000000, 1, 1, 0): past 32 bits -- got ANSWER 0, wanted a refusal naming image
+  FAIL new(2, 2, 1): an argument missing -- got ANSWER 4294967298, wanted a refusal naming image
+  FAIL new(2, 2, 1, 0, 9): an argument too many -- got ANSWER 4294967298, wanted a refusal naming image
+  FAIL free(NaN) -- got ANSWER 0, wanted a refusal naming image
+  FAIL free(1.5) -- got ANSWER 0, wanted a refusal naming image
+  FAIL width("x") -- got ANSWER 0, wanted a refusal naming image
+  FAIL decode(42): a number where the bytes are wanted -- got ANSWER 0, wanted a refusal naming image
+  FAIL load(42): a number where a path is wanted -- got ANSWER 0, wanted a refusal naming image
+  FAIL at(image, 1.5, 1, 1) -- got ANSWER 0, wanted a refusal naming image
+  FAIL dot(image, NaN, 0, 1, 0, 0, 0) -- got ANSWER 1, wanted a refusal naming image
+  FAIL dot(image, 0, 0, infinity, 0, 0, 0) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming image
+  FAIL canny(image, NaN, 10, 0) -- got ANSWER 4294967298, wanted a refusal naming image
+  FAIL flip(image, NaN) -- got ANSWER 4294967298, wanted a refusal naming image
+  FAIL resize(image, -4, 4, 1) -- got ANSWER 0, wanted a refusal naming image
+  FAIL warp with 13 arguments -- got ANSWER 4294967298, wanted a refusal naming image
+  FAIL codes(): no argument -- got REFUSED Bad parameter type!, wanted a refusal naming image
+  FAIL codes(image, 1): an argument too many -- got REFUSED Bad parameter type!, wanted a refusal naming image
+  FAIL approxpoly(42, 1): a number where the point text is wanted -- got REFUSED Bad parameter type!, wanted a refusal naming image
+  FAIL rotationmatrix("a", 0, 0, 1) -- got REFUSED Bad parameter type!, wanted a refusal naming image
+  FAIL compare(image): an argument missing -- got REFUSED Bad parameter type!, wanted a refusal naming image
+  FAIL textluminance(image, 0, 0, 1): an argument missing -- got REFUSED Bad parameter type!, wanted a refusal naming image
+  FAIL gridfromf32(1, 1, 5): a number where the bytes are wanted -- got ANSWER 0, wanted a refusal naming image
+  FAIL lasterror(1): an argument too many -- got ANSWER , wanted a refusal naming image
+  FAIL maskiou("a", "b"): an argument missing -- got ANSWER 1, wanted a refusal naming image
+  FAIL components(image, NaN) -- got REFUSED Bad parameter type!, wanted a refusal naming image
+  FAIL morph(image, 0.5, 0, 3) -- got ANSWER 4294967298, wanted a refusal naming image
+  FAIL adaptivemean(image, 3, infinity) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming image
+  FAIL histogram(image, 1.5) -- got ANSWER 4294967297, wanted a refusal naming image
+  ok   after a refusal the library answers: new(1, 1, 1, 0) is a handle
+  (scene wall time: 1583 ms)
+
+-- Scene 13. hostile input --
+  FAIL new 4000000000 x 4000000000 x 4: the size passes 64 bits -- out of memory -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0|image: out of memory]
+  FAIL fromraw 4000000000 x 4000000000 x 4: the need written whole -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0|image: 0 bytes given, 4000000000 x 4000000000 x 4 needs 64000000000000000000]
+  FAIL resize of an RGBA picture to 4000000000 x 4000000000: out of memory -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0|image: out of memory]
+  FAIL warp of an RGBA picture to 4000000000 x 4000000000: out of memory -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0|image: out of memory]
+  FAIL gridfromf32 of 4294967296 x 4294967296 rows and columns: 0 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
+  FAIL TIFF of 4294967295 x 4294967295 x 3 samples: too large -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0|image: tiff: the picture is too large]
+  FAIL TIFF whose colour map entries are 32 bits wide: refused -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0|image: tiff: a colour map entry is wider than 16 bits]
+  ok   TIFF whose directory lies past the file: refused
+  ok   TIFF whose strip lies past the file: refused
+  ok   PNG of the signature alone
+  ok   PNG cut after its header
+  ok   PNG cut inside its pixel data
+  ok   PNG of 65536 x 65536 RGBA
+  ok   JPEG cut inside its first segment
+  ok   JPEG of 65535 x 65535 x 3
+  ok   GIF cut inside its signature
+  ok   GIF of 65535 x 65535
+  ok   BMP cut inside its header
+  ok   BMP of 100000 x 100000
+  ok   WebP cut after its chunk header
+  ok   WebP cut inside its bitstream
+  ok   a QR code whose byte segment says 255 bytes follow, its error correction good: no code
+  ok   a QR code damaged past its error correction: no code
+  FAIL canny with thresholds 1e300 and 1e301: no edge (the Zig narrows them to i64) -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER true|000000000000000000]
+  FAIL canny L2 with a threshold of -1e300: no edge -- got [REFUSED Error (NUMBER_MIX) : integer - float -- an integer and a float do not mix; convert one: Float(i)], wanted [ANSWER true|000000000000000000]
+  FAIL adaptivemean with C 1e300: every pixel 255 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER true|ffffffffffffffffff]
+  FAIL dot at x 1e300: nothing drawn, 1 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1|000000000000000000]
+  FAIL box of width and height 9223372036854775807: the part inside drawn, 1 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1|0000000000ffffff00ff0000]
+  FAIL foreground with a tolerance past 2147483647: refused -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0|image: a foreground tolerance is 0..2147483647, not 3000000000]
+  FAIL fromgrid of the statistics grid of a picture with no component (0 x 7): refused -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0|image: a size of 7 x 0 has no pixel]
+  FAIL fromgridscaled of the same: refused -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0|image: a size of 7 x 0 has no pixel]
+  (scene wall time: 1866 ms)
+
+image guard: 459 passed, 50 failed, 0 not run, of 509 assertions

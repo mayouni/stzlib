@@ -1,0 +1,90 @@
+# stz_image -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_image.zig's Reg table (stzlib 9f08c4dec).
+#
+# An image and a grid cross as NUMBERS, (gen << 32) | (slot + 1), from the plane's own tables, as the Zig's do: the
+# library compares them with 0 and keeps them in lists, so they are not Haro handles. A handle, a coordinate, a channel
+# or a level the Zig reads with @intFromFloat is an i64; one it reads through its u() helper (a size, a 1-based index, a
+# colour, a window) a u32, which refuses a fraction and a negative where u() would truncate or answer 0; a flag it tests
+# against 0 is a finite number; a sigma, a constant or a matrix entry it handles as a double (NaN included) an f64;
+# texts and paths are bytes. The fourteen names whose answer is a list are natives written by hand (native.rs).
+#
+# name                               function                                                            answer
+stzengineimagelasterror              image::last_error()                                                 -> bytes
+stzengineimagenew                    image::new(u32, u32, u32, u32)                                      -> i64
+stzengineimagefromraw                image::from_raw(u32, u32, u32, bytes)                               -> i64
+stzengineimagefree                   image::free(i64)                                                    -> i64
+stzengineimagetake                   image::take(i64, i64)                                               -> i64
+stzengineimagelive                   image::live()                                                       -> usize
+stzengineimagebox                    image::draw_box(i64, i64, i64, i64, i64, u32, u32, u32, i64)        -> i64
+stzengineimagedot                    image::dot(i64, finite, finite, finite, u32, u32, u32)              -> i64
+stzengineimagedecode                 image::decode(bytes)                                                -> i64
+stzengineimageload                   image::load(bytes)                                                  -> i64
+stzengineimagedecodekeep             image::decode_keep(bytes)                                           -> i64
+stzengineimageloadkeep               image::load_keep(bytes)                                             -> i64
+stzengineimagecodes                  native::codes!
+stzengineimagelaplacianvar           quality::laplacian_variance(i64)                                    -> f64
+stzengineimagephash                  quality::phash_text(i64)                                            -> bytes
+stzengineimageorientation            image::orientation(i64)                                             -> i64
+stzengineimageorientationapplied     image::orientation_applied(i64)                                     -> i64
+stzengineimagetopng                  image::to_png(i64)                                                  -> bytes
+stzengineimagesavepng                image::save_png(i64, bytes)                                         -> i64
+stzengineimagesavebmp                image::save_bmp(i64, bytes)                                         -> i64
+stzengineimagewidth                  image::width(i64)                                                   -> u32
+stzengineimageheight                 image::height(i64)                                                  -> u32
+stzengineimagechannels               image::channels(i64)                                                -> u32
+stzengineimageat                     image::at(i64, u32, u32, u32)                                       -> i64
+stzengineimageraw                    image::raw(i64)                                                     -> bytes
+stzengineimageconvert                image::convert(i64, u32)                                            -> i64
+stzengineimageinvert                 image::invert(i64)                                                  -> i64
+stzengineimagecrop                   image::crop(i64, u32, u32, u32, u32)                                -> i64
+stzengineimageflip                   image::flip(i64, finite)                                            -> i64
+stzengineimagerotate                 image::rotate(i64, i64)                                             -> i64
+stzengineimageresize                 image::resize(i64, u32, u32, u32)                                   -> i64
+stzengineimageblur                   image::blur(i64, f64)                                               -> i64
+stzengineimageotsu                   image::otsu(i64)                                                    -> i64
+stzengineimagethreshold              image::threshold(i64, i64)                                          -> i64
+stzengineimagehistogram              image::histogram(i64, i64)                                          -> i64
+stzengineimagetogrid                 image::to_grid(i64, i64)                                            -> i64
+stzengineimagefromgrid               image::from_grid(i64)                                               -> i64
+stzengineimagefromgridscaled         image::from_grid_scaled(i64)                                        -> i64
+stzengineimagegridrows               image::grid_rows(i64)                                               -> usize
+stzengineimagegridcols               image::grid_cols(i64)                                               -> usize
+stzengineimagegridat                 image::grid_at(i64, u32, u32)                                       -> f64
+stzengineimagegridmax                image::grid_max(i64)                                                -> f64
+stzengineimagegridmin                image::grid_min(i64)                                                -> f64
+stzengineimagegridsum                image::grid_sum(i64)                                                -> f64
+stzengineimagegridfree               image::grid_free(i64)                                               -> i64
+stzengineimagegridlive               image::grid_live()                                                  -> usize
+stzengineimagesavejpeg               image::save_jpeg(i64, bytes, i64)                                   -> i64
+stzengineimagetojpeg                 image::to_jpeg(i64, i64)                                            -> bytes
+stzengineimagetodatauri              image::to_data_uri(i64, i64)                                        -> bytes
+stzengineimagewithmask               image::with_mask(i64, i64)                                          -> i64
+stzengineimagemaskiou                image::mask_iou(bytes, bytes, i64)                                  -> f64
+stzengineimagegridfromf32            image::grid_from_f32(i64, i64, bytes)                               -> i64
+stzengineimagegridmeanbymask         native::grid_mean_by_mask!
+stzengineimagemorph                  ops::morph(i64, u32, u32, u32)                                      -> i64
+stzengineimagemedian                 ops::median(i64, u32)                                               -> i64
+stzengineimageequalize               ops::equalize(i64)                                                  -> i64
+stzengineimagesobel                  ops::sobel(i64, u32, u32, finite)                                   -> i64
+stzengineimagecanny                  ops::canny(i64, finite, finite, finite)                             -> i64
+stzengineimageintegral               ops::integral(i64)                                                  -> i64
+stzengineimageadaptivemean           ops::adaptive_mean(i64, u32, finite)                                -> i64
+stzengineimagesauvola                ops::sauvola(i64, u32, f64, f64)                                    -> i64
+stzengineimagematchtemplate          ops::match_template(i64, i64)                                       -> i64
+stzengineimagecomponents             native::components!
+stzengineimagecomponentat            image::component_at(i64, u32, u32, u32)                            -> i64
+stzengineimagedepthscore             native::depth_score!
+stzengineimagetextluminance          native::text_luminance!
+stzengineimagefft2                   ops::fft2(i64, finite, finite)                                      -> i64
+stzengineimagegridargmax             native::grid_arg_max!
+stzengineimagecompare                native::compare!
+stzengineimageforeground             ops::foreground(i64, u32)                                           -> i64
+stzengineimageforegroundtolerance    ops::foreground_tolerance()                                         -> i32
+stzengineimagewarp                   geom::warp(i64, finite, u32, u32, u32, f64, f64, f64, f64, f64, f64, f64, f64, f64) -> i64
+stzengineimageperspectivefrom        native::perspective_from!
+stzengineimageaffinefrom             native::affine_from!
+stzengineimagerotationmatrix         native::rotation_matrix!
+stzengineimagecontours               native::contours!
+stzengineimageapproxpoly             native::approx_poly!
+stzengineimageconvexhull             native::convex_hull!
+stzengineimageminarearect            native::min_area_rect!

@@ -1,0 +1,26 @@
+# image: a defect of revision 1 of the guard (8256a125a), not of either library; revision 2 (62d190957) writes 0.0f - Pow(10, 300) -- scene 13, "canny L2 with a threshold of -1e300: no edge"
+#
+# image_refusal.haro line 201, case cannyhugel2:
+#     xA = Made(stzengineimagecanny(Edge(), 0 - Pow(10, 300), 10, 1))
+# `0 - Pow(10, 300)` subtracts a float from an integer, which Haro refuses before the call is made, so both libraries
+# show the same line and neither is reached:
+#   image-r1-zig-aa2898dda-releasesafe.txt and image-r1-rust-first.txt (revision 1, kept):
+#     FAIL canny L2 with a threshold of -1e300: no edge -- got [REFUSED Error (NUMBER_MIX) : integer - float -- an
+#     integer and a float do not mix; convert one: Float(i)], wanted [ANSWER true|000000000000000000]
+#
+# The same case with the threshold written as a float (0.0f - Pow(10, 300)), in a probe outside the guard folder,
+# TEMP and TMP a fresh folder:
+#
+#   STZ_IMAGE_DLL=<rust-target>/release/stz_image.dll haro cannyl2.haro
+#     ANSWER true|all zero: true                                   (exit 0: no edge, as the guard means to assert)
+#
+#   STZ_IMAGE_DLL=<shared-engine>/zig-out/bin/stz_image.dll haro cannyl2.haro
+#     panic: integer part of floating point value out of bounds    (exit 3: the Zig squares -1e300 to infinity and
+#                                                                    narrows it to i64; the host stops)
+#
+# The probe:
+#     LoadLib(SysGet("STZ_IMAGE_DLL"))
+#     nE = stzengineimagefromraw(3, 3, 1, Copy(Char(0) + Char(0) + Char(255), 3))
+#     fNeg = 0.0f - Pow(10, 300)
+#     nH = stzengineimagecanny(nE, fNeg, 10, 1)
+#     ? "ANSWER " + String(nH > 0) + "|all zero: " + String(stzengineimageraw(nH) = Copy(Char(0), 9))

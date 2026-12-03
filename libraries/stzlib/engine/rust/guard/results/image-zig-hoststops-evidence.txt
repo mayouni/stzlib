@@ -1,0 +1,57 @@
+# image: the 17 cases of image_refusal.haro that stop the host under the Zig library -- 16 under revision 1 (8256a125a), and
+# cannyhugel2, which revision 2 (62d190957) lets reach the library
+# (<shared-engine>/zig-out/bin/stz_image.dll, stzlib aa2898dda, ReleaseSafe), each run alone with its stderr kept:
+# every one is a ReleaseSafe safety panic (exit code 3), none an access violation; the Rust answers each, or refuses it by name (image-rust.txt).
+#   haro image_refusal.haro <case>, STZ_IMAGE_DLL=<shared-engine>/zig-out/bin/stz_image.dll, TEMP and TMP a fresh folder
+
+=== dotinf
+panic: integer part of floating point value out of bounds
+exit code 3
+=== adaptiveinf
+panic: integer part of floating point value out of bounds
+exit code 3
+=== newoverflow
+panic: integer overflow
+exit code 3
+=== fromrawoverflow
+panic: integer overflow
+exit code 3
+=== resizeoverflow
+panic: integer overflow
+exit code 3
+=== warpoverflow
+panic: integer overflow
+exit code 3
+=== f32overflow
+panic: integer overflow
+exit code 3
+=== tiffhuge
+panic: integer overflow
+exit code 3
+=== tifflongmap
+panic: integer does not fit in destination type
+exit code 3
+=== cannyhuge
+panic: integer part of floating point value out of bounds
+exit code 3
+=== adaptivehuge
+panic: integer part of floating point value out of bounds
+exit code 3
+=== dothuge
+panic: integer part of floating point value out of bounds
+exit code 3
+=== boxhuge
+panic: integer part of floating point value out of bounds
+exit code 3
+=== foregroundhuge
+panic: integer does not fit in destination type
+exit code 3
+=== fromgridempty
+panic: index out of bounds: index 0, len 0
+exit code 3
+=== fromgridscaledempty
+panic: index out of bounds: index 0, len 0
+exit code 3
+=== cannyhugel2
+panic: integer part of floating point value out of bounds
+exit code 3
