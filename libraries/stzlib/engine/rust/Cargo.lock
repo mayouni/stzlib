@@ -162,6 +162,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_html"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_namedvars"
 version = "0.1.0"
 dependencies = [
@@ -272,6 +280,22 @@ version = "0.1.0"
 
 [[package]]
 name = "stz_sectmerge"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_sequence"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_similarity"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -431,3 +455,4 @@ dependencies = [
  "stz_bridgegen",
  "stz_seam",
 ]
+

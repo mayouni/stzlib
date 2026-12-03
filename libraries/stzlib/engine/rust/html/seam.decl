@@ -1,0 +1,26 @@
+# stz_html -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_html.zig's Reg table. A parsed document crosses as a handle; the null handle 0 is "no
+# document" (what parse answers for an empty text), which stzHtml.ring passes on, so the natives take it as Zig does.
+# stzenginehtmlclasspairs answers a list, which the seam has no type for: written by hand (src/native.rs).
+#
+# name                           function                                                         answer
+stzenginehtmlencode              html::encode(bytes)                                              -> bytes
+stzenginehtmlneutralizebidi      html::neutralize_bidi(bytes)                                     -> bytes
+stzenginehtmldecode              html::decode(bytes)                                              -> bytes
+stzenginehtmlstriptags           html::strip_tags(bytes)                                          -> bytes
+stzenginehtmlencodeattribute     html::encode_attribute(bytes)                                    -> bytes
+stzenginehtmlparse               dom::parse(bytes)                                                -> optional<dom::Doc>
+stzenginehtmlfree                dom::free(release<dom::Doc>)                                     -> none
+stzenginehtmlcount               dom::count(nullable<dom::Doc>)                                   -> i32
+stzenginehtmlcountbytag          dom::count_by_tag(nullable<dom::Doc>, bytes)                     -> i32
+stzenginehtmltextoftag           dom::text_of_tag(nullable<dom::Doc>, bytes, i32)                 -> bytes
+stzenginehtmlattroftag           dom::attr_of_tag(nullable<dom::Doc>, bytes, i32, bytes)          -> bytes
+stzenginehtmlalltext             dom::all_text(nullable<dom::Doc>)                                -> bytes
+stzenginehtmltagof               dom::tag_of(nullable<dom::Doc>, i32)                             -> bytes
+stzenginehtmlfindbyid            dom::find_by_id(nullable<dom::Doc>, bytes)                       -> i32
+stzenginehtmlcountbyclass        dom::count_by_class(nullable<dom::Doc>, bytes)                   -> i32
+stzenginehtmlfindbyclass         dom::find_by_class(nullable<dom::Doc>, bytes, i32)               -> i32
+stzenginehtmlclasspairs          native::class_pairs!
+stzenginehtmlchildrencount       dom::children_count(nullable<dom::Doc>, i32)                     -> i32
+stzenginehtmlchildat             dom::child_at(nullable<dom::Doc>, i32, i32)                      -> i32
+stzenginehtmlparentof            dom::parent_of(nullable<dom::Doc>, i32)                          -> i32

@@ -1,0 +1,15 @@
+# stz_sequence -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_sequence.zig's Reg table. A sequence is found by its name (a text, as bytes); the table
+# of 32 is the process's. stzenginecounterfill answers a list, which the seam has no type for: written by hand.
+#
+# name                        function                                              answer
+stzengineseqcreate            sequence::create(bytes, i64, i64, i32)                -> i32?
+stzengineseqsetbounds         sequence::set_bounds(bytes, i64, i64)                 -> i32
+stzengineseqnext              sequence::next(bytes)                                 -> i64?
+stzengineseqcurrent           sequence::current(bytes)                              -> i64
+stzengineseqiteration         sequence::iteration(bytes)                            -> u64
+stzengineseqreset             sequence::reset(bytes)                                -> i32
+stzengineseqcount             sequence::count()                                     -> i32
+stzengineseqdestroy           sequence::destroy(bytes)                              -> i32
+stzengineseqclear             sequence::clear()                                     -> none
+stzenginecounterfill          native::counter_fill!
