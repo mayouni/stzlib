@@ -1,0 +1,84 @@
+# validator_refusal.haro -- one case of scene 7 of validator_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_VALIDATOR_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# The child starts with the library's tables empty: a fresh process holds no rule and no violation.
+#
+#   haro validator_refusal.haro <case>
+
+LoadLib(SysGet("STZ_VALIDATOR_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "namenumber"
+		xA = stzenginevaladdrule(42, 1, 18, "m")
+	elseif tCase = "fractionkind"
+		xA = stzenginevaladdrule("r", 1.5, 18, "m")
+	elseif tCase = "abovei32"
+		xA = stzenginevaladdrule("r", 3000000000, 18, "m")
+	elseif tCase = "fractionthreshold"
+		xA = stzenginevaladdrule("r", 1, 18.5, "m")
+	elseif tCase = "abovei64"
+		xA = stzenginevaladdrule("r", 1, 9300000000000000000.0f, "m")
+	elseif tCase = "messagenumber"
+		xA = stzenginevaladdrule("r", 1, 18, 7)
+	elseif tCase = "nan"
+		xA = stzenginevaladdrule("r", 1, 18, "m")
+		xI = Pow(10, 400)
+		xA = stzenginevalcheckint("r", xI - xI)
+	elseif tCase = "infinity"
+		xA = stzenginevaladdrule("r", 1, 18, "m")
+		xA = stzenginevalcheckint("r", Pow(10, 400))
+	elseif tCase = "textvalue"
+		xA = stzenginevaladdrule("r", 1, 18, "m")
+		xA = stzenginevalcheckint("r", "5")
+	elseif tCase = "abovei64value"
+		xA = stzenginevaladdrule("r", 1, 18, "m")
+		xA = stzenginevalcheckint("r", 9300000000000000000.0f)
+	elseif tCase = "fractionlength"
+		xA = stzenginevaladdrule("r", 3, 2, "m")
+		xA = stzenginevalchecklen("r", 2.5)
+	elseif tCase = "belowi32"
+		xA = stzenginevalmessage(-2147483649)
+	elseif tCase = "textindex"
+		xA = stzenginevaladdviolation("0")
+	elseif tCase = "missing"
+		xA = stzenginevaladdrule("r", 1, 18, "m")
+		xA = stzenginevalcheckint("r")
+	elseif tCase = "extra"
+		xA = stzenginevalrulecount(1)
+	elseif tCase = "after"
+		xA = stzenginevaladdrule("r", 1, 18, "m")
+		try
+			xI = Pow(10, 400)
+			xA = stzenginevalcheckint("r", xI - xI)
+		catch e
+			xA = 0
+		end
+		xA = stzenginevalcheckint("r", 20)
+	elseif tCase = "negkind"
+		xA = stzenginevaladdrule("r", -1, 18, "m")
+	elseif tCase = "negkindcount"
+		try
+			xA = stzenginevaladdrule("r", -1, 18, "m")
+		catch e
+			xA = 0
+		end
+		xA = stzenginevalrulecount()
+	elseif tCase = "maxvalue"
+		xA = stzenginevaladdrule("r", 2, 100, "m")
+		xA = stzenginevalcheckint("r", 9223372036854775807)
+	else
+		Raise("validator_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

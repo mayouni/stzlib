@@ -1,0 +1,60 @@
+# statemachine_refusal.haro -- one case of scene 6 of statemachine_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_STATEMACHINE_DLL names, runs the
+# one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# The child starts with the library's table empty: a fresh process holds no machine.
+#
+#   haro statemachine_refusal.haro <case>
+
+LoadLib(SysGet("STZ_STATEMACHINE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "createnumber"
+		xA = stzenginefsmcreate(42)
+	elseif tCase = "fraction"
+		xA = stzenginefsmaddstate(0.5, "a")
+	elseif tCase = "abovei32"
+		xA = stzenginefsmaddstate(3000000000, "a")
+	elseif tCase = "belowi32"
+		xA = stzenginefsmaddstate(-2147483649, "a")
+	elseif tCase = "infinity"
+		xA = stzenginefsmaddstate(Pow(10, 400), "a")
+	elseif tCase = "nan"
+		xI = Pow(10, 400)
+		xA = stzenginefsmaddstate(xI - xI, "a")
+	elseif tCase = "textindex"
+		xA = stzenginefsmaddstate("0", "a")
+	elseif tCase = "transitionnumber"
+		xA = stzenginefsmcreate("m")
+		xA = stzenginefsmaddstate(0, "a")
+		xA = stzenginefsmaddtransition(0, "a", "go", 7)
+	elseif tCase = "missing"
+		xA = stzenginefsmsend(0)
+	elseif tCase = "extra"
+		xA = stzenginefsmsend(0, "go", 1)
+	elseif tCase = "clearextra"
+		xA = stzenginefsmclear(1)
+	elseif tCase = "after"
+		xA = stzenginefsmcreate("m")
+		xA = stzenginefsmaddstate(0, "a")
+		try
+			xA = stzenginefsmaddstate(0.5, "b")
+		catch e
+			xA = 0
+		end
+		xA = stzenginefsmstatecount(0)
+	else
+		Raise("statemachine_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

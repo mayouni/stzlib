@@ -1,0 +1,366 @@
+# timeline_guard.haro -- the frozen host guard of the timeline group, on haro.exe
+#
+# WHAT THIS IS. The nine names a stz_timeline library registers with Haro, called as stzEngineTimeline.haro calls them,
+# and compared with values fixed BEFORE either library ran: read from engine/src/timeline.zig and
+# ring_bridge_timeline.zig at stzlib 9f08c4dec (its six test blocks among them) and worked out by hand.
+#
+# The contract as timeline.zig writes it: one store of 256 events for the process, each a label (bytes) and a
+# timestamp (an i64, in whatever unit the caller chooses); add_event answers the slot taken (from 0, the first free
+# one) or -1 when the store is full; an index outside 0 to 255, or a slot with no event, answers an empty label and a
+# time of 0; events_between counts the events from the lower to the higher of its two ends, both included, in either
+# order; events_sorted sorts and answers only the count, and moves no event; duration answers the absolute difference
+# of two events' times, 0 when either index holds none; remove and clear answer nothing.
+#
+#   5  LABELS ARE KEPT WHOLE, AND TIMES EXACT. timeline.zig keeps the first 128 bytes of a label; the guard asserts
+#      the whole label, and a time of 2^53 + 1 kept exactly.
+#   6  THE INPUT RULE (SUBSTRATE-INPUT-01), and the answers i64 cannot hold. A value a parameter's type cannot hold
+#      -- a fraction, a number past the range, infinity, NaN, a text where a number is wanted (stzEngineTimeline's
+#      RemoveEvent passes a label to remove), a number where a text is wanted, a missing or an extra argument -- is
+#      refused with an error naming the native, never converted. A duration past the largest i64 is refused; the
+#      largest i64 itself is kept and answered. Each case runs in a child process (timeline_refusal.haro, on the same
+#      haro), so a library that STOPS the host is seen as an exit code, and the guard goes on.
+#
+# THE LAW. This file and timeline_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_TIMELINE_DLL=<absolute path of the library> haro timeline_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 106 -- 9 for the seam, 97 in scenes 1 to 6 (19 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 106
+$tDll = SysGet("STZ_TIMELINE_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_TIMELINE_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "timeline guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. events: add, count, label, time", 1)
+Scene("2. events_between and events_sorted", 2)
+Scene("3. duration, remove and clear", 3)
+Scene("4. the store's size: 256 events", 4)
+Scene("5. labels kept whole, times exact", 5)
+Scene("6. the input rule, and the answers an i64 cannot hold", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "timeline guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneEvents()
+		elseif nWhich = 2
+			SceneRange()
+		elseif nWhich = 3
+			SceneDuration()
+		elseif nWhich = 4
+			SceneSize()
+		elseif nWhich = 5
+			SceneWhole()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "timeline_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginetimeline") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (9) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginetimelineclear answers nothing", stzenginetimelineclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimelineclear raised: " + e
+	end
+	try
+		Chk("stzenginetimelineaddevent answers the first slot, 0", stzenginetimelineaddevent("seam", 1000), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimelineaddevent raised: " + e
+	end
+	try
+		Chk("stzenginetimelineeventcount answers 1", stzenginetimelineeventcount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimelineeventcount raised: " + e
+	end
+	try
+		Chk("stzenginetimelineeventlabel answers seam", stzenginetimelineeventlabel(0), "seam")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimelineeventlabel raised: " + e
+	end
+	try
+		Chk("stzenginetimelineeventtime answers 1000", stzenginetimelineeventtime(0), 1000)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimelineeventtime raised: " + e
+	end
+	try
+		Chk("stzenginetimelineeventsbetween answers 1", stzenginetimelineeventsbetween(0, 2000), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimelineeventsbetween raised: " + e
+	end
+	try
+		Chk("stzenginetimelineeventssorted answers 1", stzenginetimelineeventssorted(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimelineeventssorted raised: " + e
+	end
+	try
+		Chk("stzenginetimelineduration answers 0", stzenginetimelineduration(0, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimelineduration raised: " + e
+	end
+	try
+		Chk("stzenginetimelineremove answers nothing", stzenginetimelineremove(0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetimelineremove raised: " + e
+	end
+end
+
+# ---- scene 1: events (25) -----------------------------------------------------------------------------------------------
+# The Zig tests "add and count events", "event label retrieval" and "event time retrieval", then indexes with no event.
+
+func SceneEvents
+	stzenginetimelineclear()
+	tE = Char(195) + Char(169)
+	tCafe = "caf" + tE
+	Chk("event_count = 0 after clear",                          stzenginetimelineeventcount(), 0)
+	Chk("add_event(start, 1000) = 0",                           stzenginetimelineaddevent("start", 1000), 0)
+	Chk("add_event(middle, 2000) = 1",                          stzenginetimelineaddevent("middle", 2000), 1)
+	Chk("add_event(end, 3000) = 2",                             stzenginetimelineaddevent("end", 3000), 2)
+	Chk("  event_count = 3",                                    stzenginetimelineeventcount(), 3)
+	Chk("  event_label(0) = start",                             stzenginetimelineeventlabel(0), "start")
+	Chk("  event_label(1) = middle",                            stzenginetimelineeventlabel(1), "middle")
+	Chk("  event_label(2) = end",                               stzenginetimelineeventlabel(2), "end")
+	Chk("  event_time(1) = 2000",                               stzenginetimelineeventtime(1), 2000)
+	Chk("event_label(3) = empty: no event there",               stzenginetimelineeventlabel(3), "")
+	Chk("event_time(3) = 0",                                    stzenginetimelineeventtime(3), 0)
+	Chk("event_label(-1) = empty",                              stzenginetimelineeventlabel(-1), "")
+	Chk("event_time(-1) = 0",                                   stzenginetimelineeventtime(-1), 0)
+	Chk("event_label(256) = empty: past the store",             stzenginetimelineeventlabel(256), "")
+	Chk("event_time(256) = 0",                                  stzenginetimelineeventtime(256), 0)
+	Chk("add_event(ts, 42000) = 3",                             stzenginetimelineaddevent("ts", 42000), 3)
+	Chk("  event_time(3) = 42000",                              stzenginetimelineeventtime(3), 42000)
+	Chk("add_event(neg, -500) = 4: a time before 0",            stzenginetimelineaddevent("neg", -500), 4)
+	Chk("  event_time(4) = -500",                               stzenginetimelineeventtime(4), -500)
+	Chk("add_event(epoch, 1733200000000) = 5: epoch ms",        stzenginetimelineaddevent("epoch", 1733200000000), 5)
+	Chk("  event_time(5) = 1733200000000",                      stzenginetimelineeventtime(5), 1733200000000)
+	Chk("the same label again: add_event(start, 5) = 6",        stzenginetimelineaddevent("start", 5), 6)
+	Chk("  event_count = 7",                                    stzenginetimelineeventcount(), 7)
+	Chk("add_event of a UTF-8 label, caf e-acute = 7",          stzenginetimelineaddevent(tCafe, 1), 7)
+	Chk("  event_label(7) answers its 5 bytes",                 stzenginetimelineeventlabel(7), tCafe)
+end
+
+# ---- scene 2: events_between and events_sorted (15) -------------------------------------------------------------------
+# The Zig tests "events between range" and "sorted events": the bridge answers the count only.
+
+func SceneRange
+	stzenginetimelineclear()
+	stzenginetimelineaddevent("a", 100)
+	stzenginetimelineaddevent("b", 200)
+	stzenginetimelineaddevent("c", 300)
+	stzenginetimelineaddevent("d", 400)
+	Chk("events_between(150, 350) = 2",                         stzenginetimelineeventsbetween(150, 350), 2)
+	Chk("events_between(350, 150) = 2: the ends in either order", stzenginetimelineeventsbetween(350, 150), 2)
+	Chk("events_between(100, 400) = 4: both ends included",     stzenginetimelineeventsbetween(100, 400), 4)
+	Chk("events_between(100, 100) = 1",                         stzenginetimelineeventsbetween(100, 100), 1)
+	Chk("events_between(401, 500) = 0",                         stzenginetimelineeventsbetween(401, 500), 0)
+	Chk("events_between(the smallest i64, 2^62) = 4",           stzenginetimelineeventsbetween(-9223372036854775807 - 1, 4611686018427387904), 4)
+	Chk("events_sorted = 4",                                    stzenginetimelineeventssorted(), 4)
+	stzenginetimelineremove(1)
+	Chk("with b removed, events_between(100, 400) = 3",         stzenginetimelineeventsbetween(100, 400), 3)
+	Chk("  events_sorted = 3",                                  stzenginetimelineeventssorted(), 3)
+	stzenginetimelineclear()
+	Chk("events_sorted of an empty store = 0",                  stzenginetimelineeventssorted(), 0)
+	Chk("events_between(0, 0) of an empty store = 0",           stzenginetimelineeventsbetween(0, 0), 0)
+	stzenginetimelineaddevent("c", 300)
+	stzenginetimelineaddevent("a", 100)
+	stzenginetimelineaddevent("b", 200)
+	Chk("events_sorted of three events added unsorted = 3",     stzenginetimelineeventssorted(), 3)
+	Chk("  the sort moves no event: event_label(0) = c",        stzenginetimelineeventlabel(0), "c")
+	Chk("  event_time(1) = 100",                                stzenginetimelineeventtime(1), 100)
+	Chk("  events_between(150, 250) = 1",                       stzenginetimelineeventsbetween(150, 250), 1)
+end
+
+# ---- scene 3: duration, remove and clear (24) -------------------------------------------------------------------------
+# The Zig test "duration and remove", then indexes with no event, a remove repeated, a freed slot reused.
+
+func SceneDuration
+	stzenginetimelineclear()
+	Chk("add_event(x, 1000) = 0",                               stzenginetimelineaddevent("x", 1000), 0)
+	Chk("add_event(y, 3500) = 1",                               stzenginetimelineaddevent("y", 3500), 1)
+	Chk("duration(0, 1) = 2500",                                stzenginetimelineduration(0, 1), 2500)
+	Chk("duration(1, 0) = 2500: the absolute difference",       stzenginetimelineduration(1, 0), 2500)
+	Chk("duration(0, 0) = 0",                                   stzenginetimelineduration(0, 0), 0)
+	Chk("duration(0, 2) = 0: no event at 2",                    stzenginetimelineduration(0, 2), 0)
+	Chk("duration(-1, 0) = 0",                                  stzenginetimelineduration(-1, 0), 0)
+	Chk("duration(0, 256) = 0",                                 stzenginetimelineduration(0, 256), 0)
+	Chk("remove(0) answers nothing",                            stzenginetimelineremove(0), "")
+	Chk("  event_count = 1",                                    stzenginetimelineeventcount(), 1)
+	Chk("  event_label(0) = empty",                             stzenginetimelineeventlabel(0), "")
+	Chk("  duration(0, 1) = 0: the removed event is gone",      stzenginetimelineduration(0, 1), 0)
+	Chk("remove(0) a second time answers nothing",              stzenginetimelineremove(0), "")
+	Chk("  event_count stays 1",                                stzenginetimelineeventcount(), 1)
+	Chk("remove(-1) answers nothing",                           stzenginetimelineremove(-1), "")
+	Chk("remove(256) answers nothing",                          stzenginetimelineremove(256), "")
+	Chk("  event_count stays 1",                                stzenginetimelineeventcount(), 1)
+	Chk("add_event(z, -1500) fills the freed slot 0",           stzenginetimelineaddevent("z", -1500), 0)
+	Chk("  event_count = 2",                                    stzenginetimelineeventcount(), 2)
+	Chk("  duration(0, 1) = 5000: from -1500 to 3500",          stzenginetimelineduration(0, 1), 5000)
+	Chk("clear answers nothing",                                stzenginetimelineclear(), "")
+	Chk("  event_count = 0",                                    stzenginetimelineeventcount(), 0)
+	Chk("  event_label(1) = empty",                             stzenginetimelineeventlabel(1), "")
+	Chk("  add_event after clear takes slot 0",                 stzenginetimelineaddevent("again", 7), 0)
+end
+
+# ---- scene 4: the store's size (7) -------------------------------------------------------------------------------------
+# The loop's answers are counted, and the count is ONE assertion.
+
+func SceneSize
+	stzenginetimelineclear()
+	nOk = 0
+	for i = 1 to 256
+		if stzenginetimelineaddevent("e" + String(i), i * 10) = i - 1
+			nOk = nOk + 1
+		end
+	end
+	Chk("256 events take slots 0 to 255",                       nOk, 256)
+	Chk("  a 257th answers -1",                                 stzenginetimelineaddevent("e257", 2570), -1)
+	Chk("  event_count = 256",                                  stzenginetimelineeventcount(), 256)
+	Chk("  events_sorted = 256",                                stzenginetimelineeventssorted(), 256)
+	Chk("  events_between(10, 1000) = 100",                     stzenginetimelineeventsbetween(10, 1000), 100)
+	Chk("  event_label(255) = e256",                            stzenginetimelineeventlabel(255), "e256")
+	Chk("  duration(0, 255) = 2550",                            stzenginetimelineduration(0, 255), 2550)
+	stzenginetimelineclear()
+end
+
+# ---- scene 5: labels kept whole, times exact (7) ----------------------------------------------------------------------
+
+func SceneWhole
+	stzenginetimelineclear()
+	Chk("add_event with a label of 200 bytes = 0",              stzenginetimelineaddevent(Copy("L", 200), 1), 0)
+	Chk("  event_label(0) answers it whole: 200 bytes",         Len(stzenginetimelineeventlabel(0)), 200)
+	Chk("add_event(exact, 2^53 + 1) = 1",                       stzenginetimelineaddevent("exact", 9007199254740993), 1)
+	Chk("  event_time(1) = 2^53 + 1, exactly",                  stzenginetimelineeventtime(1), 9007199254740993)
+	Chk("  events_between(2^53 + 1, 2^53 + 1) = 1",             stzenginetimelineeventsbetween(9007199254740993, 9007199254740993), 1)
+	Chk("  events_between(2^53, 2^53) = 0",                     stzenginetimelineeventsbetween(9007199254740992, 9007199254740992), 0)
+	Chk("  duration(0, 1) = 2^53: from 1 to 2^53 + 1",          stzenginetimelineduration(0, 1), 9007199254740992)
+	stzenginetimelineclear()
+end
+
+# ---- scene 6: the input rule, and the answers an i64 cannot hold (19) -------------------------------------------------
+# The cases are written in timeline_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("add_event(42, 1): a number where a label is wanted", "labelnumber")
+	ChkRefused("add_event(a, 2.5): a fraction is no i64", "fraction")
+	ChkRefused("add_event(a, 9300000000000000000.0f): past the largest i64", "abovei64")
+	ChkRefused("add_event(a, NaN)", "nan")
+	ChkRefused("add_event(a, infinity)", "infinity")
+	ChkRefused("add_event(a, " + $tQ + "100" + $tQ + "): a text where a time is wanted", "texttime")
+	ChkRefused("event_label(3000000000): past the largest i32", "abovei32")
+	ChkRefused("event_time(1.5): a fraction is no index", "fractionindex")
+	ChkRefused("duration(0, -2147483649): below the smallest i32", "belowi32")
+	ChkRefused("remove(" + $tQ + "a" + $tQ + "): a label where an index is wanted", "removelabel")
+	ChkAnswer("  a refused remove removes nothing: event_count = 1", "removelabelkeeps", "1")
+	ChkRefused("add_event(a): one argument missing", "missing")
+	ChkRefused("add_event(a, 1, 2): one argument too many", "extra")
+	ChkAnswer("a refused add_event adds nothing: event_count = 1", "after", "1")
+	ChkAnswer("the largest i64 is kept: event_time = 9223372036854775807", "maxtime", "9223372036854775807")
+	ChkAnswer("events_between(the smallest i64, the largest) counts both events: 2", "fullrange", "2")
+	ChkAnswer("duration from -(2^63 - 1) to 0 = 2^63 - 1, the largest i64", "durmax", "9223372036854775807")
+	ChkRefused("duration from the smallest i64 to the largest: the answer passes the largest i64", "durover")
+	ChkRefused("duration from 0 to the smallest i64: the answer, 2^63, passes the largest i64", "durmin")
+end

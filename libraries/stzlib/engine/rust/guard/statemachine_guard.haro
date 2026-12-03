@@ -1,0 +1,448 @@
+# statemachine_guard.haro -- the frozen host guard of the statemachine group, on haro.exe
+#
+# WHAT THIS IS. The ten names a stz_statemachine library registers with Haro, called as stzStateMachine.haro calls
+# them, and compared with values fixed BEFORE either library ran: read from engine/src/statemachine.zig and
+# ring_bridge_statemachine.zig at stzlib 9f08c4dec (its eleven test blocks among them) and worked out by hand.
+#
+# The contract as statemachine.zig writes it: one table of 16 machines for the process, each with up to 32 states and
+# 64 transitions; create, add_state answer the slot taken (from 0) or -1 when the table is full; a machine stands in
+# its state 0 until set_state or send moves it; send follows the FIRST transition, in the order they were added, from
+# the current state on that event; names are bytes, compared exactly; an index outside 0 to 15, or a slot with no
+# machine, answers -1 (add_state), 0 (the others) or an empty text (current_state); destroy answers 1 whatever it is
+# given; clear answers nothing.
+#
+#   5  NAMES ARE KEPT WHOLE. statemachine.zig keeps the first 64 bytes of a name, so a state or an event of more
+#      than 64 bytes is added but can never be found again. The guard asserts the whole name.
+#   6  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a fraction, a number past i32,
+#      infinity, NaN, a text where a number is wanted, a number where a text is wanted, a missing or an extra
+#      argument -- is refused with an error naming the native, never converted. Each case runs in a child process
+#      (statemachine_refusal.haro, on the same haro), so a library that STOPS the host is seen as an exit code.
+#
+# THE LAW. This file and statemachine_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03),
+# made before either library ran under them. They run unchanged against the Zig library and against the Rust library,
+# and the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_STATEMACHINE_DLL=<absolute path of the library> haro statemachine_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 136 -- 10 for the seam, 126 in scenes 1 to 6 (12 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 136
+$tDll = SysGet("STZ_STATEMACHINE_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_STATEMACHINE_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "statemachine guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. machines, states and transitions, and their counts", 1)
+Scene("2. send and set_state", 2)
+Scene("3. an index outside the table, unknown states, destroy, a slot reused, clear", 3)
+Scene("4. the table's sizes: 16 machines, 32 states, 64 transitions", 4)
+Scene("5. names are bytes, kept whole", 5)
+Scene("6. the input rule: a value the type cannot hold is refused, never converted", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "statemachine guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneBuild()
+		elseif nWhich = 2
+			SceneSend()
+		elseif nWhich = 3
+			SceneIndex()
+		elseif nWhich = 4
+			SceneSizes()
+		elseif nWhich = 5
+			SceneWhole()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "statemachine_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginefsm") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (10) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginefsmclear answers nothing", stzenginefsmclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefsmclear raised: " + e
+	end
+	try
+		Chk("stzenginefsmcreate answers the first slot, 0", stzenginefsmcreate("seam"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefsmcreate raised: " + e
+	end
+	try
+		Chk("stzenginefsmaddstate answers the first state's slot, 0", stzenginefsmaddstate(0, "a"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefsmaddstate raised: " + e
+	end
+	try
+		Chk("stzenginefsmaddtransition answers 1", stzenginefsmaddtransition(0, "a", "go", "a"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefsmaddtransition raised: " + e
+	end
+	try
+		Chk("stzenginefsmsetstate answers 1", stzenginefsmsetstate(0, "a"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefsmsetstate raised: " + e
+	end
+	try
+		Chk("stzenginefsmsend answers 1", stzenginefsmsend(0, "go"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefsmsend raised: " + e
+	end
+	try
+		Chk("stzenginefsmcurrentstate answers a", stzenginefsmcurrentstate(0), "a")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefsmcurrentstate raised: " + e
+	end
+	try
+		Chk("stzenginefsmstatecount answers 1", stzenginefsmstatecount(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefsmstatecount raised: " + e
+	end
+	try
+		Chk("stzenginefsmtransitioncount answers 1", stzenginefsmtransitioncount(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefsmtransitioncount raised: " + e
+	end
+	try
+		Chk("stzenginefsmdestroy answers 1", stzenginefsmdestroy(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefsmdestroy raised: " + e
+	end
+end
+
+# ---- scene 1: machines, states, transitions (17) ----------------------------------------------------------------------
+# The Zig test "create machine with states and transitions", then what a second machine and a repeated name answer.
+
+func SceneBuild
+	stzenginefsmclear()
+	Chk("create(traffic) after clear = 0, the first slot",      stzenginefsmcreate("traffic"), 0)
+	Chk("  add_state(red) = 0",                                 stzenginefsmaddstate(0, "red"), 0)
+	Chk("  add_state(green) = 1",                               stzenginefsmaddstate(0, "green"), 1)
+	Chk("  add_state(yellow) = 2",                              stzenginefsmaddstate(0, "yellow"), 2)
+	Chk("  state_count = 3",                                    stzenginefsmstatecount(0), 3)
+	Chk("  add_transition(red, go, green) = 1",                 stzenginefsmaddtransition(0, "red", "go", "green"), 1)
+	Chk("  add_transition(green, slow, yellow) = 1",            stzenginefsmaddtransition(0, "green", "slow", "yellow"), 1)
+	Chk("  add_transition(yellow, stop, red) = 1",              stzenginefsmaddtransition(0, "yellow", "stop", "red"), 1)
+	Chk("  transition_count = 3",                               stzenginefsmtransitioncount(0), 3)
+	Chk("  a new machine stands in its first state: red",       stzenginefsmcurrentstate(0), "red")
+	Chk("create(door) = 1, the next slot",                      stzenginefsmcreate("door"), 1)
+	Chk("  a machine with no state has no current state",       stzenginefsmcurrentstate(1), "")
+	Chk("  state_count = 0",                                    stzenginefsmstatecount(1), 0)
+	Chk("  transition_count = 0",                               stzenginefsmtransitioncount(1), 0)
+	Chk("  the first machine still counts 3 states",            stzenginefsmstatecount(0), 3)
+	Chk("create(traffic) a second time = 2: a name may repeat", stzenginefsmcreate("traffic"), 2)
+	Chk("  it is a machine of its own: state_count = 0",        stzenginefsmstatecount(2), 0)
+end
+
+# ---- scene 2: send and set_state (36) ---------------------------------------------------------------------------------
+# The Zig tests "state transitions via send", "invalid event ignored", "set state to unknown state fails",
+# "multiple transitions from same state" and "circular transitions"; then the order of transitions.
+
+func SceneSend
+	stzenginefsmclear()
+	Chk("create(door) = 0",                                     stzenginefsmcreate("door"), 0)
+	stzenginefsmaddstate(0, "closed")
+	stzenginefsmaddstate(0, "open")
+	stzenginefsmaddtransition(0, "closed", "push", "open")
+	stzenginefsmaddtransition(0, "open", "pull", "closed")
+	Chk("set_state(closed) = 1",                                stzenginefsmsetstate(0, "closed"), 1)
+	Chk("  current_state = closed",                             stzenginefsmcurrentstate(0), "closed")
+	Chk("send(push) = 1",                                       stzenginefsmsend(0, "push"), 1)
+	Chk("  current_state = open",                               stzenginefsmcurrentstate(0), "open")
+	Chk("send(push) again = 0: no transition from open on push", stzenginefsmsend(0, "push"), 0)
+	Chk("  current_state stays open",                           stzenginefsmcurrentstate(0), "open")
+	Chk("send(pull) = 1",                                       stzenginefsmsend(0, "pull"), 1)
+	Chk("  current_state = closed",                             stzenginefsmcurrentstate(0), "closed")
+	Chk("send(invalid) = 0",                                    stzenginefsmsend(0, "invalid"), 0)
+	Chk("send of an empty event = 0",                           stzenginefsmsend(0, ""), 0)
+	Chk("send(PUSH) = 0: events are compared byte for byte",    stzenginefsmsend(0, "PUSH"), 0)
+	Chk("  current_state stays closed",                         stzenginefsmcurrentstate(0), "closed")
+	Chk("set_state(unknown) = 0",                               stzenginefsmsetstate(0, "unknown"), 0)
+	Chk("  current_state stays closed",                         stzenginefsmcurrentstate(0), "closed")
+	Chk("set_state(open) = 1: a state is set with no event",    stzenginefsmsetstate(0, "open"), 1)
+	Chk("  current_state = open",                               stzenginefsmcurrentstate(0), "open")
+
+	stzenginefsmclear()
+	stzenginefsmcreate("light")
+	stzenginefsmaddstate(0, "off")
+	stzenginefsmaddstate(0, "dim")
+	stzenginefsmaddstate(0, "bright")
+	stzenginefsmaddtransition(0, "off", "switch", "dim")
+	stzenginefsmaddtransition(0, "off", "boost", "bright")
+	stzenginefsmsetstate(0, "off")
+	Chk("two events from off: send(boost) = 1",                 stzenginefsmsend(0, "boost"), 1)
+	Chk("  current_state = bright",                             stzenginefsmcurrentstate(0), "bright")
+
+	stzenginefsmclear()
+	stzenginefsmcreate("cycle")
+	stzenginefsmaddstate(0, "A")
+	stzenginefsmaddstate(0, "B")
+	stzenginefsmaddstate(0, "C")
+	stzenginefsmaddtransition(0, "A", "next", "B")
+	stzenginefsmaddtransition(0, "B", "next", "C")
+	stzenginefsmaddtransition(0, "C", "next", "A")
+	stzenginefsmsetstate(0, "A")
+	Chk("a cycle A, B, C: send(next) from A = 1",               stzenginefsmsend(0, "next"), 1)
+	Chk("  current_state = B",                                  stzenginefsmcurrentstate(0), "B")
+	stzenginefsmsend(0, "next")
+	Chk("  a second next: C",                                   stzenginefsmcurrentstate(0), "C")
+	stzenginefsmsend(0, "next")
+	Chk("  a third next: back to A",                            stzenginefsmcurrentstate(0), "A")
+	Chk("  set_state(a) = 0: state names are compared by case", stzenginefsmsetstate(0, "a"), 0)
+
+	stzenginefsmclear()
+	stzenginefsmcreate("fork")
+	stzenginefsmaddstate(0, "a")
+	stzenginefsmaddstate(0, "b")
+	stzenginefsmaddstate(0, "c")
+	Chk("add_transition(a, go, b) = 1",                         stzenginefsmaddtransition(0, "a", "go", "b"), 1)
+	Chk("add_transition(a, go, c) = 1: the same event again is kept", stzenginefsmaddtransition(0, "a", "go", "c"), 1)
+	Chk("  transition_count = 2",                               stzenginefsmtransitioncount(0), 2)
+	stzenginefsmsetstate(0, "a")
+	stzenginefsmsend(0, "go")
+	Chk("  send(go) from a follows the first added: b",         stzenginefsmcurrentstate(0), "b")
+	Chk("add_transition(b, stay, b) = 1: a state to itself",    stzenginefsmaddtransition(0, "b", "stay", "b"), 1)
+	Chk("  send(stay) = 1",                                     stzenginefsmsend(0, "stay"), 1)
+	Chk("  current_state = b",                                  stzenginefsmcurrentstate(0), "b")
+	Chk("add_state(a) a second time takes a new slot: 3",       stzenginefsmaddstate(0, "a"), 3)
+	Chk("  state_count = 4",                                    stzenginefsmstatecount(0), 4)
+	Chk("  set_state(a) = 1: the first a is found",             stzenginefsmsetstate(0, "a"), 1)
+	Chk("  send(go) from it = 1",                               stzenginefsmsend(0, "go"), 1)
+	Chk("  and leads to b",                                     stzenginefsmcurrentstate(0), "b")
+end
+
+# ---- scene 3: indexes, unknown states, destroy, reuse, clear (34) -----------------------------------------------------
+# The Zig tests "fsm: invalid machine index safety", "fsm: transition with unknown states fails", "destroy",
+# "fsm: destroy then reuse slot" and "fsm: clear resets machine count".
+
+func SceneIndex
+	stzenginefsmclear()
+	Chk("after clear, add_state(0, s) = -1: no machine at slot 0", stzenginefsmaddstate(0, "s"), -1)
+	Chk("add_state(-1, s) = -1",                                stzenginefsmaddstate(-1, "s"), -1)
+	Chk("add_state(16, s) = -1: one past the last slot",        stzenginefsmaddstate(16, "s"), -1)
+	Chk("add_state(999, s) = -1",                               stzenginefsmaddstate(999, "s"), -1)
+	Chk("state_count(-1) = 0",                                  stzenginefsmstatecount(-1), 0)
+	Chk("transition_count(-1) = 0",                             stzenginefsmtransitioncount(-1), 0)
+	Chk("send(-1, e) = 0",                                      stzenginefsmsend(-1, "e"), 0)
+	Chk("set_state(-1, s) = 0",                                 stzenginefsmsetstate(-1, "s"), 0)
+	Chk("add_transition(-1, a, e, b) = 0",                      stzenginefsmaddtransition(-1, "a", "e", "b"), 0)
+	Chk("current_state(-1) = empty",                            stzenginefsmcurrentstate(-1), "")
+	Chk("current_state(16) = empty",                            stzenginefsmcurrentstate(16), "")
+	Chk("state_count(15) = 0: a slot with no machine",          stzenginefsmstatecount(15), 0)
+	Chk("send(15, e) = 0",                                      stzenginefsmsend(15, "e"), 0)
+	Chk("destroy(-1) answers 1",                                stzenginefsmdestroy(-1), 1)
+	Chk("destroy(99) answers 1",                                stzenginefsmdestroy(99), 1)
+
+	Chk("create(m) = 0",                                        stzenginefsmcreate("m"), 0)
+	stzenginefsmaddstate(0, "a")
+	Chk("  add_transition(a, go, b), b unknown = 0",            stzenginefsmaddtransition(0, "a", "go", "b"), 0)
+	Chk("  add_transition(b, go, a), b unknown = 0",            stzenginefsmaddtransition(0, "b", "go", "a"), 0)
+	Chk("  transition_count = 0",                               stzenginefsmtransitioncount(0), 0)
+
+	Chk("destroy(0) answers 1",                                 stzenginefsmdestroy(0), 1)
+	Chk("  state_count(0) = 0 once destroyed",                  stzenginefsmstatecount(0), 0)
+	Chk("  current_state(0) = empty",                           stzenginefsmcurrentstate(0), "")
+	Chk("  add_state(0, b) = -1",                               stzenginefsmaddstate(0, "b"), -1)
+	Chk("  set_state(0, a) = 0",                                stzenginefsmsetstate(0, "a"), 0)
+	Chk("  destroy(0) a second time answers 1",                 stzenginefsmdestroy(0), 1)
+	Chk("create(second) reuses slot 0",                         stzenginefsmcreate("second"), 0)
+	Chk("  it starts with no state: state_count = 0",           stzenginefsmstatecount(0), 0)
+	Chk("  no transition",                                      stzenginefsmtransitioncount(0), 0)
+	Chk("  and no current state",                               stzenginefsmcurrentstate(0), "")
+	Chk("create(third) = 1",                                    stzenginefsmcreate("third"), 1)
+	Chk("  add_state(1, x) = 0",                                stzenginefsmaddstate(1, "x"), 0)
+
+	Chk("clear answers nothing",                                stzenginefsmclear(), "")
+	Chk("  state_count(1) = 0 after clear",                     stzenginefsmstatecount(1), 0)
+	Chk("  create(c) after clear = 0",                          stzenginefsmcreate("c"), 0)
+end
+
+# ---- scene 4: the table's sizes (12) ----------------------------------------------------------------------------------
+# Each loop's answers are counted, and the count is ONE assertion.
+
+func SceneSizes
+	stzenginefsmclear()
+	nOk = 0
+	for i = 1 to 16
+		if stzenginefsmcreate("m" + String(i)) = i - 1
+			nOk = nOk + 1
+		end
+	end
+	Chk("16 machines take slots 0 to 15",                       nOk, 16)
+	Chk("  a 17th answers -1",                                  stzenginefsmcreate("m17"), -1)
+	stzenginefsmdestroy(7)
+	Chk("  with slot 7 destroyed, create takes slot 7",         stzenginefsmcreate("again"), 7)
+
+	nOk = 0
+	for i = 1 to 32
+		if stzenginefsmaddstate(0, "s" + String(i)) = i - 1
+			nOk = nOk + 1
+		end
+	end
+	Chk("32 states take slots 0 to 31",                         nOk, 32)
+	Chk("  a 33rd answers -1",                                  stzenginefsmaddstate(0, "s33"), -1)
+	Chk("  state_count = 32",                                   stzenginefsmstatecount(0), 32)
+
+	nOk = 0
+	for i = 1 to 64
+		if stzenginefsmaddtransition(0, "s1", "e" + String(i), "s2") = 1
+			nOk = nOk + 1
+		end
+	end
+	Chk("64 transitions are added",                             nOk, 64)
+	Chk("  a 65th answers 0",                                   stzenginefsmaddtransition(0, "s1", "e65", "s2"), 0)
+	Chk("  transition_count = 64",                              stzenginefsmtransitioncount(0), 64)
+	stzenginefsmsetstate(0, "s1")
+	Chk("  send(e64), the last one added, = 1",                 stzenginefsmsend(0, "e64"), 1)
+	Chk("  and leads to s2",                                    stzenginefsmcurrentstate(0), "s2")
+	stzenginefsmsetstate(0, "s1")
+	Chk("  send(e65), not kept, = 0",                           stzenginefsmsend(0, "e65"), 0)
+	stzenginefsmclear()
+end
+
+# ---- scene 5: names are bytes, kept whole (15) ------------------------------------------------------------------------
+
+func SceneWhole
+	stzenginefsmclear()
+	tLong = Copy("s", 70)
+	tEv = Copy("e", 100)
+	tE = Char(195) + Char(169)
+	tEte = tE + "t" + tE
+	Chk("create with a name of 100 bytes = 0",                  stzenginefsmcreate(Copy("m", 100)), 0)
+	Chk("add_state with a name of 70 bytes = 0",                stzenginefsmaddstate(0, tLong), 0)
+	Chk("  set_state finds it by its whole name = 1",           stzenginefsmsetstate(0, tLong), 1)
+	Chk("  current_state answers it whole: 70 bytes",           Len(stzenginefsmcurrentstate(0)), 70)
+	Chk("  set_state by its first 64 bytes = 0: another name",  stzenginefsmsetstate(0, Copy("s", 64)), 0)
+	Chk("add_state(x) = 1",                                     stzenginefsmaddstate(0, "x"), 1)
+	Chk("add_transition with an event of 100 bytes = 1",        stzenginefsmaddtransition(0, tLong, tEv, "x"), 1)
+	Chk("  send of the whole event = 1",                        stzenginefsmsend(0, tEv), 1)
+	Chk("  current_state = x",                                  stzenginefsmcurrentstate(0), "x")
+	Chk("add_transition(x, its first 64 bytes, long) = 1",      stzenginefsmaddtransition(0, "x", Copy("e", 64), tLong), 1)
+	Chk("  send of the 100-byte event from x = 0: another event", stzenginefsmsend(0, tEv), 0)
+	Chk("  current_state stays x",                              stzenginefsmcurrentstate(0), "x")
+	Chk("add_state of a UTF-8 name, e-acute t e-acute = 2",     stzenginefsmaddstate(0, tEte), 2)
+	Chk("  set_state finds it = 1",                             stzenginefsmsetstate(0, tEte), 1)
+	Chk("  current_state answers its 5 bytes",                  stzenginefsmcurrentstate(0), tEte)
+	stzenginefsmclear()
+end
+
+# ---- scene 6: the input rule (12) ---------------------------------------------------------------------------------------
+# The cases are written in statemachine_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("create(42): a number where a text is wanted", "createnumber")
+	ChkRefused("add_state(0.5, a): a fraction is no i32", "fraction")
+	ChkRefused("add_state(3000000000, a): past the largest i32", "abovei32")
+	ChkRefused("add_state(-2147483649, a): below the smallest i32", "belowi32")
+	ChkRefused("add_state(infinity, a)", "infinity")
+	ChkRefused("add_state(NaN, a)", "nan")
+	ChkRefused("add_state(" + $tQ + "0" + $tQ + ", a): a text where a number is wanted", "textindex")
+	ChkRefused("add_transition(0, a, go, 7): a number where a text is wanted", "transitionnumber")
+	ChkRefused("send(0): one argument missing", "missing")
+	ChkRefused("send(0, go, 1): one argument too many", "extra")
+	ChkRefused("clear(1): an argument where none is taken", "clearextra")
+	ChkAnswer("a refused add_state adds nothing: state_count = 1", "after", "1")
+end

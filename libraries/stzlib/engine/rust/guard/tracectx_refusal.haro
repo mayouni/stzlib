@@ -1,0 +1,47 @@
+# tracectx_refusal.haro -- one case of scene 5 of tracectx_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_TRACECTX_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro tracectx_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TRACECTX_DLL"))
+tCase = sysargv[3]
+tKnown = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+tOut = ""
+try
+	xA = 0
+	if tCase = "validnumber"
+		xA = stzenginetraceisvalid(42)
+	elseif tCase = "idnumber"
+		xA = stzenginetraceid(42)
+	elseif tCase = "childnumber"
+		xA = stzenginetracechild(42)
+	elseif tCase = "sampledlist"
+		xA = stzenginetracesampled([tKnown])
+	elseif tCase = "missing"
+		xA = stzenginetraceisvalid()
+	elseif tCase = "extra"
+		xA = stzenginetracechild(tKnown, 1)
+	elseif tCase = "newextra"
+		xA = stzenginetracenew(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginetraceisvalid(42)
+		catch e
+			xA = 0
+		end
+		xA = stzenginetraceisvalid(tKnown)
+	else
+		Raise("tracectx_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
