@@ -1,0 +1,553 @@
+# neural_guard_b.haro -- part B of the neural guard (NEURAL-SPLIT-01): schema -> GBNF and the GBNF machine; loaded by
+# neural_guard.haro, which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# The contract as schema_gbnf.zig, gbnf_machine.zig and ring_bridge_neural.zig write it at stzlib 9f08c4dec:
+#   * the compiler. gbnfbegin() opens a new declaration; gbnffield(cName, nType, nRequired, nOf, cChoices, cMusts)
+#     declares one field (types: 0 text, 1 number, 2 boolean, 3 one of the comma-separated choices, 4 a list whose
+#     element type is nOf, 5 a structure) and answers 0 or a refusal code; gbnfcompile() answers 0 or a refusal code,
+#     and the grammar is then gbnftext(), in the MEMO shape ("name: value" lines). A rule name folds every byte other
+#     than [a-zA-Z0-9-] to '-'; a quoted terminal escapes '"' and '\' with '\', and writes a newline, a carriage
+#     return and a tab as \n, \r, \t; a choice is trimmed of SPACES only, and an empty choice is skipped. Every :must
+#     operator is reported by gbnfunenforced(), one line per field and operator, never carried by the grammar.
+#     Refusals, each with its sentence in gbnflastrefusal(): F1 a 65th field (-1), F2 no field (-2), F3 a type
+#     outside 0..5 (-3), F4 an enumeration with no choices (-4), F5 a structure or a list of structures (-5), F6 a
+#     grammar past 8,192 bytes (-6, and no text), F7 a name of 0 or more than 64 bytes (-7), checked in that order
+#     (F1 first). A declared field leaves the last refusal as it was; gbnfbegin() and gbnfcompile() clear it.
+#   * the machine. grammarset(cGrammar) parses a GBNF grammar and puts the machine at its start: 0, or a refusal code
+#     with its sentence in grammarrefusal(): M1 syntax (-1), M2 more than 128 rules (-2), M3 a rule past 1,024
+#     elements or a grammar past 8,192 (-2), M4 a rule referenced and not defined (-3), M5 a byte above ASCII in a
+#     character class (-5), M6 groups past 12 deep (-2), M7 left recursion (-6), M8 a rule defined twice (-7), M9 no
+#     rule 'root' (-4), M10 past 192 live positions (-2). It matches BYTES. grammarcanaccept(cPiece) answers 1 when
+#     EVERY byte of the piece can be consumed from where the machine stands, which does not move; grammaraccept(cPiece)
+#     consumes it and answers 1, or answers 0 and does not move; an empty piece is 0. grammarcanend() is 1 where the
+#     grammar is satisfied, grammarlive() the number of live positions, grammarreset() puts the machine back at the
+#     start (1), or answers 0 when no grammar is in place.
+#   * gbnfdecodingsupported() is 1 and gbnfdecodingstatus() the 827-byte sentence of what is enforced.
+#
+# TEXTS ANSWERED WHOLE (scene 6): a field's choices past 512 bytes, the report of what is not enforced past 1,024
+# bytes and a refusal sentence past 512 bytes are answered whole (the Zig file keeps 512, 1,024 and 512 bytes of them).
+#
+# THE LAW. Frozen with neural_guard.haro (stzlib-rust batch 6, 2026-12-03), before either library ran under it; never
+# edited to pass. Every expected value is read from the Zig source and worked out by hand; the sizes (827, 8,192,
+# 8,193, 1,428, 599, 642, 8,201) are written out in arithmetic the desk can re-run.
+#
+# ASSERTION COUNT: 161 -- 15 for the seam, 19 for the compiler's texts, 23 for its refusals, 52 for the machine,
+# 27 for its refusals, 8 for the two halves, 5 for whole texts, 12 for the input rule. (PartBCount below is the count.)
+
+func PartBCount
+	return 161
+end
+
+func PartB
+	Scene("B.0 the seam: each of the 15 names answers", "b", 0)
+	Scene("B.1 schema -> GBNF: the grammar texts", "b", 1)
+	Scene("B.2 schema -> GBNF: the refusals, each by its sentence", "b", 2)
+	Scene("B.3 the machine: what a grammar accepts", "b", 3)
+	Scene("B.4 the machine: the refusals, each by its sentence", "b", 4)
+	Scene("B.5 the two halves agree: a compiled schema drives the machine", "b", 5)
+	Scene("B.6 texts answered whole", "b", 6)
+	Scene("B.7 the input rule", "b", 7)
+end
+
+func SceneB(nWhich)
+	if nWhich = 0
+		SceneBSeam()
+	elseif nWhich = 1
+		SceneBTexts()
+	elseif nWhich = 2
+		SceneBFieldRefusals()
+	elseif nWhich = 3
+		SceneBMachine()
+	elseif nWhich = 4
+		SceneBMachineRefusals()
+	elseif nWhich = 5
+		SceneBHalves()
+	elseif nWhich = 6
+		SceneBWhole()
+	else
+		SceneBInput()
+	end
+end
+
+# ---- the helpers of part B ------------------------------------------------------------------------------------------------
+
+# the three shared terminals every compiled grammar ends with
+func BTerms
+	return 'text ::= [^\n]+' + Lf() + 'number ::= "-"? [0-9]+ ("." [0-9]+)?' + Lf() + 'boolean ::= ("yes" | "no" | "true" | "false")' + Lf()
+end
+
+# a new declaration of the fields [ name, type, required, of, choices, musts ], compiled: the codes, space-separated
+func BDeclare(vFields)
+	stzenginegbnfbegin()
+	tCodes = ""
+	nF = Len(vFields)
+	for i = 1 to nF
+		vF = vFields[i]
+		tCodes = tCodes + String(stzenginegbnffield(vF[1], vF[2], vF[3], vF[4], vF[5], vF[6])) + " "
+	end
+	return tCodes + String(stzenginegbnfcompile())
+end
+
+# one line of the report of what the grammar does not carry
+func BNotEnforced(tField, tOp)
+	return tField + ": '" + tOp + "' is NOT enforced by the grammar (a grammar constrains shape, never value) -- the Ring court still checks it." + Lf()
+end
+
+# a field's code and the last refusal, as "<code> <sentence>"
+func BField(tName, nType, nRequired, nOf, tChoices, tMusts)
+	nRc = stzenginegbnffield(tName, nType, nRequired, nOf, tChoices, tMusts)
+	return String(nRc) + " " + stzenginegbnflastrefusal()
+end
+
+# grammarset's code and the machine's last refusal, as "<code> <sentence>"
+func BSet(tGrammar)
+	nRc = stzenginegrammarset(tGrammar)
+	return String(nRc) + " " + stzenginegrammarrefusal()
+end
+
+# canaccept of each piece from where the machine stands (it does not move): the answers, space-separated
+func BCan(vPieces)
+	tR = ""
+	nP = Len(vPieces)
+	for i = 1 to nP
+		if i > 1
+			tR = tR + " "
+		end
+		tR = tR + String(stzenginegrammarcanaccept(vPieces[i]))
+	end
+	return tR
+end
+
+# accept the piece, then ask whether the grammar may end: "<accept> <canend>"
+func BTake(tPiece)
+	nA = stzenginegrammaraccept(tPiece)
+	return String(nA) + " " + String(stzenginegrammarcanend())
+end
+
+# where the machine stands: "live <positions> end <canend>"
+func BState
+	return "live " + String(stzenginegrammarlive()) + " end " + String(stzenginegrammarcanend())
+end
+
+# a 47-byte field name, numbered: 45 n's and two digits
+func BName47(nK)
+	return Copy("n", 45) + Right("0" + String(nK), 2)
+end
+
+# ---- scene B.0: the seam (15) ---------------------------------------------------------------------------------------------
+# Each name in its own try, so a name that raises fails its own assertion and not the scene.
+
+func SceneBSeam
+	tR = "answered"
+	try
+		stzenginegbnfbegin()
+	catch e
+		tR = "raised: " + e
+	end
+	Chk("gbnfbegin() answers", tR, "answered")
+	xA = "raised"
+	try
+		xA = stzenginegbnffield("city", 0, 1, 0, "", "")
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gbnffield(city, text, required) = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzenginegbnfcompile()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gbnfcompile() = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = Left(stzenginegbnftext(), 18)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gbnftext() begins root ::= city-line", xA, "root ::= city-line")
+	xA = "raised"
+	try
+		xA = stzenginegbnflastrefusal()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gbnflastrefusal() = empty after a compile", xA, "")
+	xA = "raised"
+	try
+		xA = stzenginegbnfunenforced()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gbnfunenforced() = empty: no :must was declared", xA, "")
+	xA = "raised"
+	try
+		xA = stzenginegbnfdecodingsupported()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gbnfdecodingsupported() = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = Len(stzenginegbnfdecodingstatus())
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("gbnfdecodingstatus() is 827 bytes", xA, 827)
+	xA = "raised"
+	try
+		xA = stzenginegrammarset('root ::= "yes"')
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarset(root ::= yes) = 0", xA, 0)
+	xA = "raised"
+	try
+		xA = stzenginegrammarreset()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarreset() = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzenginegrammaraccept("y")
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammaraccept(y) = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzenginegrammarcanaccept("es")
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarcanaccept(es) = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzenginegrammarcanend()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarcanend() = 0 after y", xA, 0)
+	xA = "raised"
+	try
+		xA = stzenginegrammarlive()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarlive() = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzenginegrammarrefusal()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("grammarrefusal() = empty after a grammar was set", xA, "")
+end
+
+# ---- scene B.1: the compiler's texts (19) --------------------------------------------------------------------------------
+
+func SceneBTexts
+	Chk("city + founded: the codes", BDeclare([["city", 0, 1, 0, "", ""], ["founded", 1, 1, 0, "", ""]]), "0 0 0")
+	Chk("city + founded: one rule per field, then the terminals", stzenginegbnftext(),
+		'root ::= city-line founded-line' + Lf() + 'city-line ::= "city: " text "\n"' + Lf() + 'founded-line ::= "founded: " number "\n"' + Lf() + BTerms())
+
+	Chk("mood (one of) + ok (boolean): the codes", BDeclare([["mood", 3, 1, 0, "positive,negative", ""], ["ok", 2, 1, 0, "", ""]]), "0 0 0")
+	Chk("mood + ok: a closed alternation, and boolean", stzenginegbnftext(),
+		'root ::= mood-line ok-line' + Lf() + 'mood-line ::= "mood: " ("positive" | "negative") "\n"' + Lf() + 'ok-line ::= "ok: " boolean "\n"' + Lf() + BTerms())
+
+	Chk("city (required 7) + note (required 0): the codes", BDeclare([["city", 0, 7, 0, "", ""], ["note", 0, 0, 0, "", ""]]), "0 0 0")
+	Chk("city + note: any number but 0 is required; the optional field is ? in the root", stzenginegbnftext(),
+		'root ::= city-line note-line?' + Lf() + 'city-line ::= "city: " text "\n"' + Lf() + 'note-line ::= "note: " text "\n"' + Lf() + BTerms())
+
+	Chk("four lists: the codes", BDeclare([["tags", 4, 1, 0, "", ""], ["scores", 4, 0, 1, "", ""], ["flags", 4, 1, 2, "", ""], ["kinds", 4, 1, 3, "a,b", ""]]), "0 0 0 0 0")
+	Chk("lists: a head line, then + (required) or * (optional) element lines; a list of one-of holds text", stzenginegbnftext(),
+		'root ::= tags-line scores-line? flags-line kinds-line' + Lf() +
+		'tags-line ::= "tags:\n" ("  - " text "\n")+' + Lf() +
+		'scores-line ::= "scores:\n" ("  - " number "\n")*' + Lf() +
+		'flags-line ::= "flags:\n" ("  - " boolean "\n")+' + Lf() +
+		'kinds-line ::= "kinds:\n" ("  - " text "\n")+' + Lf() + BTerms())
+
+	Chk("names with a space, an underscore and a point: the codes", BDeclare([["first name", 0, 1, 0, "", ""], ["a_b.c", 1, 1, 0, "", ""]]), "0 0 0")
+	Chk("the rule names fold to '-', the terminals keep the names", stzenginegbnftext(),
+		'root ::= first-name-line a-b-c-line' + Lf() + 'first-name-line ::= "first name: " text "\n"' + Lf() + 'a-b-c-line ::= "a_b.c: " number "\n"' + Lf() + BTerms())
+
+	tChoices = 'a"b,c\d,' + "x" + Char(9) + "y," + "u" + Char(10) + "v," + "p" + Char(13) + "q"
+	Chk("a quote in a name; a quote, a backslash, a tab, a newline, a return in choices: the codes", BDeclare([['say"it', 3, 1, 0, tChoices, ""]]), "0 0")
+	Chk("each is escaped in its terminal", stzenginegbnftext(),
+		'root ::= say-it-line' + Lf() + 'say-it-line ::= "say\"it: " ("a\"b" | "c\\d" | "x\ty" | "u\nv" | "p\rq") "\n"' + Lf() + BTerms())
+
+	Chk("choices with spaces around them, empty ones, and only blanks: the codes", BDeclare([["yn", 3, 1, 0, "  yes , no ,, ", ""], ["city", 3, 1, 0, " new york , paris", ""], ["m", 3, 1, 0, " , ,", ""]]), "0 0 0 0")
+	Chk("trimmed of spaces, the empty ones skipped; only blanks is an empty group", stzenginegbnftext(),
+		'root ::= yn-line city-line m-line' + Lf() + 'yn-line ::= "yn: " ("yes" | "no") "\n"' + Lf() + 'city-line ::= "city: " ("new york" | "paris") "\n"' + Lf() + 'm-line ::= "m: " () "\n"' + Lf() + BTerms())
+
+	Chk(":must operators on two fields: the codes", BDeclare([["age", 1, 1, 0, "", "between, min"], ["name", 0, 1, 0, "", ""], ["city", 0, 0, 0, "", " , oneof ,"]]), "0 0 0 0")
+	Chk("each operator is reported, by field, in order; the empty ones skipped", stzenginegbnfunenforced(),
+		BNotEnforced("age", "between") + BNotEnforced("age", "min") + BNotEnforced("city", "oneof"))
+
+	Chk("decoding is supported: 1", stzenginegbnfdecodingsupported(), 1)
+	Chk("the status, word for word", stzenginegbnfdecodingstatus(),
+		"CONSTRAINED. A grammar installed with StzGenerateXT([:Grammar = ...]) is enforced AT THE SAMPLER: every candidate token is judged against a GBNF stack machine and a token whose bytes cannot continue the grammar is never drawn -- unemittable, not caught afterwards. A token whose bytes are a valid PREFIX and an invalid completion is refused too: the whole piece must survive. End-of-generation is legal only where the grammar is satisfied. WHAT IT DOES NOT DO: it constrains SHAPE, never VALUE and never TRUTH. No context-free rule says 'between 0 and 130', so every :must clause is still checked by the Ring court in stzOutputSchema, and UnenforcedByGrammar() lists them by name. A schema-valid lie is still a lie. Nested structures, left recursion and non-ASCII character classes are refused by name rather than approximated.")
+
+	stzenginegbnfbegin()
+	Chk("a new declaration holds no text", stzenginegbnftext(), "")
+end
+
+# ---- scene B.2: the compiler's refusals (23) ------------------------------------------------------------------------------
+
+func SceneBFieldRefusals
+	stzenginegbnfbegin()
+	Chk("compile with no field: F2", String(stzenginegbnfcompile()) + " " + stzenginegbnflastrefusal(), "-2 GBNF-F2: no fields were declared; there is no grammar to emit.")
+	Chk("and there is no text", stzenginegbnftext(), "")
+	Chk("type 6: F3", BField("x", 6, 1, 0, "", ""), "-3 GBNF-F3: field type 6 is not a type this compiler knows.")
+	Chk("type -1: F3", BField("x", -1, 1, 0, "", ""), "-3 GBNF-F3: field type -1 is not a type this compiler knows.")
+	Chk("a name of 0 bytes: F7", BField("", 0, 1, 0, "", ""), "-7 GBNF-F7: a field name of 0 bytes cannot be compiled (1..64).")
+	Chk("a name of 65 bytes: F7", BField(Copy("n", 65), 0, 1, 0, "", ""), "-7 GBNF-F7: a field name of 65 bytes cannot be compiled (1..64).")
+	Chk("a name of 64 bytes is declared", stzenginegbnffield(Copy("n", 64), 0, 1, 0, "", ""), 0)
+	Chk("and a declared field leaves the last refusal as it was", stzenginegbnflastrefusal(), "GBNF-F7: a field name of 65 bytes cannot be compiled (1..64).")
+	Chk("a structure: F5, by name", BField("addr", 5, 1, 0, "", ""),
+		"-5 GBNF-F5: field 'addr' is a nested structure. This compiler emits FLAT memo grammars only, and refuses rather than emitting a grammar that would accept what the schema rejects. Validate this schema with the Ring court instead, or flatten it.")
+	Chk("a list of structures: F5, by name", BField("items", 4, 1, 5, "", ""),
+		"-5 GBNF-F5: field 'items' is a nested structure. This compiler emits FLAT memo grammars only, and refuses rather than emitting a grammar that would accept what the schema rejects. Validate this schema with the Ring court instead, or flatten it.")
+	Chk("one of, with no choices: F4, by name", BField("mood", 3, 1, 0, "", ""),
+		"-4 GBNF-F4: field 'mood' is a closed enumeration with no choices; there is nothing to alternate.")
+
+	Chk("a refused field between two declared ones: the codes", BDeclare([["a", 0, 1, 0, "", ""], ["b", 9, 1, 0, "", ""], ["c", 1, 0, 0, "", ""]]), "0 -3 0 0")
+	Chk("the refused field is not in the grammar", stzenginegbnftext(),
+		'root ::= a-line c-line?' + Lf() + 'a-line ::= "a: " text "\n"' + Lf() + 'c-line ::= "c: " number "\n"' + Lf() + BTerms())
+	Chk("the compile cleared the last refusal", stzenginegbnflastrefusal(), "")
+	stzenginegbnffield("x", 9, 1, 0, "", "")
+	stzenginegbnfbegin()
+	Chk("gbnfbegin() clears the last refusal", stzenginegbnflastrefusal(), "")
+
+	nZero = 0
+	for k = 1 to 64
+		if stzenginegbnffield("f" + String(k), 0, 1, 0, "", "") = 0
+			nZero = nZero + 1
+		end
+	end
+	Chk("64 fields are declared", nZero, 64)
+	Chk("a 65th: F1, before the empty name is looked at", BField("", 0, 1, 0, "", ""), "-1 GBNF-F1: more than 64 fields; the compiler holds 64.")
+
+	# 47 fields of 47-byte names: 9 + 47 x (3 x 47 + 31) + 99 = 8,192 bytes; the last one optional adds its '?': 8,193
+	stzenginegbnfbegin()
+	for k = 1 to 46
+		stzenginegbnffield(BName47(k), 0, 1, 0, "", "")
+	end
+	stzenginegbnffield(BName47(47), 0, 1, 0, "", "min")
+	Chk("a grammar of exactly 8,192 bytes compiles", stzenginegbnfcompile(), 0)
+	Chk("and its text is 8,192 bytes", Len(stzenginegbnftext()), 8192)
+	Chk("and the :must of its last field is reported", stzenginegbnfunenforced(), BNotEnforced(BName47(47), "min"))
+	stzenginegbnfbegin()
+	for k = 1 to 46
+		stzenginegbnffield(BName47(k), 0, 1, 0, "", "")
+	end
+	stzenginegbnffield(BName47(47), 0, 0, 0, "", "min")
+	Chk("8,193 bytes: F6", String(stzenginegbnfcompile()) + " " + stzenginegbnflastrefusal(), "-6 GBNF-F6: the emitted grammar exceeded 8192 bytes.")
+	Chk("and there is no text", stzenginegbnftext(), "")
+	Chk("and no report", stzenginegbnfunenforced(), "")
+end
+
+# ---- scene B.3: the machine (52) --------------------------------------------------------------------------------------------
+
+func SceneBMachine
+	# a literal
+	Chk('root ::= "yes": set', stzenginegrammarset('root ::= "yes"'), 0)
+	Chk("can accept y, yes, n, yex", BCan(["y", "yes", "n", "yex"]), "1 1 0 0")
+	Chk("testing did not move it: one position, not at an end", BState(), "live 1 end 0")
+	Chk("accept yes", stzenginegrammaraccept("yes"), 1)
+	Chk("now it may end", BState(), "live 1 end 1")
+
+	# a valid prefix that is an invalid completion
+	Chk('root ::= "yes" "\n": set', stzenginegrammarset('root ::= "yes" "\n"'), 0)
+	Chk("can accept yes, ye, yesterday, yes!: a piece is judged whole", BCan(["yes", "ye", "yesterday", "yes!"]), "1 1 0 0")
+	Chk("testing did not move it", BState(), "live 1 end 0")
+	Chk("accept yes and a line feed, then it may end", BTake("yes" + Lf()), "1 1")
+	Chk("after the end nothing more is accepted", BCan(["x", Lf()]), "0 0")
+
+	# an alternation
+	Chk('root ::= "cat" | "car": set', stzenginegrammarset('root ::= "cat" | "car"'), 0)
+	Chk("two live positions at the start", BState(), "live 2 end 0")
+	Chk("after ca: still two", String(stzenginegrammaraccept("ca")) + " " + BState(), "1 live 2 end 0")
+	Chk("after t: one, at the end", String(stzenginegrammaraccept("t")) + " " + BState(), "1 live 1 end 1")
+	Chk("a refused piece does not move it", String(stzenginegrammaraccept("r")) + " " + BState(), "0 live 1 end 1")
+
+	# character classes
+	Chk("root ::= [a-c] [^x] [0-9a-f]: set", stzenginegrammarset("root ::= [a-c] [^x] [0-9a-f]"), 0)
+	Chk("a range: accept b", stzenginegrammaraccept("b"), 1)
+	Chk("a negated class: can accept x, y, a line feed", BCan(["x", "y", Lf()]), "0 1 1")
+	Chk("accept y", stzenginegrammaraccept("y"), 1)
+	Chk("two ranges in one class: can accept g, F, 5, e", BCan(["g", "F", "5", "e"]), "0 0 1 1")
+	Chk("accept e, then it may end", BTake("e"), "1 1")
+
+	# escapes inside a class
+	Chk("root ::= [\]\-a]: set", stzenginegrammarset('root ::= [\]\-a]'), 0)
+	Chk("an escaped ] and - are members: can accept ], -, a, b", BCan(["]", "-", "a", "b"]), "1 1 1 0")
+	Chk("root ::= [a-]: set", stzenginegrammarset("root ::= [a-]"), 0)
+	Chk("a - before ] is a member, not a range: can accept -, a, b", BCan(["-", "a", "b"]), "1 1 0")
+
+	# repeats
+	Chk('root ::= "a"+ "b"? "c"*: set', stzenginegrammarset('root ::= "a"+ "b"? "c"*'), 0)
+	Chk("+ means at least one: it may not end yet", stzenginegrammarcanend(), 0)
+	Chk("accept a, then it may end", BTake("a"), "1 1")
+	Chk("accept aaab", stzenginegrammaraccept("aaab"), 1)
+	Chk("? means at most one: can accept b, a, c", BCan(["b", "a", "c"]), "0 0 1")
+	Chk("accept cc, then it may end", BTake("cc"), "1 1")
+	Chk("can accept a, b, c", BCan(["a", "b", "c"]), "0 0 1")
+
+	# the number rule every compiled grammar holds
+	Chk("the number rule: set", stzenginegrammarset('root ::= "-"? [0-9]+ ("." [0-9]+)?'), 0)
+	Chk("can accept -12.5, 1., --1, 1.2.3, 1x", BCan(["-12.5", "1.", "--1", "1.2.3", "1x"]), "1 1 0 0 0")
+	Chk("accept 42, then it may end", BTake("42"), "1 1")
+	Chk("accept a point: it may not end", BTake("."), "1 0")
+	Chk("accept 5: it may end", BTake("5"), "1 1")
+	Chk("reset: 1, and back at the start", String(stzenginegrammarreset()) + " " + String(stzenginegrammarcanend()), "1 0")
+	Chk("at the start again: can accept 7, a point", BCan(["7", "."]), "1 0")
+
+	# a comment, a rule named before it is defined, an alternative on the next line
+	Chk("a comment, a forward rule, a | that continues on the next line: set", stzenginegrammarset('root ::= item # a comment' + Lf() + 'item ::= "ok" |' + Lf() + '  "fine"'), 0)
+	Chk("accept fine, then it may end", BTake("fine"), "1 1")
+
+	# the empty grammar and the empty piece
+	Chk('root ::= "": set', stzenginegrammarset('root ::= ""'), 0)
+	Chk("it may end at once", BState(), "live 1 end 1")
+	Chk("an empty piece is not accepted, tested or taken", BCan([""]) + " " + String(stzenginegrammaraccept("")), "0 0")
+	Chk("and nothing follows the end", BCan(["a"]), "0")
+
+	# no grammar in place
+	Chk("an empty grammar text is refused", stzenginegrammarset(""), -1)
+	Chk("with no grammar: reset, live, can end, can accept, accept are all 0",
+		String(stzenginegrammarreset()) + " " + String(stzenginegrammarlive()) + " " + String(stzenginegrammarcanend()) + " " + String(stzenginegrammarcanaccept("a")) + " " + String(stzenginegrammaraccept("a")), "0 0 0 0 0")
+
+	# bytes above ASCII in a literal, and the \u, \x, \t escapes
+	Chk("a two-byte character in a literal: set", stzenginegrammarset('root ::= "' + Char(195) + Char(169) + '"'), 0)
+	Chk("its first byte is a valid prefix, its second alone is not", BCan([Char(195), Char(169)]), "1 0")
+	Chk("accept both bytes, then it may end", BTake(Char(195) + Char(169)), "1 1")
+	Chk("escapes é \x41 \t: set", stzenginegrammarset('root ::= "é\x41\t"'), 0)
+	Chk("they are the bytes C3 A9, A, a tab", BTake(Char(195) + Char(169) + "A" + Char(9)), "1 1")
+end
+
+# ---- scene B.4: the machine's refusals (27) ---------------------------------------------------------------------------------
+
+func SceneBMachineRefusals
+	Chk("an empty text: M1", BSet(""), "-1 GBNF-M1: the grammar text is empty.")
+	Chk("a literal never closed: M1", BSet('root ::= "a'), "-1 GBNF-M1: a quoted literal was never closed.")
+	Chk("a malformed \x in a literal: M1 at its byte", BSet('root ::= "a\x1"'), "-1 GBNF-M1: a malformed escape inside a quoted literal at byte 13.")
+	Chk("a class never closed: M1", BSet("root ::= [a"), "-1 GBNF-M1: a character class was never closed with ']'.")
+	Chk("a malformed \x in a class: M1 at its byte", BSet("root ::= [\x4]"), "-1 GBNF-M1: a malformed escape inside a character class at byte 12.")
+	Chk("a malformed range bound: M1", BSet("root ::= [a-\x4]"), "-1 GBNF-M1: a malformed escape after '-' in a character class.")
+	Chk("a group never closed: M1", BSet('root ::= ("a"'), "-1 GBNF-M1: a group was never closed with ')'.")
+	Chk("a repeat with nothing before it: M1", BSet("root ::= *"), "-1 GBNF-M1: '*' has nothing before it to repeat.")
+	Chk("no rule name: M1 at its byte", BSet(":= x"), "-1 GBNF-M1: expected a rule name at byte 0, found ':'.")
+	Chk("a name with no ::=: M1", BSet('root "a"'), "-1 GBNF-M1: rule 'root' is not followed by '::='.")
+	Chk("a rule defined twice: M8", BSet('root ::= "a"' + Lf() + 'root ::= "b"'), "-7 GBNF-M8: rule 'root' is defined twice. Which one is meant is not a question this machine will guess at.")
+	Chk("a rule never defined: M4", BSet("root ::= greeting"), "-3 GBNF-M4: rule 'greeting' is referenced but never defined.")
+	Chk("no root: M9", BSet('start ::= "a"'), "-4 GBNF-M9: the grammar has no rule named 'root'. A machine needs to know where to start.")
+	Chk("a two-byte character in a class: M5", BSet("root ::= [" + Char(195) + Char(169) + "]"),
+		'-5 GBNF-M5: a character above ASCII appears inside a character class. This machine matches BYTES (masking is over token bytes), so a multi-byte character has no single byte to match -- write it in a "quoted literal" instead, where it compiles to its UTF-8 bytes.')
+	Chk("a two-byte character as a range bound: M5", BSet("root ::= [a-" + Char(195) + Char(169) + "]"),
+		'-5 GBNF-M5: a character above ASCII appears as a range bound inside a character class. This machine matches BYTES; write the character in a "quoted literal" instead.')
+	Chk("a rule that begins with itself: M7", BSet("root ::= tail" + Lf() + 'tail ::= tail "x" | "y"'),
+		"-6 GBNF-M7: rule 'tail' can begin with itself (left recursion). A stack machine cannot expand that without looping, so it is refused here rather than hung on. Rewrite the repetition with '*' or '+'.")
+	Chk("a rule that begins with itself after a rule that matches nothing: M7", BSet('root ::= b root "x" | "y"' + Lf() + 'b ::= ""'),
+		"-6 GBNF-M7: rule 'root' can begin with itself (left recursion). A stack machine cannot expand that without looping, so it is refused here rather than hung on. Rewrite the repetition with '*' or '+'.")
+	Chk("13 groups deep: M6", BSet("root ::= " + Copy("(", 13) + '"a"' + Copy(")", 13)), "-2 GBNF-M6: groups nested more than 12 deep.")
+	Chk("12 groups deep: set, accept a, then it may end", String(stzenginegrammarset("root ::= " + Copy("(", 12) + '"a"' + Copy(")", 12))) + " " + BTake("a"), "0 1 1")
+	Chk("193 alternatives: M10", BSet('root ::= "a"' + Copy(' | "a"', 192)), "-2 GBNF-M10: the grammar could not be expanded inside this machine's bounds (192 live positions, 48 deep).")
+	Chk("192 alternatives: set, 192 live positions", String(stzenginegrammarset('root ::= "a"' + Copy(' | "a"', 191))) + " " + String(stzenginegrammarlive()), "0 192")
+
+	# 128 names referenced by root make 129 rules; 127 names, each defined, make 128
+	tRoot = "root ::="
+	for k = 1 to 128
+		tRoot = tRoot + " x" + String(k)
+	end
+	Chk("129 rules: M2", BSet(tRoot), "-2 GBNF-M2: the grammar declares more than 128 rules.")
+	tRoot = "root ::="
+	tRules = ""
+	for k = 1 to 127
+		tRoot = tRoot + " x" + String(k)
+		tRules = tRules + "x" + String(k) + ' ::= "a"' + Lf()
+	end
+	Chk("128 rules: set, accept 127 a's, then it may end", String(stzenginegrammarset(tRoot + Lf() + tRules)) + " " + BTake(Copy("a", 127)), "0 1 1")
+
+	# one rule of 1,024 characters and its end is 1,025 elements; 1,023 and its end is 1,024
+	Chk("one rule of 1,025 elements: M3", BSet('root ::= "' + Copy("a", 1024) + '"'), "-2 GBNF-M3: one rule grew past 1024 elements.")
+	Chk("one rule of 1,024 elements: set, accept, then it may end", String(stzenginegrammarset('root ::= "' + Copy("a", 1023) + '"')) + " " + BTake(Copy("a", 1023)), "0 1 1")
+
+	# root ::= r1 .. r8 is 9 elements; seven rules of 1,024 more make 7,177; an eighth of 1,024 makes 8,201, of 1,015 makes 8,192
+	tSeven = ""
+	for k = 1 to 7
+		tSeven = tSeven + "r" + String(k) + ' ::= "' + Copy("a", 1023) + '"' + Lf()
+	end
+	tHead = "root ::= r1 r2 r3 r4 r5 r6 r7 r8" + Lf()
+	Chk("8,201 elements in all: M3", BSet(tHead + tSeven + 'r8 ::= "' + Copy("a", 1023) + '"'), "-2 GBNF-M3: the grammar grew past 8192 elements in total.")
+	Chk("8,192 elements in all: set, accept the 8,175 bytes, then it may end", String(stzenginegrammarset(tHead + tSeven + 'r8 ::= "' + Copy("a", 1014) + '"')) + " " + BTake(Copy("a", 8175)), "0 1 1")
+end
+
+# ---- scene B.5: the two halves agree (8) ----------------------------------------------------------------------------------
+
+func SceneBHalves
+	Chk("a five-field schema: the codes", BDeclare([["city", 0, 1, 0, "", ""], ["founded", 1, 1, 0, "", ""], ["mood", 3, 1, 0, "positive,negative", ""], ["tags", 4, 1, 0, "", ""], ["note", 0, 0, 0, "", ""]]), "0 0 0 0 0 0")
+	Chk("its grammar is set on the machine", stzenginegrammarset(stzenginegbnftext()), 0)
+	tMemo = "city: Paris" + Lf() + "founded: 1850" + Lf() + "mood: positive" + Lf() + "tags:" + Lf() + "  - old" + Lf() + "  - river" + Lf()
+	Chk("a memo that follows the schema is accepted, and may end", BTake(tMemo), "1 1")
+	Chk("the optional note is accepted after it", BTake("note: by the river" + Lf()), "1 1")
+	Chk("and nothing after that", BCan(["x", Lf()]), "0 0")
+	Chk("reset; can accept: a number with a letter, a field out of order, an empty text, a negative fraction",
+		String(stzenginegrammarreset()) + " " + BCan(["city: Paris" + Lf() + "founded: 18x", "city: Paris" + Lf() + "mood", "city: " + Lf(), "city: Paris" + Lf() + "founded: -3.25" + Lf()]), "1 0 0 0 1")
+	Chk("a list head with no element: accepted, and may not end", BTake("city: Paris" + Lf() + "founded: 7" + Lf() + "mood: negative" + Lf() + "tags:" + Lf()), "1 0")
+	Chk("a required list needs an element: can accept one, the note, another field", BCan(["  - a" + Lf(), "note: x" + Lf(), "mood"]), "1 0 0")
+end
+
+# ---- scene B.6: texts answered whole (5) ------------------------------------------------------------------------------------
+# Each of these is a divergence from the Zig column, which keeps 512, 1,024 and 512 bytes.
+
+func SceneBWhole
+	tChoices = ""
+	tAlt = ""
+	for k = 0 to 119
+		tC = "c" + Right("00" + String(k), 3)
+		if k > 0
+			tChoices = tChoices + ","
+			tAlt = tAlt + " | "
+		end
+		tChoices = tChoices + tC
+		tAlt = tAlt + Q(tC)
+	end
+	Chk("120 choices, 599 bytes: the codes", BDeclare([["pick", 3, 1, 0, tChoices, ""]]), "0 0")
+	Chk("all 120 are alternated", stzenginegbnftext(), 'root ::= pick-line' + Lf() + 'pick-line ::= "pick: " (' + tAlt + ') "\n"' + Lf() + BTerms())
+
+	tMusts = ""
+	tReport = ""
+	for k = 1 to 12
+		tOp = "m" + Right("0" + String(k), 2)
+		if k > 1
+			tMusts = tMusts + ","
+		end
+		tMusts = tMusts + tOp
+		tReport = tReport + BNotEnforced("age", tOp)
+	end
+	Chk("twelve :must operators: the codes", BDeclare([["age", 1, 1, 0, "", tMusts]]), "0 0")
+	Chk("the 1,428-byte report, whole", stzenginegbnfunenforced(), tReport)
+
+	Chk("a 600-byte name with no ::=: the 642-byte sentence, whole", BSet('root ::= "a"' + Lf() + Copy("n", 600) + ' "b"'),
+		"-1 GBNF-M1: rule '" + Copy("n", 600) + "' is not followed by '::='.")
+end
+
+# ---- scene B.7: the input rule (12) ---------------------------------------------------------------------------------------------
+# The cases are written in neural_refusal_b.haro; each is named here by its word.
+
+func SceneBInput
+	ChkRefused("gbnffield(5, ...): a number is no name", "b", "fieldnumbername")
+	ChkRefused("gbnffield(a, 1.5f, ...): a type is a whole number", "b", "fieldfraction")
+	ChkRefused("gbnffield(a, 3000000000, ...): a type past 32 bits", "b", "fieldpast")
+	ChkRefused("gbnffield with five arguments", "b", "fieldmissing")
+	ChkRefused("gbnffield with seven arguments", "b", "fieldextra")
+	ChkRefused("grammarset(5): a number is no grammar", "b", "settext")
+	ChkRefused("grammarset(): the grammar missing", "b", "setmissing")
+	ChkRefused("grammaraccept([1]): a list is no piece", "b", "acceptlist")
+	ChkRefused("grammarcanend(1): one argument too many", "b", "canendextra")
+	ChkRefused("gbnfbegin(1): one argument too many", "b", "beginextra")
+	ChkRefused("gbnftext(1): one argument too many", "b", "textextra")
+	ChkAnswer("after a refusal the library answers the next call: grammarset = 0", "b", "after", "0")
+end

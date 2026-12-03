@@ -1,0 +1,46 @@
+# neural_refusal_a0.haro -- one child case of part A0 of the neural guard, run as a child process
+#
+# FROZEN with neural_guard.haro (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_NEURAL_DLL names, runs the
+# one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro neural_refusal_a0.haro <case>
+
+LoadLib(SysGet("STZ_NEURAL_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "digestnumber"
+		xA = stzenginemodeldigest(5)
+	elseif tCase = "digestmissing"
+		xA = stzenginemodeldigest()
+	elseif tCase = "digestextra"
+		xA = stzenginemodeldigest("a", "b")
+	elseif tCase = "expectmissing"
+		xA = stzenginemodelexpect("a")
+	elseif tCase = "expectnumber"
+		xA = stzenginemodelexpect("a", 5)
+	elseif tCase = "refusalextra"
+		xA = stzengineneuralrefusal(1)
+	elseif tCase = "recordsextra"
+		xA = stzengineneuralrunrecords(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginemodeldigest(5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginemodelexpect("a", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+	else
+		Raise("neural_refusal_a0: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
