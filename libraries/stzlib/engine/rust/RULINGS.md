@@ -52,3 +52,17 @@ Principal's, and nothing is deleted, switched in the shared engine, or changed i
   9f08c4dec for every group but stz_z3 and stz_testoor; those two are built in the desk's own engine folder.
 - **Help: subagents write a batch's guards and crates in parallel**; this desk freezes the guards in one commit before
   any of the batch's libraries runs, builds, runs, checks and lands. One heavy build at a time.
+- **RUSTPORT-CPP-01 (a): DECIDED.** C++ (clingo, HiGHS, Z3, ggml, harfbuzz, RmlUi) links into Rust DLLs on the target
+  x86_64-pc-windows-gnullvm, with zig as linker. The recipe and its measurements: CPP-TARGET.md.
+- **RUSTPORT-WASM-01: DECIDED -- ported.** stz.wasm, the browser build of seven groups, has a Rust twin with the same 123
+  exports (tools/wasm_exports.haro), since Zig stays needed for as long as `zig build wasm` makes it.
+- **RUST-NEURALCPU-01: DECIDED.** The shared engine's ggml is built above x86-64-v2. Neural part D's helper proved it:
+  with only ggml's -mcpu changed to native, the Rust matched the Zig 308 of 308 on 4 models. The Rust stays at
+  x86-64-v2 (SUBSTRATE-CPU-01). A phase 2 guard run takes the Zig column from the shared engine, as every group does,
+  and its header says so. A Zig-against-Rust comparison of model output (the replay) uses a Zig built at x86-64-v2 in
+  the desk's engine folder.
+- **GPUOPS-SHARED-01: DECIDED.** gpu_ops and gpu_verify become one shared crate for gpu, stats and neural (today: three
+  copies of the result checker, two of the op library). The event that starts it: the commit of the last of the
+  three groups. Their guards rerun on the shared crate.
+- **A guard defect shown before any library ran** is fixed by a revision committed on its own, like any other
+  revision. Example: Haro has no Split, found by a probe that loads no library (neural G, revision 2).
