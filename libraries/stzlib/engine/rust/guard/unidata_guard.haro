@@ -1,5 +1,8 @@
 # unidata_guard.haro -- the frozen host guard of the unidata group, on haro.exe
 #
+# REVISION 3 (stzlib-rust, 2026-12-03), COMMENT ONLY: the usage line named a folder of this machine as an example;
+# it now says what the folder is. No line that runs changed, so revision 2's runs (0bd97333e) stand as they are.
+#
 # REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1 (frozen
 # at c37bb8240) asserted the counts of the data SOURCES: 102 words, 51 invertible characters, 191 Latin diacritics, and
 # no row 103. Both libraries answered 204, 102, 382 and "apple" there, and the shipped data agrees with them: read
@@ -40,7 +43,7 @@
 # before either library ran under them; run unchanged against both; never edited to pass.
 #
 # RUN, from this folder:
-#   STZ_UNIDATA_DLL=<library under test> STZ_ENGINE_DIR=<engine folder, e.g. C:/haro-engine> haro unidata_guard.haro
+#   STZ_UNIDATA_DLL=<library under test> STZ_ENGINE_DIR=<engine folder, e.g. the shared engine> haro unidata_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
 # ASSERTION COUNT: 184 -- 34 for the seam, 136 in scenes 1 to 9, 14 in scene 10.
