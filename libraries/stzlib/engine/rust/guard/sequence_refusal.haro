@@ -1,0 +1,74 @@
+# sequence_refusal.haro -- one case of scenes 4 and 5 of sequence_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 4, 2026-12-03). It loads the library STZ_SEQUENCE_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+#   haro sequence_refusal.haro <case>
+
+LoadLib(SysGet("STZ_SEQUENCE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "bignext"
+		stzengineseqcreate("big", 9223372036854775807, 1, 0)
+		xA = stzengineseqnext("big")
+	elseif tCase = "bigafter"
+		stzengineseqcreate("big", 9223372036854775807, 1, 0)
+		try
+			xA = stzengineseqnext("big")
+		catch e
+			xA = 0
+		end
+		xA = stzengineseqcurrent("big")
+	elseif tCase = "fillover"
+		xA = stzenginecounterfill(9223372036854775807, 1, 0, 0, 2, 1)
+	elseif tCase = "negmode"
+		xA = stzengineseqcreate("s", 0, 1, -1)
+	elseif tCase = "createfrac"
+		xA = stzengineseqcreate("s", 1.5, 1, 0)
+	elseif tCase = "modefrac"
+		xA = stzengineseqcreate("s", 0, 1, 2.5)
+	elseif tCase = "namenumber"
+		xA = stzengineseqcreate(42, 0, 1, 0)
+	elseif tCase = "starttext"
+		xA = stzengineseqcreate("s", "0", 1, 0)
+	elseif tCase = "createmissing"
+		xA = stzengineseqcreate("s", 0, 1)
+	elseif tCase = "nextextra"
+		xA = stzengineseqnext("s", 1)
+	elseif tCase = "nextmissing"
+		xA = stzengineseqnext()
+	elseif tCase = "countextra"
+		xA = stzengineseqcount(1)
+	elseif tCase = "clearextra"
+		xA = stzengineseqclear(1)
+	elseif tCase = "boundsbig"
+		xA = stzengineseqsetbounds("s", 0, 9300000000000000000.0f)
+	elseif tCase = "fillfrac"
+		xA = stzenginecounterfill(0, 1, 0, 0, 2.5, 1)
+	elseif tCase = "fillmissing"
+		xA = stzenginecounterfill(0, 1, 0, 0, 3)
+	elseif tCase = "filltext"
+		xA = stzenginecounterfill("0", 1, 0, 0, 3, 1)
+	elseif tCase = "after"
+		try
+			xA = stzengineseqcreate("s", 1.5, 1, 0)
+		catch e
+			xA = 0
+		end
+		stzengineseqcreate("ok", 7, 1, 0)
+		xA = stzengineseqnext("ok")
+	else
+		Raise("sequence_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

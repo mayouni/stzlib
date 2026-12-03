@@ -1,0 +1,84 @@
+# html_refusal.haro -- one case of scene 4 of html_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 4, 2026-12-03). It loads the library STZ_HTML_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+#   haro html_refusal.haro <case>
+
+LoadLib(SysGet("STZ_HTML_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	if tCase = "emptyparse"
+		xA = stzenginehtmlparse("")
+	elseif tCase = "nullcount"
+		xA = stzenginehtmlcount(0)
+	elseif tCase = "nullchildren"
+		xA = stzenginehtmlchildrencount(0, 1)
+	elseif tCase = "nulltext"
+		xA = stzenginehtmltextoftag(0, "p", 1)
+	elseif tCase = "nullpairs"
+		xA = Len(stzenginehtmlclasspairs(0, "k"))
+	elseif tCase = "emptycount"
+		xA = stzenginehtmlcount("")
+	elseif tCase = "nullfree"
+		xA = stzenginehtmlfree(0)
+	elseif tCase = "freetwice"
+		xH = stzenginehtmlparse("<p>x</p>")
+		xA = stzenginehtmlfree(xH)
+		xA = stzenginehtmlfree(xH)
+	elseif tCase = "stalecount"
+		xH = stzenginehtmlparse("<p>x</p>")
+		stzenginehtmlfree(xH)
+		xA = stzenginehtmlcount(xH)
+	elseif tCase = "staletext"
+		xH = stzenginehtmlparse("<p>x</p>")
+		stzenginehtmlfree(xH)
+		xA = stzenginehtmltextoftag(xH, "p", 1)
+	elseif tCase = "nohandle"
+		xA = stzenginehtmlcount(12345)
+	elseif tCase = "texthandle"
+		xA = stzenginehtmlcount("abc")
+	elseif tCase = "fracindex"
+		xH = stzenginehtmlparse("<p>x</p>")
+		xA = stzenginehtmltagof(xH, 1.5)
+	elseif tCase = "bigindex"
+		xH = stzenginehtmlparse("<p>x</p>")
+		xA = stzenginehtmltagof(xH, 3000000000)
+	elseif tCase = "parsenumber"
+		xA = stzenginehtmlparse(42)
+	elseif tCase = "encodenumber"
+		xA = stzenginehtmlencode(42)
+	elseif tCase = "parsemissing"
+		xA = stzenginehtmlparse()
+	elseif tCase = "attrmissing"
+		xH = stzenginehtmlparse("<a href='x'></a>")
+		xA = stzenginehtmlattroftag(xH, "a", 1)
+	elseif tCase = "encodeextra"
+		xA = stzenginehtmlencode("a", "b")
+	elseif tCase = "pairsmissing"
+		xH = stzenginehtmlparse("<p class='k'></p>")
+		xA = stzenginehtmlclasspairs(xH)
+	elseif tCase = "after"
+		try
+			xA = stzenginehtmlparse(42)
+		catch e
+			xA = 0
+		end
+		xH = stzenginehtmlparse("<p></p>")
+		xA = stzenginehtmlcount(xH)
+	else
+		Raise("html_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

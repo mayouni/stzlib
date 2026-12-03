@@ -1,0 +1,381 @@
+# sequence_guard.haro -- the frozen host guard of the sequence group, on haro.exe
+#
+# WHAT THIS IS. The 10 names a stz_sequence library registers, called as stzSequence.ring and stzCounter call them,
+# and compared with values fixed BEFORE either library ran: read from engine/src/sequence.zig and
+# ring_bridge_sequence.zig at stzlib 9f08c4dec (its test blocks among them), and computed by hand.
+#
+# The contract as sequence.zig writes it: a table of 32 named sequences, the process's own; create answers the slot
+# it took (0 to 31), or -1 when all 32 are taken; mode 0 steps, mode 1 repeats between the bounds (past the top it
+# starts again at the bottom, below the bottom at the top), mode 2 -- and any larger mode -- bounces between them;
+# next answers the current value and then steps; a name nobody created answers 0 to next, current, iteration and
+# setbounds; reset and destroy answer 1; two sequences of one name: the first in the table answers. counterfill
+# answers a list: mode 1 resets to `restart` when the index plus `start`, or the running value, equals `cycle`
+# (0: never); mode 2 resets every `cycle + 1` items, and when the running value equals `cycle + 1`; another mode, or
+# a count below 1, answers an empty list.
+#
+#   2  a name of 70 bytes is a sequence like any other (sequence.zig keeps 64 bytes of a name)
+#   4  a step past the range of a 64-bit integer, and a negative mode, are refused, each in a child process
+#      (sequence_refusal.haro), and a refused step leaves the sequence as it was
+#   5  the input rule, each case in a child process
+#
+# The table is the process's, so every scene begins with clear.
+#
+# THE LAW. This file and sequence_refusal.haro are FROZEN at their first commit (stzlib-rust batch 4, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_SEQUENCE_DLL=<library under test> haro sequence_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 81 -- 10 for the seam, 71 in scenes 1 to 5.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 81
+$tDll = SysGet("STZ_SEQUENCE_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_SEQUENCE_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "sequence guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 4 and 5, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the test blocks of sequence.zig", 1)
+Scene("2. slots, names, bounds and modes", 2)
+Scene("3. counterfill", 3)
+Scene("4. a step past the range of an i64, a negative mode", 4)
+Scene("5. the input rule", 5)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "sequence guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneZigTests()
+		elseif nWhich = 2
+			SceneTable()
+		elseif nWhich = 3
+			SceneFill()
+		elseif nWhich = 4
+			SceneOverflow()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "sequence_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a list's items joined by commas, to compare a whole list at once
+func Joined(vL)
+	tOut = ""
+	nN = Len(vL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(vL[k])
+	end
+	return tOut
+end
+
+# what nCount calls of next answer, joined by commas
+func Nexts(tName, nCount)
+	tOut = ""
+	for k = 1 to nCount
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzengineseqnext(tName))
+	end
+	return tOut
+end
+
+# ---- scene 0: the seam (10) ------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzengineseqclear answers nothing", stzengineseqclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseqclear raised: " + e
+	end
+	try
+		Chk("stzengineseqcreate answers the first slot, 0", stzengineseqcreate("s", 0, 1, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseqcreate raised: " + e
+	end
+	try
+		Chk("stzengineseqsetbounds answers 1", stzengineseqsetbounds("s", 0, 10), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseqsetbounds raised: " + e
+	end
+	try
+		Chk("stzengineseqnext answers the start, 0", stzengineseqnext("s"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseqnext raised: " + e
+	end
+	try
+		Chk("stzengineseqcurrent answers 1", stzengineseqcurrent("s"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseqcurrent raised: " + e
+	end
+	try
+		Chk("stzengineseqiteration answers 1", stzengineseqiteration("s"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseqiteration raised: " + e
+	end
+	try
+		Chk("stzengineseqreset answers 1", stzengineseqreset("s"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseqreset raised: " + e
+	end
+	try
+		Chk("stzengineseqcount answers 1", stzengineseqcount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseqcount raised: " + e
+	end
+	try
+		Chk("stzengineseqdestroy answers 1", stzengineseqdestroy("s"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseqdestroy raised: " + e
+	end
+	try
+		Chk("stzenginecounterfill answers the list 5, 7, 9, 11", Joined(stzenginecounterfill(5, 2, 0, 0, 4, 1)), "5,7,9,11")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecounterfill raised: " + e
+	end
+end
+
+# ---- scene 1: the test blocks of sequence.zig (23) -------------------------------------------------------------------------
+
+func SceneZigTests
+	stzengineseqclear()
+	stzengineseqcreate("counter", 0, 1, 0)
+	Chk("step from 0 by 1: next 0",                      stzengineseqnext("counter"), 0)
+	Chk("  next 1",                                      stzengineseqnext("counter"), 1)
+	Chk("  next 2",                                      stzengineseqnext("counter"), 2)
+	Chk("  current 3",                                   stzengineseqcurrent("counter"), 3)
+	stzengineseqclear()
+	stzengineseqcreate("cyc", 0, 1, 1)
+	stzengineseqsetbounds("cyc", 0, 2)
+	Chk("repeat between 0 and 2: next 0",                stzengineseqnext("cyc"), 0)
+	Chk("  next 1",                                      stzengineseqnext("cyc"), 1)
+	Chk("  next 2",                                      stzengineseqnext("cyc"), 2)
+	Chk("  next 0 (past the top, the bottom)",           stzengineseqnext("cyc"), 0)
+	stzengineseqclear()
+	stzengineseqcreate("b", 0, 1, 2)
+	stzengineseqsetbounds("b", 0, 2)
+	Chk("bounce between 0 and 2: next 0",                stzengineseqnext("b"), 0)
+	Chk("  next 1",                                      stzengineseqnext("b"), 1)
+	Chk("  next 2",                                      stzengineseqnext("b"), 2)
+	Chk("  next 1 (back down)",                          stzengineseqnext("b"), 1)
+	stzengineseqclear()
+	stzengineseqcreate("r", 10, 5, 0)
+	stzengineseqnext("r")
+	stzengineseqnext("r")
+	stzengineseqreset("r")
+	Chk("reset: current back to the start, 10",          stzengineseqcurrent("r"), 10)
+	Chk("  iteration back to 0",                         stzengineseqiteration("r"), 0)
+	stzengineseqclear()
+	stzengineseqcreate("s1", 0, 1, 0)
+	stzengineseqcreate("s2", 0, 1, 0)
+	Chk("two sequences: count 2",                        stzengineseqcount(), 2)
+	stzengineseqdestroy("s1")
+	Chk("  one destroyed: count 1",                      stzengineseqcount(), 1)
+	stzengineseqclear()
+	Chk("  cleared: count 0",                            stzengineseqcount(), 0)
+	stzengineseqcreate("it", 0, 3, 0)
+	Chk("iteration before any next: 0",                  stzengineseqiteration("it"), 0)
+	stzengineseqnext("it")
+	Chk("  after one next: 1",                           stzengineseqiteration("it"), 1)
+	stzengineseqnext("it")
+	stzengineseqnext("it")
+	Chk("  after three: 3",                              stzengineseqiteration("it"), 3)
+	stzengineseqclear()
+	stzengineseqcreate("neg", 100, -10, 0)
+	Chk("a negative step from 100 by -10: next 100",     stzengineseqnext("neg"), 100)
+	Chk("  next 90",                                     stzengineseqnext("neg"), 90)
+	Chk("  next 80",                                     stzengineseqnext("neg"), 80)
+end
+
+# ---- scene 2: slots, names, bounds and modes (21) --------------------------------------------------------------------------
+
+func SceneTable
+	stzengineseqclear()
+	Chk("create answers its slot: a, 0",                 stzengineseqcreate("a", 0, 1, 0), 0)
+	Chk("  b, 1",                                        stzengineseqcreate("b", 0, 1, 0), 1)
+	stzengineseqdestroy("a")
+	Chk("  after a is destroyed, c takes its slot, 0",   stzengineseqcreate("c", 0, 1, 0), 0)
+	stzengineseqclear()
+	stzengineseqcreate("d", 0, 1, 0)
+	stzengineseqcreate("d", 100, 1, 0)
+	Chk("two sequences named d: the first answers, 0",   stzengineseqnext("d"), 0)
+	stzengineseqdestroy("d")
+	Chk("  the first destroyed, the second answers, 100", stzengineseqnext("d"), 100)
+	Chk("a name nobody created: next 0",                 stzengineseqnext("nope"), 0)
+	Chk("  current 0",                                   stzengineseqcurrent("nope"), 0)
+	Chk("  iteration 0",                                 stzengineseqiteration("nope"), 0)
+	Chk("  setbounds 0",                                 stzengineseqsetbounds("nope", 0, 1), 0)
+	Chk("  reset answers 1",                             stzengineseqreset("nope"), 1)
+	Chk("  destroy answers 1",                           stzengineseqdestroy("nope"), 1)
+	stzengineseqclear()
+	stzengineseqcreate("rd", 2, -1, 1)
+	stzengineseqsetbounds("rd", 0, 2)
+	Chk("repeat down from 2 by -1 between 0 and 2: 2, 1, 0, 2", Nexts("rd", 4), "2,1,0,2")
+	stzengineseqcreate("b3", 0, 3, 2)
+	stzengineseqsetbounds("b3", 0, 7)
+	Chk("bounce by 3 between 0 and 7: 0, 3, 6, 7, 4, 1, 0", Nexts("b3", 7), "0,3,6,7,4,1,0")
+	stzengineseqcreate("m5", 0, 1, 5)
+	stzengineseqsetbounds("m5", 0, 2)
+	Chk("mode 5 bounces, as mode 2: 0, 1, 2, 1",         Nexts("m5", 4), "0,1,2,1")
+	stzengineseqclear()
+	# the slot as text: a slot is a number, never a handle to release
+	tLast = ""
+	for k = 1 to 32
+		tLast = String(stzengineseqcreate("q" + String(k), 0, 1, 0))
+	end
+	Chk("32 sequences: the last takes slot 31",          tLast, 31)
+	Chk("  a 33rd answers -1",                           stzengineseqcreate("q33", 0, 1, 0), -1)
+	Chk("  count 32",                                    stzengineseqcount(), 32)
+	stzengineseqclear()
+	tLong = Copy("n", 70)
+	Chk("a name of 70 bytes: create answers slot 0",     stzengineseqcreate(tLong, 5, 1, 0), 0)
+	Chk("  next answers its start, 5",                   stzengineseqnext(tLong), 5)
+	Chk("  current 6",                                   stzengineseqcurrent(tLong), 6)
+	Chk("a name that is not ASCII, cafe-acute: next answers its start, 7", NonAscii(), 7)
+	stzengineseqclear()
+end
+
+func NonAscii
+	tName = "caf" + Char(195) + Char(169)
+	stzengineseqcreate(tName, 7, 1, 0)
+	return stzengineseqnext(tName)
+end
+
+# ---- scene 3: counterfill (9) ----------------------------------------------------------------------------------------------
+
+func SceneFill
+	Chk("mode 1, no cycle: 5 items from 0 by 1",         Joined(stzenginecounterfill(0, 1, 0, 0, 5, 1)), "0,1,2,3,4")
+	Chk("mode 1, cycle 4, restart 1: 1, 2, 3, 1, 2, 3",  Joined(stzenginecounterfill(1, 1, 4, 1, 6, 1)), "1,2,3,1,2,3")
+	Chk("mode 2, cycle 2 (every 3 items), restart 0: 0, 1, 2, 0, 1, 2, 0", Joined(stzenginecounterfill(0, 1, 2, 0, 7, 2)), "0,1,2,0,1,2,0")
+	Chk("mode 1, from 10 by -3: 10, 7, 4, 1",            Joined(stzenginecounterfill(10, -3, 0, 0, 4, 1)), "10,7,4,1")
+	Chk("a fill of 3 items answers 3 items",             Len(stzenginecounterfill(0, 1, 0, 0, 3, 1)), 3)
+	Chk("a count of 0: no item",                         Len(stzenginecounterfill(0, 1, 0, 0, 0, 1)), 0)
+	Chk("a count of -3: no item",                        Len(stzenginecounterfill(0, 1, 0, 0, -3, 1)), 0)
+	Chk("mode 0: no item",                               Len(stzenginecounterfill(0, 1, 0, 0, 3, 0)), 0)
+	Chk("mode 7: no item",                               Len(stzenginecounterfill(0, 1, 0, 0, 3, 7)), 0)
+end
+
+# ---- scene 4: a step past the range of an i64, a negative mode (4) ---------------------------------------------------------
+# The cases are written in sequence_refusal.haro; each is named here by its word.
+
+func SceneOverflow
+	ChkRefused("next from 9223372036854775807 by 1: the value passes the largest i64", "bignext")
+	ChkAnswer("  and the sequence is left as it was: current 9223372036854775807", "bigafter", "9223372036854775807")
+	ChkRefused("counterfill from 9223372036854775807 by 1, 2 items: the second passes the largest i64", "fillover")
+	ChkRefused("create with mode -1", "negmode")
+end
+
+# ---- scene 5: the input rule (14) ------------------------------------------------------------------------------------------
+
+func SceneRefusals
+	ChkRefused("create(s, 1.5, 1, 0): a fraction is no i64", "createfrac")
+	ChkRefused("create(s, 0, 1, 2.5): a fraction is no mode", "modefrac")
+	ChkRefused("create(42, 0, 1, 0): a number where a name is wanted", "namenumber")
+	ChkRefused("create(s, " + $tQ + "0" + $tQ + ", 1, 0): a text where a number is wanted", "starttext")
+	ChkRefused("create(s, 0, 1): one argument missing", "createmissing")
+	ChkRefused("next(s, 1): one argument too many", "nextextra")
+	ChkRefused("next(): one argument missing", "nextmissing")
+	ChkRefused("count(1): one argument too many", "countextra")
+	ChkRefused("clear(1): one argument too many", "clearextra")
+	ChkRefused("setbounds(s, 0, 9300000000000000000.0f): past the largest i64", "boundsbig")
+	ChkRefused("counterfill(0, 1, 0, 0, 2.5, 1): a fraction is no count", "fillfrac")
+	ChkRefused("counterfill(0, 1, 0, 0, 3): one argument missing", "fillmissing")
+	ChkRefused("counterfill(" + $tQ + "0" + $tQ + ", 1, 0, 0, 3, 1): a text where a number is wanted", "filltext")
+	ChkAnswer("after a refusal the library answers the next call: next of a new sequence from 7 is 7", "after", "7")
+end
