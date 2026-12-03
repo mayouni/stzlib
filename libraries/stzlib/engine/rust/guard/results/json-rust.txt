@@ -1,0 +1,306 @@
+json guard -- library: <rust-target>/release/stz_json.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginejsonparse answers a handle
+  ok   stzenginejsonescapenonascii answers
+  ok   stzenginejsonencodestring answers
+  ok   stzenginejsonparsetolist answers
+  ok   stzenginejsonfilterfeatures answers
+  ok   stzenginejsonfree answers nothing
+  ok   stzenginejsonisvalid answers
+  ok   stzenginejsonisarray answers
+  ok   stzenginejsonsize answers
+  ok   stzenginejsonhaskey answers
+  ok   stzenginejsongetstring answers
+  ok   stzenginejsongetint answers
+  ok   stzenginejsongetbool answers
+  ok   stzenginejsonarrayatstring answers
+  ok   stzenginejsonarrayatint answers
+  ok   stzenginejsontostring answers
+  ok   stzenginejsontostringpretty answers
+  ok   stzenginejsonkeys answers
+  ok   stzenginejsonerror answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. objects: size, keys, strings, integers, booleans --
+  ok   {name: Zin, version: 1} is valid
+  ok     is no array
+  ok     has 2 members
+  ok     has the key name
+  ok     has no key nope
+  ok     get_string(name) = Zin
+  ok     get_int(version) = 1
+  ok     get_bool(version) = -1: a number is no boolean
+  ok     get_string(missing) = empty
+  ok     get_int(missing) = 0
+  ok   get_bool(active) = 1
+  ok   get_bool(deleted) = 0
+  ok   get_bool(missing) = -1
+  ok   {user: {...}, tags: [1, 2]} is valid
+  ok     has 2 members
+  ok     get_string(user) = empty: an object is no string
+  ok     get_int(tags) = 0: an array is no number
+  ok     has the key user
+  ok     keys = user LF tags
+  ok   keys keep the order written: b LF a LF c
+  ok   {} has 0 members
+  ok     its keys are empty
+  ok     is no array
+  ok   [] is an array
+  ok     of 0 items
+  ok   get_string on an array = empty
+  ok   has_key on an array = 0
+  ok   get_bool on an array = -1
+  (scene wall time: 0 ms)
+
+-- Scene 2. arrays: items counted from 1 --
+  ok   [10, 20, 30] is an array
+  ok     of 3 items
+  ok     item 2 = 20
+  ok     item 1 = 10
+  ok     item 3 = 30
+  ok     item 0 = 0: no item 0
+  ok     item 4 = 0: past the end
+  ok     item -1 = 0
+  ok   [a, bb, ccc, 4]: item 2 = bb
+  ok     item 3 = ccc
+  ok     item 4 as a string = empty: a number is no string
+  ok     item 5 = empty: past the end
+  ok     item 0 = empty
+  ok     item 1 as an integer = 0: a string is no number
+  ok   array_at_int on an object = 0
+  ok   array_at_string on an object = empty
+  (scene wall time: 0 ms)
+
+-- Scene 3. numbers: how a JSON number crosses --
+  ok   get_int(9007199254740993) is exact, past 2^53
+  ok   get_int(-9223372036854775808), the smallest i64
+  ok   get_int(9223372036854775807), the largest i64
+  ok   get_int(2.9) = 2: a float truncated toward zero
+  ok   get_int(-2.9) = -2
+  ok   get_int(1e2) = 100
+  ok   get_int(-0) = 0
+  ok   get_int of the string 7 = 0: a string is no number
+  ok   get_int(9007199254740991) = 2^53 - 1
+  ok   array_at_int: item 1 of [7, 2.5, -1] = 7
+  ok     item 2 = 2
+  ok     item 3 = -1
+  ok   to_string writes each number as it is held
+  ok   to_string of {n: 9007199254740993} keeps every digit
+  ok   to_string of a 1,000-digit integer writes it as it was
+  ok   parse_to_list: 9007199254740991 crosses as it is
+  ok     as a number
+  ok     9007199254740993, past 2^53 - 1, crosses as its digits
+  ok     as a text
+  ok     12345678901234567890, past the i64, crosses as its digits
+  ok     as a text
+  ok     1.5 crosses as 1.5
+  ok     as a number
+  ok     2.0 crosses as 2
+  ok     -0 crosses as 0
+  ok     1e400 crosses as its text
+  ok     as a text
+  ok     0.1 crosses as 0.1
+  ok     -7 crosses as -7
+  ok     true crosses as 1
+  ok     false crosses as 0
+  ok     null crosses as the empty text
+  ok     12 items
+  (scene wall time: 0 ms)
+
+-- Scene 4. strings: escapes in, escapes out --
+  ok   get_string of an escaped e-acute = C3 A9
+  ok   get_string of a surrogate pair = U+1F600, four bytes
+  ok   get_string of an escaped slash = /
+  ok   get_string of the five named escapes = BS FF LF CR TAB
+  ok   get_string of an escaped quote and backslash
+  ok   get_string of a raw e-acute = C3 A9
+  ok   get_string of a, U+0000, b is 3 bytes
+  ok   get_string of an escaped A = A
+  ok   to_string escapes U+0001, the quote, the backslash and U+001F; writes /, e-acute and DEL as they are
+  ok   to_string escapes a key: a LF b
+  ok   to_string writes an escaped e-acute back as its UTF-8 bytes
+  (scene wall time: 0 ms)
+
+-- Scene 5. writing: minified and four-space --
+  ok   to_string writes the document back minified
+  ok   to_string_pretty indents by four
+  ok   to_string drops the whitespace: [1,2]
+  ok   a top-level number: 42
+  ok   a top-level string
+  ok   a top-level null
+  ok   to_string_pretty of [] = []
+  ok   to_string_pretty of a nested document
+  ok   to_string_pretty of 7 = 7
+  ok   to_string of an invalid document = empty
+  ok   to_string_pretty of an invalid document = empty
+  (scene wall time: 0 ms)
+
+-- Scene 6. invalid documents and the name of each error --
+  ok   {bad}: SyntaxError
+  ok   {broken: SyntaxError
+  ok   { alone: UnexpectedEndOfInput
+  ok   [1,2 unclosed: UnexpectedEndOfInput
+  ok   an unterminated string: UnexpectedEndOfInput
+  ok   [1,] a trailing comma: SyntaxError
+  ok   {a: 1,} a trailing comma: SyntaxError
+  ok   {a 1} no colon: SyntaxError
+  ok   01 a leading zero: SyntaxError
+  ok   1 2 two values: SyntaxError
+  ok   tru: UnexpectedEndOfInput
+  ok   trux: SyntaxError
+  ok   NaN: SyntaxError
+  ok   - alone: UnexpectedEndOfInput
+  ok   1. : UnexpectedEndOfInput
+  ok   1.e5: SyntaxError
+  ok   +1: SyntaxError
+  ok   .5: SyntaxError
+  ok   {a: 1, a: 2}: DuplicateField
+  ok   an unknown escape ~x: SyntaxError
+  ok   a lone high surrogate ~ud800: SyntaxError
+  ok   a lone low surrogate ~udc00: SyntaxError
+  ok   a raw TAB inside a string: SyntaxError
+  ok   byte FF inside a string: SyntaxError
+  ok   C0 80, an overlong NUL, inside a string: SyntaxError
+  ok   ED A0 80, a surrogate's bytes, inside a string: SyntaxError
+  ok   a string that ends inside a character: UnexpectedEndOfInput
+  ok   a UTF-8 byte order mark before {}: SyntaxError
+  ok   spaces alone: UnexpectedEndOfInput
+  ok   [1]x: SyntaxError
+  ok   ] alone: SyntaxError
+  ok   {}}: SyntaxError
+  ok   [1} a wrong closer: SyntaxError
+  ok   a high surrogate then the closing quote: SyntaxError
+  ok   a high surrogate then ~u0041: SyntaxError
+  ok   a valid document's error is empty
+  ok   an invalid document is not valid
+  ok   the empty text answers no handle: 0
+  ok   whitespace (space, CR, LF, TAB) between every token is valid
+  (scene wall time: 0 ms)
+
+-- Scene 7. escape_nonascii and encode_string --
+  ok   escape_nonascii of the empty text = empty
+  ok   escape_nonascii(abc) = abc
+  ok   t, U+00F4, u -> t~u00f4u
+  ok   U+1F600 -> its surrogate pair ~ud83d~ude00
+  ok   U+20AC -> ~u20ac
+  ok   byte FF passes as it is
+  ok   a, then C3 alone at the end: passes as it is
+  ok   C0 80, an overlong form: passes as it is
+  ok   ED A0 80, a surrogate's bytes: pass as they are
+  ok   F4 90 80 80, past U+10FFFF: passes as it is
+  ok   a document: {k: e-acute} -> {k: ~u00e9}
+  ok   U+10FFFF -> ~udbff~udfff
+  ok   encode_string of the empty text = two quotes
+  ok   encode_string(ab)
+  ok   encode_string of a quote and a backslash
+  ok   encode_string of LF CR TAB BS FF: the named escapes
+  ok   encode_string of NUL = ~u0000
+  ok   encode_string of U+0001 = ~u0001
+  ok   encode_string of U+001F = ~u001f
+  ok   encode_string of e-acute keeps its bytes
+  ok   encode_string of U+202E = ~u202e
+  ok   encode_string of U+202A = ~u202a
+  ok   encode_string of U+2066 keeps its bytes
+  ok   encode_string of U+200F keeps its bytes
+  ok   encode_string of DEL keeps it
+  ok   encode_string of byte FF keeps it
+  ok   encode_string of / keeps it
+  ok   encode_string of E2 80 cut at the end keeps both bytes
+  (scene wall time: 0 ms)
+
+-- Scene 8. filter_features --
+  ok   iso = NE keeps NE and ne, features last
+  ok   id = 250 keeps the integer 250
+  ok   id = 2.5 keeps nothing: a float matches no value
+  ok   iso = XX keeps nothing
+  ok   iso = ne keeps NE and ne
+  ok   a text that is no JSON: empty
+  ok   a top-level array: empty
+  ok   no features member: empty
+  ok   features that are no array: empty
+  ok   the empty key: empty
+  ok   the empty document: empty
+  ok   a UTF-8 value matches its own bytes
+  (scene wall time: 1 ms)
+
+-- Scene 9. parse_to_list: the document as Haro lists --
+  ok   {a: 1, b: x} -> 2 pairs
+  ok     pair 1's key = a
+  ok     pair 1's value = 1
+  ok     pair 2's value = x
+  ok   [1, [2, 3], {k: null}] -> 3 items
+  ok     item 2's item 2 = 3
+  ok     item 3's pair 1's key = k
+  ok     and its value, null, = the empty text
+  ok     item 3 holds 1 pair
+  ok   true -> a list of one
+  ok     holding 1
+  ok   null -> a list holding the empty text
+  ok   a top-level string -> a list holding it
+  ok   {bad -> the empty list
+  ok   the empty text -> the empty list
+  ok   [] -> the empty list
+  ok   {} -> the empty list
+  ok   an escaped e-acute -> C3 A9
+  ok   a raw e-acute -> C3 A9
+  ok   [[[5]]] -> 5 three lists down
+  ok   {o: {p: [1, 2]}} -> 2 at [1][2][1][2][2]
+  (scene wall time: 0 ms)
+
+-- Scene 10. answers past the bridge's fixed buffers --
+  ok   get_string of a 5,000-byte value: 5000 bytes
+  ok   get_string of a 4,096-byte value: 4096 bytes
+  ok   array_at_string of a 5,000-byte item: 5000 bytes
+  ok   keys of two 3,000-byte keys: 6001 bytes
+  ok     the two keys, LF between
+  ok   to_string of a 100,000-byte value: 100008 bytes (no fixed buffer there)
+  ok   parse_to_list of a 5,000-byte item: 5000 bytes (no fixed buffer there)
+  (scene wall time: 1 ms)
+
+-- Scene 11. the null handle 0 --
+  ok   parse of the empty text = 0
+  ok   is_valid(0) = 0
+  ok   is_array(0) = 0
+  ok   size(0) = 0
+  ok   has_key(0, k) = 0
+  ok   get_string(0, k) = empty
+  ok   get_int(0, k) = 0
+  ok   get_bool(0, k) = -1
+  ok   array_at_string(0, 1) = empty
+  ok   array_at_int(0, 1) = 0
+  ok   to_string(0) = empty
+  ok   to_string_pretty(0) = empty
+  ok   keys(0) = empty
+  ok   error(0) = empty
+  ok   free(0) answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 12. the input rule, and deep documents --
+  ok   is_valid on a freed document's handle -- REFUSED stzenginejsonisvalid: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   is_valid(12345): a number that is no handle -- REFUSED stzenginejsonisvalid: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   parse(5): a number is no text -- REFUSED stzenginejsonparse: argument 1 is a number where a text is wanted
+  ok   get_int(h, 5): a number is no key -- REFUSED stzenginejsongetint: argument 2 is a number where a text is wanted
+  ok   array_at_int(h, 1.5): a fraction is no index -- REFUSED stzenginejsonarrayatint: argument 2 is 1.5, which is no whole number
+  ok   array_at_int(h, 3000000000): past the largest i32 -- REFUSED stzenginejsonarrayatint: argument 2 is 3000000000, outside the range of a 32-bit integer
+  ok   array_at_int(h): the index missing -- REFUSED stzenginejsonarrayatint: takes 2 arguments, and 1 was given
+  ok   is_valid(h, 1): one argument too many -- REFUSED stzenginejsonisvalid: takes 1 argument, and 2 were given
+  ok   get_int of 1e300: no i64 holds it -- REFUSED stzenginejsongetint: the number 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 has no 64-bit integer value
+  ok   get_int of 12345678901234567890: no i64 holds it -- REFUSED stzenginejsongetint: the number 12345678901234567890 has no 64-bit integer value
+  ok   get_int of 1e400: no i64 holds it -- REFUSED stzenginejsongetint: the number 1e400 has no 64-bit integer value
+  ok   array_at_int of -1e300: no i64 holds it -- REFUSED stzenginejsonarrayatint: the number -1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 has no 64-bit integer value
+  ok   parse_to_list(5): a number is no text -- REFUSED stzenginejsonparsetolist: argument 1 is a number where a text is wanted
+  ok   parse_to_list(): the text missing -- REFUSED stzenginejsonparsetolist: takes 1 argument, and 0 were given
+  ok   filter_features(5, k, v): a number is no text -- REFUSED stzenginejsonfilterfeatures: argument 1 is a number where a text is wanted
+  ok   escape_nonascii(5): a number is no text -- REFUSED stzenginejsonescapenonascii: argument 1 is a number where a text is wanted
+  ok   encode_string(5): a number is no text -- REFUSED stzenginejsonencodestring: argument 1 is a number where a text is wanted
+  ok   to_string of 256 nested arrays: 512 bytes
+  ok   to_string of 257 nested arrays: 514 bytes
+  ok   to_string of 100,000 nested arrays: 200000 bytes
+  ok   100,000 nested arrays are a valid document
+  ok   parse_to_list of 7 inside 1,000 arrays: 1,000 lists down, then 7
+  ok   after a refusal the library answers the next call: is_valid([1]) = 1
+  (scene wall time: 479 ms)
+
+json guard: 263 passed, 0 failed, 0 not run, of 263 assertions
+ALL GREEN: 263 of 263

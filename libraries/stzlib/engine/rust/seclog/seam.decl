@@ -1,0 +1,41 @@
+# stz_seclog -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_seclog.zig's Reg table. A ledger crosses as a handle in Haro's one table; the null
+# handle 0 (and Haro's empty value) is "no ledger", which the Zig bridge answers with its neutral value (0, -1, "" or
+# nothing), and a destroyed ledger's handle is refused, as the Zig's getHandleOrRaise raises. Texts are `bytes`.
+#
+# name                               function                                                          answer
+stzengineseclogdoorrecords           seclog::door_records()                                            -> u64
+stzengineseclogdoorshut              shut::shut(bytes, bytes, bytes)                                   -> i32
+stzengineseclogdoorreopen            shut::reopen(bytes)                                               -> usize
+stzengineseclogdoorisshut            shut::is_shut(bytes, bytes)                                       -> bytes
+stzengineseclogdoorshutcount         shut::count()                                                     -> usize
+stzengineseclogsetcurrent            seclog::set_current(nullable<seclog::SecLog>)                     -> zero
+stzengineseclogclearcurrent          seclog::clear_current()                                           -> zero
+stzenginesecloghascurrent            seclog::has_current()                                             -> i32
+# the current ledger is answered under the id it was created with: written by hand
+stzengineseclogcurrent               native::current!
+stzengineseclogcurrentappend         seclog::current_append(bytes, finite, u16)                        -> zero?
+# a new ledger keeps the id Haro's table mints for it: written by hand
+stzengineseclogcreate                native::create!
+stzengineseclogattach                seclog::attach(nullable<seclog::SecLog>, bytes)                   -> i64
+stzengineseclogverifydurable         seclog::verify_durable(nullable<seclog::SecLog>)                  -> i64
+stzengineseclogisdurable             seclog::is_durable(nullable<seclog::SecLog>)                      -> i32
+stzengineseclogdurableerrors         seclog::durable_errors(nullable<seclog::SecLog>)                  -> u64
+stzengineseclogappend                seclog::append(nullable<seclog::SecLog>, bytes, finite, u16)      -> zero?
+stzengineseclogcount                 seclog::count(nullable<seclog::SecLog>)                           -> u64
+stzengineseclogsize                  seclog::size(nullable<seclog::SecLog>)                            -> usize
+stzengineseclogcapacity              seclog::capacity(nullable<seclog::SecLog>)                        -> usize
+stzengineseclogcanonicalat           seclog::canonical_at(nullable<seclog::SecLog>, i64)               -> bytes
+stzengineseclogdigestat              seclog::digest_at(nullable<seclog::SecLog>, i64)                  -> bytes
+stzengineseclogheaddigest            seclog::head_digest(nullable<seclog::SecLog>)                     -> bytes
+stzengineseclogwallat                seclog::wall_at(nullable<seclog::SecLog>, i64)                    -> f64
+stzengineseclogseverityat            seclog::severity_at(nullable<seclog::SecLog>, i64)                -> i64
+stzengineseclogverify                seclog::verify(nullable<seclog::SecLog>)                          -> i64
+stzengineseclogverifyanchor          seclog::verify_anchor(nullable<seclog::SecLog>, i64, bytes)       -> i64
+stzengineseclogsetrefusalbudget      seclog::set_refusal_budget(nullable<seclog::SecLog>, u32, finite) -> zero
+stzengineseclogbudgetmax             seclog::budget_max(nullable<seclog::SecLog>)                      -> u32
+stzengineseclogbudgetwindow          seclog::budget_window(nullable<seclog::SecLog>)                   -> f64
+stzengineseclogsuppressed            seclog::suppressed(nullable<seclog::SecLog>)                      -> u64
+stzengineseclogflushbudget           seclog::flush_budget(nullable<seclog::SecLog>, finite)            -> zero
+stzengineseclogreset                 seclog::reset(nullable<seclog::SecLog>)                           -> zero
+stzengineseclogdestroy               seclog::destroy(release<seclog::SecLog>)                          -> zero

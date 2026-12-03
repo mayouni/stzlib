@@ -1,0 +1,123 @@
+db guard -- library: <rust-target>/release/stz_db.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginedbopen answers 1, the first database of the process
+  ok   stzenginedbexec answers 0 rows changed by a CREATE
+  ok   stzenginedbquery answers 1 row
+  ok   stzenginedbresult answers 1 TAB a
+  ok   stzenginedberror answers SQLite's message for SELEC 1
+  ok   stzenginedbexecp answers 1 row inserted
+  ok   stzenginedbqueryp answers the row: dana, 2.5
+  ok   stzenginedbbegin answers 1
+  ok   stzenginedbcommit answers 1
+  ok   stzenginedbrollback answers 1
+  ok   stzenginedblastinsertid answers 1
+  ok   stzenginedbclose answers 1
+  (scene wall time: 1 ms)
+
+-- Scene 1. the plain verbs: exec, query, result, error --
+  ok   CREATE: 0 rows changed
+  ok   INSERT of three rows: 3
+  ok   the last insert's rowid: 3
+  ok   SELECT: 3 rows
+  ok     TAB between cells, a line end between rows, NULL as empty, a REAL as 1.0
+  ok   UPDATE of two rows: 2
+  ok   two statements in one exec: the last one's count, 1
+  ok     both ran: 5 rows
+  ok   a SELECT of no row: 0
+  ok     its result is empty
+  ok   a cell holding a NUL byte: 1 row
+  ok     the cell is answered whole: a NUL b
+  ok   exec on a table that does not exist: -1
+  ok     the error: no such table: nope
+  ok   query of SELEC 1: -1
+  ok     the error: near SELEC: syntax error
+  ok   a query that fails at its second row: -1
+  ok     no row read before the failure is kept
+  ok     the error: integer overflow
+  ok   handle 99 names no database: exec -1, query -1, lastinsertid 0, close 0
+  ok   close of the null handle 0: 0
+  (scene wall time: 1 ms)
+
+-- Scene 2. the bound verbs: every value is data --
+  ok   bind a quote: O'Brien inserted, 1
+  ok     read back by a bound WHERE
+  ok   bound: name = x' OR '1'='1 matches no row: 0
+  ok     the same text SPLICED into a plain query matches all 3
+  ok   bind '); DROP TABLE t2; -- : 1 row inserted
+  ok     the table is still there, 4 rows
+  ok     and the value is stored as written
+  ok   a tab, a line end, a quote and a NUL are data: read back whole, 9 bytes
+  ok     and equal to what was bound
+  ok   a text binds TEXT, a whole number INTEGER, another number REAL, true INTEGER, 3.0 INTEGER
+  ok   untyped: every cell a text
+  ok     42, 2.5, x and NULL as empty
+  ok   typed: INTEGER and REAL are numbers, TEXT and NULL texts
+  ok   a bound query of no row: an empty list
+  ok   a bound UPDATE answers the rows changed: 5
+  ok   a statement may end with ; and spaces: 1
+  (scene wall time: 0 ms)
+
+-- Scene 3. transactions --
+  ok   begin: 1
+  ok   rollback: 1
+  ok     the insert is gone: 0 rows
+  ok   commit: 1
+  ok     the insert stays: 1 row
+  ok     and its rowid is the last insert's: 1
+  (scene wall time: 0 ms)
+
+-- Scene 4. the table of 64 databases --
+  ok   64 databases open at once
+  ok     a 65th: 0
+  ok   all 64 close: 64
+  ok   the next open takes the first free number: 1
+  ok   close: 1, and again: 0
+  ok   a closed database: exec -1, lastinsertid 0
+  (scene wall time: 2 ms)
+
+-- Scene 5. a database file --
+  ok   open a new file: a database
+  ok   two rows written: 2
+  ok   closed: 1
+  ok   opened again: the rows are there
+  ok     a, b
+  (scene wall time: 27 ms)
+
+-- Scene 6. the input rule and the library's own refusals --
+  ok   execp of two statements: refused before anything runs -- REFUSED stzenginedbexecp: sql error: more than one statement: bind each one separately
+  ok     the second statement, a DROP, did not run: the table holds its row
+  ok   execp of an empty statement -- REFUSED stzenginedbexecp: sql error: empty statement
+  ok   execp of ; alone, an empty statement -- REFUSED stzenginedbexecp: sql error: empty statement
+  ok   execp with 1 parameter for 2 places -- REFUSED stzenginedbexecp: sql error: 1 parameter(s) given, the statement has 2
+  ok   execp with 2 parameters for 1 place -- REFUSED stzenginedbexecp: sql error: 2 parameter(s) given, the statement has 1
+  ok   execp whose parameters are a number, not a list -- REFUSED stzenginedbexecp: sql error: the parameters must be a list ([] for none)
+  ok   execp with no parameters at all -- REFUSED stzenginedbexecp: sql error: the parameters must be a list ([] for none)
+  ok   execp with a list as a parameter -- REFUSED stzenginedbexecp: sql error: parameter 1 must be a string or a number
+  ok   queryp with a list as a parameter -- REFUSED stzenginedbqueryp: sql error: parameter 2 must be a string or a number
+  ok   execp on a table that does not exist -- REFUSED stzenginedbexecp: sql error: no such table: nope
+  ok   execp breaking a UNIQUE constraint -- REFUSED stzenginedbexecp: sql error: UNIQUE constraint failed: u.k
+  ok   queryp failing at its second row: refused whole, no row answered -- REFUSED stzenginedbqueryp: sql error: integer overflow
+  ok   commit with no transaction -- REFUSED stzenginedbcommit: cannot commit: cannot commit - no transaction is active
+  ok   rollback with no transaction -- REFUSED stzenginedbrollback: cannot roll back: cannot rollback - no transaction is active
+  ok   begin inside a transaction -- REFUSED stzenginedbbegin: cannot begin transaction: cannot start a transaction within a transaction
+  ok   begin on handle 99 -- REFUSED stzenginedbbegin: cannot begin transaction: no such database handle
+  ok   open(42): a number where a path is wanted -- REFUSED stzenginedbopen: argument 1 is a number where a text is wanted
+  ok   open(): the path missing -- REFUSED stzenginedbopen: takes 1 argument, and 0 were given
+  ok   exec("1", sql): a text where a handle is wanted -- REFUSED stzenginedbexec: argument 1 is a text where a number is wanted
+  ok   exec(1.5, sql): a fraction -- REFUSED stzenginedbexec: argument 1 is 1.5, which is no whole number
+  ok   exec(3000000000, sql): past the largest i32 -- REFUSED stzenginedbexec: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   query(1, 42): a number where a statement is wanted -- REFUSED stzenginedbquery: argument 2 is a number where a text is wanted
+  ok   execp(1, 42, []): a number where a statement is wanted -- REFUSED stzenginedbexecp: argument 2 is a number where a text is wanted
+  ok   execp(1, sql, [], 5): one argument too many -- REFUSED stzenginedbexecp: takes 3 arguments, and 4 were given
+  ok   queryp(1, sql, [], "x"): a text where the typed flag is wanted -- REFUSED stzenginedbqueryp: argument 4 is a text where a number is wanted
+  ok   queryp with five arguments -- REFUSED stzenginedbqueryp: takes 3 or 4 arguments, and 5 were given
+  ok   close(1.5): a fraction -- REFUSED stzenginedbclose: argument 1 is 1.5, which is no whole number
+  ok   lastinsertid("a") -- REFUSED stzenginedblastinsertid: argument 1 is a text where a number is wanted
+  ok   result(1): one argument too many -- REFUSED stzenginedbresult: takes 0 arguments, and 1 was given
+  ok   exec(1): the statement missing -- REFUSED stzenginedbexec: takes 2 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: open answers 1
+  (scene wall time: 583 ms)
+
+db guard: 98 passed, 0 failed, 0 not run, of 98 assertions
+ALL GREEN: 98 of 98

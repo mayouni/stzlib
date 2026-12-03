@@ -1,0 +1,28 @@
+# stz_json -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_json.zig's Reg table (stzlib 9f08c4dec).
+#
+# A parsed text crosses as a handle: parse answers the null handle 0 for the empty text (stzJson.ring passes it on),
+# and every query takes 0 as "no document" and answers its neutral value, as the Zig bridge's getH does; a destroyed
+# document's handle, or a number that is no handle, is refused. A text is read as bytes (gs/gss); an array index is an
+# i32 counted from 1 (@intFromFloat into c_int). parsetolist answers a list and is written by hand (native.rs).
+#
+# name                             function                                                  answer
+stzenginejsonparse                 json::parse(bytes)                                        -> optional<json::Json>
+stzenginejsonescapenonascii        json::escape_nonascii(bytes)                              -> bytes
+stzenginejsonencodestring          json::encode_string(bytes)                                -> bytes
+stzenginejsonparsetolist           native::parse_to_list!
+stzenginejsonfilterfeatures        json::filter_features(bytes, bytes, bytes)                -> bytes
+stzenginejsonfree                  json::free(release<json::Json>)                           -> none
+stzenginejsonisvalid               json::is_valid(nullable<json::Json>)                      -> i32
+stzenginejsonisarray               json::is_array(nullable<json::Json>)                      -> i32
+stzenginejsonsize                  json::size(nullable<json::Json>)                          -> usize
+stzenginejsonhaskey                json::has_key(nullable<json::Json>, bytes)                -> i32
+stzenginejsongetstring             json::get_string(nullable<json::Json>, bytes)             -> bytes
+stzenginejsongetint                json::get_int(nullable<json::Json>, bytes)                -> i64?
+stzenginejsongetbool               json::get_bool(nullable<json::Json>, bytes)               -> i32
+stzenginejsonarrayatstring         json::array_at_string(nullable<json::Json>, i32)          -> bytes
+stzenginejsonarrayatint            json::array_at_int(nullable<json::Json>, i32)             -> i64?
+stzenginejsontostring              json::to_string(nullable<json::Json>)                     -> bytes
+stzenginejsontostringpretty        json::to_string_pretty(nullable<json::Json>)              -> bytes
+stzenginejsonkeys                  json::keys(nullable<json::Json>)                          -> bytes
+stzenginejsonerror                 json::error(nullable<json::Json>)                         -> bytes

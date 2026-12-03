@@ -101,10 +101,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_csv"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_datetime"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_db"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 
@@ -178,6 +195,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_json"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_namedvars"
 version = "0.1.0"
 dependencies = [
@@ -206,6 +231,15 @@ name = "stz_pattern"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_perf"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_histcore",
  "stz_seam",
 ]
 
@@ -293,6 +327,15 @@ dependencies = [
 [[package]]
 name = "stz_seam"
 version = "0.1.0"
+
+[[package]]
+name = "stz_seclog"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+]
 
 [[package]]
 name = "stz_sectmerge"

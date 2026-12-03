@@ -1,0 +1,181 @@
+instruments of scene 6 (both runs): STZ_TESTSRV_ZIG_DLL=<shared-engine>/zig-out/bin/stz_testsrv.dll STZ_TESTSRV_RUST_DLL=<rust-target>/release/stz_testsrv.dll
+
+seclog guard -- library: <shared-engine>/zig-out/bin/stz_seclog.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineseclogcreate answers a handle above 0
+  ok   stzengineseclogappend answers 0
+  ok   stzengineseclogcount answers 1
+  ok   stzengineseclogsize answers 1
+  ok   stzengineseclogcapacity answers 8
+  ok   stzengineseclogcanonicalat answers a|one
+  ok   stzengineseclogdigestat answers sha256(genesis|a|one)
+  ok   stzengineseclogheaddigest answers the same
+  ok   stzengineseclogwallat answers 1000
+  ok   stzengineseclogseverityat answers 2
+  ok   stzengineseclogverify answers 0: the chain holds
+  ok   stzengineseclogsetrefusalbudget answers 0
+  ok   stzengineseclogbudgetmax answers 4
+  ok   stzengineseclogbudgetwindow answers 1000
+  ok   stzengineseclogsuppressed answers 0
+  ok   stzengineseclogflushbudget answers 0
+  ok   stzengineseclogisdurable answers 0
+  ok   stzengineseclogdurableerrors answers 0
+  ok   stzengineseclogverifydurable answers -1: not durable
+  ok   stzengineseclogverifyanchor answers -1: not durable
+  ok   stzengineseclogattach of a new file answers 0 entries verified
+  ok   stzengineseclogsetcurrent answers 0
+  ok   stzenginesecloghascurrent answers 1
+  ok   stzengineseclogcurrent answers the ledger's own handle
+  ok   stzengineseclogcurrentappend answers 0
+  ok   stzengineseclogclearcurrent answers 0
+  ok   stzengineseclogreset answers 0
+  ok   stzengineseclogdestroy answers 0
+  ok   stzengineseclogdoorrecords answers 0: no door call in this process yet
+  ok   stzengineseclogdoorshut answers 1
+  ok   stzengineseclogdoorisshut answers the advisory
+  ok   stzengineseclogdoorshutcount answers 1
+  ok   stzengineseclogdoorreopen answers 1 row reopened
+  (scene wall time: 31 ms)
+
+-- Scene 1. the chain: append, read back, eviction, the cut at 512 bytes --
+  ok   a new ledger's head digest is genesis, 64 zeros
+  ok   a new ledger verifies: 0
+  ok   two appended: count 2
+  ok   canonical 1 = a|one
+  ok   canonical 2 = b|two
+  ok   digest 1 = sha256(genesis|a|one)
+  ok   digest 2 = sha256(digest 1|b|two)
+  ok   the head digest is digest 2
+  ok   verify: 0
+  ok   severity 1 = 2
+  ok   severity 2 = 1
+  ok   wall 2 = 1001
+  ok   canonical 0 is empty
+  ok   canonical 3 is empty (two held)
+  ok   digest 3 is empty
+  ok   wall 3 = -1
+  ok   severity 0 = -1
+  ok   history one, two: head = sha256 chain
+  ok   history one-EDITED, two: another head
+  ok   capacity 2, three appended: count 3
+  ok     size 2
+  ok     canonical 1 = two (the oldest retained)
+  ok     digest 2 = the third link of the chain
+  ok     the window verifies: 0
+  ok   a line of 600 bytes is held as 512
+  ok     its digest is sha256(genesis|512 x)
+  ok   reset: count 0
+  ok     the first link after it is the first link of any chain
+  (scene wall time: 0 ms)
+
+-- Scene 2. the refusal budget --
+  ok   1 real + 1,000 forged refusals: 10 lines (1 + 8 + the marker)
+  ok     992 counted, not written
+  ok     line 1 is still the real refusal
+  ok     line 10 is the marker
+  ok     the marker's severity is 1 (warning)
+  ok   the window rolls at 70000: 12 lines
+  ok     line 11 is the summary carrying the count
+  ok     line 12 is the new refusal
+  ok     the chain verifies: 0
+  ok     the head digest, by hand
+  ok   budget max = 8
+  ok   budget window = 60000
+  ok   five grants under a budget of 2: all 5 written
+  ok   budget 0: five refusals all written, 10 lines
+  ok     none counted
+  ok   three refusals under a budget of 2: 2 + the marker
+  ok   flush: the summary line is written
+  ok     carrying the one counted
+  ok   a second flush writes nothing
+  ok   a window below 1 ms is 1
+  (scene wall time: 0 ms)
+
+-- Scene 3. the process ledger --
+  ok   no ledger is current
+  ok     current answers 0
+  ok     an append to no ledger answers 0 and does nothing
+  ok   set: one is current
+  ok     current answers its handle
+  ok     an append to the current ledger lands in it
+  ok   setting the null handle 0 clears it
+  ok   destroying the current ledger clears it
+  ok     current answers 0 again
+  ok   the null handle: count 0
+  ok   the null handle: wall -1
+  (scene wall time: 0 ms)
+
+-- Scene 4. the durable log --
+  ok   attach a new file: 0 entries verified
+  ok     durable: 1
+  ok   three written through: the stored chain verifies, 0
+  ok     no write refused
+  ok   the anchor (2, digest 2) holds: 0
+  ok   an anchor of 4 entries: truncated, -3
+  ok   an anchor (3, another digest): diverged, -4
+  ok   an anchor of 0 entries: -3
+  ok   a durable ledger is not reset: count 3
+  ok   attaching twice: -1000000003
+  ok   a new ledger attaches the file: 3 verified and replayed
+  ok     count 3
+  ok     the head digest resumes the stored chain
+  ok     a fourth written: the stored chain verifies, 0
+  ok   a ledger of capacity 2 attaches the four: 4
+  ok     and holds the newest two: three, four
+  ok   a ledger that is not empty does not attach: -1000000004
+  ok   attaching the edited file: -2, the first broken entry
+  ok     nothing attached: count 0
+  ok     not durable
+  ok   attaching a folder: the file cannot be opened, -1000000001
+  (scene wall time: 49 ms)
+
+-- Scene 5. the shut list --
+  ok   shut model owlvit-b32.gguf for ADV-1: 1
+  ok     is shut: ADV-1
+  ok     another model is open
+  ok     another kind is open
+  ok   kind and name ignore case: shut Model MOBILESAM.GGUF for ADV-2
+  ok     is shut, asked in lower case: ADV-2
+  ok   * covers every name of its kind: shut fetch * for ADV-3
+  ok     FETCH api.osv.dev is shut: ADV-3
+  ok     a listener is open
+  ok   a second shut of the same row is one row: 3 rows
+  ok   reopen ADV-1: 1 row
+  ok     owlvit-b32.gguf is open again
+  ok   empty or oversized fields are refused: 0 rows added
+  ok   the table holds 256 rows: 254 more fit
+  ok     a 257th is refused, never dropped: 0
+  ok     and reopening ADV-FULL removes the 254
+  (scene wall time: 0 ms)
+
+-- Scene 6. the engine door, through stz_testsrv --
+  ok   the Zig stz_testsrv writes through the door: a ledger of 4,096 is opened, the fact is its line 1
+  ok   the Rust stz_testsrv does the same
+  ok   with a ledger current (Zig stz_testsrv): the fact lands in it, pipes turned to slashes
+  ok   the same with the Rust stz_testsrv
+  (scene wall time: 70 ms)
+
+-- Scene 7. the input rule and the library's own refusals --
+  FAIL create(2.5): a fraction -- got ANSWER 1, wanted a refusal naming seclog
+  FAIL create(-1): below 0 -- got ANSWER 0, wanted a refusal naming seclog
+  ok   create(0): no ledger, the null handle 0
+  FAIL append with severity 300: past a byte -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming seclog
+  FAIL append with severity 1.5 -- got ANSWER 0, wanted a refusal naming seclog
+  FAIL append at wall NaN -- got ANSWER 0, wanted a refusal naming seclog
+  FAIL append(ledger, 42, 1, 0): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming seclog
+  FAIL canonicalat(ledger, 1.5) -- got ANSWER , wanted a refusal naming seclog
+  ok   count(12345): a number that is no handle -- REFUSED This security ledger was destroyed: a copy of it holds a handle that is no longer valid.
+  ok   append to a destroyed ledger -- REFUSED This security ledger was destroyed: a copy of it holds a handle that is no longer valid.
+  ok   destroy of a destroyed ledger answers 0
+  FAIL setrefusalbudget(ledger, -1, 0) -- got ANSWER 0, wanted a refusal naming seclog
+  FAIL setrefusalbudget(ledger, 5000000000, 1): past u32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming seclog
+  FAIL verifyanchor(ledger, 2.5, d) -- got ANSWER -1, wanted a refusal naming seclog
+  FAIL currentappend with severity 256 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming seclog
+  FAIL create(): one argument missing -- got ANSWER 0, wanted a refusal naming seclog
+  FAIL count(ledger, 1): one argument too many -- got ANSWER 0, wanted a refusal naming seclog
+  ok   after a refusal the library answers the next call: count of a new ledger, 0
+  (scene wall time: 432 ms)
+
+seclog guard: 138 passed, 13 failed, 0 not run, of 151 assertions
+(exit code 13)
