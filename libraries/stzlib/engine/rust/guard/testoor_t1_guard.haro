@@ -1,0 +1,531 @@
+# testoor_t1_guard.haro -- the frozen host guard of unit T1 of the testoor group, on haro.exe
+#
+# WHAT THIS IS. The testoor group is ported in five units (TESTOOR-SPLIT-01); a stz_testoor library registers all 14
+# names from unit T1. This guard judges T1's seven: world (the seed, the stepped clock and the weather of a tour),
+# nodeslot, nodehit, nodehitid and nodes (the node counters), routes and routesprose (the route join). It checks that
+# the other seven are registered, and nothing more of them: their units judge them. Expected values were fixed BEFORE
+# either library ran: read from engine/src/testoor_clock.zig, testoor_counters.zig, testoor_routes.zig,
+# testoor_json.zig, testoor_text.zig, testoor_api.zig and ring_bridge_testoor.zig at stzlib 9f08c4dec (their test
+# blocks first) and computed by hand; the seeded picks of scene 3 are the ones testoor_clock.zig pins, and seed 9's
+# was computed by a second implementation of the same formula, as the Zig's own pinned values were.
+#
+# STATE. The world and the node counters are kept per thread in the library, so this guard's scenes run in order: the
+# seam registers seam.A as slot 1, and scene 4 counts on from there. Run it with TESTOOR_SCHEDULE unset: a schedule
+# there imposes the picks of scene 3, by design.
+#
+# A request is written with ' for each double quote and ~ for each backslash; Js() turns them into " and \ first.
+#
+#   0    the seam: T1's seven names answer a call; the other seven are registered (a call answers or raises an error
+#        of its own, never R3)
+#   1-3  the world's text surface; the stepped clock and the weather; seeds and the picks they make
+#   4    the node counters: slots, hits, saturation at 10^15 - 1, reset, the report, the bridge's designed clamps
+#   5    the route join: owned and walked, findings after the court's, the five JSON escapes, the tolerant reader
+#   6    THE INPUT RULE, each case in a child process (testoor_t1_refusal.haro, on the same haro): a wrong number of
+#        arguments, a number for a text, a text for a number, an integer past 2^53 for a double, an unknown
+#        operation, a request that is no JSON or lacks a field -- refused; and a request nested 200,000 levels deep is
+#        read (the Zig reader recurses once per level, on the host's stack)
+#
+# THE LAW. This file and testoor_t1_refusal.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03),
+# made before either library ran under them. They run unchanged against the Zig library (built at 9f08c4dec) and
+# against the Rust library, and the result files sit in results/. They are never edited to pass.
+#
+# RUN, from this folder:
+#   STZ_TESTOOR_DLL=<absolute path of the library> haro testoor_t1_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 176 -- 14 for the seam; 23, 35, 31, 40 and 12 in scenes 1 to 5; 21 in scene 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 176
+$tDll = SysGet("STZ_TESTOOR_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_TESTOOR_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "testoor T1 guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tBs = Char(92)
+$tLF = Char(10)
+$tEacute = Char(195) + Char(169)                                   # U+00E9
+$xInf = Pow(10, 400)
+$xNaN = $xInf - $xInf
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+
+Scene("0. the seam: T1's names answer, the others are registered", 0)
+Scene("1. the world's text surface", 1)
+Scene("2. the stepped clock and the weather", 2)
+Scene("3. seeds, and the ticks they pick", 3)
+Scene("4. the node counters", 4)
+Scene("5. the route join", 5)
+Scene("6. the input rule, and a deep request", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "testoor T1 guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneSurface()
+		elseif nWhich = 2
+			SceneClock()
+		elseif nWhich = 3
+			ScenePicks()
+		elseif nWhich = 4
+			SceneNodes()
+		elseif nWhich = 5
+			SceneRoutes()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a request written with ' for " and ~ for a backslash
+func Js(tText)
+	return SubStr(SubStr(tText, "'", $tQ), "~", $tBs)
+end
+
+# lines joined by LF
+func L2(tA, tB)
+	return tA + $tLF + tB
+end
+
+# the world call
+func W(tOp, tText, nA, nB)
+	return stzenginetestoorworld(tOp, tText, nA, nB)
+end
+
+# 1 when an error is not Haro's R3 (a name nobody registered)
+func NotR3(tErr)
+	if SubStr(tErr, "(R3)") = 0
+		return 1
+	end
+	return 0
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "testoor_t1_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the group, and it is not Haro's error for an unregistered name (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "testoor") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the group"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (14) -------------------------------------------------------------------------------------------
+# T1's names, each inside its own try; then each other name called once: it answers, or raises an error of its own.
+
+func SceneSeam
+	try
+		Chk("stzenginetestoorworld answers", W("reset", "", 0, 0), "1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestoorworld raised: " + e
+	end
+	try
+		Chk("stzenginetestoornodeslot answers: seam.A is slot 1", stzenginetestoornodeslot("seam.A"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestoornodeslot raised: " + e
+	end
+	try
+		Chk("stzenginetestoornodehit answers: one hit on slot 1", stzenginetestoornodehit(1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestoornodehit raised: " + e
+	end
+	try
+		Chk("stzenginetestoornodehitid answers: one hit on seam.A", stzenginetestoornodehitid("seam.A"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestoornodehitid raised: " + e
+	end
+	try
+		Chk("stzenginetestoornodes answers: get seam.A", stzenginetestoornodes("get", "seam.A"), "2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestoornodes raised: " + e
+	end
+	try
+		Chk("stzenginetestoorroutes answers", stzenginetestoorroutes("{}"), Js("{'testoor':'logbook','kind':'routes','owned':0,'walked':0,'unwalked':[],'unknown':[],'untouched_methods':[],'findings':[]}"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestoorroutes raised: " + e
+	end
+	try
+		Chk("stzenginetestoorroutesprose answers", stzenginetestoorroutesprose("{}"), "routes owned 0, walked 0, unwalked 0  (counts, never summed, never a percentage)" + $tLF)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestoorroutesprose raised: " + e
+	end
+	nOk = 0
+	try
+		stzenginetestoorimpact("{}")
+		nOk = 1
+	catch e
+		nOk = NotR3(e)
+	end
+	Chk("stzenginetestoorimpact is registered", nOk, 1)
+	nOk = 0
+	try
+		stzenginetestoorproperty("{}")
+		nOk = 1
+	catch e
+		nOk = NotR3(e)
+	end
+	Chk("stzenginetestoorproperty is registered", nOk, 1)
+	nOk = 0
+	try
+		stzenginetestoorverdict("{}")
+		nOk = 1
+	catch e
+		nOk = NotR3(e)
+	end
+	Chk("stzenginetestoorverdict is registered", nOk, 1)
+	nOk = 0
+	try
+		stzenginetestoorrunjson("{}")
+		nOk = 1
+	catch e
+		nOk = NotR3(e)
+	end
+	Chk("stzenginetestoorrunjson is registered", nOk, 1)
+	nOk = 0
+	try
+		stzenginetestoorrunprose("{}")
+		nOk = 1
+	catch e
+		nOk = NotR3(e)
+	end
+	Chk("stzenginetestoorrunprose is registered", nOk, 1)
+	nOk = 0
+	try
+		stzenginetestoorrunexit("{}")
+		nOk = 1
+	catch e
+		nOk = NotR3(e)
+	end
+	Chk("stzenginetestoorrunexit is registered", nOk, 1)
+	nOk = 0
+	try
+		stzenginetestoortourprose("{}")
+		nOk = 1
+	catch e
+		nOk = NotR3(e)
+	end
+	Chk("stzenginetestoortourprose is registered", nOk, 1)
+end
+
+# ---- scene 1: the world's text surface (23) ----------------------------------------------------------------------------
+# From the test block "the text surface answers what the Ring glue reads": a number is the shortest decimal that reads
+# back, a refusal is "!" and a code, an ordinal counts from 1, a list is one item a line.
+
+func SceneSurface
+	Chk("reset -> 1", W("reset", "", 0, 0), "1")
+	Chk("mode -> live", W("mode", "", 0, 0), "live")
+	Chk("now on a live clock -> empty", W("now", "", 0, 0), "")
+	Chk("tick on a live clock -> !stepped", W("tick", "", 0, 0), "!stepped")
+	Chk("advance 5 on a live clock -> !stepped", W("advance", "", 5, 0), "!stepped")
+	Chk("declareskew 5 on a live clock -> !stepped", W("declareskew", "", 5, 0), "!stepped")
+	Chk("clockto sideways -> !mode", W("clockto", "sideways", 0, 0), "!mode")
+	Chk("seed with none set -> -1", W("seed", "", 0, 0), "-1")
+	Chk("clockto stepped 1000 250 -> stepped", W("clockto", "stepped", 1000, 250), "stepped")
+	Chk("now -> 1000", W("now", "", 0, 0), "1000")
+	Chk("advance 0.5 -> 1000.5: a fraction crosses exactly", W("advance", "", 0.5f, 0), "1000.5")
+	Chk("declarekill 3 -> ordinal 1, tick 3", W("declarekill", "", 3, 0), L2("1", "3"))
+	Chk("seedset 42 -> 42", W("seedset", "", 42, 0), "42")
+	Chk("declarepick -> ordinal 2, tick 2: seed 42's first pick", W("declarepick", "", 0, 0), L2("2", "2"))
+	Chk("declareskew 5 -> ordinal 3, tick 0", W("declareskew", "", 5, 0), L2("3", "0"))
+	Chk("planned -> 1 3 / 2 2 / 3 0", W("planned", "", 0, 0), L2(L2(L2(L2(L2("1", "3"), "2"), "2"), "3"), "0"))
+	Chk("declared -> 1 2 3", W("declared", "", 0, 0), L2(L2("1", "2"), "3"))
+	Chk("tick 1 -> nothing falls due", W("tick", "", 0, 0), "")
+	Chk("tick 2 -> ordinal 2, the picked one", W("tick", "", 0, 0), "2")
+	Chk("ticks -> 2", W("ticks", "", 0, 0), "2")
+	Chk("reset -> 1", W("reset", "", 0, 0), "1")
+	Chk("seed after reset -> -1", W("seed", "", 0, 0), "-1")
+	Chk("declared after reset -> empty", W("declared", "", 0, 0), "")
+end
+
+# ---- scene 2: the stepped clock and the weather (35) -------------------------------------------------------------------
+# From the test blocks of testoor_clock.zig: the clock moves only when moved; a clock that is not stepped refuses;
+# weather falls due once at its tick, two at one tick in the order declared; a skew jumps at once and stays planned at
+# tick 0; a restarted clock drops what fell due and keeps every ordinal where it was.
+
+func SceneClock
+	W("reset", "", 0, 0)
+	W("clockto", "stepped", 1000, 250)
+	Chk("a stepped clock starts at 1000", W("now", "", 0, 0), "1000")
+	W("tick", "", 0, 0)
+	Chk("  a tick moves it one step: 1250", W("now", "", 0, 0), "1250")
+	Chk("  advance 750 -> 2000", W("advance", "", 750, 0), "2000")
+	W("tick", "", 0, 0)
+	Chk("  a tick: 2250", W("now", "", 0, 0), "2250")
+	Chk("  two ticks taken", W("ticks", "", 0, 0), "2")
+	W("reset", "", 0, 0)
+	Chk("a live clock refuses to tick", W("tick", "", 0, 0), "!stepped")
+	Chk("  to advance", W("advance", "", 5, 0), "!stepped")
+	Chk("  and to be skewed", W("declareskew", "", 5, 0), "!stepped")
+	Chk("  and has no now", W("now", "", 0, 0), "")
+	Chk("clockto frozen -> frozen", W("clockto", "frozen", 0, 0), "frozen")
+	Chk("  a frozen clock refuses to tick", W("tick", "", 0, 0), "!stepped")
+	Chk("  and has no now", W("now", "", 0, 0), "")
+	Chk("clockto live -> live", W("clockto", "live", 0, 0), "live")
+	Chk("  mode -> live", W("mode", "", 0, 0), "live")
+	W("reset", "", 0, 0)
+	W("clockto", "stepped", 0, 100)
+	Chk("declarekill 3 -> 1, 3", W("declarekill", "", 3, 0), L2("1", "3"))
+	Chk("  tick 1: nothing", W("tick", "", 0, 0), "")
+	Chk("  tick 2: nothing", W("tick", "", 0, 0), "")
+	Chk("  tick 3: ordinal 1", W("tick", "", 0, 0), "1")
+	Chk("  tick 4: nothing, it fell due once", W("tick", "", 0, 0), "")
+	W("reset", "", 0, 0)
+	W("clockto", "stepped", 0, 1)
+	Chk("declarekill 2 -> 1, 2", W("declarekill", "", 2, 0), L2("1", "2"))
+	Chk("declarekill 1 -> 2, 1", W("declarekill", "", 1, 0), L2("2", "1"))
+	Chk("declarekill 2 -> 3, 2", W("declarekill", "", 2, 0), L2("3", "2"))
+	Chk("  tick 1: ordinal 2", W("tick", "", 0, 0), "2")
+	Chk("  tick 2: ordinals 1 and 3, in the order declared", W("tick", "", 0, 0), L2("1", "3"))
+	W("reset", "", 0, 0)
+	W("clockto", "stepped", 100, 10)
+	Chk("declareskew 500 -> 1, 0", W("declareskew", "", 500, 0), L2("1", "0"))
+	Chk("  the clock jumped at once: 600", W("now", "", 0, 0), "600")
+	Chk("  five ticks fall due nothing", W("tick", "", 0, 0) + W("tick", "", 0, 0) + W("tick", "", 0, 0) + W("tick", "", 0, 0) + W("tick", "", 0, 0), "")
+	Chk("  now 650", W("now", "", 0, 0), "650")
+	Chk("  the skew stays planned at tick 0", W("planned", "", 0, 0), L2("1", "0"))
+	W("reset", "", 0, 0)
+	W("clockto", "stepped", 0, 1)
+	W("declarekill", "", 1, 0)
+	W("declarekill", "", 5, 0)
+	Chk("tick 1: ordinal 1 falls due", W("tick", "", 0, 0), "1")
+	Chk("  declared: 1 and 2", W("declared", "", 0, 0), L2("1", "2"))
+	W("clockto", "stepped", 10, 2)
+	Chk("a restarted clock drops what fell due: declared 2", W("declared", "", 0, 0), "2")
+	Chk("  planned: 2 at tick 5", W("planned", "", 0, 0), L2("2", "5"))
+	Chk("  four ticks: nothing", W("tick", "", 0, 0) + W("tick", "", 0, 0) + W("tick", "", 0, 0) + W("tick", "", 0, 0), "")
+	Chk("  the fifth: ordinal 2, kept where it was", W("tick", "", 0, 0), "2")
+end
+
+# ---- scene 3: seeds and picks (31) -------------------------------------------------------------------------------------
+# A tick the seed picks is 1 + splitmix64(seed, n) % 6, n counting the picks since the seed was set. The pinned values
+# of the test block "a seed names the draw"; seed 9's first pick, 2, computed by a second implementation.
+
+func ScenePicks
+	W("reset", "", 0, 0)
+	W("seedset", "", 42, 0)
+	Chk("seed 42, pick 1 -> 2", W("declarepick", "", 0, 0), L2("1", "2"))
+	Chk("seed 42, pick 2 -> 3", W("declarepick", "", 0, 0), L2("2", "3"))
+	Chk("seed 42, pick 3 -> 4", W("declarepick", "", 0, 0), L2("3", "4"))
+	Chk("seed 42, pick 4 -> 2", W("declarepick", "", 0, 0), L2("4", "2"))
+	W("reset", "", 0, 0)
+	W("seedset", "", 43, 0)
+	Chk("seed 43, pick 1 -> 5", W("declarepick", "", 0, 0), L2("1", "5"))
+	Chk("seed 43, pick 2 -> 5", W("declarepick", "", 0, 0), L2("2", "5"))
+	Chk("seed 43, pick 3 -> 4", W("declarepick", "", 0, 0), L2("3", "4"))
+	Chk("seed 43, pick 4 -> 5", W("declarepick", "", 0, 0), L2("4", "5"))
+	W("reset", "", 0, 0)
+	W("seedset", "", 7, 0)
+	Chk("seed 7, pick 1 -> 3", W("declarepick", "", 0, 0), L2("1", "3"))
+	Chk("seed 7, pick 2 -> 3", W("declarepick", "", 0, 0), L2("2", "3"))
+	Chk("seed 7, pick 3 -> 2", W("declarepick", "", 0, 0), L2("3", "2"))
+	Chk("seed 7, pick 4 -> 1", W("declarepick", "", 0, 0), L2("4", "1"))
+	W("reset", "", 0, 0)
+	W("seedset", "", 42, 0)
+	Chk("seed 42 picks 2", W("declarepick", "", 0, 0), L2("1", "2"))
+	Chk("  then 3", W("declarepick", "", 0, 0), L2("2", "3"))
+	W("seedset", "", 42, 0)
+	Chk("  seeding again restarts the picks: 2", W("declarepick", "", 0, 0), L2("3", "2"))
+	W("reset", "", 0, 0)
+	W("seedset", "", 9, 0)
+	W("declarekill", "", 4, 0)
+	W("declarekill", "", 2, 0)
+	Chk("seed 9 picks 2, whatever was declared with a tick before", W("declarepick", "", 0, 0), L2("3", "2"))
+	W("reset", "", 0, 0)
+	Chk("seedrun 42 adopts the runner's seed", W("seedrun", "42", 123456.7f, 0), "42")
+	Chk("  seed -> 42", W("seed", "", 0, 0), "42")
+	Chk("seedrun 0 adopts 0: 0 is a seed", W("seedrun", "0", 5, 0), "0")
+	Chk("seedrun with no seed draws 1 + (123456 mod 90000) = 33457", W("seedrun", "", 123456.7f, 0), "33457")
+	Chk("seedrun abc, no number: draws 33457", W("seedrun", "abc", 123456.7f, 0), "33457")
+	Chk("seedrun -3, negative: draws 33457", W("seedrun", "-3", 123456.7f, 0), "33457")
+	Chk("draw 90000 -> 1", W("draw", "", 90000, 0), "1")
+	Chk("draw 89999 -> 90000", W("draw", "", 89999, 0), "90000")
+	Chk("draw NaN -> 1", W("draw", "", $xNaN, 0), "1")
+	Chk("seedrun ' 7' adopts 7: Ring trims the spaces", W("seedrun", " 7", 5, 0), "7")
+	Chk("seedrun 0x10 adopts 16", W("seedrun", "0x10", 5, 0), "16")
+	Chk("seedrun 1e3 adopts 1000", W("seedrun", "1e3", 5, 0), "1000")
+	Chk("seedrun 1e400, no finite number: draws 1 + 5", W("seedrun", "1e400", 5, 0), "6")
+	W("reset", "", 0, 0)
+	Chk("draw 77 -> 78", W("draw", "", 77, 0), "78")
+	Chk("  and leaves the world without a seed: -1", W("seed", "", 0, 0), "-1")
+end
+
+# ---- scene 4: the node counters (40) -----------------------------------------------------------------------------------
+# From the test blocks of testoor_counters.zig, through the bridge. Slots count on from seam.A (slot 1, scene 0). An id
+# is non-empty with no byte of 32 or below; a count saturates at 999999999999999; reset keeps the slots. The bridge's
+# designed clamps: a slot below 1, past 4e9 or NaN is 0, a fraction truncated; hits below 0 or NaN are 0, a fraction
+# truncated, 1e15 and more the largest count.
+
+func SceneNodes
+	Chk("stzTax.Total gets slot 2", stzenginetestoornodeslot("stzTax.Total"), 2)
+	Chk("stzTax.Rate gets slot 3", stzenginetestoornodeslot("stzTax.Rate"), 3)
+	Chk("stzTax.Total keeps slot 2", stzenginetestoornodeslot("stzTax.Total"), 2)
+	Chk("3 registered", stzenginetestoornodes("registered", ""), "3")
+	Chk("the empty id: slot 0", stzenginetestoornodeslot(""), 0)
+	Chk("an id with a space: slot 0", stzenginetestoornodeslot("has space"), 0)
+	Chk("an id with a TAB: slot 0", stzenginetestoornodeslot("tab" + Char(9) + "here"), 0)
+	Chk("an id with a LF: slot 0", stzenginetestoornodeslot("new" + $tLF + "line"), 0)
+	Chk("a hit by a refused id counts nowhere: 0", stzenginetestoornodehitid("has space", 5), 0)
+	Chk("  still 3 registered", stzenginetestoornodes("registered", ""), "3")
+	Chk("a non-ASCII id is an id: e-acute.Total gets slot 4", stzenginetestoornodeslot($tEacute + ".Total"), 4)
+	Chk("a.B gets slot 5", stzenginetestoornodeslot("a.B"), 5)
+	Chk("  one hit by slot -> 1", stzenginetestoornodehit(5, 1), 1)
+	Chk("  three more -> 4", stzenginetestoornodehit(5, 3), 4)
+	Chk("  one by id -> 5", stzenginetestoornodehitid("a.B", 1), 5)
+	Chk("  get a.B -> 5", stzenginetestoornodes("get", "a.B"), "5")
+	Chk("a hit on slot 0 -> 0", stzenginetestoornodehit(0, 1), 0)
+	Chk("a hit on slot 99, never registered -> 0", stzenginetestoornodehit(99, 1), 0)
+	Chk("get of an id never met -> 0", stzenginetestoornodes("get", "never"), "0")
+	Chk("an id met first by a hit is registered by it: c.D -> 1", stzenginetestoornodehitid("c.D", 1), 1)
+	Chk("  6 registered", stzenginetestoornodes("registered", ""), "6")
+	Chk("x gets slot 7", stzenginetestoornodeslot("x"), 7)
+	Chk("10^16 hits saturate at 999999999999999", stzenginetestoornodehit(7, 10000000000000000), "999999999999999")
+	Chk("  one more stays there", stzenginetestoornodehit(7, 1), "999999999999999")
+	Chk("k.L gets slot 8", stzenginetestoornodeslot("k.L"), 8)
+	Chk("  seven hits -> 7", stzenginetestoornodehit(8, 7), 7)
+	Chk("reset -> 1", stzenginetestoornodes("reset", ""), "1")
+	Chk("  get k.L -> 0", stzenginetestoornodes("get", "k.L"), "0")
+	Chk("  its slot stays 8", stzenginetestoornodeslot("k.L"), 8)
+	Chk("  the cached slot still counts -> 1", stzenginetestoornodehit(8, 1), 1)
+	Chk("stzMoney.Add gets slot 9", stzenginetestoornodeslot("stzMoney.Add"), 9)
+	stzenginetestoornodehit(9, 2)
+	stzenginetestoornodehit(2, 3)
+	Chk("the report: the nodes reached, in registration order, no LF after the last", stzenginetestoornodes("report", ""), "[testoor node stzTax.Total 3]" + $tLF + "[testoor node k.L 1]" + $tLF + "[testoor node stzMoney.Add 2]")
+	Chk("reset -> 1", stzenginetestoornodes("reset", ""), "1")
+	Chk("  nothing reached: an empty report", stzenginetestoornodes("report", ""), "")
+	Chk("slot 2.7 is slot 2, truncated: 1", stzenginetestoornodehit(2.7f, 1), 1)
+	Chk("slot NaN is slot 0: 0", stzenginetestoornodehit($xNaN, 1), 0)
+	Chk("slot 5000000000, past 4e9, is slot 0: 0", stzenginetestoornodehit(5000000000, 1), 0)
+	Chk("-5 hits are 0 hits: stays 1", stzenginetestoornodehit(2, -5), 1)
+	Chk("2.9 hits are 2 hits: 3", stzenginetestoornodehit(2, 2.9f), 3)
+	Chk("NaN hits are 0 hits: stays 3", stzenginetestoornodehit(2, $xNaN), 3)
+end
+
+# ---- scene 5: the route join (12) --------------------------------------------------------------------------------------
+# From the test blocks of testoor_routes.zig and testoor_json.zig, through the bridge's request.
+
+func SceneRoutes
+	tSample = Js("{'items':[{'id':'GG1','status':'closed','line':3,'label':'plan.md'},{'id':'GG2','status':'open','line':4,'label':'plan.md'},{'id':'GG3','status':'closed','line':5,'label':'plan.md'},{'id':'GG1','status':'open','line':9,'label':'other.md'}],'walks':[{'id':'GG3','file':'t/a.ring','stop':'first','line':2},{'id':'ZZ9','file':'t/b.ring','stop':'','line':7}],'untouched':[{'class':'stzTax','line':12,'method':'Total','file':'tax/stzTax.ring'}],'court':[{'rule':'guard_discharges_unknown_item','severity':'error','where':'t/b.ring:7','message':'names ZZ9'}]}")
+	tHead = "routes owned "
+	tTail = "  (counts, never summed, never a percentage)" + $tLF
+	Chk("the sample's prose: a route met twice is one, first row wins; the unknown walk; the untouched method", stzenginetestoorroutesprose(tSample), tHead + "3, walked 1, unwalked 2" + tTail + "  UNWALKED  GG1  (closed)  plan.md:3" + $tLF + "  UNWALKED  GG2  (open)  plan.md:4" + $tLF + "  UNKNOWN   ZZ9  declared in t/b.ring" + $tLF + "untouched methods (a static name join, not execution coverage): 1" + $tLF + "  stzTax.Total  line 12" + $tLF)
+	Chk("the sample's JSON: the court's finding first, a warning for a closed route nobody walks, then info", stzenginetestoorroutes(tSample), Js("{'testoor':'logbook','kind':'routes','owned':3,'walked':1,'unwalked':[{'route':'GG1','status':'closed','where':'plan.md:3'},{'route':'GG2','status':'open','where':'plan.md:4'}],'unknown':[{'route':'ZZ9','tour':'t/b.ring'}],'untouched_methods':[{'class':'stzTax','method':'Total','line':12}],'findings':[{'rule':'guard_discharges_unknown_item','severity':'error','where':'t/b.ring:7','message':'names ZZ9'},{'rule':'route_without_tour','severity':'warning','where':'plan.md:3','message':'route GG1 has no tour -- the plan reads it closed, and no tour walks it: something is claimed done that nothing walks'},{'rule':'route_without_tour','severity':'info','where':'plan.md:4','message':'route GG2 has no tour -- the plan reads it open, which is expected: nobody has promised it yet'},{'rule':'method_without_tour','severity':'info','where':'tax/stzTax.ring:12','message':'method Total is named by no tour in scope (a static name join, not execution coverage)'}]}"))
+	Chk("one open route nobody walks: the reference's JSON bytes", stzenginetestoorroutes(Js("{'items':[{'id':'A1','status':'open','line':2,'label':'p.md'}]}")), Js("{'testoor':'logbook','kind':'routes','owned':1,'walked':0,'unwalked':[{'route':'A1','status':'open','where':'p.md:2'}],'unknown':[],'untouched_methods':[],'findings':[{'rule':'route_without_tour','severity':'info','where':'p.md:2','message':'route A1 has no tour -- the plan reads it open, which is expected: nobody has promised it yet'}]}"))
+	Chk("an empty map: zeros and no untouched section", stzenginetestoorroutesprose("{}"), tHead + "0, walked 0, unwalked 0" + tTail)
+	Chk("ids are exact bytes: a walk of gg3 is not a walk of GG3", stzenginetestoorroutesprose(Js("{'items':[{'id':'GG3','status':'open','line':1,'label':'p'}],'walks':[{'id':'gg3','file':'t','stop':'','line':1}]}")), tHead + "1, walked 0, unwalked 1" + tTail + "  UNWALKED  GG3  (open)  p:1" + $tLF + "  UNKNOWN   gg3  declared in t" + $tLF)
+	tOdd = "a~'b~~c~td~ne~rf" + Char(1) + $tEacute
+	Chk("the JSON escapes five bytes (quote, backslash, TAB, LF, CR) and writes every other byte raw", stzenginetestoorroutes(Js("{'items':[{'id':'" + tOdd + "','status':'open','line':1,'label':'p'}]}")), Js("{'testoor':'logbook','kind':'routes','owned':1,'walked':0,'unwalked':[{'route':'" + tOdd + "','status':'open','where':'p:1'}],'unknown':[],'untouched_methods':[],'findings':[{'rule':'route_without_tour','severity':'info','where':'p:1','message':'route " + tOdd + " has no tour -- the plan reads it open, which is expected: nobody has promised it yet'}]}"))
+	tItems = "{'id':'~u00e9','status':'open','line':1,'label':'p'},{'id':'~ud83d~ude00','status':'open','line':2,'label':'p'},{'id':'~ud800','status':'open','line':3,'label':'p'},{'id':'~q','status':'open','line':4,'label':'p'},{'id':'" + Char(1) + "','status':'open','line':5,'label':'p'}"
+	Chk("the reader decodes escapes, keeps a lone surrogate's 3 bytes, reads an unknown escape as its byte, accepts a raw control byte", stzenginetestoorroutesprose(Js("{'items':[" + tItems + "]}")), tHead + "5, walked 0, unwalked 5" + tTail + "  UNWALKED  " + $tEacute + "  (open)  p:1" + $tLF + "  UNWALKED  " + Char(240) + Char(159) + Char(152) + Char(128) + "  (open)  p:2" + $tLF + "  UNWALKED  " + Char(237) + Char(160) + Char(128) + "  (open)  p:3" + $tLF + "  UNWALKED  q  (open)  p:4" + $tLF + "  UNWALKED  " + Char(1) + "  (open)  p:5" + $tLF)
+	tNums = "{'id':'L1','status':'open','line':2.9,'label':'p'},{'id':'L2','status':'open','line':-2.9,'label':'p'},{'id':'L3','status':'open','line':'7','label':'p'},{'id':'L4','status':'open','line':true,'label':'p'},{'id':'L5','status':'open','line':1e300,'label':'p'}"
+	Chk("a line number is truncated toward zero; a text is 0, true is 1, a number past 9e18 is 0", stzenginetestoorroutesprose(Js("{'items':[" + tNums + "]}")), tHead + "5, walked 0, unwalked 5" + tTail + "  UNWALKED  L1  (open)  p:2" + $tLF + "  UNWALKED  L2  (open)  p:-2" + $tLF + "  UNWALKED  L3  (open)  p:0" + $tLF + "  UNWALKED  L4  (open)  p:1" + $tLF + "  UNWALKED  L5  (open)  p:0" + $tLF)
+	Chk("a request that is an array: no member, an empty map", stzenginetestoorroutesprose("[1]"), tHead + "0, walked 0, unwalked 0" + tTail)
+	Chk("a member written twice: the first is read", stzenginetestoorroutesprose(Js("{'items':[{'id':'A','status':'open','line':1,'label':'p'}],'items':[]}")), tHead + "1, walked 0, unwalked 1" + tTail + "  UNWALKED  A  (open)  p:1" + $tLF)
+	Chk("whitespace between every token: read", stzenginetestoorroutesprose(Js(" { 'items' : [ ] } " + Char(13) + $tLF + Char(9))), tHead + "0, walked 0, unwalked 0" + tTail)
+	Chk("a walk of a route no plan owns, alone", stzenginetestoorroutesprose(Js("{'walks':[{'id':'Q','file':'t.ring','stop':'','line':1}]}")), tHead + "0, walked 0, unwalked 0" + tTail + "  UNKNOWN   Q  declared in t.ring" + $tLF)
+end
+
+# ---- scene 6: the input rule, and a deep request (21) ------------------------------------------------------------------
+# The cases are written in testoor_t1_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("world(bogus, ...): an unknown operation", "worldop")
+	ChkRefused("world(reset, , 0): an argument missing", "worldmissing")
+	ChkRefused("world(5, , 0, 0): a number is no operation", "worldnumop")
+	ChkRefused("world(seedset, , " + $tQ + "42" + $tQ + ", 0): a text is no number", "worldtextnum")
+	ChkRefused("world(seedset, , 9007199254740993, 0): an integer no double holds", "worldbigint")
+	ChkRefused("nodeslot(5): a number is no id", "slotnum")
+	ChkRefused("nodeslot(): the id missing", "slotmissing")
+	ChkRefused("nodehit(): no argument", "hitnone")
+	ChkRefused("nodehit(1, 2, 3): three arguments", "hitthree")
+	ChkRefused("nodehit(" + $tQ + "1" + $tQ + "): a text is no slot", "hittext")
+	ChkRefused("nodehit(1, " + $tQ + "2" + $tQ + "): a text is no number of hits", "hitcounttext")
+	ChkRefused("nodehitid(5): a number is no id", "hitidnum")
+	ChkRefused("nodehitid(a, b): a text is no number of hits", "hitidtext")
+	ChkRefused("nodes(bogus, ): an unknown operation", "nodesop")
+	ChkRefused("nodes(report): the text missing", "nodesmissing")
+	ChkRefused("routes(5): a number is no request", "routesnum")
+	ChkRefused("routes({bad): no JSON document", "routesbad")
+	ChkRefused("routes with an item lacking its status: a field missing", "routesfield")
+	ChkRefused("routesprose([1,): no JSON document", "prosebad")
+	ChkAnswer("routes of a request holding 200,000 nested arrays in a member it does not read", "deep", Js("{'testoor':'logbook','kind':'routes','owned':0,'walked':0,'unwalked':[],'unknown':[],'untouched_methods':[],'findings':[]}"))
+	ChkAnswer("after a refusal the library answers the next call: world(reset) = 1", "after", "1")
+end

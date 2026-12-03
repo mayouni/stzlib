@@ -1,0 +1,74 @@
+# testoor_t1_refusal.haro -- one case of scene 6 of testoor_t1_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_TESTOOR_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro testoor_t1_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TESTOOR_DLL"))
+tCase = sysargv[3]
+tQ = Char(34)
+tOut = ""
+try
+	xA = 0
+	if tCase = "worldop"
+		xA = stzenginetestoorworld("bogus", "", 0, 0)
+	elseif tCase = "worldmissing"
+		xA = stzenginetestoorworld("reset", "", 0)
+	elseif tCase = "worldnumop"
+		xA = stzenginetestoorworld(5, "", 0, 0)
+	elseif tCase = "worldtextnum"
+		xA = stzenginetestoorworld("seedset", "", "42", 0)
+	elseif tCase = "worldbigint"
+		xA = stzenginetestoorworld("seedset", "", 9007199254740993, 0)
+	elseif tCase = "slotnum"
+		xA = stzenginetestoornodeslot(5)
+	elseif tCase = "slotmissing"
+		xA = stzenginetestoornodeslot()
+	elseif tCase = "hitnone"
+		xA = stzenginetestoornodehit()
+	elseif tCase = "hitthree"
+		xA = stzenginetestoornodehit(1, 2, 3)
+	elseif tCase = "hittext"
+		xA = stzenginetestoornodehit("1")
+	elseif tCase = "hitcounttext"
+		xA = stzenginetestoornodehit(1, "2")
+	elseif tCase = "hitidnum"
+		xA = stzenginetestoornodehitid(5)
+	elseif tCase = "hitidtext"
+		xA = stzenginetestoornodehitid("a", "b")
+	elseif tCase = "nodesop"
+		xA = stzenginetestoornodes("bogus", "")
+	elseif tCase = "nodesmissing"
+		xA = stzenginetestoornodes("report")
+	elseif tCase = "routesnum"
+		xA = stzenginetestoorroutes(5)
+	elseif tCase = "routesbad"
+		xA = stzenginetestoorroutes("{bad")
+	elseif tCase = "routesfield"
+		xA = stzenginetestoorroutes("{" + tQ + "items" + tQ + ":[{" + tQ + "id" + tQ + ":" + tQ + "A" + tQ + "}]}")
+	elseif tCase = "prosebad"
+		xA = stzenginetestoorroutesprose("[1,")
+	elseif tCase = "deep"
+		# the member x holds 200,000 nested arrays; the route join reads only items, walks, untouched and court
+		xA = stzenginetestoorroutes("{" + tQ + "items" + tQ + ":[]," + tQ + "x" + tQ + ":" + Copy("[", 200000) + Copy("]", 200000) + "}")
+	elseif tCase = "after"
+		try
+			xA = stzenginetestoorworld("bogus", "", 0, 0)
+		catch e
+			xA = 0
+		end
+		xA = stzenginetestoorworld("reset", "", 0, 0)
+	else
+		Raise("testoor_t1_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
