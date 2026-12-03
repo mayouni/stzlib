@@ -1,0 +1,1013 @@
+# ws_guard.haro -- the frozen host guard of the ws group, on haro.exe, on the loopback only
+#
+# WHAT THIS IS. The 62 names a stz_ws library registers, called as stzWebSocket.ring and stzWebSocketServer.ring call
+# them, and compared with values fixed BEFORE either library ran: read from engine/src/ws.zig, ws_echo.zig,
+# ws_server.zig, ws_deflate.zig and ring_bridge_ws.zig at stzlib 9f08c4dec (their test blocks among them) and worked
+# out by hand; the pattern bytes are ws_pattern's arithmetic (x = seed * 2654435761 + 1, then x = x * 1664525 +
+# 1013904223 per byte, the byte x >> 24, all modulo 2^32), computed apart from either library.
+#
+# Both ends are in this library: its loopback echo server (ws_echo.zig, test support that breaks the protocol on
+# command -- a text "!masked", "!rsv", ...) and its server (ws_server.zig), against its client. Every socket is on
+# 127.0.0.1 and every wait is bounded: no receive or accept here waits without a timeout. wss is not exercised beyond
+# the TCP connect a wss URL makes first.
+#
+#   0  the seam                          1  a session with the echo: text, binary, 70,000 bytes, fragments, pings
+#   2  closing: both ways, and a peer that drops or cuts the stream
+#   3  a server that breaks the protocol: each violation closes the session with its code and a named error
+#   4  a handshake that breaks it: each refused by name       5  addresses, timeouts, a client that is not open
+#   6  the server: accept, both ends in one program, origins, timeouts
+#   7  permessage-deflate                8  the byte helpers       9  the echo server itself
+#   10 the input rule, each case in a child process (ws_refusal.haro)
+#
+# THE LAW. This file and ws_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:
+#   STZ_WS_DLL=<absolute path of the library under test> haro ws_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 245 -- 62 in scene 0, 25 in 1, 15 in 2, 28 in 3 (14 cases of 2), 14 in 4 (12 modes and 2), 21 in 5,
+# 27 in 6, 12 in 7, 9 in 8, 6 in 9, 26 in 10.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 245
+$tDll = SysGet("STZ_WS_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_WS_DLL does not name a library (the library under test)"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "ws guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$nEcho = 0
+try
+	$nEcho = stzenginewsechostart(0)
+catch e
+	? "GUARD CANNOT RUN: the echo server did not start -- " + e
+	Shutdown($nExpected)
+end
+if $nEcho <= 0
+	? "GUARD CANNOT RUN: the echo server did not start (it answered " + String($nEcho) + ")"
+	Shutdown($nExpected)
+end
+$tEcho = "ws://127.0.0.1:" + String($nEcho) + "/echo"
+? "  echo server on 127.0.0.1:" + String($nEcho)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 10, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. a session with the echo server", 1)
+Scene("2. closing", 2)
+Scene("3. a server that breaks the protocol", 3)
+Scene("4. a handshake that breaks it", 4)
+Scene("5. addresses, timeouts, a client that is not open", 5)
+Scene("6. the server", 6)
+Scene("7. permessage-deflate", 7)
+Scene("8. the byte helpers", 8)
+Scene("9. the echo server itself", 9)
+Scene("10. the input rule: a value the type cannot hold is refused, never converted", 10)
+
+try
+	stzenginewsechostop()
+catch e
+	nIgnored = 0
+end
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "ws guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneSession()
+		elseif nWhich = 2
+			SceneClosing()
+		elseif nWhich = 3
+			SceneViolations()
+		elseif nWhich = 4
+			SceneHandshakes()
+		elseif nWhich = 5
+			SceneAddresses()
+		elseif nWhich = 6
+			SceneServer()
+		elseif nWhich = 7
+			SceneDeflate()
+		elseif nWhich = 8
+			SceneBytes()
+		elseif nWhich = 9
+			SceneEcho()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# a text as the report shows it: bytes outside 32..126 as \xNN, at most 120 bytes
+func Shown(xText)
+	if not IsString(xText)
+		return String(xText)
+	end
+	tOut = ""
+	nLen = Len(xText)
+	nTo = nLen
+	if nTo > 120
+		nTo = 120
+	end
+	for i = 1 to nTo
+		nA = Ascii(xText[i])
+		if nA < 32 or nA > 126
+			tOut = tOut + "\x" + Hex(nA)
+		else
+			tOut = tOut + xText[i]
+		end
+	end
+	if nLen > 120
+		tOut = tOut + "... (" + String(nLen) + " bytes)"
+	end
+	return tOut
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + Shown(xGot) + "], wanted [" + Shown(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "ws_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginews") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a client connected to the echo server, with the subprotocols "chat, superchat" offered
+func EchoClient
+	xC = stzenginewsnew()
+	stzenginewssetsubprotocols(xC, "chat, superchat")
+	stzenginewsconnect(xC, $tEcho)
+	return xC
+end
+
+# the bytes of ws_pattern(n, seed) the guard computed: a text of the given byte values
+func Bytes(vValues)
+	tOut = ""
+	for i = 1 to Len(vValues)
+		tOut = tOut + Char(vValues[i])
+	end
+	return tOut
+end
+
+func Ms(nT0)
+	return (Clock() - nT0) * 1000 / ClocksPerSecond()
+end
+
+# ---- scene 0: the seam (62) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xC = 0
+	xS = 0
+	try
+		xC = stzenginewsnew()
+		Chk("stzenginewsnew answers a handle above 0", xC > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsnew raised: " + e
+	end
+	try
+		Chk("stzenginewssetmaxmessage answers nothing", stzenginewssetmaxmessage(xC, 0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssetmaxmessage raised: " + e
+	end
+	try
+		Chk("stzenginewssetconnecttimeout answers nothing", stzenginewssetconnecttimeout(xC, 5000), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssetconnecttimeout raised: " + e
+	end
+	try
+		Chk("stzenginewssetclosewait answers nothing", stzenginewssetclosewait(xC, 2000), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssetclosewait raised: " + e
+	end
+	try
+		Chk("stzenginewssetsubprotocols answers nothing", stzenginewssetsubprotocols(xC, "chat"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssetsubprotocols raised: " + e
+	end
+	try
+		Chk("stzenginewssetheaders answers nothing", stzenginewssetheaders(xC, "X-Seam: 1"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssetheaders raised: " + e
+	end
+	try
+		Chk("stzenginewssetcafile answers nothing", stzenginewssetcafile(xC, ""), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssetcafile raised: " + e
+	end
+	try
+		Chk("stzenginewssetinsecure answers nothing", stzenginewssetinsecure(xC, 0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssetinsecure raised: " + e
+	end
+	try
+		Chk("stzenginewssetcompression answers nothing", stzenginewssetcompression(xC, 0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssetcompression raised: " + e
+	end
+	try
+		Chk("stzenginewscompressionactive answers 0 before a session", stzenginewscompressionactive(xC), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewscompressionactive raised: " + e
+	end
+	try
+		Chk("stzenginewslastwirein answers 0", stzenginewslastwirein(xC), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewslastwirein raised: " + e
+	end
+	try
+		Chk("stzenginewslastwireout answers 0", stzenginewslastwireout(xC), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewslastwireout raised: " + e
+	end
+	try
+		xS = stzenginewsserverlisten("127.0.0.1", 0)
+		Chk("stzenginewsserverlisten answers a handle above 0", xS > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserverlisten raised: " + e
+	end
+	try
+		Chk("stzenginewsserversetcompression answers nothing", stzenginewsserversetcompression(xS, 0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserversetcompression raised: " + e
+	end
+	try
+		Chk("stzenginewsconnect answers 1 for the echo server", stzenginewsconnect(xC, $tEcho), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsconnect raised: " + e
+	end
+	try
+		Chk("stzenginewssend answers 1", stzenginewssend(xC, 1, "seam"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssend raised: " + e
+	end
+	try
+		Chk("stzenginewsrecv answers 1, a text", stzenginewsrecv(xC, 2000), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsrecv raised: " + e
+	end
+	try
+		Chk("stzenginewslastpayload answers it", stzenginewslastpayload(xC), "seam")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewslastpayload raised: " + e
+	end
+	try
+		Chk("stzenginewslastkind answers 1", stzenginewslastkind(xC), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewslastkind raised: " + e
+	end
+	try
+		Chk("stzenginewssendfragmented answers 1", stzenginewssendfragmented(xC, 1, "seam two", 2), 1)
+		stzenginewsrecv(xC, 2000)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssendfragmented raised: " + e
+	end
+	try
+		Chk("stzenginewsping answers 1", stzenginewsping(xC, "p"), 1)
+		stzenginewsrecv(xC, 2000)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsping raised: " + e
+	end
+	try
+		Chk("stzenginewsisopen answers 1", stzenginewsisopen(xC), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsisopen raised: " + e
+	end
+	try
+		Chk("stzenginewssubprotocol answers chat", stzenginewssubprotocol(xC), "chat")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewssubprotocol raised: " + e
+	end
+	try
+		Chk("stzenginewslasterror answers an empty text after a success", stzenginewslasterror(xC), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewslasterror raised: " + e
+	end
+	try
+		Chk("stzenginewspingsreceived answers 0", stzenginewspingsreceived(xC), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewspingsreceived raised: " + e
+	end
+	try
+		Chk("stzenginewspongssent answers 0", stzenginewspongssent(xC), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewspongssent raised: " + e
+	end
+	try
+		Chk("stzenginewsframessent answers 4: a text, two fragments, a ping", stzenginewsframessent(xC), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsframessent raised: " + e
+	end
+	try
+		Chk("stzenginewsrequesttarget answers an empty text on a client", stzenginewsrequesttarget(xC), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsrequesttarget raised: " + e
+	end
+	try
+		Chk("stzenginewsrequestheader answers an empty text on a client", stzenginewsrequestheader(xC, "Host"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsrequestheader raised: " + e
+	end
+	try
+		Chk("stzenginewsisserverside answers 0 on a client", stzenginewsisserverside(xC), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsisserverside raised: " + e
+	end
+	try
+		Chk("stzenginewsclose answers 1: the echo answered", stzenginewsclose(xC, 1000, "seam"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsclose raised: " + e
+	end
+	try
+		Chk("stzenginewsclosecode answers 1000", stzenginewsclosecode(xC), 1000)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsclosecode raised: " + e
+	end
+	try
+		Chk("stzenginewsclosereason answers seam", stzenginewsclosereason(xC), "seam")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsclosereason raised: " + e
+	end
+	try
+		Chk("stzenginewsclosebypeer answers 0", stzenginewsclosebypeer(xC), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsclosebypeer raised: " + e
+	end
+	try
+		Chk("stzenginewsclosehandshakedone answers 1", stzenginewsclosehandshakedone(xC), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsclosehandshakedone raised: " + e
+	end
+	try
+		Chk("stzenginewsfree answers nothing", stzenginewsfree(xC), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsfree raised: " + e
+	end
+	try
+		Chk("stzenginewsserveraccept answers 0 when nobody comes in 50 ms", stzenginewsserveraccept(xS, 50), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserveraccept raised: " + e
+	end
+	try
+		Chk("stzenginewsserverbeginaccept answers 1", stzenginewsserverbeginaccept(xS, 100), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserverbeginaccept raised: " + e
+	end
+	try
+		Chk("stzenginewsserverendaccept answers 0 when nobody came", stzenginewsserverendaccept(xS), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserverendaccept raised: " + e
+	end
+	try
+		Chk("stzenginewsserverport answers the port, above 0", stzenginewsserverport(xS) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserverport raised: " + e
+	end
+	try
+		Chk("stzenginewsserversetmaxmessage answers nothing", stzenginewsserversetmaxmessage(xS, 0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserversetmaxmessage raised: " + e
+	end
+	try
+		Chk("stzenginewsserversethandshaketimeout answers nothing", stzenginewsserversethandshaketimeout(xS, 5000), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserversethandshaketimeout raised: " + e
+	end
+	try
+		Chk("stzenginewsserversetclosewait answers nothing", stzenginewsserversetclosewait(xS, 2000), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserversetclosewait raised: " + e
+	end
+	try
+		Chk("stzenginewsserversetsubprotocols answers nothing", stzenginewsserversetsubprotocols(xS, "chat"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserversetsubprotocols raised: " + e
+	end
+	try
+		Chk("stzenginewsserversetorigins answers nothing", stzenginewsserversetorigins(xS, ""), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserversetorigins raised: " + e
+	end
+	try
+		Chk("stzenginewsservertimedout answers 1 after the empty wait", stzenginewsservertimedout(xS), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsservertimedout raised: " + e
+	end
+	try
+		Chk("stzenginewsserveraccepted answers 0", stzenginewsserveraccepted(xS), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserveraccepted raised: " + e
+	end
+	try
+		Chk("stzenginewsserverrefused answers 0", stzenginewsserverrefused(xS), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserverrefused raised: " + e
+	end
+	try
+		Chk("stzenginewsserverlasterror answers an empty text", stzenginewsserverlasterror(xS), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserverlasterror raised: " + e
+	end
+	try
+		Chk("stzenginewsserverclose answers nothing", stzenginewsserverclose(xS), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsserverclose raised: " + e
+	end
+	try
+		Chk("stzenginewsbytesequal answers 1 for equal bytes", stzenginewsbytesequal("ab", "ab"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsbytesequal raised: " + e
+	end
+	try
+		Chk("stzenginewspattern answers n bytes: 16", Len(stzenginewspattern(16)), 16)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewspattern raised: " + e
+	end
+	try
+		Chk("stzenginewsbytesfromlist answers AB", stzenginewsbytesfromlist([65, 66]), "AB")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsbytesfromlist raised: " + e
+	end
+	try
+		Chk("stzenginewsechostart answers -1 while one runs", stzenginewsechostart(0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsechostart raised: " + e
+	end
+	try
+		Chk("stzenginewsecholasterror answers why", stzenginewsecholasterror(), "echo server already running")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsecholasterror raised: " + e
+	end
+	try
+		Chk("stzenginewsechosethandshakemode answers nothing", stzenginewsechosethandshakemode(0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsechosethandshakemode raised: " + e
+	end
+	try
+		Chk("stzenginewsechoconnections answers a count above 0", stzenginewsechoconnections() > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsechoconnections raised: " + e
+	end
+	try
+		Chk("stzenginewsechomessages answers a count above 0", stzenginewsechomessages() > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsechomessages raised: " + e
+	end
+	try
+		Chk("stzenginewsechopings answers 1", stzenginewsechopings(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsechopings raised: " + e
+	end
+	try
+		Chk("stzenginewsechopongs answers 0", stzenginewsechopongs(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsechopongs raised: " + e
+	end
+	try
+		Chk("stzenginewsechoresetcounters answers 1", stzenginewsechoresetcounters(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsechoresetcounters raised: " + e
+	end
+	try
+		Chk("stzenginewsechostop answers 1", stzenginewsechostop(), 1)
+		$nEcho = stzenginewsechostart(0)
+		$tEcho = "ws://127.0.0.1:" + String($nEcho) + "/echo"
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewsechostop raised: " + e
+	end
+end
+
+# ---- scene 1: a session with the echo server (25) ---------------------------------------------------------------------------
+# ws.zig's own loopback test, as a program runs it: the echo answers each text and binary message with itself, takes
+# the first subprotocol offered, reassembles fragments and echoes them as one, answers a ping, and on "!frag:<n>:<t>"
+# and "!ping:<d>" sends <t> in n fragments, or pings and then sends "pinged".
+
+func SceneSession
+	stzenginewsechoresetcounters()
+	xC = EchoClient()
+	Chk("connect: open",                               stzenginewsisopen(xC), 1)
+	Chk("...the first subprotocol offered: chat",      stzenginewssubprotocol(xC), "chat")
+	Chk("...no error",                                 stzenginewslasterror(xC), "")
+	stzenginewssend(xC, 1, "Hello")
+	Chk("a text comes back: recv = 1",                 stzenginewsrecv(xC, 2000), 1)
+	Chk("...Hello",                                    stzenginewslastpayload(xC), "Hello")
+	tBin = Char(0) + Char(255) + Char(1) + Char(0) + Char(254) + Char(0)
+	stzenginewssend(xC, 2, tBin)
+	Chk("binary with NUL and 255 comes back: recv = 2", stzenginewsrecv(xC, 2000), 2)
+	Chk("...byte for byte",                            stzenginewsbytesequal(stzenginewslastpayload(xC), tBin), 1)
+	Chk("...lastkind 2",                               stzenginewslastkind(xC), 2)
+	tBig = stzenginewspattern(70000, 7)
+	stzenginewssend(xC, 2, tBig)
+	Chk("70,000 bytes, the 64-bit length both ways: recv = 2", stzenginewsrecv(xC, 5000), 2)
+	Chk("...byte for byte",                            stzenginewsbytesequal(stzenginewslastpayload(xC), tBig), 1)
+	stzenginewssendfragmented(xC, 1, "Hello, fragments", 3)
+	Chk("three fragments out, one message back: recv = 1", stzenginewsrecv(xC, 2000), 1)
+	Chk("...Hello, fragments",                         stzenginewslastpayload(xC), "Hello, fragments")
+	stzenginewssend(xC, 1, "!frag:3:abcdefghij")
+	Chk("three fragments in, one message: recv = 1",   stzenginewsrecv(xC, 2000), 1)
+	Chk("...abcdefghij",                               stzenginewslastpayload(xC), "abcdefghij")
+	stzenginewsping(xC, "p1")
+	Chk("a ping is answered: recv = 3, the pong",      stzenginewsrecv(xC, 2000), 3)
+	Chk("...carrying p1",                              stzenginewslastpayload(xC), "p1")
+	stzenginewssend(xC, 1, "!ping:hey")
+	Chk("the server's ping is answered inside recv, which goes on to pinged: 1", stzenginewsrecv(xC, 2000), 1)
+	Chk("...pinged",                                   stzenginewslastpayload(xC), "pinged")
+	Chk("...pingsreceived 1",                          stzenginewspingsreceived(xC), 1)
+	Chk("...pongssent 1",                              stzenginewspongssent(xC), 1)
+	Chk("framessent 10: 7 messages and fragments, a ping, a pong", stzenginewsframessent(xC), 10)
+	Chk("nothing more within 50 ms: recv = 0",         stzenginewsrecv(xC, 50), 0)
+	stzenginewssend(xC, 1, "last")
+	stzenginewsrecv(xC, 2000)
+	Chk("the echo counted 1 connection",               stzenginewsechoconnections(), 1)
+	Chk("...7 messages, its commands among them",      stzenginewsechomessages(), 7)
+	Chk("...1 ping and 1 pong",                        String(stzenginewsechopings()) + " " + String(stzenginewsechopongs()), "1 1")
+	stzenginewsclose(xC, 1000, "")
+	stzenginewsfree(xC)
+end
+
+# ---- scene 2: closing (15) --------------------------------------------------------------------------------------------------
+
+func SceneClosing
+	xC = EchoClient()
+	Chk("close(1000, bye): the echo answers, 1",       stzenginewsclose(xC, 1000, "bye"), 1)
+	Chk("...closecode 1000",                           stzenginewsclosecode(xC), 1000)
+	Chk("...closed by us, not the peer",               stzenginewsclosebypeer(xC), 0)
+	Chk("...the handshake ran",                        stzenginewsclosehandshakedone(xC), 1)
+	Chk("...not open",                                 stzenginewsisopen(xC), 0)
+	Chk("close again: nothing to do, 0",               stzenginewsclose(xC, 1000, "again"), 0)
+	stzenginewsconnect(xC, $tEcho)
+	stzenginewssend(xC, 1, "!close:4000:server says bye")
+	Chk("the server closes: recv = 4",                 stzenginewsrecv(xC, 2000), 4)
+	Chk("...code 4000",                                stzenginewsclosecode(xC), 4000)
+	Chk("...by the peer",                              stzenginewsclosebypeer(xC), 1)
+	Chk("...its reason",                               stzenginewsclosereason(xC), "server says bye")
+	Chk("...the reason is the last payload, kind 4",   stzenginewslastpayload(xC) + " " + String(stzenginewslastkind(xC)), "server says bye 4")
+	stzenginewsconnect(xC, $tEcho)
+	stzenginewssend(xC, 1, "!drop")
+	Chk("a peer that drops the socket: recv = -1",     stzenginewsrecv(xC, 2000), -1)
+	Chk("...1006, connection closed without a close frame", String(stzenginewsclosecode(xC)) + " " + stzenginewslasterror(xC), "1006 connection closed without a close frame")
+	stzenginewsconnect(xC, $tEcho)
+	stzenginewssend(xC, 1, "!cut")
+	Chk("a peer that cuts a frame: recv = -1",         stzenginewsrecv(xC, 2000), -1)
+	Chk("...1006, connection closed mid-frame",        String(stzenginewsclosecode(xC)) + " " + stzenginewslasterror(xC), "1006 connection closed mid-frame")
+	stzenginewsfree(xC)
+end
+
+# ---- scene 3: a server that breaks the protocol (28) ------------------------------------------------------------------------
+# Each command makes the echo send a frame a server must not; the client answers -1, closes with the code ws.zig names,
+# and says why. Two assertions per case: the answer and the code, then the error.
+
+func Violation(tCommand, nMax, nCode, tError)
+	xC = stzenginewsnew()
+	if nMax > 0
+		stzenginewssetmaxmessage(xC, nMax)
+	end
+	stzenginewsconnect(xC, $tEcho)
+	stzenginewssend(xC, 1, tCommand)
+	nK = stzenginewsrecv(xC, 3000)
+	Chk(tCommand + ": recv = -1, close code " + String(nCode), String(nK) + " " + String(stzenginewsclosecode(xC)), "-1 " + String(nCode))
+	Chk(tCommand + ": " + tError, stzenginewslasterror(xC), tError)
+	stzenginewsfree(xC)
+end
+
+func SceneViolations
+	Violation("!masked", 0, 1002, "protocol: masked server frame")
+	Violation("!rsv", 0, 1002, "protocol: reserved bits set")
+	Violation("!badop", 0, 1002, "protocol: bad opcode 3")
+	Violation("!bigctrl", 0, 1002, "protocol: control frame over 125 bytes")
+	Violation("!fragctrl", 0, 1002, "protocol: fragmented control frame")
+	Violation("!cont", 0, 1002, "protocol: continuation without a start")
+	Violation("!badutf8", 0, 1007, "protocol: invalid UTF-8 in text (1007)")
+	Violation("!badutf8frag", 0, 1007, "protocol: invalid UTF-8 in text (1007)")
+	Violation("!close1", 0, 1002, "protocol: close frame with a 1-byte body")
+	Violation("!closebad", 0, 1002, "protocol: bad close code 999")
+	Violation("!huge", 0, 1009, "protocol: frame over max 16777216 bytes (1009)")
+	Violation("!garbage", 0, 1002, "protocol: reserved bits set")
+	Violation("!big:2000", 1000, 1009, "protocol: frame over max 1000 bytes (1009)")
+	Violation("!fragbig:3000:3", 2000, 1009, "protocol: message over max 2000 bytes (1009)")
+end
+
+# ---- scene 4: a handshake that breaks it (14) -------------------------------------------------------------------------------
+# ws_echo.zig's handshake modes, each refused by the client by name. Modes 9 to 12 answer an extension, which the
+# client reads only when it offered compression.
+
+func Handshake(nMode, nCompression)
+	stzenginewsechosethandshakemode(nMode)
+	xC = stzenginewsnew()
+	stzenginewssetcompression(xC, nCompression)
+	nOk = stzenginewsconnect(xC, $tEcho)
+	tErr = stzenginewslasterror(xC)
+	stzenginewsfree(xC)
+	stzenginewsechosethandshakemode(0)
+	return [nOk, tErr]
+end
+
+func SceneHandshakes
+	vCases = [[1, 0, "handshake: status 403 not 101"],
+		[2, 0, "handshake: Sec-WebSocket-Accept mismatch"],
+		[3, 0, "handshake: no Upgrade header"],
+		[4, 0, "handshake: no Connection header"],
+		[5, 0, "handshake: Sec-WebSocket-Accept missing"],
+		[6, 0, "handshake: subprotocol not offered: nope"],
+		[7, 0, "handshake: extension not negotiated: permessage-deflate"],
+		[8, 0, "handshake: Upgrade is not websocket"],
+		[9, 1, "handshake: server answered client_max_window_bits, which was not offered"],
+		[10, 1, "handshake: extension refused: permessage-deflate; bogus"],
+		[11, 1, "handshake: extension refused: x-other"],
+		[12, 1, "handshake: extension refused: permessage-deflate; server_max_window_bits=7"]]
+	nRefused = 0
+	for i = 1 to Len(vCases)
+		vCase = vCases[i]
+		vGot = Handshake(vCase[1], vCase[2])
+		if String(vGot[1]) = "0"
+			nRefused = nRefused + 1
+		end
+		Chk("mode " + String(vCase[1]) + ": " + vCase[3], vGot[2], vCase[3])
+	end
+	Chk("all 12 connects answered 0",                  nRefused, 12)
+	xC = EchoClient()
+	Chk("mode 0 again: a correct handshake opens",     stzenginewsisopen(xC), 1)
+	stzenginewsclose(xC, 1000, "")
+	stzenginewsfree(xC)
+end
+
+# ---- scene 5: addresses, timeouts, a client that is not open (21) -----------------------------------------------------------
+
+func SceneAddresses
+	xC = stzenginewsnew()
+	stzenginewsconnect(xC, "http://127.0.0.1/")
+	Chk("http: Bad WebSocket scheme: http",            stzenginewslasterror(xC), "Bad WebSocket scheme: http (use ws:// or wss://)")
+	stzenginewsconnect(xC, "127.0.0.1")
+	Chk("no scheme: Bad WebSocket scheme: none",       stzenginewslasterror(xC), "Bad WebSocket scheme: none (use ws:// or wss://)")
+	stzenginewsconnect(xC, "ws:///p")
+	Chk("ws:///p: no host after ws://",                stzenginewslasterror(xC), "Bad WebSocket address: no host after ws://")
+	stzenginewsconnect(xC, "wss:///p")
+	Chk("wss:///p: no host after wss://",              stzenginewslasterror(xC), "Bad WebSocket address: no host after wss://")
+	stzenginewsconnect(xC, "ws://127.0.0.1:x/")
+	Chk("a port that is no number",                    stzenginewslasterror(xC), "Bad WebSocket address: the port is not a number")
+	Chk("a port nobody listens on: 0",                 stzenginewsconnect(xC, "ws://127.0.0.1:1/chat"), 0)
+	Chk("...connect failed: ConnectionRefused",        stzenginewslasterror(xC), "connect failed: ConnectionRefused")
+	stzenginewsconnect(xC, "wss://127.0.0.1:1/chat")
+	Chk("wss connects TCP first: ConnectionRefused",   stzenginewslasterror(xC), "connect failed: ConnectionRefused")
+	stzenginewssetconnecttimeout(xC, 1000)
+	Chk("wss to a server that speaks no TLS: 0",       stzenginewsconnect(xC, "wss://127.0.0.1:" + String($nEcho) + "/"), 0)
+	Chk("...an error of the TLS layer, tls: ...",      Left(stzenginewslasterror(xC), 5), "tls: ")
+	xS = stzenginewsserverlisten("127.0.0.1", 0)
+	stzenginewssetconnecttimeout(xC, 300)
+	nT0 = Clock()
+	stzenginewsconnect(xC, "ws://127.0.0.1:" + String(stzenginewsserverport(xS)) + "/")
+	nMs = Ms(nT0)
+	Chk("a server that never answers the handshake: timed out after 300 ms", stzenginewslasterror(xC), "handshake: timed out after 300 ms")
+	Chk("...given up within 2 s",                      nMs < 2000, true)
+	stzenginewsserverclose(xS)
+	stzenginewssetconnecttimeout(xC, 5000)
+	stzenginewsconnect(xC, $tEcho)
+	Chk("connect while open: 0",                       stzenginewsconnect(xC, $tEcho), 0)
+	Chk("...already open",                             stzenginewslasterror(xC), "already open")
+	Chk("send opcode 3: 0",                            stzenginewssend(xC, 3, "x"), 0)
+	Chk("...send: opcode must be 1 (text) or 2 (binary)", stzenginewslasterror(xC), "send: opcode must be 1 (text) or 2 (binary)")
+	stzenginewssend(xC, 1, Char(255) + Char(254))
+	Chk("a text that is not UTF-8 is not sent",        stzenginewslasterror(xC), "send: text is not valid UTF-8 (send it as binary)")
+	stzenginewsping(xC, Copy("p", 126))
+	Chk("a ping of 126 bytes is not sent",             stzenginewslasterror(xC), "ping: payload over 125 bytes")
+	stzenginewsclose(xC, 1000, "")
+	stzenginewsfree(xC)
+	xN = stzenginewsnew()
+	vGot = [stzenginewssend(xN, 1, "x"), stzenginewsrecv(xN, 0), stzenginewsping(xN, "x")]
+	Chk("a client never connected: send 0, recv -1, ping 0", String(vGot[1]) + " " + String(vGot[2]) + " " + String(vGot[3]), "0 -1 0")
+	Chk("...not open",                                 stzenginewslasterror(xN), "not open")
+	stzenginewsfree(xN)
+	vGot = [stzenginewsisopen(0), stzenginewsconnect(0, $tEcho), stzenginewsrecv(0, 0), stzenginewslasterror(0)]
+	Chk("the null handle 0: isopen 0, connect 0, recv -1, lasterror empty", String(vGot[1]) + " " + String(vGot[2]) + " " + String(vGot[3]) + " [" + vGot[4] + "]", "0 0 -1 []")
+end
+
+# ---- scene 6: the server (27) -----------------------------------------------------------------------------------------------
+
+func SceneServer
+	xS = stzenginewsserverlisten("127.0.0.1", 0)
+	nP = stzenginewsserverport(xS)
+	stzenginewsserversetsubprotocols(xS, "chat")
+	stzenginewsserversetclosewait(xS, 200)
+	Chk("beginaccept(5000) = 1",                       stzenginewsserverbeginaccept(xS, 5000), 1)
+	Chk("a second beginaccept while one waits = 0",    stzenginewsserverbeginaccept(xS, 5000), 0)
+	xC = stzenginewsnew()
+	stzenginewssetsubprotocols(xC, "other, chat")
+	Chk("a client connects to it: 1",                  stzenginewsconnect(xC, "ws://127.0.0.1:" + String(nP) + "/room?x=1"), 1)
+	xSc = stzenginewsserverendaccept(xS)
+	Chk("endaccept hands over the server side, above 0", xSc > 0, true)
+	Chk("...its request target: /room?x=1",            stzenginewsrequesttarget(xSc), "/room?x=1")
+	Chk("...a request header: Sec-WebSocket-Version 13", stzenginewsrequestheader(xSc, "sec-websocket-version"), "13")
+	Chk("...the Host it named",                        stzenginewsrequestheader(xSc, "Host"), "127.0.0.1:" + String(nP))
+	Chk("...a header the request had not: empty",      stzenginewsrequestheader(xSc, "X-None"), "")
+	Chk("...it is the server side; the client is not", String(stzenginewsisserverside(xSc)) + " " + String(stzenginewsisserverside(xC)), "1 0")
+	Chk("...both chose the server's subprotocol, chat", stzenginewssubprotocol(xC) + " " + stzenginewssubprotocol(xSc), "chat chat")
+	Chk("endaccept with none in flight = 0",           stzenginewsserverendaccept(xS), 0)
+	stzenginewssend(xC, 1, "one thread")
+	Chk("the server side receives the masked text: 1", stzenginewsrecv(xSc, 2000), 1)
+	Chk("...one thread",                               stzenginewslastpayload(xSc), "one thread")
+	stzenginewssend(xSc, 2, Char(0) + Char(255) + Char(7))
+	Chk("the client receives the server's binary: 2",  stzenginewsrecv(xC, 2000), 2)
+	Chk("the server side closes and nobody answers within 200 ms: 0", stzenginewsclose(xSc, 1001, "going"), 0)
+	Chk("the client then reads the close: recv = 4",   stzenginewsrecv(xC, 2000), 4)
+	Chk("...1001 by the peer, going",                  String(stzenginewsclosecode(xC)) + " " + String(stzenginewsclosebypeer(xC)) + " " + stzenginewsclosereason(xC), "1001 1 going")
+	stzenginewsfree(xSc)
+	stzenginewsfree(xC)
+	stzenginewsserversetorigins(xS, "http://good.example")
+	stzenginewsserverbeginaccept(xS, 5000)
+	xC = stzenginewsnew()
+	stzenginewssetheaders(xC, "Origin: http://evil.example")
+	stzenginewsconnect(xC, "ws://127.0.0.1:" + String(nP) + "/")
+	Chk("an Origin the server does not allow: refused with 403", stzenginewslasterror(xC), "handshake: status 403 not 101")
+	Chk("...endaccept = 0",                            stzenginewsserverendaccept(xS), 0)
+	Chk("...the server says why",                      stzenginewsserverlasterror(xS), "handshake: Origin not allowed")
+	stzenginewsfree(xC)
+	stzenginewsserverbeginaccept(xS, 5000)
+	xC = stzenginewsnew()
+	stzenginewssetheaders(xC, "Origin: http://good.example")
+	Chk("an Origin it allows: 1",                      stzenginewsconnect(xC, "ws://127.0.0.1:" + String(nP) + "/"), 1)
+	xSc = stzenginewsserverendaccept(xS)
+	stzenginewsfree(xSc)
+	stzenginewsfree(xC)
+	stzenginewsserverbeginaccept(xS, 5000)
+	xC = stzenginewsnew()
+	Chk("no Origin at all, a client that is no browser: 1", stzenginewsconnect(xC, "ws://127.0.0.1:" + String(nP) + "/"), 1)
+	xSc = stzenginewsserverendaccept(xS)
+	stzenginewsfree(xSc)
+	stzenginewsfree(xC)
+	Chk("accepted 3, refused 1",                       String(stzenginewsserveraccepted(xS)) + " " + String(stzenginewsserverrefused(xS)), "3 1")
+	Chk("beginaccept with a timeout of 0 = 0: a wait must be bounded", stzenginewsserverbeginaccept(xS, 0), 0)
+	stzenginewsserverbeginaccept(xS, 300)
+	nT0 = Clock()
+	stzenginewsserverclose(xS)
+	Chk("close with an accept in flight returns once its 300 ms are up, within 2 s", Ms(nT0) < 2000, true)
+	Chk("listen on a host that is no address = 0",     stzenginewsserverlisten("not an ip", 0), 0)
+	Chk("listen with certificate files that cannot be read = 0", stzenginewsserverlisten("127.0.0.1", 0, "no-such-cert.pem", "no-such-key.pem"), 0)
+end
+
+# ---- scene 7: permessage-deflate (12) ---------------------------------------------------------------------------------------
+# ws_deflate.zig: offered by the client (mode 1; mode 2 adds both no_context_takeover parameters), accepted by a server
+# that has compression on. A message of 64 bytes or more goes compressed; a smaller one goes as it is.
+
+func DeflatePair(xS, nP, nMode)
+	stzenginewsserverbeginaccept(xS, 5000)
+	xC = stzenginewsnew()
+	stzenginewssetcompression(xC, nMode)
+	stzenginewsconnect(xC, "ws://127.0.0.1:" + String(nP) + "/")
+	xSc = stzenginewsserverendaccept(xS)
+	return [xC, xSc]
+end
+
+func SceneDeflate
+	xS = stzenginewsserverlisten("127.0.0.1", 0)
+	nP = stzenginewsserverport(xS)
+	stzenginewsserversetcompression(xS, 1)
+	vP = DeflatePair(xS, nP, 1)
+	xC = vP[1]
+	xSc = vP[2]
+	Chk("offered and accepted: active on both ends",   String(stzenginewscompressionactive(xC)) + " " + String(stzenginewscompressionactive(xSc)), "1 1")
+	tA = Copy("a", 1000)
+	stzenginewssend(xC, 1, tA)
+	nOut1 = stzenginewslastwireout(xC)
+	Chk("1000 letters: fewer bytes on the wire",       nOut1 < 1000, true)
+	Chk("...the server side inflates them back",       String(stzenginewsrecv(xSc, 2000)) + " " + String(stzenginewslastpayload(xSc) = tA), "1 true")
+	Chk("...and counts what crossed: lastwirein = lastwireout", stzenginewslastwirein(xSc), nOut1)
+	stzenginewssend(xSc, 1, tA)
+	Chk("the server side's compressed answer comes back whole", String(stzenginewsrecv(xC, 2000)) + " " + String(stzenginewslastpayload(xC) = tA), "1 true")
+	stzenginewssend(xC, 1, tA)
+	Chk("with context takeover the second message is no larger", stzenginewslastwireout(xC) <= nOut1, true)
+	stzenginewsrecv(xSc, 2000)
+	stzenginewssend(xC, 1, "hi")
+	Chk("a message under 64 bytes goes as it is: 2 bytes", stzenginewslastwireout(xC), 2)
+	stzenginewsrecv(xSc, 2000)
+	stzenginewsfree(xSc)
+	stzenginewsfree(xC)
+	vP = DeflatePair(xS, nP, 2)
+	xC = vP[1]
+	xSc = vP[2]
+	Chk("mode 2, no context takeover: active",         stzenginewscompressionactive(xC), 1)
+	stzenginewssend(xC, 1, tA)
+	nOut1 = stzenginewslastwireout(xC)
+	stzenginewsrecv(xSc, 2000)
+	stzenginewssend(xC, 1, tA)
+	Chk("...the second message costs what the first did", stzenginewslastwireout(xC), nOut1)
+	Chk("...and arrives whole",                        String(stzenginewsrecv(xSc, 2000)) + " " + String(stzenginewslastpayload(xSc) = tA), "1 true")
+	stzenginewsfree(xSc)
+	stzenginewsfree(xC)
+	stzenginewsserversetcompression(xS, 0)
+	vP = DeflatePair(xS, nP, 1)
+	Chk("a server with compression off: not active",   String(stzenginewscompressionactive(vP[1])) + " " + String(stzenginewscompressionactive(vP[2])), "0 0")
+	stzenginewsfree(vP[2])
+	stzenginewsfree(vP[1])
+	Chk("the null handle 0: not active",               stzenginewscompressionactive(0), 0)
+	stzenginewsserverclose(xS)
+end
+
+# ---- scene 8: the byte helpers (9) ------------------------------------------------------------------------------------------
+
+func SceneBytes
+	Chk("bytesequal of two equal texts = 1",           stzenginewsbytesequal("abc", "abc"), 1)
+	Chk("bytesequal of two that differ = 0",           stzenginewsbytesequal("abc", "abd"), 0)
+	Chk("bytesequal of two lengths = 0",               stzenginewsbytesequal("a", "ab"), 0)
+	Chk("bytesequal sees a NUL inside",                stzenginewsbytesequal("a" + Char(0) + "b", "a" + Char(0) + "c"), 0)
+	Chk("pattern(8, 1) = 66 70 116 30 43 218 145 221", stzenginewsbytesequal(stzenginewspattern(8, 1), Bytes([66, 70, 116, 30, 43, 218, 145, 221])), 1)
+	Chk("pattern(8) takes the seed 1",                 stzenginewsbytesequal(stzenginewspattern(8), Bytes([66, 70, 116, 30, 43, 218, 145, 221])), 1)
+	Chk("pattern(8, 7) = 99 183 41 153 225 191 86 182", stzenginewsbytesequal(stzenginewspattern(8, 7), Bytes([99, 183, 41, 153, 225, 191, 86, 182])), 1)
+	tP = stzenginewspattern(4096, 1)
+	vSeen = []
+	for i = 1 to 256
+		vSeen + 0
+	end
+	nDistinct = 0
+	for i = 1 to 4096
+		nA = Ascii(tP[i]) + 1
+		if vSeen[nA] = 0
+			vSeen[nA] = 1
+			nDistinct = nDistinct + 1
+		end
+	end
+	Chk("4096 pattern bytes hold every value 0 to 255", nDistinct, 256)
+	Chk("bytesfromlist([65, 66, 0, 255])",             stzenginewsbytesequal(stzenginewsbytesfromlist([65, 66, 0, 255]), "AB" + Char(0) + Char(255)), 1)
+end
+
+# ---- scene 9: the echo server itself (6) ------------------------------------------------------------------------------------
+
+func SceneEcho
+	Chk("echostart while one runs = -1",               stzenginewsechostart(0), -1)
+	Chk("...echo server already running",              stzenginewsecholasterror(), "echo server already running")
+	nOld = $nEcho
+	stzenginewsechostop()
+	xC = stzenginewsnew()
+	Chk("after echostop nobody answers on its port",   stzenginewsconnect(xC, "ws://127.0.0.1:" + String(nOld) + "/"), 0)
+	stzenginewsfree(xC)
+	Chk("TLS with certificate files that cannot be read = -1", stzenginewsechostart(0, 1, "no-such-cert.pem", "no-such-key.pem"), -1)
+	Chk("...certificate file unreadable",              stzenginewsecholasterror(), "certificate file unreadable")
+	$nEcho = stzenginewsechostart(0)
+	$tEcho = "ws://127.0.0.1:" + String($nEcho) + "/echo"
+	xC = EchoClient()
+	Chk("a new echo server answers",                   stzenginewsisopen(xC), 1)
+	stzenginewsclose(xC, 1000, "")
+	stzenginewsfree(xC)
+end
+
+# ---- scene 10: the input rule (26) ------------------------------------------------------------------------------------------
+# The cases are written in ws_refusal.haro; each is named here by its word. ring_bridge_ws.zig clamps every number into
+# its parameter's range; the input rule refuses what the type cannot hold.
+
+func SceneInputRule
+	ChkRefused("send(c, -1, x): below the smallest u32", "sendopnegative")
+	ChkRefused("send(c, 1.5, x): a fraction is no opcode", "sendopfraction")
+	ChkRefused("recv(c, 2.5): a fraction is no timeout", "recvfraction")
+	ChkRefused("recv(c, 3000000000): past the largest i32", "recvabove")
+	ChkRefused("close(c, 70000, ...): past the largest u16", "closecodeabove")
+	ChkRefused("setmaxmessage(c, -1): below the smallest u64", "maxnegative")
+	ChkRefused("setconnecttimeout(c, -5): below the smallest u32", "timeoutnegative")
+	ChkRefused("echostart(70000): past the largest u16", "echostartabove")
+	ChkRefused("serverlisten(127.0.0.1, 70000): past the largest u16", "listenabove")
+	ChkRefused("pattern(-1): below the smallest u64", "patternnegative")
+	ChkRefused("send(c, " + $tQ + "1" + $tQ + ", x): a text where an opcode is wanted", "sendoptext")
+	ChkRefused("connect(c, 42): a number where a URL is wanted", "connectnumber")
+	ChkRefused("bytesequal(1, 2): numbers where texts are wanted", "bytesequalnumbers")
+	ChkRefused("isopen(12345): a number that is no handle", "nohandle")
+	ChkRefused("isopen of a freed client's handle", "stalehandle")
+	ChkRefused("isopen of a server's handle: another kind of object", "serverhandle")
+	ChkRefused("connect(c): one argument missing", "connectmissing")
+	ChkRefused("isopen(c, 1): one argument too many", "isopenextra")
+	ChkRefused("serverlisten(127.0.0.1): one argument missing", "listenmissing")
+	ChkRefused("pattern(): one argument missing", "patternmissing")
+	ChkRefused("echostart(0, 0, a, b, c): one argument too many", "echostartextra")
+	ChkRefused("bytesfromlist(" + $tQ + "x" + $tQ + "): a text where a list is wanted", "listtext")
+	ChkRefused("bytesfromlist([256]): an item past a byte", "list256")
+	ChkRefused("bytesfromlist([1.5]): an item that is no whole number", "listfraction")
+	ChkRefused("bytesfromlist([-1]): an item below a byte", "listnegative")
+	ChkAnswer("after a refusal the library answers the next call: wsnew above 0", "after", "1")
+end

@@ -1,0 +1,494 @@
+# string_guard_b.haro -- part B of the string guard (STRING-SPLIT-01): find, count; loaded by string_guard.haro, which
+# holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, DataOf)
+#
+# WHAT THIS IS. Part B's 101 names -- the 35 of find.zig, the 65 of count.zig and the list stzenginestringfindpositionscs
+# -- compared with values read from engine/src/string/find.zig, count.zig and ring_bridge_string.zig at stzlib
+# 9f08c4dec and worked out by hand. A find result or a string answer is read through part A's accessors
+# (stzenginefindresultcount / get, stzenginestringdata).
+#
+# UNITS, as find.zig and count.zig count them:
+#   every position a find answers (findfirst, findfirstfrom, findlast, findnth, the find results, findpositionscs)
+#     is a CODEPOINT counted from 1; -1 is "not found" and "no string"; a case-insensitive search (case 0) of a
+#     non-ASCII text answers positions in the case-folded text
+#   findfirstfrom(h, needle, start): start is a CODEPOINT counted from 1 (0 reads as 1)
+#   findnth(h, needle, n): n counts from 1, each occurrence one BYTE after the last, so occurrences may overlap
+#   bytetocp(h, pos): pos is a BYTE counted from 1; it answers the codepoint (from 1) that starts there, -1 inside one
+#   ssectioncp(h, a, b): CODEPOINTS a to b, counted from 1, both included
+#   countof, countofcs, countsubstring: occurrences that do not overlap; countoverlapping: occurrences that may
+#   *_at(h, i): i is a CODEPOINT counted from 1; -1 (or the empty text) outside the string
+#   countupper, countlower, countdigits, countspaces, digitsum, countvowels, countconsonants, countparagraphs,
+#     countwordsmatching (words split by spaces alone): ASCII BYTES only
+#   char types (countcharsoftype, findcharsoftype, extractcharsoftype): 0 letter, 1 digit, 2 space, 3 upper, 4 lower,
+#     5 punctuation, 6 symbol, 7 mark, 8 control, 9 number, 10 Arabic, 11 Latin, 12 Greek, 13 Cyrillic, 14 Hebrew,
+#     15 CJK, 16 Devanagari, 17 Thai, 18 Arabic letter, 19 Latin letter, 20 ASCII vowel
+#   chartypeat answers 3 upper, 4 lower, 0 another letter, 1 digit, 2 space, 5 anything else
+#   beginswithanyx / finisheswithanyx: the alternatives are separated by '|'; an empty one is skipped
+# Handles: the null handle 0 is no string and answers Zig's neutral value; a stale handle is refused.
+#
+# THE LAW. Frozen with string_guard.haro once part B's scenes are written (stzlib-rust batch 5, 2026-12-03), before
+# any library runs under them; never edited to pass.
+#
+# ASSERTION COUNT: 215 -- B0 101, B1 45, B2 40, B3 16, B4 13 (children in string_refusal_b.haro).
+
+func PartBCount
+	return 215
+end
+
+func PartB
+	Scene("B0. the seam: each of part B's 101 names answers a call", "b", 0)
+	Scene("B1. find: codepoints, cases, overlaps", "b", 1)
+	Scene("B2. count: char types, runs, scripts", "b", 2)
+	Scene("B3. the null handle 0 is no string", "b", 3)
+	Scene("B4. the input rule", "b", 4)
+end
+
+func SceneB(nWhich)
+	if nWhich = 0
+		SceneB0()
+	elseif nWhich = 1
+		SceneB1()
+	elseif nWhich = 2
+		SceneB2()
+	elseif nWhich = 3
+		SceneB3()
+	else
+		SceneB4()
+	end
+end
+
+func BS(tText)
+	return stzenginestring(tText)
+end
+
+func BCount(xR)
+	return stzenginefindresultcount(xR)
+end
+
+# ---- B0: the seam (101) ----------------------------------------------------------------------------------------------------
+# S1 is "Hello World 123": H1 e2 l3 l4 o5 _6 W7 o8 r9 l10 d11 _12 1(13) 2(14) 3(15), all ASCII.
+
+func SceneB0
+	vSeam = [
+		["stzenginestringfindfirst: o at 5", 5], ["stzenginestringfindfirstfrom: o from 6 at 8", 8],
+		["stzenginestringbytetocp: byte 3 is codepoint 3", 3], ["stzenginestringcountof: 3 l", 3],
+		["stzenginestringfinddupsecutivecharscs: 1 (the second l)", 1], ["stzenginestringfinddupsecutivesubstringcs: ab after ab in abab, 1", 1],
+		["stzenginestringfindlast: o at 8", 8], ["stzenginestringcontains: World, 1", 1],
+		["stzenginestringstartswith: Hell, 1", 1], ["stzenginestringendswith: 123, 1", 1],
+		["stzenginestringfind: 3 l", 3], ["stzenginestringequals: ab = ab, 1", 1],
+		["stzenginestringfindnth: the third l at 10", 10], ["stzenginestringstartswithletter: 1", 1],
+		["stzenginestringstartswithdigit: 0", 0], ["stzenginestringendswithletter: 0", 0],
+		["stzenginestringendswithdigit: 1", 1], ["stzenginestringfindchar: 3 l", 3],
+		["stzenginestringduplicatesubstringscs: a, ab, b in abab", "a" + Char(0) + "ab" + Char(0) + "b"], ["stzenginestringbeginswithanyx: x|He, 1", 1],
+		["stzenginestringfinisheswithanyx: 12|23, 1", 1], ["stzenginestringbetweenfirstcs: b in a[b]c", "b"],
+		["stzenginestringfindfirstcs: WORLD without case at 7", 7], ["stzenginestringfindfirstfromcs: O from 6 without case at 8", 8],
+		["stzenginestringfindcs: L without case, 3", 3], ["stzenginestringfindlastcs: L without case at 10", 10],
+		["stzenginestringcountofcs: L without case, 3", 3], ["stzenginestringcontainscs: WORLD without case, 1", 1],
+		["stzenginestringstartswithcs: HELLO without case, 1", 1], ["stzenginestringendswithcs: WORLD 123 without case, 1", 1],
+		["stzenginestringequalscs: AB = ab without case, 1", 1], ["stzenginestringfindnthcs: the second L without case at 4", 4],
+		["stzenginestringbeginswithanyxcs: x|HE without case, 1", 1], ["stzenginestringfinisheswithanyxcs: X|123 without case, 1", 1],
+		["stzenginestringssectioncp: codepoints 1 to 5, Hello", "Hello"], ["stzenginestringfindpositionscs: o at 2 places", 2],
+		["stzenginestringcountcharsoftype: 10 letters", 10], ["stzenginestringchartypeat: H is upper, 3", 3],
+		["stzenginestringfindcharsoftype: 3 digits", 3], ["stzenginestringextractcharsoftype: the digits 123", "123"],
+		["stzenginestringuniquechars: helo", "helo"], ["stzenginestringuniquecharscount: 4 in hello", 4],
+		["stzenginestringcountleadingchar: 2 a in aab", 2], ["stzenginestringcounttrailingchar: 2 b in abb", 2],
+		["stzenginestringcountchar: 3 l", 3], ["stzenginestringcountoverlapping: aa in aaaa, 3", 3],
+		["stzenginestringcharunicodeat: H is 72", 72], ["stzenginestringcharcategoryat: H is Lu, 1", 1],
+		["stzenginestringcharcategorystringat: H is Lu", "Lu"], ["stzenginestringcharispunctuationat: the comma of a,b, 1", 1],
+		["stzenginestringcharissymbolat: the + of a+b, 1", 1], ["stzenginestringcharismarkat: a combining acute, 1", 1],
+		["stzenginestringchariscontrolat: a tab, 1", 1], ["stzenginestringcharisspaceat: codepoint 6, 1", 1],
+		["stzenginestringcountanychar: l or o, 5", 5], ["stzenginestringcountruns: aabccc, 3", 3],
+		["stzenginestringcountconsonants: 7", 7], ["stzenginestringcountvowels: 3", 3],
+		["stzenginestringlongestrun: aabccc, 3", 3], ["stzenginestringcountsentences: One. Two! Three?, 3", 3],
+		["stzenginestringdigitsum: 6", 6], ["stzenginestringcountupper: 2", 2],
+		["stzenginestringcountlower: 8", 8], ["stzenginestringcountuniquechars: 11", 11],
+		["stzenginestringcountparagraphs: a, a blank line, b: 2", 2], ["stzenginestringcountsubstring: aa in aaaa, 2", 2],
+		["stzenginestringcountwordsmatching: a in a b a, 2", 2], ["stzenginestringcountdigits: 3", 3],
+		["stzenginestringcountspaces: 2", 2], ["stzenginestringcountletters: 10", 10],
+		["stzenginestringcountpunctuation: a,b.c!, 3", 3], ["stzenginestringcountsymbols: a+b=c, 2", 2],
+		["stzenginestringcountmarks: a combining acute, 1", 1], ["stzenginestringcountcontrols: a tab and a line feed, 2", 2],
+		["stzenginestringcountarabic: ab, beh, teh: 2", 2], ["stzenginestringcountlatin: 10", 10],
+		["stzenginestringcountgreek: alpha, beta: 2", 2], ["stzenginestringcountcyrillic: de, a: 1", 1],
+		["stzenginestringcounthebrew: alef: 1", 1], ["stzenginestringcountarabicletters: beh, teh, Arabic-Indic three: 2", 2],
+		["stzenginestringcountlatinletters: ab1, 2", 2], ["stzenginestringisarabic: beh, teh: 1", 1],
+		["stzenginestringislatin: abc, 1", 1], ["stzenginestringisarabicletters: beh, teh: 1", 1],
+		["stzenginestringislatinletters: ab, 1", 1], ["stzenginestringonlyarabic: beh of a, beh, 1", Char(216) + Char(168)],
+		["stzenginestringonlylatin: a of a, beh, 1", "a"], ["stzenginestringonlyarabicletters: beh of beh, three", Char(216) + Char(168)],
+		["stzenginestringonlylatinletters: ab of a1b", "ab"], ["stzenginestringisgreek: alpha, beta: 1", 1],
+		["stzenginestringiscyrillic: de: 1", 1], ["stzenginestringishebrew: alef: 1", 1],
+		["stzenginestringhasarabic: a, beh: 1", 1], ["stzenginestringhaslatin: beh, a: 1", 1],
+		["stzenginestringhasgreek: a, alpha: 1", 1], ["stzenginestringhascyrillic: a, de: 1", 1],
+		["stzenginestringhashebrew: a, alef: 1", 1], ["stzenginestringcountcjk: two ideographs, 2", 2],
+		["stzenginestringcountdevanagari: ka, 1", 1], ["stzenginestringcountthai: ko kai, 1", 1],
+		["stzenginestringduplicatedchars: a, b in abcab", "a" + Char(0) + "b"]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], B0Call(i), vSeam[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vSeam[i][1] + " raised: " + e
+		end
+	end
+end
+
+func B0Call(nI)
+	tS1 = "Hello World 123"
+	tBeh = Char(216) + Char(168)
+	tTeh = Char(216) + Char(170)
+	tThree = Char(217) + Char(163)
+	tAlpha = Char(206) + Char(177)
+	tBeta = Char(206) + Char(178)
+	tDe = Char(208) + Char(180)
+	tAlef = Char(215) + Char(144)
+	tAcute = Char(204) + Char(129)
+	if nI = 1
+		return stzenginestringfindfirst(BS(tS1), "o")
+	elseif nI = 2
+		return stzenginestringfindfirstfrom(BS(tS1), "o", 6)
+	elseif nI = 3
+		return stzenginestringbytetocp(BS(tS1), 3)
+	elseif nI = 4
+		return stzenginestringcountof(BS(tS1), "l")
+	elseif nI = 5
+		return BCount(stzenginestringfinddupsecutivecharscs(BS(tS1), 1))
+	elseif nI = 6
+		return BCount(stzenginestringfinddupsecutivesubstringcs(BS("abab"), "ab", 1))
+	elseif nI = 7
+		return stzenginestringfindlast(BS(tS1), "o")
+	elseif nI = 8
+		return stzenginestringcontains(BS(tS1), "World")
+	elseif nI = 9
+		return stzenginestringstartswith(BS(tS1), "Hell")
+	elseif nI = 10
+		return stzenginestringendswith(BS(tS1), "123")
+	elseif nI = 11
+		return BCount(stzenginestringfind(BS(tS1), "l"))
+	elseif nI = 12
+		return stzenginestringequals(BS("ab"), BS("ab"))
+	elseif nI = 13
+		return stzenginestringfindnth(BS(tS1), "l", 3)
+	elseif nI = 14
+		return stzenginestringstartswithletter(BS(tS1))
+	elseif nI = 15
+		return stzenginestringstartswithdigit(BS(tS1))
+	elseif nI = 16
+		return stzenginestringendswithletter(BS(tS1))
+	elseif nI = 17
+		return stzenginestringendswithdigit(BS(tS1))
+	elseif nI = 18
+		return BCount(stzenginestringfindchar(BS(tS1), 108))
+	elseif nI = 19
+		return DataOf(stzenginestringduplicatesubstringscs(BS("abab"), 1))
+	elseif nI = 20
+		return stzenginestringbeginswithanyx(BS(tS1), "x|He")
+	elseif nI = 21
+		return stzenginestringfinisheswithanyx(BS(tS1), "12|23")
+	elseif nI = 22
+		return DataOf(stzenginestringbetweenfirstcs(BS("a[b]c"), "[", "]", 1))
+	elseif nI = 23
+		return stzenginestringfindfirstcs(BS(tS1), "WORLD", 0)
+	elseif nI = 24
+		return stzenginestringfindfirstfromcs(BS(tS1), "O", 6, 0)
+	elseif nI = 25
+		return BCount(stzenginestringfindcs(BS(tS1), "L", 0))
+	elseif nI = 26
+		return stzenginestringfindlastcs(BS(tS1), "L", 0)
+	elseif nI = 27
+		return stzenginestringcountofcs(BS(tS1), "L", 0)
+	elseif nI = 28
+		return stzenginestringcontainscs(BS(tS1), "WORLD", 0)
+	elseif nI = 29
+		return stzenginestringstartswithcs(BS(tS1), "HELLO", 0)
+	elseif nI = 30
+		return stzenginestringendswithcs(BS(tS1), "WORLD 123", 0)
+	elseif nI = 31
+		return stzenginestringequalscs(BS("AB"), BS("ab"), 0)
+	elseif nI = 32
+		return stzenginestringfindnthcs(BS(tS1), "L", 2, 0)
+	elseif nI = 33
+		return stzenginestringbeginswithanyxcs(BS(tS1), "x|HE", 0)
+	elseif nI = 34
+		return stzenginestringfinisheswithanyxcs(BS(tS1), "X|123", 0)
+	elseif nI = 35
+		return DataOf(stzenginestringssectioncp(BS(tS1), 1, 5))
+	elseif nI = 36
+		return Len(stzenginestringfindpositionscs(BS(tS1), "o", 1))
+	elseif nI = 37
+		return stzenginestringcountcharsoftype(BS(tS1), 0)
+	elseif nI = 38
+		return stzenginestringchartypeat(BS(tS1), 1)
+	elseif nI = 39
+		return BCount(stzenginestringfindcharsoftype(BS(tS1), 1))
+	elseif nI = 40
+		return DataOf(stzenginestringextractcharsoftype(BS(tS1), 1))
+	elseif nI = 41
+		return DataOf(stzenginestringuniquechars(BS("hello")))
+	elseif nI = 42
+		return stzenginestringuniquecharscount(BS("hello"))
+	elseif nI = 43
+		return stzenginestringcountleadingchar(BS("aab"), 97)
+	elseif nI = 44
+		return stzenginestringcounttrailingchar(BS("abb"), 98)
+	elseif nI = 45
+		return stzenginestringcountchar(BS(tS1), 108)
+	elseif nI = 46
+		return stzenginestringcountoverlapping(BS("aaaa"), "aa")
+	elseif nI = 47
+		return stzenginestringcharunicodeat(BS(tS1), 1)
+	elseif nI = 48
+		return stzenginestringcharcategoryat(BS(tS1), 1)
+	elseif nI = 49
+		return stzenginestringcharcategorystringat(BS(tS1), 1)
+	elseif nI = 50
+		return stzenginestringcharispunctuationat(BS("a,b"), 2)
+	elseif nI = 51
+		return stzenginestringcharissymbolat(BS("a+b"), 2)
+	elseif nI = 52
+		return stzenginestringcharismarkat(BS("e" + tAcute), 2)
+	elseif nI = 53
+		return stzenginestringchariscontrolat(BS("a" + Char(9)), 2)
+	elseif nI = 54
+		return stzenginestringcharisspaceat(BS(tS1), 6)
+	elseif nI = 55
+		return stzenginestringcountanychar(BS(tS1), "lo")
+	elseif nI = 56
+		return stzenginestringcountruns(BS("aabccc"))
+	elseif nI = 57
+		return stzenginestringcountconsonants(BS(tS1))
+	elseif nI = 58
+		return stzenginestringcountvowels(BS(tS1))
+	elseif nI = 59
+		return stzenginestringlongestrun(BS("aabccc"))
+	elseif nI = 60
+		return stzenginestringcountsentences(BS("One. Two! Three?"))
+	elseif nI = 61
+		return stzenginestringdigitsum(BS(tS1))
+	elseif nI = 62
+		return stzenginestringcountupper(BS(tS1))
+	elseif nI = 63
+		return stzenginestringcountlower(BS(tS1))
+	elseif nI = 64
+		return stzenginestringcountuniquechars(BS(tS1))
+	elseif nI = 65
+		return stzenginestringcountparagraphs(BS("a" + Char(10) + Char(10) + "b"))
+	elseif nI = 66
+		return stzenginestringcountsubstring(BS("aaaa"), "aa")
+	elseif nI = 67
+		return stzenginestringcountwordsmatching(BS("a b a"), "a")
+	elseif nI = 68
+		return stzenginestringcountdigits(BS(tS1))
+	elseif nI = 69
+		return stzenginestringcountspaces(BS(tS1))
+	elseif nI = 70
+		return stzenginestringcountletters(BS(tS1))
+	elseif nI = 71
+		return stzenginestringcountpunctuation(BS("a,b.c!"))
+	elseif nI = 72
+		return stzenginestringcountsymbols(BS("a+b=c"))
+	elseif nI = 73
+		return stzenginestringcountmarks(BS("e" + tAcute))
+	elseif nI = 74
+		return stzenginestringcountcontrols(BS(Char(9) + "a" + Char(10)))
+	elseif nI = 75
+		return stzenginestringcountarabic(BS("ab" + tBeh + tTeh))
+	elseif nI = 76
+		return stzenginestringcountlatin(BS(tS1))
+	elseif nI = 77
+		return stzenginestringcountgreek(BS(tAlpha + tBeta))
+	elseif nI = 78
+		return stzenginestringcountcyrillic(BS(tDe + "a"))
+	elseif nI = 79
+		return stzenginestringcounthebrew(BS(tAlef))
+	elseif nI = 80
+		return stzenginestringcountarabicletters(BS(tBeh + tTeh + tThree))
+	elseif nI = 81
+		return stzenginestringcountlatinletters(BS("ab1"))
+	elseif nI = 82
+		return stzenginestringisarabic(BS(tBeh + tTeh))
+	elseif nI = 83
+		return stzenginestringislatin(BS("abc"))
+	elseif nI = 84
+		return stzenginestringisarabicletters(BS(tBeh + tTeh))
+	elseif nI = 85
+		return stzenginestringislatinletters(BS("ab"))
+	elseif nI = 86
+		return DataOf(stzenginestringonlyarabic(BS("a" + tBeh + "1")))
+	elseif nI = 87
+		return DataOf(stzenginestringonlylatin(BS("a" + tBeh + "1")))
+	elseif nI = 88
+		return DataOf(stzenginestringonlyarabicletters(BS(tBeh + tThree)))
+	elseif nI = 89
+		return DataOf(stzenginestringonlylatinletters(BS("a1b")))
+	elseif nI = 90
+		return stzenginestringisgreek(BS(tAlpha + tBeta))
+	elseif nI = 91
+		return stzenginestringiscyrillic(BS(tDe))
+	elseif nI = 92
+		return stzenginestringishebrew(BS(tAlef))
+	elseif nI = 93
+		return stzenginestringhasarabic(BS("a" + tBeh))
+	elseif nI = 94
+		return stzenginestringhaslatin(BS(tBeh + "a"))
+	elseif nI = 95
+		return stzenginestringhasgreek(BS("a" + tAlpha))
+	elseif nI = 96
+		return stzenginestringhascyrillic(BS("a" + tDe))
+	elseif nI = 97
+		return stzenginestringhashebrew(BS("a" + tAlef))
+	elseif nI = 98
+		return stzenginestringcountcjk(BS(Char(230) + Char(151) + Char(165) + Char(230) + Char(156) + Char(172)))
+	elseif nI = 99
+		return stzenginestringcountdevanagari(BS(Char(224) + Char(164) + Char(149)))
+	elseif nI = 100
+		return stzenginestringcountthai(BS(Char(224) + Char(184) + Char(129)))
+	end
+	return DataOf(stzenginestringduplicatedchars(BS("abcab")))
+end
+
+# ---- B1: find (45) ---------------------------------------------------------------------------------------------------------
+# S is a, e-acute, b, e-acute, c: 5 codepoints in 7 bytes (a 1, e-acute 2-3, b 4, e-acute 5-6, c 7).
+
+func SceneB1
+	tE = Char(195) + Char(169)
+	tEU = Char(195) + Char(137)
+	xS = BS("a" + tE + "b" + tE + "c")
+	Chk("findfirst(S, b) = 3: codepoints, not bytes (4)",       stzenginestringfindfirst(xS, "b"), 3)
+	Chk("findfirst(S, e-acute) = 2",                            stzenginestringfindfirst(xS, tE), 2)
+	Chk("findfirstfrom(S, e-acute, 3) = 4",                     stzenginestringfindfirstfrom(xS, tE, 3), 4)
+	Chk("findfirstfrom(S, e-acute, 5) = -1",                    stzenginestringfindfirstfrom(xS, tE, 5), -1)
+	Chk("findlast(S, e-acute) = 4",                             stzenginestringfindlast(xS, tE), 4)
+	Chk("findnth(S, e-acute, 2) = 4",                           stzenginestringfindnth(xS, tE, 2), 4)
+	Chk("findnth(S, e-acute, 3) = -1",                          stzenginestringfindnth(xS, tE, 3), -1)
+	Chk("findnth(S, e-acute, 0) = -1",                          stzenginestringfindnth(xS, tE, 0), -1)
+	Chk("countof(S, e-acute) = 2",                              stzenginestringcountof(xS, tE), 2)
+	Chk("bytetocp(S, 4) = 3: byte 4 starts codepoint 3",        stzenginestringbytetocp(xS, 4), 3)
+	Chk("bytetocp(S, 3) = -1: byte 3 is inside e-acute",        stzenginestringbytetocp(xS, 3), -1)
+	Chk("findfirst(S, the empty text) = -1",                    stzenginestringfindfirst(xS, ""), -1)
+	Chk("findfirst(S, z) = -1",                                 stzenginestringfindfirst(xS, "z"), -1)
+	Chk("findfirstcs(S, E-acute, 0) = 2: folded",               stzenginestringfindfirstcs(xS, tEU, 0), 2)
+	Chk("findfirstcs(S, E-acute, 1) = -1",                      stzenginestringfindfirstcs(xS, tEU, 1), -1)
+	xR = stzenginestringfindcs(BS("aaa"), "aa", 1)
+	Chk("findcs(aaa, aa): 2 places, overlapping",               BCount(xR), 2)
+	Chk("the second at 2",                                      stzenginefindresultget(xR, 2), 2)
+	Chk("countof(aaa, aa) = 1: not overlapping",                stzenginestringcountof(BS("aaa"), "aa"), 1)
+	Chk("countoverlapping(aaa, aa) = 2",                        stzenginestringcountoverlapping(BS("aaa"), "aa"), 2)
+	Chk("countsubstring(aaa, aa) = 1",                          stzenginestringcountsubstring(BS("aaa"), "aa"), 1)
+	Chk("findfirstfrom(abcabc, abc, 2) = 4",                    stzenginestringfindfirstfrom(BS("abcabc"), "abc", 2), 4)
+	Chk("findfirstfrom(abc, a, 0) = 1: a start of 0 reads as 1", stzenginestringfindfirstfrom(BS("abc"), "a", 0), 1)
+	Chk("startswith(S1, the empty text) = 1",                   stzenginestringstartswith(BS("Hello World 123"), ""), 1)
+	Chk("endswith(S1, 1234) = 0",                               stzenginestringendswith(BS("Hello World 123"), "1234"), 0)
+	Chk("startswithcs(E-acute COLE, e-acute co, 0) = 1",        stzenginestringstartswithcs(BS(tEU + "COLE"), tE + "co", 0), 1)
+	Chk("equals(ab, abc) = 0",                                  stzenginestringequals(BS("ab"), BS("abc")), 0)
+	Chk("equalscs(STRASSE, strasse with sharp s, 0) = 1: folded", stzenginestringequalscs(BS("STRASSE"), BS("stra" + Char(195) + Char(159) + "e"), 0), 1)
+	Chk("findlastcs(aAa, A, 0) = 3",                            stzenginestringfindlastcs(BS("aAa"), "A", 0), 3)
+	Chk("betweenfirstcs(x(a)(b), (, ), 1) = a",                 DataOf(stzenginestringbetweenfirstcs(BS("x(a)(b)"), "(", ")", 1)), "a")
+	Chk("betweenfirstcs(abc, (, ), 1) = the empty text",        DataOf(stzenginestringbetweenfirstcs(BS("abc"), "(", ")", 1)), "")
+	Chk("ssectioncp(S, 2, 4) = e-acute b e-acute",              DataOf(stzenginestringssectioncp(xS, 2, 4)), tE + "b" + tE)
+	Chk("ssectioncp(S, 4, 2) = the empty text: reversed",       DataOf(stzenginestringssectioncp(xS, 4, 2)), "")
+	Chk("ssectioncp(S, 2, 9) = the empty text: past the end",   DataOf(stzenginestringssectioncp(xS, 2, 9)), "")
+	xD = stzenginestringfinddupsecutivecharscs(BS("aAbb"), 0)
+	Chk("finddupsecutivecharscs(aAbb, 0): 2 places",            BCount(xD), 2)
+	Chk("the first at 2: A after a, without case",              stzenginefindresultget(xD, 1), 2)
+	xT = stzenginestringfinddupsecutivesubstringcs(BS("xabab"), "AB", 0)
+	Chk("finddupsecutivesubstringcs(xabab, AB, 0): 1 place",    BCount(xT), 1)
+	Chk("at 4, the second ab",                                  stzenginefindresultget(xT, 1), 4)
+	xC = stzenginestringfindchar(xS, 233)
+	Chk("findchar(S, 233): 2 places",                           BCount(xC), 2)
+	Chk("the second at 4",                                      stzenginefindresultget(xC, 2), 4)
+	Chk("beginswithanyx(S1, |Hel) = 1: the empty alternative skipped", stzenginestringbeginswithanyx(BS("Hello World 123"), "|Hel"), 1)
+	Chk("finisheswithanyxcs(S1, x|y, 1) = 0",                   stzenginestringfinisheswithanyxcs(BS("Hello World 123"), "x|y", 1), 0)
+	Chk("duplicatesubstringscs(aA, 0) = A: folded",             DataOf(stzenginestringduplicatesubstringscs(BS("aA"), 0)), "A")
+	Chk("duplicatesubstringscs(a, 1) = the empty text",         DataOf(stzenginestringduplicatesubstringscs(BS("a"), 1)), "")
+	vP = stzenginestringfindpositionscs(BS(tE + "a" + tE + "a"), "a", 1)
+	Chk("findpositionscs(e-acute a e-acute a, a): 2 positions", Len(vP), 2)
+	Chk("the second = 4: codepoints",                           vP[2], 4)
+end
+
+# ---- B2: count (40) --------------------------------------------------------------------------------------------------------
+
+func SceneB2
+	tE = Char(195) + Char(169)
+	tS1 = "Hello World 123"
+	xS = BS("a" + tE + "b" + tE + "c")
+	Chk("countcharsoftype(S1, 3) = 2 upper",                    stzenginestringcountcharsoftype(BS(tS1), 3), 2)
+	Chk("countcharsoftype(S1, 2) = 2 spaces",                   stzenginestringcountcharsoftype(BS(tS1), 2), 2)
+	Chk("countcharsoftype(S1, 20) = 3 vowels",                  stzenginestringcountcharsoftype(BS(tS1), 20), 3)
+	Chk("countcharsoftype(S1, 99) = 0: no such type",           stzenginestringcountcharsoftype(BS(tS1), 99), 0)
+	Chk("chartypeat(S1, 2) = 4: e is lower",                    stzenginestringchartypeat(BS(tS1), 2), 4)
+	Chk("chartypeat(S1, 6) = 2: a space",                       stzenginestringchartypeat(BS(tS1), 6), 2)
+	Chk("chartypeat(S1, 13) = 1: a digit",                      stzenginestringchartypeat(BS(tS1), 13), 1)
+	Chk("chartypeat(a comma, 2) = 5: anything else",            stzenginestringchartypeat(BS("a,"), 2), 5)
+	Chk("chartypeat(S1, 16) = -1: past the end",                stzenginestringchartypeat(BS(tS1), 16), -1)
+	Chk("chartypeat(S1, 0) = -1",                               stzenginestringchartypeat(BS(tS1), 0), -1)
+	Chk("chartypeat(an ideograph, 1) = 0: a letter with no case", stzenginestringchartypeat(BS(Char(230) + Char(151) + Char(165)), 1), 0)
+	Chk("charunicodeat(S, 2) = 233",                            stzenginestringcharunicodeat(xS, 2), 233)
+	Chk("charunicodeat(S, 6) = -1",                             stzenginestringcharunicodeat(xS, 6), -1)
+	Chk("charcategorystringat(S1, 6) = Zs",                     stzenginestringcharcategorystringat(BS(tS1), 6), "Zs")
+	Chk("charcategorystringat(S1, 99) = the empty text",        stzenginestringcharcategorystringat(BS(tS1), 99), "")
+	Chk("charcategoryat(S1, 13) = 9: Nd",                       stzenginestringcharcategoryat(BS(tS1), 13), 9)
+	Chk("charispunctuationat(S1, 99) = -1",                     stzenginestringcharispunctuationat(BS(tS1), 99), -1)
+	Chk("uniquechars(S) = a e-acute b c",                       DataOf(stzenginestringuniquechars(xS)), "a" + tE + "bc")
+	Chk("uniquecharscount(S) = 4",                              stzenginestringuniquecharscount(xS), 4)
+	Chk("countuniquechars(S) = 4",                              stzenginestringcountuniquechars(xS), 4)
+	Chk("duplicatedchars(a e-acute a e-acute) = a, e-acute",    DataOf(stzenginestringduplicatedchars(BS("a" + tE + "a" + tE))), "a" + Char(0) + tE)
+	Chk("countchar(S, 233) = 2",                                stzenginestringcountchar(xS, 233), 2)
+	Chk("countleadingchar(e-acute e-acute a, 233) = 2",         stzenginestringcountleadingchar(BS(tE + tE + "a"), 233), 2)
+	Chk("counttrailingchar(a e-acute e-acute, 233) = 2",        stzenginestringcounttrailingchar(BS("a" + tE + tE), 233), 2)
+	Chk("countanychar(S, e-acute c) = 3",                       stzenginestringcountanychar(xS, tE + "c"), 3)
+	Chk("countruns(the empty text) = 0",                        stzenginestringcountruns(BS("")), 0)
+	Chk("longestrun(ab) = 1",                                   stzenginestringlongestrun(BS("ab")), 1)
+	Chk("countsentences(Mr. Smith left. He ran.) = 2: Mr. is no end", stzenginestringcountsentences(BS("Mr. Smith left. He ran.")), 2)
+	Chk("countparagraphs(a, 3 line feeds, b, 2 line feeds, c) = 3", stzenginestringcountparagraphs(BS("a" + Char(10) + Char(10) + Char(10) + "b" + Char(10) + Char(10) + "c")), 3)
+	Chk("countwordsmatching(ab  ab abc, ab) = 2",               stzenginestringcountwordsmatching(BS("ab  ab abc"), "ab"), 2)
+	Chk("digitsum(a9b9) = 18",                                  stzenginestringdigitsum(BS("a9b9")), 18)
+	Chk("countvowels(A E e-acute) = 2: ASCII only",             stzenginestringcountvowels(BS("AE" + tE)), 2)
+	Chk("countconsonants(B C e-acute) = 2",                     stzenginestringcountconsonants(BS("BC" + tE)), 2)
+	Chk("isarabic(the empty text) = 0",                         stzenginestringisarabic(BS("")), 0)
+	Chk("islatin(ab1) = 0: a digit is no Latin letter",         stzenginestringislatin(BS("ab1")), 0)
+	Chk("hasarabic(abc) = 0",                                   stzenginestringhasarabic(BS("abc")), 0)
+	Chk("extractcharsoftype(S1, 3) = HW",                       DataOf(stzenginestringextractcharsoftype(BS(tS1), 3)), "HW")
+	Chk("findcharsoftype(S, 0): 5 letters",                     BCount(stzenginestringfindcharsoftype(xS, 0)), 5)
+	Chk("countlatin(S) = 5: e-acute is Latin-1",                stzenginestringcountlatin(xS), 5)
+	Chk("countletters(S) = 5",                                  stzenginestringcountletters(xS), 5)
+end
+
+# ---- B3: the null handle (16) ----------------------------------------------------------------------------------------------
+
+func SceneB3
+	Chk("findfirst(0, a) = -1",                                 stzenginestringfindfirst(0, "a"), -1)
+	Chk("findfirstfrom(0, a, 1) = -1",                          stzenginestringfindfirstfrom(0, "a", 1), -1)
+	Chk("bytetocp(0, 1) = -1",                                  stzenginestringbytetocp(0, 1), -1)
+	Chk("countof(0, a) = 0",                                    stzenginestringcountof(0, "a"), 0)
+	Chk("contains(0, a) = 0",                                   stzenginestringcontains(0, "a"), 0)
+	Chk("startswith(0, the empty text) = 0",                    stzenginestringstartswith(0, ""), 0)
+	Chk("find(0, a): an empty find result",                     BCount(stzenginestringfind(0, "a")), 0)
+	Chk("findchar(0, 97) answers the null handle 0",            stzenginestringfindchar(0, 97), 0)
+	Chk("countletters(0) = 0",                                  stzenginestringcountletters(0), 0)
+	Chk("chartypeat(0, 1) = -1",                                stzenginestringchartypeat(0, 1), -1)
+	Chk("uniquechars(0) answers the null handle 0",             stzenginestringuniquechars(0), 0)
+	Chk("duplicatesubstringscs(0, 1) answers an empty string",  DataOf(stzenginestringduplicatesubstringscs(0, 1)), "")
+	Chk("ssectioncp(0, 1, 2) answers the null handle 0",        stzenginestringssectioncp(0, 1, 2), 0)
+	Chk("equals(0, 0) = 0",                                     stzenginestringequals(0, 0), 0)
+	Chk("charcategorystringat(0, 1) = the empty text",          stzenginestringcharcategorystringat(0, 1), "")
+	Chk("findpositionscs(0, a, 1) is an empty list",            Len(stzenginestringfindpositionscs(0, "a", 1)), 0)
+end
+
+# ---- B4: the input rule (13) -----------------------------------------------------------------------------------------------
+# The cases are written in string_refusal_b.haro; each is named here by its word.
+
+func SceneB4
+	ChkRefused("findfirst(h, 42): a number where a text is wanted", "b", "numneedle")
+	ChkRefused("findfirstfrom(h, a, -1): a negative start", "b", "negstart")
+	ChkRefused("findfirstfrom(h, a, 1.5): a fraction of a codepoint", "b", "fracstart")
+	ChkRefused("findnth(h, a, 2147483648): past the largest i32", "b", "bignth")
+	ChkRefused("bytetocp(h, 2147483648): a byte position past 2^31 - 1", "b", "bigbyte")
+	ChkRefused("countchar(h, -1): a negative codepoint", "b", "negcp")
+	ChkRefused("findchar(h, 4294967296): past the largest u32", "b", "bigcp")
+	ChkRefused("ssectioncp(h, 1.5, 2): a fraction of a codepoint", "b", "fracsection")
+	ChkRefused("chartypeat(h, " + $tQ + "1" + $tQ + "): a text where a number is wanted", "b", "textindex")
+	ChkRefused("findcs(h, a): one argument missing", "b", "missing")
+	ChkRefused("countletters(h, 1): one argument too many", "b", "extra")
+	ChkRefused("contains on a freed string's handle", "b", "stale")
+	ChkAnswer("after a refusal the library answers the next call: findfirst(abc, c) = 3", "b", "after", "3")
+end

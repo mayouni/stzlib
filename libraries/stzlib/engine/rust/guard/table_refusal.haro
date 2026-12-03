@@ -1,0 +1,121 @@
+# table_refusal.haro -- one case of scene 12 of table_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_TABLE_DLL names (and, for the case
+# valueastable, the stz_value library STZ_VALUE_DLL names), runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro table_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TABLE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	# a table of two columns and two rows: a = 1, 2; b = x, y
+	xH = stzenginetablenew()
+	stzenginetableaddcol(xH, "a")
+	stzenginetableaddcol(xH, "b")
+	stzenginetableaddrow(xH)
+	stzenginetableaddrow(xH)
+	stzenginetablesetcellint(xH, 0, 0, 1)
+	stzenginetablesetcellint(xH, 0, 1, 2)
+	stzenginetablesetcellstring(xH, 1, 0, "x")
+	stzenginetablesetcellstring(xH, 1, 1, "y")
+	xI = Pow(10, 400)
+	if tCase = "free"
+		xA = stzenginetablefree(xH)
+	elseif tCase = "freetwice"
+		xA = stzenginetablefree(xH)
+		xA = stzenginetablefree(xH)
+	elseif tCase = "stalenumrows"
+		stzenginetablefree(xH)
+		xA = stzenginetablenumrows(xH)
+	elseif tCase = "staleaddrow"
+		stzenginetablefree(xH)
+		xA = stzenginetableaddrow(xH)
+	elseif tCase = "staleclone"
+		stzenginetablefree(xH)
+		xA = stzenginetableclone(xH)
+	elseif tCase = "nohandle"
+		xA = stzenginetablenumrows(12345)
+	elseif tCase = "texthandle"
+		xA = stzenginetablenumrows("t")
+	elseif tCase = "tableasvalue"
+		xA = stzenginetablecountincol(xH, 0, xH)
+	elseif tCase = "valueastable"
+		tValueDll = SysGet("STZ_VALUE_DLL")
+		if tValueDll = ""
+			Raise("CANNOT RUN: STZ_VALUE_DLL is not set")
+		end
+		LoadLib(tValueDll)
+		xV = stzenginevaluenewint(5)
+		xA = stzenginetablenumrows(xV)
+	elseif tCase = "fraction"
+		xA = stzenginetablegetcellint(xH, 0.5, 0)
+	elseif tCase = "nan"
+		xA = stzenginetablegetcellint(xH, xI - xI, 0)
+	elseif tCase = "infinity"
+		xA = stzenginetablegetcellint(xH, xI, 0)
+	elseif tCase = "abovei64"
+		xA = stzenginetablegetcellint(xH, 10000000000000000000.0f, 0)
+	elseif tCase = "abovei32"
+		xA = stzenginetablesorton(xH, 0, 3000000000)
+	elseif tCase = "numbername"
+		xA = stzenginetableaddcol(xH, 5)
+	elseif tCase = "textvalue"
+		xA = stzenginetablesetcellint(xH, 0, 0, "7")
+	elseif tCase = "inexactfloat"
+		xA = stzenginetablesetcellfloat(xH, 0, 0, 1152921504606846977)
+	elseif tCase = "extra"
+		xA = stzenginetablenumrows(xH, 1)
+	elseif tCase = "missing"
+		xA = stzenginetableaddcol(xH)
+	elseif tCase = "bigfloatcell"
+		stzenginetablesetcellfloat(xH, 0, 0, 1000000000000000000000.0f)
+		xA = stzenginetablegetcellint(xH, 0, 0)
+	elseif tCase = "nancell"
+		stzenginetablesetcellfloat(xH, 0, 0, xI - xI)
+		xA = stzenginetablegetcellint(xH, 0, 0)
+	elseif tCase = "fillnolist"
+		xA = stzenginetablefill(stzenginetablenew(), 5)
+	elseif tCase = "fillbig"
+		xA = stzenginetablefill(stzenginetablenew(), [["a", [1, 1000000000000000000000.0f]]])
+	elseif tCase = "fillbigafter"
+		xF = stzenginetablenew()
+		try
+			stzenginetablefill(xF, [["a", [1, 1000000000000000000000.0f]]])
+		catch e
+			xA = 0
+		end
+		xA = stzenginetablenumcols(xF)
+	elseif tCase = "fillnan"
+		xA = stzenginetablefill(stzenginetablenew(), [["a", [xI - xI]]])
+	elseif tCase = "pivotneg"
+		xA = stzenginepivotgroupby1(xH, 0, 0, -1)
+	elseif tCase = "crosstab256"
+		xA = stzenginepivotcrosstab1(xH, 0, 1, 0, 256, 0, 0, "", "", "")
+	elseif tCase = "crosstabneg"
+		xA = stzenginepivotcrosstab1(xH, 0, 1, 0, -1, 0, 0, "", "", "")
+	elseif tCase = "findnumber"
+		xA = stzenginetablefindcellstringcs(xH, 5, 1)
+	elseif tCase = "crosstablabel"
+		xA = stzenginepivotcrosstab1(xH, 0, 1, 0, 0, 1, 1, 5, "", "")
+	elseif tCase = "after"
+		try
+			stzenginetablegetcellint(xH, 0.5, 0)
+		catch e
+			xA = 0
+		end
+		xA = stzenginetablenumrows(xH)
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

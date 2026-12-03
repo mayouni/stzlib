@@ -1,0 +1,940 @@
+# reactor_guard.haro -- the frozen host guard of the reactor group, on haro.exe, on the loopback only
+#
+# WHAT THIS IS. The 47 names a stz_reactor library registers, called as the library's reactive, cluster and message-
+# plane code calls them, and compared with values fixed BEFORE either library ran: read from engine/src/reactor.zig,
+# stzm.zig, http_framing.zig, calib.zig and ring_bridge_reactor.zig at stzlib 9f08c4dec and worked out by hand (the
+# STZM frames byte by byte from stzm.zig's layout: "STZM", version 1, flags, payload length u32 LE, correlation id
+# u64 LE, 32 zero bytes, then the payload).
+#
+# A reactor runs jobs off the caller's thread -- timers, TCP requests, child processes, HTTP requests -- and servers
+# whose events (1 accept, 2 data, 3 closed) a program drains with poll and await. Every server and every request here
+# is on 127.0.0.1, within this one reactor library: its own server is what its own TCP and HTTP requests reach. Every
+# wait is bounded. The child processes are Windows' cmd and ping (ping of 127.0.0.1 only): the guard RUNS ON Windows.
+# TLS is exercised only up to the checks made before any connection (certificates that cannot be read, a verification
+# switched off without naming the insecure mode). Scene 11 sends, answers and packs 5 MiB, past each 4 MiB buffer the
+# Zig bridge answers from (tcp_body_buf, srv_body_buf, stzm_buf), and asserts the whole answer: there the Zig bridge
+# answers an empty text, -3 or an empty frame.
+#
+#   0  the seam                 1  timers and the job table        2  a TCP request against the reactor's own server
+#   3  HTTP and STZM framing    4  the bounded inbox                5  client channels
+#   6  child processes          7  HTTP requests as jobs            8  STZM frames
+#   9  TLS, before the wire     10 the null handle and a destroyed reactor
+#   11 answers of 5 MiB         12 the input rule, each case in a child process (reactor_refusal.haro)
+#
+# THE LAW. This file and reactor_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:
+#   STZ_REACTOR_DLL=<absolute path of the library under test> haro reactor_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 185 (47 + 11 + 16 + 10 + 12 + 12 + 12 + 9 + 22 + 9 + 6 + 4 + 15, as $nExpected sums them).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 47 + 11 + 16 + 10 + 12 + 12 + 12 + 9 + 22 + 9 + 6 + 4 + 15
+$tDll = SysGet("STZ_REACTOR_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_REACTOR_DLL does not name a library (the library under test)"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "reactor guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tCrlf = Char(13) + Char(10)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 12, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. timers and the job table", 1)
+Scene("2. a TCP request against the reactor's own server", 2)
+Scene("3. HTTP and STZM framing", 3)
+Scene("4. the bounded inbox", 4)
+Scene("5. client channels", 5)
+Scene("6. child processes", 6)
+Scene("7. HTTP requests as jobs", 7)
+Scene("8. STZM frames", 8)
+Scene("9. TLS, before the wire", 9)
+Scene("10. the null handle and a destroyed reactor", 10)
+Scene("11. answers of 5 MiB, past the Zig bridge's 4 MiB buffers", 11)
+Scene("12. the input rule: a value the type cannot hold is refused, never converted", 12)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "reactor guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneTimers()
+		elseif nWhich = 2
+			SceneTcp()
+		elseif nWhich = 3
+			SceneFraming()
+		elseif nWhich = 4
+			SceneInbox()
+		elseif nWhich = 5
+			SceneChannels()
+		elseif nWhich = 6
+			SceneSpawn()
+		elseif nWhich = 7
+			SceneCurl()
+		elseif nWhich = 8
+			SceneStzm()
+		elseif nWhich = 9
+			SceneTls()
+		elseif nWhich = 10
+			SceneNull()
+		elseif nWhich = 11
+			SceneSize()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# a text as the report shows it: bytes outside 32..126 as \xNN, at most 120 bytes
+func Shown(xText)
+	if not IsString(xText)
+		return String(xText)
+	end
+	tOut = ""
+	nLen = Len(xText)
+	nTo = nLen
+	if nTo > 120
+		nTo = 120
+	end
+	for i = 1 to nTo
+		nA = Ascii(xText[i])
+		if nA < 32 or nA > 126
+			tOut = tOut + "\x" + Hex(nA)
+		else
+			tOut = tOut + xText[i]
+		end
+	end
+	if nLen > 120
+		tOut = tOut + "... (" + String(nLen) + " bytes)"
+	end
+	return tOut
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + Shown(xGot) + "], wanted [" + Shown(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "reactor_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	tLow = Lower(tGot)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	bOwn = SubStr(tLow, "stzenginereactor") > 0 or SubStr(tLow, "stzenginestzm") > 0
+	if Left(tGot, 8) = "REFUSED " and bOwn and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a text of the given byte values
+func Bytes(vValues)
+	tOut = ""
+	for i = 1 to Len(vValues)
+		tOut = tOut + Char(vValues[i])
+	end
+	return tOut
+end
+
+func Ms(nT0)
+	return (Clock() - nT0) * 1000 / ClocksPerSecond()
+end
+
+# waits, bounded by nMs, until the server's queued data events reach nDepth and its overflows nOverflow
+func WaitInbox(xR, nSid, nDepth, nOverflow, nMs)
+	nT0 = Clock()
+	while Ms(nT0) < nMs
+		if stzenginereactorserverpendingdata(xR, nSid) >= nDepth and stzenginereactorserveroverflow(xR, nSid) >= nOverflow
+			return 1
+		end
+		SysSleep(10)
+	end
+	return 0
+end
+
+# waits, bounded by nMs, for the server's next DATA event, passing over accept and closed events (a connection an
+# earlier exchange closed reports its close first): 1 when one came, its conn and bytes then read with lastconn and
+# lastdata; 0 when none came in time
+func AwaitData(xR, nSid, nMs)
+	nT0 = Clock()
+	while Ms(nT0) < nMs
+		if stzenginereactorserverawait(xR, nSid, 50) = 2
+			return 1
+		end
+	end
+	return 0
+end
+
+# a number below 2^32 as 4 bytes, little-endian
+func U32Le(nValue)
+	tOut = ""
+	nV = nValue
+	for k = 1 to 4
+		nLow = nV % 256
+		tOut = tOut + Char(nLow)
+		nV = Floor((nV - nLow) / 256)
+	end
+	return tOut
+end
+
+# the 50-byte STZM header for a payload of nLen bytes (nLen below 256), flags nFlags, correlation id 0
+func StzmHead(nFlags, nLen)
+	return "STZM" + Char(1) + Char(nFlags) + Char(nLen) + Copy(Char(0), 3) + Copy(Char(0), 8) + Copy(Char(0), 32)
+end
+
+# ---- scene 0: the seam (47) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xR = 0
+	nSid = 0
+	nP = 0
+	nJob = 0
+	tFrame = ""
+	try
+		Chk("stzenginereactorversion answers a text that is not empty", Len(stzenginereactorversion()) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorversion raised: " + e
+	end
+	try
+		Chk("stzenginereactorselftest answers 1: one timer fired", stzenginereactorselftest(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorselftest raised: " + e
+	end
+	try
+		xR = stzenginereactorcreate()
+		Chk("stzenginereactorcreate answers a handle above 0", xR > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorcreate raised: " + e
+	end
+	try
+		Chk("stzenginereactorsubmittimer answers job 1 on a new reactor", stzenginereactorsubmittimer(xR, 1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorsubmittimer raised: " + e
+	end
+	try
+		Chk("stzenginereactorawait answers 0 when it fires", stzenginereactorawait(xR, 1, 2000), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorawait raised: " + e
+	end
+	try
+		Chk("stzenginereactorpoll answers -2 for a job already drained", stzenginereactorpoll(xR, 1), -2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorpoll raised: " + e
+	end
+	try
+		Chk("stzenginereactorjobstate answers -2 for a job it never had", stzenginereactorjobstate(xR, 999), -2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorjobstate raised: " + e
+	end
+	try
+		Chk("stzenginereactorpending answers 0", stzenginereactorpending(xR), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorpending raised: " + e
+	end
+	try
+		nSid = stzenginereactorlisten(xR, "127.0.0.1", 0, 0)
+		Chk("stzenginereactorlisten answers server 2: ids count jobs and servers alike", nSid, 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorlisten raised: " + e
+	end
+	try
+		nP = stzenginereactorserverport(xR, nSid)
+		Chk("stzenginereactorserverport answers the bound port, above 0", nP > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserverport raised: " + e
+	end
+	try
+		Chk("stzenginereactorserverconns answers 0", stzenginereactorserverconns(xR, nSid), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserverconns raised: " + e
+	end
+	try
+		Chk("stzenginereactorserverpoll answers 0: no event", stzenginereactorserverpoll(xR, nSid), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserverpoll raised: " + e
+	end
+	try
+		Chk("stzenginereactorserverawait answers 0 after 10 ms of none", stzenginereactorserverawait(xR, nSid, 10), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserverawait raised: " + e
+	end
+	try
+		Chk("stzenginereactorserverlastconn answers 0 before any event", stzenginereactorserverlastconn(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserverlastconn raised: " + e
+	end
+	try
+		Chk("stzenginereactorserverlastdata answers an empty text", stzenginereactorserverlastdata(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserverlastdata raised: " + e
+	end
+	try
+		Chk("stzenginereactorserverwrite answers 0: queued", stzenginereactorserverwrite(xR, nSid, 99, "x", 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserverwrite raised: " + e
+	end
+	try
+		Chk("stzenginereactorserversetinbox answers 0", stzenginereactorserversetinbox(xR, nSid, 0, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserversetinbox raised: " + e
+	end
+	try
+		Chk("stzenginereactorserveroverflow answers 0", stzenginereactorserveroverflow(xR, nSid), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserveroverflow raised: " + e
+	end
+	try
+		Chk("stzenginereactorserverpendingdata answers 0", stzenginereactorserverpendingdata(xR, nSid), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserverpendingdata raised: " + e
+	end
+	try
+		Chk("stzenginereactorservercloseconn answers 0: queued", stzenginereactorservercloseconn(xR, nSid, 99), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorservercloseconn raised: " + e
+	end
+	try
+		nJob = stzenginereactorsubmittcp(xR, "127.0.0.1", nP, "seam")
+		Chk("stzenginereactorsubmittcp answers job 3", nJob, 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorsubmittcp raised: " + e
+	end
+	try
+		stzenginereactorserverawait(xR, nSid, 3000)
+		nC = stzenginereactorserverlastconn()
+		stzenginereactorserverawait(xR, nSid, 3000)
+		stzenginereactorserverwrite(xR, nSid, nC, "ok", 1)
+		Chk("stzenginereactortcpawait answers what the server wrote back: ok", stzenginereactortcpawait(xR, nJob, 3000), "ok")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactortcpawait raised: " + e
+	end
+	try
+		Chk("stzenginereactortcppoll answers an empty text for a drained job", stzenginereactortcppoll(xR, nJob), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactortcppoll raised: " + e
+	end
+	try
+		Chk("stzenginereactortcplaststatus answers 0", stzenginereactortcplaststatus(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactortcplaststatus raised: " + e
+	end
+	try
+		Chk("stzenginereactorserverstop answers 0", stzenginereactorserverstop(xR, nSid), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorserverstop raised: " + e
+	end
+	try
+		nJob = stzenginereactorsubmitspawn(xR, "cmd" + Char(10) + "/c" + Char(10) + "echo" + Char(10) + "seam")
+		Chk("stzenginereactorsubmitspawn answers a job above 0", nJob > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorsubmitspawn raised: " + e
+	end
+	try
+		Chk("stzenginereactorspawnawait answers the child's output", stzenginereactorspawnawait(xR, nJob, 10000), "seam" + $tCrlf)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorspawnawait raised: " + e
+	end
+	try
+		Chk("stzenginereactorspawnpoll answers an empty text for a drained job", stzenginereactorspawnpoll(xR, nJob), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorspawnpoll raised: " + e
+	end
+	try
+		Chk("stzenginereactorspawnlaststatus answers the exit code 0", stzenginereactorspawnlaststatus(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorspawnlaststatus raised: " + e
+	end
+	try
+		Chk("stzenginereactorspawnkill answers -2 for a job no longer held", stzenginereactorspawnkill(xR, nJob, 9), -2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorspawnkill raised: " + e
+	end
+	try
+		Chk("stzenginereactorconnect answers a channel above 0", stzenginereactorconnect(xR, "127.0.0.1", 1, 0) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorconnect raised: " + e
+	end
+	try
+		Chk("stzenginereactorconnecttls answers -18 when verification is 0", stzenginereactorconnecttls(xR, "127.0.0.1", 1, 0, "", "", "", 0), -18)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorconnecttls raised: " + e
+	end
+	try
+		Chk("stzenginereactorlistentls answers -13 for a certificate that cannot be read",
+			stzenginereactorlistentls(xR, "127.0.0.1", 0, 1, "no-such-cert.pem", "no-such-key.pem", "", 0), -13)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorlistentls raised: " + e
+	end
+	try
+		Chk("stzenginereactortlsrequest answers an empty text when verification is 0", stzenginereactortlsrequest("127.0.0.1", 1, "x", "", "", "", 0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactortlsrequest raised: " + e
+	end
+	try
+		Chk("stzenginereactortlsclientstatus answers -18", stzenginereactortlsclientstatus(), -18)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactortlsclientstatus raised: " + e
+	end
+	try
+		tFrame = stzenginestzmpack(1, 0, 0, 0)
+		Chk("stzenginestzmpack answers a frame of 59 bytes", Len(tFrame), 59)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestzmpack raised: " + e
+	end
+	try
+		Chk("stzenginestzmunpack answers the value: 1", stzenginestzmunpack(tFrame), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestzmunpack raised: " + e
+	end
+	try
+		Chk("stzenginestzmframelen answers 59", stzenginestzmframelen(tFrame), 59)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestzmframelen raised: " + e
+	end
+	try
+		Chk("stzenginestzmlaststatus answers 0", stzenginestzmlaststatus(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestzmlaststatus raised: " + e
+	end
+	try
+		Chk("stzenginestzmlastcorrelation answers 0", stzenginestzmlastcorrelation(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestzmlastcorrelation raised: " + e
+	end
+	try
+		Chk("stzenginestzmlastflags answers 0", stzenginestzmlastflags(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestzmlastflags raised: " + e
+	end
+	try
+		Chk("stzenginestzmnetdefaults answers a list of 3", Len(stzenginestzmnetdefaults()), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestzmnetdefaults raised: " + e
+	end
+	try
+		nJob = stzenginereactorsubmitcurl(xR, 9, "http://127.0.0.1:1/", "")
+		Chk("stzenginereactorsubmitcurl answers a job above 0", nJob > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorsubmitcurl raised: " + e
+	end
+	try
+		Chk("stzenginereactorcurlawait answers an empty text for method 9", stzenginereactorcurlawait(xR, nJob, 5000), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorcurlawait raised: " + e
+	end
+	try
+		Chk("stzenginereactorcurlpoll answers an empty text for a drained job", stzenginereactorcurlpoll(xR, nJob), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorcurlpoll raised: " + e
+	end
+	try
+		Chk("stzenginereactorcurllaststatus answers -1", stzenginereactorcurllaststatus(), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactorcurllaststatus raised: " + e
+	end
+	try
+		Chk("stzenginereactordestroy answers 0", stzenginereactordestroy(xR), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereactordestroy raised: " + e
+	end
+end
+
+# ---- scene 1: timers and the job table (11) ---------------------------------------------------------------------------------
+# reactor.zig: a job id from 1, one counter per reactor; poll answers -2 for an id not held, -1 while it runs, else
+# its status (0 for a timer) and drains it; jobstate answers the same without draining; await polls until its timeout,
+# then answers -1.
+
+func SceneTimers
+	xR = stzenginereactorcreate()
+	nJ = stzenginereactorsubmittimer(xR, 300)
+	Chk("a first timer of 300 ms: job 1",              nJ, 1)
+	Chk("...poll at once: -1, it runs",                stzenginereactorpoll(xR, nJ), -1)
+	Chk("...jobstate: -1",                             stzenginereactorjobstate(xR, nJ), -1)
+	Chk("...await of 10 ms: -1, the timeout",          stzenginereactorawait(xR, nJ, 10), -1)
+	Chk("...await of 2 s: 0",                          stzenginereactorawait(xR, nJ, 2000), 0)
+	Chk("...drained: jobstate -2",                     stzenginereactorjobstate(xR, nJ), -2)
+	nJ = stzenginereactorsubmittimer(xR, 1)
+	Chk("the next id is 2",                            nJ, 2)
+	nT0 = Clock()
+	nDone = 0
+	while Ms(nT0) < 2000 and nDone = 0
+		if stzenginereactorjobstate(xR, nJ) = 0
+			nDone = 1
+		end
+		SysSleep(5)
+	end
+	Chk("a fired timer not yet polled: jobstate 0",    stzenginereactorjobstate(xR, nJ), 0)
+	Chk("...poll drains it: 0, then -2",               String(stzenginereactorpoll(xR, nJ)) + " " + String(stzenginereactorpoll(xR, nJ)), "0 -2")
+	nT0 = Clock()
+	nJ = stzenginereactorsubmittimer(xR, 50)
+	stzenginereactorawait(xR, nJ, 3000)
+	nMs = Ms(nT0)
+	Chk("a timer of 50 ms is awaited after at least 40 ms and within 1 s", nMs >= 40 and nMs < 1000, true)
+	nZeros = 0
+	vJobs = []
+	for k = 1 to 10
+		vJobs + stzenginereactorsubmittimer(xR, 20)
+	end
+	for k = 1 to 10
+		if stzenginereactorawait(xR, vJobs[k], 3000) = 0
+			nZeros = nZeros + 1
+		end
+	end
+	Chk("10 timers of 20 ms: each awaited to 0",       nZeros, 10)
+	stzenginereactordestroy(xR)
+end
+
+# ---- scene 2: a TCP request against the reactor's own server (16) -----------------------------------------------------------
+# A TCP request job connects, writes its payload and reads to the end of the stream; the server (raw mode) reports
+# accept, data and closed events.
+
+func SceneTcp
+	xR = stzenginereactorcreate()
+	nSid = stzenginereactorlisten(xR, "127.0.0.1", 0, 0)
+	nP = stzenginereactorserverport(xR, nSid)
+	nJob = stzenginereactorsubmittcp(xR, "127.0.0.1", nP, "hello")
+	Chk("the server accepts: event 1",                 stzenginereactorserverawait(xR, nSid, 3000), 1)
+	nC = stzenginereactorserverlastconn()
+	Chk("...its first connection is conn 1",           nC, 1)
+	Chk("...one live connection",                      stzenginereactorserverconns(xR, nSid), 1)
+	Chk("the payload arrives: event 2",                stzenginereactorserverawait(xR, nSid, 3000), 2)
+	Chk("...hello",                                    stzenginereactorserverlastdata(), "hello")
+	Chk("...from conn 1",                              stzenginereactorserverlastconn(), 1)
+	Chk("a write with close-after: 0",                 stzenginereactorserverwrite(xR, nSid, nC, "world", 1), 0)
+	Chk("the request reads to the end: world",         stzenginereactortcpawait(xR, nJob, 3000), "world")
+	Chk("...status 0",                                 stzenginereactortcplaststatus(), 0)
+	Chk("the server reports the close: event 3",       stzenginereactorserverawait(xR, nSid, 3000), 3)
+	Chk("...no live connection",                       stzenginereactorserverconns(xR, nSid), 0)
+	nJob = stzenginereactorsubmittcp(xR, "127.0.0.1", 1, "x")
+	Chk("a request to a port nobody listens on: an empty text", stzenginereactortcpawait(xR, nJob, 10000), "")
+	Chk("...a negative status",                        stzenginereactortcplaststatus() < 0, true)
+	Chk("listen on a port in use: a negative answer",  stzenginereactorlisten(xR, "127.0.0.1", nP, 0) < 0, true)
+	Chk("listen on a host that is no address: -1",     stzenginereactorlisten(xR, "not.an.ip", 0, 0), -1)
+	nL = stzenginereactorlisten(xR, "localhost", 0, 0)
+	Chk("listen on localhost, read as 127.0.0.1: a server",  nL > 0, true)
+	stzenginereactorserverstop(xR, nL)
+	stzenginereactorserverstop(xR, nSid)
+	stzenginereactordestroy(xR)
+end
+
+# ---- scene 3: HTTP and STZM framing (10) ------------------------------------------------------------------------------------
+# Mode 1: one complete HTTP/1.1 request (head and Content-Length body) per data event. Mode 2: one complete STZM frame
+# per data event; bytes that prove not to be a frame close the connection.
+
+func SceneFraming
+	xR = stzenginereactorcreate()
+	tN = $tCrlf
+	nSid = stzenginereactorlisten(xR, "127.0.0.1", 0, 1)
+	nP = stzenginereactorserverport(xR, nSid)
+	tA = "GET /a HTTP/1.1" + tN + "Host: x" + tN + tN
+	tB = "POST /b HTTP/1.1" + tN + "Content-Length: 3" + tN + tN + "abc"
+	nJob = stzenginereactorsubmittcp(xR, "127.0.0.1", nP, tA + tB)
+	stzenginereactorserverawait(xR, nSid, 3000)
+	nC = stzenginereactorserverlastconn()
+	Chk("two pipelined requests: the first is one event", stzenginereactorserverawait(xR, nSid, 3000), 2)
+	Chk("...exactly the first request",                stzenginereactorserverlastdata(), tA)
+	Chk("...then the second, its body with it",        String(stzenginereactorserverawait(xR, nSid, 3000)) + " " + String(stzenginereactorserverlastdata() = tB), "2 true")
+	stzenginereactorserverwrite(xR, nSid, nC, "HTTP/1.1 200 OK" + tN + "Content-Length: 0" + tN + tN, 1)
+	Chk("the answer reaches the request",              stzenginereactortcpawait(xR, nJob, 3000), "HTTP/1.1 200 OK" + tN + "Content-Length: 0" + tN + tN)
+	stzenginereactorserverstop(xR, nSid)
+	nSid = stzenginereactorlisten(xR, "127.0.0.1", 0, 2)
+	nP = stzenginereactorserverport(xR, nSid)
+	tF = stzenginestzmpack("hi", 0, 5, 0)
+	tG = stzenginestzmpack([1, 2], 0, 6, 0)
+	nJob = stzenginereactorsubmittcp(xR, "127.0.0.1", nP, tF + tG + "XXXX")
+	Chk("STZM mode: accept",                           stzenginereactorserverawait(xR, nSid, 3000), 1)
+	Chk("...a whole frame per event: the first",       String(stzenginereactorserverawait(xR, nSid, 3000)) + " " + String(stzenginereactorserverlastdata() = tF), "2 true")
+	Chk("...the second",                               String(stzenginereactorserverawait(xR, nSid, 3000)) + " " + String(stzenginereactorserverlastdata() = tG), "2 true")
+	Chk("...bytes that are no frame close the connection: event 3", stzenginereactorserverawait(xR, nSid, 3000), 3)
+	Chk("...and the request sees the end: an empty answer, status 0", stzenginereactortcpawait(xR, nJob, 3000) + String(stzenginereactortcplaststatus()), "0")
+	nSid2 = stzenginereactorlisten(xR, "127.0.0.1", 0, 0)
+	nJob = stzenginereactorsubmittcp(xR, "127.0.0.1", stzenginereactorserverport(xR, nSid2), "raw bytes")
+	stzenginereactorserverawait(xR, nSid2, 3000)
+	Chk("raw mode: the bytes as they come",            String(stzenginereactorserverawait(xR, nSid2, 3000)) + " " + stzenginereactorserverlastdata(), "2 raw bytes")
+	stzenginereactorserverstop(xR, nSid2)
+	stzenginereactorserverstop(xR, nSid)
+	stzenginereactordestroy(xR)
+end
+
+# ---- scene 4: the bounded inbox (12) ----------------------------------------------------------------------------------------
+# reactor.zig: at most cap DATA events queued; an overflow is counted, and the policy says what is lost -- 1 DropOldest
+# (the oldest queued), 2 DropNewest (the incoming one), 3 Refuse (the incoming one, and the connection is closed).
+# Two pipelined requests in one write (HTTP mode) are two data events at once.
+
+func InboxRun(xR, nPolicy)
+	tN = $tCrlf
+	nSid = stzenginereactorlisten(xR, "127.0.0.1", 0, 1)
+	stzenginereactorserversetinbox(xR, nSid, 1, nPolicy)
+	tA = "GET /first HTTP/1.1" + tN + tN
+	tB = "GET /second HTTP/1.1" + tN + tN
+	nJob = stzenginereactorsubmittcp(xR, "127.0.0.1", stzenginereactorserverport(xR, nSid), tA + tB)
+	WaitInbox(xR, nSid, 1, 1, 3000)
+	vOut = [stzenginereactorserverpendingdata(xR, nSid), stzenginereactorserveroverflow(xR, nSid)]
+	stzenginereactorserverawait(xR, nSid, 3000)
+	nK = stzenginereactorserverawait(xR, nSid, 3000)
+	tData = stzenginereactorserverlastdata()
+	vOut + nK
+	vOut + tData
+	vOut + stzenginereactorserverawait(xR, nSid, 1000)
+	stzenginereactorservercloseconn(xR, nSid, 1)
+	stzenginereactortcpawait(xR, nJob, 3000)
+	stzenginereactorserverstop(xR, nSid)
+	return vOut
+end
+
+func SceneInbox
+	xR = stzenginereactorcreate()
+	tN = $tCrlf
+	vR = InboxRun(xR, 2)
+	Chk("DropNewest: one queued, one overflow",        String(vR[1]) + " " + String(vR[2]), "1 1")
+	Chk("...the data event kept is the first",         String(vR[3]) + " " + String(vR[4] = "GET /first HTTP/1.1" + tN + tN), "2 true")
+	Chk("...and no other follows",                     vR[5], 0)
+	vR = InboxRun(xR, 1)
+	Chk("DropOldest: one queued, one overflow",        String(vR[1]) + " " + String(vR[2]), "1 1")
+	Chk("...the data event kept is the second",        String(vR[3]) + " " + String(vR[4] = "GET /second HTTP/1.1" + tN + tN), "2 true")
+	Chk("...and no other follows",                     vR[5], 0)
+	vR = InboxRun(xR, 3)
+	Chk("Refuse: one queued, one overflow",            String(vR[1]) + " " + String(vR[2]), "1 1")
+	Chk("...the data event kept is the first",         String(vR[3]) + " " + String(vR[4] = "GET /first HTTP/1.1" + tN + tN), "2 true")
+	Chk("...and the connection is closed: event 3",    vR[5], 3)
+	Chk("setinbox on a server it does not hold: -2",   stzenginereactorserversetinbox(xR, 999, 1, 1), -2)
+	Chk("overflow of a server it does not hold: -1",   stzenginereactorserveroverflow(xR, 999), -1)
+	Chk("pendingdata of a server it does not hold: -1", stzenginereactorserverpendingdata(xR, 999), -1)
+	stzenginereactordestroy(xR)
+end
+
+# ---- scene 5: client channels (12) ------------------------------------------------------------------------------------------
+# reactor.zig: a channel is a server with no listener and one outbound connection; link-up arrives as an accept event,
+# a failed dial as a closed event (conn 1 when the dial was refused, conn 0 when the host is no address); it then uses
+# the same write, poll and stop.
+
+func SceneChannels
+	xR = stzenginereactorcreate()
+	nSid = stzenginereactorlisten(xR, "127.0.0.1", 0, 0)
+	nP = stzenginereactorserverport(xR, nSid)
+	nCh = stzenginereactorconnect(xR, "127.0.0.1", nP, 0)
+	Chk("a channel id above 0",                        nCh > 0, true)
+	Chk("link-up: event 1 on the channel",             stzenginereactorserverawait(xR, nCh, 3000), 1)
+	Chk("...its conn is 1",                            stzenginereactorserverlastconn(), 1)
+	Chk("the server accepts it: event 1",              stzenginereactorserverawait(xR, nSid, 3000), 1)
+	nS1 = stzenginereactorserverlastconn()
+	stzenginereactorserverwrite(xR, nCh, 1, "ping", 0)
+	Chk("the channel writes; the server reads ping",   String(stzenginereactorserverawait(xR, nSid, 3000)) + " " + stzenginereactorserverlastdata(), "2 ping")
+	stzenginereactorserverwrite(xR, nSid, nS1, "pong", 0)
+	Chk("the server writes; the channel reads pong",   String(stzenginereactorserverawait(xR, nCh, 3000)) + " " + stzenginereactorserverlastdata(), "2 pong")
+	Chk("stop the channel: 0",                         stzenginereactorserverstop(xR, nCh), 0)
+	Chk("...the server sees the close: event 3",       stzenginereactorserverawait(xR, nSid, 3000), 3)
+	nT0 = Clock()
+	nGone = 0
+	while Ms(nT0) < 3000 and nGone = 0
+		if stzenginereactorserverpoll(xR, nCh) = -2
+			nGone = 1
+		end
+		SysSleep(5)
+	end
+	Chk("...and the stopped channel is forgotten: -2", stzenginereactorserverpoll(xR, nCh), -2)
+	nCh = stzenginereactorconnect(xR, "127.0.0.1", 1, 0)
+	Chk("a dial nobody answers: event 3",              stzenginereactorserverawait(xR, nCh, 10000), 3)
+	Chk("...for conn 1",                               stzenginereactorserverlastconn(), 1)
+	nCh = stzenginereactorconnect(xR, "not an ip", 80, 0)
+	Chk("a host that is no address: event 3 for conn 0", String(stzenginereactorserverawait(xR, nCh, 3000)) + " " + String(stzenginereactorserverlastconn()), "3 0")
+	stzenginereactorserverstop(xR, nSid)
+	stzenginereactordestroy(xR)
+end
+
+# ---- scene 6: child processes (12) ------------------------------------------------------------------------------------------
+# The program and its arguments joined by LF; the child's output and its exit code. A child killed with signal 9 ends
+# with code 1 (TerminateProcess). spawnkill: -2 a job not held, -3 a child already exited, -4 not a child.
+
+func SceneSpawn
+	xR = stzenginereactorcreate()
+	tL = Char(10)
+	nJ = stzenginereactorsubmitspawn(xR, "cmd" + tL + "/c" + tL + "echo" + tL + "hello")
+	Chk("cmd /c echo hello: its output",               stzenginereactorspawnawait(xR, nJ, 10000), "hello" + $tCrlf)
+	Chk("...exit code 0",                              stzenginereactorspawnlaststatus(), 0)
+	nJ = stzenginereactorsubmitspawn(xR, "cmd" + tL + "/c" + tL + "exit" + tL + "3")
+	Chk("cmd /c exit 3: no output",                    stzenginereactorspawnawait(xR, nJ, 10000), "")
+	Chk("...exit code 3",                              stzenginereactorspawnlaststatus(), 3)
+	nJ = stzenginereactorsubmitspawn(xR, "no-such-program-stz")
+	stzenginereactorspawnawait(xR, nJ, 10000)
+	Chk("a program that does not exist: a negative status", stzenginereactorspawnlaststatus() < 0, true)
+	nJ = stzenginereactorsubmitspawn(xR, "")
+	Chk("an empty command: no output",                 stzenginereactorspawnawait(xR, nJ, 10000), "")
+	Chk("...status -1",                                stzenginereactorspawnlaststatus(), -1)
+	nJ = stzenginereactorsubmitspawn(xR, "ping" + tL + "-n" + tL + "30" + tL + "127.0.0.1")
+	SysSleep(300)
+	Chk("a running child killed with 9: 0",            stzenginereactorspawnkill(xR, nJ, 9), 0)
+	stzenginereactorspawnawait(xR, nJ, 10000)
+	Chk("...it ends with code 1",                      stzenginereactorspawnlaststatus(), 1)
+	nJ = stzenginereactorsubmitspawn(xR, "cmd" + tL + "/c" + tL + "exit" + tL + "0")
+	nT0 = Clock()
+	while Ms(nT0) < 10000 and stzenginereactorjobstate(xR, nJ) != 0
+		SysSleep(10)
+	end
+	Chk("a child that exited, not yet drained: kill answers -3", stzenginereactorspawnkill(xR, nJ, 9), -3)
+	stzenginereactorspawnpoll(xR, nJ)
+	nT = stzenginereactorsubmittimer(xR, 1000)
+	Chk("kill of a timer: -4",                         stzenginereactorspawnkill(xR, nT, 9), -4)
+	Chk("kill of a job never held: -2",                stzenginereactorspawnkill(xR, 999, 9), -2)
+	stzenginereactordestroy(xR)
+end
+
+# ---- scene 7: HTTP requests as jobs (9) -------------------------------------------------------------------------------------
+# A request job runs the HTTP client off the caller's thread; here it reaches the reactor's own HTTP-mode server, which
+# the guard answers.
+
+func SceneCurl
+	xR = stzenginereactorcreate()
+	tN = $tCrlf
+	nSid = stzenginereactorlisten(xR, "127.0.0.1", 0, 1)
+	tU = "http://127.0.0.1:" + String(stzenginereactorserverport(xR, nSid)) + "/x"
+	nJ = stzenginereactorsubmitcurl(xR, 0, tU, "")
+	Chk("a GET job reaches the server: one request",   AwaitData(xR, nSid, 5000), 1)
+	nC = stzenginereactorserverlastconn()
+	Chk("...GET /x HTTP/1.1",                          Left(stzenginereactorserverlastdata(), 17), "GET /x HTTP/1.1" + tN)
+	stzenginereactorserverwrite(xR, nSid, nC, "HTTP/1.1 200 OK" + tN + "Content-Length: 2" + tN + "Connection: close" + tN + tN + "ok", 1)
+	Chk("...the job answers the body: ok",             stzenginereactorcurlawait(xR, nJ, 5000), "ok")
+	Chk("...status 200",                               stzenginereactorcurllaststatus(), 200)
+	nJ = stzenginereactorsubmitcurl(xR, 1, tU, "abc")
+	AwaitData(xR, nSid, 5000)
+	nC = stzenginereactorserverlastconn()
+	tReq = stzenginereactorserverlastdata()
+	Chk("a POST job sends its body last: abc",         Right(tReq, 3), "abc")
+	stzenginereactorserverwrite(xR, nSid, nC, "HTTP/1.1 201 Created" + tN + "Content-Length: 4" + tN + "Connection: close" + tN + tN + "made", 1)
+	Chk("...made, status 201",                         stzenginereactorcurlawait(xR, nJ, 5000) + " " + String(stzenginereactorcurllaststatus()), "made 201")
+	nJ = stzenginereactorsubmitcurl(xR, 0, "http://127.0.0.1:1/", "")
+	Chk("a port nobody listens on: an empty text",     stzenginereactorcurlawait(xR, nJ, 15000), "")
+	Chk("...status -1",                                stzenginereactorcurllaststatus(), -1)
+	nJ = stzenginereactorsubmitcurl(xR, 9, tU, "")
+	stzenginereactorcurlawait(xR, nJ, 5000)
+	Chk("method 9: status -1",                         stzenginereactorcurllaststatus(), -1)
+	stzenginereactorserverstop(xR, nSid)
+	stzenginereactordestroy(xR)
+end
+
+# ---- scene 8: STZM frames (22) ----------------------------------------------------------------------------------------------
+# stzm.zig: a 50-byte header, then one value. STZB: 1 + f64 LE, 2 + u32 LE length + bytes, 3 + u32 LE count + values.
+# msgpack (encoding 1, flag 16): an integer from -32 to 127 in one byte, 0xcc + 1 byte to 255, 0xd2 + 4 bytes past
+# 32767, 0xcb + f64 BE for a fraction; a text of up to 31 bytes as 0xa0 | length.
+
+func SceneStzm
+	tF = stzenginestzmpack(1, 0, 0, 0)
+	Chk("pack(1): the header, then 01 and 1.0 as f64 little-endian", tF = StzmHead(0, 9) + Bytes([1, 0, 0, 0, 0, 0, 0, 240, 63]), true)
+	Chk("pack(hi): 02, length 2, hi",                  stzenginestzmpack("hi", 0, 0, 0) = StzmHead(0, 7) + Bytes([2, 2, 0, 0, 0]) + "hi", true)
+	Chk("unpack(pack(1.5)) = 1.5",                     stzenginestzmunpack(stzenginestzmpack(1.5, 0, 7, 0)), "1.5")
+	Chk("...its correlation id 7",                     stzenginestzmlastcorrelation(), 7)
+	Chk("a correlation id of 2^40 is kept exactly",    String(stzenginestzmunpack(stzenginestzmpack(5, 0, 1099511627776, 0))) + " " + String(stzenginestzmlastcorrelation()), "5 1099511627776")
+	Chk("msgpack 42: one byte, a frame of 51",         stzenginestzmframelen(stzenginestzmpack(42, 1, 0, 0)), 51)
+	Chk("msgpack 42: the byte is 42",                  stzenginestzmpack(42, 1, 0, 0) = StzmHead(16, 1) + Char(42), true)
+	Chk("msgpack -1: one byte, ff",                    stzenginestzmpack(-1, 1, 0, 0) = StzmHead(16, 1) + Char(255), true)
+	Chk("msgpack 200: cc c8",                          stzenginestzmpack(200, 1, 0, 0) = StzmHead(16, 2) + Bytes([204, 200]), true)
+	Chk("msgpack 100000: d2 and 4 bytes big-endian",   stzenginestzmpack(100000, 1, 0, 0) = StzmHead(16, 5) + Bytes([210, 0, 1, 134, 160]), true)
+	Chk("msgpack 1.5: cb and 8 bytes, a frame of 59",  stzenginestzmframelen(stzenginestzmpack(1.5, 1, 0, 0)), 59)
+	Chk("msgpack hi: a2 hi",                           stzenginestzmpack("hi", 1, 0, 0) = StzmHead(16, 3) + Char(162) + "hi", true)
+	Chk("unpack of a msgpack frame: 42, flags 16",     String(stzenginestzmunpack(stzenginestzmpack(42, 1, 0, 0))) + " " + String(stzenginestzmlastflags()), "42 16")
+	tL = stzenginestzmpack([1, "a", [2]], 0, 0, 0)
+	Chk("a list [1, a, [2]] in STZB: a frame of 84",   stzenginestzmframelen(tL), 84)
+	vL = stzenginestzmunpack(tL)
+	vIn = vL[3]
+	Chk("...unpacked: 3 items, 1, a, and [2]",         String(Len(vL)) + " " + String(vL[1]) + " " + vL[2] + " " + String(vIn[1]), "3 1 a 2")
+	vL = stzenginestzmunpack(stzenginestzmpack([1, "a", [2]], 1, 0, 0))
+	vIn = vL[3]
+	Chk("...the same in msgpack",                      String(Len(vL)) + " " + String(vL[1]) + " " + vL[2] + " " + String(vIn[1]), "3 1 a 2")
+	stzenginestzmunpack(stzenginestzmpack(1, 0, 0, 3))
+	Chk("flags 3 are kept; the encoding bit is the encoding's", String(stzenginestzmlastflags()) + " " + String(stzenginestzmunpack(stzenginestzmpack(1, 1, 0, 3))) + " " + String(stzenginestzmlastflags()), "3 1 19")
+	Chk("framelen of a frame cut short: 0",            stzenginestzmframelen(Left(tF, 58)), 0)
+	Chk("framelen of two frames: the first's, 59",     stzenginestzmframelen(tF + tF), 59)
+	Chk("framelen of bytes that are no frame: 0",      stzenginestzmframelen("garbage, no frame at all, not even close to fifty bytes"), 0)
+	Chk("unpack of garbage: an empty text, status -1", stzenginestzmunpack("garbage") + String(stzenginestzmlaststatus()), "-1")
+	vD = stzenginestzmnetdefaults()
+	Chk("netdefaults: 2000 12000 13000, calib.zig's seeds", String(vD[1]) + " " + String(vD[2]) + " " + String(vD[3]), "2000 12000 13000")
+end
+
+# ---- scene 9: TLS, before the wire (9) --------------------------------------------------------------------------------------
+# reactor.zig's checks made before any connection: -18 a verification switched off without naming the insecure mode
+# (-1), -13 a certificate that cannot be read, -17 a CA file that cannot be read (for tlsrequest the status then stays
+# -4), -1 a connection that could not be made.
+
+func SceneTls
+	xR = stzenginereactorcreate()
+	Chk("connecttls with verify 0: -18",               stzenginereactorconnecttls(xR, "127.0.0.1", 1, 0, "", "", "", 0), -18)
+	Chk("connecttls with verify 5: -18",               stzenginereactorconnecttls(xR, "127.0.0.1", 1, 0, "", "", "", 5), -18)
+	Chk("connecttls with a client certificate that cannot be read: -13", stzenginereactorconnecttls(xR, "127.0.0.1", 1, 0, "no-such-cert.pem", "no-such-key.pem", "", -1), -13)
+	Chk("connecttls with a CA file that cannot be read: -17", stzenginereactorconnecttls(xR, "127.0.0.1", 1, 0, "", "", "no-such-ca.pem", 1), -17)
+	Chk("listentls with a certificate that cannot be read: -13", stzenginereactorlistentls(xR, "127.0.0.1", 0, 1, "no-such-cert.pem", "no-such-key.pem", "", 0), -13)
+	Chk("tlsrequest with verify 0: an empty text, status -18", stzenginereactortlsrequest("127.0.0.1", 1, "x", "", "", "", 0) + String(stzenginereactortlsclientstatus()), "-18")
+	Chk("tlsrequest with a CA file that cannot be read: status -4", stzenginereactortlsrequest("127.0.0.1", 1, "x", "", "", "no-such-ca.pem", 1) + String(stzenginereactortlsclientstatus()), "-4")
+	Chk("tlsrequest with a client certificate that cannot be read: status -4", stzenginereactortlsrequest("127.0.0.1", 1, "x", "no-such-cert.pem", "no-such-key.pem", "", -1) + String(stzenginereactortlsclientstatus()), "-4")
+	Chk("tlsrequest, insecure, to a port nobody listens on: status -1", stzenginereactortlsrequest("127.0.0.1", 1, "x", "", "", "", -1) + String(stzenginereactortlsclientstatus()), "-1")
+	stzenginereactordestroy(xR)
+end
+
+# ---- scene 10: the null handle and a destroyed reactor (6) ------------------------------------------------------------------
+
+func SceneNull
+	Chk("submittimer on the null handle 0: -1",        stzenginereactorsubmittimer(0, 10), -1)
+	Chk("poll on 0: -2",                               stzenginereactorpoll(0, 1), -2)
+	Chk("pending on 0: -1",                            stzenginereactorpending(0), -1)
+	Chk("serverport on 0: -2",                         stzenginereactorserverport(0, 1), -2)
+	Chk("listen on 0: -1",                             stzenginereactorlisten(0, "127.0.0.1", 0, 0), -1)
+	ChkRefused("a destroyed reactor's handle is refused", "destroyed")
+end
+
+# ---- scene 11: answers of 5 MiB (4) -----------------------------------------------------------------------------------------
+# ring_bridge_reactor.zig copies a TCP, spawn or HTTP answer out of tcp_body_buf, a server event out of srv_body_buf
+# and a packed frame out of stzm_buf, each 4 MiB; past it the Zig bridge answers an empty text (tcpawait, stzmpack) or
+# -3, the event dropped (serverawait). Each case here is 5 MiB, and the whole answer is asserted. An HTTP request is
+# framed up to 8 MiB (SRV_MAX_INBOX), so one of 5 MiB is one data event.
+
+func SceneSize
+	nBig = 5 * 1024 * 1024
+	tBig = Copy("s", nBig)
+	Chk("pack of a text of 5 MiB: a frame of 5 MiB + 55 bytes (header 50, tag 1, length 4)", Len(stzenginestzmpack(tBig, 0, 0, 0)), nBig + 55)
+	tFrame = "STZM" + Char(1) + Char(0) + U32Le(nBig + 5) + Copy(Char(0), 40) + Char(2) + U32Le(nBig) + tBig
+	Chk("unpack of a frame carrying 5 MiB: the text whole", Len(stzenginestzmunpack(tFrame)), nBig)
+	xR = stzenginereactorcreate()
+	nSid = stzenginereactorlisten(xR, "127.0.0.1", 0, 1)
+	tReq = "POST /big HTTP/1.1" + $tCrlf + "Content-Length: " + String(nBig) + $tCrlf + $tCrlf + tBig
+	nJob = stzenginereactorsubmittcp(xR, "127.0.0.1", stzenginereactorserverport(xR, nSid), tReq)
+	stzenginereactorserverawait(xR, nSid, 5000)
+	nK = stzenginereactorserverawait(xR, nSid, 10000)
+	nC = stzenginereactorserverlastconn()
+	Chk("a request of 5 MiB is one data event, whole", String(nK) + " " + String(Len(stzenginereactorserverlastdata()) = Len(tReq)), "2 true")
+	stzenginereactorserverwrite(xR, nSid, nC, tBig, 1)
+	Chk("an answer of 5 MiB reaches the request whole", Len(stzenginereactortcpawait(xR, nJob, 10000)), nBig)
+	stzenginereactorserverstop(xR, nSid)
+	stzenginereactordestroy(xR)
+end
+
+# ---- scene 12: the input rule (15) ------------------------------------------------------------------------------------------
+# The cases are written in reactor_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("submittimer(r, -1): below the smallest u64", "timernegative")
+	ChkRefused("submittimer(r, 1.5): a fraction is no delay", "timerfraction")
+	ChkRefused("poll(r, -1): below the smallest u64", "pollnegative")
+	ChkRefused("await(r, 1, -5): below the smallest u64", "awaitnegative")
+	ChkRefused("submittcp(r, 127.0.0.1, 70000, x): past the largest u16", "tcpport")
+	ChkRefused("listen(r, 127.0.0.1, -1, 0): below the smallest u16", "listenport")
+	ChkRefused("serverwrite(r, 1, 1, 42, 0): a number where a text is wanted", "writenumber")
+	ChkRefused("submittimer(r): one argument missing", "timermissing")
+	ChkRefused("stzmpack(1, 0, -1, 0): a correlation id below the smallest u64", "corrnegative")
+	ChkRefused("stzmpack(1, 0, 0, 300): flags past a byte", "flagsabove")
+	ChkRefused("stzmunpack(42): a number where a frame is wanted", "unpacknumber")
+	ChkRefused("submittimer(12345, 1): a number that is no handle", "nohandle")
+	ChkRefused("spawnkill(r, 1, 2.5): a fraction is no signal", "killfraction")
+	ChkRefused("stzmpack(1, 0, 0, 0, 0): one argument too many", "packextra")
+	ChkAnswer("after a refusal the library answers the next call: a new reactor above 0", "after", "1")
+end

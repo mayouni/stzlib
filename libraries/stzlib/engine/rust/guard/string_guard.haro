@@ -1,0 +1,167 @@
+# string_guard.haro -- the frozen host guard of the string group, on haro.exe: the frame of its eight parts
+#
+# WHAT THIS IS. The 536 entries a stz_string (or stk_string) library registers with Haro -- the Reg table of
+# ring_bridge_string.zig at stzlib 9f08c4dec, with stzenginestringremove in it twice -- called as a Haro program calls
+# them, and compared with values fixed BEFORE either library ran. The group is ported in eight parts (STRING-SPLIT-01),
+# and so is this guard: this file holds the scaffolding and runs the parts; each part's scenes are in its own file,
+#   string_guard_a.haro  core, char, unicode, word_break, the result handles, the lists (part A)
+#   string_guard_b.haro  find, count                  string_guard_f.haro  format, encode, locale
+#   string_guard_c.haro  replace, trim                string_guard_g.haro  regex
+#   string_guard_d.haro  split, extract               string_guard_h.haro  textstats and the text analytics
+#   string_guard_e.haro  inspect, compare, transform
+# and each part's child cases in its own string_refusal_<part>.haro, so no two parts share a file. A part file
+# defines Part<X>Count() (its assertion count) and Scene<X>(n) (its scenes, numbered from 0), and calls Scene() below
+# for each; every part file states, in its header, the UNIT of every position its functions take or answer (byte or
+# codepoint, counted from 0 or 1). The child of a part runs one case: ChkRefused / ChkAnswer name the part.
+#
+# THE LAW. This file and the sixteen part files are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03),
+# made before either library ran under them -- part A's scenes then, parts B to H as each part's helper fills its two
+# files, all frozen before any library runs. They run unchanged against the Zig library and against both Rust twins;
+# they are never edited to pass: an assertion found wrong is reported, with its evidence.
+#
+# RUN, from this folder (the same guard for either twin):
+#   STZ_STRING_DLL=<absolute path of stz_string.dll or stk_string.dll> haro string_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: the sum of the parts' own counts, PartACount() + ... + PartHCount(), printed at the start.
+
+load "doors.haro"
+load "string_guard_a.haro"
+load "string_guard_b.haro"
+load "string_guard_c.haro"
+load "string_guard_d.haro"
+load "string_guard_e.haro"
+load "string_guard_f.haro"
+load "string_guard_g.haro"
+load "string_guard_h.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = PartACount() + PartBCount() + PartCCount() + PartDCount() + PartECount() + PartFCount() + PartGCount() + PartHCount()
+$tDll = SysGet("STZ_STRING_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_STRING_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "string guard -- library: " + $tDll + " -- " + String($nExpected) + " assertions in 8 parts"
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one child case of a part of the string guard" + $tQ)
+
+PartA()
+PartB()
+PartC()
+PartD()
+PartE()
+PartF()
+PartG()
+PartH()
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "string guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding, shared by the eight parts --------------------------------------------------------------------------
+
+# one scene of a part: tPart is "a" to "h", nWhich the part's own scene number
+func Scene(tTitle, tPart, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if tPart = "a"
+			SceneA(nWhich)
+		elseif tPart = "b"
+			SceneB(nWhich)
+		elseif tPart = "c"
+			SceneC(nWhich)
+		elseif tPart = "d"
+			SceneD(nWhich)
+		elseif tPart = "e"
+			SceneE(nWhich)
+		elseif tPart = "f"
+			SceneF(nWhich)
+		elseif tPart = "g"
+			SceneG(nWhich)
+		else
+			SceneH(nWhich)
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# the text of a string handle a call answered (what stzenginestringdata answers for it)
+func DataOf(xH)
+	return stzenginestringdata(xH)
+end
+
+# one case of part tPart in a child process: its first output line, or how the child ended when it wrote none
+func Child(tPart, tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "string_refusal_" + tPart + ".haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native (every name of the group begins stzengine), and it is not
+# Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tPart, tCase)
+	tGot = Child(tPart, tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tPart, tCase, tWant)
+	tGot = Child(tPart, tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end

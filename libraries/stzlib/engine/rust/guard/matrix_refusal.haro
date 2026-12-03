@@ -1,0 +1,156 @@
+# matrix_refusal.haro -- one case of scenes 13 and 14 of matrix_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_MATRIX_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the case answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# The three ggml names are registered but not guarded until stz_ggml exists: no case here calls them.
+#
+#   haro matrix_refusal.haro <case>
+
+LoadLib(SysGet("STZ_MATRIX_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	xI = Pow(10, 400)
+	if tCase = "newfraction"
+		xA = stzenginematrixnew(2.5, 3)
+	elseif tCase = "newabovei32"
+		xA = stzenginematrixnew(3000000000, 1)
+	elseif tCase = "newtext"
+		xA = stzenginematrixnew("2", 3)
+	elseif tCase = "newmissing"
+		xA = stzenginematrixnew(2)
+	elseif tCase = "newextra"
+		xA = stzenginematrixnew(2, 3, 4)
+	elseif tCase = "getnegative"
+		xH = stzenginematrixnew(2, 2)
+		xA = stzenginematrixget(xH, -1, 0)
+	elseif tCase = "setnegative"
+		xH = stzenginematrixnew(2, 2)
+		xA = stzenginematrixset(xH, 0, -1, 5)
+	elseif tCase = "getfraction"
+		xH = stzenginematrixnew(2, 2)
+		xA = stzenginematrixget(xH, 0.5, 0)
+	elseif tCase = "getabovei32"
+		xH = stzenginematrixnew(2, 2)
+		xA = stzenginematrixget(xH, 3000000000, 0)
+	elseif tCase = "settext"
+		xH = stzenginematrixnew(2, 2)
+		xA = stzenginematrixset(xH, 0, 0, "x")
+	elseif tCase = "setnan"
+		xH = stzenginematrixnew(2, 2)
+		stzenginematrixset(xH, 0, 0, xI - xI)
+		xA = Kind(stzenginematrixget(xH, 0, 0))
+	elseif tCase = "regiontext"
+		xH = stzenginematrixnew(2, 2)
+		xA = stzenginematrixupdateregion(xH, 0, 1, 2, 1, 2, "v")
+	elseif tCase = "regionfraction"
+		xH = stzenginematrixnew(2, 2)
+		xA = stzenginematrixupdateregion(xH, 1.5, 1, 1, 1, 1, 2)
+	elseif tCase = "powernan"
+		xH = Mk([[4, 0], [0, 9]])
+		xA = stzenginematrixmatrixpower(xH, xI - xI)
+	elseif tCase = "powerinf"
+		xH = Mk([[4, 0], [0, 9]])
+		xA = stzenginematrixpowergeneral(xH, xI)
+	elseif tCase = "tolnan"
+		xH = Mk([[4, 0], [0, 9]])
+		xA = stzenginesparsefrommatrix(xH, xI - xI)
+	elseif tCase = "lowrankfraction"
+		xH = Mk([[4, 0], [0, 9]])
+		xA = stzenginematrixlowrank(xH, 1.5)
+	elseif tCase = "reconstructabovei32"
+		xH = Mk([[4, 0], [0, 9]])
+		xA = stzenginematrixeigenreconstruct(xH, 3000000000)
+	elseif tCase = "listnegative"
+		xA = stzenginematrixnewfromlist(-1, 2, [[1, 2]])
+	elseif tCase = "listabovei32"
+		xA = stzenginematrixnewfromlist(3000000000, 1, [[1]])
+	elseif tCase = "listnotlist"
+		xA = stzenginematrixnewfromlist(2, 2, "text")
+	elseif tCase = "listitemtext"
+		xA = stzenginematrixnewfromlist(1, 2, [[1, "a"]])
+	elseif tCase = "listrownotlist"
+		xA = stzenginematrixnewfromlist(2, 1, [5, [1]])
+	elseif tCase = "listitemlist"
+		xA = stzenginematrixnewfromlist(1, 1, [[[1]]])
+	elseif tCase = "listmissing"
+		xA = stzenginematrixnewfromlist(2, 2)
+	elseif tCase = "svdmissing"
+		xA = stzenginematrixsvdfull()
+	elseif tCase = "newhuge"
+		xA = stzenginematrixnew(2000000000, 2000000000)
+	elseif tCase = "after"
+		xH = stzenginematrixnew(2, 2)
+		try
+			xA = stzenginematrixget(xH, -1, 0)
+		catch e
+			xA = 0
+		end
+		xA = stzenginematrixrows(stzenginematrixnew(2, 2))
+	elseif tCase = "stalematrix"
+		xH = stzenginematrixnew(2, 2)
+		stzenginematrixfree(xH)
+		xA = stzenginematrixget(xH, 0, 0)
+	elseif tCase = "freetwice"
+		xH = stzenginematrixnew(2, 2)
+		stzenginematrixfree(xH)
+		xA = stzenginematrixfree(xH)
+	elseif tCase = "stalesparse"
+		xH = stzenginesparsefrommatrix(stzenginematrixnew(2, 2), 0)
+		stzenginesparsefree(xH)
+		xA = stzenginesparsennz(xH)
+	elseif tCase = "sparseofmatrix"
+		xA = stzenginesparsennz(stzenginematrixnew(2, 2))
+	elseif tCase = "matrixofsparse"
+		xA = stzenginematrixrows(stzenginesparsefrommatrix(stzenginematrixnew(2, 2), 0))
+	elseif tCase = "freesparseasmatrix"
+		xA = stzenginematrixfree(stzenginesparsefrommatrix(stzenginematrixnew(2, 2), 0))
+	elseif tCase = "freematrixassparse"
+		xA = stzenginesparsefree(stzenginematrixnew(2, 2))
+	elseif tCase = "nohandle"
+		xA = stzenginematrixrows(12345)
+	elseif tCase = "negativehandle"
+		xA = stzenginematrixrows(-1)
+	elseif tCase = "fractionhandle"
+		xA = stzenginematrixrows(0.5)
+	elseif tCase = "texthandle"
+		xA = stzenginematrixrows("x")
+	elseif tCase = "emptyhandle"
+		xA = stzenginematrixrows("")
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
+
+# a matrix made from a list of rows, through New and Set (which count from 0)
+func Mk(vRows)
+	nR = Len(vRows)
+	nC = Len(vRows[1])
+	xM = stzenginematrixnew(nR, nC)
+	for i = 1 to nR
+		for j = 1 to nC
+			stzenginematrixset(xM, i - 1, j - 1, vRows[i][j])
+		end
+	end
+	return xM
+end
+
+# a number as text, with NaN written "nan" whatever its sign bit
+func Kind(xV)
+	tS = String(xV)
+	if tS = "-nan"
+		return "nan"
+	end
+	return tS
+end

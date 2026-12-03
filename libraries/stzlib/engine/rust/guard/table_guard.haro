@@ -1,0 +1,1206 @@
+# table_guard.haro -- the frozen host guard of the table group, on haro.exe
+#
+# WHAT THIS IS. The forty-four names a stz_table library registers with Haro, called as a Haro program calls them
+# (base/table/stzTable and stzPivotTable build, sort, aggregate and pivot their tables with them), and compared with
+# values fixed BEFORE either library ran: read from engine/src/table.zig, pivot.zig, value.zig, casefold.zig, stats.zig
+# and ring_bridge_table.zig at stzlib 9f08c4dec (their test blocks first) and computed by hand. stz_table had no host
+# guard in stzlib (PORT-MAP.md); this is its first.
+#
+# The contract as table.zig, pivot.zig and the bridge write it: a table crosses as a handle; the null handle (0, or
+# Haro's empty value) is no table, which each name answers neutrally (0, -1, an empty text, no table, an empty list).
+# Columns and rows count from 0. A column's name is found with case ignored, through the engine's one fold (Unicode
+# full case folding: the Greek ONOMA in capitals finds it in small letters, "STRASSE" finds "strasse" written with
+# the sharp s). A cell is null (type 0), an int (2), a float (3) or a text (4); a cell outside the table reads as
+# type -1, 0 or empty, and a write outside it changes nothing. The sort orders an int and a float by their numbers
+# and other kinds by their type codes; up to 24 rows it keeps equal rows in their order. The aggregates read an int
+# or a float as its number and anything else as 0; the product and the mean of a table with no row are 0. The bulk
+# fill reads [ [name, [cells..]], .. ]: a whole number is an int, the row count is the first column's. A group's key
+# is the text of its cells; the groups come in the order each is first met.
+# The pivot functions are sum 0, count 1, avg 2, min 3, max 4, product 5, stdev 6, variance 7 (both of a sample) and
+# median 8, and a code above 8 is the median; a cross tab's empty cell is the float 0 or the caller's text. Every
+# float an assertion compares is exact: its operands and every partial result are integers or dyadic fractions below
+# 2^53, or it is one correctly rounded operation (a division, a square root) of exact operands.
+#
+# Scene 10 reads values stz_value makes (CountInCol, ContainsInCol, FilterRows take one by handle): it loads the
+# stz_value library STZ_VALUE_DLL names, which must be the one of the same engine as the table library -- a Zig table
+# reads Zig values, a Rust table Rust values. Without it, its 11 assertions do not run and the guard says so.
+#
+# Scene 11 passes every fixed buffer of the bridge: a find of 65,537 matches (the Zig bridge keeps 65,536 rows and
+# 16,384 cells), group keys past 1,024 and 4,096 bytes (the Zig writes a key into such a buffer and keys a text that
+# does not fit as the empty text). The Rust answers whole; what is asserted is the whole answer.
+#
+# Scene 12 runs each case in a child process (table_refusal.haro, on the same haro), so a library that STOPS the host
+# on such a value is seen as an exit code, and the guard goes on: a freed table's handle, a number that is no handle, a
+# handle of another kind, and the input rule (SUBSTRATE-INPUT-01) -- a value a parameter's type cannot hold is refused
+# with an error Haro can catch, never converted; a float cell no i64 holds, read as an int, and a fill number no i64
+# holds are refused (the Zig stops the host), and a refused fill leaves the table as it was.
+#
+# THE LAW. This file and table_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_TABLE_DLL=<library under test> STZ_VALUE_DLL=<the stz_value library of the same engine> haro table_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 313 -- 44 for the seam, 238 in scenes 1 to 11 (11 of them in scene 10), 31 in scene 12.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 313
+$tDll = SysGet("STZ_TABLE_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_TABLE_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "table guard -- library: " + $tDll
+$tValueDll = SysGet("STZ_VALUE_DLL")
+? "  value library: " + $tValueDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 12, in a child process" + $tQ)
+
+# texts outside ASCII, by their UTF-8 bytes (this file stays ASCII)
+$tOnoma = Bytes([207, 140, 206, 189, 206, 191, 206, 188, 206, 177])           # onoma, "name", in small Greek letters
+$tOnomaUp = Bytes([206, 140, 206, 157, 206, 159, 206, 156, 206, 145])         # the same in capitals
+$tStrasse = "stra" + Bytes([195, 159]) + "e"                                  # strasse with the sharp s (U+00DF)
+$tAthina = Bytes([206, 177, 206, 184, 206, 174, 206, 189, 206, 177])          # athina in small Greek letters
+$tAthinaUp = Bytes([206, 145, 206, 152, 206, 137, 206, 157, 206, 145])        # the same in capitals
+$tKelvin = Bytes([226, 132, 170])                                             # U+212A Kelvin sign
+$tEacute = Bytes([195, 169])                                                  # U+00E9
+$tEcombining = "e" + Bytes([204, 129])                                        # e + U+0301
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. columns: add, find with case ignored, name, rename, remove", 1)
+Scene("2. rows and cells: add, set, get, types, remove", 2)
+Scene("3. the null handle: no table, the neutral answer", 3)
+Scene("4. sort, swap, reverse", 4)
+Scene("5. the aggregates of a column", 5)
+Scene("6. the bulk fill and the bulk read", 6)
+Scene("7. fill_int, fill_float, clone, group_by", 7)
+Scene("8. find a text, with case counted and ignored", 8)
+Scene("9. the pivot: group by one to three columns, cross tab", 9)
+Scene("10. values stz_value makes: count, contains, filter", 10)
+Scene("11. past every fixed buffer of the bridge", 11)
+Scene("12. handles and the input rule", 12)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "table guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneColumns()
+		elseif nWhich = 2
+			SceneCells()
+		elseif nWhich = 3
+			SceneNull()
+		elseif nWhich = 4
+			SceneSort()
+		elseif nWhich = 5
+			SceneAggregates()
+		elseif nWhich = 6
+			SceneFill()
+		elseif nWhich = 7
+			SceneCopies()
+		elseif nWhich = 8
+			SceneFind()
+		elseif nWhich = 9
+			ScenePivot()
+		elseif nWhich = 10
+			SceneValues()
+		elseif nWhich = 11
+			SceneSize()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "table_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native (every name of the group holds stzenginetable or
+# stzenginepivot), and it is not Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	tLow = Lower(tGot)
+	if Left(tGot, 8) = "REFUSED " and (SubStr(tLow, "stzenginetable") > 0 or SubStr(tLow, "stzenginepivot") > 0) and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# a text of these bytes
+func Bytes(vB)
+	tOut = ""
+	nN = Len(vB)
+	for k = 1 to nN
+		tOut = tOut + Char(vB[k])
+	end
+	return tOut
+end
+
+# 1 for a handle (a number above 0), else 0
+func Positive(xN)
+	if IsNumber(xN)
+		if xN > 0
+			return 1
+		end
+	end
+	return 0
+end
+
+# a list's items joined by commas
+func Joined(vL)
+	tOut = ""
+	nN = Len(vL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(vL[k])
+	end
+	return tOut
+end
+
+# a list of [column, row] pairs as "c:r,c:r"
+func Pairs(vL)
+	tOut = ""
+	nN = Len(vL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(vL[k][1]) + ":" + String(vL[k][2])
+	end
+	return tOut
+end
+
+# one cell written by the setter of its kind: a text, a decimal (a float), a whole number (an int); a list leaves it null
+func PutCell(xH, nC, nR, xV)
+	tKind = Type(xV)
+	if tKind = "STRING"
+		stzenginetablesetcellstring(xH, nC, nR, xV)
+	elseif tKind = "DECIMAL"
+		stzenginetablesetcellfloat(xH, nC, nR, xV)
+	elseif tKind = "NUMBER"
+		stzenginetablesetcellint(xH, nC, nR, xV)
+	end
+end
+
+# a table built with the setters: a column per name, a row per list of cells
+func Make(vNames, vRows)
+	xH = stzenginetablenew()
+	nC = Len(vNames)
+	for k = 1 to nC
+		stzenginetableaddcol(xH, vNames[k])
+	end
+	nR = Len(vRows)
+	for i = 1 to nR
+		stzenginetableaddrow(xH)
+		vRow = vRows[i]
+		for k = 1 to nC
+			PutCell(xH, k - 1, i - 1, vRow[k])
+		end
+	end
+	return xH
+end
+
+# a cell as text, read by the getter of its kind: null for a null cell, ?<type> for anything else
+func CellText(xH, nC, nR)
+	nT = stzenginetablegetcelltype(xH, nC, nR)
+	if nT = 2
+		return String(stzenginetablegetcellint(xH, nC, nR))
+	elseif nT = 3
+		return String(stzenginetablegetcellfloat(xH, nC, nR))
+	elseif nT = 4
+		return stzenginetablegetcellstring(xH, nC, nR)
+	elseif nT = 0
+		return "null"
+	end
+	return "?" + String(nT)
+end
+
+# a column's cells, joined by commas
+func ColText(xH, nC)
+	tOut = ""
+	nN = stzenginetablenumrows(xH)
+	for i = 1 to nN
+		if i > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + CellText(xH, nC, i - 1)
+	end
+	return tOut
+end
+
+# a column's cell types, joined by commas
+func Types(xH, nC)
+	tOut = ""
+	nN = stzenginetablenumrows(xH)
+	for i = 1 to nN
+		if i > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzenginetablegetcelltype(xH, nC, i - 1))
+	end
+	return tOut
+end
+
+# the column names, joined by commas
+func Names(xH)
+	tOut = ""
+	nN = stzenginetablenumcols(xH)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + stzenginetablecolname(xH, k - 1)
+	end
+	return tOut
+end
+
+# "columns,rows"
+func Shape(xH)
+	return String(stzenginetablenumcols(xH)) + "," + String(stzenginetablenumrows(xH))
+end
+
+# the first group's result of a pivot group by one column (0), on the value column 1
+func AggOf(xH, nCode)
+	return CellText(stzenginepivotgroupby1(xH, 0, 1, nCode), 1, 0)
+end
+
+# ---- scene 0: the seam (44) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		xH = stzenginetablenew()
+		Chk("stzenginetablefill answers 1", stzenginetablefill(xH, [["a", [1, 2]]]), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablefill raised: " + e
+	end
+	try
+		xH = stzenginetablenew()
+		stzenginetablefill(xH, [["a", [1, 2]]])
+		Chk("stzenginetablecontent answers one column", Len(stzenginetablecontent(xH)), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablecontent raised: " + e
+	end
+	try
+		Chk("stzenginetablenew answers a handle", Positive(stzenginetablenew()), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablenew raised: " + e
+	end
+	try
+		xH = stzenginetablenew()
+		Chk("stzenginetablefree answers nothing", String(stzenginetablefree(xH)), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablefree raised: " + e
+	end
+	try
+		Chk("stzenginetablenumcols answers 2", stzenginetablenumcols(Make(["a", "b"], [])), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablenumcols raised: " + e
+	end
+	try
+		Chk("stzenginetablenumrows answers 3", stzenginetablenumrows(Make(["a"], [[1], [2], [3]])), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablenumrows raised: " + e
+	end
+	try
+		Chk("stzenginetableaddcol answers the first index, 0", stzenginetableaddcol(stzenginetablenew(), "a"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetableaddcol raised: " + e
+	end
+	try
+		xH = Make(["a", "b"], [])
+		stzenginetableremovecol(xH, 0)
+		Chk("stzenginetableremovecol answers: one column left", stzenginetablenumcols(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetableremovecol raised: " + e
+	end
+	try
+		Chk("stzenginetablefindcol answers 1 for B", stzenginetablefindcol(Make(["a", "b"], []), "B"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablefindcol raised: " + e
+	end
+	try
+		Chk("stzenginetablecolname answers b", stzenginetablecolname(Make(["a", "b"], []), 1), "b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablecolname raised: " + e
+	end
+	try
+		xH = Make(["a"], [])
+		stzenginetablerenamecol(xH, 0, "z")
+		Chk("stzenginetablerenamecol answers: the name is z", stzenginetablecolname(xH, 0), "z")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablerenamecol raised: " + e
+	end
+	try
+		Chk("stzenginetableaddrow answers the first index, 0", stzenginetableaddrow(Make(["a"], [])), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetableaddrow raised: " + e
+	end
+	try
+		xH = Make(["a"], [[1], [2]])
+		stzenginetableremoverow(xH, 0)
+		Chk("stzenginetableremoverow answers: one row left", stzenginetablenumrows(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetableremoverow raised: " + e
+	end
+	try
+		xH = Make(["a"], [[0]])
+		stzenginetablesetcellint(xH, 0, 0, 7)
+		Chk("stzenginetablesetcellint answers: the cell reads 7", stzenginetablegetcellint(xH, 0, 0), 7)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablesetcellint raised: " + e
+	end
+	try
+		xH = Make(["a"], [[0]])
+		stzenginetablesetcellfloat(xH, 0, 0, 2.5)
+		Chk("stzenginetablesetcellfloat answers: the cell reads 2.5", stzenginetablegetcellfloat(xH, 0, 0), 2.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablesetcellfloat raised: " + e
+	end
+	try
+		xH = Make(["a"], [[0]])
+		stzenginetablesetcellstring(xH, 0, 0, "z")
+		Chk("stzenginetablesetcellstring answers: the cell reads z", stzenginetablegetcellstring(xH, 0, 0), "z")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablesetcellstring raised: " + e
+	end
+	try
+		Chk("stzenginetablegetcellint answers 42", stzenginetablegetcellint(Make(["a"], [[42]]), 0, 0), 42)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablegetcellint raised: " + e
+	end
+	try
+		Chk("stzenginetablegetcellfloat answers 1.5", stzenginetablegetcellfloat(Make(["a"], [[1.5]]), 0, 0), 1.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablegetcellfloat raised: " + e
+	end
+	try
+		Chk("stzenginetablegetcellstring answers hi", stzenginetablegetcellstring(Make(["a"], [["hi"]]), 0, 0), "hi")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablegetcellstring raised: " + e
+	end
+	try
+		Chk("stzenginetablegetcelltype answers 4 for a text", stzenginetablegetcelltype(Make(["a"], [["hi"]]), 0, 0), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablegetcelltype raised: " + e
+	end
+	try
+		xH = Make(["a"], [[2], [1]])
+		stzenginetablesorton(xH, 0, 1)
+		Chk("stzenginetablesorton answers: 1,2", ColText(xH, 0), "1,2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablesorton raised: " + e
+	end
+	try
+		xH = Make(["a"], [[1], [2]])
+		stzenginetableswaprows(xH, 0, 1)
+		Chk("stzenginetableswaprows answers: 2,1", ColText(xH, 0), "2,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetableswaprows raised: " + e
+	end
+	try
+		xH = Make(["a"], [[1], [2], [3]])
+		stzenginetablereverserows(xH)
+		Chk("stzenginetablereverserows answers: 3,2,1", ColText(xH, 0), "3,2,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablereverserows raised: " + e
+	end
+	try
+		Chk("stzenginetablesumcol answers 3", stzenginetablesumcol(Make(["a"], [[1], [2]]), 0), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablesumcol raised: " + e
+	end
+	try
+		Chk("stzenginetablesumcolrange answers 3", stzenginetablesumcolrange(Make(["a"], [[1], [2], [4]]), 0, 0, 2), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablesumcolrange raised: " + e
+	end
+	try
+		Chk("stzenginetableavgcol answers 2", stzenginetableavgcol(Make(["a"], [[1], [3]]), 0), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetableavgcol raised: " + e
+	end
+	try
+		Chk("stzenginetablemincol answers 2", stzenginetablemincol(Make(["a"], [[5], [2]]), 0), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablemincol raised: " + e
+	end
+	try
+		Chk("stzenginetablemaxcol answers 5", stzenginetablemaxcol(Make(["a"], [[5], [2]]), 0), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablemaxcol raised: " + e
+	end
+	try
+		Chk("stzenginetableproductcol answers 6", stzenginetableproductcol(Make(["a"], [[2], [3]]), 0), 6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetableproductcol raised: " + e
+	end
+	try
+		Chk("stzenginetablecountnonnull answers 1", stzenginetablecountnonnull(Make(["a"], [[1], [[]]]), 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablecountnonnull raised: " + e
+	end
+	try
+		Chk("stzenginetablecountincol answers 0 for no value", stzenginetablecountincol(Make(["a"], [[1]]), 0, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablecountincol raised: " + e
+	end
+	try
+		Chk("stzenginetablecontainsincol answers 0 for no value", stzenginetablecontainsincol(Make(["a"], [[1]]), 0, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablecontainsincol raised: " + e
+	end
+	try
+		xH = Make(["a"], [[1]])
+		stzenginetablefillint(xH, 9)
+		Chk("stzenginetablefillint answers: the cell reads 9", stzenginetablegetcellint(xH, 0, 0), 9)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablefillint raised: " + e
+	end
+	try
+		xH = Make(["a"], [[1]])
+		stzenginetablefillfloat(xH, 0.5)
+		Chk("stzenginetablefillfloat answers: the cell reads 0.5", stzenginetablegetcellfloat(xH, 0, 0), 0.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablefillfloat raised: " + e
+	end
+	try
+		Chk("stzenginetableclone answers a handle", Positive(stzenginetableclone(Make(["a"], [[1]]))), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetableclone raised: " + e
+	end
+	try
+		Chk("stzenginetablegroupby answers a handle", Positive(stzenginetablegroupby(Make(["k", "v"], [["a", 1]]), 0, 1, 0)), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablegroupby raised: " + e
+	end
+	try
+		Chk("stzenginetablefilterrows answers 0 for no value", stzenginetablefilterrows(Make(["a"], [[1]]), 0, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablefilterrows raised: " + e
+	end
+	try
+		Chk("stzenginetablefindcellstringcs answers one cell", Len(stzenginetablefindcellstringcs(Make(["a"], [["x"], ["y"]]), "x", 1)), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablefindcellstringcs raised: " + e
+	end
+	try
+		Chk("stzenginetablefindincolstringcs answers one row", Len(stzenginetablefindincolstringcs(Make(["a"], [["x"], ["y"]]), 0, "y", 1)), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetablefindincolstringcs raised: " + e
+	end
+	try
+		Chk("stzenginepivotgroupby1 answers a handle", Positive(stzenginepivotgroupby1(Make(["k", "v"], [["a", 1]]), 0, 1, 0)), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepivotgroupby1 raised: " + e
+	end
+	try
+		Chk("stzenginepivotgroupby2 answers a handle", Positive(stzenginepivotgroupby2(Make(["k", "j", "v"], [["a", "b", 1]]), 0, 1, 2, 0)), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepivotgroupby2 raised: " + e
+	end
+	try
+		Chk("stzenginepivotgroupby3 answers a handle", Positive(stzenginepivotgroupby3(Make(["k", "j", "i", "v"], [["a", "b", "c", 1]]), 0, 1, 2, 3, 0)), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepivotgroupby3 raised: " + e
+	end
+	try
+		Chk("stzenginepivotcrosstab1 answers a handle", Positive(stzenginepivotcrosstab1(Make(["r", "c", "v"], [["a", "x", 1]]), 0, 1, 2, 0, 0, 0, "", "", "")), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepivotcrosstab1 raised: " + e
+	end
+	try
+		Chk("stzenginepivotcrosstab2 answers a handle", Positive(stzenginepivotcrosstab2(Make(["r", "s", "c", "v"], [["a", "b", "x", 1]]), 0, 1, 2, 3, 0, 0, 0, "", "", "")), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepivotcrosstab2 raised: " + e
+	end
+end
+
+# ---- scene 1: columns (19) -------------------------------------------------------------------------------------------------
+# table.zig's "table create and basic ops" and "names and cells with case ignored across scripts" test blocks, and
+# casefold.zig's: the Kelvin sign folds to k; folding is not normalisation.
+
+func SceneColumns
+	xH = stzenginetablenew()
+	Chk("add_col name answers 0",                      stzenginetableaddcol(xH, "name"), 0)
+	Chk("add_col age answers 1",                       stzenginetableaddcol(xH, "age"), 1)
+	Chk("add_col city answers 2",                      stzenginetableaddcol(xH, "city"), 2)
+	Chk("3 columns and 0 rows",                        Shape(xH), "3,0")
+	Chk("find_col age = 1",                            stzenginetablefindcol(xH, "age"), 1)
+	Chk("find_col xyz = -1",                           stzenginetablefindcol(xH, "xyz"), -1)
+	Chk("find_col AGE = 1 (case ignored)",             stzenginetablefindcol(xH, "AGE"), 1)
+	Chk("col_name(0) = name",                          stzenginetablecolname(xH, 0), "name")
+	Chk("col_name(3) and col_name(-1) are empty",      "[" + stzenginetablecolname(xH, 3) + stzenginetablecolname(xH, -1) + "]", "[]")
+	stzenginetablerenamecol(xH, 1, "years")
+	Chk("rename_col(1, years): the names",             Names(xH), "name,years,city")
+	Chk("  find_col age = -1 after it",                stzenginetablefindcol(xH, "age"), -1)
+	stzenginetablerenamecol(xH, 9, "x")
+	stzenginetablerenamecol(xH, -1, "x")
+	stzenginetableremovecol(xH, 0)
+	Chk("rename_col past the end and at -1 change nothing; remove_col(0) leaves years,city", Names(xH), "years,city")
+	stzenginetableremovecol(xH, -1)
+	stzenginetableremovecol(xH, 5)
+	Chk("remove_col(-1) and remove_col(5) change nothing", Names(xH), "years,city")
+
+	xG = stzenginetablenew()
+	stzenginetableaddcol(xG, $tOnoma)
+	stzenginetableaddcol(xG, $tStrasse)
+	Chk("find_col of the Greek name in capitals = 0 (Unicode case folding)", stzenginetablefindcol(xG, $tOnomaUp), 0)
+	Chk("find_col STRASSE = 1 (the sharp s folds to ss)", stzenginetablefindcol(xG, "STRASSE"), 1)
+	Chk("find_col onoma = -1 (folding is not transliteration)", stzenginetablefindcol(xG, "onoma"), -1)
+
+	xP = Make(["a"], [[1], [2]])
+	Chk("add_col after two rows answers 1",            stzenginetableaddcol(xP, ""), 1)
+	Chk("  its cells are null",                        ColText(xP, 1), "null,null")
+	stzenginetableaddcol(xP, "k")
+	stzenginetableaddcol(xP, $tEacute)
+	Chk("find_col of the empty name, of the Kelvin sign (k) and of e + U+0301 (not U+00E9)",
+		String(stzenginetablefindcol(xP, "")) + "," + String(stzenginetablefindcol(xP, $tKelvin)) + "," + String(stzenginetablefindcol(xP, $tEcombining)), "1,2,-1")
+end
+
+# ---- scene 2: rows and cells (27) ------------------------------------------------------------------------------------------
+
+func SceneCells
+	xH = Make(["name", "age", "city"], [["Ali", 35, "Tunis"], ["Dania", 28, "Cairo"], ["Han", 42, "Beijing"]])
+	Chk("3 rows",                                      stzenginetablenumrows(xH), 3)
+	Chk("get_cell_int(1, 0) = 35",                     stzenginetablegetcellint(xH, 1, 0), 35)
+	Chk("get_cell_int(1, 2) = 42",                     stzenginetablegetcellint(xH, 1, 2), 42)
+	Chk("get_cell_string(0, 1) = Dania",               stzenginetablegetcellstring(xH, 0, 1), "Dania")
+	Chk("types of a text and an int: 4, 2",            String(stzenginetablegetcelltype(xH, 0, 0)) + "," + String(stzenginetablegetcelltype(xH, 1, 0)), "4,2")
+	Chk("type past the last row, past the last column, at a negative row: -1, -1, -1",
+		String(stzenginetablegetcelltype(xH, 0, 3)) + "," + String(stzenginetablegetcelltype(xH, 3, 0)) + "," + String(stzenginetablegetcelltype(xH, 0, -1)), "-1,-1,-1")
+	Chk("get_cell_int of a text = 0",                  stzenginetablegetcellint(xH, 0, 0), 0)
+	Chk("get_cell_float of an int = 35",               stzenginetablegetcellfloat(xH, 1, 0), 35)
+	Chk("get_cell_float of a text = 0",                stzenginetablegetcellfloat(xH, 0, 0), 0)
+	Chk("get_cell_string of an int, and past the end: empty", "[" + stzenginetablegetcellstring(xH, 1, 0) + stzenginetablegetcellstring(xH, 0, 9) + "]", "[]")
+	Chk("add_row answers its index, 3",                stzenginetableaddrow(xH), 3)
+	Chk("  its cells are null",                        Types(xH, 0), "4,4,4,0")
+	Chk("  get_cell_int of a null = 0",                stzenginetablegetcellint(xH, 1, 3), 0)
+	stzenginetablesetcellfloat(xH, 1, 3, 2.75)
+	Chk("set_cell_float(2.75): type 3, read back 2.75", String(stzenginetablegetcelltype(xH, 1, 3)) + "," + String(stzenginetablegetcellfloat(xH, 1, 3)), "3,2.75")
+	Chk("  get_cell_int reads its integer part, 2",    stzenginetablegetcellint(xH, 1, 3), 2)
+	stzenginetablesetcellfloat(xH, 1, 3, -2.75)
+	Chk("get_cell_int of -2.75 = -2 (toward zero)",    stzenginetablegetcellint(xH, 1, 3), -2)
+	stzenginetablesetcellstring(xH, 1, 3, "x")
+	Chk("a text written over a float: type 4",         stzenginetablegetcelltype(xH, 1, 3), 4)
+	stzenginetablesetcellint(xH, 1, 3, 9007199254740993)
+	Chk("an int past 2^53 is kept and answered exactly", stzenginetablegetcellint(xH, 1, 3), 9007199254740993)
+	stzenginetablesetcellint(xH, 5, 0, 1)
+	stzenginetablesetcellint(xH, 0, 9, 1)
+	stzenginetablesetcellint(xH, -1, 0, 1)
+	stzenginetablesetcellstring(xH, 0, -1, "x")
+	Chk("a write outside the table changes nothing: 3 columns, 4 rows", Shape(xH), "3,4")
+	stzenginetableremoverow(xH, 1)
+	Chk("remove_row(1): 3 rows, the second is Han",    String(stzenginetablenumrows(xH)) + "," + stzenginetablegetcellstring(xH, 0, 1), "3,Han")
+	stzenginetableremoverow(xH, -1)
+	stzenginetableremoverow(xH, 9)
+	Chk("remove_row(-1) and remove_row(9) change nothing", ColText(xH, 0), "Ali,Han,null")
+
+	# table.zig's "table remove row and column"
+	xR = Make(["x", "y"], [[10, []], [20, []], [30, []]])
+	stzenginetableremoverow(xR, 1)
+	Chk("remove_row(1) of 10,20,30: 2 rows",           stzenginetablenumrows(xR), 2)
+	Chk("  get_cell_int(0, 1) = 30",                   stzenginetablegetcellint(xR, 0, 1), 30)
+	stzenginetableremovecol(xR, 0)
+	Chk("  remove_col(0): 1 column, named y",          String(stzenginetablenumcols(xR)) + "," + Names(xR), "1,y")
+
+	# rows counted with no column
+	xE = stzenginetablenew()
+	Chk("add_row on a table with no column answers 0", stzenginetableaddrow(xE), 0)
+	stzenginetableaddrow(xE)
+	Chk("  the rows are counted: 2",                   stzenginetablenumrows(xE), 2)
+	stzenginetableaddcol(xE, "a")
+	Chk("  a column added then holds two nulls",       ColText(xE, 0), "null,null")
+end
+
+# ---- scene 3: the null handle (24) -----------------------------------------------------------------------------------------
+
+func SceneNull
+	Chk("num_cols(0) = 0",                             stzenginetablenumcols(0), 0)
+	Chk("num_rows(0) = 0",                             stzenginetablenumrows(0), 0)
+	Chk("num_rows of Haro's empty value = 0",          stzenginetablenumrows(""), 0)
+	Chk("add_col(0, a) = -1",                          stzenginetableaddcol(0, "a"), -1)
+	Chk("find_col(0, a) = -1",                         stzenginetablefindcol(0, "a"), -1)
+	Chk("col_name(0, 0) is empty",                     stzenginetablecolname(0, 0), "")
+	Chk("add_row(0) = -1",                             stzenginetableaddrow(0), -1)
+	Chk("get_cell_int(0, 0, 0) = 0",                   stzenginetablegetcellint(0, 0, 0), 0)
+	Chk("get_cell_float(0, 0, 0) = 0",                 stzenginetablegetcellfloat(0, 0, 0), 0)
+	Chk("get_cell_string(0, 0, 0) is empty",           stzenginetablegetcellstring(0, 0, 0), "")
+	Chk("get_cell_type(0, 0, 0) = -1",                 stzenginetablegetcelltype(0, 0, 0), -1)
+	Chk("sum_col(0, 0) = 0",                           stzenginetablesumcol(0, 0), 0)
+	Chk("avg_col(0, 0) = 0",                           stzenginetableavgcol(0, 0), 0)
+	Chk("product_col(0, 0) = 0",                       stzenginetableproductcol(0, 0), 0)
+	Chk("count_non_null(0, 0) = 0",                    stzenginetablecountnonnull(0, 0), 0)
+	Chk("clone(0): no table, 0",                       stzenginetableclone(0), 0)
+	Chk("group_by(0, ..): 0",                          stzenginetablegroupby(0, 0, 1, 0), 0)
+	Chk("fill(0, ..) = 0",                             stzenginetablefill(0, [["a", [1]]]), 0)
+	Chk("content(0): an empty list",                   Len(stzenginetablecontent(0)), 0)
+	Chk("find_cell(0, ..): an empty list",             Len(stzenginetablefindcellstringcs(0, "x", 1)), 0)
+	Chk("find_in_col(0, ..): an empty list",           Len(stzenginetablefindincolstringcs(0, 0, "x", 1)), 0)
+	Chk("pivot group by of 0: 0",                      stzenginepivotgroupby1(0, 0, 1, 0), 0)
+	Chk("cross tab of 0: 0",                           stzenginepivotcrosstab1(0, 0, 1, 2, 0, 0, 0, "", "", ""), 0)
+	Chk("remove_col, sort_on and fill_int of 0 answer nothing",
+		String(stzenginetableremovecol(0, 0)) + String(stzenginetablesorton(0, 0, 1)) + String(stzenginetablefillint(0, 1)), "")
+end
+
+# ---- scene 4: sort, swap, reverse (17) -------------------------------------------------------------------------------------
+
+func SceneSort
+	# table.zig's "table sort"
+	xS = Make(["name", "score"], [["Charlie", 85], ["Alice", 92], ["Bob", 78]])
+	stzenginetablesorton(xS, 0, 1)
+	Chk("sort ascending on name: scores 92,78,85",     ColText(xS, 1), "92,78,85")
+	Chk("  names Alice,Bob,Charlie",                   ColText(xS, 0), "Alice,Bob,Charlie")
+	stzenginetablesorton(xS, 1, 0)
+	Chk("sort descending on score: 92,85,78",          ColText(xS, 1), "92,85,78")
+	Chk("  the names follow: Alice,Charlie,Bob",       ColText(xS, 0), "Alice,Charlie,Bob")
+	stzenginetablesorton(xS, 7, 1)
+	stzenginetablesorton(xS, -1, 1)
+	Chk("sort on a column past the end or at -1 changes nothing", ColText(xS, 0), "Alice,Charlie,Bob")
+
+	xM = Make(["v"], [[3], [2.5], [1], [10], [-0.5]])
+	stzenginetablesorton(xM, 0, 1)
+	Chk("an int and a float by their numbers",         ColText(xM, 0), "-0.5,1,2.5,3,10")
+	xT = Make(["t"], [["b"], ["B"], ["a"], ["ab"], [""]])
+	stzenginetablesorton(xT, 0, 1)
+	Chk("texts byte by byte, the shorter first",       ColText(xT, 0), ",B,a,ab,b")
+	xK = Make(["k"], [["s"], [5], [[]], [2.5]])
+	stzenginetablesorton(xK, 0, 1)
+	Chk("kinds: null, then numbers, then texts",       ColText(xK, 0), "null,2.5,5,s")
+	stzenginetablesorton(xK, 0, 0)
+	Chk("  descending: s,5,2.5,null",                  ColText(xK, 0), "s,5,2.5,null")
+
+	# up to 24 rows the sort is an insertion sort: equal rows keep their order
+	xE = Make(["k", "id"], [[2, "a"], [1, "b"], [2, "c"], [1, "d"]])
+	stzenginetablesorton(xE, 0, 1)
+	Chk("equal keys keep their order, ascending: b,d,a,c", ColText(xE, 1), "b,d,a,c")
+	stzenginetablesorton(xE, 0, 0)
+	Chk("  and descending: a,c,b,d",                   ColText(xE, 1), "a,c,b,d")
+
+	# 100 distinct keys, (37 i) mod 101, and a second column ten times the key
+	vRows = []
+	for i = 1 to 100
+		nK = (37 * i) % 101
+		Add(vRows, [nK, nK * 10])
+	end
+	xB = Make(["k", "w"], vRows)
+	stzenginetablesorton(xB, 0, 1)
+	nOk = 0
+	for i = 1 to 100
+		if stzenginetablegetcellint(xB, 0, i - 1) = i and stzenginetablegetcellint(xB, 1, i - 1) = i * 10
+			nOk = nOk + 1
+		end
+	end
+	Chk("100 distinct keys sorted ascending, the rows moving whole: 100 of 100", nOk, 100)
+	stzenginetablesorton(xB, 0, 0)
+	nOk = 0
+	for i = 1 to 100
+		if stzenginetablegetcellint(xB, 0, i - 1) = 101 - i and stzenginetablegetcellint(xB, 1, i - 1) = (101 - i) * 10
+			nOk = nOk + 1
+		end
+	end
+	Chk("  and descending: 100 of 100",               nOk, 100)
+
+	# 300 rows of 7 keys: the keys come out in order and each row whole (the order of equal rows is the sort's own)
+	vRows = []
+	nSum = 0
+	for i = 1 to 300
+		nK = (i * 5) % 7
+		Add(vRows, [nK, nK * 1000 + i])
+		nSum = nSum + nK * 1000 + i
+	end
+	xR = Make(["k", "w"], vRows)
+	stzenginetablesorton(xR, 0, 1)
+	nOk = 0
+	nGot = 0
+	nPrev = -1
+	for i = 1 to 300
+		nK = stzenginetablegetcellint(xR, 0, i - 1)
+		nW = stzenginetablegetcellint(xR, 1, i - 1)
+		nGot = nGot + nW
+		if nK >= nPrev and Floor(nW / 1000) = nK
+			nOk = nOk + 1
+		end
+		nPrev = nK
+	end
+	Chk("300 rows of 7 keys: in order, each row whole, none lost", String(nOk) + "," + String(nGot = nSum), "300,true")
+
+	# table.zig's "table swap and reverse"
+	xW = Make(["x"], [[1], [2], [3]])
+	stzenginetableswaprows(xW, 0, 2)
+	Chk("swap_rows(0, 2): 3,2,1",                      ColText(xW, 0), "3,2,1")
+	stzenginetablereverserows(xW)
+	Chk("reverse_rows: 1,2,3",                         ColText(xW, 0), "1,2,3")
+	stzenginetableswaprows(xW, 0, 5)
+	stzenginetableswaprows(xW, 1, 1)
+	stzenginetableswaprows(xW, -1, 0)
+	xF = Make(["x"], [[1], [2], [3], [4]])
+	stzenginetablereverserows(xF)
+	Chk("a swap past the end, with itself or at -1 changes nothing; four rows reversed: 4,3,2,1",
+		ColText(xW, 0) + ";" + ColText(xF, 0), "1,2,3;4,3,2,1")
+end
+
+# ---- scene 5: the aggregates (25) ------------------------------------------------------------------------------------------
+# table.zig's "table aggregation", its price column in dyadic fractions so every sum, product and mean is exact.
+
+func SceneAggregates
+	xA = Make(["product", "qty", "price"], [["Apple", 10, 2.5], ["Banana", 5, 1.25], ["Cherry", 20, 3.0]])
+	Chk("sum_col(qty) = 35",                           stzenginetablesumcol(xA, 1), 35)
+	Chk("sum_col(price) = 6.75",                       stzenginetablesumcol(xA, 2), 6.75)
+	Chk("avg_col(qty) = 35 / 3, one rounding: 11.666666666666666", stzenginetableavgcol(xA, 1), 11.666666666666666f)
+	Chk("avg_col(price) = 2.25",                       stzenginetableavgcol(xA, 2), 2.25)
+	Chk("min_col(qty) = 5",                            stzenginetablemincol(xA, 1), 5)
+	Chk("max_col(qty) = 20",                           stzenginetablemaxcol(xA, 1), 20)
+	Chk("min_col(price) = 1.25",                       stzenginetablemincol(xA, 2), 1.25)
+	Chk("product_col(qty) = 1000",                     stzenginetableproductcol(xA, 1), 1000)
+	Chk("product_col(price) = 9.375",                  stzenginetableproductcol(xA, 2), 9.375)
+	Chk("sum_col of the text column = 0",              stzenginetablesumcol(xA, 0), 0)
+	Chk("sum_col_range(qty, 1, 3) = 25 (from row 1 to before row 3)", stzenginetablesumcolrange(xA, 1, 1, 3), 25)
+	Chk("sum_col_range(qty, 0, 2) = 15",               stzenginetablesumcolrange(xA, 1, 0, 2), 15)
+	Chk("sum_col_range(qty, 2, 2), (3, 1), (-1, 2): 0, 0, 0",
+		String(stzenginetablesumcolrange(xA, 1, 2, 2)) + "," + String(stzenginetablesumcolrange(xA, 1, 3, 1)) + "," + String(stzenginetablesumcolrange(xA, 1, -1, 2)), "0,0,0")
+	Chk("sum_col_range(qty, 1, 99) = 25 (the end stops at the last row)", stzenginetablesumcolrange(xA, 1, 1, 99), 25)
+	Chk("count_non_null(qty) = 3",                     stzenginetablecountnonnull(xA, 1), 3)
+	Chk("sum_col past the end, min_col at -1: 0, 0",   String(stzenginetablesumcol(xA, 3)) + "," + String(stzenginetablemincol(xA, -1)), "0,0")
+
+	xN = Make(["v"], [[-1.5], [2], [-3]])
+	Chk("min, max of -1.5, 2, -3: -3, 2",              String(stzenginetablemincol(xN, 0)) + "," + String(stzenginetablemaxcol(xN, 0)), "-3,2")
+	Chk("  sum -2.5, product 9",                       String(stzenginetablesumcol(xN, 0)) + "," + String(stzenginetableproductcol(xN, 0)), "-2.5,9")
+	Chk("  avg -2.5 / 3, one rounding: -0.8333333333333334", stzenginetableavgcol(xN, 0), -0.8333333333333334f)
+
+	xZ = Make(["v"], [[1], [[]], ["x"], [[]]])
+	Chk("with nulls and a text: count_non_null 2",     stzenginetablecountnonnull(xZ, 0), 2)
+	Chk("  sum 1, avg over all 4 rows 0.25",           String(stzenginetablesumcol(xZ, 0)) + "," + String(stzenginetableavgcol(xZ, 0)), "1,0.25")
+	Chk("  min 0, max 1, product 0 (a null and a text read as 0)",
+		String(stzenginetablemincol(xZ, 0)) + "," + String(stzenginetablemaxcol(xZ, 0)) + "," + String(stzenginetableproductcol(xZ, 0)), "0,1,0")
+
+	xE = Make(["v"], [])
+	Chk("a table with no row: sum, avg, min, max 0",
+		String(stzenginetablesumcol(xE, 0)) + "," + String(stzenginetableavgcol(xE, 0)) + "," + String(stzenginetablemincol(xE, 0)) + "," + String(stzenginetablemaxcol(xE, 0)), "0,0,0,0")
+	Chk("  product 0, not 1",                          stzenginetableproductcol(xE, 0), 0)
+	Chk("  count_non_null 0",                          stzenginetablecountnonnull(xE, 0), 0)
+end
+
+# ---- scene 6: the bulk fill and the bulk read (19) -------------------------------------------------------------------------
+
+func SceneFill
+	xF = stzenginetablenew()
+	Chk("fill answers 1",                              stzenginetablefill(xF, [["name", ["Ali", "Dania"]], ["age", [35, 28.5]]]), 1)
+	Chk("  2 columns, 2 rows",                         Shape(xF), "2,2")
+	Chk("  named name,age",                            Names(xF), "name,age")
+	Chk("  35, a whole number, is an int; 28.5 a float: types 2,3", Types(xF, 1), "2,3")
+	Chk("  the cells",                                 ColText(xF, 0) + ";" + ColText(xF, 1), "Ali,Dania;35,28.5")
+	vC = stzenginetablecontent(xF)
+	Chk("content: 2 columns",                          Len(vC), 2)
+	Chk("  the first column's name",                   vC[1][1], "name")
+	Chk("  its cells",                                 Joined(vC[1][2]), "Ali,Dania")
+	Chk("  the second's",                              vC[2][1] + ":" + Joined(vC[2][2]), "age:35,28.5")
+
+	xN = stzenginetablenew()
+	stzenginetablefill(xN, [["a", [1, [], "x", ""]], [7, [1, 2, 3, 4]], ["c", [1]]])
+	Chk("a list item leaves its cell null; a text, the empty one too, is a text: types 2,0,4,4", Types(xN, 0), "2,0,4,4")
+	Chk("a name that is no text names the column empty", "[" + stzenginetablecolname(xN, 1) + "]", "[]")
+	Chk("the row count is the first column's: 4",      stzenginetablenumrows(xN), 4)
+	Chk("a shorter column leaves the rest null",       Types(xN, 2), "2,0,0,0")
+	Chk("content gives a null cell as the empty text", Joined(stzenginetablecontent(xN)[1][2]), "1,,x,")
+
+	xW = stzenginetablenew()
+	stzenginetablefill(xW, [["a", [1]], ["b", [1, 2, 3]], ["c", [3.0, 2.5]]])
+	Chk("a later column is cut at the first column's rows: 1 row; 3.0 is an int", String(stzenginetablenumrows(xW)) + "," + Types(xW, 2), "1,2")
+
+	xQ = stzenginetablenew()
+	stzenginetablefill(xQ, [5, ["b", [1, 2]]])
+	Chk("a pair that is no list adds no column, and the rows are the first pair's: 1 column, 0 rows", Shape(xQ), "1,0")
+
+	xZ = stzenginetablenew()
+	Chk("fill with an empty content answers 0",        stzenginetablefill(xZ, []), 0)
+	Chk("  and adds nothing",                          Shape(xZ), "0,0")
+	Chk("content of a table with no column: an empty list", Len(stzenginetablecontent(xZ)), 0)
+end
+
+# ---- scene 7: fill_int, fill_float, clone, group_by (23) -------------------------------------------------------------------
+
+func SceneCopies
+	# table.zig's "table fill"
+	xH = Make(["a", "b"], [[1, 2], [3, 4]])
+	stzenginetablefillint(xH, 42)
+	Chk("fill_int: every cell 42",                     ColText(xH, 0) + ";" + ColText(xH, 1), "42,42;42,42")
+	Chk("  an int: type 2",                            stzenginetablegetcelltype(xH, 1, 1), 2)
+	stzenginetablefillfloat(xH, 0.5)
+	Chk("fill_float: every cell 0.5",                  ColText(xH, 0) + ";" + ColText(xH, 1), "0.5,0.5;0.5,0.5")
+	Chk("  a float: type 3",                           stzenginetablegetcelltype(xH, 0, 0), 3)
+
+	# table.zig's "table clone and subtable"
+	xT = Make(["a", "b", "c"], [[1, 2, 3], [4, 5, 6]])
+	xC = stzenginetableclone(xT)
+	Chk("clone: 3 columns, 2 rows",                    Shape(xC), "3,2")
+	Chk("  named a,b,c",                               Names(xC), "a,b,c")
+	Chk("  cell (1, 1) = 5",                           stzenginetablegetcellint(xC, 1, 1), 5)
+	stzenginetablesetcellint(xC, 1, 1, 99)
+	Chk("  a change of the clone leaves the original: 5", stzenginetablegetcellint(xT, 1, 1), 5)
+	stzenginetablefree(xC)
+	Chk("  freeing the clone leaves the original: 3 columns, 2 rows", Shape(xT), "3,2")
+
+	# table.zig's "table group by"
+	xG = Make(["dept", "salary"], [["IT", 50000], ["HR", 45000], ["IT", 55000], ["HR", 48000]])
+	xR = stzenginetablegroupby(xG, 0, 1, 0)
+	Chk("group_by sum: 2 columns, 2 groups",           Shape(xR), "2,2")
+	Chk("  named dept,result",                         Names(xR), "dept,result")
+	Chk("  in the order first met: IT, HR",            ColText(xR, 0), "IT,HR")
+	Chk("  sums 105000, 93000",                        ColText(xR, 1), "105000,93000")
+	Chk("  the result a float, the key the first row's text: types 3, 4",
+		String(stzenginetablegetcelltype(xR, 1, 0)) + "," + String(stzenginetablegetcelltype(xR, 0, 0)), "3,4")
+	Chk("avg: 52500, 46500",                           ColText(stzenginetablegroupby(xG, 0, 1, 1), 1), "52500,46500")
+	Chk("min: 50000, 45000",                           ColText(stzenginetablegroupby(xG, 0, 1, 2), 1), "50000,45000")
+	Chk("max: 55000, 48000",                           ColText(stzenginetablegroupby(xG, 0, 1, 3), 1), "55000,48000")
+	Chk("count: 2, 2",                                 ColText(stzenginetablegroupby(xG, 0, 1, 4), 1), "2,2")
+	Chk("product: 2750000000, 2160000000",             ColText(stzenginetablegroupby(xG, 0, 1, 5), 1), "2750000000,2160000000")
+	Chk("function 6 or -1: no table, 0 and 0",         String(stzenginetablegroupby(xG, 0, 1, 6)) + "," + String(stzenginetablegroupby(xG, 0, 1, -1)), "0,0")
+	Chk("a group or value column past the end: 0 and 0", String(stzenginetablegroupby(xG, 2, 1, 0)) + "," + String(stzenginetablegroupby(xG, 0, 2, 0)), "0,0")
+
+	# a group's key is its cell's text: the int 1, the text 1 and the float 1.0 are one group
+	xK = Make(["k", "v"], [[1, 1], ["1", 2], [1.0, 4], [2, 8]])
+	xR = stzenginetablegroupby(xK, 0, 1, 0)
+	Chk("the int 1, the text 1 and the float 1.0 key as 1: sums 7, 8", ColText(xR, 1), "7,8")
+	Chk("  the key is the first row's cell, the int 1: type 2", stzenginetablegetcelltype(xR, 0, 0), 2)
+end
+
+# ---- scene 8: find (12) ----------------------------------------------------------------------------------------------------
+# table.zig's "names and cells with case ignored across scripts": the cell (0, 0) holds the Greek word in small
+# letters; it is found by the capitals with case ignored, at [1, 1] counted from 1.
+
+func SceneFind
+	xG = stzenginetablenew()
+	stzenginetableaddcol(xG, $tOnoma)
+	stzenginetableaddcol(xG, $tStrasse)
+	stzenginetableaddrow(xG)
+	stzenginetablesetcellstring(xG, 0, 0, $tAthina)
+	stzenginetablesetcellstring(xG, 1, 0, "x")
+	Chk("find_cell of the Greek capitals with case ignored: [1, 1]", Pairs(stzenginetablefindcellstringcs(xG, $tAthinaUp, 0)), "1:1")
+	Chk("  with case counted: none",                   Len(stzenginetablefindcellstringcs(xG, $tAthinaUp, 1)), 0)
+	Chk("find_in_col(0) of the capitals, case ignored and counted: [1] and []",
+		Joined(stzenginetablefindincolstringcs(xG, 0, $tAthinaUp, 0)) + ";" + Joined(stzenginetablefindincolstringcs(xG, 0, $tAthinaUp, 1)), "1;")
+
+	xA = Make(["a", "b"], [["Apple", "x"], ["apple", "APPLE"], ["APPLE", "pear"], ["pear", 5]])
+	Chk("find_in_col(0, apple) with case counted: row 2", Joined(stzenginetablefindincolstringcs(xA, 0, "apple", 1)), "2")
+	Chk("  with case ignored: rows 1, 2, 3",           Joined(stzenginetablefindincolstringcs(xA, 0, "apple", 0)), "1,2,3")
+	Chk("find_cell apple with case ignored, column by column", Pairs(stzenginetablefindcellstringcs(xA, "apple", 0)), "1:1,1:2,1:3,2:2")
+	Chk("find_cell with a dial of 5 counts case (any dial but 0)", Pairs(stzenginetablefindcellstringcs(xA, "apple", 5)), "1:2")
+	Chk("an int cell never equals a text: find_in_col(1, 5) finds none", Len(stzenginetablefindincolstringcs(xA, 1, "5", 1)), 0)
+	Chk("find_in_col past the last column or at -1: none and none",
+		String(Len(stzenginetablefindincolstringcs(xA, 2, "x", 1))) + "," + String(Len(stzenginetablefindincolstringcs(xA, -1, "x", 1))), "0,0")
+	Chk("find_cell of the sharp s with case ignored finds STRASSE", Pairs(stzenginetablefindcellstringcs(Make(["s"], [["STRASSE"]]), $tStrasse, 0)), "1:1")
+	Chk("the empty text finds the empty-text cell, never the null one", Joined(stzenginetablefindincolstringcs(Make(["e"], [[""], [[]], ["a"]]), 0, "", 1)), "1")
+	Chk("folding is not normalisation: U+00E9 does not find e + U+0301", Len(stzenginetablefindcellstringcs(Make(["e"], [[$tEcombining]]), $tEacute, 0)), 0)
+end
+
+# ---- scene 9: the pivot (50) -----------------------------------------------------------------------------------------------
+
+func ScenePivot
+	# pivot.zig's "pivot multi group by"
+	xP = Make(["dept", "role", "salary"], [["IT", "Dev", 50000], ["IT", "Dev", 55000], ["IT", "QA", 45000], ["HR", "Mgr", 60000], ["HR", "Mgr", 62000]])
+	xR = stzenginepivotgroupby2(xP, 0, 1, 2, 0)
+	Chk("group by dept and role: 3 columns, 3 groups", Shape(xR), "3,3")
+	Chk("  named dept,role,result",                    Names(xR), "dept,role,result")
+	Chk("  keys IT/Dev, IT/QA, HR/Mgr",                ColText(xR, 0) + ";" + ColText(xR, 1), "IT,IT,HR;Dev,QA,Mgr")
+	Chk("  sums 105000, 45000, 122000",                ColText(xR, 2), "105000,45000,122000")
+
+	# pivot.zig's "pivot multi group by: single column group", every function
+	xQ = Make(["category", "amount"], [["A", 10], ["B", 20], ["A", 30], ["B", 40], ["A", 50]])
+	xR = stzenginepivotgroupby1(xQ, 0, 1, 0)
+	Chk("group by category: named category,result, 2 groups", Names(xR) + ";" + String(stzenginetablenumrows(xR)), "category,result;2")
+	Chk("  sum: A 90, B 60",                           ColText(xR, 0) + ";" + ColText(xR, 1), "A,B;90,60")
+	Chk("  the result is a float: type 3",             stzenginetablegetcelltype(xR, 1, 0), 3)
+	Chk("count: 3, 2",                                 ColText(stzenginepivotgroupby1(xQ, 0, 1, 1), 1), "3,2")
+	Chk("avg: 30, 30",                                 ColText(stzenginepivotgroupby1(xQ, 0, 1, 2), 1), "30,30")
+	Chk("min: 10, 20",                                 ColText(stzenginepivotgroupby1(xQ, 0, 1, 3), 1), "10,20")
+	Chk("max: 50, 40",                                 ColText(stzenginepivotgroupby1(xQ, 0, 1, 4), 1), "50,40")
+	Chk("product: 15000, 800",                         ColText(stzenginepivotgroupby1(xQ, 0, 1, 5), 1), "15000,800")
+	Chk("stdev of a sample: 20 and the square root of 200, 14.142135623730951", ColText(stzenginepivotgroupby1(xQ, 0, 1, 6), 1), "20,14.142135623730951")
+	Chk("variance of a sample: 400, 200",              ColText(stzenginepivotgroupby1(xQ, 0, 1, 7), 1), "400,200")
+	Chk("median: 30, 30",                              ColText(stzenginepivotgroupby1(xQ, 0, 1, 8), 1), "30,30")
+	Chk("a code above 8 is the median: 30, 30",        ColText(stzenginepivotgroupby1(xQ, 0, 1, 9), 1), "30,30")
+
+	# pivot.zig's "pivot aggregation functions", "median even count", "single value", "negative values"
+	xV = Make(["k", "v"], [["g", 10], ["g", 20], ["g", 30], ["g", 40], ["g", 50]])
+	Chk("10, 20, 30, 40, 50: variance 250",            AggOf(xV, 7), "250")
+	Chk("  stdev the square root of 250, 15.811388300841896", stzenginetablegetcellfloat(stzenginepivotgroupby1(xV, 0, 1, 6), 1, 0), 15.811388300841896f)
+	Chk("  median 30, product 12000000, count 5, avg 30", AggOf(xV, 8) + "," + AggOf(xV, 5) + "," + AggOf(xV, 1) + "," + AggOf(xV, 2), "30,12000000,5,30")
+	Chk("10, 20, 30, 40: median 25",                   AggOf(Make(["k", "v"], [["g", 10], ["g", 20], ["g", 30], ["g", 40]]), 8), "25")
+	xO = Make(["k", "v"], [["g", 42]])
+	Chk("one value, 42: stdev 0, variance 0, median 42", AggOf(xO, 6) + "," + AggOf(xO, 7) + "," + AggOf(xO, 8), "0,0,42")
+	xM = Make(["k", "v"], [["g", -10], ["g", -20], ["g", -30]])
+	Chk("-10, -20, -30: sum, avg, min, max, median", AggOf(xM, 0) + "," + AggOf(xM, 2) + "," + AggOf(xM, 3) + "," + AggOf(xM, 4) + "," + AggOf(xM, 8), "-60,-20,-30,-10,-20")
+	Chk("0, 5, 10: product 0",                         AggOf(Make(["k", "v"], [["g", 0], ["g", 5], ["g", 10]]), 5), "0")
+
+	xT = Make(["a", "b", "c", "v"], [["x", "y", "z", 1], ["x", "y", "z", 2], ["x", "y", "w", 4]])
+	xR = stzenginepivotgroupby3(xT, 0, 1, 2, 3, 0)
+	Chk("group by three columns: named a,b,c,result; sums 3, 4", Names(xR) + ";" + ColText(xR, 3), "a,b,c,result;3,4")
+	Chk("a value column past the end, a negative group column: no table, 0 and 0",
+		String(stzenginepivotgroupby1(xQ, 0, 2, 0)) + "," + String(stzenginepivotgroupby1(xQ, -1, 1, 0)), "0,0")
+
+	# pivot.zig's "pivot cross tab"
+	xX = Make(["region", "product", "sales"], [["North", "A", 100], ["North", "B", 200], ["South", "A", 150], ["South", "B", 250], ["North", "A", 120]])
+	xR = stzenginepivotcrosstab1(xX, 0, 1, 2, 0, 1, 1, "", "", "")
+	Chk("cross tab with both totals: 4 columns, 3 rows", Shape(xR), "4,3")
+	Chk("  named region,A,B,TOTAL",                    Names(xR), "region,A,B,TOTAL")
+	Chk("  labels North, South, TOTAL",                ColText(xR, 0), "North,South,TOTAL")
+	Chk("  A: 220, 150, 370",                          ColText(xR, 1), "220,150,370")
+	Chk("  B: 200, 250, 450",                          ColText(xR, 2), "200,250,450")
+	Chk("  TOTAL: 420, 400, 820",                      ColText(xR, 3), "420,400,820")
+	Chk("without totals: 3 columns, 2 rows (pivot.zig's test without totals)", Shape(stzenginepivotcrosstab1(xX, 0, 1, 2, 0, 0, 0, "", "", "")), "3,2")
+	Chk("a row total only, a column total only: 4,2 and 3,3",
+		Shape(stzenginepivotcrosstab1(xX, 0, 1, 2, 0, 1, 0, "", "", "")) + ";" + Shape(stzenginepivotcrosstab1(xX, 0, 1, 2, 0, 0, 1, "", "", "")), "4,2;3,3")
+	Chk("code 9 is the median: A 110, 150",            ColText(stzenginepivotcrosstab1(xX, 0, 1, 2, 9, 0, 0, "", "", ""), 1), "110,150")
+
+	# pivot.zig's "pivot cross tab: with avg aggregation"
+	xY = Make(["dept", "quarter", "revenue"], [["IT", "Q1", 100], ["IT", "Q1", 200], ["IT", "Q2", 300], ["HR", "Q1", 150]])
+	xR = stzenginepivotcrosstab1(xY, 0, 1, 2, 2, 0, 0, "", "", "")
+	Chk("avg cross tab: named dept,Q1,Q2",             Names(xR), "dept,Q1,Q2")
+	Chk("  Q1: 150, 150; Q2: 300 and an empty cell, 0", ColText(xR, 1) + ";" + ColText(xR, 2), "150,150;300,0")
+	Chk("  the empty cell is the float 0: type 3",     stzenginetablegetcelltype(xR, 2, 1), 3)
+
+	# pivot.zig's "crossTab presentation options: label, null fill and column order"
+	xZ = Make(["city", "year", "sales"], [["Tunis", "2023", 10], ["Tunis", "2024", 5], ["Gabes", "2024", 3]])
+	xR = stzenginepivotcrosstab1(xZ, 0, 1, 2, 0, 1, 1, "GRAND", "", "")
+	Chk("the totals carry the caller's word: the last column and the last row's label", stzenginetablecolname(xR, 3) + "," + stzenginetablegetcellstring(xR, 0, 2), "GRAND,GRAND")
+	xR = stzenginepivotcrosstab1(xZ, 0, 1, 2, 0, 0, 0, "", "n/a", "")
+	Chk("an empty cell is the caller's text: Gabes 2023 is n/a, type 4", ColText(xR, 1) + "," + String(stzenginetablegetcelltype(xR, 1, 1)), "10,n/a,4")
+	Chk("  and without it the float 0",                ColText(stzenginepivotcrosstab1(xZ, 0, 1, 2, 0, 0, 0, "", "", ""), 1), "10,0")
+	Chk("  a row total adds only the cells that hold values: 15, 3",
+		ColText(stzenginepivotcrosstab1(xZ, 0, 1, 2, 0, 1, 0, "", "n/a", ""), 3), "15,3")
+	xR = stzenginepivotcrosstab1(xZ, 0, 1, 2, 0, 0, 0, "", "", "2024")
+	Chk("the caller's order first: city,2024,2023; the cells move with their column",
+		Names(xR) + ";" + ColText(xR, 1) + ";" + ColText(xR, 2), "city,2024,2023;5,3;10,0")
+	Chk("a listed value that does not occur, and an empty piece, are skipped",
+		Names(stzenginepivotcrosstab1(xZ, 0, 1, 2, 0, 0, 0, "", "", "1999" + Char(10) + Char(10) + "2024" + Char(10))), "city,2024,2023")
+	Chk("without an order, the order first met: city,2023,2024", Names(stzenginepivotcrosstab1(xZ, 0, 1, 2, 0, 0, 0, "", "", "")), "city,2023,2024")
+	xR = stzenginepivotcrosstab1(xZ, 0, 1, 2, 0, 1, 1, "", "", "2024")
+	Chk("with an order, the totals: 2024 8, 2023 10, all 18", ColText(xR, 1) + ";" + ColText(xR, 2) + ";" + ColText(xR, 3), "5,3,8;10,0,10;15,3,18")
+
+	# two row columns
+	xW = Make(["r", "s", "c", "v"], [["a", "x", "p", 1], ["a", "y", "p", 2], ["a", "x", "q", 4], ["b", "x", "p", 8]])
+	xR = stzenginepivotcrosstab2(xW, 0, 1, 2, 3, 0, 1, 1, "", "", "")
+	Chk("two row columns: named r,s,p,q,TOTAL",        Names(xR), "r,s,p,q,TOTAL")
+	Chk("  r: a,a,b,TOTAL; s: x,y,x and a null in the totals row", ColText(xR, 0) + ";" + ColText(xR, 1), "a,a,b,TOTAL;x,y,x,null")
+	Chk("  p: 1,2,8,11; q: 4,0,0,4; TOTAL: 5,2,8,15",  ColText(xR, 2) + ";" + ColText(xR, 3) + ";" + ColText(xR, 4), "1,2,8,11;4,0,0,4;5,2,8,15")
+
+	Chk("number values name their columns: r,2023,2.5", Names(stzenginepivotcrosstab1(Make(["r", "y", "v"], [["a", 2023, 1], ["a", 2.5, 2]]), 0, 1, 2, 0, 0, 0, "", "", "")), "r,2023,2.5")
+	Chk("a value column past the end, a negative column column: no table, 0 and 0",
+		String(stzenginepivotcrosstab1(xX, 0, 1, 3, 0, 0, 0, "", "", "")) + "," + String(stzenginepivotcrosstab1(xX, 0, -1, 2, 0, 0, 0, "", "", "")), "0,0")
+end
+
+# ---- scene 10: values stz_value makes (11) --------------------------------------------------------------------------------
+
+func SceneValues
+	if $tValueDll = "" or not FExists($tValueDll)
+		? "  NOT RUN: STZ_VALUE_DLL does not name the stz_value library of the same engine -- 11 assertions"
+		return
+	end
+	LoadLib($tValueDll)
+	xH = Make(["v", "w"], [[5, "a"], [2.5, "b"], ["5", "c"], [5, "d"], [[], "e"]])
+	xI = stzenginevaluenewint(5)
+	Chk("count_in_col of the int 5 = 2",               stzenginetablecountincol(xH, 0, xI), 2)
+	Chk("contains_in_col of the int 5 = 1",            stzenginetablecontainsincol(xH, 0, xI), 1)
+	Chk("count of the text 5 = 1 (an int is no text)", stzenginetablecountincol(xH, 0, stzenginevaluenewstring("5")), 1)
+	Chk("count of the float 5.0 = 0 (an int is no float)", stzenginetablecountincol(xH, 0, stzenginevaluenewfloat(5.0)), 0)
+	Chk("count of the float 2.5 = 1",                  stzenginetablecountincol(xH, 0, stzenginevaluenewfloat(2.5)), 1)
+	Chk("count of a null value = 1, the null cell",    stzenginetablecountincol(xH, 0, stzenginevaluenewnull()), 1)
+	xS = stzenginevaluenewint(7)
+	Chk("contains_in_col of the int 7 = 0",            stzenginetablecontainsincol(xH, 0, xS), 0)
+	Chk("count_in_col past the last column = 0",       stzenginetablecountincol(xH, 2, xI), 0)
+	xR = stzenginetablefilterrows(xH, 0, xI)
+	Chk("filter_rows by the int 5: 2 columns, 2 rows, the rows a and d", Shape(xR) + ";" + ColText(xR, 1), "2,2;a,d")
+	xR = stzenginetablefilterrows(xH, 0, xS)
+	Chk("filter_rows by the int 7: a table, with no row", String(Positive(xR)) + ";" + Shape(xR), "1;2,0")
+	Chk("filter_rows past the last column: no table, 0", stzenginetablefilterrows(xH, 5, xI), 0)
+end
+
+# ---- scene 11: past every fixed buffer of the bridge (11) -----------------------------------------------------------------
+
+func SceneSize
+	vX = []
+	for k = 1 to 65537
+		Add(vX, "x")
+	end
+	xH = stzenginetablenew()
+	Chk("fill of 65,537 rows answers 1",               stzenginetablefill(xH, [["a", vX]]), 1)
+	vR = stzenginetablefindincolstringcs(xH, 0, "x", 1)
+	Chk("find_in_col answers every one of 65,537 rows (the Zig bridge keeps 65,536)", Len(vR), 65537)
+	nLast = 0
+	if Len(vR) = 65537
+		nLast = vR[65537]
+	end
+	Chk("  the last is row 65,537",                    nLast, 65537)
+	vP = stzenginetablefindcellstringcs(xH, "x", 1)
+	Chk("find_cell answers every one of 65,537 cells (the Zig bridge keeps 16,384)", Len(vP), 65537)
+	tLast = ""
+	if Len(vP) = 65537
+		tLast = String(vP[65537][1]) + ":" + String(vP[65537][2])
+	end
+	Chk("  the last is [1, 65537]",                    tLast, "1:65537")
+	Chk("content gives back 65,537 cells",             Len(stzenginetablecontent(xH)[1][2]), 65537)
+
+	tA = Copy("a", 1100)
+	tB = Copy("b", 1100)
+	xG = Make(["k", "v"], [[tA, 1], [tB, 2], [tA, 4]])
+	xR = stzenginetablegroupby(xG, 0, 1, 0)
+	Chk("group_by keeps two keys of 1,100 bytes apart: 2 groups, sums 5, 2 (the Zig keys each as the empty text)", String(stzenginetablenumrows(xR)) + ";" + ColText(xR, 1), "2;5,2")
+	Chk("  the first key read back whole: 1,100 bytes", Len(stzenginetablegetcellstring(xR, 0, 0)), 1100)
+	tC = Copy("c", 3000)
+	xM = Make(["k", "j", "v"], [[tC, tA, 1], [tC, tB, 2]])
+	Chk("a pivot group by on a 3,000-byte and a 1,100-byte key: 2 groups (the Zig's 4,096-byte key drops the second)", stzenginetablenumrows(stzenginepivotgroupby2(xM, 0, 1, 2, 0)), 2)
+	xX = Make(["r", "c", "v"], [["a", tA, 1], ["a", "b", 2]])
+	xR = stzenginepivotcrosstab1(xX, 0, 1, 2, 0, 0, 0, "", "", "")
+	Chk("a cross tab's column for a 1,100-byte value is named by it whole", Len(stzenginetablecolname(xR, 1)), 1100)
+	Chk("  and holds its sum, 1; the other column 2", CellText(xR, 1, 0) + "," + CellText(xR, 2, 0), "1,2")
+end
+
+# ---- scene 12: handles and the input rule (31) ------------------------------------------------------------------------------
+# The cases are written in table_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkAnswer("free answers nothing", "free", "")
+	ChkAnswer("a second free of the same handle releases nothing and answers nothing", "freetwice", "")
+	ChkRefused("num_rows of a freed table's handle", "stalenumrows")
+	ChkRefused("add_row on a freed table's handle", "staleaddrow")
+	ChkRefused("clone of a freed table's handle", "staleclone")
+	ChkRefused("num_rows(12345): a number that is no handle", "nohandle")
+	ChkRefused("num_rows(" + $tQ + "t" + $tQ + "): a text where a handle is wanted", "texthandle")
+	ChkRefused("count_in_col(t, 0, t): a table where a value is wanted", "tableasvalue")
+	ChkRefused("num_rows of a value stz_value made: a value where a table is wanted", "valueastable")
+	ChkRefused("get_cell_int(t, 0.5, 0): a fraction is no index", "fraction")
+	ChkRefused("get_cell_int(t, NaN, 0)", "nan")
+	ChkRefused("get_cell_int(t, infinity, 0)", "infinity")
+	ChkRefused("get_cell_int(t, 10000000000000000000.0f, 0): past the largest i64", "abovei64")
+	ChkRefused("sort_on(t, 0, 3000000000): past the largest i32", "abovei32")
+	ChkRefused("add_col(t, 5): a number where a text is wanted", "numbername")
+	ChkRefused("set_cell_int(t, 0, 0, " + $tQ + "7" + $tQ + "): a text where a number is wanted", "textvalue")
+	ChkRefused("set_cell_float(t, 0, 0, 2^60 + 1): an integer no double holds", "inexactfloat")
+	ChkRefused("num_rows(t, 1): one argument too many", "extra")
+	ChkRefused("add_col(t): one argument missing", "missing")
+	ChkRefused("get_cell_int of a float cell of 1e21: no i64 holds its integer part", "bigfloatcell")
+	ChkRefused("get_cell_int of a NaN cell", "nancell")
+	ChkRefused("fill(t, 5): the content is no list", "fillnolist")
+	ChkRefused("fill with a cell of 1e21: no i64 holds its integer part", "fillbig")
+	ChkAnswer("  the refused fill left the table as it was: 0 columns", "fillbigafter", "0")
+	ChkRefused("fill with a NaN cell", "fillnan")
+	ChkRefused("pivot group by with the function -1", "pivotneg")
+	ChkRefused("cross tab with the function 256", "crosstab256")
+	ChkRefused("cross tab with the function -1", "crosstabneg")
+	ChkRefused("find_cell(t, 5, 1): a number where a text is wanted", "findnumber")
+	ChkRefused("cross tab with a number where the totals' label is wanted", "crosstablabel")
+	ChkAnswer("after a refusal the library answers the next call: num_rows = 2", "after", "2")
+end

@@ -1,0 +1,99 @@
+# geo_refusal.haro -- one case of scene 11 of geo_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_GEO_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro geo_refusal.haro <case>
+
+LoadLib(SysGet("STZ_GEO_DLL"))
+tCase = sysargv[3]
+tOut = ""
+vPE = [0, 0, 0, 0, 0, 0, 150, 480, 250, 0, 0.7]
+vRW = [[0, 0, 2, 0, 2, 2, 0, 2]]
+vBW = [0, 0, 2, 2]
+xI = Pow(10, 400)
+xNaN = xI - xI
+try
+	xA = 0
+	if tCase = "notalist"
+		xA = stzenginegeoringarea(5)
+	elseif tCase = "textitem"
+		xA = stzenginegeoringarea([0, "a", 1, 1, 2, 2])
+	elseif tCase = "listitem"
+		xA = stzenginegeoringarea([0, [1], 1, 1, 2, 2])
+	elseif tCase = "textnumber"
+		xA = stzenginegeoproject(vPE, "a", 0)
+	elseif tCase = "missing"
+		xA = stzenginegeohaversine(0, 0, 0)
+	elseif tCase = "extra"
+		xA = stzenginegeohaversine(0, 0, 0, 0, 0)
+	elseif tCase = "kindfraction"
+		xA = stzenginegeoproject([2.5, 0, 0, 0, 0, 0, 150, 480, 250, 0, 0.7], 0, 0)
+	elseif tCase = "kindhuge"
+		xA = stzenginegeoproject([100000000000000000000.0f, 0, 0, 0, 0, 0, 150, 480, 250, 0, 0.7], 0, 0)
+	elseif tCase = "countfraction"
+		xA = stzenginegeosampleinside(vRW, vBW, 2.5, 1)
+	elseif tCase = "countnan"
+		xA = stzenginegeosampleinside(vRW, vBW, xNaN, 1)
+	elseif tCase = "countinf"
+		xA = stzenginegeosampleinside(vRW, vBW, xI, 1)
+	elseif tCase = "circlefraction"
+		xA = stzenginegeocircle(0, 0, 10, 8.5)
+	elseif tCase = "gridfraction"
+		xA = stzenginegeogridmask([0.5, 0.5, 1, 1, 2.5, 3], vRW, vBW)
+	elseif tCase = "gridoverflow"
+		xA = stzenginegeogridmask([0, 0, 1, 1, 1099511627776, 1099511627776], vRW, vBW)
+	elseif tCase = "yearfraction"
+		xA = stzenginegeojulianday(2000.5, 1, 1, 0)
+	elseif tCase = "yearpast32"
+		xA = stzenginegeojulianday(3000000000, 1, 1, 0)
+	elseif tCase = "kindnamehuge"
+		xA = stzenginegeokindname(100000000000000000000.0f)
+	elseif tCase = "utmnan"
+		xA = stzenginegeoutmzone(xNaN, 0)
+	elseif tCase = "asciinottext"
+		xA = stzenginegeoreadasciigrid(5)
+	elseif tCase = "fitmodelnan"
+		xA = stzenginegeofitvariogram([[1, 1, 1], [2, 2, 2]], xNaN)
+	elseif tCase = "modelfraction"
+		xA = stzenginegeovariogramat([0.5, 0, 1, 100], 10)
+	elseif tCase = "hexbinhuge"
+		xA = stzenginegeohexbin([Pow(10.0f, 300.0f), 0], 1)
+	elseif tCase = "ssicap"
+		xA = stzenginegeoprocessgenerate(6, 50, 0, 1, vRW, vBW, 49000, 49000, [], [], 1, 5)
+	elseif tCase = "geodesiclinenan"
+		xA = stzenginegeogeodesicline(6378137, 0, 0, 0, 1, 1, xNaN)
+	elseif tCase = "ellipsoidnamefraction"
+		xA = stzenginegeoellipsoidname(1.5)
+	elseif tCase = "lambdatext"
+		xA = stzenginegeoprocessexpected(2, 0, 0, 0, [1, "x", 3], 3, 3)
+	elseif tCase = "integerpast53"
+		xA = stzenginegeohaversine(9007199254740993, 0, 0, 0)
+	elseif tCase = "after"
+		try
+			xA = stzenginegeoringarea(5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginegeohaversine(0, 0, 0, 0)
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + Shown(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
+
+# an answer as one line: a list by its length, anything else as its text
+func Shown(xA)
+	if IsList(xA)
+		return "a list of " + String(Len(xA))
+	end
+	return String(xA)
+end

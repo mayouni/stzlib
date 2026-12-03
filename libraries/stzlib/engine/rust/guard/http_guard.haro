@@ -1,0 +1,869 @@
+# http_guard.haro -- the frozen host guard of the http group, on haro.exe, on the loopback only
+#
+# WHAT THIS IS. The 36 names a stz_http library registers, called as stzHttpClient.ring and the network tests call them,
+# and compared with values fixed BEFORE either library ran: read from engine/src/http.zig, curlcore.zig, dns.zig,
+# resilience.zig (its outlier part), cred_broker.zig, seclog_door.zig and ring_bridge_http.zig at stzlib 9f08c4dec, from
+# the documented behaviour of the libcurl options curlcore.zig sets, and worked out by hand. The four SHA-256 digests
+# below were computed with the system's sha256sum, apart from either library. stz_http had no guard of its own; the
+# loopback cases follow base/test/network/73_http_loopback_narrated.ring.
+#
+# The server every request goes to is a stz_testsrv library (the testsrv group, guarded by testsrv_guard.haro) on
+# 127.0.0.1: an instrument, not the subject. Its routes answer "HTTP/1.1 <status> OK", a Content-Length, "Connection:
+# close", the route's own headers, an empty line and the body; /reqheaders answers the request's own header block, so a
+# scene can read what the client sent. Nothing leaves the machine: the only names resolved are IP literals, and a proxied
+# request names a host the client must not resolve.
+#
+#   0  the seam                        1  what a request sends        2  what an answer gives back
+#   3  redirects, authorization, cookies, a proxy, large bodies       4  the parallel GET
+#   5  default timeouts, pool counts, the latency histogram, the DNS cache
+#   6  outlier ejection                7  a download kept only with its recorded SHA-256
+#   8  the credential broker (no seal)
+#   9  the input rule, and the broker's seal, each case in a child process (http_refusal.haro)
+#
+# A body is answered whole: a 5,000,000-byte body is 5,000,000 bytes (the Zig bridge copies a body into 4 MiB and
+# answers -2 past it). https is not exercised.
+#
+# THE LAW. This file and http_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both, with the same stz_testsrv; never edited to pass.
+#
+# RUN, from this folder:
+#   STZ_HTTP_DLL=<library under test> STZ_TESTSRV_DLL=<a stz_testsrv library, the server> haro http_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 239 -- 36 in scene 0, 31 in 1, 22 in 2, 24 in 3, 13 in 4, 20 in 5, 14 in 6, 25 in 7, 36 in 8,
+# 18 in 9.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 239
+$tDll = SysGet("STZ_HTTP_DLL")
+$tSrvDll = SysGet("STZ_TESTSRV_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_HTTP_DLL does not name a library (the library under test)"
+	Shutdown($nExpected)
+end
+if $tSrvDll = "" or not FExists($tSrvDll)
+	? "GUARD CANNOT RUN: STZ_TESTSRV_DLL does not name a library (the loopback server's)"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+LoadLib($tSrvDll)
+? "http guard -- library: " + $tDll
+? "  server: " + $tSrvDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tCrlf = Char(13) + Char(10)
+$tLf = Char(10)
+$tRs = Char(30)
+$nPort = 0
+try
+	$nPort = stzenginetestserverstart(0)
+catch e
+	? "GUARD CANNOT RUN: the server did not start -- " + e
+	Shutdown($nExpected)
+end
+if $nPort <= 0
+	? "GUARD CANNOT RUN: the server did not start (it answered " + String($nPort) + ")"
+	Shutdown($nExpected)
+end
+$tBase = "http://127.0.0.1:" + String($nPort)
+? "  server on 127.0.0.1:" + String($nPort)
+# a fresh folder under the system's temp folder, for the cookie jar, the downloads and the broker's files
+$tTmp = SysGet("TEMP") + "/stz_http_guard_" + String(Random(900000000) + 100000000)
+MakeDir($tTmp)
+# SHA-256 of "xxx", of the empty text, of ten x and of "redirected" (sha256sum)
+$tShaX3 = "cd2eb0837c9b4c962c22d2ff8b5441b7b45805887f051d39bf133b583baf6860"
+$tShaEmpty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+$tShaX10 = "fc11d6f28e59d3cc33c0b14ceb644bf0902ebd63d61218dffe9e7dac7c254542"
+$tShaRedir = "adbb729b7e9db01a9469d540d24270e511ca8689c9c103870b442bcc4c53c6e0"
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 0 and 9, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. what a request sends", 1)
+Scene("2. what an answer gives back", 2)
+Scene("3. redirects, authorization, cookies, a proxy, large bodies", 3)
+Scene("4. the parallel GET", 4)
+Scene("5. default timeouts, pool counts, the latency histogram, the DNS cache", 5)
+Scene("6. outlier ejection", 6)
+Scene("7. a download kept only with its recorded SHA-256", 7)
+Scene("8. the credential broker", 8)
+Scene("9. the input rule, and the broker's seal", 9)
+
+try
+	stzenginetestserverstop()
+catch e
+	nIgnored = 0
+end
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "http guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneSends()
+		elseif nWhich = 2
+			SceneAnswers()
+		elseif nWhich = 3
+			SceneRedirects()
+		elseif nWhich = 4
+			SceneParallel()
+		elseif nWhich = 5
+			SceneCounts()
+		elseif nWhich = 6
+			SceneOutlier()
+		elseif nWhich = 7
+			SceneDownload()
+		elseif nWhich = 8
+			SceneBroker()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# a text as the report shows it: CR, LF and the record separator written as \r, \n and \x1e, at most 160 bytes
+func Shown(xText)
+	if not IsString(xText)
+		return String(xText)
+	end
+	tOut = ""
+	nLen = Len(xText)
+	nTo = nLen
+	if nTo > 160
+		nTo = 160
+	end
+	for i = 1 to nTo
+		tC = xText[i]
+		if tC = Char(13)
+			tOut = tOut + "\r"
+		elseif tC = Char(10)
+			tOut = tOut + "\n"
+		elseif tC = Char(30)
+			tOut = tOut + "\x1e"
+		else
+			tOut = tOut + tC
+		end
+	end
+	if nLen > 160
+		tOut = tOut + "... (" + String(nLen) + " bytes)"
+	end
+	return tOut
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + Shown(xGot) + "], wanted [" + Shown(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "http_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	tLow = Lower(tGot)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	bOwn = SubStr(tLow, "stzenginehttp") > 0 or SubStr(tLow, "stzenginedns") > 0 or SubStr(tLow, "stzengineoutlier") > 0
+	if Left(tGot, 8) = "REFUSED " and bOwn and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# the server's URL for a path
+func U(tPath)
+	return $tBase + tPath
+end
+
+# true when tPart is inside xText
+func Has(xText, tPart)
+	if not IsString(xText)
+		return false
+	end
+	return SubStr(xText, tPart) > 0
+end
+
+# the number after "key=" in a TAB-separated stats text
+func Field(tStats, tKey)
+	nAt = SubStr(tStats, tKey + "=")
+	if nAt = 0
+		return -1
+	end
+	tRest = SubStr(tStats, nAt + Len(tKey) + 1, Len(tStats) - nAt - Len(tKey))
+	nTab = SubStr(tRest, Char(9))
+	if nTab > 0
+		tRest = Left(tRest, nTab - 1)
+	end
+	return Number(tRest)
+end
+
+func Ms(nT0)
+	return (Clock() - nT0) * 1000 / ClocksPerSecond()
+end
+
+# ---- scene 0: the seam (36) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginehttpdownloadverified answers -6 with no recorded digest", stzenginehttpdownloadverified(U("/big/3"), $tTmp + "/seam.bin", "", 0, ""), -6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpdownloadverified raised: " + e
+	end
+	try
+		Chk("stzenginehttpdownloadsha256 answers an empty text before any body", stzenginehttpdownloadsha256(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpdownloadsha256 raised: " + e
+	end
+	try
+		Chk("stzenginehttpdownloadbytes answers 0", stzenginehttpdownloadbytes(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpdownloadbytes raised: " + e
+	end
+	try
+		Chk("stzenginehttpengineversion answers a text that is not empty", Len(stzenginehttpengineversion()) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpengineversion raised: " + e
+	end
+	try
+		Chk("stzenginehttplastversion answers 0 before any request", stzenginehttplastversion(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttplastversion raised: " + e
+	end
+	try
+		Chk("stzenginehttpget answers ok for /", stzenginehttpget(U("/")), "ok")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpget raised: " + e
+	end
+	try
+		Chk("stzenginehttpgetstatus answers 404 for /status/404", stzenginehttpgetstatus(U("/status/404")), 404)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpgetstatus raised: " + e
+	end
+	try
+		Chk("stzenginehttppost answers the body /echo echoes", stzenginehttppost(U("/echo"), "text/plain", "hi"), "hi")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttppost raised: " + e
+	end
+	try
+		Chk("stzenginehttplasterror answers an empty text after a success", stzenginehttplasterror(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttplasterror raised: " + e
+	end
+	try
+		Chk("stzenginehttprequest answers ok for GET /", stzenginehttprequest(0, U("/"), "", "", ""), "ok")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttprequest raised: " + e
+	end
+	try
+		Chk("stzenginehttplaststatus answers 200", stzenginehttplaststatus(), 200)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttplaststatus raised: " + e
+	end
+	try
+		Chk("stzenginehttpparallelget answers 200:ok and the record separator", stzenginehttpparallelget(U("/")), "200:ok" + $tRs)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpparallelget raised: " + e
+	end
+	try
+		Chk("stzenginehttpsetdefaulttimeouts(0, 0, 0) answers 0", stzenginehttpsetdefaulttimeouts(0, 0, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpsetdefaulttimeouts raised: " + e
+	end
+	try
+		Chk("stzenginehttprequestwithtimeouts answers ok", stzenginehttprequestwithtimeouts(0, U("/"), "", "", "", 0, 0), "ok")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttprequestwithtimeouts raised: " + e
+	end
+	try
+		Chk("stzenginehttprequestex answers ok", stzenginehttprequestex(0, U("/"), "", "", "", 0, 0, ""), "ok")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttprequestex raised: " + e
+	end
+	try
+		Chk("stzenginehttplastheaders answers the last answer's header block",
+			stzenginehttplastheaders(), "HTTP/1.1 200 OK" + $tCrlf + "Content-Length: 2" + $tCrlf + "Connection: close" + $tCrlf + $tCrlf)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttplastheaders raised: " + e
+	end
+	try
+		Chk("stzenginehttppoolstats answers a text beginning opens=", Left(stzenginehttppoolstats(), 6), "opens=")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttppoolstats raised: " + e
+	end
+	try
+		Chk("stzenginehttppoolshutdown answers 0", stzenginehttppoolshutdown(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttppoolshutdown raised: " + e
+	end
+	try
+		Chk("stzenginednsresolve answers 127.0.0.1:80", stzenginednsresolve("127.0.0.1", 80), "127.0.0.1:80")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginednsresolve raised: " + e
+	end
+	try
+		Chk("stzenginednsstats answers a text beginning resolves=", Left(stzenginednsstats(), 9), "resolves=")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginednsstats raised: " + e
+	end
+	try
+		Chk("stzenginednscacheclear answers 0", stzenginednscacheclear(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginednscacheclear raised: " + e
+	end
+	try
+		Chk("stzenginehttplatencypercentile(50) answers a number from 0", Floor(stzenginehttplatencypercentile(50)) >= 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttplatencypercentile raised: " + e
+	end
+	try
+		Chk("stzenginehttplatencycount answers the requests made, more than 0", stzenginehttplatencycount() > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttplatencycount raised: " + e
+	end
+	try
+		Chk("stzenginehttplatencyreset answers 0", stzenginehttplatencyreset(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttplatencyreset raised: " + e
+	end
+	try
+		Chk("stzengineoutlierconfig(0, 0) answers 0", stzengineoutlierconfig(0, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineoutlierconfig raised: " + e
+	end
+	try
+		Chk("stzengineoutlierrecord answers 0", stzengineoutlierrecord("seam.example", 1, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineoutlierrecord raised: " + e
+	end
+	try
+		Chk("stzengineoutliershouldeject answers 0 for a host that succeeded", stzengineoutliershouldeject("seam.example"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineoutliershouldeject raised: " + e
+	end
+	try
+		Chk("stzengineoutlierreset answers 0", stzengineoutlierreset("seam.example"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineoutlierreset raised: " + e
+	end
+	try
+		Chk("stzenginehttpbrokergrant answers -2 for an empty name", stzenginehttpbrokergrant("", "env:X", "127.0.0.1", "X-Key", ""), -2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpbrokergrant raised: " + e
+	end
+	ChkAnswer("stzenginehttpbrokerseal answers 1 (in a child: the seal lasts the process)", "sealseam", "1")
+	try
+		Chk("stzenginehttpbrokerissealed answers 0", stzenginehttpbrokerissealed(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpbrokerissealed raised: " + e
+	end
+	try
+		Chk("stzenginehttpbrokerrevoke answers 0 for a name never granted", stzenginehttpbrokerrevoke("none"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpbrokerrevoke raised: " + e
+	end
+	try
+		Chk("stzenginehttpbrokercount answers 0", stzenginehttpbrokercount(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpbrokercount raised: " + e
+	end
+	try
+		Chk("stzenginehttpbrokerdescribe answers an empty text", stzenginehttpbrokerdescribe(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpbrokerdescribe raised: " + e
+	end
+	try
+		Chk("stzenginehttpbrokerlasterror answers the last grant's reason",
+			stzenginehttpbrokerlasterror(), "a field is empty, too long, or holds a character a header cannot carry")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttpbrokerlasterror raised: " + e
+	end
+	try
+		Chk("stzenginehttprequestbrokered answers an empty text for an unknown grant",
+			stzenginehttprequestbrokered("none", 0, U("/"), "", "", "", 0, 0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehttprequestbrokered raised: " + e
+	end
+end
+
+# ---- scene 1: what a request sends (31) -------------------------------------------------------------------------------------
+# /reqheaders answers the request's header block: its request line, then the header lines libcurl writes -- Host with
+# the port, User-Agent "Softanza-HTTP/2.0" (curlcore.zig), Accept */* -- then the caller's own, in their order.
+
+func SceneSends
+	tN = $tCrlf
+	tB = stzenginehttprequest(0, U("/reqheaders"), "", "", "")
+	tLine = "GET /reqheaders HTTP/1.1" + tN
+	Chk("GET: the request line",                       Left(tB, Len(tLine)), tLine)
+	Chk("Host names the address and the port",         Has(tB, "Host: 127.0.0.1:" + String($nPort) + tN), true)
+	Chk("User-Agent: Softanza-HTTP/2.0",               Has(tB, "User-Agent: Softanza-HTTP/2.0" + tN), true)
+	Chk("Accept: */*",                                 Has(tB, "Accept: */*" + tN), true)
+	tB = stzenginehttprequest(1, U("/reqheaders"), "", "", "abc")
+	tLine = "POST /reqheaders HTTP/1.1" + tN
+	Chk("POST (method 1): the request line",           Left(tB, Len(tLine)), tLine)
+	Chk("...Content-Length: 3",                        Has(tB, "Content-Length: 3" + tN), true)
+	Chk("...with no type given, libcurl's form type",  Has(tB, "Content-Type: application/x-www-form-urlencoded" + tN), true)
+	tLine = "PUT /reqheaders HTTP/1.1" + tN
+	Chk("PUT (method 2): the request line",            Left(stzenginehttprequest(2, U("/reqheaders"), "", "", ""), Len(tLine)), tLine)
+	tLine = "DELETE /reqheaders HTTP/1.1" + tN
+	Chk("DELETE (method 3): the request line",         Left(stzenginehttprequest(3, U("/reqheaders"), "", "", ""), Len(tLine)), tLine)
+	tLine = "OPTIONS /reqheaders HTTP/1.1" + tN
+	Chk("OPTIONS (method 5): the request line",        Left(stzenginehttprequest(5, U("/reqheaders"), "", "", ""), Len(tLine)), tLine)
+	tLine = "PATCH /reqheaders HTTP/1.1" + tN
+	Chk("PATCH (method 6): the request line",          Left(stzenginehttprequest(6, U("/reqheaders"), "", "", ""), Len(tLine)), tLine)
+	Chk("HEAD (method 4) answers no body",             stzenginehttprequest(4, U("/reqheaders"), "", "", ""), "")
+	Chk("...its status is 200",                        stzenginehttplaststatus(), 200)
+	Chk("...and its header block is kept",             Left(stzenginehttplastheaders(), 17), "HTTP/1.1 200 OK" + tN)
+	Chk("method 7 answers an empty text",              stzenginehttprequest(7, U("/"), "", "", ""), "")
+	Chk("...its status is -1",                         stzenginehttplaststatus(), -1)
+	Chk("...and the error: unsupported HTTP method code", stzenginehttplasterror(), "unsupported HTTP method code")
+	tB = stzenginehttprequest(0, U("/reqheaders"), "X-A: 1" + $tLf + "X-B: 2", "", "")
+	Chk("the caller's headers, one per line, sent in their order", Has(tB, "X-A: 1" + tN + "X-B: 2" + tN), true)
+	tB = stzenginehttprequest(0, U("/reqheaders"), "X-C: 3" + tN + tN + "X-D: 4" + tN, "", "")
+	Chk("a CR before the LF is dropped and an empty line skipped", Has(tB, "X-C: 3" + tN + "X-D: 4" + tN), true)
+	Chk("the type argument is sent as Content-Type",   Has(stzenginehttprequest(1, U("/reqheaders"), "", "text/csv", "a,b"), "Content-Type: text/csv" + tN), true)
+	tB = stzenginehttprequest(1, U("/reqheaders"), "content-type: a/b", "c/d", "x")
+	Chk("a Content-Type among the headers is sent as written", Has(tB, "content-type: a/b" + tN), true)
+	Chk("...and the type argument is then not sent",   Has(tB, "c/d"), false)
+	Chk("post with no type sends application/octet-stream", Has(stzenginehttppost(U("/reqheaders"), "", "x"), "Content-Type: application/octet-stream" + tN), true)
+	Chk("post: /echo answers the body",                stzenginehttppost(U("/echo"), "text/plain", "SOFTANZA-PAYLOAD"), "SOFTANZA-PAYLOAD")
+	Chk("PUT with a body sends it: /echo answers it",  stzenginehttprequest(2, U("/echo"), "", "text/plain", "BODY"), "BODY")
+	Chk("...and the server saw the method PUT",        Has(stzenginehttplastheaders(), "X-Method: PUT" + tN), true)
+	stzenginehttprequest(3, U("/echo"), "", "", "")
+	Chk("DELETE with no body: status 200",             stzenginehttplaststatus(), 200)
+	Chk("GET sends no Content-Length",                 Has(stzenginehttpget(U("/reqheaders")), "Content-Length"), false)
+	tB = stzenginehttprequest(0, U("/reqheaders"), "User-Agent: guard/1", "", "")
+	Chk("a caller's header replaces libcurl's own of that name", Has(tB, "User-Agent: guard/1" + tN), true)
+	Chk("...which is then not sent",                   Has(tB, "Softanza-HTTP/2.0"), false)
+	Chk("a header named with nothing after its colon is removed: no Accept", Has(stzenginehttprequest(0, U("/reqheaders"), "Accept:", "", ""), "Accept:"), false)
+end
+
+# ---- scene 2: what an answer gives back (22) --------------------------------------------------------------------------------
+
+func SceneAnswers
+	tN = $tCrlf
+	Chk("getstatus(/status/404) = 404",                stzenginehttpgetstatus(U("/status/404")), 404)
+	Chk("get answers the body for any status above 0: /status/404 = status", stzenginehttpget(U("/status/404")), "status")
+	Chk("getstatus(/status/500) = 500",                stzenginehttpgetstatus(U("/status/500")), 500)
+	Chk("get(/headers) = headers",                     stzenginehttpget(U("/headers")), "headers")
+	Chk("lastheaders: the status line, every header line, the empty line",
+		stzenginehttplastheaders(), "HTTP/1.1 200 OK" + tN + "Content-Length: 7" + tN + "Connection: close" + tN + "X-Test-Header: softanza" + tN + tN)
+	Chk("lastversion = 1: HTTP/1.1 over plain http",   stzenginehttplastversion(), 1)
+	Chk("lasterror is empty after a success",          stzenginehttplasterror(), "")
+	Chk("get of an empty URL answers an empty text",   stzenginehttpget(""), "")
+	Chk("...and the error: empty URL",                 stzenginehttplasterror(), "empty URL")
+	Chk("getstatus of an empty URL = -1",              stzenginehttpgetstatus(""), -1)
+	stzenginehttprequest(0, U("/status/201"), "", "", "")
+	Chk("request sets laststatus: 201",                stzenginehttplaststatus(), 201)
+	stzenginehttpget(U("/status/404"))
+	Chk("get does not set it: still 201",              stzenginehttplaststatus(), 201)
+	Chk("a port where nobody listens: an empty text",  stzenginehttprequestwithtimeouts(0, "http://127.0.0.1:1/", "", "", "", 500, 2000), "")
+	Chk("...status -1",                                stzenginehttplaststatus(), -1)
+	Chk("...the error names the method: GET failed: ...", Left(stzenginehttplasterror(), 12), "GET failed: ")
+	nT0 = Clock()
+	tB = stzenginehttprequestwithtimeouts(0, U("/slow/1500"), "", "", "", 0, 300)
+	nMs = Ms(nT0)
+	Chk("a request timeout of 300 ms on /slow/1500: an empty text", tB, "")
+	Chk("...status -1",                                stzenginehttplaststatus(), -1)
+	Chk("...given up in less than 1200 ms",            nMs < 1200, true)
+	Chk("...the error: GET failed: ...",               Left(stzenginehttplasterror(), 12), "GET failed: ")
+	Chk("timeouts of 0 take the defaults: /slow/100 = slow", stzenginehttprequestwithtimeouts(0, U("/slow/100"), "", "", "", 0, 0), "slow")
+	Chk("a URL with no path asks for /: ok",           stzenginehttpget("http://127.0.0.1:" + String($nPort)), "ok")
+	Chk("a URL with no scheme is read as http: headers", stzenginehttpget("127.0.0.1:" + String($nPort) + "/headers"), "headers")
+end
+
+# ---- scene 3: redirects, authorization, cookies, a proxy, large bodies (24) -------------------------------------------------
+
+func SceneRedirects
+	tN = $tCrlf
+	Chk("/redirect/3 is followed to its end: redirected", stzenginehttpget(U("/redirect/3")), "redirected")
+	stzenginehttprequest(0, U("/redirect/1"), "", "", "")
+	Chk("lastheaders holds every answer of the chain, the 302 then the 200", stzenginehttplastheaders(),
+		"HTTP/1.1 302 OK" + tN + "Content-Length: 0" + tN + "Connection: close" + tN + "Location: /redirect/0" + tN + tN +
+		"HTTP/1.1 200 OK" + tN + "Content-Length: 10" + tN + "Connection: close" + tN + tN)
+	Chk("followredirects=0: the 302's empty body",     stzenginehttprequestex(0, U("/redirect/3"), "", "", "", 0, 0, "followredirects=0"), "")
+	Chk("...status 302",                               stzenginehttplaststatus(), 302)
+	Chk("...and its Location in lastheaders",          Has(stzenginehttplastheaders(), "Location: /redirect/2" + tN), true)
+	Chk("10 redirects are followed: /redirect/10 = 200", stzenginehttpgetstatus(U("/redirect/10")), 200)
+	Chk("an 11th is refused: /redirect/11 = -1",       stzenginehttpgetstatus(U("/redirect/11")), -1)
+	Chk("/auth with no credentials = 401",             stzenginehttpgetstatus(U("/auth")), 401)
+	Chk("userpwd=user:pass: /auth = authed",           stzenginehttprequestex(0, U("/auth"), "", "", "", 0, 0, "userpwd=user:pass"), "authed")
+	Chk("...sent as Basic dXNlcjpwYXNz",               Has(stzenginehttprequestex(0, U("/reqheaders"), "", "", "", 0, 0, "userpwd=user:pass"), "Authorization: Basic dXNlcjpwYXNz" + tN), true)
+	Chk("bearer=tok-1: /auth = authed",                stzenginehttprequestex(0, U("/auth"), "", "", "", 0, 0, "bearer=tok-1"), "authed")
+	Chk("...sent as Bearer tok-1",                     Has(stzenginehttprequestex(0, U("/reqheaders"), "", "", "", 0, 0, "bearer=tok-1"), "Authorization: Bearer tok-1" + tN), true)
+	Chk("credentials in the URL are sent as Basic",    Has(stzenginehttpget("http://user:pass" + Char(64) + "127.0.0.1:" + String($nPort) + "/reqheaders"), "Authorization: Basic dXNlcjpwYXNz" + tN), true)
+	Chk("no cookie is sent with no cookie option: none", stzenginehttpget(U("/checkcookie")), "none")
+	tJar = $tTmp + "/cookies.txt"
+	tOpts = "cookiefile=" + tJar + $tLf + "cookiejar=" + tJar
+	Chk("with a cookie file and jar: /setcookie = set", stzenginehttprequestex(0, U("/setcookie"), "", "", "", 0, 0, tOpts), "set")
+	Chk("...and the next request sends sid=abc123 back", stzenginehttprequestex(0, U("/checkcookie"), "", "", "", 0, 0, tOpts), "sid=abc123")
+	Chk("...the jar was written",                      FExists(tJar), true)
+	Chk("a POST answered by a 302 is followed to its end", stzenginehttprequest(1, U("/redirect/1"), "", "", "data"), "redirected")
+	Chk("through a proxy on 127.0.0.1, a host never resolved: ok",
+		stzenginehttprequestex(0, "http://proxied.invalid/x", "", "", "", 0, 0, "proxy=http://127.0.0.1:" + String($nPort)), "ok")
+	Chk("...status 200",                               stzenginehttplaststatus(), 200)
+	tB = stzenginehttpget(U("/big/100000"))
+	Chk("/big/100000: 100,000 bytes",                  Len(tB), 100000)
+	Chk("...every one an x",                           tB = Copy("x", 100000), true)
+	Chk("/big/5000000: 5,000,000 bytes, answered whole", Len(stzenginehttpget(U("/big/5000000"))), 5000000)
+	Chk("...status 200",                               stzenginehttpgetstatus(U("/big/5000000")), 200)
+	try
+		Remove(tJar)
+	catch e
+		nIgnored = 0
+	end
+end
+
+# ---- scene 4: the parallel GET (13) -----------------------------------------------------------------------------------------
+# One URL per line; each answer is "<status>:<body>" and the record separator 30, in the order of the URLs. A body is
+# given for a status above 0.
+
+func SceneParallel
+	tR = $tRs
+	tL = $tLf
+	Chk("three URLs, three records in order",
+		stzenginehttpparallelget(U("/status/201") + tL + U("/big/5") + tL + U("/echo")), "201:status" + tR + "200:xxxxx" + tR + "200:" + tR)
+	Chk("empty lines are skipped",                     stzenginehttpparallelget(tL + U("/") + tL + tL), "200:ok" + tR)
+	Chk("no URL: an empty text",                       stzenginehttpparallelget(""), "")
+	Chk("...the error: empty URL list",                stzenginehttplasterror(), "empty URL list")
+	Chk("only empty lines: an empty text",             stzenginehttpparallelget(tL + tL), "")
+	Chk("...the error: empty URL list",                stzenginehttplasterror(), "empty URL list")
+	tMany = ""
+	for k = 1 to 33
+		tMany = tMany + U("/big/1") + tL
+	end
+	Chk("33 URLs: an empty text",                      stzenginehttpparallelget(tMany), "")
+	Chk("...the error: too many URLs (max 32)",        stzenginehttplasterror(), "too many URLs (max 32)")
+	tMany = ""
+	for k = 1 to 32
+		tMany = tMany + U("/big/1") + tL
+	end
+	Chk("32 URLs: 32 records",                         stzenginehttpparallelget(tMany), Copy("200:x" + tR, 32))
+	Chk("five arguments, a URL nobody answers within 500 ms: -1 and no body",
+		stzenginehttpparallelget(U("/") + tL + "http://127.0.0.1:1/", "", "", 500, 2000), "200:ok" + tR + "-1:" + tR)
+	Chk("the client's headers go with every URL",      Has(stzenginehttpparallelget(U("/reqheaders"), "X-Batch: 7", "", 0, 0), "X-Batch: 7" + $tCrlf), true)
+	Chk("the client's options go with every URL: userpwd", stzenginehttpparallelget(U("/auth"), "", "userpwd=u:p", 0, 0), "200:authed" + tR)
+	Chk("two arguments: the headers",                  Has(stzenginehttpparallelget(U("/reqheaders"), "X-Two: 2"), "X-Two: 2" + $tCrlf), true)
+end
+
+# ---- scene 5: default timeouts, pool counts, the latency histogram, the DNS cache (21) -------------------------------------
+
+func SceneCounts
+	Chk("setdefaulttimeouts(0, 300, 0) = 0: only the request timeout changes", stzenginehttpsetdefaulttimeouts(0, 300, 0), 0)
+	Chk("...so /slow/1500 times out: -1",              stzenginehttpgetstatus(U("/slow/1500")), -1)
+	stzenginehttpsetdefaulttimeouts(5000, 30000, 60000)
+	Chk("the defaults restored, /slow/100 = 200",      stzenginehttpgetstatus(U("/slow/100")), 200)
+	tS0 = stzenginehttppoolstats()
+	stzenginehttpget(U("/"))
+	tS1 = stzenginehttppoolstats()
+	Chk("a GET opens one connection: opens + 1",       Field(tS1, "opens") - Field(tS0, "opens"), 1)
+	Chk("...and reuses none, the server closing each: reuses + 0", Field(tS1, "reuses") - Field(tS0, "reuses"), 0)
+	stzenginehttpget(U("/redirect/2"))
+	tS2 = stzenginehttppoolstats()
+	Chk("a chain of three answers opens three: opens + 3", Field(tS2, "opens") - Field(tS1, "opens"), 3)
+	Chk("the counts end with idle=0 and active=0",     Right(tS2, 16), Char(9) + "idle=0" + Char(9) + "active=0")
+	Chk("poolshutdown = 0",                            stzenginehttppoolshutdown(), 0)
+	Chk("latencyreset = 0",                            stzenginehttplatencyreset(), 0)
+	Chk("latencycount after the reset = 0",            stzenginehttplatencycount(), 0)
+	stzenginehttpget("")
+	Chk("an empty URL is refused before any request: still 0", stzenginehttplatencycount(), 0)
+	stzenginehttpget(U("/"))
+	stzenginehttpget(U("/"))
+	stzenginehttpget(U("/"))
+	Chk("three requests: 3",                           stzenginehttplatencycount(), 3)
+	Chk("latencypercentile(50) is a bucket bound: at least 0.1", Float(stzenginehttplatencypercentile(50)) >= 0.1f, true)
+	Chk("latencypercentile(100) >= latencypercentile(50)", Float(stzenginehttplatencypercentile(100)) >= Float(stzenginehttplatencypercentile(50)), true)
+	Chk("dnsresolve(127.0.0.1, 8080) = 127.0.0.1:8080", stzenginednsresolve("127.0.0.1", 8080), "127.0.0.1:8080")
+	stzenginednscacheclear()
+	tD0 = stzenginednsstats()
+	stzenginednsresolve("127.0.0.1", 81)
+	tD1 = stzenginednsstats()
+	bOne = Field(tD1, "resolves") - Field(tD0, "resolves") = 1 and Field(tD1, "hits") - Field(tD0, "hits") = 0
+	Chk("a first lookup resolves: resolves + 1, hits + 0", bOne, true)
+	stzenginednsresolve("127.0.0.1", 81)
+	tD2 = stzenginednsstats()
+	bOne = Field(tD2, "resolves") - Field(tD1, "resolves") = 0 and Field(tD2, "hits") - Field(tD1, "hits") = 1
+	Chk("the same again is a hit: resolves + 0, hits + 1", bOne, true)
+	stzenginednscacheclear()
+	stzenginednsresolve("127.0.0.1", 81)
+	tD3 = stzenginednsstats()
+	Chk("after cacheclear it resolves again: resolves + 1", Field(tD3, "resolves") - Field(tD2, "resolves"), 1)
+	Chk("dnsresolve(::1, 80) = [::1]:80",              stzenginednsresolve("::1", 80), "[::1]:80")
+	tD4 = stzenginednsstats()
+	stzenginehttpget(U("/"))
+	Chk("an HTTP request does not go through this cache", stzenginednsstats(), tD4)
+end
+
+# ---- scene 6: outlier ejection (14) -----------------------------------------------------------------------------------------
+# resilience.zig: a host is ejected once its consecutive failures reach the threshold, for the cooldown; a success
+# clears the run; an ejected host's request is refused before it is sent, with "host ejected by outlier detector".
+
+func SceneOutlier
+	Chk("outlierconfig(3, 60000) = 0",                 stzengineoutlierconfig(3, 60000), 0)
+	stzengineoutlierrecord("o1.example", 0, 0)
+	stzengineoutlierrecord("o1.example", 0, 0)
+	Chk("two failures: not ejected",                   stzengineoutliershouldeject("o1.example"), 0)
+	stzengineoutlierrecord("o1.example", 0, 0)
+	Chk("the third: ejected",                          stzengineoutliershouldeject("o1.example"), 1)
+	stzengineoutlierrecord("o1.example", 1, 12.5)
+	Chk("a success clears it",                         stzengineoutliershouldeject("o1.example"), 0)
+	stzengineoutlierrecord("o1.example", 0, 0)
+	stzengineoutlierrecord("o1.example", 0, 0)
+	stzengineoutlierrecord("o1.example", 0, 0)
+	stzengineoutlierreset("o1.example")
+	Chk("a reset clears an ejection",                  stzengineoutliershouldeject("o1.example"), 0)
+	Chk("a reset of a host never seen = 0",            stzengineoutlierreset("never.example"), 0)
+	stzengineoutlierconfig(2, 200)
+	stzengineoutlierrecord("o2.example", 0, 0)
+	stzengineoutlierrecord("o2.example", 0, 0)
+	Chk("threshold 2, cooldown 200 ms: ejected",       stzengineoutliershouldeject("o2.example"), 1)
+	SysSleep(400)
+	Chk("...readmitted once the cooldown has passed",  stzengineoutliershouldeject("o2.example"), 0)
+	stzengineoutlierconfig(3, 60000)
+	stzengineoutlierrecord("127.0.0.1", 0, 0)
+	stzengineoutlierrecord("127.0.0.1", 0, 0)
+	stzengineoutlierrecord("127.0.0.1", 0, 0)
+	stzenginehttplatencyreset()
+	Chk("a request to an ejected host = -1",           stzenginehttpgetstatus(U("/")), -1)
+	Chk("...the error: host ejected by outlier detector", stzenginehttplasterror(), "host ejected by outlier detector")
+	Chk("...refused before it was sent: no latency recorded", stzenginehttplatencycount(), 0)
+	stzengineoutlierreset("127.0.0.1")
+	Chk("after a reset the host answers: 200",         stzenginehttpgetstatus(U("/")), 200)
+	stzengineoutlierconfig(2, 60000)
+	stzenginehttprequestwithtimeouts(0, "http://127.0.0.1:1/", "", "", "", 500, 2000)
+	stzenginehttprequestwithtimeouts(0, "http://127.0.0.1:1/", "", "", "", 500, 2000)
+	Chk("two failed requests to 127.0.0.1 eject that host", stzengineoutliershouldeject("127.0.0.1"), 1)
+	stzengineoutlierreset("127.0.0.1")
+	stzengineoutlierconfig(10, 30000)
+	Chk("reset, and the defaults 10 and 30000 back: 200", stzenginehttpgetstatus(U("/")), 200)
+end
+
+# ---- scene 7: a download kept only with its recorded SHA-256 (25) -----------------------------------------------------------
+# curlcore.zig: the body streams into <path>.part while its digest and length are computed; the file takes its name
+# only when both are the recorded ones (a want_bytes of 0 records no length). 1 kept; -1 transport, -2 status,
+# -3 digest, -4 size, -6 no recorded digest -- and then nothing is at the path.
+
+func SceneDownload
+	tD = $tTmp + "/dl/a"
+	tP = tD + "/one.bin"
+	Chk("/big/3 with its digest and size: 1",          stzenginehttpdownloadverified(U("/big/3"), tP, $tShaX3, 3, ""), 1)
+	Chk("...the file is at the path, its folders made", FExists(tP), true)
+	Chk("...holding xxx",                              Read(tP), "xxx")
+	Chk("...and no .part is left",                     FExists(tP + ".part"), false)
+	Chk("downloadsha256 = the body's digest",          stzenginehttpdownloadsha256(), $tShaX3)
+	Chk("downloadbytes = 3",                           stzenginehttpdownloadbytes(), 3)
+	Chk("a digest in upper case, no size recorded: 1", stzenginehttpdownloadverified(U("/big/3"), tD + "/two.bin", Upper($tShaX3), 0, ""), 1)
+	Chk("another digest: -3",                          stzenginehttpdownloadverified(U("/big/3"), tD + "/three.bin", $tShaEmpty, 0, ""), -3)
+	Chk("...nothing at the path",                      FExists(tD + "/three.bin"), false)
+	Chk("...nor its .part",                            FExists(tD + "/three.bin.part"), false)
+	Chk("...downloadsha256 still tells the body's digest", stzenginehttpdownloadsha256(), $tShaX3)
+	Chk("...the error says nothing was kept",          Has(stzenginehttplasterror(), "nothing was kept"), true)
+	Chk("3 bytes where 4 are recorded: -4",            stzenginehttpdownloadverified(U("/big/3"), tD + "/four.bin", $tShaX3, 4, ""), -4)
+	Chk("10 bytes where 5 are recorded: -4, stopped",  stzenginehttpdownloadverified(U("/big/10"), tD + "/five.bin", $tShaX10, 5, ""), -4)
+	Chk("...no more than 5 bytes were taken",          stzenginehttpdownloadbytes() <= 5, true)
+	Chk("a status of 404: -2",                         stzenginehttpdownloadverified(U("/status/404"), tD + "/six.bin", $tShaX3, 0, ""), -2)
+	Chk("no recorded digest: -6",                      stzenginehttpdownloadverified(U("/big/3"), tD + "/seven.bin", "", 0, ""), -6)
+	Chk("a digest with a g: -6",                       stzenginehttpdownloadverified(U("/big/3"), tD + "/seven.bin", "g" + Copy("0", 63), 0, ""), -6)
+	Chk("a digest of 63 characters: -6",               stzenginehttpdownloadverified(U("/big/3"), tD + "/seven.bin", Copy("0", 63), 0, ""), -6)
+	Chk("a redirect is followed: /redirect/2 kept",    stzenginehttpdownloadverified(U("/redirect/2"), tD + "/eight.bin", $tShaRedir, 10, ""), 1)
+	Chk("...holding redirected",                       Read(tD + "/eight.bin"), "redirected")
+	Chk("a port where nobody listens: -1",             stzenginehttpdownloadverified("http://127.0.0.1:1/", tD + "/nine.bin", $tShaX3, 0, ""), -1)
+	Chk("...nothing at the path",                      FExists(tD + "/nine.bin"), false)
+	Chk("an empty body with the empty text's digest: 1", stzenginehttpdownloadverified(U("/big/0"), tD + "/ten.bin", $tShaEmpty, 0, ""), 1)
+	Chk("...an empty file",                            Read(tD + "/ten.bin"), "")
+	vKept = ["/one.bin", "/two.bin", "/eight.bin", "/ten.bin"]
+	for k = 1 to 4
+		try
+			Remove(tD + vKept[k])
+		catch e
+			nIgnored = 0
+		end
+	end
+end
+
+# ---- scene 8: the credential broker (36) ------------------------------------------------------------------------------------
+# cred_broker.zig: a grant binds a value, read by the engine from env:NAME or file:PATH, to one host and one header; a
+# request names the grant, the engine attaches the value and masks it out of the body and the headers that come back.
+# Every refusal is decided before anything is sent: status -3. No redirect is followed. The seal is scene 9's (a child).
+
+func SceneBroker
+	tN = $tCrlf
+	tFx = "fx-" + String(Random(900000000) + 100000000)
+	SysSet("STZ_HTTP_GUARD_CRED", tFx)
+	SysUnset("STZ_HTTP_GUARD_UNSET")
+	tSrc = "env:STZ_HTTP_GUARD_CRED"
+	Chk("grant echo from env:STZ_HTTP_GUARD_CRED for 127.0.0.1, X-Key: 1", stzenginehttpbrokergrant("echo", tSrc, "127.0.0.1", "X-Key", ""), 1)
+	Chk("...lasterror: granted",                       stzenginehttpbrokerlasterror(), "granted")
+	Chk("count = 1",                                   stzenginehttpbrokercount(), 1)
+	Chk("not sealed",                                  stzenginehttpbrokerissealed(), 0)
+	Chk("ECHO again: -6, names are compared without case", stzenginehttpbrokergrant("ECHO", tSrc, "127.0.0.1", "X-Key", ""), -6)
+	Chk("a name with a colon: -2",                     stzenginehttpbrokergrant("a:b", tSrc, "127.0.0.1", "X-Key", ""), -2)
+	Chk("a host with an @: -2",                        stzenginehttpbrokergrant("h1", tSrc, "u@127.0.0.1", "X-Key", ""), -2)
+	Chk("a prefix with a tab: -2",                     stzenginehttpbrokergrant("h2", tSrc, "127.0.0.1", "X-Key", "tab" + Char(9)), -2)
+	Chk("a variable that is not set: -3",              stzenginehttpbrokergrant("n1", "env:STZ_HTTP_GUARD_UNSET", "127.0.0.1", "X-Key", ""), -3)
+	Chk("a source that is neither env: nor file: -3",  stzenginehttpbrokergrant("n2", "literal:abc", "127.0.0.1", "X-Key", ""), -3)
+	Chk("env: with no name: -3",                       stzenginehttpbrokergrant("n3", "env:", "127.0.0.1", "X-Key", ""), -3)
+	tFile = $tTmp + "/cred.txt"
+	Write(tFile, "file-secret-1" + $tLf)
+	Chk("a file source, its last line break dropped: 1", stzenginehttpbrokergrant("filecred", "file:" + tFile, "127.0.0.1", "X-File", "Tok "), 1)
+	tFile2 = $tTmp + "/cred2.txt"
+	Write(tFile2, "line1" + $tLf + "line2")
+	Chk("a value holding a line break: -4",            stzenginehttpbrokergrant("twolines", "file:" + tFile2, "127.0.0.1", "X-Key", ""), -4)
+	Chk("describe: name, host, header, attached, refused; never a value", stzenginehttpbrokerdescribe(),
+		"echo" + Char(9) + "127.0.0.1" + Char(9) + "X-Key" + Char(9) + "0" + Char(9) + "0" + $tLf +
+		"filecred" + Char(9) + "127.0.0.1" + Char(9) + "X-File" + Char(9) + "0" + Char(9) + "0" + $tLf)
+	tB = stzenginehttprequestbrokered("echo", 0, U("/reqheaders"), "Accept: x", "", "", 0, 0)
+	Chk("a brokered GET of /reqheaders: status 200",   stzenginehttplaststatus(), 200)
+	Chk("...the value is nowhere in the answer",       Has(tB, tFx), false)
+	Chk("...its place is masked: X-Key: twelve stars", Has(tB, "X-Key: " + Copy("*", 12) + tN), true)
+	Chk("...the caller's header went too",             Has(tB, "Accept: x" + tN), true)
+	Chk("...the echoed header is masked in lastheaders", Has(stzenginehttplastheaders(), "X-Seen-Key: " + Copy("*", 12) + tN), true)
+	Chk("...and the value is not in lastheaders",      Has(stzenginehttplastheaders(), tFx), false)
+	Chk("...lasterror: attached; the value came back and was masked", stzenginehttpbrokerlasterror(), "attached; the value came back and was masked")
+	Chk("the prefix goes before the value: X-File: Tok and 13 stars",
+		Has(stzenginehttprequestbrokered("filecred", 0, U("/reqheaders"), "", "", "", 0, 0), "X-File: Tok " + Copy("*", 13) + tN), true)
+	Chk("an unknown grant: an empty text",             stzenginehttprequestbrokered("nope", 0, U("/"), "", "", "", 0, 0), "")
+	Chk("...status -3",                                stzenginehttplaststatus(), -3)
+	Chk("...lasterror: no grant of that name (unknown or revoked)", stzenginehttpbrokerlasterror(), "no grant of that name (unknown or revoked)")
+	stzenginehttprequestbrokered("echo", 0, "https://localhost/", "", "", "", 0, 0)
+	Chk("another host: refused",                       stzenginehttpbrokerlasterror(), "the URL's host is not the host the credential is granted for")
+	stzenginehttprequestbrokered("echo", 0, "http://example.com/", "", "", "", 0, 0)
+	Chk("plain http to a host that is not loopback: refused", stzenginehttpbrokerlasterror(), "the URL is not https (plain http only to 127.0.0.1 or [::1])")
+	stzenginehttprequestbrokered("echo", 0, "http://u:p@127.0.0.1:" + String($nPort) + "/", "", "", "", 0, 0)
+	Chk("credentials in the URL: refused",             stzenginehttpbrokerlasterror(), "the URL carries credentials of its own (user@host)")
+	stzenginehttprequestbrokered("echo", 0, U("/"), "x-key: mine", "", "", 0, 0)
+	Chk("the caller's headers name the granted header: refused", stzenginehttpbrokerlasterror(), "the request's own headers already name the granted header")
+	stzenginehttprequestbrokered("echo", 0, "not a url", "", "", "", 0, 0)
+	Chk("a URL that does not parse: refused",          stzenginehttpbrokerlasterror(), "the URL does not parse")
+	Chk("describe counts: echo attached 1 refused 5, filecred attached 1", stzenginehttpbrokerdescribe(),
+		"echo" + Char(9) + "127.0.0.1" + Char(9) + "X-Key" + Char(9) + "1" + Char(9) + "5" + $tLf +
+		"filecred" + Char(9) + "127.0.0.1" + Char(9) + "X-File" + Char(9) + "1" + Char(9) + "0" + $tLf)
+	stzenginehttprequestbrokered("filecred", 0, U("/redirect/1"), "", "", "", 0, 0)
+	Chk("a brokered request follows no redirect: 302", stzenginehttplaststatus(), 302)
+	Chk("revoke echo = 1",                             stzenginehttpbrokerrevoke("echo"), 1)
+	Chk("revoke echo again = 0",                       stzenginehttpbrokerrevoke("echo"), 0)
+	Chk("count = 1",                                   stzenginehttpbrokercount(), 1)
+	stzenginehttprequestbrokered("echo", 0, U("/reqheaders"), "", "", "", 0, 0)
+	Chk("a revoked grant is unknown",                  stzenginehttpbrokerlasterror(), "no grant of that name (unknown or revoked)")
+	SysUnset("STZ_HTTP_GUARD_CRED")
+	try
+		Remove(tFile)
+		Remove(tFile2)
+	catch e
+		nIgnored = 0
+	end
+end
+
+# ---- scene 9: the input rule, and the broker's seal (18) --------------------------------------------------------------------
+# The cases are written in http_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkAnswer("seal: grant 1, seal 1, sealed 1, a grant after it -1, revoke after it 1", "seal", "1 1 1 -1 1")
+	ChkRefused("get(42): a number where a URL is wanted", "getnumber")
+	ChkRefused("getstatus(): one argument missing", "getstatusmissing")
+	ChkRefused("get(url, url): one argument too many", "getextra")
+	ChkRefused("request(1.5, ...): a fraction is no method code", "methodfraction")
+	ChkRefused("request(" + $tQ + "0" + $tQ + ", ...): a text is no method code", "methodtext")
+	ChkRefused("request(3000000000, ...): past the largest i32", "methodabove")
+	ChkRefused("setdefaulttimeouts(-1, 0, 0): below the smallest u32", "timeoutnegative")
+	ChkRefused("setdefaulttimeouts(5000000000, 0, 0): past the largest u32", "timeoutabove")
+	ChkRefused("dnsresolve(127.0.0.1, 70000): past the largest u16", "portabove")
+	ChkRefused("outlierconfig(1, -5): below the smallest u64", "cooldownnegative")
+	ChkRefused("latencypercentile(NaN)", "percentilenan")
+	ChkRefused("downloadverified(..., -1, ...): below the smallest u64", "wantnegative")
+	ChkRefused("parallelget(): one argument missing", "parallelnone")
+	ChkRefused("parallelget with six arguments: one too many", "parallelsix")
+	ChkRefused("requestbrokered with seven arguments: one missing", "brokeredmissing")
+	ChkRefused("post(url, type): one argument missing", "postmissing")
+	ChkAnswer("after a refusal the library answers the next call: dnsresolve", "after", "127.0.0.1:80")
+end
