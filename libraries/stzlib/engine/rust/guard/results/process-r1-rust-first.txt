@@ -1,0 +1,263 @@
+process guard -- library: <rust-target>/release/stz_process.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineboundarynew answers the first grant, 1
+  ok   stzengineboundaryread answers 1
+  ok   stzengineboundarywrite answers 1
+  ok   stzengineboundarynetwork answers 1
+  ok   stzengineboundarycapability answers 1
+  ok   stzengineboundarychildren answers 1
+  ok   stzengineboundarymemory answers 1
+  ok   stzengineboundaryprocessor answers 1
+  ok   stzengineboundaryoutput answers 1
+  ok   stzengineboundaryenvkeep answers 1
+  ok   stzengineboundarystart answers 0 for grant 99, which is none
+  ok   stzengineboundarywait answers 0
+  ok   stzengineboundaryend answers 0
+  ok   stzengineboundaryfree answers 1 for grant 1
+  ok   stzengineboundarypid answers 0
+  ok   stzengineboundaryexitcode answers -1
+  ok   stzengineboundarypeakmb answers 0
+  ok   stzengineboundarywallms answers 0
+  ok   stzengineboundarygrantms answers 0
+  ok   stzengineboundarygranted answers 0
+  ok   stzengineboundarymessages answers nothing
+  ok   stzengineboundaryerror(0) says why: no grant 99
+  ok   stzengineboundaryhasrule answers -1 for a name with a space
+  ok   stzengineboundaryrevoke answers -1
+  ok   stzengineboundarydeleteprofile answers -1
+  ok   stzengineboundaryprofile answers -1
+  ok   stzengineboundarygrantpath answers -1
+  ok   stzengineboundaryrulesleft answers -1
+  ok   stzengineboundarywalked answers 0
+  ok   stzengineprocesspid answers a number above 0
+  ok   stzengineprocessuptimens answers a number from 0
+  ok   stzengineprocessuptimems answers a number from 0
+  ok   stzengineprocessuptimes answers a number from 0
+  ok   stzengineprocessarch answers x86_64 on this machine
+  ok   stzengineprocessos answers windows
+  ok   stzengineprocessendian answers 0, little
+  ok   stzengineprocessptrsize answers 8
+  (scene wall time: 0 ms)
+
+-- Scene 1. a grant's name, and the 16 grants --
+  ok   new with an empty name: 0
+  ok   why
+  ok   a name with a space: 0
+  ok   why, quoting it
+  ok   a name of 65 letters: 0
+  ok   a name of 81 letters: 0
+  ok   the reason quotes its first 80
+  ok   a name of 64 letters is taken: grant 1, the first free
+  ok   letters, digits, '.', '-' and '_': grant 2
+  ok   free(1) answers 1
+  ok   free(2) answers 1
+  ok   16 grants take the numbers 1 to 16
+  ok   a 17th: 0
+  ok   why
+  ok   free(5) answers 1
+  ok   the next grant takes the freed number, 5
+  ok   each of the 16 frees answers 1
+  ok   a freed grant frees no more: free(3) = 0
+  ok   why
+  ok   free(0): 0
+  ok   free(17): 0
+  ok   why
+  (scene wall time: 0 ms)
+
+-- Scene 2. a grant's fields and their bounds --
+  ok   the grant is number 1
+  ok   read of an empty path: 0
+  ok   why
+  ok   read of 1,001 bytes: 0
+  ok   read of 1,000 bytes: 1
+  ok   31 more reads: 1 each, 32 in all
+  ok   a 33rd: 0
+  ok   why
+  ok   writes are counted apart: write answers 1
+  ok   children 0: 1
+  ok   children 64: 1
+  ok   children 65: 0
+  ok   children -1: 0
+  ok   memory 16 MB: 1
+  ok   memory 15 MB: 0
+  ok   memory 1048576 MB: 1
+  ok   memory 1048577 MB: 0
+  ok   processor 0 s: 1
+  ok   processor 2.5 s: 1
+  ok   processor -1 s: 0
+  ok   network 1: 1
+  ok   network 0: 1
+  ok   capability stz.library: 1
+  ok   a capability named with a space: 0
+  ok   why
+  ok   a capability named cap:x: 0, ':' is no letter
+  ok   three more: 1 each, 4 in all
+  ok   a 5th: 0
+  ok   why
+  ok   env_keep of nothing switches the list on: 1
+  ok   env_keep PATH: 1
+  ok   a name holding '=': 0
+  ok   why
+  ok   a name of 129 bytes: 0
+  ok   why
+  ok   ProgramFiles(x86): 1
+  ok   30 more: 1 each, 32 kept
+  ok   a 33rd: 0
+  ok   why
+  ok   output to nowhere: 1
+  ok   a grant not started: pid 0
+  ok   exit code -1
+  ok   peak_mb 0
+  ok   wall_ms 0
+  ok   grant_ms 0
+  ok   granted 0
+  ok   no messages
+  ok   wait: 0
+  ok   end: 0
+  ok   free answers 1
+  ok   read on grant 99: 0
+  ok   why
+  ok   read on grant 0: 0
+  ok   why
+  ok   read on grant -1: 0
+  ok   the error of a number that is no grant says so
+  ok   children on grant 99: 0
+  ok   exit code of grant 99: -1
+  (scene wall time: 0 ms)
+
+-- Scene 3. trustees: what the install calls refuse before they ask Windows --
+  ok   has_rule for cap: and no name: -1
+  ok   revoke for a name with a space: -1
+  ok   delete_profile of an empty name: -1
+  ok   delete_profile of cap:stz.x, which is no profile: -1
+  ok   profile of a name with a space: -1
+  ok   why
+  ok   profile of 65 letters: -1
+  ok   grant_path for cap: and a name with a space: -1
+  ok   why
+  ok   rules_left for an empty name: -1
+  ok   and it walked nothing
+  (scene wall time: 0 ms)
+
+-- Scene 4. runs inside the boundary: cmd.exe --
+  ok   a grant: number 1
+  ok   write the work folder: 1
+  ok   output and errors to one file: 1
+  ok   memory 64 MB: 1
+  ok   start answers the process id, above 0
+  ok   pid(1) is that id
+  ok   wait(1, 30000): 1, the run ended
+  ok   its exit code is 0
+  ok   the node wrote what it echoed
+  ok   one path was granted, the work folder
+  ok   the job told of the process: NEW_PROCESS
+  ok   and of its exit: EXIT_PROCESS
+  ok   the run took some time: wall_ms above 0
+  ok   grant_ms from 0
+  ok   peak_mb from 0
+  ok   the work folder's list now names the container
+  ok   a second start on the same grant: 0
+  ok   why
+  ok   a path added after the start: 0
+  ok   why
+  ok   network after the start: 0
+  ok   children after the start: 0
+  ok   memory after the start: 0
+  ok   processor after the start: 0
+  ok   output after the start: 0
+  ok   a capability after the start: 0
+  ok   env_keep after the start: 0
+  ok   wait on an ended run: 1 at once
+  ok   end of an ended run: 0
+  ok   free answers 1
+  ok   a second run on the work folder ends: 1
+  ok   and grants nothing: the rule was there
+  ok   cmd /c exit 7 ends: 1
+  ok   with exit code 7
+  ok   the loop still runs after 300 ms: wait answers 0
+  ok   and has no exit code yet: -1
+  ok   end answers 1: it was running
+  ok   the job was ended with 0xC000013A
+  ok   wait now answers 1 at once
+  ok   a loop past its processor time is ended: wait(1, 20000) = 1
+  ok   the job says why: END_OF_JOB_TIME
+  FAIL with no list the node reads the variable -- got [kept-value]
+, wanted [kept-value]
+  FAIL with an empty list it does not -- got [%STZ_RUST_GUARD_VAR%]
+, wanted [%STZ_RUST_GUARD_VAR%]
+  FAIL with a list naming it, it does -- got [kept-value]
+, wanted [kept-value]
+  ok   a write path that does not exist: start answers 0
+  ok   why
+  ok   pid stays 0
+  (scene wall time: 3613 ms)
+
+-- Scene 5. install and removal on a fresh folder: profile, grant_path, has_rule, rules_left, revoke --
+  ok   delete the profile the runs made: 0
+  ok   profile: 1, created
+  ok   profile again: 0, it exists
+  ok   a fresh folder's list does not name the container
+  ok   grant_path to read: 1, written
+  ok   again: 0, the folder already gives that access
+  ok   has_rule: 1
+  ok   rules_left on the folder alone: 1
+  ok   walked: 1
+  ok   what is made inside inherits the rule: rules_left = 4
+  ok   walked: 4, the folder, a.txt, sub and sub's b.txt
+  ok   a limit of 2 stops the walk: rules_left = 2
+  ok   walked: 2
+  ok   revoke answers 0
+  ok   has_rule: 0
+  ok   and nothing in the tree names it: rules_left = 0
+  ok   walked: 4
+  ok   grant_path to write: 1
+  ok   a read asked after it is already given: 0
+  ok   revoke answers 0
+  ok   grant_path to a capability: 1
+  ok   has_rule of the capability: 1
+  ok   and not of the profile: 0
+  ok   revoke the capability: 0
+  ok   has_rule of the capability: 0
+  ok   grant_path on a path that does not exist: -1
+  ok   why
+  ok   has_rule on it: -1
+  ok   revoke on it: 2, ERROR_FILE_NOT_FOUND
+  ok   rules_left on it: -1
+  ok   why
+  ok   the work folder's rule is revoked: 0
+  ok   and gone
+  ok   nothing in the work folder names the container
+  ok   the profile is deleted: 0
+  (scene wall time: 72 ms)
+
+-- Scene 6. the input rule: a value the type cannot hold is refused, never converted --
+  ok   new(42): a number where a name is wanted -- REFUSED stzengineboundarynew: argument 1 is a number where a text is wanted
+  ok   read("1", path): a text where a grant is wanted -- REFUSED stzengineboundaryread: argument 1 is a text where a number is wanted
+  ok   read(1.5, path): a fraction is no grant -- REFUSED stzengineboundaryread: argument 1 is 1.5, which is no whole number
+  ok   read(100000000000000000000, path): past the largest i64 -- REFUSED stzengineboundaryread: argument 1 is 100000000000000000000, outside the range of a 64-bit integer
+  ok   read(1, 42): a number where a path is wanted -- REFUSED stzengineboundaryread: argument 2 is a number where a text is wanted
+  ok   wait(1, NaN) -- REFUSED stzengineboundarywait: argument 2 is NaN, outside the range of a 64-bit integer
+  ok   children(1, 1.5): a fraction is no count -- REFUSED stzengineboundarychildren: argument 2 is 1.5, which is no whole number
+  ok   processor(1, infinity) -- REFUSED stzengineboundaryprocessor: argument 2 is inf, and a finite number is wanted
+  ok   network(1, NaN) -- REFUSED stzengineboundarynetwork: argument 2 is NaN, and a finite number is wanted
+  ok   start(1): the command line missing -- REFUSED stzengineboundarystart: takes 2 arguments, and 1 was given
+  ok   pid(1, 2): one argument too many -- REFUSED stzengineboundarypid: takes 1 argument, and 2 were given
+  ok   processpid(1): an argument where none is taken -- REFUSED stzengineprocesspid: takes 0 arguments, and 1 was given
+  ok   a refused new makes no grant: the next new is grant 1
+  (scene wall time: 248 ms)
+
+-- Scene 7. a walk of a relative path is refused --
+  ok   rules_left on ".": a walk takes an absolute path -- REFUSED stzengineboundaryrulesleft: the engine could not compute this call: rules_left walks an absolute path; . is relative
+  (scene wall time: 24 ms)
+
+-- Scene 8. the process's own facts --
+  ok   uptime advances: at least 30 ms over a sleep of 50
+  ok   ms and ns read one clock: the ms before <= the ns / 10^6
+  ok   and the ns / 10^6 <= the ms after
+  ok   s and ns read one clock: the s before <= the ns after / 10^9
+  ok   an uptime, not the epoch: under an hour
+  ok   the process id is the same on every call
+  (scene wall time: 62 ms)
+
+process guard: 227 passed, 3 failed, 0 not run, of 230 assertions

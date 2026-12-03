@@ -210,6 +210,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_process"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_profiler"
 version = "0.1.0"
 dependencies = [
