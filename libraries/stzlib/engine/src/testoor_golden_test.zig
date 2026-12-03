@@ -28,6 +28,7 @@ const M = @import("testoor_mutant.zig");
 const X = @import("testoor_excursion.zig");
 const Pc = @import("testoor_perception.zig");
 const In = @import("testoor_inherit.zig");
+const Gd = @import("testoor_golden.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -71,28 +72,7 @@ fn caseNames(a: Allocator, dir: []const u8, sub: []const u8) ![][]const u8 {
 /// ONE tour, judged from its committed inputs; a case that carries a graph.json and a names.txt
 /// (protocol 2) is judged against them
 fn judgeCase(a: Allocator, dir: []const u8, sub: []const u8, case: []const u8) !V.Tour {
-    const base = try std.fs.path.join(a, &.{ sub, case });
-    const rec_t = try readAll(a, dir, try std.fs.path.join(a, &.{ base, "record.json" }));
-    const meta_t = try readAll(a, dir, try std.fs.path.join(a, &.{ base, "meta.json" }));
-    const out_t = try readAll(a, dir, try std.fs.path.join(a, &.{ base, "output.txt" }));
-    const rec = try V.recordFromValue(a, try J.parse(a, rec_t));
-    var meta = try V.metaFromValue(a, try J.parse(a, meta_t));
-    if (try readOpt(a, dir, try std.fs.path.join(a, &.{ base, "graph.json" }))) |gt| {
-        meta.graph = try G.fromValue(a, try J.parse(a, gt));
-    }
-    if (try readOpt(a, dir, try std.fs.path.join(a, &.{ base, "names.txt" }))) |nt| {
-        var names: std.ArrayList([]const u8) = .empty;
-        for (try T.splitLines(a, nt)) |ln| if (ln.len != 0) try names.append(a, ln);
-        meta.names = names.items;
-    }
-    // TR6: a case with a registry judges its claims marked `[testoor perceive ID]` by it
-    if (try readOpt(a, dir, try std.fs.path.join(a, &.{ base, "perceptions.json" }))) |pt| {
-        const reg = try a.create(Pc.Registry);
-        reg.* = try Pc.parse(a, pt);
-        meta.perceptions = reg;
-    }
-    const lines = try V.linesFromText(a, out_t);
-    return V.verdict(a, rec, lines, meta);
+    return Gd.judge(a, try std.fs.path.join(a, &.{ dir, sub, case }));
 }
 
 var failures: usize = 0;

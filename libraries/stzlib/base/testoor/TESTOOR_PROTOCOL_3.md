@@ -733,6 +733,11 @@ with their callers, tours, returns and mutants; the `mutants`, each with its num
 it wraps (`text`) and the tours that ran its function; the `passed` returns; and the `tours` a mutant names, with their verdict in
 the logbook (the runner's one-line signature: the state, the ending, the first three letters of each claim's state) and their wall
 time. With `--into COPY` the calls are written into a copy, which is refused when it is in a git work tree or holds mutants already.
+**A copy `testoor probe --into` made is taken in a work tree** (2026-12-03): it holds the probe's file `_testoor_probe.haro` at
+its root, and probe refuses to rewrite a folder of a work tree where it stands, so every file of such a copy was written by
+Testoor. The usual flow is then one folder from end to end: `testoor probe SRC --into COPY`, a walk of COPY with `--graph`,
+`testoor mutants RUN.json --graph GRAPH.json --root COPY --into COPY`, and `testoor mutate PLAN.json` from where the walk ran --
+a reader's working folder that is itself a clone, as the Testoor book's is, works as it stands.
 
 **The walk** (`mutate`, run from the folder the logbook named the tours from, inside the copy). Each tour of the plan is walked
 once with no mutant on, its **baseline**: a tour whose verdict is not the logbook's is **unsteady**, and judges no mutant. Then
@@ -804,6 +809,16 @@ Values are compared as the library writes them (`@@`), so a text and a list comp
 in a `try`; a raise is a claim of its own, its text built at run time (6.2), so it is counted only when it happens. The tour
 loads `--load` in order (by default `../../stzBase.ring` and `../_narrated.haro`, for a tour in a folder of `base/test`). Write
 it again from the graph rather than by hand.
+
+**One input at a time, for `testoor property`** (2026-12-03). `--input NAME` writes a tour that reads its one input with
+`TestoorInput(NAME)` (the input file of 4.7) and walks every triple that takes no parameter and is not of chance on it,
+whatever its class's domain: the record names the domain `the input NAME`, one input. The tour opens one scenario a
+triple, holds the three claims without an input's number, closes no scenario and prints no summary, since `testoor
+property TOUR --domain "NAME ..."` runs it once for each input and its record counts them. `--show FUNC` names the
+function that writes a value as text for the claims to compare, in place of the library's `@@`: a program that loads
+nothing of the library names `TestoorShown`, from the same input file, which writes a value as JSON. So a class that is
+no part of the library has its three ways checked on hundreds of inputs that Testoor makes, and its failure shrunk as
+4.3 shrinks one. Golden X1 is unchanged; the core's test of the form is "a tour walked once per input".
 
 **The record** (`"testoor":"excursions"`): the classes holding a triple, how many were walked and their claims, the count of
 those not walked by reason (`with_parameters`, `of_chance`, `no_domain`, `unread`), and each triple with its class, its three
@@ -1133,6 +1148,24 @@ A test written in the library's way prints, under a claim that diverged, the res
 claim's line. Without it, nothing changes: a record of before is written as it was, and the goldens that hold such lines
 (`judge/02_diverged`, `haro/judge/H7`) are unchanged (Rule 0). A promise keeps its own `want` (6.2) and is not affected.
 Built 2026-12-02 for the Testoor book's chapter 14, on the Principal's "push, then go for Part III"; 187 of 187 core tests.
+
+### 6.21 The stored verdicts, judged again: `testoor golden`
+
+    testoor golden DIR
+
+The golden harness (`engine/src/testoor_golden_test.zig`) holds the core to every case under `base/testoor/golden/` each
+time its tests run: the same inputs must give the same bytes. `testoor golden` does the same for the judge cases of any
+folder, so a person can watch it (`engine/src/testoor_golden.zig`, which the harness now calls too: one judge of a case,
+not two). A **case** is a folder that holds `record.json` (what a face read of the tour), `output.txt` (what it printed)
+and `meta.json` (how it ended), with the verdict a person checked once, `expected.json` and `expected.txt`; a case of
+protocol 2 or 3 may hold `graph.json`, `names.txt` and `perceptions.json`. DIR is one case, or a folder of them, walked in
+the order of their names, those whose name begins with `.` or `_` left out.
+
+One line for each case: `SAME     PATH`, or `DIFFERS  PATH  FILE, line N` and the two lines, `stored:` and `now:`, cut
+around the first sign where they part when they are long; the paths written with `/` on every system. A line for a person
+to the standard error, `N case(s): K the same as their stored verdict, M different`. **Exit 1** when a case differs or
+cannot be judged, **2** when DIR holds no case. Measured 2026-12-03: the 7 cases of `golden/haro/judge/` and the 14 of
+`golden/judge/` the same. Written for the Testoor book's chapter 33, where a reader runs it on a copy of a case.
 
 ## 7. Conformance
 

@@ -175,6 +175,12 @@ fn lessIgnoreCase(_: void, x: []const u8, y: []const u8) bool {
 
 /// The triples of the graph's classes (only `only` when it names any), in the order of their class and verb.
 pub fn find(a: Allocator, g: G.Graph, reader: M.Reader, only: []const []const u8, given: []const Given) !Found {
+    return findFrom(a, g, reader, only, given, "");
+}
+
+/// As `find`; with `input` named, every triple that takes no parameter and is not of chance is walked on that one input,
+/// which `testoor property` gives each run (`--input NAME`, TESTOOR_PROTOCOL_3.md 6.12), whatever its class's domain.
+pub fn findFrom(a: Allocator, g: G.Graph, reader: M.Reader, only: []const []const u8, given: []const Given, input: []const u8) !Found {
     // each class's methods, by their name in lower case
     var classes = std.StringHashMap(std.StringHashMap(Meth)).init(a);
     var class_names = std.StringHashMap([]const u8).init(a);
@@ -256,6 +262,11 @@ pub fn find(a: Allocator, g: G.Graph, reader: M.Reader, only: []const []const u8
             } else if (ofChance(t.verb)) {
                 t.why = "of chance: its answer changes from call to call";
                 f.of_chance += 1;
+            } else if (input.len > 0) {
+                t.walked = true;
+                t.domain = try std.fmt.allocPrint(a, "the input {s}", .{input});
+                t.inputs = 1;
+                f.walked += 1;
             } else if (domainOf(t.class, given)) |d| {
                 t.walked = true;
                 t.domain = d.name;
@@ -277,6 +288,16 @@ pub fn find(a: Allocator, g: G.Graph, reader: M.Reader, only: []const []const u8
 
 /// The excursion tour: a stop for each triple walked, three claims for each input of its domain.
 pub fn tourSource(a: Allocator, f: Found, loads: []const []const u8, given: []const Given) ![]u8 {
+    return tourSourceWith(a, f, loads, given, .{});
+}
+
+/// How a tour is written: `show` names the function that writes a value as text for the claims to compare (the library's
+/// `@@` unless named), and `input`, when named, makes the tour read its one input with `TestoorInput(input)` and walk every
+/// triple on it, for `testoor property` to run once per input; such a tour closes no scenario and prints no summary, since
+/// the property record counts its runs.
+pub const TourOpts = struct { show: []const u8 = "@@", input: []const u8 = "" };
+
+pub fn tourSourceWith(a: Allocator, f: Found, loads: []const []const u8, given: []const Given, o: TourOpts) ![]u8 {
     var b = T.Buf.init(a);
     for (loads) |l| {
         try b.s("load \"");
@@ -291,8 +312,36 @@ pub fn tourSource(a: Allocator, f: Found, loads: []const []const u8, given: []co
     try b.s("#   Verbed leaves its object as it was, which is what a fresh object of the same input holds;\n");
     try b.s("#   VerbQ answers the object Verb leaves.\n");
     try b.s("# A raise is a claim of its own. Write the tour again from the graph rather than by hand.\n");
+    if (o.input.len > 0) {
+        try b.s("# Walked once for each input by `testoor property`, which gives the input in TESTOOR_INPUT.\n\n");
+        try b.s(try std.fmt.allocPrint(a, "xTestoorInput = TestoorInput(\"{s}\")\n", .{o.input}));
+    }
+    const sh = o.show;
     for (f.triples) |t| {
         if (!t.walked) continue;
+        if (o.input.len > 0) {
+            const make = try std.fmt.allocPrint(a, "new {s}(xTestoorInput)", .{t.class});
+            try b.s("\nScenario(\"");
+            try b.s(t.class);
+            try b.s(": ");
+            try b.s(t.verb);
+            try b.s(", ");
+            try b.s(t.verbed);
+            try b.s(" and ");
+            try b.s(t.verbq);
+            try b.s("\")\n");
+            try b.s("try\n");
+            try b.s(try std.fmt.allocPrint(a, "\toA = {s}\n\toA.{s}()\n\ttA = {s}(oA.Content())\n", .{ make, t.verb, sh }));
+            try b.s(try std.fmt.allocPrint(a, "\toB = {s}\n\ttB = {s}(oB.{s}())\n\ttKept = {s}(oB.Content())\n", .{ make, sh, t.verbed, sh }));
+            try b.s(try std.fmt.allocPrint(a, "\ttFresh = {s}(({s}).Content())\n\ttC = {s}(({s}).{s}().Content())\n", .{ sh, make, sh, make, t.verbq }));
+            try b.s(try std.fmt.allocPrint(a, "\tThen(\"{s}.{s} in place holds what {s} answers\", tA, tB)\n", .{ t.class, t.verb, t.verbed }));
+            try b.s(try std.fmt.allocPrint(a, "\tThen(\"{s}.{s} leaves its object as it was\", tKept, tFresh)\n", .{ t.class, t.verbed }));
+            try b.s(try std.fmt.allocPrint(a, "\tThen(\"{s}.{s} answers the object {s} leaves\", tC, tA)\n", .{ t.class, t.verbq, t.verb }));
+            try b.s("catch e\n");
+            try b.s(try std.fmt.allocPrint(a, "\tThen(\"{s}.{s}, {s} and {s} raise nothing\", e, \"\")\n", .{ t.class, t.verb, t.verbed, t.verbq }));
+            try b.s("end\n");
+            continue;
+        }
         const d = domainOf(t.class, given).?;
         try b.s("\nScenario(\"");
         try b.s(t.class);
@@ -306,9 +355,9 @@ pub fn tourSource(a: Allocator, f: Found, loads: []const []const u8, given: []co
         for (d.samples, 1..) |sample, k| {
             const make = try std.fmt.allocPrint(a, "new {s}({s})", .{ t.class, sample });
             try b.s("\ttry\n");
-            try b.s(try std.fmt.allocPrint(a, "\t\toA = {s}\n\t\toA.{s}()\n\t\ttA = @@(oA.Content())\n", .{ make, t.verb }));
-            try b.s(try std.fmt.allocPrint(a, "\t\toB = {s}\n\t\ttB = @@(oB.{s}())\n\t\ttKept = @@(oB.Content())\n", .{ make, t.verbed }));
-            try b.s(try std.fmt.allocPrint(a, "\t\ttFresh = @@(({s}).Content())\n\t\ttC = @@(({s}).{s}().Content())\n", .{ make, make, t.verbq }));
+            try b.s(try std.fmt.allocPrint(a, "\t\toA = {s}\n\t\toA.{s}()\n\t\ttA = {s}(oA.Content())\n", .{ make, t.verb, sh }));
+            try b.s(try std.fmt.allocPrint(a, "\t\toB = {s}\n\t\ttB = {s}(oB.{s}())\n\t\ttKept = {s}(oB.Content())\n", .{ make, sh, t.verbed, sh }));
+            try b.s(try std.fmt.allocPrint(a, "\t\ttFresh = {s}(({s}).Content())\n\t\ttC = {s}(({s}).{s}().Content())\n", .{ sh, make, sh, make, t.verbq }));
             try b.s(try std.fmt.allocPrint(a, "\t\tThen(\"{s}.{s} in place holds what {s} answers, on input {d}\", tA, tB)\n", .{ t.class, t.verb, t.verbed, k }));
             try b.s(try std.fmt.allocPrint(a, "\t\tThen(\"{s}.{s} leaves its object as it was, on input {d}\", tKept, tFresh)\n", .{ t.class, t.verbed, k }));
             try b.s(try std.fmt.allocPrint(a, "\t\tThen(\"{s}.{s} answers the object {s} leaves, on input {d}\", tC, tA)\n", .{ t.class, t.verbq, t.verb, k }));
@@ -318,6 +367,7 @@ pub fn tourSource(a: Allocator, f: Found, loads: []const []const u8, given: []co
         }
         try b.s("EndScenario()\n");
     }
+    if (o.input.len > 0) return b.done();
     try b.s("\nSummary()\n");
     return b.done();
 }
@@ -659,6 +709,43 @@ test "the triples of a graph: walked when they take nothing, are not of chance a
     try testing.expect(std.mem.endsWith(u8, tour, "\nSummary()\n"));
     const rec = try recordJson(a, f, "g.json");
     try testing.expect(std.mem.indexOf(u8, rec, "\"walked\":1,\"claims\":21,\"not_walked\":{\"with_parameters\":1,\"of_chance\":1,\"no_domain\":1,\"unread\":0}") != null);
+}
+
+test "a tour walked once per input: every triple on the input testoor property gives, compared with the function named" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const J = @import("testoor_json.zig");
+    const g = try G.fromValue(a, try J.parse(a,
+        \\{"testoor":"graph","protocol":2,"subject":"shelf","fold":"ascii","nodes":[
+        \\{"id":"PriceList.Sort","name":"Sort","kind":"method","file":"p.haro","line":1},
+        \\{"id":"PriceList.SortQ","name":"SortQ","kind":"method","file":"p.haro","line":2},
+        \\{"id":"PriceList.Sorted","name":"Sorted","kind":"method","file":"p.haro","line":3},
+        \\{"id":"PriceList.Shuffle","name":"Shuffle","kind":"method","file":"p.haro","line":4},
+        \\{"id":"PriceList.ShuffleQ","name":"ShuffleQ","kind":"method","file":"p.haro","line":5},
+        \\{"id":"PriceList.Shuffled","name":"Shuffled","kind":"method","file":"p.haro","line":6}],"edges":[]}
+    ));
+    const Src = struct {
+        fn read(_: *const anyopaque, _: Allocator, _: []const u8) ?[]const u8 {
+            return "\tdef Sort\n\tdef SortQ\n\tdef Sorted\n\tdef Shuffle\n\tdef ShuffleQ\n\tdef Shuffled\n";
+        }
+    };
+    const dummy: u8 = 0;
+    const reader = M.Reader{ .ctx = @ptrCast(&dummy), .read = Src.read };
+    // no domain is given for PriceList: the input stands for one
+    const f = try findFrom(a, g, reader, &.{}, &.{}, "xs");
+    try testing.expectEqual(@as(usize, 2), f.triples.len);
+    try testing.expectEqualStrings("Shuffle", f.triples[0].verb);
+    try testing.expect(!f.triples[0].walked);
+    try testing.expect(f.triples[1].walked);
+    try testing.expectEqualStrings("the input xs", f.triples[1].domain);
+    try testing.expectEqual(@as(usize, 3), claimsOf(f));
+    const tour = try tourSourceWith(a, f, &.{ "price_list.haro", "narrated.haro", "testoor_input.haro" }, &.{}, .{ .show = "TestoorShown", .input = "xs" });
+    try testing.expect(std.mem.indexOf(u8, tour, "xTestoorInput = TestoorInput(\"xs\")\n") != null);
+    try testing.expect(std.mem.indexOf(u8, tour, "\toA = new PriceList(xTestoorInput)\n\toA.Sort()\n\ttA = TestoorShown(oA.Content())\n") != null);
+    try testing.expect(std.mem.indexOf(u8, tour, "Then(\"PriceList.Sorted leaves its object as it was\", tKept, tFresh)") != null);
+    try testing.expect(std.mem.indexOf(u8, tour, "@@") == null);
+    try testing.expect(std.mem.indexOf(u8, tour, "Summary()") == null and std.mem.indexOf(u8, tour, "EndScenario()") == null);
 }
 
 test "the domains: given by name first, then by the class's name" {

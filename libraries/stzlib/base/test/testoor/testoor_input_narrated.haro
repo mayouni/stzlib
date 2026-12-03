@@ -37,3 +37,12 @@ print "[testoor stop a negative number, and a decimal written as a text, as Test
 vD = TestoorJsonRead('{"k":-7,"r":"0.25"}')
 Claim("-7 is read", vD[1][2], -7)
 Claim("the decimal comes as its text", vD[2][2], "0.25")
+
+print "[testoor stop a value written as JSON text, and read back]"
+Claim("a list of a number, a text and a list is written as an array", TestoorShown([1, "a", [2.5, true]]), '[1,"a",[2.5,true]]')
+Claim("an empty list is []", TestoorShown([]), "[]")
+Claim("a quotation mark, a backslash and a new line are escaped", TestoorShown('a"b' + Char(92) + "c" + Char(10)), '"a' + Char(92) + '"b' + Char(92) + Char(92) + "c" + Char(92) + 'n"')
+Claim("false is written false", TestoorShown(false), "false")
+Claim("a text read and written again is the same text", TestoorShown(TestoorJsonRead('[3,[1,0,-3],"x y"]')), '[3,[1,0,-3],"x y"]')
+Claim("two lists that hold the same items are written alike", TestoorShown([3, 1]) = TestoorShown([3, 1]), true)
+Claim("two lists in another order are written apart", TestoorShown([3, 1]) = TestoorShown([1, 3]), false)
