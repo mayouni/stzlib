@@ -1,0 +1,351 @@
+# highs_guard.haro -- the frozen host guard of the highs group, on haro.exe
+#
+# WHAT THIS IS. The three names a stz_highs library registers with Haro, called as stzLinearSolver.haro calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/highs.zig and ring_bridge_highs.zig at
+# stzlib 9f08c4dec, and worked out by hand (the models are those of logic_highs_narrated.haro, sections 1 and 2, whose
+# optima are solved by hand there; the violations are the arithmetic of highs.zig's check).
+#
+# The contract as highs.zig writes it: a model is dense -- n objective coefficients, maximise or not, n lower bounds, n
+# upper bounds and n flags saying which exist, n flags for whole-number variables, an m * n matrix row by row, m senses
+# (-1 <=, 0 =, 1 >=) and m right-hand sides -- and solve answers [ status, objective, iterations, nodes, worst
+# violation, HiGHS's own status, x1 .. xn ]: status 0 optimal and checked, 1 unbounded, 2 infeasible, 3 a limit
+# stopped it, 4 refused, 6 the solution failed its check; the values only when optimal. Arguments that do not make a
+# model (n below 1 or past 1,000,000, m below 0 or past it, a list of the wrong length, an argument that is no list)
+# answer the number 0. violation answers the largest violation of a model by values x -- of a bound, a whole number
+# or a row, each beyond 1e-6 times (1 + the size of the number compared) -- 0 within tolerance, -1 when the arguments
+# do not make a model.
+#
+# HiGHS's numbers are live arithmetic: an objective or a value is asserted within 1e-6 times (1 + its size) of the one
+# worked out by hand, highs.zig's own yardstick, and values only where the optimum is unique. violation's answers are
+# the check's own arithmetic, asserted exactly.
+#
+#   4  THE INPUT RULE (SUBSTRATE-INPUT-01), each case in a child process (highs_refusal.haro, on the same haro): an
+#      item of a list that is no number, NaN, a fraction where a count is wanted, a text where a number is wanted, a
+#      missing or an extra argument -- refused with an error naming the native, never read as 0.
+#
+# THE LAW. This file and highs_refusal.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_HIGHS_DLL=<absolute path of the library> haro highs_guard.haro
+# The exit code is the number of assertions that failed or did not run (255 when that passes 255).
+#
+# ASSERTION COUNT: 76 -- 3 for the seam, 73 in scenes 1 to 4 (13 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 76
+$tDll = SysGet("STZ_HIGHS_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_HIGHS_DLL is not set (the absolute path of the library under test)"
+	Shutdown(255)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown(255)
+end
+LoadLib($tDll)
+? "highs guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 4, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. models solved by hand", 1)
+Scene("2. the check: violations worked out by hand", 2)
+Scene("3. arguments that do not make a model", 3)
+Scene("4. the input rule: a value the type cannot hold is refused, never converted", 4)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "highs guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+nExit = $nFail + nNotRun
+if nExit > 255
+	nExit = 255
+end
+Shutdown(nExit)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneModels()
+		elseif nWhich = 2
+			SceneViolation()
+		elseif nWhich = 3
+			SceneNoModel()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "highs_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginehighs") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# a number within 1e-6 times (1 + its size) of the one wanted: highs.zig's yardstick
+func Near(xGot, xWant)
+	if not IsNumber(xGot)
+		return false
+	end
+	fD = Float(xGot) - Float(xWant)
+	if fD < 0.0f
+		fD = 0.0f - fD
+	end
+	fW = Float(xWant)
+	if fW < 0.0f
+		fW = 0.0f - fW
+	end
+	return fD <= 0.000001f * (1.0f + fW)
+end
+
+# the values of a solve's answer, x1 .. xn, each near the one wanted
+func ValuesNear(vR, vWant)
+	nW = Len(vWant)
+	if not IsList(vR) or Len(vR) != 6 + nW
+		return false
+	end
+	for i = 1 to nW
+		if not Near(vR[6 + i], vWant[i])
+			return false
+		end
+	end
+	return true
+end
+
+# the length of an answer, or -1 when it is no list
+func LenOf(xR)
+	if IsList(xR)
+		return Len(xR)
+	end
+	return -1
+end
+
+func Zeros(nN)
+	vOut = []
+	for i = 1 to nN
+		Add(vOut, 0)
+	end
+	return vOut
+end
+
+# ---- scene 0: the seam (3) --------------------------------------------------------------------------------------------
+
+func SceneSeam
+	try
+		Chk("stzenginehighsversion answers 1.16.0", stzenginehighsversion(), "1.16.0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehighsversion raised: " + e
+	end
+	try
+		Chk("stzenginehighssolve answers a list of 6 + 1 numbers", LenOf(stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)), 7)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehighssolve raised: " + e
+	end
+	try
+		Chk("stzenginehighsviolation answers 0 for x = 7", stzenginehighsviolation([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, [ 7 ]), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehighsviolation raised: " + e
+	end
+end
+
+# ---- scene 1: models solved by hand (35) --------------------------------------------------------------------------------
+# logic_highs_narrated.haro's models, with the optimum worked out by hand. HiGHS's own status for an optimum is 7
+# (kHighsModelStatusOptimal), for an infeasible model 8, for an unbounded one 10.
+
+func SceneModels
+	vR = stzenginehighssolve([ 3, 2 ], 1, [ 0, 0 ], [ 40, 0 ], [ 1, 0 ], [ 0, 1 ], [ 1, 1, 2, 1 ], [ -1, -1 ], [ 50, 80 ], 2, 2, 0)
+	Chk("max 3x + 2y, x + y <= 50, 2x + y <= 80, x in 0..40, y whole: status 0", vR[1], 0)
+	Chk("  objective 130",                                      Near(vR[2], 130), true)
+	Chk("  x = 30, y = 20, the one optimum",                    ValuesNear(vR, [ 30, 20 ]), true)
+	Chk("  the check found no violation: worst = 0",            vR[5], 0)
+	Chk("  HiGHS's own status: 7, optimal",                     vR[6], 7)
+	Chk("  iterations: 0 or more",                              vR[3] >= 0, true)
+	Chk("  nodes: 0 or more",                                   vR[4] >= 0, true)
+
+	vR = stzenginehighssolve([ 1, 1 ], 1, [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 1, 1 ], [ 2, 2 ], [ -1 ], [ 5 ], 2, 1, 0)
+	Chk("max a + b, 2a + 2b <= 5, a and b whole: status 0",     vR[1], 0)
+	Chk("  objective 2",                                        Near(vR[2], 2), true)
+	Chk("  a list of 6 + 2 numbers",                            LenOf(vR), 8)
+
+	vR = stzenginehighssolve([ 1, 1 ], 1, [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 2, 2 ], [ -1 ], [ 5 ], 2, 1, 0)
+	Chk("the same, a and b real: objective 2.5",                Near(vR[2], 2.5), true)
+
+	vR = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 1 ], [ 1 ], [ 1 ], [ 1 ], [ -1 ], [ 5 ], 1, 1, 0)
+	Chk("max p, p <= 5, p binary: objective 1",                 Near(vR[2], 1), true)
+	Chk("  p = 1",                                              ValuesNear(vR, [ 1 ]), true)
+
+	vR = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)
+	Chk("max x, x <= 7, x in 0..10: objective 7",               Near(vR[2], 7), true)
+	Chk("  x = 7",                                              ValuesNear(vR, [ 7 ]), true)
+
+	vR = stzenginehighssolve([ 3, 2 ], 1, [ 0, 0 ], [ 40, 30 ], [ 1, 1 ], [ 0, 0 ], [ 1, 1, 2, 1 ], [ -1, -1 ], [ 50, 80 ], 2, 2, 0)
+	Chk("max 3x + 2y, x in 0..40, y in 0..30: objective 130",   Near(vR[2], 130), true)
+	Chk("  x = 30, y = 20",                                     ValuesNear(vR, [ 30, 20 ]), true)
+
+	vR = stzenginehighssolve([ 1, 1 ], 0, [ 2, 3 ], [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 1, 1 ], [ 1 ], [ 4 ], 2, 1, 0)
+	Chk("min x + y, x >= 2, y >= 3, x + y >= 4: objective 5",   Near(vR[2], 5), true)
+	Chk("  x = 2, y = 3, the bounds",                           ValuesNear(vR, [ 2, 3 ]), true)
+
+	vR = stzenginehighssolve([ 1, 2 ], 0, [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 1, 1, 1, -1 ], [ 0, 0 ], [ 10, 2 ], 2, 2, 0)
+	Chk("min x + 2y, x + y = 10, x - y = 2: objective 14",      Near(vR[2], 14), true)
+	Chk("  x = 6, y = 4, the one point",                        ValuesNear(vR, [ 6, 4 ]), true)
+
+	vR = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 0 ], [ 0 ], [ 0 ], [ 1, 1 ], [ 1, -1 ], [ 5, 2 ], 1, 2, 0)
+	Chk("x >= 5 and x <= 2: status 2, infeasible",              vR[1], 2)
+	Chk("  no values: a list of 6",                             LenOf(vR), 6)
+	Chk("  HiGHS's own status: 8",                              vR[6], 8)
+
+	vR = stzenginehighssolve([ 1, 0 ], 1, [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 1, -1 ], [ -1 ], [ 1 ], 2, 1, 0)
+	Chk("max x with x - y <= 1: status 1, unbounded",           vR[1], 1)
+	Chk("  no values: a list of 6",                             LenOf(vR), 6)
+	Chk("  HiGHS's own status: 10",                             vR[6], 10)
+
+	# supplies 20 and 30, demands 10, 25 and 15; costs 8 6 10 / 9 12 13; x = (x11 x12 x13 x21 x22 x23). By hand:
+	# x12 = 20, x21 = 10, x22 = 5, x23 = 15, cost 465, optimal by the duals u = (0, 6), v = (3, 6, 7); the reduced
+	# costs of x11 (5) and x13 (3) are positive, so this optimum is the only one
+	vMat = [ 1, 1, 1, 0, 0, 0,   0, 0, 0, 1, 1, 1,   1, 0, 0, 1, 0, 0,   0, 1, 0, 0, 1, 0,   0, 0, 1, 0, 0, 1 ]
+	vR = stzenginehighssolve([ 8, 6, 10, 9, 12, 13 ], 0, Zeros(6), Zeros(6), Zeros(6), Zeros(6), vMat, Zeros(5), [ 20, 30, 10, 25, 15 ], 6, 5, 0)
+	Chk("a transportation problem: status 0",                   vR[1], 0)
+	Chk("  cost 465",                                           Near(vR[2], 465), true)
+	Chk("  x = (0, 20, 0, 10, 5, 15)",                          ValuesNear(vR, [ 0, 20, 0, 10, 5, 15 ]), true)
+
+	vR = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 60000)
+	Chk("a time limit of 60,000 ms that is not reached: status 0", vR[1], 0)
+	vR = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, -5)
+	Chk("milliseconds below 1 are no limit: status 0",          vR[1], 0)
+	vR = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)
+	Chk("maximise given as 1: objective 7",                     Near(vR[2], 7), true)
+	vR = stzenginehighssolve([ 1 ], 0, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)
+	Chk("maximise given as 0, so minimise: objective 0",        Near(vR[2], 0), true)
+	vR = stzenginehighssolve([ 1 ], true, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)
+	Chk("maximise given as true: objective 7",                  Near(vR[2], 7), true)
+end
+
+# ---- scene 2: the check (16) --------------------------------------------------------------------------------------------
+# violation(model, x) on the first model of scene 1: x + y <= 50, 2x + y <= 80, x in 0..40, y whole. Each answer is the
+# largest of: a bound passed, a whole number missed, a row passed, each by more than 1e-6 * (1 + its size).
+
+func SceneViolation
+	vObj = [ 3, 2 ]
+	vMat = [ 1, 1, 2, 1 ]
+	Chk("x = 30, y = 20 keeps the model: 0",                    stzenginehighsviolation(vObj, 1, [ 0, 0 ], [ 40, 0 ], [ 1, 0 ], [ 0, 1 ], vMat, [ -1, -1 ], [ 50, 80 ], 2, 2, [ 30, 20 ]), 0)
+	Chk("x = 31, y = 20: rows past by 1 and 2: 2",              stzenginehighsviolation(vObj, 1, [ 0, 0 ], [ 40, 0 ], [ 1, 0 ], [ 0, 1 ], vMat, [ -1, -1 ], [ 50, 80 ], 2, 2, [ 31, 20 ]), 2)
+	Chk("x = 30, y = 20.5: y half a step from a whole number: 0.5", stzenginehighsviolation(vObj, 1, [ 0, 0 ], [ 40, 0 ], [ 1, 0 ], [ 0, 1 ], vMat, [ -1, -1 ], [ 50, 80 ], 2, 2, [ 30, 20.5 ]), 0.5)
+	Chk("x = -1, y = 0: below x's lower bound by 1: 1",         stzenginehighsviolation(vObj, 1, [ 0, 0 ], [ 40, 0 ], [ 1, 0 ], [ 0, 1 ], vMat, [ -1, -1 ], [ 50, 80 ], 2, 2, [ -1, 0 ]), 1)
+	Chk("x = 41, y = 0: past x's upper bound by 1, row 2 by 2: 2", stzenginehighsviolation(vObj, 1, [ 0, 0 ], [ 40, 0 ], [ 1, 0 ], [ 0, 1 ], vMat, [ -1, -1 ], [ 50, 80 ], 2, 2, [ 41, 0 ]), 2)
+	Chk("y has no upper bound: x = 0, y = 45 keeps it: 0",      stzenginehighsviolation(vObj, 1, [ 0, 0 ], [ 40, 0 ], [ 1, 0 ], [ 0, 1 ], vMat, [ -1, -1 ], [ 50, 80 ], 2, 2, [ 0, 45 ]), 0)
+	Chk("within tolerance: x = 30.00001, y = 20: 0",            stzenginehighsviolation(vObj, 1, [ 0, 0 ], [ 40, 0 ], [ 1, 0 ], [ 0, 1 ], vMat, [ -1, -1 ], [ 50, 80 ], 2, 2, [ 30.00001, 20 ]), 0)
+	Chk("an equality row x = 5, with x = 3: 2",                 stzenginehighsviolation([ 1 ], 0, [ 0 ], [ 0 ], [ 0 ], [ 0 ], [ 1 ], [ 0 ], [ 5 ], 1, 1, [ 3 ]), 2)
+	Chk("an equality row x = 5, with x = 6: 1",                 stzenginehighsviolation([ 1 ], 0, [ 0 ], [ 0 ], [ 0 ], [ 0 ], [ 1 ], [ 0 ], [ 5 ], 1, 1, [ 6 ]), 1)
+	Chk("a row x >= 5, with x = 4: 1",                          stzenginehighsviolation([ 1 ], 0, [ 0 ], [ 0 ], [ 0 ], [ 0 ], [ 1 ], [ 1 ], [ 5 ], 1, 1, [ 4 ]), 1)
+	Chk("a row x >= 5, with x = 9: 0",                          stzenginehighsviolation([ 1 ], 0, [ 0 ], [ 0 ], [ 0 ], [ 0 ], [ 1 ], [ 1 ], [ 5 ], 1, 1, [ 9 ]), 0)
+	Chk("no rows (m = 0): only the bounds: x = 12 past 10 by 2", stzenginehighsviolation([ 1 ], 0, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [], [], [], 1, 0, [ 12 ]), 2)
+	Chk("x of the wrong length: -1",                            stzenginehighsviolation([ 1 ], 0, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [], [], [], 1, 0, [ 1, 2 ]), -1)
+	Chk("n = 0: -1",                                            stzenginehighsviolation([], 0, [], [], [], [], [], [], [], 0, 0, []), -1)
+	Chk("a negative m is read as 0: rows given, so -1",         stzenginehighsviolation([ 1 ], 0, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, -1, [ 1 ]), -1)
+	Chk("x that is no list: -1",                                stzenginehighsviolation([ 1 ], 0, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 5), -1)
+end
+
+# ---- scene 3: arguments that do not make a model (9) ------------------------------------------------------------------
+
+func SceneNoModel
+	Chk("an objective that is no list: 0",                      stzenginehighssolve(1, 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0), 0)
+	Chk("n = 0: 0",                                             stzenginehighssolve([], 1, [], [], [], [], [], [], [], 0, 0, 0), 0)
+	Chk("m = -1: 0",                                            stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [], [], [], 1, -1, 0), 0)
+	Chk("n = 2 with one coefficient: 0",                        stzenginehighssolve([ 1 ], 1, [ 0, 0 ], [ 10, 10 ], [ 1, 1 ], [ 0, 0 ], [ 1, 1 ], [ -1 ], [ 7 ], 2, 1, 0), 0)
+	Chk("a matrix of 3 for m * n = 2: 0",                       stzenginehighssolve([ 1, 1 ], 1, [ 0, 0 ], [ 10, 10 ], [ 1, 1 ], [ 0, 0 ], [ 1, 1, 1 ], [ -1 ], [ 7 ], 2, 1, 0), 0)
+	Chk("two senses for one row: 0",                            stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1, -1 ], [ 7 ], 1, 1, 0), 0)
+	Chk("n past 1,000,000: 0",                                  stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1000001, 1, 0), 0)
+	Chk("m past 1,000,000: 0",                                  stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1000001, 0), 0)
+	Chk("no rows at all (m = 0): max x in 0..10 is 10",         Near(stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [], [], [], 1, 0, 0)[2], 10), true)
+end
+
+# ---- scene 4: the input rule (13) ---------------------------------------------------------------------------------------
+# The cases are written in highs_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("solve with a text in the objective", "textitem")
+	ChkRefused("solve with NaN in the matrix", "nanitem")
+	ChkRefused("solve with a list inside the bounds", "listitem")
+	ChkRefused("solve with n = 2.5: a fraction is no count", "fractionn")
+	ChkRefused("solve with m = NaN", "nanm")
+	ChkRefused("solve with maximise given as a text", "textmax")
+	ChkRefused("solve with milliseconds 2.5", "fractionms")
+	ChkRefused("solve with one argument missing", "missing")
+	ChkRefused("solve with one argument too many", "extra")
+	ChkRefused("violation with a text in x", "textx")
+	ChkRefused("violation with n = 1.5", "fractionviolation")
+	ChkRefused("version(1): an argument where none is taken", "versionextra")
+	ChkAnswer("after a refusal the library answers: objective 7", "after", "7")
+end

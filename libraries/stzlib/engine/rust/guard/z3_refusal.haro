@@ -1,0 +1,43 @@
+# z3_refusal.haro -- one case of scene 3 of z3_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_Z3_DLL names, runs the one case its
+# argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered (for eval, its status)
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro z3_refusal.haro <case>
+
+LoadLib(SysGet("STZ_Z3_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "missing"
+		xA = stzenginez3eval("(check-sat)", 1000)
+	elseif tCase = "extra"
+		xA = stzenginez3eval("(check-sat)", 1000, 100, 1)
+	elseif tCase = "none"
+		xA = stzenginez3eval()
+	elseif tCase = "versionextra"
+		xA = stzenginez3version(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginez3eval("(check-sat)", 1000)
+		catch e
+			xA = 0
+		end
+		xA = stzenginez3eval("(check-sat)", 1000, 100)
+	else
+		Raise("z3_refusal: no case named " + tCase)
+	end
+	if IsList(xA)
+		xA = xA[1]
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
