@@ -1,0 +1,75 @@
+# meta_refusal.haro -- one case of scene 8 of meta_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_META_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# Each case runs in a fresh process, so its engine has never been initialised unless the case does it.
+#
+#   haro meta_refusal.haro <case>
+
+LoadLib(SysGet("STZ_META_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "freshnamed"
+		xA = stz_meta_is_named_param("With")
+	elseif tCase = "freshrules"
+		xA = stz_meta_gen_rule_count("stzList")
+	elseif tCase = "freshformat"
+		xA = stz_meta_format_error("ZERO_VALUE", "param", "x")
+	elseif tCase = "namednumber"
+		xA = stz_meta_is_named_param(42)
+	elseif tCase = "namedmissing"
+		xA = stz_meta_is_named_param()
+	elseif tCase = "formatnone"
+		xA = stz_meta_format_error()
+	elseif tCase = "formatnumber"
+		xA = stz_meta_format_error(42)
+	elseif tCase = "formatodd"
+		stz_meta_init()
+		xA = stz_meta_format_error("ZERO_VALUE", "param")
+	elseif tCase = "formatpairnumber"
+		stz_meta_init()
+		xA = stz_meta_format_error("ZERO_VALUE", "param", 5)
+	elseif tCase = "aliasmissing"
+		xA = stz_meta_register_alias("stzA", "x")
+	elseif tCase = "aliasnumber"
+		xA = stz_meta_resolve_alias("stzA", 5)
+	elseif tCase = "rulefrac"
+		stz_meta_init()
+		xA = stz_meta_gen_rule_get("stzList", 1.5)
+	elseif tCase = "ruleneg"
+		stz_meta_init()
+		xA = stz_meta_gen_rule_get("stzList", -1)
+	elseif tCase = "ruletext"
+		stz_meta_init()
+		xA = stz_meta_gen_rule_get("stzList", "1")
+	elseif tCase = "setchecktext"
+		xA = stz_meta_set_param_check("1")
+	elseif tCase = "initextra"
+		xA = stz_meta_init(1)
+	elseif tCase = "countextra"
+		xA = stz_meta_alias_count("a", "b")
+	elseif tCase = "historymissing"
+		xA = stz_meta_set_history()
+	elseif tCase = "after"
+		stz_meta_init()
+		try
+			xA = stz_meta_gen_rule_get("stzList", -1)
+		catch e
+			xA = 0
+		end
+		xA = stz_meta_is_named_param("With")
+	else
+		Raise("meta_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

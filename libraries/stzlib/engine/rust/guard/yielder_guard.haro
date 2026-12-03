@@ -1,0 +1,457 @@
+# yielder_guard.haro -- the frozen host guard of the yielder group, on haro.exe
+#
+# WHAT THIS IS. The 15 names a stz_yielder library registers with Haro, called as stzYielder.ring calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/yielder.zig and ring_bridge_yielder.zig at
+# stzlib 9f08c4dec (its test blocks and the library's test_yielder_direct.ring first) and computed by hand.
+#
+# Two families. The DIRECT family (the seven names ending in "direct", the only ones the library calls) takes a Haro
+# list: each number in it is an integer when it is whole and a float otherwise, each text a string, each list a nested
+# list; it applies a transform (17, by number 0 to 16), a filter (17), a reduction (10) or a concatenation, and answers
+# a list, a number or a text. A first argument that is not a list answers the empty answer (an empty list, 0, an empty
+# text), as the bridge writes it. The HANDLE family (the other eight) takes a StzList handle made by the list group's
+# library; on the null handle 0 it answers nothing, which Haro reads as an empty text. This guard asks the handle family
+# only that, and that a handle it cannot read is refused: its lists come from stz_list, outside this group.
+#
+# Two answers here are the whole of what the Zig cuts: a list item that is itself a list comes back as that list (the
+# Zig bridge writes the text <list> in its place), and a float is written in full (the Zig writes it into 64 bytes and
+# answers ? past them).
+#
+# Scenes 8 to 10 run each case in a child process (yielder_refusal.haro, on the same haro), so a library that STOPS the
+# host on such a value is seen as an exit code, and the guard goes on:
+#   8   HANDLES. A number that is no handle and a text are refused; a free of an unknown handle releases nothing.
+#       3 cases.
+#   9   THE INPUT RULE (SUBSTRATE-INPUT-01). An operation number with no operation (17 for a transform or a filter, 10
+#       for a reduction), one past 255, negative or fractional, a number where the separator text is wanted, a missing
+#       or an extra argument -- refused with an error Haro can catch, never converted. 9 cases, and 1 check that the
+#       library still answers after a refusal.
+#   10  ITEMS THE ZIG CANNOT TAKE. The abs of -2^63 passes i64 and is refused; a list item of 10^100 (whole, outside
+#       i64) is a float, which to_string writes in 101 characters and to_int refuses; a NaN item is a float. yielder's
+#       bridge converts every number with @intFromFloat to i64 first, which stops the host on 10^100. 4 cases.
+#
+# THE LAW. This file and yielder_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_YIELDER_DLL=<absolute path of the library> haro yielder_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 116 -- 15 for the seam, 84 in scenes 1 to 7, 3 in scene 8, 10 in scene 9, 4 in scene 10.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 116
+$tDll = SysGet("STZ_YIELDER_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_YIELDER_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "yielder guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 8 to 10, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the library's direct test and the test blocks of yielder.zig", 1)
+Scene("2. the 17 transforms on an integer, a float, a text and 0", 2)
+Scene("3. the 17 filters on numbers, texts and a list", 3)
+Scene("4. the 10 reductions and the concatenation", 4)
+Scene("5. map with its index, and nested lists", 5)
+Scene("6. a first argument that is not a list answers the empty answer", 6)
+Scene("7. a float written in full", 7)
+Scene("8. a handle the library cannot read is refused", 8)
+Scene("9. the input rule: a value the type cannot hold is refused, never converted", 9)
+Scene("10. items the Zig cannot take", 10)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "yielder guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneTests()
+		elseif nWhich = 2
+			SceneTransforms()
+		elseif nWhich = 3
+			SceneFilters()
+		elseif nWhich = 4
+			SceneReductions()
+		elseif nWhich = 5
+			SceneIndexed()
+		elseif nWhich = 6
+			SceneNotList()
+		elseif nWhich = 7
+			SceneWhole()
+		elseif nWhich = 8
+			SceneHandles()
+		elseif nWhich = 9
+			SceneInputRule()
+		else
+			SceneItems()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# a value as a text: a list as [a,b], nested lists written the same way
+func Show(xV)
+	if IsList(xV)
+		tOut = "["
+		nN = Len(xV)
+		for k = 1 to nN
+			if k > 1
+				tOut = tOut + ","
+			end
+			tOut = tOut + Show(xV[k])
+		end
+		return tOut + "]"
+	end
+	return String(xV)
+end
+
+# a list's items, each as Show writes it, joined by |
+func Items(vL)
+	tOut = ""
+	nN = Len(vL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + "|"
+		end
+		tOut = tOut + Show(vL[k])
+	end
+	return tOut
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "yielder_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengineyielder") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (15) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. The handle
+# family is asked on the null handle 0, where it answers nothing (an empty text).
+
+func SceneSeam
+	try
+		Chk("stzengineyieldermap(0, 1) answers nothing", stzengineyieldermap(0, 1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyieldermap raised: " + e
+	end
+	try
+		Chk("stzengineyielderfilter(0, 1) answers nothing", stzengineyielderfilter(0, 1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyielderfilter raised: " + e
+	end
+	try
+		Chk("stzengineyielderreduce(0, 0) answers nothing", stzengineyielderreduce(0, 0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyielderreduce raised: " + e
+	end
+	try
+		Chk("stzengineyielderreduceconcat(0, -) answers nothing", stzengineyielderreduceconcat(0, "-"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyielderreduceconcat raised: " + e
+	end
+	try
+		Chk("stzengineyielderfiltermap(0, 7, 4) answers nothing", stzengineyielderfiltermap(0, 7, 4), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyielderfiltermap raised: " + e
+	end
+	try
+		Chk("stzengineyieldercountwhere(0, 1) answers nothing", stzengineyieldercountwhere(0, 1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyieldercountwhere raised: " + e
+	end
+	try
+		Chk("stzengineyielderfree(0) answers nothing", stzengineyielderfree(0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyielderfree raised: " + e
+	end
+	try
+		Chk("stzengineyieldermapindexed(0, 1) answers nothing", stzengineyieldermapindexed(0, 1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyieldermapindexed raised: " + e
+	end
+	try
+		Chk("stzengineyieldermapdirect answers", Items(stzengineyieldermapdirect([1, -2], 1)), "1|2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyieldermapdirect raised: " + e
+	end
+	try
+		Chk("stzengineyieldermapindexeddirect answers", Items(stzengineyieldermapindexeddirect([5], 1)), "[1,5]")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyieldermapindexeddirect raised: " + e
+	end
+	try
+		Chk("stzengineyielderfilterdirect answers", Items(stzengineyielderfilterdirect([1, -2, 3], 7)), "1|3")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyielderfilterdirect raised: " + e
+	end
+	try
+		Chk("stzengineyielderfiltermapdirect answers", Items(stzengineyielderfiltermapdirect([1, -2, 3], 7, 4)), "1|9")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyielderfiltermapdirect raised: " + e
+	end
+	try
+		Chk("stzengineyielderreducedirect answers", stzengineyielderreducedirect([1, 2, 3], 0), 6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyielderreducedirect raised: " + e
+	end
+	try
+		Chk("stzengineyieldercountwheredirect answers", stzengineyieldercountwheredirect([1, -2, 3], 8), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyieldercountwheredirect raised: " + e
+	end
+	try
+		Chk("stzengineyielderreduceconcatdirect answers", stzengineyielderreduceconcatdirect(["a", "b"], "-"), "a-b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineyielderreduceconcatdirect raised: " + e
+	end
+end
+
+# ---- scene 1: the library's direct test and the test blocks (16) --------------------------------------------------------
+
+func SceneTests
+	vIn = [1, -2, 3, -4, 5]
+	Chk("map abs (op 1)",                             Items(stzengineyieldermapdirect(vIn, 1)), "1|2|3|4|5")
+	Chk("map negate (op 2)",                          Items(stzengineyieldermapdirect(vIn, 2)), "-1|2|-3|4|-5")
+	Chk("filter is_positive (op 7)",                  Items(stzengineyielderfilterdirect(vIn, 7)), "1|3|5")
+	Chk("reduce sum (op 0) = 3",                      stzengineyielderreducedirect(vIn, 0), 3)
+	Chk("reduce product (op 1) = 120",                stzengineyielderreducedirect(vIn, 1), 120)
+	Chk("count_where is_negative (op 8) = 2",         stzengineyieldercountwheredirect(vIn, 8), 2)
+	Chk("reduce_concat of a, b, c with - = a-b-c",    stzengineyielderreduceconcatdirect(["a", "b", "c"], "-"), "a-b-c")
+	Chk("filter_map: positives squared",              Items(stzengineyielderfiltermapdirect(vIn, 7, 4)), "1|9|25")
+	Chk("test block: map type_name of 42 and hello",  Items(stzengineyieldermapdirect([42, "hello"], 0)), "int|string")
+	Chk("test block: map square of 5 and -3",         Items(stzengineyieldermapdirect([5, -3], 4)), "25|9")
+	Chk("test block: filter is_positive",             Items(stzengineyielderfilterdirect([-2, 0, 3, -1, 5], 7)), "3|5")
+	Chk("test block: reduce sum of 1 to 5 = 15",      stzengineyielderreducedirect([1, 2, 3, 4, 5], 0), 15)
+	Chk("test block: reduce product of 2, 3, 4 = 24", stzengineyielderreducedirect([2, 3, 4], 1), 24)
+	Chk("test block: reduce min of 7, 2, 9, 1, 5 = 1", stzengineyielderreducedirect([7, 2, 9, 1, 5], 2), 1)
+	Chk("test block: reduce max = 9",                 stzengineyielderreducedirect([7, 2, 9, 1, 5], 3), 9)
+	Chk("test block: filter_map positives doubled",   Items(stzengineyielderfiltermapdirect([-2, 3, 0, 5], 7, 3)), "6|10")
+end
+
+# ---- scene 2: the 17 transforms (17) -----------------------------------------------------------------------------------
+# On [3, -2.5, "Ab c ", 0]: an integer, a float, a text with a space at its end, and 0.
+
+func SceneTransforms
+	vL = [3, -2.5, "Ab c ", 0]
+	Chk("op 0 type_name",                             Items(stzengineyieldermapdirect(vL, 0)), "int|float|string|int")
+	Chk("op 1 abs",                                   Items(stzengineyieldermapdirect(vL, 1)), "3|2.5|Ab c |0")
+	Chk("op 2 negate",                                Items(stzengineyieldermapdirect(vL, 2)), "-3|2.5|Ab c |0")
+	Chk("op 3 double",                                Items(stzengineyieldermapdirect(vL, 3)), "6|-5|Ab c |0")
+	Chk("op 4 square",                                Items(stzengineyieldermapdirect(vL, 4)), "9|6.25|Ab c |0")
+	Chk("op 5 to_string",                             Items(stzengineyieldermapdirect(vL, 5)), "3|-2.5|Ab c |0")
+	Chk("op 6 to_int: toward 0, a text is 0",         Items(stzengineyieldermapdirect(vL, 6)), "3|-2|0|0")
+	Chk("op 7 to_float: a text is 0",                 Items(stzengineyieldermapdirect(vL, 7)), "3|-2.5|0|0")
+	Chk("op 8 str_len: 0 for a number",               Items(stzengineyieldermapdirect(vL, 8)), "0|0|5|0")
+	Chk("op 9 str_upper",                             Items(stzengineyieldermapdirect(vL, 9)), "3|-2.5|AB C |0")
+	Chk("op 10 str_lower",                            Items(stzengineyieldermapdirect(vL, 10)), "3|-2.5|ab c |0")
+	Chk("op 11 str_trim",                             Items(stzengineyieldermapdirect(vL, 11)), "3|-2.5|Ab c|0")
+	Chk("op 12 str_reverse",                          Items(stzengineyieldermapdirect(vL, 12)), "3|-2.5| c bA|0")
+	Chk("op 13 increment",                            Items(stzengineyieldermapdirect(vL, 13)), "4|-1.5|Ab c |1")
+	Chk("op 14 decrement",                            Items(stzengineyieldermapdirect(vL, 14)), "2|-3.5|Ab c |-1")
+	Chk("op 15 is_even: true only for an even integer, as 1", Items(stzengineyieldermapdirect(vL, 15)), "0|0|0|1")
+	Chk("op 16 sign",                                 Items(stzengineyieldermapdirect(vL, 16)), "1|-1|0|0")
+end
+
+# ---- scene 3: the 17 filters (20) --------------------------------------------------------------------------------------
+# On [3, -2.5, "", "x", 0, [1, 2]].
+
+func SceneFilters
+	vF = [3, -2.5, "", "x", 0, [1, 2]]
+	Chk("count_where op 0 is_string = 2",             stzengineyieldercountwheredirect(vF, 0), 2)
+	Chk("count_where op 1 is_number = 3",             stzengineyieldercountwheredirect(vF, 1), 3)
+	Chk("count_where op 2 is_int = 2",                stzengineyieldercountwheredirect(vF, 2), 2)
+	Chk("count_where op 3 is_float = 1",              stzengineyieldercountwheredirect(vF, 3), 1)
+	Chk("count_where op 4 is_bool = 0",               stzengineyieldercountwheredirect(vF, 4), 0)
+	Chk("count_where op 5 is_null = 0",               stzengineyieldercountwheredirect(vF, 5), 0)
+	Chk("count_where op 6 is_list = 1",               stzengineyieldercountwheredirect(vF, 6), 1)
+	Chk("count_where op 7 is_positive = 1",           stzengineyieldercountwheredirect(vF, 7), 1)
+	Chk("count_where op 8 is_negative = 1",           stzengineyieldercountwheredirect(vF, 8), 1)
+	Chk("count_where op 9 is_zero = 1",               stzengineyieldercountwheredirect(vF, 9), 1)
+	Chk("count_where op 10 is_nonzero = 5: texts and lists count", stzengineyieldercountwheredirect(vF, 10), 5)
+	Chk("count_where op 11 is_empty = 1",             stzengineyieldercountwheredirect(vF, 11), 1)
+	Chk("count_where op 12 is_notempty = 5",          stzengineyieldercountwheredirect(vF, 12), 5)
+	Chk("count_where op 13 is_even = 1",              stzengineyieldercountwheredirect(vF, 13), 1)
+	Chk("count_where op 14 is_odd = 1",               stzengineyieldercountwheredirect(vF, 14), 1)
+	Chk("count_where op 15 is_true = 2",              stzengineyieldercountwheredirect(vF, 15), 2)
+	Chk("count_where op 16 is_false = 1",             stzengineyieldercountwheredirect(vF, 16), 1)
+	Chk("filter is_string keeps the empty text and x", Items(stzengineyielderfilterdirect(vF, 0)), "|x")
+	Chk("filter is_float keeps -2.5",                 Items(stzengineyielderfilterdirect(vF, 3)), "-2.5")
+	Chk("filter is_list keeps the list itself",       Items(stzengineyielderfilterdirect(vF, 6)), "[1,2]")
+end
+
+# ---- scene 4: the reductions and the concatenation (18) ----------------------------------------------------------------
+# On [3, -2.5, "a", 4]: the numbers are 3, -2.5 and 4.
+
+func SceneReductions
+	vR = [3, -2.5, "a", 4]
+	Chk("op 0 sum = 4.5",                             stzengineyielderreducedirect(vR, 0), 4.5)
+	Chk("op 1 product = -30",                         stzengineyielderreducedirect(vR, 1), -30)
+	Chk("op 2 min = -2.5",                            stzengineyielderreducedirect(vR, 2), -2.5)
+	Chk("op 3 max = 4",                               stzengineyielderreducedirect(vR, 3), 4)
+	Chk("op 4 count = 4",                             stzengineyielderreducedirect(vR, 4), 4)
+	Chk("op 5 count_strings = 1",                     stzengineyielderreducedirect(vR, 5), 1)
+	Chk("op 6 count_numbers = 3",                     stzengineyielderreducedirect(vR, 6), 3)
+	Chk("op 7 concat = 0: concatenation is its own call", stzengineyielderreducedirect(vR, 7), 0)
+	Chk("op 8 any_true = 1",                          stzengineyielderreducedirect(vR, 8), 1)
+	Chk("op 9 all_true = 0: a text is not true",      stzengineyielderreducedirect(vR, 9), 0)
+	Chk("all_true of 2 and 3 = 1",                    stzengineyielderreducedirect([2, 3], 9), 1)
+	Chk("sum of an empty list = 0",                   stzengineyielderreducedirect([], 0), 0)
+	Chk("min of a list with no number = 0",           stzengineyielderreducedirect(["a"], 2), 0)
+	Chk("max of a list with no number = 0",           stzengineyielderreducedirect(["a"], 3), 0)
+	Chk("concat of a, 1, 2.5, b with a comma and a space", stzengineyielderreduceconcatdirect(["a", 1, 2.5, "b"], ", "), "a, 1, 2.5, b")
+	Chk("concat writes a list item as [list]",        stzengineyielderreduceconcatdirect(["a", [1], "b"], "-"), "a-[list]-b")
+	Chk("concat of an empty list is empty",           stzengineyielderreduceconcatdirect([], "-"), "")
+	Chk("concat with an empty separator",             stzengineyielderreduceconcatdirect(["a", "b"], ""), "ab")
+end
+
+# ---- scene 5: map with its index, and nested lists (4) ----------------------------------------------------------------
+
+func SceneIndexed
+	Chk("map_indexed abs of 5, -3: pairs of index and value", Items(stzengineyieldermapindexeddirect([5, -3], 1)), "[1,5]|[2,3]")
+	Chk("map_indexed of an empty list is empty",      Len(stzengineyieldermapindexeddirect([], 1)), 0)
+	Chk("map abs leaves a list item as it is",        Items(stzengineyieldermapdirect([[1, -2], 3], 1)), "[1,-2]|3")
+	Chk("map type_name of 1 and a list",              Items(stzengineyieldermapdirect([1, [2]], 0)), "int|list")
+end
+
+# ---- scene 6: a first argument that is not a list (7) -----------------------------------------------------------------
+
+func SceneNotList
+	Chk("map_direct(5, 1) is an empty list",          Len(stzengineyieldermapdirect(5, 1)), 0)
+	Chk("map_indexed_direct(5, 1) is an empty list",  Len(stzengineyieldermapindexeddirect(5, 1)), 0)
+	Chk("filter_direct(abc, 0) is an empty list",     Len(stzengineyielderfilterdirect("abc", 0)), 0)
+	Chk("filter_map_direct(5, 7, 4) is an empty list", Len(stzengineyielderfiltermapdirect(5, 7, 4)), 0)
+	Chk("reduce_direct(x, 0) = 0",                    stzengineyielderreducedirect("x", 0), 0)
+	Chk("count_where_direct(5, 1) = 0",               stzengineyieldercountwheredirect(5, 1), 0)
+	Chk("reduce_concat_direct(5, -) is empty",        stzengineyielderreduceconcatdirect(5, "-"), "")
+end
+
+# ---- scene 7: a float written in full (2) -----------------------------------------------------------------------------
+# 2^-240 is 5.659799424266695e-73: written plain, 0. then 72 zeros then 16 digits, 90 characters.
+
+func SceneWhole
+	fTiny = Pow(2, -240)
+	Chk("to_string of 2^-240 has 90 characters",      Len(stzengineyieldermapdirect([fTiny], 5)[1]), 90)
+	Chk("concat of 2^-240 ends 5659799424266695",     Right(stzengineyielderreduceconcatdirect([fTiny], ""), 16), "5659799424266695")
+end
+
+# ---- scene 8: handles (3) ---------------------------------------------------------------------------------------------
+# The cases are written in yielder_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkRefused("map(12345, 1): a number that is no handle", "nohandle")
+	ChkRefused("reduce(" + $tQ + "abc" + $tQ + ", 0): a text where a handle is wanted", "texthandle")
+	ChkAnswer("free(12345) releases nothing and answers nothing", "freeunknown", "[]")
+end
+
+# ---- scene 9: the input rule (10) -------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("map_direct([1], 17): no transform 17", "opbig")
+	ChkRefused("map_direct([1], 256): past the largest u8", "opbyte")
+	ChkRefused("map_direct([1], -1)", "opnegative")
+	ChkRefused("map_direct([1], 1.5): a fraction is no operation", "opfraction")
+	ChkRefused("filter_direct([1], 17): no filter 17", "filterop")
+	ChkRefused("reduce_direct([1], 10): no reduction 10", "reduceop")
+	ChkRefused("reduce_concat_direct([1], 5): a number where the separator text is wanted", "septext")
+	ChkRefused("map_direct([1]): one argument missing", "missing")
+	ChkRefused("count_where_direct([1], 1, 2): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: abs of -2 = 2", "after", "2")
+end
+
+# ---- scene 10: items the Zig cannot take (4) --------------------------------------------------------------------------
+
+func SceneItems
+	ChkRefused("map_direct([-2^63], 1): its abs passes i64", "absmin")
+	ChkAnswer("to_string of the item 10^100: 101 characters", "tostringbig", "101")
+	ChkRefused("map_direct([10^100], 6): to_int passes i64", "tointbig")
+	ChkAnswer("type_name of a NaN item: float", "nanitem", "float")
+end

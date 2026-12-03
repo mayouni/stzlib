@@ -1,0 +1,357 @@
+# intseq_guard.haro -- the frozen host guard of the intseq group, on haro.exe
+#
+# WHAT THIS IS. The eleven names a stz_intseq library registers with Haro, called as stzCounter.haro and stzIntSeq.haro
+# call them, and compared with values fixed BEFORE either library ran: read from engine/src/intseq.zig and
+# ring_bridge_intseq.zig at stzlib 9f08c4dec (its three test blocks first) and computed by hand.
+#
+# The contract as intseq.zig and its bridge write it: create_cycle(start, step, cycle, restart, count, mode) builds a
+# sequence of count i64 values, an engine object that crosses as a HANDLE in Haro's one table; a count below 1 builds an
+# empty one. Mode 1 ("when you reach") resets the running value to restart when index + start equals cycle, or when the
+# running value reaches cycle (cycle 0: never); mode 2 ("after you skip") resets it when (index + start) rem (cycle + 1)
+# is 0, or when the running value reaches cycle + 1 (cycle + 1 of 0 or less: never); any other mode fills zeros. at
+# counts from 0 and answers 0 past the end; first, last, sum, min and max answer 0 for an empty sequence;
+# to_ring_list answers the values as a list of numbers; free answers 1. The null handle 0 is "no sequence": every
+# read answers 0, to_ring_list an empty list.
+#
+# One test block of intseq.zig ("cycle after_you_skip=4 restart=0") expects the first value of create_cycle(1, 1, 4, 0,
+# 8, 2) to be 0. intseq.zig's own loop gives 1 (the reset needs (0 + 1) rem 5 = 0); scene 2 asserts what the loop
+# computes, 1, 2, 3, 4, 0, 1, 2, 3, and the block is reported as a finding.
+#
+# Scenes 5 to 7 run each case in a child process (intseq_refusal.haro, on the same haro), so a library that STOPS the
+# host on such a value is seen as an exit code, and the guard goes on:
+#   5  HANDLES. A freed sequence's handle, a number that is no handle and a text are refused; a second free releases
+#      nothing and answers 1. intseq.zig's free resolves the handle without releasing it, so a freed handle still
+#      names freed memory there. 4 cases.
+#   6  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a fraction or NaN where a count is
+#      wanted, a text where a number is, a mode past i32, a negative or fractional index, a missing or an extra argument
+#      -- is refused with an error Haro can catch, never converted. 9 cases, and 1 check that the library still answers
+#      after a refusal.
+#   7  AN ANSWER THE TYPE CANNOT HOLD: a running value or a sum that passes i64 is refused. 2 cases.
+#
+# THE LAW. This file and intseq_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_INTSEQ_DLL=<absolute path of the library> haro intseq_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 69 -- 11 for the seam, 42 in scenes 1 to 4, 4 in scene 5, 10 in scene 6, 2 in scene 7.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 69
+$tDll = SysGet("STZ_INTSEQ_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_INTSEQ_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "intseq guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 5 to 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. mode 1: reset when the index or the value reaches the cycle", 1)
+Scene("2. mode 2: reset after the skip; any other mode fills zeros", 2)
+Scene("3. reads past the end, empty sequences, and the null handle 0", 3)
+Scene("4. values past 2^53 are kept exactly", 4)
+Scene("5. a freed, unknown or text handle is refused", 5)
+Scene("6. the input rule: a value the type cannot hold is refused, never converted", 6)
+Scene("7. a value or a sum past i64 is refused", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "intseq guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneReach()
+		elseif nWhich = 2
+			SceneSkip()
+		elseif nWhich = 3
+			SceneEmpty()
+		elseif nWhich = 4
+			SceneExact()
+		elseif nWhich = 5
+			SceneHandles()
+		elseif nWhich = 6
+			SceneInputRule()
+		else
+			SceneAnswerRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# a list's items joined by commas, to compare a whole list at once
+func Joined(vL)
+	tOut = ""
+	nN = Len(vL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(vL[k])
+	end
+	return tOut
+end
+
+# a sequence read back whole, through to_ring_list
+func Items(xH)
+	return Joined(stzengineintseqtoringlist(xH))
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "intseq_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengineintseq") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (11) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. The sequence
+# is create_cycle(1, 1, 4, 1, 10, 1): 1, 2, 3, 1, 2, 3, 1, 2, 3, 1.
+
+func SceneSeam
+	xH = 0
+	try
+		xH = stzengineintseqcreatecycle(1, 1, 4, 1, 10, 1)
+		bLive = xH > 0
+		Chk("stzengineintseqcreatecycle answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqcreatecycle raised: " + e
+	end
+	try
+		Chk("stzengineintseqlen answers", stzengineintseqlen(xH), 10)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqlen raised: " + e
+	end
+	try
+		Chk("stzengineintseqat answers", stzengineintseqat(xH, 2), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqat raised: " + e
+	end
+	try
+		Chk("stzengineintseqfirst answers", stzengineintseqfirst(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqfirst raised: " + e
+	end
+	try
+		Chk("stzengineintseqlast answers", stzengineintseqlast(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqlast raised: " + e
+	end
+	try
+		Chk("stzengineintseqsum answers", stzengineintseqsum(xH), 19)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqsum raised: " + e
+	end
+	try
+		Chk("stzengineintseqmin answers", stzengineintseqmin(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqmin raised: " + e
+	end
+	try
+		Chk("stzengineintseqmax answers", stzengineintseqmax(xH), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqmax raised: " + e
+	end
+	try
+		Chk("stzengineintseqcountvalue answers", stzengineintseqcountvalue(xH, 1), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqcountvalue raised: " + e
+	end
+	try
+		Chk("stzengineintseqtoringlist answers", Joined(stzengineintseqtoringlist(xH)), "1,2,3,1,2,3,1,2,3,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqtoringlist raised: " + e
+	end
+	try
+		Chk("stzengineintseqfree answers 1", stzengineintseqfree(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineintseqfree raised: " + e
+	end
+end
+
+# ---- scene 1: mode 1 (14) ------------------------------------------------------------------------------------------------
+
+func SceneReach
+	xA = stzengineintseqcreatecycle(1, 1, 4, 1, 10, 1)
+	Chk("test block: (1, 1, 4, 1, 10, 1) = 1,2,3 three times then 1", Items(xA), "1,2,3,1,2,3,1,2,3,1")
+	xB = stzengineintseqcreatecycle(1, 1, 4, 1, 9, 1)
+	Chk("test block: the first 9 sum to 18",          stzengineintseqsum(xB), 18)
+	Chk("  min = 1",                                  stzengineintseqmin(xB), 1)
+	Chk("  max = 3",                                  stzengineintseqmax(xB), 3)
+	Chk("count of 1 in the 10 = 4",                   stzengineintseqcountvalue(xA, 1), 4)
+	Chk("count of 2 in the 10 = 3",                   stzengineintseqcountvalue(xA, 2), 3)
+	Chk("count of 9 in the 10 = 0",                   stzengineintseqcountvalue(xA, 9), 0)
+	Chk("at(0) = 1: at counts from 0",                stzengineintseqat(xA, 0), 1)
+	Chk("at(9) = 1",                                  stzengineintseqat(xA, 9), 1)
+	Chk("cycle 0 never resets: (0, 2, 0, 0, 4, 1)",   Items(stzengineintseqcreatecycle(0, 2, 0, 0, 4, 1)), "0,2,4,6")
+	Chk("(5, 2, 0, 0, 4, 1) = 5,7,9,11",              Items(stzengineintseqcreatecycle(5, 2, 0, 0, 4, 1)), "5,7,9,11")
+	Chk("the index reset: (3, 1, 5, 3, 6, 1)",        Items(stzengineintseqcreatecycle(3, 1, 5, 3, 6, 1)), "3,4,3,4,3,4")
+	xD = stzengineintseqcreatecycle(10, -3, 0, 0, 4, 1)
+	Chk("a negative step: (10, -3, 0, 0, 4, 1)",      Items(xD), "10,7,4,1")
+	Chk("  sum 22, min 1, max 10, first 10, last 1",  String(stzengineintseqsum(xD)) + " " + String(stzengineintseqmin(xD)) + " " + String(stzengineintseqmax(xD)) + " " + String(stzengineintseqfirst(xD)) + " " + String(stzengineintseqlast(xD)), "22 1 10 10 1")
+end
+
+# ---- scene 2: mode 2 and the other modes (7) ----------------------------------------------------------------------------
+
+func SceneSkip
+	xA = stzengineintseqcreatecycle(1, 1, 4, 0, 8, 2)
+	Chk("(1, 1, 4, 0, 8, 2): what intseq.zig's loop gives", Items(xA), "1,2,3,4,0,1,2,3")
+	Chk("  len = 8, as the test block says",          stzengineintseqlen(xA), 8)
+	Chk("  first = 1",                                stzengineintseqfirst(xA), 1)
+	Chk("(0, 1, 2, 0, 7, 2) = 0,1,2 then again",      Items(stzengineintseqcreatecycle(0, 1, 2, 0, 7, 2)), "0,1,2,0,1,2,0")
+	Chk("a cycle of -1 never resets: (1, 1, -1, 0, 4, 2)", Items(stzengineintseqcreatecycle(1, 1, -1, 0, 4, 2)), "1,2,3,4")
+	Chk("mode 0 fills zeros",                         Items(stzengineintseqcreatecycle(5, 1, 0, 0, 3, 0)), "0,0,0")
+	Chk("mode 7 fills zeros",                         Items(stzengineintseqcreatecycle(5, 1, 0, 0, 3, 7)), "0,0,0")
+end
+
+# ---- scene 3: past the end, empty, and the null handle 0 (18) ----------------------------------------------------------
+
+func SceneEmpty
+	xA = stzengineintseqcreatecycle(1, 1, 4, 1, 10, 1)
+	Chk("at(10) = 0: past the end",                   stzengineintseqat(xA, 10), 0)
+	Chk("at(99) = 0",                                 stzengineintseqat(xA, 99), 0)
+	xE = stzengineintseqcreatecycle(1, 1, 0, 0, 0, 1)
+	bLive = xE > 0
+	Chk("a count of 0 makes an empty sequence, a handle above 0", bLive, true)
+	Chk("  len 0, first 0, last 0, sum 0, min 0, max 0", String(stzengineintseqlen(xE)) + " " + String(stzengineintseqfirst(xE)) + " " + String(stzengineintseqlast(xE)) + " " + String(stzengineintseqsum(xE)) + " " + String(stzengineintseqmin(xE)) + " " + String(stzengineintseqmax(xE)), "0 0 0 0 0 0")
+	Chk("  at(0) = 0",                                stzengineintseqat(xE, 0), 0)
+	Chk("  to_ring_list has no item",                 Len(stzengineintseqtoringlist(xE)), 0)
+	Chk("a count of -3 is empty too",                 stzengineintseqlen(stzengineintseqcreatecycle(1, 1, 0, 0, -3, 1)), 0)
+	Chk("len(0) = 0",                                 stzengineintseqlen(0), 0)
+	Chk("at(0, 0) = 0",                               stzengineintseqat(0, 0), 0)
+	Chk("first(0) = 0",                               stzengineintseqfirst(0), 0)
+	Chk("last(0) = 0",                                stzengineintseqlast(0), 0)
+	Chk("sum(0) = 0",                                 stzengineintseqsum(0), 0)
+	Chk("min(0) = 0",                                 stzengineintseqmin(0), 0)
+	Chk("max(0) = 0",                                 stzengineintseqmax(0), 0)
+	Chk("count_value(0, 0) = 0",                      stzengineintseqcountvalue(0, 0), 0)
+	Chk("to_ring_list(0) has no item",                Len(stzengineintseqtoringlist(0)), 0)
+	Chk("free(0) answers 1",                          stzengineintseqfree(0), 1)
+	Chk("len of Haro's empty value = 0",              stzengineintseqlen(""), 0)
+end
+
+# ---- scene 4: values past 2^53 (3) --------------------------------------------------------------------------------------
+
+func SceneExact
+	xA = stzengineintseqcreatecycle(9007199254740993, 1, 0, 0, 2, 1)
+	Chk("first of (2^53 + 1, 1, 0, 0, 2, 1) exactly", stzengineintseqfirst(xA), "9007199254740993")
+	Chk("  last = 2^53 + 2",                          stzengineintseqlast(xA), "9007199254740994")
+	Chk("  sum = 2^54 + 3",                           stzengineintseqsum(xA), "18014398509481987")
+end
+
+# ---- scene 5: handles (4) -----------------------------------------------------------------------------------------------
+# The cases are written in intseq_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkRefused("len of a freed sequence's handle is refused", "stale")
+	ChkAnswer("a second free of one handle releases nothing and answers 1", "freetwice", "1")
+	ChkRefused("len(12345): a number that is no handle", "nohandle")
+	ChkRefused("len(" + $tQ + "abc" + $tQ + "): a text where a handle is wanted", "texthandle")
+end
+
+# ---- scene 6: the input rule (10) ---------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("create_cycle with a count of 2.5", "createfraction")
+	ChkRefused("create_cycle with a count of NaN", "createnan")
+	ChkRefused("create_cycle(" + $tQ + "1" + $tQ + ", ...): a text where a start is wanted", "createtext")
+	ChkRefused("create_cycle with a mode of 3000000000: past the largest i32", "modeabovei32")
+	ChkRefused("at(h, -1): no index is negative", "atnegative")
+	ChkRefused("at(h, 1.5): a fraction is no index", "atfraction")
+	ChkRefused("count_value(h, " + $tQ + "1" + $tQ + "): a text where a number is wanted", "counttext")
+	ChkRefused("at(h): one argument missing", "missing")
+	ChkRefused("len(h, 1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: len = 3", "after", "3")
+end
+
+# ---- scene 7: a value or a sum past i64 (2) -----------------------------------------------------------------------------
+
+func SceneAnswerRule
+	ChkRefused("create_cycle(2^63 - 1, 1, 0, 0, 2, 1): the second value passes i64", "createover")
+	ChkRefused("sum of 2^62 and 2^62: passes i64", "sumover")
+end

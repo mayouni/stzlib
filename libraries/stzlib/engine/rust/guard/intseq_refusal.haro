@@ -1,0 +1,75 @@
+# intseq_refusal.haro -- one case of scenes 5 to 7 of intseq_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_INTSEQ_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro intseq_refusal.haro <case>
+
+LoadLib(SysGet("STZ_INTSEQ_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	xI = Pow(10, 400)
+	if tCase = "stale"
+		xH = stzengineintseqcreatecycle(1, 1, 0, 0, 3, 1)
+		stzengineintseqfree(xH)
+		xA = stzengineintseqlen(xH)
+	elseif tCase = "freetwice"
+		xH = stzengineintseqcreatecycle(1, 1, 0, 0, 3, 1)
+		stzengineintseqfree(xH)
+		xA = stzengineintseqfree(xH)
+	elseif tCase = "nohandle"
+		xA = stzengineintseqlen(12345)
+	elseif tCase = "texthandle"
+		xA = stzengineintseqlen("abc")
+	elseif tCase = "createfraction"
+		xA = stzengineintseqcreatecycle(1, 1, 0, 0, 2.5, 1)
+	elseif tCase = "createnan"
+		xA = stzengineintseqcreatecycle(1, 1, 0, 0, xI - xI, 1)
+	elseif tCase = "createtext"
+		xA = stzengineintseqcreatecycle("1", 1, 0, 0, 2, 1)
+	elseif tCase = "modeabovei32"
+		xA = stzengineintseqcreatecycle(1, 1, 0, 0, 2, 3000000000)
+	elseif tCase = "atnegative"
+		xH = stzengineintseqcreatecycle(1, 1, 0, 0, 3, 1)
+		xA = stzengineintseqat(xH, -1)
+	elseif tCase = "atfraction"
+		xH = stzengineintseqcreatecycle(1, 1, 0, 0, 3, 1)
+		xA = stzengineintseqat(xH, 1.5)
+	elseif tCase = "counttext"
+		xH = stzengineintseqcreatecycle(1, 1, 0, 0, 3, 1)
+		xA = stzengineintseqcountvalue(xH, "1")
+	elseif tCase = "missing"
+		xH = stzengineintseqcreatecycle(1, 1, 0, 0, 3, 1)
+		xA = stzengineintseqat(xH)
+	elseif tCase = "extra"
+		xH = stzengineintseqcreatecycle(1, 1, 0, 0, 3, 1)
+		xA = stzengineintseqlen(xH, 1)
+	elseif tCase = "after"
+		try
+			xA = stzengineintseqcreatecycle(1, 1, 0, 0, 2.5, 1)
+		catch e
+			xA = 0
+		end
+		xH = stzengineintseqcreatecycle(1, 1, 0, 0, 3, 1)
+		xA = stzengineintseqlen(xH)
+	elseif tCase = "createover"
+		xA = stzengineintseqcreatecycle(9223372036854775807, 1, 0, 0, 2, 1)
+	elseif tCase = "sumover"
+		xH = stzengineintseqcreatecycle(4611686018427387904, 0, 0, 0, 2, 1)
+		xA = stzengineintseqsum(xH)
+	else
+		Raise("intseq_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

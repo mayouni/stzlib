@@ -1,0 +1,58 @@
+# system_refusal.haro -- one case of scene 7 of system_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_SYSTEM_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# The only command a case runs is cmd.exe /c exit 0 or echo; the only variable it names is one of its own.
+#
+#   haro system_refusal.haro <case>
+
+LoadLib(SysGet("STZ_SYSTEM_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "number"
+		xA = stzenginesystemrun(5)
+	elseif tCase = "missing"
+		xA = stzenginesystemrun()
+	elseif tCase = "extra"
+		xA = stzenginesystemrun("echo x", 1)
+	elseif tCase = "setmissing"
+		xA = stzenginesystemenvset("STZ_SYSGUARD_REFUSAL")
+	elseif tCase = "waitfraction"
+		xA = stzengineprocesswaitfor(0, 1.5)
+	elseif tCase = "waitpast"
+		xA = stzengineprocesswaitfor(0, 5000000000)
+	elseif tCase = "waittext"
+		xA = stzengineprocesswait("x")
+	elseif tCase = "waitnohandle"
+		xA = stzengineprocesswait(12345)
+	elseif tCase = "stale"
+		xH = stzengineprocessspawn("exit 0")
+		stzengineprocesswait(xH)
+		stzengineprocessspawnfree(xH)
+		xA = stzengineprocesswait(xH)
+	elseif tCase = "pidfraction"
+		xA = stzengineprocesschildpid(1.5)
+	elseif tCase = "spawnargvmissing"
+		xA = stzengineprocessspawnargv("x")
+	elseif tCase = "after"
+		try
+			xA = stzenginesystemrun(5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginesystemrun("echo after")
+	else
+		Raise("system_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

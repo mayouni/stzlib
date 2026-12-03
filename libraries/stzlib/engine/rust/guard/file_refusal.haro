@@ -1,0 +1,67 @@
+# file_refusal.haro -- one case of scene 10 of file_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_FILE_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# A case that names a path names it inside a fresh folder of the temp folder, which it makes.
+#
+#   haro file_refusal.haro <case>
+
+LoadLib(SysGet("STZ_FILE_DLL"))
+tCase = sysargv[3]
+tDir = TempName()
+MakeDir(tDir)
+tP = tDir + "/r.txt"
+tOut = ""
+try
+	xA = 0
+	if tCase = "number"
+		xA = stzenginefileexists(5)
+	elseif tCase = "missing"
+		xA = stzenginefileexists()
+	elseif tCase = "extra"
+		xA = stzenginefileexists(tP, tP)
+	elseif tCase = "fraction"
+		xA = stzenginefilesetreadonly(tP, 0.5)
+	elseif tCase = "textfornumber"
+		xA = stzenginefilesetreadonly(tP, "1")
+	elseif tCase = "abovei32"
+		xA = stzenginefilesetreadonly(tP, 3000000000)
+	elseif tCase = "writemissing"
+		xA = stzenginefilewrite(tP)
+	elseif tCase = "extnumber"
+		xA = stzenginepathextension(7)
+	elseif tCase = "listnumber"
+		xA = stzenginedirlistfiles(9)
+	elseif tCase = "listmissing"
+		xA = stzenginedirlistfiles()
+	elseif tCase = "imagefraction"
+		xA = stzenginepdfimagesave(1.5, tDir + "/i.bmp")
+	elseif tCase = "imagenegative"
+		xA = stzenginepdfimagesave(-1, tDir + "/i.bmp")
+	elseif tCase = "ocrnine"
+		xA = stzenginepdfocradd(1, 0, 0, 10, 10, "x", 1, 2, 3)
+	elseif tCase = "ocrpagefraction"
+		xA = stzenginepdfocradd(1.5, 0, 0, 10, 10, "x", 1, 2)
+	elseif tCase = "marknan"
+		xI = Pow(10, 400)
+		xA = stzenginepdfocrmark(1, "rule", xI - xI, 0, 5, 5)
+	elseif tCase = "after"
+		try
+			xA = stzenginefileexists(5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginepathbasename("a/b")
+	else
+		Raise("file_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

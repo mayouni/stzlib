@@ -1,0 +1,735 @@
+# value_guard.haro -- the frozen host guard of the value group, on haro.exe
+#
+# WHAT THIS IS. The twenty-nine names a stz_value library registers with Haro, called as a Haro program calls them
+# (stzListFunc.ring builds its engine lists with them), and compared with values fixed BEFORE either library ran: read
+# from engine/src/value.zig and ring_bridge_value.zig at stzlib 9f08c4dec (its test blocks first) and computed by hand.
+# stz_value had no host guard in stzlib (PORT-MAP.md); this is its first.
+#
+# The contract as value.zig and its bridge write it: a value is null, a bool, an int, a float, a text or a list, and
+# crosses as a handle; the null handle (0, or Haro's empty value) is a null value, which each name answers neutrally
+# (type -1, is_null 1, getters 0 or empty, list operations -1). get_int reads a float's integer part and a bool as 1 or
+# 0; get_float reads an int as a double. A list counts its positions from 1, and a position of 0 is read as 1; append,
+# set and insert put a COPY of the item; list_get answers the item itself, so a change made through its handle is a
+# change of the item; find answers a position from 1, or 0. compare orders an int and a float by their numbers and other
+# types by their codes (null 0, bool 1, int 2, float 3, text 4, list 5); sort is stable. to_string writes NULL, TRUE,
+# FALSE, the number (a float in the shortest digits that read back, with no exponent), the text, or a list in brackets
+# with its text items in double quotes. An int is answered exactly, past 2^53 too.
+#
+# Scenes 7 and 8 run each case in a child process (value_refusal.haro, on the same haro), so a library that STOPS the
+# host on such a value is seen as an exit code, and the guard goes on:
+#   7  AN ITEM'S HANDLE OUTLIVES WHAT HELD IT. Freeing an item's handle leaves its list whole; an item read after its
+#      list is freed, set, cleared or emptied of it is still the item. 5 cases.
+#   8  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a fraction or a number past the
+#      range where an integer is wanted, NaN, a number where a text is wanted and a text where a number or a handle
+#      is, a number that is no handle, a stale handle, a negative position, a missing or an extra argument -- and a
+#      float whose integer part no i64 holds, read by get_int, are refused with an error Haro can catch, never
+#      converted. 18 cases, and 4 answers: the extreme i64s exactly, a second free, a call after a refusal.
+#
+# THE LAW. This file and value_refusal.haro are FROZEN at their first commit (stzlib-rust batch 4, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_VALUE_DLL=<absolute path of the library> haro value_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 242 -- 29 for the seam, 186 in scenes 1 to 6, 5 in scene 7, 22 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 242
+$tDll = SysGet("STZ_VALUE_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_VALUE_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "value guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 and 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. scalars: null, bool, int, float, text, an empty list", 1)
+Scene("2. the null handle: 0 and Haro's empty value", 2)
+Scene("3. lists: append, get, set, insert, remove, find, positions", 3)
+Scene("4. order: compare, equals, sort, reverse", 4)
+Scene("5. copies and texts", 5)
+Scene("6. an item's handle is the item", 6)
+Scene("7. an item's handle outlives what held it", 7)
+Scene("8. the input rule: a value the type cannot hold is refused, never converted", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "value guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneScalars()
+		elseif nWhich = 2
+			SceneNullHandle()
+		elseif nWhich = 3
+			SceneLists()
+		elseif nWhich = 4
+			SceneOrder()
+		elseif nWhich = 5
+			SceneCopies()
+		elseif nWhich = 6
+			SceneItems()
+		elseif nWhich = 7
+			SceneOutlive()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "value_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "value") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# a list of ints, each appended
+func Ints(vN)
+	xL = stzenginevaluenewlist()
+	nCount = Len(vN)
+	for i = 1 to nCount
+		stzenginevaluelistappend(xL, stzenginevaluenewint(vN[i]))
+	end
+	return xL
+end
+
+# a list of texts, each appended
+func Texts(vT)
+	xL = stzenginevaluenewlist()
+	nCount = Len(vT)
+	for i = 1 to nCount
+		stzenginevaluelistappend(xL, stzenginevaluenewstring(vT[i]))
+	end
+	return xL
+end
+
+# a text in double quotes, as to_string writes a text item of a list
+func Quoted(tText)
+	return $tQ + tText + $tQ
+end
+
+# ---- scene 0: the seam (29) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xN = 0
+	xB = 0
+	xI = 0
+	xF = 0
+	xS = 0
+	xL = 0
+	try
+		xN = stzenginevaluenewnull()
+		Chk("stzenginevaluenewnull answers a handle above 0", xN > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluenewnull raised: " + e
+	end
+	try
+		xB = stzenginevaluenewbool(1)
+		Chk("stzenginevaluenewbool answers a handle above 0", xB > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluenewbool raised: " + e
+	end
+	try
+		xI = stzenginevaluenewint(42)
+		Chk("stzenginevaluenewint answers a handle above 0", xI > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluenewint raised: " + e
+	end
+	try
+		xF = stzenginevaluenewfloat(2.5f)
+		Chk("stzenginevaluenewfloat answers a handle above 0", xF > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluenewfloat raised: " + e
+	end
+	try
+		xS = stzenginevaluenewstring("hi")
+		Chk("stzenginevaluenewstring answers a handle above 0", xS > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluenewstring raised: " + e
+	end
+	try
+		xL = stzenginevaluenewlist()
+		Chk("stzenginevaluenewlist answers a handle above 0", xL > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluenewlist raised: " + e
+	end
+	try
+		Chk("stzenginevaluefree answers nothing", stzenginevaluefree(stzenginevaluenewint(7)), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluefree raised: " + e
+	end
+	try
+		Chk("stzenginevaluetype answers 2 for an int", stzenginevaluetype(xI), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluetype raised: " + e
+	end
+	try
+		Chk("stzenginevalueisnull answers 1 for null", stzenginevalueisnull(xN), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalueisnull raised: " + e
+	end
+	try
+		Chk("stzenginevaluetypename answers string", stzenginevaluetypename(xS), "string")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluetypename raised: " + e
+	end
+	try
+		Chk("stzenginevaluegetbool answers 1", stzenginevaluegetbool(xB), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluegetbool raised: " + e
+	end
+	try
+		Chk("stzenginevaluegetint answers 42", stzenginevaluegetint(xI), 42)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluegetint raised: " + e
+	end
+	try
+		Chk("stzenginevaluegetfloat answers 2.5", stzenginevaluegetfloat(xF), 2.5f)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluegetfloat raised: " + e
+	end
+	try
+		Chk("stzenginevaluegetstring answers hi", stzenginevaluegetstring(xS), "hi")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluegetstring raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistlen answers 0 for an empty list", stzenginevaluelistlen(xL), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistlen raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistappend answers 0", stzenginevaluelistappend(xL, xI), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistappend raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistget answers a handle above 0", stzenginevaluelistget(xL, 1) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistget raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistset answers 0", stzenginevaluelistset(xL, 1, xS), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistset raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistinsert answers 0", stzenginevaluelistinsert(xL, 1, xI), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistinsert raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistfind answers 2", stzenginevaluelistfind(xL, xS), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistfind raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistcontains answers 1", stzenginevaluelistcontains(xL, xI), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistcontains raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistreverse answers 0", stzenginevaluelistreverse(xL), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistreverse raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistsort answers 0", stzenginevaluelistsort(xL), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistsort raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistremove answers 0", stzenginevaluelistremove(xL, 1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistremove raised: " + e
+	end
+	try
+		Chk("stzenginevaluelistclear answers 0", stzenginevaluelistclear(xL), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluelistclear raised: " + e
+	end
+	try
+		Chk("stzenginevalueequals answers 1 for a value and itself", stzenginevalueequals(xI, xI), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalueequals raised: " + e
+	end
+	try
+		Chk("stzenginevaluecompare answers -2 for an int and a text (2 - 4)", stzenginevaluecompare(xI, xS), -2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluecompare raised: " + e
+	end
+	try
+		Chk("stzenginevalueclone answers a handle above 0", stzenginevalueclone(xI) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalueclone raised: " + e
+	end
+	try
+		Chk("stzenginevaluetostring answers 42", stzenginevaluetostring(xI), "42")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaluetostring raised: " + e
+	end
+end
+
+# ---- scene 1: scalars (56) --------------------------------------------------------------------------------------------
+
+func SceneScalars
+	xInf = Pow(10, 400)
+	xN = stzenginevaluenewnull()
+	Chk("null: type = 0",                           stzenginevaluetype(xN), 0)
+	Chk("null: is_null = 1",                        stzenginevalueisnull(xN), 1)
+	Chk("null: type_name = null",                   stzenginevaluetypename(xN), "null")
+	Chk("null: to_string = NULL",                   stzenginevaluetostring(xN), "NULL")
+	Chk("null: get_int = 0",                        stzenginevaluegetint(xN), 0)
+	xT = stzenginevaluenewbool(1)
+	xF = stzenginevaluenewbool(0)
+	Chk("bool(1): get_bool = 1",                    stzenginevaluegetbool(xT), 1)
+	Chk("bool(0): get_bool = 0",                    stzenginevaluegetbool(xF), 0)
+	Chk("bool(5): any number but 0 is true",        stzenginevaluegetbool(stzenginevaluenewbool(5)), 1)
+	Chk("bool(1) and bool(0) are not equal",        stzenginevalueequals(xT, xF), 0)
+	Chk("bool: type = 1",                           stzenginevaluetype(xT), 1)
+	Chk("bool: type_name = bool",                   stzenginevaluetypename(xT), "bool")
+	Chk("true: to_string = TRUE",                   stzenginevaluetostring(xT), "TRUE")
+	Chk("false: to_string = FALSE",                 stzenginevaluetostring(xF), "FALSE")
+	Chk("true: get_int = 1",                        stzenginevaluegetint(xT), 1)
+	Chk("false: get_int = 0",                       stzenginevaluegetint(xF), 0)
+	Chk("true: get_float = 0, only numbers convert", stzenginevaluegetfloat(xT), 0)
+	Chk("true: is_null = 0",                        stzenginevalueisnull(xT), 0)
+	xI = stzenginevaluenewint(42)
+	Chk("int 42: get_int = 42",                     stzenginevaluegetint(xI), 42)
+	Chk("int: type = 2",                            stzenginevaluetype(xI), 2)
+	Chk("int: type_name = int",                     stzenginevaluetypename(stzenginevaluenewint(0)), "int")
+	Chk("int 42: to_string = 42",                   stzenginevaluetostring(xI), "42")
+	Chk("int 7: get_float = 7",                     stzenginevaluegetfloat(stzenginevaluenewint(7)), 7)
+	Chk("int -5: get_int = -5",                     stzenginevaluegetint(stzenginevaluenewint(-5)), -5)
+	Chk("int -17: to_string = -17",                 stzenginevaluetostring(stzenginevaluenewint(-17)), "-17")
+	Chk("int 2^53 + 1: get_int = 9007199254740993, exactly", stzenginevaluegetint(stzenginevaluenewint(9007199254740993)), 9007199254740993)
+	Chk("int 2^53 + 1: to_string = 9007199254740993", stzenginevaluetostring(stzenginevaluenewint(9007199254740993)), "9007199254740993")
+	Chk("int: get_bool = 0, only bools",            stzenginevaluegetbool(xI), 0)
+	Chk("int: get_string = empty, only texts",      stzenginevaluegetstring(xI), "")
+	xD = stzenginevaluenewfloat(2.5f)
+	Chk("float 2.5: get_float = 2.5",               stzenginevaluegetfloat(xD), 2.5f)
+	Chk("float: type = 3",                          stzenginevaluetype(xD), 3)
+	Chk("float: type_name = float",                 stzenginevaluetypename(xD), "float")
+	Chk("float 9.0: get_int = 9",                   stzenginevaluegetint(stzenginevaluenewfloat(9.0f)), 9)
+	Chk("float 2.7: get_int = 2, the integer part", stzenginevaluegetint(stzenginevaluenewfloat(2.7f)), 2)
+	Chk("float -2.7: get_int = -2",                 stzenginevaluegetint(stzenginevaluenewfloat(-2.7f)), -2)
+	Chk("float 3.14: to_string = 3.14",             stzenginevaluetostring(stzenginevaluenewfloat(3.14f)), "3.14")
+	Chk("float 5.0: to_string = 5",                 stzenginevaluetostring(stzenginevaluenewfloat(5.0f)), "5")
+	Chk("float 0.1: to_string = 0.1",               stzenginevaluetostring(stzenginevaluenewfloat(0.1f)), "0.1")
+	Chk("float -0.5: to_string = -0.5",             stzenginevaluetostring(stzenginevaluenewfloat(-0.5f)), "-0.5")
+	Chk("float 0.0000001: to_string with no exponent", stzenginevaluetostring(stzenginevaluenewfloat(0.0000001f)), "0.0000001")
+	Chk("float 1e21: to_string with no exponent",   stzenginevaluetostring(stzenginevaluenewfloat(1000000000000000000000.0f)), "1000000000000000000000")
+	Chk("float infinity: to_string = inf",          stzenginevaluetostring(stzenginevaluenewfloat(xInf)), "inf")
+	Chk("float -infinity: to_string = -inf",        stzenginevaluetostring(stzenginevaluenewfloat(0.0f - xInf)), "-inf")
+	Chk("float NaN: type = 3",                      stzenginevaluetype(stzenginevaluenewfloat(xInf - xInf)), 3)
+	xS = stzenginevaluenewstring("Hello, World!")
+	Chk("text: get_string = Hello, World!",         stzenginevaluegetstring(xS), "Hello, World!")
+	Chk("text: type = 4",                           stzenginevaluetype(xS), 4)
+	Chk("text: to_string is the text",              stzenginevaluetostring(xS), "Hello, World!")
+	Chk("an empty text: get_string = empty",        stzenginevaluegetstring(stzenginevaluenewstring("")), "")
+	Chk("an empty text: type = 4",                  stzenginevaluetype(stzenginevaluenewstring("")), 4)
+	Chk("the bytes 0 and 255 come back",            stzenginevaluegetstring(stzenginevaluenewstring(Char(0) + Char(255))), Char(0) + Char(255))
+	Chk("Ni + e-acute + ger: 7 bytes come back",    Len(stzenginevaluegetstring(stzenginevaluenewstring("Ni" + Char(195) + Char(169) + "ger"))), 7)
+	Chk("text: get_int = 0",                        stzenginevaluegetint(xS), 0)
+	Chk("text: get_float = 0",                      stzenginevaluegetfloat(xS), 0)
+	xL = stzenginevaluenewlist()
+	Chk("list: type = 5",                           stzenginevaluetype(xL), 5)
+	Chk("list: type_name = list",                   stzenginevaluetypename(xL), "list")
+	Chk("an empty list: to_string = []",            stzenginevaluetostring(xL), "[]")
+	Chk("an empty list: list_len = 0",              stzenginevaluelistlen(xL), 0)
+end
+
+# ---- scene 2: the null handle (30) -------------------------------------------------------------------------------------
+
+func SceneNullHandle
+	xI = stzenginevaluenewint(5)
+	xL = stzenginevaluenewlist()
+	Chk("type(0) = -1",                             stzenginevaluetype(0), -1)
+	Chk("is_null(0) = 1",                           stzenginevalueisnull(0), 1)
+	Chk("type_name(0) = unknown",                   stzenginevaluetypename(0), "unknown")
+	Chk("get_bool(0) = 0",                          stzenginevaluegetbool(0), 0)
+	Chk("get_int(0) = 0",                           stzenginevaluegetint(0), 0)
+	Chk("get_float(0) = 0",                         stzenginevaluegetfloat(0), 0)
+	Chk("get_string(0) = empty",                    stzenginevaluegetstring(0), "")
+	Chk("list_len(0) = 0",                          stzenginevaluelistlen(0), 0)
+	Chk("list_get(0, 1) = 0, the null handle",      stzenginevaluelistget(0, 1), 0)
+	Chk("list_append(0, an int) = -1",              stzenginevaluelistappend(0, xI), -1)
+	Chk("list_append(a list, 0) = -1: no item",     stzenginevaluelistappend(xL, 0), -1)
+	Chk("list_set(0, 1, an int) = -1",              stzenginevaluelistset(0, 1, xI), -1)
+	Chk("list_remove(0, 1) = -1",                   stzenginevaluelistremove(0, 1), -1)
+	Chk("list_insert(0, 1, an int) = -1",           stzenginevaluelistinsert(0, 1, xI), -1)
+	Chk("list_find(0, an int) = 0",                 stzenginevaluelistfind(0, xI), 0)
+	Chk("list_contains(0, an int) = 0",             stzenginevaluelistcontains(0, xI), 0)
+	Chk("list_reverse(0) = -1",                     stzenginevaluelistreverse(0), -1)
+	Chk("list_sort(0) = -1",                        stzenginevaluelistsort(0), -1)
+	Chk("list_clear(0) = -1",                       stzenginevaluelistclear(0), -1)
+	Chk("equals(0, 0) = 1",                         stzenginevalueequals(0, 0), 1)
+	Chk("equals(0, an int) = 0",                    stzenginevalueequals(0, xI), 0)
+	Chk("equals(an int, 0) = 0",                    stzenginevalueequals(xI, 0), 0)
+	Chk("compare(0, 0) = 0",                        stzenginevaluecompare(0, 0), 0)
+	Chk("compare(0, an int) = -1",                  stzenginevaluecompare(0, xI), -1)
+	Chk("compare(an int, 0) = 1",                   stzenginevaluecompare(xI, 0), 1)
+	Chk("clone(0) = 0",                             stzenginevalueclone(0), 0)
+	Chk("to_string(0) = empty",                     stzenginevaluetostring(0), "")
+	Chk("free(0) answers nothing",                  stzenginevaluefree(0), "")
+	Chk("type of Haro's empty value = -1, the null handle", stzenginevaluetype(""), -1)
+	Chk("is_null of Haro's empty value = 1",        stzenginevalueisnull(""), 1)
+end
+
+# ---- scene 3: lists (44) ----------------------------------------------------------------------------------------------
+
+func SceneLists
+	xL = stzenginevaluenewlist()
+	Chk("append(int 10) = 0",                       stzenginevaluelistappend(xL, stzenginevaluenewint(10)), 0)
+	Chk("append(text hello) = 0",                   stzenginevaluelistappend(xL, stzenginevaluenewstring("hello")), 0)
+	Chk("list_len = 2",                             stzenginevaluelistlen(xL), 2)
+	Chk("item 1 is 10",                             stzenginevaluegetint(stzenginevaluelistget(xL, 1)), 10)
+	Chk("item 2 is hello",                          stzenginevaluegetstring(stzenginevaluelistget(xL, 2)), "hello")
+	Chk("position 0 is read as 1: item 10",         stzenginevaluegetint(stzenginevaluelistget(xL, 0)), 10)
+	Chk("position 3, past the end: the null handle", stzenginevaluelistget(xL, 3), 0)
+	xM = Ints([1, 3])
+	Chk("insert(2, int 2) into [1, 3] = 0",         stzenginevaluelistinsert(xM, 2, stzenginevaluenewint(2)), 0)
+	Chk("list_len = 3",                             stzenginevaluelistlen(xM), 3)
+	Chk("item 2 is 2",                              stzenginevaluegetint(stzenginevaluelistget(xM, 2)), 2)
+	Chk("remove(2) = 0",                            stzenginevaluelistremove(xM, 2), 0)
+	Chk("[1, 3] again",                             stzenginevaluetostring(xM), "[1, 3]")
+	Chk("item 2 is 3",                              stzenginevaluegetint(stzenginevaluelistget(xM, 2)), 3)
+	Chk("insert(1, int 0): at the front",           stzenginevaluelistinsert(xM, 1, stzenginevaluenewint(0)), 0)
+	Chk("insert(4, int 4): one past the end appends", stzenginevaluelistinsert(xM, 4, stzenginevaluenewint(4)), 0)
+	Chk("[0, 1, 3, 4]",                             stzenginevaluetostring(xM), "[0, 1, 3, 4]")
+	Chk("insert(6, ...) = -1: two past the end",    stzenginevaluelistinsert(xM, 6, stzenginevaluenewint(6)), -1)
+	Chk("insert(0, int -1): 0 is read as 1",        stzenginevaluelistinsert(xM, 0, stzenginevaluenewint(-1)), 0)
+	Chk("set(2, int 99) = 0",                       stzenginevaluelistset(xM, 2, stzenginevaluenewint(99)), 0)
+	Chk("[-1, 99, 1, 3, 4]",                        stzenginevaluetostring(xM), "[-1, 99, 1, 3, 4]")
+	Chk("set(9, ...) = -1: past the end",           stzenginevaluelistset(xM, 9, stzenginevaluenewint(9)), -1)
+	Chk("remove(9) = -1: past the end",             stzenginevaluelistremove(xM, 9), -1)
+	Chk("remove(0): 0 is read as 1",                stzenginevaluelistremove(xM, 0), 0)
+	Chk("[99, 1, 3, 4]",                            stzenginevaluetostring(xM), "[99, 1, 3, 4]")
+	xF = Texts(["alpha", "beta"])
+	Chk("find(alpha) = 1",                          stzenginevaluelistfind(xF, stzenginevaluenewstring("alpha")), 1)
+	Chk("find(beta) = 2",                           stzenginevaluelistfind(xF, stzenginevaluenewstring("beta")), 2)
+	Chk("find(gamma) = 0",                          stzenginevaluelistfind(xF, stzenginevaluenewstring("gamma")), 0)
+	Chk("contains(beta) = 1",                       stzenginevaluelistcontains(xF, stzenginevaluenewstring("beta")), 1)
+	Chk("contains(gamma) = 0",                      stzenginevaluelistcontains(xF, stzenginevaluenewstring("gamma")), 0)
+	Chk("find(Alpha) = 0: case counts",             stzenginevaluelistfind(xF, stzenginevaluenewstring("Alpha")), 0)
+	Chk("find(int 5) in [5.0] = 0: an int is never a float", stzenginevaluelistfind(Floats5(), stzenginevaluenewint(5)), 0)
+	xI = stzenginevaluenewint(3)
+	Chk("an int is no list: append = -1",           stzenginevaluelistappend(xI, xF), -1)
+	Chk("an int is no list: list_len = 0",          stzenginevaluelistlen(xI), 0)
+	Chk("an int is no list: list_get = 0",          stzenginevaluelistget(xI, 1), 0)
+	Chk("an int is no list: sort = -1",             stzenginevaluelistsort(xI), -1)
+	Chk("an int is no list: clear = -1",            stzenginevaluelistclear(xI), -1)
+	Chk("an int is no list: find = 0",              stzenginevaluelistfind(xI, xI), 0)
+	xS = Ints([1])
+	Chk("a list appended to itself: = 0",           stzenginevaluelistappend(xS, xS), 0)
+	Chk("it holds a copy of itself: [1, [1]]",      stzenginevaluetostring(xS), "[1, [1]]")
+	Chk("clear = 0",                                stzenginevaluelistclear(xS), 0)
+	Chk("cleared: []",                              stzenginevaluetostring(xS), "[]")
+	xO = stzenginevaluenewlist()
+	stzenginevaluelistappend(xO, Ints([7]))
+	Chk("nested: [[7]]",                            stzenginevaluetostring(xO), "[[7]]")
+	Chk("nested: item 1 is a list",                 stzenginevaluetype(stzenginevaluelistget(xO, 1)), 5)
+	Chk("nested: item 1 of item 1 is 7",            stzenginevaluegetint(stzenginevaluelistget(stzenginevaluelistget(xO, 1), 1)), 7)
+end
+
+func Floats5
+	xL = stzenginevaluenewlist()
+	stzenginevaluelistappend(xL, stzenginevaluenewfloat(5.0f))
+	return xL
+end
+
+# ---- scene 4: order (41) ----------------------------------------------------------------------------------------------
+
+func SceneOrder
+	xInf = Pow(10, 400)
+	Chk("compare(3, 7) = -1",                       stzenginevaluecompare(stzenginevaluenewint(3), stzenginevaluenewint(7)), -1)
+	Chk("compare(7, 3) = 1",                        stzenginevaluecompare(stzenginevaluenewint(7), stzenginevaluenewint(3)), 1)
+	Chk("compare(3, 3) = 0",                        stzenginevaluecompare(stzenginevaluenewint(3), stzenginevaluenewint(3)), 0)
+	Chk("compare(int 2, float 2.5) = -1: numbers by number", stzenginevaluecompare(stzenginevaluenewint(2), stzenginevaluenewfloat(2.5f)), -1)
+	Chk("compare(float 2.5, int 2) = 1",            stzenginevaluecompare(stzenginevaluenewfloat(2.5f), stzenginevaluenewint(2)), 1)
+	Chk("compare(int 5, float 5.0) = 0",            stzenginevaluecompare(stzenginevaluenewint(5), stzenginevaluenewfloat(5.0f)), 0)
+	Chk("compare(apple, banana) = -1",              stzenginevaluecompare(stzenginevaluenewstring("apple"), stzenginevaluenewstring("banana")), -1)
+	Chk("compare(banana, apple) = 1",               stzenginevaluecompare(stzenginevaluenewstring("banana"), stzenginevaluenewstring("apple")), 1)
+	Chk("compare(ab, abc) = -1: the shorter first", stzenginevaluecompare(stzenginevaluenewstring("ab"), stzenginevaluenewstring("abc")), -1)
+	Chk("compare(b, abc) = 1",                      stzenginevaluecompare(stzenginevaluenewstring("b"), stzenginevaluenewstring("abc")), 1)
+	Chk("compare(a, a) = 0",                        stzenginevaluecompare(stzenginevaluenewstring("a"), stzenginevaluenewstring("a")), 0)
+	Chk("compare(null, int) = -2: type codes 0 - 2", stzenginevaluecompare(stzenginevaluenewnull(), stzenginevaluenewint(1)), -2)
+	Chk("compare(int, null) = 2",                   stzenginevaluecompare(stzenginevaluenewint(1), stzenginevaluenewnull()), 2)
+	Chk("compare(text, list) = -1: 4 - 5",          stzenginevaluecompare(stzenginevaluenewstring("a"), stzenginevaluenewlist()), -1)
+	Chk("compare(list, null) = 5",                  stzenginevaluecompare(stzenginevaluenewlist(), stzenginevaluenewnull()), 5)
+	Chk("compare(bool, int) = -1",                  stzenginevaluecompare(stzenginevaluenewbool(1), stzenginevaluenewint(0)), -1)
+	Chk("compare(true, false) = 1",                 stzenginevaluecompare(stzenginevaluenewbool(1), stzenginevaluenewbool(0)), 1)
+	Chk("compare(false, true) = -1",                stzenginevaluecompare(stzenginevaluenewbool(0), stzenginevaluenewbool(1)), -1)
+	Chk("compare([1, 2], [1, 3]) = -1",             stzenginevaluecompare(Ints([1, 2]), Ints([1, 3])), -1)
+	Chk("compare([1], [1, 0]) = -1: the shorter first", stzenginevaluecompare(Ints([1]), Ints([1, 0])), -1)
+	Chk("compare([2], [1, 9]) = 1",                 stzenginevaluecompare(Ints([2]), Ints([1, 9])), 1)
+	Chk("equals(10, 10) = 1",                       stzenginevalueequals(stzenginevaluenewint(10), stzenginevaluenewint(10)), 1)
+	Chk("equals(10, 20) = 0",                       stzenginevalueequals(stzenginevaluenewint(10), stzenginevaluenewint(20)), 0)
+	Chk("equals(int 5, float 5.0) = 0: the types differ", stzenginevalueequals(stzenginevaluenewint(5), stzenginevaluenewfloat(5.0f)), 0)
+	Chk("equals(a, a) = 1",                         stzenginevalueequals(stzenginevaluenewstring("a"), stzenginevaluenewstring("a")), 1)
+	Chk("equals(a, A) = 0: case counts",            stzenginevalueequals(stzenginevaluenewstring("a"), stzenginevaluenewstring("A")), 0)
+	Chk("equals([1, x], [1, x]) = 1",               stzenginevalueequals(MixedOneX(), MixedOneX()), 1)
+	Chk("equals([1], [1, 2]) = 0",                  stzenginevalueequals(Ints([1]), Ints([1, 2])), 0)
+	Chk("equals(null, null) = 1",                   stzenginevalueequals(stzenginevaluenewnull(), stzenginevaluenewnull()), 1)
+	Chk("equals(true, false) = 0",                  stzenginevalueequals(stzenginevaluenewbool(1), stzenginevaluenewbool(0)), 0)
+	Chk("equals(0.0, -0.0) = 1",                    stzenginevalueequals(stzenginevaluenewfloat(0.0f), stzenginevaluenewfloat(-0.0f)), 1)
+	Chk("equals(NaN, NaN) = 0",                     stzenginevalueequals(stzenginevaluenewfloat(xInf - xInf), stzenginevaluenewfloat(xInf - xInf)), 0)
+	xL = Ints([5, 3, 8, 1, 4])
+	Chk("sort [5, 3, 8, 1, 4] = 0",                 stzenginevaluelistsort(xL), 0)
+	Chk("[1, 3, 4, 5, 8]",                          stzenginevaluetostring(xL), "[1, 3, 4, 5, 8]")
+	xH = HeterogeneousList()
+	stzenginevaluelistsort(xH)
+	Chk("sort by type codes, numbers by number: [NULL, TRUE, 1.5, 3, a, b]", stzenginevaluetostring(xH), "[NULL, TRUE, 1.5, 3, " + Quoted("a") + ", " + Quoted("b") + "]")
+	xT = Texts(["pear", "apple", "fig"])
+	stzenginevaluelistsort(xT)
+	Chk("sort texts: [apple, fig, pear]",           stzenginevaluetostring(xT), "[" + Quoted("apple") + ", " + Quoted("fig") + ", " + Quoted("pear") + "]")
+	xE = StableList()
+	stzenginevaluelistsort(xE)
+	Chk("sort is stable: int 2 stays before float 2.0 (item 2 an int)", stzenginevaluetype(stzenginevaluelistget(xE, 2)), 2)
+	Chk("... and item 3 the float",                 stzenginevaluetype(stzenginevaluelistget(xE, 3)), 3)
+	Chk("sort of an empty list = 0",                stzenginevaluelistsort(stzenginevaluenewlist()), 0)
+	xR = Ints([1, 2, 3])
+	Chk("reverse [1, 2, 3] = 0",                    stzenginevaluelistreverse(xR), 0)
+	Chk("[3, 2, 1]",                                stzenginevaluetostring(xR), "[3, 2, 1]")
+end
+
+func MixedOneX
+	xL = stzenginevaluenewlist()
+	stzenginevaluelistappend(xL, stzenginevaluenewint(1))
+	stzenginevaluelistappend(xL, stzenginevaluenewstring("x"))
+	return xL
+end
+
+# [3, "b", 1.5, NULL, "a", TRUE]
+func HeterogeneousList
+	xL = stzenginevaluenewlist()
+	stzenginevaluelistappend(xL, stzenginevaluenewint(3))
+	stzenginevaluelistappend(xL, stzenginevaluenewstring("b"))
+	stzenginevaluelistappend(xL, stzenginevaluenewfloat(1.5f))
+	stzenginevaluelistappend(xL, stzenginevaluenewnull())
+	stzenginevaluelistappend(xL, stzenginevaluenewstring("a"))
+	stzenginevaluelistappend(xL, stzenginevaluenewbool(1))
+	return xL
+end
+
+# [int 2, float 2.0, int 1]
+func StableList
+	xL = stzenginevaluenewlist()
+	stzenginevaluelistappend(xL, stzenginevaluenewint(2))
+	stzenginevaluelistappend(xL, stzenginevaluenewfloat(2.0f))
+	stzenginevaluelistappend(xL, stzenginevaluenewint(1))
+	return xL
+end
+
+# ---- scene 5: copies and texts (10) ------------------------------------------------------------------------------------
+
+func SceneCopies
+	xO = stzenginevaluenewstring("test")
+	xC = stzenginevalueclone(xO)
+	Chk("clone(test) equals it",                    stzenginevalueequals(xO, xC), 1)
+	Chk("the clone reads test",                     stzenginevaluegetstring(xC), "test")
+	xL = Ints([42])
+	xK = stzenginevalueclone(xL)
+	Chk("clone([42]) equals it",                    stzenginevalueequals(xL, xK), 1)
+	stzenginevaluelistclear(xL)
+	Chk("the list cleared: list_len = 0",           stzenginevaluelistlen(xL), 0)
+	Chk("its clone keeps its item: list_len = 1",   stzenginevaluelistlen(xK), 1)
+	xM = Ints([1])
+	xA = stzenginevaluenewlist()
+	stzenginevaluelistappend(xA, xM)
+	stzenginevaluelistappend(xM, stzenginevaluenewint(2))
+	Chk("append put a copy: the item stays [1]",    stzenginevaluetostring(xA), "[[1]]")
+	Chk("a list of every type: to_string",          stzenginevaluetostring(EveryType()), "[1, " + Quoted("a") + ", 2.5, TRUE, NULL, [2, " + Quoted("b") + "]]")
+	Chk("a 10,000-byte text: to_string whole",      Len(stzenginevaluetostring(stzenginevaluenewstring(Copy("x", 10000)))), 10000)
+	Chk("a 10,000-byte text: get_string whole",     Len(stzenginevaluegetstring(stzenginevaluenewstring(Copy("x", 10000)))), 10000)
+	Chk("a list of 2,000 ints: to_string whole (2,000 x 4 bytes + 1,999 x 2 + 2)", Len(stzenginevaluetostring(Thousands())), 12000)
+end
+
+# [1, "a", 2.5, TRUE, NULL, [2, "b"]]
+func EveryType
+	xL = stzenginevaluenewlist()
+	stzenginevaluelistappend(xL, stzenginevaluenewint(1))
+	stzenginevaluelistappend(xL, stzenginevaluenewstring("a"))
+	stzenginevaluelistappend(xL, stzenginevaluenewfloat(2.5f))
+	stzenginevaluelistappend(xL, stzenginevaluenewbool(1))
+	stzenginevaluelistappend(xL, stzenginevaluenewnull())
+	xI = stzenginevaluenewlist()
+	stzenginevaluelistappend(xI, stzenginevaluenewint(2))
+	stzenginevaluelistappend(xI, stzenginevaluenewstring("b"))
+	stzenginevaluelistappend(xL, xI)
+	return xL
+end
+
+# 2,000 times the int 1000: "[" + 2,000 x "1000" joined by ", " + "]"
+func Thousands
+	xL = stzenginevaluenewlist()
+	xI = stzenginevaluenewint(1000)
+	for i = 1 to 2000
+		stzenginevaluelistappend(xL, xI)
+	end
+	return xL
+end
+
+# ---- scene 6: an item's handle is the item (5) ----------------------------------------------------------------------------
+
+func SceneItems
+	xIn = Ints([7])
+	xO = stzenginevaluenewlist()
+	stzenginevaluelistappend(xO, xIn)
+	xH = stzenginevaluelistget(xO, 1)
+	stzenginevaluelistappend(xH, stzenginevaluenewint(8))
+	Chk("a change through an item's handle is a change of the item: [[7, 8]]", stzenginevaluetostring(xO), "[[7, 8]]")
+	Chk("the list appended stays [7]: append put a copy", stzenginevaluetostring(xIn), "[7]")
+	Chk("a second handle to the item names the same item: list_len = 2", stzenginevaluelistlen(stzenginevaluelistget(xO, 1)), 2)
+	stzenginevaluelistset(xH, 1, stzenginevaluenewint(70))
+	Chk("set through the item's handle: [[70, 8]]", stzenginevaluetostring(xO), "[[70, 8]]")
+	xL = Ints([3, 1, 2])
+	xT = stzenginevaluelistget(xL, 1)
+	stzenginevaluelistsort(xL)
+	Chk("an item's handle names the item after a sort: 3", stzenginevaluegetint(xT), 3)
+end
+
+# ---- scene 7: an item's handle outlives what held it (5) ------------------------------------------------------------------
+
+func SceneOutlive
+	ChkAnswer("freeing an item's handle leaves its list whole: [10, 20]", "freeitem", "[10, 20]")
+	ChkAnswer("an item read after its list is freed: 10", "itemafterfree", "10")
+	ChkAnswer("an item read after its place is set anew: 10", "itemafterset", "10")
+	ChkAnswer("an item read after its list is cleared: 10", "itemafterclear", "10")
+	ChkAnswer("an item read after it is removed: 10", "itemafterremove", "10")
+end
+
+# ---- scene 8: the input rule (22) --------------------------------------------------------------------------------------
+# The cases are written in value_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("new_int(2.5): a fraction is no i64", "intfraction")
+	ChkRefused("new_int(9300000000000000000.0f): past the largest i64", "intpast")
+	ChkRefused("new_int(NaN)", "intnan")
+	ChkRefused("new_bool(0.5): a fraction is no i32", "boolfraction")
+	ChkRefused("new_bool(3000000000): past the largest i32", "boolpast")
+	ChkRefused("new_string(5): a number is no text", "stringnumber")
+	ChkRefused("new_float(" + $tQ + "2.5" + $tQ + "): a text is no number", "floattext")
+	ChkRefused("get_int(" + $tQ + "x" + $tQ + "): a text is no handle", "texthandle")
+	ChkRefused("get_int(12345): a number that is no handle", "nohandle")
+	ChkRefused("get_int of a freed value: a stale handle", "stale")
+	ChkRefused("list_get(a list, -1): a negative is no position", "indexneg")
+	ChkRefused("list_get(a list, 1.5): a fraction is no position", "indexfraction")
+	ChkRefused("get_int(): the handle missing", "missing")
+	ChkRefused("new_int(1, 2): one argument too many", "extra")
+	ChkRefused("list_append(a list): the item missing", "appendmissing")
+	ChkRefused("get_int of the float 10^300: no i64 holds its integer part", "bigfloat")
+	ChkRefused("get_int of the float NaN", "nanfloat")
+	ChkRefused("get_int of the float infinity", "inffloat")
+	ChkAnswer("new_int(2^63 - 1), get_int: 9223372036854775807 exactly", "intmax", "9223372036854775807")
+	ChkAnswer("new_int(-2^63), get_int: -9223372036854775808 exactly", "intmin", "-9223372036854775808")
+	ChkAnswer("a second free of a value releases nothing", "freetwice", "released")
+	ChkAnswer("after a refusal the library answers the next call: get_int(new_int(3)) = 3", "after", "3")
+end

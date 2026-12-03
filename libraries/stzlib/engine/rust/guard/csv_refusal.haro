@@ -1,0 +1,74 @@
+# csv_refusal.haro -- one case of scene 9 of csv_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_CSV_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro csv_refusal.haro <case>
+
+LoadLib(SysGet("STZ_CSV_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	if tCase = "stale"
+		xH = stzenginecsvparse("a;b", ";")
+		stzenginecsvfree(xH)
+		xA = stzenginecsvrowcount(xH)
+	elseif tCase = "nohandle"
+		xA = stzenginecsvrowcount(12345)
+	elseif tCase = "textnum"
+		xA = stzenginecsvparse(5, ";")
+	elseif tCase = "sepnum"
+		xA = stzenginecsvparse("a", 5)
+	elseif tCase = "sep2"
+		xA = stzenginecsvparse("a;b", "ab")
+	elseif tCase = "separabic"
+		xA = stzenginecsvparse("a,b", Char(216) + Char(140))
+	elseif tCase = "dumpsep"
+		xA = stzenginecsvdump("a", "ab")
+	elseif tCase = "validsep"
+		xA = stzenginecsvisvalid("a" + Char(10) + "b", ";;")
+	elseif tCase = "negrow"
+		xH = stzenginecsvparse("a;b", ";")
+		xA = stzenginecsvcolcount(xH, -1)
+	elseif tCase = "fracrow"
+		xH = stzenginecsvparse("a;b", ";")
+		xA = stzenginecsvcolcount(xH, 1.5)
+	elseif tCase = "negcol"
+		xH = stzenginecsvparse("a;b", ";")
+		xA = stzenginecsvgetcell(xH, 0, -1)
+	elseif tCase = "textrow"
+		xH = stzenginecsvparse("a;b", ";")
+		xA = stzenginecsvgetcell(xH, "0", 0)
+	elseif tCase = "missing"
+		xH = stzenginecsvparse("a;b", ";")
+		xA = stzenginecsvcolcount(xH)
+	elseif tCase = "extra"
+		xH = stzenginecsvparse("a;b", ";")
+		xA = stzenginecsvrowcount(xH, 1)
+	elseif tCase = "dumpnum"
+		xA = stzenginecsvdump(5, ";")
+	elseif tCase = "dumpmissing"
+		xA = stzenginecsvdump("a")
+	elseif tCase = "after"
+		xH = stzenginecsvparse("a;b", ";")
+		try
+			xA = stzenginecsvcolcount(xH, -1)
+		catch e
+			xA = 0
+		end
+		xA = stzenginecsvrowcount(xH)
+	else
+		Raise("csv_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

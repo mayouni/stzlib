@@ -1,0 +1,617 @@
+# hashmap_guard.haro -- the frozen host guard of the hashmap group, on haro.exe
+#
+# WHAT THIS IS. The twenty-three names a stz_hashmap library registers with Haro, called as a Haro program calls them
+# (stzGraph.ring and stzKnowledgeGraph.ring index their nodes and edges with new, put_int, get_int, has_key, find_key,
+# free), and compared with values fixed BEFORE either library ran: read from engine/src/hashmap.zig, casefold.zig and
+# ring_bridge_hashmap.zig at stzlib 9f08c4dec (hashmap.zig's test blocks first, its key folds from CaseFolding.txt) and
+# computed by hand. stz_hashmap had no host guard in stzlib (PORT-MAP.md); this is its first.
+#
+# The contract as hashmap.zig and its bridge write it: a map from text keys (bytes) to values, kept in insertion order;
+# put is an upsert (a key already there keeps its place); remove moves the entries after it up one place. A key is
+# found exactly, or with case ignored (the _cs names with a flag of 0) through the engine's one fold, Unicode full case
+# folding, which can change a key's length. Positions count from 1, and a position of 0 is read as 1. get answers the
+# map's own value as a handle, which stz_value reads; put takes a value handle stz_value makes, and puts a copy.
+# get_int reads a float's integer part and a bool as 1 or 0. The null handle (0) is a null map, which each name answers
+# neutrally (0, empty, -1 for a change, the null handle for a value). keys answers the keys joined by a zero byte. An
+# int is answered exactly, past 2^53 too; a text value and the keys are answered whole.
+#
+# Scene 6 reads the map's values with a stz_value library, named by STZ_VALUE_DLL: the value library built with the
+# map library under test. Without it, scene 6 cannot run and its assertions count as not run.
+# Scenes 7 and 8 run each case in a child process (hashmap_refusal.haro, on the same haro), so a library that STOPS
+# the host on such a value is seen as an exit code, and the guard goes on:
+#   7  A VALUE'S HANDLE OUTLIVES ITS PLACE IN THE MAP. A value read after its map is freed or cleared, or its key is put
+#      anew or removed, is still that value; freeing a value the map answered (with stz_value) leaves the map whole.
+#      5 cases.
+#   8  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a number where a key or a text
+#      is wanted, a text where a number or a handle is, a fraction or a number past the range where an integer is
+#      wanted, a negative position, a number that is no handle, a stale handle, a map where a value is wanted and a
+#      value where a map is, a missing or an extra argument -- and a float whose integer part no i64 holds, read by
+#      get_int, are refused with an error Haro can catch, never converted. 17 cases, and 3 answers: the largest i64
+#      exactly, a second free, a call after a refusal.
+#
+# THE LAW. This file and hashmap_refusal.haro are FROZEN at their first commit (stzlib-rust batch 4, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_HASHMAP_DLL=<absolute path of the library> STZ_VALUE_DLL=<the stz_value library of the same build> haro hashmap_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 179 -- 23 for the seam, 117 in scenes 1 to 5, 14 in scene 6, 5 in scene 7, 20 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 179
+$tDll = SysGet("STZ_HASHMAP_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_HASHMAP_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "hashmap guard -- library: " + $tDll
+$tValueDll = SysGet("STZ_VALUE_DLL")
+$bValue = false
+if $tValueDll != "" and FExists($tValueDll)
+	LoadLib($tValueDll)
+	$bValue = true
+	? "  values read with: " + $tValueDll
+else
+	? "  STZ_VALUE_DLL does not name a library: scene 6 cannot run"
+end
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 and 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the test blocks of hashmap.zig", 1)
+Scene("2. order and positions", 2)
+Scene("3. values by type", 3)
+Scene("4. keys: case ignored across scripts, the empty key, bytes that are not UTF-8", 4)
+Scene("5. answers whole: a long text value, many keys", 5)
+Scene("6. values made and read by stz_value", 6)
+Scene("7. a value's handle outlives its place in the map", 7)
+Scene("8. the input rule: a value the type cannot hold is refused, never converted", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "hashmap guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneTestBlocks()
+		elseif nWhich = 2
+			ScenePositions()
+		elseif nWhich = 3
+			SceneTypes()
+		elseif nWhich = 4
+			SceneKeys()
+		elseif nWhich = 5
+			SceneWhole()
+		elseif nWhich = 6
+			SceneValues()
+		elseif nWhich = 7
+			SceneOutlive()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "hashmap_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "hashmap") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# a text from its bytes
+func Bytes(vB)
+	tOut = ""
+	nCount = Len(vB)
+	for i = 1 to nCount
+		tOut = tOut + Char(vB[i])
+	end
+	return tOut
+end
+
+# ---- scene 0: the seam (23) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xM = 0
+	try
+		xM = stzenginehashmapnew()
+		Chk("stzenginehashmapnew answers a handle above 0", xM > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapnew raised: " + e
+	end
+	try
+		Chk("stzenginehashmaplen answers 0 for a new map", stzenginehashmaplen(xM), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmaplen raised: " + e
+	end
+	try
+		Chk("stzenginehashmapputint answers 0", stzenginehashmapputint(xM, "a", 42), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapputint raised: " + e
+	end
+	try
+		Chk("stzenginehashmapputfloat answers 0", stzenginehashmapputfloat(xM, "f", 2.5f), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapputfloat raised: " + e
+	end
+	try
+		Chk("stzenginehashmapputstring answers 0", stzenginehashmapputstring(xM, "s", "hi"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapputstring raised: " + e
+	end
+	try
+		Chk("stzenginehashmapgetint answers 42", stzenginehashmapgetint(xM, "a"), 42)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapgetint raised: " + e
+	end
+	try
+		Chk("stzenginehashmapgetfloat answers 2.5", stzenginehashmapgetfloat(xM, "f"), 2.5f)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapgetfloat raised: " + e
+	end
+	try
+		Chk("stzenginehashmapgetstring answers hi", stzenginehashmapgetstring(xM, "s"), "hi")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapgetstring raised: " + e
+	end
+	try
+		Chk("stzenginehashmapget answers a handle above 0", stzenginehashmapget(xM, "a") > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapget raised: " + e
+	end
+	try
+		Chk("stzenginehashmapgetcs answers a handle above 0", stzenginehashmapgetcs(xM, "A", 0) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapgetcs raised: " + e
+	end
+	try
+		Chk("stzenginehashmapput answers 0", stzenginehashmapput(xM, "b", stzenginehashmapget(xM, "a")), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapput raised: " + e
+	end
+	try
+		Chk("stzenginehashmaphaskey answers 1", stzenginehashmaphaskey(xM, "b"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmaphaskey raised: " + e
+	end
+	try
+		Chk("stzenginehashmaphaskeycs answers 1", stzenginehashmaphaskeycs(xM, "B", 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmaphaskeycs raised: " + e
+	end
+	try
+		Chk("stzenginehashmapfindkey answers 2", stzenginehashmapfindkey(xM, "f"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapfindkey raised: " + e
+	end
+	try
+		Chk("stzenginehashmapfindkeycs answers 3", stzenginehashmapfindkeycs(xM, "S", 0), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapfindkeycs raised: " + e
+	end
+	try
+		Chk("stzenginehashmapkeyat answers a", stzenginehashmapkeyat(xM, 1), "a")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapkeyat raised: " + e
+	end
+	try
+		Chk("stzenginehashmapvalueat answers a handle above 0", stzenginehashmapvalueat(xM, 1) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapvalueat raised: " + e
+	end
+	try
+		Chk("stzenginehashmapkeys answers a, f, s, b joined by a zero byte", stzenginehashmapkeys(xM), "a" + Char(0) + "f" + Char(0) + "s" + Char(0) + "b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapkeys raised: " + e
+	end
+	try
+		Chk("stzenginehashmapclone answers a handle above 0", stzenginehashmapclone(xM) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapclone raised: " + e
+	end
+	try
+		Chk("stzenginehashmapmerge answers 0", stzenginehashmapmerge(stzenginehashmapnew(), xM), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapmerge raised: " + e
+	end
+	try
+		Chk("stzenginehashmapremove answers 0", stzenginehashmapremove(xM, "b"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapremove raised: " + e
+	end
+	try
+		Chk("stzenginehashmapclear answers 0", stzenginehashmapclear(xM), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapclear raised: " + e
+	end
+	try
+		Chk("stzenginehashmapfree answers nothing", stzenginehashmapfree(xM), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehashmapfree raised: " + e
+	end
+end
+
+# ---- scene 1: the test blocks of hashmap.zig (48) ---------------------------------------------------------------------
+
+func SceneTestBlocks
+	# basic put and get
+	xM = stzenginehashmapnew()
+	stzenginehashmapputint(xM, "age", 42)
+	stzenginehashmapputstring(xM, "name", "Mansour")
+	stzenginehashmapputfloat(xM, "score", 9.5f)
+	Chk("three puts: len = 3",                      stzenginehashmaplen(xM), 3)
+	Chk("get_int(age) = 42",                        stzenginehashmapgetint(xM, "age"), 42)
+	Chk("get_float(score) = 9.5",                   stzenginehashmapgetfloat(xM, "score"), 9.5f)
+	Chk("get_string(name) = Mansour",               stzenginehashmapgetstring(xM, "name"), "Mansour")
+	# upsert
+	xM = stzenginehashmapnew()
+	stzenginehashmapputint(xM, "x", 10)
+	Chk("put x 10: get_int(x) = 10",                stzenginehashmapgetint(xM, "x"), 10)
+	stzenginehashmapputint(xM, "x", 20)
+	Chk("put x 20 again: get_int(x) = 20",          stzenginehashmapgetint(xM, "x"), 20)
+	Chk("an upsert: len = 1",                       stzenginehashmaplen(xM), 1)
+	# has_key and remove
+	xM = stzenginehashmapnew()
+	stzenginehashmapputint(xM, "a", 1)
+	stzenginehashmapputint(xM, "b", 2)
+	Chk("has_key(a) = 1",                           stzenginehashmaphaskey(xM, "a"), 1)
+	Chk("has_key(c) = 0",                           stzenginehashmaphaskey(xM, "c"), 0)
+	Chk("remove(a) = 0",                            stzenginehashmapremove(xM, "a"), 0)
+	Chk("has_key(a) after remove = 0",              stzenginehashmaphaskey(xM, "a"), 0)
+	Chk("len after remove = 1",                     stzenginehashmaplen(xM), 1)
+	# case insensitive
+	xM = stzenginehashmapnew()
+	stzenginehashmapputint(xM, "Name", 42)
+	Chk("get(name) = 0: an exact key",              stzenginehashmapget(xM, "name"), 0)
+	Chk("get_cs(name, 0) is a value",               stzenginehashmapgetcs(xM, "name", 0) > 0, true)
+	Chk("has_key_cs(NAME, 0) = 1",                  stzenginehashmaphaskeycs(xM, "NAME", 0), 1)
+	Chk("has_key(NAME) = 0",                        stzenginehashmaphaskey(xM, "NAME"), 0)
+	# key iteration
+	xM = stzenginehashmapnew()
+	stzenginehashmapputint(xM, "x", 1)
+	stzenginehashmapputint(xM, "y", 2)
+	Chk("key_at(1) = x",                            stzenginehashmapkeyat(xM, 1), "x")
+	Chk("key_at(2) = y",                            stzenginehashmapkeyat(xM, 2), "y")
+	Chk("value_at(1) is a value",                   stzenginehashmapvalueat(xM, 1) > 0, true)
+	Chk("value_at(3) = 0: past the end",            stzenginehashmapvalueat(xM, 3), 0)
+	# clone
+	xM = stzenginehashmapnew()
+	stzenginehashmapputint(xM, "a", 10)
+	stzenginehashmapputstring(xM, "b", "hello")
+	xC = stzenginehashmapclone(xM)
+	Chk("the clone: len = 2",                       stzenginehashmaplen(xC), 2)
+	Chk("the clone: get_int(a) = 10",               stzenginehashmapgetint(xC, "a"), 10)
+	Chk("clear(the map) = 0",                       stzenginehashmapclear(xM), 0)
+	Chk("the map cleared: len = 0",                 stzenginehashmaplen(xM), 0)
+	Chk("the clone is not: len = 2",                stzenginehashmaplen(xC), 2)
+	Chk("the clone: get_string(b) = hello",         stzenginehashmapgetstring(xC, "b"), "hello")
+	# keys null-delimited
+	xM = stzenginehashmapnew()
+	stzenginehashmapputint(xM, "alpha", 1)
+	stzenginehashmapputint(xM, "beta", 2)
+	Chk("keys = alpha, zero byte, beta",            stzenginehashmapkeys(xM), "alpha" + Char(0) + "beta")
+	# merge
+	xA = stzenginehashmapnew()
+	xB = stzenginehashmapnew()
+	stzenginehashmapputint(xA, "x", 1)
+	stzenginehashmapputint(xB, "y", 2)
+	stzenginehashmapputint(xB, "x", 99)
+	Chk("merge(a, b) = 0",                          stzenginehashmapmerge(xA, xB), 0)
+	Chk("merged: len(a) = 2",                       stzenginehashmaplen(xA), 2)
+	Chk("merged: x takes b's 99",                   stzenginehashmapgetint(xA, "x"), 99)
+	Chk("merged: y = 2",                            stzenginehashmapgetint(xA, "y"), 2)
+	# null handles
+	Chk("free(0) answers nothing",                  stzenginehashmapfree(0), "")
+	Chk("len(0) = 0",                               stzenginehashmaplen(0), 0)
+	Chk("remove(0, x) = -1",                        stzenginehashmapremove(0, "x"), -1)
+	Chk("clone(0) = 0",                             stzenginehashmapclone(0), 0)
+	Chk("get(0, x) = 0",                            stzenginehashmapget(0, "x"), 0)
+	# find_key
+	xM = stzenginehashmapnew()
+	stzenginehashmapputint(xM, "name", 1)
+	stzenginehashmapputint(xM, "age", 2)
+	stzenginehashmapputint(xM, "job", 3)
+	Chk("find_key(name) = 1",                       stzenginehashmapfindkey(xM, "name"), 1)
+	Chk("find_key(age) = 2",                        stzenginehashmapfindkey(xM, "age"), 2)
+	Chk("find_key(job) = 3",                        stzenginehashmapfindkey(xM, "job"), 3)
+	Chk("find_key(xyz) = 0",                        stzenginehashmapfindkey(xM, "xyz"), 0)
+	Chk("find_key_cs(NAME, 0) = 1",                 stzenginehashmapfindkeycs(xM, "NAME", 0), 1)
+	Chk("find_key_cs(NAME, 1) = 0",                 stzenginehashmapfindkeycs(xM, "NAME", 1), 0)
+	Chk("find_key(0, x) = 0",                       stzenginehashmapfindkey(0, "x"), 0)
+	# case insensitive across scripts: omicron-tonos nu omicron mu alpha, strasse with sharp s, kelvin
+	tOnoma = Bytes([207, 140, 206, 189, 206, 191, 206, 188, 206, 177])
+	tOnomaUp = Bytes([206, 140, 206, 157, 206, 159, 206, 156, 206, 145])
+	xM = stzenginehashmapnew()
+	stzenginehashmapputint(xM, tOnoma, 1)
+	stzenginehashmapputint(xM, "stra" + Bytes([195, 159]) + "e", 2)
+	stzenginehashmapputint(xM, "kelvin", 3)
+	Chk("find_key_cs(capital onoma, 0) = 1: capital omicron-tonos folds to small", stzenginehashmapfindkeycs(xM, tOnomaUp, 0), 1)
+	Chk("find_key_cs(capital onoma, 1) = 0",        stzenginehashmapfindkeycs(xM, tOnomaUp, 1), 0)
+	Chk("find_key_cs(STRASSE, 0) = 2: sharp s folds to ss", stzenginehashmapfindkeycs(xM, "STRASSE", 0), 2)
+	Chk("has_key_cs(KELVIN SIGN + ELVIN, 0) = 1: the Kelvin sign folds to k", stzenginehashmaphaskeycs(xM, Bytes([226, 132, 170]) + "ELVIN", 0), 1)
+	Chk("get_cs(STRASSE, 1) = 0",                   stzenginehashmapgetcs(xM, "STRASSE", 1), 0)
+end
+
+# ---- scene 2: order and positions (22) ---------------------------------------------------------------------------------
+
+func ScenePositions
+	xM = stzenginehashmapnew()
+	stzenginehashmapputint(xM, "a", 1)
+	stzenginehashmapputint(xM, "b", 2)
+	stzenginehashmapputint(xM, "c", 3)
+	Chk("remove(b) of a, b, c = 0",                 stzenginehashmapremove(xM, "b"), 0)
+	Chk("the entries after it move up: key_at(2) = c", stzenginehashmapkeyat(xM, 2), "c")
+	Chk("find_key(c) = 2",                          stzenginehashmapfindkey(xM, "c"), 2)
+	Chk("get_int(c) = 3",                           stzenginehashmapgetint(xM, "c"), 3)
+	Chk("has_key(b) = 0",                           stzenginehashmaphaskey(xM, "b"), 0)
+	Chk("put b again = 0",                          stzenginehashmapputint(xM, "b", 4), 0)
+	Chk("a new key goes at the end: key_at(3) = b", stzenginehashmapkeyat(xM, 3), "b")
+	Chk("put a again = 0",                          stzenginehashmapputint(xM, "a", 9), 0)
+	Chk("an upsert keeps its place: key_at(1) = a", stzenginehashmapkeyat(xM, 1), "a")
+	Chk("get_int(a) = 9",                           stzenginehashmapgetint(xM, "a"), 9)
+	Chk("len = 3",                                  stzenginehashmaplen(xM), 3)
+	Chk("remove(zz) = -1: no such key",             stzenginehashmapremove(xM, "zz"), -1)
+	Chk("remove(A) = -1: remove takes the exact key", stzenginehashmapremove(xM, "A"), -1)
+	Chk("key_at(0) = a: 0 is read as 1",            stzenginehashmapkeyat(xM, 0), "a")
+	Chk("key_at(99) = empty",                       stzenginehashmapkeyat(xM, 99), "")
+	Chk("value_at(99) = 0",                         stzenginehashmapvalueat(xM, 99), 0)
+	Chk("keys = a, c, b",                           stzenginehashmapkeys(xM), "a" + Char(0) + "c" + Char(0) + "b")
+	Chk("clear = 0",                                stzenginehashmapclear(xM), 0)
+	Chk("cleared: len = 0",                         stzenginehashmaplen(xM), 0)
+	Chk("cleared: keys = empty",                    stzenginehashmapkeys(xM), "")
+	Chk("cleared: key_at(1) = empty",               stzenginehashmapkeyat(xM, 1), "")
+	Chk("clear(0) = -1",                            stzenginehashmapclear(0), -1)
+end
+
+# ---- scene 3: values by type (26) ----------------------------------------------------------------------------------------
+
+func SceneTypes
+	xM = stzenginehashmapnew()
+	stzenginehashmapputfloat(xM, "f", 9.0f)
+	stzenginehashmapputfloat(xM, "g", 2.7f)
+	stzenginehashmapputfloat(xM, "h", -2.7f)
+	stzenginehashmapputint(xM, "i", 7)
+	stzenginehashmapputstring(xM, "s", "x")
+	Chk("float 9.0: get_int = 9",                   stzenginehashmapgetint(xM, "f"), 9)
+	Chk("float 2.7: get_int = 2, the integer part", stzenginehashmapgetint(xM, "g"), 2)
+	Chk("float -2.7: get_int = -2",                 stzenginehashmapgetint(xM, "h"), -2)
+	Chk("int 7: get_float = 7",                     stzenginehashmapgetfloat(xM, "i"), 7)
+	Chk("text: get_int = 0",                        stzenginehashmapgetint(xM, "s"), 0)
+	Chk("text: get_float = 0",                      stzenginehashmapgetfloat(xM, "s"), 0)
+	Chk("int: get_string = empty, an int is no text", stzenginehashmapgetstring(xM, "i"), "")
+	Chk("a missing key: get_int = 0",               stzenginehashmapgetint(xM, "missing"), 0)
+	Chk("a missing key: get_float = 0",             stzenginehashmapgetfloat(xM, "missing"), 0)
+	Chk("a missing key: get_string = empty",        stzenginehashmapgetstring(xM, "missing"), "")
+	stzenginehashmapputint(xM, "big", 9007199254740993)
+	Chk("int 2^53 + 1: get_int = 9007199254740993, exactly", stzenginehashmapgetint(xM, "big"), 9007199254740993)
+	stzenginehashmapputint(xM, "neg", -42)
+	Chk("int -42: get_int = -42",                   stzenginehashmapgetint(xM, "neg"), -42)
+	stzenginehashmapputstring(xM, "e", "")
+	Chk("an empty text: get_string = empty",        stzenginehashmapgetstring(xM, "e"), "")
+	Chk("an empty text is a value: has_key = 1",    stzenginehashmaphaskey(xM, "e"), 1)
+	stzenginehashmapputstring(xM, "z", Char(0) + "a" + Char(255))
+	Chk("a text of the bytes 0, a, 255 comes back", stzenginehashmapgetstring(xM, "z"), Char(0) + "a" + Char(255))
+	stzenginehashmapputint(xM, "s", 5)
+	Chk("an int put over a text: get_int = 5",      stzenginehashmapgetint(xM, "s"), 5)
+	Chk("... and get_string = empty",               stzenginehashmapgetstring(xM, "s"), "")
+	Chk("a value this map answers can be put: = 0", stzenginehashmapput(xM, "copy", stzenginehashmapget(xM, "i")), 0)
+	Chk("the copy: get_int = 7",                    stzenginehashmapgetint(xM, "copy"), 7)
+	stzenginehashmapputint(xM, "i", 8)
+	Chk("put made a copy: the copy stays 7",        stzenginehashmapgetint(xM, "copy"), 7)
+	Chk("put(map, x, 0) = -1: no value",            stzenginehashmapput(xM, "x", 0), -1)
+	Chk("put(0, x, a value) = -1: no map",          stzenginehashmapput(0, "x", stzenginehashmapget(xM, "i")), -1)
+	Chk("put_int(0, ...) = -1",                     stzenginehashmapputint(0, "x", 1), -1)
+	Chk("put_float(0, ...) = -1",                   stzenginehashmapputfloat(0, "x", 1.5f), -1)
+	Chk("put_string(0, ...) = -1",                  stzenginehashmapputstring(0, "x", "y"), -1)
+	Chk("get_int(0, x) = 0",                        stzenginehashmapgetint(0, "x"), 0)
+end
+
+# ---- scene 4: keys (16) -----------------------------------------------------------------------------------------------
+
+func SceneKeys
+	xM = stzenginehashmapnew()
+	Chk("the empty key: put_int = 0",               stzenginehashmapputint(xM, "", 5), 0)
+	Chk("the empty key: get_int = 5",               stzenginehashmapgetint(xM, ""), 5)
+	Chk("the empty key: has_key = 1",               stzenginehashmaphaskey(xM, ""), 1)
+	Chk("the empty key: find_key = 1",              stzenginehashmapfindkey(xM, ""), 1)
+	stzenginehashmapputint(xM, "Key", 1)
+	stzenginehashmapputint(xM, "KEY", 2)
+	Chk("Key and KEY are two keys: len = 3",        stzenginehashmaplen(xM), 3)
+	Chk("find_key_cs(key, 0) = 2: the first in order", stzenginehashmapfindkeycs(xM, "key", 0), 2)
+	Chk("find_key_cs(KEY, 1) = 3",                  stzenginehashmapfindkeycs(xM, "KEY", 1), 3)
+	Chk("has_key_cs(kEy, 0) = 1",                   stzenginehashmaphaskeycs(xM, "kEy", 0), 1)
+	Chk("has_key_cs(kEy, 1) = 0",                   stzenginehashmaphaskeycs(xM, "kEy", 1), 0)
+	Chk("get_cs(kEY, 2): any flag but 0 is exact, so 0", stzenginehashmapgetcs(xM, "kEY", 2), 0)
+	stzenginehashmapput(xM, "probe", stzenginehashmapgetcs(xM, "kEY", 0))
+	Chk("get_cs(kEY, 0) answers Key's value: 1",    stzenginehashmapgetint(xM, "probe"), 1)
+	stzenginehashmapputint(xM, Char(255), 9)
+	Chk("a byte that is not UTF-8 is a key: has_key_cs(255, 0) = 1", stzenginehashmaphaskeycs(xM, Char(255), 0), 1)
+	Chk("it equals no other byte: has_key_cs(254, 0) = 0", stzenginehashmaphaskeycs(xM, Char(254), 0), 0)
+	stzenginehashmapputint(xM, "caf" + Bytes([195, 169]), 4)
+	Chk("cafe-acute and CAFE-ACUTE, case ignored: 1", stzenginehashmaphaskeycs(xM, "CAF" + Bytes([195, 137]), 0), 1)
+	Chk("cafe-acute and cafe + combining acute: 0, folding is not normalisation", stzenginehashmaphaskeycs(xM, "cafe" + Bytes([204, 129]), 0), 0)
+	stzenginehashmapputint(xM, Bytes([207, 130]), 6)
+	Chk("final sigma and capital sigma, case ignored: 1", stzenginehashmaphaskeycs(xM, Bytes([206, 163]), 0), 1)
+end
+
+# ---- scene 5: answers whole (5) ---------------------------------------------------------------------------------------
+# 1,000 keys of 100 bytes ("0001" .. "1000" then 96 times k): 100,000 bytes of keys and 999 zero bytes between them.
+
+func SceneWhole
+	xM = stzenginehashmapnew()
+	stzenginehashmapputstring(xM, "long", Copy("x", 10000))
+	Chk("a 10,000-byte text value: get_string whole", Len(stzenginehashmapgetstring(xM, "long")), 10000)
+	xK = stzenginehashmapnew()
+	for i = 1 to 1000
+		stzenginehashmapputint(xK, Right("000" + String(i), 4) + Copy("k", 96), i)
+	end
+	Chk("1,000 keys: len = 1000",                   stzenginehashmaplen(xK), 1000)
+	Chk("1,000 keys of 100 bytes: keys whole, 100,999 bytes", Len(stzenginehashmapkeys(xK)), 100999)
+	Chk("the last key ends the keys",               Right(stzenginehashmapkeys(xK), 100), "1000" + Copy("k", 96))
+	Chk("key_at(1000) = 1000 then 96 k",            stzenginehashmapkeyat(xK, 1000), "1000" + Copy("k", 96))
+end
+
+# ---- scene 6: values made and read by stz_value (14) -------------------------------------------------------------------
+
+func SceneValues
+	if not $bValue
+		Raise("STZ_VALUE_DLL does not name a library: the values cannot be made or read")
+	end
+	xM = stzenginehashmapnew()
+	Chk("put(nil, a null value) = 0",               stzenginehashmapput(xM, "nil", stzenginevaluenewnull()), 0)
+	Chk("is_null(get(nil)) = 1",                    stzenginevalueisnull(stzenginehashmapget(xM, "nil")), 1)
+	xL = stzenginevaluenewlist()
+	stzenginevaluelistappend(xL, stzenginevaluenewint(1))
+	stzenginevaluelistappend(xL, stzenginevaluenewstring("a"))
+	Chk("put(lst, the list [1, a]) = 0",            stzenginehashmapput(xM, "lst", xL), 0)
+	Chk("get(lst) reads [1, a]",                    stzenginevaluetostring(stzenginehashmapget(xM, "lst")), "[1, " + $tQ + "a" + $tQ + "]")
+	stzenginevaluelistappend(xL, stzenginevaluenewint(9))
+	Chk("put made a copy: the map's list stays [1, a]", stzenginevaluetostring(stzenginehashmapget(xM, "lst")), "[1, " + $tQ + "a" + $tQ + "]")
+	stzenginevaluelistappend(stzenginehashmapget(xM, "lst"), stzenginevaluenewint(2))
+	Chk("a value the map answers is the map's: a change through it is the map's: [1, a, 2]", stzenginevaluetostring(stzenginehashmapget(xM, "lst")), "[1, " + $tQ + "a" + $tQ + ", 2]")
+	stzenginehashmapput(xM, "x", stzenginevaluenewint(5))
+	Chk("an int value: get_int = 5",                stzenginehashmapgetint(xM, "x"), 5)
+	Chk("stz_value reads the map's value: get_int = 5", stzenginevaluegetint(stzenginehashmapget(xM, "x")), 5)
+	Chk("the map's value equals an int 5",          stzenginevalueequals(stzenginehashmapget(xM, "x"), stzenginevaluenewint(5)), 1)
+	stzenginehashmapput(xM, "t", stzenginevaluenewbool(1))
+	Chk("a bool value: get_int = 1",                stzenginehashmapgetint(xM, "t"), 1)
+	Chk("a bool value: get_float = 0",              stzenginehashmapgetfloat(xM, "t"), 0)
+	Chk("type_name(value_at(1)) = null",            stzenginevaluetypename(stzenginehashmapvalueat(xM, 1)), "null")
+	Chk("type(get_cs(LST, 0)) = 5, a list",         stzenginevaluetype(stzenginehashmapgetcs(xM, "LST", 0)), 5)
+	stzenginehashmapput(xM, "big", stzenginevaluenewint(9007199254740993))
+	Chk("an int value 2^53 + 1: get_int exactly",   stzenginehashmapgetint(xM, "big"), 9007199254740993)
+end
+
+# ---- scene 7: a value's handle outlives its place in the map (5) ------------------------------------------------------------
+
+func SceneOutlive
+	ChkAnswer("a value read after its map is freed: 42", "valueafterfree", "42")
+	ChkAnswer("a value read after its key is put anew: 42", "valueafterput", "42")
+	ChkAnswer("a value read after its map is cleared: 42", "valueafterclear", "42")
+	ChkAnswer("a value read after its key is removed: 42", "valueafterremove", "42")
+	ChkAnswer("freeing a value the map answered leaves the map whole: 42", "freevalue", "42")
+end
+
+# ---- scene 8: the input rule (20) --------------------------------------------------------------------------------------
+# The cases are written in hashmap_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("put_int(a map, 5, 1): a number is no key", "keynumber")
+	ChkRefused("put_int(a map, a, " + $tQ + "1" + $tQ + "): a text is no number", "valuetext")
+	ChkRefused("put_int(a map, a, 1.5): a fraction is no i64", "intfraction")
+	ChkRefused("put_int(a map, a, 9300000000000000000.0f): past the largest i64", "intpast")
+	ChkRefused("put_float(a map, a, " + $tQ + "x" + $tQ + "): a text is no number", "floattext")
+	ChkRefused("put_string(a map, a, 5): a number is no text", "stringnumber")
+	ChkRefused("get_cs(a map, a, 0.5): a fraction is no flag", "flagfraction")
+	ChkRefused("key_at(a map, -1): a negative is no position", "indexneg")
+	ChkRefused("len(12345): a number that is no handle", "nohandle")
+	ChkRefused("len of a freed map: a stale handle", "stale")
+	ChkRefused("len(" + $tQ + "m" + $tQ + "): a text is no handle", "maptext")
+	ChkRefused("put_int(a map, a): the value missing", "missing")
+	ChkRefused("len(a map, 1): one argument too many", "extra")
+	ChkRefused("put(a map, a, " + $tQ + "v" + $tQ + "): a text is no value", "putvaluetext")
+	ChkRefused("put(a map, a, the map): a map is no value", "mapasvalue")
+	ChkRefused("len(a value): a value is no map", "valueasmap")
+	ChkRefused("get_int of the float 10^300: no i64 holds its integer part", "bigfloat")
+	ChkAnswer("put_int(2^63 - 1), get_int: 9223372036854775807 exactly", "intmax", "9223372036854775807")
+	ChkAnswer("a second free of a map releases nothing", "freetwice", "released")
+	ChkAnswer("after a refusal the library answers the next call: get_int = 5", "after", "5")
+end

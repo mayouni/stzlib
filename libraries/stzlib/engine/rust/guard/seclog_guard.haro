@@ -1,0 +1,630 @@
+# seclog_guard.haro -- the frozen host guard of the seclog group, on haro.exe
+#
+# WHAT THIS IS. The 33 names a stz_seclog library registers (the security event ledger, its refusal budget, its
+# durable log, the process's current ledger and the engine's shut list), called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/seclog.zig, seclog_durable.zig,
+# door_shut.zig, seclog_door.zig and ring_bridge_seclog.zig at stzlib 9f08c4dec (their test blocks are scenes 1, 2, 3
+# and 5), and computed by hand: every digest is sha256(previous digest || "|" || line), genesis 64 zeros, computed with
+# Python's hashlib (Python 3.13, run with -I), apart from both libraries.
+#
+#   4  the durable log, in a fresh folder under the system's temp folder: attach, write through, replay, anchors, and
+#      a stored line edited on disk, which the next attach refuses
+#   6  THE ENGINE DOOR. stz_seclog exports the C function stz_seclog_door_fact, which another engine library finds by
+#      name and calls without passing Haro (SECURITY-R18b). Each case runs in a child process that loads this library,
+#      then a stz_testsrv library -- the Zig one and the Rust one -- and makes one model-shaped call through the door:
+#      the fact must land in this library's ledger, as the line seclog_door.zig's caller writes, the pipes of its
+#      fields turned to slashes. (The second export, stz_seclog_door_shut_query, is read by no library a guard can
+#      load; scene 5 tests the shut list it answers from.)
+#   7  the input rule and the library's own refusals, each case in a child process (seclog_refusal.haro)
+#
+# THE LAW. This file and seclog_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:
+#   STZ_SECLOG_DLL=<library under test, its file named stz_seclog.dll>
+#   STZ_TESTSRV_ZIG_DLL=<the Zig stz_testsrv library>  STZ_TESTSRV_RUST_DLL=<the Rust stz_testsrv library>
+#   haro seclog_guard.haro
+# The exit code is the number of assertions that failed or did not run. Windows only: the door is wired there only.
+#
+# ASSERTION COUNT: 151 -- 33 for the seam, 118 in scenes 1 to 7.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 151
+$tDll = SysGet("STZ_SECLOG_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_SECLOG_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "seclog guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 6 and 7, in a child process" + $tQ)
+
+# the genesis digest, and the digests of seclog.zig's test lines, computed by hand
+$tGenesis = Copy("0", 64)
+$tDA1 = "b9985902c3702c0ff6d29318be30ce8b627ea26e59e6667a06e3adb7b5d7bf57"
+$tDA2 = "dca5b9885020f58abfb7b61d35ad7d87ac894098fb243c447a8e93405e11e207"
+$tD3One = "162062a6cf06f864d6f235c251d1cac45bb6f9801760cc4b18f7f5723d51d505"
+$tD3Two = "962f1598d1abcc1da1f37b300d9cbea522521906b5abb78fa2e6ceff863f43e3"
+$tD3Three = "46206c07b59cfb1a52eb0e68468571bebce7a53175c0646d7dc08f915d12254b"
+$tDEditedTwo = "968d1edc25eb1320463b69891615f400f91e42aa7c314a5f88c09e5b72afe873"
+$tD600 = "64da4fc7d4b76fdc83d4ff3348a89a4ca5569e1114656bca79725cfb2c5e58e3"
+$tDFlood = "cded15242d702e602841fc1bb1a748e01d20d708e907d25c425454bd522338f3"
+$tReal = "secret.reveal.refused|error|intruder||||secret:db||refused|real|1000|"
+$tForged = "webhook.signature.forged|error|hub||||body||refused|forged|1001|"
+$tMarker = "webhook.signature.forged|warning|ledger|engine|record|0|budget:webhook.signature.forged|engine|observed|budget reached: further refusals of this kind are counted, not recorded, until the window ends (8 per 60000 ms)|1001|"
+$tSummary = "webhook.signature.forged|warning|ledger|engine|record|0|budget:webhook.signature.forged|engine|observed|992 further refusal(s) of this kind were counted, not recorded one by one (budget 8 per 60000 ms)|70000|"
+$tLate = "webhook.signature.forged|error|hub||||body||refused|forged|70000|"
+
+# the fresh folder under the system's temp folder that scenes 0 and 4 write their log files in
+$tTmpDir = SysGet("TEMP") + Char(92) + "stz_seclog_guard_" + String(Random(1000000000))
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the chain: append, read back, eviction, the cut at 512 bytes", 1)
+Scene("2. the refusal budget", 2)
+Scene("3. the process ledger", 3)
+Scene("4. the durable log", 4)
+Scene("5. the shut list", 5)
+Scene("6. the engine door, through stz_testsrv", 6)
+Scene("7. the input rule and the library's own refusals", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "seclog guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneChain()
+		elseif nWhich = 2
+			SceneBudget()
+		elseif nWhich = 3
+			SceneCurrent()
+		elseif nWhich = 4
+			SceneDurable()
+		elseif nWhich = 5
+			SceneShut()
+		elseif nWhich = 6
+			SceneDoor()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "seclog_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it carries tWord (lowercase), and it is not Haro's error for an unregistered name
+func ChkRefused(tWhat, tCase, tWord)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), tWord) > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming " + tWord
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a file in the fresh temp folder, made on first use
+func TempPath(tName)
+	if not DirExists($tTmpDir)
+		MakeDir($tTmpDir)
+	end
+	return $tTmpDir + Char(92) + tName
+end
+
+# ---- scene 0: the seam (33) -------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	xH = 0
+	xH2 = 0
+	try
+		xH = stzengineseclogcreate(8)
+		Chk("stzengineseclogcreate answers a handle above 0", xH > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogcreate raised: " + e
+	end
+	try
+		Chk("stzengineseclogappend answers 0", stzengineseclogappend(xH, "a|one", 1000, 2), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogappend raised: " + e
+	end
+	try
+		Chk("stzengineseclogcount answers 1", stzengineseclogcount(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogcount raised: " + e
+	end
+	try
+		Chk("stzengineseclogsize answers 1", stzengineseclogsize(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogsize raised: " + e
+	end
+	try
+		Chk("stzengineseclogcapacity answers 8", stzengineseclogcapacity(xH), 8)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogcapacity raised: " + e
+	end
+	try
+		Chk("stzengineseclogcanonicalat answers a|one", stzengineseclogcanonicalat(xH, 1), "a|one")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogcanonicalat raised: " + e
+	end
+	try
+		Chk("stzengineseclogdigestat answers sha256(genesis|a|one)", stzengineseclogdigestat(xH, 1), $tDA1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogdigestat raised: " + e
+	end
+	try
+		Chk("stzengineseclogheaddigest answers the same", stzengineseclogheaddigest(xH), $tDA1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogheaddigest raised: " + e
+	end
+	try
+		Chk("stzengineseclogwallat answers 1000", stzengineseclogwallat(xH, 1), 1000)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogwallat raised: " + e
+	end
+	try
+		Chk("stzengineseclogseverityat answers 2", stzengineseclogseverityat(xH, 1), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogseverityat raised: " + e
+	end
+	try
+		Chk("stzengineseclogverify answers 0: the chain holds", stzengineseclogverify(xH), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogverify raised: " + e
+	end
+	try
+		Chk("stzengineseclogsetrefusalbudget answers 0", stzengineseclogsetrefusalbudget(xH, 4, 1000), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogsetrefusalbudget raised: " + e
+	end
+	try
+		Chk("stzengineseclogbudgetmax answers 4", stzengineseclogbudgetmax(xH), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogbudgetmax raised: " + e
+	end
+	try
+		Chk("stzengineseclogbudgetwindow answers 1000", stzengineseclogbudgetwindow(xH), 1000)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogbudgetwindow raised: " + e
+	end
+	try
+		Chk("stzengineseclogsuppressed answers 0", stzengineseclogsuppressed(xH), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogsuppressed raised: " + e
+	end
+	try
+		Chk("stzengineseclogflushbudget answers 0", stzengineseclogflushbudget(xH, 2000), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogflushbudget raised: " + e
+	end
+	try
+		Chk("stzengineseclogisdurable answers 0", stzengineseclogisdurable(xH), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogisdurable raised: " + e
+	end
+	try
+		Chk("stzengineseclogdurableerrors answers 0", stzengineseclogdurableerrors(xH), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogdurableerrors raised: " + e
+	end
+	try
+		Chk("stzengineseclogverifydurable answers -1: not durable", stzengineseclogverifydurable(xH), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogverifydurable raised: " + e
+	end
+	try
+		Chk("stzengineseclogverifyanchor answers -1: not durable", stzengineseclogverifyanchor(xH, 1, $tDA1), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogverifyanchor raised: " + e
+	end
+	try
+		xH2 = stzengineseclogcreate(4)
+		Chk("stzengineseclogattach of a new file answers 0 entries verified", stzengineseclogattach(xH2, TempPath("seam.db")), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogattach raised: " + e
+	end
+	try
+		Chk("stzengineseclogsetcurrent answers 0", stzengineseclogsetcurrent(xH), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogsetcurrent raised: " + e
+	end
+	try
+		Chk("stzenginesecloghascurrent answers 1", stzenginesecloghascurrent(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecloghascurrent raised: " + e
+	end
+	try
+		Chk("stzengineseclogcurrent answers the ledger's own handle", stzengineseclogcurrent(), xH)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogcurrent raised: " + e
+	end
+	try
+		Chk("stzengineseclogcurrentappend answers 0", stzengineseclogcurrentappend("b|two", 1001, 1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogcurrentappend raised: " + e
+	end
+	try
+		Chk("stzengineseclogclearcurrent answers 0", stzengineseclogclearcurrent(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogclearcurrent raised: " + e
+	end
+	try
+		Chk("stzengineseclogreset answers 0", stzengineseclogreset(xH), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogreset raised: " + e
+	end
+	try
+		Chk("stzengineseclogdestroy answers 0", stzengineseclogdestroy(xH), 0)
+		stzengineseclogdestroy(xH2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogdestroy raised: " + e
+	end
+	try
+		Chk("stzengineseclogdoorrecords answers 0: no door call in this process yet", stzengineseclogdoorrecords(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogdoorrecords raised: " + e
+	end
+	try
+		Chk("stzengineseclogdoorshut answers 1", stzengineseclogdoorshut("model", "seam.gguf", "ADV-SEAM"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogdoorshut raised: " + e
+	end
+	try
+		Chk("stzengineseclogdoorisshut answers the advisory", stzengineseclogdoorisshut("model", "seam.gguf"), "ADV-SEAM")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogdoorisshut raised: " + e
+	end
+	try
+		Chk("stzengineseclogdoorshutcount answers 1", stzengineseclogdoorshutcount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogdoorshutcount raised: " + e
+	end
+	try
+		Chk("stzengineseclogdoorreopen answers 1 row reopened", stzengineseclogdoorreopen("ADV-SEAM"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineseclogdoorreopen raised: " + e
+	end
+end
+
+# ---- scene 1: the chain (28) ------------------------------------------------------------------------------------------------
+
+func SceneChain
+	xH = stzengineseclogcreate(8)
+	Chk("a new ledger's head digest is genesis, 64 zeros", stzengineseclogheaddigest(xH), $tGenesis)
+	Chk("a new ledger verifies: 0",                    stzengineseclogverify(xH), 0)
+	stzengineseclogappend(xH, "a|one", 1000, 2)
+	stzengineseclogappend(xH, "b|two", 1001, 1)
+	Chk("two appended: count 2",                       stzengineseclogcount(xH), 2)
+	Chk("canonical 1 = a|one",                         stzengineseclogcanonicalat(xH, 1), "a|one")
+	Chk("canonical 2 = b|two",                         stzengineseclogcanonicalat(xH, 2), "b|two")
+	Chk("digest 1 = sha256(genesis|a|one)",            stzengineseclogdigestat(xH, 1), $tDA1)
+	Chk("digest 2 = sha256(digest 1|b|two)",           stzengineseclogdigestat(xH, 2), $tDA2)
+	Chk("the head digest is digest 2",                 stzengineseclogheaddigest(xH), $tDA2)
+	Chk("verify: 0",                                   stzengineseclogverify(xH), 0)
+	Chk("severity 1 = 2",                              stzengineseclogseverityat(xH, 1), 2)
+	Chk("severity 2 = 1",                              stzengineseclogseverityat(xH, 2), 1)
+	Chk("wall 2 = 1001",                               stzengineseclogwallat(xH, 2), 1001)
+	Chk("canonical 0 is empty",                        stzengineseclogcanonicalat(xH, 0), "")
+	Chk("canonical 3 is empty (two held)",             stzengineseclogcanonicalat(xH, 3), "")
+	Chk("digest 3 is empty",                           stzengineseclogdigestat(xH, 3), "")
+	Chk("wall 3 = -1",                                 stzengineseclogwallat(xH, 3), -1)
+	Chk("severity 0 = -1",                             stzengineseclogseverityat(xH, 0), -1)
+	stzengineseclogdestroy(xH)
+	# the chain depends on history (seclog.zig's test): the same last line after another first one
+	xA = stzengineseclogcreate(8)
+	xB = stzengineseclogcreate(8)
+	stzengineseclogappend(xA, "one", 1, 0)
+	stzengineseclogappend(xA, "two", 2, 0)
+	stzengineseclogappend(xB, "one-EDITED", 1, 0)
+	stzengineseclogappend(xB, "two", 2, 0)
+	Chk("history one, two: head = sha256 chain",       stzengineseclogheaddigest(xA), $tD3Two)
+	Chk("history one-EDITED, two: another head",       stzengineseclogheaddigest(xB), $tDEditedTwo)
+	stzengineseclogdestroy(xA)
+	stzengineseclogdestroy(xB)
+	# eviction (seclog.zig's test): capacity 2, three appended
+	xE = stzengineseclogcreate(2)
+	stzengineseclogappend(xE, "one", 1, 0)
+	stzengineseclogappend(xE, "two", 2, 0)
+	stzengineseclogappend(xE, "three", 3, 0)
+	Chk("capacity 2, three appended: count 3",         stzengineseclogcount(xE), 3)
+	Chk("  size 2",                                    stzengineseclogsize(xE), 2)
+	Chk("  canonical 1 = two (the oldest retained)",   stzengineseclogcanonicalat(xE, 1), "two")
+	Chk("  digest 2 = the third link of the chain",    stzengineseclogdigestat(xE, 2), $tD3Three)
+	Chk("  the window verifies: 0",                    stzengineseclogverify(xE), 0)
+	stzengineseclogdestroy(xE)
+	# a line is cut at 512 bytes, and the digest covers the 512
+	xL = stzengineseclogcreate(4)
+	stzengineseclogappend(xL, Copy("x", 600), 1, 0)
+	Chk("a line of 600 bytes is held as 512",          Len(stzengineseclogcanonicalat(xL, 1)), 512)
+	Chk("  its digest is sha256(genesis|512 x)",       stzengineseclogdigestat(xL, 1), $tD600)
+	# reset starts the chain again at genesis
+	stzengineseclogreset(xL)
+	Chk("reset: count 0",                              stzengineseclogcount(xL), 0)
+	stzengineseclogappend(xL, "one", 1, 0)
+	Chk("  the first link after it is the first link of any chain", stzengineseclogdigestat(xL, 1), $tD3One)
+	stzengineseclogdestroy(xL)
+end
+
+# ---- scene 2: the refusal budget (20) ---------------------------------------------------------------------------------------
+# seclog.zig's tests: a flood of one refused kind cannot evict another kind's evidence; grants are never budgeted.
+
+func SceneBudget
+	xH = stzengineseclogcreate(64)
+	stzengineseclogsetrefusalbudget(xH, 8, 60000)
+	stzengineseclogappend(xH, $tReal, 1000, 2)
+	for k = 1 to 1000
+		stzengineseclogappend(xH, $tForged, 1001, 2)
+	end
+	Chk("1 real + 1,000 forged refusals: 10 lines (1 + 8 + the marker)", stzengineseclogcount(xH), 10)
+	Chk("  992 counted, not written",                  stzengineseclogsuppressed(xH), 992)
+	Chk("  line 1 is still the real refusal",          stzengineseclogcanonicalat(xH, 1), $tReal)
+	Chk("  line 10 is the marker",                     stzengineseclogcanonicalat(xH, 10), $tMarker)
+	Chk("  the marker's severity is 1 (warning)",      stzengineseclogseverityat(xH, 10), 1)
+	stzengineseclogappend(xH, $tLate, 70000, 2)
+	Chk("the window rolls at 70000: 12 lines",         stzengineseclogcount(xH), 12)
+	Chk("  line 11 is the summary carrying the count", stzengineseclogcanonicalat(xH, 11), $tSummary)
+	Chk("  line 12 is the new refusal",                stzengineseclogcanonicalat(xH, 12), $tLate)
+	Chk("  the chain verifies: 0",                     stzengineseclogverify(xH), 0)
+	Chk("  the head digest, by hand",                  stzengineseclogheaddigest(xH), $tDFlood)
+	Chk("budget max = 8",                              stzengineseclogbudgetmax(xH), 8)
+	Chk("budget window = 60000",                       stzengineseclogbudgetwindow(xH), 60000)
+	stzengineseclogdestroy(xH)
+	xG = stzengineseclogcreate(64)
+	stzengineseclogsetrefusalbudget(xG, 2, 60000)
+	for k = 1 to 5
+		stzengineseclogappend(xG, "secret.reveal.granted|info|ops||||secret:db||granted||1|", 1, 0)
+	end
+	Chk("five grants under a budget of 2: all 5 written", stzengineseclogcount(xG), 5)
+	stzengineseclogsetrefusalbudget(xG, 0, 60000)
+	for k = 1 to 5
+		stzengineseclogappend(xG, "sig.signature.forged|error|x||||y||refused||2|", 2, 2)
+	end
+	Chk("budget 0: five refusals all written, 10 lines", stzengineseclogcount(xG), 10)
+	Chk("  none counted",                              stzengineseclogsuppressed(xG), 0)
+	stzengineseclogdestroy(xG)
+	xF = stzengineseclogcreate(16)
+	stzengineseclogsetrefusalbudget(xF, 2, 60000)
+	for k = 1 to 3
+		stzengineseclogappend(xF, "k.x|error|a||||s||refused|r|5|", 5, 2)
+	end
+	Chk("three refusals under a budget of 2: 2 + the marker", stzengineseclogcount(xF), 3)
+	stzengineseclogflushbudget(xF, 9)
+	Chk("flush: the summary line is written",          stzengineseclogcount(xF), 4)
+	Chk("  carrying the one counted",                  stzengineseclogcanonicalat(xF, 4), "k.x|warning|ledger|engine|record|0|budget:k.x|engine|observed|1 further refusal(s) of this kind were counted, not recorded one by one (budget 2 per 60000 ms)|9|")
+	stzengineseclogflushbudget(xF, 10)
+	Chk("a second flush writes nothing",               stzengineseclogcount(xF), 4)
+	stzengineseclogsetrefusalbudget(xF, 3, 0)
+	Chk("a window below 1 ms is 1",                    stzengineseclogbudgetwindow(xF), 1)
+	stzengineseclogdestroy(xF)
+end
+
+# ---- scene 3: the process ledger (11) ---------------------------------------------------------------------------------------
+
+func SceneCurrent
+	Chk("no ledger is current",                        stzenginesecloghascurrent(), 0)
+	Chk("  current answers 0",                         stzengineseclogcurrent(), 0)
+	Chk("  an append to no ledger answers 0 and does nothing", stzengineseclogcurrentappend("ignored", 1, 0), 0)
+	xH = stzengineseclogcreate(4)
+	stzengineseclogsetcurrent(xH)
+	Chk("set: one is current",                         stzenginesecloghascurrent(), 1)
+	Chk("  current answers its handle",                stzengineseclogcurrent(), xH)
+	stzengineseclogcurrentappend("noted", 1, 0)
+	Chk("  an append to the current ledger lands in it", stzengineseclogcanonicalat(xH, 1), "noted")
+	stzengineseclogsetcurrent(0)
+	Chk("setting the null handle 0 clears it",         stzenginesecloghascurrent(), 0)
+	stzengineseclogsetcurrent(xH)
+	stzengineseclogdestroy(xH)
+	Chk("destroying the current ledger clears it",     stzenginesecloghascurrent(), 0)
+	Chk("  current answers 0 again",                   stzengineseclogcurrent(), 0)
+	Chk("the null handle: count 0",                    stzengineseclogcount(0), 0)
+	Chk("the null handle: wall -1",                    stzengineseclogwallat(0, 1), -1)
+end
+
+# ---- scene 4: the durable log (21) ------------------------------------------------------------------------------------------
+
+func SceneDurable
+	tP = TempPath("ledger.db")
+	xH = stzengineseclogcreate(8)
+	Chk("attach a new file: 0 entries verified",       stzengineseclogattach(xH, tP), 0)
+	Chk("  durable: 1",                                stzengineseclogisdurable(xH), 1)
+	stzengineseclogappend(xH, "one", 1, 0)
+	stzengineseclogappend(xH, "two", 2, 0)
+	stzengineseclogappend(xH, "three", 3, 0)
+	Chk("three written through: the stored chain verifies, 0", stzengineseclogverifydurable(xH), 0)
+	Chk("  no write refused",                          stzengineseclogdurableerrors(xH), 0)
+	Chk("the anchor (2, digest 2) holds: 0",           stzengineseclogverifyanchor(xH, 2, $tD3Two), 0)
+	Chk("an anchor of 4 entries: truncated, -3",       stzengineseclogverifyanchor(xH, 4, $tD3Two), -3)
+	Chk("an anchor (3, another digest): diverged, -4", stzengineseclogverifyanchor(xH, 3, $tD3Two), -4)
+	Chk("an anchor of 0 entries: -3",                  stzengineseclogverifyanchor(xH, 0, $tD3Two), -3)
+	stzengineseclogreset(xH)
+	Chk("a durable ledger is not reset: count 3",      stzengineseclogcount(xH), 3)
+	Chk("attaching twice: -1000000003",                stzengineseclogattach(xH, tP), -1000000003)
+	stzengineseclogdestroy(xH)
+	xH2 = stzengineseclogcreate(8)
+	Chk("a new ledger attaches the file: 3 verified and replayed", stzengineseclogattach(xH2, tP), 3)
+	Chk("  count 3",                                   stzengineseclogcount(xH2), 3)
+	Chk("  the head digest resumes the stored chain",  stzengineseclogheaddigest(xH2), $tD3Three)
+	stzengineseclogappend(xH2, "four", 4, 0)
+	Chk("  a fourth written: the stored chain verifies, 0", stzengineseclogverifydurable(xH2), 0)
+	stzengineseclogdestroy(xH2)
+	xH3 = stzengineseclogcreate(2)
+	Chk("a ledger of capacity 2 attaches the four: 4", stzengineseclogattach(xH3, tP), 4)
+	Chk("  and holds the newest two: three, four",     stzengineseclogcanonicalat(xH3, 1) + "," + stzengineseclogcanonicalat(xH3, 2), "three,four")
+	stzengineseclogdestroy(xH3)
+	xH4 = stzengineseclogcreate(8)
+	stzengineseclogappend(xH4, "x", 1, 0)
+	Chk("a ledger that is not empty does not attach: -1000000004", stzengineseclogattach(xH4, tP), -1000000004)
+	stzengineseclogdestroy(xH4)
+	# the stored line "two" edited on disk, as an editor would; the chain breaks at entry 2
+	tData = Read(tP)
+	nAt = SubStr(tData, "two")
+	Write(tP, Left(tData, nAt - 1) + "twX" + SubStr(tData, nAt + 3, Len(tData) - nAt - 2))
+	xH5 = stzengineseclogcreate(8)
+	Chk("attaching the edited file: -2, the first broken entry", stzengineseclogattach(xH5, tP), -2)
+	Chk("  nothing attached: count 0",                 stzengineseclogcount(xH5), 0)
+	Chk("  not durable",                               stzengineseclogisdurable(xH5), 0)
+	stzengineseclogdestroy(xH5)
+	xH6 = stzengineseclogcreate(8)
+	Chk("attaching a folder: the file cannot be opened, -1000000001", stzengineseclogattach(xH6, $tTmpDir), -1000000001)
+	stzengineseclogdestroy(xH6)
+	Remove(tP)
+	Remove(TempPath("seam.db"))
+end
+
+# ---- scene 5: the shut list (16) --------------------------------------------------------------------------------------------
+# door_shut.zig's tests.
+
+func SceneShut
+	Chk("shut model owlvit-b32.gguf for ADV-1: 1",      stzengineseclogdoorshut("model", "owlvit-b32.gguf", "ADV-1"), 1)
+	Chk("  is shut: ADV-1",                            stzengineseclogdoorisshut("model", "owlvit-b32.gguf"), "ADV-1")
+	Chk("  another model is open",                     stzengineseclogdoorisshut("model", "mobilesam.gguf"), "")
+	Chk("  another kind is open",                      stzengineseclogdoorisshut("fetch", "owlvit-b32.gguf"), "")
+	Chk("kind and name ignore case: shut Model MOBILESAM.GGUF for ADV-2", stzengineseclogdoorshut("Model", "MOBILESAM.GGUF", "ADV-2"), 1)
+	Chk("  is shut, asked in lower case: ADV-2",       stzengineseclogdoorisshut("model", "mobilesam.gguf"), "ADV-2")
+	Chk("* covers every name of its kind: shut fetch * for ADV-3", stzengineseclogdoorshut("fetch", "*", "ADV-3"), 1)
+	Chk("  FETCH api.osv.dev is shut: ADV-3",          stzengineseclogdoorisshut("FETCH", "api.osv.dev"), "ADV-3")
+	Chk("  a listener is open",                        stzengineseclogdoorisshut("listener", "stztcpserver"), "")
+	stzengineseclogdoorshut("model", "owlvit-b32.gguf", "ADV-1")
+	Chk("a second shut of the same row is one row: 3 rows", stzengineseclogdoorshutcount(), 3)
+	Chk("reopen ADV-1: 1 row",                         stzengineseclogdoorreopen("ADV-1"), 1)
+	Chk("  owlvit-b32.gguf is open again",             stzengineseclogdoorisshut("model", "owlvit-b32.gguf"), "")
+	Chk("empty or oversized fields are refused: 0 rows added", String(stzengineseclogdoorshut("", "a", "A")) + String(stzengineseclogdoorshut("model", "", "A")) + String(stzengineseclogdoorshut("model", "a", "")) +
+		String(stzengineseclogdoorshut("a-kind-longer-than-sixteen", "a", "A")) + String(stzengineseclogdoorshut("model", Copy("n", 193), "A")) + String(stzengineseclogdoorshut("model", "a", Copy("A", 65))), "000000")
+	nOk = 0
+	for k = 1 to 254
+		nOk = nOk + stzengineseclogdoorshut("model", "m" + String(k), "ADV-FULL")
+	end
+	Chk("the table holds 256 rows: 254 more fit",      nOk, 254)
+	Chk("  a 257th is refused, never dropped: 0",      stzengineseclogdoorshut("model", "one-more", "ADV-FULL"), 0)
+	Chk("  and reopening ADV-FULL removes the 254",    stzengineseclogdoorreopen("ADV-FULL"), 254)
+end
+
+# ---- scene 6: the engine door, through stz_testsrv (4) ----------------------------------------------------------------------
+# Each child loads this library, then a stz_testsrv library, and calls stzenginetestsrvdoorprobe(subject, what), which
+# writes "model.call|info|stzEngineDoorProbe|||0|<subject>||observed|<what>|<wall>|" through stz_seclog_door_fact.
+# The child answers: the probe's answer, this library's count of door records, whether a ledger is current (or the
+# same as the one set), its count, its capacity, and the line without its wall, then "wall" when the wall is a time in
+# milliseconds.
+
+func SceneDoor
+	ChkAnswer("the Zig stz_testsrv writes through the door: a ledger of 4,096 is opened, the fact is its line 1", "doorzig", "1 1 yes 1 4096 model.call|info|stzEngineDoorProbe|||0|llama||observed|guard probe wall")
+	ChkAnswer("the Rust stz_testsrv does the same",    "doorrust", "1 1 yes 1 4096 model.call|info|stzEngineDoorProbe|||0|llama||observed|guard probe wall")
+	ChkAnswer("with a ledger current (Zig stz_testsrv): the fact lands in it, pipes turned to slashes", "doorcurrentzig", "1 1 same 1 8 model.call|info|stzEngineDoorProbe|||0|a/b||observed|x/y wall")
+	ChkAnswer("the same with the Rust stz_testsrv",    "doorcurrentrust", "1 1 same 1 8 model.call|info|stzEngineDoorProbe|||0|a/b||observed|x/y wall")
+end
+
+# ---- scene 7: the input rule and the library's own refusals (18) ----------------------------------------------------------
+
+func SceneRefusals
+	ChkRefused("create(2.5): a fraction", "createfrac", "seclog")
+	ChkRefused("create(-1): below 0", "createneg", "seclog")
+	ChkAnswer("create(0): no ledger, the null handle 0", "createzero", "0")
+	ChkRefused("append with severity 300: past a byte", "sevbig", "seclog")
+	ChkRefused("append with severity 1.5", "sevfrac", "seclog")
+	ChkRefused("append at wall NaN", "wallnan", "seclog")
+	ChkRefused("append(ledger, 42, 1, 0): a number where a text is wanted", "appendnumber", "seclog")
+	ChkRefused("canonicalat(ledger, 1.5)", "indexfrac", "seclog")
+	ChkRefused("count(12345): a number that is no handle", "nohandle", "handle")
+	ChkRefused("append to a destroyed ledger", "stale", "handle")
+	ChkAnswer("destroy of a destroyed ledger answers 0", "destroytwice", "0")
+	ChkRefused("setrefusalbudget(ledger, -1, 0)", "budgetneg", "seclog")
+	ChkRefused("setrefusalbudget(ledger, 5000000000, 1): past u32", "budgetbig", "seclog")
+	ChkRefused("verifyanchor(ledger, 2.5, d)", "anchorfrac", "seclog")
+	ChkRefused("currentappend with severity 256", "currentsev", "seclog")
+	ChkRefused("create(): one argument missing", "createmissing", "seclog")
+	ChkRefused("count(ledger, 1): one argument too many", "countextra", "seclog")
+	ChkAnswer("after a refusal the library answers the next call: count of a new ledger, 0", "after", "0")
+end

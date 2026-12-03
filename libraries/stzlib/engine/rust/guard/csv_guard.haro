@@ -1,0 +1,435 @@
+# csv_guard.haro -- the frozen host guard of the csv group, on haro.exe
+#
+# WHAT THIS IS. The 8 names a stz_csv library registers with Haro, called as stzCSV.ring calls them, and compared with
+# values fixed BEFORE either library ran: read from engine/src/csv.zig and ring_bridge_csv.zig at stzlib 9f08c4dec
+# (their test blocks first) and computed by hand. A CSV text is written here with ' for each double quote, and Cs()
+# turns them into " before the text is used. Bytes that are not ASCII are written as Char(n).
+#
+# THE READING, as csv.zig writes it: a text is cut into lines at LF, CR or CR LF, and an empty line is skipped; a line
+# into fields at the separator, ONE BYTE (the empty separator is ;). A field that starts with a quote runs to the next
+# quote not doubled, "" inside it is one quote, and the separator after its closing quote is skipped; a field with no
+# closing quote runs to the end of its LINE. Cells are BYTES as they were: no UTF-8 is required, none is changed.
+# Rows and columns are counted from 0. to_string joins the cells with the separator and the rows with LF.
+#
+#   0     the seam: each of the 8 names answers one call
+#   1-6   reading, quotes (doubled, unterminated, across a line), is_valid, dump (the whole grid as Haro lists),
+#         to_string, and hostile texts (a 30-digit number, UTF-8 and bytes that are no UTF-8, 10,000 columns,
+#         5,000 rows)
+#   7     answers past the bridge's fixed buffers: get_cell through 8,192 bytes, to_string through 65,536 bytes
+#   8     the null handle 0 answers every query's neutral value, as the Zig bridge's getH does
+#   9     THE INPUT RULE, each case in a child process (csv_refusal.haro, on the same haro): a destroyed document's
+#         handle, a number that is no handle, a value a parameter's type cannot hold (a negative or fractional row or
+#         column, a text for a number, a number for a text), a separator of more than one byte (the Zig reads its first
+#         byte alone), a missing or an extra argument -- each refused, never converted
+#
+# THE LAW. This file and csv_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_CSV_DLL=<absolute path of the library> haro csv_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 105 -- 8 for the seam; 22, 16, 8, 11, 7, 5, 5 and 6 in scenes 1 to 8; 17 in scene 9.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 105
+$tDll = SysGet("STZ_CSV_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_CSV_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "csv guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$tCR = Char(13)
+$tTab = Char(9)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 9, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. reading: lines, separators, empty fields, ranges", 1)
+Scene("2. quotes: doubled, unterminated, across a line", 2)
+Scene("3. is_valid", 3)
+Scene("4. dump: the whole grid as Haro lists", 4)
+Scene("5. to_string", 5)
+Scene("6. hostile texts: numbers, UTF-8, bytes, width, height", 6)
+Scene("7. answers past the bridge's fixed buffers", 7)
+Scene("8. the null handle 0", 8)
+Scene("9. the input rule: a value the type cannot hold is refused, never converted", 9)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "csv guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneReading()
+		elseif nWhich = 2
+			SceneQuotes()
+		elseif nWhich = 3
+			SceneValid()
+		elseif nWhich = 4
+			SceneDump()
+		elseif nWhich = 5
+			SceneToString()
+		elseif nWhich = 6
+			SceneHostile()
+		elseif nWhich = 7
+			SceneLong()
+		elseif nWhich = 8
+			SceneNull()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a CSV text written with ' for "
+func Cs(tText)
+	return SubStr(tText, "'", $tQ)
+end
+
+# 1 when two texts are the same bytes, 0 otherwise: for long texts, so a failure does not print them
+func Same(tA, tB)
+	if tA = tB
+		return 1
+	end
+	return 0
+end
+
+# 1 for a number above 0 (a handle), 0 for anything else
+func Positive(xV)
+	if Type(xV) = "NUMBER"
+		if xV > 0
+			return 1
+		end
+	end
+	return 0
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "csv_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "csv") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (8) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xH = 0
+	try
+		xH = stzenginecsvparse("a;b", ";")
+	catch e
+		xH = 0
+	end
+	try
+		Chk("stzenginecsvparse answers a handle", Positive(stzenginecsvparse("a;b", ";")), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecsvparse raised: " + e
+	end
+	try
+		Chk("stzenginecsvfree answers nothing", stzenginecsvfree(stzenginecsvparse("c", ";")), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecsvfree raised: " + e
+	end
+	try
+		Chk("stzenginecsvrowcount answers", stzenginecsvrowcount(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecsvrowcount raised: " + e
+	end
+	try
+		Chk("stzenginecsvcolcount answers", stzenginecsvcolcount(xH, 0), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecsvcolcount raised: " + e
+	end
+	try
+		Chk("stzenginecsvgetcell answers", stzenginecsvgetcell(xH, 0, 1), "b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecsvgetcell raised: " + e
+	end
+	try
+		Chk("stzenginecsvdump answers", Len(stzenginecsvdump("a;b", ";")), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecsvdump raised: " + e
+	end
+	try
+		Chk("stzenginecsvisvalid answers", stzenginecsvisvalid("a;b" + $tLF + "1;2", ";"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecsvisvalid raised: " + e
+	end
+	try
+		Chk("stzenginecsvtostring answers", stzenginecsvtostring(xH), "a;b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecsvtostring raised: " + e
+	end
+end
+
+# ---- scene 1: reading (22) ---------------------------------------------------------------------------------------------
+# From csv.zig's test blocks "csv parse basic", "csv parse comma separated", "csv crlf line endings", then the line and
+# field rules.
+
+func SceneReading
+	xH = stzenginecsvparse("name;age" + $tLF + "Alice;30" + $tLF + "Bob;25", ";")
+	Chk("name;age / Alice;30 / Bob;25: 3 rows", stzenginecsvrowcount(xH), 3)
+	Chk("  row 0 has 2 cells", stzenginecsvcolcount(xH, 0), 2)
+	Chk("  cell (0, 0) = name", stzenginecsvgetcell(xH, 0, 0), "name")
+	Chk("  cell (1, 0) = Alice", stzenginecsvgetcell(xH, 1, 0), "Alice")
+	Chk("  cell (1, 1) = 30", stzenginecsvgetcell(xH, 1, 1), "30")
+	Chk("  cell (2, 1) = 25", stzenginecsvgetcell(xH, 2, 1), "25")
+	stzenginecsvfree(xH)
+	xH = stzenginecsvparse("a,b,c" + $tLF + "1,2,3", ",")
+	Chk("a,b,c / 1,2,3 with a comma: 2 rows", stzenginecsvrowcount(xH), 2)
+	Chk("  of 3 cells", stzenginecsvcolcount(xH, 0), 3)
+	stzenginecsvfree(xH)
+	xH = stzenginecsvparse("a;b" + $tCR + $tLF + "1;2" + $tCR + $tLF + "3;4", ";")
+	Chk("CR LF ends a line: 3 rows", stzenginecsvrowcount(xH), 3)
+	Chk("  cell (2, 1) = 4", stzenginecsvgetcell(xH, 2, 1), "4")
+	stzenginecsvfree(xH)
+	Chk("a CR alone ends a line: 2 rows", stzenginecsvrowcount(stzenginecsvparse("a" + $tCR + "b", ";")), 2)
+	Chk("LF then CR: the empty line between is skipped, 2 rows", stzenginecsvrowcount(stzenginecsvparse("a" + $tLF + $tCR + "b", ";")), 2)
+	Chk("empty lines are skipped: 2 rows", stzenginecsvrowcount(stzenginecsvparse("a" + $tLF + $tLF + $tLF + "b" + $tLF, ";")), 2)
+	Chk("the empty separator is ;", stzenginecsvcolcount(stzenginecsvparse("x;y", ""), 0), 2)
+	Chk("a TAB separator", stzenginecsvcolcount(stzenginecsvparse("x" + $tTab + "y", $tTab), 0), 2)
+	xH = stzenginecsvparse("a;;b", ";")
+	Chk("a;;b: 3 cells", stzenginecsvcolcount(xH, 0), 3)
+	Chk("  the middle one empty", stzenginecsvgetcell(xH, 0, 1), "")
+	stzenginecsvfree(xH)
+	xH = stzenginecsvparse(";a", ";")
+	Chk(";a: 2 cells", stzenginecsvcolcount(xH, 0), 2)
+	Chk("  the first one empty", stzenginecsvgetcell(xH, 0, 0), "")
+	stzenginecsvfree(xH)
+	xH = stzenginecsvparse("a;b", ";")
+	Chk("col_count of row 9 = 0: no such row", stzenginecsvcolcount(xH, 9), 0)
+	Chk("cell (0, 9) = empty: no such column", stzenginecsvgetcell(xH, 0, 9), "")
+	Chk("cell (9, 0) = empty: no such row", stzenginecsvgetcell(xH, 9, 0), "")
+	stzenginecsvfree(xH)
+end
+
+# ---- scene 2: quotes (16) ----------------------------------------------------------------------------------------------
+# From the test block "csv quoted fields", then parseField: a quoted field to its closing quote, "" one quote, the
+# separator after it skipped; no closing quote: to the end of the line. A quote not at a field's start is a byte.
+
+func SceneQuotes
+	xH = stzenginecsvparse(Cs("name;desc" + $tLF + "'Alice';'hello, world'"), ";")
+	Chk("cell (1, 1) = hello, world", stzenginecsvgetcell(xH, 1, 1), "hello, world")
+	Chk("cell (1, 0) = Alice, unquoted", stzenginecsvgetcell(xH, 1, 0), "Alice")
+	stzenginecsvfree(xH)
+	xH = stzenginecsvparse(Cs("'a;b';c"), ";")
+	Chk("a separator inside quotes: 2 cells", stzenginecsvcolcount(xH, 0), 2)
+	Chk("  the first = a;b", stzenginecsvgetcell(xH, 0, 0), "a;b")
+	stzenginecsvfree(xH)
+	xH = stzenginecsvparse(Cs("'say ''hi''';x"), ";")
+	Chk("doubled quotes are one quote each: say 'hi'", stzenginecsvgetcell(xH, 0, 0), Cs("say 'hi'"))
+	Chk("  then x", stzenginecsvgetcell(xH, 0, 1), "x")
+	stzenginecsvfree(xH)
+	xH = stzenginecsvparse(Cs("'';x"), ";")
+	Chk("two quotes: the empty cell", stzenginecsvgetcell(xH, 0, 0), "")
+	Chk("  then x: 2 cells", stzenginecsvcolcount(xH, 0), 2)
+	stzenginecsvfree(xH)
+	Chk("four quotes: one quote", stzenginecsvgetcell(stzenginecsvparse(Cs("''''"), ";"), 0, 0), $tQ)
+	xH = stzenginecsvparse(Cs("'abc;d"), ";")
+	Chk("no closing quote: one cell", stzenginecsvcolcount(xH, 0), 1)
+	Chk("  running to the end of the line: abc;d", stzenginecsvgetcell(xH, 0, 0), "abc;d")
+	stzenginecsvfree(xH)
+	xH = stzenginecsvparse(Cs("'abc" + $tLF + "x;y"), ";")
+	Chk("no closing quote stops at the line's end: 2 rows", stzenginecsvrowcount(xH), 2)
+	Chk("  cell (1, 1) = y", stzenginecsvgetcell(xH, 1, 1), "y")
+	Chk("  cell (0, 0) = abc", stzenginecsvgetcell(xH, 0, 0), "abc")
+	stzenginecsvfree(xH)
+	Chk("a quote inside an unquoted field is a byte: ab'c", stzenginecsvgetcell(stzenginecsvparse(Cs("ab'c;d"), ";"), 0, 0), Cs("ab'c"))
+	Chk("'ab'' with no closing quote: ab'", stzenginecsvgetcell(stzenginecsvparse(Cs("'ab''"), ";"), 0, 0), Cs("ab'"))
+end
+
+# ---- scene 3: is_valid (8) ---------------------------------------------------------------------------------------------
+# From the test block "csv is_valid": two rows or more, a first row with a cell, every row as wide as the first.
+
+func SceneValid
+	Chk("a;b / 1;2 / 3;4 is valid", stzenginecsvisvalid("a;b" + $tLF + "1;2" + $tLF + "3;4", ";"), 1)
+	Chk("a;b / 1;2;3 is not", stzenginecsvisvalid("a;b" + $tLF + "1;2;3", ";"), 0)
+	Chk("one row is not", stzenginecsvisvalid("a;b", ";"), 0)
+	Chk("the empty text is not", stzenginecsvisvalid("", ";"), 0)
+	Chk("a,b / 1,2 with a comma is valid", stzenginecsvisvalid("a,b" + $tLF + "1,2", ","), 1)
+	Chk("a;b / 1;2 with a comma: one cell a row, valid", stzenginecsvisvalid("a;b" + $tLF + "1;2", ","), 1)
+	Chk("two empty lines: no row, not valid", stzenginecsvisvalid($tLF + $tLF, ";"), 0)
+	Chk("CR LF lines are valid", stzenginecsvisvalid("a;b" + $tCR + $tLF + "1;2", ";"), 1)
+end
+
+# ---- scene 4: dump (11) ------------------------------------------------------------------------------------------------
+
+func SceneDump
+	vL = stzenginecsvdump("a;b" + $tLF + "1;2", ";")
+	Chk("a;b / 1;2 -> 2 rows", Len(vL), 2)
+	Chk("  row 2's cell 2 = 2", vL[2][2], "2")
+	Chk("  row 1 has 2 cells", Len(vL[1]), 2)
+	Chk("the empty text -> the empty list", Len(stzenginecsvdump("", ";")), 0)
+	Chk("a quoted cell keeps its separator: x;y", stzenginecsvdump(Cs("'x;y';z"), ";")[1][1], "x;y")
+	tMarhaba = Char(217) + Char(133) + Char(216) + Char(177) + Char(216) + Char(173) + Char(216) + Char(168) + Char(216) + Char(167)   # U+0645 0631 062D 0628 0627
+	tGrin = Char(240) + Char(159) + Char(152) + Char(128)                      # U+1F600
+	vL = stzenginecsvdump(tMarhaba + ";" + tGrin, ";")
+	Chk("an Arabic cell keeps its bytes", vL[1][1], tMarhaba)
+	Chk("an emoji cell keeps its bytes", vL[1][2], tGrin)
+	vL = stzenginecsvdump(Char(255) + ";" + Char(192), ";")
+	Chk("byte FF is a cell of one byte", Len(vL[1][1]), 1)
+	Chk("byte C0 is a cell as it is", vL[1][2], Char(192))
+	Chk("the empty separator is ;", Len(stzenginecsvdump("p;q", "")[1]), 2)
+	Chk("1,000 lines -> 1,000 rows", Len(stzenginecsvdump(Copy("a;b" + $tLF, 1000), ";")), 1000)
+end
+
+# ---- scene 5: to_string (7) --------------------------------------------------------------------------------------------
+# From the test block "csv to_string roundtrip": the cells joined by the separator, the rows by LF.
+
+func SceneToString
+	tDoc = "name;age" + $tLF + "Alice;30" + $tLF + "Bob;25"
+	Chk("name;age / Alice;30 / Bob;25 comes back as it was", stzenginecsvtostring(stzenginecsvparse(tDoc, ";")), tDoc)
+	Chk("CR LF lines come back with LF", stzenginecsvtostring(stzenginecsvparse("a;b" + $tCR + $tLF + "1;2", ";")), "a;b" + $tLF + "1;2")
+	Chk("a quoted cell comes back as its content", stzenginecsvtostring(stzenginecsvparse(Cs("'a';b"), ";")), "a;b")
+	Chk("an empty line is gone", stzenginecsvtostring(stzenginecsvparse("a" + $tLF + $tLF + "b", ";")), "a" + $tLF + "b")
+	Chk("a TAB-separated text is joined by TAB", stzenginecsvtostring(stzenginecsvparse("x" + $tTab + "y", $tTab)), "x" + $tTab + "y")
+	Chk("the empty separator joins by ;", stzenginecsvtostring(stzenginecsvparse("p;q", "")), "p;q")
+	Chk("a text of empty lines has no row: empty", stzenginecsvtostring(stzenginecsvparse($tLF + $tLF, ";")), "")
+end
+
+# ---- scene 6: hostile texts (5) ----------------------------------------------------------------------------------------
+
+func SceneHostile
+	Chk("a 30-digit number is a text of 30 digits", stzenginecsvgetcell(stzenginecsvparse("123456789012345678901234567890;x", ";"), 0, 0), "123456789012345678901234567890")
+	Chk("e-acute;euro: cell (0, 1) = the euro's 3 bytes", stzenginecsvgetcell(stzenginecsvparse(Char(195) + Char(169) + ";" + Char(226) + Char(130) + Char(172), ";"), 0, 1), Char(226) + Char(130) + Char(172))
+	Chk("FF;C0: cell (0, 0) = byte FF", stzenginecsvgetcell(stzenginecsvparse(Char(255) + ";" + Char(192), ";"), 0, 0), Char(255))
+	Chk("10,000 cells on one line", stzenginecsvcolcount(stzenginecsvparse(Copy("x;", 10000), ";"), 0), 10000)
+	Chk("5,000 lines", stzenginecsvrowcount(stzenginecsvparse(Copy("a" + $tLF, 5000), ";")), 5000)
+end
+
+# ---- scene 7: answers past the bridge's fixed buffers (5) --------------------------------------------------------------
+# The Zig bridge copies a cell through an 8,192-byte buffer and to_string through a 65,536-byte one, and answers what
+# fitted. dump has no such buffer, and is the control.
+
+func SceneLong
+	xH = stzenginecsvparse(Copy("x", 10000) + ";y", ";")
+	tCell = stzenginecsvgetcell(xH, 0, 0)
+	Chk("get_cell of a 10,000-byte cell: 10000 bytes", Len(tCell), 10000)
+	Chk("  all of it", Same(tCell, Copy("x", 10000)), 1)
+	stzenginecsvfree(xH)
+	tDoc = Copy(Copy("y", 69) + $tLF, 1000)
+	xH = stzenginecsvparse(tDoc, ";")
+	tAll = stzenginecsvtostring(xH)
+	Chk("to_string of 1,000 rows of 69 bytes: 69999 bytes", Len(tAll), 69999)
+	Chk("  the text without its last LF", Same(tAll, Left(tDoc, 69999)), 1)
+	stzenginecsvfree(xH)
+	Chk("dump of a 10,000-byte cell: 10000 bytes (the control)", Len(stzenginecsvdump(Copy("x", 10000), ";")[1][1]), 10000)
+end
+
+# ---- scene 8: the null handle 0 (6) ------------------------------------------------------------------------------------
+
+func SceneNull
+	Chk("parse of the empty text = 0", stzenginecsvparse("", ";"), 0)
+	Chk("row_count(0) = 0", stzenginecsvrowcount(0), 0)
+	Chk("col_count(0, 0) = 0", stzenginecsvcolcount(0, 0), 0)
+	Chk("get_cell(0, 0, 0) = empty", stzenginecsvgetcell(0, 0, 0), "")
+	Chk("to_string(0) = empty", stzenginecsvtostring(0), "")
+	Chk("free(0) answers nothing", stzenginecsvfree(0), "")
+end
+
+# ---- scene 9: the input rule (17) --------------------------------------------------------------------------------------
+# The cases are written in csv_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("row_count on a freed document's handle", "stale")
+	ChkRefused("row_count(12345): a number that is no handle", "nohandle")
+	ChkRefused("parse(5, ;): a number is no text", "textnum")
+	ChkRefused("parse(a, 5): a number is no separator", "sepnum")
+	ChkRefused("parse(a;b, ab): a separator of two bytes", "sep2")
+	ChkRefused("parse(a,b, the Arabic comma U+060C): a separator of two bytes", "separabic")
+	ChkRefused("dump(a, ab): a separator of two bytes", "dumpsep")
+	ChkRefused("is_valid(a LF b, ;;): a separator of two bytes", "validsep")
+	ChkRefused("col_count(h, -1): a negative row", "negrow")
+	ChkRefused("col_count(h, 1.5): a fractional row", "fracrow")
+	ChkRefused("get_cell(h, 0, -1): a negative column", "negcol")
+	ChkRefused("get_cell(h, " + $tQ + "0" + $tQ + ", 0): a text is no row", "textrow")
+	ChkRefused("col_count(h): the row missing", "missing")
+	ChkRefused("row_count(h, 1): one argument too many", "extra")
+	ChkRefused("dump(5, ;): a number is no text", "dumpnum")
+	ChkRefused("dump(a): the separator missing", "dumpmissing")
+	ChkAnswer("after a refusal the library answers the next call: row_count = 1", "after", "1")
+end

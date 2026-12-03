@@ -1,0 +1,65 @@
+# yielder_refusal.haro -- one case of scenes 8 to 10 of yielder_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_YIELDER_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro yielder_refusal.haro <case>
+
+LoadLib(SysGet("STZ_YIELDER_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xI = Pow(10, 400)
+	if tCase = "nohandle"
+		xA = stzengineyieldermap(12345, 1)
+	elseif tCase = "texthandle"
+		xA = stzengineyielderreduce("abc", 0)
+	elseif tCase = "freeunknown"
+		xA = "[" + stzengineyielderfree(12345) + "]"
+	elseif tCase = "opbig"
+		xA = stzengineyieldermapdirect([1], 17)
+	elseif tCase = "opbyte"
+		xA = stzengineyieldermapdirect([1], 256)
+	elseif tCase = "opnegative"
+		xA = stzengineyieldermapdirect([1], -1)
+	elseif tCase = "opfraction"
+		xA = stzengineyieldermapdirect([1], 1.5)
+	elseif tCase = "filterop"
+		xA = stzengineyielderfilterdirect([1], 17)
+	elseif tCase = "reduceop"
+		xA = stzengineyielderreducedirect([1], 10)
+	elseif tCase = "septext"
+		xA = stzengineyielderreduceconcatdirect([1], 5)
+	elseif tCase = "missing"
+		xA = stzengineyieldermapdirect([1])
+	elseif tCase = "extra"
+		xA = stzengineyieldercountwheredirect([1], 1, 2)
+	elseif tCase = "after"
+		try
+			xA = stzengineyieldermapdirect([1], 17)
+		catch e
+			xA = 0
+		end
+		xA = stzengineyieldermapdirect([-2], 1)[1]
+	elseif tCase = "absmin"
+		xA = stzengineyieldermapdirect([-9223372036854775807 - 1], 1)
+	elseif tCase = "tostringbig"
+		xA = Len(stzengineyieldermapdirect([Pow(10, 100)], 5)[1])
+	elseif tCase = "tointbig"
+		xA = stzengineyieldermapdirect([Pow(10, 100)], 6)
+	elseif tCase = "nanitem"
+		xA = stzengineyieldermapdirect([xI - xI], 0)[1]
+	else
+		Raise("yielder_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

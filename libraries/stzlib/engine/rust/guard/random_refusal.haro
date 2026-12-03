@@ -1,0 +1,85 @@
+# random_refusal.haro -- one case of scenes 4 to 6 of random_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_RANDOM_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro random_refusal.haro <case>
+
+LoadLib(SysGet("STZ_RANDOM_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "unseeded"
+		xA = "ok"
+		for k = 1 to 200
+			nV = stzenginerandomint(1, 6)
+			if nV < 1 or nV > 6
+				xA = "int out of range: " + String(nV)
+			end
+			fV = Float(stzenginerandomfloat(0, 1))
+			if fV < 0.0f or fV >= 1.0f
+				xA = "float out of range: " + String(fV)
+			end
+		end
+	elseif tCase = "seednegative"
+		xA = stzenginerandomseed(-1)
+	elseif tCase = "seedfraction"
+		xA = stzenginerandomseed(1.5)
+	elseif tCase = "inttext"
+		xA = stzenginerandomint("1", 5)
+	elseif tCase = "intfraction"
+		xA = stzenginerandomint(1.5, 5)
+	elseif tCase = "floattext"
+		xA = stzenginerandomfloat("0", 1)
+	elseif tCase = "ngaussnegative"
+		xA = stzenginerandomngauss(-1, 0, 1)
+	elseif tCase = "ngaussfraction"
+		xA = stzenginerandomngauss(2.5, 0, 1)
+	elseif tCase = "ninrangenegative"
+		xA = stzenginerandomninrange(-1, 1, 5)
+	elseif tCase = "poissontext"
+		xA = stzenginerandompoisson("3")
+	elseif tCase = "binomialbig"
+		xA = stzenginerandombinomial(9007199254740993, 0.5)
+	elseif tCase = "missing"
+		xA = stzenginerandomint(1)
+	elseif tCase = "extra"
+		xA = stzenginerandombool(0.5, 1)
+	elseif tCase = "after"
+		try
+			xA = stzenginerandomseed(1.5)
+		catch e
+			xA = 0
+		end
+		stzenginerandomseed(42)
+		xA = stzenginerandomint(1, 10)
+	elseif tCase = "fullrange"
+		stzenginerandomseed(0)
+		xA = ""
+		for k = 1 to 4
+			if k > 1
+				xA = xA + ","
+			end
+			xA = xA + String(stzenginerandomint(-9223372036854775807 - 1, 9223372036854775807))
+		end
+	elseif tCase = "ninrangelong"
+		stzenginerandomseed(1)
+		xA = Len(stzenginerandomninrange(10000, -1000000000000000000, 1000000000000000000))
+	elseif tCase = "ninrangemin"
+		xA = stzenginerandomninrange(1, -9223372036854775807 - 1, -9223372036854775807 - 1)
+	elseif tCase = "uniquewide"
+		xA = stzenginerandomnuniqueinrange(3, -9223372036854775807 - 1, 9223372036854775807)
+	else
+		Raise("random_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

@@ -1,0 +1,147 @@
+# perf_refusal.haro -- one case of scenes 9 and 10 of perf_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 4, 2026-12-03). It loads the library STZ_PERF_DLL names (and, for the two
+# cluster cases, STZ_HISTOGRAM_DLL), runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro perf_refusal.haro <case>
+
+LoadLib(SysGet("STZ_PERF_DLL"))
+tCase = sysargv[3]
+if tCase = "histonseries" or tCase = "seriesonhist"
+	LoadLib(SysGet("STZ_HISTOGRAM_DLL"))
+end
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	if tCase = "seriesstale"
+		xH = stzengineperfseriescreate(4)
+		xA = stzengineperfseriesdestroy(xH)
+		xA = stzengineperfseriescount(xH)
+	elseif tCase = "seriestwice"
+		xH = stzengineperfseriescreate(4)
+		xA = stzengineperfseriesdestroy(xH)
+		xA = stzengineperfseriesdestroy(xH)
+	elseif tCase = "tracestale"
+		xH = stzengineperftracecreate(4)
+		xA = stzengineperftracedestroy(xH)
+		xA = stzengineperftracecount(xH)
+	elseif tCase = "profstale"
+		xH = stzengineprofcreate(4)
+		xA = stzengineprofdestroy(xH)
+		xA = stzengineprofdepth(xH)
+	elseif tCase = "familystale"
+		xH = stzengineperffamilycreate(2, 8, 2)
+		xA = stzengineperffamilydestroy(xH)
+		xA = stzengineperffamilysize(xH)
+	elseif tCase = "childafterfamily"
+		xH = stzengineperffamilycreate(2, 8, 2)
+		xS = stzengineperffamilychildseries(xH, "k")
+		xA = stzengineperffamilydestroy(xH)
+		xA = stzengineperfseriescount(xS)
+	elseif tCase = "ownedseries"
+		xH = stzengineperffamilycreate(2, 8, 2)
+		xS = stzengineperffamilychildseries(xH, "k")
+		xA = stzengineperfseriesdestroy(xS)
+	elseif tCase = "ownedstays"
+		xH = stzengineperffamilycreate(2, 8, 2)
+		xS = stzengineperffamilychildseries(xH, "k")
+		xA = stzengineperfseriesrecord(xS, 1, 5)
+		try
+			xA = stzengineperfseriesdestroy(xS)
+		catch e
+			xA = 0
+		end
+		xA = stzengineperfseriescount(xS)
+	elseif tCase = "wrongkind"
+		xH = stzengineperftracecreate(4)
+		xA = stzengineperfseriescount(xH)
+	elseif tCase = "nohandle"
+		xA = stzengineperfseriescount(12345)
+	elseif tCase = "destroysampling"
+		xH = stzengineprofcreate(4)
+		xA = stzengineprofsamplestart(xH, 1)
+		SysSleep(20)
+		xA = stzengineprofdestroy(xH)
+	elseif tCase = "fractioncap"
+		xA = stzengineperfseriescreate(2.5)
+	elseif tCase = "nancap"
+		xI = Pow(10, 400)
+		xA = stzengineperfseriescreate(xI - xI)
+	elseif tCase = "textcap"
+		xA = stzengineperfseriescreate("8")
+	elseif tCase = "nanvalue"
+		xH = stzengineperfseriescreate(4)
+		xI = Pow(10, 400)
+		xA = stzengineperfseriesrecord(xH, 1, xI - xI)
+	elseif tCase = "inftime"
+		xH = stzengineperfseriescreate(4)
+		xA = stzengineperfseriesrecord(xH, Pow(10, 400), 1)
+	elseif tCase = "nanpercentile"
+		xH = stzengineperfseriescreate(4)
+		xA = stzengineperfseriesrecord(xH, 1, 1)
+		xI = Pow(10, 400)
+		xA = stzengineperfseriespercentile(xH, xI - xI)
+	elseif tCase = "fractionindex"
+		xH = stzengineperfseriescreate(4)
+		xA = stzengineperfseriesrecord(xH, 1, 1)
+		xA = stzengineperfseriesvalueat(xH, 1.5)
+	elseif tCase = "numberid"
+		xH = stzengineperftracecreate(4)
+		xA = stzengineperftracerecord(xH, 42, "/p", 200, 1, 1)
+	elseif tCase = "numbername"
+		xH = stzengineprofcreate(4)
+		xA = stzengineprofenter(xH, 7)
+	elseif tCase = "naninterval"
+		xH = stzengineprofcreate(4)
+		xI = Pow(10, 400)
+		xA = stzengineprofsamplestart(xH, xI - xI)
+	elseif tCase = "kindabove"
+		xA = stzengineperffamilycreate(300, 8, 2)
+	elseif tCase = "kindbelow"
+		xA = stzengineperffamilycreate(-1, 8, 2)
+	elseif tCase = "missing"
+		xH = stzengineperffamilycreate(2, 8, 2)
+		xA = stzengineperffamilychildseries(xH)
+	elseif tCase = "extra"
+		xH = stzengineperfseriescreate(4)
+		xA = stzengineperfseriescount(xH, 1)
+	elseif tCase = "scopemissing"
+		xA = stzengineperftracescopeset()
+	elseif tCase = "after"
+		xH = stzengineperfseriescreate(4)
+		xA = stzengineperfseriesrecord(xH, 1, 1)
+		try
+			xI = Pow(10, 400)
+			xA = stzengineperfseriesrecord(xH, 2, xI - xI)
+		catch e
+			xA = 0
+		end
+		xA = stzengineperfseriescount(xH)
+	elseif tCase = "hugeseries"
+		xA = stzengineperfseriescreate(1152921504606846976)
+	elseif tCase = "hugetrace"
+		xA = stzengineperftracecreate(1152921504606846976)
+	elseif tCase = "hugeprof"
+		xA = stzengineprofcreate(1152921504606846976)
+	elseif tCase = "hugefamily"
+		xA = stzengineperffamilycreate(2, 8, 1152921504606846976)
+	elseif tCase = "histonseries"
+		xH = stzengineperfseriescreate(4)
+		xA = stzenginehistogramrecord(xH, 10)
+	elseif tCase = "seriesonhist"
+		xH = stzenginehistogramcreate()
+		xA = stzengineperfseriescount(xH)
+	else
+		Raise("perf_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

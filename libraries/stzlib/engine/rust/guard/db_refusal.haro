@@ -1,0 +1,136 @@
+# db_refusal.haro -- one case of scene 6 of db_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_DB_DLL names, runs the one case its
+# argument names (every database in memory), and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+#   haro db_refusal.haro <case>
+
+LoadLib(SysGet("STZ_DB_DLL"))
+
+# a database in memory with a table t (k TEXT) of one row; its handle
+func Fresh
+	nH = stzenginedbopen(":memory:")
+	stzenginedbexec(nH, "CREATE TABLE t (k TEXT); INSERT INTO t VALUES ('kept')")
+	return nH
+end
+
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "multi"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, "INSERT INTO t (k) VALUES (?); DROP TABLE t", ["x"])
+	elseif tCase = "multinotrun"
+		nH = Fresh()
+		try
+			stzenginedbexecp(nH, "DELETE FROM t WHERE k = ?; DROP TABLE t", ["nothing"])
+		catch e
+			xA = 0
+		end
+		vR = stzenginedbqueryp(nH, "SELECT count(*) FROM t", [], 0)
+		xA = vR[1][1]
+	elseif tCase = "empty"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, "", [])
+	elseif tCase = "semicolon"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, " ; ", [])
+	elseif tCase = "countfew"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, "SELECT ?, ?", ["a"])
+	elseif tCase = "countmany"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, "SELECT ?", ["a", "b"])
+	elseif tCase = "notlist"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, "SELECT 1", 42)
+	elseif tCase = "nolist"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, "SELECT 1")
+	elseif tCase = "listparam"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, "SELECT ?", [["a"]])
+	elseif tCase = "querylistparam"
+		nH = Fresh()
+		xA = stzenginedbqueryp(nH, "SELECT ?, ?", ["a", ["b"]], 0)
+	elseif tCase = "notable"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, "DELETE FROM nope", [])
+	elseif tCase = "unique"
+		nH = stzenginedbopen(":memory:")
+		stzenginedbexec(nH, "CREATE TABLE u (k TEXT UNIQUE)")
+		stzenginedbexecp(nH, "INSERT INTO u (k) VALUES (?)", ["a"])
+		xA = stzenginedbexecp(nH, "INSERT INTO u (k) VALUES (?)", ["a"])
+	elseif tCase = "midway"
+		nH = stzenginedbopen(":memory:")
+		stzenginedbexec(nH, "CREATE TABLE n (v INTEGER); INSERT INTO n VALUES (1), (-9223372036854775807 - 1)")
+		xA = stzenginedbqueryp(nH, "SELECT abs(v) FROM n ORDER BY rowid", [], 0)
+	elseif tCase = "commitnone"
+		xA = stzenginedbcommit(Fresh())
+	elseif tCase = "rollbacknone"
+		xA = stzenginedbrollback(Fresh())
+	elseif tCase = "begintwice"
+		nH = Fresh()
+		stzenginedbbegin(nH)
+		xA = stzenginedbbegin(nH)
+	elseif tCase = "beginbad"
+		xA = stzenginedbbegin(99)
+	elseif tCase = "opennumber"
+		xA = stzenginedbopen(42)
+	elseif tCase = "openmissing"
+		xA = stzenginedbopen()
+	elseif tCase = "exectext"
+		nH = Fresh()
+		xA = stzenginedbexec("1", "SELECT 1")
+	elseif tCase = "execfrac"
+		nH = Fresh()
+		xA = stzenginedbexec(1.5, "SELECT 1")
+	elseif tCase = "execbig"
+		xA = stzenginedbexec(3000000000, "SELECT 1")
+	elseif tCase = "querynumber"
+		nH = Fresh()
+		xA = stzenginedbquery(nH, 42)
+	elseif tCase = "execpnumber"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, 42, [])
+	elseif tCase = "execpextra"
+		nH = Fresh()
+		xA = stzenginedbexecp(nH, "SELECT 1", [], 5)
+	elseif tCase = "querypflag"
+		nH = Fresh()
+		xA = stzenginedbqueryp(nH, "SELECT 1", [], "x")
+	elseif tCase = "querypextra"
+		nH = Fresh()
+		xA = stzenginedbqueryp(nH, "SELECT 1", [], 0, 1)
+	elseif tCase = "closefrac"
+		nH = Fresh()
+		xA = stzenginedbclose(1.5)
+	elseif tCase = "lastidtext"
+		nH = Fresh()
+		xA = stzenginedblastinsertid("a")
+	elseif tCase = "resultextra"
+		xA = stzenginedbresult(1)
+	elseif tCase = "execmissing"
+		nH = Fresh()
+		xA = stzenginedbexec(nH)
+	elseif tCase = "after"
+		try
+			xA = stzenginedbexec(1.5, "SELECT 1")
+		catch e
+			xA = 0
+		end
+		xA = stzenginedbopen(":memory:")
+	else
+		Raise("db_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

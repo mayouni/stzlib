@@ -1,0 +1,101 @@
+# value_refusal.haro -- one case of scenes 7 and 8 of value_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 4, 2026-12-03). It loads the library STZ_VALUE_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro value_refusal.haro <case>
+
+LoadLib(SysGet("STZ_VALUE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xInf = Pow(10, 400)
+	if tCase = "freeitem"
+		xL = stzenginevaluenewlist()
+		stzenginevaluelistappend(xL, stzenginevaluenewint(10))
+		stzenginevaluelistappend(xL, stzenginevaluenewint(20))
+		stzenginevaluefree(stzenginevaluelistget(xL, 1))
+		xA = stzenginevaluetostring(xL)
+	elseif tCase = "itemafterfree" or tCase = "itemafterset" or tCase = "itemafterclear" or tCase = "itemafterremove"
+		xL = stzenginevaluenewlist()
+		stzenginevaluelistappend(xL, stzenginevaluenewint(10))
+		stzenginevaluelistappend(xL, stzenginevaluenewint(20))
+		xH = stzenginevaluelistget(xL, 1)
+		if tCase = "itemafterfree"
+			stzenginevaluefree(xL)
+		elseif tCase = "itemafterset"
+			stzenginevaluelistset(xL, 1, stzenginevaluenewint(99))
+		elseif tCase = "itemafterclear"
+			stzenginevaluelistclear(xL)
+		else
+			stzenginevaluelistremove(xL, 1)
+		end
+		xA = stzenginevaluegetint(xH)
+	elseif tCase = "intfraction"
+		xA = stzenginevaluenewint(2.5f)
+	elseif tCase = "intpast"
+		xA = stzenginevaluenewint(9300000000000000000.0f)
+	elseif tCase = "intnan"
+		xA = stzenginevaluenewint(xInf - xInf)
+	elseif tCase = "boolfraction"
+		xA = stzenginevaluenewbool(0.5f)
+	elseif tCase = "boolpast"
+		xA = stzenginevaluenewbool(3000000000)
+	elseif tCase = "stringnumber"
+		xA = stzenginevaluenewstring(5)
+	elseif tCase = "floattext"
+		xA = stzenginevaluenewfloat("2.5")
+	elseif tCase = "texthandle"
+		xA = stzenginevaluegetint("x")
+	elseif tCase = "nohandle"
+		xA = stzenginevaluegetint(12345)
+	elseif tCase = "stale"
+		xV = stzenginevaluenewint(5)
+		stzenginevaluefree(xV)
+		xA = stzenginevaluegetint(xV)
+	elseif tCase = "indexneg"
+		xA = stzenginevaluelistget(stzenginevaluenewlist(), -1)
+	elseif tCase = "indexfraction"
+		xA = stzenginevaluelistget(stzenginevaluenewlist(), 1.5f)
+	elseif tCase = "missing"
+		xA = stzenginevaluegetint()
+	elseif tCase = "extra"
+		xA = stzenginevaluenewint(1, 2)
+	elseif tCase = "appendmissing"
+		xA = stzenginevaluelistappend(stzenginevaluenewlist())
+	elseif tCase = "bigfloat"
+		xA = stzenginevaluegetint(stzenginevaluenewfloat(Pow(10, 300)))
+	elseif tCase = "nanfloat"
+		xA = stzenginevaluegetint(stzenginevaluenewfloat(xInf - xInf))
+	elseif tCase = "inffloat"
+		xA = stzenginevaluegetint(stzenginevaluenewfloat(xInf))
+	elseif tCase = "intmax"
+		xA = stzenginevaluegetint(stzenginevaluenewint(9223372036854775807))
+	elseif tCase = "intmin"
+		xA = stzenginevaluegetint(stzenginevaluenewint(-9223372036854775807 - 1))
+	elseif tCase = "freetwice"
+		xV = stzenginevaluenewint(5)
+		stzenginevaluefree(xV)
+		stzenginevaluefree(xV)
+		xA = "released"
+	elseif tCase = "after"
+		try
+			xA = stzenginevaluenewint(2.5f)
+		catch e
+			xA = 0
+		end
+		xA = stzenginevaluegetint(stzenginevaluenewint(3))
+	else
+		Raise("value_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
