@@ -1,0 +1,101 @@
+# stats_refusal_c.haro -- one case of part (c) of the stats guard (stats_guard_c.haro), run as a child process
+#
+# FROZEN with stats_guard_c.haro at its first commit (stzlib-rust batch 6, 2026-12-03). It loads the library
+# STZ_STATS_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+#   haro stats_refusal_c.haro <case>
+
+LoadLib(SysGet("STZ_STATS_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xG = 0
+	xB = 0
+	if tCase = "compilenumber"
+		xA = stzenginegradcompile(42, "x")
+	elseif tCase = "atnumber"
+		xG = stzenginegradcompile("x", "x")
+		xA = stzenginegradat(xG, 5)
+	elseif tCase = "attext"
+		xG = stzenginegradcompile("x*y", "x,y")
+		xA = stzenginegradat(xG, [1, "a"])
+	elseif tCase = "minimizenegative"
+		xG = stzenginegradcompile("x*x", "x")
+		xA = stzengineminimize(xG, [1], -1, 0)
+	elseif tCase = "minimizefraction"
+		xG = stzenginegradcompile("x*x", "x")
+		xA = stzengineminimize(xG, [1], 1.5, 0)
+	elseif tCase = "treefraction"
+		xA = stzenginetreeid3([0.5, 1], [0, 1], 2, 1, 2, 2)
+	elseif tCase = "treelabel"
+		xA = stzenginetreeid3([0, 1], [0, 5], 2, 1, 2, 2)
+	elseif tCase = "aprioripast"
+		xA = stzengineaprioricount([1, 2], [0, 5], 1)
+	elseif tCase = "apriorinegative"
+		xA = stzengineaprioricount([1], [-1, 1], 1)
+	elseif tCase = "nncode"
+		xA = stzenginenntrain([1, 1, 1, 300], [0, 0], [1], [2], 1, 0.5, 1)
+	elseif tCase = "sensefraction"
+		xA = stzengineoptimsolve([1], 1, [0], [4], [1], [0], [1], [2.5], [3], 1, 1, 0)
+	elseif tCase = "logisticbig"
+		xA = stzenginelogistictrain([1], [1], 100000000000000000000.0f, 1, 1, 1)
+	elseif tCase = "bayesnumber"
+		xB = stzenginebayesnew()
+		xA = stzenginebayestrain(xB, 42, "x")
+	elseif tCase = "valueextra"
+		xG = stzenginegradcompile("x", "x")
+		xA = stzenginegradvalueat(xG, [1], 2)
+	elseif tCase = "after"
+		xG = stzenginegradcompile("x*y", "x,y")
+		try
+			xA = stzenginegradat(xG, 5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginegradvalueat(xG, [2, 3])
+	elseif tCase = "gradfreetwice"
+		xG = stzenginegradcompile("x", "x")
+		xA = stzenginegradfree(xG)
+		xA = stzenginegradfree(xG)
+	elseif tCase = "gradstale"
+		xG = stzenginegradcompile("x", "x")
+		stzenginegradfree(xG)
+		xA = stzenginegradnodes(xG)
+	elseif tCase = "gradatstale"
+		xG = stzenginegradcompile("x", "x")
+		stzenginegradfree(xG)
+		xA = stzenginegradat(xG, [1])
+	elseif tCase = "bayesfreetwice"
+		xB = stzenginebayesnew()
+		xA = stzenginebayesfree(xB)
+		xA = stzenginebayesfree(xB)
+	elseif tCase = "bayesstale"
+		xB = stzenginebayesnew()
+		stzenginebayesfree(xB)
+		xA = stzenginebayesstats(xB)
+	elseif tCase = "gradkind"
+		xB = stzenginebayesnew()
+		xA = stzenginegradnodes(xB)
+	elseif tCase = "bayeskind"
+		xG = stzenginegradcompile("x", "x")
+		xA = stzenginebayesstats(xG)
+	elseif tCase = "nohandle"
+		xA = stzenginegradnodes(12345)
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	if IsList(xA)
+		tOut = "ANSWER a list of " + String(Len(xA))
+	else
+		tOut = "ANSWER " + String(xA)
+	end
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
