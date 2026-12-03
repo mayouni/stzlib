@@ -25,6 +25,11 @@ impl Buf {
         self.s(n.to_string().as_bytes());
     }
 
+    /// a sum of i64 counts, which may pass i64
+    pub fn wide(&mut self, n: i128) {
+        self.s(n.to_string().as_bytes());
+    }
+
     /// a number as Ring prints it (fmt_num)
     pub fn num(&mut self, v: f64) {
         self.s(fmt_num(v).as_bytes());

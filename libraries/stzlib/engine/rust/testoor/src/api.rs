@@ -1,13 +1,15 @@
 //! The text-in, text-out surface, ported from `engine/src/testoor_api.zig` at stzlib 9f08c4dec: a request is a JSON
 //! document, an answer is the bytes the reference would have written. Unit T1 carries the route join's two calls, unit
-//! T2 the property's operations, unit T3 the impact record, unit T4 the verdict.
+//! T2 the property's operations, unit T3 the impact record, unit T4 the verdict, unit T5 the run's
+//! record, prose and exit code and a tour's prose.
 
 use crate::diff;
-use crate::graph::{self, TourNames};
+use crate::evidence;
+use crate::graph::{self, NodeEv, TourNames};
 use crate::json::{self, Value};
 use crate::logbook;
 use crate::property;
-use crate::verdict;
+use crate::verdict::{self, Claim, RRoute, Run, State, Stop, Tour};
 use crate::routes::{self, Finding, Item, Map, Untouched, Walk};
 use crate::text::Buf;
 
@@ -159,6 +161,172 @@ pub fn verdict_json(request: &[u8]) -> Result<Vec<u8>, Error> {
         return Err(Error::OutOfMemory);
     }
     Ok(b.done())
+}
+
+fn fits(b: Buf) -> Result<Vec<u8>, Error> {
+    if b.len() > property::ANSWER_MAX { Err(Error::OutOfMemory) } else { Ok(b.done()) }
+}
+
+/// a tour as the logbook writes it, read back (what testoor_api.zig tourFromValue reads of it, and nothing more: a
+/// tour's `unperceived` count, its controls and its claims' `perceive` are not read)
+pub fn tour_from_value(v: Value) -> Result<Tour, Error> {
+    let mut stops = Vec::new();
+    for sv in field(v, b"stops")?.items() {
+        let mut st = Stop::new(field(sv, b"title")?.str_().to_vec(), field(sv, b"line")?.int_());
+        st.state = State::from_name(field(sv, b"state")?.str_());
+        st.wall_ms = field(sv, b"wall_ms")?.num_();
+        for cv in field(sv, b"claims")?.items() {
+            st.claims.push(Claim {
+                claim: field(cv, b"claim")?.str_().to_vec(),
+                kind: field(cv, b"kind")?.str_().to_vec(),
+                line: field(cv, b"line")?.int_(),
+                want: Vec::new(),
+                state: State::from_name(field(cv, b"state")?.str_()),
+                perceived: None,
+                got: Vec::new(),
+            });
+        }
+        stops.push(st);
+    }
+    let mut routes = Vec::new();
+    for rv in field(v, b"routes")?.items() {
+        routes.push(RRoute {
+            item: field(rv, b"item")?.str_().to_vec(),
+            stop: field(rv, b"stop")?.str_().to_vec(),
+            line: field(rv, b"line")?.int_(),
+        });
+    }
+    let mut nodes = Vec::new();
+    if let Some(nv) = v.get(b"nodes") {
+        for n in nv.items() {
+            nodes.push(NodeEv {
+                id: field(n, b"id")?.str_().to_vec(),
+                evidence: field(n, b"evidence")?.str_().to_vec(),
+                hits: field(n, b"hits")?.int_(),
+            });
+        }
+    }
+    let properties = v.get(b"properties").map_or_else(Vec::new, |pv| {
+        pv.items().into_iter().filter_map(property::from_value).map(|r| property::summarize(&r)).collect()
+    });
+    let weather = field(v, b"weather")?.items().into_iter().map(|w| w.str_().to_vec()).collect();
+    let seed = field(v, b"seed")?.num();
+    Ok(Tour {
+        file: field(v, b"file")?.str_().to_vec(),
+        dialect: field(v, b"dialect")?.str_().to_vec(),
+        flaky: field(v, b"flaky")?.truthy(),
+        weather,
+        controls: verdict::Controls::default(),
+        routes,
+        nodes,
+        properties,
+        run: Run {
+            end: field(v, b"end")?.str_().to_vec(),
+            exit: field(v, b"exit")?.int_(),
+            wall_ms: field(v, b"wall_ms")?.num_(),
+            seed,
+            first_output_ms: v.get(b"first_output_ms").and_then(|f| f.num()),
+            state: State::from_name(field(v, b"state")?.str_()),
+            kept: field(v, b"kept")?.int_(),
+            diverged: field(v, b"diverged")?.int_(),
+            unreached: field(v, b"unreached")?.int_(),
+            unjudged: field(v, b"unjudged")?.int_(),
+            unperceived: 0,
+            stops,
+        },
+    })
+}
+
+/// {"run":<settings>,"tours":[<tour as the logbook writes it>...]}
+fn read_run(request: &[u8]) -> Result<(logbook::Settings, Vec<Tour>), Error> {
+    let doc = json::parse(request)?;
+    let req = doc.root();
+    let rv = field(req, b"run")?;
+    let mut st = logbook::Settings::default();
+    let text = |key: &[u8]| rv.get(key).map(|x| x.str_().to_vec());
+    if let Some(x) = text(b"by") {
+        st.by = x;
+    }
+    if let Some(x) = text(b"root") {
+        st.root = x;
+    }
+    if let Some(x) = text(b"topic") {
+        st.topic = x;
+    }
+    if let Some(x) = text(b"subject") {
+        st.subject = x;
+    }
+    if let Some(x) = text(b"refusal") {
+        st.refusal = x;
+    }
+    if let Some(x) = rv.get(b"seed") {
+        st.seed = x.num_();
+    }
+    if let Some(x) = rv.get(b"repeat") {
+        st.repeat = x.num_();
+    }
+    if let Some(x) = rv.get(b"timeout_ms") {
+        st.timeout_ms = x.num_();
+    }
+    if let Some(x) = rv.get(b"start_ms") {
+        st.start_ms = x.num_();
+    }
+    if let Some(gv) = rv.get(b"graph") {
+        st.graph = Some(logbook::GraphSettings {
+            complete: gv.get(b"complete").is_none_or(|x| x.truthy()),
+            why: gv.get(b"why").map_or_else(Vec::new, |x| x.str_().to_vec()),
+            owned: gv.get(b"owned").map_or(0, |x| x.int_()),
+        });
+    }
+    if let Some(ev) = rv.get(b"evidence") {
+        st.evidence = Some(evidence::from_value(ev));
+    }
+    if let Some(x) = rv.get(b"ladder") {
+        st.ladder = x.truthy();
+    }
+    if let Some(x) = rv.get(b"impact") {
+        st.impact = Some(evidence::impact_from_value(x));
+    }
+    st.skipped = strings(rv.get(b"skipped")).into_iter().map(<[u8]>::to_vec).collect();
+    st.topics_skipped = strings(rv.get(b"topics_skipped")).into_iter().map(<[u8]>::to_vec).collect();
+    let mut tours = Vec::new();
+    if let Some(tv) = req.get(b"tours") {
+        for t in tv.items() {
+            tours.push(tour_from_value(t)?);
+        }
+    }
+    Ok((st, tours))
+}
+
+/// the run as the logbook writes it
+pub fn run_json(request: &[u8]) -> Result<Vec<u8>, Error> {
+    let (st, tours) = read_run(request)?;
+    let mut b = Buf::new();
+    logbook::run_json(&mut b, &st, &tours);
+    fits(b)
+}
+
+/// the run as a terminal shows it
+pub fn run_prose(request: &[u8]) -> Result<Vec<u8>, Error> {
+    let (st, tours) = read_run(request)?;
+    let mut b = Buf::new();
+    logbook::run_prose(&mut b, &st, &tours);
+    fits(b)
+}
+
+/// the runner's exit code
+pub fn run_exit(request: &[u8]) -> Result<i64, Error> {
+    let (st, tours) = read_run(request)?;
+    Ok(logbook::exit_code(&st, &tours))
+}
+
+/// one tour, as the logbook writes it, as a terminal shows it
+pub fn tour_prose_json(tour_json: &[u8]) -> Result<Vec<u8>, Error> {
+    let doc = json::parse(tour_json)?;
+    let t = tour_from_value(doc.root())?;
+    let mut b = Buf::new();
+    logbook::tour_prose(&mut b, &t);
+    fits(b)
 }
 
 /// The impact record (protocol 2 section 5) for a change: {"graph":<graph record>,"changed":[ids],

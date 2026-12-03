@@ -41,6 +41,14 @@ impl State {
         }
     }
 
+    /// a state by its name, as a logbook writes it; State::None for any other text
+    pub fn from_name(name: &[u8]) -> State {
+        [State::Kept, State::Diverged, State::Unreached, State::Unjudged, State::Unperceived]
+            .into_iter()
+            .find(|s| s.name() == name)
+            .unwrap_or(State::None)
+    }
+
     fn rank(self) -> u8 {
         match self {
             State::None => 0,
@@ -148,7 +156,7 @@ pub struct Stop {
 }
 
 impl Stop {
-    fn new(title: Vec<u8>, line: i64) -> Stop {
+    pub fn new(title: Vec<u8>, line: i64) -> Stop {
         Stop { title, line, state: State::None, opened: -1.0, closed: -1.0, wall_ms: 0.0, claims: Vec::new() }
     }
 }
@@ -185,8 +193,8 @@ pub struct Tour {
     pub routes: Vec<RRoute>,
     /// protocol 2: the nodes this tour reached or named
     pub nodes: Vec<NodeEv>,
-    /// protocol 3 (V2): the property lines it printed, in order, each written back in the core's key order
-    pub properties: Vec<Vec<u8>>,
+    /// protocol 3 (V2): the property lines it printed, in order
+    pub properties: Vec<property::Line>,
 }
 
 fn len_i(s: &[u8]) -> i64 {
@@ -692,7 +700,7 @@ pub fn verdict(rec: &Record, lines: &[Line], meta: &Meta) -> Tour {
         if starts_with(t, b"[testoor property ") {
             // protocol 3 (V2): every tour keeps its property lines; a malformed one stays ordinary output
             if let Some(pr) = property::parse_line(t) {
-                props.push(pr.record);
+                props.push(pr);
             }
         } else if starts_with(t, b"[testoor node ") {
             // protocol 2; a line whose count is malformed is ignored and stays ordinary output

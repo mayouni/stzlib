@@ -1,8 +1,7 @@
 //! stz_testoor -- the Rust twin of the engine's testoor group (`engine/src/testoor.zig` and its modules,
 //! `ring_bridge_testoor.zig`, `stz_testoor_entry.zig`), behind the seam Haro loads the Zig library through.
 //!
-//! Ported in five units (TESTOOR-SPLIT-01); all 14 names are registered from unit T1, and a name whose unit is not
-//! yet ported refuses (`testoor.rs`). The names are generated from `seam.decl` by stz_bridgegen, but for nodehit and
+//! Ported in five units (TESTOOR-SPLIT-01); all 14 names were registered from unit T1, and all 14 answer from T5. The names are generated from `seam.decl` by stz_bridgegen, but for nodehit and
 //! nodehitid, which take one argument or two and are written by hand (`native.rs`).
 //!
 //! The modules follow the Zig files: `text` (testoor_text.zig), `json` (testoor_json.zig), `clock`
@@ -10,16 +9,19 @@
 //! from unit T2, `domain` (testoor_domain.zig) and `property` (testoor_property.zig); from unit T3, `graph`
 //! (testoor_graph.zig), `diff` (testoor_diff.zig) and `harograph` (testoor_harograph.zig, the parts impact reads); from
 //! unit T4, `verdict` (testoor_verdict.zig), `promises` (testoor_promises.zig), `perception` (testoor_perception.zig, the
-//! marks) and `logbook` (testoor_logbook.zig, one tour's record).
+//! marks) and `logbook` (testoor_logbook.zig); from unit T5, `evidence` (testoor_evidence.zig) and `ladder`
+//! (testoor_ladder.zig). All 14 names are ported.
 
 pub mod api;
 pub mod clock;
 pub mod counters;
 pub mod diff;
 pub mod domain;
+pub mod evidence;
 pub mod graph;
 pub mod harograph;
 pub mod json;
+pub mod ladder;
 pub mod logbook;
 pub mod native;
 pub mod perception;

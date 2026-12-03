@@ -1,0 +1,85 @@
+testoor T4 guard -- library: <desk-engine>/zig-out/bin/stz_testoor.dll
+
+-- Scene 0. the seam: verdict answers --
+  ok   stzenginetestoorverdict answers: a tour that printed nothing
+  (scene wall time: 3 ms)
+
+-- Scene 1. the judge goldens --
+  ok   judge/01_kept_timed
+  ok   judge/02_diverged
+  ok   judge/03_unjudged_branch
+  ok   judge/04_not_started
+  ok   judge/05_broke_midway
+  ok   judge/06_hung
+  ok   judge/07_promise_spellings
+  ok   judge/08_promise_lie_and_prose
+  ok   judge/09_error_promise
+  ok   judge/10_multiline_block
+  ok   judge/11_picture
+  ok   judge/12_protocol_python
+  ok   judge/13_unreadable
+  ok   judge/14_exact_case
+  ok   protocol2/judge/15_nodes_named_observed
+  ok   protocol2/judge/16_node_line_count
+  ok   protocol2/judge/17_routes_and_claims
+  ok   protocol2/judge/18_nodes_on_a_diverged_tour
+  ok   protocol2/judge/19_nodes_on_an_unjudged_tour
+  ok   protocol3/judge/20_property_exhausted
+  ok   protocol3/judge/21_property_failed
+  ok   protocol3/judge/22_property_text_generalised
+  ok   protocol3/judge/23_invoice_rate_exhausted
+  ok   protocol3/judge/24_invoice_amount_exhausted
+  ok   protocol3/judge/25_invoice_report_generalised
+  ok   haro/judge/H1_a_report_line_is_not_a_verdict
+  ok   haro/judge/H2_a_repeated_claim_is_a_second_check
+  ok   haro/judge/H3_a_slow_start_is_named
+  ok   haro/judge/H4_a_picture_report_is_not_a_verdict
+  ok   haro/judge/H6_unperceived_is_no_failure
+  ok   haro/judge/H7_a_reported_error_is_not_a_break
+  ok   haro/judge/H5_a_person_settles_a_claim, through the name: no registry, so every marked claim is unperceived
+  (scene wall time: 17 ms)
+
+-- Scene 2. the request, read and judged --
+  ok   the live form: [text, ms] pairs, a carriage return inside a line kept
+  ok   the text form: carriage returns removed first, so the claim is another
+  ok   detail: each stop says the milliseconds it opened and closed at
+  ok   the same without detail: no opened or closed
+  ok   a printed seed wins over the runner's; the clock, the weather and the nodes the tour reached
+  ok   a negative seed is written null
+  ok   the first output's time, written when the walk measured one; seed -0 is 0; a wall time with decimals
+  ok   node lines without a graph: first seen first, a zero proves nothing, ids exact, a malformed count ignored
+  ok   a self-describing tour: stops, ok and fail, a route, and the claims a plan owes; 0.6 - 0.2 seconds is 399 ms
+  ok   a tour with no asserts that prints protocol verdicts is read as self-describing
+  ok   a verdict the record has no claim for joins the stop in progress
+  ok   promises: TRUE prints 1, a symbol bare, a list one item a line, an empty text, a short one equal and a long one contained
+  ok   a raise that was promised is not a break
+  ok   an ending whose text is empty is found in any output
+  ok   a line the face ignores ends nothing: a timed end inside it is not read
+  ok   a hung tour: what printed nothing is unreached
+  ok   an unreadable file: nothing ran, its routes are kept, the seed is not the walk's
+  ok   a picture that does not match joins the stop with its row; the file's picture claims are unjudged
+  ok   with a graph: rows in the graph's order and spelling, observed beats named, an unknown id dropped
+  (scene wall time: 1 ms)
+
+-- Scene 3. the request rule, and requests at the edges --
+  ok   verdict(5): a number is no request -- REFUSED Testoor: one string argument is expected
+  ok   verdict(): the request missing -- REFUSED Testoor: one string argument is expected
+  ok   verdict({}, {}): two arguments -- REFUSED Testoor: one string argument is expected
+  ok   a request that is no JSON -- REFUSED Testoor: the request is not a JSON document
+  ok   a request that is an array -- REFUSED Testoor: the request is missing a field the core reads
+  ok   no record -- REFUSED Testoor: the request is missing a field the core reads
+  ok   a record with no stops -- REFUSED Testoor: the request is missing a field the core reads
+  ok   a claim with no want -- REFUSED Testoor: the request is missing a field the core reads
+  ok   a route with no line -- REFUSED Testoor: the request is missing a field the core reads
+  ok   no meta -- REFUSED Testoor: the request is missing a field the core reads
+  ok   a meta with no wall time -- REFUSED Testoor: the request is missing a field the core reads
+  ok   no output -- REFUSED Testoor: the request is missing a field the core reads
+  ok   an output line whose time is no number -- REFUSED Testoor: a line of the tour's output has no numeric arrival time
+  ok   an output pair of one item -- REFUSED Testoor: a line of the tour's output has no numeric arrival time
+  FAIL a stop opened at 10^19 ms, with detail: written as the logbook writes a number past i64 (child) -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER {"file":"t.ring","dialect":"narrated","state":"unjudged","end":"finished","exit":0,"wall_ms":1000,"seed":null,"flaky":0,"weather":[],"kept":0,"diverged":0,"unreached":0,"unjudged":1,"stops":[{"title":"S","line":1,"state":"unjudged","wall_ms":0,"seed":null,"claims":[{"claim":"it works","kind":"sees","line":2,"state":"unjudged"}],"opened_ms":10000000000000000000.00,"closed_ms":10000000000000000000.00}],"routes":[]}
+  FAIL a property line whose counterexample nests 200,000 arrays, written back whole (child) -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 400443 same
+  FAIL a request holding 200,000 nested arrays in a member the verdict does not read (child) -- got STOPPED: the child wrote nothing and ended with code 5, wanted ANSWER {"file":"t.ring","dialect":"narrated","state":"unjudged","end":"finished","exit":0,"wall_ms":1000,"seed":null,"flaky":0,"weather":[],"kept":0,"diverged":0,"unreached":0,"unjudged":1,"stops":[{"title":"S","line":1,"state":"unjudged","wall_ms":0,"seed":null,"claims":[{"claim":"it works","kind":"sees","line":2,"state":"unjudged"}]}],"routes":[]}
+  ok   after a refusal the library answers the next call
+  (scene wall time: 386 ms)
+
+testoor T4 guard: 67 passed, 3 failed, 0 not run, of 70 assertions

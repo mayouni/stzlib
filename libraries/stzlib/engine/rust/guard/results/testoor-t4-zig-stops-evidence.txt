@@ -1,0 +1,26 @@
+testoor-t4-zig-stops-evidence.txt -- the Zig library's answers to the three child cases of testoor_t4_guard.haro (scene 3)
+stzlib-rust batch 6, unit T4, phase 2, 2026-12-03. Guard and fixtures frozen at 4aca9ce88 (every fixture's SHA-256 checked
+against MANIFEST.txt before the runs: 176 of 176). Zig library: <desk-engine>/zig-out/bin/stz_testoor.dll (built at stzlib
+9f08c4dec, ReleaseSafe). Runtime: haro.exe built from haro main (vm/zig-out/bin). TESTOOR_SCHEDULE unset, and TEMP and TMP a
+fresh empty folder (<temp>) for every run.
+
+1. In the guard (testoor-t4-zig-9f08c4dec-releasesafe.txt, scene 3), each child wrote nothing and the host stopped:
+     detailbig  a stop opened at 10^19 ms, with detail                          STOPPED, code 3
+     deepprop   a property line whose counterexample nests 200,000 arrays       STOPPED, code 3
+     deep       a request holding 200,000 nested arrays in a member             STOPPED, code 5
+
+2. Each child alone, from the guard folder (haro testoor_t4_refusal.haro <case>); standard output was empty every time,
+   and the exit code was 3 on this run (it moves between 3 and 5 from one run to the next, as in T1 to T3):
+     detailbig  standard error: "thread <n> panic: integer part of floating point value out of bounds", then frames in
+                stz_testoor.dll (no symbols)
+     deepprop   standard error: "Stack Overflow" / "aborting due to recursive panic"
+     deep       standard error: "Stack Overflow" / "aborting due to recursive panic"
+
+READING.
+  - detailbig: testoor_logbook.zig tourJsonIn writes a stop's opened and closed times, with detail, as
+    @intFromFloat(@round(st.opened * 1000.0)); 10^19 is past i64, and ReleaseSafe panics.
+  - deepprop: the property line is read by testoor_json.zig's recursive reader when the self-describing tour is adopted
+    (testoor_property.zig parseLine), and its writeValue would recurse too (TESTOOR-DEEPJSON-01).
+  - deep: the request itself is read by the recursive reader (TESTOOR-DEEPJSON-01).
+  A panic is no error Haro can catch: the host stops. The Rust library writes such a time as the logbook writes every
+  other number (fmtNum), and reads and writes JSON with its own stack; it answers all three (testoor-t4-rust-first.txt).

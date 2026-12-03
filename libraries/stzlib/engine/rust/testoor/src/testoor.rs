@@ -1,9 +1,8 @@
 //! The 14 names of the testoor group, as ring_bridge_testoor.zig at stzlib 9f08c4dec answers them.
 //!
-//! The group is ported in five units (TESTOOR-SPLIT-01). Every name is registered from unit T1, in the Reg table's
-//! order; a name whose unit is not yet ported refuses with "<name>: not ported until unit T<n>". Ported in T1: world,
-//! nodeslot, nodehit, nodehitid, nodes, routes, routesprose; in T2: property; in T3: impact; in T4: verdict. To come:
-//! runjson, runprose, runexit and tourprose (T5).
+//! The group was ported in five units (TESTOOR-SPLIT-01), every name registered from unit T1 in the Reg table's order:
+//! in T1 world, nodeslot, nodehit, nodehitid, nodes, routes and routesprose; in T2 property; in T3 impact; in T4
+//! verdict; in T5 runjson, runprose, runexit and tourprose. All 14 answer.
 //!
 //! The world of one tour and the node counters are kept per thread, as the Zig keeps them (`threadlocal`): Haro keeps
 //! one of each per virtual machine, and they live in the engine, never in a Haro object.
@@ -22,10 +21,6 @@ thread_local! {
 /// The node counters of this thread, for the hand-written natives.
 pub fn with_nodes<R>(f: impl FnOnce(&mut Counters) -> R) -> R {
     NODES.with(|n| f(&mut n.borrow_mut()))
-}
-
-fn not_ported(unit: &str) -> String {
-    format!("not ported until unit {unit}")
 }
 
 // ---- T1 ------------------------------------------------------------------------------------------------------------
@@ -88,20 +83,24 @@ pub fn verdict(request: &[u8]) -> Result<Vec<u8>, String> {
     api::verdict_json(request).map_err(|e| e.message())
 }
 
-// ---- T5, not yet ported ----------------------------------------------------------------------------------------------
+// ---- T5 ------------------------------------------------------------------------------------------------------------
 
-pub fn run_json(_request: &[u8]) -> Result<Vec<u8>, String> {
-    Err(not_ported("T5"))
+/// runjson(request): the run as the logbook writes it
+pub fn run_json(request: &[u8]) -> Result<Vec<u8>, String> {
+    api::run_json(request).map_err(|e| e.message())
 }
 
-pub fn run_prose(_request: &[u8]) -> Result<Vec<u8>, String> {
-    Err(not_ported("T5"))
+/// runprose(request): the run as a terminal shows it
+pub fn run_prose(request: &[u8]) -> Result<Vec<u8>, String> {
+    api::run_prose(request).map_err(|e| e.message())
 }
 
-pub fn run_exit(_request: &[u8]) -> Result<i64, String> {
-    Err(not_ported("T5"))
+/// runexit(request): the runner's exit code
+pub fn run_exit(request: &[u8]) -> Result<i64, String> {
+    api::run_exit(request).map_err(|e| e.message())
 }
 
-pub fn tour_prose(_request: &[u8]) -> Result<Vec<u8>, String> {
-    Err(not_ported("T5"))
+/// tourprose(tour): one tour as a terminal shows it
+pub fn tour_prose(request: &[u8]) -> Result<Vec<u8>, String> {
+    api::tour_prose_json(request).map_err(|e| e.message())
 }

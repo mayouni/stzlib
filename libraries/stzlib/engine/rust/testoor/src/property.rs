@@ -214,12 +214,32 @@ pub fn write_record(b: &mut Buf, r: &Record) {
     b.c(b'}');
 }
 
-/// A property line a tour printed, read (unit T4): its id and whether it held, and the record written back in the
-/// core's key order. The Zig keeps the record, which points into the line's own JSON; this keeps what is read of it.
+/// A property record as a tour carries it (units T4 and T5): what the verdict, the ladder and the prose read of it, the
+/// record written back in the core's key order, and the line the prose writes under a property that did not hold. The
+/// Zig keeps the record, which points into the JSON it was read from; this keeps what is read of it.
 pub struct Line {
     pub id: Vec<u8>,
     pub held: bool,
+    pub exhaustive: bool,
+    pub nodes: Option<Vec<Vec<u8>>>,
     pub record: Vec<u8>,
+    pub counterexample: Vec<u8>,
+}
+
+/// what a tour keeps of a record
+pub fn summarize(r: &Record) -> Line {
+    let mut b = Buf::new();
+    write_record(&mut b, r);
+    let mut c = Buf::new();
+    write_counterexample(&mut c, r);
+    Line {
+        id: r.id.to_vec(),
+        held: r.held,
+        exhaustive: r.exhaustive,
+        nodes: r.nodes.as_ref().map(|ns| ns.iter().map(|n| n.to_vec()).collect()),
+        record: b.done(),
+        counterexample: c.done(),
+    }
 }
 
 /// `[testoor property {...}]`, trimmed; None when it is not one, or is malformed (it then stays ordinary output)
@@ -233,9 +253,30 @@ pub fn parse_line(t: &[u8]) -> Option<Line> {
     }
     let doc = crate::json::parse(body).ok()?;
     let r = from_value(doc.root())?;
-    let mut b = Buf::new();
-    write_record(&mut b, &r);
-    Some(Line { id: r.id.to_vec(), held: r.held, record: b.done() })
+    Some(summarize(&r))
+}
+
+/// the line under a tour's prose for a property that did not hold
+pub fn write_counterexample(b: &mut Buf, r: &Record) {
+    b.s(b"    counterexample  ");
+    b.s(r.id);
+    b.s(b"  ");
+    match r.counterexample {
+        Some(c) => write_value(b, c),
+        None => b.s(b"(none given)"),
+    }
+    b.s(b"  (");
+    match r.seed {
+        Some(s) => {
+            b.s(b"seed ");
+            b.num(s);
+        }
+        None => b.s(b"no seed"),
+    }
+    let n = r.shrinks.unwrap_or(0);
+    b.s(b", ");
+    b.int(n);
+    b.s(if n == 1 { b" shrink)" } else { b" shrinks)" });
 }
 
 /// a cheap test a reader can make without parsing: the line has a property's shape

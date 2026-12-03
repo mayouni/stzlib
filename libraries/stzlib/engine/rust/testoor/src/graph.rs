@@ -465,7 +465,7 @@ pub struct Hit {
 /// one row of a tour's nodes record
 pub struct NodeEv {
     pub id: Vec<u8>,
-    pub evidence: &'static [u8],
+    pub evidence: Vec<u8>,
     pub hits: i64,
 }
 
@@ -498,11 +498,11 @@ pub fn node_evidence(g: Option<&Graph>, reported: &[Hit], names: &[&[u8]]) -> Ve
         for n in &gr.nodes {
             let hits = reported.iter().filter(|h| same_id(gr.fold, &h.id, n.id)).fold(0i64, |t, h| t.saturating_add(h.hits));
             if hits > 0 {
-                out.push(NodeEv { id: n.id.to_vec(), evidence: b"observed", hits });
+                out.push(NodeEv { id: n.id.to_vec(), evidence: b"observed".to_vec(), hits });
                 continue;
             }
             if names.iter().any(|nm| same_id(gr.fold, nm, n.name)) {
-                out.push(NodeEv { id: n.id.to_vec(), evidence: b"named", hits: 0 });
+                out.push(NodeEv { id: n.id.to_vec(), evidence: b"named".to_vec(), hits: 0 });
             }
         }
         return out;
@@ -513,7 +513,7 @@ pub fn node_evidence(g: Option<&Graph>, reported: &[Hit], names: &[&[u8]]) -> Ve
             continue;
         }
         // a first report of zero hits proves nothing, but a later report may add to it
-        out.push(NodeEv { id: h.id.clone(), evidence: b"observed", hits: h.hits });
+        out.push(NodeEv { id: h.id.clone(), evidence: b"observed".to_vec(), hits: h.hits });
     }
     // drop the ones that never got a hit
     out.retain(|o| o.hits > 0);
