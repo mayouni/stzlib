@@ -1,0 +1,253 @@
+# stzAgentMind -- a Softanzuter thinking over an agent's memory (Softanzuter rung S2b-2; SOFTANZA_SOFTANZUTER.md)
+#
+# An agent thinks before it acts. The Softanzuter (base/regex/stzSoftanzuter.haro) is Haro alone and holds its own
+# facts; an agent's memory is a knowledge graph where every fact carries where it came from and when it was learned,
+# and the gates of governance read both. This file joins the two:
+#
+#   1. the memory's own facts are the mind's seeds;
+#   2. the mind thinks what the agent perceived, to a settled state;
+#   3. what the mind read and concluded is written into the memory, and what it no longer concludes is taken out.
+#
+# THREE RULES KEEP A CONCLUSION FROM BEING WORTH MORE THAN ITS GROUND, and no caller can turn them off:
+#
+#   the weakest source   a conclusion that rests on a claim taken over and not yet checked (inherited:<agent>) carries
+#                        that source, so the fact gate refuses it as it refuses the claim; one that rests on a field a
+#                        model proposed (model:<agent>) carries that source; any other is derived:<rule>, and what a
+#                        reader took from an input is perceived:<faculty>. None of these may become the target of an
+#                        effect: the target admission rule admits declared and read, and nothing else.
+#   the oldest time      a conclusion is as old as the oldest fact it rests on, so a stale measure does not come back
+#                        fresh through a rule.
+#   no ground, no fact   the mind's conclusions are thought again at every step from the memory's own facts; one that
+#                        is no longer reached is forgotten.
+#
+#   oMind = StzSoftanzuterQ()
+#   oMind.AddRule("reorder", [ [ "stock", "level", "low" ] ], [ [ "stock", "needs", "order" ] ])
+#   oAgent.GiveMind(oMind)            # stzPIAgent thinks with it before each pass over its skills
+#   oAgent.Pursue()
+
+# TRUE if a fact's provenance says the agent's mind wrote it.
+func StzMindIsOwn(vMeta)
+	if not IsList(vMeta)
+		return false
+	end
+	if not StzIsTrue(HasKey(vMeta, :derivedby))
+		return false
+	end
+	tBy = vMeta[:derivedby]
+	if not IsString(tBy)
+		return false
+	end
+	return Left(tBy, 12) = "softanzuter:"
+end
+
+# A term of a fact as the memory holds it: a text as it is, a number in figures; "" for anything else.
+func StzMindTermText(xTerm)
+	if IsString(xTerm)
+		return xTerm
+	end
+	if IsNumber(xTerm)
+		return String(xTerm)
+	end
+	return ""
+end
+
+# How weak a source is for a conclusion that rests on it: 3 a claim taken over and not checked, 2 a model's field,
+# 1 a perception, 0 any other.
+func StzMindSourceRank(tSource)
+	tClass = StzFactSourceClass(tSource)
+	if tClass = "inherited"
+		return 3
+	end
+	if tClass = "model"
+		return 2
+	end
+	if tClass = "perceived"
+		return 1
+	end
+	return 0
+end
+
+# One step of thinking for an agent: the mind settles over the memory's facts and what was perceived, and the memory
+# is brought level with what the mind holds.
+#
+#   oMind      a stzSoftanzuter, its readers and rules added
+#   oMemory    the agent's stzAgentMemory
+#   xInput     what the agent perceived, such as a person's line; "" when nothing
+#   returns    a report [ :settled, :rounds, :kept, :dropped, :notkept, :failures, :refusals ]: whether the thoughts
+#              settled (1 or 0), the rounds taken, how many of the mind's facts the memory holds, how many earlier
+#              conclusions were taken out, the facts the memory could not hold each with its reason, and the numbers of
+#              failures and refusals among the mind's thoughts
+#   note       the memory holds texts: a number is written in figures, and a value with a blank or a list is reported
+#              in :notkept and left in the mind alone
+func StzMindSettleIntoMemory(oMind, oMemory, xInput)
+	nNow = StzEngineTimeNowMs()
+
+	# 1. the memory's own facts are the seeds; what the mind concluded before is set aside, to be concluded again
+	vFacts = oMemory.GraphQ().Facts()
+	oMind.ClearSeeds()
+	vSeedSource = []
+	vSeedAt = []
+	vOld = []
+	nFacts = Len(vFacts)
+	for nF = 1 to nFacts
+		vFact = vFacts[nF]
+		vMeta = oMemory.ProvenanceOf(vFact[1], vFact[2], vFact[3])
+		tSource = ""
+		nAt = nNow
+		if StzIsTrue(HasKey(vMeta, :source))
+			tSource = StzMindTermText(vMeta[:source])
+		end
+		if StzIsTrue(HasKey(vMeta, :learnedat))
+			if IsNumber(vMeta[:learnedat])
+				nAt = vMeta[:learnedat]
+			end
+		end
+		if StzMindIsOwn(vMeta)
+			vOld + [ vFact[1], vFact[2], vFact[3] ]
+		else
+			nId = oMind.SeedXT(vFact[1], vFact[2], vFact[3], tSource)
+			if nId > Len(vSeedSource)
+				vSeedSource + tSource
+				vSeedAt + nAt
+			end
+		end
+	end
+
+	# 2. the mind thinks
+	oMind.Think(xInput)
+
+	# 3. what the mind holds, each fact with the weakest source and the oldest time it rests on
+	vThoughts = oMind.Thoughts()
+	vWant = []
+	vNotKept = []
+	nThoughts = Len(vThoughts)
+	for nT = 1 to nThoughts
+		vThought = vThoughts[nT]
+		vWrote = vThought[:wrote]
+		if Len(vWrote) != 3
+			loop
+		end
+		tSub = StzMindTermText(vWrote[1])
+		tPred = StzMindTermText(vWrote[2])
+		tObj = StzMindTermText(vWrote[3])
+		if tSub = "" or tPred = "" or tObj = ""
+			vNotKept + [ vWrote, "the memory holds texts and numbers, and one term of this fact is neither" ]
+			loop
+		end
+		vSteps = oMind.WhyXT(vThought[:id])
+		nRank = 0
+		tWeakest = ""
+		nOldest = nNow
+		tRests = ""
+		nSteps = Len(vSteps)
+		for nS = 1 to nSteps
+			vStep = vSteps[nS]
+			if vStep[:kind] = "seeded"
+				nSeed = vStep[:id]
+				if nSeed <= Len(vSeedSource)
+					nThis = StzMindSourceRank(vSeedSource[nSeed])
+					if nThis > nRank
+						nRank = nThis
+						tWeakest = vSeedSource[nSeed]
+					end
+					if vSeedAt[nSeed] < nOldest
+						nOldest = vSeedAt[nSeed]
+					end
+				end
+				vSeedFact = vStep[:wrote]
+				tRests = tRests + "(" + StzMindTermText(vSeedFact[1]) + " " + StzMindTermText(vSeedFact[2]) + " " + StzMindTermText(vSeedFact[3]) + ")"
+			end
+		end
+		tSource = StzFactSourceDerived(vThought[:rule])
+		if vThought[:kind] = "read"
+			tSource = StzFactSourcePerceived(vThought[:faculty])
+		end
+		if nRank >= 2
+			tSource = tWeakest
+		end
+		vWant + [ StzLower(tSub), StzLower(tPred), StzLower(tObj), tSource, nOldest,
+		          "softanzuter:" + vThought[:faculty] + "/" + vThought[:rule], tRests ]
+	end
+
+	# 4. the memory is brought level: an earlier conclusion no longer reached is forgotten ...
+	nDropped = 0
+	nOld = Len(vOld)
+	nWant = Len(vWant)
+	for nO = 1 to nOld
+		bStill = false
+		for nW = 1 to nWant
+			if vWant[nW][1] = vOld[nO][1] and vWant[nW][2] = vOld[nO][2] and vWant[nW][3] = vOld[nO][3]
+				bStill = true
+				exit
+			end
+		end
+		if not bStill
+			oMemory.Forget(vOld[nO][1], vOld[nO][2], vOld[nO][3])
+			nDropped = nDropped + 1
+		end
+	end
+	# ... and each fact the mind holds is in the memory with its source and its time
+	nKept = 0
+	for nW = 1 to nWant
+		vOne = vWant[nW]
+		if oMemory.Fact(vOne[1], vOne[2], vOne[3]) = 1
+			vMeta = oMemory.ProvenanceOf(vOne[1], vOne[2], vOne[3])
+			if not StzMindIsOwn(vMeta)
+				# the memory's own fact stands: a conclusion does not take it over
+				loop
+			end
+			bSame = false
+			if StzIsTrue(HasKey(vMeta, :source)) and StzIsTrue(HasKey(vMeta, :learnedat))
+				if StzMindTermText(vMeta[:source]) = vOne[4]
+					if not (vMeta[:learnedat] < vOne[5] or vMeta[:learnedat] > vOne[5])
+						bSame = true
+					end
+				end
+			end
+			if bSame
+				nKept = nKept + 1
+				loop
+			end
+			oMemory.Forget(vOne[1], vOne[2], vOne[3])
+		end
+		try
+			oMemory.LearnXT(vOne[1], vOne[2], vOne[3], [ [ "source", vOne[4] ], [ "learnedat", vOne[5] ],
+			                                             [ "derivedby", vOne[6] ], [ "restson", vOne[7] ] ])
+			nKept = nKept + 1
+		catch oErr
+			vNotKept + [ [ vOne[1], vOne[2], vOne[3] ], oErr.Message() ]
+		end
+	end
+
+	nSettled = 0
+	if oMind.Settled()
+		nSettled = 1
+	end
+	return [ [ "settled", nSettled ], [ "rounds", oMind.Rounds() ], [ "kept", nKept ], [ "dropped", nDropped ],
+	         [ "notkept", vNotKept ], [ "failures", Len(oMind.Failures()) ], [ "refusals", Len(oMind.Refusals()) ] ]
+end
+
+# The sentence an agent's trace keeps for one thinking step, from its report.
+func StzMindThinkingWhy(vReport)
+	if Len(vReport) = 0
+		return "the mind did not think"
+	end
+	tWhy = "the mind thought " + String(vReport[:rounds]) + " round(s)"
+	if vReport[:settled] = 0
+		tWhy = tWhy + " and did not settle"
+	end
+	tWhy = tWhy + "; the memory holds " + String(vReport[:kept]) + " of its fact(s)"
+	if vReport[:dropped] > 0
+		tWhy = tWhy + ", " + String(vReport[:dropped]) + " earlier conclusion(s) taken out"
+	end
+	if Len(vReport[:notkept]) > 0
+		tWhy = tWhy + ", " + String(Len(vReport[:notkept])) + " not kept"
+	end
+	if vReport[:failures] > 0
+		tWhy = tWhy + ", " + String(vReport[:failures]) + " failure(s)"
+	end
+	if vReport[:refusals] > 0
+		tWhy = tWhy + ", " + String(vReport[:refusals]) + " refusal(s)"
+	end
+	return tWhy
+end
