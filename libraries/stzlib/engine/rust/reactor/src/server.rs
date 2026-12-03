@@ -426,7 +426,8 @@ pub fn connect(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32) -> i64 {
 /// startConnect and onChanConnect: dialed, then announced (accept) and run as an accepted connection is; a dial that
 /// fails closes the connection (a closed event for it).
 fn dial(inner: &Arc<Inner>, sid: u64, cid: u64, mode: Mode, addr: SocketAddr, c: &Arc<ConnShared>, rx: Receiver<Op>) {
-    let Ok(stream) = TcpStream::connect(addr) else {
+    // libuv's rule, as the TCP request: a refused loopback dial fails at once
+    let Ok(stream) = crate::loopback::connect(&addr, None, crate::loopback::Rule::Libuv) else {
         close_now(c);
         finalize(inner, sid, cid);
         return;

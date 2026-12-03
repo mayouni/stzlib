@@ -30,7 +30,7 @@ use crate::uv;
 use std::collections::{BinaryHeap, HashMap};
 use std::cmp::Reverse;
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::ToSocketAddrs;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -451,7 +451,8 @@ fn tcp_exchange(inner: &Inner, host: &[u8], port: u16, payload: &[u8]) -> (i32, 
         Ok(Some(a)) => a,
         _ => return (uv::EAI_NONAME, Vec::new()),
     };
-    let mut s = match TcpStream::connect(addr) {
+    // libuv's rule: no SYN retransmissions to 127.0.0.0/8 and ::1, so a refused loopback connect fails at once
+    let mut s = match crate::loopback::connect(&addr, None, crate::loopback::Rule::Libuv) {
         Ok(s) => s,
         Err(e) => return (uv::code(&e), Vec::new()),
     };

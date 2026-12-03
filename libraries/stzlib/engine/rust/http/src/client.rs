@@ -11,8 +11,9 @@
 //! cookiejar, acceptencoding, followredirects, and the TLS options (verifyssl, sslcert, sslkey), which plain http
 //! does not use.
 //!
-//! A failure is described in the words of curl_easy_strerror ("Couldn't connect to server", "Timeout was reached",
-//! ...), so a caller reading the last error reads what it read from libcurl.
+//! A failure is described in the words of curl_easy_strerror of the vendored libcurl 8.22.0, lib/strerror.c ("Could
+//! not connect to server", "Timeout was reached", ...), so a caller reading the last error reads what it read from
+//! libcurl. A connect refused on 127.0.0.1 or ::1 fails at once, as libcurl's does (loopback.rs, RUST-LOOPBACKRTO-01).
 //!
 //! Differences from the Zig column, each recorded in the batch report:
 //! * https is refused as "Unsupported protocol" (HTTP-HTTPS-01: TLS is owed over the vendored Mbed TLS before the
@@ -444,7 +445,7 @@ fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) ->
         Err(_) => Vec::new(),
     };
     if addrs.is_empty() {
-        return Err(curl(if proxy { "Couldn't resolve proxy name" } else { "Couldn't resolve host name" }));
+        return Err(curl(if proxy { "Could not resolve proxy name" } else { "Could not resolve hostname" }));
     }
     let mut timed_out = false;
     for addr in addrs {
@@ -452,10 +453,8 @@ fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) ->
         if let Some(rem) = clock.wait()?.filter(|_| clock.deadline.is_some()) {
             limit = Some(limit.map_or(rem, |l| l.min(rem)));
         }
-        let r = match limit {
-            Some(l) => TcpStream::connect_timeout(&addr, l.max(Duration::from_millis(1))),
-            None => TcpStream::connect(addr),
-        };
+        // libcurl's rule: no SYN retransmissions to 127.0.0.1 and ::1, so a refused loopback connect fails at once
+        let r = crate::loopback::connect(&addr, limit, crate::loopback::Rule::Curl);
         match r {
             Ok(s) => {
                 let _ = s.set_nodelay(true);
@@ -468,7 +467,7 @@ fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) ->
             }
         }
     }
-    Err(curl(if timed_out { "Timeout was reached" } else { "Couldn't connect to server" }))
+    Err(curl(if timed_out { "Timeout was reached" } else { "Could not connect to server" }))
 }
 
 fn take_idle(host: &str, port: u16) -> Option<Conn> {
@@ -983,7 +982,7 @@ fn is_timeout(e: &Fail) -> bool {
 
 /// A proxy given as "host:port" or "http://host:port"; libcurl's default proxy port is 1080.
 fn parse_proxy(p: &[u8]) -> Result<(String, u16), Fail> {
-    let text = std::str::from_utf8(p).map_err(|_| curl("Couldn't resolve proxy name"))?;
+    let text = std::str::from_utf8(p).map_err(|_| curl("Could not resolve proxy name"))?;
     let rest = match text.find("://") {
         Some(i) => {
             if !text[..i].eq_ignore_ascii_case("http") {
@@ -996,17 +995,17 @@ fn parse_proxy(p: &[u8]) -> Result<(String, u16), Fail> {
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     let authority = authority.rsplit('@').next().unwrap_or(authority);
     let (host, port) = if let Some(r6) = authority.strip_prefix('[') {
-        let close = r6.find(']').ok_or_else(|| curl("Couldn't resolve proxy name"))?;
+        let close = r6.find(']').ok_or_else(|| curl("Could not resolve proxy name"))?;
         let port = r6[close + 1..].strip_prefix(':').and_then(|p| p.parse::<u16>().ok()).unwrap_or(1080);
         (r6[..close].to_string(), port)
     } else {
         match authority.rfind(':') {
-            Some(i) => (authority[..i].to_string(), authority[i + 1..].parse::<u16>().map_err(|_| curl("Couldn't resolve proxy name"))?),
+            Some(i) => (authority[..i].to_string(), authority[i + 1..].parse::<u16>().map_err(|_| curl("Could not resolve proxy name"))?),
             None => (authority.to_string(), 1080),
         }
     };
     if host.is_empty() {
-        return Err(curl("Couldn't resolve proxy name"));
+        return Err(curl("Could not resolve proxy name"));
     }
     Ok((host, port))
 }

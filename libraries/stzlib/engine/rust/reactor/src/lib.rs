@@ -13,6 +13,8 @@ mod client;
 #[allow(dead_code)]
 #[path = "../../http/src/cookies.rs"]
 mod cookies;
+#[path = "../../http/src/loopback.rs"]
+mod loopback;
 
 mod calib;
 mod framing;
