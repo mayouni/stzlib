@@ -288,6 +288,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_logic"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_matrix"
 version = "0.1.0"
 dependencies = [
