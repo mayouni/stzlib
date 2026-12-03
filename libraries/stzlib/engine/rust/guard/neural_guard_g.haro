@@ -1,0 +1,922 @@
+# neural_guard_g.haro -- part G of the neural guard (NEURAL-SPLIT-01): vision; loaded by neural_guard.haro,
+# which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# The contract as vision.zig, bpe.zig, clip_text.zig, owl.zig and ring_bridge_neural.zig write it at stzlib 9f08c4dec:
+#   * a picture crosses as its raw bytes with its width, height and bytes a pixel (1 or 2: gray, its first byte; 3 or
+#     more: RGB, its first three); boxes come back in its own pixels. A faculty that runs a model writes one model.run
+#     record first (stzengineneuralrunrecords()[1] counts them); on failure it answers [] ("" for a mask or a map, 0 for
+#     an embedding id) and leaves its sentence in stzengineneuralocrgrapherror().
+#   * classify: the k best of the model's labels, [ label, score, index ], best first; the scores are a softmax.
+#   * faces (YuNet, side 640) and objects (YOLOX, side 416): every anchor whose score is at or above the threshold,
+#     then non-maximum suppression; a score is at most 1 (a square root of two values clamped to 0..1; a product of two
+#     sigmoids). With the threshold 0 and a suppression threshold of 2 (no overlap is above 2) every anchor answers:
+#     80^2 + 40^2 + 20^2 = 8400 faces of 15 numbers, 52^2 + 26^2 + 13^2 = 3549 objects of 7, and with tiles = 2 on a
+#     picture of at least 64 x 64, four tiles more: 5 x 3549 = 17745. Rows come best first.
+#   * the embeddings (SigLIP2) are L2-normalised, 768 numbers; the text side reads its own tokenizer (bpe.zig) to 64
+#     ids. clip: HF's CLIPTokenizer to 16 ids; the query embedding, 512 numbers. OWL-ViT: the picture SQUASHED to 768 x
+#     768 by PIL's bicubic and normalised with CLIP's mean and std (owlpixels answers that tensor, 7,077,888 bytes);
+#     576 patches; scores are sigmoids (at most 1); heads are [ shift, scale ] per patch, scale = elu + 1 (above 0).
+#   * saliency (U2-Net-p, side 320): a mask of w x h bytes, min-max normalised, so a 320 x 320 picture (whose resize is
+#     the identity) gives 0 and 255 both; depth: w x h little-endian f32. MobileSAM: an embedding id per picture, kept
+#     (the same pixels again answer the same id, "cached"), at most 8, the oldest first out; a mask is w x h bytes of 0
+#     or 255; the mask chosen is never the first of the four (argmax of iou + [-500, 0, 0, 0]).
+#
+# REFERENCES, fixed before either library ran: the CLIP ids are Hugging Face's own (base/test/image/_golden/
+# owlvit_tokens.tsv, 98 prompts), the CLIP embeddings HF's (owlvit_text_embed.tsv, 6 decimals); the OWL tensor's
+# samples are PIL 12.3.0's own resize and numpy in float32, on the picture GPic(40, 30, 3, 5) (scene G.4 says how);
+# the SigLIP2 ids were computed from the model file's own tokenizer by a reader of the GGUF format and a BPE written
+# apart from both libraries; the labels are the model files' own (stz.graph.labels).
+#
+# DIFFERENCES FROM THE ZIG COLUMN asserted here: owlheads writes its model.run record (scene G.1; the Zig's runs the
+# model with none); the arguments are typed (scene G.12: a negative or fractional size, count or id, a threshold or a
+# point that is not finite, a text for a number are refused; the Zig converts them, and a negative size stops its
+# host); short pixels and a width of 0 answer the failure value (the Zig's host stops).
+#
+# MODELS, all on this machine, in the folder STZ_VISION_MODELS names (the image desk's vision model folder; the guard
+# has no default, so a run sets it), each loaded only with the digest its SHA256SUMS records:
+#   mobilenetv3_large.gguf 21,929,440 bytes 8212129167ce1196121602d9c9756d81c2182ec722453ea4463a2f4283c9b48f
+#   yunet_2023mar.gguf 225,856 f98be07de91e64b35beca64776838c3c2d940a89600dcbfd4968cc1e46cc62e7
+#   yolox_nano.gguf 3,649,856 71e40dcc100b074b2329710c912f0ba03bc96b503a2b8174d27caf762480894c
+#   siglip2_vision.gguf 371,573,184 ebd7fa83451175d2c1f8cbe6ba1c06d2e0638d99b9cad5e1e0a67c11ae0c9e81
+#   siglip2_text.gguf 1,147,148,448 c8a687c42fcde7ecd0e6dd00181f421b60c2395c4d0cc5a5082c5761196308b3
+#   u2netp.gguf 4,534,784 3f17c1f9d27927eec870592edb4988dac18ba0c04d59a43f9a6d62eb4c9c9c07
+#   depth_anything_v2_small.gguf 98,874,784 6f8fe64f65549d9cb289f42f001383da6e8ac3c2a7eef90cfba1849044c8c0af
+#   mobile_sam_encoder.gguf 27,834,464 fc3d5bd50c0163c5e805950531772b500b15d874b5d76e25720ddf675fa17d99
+#   mobile_sam_decoder.gguf 24,644,768 e8f88eed79a397cd837b7fea4eea984e978de3f2908d22e7f9b065b97d0b0b04
+#   owlvit_vision.gguf 357,800,608 8eb60b8af557d99812a3f22744759b113cd56f23694c86df4394b1823e7c93bc
+#   owlvit_text.gguf 253,611,360 312d784561684f64061e81b1d66dee8de710ae744d155cc3bfd628cf08d953ab
+#   owlvit_vocab.json 1,059,962 e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349
+#   owlvit_merges.txt 524,619 9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a
+# No model is owed. The pictures are made here (GPic, GStripes, GGray); no picture file is read.
+#
+# THE LAW. Frozen with neural_guard.haro once part G's scenes are written (stzlib-rust batch 6, 2026-12-03), before
+# any library runs under them; never edited to pass.
+#
+# ASSERTION COUNT: 172 -- 19 for the seam, 7 for the records, 28 for the CLIP ids, 7 for the CLIP embedding, 19 for
+# the OWL tensor, 9 for OWL's scores, finds and heads, 14 for classify, 11 for faces and objects, 12 for the
+# embeddings and SigLIP2's ids, 5 for saliency and depth, 14 for MobileSAM, 4 for failures, 23 for the input rule.
+
+func PartGCount
+	return 172
+end
+
+func PartG
+	Scene("G.0 the seam: each of the 19 names answers", "g", 0)
+	Scene("G.1 the run records, and the names that run nothing", "g", 1)
+	Scene("G.2 CLIP's query ids: Hugging Face's own", "g", 2)
+	Scene("G.3 CLIP's query embedding: Hugging Face's own", "g", 3)
+	Scene("G.4 OWL-ViT's picture tensor: PIL's own resize", "g", 4)
+	Scene("G.5 OWL-ViT: scores, finds and heads", "g", 5)
+	Scene("G.6 classify", "g", 6)
+	Scene("G.7 faces and objects: every anchor, then none", "g", 7)
+	Scene("G.8 the SigLIP2 embeddings and ids", "g", 8)
+	Scene("G.9 saliency and depth", "g", 9)
+	Scene("G.10 MobileSAM: embeddings kept, masks", "g", 10)
+	Scene("G.11 failures and their sentences", "g", 11)
+	Scene("G.12 the input rule, and no stop of the host", "g", 12)
+end
+
+func SceneG(nWhich)
+	if nWhich = 0
+		SceneGSeam()
+	elseif nWhich = 1
+		SceneGRecords()
+	elseif nWhich = 2
+		SceneGClipIds()
+	elseif nWhich = 3
+		SceneGClipEmbed()
+	elseif nWhich = 4
+		SceneGOwlTensor()
+	elseif nWhich = 5
+		SceneGOwl()
+	elseif nWhich = 6
+		SceneGClassify()
+	elseif nWhich = 7
+		SceneGDetect()
+	elseif nWhich = 8
+		SceneGEmbed()
+	elseif nWhich = 9
+		SceneGMaps()
+	elseif nWhich = 10
+		SceneGSam()
+	elseif nWhich = 11
+		SceneGFailures()
+	else
+		SceneGInput()
+	end
+end
+
+# ---- the helpers of part G ------------------------------------------------------------------------------------------------
+
+# the folder of the vision models
+func GDir
+	return SysGet("STZ_VISION_MODELS")
+end
+
+# a model file of that folder
+func GM(tName)
+	return GDir() + "/" + tName
+end
+
+# nW x nH pixels of nC bytes: byte nCh of the pixel at column i, row j is (i*7 + j*13 + nCh*29 + nSeed) % 256
+func GPic(nW, nH, nC, nSeed)
+	tOut = ""
+	for j = 0 to nH - 1
+		for i = 0 to nW - 1
+			for nCh = 0 to nC - 1
+				tOut = tOut + Char((i * 7 + j * 13 + nCh * 29 + nSeed) % 256)
+			end
+		end
+	end
+	return tOut
+end
+
+# nH equal rows of nW pixels of nC bytes: byte nCh of column i is (i*7 + nCh*29 + nSeed) % 256
+func GStripes(nW, nH, nC, nSeed)
+	tRow = ""
+	for i = 0 to nW - 1
+		for nCh = 0 to nC - 1
+			tRow = tRow + Char((i * 7 + nCh * 29 + nSeed) % 256)
+		end
+	end
+	return Copy(tRow, nH)
+end
+
+# the gray (i*7 + j*13 + nSeed) % 256 at column i, row j, in pixels of nC bytes: the gray once (1), three times (3),
+# or three times and an alpha of (i*5) % 256 (4)
+func GGray(nW, nH, nC, nSeed)
+	tOut = ""
+	for j = 0 to nH - 1
+		for i = 0 to nW - 1
+			tG = Char((i * 7 + j * 13 + nSeed) % 256)
+			if nC = 1
+				tOut = tOut + tG
+			elseif nC = 3
+				tOut = tOut + tG + tG + tG
+			else
+				tOut = tOut + tG + tG + tG + Char((i * 5) % 256)
+			end
+		end
+	end
+	return tOut
+end
+
+# bytes as lowercase hex
+func GHex(tBytes)
+	tDigits = "0123456789abcdef"
+	tOut = ""
+	nN = Len(tBytes)
+	for i = 1 to nN
+		nB = Ascii(tBytes[i])
+		tOut = tOut + tDigits[Floor(nB / 16) + 1] + tDigits[(nB % 16) + 1]
+	end
+	return tOut
+end
+
+# the four bytes of float number nIndex (from 0) of a little-endian f32 buffer, in hex
+func GHexAt(tBytes, nIndex)
+	nAt = nIndex * 4
+	if Len(tBytes) < nAt + 4
+		return "short: " + String(Len(tBytes)) + " bytes"
+	end
+	return GHex(tBytes[nAt + 1] + tBytes[nAt + 2] + tBytes[nAt + 3] + tBytes[nAt + 4])
+end
+
+# text as bytes, from hex
+func GUnhex(tHex)
+	tOut = ""
+	nI = 1
+	nN = Len(tHex)
+	while nI < nN
+		tOut = tOut + Char(FromHex(tHex[nI] + tHex[nI + 1]))
+		nI = nI + 2
+	end
+	return tOut
+end
+
+# a list's length, a text's length, or -1
+func GLen(xV)
+	if IsList(xV) or IsString(xV)
+		return Len(xV)
+	end
+	return -1
+end
+
+func GKind(xV)
+	if IsList(xV)
+		return "list"
+	end
+	if IsString(xV)
+		return "text"
+	end
+	if IsNumber(xV)
+		return "number"
+	end
+	return "other"
+end
+
+# a list's items joined by spaces (a list in a list as [..]), or what it is
+func GJoin(xV)
+	if not IsList(xV)
+		return GKind(xV) + ": " + String(xV)
+	end
+	tOut = ""
+	nN = Len(xV)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + " "
+		end
+		if IsList(xV[k])
+			tOut = tOut + "[" + GJoin(xV[k]) + "]"
+		else
+			tOut = tOut + String(xV[k])
+		end
+	end
+	return tOut
+end
+
+# 16 ids: the first n given, then zeros
+func GIds(tFirst)
+	vS = Split(tFirst, " ")
+	tOut = tFirst
+	for k = Len(vS) + 1 to 16
+		tOut = tOut + " 0"
+	end
+	return tOut
+end
+
+# 64 SigLIP2 ids: the first n given, then pad (0)
+func GIds64(tFirst)
+	vS = Split(tFirst, " ")
+	tOut = tFirst
+	for k = Len(vS) + 1 to 64
+		tOut = tOut + " 0"
+	end
+	return tOut
+end
+
+# runs asked (stzengineneuralrunrecords()[1]), part A0's count
+func GRuns
+	return stzengineneuralrunrecords()[1]
+end
+
+# the last failure's sentence
+func GErr
+	return stzengineneuralocrgrapherror()
+end
+
+# "yes" when a number is not NaN and not infinite
+func GFinite(xV)
+	if not IsNumber(xV)
+		return "no number"
+	end
+	tS = String(Float(xV))
+	if SubStr(tS, "nan") > 0 or SubStr(tS, "inf") > 0
+		return tS
+	end
+	return "yes"
+end
+
+# the L2 norm of a list of numbers
+func GNorm(vV)
+	nS = 0.0f
+	nN = Len(vV)
+	for k = 1 to nN
+		nS = nS + Float(vV[k]) * Float(vV[k])
+	end
+	return Sqrt(nS)
+end
+
+func GDot(vA, vB)
+	nS = 0.0f
+	nN = Len(vA)
+	for k = 1 to nN
+		nS = nS + Float(vA[k]) * Float(vB[k])
+	end
+	return nS
+end
+
+# "yes" when the first Len(vWant) numbers are each within nTol of vWant's, else the first miss
+func GFirstNear(vGot, vWant, nTol)
+	if not IsList(vGot)
+		return GKind(vGot)
+	end
+	nN = Len(vWant)
+	if Len(vGot) < nN
+		return "only " + String(Len(vGot)) + " numbers"
+	end
+	for k = 1 to nN
+		if not Near(Float(vGot[k]), vWant[k], nTol)
+			return "number " + String(k) + " is " + String(vGot[k])
+		end
+	end
+	return "yes"
+end
+
+# "yes" when x is within nTol of nWant
+func GNear(xV, nWant, nTol)
+	if not IsNumber(xV)
+		return GKind(xV)
+	end
+	if Near(Float(xV), nWant, nTol)
+		return "yes"
+	end
+	return String(xV)
+end
+
+# the smallest and the largest byte of a text, "min max"
+func GMinMax(tBytes)
+	nLo = 256
+	nHi = -1
+	nN = Len(tBytes)
+	for k = 1 to nN
+		nB = Ascii(tBytes[k])
+		if nB < nLo
+			nLo = nB
+		end
+		if nB > nHi
+			nHi = nB
+		end
+	end
+	return String(nLo) + " " + String(nHi)
+end
+
+# "yes" when every byte is 0 or 255
+func GBinary(tBytes)
+	nN = Len(tBytes)
+	for k = 1 to nN
+		nB = Ascii(tBytes[k])
+		if nB != 0 and nB != 255
+			return "byte " + String(k) + " is " + String(nB)
+		end
+	end
+	return "yes"
+end
+
+# "yes" when the item nAt of every row is a number not above the one before
+func GDescending(vRows, nAt)
+	if not IsList(vRows)
+		return GKind(vRows)
+	end
+	nN = Len(vRows)
+	for k = 2 to nN
+		if Float(vRows[k][nAt]) > Float(vRows[k - 1][nAt])
+			return "row " + String(k) + " is above the one before"
+		end
+	end
+	return "yes"
+end
+
+# the 80 labels of yolox_nano.gguf, in class order
+func GCoco
+	return Split("person|bicycle|car|motorcycle|airplane|bus|train|truck|boat|traffic light|fire hydrant|stop sign|parking meter|bench|bird|cat|dog|horse|sheep|cow|elephant|bear|zebra|giraffe|backpack|umbrella|handbag|tie|suitcase|frisbee|skis|snowboard|sports ball|kite|baseball bat|baseball glove|skateboard|surfboard|tennis racket|bottle|wine glass|cup|fork|knife|spoon|bowl|banana|apple|sandwich|orange|broccoli|carrot|hot dog|pizza|donut|cake|chair|couch|potted plant|bed|dining table|toilet|tv|laptop|mouse|remote|keyboard|cell phone|microwave|oven|toaster|sink|refrigerator|book|clock|vase|scissors|teddy bear|hair drier|toothbrush", "|")
+end
+
+# ---- scene G.0: the seam (19) ---------------------------------------------------------------------------------------------
+# Each name in its own try, on a 64 x 48 picture, so a name that raises fails its own assertion and not the scene.
+
+func SceneGSeam
+	tP = GPic(64, 48, 3, 3)
+	tV = GM("owlvit_vocab.json")
+	tMg = GM("owlvit_merges.txt")
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralvisionclassify(GM("mobilenetv3_large.gguf"), tP, 64, 48, 3, 3, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionclassify(k = 3) answers 3 rows", xA, 3)
+	xA = "raised"
+	try
+		xA = GKind(stzengineneuralvisionfaces(GM("yunet_2023mar.gguf"), tP, 64, 48, 3, 0.9f, 0.3f, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionfaces answers a list", xA, "list")
+	xA = "raised"
+	try
+		xA = GKind(stzengineneuralvisionobjects(GM("yolox_nano.gguf"), tP, 64, 48, 3, 0.5f, 0.45f, 4, 0))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionobjects answers a list", xA, "list")
+	xA = "raised"
+	try
+		xA = GKind(stzengineneuralvisionms())
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionms answers a number", xA, "number")
+	xA = "raised"
+	try
+		xA = GJoin(stzengineneuralclipids(tV, tMg, "a photo of a cat"))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("clipids(a photo of a cat): HF's 16 ids", xA, GIds("49406 320 1125 539 320 2368 49407"))
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralclipembed(GM("owlvit_text.gguf"), tV, tMg, "a photo of a cat", 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("clipembed answers 512 numbers", xA, 512)
+	xA = "raised"
+	try
+		xA = GKind(stzengineneuralowlfind(GM("owlvit_vision.gguf"), GM("owlvit_text.gguf"), tV, tMg, "cat", tP, 64, 48, 3, 0.1f, 0.3f, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("owlfind answers a list", xA, "list")
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralowlscores(GM("owlvit_vision.gguf"), GM("owlvit_text.gguf"), tV, tMg, "cat", tP, 64, 48, 3, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("owlscores for one query: 576 logits", xA, 576)
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralowlpixels(tP, 64, 48, 3))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("owlpixels: 768 x 768 x 3 f32, 7,077,888 bytes", xA, 7077888)
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralowlheads(GM("owlvit_vision.gguf"), tP, 64, 48, 3, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("owlheads: 576 x 2 numbers", xA, 1152)
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralvisionembedimage(GM("siglip2_vision.gguf"), tP, 64, 48, 3, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionembedimage: 768 numbers", xA, 768)
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralvisionembedtext(GM("siglip2_text.gguf"), "a cat", 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionembedtext: 768 numbers", xA, 768)
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralvisiontokens(GM("siglip2_text.gguf"), "a cat"))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visiontokens: 64 ids", xA, 64)
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralvisionsaliency(GM("u2netp.gguf"), tP, 64, 48, 3, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionsaliency: a 64 x 48 mask, 3072 bytes", xA, 3072)
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralvisiondepth(GM("depth_anything_v2_small.gguf"), tP, 64, 48, 3, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visiondepth: 64 x 48 f32, 12288 bytes", xA, 12288)
+	nId = 0
+	xA = "raised"
+	try
+		nId = stzengineneuralvisionsamembed(GM("mobile_sam_encoder.gguf"), tP, 64, 48, 3, 4)
+		xA = GKind(nId)
+		if xA = "number"
+			if nId >= 1
+				xA = "an id"
+			end
+		end
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionsamembed answers an id from 1", xA, "an id")
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralvisionsammask(GM("mobile_sam_decoder.gguf"), nId, 20, 15, 0, 0, 1, -1, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionsammask: a 64 x 48 mask, 3072 bytes", xA, 3072)
+	xA = "raised"
+	try
+		xA = GLen(stzengineneuralvisionsamlast())
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionsamlast: three numbers", xA, 3)
+	xA = "raised"
+	try
+		xA = stzengineneuralvisionsamfree(nId)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("visionsamfree answers 1", xA, 1)
+end
+
+# ---- scene G.1: the run records (7) ---------------------------------------------------------------------------------------
+# A faculty that runs a model writes ONE model.run record before it runs; the tokenizers, the OWL tensor and the
+# bookkeeping names run nothing and write none.
+
+func SceneGRecords
+	tP = GPic(32, 24, 3, 11)
+	Chk("visionsamfree of an id never given answers 1", stzengineneuralvisionsamfree(424242), 1)
+	Chk("visionsamlast answers three numbers", GLen(stzengineneuralvisionsamlast()), 3)
+	nR = GRuns()
+	stzengineneuralvisionclassify(GM("mobilenetv3_large.gguf"), tP, 32, 24, 3, 1, 4)
+	Chk("classify writes one record", GRuns() - nR, 1)
+	nR = GRuns()
+	stzengineneuralclipids(GM("owlvit_vocab.json"), GM("owlvit_merges.txt"), "a cat")
+	Chk("clipids writes none", GRuns() - nR, 0)
+	nR = GRuns()
+	stzengineneuralowlpixels(tP, 32, 24, 3)
+	Chk("owlpixels writes none", GRuns() - nR, 0)
+	nR = GRuns()
+	stzengineneuralvisiontokens(GM("siglip2_text.gguf"), "a cat")
+	Chk("visiontokens writes none", GRuns() - nR, 0)
+	nR = GRuns()
+	stzengineneuralowlheads(GM("owlvit_vision.gguf"), tP, 32, 24, 3, 4)
+	Chk("owlheads runs the OWL vision model, so it writes one record (the Zig's writes none)", GRuns() - nR, 1)
+end
+
+# ---- scene G.2: CLIP's query ids (28) -------------------------------------------------------------------------------------
+# Each prompt's ids are Hugging Face's, from _golden/owlvit_tokens.tsv; a prompt outside ASCII is written in hex.
+
+func GClipIds(tText)
+	return GJoin(stzengineneuralclipids(GM("owlvit_vocab.json"), GM("owlvit_merges.txt"), tText))
+end
+
+func SceneGClipIds
+	Chk("a photo of a cat", GClipIds("a photo of a cat"), GIds("49406 320 1125 539 320 2368 49407"))
+	Chk("the cat's left ear", GClipIds("the cat's left ear"), GIds("49406 518 2368 568 1823 8373 49407"))
+	Chk("A Photo Of A CAT: lower-cased", GClipIds("A Photo Of A CAT"), GIds("49406 320 1125 539 320 2368 49407"))
+	Chk("Red, three spaces, Mug", GClipIds("Red   Mug"), GIds("49406 736 9722 49407"))
+	Chk("leading and trailing spaces", GClipIds("  leading and trailing  "), GIds("49406 3833 537 37427 49407"))
+	Chk("tab separated", GClipIds("tab" + Char(9) + "separated"), GIds("49406 14724 22163 49407"))
+	Chk("line break", GClipIds("line" + Lf() + "break"), GIds("49406 1148 2568 49407"))
+	Chk("don't", GClipIds("don't"), GIds("49406 847 713 49407"))
+	Chk("rock'n'roll", GClipIds("rock'n'roll"), GIds("49406 2172 262 333 262 3341 49407"))
+	Chk("two quotes and s", GClipIds("''s"), GIds("49406 8445 338 49407"))
+	Chk("3.14159: one digit a piece", GClipIds("3.14159"), GIds("49406 274 269 272 275 272 276 280 49407"))
+	Chk("hello, world! (the ! is the pad token, id 0)", GClipIds("hello, world!"), GIds("49406 3306 267 1002 0 49407"))
+	Chk("three ! are three 0s", GClipIds("!!!"), GIds("49406 0 0 0 49407"))
+	Chk("a url", GClipIds("http://example.com/a?b=c"), GIds("49406 15066 12441 6228 269 2464 270 320 286 321 284 322 49407"))
+	Chk("a 45-letter word: 14 pieces, the end token last", GClipIds("pneumonoultramicroscopicsilicovolcanoconiosis"), "49406 28714 749 20253 9800 535 532 1065 901 1556 13697 9916 78 39031 13903 49407")
+	Chk("fourteen numbers in words: cut, the end token kept", GClipIds("one two three four five six seven eight nine ten eleven twelve thirteen fourteen"), "49406 637 1237 2097 2721 3127 4093 5757 7910 7330 2581 17795 19694 34209 46255 49407")
+	Chk("a very long query: cut at 14 pieces", GClipIds("a very long query that goes on and on and on and on and on and on and on and on"), "49406 320 1070 1538 27464 682 2635 525 537 525 537 525 537 525 537 49407")
+	Chk("the empty query", GClipIds(""), GIds("49406 49407"))
+	Chk("cafe with an acute e", GClipIds(GUnhex("636166c3a9")), GIds("49406 15304 49407"))
+	Chk("naive with a diaeresis", GClipIds(GUnhex("6e61c3af7665")), GIds("49406 1097 35689 563 49407"))
+	Chk("uber with an umlaut", GClipIds(GUnhex("c3bc626572")), GIds("49406 6522 1516 49407"))
+	Chk("three CJK ideographs", GClipIds(GUnhex("e697a5e69cace8aa9e")), GIds("49406 39121 44353 34002 508 49407"))
+	Chk("a Russian word (Cyrillic letters)", GClipIds(GUnhex("d0bad0bed188d0bad0b0")), GIds("49406 27152 13506 141 230 27152 27080 49407"))
+	Chk("an emoji between words", GClipIds(GUnhex("656d6f6a6920f09f98802066616365")), GIds("49406 16327 7334 1710 49407"))
+	Chk("a capital E with an acute: lower-cased by Unicode", GClipIds(GUnhex("c389636f6c65")), GIds("49406 3459 8166 49407"))
+	Chk("a!b is a, the pad token, b", GClipIds("a!b"), GIds("49406 320 0 321 49407"))
+	Chk("a vocabulary that does not exist: no ids", GLen(stzengineneuralclipids(GM("absent_vocab.json"), GM("owlvit_merges.txt"), "a cat")), 0)
+	Chk("  and the sentence names it", GErr(), "clip: cannot read " + GM("absent_vocab.json"))
+end
+
+# ---- scene G.3: CLIP's query embedding (7) --------------------------------------------------------------------------------
+# HF's own embeddings (_golden/owlvit_text_embed.tsv, 6 decimals: a value is within 5e-7 of the true one); the
+# engine's normalisation adds 1e-6 to the norm. Cosines from the golden vectors: cat . laptop 0.250195, cat . mug
+# 0.204935; the golden "a photo of a cat" has the norm 0.9999996.
+
+func GClipEmbed(tText)
+	return stzengineneuralclipembed(GM("owlvit_text.gguf"), GM("owlvit_vocab.json"), GM("owlvit_merges.txt"), tText, 4)
+end
+
+func SceneGClipEmbed
+	vCat = GClipEmbed("a photo of a cat")
+	vMug = GClipEmbed("a red mug")
+	vLap = GClipEmbed("a photo of a laptop")
+	vPad = GClipEmbed("!")
+	Chk("a photo of a cat: 512 numbers", GLen(vCat), 512)
+	Chk("  the first 16 are HF's within 3e-6", GFirstNear(vCat, [0.011856f, 0.052401f, -0.081953f, -0.039785f, -0.023153f, 0.064175f, -0.067015f, 0.062469f, 0.000011f, 0.031179f, 0.013500f, -0.072170f, 0.029606f, -0.015170f, -0.012279f, 0.044425f], 0.000003f), "yes")
+	Chk("  its norm is HF's within 1e-5", GNear(GNorm(vCat), 0.9999996f, 0.00001f), "yes")
+	Chk("a red mug: the first 16 are HF's within 3e-6", GFirstNear(vMug, [0.007185f, 0.026890f, 0.044350f, -0.003234f, 0.019902f, 0.057577f, 0.078147f, 0.070363f, -0.036884f, 0.054118f, 0.013672f, -0.040228f, -0.029312f, -0.033314f, 0.042596f, 0.002225f], 0.000003f), "yes")
+	Chk("!, the pad token alone: the first 16 are HF's within 3e-6", GFirstNear(vPad, [0.075375f, -0.055864f, -0.043192f, -0.052851f, -0.042341f, 0.042380f, 0.002570f, 0.064898f, 0.000370f, -0.011226f, 0.026768f, 0.029878f, -0.038804f, 0.020121f, 0.001306f, 0.027510f], 0.000003f), "yes")
+	Chk("cat . laptop is HF's 0.250195 within 2e-5", GNear(GDot(vCat, vLap), 0.250195f, 0.00002f), "yes")
+	Chk("cat . mug is HF's 0.204935 within 2e-5", GNear(GDot(vCat, vMug), 0.204935f, 0.00002f), "yes")
+end
+
+# ---- scene G.4: OWL-ViT's picture tensor (19) -----------------------------------------------------------------------------
+# GPic(40, 30, 3, 5) squashed to 768 x 768 by PIL 12.3.0's BICUBIC, then (v / 255 - mean) / std in numpy float32, NCHW:
+# float number ch * 589824 + y * 768 + x. Each sample is that float's four bytes, little-endian.
+
+func SceneGOwlTensor
+	tT = stzengineneuralowlpixels(GPic(40, 30, 3, 5), 40, 30, 3)
+	Chk("40 x 30 -> 7,077,888 bytes", GLen(tT), 7077888)
+	Chk("ch 0, y 0, x 0: byte 2", GHexAt(tT, 0), "23ace1bf")
+	Chk("ch 1, y 0, x 0: byte 31", GHexAt(tT, 589824), "b5b7a4bf")
+	Chk("ch 2, y 0, x 0: byte 60", GHexAt(tT, 1179648), "1c8420bf")
+	Chk("ch 0, y 0, x 767: byte 21", GHexAt(tT, 767), "462bbebf")
+	Chk("ch 0, y 767, x 0: byte 127", GHexAt(tT, 589056), "92e07c3d")
+	Chk("ch 2, y 767, x 767: byte 204", GHexAt(tT, 1769471), "a3d8b53f")
+	Chk("ch 0, y 383, x 384: byte 74", GHexAt(tT, 294528), "404436bf")
+	Chk("ch 1, y 100, x 200: byte 149", GHexAt(tT, 666824), "c4d6f73e")
+	Chk("ch 2, y 500, x 33: byte 64", GHexAt(tT, 1563681), "67f411bf")
+	Chk("ch 0, y 19, x 19: byte 10", GHexAt(tT, 14611), "3fb9d2bf")
+	Chk("ch 1, y 20, x 21: byte 41", GHexAt(tT, 605205), "f68191bf")
+	Chk("ch 2, y 640, x 700: byte 122", GHexAt(tT, 1671868), "a35e823e")
+	Chk("ch 0, y 255, x 511: byte 55", GHexAt(tT, 196351), "fc457dbf")
+	Chk("ch 1, y 511, x 255: byte 121", GHexAt(tT, 982527), "08c0823d")
+	Chk("ch 2, y 1, x 766: byte 79", GHexAt(tT, 1181182), "04b3b6be")
+	Chk("ch 1, y 766, x 1: byte 156", GHexAt(tT, 1178113), "3ad0163f")
+	tG1 = stzengineneuralowlpixels(GGray(24, 18, 1, 2), 24, 18, 1)
+	Chk("a gray picture of 1 byte a pixel is the same tensor as its 3-byte copy", tG1 = stzengineneuralowlpixels(GGray(24, 18, 3, 2), 24, 18, 3), true)
+	Chk("  and as its 4-byte copy (the alpha is not read)", tG1 = stzengineneuralowlpixels(GGray(24, 18, 4, 2), 24, 18, 4), true)
+end
+
+# ---- scene G.5: OWL-ViT: scores, finds and heads (9) ------------------------------------------------------------------------
+
+func SceneGOwl
+	tP = GPic(64, 48, 3, 21)
+	tV = GM("owlvit_vision.gguf")
+	tX = GM("owlvit_text.gguf")
+	tVo = GM("owlvit_vocab.json")
+	tMg = GM("owlvit_merges.txt")
+	vS = stzengineneuralowlscores(tV, tX, tVo, tMg, "cat" + Lf() + "dog", tP, 64, 48, 3, 4)
+	Chk("two queries: 576 x 2 logits", GLen(vS), 1152)
+	tFin = "yes"
+	nN = GLen(vS)
+	for k = 1 to nN
+		if tFin = "yes" and GFinite(vS[k]) != "yes"
+			tFin = "logit " + String(k) + " is " + GFinite(vS[k])
+		end
+	end
+	Chk("  every logit is a finite number", tFin, "yes")
+	Chk("find with the threshold 1.01: no box (a sigmoid is at most 1)", GLen(stzengineneuralowlfind(tV, tX, tVo, tMg, "cat" + Lf() + "dog", tP, 64, 48, 3, 1.01f, 0.3f, 4)), 0)
+	vF = stzengineneuralowlfind(tV, tX, tVo, tMg, "cat" + Lf() + "dog", tP, 64, 48, 3, 0.0f, 2.0f, 4)
+	Chk("find with the threshold 0 and no suppression: the picture's features were kept, 0 ms", String(stzengineneuralvisionms()), "0")
+	tRows = "yes"
+	nN = GLen(vF)
+	for k = 1 to nN
+		vR = vF[k]
+		if tRows = "yes"
+			if Len(vR) != 6
+				tRows = "row " + String(k) + " has " + String(Len(vR)) + " items"
+			elseif vR[6] != 1 and vR[6] != 2
+				tRows = "row " + String(k) + " names query " + String(vR[6])
+			elseif Float(vR[5]) < 0.0f or Float(vR[5]) > 1.0f
+				tRows = "row " + String(k) + " scores " + String(vR[5])
+			elseif Float(vR[1]) < 0.0f or Float(vR[2]) < 0.0f or Float(vR[3]) <= 0.0f or Float(vR[4]) <= 0.0f
+				tRows = "row " + String(k) + " is no box inside the picture"
+			elseif Float(vR[1]) + Float(vR[3]) > 64.001f or Float(vR[2]) + Float(vR[4]) > 48.001f
+				tRows = "row " + String(k) + " ends outside the picture"
+			end
+		end
+	end
+	Chk("  between 1 and 1152 boxes", nN >= 1 and nN <= 1152, true)
+	Chk("  each [x, y, w, h, score 0..1, query 1 or 2], inside the 64 x 48 picture", tRows, "yes")
+	vH = stzengineneuralowlheads(tV, tP, 64, 48, 3, 4)
+	Chk("heads: 1152 numbers", GLen(vH), 1152)
+	tH = "yes"
+	nN = GLen(vH)
+	for k = 1 to nN
+		if tH = "yes"
+			if GFinite(vH[k]) != "yes"
+				tH = "number " + String(k) + " is " + GFinite(vH[k])
+			elseif k % 2 = 0 and Float(vH[k]) < 0.0f
+				tH = "scale " + String(k / 2) + " is below 0"
+			end
+		end
+	end
+	Chk("  finite, and every scale (elu + 1) at least 0", tH, "yes")
+	Chk("  the same heads again", GJoin(stzengineneuralowlheads(tV, tP, 64, 48, 3, 4)) = GJoin(vH), true)
+end
+
+# ---- scene G.6: classify (14) -------------------------------------------------------------------------------------------------
+# MobileNetV3-Large's 1000 labels: index 0 "tench, Tinca tinca", index 999 "toilet tissue, toilet paper, bathroom
+# tissue". The k best are taken by logit, so the scores (softmax) come best first and the 1000 sum to 1.
+
+func GClassify(tP, nW, nH, nC, nK)
+	return stzengineneuralvisionclassify(GM("mobilenetv3_large.gguf"), tP, nW, nH, nC, nK, 4)
+end
+
+func SceneGClassify
+	tP = GPic(64, 48, 3, 3)
+	vAll = GClassify(tP, 64, 48, 3, 1000)
+	Chk("k = 1000: 1000 rows", GLen(vAll), 1000)
+	tRows = "yes"
+	nSum = 0.0f
+	nIdx = 0
+	tFirst = ""
+	tLast = ""
+	nN = GLen(vAll)
+	for k = 1 to nN
+		vR = vAll[k]
+		if tRows = "yes"
+			if Len(vR) != 3
+				tRows = "row " + String(k) + " has " + String(Len(vR)) + " items"
+			elseif not IsString(vR[1])
+				tRows = "row " + String(k) + " has no label"
+			elseif Float(vR[2]) <= 0.0f or Float(vR[2]) > 1.0f
+				tRows = "row " + String(k) + " scores " + String(vR[2])
+			elseif vR[3] < 0 or vR[3] > 999
+				tRows = "row " + String(k) + " has the index " + String(vR[3])
+			end
+		end
+		if tRows = "yes"
+			nSum = nSum + Float(vR[2])
+			nIdx = nIdx + vR[3]
+			if vR[3] = 0
+				tFirst = vR[1]
+			end
+			if vR[3] = 999
+				tLast = vR[1]
+			end
+		end
+	end
+	Chk("  each [label, score in (0, 1], index 0..999]", tRows, "yes")
+	Chk("  best first", GDescending(vAll, 2), "yes")
+	Chk("  the scores sum to 1 within 1e-4", GNear(nSum, 1.0f, 0.0001f), "yes")
+	Chk("  the indexes sum to 0 + 1 + ... + 999 = 499500", nIdx, 499500)
+	Chk("  index 0 is the model's first label", tFirst, "tench, Tinca tinca")
+	Chk("  index 999 is its last", tLast, "toilet tissue, toilet paper, bathroom tissue")
+	Chk("k = 0: no row", GLen(GClassify(tP, 64, 48, 3, 0)), 0)
+	Chk("k = 5000: the 1000 there are", GLen(GClassify(tP, 64, 48, 3, 5000)), 1000)
+	vFive = GClassify(tP, 64, 48, 3, 5)
+	Chk("k = 5: the first five rows of k = 1000", GJoin(vFive), GJoin([vAll[1], vAll[2], vAll[3], vAll[4], vAll[5]]))
+	Chk("the same picture again: the same rows", GJoin(GClassify(tP, 64, 48, 3, 5)), GJoin(vFive))
+	tG = GJoin(GClassify(GGray(40, 40, 3, 9), 40, 40, 3, 5))
+	Chk("a gray picture of 1 byte a pixel classifies as its 3-byte copy", GJoin(GClassify(GGray(40, 40, 1, 9), 40, 40, 1, 5)), tG)
+	Chk("  and as its 4-byte copy", GJoin(GClassify(GGray(40, 40, 4, 9), 40, 40, 4, 5)), tG)
+	Chk("visionms: the run took time", Float(stzengineneuralvisionms()) > 0.0f, true)
+end
+
+# ---- scene G.7: faces and objects (11) ----------------------------------------------------------------------------------------
+
+func SceneGDetect
+	tP = GPic(64, 48, 3, 3)
+	vF = stzengineneuralvisionfaces(GM("yunet_2023mar.gguf"), tP, 64, 48, 3, 0.0f, 2.0f, 4)
+	Chk("faces, threshold 0, no suppression: every anchor, 8400", GLen(vF), 8400)
+	tRows = "yes"
+	nN = GLen(vF)
+	for k = 1 to nN
+		if tRows = "yes"
+			if Len(vF[k]) != 15
+				tRows = "row " + String(k) + " has " + String(Len(vF[k])) + " numbers"
+			elseif Float(vF[k][5]) < 0.0f or Float(vF[k][5]) > 1.0f
+				tRows = "row " + String(k) + " scores " + String(vF[k][5])
+			end
+		end
+	end
+	Chk("  each of 15 numbers, the score (5th) in 0..1", tRows, "yes")
+	Chk("  best first", GDescending(vF, 5), "yes")
+	Chk("faces, threshold 1.01: none", GLen(stzengineneuralvisionfaces(GM("yunet_2023mar.gguf"), tP, 64, 48, 3, 1.01f, 0.3f, 4)), 0)
+	tY = GM("yolox_nano.gguf")
+	vO = stzengineneuralvisionobjects(tY, tP, 64, 48, 3, 0.0f, 2.0f, 4, 0)
+	Chk("objects, threshold 0, no suppression: every anchor, 3549", GLen(vO), 3549)
+	vCoco = GCoco()
+	tRows = "yes"
+	nN = GLen(vO)
+	for k = 1 to nN
+		vR = vO[k]
+		if tRows = "yes"
+			if Len(vR) != 7
+				tRows = "row " + String(k) + " has " + String(Len(vR)) + " items"
+			elseif vR[7] < 0 or vR[7] > 79
+				tRows = "row " + String(k) + " has the class " + String(vR[7])
+			elseif vR[1] != vCoco[vR[7] + 1]
+				tRows = "row " + String(k) + " labels class " + String(vR[7]) + " " + vR[1]
+			elseif Float(vR[2]) < 0.0f or Float(vR[2]) > 1.0f
+				tRows = "row " + String(k) + " scores " + String(vR[2])
+			end
+		end
+	end
+	Chk("  each [label, score 0..1, x, y, w, h, class 0..79], the label the model's for the class", tRows, "yes")
+	Chk("  best first", GDescending(vO, 2), "yes")
+	Chk("objects, threshold 1.01: none", GLen(stzengineneuralvisionobjects(tY, tP, 64, 48, 3, 1.01f, 0.45f, 4, 0)), 0)
+	tQ = GPic(64, 64, 3, 3)
+	Chk("tiles = 2 on 64 x 64: the whole and four tiles, 5 x 3549", GLen(stzengineneuralvisionobjects(tY, tQ, 64, 64, 3, 0.0f, 2.0f, 4, 2)), 17745)
+	Chk("tiles = 2 on 63 x 64: no tile (a side under 64)", GLen(stzengineneuralvisionobjects(tY, GPic(63, 64, 3, 3), 63, 64, 3, 0.0f, 2.0f, 4, 2)), 3549)
+	Chk("tiles = 1: no tile", GLen(stzengineneuralvisionobjects(tY, tQ, 64, 64, 3, 0.0f, 2.0f, 4, 1)), 3549)
+end
+
+# ---- scene G.8: the SigLIP2 embeddings and ids (12) -----------------------------------------------------------------------------
+# The ids were computed from siglip2_text.gguf's own tokenizer (256,000 tokens, 580,604 merges, the space mark U+2581,
+# eos 1, pad 0, 64 ids) by a GGUF reader and a BPE written apart from both libraries.
+
+func SceneGEmbed
+	tP = GPic(64, 48, 3, 13)
+	vI = stzengineneuralvisionembedimage(GM("siglip2_vision.gguf"), tP, 64, 48, 3, 4)
+	Chk("embed a picture: 768 numbers", GLen(vI), 768)
+	Chk("  L2-normalised within 1e-5", GNear(GNorm(vI), 1.0f, 0.00001f), "yes")
+	tG = GJoin(stzengineneuralvisionembedimage(GM("siglip2_vision.gguf"), GGray(32, 32, 3, 4), 32, 32, 3, 4))
+	Chk("a gray picture of 1 byte a pixel embeds as its 3-byte copy", GJoin(stzengineneuralvisionembedimage(GM("siglip2_vision.gguf"), GGray(32, 32, 1, 4), 32, 32, 1, 4)), tG)
+	tT = GM("siglip2_text.gguf")
+	Chk("ids of a photo of a dog", GJoin(stzengineneuralvisiontokens(tT, "a photo of a dog")), GIds64("235250 2686 576 476 5929 1"))
+	Chk("ids of the empty text: eos, then pad", GJoin(stzengineneuralvisiontokens(tT, "")), GIds64("1"))
+	Chk("ids of Hello, World!", GJoin(stzengineneuralvisiontokens(tT, "Hello, World!")), GIds64("4521 235269 3855 235341 1"))
+	Chk("ids of cafe-acute and two CJK ideographs", GJoin(stzengineneuralvisiontokens(tT, GUnhex("636166c3a920e697a5e69cac"))), GIds64("81453 26867 1"))
+	Chk("ids of two spaces, two, two spaces, spaces, a space", GJoin(stzengineneuralvisiontokens(tT, "  two  spaces ")), GIds64("139 9721 139 46633 235248 1"))
+	vT = stzengineneuralvisionembedtext(tT, "a photo of a dog", 4)
+	Chk("embed a text: 768 numbers", GLen(vT), 768)
+	Chk("  L2-normalised within 1e-5", GNear(GNorm(vT), 1.0f, 0.00001f), "yes")
+	Chk("ids from a model with no tokenizer: none", GLen(stzengineneuralvisiontokens(GM("mobilenetv3_large.gguf"), "a")), 0)
+	Chk("  and the sentence says so", GErr(), "the model carries no tokenizer: " + GM("mobilenetv3_large.gguf"))
+end
+
+# ---- scene G.9: saliency and depth (5) ---------------------------------------------------------------------------------------------
+
+func SceneGMaps
+	tBig = GStripes(320, 320, 3, 4)
+	tM = stzengineneuralvisionsaliency(GM("u2netp.gguf"), tBig, 320, 320, 3, 4)
+	Chk("saliency of a 320 x 320 picture: 102400 bytes", GLen(tM), 102400)
+	Chk("  min-max normalised and not resized: 0 and 255 both", GMinMax(tM), "0 255")
+	Chk("saliency of a 64 x 48 picture: 3072 bytes", GLen(stzengineneuralvisionsaliency(GM("u2netp.gguf"), GPic(64, 48, 3, 17), 64, 48, 3, 4)), 3072)
+	Chk("depth of a 64 x 48 picture: 12288 bytes", GLen(stzengineneuralvisiondepth(GM("depth_anything_v2_small.gguf"), GPic(64, 48, 3, 17), 64, 48, 3, 4)), 12288)
+	Chk("depth of a 518 x 518 picture: 1,073,296 bytes", GLen(stzengineneuralvisiondepth(GM("depth_anything_v2_small.gguf"), GStripes(518, 518, 3, 6), 518, 518, 3, 4)), 1073296)
+end
+
+# ---- scene G.10: MobileSAM (14) ------------------------------------------------------------------------------------------------------
+
+func GSamEmbed(tP, nW, nH)
+	return stzengineneuralvisionsamembed(GM("mobile_sam_encoder.gguf"), tP, nW, nH, 3, 4)
+end
+
+func GSamMask(nId, nX0, nY0, nX1, nY1, nL0, nL1)
+	return stzengineneuralvisionsammask(GM("mobile_sam_decoder.gguf"), nId, nX0, nY0, nX1, nY1, nL0, nL1, 4)
+end
+
+func SceneGSam
+	tP = GPic(64, 48, 3, 7)
+	nId = GSamEmbed(tP, 64, 48)
+	Chk("an embedding: an id from 1", nId >= 1, true)
+	Chk("  not found kept: samlast()[3] = 0", stzengineneuralvisionsamlast()[3], 0)
+	Chk("the same picture again: the same id", GSamEmbed(tP, 64, 48), nId)
+	Chk("  found kept: samlast()[3] = 1", stzengineneuralvisionsamlast()[3], 1)
+	Chk("  and no time spent: 0 ms", String(stzengineneuralvisionms()), "0")
+	tM = GSamMask(nId, 20, 15, 0, 0, 1, -1)
+	Chk("a point's mask: 64 x 48 bytes", GLen(tM), 3072)
+	Chk("  each 0 or 255", GBinary(tM), "yes")
+	nWhich = stzengineneuralvisionsamlast()[2]
+	Chk("  the mask chosen is never the first of four", nWhich >= 1 and nWhich <= 3, true)
+	Chk("a box's mask: 64 x 48 bytes", GLen(GSamMask(nId, 5, 5, 40, 30, 2, 3)), 3072)
+	Chk("an id never given: no mask", GLen(GSamMask(99999, 20, 15, 0, 0, 1, -1)), 0)
+	Chk("  and the sentence", GErr(), "no picture embedding 99999 (an embedding is kept until 8 newer ones exist)")
+	Chk("free answers 1", stzengineneuralvisionsamfree(nId), 1)
+	Chk("  and the id has no mask", GLen(GSamMask(nId, 20, 15, 0, 0, 1, -1)), 0)
+	nId2 = GSamEmbed(tP, 64, 48)
+	for k = 1 to 8
+		GSamEmbed(GPic(16, 12, 3, 100 + k), 16, 12)
+	end
+	Chk("eight newer embeddings: the oldest has no mask", GLen(GSamMask(nId2, 20, 15, 0, 0, 1, -1)), 0)
+end
+
+# ---- scene G.11: failures and their sentences (4) --------------------------------------------------------------------------------
+# A model file that cannot be read, and one with no recorded digest (written by this guard in the system's temp
+# folder, where no SHA256SUMS is), are refused before parsing.
+
+func SceneGFailures
+	tP = GPic(32, 24, 3, 3)
+	tAbsent = GM("absent_model.gguf")
+	Chk("a model file that does not exist: no rows", GLen(stzengineneuralvisionclassify(tAbsent, tP, 32, 24, 3, 1, 4)), 0)
+	Chk("  the sentence", GErr(), "the file could not be read: " + tAbsent)
+	tTemp = SysGet("TEMP")
+	if tTemp = ""
+		tTemp = "/tmp"
+	end
+	tJunk = tTemp + "/stzneural_g_nosum.gguf"
+	Write(tJunk, "GGUF and nothing else")
+	Chk("a model with no recorded digest: no rows", GLen(stzengineneuralvisionclassify(tJunk, tP, 32, 24, 3, 1, 4)), 0)
+	Chk("  the sentence", GErr(), "the model " + tJunk + " has no recorded sha256 (no SHA256SUMS line beside it, no StzExpectModelDigest): refused before parsing")
+	Remove(tJunk)
+end
+
+# ---- scene G.12: the input rule, and no stop of the host (23) -------------------------------------------------------------------------
+# The cases are written in neural_refusal_g.haro; each is named here by its word.
+
+func SceneGInput
+	ChkRefused("classify(.., w = -1, ..): a size is no negative number", "g", "classifynegative")
+	ChkRefused("classify(.., w = 2.5, ..): a size is a whole number", "g", "classifyfraction")
+	ChkRefused("classify(.., k = a text, ..)", "g", "classifyktext")
+	ChkRefused("classify with six arguments", "g", "classifymissing")
+	ChkRefused("classify with eight arguments", "g", "classifyextra")
+	ChkRefused("faces(.., score = NaN, ..): a threshold is finite", "g", "facesnan")
+	ChkRefused("objects(.., tiles = -2)", "g", "objectstiles")
+	ChkRefused("clipids(5, ..): a number is no vocabulary", "g", "clipidsnumber")
+	ChkRefused("owlpixels with three arguments", "g", "owlpixelsmissing")
+	ChkRefused("owlfind(.., score = infinity, ..)", "g", "owlfindinf")
+	ChkRefused("sammask(.., id = -1, ..)", "g", "sammaskid")
+	ChkRefused("sammask(.., x0 = NaN, ..): a point is finite", "g", "sammasknan")
+	ChkRefused("samfree(0.5): an id is a whole number", "g", "samfreefraction")
+	ChkRefused("samfree(-1)", "g", "samfreenegative")
+	ChkRefused("visionms(1): one argument too many", "g", "msextra")
+	ChkRefused("samlast(1): one argument too many", "g", "samlastextra")
+	ChkRefused("tokens with one argument", "g", "tokensmissing")
+	ChkRefused("embedtext(.., threads = 1.5)", "g", "embedtextthreads")
+	ChkRefused("depth(.., h = a text, ..)", "g", "depthtext")
+	ChkAnswer("classify of 3 bytes said to be 10 x 10 x 3: no rows, and the host goes on", "g", "shortpixels", "0")
+	ChkAnswer("classify of a picture 0 pixels wide: no rows, and the host goes on", "g", "zerowidth", "0")
+	ChkAnswer("owlpixels of 3 bytes said to be 10 x 10 x 3: no tensor, and the host goes on", "g", "owlpixelsshort", "0")
+	ChkAnswer("after a refusal the library answers the next call: samfree = 1", "g", "after", "1")
+end
