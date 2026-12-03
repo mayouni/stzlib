@@ -1,0 +1,23 @@
+# stz_locale (and stk_locale, its twin) -- the names the library registers with Haro, the Rust function that answers
+# each, and their types, in the order of ring_bridge_locale.zig's Reg table. build.zig builds stz_locale and stk_locale
+# from that one bridge (both entries export its ringlib_init), so both libraries register these 15 names; the
+# stk_locale crate generates its seam from this file. Texts cross as bytes: locale.zig converts ASCII bytes only and
+# compares currency names byte by byte. A month, a day and the decimals are a u8 in the bridge (@intFromFloat into
+# u8); the seam has no u8 reader, so each is read as a u16 and the group refuses a value past 255.
+#
+# name                                  function                                     answer
+stzenginelocaleamtext                   locale::am_text()                            -> bytes
+stzenginelocalepmtext                   locale::pm_text()                            -> bytes
+stzenginelocaletoupper                  locale::to_upper(bytes)                      -> bytes
+stzenginelocaletolower                  locale::to_lower(bytes)                      -> bytes
+stzenginelocaletotitlecase              locale::to_titlecase(bytes)                  -> bytes
+stzenginelocaleformatnumber             locale::format_number(f64, u16)              -> bytes?
+stzenginelocalemonthname                locale::month_name(u16)                      -> bytes?
+stzenginelocalemonthabbr                locale::month_abbr(u16)                      -> bytes?
+stzenginelocalecurrencyiso              locale::currency_iso(bytes)                  -> bytes
+stzenginelocalecurrencysymbol           locale::currency_symbol(bytes)               -> bytes
+stzenginelocalecurrencysymbolbyiso      locale::currency_symbol_by_iso(bytes)        -> bytes
+stzenginelocalecurrencynameat           locale::currency_name_at(i32)                -> bytes
+stzenginelocalecurrencycount            locale::currency_count()                     -> i32
+stzenginelocaledayname                  locale::day_name(u16)                        -> bytes?
+stzenginelocaledayabbr                  locale::day_abbr(u16)                        -> bytes?

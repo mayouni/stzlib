@@ -11,6 +11,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stk_locale"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_adverb"
 version = "0.1.0"
 dependencies = [
@@ -166,6 +174,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_hashmap"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+ "stz_valuecore",
+]
+
+[[package]]
 name = "stz_histcore"
 version = "0.1.0"
 
@@ -196,6 +214,22 @@ dependencies = [
 
 [[package]]
 name = "stz_json"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_locale"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_meta"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -508,6 +542,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_value"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+ "stz_valuecore",
+]
+
+[[package]]
+name = "stz_valuecore"
+version = "0.1.0"
+dependencies = [
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_watch"
 version = "0.1.0"
 dependencies = [
@@ -522,3 +572,4 @@ dependencies = [
  "stz_bridgegen",
  "stz_seam",
 ]
+

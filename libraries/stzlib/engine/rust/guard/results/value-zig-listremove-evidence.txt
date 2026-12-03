@@ -1,0 +1,49 @@
+value-zig-listremove-evidence.txt -- the Zig library stops the host in scene 3 of value_guard.haro, on list_remove
+stzlib-rust batch 4, phase 2, 2026-12-03. Guard frozen at 77538a396. Zig library: <shared-engine>/zig-out/bin/stz_value.dll
+(the shared engine's build aa2898dda, ReleaseSafe). Rust library: <rust-target>/release/stz_value.dll. Runtime: haro.exe
+built from haro main 6152918 (vm/zig-out/bin).
+
+THE DEFECT. value.zig's stz_value_list_remove closes the gap with
+    const dest = list.items[index .. list.len - 1];
+    const src = list.items[index + 1 .. list.len];
+    @memcpy(dest, src);
+The two ranges overlap whenever two or more items follow the removed one, and ReleaseSafe checks @memcpy's arguments:
+"panic: @memcpy arguments alias", exit code 3. Removing the last item or the one before it does not overlap and works.
+
+1. The guard, run whole (value-zig-aa2898dda-releasesafe.txt): scenes 0 to 2 ran (113 passed, 2 failed), then the host
+   stopped inside scene 3. Haro had not flushed scene 3's lines, so the file ends with the panic and no tally: 127 of 242
+   assertions did not run.
+
+2. Scene 3 alone, from the guard folder, with a scratch copy of the frozen guard that differs from it only in running
+   scene 3 alone ($nExpected 44) and calling FFlush(stdout) after each line Chk prints. 22 assertions passed; the host
+   stopped on the 23rd, remove(0) of [-1, 99, 1, 3, 4] (position 0 is read as 1: four items follow it):
+     ok   set(9, ...) = -1: past the end
+     ok   remove(9) = -1: past the end
+   thread 19288 panic: @memcpy arguments alias
+   ???:?:?: 0x7ffb453d5abf in ??? (stz_value.dll)
+   ???:?:?: 0x7ffb453d59a2 in ??? (stz_value.dll)
+   ???:?:?: 0x7ffb453d775a in ??? (stz_value.dll)
+   == exit code 3
+   The 21 assertions of scene 3 after it did not run.
+
+3. Scenes 4 to 8, from the guard folder, with a scratch copy of the frozen guard that differs from it only in its scene
+   list (scenes 4 to 8) and $nExpected (83): 61 passed, 22 failed (value-zig-aa2898dda-releasesafe-scenes4to8.txt).
+
+4. The defect alone: a list [1, 2, 3], then list_remove at each position.
+   == Zig, remove(3)
+   remove(3) of [1, 2, 3] answers 0, the list is [1, 2]
+   == exit code 0
+   == Zig, remove(2)
+   remove(2) of [1, 2, 3] answers 0, the list is [1, 3]
+   == exit code 0
+   == Zig, remove(1)
+   thread 10652 panic: @memcpy arguments alias
+   ???:?:?: 0x7ffb453d5abf in ??? (stz_value.dll)
+   ???:?:?: 0x7ffb453d59a2 in ??? (stz_value.dll)
+   == exit code 3
+   == Rust, remove(1)
+   remove(1) of [1, 2, 3] answers 0, the list is [2, 3]
+   == exit code 0
+
+THE ZIG COLUMN, all three runs together: 196 of 242 passed, 24 failed, and 22 of scene 3 lost to the stop (the
+remove(0) that stops the host and the 21 after it).

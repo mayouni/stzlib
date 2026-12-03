@@ -1,0 +1,211 @@
+hashmap guard -- library: <rust-target>/release/stz_hashmap.dll
+  values read with: <rust-target>/release/stz_value.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginehashmapnew answers a handle above 0
+  ok   stzenginehashmaplen answers 0 for a new map
+  ok   stzenginehashmapputint answers 0
+  ok   stzenginehashmapputfloat answers 0
+  ok   stzenginehashmapputstring answers 0
+  ok   stzenginehashmapgetint answers 42
+  ok   stzenginehashmapgetfloat answers 2.5
+  ok   stzenginehashmapgetstring answers hi
+  ok   stzenginehashmapget answers a handle above 0
+  ok   stzenginehashmapgetcs answers a handle above 0
+  ok   stzenginehashmapput answers 0
+  ok   stzenginehashmaphaskey answers 1
+  ok   stzenginehashmaphaskeycs answers 1
+  ok   stzenginehashmapfindkey answers 2
+  ok   stzenginehashmapfindkeycs answers 3
+  ok   stzenginehashmapkeyat answers a
+  ok   stzenginehashmapvalueat answers a handle above 0
+  ok   stzenginehashmapkeys answers a, f, s, b joined by a zero byte
+  ok   stzenginehashmapclone answers a handle above 0
+  ok   stzenginehashmapmerge answers 0
+  ok   stzenginehashmapremove answers 0
+  ok   stzenginehashmapclear answers 0
+  ok   stzenginehashmapfree answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 1. the test blocks of hashmap.zig --
+  ok   three puts: len = 3
+  ok   get_int(age) = 42
+  ok   get_float(score) = 9.5
+  ok   get_string(name) = Mansour
+  ok   put x 10: get_int(x) = 10
+  ok   put x 20 again: get_int(x) = 20
+  ok   an upsert: len = 1
+  ok   has_key(a) = 1
+  ok   has_key(c) = 0
+  ok   remove(a) = 0
+  ok   has_key(a) after remove = 0
+  ok   len after remove = 1
+  ok   get(name) = 0: an exact key
+  ok   get_cs(name, 0) is a value
+  ok   has_key_cs(NAME, 0) = 1
+  ok   has_key(NAME) = 0
+  ok   key_at(1) = x
+  ok   key_at(2) = y
+  ok   value_at(1) is a value
+  ok   value_at(3) = 0: past the end
+  ok   the clone: len = 2
+  ok   the clone: get_int(a) = 10
+  ok   clear(the map) = 0
+  ok   the map cleared: len = 0
+  ok   the clone is not: len = 2
+  ok   the clone: get_string(b) = hello
+  ok   keys = alpha, zero byte, beta
+  ok   merge(a, b) = 0
+  ok   merged: len(a) = 2
+  ok   merged: x takes b's 99
+  ok   merged: y = 2
+  ok   free(0) answers nothing
+  ok   len(0) = 0
+  ok   remove(0, x) = -1
+  ok   clone(0) = 0
+  ok   get(0, x) = 0
+  ok   find_key(name) = 1
+  ok   find_key(age) = 2
+  ok   find_key(job) = 3
+  ok   find_key(xyz) = 0
+  ok   find_key_cs(NAME, 0) = 1
+  ok   find_key_cs(NAME, 1) = 0
+  ok   find_key(0, x) = 0
+  ok   find_key_cs(capital onoma, 0) = 1: capital omicron-tonos folds to small
+  ok   find_key_cs(capital onoma, 1) = 0
+  ok   find_key_cs(STRASSE, 0) = 2: sharp s folds to ss
+  ok   has_key_cs(KELVIN SIGN + ELVIN, 0) = 1: the Kelvin sign folds to k
+  ok   get_cs(STRASSE, 1) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. order and positions --
+  ok   remove(b) of a, b, c = 0
+  ok   the entries after it move up: key_at(2) = c
+  ok   find_key(c) = 2
+  ok   get_int(c) = 3
+  ok   has_key(b) = 0
+  ok   put b again = 0
+  ok   a new key goes at the end: key_at(3) = b
+  ok   put a again = 0
+  ok   an upsert keeps its place: key_at(1) = a
+  ok   get_int(a) = 9
+  ok   len = 3
+  ok   remove(zz) = -1: no such key
+  ok   remove(A) = -1: remove takes the exact key
+  ok   key_at(0) = a: 0 is read as 1
+  ok   key_at(99) = empty
+  ok   value_at(99) = 0
+  ok   keys = a, c, b
+  ok   clear = 0
+  ok   cleared: len = 0
+  ok   cleared: keys = empty
+  ok   cleared: key_at(1) = empty
+  ok   clear(0) = -1
+  (scene wall time: 0 ms)
+
+-- Scene 3. values by type --
+  ok   float 9.0: get_int = 9
+  ok   float 2.7: get_int = 2, the integer part
+  ok   float -2.7: get_int = -2
+  ok   int 7: get_float = 7
+  ok   text: get_int = 0
+  ok   text: get_float = 0
+  ok   int: get_string = empty, an int is no text
+  ok   a missing key: get_int = 0
+  ok   a missing key: get_float = 0
+  ok   a missing key: get_string = empty
+  ok   int 2^53 + 1: get_int = 9007199254740993, exactly
+  ok   int -42: get_int = -42
+  ok   an empty text: get_string = empty
+  ok   an empty text is a value: has_key = 1
+  ok   a text of the bytes 0, a, 255 comes back
+  ok   an int put over a text: get_int = 5
+  ok   ... and get_string = empty
+  ok   a value this map answers can be put: = 0
+  ok   the copy: get_int = 7
+  ok   put made a copy: the copy stays 7
+  ok   put(map, x, 0) = -1: no value
+  ok   put(0, x, a value) = -1: no map
+  ok   put_int(0, ...) = -1
+  ok   put_float(0, ...) = -1
+  ok   put_string(0, ...) = -1
+  ok   get_int(0, x) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. keys: case ignored across scripts, the empty key, bytes that are not UTF-8 --
+  ok   the empty key: put_int = 0
+  ok   the empty key: get_int = 5
+  ok   the empty key: has_key = 1
+  ok   the empty key: find_key = 1
+  ok   Key and KEY are two keys: len = 3
+  ok   find_key_cs(key, 0) = 2: the first in order
+  ok   find_key_cs(KEY, 1) = 3
+  ok   has_key_cs(kEy, 0) = 1
+  ok   has_key_cs(kEy, 1) = 0
+  ok   get_cs(kEY, 2): any flag but 0 is exact, so 0
+  ok   get_cs(kEY, 0) answers Key's value: 1
+  ok   a byte that is not UTF-8 is a key: has_key_cs(255, 0) = 1
+  ok   it equals no other byte: has_key_cs(254, 0) = 0
+  ok   cafe-acute and CAFE-ACUTE, case ignored: 1
+  ok   cafe-acute and cafe + combining acute: 0, folding is not normalisation
+  ok   final sigma and capital sigma, case ignored: 1
+  (scene wall time: 0 ms)
+
+-- Scene 5. answers whole: a long text value, many keys --
+  ok   a 10,000-byte text value: get_string whole
+  ok   1,000 keys: len = 1000
+  ok   1,000 keys of 100 bytes: keys whole, 100,999 bytes
+  ok   the last key ends the keys
+  ok   key_at(1000) = 1000 then 96 k
+  (scene wall time: 1 ms)
+
+-- Scene 6. values made and read by stz_value --
+  ok   put(nil, a null value) = 0
+  ok   is_null(get(nil)) = 1
+  ok   put(lst, the list [1, a]) = 0
+  ok   get(lst) reads [1, a]
+  ok   put made a copy: the map's list stays [1, a]
+  ok   a value the map answers is the map's: a change through it is the map's: [1, a, 2]
+  ok   an int value: get_int = 5
+  ok   stz_value reads the map's value: get_int = 5
+  ok   the map's value equals an int 5
+  ok   a bool value: get_int = 1
+  ok   a bool value: get_float = 0
+  ok   type_name(value_at(1)) = null
+  ok   type(get_cs(LST, 0)) = 5, a list
+  ok   an int value 2^53 + 1: get_int exactly
+  (scene wall time: 0 ms)
+
+-- Scene 7. a value's handle outlives its place in the map --
+  ok   a value read after its map is freed: 42
+  ok   a value read after its key is put anew: 42
+  ok   a value read after its map is cleared: 42
+  ok   a value read after its key is removed: 42
+  ok   freeing a value the map answered leaves the map whole: 42
+  (scene wall time: 84 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  ok   put_int(a map, 5, 1): a number is no key -- REFUSED stzenginehashmapputint: argument 2 is a number where a text is wanted
+  ok   put_int(a map, a, "1"): a text is no number -- REFUSED stzenginehashmapputint: argument 3 is a text where a number is wanted
+  ok   put_int(a map, a, 1.5): a fraction is no i64 -- REFUSED stzenginehashmapputint: argument 3 is 1.5, which is no whole number
+  ok   put_int(a map, a, 9300000000000000000.0f): past the largest i64 -- REFUSED stzenginehashmapputint: argument 3 is 9300000000000000000, outside the range of a 64-bit integer
+  ok   put_float(a map, a, "x"): a text is no number -- REFUSED stzenginehashmapputfloat: argument 3 is a text where a number is wanted
+  ok   put_string(a map, a, 5): a number is no text -- REFUSED stzenginehashmapputstring: argument 3 is a number where a text is wanted
+  ok   get_cs(a map, a, 0.5): a fraction is no flag -- REFUSED stzenginehashmapgetcs: argument 3 is 0.5, which is no whole number
+  ok   key_at(a map, -1): a negative is no position -- REFUSED stzenginehashmapkeyat: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   len(12345): a number that is no handle -- REFUSED stzenginehashmaplen: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   len of a freed map: a stale handle -- REFUSED stzenginehashmaplen: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   len("m"): a text is no handle -- REFUSED stzenginehashmaplen: argument 1 is a text where a handle is wanted
+  ok   put_int(a map, a): the value missing -- REFUSED stzenginehashmapputint: takes 3 arguments, and 2 were given
+  ok   len(a map, 1): one argument too many -- REFUSED stzenginehashmaplen: takes 1 argument, and 2 were given
+  ok   put(a map, a, "v"): a text is no value -- REFUSED stzenginehashmapput: argument 3 is a text where a handle is wanted
+  ok   put(a map, a, the map): a map is no value -- REFUSED stzenginehashmapput: argument 3 is a handle to another kind of object
+  ok   len(a value): a value is no map -- REFUSED stzenginehashmaplen: argument 1 is a handle to another kind of object
+  ok   get_int of the float 10^300: no i64 holds its integer part -- REFUSED stzenginehashmapgetint: the value is the float 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, whose integer part no 64-bit integer holds
+  ok   put_int(2^63 - 1), get_int: 9223372036854775807 exactly
+  ok   a second free of a map releases nothing
+  ok   after a refusal the library answers the next call: get_int = 5
+  (scene wall time: 332 ms)
+
+hashmap guard: 179 passed, 0 failed, 0 not run, of 179 assertions
+ALL GREEN: 179 of 179

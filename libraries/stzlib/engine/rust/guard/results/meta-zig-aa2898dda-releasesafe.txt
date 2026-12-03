@@ -1,0 +1,157 @@
+meta guard -- library: <shared-engine>/zig-out/bin/stz_meta.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stz_meta_init answers
+  ok   stz_meta_is_named_param answers
+  ok   stz_meta_param_check_enabled answers
+  ok   stz_meta_set_param_check answers
+  ok   stz_meta_format_error answers
+  ok   stz_meta_register_alias answers
+  ok   stz_meta_resolve_alias answers
+  ok   stz_meta_alias_count answers
+  ok   stz_meta_gen_rule_count answers
+  ok   stz_meta_gen_rule_get answers
+  ok   stz_meta_history_enabled answers
+  ok   stz_meta_set_history answers
+  ok   stz_meta_shutdown answers
+  (scene wall time: 1 ms)
+
+-- Scene 1. the named-param registry, after init --
+  ok   With is a named param (named_params.zig's test)
+  ok   Using is a named param (named_params.zig's test)
+  ok   In is a named param (named_params.zig's test)
+  ok   From is a named param (named_params.zig's test)
+  ok   To is a named param (named_params.zig's test)
+  ok   By is a named param (named_params.zig's test)
+  ok   Between is a named param (named_params.zig's test)
+  ok   Where is a named param (named_params.zig's test)
+  ok   Step is a named param (named_params.zig's test)
+  ok   Direction is a named param (named_params.zig's test)
+  ok   CaseSensitive is one (named_params.zig's test)
+  ok   casesensitive is not: the match is exact (named_params.zig's test)
+  ok   CASESENSITIVE is not (named_params.zig's test)
+  ok   After, the first keyword of the table
+  ok   YieldSections, the last keyword of the table
+  ok   NotRegistered is not
+  ok   With and a space is not
+  (scene wall time: 0 ms)
+
+-- Scene 2. the two toggles, and shutdown resets them --
+  ok   param checks are on by default
+  ok   set_param_check(0) turns them off
+  ok   set_param_check(5): any number but 0 turns them on
+  ok   set_param_check(0.5): on
+  ok   set_param_check(-1): on
+  ok   history is off by default
+  ok   set_history(1) turns it on
+  ok   set_history(0) turns it off
+  ok     history on before shutdown
+  ok     param checks off before shutdown
+  ok   after shutdown, history is off again
+  ok   after shutdown, param checks are on again
+  (scene wall time: 0 ms)
+
+-- Scene 3. format_error --
+  ok   PARAM_TYPE (meta.zig's test)
+  ok   OUT_OF_RANGE (error_catalog.zig's test)
+  ok   CONFLICTING_PARAMS (error_catalog.zig's test)
+  ok   EMPTY_LIST (error_catalog.zig's test)
+  ok   LIST_SIZE_MISMATCH (error_catalog.zig's test)
+  ok   DEPRECATED (error_catalog.zig's test)
+  ok   NOT_IMPLEMENTED (error_catalog.zig's test)
+  FAIL STRUCTURED: three LFs and the aligned labels -- got [Unknown error code], wanted [in file f.ring:
+   What : w
+   Why  : y
+   Todo : t]
+  ok   a key no pair names keeps its placeholder
+  ok   the pairs in any order
+  ok   two pairs with one key: the first is used
+  ok   a pair no placeholder names is ignored
+  ok   a template with no placeholder, and no pair
+  ok   an unknown code: Unknown error code
+  ok   a code is exact: param_type is unknown
+  ok   a value holding ${param} is copied, not read again
+  ok   a UTF-8 value: e-acute
+  ok   an empty value
+  (scene wall time: 0 ms)
+error(gpa): memory address 0x1f064a90638 leaked: 
+
+error(gpa): memory address 0x1f064a90650 leaked: 
+
+
+-- Scene 4. the alias tables, and shutdown clears them --
+  ok   a class with no table: 0 aliases
+  ok   Value -> Content (meta.zig's test)
+  ok   Size -> NumberOfItems (meta.zig's test)
+  ok   Length -> NumberOfItems (meta.zig's test)
+  ok   an unknown alias: empty (meta.zig's test)
+  ok   3 aliases (meta.zig's test)
+  ok   another class's table (meta.zig's test)
+  ok     and its alias is not in the first table (meta.zig's test)
+  ok   an unknown class: empty (meta.zig's test)
+  ok   a class is exact: stza is not stzA
+  ok   an alias is exact: value is not Value
+  ok   an alias registered again takes the new canonical
+  ok     and the table still holds 3
+  ok   a UTF-8 alias, cafe-acute
+  ok     4 aliases
+  ok   the second class holds 1
+  ok   after shutdown, Value resolves to nothing
+  ok     and the class holds 0
+  ok     and the second class too
+  ok     and the registry is empty: With is no named param
+  (scene wall time: 1 ms)
+
+-- Scene 5. the method generation rules --
+  ok   before init: 0 rules for stzList
+  ok   before init: rule 1 is empty
+  ok   79 rules for stzList
+  ok   0 for stzlist: the class is exact
+  ok   0 for stzString
+  ok   rule 1
+  ok   rule 19, the last of the Find family
+  ok   rule 49, the last cs rule
+  ok   rule 50, the first fluent_q rule
+  ok   rule 70, the last fluent_q rule
+  ok   rule 71, the first passive rule
+  ok   rule 79, the last
+  ok   rule 0: empty
+  ok   rule 80: empty
+  ok   rule 1 of stzString: empty
+  ok   rule 60
+  (scene wall time: 0 ms)
+
+-- Scene 6. a second init leaves the same --
+  ok   a second init: still 79 rules
+  ok     and the registry answers as before
+  (scene wall time: 0 ms)
+
+-- Scene 7. more than the bridge holds, whole --
+  FAIL a value of 2,000 bytes: the text whole, 2,018 bytes -- got [18], wanted [2018]
+  FAIL   ending as the template ends -- got [Unknown error code], wanted [ must not be zero!]
+  FAIL 7 pairs, the most one Haro call carries (16 arguments): the 7th is read -- got [Unknown error code], wanted [p must not be zero!]
+  (scene wall time: 0 ms)
+
+-- Scene 8. a fresh engine, and the input rule --
+  ok   a fresh process: With is no named param before init
+  ok   a fresh process: 0 rules before init
+  ok   a fresh process: no template before init
+  FAIL is_named_param(42): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL is_named_param(): the argument missing -- got ANSWER 0, wanted a refusal naming the native
+  FAIL format_error(): the code missing -- got ANSWER Error: missing error code, wanted a refusal naming the native
+  FAIL format_error(42): a number where the code is wanted -- got ANSWER Error: missing error code, wanted a refusal naming the native
+  FAIL format_error(ZERO_VALUE, param): a key without its value -- got ANSWER ${param} must not be zero!, wanted a refusal naming the native
+  FAIL format_error(ZERO_VALUE, param, 5): a number where a value is wanted -- got ANSWER ${param} must not be zero!, wanted a refusal naming the native
+  FAIL register_alias(stzA, x): one argument missing -- got ANSWER , wanted a refusal naming the native
+  FAIL resolve_alias(stzA, 5): a number where a text is wanted -- got ANSWER , wanted a refusal naming the native
+  FAIL gen_rule_get(stzList, 1.5): a fraction is no index -- got ANSWER cs|FindAllOccurrences|FindAllOccurrencesCS, wanted a refusal naming the native
+  FAIL gen_rule_get(stzList, -1): a negative index -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL gen_rule_get(stzList, "1"): a text where a number is wanted -- got ANSWER , wanted a refusal naming the native
+  FAIL set_param_check("1"): a text where a number is wanted -- got ANSWER , wanted a refusal naming the native
+  FAIL init(1): one argument too many -- got ANSWER , wanted a refusal naming the native
+  FAIL alias_count("a", "b"): one argument too many -- got ANSWER 0, wanted a refusal naming the native
+  FAIL set_history(): the argument missing -- got ANSWER , wanted a refusal naming the native
+  FAIL after a refusal the library answers the next call: With after init -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1]
+  (scene wall time: 359 ms)
+
+meta guard: 100 passed, 20 failed, 0 not run, of 120 assertions

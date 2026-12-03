@@ -1,0 +1,20 @@
+# stz_meta -- the names the library registers with Haro, the Rust function that answers each, and their types, in the
+# order of ring_bridge_meta.zig's registration table. The engine is one per process (meta.zig's singleton), with the
+# rule set the bridge keeps beside it. Texts cross as bytes: every lookup is exact, byte for byte. format_error takes
+# an error code and any number of key and value pairs, so it is written by hand (native.rs). The two toggles take any
+# number and read it as "not 0", as the bridge does.
+#
+# name                             function                                         answer
+stz_meta_init                      meta::init()                                     -> none
+stz_meta_shutdown                  meta::shutdown()                                 -> none
+stz_meta_is_named_param            meta::is_named_param(bytes)                      -> i32
+stz_meta_param_check_enabled       meta::param_check_enabled()                      -> i32
+stz_meta_set_param_check           meta::set_param_check(f64)                       -> none
+stz_meta_format_error              native::format_error!
+stz_meta_register_alias            meta::register_alias(bytes, bytes, bytes)        -> none
+stz_meta_resolve_alias             meta::resolve_alias(bytes, bytes)                -> bytes
+stz_meta_alias_count               meta::alias_count(bytes)                         -> usize
+stz_meta_gen_rule_count            meta::gen_rule_count(bytes)                      -> usize
+stz_meta_gen_rule_get              meta::gen_rule_get(bytes, usize)                 -> bytes
+stz_meta_history_enabled           meta::history_enabled()                          -> i32
+stz_meta_set_history               meta::set_history(f64)                           -> none
