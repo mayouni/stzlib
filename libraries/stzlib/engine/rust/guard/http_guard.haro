@@ -19,9 +19,22 @@
 #   6  outlier ejection                7  a download kept only with its recorded SHA-256
 #   8  the credential broker (no seal)
 #   9  the input rule, and the broker's seal, each case in a child process (http_refusal.haro)
+#   10 https (revision 2)
 #
 # A body is answered whole: a 5,000,000-byte body is 5,000,000 bytes (the Zig bridge copies a body into 4 MiB and
-# answers -2 past it). https is not exercised.
+# answers -2 past it). Scenes 0 to 9 exercise no https; scene 10 (revision 2) does.
+#
+# REVISION 2 (stzlib-rust, 2026-12-03). WHAT CHANGED: scene 10 is added, and with it the count, the scene list, the
+# dispatcher and one command of the doors sentence (certmaker); scenes 0 to 9 are untouched. WHY: HTTP-HTTPS-01 -- the
+# Rust library now speaks https over the vendored Mbed TLS, where the Zig speaks it through libcurl over Schannel.
+# THE TLS SERVER is a second instrument: the WebSocket echo server of a stz_ws library over TLS (STZ_TLSECHO_DLL names
+# it; the same library for both runs), which answers a plain GET "HTTP/1.1 400 Bad Request" with Content-Length 0 on its
+# own thread (ws_echo.zig). THE CERTIFICATE is made at run time by openssl (STZ_OPENSSL names it, else `openssl` on
+# the PATH) into a fresh folder of the system's temp folder: a self-signed P-256 certificate for 127.0.0.1. No key is
+# kept in the repository. Expected values are curlcore.zig's and libcurl's: verification is on by default and a
+# certificate no system root vouches for fails it (Schannel's SEC_E_UNTRUSTED_ROOT, vtls/schannel.c, is
+# CURLE_PEER_FAILED_VERIFICATION, "SSL peer certificate or SSH remote key was not OK" in lib/strerror.c); `verifyssl=0`
+# turns VERIFYPEER and VERIFYHOST off and the exchange completes.
 #
 # THE LAW. This file and http_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
 # before either library ran under them; run unchanged against both, with the same stz_testsrv; never edited to pass.
@@ -30,14 +43,14 @@
 #   STZ_HTTP_DLL=<library under test> STZ_TESTSRV_DLL=<a stz_testsrv library, the server> haro http_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 239 -- 36 in scene 0, 31 in 1, 22 in 2, 24 in 3, 13 in 4, 20 in 5, 14 in 6, 25 in 7, 36 in 8,
-# 18 in 9.
+# ASSERTION COUNT: 245 -- 36 in scene 0, 31 in 1, 22 in 2, 24 in 3, 13 in 4, 20 in 5, 14 in 6, 25 in 7, 36 in 8,
+# 18 in 9, 6 in 10.
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 239
+$nExpected = 245
 $tDll = SysGet("STZ_HTTP_DLL")
 $tSrvDll = SysGet("STZ_TESTSRV_DLL")
 if $tDll = "" or not FExists($tDll)
@@ -79,8 +92,13 @@ $tShaX3 = "cd2eb0837c9b4c962c22d2ff8b5441b7b45805887f051d39bf133b583baf6860"
 $tShaEmpty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 $tShaX10 = "fc11d6f28e59d3cc33c0b14ceb644bf0902ebd63d61218dffe9e7dac7c254542"
 $tShaRedir = "adbb729b7e9db01a9469d540d24270e511ca8689c9c103870b442bcc4c53c6e0"
+$tOpenssl = SysGet("STZ_OPENSSL")
+if $tOpenssl = ""
+	$tOpenssl = "openssl"
+end
 $sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
-	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 0 and 9, in a child process" + $tQ)
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 0 and 9, in a child process" + $tQ +
+	" DEFINE COMMAND certmaker AS (RUNS " + $tQ + $tOpenssl + $tQ + ", TAKES [word, option, option, word, option, text, option, option, text, option, text, option, word, option, text, option, text], QUIET yes) RATIONALE " + $tQ + "scene 10's certificate, made at run time" + $tQ)
 
 Scene("0. the seam: every registered name answers a call", 0)
 Scene("1. what a request sends", 1)
@@ -92,6 +110,7 @@ Scene("6. outlier ejection", 6)
 Scene("7. a download kept only with its recorded SHA-256", 7)
 Scene("8. the credential broker", 8)
 Scene("9. the input rule, and the broker's seal", 9)
+Scene("10. https: verification on by default, and the named way to turn it off", 10)
 
 try
 	stzenginetestserverstop()
@@ -132,8 +151,10 @@ func Scene(tTitle, nWhich)
 			SceneDownload()
 		elseif nWhich = 8
 			SceneBroker()
-		else
+		elseif nWhich = 9
 			SceneInputRule()
+		else
+			SceneHttps()
 		end
 	catch e
 		$nFail = $nFail + 1
@@ -866,4 +887,42 @@ func SceneInputRule
 	ChkRefused("requestbrokered with seven arguments: one missing", "brokeredmissing")
 	ChkRefused("post(url, type): one argument missing", "postmissing")
 	ChkAnswer("after a refusal the library answers the next call: dnsresolve", "after", "127.0.0.1:80")
+end
+
+# ---- scene 10: https (6), revision 2 ---------------------------------------------------------------------------------------
+# The TLS server is the instrument's echo server (stz_ws, ws_echo.zig) with the certificate made now: it answers a GET
+# that asks no upgrade "HTTP/1.1 400 Bad Request", Content-Length 0, Connection: close. A port nobody listens on is
+# refused before any TLS, with the words of a plain connect.
+
+# a self-signed P-256 certificate for 127.0.0.1 and localhost and its key, made now by openssl in a fresh folder
+func MakeCert(tDir)
+	MakeDir(tDir)
+	tCert = tDir + "/cert.pem"
+	tKey = tDir + "/key.pem"
+	rRun = $sDoors.Invocation("certmaker", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", tKey, "-out", tCert, "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"]).Run()
+	if not FExists(tCert) or not FExists(tKey)
+		Raise("the certificate could not be made: openssl ended with code " + String(rRun.iCode))
+	end
+	return [tCert, tKey]
+end
+
+func SceneHttps
+	tEchoDll = SysGet("STZ_TLSECHO_DLL")
+	if tEchoDll = "" or not FExists(tEchoDll)
+		Raise("SCENE CANNOT RUN: STZ_TLSECHO_DLL does not name a stz_ws library (the TLS server)")
+	end
+	LoadLib(tEchoDll)
+	vC = MakeCert($tTmp + "/tls")
+	nT = stzenginewsechostart(0, 1, vC[1], vC[2])
+	if nT <= 0
+		Raise("SCENE CANNOT RUN: the TLS server did not start (" + String(nT) + ")")
+	end
+	tU = "https://127.0.0.1:" + String(nT) + "/"
+	Chk("https, verification on: a certificate no system root vouches for: -1", stzenginehttpgetstatus(tU), -1)
+	Chk("...in libcurl's words",                         stzenginehttplasterror(), "GET failed: SSL peer certificate or SSH remote key was not OK")
+	Chk("verifyssl=0: the exchange completes: the server's empty body", stzenginehttprequestex(0, tU, "", "", "", 0, 0, "verifyssl=0"), "")
+	Chk("...its status 400",                             stzenginehttplaststatus(), 400)
+	Chk("...its head, read over TLS",                    Has(stzenginehttplastheaders(), "HTTP/1.1 400 Bad Request"), true)
+	Chk("https to a port nobody listens on: -1, refused before any TLS", stzenginehttpgetstatus("https://127.0.0.1:1/"), -1)
+	stzenginewsechostop()
 end

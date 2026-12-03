@@ -20,6 +20,18 @@
 #   6  child processes          7  HTTP requests as jobs            8  STZM frames
 #   9  TLS, before the wire     10 the null handle and a destroyed reactor
 #   11 answers of 5 MiB         12 the input rule, each case in a child process (reactor_refusal.haro)
+#   13 TLS on the wire (revision 2)
+#
+# REVISION 2 (stzlib-rust, 2026-12-03). WHAT CHANGED: scene 13 is added, and with it the count, the scene list, the
+# dispatcher and one command of the doors sentence (certmaker); scenes 0 to 12 are untouched. WHY: REACTOR-HTTPS-01 --
+# the Rust library now speaks TLS over the vendored Mbed TLS, as reactor.zig does, and scene 9 tests only what comes
+# before the wire. Scene 13 runs the handshakes: a listener terminating TLS (one-way, then mutual), the one-shot
+# request against it, a TLS channel, and an https request job. THE CERTIFICATE is made at run time, by openssl (an
+# instrument, as testsrv is to the http guard: STZ_OPENSSL names it, else `openssl` on the PATH), into a fresh folder of
+# the system's temp folder: a self-signed P-256 certificate for 127.0.0.1 and localhost, which serves as its own CA. No
+# key is kept in the repository. Expected values are reactor.zig's: tls_request's status (0 sent, -2 the handshake),
+# the channel's link-up only after its handshake (tlsProcess), a failed handshake closing the connection (a closed
+# event and no data), and the https job's -1 for a certificate no system root vouches for (libcurl over Schannel).
 #
 # THE LAW. This file and reactor_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
 # before either library ran under them; run unchanged against both; never edited to pass.
@@ -28,13 +40,13 @@
 #   STZ_REACTOR_DLL=<absolute path of the library under test> haro reactor_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 185 (47 + 11 + 16 + 10 + 12 + 12 + 12 + 9 + 22 + 9 + 6 + 4 + 15, as $nExpected sums them).
+# ASSERTION COUNT: 203 (47 + 11 + 16 + 10 + 12 + 12 + 12 + 9 + 22 + 9 + 6 + 4 + 15 + 18, as $nExpected sums them).
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 47 + 11 + 16 + 10 + 12 + 12 + 12 + 9 + 22 + 9 + 6 + 4 + 15
+$nExpected = 47 + 11 + 16 + 10 + 12 + 12 + 12 + 9 + 22 + 9 + 6 + 4 + 15 + 18
 $tDll = SysGet("STZ_REACTOR_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_REACTOR_DLL does not name a library (the library under test)"
@@ -46,8 +58,13 @@ FFlush(stdout)
 
 $tQ = Char(34)
 $tCrlf = Char(13) + Char(10)
+$tOpenssl = SysGet("STZ_OPENSSL")
+if $tOpenssl = ""
+	$tOpenssl = "openssl"
+end
 $sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
-	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 12, in a child process" + $tQ)
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 12, in a child process" + $tQ +
+	" DEFINE COMMAND certmaker AS (RUNS " + $tQ + $tOpenssl + $tQ + ", TAKES [word, option, option, word, option, text, option, option, text, option, text, option, word, option, text, option, text], QUIET yes) RATIONALE " + $tQ + "scene 13's certificate, made at run time" + $tQ)
 
 Scene("0. the seam: every registered name answers a call", 0)
 Scene("1. timers and the job table", 1)
@@ -62,6 +79,7 @@ Scene("9. TLS, before the wire", 9)
 Scene("10. the null handle and a destroyed reactor", 10)
 Scene("11. answers of 5 MiB, past the Zig bridge's 4 MiB buffers", 11)
 Scene("12. the input rule: a value the type cannot hold is refused, never converted", 12)
+Scene("13. TLS on the wire: a listener, the one-shot request, a channel, an https job", 13)
 
 nNotRun = $nExpected - $nPass - $nFail
 ? ""
@@ -102,8 +120,10 @@ func Scene(tTitle, nWhich)
 			SceneNull()
 		elseif nWhich = 11
 			SceneSize()
-		else
+		elseif nWhich = 12
 			SceneInputRule()
+		else
+			SceneTls13()
 		end
 	catch e
 		$nFail = $nFail + 1
@@ -937,4 +957,69 @@ func SceneInputRule
 	ChkRefused("spawnkill(r, 1, 2.5): a fraction is no signal", "killfraction")
 	ChkRefused("stzmpack(1, 0, 0, 0, 0): one argument too many", "packextra")
 	ChkAnswer("after a refusal the library answers the next call: a new reactor above 0", "after", "1")
+end
+
+# ---- scene 13: TLS on the wire (18), revision 2 ----------------------------------------------------------------------------
+# reactor.zig: listentls terminates TLS on each connection (its accept event queued at once, its data the plaintext);
+# tls_request's status is 0 once the request is sent, -2 when the handshake fails (a peer no root vouches for), and it
+# answers the response it framed, or what came before 2 s of silence -- here the server never answers, so ""; a
+# connecttls channel's link-up (accept) comes only when its handshake is done, and a handshake that fails closes it
+# (closed); a server demanding a client certificate closes a client that has none, before any data; an https job
+# (libcurl, verification on) to a certificate no system root vouches for answers -1.
+
+# a self-signed P-256 certificate for 127.0.0.1 and localhost and its key, made now by openssl in a fresh folder
+func MakeCert(tDir)
+	MakeDir(tDir)
+	tCert = tDir + "/cert.pem"
+	tKey = tDir + "/key.pem"
+	rRun = $sDoors.Invocation("certmaker", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", tKey, "-out", tCert, "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"]).Run()
+	if not FExists(tCert) or not FExists(tKey)
+		Raise("the certificate could not be made: openssl ended with code " + String(rRun.iCode))
+	end
+	return [tCert, tKey]
+end
+
+func SceneTls13
+	vC = MakeCert(SysGet("TEMP") + "/stz_reactor_tls_" + String(Random(900000000) + 100000000))
+	tCert = vC[1]
+	tKey = vC[2]
+	tN = $tCrlf
+	tReq = "GET /tls HTTP/1.1" + tN + "Host: x" + tN + tN
+	xR = stzenginereactorcreate()
+	nSid = stzenginereactorlistentls(xR, "127.0.0.1", 0, 1, tCert, tKey, "", 0)
+	Chk("listentls with a certificate and key made now: a server", nSid > 0, true)
+	nP = stzenginereactorserverport(xR, nSid)
+	Chk("tlsrequest, the certificate as its own CA: no answer comes, so an empty text", stzenginereactortlsrequest("127.0.0.1", nP, tReq, "", "", tCert, 1), "")
+	Chk("...its status 0: verified, sent", stzenginereactortlsclientstatus(), 0)
+	Chk("the TLS server accepted it: event 1", stzenginereactorserverawait(xR, nSid, 3000), 1)
+	Chk("...and read the request, decrypted, framed: event 2", String(stzenginereactorserverawait(xR, nSid, 3000)) + " " + String(stzenginereactorserverlastdata() = tReq), "2 true")
+	Chk("tlsrequest checked against the system's roots: the handshake fails, status -2", stzenginereactortlsrequest("127.0.0.1", nP, tReq, "", "", "", 1) + String(stzenginereactortlsclientstatus()), "-2")
+	Chk("tlsrequest in the insecure mode, named: status 0", stzenginereactortlsrequest("127.0.0.1", nP, tReq, "", "", "", -1) + String(stzenginereactortlsclientstatus()), "0")
+	nM = stzenginereactorlistentls(xR, "127.0.0.1", 0, 1, tCert, tKey, tCert, 1)
+	Chk("listentls demanding a client certificate (mutual TLS): a server", nM > 0, true)
+	nPm = stzenginereactorserverport(xR, nM)
+	stzenginereactortlsrequest("127.0.0.1", nPm, tReq, tCert, tKey, tCert, 1)
+	Chk("tlsrequest presenting its certificate: status 0; the server accepts it and reads the request", String(stzenginereactortlsclientstatus()) + " " + String(stzenginereactorserverawait(xR, nM, 3000)) + " " + String(stzenginereactorserverawait(xR, nM, 3000)), "0 1 2")
+	stzenginereactortlsrequest("127.0.0.1", nPm, tReq, "", "", tCert, 1)
+	Chk("tlsrequest with no certificate: the server accepts, then closes it before any data", String(stzenginereactorserverawait(xR, nM, 3000)) + " " + String(stzenginereactorserverawait(xR, nM, 3000)), "1 3")
+	nRaw = stzenginereactorlistentls(xR, "127.0.0.1", 0, 0, tCert, tKey, "", 0)
+	nPr = stzenginereactorserverport(xR, nRaw)
+	nCh = stzenginereactorconnecttls(xR, "127.0.0.1", nPr, 0, "", "", tCert, 1)
+	Chk("connecttls, the certificate as its CA: a channel; link-up once its handshake is done: event 1", String(nCh > 0) + " " + String(stzenginereactorserverawait(xR, nCh, 5000)), "true 1")
+	Chk("...the TLS server accepted it: event 1", stzenginereactorserverawait(xR, nRaw, 3000), 1)
+	nS1 = stzenginereactorserverlastconn()
+	stzenginereactorserverwrite(xR, nCh, 1, "ping", 0)
+	Chk("the channel writes; the server reads ping, decrypted", String(stzenginereactorserverawait(xR, nRaw, 3000)) + " " + stzenginereactorserverlastdata(), "2 ping")
+	stzenginereactorserverwrite(xR, nRaw, nS1, "pong", 0)
+	Chk("the server writes; the channel reads pong, decrypted", String(stzenginereactorserverawait(xR, nCh, 3000)) + " " + stzenginereactorserverlastdata(), "2 pong")
+	nCh2 = stzenginereactorconnecttls(xR, "127.0.0.1", nPr, 0, "", "", "", 1)
+	Chk("connecttls checked against the system's roots: the handshake fails, the channel closes: event 3", stzenginereactorserverawait(xR, nCh2, 5000), 3)
+	nJ = stzenginereactorsubmitcurl(xR, 0, "https://127.0.0.1:" + String(nP) + "/", "")
+	Chk("an https job, verification on, to that certificate: an empty text, status -1", stzenginereactorcurlawait(xR, nJ, 15000) + String(stzenginereactorcurllaststatus()), "-1")
+	Chk("listentls with a key that cannot be read: -14", stzenginereactorlistentls(xR, "127.0.0.1", 0, 1, tCert, "no-such-key.pem", "", 0), -14)
+	Chk("listentls whose client CA cannot be read: -17", stzenginereactorlistentls(xR, "127.0.0.1", 0, 1, tCert, tKey, "no-such-ca.pem", 1), -17)
+	stzenginereactorserverstop(xR, nRaw)
+	stzenginereactorserverstop(xR, nM)
+	stzenginereactorserverstop(xR, nSid)
+	stzenginereactordestroy(xR)
 end

@@ -8,8 +8,8 @@
 #
 # Both ends are in this library: its loopback echo server (ws_echo.zig, test support that breaks the protocol on
 # command -- a text "!masked", "!rsv", ...) and its server (ws_server.zig), against its client. Every socket is on
-# 127.0.0.1 and every wait is bounded: no receive or accept here waits without a timeout. wss is not exercised beyond
-# the TCP connect a wss URL makes first.
+# 127.0.0.1 and every wait is bounded: no receive or accept here waits without a timeout. Scenes 0 to 10 exercise wss
+# no further than the TCP connect a wss URL makes first; scene 11 (revision 2) runs it.
 #
 #   0  the seam                          1  a session with the echo: text, binary, 70,000 bytes, fragments, pings
 #   2  closing: both ways, and a peer that drops or cuts the stream
@@ -18,6 +18,17 @@
 #   6  the server: accept, both ends in one program, origins, timeouts
 #   7  permessage-deflate                8  the byte helpers       9  the echo server itself
 #   10 the input rule, each case in a child process (ws_refusal.haro)
+#   11 wss (revision 2): the echo server and the server over TLS, the client's checks
+#
+# REVISION 2 (stzlib-rust, 2026-12-03). WHAT CHANGED: scene 11 is added, and with it the count, the scene list, the
+# dispatcher and one command of the doors sentence (certmaker); scenes 0 to 10 are untouched. WHY: WS-HTTPS-01 -- the
+# Rust library now speaks wss over the vendored Mbed TLS, as ws.zig does through ws_tls.zig. THE CERTIFICATE is made at
+# run time, by openssl (an instrument: STZ_OPENSSL names it, else `openssl` on the PATH), into a fresh folder of the
+# system's temp folder: a self-signed P-256 certificate for 127.0.0.1 and localhost, which serves as its own CA. No key
+# is kept in the repository. Expected values are ws_tls.zig's: a client verifies against its CA file or the system's
+# roots and checks the host name, `insecure` is the named opt-out, and a failure is "tls: " and ws_tls.zig's words; the
+# echo server and the server read their certificate and key files at start (unreadable: -1 "certificate file
+# unreadable", no server) and run each connection's TLS before the opening handshake.
 #
 # THE LAW. This file and ws_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
 # before either library ran under them; run unchanged against both; never edited to pass.
@@ -26,14 +37,14 @@
 #   STZ_WS_DLL=<absolute path of the library under test> haro ws_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 245 -- 62 in scene 0, 25 in 1, 15 in 2, 28 in 3 (14 cases of 2), 14 in 4 (12 modes and 2), 21 in 5,
-# 27 in 6, 12 in 7, 9 in 8, 6 in 9, 26 in 10.
+# ASSERTION COUNT: 258 -- 62 in scene 0, 25 in 1, 15 in 2, 28 in 3 (14 cases of 2), 14 in 4 (12 modes and 2), 21 in 5,
+# 27 in 6, 12 in 7, 9 in 8, 6 in 9, 26 in 10, 13 in 11.
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 245
+$nExpected = 258
 $tDll = SysGet("STZ_WS_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_WS_DLL does not name a library (the library under test)"
@@ -57,8 +68,13 @@ if $nEcho <= 0
 end
 $tEcho = "ws://127.0.0.1:" + String($nEcho) + "/echo"
 ? "  echo server on 127.0.0.1:" + String($nEcho)
+$tOpenssl = SysGet("STZ_OPENSSL")
+if $tOpenssl = ""
+	$tOpenssl = "openssl"
+end
 $sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
-	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 10, in a child process" + $tQ)
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 10, in a child process" + $tQ +
+	" DEFINE COMMAND certmaker AS (RUNS " + $tQ + $tOpenssl + $tQ + ", TAKES [word, option, option, word, option, text, option, option, text, option, text, option, word, option, text, option, text], QUIET yes) RATIONALE " + $tQ + "scene 11's certificate, made at run time" + $tQ)
 
 Scene("0. the seam: every registered name answers a call", 0)
 Scene("1. a session with the echo server", 1)
@@ -71,6 +87,7 @@ Scene("7. permessage-deflate", 7)
 Scene("8. the byte helpers", 8)
 Scene("9. the echo server itself", 9)
 Scene("10. the input rule: a value the type cannot hold is refused, never converted", 10)
+Scene("11. wss: the echo server and the server over TLS, the client's checks", 11)
 
 try
 	stzenginewsechostop()
@@ -113,8 +130,10 @@ func Scene(tTitle, nWhich)
 			SceneBytes()
 		elseif nWhich = 9
 			SceneEcho()
-		else
+		elseif nWhich = 10
 			SceneInputRule()
+		else
+			SceneWss()
 		end
 	catch e
 		$nFail = $nFail + 1
@@ -1010,4 +1029,78 @@ func SceneInputRule
 	ChkRefused("bytesfromlist([1.5]): an item that is no whole number", "listfraction")
 	ChkRefused("bytesfromlist([-1]): an item below a byte", "listnegative")
 	ChkAnswer("after a refusal the library answers the next call: wsnew above 0", "after", "1")
+end
+
+# ---- scene 11: wss (13), revision 2 ----------------------------------------------------------------------------------------
+# ws_tls.zig: the client verifies against its CA file, else the system's roots, with the host name checked; insecure
+# turns that off; a failure is "tls: " + describe(): "certificate verification failed", "CA file unreadable". On the
+# server's side a client that gives up the handshake is refused and counted, its error "tls: " and either "handshake
+# failed" (its alert read first) or "the peer closed during the handshake" (the reset of its close read first): which
+# comes first is the TCP stack's, so only the prefix is asserted. The echo server (ws_echo.zig) and the server
+# (ws_server.zig) read the certificate and key files at start; the echo answers -1 and "certificate file unreadable"
+# for one it cannot read, the server makes no server (0). The plain echo server of the other scenes is stopped first:
+# one echo server runs at a time.
+
+# a self-signed P-256 certificate for 127.0.0.1 and localhost and its key, made now by openssl in a fresh folder
+func MakeCert(tDir)
+	MakeDir(tDir)
+	tCert = tDir + "/cert.pem"
+	tKey = tDir + "/key.pem"
+	rRun = $sDoors.Invocation("certmaker", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", tKey, "-out", tCert, "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"]).Run()
+	if not FExists(tCert) or not FExists(tKey)
+		Raise("the certificate could not be made: openssl ended with code " + String(rRun.iCode))
+	end
+	return [tCert, tKey]
+end
+
+func SceneWss
+	vC = MakeCert(SysGet("TEMP") + "/stz_ws_tls_" + String(Random(900000000) + 100000000))
+	tCert = vC[1]
+	tKey = vC[2]
+	stzenginewsechostop()
+	nT = stzenginewsechostart(0, 1, tCert, tKey)
+	Chk("the echo server over TLS, from a certificate and key made now: a port", nT > 0, true)
+	tWss = "wss://127.0.0.1:" + String(nT) + "/echo"
+	xC = stzenginewsnew()
+	stzenginewssetcafile(xC, tCert)
+	Chk("a wss client, the certificate as its CA: connected", stzenginewsconnect(xC, tWss), 1)
+	stzenginewssend(xC, 1, "Hello")
+	Chk("...a text comes back over TLS",               String(stzenginewsrecv(xC, 3000)) + " " + stzenginewslastpayload(xC), "1 Hello")
+	stzenginewsclose(xC, 1000, "")
+	stzenginewsfree(xC)
+	xC = stzenginewsnew()
+	Chk("a wss client checking against the system's roots: refused by name", String(stzenginewsconnect(xC, tWss)) + " " + stzenginewslasterror(xC), "0 tls: certificate verification failed")
+	stzenginewssetinsecure(xC, 1)
+	Chk("...the insecure mode, named: connected",      stzenginewsconnect(xC, tWss), 1)
+	stzenginewsclose(xC, 1000, "")
+	stzenginewsfree(xC)
+	xC = stzenginewsnew()
+	stzenginewssetcafile(xC, "no-such-ca.pem")
+	Chk("a CA file that cannot be read: refused by name", String(stzenginewsconnect(xC, tWss)) + " " + stzenginewslasterror(xC), "0 tls: CA file unreadable")
+	stzenginewsfree(xC)
+	xC = stzenginewsnew()
+	Chk("a plain ws client at the TLS echo: not connected", stzenginewsconnect(xC, "ws://127.0.0.1:" + String(nT) + "/echo"), 0)
+	stzenginewsfree(xC)
+	stzenginewsechostop()
+	Chk("the echo over TLS with a certificate that cannot be read: -1, by name", String(stzenginewsechostart(0, 1, "no-such-cert.pem", tKey)) + " " + stzenginewsecholasterror(), "-1 certificate file unreadable")
+	xS = stzenginewsserverlisten("127.0.0.1", 0, tCert, tKey)
+	Chk("the server over TLS: a server",               xS > 0, true)
+	nP = stzenginewsserverport(xS)
+	stzenginewsserverbeginaccept(xS, 5000)
+	xC = stzenginewsnew()
+	stzenginewssetcafile(xC, tCert)
+	nOk = stzenginewsconnect(xC, "wss://127.0.0.1:" + String(nP) + "/")
+	xSc = stzenginewsserverendaccept(xS)
+	Chk("a wss client connects to it; endaccept hands over the server side", String(nOk) + " " + String(xSc > 0), "1 true")
+	stzenginewssend(xC, 1, "tls server")
+	Chk("...the server side receives it, decrypted",    String(stzenginewsrecv(xSc, 3000)) + " " + stzenginewslastpayload(xSc), "1 tls server")
+	stzenginewsclose(xC, 1000, "")
+	stzenginewsfree(xC)
+	stzenginewsserverbeginaccept(xS, 5000)
+	xC = stzenginewsnew()
+	nOk = stzenginewsconnect(xC, "wss://127.0.0.1:" + String(nP) + "/")
+	Chk("a client that refuses the server's certificate: neither end opens; the server names a TLS failure and counts it", String(nOk) + " " + String(stzenginewsserverendaccept(xS)) + " " + Left(stzenginewsserverlasterror(xS), 5) + String(stzenginewsserverrefused(xS)), "0 0 tls: 1")
+	stzenginewsfree(xC)
+	stzenginewsserverclose(xS)
+	Chk("the server over TLS with a key that cannot be read: no server", stzenginewsserverlisten("127.0.0.1", 0, tCert, "no-such-key.pem"), 0)
 end
