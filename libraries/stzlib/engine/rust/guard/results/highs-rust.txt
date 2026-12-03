@@ -1,0 +1,95 @@
+highs guard -- library: <rust-target-gnullvm>/release/stz_highs.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginehighsversion answers 1.16.0
+  ok   stzenginehighssolve answers a list of 6 + 1 numbers
+  ok   stzenginehighsviolation answers 0 for x = 7
+  (scene wall time: 1 ms)
+
+-- Scene 1. models solved by hand --
+  ok   max 3x + 2y, x + y <= 50, 2x + y <= 80, x in 0..40, y whole: status 0
+  ok     objective 130
+  ok     x = 30, y = 20, the one optimum
+  ok     the check found no violation: worst = 0
+  ok     HiGHS's own status: 7, optimal
+  ok     iterations: 0 or more
+  ok     nodes: 0 or more
+  ok   max a + b, 2a + 2b <= 5, a and b whole: status 0
+  ok     objective 2
+  ok     a list of 6 + 2 numbers
+  ok   the same, a and b real: objective 2.5
+  ok   max p, p <= 5, p binary: objective 1
+  ok     p = 1
+  ok   max x, x <= 7, x in 0..10: objective 7
+  ok     x = 7
+  ok   max 3x + 2y, x in 0..40, y in 0..30: objective 130
+  ok     x = 30, y = 20
+  ok   min x + y, x >= 2, y >= 3, x + y >= 4: objective 5
+  ok     x = 2, y = 3, the bounds
+  ok   min x + 2y, x + y = 10, x - y = 2: objective 14
+  ok     x = 6, y = 4, the one point
+  ok   x >= 5 and x <= 2: status 2, infeasible
+  ok     no values: a list of 6
+  ok     HiGHS's own status: 8
+  ok   max x with x - y <= 1: status 1, unbounded
+  ok     no values: a list of 6
+  ok     HiGHS's own status: 10
+  ok   a transportation problem: status 0
+  ok     cost 465
+  ok     x = (0, 20, 0, 10, 5, 15)
+  ok   a time limit of 60,000 ms that is not reached: status 0
+  ok   milliseconds below 1 are no limit: status 0
+  ok   maximise given as 1: objective 7
+  ok   maximise given as 0, so minimise: objective 0
+  ok   maximise given as true: objective 7
+  (scene wall time: 18 ms)
+
+-- Scene 2. the check: violations worked out by hand --
+  ok   x = 30, y = 20 keeps the model: 0
+  ok   x = 31, y = 20: rows past by 1 and 2: 2
+  ok   x = 30, y = 20.5: y half a step from a whole number: 0.5
+  ok   x = -1, y = 0: below x's lower bound by 1: 1
+  ok   x = 41, y = 0: past x's upper bound by 1, row 2 by 2: 2
+  ok   y has no upper bound: x = 0, y = 45 keeps it: 0
+  ok   within tolerance: x = 30.00001, y = 20: 0
+  ok   an equality row x = 5, with x = 3: 2
+  ok   an equality row x = 5, with x = 6: 1
+  ok   a row x >= 5, with x = 4: 1
+  ok   a row x >= 5, with x = 9: 0
+  ok   no rows (m = 0): only the bounds: x = 12 past 10 by 2
+  ok   x of the wrong length: -1
+  ok   n = 0: -1
+  ok   a negative m is read as 0: rows given, so -1
+  ok   x that is no list: -1
+  (scene wall time: 0 ms)
+
+-- Scene 3. arguments that do not make a model --
+  ok   an objective that is no list: 0
+  ok   n = 0: 0
+  ok   m = -1: 0
+  ok   n = 2 with one coefficient: 0
+  ok   a matrix of 3 for m * n = 2: 0
+  ok   two senses for one row: 0
+  ok   n past 1,000,000: 0
+  ok   m past 1,000,000: 0
+  ok   no rows at all (m = 0): max x in 0..10 is 10
+  (scene wall time: 0 ms)
+
+-- Scene 4. the input rule: a value the type cannot hold is refused, never converted --
+  ok   solve with a text in the objective -- REFUSED stzenginehighssolve: argument 1, item 1, is a text where a number is wanted
+  ok   solve with NaN in the matrix -- REFUSED stzenginehighssolve: argument 7, item 1, is NaN where a number is wanted
+  ok   solve with a list inside the bounds -- REFUSED stzenginehighssolve: argument 3, item 1, is a list where a number is wanted
+  ok   solve with n = 2.5: a fraction is no count -- REFUSED stzenginehighssolve: argument 10 is 2.5, which is no whole number
+  ok   solve with m = NaN -- REFUSED stzenginehighssolve: argument 11 is NaN, outside the range of a 64-bit integer
+  ok   solve with maximise given as a text -- REFUSED stzenginehighssolve: argument 2 is a text where a number is wanted
+  ok   solve with milliseconds 2.5 -- REFUSED stzenginehighssolve: argument 12 is 2.5, which is no whole number
+  ok   solve with one argument missing -- REFUSED stzenginehighssolve: takes 12 arguments, and 11 were given
+  ok   solve with one argument too many -- REFUSED stzenginehighssolve: takes 12 arguments, and 13 were given
+  ok   violation with a text in x -- REFUSED stzenginehighsviolation: argument 12, item 1, is a text where a number is wanted
+  ok   violation with n = 1.5 -- REFUSED stzenginehighsviolation: argument 10 is 1.5, which is no whole number
+  ok   version(1): an argument where none is taken -- REFUSED stzenginehighsversion: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers: objective 7
+  (scene wall time: 254 ms)
+
+highs guard: 76 passed, 0 failed, 0 not run, of 76 assertions
+ALL GREEN: 76 of 76

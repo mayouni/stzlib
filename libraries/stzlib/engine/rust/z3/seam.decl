@@ -1,0 +1,7 @@
+# stz_z3 -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_z3.zig's Reg table. eval answers a list, and answers its refusals in that list, so it is
+# written by hand (native.rs).
+#
+# name                          function                                            answer
+stzenginez3eval                 native::eval!
+stzenginez3version              z3::version()                                       -> bytes

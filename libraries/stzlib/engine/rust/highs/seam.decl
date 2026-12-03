@@ -1,0 +1,8 @@
+# stz_highs -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_highs.zig's Reg table. solve and violation take lists of numbers, and solve answers one,
+# so both are written by hand (native.rs).
+#
+# name                          function                                            answer
+stzenginehighssolve             native::solve!
+stzenginehighsviolation         native::violation!
+stzenginehighsversion           highs::version()                                    -> bytes

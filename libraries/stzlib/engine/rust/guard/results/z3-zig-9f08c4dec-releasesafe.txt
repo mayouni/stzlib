@@ -1,0 +1,70 @@
+z3 guard -- library: <desk-engine>/zig-out/bin/stz_z3.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginez3version answers 5.3.3
+  ok   stzenginez3eval of (check-sat) answers 0 and sat
+  (scene wall time: 7 ms)
+
+-- Scene 1. answers worked out by hand --
+  ok   x > 2 and x < 4 over the integers: x = 3
+  ok   p and not p: unsat
+  ok   a negative square of an integer: unsat
+  ok   x * x = 2 over the integers: unsat
+  ok   x * x = 2 over the reals: sat
+  ok   x > 2 and x < 3 over the integers: unsat
+  ok   2x = 5 over the reals: x = 5/2
+  ok   8-bit addition can wrap: a + b < a for some a, b
+  ok   a + 0 = a for every 8-bit a: its negation is unsat
+  ok   3a = 1 modulo 256: a = 171, #xab
+  ok   s + ab = xyab: s = xy
+  ok   no string shorter than 2 contains abc: unsat
+  ok   x = y gives f(x) = f(y): its negation is unsat
+  ok   f(x) > x for every x contradicts f(0) = 0: unsat
+  ok   after a[1] := 5, a[1] is 5: its negation is unsat
+  ok   two checks in one script: sat, then unsat
+  ok   push and pop: unsat inside, sat after
+  ok   echo prints its text
+  ok   declarations alone print nothing
+  ok   the milliseconds of an answer: 0 or more
+  ok     and below 10 s for (check-sat)
+  (scene wall time: 151 ms)
+
+-- Scene 2. the budgets, the refusals in the answer, Z3's errors --
+  ok   factoring a 62-bit number within 300 ms: status 1, stopped
+  ok     the check answers unknown
+  ok     it ran at least the 300 ms
+  ok     and stopped within 5 s
+  ok   a blank script: refused, LOGIC-SMT-EMPTY
+  ok   the empty script: refused, LOGIC-SMT-EMPTY
+  ok   a script that is a number: LOGIC-SMT-EMPTY, not text
+  ok   milliseconds -1: LOGIC-SMT-BUDGET-UNREADABLE
+  ok   milliseconds 2.5
+  ok   milliseconds 86,400,001: past a day
+  ok   milliseconds given as a text
+  ok   megabytes 2.5
+  ok   megabytes 1,000,001
+  ok   megabytes -3
+  ok   the budget is read before the script: blank, ms -1
+  ok   a zero byte: LOGIC-SMT-SYNTAX
+  ok   16 MB and one byte: LOGIC-SMT-TOO-LARGE
+  ok   milliseconds 86,400,000, a day, is read: sat
+  ok   milliseconds 0, no limit: sat
+  ok   megabytes 0, no limit: sat
+  ok   megabytes 1,000,000 is read: sat
+  ok   an unknown constant: status 2
+  ok     named LOGIC-SMT-ERROR
+  ok     Z3's own message names it
+  ok   a sort error, an Int asserted: status 2
+  ok   an unclosed parenthesis: status 2
+  ok   the next script is answered as before: sat
+  (scene wall time: 412 ms)
+
+-- Scene 3. the input rule: a missing or an extra argument is refused --
+  FAIL eval(script, ms): one argument missing -- got ANSWER 3, wanted a refusal naming the native
+  FAIL eval(script, ms, mb, 1): one argument too many -- got ANSWER 0, wanted a refusal naming the native
+  FAIL eval(): every argument missing -- got ANSWER 3, wanted a refusal naming the native
+  FAIL version(1): an argument where none is taken -- got ANSWER 5.3.3, wanted a refusal naming the native
+  ok   after a refusal the library answers: status 0
+  (scene wall time: 166 ms)
+
+z3 guard: 51 passed, 4 failed, 0 not run, of 55 assertions
