@@ -1,0 +1,58 @@
+# audiodev_refusal.haro -- one case of scene 9 of the audiodev guard (audiodev_guard.haro), run as a child process
+#
+# FROZEN with audiodev_guard.haro at its first commit (stzlib-rust batch 7, 2026-12-03). It loads the library
+# STZ_AUDIODEV_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code. No case opens
+# a device: each is refused before one is.
+#
+#   haro audiodev_refusal.haro <case>
+
+LoadLib(SysGet("STZ_AUDIODEV_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "kindnegative"
+		xA = stzengineaudiodevcount(-1)
+	elseif tCase = "kindfraction"
+		xA = stzengineaudiodevcount(0.5)
+	elseif tCase = "kindtext"
+		xA = stzengineaudiodevname("0", 1)
+	elseif tCase = "indexfraction"
+		xA = stzengineaudiodevname(0, 1.5)
+	elseif tCase = "counternegative"
+		xA = stzengineaudiodevcounter(-1)
+	elseif tCase = "periodnegative"
+		xA = stzengineaudiodevplaybackopen(0, -1)
+	elseif tCase = "addressfraction"
+		xA = stzengineaudiodevplaybackopen(1.5, 256)
+	elseif tCase = "idtext"
+		xA = stzengineaudiodevplaybackstart("1")
+	elseif tCase = "missing"
+		xA = stzengineaudiodevplaybackstart()
+	elseif tCase = "extra"
+		xA = stzengineaudiodevisavailable(1)
+	elseif tCase = "addressnegative"
+		nC0 = stzengineaudiodevcounter(0)
+		xA = String(stzengineaudiodevplaybackopen(-64, 256))
+		if stzengineaudiodevcounter(0) - nC0 = 1
+			xA = xA + " counted"
+		end
+	elseif tCase = "addressunmapped"
+		nC0 = stzengineaudiodevcounter(0)
+		xA = String(stzengineaudiodevplaybackopen(64, 256))
+		if stzengineaudiodevcounter(0) - nC0 = 1
+			xA = xA + " counted"
+		end
+	else
+		Raise("audiodev_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

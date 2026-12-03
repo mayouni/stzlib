@@ -1,0 +1,670 @@
+# sound_guard_a.haro -- part (a) of the sound guard (SOUND-SPLIT-01): buffers, files, conversion and the recorder
+#
+# WHAT THIS IS. The 29 names of part (a) -- the sample-buffer table and its accessors, the offline mix, decode (from a
+# file and from memory), encode (WAV to a file at 16 or 32 bits, 16-bit WAV to memory), the FLAC refusal, resampling
+# (linear and windowed sinc), channel conversion, the counters, and the recorder that drains a capture ring -- called
+# as stzSound calls them, and compared with values fixed BEFORE either library ran: read from engine/src/sound.zig and
+# ring_bridge_sound.zig at stzlib 9f08c4dec (their test blocks among them), and computed by hand. Loaded by
+# sound_guard.haro, which holds the scaffolding; its children are sound_refusal_a.haro.
+#
+# The contract. A buffer id is (generation << 32) | (slot + 1); a freed id is STALE (2), and every stale use is counted
+# (counter 8). Frames and channels are 1-BASED here and 0-based in the engine; a 1-based index below 1 is out of range
+# (a counted refusal, counter 9) -- except the frame of mixinto, where anything below 1 is frame 1. Samples are f32,
+# interleaved. A refusal answers 0, -1 or a status (3 bad argument, 5 the file could not be written, 6 unsupported)
+# and says why in lasterror. Counters: 0 live (a GAUGE: a reset restores it from the table), 1 created, 2 frames
+# decoded, 3 bytes decoded, 4 decode errors, 5 frames encoded, 6 encode errors, 7 frames resampled, 8 stale hits,
+# 9 refusals.
+#
+# Exact where the f32 is exact: halves, quarters, and k / 32768 (a 16-bit sample read back is k * 2^-15). The WAV
+# header is compared byte for byte. The sinc resampler is compared within the Zig test's own bounds (1e-4 at DC, a
+# peak in 0.95..1.05 for a sine), since its weights come from sin and cos.
+#
+# Files: written only in the temp folder (TEMP), named here, removed at the end of the scene that made them. One name
+# holds Arabic and an e-acute, written as bytes: the Zig routes every path through UTF-16 so such a file opens.
+#
+#   a9 the input rule, and two answers the Zig does not give: each case in a child process
+#
+# THE LAW. This file and sound_refusal_a.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03),
+# made before either library ran under them; run unchanged against both; never edited to pass.
+#
+# ASSERTION COUNT: 200 -- 29 for the seam, 171 in scenes a1 to a9 (17 of them in child processes); counted with
+#   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" sound_guard_a.haro
+
+func CountA
+	return 200
+end
+
+func PartA
+	SceneA("a0. the seam: the 29 names of part (a) answer a call", 0)
+	SceneA("a1. the buffer table: ids, stale ids, the live gauge, refused shapes", 1)
+	SceneA("a2. samples: set, get, peak, rms, duration, f32 storage", 2)
+	SceneA("a3. the offline mix", 3)
+	SceneA("a4. WAV in memory, byte for byte, and back", 4)
+	SceneA("a5. files: WAV at 16 and 32 bits, a path in Arabic, a missing file, FLAC refused", 5)
+	SceneA("a6. resampling: linear by hand, the sinc's DC and sine, the bounds", 6)
+	SceneA("a7. channels: average down, replicate up, map across", 7)
+	SceneA("a8. the recorder", 8)
+	SceneA("a9. the input rule, and two answers the Zig does not give", 9)
+end
+
+func SceneA(tTitle, nWhich)
+	nT0 = SceneOpen(tTitle)
+	try
+		if nWhich = 0
+			SceneA0()
+		elseif nWhich = 1
+			SceneA1()
+		elseif nWhich = 2
+			SceneA2()
+		elseif nWhich = 3
+			SceneA3()
+		elseif nWhich = 4
+			SceneA4()
+		elseif nWhich = 5
+			SceneA5()
+		elseif nWhich = 6
+			SceneA6()
+		elseif nWhich = 7
+			SceneA7()
+		elseif nWhich = 8
+			SceneA8()
+		else
+			SceneA9()
+		end
+	catch e
+		SceneRaised(e)
+	end
+	SceneClose(nT0)
+end
+
+# every sample of a buffer, frame by frame and channel by channel, joined by commas
+func SamplesA(xB)
+	tOut = ""
+	nF = stzenginesoundframes(xB)
+	nC = stzenginesoundchannels(xB)
+	for i = 1 to nF
+		for j = 1 to nC
+			if i > 1 or j > 1
+				tOut = tOut + ","
+			end
+			tOut = tOut + String(stzenginesoundget(xB, i, j))
+		end
+	end
+	return tOut
+end
+
+# a mono buffer at nRate holding the given samples
+func MonoA(vS, nRate)
+	nN = Len(vS)
+	xB = stzenginesoundnewsilent(nN, 1, nRate)
+	for i = 1 to nN
+		stzenginesoundset(xB, i, 1, vS[i])
+	end
+	return xB
+end
+
+# the text of the last refusal
+func ErrA
+	return stzenginesoundlasterror()
+end
+
+# counter i
+func CtrA(nI)
+	return stzenginesoundcounter(nI)
+end
+
+# ---- a0: the seam (29) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. The buffer is
+# mono, 4 frames at 8000 Hz, sample 2 set to 0.5: peak 0.5, rms sqrt(0.25 / 4) = 0.25.
+
+func SceneA0
+	xB = 0
+	xR = 0
+	tW = ""
+	try
+		Chk("stzenginesoundisavailable: the portable half needs no hardware, 1", stzenginesoundisavailable(), 1)
+	catch e
+		SceneRaised("stzenginesoundisavailable: " + e)
+	end
+	try
+		xB = stzenginesoundnewsilent(4, 1, 8000)
+		bLive = xB > 0
+		Chk("stzenginesoundnewsilent answers a buffer above 0", bLive, true)
+	catch e
+		SceneRaised("stzenginesoundnewsilent: " + e)
+	end
+	try
+		Chk("stzenginesoundframes: 4", stzenginesoundframes(xB), 4)
+	catch e
+		SceneRaised("stzenginesoundframes: " + e)
+	end
+	try
+		Chk("stzenginesoundchannels: 1", stzenginesoundchannels(xB), 1)
+	catch e
+		SceneRaised("stzenginesoundchannels: " + e)
+	end
+	try
+		Chk("stzenginesoundrate: 8000", stzenginesoundrate(xB), 8000)
+	catch e
+		SceneRaised("stzenginesoundrate: " + e)
+	end
+	try
+		ChkNear("stzenginesoundduration: 4 / 8000 = 0.0005 s", stzenginesoundduration(xB), 0.0005, 0.000000000000001)
+	catch e
+		SceneRaised("stzenginesoundduration: " + e)
+	end
+	try
+		Chk("stzenginesoundset of frame 2 to 0.5: 0", stzenginesoundset(xB, 2, 1, 0.5), 0)
+	catch e
+		SceneRaised("stzenginesoundset: " + e)
+	end
+	try
+		Chk("stzenginesoundget of frame 2: 0.5", stzenginesoundget(xB, 2, 1), 0.5)
+	catch e
+		SceneRaised("stzenginesoundget: " + e)
+	end
+	try
+		Chk("stzenginesoundpeak: 0.5", stzenginesoundpeak(xB), 0.5)
+	catch e
+		SceneRaised("stzenginesoundpeak: " + e)
+	end
+	try
+		Chk("stzenginesoundrms: 0.25", stzenginesoundrms(xB), 0.25)
+	catch e
+		SceneRaised("stzenginesoundrms: " + e)
+	end
+	try
+		Chk("stzenginesoundmixinto of the buffer into itself at gain 0: 4 frames mixed", stzenginesoundmixinto(xB, xB, 1, 0), 4)
+	catch e
+		SceneRaised("stzenginesoundmixinto: " + e)
+	end
+	try
+		tW = stzenginesoundtowavbytes(xB)
+		Chk("stzenginesoundtowavbytes: 44 bytes of header and 4 samples of 2", Len(tW), 52)
+	catch e
+		SceneRaised("stzenginesoundtowavbytes: " + e)
+	end
+	try
+		xM = stzenginesoundloadmemory(tW)
+		Chk("stzenginesoundloadmemory of those bytes: 4 frames", stzenginesoundframes(xM), 4)
+		stzenginesoundfree(xM)
+	catch e
+		SceneRaised("stzenginesoundloadmemory: " + e)
+	end
+	try
+		Chk("stzenginesoundloadfile of a file that is not there: 0", stzenginesoundloadfile(SoundTempPath("missing", ".wav")), 0)
+	catch e
+		SceneRaised("stzenginesoundloadfile: " + e)
+	end
+	try
+		Chk("stzenginesoundsavewav at 24 bits: refused before a file is opened, 3", stzenginesoundsavewav(xB, SoundTempPath("bits", ".wav"), 24), 3)
+	catch e
+		SceneRaised("stzenginesoundsavewav: " + e)
+	end
+	try
+		Chk("stzenginesoundsaveflac: unsupported, 6", stzenginesoundsaveflac(xB, SoundTempPath("flac", ".flac")), 6)
+	catch e
+		SceneRaised("stzenginesoundsaveflac: " + e)
+	end
+	try
+		Chk("stzenginesoundlasterror says why", Left(stzenginesoundlasterror(), 30), "FLAC encoding is not supported")
+	catch e
+		SceneRaised("stzenginesoundlasterror: " + e)
+	end
+	try
+		xU = stzenginesoundresample(xB, 16000, 0)
+		Chk("stzenginesoundresample to 16000: 8 frames", stzenginesoundframes(xU), 8)
+		stzenginesoundfree(xU)
+	catch e
+		SceneRaised("stzenginesoundresample: " + e)
+	end
+	try
+		xS = stzenginesoundtochannels(xB, 2)
+		Chk("stzenginesoundtochannels to 2: 2 channels", stzenginesoundchannels(xS), 2)
+		stzenginesoundfree(xS)
+	catch e
+		SceneRaised("stzenginesoundtochannels: " + e)
+	end
+	try
+		bSome = stzenginesoundlivecount() >= 1
+		Chk("stzenginesoundlivecount: at least the buffer alive", bSome, true)
+	catch e
+		SceneRaised("stzenginesoundlivecount: " + e)
+	end
+	try
+		bSome = stzenginesoundcounter(1) >= 1
+		Chk("stzenginesoundcounter 1 (created): at least 1", bSome, true)
+	catch e
+		SceneRaised("stzenginesoundcounter: " + e)
+	end
+	try
+		Chk("stzenginesoundcountersreset answers 1", stzenginesoundcountersreset(), 1)
+	catch e
+		SceneRaised("stzenginesoundcountersreset: " + e)
+	end
+	try
+		Chk("stzenginesoundfree: 0", stzenginesoundfree(xB), 0)
+	catch e
+		SceneRaised("stzenginesoundfree: " + e)
+	end
+	try
+		xR = stzenginesoundrecordernew(1, 16000, 1)
+		bLive = xR > 0
+		Chk("stzenginesoundrecordernew answers a recorder above 0", bLive, true)
+	catch e
+		SceneRaised("stzenginesoundrecordernew: " + e)
+	end
+	try
+		bLive = stzenginesoundrecorderringptr(xR) > 0
+		Chk("stzenginesoundrecorderringptr answers an address above 0", bLive, true)
+	catch e
+		SceneRaised("stzenginesoundrecorderringptr: " + e)
+	end
+	try
+		Chk("stzenginesoundrecorderdrain: nothing was pushed, 0", stzenginesoundrecorderdrain(xR), 0)
+	catch e
+		SceneRaised("stzenginesoundrecorderdrain: " + e)
+	end
+	try
+		Chk("stzenginesoundrecorderframes: 0", stzenginesoundrecorderframes(xR), 0)
+	catch e
+		SceneRaised("stzenginesoundrecorderframes: " + e)
+	end
+	try
+		Chk("stzenginesoundrecorderfinish: nothing was recorded, 0", stzenginesoundrecorderfinish(xR), 0)
+	catch e
+		SceneRaised("stzenginesoundrecorderfinish: " + e)
+	end
+	try
+		xR2 = stzenginesoundrecordernew(2, 48000, 0.5)
+		Chk("stzenginesoundrecorderfree: 0", stzenginesoundrecorderfree(xR2), 0)
+	catch e
+		SceneRaised("stzenginesoundrecorderfree: " + e)
+	end
+end
+
+# ---- a1: the buffer table (19) -----------------------------------------------------------------------------------------
+
+func SceneA1
+	xA = stzenginesoundnewsilent(100, 2, 48000)
+	Chk("a buffer of 100 stereo frames: 100", stzenginesoundframes(xA), 100)
+	Chk("...2 channels", stzenginesoundchannels(xA), 2)
+	nS0 = CtrA(8)
+	Chk("free: 0", stzenginesoundfree(xA), 0)
+	Chk("free again: the id is STALE, 2", stzenginesoundfree(xA), 2)
+	Chk("frames of the freed id: -1", stzenginesoundframes(xA), -1)
+	Chk("both stale uses were counted (counter 8)", CtrA(8) - nS0, 2)
+	xC = stzenginesoundnewsilent(50, 1, 44100)
+	bNew = xC != xA
+	Chk("a new buffer never answers to the old id", bNew, true)
+	Chk("...the new one: 50 frames", stzenginesoundframes(xC), 50)
+	Chk("...and the old id is still stale: -1", stzenginesoundframes(xA), -1)
+	nS1 = CtrA(8)
+	Chk("id 0 names nothing: frames -1", stzenginesoundframes(0), -1)
+	Chk("...and is not counted as stale (no slot 0)", CtrA(8) - nS1, 0)
+	stzenginesoundfree(xC)
+	stzenginesoundcountersreset()
+	nBase = stzenginesoundlivecount()
+	xP = stzenginesoundnewsilent(4, 1, 8000)
+	xQ = stzenginesoundnewsilent(4, 1, 8000)
+	Chk("two more buffers: the live count grows by 2", stzenginesoundlivecount() - nBase, 2)
+	Chk("the live gauge (counter 0) agrees with the table", CtrA(0), stzenginesoundlivecount())
+	stzenginesoundcountersreset()
+	Chk("after a reset the created tally is 0", CtrA(1), 0)
+	Chk("...and the live GAUGE is restored from the table, not zeroed", CtrA(0), stzenginesoundlivecount())
+	stzenginesoundfree(xP)
+	stzenginesoundfree(xQ)
+	Chk("both freed: the live count is back", stzenginesoundlivecount(), nBase)
+	nR0 = CtrA(9)
+	nBad = stzenginesoundnewsilent(0, 1, 8000) + stzenginesoundnewsilent(4, 0, 8000) + stzenginesoundnewsilent(4, 65, 8000) + stzenginesoundnewsilent(4, 1, 0)
+	Chk("0 frames, 0 channels, 65 channels, rate 0: each 0", nBad, 0)
+	Chk("...four refusals counted (counter 9)", CtrA(9) - nR0, 4)
+	Chk("...and why", ErrA(), "newSilent: frames, channels (1..64) and rate must all be positive")
+end
+
+# ---- a2: samples (16) ---------------------------------------------------------------------------------------------------
+# sound.zig's test: ten stereo frames, frame 4 channel 2 set to 0.5.
+
+func SceneA2
+	xB = stzenginesoundnewsilent(10, 2, 48000)
+	Chk("silence is silent: peak 0", stzenginesoundpeak(xB), 0)
+	Chk("set frame 4, channel 2 to 0.5: 0", stzenginesoundset(xB, 4, 2, 0.5), 0)
+	Chk("get it back: 0.5", stzenginesoundget(xB, 4, 2), 0.5)
+	Chk("the other channel of that frame stayed 0", stzenginesoundget(xB, 4, 1), 0)
+	Chk("peak: 0.5", stzenginesoundpeak(xB), 0.5)
+	nR0 = CtrA(9)
+	Chk("set frame 100 of 10: 3", stzenginesoundset(xB, 100, 1, 1), 3)
+	Chk("get frame 11 of 10: 0", stzenginesoundget(xB, 11, 1), 0)
+	Chk("set frame 0 (below 1, out of range): 3", stzenginesoundset(xB, 0, 1, 1), 3)
+	Chk("set channel 3 of 2: 3", stzenginesoundset(xB, 1, 3, 1), 3)
+	Chk("...four refusals counted", CtrA(9) - nR0, 4)
+	stzenginesoundset(xB, 1, 1, 0.1)
+	ChkNear("a sample is an f32: 0.1 reads back as the f32 nearest 0.1", stzenginesoundget(xB, 1, 1), 0.10000000149011612, 0.000000000000001)
+	stzenginesoundset(xB, 2, 1, 1.5)
+	stzenginesoundset(xB, 3, 1, -2.25)
+	Chk("a sample past 1 is kept as it is: 1.5", stzenginesoundget(xB, 2, 1), 1.5)
+	Chk("peak is the largest magnitude: 2.25", stzenginesoundpeak(xB), 2.25)
+	stzenginesoundfree(xB)
+	xM = MonoA([1, 0, 0, 0], 8000)
+	Chk("rms of 1, 0, 0, 0: sqrt(1 / 4) = 0.5", stzenginesoundrms(xM), 0.5)
+	stzenginesoundfree(xM)
+	xD = stzenginesoundnewsilent(24000, 1, 48000)
+	Chk("24000 frames at 48000 Hz last 0.5 s", stzenginesoundduration(xD), 0.5)
+	stzenginesoundfree(xD)
+	Chk("duration of a stale buffer: -1", stzenginesoundduration(xD), -1)
+end
+
+# ---- a3: the offline mix (19) -------------------------------------------------------------------------------------------
+# The source [1, 0.5] added into the destination from a frame, scaled by the gain.
+
+func SceneA3
+	xD = stzenginesoundnewsilent(4, 1, 8000)
+	xS = MonoA([1, 0.5], 8000)
+	Chk("mix at frame 2, gain 0.5: 2 frames", stzenginesoundmixinto(xD, xS, 2, 0.5), 2)
+	Chk("...destination 0, 0.5, 0.25, 0", SamplesA(xD), "0,0.5,0.25,0")
+	Chk("mix at frame 4, gain 1: 1 frame (the end cuts it)", stzenginesoundmixinto(xD, xS, 4, 1), 1)
+	Chk("mix at frame 5 of 4: 0 frames", stzenginesoundmixinto(xD, xS, 5, 1), 0)
+	Chk("mix at frame 0: read as frame 1, 2 frames", stzenginesoundmixinto(xD, xS, 0, 1), 2)
+	Chk("mix at frame -3: frame 1 too", stzenginesoundmixinto(xD, xS, -3, 1), 2)
+	Chk("...destination 2, 1.5, 0.25, 1", SamplesA(xD), "2,1.5,0.25,1")
+	nR0 = CtrA(9)
+	xS2 = stzenginesoundnewsilent(2, 1, 16000)
+	Chk("a source at another rate: -1", stzenginesoundmixinto(xD, xS2, 1, 1), -1)
+	Chk("...why", ErrA(), "mixInto: the two sounds have different sample rates -- resample first")
+	xS3 = stzenginesoundnewsilent(2, 2, 8000)
+	Chk("a stereo source into a mono destination: -1", stzenginesoundmixinto(xD, xS3, 1, 1), -1)
+	Chk("...why", ErrA(), "mixInto: channel counts differ and the source is not mono")
+	Chk("...two refusals counted", CtrA(9) - nR0, 2)
+	xD2 = stzenginesoundnewsilent(2, 2, 8000)
+	Chk("a mono source into a stereo destination: 2 frames", stzenginesoundmixinto(xD2, xS, 1, 1), 2)
+	Chk("...added to every channel", SamplesA(xD2), "1,1,0.5,0.5")
+	xE = MonoA([1, 0, 0, 0], 8000)
+	Chk("a sound mixed into itself at frame 2: 3 frames", stzenginesoundmixinto(xE, xE, 2, 1), 3)
+	Chk("...each frame reads what the one before just became: 1, 1, 1, 1", SamplesA(xE), "1,1,1,1")
+	xG = stzenginesoundnewsilent(1, 1, 8000)
+	xOne = MonoA([1], 8000)
+	stzenginesoundmixinto(xG, xOne, 1, 0.1)
+	ChkNear("the gain is an f32: 0.1 adds the f32 nearest 0.1", stzenginesoundget(xG, 1, 1), 0.10000000149011612, 0.000000000000001)
+	stzenginesoundfree(xS2)
+	Chk("a stale source: -1", stzenginesoundmixinto(xD, xS2, 1, 1), -1)
+	Chk("a stale destination: -1", stzenginesoundmixinto(xS2, xS, 1, 1), -1)
+	stzenginesoundfree(xD)
+	stzenginesoundfree(xS)
+	stzenginesoundfree(xS3)
+	stzenginesoundfree(xD2)
+	stzenginesoundfree(xE)
+	stzenginesoundfree(xG)
+	stzenginesoundfree(xOne)
+end
+
+# ---- a4: WAV in memory (15) ---------------------------------------------------------------------------------------------
+# Mono, 8000 Hz, samples 0.5 and -1.5: clamped to [-1, 1], times 32767, truncated -- 16383 (ff 3f) and -32767 (01 80).
+# The header: RIFF, 36 + 4 = 40, WAVE, "fmt " of 16, format 1, 1 channel, 8000 (40 1f), 16000 bytes a second (80 3e),
+# 2 bytes a frame, 16 bits, data of 4. Stereo, 44100 Hz, one frame 2.0 and -0.25: 32767 (ff 7f) and -8191 (01 e0);
+# 44100 is ac44, 176400 bytes a second is 2b110, 4 bytes a frame.
+
+func SceneA4
+	xB = MonoA([0.5, -1.5], 8000)
+	tW = stzenginesoundtowavbytes(xB)
+	Chk("2 samples of 2 bytes after 44: 48 bytes", Len(tW), 48)
+	Chk("the header, byte for byte", HexOf(Left(tW, 44)), "524946462800000057415645666d74201000000001000100401f0000803e0000020010006461746104000000")
+	Chk("the samples: clamped, scaled by 32767, truncated", HexOf(Right(tW, 4)), "ff3f0180")
+	xS = stzenginesoundnewsilent(1, 2, 44100)
+	stzenginesoundset(xS, 1, 1, 2)
+	stzenginesoundset(xS, 1, 2, -0.25)
+	Chk("a stereo frame at 44100", HexOf(stzenginesoundtowavbytes(xS)), "524946462800000057415645666d74201000000001000200" + "44ac000010b1020004001000" + "6461746104000000ff7f01e0")
+	nB0 = CtrA(3)
+	nF0 = CtrA(2)
+	xM = stzenginesoundloadmemory(tW)
+	Chk("decoded back: 2 frames", stzenginesoundframes(xM), 2)
+	Chk("...1 channel", stzenginesoundchannels(xM), 1)
+	Chk("...8000 Hz", stzenginesoundrate(xM), 8000)
+	Chk("...16383 / 32768", stzenginesoundget(xM, 1, 1), 0.499969482421875)
+	Chk("...-32767 / 32768", stzenginesoundget(xM, 2, 1), -0.999969482421875)
+	Chk("48 bytes decoded (counter 3)", CtrA(3) - nB0, 48)
+	Chk("2 frames decoded (counter 2)", CtrA(2) - nF0, 2)
+	nE0 = CtrA(4)
+	Chk("bytes that are no sound: 0", stzenginesoundloadmemory("not a sound at all, only words"), 0)
+	Chk("...why", ErrA(), "could not decode the memory block (unknown format)")
+	Chk("...a decode error counted (counter 4)", CtrA(4) - nE0, 1)
+	stzenginesoundfree(xM)
+	stzenginesoundfree(xS)
+	stzenginesoundfree(xB)
+	Chk("a stale buffer has no WAV: empty", stzenginesoundtowavbytes(xB), "")
+end
+
+# ---- a5: files (25) -----------------------------------------------------------------------------------------------------
+# saveWav at 16 bits ROUNDS (0.5 * 32767 = 16383.5 becomes 16384, read back as exactly 0.5); at 32 bits it writes the
+# f32 itself, -1.5 included. The Arabic name is U+0635 U+0648 U+062A, then an e-acute.
+
+func SceneA5
+	xB = MonoA([0.5, -1.5], 8000)
+	tS16 = SoundTempPath("s16", ".wav")
+	tF32 = SoundTempPath("f32", ".wav")
+	tAr = $tTemp + "/stzsound_" + BytesOf([216, 181, 217, 136, 216, 170]) + "_" + BytesOf([195, 169]) + "_" + String(Random(999999999)) + ".wav"
+	tTxt = SoundTempPath("text", ".wav")
+	tFlac = SoundTempPath("flac", ".flac")
+	tCut = SoundTempPath("cut", ".wav")
+	nE0 = CtrA(5)
+	Chk("save at 16 bits: 0", stzenginesoundsavewav(xB, tS16, 16), 0)
+	Chk("...the file is there", FExists(tS16), true)
+	xL = stzenginesoundloadfile(tS16)
+	Chk("loaded back: 2 frames", stzenginesoundframes(xL), 2)
+	Chk("...8000 Hz", stzenginesoundrate(xL), 8000)
+	Chk("...0.5 rounded to 16384: exactly 0.5", stzenginesoundget(xL, 1, 1), 0.5)
+	Chk("...-1.5 clamped to -32767", stzenginesoundget(xL, 2, 1), -0.999969482421875)
+	stzenginesoundfree(xL)
+	Chk("save at 32 bits: 0", stzenginesoundsavewav(xB, tF32, 32), 0)
+	xF = stzenginesoundloadfile(tF32)
+	Chk("loaded back: the f32 itself, 0.5", stzenginesoundget(xF, 1, 1), 0.5)
+	Chk("...and -1.5, unclamped", stzenginesoundget(xF, 2, 1), -1.5)
+	stzenginesoundfree(xF)
+	Chk("4 frames encoded by the two saves (counter 5)", CtrA(5) - nE0, 4)
+	Chk("save under a name in Arabic: 0", stzenginesoundsavewav(xB, tAr, 16), 0)
+	xA = stzenginesoundloadfile(tAr)
+	Chk("...and it opens again by that name: 2 frames", stzenginesoundframes(xA), 2)
+	stzenginesoundfree(xA)
+	nD0 = CtrA(4)
+	Chk("a file that is not there: 0", stzenginesoundloadfile(SoundTempPath("missing", ".wav")), 0)
+	Chk("...why", ErrA(), "could not open or decode the file (unknown format, or missing)")
+	Write(tTxt, "plain words, no sound in them at all")
+	Chk("a file that holds no sound: 0", stzenginesoundloadfile(tTxt), 0)
+	Chk("a path that is not UTF-8: 0", stzenginesoundloadfile(BytesOf([255, 254, 46, 119, 97, 118])), 0)
+	Chk("...three decode errors counted (counter 4)", CtrA(4) - nD0, 3)
+	nW0 = CtrA(6)
+	Chk("a folder that does not exist: 5", stzenginesoundsavewav(xB, $tTemp + "/stzsound_nofolder_" + String(Random(999999999)) + "/x.wav", 16), 5)
+	Chk("...why", ErrA(), "could not open the output file for writing")
+	Chk("...an encode error counted (counter 6)", CtrA(6) - nW0, 1)
+	Chk("a path holding a NUL byte is not opened: 5", stzenginesoundsavewav(xB, tCut + Char(0) + ".tail", 16), 5)
+	Chk("...and nothing was written at the path cut at the NUL", FExists(tCut), false)
+	Chk("FLAC: 6", stzenginesoundsaveflac(xB, tFlac), 6)
+	Chk("...and no file was written", FExists(tFlac), false)
+	stzenginesoundfree(xB)
+	Chk("a stale buffer is not saved: 2", stzenginesoundsavewav(xB, tS16, 16), 2)
+	vGone = [tS16, tF32, tAr, tTxt, tCut]
+	nG = Len(vGone)
+	for k = 1 to nG
+		try
+			if FExists(vGone[k])
+				Remove(vGone[k])
+			end
+		catch e
+			? "  (could not remove a file of this scene: " + e + ")"
+		end
+	end
+end
+
+# ---- a6: resampling (23) ------------------------------------------------------------------------------------------------
+# Linear, 0 1 0 -1 at 8000 to 16000: ratio 2, 8 frames, position i / 2, the last frame held -- 0 0.5 1 0.5 0 -0.5 -1 -1.
+# Back to 8000: positions 0 2 4 6 -- 0 1 0 -1. sound.zig's tests for the sinc: DC within 1e-4 at every output sample,
+# and a 1 kHz sine at 48000 to 44100 keeps its duration within one output frame and its peak in 0.95..1.05.
+
+func SceneA6
+	xX = MonoA([0, 1, 0, -1], 8000)
+	nR0 = CtrA(7)
+	xU = stzenginesoundresample(xX, 16000, 0)
+	Chk("linear up: 8 frames", stzenginesoundframes(xU), 8)
+	Chk("...16000 Hz", stzenginesoundrate(xU), 16000)
+	Chk("...the samples", SamplesA(xU), "0,0.5,1,0.5,0,-0.5,-1,-1")
+	xD = stzenginesoundresample(xU, 8000, 0)
+	Chk("linear down again: 0, 1, 0, -1", SamplesA(xD), "0,1,0,-1")
+	Chk("12 frames resampled (counter 7)", CtrA(7) - nR0, 12)
+	xC = stzenginesoundresample(xX, 8000, 1)
+	bNew = xC != xX
+	Chk("at its own rate: a NEW buffer", bNew, true)
+	Chk("...the same samples", SamplesA(xC), "0,1,0,-1")
+	stzenginesoundset(xC, 2, 1, 0.25)
+	Chk("...a copy: the source is untouched", stzenginesoundget(xX, 2, 1), 1)
+	Chk("...and the copy is not counted as resampled", CtrA(7) - nR0, 12)
+	nF0 = CtrA(9)
+	Chk("rate 0: 0", stzenginesoundresample(xX, 0, 0), 0)
+	Chk("rate 768001: 0", stzenginesoundresample(xX, 768001, 0), 0)
+	Chk("...why", ErrA(), "resample: target rate must be in 1..768000")
+	xTop = stzenginesoundresample(xX, 768000, 0)
+	Chk("rate 768000: 4 * 96 = 384 frames", stzenginesoundframes(xTop), 384)
+	xOne = stzenginesoundnewsilent(1, 1, 48000)
+	Chk("1 frame at 48000 to 8000: floor(1 / 6) = 0 frames, refused", stzenginesoundresample(xOne, 8000, 0), 0)
+	Chk("...why", ErrA(), "resample: the result would be empty")
+	Chk("...three refusals counted", CtrA(9) - nF0, 3)
+	xDc = stzenginesoundnewsilent(1000, 1, 48000)
+	for i = 1 to 1000
+		stzenginesoundset(xDc, i, 1, 1)
+	end
+	xUp = stzenginesoundresample(xDc, 96000, 1)
+	Chk("the sinc at DC, 48000 to 96000: 2000 frames", stzenginesoundframes(xUp), 2000)
+	fWorst = 0.0f
+	for i = 1 to 2000
+		fDev = Abs(Float(stzenginesoundget(xUp, i, 1)) - 1.0f)
+		if fDev > fWorst
+			fWorst = fDev
+		end
+	end
+	bFlat = fWorst <= 0.0001f
+	Chk("...every sample within 1e-4 of 1, the edges included", bFlat, true)
+	xUp7 = stzenginesoundresample(xDc, 96000, 7)
+	Chk("a quality other than 0 is the sinc: sample 1000 the same", String(stzenginesoundget(xUp7, 1000, 1)), String(stzenginesoundget(xUp, 1000, 1)))
+	xSin = stzenginesoundnewsilent(4800, 1, 48000)
+	fW = 2.0f * 3.141592653589793f * 1000.0f / 48000.0f
+	for i = 1 to 4800
+		stzenginesoundset(xSin, i, 1, Sin(fW * Float(i - 1)))
+	end
+	xDn = stzenginesoundresample(xSin, 44100, 1)
+	Chk("a 1 kHz sine, 48000 to 44100: 44100 Hz", stzenginesoundrate(xDn), 44100)
+	ChkNear("...its duration within one output frame of 0.1 s", stzenginesoundduration(xDn), 0.1, 0.0000226757)
+	ChkNear("...its peak in 0.95 .. 1.05", stzenginesoundpeak(xDn), 1, 0.05)
+	vGone = [xX, xU, xD, xC, xTop, xOne, xDc, xUp, xUp7, xSin, xDn]
+	nG = Len(vGone)
+	for k = 1 to nG
+		stzenginesoundfree(vGone[k])
+	end
+	Chk("a stale buffer is not resampled: 0", stzenginesoundresample(xX, 16000, 0), 0)
+end
+
+# ---- a7: channels (14) --------------------------------------------------------------------------------------------------
+# sound.zig's test: four stereo frames, left 1 and right 0. Three channels 1, 0.5, 0.25 averaged into one: 1.75 times
+# the f32 nearest 1/3, rounded to f32 -- within 1e-6 of 7/12.
+
+func SceneA7
+	xS = stzenginesoundnewsilent(4, 2, 48000)
+	for i = 1 to 4
+		stzenginesoundset(xS, i, 1, 1)
+	end
+	xM = stzenginesoundtochannels(xS, 1)
+	Chk("to mono: 1 channel", stzenginesoundchannels(xM), 1)
+	Chk("...the average of 1 and 0: 0.5 at every frame", SamplesA(xM), "0.5,0.5,0.5,0.5")
+	xB = stzenginesoundtochannels(xM, 2)
+	Chk("back to stereo: the same signal in both", SamplesA(xB), "0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5")
+	Chk("the source was not changed", stzenginesoundget(xS, 1, 1), 1)
+	xC = stzenginesoundtochannels(xS, 2)
+	bNew = xC != xS
+	Chk("to its own count: a new buffer", bNew, true)
+	Chk("...the same samples", SamplesA(xC), SamplesA(xS))
+	xT = stzenginesoundtochannels(xS, 3)
+	Chk("2 to 3: left, right, and silence", stzenginesoundget(xT, 1, 1) + stzenginesoundget(xT, 1, 2) * 10 + stzenginesoundget(xT, 1, 3) * 100, 1)
+	xThree = stzenginesoundnewsilent(1, 3, 48000)
+	stzenginesoundset(xThree, 1, 1, 1)
+	stzenginesoundset(xThree, 1, 2, 0.5)
+	stzenginesoundset(xThree, 1, 3, 0.25)
+	xTwo = stzenginesoundtochannels(xThree, 2)
+	Chk("3 to 2: the third dropped", SamplesA(xTwo), "1,0.5")
+	xOne = stzenginesoundtochannels(xThree, 1)
+	ChkNear("3 to 1: the average, 7/12", stzenginesoundget(xOne, 1, 1), 0.5833333333333334, 0.000001)
+	nR0 = CtrA(9)
+	Chk("0 channels: 0", stzenginesoundtochannels(xS, 0), 0)
+	Chk("65 channels: 0", stzenginesoundtochannels(xS, 65), 0)
+	Chk("...why", ErrA(), "toChannels: channel count must be 1..64")
+	Chk("...two refusals counted", CtrA(9) - nR0, 2)
+	vGone = [xS, xM, xB, xC, xT, xThree, xTwo, xOne]
+	nG = Len(vGone)
+	for k = 1 to nG
+		stzenginesoundfree(vGone[k])
+	end
+	Chk("a stale buffer: 0", stzenginesoundtochannels(xS, 2), 0)
+end
+
+# ---- a8: the recorder (23) ----------------------------------------------------------------------------------------------
+# No microphone: a capture ring is filled only by stz_audiodev, so this scene asserts the recorder's shape, its ring's
+# address and its refusals. The ring is aligned to 64 bytes: the device tier refuses any other address.
+
+func SceneA8
+	xR = stzenginesoundrecordernew(1, 16000, 2)
+	bLive = xR > 0
+	Chk("a recorder: above 0", bLive, true)
+	nP = stzenginesoundrecorderringptr(xR)
+	bLive = nP > 0
+	Chk("its ring's address: above 0", bLive, true)
+	Chk("...a multiple of 64", nP % 64, 0)
+	xR2 = stzenginesoundrecordernew(2, 48000, 0.5)
+	nP2 = stzenginesoundrecorderringptr(xR2)
+	bOther = nP2 != nP
+	Chk("a second recorder has a ring of its own", bOther, true)
+	Chk("...aligned too", nP2 % 64, 0)
+	Chk("nothing captured: drain moves 0", stzenginesoundrecorderdrain(xR), 0)
+	Chk("...frames 0", stzenginesoundrecorderframes(xR), 0)
+	nR0 = CtrA(9)
+	Chk("finish with nothing recorded: 0", stzenginesoundrecorderfinish(xR), 0)
+	Chk("...why", ErrA(), "recorderFinish: nothing was recorded")
+	Chk("...a refusal counted", CtrA(9) - nR0, 1)
+	nS0 = CtrA(8)
+	Chk("the recorder is spent: its ring 0", stzenginesoundrecorderringptr(xR), 0)
+	Chk("...frames -1", stzenginesoundrecorderframes(xR), -1)
+	Chk("...drain -1", stzenginesoundrecorderdrain(xR), -1)
+	Chk("...free 2 (stale)", stzenginesoundrecorderfree(xR), 2)
+	Chk("...four stale uses counted (counter 8)", CtrA(8) - nS0, 4)
+	Chk("the second recorder is freed: 0", stzenginesoundrecorderfree(xR2), 0)
+	Chk("...and then stale: 2", stzenginesoundrecorderfree(xR2), 2)
+	nR1 = CtrA(9)
+	nBad = stzenginesoundrecordernew(0, 16000, 1) + stzenginesoundrecordernew(9, 16000, 1) + stzenginesoundrecordernew(1, 0, 1)
+	Chk("0 channels, 9 channels, rate 0: each 0", nBad, 0)
+	nBad = stzenginesoundrecordernew(1, 16000, 0) + stzenginesoundrecordernew(1, 16000, -1) + stzenginesoundrecordernew(1, 16000, 3601)
+	Chk("0 s, -1 s, 3601 s: each 0", nBad, 0)
+	Chk("...why", ErrA(), "recorderNew: channels 1..8, rate > 0, seconds 0..3600")
+	Chk("...six refusals counted", CtrA(9) - nR1, 6)
+	xR3 = stzenginesoundrecordernew(8, 8000, 1)
+	bLive = xR3 > 0
+	Chk("8 channels, the most, are accepted", bLive, true)
+	Chk("...and freed", stzenginesoundrecorderfree(xR3), 0)
+end
+
+# ---- a9: the input rule, and two answers the Zig does not give (17) -------------------------------------------------------
+# The cases are written in sound_refusal_a.haro; each is named here by its word.
+
+func SceneA9
+	ChkRefused("a", "newsilent(1.5, 1, 8000): a fraction of a frame count", "framesfraction")
+	ChkRefused("a", "newsilent(4, -1, 8000): a negative channel count", "channelsnegative")
+	ChkRefused("a", "newsilent(4, 1, 4294967296): a rate past u32", "ratebig")
+	ChkRefused("a", "newsilent(" + $tQ + "4" + $tQ + ", 1, 8000): a text where a number is wanted", "framestext")
+	ChkRefused("a", "loadfile(42): a number where a path is wanted", "pathnumber")
+	ChkRefused("a", "free(1.5): a fraction of an id", "idfraction")
+	ChkRefused("a", "get(buffer, 1.5, 1): a fraction of a frame", "framefraction")
+	ChkRefused("a", "set(buffer, 1, 1, " + $tQ + "x" + $tQ + "): a text where the value is wanted", "valuetext")
+	ChkRefused("a", "savewav(buffer, path, 16.5): a fraction of a bit depth", "bitsfraction")
+	ChkRefused("a", "resample(buffer, -8000, 0): a negative rate", "ratenegative")
+	ChkRefused("a", "counter(-1): a negative counter", "counternegative")
+	ChkRefused("a", "frames(): an argument missing", "missing")
+	ChkRefused("a", "frames(buffer, 2): an argument too many", "extra")
+	ChkRefused("a", "recordernew(1, 16000, " + $tQ + "1" + $tQ + "): a text where the seconds are wanted", "secondstext")
+	ChkAnswer("a", "after a refused call the library still answers: a buffer of 4 frames", "after", "4")
+	ChkAnswer("a", "recordernew(1, 16000, NaN): refused and counted, 0 (the Zig's @intFromFloat of NaN stops it)", "secondsnan", "0")
+	ChkAnswer("a", "get(buffer, 1, 4294967297): channel 2^32 is out of range, 0 (the Zig masks it to channel 1)", "channelwrap", "0")
+end

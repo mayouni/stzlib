@@ -1,0 +1,75 @@
+# sound_refusal_a.haro -- one case of part (a) of the sound guard (sound_guard_a.haro), run as a child process
+#
+# FROZEN with sound_guard_a.haro at its first commit (stzlib-rust batch 7, 2026-12-03). It loads the library
+# STZ_SOUND_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code. No case
+# writes a file: the one that names a path is refused before it is opened.
+#
+#   haro sound_refusal_a.haro <case>
+
+LoadLib(SysGet("STZ_SOUND_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xB = 0
+	if tCase = "framesfraction"
+		xA = stzenginesoundnewsilent(1.5, 1, 8000)
+	elseif tCase = "channelsnegative"
+		xA = stzenginesoundnewsilent(4, -1, 8000)
+	elseif tCase = "ratebig"
+		xA = stzenginesoundnewsilent(4, 1, 4294967296)
+	elseif tCase = "framestext"
+		xA = stzenginesoundnewsilent("4", 1, 8000)
+	elseif tCase = "pathnumber"
+		xA = stzenginesoundloadfile(42)
+	elseif tCase = "idfraction"
+		xA = stzenginesoundfree(1.5)
+	elseif tCase = "framefraction"
+		xB = stzenginesoundnewsilent(4, 1, 8000)
+		xA = stzenginesoundget(xB, 1.5, 1)
+	elseif tCase = "valuetext"
+		xB = stzenginesoundnewsilent(4, 1, 8000)
+		xA = stzenginesoundset(xB, 1, 1, "x")
+	elseif tCase = "bitsfraction"
+		xB = stzenginesoundnewsilent(4, 1, 8000)
+		xA = stzenginesoundsavewav(xB, SysGet("TEMP") + "/stzsound_refused_bits.wav", 16.5)
+	elseif tCase = "ratenegative"
+		xB = stzenginesoundnewsilent(4, 1, 8000)
+		xA = stzenginesoundresample(xB, -8000, 0)
+	elseif tCase = "counternegative"
+		xA = stzenginesoundcounter(-1)
+	elseif tCase = "missing"
+		xA = stzenginesoundframes()
+	elseif tCase = "extra"
+		xB = stzenginesoundnewsilent(4, 1, 8000)
+		xA = stzenginesoundframes(xB, 2)
+	elseif tCase = "secondstext"
+		xA = stzenginesoundrecordernew(1, 16000, "1")
+	elseif tCase = "after"
+		try
+			xA = stzenginesoundnewsilent(1.5, 1, 8000)
+		catch e
+			xA = 0
+		end
+		xB = stzenginesoundnewsilent(4, 1, 8000)
+		xA = stzenginesoundframes(xB)
+	elseif tCase = "secondsnan"
+		xInf = Pow(10, 400)
+		xA = stzenginesoundrecordernew(1, 16000, xInf - xInf)
+	elseif tCase = "channelwrap"
+		xB = stzenginesoundnewsilent(1, 1, 8000)
+		stzenginesoundset(xB, 1, 1, 0.5)
+		xA = stzenginesoundget(xB, 1, 4294967297)
+	else
+		Raise("sound_refusal_a: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

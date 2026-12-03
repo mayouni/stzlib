@@ -1,0 +1,53 @@
+# gpu_refusal_i.haro -- one child case of part I of the gpu guard, run as a child process
+#
+# FROZEN with gpu_guard.haro once part I's cases are written (stzlib-rust batch 6, 2026-12-03). It loads the library
+# STZ_GPU_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code. No
+# case opens a device.
+#
+#   haro gpu_refusal_i.haro <case>
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "negindex"
+		xA = stzenginegpuscene3dsettransform(1, -1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1)
+	elseif tCase = "negcolorindex"
+		xA = stzenginegpuscene3dsetcolor(1, -1, 255)
+	elseif tCase = "bigparent"
+		xA = stzenginegpuscene3dsetparent(1, 1, 3000000000)
+	elseif tCase = "negwidth"
+		xA = stzenginegpuscene3ddrawtotarget(1, 2, 0, -1, 8)
+	elseif tCase = "biglevel"
+		xA = stzenginegpuscene3dtopng(1, 3000000000)
+	elseif tCase = "matitem"
+		xA = stzenginegpuscene3dsetmaterial(1, "x", [1, "a"])
+	elseif tCase = "texitem"
+		xA = stzenginegpuscene3dsetmaterialtextures(1, ["a"])
+	elseif tCase = "textid"
+		xA = stzenginegpurenderbegin("1", 0, 0, 0, 1)
+	elseif tCase = "missing"
+		xA = stzenginegpuscene3dcamera(1, 0, 0, 5, 0, 0, 0, 45, 0.1)
+	elseif tCase = "extra"
+		xA = stzenginegpurenderend(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginegpuscene3dsetparent(1, 1, 3000000000)
+		catch e
+			xA = 0
+		end
+		xA = stzenginegpuscene3dinstancestride()
+	else
+		Raise("gpu_refusal_i: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

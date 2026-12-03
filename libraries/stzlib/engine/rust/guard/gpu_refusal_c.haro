@@ -1,0 +1,80 @@
+# gpu_refusal_c.haro -- one child case of part C of the gpu guard (scene C12, the input rule), run as a child process
+#
+# FROZEN with gpu_guard.haro once part C's cases are written (stzlib-rust batch 6). It loads the library STZ_GPU_DLL
+# names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code. No
+# case opens a device. The font is arial.ttf from Windows' fonts folder, read only; f below is its id.
+#
+#   haro gpu_refusal_c.haro <case>
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xInf = Pow(10, 400)
+	xNaN = xInf - xInf
+	nF = 0
+	if tCase != "loadnumber" and tCase != "statsextra"
+		nF = stzenginegpufontload(Read(SysGet("SystemRoot") + "/Fonts/arial.ttf"))
+	end
+	if tCase = "loadnumber"
+		xA = stzenginegpufontload(42)
+	elseif tCase = "freefraction"
+		xA = stzenginegpufontfree(1.5)
+	elseif tCase = "freetext"
+		xA = stzenginegpufontfree("1")
+	elseif tCase = "countmissing"
+		xA = stzenginegpufontglyphcount()
+	elseif tCase = "sizenan"
+		xA = stzenginegputextlayout(nF, "abc", xNaN)
+	elseif tCase = "sizebig"
+		xA = stzenginegputextlayout(nF, "abc", 40000000)
+	elseif tCase = "verticalnan"
+		xA = stzenginegputextlayoutxt(nF, "abc", 20, xNaN)
+	elseif tCase = "targetnan"
+		xA = stzenginegputextlayoutjustified(nF, "abc", 20, xNaN)
+	elseif tCase = "rectsnegative"
+		xA = stzenginegputextrects(nF, "abc", 20, -1, 2)
+	elseif tCase = "rectsfraction"
+		xA = stzenginegputextrects(nF, "abc", 20, 0.5, 2)
+	elseif tCase = "caretbig"
+		xA = stzenginegputextcaretrect(nF, "abc", 20, 4294967296, 0)
+	elseif tCase = "caretnan"
+		xA = stzenginegputextcaretrect(nF, "abc", 20, 0, xNaN)
+	elseif tCase = "indexnan"
+		xA = stzenginegputextindexat(nF, "abc", 20, xNaN)
+	elseif tCase = "gidnegative"
+		xA = stzenginegpuglyphbitmap(nF, -1, 20)
+	elseif tCase = "gidbig"
+		xA = stzenginegpuglyphbitmap(nF, 2147483648, 20)
+	elseif tCase = "bitmapinf"
+		xA = stzenginegpuglyphbitmap(nF, 36, xInf)
+	elseif tCase = "statsextra"
+		xA = stzenginegpuatlasstats(1)
+	elseif tCase = "fallbackfraction"
+		xA = stzenginegpufontaddfallback(nF, 1.5)
+	elseif tCase = "textnumber"
+		xA = stzenginegputextlayout(nF, 42, 20)
+	elseif tCase = "after"
+		try
+			stzenginegpufontfree(1.5)
+		catch eInner
+			xA = 0
+		end
+		xA = stzenginegpufontglyphcount(nF)
+	elseif tCase = "sizefraction"
+		vL = stzenginegputextlayout(nF, "abc", 20.5)
+		xA = Len(vL)
+	else
+		Raise("gpu_refusal_c: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

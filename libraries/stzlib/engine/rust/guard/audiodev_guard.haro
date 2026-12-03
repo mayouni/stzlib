@@ -1,0 +1,747 @@
+# audiodev_guard.haro -- the frozen host guard of the audiodev group, on haro.exe
+#
+# WHAT THIS IS. The 25 names a stz_audiodev library registers -- the PER-OS half of the sound plane: what devices
+# there are, the playback SINK that drains a pre-rendered ring to the speakers, and CAPTURE that fills a ring from a
+# microphone -- called as stzSound calls them, and compared with values fixed BEFORE either library ran: read from
+# engine/src/audiodev.zig, soundring.zig and ring_bridge_audiodev.zig at stzlib 9f08c4dec and computed by hand.
+#
+# THIS GUARD MAKES SOUND, AND LISTENS. Scenes 4 to 7 play about ten seconds of tones at a moderate level through the
+# default output device and record the default microphone for 1.5 seconds (the samples stay in memory and are freed;
+# nothing is written). They run ONLY when STZ_GUARD_LISTENER names the person at the machine (CENTRAL-PERCEPTGATE-01:
+# a perceptual check records WHO perceived it); without it they are not run, each printed by name, and count as not
+# run. No other scene opens a device: scenes 0 to 3 and 8 refuse before a device is opened, or ask only what devices
+# exist.
+#
+# WHAT NO COUNTER CAN SEE. Four defects of this plane were found by an ear and by no counter: speech played at DOUBLE
+# SPEED (the ring carried no rate, so a 22050 Hz ring went to a 44100 Hz device), sentences CUT before their last
+# syllable (a device closed on the last frame READ, which is not when it is heard), a cue that BEGAN AT ITS END and
+# restarted, and the console AHEAD of its own audio. Each is a QUESTION this guard prints for the listener (P1 to P4,
+# gathered at the end): the guard does not answer them; the person does, and the run's record carries the answer and
+# the name. Beside each question stand the instrument checks that CAN be counted -- the rate the device is fed at, the
+# frames read past a phrase's end before the device closes, no underrun while a phrase plays, the console printing when
+# a frame is READ by the device, not when it is written -- as assertions.
+#
+# THE RING. A sink or a capture takes the ADDRESS of a ring that a stz_sound library makes (streamringptr,
+# recorderringptr): STZ_SOUND_DLL names that library, the producer, and is loaded beside the library under test. The
+# ring's layout is shared by the two libraries, so a Zig stz_sound feeding a Rust stz_audiodev (or the other way round)
+# is itself a check: `playbackunderruns` (read by this library) and `streamunderruns` (read by the producer) read one
+# field of one ring through two libraries, and must agree. Until stz_sound's part (c) -- the graph and the stream -- is
+# ported, scenes 4 to 6 need a producer whose stream runs (the Zig's).
+#
+# THE ADDRESS IS CHECKED. An address typed by a script is refused unless it is not 0, aligned to the ring's 64 bytes,
+# memory there, a live ring's magic and version: scene 3, and in scene 9's children the two the Zig does not survive
+# (a negative number, an aligned address with no memory behind it).
+#
+# Expected values are exact where the Zig fixes them (statuses, -1, 0, texts) and ranges where a device's clock
+# decides (frames per second within a quarter of the rate asked for; a callback well inside the 10 ms period).
+#
+# THE LAW. This file and audiodev_refusal.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder, with a person at the machine:
+#   STZ_AUDIODEV_DLL=<library under test> STZ_SOUND_DLL=<a stz_sound library> STZ_GUARD_LISTENER=<name> haro audiodev_guard.haro
+# The exit code is the number of assertions that failed or did not run. The questions are answered in the run's record.
+#
+# ASSERTION COUNT: 113 -- 25 for the seam, 88 in scenes 1 to 9 (40 of them in scenes 4 to 7, which need the listener;
+# 12 in child processes). Counted as they RUN:
+#   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" audiodev_guard.haro
+# answers 116 lines; scenes 1 and 8 run one of two branches (of 7 and of 3 lines), scene 4 runs five lines twice and
+# scene 5 one line three times: 116 - 7 - 3 + 5 + 2 = 113.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 113
+$tDll = SysGet("STZ_AUDIODEV_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_AUDIODEV_DLL does not name a library"
+	Shutdown($nExpected)
+end
+$tSndDll = SysGet("STZ_SOUND_DLL")
+if $tSndDll = "" or not FExists($tSndDll)
+	? "GUARD CANNOT RUN: STZ_SOUND_DLL does not name a stz_sound library (the ring's producer)"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+LoadLib($tSndDll)
+$tListener = SysGet("STZ_GUARD_LISTENER")
+? "audiodev guard -- library: " + $tDll
+? "  the rings' producer: " + $tSndDll
+if $tListener = ""
+	? "  NO LISTENER (STZ_GUARD_LISTENER is not set): scenes 4 to 7 make sound and are not run"
+else
+	? "  listener: " + $tListener + " -- scenes 4 to 7 play about ten seconds of tones and listen to the microphone for 1.5 s"
+end
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 9, in a child process" + $tQ)
+
+# what each perceptual scene measured, printed with its question at the end
+$tP1 = ""
+$tP2 = ""
+$tP3 = ""
+$tP4 = ""
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. absence is a counted refusal, presence is coherent", 1)
+Scene("2. a bad kind or index is refused and counted; below 1 is no device and no refusal", 2)
+Scene("3. a ring address is checked before a byte is read through it", 3)
+ListenScene("4. P1 -- the rate the ring carries is the rate the device plays (two tones, 22050 and 48000 Hz)", 4)
+ListenScene("5. P2 and P4 -- three beeps to the last frame, the console printing as each is read", 5)
+ListenScene("6. P3 -- a five-second phrase, once, from its first note", 6)
+ListenScene("7. capture: the microphone at the rate asked for", 7)
+Scene("8. the closed sinks' totals, and shutdown", 8)
+Scene("9. the input rule, and two addresses the Zig does not survive", 9)
+
+? ""
+? "==== FOR THE LISTENER" + ListenerName() + " -- answer each in the run's record, with your name ===="
+? "P1 (speed). Scene 4 played two tones of 1.5 s, both the A above middle C (440 Hz): the first from a ring at 22050"
+? "   samples a second, the second at 48000. Were they the SAME pitch and length? (The second higher, or the first an"
+? "   octave or more above the second, is the double-speed defect.)   measured: " + $tP1
+? "P2 (the ending). Scene 5 played three short beeps rising (A, C sharp, E); the third is the shortest and ends on the"
+? "   phrase's very last frame. Did you hear all THREE, the third whole? (Two beeps, or a click for the third, is the"
+? "   cut-ending defect.)   measured: " + $tP2
+? "P3 (the start). Scene 6 played ten notes rising over five seconds. Did they play ONCE, from the lowest to the"
+? "   highest? (Starting near the top, or starting again, is the restart defect.)   measured: " + $tP3
+? "P4 (the console). During scene 5 the lines NOW 1, NOW 2, NOW 3 were printed. Did each appear together with its"
+? "   beep, and not clearly before it?   measured: " + $tP4
+FFlush(stdout)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "audiodev guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected) + " -- the four questions are the listener's"
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func ListenerName
+	if $tListener = ""
+		return " (none: scenes 4 to 7 were not run)"
+	end
+	return " (" + $tListener + ")"
+end
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			ScenePresence()
+		elseif nWhich = 2
+			SceneRefusals()
+		elseif nWhich = 3
+			SceneAddress()
+		elseif nWhich = 4
+			SceneSpeed()
+		elseif nWhich = 5
+			SceneEnding()
+		elseif nWhich = 6
+			ScenePhrase()
+		elseif nWhich = 7
+			SceneCapture()
+		elseif nWhich = 8
+			SceneTotals()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# a scene that makes sound or listens: run only with a listener named
+func ListenScene(tTitle, nWhich)
+	if $tListener = ""
+		? ""
+		? "-- Scene " + tTitle + " -- NOT RUN: no listener named (STZ_GUARD_LISTENER)"
+		FFlush(stdout)
+		return
+	end
+	Scene(tTitle, nWhich)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a number within xTol of xWant
+func ChkNear(tWhat, xGot, xWant, xTol)
+	bOk = false
+	if IsNumber(xGot)
+		bOk = Near(xGot, xWant, xTol)
+	end
+	if bOk
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + String(xGot)
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "] within " + String(xTol)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "audiodev_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengineaudiodev") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# milliseconds of the process clock
+func NowMs
+	return Floor(Clock() * 1000 / ClocksPerSecond())
+end
+
+# waits, up to nMs, until the stream's frames read reach nTarget; answers the frames read
+func WaitRead(xS, nTarget, nMs)
+	nEnd = NowMs() + nMs
+	nRead = stzenginesoundstreamframesread(xS)
+	while nRead < nTarget and NowMs() < nEnd
+		SysSleep(2)
+		nRead = stzenginesoundstreamframesread(xS)
+	end
+	return nRead
+end
+
+# the device's words for an open refused before its address is looked at, or the address check's words
+func OpenWords(tWords)
+	if stzengineaudiodevisavailable() = 1
+		return tWords
+	end
+	return "no audio backend"
+end
+
+# a tone written into a mono buffer: nLen frames from frame nStart (1-based) at fHz, amplitude fAmp, 5 ms fades
+func ToneInto(xB, nRate, nStart, nLen, fHz, fAmp)
+	fRate = Float(nRate)
+	fFade = fRate * 0.005f
+	fW = 2.0f * 3.141592653589793f * fHz / fRate
+	for i = 0 to nLen - 1
+		fI = Float(i)
+		fEnv = 1.0f
+		if fI < fFade
+			fEnv = fI / fFade
+		end
+		fBack = Float(nLen - 1 - i)
+		if fBack < fFade
+			fEnv = fBack / fFade
+		end
+		stzenginesoundset(xB, nStart + i, 1, fAmp * fEnv * Sin(fW * fI))
+	end
+end
+
+# a graph of one source playing buffer xBuf once, prepared; answers the graph
+func SourceGraph(xBuf, nRate)
+	xG = stzenginesoundgraphnew(1, nRate, 256)
+	nSrc = stzenginesoundgraphaddsource(xG, xBuf, 0)
+	stzenginesoundgraphsetoutput(xG, nSrc)
+	stzenginesoundgraphprepare(xG)
+	return xG
+end
+
+# ---- scene 0: the seam (25) -------------------------------------------------------------------------------------------
+# Each name inside its own try. Every call is one that refuses before a device is opened, or asks what exists: a null
+# ring, id 0 (no sink, no capture: 3, or -1), a counter past the list.
+
+func SceneSeam
+	try
+		nAv = stzengineaudiodevisavailable()
+		bOk = nAv = 0 or nAv = 1
+		Chk("stzengineaudiodevisavailable: 0 or 1", bOk, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevisavailable raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevlasterror answers a text", IsString(stzengineaudiodevlasterror()), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevlasterror raised: " + e
+	end
+	try
+		bOk = Len(stzengineaudiodevbackendname()) > 0
+		Chk("stzengineaudiodevbackendname: a name, or none", bOk, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevbackendname raised: " + e
+	end
+	try
+		nR = stzengineaudiodevrefresh()
+		bOk = nR = 0 or nR = 1
+		Chk("stzengineaudiodevrefresh: 0, or 1 with no backend", bOk, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevrefresh raised: " + e
+	end
+	try
+		bOk = stzengineaudiodevcount(0) >= -1
+		Chk("stzengineaudiodevcount: a count, or -1", bOk, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevcount raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevname of device 0 (below 1): empty", stzengineaudiodevname(0, 0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevname raised: " + e
+	end
+	try
+		nD = stzengineaudiodevdefaultindex(0)
+		bOk = nD = -1 or nD >= 1
+		Chk("stzengineaudiodevdefaultindex: from 1, or -1", bOk, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevdefaultindex raised: " + e
+	end
+	try
+		bOk = stzengineaudiodevcounter(0) >= 0
+		Chk("stzengineaudiodevcounter 0: a count", bOk, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevcounter raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevcountersreset answers 1", stzengineaudiodevcountersreset(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevcountersreset raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevshutdown answers 1", stzengineaudiodevshutdown(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevshutdown raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevplaybackopen of a null ring: 0", stzengineaudiodevplaybackopen(0, 256), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevplaybackopen raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevplaybackstart of sink 0: 3", stzengineaudiodevplaybackstart(0), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevplaybackstart raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevplaybackstop of sink 0: 3", stzengineaudiodevplaybackstop(0), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevplaybackstop raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevplaybackclose of sink 0: 3", stzengineaudiodevplaybackclose(0), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevplaybackclose raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevplaybackcallbacks of sink 0: -1", stzengineaudiodevplaybackcallbacks(0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevplaybackcallbacks raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevplaybackframesout of sink 0: -1", stzengineaudiodevplaybackframesout(0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevplaybackframesout raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevplaybackworstus of sink 0: -1", stzengineaudiodevplaybackworstus(0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevplaybackworstus raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevplaybackunderruns of sink 0: -1", stzengineaudiodevplaybackunderruns(0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevplaybackunderruns raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevsinkcounter 0 (not a sink counter): 0", stzengineaudiodevsinkcounter(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevsinkcounter raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevcaptureopen of a null ring: 0", stzengineaudiodevcaptureopen(0, 256), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevcaptureopen raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevcapturestart of capture 0: 3", stzengineaudiodevcapturestart(0), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevcapturestart raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevcapturestop of capture 0: 3", stzengineaudiodevcapturestop(0), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevcapturestop raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevcaptureclose of capture 0: 3", stzengineaudiodevcaptureclose(0), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevcaptureclose raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevcaptureframesin of capture 0: -1", stzengineaudiodevcaptureframesin(0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevcaptureframesin raised: " + e
+	end
+	try
+		Chk("stzengineaudiodevcaptureoverruns of capture 0: -1", stzengineaudiodevcaptureoverruns(0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaudiodevcaptureoverruns raised: " + e
+	end
+end
+
+# ---- scene 1: presence and absence (8) --------------------------------------------------------------------------------
+# audiodev.zig's first test: either a device tier exists and answers coherently, or every query refuses and COUNTS.
+# Both branches assert seven things, so the count does not depend on the machine.
+
+func ScenePresence
+	nAv = stzengineaudiodevisavailable()
+	bOk = nAv = 0 or nAv = 1
+	Chk("isavailable: 0 or 1 -- " + String(nAv), bOk, true)
+	if nAv = 1
+		bOk = Len(stzengineaudiodevbackendname()) > 0 and stzengineaudiodevbackendname() != "none"
+		Chk("present: the backend has a name -- " + stzengineaudiodevbackendname(), bOk, true)
+		stzengineaudiodevcountersreset()
+		Chk("present: refresh 0", stzengineaudiodevrefresh(), 0)
+		Chk("present: one enumeration counted (counter 1)", stzengineaudiodevcounter(1), 1)
+		nP = stzengineaudiodevcount(0)
+		nC = stzengineaudiodevcount(1)
+		bOk = nP >= 0
+		Chk("present: playback devices, 0 or more -- " + String(nP), bOk, true)
+		bOk = nC >= 0
+		Chk("present: capture devices, 0 or more -- " + String(nC), bOk, true)
+		bNamed = true
+		for i = 1 to nP
+			tN = stzengineaudiodevname(0, i)
+			? "    playback device " + String(i) + ": " + tN
+			if Len(tN) = 0
+				bNamed = false
+			end
+		end
+		Chk("present: every playback device has a name", bNamed, true)
+		nD = stzengineaudiodevdefaultindex(0)
+		bOk = nD = -1 or (nD >= 1 and nD <= nP)
+		Chk("present: the default is inside the list, or -1 -- " + String(nD), bOk, true)
+	else
+		stzengineaudiodevcountersreset()
+		Chk("absent: refresh 1 (FALLBACK)", stzengineaudiodevrefresh(), 1)
+		bOk = stzengineaudiodevcounter(0) >= 1
+		Chk("absent: the refusal is counted (counter 0)", bOk, true)
+		Chk("absent: count -1", stzengineaudiodevcount(0), -1)
+		Chk("absent: the backend is none", stzengineaudiodevbackendname(), "none")
+		bOk = Len(stzengineaudiodevlasterror()) > 0
+		Chk("absent: lasterror says why", bOk, true)
+		Chk("absent: no name", stzengineaudiodevname(0, 1), "")
+		Chk("absent: no default, -1", stzengineaudiodevdefaultindex(0), -1)
+	end
+end
+
+# ---- scene 2: refusals (11) -------------------------------------------------------------------------------------------
+# Each of these is counted on a machine with devices (a bad kind, an index past the list) and on one without (no
+# backend); an index below 1 is answered by the bridge before the engine, and is not.
+
+func SceneRefusals
+	stzengineaudiodevcountersreset()
+	Chk("count of kind 7: -1", stzengineaudiodevcount(7), -1)
+	Chk("...counted", stzengineaudiodevcounter(0), 1)
+	Chk("name of kind 7: empty", stzengineaudiodevname(7, 1), "")
+	Chk("name of playback device 9999: empty", stzengineaudiodevname(0, 9999), "")
+	Chk("default of kind 7: -1", stzengineaudiodevdefaultindex(7), -1)
+	Chk("...four refusals counted", stzengineaudiodevcounter(0), 4)
+	Chk("name of device 0: empty", stzengineaudiodevname(0, 0), "")
+	Chk("name of device -5: empty", stzengineaudiodevname(0, -5), "")
+	Chk("...and neither is counted", stzengineaudiodevcounter(0), 4)
+	Chk("counter 3 (past the list): 0", stzengineaudiodevcounter(3), 0)
+	Chk("sinkcounter 6 (not a sink counter): 0", stzengineaudiodevsinkcounter(6), 0)
+end
+
+# ---- scene 3: the address (12) -----------------------------------------------------------------------------------------
+# Every open here is refused before a device is opened. A live recorder's ring (made by the producer) plus 64 is an
+# aligned address of real memory that is no ring: its first word is the ring's write position, 0, not the magic.
+
+func SceneAddress
+	stzengineaudiodevcountersreset()
+	Chk("playbackopen of 0: 0", stzengineaudiodevplaybackopen(0, 256), 0)
+	Chk("...a null ring pointer", SubStr(stzengineaudiodevlasterror(), OpenWords("null ring pointer")) > 0, true)
+	Chk("playbackopen of 8 (not a multiple of 64): 0", stzengineaudiodevplaybackopen(8, 256), 0)
+	Chk("...misaligned", SubStr(stzengineaudiodevlasterror(), OpenWords("misaligned")) > 0, true)
+	xR = stzenginesoundrecordernew(1, 16000, 1)
+	nP = stzenginesoundrecorderringptr(xR)
+	Chk("playbackopen of a live ring's address + 64: 0", stzengineaudiodevplaybackopen(nP + 64, 256), 0)
+	Chk("...not a live ring buffer", SubStr(stzengineaudiodevlasterror(), OpenWords("not a live ring buffer")) > 0, true)
+	Chk("captureopen of 0: 0", stzengineaudiodevcaptureopen(0, 256), 0)
+	Chk("...a null ring pointer", SubStr(stzengineaudiodevlasterror(), OpenWords("null ring pointer")) > 0, true)
+	Chk("captureopen of 8: 0", stzengineaudiodevcaptureopen(8, 256), 0)
+	Chk("captureopen of the live ring + 64: 0", stzengineaudiodevcaptureopen(nP + 64, 256), 0)
+	Chk("...six refusals counted", stzengineaudiodevcounter(0), 6)
+	stzenginesoundrecorderfree(xR)
+	Chk("no sink was left open: sink 1 of generation 1 answers 3", stzengineaudiodevplaybackstart(4294967297), 3)
+end
+
+# ---- scene 4: P1, the rate (11) ----------------------------------------------------------------------------------------
+# A 440 Hz sine from a graph at 22050 Hz, then the same at 48000 Hz, 1.5 s each, amplitude 0.2. The device is opened
+# for the RING's rate, so the sink is asked for about 22050 (then 48000) frames a second -- within a quarter. The
+# double-speed defect asks for the device's own rate (44100 or 48000) and fails the first.
+
+func SceneSpeed
+	vRates = [22050, 48000]
+	tMeasured = ""
+	for k = 1 to 2
+		nRate = vRates[k]
+		xG = stzenginesoundgraphnew(1, nRate, 256)
+		nOsc = stzenginesoundgraphaddosc(xG, 0, 440, 0.2)
+		stzenginesoundgraphsetoutput(xG, nOsc)
+		stzenginesoundgraphprepare(xG)
+		xS = stzenginesoundstreamstart(xG, 8192)
+		xK = stzengineaudiodevplaybackopen(stzenginesoundstreamringptr(xS), 256)
+		bOk = xK > 0
+		Chk("a sink on the " + String(nRate) + " Hz ring: above 0", bOk, true)
+		nT0 = NowMs()
+		Chk("...started: 0", stzengineaudiodevplaybackstart(xK), 0)
+		SysSleep(1500)
+		Chk("...stopped: 0", stzengineaudiodevplaybackstop(xK), 0)
+		nMs = NowMs() - nT0
+		nFrames = stzengineaudiodevplaybackframesout(xK)
+		fPerSec = Float(nFrames) * 1000.0f / Float(nMs)
+		ChkNear("...frames asked for each second, within a quarter of " + String(nRate), fPerSec, Float(nRate), Float(nRate) * 0.25f)
+		nWorst = stzengineaudiodevplaybackworstus(xK)
+		bOk = nWorst >= 0 and nWorst < 10000
+		Chk("...the worst callback inside the 10 ms period -- " + String(nWorst) + " us", bOk, true)
+		tMeasured = tMeasured + String(nRate) + " Hz ring: " + String(Floor(fPerSec)) + " frames/s; "
+		stzengineaudiodevplaybackclose(xK)
+		stzenginesoundstreamstop(xS)
+		stzenginesoundgraphfree(xG)
+		SysSleep(300)
+	end
+	$tP1 = tMeasured
+	Chk("both sinks closed: their ids now answer 3", stzengineaudiodevplaybackstop(xK), 3)
+end
+
+# ---- scene 5: P2 and P4, the ending and the console (13) ---------------------------------------------------------------
+# One mono buffer at 48000 Hz, 1.12 s: beeps at 0 s (A, 0.2 s), 0.5 s (C sharp, 0.2 s) and 1.0 s (E, 0.12 s, ending
+# on the last frame, 53760). Played once by a source. NOW n is printed when the frames READ by the device reach beep
+# n's first frame (0, 24000, 48000) -- what is heard, not what is written. The device is closed only 400 ms after the
+# phrase's last frame is read, so the device's own buffer plays out: the frames it asked for pass the phrase's end.
+
+func SceneEnding
+	nRate = 48000
+	nEnd = 53760
+	xB = stzenginesoundnewsilent(nEnd, 1, nRate)
+	ToneInto(xB, nRate, 1, 9600, 440.0f, 0.25f)
+	ToneInto(xB, nRate, 24001, 9600, 554.37f, 0.25f)
+	ToneInto(xB, nRate, 48001, 5760, 659.26f, 0.25f)
+	xG = SourceGraph(xB, nRate)
+	xS = stzenginesoundstreamstart(xG, 4096)
+	xK = stzengineaudiodevplaybackopen(stzenginesoundstreamringptr(xS), 256)
+	bOk = xK > 0
+	Chk("a sink on the phrase's ring: above 0", bOk, true)
+	Chk("...started: 0", stzengineaudiodevplaybackstart(xK), 0)
+	vStarts = [0, 24000, 48000]
+	tLeads = ""
+	for k = 1 to 3
+		nRead = WaitRead(xS, vStarts[k] + 1, 3000)
+		nLead = stzenginesoundstreamframeswritten(xS) - nRead
+		? "  NOW " + String(k)
+		FFlush(stdout)
+		bOk = nRead > vStarts[k]
+		Chk("...beep " + String(k) + "'s first frame was read by the device before NOW " + String(k) + " was printed", bOk, true)
+		tLeads = tLeads + "NOW " + String(k) + " printed at frame " + String(nRead) + ", " + String(Floor(Float(nLead) * 1000.0f / Float(nRate))) + " ms behind what was written; "
+	end
+	nRead = WaitRead(xS, nEnd, 3000)
+	bOk = nRead >= nEnd
+	Chk("the phrase's last frame was read -- " + String(nRead), bOk, true)
+	Chk("...with no underrun while it played", stzenginesoundstreamunderruns(xS), 0)
+	SysSleep(400)
+	nGave = stzenginesoundstreamframesread(xS)
+	nOut = stzengineaudiodevplaybackframesout(xK)
+	bOk = nOut > nEnd + 9600
+	Chk("the device asked for more than 200 ms past the phrase's end before it was closed -- " + String(nOut), bOk, true)
+	Chk("the two libraries read one ring alike: the sink's underruns are the stream's", stzengineaudiodevplaybackunderruns(xK), stzenginesoundstreamunderruns(xS))
+	bOk = nGave <= nOut
+	Chk("...and the frames the ring gave are no more than the frames the device asked for", bOk, true)
+	Chk("closed before the stream stops: 0", stzengineaudiodevplaybackclose(xK), 0)
+	Chk("the stream stops after: 0", stzenginesoundstreamstop(xS), 0)
+	stzenginesoundgraphfree(xG)
+	stzenginesoundfree(xB)
+	$tP2 = "the last frame read at " + String(nRead) + " of " + String(nEnd) + ", the device asked for " + String(nOut) + " before closing"
+	$tP4 = tLeads
+	SysSleep(300)
+	Chk("the sink is closed: 3", stzengineaudiodevplaybackclose(xK), 3)
+end
+
+# ---- scene 6: P3, a five-second phrase (8) -----------------------------------------------------------------------------
+# Ten notes rising (C4 to E5), 0.4 s each with 0.1 s between them, in one mono buffer at 16000 Hz: 80000 frames. Played
+# once by a source on a 16000 Hz graph; the device is opened at 16000.
+
+func ScenePhrase
+	nRate = 16000
+	nEnd = 80000
+	vHz = [261.63f, 293.66f, 329.63f, 349.23f, 392.0f, 440.0f, 493.88f, 523.25f, 587.33f, 659.26f]
+	xB = stzenginesoundnewsilent(nEnd, 1, nRate)
+	for k = 1 to 10
+		ToneInto(xB, nRate, (k - 1) * 8000 + 1, 6400, vHz[k], 0.2f)
+	end
+	xG = SourceGraph(xB, nRate)
+	xS = stzenginesoundstreamstart(xG, 4096)
+	xK = stzengineaudiodevplaybackopen(stzenginesoundstreamringptr(xS), 256)
+	bOk = xK > 0
+	Chk("a sink on the 16000 Hz phrase: above 0", bOk, true)
+	nT0 = NowMs()
+	Chk("...started: 0", stzengineaudiodevplaybackstart(xK), 0)
+	nRead = WaitRead(xS, nEnd, 8000)
+	nMs = NowMs() - nT0
+	bOk = nRead >= nEnd
+	Chk("all 80000 frames were read -- " + String(nRead), bOk, true)
+	ChkNear("...in about five seconds (the phrase at its own rate), within a quarter", Float(nMs), 5000.0f, 1250.0f)
+	Chk("...with no underrun while it played", stzenginesoundstreamunderruns(xS), 0)
+	SysSleep(400)
+	Chk("the two libraries read one ring alike", stzengineaudiodevplaybackunderruns(xK), stzenginesoundstreamunderruns(xS))
+	Chk("closed: 0", stzengineaudiodevplaybackclose(xK), 0)
+	Chk("the stream stopped: 0", stzenginesoundstreamstop(xS), 0)
+	stzenginesoundgraphfree(xG)
+	stzenginesoundfree(xB)
+	$tP3 = "80000 frames read in " + String(nMs) + " ms"
+	SysSleep(300)
+end
+
+# ---- scene 7: capture (8) ----------------------------------------------------------------------------------------------
+# A recorder of 1 channel at 16000 Hz (its ring holds 4096 frames, about 256 ms), drained every 40 ms for 1.5 s. The
+# device is opened for the RING's rate: about 16000 frames a second arrive, within a quarter. Nothing is kept.
+
+func SceneCapture
+	? "  listening to the default microphone for 1.5 s; the samples stay in memory and are freed, nothing is written"
+	FFlush(stdout)
+	xR = stzenginesoundrecordernew(1, 16000, 3)
+	xC = stzengineaudiodevcaptureopen(stzenginesoundrecorderringptr(xR), 256)
+	bOk = xC > 0
+	Chk("a capture on the recorder's ring: above 0", bOk, true)
+	nT0 = NowMs()
+	Chk("...started: 0", stzengineaudiodevcapturestart(xC), 0)
+	while NowMs() - nT0 < 1500
+		SysSleep(40)
+		stzenginesoundrecorderdrain(xR)
+	end
+	Chk("...stopped: 0", stzengineaudiodevcapturestop(xC), 0)
+	nMs = NowMs() - nT0
+	stzenginesoundrecorderdrain(xR)
+	nGot = stzenginesoundrecorderframes(xR)
+	fPerSec = Float(nGot) * 1000.0f / Float(nMs)
+	ChkNear("frames recorded each second, within a quarter of 16000", fPerSec, 16000.0f, 4000.0f)
+	Chk("no frame was dropped (overruns 0)", stzengineaudiodevcaptureoverruns(xC), 0)
+	bOk = stzengineaudiodevcaptureframesin(xC) >= nGot
+	Chk("the device delivered at least what the recorder kept", bOk, true)
+	Chk("closed: 0", stzengineaudiodevcaptureclose(xC), 0)
+	xB = stzenginesoundrecorderfinish(xR)
+	Chk("the recording is an ordinary buffer at 16000 Hz", stzenginesoundrate(xB), 16000)
+	stzenginesoundfree(xB)
+end
+
+# ---- scene 8: the totals and shutdown (5) ------------------------------------------------------------------------------
+# sinkcounter 3, 4 and 5 add up the sinks closed so far: callbacks, the worst callback in microseconds, frames. With
+# no listener no sink was opened, and they are 0 -- both branches assert the same three things.
+
+func SceneTotals
+	nCb = stzengineaudiodevsinkcounter(3)
+	nFr = stzengineaudiodevsinkcounter(5)
+	nUs = stzengineaudiodevsinkcounter(4)
+	if $tListener = ""
+		Chk("no sink was opened: callbacks 0", nCb, 0)
+		Chk("...frames 0", nFr, 0)
+		Chk("...worst 0", nUs, 0)
+	else
+		bOk = nCb > 0
+		Chk("the closed sinks' callbacks were added up -- " + String(nCb), bOk, true)
+		bOk = nFr > 0
+		Chk("...their frames -- " + String(nFr), bOk, true)
+		bOk = nUs > 0 and nUs < 10000
+		Chk("...the worst callback, inside the 10 ms period -- " + String(nUs) + " us", bOk, true)
+	end
+	Chk("shutdown: 1", stzengineaudiodevshutdown(), 1)
+	nAv = stzengineaudiodevisavailable()
+	bOk = nAv = 0 or nAv = 1
+	Chk("the tier answers again after shutdown", bOk, true)
+end
+
+# ---- scene 9: the input rule, and two addresses the Zig does not survive (12) -------------------------------------------
+# The cases are written in audiodev_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("count(-1): a negative kind", "kindnegative")
+	ChkRefused("count(0.5): a fraction of a kind", "kindfraction")
+	ChkRefused("name(" + $tQ + "0" + $tQ + ", 1): a text where the kind is wanted", "kindtext")
+	ChkRefused("name(0, 1.5): a fraction of an index", "indexfraction")
+	ChkRefused("counter(-1): a negative counter", "counternegative")
+	ChkRefused("playbackopen(0, -1): a negative period", "periodnegative")
+	ChkRefused("playbackopen(1.5, 256): a fraction of an address", "addressfraction")
+	ChkRefused("playbackstart(" + $tQ + "1" + $tQ + "): a text where the id is wanted", "idtext")
+	ChkRefused("playbackstart(): an argument missing", "missing")
+	ChkRefused("isavailable(1): an argument too many", "extra")
+	ChkAnswer("playbackopen(-64, 256): a negative address is refused and counted, 0 (the Zig's @intCast of it stops)", "addressnegative", "0 counted")
+	ChkAnswer("playbackopen(64, 256): an aligned address with no memory is refused and counted, 0 (the Zig reads it)", "addressunmapped", "0 counted")
+end

@@ -1,0 +1,401 @@
+# gpu_guard_i.haro -- part I of the gpu guard (GPU-SPLIT-01): render passes, surfaces, the 3D scene; loaded by
+# gpu_guard.haro, which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
+#
+# WHAT THIS IS. Part I's 39 names -- the render pass machine and the target readback (gpu_render.zig), the window
+# surfaces (gpu_surface.zig) and the 3D scene (gpu_scene3d.zig) -- compared with values read from those files and
+# ring_bridge_gpu.zig at stzlib 9f08c4dec and worked out by hand. Scenes I0 to I4 run in this process with NO device:
+# the pass machine, the surfaces and a scene's render answer FALLBACK (or 0, or the empty text), counted in counter(3),
+# while everything the 3D scene keeps on the CPU -- its instances, transforms, colours, camera, light, parents, world
+# positions, material and flags -- answers in full. Scene I5 is the input rule, in child cases (gpu_refusal_i.haro);
+# scene I6 is the device scene, one child process under the GPU lease (gpu_device_i.haro): pipelines, passes, draws
+# and readbacks of 8 x 8 targets checked pixel by pixel, and the 3D scene rendered, read back and encoded.
+#
+# OWED TO THE DEVICE PLANE'S PERCEPTUAL RUN (a person present): surfaceacquire and surfacepresent need an OS window,
+# which no headless run has. This guard checks only their answers with no window -- surfaceacquire 0 and
+# surfacepresent STALE (2) for an id no surface has, surfacenew 0 for a zero handle or a side under 1 -- and the frame
+# loop on a real window (acquire, draw, present, resize, the present modes, the format name and statistics of a live
+# surface) is owed to that run.
+#
+# UNITS, as the three files and the bridge count them:
+#   ids (scene, mesh, texture, buffer, surface,   (generation << 32) | (slot + 1); 0 is "none"; an id no live object
+#   pipeline)                                     has answers STALE (2), -1 or the empty answer as each name says;
+#                                                 a pipeline id counts from 1 in the pipeline cache
+#   w, h (scene3dnew, a target, a surface)        PIXELS; a scene is 1 to 16384 a side, a fraction cut toward zero
+#   colours (scene3dclear, add, setcolor, light)  one number 0xRRGGBBAA (0 to 4294967295; outside it is 0); light
+#                                                 reads R, G and B of its two colours, not A
+#   renderbegin(target, r, g, b, a)               the clear colour as four numbers 0 to 1
+#   positions, axes (add, settransform, camera)   scene units; the angle and the camera's fovy in DEGREES; a scale
+#                                                 component of 0 is read as 1; a rotation needs an axis of nonzero
+#                                                 length and a nonzero angle
+#   instance indexes (settransform, setcolor,     counted from 1, as add answers them; setparent's parent -1 is "no
+#   setparent, worldposition)                     parent"
+#   renderdraw(pipe, vbuf, first, nverts, tex)    first and nverts in VERTICES; tex 0 for an untextured pipeline
+#   renderdrawindexed(pipe, vbuf, ibuf, n, tex)   n in u32 INDICES
+#   renderpipeline(wgsl, format, blend)           format: the f32 component count of each vertex attribute, "2,4";
+#                                                 blend 0 opaque, 1 alpha over
+#   targetread(id), scene3dtopixels(id)           RGBA8 BYTES, w * h * 4, rows top to bottom; the empty text on failure
+#   scene3dtopng(id, level)                       PNG BYTES, zlib level 1 unless 1 to 9
+#   scene3dstats(id)                              [instances, meshes resident, draw calls of the last render,
+#                                                 geometry uploads, transform uploads]
+#   scene3dworldposition(id, index)               [x, y, z] of the resolved world transform's translation
+#   scene3dinstancestride()                       36: the FLOATS of one instance in the instance buffer
+#   scene3dsetmaterial(id, wgsl, values)          at most 38 values and 8,192 bytes of WGSL; an argument that is no
+#                                                 list carries no value; setmaterialtextures at most 4 texture ids
+#   surfacestat(id, which)                        0 w, 1 h, 2 frames presented, 3 reconfigures, 4 holding a frame,
+#                                                 5 present mode, 6 the last acquire's status; -1 otherwise
+#   statuses                                      0 OK, 1 FALLBACK (no device), 2 STALE, 3 BAD_ARG, 4 TOO_LARGE,
+#                                                 5 GPU_ERROR
+#   counter(i)                                    part A's: 3 refusals for want of a device, 9 GPU errors, 10 render
+#                                                 pipelines compiled, 11 render pipeline cache hits, 12 draws
+#
+# THE LAW. Frozen with gpu_guard.haro once part I's scenes are written (stzlib-rust batch 6, 2026-12-03), before either
+# library ran under them; never edited to pass.
+#
+# Two assertions check the port where it departs from the Zig on purpose, each named in its text: a scene made in a
+# freed scene's slot keeps nothing of it (I4), and an item of a list that is no number is refused (I5).
+#
+# ASSERTION COUNT: 206 -- I0 39, I1 12, I2 40, I3 25, I4 23, I5 11 (children in gpu_refusal_i.haro), I6 56 (the device
+# scene, gpu_device_i.haro, one child process).
+
+func PartICount
+	return 206
+end
+
+func PartI
+	Scene("I0. the seam: each of part I's 39 names answers a call, with no device", "i", 0)
+	Scene("I1. with no device: the pass machine and the surfaces, and the fallbacks they count", "i", 1)
+	Scene("I2. the 3D scene's CPU state: sizes, instances, transforms, colours, camera, light", "i", 2)
+	Scene("I3. the hierarchy: parents, depth, world positions, cycles counted on every resolve", "i", 3)
+	Scene("I4. materials, textures and the GPU-driven flag, with no device", "i", 4)
+	Scene("I5. the input rule", "i", 5)
+	DeviceScene("I6. a device, 8 x 8 targets: pipelines, passes, draws, readback, the 3D scene rendered", "i", 56)
+end
+
+func SceneI(nWhich)
+	if nWhich = 0
+		SceneI0()
+	elseif nWhich = 1
+		SceneI1()
+	elseif nWhich = 2
+		SceneI2()
+	elseif nWhich = 3
+		SceneI3()
+	elseif nWhich = 4
+		SceneI4()
+	else
+		SceneI5()
+	end
+end
+
+# ---- I0: the seam (39) ----------------------------------------------------------------------------------------------------
+# Id 1 is generation 0 of slot 1, which no live object ever has.
+
+func SceneI0
+	vSeam = [
+		["stzenginegpusurfacenew(1234, 0, 64, 64): no device, 0", 0], ["stzenginegpusurfacefree(1) = 2", 2],
+		["stzenginegpusurfaceresize(1, 32, 32) = 2", 2], ["stzenginegpusurfacesetpresentmode(1, 1) = 2", 2],
+		["stzenginegpusurfaceacquire(1) = 0", 0], ["stzenginegpusurfacepresent(1) = 2", 2],
+		["stzenginegpusurfaceformatname(1) = the empty text", ""], ["stzenginegpusurfacestat(1, 0) = -1", -1],
+		["stzenginegpuscene3dsetparent(1, 1, -1) = 2", 2], ["stzenginegpuscene3dhierarchydepth(1) = -1", -1],
+		["stzenginegpuscene3dcyclesrefused(1) = -1", -1], ["stzenginegpuscene3dworldposition(1, 1) = the empty list", ""],
+		["stzenginegpuscene3ddrawtotarget(1, 2, 0, 0, 0) = 0", 0], ["stzenginegpurenderpipeline: no device, 0", 0],
+		["stzenginegpurenderbegin: no device, 1", 1], ["stzenginegpurenderdraw: no device, 1", 1],
+		["stzenginegpurenderdrawindexed: no device, 1", 1], ["stzenginegpurenderend() with no pass = 3", 3],
+		["stzenginegpurenderactive() = 0", 0], ["stzenginegputargetread(1) = the empty text", ""],
+		["stzenginegpuscene3dnew(0, 8) = 0", 0], ["stzenginegpuscene3dfree(1) = 2", 2],
+		["stzenginegpuscene3dclear(1, 255) = 2", 2], ["stzenginegpuscene3dcamera(1, ...) = 2", 2],
+		["stzenginegpuscene3dlight(1, ...) = 2", 2], ["stzenginegpuscene3dadd(1, ...) = 0", 0],
+		["stzenginegpuscene3dsettransform(1, 1, ...) = 2", 2], ["stzenginegpuscene3dsetcolor(1, 1, 255) = 2", 2],
+		["stzenginegpuscene3dstats(1) = the empty list", ""], ["stzenginegpuscene3dtopixels(1) = the empty text", ""],
+		["stzenginegpuscene3dtopng(1, 1) = the empty text", ""], ["stzenginegpuscene3dsetmaterial(1, x, [1]) = 2", 2],
+		["stzenginegpuscene3dsetmaterialtextures(1, [1]) = 2", 2], ["stzenginegpuscene3dmaterialtexturecount(1) = -1", -1],
+		["stzenginegpuscene3dhasmaterial(1) = -1", -1], ["stzenginegpuscene3dinstancebuffer(1) = 0", 0],
+		["stzenginegpuscene3dinstancestride() = 36", 36], ["stzenginegpuscene3dsetgpudriven(1, 1) = 2", 2],
+		["stzenginegpuscene3disgpudriven(1) = -1", -1]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], I0Call(i), vSeam[i][2])
+		catch e
+			SeamFail(vSeam[i][1], e)
+		end
+	end
+end
+
+func I0Call(nI)
+	if nI = 1
+		return stzenginegpusurfacenew(1234, 0, 64, 64)
+	elseif nI = 2
+		return stzenginegpusurfacefree(1)
+	elseif nI = 3
+		return stzenginegpusurfaceresize(1, 32, 32)
+	elseif nI = 4
+		return stzenginegpusurfacesetpresentmode(1, 1)
+	elseif nI = 5
+		return stzenginegpusurfaceacquire(1)
+	elseif nI = 6
+		return stzenginegpusurfacepresent(1)
+	elseif nI = 7
+		return stzenginegpusurfaceformatname(1)
+	elseif nI = 8
+		return stzenginegpusurfacestat(1, 0)
+	elseif nI = 9
+		return stzenginegpuscene3dsetparent(1, 1, -1)
+	elseif nI = 10
+		return stzenginegpuscene3dhierarchydepth(1)
+	elseif nI = 11
+		return stzenginegpuscene3dcyclesrefused(1)
+	elseif nI = 12
+		return ListText(stzenginegpuscene3dworldposition(1, 1))
+	elseif nI = 13
+		return stzenginegpuscene3ddrawtotarget(1, 2, 0, 0, 0)
+	elseif nI = 14
+		return stzenginegpurenderpipeline("x", "2", 0)
+	elseif nI = 15
+		return stzenginegpurenderbegin(1, 0, 0, 0, 1)
+	elseif nI = 16
+		return stzenginegpurenderdraw(1, 2, 0, 3, 0)
+	elseif nI = 17
+		return stzenginegpurenderdrawindexed(1, 2, 3, 3, 0)
+	elseif nI = 18
+		return stzenginegpurenderend()
+	elseif nI = 19
+		return stzenginegpurenderactive()
+	elseif nI = 20
+		return stzenginegputargetread(1)
+	elseif nI = 21
+		return stzenginegpuscene3dnew(0, 8)
+	elseif nI = 22
+		return stzenginegpuscene3dfree(1)
+	elseif nI = 23
+		return stzenginegpuscene3dclear(1, 255)
+	elseif nI = 24
+		return stzenginegpuscene3dcamera(1, 0, 0, 5, 0, 0, 0, 45, 0.1, 100)
+	elseif nI = 25
+		return stzenginegpuscene3dlight(1, 0, -1, 0, 4294967295, 255)
+	elseif nI = 26
+		return stzenginegpuscene3dadd(1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 4294967295)
+	elseif nI = 27
+		return stzenginegpuscene3dsettransform(1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1)
+	elseif nI = 28
+		return stzenginegpuscene3dsetcolor(1, 1, 255)
+	elseif nI = 29
+		return ListText(stzenginegpuscene3dstats(1))
+	elseif nI = 30
+		return stzenginegpuscene3dtopixels(1)
+	elseif nI = 31
+		return stzenginegpuscene3dtopng(1, 1)
+	elseif nI = 32
+		return stzenginegpuscene3dsetmaterial(1, "x", [1])
+	elseif nI = 33
+		return stzenginegpuscene3dsetmaterialtextures(1, [1])
+	elseif nI = 34
+		return stzenginegpuscene3dmaterialtexturecount(1)
+	elseif nI = 35
+		return stzenginegpuscene3dhasmaterial(1)
+	elseif nI = 36
+		return stzenginegpuscene3dinstancebuffer(1)
+	elseif nI = 37
+		return stzenginegpuscene3dinstancestride()
+	elseif nI = 38
+		return stzenginegpuscene3dsetgpudriven(1, 1)
+	else
+		return stzenginegpuscene3disgpudriven(1)
+	end
+end
+
+# ---- I1: with no device, the pass machine and the surfaces (12) ----------------------------------------------------------
+# A name that asks for the device first counts a refusal in counter(3); one that looks at its id or its pass first does
+# not.
+
+func SceneI1
+	stzenginegpucountersreset()
+	Chk("renderpipeline with no device = 0, counter(3) = 1", String(stzenginegpurenderpipeline("fn x() {}", "2,4", 0)) + "," + String(stzenginegpucounter(3)), "0,1")
+	Chk("renderpipeline blend 7 = 0: the device is asked before the blend", stzenginegpurenderpipeline("x", "2", 7), 0)
+	Chk("renderbegin = 1 (FALLBACK)", stzenginegpurenderbegin(5, 1, 0, 0, 1), 1)
+	Chk("renderdraw = 1: the device before the pass", stzenginegpurenderdraw(1, 2, 0, 0, 0), 1)
+	Chk("renderdrawindexed = 1: the device before the count", stzenginegpurenderdrawindexed(1, 2, 3, 0, 0), 1)
+	Chk("renderend = 3: no pass is open, and no device is asked", stzenginegpurenderend(), 3)
+	Chk("renderactive = 0", stzenginegpurenderactive(), 0)
+	Chk("surfacenew(1234, 0, 64, 64) = 0", stzenginegpusurfacenew(1234, 0, 64, 64), 0)
+	Chk("surfacenew(0, 0, 64, 64) = 0: the device is asked before the handle", stzenginegpusurfacenew(0, 0, 64, 64), 0)
+	Chk("surfaceacquire(5) = 0: the id is looked at before the device", stzenginegpusurfaceacquire(5), 0)
+	Chk("targetread(5) = the empty text: no texture has that id", stzenginegputargetread(5), "")
+	Chk("counter(3) = 7: the two pipelines, begin, the two draws, the two surfacenews", stzenginegpucounter(3), 7)
+end
+
+# ---- I2: the 3D scene's CPU state (41) ------------------------------------------------------------------------------------
+# Colours: 4278190335 = 0xFF0000FF, 4294967295 = 0xFFFFFFFF, 255 = 0x000000FF.
+
+func SceneI2
+	nS = stzenginegpuscene3dnew(8, 8)
+	Chk("scene3dnew(8, 8) answers an id above 0", nS > 0, true)
+	Chk("scene3dnew(0, 8), (8, 0.5), (16385, 8), (8, 16385) = 0, 0, 0, 0", String(stzenginegpuscene3dnew(0, 8)) + "," + String(stzenginegpuscene3dnew(8, 0.5)) + "," + String(stzenginegpuscene3dnew(16385, 8)) + "," + String(stzenginegpuscene3dnew(8, 16385)), "0,0,0,0")
+	nBig = stzenginegpuscene3dnew(16384, 16384)
+	Chk("scene3dnew(16384, 16384): the largest, made with no device", nBig > 0, true)
+	Chk("its free = 0", stzenginegpuscene3dfree(nBig), 0)
+	nCut = stzenginegpuscene3dnew(1.5, 1.9)
+	Chk("scene3dnew(1.5, 1.9): cut toward zero to 1 x 1, an id", nCut > 0, true)
+	Chk("its free = 0", stzenginegpuscene3dfree(nCut), 0)
+	nM = stzenginegpumeshcube(1)
+	Chk("meshcube(1), part B's, answers an id above 0", nM > 0, true)
+	Chk("add(s, cube, at the origin, red) = 1", stzenginegpuscene3dadd(nS, nM, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 4278190335), 1)
+	Chk("add a second = 2", stzenginegpuscene3dadd(nS, nM, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 4278190335), 2)
+	Chk("add with mesh 0 = 0", stzenginegpuscene3dadd(nS, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 255), 0)
+	Chk("add with a mesh id no mesh has = 0", stzenginegpuscene3dadd(nS, 999, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 255), 0)
+	Chk("stats = [2, 0, 0, 0, 0]: two instances, nothing resident, nothing drawn", ListText(stzenginegpuscene3dstats(nS)), "2,0,0,0,0")
+	Chk("settransform(s, 1, at 1, 2, 3) = 0", stzenginegpuscene3dsettransform(nS, 1, 1, 2, 3, 0, 0, 0, 0, 1, 1, 1), 0)
+	Chk("worldposition(s, 1) = [1, 2, 3]", ListText(stzenginegpuscene3dworldposition(nS, 1)), "1,2,3")
+	Chk("worldposition(s, 2) = [0, 0, 0]", ListText(stzenginegpuscene3dworldposition(nS, 2)), "0,0,0")
+	Chk("settransform index 0 = 3", stzenginegpuscene3dsettransform(nS, 0, 1, 2, 3, 0, 0, 0, 0, 1, 1, 1), 3)
+	Chk("settransform index 3 past the two = 3", stzenginegpuscene3dsettransform(nS, 3, 1, 2, 3, 0, 0, 0, 0, 1, 1, 1), 3)
+	Chk("worldposition index 0 and 3 = the empty list", ListText(stzenginegpuscene3dworldposition(nS, 0)) + "|" + ListText(stzenginegpuscene3dworldposition(nS, 3)), "|")
+	Chk("setcolor(s, 2, 255) = 0", stzenginegpuscene3dsetcolor(nS, 2, 255), 0)
+	Chk("setcolor index 3 = 3", stzenginegpuscene3dsetcolor(nS, 3, 255), 3)
+	Chk("setcolor(s, 1, -7) = 0: a colour outside 0 to 4294967295 is 0", stzenginegpuscene3dsetcolor(nS, 1, -7), 0)
+	Chk("setcolor(s, 1, 4294967296) = 0", stzenginegpuscene3dsetcolor(nS, 1, 4294967296), 0)
+	Chk("camera(s, eye 0 0 5, target 0 0 0, 45, 0.1, 100) = 0", stzenginegpuscene3dcamera(nS, 0, 0, 5, 0, 0, 0, 45, 0.1, 100), 0)
+	Chk("camera near 0 = 3", stzenginegpuscene3dcamera(nS, 0, 0, 5, 0, 0, 0, 45, 0, 100), 3)
+	Chk("camera near -1 = 3", stzenginegpuscene3dcamera(nS, 0, 0, 5, 0, 0, 0, 45, -1, 100), 3)
+	Chk("camera far = near = 3", stzenginegpuscene3dcamera(nS, 0, 0, 5, 0, 0, 0, 45, 2, 2), 3)
+	Chk("camera far below near = 3", stzenginegpuscene3dcamera(nS, 0, 0, 5, 0, 0, 0, 45, 2, 1), 3)
+	Chk("camera fovy 0 = 3", stzenginegpuscene3dcamera(nS, 0, 0, 5, 0, 0, 0, 0, 0.1, 100), 3)
+	Chk("camera fovy 180 = 3", stzenginegpuscene3dcamera(nS, 0, 0, 5, 0, 0, 0, 180, 0.1, 100), 3)
+	Chk("camera fovy 179.5 = 0", stzenginegpuscene3dcamera(nS, 0, 0, 5, 0, 0, 0, 179.5, 0.1, 100), 0)
+	Chk("light(s, dir 0 0 -1, white, black) = 0", stzenginegpuscene3dlight(nS, 0, 0, -1, 4294967295, 255), 0)
+	Chk("clear(s, 255), (s, -1), (s, 4294967296) = 0, 0, 0", String(stzenginegpuscene3dclear(nS, 255)) + "," + String(stzenginegpuscene3dclear(nS, -1)) + "," + String(stzenginegpuscene3dclear(nS, 4294967296)), "0,0,0")
+	stzenginegpucountersreset()
+	Chk("topixels with no device = the empty text", stzenginegpuscene3dtopixels(nS), "")
+	Chk("topng with no device = the empty text", stzenginegpuscene3dtopng(nS, 1), "")
+	Chk("drawtotarget(s, 5, 0, 8, 8) with no device = 0", stzenginegpuscene3ddrawtotarget(nS, 5, 0, 8, 8), 0)
+	Chk("counter(3) = 3: each render asked for the device once", stzenginegpucounter(3), 3)
+	Chk("instancebuffer = 0: the scene never rendered", stzenginegpuscene3dinstancebuffer(nS), 0)
+	Chk("free(s) = 0", stzenginegpuscene3dfree(nS), 0)
+	Chk("free(s) again = 2", stzenginegpuscene3dfree(nS), 2)
+	Chk("after the free: stats the empty list, add 0", ListText(stzenginegpuscene3dstats(nS)) + "|" + String(stzenginegpuscene3dadd(nS, nM, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 255)), "|0")
+	stzenginegpumeshfree(nM)
+end
+
+# ---- I3: the hierarchy (26) -----------------------------------------------------------------------------------------------
+# A child's world transform is its parent's world times its own local one, resolved over the whole scene on every
+# call that needs it (hierarchydepth, worldposition, a render). A parent cycle resolves the instance where the climb
+# meets itself to its local transform, composes the rest of the cycle from it on the way back down, and counts one
+# refusal per resolve: for A <-> B with A local at (1, 0, 0) and B at (0, 2, 0), the climb from A meets A, so A is
+# first (1, 0, 0), then B = A * B = (1, 2, 0), then A = B * A = (2, 2, 0), at level 2.
+
+func SceneI3
+	nS = stzenginegpuscene3dnew(8, 8)
+	nM = stzenginegpumeshcube(1)
+	nA = stzenginegpuscene3dadd(nS, nM, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 255)
+	nB = stzenginegpuscene3dadd(nS, nM, 0, 2, 0, 0, 0, 0, 0, 1, 1, 1, 255)
+	nC = stzenginegpuscene3dadd(nS, nM, 0, 0, 3, 0, 0, 0, 0, 1, 1, 1, 255)
+	Chk("three instances: 1, 2, 3", String(nA) + "," + String(nB) + "," + String(nC), "1,2,3")
+	Chk("hierarchydepth = 0: flat", stzenginegpuscene3dhierarchydepth(nS), 0)
+	Chk("setparent(s, 2, 1), (s, 3, 2) = 0, 0", String(stzenginegpuscene3dsetparent(nS, 2, 1)) + "," + String(stzenginegpuscene3dsetparent(nS, 3, 2)), "0,0")
+	Chk("hierarchydepth = 2, resolved now, never rendered", stzenginegpuscene3dhierarchydepth(nS), 2)
+	Chk("worldposition of 3 = [1, 2, 3]: 1 + 2 + 3", ListText(stzenginegpuscene3dworldposition(nS, 3)), "1,2,3")
+	Chk("worldposition of 2 = [1, 2, 0]", ListText(stzenginegpuscene3dworldposition(nS, 2)), "1,2,0")
+	Chk("setparent(s, 3, 3) = 3: its own parent", stzenginegpuscene3dsetparent(nS, 3, 3), 3)
+	Chk("setparent index 0 = 3", stzenginegpuscene3dsetparent(nS, 0, 1), 3)
+	Chk("setparent index 4 past the three = 3", stzenginegpuscene3dsetparent(nS, 4, 1), 3)
+	Chk("setparent parent 4 past the three = 3", stzenginegpuscene3dsetparent(nS, 1, 4), 3)
+	Chk("setparent parent 0 = 3: -1 is no parent, 0 is no instance", stzenginegpuscene3dsetparent(nS, 1, 0), 3)
+	Chk("setparent parent -2 = 3", stzenginegpuscene3dsetparent(nS, 1, -2), 3)
+	nD = stzenginegpuscene3dadd(nS, nM, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 255)
+	Chk("a parent added after its child: setparent(s, 1, 4) = 0, D scales by 2", String(nD) + "," + String(stzenginegpuscene3dsetparent(nS, 1, nD)), "4,0")
+	Chk("hierarchydepth = 3", stzenginegpuscene3dhierarchydepth(nS), 3)
+	Chk("worldposition of 3 = [2, 4, 6]: the chain scaled by 2", ListText(stzenginegpuscene3dworldposition(nS, 3)), "2,4,6")
+	nF = stzenginegpuscene3dadd(nS, nM, 0, 0, 0, 0, 0, 1, 90, 1, 1, 1, 255)
+	nE = stzenginegpuscene3dadd(nS, nM, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 255)
+	stzenginegpuscene3dsetparent(nS, nE, nF)
+	Chk("a child at (1, 0, 0) of a parent turned 90 degrees about z is at (0, 1, 0)", Near3(stzenginegpuscene3dworldposition(nS, nE), 0.0f, 1.0f, 0.0f), "near")
+	nG = stzenginegpuscene3dadd(nS, nM, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255)
+	nH = stzenginegpuscene3dadd(nS, nM, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 255)
+	stzenginegpuscene3dsetparent(nS, nH, nG)
+	Chk("a scale of 0, 0, 0 is read as 1, 1, 1: the child stays at (1, 1, 1)", ListText(stzenginegpuscene3dworldposition(nS, nH)), "1,1,1")
+	nI = stzenginegpuscene3dadd(nS, nM, 0, 0, 0, 0, 0, 0, 90, 1, 1, 1, 255)
+	nJ = stzenginegpuscene3dadd(nS, nM, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 255)
+	stzenginegpuscene3dsetparent(nS, nJ, nI)
+	Chk("an angle with an axis of length 0 turns nothing: the child stays at (1, 0, 0)", ListText(stzenginegpuscene3dworldposition(nS, nJ)), "1,0,0")
+	Chk("setparent(s, 1, -1) = 0 clears; hierarchydepth = 2", String(stzenginegpuscene3dsetparent(nS, 1, -1)) + "," + String(stzenginegpuscene3dhierarchydepth(nS)), "0,2")
+	Chk("cyclesrefused = 0", stzenginegpuscene3dcyclesrefused(nS), 0)
+	Chk("setparent(s, 1, 2) = 0: 1 and 2 are each other's parent", stzenginegpuscene3dsetparent(nS, 1, 2), 0)
+	Chk("hierarchydepth = 2, and the cycle counted once", String(stzenginegpuscene3dhierarchydepth(nS)) + "," + String(stzenginegpuscene3dcyclesrefused(nS)), "2,1")
+	Chk("worldposition of 1 = [2, 2, 0], and a second refusal counted", ListText(stzenginegpuscene3dworldposition(nS, 1)) + ";" + String(stzenginegpuscene3dcyclesrefused(nS)), "2,2,0;2")
+	Chk("worldposition of 3 = [1, 2, 3]: its parent 2 is (1, 2, 0); a third refusal", ListText(stzenginegpuscene3dworldposition(nS, 3)) + ";" + String(stzenginegpuscene3dcyclesrefused(nS)), "1,2,3;3")
+	Chk("free = 0", stzenginegpuscene3dfree(nS), 0)
+	stzenginegpumeshfree(nM)
+end
+
+# "near" when the list is three numbers each within 0.00001 of fX, fY, fZ; else what it is
+func Near3(xL, fX, fY, fZ)
+	if not IsList(xL)
+		return "no list"
+	end
+	if Len(xL) != 3
+		return "a list of " + String(Len(xL))
+	end
+	if Abs(Float(xL[1]) - fX) > 0.00001f or Abs(Float(xL[2]) - fY) > 0.00001f or Abs(Float(xL[3]) - fZ) > 0.00001f
+		return ListText(xL)
+	end
+	return "near"
+end
+
+# ---- I4: materials, textures, the GPU-driven flag (24) --------------------------------------------------------------------
+
+func SceneI4
+	nS = stzenginegpuscene3dnew(8, 8)
+	Chk("hasmaterial = 0, materialtexturecount = 0", String(stzenginegpuscene3dhasmaterial(nS)) + "," + String(stzenginegpuscene3dmaterialtexturecount(nS)), "0,0")
+	Chk("setmaterial(s, wgsl, [1, 0, 0, 1]) = 0", stzenginegpuscene3dsetmaterial(nS, "fn f() {}", [1, 0, 0, 1]), 0)
+	Chk("hasmaterial = 1", stzenginegpuscene3dhasmaterial(nS), 1)
+	Chk("38 values = 0", stzenginegpuscene3dsetmaterial(nS, "fn f() {}", Zeros(38)), 0)
+	Chk("39 values = 3", stzenginegpuscene3dsetmaterial(nS, "fn f() {}", Zeros(39)), 3)
+	Chk("39 values for a scene not live = 3: the count is looked at before the scene", stzenginegpuscene3dsetmaterial(1, "fn f() {}", Zeros(39)), 3)
+	Chk("a values argument that is no list carries none = 0", stzenginegpuscene3dsetmaterial(nS, "fn f() {}", 0), 0)
+	Chk("8,192 bytes of WGSL = 0", stzenginegpuscene3dsetmaterial(nS, Copy("x", 8192), []), 0)
+	Chk("8,193 bytes = 3", stzenginegpuscene3dsetmaterial(nS, Copy("x", 8193), []), 3)
+	Chk("hasmaterial = 1: the refused material changed nothing", stzenginegpuscene3dhasmaterial(nS), 1)
+	Chk("setmaterial(s, empty, []) = 0 clears it; hasmaterial = 0", String(stzenginegpuscene3dsetmaterial(nS, "", [])) + "," + String(stzenginegpuscene3dhasmaterial(nS)), "0,0")
+	Chk("setmaterialtextures five ids = 3", stzenginegpuscene3dsetmaterialtextures(nS, [1, 2, 3, 4, 5]), 3)
+	Chk("five ids for a scene not live = 3: the count before the scene", stzenginegpuscene3dsetmaterialtextures(1, [1, 2, 3, 4, 5]), 3)
+	Chk("setmaterialtextures(s, []) = 0, count 0", String(stzenginegpuscene3dsetmaterialtextures(nS, [])) + "," + String(stzenginegpuscene3dmaterialtexturecount(nS)), "0,0")
+	Chk("an id no texture has = 2, count still 0", String(stzenginegpuscene3dsetmaterialtextures(nS, [7])) + "," + String(stzenginegpuscene3dmaterialtexturecount(nS)), "2,0")
+	Chk("an ids argument that is no list carries none = 0", stzenginegpuscene3dsetmaterialtextures(nS, 5), 0)
+	Chk("setgpudriven(s, 0.5) = 0: any nonzero number is on; isgpudriven = 1", String(stzenginegpuscene3dsetgpudriven(nS, 0.5)) + "," + String(stzenginegpuscene3disgpudriven(nS)), "0,1")
+	Chk("setgpudriven(s, 0) = 0; isgpudriven = 0", String(stzenginegpuscene3dsetgpudriven(nS, 0)) + "," + String(stzenginegpuscene3disgpudriven(nS)), "0,0")
+	Chk("instancestride = 36: model 16, normal matrix 16, colour 4", stzenginegpuscene3dinstancestride(), 36)
+	stzenginegpuscene3dsetmaterial(nS, "fn f() {}", [1])
+	stzenginegpuscene3dsetgpudriven(nS, 1)
+	Chk("a scene with a material and GPU-driven: 1, 1", String(stzenginegpuscene3dhasmaterial(nS)) + "," + String(stzenginegpuscene3disgpudriven(nS)), "1,1")
+	Chk("free = 0", stzenginegpuscene3dfree(nS), 0)
+	# every scene before this one is freed, so s took the first slot and the next scene takes it again
+	nS2 = stzenginegpuscene3dnew(8, 8)
+	Chk("the next scene, in the freed slot, keeps nothing of the freed scene: hasmaterial 0, isgpudriven 0 (the PORT's; the Zig keeps both)", String(stzenginegpuscene3dhasmaterial(nS2)) + "," + String(stzenginegpuscene3disgpudriven(nS2)), "0,0")
+	Chk("its free = 0", stzenginegpuscene3dfree(nS2), 0)
+end
+
+func Zeros(nCount)
+	vOut = []
+	for k = 1 to nCount
+		Add(vOut, 0)
+	end
+	return vOut
+end
+
+# ---- I5: the input rule (11) ----------------------------------------------------------------------------------------------
+# The cases are written in gpu_refusal_i.haro; each is named here by its word. No case opens a device.
+
+func SceneI5
+	ChkRefused("settransform(1, -1, ...): an index with no value of a size", "i", "negindex")
+	ChkRefused("setcolor(1, -1, 255): an index with no value of a size", "i", "negcolorindex")
+	ChkRefused("setparent(1, 1, 3000000000): a parent past a 32-bit integer", "i", "bigparent")
+	ChkRefused("drawtotarget(1, 2, 0, -1, 8): a width with no value of a 32-bit unsigned integer", "i", "negwidth")
+	ChkRefused("topng(1, 3000000000): a level past a 32-bit integer", "i", "biglevel")
+	ChkRefused("setmaterial(1, x, [1, a]): an item that is no number (the PORT's; the Zig reads it as 0)", "i", "matitem")
+	ChkRefused("setmaterialtextures(1, [a]): an item that is no number (the PORT's; the Zig reads it as 0)", "i", "texitem")
+	ChkRefused("renderbegin(" + $tQ + "1" + $tQ + ", 0, 0, 0, 1): a text where an id is wanted", "i", "textid")
+	ChkRefused("camera(1, ...) with nine arguments: one missing", "i", "missing")
+	ChkRefused("renderend(1): one argument too many", "i", "extra")
+	ChkAnswer("after a refusal the library answers the next call: instancestride() = 36", "i", "after", "36")
+end
