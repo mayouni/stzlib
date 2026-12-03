@@ -1,6 +1,26 @@
 # gpu_guard_c.haro -- part C of the gpu guard (GPU-SPLIT-01): shaped text, the glyph atlas; loaded by gpu_guard.haro,
 # which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (e804c6616) asserted that bayt bayt
+# (beh yeh teh, twice) at 32 px, justified 40 px wider, takes at least one kashida; both libraries answered none (gpu
+# phase 2, results/gpu-*-first.txt), and the Zig source says they are right. gpu_text.zig's kashidaPoints offers ONE
+# point per word, the join before its last letter, and only when the face itself joins those two letters: the letter
+# before must take another glyph before a tatweel than before a space (joinsForward), and the last letter another
+# glyph after a tatweel than after a space (joinsBackward). arial.ttf on this machine (version 7.07, 4652 glyphs, read
+# with fontTools, apart from either library) maps teh's final form to its isolated glyph: GSUB fina lookup 12 sends
+# uni062A to uni062A (and uni0628 to uni0628), so teh joins backward nowhere in this face, a word ending in teh offers
+# no point, and the whole 40 px go to the one space. Revision 2 asserts that (no kashida, the space grows by 40, the
+# glyphs are the natural ones) and adds a line whose words DO take kashidas in this face, worked out by hand: beh yeh,
+# twice. Beh's initial form is uniFE91 (advance 500) where its isolated one is uni0628, and yeh's final form uniFEF2
+# (advance 1205) where its isolated one is uni064A; no other GSUB lookup of the arab script and no GPOS kern covers
+# these glyphs, the tatweel or the space (dlig, off by default, is the only one that does). At 32 px the scale is 32 *
+# 64 = 2048 = the face's units per em, so an advance in units is its 26.6 position: the line is (500 + 1205) * 2 + 569
+# = 3979 units, 62.171875 px; each tatweel (uni0640, advance 424, no form of its own in this face) adds 6.625 px. The
+# two points take tatweels in turn while the line stays within 40 px more: 6 fit (39.75 px), a 7th would pass the
+# target; the spaces take the remaining 0.25 px. The ink test keeps every point: the elongated word keeps beh's and
+# yeh's glyphs, and the tatweel reaches neither higher nor lower than they do. Scene C8 grows from 13 assertions to 19;
+# nothing else in this file changes.
+#
 # WHAT THIS IS. Part C's 15 names -- fonts and their fallback chain, the shaped line (SheenBidi, then HarfBuzz), its
 # justification, its reversibility queries (the rects of a byte range, the caret, the index at a point), the glyph
 # raster (stb_truetype) and the atlas's two names -- compared with values read from engine/src/gpu_text.zig,
@@ -39,11 +59,11 @@
 # THE LAW. Frozen with gpu_guard.haro once part C's scenes are written, before any library runs under them; never edited
 # to pass.
 #
-# ASSERTION COUNT: 173 -- C0 15, C1 11, C2 24, C3 9, C4 13, C5 13, C6 9, C7 20, C8 13, C9 12, C10 3, C11 10, C12 21
+# ASSERTION COUNT: 179 -- C0 15, C1 11, C2 24, C3 9, C4 13, C5 13, C6 9, C7 20, C8 19, C9 12, C10 3, C11 10, C12 21
 # (children in gpu_refusal_c.haro). No device scene.
 
 func PartCCount
-	return 173
+	return 179
 end
 
 func PartC
@@ -531,7 +551,7 @@ func SceneC7
 	stzenginegpufontfree(nA)
 end
 
-# ---- C8: justification (13) -------------------------------------------------------------------------------------------
+# ---- C8: justification (19) -------------------------------------------------------------------------------------------
 
 func SceneC8
 	nF = stzenginegpufontload(TxArial())
@@ -553,17 +573,27 @@ func SceneC8
 	fWA = Float(vA[1])
 	vK = stzenginegputextlayoutjustified(nF, tS, 32, fWA + 40.0f)
 	Chk("justified(beit beit, 32 px, 40 px more): justified = 1", vK[14], 1)
-	Chk("  at least one kashida: the words stretch before the spaces", vK[15] >= 1, true)
-	Chk("  the width is the target: the spaces close what the tatweels could not", TxSame(vK[1], fWA + 40.0f), true)
+	Chk("  no kashida: in arial.ttf teh's final form is its isolated glyph, so no word ending in teh joins", vK[15], 0)
+	Chk("  the one space takes the whole 40 px", vK[16], 40)
+	Chk("  the width is the target", TxSame(vK[1], fWA + 40.0f), true)
+	Chk("  the natural line's glyphs, no tatweel", Len(vK[3]), Len(vA[3]))
+	tB = TxBytes([216, 168, 217, 138]) + " " + TxBytes([216, 168, 217, 138])
+	vB = stzenginegputextlayout(nF, tB, 32)
+	fWB = Float(vB[1])
+	vK = stzenginegputextlayoutjustified(nF, tB, 32, fWB + 40.0f)
+	Chk("justified(beh yeh beh yeh, 32 px, 40 px more): justified = 1", vK[14], 1)
+	Chk("  6 kashidas: 6 tatweels of 6.625 px fit in 40 px, a 7th would pass the target", vK[15], 6)
+	Chk("  the one space takes the remaining 0.25 px", vK[16], 0.25)
+	Chk("  the width is the target", TxSame(vK[1], fWB + 40.0f), true)
 	nInside = 1
 	nG = Len(vK[3])
 	for k = 1 to nG
-		if vK[3][k][4] >= 13 or vK[3][k][7] > 13
+		if vK[3][k][4] >= 9 or vK[3][k][7] > 9
 			nInside = 0
 		end
 	end
-	Chk("  every cluster and cluster end is a byte of the caller's 13-byte text", nInside, 1)
-	Chk("  more glyphs than the natural line: the tatweels", nG > Len(vA[3]), true)
+	Chk("  every cluster and cluster end is a byte of the caller's 9-byte text", nInside, 1)
+	Chk("  11 glyphs: the natural 5 and the 6 tatweels", String(nG) + "," + String(Len(vB[3])), "11,5")
 	stzenginegpufontfree(nF)
 end
 

@@ -1,5 +1,13 @@
 # gpu_device_g.haro -- the device scene of part G of the gpu guard (scene G4), run as ONE child process
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (d0671137c) compared four answers the
+# checker gives as doubles -- verifypeakgflops(), verifyresult(10), (11), (13) and (24), and the compute floor
+# verifyresult(19) -- with whole-number literals; a double that is not whole reaches Haro as a float, Haro refuses a
+# float and an integer in one comparison (NUMBER_MIX), and on both libraries the child stopped at its third assertion
+# with 33 of 35 not run (gpu phase 2, results/gpu-*-first.txt). Revision 2 compares those answers as floats, through
+# Float(), with float literals; those four lines change and nothing else, and no expected value moves. The wake()
+# answers stay as they were: wake answers a whole count, which reaches Haro as an integer.
+#
 # FROZEN with gpu_guard.haro once part G's scenes are written (stzlib-rust batch 6, 2026-12-03), before any library
 # runs under it; never edited to pass. It loads the library STZ_GPU_DLL names, opens a device with the wgpu-native
 # STZ_WGPU_DLL names -- under the GPU lease, as every opening is -- and prints one "  ok   " or "  FAIL " line per
@@ -48,17 +56,17 @@ end
 
 # the floors: Wake, then the first judgement measures the peak, the submit floor and the copy floor
 Chk("wake(400) dispatches copies", stzenginegpuwake(400) > 0, true)
-Chk("verifypeakgflops() > 0: a peak was measured", stzenginegpuverifypeakgflops() > 0, true)
+Chk("verifypeakgflops() > 0: a peak was measured", Float(stzenginegpuverifypeakgflops()) > 0.0f, true)
 Chk("with no pin, the peak used is the peak measured", String(stzenginegpuverifypeakgflops()), String(stzenginegpuverifypeakmeasuredgflops()))
 Chk("verifyjudge(10^15 bytes, 0.001 ms) = 3: faster than the bus", stzenginegpuverifyjudge(1000000000000000, 0.001), 3)
-Chk("its floors exist: copy GB/s, submit ms, and a floor over 1 ms for 10^15 bytes", stzenginegpuverifyresult(10) > 0 and stzenginegpuverifyresult(11) > 0 and stzenginegpuverifyresult(13) > 1, true)
+Chk("its floors exist: copy GB/s, submit ms, and a floor over 1 ms for 10^15 bytes", Float(stzenginegpuverifyresult(10)) > 0.0f and Float(stzenginegpuverifyresult(11)) > 0.0f and Float(stzenginegpuverifyresult(13)) > 1.0f, true)
 Chk("verifyjudge(16 bytes, 1000 ms) = 0", stzenginegpuverifyjudge(16, 1000), 0)
 
 # the pin: 1 GFLOP/s; 10^9 FLOPs in 1 ms are 10^12 FLOP/s, past 1.15 x 10^9
 Chk("verifypeakset(1) = 1, verifypeakgflops() = 1", String(stzenginegpuverifypeakset(1)) + "," + String(stzenginegpuverifypeakgflops()), "1,1")
 Chk("verifyjudgeflops(16, 10^9, 1) = 3: refused by the pinned compute ceiling", stzenginegpuverifyjudgeflops(16, 1000000000, 1), 3)
 nFloor = stzenginegpuverifyresult(19)
-Chk("its compute floor is 10^9 / (10^9 x 1.15) x 1000 ms, between 869 and 870", nFloor > 869 and nFloor < 870, true)
+Chk("its compute floor is 10^9 / (10^9 x 1.15) x 1000 ms, between 869 and 870", Float(nFloor) > 869.0f and Float(nFloor) < 870.0f, true)
 Chk("verifyjudgeflops(16, 1, 1000) = 0", stzenginegpuverifyjudgeflops(16, 1, 1000), 0)
 Chk("verifypeakset(0) clears the pin: the peak used is the measured one again", String(stzenginegpuverifypeakset(0)) + "," + String(stzenginegpuverifypeakgflops()), "1," + String(stzenginegpuverifypeakmeasuredgflops()))
 
@@ -101,7 +109,7 @@ Chk("a declaration is consumed by one verify: the next declares 0 FLOPs", String
 # the roofline: 32 bytes and 4 FLOPs, an intensity far under the ridge -- the bandwidth roof
 nSt = stzenginegpuverifyroofline(nRef, 4, [], [nInA, nOutA], 1, 32, 4, 3)
 Chk("verifyroofline = 0, under the bandwidth roof (30 = 1), 32 bytes, 4 FLOPs", String(nSt) + "," + String(stzenginegpuverifyresult(30)) + "," + String(stzenginegpuverifyresult(12)) + "," + String(stzenginegpuverifyresult(18)), "0,1,32,4")
-Chk("its best time exists", stzenginegpuverifyresult(24) > 0, true)
+Chk("its best time exists", Float(stzenginegpuverifyresult(24)) > 0.0f, true)
 
 # verifyspec: the reference is the description, on the CPU; the candidate's output holds n + 256 floats
 try

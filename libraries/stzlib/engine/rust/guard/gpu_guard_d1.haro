@@ -1,6 +1,12 @@
 # gpu_guard_d1.haro -- part D1 of the gpu guard (GPU-SPLIT-01): the WGSL transpiler; loaded by gpu_guard.haro, which
 # holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (2509369b2) called D1KP3Spec and
+# D1KP3Kernel with 1 and 0 for their parameter bReduce; Haro refuses an integer in a b-lettered name (TYPE_LETTER), and
+# on both libraries scenes D1.1, D1.5 and D1.6 stopped at that call, 3 failed and 9 not run (gpu phase 2,
+# results/gpu-*-first.txt). Revision 2 passes true and false at the four calling lines; nothing else changes, and no
+# expected value moves. No other b-lettered parameter or variable of the gpu guard is given an integer.
+#
 # WHAT THIS IS. Part D1's 2 names -- stzenginegpuwgslelementwise(cSpec), the W-string -> WGSL transpiler, and
 # stzenginegpuwgslerror(), the sentence of its last refusal -- compared with values read from engine/src/gpu_wgsl.zig
 # (lines 1-2625 and its test blocks) and ring_bridge_gpu.zig at stzlib 9f08c4dec and worked out by hand: every kernel
@@ -213,8 +219,8 @@ func SceneD1Kernels
 	tWant = tWant + D1L("  if (i < p.n) { { let k_ = i32(v_a[i]); if (k_ >= 0 && k_ < 4) { atomicAdd(&v_h[u32(k_)], 1i); } } }") + D1L("}")
 	Chk("an atomic output: i32 counters, the index bounded, the value an int", stzenginegpuwgslelementwise(tSpec), tWant)
 
-	tSpec = D1KP3Spec(["@a"], 1)
-	Chk("a stage and a reduce: shared memory zeroed, a bounded read per thread, the halving tree", stzenginegpuwgslelementwise(tSpec), D1KP3Kernel(["rd_a(i32(i))"], 1))
+	tSpec = D1KP3Spec(["@a"], true)
+	Chk("a stage and a reduce: shared memory zeroed, a bounded read per thread, the halving tree", stzenginegpuwgslelementwise(tSpec), D1KP3Kernel(["rd_a(i32(i))"], true))
 
 	tSpec = D1Spec(["in a int", "scalar k int", "out c int", "body { @c = (@a * 3 + k) / 2 - @a % 4 }"])
 	tWant = D1Head(", s_k : f32", ["a"], "c : array<f32>;") + D1Rem() + D1Div() + D1FlatMain()
@@ -352,12 +358,12 @@ func SceneD1Capacities
 	Chk("an expression of 4,092 bytes is admitted", stzenginegpuwgslelementwise(tSpec), tWant)
 	tSpec = D1Spec(["in a", "out c", "body { @c = " + D1Chain("@a", " + ", 455) + " }"])
 	Chk("one of 4,101 bytes is refused", D1Both(tSpec), "|expression too long")
-	Chk("a stage's value of 2,052 bytes is refused", D1Both(D1KP3Spec([D1Chain("@a", " + ", 136)], 0)), "|a stage is too long")
+	Chk("a stage's value of 2,052 bytes is refused", D1Both(D1KP3Spec([D1Chain("@a", " + ", 136)], false)), "|a stage is too long")
 	vValues = []
 	for k = 1 to 12
 		vValues + D1Chain("@a", " + ", 61)
 	end
-	Chk("twelve stages of 927 bytes, a schedule of 12,336, are refused", D1Both(D1KP3Spec(vValues, 0)), "|the schedule is too long")
+	Chk("twelve stages of 927 bytes, a schedule of 12,336, are refused", D1Both(D1KP3Spec(vValues, false)), "|the schedule is too long")
 end
 
 # ---- scene D1.6: answered whole (3) --------------------------------------------------------------------------------------------
@@ -370,7 +376,7 @@ func SceneD1Whole
 		vValues + D1Chain("@a", " + ", 39)
 		vWgsl + D1Chain("rd_a(i32(i))", " + ", 39)
 	end
-	Chk("a kernel past 8,192 bytes, whole", stzenginegpuwgslelementwise(D1KP3Spec(vValues, 0)), D1KP3Kernel(vWgsl, 0))
+	Chk("a kernel past 8,192 bytes, whole", stzenginegpuwgslelementwise(D1KP3Spec(vValues, false)), D1KP3Kernel(vWgsl, false))
 	Chk("and no refusal", stzenginegpuwgslerror(), "")
 	tLine = Copy("x", 300)
 	Chk("a refusal of 321 bytes, whole", D1Both(D1Spec(["in a", "out c", tLine, "body { @c = @a }"])), "|unknown spec line: '" + tLine + "'")
