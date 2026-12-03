@@ -1,0 +1,276 @@
+file guard -- library: <shared-engine>/zig-out/bin/stz_file.dll
+folder: <temp>\ringtemp8ef8f555
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginepdfopen answers
+  ok   stzenginepdferror answers
+  ok   stzenginepdfinfo answers
+  ok   stzenginepdfblocks answers
+  ok   stzenginepdftext answers
+  ok   stzenginepdfimages answers
+  ok   stzenginepdfimagesave answers
+  ok   stzenginepdfclose answers
+  ok   stzenginepdfocrclear answers
+  ok   stzenginepdfocradd answers
+  ok   stzenginepdfopenocr answers
+  ok   stzenginepdfocrmark answers
+  ok   stzenginefilesetreadonly answers
+  ok   stzenginefilewriteprivate answers
+  ok   stzenginefilesetexecutable answers
+  ok   stzenginefileisreadonly answers
+  ok   stzenginefileexists answers
+  ok   stzenginefilesize answers
+  ok   stzenginefiledropcache answers
+  ok   stzenginefilemtime answers
+  ok   stzenginefileread answers
+  ok   stzenginefilewrite answers
+  ok   stzenginefileappend answers
+  ok   stzenginefiledelete answers
+  ok   stzenginefilecopy answers
+  ok   stzenginedirexists answers
+  ok   stzenginedircreate answers
+  ok   stzenginedircreatepath answers
+  ok   stzenginedirdelete answers
+  ok   stzenginedirdeletetree answers
+  ok   stzenginefilereplace answers
+  ok   stzenginedircountfiles answers
+  ok   stzenginedircountdirs answers
+  ok   stzenginedirlistfiles answers
+  ok   stzenginedirlistdirs answers
+  ok   stzenginepathextension answers
+  ok   stzenginepathbasename answers
+  ok   stzenginepathdirname answers
+  (scene wall time: 11 ms)
+
+-- Scene 1. write, read, append, delete --
+  ok   write Hello Engine
+  ok     exists
+  ok     12 bytes
+  ok     read back
+  ok     modified after 2023-11-14
+  ok   delete
+  ok     exists no more
+  ok     its size is -1
+  ok     its time is -1
+  ok     reads as an empty text
+  ok     a second delete answers 0
+  ok   append World to Hello
+  ok     read back: 11 bytes
+  ok   append to no file makes it
+  ok     read back
+  ok   append of no bytes answers 1
+  ok     and makes nothing
+  ok   write no bytes
+  ok     the file is there
+  ok     0 bytes
+  ok     reads as an empty text
+  ok   write xy over Hello World
+  ok     the file is cut to 2 bytes
+  ok   a zero byte, 255, CR LF: read back byte for byte
+  ok     5 bytes
+  ok   a folder is no file: exists 0
+  ok     its size is -1
+  ok     delete answers 0
+  (scene wall time: 56 ms)
+
+-- Scene 2. copy and replace --
+  ok   copy a.txt to b.txt
+  ok     b.txt holds it
+  ok     a.txt is still there
+  ok   copy of no file answers 0
+  ok     and makes nothing
+  ok   copy over a file
+  ok     it holds the copy
+  ok   replace two.txt by one.txt
+  ok     one.txt is gone
+  ok     two.txt is 3 bytes
+  ok     and holds new
+  ok   replace again: no source, 0
+  ok     two.txt is untouched
+  (scene wall time: 18 ms)
+
+-- Scene 3. folders: make, count, list, delete --
+  ok   dir_exists of the guard's folder
+  ok   dir_exists of a file is 0
+  ok   dir_exists of nothing is 0
+  ok   dir_create d
+  ok     again: it is there, 0
+  ok   dir_create d/x/y: no d/x, 0
+  ok   dir_create_path d/x/y
+  ok     again: 1
+  ok   dir_create_path over a file: 0
+  ok   dir_delete of a folder that holds one: 0
+  ok   dir_delete of the empty d/x/y
+  ok   count_files(d) = 2
+  ok   count_dirs(d) = 1
+  ok   count_files of nothing = -1
+  ok   count_files of a file = -1
+  ok   list_files(d)
+  ok   list_dirs(d)
+  ok   list_files of nothing: an empty list
+  ok   list_files: a name in UTF-8, byte for byte
+  ok     and the name opens the file
+  ok   dir_delete_tree(d)
+  ok     d is gone
+  ok   dir_delete_tree of nothing there: 1
+  ok   dir_delete_tree of a file deletes it: 1
+  ok     the file is gone
+  ok     the folder around it is not
+  (scene wall time: 5 ms)
+
+-- Scene 4. paths: extension, base name, folder name --
+  ok   extension(document.txt) = .txt
+  ok   extension(a.tar.gz) = .gz
+  ok   extension(noext) is empty
+  ok   extension(.bashrc) = .bashrc
+  ok   extension(a/b.c/d): the dot is before the separator
+  ok   extension(dir.d\file): the same with \
+  ok   extension(a.) = .
+  ok   extension of an empty path is empty
+  ok   extension(what?.txt): ? is refused, empty
+  ok   basename(path/to/file.zig)
+  ok   basename(path\to\file.zig)
+  ok   basename(file.zig)
+  ok   basename(dir/) is empty
+  ok   basename(C:\x\y.txt)
+  ok   dirname(path/to/file.zig)
+  ok   dirname(path\to\file.zig)
+  ok   dirname(file.zig) is empty
+  ok   dirname(/file) is empty
+  ok   dirname(a/b\c) = a/b: the last of either
+  (scene wall time: 0 ms)
+
+-- Scene 5. read-only, executable, private, out of the cache --
+  ok   set_readonly(r.txt, 1)
+  ok     is_readonly = 1
+  ok     a write is refused by the system: 0
+  ok     the bytes are untouched
+  ok   set_readonly(r.txt, 0)
+  ok     is_readonly = 0
+  ok     a write is taken
+  ok     and read back
+  ok   set_readonly of no file: 0
+  ok   is_readonly of no file: 0
+  ok   set_executable(r.txt): Windows has no such bit, 1 for a file
+  ok   set_executable of no file: 0
+  ok   write_private
+  ok     its owner reads it
+  ok   write_private over it replaces it
+  ok     read back
+  ok     it is not read-only
+  ok   drop_cache(r.txt)
+  ok   drop_cache of no file: 0
+  ok   drop_cache of a folder: 0
+  (scene wall time: 21 ms)
+
+-- Scene 6. paths: .., the names Windows refuses, the empty path, a long path --
+  ok   write tr/in/../dotdot.txt
+  ok     it is tr/dotdot.txt
+  ok     read through tr/in/./../dotdot.txt
+  ok   write tr/in/x/../../lex.txt (no tr/in/x)
+  ok     it is tr/lex.txt
+  ok   write a?b.txt: refused, 0
+  ok   write a<b.txt: 0
+  ok   write a>b.txt: 0
+  ok   write a|b.txt: 0
+  ok   write a"b.txt: 0
+  ok   write a*b.txt: 0
+  ok   write a name holding a tab: 0
+  ok   write a name holding a zero byte: 0
+  ok   read a?b.txt: empty
+  ok   exists *.txt: 0
+  ok   append to a?b.txt: 0
+  ok   dir_create x?y: 0
+  ok   dir_create_path x*y/z: 0
+  ok   delete tr/*: 0
+  ok   dir_delete_tree tr/*: 0
+  ok     tr is still there
+  ok     and dotdot.txt in it
+  ok   copy to a?b.txt: 0
+  ok     the folder holds what it held
+  ok   exists of the empty path: 0
+  ok   size of the empty path: -1
+  ok   write to the empty path: 0
+  ok   read of the empty path: empty
+  ok   dir_delete_tree of the empty path: 0, not 1
+  ok   dir_create_path of a path past 260 characters
+  ok     write a file there (405 characters)
+  ok     exists
+  ok     4 bytes
+  ok     read back
+  ok     listed by its name
+  ok     dir_delete_tree takes the whole of it
+  ok     gone
+  ok   both separators in one path: write \mix/m.txt, read /mix\m.txt
+  (scene wall time: 29 ms)
+
+-- Scene 7. answered whole --
+  FAIL read a file of 64 MiB + 1 byte: every byte -- got [0], wanted [67108865]
+  FAIL extension of 300 letters after a dot: 301 bytes -- got [0], wanted [301]
+  FAIL basename of 1,100 bytes -- got [0], wanted [1100]
+  FAIL dirname of 1,100 bytes -- got [0], wanted [1100]
+  (scene wall time: 456 ms)
+
+-- Scene 8. the PDF part with no document open, its errors, and the OCR lines --
+  ok   close with nothing open: 1
+  ok   info with nothing open: an empty list
+  ok   blocks: an empty list
+  ok   images: an empty list
+  ok   text: empty
+  ok   image_save(1): 0
+  ok     error: no PDF is open
+  ok     and no file was written
+  ok   open of no file: -1
+  ok     error: the file does not exist
+  ok   open of a text: -1
+  ok     error: the file is not a PDF
+  ok   open of 7 bytes, %PDF-1.: -1
+  ok     error: the file is not a PDF
+  ok   open of an encrypted PDF: -1
+  ok     error: encrypted
+  ok   open_ocr of no file: -1
+  ok     error: the file does not exist
+  ok   ocr_clear
+  ok   ocr_add, 8 arguments: 1 line held
+  ok   ocr_add, 10 arguments: 2 lines held
+  ok   ocr_mark: 1 mark held
+  ok   ocr_mark of an empty kind: 2 marks held
+  ok   ocr_clear again
+  ok     ocr_add counts from 1 again
+  ok     ocr_mark counts from 1 again
+  (scene wall time: 56 ms)
+
+-- Scene 9. a one-page PDF --
+  ok   open of a PDF with no page: -1
+  ok     error: no page
+  ok   open hello.pdf: 1 page
+  ok     the error is empty
+  ok     info: 1 page
+  ok     info: version 1.4
+  ok     info: not encrypted
+  ok     info: not tagged
+  ok     info: the page is 792 points high
+  ok     the text holds Hello
+  ok   close, then info is an empty list
+  (scene wall time: 23 ms)
+
+-- Scene 10. the input rule --
+  FAIL file_exists(5): a number is no path -- got ANSWER 0, wanted a refusal naming the function
+  FAIL file_exists(): the path missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL file_exists(p, p): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  FAIL set_readonly(p, 0.5): a fraction is no flag -- got ANSWER 0, wanted a refusal naming the function
+  FAIL set_readonly(p, "1"): a text is no flag -- got ANSWER 0, wanted a refusal naming the function
+  FAIL set_readonly(p, 3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL file_write(p): the bytes missing -- got ANSWER 1, wanted a refusal naming the function
+  FAIL path_extension(7): a number is no path -- got ANSWER , wanted a refusal naming the function
+  FAIL dir_list_files(9): a number is no path -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL dir_list_files(): the path missing -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL pdf_image_save(1.5, p): a fraction is no image number -- got ANSWER 0, wanted a refusal naming the function
+  FAIL pdf_image_save(-1, p): no image number is negative -- got ANSWER 0, wanted a refusal naming the function
+  FAIL pdf_ocr_add with 9 arguments: 8, or 10 -- got ANSWER 1, wanted a refusal naming the function
+  FAIL pdf_ocr_add(1.5, ...): a fraction is no page -- got ANSWER 1, wanted a refusal naming the function
+  FAIL pdf_ocr_mark(1, rule, NaN, ...): NaN is no coordinate -- got ANSWER 1, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: basename(a/b)
+  (scene wall time: 491 ms)
+
+file guard: 220 passed, 19 failed, 0 not run, of 239 assertions

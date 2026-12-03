@@ -1,0 +1,69 @@
+# reactor_refusal.haro -- one case of scenes 10 and 12 of reactor_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_REACTOR_DLL names, makes one
+# reactor, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case opens a connection or starts a process.
+#
+#   haro reactor_refusal.haro <case>
+
+LoadLib(SysGet("STZ_REACTOR_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xR = stzenginereactorcreate()
+	if tCase = "destroyed"
+		stzenginereactordestroy(xR)
+		xA = stzenginereactorsubmittimer(xR, 1)
+	elseif tCase = "timernegative"
+		xA = stzenginereactorsubmittimer(xR, -1)
+	elseif tCase = "timerfraction"
+		xA = stzenginereactorsubmittimer(xR, 1.5)
+	elseif tCase = "pollnegative"
+		xA = stzenginereactorpoll(xR, -1)
+	elseif tCase = "awaitnegative"
+		xA = stzenginereactorawait(xR, 1, -5)
+	elseif tCase = "tcpport"
+		xA = stzenginereactorsubmittcp(xR, "127.0.0.1", 70000, "x")
+	elseif tCase = "listenport"
+		xA = stzenginereactorlisten(xR, "127.0.0.1", -1, 0)
+	elseif tCase = "writenumber"
+		xA = stzenginereactorserverwrite(xR, 1, 1, 42, 0)
+	elseif tCase = "timermissing"
+		xA = stzenginereactorsubmittimer(xR)
+	elseif tCase = "corrnegative"
+		xA = stzenginestzmpack(1, 0, -1, 0)
+	elseif tCase = "flagsabove"
+		xA = stzenginestzmpack(1, 0, 0, 300)
+	elseif tCase = "unpacknumber"
+		xA = stzenginestzmunpack(42)
+	elseif tCase = "nohandle"
+		xA = stzenginereactorsubmittimer(12345, 1)
+	elseif tCase = "killfraction"
+		xA = stzenginereactorspawnkill(xR, 1, 2.5)
+	elseif tCase = "packextra"
+		xA = stzenginestzmpack(1, 0, 0, 0, 0)
+	elseif tCase = "after"
+		try
+			xA = stzenginereactorpoll(xR, -1)
+		catch e
+			xA = 0
+		end
+		if stzenginereactorcreate() > 0
+			xA = 1
+		else
+			xA = 0
+		end
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

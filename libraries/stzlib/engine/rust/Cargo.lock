@@ -11,6 +11,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stk_file"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stk_locale"
 version = "0.1.0"
 dependencies = [
@@ -28,6 +36,14 @@ dependencies = [
 
 [[package]]
 name = "stz_arith"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_asp"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -158,7 +174,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_file"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_fswatch"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_geo"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_graph"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -184,6 +224,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_highs"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_histcore"
 version = "0.1.0"
 
@@ -205,6 +253,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_http"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_histcore",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_image"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_intseq"
 version = "0.1.0"
 dependencies = [
@@ -221,7 +287,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_list"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_listcore",
+ "stz_seam",
+ "stz_valuecore",
+]
+
+[[package]]
+name = "stz_listcore"
+version = "0.1.0"
+dependencies = [
+ "stz_valuecore",
+]
+
+[[package]]
 name = "stz_locale"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_logic"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_matrix"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -250,6 +350,14 @@ version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_neural"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
  "stz_seam",
 ]
 
@@ -328,6 +436,14 @@ dependencies = [
 
 [[package]]
 name = "stz_reactive"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_reactor"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -461,7 +577,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_system"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_table"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+ "stz_valuecore",
+]
+
+[[package]]
 name = "stz_tcp"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_testoor"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -575,10 +717,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_ws"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_yielder"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_listcore",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_z3"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_seam",
 ]
-

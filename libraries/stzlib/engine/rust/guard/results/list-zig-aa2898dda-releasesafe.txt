@@ -1,0 +1,531 @@
+list guard -- library: <shared-engine>/zig-out/bin/stz_list.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginelistcacheregister answers
+  ok   stzenginelistcacheget answers
+  ok   stzenginelistcacheinvalidate answers
+  ok   stzenginelistnew answers
+  ok   stzenginelistfree answers
+  ok   stzenginelistlen answers
+  ok   stzenginelistappendint answers
+  ok   stzenginelistappendfloat answers
+  ok   stzenginelistappendstring answers
+  ok   stzenginelistappendvalue answers
+  ok   stzenginelistinsert answers
+  ok   stzenginelistremove answers
+  ok   stzenginelistremoveallcs answers
+  ok   stzenginelistreplaceallcs answers
+  ok   stzenginelistreplaceallstringcs answers
+  ok   stzenginelistremoveallstringcs answers
+  ok   stzenginelistsetstring answers
+  ok   stzenginelistget answers
+  ok   stzenginelistgetint answers
+  ok   stzenginelistgetfloat answers
+  ok   stzenginelistgetstring answers
+  ok   stzenginelistfindcs answers
+  ok   stzenginelistfindstringcs answers
+  ok   stzenginelistcontainscs answers
+  ok   stzenginelistcountcs answers
+  ok   stzenginelistsortcs answers
+  ok   stzenginelistsort answers
+  ok   stzenginelistsortdescendingcs answers
+  ok   stzenginelistsortdescending answers
+  ok   stzenginelistreverse answers
+  ok   stzenginelistuniquecs answers
+  ok   stzenginelistremoveduplicatescs answers
+  ok   stzenginelistclone answers
+  ok   stzenginelistslice answers
+  ok   stzenginelistclear answers
+  ok   stzenginelistset answers
+  ok   stzenginelistflatten answers
+  ok   stzenginelistitemtype answers
+  ok   stzenginelistisallstrings answers
+  ok   stzenginelistisallnumbers answers
+  ok   stzenginelistequalscs answers
+  ok   stzenginelistmapexpr answers
+  ok   stzenginelistfilterexpr answers
+  ok   stzenginelistevalcolumns answers
+  ok   stzenginelistevalcolumnsdense answers
+  ok   stzenginelistreduceexpr answers
+  ok   stzenginelistreduceexprnoinit answers
+  ok   stzenginelistfindallcs answers
+  ok   stzenginelistfindallstringcs answers
+  ok   stzenginelistfindallint answers
+  ok   stzenginelistfindallheldcs answers
+  ok   stzenginelistcountstringcs answers
+  ok   stzenginelistcontainsstringcs answers
+  ok   stzenginelistfindw answers
+  ok   stzenginelistfindallw answers
+  ok   stzenginelistcountw answers
+  ok   stzenginelistsortbyexpr answers
+  ok   stzenginestringfindcharsw answers
+  ok   stzenginestringmapchars answers
+  ok   stzenginestringcountcharsw answers
+  ok   stzenginelistclassifycs answers
+  ok   stzenginelistfrequenciescs answers
+  ok   stzenginelistintersectioncs answers
+  ok   stzenginelistcommonitemscs answers
+  ok   stzenginelistunioncs answers
+  ok   stzenginelistdifferencecs answers
+  ok   stzenginelistmodifieditemscs answers
+  ok   stzenginelistissubsetcs answers
+  ok   stzenginelistfindduplicatescs answers
+  ok   stzenginelistfindnonduplicatedcs answers
+  ok   stzenginelistalluniquecs answers
+  ok   stzenginelistgetsublist answers
+  ok   stzenginelistzip answers
+  ok   stzenginelistinterleave answers
+  ok   stzenginelistpartition answers
+  ok   stzenginelistrotateleft answers
+  ok   stzenginelistrotateright answers
+  ok   stzenginelistchunked answers
+  ok   stzenginelistpaired answers
+  ok   stzenginelistdeepflatten answers
+  ok   stzenginelistflattentodepth answers
+  ok   stzenginelistsorton answers
+  ok   stzenginelistissortedascending answers
+  ok   stzenginelistissorteddescending answers
+  ok   stzenginelistrepeat answers
+  ok   stzenginelistshuffle answers
+  ok   stzenginelistrandomseed answers
+  ok   stzenginelistrandomitems answers
+  ok   stzenginelistsection answers
+  ok   stzenginelistswap answers
+  ok   stzenginelisttrimleadingstring answers
+  ok   stzenginelisttrimtrailingstring answers
+  ok   stzenginelisttrimstring answers
+  ok   stzenginelistfromnulldelimited answers
+  ok   stzenginelisttonulldelimited answers
+  ok   stzenginelistleadingcountcs answers
+  ok   stzenginelisttrailingcountcs answers
+  ok   stzengineliststartswithcs answers
+  ok   stzenginelistendswithcs answers
+  ok   stzenginelistremoveleadingcs answers
+  ok   stzenginelistremovetrailingcs answers
+  ok   stzenginelistsplitat answers
+  ok   stzenginelistsplitbefore answers
+  ok   stzenginelistsplitafter answers
+  ok   stzenginelistsplittopartsofn answers
+  ok   stzenginelistsortedinsert answers
+  ok   stzenginelistsortedinsertint answers
+  ok   stzenginelistsortedinsertfloat answers
+  ok   stzenginelistsortedinsertstring answers
+  ok   stzenginelistjoin answers
+  ok   stzenginelistsum answers
+  ok   stzenginelistmin answers
+  ok   stzenginelistmax answers
+  ok   stzenginelistproduct answers
+  ok   stzenginelistmean answers
+  ok   stzenginelistmarshalfromringlist answers
+  ok   stzenginelistcontenttoringlist answers
+  ok   stzenginelistisalllists answers
+  ok   stzenginelistisallpairs answers
+  ok   stzenginelistisallsections answers
+  ok   stzenginelistishybrid answers
+  ok   stzenginelistallitemsequalcs answers
+  ok   stzenginelistispalindromecs answers
+  ok   stzenginelistiscontinuous answers
+  ok   stzenginelistisalllistssamesize answers
+  ok   stzenginelistisstrictlyincreasing answers
+  ok   stzenginelistisstrictlydecreasing answers
+  ok   stzenginelistismonotonic answers
+  ok   stzenginelistmedian answers
+  ok   stzenginelistnthsmallest answers
+  ok   stzenginelistnthlargest answers
+  ok   stzenginelistvariance answers
+  ok   stzengineliststddev answers
+  ok   stzenginelistvariancesample answers
+  ok   stzenginelistvariancepopulation answers
+  ok   stzengineliststddevsample answers
+  ok   stzengineliststddevpopulation answers
+  ok   stzenginelistranked answers
+  ok   stzenginelistfindnthcs answers
+  ok   stzenginelistfindlastcs answers
+  ok   stzenginelistreplacemanycs answers
+  ok   stzenginelistcountemptystrings answers
+  ok   stzenginelistfindemptystrings answers
+  ok   stzenginelistslidingwindow answers
+  ok   stzenginelistantisections answers
+  ok   stzengineliststartswithlistcs answers
+  ok   stzenginelistendswithlistcs answers
+  ok   stzenginelistdeeppaths answers
+  ok   stzenginelistdeepfind answers
+  ok   stzenginelistitematpath answers
+  ok   stzenginelistitemsatpaths answers
+  ok   stzenginelistpathsatdepth answers
+  ok   stzenginelistlongestpaths answers
+  ok   stzenginelistexpandpath answers
+  (scene wall time: 5 ms)
+
+-- Scene 1. a Haro list in and out, and the storage it marshals into --
+  ok   [1, 'a', [2, 'b']] goes in and comes back
+  ok   [1, 2.5, 3]: all three are floats
+  ok   [1, 'a', 2.5]: int, text, float
+  ok   ['a', 1]: text, int
+  ok   [2.5, 1]: float, float
+  ok   [1, 2, [3]]: int, int, list
+  ok   an empty Haro list: an empty list
+  ok   a number is no list: the null handle
+  ok   [[], ['x']] comes back
+  ok   [1.0, 2]: 1.0 is a whole number, an int
+  (scene wall time: 0 ms)
+
+-- Scene 2. items one at a time --
+  ok   appendint answers 0
+  ok   appendfloat answers 0
+  ok   appendstring answers 0
+  ok   appendvalue of a list value answers 0
+  ok     the list: [5, 2.5, 'x', [1, 2]]
+  ok     its types: int, float, text, list
+  ok   insert at 1 answers 0
+  ok     ['first', 5, 2.5, 'x', [1, 2]]
+  ok   insert at 7 of 5 items: -1
+  ok   insert at 6, one past the end, appends: 0
+  ok   remove 1 answers 0
+  ok   remove 99: -1
+  ok     [5, 2.5, 'x', [1, 2], 'last']
+  ok   set 2 answers 0
+  ok   setstring 3 answers 0
+  ok   setstring 9: -1
+  ok   getint 1: 5
+  ok   getfloat 1: 5
+  ok   getstring 3: three
+  ok   getstring of an int: empty
+  ok   itemtype 4: a list, 5
+  ok   itemtype 9: -1
+  ok   getint of 7.9: its integer part, 7
+  ok   getint 0 is read as 1: 5
+  ok   len: 5
+  ok   clear answers 0
+  ok     len: 0
+  ok   free answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 3. search: find, count, contains, with and without case --
+  ok   find a, with case: 2
+  ok   find A, with case: 3
+  ok   find STRASSE, case ignored: 1 (full case folding)
+  ok   find STRASSE, with case: 0
+  ok   findstring B, case ignored: 4
+  ok   findstring B, with case: 0
+  ok   contains 1: 1
+  ok   contains 2.5: 1
+  ok   count a, case ignored: 3
+  ok   count a, with case: 2
+  ok   countstring A, case ignored: 3
+  ok   containsstring z: 0
+  ok   findall a, case ignored: [2, 3, 5]
+  ok   findallstring a, with case: [2, 5]
+  ok   find the 2nd a, case ignored: 3
+  ok   find the 4th a: 0
+  ok   find the last a, case ignored: 5
+  ok   findallheld [1, 2] in [[1, 2], 3, [1, 2]]: [1, 3]
+  ok   findallint 5 in [5, 1, 5]: [1, 3]
+  ok   findallint 5 in the dense floats [5.0, 2.5, 5.0]: [1, 3]
+  ok     the same list once boxed: ints only match, none: []
+  ok   the text 1 is not the int 1: count 1
+  (scene wall time: 0 ms)
+
+-- Scene 4. order, duplicates, copies, equality --
+  ok   sort: numbers by value before texts
+  ok   sort with case ignored keeps equal items in order
+  ok   sort with case: bytes
+  ok   sort descending: [3, 2, 1]
+  ok   sort descending, case ignored: ['c', 'B', 'a']
+  ok   reverse: [3, 2, 1]
+  ok   unique, case ignored: [1, 2, 'a']
+  ok   unique, with case: [1, 2, 'a', 'A']
+  ok   removeduplicates answers 0
+  ok     ['x', 'y']
+  ok   findduplicates of [1, 2, 1, 2, 3]: [3, 4]
+  ok   findnonduplicated of [1, 2, 1, 3]: [2, 4]
+  ok   allunique a, A, case ignored: 0
+  ok   allunique a, A, with case: 1
+  ok   equals [1, 'a'] and [1, 'A'] with case: 0
+  ok     case ignored: 1
+  ok   an int never equals a float: [1] and [1.5]: 0
+  ok   clone of [1, [2]]
+  ok   slice 2 to 3 of [1, 2, 3, 4]: [2, 3]
+  ok   slice 2 to 9 of [1, 2]: [2]
+  ok   slice 3 to 2: []
+  ok   flatten of [1, [2, [3, [4]]], 5]
+  (scene wall time: 0 ms)
+
+-- Scene 5. expressions: map, filter, reduce, the W searches, sort by a key, calculated columns --
+  ok   map @item * 10
+  ok   map upper(@item)
+  ok   map @i
+  ok   map of a list item gives null, read back as an empty text
+  ok   map with an expression that does not compile: the null handle
+  ok   filter @item > 3
+  ok   filter isString(@item)
+  ok   reduce from 0 by +: 10
+  ok   reduce from the first by *: 24
+  ok   reduce texts by +: abc
+  ok   reduce an empty list from 7: 7
+  ok   reduce an empty list from nothing: 0
+  ok   reduce [1.5, 2] from 0: 3.5
+  ok   findw @item > 4: 2
+  ok   findw with no match: 0
+  ok   findallw @item > 4: [2, 3]
+  ok   countw odd: 3
+  ok   sortbyexpr len(@item) answers 0
+  ok     ascending: ['a', 'bb', 'ccc']
+  ok     descending: ['ccc', 'bb', 'a']
+  ok   evalcolumns This[1] + This[2]
+  ok   evalcolumns reads texts: This[2]
+  ok   evalcolumns of a number: []
+  ok   evalcolumns with a formula that does not compile: []
+  ok   evalcolumnsdense This[1] * This[2] + 0.5
+  ok   evalcolumnsdense of no rows: []
+  (scene wall time: 0 ms)
+
+-- Scene 6. the characters of a text --
+  ok   findcharsw isDigit in a1b22: 2,4,5
+  ok   findcharsw @i = @numberofitems in abc: 3
+  ok   countcharsw isLetter in h, e-acute, llo: 5
+  ok   mapchars upper(@char) of ab
+  ok   findcharsw with a formula that does not compile: empty
+  ok   mapchars with a formula that does not compile: the null handle
+  ok   countcharsw of an empty text: 0
+  (scene wall time: 1 ms)
+
+-- Scene 7. classify and frequencies --
+  ok   classify with case
+  ok   classify, case ignored
+  FAIL classify of the ints [1, 2, 1]: keys are texts -- got [[]], wanted [[['1', [1, 3]], ['2', [2]]]]
+  ok   classify of lists: a list's key is [ 1, 2 ]
+  ok   frequencies: key, count, key, count
+  ok   frequencies group by text: the int 1 and the text 1 are one key
+  ok   frequencies, case ignored: the first spelling is the key
+  (scene wall time: 0 ms)
+
+-- Scene 8. two lists as sets --
+  ok   intersection: [2, 3]
+  ok   common items keep duplicates: [2, 2, 3]
+  ok   union of two dense int lists: each item of a once, then 4
+  ok   difference: [1]
+  ok   intersection, case ignored
+  ok   union of two boxed lists keeps a whole
+  FAIL union of the null handle and [5]: [5] -- got [[]], wanted [[5]]
+  FAIL difference of ['a', 'b'] and the null handle: ['a', 'b'] -- got [[]], wanted [['a', 'b']]
+  ok   intersection with the null handle: []
+  ok   modified items: abc became abcd
+  ok   modified lists share an item
+  ok   modified, case ignored
+  ok   [1, 2] is a subset of [2, 1, 3]
+  ok   ['A'] in ['a'] with case: 0
+  ok     case ignored: 1
+  ok   the null handle is a subset of anything
+  (scene wall time: 0 ms)
+
+-- Scene 9. shapes: zip, partitions, windows, rotations, sections, splits, flattening --
+  ok   zip up to the shorter
+  ok   interleave and the rest
+  ok   partition 5 items in 2: groups of 3
+  ok   partition in 0: the null handle
+  ok   chunks of 2
+  ok   paired
+  ok   windows of 3
+  ok   a window longer than the list: []
+  ok   rotate left by 1
+  ok   rotate right by 1
+  ok   rotate left by 4 of 3 is by 1
+  ok   section 2 to 4
+  ok   section 2 to 9 of [1, 2]: [2]
+  ok   swap 1 and 3
+  ok   swap with 9: -1
+  ok   splitat the cuts 1 and 3 (from 0)
+  ok   splitbefore 2
+  ok   splitafter 2
+  ok   split to parts of 2
+  ok   deep flatten
+  ok   flatten to depth 1
+  ok   the sub-list at 2
+  ok   the sub-list of an int: the null handle
+  ok   repeat twice
+  ok   anti-sections of [1, 2] and [4, 4] in 6 items (from 0)
+  ok   sort on column 1
+  (scene wall time: 0 ms)
+
+-- Scene 10. deep paths --
+  ok   every path, a parent before its children
+  ok   deepfind 1
+  ok   the item at [2, 2, 1]
+  ok   a path out of the list: []
+  ok   the items at [1], [2, 1], [9]
+  ok   the paths of depth 2
+  ok   the longest paths
+  ok   expand [2]
+  ok   deepfind a, case ignored
+  (scene wall time: 0 ms)
+
+-- Scene 11. trims, runs, starts and ends --
+  ok   trim the empty texts at both ends
+  ok   trim leading x
+  ok   trim trailing y
+  ok   trim on the null handle: -1
+  ok   leading run a, A, case ignored: 2
+  ok   a leading run of 1 counts 0
+  ok   trailing run of 2s: 3
+  ok   starts with A, case ignored: 1
+  ok   an empty list starts with nothing: 0
+  ok   ends with B, with case: 0
+  ok   remove leading: 2 removed
+  ok   remove trailing: 1 removed
+  ok   starts with the list [1, 2]
+  ok   starts with the empty list
+  ok   ends with ['B', 'C'], case ignored
+  ok   a suffix longer than the list: 0
+  (scene wall time: 0 ms)
+
+-- Scene 12. the sorted insert, join, zero-delimited texts, empty texts, replacements --
+  ok   sortedinsertint 4: at 2 (from 0)
+  ok   sortedinsertfloat 2.5: at 1
+  ok   sortedinsertstring b: at 1
+  ok   sortedinsert 2 into [2, 2]: before the first, 0
+  ok   join texts, ints and floats
+  ok   join with no separator
+  ok   a list item writes nothing
+  ok   from zero-delimited a, b and a final zero
+  ok   from one zero byte: one empty text
+  ok   to zero-delimited
+  ok   a zero after a text that any item follows
+  ok   two empty texts
+  ok   at 1 and 3
+  ok   replace many: 1 and 3
+  ok   replace many with lists of two lengths: -1
+  ok   replace a, case ignored
+  ok   remove every 1
+  (scene wall time: 0 ms)
+
+-- Scene 13. numbers: sum, mean, product, min, max, median, variance --
+  ok   sum: 10
+  ok   mean: 2.5
+  ok   product: 24
+  ok   min: 1
+  ok   max: 4
+  ok   median of [4, 1, 3]: 3
+  ok   median of [4, 1, 3, 2]: 2.5
+  ok   2nd smallest of [30, 10, 20]: 20
+  ok   largest of [30, 10, 20]: 30
+  ok   5th smallest of one item: 0
+  ok   sample variance of [1, 3, 5]: 4
+  ok   sample standard deviation: 2
+  ok   population variance of [2, 4, 4, 4, 5, 5, 7, 9]: 4
+  ok     its population standard deviation: 2
+  ok   a sample variance of one item: 0
+  ok   stddevsample of [1, 3, 5]: 2
+  ok   sum skips texts: 3.5
+  ok   mean of [0.5, 1.5]: 1
+  ok   1e16 and a thousand ones: 10000000000001000
+  ok   product of an empty list: 0
+  ok   min of an empty list: 0
+  ok   ranks of [30, 10, 20, 10]: ties share the least
+  ok   max of texts only: 0
+  ok   mean of [1, 2, 4] within 1e-12 of 7/3
+  (scene wall time: 0 ms)
+
+-- Scene 14. the checks --
+  ok   all texts: 1
+  ok   a text and an int: 0
+  ok   all numbers: 1
+  ok   an empty list is all numbers: 1
+  ok   an empty list is not all lists: 0
+  ok   all lists: 1
+  ok   a list of 1 is no pair: 0
+  ok   a pair holding a text is no section: 0
+  ok   pairs of numbers are sections: 1
+  ok   [1, 1] is not hybrid: 0
+  ok   [1, 2.5] marshals as two floats, not hybrid: 0
+  ok   all equal, case ignored: 1
+  ok     with case: 0
+  ok   a palindrome, case ignored: 1
+  ok   [5, 3, 4] is continuous: 1
+  ok   [1, 3] is not: 0
+  ok   a text is no number: 0
+  ok   lists of 1 and 2 items: 0
+  ok   [1, 2, 2] is not strictly increasing: 0
+  ok   [3, 2, 1] is strictly decreasing: 1
+  ok   [1, 2, 2] is sorted ascending: 1
+  ok   [1, 2] is not sorted descending: 0
+  ok   [3, 3, 1] is monotonic: 1
+  ok   [1, 3, 2] is not: 0
+  (scene wall time: 0 ms)
+
+-- Scene 15. randomness --
+  ok   one seed shuffles the same way twice
+  ok   a shuffle is a permutation
+  ok   3 random items
+  ok     at three different places
+  ok   5 random items of 2: both
+  ok   random items of an empty list: the null handle
+  ok   0 random items: the null handle
+  ok   randomseed answers nothing
+  ok   shuffle of one item: 0
+  (scene wall time: 0 ms)
+
+-- Scene 16. a value handle names the item --
+  ok   setstring changes the item the handle names
+  ok     and so does replaceallstring
+  ok   get 9 of 2 items: the null handle
+  ok   appendvalue of the null handle: -1
+  ok   find the null handle: 0
+  (scene wall time: 0 ms)
+
+-- Scene 17. the residency cache --
+  ok   register answers a generation above 0
+  ok     get answers the handle
+  ok   an unknown generation answers 0
+  ok   invalidate answers nothing
+  ok     then get answers 0
+  ok   register of the null handle: 0
+  (scene wall time: 0 ms)
+
+-- Scene 18. past the Zig bridge's buffers --
+  FAIL getstring of a 10,000-byte item: 10,000 bytes -- got [8192], wanted [10000]
+  FAIL join of two 40,000-byte texts by -: 80,001 bytes -- got [40001], wanted [80001]
+  FAIL zero-delimited, the same: 80,001 bytes -- got [40001], wanted [80001]
+  FAIL findcharsw of 30,000 digits: 168,893 bytes -- got [65532], wanted [168893]
+  ok   a classify key of 300 bytes is whole
+  FAIL 200 sections of 400 items leave 200 gaps (Zig reads 128 sections) -- got [128], wanted [200]
+  FAIL 299 cuts make 300 groups (Zig reads 256 positions) -- got [257], wanted [300]
+  FAIL a frequencies key of 300 bytes is whole, counted twice -- got [256 2], wanted [300 2]
+  (scene wall time: 2 ms)
+
+-- Scene 19. handles --
+  ok   a second free of the same list releases nothing and answers nothing
+  FAIL len of a freed list's handle is refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL len(12345), a number that was never a handle, is refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL len("x"), a text where a handle is wanted, is refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL len of a value handle is refused: another kind of object -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL appendvalue of a list handle where a value is wanted is refused -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL cacheregister of a freed list's handle is refused -- got ANSWER 0, wanted a refusal naming the function
+  ok   len of the null handle 0 answers 0
+  ok   clone of the null handle answers the null handle
+  ok   appendint to the null handle answers -1
+  ok   sum of the null handle answers 0
+  (scene wall time: 314 ms)
+
+-- Scene 20. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL get(l, 1.5): a fraction -- got ANSWER 2, wanted a refusal naming the function
+  FAIL get(l, -1): a negative index -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL getint(l, "1"): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL appendstring(l, 42): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL findstringcs(l, "a", NaN) -- got ANSWER 1, wanted a refusal naming the function
+  FAIL countcs(l, v, 3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL appendint(l, 9300000000000000000.0f): past the largest i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL randomseed(-1): below the smallest u64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL len([1, 2]): a list where a handle is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL appendint(l): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL len(l, 1): one argument too many -- got ANSWER 2, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: len of [1, 2]
+  (scene wall time: 414 ms)
+
+-- Scene 21. answers past what a type holds --
+  FAIL getint of the float 1e300: no i64 holds its integer part -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL map abs(@item) over the least i64: its absolute value passes the largest i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL a marshalled 1e300 is a float, type 3 (Zig converts it to an int first) -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 3]
+  (scene wall time: 161 ms)
+
+list guard: 432 passed, 30 failed, 0 not run, of 462 assertions

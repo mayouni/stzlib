@@ -1,0 +1,605 @@
+//! The reactor's servers and client channels, ported from the server side of engine/src/reactor.zig at stzlib
+//! 9f08c4dec. A server listens on a dotted IPv4 address (or "localhost", read as 127.0.0.1) and queues EVENTS the
+//! caller drains with poll and await: 1 accept, 2 data, 3 closed. Its framing mode makes a data event one raw chunk as
+//! it was read (mode 0), one complete HTTP/1.1 request (mode 1, up to 8 MiB buffered), or one complete STZM frame
+//! (mode 2; bytes that prove not to be a frame close the connection). A client channel is the same server with no
+//! listener and one connection it dials: link-up is an accept event, a failed dial a closed event (conn 0 when the
+//! host is no address). Writes and closes are queued per connection and done in order on its writer thread; the
+//! bounded inbox counts every overflow and applies its policy (1 DropOldest, 2 DropNewest, 3 Refuse: the connection
+//! closed).
+//!
+//! Each listener and each connection has its own thread here (libuv runs them all on its loop); every wait is a
+//! slice of at most 50 ms, so a close, a stop or a destroy is seen within one. The listener does not set SO_REUSEADDR
+//! (TCP-REUSEADDR-01: the standard library sets none on Windows).
+//!
+//! Differences from the Zig column, recorded in the batch report: a data event is answered whole -- the Zig bridge
+//! copies it through a 4 MiB buffer and answers -3, the event dropped, past it; a write or close queued to a channel
+//! still dialing waits for the link, where libuv fails it; a stop closes each connection after the writes queued
+//! before it, where libuv cancels a write still in flight.
+
+use crate::reactor::{Inner, Reactor, State, lock};
+use crate::{framing, poll, stzm, uv};
+use std::collections::{HashMap, VecDeque};
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
+
+/// Bytes a connection reads at a time (SRV_SCRATCH).
+const SRV_SCRATCH: usize = 64 * 1024;
+/// The framing buffer's bound per connection (SRV_MAX_INBOX): past it the connection is closed.
+const SRV_MAX_INBOX: usize = 8 * 1024 * 1024;
+
+pub const ACCEPT: i32 = 1;
+pub const DATA: i32 = 2;
+pub const CLOSED: i32 = 3;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Raw,
+    Http,
+    Stzm,
+}
+
+fn mode_of(m: i32) -> Mode {
+    match m {
+        1 => Mode::Http,
+        2 => Mode::Stzm,
+        _ => Mode::Raw,
+    }
+}
+
+pub(crate) struct Event {
+    kind: i32,
+    conn: u64,
+    data: Option<Vec<u8>>,
+}
+
+enum Op {
+    Write(Vec<u8>, bool),
+    Close,
+}
+
+/// What a connection's threads share: the stream once it is connected, and whether it is closing.
+pub(crate) struct ConnShared {
+    closing: AtomicBool,
+    stream: OnceLock<TcpStream>,
+}
+
+pub(crate) struct ConnRef {
+    shared: Arc<ConnShared>,
+    tx: Sender<Op>,
+}
+
+pub(crate) struct Server {
+    mode: Mode,
+    inbox_cap: usize,
+    inbox_policy: i32,
+    n_data_events: usize,
+    n_overflow: u64,
+    bound_port: u16,
+    conns: HashMap<u64, ConnRef>,
+    next_conn_id: u64,
+    events: VecDeque<Event>,
+    stopping: bool,
+    listener_closed: bool,
+}
+
+impl Server {
+    fn new(mode: Mode, bound_port: u16, is_client: bool) -> Server {
+        Server {
+            mode,
+            inbox_cap: 0,
+            inbox_policy: 0,
+            n_data_events: 0,
+            n_overflow: 0,
+            bound_port,
+            conns: HashMap::new(),
+            next_conn_id: 1,
+            events: VecDeque::new(),
+            stopping: false,
+            // a channel has no listener: its half of the reap is done from birth
+            listener_closed: is_client,
+        }
+    }
+
+    /// A destroy: every connection closed at once.
+    pub fn close_all_now(&self) {
+        for c in self.conns.values() {
+            close_now(&c.shared);
+        }
+    }
+
+    fn take_conn_id(&mut self) -> u64 {
+        let id = self.next_conn_id;
+        self.next_conn_id += 1;
+        id
+    }
+}
+
+/// closeConn: marked closing once, and the stream shut both ways, which ends its reads; the reader then reports it.
+fn close_now(c: &ConnShared) {
+    if c.closing.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    if let Some(s) = c.stream.get() {
+        let _ = s.shutdown(Shutdown::Both);
+    }
+}
+
+/// reapServerLocked: a stopped server whose listener is closed and whose connections are all gone is forgotten.
+fn reap(st: &mut State, sid: u64) {
+    if let Some(s) = st.servers.get(&sid) {
+        if s.stopping && s.listener_closed && s.conns.is_empty() {
+            st.servers.remove(&sid);
+        }
+    }
+}
+
+/// A dotted IPv4 address, or "localhost": how startServer and startConnect read a host (uv_ip4_addr).
+fn ipv4_of(host: &[u8]) -> Option<Ipv4Addr> {
+    if host == b"localhost" {
+        return Some(Ipv4Addr::LOCALHOST);
+    }
+    std::str::from_utf8(host).ok()?.parse().ok()
+}
+
+// ---- listening ------------------------------------------------------------------------------------------------------------------
+
+/// reactor_listen: the server id, or -1 (no reactor, a stopped one, a host that is no address), or libuv's number for
+/// a bind that failed. The id is taken before the bind, as reactor_listen takes it.
+pub fn listen(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32) -> i64 {
+    let Some(r) = r else { return -1 };
+    let inner = &r.inner;
+    if inner.stopping() {
+        return -1;
+    }
+    let sid = lock(&inner.st).take_id();
+    let Some(ip) = ipv4_of(host) else { return -1 };
+    let listener = match TcpListener::bind(SocketAddr::from((ip, port))) {
+        Ok(l) => l,
+        Err(e) => return i64::from(uv::code(&e)),
+    };
+    let bound = listener.local_addr().map(|a| a.port()).unwrap_or(port);
+    lock(&inner.st).servers.insert(sid, Server::new(mode_of(mode), bound, false));
+    let me = Arc::clone(inner);
+    let spawned = thread::Builder::new().name(String::from("stz-reactor-listen")).spawn(move || accept_loop(&me, sid, listener));
+    if spawned.is_err() {
+        lock(&inner.st).servers.remove(&sid);
+        return -1;
+    }
+    i64::try_from(sid).unwrap_or(-1)
+}
+
+fn accept_loop(inner: &Arc<Inner>, sid: u64, listener: TcpListener) {
+    loop {
+        if inner.stopping() {
+            break;
+        }
+        match lock(&inner.st).servers.get(&sid) {
+            Some(s) if !s.stopping => {}
+            _ => break,
+        }
+        match poll::readable(&listener, 50) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(_) => {
+                thread::sleep(crate::reactor::SLICE);
+                continue;
+            }
+        }
+        let Ok((stream, _)) = listener.accept() else { continue };
+        attach(inner, sid, stream);
+    }
+    drop(listener);
+    let mut st = lock(&inner.st);
+    if let Some(s) = st.servers.get_mut(&sid) {
+        s.listener_closed = true;
+    }
+    reap(&mut st, sid);
+    drop(st);
+    inner.notify();
+}
+
+/// onNewConnection: the connection numbered, mapped and announced (accept), then read and written by its threads.
+fn attach(inner: &Arc<Inner>, sid: u64, stream: TcpStream) {
+    let shared = Arc::new(ConnShared { closing: AtomicBool::new(false), stream: OnceLock::new() });
+    let _ = shared.stream.set(stream);
+    let (tx, rx) = mpsc::channel();
+    let (cid, mode) = {
+        let mut st = lock(&inner.st);
+        let Some(s) = st.servers.get_mut(&sid) else { return };
+        if s.stopping {
+            return;
+        }
+        let cid = s.take_conn_id();
+        s.conns.insert(cid, ConnRef { shared: Arc::clone(&shared), tx });
+        s.events.push_back(Event { kind: ACCEPT, conn: cid, data: None });
+        (cid, s.mode)
+    };
+    inner.notify();
+    start_writer(&shared, rx);
+    let me = Arc::clone(inner);
+    let sh = Arc::clone(&shared);
+    if thread::Builder::new().name(String::from("stz-reactor-conn")).spawn(move || read_loop(&me, sid, cid, mode, &sh)).is_err() {
+        close_now(&shared);
+        finalize(inner, sid, cid);
+    }
+}
+
+fn start_writer(shared: &Arc<ConnShared>, rx: Receiver<Op>) {
+    let sh = Arc::clone(shared);
+    if thread::Builder::new().name(String::from("stz-reactor-write")).spawn(move || write_loop(&sh, &rx)).is_err() {
+        close_now(shared);
+    }
+}
+
+/// The connection's writes and closes, in the order they were queued; it ends when the connection is forgotten.
+fn write_loop(c: &ConnShared, rx: &Receiver<Op>) {
+    for op in rx {
+        match op {
+            Op::Write(data, close_after) => {
+                if c.closing.load(Ordering::Acquire) {
+                    continue;
+                }
+                let Some(mut s) = c.stream.get() else { continue };
+                // onSrvWrite: a write that failed closes the connection, as close_after does once it is done
+                if s.write_all(&data).is_err() || close_after {
+                    close_now(c);
+                }
+            }
+            Op::Close => close_now(c),
+        }
+    }
+}
+
+/// The connection's reads: framed into data events until its end, an error, or a close; then it is reported closed.
+fn read_loop(inner: &Arc<Inner>, sid: u64, cid: u64, mode: Mode, c: &Arc<ConnShared>) {
+    let mut scratch = vec![0u8; SRV_SCRATCH];
+    let mut inbox: Vec<u8> = Vec::new();
+    if let Some(stream) = c.stream.get() {
+        let mut s = stream;
+        loop {
+            if c.closing.load(Ordering::Acquire) || inner.stopping() {
+                break;
+            }
+            match poll::readable(stream, 50) {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(_) => break,
+            }
+            match s.read(&mut scratch) {
+                // EOF or an error: the peer is gone either way
+                Ok(0) => break,
+                Ok(n) => {
+                    if !feed(inner, sid, cid, mode, c, &mut inbox, &scratch[..n]) {
+                        break;
+                    }
+                }
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock) => {}
+                Err(_) => break,
+            }
+        }
+    }
+    close_now(c);
+    finalize(inner, sid, cid);
+}
+
+/// onConnClosed: the connection forgotten and, if the server still knew it, a closed event; the server reaped.
+fn finalize(inner: &Inner, sid: u64, cid: u64) {
+    let mut st = lock(&inner.st);
+    if let Some(s) = st.servers.get_mut(&sid) {
+        if s.conns.remove(&cid).is_some() {
+            s.events.push_back(Event { kind: CLOSED, conn: cid, data: None });
+        }
+    }
+    reap(&mut st, sid);
+    drop(st);
+    inner.notify();
+}
+
+/// feedPlaintext: bytes read, framed by the server's mode. False when the connection was closed.
+fn feed(inner: &Inner, sid: u64, cid: u64, mode: Mode, c: &ConnShared, inbox: &mut Vec<u8>, bytes: &[u8]) -> bool {
+    match mode {
+        Mode::Raw => push_data(inner, sid, cid, c, bytes.to_vec()),
+        Mode::Http => {
+            inbox.extend_from_slice(bytes);
+            if inbox.len() > SRV_MAX_INBOX {
+                close_now(c);
+                return false;
+            }
+            while let Some(n) = framing::http_request_len(inbox) {
+                let req: Vec<u8> = inbox.drain(..n).collect();
+                if !push_data(inner, sid, cid, c, req) {
+                    return false;
+                }
+            }
+            true
+        }
+        Mode::Stzm => {
+            inbox.extend_from_slice(bytes);
+            if inbox.len() > SRV_MAX_INBOX {
+                close_now(c);
+                return false;
+            }
+            // a framed link has no point to resynchronise at: bytes that prove not to be a frame close it
+            if !stzm::magic_ok(inbox) {
+                close_now(c);
+                return false;
+            }
+            while let Some(n) = stzm::frame_len(inbox) {
+                let frame: Vec<u8> = inbox.drain(..n).collect();
+                if !push_data(inner, sid, cid, c, frame) {
+                    return false;
+                }
+                if !stzm::magic_ok(inbox) {
+                    close_now(c);
+                    return false;
+                }
+            }
+            true
+        }
+    }
+}
+
+/// pushDataEvent: a data event under the bounded inbox. False when the connection was closed (Refuse).
+fn push_data(inner: &Inner, sid: u64, cid: u64, c: &ConnShared, data: Vec<u8>) -> bool {
+    let mut st = lock(&inner.st);
+    let Some(s) = st.servers.get_mut(&sid) else { return false };
+    if s.inbox_cap > 0 && s.n_data_events >= s.inbox_cap {
+        s.n_overflow += 1;
+        match s.inbox_policy {
+            // DropOldest: the oldest queued data event goes
+            1 => {
+                if let Some(i) = s.events.iter().position(|e| e.kind == DATA) {
+                    s.events.remove(i);
+                    s.n_data_events -= 1;
+                }
+            }
+            // Refuse: the incoming one goes and the connection is closed, so the sender observes it
+            3 => {
+                drop(st);
+                close_now(c);
+                return false;
+            }
+            // DropNewest: the incoming one is the loss
+            _ => return true,
+        }
+    }
+    s.events.push_back(Event { kind: DATA, conn: cid, data: Some(data) });
+    s.n_data_events += 1;
+    drop(st);
+    inner.notify();
+    true
+}
+
+// ---- client channels ---------------------------------------------------------------------------------------------------------
+
+/// reactor_connect: the channel id at once; the dial is done on its own thread.
+pub fn connect(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32) -> i64 {
+    let Some(r) = r else { return -1 };
+    let inner = &r.inner;
+    if inner.stopping() {
+        return -1;
+    }
+    let ip = ipv4_of(host);
+    let shared = Arc::new(ConnShared { closing: AtomicBool::new(false), stream: OnceLock::new() });
+    let (tx, rx) = mpsc::channel();
+    let (sid, cid, m) = {
+        let mut st = lock(&inner.st);
+        let sid = st.take_id();
+        let mut s = Server::new(mode_of(mode), 0, true);
+        let cid = match ip {
+            // connectFailed: no connection exists, so the dialer is told with conn 0
+            None => {
+                s.events.push_back(Event { kind: CLOSED, conn: 0, data: None });
+                0
+            }
+            Some(_) => {
+                let cid = s.take_conn_id();
+                s.conns.insert(cid, ConnRef { shared: Arc::clone(&shared), tx });
+                cid
+            }
+        };
+        let m = s.mode;
+        st.servers.insert(sid, s);
+        (sid, cid, m)
+    };
+    inner.notify();
+    if let Some(ip) = ip {
+        let me = Arc::clone(inner);
+        let sh = Arc::clone(&shared);
+        let addr = SocketAddr::from((ip, port));
+        let spawned = thread::Builder::new()
+            .name(String::from("stz-reactor-dial"))
+            .spawn(move || dial(&me, sid, cid, m, addr, &sh, rx));
+        if spawned.is_err() {
+            close_now(&shared);
+            finalize(inner, sid, cid);
+        }
+    }
+    i64::try_from(sid).unwrap_or(-1)
+}
+
+/// startConnect and onChanConnect: dialed, then announced (accept) and run as an accepted connection is; a dial that
+/// fails closes the connection (a closed event for it).
+fn dial(inner: &Arc<Inner>, sid: u64, cid: u64, mode: Mode, addr: SocketAddr, c: &Arc<ConnShared>, rx: Receiver<Op>) {
+    // libuv's rule, as the TCP request: a refused loopback dial fails at once
+    let Ok(stream) = crate::loopback::connect(&addr, None, crate::loopback::Rule::Libuv) else {
+        close_now(c);
+        finalize(inner, sid, cid);
+        return;
+    };
+    let _ = c.stream.set(stream);
+    if c.closing.load(Ordering::Acquire) || inner.stopping() {
+        close_now(c);
+        finalize(inner, sid, cid);
+        return;
+    }
+    {
+        let mut st = lock(&inner.st);
+        if let Some(s) = st.servers.get_mut(&sid) {
+            s.events.push_back(Event { kind: ACCEPT, conn: cid, data: None });
+        }
+    }
+    inner.notify();
+    start_writer(c, rx);
+    read_loop(inner, sid, cid, mode, c);
+}
+
+// ---- what the caller asks of a server ---------------------------------------------------------------------------------------
+
+static LAST_CONN: AtomicU64 = AtomicU64::new(0);
+static LAST_DATA: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+/// reactor_server_poll under the lock: 0 none, -2 no such server, else the event's kind, its conn and bytes kept.
+fn take_event(st: &mut State, sid: u64) -> i32 {
+    let Some(s) = st.servers.get_mut(&sid) else { return -2 };
+    let Some(ev) = s.events.pop_front() else { return 0 };
+    if ev.kind == DATA && s.n_data_events > 0 {
+        s.n_data_events -= 1;
+    }
+    LAST_CONN.store(ev.conn, Ordering::Relaxed);
+    *lock(&LAST_DATA) = ev.data.unwrap_or_default();
+    ev.kind
+}
+
+pub fn poll(r: Option<&Reactor>, sid: u64) -> i32 {
+    let Some(r) = r else { return -2 };
+    take_event(&mut lock(&r.inner.st), sid)
+}
+
+/// reactor_server_await: an event, or 0 once `timeout_ms` passed with none.
+pub fn await_event(r: Option<&Reactor>, sid: u64, timeout_ms: u64) -> i32 {
+    let Some(r) = r else { return -2 };
+    r.inner
+        .await_with(timeout_ms, |st| match take_event(st, sid) {
+            0 => None,
+            k => Some(k),
+        })
+        .unwrap_or(0)
+}
+
+pub fn last_conn() -> u64 {
+    LAST_CONN.load(Ordering::Relaxed)
+}
+
+/// The bytes of the last event polled, whole ("" for an event without data).
+pub fn last_data() -> Vec<u8> {
+    lock(&LAST_DATA).clone()
+}
+
+pub fn port(r: Option<&Reactor>, sid: u64) -> i32 {
+    let Some(r) = r else { return -2 };
+    lock(&r.inner.st).servers.get(&sid).map_or(-2, |s| i32::from(s.bound_port))
+}
+
+pub fn conns(r: Option<&Reactor>, sid: u64) -> i32 {
+    let Some(r) = r else { return -2 };
+    lock(&r.inner.st).servers.get(&sid).map_or(-2, |s| i32::try_from(s.conns.len()).unwrap_or(i32::MAX))
+}
+
+/// reactor_server_write: queued (0) whether or not the connection is still there; -1 no reactor or no such server.
+pub fn write(r: Option<&Reactor>, sid: u64, cid: u64, data: &[u8], close_after: i32) -> i32 {
+    let Some(r) = r else { return -1 };
+    if r.inner.stopping() {
+        return -1;
+    }
+    let st = lock(&r.inner.st);
+    let Some(s) = st.servers.get(&sid) else { return -1 };
+    if let Some(c) = s.conns.get(&cid) {
+        let _ = c.tx.send(Op::Write(data.to_vec(), close_after != 0));
+    }
+    0
+}
+
+/// reactor_server_set_inbox: 0, or -2 no such server.
+pub fn set_inbox(r: Option<&Reactor>, sid: u64, cap: u64, policy: i32) -> i32 {
+    let Some(r) = r else { return -2 };
+    let mut st = lock(&r.inner.st);
+    let Some(s) = st.servers.get_mut(&sid) else { return -2 };
+    s.inbox_cap = usize::try_from(cap).unwrap_or(usize::MAX);
+    s.inbox_policy = policy;
+    0
+}
+
+pub fn overflow(r: Option<&Reactor>, sid: u64) -> i64 {
+    let Some(r) = r else { return -1 };
+    lock(&r.inner.st).servers.get(&sid).map_or(-1, |s| i64::try_from(s.n_overflow).unwrap_or(i64::MAX))
+}
+
+pub fn pending_data(r: Option<&Reactor>, sid: u64) -> i64 {
+    let Some(r) = r else { return -1 };
+    lock(&r.inner.st).servers.get(&sid).map_or(-1, |s| i64::try_from(s.n_data_events).unwrap_or(i64::MAX))
+}
+
+/// reactor_server_close_conn: queued after the connection's writes (0); -1 no reactor or no such server.
+pub fn close_conn(r: Option<&Reactor>, sid: u64, cid: u64) -> i32 {
+    let Some(r) = r else { return -1 };
+    let st = lock(&r.inner.st);
+    let Some(s) = st.servers.get(&sid) else { return -1 };
+    if let Some(c) = s.conns.get(&cid) {
+        let _ = c.tx.send(Op::Close);
+    }
+    0
+}
+
+/// reactor_server_stop: every connection closed after its queued writes, the listener closed; the server is forgotten
+/// once all are gone. 0, or -1.
+pub fn stop(r: Option<&Reactor>, sid: u64) -> i32 {
+    let Some(r) = r else { return -1 };
+    let mut st = lock(&r.inner.st);
+    let Some(s) = st.servers.get_mut(&sid) else { return -1 };
+    s.stopping = true;
+    for c in s.conns.values() {
+        let _ = c.tx.send(Op::Close);
+    }
+    // a channel whose connection is already gone (or never was) goes now
+    reap(&mut st, sid);
+    drop(st);
+    r.inner.notify();
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reactor;
+
+    #[test]
+    fn a_tcp_request_meets_the_reactors_own_server_and_its_inbox() {
+        let r = reactor::create();
+        let r = r.as_ref();
+        let sid = u64::try_from(listen(r, b"127.0.0.1", 0, 0)).unwrap_or(0);
+        assert_eq!(sid, 1);
+        let p = u16::try_from(port(r, sid)).unwrap_or(0);
+        let job = u64::try_from(reactor::submit_tcp(r, b"127.0.0.1", p, b"hello")).unwrap_or(0);
+        assert_eq!(await_event(r, sid, 3000), ACCEPT);
+        let c = last_conn();
+        assert_eq!(await_event(r, sid, 3000), DATA);
+        assert_eq!(last_data(), b"hello".to_vec());
+        assert_eq!(write(r, sid, c, b"world", 1), 0);
+        assert_eq!(reactor::tcp_await(r, job, 3000), b"world".to_vec());
+        assert_eq!(reactor::tcp_last_status(), 0);
+        assert_eq!(await_event(r, sid, 3000), CLOSED);
+        assert_eq!(conns(r, sid), 0);
+        assert!(listen(r, b"127.0.0.1", p, 0) < 0);
+        assert_eq!(listen(r, b"not.an.ip", 0, 0), -1);
+        assert_eq!(stop(r, sid), 0);
+
+        // the inbox under Refuse (one test: the last conn and data are process-wide)
+        let sid = u64::try_from(listen(r, b"127.0.0.1", 0, 1)).unwrap_or(0);
+        assert_eq!(set_inbox(r, sid, 1, 3), 0);
+        let p = u16::try_from(port(r, sid)).unwrap_or(0);
+        let job = u64::try_from(reactor::submit_tcp(r, b"127.0.0.1", p, b"GET /1 HTTP/1.1\r\n\r\nGET /2 HTTP/1.1\r\n\r\n"))
+            .unwrap_or(0);
+        assert_eq!(await_event(r, sid, 3000), ACCEPT);
+        assert_eq!(await_event(r, sid, 3000), DATA);
+        assert_eq!(last_data(), b"GET /1 HTTP/1.1\r\n\r\n".to_vec());
+        assert_eq!(await_event(r, sid, 3000), CLOSED);
+        assert_eq!((pending_data(r, sid), overflow(r, sid)), (0, 1));
+        let _ = reactor::tcp_await(r, job, 3000);
+    }
+}

@@ -1,0 +1,592 @@
+# gpu_guard_a.haro -- part A of the gpu guard (GPU-SPLIT-01): the lifecycle layer, gpu.zig; loaded by gpu_guard.haro,
+# which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
+#
+# WHAT THIS IS. Part A's 56 names -- loading wgpu and opening the device, adapters, the VRAM budget and tile limit,
+# the counters, the close hooks, the outside memory witness, the GPU lease, the error slots, buffers, kernels,
+# dispatch, batches, frames, the calibration stores and textures -- compared with values read from engine/src/gpu.zig
+# and ring_bridge_gpu.zig at stzlib 9f08c4dec and worked out by hand. Scenes A0 to A7 run in this process with NO
+# device (the library is only asked to load wgpu where it cannot); scene A8 is the input rule, in child cases
+# (gpu_refusal_a.haro); scene A9 is the device scene, one child process under the GPU lease (gpu_device_a.haro).
+#
+# UNITS, as gpu.zig and the bridge count them:
+#   sizes (buffernew, buffersize, vrambudget, vraminuse, setvrambudget)   BYTES
+#   bufferuploadlist(id, aNumbers)            each number one f32 (4 bytes), little-endian; a list of equal rows is
+#                                             walked row-major
+#   bufferuploadlistu32(id, aNumbers)         each number one u32 (4 bytes), cut toward zero
+#   bufferfilli32(id, nValue, nCount)         nCount i32s (4 bytes each)
+#   bufferdownloadlist(id, nCount)            nCount f32s read back; bufferdownloadi32list(id, nCount) nCount i32s
+#   dispatch(k, aIds, wx, wy), settilelimit   WORKGROUPS (wx along x, wy along y; the tile limit counts x groups)
+#   dispatchparams(k, nElems, aScalars, ...)  nElems a u32 the kernel reads, scalars f32s (at most 14), one row
+#   texturenew(w, h, kind)                    PIXELS, RGBA8 (4 bytes a pixel); kind 0 target, 1 nearest, 2 linear,
+#                                             3 depth, 4 sRGB; texturewrite takes exactly w * h * 4 BYTES
+#   shapeclass(x), the shaped calibration     a class is ceil(log2(x)), 0 for x <= 1, at most 63
+#   ids (buffers, textures)                   gpu.zig's integers (generation << 32) | (slot + 1); a kernel id
+#                                             counts from 1; a freed or evicted id is STALE
+#   statuses                                  0 OK, 1 FALLBACK (no device), 2 STALE, 3 BAD_ARG, 4 TOO_LARGE,
+#                                             5 GPU_ERROR
+#   counter(i)                                0 dispatches, 1 dispatch ms, 2 bytes moved, 3 fallbacks, 4 compiles,
+#                                             5 compile hits, 6 submits, 7 evictions, 8 live buffers, 9 GPU errors,
+#                                             10 render pipelines compiled, 11 their hits, 12 draws, 13 live textures,
+#                                             14 variant dispatches; -1 outside 0 to 14
+#   lease(i)                                  0 the outcome (0 none, 1 taken, 2 taken after a wait, 3 refused,
+#                                             4 off, 5 unavailable, 6 shared), 1 ms waited, 2 the other holder's
+#                                             process id, 3 held now (1/0); -1 otherwise
+#
+# THE LAW. Frozen with gpu_guard.haro at its first commit (stzlib-rust batch 6, 2026-12-03), before either library
+# ran under it; never edited to pass.
+#
+# ASSERTION COUNT: 275 -- A0 56, A1 10, A2 27 (15 in one loop), A3 13, A4 13, A5 29, A6 17, A7 21, A8 18 (children in
+# gpu_refusal_a.haro), A9 71 (the device scene, gpu_device_a.haro, one child process).
+
+func PartACount
+	return 275
+end
+
+func PartA
+	Scene("A0. the seam: each of part A's 56 names answers a call, with no device", "a", 0)
+	Scene("A1. the error slots, and a runtime that cannot load", "a", 1)
+	Scene("A2. the counters: a refusal for want of a device is counted where it is refused", "a", 2)
+	Scene("A3. the VRAM budget and the tile limit", "a", 3)
+	Scene("A4. calibration: the flat line", "a", 4)
+	Scene("A5. calibration: the shaped store, interpolated and never extrapolated", "a", 5)
+	Scene("A6. the readers that need no device: lease, close hooks, memory witness, features", "a", 6)
+	Scene("A7. the list arguments, with no device: what the bridge refuses before the device is asked", "a", 7)
+	Scene("A8. the input rule", "a", 8)
+	DeviceScene("A9. a device, tiny sizes: buffers, kernels, dispatch, tiles, batches, frames, textures, eviction, loss", "a", 71)
+end
+
+func SceneA(nWhich)
+	if nWhich = 0
+		SceneA0()
+	elseif nWhich = 1
+		SceneA1()
+	elseif nWhich = 2
+		SceneA2()
+	elseif nWhich = 3
+		SceneA3()
+	elseif nWhich = 4
+		SceneA4()
+	elseif nWhich = 5
+		SceneA5()
+	elseif nWhich = 6
+		SceneA6()
+	elseif nWhich = 7
+		SceneA7()
+	else
+		SceneA8()
+	end
+end
+
+# a path where no file is: loading wgpu from it fails, and nothing touches a GPU
+func NoWgpu
+	return CurrentDir() + "/no_such_wgpu_native.dll"
+end
+
+func SceneA0
+	tNo = NoWgpu()
+	try
+		Chk("init(a path where no file is) = 0", stzenginegpuinit(tNo), 0)
+	catch e
+		SeamFail("stzenginegpuinit", e)
+	end
+	try
+		Chk("isavailable() = 0", stzenginegpuisavailable(), 0)
+	catch e
+		SeamFail("stzenginegpuisavailable", e)
+	end
+	try
+		Chk("adaptercount() = 0: no runtime, no adapters", stzenginegpuadaptercount(), 0)
+	catch e
+		SeamFail("stzenginegpuadaptercount", e)
+	end
+	try
+		Chk("adaptername(0) = the empty text", stzenginegpuadaptername(0), "")
+	catch e
+		SeamFail("stzenginegpuadaptername", e)
+	end
+	try
+		Chk("selectadapter(0) = 0: no adapter 0", stzenginegpuselectadapter(0), 0)
+	catch e
+		SeamFail("stzenginegpuselectadapter", e)
+	end
+	try
+		Chk("selectedadapter() = -1", stzenginegpuselectedadapter(), -1)
+	catch e
+		SeamFail("stzenginegpuselectedadapter", e)
+	end
+	try
+		Chk("lasterror() = wgpu runtime not loadable", stzenginegpulasterror(), "wgpu runtime not loadable")
+	catch e
+		SeamFail("stzenginegpulasterror", e)
+	end
+	try
+		Chk("firsterror() = wgpu runtime not loadable", stzenginegpufirsterror(), "wgpu runtime not loadable")
+	catch e
+		SeamFail("stzenginegpufirsterror", e)
+	end
+	try
+		Chk("errorclear() = 1", stzenginegpuerrorclear(), 1)
+	catch e
+		SeamFail("stzenginegpuerrorclear", e)
+	end
+	try
+		Chk("framebegin() = 1 (FALLBACK)", stzenginegpuframebegin(), 1)
+	catch e
+		SeamFail("stzenginegpuframebegin", e)
+	end
+	try
+		Chk("frameend() = 3 (BAD_ARG: no frame is open)", stzenginegpuframeend(), 3)
+	catch e
+		SeamFail("stzenginegpuframeend", e)
+	end
+	try
+		Chk("frameactive() = 0", stzenginegpuframeactive(), 0)
+	catch e
+		SeamFail("stzenginegpuframeactive", e)
+	end
+	try
+		Chk("shutdown() = 1", stzenginegpushutdown(), 1)
+	catch e
+		SeamFail("stzenginegpushutdown", e)
+	end
+	try
+		Chk("vrambudget() = 1073741824 bytes (1 << 30, the default)", stzenginegpuvrambudget(), 1073741824)
+	catch e
+		SeamFail("stzenginegpuvrambudget", e)
+	end
+	try
+		stzenginegpusetvrambudget(4096)
+		Chk("setvrambudget(4096): vrambudget() = 4096", stzenginegpuvrambudget(), 4096)
+		stzenginegpusetvrambudget(1073741824)
+	catch e
+		SeamFail("stzenginegpusetvrambudget", e)
+	end
+	try
+		Chk("vraminuse() = 0", stzenginegpuvraminuse(), 0)
+	catch e
+		SeamFail("stzenginegpuvraminuse", e)
+	end
+	try
+		Chk("tilelimit() = 32768 workgroups (the default)", stzenginegputilelimit(), 32768)
+	catch e
+		SeamFail("stzenginegputilelimit", e)
+	end
+	try
+		stzenginegpusettilelimit(64)
+		Chk("settilelimit(64): tilelimit() = 64", stzenginegputilelimit(), 64)
+		stzenginegpusettilelimit(32768)
+	catch e
+		SeamFail("stzenginegpusettilelimit", e)
+	end
+	try
+		Chk("counter(15) = -1: no counter 15", stzenginegpucounter(15), -1)
+	catch e
+		SeamFail("stzenginegpucounter", e)
+	end
+	try
+		Chk("countersreset() = 1", stzenginegpucountersreset(), 1)
+	catch e
+		SeamFail("stzenginegpucountersreset", e)
+	end
+	try
+		Chk("closehooks(0) = 0", stzenginegpuclosehooks(0), 0)
+	catch e
+		SeamFail("stzenginegpuclosehooks", e)
+	end
+	try
+		Chk("processmemory(3) = -1: 0 to 2 only", stzenginegpuprocessmemory(3), -1)
+	catch e
+		SeamFail("stzenginegpuprocessmemory", e)
+	end
+	try
+		Chk("lease(0) = 0: no lease was asked for", stzenginegpulease(0), 0)
+	catch e
+		SeamFail("stzenginegpulease", e)
+	end
+	try
+		Chk("simulatedeviceloss() = 0: no device to lose", stzenginegpusimulatedeviceloss(), 0)
+	catch e
+		SeamFail("stzenginegpusimulatedeviceloss", e)
+	end
+	try
+		Chk("buffernew(16) = 0", stzenginegpubuffernew(16), 0)
+	catch e
+		SeamFail("stzenginegpubuffernew", e)
+	end
+	try
+		Chk("bufferfree(1) = 2 (STALE)", stzenginegpubufferfree(1), 2)
+	catch e
+		SeamFail("stzenginegpubufferfree", e)
+	end
+	try
+		Chk("buffersize(1) = -1", stzenginegpubuffersize(1), -1)
+	catch e
+		SeamFail("stzenginegpubuffersize", e)
+	end
+	try
+		Chk("bufferuploadlist(1, [1, 2]) = 1 (FALLBACK)", stzenginegpubufferuploadlist(1, [1, 2]), 1)
+	catch e
+		SeamFail("stzenginegpubufferuploadlist", e)
+	end
+	try
+		Chk("bufferuploadlistu32(1, [1, 2]) = 1 (FALLBACK)", stzenginegpubufferuploadlistu32(1, [1, 2]), 1)
+	catch e
+		SeamFail("stzenginegpubufferuploadlistu32", e)
+	end
+	try
+		Chk("bufferdownloadlist(1, 2) = the empty list", ListText(stzenginegpubufferdownloadlist(1, 2)), "")
+	catch e
+		SeamFail("stzenginegpubufferdownloadlist", e)
+	end
+	try
+		Chk("bufferfilli32(1, 7, 2) = 1 (FALLBACK)", stzenginegpubufferfilli32(1, 7, 2), 1)
+	catch e
+		SeamFail("stzenginegpubufferfilli32", e)
+	end
+	try
+		Chk("bufferdownloadi32list(1, 2) = the empty list", ListText(stzenginegpubufferdownloadi32list(1, 2)), "")
+	catch e
+		SeamFail("stzenginegpubufferdownloadi32list", e)
+	end
+	try
+		Chk("kernelcompile(a kernel) = 0", stzenginegpukernelcompile("@compute @workgroup_size(1) fn main() {}"), 0)
+	catch e
+		SeamFail("stzenginegpukernelcompile", e)
+	end
+	try
+		Chk("dispatch(1, [1], 1, 1) = 1 (FALLBACK)", stzenginegpudispatch(1, [1], 1, 1), 1)
+	catch e
+		SeamFail("stzenginegpudispatch", e)
+	end
+	try
+		Chk("sync() = 1 (FALLBACK)", stzenginegpusync(), 1)
+	catch e
+		SeamFail("stzenginegpusync", e)
+	end
+	try
+		Chk("batchbegin() = 1 (FALLBACK)", stzenginegpubatchbegin(), 1)
+	catch e
+		SeamFail("stzenginegpubatchbegin", e)
+	end
+	try
+		Chk("batchend() = 3 (BAD_ARG: no batch is open)", stzenginegpubatchend(), 3)
+	catch e
+		SeamFail("stzenginegpubatchend", e)
+	end
+	try
+		Chk("batchactive() = 0", stzenginegpubatchactive(), 0)
+	catch e
+		SeamFail("stzenginegpubatchactive", e)
+	end
+	try
+		Chk("calibset(a0, 100) = 1", stzenginegpucalibset("a0", 100), 1)
+	catch e
+		SeamFail("stzenginegpucalibset", e)
+	end
+	try
+		Chk("calibget(a0) = 100", stzenginegpucalibget("a0"), 100)
+	catch e
+		SeamFail("stzenginegpucalibget", e)
+	end
+	try
+		Chk("shoulddispatch(a0, 1000) = 0: no device", stzenginegpushoulddispatch("a0", 1000), 0)
+	catch e
+		SeamFail("stzenginegpushoulddispatch", e)
+	end
+	try
+		Chk("calibfill(a0, 50) = 1", stzenginegpucalibfill("a0", 50), 1)
+	catch e
+		SeamFail("stzenginegpucalibfill", e)
+	end
+	try
+		Chk("calibsetshaped(a0, 1000, 16, 2) = 1", stzenginegpucalibsetshaped("a0", 1000, 16, 2), 1)
+	catch e
+		SeamFail("stzenginegpucalibsetshaped", e)
+	end
+	try
+		Chk("calibfillshaped(a0, 1000, 256, 4) = 1", stzenginegpucalibfillshaped("a0", 1000, 256, 4), 1)
+	catch e
+		SeamFail("stzenginegpucalibfillshaped", e)
+	end
+	try
+		Chk("calibgetshaped(a0, 1000, 16) = 2", stzenginegpucalibgetshaped("a0", 1000, 16), 2)
+	catch e
+		SeamFail("stzenginegpucalibgetshaped", e)
+	end
+	try
+		Chk("calibestimateshaped(a0, 1000, 16) = 2", stzenginegpucalibestimateshaped("a0", 1000, 16), 2)
+	catch e
+		SeamFail("stzenginegpucalibestimateshaped", e)
+	end
+	try
+		Chk("calibrouteshaped(a0, 1000, 16) = 1: log2 2 is past log2 1.3", stzenginegpucalibrouteshaped("a0", 1000, 16), 1)
+	catch e
+		SeamFail("stzenginegpucalibrouteshaped", e)
+	end
+	try
+		Chk("shoulddispatchshaped(a0, 1000, 16) = 0: no device", stzenginegpushoulddispatchshaped("a0", 1000, 16), 0)
+	catch e
+		SeamFail("stzenginegpushoulddispatchshaped", e)
+	end
+	try
+		Chk("shapeclass(1000) = 10", stzenginegpushapeclass(1000), 10)
+	catch e
+		SeamFail("stzenginegpushapeclass", e)
+	end
+	try
+		Chk("dispatchparams(1, 4, [], [1], 1) = 1 (FALLBACK)", stzenginegpudispatchparams(1, 4, [], [1], 1), 1)
+	catch e
+		SeamFail("stzenginegpudispatchparams", e)
+	end
+	try
+		Chk("feature(0) = 0", stzenginegpufeature(0), 0)
+	catch e
+		SeamFail("stzenginegpufeature", e)
+	end
+	try
+		Chk("texturenew(2, 2, 1) = 0", stzenginegputexturenew(2, 2, 1), 0)
+	catch e
+		SeamFail("stzenginegputexturenew", e)
+	end
+	try
+		Chk("texturefree(1) = 2 (STALE)", stzenginegputexturefree(1), 2)
+	catch e
+		SeamFail("stzenginegputexturefree", e)
+	end
+	try
+		Chk("texturewidth(1) = -1", stzenginegputexturewidth(1), -1)
+	catch e
+		SeamFail("stzenginegputexturewidth", e)
+	end
+	try
+		Chk("textureheight(1) = -1", stzenginegputextureheight(1), -1)
+	catch e
+		SeamFail("stzenginegputextureheight", e)
+	end
+	try
+		Chk("texturewrite(1, 4 bytes) = 1 (FALLBACK)", stzenginegputexturewrite(1, "abcd"), 1)
+	catch e
+		SeamFail("stzenginegputexturewrite", e)
+	end
+end
+
+# gpu.zig's init clears both slots, then sets them when loadWgpu fails; a DLL that is not wgpu-native is refused as a
+# whole (all 71 functions or none) and not kept
+func SceneA1
+	tNo = NoWgpu()
+	tK32 = SysGet("SystemRoot") + "/System32/kernel32.dll"
+	stzenginegpuerrorclear()
+	Chk("after errorclear, lasterror() = the empty text",               stzenginegpulasterror(), "")
+	Chk("after errorclear, firsterror() = the empty text",              stzenginegpufirsterror(), "")
+	Chk("init(a path where no file is) = 0",                            stzenginegpuinit(tNo), 0)
+	Chk("lasterror() = wgpu runtime not loadable",                      stzenginegpulasterror(), "wgpu runtime not loadable")
+	Chk("firsterror() = wgpu runtime not loadable",                     stzenginegpufirsterror(), "wgpu runtime not loadable")
+	Chk("init(kernel32.dll, which has none of wgpu's functions) = 0",   stzenginegpuinit(tK32), 0)
+	Chk("lasterror() = wgpu runtime not loadable",                      stzenginegpulasterror(), "wgpu runtime not loadable")
+	Chk("init(a path where no file is) = 0 again: kernel32 was not kept", stzenginegpuinit(tNo), 0)
+	Chk("isavailable() = 0",                                            stzenginegpuisavailable(), 0)
+	stzenginegpuerrorclear()
+	Chk("errorclear empties the last slot",                             stzenginegpulasterror(), "")
+end
+
+func SceneA2
+	stzenginegpucountersreset()
+	for i = 0 to 14
+		Chk("after countersreset, counter(" + String(i) + ") = 0", stzenginegpucounter(i), 0)
+	end
+	Chk("counter(-1) = -1",                                             stzenginegpucounter(-1), -1)
+	Chk("counter(15) = -1",                                             stzenginegpucounter(15), -1)
+	stzenginegpubuffernew(16)
+	Chk("buffernew with no device counts one fallback",                 stzenginegpucounter(3), 1)
+	stzenginegpubufferuploadlist(1, [1])
+	Chk("bufferuploadlist with no device counts one",                   stzenginegpucounter(3), 2)
+	stzenginegpuframeend()
+	stzenginegpubatchend()
+	Chk("frameend and batchend refuse before the device: none counted", stzenginegpucounter(3), 2)
+	stzenginegpukernelcompile("fn main() {}")
+	Chk("kernelcompile with no device counts one",                      stzenginegpucounter(3), 3)
+	stzenginegpubufferuploadlist(1, [])
+	stzenginegpudispatch(1, [], 1, 1)
+	Chk("an empty list is BAD_ARG in the bridge: none counted",         stzenginegpucounter(3), 3)
+	stzenginegputexturenew(4, 4, 0)
+	Chk("texturenew with no device counts one",                         stzenginegpucounter(3), 4)
+	Chk("no byte moved",                                                stzenginegpucounter(2), 0)
+	Chk("no submit",                                                    stzenginegpucounter(6), 0)
+	stzenginegpucountersreset()
+	Chk("countersreset: counter(3) = 0",                                stzenginegpucounter(3), 0)
+	Chk("countersreset keeps the live-buffer gauge, here 0",            stzenginegpucounter(8), 0)
+end
+
+# set only when the value passes the guard of gpu.zig (bytes > 0, wg >= 1), cut toward zero as @intFromFloat cuts
+func SceneA3
+	Chk("vrambudget() = 1073741824",                                    stzenginegpuvrambudget(), 1073741824)
+	stzenginegpusetvrambudget(0)
+	Chk("setvrambudget(0) is ignored",                                  stzenginegpuvrambudget(), 1073741824)
+	stzenginegpusetvrambudget(-5)
+	Chk("setvrambudget(-5) is ignored",                                 stzenginegpuvrambudget(), 1073741824)
+	stzenginegpusetvrambudget(2048.9)
+	Chk("setvrambudget(2048.9) = 2048 bytes: cut toward zero",          stzenginegpuvrambudget(), 2048)
+	stzenginegpusetvrambudget(1)
+	Chk("setvrambudget(1) = 1",                                         stzenginegpuvrambudget(), 1)
+	stzenginegpusetvrambudget(1073741824)
+	Chk("setvrambudget(1 << 30) restores the default",                  stzenginegpuvrambudget(), 1073741824)
+	Chk("tilelimit() = 32768",                                          stzenginegputilelimit(), 32768)
+	stzenginegpusettilelimit(0.5)
+	Chk("settilelimit(0.5) is ignored: under 1",                        stzenginegputilelimit(), 32768)
+	stzenginegpusettilelimit(1)
+	Chk("settilelimit(1) = 1",                                          stzenginegputilelimit(), 1)
+	stzenginegpusettilelimit(100.7)
+	Chk("settilelimit(100.7) = 100: cut toward zero",                   stzenginegputilelimit(), 100)
+	stzenginegpusettilelimit(-3)
+	Chk("settilelimit(-3) is ignored",                                  stzenginegputilelimit(), 100)
+	stzenginegpusettilelimit(32768)
+	Chk("settilelimit(32768) restores the default",                     stzenginegputilelimit(), 32768)
+	Chk("vraminuse() = 0: no buffer was ever made",                     stzenginegpuvraminuse(), 0)
+end
+
+# names are BYTES (Wyhash of the bytes in the Zig): case and UTF-8 count; set overwrites, fill only where nothing (or
+# 0) is set
+func SceneA4
+	tE = Char(195) + Char(169)
+	Chk("calibget(never set) = 0",                                      stzenginegpucalibget("a4never"), 0)
+	stzenginegpucalibset("a4op", 1000)
+	Chk("calibset(a4op, 1000): calibget = 1000",                        stzenginegpucalibget("a4op"), 1000)
+	Chk("shoulddispatch(a4op, 5000) = 0: no device",                    stzenginegpushoulddispatch("a4op", 5000), 0)
+	stzenginegpucalibfill("a4op", 50)
+	Chk("calibfill does not replace a value set",                       stzenginegpucalibget("a4op"), 1000)
+	stzenginegpucalibset("a4op", 2000)
+	Chk("calibset replaces",                                            stzenginegpucalibget("a4op"), 2000)
+	stzenginegpucalibfill("a4fresh", 50)
+	Chk("calibfill(a4fresh, 50) fills an unset name",                   stzenginegpucalibget("a4fresh"), 50)
+	stzenginegpucalibfill("a4fresh", 70)
+	Chk("a second fill does not replace the first",                     stzenginegpucalibget("a4fresh"), 50)
+	stzenginegpucalibset("a4fresh", 0)
+	Chk("calibset(a4fresh, 0) = 0",                                     stzenginegpucalibget("a4fresh"), 0)
+	stzenginegpucalibfill("a4fresh", 70)
+	Chk("a fill over 0 fills",                                          stzenginegpucalibget("a4fresh"), 70)
+	Chk("calibget(A4OP) = 0: names are bytes, case counts",             stzenginegpucalibget("A4OP"), 0)
+	stzenginegpucalibset("h" + tE + "te", 5)
+	Chk("a UTF-8 name (h, e-acute, te: 5 bytes) is kept",               stzenginegpucalibget("h" + tE + "te"), 5)
+	Chk("and is not its ASCII twin",                                    stzenginegpucalibget("hete"), 0)
+	stzenginegpucalibset("", 3)
+	Chk("the empty name is a name",                                     stzenginegpucalibget(""), 3)
+end
+
+# shapeclass(x) = ceil(log2(x)), 0 for x <= 1, at most 63. A route decides GPU (1) when log2(ratio) >= log2(1.3).
+# Every ratio below is a power of 2, so every log2 and every interpolation is exact.
+func SceneA5
+	Chk("shapeclass(0) = 0",                                            stzenginegpushapeclass(0), 0)
+	Chk("shapeclass(1) = 0",                                            stzenginegpushapeclass(1), 0)
+	Chk("shapeclass(2) = 1",                                            stzenginegpushapeclass(2), 1)
+	Chk("shapeclass(3) = 2",                                            stzenginegpushapeclass(3), 2)
+	Chk("shapeclass(16) = 4",                                           stzenginegpushapeclass(16), 4)
+	Chk("shapeclass(1024) = 10",                                        stzenginegpushapeclass(1024), 10)
+	Chk("shapeclass(1025) = 11",                                        stzenginegpushapeclass(1025), 11)
+	Chk("shapeclass(-5) = 0",                                           stzenginegpushapeclass(-5), 0)
+	Chk("shapeclass(10^30) = 63: the cap",                              stzenginegpushapeclass(Pow(10, 30)), 63)
+	# column d-class 4 (d = 16): class 10 (n = 1000) measured 0.5, class 12 (n = 4096) measured 8
+	stzenginegpucalibsetshaped("a5", 1000, 16, 0.5)
+	Chk("calibgetshaped(a5, 1000, 16) = 0.5",                           stzenginegpucalibgetshaped("a5", 1000, 16), 0.5)
+	Chk("the same class (600 is class 10, 9 is class 4) = 0.5",         stzenginegpucalibgetshaped("a5", 600, 9), 0.5)
+	Chk("class 11 was never measured: 0",                               stzenginegpucalibgetshaped("a5", 2048, 16), 0)
+	Chk("route(a5, 1000, 16) = 0: log2 0.5 = -1",                       stzenginegpucalibrouteshaped("a5", 1000, 16), 0)
+	Chk("estimate(a5, 1000, 16) = 0.5",                                 stzenginegpucalibestimateshaped("a5", 1000, 16), 0.5)
+	stzenginegpucalibsetshaped("a5", 4096, 16, 8)
+	# class 11 between 10 and 12: t = 1/2, log2 = -1 + (3 - -1) / 2 = 1, ratio 2
+	Chk("estimate at class 11 = 2: interpolated between 0.5 and 8",     stzenginegpucalibestimateshaped("a5", 2048, 16), 2)
+	Chk("route at class 11 = 1",                                        stzenginegpucalibrouteshaped("a5", 2048, 16), 1)
+	Chk("estimate at class 13 = 0: never extrapolated",                 stzenginegpucalibestimateshaped("a5", 8192, 16), 0)
+	Chk("route at class 13 = 0: no flat line either",                   stzenginegpucalibrouteshaped("a5", 8192, 16), 0)
+	# a second column, d-class 8 (d = 256), class 10 measured 8; d-class 6 (d = 64) lies between the columns
+	stzenginegpucalibsetshaped("a5", 1000, 256, 8)
+	# columns 4 and 8 read at class 10: log2 0.5 = -1 and log2 8 = 3; t = (6 - 4) / (8 - 4) = 1/2: log2 = 1, ratio 2
+	Chk("estimate(a5, 1000, 64) = 2: between the widths",               stzenginegpucalibestimateshaped("a5", 1000, 64), 2)
+	Chk("route(a5, 1000, 64) = 1",                                      stzenginegpucalibrouteshaped("a5", 1000, 64), 1)
+	# the authority order: a class from a file (fill) yields to a flat line set in this process
+	stzenginegpucalibfillshaped("a5auth", 1000, 16, 4)
+	Chk("a filled class decides alone: route = 1 (log2 4 = 2)",         stzenginegpucalibrouteshaped("a5auth", 1000, 16), 1)
+	stzenginegpucalibset("a5auth", 1000000000)
+	Chk("a flat line set explicitly outranks it: 16000 < 10^9, route 0", stzenginegpucalibrouteshaped("a5auth", 1000, 16), 0)
+	Chk("and the estimate is 0: the flat line decides",                 stzenginegpucalibestimateshaped("a5auth", 1000, 16), 0)
+	stzenginegpucalibsetshaped("a5auth", 1000, 16, 4)
+	Chk("set explicitly, the class decides again: route 1",             stzenginegpucalibrouteshaped("a5auth", 1000, 16), 1)
+	Chk("estimate 4",                                                   stzenginegpucalibestimateshaped("a5auth", 1000, 16), 4)
+	stzenginegpucalibfillshaped("a5auth", 1000, 16, 0.25)
+	Chk("a fill does not replace a measured class",                     stzenginegpucalibgetshaped("a5auth", 1000, 16), 4)
+	# the flat line on n * d, when no class decides
+	stzenginegpucalibset("a5flat", 500)
+	Chk("route(a5flat, 100, 10) = 1: 1000 >= 500",                      stzenginegpucalibrouteshaped("a5flat", 100, 10), 1)
+	Chk("route(a5flat, 10, 10) = 0: 100 < 500",                         stzenginegpucalibrouteshaped("a5flat", 10, 10), 0)
+	Chk("shoulddispatchshaped(a5flat, 100, 10) = 0: no device",         stzenginegpushoulddispatchshaped("a5flat", 100, 10), 0)
+end
+
+func SceneA6
+	Chk("lease(0) = 0: none was asked for",                             stzenginegpulease(0), 0)
+	Chk("lease(1) = 0 ms waited",                                       stzenginegpulease(1), 0)
+	Chk("lease(2) = 0: no other holder met",                            stzenginegpulease(2), 0)
+	Chk("lease(3) = 0: none held",                                      stzenginegpulease(3), 0)
+	Chk("lease(4) = -1",                                                stzenginegpulease(4), -1)
+	Chk("lease(-1) = -1",                                               stzenginegpulease(-1), -1)
+	Chk("closehooks(0) = 0: no layer registered one",                   stzenginegpuclosehooks(0), 0)
+	Chk("closehooks(1) = 0: none dropped",                              stzenginegpuclosehooks(1), 0)
+	Chk("closehooks(2) = -1",                                           stzenginegpuclosehooks(2), -1)
+	Chk("closehooks(-1) = -1",                                          stzenginegpuclosehooks(-1), -1)
+	Chk("processmemory(-1) = -1",                                       stzenginegpuprocessmemory(-1), -1)
+	Chk("processmemory(3) = -1",                                        stzenginegpuprocessmemory(3), -1)
+	Chk("feature(0) = 0: no adapter offered shader-f16",                stzenginegpufeature(0), 0)
+	Chk("feature(1) = 0",                                               stzenginegpufeature(1), 0)
+	Chk("feature(2) = 0",                                               stzenginegpufeature(2), 0)
+	Chk("feature(3) = 0",                                               stzenginegpufeature(3), 0)
+	Chk("feature(9) = 0",                                               stzenginegpufeature(9), 0)
+end
+
+# the bridge answers BAD_ARG (3) for a list argument that is no list, an empty list, a ragged or empty row, more
+# than 8 buffer ids or more than 14 scalars, BEFORE the device is asked; a well-formed call reaches gpu.zig, which
+# answers FALLBACK (1) with no device
+func SceneA7
+	Chk("uploadlist(1, []) = 3",                                        stzenginegpubufferuploadlist(1, []), 3)
+	Chk("uploadlist(1, 5): no list = 3",                                stzenginegpubufferuploadlist(1, 5), 3)
+	Chk("uploadlist(1, [[1, 2], [3]]): a ragged row = 3",               stzenginegpubufferuploadlist(1, [[1, 2], [3]]), 3)
+	Chk("uploadlist(1, [[], [1]]): an empty first row = 3",             stzenginegpubufferuploadlist(1, [[], [1]]), 3)
+	Chk("uploadlist(1, [[1, 2], 3]): a row that is no list = 3",        stzenginegpubufferuploadlist(1, [[1, 2], 3]), 3)
+	Chk("uploadlist(1, [[1, 2], [3, 4]]) = 1",                          stzenginegpubufferuploadlist(1, [[1, 2], [3, 4]]), 1)
+	Chk("uploadlist(1, [1, 2.5, -3]) = 1",                              stzenginegpubufferuploadlist(1, [1, 2.5, -3]), 1)
+	Chk("uploadlistu32(1, []) = 3",                                     stzenginegpubufferuploadlistu32(1, []), 3)
+	Chk("uploadlistu32(1, a text) = 3",                                 stzenginegpubufferuploadlistu32(1, "x"), 3)
+	Chk("uploadlistu32(1, [1, 2]) = 1",                                 stzenginegpubufferuploadlistu32(1, [1, 2]), 1)
+	Chk("filli32(1, 7, 0) = 3",                                         stzenginegpubufferfilli32(1, 7, 0), 3)
+	Chk("filli32(1, 7, 3) = 1",                                         stzenginegpubufferfilli32(1, 7, 3), 1)
+	Chk("downloadlist(1, 0) = the empty list",                          ListText(stzenginegpubufferdownloadlist(1, 0)), "")
+	Chk("downloadi32list(1, 0) = the empty list",                       ListText(stzenginegpubufferdownloadi32list(1, 0)), "")
+	Chk("dispatch(1, [], 1, 1) = 3",                                    stzenginegpudispatch(1, [], 1, 1), 3)
+	Chk("dispatch(1, 9 ids, 1, 1) = 3",                                 stzenginegpudispatch(1, [1, 2, 3, 4, 5, 6, 7, 8, 9], 1, 1), 3)
+	Chk("dispatch(1, 7, 1, 1): no list = 3",                            stzenginegpudispatch(1, 7, 1, 1), 3)
+	Chk("dispatchparams(1, 4, 15 scalars, [1], 1) = 3",                 stzenginegpudispatchparams(1, 4, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], [1], 1), 3)
+	Chk("dispatchparams(1, 4, 14 scalars, [1], 1) = 1",                 stzenginegpudispatchparams(1, 4, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], [1], 1), 1)
+	Chk("dispatchparams(1, 4, [], [], 1) = 3",                          stzenginegpudispatchparams(1, 4, [], [], 1), 3)
+	Chk("dispatchparams(1, 4, 0, [1], 1): scalars that are no list are none = 1", stzenginegpudispatchparams(1, 4, 0, [1], 1), 1)
+end
+
+# the input rule: a call the seam refuses names the native; a number @intFromFloat cannot cut (an infinity, a
+# negative count, past the type) is refused where the Zig stops the host; an item that is no number is refused where
+# the Zig bridge reads it as 0
+func SceneA8
+	ChkRefused("buffersize() with no argument is refused",                       "a", "missing")
+	ChkRefused("buffersize(1, 2) with an extra argument is refused",              "a", "extra")
+	ChkRefused("bufferfree(a text) is refused",                                   "a", "textid")
+	ChkRefused("bufferfree(1.5): an id that is no whole number is refused",       "a", "fracid")
+	ChkRefused("setvrambudget(infinity) is refused (the Zig stops the host)",     "a", "infbudget")
+	ChkRefused("settilelimit(infinity) is refused (the Zig stops the host)",      "a", "inftile")
+	ChkRefused("uploadlistu32(1, [2^32]) is refused (the Zig stops the host)",    "a", "bigu32")
+	ChkRefused("uploadlistu32(1, [-1]) is refused (the Zig stops the host)",      "a", "negu32")
+	ChkAnswer("uploadlistu32(1, [2.7]): 2.7 is cut to 2, then FALLBACK",          "a", "fracu32", "1")
+	ChkRefused("uploadlist(1, [1, a text]) is refused (the Zig reads 0)",         "a", "textitem")
+	ChkRefused("dispatch(1, [a text], 1, 1) is refused (the Zig reads id 0)",     "a", "textids")
+	ChkRefused("downloadlist(1, -1) is refused (the Zig stops the host)",         "a", "negcount")
+	ChkRefused("adaptername(2^31) is refused (the Zig stops the host)",           "a", "bigindex")
+	ChkAnswer("dispatch(1, [1], infinity, 1) = 1: the device is asked first",     "a", "infwx", "1")
+	ChkAnswer("texturenew(2, 2, infinity) = 0: the device is asked first",        "a", "infkind", "0")
+	ChkRefused("dispatchparams(1, 2.5, ...) is refused: nElems is a whole u32",   "a", "fracnelems")
+	ChkRefused("dispatchparams(1, -1, ...) is refused (the Zig stops the host)",  "a", "negnelems")
+	ChkAnswer("a refusal leaves the library working: vrambudget() after it",      "a", "after", "1073741824")
+end

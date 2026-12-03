@@ -1,0 +1,57 @@
+# highs_refusal.haro -- one case of scene 4 of highs_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_HIGHS_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro highs_refusal.haro <case>
+
+LoadLib(SysGet("STZ_HIGHS_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xI = Pow(10, 400)
+	if tCase = "textitem"
+		xA = stzenginehighssolve([ "1" ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)
+	elseif tCase = "nanitem"
+		xA = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ xI - xI ], [ -1 ], [ 7 ], 1, 1, 0)
+	elseif tCase = "listitem"
+		xA = stzenginehighssolve([ 1 ], 1, [ [ 0 ] ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)
+	elseif tCase = "fractionn"
+		xA = stzenginehighssolve([ 1, 1 ], 1, [ 0, 0 ], [ 10, 10 ], [ 1, 1 ], [ 0, 0 ], [ 1, 1 ], [ -1 ], [ 7 ], 2.5, 1, 0)
+	elseif tCase = "nanm"
+		xA = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, xI - xI, 0)
+	elseif tCase = "textmax"
+		xA = stzenginehighssolve([ 1 ], "1", [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)
+	elseif tCase = "fractionms"
+		xA = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 2.5)
+	elseif tCase = "missing"
+		xA = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1)
+	elseif tCase = "extra"
+		xA = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0, 0)
+	elseif tCase = "textx"
+		xA = stzenginehighsviolation([ 1 ], 0, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, [ "7" ])
+	elseif tCase = "fractionviolation"
+		xA = stzenginehighsviolation([ 1 ], 0, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1.5, 1, [ 7 ])
+	elseif tCase = "versionextra"
+		xA = stzenginehighsversion(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginehighssolve([ "1" ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)
+		catch e
+			xA = 0
+		end
+		xA = stzenginehighssolve([ 1 ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)[2]
+	else
+		Raise("highs_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

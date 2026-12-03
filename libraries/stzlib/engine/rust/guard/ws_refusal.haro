@@ -1,0 +1,90 @@
+# ws_refusal.haro -- one case of scene 10 of ws_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_WS_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case opens a connection.
+#
+#   haro ws_refusal.haro <case>
+
+LoadLib(SysGet("STZ_WS_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xC = stzenginewsnew()
+	if tCase = "sendopnegative"
+		xA = stzenginewssend(xC, -1, "x")
+	elseif tCase = "sendopfraction"
+		xA = stzenginewssend(xC, 1.5, "x")
+	elseif tCase = "recvfraction"
+		xA = stzenginewsrecv(xC, 2.5)
+	elseif tCase = "recvabove"
+		xA = stzenginewsrecv(xC, 3000000000)
+	elseif tCase = "closecodeabove"
+		xA = stzenginewsclose(xC, 70000, "")
+	elseif tCase = "maxnegative"
+		xA = stzenginewssetmaxmessage(xC, -1)
+	elseif tCase = "timeoutnegative"
+		xA = stzenginewssetconnecttimeout(xC, -5)
+	elseif tCase = "echostartabove"
+		xA = stzenginewsechostart(70000)
+	elseif tCase = "listenabove"
+		xA = stzenginewsserverlisten("127.0.0.1", 70000)
+	elseif tCase = "patternnegative"
+		xA = stzenginewspattern(-1)
+	elseif tCase = "sendoptext"
+		xA = stzenginewssend(xC, "1", "x")
+	elseif tCase = "connectnumber"
+		xA = stzenginewsconnect(xC, 42)
+	elseif tCase = "bytesequalnumbers"
+		xA = stzenginewsbytesequal(1, 2)
+	elseif tCase = "nohandle"
+		xA = stzenginewsisopen(12345)
+	elseif tCase = "stalehandle"
+		stzenginewsfree(xC)
+		xA = stzenginewsisopen(xC)
+	elseif tCase = "serverhandle"
+		xS = stzenginewsserverlisten("127.0.0.1", 0)
+		xA = stzenginewsisopen(xS)
+	elseif tCase = "connectmissing"
+		xA = stzenginewsconnect(xC)
+	elseif tCase = "isopenextra"
+		xA = stzenginewsisopen(xC, 1)
+	elseif tCase = "listenmissing"
+		xA = stzenginewsserverlisten("127.0.0.1")
+	elseif tCase = "patternmissing"
+		xA = stzenginewspattern()
+	elseif tCase = "echostartextra"
+		xA = stzenginewsechostart(0, 0, "a", "b", "c")
+	elseif tCase = "listtext"
+		xA = stzenginewsbytesfromlist("x")
+	elseif tCase = "list256"
+		xA = stzenginewsbytesfromlist([256])
+	elseif tCase = "listfraction"
+		xA = stzenginewsbytesfromlist([1.5])
+	elseif tCase = "listnegative"
+		xA = stzenginewsbytesfromlist([-1])
+	elseif tCase = "after"
+		try
+			xA = stzenginewsrecv(xC, 2.5)
+		catch e
+			xA = 0
+		end
+		if stzenginewsnew() > 0
+			xA = 1
+		else
+			xA = 0
+		end
+	else
+		Raise("ws_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

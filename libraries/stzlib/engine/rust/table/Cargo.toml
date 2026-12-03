@@ -1,0 +1,23 @@
+[package]
+name = "stz_table"
+version = "0.1.0"
+description = "The Rust twin of the engine's table group over the vendored utf8proc, behind Haro's seam: stz_table.dll"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_table"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+stz_seam = { path = "../seam" }
+# the value type itself, shared with stz_value and stz_hashmap: CountInCol, ContainsInCol and FilterRows take a value
+# stz_value made, so the handle carries the same type mark here
+stz_valuecore = { path = "../value/core" }
+
+[build-dependencies]
+stz_bridgegen = { path = "../bridgegen" }
+stz_cbuild = { path = "../cbuild" }

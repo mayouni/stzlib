@@ -1,0 +1,60 @@
+# neural_refusal_b.haro -- one child case of part B of the neural guard, run as a child process
+#
+# FROZEN with neural_guard.haro (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_NEURAL_DLL names, runs the
+# one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro neural_refusal_b.haro <case>
+
+LoadLib(SysGet("STZ_NEURAL_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "fieldnumbername"
+		stzenginegbnfbegin()
+		xA = stzenginegbnffield(5, 0, 1, 0, "", "")
+	elseif tCase = "fieldfraction"
+		stzenginegbnfbegin()
+		xA = stzenginegbnffield("a", 1.5f, 1, 0, "", "")
+	elseif tCase = "fieldpast"
+		stzenginegbnfbegin()
+		xA = stzenginegbnffield("a", 3000000000, 1, 0, "", "")
+	elseif tCase = "fieldmissing"
+		stzenginegbnfbegin()
+		xA = stzenginegbnffield("a", 0, 1, 0, "")
+	elseif tCase = "fieldextra"
+		stzenginegbnfbegin()
+		xA = stzenginegbnffield("a", 0, 1, 0, "", "", "")
+	elseif tCase = "settext"
+		xA = stzenginegrammarset(5)
+	elseif tCase = "setmissing"
+		xA = stzenginegrammarset()
+	elseif tCase = "acceptlist"
+		stzenginegrammarset('root ::= "a"')
+		xA = stzenginegrammaraccept([1])
+	elseif tCase = "canendextra"
+		xA = stzenginegrammarcanend(1)
+	elseif tCase = "beginextra"
+		xA = stzenginegbnfbegin(1)
+	elseif tCase = "textextra"
+		xA = stzenginegbnftext(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginegrammarset(5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginegrammarset('root ::= "a"')
+	else
+		Raise("neural_refusal_b: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

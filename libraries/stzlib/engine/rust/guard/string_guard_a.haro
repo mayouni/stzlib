@@ -1,0 +1,445 @@
+# string_guard_a.haro -- part A of the string guard (STRING-SPLIT-01): the core, the char names, the result handles,
+# the lists; loaded by string_guard.haro, which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, DataOf)
+#
+# WHAT THIS IS. Part A's 27 names -- the string lifecycle (new, from, free, data, size, count, append, insert), the
+# error state, the six char names, the accessors of the three result handles (find result, string list, word
+# frequency) and the chars list -- compared with values read from engine/src/string/core.zig, char.zig, unicode.zig,
+# ascii.zig and ring_bridge_string.zig at stzlib 9f08c4dec and worked out by hand. Scenes A0 and A6 make result
+# handles with producers of other parts (stzenginestringfindcs, part B; stzenginestringconsecutivesubstringsofn,
+# part D; stzenginestringwordfreq, part H), whose answers are read from find.zig, extract.zig and textstats.zig.
+#
+# UNITS, as core.zig and the bridge count them:
+#   stzenginestring(text), stzenginestringdata(h)  a string's text is its BYTES (stzenginestring refuses none, and
+#                                                  answers the null handle 0, error 2, when they are not UTF-8)
+#   stzenginestringsize(h)                         BYTES
+#   stzenginestringcount(h)                        CODEPOINTS
+#   stzenginestringinsert(h, pos, text)            pos is a BYTE offset counted from 0 (not 1), cut to the end; it
+#                                                  can split a codepoint, as Zig's can
+#   stzenginestringcharslist(h)                    one text per CODEPOINT (cut by each lead byte's announced length)
+#   stzenginechar*                                 a codepoint is a number (u32); charunicode reads a text's first
+#                                                  codepoint, chartoutf8 answers its UTF-8 bytes
+#   stzenginefindresult*(h, i), strlist*, wordfreq*  i is the item's index counted from 1; a find result's
+#                                                  positions are the producer's (findcs: CODEPOINTS counted from 1)
+#   stzenginestringlasterror()                     0 none, 1 out of memory, 2 invalid UTF-8, 3 index out of bounds,
+#                                                  4 no string (the null handle), 5 invalid argument
+# Handles: the null handle 0 and Haro's empty text are no object and answer Zig's neutral value; a stale or foreign
+# handle is REFUSED (the Zig bridge's R.getHandle reads it as no object: a divergence, STRING-SPLIT-01).
+#
+# THE LAW. Frozen with string_guard.haro at its first commit (stzlib-rust batch 5, 2026-12-03), before either library
+# ran under it; never edited to pass.
+#
+# ASSERTION COUNT: 149 -- A0 27, A1 20, A2 10, A3 14, A4 24, A5 7, A6 32, A7 15 (children in string_refusal_a.haro).
+
+func PartACount
+	return 149
+end
+
+func PartA
+	Scene("A0. the seam: each of part A's 27 names answers a call", "a", 0)
+	Scene("A1. lifecycle: bytes and codepoints", "a", 1)
+	Scene("A2. the error state", "a", 2)
+	Scene("A3. the null handle 0 is no object", "a", 3)
+	Scene("A4. the char names", "a", 4)
+	Scene("A5. the chars list", "a", 5)
+	Scene("A6. the result handles: find result, string list, word frequency", "a", 6)
+	Scene("A7. handles and the input rule", "a", 7)
+end
+
+func SceneA(nWhich)
+	if nWhich = 0
+		SceneA0()
+	elseif nWhich = 1
+		SceneA1()
+	elseif nWhich = 2
+		SceneA2()
+	elseif nWhich = 3
+		SceneA3()
+	elseif nWhich = 4
+		SceneA4()
+	elseif nWhich = 5
+		SceneA5()
+	elseif nWhich = 6
+		SceneA6()
+	else
+		SceneA7()
+	end
+end
+
+# ---- A0: the seam (27) -----------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneA0
+	tE = Char(195) + Char(169)
+	xH = 0
+	xS = 0
+	xF = 0
+	xL = 0
+	xW = 0
+	try
+		xH = stzenginestringnew()
+		bLive = xH > 0
+		Chk("stzenginestringnew answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringnew raised: " + e
+	end
+	try
+		xS = stzenginestring("h" + tE + "llo")
+		bLive = xS > 0
+		Chk("stzenginestring answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestring raised: " + e
+	end
+	try
+		Chk("stzenginestringdata answers its text", stzenginestringdata(xS), "h" + tE + "llo")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringdata raised: " + e
+	end
+	try
+		Chk("stzenginestringsize answers 6 bytes", stzenginestringsize(xS), 6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringsize raised: " + e
+	end
+	try
+		Chk("stzenginestringcount answers 5 codepoints", stzenginestringcount(xS), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringcount raised: " + e
+	end
+	try
+		Chk("stzenginestringappend answers nothing", stzenginestringappend(xS, "!"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringappend raised: " + e
+	end
+	try
+		Chk("stzenginestringinsert answers nothing", stzenginestringinsert(xS, 0, ">"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringinsert raised: " + e
+	end
+	try
+		Chk("stzenginestringlasterror answers 0", stzenginestringlasterror(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringlasterror raised: " + e
+	end
+	try
+		Chk("stzenginestringclearerror answers nothing", stzenginestringclearerror(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringclearerror raised: " + e
+	end
+	try
+		Chk("stzenginestringcharslist answers 7 texts for >h" + tE + "llo!", Len(stzenginestringcharslist(xS)), 7)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringcharslist raised: " + e
+	end
+	try
+		Chk("stzenginestringfree answers nothing", stzenginestringfree(xH), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringfree raised: " + e
+	end
+	try
+		Chk("stzenginecharunicode answers 65 for A", stzenginecharunicode("A"), 65)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecharunicode raised: " + e
+	end
+	try
+		Chk("stzenginechartoutf8 answers e-acute for 233", stzenginechartoutf8(233), tE)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginechartoutf8 raised: " + e
+	end
+	try
+		Chk("stzenginecharisletter answers 1 for 65", stzenginecharisletter(65), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecharisletter raised: " + e
+	end
+	try
+		Chk("stzenginecharisdigit answers 1 for 48", stzenginecharisdigit(48), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecharisdigit raised: " + e
+	end
+	try
+		Chk("stzenginecharisupper answers 1 for 65", stzenginecharisupper(65), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecharisupper raised: " + e
+	end
+	try
+		Chk("stzenginecharislower answers 1 for 97", stzenginecharislower(97), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecharislower raised: " + e
+	end
+	try
+		xF = stzenginestringfindcs(stzenginestring("banana"), "a", 1)
+		Chk("stzenginefindresultcount answers 3 for a in banana", stzenginefindresultcount(xF), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefindresultcount raised: " + e
+	end
+	try
+		Chk("stzenginefindresultget answers 2, the first a", stzenginefindresultget(xF, 1), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefindresultget raised: " + e
+	end
+	try
+		Chk("stzenginefindresultfree answers nothing", stzenginefindresultfree(xF), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefindresultfree raised: " + e
+	end
+	try
+		xL = stzenginestringconsecutivesubstringsofn(stzenginestring("abcd"), 2)
+		Chk("stzenginestrlistcount answers 3", stzenginestrlistcount(xL), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestrlistcount raised: " + e
+	end
+	try
+		Chk("stzenginestrlistget answers a string of ab", DataOf(stzenginestrlistget(xL, 1)), "ab")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestrlistget raised: " + e
+	end
+	try
+		Chk("stzenginestrlistfree answers nothing", stzenginestrlistfree(xL), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestrlistfree raised: " + e
+	end
+	try
+		xW = stzenginestringwordfreq(stzenginestring("b a b c b a"), 1, 2)
+		Chk("stzenginewordfreqcount answers 2", stzenginewordfreqcount(xW), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewordfreqcount raised: " + e
+	end
+	try
+		Chk("stzenginewordfreqword answers a string of b", DataOf(stzenginewordfreqword(xW, 1)), "b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewordfreqword raised: " + e
+	end
+	try
+		Chk("stzenginewordfreqnum answers 3", stzenginewordfreqnum(xW, 1), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewordfreqnum raised: " + e
+	end
+	try
+		Chk("stzenginewordfreqfree answers nothing", stzenginewordfreqfree(xW), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewordfreqfree raised: " + e
+	end
+end
+
+# ---- A1: lifecycle (20) ----------------------------------------------------------------------------------------------------
+
+func SceneA1
+	tE = Char(195) + Char(169)
+	tO = Char(195) + Char(182)
+	xS = stzenginestring("h" + tE + "llo")
+	Chk("size(h" + tE + "llo) = 6: bytes",                      stzenginestringsize(xS), 6)
+	Chk("count(h" + tE + "llo) = 5: codepoints",                stzenginestringcount(xS), 5)
+	Chk("data(h" + tE + "llo) = its text",                      stzenginestringdata(xS), "h" + tE + "llo")
+	xN = stzenginestringnew()
+	Chk("size(new) = 0",                                        stzenginestringsize(xN), 0)
+	Chk("count(new) = 0",                                       stzenginestringcount(xN), 0)
+	Chk("data(new) = the empty text",                           stzenginestringdata(xN), "")
+	xZ = stzenginestring("")
+	bLive = xZ > 0
+	Chk("string(the empty text) answers a handle above 0",      bLive, true)
+	Chk("data(string of the empty text) = the empty text",      stzenginestringdata(xZ), "")
+	stzenginestringappend(xS, " w" + tO + "rld")
+	Chk("after append: h" + tE + "llo w" + tO + "rld",          stzenginestringdata(xS), "h" + tE + "llo w" + tO + "rld")
+	Chk("size = 13 bytes",                                      stzenginestringsize(xS), 13)
+	Chk("count = 11 codepoints: the count follows the edit",    stzenginestringcount(xS), 11)
+	stzenginestringinsert(xS, 0, ">")
+	Chk("insert at byte 0: before the first byte",              stzenginestringdata(xS), ">h" + tE + "llo w" + tO + "rld")
+	stzenginestringinsert(xS, 1000, "<")
+	Chk("insert at byte 1000: cut to the end",                  stzenginestringdata(xS), ">h" + tE + "llo w" + tO + "rld<")
+	stzenginestringinsert(xS, 1, "-")
+	Chk("insert at byte 1: after the first byte",               stzenginestringdata(xS), ">-h" + tE + "llo w" + tO + "rld<")
+	stzenginestringappend(xS, "")
+	stzenginestringinsert(xS, 2, "")
+	Chk("an empty append or insert changes nothing",            stzenginestringdata(xS), ">-h" + tE + "llo w" + tO + "rld<")
+	Chk("count = 14 codepoints",                                stzenginestringcount(xS), 14)
+	Chk("size = 16 bytes",                                      stzenginestringsize(xS), 16)
+	xA = stzenginestring(Char(216) + Char(168) + Char(240) + Char(159) + Char(152) + Char(128))
+	Chk("size(beh, grinning face) = 6 bytes: 2 + 4",           stzenginestringsize(xA), 6)
+	Chk("count(beh, grinning face) = 2 codepoints",             stzenginestringcount(xA), 2)
+	stzenginestringinsert(xN, 0, "x")
+	Chk("insert into a new string: x",                          stzenginestringdata(xN), "x")
+	stzenginestringfree(xS)
+end
+
+# ---- A2: the error state (10) ----------------------------------------------------------------------------------------------
+
+func SceneA2
+	xBad = stzenginestring(Char(255))
+	Chk("string(byte 255) answers the null handle 0: no UTF-8", xBad, 0)
+	Chk("last_error = 2: invalid UTF-8",                        stzenginestringlasterror(), 2)
+	stzenginestringclearerror()
+	Chk("last_error = 0 after clear_error",                     stzenginestringlasterror(), 0)
+	xCut = stzenginestring(Char(195))
+	Chk("string(a cut two-byte sequence) answers 0",            xCut, 0)
+	Chk("last_error = 2",                                       stzenginestringlasterror(), 2)
+	xOk = stzenginestring("ok")
+	Chk("last_error = 0: making a string clears it",            stzenginestringlasterror(), 0)
+	stzenginestringappend(0, "x")
+	Chk("append to the null handle: last_error = 4, no string", stzenginestringlasterror(), 4)
+	stzenginestringclearerror()
+	stzenginestringinsert(0, 1, "x")
+	Chk("insert into the null handle: last_error = 4",          stzenginestringlasterror(), 4)
+	stzenginestringappend(xOk, "y")
+	Chk("an append that works: last_error = 0",                 stzenginestringlasterror(), 0)
+	Chk("data = oky",                                           stzenginestringdata(xOk), "oky")
+end
+
+# ---- A3: the null handle (14) ----------------------------------------------------------------------------------------------
+
+func SceneA3
+	Chk("data(0) = the empty text",                             stzenginestringdata(0), "")
+	Chk("size(0) = 0",                                          stzenginestringsize(0), 0)
+	Chk("count(0) = 0",                                         stzenginestringcount(0), 0)
+	Chk("charslist(0) is an empty list",                        Len(stzenginestringcharslist(0)), 0)
+	Chk("free(0) answers nothing",                              stzenginestringfree(0), "")
+	Chk("findresultcount(0) = 0",                               stzenginefindresultcount(0), 0)
+	Chk("findresultget(0, 1) = -1",                             stzenginefindresultget(0, 1), -1)
+	Chk("strlistcount(0) = 0",                                  stzenginestrlistcount(0), 0)
+	Chk("strlistget(0, 1) answers an empty string",             DataOf(stzenginestrlistget(0, 1)), "")
+	Chk("wordfreqcount(0) = 0",                                 stzenginewordfreqcount(0), 0)
+	Chk("wordfreqnum(0, 1) = 0",                                stzenginewordfreqnum(0, 1), 0)
+	Chk("wordfreqword(0, 1) answers an empty string",           DataOf(stzenginewordfreqword(0, 1)), "")
+	Chk("data(the empty text) = the empty text: no object",     stzenginestringdata(""), "")
+	Chk("size(the empty text) = 0",                             stzenginestringsize(""), 0)
+end
+
+# ---- A4: the char names (24) -----------------------------------------------------------------------------------------------
+
+func SceneA4
+	tE = Char(195) + Char(169)
+	tBeh = Char(216) + Char(168)
+	tFace = Char(240) + Char(159) + Char(152) + Char(128)
+	Chk("charunicode(A) = 65",                                  stzenginecharunicode("A"), 65)
+	Chk("charunicode(e-acute) = 233",                           stzenginecharunicode(tE), 233)
+	Chk("charunicode(beh) = 1576",                              stzenginecharunicode(tBeh), 1576)
+	Chk("charunicode(grinning face) = 128512",                  stzenginecharunicode(tFace), 128512)
+	Chk("charunicode(the empty text) = 0",                      stzenginecharunicode(""), 0)
+	Chk("charunicode(a cut two-byte sequence) = 0",             stzenginecharunicode(Char(195)), 0)
+	Chk("charunicode(ab) = 97: the first codepoint only",       stzenginecharunicode("ab"), 97)
+	Chk("chartoutf8(65) = A",                                   stzenginechartoutf8(65), "A")
+	Chk("chartoutf8(233) = e-acute",                            stzenginechartoutf8(233), tE)
+	Chk("chartoutf8(128512) = the grinning face's 4 bytes",     stzenginechartoutf8(128512), tFace)
+	Chk("chartoutf8(55296) = the empty text: a surrogate",      stzenginechartoutf8(55296), "")
+	Chk("chartoutf8(1114112) = the empty text: past U+10FFFF",  stzenginechartoutf8(1114112), "")
+	Chk("chartoutf8(4294967295) = the empty text",              stzenginechartoutf8(4294967295), "")
+	Chk("isletter(65) = 1",                                     stzenginecharisletter(65), 1)
+	Chk("isletter(49) = 0",                                     stzenginecharisletter(49), 0)
+	Chk("isletter(1576), beh = 1",                              stzenginecharisletter(1576), 1)
+	Chk("isdigit(49) = 1",                                      stzenginecharisdigit(49), 1)
+	Chk("isdigit(1635), Arabic-Indic three = 1",                stzenginecharisdigit(1635), 1)
+	Chk("isupper(65) = 1",                                      stzenginecharisupper(65), 1)
+	Chk("isupper(1576) = 0: beh has no case",                   stzenginecharisupper(1576), 0)
+	Chk("isupper(201), E-acute = 1",                            stzenginecharisupper(201), 1)
+	Chk("islower(97) = 1",                                      stzenginecharislower(97), 1)
+	Chk("islower(65) = 0",                                      stzenginecharislower(65), 0)
+	Chk("islower(233), e-acute = 1",                            stzenginecharislower(233), 1)
+end
+
+# ---- A5: the chars list (7) ------------------------------------------------------------------------------------------------
+
+func SceneA5
+	tE = Char(195) + Char(169)
+	tFace = Char(240) + Char(159) + Char(152) + Char(128)
+	vL = stzenginestringcharslist(stzenginestring("a" + tE + "b" + tFace))
+	Chk("charslist(a e-acute b face) has 4 items",              Len(vL), 4)
+	Chk("item 1 = a",                                           vL[1], "a")
+	Chk("item 2 = e-acute, its 2 bytes together",               vL[2], tE)
+	Chk("item 4 = the grinning face",                           vL[4], tFace)
+	Chk("item 4 is 4 bytes long",                               Len(vL[4]), 4)
+	Chk("charslist(new) is an empty list",                      Len(stzenginestringcharslist(stzenginestringnew())), 0)
+	Chk("charslist(ab) has 2 items",                            Len(stzenginestringcharslist(stzenginestring("ab"))), 2)
+end
+
+# ---- A6: the result handles (32) -------------------------------------------------------------------------------------------
+# findcs(h, needle, 1) answers every position, overlapping, in codepoints counted from 1 (find.zig, collectMatches);
+# consecutivesubstringsofn(h, n) answers the windows of n codepoints phase by phase: phase 0 from codepoint 0 step n,
+# then phase 1 (extract.zig); wordfreq(h, cs, top) counts the words, the most frequent first, ties in first-seen
+# order, and keeps all of them in first-seen order for a top of 0 (textstats.zig, finalizeFreq).
+
+func SceneA6
+	tE = Char(195) + Char(169)
+	xF = stzenginestringfindcs(stzenginestring("banana"), "a", 1)
+	Chk("find a in banana: 3 positions",                        stzenginefindresultcount(xF), 3)
+	Chk("position 1 = 2",                                       stzenginefindresultget(xF, 1), 2)
+	Chk("position 2 = 4",                                       stzenginefindresultget(xF, 2), 4)
+	Chk("position 3 = 6",                                       stzenginefindresultget(xF, 3), 6)
+	Chk("position 4 = -1: past the end",                        stzenginefindresultget(xF, 4), -1)
+	Chk("position 0 = -1",                                      stzenginefindresultget(xF, 0), -1)
+	Chk("position -1 = -1",                                     stzenginefindresultget(xF, -1), -1)
+	Chk("findresultfree answers nothing",                       stzenginefindresultfree(xF), "")
+	xG = stzenginestringfindcs(stzenginestring(tE + "a" + tE + "a"), "a", 1)
+	Chk("find a in e-acute a e-acute a: 2 positions",           stzenginefindresultcount(xG), 2)
+	Chk("position 2 = 4: codepoints, not bytes (6)",            stzenginefindresultget(xG, 2), 4)
+	xL = stzenginestringconsecutivesubstringsofn(stzenginestring("abcd"), 2)
+	Chk("windows of 2 in abcd: 3 items",                        stzenginestrlistcount(xL), 3)
+	Chk("item 1 = ab",                                          DataOf(stzenginestrlistget(xL, 1)), "ab")
+	Chk("item 2 = cd: phase 0 steps by 2",                      DataOf(stzenginestrlistget(xL, 2)), "cd")
+	Chk("item 3 = bc: then phase 1",                            DataOf(stzenginestrlistget(xL, 3)), "bc")
+	Chk("item 4: past the end, an empty string",                DataOf(stzenginestrlistget(xL, 4)), "")
+	Chk("item 0: an empty string",                              DataOf(stzenginestrlistget(xL, 0)), "")
+	Chk("strlistfree answers nothing",                          stzenginestrlistfree(xL), "")
+	xM = stzenginestringconsecutivesubstringsofn(stzenginestring("a" + tE + "b"), 2)
+	Chk("windows of 2 in a e-acute b: 2 items",                 stzenginestrlistcount(xM), 2)
+	Chk("item 1 = a e-acute: codepoints",                       DataOf(stzenginestrlistget(xM, 1)), "a" + tE)
+	Chk("item 2 = e-acute b",                                   DataOf(stzenginestrlistget(xM, 2)), tE + "b")
+	xW = stzenginestringwordfreq(stzenginestring("b a b c b a"), 1, 2)
+	Chk("word frequencies, top 2: 2 words",                     stzenginewordfreqcount(xW), 2)
+	Chk("word 1 = b",                                           DataOf(stzenginewordfreqword(xW, 1)), "b")
+	Chk("count 1 = 3",                                          stzenginewordfreqnum(xW, 1), 3)
+	Chk("word 2 = a",                                           DataOf(stzenginewordfreqword(xW, 2)), "a")
+	Chk("count 2 = 2",                                          stzenginewordfreqnum(xW, 2), 2)
+	Chk("word 3: past the end, an empty string",                DataOf(stzenginewordfreqword(xW, 3)), "")
+	Chk("count 3 = 0: past the end",                            stzenginewordfreqnum(xW, 3), 0)
+	Chk("count 0 = 0",                                          stzenginewordfreqnum(xW, 0), 0)
+	Chk("wordfreqfree answers nothing",                         stzenginewordfreqfree(xW), "")
+	xV = stzenginestringwordfreq(stzenginestring("b a b c b a"), 1, 0)
+	Chk("top 0 keeps all 3 words",                              stzenginewordfreqcount(xV), 3)
+	Chk("in first-seen order: word 3 = c",                      DataOf(stzenginewordfreqword(xV, 3)), "c")
+	Chk("count 3 = 1",                                          stzenginewordfreqnum(xV, 3), 1)
+end
+
+# ---- A7: handles and the input rule (15) -----------------------------------------------------------------------------------
+# The cases are written in string_refusal_a.haro; each is named here by its word.
+
+func SceneA7
+	ChkAnswer("a second free of the same string releases nothing and answers nothing", "a", "freetwice", "")
+	ChkRefused("size on a freed string's handle", "a", "stalesize")
+	ChkRefused("size(12345): a number that is no handle", "a", "nohandle")
+	ChkRefused("size(" + $tQ + "abc" + $tQ + "): a text where a handle is wanted", "a", "texthandle")
+	ChkRefused("findresultcount(a string's handle): a handle to another kind of object", "a", "foreign")
+	ChkRefused("string(42): a number where a text is wanted", "a", "numtext")
+	ChkRefused("insert(h, -1, x): a negative byte offset", "a", "neginsert")
+	ChkRefused("insert(h, 1.5, x): a fraction of a byte", "a", "fracinsert")
+	ChkRefused("chartoutf8(-1): a negative codepoint", "a", "negcp")
+	ChkRefused("chartoutf8(4294967296): past the largest u32", "a", "abovecp")
+	ChkRefused("isletter(4294967295): a codepoint past 2^31 - 1", "a", "bigcp")
+	ChkRefused("findresultget(0, 2147483648): an index past the largest i32", "a", "bigindex")
+	ChkRefused("size(): the argument missing", "a", "missing")
+	ChkRefused("size(h, 1): one argument too many", "a", "extra")
+	ChkAnswer("after a refusal the library answers the next call: data(string(ok)) = ok", "a", "after", "ok")
+end

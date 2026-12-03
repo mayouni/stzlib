@@ -1,0 +1,1253 @@
+# graph_guard.haro -- the frozen host guard of the graph group, on haro.exe
+#
+# WHAT THIS IS. The 61 names a stz_graph library registers, called as stzGraph.ring and stzGraphCanvas.ring call them,
+# and compared with values fixed BEFORE either library ran: read from engine/src/graph.zig, graph_layout.zig and
+# ring_bridge_graph.zig at stzlib 9f08c4dec (the 29 test blocks of graph.zig among them), and computed by hand.
+#
+# The contract as the bridge writes it: a graph is a handle; the null handle 0 is "no graph" and every name answers
+# its neutral value for it (-1 from addnode, dijkstradistance and mstweight, 0 or an empty list elsewhere, [0, 0] from
+# mincostmaxflow, two empty lists from astarplan). A node is a name, added at the end of the node order the first time
+# it is seen; a list of names comes back in the order the algorithm defines (node order, edge order, visit order).
+# Every list answer is a Haro list: names; [name, value] pairs for a whole-graph metric; lists of names for components
+# and communities; [from, to, weight] for spanning-tree edges; [from, to] for bridges and cut edges; [flow, cost];
+# [route, explored]; numbers for a layout.
+#
+# FLOATS. Every expected value compared as text is exact: a small integer; a dyadic fraction (0.25, 0.5, 0.75) that
+# every operand and partial sum of the computation also is, so double arithmetic makes no rounding; or ONE correctly
+# rounded division of two small integers (2/3, 1/3, 4/3, 0.4 = 4/10), which every IEEE implementation rounds to the
+# same double -- the expected value is written as the same division in Haro, or as the literal whose nearest double it
+# is. The force layout runs in f32: its answers are exact where every value is a small integer, and bounded by a
+# stated tolerance otherwise (ChkNear); PageRank is a hundred rounds of power iteration, bounded too.
+#
+# SIZE (scene 9). One graph passes every fixed buffer the bridge has: a hub of 1,200 neighbours (16,799 bytes of
+# names, past the 8 KB and 16 KB stack buffers), a chain of 1,200 nodes (a path of 19,199 bytes, past the 8 KB the A*
+# path is written into and the 16 KB of the planner's explored list), and names of 300 bytes (past the 256-byte buffer
+# every name of a nested list is copied through). The library answers each whole.
+#
+#   10  the null handle 0, the empty text as the null handle, and a destroyed graph's handle (refused, in a child)
+#   11  the input rule, each case in a child process (graph_refusal.haro): a fraction, a number past the range, NaN or
+#       infinity where the type cannot hold it, a text where a number is wanted and a number where a text is, a list
+#       item that is no whole number from 0 or no f32, a number where a list is wanted, a malformed layout CSR that
+#       reads past a list, a missing and an extra argument -- each refused, never converted
+#
+# THE LAW. This file and graph_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_GRAPH_DLL=<library under test> haro graph_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 354 -- 61 for the seam, 293 in scenes 1 to 11 (each a line calling Chk, ChkNear, ChkRefused or
+# ChkAnswer, none inside a loop: grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" counts them).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 354
+$tDll = SysGet("STZ_GRAPH_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_GRAPH_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "graph guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tNL = Char(10)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 10 and 11, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the test blocks of graph.zig", 1)
+Scene("2. building a graph: nodes, edges, names", 2)
+Scene("3. traversals", 3)
+Scene("4. weighted paths and A*", 4)
+Scene("5. flows and spanning trees", 5)
+Scene("6. structure: components, cuts, colouring, communities", 6)
+Scene("7. per-node metrics", 7)
+Scene("8. the layout: crossings, sweep, coordinates, snap, force", 8)
+Scene("9. size: answers past every fixed buffer of the bridge", 9)
+Scene("10. the null handle 0 and a destroyed graph", 10)
+Scene("11. the input rule", 11)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "graph guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneZigTests()
+		elseif nWhich = 2
+			SceneBuilding()
+		elseif nWhich = 3
+			SceneTraversals()
+		elseif nWhich = 4
+			SceneWeighted()
+		elseif nWhich = 5
+			SceneFlows()
+		elseif nWhich = 6
+			SceneStructure()
+		elseif nWhich = 7
+			SceneMetrics()
+		elseif nWhich = 8
+			SceneLayout()
+		elseif nWhich = 9
+			SceneSize()
+		elseif nWhich = 10
+			SceneNull()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	tGot = Shown(xGot)
+	if tGot = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a value as text; a list (which String refuses) as the count of its items
+func Shown(xV)
+	if IsList(xV)
+		return "a list of " + String(Len(xV)) + " items"
+	end
+	return String(xV)
+end
+
+# a number within fTol of fWant, both read as floats; anything that is no number fails
+func ChkNear(tWhat, xGot, fWant, fTol)
+	bOk = false
+	tGot = "?"
+	try
+		tGot = String(xGot)
+		bOk = Abs(Float(xGot) - fWant) <= fTol
+	catch e
+		bOk = false
+	end
+	if bOk
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted " + String(fWant) + " within " + String(fTol)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "graph_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginegraph") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# the number of items of a list answer; -1 when the answer is no list
+func CountOf(xL)
+	if not IsList(xL)
+		return -1
+	end
+	return Len(xL)
+end
+
+# item nI (from 1) of a list answer, or a text saying why there is none, so a short answer fails one assertion
+func ItemOf(xL, nI)
+	if not IsList(xL)
+		return "NOT A LIST"
+	end
+	if nI < 1 or nI > Len(xL)
+		return "NO ITEM " + String(nI)
+	end
+	return xL[nI]
+end
+
+# a flat list's items joined by commas
+func Joined(xL)
+	if not IsList(xL)
+		return "NOT A LIST: " + String(xL)
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + Shown(xL[k])
+	end
+	return tOut
+end
+
+# a list of lists: each joined by commas, joined by " | "
+func Groups(xL)
+	if not IsList(xL)
+		return "NOT A LIST: " + String(xL)
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + " | "
+		end
+		tOut = tOut + Joined(xL[k])
+	end
+	return tOut
+end
+
+# a list of [name, value] pairs as name=value, joined by commas
+func Pairs(xL)
+	if not IsList(xL)
+		return "NOT A LIST: " + String(xL)
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		xP = xL[k]
+		if IsList(xP) and Len(xP) = 2
+			tOut = tOut + Shown(xP[1]) + "=" + Shown(xP[2])
+		else
+			tOut = tOut + "BAD ITEM " + String(k)
+		end
+	end
+	return tOut
+end
+
+# the sum of the values of a list of [name, value] pairs, as a float; -1 when the answer is no such list
+func SumOfValues(xL)
+	fSum = 0.0f
+	try
+		nN = Len(xL)
+		for k = 1 to nN
+			fSum = fSum + Float(xL[k][2])
+		end
+	catch e
+		fSum = -1.0f
+	end
+	return fSum
+end
+
+# a graph (1: directed, 0: undirected) holding these [from, to, weight] edges, added in order
+func NewGraph(nDirected, vEdges)
+	xG = stzenginegraphcreate(nDirected)
+	nE = Len(vEdges)
+	for k = 1 to nE
+		stzenginegraphaddedge(xG, vEdges[k][1], vEdges[k][2], vEdges[k][3])
+	end
+	return xG
+end
+
+# n written with four digits
+func Four(nN)
+	return Right("000" + String(nN), 4)
+end
+
+# ---- scene 0: the seam (61) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. The graph is
+# directed: A -> B (1), B -> C (1); addnode adds a lone X; setedgecost sets the cost of A -> B to 2 before
+# mincostmaxflow reads it. The layout calls take the two-node CSR 0 -> 1 (one node per rank).
+
+func SceneSeam
+	xG = 0
+	try
+		xG = NewGraph(1, [["A", "B", 1], ["B", "C", 1]])
+	catch e
+		? "  (the seam's graph could not be built: " + e + ")"
+	end
+	try
+		Chk("stzenginegraphlayoutsnapalign answers x: 0, 0", Joined(stzenginegraphlayoutsnapalign([0, 0, 1], [0], [0, 1, 1], [1], [0, 1], [0, 1, 2], 1, [], [0, 0])), "0,0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphlayoutsnapalign raised: " + e
+	end
+	try
+		Chk("stzenginegraphlayoutcoords answers x: 0, 0", Joined(stzenginegraphlayoutcoords([0, 0, 1], [0], [0, 1, 1], [1], [0, 1], [0, 1, 2], 1, 1, [], [], [])), "0,0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphlayoutcoords raised: " + e
+	end
+	try
+		xT = stzenginegraphcreate(1)
+		Chk("stzenginegraphcreate answers a handle, a number from 1", Float(xT) >= 1.0f, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphcreate raised: " + e
+	end
+	try
+		xT = stzenginegraphcreate(0)
+		Chk("stzenginegraphfree answers nothing", stzenginegraphfree(xT), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphfree raised: " + e
+	end
+	try
+		Chk("stzenginegraphaddnode answers the new node's index, 3", stzenginegraphaddnode(xG, "X"), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphaddnode raised: " + e
+	end
+	try
+		Chk("stzenginegraphaddedge answers 1 for an edge already there", stzenginegraphaddedge(xG, "A", "B", 1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphaddedge raised: " + e
+	end
+	try
+		Chk("stzenginegraphneighbors answers B", Joined(stzenginegraphneighbors(xG, "A")), "B")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphneighbors raised: " + e
+	end
+	try
+		Chk("stzenginegraphshortestpath answers A, B, C", Joined(stzenginegraphshortestpath(xG, "A", "C")), "A,B,C")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphshortestpath raised: " + e
+	end
+	try
+		Chk("stzenginegraphpathexists answers 1", stzenginegraphpathexists(xG, "A", "C"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphpathexists raised: " + e
+	end
+	try
+		Chk("stzenginegraphbfs answers A, B, C", Joined(stzenginegraphbfs(xG, "A")), "A,B,C")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphbfs raised: " + e
+	end
+	try
+		Chk("stzenginegraphdfs answers A, B, C", Joined(stzenginegraphdfs(xG, "A")), "A,B,C")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphdfs raised: " + e
+	end
+	try
+		Chk("stzenginegraphdijkstra answers A, B, C", Joined(stzenginegraphdijkstra(xG, "A", "C")), "A,B,C")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphdijkstra raised: " + e
+	end
+	try
+		Chk("stzenginegraphdijkstradistance answers 2", stzenginegraphdijkstradistance(xG, "A", "C"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphdijkstradistance raised: " + e
+	end
+	try
+		Chk("stzenginegraphisbipartite answers 1", stzenginegraphisbipartite(xG), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphisbipartite raised: " + e
+	end
+	try
+		Chk("stzenginegraphnumberofscc answers 4", stzenginegraphnumberofscc(xG), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphnumberofscc raised: " + e
+	end
+	try
+		Chk("stzenginegraphstronglyconnectedcomponents answers X | A | B | C", Groups(stzenginegraphstronglyconnectedcomponents(xG)), "X | A | B | C")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphstronglyconnectedcomponents raised: " + e
+	end
+	try
+		Chk("stzenginegraphmstweight answers -1 (X is apart)", stzenginegraphmstweight(xG), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphmstweight raised: " + e
+	end
+	try
+		Chk("stzenginegraphmstedges answers A, B, 1 | B, C, 1", Groups(stzenginegraphmstedges(xG)), "A,B,1 | B,C,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphmstedges raised: " + e
+	end
+	try
+		Chk("stzenginegrapharticulationpoints answers B", Joined(stzenginegrapharticulationpoints(xG)), "B")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegrapharticulationpoints raised: " + e
+	end
+	try
+		Chk("stzenginegraphbridges answers B, C | A, B", Groups(stzenginegraphbridges(xG)), "B,C | A,B")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphbridges raised: " + e
+	end
+	try
+		Chk("stzenginegraphclosenessall answers A=2/3, B=1, C=0, X=0", Pairs(stzenginegraphclosenessall(xG)), "A=" + String(2.0f / 3.0f) + ",B=1,C=0,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphclosenessall raised: " + e
+	end
+	try
+		Chk("stzenginegraphclosenessof answers 1 for B", stzenginegraphclosenessof(xG, "B"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphclosenessof raised: " + e
+	end
+	try
+		Chk("stzenginegraphbetweennessall answers A=0, B=1, C=0, X=0", Pairs(stzenginegraphbetweennessall(xG)), "A=0,B=1,C=0,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphbetweennessall raised: " + e
+	end
+	try
+		Chk("stzenginegraphbetweennessof answers 1 for B", stzenginegraphbetweennessof(xG, "B"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphbetweennessof raised: " + e
+	end
+	try
+		Chk("stzenginegraphsetedgecost answers 1", stzenginegraphsetedgecost(xG, "A", "B", 2), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphsetedgecost raised: " + e
+	end
+	try
+		Chk("stzenginegraphmincostmaxflow answers flow 1 at cost 2", Joined(stzenginegraphmincostmaxflow(xG, "A", "C")), "1,2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphmincostmaxflow raised: " + e
+	end
+	try
+		Chk("stzenginegraphnumberofcommunities answers 2", stzenginegraphnumberofcommunities(xG), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphnumberofcommunities raised: " + e
+	end
+	try
+		Chk("stzenginegraphcommunities answers A, B, C | X", Groups(stzenginegraphcommunities(xG)), "A,B,C | X")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphcommunities raised: " + e
+	end
+	try
+		Chk("stzenginegraphmaxflow answers 1", stzenginegraphmaxflow(xG, "A", "C"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphmaxflow raised: " + e
+	end
+	try
+		Chk("stzenginegraphmincut answers the edge A, B", Groups(stzenginegraphmincut(xG, "A", "C")), "A,B")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphmincut raised: " + e
+	end
+	try
+		Chk("stzenginegraphclusteringall answers 0 for every node", Pairs(stzenginegraphclusteringall(xG)), "A=0,B=0,C=0,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphclusteringall raised: " + e
+	end
+	try
+		Chk("stzenginegraphclusteringof answers 0 for B", stzenginegraphclusteringof(xG, "B"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphclusteringof raised: " + e
+	end
+	try
+		Chk("stzenginegraphdiameter answers 2", stzenginegraphdiameter(xG), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphdiameter raised: " + e
+	end
+	try
+		Chk("stzenginegraphradius answers 1", stzenginegraphradius(xG), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphradius raised: " + e
+	end
+	try
+		Chk("stzenginegraphaveragepathlength answers 4/3", stzenginegraphaveragepathlength(xG), 4.0f / 3.0f)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphaveragepathlength raised: " + e
+	end
+	try
+		Chk("stzenginegrapheccentricitiesall answers A=2, B=1, C=0, X=0", Pairs(stzenginegrapheccentricitiesall(xG)), "A=2,B=1,C=0,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegrapheccentricitiesall raised: " + e
+	end
+	try
+		Chk("stzenginegrapheccentricityof answers 2 for A", stzenginegrapheccentricityof(xG, "A"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegrapheccentricityof raised: " + e
+	end
+	try
+		Chk("stzenginegraphcorenumbersall answers A=1, B=1, C=1, X=0", Pairs(stzenginegraphcorenumbersall(xG)), "A=1,B=1,C=1,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphcorenumbersall raised: " + e
+	end
+	try
+		Chk("stzenginegraphcorenumberof answers 1 for B", stzenginegraphcorenumberof(xG, "B"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphcorenumberof raised: " + e
+	end
+	try
+		Chk("stzenginegraphpagerankall answers 4 pairs", CountOf(stzenginegraphpagerankall(xG)), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphpagerankall raised: " + e
+	end
+	try
+		xR = stzenginegraphpagerankof(xG, "A")
+		Chk("stzenginegraphpagerankof answers a share between 0 and 1", Float(xR) > 0.0f and Float(xR) < 1.0f, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphpagerankof raised: " + e
+	end
+	try
+		Chk("stzenginegraphsetcoords answers 1", stzenginegraphsetcoords(xG, "A", 0, 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphsetcoords raised: " + e
+	end
+	try
+		Chk("stzenginegraphastar answers A, B, C", Joined(stzenginegraphastar(xG, "A", "C", 0)), "A,B,C")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphastar raised: " + e
+	end
+	try
+		Chk("stzenginegraphastarweighted answers A, B, C", Joined(stzenginegraphastarweighted(xG, "A", "C", 0)), "A,B,C")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphastarweighted raised: " + e
+	end
+	try
+		Chk("stzenginegraphsetedgeweight answers 1", stzenginegraphsetedgeweight(xG, "A", "B", 1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphsetedgeweight raised: " + e
+	end
+	try
+		Chk("stzenginegraphastarplan answers route and explored A, B, C", Groups(stzenginegraphastarplan(xG, "A", "C", 0)), "A,B,C | A,B,C")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphastarplan raised: " + e
+	end
+	try
+		Chk("stzenginegraphreachable answers B, C", Joined(stzenginegraphreachable(xG, "A")), "B,C")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphreachable raised: " + e
+	end
+	try
+		Chk("stzenginegraphhascycle answers 0", stzenginegraphhascycle(xG), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphhascycle raised: " + e
+	end
+	try
+		Chk("stzenginegraphindegree answers 1 for B", stzenginegraphindegree(xG, "B"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphindegree raised: " + e
+	end
+	try
+		Chk("stzenginegraphoutdegree answers 1 for A", stzenginegraphoutdegree(xG, "A"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphoutdegree raised: " + e
+	end
+	try
+		Chk("stzenginegraphtopologicalsort answers A, X, B, C", Joined(stzenginegraphtopologicalsort(xG)), "A,X,B,C")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphtopologicalsort raised: " + e
+	end
+	try
+		Chk("stzenginegraphconnectedcomponents answers 2", stzenginegraphconnectedcomponents(xG), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphconnectedcomponents raised: " + e
+	end
+	try
+		Chk("stzenginegraphimpactall answers A=2, B=1, C=0, X=0", Pairs(stzenginegraphimpactall(xG)), "A=2,B=1,C=0,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphimpactall raised: " + e
+	end
+	try
+		Chk("stzenginegraphimpactallnaive answers A=2, B=1, C=0, X=0", Pairs(stzenginegraphimpactallnaive(xG)), "A=2,B=1,C=0,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphimpactallnaive raised: " + e
+	end
+	try
+		Chk("stzenginegraphlayersall answers A=0, B=1, C=2, X=0", Pairs(stzenginegraphlayersall(xG)), "A=0,B=1,C=2,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphlayersall raised: " + e
+	end
+	try
+		Chk("stzenginegraphdegreeall answers A=1, B=2, C=1, X=0", Pairs(stzenginegraphdegreeall(xG)), "A=1,B=2,C=1,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphdegreeall raised: " + e
+	end
+	try
+		Chk("stzenginegraphindegreeall answers A=0, B=1, C=1, X=0", Pairs(stzenginegraphindegreeall(xG)), "A=0,B=1,C=1,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphindegreeall raised: " + e
+	end
+	try
+		Chk("stzenginegraphoutdegreeall answers A=1, B=1, C=0, X=0", Pairs(stzenginegraphoutdegreeall(xG)), "A=1,B=1,C=0,X=0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphoutdegreeall raised: " + e
+	end
+	try
+		Chk("stzenginegraphlayoutforce answers a lone node where it was seeded", Joined(stzenginegraphlayoutforce([0, 0], [0], [5, 7], 3, 1)), "5,7")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphlayoutforce raised: " + e
+	end
+	try
+		Chk("stzenginegraphlayoutsweep uncrosses 0->3, 1->2: order 0, 1, 3, 2", Joined(stzenginegraphlayoutsweep([0, 0, 0, 1, 2], [1, 0], [0, 0, 1, 1], [0, 1, 2, 3], [0, 2, 4], 1, [0, 1], [3, 2])), "0,1,3,2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphlayoutsweep raised: " + e
+	end
+	try
+		Chk("stzenginegraphlayoutcrossings counts 1 crossing", stzenginegraphlayoutcrossings([0, 1], [3, 2], [0, 0, 1, 1], [1, 2, 1, 2], [0, 2, 4]), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginegraphlayoutcrossings raised: " + e
+	end
+end
+
+# ---- scene 1: the test blocks of graph.zig (52) -------------------------------------------------------------------------
+# Each block's graph and assertions, the blocks for names the bridge does not register (has_edge, remove_edge,
+# node_count, edge_count) left out. Where the block checks less than the whole answer, the whole answer is asserted,
+# computed by hand from the same functions.
+
+func SceneZigTests
+	# A* full: C -> D raised to 99, so A, B, D (cost 10); closed in order A, C (f 1), B (f 5), D (f 10)
+	xG = NewGraph(1, [["A", "B", 5], ["B", "D", 5], ["A", "C", 1], ["C", "D", 20]])
+	Chk("setedgeweight(C, D, 99) answers 1",                stzenginegraphsetedgeweight(xG, "C", "D", 99), 1)
+	xP = stzenginegraphastarplan(xG, "A", "D", 0)
+	Chk("astarplan A -> D: route A, B, D",                 Joined(ItemOf(xP, 1)), "A,B,D")
+	Chk("astarplan A -> D: explored A, C, B, D",           Joined(ItemOf(xP, 2)), "A,C,B,D")
+
+	# A* with a Euclidean heuristic: S -> A -> G (cost 2) beats S -> B -> G (cost 6)
+	xG = NewGraph(1, [["S", "A", 1], ["A", "G", 1], ["S", "B", 1], ["B", "G", 5]])
+	Chk("setcoords(S, 0, 0) answers 1",                    stzenginegraphsetcoords(xG, "S", 0, 0), 1)
+	stzenginegraphsetcoords(xG, "A", 1, 0)
+	stzenginegraphsetcoords(xG, "B", 0, 1)
+	stzenginegraphsetcoords(xG, "G", 2, 0)
+	Chk("astar S -> G, Euclidean: S, A, G",                Joined(stzenginegraphastar(xG, "S", "G", 1)), "S,A,G")
+
+	# k-core: a triangle A, B, C (core 2) and a pendant D (core 1)
+	xG = NewGraph(0, [["A", "B", 1], ["B", "C", 1], ["C", "A", 1], ["A", "D", 1]])
+	Chk("core numbers: A=2, B=2, C=2, D=1",               Pairs(stzenginegraphcorenumbersall(xG)), "A=2,B=2,C=2,D=1")
+
+	# PageRank of a directed 3-cycle: each node 1/3, the sum 1 (a hundred rounds of power iteration: bounded)
+	xG = NewGraph(1, [["A", "B", 1], ["B", "C", 1], ["C", "A", 1]])
+	ChkNear("pagerank of A on a 3-cycle: 1/3",             stzenginegraphpagerankof(xG, "A"), 1.0f / 3.0f, 0.000000001f)
+	ChkNear("pagerank of a 3-cycle sums to 1",             SumOfValues(stzenginegraphpagerankall(xG)), 1.0f, 0.000000001f)
+
+	# A* weighted: coordinates far apart, edges cheap; the scaled heuristic finds s, a, t (cost 2), the raw one s, t
+	xG = NewGraph(1, [["s", "a", 1], ["a", "t", 1], ["s", "t", 3]])
+	stzenginegraphsetcoords(xG, "s", 0, 0)
+	stzenginegraphsetcoords(xG, "a", 5, 0)
+	stzenginegraphsetcoords(xG, "t", 2, 0)
+	Chk("astarweighted s -> t: s, a, t",                   Joined(stzenginegraphastarweighted(xG, "s", "t", 1)), "s,a,t")
+	Chk("astar s -> t, raw Euclidean: s, t (f 3 beats f 4)", Joined(stzenginegraphastar(xG, "s", "t", 1)), "s,t")
+
+	# min-cost max-flow: flow 4, cost 2*2 + 2*3 = 10
+	xG = NewGraph(1, [["s", "a", 2], ["s", "b", 2], ["a", "t", 2], ["b", "t", 2]])
+	stzenginegraphsetedgecost(xG, "s", "a", 1)
+	stzenginegraphsetedgecost(xG, "s", "b", 2)
+	stzenginegraphsetedgecost(xG, "a", "t", 1)
+	stzenginegraphsetedgecost(xG, "b", "t", 1)
+	Chk("mincostmaxflow s -> t: flow 4, cost 10",          Joined(stzenginegraphmincostmaxflow(xG, "s", "t")), "4,10")
+
+	# Louvain, one level: two triangles joined by C - D
+	xG = NewGraph(0, [["A", "B", 1], ["B", "C", 1], ["C", "A", 1], ["D", "E", 1], ["E", "F", 1], ["F", "D", 1], ["C", "D", 1]])
+	Chk("numberofcommunities: 2",                          stzenginegraphnumberofcommunities(xG), 2)
+	Chk("communities: A, B, C | D, E, F",                  Groups(stzenginegraphcommunities(xG)), "A,B,C | D,E,F")
+
+	# max flow 5 and its cut: s -> a (3) and s -> b (2)
+	xG = NewGraph(1, [["s", "a", 3], ["s", "b", 2], ["a", "b", 1], ["a", "t", 2], ["b", "t", 3]])
+	Chk("maxflow s -> t: 5",                               stzenginegraphmaxflow(xG, "s", "t"), 5)
+	Chk("mincut s -> t: s, a | s, b",                      Groups(stzenginegraphmincut(xG, "s", "t")), "s,a | s,b")
+
+	# clustering: a triangle and a pendant; A's coefficient is one division, 1/3
+	xG = NewGraph(0, [["A", "B", 1], ["B", "C", 1], ["C", "A", 1], ["A", "D", 1]])
+	Chk("clustering of A: 1/3",                            stzenginegraphclusteringof(xG, "A"), 1.0f / 3.0f)
+	Chk("clustering of B: 1",                              stzenginegraphclusteringof(xG, "B"), 1)
+	Chk("clustering of D: 0 (one neighbour)",              stzenginegraphclusteringof(xG, "D"), 0)
+
+	# distance metrics on the directed path A -> B -> C -> D -> E: 10 pairs, distances summing to 20
+	xG = NewGraph(1, [["A", "B", 1], ["B", "C", 1], ["C", "D", 1], ["D", "E", 1]])
+	Chk("diameter: 4",                                     stzenginegraphdiameter(xG), 4)
+	Chk("radius: 1",                                       stzenginegraphradius(xG), 1)
+	Chk("eccentricities: A=4, B=3, C=2, D=1, E=0",         Pairs(stzenginegrapheccentricitiesall(xG)), "A=4,B=3,C=2,D=1,E=0")
+	Chk("average path length: 20 / 10 = 2",                stzenginegraphaveragepathlength(xG), 2)
+
+	# centrality on the same path
+	Chk("betweenness: A=0, B=3, C=4, D=3, E=0",            Pairs(stzenginegraphbetweennessall(xG)), "A=0,B=3,C=4,D=3,E=0")
+	Chk("closeness of A: 4 / 10 = 0.4",                    stzenginegraphclosenessof(xG, "A"), 0.4)
+
+	# minimum spanning tree of a square with a diagonal
+	xG = NewGraph(0, [["A", "B", 1], ["B", "C", 2], ["C", "D", 3], ["D", "A", 4], ["A", "C", 5]])
+	Chk("mstedges: A, B, 1 | B, C, 2 | C, D, 3",           Groups(stzenginegraphmstedges(xG)), "A,B,1 | B,C,2 | C,D,3")
+	Chk("mstweight: 6",                                    stzenginegraphmstweight(xG), 6)
+
+	# articulation points and bridges: A - B - C, then the triangle C, D, E
+	xG = NewGraph(0, [["A", "B", 1], ["B", "C", 1], ["C", "D", 1], ["D", "E", 1], ["E", "C", 1]])
+	Chk("articulation points: B, C",                       Joined(stzenginegrapharticulationpoints(xG)), "B,C")
+	Chk("bridges, in the order found: B, C | A, B",        Groups(stzenginegraphbridges(xG)), "B,C | A,B")
+
+	# strongly connected components: the cycle A, B, C and D after it
+	xG = NewGraph(1, [["A", "B", 1], ["B", "C", 1], ["C", "A", 1], ["C", "D", 1]])
+	Chk("numberofscc: 2",                                  stzenginegraphnumberofscc(xG), 2)
+	Chk("strongly connected components: A, B, C | D",      Groups(stzenginegraphstronglyconnectedcomponents(xG)), "A,B,C | D")
+
+	# a disconnected graph has no spanning tree
+	xG = NewGraph(0, [["A", "B", 1]])
+	stzenginegraphaddnode(xG, "X")
+	Chk("mstweight with a lone X: -1",                     stzenginegraphmstweight(xG), -1)
+
+	# visit orders
+	xG = NewGraph(1, [["A", "B", 1], ["A", "C", 1], ["B", "D", 1]])
+	Chk("bfs from A: A, B, C, D",                          Joined(stzenginegraphbfs(xG, "A")), "A,B,C,D")
+	Chk("dfs from A: A, B, D, C",                          Joined(stzenginegraphdfs(xG, "A")), "A,B,D,C")
+
+	# Dijkstra: A, B, D (10) beats A, C, D (21)
+	xG = NewGraph(1, [["A", "B", 5], ["B", "D", 5], ["A", "C", 1], ["C", "D", 20]])
+	Chk("dijkstra A -> D: A, B, D",                        Joined(stzenginegraphdijkstra(xG, "A", "D")), "A,B,D")
+	Chk("dijkstradistance A -> D: 10",                     stzenginegraphdijkstradistance(xG, "A", "D"), 10)
+	Chk("dijkstradistance D -> A: -1, unreachable",        stzenginegraphdijkstradistance(xG, "D", "A"), -1)
+
+	# bipartite: a path is, a triangle is not
+	Chk("a path A - B - C is bipartite",                   stzenginegraphisbipartite(NewGraph(0, [["A", "B", 1], ["B", "C", 1]])), 1)
+	Chk("a triangle is not bipartite",                     stzenginegraphisbipartite(NewGraph(0, [["A", "B", 1], ["B", "C", 1], ["C", "A", 1]])), 0)
+
+	# basic operations: nodes take the next index; a name seen before keeps its own
+	xG = stzenginegraphcreate(1)
+	tI = String(stzenginegraphaddnode(xG, "Alice")) + "," + String(stzenginegraphaddnode(xG, "B")) + "," + String(stzenginegraphaddnode(xG, "C")) + "," + String(stzenginegraphaddnode(xG, "Alice"))
+	Chk("addnode Alice, B, C, Alice: 0, 1, 2, 0",          tI, "0,1,2,0")
+
+	# neighbours, shortest path, path exists, reachable
+	xG = NewGraph(1, [["A", "B", 1], ["A", "C", 1]])
+	Chk("neighbors of A: B, C",                            Joined(stzenginegraphneighbors(xG, "A")), "B,C")
+	xG = NewGraph(1, [["A", "B", 1], ["B", "C", 1], ["A", "D", 1], ["D", "C", 1]])
+	Chk("shortestpath A -> C: A, B, C (B is A's first edge)", Joined(stzenginegraphshortestpath(xG, "A", "C")), "A,B,C")
+	xG = NewGraph(1, [["A", "B", 1], ["B", "C", 1]])
+	stzenginegraphaddnode(xG, "D")
+	Chk("pathexists A -> C: 1",                            stzenginegraphpathexists(xG, "A", "C"), 1)
+	Chk("pathexists A -> D: 0",                            stzenginegraphpathexists(xG, "A", "D"), 0)
+	Chk("reachable from A: B, C",                          Joined(stzenginegraphreachable(xG, "A")), "B,C")
+
+	# components, topological order, cycles, degrees, an undirected edge
+	xG = NewGraph(0, [["A", "B", 1]])
+	stzenginegraphaddnode(xG, "C")
+	Chk("connected components of A - B and C: 2",          stzenginegraphconnectedcomponents(xG), 2)
+	Chk("topological sort of A->B, B->C, A->C: A, B, C",   Joined(stzenginegraphtopologicalsort(NewGraph(1, [["A", "B", 1], ["B", "C", 1], ["A", "C", 1]]))), "A,B,C")
+	xG = NewGraph(1, [["A", "B", 1], ["B", "C", 1]])
+	Chk("A -> B -> C has no cycle",                        stzenginegraphhascycle(xG), 0)
+	stzenginegraphaddedge(xG, "C", "A", 1)
+	Chk("with C -> A it has one",                          stzenginegraphhascycle(xG), 1)
+	xG = NewGraph(1, [["A", "B", 1], ["A", "C", 1], ["B", "C", 1]])
+	Chk("outdegree of A: 2",                               stzenginegraphoutdegree(xG, "A"), 2)
+	Chk("indegree of A: 0",                                stzenginegraphindegree(xG, "A"), 0)
+	Chk("indegree of C: 2",                                stzenginegraphindegree(xG, "C"), 2)
+	xG = NewGraph(0, [["A", "B", 1]])
+	Chk("an undirected A - B: B's neighbour is A",         Joined(stzenginegraphneighbors(xG, "B")), "A")
+end
+
+# ---- scene 2: building a graph (26) -----------------------------------------------------------------------------------
+
+func SceneBuilding
+	xG = stzenginegraphcreate(0)
+	Chk("addnode a on an empty graph: 0",                  stzenginegraphaddnode(xG, "a"), 0)
+	Chk("addnode b: 1",                                    stzenginegraphaddnode(xG, "b"), 1)
+	Chk("addnode a again: 0, its own index",               stzenginegraphaddnode(xG, "a"), 0)
+	Chk("addedge a - c adds c: answers 1",                 stzenginegraphaddedge(xG, "a", "c", 1), 1)
+	Chk("addnode c: 2, the index the edge gave it",        stzenginegraphaddnode(xG, "c"), 2)
+	Chk("addedge a - c again: 1, nothing added",           stzenginegraphaddedge(xG, "a", "c", 7), 1)
+	Chk("neighbors of a: c, once",                         Joined(stzenginegraphneighbors(xG, "a")), "c")
+	Chk("neighbors of c: a (undirected)",                  Joined(stzenginegraphneighbors(xG, "c")), "a")
+
+	xG = NewGraph(1, [["x", "y", 1], ["x", "y", 2]])
+	Chk("a directed x -> y added twice is one edge",       Joined(stzenginegraphneighbors(xG, "x")), "y")
+	Chk("outdegree of x: 1",                               stzenginegraphoutdegree(xG, "x"), 1)
+	Chk("the first weight stays: x -> y costs 1",          stzenginegraphdijkstradistance(xG, "x", "y"), 1)
+
+	# a self-loop: a cycle for hascycle, nothing for the layering
+	xG = stzenginegraphcreate(1)
+	Chk("addedge s -> s answers 1",                        stzenginegraphaddedge(xG, "s", "s", 1), 1)
+	Chk("neighbors of s: s",                               Joined(stzenginegraphneighbors(xG, "s")), "s")
+	Chk("a self-loop is a cycle",                          stzenginegraphhascycle(xG), 1)
+	Chk("layers of a self-loop: s=0",                      Pairs(stzenginegraphlayersall(xG)), "s=0")
+	xG = NewGraph(0, [["u", "u", 1]])
+	Chk("an undirected self-loop is stored twice: u, u",   Joined(stzenginegraphneighbors(xG, "u")), "u,u")
+
+	# names are bytes, answered whole
+	xG = NewGraph(1, [["hub", "a" + $tNL + "b", 1], ["hub", "c", 1]])
+	xN = stzenginegraphneighbors(xG, "hub")
+	Chk("a name holding a newline is one name: 2 neighbours", CountOf(xN), 2)
+	Chk("  and it comes back whole",                        ItemOf(xN, 1), "a" + $tNL + "b")
+	xG = stzenginegraphcreate(1)
+	stzenginegraphaddnode(xG, "")
+	Chk("bfs from a lone node named by the empty text: one name", CountOf(stzenginegraphbfs(xG, "")), 1)
+	xG = NewGraph(1, [["é", "ü", 1]])
+	Chk("a UTF-8 name comes back as given",                Joined(stzenginegraphneighbors(xG, "é")), "ü")
+
+	# an undirected edge's weight is kept per direction: setedgeweight changes one
+	xG = NewGraph(0, [["p", "q", 3]])
+	Chk("indegree of p in an undirected p - q: 1",         stzenginegraphindegree(xG, "p"), 1)
+	Chk("setedgeweight(p, q, 5) answers 1",                stzenginegraphsetedgeweight(xG, "p", "q", 5), 1)
+	Chk("  p -> q now costs 5",                            stzenginegraphdijkstradistance(xG, "p", "q"), 5)
+	Chk("  q -> p still costs 3",                          stzenginegraphdijkstradistance(xG, "q", "p"), 3)
+	Chk("setcoords of an unknown node answers 0",          stzenginegraphsetcoords(xG, "zz", 1, 1), 0)
+	Chk("setedgecost of an edge that is not there answers 0", stzenginegraphsetedgecost(xG, "p", "zz", 1), 0)
+end
+
+# ---- scene 3: traversals (29) -----------------------------------------------------------------------------------------
+# T: A -> B, A -> C, B -> D, C -> D, D -> E, F -> G (node order A, B, C, D, E, F, G).
+
+func SceneTraversals
+	xG = NewGraph(1, [["A", "B", 1], ["A", "C", 1], ["B", "D", 1], ["C", "D", 1], ["D", "E", 1], ["F", "G", 1]])
+	Chk("bfs from A: A, B, C, D, E",                       Joined(stzenginegraphbfs(xG, "A")), "A,B,C,D,E")
+	Chk("dfs from A: A, B, D, E, C",                       Joined(stzenginegraphdfs(xG, "A")), "A,B,D,E,C")
+	Chk("reachable from A, in node order: B, C, D, E",     Joined(stzenginegraphreachable(xG, "A")), "B,C,D,E")
+	Chk("reachable from F: G",                             Joined(stzenginegraphreachable(xG, "F")), "G")
+	Chk("reachable from E: nothing",                       CountOf(stzenginegraphreachable(xG, "E")), 0)
+	Chk("shortestpath A -> E: A, B, D, E",                 Joined(stzenginegraphshortestpath(xG, "A", "E")), "A,B,D,E")
+	Chk("shortestpath A -> F: none",                       CountOf(stzenginegraphshortestpath(xG, "A", "F")), 0)
+	Chk("shortestpath A -> A: A",                          Joined(stzenginegraphshortestpath(xG, "A", "A")), "A")
+	Chk("pathexists A -> E: 1",                            stzenginegraphpathexists(xG, "A", "E"), 1)
+	Chk("pathexists E -> A: 0",                            stzenginegraphpathexists(xG, "E", "A"), 0)
+	Chk("pathexists A -> A: 1",                            stzenginegraphpathexists(xG, "A", "A"), 1)
+	Chk("pathexists to an unknown node: 0",                stzenginegraphpathexists(xG, "A", "nope"), 0)
+	Chk("topological sort: A, F, B, C, G, D, E",           Joined(stzenginegraphtopologicalsort(xG)), "A,F,B,C,G,D,E")
+	Chk("no cycle",                                        stzenginegraphhascycle(xG), 0)
+	Chk("indegree of D: 2",                                stzenginegraphindegree(xG, "D"), 2)
+	Chk("outdegree of A: 2",                               stzenginegraphoutdegree(xG, "A"), 2)
+	Chk("indegree of an unknown node: 0",                  stzenginegraphindegree(xG, "nope"), 0)
+	Chk("neighbors of A: B, C",                            Joined(stzenginegraphneighbors(xG, "A")), "B,C")
+	Chk("neighbors of E: none",                            CountOf(stzenginegraphneighbors(xG, "E")), 0)
+	Chk("neighbors of an unknown node: none",              CountOf(stzenginegraphneighbors(xG, "nope")), 0)
+	Chk("bfs from an unknown node: none",                  CountOf(stzenginegraphbfs(xG, "nope")), 0)
+	stzenginegraphaddedge(xG, "E", "A", 1)
+	Chk("with E -> A: a cycle",                            stzenginegraphhascycle(xG), 1)
+	Chk("  and no topological order",                      CountOf(stzenginegraphtopologicalsort(xG)), 0)
+
+	# an undirected graph: three components, no topological order, no directed cycle
+	xG = NewGraph(0, [["a", "b", 1], ["c", "d", 1]])
+	stzenginegraphaddnode(xG, "e")
+	Chk("undirected a - b, c - d, e: 3 components",        stzenginegraphconnectedcomponents(xG), 3)
+	Chk("an undirected graph has no topological order",    CountOf(stzenginegraphtopologicalsort(xG)), 0)
+	Chk("hascycle of an undirected graph: 0",              stzenginegraphhascycle(xG), 0)
+
+	# DFS on a node with many unvisited neighbours: S -> B1..B5, B1 -> W, B2..B5. W is B1's first edge, explored
+	# first; every node S reaches is visited
+	xG = NewGraph(1, [["S", "B1", 1], ["S", "B2", 1], ["S", "B3", 1], ["S", "B4", 1], ["S", "B5", 1], ["B1", "W", 1], ["B1", "B2", 1], ["B1", "B3", 1], ["B1", "B4", 1], ["B1", "B5", 1]])
+	Chk("dfs from S: S, B1, W, B2, B3, B4, B5",            Joined(stzenginegraphdfs(xG, "S")), "S,B1,W,B2,B3,B4,B5")
+	Chk("reachable from S: B1, B2, B3, B4, B5, W",         Joined(stzenginegraphreachable(xG, "S")), "B1,B2,B3,B4,B5,W")
+	Chk("bfs from S: S, B1, B2, B3, B4, B5, W",            Joined(stzenginegraphbfs(xG, "S")), "S,B1,B2,B3,B4,B5,W")
+end
+
+# ---- scene 4: weighted paths and A* (26) ------------------------------------------------------------------------------
+# Wt: A -> B (4), A -> C (1), C -> B (2), B -> D (1), C -> D (5), D -> E (3). The least path to E: A, C, B, D, E = 7.
+
+func SceneWeighted
+	xG = NewGraph(1, [["A", "B", 4], ["A", "C", 1], ["C", "B", 2], ["B", "D", 1], ["C", "D", 5], ["D", "E", 3]])
+	Chk("dijkstra A -> E: A, C, B, D, E",                  Joined(stzenginegraphdijkstra(xG, "A", "E")), "A,C,B,D,E")
+	Chk("dijkstradistance A -> E: 7",                      stzenginegraphdijkstradistance(xG, "A", "E"), 7)
+	Chk("dijkstradistance A -> D: 4",                      stzenginegraphdijkstradistance(xG, "A", "D"), 4)
+	Chk("dijkstradistance E -> A: -1",                     stzenginegraphdijkstradistance(xG, "E", "A"), -1)
+	Chk("dijkstradistance A -> A: 0",                      stzenginegraphdijkstradistance(xG, "A", "A"), 0)
+	Chk("dijkstradistance to an unknown node: -1",         stzenginegraphdijkstradistance(xG, "A", "zz"), -1)
+	Chk("dijkstra A -> A: A",                              Joined(stzenginegraphdijkstra(xG, "A", "A")), "A")
+	Chk("dijkstra E -> A: none",                           CountOf(stzenginegraphdijkstra(xG, "E", "A")), 0)
+	Chk("astar A -> E, no heuristic: A, C, B, D, E",       Joined(stzenginegraphastar(xG, "A", "E", 0)), "A,C,B,D,E")
+	xP = stzenginegraphastarplan(xG, "A", "E", 0)
+	Chk("astarplan A -> E: route A, C, B, D, E",           Joined(ItemOf(xP, 1)), "A,C,B,D,E")
+	Chk("astarplan A -> E: closed A, C, B, D, E",          Joined(ItemOf(xP, 2)), "A,C,B,D,E")
+	xP = stzenginegraphastarplan(xG, "E", "A", 0)
+	Chk("astarplan E -> A: no route",                      CountOf(ItemOf(xP, 1)), 0)
+	Chk("astarplan E -> A: E closed, nothing after",       Joined(ItemOf(xP, 2)), "E")
+	Chk("astar to an unknown node: none",                  CountOf(stzenginegraphastar(xG, "A", "zz", 0)), 0)
+
+	# raising A -> C to 10 moves the path
+	Chk("setedgeweight(A, C, 10) answers 1",               stzenginegraphsetedgeweight(xG, "A", "C", 10), 1)
+	Chk("  dijkstra A -> E: A, B, D, E",                   Joined(stzenginegraphdijkstra(xG, "A", "E")), "A,B,D,E")
+	Chk("  dijkstradistance A -> E: 8",                    stzenginegraphdijkstradistance(xG, "A", "E"), 8)
+	Chk("setedgeweight to an unknown node answers 0",      stzenginegraphsetedgeweight(xG, "A", "zz", 1), 0)
+	Chk("setedgeweight of B -> A, no such edge, answers 0", stzenginegraphsetedgeweight(xG, "B", "A", 1), 0)
+
+	# Dijkstra reads a weight of 0 as 0; A* reads a weight that is not positive as 1
+	xG = NewGraph(1, [["X", "Y", 0], ["X", "M", 0.5], ["M", "Y", 0.25]])
+	Chk("dijkstra X -> Y over a 0 weight: X, Y",           Joined(stzenginegraphdijkstra(xG, "X", "Y")), "X,Y")
+	Chk("dijkstradistance X -> Y: 0",                      stzenginegraphdijkstradistance(xG, "X", "Y"), 0)
+	Chk("astar X -> Y: X, M, Y (0.75 beats the 1 a 0 counts)", Joined(stzenginegraphastar(xG, "X", "Y", 0)), "X,M,Y")
+
+	# dyadic weights add exactly
+	xG = NewGraph(1, [["P", "Q", 0.25], ["Q", "R", 0.5], ["P", "R", 1]])
+	Chk("dijkstra P -> R: P, Q, R",                        Joined(stzenginegraphdijkstra(xG, "P", "R")), "P,Q,R")
+	Chk("dijkstradistance P -> R: 0.75",                   stzenginegraphdijkstradistance(xG, "P", "R"), 0.75)
+
+	# Manhattan heuristic, two paths of cost 2: on an f tie the lower node index is taken, so S, A, G
+	xG = NewGraph(1, [["S", "A", 1], ["A", "G", 1], ["S", "B", 1], ["B", "G", 1]])
+	stzenginegraphsetcoords(xG, "S", 0, 0)
+	stzenginegraphsetcoords(xG, "A", 0, 1)
+	stzenginegraphsetcoords(xG, "B", 1, 0)
+	stzenginegraphsetcoords(xG, "G", 1, 1)
+	Chk("astar S -> G, Manhattan: S, A, G",                Joined(stzenginegraphastar(xG, "S", "G", 2)), "S,A,G")
+	Chk("astarweighted S -> G, Manhattan: S, A, G",        Joined(stzenginegraphastarweighted(xG, "S", "G", 2)), "S,A,G")
+end
+
+# ---- scene 5: flows and spanning trees (16) ---------------------------------------------------------------------------
+
+func SceneFlows
+	xG = NewGraph(1, [["s", "t", 0]])
+	Chk("maxflow over a weight of 0: capacity 1",          stzenginegraphmaxflow(xG, "s", "t"), 1)
+	Chk("maxflow s -> s: 0",                               stzenginegraphmaxflow(xG, "s", "s"), 0)
+	Chk("maxflow to an unknown node: 0",                   stzenginegraphmaxflow(xG, "s", "zz"), 0)
+	Chk("mincostmaxflow to an unknown node: 0, 0",         Joined(stzenginegraphmincostmaxflow(xG, "s", "zz")), "0,0")
+	Chk("mincostmaxflow s -> s: 0, 0",                     Joined(stzenginegraphmincostmaxflow(xG, "s", "s")), "0,0")
+
+	xG = NewGraph(1, [["s", "a", 1], ["a", "t", 1]])
+	stzenginegraphsetedgecost(xG, "s", "a", 0.5)
+	stzenginegraphsetedgecost(xG, "a", "t", 0.25)
+	Chk("mincostmaxflow at dyadic costs: flow 1, cost 0.75", Joined(stzenginegraphmincostmaxflow(xG, "s", "t")), "1,0.75")
+
+	# the cut sits at the far end when the far edges are the narrow ones
+	xG = NewGraph(1, [["s", "a", 5], ["s", "b", 5], ["a", "t", 1], ["b", "t", 1]])
+	Chk("maxflow through two narrow last edges: 2",        stzenginegraphmaxflow(xG, "s", "t"), 2)
+	Chk("mincut: a, t | b, t",                             Groups(stzenginegraphmincut(xG, "s", "t")), "a,t | b,t")
+	Chk("mincut s -> s: none",                             CountOf(stzenginegraphmincut(xG, "s", "s")), 0)
+
+	xG = NewGraph(0, [["A", "B", 0.25], ["B", "C", 0.5], ["C", "A", 1]])
+	Chk("mstweight of a dyadic triangle: 0.75",            stzenginegraphmstweight(xG), 0.75)
+	Chk("mstedges: A, B, 0.25 | B, C, 0.5",                Groups(stzenginegraphmstedges(xG)), "A,B,0.25 | B,C,0.5")
+
+	# a directed graph's spanning tree reads every edge as undirected
+	xG = NewGraph(1, [["A", "B", 2], ["B", "A", 1]])
+	Chk("mstweight of A -> B (2), B -> A (1): 1",          stzenginegraphmstweight(xG), 1)
+	Chk("mstedges: A, B, 1",                               Groups(stzenginegraphmstedges(xG)), "A,B,1")
+
+	xG = stzenginegraphcreate(0)
+	Chk("mstweight of an empty graph: -1",                 stzenginegraphmstweight(xG), -1)
+	stzenginegraphaddnode(xG, "solo")
+	Chk("mstweight of one node: 0",                        stzenginegraphmstweight(xG), 0)
+	Chk("mstedges of one node: none",                      CountOf(stzenginegraphmstedges(xG)), 0)
+end
+
+# ---- scene 6: structure (13) ------------------------------------------------------------------------------------------
+
+func SceneStructure
+	Chk("an undirected square is bipartite",               stzenginegraphisbipartite(NewGraph(0, [["A", "B", 1], ["B", "C", 1], ["C", "D", 1], ["D", "A", 1]])), 1)
+	Chk("A->B, C->B, C->D, A->D (a square read both ways) is bipartite", stzenginegraphisbipartite(NewGraph(1, [["A", "B", 1], ["C", "B", 1], ["C", "D", 1], ["A", "D", 1]])), 1)
+	Chk("A->B, B->C, A->C (a triangle read both ways) is not", stzenginegraphisbipartite(NewGraph(1, [["A", "B", 1], ["B", "C", 1], ["A", "C", 1]])), 0)
+	Chk("an empty graph is bipartite",                     stzenginegraphisbipartite(stzenginegraphcreate(1)), 1)
+
+	xG = NewGraph(1, [["A", "B", 1], ["B", "A", 1], ["C", "D", 1], ["D", "C", 1], ["B", "C", 1]])
+	Chk("two cycles joined one way: 2 components",         stzenginegraphnumberofscc(xG), 2)
+	Chk("  A, B | C, D",                                   Groups(stzenginegraphstronglyconnectedcomponents(xG)), "A,B | C,D")
+
+	xG = NewGraph(0, [["A", "B", 1], ["B", "C", 1], ["C", "D", 1], ["D", "A", 1]])
+	Chk("a cycle has no articulation point",               CountOf(stzenginegrapharticulationpoints(xG)), 0)
+	Chk("  and no bridge",                                 CountOf(stzenginegraphbridges(xG)), 0)
+
+	xG = NewGraph(0, [["K", "L1", 1], ["K", "L2", 1], ["K", "L3", 1]])
+	Chk("a star's centre is its articulation point",       Joined(stzenginegrapharticulationpoints(xG)), "K")
+	Chk("  and every edge a bridge, in the order found",   Groups(stzenginegraphbridges(xG)), "K,L1 | K,L2 | K,L3")
+
+	xG = stzenginegraphcreate(0)
+	stzenginegraphaddnode(xG, "a")
+	stzenginegraphaddnode(xG, "b")
+	stzenginegraphaddnode(xG, "c")
+	Chk("three lone nodes: 3 communities",                 stzenginegraphnumberofcommunities(xG), 3)
+	Chk("  a | b | c",                                     Groups(stzenginegraphcommunities(xG)), "a | b | c")
+	Chk("  and 3 components",                              stzenginegraphconnectedcomponents(xG), 3)
+end
+
+# ---- scene 7: per-node metrics (22) -----------------------------------------------------------------------------------
+
+func SceneMetrics
+	# PageRank of A -> B, B dangling: a = 0.075 + 0.425 b and a + b = 1, so a = 0.5 / 1.425 (converged to rounding)
+	xG = NewGraph(1, [["A", "B", 1]])
+	ChkNear("pagerank of A in A -> B: 0.5 / 1.425",        stzenginegraphpagerankof(xG, "A"), 0.5f / 1.425f, 0.000000000001f)
+	ChkNear("pagerank of B: 0.925 / 1.425",                stzenginegraphpagerankof(xG, "B"), 0.925f / 1.425f, 0.000000000001f)
+	Chk("pagerankof an unknown node: 0",                   stzenginegraphpagerankof(xG, "zz"), 0)
+	Chk("closenessof an unknown node: 0",                  stzenginegraphclosenessof(xG, "zz"), 0)
+
+	# the undirected path A - B - C
+	xG = NewGraph(0, [["A", "B", 1], ["B", "C", 1]])
+	Chk("closeness: A=2/3, B=1, C=2/3",                    Pairs(stzenginegraphclosenessall(xG)), "A=" + String(2.0f / 3.0f) + ",B=1,C=" + String(2.0f / 3.0f))
+	Chk("betweenness, halved for an undirected graph: A=0, B=1, C=0", Pairs(stzenginegraphbetweennessall(xG)), "A=0,B=1,C=0")
+	Chk("eccentricities: A=2, B=1, C=2",                   Pairs(stzenginegrapheccentricitiesall(xG)), "A=2,B=1,C=2")
+	Chk("diameter: 2",                                     stzenginegraphdiameter(xG), 2)
+	Chk("radius: 1",                                       stzenginegraphradius(xG), 1)
+	Chk("average path length: 8 / 6",                      stzenginegraphaveragepathlength(xG), 4.0f / 3.0f)
+	Chk("impact: every node reaches the other two",        Pairs(stzenginegraphimpactall(xG)), "A=2,B=2,C=2")
+
+	# the complete graph on four nodes
+	xG = NewGraph(0, [["A", "B", 1], ["A", "C", 1], ["A", "D", 1], ["B", "C", 1], ["B", "D", 1], ["C", "D", 1]])
+	Chk("K4 core numbers: 3 each",                         Pairs(stzenginegraphcorenumbersall(xG)), "A=3,B=3,C=3,D=3")
+	Chk("K4 clustering: 1 each",                           Pairs(stzenginegraphclusteringall(xG)), "A=1,B=1,C=1,D=1")
+
+	# the DAG A -> B, B -> C, A -> C, D -> C
+	xG = NewGraph(1, [["A", "B", 1], ["B", "C", 1], ["A", "C", 1], ["D", "C", 1]])
+	Chk("impact: A=2, B=1, C=0, D=1",                      Pairs(stzenginegraphimpactall(xG)), "A=2,B=1,C=0,D=1")
+	Chk("impact, one BFS per node: the same",              Pairs(stzenginegraphimpactallnaive(xG)), "A=2,B=1,C=0,D=1")
+	Chk("layers (longest path): A=0, B=1, C=2, D=0",       Pairs(stzenginegraphlayersall(xG)), "A=0,B=1,C=2,D=0")
+	Chk("degree: A=2, B=2, C=3, D=1",                      Pairs(stzenginegraphdegreeall(xG)), "A=2,B=2,C=3,D=1")
+	Chk("indegree: A=0, B=1, C=3, D=0",                    Pairs(stzenginegraphindegreeall(xG)), "A=0,B=1,C=3,D=0")
+	Chk("outdegree: A=2, B=1, C=0, D=1",                   Pairs(stzenginegraphoutdegreeall(xG)), "A=2,B=1,C=0,D=1")
+
+	# a cycle: impact counts the other node, never the node itself; layers never settle and are refused
+	xG = NewGraph(1, [["A", "B", 1], ["B", "A", 1]])
+	Chk("impact on A <-> B: A=1, B=1",                     Pairs(stzenginegraphimpactall(xG)), "A=1,B=1")
+	Chk("layers of a cycle: refused, an empty list",       CountOf(stzenginegraphlayersall(xG)), 0)
+	Chk("impact of a graph with no node: an empty list",   CountOf(stzenginegraphimpactall(stzenginegraphcreate(1))), 0)
+end
+
+# ---- scene 8: the layout (26) -----------------------------------------------------------------------------------------
+
+func SceneLayout
+	# crossings: K2,2 has one; a chain none; three edges in reverse order three
+	Chk("crossings of K2,2 at positions 1, 2: 1",          stzenginegraphlayoutcrossings([0, 0, 1, 1], [2, 3, 2, 3], [0, 0, 1, 1], [1, 2, 1, 2], [0, 2, 4]), 1)
+	Chk("crossings of a chain of three ranks: 0",          stzenginegraphlayoutcrossings([0, 1], [1, 2], [0, 1, 2], [1, 1, 1], [0, 1, 2, 3]), 0)
+	Chk("crossings of 0->5, 1->4, 2->3: 3",                stzenginegraphlayoutcrossings([0, 1, 2], [5, 4, 3], [0, 0, 0, 1, 1, 1], [1, 2, 3, 1, 2, 3], [0, 3, 6]), 3)
+	Chk("crossings with an empty list: -1",                stzenginegraphlayoutcrossings([], [1], [0, 1], [1, 1], [0, 1, 2]), -1)
+
+	# sweep: the reversal is undone; a tie of barycentres is broken by id, and a sweep that finds no fewer crossings
+	# keeps the input order
+	Chk("sweep undoes 0->5, 1->4, 2->3: 0, 1, 2, 5, 4, 3", Joined(stzenginegraphlayoutsweep([0, 0, 0, 0, 1, 2, 3], [2, 1, 0], [0, 0, 0, 1, 1, 1], [0, 1, 2, 3, 4, 5], [0, 3, 6], 1, [0, 1, 2], [5, 4, 3])), "0,1,2,5,4,3")
+	Chk("sweep with no crossing to remove keeps 0, 2, 1",  Joined(stzenginegraphlayoutsweep([0, 0, 1, 2], [0, 0], [0, 1, 1], [0, 2, 1], [0, 1, 3], 2, [0, 0], [1, 2])), "0,2,1")
+	Chk("sweep with an empty list answers nothing",        stzenginegraphlayoutsweep([0, 0, 1], [0], [0, 1], [0, 1], [0, 1, 2], 1, [], [1]), "")
+
+	# coordinates of a root over two children: the children pool to -0.5 and 0.5, and the root, snapped onto its
+	# first child and centred again, stands at 0 (every value a half: exact)
+	Chk("coords of 0 over 1, 2: 0, -0.5, 0.5",             Joined(stzenginegraphlayoutcoords([0, 0, 1, 2], [0, 0], [0, 2, 2, 2], [1, 2], [0, 1, 2], [0, 1, 3], 1, 1, [], [], [])), "0,-0.5,0.5")
+	Chk("  with a half-width demand of 0.5 on each child: 0, -1, 1", Joined(stzenginegraphlayoutcoords([0, 0, 1, 2], [0, 0], [0, 2, 2, 2], [1, 2], [0, 1, 2], [0, 1, 3], 1, 1, [0, 0.5, 0.5], [], [])), "0,-1,1")
+	Chk("a malformed CSR answers the even spread: 0, 0, 2", Joined(stzenginegraphlayoutcoords([0, 0], [0], [0, 2, 2, 2], [1, 2], [0, 1, 2], [0, 1, 3], 2, 1, [], [], [])), "0,0,2")
+	Chk("a separation that is not positive: the even spread, 0, 0, -1", Joined(stzenginegraphlayoutcoords([0, 0, 1, 2], [0, 0], [0, 2, 2, 2], [1, 2], [0, 1, 2], [0, 1, 3], -1, 1, [], [], [])), "0,0,-1")
+	Chk("coords with an empty list answers nothing",       stzenginegraphlayoutcoords([], [0, 0], [0, 2, 2, 2], [1, 2], [0, 1, 2], [0, 1, 3], 1, 1), "")
+
+	# a root over three children, the first with a child of its own; no relaxation (0 iterations). The flow rule
+	# puts the root over the child that carries on (x 0); peers put it over the median child (x 1)
+	Chk("coords, flow rule, 8 arguments: 0, 0, 1, 2, 0",   Joined(stzenginegraphlayoutcoords([0, 0, 1, 2, 3, 4], [0, 0, 0, 1], [0, 3, 4, 4, 4, 4], [1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 4, 5], 1, 0)), "0,0,1,2,0")
+	Chk("coords, flow rule, 11 arguments: 0, 0, 1, 2, 0",  Joined(stzenginegraphlayoutcoords([0, 0, 1, 2, 3, 4], [0, 0, 0, 1], [0, 3, 4, 4, 4, 4], [1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 4, 5], 1, 0, [], [], [])), "0,0,1,2,0")
+	Chk("coords, peers: 1, 0, 1, 2, 0",                    Joined(stzenginegraphlayoutcoords([0, 0, 1, 2, 3, 4], [0, 0, 0, 1], [0, 3, 4, 4, 4, 4], [1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 4, 5], 1, 0, [], [], [1])), "1,0,1,2,0")
+	Chk("coords: the tenth argument (pins) is not read",   Joined(stzenginegraphlayoutcoords([0, 0, 1, 2, 3, 4], [0, 0, 0, 1], [0, 3, 4, 4, 4, 4], [1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 4, 5], 1, 0, [], 5, [])), "0,0,1,2,0")
+
+	# snap: a parent half a slot from its only child moves onto it, and the leaf follows
+	Chk("snapalign 0 -> 1 at x 0 and 0.5: 0.5, 0.5",       Joined(stzenginegraphlayoutsnapalign([0, 0, 1], [0], [0, 1, 1], [1], [0, 1], [0, 1, 2], 1, [], [0, 0.5])), "0.5,0.5")
+	Chk("snapalign with x of another length: x unchanged", Joined(stzenginegraphlayoutsnapalign([0, 0, 1], [0], [0, 1, 1], [1], [0, 1], [0, 1, 2], 1, [], [3])), "3")
+	Chk("snapalign with an empty x answers nothing",       stzenginegraphlayoutsnapalign([0, 0, 1], [0], [0, 1, 1], [1], [0, 1], [0, 1, 2], 1, [], []), "")
+
+	# force, in f32: two nodes 2 apart, k = 2, repel by k*k/d^2 * d = 2 each (exact)
+	Chk("force, one round: -2, 0, 4, 0",                   Joined(stzenginegraphlayoutforce([0, 0, 0], [0], [0, 0, 2, 0], 1, 2)), "-2,0,4,0")
+	# node 0 attracted to node 1 along its edge: -1 of repulsion and +8 of attraction (d / k * d = 4 / 2 * 4)
+	Chk("force with the edge 0 -> 1: 7, 0, 5, 0",          Joined(stzenginegraphlayoutforce([0, 1, 1], [1], [0, 0, 4, 0], 1, 2)), "7,0,5,0")
+	# a second round, at 6 apart: each moves 4/36 * 6 = 2/3 (f32: bounded)
+	xF = stzenginegraphlayoutforce([0, 0, 0], [0], [0, 0, 2, 0], 2, 2)
+	ChkNear("force, two rounds: x of node 0 near -2 - 2/3", ItemOf(xF, 1), -2.0f - 2.0f / 3.0f, 0.00001f)
+	ChkNear("  x of node 1 near 4 + 2/3",                  ItemOf(xF, 3), 4.0f + 2.0f / 3.0f, 0.00001f)
+	# two nodes 0.05 apart, k = 10: a push of about 500, capped at the first round's temperature, 100
+	xF = stzenginegraphlayoutforce([0, 0, 0], [0], [0, 0, 0.05, 0], 1, 10)
+	ChkNear("force capped by the temperature: x of node 0 near -100", ItemOf(xF, 1), -100.0f, 0.001f)
+	ChkNear("  x of node 1 near 100.05",                   ItemOf(xF, 3), 100.05f, 0.001f)
+	Chk("force on an odd-length seed: its last number untouched", Joined(stzenginegraphlayoutforce([0, 0], [0], [1, 2, 3], 2, 1)), "1,2,3")
+end
+
+# ---- scene 9: size (26) -----------------------------------------------------------------------------------------------
+# B: a hub with 1,200 neighbours named hub-leaf-0001 .. hub-leaf-1200 (13 bytes: 16,799 bytes joined) and a chain
+# chain-node-0001 -> .. -> chain-node-1200 (15 bytes: 19,199 bytes joined). L: a -> (300 x's) -> b.
+
+func SceneSize
+	xB = stzenginegraphcreate(1)
+	for i = 1 to 1199
+		stzenginegraphaddedge(xB, "chain-node-" + Four(i), "chain-node-" + Four(i + 1), 1)
+	end
+	for i = 1 to 1200
+		stzenginegraphaddedge(xB, "hub", "hub-leaf-" + Four(i), 1)
+	end
+	tFirst = "chain-node-0001"
+	tLast = "chain-node-1200"
+	xN = stzenginegraphneighbors(xB, "hub")
+	Chk("neighbors of the hub: 1,200 names",               CountOf(xN), 1200)
+	Chk("  the first: hub-leaf-0001",                      ItemOf(xN, 1), "hub-leaf-0001")
+	Chk("  the last, whole: hub-leaf-1200",                ItemOf(xN, 1200), "hub-leaf-1200")
+	Chk("reachable from the hub: 1,200 names",             CountOf(stzenginegraphreachable(xB, "hub")), 1200)
+	xP = stzenginegraphshortestpath(xB, tFirst, tLast)
+	Chk("shortestpath along the chain: 1,200 names",       CountOf(xP), 1200)
+	Chk("  ending at chain-node-1200",                     ItemOf(xP, 1200), tLast)
+	Chk("bfs along the chain: 1,200 names",                CountOf(stzenginegraphbfs(xB, tFirst)), 1200)
+	Chk("dfs along the chain: 1,200 names",                CountOf(stzenginegraphdfs(xB, tFirst)), 1200)
+	Chk("dijkstra along the chain: 1,200 names",           CountOf(stzenginegraphdijkstra(xB, tFirst, tLast)), 1200)
+	Chk("dijkstradistance along the chain: 1199",          stzenginegraphdijkstradistance(xB, tFirst, tLast), 1199)
+	xP = stzenginegraphastar(xB, tFirst, tLast, 0)
+	Chk("astar along the chain: 1,200 names (past 8 KB)",  CountOf(xP), 1200)
+	Chk("  ending at chain-node-1200, whole",              ItemOf(xP, 1200), tLast)
+	Chk("astarweighted along the chain: 1,200 names",      CountOf(stzenginegraphastarweighted(xB, tFirst, tLast, 0)), 1200)
+	xP = stzenginegraphastarplan(xB, tFirst, tLast, 0)
+	Chk("astarplan route: 1,200 names",                    CountOf(ItemOf(xP, 1)), 1200)
+	Chk("astarplan explored: 1,200 names (past 16 KB)",    CountOf(ItemOf(xP, 2)), 1200)
+	Chk("  the last closed: chain-node-1200, whole",       ItemOf(ItemOf(xP, 2), 1200), tLast)
+	Chk("topological sort of B: 2,401 names",              CountOf(stzenginegraphtopologicalsort(xB)), 2401)
+	stzenginegraphfree(xB)
+
+	tLong = Copy("x", 300)
+	xL = NewGraph(1, [[tLong, "b", 1], ["a", tLong, 1]])
+	xT = stzenginegraphtopologicalsort(xL)
+	Chk("topological sort a, (300 bytes), b: the long name whole", ItemOf(xT, 2), tLong)
+	Chk("degreeall: the long name whole",                  ItemOf(ItemOf(stzenginegraphdegreeall(xL), 1), 1), tLong)
+	Chk("betweennessof the long name: 1 (a -> b passes it)", stzenginegraphbetweennessof(xL, tLong), 1)
+	Chk("strongly connected components: a | (long) | b, the long name whole", ItemOf(ItemOf(stzenginegraphstronglyconnectedcomponents(xL), 2), 1), tLong)
+	Chk("mstedges: the long name whole",                   ItemOf(ItemOf(stzenginegraphmstedges(xL), 1), 1), tLong)
+	Chk("neighbors of a: the long name whole",             ItemOf(stzenginegraphneighbors(xL, "a"), 1), tLong)
+
+	# impact is refused past 20,000 nodes (its bitset is n*n/8 bytes), and answered at 20,000
+	xI = stzenginegraphcreate(1)
+	for i = 1 to 20000
+		stzenginegraphaddnode(xI, "n" + String(i))
+	end
+	Chk("impact of 20,000 lone nodes: 20,000 pairs",       CountOf(stzenginegraphimpactall(xI)), 20000)
+	stzenginegraphaddnode(xI, "one more")
+	Chk("impact of 20,001 nodes: refused, an empty list",  CountOf(stzenginegraphimpactall(xI)), 0)
+	Chk("impact, one BFS per node, of 20,001: refused too", CountOf(stzenginegraphimpactallnaive(xI)), 0)
+	stzenginegraphfree(xI)
+end
+
+# ---- scene 10: the null handle 0 and a destroyed graph (25) -----------------------------------------------------------
+
+func SceneNull
+	Chk("addnode(0, a): -1",                               stzenginegraphaddnode(0, "a"), -1)
+	Chk("addedge(0, a, b, 1): 0",                          stzenginegraphaddedge(0, "a", "b", 1), 0)
+	Chk("neighbors(0, a): none",                           CountOf(stzenginegraphneighbors(0, "a")), 0)
+	Chk("pathexists(0, a, b): 0",                          stzenginegraphpathexists(0, "a", "b"), 0)
+	Chk("dijkstradistance(0, a, b): -1",                   stzenginegraphdijkstradistance(0, "a", "b"), -1)
+	Chk("isbipartite(0): 0",                               stzenginegraphisbipartite(0), 0)
+	Chk("numberofscc(0): 0",                               stzenginegraphnumberofscc(0), 0)
+	Chk("mstweight(0): -1",                                stzenginegraphmstweight(0), -1)
+	Chk("closenessof(0, a): 0",                            stzenginegraphclosenessof(0, "a"), 0)
+	Chk("mincostmaxflow(0, s, t): 0, 0",                   Joined(stzenginegraphmincostmaxflow(0, "s", "t")), "0,0")
+	Chk("numberofcommunities(0): 0",                       stzenginegraphnumberofcommunities(0), 0)
+	Chk("maxflow(0, s, t): 0",                             stzenginegraphmaxflow(0, "s", "t"), 0)
+	Chk("diameter(0): 0",                                  stzenginegraphdiameter(0), 0)
+	Chk("setcoords(0, a, 1, 1): 0",                        stzenginegraphsetcoords(0, "a", 1, 1), 0)
+	xP = stzenginegraphastarplan(0, "a", "b", 0)
+	Chk("astarplan(0, ..): two empty lists",               String(CountOf(xP)) + "," + String(CountOf(ItemOf(xP, 1))) + "," + String(CountOf(ItemOf(xP, 2))), "2,0,0")
+	Chk("hascycle(0): 0",                                  stzenginegraphhascycle(0), 0)
+	Chk("indegree(0, a): 0",                               stzenginegraphindegree(0, "a"), 0)
+	Chk("connectedcomponents(0): 0",                       stzenginegraphconnectedcomponents(0), 0)
+	Chk("impactall(0): none",                              CountOf(stzenginegraphimpactall(0)), 0)
+	Chk("free(0) releases nothing and answers nothing",    stzenginegraphfree(0), "")
+	Chk("the empty text is the null handle too: addnode answers -1", stzenginegraphaddnode("", "a"), -1)
+
+	ChkAnswer("a second free of the same handle releases nothing and answers nothing", "freetwice", "")
+	ChkRefused("addnode on a destroyed graph's handle is refused", "staleaddnode")
+	ChkRefused("neighbors on a destroyed graph's handle is refused", "staleneighbors")
+	ChkRefused("layersall on a destroyed graph's handle is refused", "stalelayers")
+end
+
+# ---- scene 11: the input rule (32) ------------------------------------------------------------------------------------
+# The cases are written in graph_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("create(1.5): a fraction is no i32",                         "createfrac")
+	ChkRefused("create(3000000000): past the largest i32",                  "createbig")
+	ChkRefused("create(" + $tQ + "1" + $tQ + "): a text where a number is wanted", "createtext")
+	ChkRefused("create(): the argument is missing",                         "createmissing")
+	ChkRefused("create(1, 2): one argument too many",                       "createextra")
+	ChkRefused("addnode(g, 5): a number where a text is wanted",            "nodenumber")
+	ChkRefused("addedge(g, a, b, NaN): a weight must be finite",            "weightnan")
+	ChkRefused("addedge(g, a, b, infinity)",                                "weightinf")
+	ChkRefused("addedge(g, a, b): the weight is missing",                   "edgemissing")
+	ChkRefused("setcoords(g, a, NaN, 0): a coordinate must be finite",      "coordnan")
+	ChkRefused("astar(g, a, b, 2.5): a fraction is no mode",                "modefrac")
+	ChkRefused("astar(g, a, b, 3000000000): past the largest i32",          "modebig")
+	ChkRefused("addnode(1.5, a): 1.5 is no handle",                         "handlefrac")
+	ChkRefused("addnode(-3, a): -3 is no handle",                           "handleneg")
+	ChkRefused("addnode(" + $tQ + "x" + $tQ + ", a): a text is no handle",  "handletext")
+	ChkRefused("neighbors(g): the node is missing",                         "neighborsmissing")
+	ChkRefused("layoutsweep with a text in a list",                         "sweeptext")
+	ChkRefused("layoutsweep with -1 in a list: no u32",                     "sweepneg")
+	ChkRefused("layoutsweep with 1.5 in a list: no whole number",           "sweepfrac")
+	ChkRefused("layoutsweep(5, ..): a number where a list is wanted",       "sweepnotalist")
+	ChkRefused("layoutsweep with an in-edge range past the list of sources", "sweepbounds")
+	ChkRefused("layoutsweep with -1 sweeps",                                "sweepcount")
+	ChkRefused("layoutforce with -1 iterations",                            "forceiters")
+	ChkRefused("layoutforce with a seed of 1e39: past the largest f32",     "forceseed")
+	ChkRefused("layoutforce with k NaN",                                    "forcek")
+	ChkRefused("layoutcoords with a separation of NaN",                     "coordssep")
+	ChkRefused("layoutcoords with 7 arguments",                             "coordsfew")
+	ChkRefused("layoutcoords with 12 arguments",                            "coordsmany")
+	ChkRefused("layoutsnapalign with 8 arguments",                          "snapfew")
+	ChkRefused("layoutcrossings with a position of 0 (positions count from 1)", "crossingszero")
+	ChkRefused("layoutcrossings with 4294967296 in a list: past the largest u32", "crossingsbig")
+	ChkAnswer("after a refusal the library answers the next call: addnode answers 0", "after", "0")
+end

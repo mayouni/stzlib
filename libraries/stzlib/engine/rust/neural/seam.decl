@@ -1,0 +1,213 @@
+# stz_neural -- the names the library registers with Haro, the Rust function that answers each, and their types, in
+# the order of ring_bridge_neural.zig's Reg table at stzlib 9f08c4dec: all 202 (NEURAL-SPLIT-01).
+#
+# Parts A0 (the ledger, the shut list, model digests) and B (schema -> GBNF, the GBNF machine) are ported and typed
+# here; every name of a part not ported yet is a native written by hand in that part's module (part_<x>.rs) that
+# refuses "stzengine<name>: not ported yet" whatever its arguments, until its owner replaces it with the port. No
+# object crosses as a handle: every model lives in process-wide state. A name that answers a LIST is a hand-written
+# native (native.rs and the part modules, through lists.rs) until SEAM-LIST-01 gives the seam list types.
+# Texts cross as bytes (gs/gss); a number read with @intFromFloat into an i32 is an i32.
+#
+# name                                    function -> answer
+stzengineneuralslotload                  part_e::neuralslotload!
+stzengineneuralslotselect                part_e::neuralslotselect!
+stzengineneuralslotfree                  part_e::neuralslotfree!
+stzengineneuralslotsetbudget             part_e::neuralslotsetbudget!
+stzengineneuralslotbudget                part_e::neuralslotbudget!
+stzengineneuralslotheldbytes             part_e::neuralslotheldbytes!
+stzengineneuralslotbytes                 part_e::neuralslotbytes!
+stzengineneuralslotresident              part_e::neuralslotresident!
+stzengineneuralslotcount                 part_e::neuralslotcount!
+stzengineneuralslotnameat                part_e::neuralslotnameat!
+stzengineneuralslotinplace               part_e::neuralslotinplace!
+stzengineneuralslotstatus                part_e::neuralslotstatus!
+stzengineneuralslotstat                  part_e::neuralslotstat!
+stzengineneuralocrgraphinfo              part_f1::neuralocrgraphinfo!
+stzengineneuralocrgraphparity            part_f1::neuralocrgraphparity!
+stzengineneuralocrgrapherror             part_f1::neuralocrgrapherror!
+stzengineneuralvisionclassify            part_g::neuralvisionclassify!
+stzengineneuralvisionfaces               part_g::neuralvisionfaces!
+stzengineneuralvisionobjects             part_g::neuralvisionobjects!
+stzengineneuralvisionms                  part_g::neuralvisionms!
+stzengineneuralclipids                   part_g::neuralclipids!
+stzengineneuralclipembed                 part_g::neuralclipembed!
+stzengineneuralowlfind                   part_g::neuralowlfind!
+stzengineneuralowlscores                 part_g::neuralowlscores!
+stzengineneuralowlpixels                 part_g::neuralowlpixels!
+stzengineneuraltensornames               part_f1::neuraltensornames!
+stzengineneuraltensorinfo                part_f1::neuraltensorinfo!
+stzengineneuraltensorslice               part_f1::neuraltensorslice!
+stzengineneuraltensordigest              part_f1::neuraltensordigest!
+stzengineneuralpatchremovedirection      part_f1::neuralpatchremovedirection!
+stzengineneuralowlheads                  part_g::neuralowlheads!
+stzengineneuralvisionembedimage          part_g::neuralvisionembedimage!
+stzengineneuralvisionembedtext           part_g::neuralvisionembedtext!
+stzengineneuralvisiontokens              part_g::neuralvisiontokens!
+stzengineneuralvisionsaliency            part_g::neuralvisionsaliency!
+stzengineneuralvisiondepth               part_g::neuralvisiondepth!
+stzengineneuralvisionsamembed            part_g::neuralvisionsamembed!
+stzengineneuralvisionsammask             part_g::neuralvisionsammask!
+stzengineneuralvisionsamlast             part_g::neuralvisionsamlast!
+stzengineneuralvisionsamfree             part_g::neuralvisionsamfree!
+stzengineneuralvlmembed                  part_h::neuralvlmembed!
+stzengineneuralvlmembedinput             part_h::neuralvlmembedinput!
+stzengineneuralvlmstart                  part_h::neuralvlmstart!
+stzengineneuralvlmtop                    part_h::neuralvlmtop!
+stzengineneuralvlmlastms                 part_h::neuralvlmlastms!
+stzengineneuralvlmfeed                   part_h::neuralvlmfeed!
+stzengineneuralvlmdescribe               part_h::neuralvlmdescribe!
+stzengineneuralwhispertranscribe         part_h::neuralwhispertranscribe!
+stzengineneuralwhispertranscribeprompted part_h::neuralwhispertranscribeprompted!
+stzengineneuralwhisperlanguage           part_h::neuralwhisperlanguage!
+stzengineneuralwhisperstats              part_h::neuralwhisperstats!
+stzengineneuralwhisperdump               part_h::neuralwhisperdump!
+stzengineneuralvisiongpu                 part_i::neuralvisiongpu!
+stzengineneuralvisiongpustats            part_i::neuralvisiongpustats!
+stzengineneuralvisiongpumessage          part_i::neuralvisiongpumessage!
+stzengineneuralvisiongpuskip             part_i::neuralvisiongpuskip!
+stzengineneuralvlmgrid                   part_h::neuralvlmgrid!
+stzengineneuralvlmpageviews              part_h::neuralvlmpageviews!
+stzengineneuralvlmpage                   part_h::neuralvlmpage!
+stzengineneuralvlmstats                  part_h::neuralvlmstats!
+stzengineneuralf32compare                part_f1::neuralf32compare!
+stzengineneuralocrread                   part_f2::neuralocrread!
+stzengineneuralocrreadwith               part_f2::neuralocrreadwith!
+stzengineneuralocrstats                  part_f2::neuralocrstats!
+stzengineneuralocrmarks                  part_f2::neuralocrmarks!
+stzengineneuralocrdeskew                 part_f2::neuralocrdeskew!
+stzengineneuralocrprepare                part_f2::neuralocrprepare!
+stzengineneuralocrdarkbands              part_f2::neuralocrdarkbands!
+stzengineneuralocrfigures                part_f2::neuralocrfigures!
+stzengineneuralocrwipedrawn              part_f2::neuralocrwipedrawn!
+stzengineneuralocrregion                 part_f2::neuralocrregion!
+stzengineneuralocrplatformread           part_f2::neuralocrplatformread!
+stzenginegbnfbegin                       gbnf::gbnf_begin() -> none
+stzenginegbnffield                       gbnf::gbnf_field(bytes, i32, i32, i32, bytes, bytes) -> i32
+stzenginegbnfcompile                     gbnf::gbnf_compile() -> i32
+stzenginegbnftext                        gbnf::gbnf_text() -> bytes
+stzenginegbnflastrefusal                 gbnf::gbnf_last_refusal() -> bytes
+stzenginegbnfunenforced                  gbnf::gbnf_unenforced() -> bytes
+stzenginegbnfdecodingsupported           gbnf::gbnf_decoding_supported() -> i32
+stzenginegbnfdecodingstatus              gbnf::gbnf_decoding_status() -> text
+stzenginegrammarset                      grammar::grammar_set(bytes) -> i32
+stzenginegrammarreset                    grammar::grammar_reset() -> i32
+stzenginegrammaraccept                   grammar::grammar_accept(bytes) -> i32
+stzenginegrammarcanaccept                grammar::grammar_can_accept(bytes) -> i32
+stzenginegrammarcanend                   grammar::grammar_can_end() -> i32
+stzenginegrammarlive                     grammar::grammar_live() -> i32
+stzenginegrammarrefusal                  grammar::grammar_refusal() -> bytes
+stzengineneuralsetgrammar                part_d::neuralsetgrammar!
+stzengineneuralcleargrammar              part_d::neuralcleargrammar!
+stzengineneuralgrammaractive             part_d::neuralgrammaractive!
+stzengineneuralgrammarmasked             part_d::neuralgrammarmasked!
+stzengineneuralgrammarjudged             part_d::neuralgrammarjudged!
+stzengineneuralgrammarsteps              part_d::neuralgrammarsteps!
+stzengineneuralgrammarstalled            part_d::neuralgrammarstalled!
+stzengineneuralgrammarcomplete           part_d::neuralgrammarcomplete!
+stzengineneuralgrammarrefusal            part_d::neuralgrammarrefusal!
+stzengineneuralbackboneembed             part_i::neuralbackboneembed!
+stzengineneuralbackbonesupported         part_i::neuralbackbonesupported!
+stzengineneuralbackbonesetmintokens      part_i::neuralbackbonesetmintokens!
+stzengineneuralbackbonesetweightsf16     part_i::neuralbackbonesetweightsf16!
+stzengineneuralbackbonedispatches        part_i::neuralbackbonedispatches!
+stzengineneuralbackbonephasems           part_i::neuralbackbonephasems!
+stzengineneuralbackbonesetmergeqkv       part_i::neuralbackbonesetmergeqkv!
+stzengineneuralbackbonemergeqkv          part_i::neuralbackbonemergeqkv!
+stzengineneuralbackboneweightsf16        part_i::neuralbackboneweightsf16!
+stzengineneuralbackbonef16available      part_i::neuralbackbonef16available!
+stzengineneuralbackboneweightbytes       part_i::neuralbackboneweightbytes!
+stzengineneuralbackbonemintokens         part_i::neuralbackbonemintokens!
+stzengineneuralbackboneroutecount        part_i::neuralbackboneroutecount!
+stzengineneuralbackboneroutereset        part_i::neuralbackboneroutereset!
+stzengineneuralattentionfoundry          part_i::neuralattentionfoundry!
+stzengineneuralattentionfoundryresult    part_i::neuralattentionfoundryresult!
+stzengineneuralattentionvariantname      part_i::neuralattentionvariantname!
+stzengineneuralattentionvariantused      part_i::neuralattentionvariantused!
+stzengineneuralvariantset                part_i::neuralvariantset!
+stzengineneuralvariantget                part_i::neuralvariantget!
+stzengineneuralvariantclear              part_i::neuralvariantclear!
+stzengineneuralgpuruntimepath            part_i::neuralgpuruntimepath!
+stzengineneuralgpusetthreshold           part_i::neuralgpusetthreshold!
+stzengineneuralgputhreshold              part_i::neuralgputhreshold!
+stzengineneuralgpustate                  part_i::neuralgpustate!
+stzengineneuralgpucounter                part_i::neuralgpucounter!
+stzengineneuralgpucountersreset          part_i::neuralgpucountersreset!
+stzengineneuralvocabtoken                part_c::neuralvocabtoken!
+stzengineneuralmodeltensorname           part_c::neuralmodeltensorname!
+stzengineneuraltokenize                  part_c::neuraltokenize!
+stzengineneuraltokenat                   part_c::neuraltokenat!
+stzengineneuralembed                     part_c::neuralembed!
+stzengineneuralrunrecords                native::run_records!
+stzengineneuralrefusal                   ledger::refusal() -> bytes
+stzengineneuralembedat                   part_c::neuralembedat!
+stzengineneuralembedtokens               part_c::neuralembedtokens!
+stzengineneuraltokendim                  part_c::neuraltokendim!
+stzengineneuraltokenvalue                part_c::neuraltokenvalue!
+stzengineneuralmodelhasner               part_c::neuralmodelhasner!
+stzengineneuralner                       part_c::neuralner!
+stzengineneuralnertext                   part_c::neuralnertext!
+stzengineneuralnertype                   part_c::neuralnertype!
+stzengineneuralmodelhasreranker          part_c::neuralmodelhasreranker!
+stzengineneuralrerank                    part_c::neuralrerank!
+stzengineneuralsmoke                     part_a1::neuralsmoke!
+stzengineneuralcomputesmoke              part_a1::neuralcomputesmoke!
+stzengineneuralversion                   part_a1::neuralversion!
+stzengineneuralmodelload                 part_c::neuralmodelload!
+stzengineneuralmodelloadstatus           part_c::neuralmodelloadstatus!
+stzenginemodeldigest                     model_digest::model_digest(bytes) -> text
+stzenginemodelexpect                     model_digest::model_expect(bytes, bytes) -> i32
+stzengineneuralmodelfree                 part_c::neuralmodelfree!
+stzengineneuralmodelloaded               part_c::neuralmodelloaded!
+stzengineneuralmodelarch                 part_c::neuralmodelarch!
+stzengineneuralmodelnembd                part_c::neuralmodelnembd!
+stzengineneuralmodelnlayers              part_c::neuralmodelnlayers!
+stzengineneuralmodelnheads               part_c::neuralmodelnheads!
+stzengineneuralmodelnctx                 part_c::neuralmodelnctx!
+stzengineneuralmodelnvocab               part_c::neuralmodelnvocab!
+stzengineneuralmodelntensors             part_c::neuralmodelntensors!
+stzengineneuralmodelkvcount              part_c::neuralmodelkvcount!
+stzengineneuralmodelkey                  part_c::neuralmodelkey!
+stzengineneuralmodelkeytype              part_c::neuralmodelkeytype!
+stzengineneuralhasgenerator              part_d::neuralhasgenerator!
+stzengineneuralgenerate                  part_d::neuralgenerate!
+stzengineneuraldraftload                 part_e::neuraldraftload!
+stzengineneuraldraftfree                 part_e::neuraldraftfree!
+stzengineneuralgeneratespec              part_e::neuralgeneratespec!
+stzengineneuralgeneratelookup            part_e::neuralgeneratelookup!
+stzengineneuralspecstatus                part_e::neuralspecstatus!
+stzengineneuralgensetprefixreuse         part_e::neuralgensetprefixreuse!
+stzengineneuralgenreusedtokens           part_e::neuralgenreusedtokens!
+stzengineneuralgenlogitshash             part_e::neuralgenlogitshash!
+stzengineneuralgenprefixsave             part_e::neuralgenprefixsave!
+stzengineneuralgenprefixload             part_e::neuralgenprefixload!
+stzengineneuralgenprefixstatus           part_e::neuralgenprefixstatus!
+stzengineneuralgensetthreads             part_d::neuralgensetthreads!
+stzengineneuralspecstats                 part_e::neuralspecstats!
+stzengineneuralgentokenize               part_d::neuralgentokenize!
+stzengineneuralgentokenat                part_d::neuralgentokenat!
+stzengineneuralgenprobetext              part_d::neuralgenprobetext!
+stzengineneuralgeneratext                part_d::neuralgeneratext!
+stzengineneuralgenstart                  part_e::neuralgenstart!
+stzengineneuralgennext                   part_e::neuralgennext!
+stzengineneuralgenchunk                  part_e::neuralgenchunk!
+stzengineneuralgenactive                 part_e::neuralgenactive!
+stzengineneuralgeneratecont              part_e::neuralgeneratecont!
+stzengineneuralgencached                 part_e::neuralgencached!
+stzengineneuralgencontextwindow          part_d::neuralgencontextwindow!
+stzengineneuralgensetcontextlimit        part_d::neuralgensetcontextlimit!
+stzengineneuralgenlasterror              part_d::neuralgenlasterror!
+stzengineneuralgentruncated              part_d::neuralgentruncated!
+stzengineneuralgenprompttokens           part_d::neuralgenprompttokens!
+stzengineneuralgenlastpool               part_d::neuralgenlastpool!
+stzengineneuralgenstepphases             part_d::neuralgenstepphases!
+stzengineneuralsettermination            part_d::neuralsettermination!
+stzengineneuralcleartermination          part_d::neuralcleartermination!
+stzengineneuralstoppedonrepeat           part_d::neuralstoppedonrepeat!
+stzengineneuralprefilllogits             part_d::neuralprefilllogits!
+stzengineneurallogitat                   part_d::neurallogitat!
+stzengineneurallogitlse                  part_d::neurallogitlse!
+stzengineneuralggufbegin                 part_a1::neuralggufbegin!
+stzengineneuralggufaddtensor             part_a1::neuralggufaddtensor!
+stzengineneuralggufwrite                 part_a1::neuralggufwrite!
+stzengineneuralggufinspect               part_a1::neuralggufinspect!
+stzengineneuralggufinspectarch           part_a1::neuralggufinspectarch!

@@ -1,0 +1,332 @@
+# string_guard_g.haro -- part G of the string guard (STRING-SPLIT-01): regex; loaded by string_guard.haro, which holds
+# the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, DataOf)
+#
+# WHAT THIS IS. Part G's 9 names -- the 8 of string/regex.zig that seam.decl maps to regex:: and the list native
+# stzenginestringregexextractalllist -- compared with values read from engine/src/string/regex.zig, engine/src/regex.zig
+# (which it calls) and ring_bridge_string.zig at stzlib 9f08c4dec, with pcre2 10.47's documented matching, and worked
+# out by hand. A string answer is read through part A's accessor stzenginestringdata, a string list through
+# stzenginestrlistcount / stzenginestrlistget, a find result through stzenginefindresultcount / stzenginefindresultget.
+#
+# UNITS, as string/regex.zig and the bridge count them:
+#   every call compiles its pattern with UTF and UCP on (\w, \d, \p{L} and caseless matching are Unicode's); a pattern
+#     is at most 8,192 BYTES (past that, or empty, or not compiling, nothing matches); a subject at most 64 MiB
+#   flags (a u32): 1 caseless, 2 dot matches all, 4 multiline, 8 extended, 16 ungreedy; other bits are ignored
+#   regexismatch(h, pat, flags)            1 or 0
+#   regexcount(h, pat, flags)              matches, one after another; an empty match moves the search one CODEPOINT on
+#   regexfindfirst(h, pat, flags)          the CODEPOINT position, counted from 1, where the first match starts; 0 none
+#   regexfindall(h, pat, flags)            a find result of CODEPOINT positions counted from 1, one per match
+#   regexextractall(h, pat, flags), regexextractalllist   the text of every match, empty matches left out
+#   regexreplaceall(h, pat, repl, flags)   every match replaced; in repl, $n and ${n} (n digits) and \n (n a digit 1
+#                                          to 9) name group n (0 the whole match), $$ is $; a group that does not exist
+#                                          adds nothing
+#   regexsplitcount(h, pat, flags)         the matches plus one (1 for an empty text or a pattern that does not compile)
+#   regexsplitget(h, pat, flags, n)        part n of the text cut at every match, counted from 1, answered as TEXT (not
+#                                          a handle); the empty text below 1 or past the last part (error 3)
+# Handles: the null handle 0 is no string; each name answers what Zig answers for it (an empty list or find result,
+# 0, the null handle, or the empty text); a stale handle is refused.
+# Divergences from the Zig column, each asserted here as the Rust library answers: regexsplitget reads every match
+# (Zig keeps the first 512 in fixed arrays and stops the host for a part past the 512th separator), and a replacement
+# naming a group number too large for 64 bits adds nothing (Zig's digit arithmetic overflows and stops the host).
+# Kept as Zig computes them, and not asserted: an empty match found AHEAD of the search point is counted again from
+# each start before it ("\b" counts 6 in "ab cd"); the k-th match is read at capture k x (captures / matches), wrong
+# when matches set different numbers of groups ("(a)|b"). Asserted as Zig answers it: regexreplaceall answers the
+# original text when every match is replaced by nothing.
+#
+# THE LAW. Frozen with string_guard.haro once part G's scenes are written (stzlib-rust batch 6, 2026-12-03), before
+# any library runs under them; never edited to pass.
+#
+# RUN, from this folder, as the whole guard: STZ_STRING_DLL=<absolute path> haro string_guard.haro
+#
+# ASSERTION COUNT: 111 -- G0 9, G1 13, G2 11, G3 17, G4 15, G5 12, G6 20, G7 14 (children in string_refusal_g.haro).
+
+func PartGCount
+	return 111
+end
+
+func PartG
+	Scene("G0. the seam: each of part G's 9 names answers a call", "g", 0)
+	Scene("G1. match, count, first position", "g", 1)
+	Scene("G2. every match: texts and positions", "g", 2)
+	Scene("G3. replace and group references", "g", 3)
+	Scene("G4. split at a pattern", "g", 4)
+	Scene("G5. the flags", "g", 5)
+	Scene("G6. no string, and patterns that do not compile", "g", 6)
+	Scene("G7. the input rule and the host stops", "g", 7)
+end
+
+func SceneG(nWhich)
+	if nWhich = 0
+		SceneG0()
+	elseif nWhich = 1
+		SceneG1()
+	elseif nWhich = 2
+		SceneG2()
+	elseif nWhich = 3
+		SceneG3()
+	elseif nWhich = 4
+		SceneG4()
+	elseif nWhich = 5
+		SceneG5()
+	elseif nWhich = 6
+		SceneG6()
+	else
+		SceneG7()
+	end
+end
+
+# ---- helpers ---------------------------------------------------------------------------------------------------------------
+
+func GStr(tText)
+	return stzenginestring(tText)
+end
+
+# the text of a string answer after "!" is appended to it: "!" for an empty string of its own, "" for the null handle
+func GOwn(xH)
+	stzenginestringappend(xH, "!")
+	return DataOf(xH)
+end
+
+# a string-list answer as <count>:<item>|<item>...
+func GItems(xL)
+	nCount = stzenginestrlistcount(xL)
+	tT = String(nCount) + ":"
+	for i = 1 to nCount
+		if i > 1
+			tT = tT + "|"
+		end
+		tT = tT + DataOf(stzenginestrlistget(xL, i))
+	end
+	return tT
+end
+
+# a list answer (the list native's) as <count>:<item>|<item>...
+func GJoin(vList)
+	nCount = Len(vList)
+	tT = String(nCount) + ":"
+	for i = 1 to nCount
+		if i > 1
+			tT = tT + "|"
+		end
+		tT = tT + vList[i]
+	end
+	return tT
+end
+
+# a find result as <count>:<position>|<position>...
+func GPos(xF)
+	nCount = stzenginefindresultcount(xF)
+	tT = String(nCount) + ":"
+	for i = 1 to nCount
+		if i > 1
+			tT = tT + "|"
+		end
+		tT = tT + String(stzenginefindresultget(xF, i))
+	end
+	return tT
+end
+
+# tText repeated nTimes
+func GRep(tText, nTimes)
+	tT = ""
+	for i = 1 to nTimes
+		tT = tT + tText
+	end
+	return tT
+end
+
+# ---- G0: the seam (9) ------------------------------------------------------------------------------------------------------
+
+func SceneG0
+	vSeam = [
+		["stzenginestringregexextractall: \d+ in a1b22c333", "3:1|22|333"], ["stzenginestringregexismatch: \w+ in hello world", 1],
+		["stzenginestringregexcount: \d+ in abc123def456", 2], ["stzenginestringregexfindfirst: \d+ in hello 123 world", 7],
+		["stzenginestringregexfindall: \d in a1b2c3", "3:2|4|6"], ["stzenginestringregexreplaceall: \w+ to X in hello world", "X X"],
+		["stzenginestringregexsplitcount: :+ in one::two::three", 3], ["stzenginestringregexsplitget: part 2 at :+", "two"],
+		["stzenginestringregexextractalllist: \d+ in a1b22c333", "3:1|22|333"]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], G0Call(i), vSeam[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vSeam[i][1] + " raised: " + e
+		end
+	end
+end
+
+func G0Call(nI)
+	if nI = 1
+		return GItems(stzenginestringregexextractall(GStr("a1b22c333"), "\d+", 0))
+	elseif nI = 2
+		return stzenginestringregexismatch(GStr("hello world"), "\w+", 0)
+	elseif nI = 3
+		return stzenginestringregexcount(GStr("abc123def456"), "\d+", 0)
+	elseif nI = 4
+		return stzenginestringregexfindfirst(GStr("hello 123 world"), "\d+", 0)
+	elseif nI = 5
+		return GPos(stzenginestringregexfindall(GStr("a1b2c3"), "\d", 0))
+	elseif nI = 6
+		return DataOf(stzenginestringregexreplaceall(GStr("hello world"), "\w+", "X", 0))
+	elseif nI = 7
+		return stzenginestringregexsplitcount(GStr("one::two::three"), ":+", 0)
+	elseif nI = 8
+		return stzenginestringregexsplitget(GStr("one::two::three"), ":+", 0, 2)
+	else
+		return GJoin(stzenginestringregexextractalllist(GStr("a1b22c333"), "\d+", 0))
+	end
+end
+
+# ---- G1: match, count, first position (13) ---------------------------------------------------------------------------------
+
+func SceneG1
+	tE = Char(195) + Char(169)
+	tFace = Char(240) + Char(159) + Char(152) + Char(128)
+	tGreek = Char(206) + Char(177) + Char(206) + Char(178) + " " + Char(206) + Char(179) + Char(206) + Char(180)
+	Chk("ismatch(Hello World, ^hello, 0) = 0: with case",          stzenginestringregexismatch(GStr("Hello World"), "^hello", 0), 0)
+	Chk("ismatch(Hello World, ^hello, 1) = 1: flag 1, caseless",   stzenginestringregexismatch(GStr("Hello World"), "^hello", 1), 1)
+	Chk("ismatch(abc, ^xyz$, 0) = 0",                              stzenginestringregexismatch(GStr("abc"), "^xyz$", 0), 0)
+	Chk("count(alpha beta, gamma delta; \p{L}+) = 2: Unicode letters", stzenginestringregexcount(GStr(tGreek), "\p{L}+", 0), 2)
+	Chk("count(abc123def456, xyz) = 0",                            stzenginestringregexcount(GStr("abc123def456"), "xyz", 0), 0)
+	Chk("count(aaaa, aa) = 2: one after another",                  stzenginestringregexcount(GStr("aaaa"), "aa", 0), 2)
+	Chk("count(baaa, a*) = 3: empty at 0, aaa, empty at the end",  stzenginestringregexcount(GStr("baaa"), "a*", 0), 3)
+	Chk("findfirst(caf e-acute 123, \d+) = 6: codepoints",         stzenginestringregexfindfirst(GStr("caf" + tE + " 123"), "\d+", 0), 6)
+	Chk("findfirst(hello world, \d+) = 0: none",                   stzenginestringregexfindfirst(GStr("hello world"), "\d+", 0), 0)
+	Chk("findfirst(x face y, y) = 3: the face is one codepoint",   stzenginestringregexfindfirst(GStr("x" + tFace + "y"), "y", 0), 3)
+	Chk("findfirst(the empty text's string, a*) = 1: an empty match", stzenginestringregexfindfirst(GStr(""), "a*", 0), 1)
+	Chk("ismatch(the empty text's string, ^$) = 1",                stzenginestringregexismatch(GStr(""), "^$", 0), 1)
+	Chk("count(the empty text's string, a) = 0",                   stzenginestringregexcount(GStr(""), "a", 0), 0)
+end
+
+# ---- G2: every match, texts and positions (11) -----------------------------------------------------------------------------
+
+func SceneG2
+	tE = Char(195) + Char(169)
+	tGreek = Char(206) + Char(177) + Char(206) + Char(178) + " " + Char(206) + Char(179) + Char(206) + Char(180)
+	Chk("extractall(x=1, y=22; \w+=\d+)",                          GItems(stzenginestringregexextractall(GStr("x=1, y=22"), "\w+=\d+", 0)), "2:x=1|y=22")
+	Chk("extractall(abc, \d): an empty list",                      GItems(stzenginestringregexextractall(GStr("abc"), "\d", 0)), "0:")
+	Chk("extractall(aXbX, x, 1): caseless, the text as found",     GItems(stzenginestringregexextractall(GStr("aXbX"), "x", 1)), "2:X|X")
+	Chk("extractall(baaa, a*): the empty matches left out",        GItems(stzenginestringregexextractall(GStr("baaa"), "a*", 0)), "1:aaa")
+	Chk("extractall(k1=v1;k2=v2, (\w+)=(\w+)): whole matches, not groups", GItems(stzenginestringregexextractall(GStr("k1=v1;k2=v2"), "(\w+)=(\w+)", 0)), "2:k1=v1|k2=v2")
+	Chk("findall(e-acute 1 e-acute 22, \d+) = 2, 4: codepoints",   GPos(stzenginestringregexfindall(GStr(tE + "1" + tE + "22"), "\d+", 0)), "2:2|4")
+	Chk("findall(abc, \d): an empty find result",                  GPos(stzenginestringregexfindall(GStr("abc"), "\d", 0)), "0:")
+	Chk("findall(k1=v1;k2=v2, (\w+)=(\w+)) = 1, 7",                GPos(stzenginestringregexfindall(GStr("k1=v1;k2=v2"), "(\w+)=(\w+)", 0)), "2:1|7")
+	Chk("extractalllist(x=1, y=22; \w+=\d+)",                      GJoin(stzenginestringregexextractalllist(GStr("x=1, y=22"), "\w+=\d+", 0)), "2:x=1|y=22")
+	Chk("extractalllist(abc, \d): an empty list",                  GJoin(stzenginestringregexextractalllist(GStr("abc"), "\d", 0)), "0:")
+	Chk("extractall(alpha beta, gamma delta; \p{L}+)",             GItems(stzenginestringregexextractall(GStr(tGreek), "\p{L}+", 0)), "2:" + Char(206) + Char(177) + Char(206) + Char(178) + "|" + Char(206) + Char(179) + Char(206) + Char(180))
+end
+
+# ---- G3: replace and group references (17) ---------------------------------------------------------------------------------
+
+func SceneG3
+	tE = Char(195) + Char(169)
+	Chk("replaceall(hello, \d+, X): no match, the text",           DataOf(stzenginestringregexreplaceall(GStr("hello"), "\d+", "X", 0)), "hello")
+	Chk("replaceall(abc e-acute def, \p{L}+, X) = X",              DataOf(stzenginestringregexreplaceall(GStr("abc" + tE + "def"), "\p{L}+", "X", 0)), "X")
+	Chk("replaceall(John Smith, (\w+) (\w+), $2, $1)",             DataOf(stzenginestringregexreplaceall(GStr("John Smith"), "(\w+) (\w+)", "$2, $1", 0)), "Smith, John")
+	Chk("replaceall(John Smith, ..., ${2} ${1})",                  DataOf(stzenginestringregexreplaceall(GStr("John Smith"), "(\w+) (\w+)", "${2} ${1}", 0)), "Smith John")
+	Chk("replaceall(John Smith, ..., \2-\1)",                      DataOf(stzenginestringregexreplaceall(GStr("John Smith"), "(\w+) (\w+)", "\2-\1", 0)), "Smith-John")
+	Chk("replaceall(a1, \d, $$) = a$",                             DataOf(stzenginestringregexreplaceall(GStr("a1"), "\d", "$$", 0)), "a$")
+	Chk("replaceall(a1, (\d), [$9]): no group 9 adds nothing",     DataOf(stzenginestringregexreplaceall(GStr("a1"), "(\d)", "[$9]", 0)), "a[]")
+	Chk("replaceall(aaa, a, the empty text): the text, as Zig answers", DataOf(stzenginestringregexreplaceall(GStr("aaa"), "a", "", 0)), "aaa")
+	Chk("replaceall(the empty text's string, a, b): an empty string", GOwn(stzenginestringregexreplaceall(GStr(""), "a", "b", 0)), "!")
+	Chk("replaceall(abc, x*, -) = -a-b-c-: every empty match",     DataOf(stzenginestringregexreplaceall(GStr("abc"), "x*", "-", 0)), "-a-b-c-")
+	Chk("replaceall(Hello, l, L) = HeLLo",                         DataOf(stzenginestringregexreplaceall(GStr("Hello"), "l", "L", 0)), "HeLLo")
+	Chk("replaceall(HELLO, l, x, 1) = HExxO: caseless",            DataOf(stzenginestringregexreplaceall(GStr("HELLO"), "l", "x", 1)), "HExxO")
+	Chk("replaceall(cost 5, (\d), $1$1) = cost 55",                DataOf(stzenginestringregexreplaceall(GStr("cost 5"), "(\d)", "$1$1", 0)), "cost 55")
+	Chk("replaceall(ab, b, $) = a$: a last $ is itself",           DataOf(stzenginestringregexreplaceall(GStr("ab"), "b", "$", 0)), "a$")
+	Chk("replaceall(ab, (b), ${x}): a name adds nothing",          DataOf(stzenginestringregexreplaceall(GStr("ab"), "(b)", "${x}", 0)), "a")
+	Chk("replaceall(ab, (b), ${1): no closing brace, as written",  DataOf(stzenginestringregexreplaceall(GStr("ab"), "(b)", "${1", 0)), "a${1")
+	Chk("replaceall(ab, (b), $0$0) = abb: group 0 is the match",   DataOf(stzenginestringregexreplaceall(GStr("ab"), "(b)", "$0$0", 0)), "abb")
+end
+
+# ---- G4: split at a pattern (15) -------------------------------------------------------------------------------------------
+
+func SceneG4
+	tE = Char(195) + Char(169)
+	tU = Char(195) + Char(188)
+	tFace = Char(240) + Char(159) + Char(152) + Char(128)
+	Chk("splitcount(a,b,,c; ,) = 4",                               stzenginestringregexsplitcount(GStr("a,b,,c"), ",", 0), 4)
+	Chk("splitcount(the empty text's string, ,) = 1",              stzenginestringregexsplitcount(GStr(""), ",", 0), 1)
+	Chk("splitcount(abc, (): a pattern that does not compile, 1",  stzenginestringregexsplitcount(GStr("abc"), "(", 0), 1)
+	Chk("splitget(a,b,,c; ,; 1) = a",                              stzenginestringregexsplitget(GStr("a,b,,c"), ",", 0, 1), "a")
+	Chk("splitget(a,b,,c; ,; 3): the empty part",                  stzenginestringregexsplitget(GStr("a,b,,c"), ",", 0, 3), "")
+	Chk("splitget(a,b,,c; ,; 4) = c",                              stzenginestringregexsplitget(GStr("a,b,,c"), ",", 0, 4), "c")
+	Chk("splitget(a,b,,c; ,; 5): past the last part, the empty text", stzenginestringregexsplitget(GStr("a,b,,c"), ",", 0, 5), "")
+	Chk("splitget(a,b,,c; ,; 0): below 1, the empty text",         stzenginestringregexsplitget(GStr("a,b,,c"), ",", 0, 0), "")
+	Chk("and the error is 3, index out of bounds",                 stzenginestringlasterror(), 3)
+	Chk("splitget(abc, (, 1): no pattern, part 1 is the text",     stzenginestringregexsplitget(GStr("abc"), "(", 0, 1), "abc")
+	Chk("splitget(abc, (, 2): the empty text",                     stzenginestringregexsplitget(GStr("abc"), "(", 0, 2), "")
+	Chk("splitget(the empty text's string, ,, 1): the empty text", stzenginestringregexsplitget(GStr(""), ",", 0, 1), "")
+	Chk("splitget(a1b22c, \d+, 3) = c",                            stzenginestringregexsplitget(GStr("a1b22c"), "\d+", 0, 3), "c")
+	Chk("splitget(e-acute - u-umlaut, -, 2) = u-umlaut",           stzenginestringregexsplitget(GStr(tE + "-" + tU), "-", 0, 2), tU)
+	Chk("splitcount(x face y face z, face) = 3",                   stzenginestringregexsplitcount(GStr("x" + tFace + "y" + tFace + "z"), tFace, 0), 3)
+end
+
+# ---- G5: the flags (12) ----------------------------------------------------------------------------------------------------
+
+func SceneG5
+	tNl = Char(10)
+	tEu = Char(195) + Char(137)
+	tE = Char(195) + Char(169)
+	tSig = Char(206) + Char(163) + Char(207) + Char(131) + Char(207) + Char(130)
+	Chk("ismatch(a LF b, a.b, 0) = 0: a dot is not a line feed",   stzenginestringregexismatch(GStr("a" + tNl + "b"), "a.b", 0), 0)
+	Chk("ismatch(a LF b, a.b, 2) = 1: flag 2, dot matches all",    stzenginestringregexismatch(GStr("a" + tNl + "b"), "a.b", 2), 1)
+	Chk("count(one LF two, ^\w+$, 0) = 0",                         stzenginestringregexcount(GStr("one" + tNl + "two"), "^\w+$", 0), 0)
+	Chk("count(one LF two, ^\w+$, 4) = 2: flag 4, multiline",      stzenginestringregexcount(GStr("one" + tNl + "two"), "^\w+$", 4), 2)
+	Chk("ismatch(abc, a b c, 8) = 1: flag 8, spaces ignored",      stzenginestringregexismatch(GStr("abc"), "a b c", 8), 1)
+	Chk("extractall(<a><b>, <.+>, 0): greedy",                     GItems(stzenginestringregexextractall(GStr("<a><b>"), "<.+>", 0)), "1:<a><b>")
+	Chk("extractall(<a><b>, <.+>, 16): flag 16, ungreedy",         GItems(stzenginestringregexextractall(GStr("<a><b>"), "<.+>", 16)), "2:<a>|<b>")
+	Chk("count(E-acute COLE e-acute cole, e-acute cole, 1) = 2",   stzenginestringregexcount(GStr(tEu + "COLE " + tE + "cole"), tE + "cole", 1), 2)
+	Chk("count(Sigma, sigma, final sigma; sigma, 1) = 3",          stzenginestringregexcount(GStr(tSig), Char(207) + Char(131), 1), 3)
+	Chk("ismatch(X, x, 33) = 1: bit 1 read, bit 32 ignored",       stzenginestringregexismatch(GStr("X"), "x", 33), 1)
+	Chk("ismatch(Arabic-Indic three, \d, 0) = 1: Unicode digits",  stzenginestringregexismatch(GStr(Char(217) + Char(163)), "\d", 0), 1)
+	Chk("count(a b, \s, 0) = 1",                                   stzenginestringregexcount(GStr("a b"), "\s", 0), 1)
+end
+
+# ---- G6: no string, and patterns that do not compile (20) ------------------------------------------------------------------
+
+func SceneG6
+	tLong = GRep("a", 8192)
+	tLonger = tLong + "a"
+	Chk("extractall(0, a, 0): an empty list",                      GItems(stzenginestringregexextractall(0, "a", 0)), "0:")
+	Chk("ismatch(0, a, 0) = 0",                                    stzenginestringregexismatch(0, "a", 0), 0)
+	Chk("count(0, a, 0) = 0",                                      stzenginestringregexcount(0, "a", 0), 0)
+	Chk("findfirst(0, a, 0) = 0",                                  stzenginestringregexfindfirst(0, "a", 0), 0)
+	Chk("findall(0, a, 0): an empty find result",                  GPos(stzenginestringregexfindall(0, "a", 0)), "0:")
+	Chk("replaceall(0, a, b, 0): the null handle 0",               stzenginestringregexreplaceall(0, "a", "b", 0), 0)
+	Chk("splitcount(0, a, 0) = 0",                                 stzenginestringregexsplitcount(0, "a", 0), 0)
+	Chk("splitget(0, a, 0, 1): the empty text",                    stzenginestringregexsplitget(0, "a", 0, 1), "")
+	Chk("extractalllist(0, a, 0): an empty list",                  GJoin(stzenginestringregexextractalllist(0, "a", 0)), "0:")
+	Chk("ismatch(abc, (, 0) = 0: no pattern",                      stzenginestringregexismatch(GStr("abc"), "(", 0), 0)
+	Chk("count(abc, (, 0) = 0",                                    stzenginestringregexcount(GStr("abc"), "(", 0), 0)
+	Chk("findfirst(abc, (, 0) = 0",                                stzenginestringregexfindfirst(GStr("abc"), "(", 0), 0)
+	Chk("findall(abc, (, 0): an empty find result",                GPos(stzenginestringregexfindall(GStr("abc"), "(", 0)), "0:")
+	Chk("extractall(abc, (, 0): an empty list",                    GItems(stzenginestringregexextractall(GStr("abc"), "(", 0)), "0:")
+	Chk("replaceall(abc, (, x, 0): the null handle 0",             stzenginestringregexreplaceall(GStr("abc"), "(", "x", 0), 0)
+	Chk("ismatch(abc, the empty text, 0) = 0: no pattern",         stzenginestringregexismatch(GStr("abc"), "", 0), 0)
+	Chk("splitcount(abc, the empty text, 0) = 1",                  stzenginestringregexsplitcount(GStr("abc"), "", 0), 1)
+	Chk("replaceall(abc, the empty text, x, 0): the null handle 0", stzenginestringregexreplaceall(GStr("abc"), "", "x", 0), 0)
+	Chk("ismatch(8,193 a, the same 8,193 a) = 0: past 8,192 bytes", stzenginestringregexismatch(GStr(tLonger), tLonger, 0), 0)
+	Chk("ismatch(8,192 a, the same 8,192 a) = 1: 8,192 bytes is allowed", stzenginestringregexismatch(GStr(tLong), tLong, 0), 1)
+end
+
+# ---- G7: the input rule and the host stops (14) ----------------------------------------------------------------------------
+# The cases are written in string_refusal_g.haro; each is named here by its word. The last two are cases where Zig
+# stops the host; each asserts the Rust library's answer.
+
+func SceneG7
+	ChkRefused("ismatch on a freed string's handle", "g", "stale")
+	ChkRefused("count(" + $tQ + "abc" + $tQ + ", a, 0): a text where a handle is wanted", "g", "texthandle")
+	ChkRefused("count(h, 42, 0): a number where a pattern is wanted", "g", "numpat")
+	ChkRefused("ismatch(h, a, -1): a negative flag", "g", "negflags")
+	ChkRefused("ismatch(h, a, 1.5): a fraction of a flag", "g", "fracflags")
+	ChkRefused("ismatch(h, a, 4294967296): past the largest u32", "g", "bigflags")
+	ChkRefused("findfirst(h, a, " + $tQ + "1" + $tQ + "): a text where a number is wanted", "g", "textflags")
+	ChkRefused("replaceall(h, a, b): one argument missing", "g", "missing")
+	ChkRefused("splitcount(h, a, 0, 1): one argument too many", "g", "extra")
+	ChkRefused("extractalllist(h, a): one argument missing", "g", "listmissing")
+	ChkRefused("extractalllist on a freed string's handle", "g", "liststale")
+	ChkAnswer("after a refusal the library answers the next call: replaceall(abc, b, x) = axc", "g", "after", "axc")
+	ChkAnswer("splitget(w1,...,w600; ,; 600) = w600: past the 512th separator", "g", "split600", "w600")
+	ChkAnswer("replaceall(abc, c, $ and 23 nines): no such group, ab", "g", "bigref", "ab")
+end

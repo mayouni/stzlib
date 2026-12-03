@@ -1,0 +1,1169 @@
+# list_guard.haro -- the frozen host guard of the list group, on haro.exe
+#
+# WHAT THIS IS. The 154 names a stz_list library registers, called as stzList.ring and its kin call them, and compared
+# with values fixed BEFORE either library ran: read from engine/src/list.zig, ring_bridge_list.zig, expr.zig, stats.zig
+# and casefold.zig at stzlib 9f08c4dec, and computed by hand. Lists are made from Haro lists (marshalfromringlist) and
+# read back as Haro lists (contenttoringlist), written here as text by Show: [1, 'a', [2]].
+#
+# The contract as list.zig writes it, in short: an index counts from 1 and 0 is read as 1; a position answered counts
+# from 1 and 0 is "none"; with case ignored two texts are compared through Unicode full case folding (ss for sharp s);
+# an int and a float are never equal, though they order by their numbers; a Haro list marshals into dense storage, so
+# an integer before the first fraction of a run of numbers becomes a FLOAT ([1, 2.5] holds two floats); the null
+# handle 0 is "no list" or "no value", answered with the neutral value. Expressions are expr.zig's language (@item,
+# @i, @char, @accumulator, This[k], and its functions).
+#
+#  18  SIZE: texts, joined texts, comma lists, keys and fixed tables past every buffer the Zig bridge has (8,192 and
+#      65,536 bytes, 256-byte keys, 128 sections, 256 cut points) are answered whole
+#  19  HANDLES: a freed list, a number that was never a handle, a text, an object of another kind are refused; the null
+#      handle 0 answers the neutral value
+#  20  THE INPUT RULE: a fraction, a negative index, a text where a number is wanted and a number where a text is wanted,
+#      NaN and a number past an i32 or i64, a missing and an extra argument are refused, never converted
+#  21  ANSWERS PAST WHAT A TYPE HOLDS: an integer part no i64 holds, abs of the least i64, a number past the i64 range
+#      in a marshalled list
+# Scenes 19 to 21 run each case in a child process (list_refusal.haro, on the same haro), so a library that STOPS the
+# host is seen as an exit code, and the guard goes on.
+#
+# THE LAW. This file and list_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_LIST_DLL=<absolute path of the library> haro list_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 462 -- 154 for the seam, 282 in scenes 1 to 18, 26 in scenes 19 to 21.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 462
+$tDll = SysGet("STZ_LIST_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_LIST_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "list guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tNul = Char(0)
+$tEacute = Char(195) + Char(169)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 19 to 21, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. a Haro list in and out, and the storage it marshals into", 1)
+Scene("2. items one at a time", 2)
+Scene("3. search: find, count, contains, with and without case", 3)
+Scene("4. order, duplicates, copies, equality", 4)
+Scene("5. expressions: map, filter, reduce, the W searches, sort by a key, calculated columns", 5)
+Scene("6. the characters of a text", 6)
+Scene("7. classify and frequencies", 7)
+Scene("8. two lists as sets", 8)
+Scene("9. shapes: zip, partitions, windows, rotations, sections, splits, flattening", 9)
+Scene("10. deep paths", 10)
+Scene("11. trims, runs, starts and ends", 11)
+Scene("12. the sorted insert, join, zero-delimited texts, empty texts, replacements", 12)
+Scene("13. numbers: sum, mean, product, min, max, median, variance", 13)
+Scene("14. the checks", 14)
+Scene("15. randomness", 15)
+Scene("16. a value handle names the item", 16)
+Scene("17. the residency cache", 17)
+Scene("18. past the Zig bridge's buffers", 18)
+Scene("19. handles", 19)
+Scene("20. the input rule: a value the type cannot hold is refused, never converted", 20)
+Scene("21. answers past what a type holds", 21)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "list guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneMarshal()
+		elseif nWhich = 2
+			SceneItems()
+		elseif nWhich = 3
+			SceneSearch()
+		elseif nWhich = 4
+			SceneOrder()
+		elseif nWhich = 5
+			SceneExpr()
+		elseif nWhich = 6
+			SceneChars()
+		elseif nWhich = 7
+			SceneClassify()
+		elseif nWhich = 8
+			SceneSets()
+		elseif nWhich = 9
+			SceneShapes()
+		elseif nWhich = 10
+			ScenePaths()
+		elseif nWhich = 11
+			SceneTrims()
+		elseif nWhich = 12
+			SceneInsertJoin()
+		elseif nWhich = 13
+			SceneNumbers()
+		elseif nWhich = 14
+			SceneChecks()
+		elseif nWhich = 15
+			SceneRandom()
+		elseif nWhich = 16
+			SceneValueHandles()
+		elseif nWhich = 17
+			SceneCache()
+		elseif nWhich = 18
+			SceneSize()
+		elseif nWhich = 19
+			SceneHandles()
+		elseif nWhich = 20
+			SceneInputRule()
+		else
+			SceneAnswerRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		tG = String(xGot)
+		tW = String(xWant)
+		if Len(tG) > 200
+			tG = Left(tG, 200) + "... (" + String(Len(tG)) + " bytes)"
+		end
+		if Len(tW) > 200
+			tW = Left(tW, 200) + "... (" + String(Len(tW)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tG + "], wanted [" + tW + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "list_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function (every name holds "stzengine"), and it is not Haro's error
+# for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a Haro value as text: a list in brackets, items joined by ", ", a text in single quotes
+func Show(xV)
+	if IsList(xV)
+		tOut = "["
+		nN = Len(xV)
+		for i = 1 to nN
+			if i > 1
+				tOut = tOut + ", "
+			end
+			tOut = tOut + Show(xV[i])
+		end
+		return tOut + "]"
+	end
+	if IsString(xV)
+		return "'" + xV + "'"
+	end
+	return String(xV)
+end
+
+# an engine list from a Haro list, and back
+func Mk(vItems)
+	return stzenginelistmarshalfromringlist(vItems)
+end
+
+func Out(xH)
+	return stzenginelistcontenttoringlist(xH)
+end
+
+func ShowL(xH)
+	return Show(Out(xH))
+end
+
+# a value handle holding x: the item of a one-item list
+func V1(xV)
+	return stzenginelistget(Mk([xV]), 1)
+end
+
+# the item types of a list (value.zig's codes: null 0, bool 1, int 2, float 3, text 4, list 5), joined by spaces
+func Types(xH)
+	tOut = ""
+	nN = stzenginelistlen(xH)
+	for i = 1 to nN
+		if i > 1
+			tOut = tOut + " "
+		end
+		tOut = tOut + String(stzenginelistitemtype(xH, i))
+	end
+	return tOut
+end
+
+# "a handle" for a handle above 0, or the null handle 0
+func Live(xH)
+	if Number(String(xH)) > 0
+		return "a handle"
+	end
+	return "the null handle " + String(xH)
+end
+
+# ---- scene 0: the seam (154) -----------------------------------------------------------------------------------------------
+# Each name once, inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	vCalls = [
+		["stzenginelistcacheregister", "above 0"], ["stzenginelistcacheget", "the same handle"], ["stzenginelistcacheinvalidate", "/0"],
+		["stzenginelistnew", "a handle"], ["stzenginelistfree", ""], ["stzenginelistlen", 3],
+		["stzenginelistappendint", 0], ["stzenginelistappendfloat", 0], ["stzenginelistappendstring", 0],
+		["stzenginelistappendvalue", 0], ["stzenginelistinsert", "[1, 2, 3]"], ["stzenginelistremove", 0],
+		["stzenginelistremoveallcs", 2], ["stzenginelistreplaceallcs", 2], ["stzenginelistreplaceallstringcs", 2],
+		["stzenginelistremoveallstringcs", 1], ["stzenginelistsetstring", 0], ["stzenginelistget", "a handle"],
+		["stzenginelistgetint", 6], ["stzenginelistgetfloat", 1.5], ["stzenginelistgetstring", "ab"],
+		["stzenginelistfindcs", 2], ["stzenginelistfindstringcs", 2], ["stzenginelistcontainscs", 1],
+		["stzenginelistcountcs", 2], ["stzenginelistsortcs", 0], ["stzenginelistsort", 0],
+		["stzenginelistsortdescendingcs", 0], ["stzenginelistsortdescending", 0], ["stzenginelistreverse", 0],
+		["stzenginelistuniquecs", "a handle"], ["stzenginelistremoveduplicatescs", 0], ["stzenginelistclone", "a handle"],
+		["stzenginelistslice", "a handle"], ["stzenginelistclear", 0], ["stzenginelistset", 0],
+		["stzenginelistflatten", "a handle"], ["stzenginelistitemtype", 4], ["stzenginelistisallstrings", 1],
+		["stzenginelistisallnumbers", 1], ["stzenginelistequalscs", 1], ["stzenginelistmapexpr", "a handle"],
+		["stzenginelistfilterexpr", "a handle"], ["stzenginelistevalcolumns", "[11, 22]"], ["stzenginelistevalcolumnsdense", "[10, 40]"],
+		["stzenginelistreduceexpr", 16], ["stzenginelistreduceexprnoinit", 6], ["stzenginelistfindallcs", "[1, 3]"],
+		["stzenginelistfindallstringcs", "[1, 3]"], ["stzenginelistfindallint", "[1, 3]"], ["stzenginelistfindallheldcs", "[2, 4]"],
+		["stzenginelistcountstringcs", 2], ["stzenginelistcontainsstringcs", 1], ["stzenginelistfindw", 2],
+		["stzenginelistfindallw", "[2, 3]"], ["stzenginelistcountw", 2], ["stzenginelistsortbyexpr", 0],
+		["stzenginestringfindcharsw", "2"], ["stzenginestringmapchars", "a handle"], ["stzenginestringcountcharsw", 2],
+		["stzenginelistclassifycs", "a handle"], ["stzenginelistfrequenciescs", "a handle"], ["stzenginelistintersectioncs", "a handle"],
+		["stzenginelistcommonitemscs", "a handle"], ["stzenginelistunioncs", "a handle"], ["stzenginelistdifferencecs", "a handle"],
+		["stzenginelistmodifieditemscs", "a handle"], ["stzenginelistissubsetcs", 1], ["stzenginelistfindduplicatescs", "[3, 4]"],
+		["stzenginelistfindnonduplicatedcs", "[2, 4]"], ["stzenginelistalluniquecs", 1], ["stzenginelistgetsublist", "a handle"],
+		["stzenginelistzip", "a handle"], ["stzenginelistinterleave", "a handle"], ["stzenginelistpartition", "a handle"],
+		["stzenginelistrotateleft", 0], ["stzenginelistrotateright", 0], ["stzenginelistchunked", "a handle"],
+		["stzenginelistpaired", "a handle"], ["stzenginelistdeepflatten", "a handle"], ["stzenginelistflattentodepth", "a handle"],
+		["stzenginelistsorton", 0], ["stzenginelistissortedascending", 1], ["stzenginelistissorteddescending", 1],
+		["stzenginelistrepeat", "a handle"], ["stzenginelistshuffle", 0], ["stzenginelistrandomseed", ""],
+		["stzenginelistrandomitems", "a handle"], ["stzenginelistsection", "a handle"], ["stzenginelistswap", 0],
+		["stzenginelisttrimleadingstring", 0], ["stzenginelisttrimtrailingstring", 0], ["stzenginelisttrimstring", 0],
+		["stzenginelistfromnulldelimited", "a handle"], ["stzenginelisttonulldelimited", 3], ["stzenginelistleadingcountcs", 2],
+		["stzenginelisttrailingcountcs", 3], ["stzengineliststartswithcs", 1], ["stzenginelistendswithcs", 1],
+		["stzenginelistremoveleadingcs", 2], ["stzenginelistremovetrailingcs", 1], ["stzenginelistsplitat", "a handle"],
+		["stzenginelistsplitbefore", "a handle"], ["stzenginelistsplitafter", "a handle"], ["stzenginelistsplittopartsofn", "a handle"],
+		["stzenginelistsortedinsert", 1], ["stzenginelistsortedinsertint", 2], ["stzenginelistsortedinsertfloat", 1],
+		["stzenginelistsortedinsertstring", 1], ["stzenginelistjoin", "a-1-2.5"], ["stzenginelistsum", 6],
+		["stzenginelistmin", 1], ["stzenginelistmax", 3], ["stzenginelistproduct", 24],
+		["stzenginelistmean", 3], ["stzenginelistmarshalfromringlist", "a handle"], ["stzenginelistcontenttoringlist", "[1, 'a']"],
+		["stzenginelistisalllists", 1], ["stzenginelistisallpairs", 1], ["stzenginelistisallsections", 1],
+		["stzenginelistishybrid", 1], ["stzenginelistallitemsequalcs", 1], ["stzenginelistispalindromecs", 1],
+		["stzenginelistiscontinuous", 1], ["stzenginelistisalllistssamesize", 1], ["stzenginelistisstrictlyincreasing", 1],
+		["stzenginelistisstrictlydecreasing", 1], ["stzenginelistismonotonic", 1], ["stzenginelistmedian", 2],
+		["stzenginelistnthsmallest", 2], ["stzenginelistnthlargest", 3], ["stzenginelistvariance", 4],
+		["stzengineliststddev", 2], ["stzenginelistvariancesample", 4], ["stzenginelistvariancepopulation", 4],
+		["stzengineliststddevsample", 2], ["stzengineliststddevpopulation", 2], ["stzenginelistranked", "a handle"],
+		["stzenginelistfindnthcs", 3], ["stzenginelistfindlastcs", 3], ["stzenginelistreplacemanycs", 2],
+		["stzenginelistcountemptystrings", 2], ["stzenginelistfindemptystrings", "a handle"], ["stzenginelistslidingwindow", "a handle"],
+		["stzenginelistantisections", "a handle"], ["stzengineliststartswithlistcs", 1], ["stzenginelistendswithlistcs", 1],
+		["stzenginelistdeeppaths", "a handle"], ["stzenginelistdeepfind", "a handle"], ["stzenginelistitematpath", "a handle"],
+		["stzenginelistitemsatpaths", "a handle"], ["stzenginelistpathsatdepth", "a handle"], ["stzenginelistlongestpaths", "a handle"],
+		["stzenginelistexpandpath", "a handle"]
+	]
+	nCalls = Len(vCalls)
+	for i = 1 to nCalls
+		tName = vCalls[i][1]
+		try
+			Chk(tName + " answers", SeamCall(tName), vCalls[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + tName + " raised: " + e
+		end
+	end
+end
+
+# each native once, on a list of its own
+func SeamCall(tName)
+	if tName = "stzenginelistcacheregister"
+		xG = stzenginelistcacheregister(Mk([1, 2]))
+		if Number(String(xG)) > 0
+			stzenginelistcacheinvalidate(xG)
+			return "above 0"
+		end
+		return "not above 0: " + String(xG)
+	elseif tName = "stzenginelistcacheget"
+		xH = Mk([1, 2])
+		xG = stzenginelistcacheregister(xH)
+		xId = stzenginelistcacheget(xG)
+		tR = "another handle: " + String(xId)
+		if String(xId) = String(xH)
+			tR = "the same handle"
+		end
+		stzenginelistcacheinvalidate(xG)
+		return tR
+	elseif tName = "stzenginelistcacheinvalidate"
+		xG = stzenginelistcacheregister(Mk([1]))
+		tA = String(stzenginelistcacheinvalidate(xG))
+		return tA + "/" + String(stzenginelistcacheget(xG))
+	elseif tName = "stzenginelistnew"
+		return Live(stzenginelistnew())
+	elseif tName = "stzenginelistfree"
+		return stzenginelistfree(stzenginelistnew())
+	elseif tName = "stzenginelistlen"
+		return stzenginelistlen(Mk([1, 2, 3]))
+	elseif tName = "stzenginelistappendint"
+		return stzenginelistappendint(stzenginelistnew(), 5)
+	elseif tName = "stzenginelistappendfloat"
+		return stzenginelistappendfloat(stzenginelistnew(), 2.5)
+	elseif tName = "stzenginelistappendstring"
+		return stzenginelistappendstring(stzenginelistnew(), "x")
+	elseif tName = "stzenginelistappendvalue"
+		return stzenginelistappendvalue(stzenginelistnew(), V1(7))
+	elseif tName = "stzenginelistinsert"
+		xH = Mk([1, 3])
+		stzenginelistinsert(xH, 2, V1(2))
+		return ShowL(xH)
+	elseif tName = "stzenginelistremove"
+		return stzenginelistremove(Mk([1, 2, 3]), 2)
+	elseif tName = "stzenginelistremoveallcs"
+		return stzenginelistremoveallcs(Mk(["a", "A", "b"]), V1("a"), 0)
+	elseif tName = "stzenginelistreplaceallcs"
+		return stzenginelistreplaceallcs(Mk(["a", "b", "a"]), V1("a"), V1("z"), 1)
+	elseif tName = "stzenginelistreplaceallstringcs"
+		return stzenginelistreplaceallstringcs(Mk(["a", "b", "A"]), "a", "z", 0)
+	elseif tName = "stzenginelistremoveallstringcs"
+		return stzenginelistremoveallstringcs(Mk(["a", "b", "A"]), "a", 1)
+	elseif tName = "stzenginelistsetstring"
+		return stzenginelistsetstring(Mk(["a", "b"]), 2, "z")
+	elseif tName = "stzenginelistget"
+		return Live(stzenginelistget(Mk([5]), 1))
+	elseif tName = "stzenginelistgetint"
+		return stzenginelistgetint(Mk([5, 6]), 2)
+	elseif tName = "stzenginelistgetfloat"
+		return stzenginelistgetfloat(Mk([1.5]), 1)
+	elseif tName = "stzenginelistgetstring"
+		return stzenginelistgetstring(Mk(["ab"]), 1)
+	elseif tName = "stzenginelistfindcs"
+		return stzenginelistfindcs(Mk(["a", "b"]), V1("b"), 1)
+	elseif tName = "stzenginelistfindstringcs"
+		return stzenginelistfindstringcs(Mk(["a", "B"]), "b", 0)
+	elseif tName = "stzenginelistcontainscs"
+		return stzenginelistcontainscs(Mk([1, 2]), V1(2), 1)
+	elseif tName = "stzenginelistcountcs"
+		return stzenginelistcountcs(Mk([1, 2, 1]), V1(1), 1)
+	elseif tName = "stzenginelistsortcs"
+		return stzenginelistsortcs(Mk(["b", "A", "a"]), 0)
+	elseif tName = "stzenginelistsort"
+		return stzenginelistsort(Mk([3, 1, 2]))
+	elseif tName = "stzenginelistsortdescendingcs"
+		return stzenginelistsortdescendingcs(Mk([1, 3, 2]), 1)
+	elseif tName = "stzenginelistsortdescending"
+		return stzenginelistsortdescending(Mk([1, 3, 2]))
+	elseif tName = "stzenginelistreverse"
+		return stzenginelistreverse(Mk([1, 2]))
+	elseif tName = "stzenginelistuniquecs"
+		return Live(stzenginelistuniquecs(Mk([1, 1, 2]), 1))
+	elseif tName = "stzenginelistremoveduplicatescs"
+		return stzenginelistremoveduplicatescs(Mk([1, 1, 2]), 1)
+	elseif tName = "stzenginelistclone"
+		return Live(stzenginelistclone(Mk([1])))
+	elseif tName = "stzenginelistslice"
+		return Live(stzenginelistslice(Mk([1, 2, 3]), 2, 3))
+	elseif tName = "stzenginelistclear"
+		return stzenginelistclear(Mk([1]))
+	elseif tName = "stzenginelistset"
+		return stzenginelistset(Mk([1, 2]), 1, V1(9))
+	elseif tName = "stzenginelistflatten"
+		return Live(stzenginelistflatten(Mk([1, [2, 3]])))
+	elseif tName = "stzenginelistitemtype"
+		return stzenginelistitemtype(Mk(["a"]), 1)
+	elseif tName = "stzenginelistisallstrings"
+		return stzenginelistisallstrings(Mk(["a", "b"]))
+	elseif tName = "stzenginelistisallnumbers"
+		return stzenginelistisallnumbers(Mk([1, 2.5]))
+	elseif tName = "stzenginelistequalscs"
+		return stzenginelistequalscs(Mk([1, "a"]), Mk([1, "A"]), 0)
+	elseif tName = "stzenginelistmapexpr"
+		return Live(stzenginelistmapexpr(Mk([1, 2]), "@item * 2"))
+	elseif tName = "stzenginelistfilterexpr"
+		return Live(stzenginelistfilterexpr(Mk([1, 2, 3]), "@item > 1"))
+	elseif tName = "stzenginelistevalcolumns"
+		return Show(stzenginelistevalcolumns([[1, 2], [10, 20]], 2, "This[1] + This[2]"))
+	elseif tName = "stzenginelistevalcolumnsdense"
+		return Show(stzenginelistevalcolumnsdense([[1, 2], [10, 20]], 2, "This[1] * This[2]"))
+	elseif tName = "stzenginelistreduceexpr"
+		return stzenginelistreduceexpr(Mk([1, 2, 3]), "@accumulator + @item", 10)
+	elseif tName = "stzenginelistreduceexprnoinit"
+		return stzenginelistreduceexprnoinit(Mk([1, 2, 3]), "@accumulator + @item")
+	elseif tName = "stzenginelistfindallcs"
+		return Show(stzenginelistfindallcs(Mk([1, 2, 1]), V1(1), 1))
+	elseif tName = "stzenginelistfindallstringcs"
+		return ShowL(stzenginelistfindallstringcs(Mk(["a", "b", "A"]), "a", 0))
+	elseif tName = "stzenginelistfindallint"
+		return Show(stzenginelistfindallint(Mk([5, 1, 5]), 5))
+	elseif tName = "stzenginelistfindallheldcs"
+		return Show(stzenginelistfindallheldcs(Mk(["x", [1, 2], "y", [1, 2]]), Mk([[1, 2]]), 1))
+	elseif tName = "stzenginelistcountstringcs"
+		return stzenginelistcountstringcs(Mk(["a", "A"]), "a", 0)
+	elseif tName = "stzenginelistcontainsstringcs"
+		return stzenginelistcontainsstringcs(Mk(["a"]), "a", 1)
+	elseif tName = "stzenginelistfindw"
+		return stzenginelistfindw(Mk([1, 5, 9]), "@item > 4")
+	elseif tName = "stzenginelistfindallw"
+		return Show(stzenginelistfindallw(Mk([1, 5, 9]), "@item > 4"))
+	elseif tName = "stzenginelistcountw"
+		return stzenginelistcountw(Mk([1, 5, 9]), "@item > 4")
+	elseif tName = "stzenginelistsortbyexpr"
+		return stzenginelistsortbyexpr(Mk([3, 1, 2]), "@item", 1)
+	elseif tName = "stzenginestringfindcharsw"
+		return stzenginestringfindcharsw("abc", "@char = 'b'")
+	elseif tName = "stzenginestringmapchars"
+		return Live(stzenginestringmapchars("ab", "upper(@char)"))
+	elseif tName = "stzenginestringcountcharsw"
+		return stzenginestringcountcharsw("a1b2", "isDigit(@char)")
+	elseif tName = "stzenginelistclassifycs"
+		return Live(stzenginelistclassifycs(Mk(["a", "b", "a"]), 1))
+	elseif tName = "stzenginelistfrequenciescs"
+		return Live(stzenginelistfrequenciescs(Mk(["a", "b", "a"]), 1))
+	elseif tName = "stzenginelistintersectioncs"
+		return Live(stzenginelistintersectioncs(Mk([1, 2, 3]), Mk([2, 3, 4]), 1))
+	elseif tName = "stzenginelistcommonitemscs"
+		return Live(stzenginelistcommonitemscs(Mk([1, 2]), Mk([2]), 1))
+	elseif tName = "stzenginelistunioncs"
+		return Live(stzenginelistunioncs(Mk([1]), Mk([2]), 1))
+	elseif tName = "stzenginelistdifferencecs"
+		return Live(stzenginelistdifferencecs(Mk([1, 2]), Mk([2]), 1))
+	elseif tName = "stzenginelistmodifieditemscs"
+		return Live(stzenginelistmodifieditemscs(Mk(["abc"]), Mk(["abcd"]), 1))
+	elseif tName = "stzenginelistissubsetcs"
+		return stzenginelistissubsetcs(Mk([1, 2]), Mk([1, 2, 3]), 1)
+	elseif tName = "stzenginelistfindduplicatescs"
+		return Show(stzenginelistfindduplicatescs(Mk([1, 2, 1, 2]), 1))
+	elseif tName = "stzenginelistfindnonduplicatedcs"
+		return Show(stzenginelistfindnonduplicatedcs(Mk([1, 2, 1, 3]), 1))
+	elseif tName = "stzenginelistalluniquecs"
+		return stzenginelistalluniquecs(Mk([1, 2, 3]), 1)
+	elseif tName = "stzenginelistgetsublist"
+		return Live(stzenginelistgetsublist(Mk([1, [2, 3]]), 2))
+	elseif tName = "stzenginelistzip"
+		return Live(stzenginelistzip(Mk([1]), Mk([2])))
+	elseif tName = "stzenginelistinterleave"
+		return Live(stzenginelistinterleave(Mk([1]), Mk([2])))
+	elseif tName = "stzenginelistpartition"
+		return Live(stzenginelistpartition(Mk([1, 2, 3, 4]), 2))
+	elseif tName = "stzenginelistrotateleft"
+		return stzenginelistrotateleft(Mk([1, 2, 3]), 1)
+	elseif tName = "stzenginelistrotateright"
+		return stzenginelistrotateright(Mk([1, 2, 3]), 1)
+	elseif tName = "stzenginelistchunked"
+		return Live(stzenginelistchunked(Mk([1, 2, 3]), 2))
+	elseif tName = "stzenginelistpaired"
+		return Live(stzenginelistpaired(Mk([1, 2])))
+	elseif tName = "stzenginelistdeepflatten"
+		return Live(stzenginelistdeepflatten(Mk([1, [2]])))
+	elseif tName = "stzenginelistflattentodepth"
+		return Live(stzenginelistflattentodepth(Mk([1, [2]]), 1))
+	elseif tName = "stzenginelistsorton"
+		return stzenginelistsorton(Mk([[2, "b"], [1, "a"]]), 1)
+	elseif tName = "stzenginelistissortedascending"
+		return stzenginelistissortedascending(Mk([1, 2, 2]))
+	elseif tName = "stzenginelistissorteddescending"
+		return stzenginelistissorteddescending(Mk([3, 2, 2]))
+	elseif tName = "stzenginelistrepeat"
+		return Live(stzenginelistrepeat(Mk([1]), 3))
+	elseif tName = "stzenginelistshuffle"
+		return stzenginelistshuffle(Mk([1, 2, 3]))
+	elseif tName = "stzenginelistrandomseed"
+		return stzenginelistrandomseed(42)
+	elseif tName = "stzenginelistrandomitems"
+		return Live(stzenginelistrandomitems(Mk([1, 2, 3]), 2))
+	elseif tName = "stzenginelistsection"
+		return Live(stzenginelistsection(Mk([1, 2, 3, 4]), 2, 3))
+	elseif tName = "stzenginelistswap"
+		return stzenginelistswap(Mk([1, 2]), 1, 2)
+	elseif tName = "stzenginelisttrimleadingstring"
+		return stzenginelisttrimleadingstring(Mk(["", "a"]), "")
+	elseif tName = "stzenginelisttrimtrailingstring"
+		return stzenginelisttrimtrailingstring(Mk(["a", ""]), "")
+	elseif tName = "stzenginelisttrimstring"
+		return stzenginelisttrimstring(Mk(["", "a", ""]), "")
+	elseif tName = "stzenginelistfromnulldelimited"
+		return Live(stzenginelistfromnulldelimited("a" + $tNul + "b"))
+	elseif tName = "stzenginelisttonulldelimited"
+		return Len(stzenginelisttonulldelimited(Mk(["a", "b"])))
+	elseif tName = "stzenginelistleadingcountcs"
+		return stzenginelistleadingcountcs(Mk([1, 1, 2]), 1)
+	elseif tName = "stzenginelisttrailingcountcs"
+		return stzenginelisttrailingcountcs(Mk([1, 2, 2, 2]), 1)
+	elseif tName = "stzengineliststartswithcs"
+		return stzengineliststartswithcs(Mk(["a", "b"]), V1("A"), 0)
+	elseif tName = "stzenginelistendswithcs"
+		return stzenginelistendswithcs(Mk(["a", "b"]), V1("b"), 1)
+	elseif tName = "stzenginelistremoveleadingcs"
+		return stzenginelistremoveleadingcs(Mk([1, 1, 1, 2]), 1)
+	elseif tName = "stzenginelistremovetrailingcs"
+		return stzenginelistremovetrailingcs(Mk([1, 2, 2]), 1)
+	elseif tName = "stzenginelistsplitat"
+		return Live(stzenginelistsplitat(Mk([1, 2, 3, 4]), Mk([2])))
+	elseif tName = "stzenginelistsplitbefore"
+		return Live(stzenginelistsplitbefore(Mk([1, 2, 3]), 2))
+	elseif tName = "stzenginelistsplitafter"
+		return Live(stzenginelistsplitafter(Mk([1, 2, 3]), 2))
+	elseif tName = "stzenginelistsplittopartsofn"
+		return Live(stzenginelistsplittopartsofn(Mk([1, 2, 3]), 2))
+	elseif tName = "stzenginelistsortedinsert"
+		return stzenginelistsortedinsert(Mk([1, 3]), V1(2))
+	elseif tName = "stzenginelistsortedinsertint"
+		return stzenginelistsortedinsertint(Mk([1, 3]), 4)
+	elseif tName = "stzenginelistsortedinsertfloat"
+		return stzenginelistsortedinsertfloat(Mk([1, 3]), 2.5)
+	elseif tName = "stzenginelistsortedinsertstring"
+		return stzenginelistsortedinsertstring(Mk(["a", "c"]), "b")
+	elseif tName = "stzenginelistjoin"
+		return stzenginelistjoin(Mk(["a", 1, 2.5]), "-")
+	elseif tName = "stzenginelistsum"
+		return stzenginelistsum(Mk([1, 2, 3]))
+	elseif tName = "stzenginelistmin"
+		return stzenginelistmin(Mk([2, 1, 3]))
+	elseif tName = "stzenginelistmax"
+		return stzenginelistmax(Mk([2, 3, 1]))
+	elseif tName = "stzenginelistproduct"
+		return stzenginelistproduct(Mk([2, 3, 4]))
+	elseif tName = "stzenginelistmean"
+		return stzenginelistmean(Mk([1, 2, 3, 6]))
+	elseif tName = "stzenginelistmarshalfromringlist"
+		return Live(stzenginelistmarshalfromringlist([1]))
+	elseif tName = "stzenginelistcontenttoringlist"
+		return Show(stzenginelistcontenttoringlist(Mk([1, "a"])))
+	elseif tName = "stzenginelistisalllists"
+		return stzenginelistisalllists(Mk([[1], [2]]))
+	elseif tName = "stzenginelistisallpairs"
+		return stzenginelistisallpairs(Mk([[1, 2], [3, 4]]))
+	elseif tName = "stzenginelistisallsections"
+		return stzenginelistisallsections(Mk([[1, 2], [3, 4]]))
+	elseif tName = "stzenginelistishybrid"
+		return stzenginelistishybrid(Mk([1, "a"]))
+	elseif tName = "stzenginelistallitemsequalcs"
+		return stzenginelistallitemsequalcs(Mk(["a", "A"]), 0)
+	elseif tName = "stzenginelistispalindromecs"
+		return stzenginelistispalindromecs(Mk([1, 2, 1]), 1)
+	elseif tName = "stzenginelistiscontinuous"
+		return stzenginelistiscontinuous(Mk([3, 1, 2]))
+	elseif tName = "stzenginelistisalllistssamesize"
+		return stzenginelistisalllistssamesize(Mk([[1, 2], [3, 4]]))
+	elseif tName = "stzenginelistisstrictlyincreasing"
+		return stzenginelistisstrictlyincreasing(Mk([1, 2, 3]))
+	elseif tName = "stzenginelistisstrictlydecreasing"
+		return stzenginelistisstrictlydecreasing(Mk([3, 2, 1]))
+	elseif tName = "stzenginelistismonotonic"
+		return stzenginelistismonotonic(Mk([1, 1, 2]))
+	elseif tName = "stzenginelistmedian"
+		return stzenginelistmedian(Mk([3, 1, 2]))
+	elseif tName = "stzenginelistnthsmallest"
+		return stzenginelistnthsmallest(Mk([3, 1, 2]), 2)
+	elseif tName = "stzenginelistnthlargest"
+		return stzenginelistnthlargest(Mk([3, 1, 2]), 1)
+	elseif tName = "stzenginelistvariance"
+		return stzenginelistvariance(Mk([1, 3, 5]))
+	elseif tName = "stzengineliststddev"
+		return stzengineliststddev(Mk([1, 3, 5]))
+	elseif tName = "stzenginelistvariancesample"
+		return stzenginelistvariancesample(Mk([1, 3, 5]))
+	elseif tName = "stzenginelistvariancepopulation"
+		return stzenginelistvariancepopulation(Mk([2, 4, 4, 4, 5, 5, 7, 9]))
+	elseif tName = "stzengineliststddevsample"
+		return stzengineliststddevsample(Mk([1, 3, 5]))
+	elseif tName = "stzengineliststddevpopulation"
+		return stzengineliststddevpopulation(Mk([2, 4, 4, 4, 5, 5, 7, 9]))
+	elseif tName = "stzenginelistranked"
+		return Live(stzenginelistranked(Mk([30, 10, 20])))
+	elseif tName = "stzenginelistfindnthcs"
+		return stzenginelistfindnthcs(Mk([1, 2, 1, 1]), V1(1), 2, 1)
+	elseif tName = "stzenginelistfindlastcs"
+		return stzenginelistfindlastcs(Mk([1, 2, 1]), V1(1), 1)
+	elseif tName = "stzenginelistreplacemanycs"
+		return stzenginelistreplacemanycs(Mk([1, 2, 3]), Mk([1, 3]), Mk(["a", "c"]), 1)
+	elseif tName = "stzenginelistcountemptystrings"
+		return stzenginelistcountemptystrings(Mk(["", "a", ""]))
+	elseif tName = "stzenginelistfindemptystrings"
+		return Live(stzenginelistfindemptystrings(Mk(["", "a", ""])))
+	elseif tName = "stzenginelistslidingwindow"
+		return Live(stzenginelistslidingwindow(Mk([1, 2, 3]), 2))
+	elseif tName = "stzenginelistantisections"
+		return Live(stzenginelistantisections(Mk([1, 2, 3, 4, 5]), Mk([[1, 2]])))
+	elseif tName = "stzengineliststartswithlistcs"
+		return stzengineliststartswithlistcs(Mk([1, 2, 3]), Mk([1, 2]), 1)
+	elseif tName = "stzenginelistendswithlistcs"
+		return stzenginelistendswithlistcs(Mk([1, 2, 3]), Mk([2, 3]), 1)
+	elseif tName = "stzenginelistdeeppaths"
+		return Live(stzenginelistdeeppaths(Mk([1, [2]])))
+	elseif tName = "stzenginelistdeepfind"
+		return Live(stzenginelistdeepfind(Mk([1, [2, 1]]), Mk([1]), 1))
+	elseif tName = "stzenginelistitematpath"
+		return Live(stzenginelistitematpath(Mk([1, [2, 3]]), Mk([2, 2])))
+	elseif tName = "stzenginelistitemsatpaths"
+		return Live(stzenginelistitemsatpaths(Mk([1, [2, 3]]), Mk([[1], [2, 1]])))
+	elseif tName = "stzenginelistpathsatdepth"
+		return Live(stzenginelistpathsatdepth(Mk([1, [2]]), 2))
+	elseif tName = "stzenginelistlongestpaths"
+		return Live(stzenginelistlongestpaths(Mk([1, [2]])))
+	end
+	return Live(stzenginelistexpandpath(Mk([1, [2, 3]]), Mk([2])))
+end
+
+# ---- scene 1: marshalling (10) ---------------------------------------------------------------------------------------------
+# marshalRingList starts dense ints; the first fraction turns the run's ints to floats; a text first makes dense texts;
+# any other mix is boxed, each item keeping its type.
+
+func SceneMarshal
+	Chk("[1, 'a', [2, 'b']] goes in and comes back", ShowL(Mk([1, "a", [2, "b"]])), "[1, 'a', [2, 'b']]")
+	Chk("[1, 2.5, 3]: all three are floats", Types(Mk([1, 2.5, 3])), "3 3 3")
+	Chk("[1, 'a', 2.5]: int, text, float", Types(Mk([1, "a", 2.5])), "2 4 3")
+	Chk("['a', 1]: text, int", Types(Mk(["a", 1])), "4 2")
+	Chk("[2.5, 1]: float, float", Types(Mk([2.5, 1])), "3 3")
+	Chk("[1, 2, [3]]: int, int, list", Types(Mk([1, 2, [3]])), "2 2 5")
+	Chk("an empty Haro list: an empty list", stzenginelistlen(Mk([])), 0)
+	Chk("a number is no list: the null handle", String(stzenginelistmarshalfromringlist(5)), "0")
+	Chk("[[], ['x']] comes back", ShowL(Mk([[], ["x"]])), "[[], ['x']]")
+	Chk("[1.0, 2]: 1.0 is a whole number, an int", Types(Mk([1.0, 2])), "2 2")
+end
+
+# ---- scene 2: items one at a time (28) --------------------------------------------------------------------------------------
+
+func SceneItems
+	xL = stzenginelistnew()
+	Chk("appendint answers 0",                   stzenginelistappendint(xL, 5), 0)
+	Chk("appendfloat answers 0",                 stzenginelistappendfloat(xL, 2.5), 0)
+	Chk("appendstring answers 0",                stzenginelistappendstring(xL, "x"), 0)
+	Chk("appendvalue of a list value answers 0", stzenginelistappendvalue(xL, V1([1, 2])), 0)
+	Chk("  the list: [5, 2.5, 'x', [1, 2]]",     ShowL(xL), "[5, 2.5, 'x', [1, 2]]")
+	Chk("  its types: int, float, text, list",   Types(xL), "2 3 4 5")
+	Chk("insert at 1 answers 0",                 stzenginelistinsert(xL, 1, V1("first")), 0)
+	Chk("  ['first', 5, 2.5, 'x', [1, 2]]",      ShowL(xL), "['first', 5, 2.5, 'x', [1, 2]]")
+	Chk("insert at 7 of 5 items: -1",            stzenginelistinsert(xL, 7, V1(0)), -1)
+	Chk("insert at 6, one past the end, appends: 0", stzenginelistinsert(xL, 6, V1("last")), 0)
+	Chk("remove 1 answers 0",                    stzenginelistremove(xL, 1), 0)
+	Chk("remove 99: -1",                         stzenginelistremove(xL, 99), -1)
+	Chk("  [5, 2.5, 'x', [1, 2], 'last']",       ShowL(xL), "[5, 2.5, 'x', [1, 2], 'last']")
+	Chk("set 2 answers 0",                       stzenginelistset(xL, 2, V1("two")), 0)
+	Chk("setstring 3 answers 0",                 stzenginelistsetstring(xL, 3, "three"), 0)
+	Chk("setstring 9: -1",                       stzenginelistsetstring(xL, 9, "nine"), -1)
+	Chk("getint 1: 5",                           stzenginelistgetint(xL, 1), 5)
+	Chk("getfloat 1: 5",                         stzenginelistgetfloat(xL, 1), 5)
+	Chk("getstring 3: three",                    stzenginelistgetstring(xL, 3), "three")
+	Chk("getstring of an int: empty",            stzenginelistgetstring(xL, 1), "")
+	Chk("itemtype 4: a list, 5",                 stzenginelistitemtype(xL, 4), 5)
+	Chk("itemtype 9: -1",                        stzenginelistitemtype(xL, 9), -1)
+	Chk("getint of 7.9: its integer part, 7",    stzenginelistgetint(Mk([7.9]), 1), 7)
+	Chk("getint 0 is read as 1: 5",              stzenginelistgetint(xL, 0), 5)
+	Chk("len: 5",                                stzenginelistlen(xL), 5)
+	Chk("clear answers 0",                       stzenginelistclear(xL), 0)
+	Chk("  len: 0",                              stzenginelistlen(xL), 0)
+	Chk("free answers nothing",                  stzenginelistfree(xL), "")
+end
+
+# ---- scene 3: search (22) --------------------------------------------------------------------------------------------------
+# The sharp s of "Strasse" (U+00DF) folds to "ss", so "STRASSE" equals it with case ignored.
+
+func SceneSearch
+	tSharp = "Stra" + Char(195) + Char(159) + "e"
+	xL = Mk([tSharp, "a", "A", "b", "a", 1, 2.5])
+	Chk("find a, with case: 2",                  stzenginelistfindcs(xL, V1("a"), 1), 2)
+	Chk("find A, with case: 3",                  stzenginelistfindcs(xL, V1("A"), 1), 3)
+	Chk("find STRASSE, case ignored: 1 (full case folding)", stzenginelistfindcs(xL, V1("STRASSE"), 0), 1)
+	Chk("find STRASSE, with case: 0",            stzenginelistfindcs(xL, V1("STRASSE"), 1), 0)
+	Chk("findstring B, case ignored: 4",         stzenginelistfindstringcs(xL, "B", 0), 4)
+	Chk("findstring B, with case: 0",            stzenginelistfindstringcs(xL, "B", 1), 0)
+	Chk("contains 1: 1",                         stzenginelistcontainscs(xL, V1(1), 1), 1)
+	Chk("contains 2.5: 1",                       stzenginelistcontainscs(xL, V1(2.5), 1), 1)
+	Chk("count a, case ignored: 3",              stzenginelistcountcs(xL, V1("a"), 0), 3)
+	Chk("count a, with case: 2",                 stzenginelistcountcs(xL, V1("a"), 1), 2)
+	Chk("countstring A, case ignored: 3",        stzenginelistcountstringcs(xL, "A", 0), 3)
+	Chk("containsstring z: 0",                   stzenginelistcontainsstringcs(xL, "z", 1), 0)
+	Chk("findall a, case ignored: [2, 3, 5]",    Show(stzenginelistfindallcs(xL, V1("a"), 0)), "[2, 3, 5]")
+	Chk("findallstring a, with case: [2, 5]",    ShowL(stzenginelistfindallstringcs(xL, "a", 1)), "[2, 5]")
+	Chk("find the 2nd a, case ignored: 3",       stzenginelistfindnthcs(xL, V1("a"), 2, 0), 3)
+	Chk("find the 4th a: 0",                     stzenginelistfindnthcs(xL, V1("a"), 4, 0), 0)
+	Chk("find the last a, case ignored: 5",      stzenginelistfindlastcs(xL, V1("a"), 0), 5)
+	Chk("findallheld [1, 2] in [[1, 2], 3, [1, 2]]: [1, 3]", Show(stzenginelistfindallheldcs(Mk([[1, 2], 3, [1, 2]]), Mk([[1, 2]]), 1)), "[1, 3]")
+	Chk("findallint 5 in [5, 1, 5]: [1, 3]",     Show(stzenginelistfindallint(Mk([5, 1, 5]), 5)), "[1, 3]")
+	Chk("findallint 5 in the dense floats [5.0, 2.5, 5.0]: [1, 3]", Show(stzenginelistfindallint(Mk([5, 2.5, 5]), 5)), "[1, 3]")
+	xF = Mk([5, 2.5, 5])
+	stzenginelistlen(xF)
+	Chk("  the same list once boxed: ints only match, none: []", Show(stzenginelistfindallint(xF, 5)), "[]")
+	Chk("the text 1 is not the int 1: count 1",  stzenginelistcountcs(Mk([1, "1"]), V1("1"), 1), 1)
+end
+
+# ---- scene 4: order, duplicates, copies, equality (22) -------------------------------------------------------------------
+
+func SceneOrder
+	xS = Mk([3, "b", 1, "a", 2.5])
+	stzenginelistsortcs(xS, 1)
+	Chk("sort: numbers by value before texts", ShowL(xS), "[1, 2.5, 3, 'a', 'b']")
+	xS = Mk(["b", "B", "a", "A"])
+	stzenginelistsortcs(xS, 0)
+	Chk("sort with case ignored keeps equal items in order", ShowL(xS), "['a', 'A', 'b', 'B']")
+	stzenginelistsortcs(xS, 1)
+	Chk("sort with case: bytes", ShowL(xS), "['A', 'B', 'a', 'b']")
+	xS = Mk([1, 3, 2])
+	stzenginelistsortdescending(xS)
+	Chk("sort descending: [3, 2, 1]", ShowL(xS), "[3, 2, 1]")
+	xS = Mk(["a", "B", "c"])
+	stzenginelistsortdescendingcs(xS, 0)
+	Chk("sort descending, case ignored: ['c', 'B', 'a']", ShowL(xS), "['c', 'B', 'a']")
+	xS = Mk([1, 2, 3])
+	stzenginelistreverse(xS)
+	Chk("reverse: [3, 2, 1]", ShowL(xS), "[3, 2, 1]")
+	Chk("unique, case ignored: [1, 2, 'a']", ShowL(stzenginelistuniquecs(Mk([1, 1, 2, "a", "A"]), 0)), "[1, 2, 'a']")
+	Chk("unique, with case: [1, 2, 'a', 'A']", ShowL(stzenginelistuniquecs(Mk([1, 1, 2, "a", "A"]), 1)), "[1, 2, 'a', 'A']")
+	xD = Mk(["x", "X", "y", "x"])
+	Chk("removeduplicates answers 0", stzenginelistremoveduplicatescs(xD, 0), 0)
+	Chk("  ['x', 'y']", ShowL(xD), "['x', 'y']")
+	Chk("findduplicates of [1, 2, 1, 2, 3]: [3, 4]", Show(stzenginelistfindduplicatescs(Mk([1, 2, 1, 2, 3]), 1)), "[3, 4]")
+	Chk("findnonduplicated of [1, 2, 1, 3]: [2, 4]", Show(stzenginelistfindnonduplicatedcs(Mk([1, 2, 1, 3]), 1)), "[2, 4]")
+	Chk("allunique a, A, case ignored: 0", stzenginelistalluniquecs(Mk(["a", "A"]), 0), 0)
+	Chk("allunique a, A, with case: 1", stzenginelistalluniquecs(Mk(["a", "A"]), 1), 1)
+	Chk("equals [1, 'a'] and [1, 'A'] with case: 0", stzenginelistequalscs(Mk([1, "a"]), Mk([1, "A"]), 1), 0)
+	Chk("  case ignored: 1", stzenginelistequalscs(Mk([1, "a"]), Mk([1, "A"]), 0), 1)
+	Chk("an int never equals a float: [1] and [1.5]: 0", stzenginelistequalscs(Mk([1]), Mk([1.5]), 1), 0)
+	Chk("clone of [1, [2]]", ShowL(stzenginelistclone(Mk([1, [2]]))), "[1, [2]]")
+	Chk("slice 2 to 3 of [1, 2, 3, 4]: [2, 3]", ShowL(stzenginelistslice(Mk([1, 2, 3, 4]), 2, 3)), "[2, 3]")
+	Chk("slice 2 to 9 of [1, 2]: [2]", ShowL(stzenginelistslice(Mk([1, 2]), 2, 9)), "[2]")
+	Chk("slice 3 to 2: []", ShowL(stzenginelistslice(Mk([1, 2]), 3, 2)), "[]")
+	Chk("flatten of [1, [2, [3, [4]]], 5]", ShowL(stzenginelistflatten(Mk([1, [2, [3, [4]]], 5]))), "[1, 2, 3, 4, 5]")
+end
+
+# ---- scene 5: expressions (26) ---------------------------------------------------------------------------------------------
+
+func SceneExpr
+	Chk("map @item * 10",                        ShowL(stzenginelistmapexpr(Mk([1, 2, 3]), "@item * 10")), "[10, 20, 30]")
+	Chk("map upper(@item)",                      ShowL(stzenginelistmapexpr(Mk(["a", "b"]), "upper(@item)")), "['A', 'B']")
+	Chk("map @i",                                ShowL(stzenginelistmapexpr(Mk([7, 8]), "@i")), "[1, 2]")
+	Chk("map of a list item gives null, read back as an empty text", ShowL(stzenginelistmapexpr(Mk([[1, 2]]), "@item")), "['']")
+	Chk("map with an expression that does not compile: the null handle", String(stzenginelistmapexpr(Mk([1]), "1 +")), "0")
+	Chk("filter @item > 3",                      ShowL(stzenginelistfilterexpr(Mk([1, 5, 2, 9]), "@item > 3")), "[5, 9]")
+	Chk("filter isString(@item)",                ShowL(stzenginelistfilterexpr(Mk(["a", 1, "b"]), "isString(@item)")), "['a', 'b']")
+	Chk("reduce from 0 by +: 10",                stzenginelistreduceexpr(Mk([1, 2, 3, 4]), "@accumulator + @item", 0), 10)
+	Chk("reduce from the first by *: 24",        stzenginelistreduceexprnoinit(Mk([2, 3, 4]), "@accumulator * @item"), 24)
+	Chk("reduce texts by +: abc",                stzenginelistreduceexprnoinit(Mk(["a", "b", "c"]), "@accumulator + @item"), "abc")
+	Chk("reduce an empty list from 7: 7",        stzenginelistreduceexpr(Mk([]), "@accumulator + @item", 7), 7)
+	Chk("reduce an empty list from nothing: 0",  stzenginelistreduceexprnoinit(Mk([]), "@accumulator + @item"), 0)
+	Chk("reduce [1.5, 2] from 0: 3.5",           stzenginelistreduceexpr(Mk([1.5, 2]), "@accumulator + @item", 0), 3.5)
+	Chk("findw @item > 4: 2",                    stzenginelistfindw(Mk([1, 5, 9]), "@item > 4"), 2)
+	Chk("findw with no match: 0",                stzenginelistfindw(Mk([1]), "@item > 4"), 0)
+	Chk("findallw @item > 4: [2, 3]",            Show(stzenginelistfindallw(Mk([1, 5, 9]), "@item > 4")), "[2, 3]")
+	Chk("countw odd: 3",                         stzenginelistcountw(Mk([1, 5, 9]), "@item % 2 = 1"), 3)
+	xS = Mk(["ccc", "a", "bb"])
+	Chk("sortbyexpr len(@item) answers 0",       stzenginelistsortbyexpr(xS, "len(@item)", 1), 0)
+	Chk("  ascending: ['a', 'bb', 'ccc']",       ShowL(xS), "['a', 'bb', 'ccc']")
+	stzenginelistsortbyexpr(xS, "len(@item)", 0)
+	Chk("  descending: ['ccc', 'bb', 'a']",      ShowL(xS), "['ccc', 'bb', 'a']")
+	Chk("evalcolumns This[1] + This[2]",         Show(stzenginelistevalcolumns([[1, 2, 3], [10, 20, 30]], 3, "This[1] + This[2]")), "[11, 22, 33]")
+	Chk("evalcolumns reads texts: This[2]",      Show(stzenginelistevalcolumns([[1, 2], ["a", "b"]], 2, "This[2]")), "['a', 'b']")
+	Chk("evalcolumns of a number: []",           Show(stzenginelistevalcolumns(5, 2, "1")), "[]")
+	Chk("evalcolumns with a formula that does not compile: []", Show(stzenginelistevalcolumns([[1]], 1, "1 +")), "[]")
+	Chk("evalcolumnsdense This[1] * This[2] + 0.5", Show(stzenginelistevalcolumnsdense([[1, 2], [10, 20]], 2, "This[1] * This[2] + 0.5")), "[10.5, 40.5]")
+	Chk("evalcolumnsdense of no rows: []",       Show(stzenginelistevalcolumnsdense([[1, 2]], 0, "1")), "[]")
+end
+
+# ---- scene 6: characters (7) -----------------------------------------------------------------------------------------------
+
+func SceneChars
+	Chk("findcharsw isDigit in a1b22: 2,4,5",    stzenginestringfindcharsw("a1b22", "isDigit(@char)"), "2,4,5")
+	Chk("findcharsw @i = @numberofitems in abc: 3", stzenginestringfindcharsw("abc", "@i = @numberofitems"), "3")
+	Chk("countcharsw isLetter in h, e-acute, llo: 5", stzenginestringcountcharsw("h" + $tEacute + "llo", "isLetter(@char)"), 5)
+	Chk("mapchars upper(@char) of ab",           ShowL(stzenginestringmapchars("ab", "upper(@char)")), "['A', 'B']")
+	Chk("findcharsw with a formula that does not compile: empty", stzenginestringfindcharsw("abc", "1 +"), "")
+	Chk("mapchars with a formula that does not compile: the null handle", String(stzenginestringmapchars("ab", "1 +")), "0")
+	Chk("countcharsw of an empty text: 0",       stzenginestringcountcharsw("", "true"), 0)
+end
+
+# ---- scene 7: classify and frequencies (7) ---------------------------------------------------------------------------------
+
+func SceneClassify
+	Chk("classify with case",                    ShowL(stzenginelistclassifycs(Mk(["a", "b", "A", "a"]), 1)), "[['a', [1, 4]], ['b', [2]], ['A', [3]]]")
+	Chk("classify, case ignored",                ShowL(stzenginelistclassifycs(Mk(["a", "b", "A", "a"]), 0)), "[['a', [1, 3, 4]], ['b', [2]]]")
+	Chk("classify of the ints [1, 2, 1]: keys are texts", ShowL(stzenginelistclassifycs(Mk([1, 2, 1]), 1)), "[['1', [1, 3]], ['2', [2]]]")
+	Chk("classify of lists: a list's key is [ 1, 2 ]", ShowL(stzenginelistclassifycs(Mk([[1, 2], "x", [1, 2]]), 1)), "[['[ 1, 2 ]', [1, 3]], ['x', [2]]]")
+	Chk("frequencies: key, count, key, count",   ShowL(stzenginelistfrequenciescs(Mk(["a", "b", "a"]), 1)), "['a', 2, 'b', 1]")
+	Chk("frequencies group by text: the int 1 and the text 1 are one key", ShowL(stzenginelistfrequenciescs(Mk([1, "1", "x"]), 1)), "['1', 2, 'x', 1]")
+	Chk("frequencies, case ignored: the first spelling is the key", ShowL(stzenginelistfrequenciescs(Mk(["A", "a"]), 0)), "['A', 2]")
+end
+
+# ---- scene 8: sets (16) ----------------------------------------------------------------------------------------------------
+
+func SceneSets
+	xA = Mk([1, 2, 2, 3])
+	xB = Mk([2, 3, 4])
+	Chk("intersection: [2, 3]",                  ShowL(stzenginelistintersectioncs(xA, xB, 1)), "[2, 3]")
+	Chk("common items keep duplicates: [2, 2, 3]", ShowL(stzenginelistcommonitemscs(xA, xB, 1)), "[2, 2, 3]")
+	Chk("union of two dense int lists: each item of a once, then 4", ShowL(stzenginelistunioncs(xA, xB, 1)), "[1, 2, 3, 4]")
+	Chk("difference: [1]",                       ShowL(stzenginelistdifferencecs(xA, xB, 1)), "[1]")
+	Chk("intersection, case ignored",            ShowL(stzenginelistintersectioncs(Mk(["a", "B"]), Mk(["A", "b"]), 0)), "['a', 'B']")
+	Chk("union of two boxed lists keeps a whole", ShowL(stzenginelistunioncs(Mk([1, 1, "x"]), Mk(["y", "x"]), 1)), "[1, 1, 'x', 'y']")
+	Chk("union of the null handle and [5]: [5]", ShowL(stzenginelistunioncs(0, Mk([5]), 1)), "[5]")
+	Chk("difference of ['a', 'b'] and the null handle: ['a', 'b']", ShowL(stzenginelistdifferencecs(Mk(["a", "b"]), 0, 1)), "['a', 'b']")
+	Chk("intersection with the null handle: []", ShowL(stzenginelistintersectioncs(0, Mk([1]), 1)), "[]")
+	Chk("modified items: abc became abcd",       ShowL(stzenginelistmodifieditemscs(Mk(["abc", "x"]), Mk(["abcd", "x", "y"]), 1)), "[['abc', 'abcd']]")
+	Chk("modified lists share an item",          ShowL(stzenginelistmodifieditemscs(Mk([[1, 2]]), Mk([[2, 3]]), 1)), "[[[1, 2], [2, 3]]]")
+	Chk("modified, case ignored",                ShowL(stzenginelistmodifieditemscs(Mk(["ABC"]), Mk(["abcd"]), 0)), "[['ABC', 'abcd']]")
+	Chk("[1, 2] is a subset of [2, 1, 3]",       stzenginelistissubsetcs(Mk([1, 2]), Mk([2, 1, 3]), 1), 1)
+	Chk("['A'] in ['a'] with case: 0",           stzenginelistissubsetcs(Mk(["A"]), Mk(["a"]), 1), 0)
+	Chk("  case ignored: 1",                     stzenginelistissubsetcs(Mk(["A"]), Mk(["a"]), 0), 1)
+	Chk("the null handle is a subset of anything", stzenginelistissubsetcs(0, Mk([1]), 1), 1)
+end
+
+# ---- scene 9: shapes (26) --------------------------------------------------------------------------------------------------
+
+func SceneShapes
+	Chk("zip up to the shorter",                 ShowL(stzenginelistzip(Mk([1, 2, 3]), Mk(["a", "b"]))), "[[1, 'a'], [2, 'b']]")
+	Chk("interleave and the rest",               ShowL(stzenginelistinterleave(Mk([1, 2, 3]), Mk(["a"]))), "[1, 'a', 2, 3]")
+	Chk("partition 5 items in 2: groups of 3",   ShowL(stzenginelistpartition(Mk([1, 2, 3, 4, 5]), 2)), "[[1, 2, 3], [4, 5]]")
+	Chk("partition in 0: the null handle",       String(stzenginelistpartition(Mk([1]), 0)), "0")
+	Chk("chunks of 2",                           ShowL(stzenginelistchunked(Mk([1, 2, 3, 4, 5]), 2)), "[[1, 2], [3, 4], [5]]")
+	Chk("paired",                                ShowL(stzenginelistpaired(Mk([1, 2, 3]))), "[[1, 2], [3]]")
+	Chk("windows of 3",                          ShowL(stzenginelistslidingwindow(Mk([1, 2, 3, 4]), 3)), "[[1, 2, 3], [2, 3, 4]]")
+	Chk("a window longer than the list: []",     ShowL(stzenginelistslidingwindow(Mk([1, 2]), 3)), "[]")
+	xR = Mk([1, 2, 3, 4])
+	Chk("rotate left by 1",                      String(stzenginelistrotateleft(xR, 1)) + " " + ShowL(xR), "0 [2, 3, 4, 1]")
+	xR = Mk([1, 2, 3, 4])
+	Chk("rotate right by 1",                     String(stzenginelistrotateright(xR, 1)) + " " + ShowL(xR), "0 [4, 1, 2, 3]")
+	xR = Mk([1, 2, 3])
+	stzenginelistrotateleft(xR, 4)
+	Chk("rotate left by 4 of 3 is by 1",         ShowL(xR), "[2, 3, 1]")
+	Chk("section 2 to 4",                        ShowL(stzenginelistsection(Mk([1, 2, 3, 4, 5]), 2, 4)), "[2, 3, 4]")
+	Chk("section 2 to 9 of [1, 2]: [2]",         ShowL(stzenginelistsection(Mk([1, 2]), 2, 9)), "[2]")
+	xW = Mk([1, 2, 3])
+	Chk("swap 1 and 3",                          String(stzenginelistswap(xW, 1, 3)) + " " + ShowL(xW), "0 [3, 2, 1]")
+	Chk("swap with 9: -1",                       stzenginelistswap(xW, 1, 9), -1)
+	Chk("splitat the cuts 1 and 3 (from 0)",     ShowL(stzenginelistsplitat(Mk([1, 2, 3, 4, 5]), Mk([1, 3]))), "[[1], [2, 3], [4, 5]]")
+	Chk("splitbefore 2",                         ShowL(stzenginelistsplitbefore(Mk([1, 2, 3]), 2)), "[[1], [2, 3]]")
+	Chk("splitafter 2",                          ShowL(stzenginelistsplitafter(Mk([1, 2, 3]), 2)), "[[1, 2], [3]]")
+	Chk("split to parts of 2",                   ShowL(stzenginelistsplittopartsofn(Mk([1, 2, 3]), 2)), "[[1, 2], [3]]")
+	Chk("deep flatten",                          ShowL(stzenginelistdeepflatten(Mk([1, [2, [3]]]))), "[1, 2, 3]")
+	Chk("flatten to depth 1",                    ShowL(stzenginelistflattentodepth(Mk([1, [2, [3]]]), 1)), "[1, 2, [3]]")
+	Chk("the sub-list at 2",                     ShowL(stzenginelistgetsublist(Mk([1, [2, 3]]), 2)), "[2, 3]")
+	Chk("the sub-list of an int: the null handle", String(stzenginelistgetsublist(Mk([1]), 1)), "0")
+	Chk("repeat twice",                          ShowL(stzenginelistrepeat(Mk([1, "a"]), 2)), "[1, 'a', 1, 'a']")
+	Chk("anti-sections of [1, 2] and [4, 4] in 6 items (from 0)", ShowL(stzenginelistantisections(Mk([1, 2, 3, 4, 5, 6]), Mk([[1, 2], [4, 4]]))), "[[0, 0], [3, 3], [5, 5]]")
+	xO = Mk([[2, "b"], [1, "a"], [3, "c"]])
+	Chk("sort on column 1",                      String(stzenginelistsorton(xO, 1)) + " " + ShowL(xO), "0 [[1, 'a'], [2, 'b'], [3, 'c']]")
+end
+
+# ---- scene 10: deep paths (9) ----------------------------------------------------------------------------------------------
+
+func ScenePaths
+	xT = Mk([1, [2, [3]], 4])
+	Chk("every path, a parent before its children", ShowL(stzenginelistdeeppaths(xT)), "[[1], [2], [2, 1], [2, 2], [2, 2, 1], [3]]")
+	Chk("deepfind 1",                            ShowL(stzenginelistdeepfind(Mk([1, [2, 1], 1]), Mk([1]), 1)), "[[1], [2, 2], [3]]")
+	Chk("the item at [2, 2, 1]",                 ShowL(stzenginelistitematpath(xT, Mk([2, 2, 1]))), "[3]")
+	Chk("a path out of the list: []",            ShowL(stzenginelistitematpath(xT, Mk([2, 9]))), "[]")
+	Chk("the items at [1], [2, 1], [9]",         ShowL(stzenginelistitemsatpaths(xT, Mk([[1], [2, 1], [9]]))), "[1, 2]")
+	Chk("the paths of depth 2",                  ShowL(stzenginelistpathsatdepth(xT, 2)), "[[2, 1], [2, 2]]")
+	Chk("the longest paths",                     ShowL(stzenginelistlongestpaths(xT)), "[[2, 2, 1]]")
+	Chk("expand [2]",                            ShowL(stzenginelistexpandpath(xT, Mk([2]))), "[[2], [2, 1], [2, 2], [2, 2, 1]]")
+	Chk("deepfind a, case ignored",              ShowL(stzenginelistdeepfind(Mk(["A", ["a"]]), Mk(["a"]), 0)), "[[1], [2, 1]]")
+end
+
+# ---- scene 11: trims and runs (16) -----------------------------------------------------------------------------------------
+
+func SceneTrims
+	xT = Mk(["", "a", "", ""])
+	Chk("trim the empty texts at both ends",     String(stzenginelisttrimstring(xT, "")) + " " + ShowL(xT), "0 ['a']")
+	xT = Mk(["x", "x", "y", "x"])
+	Chk("trim leading x",                        String(stzenginelisttrimleadingstring(xT, "x")) + " " + ShowL(xT), "0 ['y', 'x']")
+	xT = Mk(["x", "y", "y"])
+	Chk("trim trailing y",                       String(stzenginelisttrimtrailingstring(xT, "y")) + " " + ShowL(xT), "0 ['x']")
+	Chk("trim on the null handle: -1",           stzenginelisttrimleadingstring(0, "x"), -1)
+	Chk("leading run a, A, case ignored: 2",     stzenginelistleadingcountcs(Mk(["a", "A", "b"]), 0), 2)
+	Chk("a leading run of 1 counts 0",           stzenginelistleadingcountcs(Mk(["a", "b"]), 1), 0)
+	Chk("trailing run of 2s: 3",                 stzenginelisttrailingcountcs(Mk([1, 2, 2, 2]), 1), 3)
+	Chk("starts with A, case ignored: 1",        stzengineliststartswithcs(Mk(["a", "b"]), V1("A"), 0), 1)
+	Chk("an empty list starts with nothing: 0",  stzengineliststartswithcs(Mk([]), V1("A"), 0), 0)
+	Chk("ends with B, with case: 0",             stzenginelistendswithcs(Mk(["a", "b"]), V1("B"), 1), 0)
+	xR = Mk([1, 1, 1, 2])
+	Chk("remove leading: 2 removed",             String(stzenginelistremoveleadingcs(xR, 1)) + " " + ShowL(xR), "2 [1, 2]")
+	xR = Mk([1, 2, 2])
+	Chk("remove trailing: 1 removed",            String(stzenginelistremovetrailingcs(xR, 1)) + " " + ShowL(xR), "1 [1, 2]")
+	Chk("starts with the list [1, 2]",           stzengineliststartswithlistcs(Mk([1, 2, 3]), Mk([1, 2]), 1), 1)
+	Chk("starts with the empty list",            stzengineliststartswithlistcs(Mk([1, 2, 3]), Mk([]), 1), 1)
+	Chk("ends with ['B', 'C'], case ignored",    stzenginelistendswithlistcs(Mk(["a", "b", "c"]), Mk(["B", "C"]), 0), 1)
+	Chk("a suffix longer than the list: 0",      stzenginelistendswithlistcs(Mk([1]), Mk([1, 1]), 1), 0)
+end
+
+# ---- scene 12: sorted insert, join, zero-delimited, replacements (17) -------------------------------------------------------
+
+func SceneInsertJoin
+	xS = Mk([1, 3, 5])
+	Chk("sortedinsertint 4: at 2 (from 0)",      String(stzenginelistsortedinsertint(xS, 4)) + " " + ShowL(xS), "2 [1, 3, 4, 5]")
+	xS = Mk([1, 3])
+	Chk("sortedinsertfloat 2.5: at 1",           String(stzenginelistsortedinsertfloat(xS, 2.5)) + " " + ShowL(xS), "1 [1, 2.5, 3]")
+	xS = Mk(["a", "c"])
+	Chk("sortedinsertstring b: at 1",            String(stzenginelistsortedinsertstring(xS, "b")) + " " + ShowL(xS), "1 ['a', 'b', 'c']")
+	Chk("sortedinsert 2 into [2, 2]: before the first, 0", stzenginelistsortedinsert(Mk([2, 2]), V1(2)), 0)
+	Chk("join texts, ints and floats",           stzenginelistjoin(Mk(["a", 1, 2.5, "", "b"]), "-"), "a-1-2.5--b")
+	Chk("join with no separator",                stzenginelistjoin(Mk(["a", "b"]), ""), "ab")
+	Chk("a list item writes nothing",            stzenginelistjoin(Mk([[1], "x"]), "+"), "+x")
+	Chk("from zero-delimited a, b and a final zero", ShowL(stzenginelistfromnulldelimited("a" + $tNul + "b" + $tNul)), "['a', 'b']")
+	Chk("from one zero byte: one empty text",    ShowL(stzenginelistfromnulldelimited($tNul)), "['']")
+	Chk("to zero-delimited",                     stzenginelisttonulldelimited(Mk(["a", "b"])) = "a" + $tNul + "b", true)
+	Chk("a zero after a text that any item follows", stzenginelisttonulldelimited(Mk(["a", 1])) = "a" + $tNul, true)
+	Chk("two empty texts",                       stzenginelistcountemptystrings(Mk(["", "a", ""])), 2)
+	Chk("at 1 and 3",                            ShowL(stzenginelistfindemptystrings(Mk(["", "a", ""]))), "[1, 3]")
+	xM = Mk([1, 2, 3, 1])
+	Chk("replace many: 1 and 3",                 String(stzenginelistreplacemanycs(xM, Mk([1, 3]), Mk(["one", "three"]), 1)) + " " + ShowL(xM), "3 ['one', 2, 'three', 'one']")
+	Chk("replace many with lists of two lengths: -1", stzenginelistreplacemanycs(Mk([1]), Mk([1, 2]), Mk(["x"]), 1), -1)
+	xP = Mk(["a", "A", "b"])
+	Chk("replace a, case ignored",               String(stzenginelistreplaceallstringcs(xP, "a", "z", 0)) + " " + ShowL(xP), "2 ['z', 'z', 'b']")
+	xP = Mk(["x", 1, 1])
+	Chk("remove every 1",                        String(stzenginelistremoveallcs(xP, V1(1), 1)) + " " + ShowL(xP), "2 ['x']")
+end
+
+# ---- scene 13: numbers (24) ------------------------------------------------------------------------------------------------
+# Every operand and partial sum below is a small integer or a dyadic fraction (0.5, 2.5), so double arithmetic is
+# exact; the one exception, the mean of [1, 2, 4], is bounded. The thousand ones after 1e16 are kept by stats.zig's
+# compensated sum.
+
+func SceneNumbers
+	xN = Mk([1, 2, 3, 4])
+	Chk("sum: 10",                               stzenginelistsum(xN), 10)
+	Chk("mean: 2.5",                             stzenginelistmean(xN), 2.5)
+	Chk("product: 24",                           stzenginelistproduct(xN), 24)
+	Chk("min: 1",                                stzenginelistmin(xN), 1)
+	Chk("max: 4",                                stzenginelistmax(xN), 4)
+	Chk("median of [4, 1, 3]: 3",                stzenginelistmedian(Mk([4, 1, 3])), 3)
+	Chk("median of [4, 1, 3, 2]: 2.5",           stzenginelistmedian(Mk([4, 1, 3, 2])), 2.5)
+	Chk("2nd smallest of [30, 10, 20]: 20",      stzenginelistnthsmallest(Mk([30, 10, 20]), 2), 20)
+	Chk("largest of [30, 10, 20]: 30",           stzenginelistnthlargest(Mk([30, 10, 20]), 1), 30)
+	Chk("5th smallest of one item: 0",           stzenginelistnthsmallest(Mk([1]), 5), 0)
+	Chk("sample variance of [1, 3, 5]: 4",       stzenginelistvariance(Mk([1, 3, 5])), 4)
+	Chk("sample standard deviation: 2",          stzengineliststddev(Mk([1, 3, 5])), 2)
+	Chk("population variance of [2, 4, 4, 4, 5, 5, 7, 9]: 4", stzenginelistvariancepopulation(Mk([2, 4, 4, 4, 5, 5, 7, 9])), 4)
+	Chk("  its population standard deviation: 2", stzengineliststddevpopulation(Mk([2, 4, 4, 4, 5, 5, 7, 9])), 2)
+	Chk("a sample variance of one item: 0",      stzenginelistvariancesample(Mk([1])), 0)
+	Chk("stddevsample of [1, 3, 5]: 2",          stzengineliststddevsample(Mk([1, 3, 5])), 2)
+	Chk("sum skips texts: 3.5",                  stzenginelistsum(Mk(["a", 1.5, 2])), 3.5)
+	Chk("mean of [0.5, 1.5]: 1",                 stzenginelistmean(Mk([0.5, 1.5])), 1)
+	vBig = [10000000000000000]
+	for i = 1 to 1000
+		Add(vBig, 1)
+	end
+	Chk("1e16 and a thousand ones: 10000000000001000", stzenginelistsum(Mk(vBig)), 10000000000001000.0f)
+	Chk("product of an empty list: 0",           stzenginelistproduct(Mk([])), 0)
+	Chk("min of an empty list: 0",               stzenginelistmin(Mk([])), 0)
+	Chk("ranks of [30, 10, 20, 10]: ties share the least", ShowL(stzenginelistranked(Mk([30, 10, 20, 10]))), "[4, 1, 3, 1]")
+	Chk("max of texts only: 0",                  stzenginelistmax(Mk(["a"])), 0)
+	fMean = Float(stzenginelistmean(Mk([1, 2, 4])))
+	Chk("mean of [1, 2, 4] within 1e-12 of 7/3", Abs(fMean - 2.3333333333333335f) <= 0.000000000001f, true)
+end
+
+# ---- scene 14: checks (24) -------------------------------------------------------------------------------------------------
+
+func SceneChecks
+	Chk("all texts: 1",                          stzenginelistisallstrings(Mk(["a", "b"])), 1)
+	Chk("a text and an int: 0",                  stzenginelistisallstrings(Mk(["a", 1])), 0)
+	Chk("all numbers: 1",                        stzenginelistisallnumbers(Mk([1, 2.5])), 1)
+	Chk("an empty list is all numbers: 1",       stzenginelistisallnumbers(Mk([])), 1)
+	Chk("an empty list is not all lists: 0",     stzenginelistisalllists(Mk([])), 0)
+	Chk("all lists: 1",                          stzenginelistisalllists(Mk([[1], [2]])), 1)
+	Chk("a list of 1 is no pair: 0",             stzenginelistisallpairs(Mk([[1, 2], [3]])), 0)
+	Chk("a pair holding a text is no section: 0", stzenginelistisallsections(Mk([[1, 2], ["a", 3]])), 0)
+	Chk("pairs of numbers are sections: 1",      stzenginelistisallsections(Mk([[1, 2.5], [3, 4]])), 1)
+	Chk("[1, 1] is not hybrid: 0",               stzenginelistishybrid(Mk([1, 1])), 0)
+	Chk("[1, 2.5] marshals as two floats, not hybrid: 0", stzenginelistishybrid(Mk([1, 2.5])), 0)
+	Chk("all equal, case ignored: 1",            stzenginelistallitemsequalcs(Mk(["a", "A", "a"]), 0), 1)
+	Chk("  with case: 0",                        stzenginelistallitemsequalcs(Mk(["a", "A", "a"]), 1), 0)
+	Chk("a palindrome, case ignored: 1",         stzenginelistispalindromecs(Mk(["a", "b", "A"]), 0), 1)
+	Chk("[5, 3, 4] is continuous: 1",            stzenginelistiscontinuous(Mk([5, 3, 4])), 1)
+	Chk("[1, 3] is not: 0",                      stzenginelistiscontinuous(Mk([1, 3])), 0)
+	Chk("a text is no number: 0",                stzenginelistiscontinuous(Mk([1, "a"])), 0)
+	Chk("lists of 1 and 2 items: 0",             stzenginelistisalllistssamesize(Mk([[1], [2, 3]])), 0)
+	Chk("[1, 2, 2] is not strictly increasing: 0", stzenginelistisstrictlyincreasing(Mk([1, 2, 2])), 0)
+	Chk("[3, 2, 1] is strictly decreasing: 1",   stzenginelistisstrictlydecreasing(Mk([3, 2, 1])), 1)
+	Chk("[1, 2, 2] is sorted ascending: 1",      stzenginelistissortedascending(Mk([1, 2, 2])), 1)
+	Chk("[1, 2] is not sorted descending: 0",    stzenginelistissorteddescending(Mk([1, 2])), 0)
+	Chk("[3, 3, 1] is monotonic: 1",             stzenginelistismonotonic(Mk([3, 3, 1])), 1)
+	Chk("[1, 3, 2] is not: 0",                   stzenginelistismonotonic(Mk([1, 3, 2])), 0)
+end
+
+# ---- scene 15: randomness (9) ----------------------------------------------------------------------------------------------
+
+func SceneRandom
+	vOne = [1, 2, 3, 4, 5, 6, 7, 8]
+	stzenginelistrandomseed(7)
+	xA = Mk(vOne)
+	stzenginelistshuffle(xA)
+	stzenginelistrandomseed(7)
+	xB = Mk(vOne)
+	stzenginelistshuffle(xB)
+	Chk("one seed shuffles the same way twice",  ShowL(xA) = ShowL(xB), true)
+	stzenginelistsort(xA)
+	Chk("a shuffle is a permutation",            ShowL(xA), "[1, 2, 3, 4, 5, 6, 7, 8]")
+	xR = stzenginelistrandomitems(Mk([1, 2, 3, 4, 5]), 3)
+	Chk("3 random items",                        stzenginelistlen(xR), 3)
+	Chk("  at three different places",           stzenginelistalluniquecs(xR, 1), 1)
+	Chk("5 random items of 2: both",             stzenginelistlen(stzenginelistrandomitems(Mk([1, 2]), 5)), 2)
+	Chk("random items of an empty list: the null handle", String(stzenginelistrandomitems(Mk([]), 2)), "0")
+	Chk("0 random items: the null handle",       String(stzenginelistrandomitems(Mk([1]), 0)), "0")
+	Chk("randomseed answers nothing",            stzenginelistrandomseed(3), "")
+	Chk("shuffle of one item: 0",                stzenginelistshuffle(Mk([1])), 0)
+end
+
+# ---- scene 16: a value handle names the item (5) --------------------------------------------------------------------------
+
+func SceneValueHandles
+	xL = Mk(["a", "b"])
+	xV = stzenginelistget(xL, 1)
+	stzenginelistsetstring(xL, 1, "z")
+	xO = stzenginelistnew()
+	stzenginelistappendvalue(xO, xV)
+	Chk("setstring changes the item the handle names", ShowL(xO), "['z']")
+	stzenginelistreplaceallstringcs(xL, "z", "q", 1)
+	xO = stzenginelistnew()
+	stzenginelistappendvalue(xO, xV)
+	Chk("  and so does replaceallstring",        ShowL(xO), "['q']")
+	Chk("get 9 of 2 items: the null handle",     String(stzenginelistget(xL, 9)), "0")
+	Chk("appendvalue of the null handle: -1",    stzenginelistappendvalue(xL, 0), -1)
+	Chk("find the null handle: 0",               stzenginelistfindcs(xL, 0, 1), 0)
+end
+
+# ---- scene 17: the residency cache (6) -------------------------------------------------------------------------------------
+
+func SceneCache
+	xC = Mk([1, 2, 3])
+	xG = stzenginelistcacheregister(xC)
+	Chk("register answers a generation above 0", Number(String(xG)) > 0, true)
+	Chk("  get answers the handle",              String(stzenginelistcacheget(xG)), String(xC))
+	Chk("an unknown generation answers 0",       stzenginelistcacheget(Number(String(xG)) + 1000), 0)
+	Chk("invalidate answers nothing",            stzenginelistcacheinvalidate(xG), "")
+	Chk("  then get answers 0",                  stzenginelistcacheget(xG), 0)
+	Chk("register of the null handle: 0",        stzenginelistcacheregister(0), 0)
+end
+
+# ---- scene 18: past the Zig bridge's buffers (8) ---------------------------------------------------------------------------
+
+func SceneSize
+	Chk("getstring of a 10,000-byte item: 10,000 bytes", Len(stzenginelistgetstring(Mk([Copy("a", 10000)]), 1)), 10000)
+	xJ = Mk([Copy("a", 40000), Copy("b", 40000)])
+	Chk("join of two 40,000-byte texts by -: 80,001 bytes", Len(stzenginelistjoin(xJ, "-")), 80001)
+	Chk("zero-delimited, the same: 80,001 bytes", Len(stzenginelisttonulldelimited(xJ)), 80001)
+	# 1 to 30000 written in full: 9 + 180 + 2700 + 36000 + 100005 digits and 29999 commas
+	Chk("findcharsw of 30,000 digits: 168,893 bytes", Len(stzenginestringfindcharsw(Copy("1", 30000), "isDigit(@char)")), 168893)
+	vK = Out(stzenginelistclassifycs(Mk([Copy("k", 300)]), 1))
+	Chk("a classify key of 300 bytes is whole", Len(vK[1][1]), 300)
+	vSec = []
+	vFour = []
+	for i = 0 to 199
+		Add(vSec, [2 * i, 2 * i])
+		Add(vFour, i)
+		Add(vFour, i)
+	end
+	Chk("200 sections of 400 items leave 200 gaps (Zig reads 128 sections)", Len(Out(stzenginelistantisections(Mk(vFour), Mk(vSec)))), 200)
+	vItems = []
+	for i = 1 to 600
+		Add(vItems, i)
+	end
+	vCuts = []
+	for i = 1 to 299
+		Add(vCuts, 2 * i)
+	end
+	Chk("299 cuts make 300 groups (Zig reads 256 positions)", Len(Out(stzenginelistsplitat(Mk(vItems), Mk(vCuts)))), 300)
+	vF = Out(stzenginelistfrequenciescs(Mk([Copy("q", 300), Copy("q", 300)]), 1))
+	Chk("a frequencies key of 300 bytes is whole, counted twice", String(Len(vF[1])) + " " + String(vF[2]), "300 2")
+end
+
+# ---- scene 19: handles (11) ------------------------------------------------------------------------------------------------
+# The cases are written in list_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkAnswer("a second free of the same list releases nothing and answers nothing", "freetwice", "")
+	ChkRefused("len of a freed list's handle is refused", "stalelen")
+	ChkRefused("len(12345), a number that was never a handle, is refused", "nohandle")
+	ChkRefused("len(" + $tQ + "x" + $tQ + "), a text where a handle is wanted, is refused", "texthandle")
+	ChkRefused("len of a value handle is refused: another kind of object", "wrongkind")
+	ChkRefused("appendvalue of a list handle where a value is wanted is refused", "valuewrongkind")
+	ChkRefused("cacheregister of a freed list's handle is refused", "cachestale")
+	ChkAnswer("len of the null handle 0 answers 0", "nulllen", "0")
+	ChkAnswer("clone of the null handle answers the null handle", "nullclone", "0")
+	ChkAnswer("appendint to the null handle answers -1", "nullappend", "-1")
+	ChkAnswer("sum of the null handle answers 0", "nullsum", "0")
+end
+
+# ---- scene 20: the input rule (12) -----------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("get(l, 1.5): a fraction", "fracindex")
+	ChkRefused("get(l, -1): a negative index", "negindex")
+	ChkRefused("getint(l, " + $tQ + "1" + $tQ + "): a text where a number is wanted", "textindex")
+	ChkRefused("appendstring(l, 42): a number where a text is wanted", "numbertext")
+	ChkRefused("findstringcs(l, " + $tQ + "a" + $tQ + ", NaN)", "nancs")
+	ChkRefused("countcs(l, v, 3000000000): past the largest i32", "bigcs")
+	ChkRefused("appendint(l, 9300000000000000000.0f): past the largest i64", "bigint")
+	ChkRefused("randomseed(-1): below the smallest u64", "seedneg")
+	ChkRefused("len([1, 2]): a list where a handle is wanted", "listarg")
+	ChkRefused("appendint(l): one argument missing", "missing")
+	ChkRefused("len(l, 1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: len of [1, 2]", "after", "2")
+end
+
+# ---- scene 21: answers past what a type holds (3) --------------------------------------------------------------------------
+
+func SceneAnswerRule
+	ChkRefused("getint of the float 1e300: no i64 holds its integer part", "getintbig")
+	ChkRefused("map abs(@item) over the least i64: its absolute value passes the largest i64", "absmin")
+	ChkAnswer("a marshalled 1e300 is a float, type 3 (Zig converts it to an int first)", "marshalbig", "3")
+end

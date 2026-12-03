@@ -25,6 +25,21 @@
 #      is no handle, a text, and a handle to the other kind of object are refused; a second destroy releases nothing.
 #   8  THE INPUT RULE (SUBSTRATE-INPUT-01): a fraction, a negative number, one past u32, a text where a number is
 #      wanted, a number where a text is wanted, a missing or an extra argument -- each refused, never converted.
+#   9  (revision 2) what Zig's std.http.Client does that scenes 2 to 5 do not reach: a gzip and a deflate body
+#      inflated, an encoding it did not ask for refused, user information sent as Basic authorization, and https.
+#
+# REVISION 2 (stzlib-rust, 2026-12-03). WHAT CHANGED: scene 9 is added, and with it the count, the scene list, the
+# dispatcher and one command of the doors sentence (certmaker); scenes 0 to 8 are untouched. WHY: POOL-HTTPS-01 -- the
+# Rust library now does what the Zig's std.http.Client does there: https (over the vendored Mbed TLS), the gzip and
+# deflate bodies it asks for ("accept-encoding: gzip, deflate"), and a URL's user information as "authorization: Basic"
+# (the base64 of user:password as written). THE SERVER of scene 9 is an instrument: a stz_reactor library
+# (STZ_REACTOR_INSTRUMENT_DLL names it; the same library for both runs), whose HTTP server shows the guard each request
+# and lets it write each response byte for byte; for https it terminates TLS with a certificate made at run time by
+# openssl (STZ_OPENSSL names it, else `openssl` on the PATH) into a fresh folder of the system's temp folder. No key is
+# kept in the repository. A certificate made now is one no system root vouches for, so the https GET is a transport
+# error: std.crypto.tls checks the server against the bundle std reads from the system. The gzip and deflate bodies
+# below were made with Python's gzip.compress(b"hello gzip", mtime=0) and zlib.compress(b"hello deflate"), apart from
+# either library; "dXNlcjpwYXNz" is the base64 of "user:pass".
 #
 # THE LAW. This file and pool_refusal.haro are FROZEN at their first commit (stzlib-rust batch 3, 2026-12-03), made
 # before either library ran under them. They run unchanged against the Zig library and against the Rust library; they
@@ -34,13 +49,13 @@
 #   STZ_POOL_DLL=<absolute path of the library under test> haro pool_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 116 -- 16 for the seam, 78 in scenes 1 to 6, 8 in scene 7, 14 in scene 8.
+# ASSERTION COUNT: 126 -- 16 for the seam, 78 in scenes 1 to 6, 8 in scene 7, 14 in scene 8, 10 in scene 9.
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 116
+$nExpected = 126
 $tDll = SysGet("STZ_POOL_DLL")
 if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_POOL_DLL is not set (the absolute path of the library under test)"
@@ -55,8 +70,13 @@ LoadLib($tDll)
 FFlush(stdout)
 
 $tQ = Char(34)
+$tOpenssl = SysGet("STZ_OPENSSL")
+if $tOpenssl = ""
+	$tOpenssl = "openssl"
+end
 $sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
-	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 and 8, in a child process" + $tQ)
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 and 8, in a child process" + $tQ +
+	" DEFINE COMMAND certmaker AS (RUNS " + $tQ + $tOpenssl + $tQ + ", TAKES [word, option, option, word, option, text, option, option, text, option, text, option, word, option, text, option, text], QUIET yes) RATIONALE " + $tQ + "scene 9's certificate, made at run time" + $tQ)
 
 Scene("0. the seam: every registered name answers a call", 0)
 Scene("1. jobs that need no network: ids, statuses, draining a polled job", 1)
@@ -67,6 +87,7 @@ Scene("5. drain", 5)
 Scene("6. the null handle 0 is no pool", 6)
 Scene("7. handles: destroyed, foreign, not a handle", 7)
 Scene("8. the input rule: a value the type cannot hold is refused, never converted", 8)
+Scene("9. compressed bodies, Basic authorization from the URL, https", 9)
 
 nNotRun = $nExpected - $nPass - $nFail
 ? ""
@@ -99,8 +120,10 @@ func Scene(tTitle, nWhich)
 			SceneNull()
 		elseif nWhich = 7
 			SceneHandles()
-		else
+		elseif nWhich = 8
 			SceneInputRule()
+		else
+			SceneStdClient()
 		end
 	catch e
 		$nFail = $nFail + 1
@@ -511,4 +534,95 @@ func SceneInputRule
 	ChkRefused("submit(p, 0): one argument missing", "missing")
 	ChkRefused("pending(p, 1): one argument too many", "extra")
 	ChkAnswer("a refused submit takes no id, and the library answers the next call: submit = 1", "after", "1")
+end
+
+# ---- scene 9: what std.http.Client does beyond scenes 2 to 5 (10), revision 2 --------------------------------------------
+# std.http.Client (Zig 0.15.2, lib/std/http/Client.zig): a request carries "accept-encoding: gzip, deflate" (the
+# default_accept_encoding, in ContentEncoding's order) and, when the URL has user information, "authorization: Basic "
+# and the base64 of user ":" password as written in the URL (basic_authorization.write); a response encoded gzip or
+# deflate is inflated, one encoded any way it did not ask for is an error (HttpContentEncodingUnsupported) -- a
+# transport error to the pool, status -1 and the empty text. https: the server's certificate is checked against the
+# bundle std reads from the system, and one made now is in no system root: a transport error.
+
+# a self-signed P-256 certificate for 127.0.0.1 and localhost and its key, made now by openssl in a fresh folder
+func MakeCert(tDir)
+	MakeDir(tDir)
+	tCert = tDir + "/cert.pem"
+	tKey = tDir + "/key.pem"
+	rRun = $sDoors.Invocation("certmaker", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", tKey, "-out", tCert, "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"]).Run()
+	if not FExists(tCert) or not FExists(tKey)
+		Raise("the certificate could not be made: openssl ended with code " + String(rRun.iCode))
+	end
+	return [tCert, tKey]
+end
+
+# the next request the instrument's HTTP server reads (its accept and closed events passed over), within 5 s: its
+# connection in vOut[1], its bytes in vOut[2]; [0, ""] when none came
+func NextRequest(xR, nSid)
+	nT0 = Clock()
+	while (Clock() - nT0) * 1000 / ClocksPerSecond() < 5000
+		if stzenginereactorserverawait(xR, nSid, 50) = 2
+			return [stzenginereactorserverlastconn(), stzenginereactorserverlastdata()]
+		end
+	end
+	return [0, ""]
+end
+
+# a byte string of the given values
+func ByteText(vValues)
+	tOut = ""
+	for i = 1 to Len(vValues)
+		tOut = tOut + Char(vValues[i])
+	end
+	return tOut
+end
+
+func SceneStdClient
+	tInstr = SysGet("STZ_REACTOR_INSTRUMENT_DLL")
+	if tInstr = "" or not FExists(tInstr)
+		Raise("SCENE CANNOT RUN: STZ_REACTOR_INSTRUMENT_DLL does not name a stz_reactor library (the server)")
+	end
+	LoadLib(tInstr)
+	tN = Char(13) + Char(10)
+	xR = stzenginereactorcreate()
+	nSid = stzenginereactorlisten(xR, "127.0.0.1", 0, 1)
+	tBase = "http://127.0.0.1:" + String(stzenginereactorserverport(xR, nSid))
+	xP = stzenginepoolcreate(2)
+	tGz = ByteText([31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 203, 72, 205, 201, 201, 87, 72, 175, 202, 44, 0, 0, 25, 106, 210, 223, 10, 0, 0, 0])
+	tZl = ByteText([120, 156, 203, 72, 205, 201, 201, 87, 72, 73, 77, 203, 73, 44, 73, 5, 0, 35, 12, 5, 10])
+
+	nJ = stzenginepoolsubmit(xP, 0, tBase + "/gz")
+	vR = NextRequest(xR, nSid)
+	Chk("a GET asks for gzip and deflate",              SubStr(vR[2], "accept-encoding: gzip, deflate" + tN) > 0, true)
+	stzenginereactorserverwrite(xR, nSid, vR[1], "HTTP/1.1 200 OK" + tN + "Content-Encoding: gzip" + tN + "Content-Length: 30" + tN + "Connection: close" + tN + tN + tGz, 1)
+	Chk("a gzip body, inflated",                        stzenginepoolpollwithdeadline(xP, nJ, 5000), "hello gzip")
+	Chk("...status 200",                                stzenginepoollaststatus(), 200)
+
+	nJ = stzenginepoolsubmit(xP, 0, tBase + "/zl")
+	vR = NextRequest(xR, nSid)
+	stzenginereactorserverwrite(xR, nSid, vR[1], "HTTP/1.1 200 OK" + tN + "Content-Encoding: deflate" + tN + "Content-Length: 21" + tN + "Connection: close" + tN + tN + tZl, 1)
+	Chk("a deflate body (the zlib format), inflated",   stzenginepoolpollwithdeadline(xP, nJ, 5000), "hello deflate")
+
+	nJ = stzenginepoolsubmit(xP, 0, tBase + "/br")
+	vR = NextRequest(xR, nSid)
+	stzenginereactorserverwrite(xR, nSid, vR[1], "HTTP/1.1 200 OK" + tN + "Content-Encoding: br" + tN + "Content-Length: 1" + tN + "Connection: close" + tN + tN + "x", 1)
+	Chk("an encoding it did not ask for: the empty text", stzenginepoolpollwithdeadline(xP, nJ, 5000), "")
+	Chk("...status -1, a transport error",              stzenginepoollaststatus(), -1)
+
+	nJ = stzenginepoolsubmit(xP, 0, "http://user:pass" + Char(64) + "127.0.0.1:" + String(stzenginereactorserverport(xR, nSid)) + "/auth")
+	vR = NextRequest(xR, nSid)
+	Chk("user information in the URL: authorization: Basic, user:pass in base64", SubStr(vR[2], "authorization: Basic dXNlcjpwYXNz" + tN) > 0, true)
+	stzenginereactorserverwrite(xR, nSid, vR[1], "HTTP/1.1 200 OK" + tN + "Content-Length: 6" + tN + "Connection: close" + tN + tN + "authed", 1)
+	Chk("...and the answer comes back",                 stzenginepoolpollwithdeadline(xP, nJ, 5000), "authed")
+
+	vC = MakeCert(SysGet("TEMP") + "/stz_pool_tls_" + String(Random(900000000) + 100000000))
+	nT = stzenginereactorlistentls(xR, "127.0.0.1", 0, 1, vC[1], vC[2], "", 0)
+	nJ = stzenginepoolsubmit(xP, 0, "https://127.0.0.1:" + String(stzenginereactorserverport(xR, nT)) + "/")
+	Chk("https to a certificate no system root vouches for: the empty text", stzenginepoolpollwithdeadline(xP, nJ, 15000), "")
+	Chk("...status -1, a transport error",              stzenginepoollaststatus(), -1)
+
+	stzenginepooldestroy(xP)
+	stzenginereactorserverstop(xR, nT)
+	stzenginereactorserverstop(xR, nSid)
+	stzenginereactordestroy(xR)
 end

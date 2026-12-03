@@ -1,0 +1,198 @@
+# neural_guard.haro -- the frozen host guard of the neural group, on haro.exe: the frame of its eleven parts
+#
+# WHAT THIS IS. The 202 names a stz_neural library registers with Haro -- the Reg table of ring_bridge_neural.zig at
+# stzlib 9f08c4dec -- called as a Haro program calls them, and compared with values fixed BEFORE either library ran.
+# The group is ported in eleven parts (NEURAL-SPLIT-01), and so is this guard: this file holds the scaffolding and runs
+# the parts; each part's scenes are in its own file,
+#   neural_guard_a0.haro  the names, the run record and the shut list, model digests (part A0)
+#   neural_guard_a1.haro  the ggml foundation, the GGUF export         neural_guard_f1.haro  the graphs
+#   neural_guard_b.haro   schema -> GBNF and the GBNF machine           neural_guard_f2.haro  OCR
+#   neural_guard_c.haro   the text model                                neural_guard_g.haro   vision
+#   neural_guard_d.haro   generation I                                  neural_guard_h.haro   the VLM and speech
+#   neural_guard_e.haro   generation II and the model slots             neural_guard_i.haro   the GPU routes
+# and each part's child cases in its own neural_refusal_<part>.haro, so no two parts share a file. A part file defines
+# Part<X>Count() (its assertion count) and Scene<X>(n) (its scenes, numbered from 0), and calls Scene() below for each;
+# the child of a part runs one case, and ChkRefused / ChkAnswer name the part ("a0", "a1", "b", "c", "d", "e", "f1",
+# "f2", "g", "h", "i").
+#
+# MODELS. A part that needs a model file uses ONLY a model already on this machine (NEURAL-SPLIT-01, ruling 4), named
+# by a variable its header gives; a model that is not here is named in that part's header as owed, never downloaded.
+# Parts A0 and B need no model.
+#
+# THE LAW. This file and the twenty-two part files are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03),
+# made before either library ran under them -- parts A0 and B's scenes then, the other parts as each part's helper
+# fills its two files, all frozen before any library runs under them. They run unchanged against the Zig library and
+# against the Rust library; they are never edited to pass: an assertion found wrong is reported, with its evidence.
+#
+# RUN, from this folder:
+#   STZ_NEURAL_DLL=<absolute path of stz_neural.dll> haro neural_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: the sum of the parts' own counts, PartA0Count() + ... + PartICount(), printed at the start.
+
+load "doors.haro"
+load "neural_guard_a0.haro"
+load "neural_guard_a1.haro"
+load "neural_guard_b.haro"
+load "neural_guard_c.haro"
+load "neural_guard_d.haro"
+load "neural_guard_e.haro"
+load "neural_guard_f1.haro"
+load "neural_guard_f2.haro"
+load "neural_guard_g.haro"
+load "neural_guard_h.haro"
+load "neural_guard_i.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = PartA0Count() + PartA1Count() + PartBCount() + PartCCount() + PartDCount() + PartECount() + PartF1Count() + PartF2Count() + PartGCount() + PartHCount() + PartICount()
+$tDll = SysGet("STZ_NEURAL_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_NEURAL_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+
+# the names this library registers, lower-cased and in order: the tail of the VM's list after its LoadLib
+$vNames = []
+nBefore = Len(RingVMCFunctionsList())
+LoadLib($tDll)
+vAll = RingVMCFunctionsList()
+nAll = Len(vAll)
+for i = nBefore + 1 to nAll
+	$vNames + Lower(vAll[i])
+end
+? "neural guard -- library: " + $tDll + " -- " + String(Len($vNames)) + " names registered -- " + String($nExpected) + " assertions in 11 parts"
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one child case of a part of the neural guard" + $tQ)
+
+PartA0()
+PartA1()
+PartB()
+PartC()
+PartD()
+PartE()
+PartF1()
+PartF2()
+PartG()
+PartH()
+PartI()
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "neural guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding, shared by the eleven parts --------------------------------------------------------------------------
+
+# one scene of a part: tPart is "a0", "a1", "b", "c", "d", "e", "f1", "f2", "g", "h" or "i"; nWhich the part's own number
+func Scene(tTitle, tPart, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if tPart = "a0"
+			SceneA0(nWhich)
+		elseif tPart = "a1"
+			SceneA1(nWhich)
+		elseif tPart = "b"
+			SceneB(nWhich)
+		elseif tPart = "c"
+			SceneC(nWhich)
+		elseif tPart = "d"
+			SceneD(nWhich)
+		elseif tPart = "e"
+			SceneE(nWhich)
+		elseif tPart = "f1"
+			SceneF1(nWhich)
+		elseif tPart = "f2"
+			SceneF2(nWhich)
+		elseif tPart = "g"
+			SceneG(nWhich)
+		elseif tPart = "h"
+			SceneH(nWhich)
+		else
+			SceneI(nWhich)
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case of part tPart in a child process: its first output line, or how the child ended when it wrote none
+func Child(tPart, tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "neural_refusal_" + tPart + ".haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native (every name of the group begins stzengine), and it is not
+# Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tPart, tCase)
+	tGot = Child(tPart, tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tPart, tCase, tWant)
+	tGot = Child(tPart, tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a text in double quotes
+func Q(tText)
+	return $tQ + tText + $tQ
+end
+
+# a line feed
+func Lf
+	return Char(10)
+end

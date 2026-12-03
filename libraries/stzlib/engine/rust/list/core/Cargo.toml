@@ -1,0 +1,15 @@
+[package]
+name = "stz_listcore"
+version = "0.1.0"
+description = "The engine's list object itself, shared by stz_list and the libraries that take its list handles (stz_yielder), so a list one makes the other reads"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# a list's items are the value type stz_value and stz_hashmap share
+stz_valuecore = { path = "../../value/core" }

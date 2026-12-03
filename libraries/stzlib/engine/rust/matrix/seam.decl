@@ -1,0 +1,102 @@
+# stz_matrix -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_matrix.zig's Reg table (88 names). Two are written by hand in src/native.rs: SvdFull
+# answers a list and NewFromList takes one, and the seam has no list type yet. The three names that reach ggml
+# (MulGgml, MulGgmlStats, MulGgmlStatsReset) are registered in their place and refuse every call, written by hand in
+# src/ggml.rs: "not ported yet (ggml waits for stz_ggml)", the desk's ruling of stzlib-rust batch 5.
+#
+# A matrix or a sparse matrix crosses by handle: nullable<> where the Zig bridge reads a handle with getMC/getM/getS
+# (the null handle 0 is "no matrix", answered as the Zig answers a null pointer), release<> where it frees one,
+# optional<> where it answers one (the null handle 0 for none). Rows, columns, ops and counts the Zig reads with
+# @intFromFloat into i32 (c_int) are i32; NewFromList's dimensions, read into usize, are usize. A matrix value is
+# f64 (NaN and infinity are values a matrix holds); the power of MatrixPower and PowerGeneral and the threshold of
+# SparseFromMatrix are finite.
+#
+# name                               function                                                                  answer
+stzenginesparsefrommatrix            sparse::from_matrix(nullable<matrix::Matrix>, finite)                     -> optional<sparse::Sparse>
+stzenginesparsefree                  sparse::free(release<sparse::Sparse>)                                     -> none
+stzenginesparsennz                   sparse::nnz(nullable<sparse::Sparse>)                                     -> usize
+stzenginesparsedensity               sparse::density(nullable<sparse::Sparse>)                                 -> f64
+stzenginesparserows                  sparse::rows(nullable<sparse::Sparse>)                                    -> usize
+stzenginesparsecols                  sparse::cols(nullable<sparse::Sparse>)                                    -> usize
+stzenginesparsetomatrix              sparse::to_matrix(nullable<sparse::Sparse>)                               -> optional<matrix::Matrix>
+stzenginesparsemultiply              sparse::multiply(nullable<sparse::Sparse>, nullable<matrix::Matrix>)      -> optional<matrix::Matrix>
+stzenginematrixsvdfull               native::svd_full!
+stzenginematrixnew                   matrix::new(i32, i32)                                                     -> optional<matrix::Matrix>
+stzenginematrixfree                  matrix::free(release<matrix::Matrix>)                                     -> none
+stzenginematrixrows                  matrix::rows(nullable<matrix::Matrix>)                                    -> i32
+stzenginematrixcols                  matrix::cols(nullable<matrix::Matrix>)                                    -> i32
+stzenginematrixset                   matrix::set(nullable<matrix::Matrix>, i32, i32, f64)                      -> none
+stzenginematrixget                   matrix::get(nullable<matrix::Matrix>, i32, i32)                           -> f64
+stzenginematrixsum                   matrix::sum(nullable<matrix::Matrix>)                                     -> f64
+stzenginematrixmin                   matrix::min(nullable<matrix::Matrix>)                                     -> f64
+stzenginematrixmax                   matrix::max(nullable<matrix::Matrix>)                                     -> f64
+stzenginematrixmean                  matrix::mean(nullable<matrix::Matrix>)                                    -> f64
+stzenginematrixaddscalar             matrix::add_scalar(nullable<matrix::Matrix>, f64)                         -> none
+stzenginematrixmultiplyscalar        matrix::multiply_scalar(nullable<matrix::Matrix>, f64)                    -> none
+stzenginematrixupdateregion          matrix::update_region(nullable<matrix::Matrix>, i32, i32, i32, i32, i32, f64) -> none
+stzenginematrixaddmatrix             matrix::add_matrix(nullable<matrix::Matrix>, nullable<matrix::Matrix>)    -> i32
+stzenginematrixmultiply              matrix::multiply(nullable<matrix::Matrix>, nullable<matrix::Matrix>)      -> optional<matrix::Matrix>
+stzenginematrixtranspose             matrix::transpose(nullable<matrix::Matrix>)                               -> optional<matrix::Matrix>
+stzenginematrixmulggml               ggml::mul_ggml!
+stzenginematrixmulggmlstats          ggml::mul_ggml_stats!
+stzenginematrixmulggmlstatsreset     ggml::mul_ggml_stats_reset!
+stzenginematrixdeterminant           matrix::determinant(nullable<matrix::Matrix>)                             -> f64
+stzenginematrixinverse               matrix::inverse(nullable<matrix::Matrix>)                                 -> optional<matrix::Matrix>
+stzenginematrixsolve                 matrix::solve(nullable<matrix::Matrix>, nullable<matrix::Matrix>)         -> optional<matrix::Matrix>
+stzenginematrixleastsquares          matrix::least_squares(nullable<matrix::Matrix>, nullable<matrix::Matrix>) -> optional<matrix::Matrix>
+stzenginematrixcholesky              matrix::cholesky(nullable<matrix::Matrix>)                                -> optional<matrix::Matrix>
+stzenginematrixeigenvalues           matrix::eigenvalues(nullable<matrix::Matrix>)                             -> optional<matrix::Matrix>
+stzenginematrixeigenvectors          matrix::eigenvectors(nullable<matrix::Matrix>)                            -> optional<matrix::Matrix>
+stzenginematrixconditionnumber       matrix::condition_number(nullable<matrix::Matrix>)                        -> f64
+stzenginematrixrank                  matrix::rank(nullable<matrix::Matrix>)                                    -> i32
+stzenginematrixsingularvalues        matrix::singular_values(nullable<matrix::Matrix>)                         -> optional<matrix::Matrix>
+stzenginematrixrankgeneral           matrix::rank_general(nullable<matrix::Matrix>)                            -> i32
+stzenginematrixconditiongeneral      matrix::condition_general(nullable<matrix::Matrix>)                       -> f64
+stzenginematrixpseudoinverse         matrix::pseudo_inverse(nullable<matrix::Matrix>)                          -> optional<matrix::Matrix>
+stzenginematrixlowrank               matrix::low_rank(nullable<matrix::Matrix>, i32)                           -> optional<matrix::Matrix>
+stzenginematrixmatrixpower           matrix::matrix_power(nullable<matrix::Matrix>, finite)                    -> optional<matrix::Matrix>
+stzenginematrixcholeskyinverse       matrix::cholesky_inverse(nullable<matrix::Matrix>)                        -> optional<matrix::Matrix>
+stzenginematrixqrinverse             matrix::qr_inverse(nullable<matrix::Matrix>)                              -> optional<matrix::Matrix>
+stzenginematrixluinverse             matrix::lu_inverse(nullable<matrix::Matrix>)                              -> optional<matrix::Matrix>
+stzenginematrixlul                   matrix::lu_l(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixluu                   matrix::lu_u(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixlup                   matrix::lu_p(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixqrq                   matrix::qr_q(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixqrr                   matrix::qr_r(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixschurq                matrix::schur_q(nullable<matrix::Matrix>)                                 -> optional<matrix::Matrix>
+stzenginematrixsqrtgeneral           matrix::sqrt_general(nullable<matrix::Matrix>)                            -> optional<matrix::Matrix>
+stzenginematrixexp                   matrix::exp(nullable<matrix::Matrix>)                                     -> optional<matrix::Matrix>
+stzenginematrixlog                   matrix::log(nullable<matrix::Matrix>)                                     -> optional<matrix::Matrix>
+stzenginematrixsin                   matrix::sin(nullable<matrix::Matrix>)                                     -> optional<matrix::Matrix>
+stzenginematrixsinh                  matrix::sinh(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixtan                   matrix::tan(nullable<matrix::Matrix>)                                     -> optional<matrix::Matrix>
+stzenginematrixatan                  matrix::atan(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixasin                  matrix::asin(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixasec                  matrix::asec(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixacsc                  matrix::acsc(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixasech                 matrix::asech(nullable<matrix::Matrix>)                                   -> optional<matrix::Matrix>
+stzenginematrixacsch                 matrix::acsch(nullable<matrix::Matrix>)                                   -> optional<matrix::Matrix>
+stzenginematrixacot                  matrix::acot(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixacoth                 matrix::acoth(nullable<matrix::Matrix>)                                   -> optional<matrix::Matrix>
+stzenginematrixcot                   matrix::cot(nullable<matrix::Matrix>)                                     -> optional<matrix::Matrix>
+stzenginematrixcoth                  matrix::coth(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixsec                   matrix::sec(nullable<matrix::Matrix>)                                     -> optional<matrix::Matrix>
+stzenginematrixcsc                   matrix::csc(nullable<matrix::Matrix>)                                     -> optional<matrix::Matrix>
+stzenginematrixsech                  matrix::sech(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixcsch                  matrix::csch(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixacos                  matrix::acos(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixasinh                 matrix::asinh(nullable<matrix::Matrix>)                                   -> optional<matrix::Matrix>
+stzenginematrixacosh                 matrix::acosh(nullable<matrix::Matrix>)                                   -> optional<matrix::Matrix>
+stzenginematrixatanh                 matrix::atanh(nullable<matrix::Matrix>)                                   -> optional<matrix::Matrix>
+stzenginematrixtanh                  matrix::tanh(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixcosh                  matrix::cosh(nullable<matrix::Matrix>)                                    -> optional<matrix::Matrix>
+stzenginematrixcos                   matrix::cos(nullable<matrix::Matrix>)                                     -> optional<matrix::Matrix>
+stzenginematrixpowergeneral          matrix::power_general(nullable<matrix::Matrix>, finite)                   -> optional<matrix::Matrix>
+stzenginematrixschurt                matrix::schur_t(nullable<matrix::Matrix>)                                 -> optional<matrix::Matrix>
+stzenginematrixschurinverse          matrix::schur_inverse(nullable<matrix::Matrix>)                           -> optional<matrix::Matrix>
+stzenginematrixcholeskyfactorinverse matrix::cholesky_factor_inverse(nullable<matrix::Matrix>)                 -> optional<matrix::Matrix>
+stzenginematrixeigenreconstruct      matrix::eigen_reconstruct(nullable<matrix::Matrix>, i32)                  -> optional<matrix::Matrix>
+stzenginematrixminnormsolve          matrix::min_norm_solve(nullable<matrix::Matrix>, nullable<matrix::Matrix>) -> optional<matrix::Matrix>
+stzenginematrixispositivedefinite    matrix::is_positive_definite(nullable<matrix::Matrix>)                    -> i32
+stzenginematrixpower                 matrix::power(nullable<matrix::Matrix>, f64)                              -> none
+stzenginematrixnewfromlist           native::new_from_list!

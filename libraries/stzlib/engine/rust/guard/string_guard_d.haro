@@ -1,0 +1,905 @@
+# string_guard_d.haro -- part D of the string guard (STRING-SPLIT-01): split, extract; loaded by string_guard.haro,
+# which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, DataOf)
+#
+# WHAT THIS IS. Part D's 73 names -- the 69 of split.zig and extract.zig that seam.decl maps to split:: and extract::,
+# and the four list natives that read their NUL-packed answers (searchtokenslist, wordssplitlist, boundedbylist,
+# sentenceslist) -- compared with values read from engine/src/string/split.zig, extract.zig, word_break.zig and
+# ring_bridge_string.zig at stzlib 9f08c4dec and worked out by hand. A string answer is read through part A's accessor
+# stzenginestringdata, a string-list answer through stzenginestrlistcount and stzenginestrlistget.
+#
+# UNITS, as split.zig, extract.zig and the bridge count them:
+#   mid(h, start, length)                 BYTES: start counted from 0 (not 1), length a count; a cut through a
+#                                         codepoint answers the null handle 0 and the error 2 (invalid UTF-8)
+#   left(h, n), right(h, n)               BYTES: the first or last n bytes, cut the same way
+#   trimmed(h)                            Unicode white space taken from both ends
+#   nthchar(h, i), charat(h, i), charattostring(h, i)   CODEPOINTS counted from 1 (nthchar and charat read 0 as 1);
+#                                         charat answers the codepoint as a number, -1 past the end
+#   slice(h, start, count), midcp(h, start, count)      CODEPOINTS: start counted from 1, count a count
+#   leftcp(h, n), rightcp(h, n)           CODEPOINTS: the first or last n
+#   substring(h, from, to)                CODEPOINTS counted from 1, both included; below 1, reversed or past the end
+#                                         answers the null handle 0
+#   charsbetween(h, from, to)             CODEPOINTS counted from 1, both excluded
+#   cpcount, graphemecount                CODEPOINTS, extended grapheme clusters; normalize(h, form): NFC 0, NFD 1,
+#                                         NFKC 2, NFKD 3
+#   substrings, substringsuniquecs, substringsbycountcs, consecutivesubstrings(ofn), windowsuptohalf
+#                                         CODEPOINTS: every substring, start-major; ofn tiles windows of n codepoints
+#                                         phase by phase; windowsuptohalf slides windows of 1 to half the length; a
+#                                         count (bycount) is the case-sensitive count of NON-overlapping occurrences
+#   between, betweenall, betweencs, betweenallcs  BYTES: every region between open and close, NUL between two (none
+#                                         after the last); case 0 matches on the case-folded text and takes the region
+#                                         from the original at the folded offsets
+#   betweennth(h, open, close, n)         n counts OPENERS from 0; betweenfirst, betweenlast, countbetween: BYTES
+#   boundedbylist(h, open, close, case)   BYTES, one pass; the same bound on both sides overlaps (the closer opens the
+#                                         next region); case 0 folds one codepoint at a time (final sigma as sigma)
+#   splitallcs, splitcount(cs), splitget(cs)  BYTES; a part is counted from 1; an empty separator is one part
+#   linescount, countlines                LF only; linessplitcount, lineat, sortlines, uniquelines, reverselines: CR,
+#                                         LF or CRLF, a line counted from 1; the answers are joined by LF
+#   sortnullitems(cs), uniquenullitems(cs)    items separated by NUL, the last one kept even when empty
+#   wordcount, swapwords                  words cut at white space (swapwords: at spaces, counted from 1, joined by
+#                                         one space); countwords, wordat, nthword, firstword, lastword, wordssplit,
+#                                         searchtokens: UAX#29 words (word_break.zig), counted from 1; searchtokens
+#                                         pairs neighbouring ideographs; sentenceslist: UAX#29 sentences, trimmed
+#   sentencecount                         the bytes . ! ?
+#   partition, partitionafter, rpartition, rpartitionafter (and cs)   BYTES: the first or last separator
+#   chunk(h, size, n)                     CODEPOINTS: chunk n counted from 1, of size codepoints
+#   charssplit                            one item per CODEPOINT, NUL between two
+# A case argument of 0 compares without case (a case-folded comparison), any other with it.
+# Handles: the null handle 0 is no string; each name answers what Zig answers for it (the null handle, an empty string
+# of its own -- told apart by appending to it -- or Zig's neutral number); a stale handle is refused.
+# Divergences from the Zig column, each asserted here as the Rust library answers: swapwords keeps every word (Zig
+# reads the first 256 words into fixed arrays and drops the rest, or leaves a word past 256 unswapped); substring with
+# to past the end answers the null handle (Zig stops the host: it reads one byte past the text, or slices backwards);
+# betweencs where a case fold made the text longer and a region lies past its end is refused (Zig stops the host);
+# charsbetween at 2^31 - 1 answers an empty string (Zig's addition overflows and stops the host); sortlinescs with
+# case 0 on a line that cannot be case-folded sorts it by its bytes (Zig frees that line's bytes as if it had made
+# them).
+#
+# THE LAW. Frozen with string_guard.haro once part D's scenes are written (stzlib-rust batch 6, 2026-12-03), before
+# any library runs under them; never edited to pass.
+#
+# RUN, from this folder, as the whole guard: STZ_STRING_DLL=<absolute path> haro string_guard.haro
+#
+# ASSERTION COUNT: 372 -- D0 73, D1 19, D2 50, D3 16, D4 25, D5 19, D6 22, D7 8, D8 28, D9 22, D10 73, D11 17
+# (children in string_refusal_d.haro).
+
+func PartDCount
+	return 372
+end
+
+func PartD
+	Scene("D0. the seam: each of part D's 73 names answers a call", "d", 0)
+	Scene("D1. bytes: mid, left, right, trimmed", "d", 1)
+	Scene("D2. codepoints: chars, slices, substrings, normal forms", "d", 2)
+	Scene("D3. substring enumeration", "d", 3)
+	Scene("D4. between delimiters and bounded regions", "d", 4)
+	Scene("D5. split by a separator, chars split", "d", 5)
+	Scene("D6. lines", "d", 6)
+	Scene("D7. NUL-separated items", "d", 7)
+	Scene("D8. words and sentences", "d", 8)
+	Scene("D9. partition and chunk", "d", 9)
+	Scene("D10. the null handle 0 is no string", "d", 10)
+	Scene("D11. the input rule and the host stops", "d", 11)
+end
+
+func SceneD(nWhich)
+	if nWhich = 0
+		SceneD0()
+	elseif nWhich = 1
+		SceneD1()
+	elseif nWhich = 2
+		SceneD2()
+	elseif nWhich = 3
+		SceneD3()
+	elseif nWhich = 4
+		SceneD4()
+	elseif nWhich = 5
+		SceneD5()
+	elseif nWhich = 6
+		SceneD6()
+	elseif nWhich = 7
+		SceneD7()
+	elseif nWhich = 8
+		SceneD8()
+	elseif nWhich = 9
+		SceneD9()
+	elseif nWhich = 10
+		SceneD10()
+	else
+		SceneD11()
+	end
+end
+
+# ---- helpers ---------------------------------------------------------------------------------------------------------------
+
+func DStr(tText)
+	return stzenginestring(tText)
+end
+
+# the text of a string answer after "!" is appended to it: "!" for an empty string of its own, "" for the null handle
+func DOwn(xH)
+	stzenginestringappend(xH, "!")
+	return DataOf(xH)
+end
+
+# the text of a string answer, each NUL shown as |
+func DNul(xH)
+	tD = DataOf(xH)
+	tT = ""
+	nCount = Len(tD)
+	for i = 1 to nCount
+		if tD[i] = Char(0)
+			tT = tT + "|"
+		else
+			tT = tT + tD[i]
+		end
+	end
+	return tT
+end
+
+# a string-list answer as <count>:<item>|<item>...
+func DItems(xL)
+	nCount = stzenginestrlistcount(xL)
+	tT = String(nCount) + ":"
+	for i = 1 to nCount
+		if i > 1
+			tT = tT + "|"
+		end
+		tT = tT + DataOf(stzenginestrlistget(xL, i))
+	end
+	return tT
+end
+
+# a list answer (a list native's) as <count>:<item>|<item>...
+func DJoin(vList)
+	nCount = Len(vList)
+	tT = String(nCount) + ":"
+	for i = 1 to nCount
+		if i > 1
+			tT = tT + "|"
+		end
+		tT = tT + vList[i]
+	end
+	return tT
+end
+
+# the words w<nFrom> to w<nTo>, joined by one space
+func DWords(nFrom, nTo)
+	tW = ""
+	for i = nFrom to nTo
+		if i > nFrom
+			tW = tW + " "
+		end
+		tW = tW + "w" + String(i)
+	end
+	return tW
+end
+
+# ---- D0: the seam (73) ----------------------------------------------------------------------------------------------------
+
+func SceneD0
+	tE = Char(195) + Char(169)
+	tNl = Char(10)
+	tJ = Char(230) + Char(151) + Char(165)
+	tB = Char(230) + Char(156) + Char(172)
+	tG = Char(232) + Char(170) + Char(158)
+	vSeam = [
+		["stzenginestringmid: 5 bytes from byte 6 of Hello World", "World"], ["stzenginestringtrimmed:  ab  ", "ab"],
+		["stzenginestringsubstrings: abc", "6:a|ab|abc|b|bc|c"], ["stzenginestringsubstringsuniquecs: aba, with case", "5:a|ab|aba|b|ba"],
+		["stzenginestringsubstringsbycountcs: abab, exactly 2", "3:a|ab|b"], ["stzenginestringconsecutivesubstringsofn: abcd by 2", "3:ab|cd|bc"],
+		["stzenginestringconsecutivesubstrings: abcd", "7:a|b|c|d|ab|cd|bc"], ["stzenginestringwindowsuptohalf: abcd", "7:a|b|c|d|ab|bc|cd"],
+		["stzenginestringsplitallcs: a,b,,c at the comma", "4:a|b||c"], ["stzenginestringsplitcount: a,b,,c", 4],
+		["stzenginestringsplitget: part 2 of a,b,,c", "b"], ["stzenginestringcharat: codepoint 2 of h e-acute llo", 233],
+		["stzenginestringmidcp: 3 codepoints from 2", tE + "ll"], ["stzenginestringgraphemecount: e, combining acute, x", 2],
+		["stzenginestringnormalize: e and combining acute to NFC", tE], ["stzenginestringstripmarks: e-acute", "e"],
+		["stzenginestringnthchar: codepoint 2", tE], ["stzenginestringslice: 2 codepoints from 2", tE + "l"],
+		["stzenginestringbetween: [a][b]", "a|b"], ["stzenginestringbetweenall: [a][b]", "a|b"],
+		["stzenginestringbetweenallcs: (A without case in (Ax)(ay)", "x|y"], ["stzenginestringleftcp: 2 codepoints", "h" + tE],
+		["stzenginestringrightcp: 2 codepoints", "lo"], ["stzenginestringlinescount: a b c on 3 lines", 3],
+		["stzenginestringwordcount:  one  two three ", 3], ["stzenginestringbetweennth: opener 1 counted from 0", "b"],
+		["stzenginestringcountbetween: [a][b][c]", 3], ["stzenginestringlinessplitcount: CRLF, CR, LF", 4],
+		["stzenginestringlineat: line 3 of a CRLF b CR c LF d", "c"], ["stzenginestringcharattostring: codepoint 2", tE],
+		["stzenginestringwordat: word 2 of Hello, world!", "world"], ["stzenginestringsubstring: codepoints 2 to 4", tE + "ll"],
+		["stzenginestringcountwords: Hello, world!", 2], ["stzenginestringnthword: word 1", "Hello"],
+		["stzenginestringcharsbetween: between codepoints 2 and 5 of abcdef", "cd"], ["stzenginestringpartition: key=value=x", "key"],
+		["stzenginestringpartitionafter: key=value=x", "value=x"], ["stzenginestringrpartition: key=value=x", "key=value"],
+		["stzenginestringrpartitionafter: key=value=x", "x"], ["stzenginestringchunk: chunk 2 of 3 in abcdefg", "def"],
+		["stzenginestringcountlines: a b c on 3 lines", 3], ["stzenginestringsortlines: b a c", "a" + tNl + "b" + tNl + "c"],
+		["stzenginestringuniquelines: a b a", "a" + tNl + "b"], ["stzenginestringuniquelinescs: a A b without case", "a" + tNl + "b"],
+		["stzenginestringreverselines: a b c", "c" + tNl + "b" + tNl + "a"], ["stzenginestringswapwords: words 1 and 3", "three two one"],
+		["stzenginestringfirstword: Hello, world!", "Hello"], ["stzenginestringlastword: Hello, world!", "world"],
+		["stzenginestringwordssplit: Hello, world!", "Hello|world"], ["stzenginestringsortnullitems: b a c", "a|b|c"],
+		["stzenginestringuniquenullitems: a b a", "a|b"], ["stzenginestringsentencecount: Hi. Yes! No?", 3],
+		["stzenginestringsearchtokens: ab and three ideographs", "ab|" + tJ + tB + "|" + tB + tG + "|" + tG], ["stzenginestringcpcount: h e-acute llo", 5],
+		["stzenginestringcharssplit: a e-acute b", "a|" + tE + "|b"], ["stzenginestringleft: 3 bytes of Hello", "Hel"],
+		["stzenginestringright: 3 bytes of Hello", "llo"], ["stzenginestringsplitcountcs: aXbxc at x without case", 3],
+		["stzenginestringsplitgetcs: part 2 of aXbxc without case", "b"], ["stzenginestringsortlinescs: b A c without case", "A" + tNl + "b" + tNl + "c"],
+		["stzenginestringpartitioncs: keyEQvalue at eq without case", "key"], ["stzenginestringpartitionaftercs: keyEQvalue at eq without case", "value"],
+		["stzenginestringrpartitioncs: aEQbeqc at eq without case", "aEQb"], ["stzenginestringrpartitionaftercs: aEQbeqc at EQ without case", "c"],
+		["stzenginestringsortnullitemscs: b A c without case", "A|b|c"], ["stzenginestringuniquenullitemscs: a A b without case", "a|b"],
+		["stzenginestringbetweencs: (A without case in (Ax)(ay)", "x|y"], ["stzenginestringbetweenfirst: [a][b]", "a"],
+		["stzenginestringbetweenlast: [a][b]", "b"], ["stzenginestringsearchtokenslist: ab and three ideographs", "4:ab|" + tJ + tB + "|" + tB + tG + "|" + tG],
+		["stzenginestringwordssplitlist: Hello, world!", "2:Hello|world"], ["stzenginestringboundedbylist: [a][b]", "2:a|b"],
+		["stzenginestringsentenceslist: three sentences", "3:Hi there.|How are you?|Fine."]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], D0Call(i), vSeam[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vSeam[i][1] + " raised: " + e
+		end
+	end
+end
+
+func D0Call(nI)
+	tE = Char(195) + Char(169)
+	tS = "h" + tE + "llo"
+	tNl = Char(10)
+	tCr = Char(13)
+	tZ = Char(0)
+	tIdeo = Char(230) + Char(151) + Char(165) + Char(230) + Char(156) + Char(172) + Char(232) + Char(170) + Char(158)
+	if nI = 1
+		return DataOf(stzenginestringmid(DStr("Hello World"), 6, 5))
+	elseif nI = 2
+		return DataOf(stzenginestringtrimmed(DStr("  ab  ")))
+	elseif nI = 3
+		return DItems(stzenginestringsubstrings(DStr("abc")))
+	elseif nI = 4
+		return DItems(stzenginestringsubstringsuniquecs(DStr("aba"), 1))
+	elseif nI = 5
+		return DItems(stzenginestringsubstringsbycountcs(DStr("abab"), 2, 1, 1))
+	elseif nI = 6
+		return DItems(stzenginestringconsecutivesubstringsofn(DStr("abcd"), 2))
+	elseif nI = 7
+		return DItems(stzenginestringconsecutivesubstrings(DStr("abcd")))
+	elseif nI = 8
+		return DItems(stzenginestringwindowsuptohalf(DStr("abcd")))
+	elseif nI = 9
+		return DItems(stzenginestringsplitallcs(DStr("a,b,,c"), ",", 1))
+	elseif nI = 10
+		return stzenginestringsplitcount(DStr("a,b,,c"), ",")
+	elseif nI = 11
+		return DataOf(stzenginestringsplitget(DStr("a,b,,c"), ",", 2))
+	elseif nI = 12
+		return stzenginestringcharat(DStr(tS), 2)
+	elseif nI = 13
+		return DataOf(stzenginestringmidcp(DStr(tS), 2, 3))
+	elseif nI = 14
+		return stzenginestringgraphemecount(DStr("e" + Char(204) + Char(129) + "x"))
+	elseif nI = 15
+		return DataOf(stzenginestringnormalize(DStr("e" + Char(204) + Char(129)), 0))
+	elseif nI = 16
+		return DataOf(stzenginestringstripmarks(DStr(tE)))
+	elseif nI = 17
+		return DataOf(stzenginestringnthchar(DStr(tS), 2))
+	elseif nI = 18
+		return DataOf(stzenginestringslice(DStr(tS), 2, 2))
+	elseif nI = 19
+		return DNul(stzenginestringbetween(DStr("[a][b]"), "[", "]"))
+	elseif nI = 20
+		return DNul(stzenginestringbetweenall(DStr("[a][b]"), "[", "]"))
+	elseif nI = 21
+		return DNul(stzenginestringbetweenallcs(DStr("(Ax)(ay)"), "(A", ")", 0))
+	elseif nI = 22
+		return DataOf(stzenginestringleftcp(DStr(tS), 2))
+	elseif nI = 23
+		return DataOf(stzenginestringrightcp(DStr(tS), 2))
+	elseif nI = 24
+		return stzenginestringlinescount(DStr("a" + tNl + "b" + tNl + "c"))
+	elseif nI = 25
+		return stzenginestringwordcount(DStr(" one  two three "))
+	elseif nI = 26
+		return DataOf(stzenginestringbetweennth(DStr("[a][b][c]"), "[", "]", 1))
+	elseif nI = 27
+		return stzenginestringcountbetween(DStr("[a][b][c]"), "[", "]")
+	elseif nI = 28
+		return stzenginestringlinessplitcount(DStr("a" + tCr + tNl + "b" + tCr + "c" + tNl + "d"))
+	elseif nI = 29
+		return DataOf(stzenginestringlineat(DStr("a" + tCr + tNl + "b" + tCr + "c" + tNl + "d"), 3))
+	elseif nI = 30
+		return DataOf(stzenginestringcharattostring(DStr(tS), 2))
+	elseif nI = 31
+		return DataOf(stzenginestringwordat(DStr("Hello, world!"), 2))
+	elseif nI = 32
+		return DataOf(stzenginestringsubstring(DStr(tS), 2, 4))
+	elseif nI = 33
+		return stzenginestringcountwords(DStr("Hello, world!"))
+	elseif nI = 34
+		return DataOf(stzenginestringnthword(DStr("Hello, world!"), 1))
+	elseif nI = 35
+		return DataOf(stzenginestringcharsbetween(DStr("abcdef"), 2, 5))
+	elseif nI = 36
+		return DataOf(stzenginestringpartition(DStr("key=value=x"), "="))
+	elseif nI = 37
+		return DataOf(stzenginestringpartitionafter(DStr("key=value=x"), "="))
+	elseif nI = 38
+		return DataOf(stzenginestringrpartition(DStr("key=value=x"), "="))
+	elseif nI = 39
+		return DataOf(stzenginestringrpartitionafter(DStr("key=value=x"), "="))
+	elseif nI = 40
+		return DataOf(stzenginestringchunk(DStr("abcdefg"), 3, 2))
+	elseif nI = 41
+		return stzenginestringcountlines(DStr("a" + tNl + "b" + tNl + "c"))
+	elseif nI = 42
+		return DataOf(stzenginestringsortlines(DStr("b" + tNl + "a" + tNl + "c")))
+	elseif nI = 43
+		return DataOf(stzenginestringuniquelines(DStr("a" + tNl + "b" + tNl + "a")))
+	elseif nI = 44
+		return DataOf(stzenginestringuniquelinescs(DStr("a" + tNl + "A" + tNl + "b"), 0))
+	elseif nI = 45
+		return DataOf(stzenginestringreverselines(DStr("a" + tNl + "b" + tNl + "c")))
+	elseif nI = 46
+		return DataOf(stzenginestringswapwords(DStr("one two three"), 1, 3))
+	elseif nI = 47
+		return DataOf(stzenginestringfirstword(DStr("Hello, world!")))
+	elseif nI = 48
+		return DataOf(stzenginestringlastword(DStr("Hello, world!")))
+	elseif nI = 49
+		return DNul(stzenginestringwordssplit(DStr("Hello, world!")))
+	elseif nI = 50
+		return DNul(stzenginestringsortnullitems(DStr("b" + tZ + "a" + tZ + "c")))
+	elseif nI = 51
+		return DNul(stzenginestringuniquenullitems(DStr("a" + tZ + "b" + tZ + "a")))
+	elseif nI = 52
+		return stzenginestringsentencecount(DStr("Hi. Yes! No?"))
+	elseif nI = 53
+		return DNul(stzenginestringsearchtokens(DStr("ab " + tIdeo)))
+	elseif nI = 54
+		return stzenginestringcpcount(DStr(tS))
+	elseif nI = 55
+		return DNul(stzenginestringcharssplit(DStr("a" + tE + "b")))
+	elseif nI = 56
+		return DataOf(stzenginestringleft(DStr("Hello"), 3))
+	elseif nI = 57
+		return DataOf(stzenginestringright(DStr("Hello"), 3))
+	elseif nI = 58
+		return stzenginestringsplitcountcs(DStr("aXbxc"), "x", 0)
+	elseif nI = 59
+		return DataOf(stzenginestringsplitgetcs(DStr("aXbxc"), "x", 2, 0))
+	elseif nI = 60
+		return DataOf(stzenginestringsortlinescs(DStr("b" + tNl + "A" + tNl + "c"), 0))
+	elseif nI = 61
+		return DataOf(stzenginestringpartitioncs(DStr("keyEQvalue"), "eq", 0))
+	elseif nI = 62
+		return DataOf(stzenginestringpartitionaftercs(DStr("keyEQvalue"), "eq", 0))
+	elseif nI = 63
+		return DataOf(stzenginestringrpartitioncs(DStr("aEQbeqc"), "eq", 0))
+	elseif nI = 64
+		return DataOf(stzenginestringrpartitionaftercs(DStr("aEQbeqc"), "EQ", 0))
+	elseif nI = 65
+		return DNul(stzenginestringsortnullitemscs(DStr("b" + tZ + "A" + tZ + "c"), 0))
+	elseif nI = 66
+		return DNul(stzenginestringuniquenullitemscs(DStr("a" + tZ + "A" + tZ + "b"), 0))
+	elseif nI = 67
+		return DNul(stzenginestringbetweencs(DStr("(Ax)(ay)"), "(A", ")", 0))
+	elseif nI = 68
+		return DataOf(stzenginestringbetweenfirst(DStr("[a][b]"), "[", "]"))
+	elseif nI = 69
+		return DataOf(stzenginestringbetweenlast(DStr("[a][b]"), "[", "]"))
+	elseif nI = 70
+		return DJoin(stzenginestringsearchtokenslist(DStr("ab " + tIdeo)))
+	elseif nI = 71
+		return DJoin(stzenginestringwordssplitlist(DStr("Hello, world!")))
+	elseif nI = 72
+		return DJoin(stzenginestringboundedbylist(DStr("[a][b]"), "[", "]", 1))
+	else
+		return DJoin(stzenginestringsentenceslist(DStr("Hi there. How are you? Fine.")))
+	end
+end
+
+# ---- D1: bytes (19) --------------------------------------------------------------------------------------------------------
+# S is h e-acute l l o: bytes h0, e-acute 1 and 2, l3, l4, o5 (6 bytes, 5 codepoints).
+
+func SceneD1
+	tE = Char(195) + Char(169)
+	tS = "h" + tE + "llo"
+	tIs = Char(227) + Char(128) + Char(128)
+	Chk("mid(S, 0, 1) = h: start counted from 0",                 DataOf(stzenginestringmid(DStr(tS), 0, 1)), "h")
+	Chk("mid(S, 1, 2) = e-acute, its 2 bytes",                     DataOf(stzenginestringmid(DStr(tS), 1, 2)), tE)
+	xCut = stzenginestringmid(DStr(tS), 1, 1)
+	Chk("mid(S, 1, 1) cuts e-acute: the null handle 0",            xCut, 0)
+	Chk("and the error is 2, invalid UTF-8",                       stzenginestringlasterror(), 2)
+	Chk("mid(S, 6, 3): from the end, an empty string",             DOwn(stzenginestringmid(DStr(tS), 6, 3)), "!")
+	Chk("mid(S, 3, 100) = llo: cut at the end",                    DataOf(stzenginestringmid(DStr(tS), 3, 100)), "llo")
+	Chk("left(S, 3) = h e-acute: 3 bytes",                         DataOf(stzenginestringleft(DStr(tS), 3)), "h" + tE)
+	Chk("left(S, 2) cuts e-acute: the null handle 0",              stzenginestringleft(DStr(tS), 2), 0)
+	Chk("left(S, 100) = the whole text",                           DataOf(stzenginestringleft(DStr(tS), 100)), tS)
+	Chk("right(S, 3) = llo",                                       DataOf(stzenginestringright(DStr(tS), 3)), "llo")
+	Chk("right(S, 5) = e-acute llo: 5 bytes",                      DataOf(stzenginestringright(DStr(tS), 5)), tE + "llo")
+	Chk("right(S, 4) cuts e-acute: the null handle 0",             stzenginestringright(DStr(tS), 4), 0)
+	Chk("right(S, 0): an empty string",                            DOwn(stzenginestringright(DStr(tS), 0)), "!")
+	Chk("right(S, 6) = the whole text",                            DataOf(stzenginestringright(DStr(tS), 6)), tS)
+	Chk("trimmed(  ab  ) = ab",                                    DataOf(stzenginestringtrimmed(DStr("  ab  "))), "ab")
+	Chk("trimmed(tab a b LF) = a b: the inner space stays",        DataOf(stzenginestringtrimmed(DStr(Char(9) + "a b" + Char(10)))), "a b")
+	Chk("trimmed(ideographic space ab ideographic space, space) = ab", DataOf(stzenginestringtrimmed(DStr(tIs + "ab" + tIs + " "))), "ab")
+	Chk("trimmed(three spaces): an empty string",                  DOwn(stzenginestringtrimmed(DStr("   "))), "!")
+	Chk("trimmed(the empty text's string): an empty string",       DOwn(stzenginestringtrimmed(DStr(""))), "!")
+end
+
+# ---- D2: codepoints (50) ---------------------------------------------------------------------------------------------------
+# S is h e-acute l l o (codepoints h1 e-acute2 l3 l4 o5); F is a, grinning face (4 bytes), b.
+
+func SceneD2
+	tE = Char(195) + Char(169)
+	tS = "h" + tE + "llo"
+	tFace = Char(240) + Char(159) + Char(152) + Char(128)
+	tF = "a" + tFace + "b"
+	tAcute = Char(204) + Char(129)
+	tFi = Char(239) + Char(172) + Char(129)
+	Chk("nthchar(S, 1) = h",                                       DataOf(stzenginestringnthchar(DStr(tS), 1)), "h")
+	Chk("nthchar(S, 2) = e-acute: codepoints",                     DataOf(stzenginestringnthchar(DStr(tS), 2)), tE)
+	Chk("nthchar(S, 5) = o",                                       DataOf(stzenginestringnthchar(DStr(tS), 5)), "o")
+	Chk("nthchar(S, 6): past the end, an empty string",            DOwn(stzenginestringnthchar(DStr(tS), 6)), "!")
+	Chk("nthchar(S, 0) = h: 0 reads as 1",                         DataOf(stzenginestringnthchar(DStr(tS), 0)), "h")
+	Chk("nthchar(F, 2) = the grinning face",                       DataOf(stzenginestringnthchar(DStr(tF), 2)), tFace)
+	Chk("slice(S, 2, 3) = e-acute l l",                            DataOf(stzenginestringslice(DStr(tS), 2, 3)), tE + "ll")
+	Chk("slice(S, 4, 10) = lo: cut at the end",                    DataOf(stzenginestringslice(DStr(tS), 4, 10)), "lo")
+	Chk("slice(S, 6, 2): past the end, an empty string",           DOwn(stzenginestringslice(DStr(tS), 6, 2)), "!")
+	Chk("slice(S, 2, 0): an empty string",                         DOwn(stzenginestringslice(DStr(tS), 2, 0)), "!")
+	Chk("charat(S, 2) = 233",                                      stzenginestringcharat(DStr(tS), 2), 233)
+	Chk("charat(F, 2) = 128512",                                   stzenginestringcharat(DStr(tF), 2), 128512)
+	Chk("charat(S, 6) = -1: one past the end",                     stzenginestringcharat(DStr(tS), 6), -1)
+	Chk("charat(S, 7) = -1",                                       stzenginestringcharat(DStr(tS), 7), -1)
+	Chk("charat(S, 0) = 104: 0 reads as 1",                        stzenginestringcharat(DStr(tS), 0), 104)
+	Chk("midcp(S, 2, 3) = e-acute l l",                            DataOf(stzenginestringmidcp(DStr(tS), 2, 3)), tE + "ll")
+	Chk("midcp(S, 4, 10) = lo",                                    DataOf(stzenginestringmidcp(DStr(tS), 4, 10)), "lo")
+	Chk("midcp(S, 2, 0): an empty string",                         DOwn(stzenginestringmidcp(DStr(tS), 2, 0)), "!")
+	Chk("midcp(S, 2, -5): a negative count is 0",                  DOwn(stzenginestringmidcp(DStr(tS), 2, -5)), "!")
+	Chk("midcp(S, 7, 1): past the end, an empty string",           DOwn(stzenginestringmidcp(DStr(tS), 7, 1)), "!")
+	Chk("leftcp(S, 2) = h e-acute",                                DataOf(stzenginestringleftcp(DStr(tS), 2)), "h" + tE)
+	Chk("leftcp(S, 9) = the whole text",                           DataOf(stzenginestringleftcp(DStr(tS), 9)), tS)
+	Chk("rightcp(S, 2) = lo",                                      DataOf(stzenginestringrightcp(DStr(tS), 2)), "lo")
+	Chk("rightcp(S, 4) = e-acute llo",                             DataOf(stzenginestringrightcp(DStr(tS), 4)), tE + "llo")
+	Chk("rightcp(S, 9) = the whole text",                          DataOf(stzenginestringrightcp(DStr(tS), 9)), tS)
+	Chk("rightcp(S, 0): an empty string",                          DOwn(stzenginestringrightcp(DStr(tS), 0)), "!")
+	Chk("charattostring(F, 2) = the grinning face",                DataOf(stzenginestringcharattostring(DStr(tF), 2)), tFace)
+	Chk("charattostring(S, 6): the null handle 0",                 stzenginestringcharattostring(DStr(tS), 6), 0)
+	Chk("charattostring(S, 0): the null handle 0, below 1",        stzenginestringcharattostring(DStr(tS), 0), 0)
+	Chk("substring(S, 2, 4) = e-acute l l: both ends included",    DataOf(stzenginestringsubstring(DStr(tS), 2, 4)), tE + "ll")
+	Chk("substring(S, 3, 3) = l",                                  DataOf(stzenginestringsubstring(DStr(tS), 3, 3)), "l")
+	Chk("substring(S, 1, 5) = the whole text",                     DataOf(stzenginestringsubstring(DStr(tS), 1, 5)), tS)
+	Chk("substring(S, 4, 2): reversed, the null handle 0",         stzenginestringsubstring(DStr(tS), 4, 2), 0)
+	Chk("substring(S, 0, 2): below 1, the null handle 0",          stzenginestringsubstring(DStr(tS), 0, 2), 0)
+	Chk("substring(S, 6, 7): a start past the end, 0",             stzenginestringsubstring(DStr(tS), 6, 7), 0)
+	Chk("substring(S, 1, 7): an empty string, as Zig answers",     DOwn(stzenginestringsubstring(DStr(tS), 1, 7)), "!")
+	Chk("charsbetween(S, 1, 5) = e-acute l l: both ends out",      DataOf(stzenginestringcharsbetween(DStr(tS), 1, 5)), tE + "ll")
+	Chk("charsbetween(S, 2, 3): nothing between, an empty string", DOwn(stzenginestringcharsbetween(DStr(tS), 2, 3)), "!")
+	Chk("charsbetween(S, 3, 9) = lo: to the end",                  DataOf(stzenginestringcharsbetween(DStr(tS), 3, 9)), "lo")
+	Chk("cpcount(S) = 5",                                          stzenginestringcpcount(DStr(tS)), 5)
+	Chk("cpcount(F) = 3",                                          stzenginestringcpcount(DStr(tF)), 3)
+	Chk("graphemecount(e, combining acute, x) = 2",                stzenginestringgraphemecount(DStr("e" + tAcute + "x")), 2)
+	Chk("graphemecount(S) = 5",                                    stzenginestringgraphemecount(DStr(tS)), 5)
+	Chk("normalize(e-acute, 1): NFD, e and combining acute",       DataOf(stzenginestringnormalize(DStr(tE), 1)), "e" + tAcute)
+	Chk("normalize(fi ligature, 2): NFKC, f i",                    DataOf(stzenginestringnormalize(DStr(tFi), 2)), "fi")
+	Chk("normalize(fi ligature, 0): NFC keeps it",                 DataOf(stzenginestringnormalize(DStr(tFi), 0)), tFi)
+	Chk("normalize(S, 7): no such form, an empty string",          DOwn(stzenginestringnormalize(DStr(tS), 7)), "!")
+	Chk("normalize(the empty text's string, 0): an empty string",  DOwn(stzenginestringnormalize(DStr(""), 0)), "!")
+	Chk("stripmarks(C-cedilla a va) = Ca va",                      DataOf(stzenginestringstripmarks(DStr(Char(195) + Char(135) + "a va"))), "Ca va")
+	Chk("stripmarks(the empty text's string): an empty string",    DOwn(stzenginestringstripmarks(DStr(""))), "!")
+end
+
+# ---- D3: substring enumeration (16) ----------------------------------------------------------------------------------------
+
+func SceneD3
+	tE = Char(195) + Char(169)
+	Chk("substrings(a e-acute): codepoints",                       DItems(stzenginestringsubstrings(DStr("a" + tE))), "3:a|a" + tE + "|" + tE)
+	Chk("substrings(the empty text's string): an empty list",      DItems(stzenginestringsubstrings(DStr(""))), "0:")
+	Chk("substringsuniquecs(aAa, 0): A and Aa repeat a and aA",    DItems(stzenginestringsubstringsuniquecs(DStr("aAa"), 0)), "3:a|aA|aAa")
+	Chk("substringsuniquecs(aAa, 1): with case",                   DItems(stzenginestringsubstringsuniquecs(DStr("aAa"), 1)), "5:a|aA|aAa|A|Aa")
+	Chk("substringsbycountcs(abab, 2, 0, 1): at least twice",      DItems(stzenginestringsubstringsbycountcs(DStr("abab"), 2, 0, 1)), "3:a|ab|b")
+	Chk("substringsbycountcs(abab, 1, 1, 1): exactly once",        DItems(stzenginestringsubstringsbycountcs(DStr("abab"), 1, 1, 1)), "4:aba|abab|ba|bab")
+	Chk("substringsbycountcs(aAa, 2, 0, 0): counted with case",    DItems(stzenginestringsubstringsbycountcs(DStr("aAa"), 2, 0, 0)), "1:a")
+	Chk("consecutivesubstringsofn(abcde, 2): phase 0, phase 1",    DItems(stzenginestringconsecutivesubstringsofn(DStr("abcde"), 2)), "4:ab|cd|bc|de")
+	Chk("consecutivesubstringsofn(abc, 4): longer, empty",         DItems(stzenginestringconsecutivesubstringsofn(DStr("abc"), 4)), "0:")
+	Chk("consecutivesubstringsofn(abc, 0): empty",                 DItems(stzenginestringconsecutivesubstringsofn(DStr("abc"), 0)), "0:")
+	Chk("consecutivesubstringsofn(abc, -1): empty",                DItems(stzenginestringconsecutivesubstringsofn(DStr("abc"), -1)), "0:")
+	Chk("consecutivesubstrings(a): one codepoint, empty",          DItems(stzenginestringconsecutivesubstrings(DStr("a"))), "0:")
+	Chk("consecutivesubstrings(abcde): windows 1 and 2",           DItems(stzenginestringconsecutivesubstrings(DStr("abcde"))), "9:a|b|c|d|e|ab|cd|bc|de")
+	Chk("windowsuptohalf(abcde): sliding by 1",                    DItems(stzenginestringwindowsuptohalf(DStr("abcde"))), "9:a|b|c|d|e|ab|bc|cd|de")
+	Chk("windowsuptohalf(a e-acute b e-acute): codepoints",        DItems(stzenginestringwindowsuptohalf(DStr("a" + tE + "b" + tE))), "7:a|" + tE + "|b|" + tE + "|a" + tE + "|" + tE + "b|b" + tE)
+	Chk("consecutivesubstringsofn(a e-acute b e-acute, 3)",        DItems(stzenginestringconsecutivesubstringsofn(DStr("a" + tE + "b" + tE), 3)), "2:a" + tE + "b|" + tE + "b" + tE)
+end
+
+# ---- D4: between delimiters (25) -------------------------------------------------------------------------------------------
+# B is [a][bc][]x[d: three closed regions a, bc and the empty one, then an opener with no closer.
+
+func SceneD4
+	tB = "[a][bc][]x[d"
+	tSig = Char(206) + Char(163)
+	tFinal = Char(207) + Char(130)
+	Chk("between(B): a, bc, the empty region",                     DNul(stzenginestringbetween(DStr(tB), "[", "]")), "a|bc|")
+	Chk("betweenall(B): the same",                                 DNul(stzenginestringbetweenall(DStr(tB), "[", "]")), "a|bc|")
+	Chk("countbetween(B) = 3",                                     stzenginestringcountbetween(DStr(tB), "[", "]"), 3)
+	Chk("betweennth(B, 0) = a: openers counted from 0",            DataOf(stzenginestringbetweennth(DStr(tB), "[", "]", 0)), "a")
+	Chk("betweennth(B, 2): the empty region, an empty string",     DOwn(stzenginestringbetweennth(DStr(tB), "[", "]", 2)), "!")
+	Chk("betweennth(B, 3): an opener with no closer, 0",           stzenginestringbetweennth(DStr(tB), "[", "]", 3), 0)
+	Chk("betweennth(B, 9): no such opener, 0",                     stzenginestringbetweennth(DStr(tB), "[", "]", 9), 0)
+	Chk("betweenlast(B): the empty region, an empty string",       DOwn(stzenginestringbetweenlast(DStr(tB), "[", "]")), "!")
+	Chk("betweenlast([a][bc]x) = bc",                              DataOf(stzenginestringbetweenlast(DStr("[a][bc]x"), "[", "]")), "bc")
+	Chk("betweenfirst(B) = a",                                     DataOf(stzenginestringbetweenfirst(DStr(tB), "[", "]")), "a")
+	Chk("betweenfirst(x[a): no closer, an empty string",           DOwn(stzenginestringbetweenfirst(DStr("x[a"), "[", "]")), "!")
+	Chk("betweenfirst(abc): no opener, an empty string",           DOwn(stzenginestringbetweenfirst(DStr("abc"), "[", "]")), "!")
+	Chk("betweenfirst(abc, the empty text, ]): an empty string",   DOwn(stzenginestringbetweenfirst(DStr("abc"), "", "]")), "!")
+	Chk("betweenlast(abc): none, the null handle 0",               stzenginestringbetweenlast(DStr("abc"), "[", "]"), 0)
+	Chk("betweennth([a], the empty text, ], 0): 0",                stzenginestringbetweennth(DStr("[a]"), "", "]", 0), 0)
+	Chk("between(abc, the empty text, ]): an empty string",        DOwn(stzenginestringbetween(DStr("abc"), "", "]")), "!")
+	Chk("betweencs(<B>q</B>, <b>, </b>, 0) = q",                   DNul(stzenginestringbetweencs(DStr("<B>q</B>"), "<b>", "</b>", 0)), "q")
+	Chk("betweencs(<B>q</B>, <b>, </b>, 1): with case, empty",     DOwn(stzenginestringbetweencs(DStr("<B>q</B>"), "<b>", "</b>", 1)), "!")
+	Chk("betweenallcs([A][b], 0): the original case kept",         DNul(stzenginestringbetweenallcs(DStr("[A][b]"), "[", "]", 0)), "A|b")
+	Chk("boundedbylist(B, 1): a, bc, the empty region",            DJoin(stzenginestringboundedbylist(DStr(tB), "[", "]", 1)), "3:a|bc|")
+	Chk("boundedbylist('a'b'c', ', ', 1): the closer opens",       DJoin(stzenginestringboundedbylist(DStr("'a'b'c'"), "'", "'", 1)), "3:a|b|c")
+	Chk("boundedbylist(<B>q</b><b>r</B>, 0): without case",        DJoin(stzenginestringboundedbylist(DStr("<B>q</b><b>r</B>"), "<b>", "</b>", 0)), "2:q|r")
+	Chk("boundedbylist(x, the empty text, ], 1): an empty list",   DJoin(stzenginestringboundedbylist(DStr("x"), "", "]", 1)), "0:")
+	Chk("boundedbylist(Sigma x Sigma, final sigma, 0) = x",        DJoin(stzenginestringboundedbylist(DStr(tSig + "x" + tSig), tFinal, tFinal, 0)), "1:x")
+	Chk("countbetween(((x)), (, )) = 1",                           stzenginestringcountbetween(DStr("((x))"), "(", ")"), 1)
+end
+
+# ---- D5: split by a separator (19) -----------------------------------------------------------------------------------------
+
+func SceneD5
+	tE = Char(195) + Char(169)
+	tEu = Char(195) + Char(137)
+	tFace = Char(240) + Char(159) + Char(152) + Char(128)
+	Chk("splitallcs(,a,): empty parts at both ends",               DItems(stzenginestringsplitallcs(DStr(",a,"), ",", 1)), "3:|a|")
+	Chk("splitallcs(abc, the empty text): the whole text",         DItems(stzenginestringsplitallcs(DStr("abc"), "", 1)), "1:abc")
+	Chk("splitallcs(the empty text's string): one empty part",     DItems(stzenginestringsplitallcs(DStr(""), ",", 1)), "1:")
+	Chk("splitallcs(aXbxc, x, 0): without case",                   DItems(stzenginestringsplitallcs(DStr("aXbxc"), "x", 0)), "3:a|b|c")
+	Chk("splitallcs(aXbxc, x, 1): with case",                      DItems(stzenginestringsplitallcs(DStr("aXbxc"), "x", 1)), "2:aXb|c")
+	Chk("splitallcs(a::b:::c, ::): resumes after each",            DItems(stzenginestringsplitallcs(DStr("a::b:::c"), "::", 1)), "3:a|b|:c")
+	Chk("splitcount(abc, the empty text) = 1",                     stzenginestringsplitcount(DStr("abc"), ""), 1)
+	Chk("splitcount(the empty text's string, ,) = 1",              stzenginestringsplitcount(DStr(""), ","), 1)
+	Chk("splitcountcs(aXbxc, X, 1) = 2",                           stzenginestringsplitcountcs(DStr("aXbxc"), "X", 1), 2)
+	Chk("splitget(a,b,,c, 3): the empty part, an empty string",    DOwn(stzenginestringsplitget(DStr("a,b,,c"), ",", 3)), "!")
+	Chk("splitget(a,b,,c, 4) = c",                                 DataOf(stzenginestringsplitget(DStr("a,b,,c"), ",", 4)), "c")
+	Chk("splitget(a,b,,c, 5): past the last part, 0",              stzenginestringsplitget(DStr("a,b,,c"), ",", 5), 0)
+	Chk("splitget(a,b, 0): below 1, 0",                            stzenginestringsplitget(DStr("a,b"), ",", 0), 0)
+	Chk("splitget(a,b, the empty text, 1): 0",                     stzenginestringsplitget(DStr("a,b"), "", 1), 0)
+	Chk("splitgetcs(aXbxc, x, 3, 0) = c",                          DataOf(stzenginestringsplitgetcs(DStr("aXbxc"), "x", 3, 0)), "c")
+	Chk("splitgetcs(e-acute,e-acute, 2, 1) = e-acute",             DataOf(stzenginestringsplitgetcs(DStr(tE + "," + tE), ",", 2, 1)), tE)
+	Chk("charssplit(a face b): one item per codepoint",            DNul(stzenginestringcharssplit(DStr("a" + tFace + "b"))), "a|" + tFace + "|b")
+	Chk("charssplit(the empty text's string): an empty string",    DOwn(stzenginestringcharssplit(DStr(""))), "!")
+	Chk("splitallcs(x E-acute y e-acute z, e-acute, 0)",           DItems(stzenginestringsplitallcs(DStr("x" + tEu + "y" + tE + "z"), tE, 0)), "3:x|y|z")
+end
+
+# ---- D6: lines (22) --------------------------------------------------------------------------------------------------------
+# L is b LF a CR LF c CR a: 3 LF-lines, 4 lines cut at CR, LF or CRLF.
+
+func SceneD6
+	tNl = Char(10)
+	tCr = Char(13)
+	tL = "b" + tNl + "a" + tCr + tNl + "c" + tCr + "a"
+	Chk("linescount(L) = 3: LF only",                              stzenginestringlinescount(DStr(tL)), 3)
+	Chk("countlines(L) = 3",                                       stzenginestringcountlines(DStr(tL)), 3)
+	Chk("linessplitcount(L) = 4: CR, LF, CRLF",                    stzenginestringlinessplitcount(DStr(tL)), 4)
+	Chk("lineat(L, 1) = b",                                        DataOf(stzenginestringlineat(DStr(tL), 1)), "b")
+	Chk("lineat(L, 2) = a: CRLF is one end",                       DataOf(stzenginestringlineat(DStr(tL), 2)), "a")
+	Chk("lineat(L, 3) = c",                                        DataOf(stzenginestringlineat(DStr(tL), 3)), "c")
+	Chk("lineat(L, 4) = a",                                        DataOf(stzenginestringlineat(DStr(tL), 4)), "a")
+	Chk("lineat(L, 5): past the last line, 0",                     stzenginestringlineat(DStr(tL), 5), 0)
+	Chk("lineat(L, 0): below 1, 0",                                stzenginestringlineat(DStr(tL), 0), 0)
+	Chk("lineat(a LF, 2): the empty last line, an empty string",   DOwn(stzenginestringlineat(DStr("a" + tNl), 2)), "!")
+	Chk("linescount(the empty text's string) = 0",                 stzenginestringlinescount(DStr("")), 0)
+	Chk("linessplitcount(the empty text's string) = 0",            stzenginestringlinessplitcount(DStr("")), 0)
+	Chk("sortlines(L) = a a b c, joined by LF",                    DataOf(stzenginestringsortlines(DStr(tL))), "a" + tNl + "a" + tNl + "b" + tNl + "c")
+	Chk("uniquelines(L) = b a c",                                  DataOf(stzenginestringuniquelines(DStr(tL))), "b" + tNl + "a" + tNl + "c")
+	Chk("reverselines(L) = a c a b",                               DataOf(stzenginestringreverselines(DStr(tL))), "a" + tNl + "c" + tNl + "a" + tNl + "b")
+	Chk("sortlinescs(b B a, 1) = B a b: bytes",                    DataOf(stzenginestringsortlinescs(DStr("b" + tNl + "B" + tNl + "a"), 1)), "B" + tNl + "a" + tNl + "b")
+	Chk("sortlinescs(b B a, 0) = a b B: folded, equal keys kept in order", DataOf(stzenginestringsortlinescs(DStr("b" + tNl + "B" + tNl + "a"), 0)), "a" + tNl + "b" + tNl + "B")
+	Chk("uniquelinescs(Ab ab AB c, 0) = Ab c",                     DataOf(stzenginestringuniquelinescs(DStr("Ab" + tNl + "ab" + tNl + "AB" + tNl + "c"), 0)), "Ab" + tNl + "c")
+	Chk("uniquelinescs(Ab ab AB c, 1): all four",                  DataOf(stzenginestringuniquelinescs(DStr("Ab" + tNl + "ab" + tNl + "AB" + tNl + "c"), 1)), "Ab" + tNl + "ab" + tNl + "AB" + tNl + "c")
+	Chk("sortlines(b LF): the empty last line sorts first",        DataOf(stzenginestringsortlines(DStr("b" + tNl))), tNl + "b")
+	Chk("reverselines(the empty text's string): an empty string",  DOwn(stzenginestringreverselines(DStr(""))), "!")
+	Chk("sortlines(the empty text's string): an empty string",     DOwn(stzenginestringsortlines(DStr(""))), "!")
+end
+
+# ---- D7: NUL-separated items (8) -------------------------------------------------------------------------------------------
+
+func SceneD7
+	tZ = Char(0)
+	Chk("sortnullitems(b a <empty> c): the empty item first",      DNul(stzenginestringsortnullitems(DStr("b" + tZ + "a" + tZ + tZ + "c"))), "|a|b|c")
+	Chk("uniquenullitems(b a b <empty> <empty>) = b a <empty>",    DNul(stzenginestringuniquenullitems(DStr("b" + tZ + "a" + tZ + "b" + tZ + tZ))), "b|a|")
+	Chk("sortnullitemscs(b B a, 0) = a b B",                       DNul(stzenginestringsortnullitemscs(DStr("b" + tZ + "B" + tZ + "a"), 0)), "a|b|B")
+	Chk("sortnullitemscs(b B a, 1) = B a b",                       DNul(stzenginestringsortnullitemscs(DStr("b" + tZ + "B" + tZ + "a"), 1)), "B|a|b")
+	Chk("uniquenullitemscs(x X y, 0) = x y",                       DNul(stzenginestringuniquenullitemscs(DStr("x" + tZ + "X" + tZ + "y"), 0)), "x|y")
+	Chk("uniquenullitemscs(x X y, 1) = x X y",                     DNul(stzenginestringuniquenullitemscs(DStr("x" + tZ + "X" + tZ + "y"), 1)), "x|X|y")
+	Chk("sortnullitems(the empty text's string): an empty string", DOwn(stzenginestringsortnullitems(DStr(""))), "!")
+	Chk("uniquenullitems(solo) = solo",                            DNul(stzenginestringuniquenullitems(DStr("solo"))), "solo")
+end
+
+# ---- D8: words and sentences (28) ------------------------------------------------------------------------------------------
+# W is "Hello, world! It's 3.14 now.": its UAX#29 words are Hello, world, It's, 3.14, now.
+
+func SceneD8
+	tW = "Hello, world! It's 3.14 now."
+	tJ = Char(230) + Char(151) + Char(165)
+	tB = Char(230) + Char(156) + Char(172)
+	tG = Char(232) + Char(170) + Char(158)
+	tMany = DWords(1, 300)
+	Chk("countwords(W) = 5",                                       stzenginestringcountwords(DStr(tW)), 5)
+	Chk("wordcount(a,b c) = 2: cut at white space",                stzenginestringwordcount(DStr("a,b c")), 2)
+	Chk("countwords(a,b c) = 3: a comma parts two letters",        stzenginestringcountwords(DStr("a,b c")), 3)
+	Chk("wordat(W, 3) = It's: an apostrophe joins",                DataOf(stzenginestringwordat(DStr(tW), 3)), "It's")
+	Chk("wordat(W, 4) = 3.14: a point joins two numbers",          DataOf(stzenginestringwordat(DStr(tW), 4)), "3.14")
+	Chk("wordat(W, 6): past the last word, 0",                     stzenginestringwordat(DStr(tW), 6), 0)
+	Chk("wordat(W, 0): below 1, 0",                                stzenginestringwordat(DStr(tW), 0), 0)
+	Chk("nthword(W, 5) = now",                                     DataOf(stzenginestringnthword(DStr(tW), 5)), "now")
+	Chk("nthword(W, 6): an empty string",                          DOwn(stzenginestringnthword(DStr(tW), 6)), "!")
+	Chk("nthword(W, 0): an empty string",                          DOwn(stzenginestringnthword(DStr(tW), 0)), "!")
+	Chk("firstword(  ...  ): no word, an empty string",            DOwn(stzenginestringfirstword(DStr("  ...  "))), "!")
+	Chk("lastword(W) = now",                                       DataOf(stzenginestringlastword(DStr(tW))), "now")
+	Chk("wordssplit(W): the five words",                           DNul(stzenginestringwordssplit(DStr(tW))), "Hello|world|It's|3.14|now")
+	Chk("wordssplitlist(W): the five words",                       DJoin(stzenginestringwordssplitlist(DStr(tW))), "5:Hello|world|It's|3.14|now")
+	Chk("wordssplitlist(the empty text's string): an empty list",  DJoin(stzenginestringwordssplitlist(DStr(""))), "0:")
+	Chk("searchtokenslist(three ideographs, x): pairs, then x",    DJoin(stzenginestringsearchtokenslist(DStr(tJ + tB + tG + "x"))), "4:" + tJ + tB + "|" + tB + tG + "|" + tG + "|x")
+	Chk("searchtokens(one ideograph): itself",                     DNul(stzenginestringsearchtokens(DStr(tJ))), tJ)
+	Chk("wordssplitlist(two ideographs): one word each",           DJoin(stzenginestringwordssplitlist(DStr(tJ + tB))), "2:" + tJ + "|" + tB)
+	Chk("sentenceslist: Dr. does not end a sentence",              DJoin(stzenginestringsentenceslist(DStr("Dr. Smith came. He left!"))), "2:Dr. Smith came.|He left!")
+	Chk("sentenceslist: 3.5 does not end a sentence",              DJoin(stzenginestringsentenceslist(DStr("It costs 3.5 dollars. OK"))), "2:It costs 3.5 dollars.|OK")
+	Chk("sentenceslist(two spaces): an empty list",                DJoin(stzenginestringsentenceslist(DStr("  "))), "0:")
+	Chk("sentencecount(Wait... What?!) = 5: the bytes . ! ?",      stzenginestringsentencecount(DStr("Wait... What?!")), 5)
+	Chk("swapwords(  one   two three , 1, 2): one space between",  DataOf(stzenginestringswapwords(DStr("  one   two three "), 1, 2)), "two one three")
+	Chk("swapwords(one two, 1, 3): past the last word, the text",  DataOf(stzenginestringswapwords(DStr("one two"), 1, 3)), "one two")
+	Chk("swapwords(one two, 0, 1): below 1, an empty string",      DOwn(stzenginestringswapwords(DStr("one two"), 0, 1)), "!")
+	Chk("swapwords(one two, 2, 2) = one two",                      DataOf(stzenginestringswapwords(DStr("one two"), 2, 2)), "one two")
+	Chk("swapwords(300 words, 1, 2): every word kept",             DataOf(stzenginestringswapwords(DStr(tMany), 1, 2)), "w2 w1 " + DWords(3, 300))
+	Chk("swapwords(300 words, 1, 300): word 300 swapped",          DataOf(stzenginestringswapwords(DStr(tMany), 1, 300)), "w300 " + DWords(2, 299) + " w1")
+end
+
+# ---- D9: partition and chunk (22) ------------------------------------------------------------------------------------------
+
+func SceneD9
+	tE = Char(195) + Char(169)
+	tEu = Char(195) + Char(137)
+	tFace = Char(240) + Char(159) + Char(152) + Char(128)
+	Chk("partition(a=b=c, =) = a",                                 DataOf(stzenginestringpartition(DStr("a=b=c"), "=")), "a")
+	Chk("partitionafter(a=b=c, =) = b=c",                          DataOf(stzenginestringpartitionafter(DStr("a=b=c"), "=")), "b=c")
+	Chk("rpartition(a=b=c, =) = a=b",                              DataOf(stzenginestringrpartition(DStr("a=b=c"), "=")), "a=b")
+	Chk("rpartitionafter(a=b=c, =) = c",                           DataOf(stzenginestringrpartitionafter(DStr("a=b=c"), "=")), "c")
+	Chk("partition(a=b=c, ;): none, the whole text",               DataOf(stzenginestringpartition(DStr("a=b=c"), ";")), "a=b=c")
+	Chk("partitionafter(a=b=c, ;): none, an empty string",         DOwn(stzenginestringpartitionafter(DStr("a=b=c"), ";")), "!")
+	Chk("rpartition(a=b=c, ;): none, an empty string",             DOwn(stzenginestringrpartition(DStr("a=b=c"), ";")), "!")
+	Chk("rpartitionafter(a=b=c, ;): none, the whole text",         DataOf(stzenginestringrpartitionafter(DStr("a=b=c"), ";")), "a=b=c")
+	Chk("partition(a=b=c, the empty text): the whole text",        DataOf(stzenginestringpartition(DStr("a=b=c"), "")), "a=b=c")
+	Chk("partitionafter(a=b=c, the empty text): an empty string",  DOwn(stzenginestringpartitionafter(DStr("a=b=c"), "")), "!")
+	Chk("rpartition(a=b=c, the empty text): an empty string",      DOwn(stzenginestringrpartition(DStr("a=b=c"), "")), "!")
+	Chk("rpartitionafter(a=b=c, the empty text): the whole text",  DataOf(stzenginestringrpartitionafter(DStr("a=b=c"), "")), "a=b=c")
+	Chk("partition(ab, abc): a longer separator, the whole text",  DataOf(stzenginestringpartition(DStr("ab"), "abc")), "ab")
+	Chk("partitioncs(xSEPy, sep, 1): with case, the whole text",   DataOf(stzenginestringpartitioncs(DStr("xSEPy"), "sep", 1)), "xSEPy")
+	Chk("partitionaftercs(x E-acute y, e-acute, 0) = y",           DataOf(stzenginestringpartitionaftercs(DStr("x" + tEu + "y"), tE, 0)), "y")
+	Chk("rpartitioncs(aXbXc, x, 0) = aXb",                         DataOf(stzenginestringrpartitioncs(DStr("aXbXc"), "x", 0)), "aXb")
+	Chk("chunk(abcdefg, 3, 3) = g: the last chunk shorter",        DataOf(stzenginestringchunk(DStr("abcdefg"), 3, 3)), "g")
+	Chk("chunk(abcdefg, 3, 4): past the end, 0",                   stzenginestringchunk(DStr("abcdefg"), 3, 4), 0)
+	Chk("chunk(abcdef, 3, 3): just past the end, 0",               stzenginestringchunk(DStr("abcdef"), 3, 3), 0)
+	Chk("chunk(a e-acute b face, 2, 2) = b face: codepoints",      DataOf(stzenginestringchunk(DStr("a" + tE + "b" + tFace), 2, 2)), "b" + tFace)
+	Chk("chunk(abc, 0, 1): a size below 1, 0",                     stzenginestringchunk(DStr("abc"), 0, 1), 0)
+	Chk("chunk(abc, 2, 0): a chunk below 1, 0",                    stzenginestringchunk(DStr("abc"), 2, 0), 0)
+end
+
+# ---- D10: the null handle 0 (73) -------------------------------------------------------------------------------------------
+# "!" is an empty string of its own (DOwn), 0 the null handle or Zig's neutral number, "0:" an empty list.
+
+func SceneD10
+	vNull = [
+		["mid(0, 0, 1): an empty string", "!"], ["trimmed(0): the null handle 0", 0],
+		["substrings(0): 0", 0], ["substringsuniquecs(0, 1): 0", 0],
+		["substringsbycountcs(0, 2, 0, 1): 0", 0], ["consecutivesubstringsofn(0, 2): 0", 0],
+		["consecutivesubstrings(0): 0", 0], ["windowsuptohalf(0): 0", 0],
+		["splitallcs(0, ,, 1): an empty list", "0:"], ["splitcount(0, ,) = 0", 0],
+		["splitget(0, ,, 1): 0", 0], ["charat(0, 1) = -1", -1],
+		["midcp(0, 1, 1): an empty string", "!"], ["graphemecount(0) = 0", 0],
+		["normalize(0, 0): an empty string", "!"], ["stripmarks(0): an empty string", "!"],
+		["nthchar(0, 1): an empty string", "!"], ["slice(0, 1, 1): an empty string", "!"],
+		["between(0, [, ]): an empty string", "!"], ["betweenall(0, [, ]): an empty string", "!"],
+		["betweenallcs(0, [, ], 0): an empty string", "!"], ["leftcp(0, 1): an empty string", "!"],
+		["rightcp(0, 1): an empty string", "!"], ["linescount(0) = 0", 0],
+		["wordcount(0) = 0", 0], ["betweennth(0, [, ], 0): 0", 0],
+		["countbetween(0, [, ]) = 0", 0], ["linessplitcount(0) = 0", 0],
+		["lineat(0, 1): 0", 0], ["charattostring(0, 1): 0", 0],
+		["wordat(0, 1): 0", 0], ["substring(0, 1, 1): 0", 0],
+		["countwords(0) = 0", 0], ["nthword(0, 1): an empty string", "!"],
+		["charsbetween(0, 1, 3): an empty string", "!"], ["partition(0, =): an empty string", "!"],
+		["partitionafter(0, =): an empty string", "!"], ["rpartition(0, =): an empty string", "!"],
+		["rpartitionafter(0, =): an empty string", "!"], ["chunk(0, 1, 1): 0", 0],
+		["countlines(0) = 0", 0], ["sortlines(0): 0", 0],
+		["uniquelines(0): 0", 0], ["uniquelinescs(0, 0): 0", 0],
+		["reverselines(0): 0", 0], ["swapwords(0, 1, 2): 0", 0],
+		["firstword(0): 0", 0], ["lastword(0): 0", 0],
+		["wordssplit(0): 0", 0], ["sortnullitems(0): 0", 0],
+		["uniquenullitems(0): 0", 0], ["sentencecount(0) = 0", 0],
+		["searchtokens(0): 0", 0], ["cpcount(0) = 0", 0],
+		["charssplit(0): 0", 0], ["left(0, 1): an empty string", "!"],
+		["right(0, 1): an empty string", "!"], ["splitcountcs(0, ,, 0) = 0", 0],
+		["splitgetcs(0, ,, 1, 0): 0", 0], ["sortlinescs(0, 0): 0", 0],
+		["partitioncs(0, =, 0): an empty string", "!"], ["partitionaftercs(0, =, 0): an empty string", "!"],
+		["rpartitioncs(0, =, 0): an empty string", "!"], ["rpartitionaftercs(0, =, 0): an empty string", "!"],
+		["sortnullitemscs(0, 0): 0", 0], ["uniquenullitemscs(0, 0): 0", 0],
+		["betweencs(0, [, ], 1): an empty string", "!"], ["betweenfirst(0, [, ]): 0", 0],
+		["betweenlast(0, [, ]): 0", 0], ["searchtokenslist(0): an empty list", "0:"],
+		["wordssplitlist(0): an empty list", "0:"], ["boundedbylist(0, [, ], 1): an empty list", "0:"],
+		["sentenceslist(0): an empty list", "0:"]
+	]
+	nNull = Len(vNull)
+	for i = 1 to nNull
+		try
+			Chk(vNull[i][1], D10Call(i), vNull[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vNull[i][1] + " raised: " + e
+		end
+	end
+end
+
+func D10Call(nI)
+	if nI = 1
+		return DOwn(stzenginestringmid(0, 0, 1))
+	elseif nI = 2
+		return stzenginestringtrimmed(0)
+	elseif nI = 3
+		return stzenginestringsubstrings(0)
+	elseif nI = 4
+		return stzenginestringsubstringsuniquecs(0, 1)
+	elseif nI = 5
+		return stzenginestringsubstringsbycountcs(0, 2, 0, 1)
+	elseif nI = 6
+		return stzenginestringconsecutivesubstringsofn(0, 2)
+	elseif nI = 7
+		return stzenginestringconsecutivesubstrings(0)
+	elseif nI = 8
+		return stzenginestringwindowsuptohalf(0)
+	elseif nI = 9
+		return DItems(stzenginestringsplitallcs(0, ",", 1))
+	elseif nI = 10
+		return stzenginestringsplitcount(0, ",")
+	elseif nI = 11
+		return stzenginestringsplitget(0, ",", 1)
+	elseif nI = 12
+		return stzenginestringcharat(0, 1)
+	elseif nI = 13
+		return DOwn(stzenginestringmidcp(0, 1, 1))
+	elseif nI = 14
+		return stzenginestringgraphemecount(0)
+	elseif nI = 15
+		return DOwn(stzenginestringnormalize(0, 0))
+	elseif nI = 16
+		return DOwn(stzenginestringstripmarks(0))
+	elseif nI = 17
+		return DOwn(stzenginestringnthchar(0, 1))
+	elseif nI = 18
+		return DOwn(stzenginestringslice(0, 1, 1))
+	elseif nI = 19
+		return DOwn(stzenginestringbetween(0, "[", "]"))
+	elseif nI = 20
+		return DOwn(stzenginestringbetweenall(0, "[", "]"))
+	elseif nI = 21
+		return DOwn(stzenginestringbetweenallcs(0, "[", "]", 0))
+	elseif nI = 22
+		return DOwn(stzenginestringleftcp(0, 1))
+	elseif nI = 23
+		return DOwn(stzenginestringrightcp(0, 1))
+	elseif nI = 24
+		return stzenginestringlinescount(0)
+	elseif nI = 25
+		return stzenginestringwordcount(0)
+	elseif nI = 26
+		return stzenginestringbetweennth(0, "[", "]", 0)
+	elseif nI = 27
+		return stzenginestringcountbetween(0, "[", "]")
+	elseif nI = 28
+		return stzenginestringlinessplitcount(0)
+	elseif nI = 29
+		return stzenginestringlineat(0, 1)
+	elseif nI = 30
+		return stzenginestringcharattostring(0, 1)
+	elseif nI = 31
+		return stzenginestringwordat(0, 1)
+	elseif nI = 32
+		return stzenginestringsubstring(0, 1, 1)
+	elseif nI = 33
+		return stzenginestringcountwords(0)
+	elseif nI = 34
+		return DOwn(stzenginestringnthword(0, 1))
+	elseif nI = 35
+		return DOwn(stzenginestringcharsbetween(0, 1, 3))
+	elseif nI = 36
+		return DOwn(stzenginestringpartition(0, "="))
+	elseif nI = 37
+		return DOwn(stzenginestringpartitionafter(0, "="))
+	elseif nI = 38
+		return DOwn(stzenginestringrpartition(0, "="))
+	elseif nI = 39
+		return DOwn(stzenginestringrpartitionafter(0, "="))
+	elseif nI = 40
+		return stzenginestringchunk(0, 1, 1)
+	elseif nI = 41
+		return stzenginestringcountlines(0)
+	elseif nI = 42
+		return stzenginestringsortlines(0)
+	elseif nI = 43
+		return stzenginestringuniquelines(0)
+	elseif nI = 44
+		return stzenginestringuniquelinescs(0, 0)
+	elseif nI = 45
+		return stzenginestringreverselines(0)
+	elseif nI = 46
+		return stzenginestringswapwords(0, 1, 2)
+	elseif nI = 47
+		return stzenginestringfirstword(0)
+	elseif nI = 48
+		return stzenginestringlastword(0)
+	elseif nI = 49
+		return stzenginestringwordssplit(0)
+	elseif nI = 50
+		return stzenginestringsortnullitems(0)
+	elseif nI = 51
+		return stzenginestringuniquenullitems(0)
+	elseif nI = 52
+		return stzenginestringsentencecount(0)
+	elseif nI = 53
+		return stzenginestringsearchtokens(0)
+	elseif nI = 54
+		return stzenginestringcpcount(0)
+	elseif nI = 55
+		return stzenginestringcharssplit(0)
+	elseif nI = 56
+		return DOwn(stzenginestringleft(0, 1))
+	elseif nI = 57
+		return DOwn(stzenginestringright(0, 1))
+	elseif nI = 58
+		return stzenginestringsplitcountcs(0, ",", 0)
+	elseif nI = 59
+		return stzenginestringsplitgetcs(0, ",", 1, 0)
+	elseif nI = 60
+		return stzenginestringsortlinescs(0, 0)
+	elseif nI = 61
+		return DOwn(stzenginestringpartitioncs(0, "=", 0))
+	elseif nI = 62
+		return DOwn(stzenginestringpartitionaftercs(0, "=", 0))
+	elseif nI = 63
+		return DOwn(stzenginestringrpartitioncs(0, "=", 0))
+	elseif nI = 64
+		return DOwn(stzenginestringrpartitionaftercs(0, "=", 0))
+	elseif nI = 65
+		return stzenginestringsortnullitemscs(0, 0)
+	elseif nI = 66
+		return stzenginestringuniquenullitemscs(0, 0)
+	elseif nI = 67
+		return DOwn(stzenginestringbetweencs(0, "[", "]", 1))
+	elseif nI = 68
+		return stzenginestringbetweenfirst(0, "[", "]")
+	elseif nI = 69
+		return stzenginestringbetweenlast(0, "[", "]")
+	elseif nI = 70
+		return DJoin(stzenginestringsearchtokenslist(0))
+	elseif nI = 71
+		return DJoin(stzenginestringwordssplitlist(0))
+	elseif nI = 72
+		return DJoin(stzenginestringboundedbylist(0, "[", "]", 1))
+	else
+		return DJoin(stzenginestringsentenceslist(0))
+	end
+end
+
+# ---- D11: the input rule and the host stops (17) ---------------------------------------------------------------------------
+# The cases are written in string_refusal_d.haro; each is named here by its word. The last five are the cases where
+# Zig stops the host or frees what it did not make; each asserts the Rust library's answer.
+
+func SceneD11
+	ChkRefused("midcp on a freed string's handle", "d", "stale")
+	ChkRefused("splitcount(" + $tQ + "abc" + $tQ + ", ,): a text where a handle is wanted", "d", "texthandle")
+	ChkRefused("splitcount(h, 42): a number where a text is wanted", "d", "numsep")
+	ChkRefused("mid(h, -1, 2): a negative byte offset", "d", "negmid")
+	ChkRefused("slice(h, 1.5, 1): a fraction of a codepoint", "d", "fracslice")
+	ChkRefused("lineat(h, 2147483648): past the largest i32", "d", "bigline")
+	ChkRefused("chunk(h, " + $tQ + "3" + $tQ + ", 1): a text where a number is wanted", "d", "textchunk")
+	ChkRefused("betweennth(h, [, ]): one argument missing", "d", "missing")
+	ChkRefused("cpcount(h, 1): one argument too many", "d", "extra")
+	ChkRefused("boundedbylist(h, [, ]): one argument missing", "d", "listmissing")
+	ChkRefused("wordssplitlist on a freed string's handle", "d", "liststale")
+	ChkAnswer("after a refusal the library answers the next call: partition(abc=d, =) = abc", "d", "after", "abc")
+	ChkAnswer("substring(abc, 1, 4): one past the end, the null handle 0", "d", "subpast", "0")
+	ChkAnswer("substring(abc, 2, 5): further past the end, the null handle 0", "d", "subfar", "0")
+	ChkRefused("betweencs(dotted I twice [a], [, ], 0): the fold is longer, a region past the end", "d", "foldgrow")
+	ChkAnswer("charsbetween(h, 2147483647, 2147483647): an empty string", "d", "charsbetweenmax", "!")
+	ChkAnswer("sortlinescs(e-acute cut by a line feed, 0): 3 bytes, the lines by their bytes", "d", "badline", "3")
+end

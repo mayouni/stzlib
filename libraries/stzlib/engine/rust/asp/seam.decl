@@ -1,0 +1,14 @@
+# stz_asp -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_asp.zig's Reg table. A program crosses as a handle in Haro's one table; the null handle 0
+# answers -1, an empty text or an empty list, as ring_bridge_asp.zig answers it; a freed program's handle is refused.
+#
+# name                          function                                            answer
+stzengineaspnew                 asp::new()                                          -> optional<asp::Asp>
+stzengineaspfree                native::free!
+stzengineaspadd                 asp::add(nullable<asp::Asp>, bytes)                 -> i32
+stzengineaspsolve               asp::solve(nullable<asp::Asp>, i64, i64)            -> i32
+stzengineaspanswersets          native::answer_sets!
+stzengineaspstat                asp::stat(nullable<asp::Asp>, bytes)                -> i64
+stzengineasperror               asp::error(nullable<asp::Asp>)                      -> bytes
+stzengineaspcodename            asp::code_name(i64)                                 -> bytes
+stzengineaspversion             asp::version()                                      -> bytes

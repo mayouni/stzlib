@@ -1,4 +1,5 @@
 yielder guard -- library: <shared-engine>/zig-out/bin/stz_yielder.dll
+  lists made by: <shared-engine>/zig-out/bin/stz_list.dll
 
 -- Scene 0. the seam: every registered name answers a call --
   ok   stzengineyieldermap(0, 1) answers nothing
@@ -127,7 +128,7 @@ yielder guard -- library: <shared-engine>/zig-out/bin/stz_yielder.dll
   FAIL map(12345, 1): a number that is no handle -- got ANSWER , wanted a refusal naming the function
   FAIL reduce("abc", 0): a text where a handle is wanted -- got ANSWER , wanted a refusal naming the function
   ok   free(12345) releases nothing and answers nothing
-  (scene wall time: 54 ms)
+  (scene wall time: 86 ms)
 
 -- Scene 9. the input rule: a value the type cannot hold is refused, never converted --
   FAIL map_direct([1], 17): no transform 17 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
@@ -140,13 +141,32 @@ yielder guard -- library: <shared-engine>/zig-out/bin/stz_yielder.dll
   FAIL map_direct([1]): one argument missing -- got REFUSED Bad parameter type!, wanted a refusal naming the function
   FAIL count_where_direct([1], 1, 2): one argument too many -- got ANSWER 1, wanted a refusal naming the function
   FAIL after a refusal the library answers the next call: abs of -2 = 2 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 2
-  (scene wall time: 334 ms)
+  (scene wall time: 466 ms)
 
 -- Scene 10. items the Zig cannot take --
   FAIL map_direct([-2^63], 1): its abs passes i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
   FAIL to_string of the item 10^100: 101 characters -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 101
   FAIL map_direct([10^100], 6): to_int passes i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
   ok   type_name of a NaN item: float
-  (scene wall time: 137 ms)
+  (scene wall time: 228 ms)
 
-yielder guard: 95 passed, 21 failed, 0 not run, of 116 assertions
+-- Scene 11. the handle family on lists made by stz_list (revision 2) --
+  ok   map abs over [3, -1, ab, 2.5]
+  ok   filter is_number
+  ok   reduce sum: 3 - 1 + 2.5 = 4.5
+  ok   reduce count: 4
+  ok   reduce_concat by -
+  ok   filter_map is_positive, then double
+  ok   count_where is_string: 1
+  ok   map_indexed type_name
+  ok   stz_list reads the list the yielder answers: the sum of [6, -2, ab, 5] is 9
+  ok   free of a list the yielder answered answers nothing
+  ok   free of a list stz_list made answers nothing
+  FAIL a list stz_list holds dense (marshalled, not boxed) is read whole: map double -- got , wanted 2|4|6
+  FAIL   count_where is_int over it: 3 -- got 0, wanted 3
+  ok     the same list once stz_list boxed it: map double
+  FAIL map of a value handle stz_list made: another kind of object -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL map of a list stz_list freed: a stale handle -- got ANSWER , wanted a refusal naming the function
+  (scene wall time: 138 ms)
+
+yielder guard: 107 passed, 25 failed, 0 not run, of 132 assertions

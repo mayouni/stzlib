@@ -1,0 +1,100 @@
+asp guard -- library: <desk-engine>/zig-out/bin/stz_asp.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineaspnew answers a handle
+  ok   stzengineaspfree of 0 answers nothing
+  ok   stzengineaspadd on 0 answers -1
+  ok   stzengineaspsolve on 0 answers -1
+  ok   stzengineaspanswersets on 0 answers the empty list
+  ok   stzengineaspstat on 0 answers -1
+  ok   stzengineasperror on 0 answers empty
+  ok   stzengineaspcodename(1) answers LOGIC-ASP-SYNTAX
+  ok   stzengineaspversion answers 5.8.3
+  (scene wall time: 1 ms)
+
+-- Scene 1. answer sets worked out by hand --
+  ok   new answers a handle
+  ok   add(a :- not b. b :- not a.) answers 0
+  ok     solve(all, no limit) answers 10: answer sets found
+  ok     the answer sets: {a} {b}
+  ok     stat count = 2
+  ok     stat exhausted = 1: every answer set was returned
+  ok     stat status = 10
+  ok     error = empty
+  ok     solved again, with nothing added: 10
+  ok     and the same two answer sets
+  ok   a choice of x(1..3), never x(1) with x(2): 10
+  ok     six answer sets: the eight subsets but two
+  ok     they are
+  ok   a fact and a constraint against it: 20, none exists
+  ok     count = 0
+  ok     the empty list of answer sets
+  ok     exhausted = 1: the search was complete
+  ok   recursion through negation: {p} {q}
+  ok   a closure without negation: one answer set, its fixed point
+  ok     count = 1
+  ok   #show a/0: only a is shown
+  ok   a string term is shown with its quotes
+  ok   arithmetic on a negative number: {m(-2) n(-3)}
+  ok   the empty program: answer sets found
+  ok     one answer set, the empty one
+  ok     add of the empty text answered 0
+  ok   a second add goes to the same program: answers 0
+  ok     {a b}
+  (scene wall time: 2 ms)
+
+-- Scene 2. the bounds: how many answer sets, and the time budget --
+  ok   at most 2 answer sets of the six: 10
+  ok     count = 2
+  ok     exhausted = 0: the list is cut short
+  ok   at most 1 of the two: count = 1
+  ok   a limit below 1 is all: -5 gives the six
+  ok   12 pigeons in 11 holes within 100 ms: 0, stopped by the budget
+  ok     not refused: error = empty
+  ok     count = 0
+  ok     exhausted = 0
+  ok     stat status = 0
+  ok     it ran at least the 100 ms: ns >= 100,000,000
+  ok     and stopped within 3 s of wall time
+  (scene wall time: 107 ms)
+
+-- Scene 3. refusals by name, code names, statistics by name --
+  ok   add of a text that does not parse answers 1
+  ok     the error is named: LOGIC-ASP-SYNTAX: the program does not parse
+  ok   an unsafe variable: refused when added or when solved
+  ok     by name: LOGIC-ASP-GROUND or LOGIC-ASP-SYNTAX
+  ok   code_name(0) = empty: no refusal
+  ok   code_name(1) = LOGIC-ASP-SYNTAX
+  ok   code_name(2) = LOGIC-ASP-GROUND
+  ok   code_name(3) = LOGIC-ASP-SOLVE
+  ok   code_name(4) = LOGIC-NO-MEMORY
+  ok   code_name(5) = empty: past the codes
+  ok   code_name(-1) = empty
+  ok   before a solve: stat status = -1, unsolved
+  ok   stat COUNT, another case: 2
+  ok   stat Exhausted: 1
+  ok   stat ns: 0 or more
+  ok   stat models, no such name: -1
+  ok   stat of the empty name: -1
+  (scene wall time: 1 ms)
+
+-- Scene 4. handles and the input rule --
+  FAIL add on a freed program's handle is refused -- got REFUSED This answer set program was destroyed: a copy of it holds a handle that is no longer valid., wanted a refusal naming the native
+  FAIL a second free of the same handle is refused -- got REFUSED This answer set program was destroyed: a copy of it holds a handle that is no longer valid., wanted a refusal naming the native
+  ok   free answers nothing
+  FAIL add on 12345, a number that is no handle -- got REFUSED This answer set program was destroyed: a copy of it holds a handle that is no longer valid., wanted a refusal naming the native
+  FAIL add(h, 42): a number where a program is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL solve(h, 1.5, 0): a fraction is no count of answer sets -- got ANSWER 10, wanted a refusal naming the native
+  FAIL solve(h, NaN, 0) -- got ANSWER 10, wanted a refusal naming the native
+  FAIL solve(h, 0, "100"): a text where milliseconds are wanted -- got ANSWER 10, wanted a refusal naming the native
+  FAIL stat(h, 7): a number where a name is wanted -- got ANSWER -1, wanted a refusal naming the native
+  FAIL code_name(1.5): a fraction is no code -- got ANSWER LOGIC-ASP-SYNTAX, wanted a refusal naming the native
+  FAIL code_name("1"): a text where a code is wanted -- got ANSWER , wanted a refusal naming the native
+  FAIL add(h): one argument missing -- got ANSWER 0, wanted a refusal naming the native
+  FAIL version(1): an argument where none is taken -- got ANSWER 5.8.3, wanted a refusal naming the native
+  FAIL a program text holding a zero byte: add answers 1 -- got ANSWER 0, wanted ANSWER 1
+  FAIL   named LOGIC-ASP-SYNTAX -- got ANSWER , wanted ANSWER LOGIC-ASP-SYNTAX
+  ok   after a refused solve the program answers: 10
+  (scene wall time: 416 ms)
+
+asp guard: 68 passed, 14 failed, 0 not run, of 82 assertions

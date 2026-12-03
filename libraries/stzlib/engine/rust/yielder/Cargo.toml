@@ -14,6 +14,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 stz_seam = { path = "../seam" }
+# the list object itself, stz_list's (list/core): the handle family takes the list handles stz_list makes, and the lists
+# it answers are ones stz_list reads (YIELDER-LISTHANDLE-01)
+stz_listcore = { path = "../list/core" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }

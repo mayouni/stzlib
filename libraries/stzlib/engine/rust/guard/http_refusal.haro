@@ -1,0 +1,77 @@
+# http_refusal.haro -- one case of scenes 0 and 9 of http_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_HTTP_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case sends a request: each is refused, or answered, before anything leaves the process.
+#
+#   haro http_refusal.haro <case>
+
+LoadLib(SysGet("STZ_HTTP_DLL"))
+tCase = sysargv[3]
+tU = "http://127.0.0.1:1/"
+tOut = ""
+try
+	xA = 0
+	if tCase = "sealseam"
+		xA = stzenginehttpbrokerseal()
+	elseif tCase = "seal"
+		SysSet("STZ_HTTP_GUARD_SEAL", "seal-value-1")
+		nA = stzenginehttpbrokergrant("a", "env:STZ_HTTP_GUARD_SEAL", "127.0.0.1", "X-Key", "")
+		nB = stzenginehttpbrokerseal()
+		nC = stzenginehttpbrokerissealed()
+		nD = stzenginehttpbrokergrant("b", "env:STZ_HTTP_GUARD_SEAL", "127.0.0.1", "X-Key", "")
+		nE = stzenginehttpbrokerrevoke("a")
+		xA = String(nA) + " " + String(nB) + " " + String(nC) + " " + String(nD) + " " + String(nE)
+	elseif tCase = "getnumber"
+		xA = stzenginehttpget(42)
+	elseif tCase = "getstatusmissing"
+		xA = stzenginehttpgetstatus()
+	elseif tCase = "getextra"
+		xA = stzenginehttpget(tU, tU)
+	elseif tCase = "methodfraction"
+		xA = stzenginehttprequest(1.5, tU, "", "", "")
+	elseif tCase = "methodtext"
+		xA = stzenginehttprequest("0", tU, "", "", "")
+	elseif tCase = "methodabove"
+		xA = stzenginehttprequest(3000000000, tU, "", "", "")
+	elseif tCase = "timeoutnegative"
+		xA = stzenginehttpsetdefaulttimeouts(-1, 0, 0)
+	elseif tCase = "timeoutabove"
+		xA = stzenginehttpsetdefaulttimeouts(5000000000, 0, 0)
+	elseif tCase = "portabove"
+		xA = stzenginednsresolve("127.0.0.1", 70000)
+	elseif tCase = "cooldownnegative"
+		xA = stzengineoutlierconfig(1, -5)
+	elseif tCase = "percentilenan"
+		xI = Pow(10, 400)
+		xA = stzenginehttplatencypercentile(xI - xI)
+	elseif tCase = "wantnegative"
+		xA = stzenginehttpdownloadverified(tU, "never.bin", Copy("0", 64), -1, "")
+	elseif tCase = "parallelnone"
+		xA = stzenginehttpparallelget()
+	elseif tCase = "parallelsix"
+		xA = stzenginehttpparallelget(tU, "", "", 0, 0, 0)
+	elseif tCase = "brokeredmissing"
+		xA = stzenginehttprequestbrokered("g", 0, tU, "", "", "", 0)
+	elseif tCase = "postmissing"
+		xA = stzenginehttppost(tU, "text/plain")
+	elseif tCase = "after"
+		try
+			xA = stzenginednsresolve("127.0.0.1", 70000)
+		catch e
+			xA = 0
+		end
+		xA = stzenginednsresolve("127.0.0.1", 80)
+	else
+		Raise("http_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

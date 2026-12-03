@@ -1,0 +1,164 @@
+# stz_list -- the names the library registers with Haro, the Rust function that answers each, and their types, in the
+# order of ring_bridge_list.zig's Reg table (stzlib 9f08c4dec).
+#
+# A list crosses as a handle to stz_listcore's List, a value as a handle to stz_valuecore's Node (the one stz_value
+# makes and reads). The null handle 0 is "no list" or "no value", which each function answers as list.zig answers a
+# null pointer; a stale handle, a number that was never a handle and an object of another kind are refused. An index
+# counts from 1 and 0 is read as 1, as the bridge reads it. The natives written by hand (`!`, native.rs) take or answer
+# a Haro list, answer a value of a kind chosen at run time, or keep handle ids (the residency cache).
+#
+# name                                 function                                                                     answer
+stzenginelistcacheregister             native::cache_register!
+stzenginelistcacheget                  native::cache_get(u64)                                                       -> i64
+stzenginelistcacheinvalidate           native::cache_invalidate(u64)                                                -> none
+stzenginelistnew                       basic::new()                                                                 -> handle<list::List>
+stzenginelistfree                      basic::free(release<list::List>)                                             -> none
+stzenginelistlen                       basic::len(nullable<list::List>)                                             -> usize
+stzenginelistappendint                 basic::append_int(nullable<list::List>, i64)                                 -> i32
+stzenginelistappendfloat               basic::append_float(nullable<list::List>, f64)                               -> i32
+stzenginelistappendstring              basic::append_string(nullable<list::List>, bytes)                            -> i32
+stzenginelistappendvalue               basic::append_value(nullable<list::List>, nullable<list::Node>)              -> i32
+stzenginelistinsert                    basic::insert(nullable<list::List>, usize, nullable<list::Node>)             -> i32
+stzenginelistremove                    basic::remove(nullable<list::List>, usize)                                   -> i32
+stzenginelistremoveallcs               basic::remove_all_cs(nullable<list::List>, nullable<list::Node>, i32)        -> i32
+stzenginelistreplaceallcs              basic::replace_all_cs(nullable<list::List>, nullable<list::Node>, nullable<list::Node>, i32) -> i32
+stzenginelistreplaceallstringcs        basic::replace_all_string_cs(nullable<list::List>, bytes, bytes, i32)        -> i32
+stzenginelistremoveallstringcs         basic::remove_all_string_cs(nullable<list::List>, bytes, i32)                -> i32
+stzenginelistsetstring                 basic::set_string(nullable<list::List>, usize, bytes)                        -> i32
+stzenginelistget                       basic::get(nullable<list::List>, usize)                                      -> optional<list::Node>
+stzenginelistgetint                    basic::get_int(nullable<list::List>, usize)                                  -> i64?
+stzenginelistgetfloat                  basic::get_float(nullable<list::List>, usize)                                -> f64
+stzenginelistgetstring                 basic::get_string(nullable<list::List>, usize)                               -> bytes
+stzenginelistfindcs                    basic::find_cs(nullable<list::List>, nullable<list::Node>, i32)              -> i64
+stzenginelistfindstringcs              basic::find_string_cs(nullable<list::List>, bytes, i32)                      -> i64
+stzenginelistcontainscs                basic::contains_cs(nullable<list::List>, nullable<list::Node>, i32)          -> i32
+stzenginelistcountcs                   basic::count_cs(nullable<list::List>, nullable<list::Node>, i32)             -> usize
+stzenginelistsortcs                    basic::sort_cs(nullable<list::List>, i32)                                    -> i32
+stzenginelistsort                      basic::sort(nullable<list::List>)                                            -> i32
+stzenginelistsortdescendingcs          basic::sort_descending_cs(nullable<list::List>, i32)                         -> i32
+stzenginelistsortdescending            basic::sort_descending(nullable<list::List>)                                 -> i32
+stzenginelistreverse                   basic::reverse(nullable<list::List>)                                         -> i32
+stzenginelistuniquecs                  basic::unique_cs(nullable<list::List>, i32)                                  -> optional<list::List>
+stzenginelistremoveduplicatescs        basic::remove_duplicates_cs(nullable<list::List>, i32)                       -> i32
+stzenginelistclone                     basic::clone(nullable<list::List>)                                           -> optional<list::List>
+stzenginelistslice                     basic::slice(nullable<list::List>, usize, usize)                             -> optional<list::List>
+stzenginelistclear                     basic::clear(nullable<list::List>)                                           -> i32
+stzenginelistset                       basic::set(nullable<list::List>, usize, nullable<list::Node>)                -> i32
+stzenginelistflatten                   basic::flatten(nullable<list::List>)                                         -> optional<list::List>
+stzenginelistitemtype                  basic::item_type(nullable<list::List>, usize)                                -> i32
+stzenginelistisallstrings              basic::is_all_strings(nullable<list::List>)                                  -> i32
+stzenginelistisallnumbers              basic::is_all_numbers(nullable<list::List>)                                  -> i32
+stzenginelistequalscs                  basic::equals_cs(nullable<list::List>, nullable<list::List>, i32)            -> i32
+stzenginelistmapexpr                   exprops::map_expr(nullable<list::List>, bytes)                               -> optional<list::List>
+stzenginelistfilterexpr                exprops::filter_expr(nullable<list::List>, bytes)                            -> optional<list::List>
+stzenginelistevalcolumns               native::eval_columns!
+stzenginelistevalcolumnsdense          native::eval_columns_dense!
+stzenginelistreduceexpr                native::reduce_expr!
+stzenginelistreduceexprnoinit          native::reduce_expr_no_init!
+stzenginelistfindallcs                 native::find_all_cs!
+stzenginelistfindallstringcs           basic::find_all_string_cs(nullable<list::List>, bytes, i32)                  -> optional<list::List>
+stzenginelistfindallint                native::find_all_int!
+stzenginelistfindallheldcs             native::find_all_held_cs!
+stzenginelistcountstringcs             basic::count_string_cs(nullable<list::List>, bytes, i32)                     -> usize
+stzenginelistcontainsstringcs          basic::contains_string_cs(nullable<list::List>, bytes, i32)                  -> i32
+stzenginelistfindw                     exprops::find_w(nullable<list::List>, bytes)                                 -> i64
+stzenginelistfindallw                  native::find_all_w!
+stzenginelistcountw                    exprops::count_w(nullable<list::List>, bytes)                                -> usize
+stzenginelistsortbyexpr                exprops::sort_by_expr(nullable<list::List>, bytes, i32)                      -> i32
+stzenginestringfindcharsw              exprops::string_find_chars_w(bytes, bytes)                                   -> bytes
+stzenginestringmapchars                exprops::string_map_chars(bytes, bytes)                                      -> optional<list::List>
+stzenginestringcountcharsw             exprops::string_count_chars_w(bytes, bytes)                                  -> usize
+stzenginelistclassifycs                basic::classify_cs(nullable<list::List>, i32)                                -> optional<list::List>
+stzenginelistfrequenciescs             basic::frequencies_cs(nullable<list::List>, i32)                             -> optional<list::List>
+stzenginelistintersectioncs            sets::intersection_cs(nullable<list::List>, nullable<list::List>, i32)       -> optional<list::List>
+stzenginelistcommonitemscs             sets::common_items_cs(nullable<list::List>, nullable<list::List>, i32)       -> optional<list::List>
+stzenginelistunioncs                   sets::union_cs(nullable<list::List>, nullable<list::List>, i32)              -> optional<list::List>
+stzenginelistdifferencecs              sets::difference_cs(nullable<list::List>, nullable<list::List>, i32)         -> optional<list::List>
+stzenginelistmodifieditemscs           sets::modified_items_cs(nullable<list::List>, nullable<list::List>, i32)     -> optional<list::List>
+stzenginelistissubsetcs                sets::is_subset_cs(nullable<list::List>, nullable<list::List>, i32)          -> i32
+stzenginelistfindduplicatescs          native::find_duplicates_cs!
+stzenginelistfindnonduplicatedcs       native::find_non_duplicated_cs!
+stzenginelistalluniquecs               sets::all_unique_cs(nullable<list::List>, i32)                               -> i32
+stzenginelistgetsublist                shape::get_sublist(nullable<list::List>, usize)                              -> optional<list::List>
+stzenginelistzip                       shape::zip(nullable<list::List>, nullable<list::List>)                       -> optional<list::List>
+stzenginelistinterleave                shape::interleave(nullable<list::List>, nullable<list::List>)                -> optional<list::List>
+stzenginelistpartition                 shape::partition(nullable<list::List>, usize)                                -> optional<list::List>
+stzenginelistrotateleft                shape::rotate_left(nullable<list::List>, usize)                              -> i32
+stzenginelistrotateright               shape::rotate_right(nullable<list::List>, usize)                             -> i32
+stzenginelistchunked                   shape::chunked(nullable<list::List>, usize)                                  -> optional<list::List>
+stzenginelistpaired                    shape::paired(nullable<list::List>)                                          -> optional<list::List>
+stzenginelistdeepflatten               shape::deep_flatten(nullable<list::List>)                                    -> optional<list::List>
+stzenginelistflattentodepth            shape::flatten_to_depth(nullable<list::List>, usize)                         -> optional<list::List>
+stzenginelistsorton                    shape::sort_on(nullable<list::List>, usize)                                  -> i32
+stzenginelistissortedascending         shape::is_sorted_ascending(nullable<list::List>)                             -> i32
+stzenginelistissorteddescending        shape::is_sorted_descending(nullable<list::List>)                            -> i32
+stzenginelistrepeat                    shape::repeat(nullable<list::List>, usize)                                   -> optional<list::List>
+stzenginelistshuffle                   shape::shuffle(nullable<list::List>)                                         -> i32
+stzenginelistrandomseed                shape::random_seed(u64)                                                      -> none
+stzenginelistrandomitems               shape::random_items(nullable<list::List>, usize)                             -> optional<list::List>
+stzenginelistsection                   shape::section(nullable<list::List>, usize, usize)                           -> optional<list::List>
+stzenginelistswap                      shape::swap(nullable<list::List>, usize, usize)                              -> i32
+stzenginelisttrimleadingstring         shape::trim_leading_string(nullable<list::List>, bytes)                      -> i32
+stzenginelisttrimtrailingstring        shape::trim_trailing_string(nullable<list::List>, bytes)                     -> i32
+stzenginelisttrimstring                shape::trim_string(nullable<list::List>, bytes)                              -> i32
+stzenginelistfromnulldelimited         basic::from_null_delimited(bytes)                                            -> handle<list::List>
+stzenginelisttonulldelimited           basic::to_null_delimited(nullable<list::List>)                               -> bytes
+stzenginelistleadingcountcs            shape::leading_count_cs(nullable<list::List>, i32)                           -> i64
+stzenginelisttrailingcountcs           shape::trailing_count_cs(nullable<list::List>, i32)                          -> i64
+stzengineliststartswithcs              shape::starts_with_cs(nullable<list::List>, nullable<list::Node>, i32)       -> i32
+stzenginelistendswithcs                shape::ends_with_cs(nullable<list::List>, nullable<list::Node>, i32)         -> i32
+stzenginelistremoveleadingcs           shape::remove_leading_cs(nullable<list::List>, i32)                          -> i32
+stzenginelistremovetrailingcs          shape::remove_trailing_cs(nullable<list::List>, i32)                         -> i32
+stzenginelistsplitat                   shape::split_at(nullable<list::List>, nullable<list::List>)                  -> optional<list::List>
+stzenginelistsplitbefore               shape::split_before(nullable<list::List>, usize)                             -> optional<list::List>
+stzenginelistsplitafter                shape::split_after(nullable<list::List>, usize)                              -> optional<list::List>
+stzenginelistsplittopartsofn           shape::split_to_parts_of_n(nullable<list::List>, usize)                      -> optional<list::List>
+stzenginelistsortedinsert              shape::sorted_insert(nullable<list::List>, nullable<list::Node>)             -> i32
+stzenginelistsortedinsertint           shape::sorted_insert_int(nullable<list::List>, i64)                          -> i32
+stzenginelistsortedinsertfloat         shape::sorted_insert_float(nullable<list::List>, f64)                        -> i32
+stzenginelistsortedinsertstring        shape::sorted_insert_string(nullable<list::List>, bytes)                     -> i32
+stzenginelistjoin                      shape::join(nullable<list::List>, bytes)                                     -> bytes
+stzenginelistsum                       numeric::sum(nullable<list::List>)                                           -> f64
+stzenginelistmin                       numeric::min(nullable<list::List>)                                           -> f64
+stzenginelistmax                       numeric::max(nullable<list::List>)                                           -> f64
+stzenginelistproduct                   numeric::product(nullable<list::List>)                                       -> f64
+stzenginelistmean                      numeric::mean(nullable<list::List>)                                          -> f64
+stzenginelistmarshalfromringlist       native::marshal_from_ring_list!
+stzenginelistcontenttoringlist         native::content_to_ring_list!
+stzenginelistisalllists                basic::is_all_lists(nullable<list::List>)                                    -> i32
+stzenginelistisallpairs                basic::is_all_pairs(nullable<list::List>)                                    -> i32
+stzenginelistisallsections             basic::is_all_sections(nullable<list::List>)                                 -> i32
+stzenginelistishybrid                  basic::is_hybrid(nullable<list::List>)                                       -> i32
+stzenginelistallitemsequalcs           basic::all_items_equal_cs(nullable<list::List>, i32)                         -> i32
+stzenginelistispalindromecs            basic::is_palindrome_cs(nullable<list::List>, i32)                           -> i32
+stzenginelistiscontinuous              basic::is_continuous(nullable<list::List>)                                   -> i32
+stzenginelistisalllistssamesize        basic::is_all_lists_same_size(nullable<list::List>)                          -> i32
+stzenginelistisstrictlyincreasing      basic::is_strictly_increasing(nullable<list::List>)                          -> i32
+stzenginelistisstrictlydecreasing      basic::is_strictly_decreasing(nullable<list::List>)                          -> i32
+stzenginelistismonotonic               shape::is_monotonic(nullable<list::List>)                                    -> i32
+stzenginelistmedian                    numeric::median(nullable<list::List>)                                        -> f64
+stzenginelistnthsmallest               numeric::nth_smallest(nullable<list::List>, usize)                           -> f64
+stzenginelistnthlargest                numeric::nth_largest(nullable<list::List>, usize)                            -> f64
+stzenginelistvariance                  numeric::variance(nullable<list::List>)                                      -> f64
+stzengineliststddev                    numeric::stddev(nullable<list::List>)                                        -> f64
+stzenginelistvariancesample            numeric::variance_sample(nullable<list::List>)                               -> f64
+stzenginelistvariancepopulation        numeric::variance_population(nullable<list::List>)                           -> f64
+stzengineliststddevsample              numeric::stddev_sample(nullable<list::List>)                                 -> f64
+stzengineliststddevpopulation          numeric::stddev_population(nullable<list::List>)                             -> f64
+stzenginelistranked                    numeric::ranked(nullable<list::List>)                                        -> optional<list::List>
+stzenginelistfindnthcs                 basic::find_nth_cs(nullable<list::List>, nullable<list::Node>, usize, i32)   -> i64
+stzenginelistfindlastcs                basic::find_last_cs(nullable<list::List>, nullable<list::Node>, i32)         -> i64
+stzenginelistreplacemanycs             basic::replace_many_cs(nullable<list::List>, nullable<list::List>, nullable<list::List>, i32) -> i32
+stzenginelistcountemptystrings         basic::count_empty_strings(nullable<list::List>)                             -> i32
+stzenginelistfindemptystrings          basic::find_empty_strings(nullable<list::List>)                              -> optional<list::List>
+stzenginelistslidingwindow             shape::sliding_window(nullable<list::List>, usize)                           -> optional<list::List>
+stzenginelistantisections              shape::anti_sections(nullable<list::List>, nullable<list::List>)             -> optional<list::List>
+stzengineliststartswithlistcs          shape::starts_with_list_cs(nullable<list::List>, nullable<list::List>, i32)  -> i32
+stzenginelistendswithlistcs            shape::ends_with_list_cs(nullable<list::List>, nullable<list::List>, i32)    -> i32
+stzenginelistdeeppaths                 shape::deep_paths(nullable<list::List>)                                      -> optional<list::List>
+stzenginelistdeepfind                  shape::deep_find(nullable<list::List>, nullable<list::List>, i32)            -> optional<list::List>
+stzenginelistitematpath                shape::item_at_path(nullable<list::List>, nullable<list::List>)              -> optional<list::List>?
+stzenginelistitemsatpaths              shape::items_at_paths(nullable<list::List>, nullable<list::List>)            -> optional<list::List>?
+stzenginelistpathsatdepth              shape::paths_at_depth(nullable<list::List>, usize)                           -> optional<list::List>
+stzenginelistlongestpaths              shape::longest_paths(nullable<list::List>)                                  -> optional<list::List>
+stzenginelistexpandpath                shape::expand_path(nullable<list::List>, nullable<list::List>)               -> optional<list::List>?

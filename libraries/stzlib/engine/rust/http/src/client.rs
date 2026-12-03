@@ -1,0 +1,1152 @@
+//! The HTTP/1.1 transport: what curlcore.zig asks of libcurl, written on std::net.
+//!
+//! One request: the method by its code (GET 0, POST 1, PUT 2, DELETE 3, HEAD 4, OPTIONS 5, PATCH 6); the caller's
+//! headers, one per line, each replacing a header of the same name the client writes itself (Host, User-Agent
+//! "Softanza-HTTP/2.0", Accept */*, ...), and a header named with nothing after its colon removing it; a body, sent
+//! with its Content-Length (and the form type when no Content-Type is given) for POST, and for the other methods when
+//! there is one; redirects followed up to 10, a POST answered by 301, 302 or 303 going on as a GET, and credentials
+//! sent to the first host only; a connect timeout and a timeout for the whole request; every answer's header block
+//! captured, a redirect's included; connections kept for reuse when the server keeps them. The options blob of
+//! curlcore.zig's applyOpts is read the same way: proxy, proxyuserpwd, userpwd, bearer, authtype, cookiefile,
+//! cookiejar, acceptencoding, followredirects, and the TLS options (verifyssl, sslcert, sslkey), which plain http
+//! does not use.
+//!
+//! A failure is described in the words of curl_easy_strerror of the vendored libcurl 8.22.0, lib/strerror.c ("Could
+//! not connect to server", "Timeout was reached", ...), so a caller reading the last error reads what it read from
+//! libcurl. A connect refused on 127.0.0.1 or ::1 fails at once, as libcurl's does (loopback.rs, RUST-LOOPBACKRTO-01).
+//!
+//! Differences from the Zig column, each recorded in the batch report:
+//! * https is refused as "Unsupported protocol" (HTTP-HTTPS-01: TLS is owed over the vendored Mbed TLS before the
+//!   group switches); libcurl speaks it over Schannel;
+//! * a body and the header block are kept whole: curlcore.zig answers -2 past the bridge's 4 MiB, and stops keeping
+//!   headers past 64 KiB;
+//! * authtype=digest, ntlm and negotiate are not carried, and authtype=any sends Basic at once where libcurl first
+//!   asks the server which scheme it takes (HTTP-AUTH-01);
+//! * a compressed body is answered as it came: the vendored libcurl of stz_http is built without zlib, so it decodes
+//!   none either, and acceptencoding only names what is asked for;
+//! * no Expect: 100-continue is sent before a large body.
+
+use crate::cookies::Jar;
+use std::io::{ErrorKind, Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+pub const USER_AGENT: &str = "Softanza-HTTP/2.0";
+/// CURLOPT_MAXREDIRS as curlcore.zig sets it.
+const MAX_REDIRS: u32 = 10;
+/// How many idle connections the process keeps.
+const MAX_IDLE: usize = 8;
+/// A download gives up when a read waits this long for a byte (CURLOPT_LOW_SPEED_TIME, 60 s).
+const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
+
+/// The header block of the last request's answers.
+static HEADERS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+static LAST_HTTP_VERSION: AtomicI32 = AtomicI32::new(0);
+pub static OPENS: AtomicU64 = AtomicU64::new(0);
+pub static REUSES: AtomicU64 = AtomicU64::new(0);
+static POOL: Mutex<Vec<Idle>> = Mutex::new(Vec::new());
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// The captured header block of the last request.
+pub fn last_headers() -> Vec<u8> {
+    lock(&HEADERS).clone()
+}
+
+/// Lets the credential broker mask a value out of the captured headers, in place.
+pub fn mask_headers(f: impl FnOnce(&mut [u8]) -> usize) -> usize {
+    let mut h = lock(&HEADERS);
+    f(h.as_mut_slice())
+}
+
+/// 1 once a request over HTTP/1.x has succeeded; 0 before.
+pub fn last_http_version() -> i32 {
+    LAST_HTTP_VERSION.load(Ordering::Relaxed)
+}
+
+/// Drops every idle connection: subsequent requests open fresh ones.
+pub fn reset_pool() {
+    lock(&POOL).clear();
+}
+
+pub fn method_name(code: i32) -> Option<&'static str> {
+    match code {
+        0 => Some("GET"),
+        1 => Some("POST"),
+        2 => Some("PUT"),
+        3 => Some("DELETE"),
+        4 => Some("HEAD"),
+        5 => Some("OPTIONS"),
+        6 => Some("PATCH"),
+        _ => None,
+    }
+}
+
+// ---- the options blob ------------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq)]
+enum Auth {
+    Basic,
+    Digest,
+    Bearer,
+    Ntlm,
+    Negotiate,
+    Any,
+}
+
+pub struct Options {
+    proxy: Option<Vec<u8>>,
+    proxy_userpwd: Option<Vec<u8>>,
+    userpwd: Option<Vec<u8>>,
+    bearer: Option<Vec<u8>>,
+    auth: Auth,
+    cookiefile: Option<String>,
+    cookiejar: Option<String>,
+    accept_encoding: Option<Vec<u8>>,
+    pub follow: bool,
+}
+
+fn auth_mask(v: &[u8]) -> Auth {
+    match v {
+        b"basic" => Auth::Basic,
+        b"digest" => Auth::Digest,
+        b"bearer" => Auth::Bearer,
+        b"ntlm" => Auth::Ntlm,
+        b"negotiate" => Auth::Negotiate,
+        _ => Auth::Any,
+    }
+}
+
+/// The options blob: "key=value" lines; a line with no `=`, or a key it does not know, changes nothing.
+pub fn parse_opts(opts: &[u8]) -> Options {
+    let mut o = Options {
+        proxy: None,
+        proxy_userpwd: None,
+        userpwd: None,
+        bearer: None,
+        auth: Auth::Basic,
+        cookiefile: None,
+        cookiejar: None,
+        accept_encoding: None,
+        follow: true,
+    };
+    for raw in opts.split(|&c| c == b'\n') {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if line.is_empty() {
+            continue;
+        }
+        let Some(eq) = line.iter().position(|&c| c == b'=') else { continue };
+        let (key, val) = (&line[..eq], &line[eq + 1..]);
+        let text = || String::from_utf8_lossy(val).into_owned();
+        match key {
+            b"proxy" => o.proxy = Some(val.to_vec()),
+            b"proxyuserpwd" => o.proxy_userpwd = Some(val.to_vec()),
+            b"userpwd" => {
+                o.userpwd = Some(val.to_vec());
+                o.auth = Auth::Basic;
+            }
+            b"bearer" => {
+                o.bearer = Some(val.to_vec());
+                o.auth = Auth::Bearer;
+            }
+            b"authtype" => o.auth = auth_mask(val),
+            b"cookiefile" => o.cookiefile = Some(text()),
+            b"cookiejar" => o.cookiejar = Some(text()),
+            b"acceptencoding" => o.accept_encoding = Some(val.to_vec()),
+            b"followredirects" => {
+                if val == b"0" {
+                    o.follow = false;
+                }
+            }
+            // TLS only: plain http has no use for them
+            b"verifyssl" | b"sslcert" | b"sslkey" => {}
+            _ => {}
+        }
+    }
+    o
+}
+
+// ---- small helpers ---------------------------------------------------------------------------------------------------------
+
+fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        let idx = |shift: u32| usize::try_from((n >> shift) & 63).unwrap_or(0);
+        out.push(char::from(T[idx(18)]));
+        out.push(char::from(T[idx(12)]));
+        out.push(if chunk.len() > 1 { char::from(T[idx(6)]) } else { '=' });
+        out.push(if chunk.len() > 2 { char::from(T[idx(0)]) } else { '=' });
+    }
+    out
+}
+
+fn trim(s: &[u8]) -> &[u8] {
+    let start = s.iter().position(|c| *c != b' ' && *c != b'\t').unwrap_or(s.len());
+    let end = s.iter().rposition(|c| *c != b' ' && *c != b'\t').map_or(start, |e| e + 1);
+    &s[start..end]
+}
+
+fn percent_decode(s: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        if s[i] == b'%' && i + 2 < s.len() {
+            let h = std::str::from_utf8(&s[i + 1..i + 3]).ok().and_then(|t| u8::from_str_radix(t, 16).ok());
+            if let Some(b) = h {
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(s[i]);
+        i += 1;
+    }
+    out
+}
+
+fn split_creds(s: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    match s.iter().position(|&c| c == b':') {
+        Some(i) => (s[..i].to_vec(), s[i + 1..].to_vec()),
+        None => (s.to_vec(), Vec::new()),
+    }
+}
+
+// ---- the URL, as libcurl reads it ------------------------------------------------------------------------------------------
+
+/// Why a request failed, in the words of curl_easy_strerror.
+#[derive(Debug)]
+pub enum Fail {
+    /// the method code names no method (curlcore.zig's own message, with no "failed:" before it)
+    Method,
+    /// a transport failure
+    Curl(String),
+    /// the body's receiver refused a piece (a download past its size, or a file that cannot be written)
+    Sink,
+}
+
+fn curl(s: &str) -> Fail {
+    Fail::Curl(s.to_string())
+}
+
+struct Target {
+    /// for connecting: a name, or an IPv6 literal without its brackets
+    host: String,
+    port: u16,
+    /// the Host header: the host, with its port when not 80
+    host_header: String,
+    /// the path and the query, at least "/"
+    path: String,
+    /// the URL with no user information, as written to a proxy
+    absolute: String,
+    creds: Option<(Vec<u8>, Vec<u8>)>,
+}
+
+fn parse_target(url: &[u8]) -> Result<Target, Fail> {
+    if url.iter().any(|&c| c <= b' ' || c == 0x7f) {
+        return Err(curl("URL using bad/illegal format or missing URL"));
+    }
+    let text = std::str::from_utf8(url).map_err(|_| curl("URL using bad/illegal format or missing URL"))?;
+    let (scheme, rest) = match text.find("://") {
+        Some(i) => (text[..i].to_ascii_lowercase(), &text[i + 3..]),
+        None => (String::from("http"), text),
+    };
+    let mut sc = scheme.chars();
+    if !sc.next().is_some_and(|c| c.is_ascii_alphabetic()) || !sc.all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) {
+        return Err(curl("URL using bad/illegal format or missing URL"));
+    }
+    if scheme == "https" {
+        return Err(curl("Unsupported protocol: https is owed over the vendored Mbed TLS (HTTP-HTTPS-01)"));
+    }
+    if scheme != "http" {
+        return Err(curl("Unsupported protocol"));
+    }
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let mut authority = &rest[..end];
+    let tail = &rest[end..];
+    let tail = tail.split('#').next().unwrap_or("");
+    let path = if tail.is_empty() {
+        String::from("/")
+    } else if tail.starts_with('?') {
+        format!("/{tail}")
+    } else {
+        tail.to_string()
+    };
+    let mut creds = None;
+    if let Some(at) = authority.rfind('@') {
+        let (u, p) = split_creds(authority[..at].as_bytes());
+        creds = Some((percent_decode(&u), percent_decode(&p)));
+        authority = &authority[at + 1..];
+    }
+    let (host, port_text) = if let Some(rest6) = authority.strip_prefix('[') {
+        let close = rest6.find(']').ok_or_else(|| curl("URL using bad/illegal format or missing URL"))?;
+        let after = &rest6[close + 1..];
+        let port = if after.is_empty() {
+            None
+        } else {
+            Some(after.strip_prefix(':').ok_or_else(|| curl("URL using bad/illegal format or missing URL"))?)
+        };
+        (rest6[..close].to_string(), port)
+    } else {
+        match authority.rfind(':') {
+            Some(i) => (authority[..i].to_string(), Some(&authority[i + 1..])),
+            None => (authority.to_string(), None),
+        }
+    };
+    if host.is_empty() {
+        return Err(curl("URL using bad/illegal format or missing URL"));
+    }
+    let port = match port_text {
+        None | Some("") => 80,
+        Some(p) => {
+            if !p.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(curl("URL using bad/illegal format or missing URL"));
+            }
+            p.parse::<u16>().map_err(|_| curl("URL using bad/illegal format or missing URL"))?
+        }
+    };
+    let bracketed = if host.contains(':') { format!("[{host}]") } else { host.clone() };
+    let host_header = if port == 80 { bracketed.clone() } else { format!("{bracketed}:{port}") };
+    let absolute = format!("http://{host_header}{path}");
+    Ok(Target { host, port, host_header, path, absolute, creds })
+}
+
+/// The URL a Location names, read against the URL that answered it.
+fn resolve_location(base: &Target, loc: &str) -> String {
+    let lower = loc.to_ascii_lowercase();
+    if let Some(i) = lower.find("://") {
+        if lower[..i].chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) && i > 0 {
+            return loc.to_string();
+        }
+    }
+    if let Some(rest) = loc.strip_prefix("//") {
+        return format!("http://{rest}");
+    }
+    if loc.starts_with('/') {
+        return format!("http://{}{}", base.host_header, loc);
+    }
+    let dir_end = base.path.split('?').next().unwrap_or("/").rfind('/').map_or(0, |i| i + 1);
+    let dir = &base.path[..dir_end.max(1)];
+    format!("http://{}{}{}", base.host_header, dir, loc)
+}
+
+// ---- a connection, read through its own buffer ----------------------------------------------------------------------------
+
+struct Conn {
+    s: TcpStream,
+    buf: Vec<u8>,
+    pos: usize,
+}
+
+struct Idle {
+    host: String,
+    port: u16,
+    conn: Conn,
+}
+
+/// When the request must be done (None: no total timeout), and how long one read may wait when there is none.
+#[derive(Clone, Copy)]
+struct Clock {
+    deadline: Option<Instant>,
+    stall: Option<Duration>,
+}
+
+impl Clock {
+    fn wait(&self) -> Result<Option<Duration>, Fail> {
+        match self.deadline {
+            Some(d) => {
+                let now = Instant::now();
+                if now >= d {
+                    return Err(curl("Timeout was reached"));
+                }
+                Ok(Some(d - now))
+            }
+            None => Ok(self.stall),
+        }
+    }
+}
+
+fn io_fail(e: &std::io::Error, receiving: bool) -> Fail {
+    match e.kind() {
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => curl("Timeout was reached"),
+        _ if receiving => curl("Failure when receiving data from the peer"),
+        _ => curl("Failed sending data to the peer"),
+    }
+}
+
+impl Conn {
+    /// Reads more bytes into the buffer; Ok(0) at the end of the stream.
+    fn fill(&mut self, clock: Clock) -> Result<usize, Fail> {
+        if self.pos > 0 && self.pos == self.buf.len() {
+            self.buf.clear();
+            self.pos = 0;
+        }
+        let wait = clock.wait()?;
+        self.s.set_read_timeout(wait.map(|w| w.max(Duration::from_millis(1)))).map_err(|e| io_fail(&e, true))?;
+        let mut chunk = [0u8; 16 * 1024];
+        loop {
+            match self.s.read(&mut chunk) {
+                Ok(n) => {
+                    self.buf.extend_from_slice(&chunk[..n]);
+                    return Ok(n);
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Err(io_fail(&e, true)),
+            }
+        }
+    }
+
+    /// One line, with its ending as received; None when the stream ends before any byte of it.
+    fn line(&mut self, clock: Clock) -> Result<Option<Vec<u8>>, Fail> {
+        loop {
+            if let Some(i) = self.buf[self.pos..].iter().position(|&c| c == b'\n') {
+                let line = self.buf[self.pos..self.pos + i + 1].to_vec();
+                self.pos += i + 1;
+                return Ok(Some(line));
+            }
+            if self.fill(clock)? == 0 {
+                if self.pos == self.buf.len() {
+                    return Ok(None);
+                }
+                let line = self.buf[self.pos..].to_vec();
+                self.pos = self.buf.len();
+                return Ok(Some(line));
+            }
+        }
+    }
+
+    /// Up to `max` buffered or freshly read bytes; empty at the end of the stream.
+    fn some(&mut self, max: usize, clock: Clock) -> Result<Vec<u8>, Fail> {
+        if self.pos == self.buf.len() && self.fill(clock)? == 0 {
+            return Ok(Vec::new());
+        }
+        let n = max.min(self.buf.len() - self.pos);
+        let out = self.buf[self.pos..self.pos + n].to_vec();
+        self.pos += n;
+        Ok(out)
+    }
+
+    fn send(&mut self, bytes: &[u8], clock: Clock) -> Result<(), Fail> {
+        let wait = clock.wait()?;
+        self.s.set_write_timeout(wait.map(|w| w.max(Duration::from_millis(1)))).map_err(|e| io_fail(&e, false))?;
+        self.s.write_all(bytes).map_err(|e| io_fail(&e, false))
+    }
+}
+
+fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) -> Result<Conn, Fail> {
+    let addrs: Vec<_> = match (host, port).to_socket_addrs() {
+        Ok(a) => a.collect(),
+        Err(_) => Vec::new(),
+    };
+    if addrs.is_empty() {
+        return Err(curl(if proxy { "Could not resolve proxy name" } else { "Could not resolve hostname" }));
+    }
+    let mut timed_out = false;
+    for addr in addrs {
+        let mut limit = if connect_ms > 0 { Some(Duration::from_millis(u64::from(connect_ms))) } else { None };
+        if let Some(rem) = clock.wait()?.filter(|_| clock.deadline.is_some()) {
+            limit = Some(limit.map_or(rem, |l| l.min(rem)));
+        }
+        // libcurl's rule: no SYN retransmissions to 127.0.0.1 and ::1, so a refused loopback connect fails at once
+        let r = crate::loopback::connect(&addr, limit, crate::loopback::Rule::Curl);
+        match r {
+            Ok(s) => {
+                let _ = s.set_nodelay(true);
+                return Ok(Conn { s, buf: Vec::new(), pos: 0 });
+            }
+            Err(e) => {
+                if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
+                    timed_out = true;
+                }
+            }
+        }
+    }
+    Err(curl(if timed_out { "Timeout was reached" } else { "Could not connect to server" }))
+}
+
+fn take_idle(host: &str, port: u16) -> Option<Conn> {
+    let mut p = lock(&POOL);
+    let i = p.iter().rposition(|c| c.port == port && c.host.eq_ignore_ascii_case(host))?;
+    Some(p.remove(i).conn)
+}
+
+fn put_idle(host: &str, port: u16, conn: Conn) {
+    let mut p = lock(&POOL);
+    if p.len() >= MAX_IDLE {
+        p.remove(0);
+    }
+    p.push(Idle { host: host.to_string(), port, conn });
+}
+
+// ---- one exchange: a request written, an answer's head read ----------------------------------------------------------------
+
+struct Head {
+    status: i64,
+    /// HTTP/1.1 (true) or HTTP/1.0
+    one_one: bool,
+    /// (lower-case name, value)
+    fields: Vec<(Vec<u8>, Vec<u8>)>,
+}
+
+impl Head {
+    fn get(&self, name: &str) -> Option<&[u8]> {
+        self.fields.iter().find(|(n, _)| n.as_slice() == name.as_bytes()).map(|(_, v)| v.as_slice())
+    }
+    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a [u8]> + 'a {
+        self.fields.iter().filter(move |(n, _)| n.as_slice() == name.as_bytes()).map(|(_, v)| v.as_slice())
+    }
+}
+
+/// Reads one answer's head; capture: append each line, as received, to the header block.
+fn read_head(conn: &mut Conn, clock: Clock, capture: bool, got_any: &mut bool) -> Result<Head, Fail> {
+    let first = conn.line(clock)?.ok_or_else(|| curl("Server returned nothing (no headers, no data)"))?;
+    *got_any = true;
+    if capture {
+        lock(&HEADERS).extend_from_slice(&first);
+    }
+    let status_line = trim_end_crlf(&first);
+    if !status_line.starts_with(b"HTTP/") || status_line.len() < 12 {
+        return Err(curl("Weird server reply"));
+    }
+    let one_one = !status_line.starts_with(b"HTTP/1.0");
+    let code = status_line
+        .get(9..12)
+        .and_then(|d| std::str::from_utf8(d).ok())
+        .and_then(|d| d.parse::<i64>().ok())
+        .ok_or_else(|| curl("Weird server reply"))?;
+    let mut fields: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    loop {
+        let line = conn.line(clock)?.ok_or_else(|| curl("Failure when receiving data from the peer"))?;
+        if capture {
+            lock(&HEADERS).extend_from_slice(&line);
+        }
+        let l = trim_end_crlf(&line);
+        if l.is_empty() {
+            break;
+        }
+        if (l[0] == b' ' || l[0] == b'\t') && !fields.is_empty() {
+            if let Some(last) = fields.last_mut() {
+                last.1.push(b' ');
+                last.1.extend_from_slice(trim(l));
+            }
+            continue;
+        }
+        if let Some(colon) = l.iter().position(|&c| c == b':') {
+            fields.push((trim(&l[..colon]).to_ascii_lowercase(), trim(&l[colon + 1..]).to_vec()));
+        }
+    }
+    Ok(Head { status: code, one_one, fields })
+}
+
+fn trim_end_crlf(l: &[u8]) -> &[u8] {
+    let l = l.strip_suffix(b"\n").unwrap_or(l);
+    l.strip_suffix(b"\r").unwrap_or(l)
+}
+
+enum Framing {
+    None,
+    Length(u64),
+    Chunked,
+    UntilClose,
+}
+
+fn framing(head: &Head, method: &str) -> Framing {
+    if method == "HEAD" || head.status == 204 || head.status == 304 || (100..200).contains(&head.status) {
+        return Framing::None;
+    }
+    if head.all("transfer-encoding").any(|v| v.to_ascii_lowercase().windows(7).any(|w| w == b"chunked")) {
+        return Framing::Chunked;
+    }
+    if let Some(cl) = head.get("content-length") {
+        if let Some(n) = std::str::from_utf8(cl).ok().and_then(|t| t.trim().parse::<u64>().ok()) {
+            return Framing::Length(n);
+        }
+    }
+    Framing::UntilClose
+}
+
+fn keeps_alive(head: &Head) -> bool {
+    let conn = head.get("connection").map(|v| v.to_ascii_lowercase());
+    match conn.as_deref() {
+        Some(v) if v.windows(5).any(|w| w == b"close") => false,
+        Some(v) if v.windows(10).any(|w| w == b"keep-alive") => true,
+        _ => head.one_one,
+    }
+}
+
+/// Reads a body; `sink` receives each piece and answers false to stop. Answers whether the stream is left at a
+/// message boundary (so the connection may be kept).
+fn read_body(
+    conn: &mut Conn,
+    framing: Framing,
+    clock: Clock,
+    capture: bool,
+    sink: &mut dyn FnMut(&[u8]) -> bool,
+) -> Result<bool, Fail> {
+    match framing {
+        Framing::None => Ok(true),
+        Framing::Length(n) => {
+            let mut left = n;
+            while left > 0 {
+                let want = usize::try_from(left.min(64 * 1024)).unwrap_or(64 * 1024);
+                let piece = conn.some(want, clock)?;
+                if piece.is_empty() {
+                    return Err(curl("Transferred a partial file"));
+                }
+                left -= u64::try_from(piece.len()).unwrap_or(left);
+                if !sink(&piece) {
+                    return Err(Fail::Sink);
+                }
+            }
+            Ok(true)
+        }
+        Framing::UntilClose => {
+            loop {
+                let piece = conn.some(64 * 1024, clock)?;
+                if piece.is_empty() {
+                    return Ok(false);
+                }
+                if !sink(&piece) {
+                    return Err(Fail::Sink);
+                }
+            }
+        }
+        Framing::Chunked => {
+            loop {
+                let line = conn.line(clock)?.ok_or_else(|| curl("Transferred a partial file"))?;
+                let size_text = trim_end_crlf(&line);
+                let size_text = size_text.split(|&c| c == b';').next().unwrap_or(b"");
+                let size = std::str::from_utf8(trim(size_text))
+                    .ok()
+                    .and_then(|t| u64::from_str_radix(t, 16).ok())
+                    .ok_or_else(|| curl("Failure when receiving data from the peer"))?;
+                if size == 0 {
+                    // trailers, then the empty line; libcurl hands trailers to the header callback too
+                    loop {
+                        let t = conn.line(clock)?.ok_or_else(|| curl("Transferred a partial file"))?;
+                        if trim_end_crlf(&t).is_empty() {
+                            break;
+                        }
+                        if capture {
+                            lock(&HEADERS).extend_from_slice(&t);
+                        }
+                    }
+                    return Ok(true);
+                }
+                let mut left = size;
+                while left > 0 {
+                    let want = usize::try_from(left.min(64 * 1024)).unwrap_or(64 * 1024);
+                    let piece = conn.some(want, clock)?;
+                    if piece.is_empty() {
+                        return Err(curl("Transferred a partial file"));
+                    }
+                    left -= u64::try_from(piece.len()).unwrap_or(left);
+                    if !sink(&piece) {
+                        return Err(Fail::Sink);
+                    }
+                }
+                // the CRLF after the chunk's data
+                conn.line(clock)?;
+            }
+        }
+    }
+}
+
+// ---- the request -----------------------------------------------------------------------------------------------------------
+
+/// One request as curlcore.zig makes it.
+pub struct Call<'a> {
+    pub method: i32,
+    pub url: &'a [u8],
+    pub ct: &'a [u8],
+    pub body: &'a [u8],
+    pub headers: &'a [u8],
+    pub connect_ms: u32,
+    pub request_ms: u32,
+    pub opts: &'a [u8],
+    /// curl_download's request: no header capture, no counts, a read may stall for 60 s, no total timeout
+    pub download: bool,
+}
+
+/// The caller's header lines: CR dropped, empty lines skipped; the type argument added as Content-Type unless a line
+/// begins with content-type.
+fn custom_lines(headers: &[u8], ct: &[u8]) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut ct_in_blob = false;
+    for raw in headers.split(|&c| c == b'\n') {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if line.is_empty() {
+            continue;
+        }
+        if line.len() >= 12 && line[..12].eq_ignore_ascii_case(b"content-type") {
+            ct_in_blob = true;
+        }
+        out.push(line.to_vec());
+    }
+    if !ct.is_empty() && !ct_in_blob {
+        let mut l = b"Content-Type: ".to_vec();
+        l.extend_from_slice(ct);
+        out.push(l);
+    }
+    out
+}
+
+/// A custom line's name, and whether it only removes the header of that name.
+fn custom_name(line: &[u8]) -> Option<(Vec<u8>, bool)> {
+    if let Some(colon) = line.iter().position(|&c| c == b':') {
+        let removes = trim(&line[colon + 1..]).is_empty();
+        return Some((trim(&line[..colon]).to_ascii_lowercase(), removes));
+    }
+    if let Some(name) = line.strip_suffix(b";") {
+        return Some((trim(name).to_ascii_lowercase(), false));
+    }
+    None
+}
+
+struct Hop<'a> {
+    method: &'a str,
+    body: Option<&'a [u8]>,
+    /// the request carries a form body: Content-Length, and the form type when the caller named none
+    post_like: bool,
+}
+
+fn build_request(t: &Target, hop: &Hop, opts: &Options, custom: &[Vec<u8>], first_host: bool, cookie: Option<String>) -> Vec<u8> {
+    let mut given: Vec<Vec<u8>> = Vec::new();
+    let mut lines: Vec<Vec<u8>> = Vec::new();
+    for l in custom {
+        let Some((name, removes)) = custom_name(l) else { continue };
+        // a caller's Authorization or Cookie is not sent to another host after a redirect, as libcurl does
+        if !first_host && (name == b"authorization" || name == b"cookie") {
+            continue;
+        }
+        given.push(name.clone());
+        if removes {
+            continue;
+        }
+        if l.ends_with(b";") && !l.contains(&b':') {
+            let mut x = l[..l.len() - 1].to_vec();
+            x.push(b':');
+            lines.push(x);
+        } else {
+            lines.push(l.clone());
+        }
+    }
+    let has = |n: &str| given.iter().any(|g| g.as_slice() == n.as_bytes());
+    let target = if opts.proxy.is_some() { t.absolute.as_str() } else { t.path.as_str() };
+    let mut r = format!("{} {} HTTP/1.1\r\n", hop.method, target).into_bytes();
+    let mut push = |name: &str, value: &[u8]| {
+        r.extend_from_slice(name.as_bytes());
+        r.extend_from_slice(b": ");
+        r.extend_from_slice(value);
+        r.extend_from_slice(b"\r\n");
+    };
+    if !has("host") {
+        push("Host", t.host_header.as_bytes());
+    }
+    if !has("authorization") && first_host {
+        let creds = opts.userpwd.as_deref().map(split_creds).or_else(|| t.creds.clone());
+        match opts.auth {
+            Auth::Bearer => {
+                if let Some(b) = &opts.bearer {
+                    let mut v = b"Bearer ".to_vec();
+                    v.extend_from_slice(b);
+                    push("Authorization", &v);
+                }
+            }
+            Auth::Basic | Auth::Any => {
+                if let Some((u, p)) = creds {
+                    let mut up = u;
+                    up.push(b':');
+                    up.extend_from_slice(&p);
+                    push("Authorization", format!("Basic {}", base64(&up)).as_bytes());
+                }
+            }
+            Auth::Digest | Auth::Ntlm | Auth::Negotiate => {}
+        }
+    }
+    if opts.proxy.is_some() && !has("proxy-authorization") {
+        if let Some(pu) = &opts.proxy_userpwd {
+            push("Proxy-Authorization", format!("Basic {}", base64(pu)).as_bytes());
+        }
+    }
+    if !has("user-agent") {
+        push("User-Agent", USER_AGENT.as_bytes());
+    }
+    if !has("accept") {
+        push("Accept", b"*/*");
+    }
+    if let Some(enc) = &opts.accept_encoding {
+        if !enc.is_empty() && !has("accept-encoding") {
+            push("Accept-Encoding", enc);
+        }
+    }
+    if opts.proxy.is_some() && !has("proxy-connection") {
+        push("Proxy-Connection", b"Keep-Alive");
+    }
+    if let Some(c) = cookie {
+        if !has("cookie") {
+            push("Cookie", c.as_bytes());
+        }
+    }
+    for l in &lines {
+        r.extend_from_slice(l);
+        r.extend_from_slice(b"\r\n");
+    }
+    if hop.post_like {
+        let n = hop.body.map_or(0, <[u8]>::len);
+        if !has("content-length") {
+            r.extend_from_slice(format!("Content-Length: {n}\r\n").as_bytes());
+        }
+        if !has("content-type") {
+            r.extend_from_slice(b"Content-Type: application/x-www-form-urlencoded\r\n");
+        }
+    }
+    r.extend_from_slice(b"\r\n");
+    if let Some(b) = hop.body {
+        r.extend_from_slice(b);
+    }
+    r
+}
+
+/// Performs one request; the final answer's body goes to `sink`. Ok: the final status.
+pub fn perform(call: &Call, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<i64, Fail> {
+    let capture = !call.download;
+    if capture {
+        lock(&HEADERS).clear();
+    }
+    let method0 = method_name(call.method).ok_or(Fail::Method)?;
+    let opts = parse_opts(call.opts);
+    let clock = Clock {
+        deadline: if call.request_ms > 0 && !call.download {
+            Instant::now().checked_add(Duration::from_millis(u64::from(call.request_ms)))
+        } else {
+            None
+        },
+        stall: if call.download { Some(DOWNLOAD_STALL) } else { None },
+    };
+    let mut jar = if opts.cookiefile.is_some() || opts.cookiejar.is_some() {
+        Some(opts.cookiefile.as_deref().map(Jar::load).unwrap_or_default())
+    } else {
+        None
+    };
+    let custom = custom_lines(call.headers, call.ct);
+    let mut connects: u64 = 0;
+    let r = run(call, method0, &opts, clock, &custom, &mut jar, &mut connects, capture, sink);
+    if let (Some(j), Some(path)) = (&jar, &opts.cookiejar) {
+        let _ = j.save(path);
+    }
+    if r.is_ok() && !call.download {
+        LAST_HTTP_VERSION.store(1, Ordering::Relaxed);
+        if connects > 0 {
+            OPENS.fetch_add(connects, Ordering::Relaxed);
+        } else {
+            REUSES.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    r
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run(
+    call: &Call,
+    method0: &'static str,
+    opts: &Options,
+    clock: Clock,
+    custom: &[Vec<u8>],
+    jar: &mut Option<Jar>,
+    connects: &mut u64,
+    capture: bool,
+    sink: &mut dyn FnMut(&[u8]) -> bool,
+) -> Result<i64, Fail> {
+    let mut url = call.url.to_vec();
+    let mut method: &'static str = method0;
+    let custom_method = !matches!(call.method, 0 | 1 | 4);
+    let mut body: Option<&[u8]> = match call.method {
+        1 => Some(call.body),
+        0 | 4 => None,
+        _ => (!call.body.is_empty()).then_some(call.body),
+    };
+    let mut redirects: u32 = 0;
+    let mut first_host: Option<String> = None;
+    loop {
+        let t = parse_target(&url)?;
+        let same_host = first_host.as_ref().is_none_or(|h| h.eq_ignore_ascii_case(&t.host));
+        if first_host.is_none() {
+            first_host = Some(t.host.clone());
+        }
+        let cookie = jar.as_ref().and_then(|j| j.header(&t.host, &t.path, false));
+        let hop = Hop { method, body, post_like: body.is_some() };
+        let req = build_request(&t, &hop, opts, custom, same_host, cookie);
+        let (conn_host, conn_port, via_proxy) = match &opts.proxy {
+            Some(p) => {
+                let pt = parse_proxy(p)?;
+                (pt.0, pt.1, true)
+            }
+            None => (t.host.clone(), t.port, false),
+        };
+        // a kept connection first; if it turns out closed before any answer, once more on a fresh one
+        let mut attempt = 0;
+        let (mut conn, head) = loop {
+            attempt += 1;
+            let idle = if attempt == 1 { take_idle(&conn_host, conn_port) } else { None };
+            let (mut conn, reused) = match idle {
+                Some(c) => (c, true),
+                None => {
+                    let c = connect(&conn_host, conn_port, call.connect_ms, clock, via_proxy)?;
+                    *connects += 1;
+                    (c, false)
+                }
+            };
+            let mark = if capture { lock(&HEADERS).len() } else { 0 };
+            if let Err(e) = conn.send(&req, clock) {
+                if reused {
+                    continue;
+                }
+                return Err(e);
+            }
+            let mut got_any = false;
+            let mut head = read_head(&mut conn, clock, capture, &mut got_any);
+            // a 100 Continue (or any 1xx) is followed by the real answer
+            while let Ok(h) = &head {
+                if (100..200).contains(&h.status) {
+                    head = read_head(&mut conn, clock, capture, &mut got_any);
+                } else {
+                    break;
+                }
+            }
+            match head {
+                Ok(h) => break (conn, h),
+                Err(e) => {
+                    if reused && !got_any && !matches!(e, Fail::Sink) && !is_timeout(&e) {
+                        if capture {
+                            lock(&HEADERS).truncate(mark);
+                        }
+                        continue;
+                    }
+                    return Err(e);
+                }
+            }
+        };
+        if let Some(j) = jar.as_mut() {
+            for v in head.all("set-cookie") {
+                j.take_set_cookie(v, &t.host, &t.path);
+            }
+        }
+        let fr = framing(&head, method);
+        let keep = keeps_alive(&head);
+        let redirect = opts.follow
+            && matches!(head.status, 300 | 301 | 302 | 303 | 307 | 308)
+            && head.get("location").is_some_and(|l| !l.is_empty());
+        if redirect {
+            if redirects >= MAX_REDIRS {
+                return Err(curl("Number of redirects hit maximum amount"));
+            }
+            redirects += 1;
+            let loc = String::from_utf8_lossy(head.get("location").unwrap_or(b"/")).into_owned();
+            // the answer's own body is read past and dropped
+            let mut drop_body = |_: &[u8]| true;
+            let at_boundary = match fr {
+                Framing::UntilClose => false,
+                _ => read_body(&mut conn, fr, clock, capture, &mut drop_body)?,
+            };
+            if at_boundary && keep {
+                put_idle(&conn_host, conn_port, conn);
+            }
+            if !custom_method && method == "POST" && matches!(head.status, 301 | 302 | 303) {
+                method = "GET";
+                body = None;
+            } else if !custom_method && method != "HEAD" && head.status == 303 {
+                method = "GET";
+                body = None;
+            }
+            url = resolve_location(&t, &loc).into_bytes();
+            continue;
+        }
+        let at_boundary = read_body(&mut conn, fr, clock, capture, sink)?;
+        if at_boundary && keep {
+            put_idle(&conn_host, conn_port, conn);
+        }
+        return Ok(head.status);
+    }
+}
+
+fn is_timeout(e: &Fail) -> bool {
+    matches!(e, Fail::Curl(s) if s == "Timeout was reached")
+}
+
+/// A proxy given as "host:port" or "http://host:port"; libcurl's default proxy port is 1080.
+fn parse_proxy(p: &[u8]) -> Result<(String, u16), Fail> {
+    let text = std::str::from_utf8(p).map_err(|_| curl("Could not resolve proxy name"))?;
+    let rest = match text.find("://") {
+        Some(i) => {
+            if !text[..i].eq_ignore_ascii_case("http") {
+                return Err(curl("Unsupported protocol"));
+            }
+            &text[i + 3..]
+        }
+        None => text,
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority.rsplit('@').next().unwrap_or(authority);
+    let (host, port) = if let Some(r6) = authority.strip_prefix('[') {
+        let close = r6.find(']').ok_or_else(|| curl("Could not resolve proxy name"))?;
+        let port = r6[close + 1..].strip_prefix(':').and_then(|p| p.parse::<u16>().ok()).unwrap_or(1080);
+        (r6[..close].to_string(), port)
+    } else {
+        match authority.rfind(':') {
+            Some(i) => (authority[..i].to_string(), authority[i + 1..].parse::<u16>().map_err(|_| curl("Could not resolve proxy name"))?),
+            None => (authority.to_string(), 1080),
+        }
+    };
+    if host.is_empty() {
+        return Err(curl("Could not resolve proxy name"));
+    }
+    Ok((host, port))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{base64, parse_target, resolve_location};
+
+    #[test]
+    fn base64_of_credentials() {
+        assert_eq!(base64(b"user:pass"), "dXNlcjpwYXNz");
+        assert_eq!(base64(b"u:p"), "dTpw");
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"ab"), "YWI=");
+    }
+
+    #[test]
+    fn urls_as_libcurl_reads_them() {
+        let t = parse_target(b"http://127.0.0.1:8080").unwrap();
+        assert_eq!((t.host.as_str(), t.port, t.path.as_str(), t.host_header.as_str()), ("127.0.0.1", 8080, "/", "127.0.0.1:8080"));
+        let t = parse_target(b"127.0.0.1:8080/headers?a=1#f").unwrap();
+        assert_eq!(t.path, "/headers?a=1");
+        let t = parse_target(concat!("http://user:pass", "@", "h/x").as_bytes()).unwrap();
+        assert_eq!(t.creds, Some((b"user".to_vec(), b"pass".to_vec())));
+        let t = parse_target(b"http://[::1]:81/").unwrap();
+        assert_eq!((t.host.as_str(), t.host_header.as_str()), ("::1", "[::1]:81"));
+        assert!(parse_target(b"https://h/").is_err());
+        assert!(parse_target(b"http://h/a b").is_err());
+        let t = parse_target(b"http://h:9/a/b?q").unwrap();
+        assert_eq!(resolve_location(&t, "/redirect/2"), "http://h:9/redirect/2");
+        assert_eq!(resolve_location(&t, "c"), "http://h:9/a/c");
+        assert_eq!(resolve_location(&t, "http://o/x"), "http://o/x");
+    }
+
+    use super::{Call, Fail, last_headers, perform, REUSES};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::Ordering;
+
+    /// A small server on 127.0.0.1 for the client's own tests: canned answers by path, one thread per connection,
+    /// serving several requests on a connection while the answer keeps it alive.
+    fn server() -> u16 {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut c = c;
+                    loop {
+                        let mut req = Vec::new();
+                        let mut b = [0u8; 4096];
+                        let head_end = loop {
+                            if let Some(i) = req.windows(4).position(|w| w == b"\r\n\r\n") {
+                                break i + 4;
+                            }
+                            match c.read(&mut b) {
+                                Ok(0) | Err(_) => return,
+                                Ok(n) => req.extend_from_slice(&b[..n]),
+                            }
+                        };
+                        let head = String::from_utf8_lossy(&req[..head_end]).to_string();
+                        let clen = head
+                            .lines()
+                            .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                            .unwrap_or(0);
+                        while req.len() < head_end + clen {
+                            match c.read(&mut b) {
+                                Ok(0) | Err(_) => return,
+                                Ok(n) => req.extend_from_slice(&b[..n]),
+                            }
+                        }
+                        let body = req[head_end..].to_vec();
+                        let path = head.split(' ').nth(1).unwrap_or("/").to_string();
+                        let answer: Vec<u8> = match path.as_str() {
+                            "/keep" => b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nkept".to_vec(),
+                            "/chunked" => b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2;x=1\r\nde\r\n0\r\nX-T: t\r\n\r\n".to_vec(),
+                            "/hop" => b"HTTP/1.1 302 Found\r\nLocation: /keep\r\nContent-Length: 0\r\n\r\n".to_vec(),
+                            "/echo" => {
+                                let mut a = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).into_bytes();
+                                a.extend_from_slice(&body);
+                                a
+                            }
+                            "/slow" => {
+                                std::thread::sleep(std::time::Duration::from_millis(800));
+                                b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nslow".to_vec()
+                            }
+                            _ => b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_vec(),
+                        };
+                        if c.write_all(&answer).is_err() {
+                            return;
+                        }
+                        if !path.starts_with("/keep") && path != "/chunked" && path != "/hop" {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        port
+    }
+
+    fn call<'a>(method: i32, url: &'a [u8], body: &'a [u8], request_ms: u32) -> Call<'a> {
+        Call { method, url, ct: b"", body, headers: b"", connect_ms: 2000, request_ms, opts: b"", download: false }
+    }
+
+    fn run(c: &Call) -> (Result<i64, Fail>, Vec<u8>) {
+        let mut out = Vec::new();
+        let mut sink = |p: &[u8]| {
+            out.extend_from_slice(p);
+            true
+        };
+        let r = perform(c, &mut sink);
+        (r, out)
+    }
+
+    #[test]
+    fn requests_against_a_loopback_server() {
+        let port = server();
+        let u = |p: &str| format!("http://127.0.0.1:{port}{p}");
+        let url = u("/");
+        let (r, b) = run(&call(0, url.as_bytes(), b"", 0));
+        assert_eq!((r.unwrap(), b.as_slice()), (200, &b"ok"[..]));
+        assert_eq!(last_headers(), b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n");
+        let url = u("/echo");
+        let (r, b) = run(&call(1, url.as_bytes(), b"payload", 0));
+        assert_eq!((r.unwrap(), b.as_slice()), (200, &b"payload"[..]));
+        let url = u("/chunked");
+        let (r, b) = run(&call(0, url.as_bytes(), b"", 0));
+        assert_eq!((r.unwrap(), b.as_slice()), (200, &b"abcde"[..]));
+        let url = u("/hop");
+        let (r, b) = run(&call(0, url.as_bytes(), b"", 0));
+        assert_eq!((r.unwrap(), b.as_slice()), (200, &b"kept"[..]));
+        let before = REUSES.load(Ordering::Relaxed);
+        let url = u("/keep");
+        let (r, _) = run(&call(0, url.as_bytes(), b"", 0));
+        assert_eq!(r.unwrap(), 200);
+        assert_eq!(REUSES.load(Ordering::Relaxed), before + 1, "the kept connection is reused");
+        let url = u("/slow");
+        let (r, _) = run(&call(0, url.as_bytes(), b"", 200));
+        assert!(matches!(r, Err(Fail::Curl(ref s)) if s == "Timeout was reached"), "{r:?}");
+        let (r, _) = run(&call(0, b"http://127.0.0.1:1/", b"", 0));
+        assert!(matches!(r, Err(Fail::Curl(_))));
+    }
+}

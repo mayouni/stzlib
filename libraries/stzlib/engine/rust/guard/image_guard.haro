@@ -1,0 +1,1398 @@
+# image_guard.haro -- the frozen host guard of the image group, on haro.exe
+#
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1
+# (8256a125a) had two lines wrong, both libraries agreeing against them: image_refusal.haro's "cannyhugel2" wrote
+# 0 - Pow(10, 300), which Haro refuses as integer - float before any call is made, and image_guard.haro's blur with
+# sigma NaN expected "not nan", where the NaN Haro makes from inf - inf carries its sign bit and Zig's {d} prints it
+# "-nan". Revision 2 writes the threshold as 0.0f - Pow(10, 300) and expects "not -nan"; nothing else changes.
+# Revision 1's runs are kept as results/image-r1-*.
+#
+# WHAT THIS IS. The 79 names a stz_image library registers (ONE image type -- 1, 3 or 4 channels of bytes -- and the
+# grids of f64 an analysis answers, both as gen-keyed handle NUMBERS; the codecs; drawing; channels; geometry;
+# filters; OpenCV's classical operations; warps and polygons; sharpness and the perceptual hash; QR and 1D codes),
+# called as stzImage.ring calls them, and compared with values fixed BEFORE either library ran: read from image.zig,
+# image_ops.zig, image_geom.zig, image_core.zig, png_encode.zig, tiff_decode.zig, fft.zig, codes.zig, codes_1d.zig,
+# image_quality.zig and ring_bridge_image.zig at stzlib 9f08c4dec, and computed by hand -- by Python ports of that
+# arithmetic, run with python -I on these same small pictures, checked against OpenCV 5.0 where the Zig names it its
+# oracle (dilate, gradient, median, Sobel, Canny, adaptive threshold, perspective, Laplacian, contours, approxPolyDP)
+# and against Pillow 12.3 (libtiff, libwebp, libpng) for every file made by hand.
+#
+#   Every file the guard reads was made by hand and is written here in hex: PNG (RGB, gray + alpha, 16-bit, the
+#   orientations 1 to 9 in an eXIf chunk), BMP, TGA, GIF, WebP (lossless RGB and RGBA, animated, with EXIF), JPEG
+#   (gray, with an EXIF orientation), and TIFF in every codec and layout the engine reads and in the twenty it refuses
+#   by name. The QR codes come from a QR encoder written for this guard (version 1, level L, mask 0), checked against
+#   OpenCV's reader; the 1D codes are module strings from the standards' tables.
+#   Every file the guard writes stays in a fresh folder under the system's temp folder.
+#
+#  13  hostile input, each case in a child process (image_refusal.haro), where the Zig may stop the host: truncated
+#      PNG, JPEG, GIF, BMP, TIFF and WebP files; declared sizes whose width times height overflows (PNG 65536 x 65536,
+#      JPEG and GIF 65535 x 65535, BMP 100000 x 100000, TIFF 4294967295 x 4294967295 x 3, and the sizes of new,
+#      fromraw, resize, warp and gridfromf32 past 64 bits); a QR code whose payload says more bytes than it holds
+#      (its error correction good), and one damaged past its error correction; numbers past i64 handed to a drawing,
+#      a threshold or a constant; an empty statistics grid made into a picture.
+#  12  the input rule: a text where a number is wanted, a fraction, a negative where a size is wanted, NaN, a number
+#      where a text is wanted, a missing and an extra argument -- each REFUSED, in a child process.
+#
+# THE LAW. This file and image_refusal.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_IMAGE_DLL=<library under test> haro image_guard.haro
+# The exit code is the number of assertions that failed or did not run. It leaves one empty folder under TEMP.
+#
+# ASSERTION COUNT: 509 -- 79 for the seam, 430 in scenes 1 to 13.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 509
+$tDll = SysGet("STZ_IMAGE_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_IMAGE_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "image guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tSep = Char(92)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 12 and 13, in a child process" + $tQ)
+$tTmpDir = SysGet("TEMP") + $tSep + "stz_image_guard_" + String(Random(1000000000))
+MakeDir($tTmpDir)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. handles: new, fromraw, free, take, live", 1)
+Scene("2. codecs out: the engine's PNG byte for byte, BMP, JPEG, data URIs, files", 2)
+Scene("3. codecs in: PNG, BMP, TGA, GIF, WebP, JPEG, TIFF, and the EXIF orientation", 3)
+Scene("4. drawing in place: box and dot, clipped", 4)
+Scene("5. channels: convert, invert, withmask, componentat, maskiou", 5)
+Scene("6. geometry: crop, flip, rotate, resize", 6)
+Scene("7. blur, Otsu, thresholds, histograms, grids, depth, text luminance", 7)
+Scene("8. OpenCV's operations: morphology, median, equalize, Sobel, Canny, local thresholds, matching, components, FFT", 8)
+Scene("9. warps, matrices, contours, polygons, and the point text", 9)
+Scene("10. sharpness and the perceptual hash", 10)
+Scene("11. codes: QR and the 1D symbologies", 11)
+Scene("12. the input rule", 12)
+Scene("13. hostile input", 13)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "image guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneHandles()
+		elseif nWhich = 2
+			SceneCodecsOut()
+		elseif nWhich = 3
+			SceneCodecsIn()
+		elseif nWhich = 4
+			SceneDrawing()
+		elseif nWhich = 5
+			SceneChannels()
+		elseif nWhich = 6
+			SceneGeometry()
+		elseif nWhich = 7
+			SceneFilters()
+		elseif nWhich = 8
+			SceneOps()
+		elseif nWhich = 9
+			SceneWarps()
+		elseif nWhich = 10
+			SceneQuality()
+		elseif nWhich = 11
+			SceneCodes()
+		elseif nWhich = 12
+			SceneInputRule()
+		else
+			SceneHostile()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Raised(tName, tErr)
+	$nFail = $nFail + 1
+	? "  FAIL " + tName + " raised: " + tErr
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "image_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it carries tWord (lowercase), and it is not Haro's error for an unregistered name
+func ChkRefused(tWhat, tCase, tWord)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), tWord) > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming " + tWord
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- helpers ---------------------------------------------------------------------------------------------------------------
+
+func Unhex(tHex)
+	tOut = ""
+	nI = 1
+	nN = Len(tHex)
+	while nI < nN
+		tOut = tOut + Char(FromHex(SubStr(tHex, nI, 2)))
+		nI = nI + 2
+	end
+	return tOut
+end
+
+func ToHex(tBytes)
+	tDigits = "0123456789abcdef"
+	tOut = ""
+	nN = Len(tBytes)
+	for i = 1 to nN
+		nB = Ascii(tBytes[i])
+		tOut = tOut + tDigits[Floor(nB / 16) + 1] + tDigits[(nB % 16) + 1]
+	end
+	return tOut
+end
+
+func B64(tBytes)
+	tAl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	tOut = ""
+	nN = Len(tBytes)
+	nI = 1
+	while nI <= nN
+		nB0 = Ascii(tBytes[nI])
+		nB1 = 0
+		nB2 = 0
+		if nI + 1 <= nN
+			nB1 = Ascii(tBytes[nI + 1])
+		end
+		if nI + 2 <= nN
+			nB2 = Ascii(tBytes[nI + 2])
+		end
+		tOut = tOut + tAl[Floor(nB0 / 4) + 1] + tAl[(nB0 % 4) * 16 + Floor(nB1 / 16) + 1]
+		if nI + 1 <= nN
+			tOut = tOut + tAl[(nB1 % 16) * 4 + Floor(nB2 / 64) + 1]
+		else
+			tOut = tOut + "="
+		end
+		if nI + 2 <= nN
+			tOut = tOut + tAl[(nB2 % 64) + 1]
+		else
+			tOut = tOut + "="
+		end
+		nI = nI + 3
+	end
+	return tOut
+end
+
+# a list answer as text: numbers as Haro writes them, texts as they are, lists in brackets, items joined by ,
+func Flat(xList)
+	if not IsList(xList)
+		return "(not a list: " + String(xList) + ")"
+	end
+	tOut = ""
+	nN = Len(xList)
+	for i = 1 to nN
+		if i > 1
+			tOut = tOut + ","
+		end
+		xItem = xList[i]
+		if IsList(xItem)
+			tOut = tOut + "[" + Flat(xItem) + "]"
+		elseif IsNumber(xItem)
+			tOut = tOut + String(xItem)
+		else
+			tOut = tOut + xItem
+		end
+	end
+	return tOut
+end
+
+# every value of a grid, row by row, joined by ,
+func GridText(nG)
+	tOut = ""
+	nR = stzengineimagegridrows(nG)
+	nC = stzengineimagegridcols(nG)
+	for i = 1 to nR
+		for j = 1 to nC
+			if tOut != ""
+				tOut = tOut + ","
+			end
+			tOut = tOut + String(stzengineimagegridat(nG, i, j))
+		end
+	end
+	return tOut
+end
+
+func Img(nW, nH, nC, tHex)
+	return stzengineimagefromraw(nW, nH, nC, Unhex(tHex))
+end
+
+func RawHex(nImg)
+	return ToHex(stzengineimageraw(nImg))
+end
+
+func Shape(nImg)
+	return String(stzengineimagewidth(nImg)) + "x" + String(stzengineimageheight(nImg)) + "x" + String(stzengineimagechannels(nImg))
+end
+
+func LastErr
+	return stzengineimagelasterror()
+end
+
+# the answer of a refused call and the error it leaves: "0|image: ..."
+func Refusal(xGot)
+	return String(xGot) + "|" + stzengineimagelasterror()
+end
+
+func Positive(xNum)
+	return IsNumber(xNum) and xNum > 0
+end
+
+func Decoded(tHex)
+	nImg = stzengineimagedecode(Unhex(tHex))
+	return Shape(nImg) + ":" + RawHex(nImg)
+end
+
+# a QR module matrix ("0101...;...") drawn 4 pixels a module inside a quiet zone of 4 modules: 116 x 116, one channel
+func QrImage(tMods)
+	tWhiteRow = Copy(Char(255), 116)
+	tQuiet = Copy(Char(255), 16)
+	tOut = Copy(tWhiteRow, 16)
+	tRow = tQuiet
+	nN = Len(tMods)
+	for i = 1 to nN
+		tC = tMods[i]
+		if tC = ";"
+			tOut = tOut + Copy(tRow + tQuiet, 4)
+			tRow = tQuiet
+		elseif tC = "1"
+			tRow = tRow + Copy(Char(0), 4)
+		else
+			tRow = tRow + Copy(Char(255), 4)
+		end
+	end
+	tOut = tOut + Copy(tRow + tQuiet, 4) + Copy(tWhiteRow, 16)
+	return stzengineimagefromraw(116, 116, 1, tOut)
+end
+
+# a 1D code's modules ("1" dark) drawn 2 pixels a module, 24 rows, a quiet zone of 20 pixels each side
+func BarImage(tMods)
+	tRow = Copy(Char(255), 20)
+	nN = Len(tMods)
+	for i = 1 to nN
+		if tMods[i] = "1"
+			tRow = tRow + Copy(Char(0), 2)
+		else
+			tRow = tRow + Copy(Char(255), 2)
+		end
+	end
+	tRow = tRow + Copy(Char(255), 20)
+	return stzengineimagefromraw(Len(tRow), 24, 1, Copy(tRow, 24))
+end
+
+# the codes of a picture as "kind:text" joined by ;
+func CodeText(nImg)
+	xAll = stzengineimagecodes(nImg)
+	if not IsList(xAll)
+		return "(not a list)"
+	end
+	tOut = ""
+	nN = Len(xAll)
+	for i = 1 to nN
+		if i > 1
+			tOut = tOut + ";"
+		end
+		tOut = tOut + xAll[i][1] + ":" + xAll[i][2]
+	end
+	return tOut
+end
+
+# E (17 x 16 RGB, 272 colours), and with nAlpha > 0 the same with that alpha
+func EBytes(nAlpha)
+	tOut = ""
+	for nY = 0 to 15
+		for nX = 0 to 16
+			tOut = tOut + Char(nX * 15) + Char(nY * 16) + Char(((nX + nY) * 7) % 256)
+			if nAlpha > 0
+				tOut = tOut + Char(nAlpha)
+			end
+		end
+	end
+	return tOut
+end
+
+# the 32 x 32 pattern of the perceptual hash, each pixel drawn nScale x nScale
+func PhBytes(nScale)
+	tOut = ""
+	nSide = 32 * nScale
+	for nY = 0 to nSide - 1
+		for nX = 0 to nSide - 1
+			nPx = Floor(nX / nScale)
+			nPy = Floor(nY / nScale)
+			tOut = tOut + Char(((nPx * 37 + nPy * 11 + (nPx * nPy) % 23) * 7) % 256)
+		end
+	end
+	return tOut
+end
+
+# ---- scene 0: the seam (79) -------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	nS = 0
+	nB = 0
+	nG = 0
+	try
+		stzengineimagenew(0, 1, 1, 0)
+		Chk("stzengineimagelasterror answers why the last call was refused", stzengineimagelasterror(), "image: a size of 0 x 1 has no pixel")
+	catch e
+		Raised("stzengineimagelasterror", e)
+	end
+	try
+		Chk("stzengineimagenew answers a handle", Positive(stzengineimagenew(2, 2, 1, 7)), true)
+	catch e
+		Raised("stzengineimagenew", e)
+	end
+	try
+		nS = stzengineimagefromraw(3, 2, 1, Unhex("0a141e28323c"))
+		Chk("stzengineimagefromraw answers a handle", Positive(nS), true)
+	catch e
+		Raised("stzengineimagefromraw", e)
+	end
+	try
+		Chk("stzengineimagefree answers 1", stzengineimagefree(stzengineimagenew(1, 1, 1, 0)), 1)
+	catch e
+		Raised("stzengineimagefree", e)
+	end
+	try
+		Chk("stzengineimagetake answers 1", stzengineimagetake(stzengineimagenew(1, 1, 1, 0), stzengineimagenew(2, 1, 1, 5)), 1)
+	catch e
+		Raised("stzengineimagetake", e)
+	end
+	try
+		Chk("stzengineimagelive answers a count of at least 3", stzengineimagelive() >= 3, true)
+	catch e
+		Raised("stzengineimagelive", e)
+	end
+	try
+		nB = stzengineimagenew(3, 3, 3, 0)
+		Chk("stzengineimagebox answers 1", stzengineimagebox(nB, 0, 0, 1, 1, 0, 0, 0, 1), 1)
+	catch e
+		Raised("stzengineimagebox", e)
+	end
+	try
+		Chk("stzengineimagedot answers 1", stzengineimagedot(nB, 1, 1, 1, 255, 0, 0), 1)
+	catch e
+		Raised("stzengineimagedot", e)
+	end
+	try
+		Chk("stzengineimagedecode answers a handle", Positive(stzengineimagedecode(Unhex("89504e470d0a1a0a0000000d4948445200000003000000020803000000aaaa962800000012504c54450a0a0a1414141e1e1e2828283232323c3c3c8735167e0000001049444154789c63646064646466640400002b000ae05fe4cd0000000049454e44ae426082"))), true)
+	catch e
+		Raised("stzengineimagedecode", e)
+	end
+	try
+		Chk("stzengineimageload of a missing file answers 0", stzengineimageload($tTmpDir + $tSep + "none.png"), 0)
+	catch e
+		Raised("stzengineimageload", e)
+	end
+	try
+		Chk("stzengineimagedecodekeep answers a handle", Positive(stzengineimagedecodekeep(Unhex("89504e470d0a1a0a0000000d4948445200000003000000020803000000aaaa962800000012504c54450a0a0a1414141e1e1e2828283232323c3c3c8735167e0000001049444154789c63646064646466640400002b000ae05fe4cd0000000049454e44ae426082"))), true)
+	catch e
+		Raised("stzengineimagedecodekeep", e)
+	end
+	try
+		Chk("stzengineimageloadkeep of a missing file answers 0", stzengineimageloadkeep($tTmpDir + $tSep + "none.png"), 0)
+	catch e
+		Raised("stzengineimageloadkeep", e)
+	end
+	try
+		Chk("stzengineimagecodes answers an empty list for a picture with no code", Flat(stzengineimagecodes(nS)), "")
+	catch e
+		Raised("stzengineimagecodes", e)
+	end
+	try
+		Chk("stzengineimagelaplacianvar answers the variance", stzengineimagelaplacianvar(nS), "3866.6666666666665")
+	catch e
+		Raised("stzengineimagelaplacianvar", e)
+	end
+	try
+		Chk("stzengineimagephash answers 16 hex digits", Len(stzengineimagephash(nS)), 16)
+	catch e
+		Raised("stzengineimagephash", e)
+	end
+	try
+		Chk("stzengineimageorientation answers 1", stzengineimageorientation(nS), 1)
+	catch e
+		Raised("stzengineimageorientation", e)
+	end
+	try
+		Chk("stzengineimageorientationapplied answers 0", stzengineimageorientationapplied(nS), 0)
+	catch e
+		Raised("stzengineimageorientationapplied", e)
+	end
+	try
+		Chk("stzengineimagetopng answers the PNG", ToHex(stzengineimagetopng(nS)), "89504e470d0a1a0a0000000d4948445200000003000000020803000000aaaa962800000012504c54450a0a0a1414141e1e1e2828283232323c3c3c8735167e0000001049444154789c63646064646466640400002b000ae05fe4cd0000000049454e44ae426082")
+	catch e
+		Raised("stzengineimagetopng", e)
+	end
+	try
+		Chk("stzengineimagesavepng answers 1", stzengineimagesavepng(nS, $tTmpDir + $tSep + "seam.png"), 1)
+		Remove($tTmpDir + $tSep + "seam.png")
+	catch e
+		Raised("stzengineimagesavepng", e)
+	end
+	try
+		Chk("stzengineimagesavebmp answers 1", stzengineimagesavebmp(nS, $tTmpDir + $tSep + "seam.bmp"), 1)
+		Remove($tTmpDir + $tSep + "seam.bmp")
+	catch e
+		Raised("stzengineimagesavebmp", e)
+	end
+	try
+		Chk("stzengineimagewidth answers 3", stzengineimagewidth(nS), 3)
+	catch e
+		Raised("stzengineimagewidth", e)
+	end
+	try
+		Chk("stzengineimageheight answers 2", stzengineimageheight(nS), 2)
+	catch e
+		Raised("stzengineimageheight", e)
+	end
+	try
+		Chk("stzengineimagechannels answers 1", stzengineimagechannels(nS), 1)
+	catch e
+		Raised("stzengineimagechannels", e)
+	end
+	try
+		Chk("stzengineimageat answers 50 at (2, 2)", stzengineimageat(nS, 2, 2, 1), 50)
+	catch e
+		Raised("stzengineimageat", e)
+	end
+	try
+		Chk("stzengineimageraw answers the bytes", ToHex(stzengineimageraw(nS)), "0a141e28323c")
+	catch e
+		Raised("stzengineimageraw", e)
+	end
+	try
+		Chk("stzengineimageconvert answers a handle", Positive(stzengineimageconvert(nS, 3)), true)
+	catch e
+		Raised("stzengineimageconvert", e)
+	end
+	try
+		Chk("stzengineimageinvert answers a handle", Positive(stzengineimageinvert(nS)), true)
+	catch e
+		Raised("stzengineimageinvert", e)
+	end
+	try
+		Chk("stzengineimagecrop answers a handle", Positive(stzengineimagecrop(nS, 1, 1, 2, 2)), true)
+	catch e
+		Raised("stzengineimagecrop", e)
+	end
+	try
+		Chk("stzengineimageflip answers a handle", Positive(stzengineimageflip(nS, 1)), true)
+	catch e
+		Raised("stzengineimageflip", e)
+	end
+	try
+		Chk("stzengineimagerotate answers a handle", Positive(stzengineimagerotate(nS, 1)), true)
+	catch e
+		Raised("stzengineimagerotate", e)
+	end
+	try
+		Chk("stzengineimageresize answers a handle", Positive(stzengineimageresize(nS, 6, 4, 1)), true)
+	catch e
+		Raised("stzengineimageresize", e)
+	end
+	try
+		Chk("stzengineimageblur answers a handle", Positive(stzengineimageblur(nS, 1)), true)
+	catch e
+		Raised("stzengineimageblur", e)
+	end
+	try
+		Chk("stzengineimageotsu answers the split", stzengineimageotsu(nS), 30)
+	catch e
+		Raised("stzengineimageotsu", e)
+	end
+	try
+		Chk("stzengineimagethreshold answers a handle", Positive(stzengineimagethreshold(nS, 30)), true)
+	catch e
+		Raised("stzengineimagethreshold", e)
+	end
+	try
+		Chk("stzengineimagehistogram answers a grid", Positive(stzengineimagehistogram(nS, 0)), true)
+	catch e
+		Raised("stzengineimagehistogram", e)
+	end
+	try
+		nG = stzengineimagetogrid(nS, 0)
+		Chk("stzengineimagetogrid answers a grid", Positive(nG), true)
+	catch e
+		Raised("stzengineimagetogrid", e)
+	end
+	try
+		Chk("stzengineimagefromgrid answers a handle", Positive(stzengineimagefromgrid(nG)), true)
+	catch e
+		Raised("stzengineimagefromgrid", e)
+	end
+	try
+		Chk("stzengineimagefromgridscaled answers a handle", Positive(stzengineimagefromgridscaled(nG)), true)
+	catch e
+		Raised("stzengineimagefromgridscaled", e)
+	end
+	try
+		Chk("stzengineimagegridrows answers 2", stzengineimagegridrows(nG), 2)
+	catch e
+		Raised("stzengineimagegridrows", e)
+	end
+	try
+		Chk("stzengineimagegridcols answers 3", stzengineimagegridcols(nG), 3)
+	catch e
+		Raised("stzengineimagegridcols", e)
+	end
+	try
+		Chk("stzengineimagegridat answers 60 at (2, 3)", stzengineimagegridat(nG, 2, 3), 60)
+	catch e
+		Raised("stzengineimagegridat", e)
+	end
+	try
+		Chk("stzengineimagegridmax answers 60", stzengineimagegridmax(nG), 60)
+	catch e
+		Raised("stzengineimagegridmax", e)
+	end
+	try
+		Chk("stzengineimagegridmin answers 10", stzengineimagegridmin(nG), 10)
+	catch e
+		Raised("stzengineimagegridmin", e)
+	end
+	try
+		Chk("stzengineimagegridsum answers 210", stzengineimagegridsum(nG), 210)
+	catch e
+		Raised("stzengineimagegridsum", e)
+	end
+	try
+		Chk("stzengineimagegridfree answers 1", stzengineimagegridfree(stzengineimagetogrid(nS, 0)), 1)
+	catch e
+		Raised("stzengineimagegridfree", e)
+	end
+	try
+		Chk("stzengineimagegridlive answers a count of at least 1", stzengineimagegridlive() >= 1, true)
+	catch e
+		Raised("stzengineimagegridlive", e)
+	end
+	try
+		Chk("stzengineimagesavejpeg answers 1", stzengineimagesavejpeg(nS, $tTmpDir + $tSep + "seam.jpg", 90), 1)
+		Remove($tTmpDir + $tSep + "seam.jpg")
+	catch e
+		Raised("stzengineimagesavejpeg", e)
+	end
+	try
+		Chk("stzengineimagetojpeg answers a JPEG stream", Left(ToHex(stzengineimagetojpeg(nS, 90)), 4), "ffd8")
+	catch e
+		Raised("stzengineimagetojpeg", e)
+	end
+	try
+		Chk("stzengineimagetodatauri answers a data URI", Left(stzengineimagetodatauri(nS, 0), 22), "data:image/png;base64,")
+	catch e
+		Raised("stzengineimagetodatauri", e)
+	end
+	try
+		Chk("stzengineimagewithmask answers a handle", Positive(stzengineimagewithmask(nS, nS)), true)
+	catch e
+		Raised("stzengineimagewithmask", e)
+	end
+	try
+		Chk("stzengineimagemaskiou answers 1 for two equal masks", stzengineimagemaskiou("ab", "ab", 0), 1)
+	catch e
+		Raised("stzengineimagemaskiou", e)
+	end
+	try
+		Chk("stzengineimagegridfromf32 answers a grid", Positive(stzengineimagegridfromf32(1, 2, Unhex("0000c03f000010c0"))), true)
+	catch e
+		Raised("stzengineimagegridfromf32", e)
+	end
+	try
+		Chk("stzengineimagegridmeanbymask answers the two means", Flat(stzengineimagegridmeanbymask(nG, nS, 0)), "35,0")
+	catch e
+		Raised("stzengineimagegridmeanbymask", e)
+	end
+	try
+		Chk("stzengineimagemorph answers a handle", Positive(stzengineimagemorph(nS, 0, 0, 3)), true)
+	catch e
+		Raised("stzengineimagemorph", e)
+	end
+	try
+		Chk("stzengineimagemedian answers a handle", Positive(stzengineimagemedian(nS, 3)), true)
+	catch e
+		Raised("stzengineimagemedian", e)
+	end
+	try
+		Chk("stzengineimageequalize answers a handle", Positive(stzengineimageequalize(nS)), true)
+	catch e
+		Raised("stzengineimageequalize", e)
+	end
+	try
+		Chk("stzengineimagesobel answers a grid", Positive(stzengineimagesobel(nS, 1, 0, 0)), true)
+	catch e
+		Raised("stzengineimagesobel", e)
+	end
+	try
+		Chk("stzengineimagecanny answers a handle", Positive(stzengineimagecanny(nS, 10, 20, 0)), true)
+	catch e
+		Raised("stzengineimagecanny", e)
+	end
+	try
+		Chk("stzengineimageintegral answers a grid", Positive(stzengineimageintegral(nS)), true)
+	catch e
+		Raised("stzengineimageintegral", e)
+	end
+	try
+		Chk("stzengineimageadaptivemean answers a handle", Positive(stzengineimageadaptivemean(nS, 3, 0)), true)
+	catch e
+		Raised("stzengineimageadaptivemean", e)
+	end
+	try
+		Chk("stzengineimagesauvola answers a handle", Positive(stzengineimagesauvola(nS, 3, 0.2, 128)), true)
+	catch e
+		Raised("stzengineimagesauvola", e)
+	end
+	try
+		Chk("stzengineimagematchtemplate answers a grid", Positive(stzengineimagematchtemplate(nS, nS)), true)
+	catch e
+		Raised("stzengineimagematchtemplate", e)
+	end
+	try
+		Chk("stzengineimagecomponents answers two grids", Len(stzengineimagecomponents(nS, 1)), 2)
+	catch e
+		Raised("stzengineimagecomponents", e)
+	end
+	try
+		Chk("stzengineimagecomponentat answers a handle", Positive(stzengineimagecomponentat(nS, 1, 1, 0)), true)
+	catch e
+		Raised("stzengineimagecomponentat", e)
+	end
+	try
+		Chk("stzengineimagedepthscore answers an empty list when no pixel is valid", Flat(stzengineimagedepthscore(0, nG, nS)), "")
+	catch e
+		Raised("stzengineimagedepthscore", e)
+	end
+	try
+		Chk("stzengineimagetextluminance answers six facts", Len(stzengineimagetextluminance(nS, 0, 0, 2, 1)), 6)
+	catch e
+		Raised("stzengineimagetextluminance", e)
+	end
+	try
+		Chk("stzengineimagefft2 answers a grid", Positive(stzengineimagefft2(nS, 0, 0)), true)
+	catch e
+		Raised("stzengineimagefft2", e)
+	end
+	try
+		Chk("stzengineimagegridargmax answers [row, column, value]", Flat(stzengineimagegridargmax(nG)), "2,3,60")
+	catch e
+		Raised("stzengineimagegridargmax", e)
+	end
+	try
+		Chk("stzengineimagecompare answers four zeros for a picture and itself", Flat(stzengineimagecompare(nS, nS)), "0,0,0,0")
+	catch e
+		Raised("stzengineimagecompare", e)
+	end
+	try
+		Chk("stzengineimageforeground answers a handle", Positive(stzengineimageforeground(nS, 0)), true)
+	catch e
+		Raised("stzengineimageforeground", e)
+	end
+	try
+		Chk("stzengineimageforegroundtolerance answers a number", IsNumber(stzengineimageforegroundtolerance()), true)
+	catch e
+		Raised("stzengineimageforegroundtolerance", e)
+	end
+	try
+		Chk("stzengineimagewarp answers a handle", Positive(stzengineimagewarp(nS, 0, 3, 2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1)), true)
+	catch e
+		Raised("stzengineimagewarp", e)
+	end
+	try
+		Chk("stzengineimageperspectivefrom answers 9 numbers", Len(stzengineimageperspectivefrom("0 0;1 0;1 1;0 1", "0 0;2 0;2 2;0 2")), 9)
+	catch e
+		Raised("stzengineimageperspectivefrom", e)
+	end
+	try
+		Chk("stzengineimageaffinefrom answers 9 numbers", Len(stzengineimageaffinefrom("0 0;1 0;0 1", "1 1;2 1;1 2")), 9)
+	catch e
+		Raised("stzengineimageaffinefrom", e)
+	end
+	try
+		Chk("stzengineimagerotationmatrix answers 9 numbers", Len(stzengineimagerotationmatrix(0, 0, 0, 1)), 9)
+	catch e
+		Raised("stzengineimagerotationmatrix", e)
+	end
+	try
+		Chk("stzengineimagecontours answers one contour", Len(stzengineimagecontours(nS, 1)), 1)
+	catch e
+		Raised("stzengineimagecontours", e)
+	end
+	try
+		Chk("stzengineimageapproxpoly answers 3 points", Len(stzengineimageapproxpoly("0 0;1 0;1 1", 0)), 3)
+	catch e
+		Raised("stzengineimageapproxpoly", e)
+	end
+	try
+		Chk("stzengineimageconvexhull answers 3 points", Len(stzengineimageconvexhull("0 0;1 0;1 1")), 3)
+	catch e
+		Raised("stzengineimageconvexhull", e)
+	end
+	try
+		Chk("stzengineimageminarearect answers 4 corners and an area", Len(stzengineimageminarearect("0 0;1 0;1 1;0 1")), 5)
+	catch e
+		Raised("stzengineimageminarearect", e)
+	end
+end
+
+# ---- scene 1: handles ---------------------------------------------------------------------------------------------------------
+
+func SceneHandles
+	nBase = stzengineimagelive()
+	nA = stzengineimagenew(4, 3, 3, 9)
+	Chk("new 4 x 3 x 3 filled with 9: 4 x 3 x 3", Shape(nA), "4x3x3")
+	Chk("  its 36 bytes are 9", RawHex(nA), Copy("09", 36))
+	Chk("  at (4, 3), channel 3: 9", stzengineimageat(nA, 4, 3, 3), 9)
+	Chk("  at (5, 1), past the width: -1", stzengineimageat(nA, 5, 1, 1), -1)
+	Chk("  at (1, 1), channel 4, past the channels: -1", stzengineimageat(nA, 1, 1, 4), -1)
+	Chk("  at (0, 1): -1", stzengineimageat(nA, 0, 1, 1), -1)
+	Chk("live counts it: one more than before", stzengineimagelive() - nBase, 1)
+	Chk("new 0 x 3: refused", Refusal(stzengineimagenew(0, 3, 1, 0)), "0|image: a size of 0 x 3 has no pixel")
+	Chk("new with 2 channels: refused by name", Refusal(stzengineimagenew(2, 2, 2, 0)), "0|image: 2 channels -- an image has 1, 3 or 4")
+	Chk("new with 300 channels: read as 0, refused", Refusal(stzengineimagenew(2, 2, 300, 0)), "0|image: 0 channels -- an image has 1, 3 or 4")
+	nW = stzengineimagenew(2, 1, 1, 999)
+	Chk("new with fill 999: the fill clamps to 255", RawHex(nW), "ffff")
+	nR = Img(3, 2, 1, "0a141e28323c")
+	Chk("fromraw 3 x 2 x 1: the bytes kept", RawHex(nR), "0a141e28323c")
+	Chk("  at (2, 2): 50", stzengineimageat(nR, 2, 2, 1), 50)
+	Chk("fromraw of 3 bytes for 2 x 2 x 1: refused, saying what was given and needed", Refusal(stzengineimagefromraw(2, 2, 1, "abc")), "0|image: 3 bytes given, 2 x 2 x 1 needs 4")
+	Chk("fromraw with 5 channels: the channels refused first", Refusal(stzengineimagefromraw(2, 2, 5, "abcd")), "0|image: 5 channels -- an image has 1, 3 or 4")
+	Chk("fromraw of width 0: refused", Refusal(stzengineimagefromraw(0, 2, 1, "")), "0|image: 0 bytes given, 0 x 2 x 1 needs 0")
+	Chk("free: 1", stzengineimagefree(nA), 1)
+	Chk("free again: 0, the handle is retired", stzengineimagefree(nA), 0)
+	Chk("a retired handle is no image: width 0, height 0, channels 0", Shape(nA), "0x0x0")
+	Chk("  at answers -1", stzengineimageat(nA, 1, 1, 1), -1)
+	Chk("  raw answers nothing", stzengineimageraw(nA), "")
+	nN = stzengineimagenew(1, 1, 1, 0)
+	Chk("a new image never takes a retired handle's number", nN = nA, false)
+	Chk("  and the retired one stays dead", stzengineimagewidth(nA), 0)
+	Chk("the handle 0: free 0, width 0, at -1, raw nothing", String(stzengineimagefree(0)) + "," + String(stzengineimagewidth(0)) + "," + String(stzengineimageat(0, 1, 1, 1)) + "," + stzengineimageraw(0), "0,0,-1,")
+	Chk("the handle 12345, never made: width 0", stzengineimagewidth(12345), 0)
+	nT1 = stzengineimagenew(2, 2, 1, 5)
+	nT2 = stzengineimagefromraw(1, 1, 3, "xyz")
+	Chk("take: 1", stzengineimagetake(nT1, nT2), 1)
+	Chk("  the target now holds the source: 1 x 1 x 3, xyz", Shape(nT1) + ":" + stzengineimageraw(nT1), "1x1x3:xyz")
+	Chk("  the source is retired", stzengineimagewidth(nT2), 0)
+	Chk("take of itself: refused", Refusal(stzengineimagetake(nT1, nT1)), "0|image: an image cannot take itself")
+	Chk("take from no image: refused", Refusal(stzengineimagetake(nT1, 12345)), "0|image: no such image (the source)")
+	Chk("take into no image: refused", Refusal(stzengineimagetake(12345, nT1)), "0|image: no such image (the target)")
+	Chk("a made image is upright: orientation 1, applied 0", String(stzengineimageorientation(nT1)) + "," + String(stzengineimageorientationapplied(nT1)), "1,0")
+	Chk("orientation of no image: 0", stzengineimageorientation(0), 0)
+	stzengineimagefree(nW)
+	stzengineimagefree(nR)
+	stzengineimagefree(nN)
+	stzengineimagefree(nT1)
+	Chk("live is back where the scene began", stzengineimagelive(), nBase)
+end
+
+# ---- scene 2: codecs out ------------------------------------------------------------------------------------------------------
+
+func SceneCodecsOut
+	nIA = Img(3, 2, 1, "0a141e28323c")
+	nIC = Img(2, 2, 3, "ff000000ff000000ffffffff")
+	nID = Img(2, 1, 4, "0102030405060708")
+	tE = EBytes(0)
+	tF = EBytes(200)
+	nIE = stzengineimagefromraw(17, 16, 3, tE)
+	nIF = stzengineimagefromraw(17, 16, 4, tF)
+	Chk("topng of A (3 x 2 gray, 6 levels): indexed, each row's filter chosen, byte for byte", ToHex(stzengineimagetopng(nIA)), "89504e470d0a1a0a0000000d4948445200000003000000020803000000aaaa962800000012504c54450a0a0a1414141e1e1e2828283232323c3c3c8735167e0000001049444154789c63646064646466640400002b000ae05fe4cd0000000049454e44ae426082")
+	Chk("topng of C (2 x 2 RGB, 4 colours): indexed", ToHex(stzengineimagetopng(nIC)), "89504e470d0a1a0a0000000d49484452000000020000000208030000004568fd160000000c504c5445ff000000ff000000fffffffffb0060f60000000e49444154789c63606064646204000012000622610b2c0000000049454e44ae426082")
+	Chk("topng of D (2 x 1 RGBA, alpha below 255): indexed with a tRNS chunk", ToHex(stzengineimagetopng(nID)), "89504e470d0a1a0a0000000d4948445200000002000000010803000000c3fc8fb800000006504c5445010203050607c8bb662a0000000274524e5304081c24800e0000000b49444154789c636060040000040002bf7a3f4a0000000049454e44ae426082")
+	Chk("topng of E (17 x 16 RGB, 272 colours, opaque): truecolour without the alpha channel, Paeth", ToHex(stzengineimagetopng(nIE)), "89504e470d0a1a0a0000000d49484452000000110000001008020000007f5303080000001f49444154789c63616060e067602709b13008b03330908646f58cea198e7a00e1dd098ae8723f620000000049454e44ae426082")
+	Chk("topng of F (the same, alpha 200): RGBA", ToHex(stzengineimagetopng(nIF)), "89504e470d0a1a0a0000000d4948445200000011000000100806000000f031945f0000002449444154789c6361606038c1cfc0ce400966611060079a43191e3564d490514386ba2100c9440a52935f781d0000000049454e44ae426082")
+	Chk("topng of no image: nothing", stzengineimagetopng(0), "")
+	nX = stzengineimagedecode(stzengineimagetopng(nIA))
+	Chk("decode of topng(A): an indexed PNG reads as RGB, the gray repeated", Shape(nX) + ":" + RawHex(nX), "3x2x3:0a0a0a1414141e1e1e2828283232323c3c3c")
+	Chk("decode of topng(C): the bytes back", RawHex(stzengineimagedecode(stzengineimagetopng(nIC))), "ff000000ff000000ffffffff")
+	Chk("decode of topng(D): indexed with tRNS reads as RGBA, the bytes back", RawHex(stzengineimagedecode(stzengineimagetopng(nID))), "0102030405060708")
+	Chk("decode of topng(E): the bytes back", stzengineimageraw(stzengineimagedecode(stzengineimagetopng(nIE))) = tE, true)
+	Chk("decode of topng(F): the bytes back", stzengineimageraw(stzengineimagedecode(stzengineimagetopng(nIF))) = tF, true)
+	tP = $tTmpDir + $tSep + "a.png"
+	Chk("savepng: 1", stzengineimagesavepng(nIA, tP), 1)
+	Chk("  the file holds topng's bytes", ToHex(Read(tP)), "89504e470d0a1a0a0000000d4948445200000003000000020803000000aaaa962800000012504c54450a0a0a1414141e1e1e2828283232323c3c3c8735167e0000001049444154789c63646064646466640400002b000ae05fe4cd0000000049454e44ae426082")
+	Chk("load: the picture back, in RGB", RawHex(stzengineimageload(tP)), "0a0a0a1414141e1e1e2828283232323c3c3c")
+	Chk("loadkeep: the same", RawHex(stzengineimageloadkeep(tP)), "0a0a0a1414141e1e1e2828283232323c3c3c")
+	tB = $tTmpDir + $tSep + "a.bmp"
+	Chk("savebmp of A: 1", stzengineimagesavebmp(nIA, tB), 1)
+	Chk("  the file: 24-bit, rows bottom-up and padded to 4 bytes, gray repeated", ToHex(Read(tB)), "424d4e0000000000000036000000280000000300000002000000010018000000000018000000000000000000000000000000000000002828283232323c3c3c0000000a0a0a1414141e1e1e000000")
+	Chk("load of that BMP: A in RGB", RawHex(stzengineimageload(tB)), "0a0a0a1414141e1e1e2828283232323c3c3c")
+	tB2 = $tTmpDir + $tSep + "c.bmp"
+	stzengineimagesavebmp(nIC, tB2)
+	Chk("savebmp of C: BGR, bottom-up", ToHex(Read(tB2)), "424d46000000000000003600000028000000020000000200000001001800000000001000000000000000000000000000000000000000ff0000ffffff00000000ff00ff000000")
+	nJ = stzengineimagenew(16, 16, 1, 128)
+	tJ = $tTmpDir + $tSep + "g.jpg"
+	Chk("savejpeg at quality 90: 1", stzengineimagesavejpeg(nJ, tJ, 90), 1)
+	nJL = stzengineimageload(tJ)
+	Chk("  loaded: 16 x 16, three channels (stb_image_write writes YCbCr)", Shape(nJL), "16x16x3")
+	Chk("  a flat 128 comes back 128 (a block of DC alone loses nothing)", RawHex(nJL), Copy("80", 768))
+	tJH = ToHex(stzengineimagetojpeg(nJ, 90))
+	Chk("tojpeg: a JPEG stream, FF D8 to FF D9", Left(tJH, 4) + Right(tJH, 4), "ffd8ffd9")
+	Chk("tojpeg at quality 500 clamps to 100: still a JPEG", Left(ToHex(stzengineimagetojpeg(nJ, 500)), 4), "ffd8")
+	Chk("tojpeg at quality -3 clamps to 1: still a JPEG", Left(ToHex(stzengineimagetojpeg(nJ, -3)), 4), "ffd8")
+	Chk("tojpeg of no image: nothing", stzengineimagetojpeg(0, 90), "")
+	Chk("todatauri at quality 0: the PNG in base64", stzengineimagetodatauri(nIA, 0), "data:image/png;base64," + B64(stzengineimagetopng(nIA)))
+	Chk("todatauri at quality 80: a JPEG data URI", Left(stzengineimagetodatauri(nIA, 80), 27), "data:image/jpeg;base64,/9j/")
+	Chk("todatauri of no image: nothing", stzengineimagetodatauri(0, 0), "")
+	Chk("savepng of no image: refused", Refusal(stzengineimagesavepng(0, $tTmpDir + $tSep + "z.png")), "0|image: no such image, or it could not be encoded")
+	Chk("savejpeg of no image: refused", Refusal(stzengineimagesavejpeg(0, $tTmpDir + $tSep + "z.jpg", 90)), "0|image: no such image, or it could not be encoded")
+	Chk("savebmp of no image: refused", Refusal(stzengineimagesavebmp(0, $tTmpDir + $tSep + "z.bmp")), "0|image: no such image")
+	tNo = $tTmpDir + $tSep + "nofolder" + $tSep + "x.png"
+	Chk("savepng into a folder that does not exist: refused, the path named", Refusal(stzengineimagesavepng(nIA, tNo)), "0|image: cannot write '" + tNo + "'")
+	tMiss = $tTmpDir + $tSep + "missing.png"
+	Chk("load of a missing file: refused, the path named", Refusal(stzengineimageload(tMiss)), "0|image: cannot read '" + tMiss + "'")
+	Chk("loadkeep of a missing file: the same", Refusal(stzengineimageloadkeep(tMiss)), "0|image: cannot read '" + tMiss + "'")
+	tLong = $tTmpDir + $tSep + Copy("x", 300) + ".png"
+	Chk("load of a path past 256 bytes: the error names it WHOLE (the Zig keeps its errors in 256 bytes)", Refusal(stzengineimageload(tLong)), "0|image: cannot read '" + tLong + "'")
+	Remove(tP)
+	Remove(tB)
+	Remove(tB2)
+	Remove(tJ)
+end
+
+# ---- scene 3: codecs in -------------------------------------------------------------------------------------------------------
+
+func SceneCodecsIn
+	Chk("decode of nothing: refused", Refusal(stzengineimagedecode("")), "0|image: nothing to decode")
+	Chk("decode of a text that is no picture: refused with stb_image's reason", Refusal(stzengineimagedecode("hello world, no picture")), "0|image: not a format stb_image reads (unknown image type)")
+	Chk("an RGB PNG made by hand", Decoded("89504e470d0a1a0a0000000d49484452000000030000000208020000001216f14d0000001c49444154789c6338c125227747c3c8e603032313734343c3afdf7f003f2007dec144ee180000000049454e44ae426082"), "3x2x3:c80a141edc28323cf0010203808080fafbfc")
+	Chk("a gray + alpha PNG widens to RGBA", Decoded("89504e470d0a1a0a0000000d4948445200000003000000020804000000377dae910000001649444154789c63e04a113921f79f4183c1c8c8c6060019f4036cbc6daf750000000049454e44ae426082"), "3x2x4:0a0a0a64141414c81e1e1eff28282800323232323c3c3c3c")
+	Chk("a 16-bit gray PNG keeps each sample's high byte", Decoded("89504e470d0a1a0a0000000d4948445200000003000000021000000000e88fe5850000001549444154789c631032597d96e13f10363430300200243604be13f256ca0000000049454e44ae426082"), "3x2x1:12ab00ff8000")
+	Chk("a BMP made by hand (24-bit, bottom-up, padded rows)", Decoded("424d4e000000000000003600000028000000030000000200000001001800000000001800000000000000000000000000000000000000030201808080fcfbfa000000140ac828dc1ef03c32000000"), "3x2x3:c80a141edc28323cf0010203808080fafbfc")
+	Chk("a TGA made by hand (true colour, top-left origin, BGR)", Decoded("000002000000000000000000030002001820140ac828dc1ef03c32030201808080fcfbfa"), "3x2x3:c80a141edc28323cf0010203808080fafbfc")
+	Chk("a GIF: four channels, alpha 255", Decoded("47494638376103000200810000ff000000ff000000ff0a141e2c0000000003000200000809000104103040408080003b"), "3x2x4:ff0000ff00ff00ff0000ffff0a141eff0000ffff00ff00ff")
+	Chk("a lossless RGB WebP: three channels, the pixels", Decoded("5249464650000000574542505650384c430000002f024000002f40906d934c60520739f36d6e42266d433d54d7cec99e9f7d8a1a4961ae58a0c9461696f8cd7f80ffcf8d35d4932c28641b014eed1ea223b988fec77a0100"), "3x2x3:c80a141edc28323cf0010203808080fafbfc")
+	Chk("a lossless RGBA WebP: four channels, the pixels", Decoded("5249464658000000574542505650384c4c0000002f024000102f40906d934c60520739f36d6e42266d433d54d7cec99e9f7d8a1a4961ae58a0c9461696f89149db409df79bac29db02fcff71b335acd76403856c23c0a9dd43742417d1ff582f"), "3x2x4:c80a14ff1edc2880323cf040010203ff808080c8fafbfc01")
+	Chk("an animated WebP: refused by name", Refusal(stzengineimagedecode(Unhex("52494646b400000057454250565038580a00000002000000020000010000414e494d06000000000000000000414e4d465a000000000000000000020000010000640000025650384c420000002f024000002f40906d938c6d20e739e22d6e43266d1ba51efacec454ec9a424692982b2cef5ba11ee531e63fc097108f4fdd7a1f14b28d0087ee3538908be87f4c2f414e4d4626000000000000000000020000010000640000005650384c0e0000002f02400000071011fd0f4444ff03"))), "0|image: webp: an animated WebP is not read (its frames need the demux library); convert one frame")
+	Chk("a gray JPEG of a flat 128: one channel, every pixel 128", Decoded("ffd8ffe000104a46494600010100000100010000ffdb0043000201010101010201010102020202020403020202020504040304060506060605060606070908060709070606080b08090a0a0a0a0a06080b0c0b0a0c090a0a0affc0000b080008000801011100ffc4001f0000010501010101010100000000000000000102030405060708090a0bffc400b5100002010303020403050504040000017d01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffda0008010100003f002bffd9"), "8x8x1:" + Copy("80", 64))
+	Chk("TIFF gray, uncompressed, little-endian", Decoded("49492a000e0000000a141e28323c090000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000100000011010400010000000800000015010300010000000100000016010300010000000200000017010400010000000600000000000000"), "3x2x1:0a141e28323c")
+	Chk("TIFF RGB, big-endian, two strips", Decoded("4d4d002a00000030c80a141edc28323cf0010203808080fafbfc00080008000800000008000000110000000900000009000901000003000000010003000001010003000000010002000001020003000000030000001a01030003000000010001000001060003000000010002000001110004000000020000002001150003000000010003000001160003000000010001000001170004000000020000002800000000"), "3x2x3:c80a141edc28323cf0010203808080fafbfc")
+	Chk("TIFF PackBits", Decoded("49492a00220000000bc80a141edc28323cf0010203fe8002fafbfc00080008000800090000010300010000000300000001010300010000000200000002010300030000001c00000003010300010000000580000006010300010000000200000011010400010000000800000015010300010000000300000016010300010000000200000017010400010000001300000000000000"), "3x2x3:c80a141edc28323cf0010203808080fafbfc")
+	Chk("TIFF LZW", Decoded("49492a00240000008032014140f37050321e3c0020201a021cfa7dbf2020080008000800090000010300010000000300000001010300010000000200000002010300030000001e00000003010300010000000500000006010300010000000200000011010400010000000800000015010300010000000300000016010300010000000200000017010400010000001600000000000000"), "3x2x3:c80a141edc28323cf0010203808080fafbfc")
+	Chk("TIFF Deflate (compression 8)", Decoded("49492a0028000000789c3bc125227747c3c8e6032313734343c3afdf7f003bb807de080008000800090000010300010000000300000001010300010000000200000002010300030000002200000003010300010000000800000006010300010000000200000011010400010000000800000015010300010000000300000016010300010000000200000017010400010000001a00000000000000"), "3x2x3:c80a141edc28323cf0010203808080fafbfc")
+	Chk("TIFF Deflate (compression 32946, the old number)", Decoded("49492a0028000000789c3bc125227747c3c8e6032313734343c3afdf7f003bb807de08000800080009000001030001000000030000000101030001000000020000000201030003000000220000000301030001000000b280000006010300010000000200000011010400010000000800000015010300010000000300000016010300010000000200000017010400010000001a00000000000000"), "3x2x3:c80a141edc28323cf0010203808080fafbfc")
+	Chk("TIFF LZW with the horizontal predictor", Decoded("49492a00260000008032014142b3482814303200202019fcfc7d3d1ecf9010000800080008000a000001030001000000030000000101030001000000020000000201030003000000200000000301030001000000050000000601030001000000020000001101040001000000080000001501030001000000030000001601030001000000020000001701040001000000170000003d010300010000000200000000000000"), "3x2x3:c80a141edc28323cf0010203808080fafbfc")
+	Chk("TIFF WhiteIsZero: the gray inverted", Decoded("49492a000e0000000a141e28323c090000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000000000011010400010000000800000015010300010000000100000016010300010000000200000017010400010000000600000000000000"), "3x2x1:f5ebe1d7cdc3")
+	Chk("TIFF palette: the colour map's high bytes", Decoded("49492a000e060000000102030201ffff000000000a0a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ffff0000141400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ffff1e1e0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a0000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000300000011010400010000000800000015010300010000000100000016010300010000000200000017010400010000000600000040010300000300000e00000000000000"), "3x2x3:ff000000ff000000ff0a141e0000ff00ff00")
+	Chk("TIFF gray + alpha widens to RGBA", Decoded("49492a00140000000a6414c81eff280032323c3c0a0000010300010000000300000001010300010000000200000002010300020000000800080003010300010000000100000006010300010000000100000011010400010000000800000015010300010000000200000016010300010000000200000017010400010000000c00000052010300010000000200000000000000"), "3x2x4:0a0a0a64141414c81e1e1eff28282800323232323c3c3c3c")
+	Chk("TIFF RGBA", Decoded("49492a0028000000c80a14ff1edc2880323cf040010203ff808080c8fafbfc0108000800080008000a0000010300010000000300000001010300010000000200000002010300040000002000000003010300010000000100000006010300010000000200000011010400010000000800000015010300010000000400000016010300010000000200000017010400010000001800000052010300010000000200000000000000"), "3x2x4:c80a14ff1edc2880323cf040010203ff808080c8fafbfc01")
+	Chk("TIFF tiled: refused by name", Refusal(stzengineimagedecode(Unhex("49492a000e0000000a141e28323c0b0000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000100000011010400010000000800000015010300010000000100000016010300010000000200000017010400010000000600000042010300010000001000000043010300010000001000000000000000"))), "0|image: tiff: tiles are not read (this file is tiled); convert it to strips")
+	Chk("TIFF of 16 bits a sample: refused", Refusal(stzengineimagedecode(Unhex("49492a0014000000000000000000000000000000090000010300010000000300000001010300010000000200000002010300010000001000000003010300010000000100000006010300010000000100000011010400010000000800000015010300010000000100000016010300010000000200000017010400010000000c00000000000000"))), "0|image: tiff: 16 bits per sample is not read (8 is)")
+	Chk("TIFF CMYK: refused", Refusal(stzengineimagedecode(Unhex("49492a00280000000000000000000000000000000000000000000000000000000800080008000800090000010300010000000300000001010300010000000200000002010300040000002000000003010300010000000100000006010300010000000500000011010400010000000800000015010300010000000400000016010300010000000200000017010400010000001800000000000000"))), "0|image: tiff: CMYK is not read")
+	Chk("TIFF YCbCr: refused", Refusal(stzengineimagedecode(Unhex("49492a0020000000000000000000000000000000000000000000080008000800090000010300010000000300000001010300010000000200000002010300030000001a00000003010300010000000100000006010300010000000600000011010400010000000800000015010300010000000300000016010300010000000200000017010400010000001200000000000000"))), "0|image: tiff: YCbCr is not read")
+	Chk("TIFF JPEG compression: refused", Refusal(stzengineimagedecode(Unhex("49492a000e000000000000000000090000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000700000006010300010000000100000011010400010000000800000015010300010000000100000016010300010000000200000017010400010000000600000000000000"))), "0|image: tiff: compression 7 is not read (none, PackBits, LZW and Deflate are)")
+	Chk("TIFF with separate planes: refused", Refusal(stzengineimagedecode(Unhex("49492a00200000000000000000000000000000000000000000000800080008000a0000010300010000000300000001010300010000000200000002010300030000001a0000000301030001000000010000000601030001000000020000001101040001000000080000001501030001000000030000001601030001000000020000001701040001000000120000001c010300010000000200000000000000"))), "0|image: tiff: separate colour planes are not read")
+	Chk("TIFF of floating samples: refused", Refusal(stzengineimagedecode(Unhex("49492a000e0000000000000000000a0000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000100000011010400010000000800000015010300010000000100000016010300010000000200000017010400010000000600000053010300010000000300000000000000"))), "0|image: tiff: floating-point and signed samples are not read")
+	Chk("TIFF of width 0: refused", Refusal(stzengineimagedecode(Unhex("49492a000e000000000000000000090000010300010000000000000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000100000011010400010000000800000015010300010000000100000016010300010000000200000017010400010000000600000000000000"))), "0|image: tiff: the picture has no size")
+	Chk("TIFF of mixed sample sizes: refused", Refusal(stzengineimagedecode(Unhex("49492a0020000000000000000000000000000000000000000000080010000800090000010300010000000300000001010300010000000200000002010300030000001a00000003010300010000000100000006010300010000000200000011010400010000000800000015010300010000000300000016010300010000000200000017010400010000001200000000000000"))), "0|image: tiff: samples of different sizes are not read")
+	Chk("TIFF photometric 7: refused", Refusal(stzengineimagedecode(Unhex("49492a000e000000000000000000090000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000700000011010400010000000800000015010300010000000100000016010300010000000200000017010400010000000600000000000000"))), "0|image: tiff: photometric interpretation 7 is not read")
+	Chk("TIFF palette without a map: refused", Refusal(stzengineimagedecode(Unhex("49492a000e000000000000000000090000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000300000011010400010000000800000015010300010000000100000016010300010000000200000017010400010000000600000000000000"))), "0|image: tiff: a palette picture needs one sample and a colour map")
+	Chk("TIFF palette with a short map: refused", Refusal(stzengineimagedecode(Unhex("49492a00660200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a00000103000100000003000000010103000100000002000000020103000100000008000000030103000100000001000000060103000100000003000000110104000100000008000000150103000100000001000000160103000100000002000000170104000100000006000000400103002c0100000e00000000000000"))), "0|image: tiff: the colour map is short")
+	Chk("TIFF gray of 3 samples: refused", Refusal(stzengineimagedecode(Unhex("49492a0020000000000000000000000000000000000000000000080008000800090000010300010000000300000001010300010000000200000002010300030000001a00000003010300010000000100000006010300010000000100000011010400010000000800000015010300010000000300000016010300010000000200000017010400010000001200000000000000"))), "0|image: tiff: a gray picture with 3 samples is not read")
+	Chk("TIFF RGB of 2 samples: refused", Refusal(stzengineimagedecode(Unhex("49492a0014000000000000000000000000000000090000010300010000000300000001010300010000000200000002010300020000000800080003010300010000000100000006010300010000000200000011010400010000000800000015010300010000000200000016010300010000000200000017010400010000000c00000000000000"))), "0|image: tiff: an RGB picture with 2 samples is not read")
+	Chk("TIFF of 65536 x 65536: too large", Refusal(stzengineimagedecode(Unhex("49492a000e00000000000000000009000001040001000000000001000101040001000000000001000201030001000000080000000301030001000000010000000601030001000000010000001101040001000000080000001501030001000000010000001601030001000000ffff000017010400010000000600000000000000"))), "0|image: tiff: the picture is too large")
+	Chk("TIFF of 2 strips and 1 offset: refused", Refusal(stzengineimagedecode(Unhex("49492a000e000000000000000000090000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000100000011010400010000000800000015010300010000000100000016010300010000000100000017010400010000000300000000000000"))), "0|image: tiff: 2 strips declared, 1 offsets given")
+	Chk("TIFF of 2 strips and no byte counts: refused", Refusal(stzengineimagedecode(Unhex("49492a00160000000a141e28323c080000000b000000080000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000100000011010400020000000e00000015010300010000000100000016010300010000000100000000000000"))), "0|image: tiff: no strip byte counts")
+	Chk("TIFF predictor 3: refused", Refusal(stzengineimagedecode(Unhex("49492a000e0000000a141e28323c0a000001030001000000030000000101030001000000020000000201030001000000080000000301030001000000010000000601030001000000010000001101040001000000080000001501030001000000010000001601030001000000020000001701040001000000060000003d010300010000000300000000000000"))), "0|image: tiff: predictor 3 is not read")
+	Chk("TIFF LZW strip that cannot be decoded: refused", Refusal(stzengineimagedecode(Unhex("49492a00140000008000ffffff00080008000800090000010300010000000300000001010300010000000200000002010300030000000e00000003010300010000000500000006010300010000000200000011010400010000000800000015010300010000000300000016010300010000000200000017010400010000000500000000000000"))), "0|image: tiff: strip 0 could not be decompressed (compression 5)")
+	Chk("TIFF directory cut short: refused", Refusal(stzengineimagedecode(Unhex("49492a00080000000500000000000000000000000000"))), "0|image: tiff: the directory is cut short")
+	Chk("PNG eXIf orientation 2 (mirror): turned on decode", Decoded("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a6558496649492a000800000001001201030001000000020000000000000033021fd30000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"), "3x2x1:1e140a3c3228")
+	Chk("PNG eXIf orientation 3 (half turn)", Decoded("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a655849664d4d002a00000008000101120003000000010003000000000000845f64ce0000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"), "3x2x1:3c32281e140a")
+	Chk("PNG eXIf orientation 4 (flip)", Decoded("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a6558496649492a0008000000010012010300010000000400000000000000f56d16540000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"), "3x2x1:28323c0a141e")
+	Chk("PNG eXIf orientation 5 (transpose)", Decoded("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a655849664d4d002a00000008000101120003000000010005000000000000e78f51f40000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"), "2x3x1:0a2814321e3c")
+	Chk("PNG eXIf orientation 6 (quarter turn clockwise)", Decoded("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a6558496649492a0008000000010012010300010000000600000000000000b74811290000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"), "2x3x1:280a32143c1e")
+	Chk("PNG eXIf orientation 7 (transverse)", Decoded("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a655849664d4d002a00000008000101120003000000010007000000000000701040dd0000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"), "2x3x1:3c1e3214280a")
+	Chk("PNG eXIf orientation 8 (quarter turn counter-clockwise)", Decoded("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a6558496649492a0008000000010012010300010000000800000000000000a2c2031b0000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"), "2x3x1:1e3c14320a28")
+	nO6 = stzengineimagedecode(Unhex("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a6558496649492a0008000000010012010300010000000600000000000000b74811290000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"))
+	Chk("  orientation 6 recorded, and applied", String(stzengineimageorientation(nO6)) + "," + String(stzengineimageorientationapplied(nO6)), "6,1")
+	nK6 = stzengineimagedecodekeep(Unhex("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a6558496649492a0008000000010012010300010000000600000000000000b74811290000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"))
+	Chk("decodekeep of the same: the pixels as stored, orientation 6 recorded, not applied", Shape(nK6) + ":" + RawHex(nK6) + ":" + String(stzengineimageorientation(nK6)) + "," + String(stzengineimageorientationapplied(nK6)), "3x2x1:0a141e28323c:6,0")
+	nO1 = stzengineimagedecode(Unhex("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a655849664d4d002a0000000800010112000300000001000100000000000013c075e70000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"))
+	Chk("PNG eXIf orientation 1: unchanged, not applied", RawHex(nO1) + ":" + String(stzengineimageorientationapplied(nO1)), "0a141e28323c:0")
+	Chk("PNG eXIf orientation 9, out of range: read as 1", stzengineimageorientation(stzengineimagedecode(Unhex("89504e470d0a1a0a0000000d4948445200000003000000020800000000b81f39c60000001a655849664d4d002a00000008000101120003000000010009000000000000202f3b800000001049444154789c63e0129163d030b20100027400d37e4c631a0000000049454e44ae426082"))), 1)
+	nT6 = stzengineimagedecode(Unhex("49492a000e0000000a141e28323c0a0000010300010000000300000001010300010000000200000002010300010000000800000003010300010000000100000006010300010000000100000011010400010000000800000012010300010000000600000015010300010000000100000016010300010000000200000017010400010000000600000000000000"))
+	Chk("TIFF with orientation 6 in its own directory: turned", Shape(nT6) + ":" + RawHex(nT6), "2x3x1:280a32143c1e")
+	nJ6 = stzengineimagedecode(Unhex("ffd8ffe000104a46494600010100000100010000ffe100224578696600004d4d002a00000008000101120003000000010006000000000000ffdb0043000201010101010201010102020202020403020202020504040304060506060605060606070908060709070606080b08090a0a0a0a0a06080b0c0b0a0c090a0a0affdb004301020202020202050303050a0706070a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0affc00011080002000303012200021101031101ffc4001f0000010501010101010100000000000000000102030405060708090a0bffc400b5100002010303020403050504040000017d01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffc4001f0100030101010101010101010000000000000102030405060708090a0bffc400b51100020102040403040705040400010277000102031104052131061241510761711322328108144291a1b1c109233352f0156272d10a162434e125f11718191a262728292a35363738393a434445464748494a535455565758595a636465666768696a737475767778797a82838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae2e3e4e5e6e7e8e9eaf2f3f4f5f6f7f8f9faffda000c03010002110311003f0028a28a00ffd9"))
+	Chk("JPEG with an EXIF orientation 6 in APP1: shown 2 x 3, recorded and applied", Shape(nJ6) + ":" + String(stzengineimageorientation(nJ6)) + "," + String(stzengineimageorientationapplied(nJ6)), "2x3x3:6,1")
+	nJK = stzengineimagedecodekeep(Unhex("ffd8ffe000104a46494600010100000100010000ffe100224578696600004d4d002a00000008000101120003000000010006000000000000ffdb0043000201010101010201010102020202020403020202020504040304060506060605060606070908060709070606080b08090a0a0a0a0a06080b0c0b0a0c090a0a0affdb004301020202020202050303050a0706070a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0affc00011080002000303012200021101031101ffc4001f0000010501010101010100000000000000000102030405060708090a0bffc400b5100002010303020403050504040000017d01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffc4001f0100030101010101010101010000000000000102030405060708090a0bffc400b51100020102040403040705040400010277000102031104052131061241510761711322328108144291a1b1c109233352f0156272d10a162434e125f11718191a262728292a35363738393a434445464748494a535455565758595a636465666768696a737475767778797a82838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae2e3e4e5e6e7e8e9eaf2f3f4f5f6f7f8f9faffda000c03010002110311003f0028a28a00ffd9"))
+	Chk("decodekeep of the JPEG: 3 x 2 as stored", Shape(nJK) + ":" + String(stzengineimageorientation(nJK)), "3x2x3:6")
+	Chk("WebP with an EXIF chunk, orientation 6: turned, the pixels", Decoded("524946468400000057454250565038580a000000080000000200000100005650384c430000002f024000002f40906d934c60520739f36d6e42266d433d54d7cec99e9f7d8a1a4961ae58a0c9461696f8cd7f80ffcf8d35d4932c28641b014eed1ea223b988fec77a0100455849461a0000004d4d002a00000008000101120003000000010006000000000000"), "2x3x3:010203c80a148080801edc28fafbfc323cf0")
+end
+
+# ---- scene 4: drawing -----------------------------------------------------------------------------------------------------------
+
+func SceneDrawing
+	nB1 = stzengineimagenew(5, 4, 1, 0)
+	Chk("box at (1, 1), 3 x 2, white, thickness 1: 1", stzengineimagebox(nB1, 1, 1, 3, 2, 255, 255, 255, 1), 1)
+	Chk("  drawn in place: the outline of the rectangle", RawHex(nB1), "000000000000ffffff0000ffffff000000000000")
+	nB2 = stzengineimagenew(6, 6, 3, 0)
+	stzengineimagebox(nB2, 0, 0, 6, 6, 10, 20, 30, 2)
+	Chk("box of thickness 2 round a 6 x 6 RGB picture: a ring two pixels deep", RawHex(nB2), "0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0000000000000a141e0a141e0a141e0a141e0000000000000a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e0a141e")
+	nB3 = stzengineimagenew(4, 3, 1, 0)
+	stzengineimagebox(nB3, -1, -1, 3, 3, 255, 255, 255, 1)
+	Chk("box starting outside the picture: clipped", RawHex(nB3), "00ff0000ffff000000000000")
+	nB4 = stzengineimagenew(5, 5, 1, 0)
+	stzengineimagebox(nB4, 0, 0, 5, 5, 255, 255, 255, 100)
+	Chk("box of thickness 100 on 5 x 5: the thickness stops at half the side, the box filled", RawHex(nB4), "ffffffffffffffffffffffffffffffffffffffffffffffffff")
+	nB5 = stzengineimagenew(3, 3, 4, 0)
+	stzengineimagebox(nB5, 0, 0, 3, 3, 1, 2, 3, 1)
+	Chk("box on RGBA: the alpha of each drawn pixel is 255", RawHex(nB5), "010203ff010203ff010203ff010203ff00000000010203ff010203ff010203ff010203ff")
+	nB6 = stzengineimagenew(2, 2, 1, 7)
+	Chk("box of width 0: 1, nothing drawn", String(stzengineimagebox(nB6, 0, 0, 0, 5, 255, 255, 255, 1)) + ":" + RawHex(nB6), "1:07070707")
+	nB7 = stzengineimagenew(1, 1, 3, 0)
+	stzengineimagebox(nB7, 0, 0, 1, 1, 300, 0, 0, 1)
+	Chk("a colour of 300 clamps to 255", RawHex(nB7), "ff0000")
+	Chk("box on no image: refused", Refusal(stzengineimagebox(0, 0, 0, 1, 1, 0, 0, 0, 1)), "0|image: no such image")
+	nD1 = stzengineimagenew(5, 5, 3, 0)
+	Chk("dot at (2, 2), radius 1, red: 1", stzengineimagedot(nD1, 2, 2, 1, 255, 0, 0), 1)
+	Chk("  the five pixels within the radius", RawHex(nD1), "000000000000000000000000000000000000000000ff0000000000000000000000ff0000ff0000ff0000000000000000000000ff0000000000000000000000000000000000000000000000")
+	nD2 = stzengineimagenew(5, 5, 1, 0)
+	stzengineimagedot(nD2, 2, 2, 1, 255, 0, 0)
+	Chk("dot on gray: red drawn as its gray, 76", RawHex(nD2), "000000000000004c0000004c4c4c0000004c00000000000000")
+	nD3 = stzengineimagenew(4, 4, 1, 0)
+	stzengineimagedot(nD3, 1.5, 1.5, 1, 255, 255, 255)
+	Chk("dot at (1.5, 1.5), radius 1: the four pixels around the point", RawHex(nD3), "0000000000ffff0000ffff0000000000")
+	nD4 = stzengineimagenew(3, 3, 1, 0)
+	stzengineimagedot(nD4, 1, 1, 0, 255, 255, 255)
+	Chk("dot of radius 0: the one pixel", RawHex(nD4), "00000000ff00000000")
+	Chk("dot on no image: refused", Refusal(stzengineimagedot(0, 1, 1, 1, 0, 0, 0)), "0|image: no such image")
+end
+
+# ---- scene 5: channels --------------------------------------------------------------------------------------------------------
+
+func SceneChannels
+	nIA = Img(3, 2, 1, "0a141e28323c")
+	nIC = Img(2, 2, 3, "ff000000ff000000ffffffff")
+	nID = Img(2, 1, 4, "0102030405060708")
+	Chk("convert C to one channel: OpenCV 5's gray (76, 150, 29, 255)", RawHex(stzengineimageconvert(nIC, 1)), "4c961dff")
+	Chk("convert A to three channels: the gray repeated", RawHex(stzengineimageconvert(nIA, 3)), "0a0a0a1414141e1e1e2828283232323c3c3c")
+	Chk("convert A to four: alpha 255", RawHex(stzengineimageconvert(nIA, 4)), "0a0a0aff141414ff1e1e1eff282828ff323232ff3c3c3cff")
+	Chk("convert D to three: the alpha dropped", RawHex(stzengineimageconvert(nID, 3)), "010203050607")
+	Chk("convert D to one: the gray of its colour", RawHex(stzengineimageconvert(nID, 1)), "0206")
+	Chk("the gray of (0, 1, 201) is 23: 23.501 rounds down in OpenCV 5", stzengineimageat(stzengineimageconvert(stzengineimagefromraw(1, 1, 3, Char(0) + Char(1) + Char(201)), 1), 1, 1, 1), 23)
+	Chk("convert to 2 channels: refused", Refusal(stzengineimageconvert(nIA, 2)), "0|image: 2 channels -- an image has 1, 3 or 4")
+	Chk("convert of no image: refused", Refusal(stzengineimageconvert(0, 3)), "0|image: no such image")
+	Chk("invert C", RawHex(stzengineimageinvert(nIC)), "00ffffff00ffffff00000000")
+	Chk("invert D: the alpha kept", RawHex(stzengineimageinvert(nID)), "fefdfc04faf9f808")
+	nM = Img(2, 2, 1, "0055aaff")
+	nW = stzengineimagewithmask(nIC, nM)
+	Chk("withmask: an RGBA copy whose alpha is the mask", Shape(nW) + ":" + RawHex(nW), "2x2x4:ff00000000ff00550000ffaaffffffff")
+	Chk("withmask of a 3 x 2 mask on a 2 x 2 picture: refused", Refusal(stzengineimagewithmask(nIC, nIA)), "0|image: the mask is 3x2, the image 2x2")
+	Chk("withmask of no mask: refused", Refusal(stzengineimagewithmask(nIC, 0)), "0|image: no such mask")
+	nCM = Img(5, 3, 1, "ffff0000c800ff0000c80000005ac8")
+	Chk("componentat (1, 1), level 128: the 8-connected part holding the pixel", RawHex(stzengineimagecomponentat(nCM, 1, 1, 128)), "ffff00000000ff0000000000000000")
+	Chk("componentat (5, 1): the other part", RawHex(stzengineimagecomponentat(nCM, 5, 1, 128)), "00000000ff00000000ff00000000ff")
+	Chk("componentat (4, 3), level 50: a lower level joins more", RawHex(stzengineimagecomponentat(nCM, 4, 3, 50)), "00000000ff00000000ff000000ffff")
+	Chk("componentat a pixel below the level: an empty mask", RawHex(stzengineimagecomponentat(nCM, 3, 1, 128)), "000000000000000000000000000000")
+	Chk("componentat x 0: 0", stzengineimagecomponentat(nCM, 0, 1, 128), 0)
+	Chk("componentat outside the picture: refused, the point 0-based", Refusal(stzengineimagecomponentat(nCM, 6, 1, 128)), "0|image: the point 5,0 is outside the 5x3 image")
+	Chk("maskiou of 1 shared of 3 in: 0.3333333333333333", stzengineimagemaskiou(Char(255) + Char(0) + Char(255), Char(255) + Char(255) + Char(0), 128), "0.3333333333333333")
+	Chk("maskiou of two empty masks: 1", stzengineimagemaskiou("", "", 1), 1)
+	Chk("maskiou of masks of different lengths: -1", stzengineimagemaskiou("ab", "a", 0), -1)
+	Chk("maskiou at level -5 (read as 0): every pixel in, 1", stzengineimagemaskiou(Char(0) + Char(0), Char(0) + Char(5), -5), 1)
+end
+
+# ---- scene 6: geometry --------------------------------------------------------------------------------------------------------
+
+func SceneGeometry
+	nIA = Img(3, 2, 1, "0a141e28323c")
+	nIC = Img(2, 2, 3, "ff000000ff000000ffffffff")
+	nIG = Img(4, 4, 1, "000a141e28323c46505a646e78828c96")
+	Chk("crop of A at (2, 1), 2 x 2", RawHex(stzengineimagecrop(nIA, 2, 1, 2, 2)), "141e323c")
+	Chk("crop leaving the picture: refused, 0-based in the error", Refusal(stzengineimagecrop(nIA, 2, 1, 3, 2)), "0|image: the rectangle 1,0 3x2 leaves the 3x2 image")
+	Chk("crop of width 0: refused", Refusal(stzengineimagecrop(nIA, 1, 1, 0, 1)), "0|image: the rectangle 0,0 0x1 leaves the 3x2 image")
+	Chk("crop at x 0: 0", stzengineimagecrop(nIA, 0, 1, 1, 1), 0)
+	Chk("flip left-right", RawHex(stzengineimageflip(nIA, 1)), "1e140a3c3228")
+	Chk("flip top-bottom", RawHex(stzengineimageflip(nIA, 0)), "28323c0a141e")
+	Chk("flip with 2 (any number but 0 is left-right), on RGB", RawHex(stzengineimageflip(nIC, 2)), "00ff00ff0000ffffff0000ff")
+	nR1 = stzengineimagerotate(nIA, 1)
+	Chk("rotate one quarter clockwise: 2 x 3", Shape(nR1) + ":" + RawHex(nR1), "2x3x1:280a32143c1e")
+	Chk("rotate two quarters", RawHex(stzengineimagerotate(nIA, 2)), "3c32281e140a")
+	Chk("rotate -1: three quarters", RawHex(stzengineimagerotate(nIA, -1)), "1e3c14320a28")
+	Chk("rotate 4: unchanged", RawHex(stzengineimagerotate(nIA, 4)), "0a141e28323c")
+	Chk("rotate 5: one quarter", RawHex(stzengineimagerotate(nIA, 5)), "280a32143c1e")
+	Chk("resize nearest to 5 x 3", RawHex(stzengineimageresize(nIA, 5, 3, 0)), "0a0a14141e0a0a14141e282832323c")
+	Chk("resize bilinear down to 2 x 1", RawHex(stzengineimageresize(nIA, 2, 1, 1)), "1c2b")
+	Chk("resize bilinear up to 6 x 4", RawHex(stzengineimageresize(nIA, 6, 4, 1)), "0a0d12171c1e1214191e23262123282d3235282b30353a3c")
+	Chk("resize bilinear of RGB to 3 x 3", RawHex(stzengineimageresize(nIC, 3, 3, 1)), "ff000080800000ff0080008080808080ff800000ff8080ffffffff")
+	Chk("resize area, 4 x 4 to 2 x 2: the exact averages", RawHex(stzengineimageresize(nIG, 2, 2, 2)), "192d697d")
+	Chk("resize area, 4 x 4 to 3 x 3: weighted by the area covered", RawHex(stzengineimageresize(nIG, 3, 3, 2)), "0c19263f4b58717d8a")
+	Chk("resize area growing is bilinear", RawHex(stzengineimageresize(nIA, 6, 4, 2)), "0a0d12171c1e1214191e23262123282d3235282b30353a3c")
+	Chk("resize with mode 9 is bilinear", RawHex(stzengineimageresize(nIA, 6, 4, 9)), "0a0d12171c1e1214191e23262123282d3235282b30353a3c")
+	Chk("resize to 0 x 2: refused", Refusal(stzengineimageresize(nIA, 0, 2, 1)), "0|image: a size of 0 x 2 has no pixel")
+end
+
+# ---- scene 7: blur, thresholds, grids -------------------------------------------------------------------------------------------
+
+func SceneFilters
+	nIA = Img(3, 2, 1, "0a141e28323c")
+	nIC = Img(2, 2, 3, "ff000000ff000000ffffffff")
+	nInf = Pow(10, 400)
+	Chk("blur of 0 0 255 0 0, sigma 0.8: a 5-tap kernel, REFLECT_101", RawHex(stzengineimageblur(Img(5, 1, 1, "0000ff0000"), 0.8)), "0b3a7f3a0b")
+	Chk("blur of a flat picture: unchanged", RawHex(stzengineimageblur(stzengineimagenew(3, 3, 1, 100), 1)), Copy("64", 9))
+	Chk("blur of one pixel: unchanged", RawHex(stzengineimageblur(stzengineimagenew(1, 1, 1, 77), 5)), "4d")
+	Chk("blur with sigma 0: refused", Refusal(stzengineimageblur(nIA, 0)), "0|image: a blur needs 0 < sigma <= 100, not 0")
+	Chk("blur with sigma 150: refused", Refusal(stzengineimageblur(nIA, 150)), "0|image: a blur needs 0 < sigma <= 100, not 150")
+	Chk("blur with sigma -1.5: refused", Refusal(stzengineimageblur(nIA, -1.5)), "0|image: a blur needs 0 < sigma <= 100, not -1.5")
+	Chk("blur with sigma NaN: refused, NaN named", Refusal(stzengineimageblur(nIA, nInf - nInf)), "0|image: a blur needs 0 < sigma <= 100, not -nan")
+	Chk("otsu of two flat levels, 40 and 200: the first split, 40", stzengineimageotsu(stzengineimagefromraw(4, 2, 1, Copy(Char(40), 4) + Copy(Char(200), 4))), 40)
+	Chk("otsu of A", stzengineimageotsu(nIA), 30)
+	Chk("otsu of C, through its gray", stzengineimageotsu(nIC), 76)
+	Chk("otsu of a flat picture: 0", stzengineimageotsu(stzengineimagenew(2, 2, 1, 9)), 0)
+	Chk("otsu of no image: -1", stzengineimageotsu(0), -1)
+	Chk("threshold A at 30: 255 above, 0 at and below", RawHex(stzengineimagethreshold(nIA, 30)), "000000ffffff")
+	Chk("threshold C at 100, through its gray", RawHex(stzengineimagethreshold(nIC, 100)), "00ff00ff")
+	Chk("threshold at -1: all 255", RawHex(stzengineimagethreshold(nIA, -1)), "ffffffffffff")
+	Chk("threshold of no image: refused", Refusal(stzengineimagethreshold(0, 1)), "0|image: no such image")
+	nH = stzengineimagehistogram(nIA, 0)
+	Chk("histogram of the gray: a 1 x 256 grid", String(stzengineimagegridrows(nH)) + "x" + String(stzengineimagegridcols(nH)), "1x256")
+	Chk("  one pixel at level 10, column 11", stzengineimagegridat(nH, 1, 11), 1)
+	Chk("  six pixels in all", stzengineimagegridsum(nH), 6)
+	nHG = stzengineimagehistogram(nIC, 2)
+	Chk("histogram of C's green: 2 at 0 and 2 at 255", String(stzengineimagegridat(nHG, 1, 1)) + "," + String(stzengineimagegridat(nHG, 1, 256)), "2,2")
+	Chk("histogram of channel 2 of a 1-channel picture: refused", Refusal(stzengineimagehistogram(nIA, 2)), "0|image: channel 2 of a 1-channel image")
+	Chk("histogram of channel -7: the gray", stzengineimagegridsum(stzengineimagehistogram(nIA, -7)), 6)
+	nG = stzengineimagetogrid(nIA, 0)
+	Chk("togrid of A: 2 rows of 3, the pixels", GridText(nG), "10,20,30,40,50,60")
+	Chk("  max 60, min 10, sum 210", String(stzengineimagegridmax(nG)) + "," + String(stzengineimagegridmin(nG)) + "," + String(stzengineimagegridsum(nG)), "60,10,210")
+	Chk("  at (9, 9) and at (0, 1): 0", String(stzengineimagegridat(nG, 9, 9)) + "," + String(stzengineimagegridat(nG, 0, 1)), "0,0")
+	Chk("togrid of C's red", GridText(stzengineimagetogrid(nIC, 1)), "255,0,0,255")
+	Chk("togrid of channel 2 of A: refused", Refusal(stzengineimagetogrid(nIA, 2)), "0|image: channel 2 of a 1-channel image")
+	Chk("fromgrid of togrid: A back", RawHex(stzengineimagefromgrid(nG)), "0a141e28323c")
+	Chk("fromgridscaled: min to 0, max to 255, linearly", RawHex(stzengineimagefromgridscaled(nG)), "00336699ccff")
+	Chk("fromgridscaled of a flat grid: mid-gray 128", RawHex(stzengineimagefromgridscaled(stzengineimagetogrid(stzengineimagenew(2, 1, 1, 9), 0))), "8080")
+	nF = stzengineimagegridfromf32(1, 2, Unhex("0000c03f000010c0"))
+	Chk("gridfromf32 of 1.5 and -2.25", GridText(nF), "1.5,-2.25")
+	Chk("gridfromf32 with 8 bytes for 2 x 2: 0", stzengineimagegridfromf32(2, 2, Unhex("0000c03f000010c0")), 0)
+	Chk("gridfromf32 of 0 rows: 0", stzengineimagegridfromf32(0, 5, ""), 0)
+	Chk("gridfromf32 of -1 rows (read as 0): 0", stzengineimagegridfromf32(-1, 2, Unhex("0000c03f000010c0")), 0)
+	Chk("fromgrid rounds and clamps: -5, 300, 127.5 to 0, 255, 128", RawHex(stzengineimagefromgrid(stzengineimagegridfromf32(1, 3, Unhex("0000a0c0000096430000ff42")))), "00ff80")
+	nLive = stzengineimagegridlive()
+	nFree = stzengineimagetogrid(nIA, 0)
+	Chk("gridlive counts a new grid", stzengineimagegridlive() - nLive, 1)
+	Chk("gridfree: 1, again: 0", String(stzengineimagegridfree(nFree)) + "," + String(stzengineimagegridfree(nFree)), "1,0")
+	Chk("a freed grid answers 0: rows, at, sum", String(stzengineimagegridrows(nFree)) + "," + String(stzengineimagegridat(nFree, 1, 1)) + "," + String(stzengineimagegridsum(nFree)), "0,0,0")
+	Chk("fromgrid of no grid: refused", Refusal(stzengineimagefromgrid(nFree)), "0|image: no such grid")
+	Chk("gridmeanbymask: inside (gray >= 128 of the mask) 45, outside 15", Flat(stzengineimagegridmeanbymask(nG, stzengineimagethreshold(nIA, 25), 128)), "45,15")
+	Chk("gridmeanbymask of a mask of another size: []", Flat(stzengineimagegridmeanbymask(nG, nIC, 128)), "")
+	nT = stzengineimagegridfromf32(1, 2, Unhex("0000803f00000040"))
+	nMk = stzengineimagenew(2, 1, 1, 255)
+	Chk("depthscore of the row floor against depths 1 and 2", Flat(stzengineimagedepthscore(0, nT, nMk)), "0.3333333333333333,0,2")
+	Chk("depthscore of an exact inverse depth: AbsRel 0, delta1 1, 2 pixels", Flat(stzengineimagedepthscore(stzengineimagegridfromf32(1, 2, Unhex("0000803f0000003f")), nT, nMk)), "0,1,2")
+	Chk("depthscore counts only the mask's pixels", Flat(stzengineimagedepthscore(0, stzengineimagegridfromf32(1, 3, Unhex("0000803f0000004000008040")), Img(3, 1, 1, "ff00ff"))), "0.6000000000000001,0,2")
+	Chk("depthscore with a prediction of another size: []", Flat(stzengineimagedepthscore(nG, nT, nMk)), "")
+	Chk("depthscore with a prediction that is no grid: []", Flat(stzengineimagedepthscore(12345, nT, nMk)), "")
+	nTL = Img(12, 12, 1, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffffffffffffff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")
+	Chk("textluminance of black ink on white: text 0, background 1, spread 0, 4 ink, 80 far, split 0", Flat(stzengineimagetextluminance(nTL, 0, 0, 11, 11)), "0,1,0,4,80,0")
+	Chk("textluminance of a box past the picture: clamped, the same", Flat(stzengineimagetextluminance(nTL, -5, -5, 20, 20)), "0,1,0,4,80,0")
+	Chk("textluminance of a box with no pixel far from the ink: background 0, 0 pixels", Flat(stzengineimagetextluminance(nTL, 4, 4, 7, 7)), "0,0,0,4,0,0")
+	Chk("textluminance of a flat box: []", Flat(stzengineimagetextluminance(nTL, 0, 0, 3, 3)), "")
+	Chk("textluminance of a box whose end is before its start: []", Flat(stzengineimagetextluminance(nTL, 5, 0, 2, 0)), "")
+	Chk("textluminance of no image: []", Flat(stzengineimagetextluminance(0, 0, 0, 1, 1)), "")
+end
+
+# ---- scene 8: OpenCV's operations ---------------------------------------------------------------------------------------------
+
+func SceneOps
+	nMO = Img(7, 7, 1, "5a00000000000000c8c80000000000000000000000000000c80000000000000000c80000000000c8c80000000000000000")
+	nIA = Img(3, 2, 1, "0a141e28323c")
+	nIC = Img(2, 2, 3, "ff000000ff000000ffffffff")
+	Chk("erode, rect 3", RawHex(stzengineimagemorph(nMO, 0, 0, 3)), "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+	Chk("dilate, rect 3", RawHex(stzengineimagemorph(nMO, 1, 0, 3)), "c8c8c8c8000000c8c8c8c8000000c8c8c8c8c800000000c8c8c8c8c80000c8c8c8c8c8000000c8c8c8c8000000c8c8c8c8")
+	Chk("open, rect 3", RawHex(stzengineimagemorph(nMO, 2, 0, 3)), "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+	Chk("close, rect 3", RawHex(stzengineimagemorph(nMO, 3, 0, 3)), "c8c8c800000000c8c8c80000000000000000000000000000c800000000000000c8c8c800000000c8c8c800000000c8c8c8")
+	Chk("gradient, rect 3", RawHex(stzengineimagemorph(nMO, 4, 0, 3)), "c8c8c8c8000000c8c8c8c8000000c8c8c8c8c800000000c8c8c8c8c80000c8c8c8c8c8000000c8c8c8c8000000c8c8c8c8")
+	Chk("tophat, rect 3", RawHex(stzengineimagemorph(nMO, 5, 0, 3)), "5a00000000000000c8c80000000000000000000000000000c80000000000000000c80000000000c8c80000000000000000")
+	Chk("blackhat, rect 3", RawHex(stzengineimagemorph(nMO, 6, 0, 3)), "6ec8c800000000c8000000000000000000000000000000000000000000000000c800c8000000000000c800000000c8c8c8")
+	Chk("dilate, cross 3", RawHex(stzengineimagemorph(nMO, 1, 1, 3)), "5ac8c800000000c8c8c8c800000000c8c8c80000000000c8c8c8c800000000c8c8c8c8000000c8c8c8c800000000c8c800")
+	Chk("dilate, ellipse 5", RawHex(stzengineimagemorph(nMO, 1, 2, 5)), "c8c8c8c8c80000c8c8c8c8c80000c8c8c8c8c8c80000c8c8c8c8c8c800c8c8c8c8c8c80000c8c8c8c8c80000c8c8c8c8c8")
+	Chk("erode, ellipse 7", RawHex(stzengineimagemorph(nMO, 0, 2, 7)), "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+	Chk("morph op 7: refused", Refusal(stzengineimagemorph(nMO, 7, 0, 3)), "0|image: morphology op 0..6 and shape 0..2")
+	Chk("morph shape 3: refused", Refusal(stzengineimagemorph(nMO, 0, 3, 3)), "0|image: morphology op 0..6 and shape 0..2")
+	Chk("morph kernel 4: refused", Refusal(stzengineimagemorph(nMO, 0, 0, 4)), "0|image: a morphology kernel is odd, 1..255, not 4")
+	Chk("morph kernel 257: refused", Refusal(stzengineimagemorph(nMO, 0, 0, 257)), "0|image: a morphology kernel is odd, 1..255, not 257")
+	Chk("median 3", RawHex(stzengineimagemedian(nMO, 3)), "5a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+	Chk("median 3 of A, border REPLICATE", RawHex(stzengineimagemedian(nIA, 3)), "141e1e282832")
+	Chk("median 2: refused", Refusal(stzengineimagemedian(nIA, 2)), "0|image: a median window is odd, 1..255, not 2")
+	Chk("equalize A", RawHex(stzengineimageequalize(nIA)), "00336699ccff")
+	Chk("equalize C, through its gray", RawHex(stzengineimageequalize(nIC)), "55aa00ff")
+	Chk("equalize a flat picture: unchanged", RawHex(stzengineimageequalize(stzengineimagenew(2, 2, 1, 7))), "07070707")
+	Chk("sobel dx of A, REFLECT_101", GridText(stzengineimagesobel(nIA, 1, 0, 0)), "0,80,0,0,80,0")
+	Chk("sobel dy of A", GridText(stzengineimagesobel(nIA, 0, 1, 0)), "0,0,0,0,0,0")
+	Chk("sobel dx and dy of A", GridText(stzengineimagesobel(nIA, 1, 1, 0)), "0,0,0,0,0,0")
+	Chk("scharr dx of A", GridText(stzengineimagesobel(nIA, 1, 0, 1)), "0,320,0,0,320,0")
+	Chk("sobel of dx 0 and dy 0: refused", Refusal(stzengineimagesobel(nIA, 0, 0, 0)), "0|image: a first derivative takes dx, dy in 0..1, not both 0")
+	Chk("sobel of dx 2: refused", Refusal(stzengineimagesobel(nIA, 2, 0, 0)), "0|image: a first derivative takes dx, dy in 0..1, not both 0")
+	Chk("scharr of dx and dy: refused", Refusal(stzengineimagesobel(nIA, 1, 1, 1)), "0|image: Scharr is one direction at a time")
+	nCA = Img(8, 6, 1, "00000000c8c8c8c800000000c8c8c8c800000000c8c878c800000000c8c8c8c800000000c8c8c8c800000000c8c8c8c8")
+	Chk("canny 50, 150", RawHex(stzengineimagecanny(nCA, 50, 150, 0)), "000000ff00000000000000ff0000ffff000000ff000000ff000000ff0000ffff000000ff00000000000000ff00000000")
+	Chk("canny 150, 50: the thresholds swapped first", RawHex(stzengineimagecanny(nCA, 150, 50, 0)), "000000ff00000000000000ff0000ffff000000ff000000ff000000ff0000ffff000000ff00000000000000ff00000000")
+	Chk("canny L2 300, 600", RawHex(stzengineimagecanny(nCA, 300, 600, 1)), "000000ff00000000000000ff00000000000000ff00000000000000ff00000000000000ff00000000000000ff00000000")
+	Chk("canny 1000, 2000: no edge", RawHex(stzengineimagecanny(nCA, 1000, 2000, 0)), "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+	nI = stzengineimageintegral(nIA)
+	Chk("integral of A: 3 x 4, row 0 and column 0 zero", String(stzengineimagegridrows(nI)) + "x" + String(stzengineimagegridcols(nI)) + ":" + GridText(nI), "3x4:0,0,0,0,0,10,30,60,0,50,120,210")
+	Chk("adaptivemean 3, C 0", RawHex(stzengineimageadaptivemean(nIA, 3, 0)), "000000ffffff")
+	Chk("adaptivemean 3, C 5", RawHex(stzengineimageadaptivemean(nIA, 3, 5)), "000000ffffff")
+	Chk("adaptivemean 5, C 2 on the step", RawHex(stzengineimageadaptivemean(nCA, 5, 2)), "ffff0000ffffffffffff0000ffffffffffff0000ffff00ffffff0000ffffffffffff0000ffffffffffff0000ffffffff")
+	Chk("adaptivemean block 4: refused", Refusal(stzengineimageadaptivemean(nIA, 4, 0)), "0|image: an adaptive block is odd and >= 3, not 4")
+	Chk("adaptivemean block 1: refused", Refusal(stzengineimageadaptivemean(nIA, 1, 0)), "0|image: an adaptive block is odd and >= 3, not 1")
+	Chk("sauvola 3, k 0.2, R 128 on the step", RawHex(stzengineimagesauvola(nCA, 3, 0.2, 128)), "00000000ffffffff00000000ffffffff00000000ffff00ff00000000ffffffff00000000ffffffff00000000ffffffff")
+	Chk("sauvola 3, k 0.5, R 64 on A", RawHex(stzengineimagesauvola(nIA, 3, 0.5, 64)), "00ffffffffff")
+	Chk("sauvola window 2: refused", Refusal(stzengineimagesauvola(nIA, 2, 0.2, 128)), "0|image: a Sauvola window is odd and >= 3, not 2")
+	Chk("sauvola R 0: refused", Refusal(stzengineimagesauvola(nIA, 3, 0.2, 0)), "0|image: Sauvola's R is > 0")
+	nMT = Img(5, 4, 1, "0000000000000064000000640000000000000000")
+	nTT = Img(2, 2, 1, "00646400")
+	nM = stzengineimagematchtemplate(nMT, nTT)
+	Chk("matchtemplate: an (H-h+1) x (W-w+1) grid, 1 where the template sits", String(stzengineimagegridrows(nM)) + "x" + String(stzengineimagegridcols(nM)) + ":" + String(stzengineimagegridat(nM, 2, 2)), "3x4:1")
+	Chk("  every score", GridText(nM), "0,-0.5773502691896257,0.5773502691896257,0,-0.5773502691896257,1,-0.5773502691896257,0,0.5773502691896257,-0.5773502691896257,0,0")
+	Chk("matchtemplate of a flat template on a flat picture: 1", GridText(stzengineimagematchtemplate(stzengineimagenew(3, 3, 1, 7), stzengineimagenew(2, 2, 1, 7))), "1,1,1,1")
+	Chk("matchtemplate of a template on a flat picture: 0", GridText(stzengineimagematchtemplate(stzengineimagenew(3, 3, 1, 7), nTT)), "0,0,0,0")
+	Chk("matchtemplate of a larger template: refused", Refusal(stzengineimagematchtemplate(nTT, nMT)), "0|image: the template (5x4) is larger than the image (2x2)")
+	Chk("matchtemplate of no template: refused", Refusal(stzengineimagematchtemplate(nMT, 0)), "0|image: no such template")
+	vC8 = stzengineimagecomponents(nMO, 1)
+	Chk("components, 8-connected: the labels", GridText(vC8[1]), "1,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,3,0,0,0,0,0,3,3,0,0,0,0,0,0,0,0")
+	Chk("  one statistics row per component", stzengineimagegridrows(vC8[2]), 3)
+	Chk("  left, top, width, height, area, centroid x, centroid y", GridText(vC8[2]), "1,1,3,2,3,2,1.6666666666666665,4,4,1,1,1,4,4,5,5,2,2,3,5.666666666666667,5.666666666666667")
+	vC4 = stzengineimagecomponents(nMO, 0)
+	Chk("components, 4-connected: more of them", stzengineimagegridrows(vC4[2]), 4)
+	Chk("  their statistics", GridText(vC4[2]), "1,1,1,1,1,1,1,2,2,2,1,2,2.5,2,4,4,1,1,1,4,4,5,5,2,2,3,5.666666666666667,5.666666666666667")
+	vC0 = stzengineimagecomponents(stzengineimagenew(3, 3, 1, 0), 1)
+	Chk("components of a picture with none: a statistics grid of 0 rows of 7", String(stzengineimagegridrows(vC0[2])) + "x" + String(stzengineimagegridcols(vC0[2])), "0x7")
+	Chk("components of no image: [0, 0]", Flat(stzengineimagecomponents(0, 1)), "0,0")
+	nF2 = Img(2, 2, 1, "0a141e46")
+	Chk("fft2 of 2 x 2: the magnitudes", GridText(stzengineimagefft2(nF2, 0, 0)), "130,50,70,30")
+	Chk("fft2 shifted: the zero frequency at the centre", GridText(stzengineimagefft2(nF2, 1, 0)), "30,70,50,130")
+	Chk("fft2 log of one black pixel: log(1 + 0) is 0", GridText(stzengineimagefft2(stzengineimagenew(1, 1, 1, 0), 0, 1)), "0")
+	Chk("fft2 of 3 x 2 (Bluestein): the largest magnitude is the sum, at (1, 1)", Left(Flat(stzengineimagegridargmax(stzengineimagefft2(stzengineimagenew(3, 2, 1, 5), 0, 0))), 4), "1,1,")
+	Chk("gridargmax of A's grid", Flat(stzengineimagegridargmax(stzengineimagetogrid(nIA, 0))), "2,3,60")
+	Chk("gridargmax of a flat grid: the first", Flat(stzengineimagegridargmax(stzengineimagetogrid(stzengineimagenew(2, 2, 1, 7), 0))), "1,1,7")
+	Chk("gridargmax of no grid: []", Flat(stzengineimagegridargmax(0)), "")
+	Chk("compare A with A2: pixels differing, largest, mean, mean square", Flat(stzengineimagecompare(nIA, Img(3, 2, 1, "0a191e28323f"))), "2,5,1.3333333333333333,5.666666666666667")
+	Chk("compare C with C2", Flat(stzengineimagecompare(nIC, Img(2, 2, 3, "ff000000ff000000fffffffa"))), "1,5,0.4166666666666667,2.0833333333333335")
+	Chk("compare of two shapes: []", Flat(stzengineimagecompare(nIA, nIC)), "")
+	Chk("compare with no image: []", Flat(stzengineimagecompare(nIA, 0)), "")
+	nFG = Img(6, 5, 1, "c8c9c7c8cac8c83232c878c8c63232cbc4c8c8c8c8c8e6c8c8c8c5c8c8c8")
+	Chk("foreground, tolerance measured: the blob and the band that differ from the border", RawHex(stzengineimageforeground(nFG, 0)), "00000000000000ffff00ff0000ffff00000000000000ff00000000000000")
+	Chk("  the tolerance it measured", stzengineimageforegroundtolerance(), 4)
+	Chk("foreground, tolerance 40", RawHex(stzengineimageforeground(nFG, 40)), "00000000000000ffff00ff0000ffff000000000000000000000000000000")
+	Chk("  the tolerance used: 40", stzengineimageforegroundtolerance(), 40)
+	Chk("foreground, tolerance 1", RawHex(stzengineimageforeground(nFG, 1)), "00000000ff0000ffff00ff00ffffffffff0000000000ff000000ff000000")
+	Chk("foreground of no image: refused", Refusal(stzengineimageforeground(0, 0)), "0|image: no such image")
+end
+
+# ---- scene 9: warps, matrices, contours, polygons ------------------------------------------------------------------------------
+
+func SceneWarps
+	nIA = Img(3, 2, 1, "0a141e28323c")
+	nIG = Img(4, 4, 1, "000a141e28323c46505a646e78828c96")
+	Chk("warp by the identity: A", RawHex(stzengineimagewarp(nIA, 0, 3, 2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1)), "0a141e28323c")
+	Chk("warp by a shift of 1: the fill comes in at the left", RawHex(stzengineimagewarp(nIA, 0, 3, 2, 99, 1, 0, 1, 0, 1, 0, 0, 0, 1)), "630a14632832")
+	Chk("warp by a shift of 0.5: blended", RawHex(stzengineimagewarp(nIA, 0, 3, 2, 0, 1, 0, 0.5, 0, 1, 0, 0, 0, 1)), "050f19142d37")
+	Chk("warp by a scale of 0.5", RawHex(stzengineimagewarp(nIG, 0, 2, 2, 0, 0.5, 0, 0, 0, 0.5, 0, 0, 0, 1)), "00145064")
+	Chk("warp in perspective", RawHex(stzengineimagewarp(nIA, 1, 3, 2, 7, 1, 0, 0, 0, 1, 0, 0.1, 0, 1)), "0a1513282e1b")
+	Chk("warp affine ignores the last row", RawHex(stzengineimagewarp(nIA, 0, 3, 2, 0, 1, 0, 0, 0, 1, 0, 5, 5, 5)), "0a141e28323c")
+	Chk("warp to 0 x 2: refused", Refusal(stzengineimagewarp(nIA, 0, 0, 2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1)), "0|image: a warp needs a target size")
+	Chk("warp by a singular matrix: refused", Refusal(stzengineimagewarp(nIA, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)), "0|image: the warp matrix is singular")
+	Chk("warp of no image: refused", Refusal(stzengineimagewarp(0, 0, 3, 2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1)), "0|image: no such image")
+	Chk("perspectivefrom a square onto a square twice its size", Flat(stzengineimageperspectivefrom("0 0;10 0;10 10;0 10", "0 0;20 0;20 20;0 20")), "2,0,0,0,2,0,0,0,1")
+	Chk("perspectivefrom a square onto a quadrilateral", Flat(stzengineimageperspectivefrom("0 0;10 0;10 10;0 10", "1 2;12 1;11 13;0 11")), "0.8044776119402985,-0.09999999999999999,1,-0.12462686567164179,0.8753731343283583,2,-0.024626865671641792,-0.0022388059701492534,1")
+	Chk("perspectivefrom 3 pairs: []", Flat(stzengineimageperspectivefrom("0 0;1 0;1 1", "0 0;1 0;1 1")), "")
+	Chk("perspectivefrom collinear points: []", Flat(stzengineimageperspectivefrom("0 0;1 1;2 2;3 3", "0 0;1 0;1 1;0 1")), "")
+	Chk("affinefrom a shift", Flat(stzengineimageaffinefrom("0 0;1 0;0 1", "3 4;4 4;3 5")), "1,0,3,0,1,4,0,0,1")
+	Chk("affinefrom a quarter turn", Flat(stzengineimageaffinefrom("0 0;2 0;0 2", "0 0;0 2;-2 0")), "0,-1,0,1,0,0,0,0,1")
+	Chk("affinefrom collinear points: []", Flat(stzengineimageaffinefrom("0 0;1 1;2 2", "0 0;1 0;0 1")), "")
+	Chk("affinefrom 2 pairs: []", Flat(stzengineimageaffinefrom("0 0;1 0", "0 0;1 0")), "")
+	Chk("rotationmatrix about (2, 3), 90 degrees, scale 1: cos(pi/2) is 6.123233995736766e-17", Flat(stzengineimagerotationmatrix(2, 3, 90, 1)), "0.00000000000000006123233995736766,1,-1.0000000000000002,-1,0.00000000000000006123233995736766,5,0,0,1")
+	nCT = Img(7, 6, 1, "0000000000000000ffffff00000000ff00ff00000000ffffff000000000000000000ff0000000000ffff")
+	Chk("contours, simple: the corners of each outer border", Flat(stzengineimagecontours(nCT, 1)), "[[1,1],[1,3],[3,3],[3,1]],[[6,4],[5,5],[6,5]]")
+	Chk("contours, every point", Flat(stzengineimagecontours(nCT, 0)), "[[1,1],[1,2],[1,3],[2,3],[3,3],[3,2],[3,1],[2,1]],[[6,4],[5,5],[6,5]]")
+	Chk("contours of one pixel", Flat(stzengineimagecontours(Img(3, 3, 1, "000000000900000000"), 1)), "[[1,1]]")
+	Chk("contours of a black picture: []", Flat(stzengineimagecontours(stzengineimagenew(3, 3, 1, 0), 1)), "")
+	Chk("contours of no image: []", Flat(stzengineimagecontours(0, 1)), "")
+	Chk("approxpoly at epsilon 1: the four corners", Flat(stzengineimageapproxpoly("0 0;5 0.2;10 0;10.1 5;10 10;5 9.9;0 10;0.1 5", 1)), "[0,0],[10,0],[10,10],[0,10]")
+	Chk("approxpoly at epsilon 0.05: every point", Flat(stzengineimageapproxpoly("0 0;5 0.2;10 0;10.1 5;10 10;5 9.9;0 10;0.1 5", 0.05)), "[0,0],[5,0.2],[10,0],[10.1,5],[10,10],[5,9.9],[0,10],[0.1,5]")
+	Chk("approxpoly of 2 points: as given", Flat(stzengineimageapproxpoly("1 2;3 4", 5)), "[1,2],[3,4]")
+	Chk("approxpoly of nothing: []", Flat(stzengineimageapproxpoly("", 1)), "")
+	Chk("the point text: , and spaces separate, an item of one number is dropped, a third ends the item", Flat(stzengineimageapproxpoly("1,2;3 4;  5 ,6 ;7;8 9 10", -1)), "[1,2],[3,4],[5,6],[8,9]")
+	Chk("the point text: hexadecimal, underscores, exponents, and 0 for what is no number", Flat(stzengineimageapproxpoly("0x1p3 1_000;1e2 .5;abc 7;-0x.8p1 +2.5e-1", -1)), "[8,1000],[100,0.5],[0,7],[-1,0.25]")
+	Chk("convexhull: the collinear and inner points dropped", Flat(stzengineimageconvexhull("0 0;2 0;1 1;2 2;0 2;1 0;3 1")), "[0,0],[2,0],[3,1],[2,2],[0,2]")
+	Chk("convexhull of one point", Flat(stzengineimageconvexhull("1 1")), "[1,1]")
+	Chk("convexhull of nothing: []", Flat(stzengineimageconvexhull("")), "")
+	Chk("minarearect of an axis-aligned rectangle: its corners and area 8", Flat(stzengineimageminarearect("0 0;4 0;4 2;0 2;2 1")), "[0,0],[4,0],[4,2],[0,2],[8,0]")
+	Chk("minarearect of a diamond: the rotated square, area 8", Flat(stzengineimageminarearect("0 0;2 2;0 4;-2 2")), "[-2,2],[-0.0000000000000004440892098500626,0.0000000000000004440892098500626],[1.9999999999999991,2],[-0.0000000000000004440892098500626,3.9999999999999996],[7.999999999999998,0]")
+	Chk("minarearect of one point: the point four times, area 0", Flat(stzengineimageminarearect("3 4")), "[3,4],[3,4],[3,4],[3,4],[0,0]")
+	Chk("minarearect of no point: four corners at 0 and area 0 (the Zig answers corners it never wrote)", Flat(stzengineimageminarearect("")), "[0,0],[0,0],[0,0],[0,0],[0,0]")
+end
+
+# ---- scene 10: quality ----------------------------------------------------------------------------------------------------------
+
+func SceneQuality
+	Chk("laplacianvar of A", stzengineimagelaplacianvar(Img(3, 2, 1, "0a141e28323c")), "3866.6666666666665")
+	Chk("laplacianvar of the 7 x 7 test picture", stzengineimagelaplacianvar(Img(7, 7, 1, "5a00000000000000c8c80000000000000000000000000000c80000000000000000c80000000000c8c80000000000000000")), "84478.0508121616")
+	Chk("laplacianvar of C, through its gray", stzengineimagelaplacianvar(Img(2, 2, 3, "ff000000ff000000ffffffff")), "185780")
+	Chk("laplacianvar of a flat picture: 0", stzengineimagelaplacianvar(stzengineimagenew(4, 4, 1, 9)), 0)
+	Chk("laplacianvar of no image: -1", stzengineimagelaplacianvar(0), -1)
+	nLive = stzengineimagelive()
+	nPH = stzengineimagefromraw(32, 32, 1, PhBytes(1))
+	Chk("phash of the 32 x 32 pattern", stzengineimagephash(nPH), "bc6e2c3a066c3b65")
+	Chk("  it leaves no image behind (its gray and its reduction are freed)", stzengineimagelive() - nLive, 1)
+	Chk("phash of the same pattern at twice the size: the same hash", stzengineimagephash(stzengineimagefromraw(64, 64, 1, PhBytes(2))), "bc6e2c3a066c3b65")
+	Chk("phash of no image: nothing", stzengineimagephash(0), "")
+end
+
+# ---- scene 11: codes ------------------------------------------------------------------------------------------------------------
+
+func SceneCodes
+	nQ = QrImage("111111100101101111111;100000100111001000001;101110101101101011101;101110100101001011101;101110100010101011101;100000100000101000001;111111101010101111111;000000001101100000000;111011111111011000100;000100001000001000010;101000100010100011111;110010001010001000010;101001100110101010100;000000001101010100110;111111101001011100111;100000101111110110000;101110101001011100111;101110100010001100110;101110101110100010101;100000101100001010010;111111101100101100111")
+	vQ = stzengineimagecodes(nQ)
+	Chk("a QR code (version 1, level L): one code, qr, HELLO", CodeText(nQ), "qr:HELLO")
+	Chk("  its place: four corners, eight numbers", Len(vQ[1][3]), 8)
+	vN = stzengineimagecodes(QrImage("111111100010101111111;100000100000101000001;101110101010001011101;101110100000101011101;101110100101101011101;100000100111001000001;111111101010101111111;000000001010000000000;111011111010111000100;011100010011010101010;111011100101011100101;001001001101110110000;110011111001011100101;000000001110001001010;111111101110100010011;100000101100001000010;101110101110101011011;101110100011010100110;101110101111011100001;100000101111110111010;111111101111011100111"))
+	Chk("a QR payload holding a NUL byte crosses whole: A NUL B ~", ToHex(vN[1][2]), "4100427e")
+	Chk("a mirrored QR code: read by the flip", CodeText(QrImage("111111101011101111111;100000101001001000001;101110101010101011101;101110100100001011101;101110101001001011101;100000101000101000001;111111101010101111111;000000001000000000000;001000111101011110111;111100011000110100111;010010101011100101100;111100011000011110000;101011110010100100101;000000001000011110000;111111101101101011011;100000100000011111001;101110100010100100110;101110100010000000000;101110101010111011101;100000100111011011011;111111100010001010101")), "qr:HELLO")
+	Chk("EAN-13", CodeText(BarImage("10100011010100111010111101111010001001011001101010100001010000101000010111010010000101100110101")), "ean13:4006381333931")
+	Chk("UPC-A (an EAN-13 whose first digit is 0)", CodeText(BarImage("10100011010111101010111100011010001101000110101010110110011101001100110101110010011101101100101")), "upca:036000291452")
+	Chk("EAN-8", CodeText(BarImage("1010001011010111101111010110111010101001110111001010001001011100101")), "ean8:96385074")
+	vB = stzengineimagecodes(BarImage("1010001011010111101111010110111010101001110111001010001001011100101"))
+	Chk("  a 1D code's place: the two ends of the scan line, four numbers", Len(vB[1][3]), 4)
+	Chk("Code 128, set B", CodeText(BarImage("11010010000110001010001000011010011001101100111100101001100011101011")), "code128:Hi!")
+	Chk("Code 128, set C, 66 digits: read whole (the Zig drops a text past 64 characters)", CodeText(BarImage("11010011100110011011001110110111010111011000100001011001101101111011001101100111011011101011101100010000101100110110111101100110110011101101110101110110001000010110011011011110110011011001110110111010111011000100001011001101101111011001101100111011011101011101100010000101100110110111101100110110011101101110101110110001000010110011011011110110011011001110110111010111011000111100100101100011101011")), "code128:012345678901234567890123456789012345678901234567890123456789012345")
+	Chk("a picture with no code: []", Flat(stzengineimagecodes(stzengineimagenew(40, 40, 1, 255))), "")
+	Chk("codes of no image: []", Flat(stzengineimagecodes(0)), "")
+end
+
+# ---- scene 12: the input rule ---------------------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("new(" + $tQ + "2" + $tQ + ", 2, 1, 0): a text where a size is wanted", "newtext", "image")
+	ChkRefused("new(2.5, 2, 1, 0): a fraction", "newfrac", "image")
+	ChkRefused("new(-2, 2, 1, 0): a negative size", "newneg", "image")
+	ChkRefused("new(5000000000, 1, 1, 0): past 32 bits", "newbig", "image")
+	ChkRefused("new(2, 2, 1): an argument missing", "newmissing", "image")
+	ChkRefused("new(2, 2, 1, 0, 9): an argument too many", "newextra", "image")
+	ChkRefused("free(NaN)", "freenan", "image")
+	ChkRefused("free(1.5)", "freefrac", "image")
+	ChkRefused("width(" + $tQ + "x" + $tQ + ")", "widthtext", "image")
+	ChkRefused("decode(42): a number where the bytes are wanted", "decodenumber", "image")
+	ChkRefused("load(42): a number where a path is wanted", "loadnumber", "image")
+	ChkRefused("at(image, 1.5, 1, 1)", "atfrac", "image")
+	ChkRefused("dot(image, NaN, 0, 1, 0, 0, 0)", "dotnan", "image")
+	ChkRefused("dot(image, 0, 0, infinity, 0, 0, 0)", "dotinf", "image")
+	ChkRefused("canny(image, NaN, 10, 0)", "cannynan", "image")
+	ChkRefused("flip(image, NaN)", "flipnan", "image")
+	ChkRefused("resize(image, -4, 4, 1)", "resizeneg", "image")
+	ChkRefused("warp with 13 arguments", "warpshort", "image")
+	ChkRefused("codes(): no argument", "codesnone", "image")
+	ChkRefused("codes(image, 1): an argument too many", "codesextra", "image")
+	ChkRefused("approxpoly(42, 1): a number where the point text is wanted", "approxnumber", "image")
+	ChkRefused("rotationmatrix(" + $tQ + "a" + $tQ + ", 0, 0, 1)", "rotmtext", "image")
+	ChkRefused("compare(image): an argument missing", "comparemissing", "image")
+	ChkRefused("textluminance(image, 0, 0, 1): an argument missing", "textlummissing", "image")
+	ChkRefused("gridfromf32(1, 1, 5): a number where the bytes are wanted", "f32number", "image")
+	ChkRefused("lasterror(1): an argument too many", "lasterrorextra", "image")
+	ChkRefused("maskiou(" + $tQ + "a" + $tQ + ", " + $tQ + "b" + $tQ + "): an argument missing", "ioumissing", "image")
+	ChkRefused("components(image, NaN)", "componentsnan", "image")
+	ChkRefused("morph(image, 0.5, 0, 3)", "morphfrac", "image")
+	ChkRefused("adaptivemean(image, 3, infinity)", "adaptiveinf", "image")
+	ChkRefused("histogram(image, 1.5)", "histfrac", "image")
+	ChkAnswer("after a refusal the library answers: new(1, 1, 1, 0) is a handle", "after", "true")
+end
+
+# ---- scene 13: hostile input ----------------------------------------------------------------------------------------------------
+
+func SceneHostile
+	ChkAnswer("new 4000000000 x 4000000000 x 4: the size passes 64 bits -- out of memory", "newoverflow", "0|image: out of memory")
+	ChkAnswer("fromraw 4000000000 x 4000000000 x 4: the need written whole", "fromrawoverflow", "0|image: 0 bytes given, 4000000000 x 4000000000 x 4 needs 64000000000000000000")
+	ChkAnswer("resize of an RGBA picture to 4000000000 x 4000000000: out of memory", "resizeoverflow", "0|image: out of memory")
+	ChkAnswer("warp of an RGBA picture to 4000000000 x 4000000000: out of memory", "warpoverflow", "0|image: out of memory")
+	ChkAnswer("gridfromf32 of 4294967296 x 4294967296 rows and columns: 0", "f32overflow", "0")
+	ChkAnswer("TIFF of 4294967295 x 4294967295 x 3 samples: too large", "tiffhuge", "0|image: tiff: the picture is too large")
+	ChkAnswer("TIFF whose colour map entries are 32 bits wide: refused", "tifflongmap", "0|image: tiff: a colour map entry is wider than 16 bits")
+	ChkAnswer("TIFF whose directory lies past the file: refused", "tiffdirout", "0|image: tiff: the directory is outside the file")
+	ChkAnswer("TIFF whose strip lies past the file: refused", "tiffstripout", "0|image: tiff: strip 0 starts outside the file")
+	ChkAnswer("PNG of the signature alone", "pngsig", "0|image: not a format stb_image reads (unknown image type)")
+	ChkAnswer("PNG cut after its header", "pngihdr", "0|image: not a format stb_image reads (unknown image type)")
+	ChkAnswer("PNG cut inside its pixel data", "pngcutidat", "0|image: decode failed (outofdata)")
+	ChkAnswer("PNG of 65536 x 65536 RGBA", "pnghuge", "0|image: not a format stb_image reads (unknown image type)")
+	ChkAnswer("JPEG cut inside its first segment", "jpegcut", "0|image: not a format stb_image reads (unknown image type)")
+	ChkAnswer("JPEG of 65535 x 65535 x 3", "jpeghuge", "0|image: decode failed (too large)")
+	ChkAnswer("GIF cut inside its signature", "gifcut", "0|image: not a format stb_image reads (unknown image type)")
+	ChkAnswer("GIF of 65535 x 65535", "gifhuge", "0|image: decode failed (too large)")
+	ChkAnswer("BMP cut inside its header", "bmpcut", "0|image: not a format stb_image reads (unknown image type)")
+	ChkAnswer("BMP of 100000 x 100000", "bmphuge", "0|image: decode failed (too large)")
+	ChkAnswer("WebP cut after its chunk header", "webpcuthead", "0|image: webp: not readable (libwebp status 7)")
+	ChkAnswer("WebP cut inside its bitstream", "webpcutdata", "0|image: webp: decode failed")
+	ChkAnswer("a QR code whose byte segment says 255 bytes follow, its error correction good: no code", "qrunderflow", "0")
+	ChkAnswer("a QR code damaged past its error correction: no code", "qrbroken", "0")
+	ChkAnswer("canny with thresholds 1e300 and 1e301: no edge (the Zig narrows them to i64)", "cannyhuge", "true|000000000000000000")
+	ChkAnswer("canny L2 with a threshold of -1e300: no edge", "cannyhugel2", "true|000000000000000000")
+	ChkAnswer("adaptivemean with C 1e300: every pixel 255", "adaptivehuge", "true|ffffffffffffffffff")
+	ChkAnswer("dot at x 1e300: nothing drawn, 1", "dothuge", "1|000000000000000000")
+	ChkAnswer("box of width and height 9223372036854775807: the part inside drawn, 1", "boxhuge", "1|0000000000ffffff00ff0000")
+	ChkAnswer("foreground with a tolerance past 2147483647: refused", "foregroundhuge", "0|image: a foreground tolerance is 0..2147483647, not 3000000000")
+	ChkAnswer("fromgrid of the statistics grid of a picture with no component (0 x 7): refused", "fromgridempty", "0|image: a size of 7 x 0 has no pixel")
+	ChkAnswer("fromgridscaled of the same: refused", "fromgridscaledempty", "0|image: a size of 7 x 0 has no pixel")
+end

@@ -1,0 +1,180 @@
+# stats_guard.haro -- the frozen host guard of the stats group, on haro.exe: the master of its five parts
+#
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1
+# (74bc903c5) wrote ChkNear as bOk = (Near(...) = 1); Near answers a boolean, and Haro refuses = between a boolean
+# and a number (TYPE_MISMATCH), so every ChkNear raised: part (a) ran 108 of 210 on Rust and 85 on Zig with 88 not
+# run, on both libraries alike. Revision 2 reads Near's answer as it is; that one line changes and nothing else.
+# Revision 1's runs are kept as results/stats-a-r1-*.
+#
+# WHAT THIS IS. The 205 names a stz_stats library registers are too many for one guard, as they are for one port, so
+# STATS-SPLIT-01 cuts both in five parts:
+#   (a) descriptive statistics and the number buffer   stats_guard_a.haro, stats_refusal_a.haro   WRITTEN
+#   (b) special functions, hypothesis tests, Tukey      stats_guard_b.haro, stats_refusal_b.haro   empty frame
+#   (c) optimisation and models                         stats_guard_c.haro, stats_refusal_c.haro   empty frame
+#   (d) linear algebra and signal                       stats_guard_d.haro, stats_refusal_d.haro   empty frame
+#   (e) neighbours and embeddings, the GPU paths        stats_guard_e.haro, stats_refusal_e.haro   empty frame
+# This master holds the scaffolding, loads the five part files, runs them in order and sums their counts. A part file
+# defines Count<X>() (its assertion count) and Part<X>() (its scenes); a part's risky cases run in a child process,
+# stats_refusal_<x>.haro, named by the part's letter in ChkRefused and ChkAnswer.
+#
+# Expected values are read from the Zig source at stzlib 9f08c4dec and computed by hand, never by running a library.
+# Exact where the double is exact (a whole number, a half, a quarter: the arithmetic in the Zig order gives the double
+# itself), and compared within a stated bound (ChkNear) where the double is not (a square root, a logarithm, a
+# quotient that does not end): the bound is many times the last-bit error, so it accepts every order of the arithmetic
+# and still catches a wrong formula.
+#
+# THE LAW. This master is FROZEN at its first commit (stzlib-rust batch 5, 2026-12-03), with part (a) and its child.
+# Each of parts (b) to (e) is frozen at the first commit of its own owner's guard file and child, made before either
+# library runs under them. A frozen file is run unchanged against both libraries and never edited to pass.
+#
+# RUN, from this folder:   STZ_STATS_DLL=<library under test> haro stats_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: the sum of the parts' counts -- each part file states its own, counted with
+#   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" stats_guard_<x>.haro
+# Part (a): 210. Parts (b) to (e): 0 until written.
+
+load "doors.haro"
+load "stats_guard_a.haro"
+load "stats_guard_b.haro"
+load "stats_guard_c.haro"
+load "stats_guard_d.haro"
+load "stats_guard_e.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = CountA() + CountB() + CountC() + CountD() + CountE()
+$tDll = SysGet("STZ_STATS_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_STATS_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "stats guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of a part, in a child process" + $tQ)
+
+PartA()
+PartB()
+PartC()
+PartD()
+PartE()
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "stats guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding, shared by the five parts ------------------------------------------------------------------------
+
+# a scene's title; answers the clock, for SceneClose
+func SceneOpen(tTitle)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	return Clock()
+end
+
+# a scene that raised: one failure, and the scene stops
+func SceneRaised(tError)
+	$nFail = $nFail + 1
+	? "  FAIL scene raised and stopped: " + tError
+end
+
+func SceneClose(nT0)
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a number within xTol of xWant
+func ChkNear(tWhat, xGot, xWant, xTol)
+	bOk = false
+	if IsNumber(xGot)
+		bOk = Near(xGot, xWant, xTol)
+	end
+	if bOk
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "] within " + String(xTol)
+	end
+end
+
+# one case of part tPart in a child process: its first output line, or how the child ended when it wrote none
+func Child(tPart, tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "stats_refusal_" + tPart + ".haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tPart, tWhat, tCase)
+	tGot = Child(tPart, tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tPart, tWhat, tCase, tWant)
+	tGot = Child(tPart, tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a list's items joined by commas, to compare a whole list at once
+func Joined(vL)
+	tOut = ""
+	nN = Len(vL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(vL[k])
+	end
+	return tOut
+end
+
+# a list of nN copies of xV
+func Filled(nN, xV)
+	vL = []
+	for k = 1 to nN
+		Add(vL, xV)
+	end
+	return vL
+end

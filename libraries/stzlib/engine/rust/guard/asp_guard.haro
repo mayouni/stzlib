@@ -1,0 +1,395 @@
+# asp_guard.haro -- the frozen host guard of the asp group, on haro.exe
+#
+# WHAT THIS IS. The nine names a stz_asp library registers with Haro, called as stzLogicAnswerSets.haro calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/asp.zig and ring_bridge_asp.zig at stzlib
+# 9f08c4dec (its two test blocks among them), from clingo 5.8.3's language as its guide describes it, and worked out by
+# hand (the answer sets below are those of logic_asp_narrated.haro, section 1, and of small programs solved by hand).
+#
+# The contract as asp.zig writes it: a handle holds one clingo control; add puts program text in the base part and
+# answers 0, or the refusal's number (1 LOGIC-ASP-SYNTAX); solve grounds what was added (once) and solves, answering 10
+# (answer sets found), 20 (none exists), 0 (the time budget stopped it) or -1 (refused, or no program); a limit of
+# answer sets below 1 is "all", a number of milliseconds outside 1 to 4,000,000,000 is "no limit"; answer_sets answers
+# each answer set as the list of its atoms as text, sorted; stat answers count, exhausted, status and ns by name, in
+# either case, and -1 for any other name; code_name answers the names of the codes 0 to 4. The null handle 0 answers
+# -1, an empty text or an empty list.
+#
+# Answer sets are compared as text, each "{atom atom}" with its atoms sorted, the sets sorted: clingo's order of
+# finding them is not part of the contract. Time is a range: the budget's stop, never a duration's value.
+#
+#   4  HANDLES AND THE INPUT RULE (SUBSTRATE-INPUT-01), each case in a child process (asp_refusal.haro, on the same
+#      haro): a freed program's handle is refused, a value no parameter can hold is refused, never converted, and a
+#      program text holding a zero byte is refused as LOGIC-ASP-SYNTAX (asp.zig hands clingo the text up to the zero
+#      byte and drops the rest).
+#
+# THE LAW. This file and asp_refusal.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_ASP_DLL=<absolute path of the library> haro asp_guard.haro
+# The exit code is the number of assertions that failed or did not run (255 when that passes 255).
+#
+# ASSERTION COUNT: 82 -- 9 for the seam, 73 in scenes 1 to 4 (16 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 82
+$tDll = SysGet("STZ_ASP_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_ASP_DLL is not set (the absolute path of the library under test)"
+	Shutdown(255)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown(255)
+end
+LoadLib($tDll)
+? "asp guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 4, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. answer sets worked out by hand", 1)
+Scene("2. the bounds: how many answer sets, and the time budget", 2)
+Scene("3. refusals by name, code names, statistics by name", 3)
+Scene("4. handles and the input rule", 4)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "asp guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+nExit = $nFail + nNotRun
+if nExit > 255
+	nExit = 255
+end
+Shutdown(nExit)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneByHand()
+		elseif nWhich = 2
+			SceneBounds()
+		elseif nWhich = 3
+			SceneRefusals()
+		else
+			SceneHandles()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "asp_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengineasp") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# the texts of a list joined by tSep, sorted first
+func Joined(vTexts, tSep)
+	vSorted = Sort(vTexts)
+	tOut = ""
+	nK = Len(vSorted)
+	for i = 1 to nK
+		if i > 1
+			tOut = tOut + tSep
+		end
+		tOut = tOut + vSorted[i]
+	end
+	return tOut
+end
+
+# every answer set as one text, its atoms sorted, the sets sorted: "{a} {b}"; a text that is no list answers itself
+func SetsText(xSets)
+	if not IsList(xSets)
+		return "not a list: " + String(xSets)
+	end
+	vK = []
+	nS = Len(xSets)
+	for i = 1 to nS
+		Add(vK, "{" + Joined(xSets[i], " ") + "}")
+	end
+	return Joined(vK, " ")
+end
+
+# solves a program in a handle of its own, then frees it: [ status, the sets as text, count, exhausted ]
+func Solved(tProgram, nMax)
+	xH = stzengineaspnew()
+	nAdd = stzengineaspadd(xH, tProgram)
+	nStatus = stzengineaspsolve(xH, nMax, 0)
+	vOut = [ nStatus, SetsText(stzengineaspanswersets(xH)), stzengineaspstat(xH, "count"), stzengineaspstat(xH, "exhausted"), nAdd ]
+	stzengineaspfree(xH)
+	return vOut
+end
+
+# ---- scene 0: the seam (9) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. A name that
+# takes a program is called with the null handle 0.
+
+func SceneSeam
+	try
+		Chk("stzengineaspnew answers a handle", stzengineaspnew() > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaspnew raised: " + e
+	end
+	try
+		Chk("stzengineaspfree of 0 answers nothing", stzengineaspfree(0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaspfree raised: " + e
+	end
+	try
+		Chk("stzengineaspadd on 0 answers -1", stzengineaspadd(0, "a."), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaspadd raised: " + e
+	end
+	try
+		Chk("stzengineaspsolve on 0 answers -1", stzengineaspsolve(0, 0, 0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaspsolve raised: " + e
+	end
+	try
+		Chk("stzengineaspanswersets on 0 answers the empty list", SetsText(stzengineaspanswersets(0)), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaspanswersets raised: " + e
+	end
+	try
+		Chk("stzengineaspstat on 0 answers -1", stzengineaspstat(0, "count"), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaspstat raised: " + e
+	end
+	try
+		Chk("stzengineasperror on 0 answers empty", stzengineasperror(0), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineasperror raised: " + e
+	end
+	try
+		Chk("stzengineaspcodename(1) answers LOGIC-ASP-SYNTAX", stzengineaspcodename(1), "LOGIC-ASP-SYNTAX")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaspcodename raised: " + e
+	end
+	try
+		Chk("stzengineaspversion answers 5.8.3", stzengineaspversion(), "5.8.3")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineaspversion raised: " + e
+	end
+end
+
+# ---- scene 1: answer sets worked out by hand (28) -----------------------------------------------------------------------
+# The Zig test "two answer sets, then a fixed point" and logic_asp_narrated.haro's section 1, then small programs
+# whose one answer set is read off by hand.
+
+func SceneByHand
+	xH = stzengineaspnew()
+	Chk("new answers a handle",                                 xH > 0, true)
+	Chk("add(a :- not b. b :- not a.) answers 0",               stzengineaspadd(xH, "a :- not b. b :- not a."), 0)
+	Chk("  solve(all, no limit) answers 10: answer sets found", stzengineaspsolve(xH, 0, 0), 10)
+	Chk("  the answer sets: {a} {b}",                           SetsText(stzengineaspanswersets(xH)), "{a} {b}")
+	Chk("  stat count = 2",                                     stzengineaspstat(xH, "count"), 2)
+	Chk("  stat exhausted = 1: every answer set was returned",  stzengineaspstat(xH, "exhausted"), 1)
+	Chk("  stat status = 10",                                   stzengineaspstat(xH, "status"), 10)
+	Chk("  error = empty",                                      stzengineasperror(xH), "")
+	Chk("  solved again, with nothing added: 10",               stzengineaspsolve(xH, 0, 0), 10)
+	Chk("  and the same two answer sets",                       SetsText(stzengineaspanswersets(xH)), "{a} {b}")
+	stzengineaspfree(xH)
+
+	vR = Solved("{ x(1..3) }. :- x(1), x(2).", 0)
+	Chk("a choice of x(1..3), never x(1) with x(2): 10",        vR[1], 10)
+	Chk("  six answer sets: the eight subsets but two",         vR[3], 6)
+	Chk("  they are", vR[2], "{x(1) x(3)} {x(1)} {x(2) x(3)} {x(2)} {x(3)} {}")
+
+	vR = Solved("a. :- a.", 0)
+	Chk("a fact and a constraint against it: 20, none exists",  vR[1], 20)
+	Chk("  count = 0",                                          vR[3], 0)
+	Chk("  the empty list of answer sets",                      vR[2], "")
+	Chk("  exhausted = 1: the search was complete",             vR[4], 1)
+
+	vR = Solved("p :- not q. q :- not p.", 0)
+	Chk("recursion through negation: {p} {q}",                  vR[2], "{p} {q}")
+
+	vR = Solved("e(1,2). e(2,3). p(X,Y) :- e(X,Y). p(X,Z) :- p(X,Y), e(Y,Z).", 0)
+	Chk("a closure without negation: one answer set, its fixed point", vR[2], "{e(1,2) e(2,3) p(1,2) p(1,3) p(2,3)}")
+	Chk("  count = 1",                                          vR[3], 1)
+
+	vR = Solved("a. b. #show a/0.", 0)
+	Chk("#show a/0: only a is shown",                           vR[2], "{a}")
+
+	vR = Solved("name(" + $tQ + "x y" + $tQ + ").", 0)
+	Chk("a string term is shown with its quotes",               vR[2], "{name(" + $tQ + "x y" + $tQ + ")}")
+
+	vR = Solved("n(-3). m(X+1) :- n(X).", 0)
+	Chk("arithmetic on a negative number: {m(-2) n(-3)}",       vR[2], "{m(-2) n(-3)}")
+
+	vR = Solved("", 0)
+	Chk("the empty program: answer sets found",                 vR[1], 10)
+	Chk("  one answer set, the empty one",                      vR[2], "{}")
+	Chk("  add of the empty text answered 0",                   vR[5], 0)
+
+	xH = stzengineaspnew()
+	stzengineaspadd(xH, "a.")
+	Chk("a second add goes to the same program: answers 0",     stzengineaspadd(xH, "b :- a."), 0)
+	stzengineaspsolve(xH, 0, 0)
+	Chk("  {a b}",                                              SetsText(stzengineaspanswersets(xH)), "{a b}")
+	stzengineaspfree(xH)
+end
+
+# ---- scene 2: the bounds (12) -------------------------------------------------------------------------------------------
+# logic_asp_narrated.haro's section 3. The time budget is asserted as a range.
+
+func SceneBounds
+	vR = Solved("{ x(1..3) }. :- x(1), x(2).", 2)
+	Chk("at most 2 answer sets of the six: 10",                 vR[1], 10)
+	Chk("  count = 2",                                          vR[3], 2)
+	Chk("  exhausted = 0: the list is cut short",               vR[4], 0)
+	vR = Solved("a :- not b. b :- not a.", 1)
+	Chk("at most 1 of the two: count = 1",                      vR[3], 1)
+	vR = Solved("{ x(1..3) }. :- x(1), x(2).", -5)
+	Chk("a limit below 1 is all: -5 gives the six",             vR[3], 6)
+
+	xH = stzengineaspnew()
+	stzengineaspadd(xH, "pigeon(1..12). hole(1..11). 1 { in(P, H) : hole(H) } 1 :- pigeon(P). :- in(P, H), in(Q, H), P < Q.")
+	nT0 = Clock()
+	nStatus = stzengineaspsolve(xH, 0, 100)
+	nMs = Clock() - nT0
+	Chk("12 pigeons in 11 holes within 100 ms: 0, stopped by the budget", nStatus, 0)
+	Chk("  not refused: error = empty",                         stzengineasperror(xH), "")
+	Chk("  count = 0",                                          stzengineaspstat(xH, "count"), 0)
+	Chk("  exhausted = 0",                                      stzengineaspstat(xH, "exhausted"), 0)
+	Chk("  stat status = 0",                                    stzengineaspstat(xH, "status"), 0)
+	Chk("  it ran at least the 100 ms: ns >= 100,000,000",      stzengineaspstat(xH, "ns") >= 100000000, true)
+	Chk("  and stopped within 3 s of wall time",                nMs < 3000, true)
+	stzengineaspfree(xH)
+end
+
+# ---- scene 3: refusals by name, code names, statistics by name (17) --------------------------------------------------
+
+func SceneRefusals
+	xH = stzengineaspnew()
+	Chk("add of a text that does not parse answers 1",          stzengineaspadd(xH, "p(a :- q."), 1)
+	tErr = stzengineasperror(xH)
+	Chk("  the error is named: LOGIC-ASP-SYNTAX: the program does not parse", Left(tErr, 44), "LOGIC-ASP-SYNTAX: the program does not parse")
+	stzengineaspfree(xH)
+
+	xH = stzengineaspnew()
+	nAdd = stzengineaspadd(xH, "p(X) :- q(Y). q(a).")
+	nSolve = -1
+	if nAdd = 0
+		nSolve = stzengineaspsolve(xH, 0, 0)
+	end
+	Chk("an unsafe variable: refused when added or when solved", nAdd = 1 or nSolve = -1, true)
+	tErr = stzengineasperror(xH)
+	Chk("  by name: LOGIC-ASP-GROUND or LOGIC-ASP-SYNTAX",      Left(tErr, 16) = "LOGIC-ASP-GROUND" or Left(tErr, 16) = "LOGIC-ASP-SYNTAX", true)
+	stzengineaspfree(xH)
+
+	Chk("code_name(0) = empty: no refusal",                     stzengineaspcodename(0), "")
+	Chk("code_name(1) = LOGIC-ASP-SYNTAX",                      stzengineaspcodename(1), "LOGIC-ASP-SYNTAX")
+	Chk("code_name(2) = LOGIC-ASP-GROUND",                      stzengineaspcodename(2), "LOGIC-ASP-GROUND")
+	Chk("code_name(3) = LOGIC-ASP-SOLVE",                       stzengineaspcodename(3), "LOGIC-ASP-SOLVE")
+	Chk("code_name(4) = LOGIC-NO-MEMORY",                       stzengineaspcodename(4), "LOGIC-NO-MEMORY")
+	Chk("code_name(5) = empty: past the codes",                 stzengineaspcodename(5), "")
+	Chk("code_name(-1) = empty",                                stzengineaspcodename(-1), "")
+
+	xH = stzengineaspnew()
+	stzengineaspadd(xH, "a :- not b. b :- not a.")
+	Chk("before a solve: stat status = -1, unsolved",           stzengineaspstat(xH, "status"), -1)
+	stzengineaspsolve(xH, 0, 0)
+	Chk("stat COUNT, another case: 2",                          stzengineaspstat(xH, "COUNT"), 2)
+	Chk("stat Exhausted: 1",                                    stzengineaspstat(xH, "Exhausted"), 1)
+	Chk("stat ns: 0 or more",                                   stzengineaspstat(xH, "ns") >= 0, true)
+	Chk("stat models, no such name: -1",                        stzengineaspstat(xH, "models"), -1)
+	Chk("stat of the empty name: -1",                           stzengineaspstat(xH, ""), -1)
+	stzengineaspfree(xH)
+end
+
+# ---- scene 4: handles and the input rule (16) --------------------------------------------------------------------------
+# The cases are written in asp_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkRefused("add on a freed program's handle is refused", "stale")
+	ChkRefused("a second free of the same handle is refused", "freetwice")
+	ChkAnswer("free answers nothing", "freeanswer", "")
+	ChkRefused("add on 12345, a number that is no handle", "nohandle")
+	ChkRefused("add(h, 42): a number where a program is wanted", "textnumber")
+	ChkRefused("solve(h, 1.5, 0): a fraction is no count of answer sets", "maxfraction")
+	ChkRefused("solve(h, NaN, 0)", "maxnan")
+	ChkRefused("solve(h, 0, " + $tQ + "100" + $tQ + "): a text where milliseconds are wanted", "mstext")
+	ChkRefused("stat(h, 7): a number where a name is wanted", "statnumber")
+	ChkRefused("code_name(1.5): a fraction is no code", "codefraction")
+	ChkRefused("code_name(" + $tQ + "1" + $tQ + "): a text where a code is wanted", "codetext")
+	ChkRefused("add(h): one argument missing", "missing")
+	ChkRefused("version(1): an argument where none is taken", "extra")
+	ChkAnswer("a program text holding a zero byte: add answers 1", "zerobyte", "1")
+	ChkAnswer("  named LOGIC-ASP-SYNTAX", "zerobyteerror", "LOGIC-ASP-SYNTAX")
+	ChkAnswer("after a refused solve the program answers: 10", "after", "10")
+end

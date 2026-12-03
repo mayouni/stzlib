@@ -1,0 +1,75 @@
+# string_refusal_d.haro -- one child case of part D of the string guard, run as a child process
+#
+# FROZEN with string_guard.haro once part D's cases are written (stzlib-rust batch 6, 2026-12-03). It loads the library
+# STZ_STRING_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro string_refusal_d.haro <case>
+#
+# The cases subpast, subfar, foldgrow, charsbetweenmax and badline are the ones where Zig stops the host or frees
+# memory it did not allocate; each is run here, in a child, so that a stop costs one assertion and not the guard.
+
+LoadLib(SysGet("STZ_STRING_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = stzenginestring("a[b]c=d")
+	if tCase = "stale"
+		stzenginestringfree(xH)
+		xA = stzenginestringmidcp(xH, 1, 1)
+	elseif tCase = "texthandle"
+		xA = stzenginestringsplitcount("abc", ",")
+	elseif tCase = "numsep"
+		xA = stzenginestringsplitcount(xH, 42)
+	elseif tCase = "negmid"
+		xA = stzenginestringmid(xH, -1, 2)
+	elseif tCase = "fracslice"
+		xA = stzenginestringslice(xH, 1.5, 1)
+	elseif tCase = "bigline"
+		xA = stzenginestringlineat(xH, 2147483648)
+	elseif tCase = "textchunk"
+		xA = stzenginestringchunk(xH, "3", 1)
+	elseif tCase = "missing"
+		xA = stzenginestringbetweennth(xH, "[", "]")
+	elseif tCase = "extra"
+		xA = stzenginestringcpcount(xH, 1)
+	elseif tCase = "listmissing"
+		xA = stzenginestringboundedbylist(xH, "[", "]")
+	elseif tCase = "liststale"
+		stzenginestringfree(xH)
+		xA = stzenginestringwordssplitlist(xH)
+	elseif tCase = "after"
+		try
+			xA = stzenginestringsplitcount(xH, 42)
+		catch e
+			xA = 0
+		end
+		xA = stzenginestringdata(stzenginestringpartition(stzenginestring("abc=d"), "="))
+	elseif tCase = "subpast"
+		xA = stzenginestringsubstring(stzenginestring("abc"), 1, 4)
+	elseif tCase = "subfar"
+		xA = stzenginestringsubstring(stzenginestring("abc"), 2, 5)
+	elseif tCase = "foldgrow"
+		tDot = Char(196) + Char(176)
+		xA = stzenginestringbetweencs(stzenginestring(tDot + tDot + "[a]"), "[", "]", 0)
+	elseif tCase = "charsbetweenmax"
+		xR = stzenginestringcharsbetween(xH, 2147483647, 2147483647)
+		stzenginestringappend(xR, "!")
+		xA = stzenginestringdata(xR)
+	elseif tCase = "badline"
+		xS = stzenginestring(Char(195) + Char(169))
+		stzenginestringinsert(xS, 1, Char(10))
+		xA = stzenginestringsize(stzenginestringsortlinescs(xS, 0))
+	else
+		Raise("string_refusal_d: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

@@ -1,0 +1,46 @@
+# testoor_t2_refusal.haro -- one case of scene 6 of testoor_t2_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_TESTOOR_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro testoor_t2_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TESTOOR_DLL"))
+tCase = sysargv[3]
+tQ = Char(34)
+tOut = ""
+try
+	xA = 0
+	if tCase = "decbig"
+		# the upper bound is 2^63, one past i64: read digit by digit, the last digit's addition passes i64
+		xA = stzenginetestoorproperty("{" + tQ + "op" + tQ + ":" + tQ + "inputs" + tQ + "," + tQ + "domain" + tQ + ":" + tQ + "x dec 0..9223372036854775808 step 1" + tQ + "," + tQ + "tries" + tQ + ":1}")
+	elseif tCase = "decspan"
+		# both bounds are i64s; the span between them, 10^19, is not
+		xA = stzenginetestoorproperty("{" + tQ + "op" + tQ + ":" + tQ + "inputs" + tQ + "," + tQ + "domain" + tQ + ":" + tQ + "x dec -5000000000000000000..5000000000000000000 step 1" + tQ + "," + tQ + "tries" + tQ + ":1}")
+	elseif tCase = "deepdomain"
+		# a dimension holding 200,000 nested lists, and an input it would accept at the top: the empty list
+		tDomain = "x " + Copy("list 0..1 of ", 200000) + "int 0..1"
+		xA = stzenginetestoorproperty("{" + tQ + "op" + tQ + ":" + tQ + "shrink" + tQ + "," + tQ + "domain" + tQ + ":" + tQ + tDomain + tQ + "," + tQ + "input" + tQ + ":{" + tQ + "x" + tQ + ":[]}}")
+	elseif tCase = "deepce"
+		# a counterexample of 200,000 nested arrays, written back whole; the answer is compared here and reported by length
+		tNest = Copy("[", 200000) + Copy("]", 200000)
+		tGot = stzenginetestoorproperty("{" + tQ + "op" + tQ + ":" + tQ + "line" + tQ + "," + tQ + "record" + tQ + ":{" + tQ + "id" + tQ + ":" + tQ + "D" + tQ + "," + tQ + "tried" + tQ + ":1," + tQ + "held" + tQ + ":false," + tQ + "counterexample" + tQ + ":" + tNest + "}}")
+		tWant = "[testoor property {" + tQ + "id" + tQ + ":" + tQ + "D" + tQ + "," + tQ + "tried" + tQ + ":1," + tQ + "exhaustive" + tQ + ":false," + tQ + "held" + tQ + ":false," + tQ + "counterexample" + tQ + ":" + tNest + "}]"
+		tSame = "differs"
+		if tGot = tWant
+			tSame = "same"
+		end
+		xA = String(Len(tGot)) + " " + tSame
+	else
+		Raise("testoor_t2_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

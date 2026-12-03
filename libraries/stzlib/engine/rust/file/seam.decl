@@ -1,0 +1,44 @@
+# stz_file (and stk_file, its twin, generated from this same file) -- the names the library registers with Haro, the
+# Rust function that answers each, and their types, in the order of ring_bridge_file.zig's Reg table.
+# A path, a text and a file's bytes cross as bytes; a failure answers 0, -1, "" or [] as the Zig does. The seven
+# natives marked ! are written by hand in native.rs: five answer a list, and pdf_ocr_add takes 8 or 10 arguments.
+#
+# name                             function                                          answer
+stzenginepdfopen                   file::pdf_open(bytes)                             -> i64
+stzenginepdferror                  file::pdf_error()                                 -> bytes
+stzenginepdfinfo                   native::pdf_info!
+stzenginepdfblocks                 native::pdf_blocks!
+stzenginepdftext                   file::pdf_text()                                  -> bytes
+stzenginepdfimages                 native::pdf_images!
+stzenginepdfimagesave              file::pdf_image_save(usize, bytes)                -> i64
+stzenginepdfclose                  file::pdf_close()                                 -> i64
+stzenginepdfocrclear               file::pdf_ocr_clear()                             -> i64
+stzenginepdfocradd                 native::pdf_ocr_add!
+stzenginepdfopenocr                file::pdf_open_ocr(bytes)                         -> i64
+stzenginepdfocrmark                file::pdf_ocr_mark(u32, bytes, finite, finite, finite, finite) -> usize
+stzenginefilesetreadonly           file::file_set_readonly(bytes, i32)               -> i32
+stzenginefilewriteprivate          file::file_write_private(bytes, bytes)            -> i32
+stzenginefilesetexecutable         file::file_set_executable(bytes)                  -> i32
+stzenginefileisreadonly            file::file_is_readonly(bytes)                     -> i32
+stzenginefileexists                file::file_exists(bytes)                          -> i32
+stzenginefilesize                  file::file_size(bytes)                            -> i64
+stzenginefiledropcache             file::file_drop_cache(bytes)                      -> i32
+stzenginefilemtime                 file::file_mtime(bytes)                           -> i64
+stzenginefileread                  file::file_read(bytes)                            -> bytes
+stzenginefilewrite                 file::file_write(bytes, bytes)                    -> i32
+stzenginefileappend                file::file_append(bytes, bytes)                   -> i32
+stzenginefiledelete                file::file_delete(bytes)                          -> i32
+stzenginefilecopy                  file::file_copy(bytes, bytes)                     -> i32
+stzenginedirexists                 file::dir_exists(bytes)                           -> i32
+stzenginedircreate                 file::dir_create(bytes)                           -> i32
+stzenginedircreatepath             file::dir_create_path(bytes)                      -> i32
+stzenginedirdelete                 file::dir_delete(bytes)                           -> i32
+stzenginedirdeletetree             file::dir_delete_tree(bytes)                      -> i32
+stzenginefilereplace               file::file_replace(bytes, bytes)                  -> i32
+stzenginedircountfiles             file::dir_count_files(bytes)                      -> i32
+stzenginedircountdirs              file::dir_count_dirs(bytes)                       -> i32
+stzenginedirlistfiles              native::dir_list_files!
+stzenginedirlistdirs               native::dir_list_dirs!
+stzenginepathextension             file::path_extension(bytes)                       -> bytes
+stzenginepathbasename              file::path_basename(bytes)                        -> bytes
+stzenginepathdirname               file::path_dirname(bytes)                         -> bytes

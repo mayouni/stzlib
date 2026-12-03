@@ -12,10 +12,9 @@
 //! * a list item that is itself a list is answered as that list; the Zig bridge writes the text <list> in its place;
 //! * a list item of a whole number outside i64 (10^100) is read as a float; the bridge converts every number with
 //!   `@intFromFloat` to i64 first, which stops the host;
-//! * the handle family reads only the lists this library makes (a list handle of another library is refused, as
-//!   stz_seam refuses a foreign object); the Zig reads a stz_list handle through the shared table. The list group has
-//!   no Rust port yet; the lists will be one type when a shared list crate exists, as stz_histcore is for the
-//!   histogram.
+//! * the handle family reads the lists stz_list makes, stz_listcore's one list type (YIELDER-LISTHANDLE-01), and a
+//!   handle of another kind or a stale one is refused, where the Zig casts it unchecked or reads it as null; a list
+//!   list.zig keeps dense (marshalled, not yet boxed) is read whole, where yielder.zig reads its empty boxed items.
 
 use crate::yielder::{self, FILTERS, List, REDUCTIONS, TRANSFORMS, Value};
 use std::ffi::{c_int, c_void};
@@ -216,7 +215,7 @@ pub unsafe extern "C" fn map(args: *const RppVal, argc: u32, out: *mut RppVal) -
             a.expect(2)?;
             let Some(l) = a.nullable::<List>(1)? else { return Ok(Answer::Nil) };
             let op = op_arg(a, 2, TRANSFORMS, "transform")?;
-            stz_seam::store(List { items: yielder::map(&l.items, op) }, a)
+            stz_seam::store(yielder::list_of(&yielder::map(&yielder::values_of(l), op)), a)
         })
     }
 }
@@ -232,7 +231,7 @@ pub unsafe extern "C" fn filter(args: *const RppVal, argc: u32, out: *mut RppVal
             a.expect(2)?;
             let Some(l) = a.nullable::<List>(1)? else { return Ok(Answer::Nil) };
             let op = op_arg(a, 2, FILTERS, "filter")?;
-            stz_seam::store(List { items: yielder::filter(&l.items, op) }, a)
+            stz_seam::store(yielder::list_of(&yielder::filter(&yielder::values_of(l), op)), a)
         })
     }
 }
@@ -248,7 +247,7 @@ pub unsafe extern "C" fn reduce(args: *const RppVal, argc: u32, out: *mut RppVal
             a.expect(2)?;
             let Some(l) = a.nullable::<List>(1)? else { return Ok(Answer::Nil) };
             let op = op_arg(a, 2, REDUCTIONS, "reduction")?;
-            Ok(Answer::Num(yielder::reduce(&l.items, op)))
+            Ok(Answer::Num(yielder::reduce(&yielder::values_of(l), op)))
         })
     }
 }
@@ -264,7 +263,7 @@ pub unsafe extern "C" fn reduce_concat(args: *const RppVal, argc: u32, out: *mut
             a.expect(2)?;
             let Some(l) = a.nullable::<List>(1)? else { return Ok(Answer::Nil) };
             let sep = a.bytes(2)?;
-            Ok(Answer::Text(yielder::reduce_concat(&l.items, sep)))
+            Ok(Answer::Text(yielder::reduce_concat(&yielder::values_of(l), sep)))
         })
     }
 }
@@ -281,7 +280,7 @@ pub unsafe extern "C" fn filter_map(args: *const RppVal, argc: u32, out: *mut Rp
             let Some(l) = a.nullable::<List>(1)? else { return Ok(Answer::Nil) };
             let fop = op_arg(a, 2, FILTERS, "filter")?;
             let top = op_arg(a, 3, TRANSFORMS, "transform")?;
-            stz_seam::store(List { items: yielder::filter_map(&l.items, fop, top) }, a)
+            stz_seam::store(yielder::list_of(&yielder::filter_map(&yielder::values_of(l), fop, top)), a)
         })
     }
 }
@@ -297,7 +296,7 @@ pub unsafe extern "C" fn count_where(args: *const RppVal, argc: u32, out: *mut R
             a.expect(2)?;
             let Some(l) = a.nullable::<List>(1)? else { return Ok(Answer::Nil) };
             let op = op_arg(a, 2, FILTERS, "filter")?;
-            Ok(Answer::Int(i64::from(yielder::count_where(&l.items, op))))
+            Ok(Answer::Int(i64::from(yielder::count_where(&yielder::values_of(l), op))))
         })
     }
 }
@@ -328,7 +327,7 @@ pub unsafe extern "C" fn map_indexed(args: *const RppVal, argc: u32, out: *mut R
             a.expect(2)?;
             let Some(l) = a.nullable::<List>(1)? else { return Ok(Answer::Nil) };
             let op = op_arg(a, 2, TRANSFORMS, "transform")?;
-            stz_seam::store(List { items: yielder::map_indexed(&l.items, op) }, a)
+            stz_seam::store(yielder::list_of(&yielder::map_indexed(&yielder::values_of(l), op)), a)
         })
     }
 }

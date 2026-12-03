@@ -1,0 +1,96 @@
+# list_refusal.haro -- one case of scenes 19 to 21 of list_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_LIST_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro list_refusal.haro <case>
+
+LoadLib(SysGet("STZ_LIST_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xL = stzenginelistmarshalfromringlist(["a", "b"])
+	if tCase = "freetwice"
+		xH = stzenginelistmarshalfromringlist([1])
+		xA = stzenginelistfree(xH)
+		xA = stzenginelistfree(xH)
+	elseif tCase = "stalelen"
+		xH = stzenginelistmarshalfromringlist([1])
+		stzenginelistfree(xH)
+		xA = stzenginelistlen(xH)
+	elseif tCase = "nohandle"
+		xA = stzenginelistlen(12345)
+	elseif tCase = "texthandle"
+		xA = stzenginelistlen("x")
+	elseif tCase = "wrongkind"
+		xV = stzenginelistget(xL, 1)
+		xA = stzenginelistlen(xV)
+	elseif tCase = "valuewrongkind"
+		xA = stzenginelistappendvalue(xL, stzenginelistmarshalfromringlist([1]))
+	elseif tCase = "cachestale"
+		xH = stzenginelistmarshalfromringlist([1])
+		stzenginelistfree(xH)
+		xA = stzenginelistcacheregister(xH)
+	elseif tCase = "nulllen"
+		xA = stzenginelistlen(0)
+	elseif tCase = "nullclone"
+		xA = stzenginelistclone(0)
+	elseif tCase = "nullappend"
+		xA = stzenginelistappendint(0, 1)
+	elseif tCase = "nullsum"
+		xA = stzenginelistsum(0)
+	elseif tCase = "fracindex"
+		xA = stzenginelistget(xL, 1.5)
+	elseif tCase = "negindex"
+		xA = stzenginelistget(xL, -1)
+	elseif tCase = "textindex"
+		xA = stzenginelistgetint(xL, "1")
+	elseif tCase = "numbertext"
+		xA = stzenginelistappendstring(xL, 42)
+	elseif tCase = "nancs"
+		xI = Pow(10, 400)
+		xA = stzenginelistfindstringcs(xL, "a", xI - xI)
+	elseif tCase = "bigcs"
+		xA = stzenginelistcountcs(xL, stzenginelistget(xL, 1), 3000000000)
+	elseif tCase = "bigint"
+		xA = stzenginelistappendint(xL, 9300000000000000000.0f)
+	elseif tCase = "seedneg"
+		xA = stzenginelistrandomseed(-1)
+	elseif tCase = "listarg"
+		xA = stzenginelistlen([1, 2])
+	elseif tCase = "missing"
+		xA = stzenginelistappendint(xL)
+	elseif tCase = "extra"
+		xA = stzenginelistlen(xL, 1)
+	elseif tCase = "after"
+		try
+			xA = stzenginelistget(xL, 1.5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginelistlen(stzenginelistmarshalfromringlist([1, 2]))
+	elseif tCase = "getintbig"
+		xH = stzenginelistnew()
+		stzenginelistappendfloat(xH, Pow(10, 300))
+		xA = stzenginelistgetint(xH, 1)
+	elseif tCase = "absmin"
+		xH = stzenginelistnew()
+		stzenginelistappendint(xH, -9223372036854775807 - 1)
+		xA = stzenginelistmapexpr(xH, "abs(@item)")
+	elseif tCase = "marshalbig"
+		xH = stzenginelistmarshalfromringlist([Pow(10, 300)])
+		xA = stzenginelistitemtype(xH, 1)
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

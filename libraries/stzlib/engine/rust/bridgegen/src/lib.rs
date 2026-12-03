@@ -32,14 +32,32 @@
 //! `handle<path>` (the function returns the object, which goes into Haro's handle table; the native answers its
 //! handle) and `optional<path>` (the function returns `Option<path>`; None answers the null handle 0). A path is taken
 //! from the crate's root. A line the generator cannot read stops the build, naming the line.
+//!
+//! # Lists (SEAM-LIST-01)
+//!
+//! ```text
+//! stzengine_s_cosine   s::cosine(list<finite>, list<finite>) -> f64
+//! stzengine_s_rows     s::rows(list<any>, i64) -> list?
+//! ```
+//!
+//! A list argument is `list<item>`, and the function takes it as a slice, lent for the call: `list<f64>` is `&[f64]`
+//! (NaN and the infinities taken), `list<finite>` is `&[f64]` (refused), `list<i64>` is `&[i64]`, `list<text>` is
+//! `&[&str]` (each item refused when not UTF-8), `list<bytes>` is `&[&[u8]]`, and `list<any>` is `&[stz_seam::Item]`,
+//! any items, nested lists included. An integer item of magnitude 2^53 or more is refused wherever it is read: the
+//! host hands a list's numbers over as doubles. An item of another kind than the list's is refused, naming the
+//! argument and the item. The answer `list` takes a `Vec` of anything `stz_seam::IntoItem` -- numbers, texts
+//! (`String`, `Vec<u8>`), `Option` (None is nothing), `stz_seam::Item`, and `Vec`s of these, which nest -- and builds
+//! it in Haro as a list, children first; `list?` takes `Result<Vec<..>, String>`.
 
 use std::fmt::Write as _;
 use std::path::Path;
 
 const ARG_TYPES: [&str; 10] = ["i64", "i32", "u16", "u32", "u64", "usize", "f64", "finite", "text", "bytes"];
-const ANSWER_TYPES: [&str; 10] = ["i64", "i32", "u32", "u64", "usize", "f64", "text", "bytes", "none", "zero"];
+const ANSWER_TYPES: [&str; 11] = ["i64", "i32", "u32", "u64", "usize", "f64", "text", "bytes", "none", "zero", "list"];
 /// The argument forms that name an object type: `handle<path>`, `nullable<path>`, `release<path>`.
 const OBJECT_ARGS: [&str; 3] = ["handle", "nullable", "release"];
+/// The items of a list argument, `list<item>`; each is read by stz_seam's `Args::list_<item>`.
+const LIST_ITEMS: [&str; 6] = ["f64", "finite", "i64", "text", "bytes", "any"];
 
 /// `form<path>`: the path inside, when the type is that form.
 fn object_type<'t>(t: &'t str, form: &str) -> Option<&'t str> {
@@ -47,8 +65,14 @@ fn object_type<'t>(t: &'t str, form: &str) -> Option<&'t str> {
     if is_path(inner) { Some(inner) } else { None }
 }
 
+/// `list<item>`: the item, when the type is a list argument.
+fn list_item(t: &str) -> Option<&str> {
+    let inner = t.strip_prefix("list<")?.strip_suffix('>')?;
+    LIST_ITEMS.iter().find(|&&i| i == inner).copied()
+}
+
 fn arg_ok(t: &str) -> bool {
-    ARG_TYPES.contains(&t) || OBJECT_ARGS.iter().any(|f| object_type(t, f).is_some())
+    ARG_TYPES.contains(&t) || OBJECT_ARGS.iter().any(|f| object_type(t, f).is_some()) || list_item(t).is_some()
 }
 
 fn answer_ok(t: &str) -> bool {
@@ -62,12 +86,18 @@ fn reader(t: &str, k: usize) -> String {
             return format!("a.{f}::<crate::{p}>({k})?");
         }
     }
+    // a list is read whole, and lent to the function as a slice
+    if let Some(i) = list_item(t) {
+        return format!("&a.list_{i}({k})?");
+    }
     format!("a.{t}({k})?")
 }
 
 /// How the function's value r becomes the answer, as generated code.
 fn answering(t: &str) -> String {
-    if object_type(t, "handle").is_some() {
+    if t == "list" {
+        String::from("::stz_seam::list_answer(r, a)")
+    } else if object_type(t, "handle").is_some() {
         String::from("::stz_seam::store(r, a)")
     } else if object_type(t, "optional").is_some() {
         String::from("::stz_seam::store_optional(r, a)")
@@ -144,8 +174,10 @@ pub fn parse(text: &str) -> Result<Vec<Decl>, String> {
         for a in &args {
             if !arg_ok(a) {
                 return Err(bad(&format!(
-                    "no argument type {a}; the types are {}, handle<path> and release<path>",
-                    ARG_TYPES.join(" ")
+                    "no argument type {a}; the types are {}, handle<path>, nullable<path>, release<path> and \
+                     list<item> of an item {}",
+                    ARG_TYPES.join(" "),
+                    LIST_ITEMS.join(" ")
                 )));
             }
         }
@@ -156,7 +188,10 @@ pub fn parse(text: &str) -> Result<Vec<Decl>, String> {
             None => (answer, false),
         };
         if !answer_ok(answer) {
-            return Err(bad(&format!("no answer type {answer}; the types are {} and handle<path>", ANSWER_TYPES.join(" "))));
+            return Err(bad(&format!(
+                "no answer type {answer}; the types are {}, handle<path> and optional<path>",
+                ANSWER_TYPES.join(" ")
+            )));
         }
         out.push(Decl {
             name: name.to_string(),
@@ -279,6 +314,42 @@ mod tests {
         println!("3,300 declarations parsed and rendered in {ms:.1} ms, {} bytes of Rust", s.len());
         assert_eq!(d.len(), 3300);
         assert!(ms < 1000.0);
+    }
+
+    #[test]
+    fn reads_list_arguments_and_list_answers() {
+        let d = parse(
+            "stzengine_s_dot    s::dot(list<finite>, list<f64>) -> f64\n\
+             stzengine_s_ids    s::ids(list<i64>, list<text>, list<bytes>) -> list\n\
+             stzengine_s_rows   s::rows(list<any>, i64) -> list?\n",
+        )
+        .unwrap();
+        assert_eq!(d[1].args, vec!["list<i64>", "list<text>", "list<bytes>"]);
+        assert_eq!(d[2].answer, "list");
+        let s = render(&d);
+        assert!(s.contains("crate::s::dot(&a.list_finite(1)?, &a.list_f64(2)?)"));
+        assert!(s.contains("crate::s::ids(&a.list_i64(1)?, &a.list_text(2)?, &a.list_bytes(3)?)"));
+        assert!(s.contains("crate::s::rows(&a.list_any(1)?, a.i64(2)?).map_err(|e| a.refuse(e))?"));
+        assert_eq!(s.matches("::stz_seam::list_answer(r, a)").count(), 2);
+        // a list of an item no reader takes, a typed nesting, an empty item, a list answer with an item type
+        for bad in [
+            "stzengine_s_x s::f(list<u8>) -> i64",
+            "stzengine_s_x s::f(list<list<f64>>) -> i64",
+            "stzengine_s_x s::f(list<>) -> i64",
+            "stzengine_s_x s::f(list) -> i64",
+            "stzengine_s_x s::f(i64) -> list<f64>",
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    /// The demonstration: demo.decl, rendered, is demo_bridge.rs byte for byte -- the file stz_seam's tests compile and
+    /// call through a host of their own, so the list forms are shown generated, compiled and run.
+    #[test]
+    fn the_demonstration_bridge_is_what_the_generator_writes() {
+        let d = parse(include_str!("demo.decl")).unwrap();
+        let want = include_str!("demo_bridge.rs").replace("\r\n", "\n");
+        assert_eq!(render(&d), want, "demo_bridge.rs is out of date: render demo.decl again");
     }
 
     #[test]

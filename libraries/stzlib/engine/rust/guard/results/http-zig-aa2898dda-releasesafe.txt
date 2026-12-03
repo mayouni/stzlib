@@ -1,0 +1,277 @@
+# results header -- http guard frozen at 310c0edb4 (stzlib-rust batch 5). The HTTP server the guard requests from is an
+# INSTRUMENT, not the subject: STZ_TESTSRV_DLL=<shared-engine>/zig-out/bin/stz_testsrv.dll, the same library for the Zig run
+# and the Rust run, so only STZ_HTTP_DLL changes between them. Every request is to 127.0.0.1, on a fresh port.
+http guard -- library: <shared-engine>/zig-out/bin/stz_http.dll
+  server: <shared-engine>/zig-out/bin/stz_testsrv.dll
+  server on 127.0.0.1:50485
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginehttpdownloadverified answers -6 with no recorded digest
+  ok   stzenginehttpdownloadsha256 answers an empty text before any body
+  ok   stzenginehttpdownloadbytes answers 0
+  ok   stzenginehttpengineversion answers a text that is not empty
+  ok   stzenginehttplastversion answers 0 before any request
+  ok   stzenginehttpget answers ok for /
+  ok   stzenginehttpgetstatus answers 404 for /status/404
+  ok   stzenginehttppost answers the body /echo echoes
+  ok   stzenginehttplasterror answers an empty text after a success
+  ok   stzenginehttprequest answers ok for GET /
+  ok   stzenginehttplaststatus answers 200
+  ok   stzenginehttpparallelget answers 200:ok and the record separator
+  ok   stzenginehttpsetdefaulttimeouts(0, 0, 0) answers 0
+  ok   stzenginehttprequestwithtimeouts answers ok
+  ok   stzenginehttprequestex answers ok
+  ok   stzenginehttplastheaders answers the last answer's header block
+  ok   stzenginehttppoolstats answers a text beginning opens=
+  ok   stzenginehttppoolshutdown answers 0
+  ok   stzenginednsresolve answers 127.0.0.1:80
+  ok   stzenginednsstats answers a text beginning resolves=
+  ok   stzenginednscacheclear answers 0
+  ok   stzenginehttplatencypercentile(50) answers a number from 0
+  ok   stzenginehttplatencycount answers the requests made, more than 0
+  ok   stzenginehttplatencyreset answers 0
+  ok   stzengineoutlierconfig(0, 0) answers 0
+  ok   stzengineoutlierrecord answers 0
+  ok   stzengineoutliershouldeject answers 0 for a host that succeeded
+  ok   stzengineoutlierreset answers 0
+  ok   stzenginehttpbrokergrant answers -2 for an empty name
+  ok   stzenginehttpbrokerseal answers 1 (in a child: the seal lasts the process)
+  ok   stzenginehttpbrokerissealed answers 0
+  ok   stzenginehttpbrokerrevoke answers 0 for a name never granted
+  ok   stzenginehttpbrokercount answers 0
+  ok   stzenginehttpbrokerdescribe answers an empty text
+  ok   stzenginehttpbrokerlasterror answers the last grant's reason
+  ok   stzenginehttprequestbrokered answers an empty text for an unknown grant
+  (scene wall time: 51 ms)
+
+-- Scene 1. what a request sends --
+  ok   GET: the request line
+  ok   Host names the address and the port
+  ok   User-Agent: Softanza-HTTP/2.0
+  ok   Accept: */*
+  ok   POST (method 1): the request line
+  ok   ...Content-Length: 3
+  ok   ...with no type given, libcurl's form type
+  ok   PUT (method 2): the request line
+  ok   DELETE (method 3): the request line
+  ok   OPTIONS (method 5): the request line
+  ok   PATCH (method 6): the request line
+  ok   HEAD (method 4) answers no body
+  ok   ...its status is 200
+  ok   ...and its header block is kept
+  ok   method 7 answers an empty text
+  ok   ...its status is -1
+  ok   ...and the error: unsupported HTTP method code
+  ok   the caller's headers, one per line, sent in their order
+  ok   a CR before the LF is dropped and an empty line skipped
+  ok   the type argument is sent as Content-Type
+  ok   a Content-Type among the headers is sent as written
+  ok   ...and the type argument is then not sent
+  ok   post with no type sends application/octet-stream
+  ok   post: /echo answers the body
+  ok   PUT with a body sends it: /echo answers it
+  ok   ...and the server saw the method PUT
+  ok   DELETE with no body: status 200
+  ok   GET sends no Content-Length
+  ok   a caller's header replaces libcurl's own of that name
+  ok   ...which is then not sent
+  ok   a header named with nothing after its colon is removed: no Accept
+  (scene wall time: 10 ms)
+
+-- Scene 2. what an answer gives back --
+  ok   getstatus(/status/404) = 404
+  ok   get answers the body for any status above 0: /status/404 = status
+  ok   getstatus(/status/500) = 500
+  ok   get(/headers) = headers
+  ok   lastheaders: the status line, every header line, the empty line
+  ok   lastversion = 1: HTTP/1.1 over plain http
+  ok   lasterror is empty after a success
+  ok   get of an empty URL answers an empty text
+  ok   ...and the error: empty URL
+  ok   getstatus of an empty URL = -1
+  ok   request sets laststatus: 201
+  ok   get does not set it: still 201
+  ok   a port where nobody listens: an empty text
+  ok   ...status -1
+  ok   ...the error names the method: GET failed: ...
+  ok   a request timeout of 300 ms on /slow/1500: an empty text
+  ok   ...status -1
+  ok   ...given up in less than 1200 ms
+  ok   ...the error: GET failed: ...
+  ok   timeouts of 0 take the defaults: /slow/100 = slow
+  ok   a URL with no path asks for /: ok
+  ok   a URL with no scheme is read as http: headers
+  (scene wall time: 425 ms)
+
+-- Scene 3. redirects, authorization, cookies, a proxy, large bodies --
+  ok   /redirect/3 is followed to its end: redirected
+  ok   lastheaders holds every answer of the chain, the 302 then the 200
+  ok   followredirects=0: the 302's empty body
+  ok   ...status 302
+  ok   ...and its Location in lastheaders
+  ok   10 redirects are followed: /redirect/10 = 200
+  ok   an 11th is refused: /redirect/11 = -1
+  ok   /auth with no credentials = 401
+  ok   userpwd=user:pass: /auth = authed
+  ok   ...sent as Basic dXNlcjpwYXNz
+  ok   bearer=tok-1: /auth = authed
+  ok   ...sent as Bearer tok-1
+  ok   credentials in the URL are sent as Basic
+  ok   no cookie is sent with no cookie option: none
+  ok   with a cookie file and jar: /setcookie = set
+  ok   ...and the next request sends sid=abc123 back
+  ok   ...the jar was written
+  ok   a POST answered by a 302 is followed to its end
+  ok   through a proxy on 127.0.0.1, a host never resolved: ok
+  ok   ...status 200
+  ok   /big/100000: 100,000 bytes
+  ok   ...every one an x
+  FAIL /big/5000000: 5,000,000 bytes, answered whole -- got [0], wanted [5000000]
+  FAIL ...status 200 -- got [-2], wanted [200]
+  (scene wall time: 134 ms)
+
+-- Scene 4. the parallel GET --
+  ok   three URLs, three records in order
+  ok   empty lines are skipped
+  ok   no URL: an empty text
+  ok   ...the error: empty URL list
+  ok   only empty lines: an empty text
+  ok   ...the error: empty URL list
+  ok   33 URLs: an empty text
+  ok   ...the error: too many URLs (max 32)
+  ok   32 URLs: 32 records
+  ok   five arguments, a URL nobody answers within 500 ms: -1 and no body
+  ok   the client's headers go with every URL
+  ok   the client's options go with every URL: userpwd
+  ok   two arguments: the headers
+  (scene wall time: 27 ms)
+
+-- Scene 5. default timeouts, pool counts, the latency histogram, the DNS cache --
+  ok   setdefaulttimeouts(0, 300, 0) = 0: only the request timeout changes
+  ok   ...so /slow/1500 times out: -1
+  ok   the defaults restored, /slow/100 = 200
+  ok   a GET opens one connection: opens + 1
+  ok   ...and reuses none, the server closing each: reuses + 0
+  ok   a chain of three answers opens three: opens + 3
+  ok   the counts end with idle=0 and active=0
+  ok   poolshutdown = 0
+  ok   latencyreset = 0
+  ok   latencycount after the reset = 0
+  ok   an empty URL is refused before any request: still 0
+  ok   three requests: 3
+  ok   latencypercentile(50) is a bucket bound: at least 0.1
+  ok   latencypercentile(100) >= latencypercentile(50)
+  ok   dnsresolve(127.0.0.1, 8080) = 127.0.0.1:8080
+  ok   a first lookup resolves: resolves + 1, hits + 0
+  ok   the same again is a hit: resolves + 0, hits + 1
+  ok   after cacheclear it resolves again: resolves + 1
+  ok   dnsresolve(::1, 80) = [::1]:80
+  ok   an HTTP request does not go through this cache
+  (scene wall time: 417 ms)
+
+-- Scene 6. outlier ejection --
+  ok   outlierconfig(3, 60000) = 0
+  ok   two failures: not ejected
+  ok   the third: ejected
+  ok   a success clears it
+  ok   a reset clears an ejection
+  ok   a reset of a host never seen = 0
+  ok   threshold 2, cooldown 200 ms: ejected
+  ok   ...readmitted once the cooldown has passed
+  ok   a request to an ejected host = -1
+  ok   ...the error: host ejected by outlier detector
+  ok   ...refused before it was sent: no latency recorded
+  ok   after a reset the host answers: 200
+  ok   two failed requests to 127.0.0.1 eject that host
+  ok   reset, and the defaults 10 and 30000 back: 200
+  (scene wall time: 406 ms)
+
+-- Scene 7. a download kept only with its recorded SHA-256 --
+  ok   /big/3 with its digest and size: 1
+  ok   ...the file is at the path, its folders made
+  ok   ...holding xxx
+  ok   ...and no .part is left
+  ok   downloadsha256 = the body's digest
+  ok   downloadbytes = 3
+  ok   a digest in upper case, no size recorded: 1
+  ok   another digest: -3
+  ok   ...nothing at the path
+  ok   ...nor its .part
+  ok   ...downloadsha256 still tells the body's digest
+  ok   ...the error says nothing was kept
+  ok   3 bytes where 4 are recorded: -4
+  ok   10 bytes where 5 are recorded: -4, stopped
+  ok   ...no more than 5 bytes were taken
+  ok   a status of 404: -2
+  ok   no recorded digest: -6
+  ok   a digest with a g: -6
+  ok   a digest of 63 characters: -6
+  ok   a redirect is followed: /redirect/2 kept
+  ok   ...holding redirected
+  ok   a port where nobody listens: -1
+  ok   ...nothing at the path
+  ok   an empty body with the empty text's digest: 1
+  ok   ...an empty file
+  (scene wall time: 30 ms)
+
+-- Scene 8. the credential broker --
+  ok   grant echo from env:STZ_HTTP_GUARD_CRED for 127.0.0.1, X-Key: 1
+  ok   ...lasterror: granted
+  ok   count = 1
+  ok   not sealed
+  ok   ECHO again: -6, names are compared without case
+  ok   a name with a colon: -2
+  ok   a host with an @: -2
+  ok   a prefix with a tab: -2
+  ok   a variable that is not set: -3
+  ok   a source that is neither env: nor file: -3
+  ok   env: with no name: -3
+  ok   a file source, its last line break dropped: 1
+  ok   a value holding a line break: -4
+  ok   describe: name, host, header, attached, refused; never a value
+  ok   a brokered GET of /reqheaders: status 200
+  ok   ...the value is nowhere in the answer
+  ok   ...its place is masked: X-Key: twelve stars
+  ok   ...the caller's header went too
+  ok   ...the echoed header is masked in lastheaders
+  ok   ...and the value is not in lastheaders
+  ok   ...lasterror: attached; the value came back and was masked
+  ok   the prefix goes before the value: X-File: Tok and 13 stars
+  ok   an unknown grant: an empty text
+  ok   ...status -3
+  ok   ...lasterror: no grant of that name (unknown or revoked)
+  ok   another host: refused
+  ok   plain http to a host that is not loopback: refused
+  ok   credentials in the URL: refused
+  ok   the caller's headers name the granted header: refused
+  ok   a URL that does not parse: refused
+  ok   describe counts: echo attached 1 refused 5, filecred attached 1
+  ok   a brokered request follows no redirect: 302
+  ok   revoke echo = 1
+  ok   revoke echo again = 0
+  ok   count = 1
+  ok   a revoked grant is unknown
+  (scene wall time: 17 ms)
+
+-- Scene 9. the input rule, and the broker's seal --
+  ok   seal: grant 1, seal 1, sealed 1, a grant after it -1, revoke after it 1
+  FAIL get(42): a number where a URL is wanted -- got ANSWER , wanted a refusal naming the function
+  FAIL getstatus(): one argument missing -- got ANSWER -1, wanted a refusal naming the function
+  FAIL get(url, url): one argument too many -- got ANSWER , wanted a refusal naming the function
+  FAIL request(1.5, ...): a fraction is no method code -- got ANSWER , wanted a refusal naming the function
+  FAIL request("0", ...): a text is no method code -- got ANSWER , wanted a refusal naming the function
+  FAIL request(3000000000, ...): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL setdefaulttimeouts(-1, 0, 0): below the smallest u32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL setdefaulttimeouts(5000000000, 0, 0): past the largest u32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL dnsresolve(127.0.0.1, 70000): past the largest u16 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL outlierconfig(1, -5): below the smallest u64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL latencypercentile(NaN) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL downloadverified(..., -1, ...): below the smallest u64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL parallelget(): one argument missing -- got ANSWER , wanted a refusal naming the function
+  FAIL parallelget with six arguments: one too many -- got ANSWER -1:, wanted a refusal naming the function
+  FAIL requestbrokered with seven arguments: one missing -- got ANSWER , wanted a refusal naming the function
+  FAIL post(url, type): one argument missing -- got ANSWER , wanted a refusal naming the function
+  FAIL after a refusal the library answers the next call: dnsresolve -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 127.0.0.1:80]
+  (scene wall time: 874 ms)
+
+http guard: 220 passed, 19 failed, 0 not run, of 239 assertions

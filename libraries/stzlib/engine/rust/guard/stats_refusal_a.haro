@@ -1,0 +1,113 @@
+# stats_refusal_a.haro -- one case of scene a5 of the stats guard (part (a), stats_guard_a.haro), run as a child process
+#
+# FROZEN with stats_guard_a.haro (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_STATS_DLL names, runs the
+# one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+#   haro stats_refusal_a.haro <case>
+
+LoadLib(SysGet("STZ_STATS_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	xB = 0
+	xI = Pow(10, 400)
+	xNan = xI - xI
+	if tCase = "emptycreate"
+		xA = stzenginestatscreate([])
+	elseif tCase = "raggedcreate"
+		xA = stzenginestatscreate([[1, 2], [3]])
+	elseif tCase = "nullcount"
+		xA = stzenginestatscount(0)
+	elseif tCase = "emptycount"
+		xA = stzenginestatscount("")
+	elseif tCase = "freetwice"
+		xH = stzenginestatscreate([1, 2, 3])
+		xA = stzenginestatsfree(xH)
+		xA = stzenginestatsfree(xH)
+	elseif tCase = "numbuffreetwice"
+		xB = stzenginenumbufnew(3)
+		xA = stzenginenumbuffree(xB)
+		xA = stzenginenumbuffree(xB)
+	elseif tCase = "trimhuge"
+		xH = stzenginestatscreate([2, 4, 4, 4, 5, 5, 7, 9])
+		xA = stzenginestatstrimmedmean(xH, Pow(10, 300))
+	elseif tCase = "after"
+		try
+			xA = stzenginestatscreate("abc")
+		catch e
+			xA = 0
+		end
+		xH = stzenginestatscreate([1, 2, 3])
+		xA = stzenginestatscount(xH)
+	elseif tCase = "stalecount"
+		xH = stzenginestatscreate([1, 2, 3])
+		stzenginestatsfree(xH)
+		xA = stzenginestatscount(xH)
+	elseif tCase = "stalenumbuf"
+		xB = stzenginenumbufnew(3)
+		stzenginenumbuffree(xB)
+		xA = stzenginenumbuflen(xB)
+	elseif tCase = "wrongkind"
+		xH = stzenginestatscreate([1, 2, 3])
+		xA = stzenginenumbuflen(xH)
+	elseif tCase = "nohandle"
+		xA = stzenginestatscount(12345)
+	elseif tCase = "createtext"
+		xA = stzenginestatscreate("abc")
+	elseif tCase = "createtextitem"
+		xA = stzenginestatscreate([1, "a"])
+	elseif tCase = "createnan"
+		xA = stzenginestatscreate([1, xNan])
+	elseif tCase = "pctover"
+		xH = stzenginestatscreate([1, 2, 3])
+		xA = stzenginestatspercentile(xH, 101)
+	elseif tCase = "pctnan"
+		xH = stzenginestatscreate([1, 2, 3])
+		xA = stzenginestatspercentile(xH, xNan)
+	elseif tCase = "pcttext"
+		xH = stzenginestatscreate([1, 2, 3])
+		xA = stzenginestatspercentile(xH, "50")
+	elseif tCase = "trimneg"
+		xH = stzenginestatscreate([1, 2, 3])
+		xA = stzenginestatstrimmedmean(xH, -10)
+	elseif tCase = "trimnan"
+		xH = stzenginestatscreate([1, 2, 3])
+		xA = stzenginestatstrimmedmean(xH, xNan)
+	elseif tCase = "newneg"
+		xA = stzenginenumbufnew(-1)
+	elseif tCase = "newfrac"
+		xA = stzenginenumbufnew(2.5)
+	elseif tCase = "getneg"
+		xB = stzenginenumbufnew(3)
+		xA = stzenginenumbufget(xB, -1)
+	elseif tCase = "getfrac"
+		xB = stzenginenumbufnew(3)
+		xA = stzenginenumbufget(xB, 1.5)
+	elseif tCase = "kindfrac"
+		xB = stzenginenumbuffromlist([1, 2, 3])
+		xA = stzenginenumbufvariance(xB, 0.5)
+	elseif tCase = "settext"
+		xB = stzenginenumbufnew(3)
+		xA = stzenginenumbufset(xB, 1, "x")
+	elseif tCase = "countmissing"
+		xA = stzenginestatscount()
+	elseif tCase = "countextra"
+		xH = stzenginestatscreate([1, 2, 3])
+		xA = stzenginestatscount(xH, 1)
+	elseif tCase = "weightednotlist"
+		xA = stzenginestatsweightedmean([1], 5)
+	else
+		Raise("stats_refusal_a: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

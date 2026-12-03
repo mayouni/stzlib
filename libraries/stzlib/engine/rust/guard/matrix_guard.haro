@@ -1,0 +1,1358 @@
+# matrix_guard.haro -- the frozen host guard of the matrix group, on haro.exe
+#
+# WHAT THIS IS. The names a stz_matrix library registers with Haro -- dense matrices by handle, their
+# decompositions (LU, Cholesky, QR, symmetric eigen, SVD, Schur), the functions of a matrix (square root, exp, log,
+# powers, the circular and hyperbolic families and their inverses), and sparse CSR matrices -- called as
+# stzMatrix.ring and the guards of stzlib call them, and compared with values fixed BEFORE either library ran: read
+# from engine/src/matrix.zig, linalg.zig, eigen_general.zig, sparse.zig and ring_bridge_matrix.zig at stzlib
+# 9f08c4dec (their test blocks among them), and computed by hand. The scalar references of scene 10 (sin 0.5 and the
+# like) were read off a calculator.
+#
+# NOT GUARDED: the three names that reach ggml (stzenginematrixmulggml, stzenginematrixmulggmlstats,
+# stzenginematrixmulggmlstatsreset) are registered but not guarded until stz_ggml exists -- the desk's ruling,
+# stzlib-rust batch 5: ggml becomes one shared crate, stz_ggml, for the matrix and neural groups. 85 of 88 names here.
+#
+# THE CONTRACT, as the bridge writes it. A matrix is a handle; the null handle 0 is "no matrix", and a name answers
+# it neutrally: 0 rows, a sum and a determinant of 0, a condition number of NaN, a rank of -1, no matrix for a
+# function of one. A function whose answer does not exist (a singular inverse, a negative eigenvalue under a
+# square root, a wide QR) answers the null handle 0. Set and Get count from 0, UpdateRegion from 1 and clamps.
+#
+# FLOATS. An answer that is a whole number arrives as an integer, any other as a float, and = on two floats is
+# refused; so an answer is compared as text (Chk compares String() of both sides, and String of a float is the
+# shortest text that reads back the same double) when the answer is EXACT, and through Near(got, want, tolerance)
+# when it is not. Each exact assertion says why it is exact -- in short: every operand and every partial result is a
+# small integer, a dyadic fraction, or one correctly rounded division or square root -- and the arithmetic behind it
+# is traced in the comment above it. Every other comparison names its tolerance.
+#
+# SIZE. The bridge has no fixed text buffer, result list or table on a path a name reaches (the 64-entry scratch of
+# eigen_general.zig's eigenvalues() is reached by no name). Scene 12 passes instead the two calibrated thread gates
+# where the Zig changes path -- a 300 x 300 product (2 * 256^3 flops: six threads) and a 1024 x 1024 LU (n = 1024:
+# eight workers) -- a 70 x 70 Schur square root, and a list answer of 88 numbers.
+#
+#   0  the seam: every registered name but the three ggml ones answers one call (85)
+#   1  making, reading and freeing; the null handle; NewFromList
+#   2  sums and extremes, elementwise operations, regions, AddMatrix
+#   3  products and transposes
+#   4  determinants, inverses (Gauss-Jordan, LU, Cholesky, QR), the LU and QR factors
+#   5  systems: Solve, LeastSquares, MinNormSolve, PseudoInverse
+#   6  symmetric eigenvalues and eigenvectors, condition number, rank, MatrixPower, EigenReconstruct
+#   7  the SVD of any shape: singular values, rank, condition, LowRank, SvdFull
+#   8  the Schur decomposition and the square root of a general matrix
+#   9  exp, log and the general power
+#  10  the circular and hyperbolic functions and their inverses: exact on a nilpotent matrix, entrywise on [[x]]
+#  11  sparse CSR matrices
+#  12  size: the thread gates, a 70 x 70 square root, a long list answer
+#  13  the input rule: a value a parameter's type cannot hold is refused, never converted (children)
+#  14  handles: stale, of another kind, no handle at all, Haro's empty value (children)
+#   Each case of scenes 13 and 14 runs in a child process (matrix_refusal.haro, on the same haro), so a library
+#   that STOPS the host on it is seen as an exit code, and the guard goes on.
+#
+# THE LAW. This file and matrix_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03),
+# made before either library ran under them. They run unchanged against the Zig library and against the Rust
+# library, and the result files sit in results/. They are never edited to pass: a reason one cannot run is a
+# finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_MATRIX_DLL=<absolute path of the library> haro matrix_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 427 -- 85 in scene 0; 32, 30, 7, 45, 19, 28, 21, 15, 17, 56, 22 and 10 in scenes 1 to 12;
+# 28 in scene 13 and 12 in scene 14.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 427
+$tDll = SysGet("STZ_MATRIX_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_MATRIX_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "matrix guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 13 and 14, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name but the three ggml ones answers a call", 0)
+Scene("1. making, reading and freeing; the null handle; NewFromList", 1)
+Scene("2. sums and extremes, elementwise operations, regions, AddMatrix", 2)
+Scene("3. products and transposes", 3)
+Scene("4. determinants, inverses, the LU and QR factors", 4)
+Scene("5. systems: Solve, LeastSquares, MinNormSolve, PseudoInverse", 5)
+Scene("6. symmetric eigen: values, vectors, condition, rank, MatrixPower, EigenReconstruct", 6)
+Scene("7. the SVD of any shape", 7)
+Scene("8. the Schur decomposition and the square root", 8)
+Scene("9. exp, log and the general power", 9)
+Scene("10. the circular and hyperbolic functions and their inverses", 10)
+Scene("11. sparse CSR matrices", 11)
+Scene("12. size: the thread gates, a 70 x 70 square root, a long list", 12)
+Scene("13. the input rule: a value the type cannot hold is refused, never converted", 13)
+Scene("14. handles: stale, of another kind, no handle, the empty value", 14)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "matrix guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneMaking()
+		elseif nWhich = 2
+			SceneElementwise()
+		elseif nWhich = 3
+			SceneProducts()
+		elseif nWhich = 4
+			SceneInverses()
+		elseif nWhich = 5
+			SceneSystems()
+		elseif nWhich = 6
+			SceneSymmetric()
+		elseif nWhich = 7
+			SceneSvd()
+		elseif nWhich = 8
+			SceneSchur()
+		elseif nWhich = 9
+			SceneExpLog()
+		elseif nWhich = 10
+			SceneTrig()
+		elseif nWhich = 11
+			SceneSparse()
+		elseif nWhich = 12
+			SceneSize()
+		elseif nWhich = 13
+			SceneInputRule()
+		else
+			SceneHandles()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# a name of the seam scene raised instead of answering
+func Raised(tName, tErr)
+	$nFail = $nFail + 1
+	? "  FAIL " + tName + " raised: " + tErr
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "matrix_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	tLow = Lower(tGot)
+	# a refusal is the library's own: it names the function (every name of the group holds one of these two words),
+	# and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and (SubStr(tLow, "stzenginematrix") > 0 or SubStr(tLow, "stzenginesparse") > 0) and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- helpers that read a matrix -----------------------------------------------------------------------------------------
+
+# a matrix made from a list of rows, through New and Set (which count from 0)
+func Mk(vRows)
+	nR = Len(vRows)
+	nC = Len(vRows[1])
+	xH = stzenginematrixnew(nR, nC)
+	for i = 1 to nR
+		for j = 1 to nC
+			stzenginematrixset(xH, i - 1, j - 1, vRows[i][j])
+		end
+	end
+	return xH
+end
+
+# "no matrix" for the null handle (or anything that is not a number), else "R x C" as "RxC"
+func Dims(xH)
+	if not IsNumber(xH)
+		return "no matrix: " + String(xH)
+	end
+	if xH = 0
+		return "no matrix"
+	end
+	return String(stzenginematrixrows(xH)) + "x" + String(stzenginematrixcols(xH))
+end
+
+# the shape and every cell, row by row, as text: "RxC:a,b,..."
+func Cells(xH)
+	tOut = Dims(xH)
+	if Left(tOut, 9) = "no matrix"
+		return tOut
+	end
+	tOut = tOut + ":"
+	nR = stzenginematrixrows(xH)
+	nC = stzenginematrixcols(xH)
+	for i = 0 to nR - 1
+		for j = 0 to nC - 1
+			if i + j > 0
+				tOut = tOut + ","
+			end
+			tOut = tOut + Kind(stzenginematrixget(xH, i, j))
+		end
+	end
+	return tOut
+end
+
+# a number as text, with NaN written "nan" whatever its sign bit
+func Kind(xV)
+	tS = String(xV)
+	if tS = "-nan"
+		return "nan"
+	end
+	return tS
+end
+
+# "yes" when the answer is a number within fTol of fWant, else what it is
+func Within(xGot, fWant, fTol)
+	if not IsNumber(xGot)
+		return "no number: " + String(xGot)
+	end
+	if Near(xGot, fWant, fTol)
+		return "yes"
+	end
+	return String(xGot)
+end
+
+# cell (0, 0) of a matrix, or the text "no matrix"
+func At0(xH)
+	if not IsNumber(xH)
+		return "no matrix: " + String(xH)
+	end
+	if xH = 0
+		return "no matrix"
+	end
+	return stzenginematrixget(xH, 0, 0)
+end
+
+# "yes" when the matrix is nR x nC and every cell is within fTol of vWant (row by row), else the first miss
+func CellsNear(xH, nR, nC, vWant, fTol)
+	tD = Dims(xH)
+	if tD != String(nR) + "x" + String(nC)
+		return "shape " + tD
+	end
+	nK = 0
+	for i = 0 to nR - 1
+		for j = 0 to nC - 1
+			nK = nK + 1
+			xV = stzenginematrixget(xH, i, j)
+			if not Near(xV, vWant[nK], fTol)
+				return "cell " + String(i) + "," + String(j) + " is " + Kind(xV)
+			end
+		end
+	end
+	return "yes"
+end
+
+# "yes" when two matrices have one shape and every pair of cells is within fTol
+func SameNear(xA, xB, fTol)
+	tA = Dims(xA)
+	tB = Dims(xB)
+	if tA != tB or Left(tA, 9) = "no matrix"
+		return "shapes " + tA + " and " + tB
+	end
+	nR = stzenginematrixrows(xA)
+	nC = stzenginematrixcols(xA)
+	for i = 0 to nR - 1
+		for j = 0 to nC - 1
+			xV = stzenginematrixget(xA, i, j)
+			xW = stzenginematrixget(xB, i, j)
+			if not Near(xV, xW, fTol)
+				return "cell " + String(i) + "," + String(j) + ": " + Kind(xV) + " against " + Kind(xW)
+			end
+		end
+	end
+	return "yes"
+end
+
+# "yes" when the answer is a handle (a number above 0)
+func IsHandle(xH)
+	if not IsNumber(xH)
+		return "no: " + String(xH)
+	end
+	if xH > 0
+		return "yes"
+	end
+	return "no: " + String(xH)
+end
+
+# a list's length, or -1 when the answer is no list
+func LenOf(xL)
+	if IsList(xL)
+		return Len(xL)
+	end
+	return -1
+end
+
+# a list's items joined by commas, or the answer itself when it is no list
+func Joined(xL)
+	if not IsList(xL)
+		return "not a list: " + String(xL)
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + Kind(xL[k])
+	end
+	return tOut
+end
+
+# A' A for a matrix, against the identity of its column count
+func Orthonormal(xQ, fTol)
+	xG = stzenginematrixmultiply(stzenginematrixtranspose(xQ), xQ)
+	nC = stzenginematrixcols(xQ)
+	vI = []
+	for i = 1 to nC
+		for j = 1 to nC
+			if i = j
+				Add(vI, 1.0f)
+			else
+				Add(vI, 0.0f)
+			end
+		end
+	end
+	return CellsNear(xG, nC, nC, vI, fTol)
+end
+
+# ---- scene 0: the seam (85) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. The three
+# ggml names are left out: registered, not guarded until stz_ggml exists.
+#   xP = [[4,2],[2,2]]: symmetric positive definite, eigenvalues 3 +- sqrt(5), det 4*2 - 2*2 = 4 exactly
+#   xS = [[0.5]] and xB = [[2]]: inside and outside the unit interval, where every inverse function has a domain
+
+func SceneSeam
+	xP = Mk([[4, 2], [2, 2]])
+	xI = Mk([[1, 0], [0, 1]])
+	xS = Mk([[0.5]])
+	xB = Mk([[2]])
+	xV = Mk([[1], [1]])
+	xX = Mk([[1, 2], [3, 4]])
+	xSp = 0
+	try
+		xSp = stzenginesparsefrommatrix(xP, 0)
+		Chk("stzenginesparsefrommatrix answers a handle", IsHandle(xSp), "yes")
+	catch e
+		Raised("stzenginesparsefrommatrix", e)
+	end
+	try
+		Chk("stzenginesparsefree answers nothing", stzenginesparsefree(stzenginesparsefrommatrix(xI, 0)), "")
+	catch e
+		Raised("stzenginesparsefree", e)
+	end
+	try
+		Chk("stzenginesparsennz answers 4", stzenginesparsennz(xSp), 4)
+	catch e
+		Raised("stzenginesparsennz", e)
+	end
+	try
+		Chk("stzenginesparsedensity answers 1", stzenginesparsedensity(xSp), 1)
+	catch e
+		Raised("stzenginesparsedensity", e)
+	end
+	try
+		Chk("stzenginesparserows answers 2", stzenginesparserows(xSp), 2)
+	catch e
+		Raised("stzenginesparserows", e)
+	end
+	try
+		Chk("stzenginesparsecols answers 2", stzenginesparsecols(xSp), 2)
+	catch e
+		Raised("stzenginesparsecols", e)
+	end
+	try
+		Chk("stzenginesparsetomatrix answers a 2x2", Dims(stzenginesparsetomatrix(xSp)), "2x2")
+	catch e
+		Raised("stzenginesparsetomatrix", e)
+	end
+	try
+		Chk("stzenginesparsemultiply answers a 2x2", Dims(stzenginesparsemultiply(xSp, xP)), "2x2")
+	catch e
+		Raised("stzenginesparsemultiply", e)
+	end
+	try
+		Chk("stzenginematrixsvdfull answers a list of 12", LenOf(stzenginematrixsvdfull(xP)), 12)
+	catch e
+		Raised("stzenginematrixsvdfull", e)
+	end
+	try
+		Chk("stzenginematrixnew answers a 2x3", Dims(stzenginematrixnew(2, 3)), "2x3")
+	catch e
+		Raised("stzenginematrixnew", e)
+	end
+	try
+		Chk("stzenginematrixfree answers nothing", stzenginematrixfree(stzenginematrixnew(1, 1)), "")
+	catch e
+		Raised("stzenginematrixfree", e)
+	end
+	try
+		Chk("stzenginematrixrows answers 2", stzenginematrixrows(xP), 2)
+	catch e
+		Raised("stzenginematrixrows", e)
+	end
+	try
+		Chk("stzenginematrixcols answers 2", stzenginematrixcols(xP), 2)
+	catch e
+		Raised("stzenginematrixcols", e)
+	end
+	try
+		Chk("stzenginematrixset answers nothing", stzenginematrixset(xX, 0, 0, 5), "")
+	catch e
+		Raised("stzenginematrixset", e)
+	end
+	try
+		Chk("stzenginematrixget answers 2", stzenginematrixget(xP, 0, 1), 2)
+	catch e
+		Raised("stzenginematrixget", e)
+	end
+	try
+		Chk("stzenginematrixsum answers 10", stzenginematrixsum(xP), 10)
+	catch e
+		Raised("stzenginematrixsum", e)
+	end
+	try
+		Chk("stzenginematrixmin answers 2", stzenginematrixmin(xP), 2)
+	catch e
+		Raised("stzenginematrixmin", e)
+	end
+	try
+		Chk("stzenginematrixmax answers 4", stzenginematrixmax(xP), 4)
+	catch e
+		Raised("stzenginematrixmax", e)
+	end
+	try
+		Chk("stzenginematrixmean answers 2.5", stzenginematrixmean(xP), 2.5)
+	catch e
+		Raised("stzenginematrixmean", e)
+	end
+	try
+		Chk("stzenginematrixaddscalar answers nothing", stzenginematrixaddscalar(xX, 1), "")
+	catch e
+		Raised("stzenginematrixaddscalar", e)
+	end
+	try
+		Chk("stzenginematrixmultiplyscalar answers nothing", stzenginematrixmultiplyscalar(xX, 2), "")
+	catch e
+		Raised("stzenginematrixmultiplyscalar", e)
+	end
+	try
+		Chk("stzenginematrixupdateregion answers nothing", stzenginematrixupdateregion(xX, 0, 1, 1, 1, 1, 1), "")
+	catch e
+		Raised("stzenginematrixupdateregion", e)
+	end
+	try
+		Chk("stzenginematrixaddmatrix answers 0", stzenginematrixaddmatrix(xX, xI), 0)
+	catch e
+		Raised("stzenginematrixaddmatrix", e)
+	end
+	try
+		Chk("stzenginematrixmultiply answers a 2x2", Dims(stzenginematrixmultiply(xP, xI)), "2x2")
+	catch e
+		Raised("stzenginematrixmultiply", e)
+	end
+	try
+		Chk("stzenginematrixtranspose answers a 2x2", Dims(stzenginematrixtranspose(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixtranspose", e)
+	end
+	try
+		Chk("stzenginematrixdeterminant answers 4", stzenginematrixdeterminant(xP), 4)
+	catch e
+		Raised("stzenginematrixdeterminant", e)
+	end
+	try
+		Chk("stzenginematrixinverse answers a 2x2", Dims(stzenginematrixinverse(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixinverse", e)
+	end
+	try
+		Chk("stzenginematrixsolve answers a 2x1", Dims(stzenginematrixsolve(xP, xV)), "2x1")
+	catch e
+		Raised("stzenginematrixsolve", e)
+	end
+	try
+		Chk("stzenginematrixleastsquares answers a 2x1", Dims(stzenginematrixleastsquares(xP, xV)), "2x1")
+	catch e
+		Raised("stzenginematrixleastsquares", e)
+	end
+	try
+		Chk("stzenginematrixcholesky answers a 2x2", Dims(stzenginematrixcholesky(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixcholesky", e)
+	end
+	try
+		Chk("stzenginematrixeigenvalues answers a 2x1", Dims(stzenginematrixeigenvalues(xP)), "2x1")
+	catch e
+		Raised("stzenginematrixeigenvalues", e)
+	end
+	try
+		Chk("stzenginematrixeigenvectors answers a 2x2", Dims(stzenginematrixeigenvectors(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixeigenvectors", e)
+	end
+	try
+		Chk("stzenginematrixconditionnumber answers 1 for I", stzenginematrixconditionnumber(xI), 1)
+	catch e
+		Raised("stzenginematrixconditionnumber", e)
+	end
+	try
+		Chk("stzenginematrixrank answers 2", stzenginematrixrank(xP), 2)
+	catch e
+		Raised("stzenginematrixrank", e)
+	end
+	try
+		Chk("stzenginematrixsingularvalues answers a 2x1", Dims(stzenginematrixsingularvalues(xP)), "2x1")
+	catch e
+		Raised("stzenginematrixsingularvalues", e)
+	end
+	try
+		Chk("stzenginematrixrankgeneral answers 2", stzenginematrixrankgeneral(xP), 2)
+	catch e
+		Raised("stzenginematrixrankgeneral", e)
+	end
+	try
+		Chk("stzenginematrixconditiongeneral answers 1 for I", stzenginematrixconditiongeneral(xI), 1)
+	catch e
+		Raised("stzenginematrixconditiongeneral", e)
+	end
+	try
+		Chk("stzenginematrixpseudoinverse answers a 2x2", Dims(stzenginematrixpseudoinverse(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixpseudoinverse", e)
+	end
+	try
+		Chk("stzenginematrixlowrank answers a 2x2", Dims(stzenginematrixlowrank(xP, 1)), "2x2")
+	catch e
+		Raised("stzenginematrixlowrank", e)
+	end
+	try
+		Chk("stzenginematrixmatrixpower answers a 2x2", Dims(stzenginematrixmatrixpower(xP, 2)), "2x2")
+	catch e
+		Raised("stzenginematrixmatrixpower", e)
+	end
+	try
+		Chk("stzenginematrixcholeskyinverse answers a 2x2", Dims(stzenginematrixcholeskyinverse(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixcholeskyinverse", e)
+	end
+	try
+		Chk("stzenginematrixqrinverse answers a 2x2", Dims(stzenginematrixqrinverse(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixqrinverse", e)
+	end
+	try
+		Chk("stzenginematrixluinverse answers a 2x2", Dims(stzenginematrixluinverse(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixluinverse", e)
+	end
+	try
+		Chk("stzenginematrixlul answers a 2x2", Dims(stzenginematrixlul(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixlul", e)
+	end
+	try
+		Chk("stzenginematrixluu answers a 2x2", Dims(stzenginematrixluu(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixluu", e)
+	end
+	try
+		Chk("stzenginematrixlup answers a 2x2", Dims(stzenginematrixlup(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixlup", e)
+	end
+	try
+		Chk("stzenginematrixqrq answers a 2x2", Dims(stzenginematrixqrq(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixqrq", e)
+	end
+	try
+		Chk("stzenginematrixqrr answers a 2x2", Dims(stzenginematrixqrr(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixqrr", e)
+	end
+	try
+		Chk("stzenginematrixschurq answers a 2x2", Dims(stzenginematrixschurq(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixschurq", e)
+	end
+	try
+		Chk("stzenginematrixsqrtgeneral answers a 2x2", Dims(stzenginematrixsqrtgeneral(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixsqrtgeneral", e)
+	end
+	try
+		Chk("stzenginematrixexp answers a 1x1", Dims(stzenginematrixexp(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixexp", e)
+	end
+	try
+		Chk("stzenginematrixlog answers a 1x1", Dims(stzenginematrixlog(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixlog", e)
+	end
+	try
+		Chk("stzenginematrixsin answers a 1x1", Dims(stzenginematrixsin(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixsin", e)
+	end
+	try
+		Chk("stzenginematrixsinh answers a 1x1", Dims(stzenginematrixsinh(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixsinh", e)
+	end
+	try
+		Chk("stzenginematrixtan answers a 1x1", Dims(stzenginematrixtan(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixtan", e)
+	end
+	try
+		Chk("stzenginematrixatan answers a 1x1", Dims(stzenginematrixatan(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixatan", e)
+	end
+	try
+		Chk("stzenginematrixasin answers a 1x1", Dims(stzenginematrixasin(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixasin", e)
+	end
+	try
+		Chk("stzenginematrixasec answers a 1x1", Dims(stzenginematrixasec(xB)), "1x1")
+	catch e
+		Raised("stzenginematrixasec", e)
+	end
+	try
+		Chk("stzenginematrixacsc answers a 1x1", Dims(stzenginematrixacsc(xB)), "1x1")
+	catch e
+		Raised("stzenginematrixacsc", e)
+	end
+	try
+		Chk("stzenginematrixasech answers a 1x1", Dims(stzenginematrixasech(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixasech", e)
+	end
+	try
+		Chk("stzenginematrixacsch answers a 1x1", Dims(stzenginematrixacsch(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixacsch", e)
+	end
+	try
+		Chk("stzenginematrixacot answers a 1x1", Dims(stzenginematrixacot(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixacot", e)
+	end
+	try
+		Chk("stzenginematrixacoth answers a 1x1", Dims(stzenginematrixacoth(xB)), "1x1")
+	catch e
+		Raised("stzenginematrixacoth", e)
+	end
+	try
+		Chk("stzenginematrixcot answers a 1x1", Dims(stzenginematrixcot(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixcot", e)
+	end
+	try
+		Chk("stzenginematrixcoth answers a 1x1", Dims(stzenginematrixcoth(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixcoth", e)
+	end
+	try
+		Chk("stzenginematrixsec answers a 1x1", Dims(stzenginematrixsec(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixsec", e)
+	end
+	try
+		Chk("stzenginematrixcsc answers a 1x1", Dims(stzenginematrixcsc(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixcsc", e)
+	end
+	try
+		Chk("stzenginematrixsech answers a 1x1", Dims(stzenginematrixsech(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixsech", e)
+	end
+	try
+		Chk("stzenginematrixcsch answers a 1x1", Dims(stzenginematrixcsch(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixcsch", e)
+	end
+	try
+		Chk("stzenginematrixacos answers a 1x1", Dims(stzenginematrixacos(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixacos", e)
+	end
+	try
+		Chk("stzenginematrixasinh answers a 1x1", Dims(stzenginematrixasinh(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixasinh", e)
+	end
+	try
+		Chk("stzenginematrixacosh answers a 1x1", Dims(stzenginematrixacosh(xB)), "1x1")
+	catch e
+		Raised("stzenginematrixacosh", e)
+	end
+	try
+		Chk("stzenginematrixatanh answers a 1x1", Dims(stzenginematrixatanh(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixatanh", e)
+	end
+	try
+		Chk("stzenginematrixtanh answers a 1x1", Dims(stzenginematrixtanh(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixtanh", e)
+	end
+	try
+		Chk("stzenginematrixcosh answers a 1x1", Dims(stzenginematrixcosh(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixcosh", e)
+	end
+	try
+		Chk("stzenginematrixcos answers a 1x1", Dims(stzenginematrixcos(xS)), "1x1")
+	catch e
+		Raised("stzenginematrixcos", e)
+	end
+	try
+		Chk("stzenginematrixpowergeneral answers a 1x1", Dims(stzenginematrixpowergeneral(xS, 2)), "1x1")
+	catch e
+		Raised("stzenginematrixpowergeneral", e)
+	end
+	try
+		Chk("stzenginematrixschurt answers a 2x2", Dims(stzenginematrixschurt(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixschurt", e)
+	end
+	try
+		Chk("stzenginematrixschurinverse answers a 2x2", Dims(stzenginematrixschurinverse(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixschurinverse", e)
+	end
+	try
+		Chk("stzenginematrixcholeskyfactorinverse answers a 2x2", Dims(stzenginematrixcholeskyfactorinverse(xP)), "2x2")
+	catch e
+		Raised("stzenginematrixcholeskyfactorinverse", e)
+	end
+	try
+		Chk("stzenginematrixeigenreconstruct answers a 2x2", Dims(stzenginematrixeigenreconstruct(xP, 1)), "2x2")
+	catch e
+		Raised("stzenginematrixeigenreconstruct", e)
+	end
+	try
+		Chk("stzenginematrixminnormsolve answers a 2x1", Dims(stzenginematrixminnormsolve(xP, xV)), "2x1")
+	catch e
+		Raised("stzenginematrixminnormsolve", e)
+	end
+	try
+		Chk("stzenginematrixispositivedefinite answers 1", stzenginematrixispositivedefinite(xP), 1)
+	catch e
+		Raised("stzenginematrixispositivedefinite", e)
+	end
+	try
+		Chk("stzenginematrixpower answers nothing", stzenginematrixpower(xX, 2), "")
+	catch e
+		Raised("stzenginematrixpower", e)
+	end
+	try
+		Chk("stzenginematrixnewfromlist answers a 2x2", Dims(stzenginematrixnewfromlist(2, 2, [[1, 2], [3, 4]])), "2x2")
+	catch e
+		Raised("stzenginematrixnewfromlist", e)
+	end
+end
+
+# ---- scene 1: making, reading and freeing (32) -------------------------------------------------------------------------
+# matrix.zig's tests "new/free", "set/get" and "null safety", and NewFromList as stzMatrix.ring calls it.
+
+func SceneMaking
+	Chk("new(3, 4) is 3 x 4",                           Dims(stzenginematrixnew(3, 4)), "3x4")
+	Chk("new(0, 5): the null handle 0",                 stzenginematrixnew(0, 5), 0)
+	Chk("new(-1, 3): the null handle 0",                stzenginematrixnew(-1, 3), 0)
+	Chk("new(3, 0): the null handle 0",                 stzenginematrixnew(3, 0), 0)
+	Chk("a new matrix holds zeros",                     Cells(stzenginematrixnew(2, 2)), "2x2:0,0,0,0")
+	xM = Mk([[1, 2, 3], [4, 5, 6]])
+	Chk("set then get, row by row",                     Cells(xM), "2x3:1,2,3,4,5,6")
+	Chk("get(1, 2) = 6 (0-based)",                      stzenginematrixget(xM, 1, 2), 6)
+	Chk("get(5, 5), outside: 0",                        stzenginematrixget(xM, 5, 5), 0)
+	stzenginematrixset(xM, 2, 0, 99)
+	Chk("set(2, 0), outside: ignored",                  Cells(xM), "2x3:1,2,3,4,5,6")
+	Chk("set answers nothing",                          stzenginematrixset(xM, 0, 0, 1), "")
+	Chk("rows = 2",                                     stzenginematrixrows(xM), 2)
+	Chk("cols = 3",                                     stzenginematrixcols(xM), 3)
+	Chk("set keeps a fraction: 0.5 then -2.25",         Cells(Mk([[0.5, -2.25]])), "1x2:0.5,-2.25")
+	Chk("free answers nothing",                         stzenginematrixfree(stzenginematrixnew(2, 2)), "")
+	Chk("rows of the null handle: 0",                   stzenginematrixrows(0), 0)
+	Chk("cols of the null handle: 0",                   stzenginematrixcols(0), 0)
+	Chk("sum of the null handle: 0",                    stzenginematrixsum(0), 0)
+	Chk("get on the null handle: 0",                    stzenginematrixget(0, 0, 0), 0)
+	Chk("set on the null handle: nothing",              stzenginematrixset(0, 0, 0, 1), "")
+	Chk("multiply of two null handles: 0",              stzenginematrixmultiply(0, 0), 0)
+	Chk("transpose of the null handle: 0",              stzenginematrixtranspose(0), 0)
+	Chk("inverse of the null handle: 0",                stzenginematrixinverse(0), 0)
+	Chk("free of the null handle: nothing",             stzenginematrixfree(0), "")
+	Chk("rows of Haro's empty value: 0 (no matrix)",    stzenginematrixrows(""), 0)
+	Chk("NewFromList(2, 2, [[1,2],[3,4]])",             Cells(stzenginematrixnewfromlist(2, 2, [[1, 2], [3, 4]])), "2x2:1,2,3,4")
+	Chk("NewFromList: a short row leaves zeros",        Cells(stzenginematrixnewfromlist(2, 3, [[1, 2], [4]])), "2x3:1,2,0,4,0,0")
+	Chk("NewFromList: a missing row is zeros",          Cells(stzenginematrixnewfromlist(3, 2, [[1, 2]])), "3x2:1,2,0,0,0,0")
+	Chk("NewFromList: items past the shape not read",   Cells(stzenginematrixnewfromlist(1, 2, [[1, 2, 3], [4, 5, 6]])), "1x2:1,2")
+	Chk("NewFromList: fractions and negatives",         Cells(stzenginematrixnewfromlist(2, 1, [[0.5], [-2.25]])), "2x1:0.5,-2.25")
+	Chk("NewFromList(0, 2, ...): the null handle 0",    stzenginematrixnewfromlist(0, 2, [[1, 2]]), 0)
+	Chk("NewFromList(2, 0, ...): the null handle 0",    stzenginematrixnewfromlist(2, 0, [[1, 2]]), 0)
+	Chk("NewFromList(1, 1, an empty list): a zero",     Cells(stzenginematrixnewfromlist(1, 1, [])), "1x1:0")
+end
+
+# ---- scene 2: sums, elementwise operations, regions, AddMatrix (30) ------------------------------------------------------
+# Every value here is a small integer or a dyadic fraction, and every operation on two of them is exact in a double.
+# Power runs Zig's std.math.pow: an integer exponent squares the significand exactly, 0.5 is a square root (correctly
+# rounded, and exact on a perfect square), and a fractional power of a negative base is NaN.
+
+func SceneElementwise
+	xA = Mk([[1, 2], [3, 4]])
+	Chk("sum [[1,2],[3,4]] = 10",                       stzenginematrixsum(xA), 10)
+	Chk("min = 1",                                      stzenginematrixmin(xA), 1)
+	Chk("max = 4",                                      stzenginematrixmax(xA), 4)
+	Chk("mean = 2.5",                                   stzenginematrixmean(xA), 2.5)
+	Chk("addscalar answers nothing",                    stzenginematrixaddscalar(xA, 10), "")
+	Chk("  and every cell grew by 10",                  Cells(xA), "2x2:11,12,13,14")
+	stzenginematrixmultiplyscalar(xA, 2)
+	Chk("multiplyscalar(2) doubles every cell",         Cells(xA), "2x2:22,24,26,28")
+	Chk("mean of [[1,2,3],[4,5,6]] = 3.5",              stzenginematrixmean(Mk([[1, 2, 3], [4, 5, 6]])), 3.5)
+	xN = Mk([[3, -7], [0.5, 2]])
+	Chk("min with a negative: -7",                      stzenginematrixmin(xN), -7)
+	Chk("max: 3",                                       stzenginematrixmax(xN), 3)
+	xW = Mk([[2, 3], [4, 5]])
+	stzenginematrixpower(xW, 2)
+	Chk("power 2, elementwise",                         Cells(xW), "2x2:4,9,16,25")
+	xW = Mk([[4, 9], [16, 0.25]])
+	stzenginematrixpower(xW, 0.5)
+	Chk("power 0.5: square roots, exact",               Cells(xW), "2x2:2,3,4,0.5")
+	xW = Mk([[2, 4], [0.5, -8]])
+	stzenginematrixpower(xW, -1)
+	Chk("power -1: reciprocals, exact (-8 gives -0.125)", Cells(xW), "2x2:0.5,0.25,2,-0.125")
+	xW = Mk([[0, 5]])
+	stzenginematrixpower(xW, 0)
+	Chk("power 0: every cell 1, 0^0 included",          Cells(xW), "1x2:1,1")
+	xW = Mk([[-4]])
+	stzenginematrixpower(xW, 1.5)
+	Chk("power 1.5 of -4: NaN",                         Cells(xW), "1x1:nan")
+	xW = Mk([[0.5]])
+	stzenginematrixpower(xW, 3)
+	Chk("power 3 of 0.5: 0.125",                        Cells(xW), "1x1:0.125")
+	xU = stzenginematrixnew(3, 3)
+	Chk("updateregion answers nothing",                 stzenginematrixupdateregion(xU, 0, 1, 3, 1, 3, 1), "")
+	Chk("  add 1 over the whole: sum 9",                stzenginematrixsum(xU), 9)
+	stzenginematrixupdateregion(xU, 1, 2, 2, 1, 3, 5)
+	Chk("op 1 multiplies row 2 by 5: sum 21",           stzenginematrixsum(xU), 21)
+	stzenginematrixupdateregion(xU, 0, -5, 1, 0, 99, 10)
+	Chk("bounds clamp to row 1, columns 1..3",          Cells(xU), "3x3:11,11,11,5,5,5,1,1,1")
+	stzenginematrixupdateregion(xU, 7, 3, 3, 3, 3, 2)
+	Chk("op 7 adds: cell (3,3) is 3",                   stzenginematrixget(xU, 2, 2), 3)
+	stzenginematrixupdateregion(xU, 0, 3, 2, 1, 3, 100)
+	Chk("an empty region (r1 > r2) changes nothing: sum 53", stzenginematrixsum(xU), 53)
+	Chk("updateregion on the null handle: nothing",     stzenginematrixupdateregion(0, 0, 1, 1, 1, 1, 1), "")
+	xA2 = Mk([[1, 2], [3, 4]])
+	Chk("addmatrix answers 0",                          stzenginematrixaddmatrix(xA2, Mk([[10, 20], [30, 40]])), 0)
+	Chk("  and the sum is in the first",                Cells(xA2), "2x2:11,22,33,44")
+	Chk("addmatrix of different shapes: -2",            stzenginematrixaddmatrix(xA2, stzenginematrixnew(2, 3)), -2)
+	Chk("addmatrix(a, null): -1",                       stzenginematrixaddmatrix(xA2, 0), -1)
+	Chk("addmatrix(null, a): -1",                       stzenginematrixaddmatrix(0, xA2), -1)
+	Chk("addmatrix(a, a) answers 0",                    stzenginematrixaddmatrix(xA2, xA2), 0)
+	Chk("  and doubles it",                             Cells(xA2), "2x2:22,44,66,88")
+end
+
+# ---- scene 3: products and transposes (7) ---------------------------------------------------------------------------------
+# Small integers and dyadic fractions, every partial sum exact in a double. MulGgml, the f32 product through ggml, is
+# not guarded until stz_ggml exists.
+
+func SceneProducts
+	xA = Mk([[1, 2], [3, 4]])
+	xB = Mk([[5, 6], [7, 8]])
+	Chk("[[1,2],[3,4]] * [[5,6],[7,8]] = [[19,22],[43,50]]", Cells(stzenginematrixmultiply(xA, xB)), "2x2:19,22,43,50")
+	xC = Mk([[1, 2, 3], [4, 5, 6]])
+	xD = Mk([[7, 8], [9, 10], [11, 12]])
+	Chk("2x3 * 3x2 = [[58,64],[139,154]]",              Cells(stzenginematrixmultiply(xC, xD)), "2x2:58,64,139,154")
+	Chk("2x3 * 2x3: shapes disagree, 0",                stzenginematrixmultiply(xC, xC), 0)
+	Chk("multiply by the null handle: 0",               stzenginematrixmultiply(xA, 0), 0)
+	Chk("transpose of 2x3",                             Cells(stzenginematrixtranspose(xC)), "3x2:1,4,2,5,3,6")
+	Chk("transpose twice is the matrix",                Cells(stzenginematrixtranspose(stzenginematrixtranspose(xC))), "2x3:1,2,3,4,5,6")
+	Chk("[[0.5,0.25]] * [[2],[4]] = [[2]], exact",      Cells(stzenginematrixmultiply(Mk([[0.5, 0.25]]), Mk([[2], [4]]))), "1x1:2")
+end
+
+# ---- scene 4: determinants, inverses, factors (45) ------------------------------------------------------------------------
+# A determinant of order 3 or less is a closed formula of products and sums of the integer entries: exact. Of order 4
+# it is LU; the diagonal and permutation matrices below eliminate with multipliers of 0 (no rounding), and a singular
+# matrix answers exactly 0. Inverses of [[4,2],[2,2]] (Gauss-Jordan, LU, Cholesky) divide only by 4, 2 and 1: exact.
+
+func SceneInverses
+	Chk("det [[1,2],[3,4]] = -2",                       stzenginematrixdeterminant(Mk([[1, 2], [3, 4]])), -2)
+	Chk("det [[6,1,1],[4,-2,5],[2,8,7]] = -306",        stzenginematrixdeterminant(Mk([[6, 1, 1], [4, -2, 5], [2, 8, 7]])), -306)
+	Chk("det [[1,2,3],[0,1,4],[5,6,0]] = 1, exactly",   stzenginematrixdeterminant(Mk([[1, 2, 3], [0, 1, 4], [5, 6, 0]])), 1)
+	Chk("det diag(2,3,4,5) = 120 (through LU)",         stzenginematrixdeterminant(Mk([[2, 0, 0, 0], [0, 3, 0, 0], [0, 0, 4, 0], [0, 0, 0, 5]])), 120)
+	Chk("det of a row swap of I4 = -1",                 stzenginematrixdeterminant(Mk([[0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])), -1)
+	Chk("det of a 4x4 with a zero row = 0",             stzenginematrixdeterminant(Mk([[1, 2, 3, 4], [0, 0, 0, 0], [5, 6, 7, 8], [9, 1, 2, 3]])), 0)
+	Chk("det of a 2x3 = 0",                             stzenginematrixdeterminant(stzenginematrixnew(2, 3)), 0)
+	Chk("det of the null handle = 0",                   stzenginematrixdeterminant(0), 0)
+	Chk("det [[7]] = 7",                                stzenginematrixdeterminant(Mk([[7]])), 7)
+	xP = Mk([[4, 2], [2, 2]])
+	Chk("inverse [[4,2],[2,2]], Gauss-Jordan, exact",   Cells(stzenginematrixinverse(xP)), "2x2:0.5,-0.5,-0.5,1")
+	Chk("inverse [[4,7],[2,6]] = [[0.6,-0.7],[-0.2,0.4]] within 1e-12", CellsNear(stzenginematrixinverse(Mk([[4, 7], [2, 6]])), 2, 2, [0.6f, -0.7f, -0.2f, 0.4f], 0.000000000001f), "yes")
+	Chk("inverse of singular [[1,2],[2,4]]: 0",         stzenginematrixinverse(Mk([[1, 2], [2, 4]])), 0)
+	Chk("inverse of a 2x3: 0",                          stzenginematrixinverse(stzenginematrixnew(2, 3)), 0)
+	Chk("luinverse [[4,2],[2,2]], exact",               Cells(stzenginematrixluinverse(xP)), "2x2:0.5,-0.5,-0.5,1")
+	Chk("luinverse of [[1,2,3],[4,5,6],[5,7,9]] (rank 2): 0", stzenginematrixluinverse(Mk([[1, 2, 3], [4, 5, 6], [5, 7, 9]])), 0)
+	Chk("luinverse of a 2x3: 0",                        stzenginematrixluinverse(stzenginematrixnew(2, 3)), 0)
+	Chk("choleskyinverse [[4,2],[2,2]], exact",         Cells(stzenginematrixcholeskyinverse(xP)), "2x2:0.5,-0.5,-0.5,1")
+	Chk("choleskyinverse of [[1,2],[2,1]] (not PD): 0", stzenginematrixcholeskyinverse(Mk([[1, 2], [2, 1]])), 0)
+	Chk("choleskyfactorinverse: L^-1 of L = [[2,0],[1,1]]", Cells(stzenginematrixcholeskyfactorinverse(xP)), "2x2:0.5,0,-0.5,1")
+	Chk("cholesky [[4,2],[2,2]] = [[2,0],[1,1]]",       Cells(stzenginematrixcholesky(xP)), "2x2:2,0,1,1")
+	Chk("cholesky of L L' for L = [[2,0,0],[1,3,0],[1,1,1]]", Cells(stzenginematrixcholesky(Mk([[4, 2, 2], [2, 10, 4], [2, 4, 3]]))), "3x3:2,0,0,1,3,0,1,1,1")
+	Chk("cholesky of non-symmetric [[4,1],[2,2]]: 0",   stzenginematrixcholesky(Mk([[4, 1], [2, 2]])), 0)
+	Chk("cholesky of [[1,2],[2,1]] (not PD): 0",        stzenginematrixcholesky(Mk([[1, 2], [2, 1]])), 0)
+	Chk("ispositivedefinite [[4,2],[2,2]] = 1",         stzenginematrixispositivedefinite(xP), 1)
+	Chk("ispositivedefinite [[1,2],[2,1]] = 0",         stzenginematrixispositivedefinite(Mk([[1, 2], [2, 1]])), 0)
+	Chk("ispositivedefinite of non-symmetric = 0",      stzenginematrixispositivedefinite(Mk([[4, 1], [2, 2]])), 0)
+	Chk("ispositivedefinite of the null handle = 0",    stzenginematrixispositivedefinite(0), 0)
+	Chk("qrinverse [[4,2],[2,2]] within 1e-12",         CellsNear(stzenginematrixqrinverse(xP), 2, 2, [0.5f, -0.5f, -0.5f, 1.0f], 0.000000000001f), "yes")
+	Chk("qrinverse of a wide 2x3: 0",                   stzenginematrixqrinverse(Mk([[1, 2, 3], [4, 5, 6]])), 0)
+	Chk("qrinverse of rank-deficient [[1,2],[2,4]]: 0", stzenginematrixqrinverse(Mk([[1, 2], [2, 4]])), 0)
+	Chk("qrinverse of tall [[1],[1]] = [[0.5,0.5]] within 1e-15", CellsNear(stzenginematrixqrinverse(Mk([[1], [1]])), 1, 2, [0.5f, 0.5f], 0.000000000000001f), "yes")
+	# P*A = L*U for [[2,1,1],[4,3,3],[8,7,9]]: rows 8,7,9 then 2,1,1 then 4,3,3; the multipliers 1/4 and 1/2 and the
+	# U entries 8, 7, 9, -0.75, -1.25 are exact, L[2][1] = 2/3 and U[2][2] = -2/3 are one rounding away (matrix.zig test)
+	xF = Mk([[2, 1, 1], [4, 3, 3], [8, 7, 9]])
+	Chk("lul = [[1,0,0],[0.25,1,0],[0.5,2/3,1]] within 1e-15", CellsNear(stzenginematrixlul(xF), 3, 3, [1.0f, 0.0f, 0.0f, 0.25f, 1.0f, 0.0f, 0.5f, 0.6666666666666666f, 1.0f], 0.000000000000001f), "yes")
+	Chk("luu = [[8,7,9],[0,-0.75,-1.25],[0,0,-2/3]] within 1e-15", CellsNear(stzenginematrixluu(xF), 3, 3, [8.0f, 7.0f, 9.0f, 0.0f, -0.75f, -1.25f, 0.0f, 0.0f, -0.6666666666666666f], 0.000000000000001f), "yes")
+	Chk("lup = [[0,0,1],[1,0,0],[0,1,0]]",              Cells(stzenginematrixlup(xF)), "3x3:0,0,1,1,0,0,0,1,0")
+	Chk("P*A = L*U within 1e-12",                       SameNear(stzenginematrixmultiply(stzenginematrixlup(xF), xF), stzenginematrixmultiply(stzenginematrixlul(xF), stzenginematrixluu(xF)), 0.000000000001f), "yes")
+	Chk("lul of a singular matrix: 0",                  stzenginematrixlul(Mk([[1, 2, 3], [4, 5, 6], [5, 7, 9]])), 0)
+	Chk("lul of a 2x3: 0",                              stzenginematrixlul(stzenginematrixnew(2, 3)), 0)
+	xT = Mk([[1, 2, 3], [4, 5, 6], [7, 8, 10], [2, 1, 0]])
+	Chk("qrq of a 4x3 is 4x3",                          Dims(stzenginematrixqrq(xT)), "4x3")
+	Chk("qrr of a 4x3 is 3x3",                          Dims(stzenginematrixqrr(xT)), "3x3")
+	Chk("R[0][0] = -sqrt(70) within 1e-12 (sign kept from the reflection)", Within(At0(stzenginematrixqrr(xT)), -8.366600265340756f, 0.000000000001f), "yes")
+	Chk("Q has orthonormal columns: Q'Q = I within 1e-12", Orthonormal(stzenginematrixqrq(xT), 0.000000000001f), "yes")
+	Chk("Q*R = A within 1e-12",                         SameNear(stzenginematrixmultiply(stzenginematrixqrq(xT), stzenginematrixqrr(xT)), xT, 0.000000000001f), "yes")
+	Chk("qrq of a wide 2x3: 0",                         stzenginematrixqrq(stzenginematrixnew(2, 3)), 0)
+	Chk("qrr of rank-deficient [[1,0],[2,0],[3,0]]: R[1][1] = 0", stzenginematrixget(stzenginematrixqrr(Mk([[1, 0], [2, 0], [3, 0]])), 1, 1), 0)
+	Chk("qrr of the null handle: 0",                    stzenginematrixqrr(0), 0)
+end
+
+# ---- scene 5: systems (19) --------------------------------------------------------------------------------------------
+# Solve with A = [[4,2],[2,2]]: LU has the multiplier 0.5 and pivots 4 and 1, so with b = [6,4] the forward pass gives
+# [6, 1] and the back pass [1, 1]; with b = [10,6], [10, 1] and [2, 1] -- every step an exact small number.
+# LeastSquares, MinNormSolve and PseudoInverse go through QR (hypot) or the Jacobi SVD: tolerances.
+
+func SceneSystems
+	xP = Mk([[4, 2], [2, 2]])
+	Chk("solve [[4,2],[2,2]] x = [6,4]: [1,1]",        Cells(stzenginematrixsolve(xP, Mk([[6], [4]]))), "2x1:1,1")
+	Chk("solve [[4,2],[2,2]] x = [10,6]: [2,1]",       Cells(stzenginematrixsolve(xP, Mk([[10], [6]]))), "2x1:2,1")
+	Chk("solve with a singular A: 0",                   stzenginematrixsolve(Mk([[1, 2], [2, 4]]), Mk([[1], [2]])), 0)
+	Chk("solve with b of the wrong shape: 0",           stzenginematrixsolve(xP, Mk([[1, 2]])), 0)
+	Chk("solve with a non-square A: 0",                 stzenginematrixsolve(stzenginematrixnew(2, 3), Mk([[1], [2]])), 0)
+	Chk("leastsquares of a consistent 3x2: [1,1] within 1e-12", CellsNear(stzenginematrixleastsquares(Mk([[1, 0], [0, 1], [1, 1]]), Mk([[1], [1], [2]])), 2, 1, [1.0f, 1.0f], 0.000000000001f), "yes")
+	Chk("leastsquares line through (0,1),(1,3),(2,4): [7/6, 1.5] within 1e-12", CellsNear(stzenginematrixleastsquares(Mk([[1, 0], [1, 1], [1, 2]]), Mk([[1], [3], [4]])), 2, 1, [1.1666666666666667f, 1.5f], 0.000000000001f), "yes")
+	Chk("leastsquares of rank-deficient [[1,2],[2,4],[3,6]]: 0", stzenginematrixleastsquares(Mk([[1, 2], [2, 4], [3, 6]]), Mk([[1], [2], [3]])), 0)
+	Chk("leastsquares of an underdetermined 2x3: 0",   stzenginematrixleastsquares(Mk([[1, 2, 3], [4, 5, 6]]), Mk([[1], [2]])), 0)
+	Chk("leastsquares with b of the wrong rows: 0",    stzenginematrixleastsquares(Mk([[1, 0], [0, 1], [1, 1]]), Mk([[1], [1]])), 0)
+	Chk("minnormsolve [[1,1]] x = [2]: [1,1] within 1e-12", CellsNear(stzenginematrixminnormsolve(Mk([[1, 1]]), Mk([[2]])), 2, 1, [1.0f, 1.0f], 0.000000000001f), "yes")
+	Chk("minnormsolve rank-deficient [[1,1],[1,1]] x = [2,2]: [1,1] within 1e-12", CellsNear(stzenginematrixminnormsolve(Mk([[1, 1], [1, 1]]), Mk([[2], [2]])), 2, 1, [1.0f, 1.0f], 0.000000000001f), "yes")
+	Chk("minnormsolve with b of the wrong shape: 0",   stzenginematrixminnormsolve(Mk([[1, 1]]), Mk([[2, 2]])), 0)
+	Chk("pseudoinverse diag(3,4) = diag(1/3, 1/4) within 1e-15", CellsNear(stzenginematrixpseudoinverse(Mk([[3, 0], [0, 4]])), 2, 2, [0.3333333333333333f, 0.0f, 0.0f, 0.25f], 0.000000000000001f), "yes")
+	Chk("pseudoinverse of wide [[1,1]] = [[0.5],[0.5]] within 1e-15", CellsNear(stzenginematrixpseudoinverse(Mk([[1, 1]])), 2, 1, [0.5f, 0.5f], 0.000000000000001f), "yes")
+	Chk("pseudoinverse of [[1,1],[1,1]] = all 0.25 within 1e-12", CellsNear(stzenginematrixpseudoinverse(Mk([[1, 1], [1, 1]])), 2, 2, [0.25f, 0.25f, 0.25f, 0.25f], 0.000000000001f), "yes")
+	Chk("pseudoinverse of invertible [[4,2],[2,2]] is its inverse within 1e-12", CellsNear(stzenginematrixpseudoinverse(xP), 2, 2, [0.5f, -0.5f, -0.5f, 1.0f], 0.000000000001f), "yes")
+	xT = Mk([[1, 2], [3, 4], [5, 6]])
+	xPi = stzenginematrixpseudoinverse(xT)
+	Chk("pseudoinverse of a 3x2 is 2x3",                Dims(xPi), "2x3")
+	Chk("Penrose: A A+ A = A within 1e-12",             SameNear(stzenginematrixmultiply(stzenginematrixmultiply(xT, xPi), xT), xT, 0.000000000001f), "yes")
+end
+
+# ---- scene 6: symmetric eigen (28) ------------------------------------------------------------------------------------
+# [[2,1],[1,2]]: one Jacobi rotation with theta = 0, so t = 1 exactly, and the diagonal becomes 2 - 1 and 2 + 1: the
+# eigenvalues 3 and 1 are exact, and the condition number 3/1 too. A diagonal matrix needs no rotation: its values
+# and its permuted identity of vectors are exact, and diag(4,9)^(1/2) multiplies only by 0 and 1 around sqrt(9) = 3
+# and sqrt(4) = 2. diag(4,9)^-1: 1/4 and fl(1/9), whose shortest text is 0.1111111111111111.
+
+func SceneSymmetric
+	xA = Mk([[2, 1], [1, 2]])
+	Chk("eigenvalues [[2,1],[1,2]] = [3,1], descending", Cells(stzenginematrixeigenvalues(xA)), "2x1:3,1")
+	Chk("eigenvectors: columns (1,1)/sqrt2 and (1,-1)/sqrt2 within 1e-15", CellsNear(stzenginematrixeigenvectors(xA), 2, 2, [0.7071067811865476f, 0.7071067811865476f, 0.7071067811865476f, -0.7071067811865476f], 0.000000000000001f), "yes")
+	xD = Mk([[1, 0, 0], [0, 5, 0], [0, 0, 3]])
+	Chk("eigenvalues diag(1,5,3) = [5,3,1]",            Cells(stzenginematrixeigenvalues(xD)), "3x1:5,3,1")
+	Chk("eigenvectors diag(1,5,3): e2, e3, e1",         Cells(stzenginematrixeigenvectors(xD)), "3x3:0,0,1,1,0,0,0,1,0")
+	Chk("eigenvalues of non-symmetric [[1,2],[3,4]]: 0", stzenginematrixeigenvalues(Mk([[1, 2], [3, 4]])), 0)
+	Chk("eigenvalues of a 2x3: 0",                      stzenginematrixeigenvalues(stzenginematrixnew(2, 3)), 0)
+	Chk("conditionnumber [[2,1],[1,2]] = 3",            stzenginematrixconditionnumber(xA), 3)
+	Chk("conditionnumber of singular [[1,1],[1,1]] = inf", Kind(stzenginematrixconditionnumber(Mk([[1, 1], [1, 1]]))), "inf")
+	Chk("conditionnumber of non-symmetric = nan",       Kind(stzenginematrixconditionnumber(Mk([[1, 2], [3, 4]]))), "nan")
+	Chk("conditionnumber of the null handle = nan",     Kind(stzenginematrixconditionnumber(0)), "nan")
+	Chk("conditionnumber of a 2x3 = nan",               Kind(stzenginematrixconditionnumber(stzenginematrixnew(2, 3))), "nan")
+	Chk("rank [[2,1],[1,2]] = 2",                       stzenginematrixrank(xA), 2)
+	Chk("rank [[1,1],[1,1]] = 1",                       stzenginematrixrank(Mk([[1, 1], [1, 1]])), 1)
+	Chk("rank of the null handle = -1",                 stzenginematrixrank(0), -1)
+	Chk("rank of a 2x3 = -1",                           stzenginematrixrank(stzenginematrixnew(2, 3)), -1)
+	Chk("rank of non-symmetric = 0",                    stzenginematrixrank(Mk([[1, 2], [3, 4]])), 0)
+	xQ = Mk([[4, 0], [0, 9]])
+	Chk("matrixpower diag(4,9)^0.5 = diag(2,3), exact", Cells(stzenginematrixmatrixpower(xQ, 0.5)), "2x2:2,0,0,3")
+	Chk("matrixpower diag(4,9)^-1 = diag(0.25, fl(1/9))", Cells(stzenginematrixmatrixpower(xQ, -1)), "2x2:0.25,0,0,0.1111111111111111")
+	Chk("matrixpower [[2,1],[1,2]]^2 = [[5,4],[4,5]] within 1e-12", CellsNear(stzenginematrixmatrixpower(xA, 2), 2, 2, [5.0f, 4.0f, 4.0f, 5.0f], 0.000000000001f), "yes")
+	Chk("matrixpower [[2,1],[1,2]]^-1 = [[2,-1],[-1,2]]/3 within 1e-12", CellsNear(stzenginematrixmatrixpower(xA, -1), 2, 2, [0.6666666666666666f, -0.3333333333333333f, -0.3333333333333333f, 0.6666666666666666f], 0.000000000001f), "yes")
+	Chk("matrixpower of non-symmetric: 0",              stzenginematrixmatrixpower(Mk([[1, 2], [3, 4]]), 2), 0)
+	Chk("matrixpower -1 of singular [[1,1],[1,1]]: 0",  stzenginematrixmatrixpower(Mk([[1, 1], [1, 1]]), -1), 0)
+	Chk("matrixpower 0.5 of [[1,2],[2,1]] (eigenvalue -1): 0", stzenginematrixmatrixpower(Mk([[1, 2], [2, 1]]), 0.5), 0)
+	Chk("matrixpower 2 of indefinite [[1,2],[2,1]] = [[5,4],[4,5]] within 1e-12", CellsNear(stzenginematrixmatrixpower(Mk([[1, 2], [2, 1]]), 2), 2, 2, [5.0f, 4.0f, 4.0f, 5.0f], 0.000000000001f), "yes")
+	Chk("eigenreconstruct diag(4,9), k=1: the 9 alone", Cells(stzenginematrixeigenreconstruct(xQ, 1)), "2x2:0,0,0,9")
+	Chk("eigenreconstruct diag(4,9), k=2: the matrix",  Cells(stzenginematrixeigenreconstruct(xQ, 2)), "2x2:4,0,0,9")
+	Chk("eigenreconstruct k=0: 0",                      stzenginematrixeigenreconstruct(xQ, 0), 0)
+	Chk("eigenreconstruct of non-symmetric: 0",         stzenginematrixeigenreconstruct(Mk([[1, 2], [3, 4]]), 1), 0)
+end
+
+# ---- scene 7: the SVD of any shape (21) -------------------------------------------------------------------------------
+# Orthogonal columns need no rotation: the singular values are the column norms, by hypot, and hypot(3, 4) = 5
+# exactly in Zig's fused form (sqrt(fma(4,4,9)) = 5 and a correction of 0). The vectors of [[3,4]] are 3/5 and 4/5,
+# one division each. diag(3,4) sorts to values [4,3] with both factors the swap [[0,1],[1,0]].
+
+func SceneSvd
+	xD = Mk([[3, 0], [0, 4]])
+	Chk("singularvalues diag(3,4) = [4,3]",             Cells(stzenginematrixsingularvalues(xD)), "2x1:4,3")
+	Chk("singularvalues of wide [[3,4]] = [5]",         Cells(stzenginematrixsingularvalues(Mk([[3, 4]]))), "1x1:5")
+	Chk("singularvalues of [[1,0],[0,1],[0,0]] = [1,1]", Cells(stzenginematrixsingularvalues(Mk([[1, 0], [0, 1], [0, 0]]))), "2x1:1,1")
+	xK = Mk([[3, 0], [4, 0]])
+	Chk("singularvalues [[3,0],[4,0]] = [5,0]",         Cells(stzenginematrixsingularvalues(xK)), "2x1:5,0")
+	Chk("rankgeneral [[3,0],[4,0]] = 1",                stzenginematrixrankgeneral(xK), 1)
+	Chk("rankgeneral diag(3,4) = 2",                    stzenginematrixrankgeneral(xD), 2)
+	Chk("rankgeneral of [[1,2],[2,4],[3,6]] = 1",       stzenginematrixrankgeneral(Mk([[1, 2], [2, 4], [3, 6]])), 1)
+	Chk("rankgeneral of wide [[1,2,3],[2,4,6]] = 1",    stzenginematrixrankgeneral(Mk([[1, 2, 3], [2, 4, 6]])), 1)
+	Chk("rankgeneral of a zero matrix = 0",             stzenginematrixrankgeneral(stzenginematrixnew(2, 2)), 0)
+	Chk("rankgeneral of the null handle = -1",          stzenginematrixrankgeneral(0), -1)
+	Chk("conditiongeneral diag(3,4) = 4/3",             Within(stzenginematrixconditiongeneral(xD), 1.3333333333333333f, 0.000000000000001f), "yes")
+	Chk("conditiongeneral [[3,0],[4,0]] = inf",         Kind(stzenginematrixconditiongeneral(xK)), "inf")
+	Chk("conditiongeneral of the null handle = nan",    Kind(stzenginematrixconditiongeneral(0)), "nan")
+	Chk("conditiongeneral of I3 = 1",                   stzenginematrixconditiongeneral(Mk([[1, 0, 0], [0, 1, 0], [0, 0, 1]])), 1)
+	Chk("lowrank diag(3,4), k=1: the 4 alone",          Cells(stzenginematrixlowrank(xD, 1)), "2x2:0,0,0,4")
+	Chk("lowrank diag(3,4), k=2: the matrix",           Cells(stzenginematrixlowrank(xD, 2)), "2x2:3,0,0,4")
+	Chk("lowrank k=0: 0",                               stzenginematrixlowrank(xD, 0), 0)
+	Chk("svdfull diag(3,4) = [1, 2, U, S, V]",          Joined(stzenginematrixsvdfull(xD)), "1,2,0,1,1,0,4,3,0,1,1,0")
+	Chk("svdfull of wide [[3,4]]: U = [1], S = [5], V = [0.6, 0.8]", Joined(stzenginematrixsvdfull(Mk([[3, 4]]))), "1,1,1,5,0.6,0.8")
+	Chk("svdfull of the null handle: 0",                stzenginematrixsvdfull(0), 0)
+	Chk("svdfull of a 3x2: 2 + 3*2 + 2 + 2*2 = 14 numbers", LenOf(stzenginematrixsvdfull(Mk([[1, 2], [3, 4], [5, 6]]))), 14)
+end
+
+# ---- scene 8: Schur and the square root (15) ------------------------------------------------------------------------------
+# An upper-triangular 2x2 has a zero below its diagonal: the QR iteration deflates at once, T is the matrix and Q is
+# I, exactly; so are the 2x2 rotation (a complex pair stays a block, untouched) and any diagonal. The square root
+# then works on T: sqrt of a diagonal entry is exact on a perfect square, and the off-diagonal entry solves
+# (f11 + f22) z = c, so sqrt([[1,1],[0,1]]) = [[1, 1/2],[0,1]]. The 4x4 W below is the test matrix of
+# eigen_general.zig, with its tolerances.
+
+func SceneSchur
+	xU = Mk([[1, 2], [0, 3]])
+	Chk("schurq of upper-triangular [[1,2],[0,3]] = I", Cells(stzenginematrixschurq(xU)), "2x2:1,0,0,1")
+	Chk("schurt of [[1,2],[0,3]] is the matrix",        Cells(stzenginematrixschurt(xU)), "2x2:1,2,0,3")
+	Chk("schurt of the rotation [[0,-1],[1,0]] keeps its 2x2 block", Cells(stzenginematrixschurt(Mk([[0, -1], [1, 0]]))), "2x2:0,-1,1,0")
+	Chk("schurinverse [[1,2],[0,3]] = [[1,-2/3],[0,1/3]] within 1e-15", CellsNear(stzenginematrixschurinverse(xU), 2, 2, [1.0f, -0.6666666666666666f, 0.0f, 0.3333333333333333f], 0.000000000000001f), "yes")
+	Chk("schurinverse of singular [[1,2],[2,4]]: 0",    stzenginematrixschurinverse(Mk([[1, 2], [2, 4]])), 0)
+	xW = Mk([[4, 1, 2, 0], [0, 3, 1, 5], [2, 0, 6, 1], [1, 2, 0, 4]])
+	xQ = stzenginematrixschurq(xW)
+	Chk("schurq of W is orthogonal: Q'Q = I within 1e-12", Orthonormal(xQ, 0.000000000001f), "yes")
+	Chk("Q T Q' = W within 1e-8",                       SameNear(stzenginematrixmultiply(stzenginematrixmultiply(xQ, stzenginematrixschurt(xW)), stzenginematrixtranspose(xQ)), xW, 0.00000001f), "yes")
+	Chk("sqrtgeneral diag(4,9) = diag(2,3)",            Cells(stzenginematrixsqrtgeneral(Mk([[4, 0], [0, 9]]))), "2x2:2,0,0,3")
+	Chk("sqrtgeneral of defective [[1,1],[0,1]] = [[1,0.5],[0,1]]", Cells(stzenginematrixsqrtgeneral(Mk([[1, 1], [0, 1]]))), "2x2:1,0.5,0,1")
+	Chk("sqrtgeneral of the 90-degree rotation: the 45-degree one within 1e-15", CellsNear(stzenginematrixsqrtgeneral(Mk([[0, -1], [1, 0]])), 2, 2, [0.7071067811865476f, -0.7071067811865476f, 0.7071067811865476f, 0.7071067811865476f], 0.000000000000001f), "yes")
+	Chk("sqrtgeneral of diag(-4,9) (a negative eigenvalue): 0", stzenginematrixsqrtgeneral(Mk([[-4, 0], [0, 9]])), 0)
+	Chk("sqrtgeneral of a 2x3: 0",                      stzenginematrixsqrtgeneral(stzenginematrixnew(2, 3)), 0)
+	xR = stzenginematrixsqrtgeneral(xW)
+	Chk("sqrt(W)^2 = W within 1e-7",                    SameNear(stzenginematrixmultiply(xR, xR), xW, 0.0000001f), "yes")
+	Chk("sqrtgeneral of the null handle: 0",            stzenginematrixsqrtgeneral(0), 0)
+	Chk("schurq of the null handle: 0",                 stzenginematrixschurq(0), 0)
+end
+
+# ---- scene 9: exp, log and the general power (17) -------------------------------------------------------------------------
+# exp of 0 scales nothing and its Pade quotient is I/I. exp of N = [[0,1],[0,0]]: N/2 has every power past the first
+# zero, so the Pade numerator is I + N/4 and the denominator I - N/4, their quotient I + N/2, squared once: I + N.
+# log of [[1,1],[0,1]]: three exact square roots reach [[1,1/8],[0,1]], Z = [[0,1/16],[0,0]], Z^2 = 0, and
+# 2 * 2^3 * Z = N. powergeneral(I + N, 2) = exp(2N) = I + 2N, by the same steps. The scalar references are exp(0.5),
+# e and ln 2.
+
+func SceneExpLog
+	xN = Mk([[0, 1], [0, 0]])
+	Chk("exp of the zero matrix = I",                   Cells(stzenginematrixexp(stzenginematrixnew(2, 2))), "2x2:1,0,0,1")
+	Chk("exp of nilpotent N = I + N",                   Cells(stzenginematrixexp(xN)), "2x2:1,1,0,1")
+	Chk("exp [[0.5]] = 1.6487212707001282 within 1e-14", Within(At0(stzenginematrixexp(Mk([[0.5]]))), 1.6487212707001282f, 0.00000000000001f), "yes")
+	Chk("exp [[1]] = e within 1e-14",                   Within(At0(stzenginematrixexp(Mk([[1]]))), 2.718281828459045f, 0.00000000000001f), "yes")
+	xA = Mk([[1, 2], [3, 4]])
+	xM = Mk([[-1, -2], [-3, -4]])
+	Chk("exp(A) exp(-A) = I within 1e-9",               CellsNear(stzenginematrixmultiply(stzenginematrixexp(xA), stzenginematrixexp(xM)), 2, 2, [1.0f, 0.0f, 0.0f, 1.0f], 0.000000001f), "yes")
+	Chk("log of I = 0",                                 Cells(stzenginematrixlog(Mk([[1, 0], [0, 1]]))), "2x2:0,0,0,0")
+	Chk("log of [[1,1],[0,1]] = N, exactly",            Cells(stzenginematrixlog(Mk([[1, 1], [0, 1]]))), "2x2:0,1,0,0")
+	Chk("log [[2]] = ln 2 within 1e-13",                Within(At0(stzenginematrixlog(Mk([[2]]))), 0.6931471805599453f, 0.0000000000001f), "yes")
+	Chk("log of singular [[1,2],[2,4]]: 0",             stzenginematrixlog(Mk([[1, 2], [2, 4]])), 0)
+	Chk("log of diag(-1,1) (a negative eigenvalue): 0", stzenginematrixlog(Mk([[-1, 0], [0, 1]])), 0)
+	xW = Mk([[4, 1, 2, 0], [0, 3, 1, 5], [2, 0, 6, 1], [1, 2, 0, 4]])
+	Chk("exp(log(W)) = W within 1e-7",                  SameNear(stzenginematrixexp(stzenginematrixlog(xW)), xW, 0.0000001f), "yes")
+	Chk("powergeneral(I + N, 2) = I + 2N, exactly",     Cells(stzenginematrixpowergeneral(Mk([[1, 1], [0, 1]]), 2)), "2x2:1,2,0,1")
+	Chk("powergeneral(diag(4,9), 0.5) = diag(2,3) within 1e-12", CellsNear(stzenginematrixpowergeneral(Mk([[4, 0], [0, 9]]), 0.5), 2, 2, [2.0f, 0.0f, 0.0f, 3.0f], 0.000000000001f), "yes")
+	xH = stzenginematrixpowergeneral(xW, 0.5)
+	Chk("powergeneral(W, 0.5)^2 = W within 1e-7",       SameNear(stzenginematrixmultiply(xH, xH), xW, 0.0000001f), "yes")
+	Chk("powergeneral of singular: 0",                  stzenginematrixpowergeneral(Mk([[1, 2], [2, 4]]), 0.5), 0)
+	Chk("exp of a 2x3: 0",                              stzenginematrixexp(stzenginematrixnew(2, 3)), 0)
+	Chk("log of the null handle: 0",                    stzenginematrixlog(0), 0)
+end
+
+# ---- scene 10: the circular and hyperbolic families (56) --------------------------------------------------------------
+# ON N = [[0,1],[0,0]], EXACTLY (24). N^2 = 0 truncates every series after its first term, and every scaling and
+# halving is by a power of two: sin(N) = sinh(N) = N, cos(N) = cosh(N) = I, tan = tanh = N, sec = sech = I; atan halves
+# N three times through sqrt(I) = I and multiplies back by 8; asin(N) = atan(N (I - 0)^(-1/2)) = N; asinh(N) =
+# log(I + N) = N; atanh(N) = (log(I + N) - log(I - N))/2 = N; acos(N) = acot(N) = (pi/2) I - N. N is singular, so
+# csc, cot, csch, coth and every function through N^-1 (asec, acsc, asech, acsch, acoth) answer no matrix; acosh(N)
+# needs sqrt(N^2 - I) = sqrt(-I): a negative eigenvalue, no matrix.
+# ON [[x]], ENTRYWISE (26): the scalar function of x, within 1e-10 (eigen_general.zig's tolerance for the same).
+# AND THE DOMAINS (6): asin of [[2]], acosh of [[0.5]] and of [[-2]], atanh of [[1]], asec of [[0.5]], acoth of [[0.5]].
+
+func SceneTrig
+	xN = Mk([[0, 1], [0, 0]])
+	Chk("sin(N) = N",                                   Cells(stzenginematrixsin(xN)), "2x2:0,1,0,0")
+	Chk("cos(N) = I",                                   Cells(stzenginematrixcos(xN)), "2x2:1,0,0,1")
+	Chk("tan(N) = N",                                   Cells(stzenginematrixtan(xN)), "2x2:0,1,0,0")
+	Chk("sec(N) = I",                                   Cells(stzenginematrixsec(xN)), "2x2:1,0,0,1")
+	Chk("csc(N): sin(N) is singular, 0",                stzenginematrixcsc(xN), 0)
+	Chk("cot(N): sin(N) is singular, 0",                stzenginematrixcot(xN), 0)
+	Chk("sinh(N) = N",                                  Cells(stzenginematrixsinh(xN)), "2x2:0,1,0,0")
+	Chk("cosh(N) = I",                                  Cells(stzenginematrixcosh(xN)), "2x2:1,0,0,1")
+	Chk("tanh(N) = N",                                  Cells(stzenginematrixtanh(xN)), "2x2:0,1,0,0")
+	Chk("sech(N) = I",                                  Cells(stzenginematrixsech(xN)), "2x2:1,0,0,1")
+	Chk("csch(N): 0",                                   stzenginematrixcsch(xN), 0)
+	Chk("coth(N): 0",                                   stzenginematrixcoth(xN), 0)
+	Chk("atan(N) = N",                                  Cells(stzenginematrixatan(xN)), "2x2:0,1,0,0")
+	Chk("asin(N) = N",                                  Cells(stzenginematrixasin(xN)), "2x2:0,1,0,0")
+	Chk("acos(N) = (pi/2) I - N",                       CellsNear(stzenginematrixacos(xN), 2, 2, [1.5707963267948966f, -1.0f, 0.0f, 1.5707963267948966f], 0.0f), "yes")
+	Chk("acot(N) = (pi/2) I - N",                       CellsNear(stzenginematrixacot(xN), 2, 2, [1.5707963267948966f, -1.0f, 0.0f, 1.5707963267948966f], 0.0f), "yes")
+	Chk("asinh(N) = N",                                 Cells(stzenginematrixasinh(xN)), "2x2:0,1,0,0")
+	Chk("atanh(N) = N",                                 Cells(stzenginematrixatanh(xN)), "2x2:0,1,0,0")
+	Chk("acosh(N): sqrt(-I), 0",                        stzenginematrixacosh(xN), 0)
+	Chk("asec(N): N is singular, 0",                    stzenginematrixasec(xN), 0)
+	Chk("acsc(N): 0",                                   stzenginematrixacsc(xN), 0)
+	Chk("asech(N): 0",                                  stzenginematrixasech(xN), 0)
+	Chk("acsch(N): 0",                                  stzenginematrixacsch(xN), 0)
+	Chk("acoth(N): 0",                                  stzenginematrixacoth(xN), 0)
+	xH = Mk([[0.5]])
+	xT = Mk([[2]])
+	Chk("sin [[0.5]]",                                  Within(At0(stzenginematrixsin(xH)), 0.479425538604203f, 0.0000000001f), "yes")
+	Chk("cos [[0.5]]",                                  Within(At0(stzenginematrixcos(xH)), 0.8775825618903728f, 0.0000000001f), "yes")
+	Chk("tan [[0.5]]",                                  Within(At0(stzenginematrixtan(xH)), 0.5463024898437905f, 0.0000000001f), "yes")
+	Chk("sec [[0.5]]",                                  Within(At0(stzenginematrixsec(xH)), 1.139493927324549f, 0.0000000001f), "yes")
+	Chk("csc [[0.5]]",                                  Within(At0(stzenginematrixcsc(xH)), 2.085829642933488f, 0.0000000001f), "yes")
+	Chk("cot [[0.5]]",                                  Within(At0(stzenginematrixcot(xH)), 1.830487721712452f, 0.0000000001f), "yes")
+	Chk("sinh [[0.5]]",                                 Within(At0(stzenginematrixsinh(xH)), 0.5210953054937474f, 0.0000000001f), "yes")
+	Chk("cosh [[0.5]]",                                 Within(At0(stzenginematrixcosh(xH)), 1.1276259652063807f, 0.0000000001f), "yes")
+	Chk("tanh [[0.5]]",                                 Within(At0(stzenginematrixtanh(xH)), 0.46211715726000974f, 0.0000000001f), "yes")
+	Chk("sech [[0.5]]",                                 Within(At0(stzenginematrixsech(xH)), 0.886818883970074f, 0.0000000001f), "yes")
+	Chk("csch [[0.5]]",                                 Within(At0(stzenginematrixcsch(xH)), 1.9190347513349437f, 0.0000000001f), "yes")
+	Chk("coth [[0.5]]",                                 Within(At0(stzenginematrixcoth(xH)), 2.163953413738653f, 0.0000000001f), "yes")
+	Chk("atan [[0.5]]",                                 Within(At0(stzenginematrixatan(xH)), 0.4636476090008061f, 0.0000000001f), "yes")
+	Chk("asin [[0.5]] = pi/6",                          Within(At0(stzenginematrixasin(xH)), 0.5235987755982989f, 0.0000000001f), "yes")
+	Chk("acos [[0.5]] = pi/3",                          Within(At0(stzenginematrixacos(xH)), 1.0471975511965979f, 0.0000000001f), "yes")
+	Chk("acot [[0.5]] = pi/2 - atan 0.5",               Within(At0(stzenginematrixacot(xH)), 1.1071487177940904f, 0.0000000001f), "yes")
+	Chk("asinh [[0.5]]",                                Within(At0(stzenginematrixasinh(xH)), 0.48121182505960347f, 0.0000000001f), "yes")
+	Chk("atanh [[0.5]]",                                Within(At0(stzenginematrixatanh(xH)), 0.5493061443340549f, 0.0000000001f), "yes")
+	Chk("asech [[0.5]] = acosh 2",                      Within(At0(stzenginematrixasech(xH)), 1.3169578969248166f, 0.0000000001f), "yes")
+	Chk("acsch [[0.5]] = asinh 2",                      Within(At0(stzenginematrixacsch(xH)), 1.4436354751788103f, 0.0000000001f), "yes")
+	Chk("acosh [[2]]",                                  Within(At0(stzenginematrixacosh(xT)), 1.3169578969248166f, 0.0000000001f), "yes")
+	Chk("asec [[2]] = acos 0.5",                        Within(At0(stzenginematrixasec(xT)), 1.0471975511965979f, 0.0000000001f), "yes")
+	Chk("acsc [[2]] = asin 0.5",                        Within(At0(stzenginematrixacsc(xT)), 0.5235987755982989f, 0.0000000001f), "yes")
+	Chk("acoth [[2]] = atanh 0.5",                      Within(At0(stzenginematrixacoth(xT)), 0.5493061443340549f, 0.0000000001f), "yes")
+	Chk("acsch [[2]] = asinh 0.5",                      Within(At0(stzenginematrixacsch(xT)), 0.48121182505960347f, 0.0000000001f), "yes")
+	Chk("asinh [[2]]",                                  Within(At0(stzenginematrixasinh(xT)), 1.4436354751788103f, 0.0000000001f), "yes")
+	Chk("asin [[2]]: past 1, 0",                        stzenginematrixasin(xT), 0)
+	Chk("acosh [[0.5]]: below 1, 0",                    stzenginematrixacosh(xH), 0)
+	Chk("acosh [[-2]]: the negative ray, 0",            stzenginematrixacosh(Mk([[-2]])), 0)
+	Chk("atanh [[1]]: log(0), 0",                       stzenginematrixatanh(Mk([[1]])), 0)
+	Chk("asec [[0.5]]: acos 2, 0",                      stzenginematrixasec(xH), 0)
+	Chk("acoth [[0.5]]: atanh 2, 0",                    stzenginematrixacoth(xH), 0)
+end
+
+# ---- scene 11: sparse CSR matrices (22) -------------------------------------------------------------------------------
+
+func SceneSparse
+	xD = Mk([[1, 0, 2], [0, 0, 3]])
+	xS = stzenginesparsefrommatrix(xD, 0)
+	Chk("frommatrix at tol 0 keeps 3 values",           stzenginesparsennz(xS), 3)
+	Chk("density 3/6 = 0.5",                            stzenginesparsedensity(xS), 0.5)
+	Chk("rows 2",                                       stzenginesparserows(xS), 2)
+	Chk("cols 3",                                       stzenginesparsecols(xS), 3)
+	Chk("tomatrix gives the matrix back",               Cells(stzenginesparsetomatrix(xS)), "2x3:1,0,2,0,0,3")
+	Chk("tol 1.5 keeps the 2 and the 3",                stzenginesparsennz(stzenginesparsefrommatrix(xD, 1.5)), 2)
+	xA = stzenginesparsefrommatrix(xD, -1)
+	Chk("tol -1 keeps every cell, zeros too",           stzenginesparsennz(xA), 6)
+	Chk("  density 1",                                  stzenginesparsedensity(xA), 1)
+	xO = Mk([[1, 1], [1, 1], [1, 1]])
+	Chk("sparse * ones(3x2) = all 3",                   Cells(stzenginesparsemultiply(xS, xO)), "2x2:3,3,3,3")
+	Chk("sparse * [1,2,3]' = [7, 9]",                   Cells(stzenginesparsemultiply(xS, Mk([[1], [2], [3]]))), "2x1:7,9")
+	Chk("sparse 2x3 * dense 2x2: shapes disagree, 0",   stzenginesparsemultiply(xS, Mk([[1, 1], [1, 1]])), 0)
+	Chk("nnz of the null handle: 0",                    stzenginesparsennz(0), 0)
+	Chk("density of the null handle: 0",                stzenginesparsedensity(0), 0)
+	Chk("rows of the null handle: 0",                   stzenginesparserows(0), 0)
+	Chk("cols of the null handle: 0",                   stzenginesparsecols(0), 0)
+	Chk("tomatrix of the null handle: 0",               stzenginesparsetomatrix(0), 0)
+	Chk("multiply with a null sparse: 0",               stzenginesparsemultiply(0, xO), 0)
+	Chk("multiply with a null dense: 0",                stzenginesparsemultiply(xS, 0), 0)
+	Chk("frommatrix of the null handle: 0",             stzenginesparsefrommatrix(0, 0), 0)
+	Chk("free answers nothing",                         stzenginesparsefree(stzenginesparsefrommatrix(xD, 0)), "")
+	Chk("fractions and negatives round-trip at tol 0",  Cells(stzenginesparsetomatrix(stzenginesparsefrommatrix(Mk([[0.5, -2.25], [0, 0.125]]), 0))), "2x2:0.5,-2.25,0,0.125")
+	Chk("values at or below tol come back as 0",        Cells(stzenginesparsetomatrix(stzenginesparsefrommatrix(Mk([[0.5, 3], [0.25, 0]]), 0.5))), "2x2:0,3,0,0")
+end
+
+# ---- scene 12: size (10) --------------------------------------------------------------------------------------------------
+# A 300 x 300 product is 5.4e7 flops, past the 2 * 256^3 gate: the Zig spreads it over six threads, each row computed
+# by one in the serial order. A is all 1 but A[0][0] = 3, B all 2: every cell is a sum of 300 small integers, 600, and
+# row 0 holds 604; the sum is 300*300*600 + 300*4 = 54001200, every partial sum an integer below 2^53. The
+# 1024 x 1024 lower triangle of ones with 2 on its first ten
+# diagonal cells reaches the LU's eight workers (n >= 1024): every pivot is its diagonal cell (2 > 1, and a tie keeps
+# the first), every multiplier 1/2 or 1 subtracts a row of zeros, so U is the diagonal and the determinant 2^10 = 1024.
+# The 70 x 70 diag(1, 4, ..., 4900) has a diagonal Schur form, square roots 1 to 70, and zero elsewhere.
+
+func SceneSize
+	xA = stzenginematrixnew(300, 300)
+	stzenginematrixupdateregion(xA, 0, 1, 300, 1, 300, 1)
+	stzenginematrixset(xA, 0, 0, 3)
+	xB = stzenginematrixnew(300, 300)
+	stzenginematrixupdateregion(xB, 0, 1, 300, 1, 300, 2)
+	xC = stzenginematrixmultiply(xA, xB)
+	Chk("300 x 300 product: C[0][0] = 3*2 + 299*2 = 604", stzenginematrixget(xC, 0, 0), 604)
+	Chk("  C[0][299] = 604",                            stzenginematrixget(xC, 0, 299), 604)
+	Chk("  C[299][299] = 600",                          stzenginematrixget(xC, 299, 299), 600)
+	Chk("  its sum = 54001200",                         stzenginematrixsum(xC), 54001200)
+	xL = stzenginematrixnew(1024, 1024)
+	for r = 1 to 1024
+		stzenginematrixupdateregion(xL, 0, r, r, 1, r, 1)
+	end
+	for i = 0 to 9
+		stzenginematrixset(xL, i, i, 2)
+	end
+	Chk("det of the 1024 x 1024 triangle = 2^10 = 1024", stzenginematrixdeterminant(xL), 1024)
+	xD = stzenginematrixnew(70, 70)
+	for i = 0 to 69
+		stzenginematrixset(xD, i, i, (i + 1) * (i + 1))
+	end
+	xQ = stzenginematrixsqrtgeneral(xD)
+	Chk("70 x 70 square root: cell (0,0) = 1",          At0(xQ), 1)
+	Chk("  cell (69,69) = 70",                          stzenginematrixget(xQ, 69, 69), 70)
+	Chk("  cell (10,20) = 0",                           stzenginematrixget(xQ, 10, 20), 0)
+	Chk("  its sum = 1 + 2 + ... + 70 = 2485",          stzenginematrixsum(xQ), 2485)
+	xT = stzenginematrixnew(40, 2)
+	stzenginematrixupdateregion(xT, 0, 1, 40, 1, 2, 1)
+	Chk("svdfull of a 40 x 2: 2 + 80 + 2 + 4 = 88 numbers, whole", LenOf(stzenginematrixsvdfull(xT)), 88)
+end
+
+# ---- scene 13: the input rule (28) --------------------------------------------------------------------------------------
+# The cases are written in matrix_refusal.haro; each is named here by its word. A negative index and a dimension of
+# NewFromList past i32 stop the Zig host (@intCast, @intFromFloat); they are refused here like the rest.
+
+func SceneInputRule
+	ChkRefused("new(2.5, 3): a fraction is no i32",          "newfraction")
+	ChkRefused("new(3000000000, 1): past the largest i32",   "newabovei32")
+	ChkRefused("new(" + $tQ + "2" + $tQ + ", 3): a text is no number", "newtext")
+	ChkRefused("new(2): one argument missing",               "newmissing")
+	ChkRefused("new(2, 3, 4): one argument too many",        "newextra")
+	ChkRefused("get(h, -1, 0): a negative row",              "getnegative")
+	ChkRefused("set(h, 0, -1, 5): a negative column",        "setnegative")
+	ChkRefused("get(h, 0.5, 0): a fraction is no index",     "getfraction")
+	ChkRefused("get(h, 3000000000, 0): past the largest i32", "getabovei32")
+	ChkRefused("set(h, 0, 0, " + $tQ + "x" + $tQ + "): a text is no value", "settext")
+	ChkAnswer("set(h, 0, 0, NaN) keeps a NaN: a matrix holds one", "setnan", "nan")
+	ChkRefused("updateregion with a text value",             "regiontext")
+	ChkRefused("updateregion(h, 1.5, ...): a fraction is no op", "regionfraction")
+	ChkRefused("matrixpower(h, NaN): the power must be finite", "powernan")
+	ChkRefused("powergeneral(h, infinity): the power must be finite", "powerinf")
+	ChkRefused("sparsefrommatrix(h, NaN): the threshold must be finite", "tolnan")
+	ChkRefused("lowrank(h, 1.5): a fraction is no rank",     "lowrankfraction")
+	ChkRefused("eigenreconstruct(h, 3000000000): past the largest i32", "reconstructabovei32")
+	ChkRefused("newfromlist(-1, 2, ...): a negative dimension", "listnegative")
+	ChkRefused("newfromlist(3000000000, 1, ...): past the largest i32", "listabovei32")
+	ChkRefused("newfromlist(2, 2, a text): no list",         "listnotlist")
+	ChkRefused("newfromlist(1, 2, [[1, a text]]): a text item", "listitemtext")
+	ChkRefused("newfromlist(2, 1, [5, [1]]): a row that is no list", "listrownotlist")
+	ChkRefused("newfromlist(1, 1, [[[1]]]): an item that is a list", "listitemlist")
+	ChkRefused("newfromlist(2, 2): one argument missing",    "listmissing")
+	ChkRefused("svdfull(): one argument missing",            "svdmissing")
+	ChkAnswer("new(2000000000, 2000000000): no memory holds it, the null handle 0", "newhuge", "0")
+	ChkAnswer("after a refusal the library answers the next call: rows of a new 2x2 = 2", "after", "2")
+end
+
+# ---- scene 14: handles (12) -------------------------------------------------------------------------------------------
+# The Zig reads a stale handle as the null pointer and casts a handle of the other kind (a dense matrix and a sparse
+# one share its table and its tag); here both are refused.
+
+func SceneHandles
+	ChkRefused("get on a freed matrix's handle",             "stalematrix")
+	ChkAnswer("a second free of one handle frees nothing",   "freetwice", "")
+	ChkRefused("nnz on a freed sparse matrix's handle",      "stalesparse")
+	ChkRefused("sparsennz on a dense matrix's handle",       "sparseofmatrix")
+	ChkRefused("matrixrows on a sparse matrix's handle",     "matrixofsparse")
+	ChkRefused("matrixfree on a sparse matrix's handle",     "freesparseasmatrix")
+	ChkRefused("sparsefree on a dense matrix's handle",      "freematrixassparse")
+	ChkRefused("matrixrows(12345): no live handle",          "nohandle")
+	ChkRefused("matrixrows(-1): no handle is negative",      "negativehandle")
+	ChkRefused("matrixrows(0.5): no handle is a fraction",   "fractionhandle")
+	ChkRefused("matrixrows(" + $tQ + "x" + $tQ + "): a text is no handle", "texthandle")
+	ChkAnswer("matrixrows of Haro's empty value: 0 (no matrix)", "emptyhandle", "0")
+end

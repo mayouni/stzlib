@@ -1,0 +1,565 @@
+# stats_guard_c.haro -- part (c) of the stats guard (STATS-SPLIT-01): optimisation and models
+#
+# WHAT THIS IS. The 24 names of part (c) -- the expression tape and its gradients (stzenginegrad*, 10), minimize,
+# simplexrun, optimsolve, logistictrain and logisticpredict, nntrain, treeid3, aprioricount and naive Bayes
+# (stzenginebayes*, 6) -- called as stzGradient, stzOptimizer, stzLinearProgram, stzLogisticRegression,
+# stzNeuralNetwork, stzDecisionTree, stzAssociationRules and stzNaiveBayes call them, and compared with values fixed
+# BEFORE either library ran: read from engine/src/autodiff.zig, lbfgs.zig, simplex.zig, optim.zig, logistic.zig,
+# nn.zig, tree.zig, apriori.zig, bayes.zig, string/word_break.zig and ring_bridge_stats.zig at stzlib 9f08c4dec (their
+# test blocks among them), and computed by hand. Loaded by stats_guard.haro, which holds the scaffolding; its children
+# are stats_refusal_c.haro.
+#
+# The contract. A tape compiles an infix expression (+ - * / ^, unary minus, exp log ln sqrt sin cos tan tanh abs, min
+# max pow, pi and e) against comma-separated variable names matched without regard to case; a repeated subexpression
+# is ONE node (gradcompilext with 0 turns that off); a failed compile answers the null handle 0 and gradwhy says why in
+# the bridge's words. gradat is the reverse pass, gradforwardat n forward passes, gradtangentat one pass along a
+# direction; at a tie of min or max the gradient goes to the first argument. minimize is L-BFGS (history 7, strong
+# Wolfe), answering [status, value, iterations, evaluations, gradient norm, x...]. simplexrun pivots a tableau it is
+# given; optimsolve builds the Big-M tableau itself and branches on the first fractional integer variable, floor first.
+# logistic regression is one-example-at-a-time gradient ascent from 0, with the sigmoid saturating past 35; the network
+# trains in place per sample, answering the loss of each epoch then the weights. ID3 splits on the first feature of the
+# highest gain; apriori counts every 1-, 2- and 3-itemset of each sorted transaction in first-counted order; Bayes
+# tokenizes by UAX#29 words, lowercased, and scores log P(label) + the Laplace-smoothed log likelihoods.
+#
+# Exact where the double is exact: whole numbers, halves and quarters (sqrt(4), exp(0), log(1), sin(0), cos(0),
+# tanh(0), 1/(1+exp(0)) are exact in any C runtime; Zig's own pow of a whole number by a small whole exponent is exact,
+# and the port calls the same pow); compared within a bound (ChkNear) where a logarithm, a constant that does not end
+# (pi, e) or an iteration's last bits enter -- 1e-15 for pi and e, 1e-12 for a logarithm, 1e-8 on a minimum's value
+# and 1e-4 on a minimiser's x (lbfgs.zig's own test). Every hand computation is written beside its scene.
+#
+#   c10 the input rule, c11 handles after a free and of another kind: each case in a child process
+#
+# THE LAW. This file and stats_refusal_c.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# ASSERTION COUNT: 178 -- 24 for the seam, 154 in scenes c1 to c11 (23 of them in child processes); counted with
+#   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" stats_guard_c.haro
+
+func CountC
+	return 178
+end
+
+func PartC
+	SceneC("c0. the seam: the 24 names of part (c) answer a call", 0)
+	SceneC("c1. compiling a tape: sharing, names, constants, numbers, the dump, the failures and their words", 1)
+	SceneC("c2. gradients: reverse, forward, along a direction; every operation; a tie goes left", 2)
+	SceneC("c3. minimize: a quadratic by hand, Rosenbrock, the iteration limit, a start that is not finite", 3)
+	SceneC("c4. the simplex and the solver: optimal, unbounded, infeasible, a branch and bound, a node limit", 4)
+	SceneC("c5. logistic regression", 5)
+	SceneC("c6. the network: linear, sigmoid, softmax, a hidden relu layer", 6)
+	SceneC("c7. ID3", 7)
+	SceneC("c8. apriori", 8)
+	SceneC("c9. naive Bayes: scores, labels, and the words the tokenizer makes", 9)
+	SceneC("c10. the input rule", 10)
+	SceneC("c11. handles after a free, and of another kind", 11)
+end
+
+func SceneC(tTitle, nWhich)
+	nT0 = SceneOpen(tTitle)
+	try
+		if nWhich = 0
+			SceneC0()
+		elseif nWhich = 1
+			SceneC1()
+		elseif nWhich = 2
+			SceneC2()
+		elseif nWhich = 3
+			SceneC3()
+		elseif nWhich = 4
+			SceneC4()
+		elseif nWhich = 5
+			SceneC5()
+		elseif nWhich = 6
+			SceneC6()
+		elseif nWhich = 7
+			SceneC7()
+		elseif nWhich = 8
+			SceneC8()
+		elseif nWhich = 9
+			SceneC9()
+		elseif nWhich = 10
+			SceneC10()
+		else
+			SceneC11()
+		end
+	catch e
+		SceneRaised(e)
+	end
+	SceneClose(nT0)
+end
+
+# a text made of the given bytes (to write UTF-8 without putting it in this file)
+func BytesC(vB)
+	tOut = ""
+	nN = Len(vB)
+	for k = 1 to nN
+		tOut = tOut + Char(vB[k])
+	end
+	return tOut
+end
+
+# the vocabulary size of a fresh model trained on one text
+func VocabC(tText)
+	xB = stzenginebayesnew()
+	stzenginebayestrain(xB, tText, "x")
+	vS = stzenginebayesstats(xB)
+	stzenginebayesfree(xB)
+	return vS[2]
+end
+
+# the value of a one-variable expression at x
+func ValueC(tExpr, nX)
+	xG = stzenginegradcompile(tExpr, "x")
+	xV = stzenginegradvalueat(xG, [nX])
+	stzenginegradfree(xG)
+	return xV
+end
+
+# gradat of an expression in x, y at a point, joined
+func GradC(tExpr, tNames, vAt)
+	xG = stzenginegradcompile(tExpr, tNames)
+	tOut = Joined(stzenginegradat(xG, vAt))
+	stzenginegradfree(xG)
+	return tOut
+end
+
+# gradforwardat of an expression at a point, joined
+func ForwardC(tExpr, tNames, vAt)
+	xG = stzenginegradcompile(tExpr, tNames)
+	tOut = Joined(stzenginegradforwardat(xG, vAt))
+	stzenginegradfree(xG)
+	return tOut
+end
+
+# ---- c0: the seam (24) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneC0
+	xG = 0
+	xM = 0
+	xB = 0
+	tLF = Char(10)
+	try
+		# two rows, one feature (0, 1), labels (0, 1): the root splits on feature 0, default label 0 (the first of a tie),
+		# into the leaves 0 and 1 -- [3 nodes; 1, f0, default 0, 2 branches, (0 -> node 2), (1 -> node 3); 0, 0; 0, 1]
+		Chk("stzenginetreeid3 answers the tree", Joined(stzenginetreeid3([0, 1], [0, 1], 2, 1, 2, 2)), "3,1,0,0,2,0,2,1,3,0,0,0,1")
+	catch e
+		SceneRaised("stzenginetreeid3: " + e)
+	end
+	try
+		# one transaction {1, 2}: {1}, {1, 2}, {2}, each once
+		Chk("stzengineaprioricount answers the counts", Joined(stzengineaprioricount([1, 2], [0, 2], 1)), "1,1,-1,-1,1,2,1,2,-1,1,1,2,-1,-1,1")
+	catch e
+		SceneRaised("stzengineaprioricount: " + e)
+	end
+	try
+		xG = stzenginegradcompile("x*y", "x,y")
+		bAbove = xG > 0
+		Chk("stzenginegradcompile answers a handle above 0", bAbove, true)
+	catch e
+		SceneRaised("stzenginegradcompile: " + e)
+	end
+	try
+		# (x - 1)^2 from 1: the gradient is 0 at the start -- status 0, value 0, 0 iterations, 1 evaluation, norm 0, x 1
+		xM = stzenginegradcompile("(x - 1)^2", "x")
+		Chk("stzengineminimize answers at a start that is already the minimum", Joined(stzengineminimize(xM, [1], 100, 0.0000000001)), "0,0,0,1,0,1")
+	catch e
+		SceneRaised("stzengineminimize: " + e)
+	end
+	try
+		# one linear unit, w = b = 0, input 1, target 2, rate 0.5: out 0, error -2, loss 4; w and b each gain 0.5 * 2 = 1
+		Chk("stzenginenntrain answers the loss then the weights", Joined(stzenginenntrain([1, 1, 1, 3], [0, 0], [1], [2], 1, 0.5, 1)), "4,1,1")
+	catch e
+		SceneRaised("stzenginenntrain: " + e)
+	end
+	try
+		Chk("stzenginegradwhy answers nothing after a success", stzenginegradwhy(), "")
+	catch e
+		SceneRaised("stzenginegradwhy: " + e)
+	end
+	try
+		Chk("stzenginegradnodes: x, y and their product, 3", stzenginegradnodes(xG), 3)
+	catch e
+		SceneRaised("stzenginegradnodes: " + e)
+	end
+	try
+		xX = stzenginegradcompilext("x + x", "x", 0)
+		bAbove = xX > 0
+		Chk("stzenginegradcompilext answers a handle above 0", bAbove, true)
+		stzenginegradfree(xX)
+	catch e
+		SceneRaised("stzenginegradcompilext: " + e)
+	end
+	try
+		Chk("stzenginegraddump writes the tape", stzenginegraddump(xG), "root|2" + tLF + "variable|0|0|0" + tLF + "variable|0|1|0" + tLF + "mul|0|0|1" + tLF)
+	catch e
+		SceneRaised("stzenginegraddump: " + e)
+	end
+	try
+		Chk("stzenginegradat at (3, 4): x*y = 12, d/dx = 4, d/dy = 3", Joined(stzenginegradat(xG, [3, 4])), "12,4,3")
+	catch e
+		SceneRaised("stzenginegradat: " + e)
+	end
+	try
+		Chk("stzenginegradtangentat along (1, 0): 12, 4", Joined(stzenginegradtangentat(xG, [3, 4], [1, 0])), "12,4")
+	catch e
+		SceneRaised("stzenginegradtangentat: " + e)
+	end
+	try
+		Chk("stzenginegradforwardat: 12, 4, 3", Joined(stzenginegradforwardat(xG, [3, 4])), "12,4,3")
+	catch e
+		SceneRaised("stzenginegradforwardat: " + e)
+	end
+	try
+		Chk("stzenginegradvalueat: 12", stzenginegradvalueat(xG, [3, 4]), 12)
+	catch e
+		SceneRaised("stzenginegradvalueat: " + e)
+	end
+	try
+		Chk("stzenginegradfree answers 1", stzenginegradfree(xG), 1)
+		stzenginegradfree(xM)
+	catch e
+		SceneRaised("stzenginegradfree: " + e)
+	end
+	try
+		xB = stzenginebayesnew()
+		bAbove = xB > 0
+		Chk("stzenginebayesnew answers a handle above 0", bAbove, true)
+	catch e
+		SceneRaised("stzenginebayesnew: " + e)
+	end
+	try
+		Chk("stzenginebayestrain answers 1", stzenginebayestrain(xB, "the cat", "pets"), 1)
+	catch e
+		SceneRaised("stzenginebayestrain: " + e)
+	end
+	try
+		# one label: log(1/1) + log((1 + 1) / (2 words + 2 in the vocabulary)) = log(0.5)
+		ChkNear("stzenginebayesscores: log 0.5 for cat", stzenginebayesscores(xB, "cat")[1], -0.6931471805599453, 0.000000000001)
+	catch e
+		SceneRaised("stzenginebayesscores: " + e)
+	end
+	try
+		Chk("stzenginebayeslabels: pets", Joined(stzenginebayeslabels(xB)), "pets")
+	catch e
+		SceneRaised("stzenginebayeslabels: " + e)
+	end
+	try
+		Chk("stzenginebayesstats: 1 document, 2 words", Joined(stzenginebayesstats(xB)), "1,2")
+	catch e
+		SceneRaised("stzenginebayesstats: " + e)
+	end
+	try
+		Chk("stzenginebayesfree answers 1", stzenginebayesfree(xB), 1)
+	catch e
+		SceneRaised("stzenginebayesfree: " + e)
+	end
+	try
+		# one example x = 0, y = 1, rate 1: p = 1 / (1 + exp(0)) = 0.5, c = 0.5; w gains 0.5 * 0, b gains 0.5
+		Chk("stzenginelogistictrain: w 0, bias 0.5", Joined(stzenginelogistictrain([0], [1], 1, 1, 1, 1)), "0,0.5")
+	catch e
+		SceneRaised("stzenginelogistictrain: " + e)
+	end
+	try
+		Chk("stzenginelogisticpredict: sigmoid(0) = 0.5", Joined(stzenginelogisticpredict([0], 1, 1, [0], 0)), "0.5")
+	catch e
+		SceneRaised("stzenginelogisticpredict: " + e)
+	end
+	try
+		# max 3x, x + s = 4: one pivot on row 1 (ratio 4), z becomes (0, 3, 12); two passes, x = 4
+		Chk("stzenginesimplexrun: optimal in 2 passes, x = 4", Joined(stzenginesimplexrun([1, 1, 4], [-3, 0, 0], [2], 1, 3, 2, 1)), "0,2,4")
+	catch e
+		SceneRaised("stzenginesimplexrun: " + e)
+	end
+	try
+		# max x, x <= 3, 0 <= x <= 4: the bound becomes a row; the pivot takes row 1 (ratio 3 < 4); x = 3 in 2 passes
+		Chk("stzengineoptimsolve: x = 3", Joined(stzengineoptimsolve([1], 1, [0], [4], [1], [0], [1], [-1], [3], 1, 1, 0)), "0,3,1,2,0,3")
+	catch e
+		SceneRaised("stzengineoptimsolve: " + e)
+	end
+end
+
+# ---- c1: compiling (34) --------------------------------------------------------------------------------------------------
+
+func SceneC1
+	tLF = Char(10)
+	# x + x: shared, the variable and the sum (2); not shared, the variable twice and the sum (3)
+	xG = stzenginegradcompile("x + x", "x")
+	Chk("x + x, shared: 2 nodes", stzenginegradnodes(xG), 2)
+	stzenginegradfree(xG)
+	xG = stzenginegradcompilext("x + x", "x", 0)
+	Chk("x + x, not shared: 3 nodes", stzenginegradnodes(xG), 3)
+	stzenginegradfree(xG)
+	# x*x + x*x: shared x, x*x, the sum (3); not shared x, x, *, x, x, *, + (7)
+	xG = stzenginegradcompile("x*x + x*x", "x")
+	Chk("x*x + x*x, shared: 3 nodes", stzenginegradnodes(xG), 3)
+	stzenginegradfree(xG)
+	xG = stzenginegradcompilext("x*x + x*x", "x", 0)
+	Chk("x*x + x*x, not shared: 7 nodes", stzenginegradnodes(xG), 7)
+	Chk("...and the same gradient: at 3, 18 and 12", Joined(stzenginegradat(xG, [3])), "18,12")
+	stzenginegradfree(xG)
+	# a + b and b + a are two nodes: x*y + y*x shares nothing but the variables -- x, y, x*y, y*x, + = 5
+	xG = stzenginegradcompile("x*y + y*x", "x, y")
+	Chk("x*y + y*x: 5 nodes, the order of operands kept", stzenginegradnodes(xG), 5)
+	stzenginegradfree(xG)
+	Chk("names are matched without regard to case: X*Y with x, y at (3, 4)", GradC("X*Y", "x,y", [3, 4]), "12,4,3")
+	Chk("names are trimmed of spaces and tabs", GradC("x*y", " x , " + Char(9) + "y ", [3, 4]), "12,4,3")
+	# the double nearest pi and the double nearest e, compared within a bound because neither ends as a decimal
+	ChkNear("pi is the constant: pi + x*0 at 0", ValueC("pi + x*0", 0), 3.141592653589793, 0.000000000000001)
+	ChkNear("e is the constant: E + x*0 at 0", ValueC("E + x*0", 0), 2.718281828459045, 0.000000000000001)
+	Chk("a number with an exponent: 1.5e2 + x at 0 = 150", ValueC("1.5e2 + x", 0), 150)
+	Chk("a number from its point: .5 + x at 0 = 0.5", ValueC(".5 + x", 0), 0.5)
+	Chk("^ is right associative: 2^3^2 + x at 0 = 2^9 = 512", ValueC("2^3^2 + x", 0), 512)
+	Chk("a minus binds looser than ^: -x^2 at 3 = -9", ValueC("-x^2", 3), -9)
+	Chk("an exponent may be negative: x^-2 at 2 = 0.25", ValueC("x^-2", 2), 0.25)
+	Chk("ln is log: ln(x) at 1 = 0", ValueC("ln(x)", 1), 0)
+	xG = stzenginegradcompile("2*x + 1", "x")
+	Chk("graddump of 2*x + 1: root 4, the constant, the variable, *, the constant, +", stzenginegraddump(xG),
+		"root|4" + tLF + "constant|2|0|0" + tLF + "variable|0|0|0" + tLF + "mul|0|0|1" + tLF + "constant|1|0|0" + tLF + "add|0|2|3" + tLF)
+	stzenginegradfree(xG)
+	Chk("an unknown name: 0", stzenginegradcompile("x + z", "x"), 0)
+	Chk("why", stzenginegradwhy(), "there is a name in the expression that is not one of the variables")
+	Chk("an unknown function: 0", stzenginegradcompile("foo(x)", "x"), 0)
+	Chk("why", stzenginegradwhy(), "there is a function call the engine does not know")
+	Chk("a parenthesis not closed: 0", stzenginegradcompile("(x + 1", "x"), 0)
+	Chk("why", stzenginegradwhy(), "a parenthesis is not closed")
+	Chk("sin of two arguments: 0", stzenginegradcompile("sin(x, x)", "x"), 0)
+	Chk("why", stzenginegradwhy(), "a function was given the wrong number of arguments")
+	Chk("min of one argument: 0, the same reason", stzenginegradcompile("min(x)", "x"), 0)
+	Chk("a character the grammar has not: x # 1, 0", stzenginegradcompile("x # 1", "x"), 0)
+	Chk("why", stzenginegradwhy(), "there is a character the expression cannot use")
+	Chk("an expression that stops: x +, 0", stzenginegradcompile("x +", "x"), 0)
+	Chk("why", stzenginegradwhy(), "the expression stops in the middle")
+	tNames = ""
+	for i = 1 to 257
+		if i > 1
+			tNames = tNames + ","
+		end
+		tNames = tNames + "v" + String(i)
+	end
+	Chk("257 variables: 0", stzenginegradcompile("v1", tNames), 0)
+	Chk("why", stzenginegradwhy(), "too many variables")
+	tNames = Left(tNames, Len(tNames) - 5)
+	xG = stzenginegradcompile("v256", tNames)
+	Chk("256 variables compile: v256 is one node", stzenginegradnodes(xG), 1)
+	stzenginegradfree(xG)
+	Chk("why is empty again after a success", stzenginegradwhy(), "")
+end
+
+# ---- c2: gradients (29) -------------------------------------------------------------------------------------------------
+
+func SceneC2
+	Chk("x*y + x at (3, 4): 15, d/dx = y + 1 = 5, d/dy = 3", GradC("x*y + x", "x,y", [3, 4]), "15,5,3")
+	Chk("...by forward passes: the same", ForwardC("x*y + x", "x,y", [3, 4]), "15,5,3")
+	xG = stzenginegradcompile("x*y + x", "x,y")
+	Chk("...along (1, 1): 5 + 3 = 8", Joined(stzenginegradtangentat(xG, [3, 4], [1, 1])), "15,8")
+	Chk("...along (2, 0): 2 * 5 = 10", Joined(stzenginegradtangentat(xG, [3, 4], [2, 0])), "15,10")
+	stzenginegradfree(xG)
+	Chk("x/y at (1, 2): 0.5, 1/y = 0.5, -x/y^2 = -0.25", GradC("x/y", "x,y", [1, 2]), "0.5,0.5,-0.25")
+	Chk("...forward: the same", ForwardC("x/y", "x,y", [1, 2]), "0.5,0.5,-0.25")
+	Chk("x^3 at 2: 8, 3 * 2^2 = 12", GradC("x^3", "x", [2]), "8,12")
+	Chk("x^y at (-2, 2): 4, 2 * (-2)^1 = -4, and no d/dy for a base below 0", GradC("x^y", "x,y", [-2, 2]), "4,-4,0")
+	ChkNear("2^x at 3: d/dx = 8 ln 2", stzenginegradat(stzenginegradcompile("2^x", "x"), [3])[2], 5.545177444479562, 0.000000000001)
+	Chk("abs(x) at -3: 3, -1", GradC("abs(x)", "x", [-3]), "3,-1")
+	Chk("abs(x) at 0: 0, 1 (a sign of 0 counts as positive)", GradC("abs(x)", "x", [0]), "0,1")
+	Chk("min(x, y) at a tie (2, 2): the gradient goes left", GradC("min(x, y)", "x,y", [2, 2]), "2,1,0")
+	Chk("...forward: left too", ForwardC("min(x, y)", "x,y", [2, 2]), "2,1,0")
+	Chk("max(x, y) at (1, 2): to y", GradC("max(x, y)", "x,y", [1, 2]), "2,0,1")
+	Chk("max(x, y) at a tie (2, 2): left", GradC("max(x, y)", "x,y", [2, 2]), "2,1,0")
+	Chk("sqrt(x) at 4: 2, 1/(2*2) = 0.25", GradC("sqrt(x)", "x", [4]), "2,0.25")
+	Chk("exp(x) at 0: 1, 1", GradC("exp(x)", "x", [0]), "1,1")
+	Chk("log(x) at 1: 0, 1", GradC("log(x)", "x", [1]), "0,1")
+	Chk("sin(x) at 0: 0, cos 0 = 1", GradC("sin(x)", "x", [0]), "0,1")
+	Chk("cos(x) at 0: 1, -sin 0 = 0", GradC("cos(x)", "x", [0]), "1,0")
+	Chk("tan(x) at 0: 0, 1/cos^2 0 = 1", GradC("tan(x)", "x", [0]), "0,1")
+	Chk("tanh(x) at 0: 0, 1 - 0 = 1", GradC("tanh(x)", "x", [0]), "0,1")
+	Chk("pow(x, 2) is x^2: at 3, 9 and 6", GradC("pow(x, 2)", "x", [3]), "9,6")
+	xG = stzenginegradcompile("x*y", "x,y")
+	Chk("a point of another length than the variables: 0", stzenginegradat(xG, [1]), 0)
+	Chk("an empty point: 0", stzenginegradvalueat(xG, []), 0)
+	stzenginegradfree(xG)
+	Chk("the null handle 0: gradat answers 0", stzenginegradat(0, [1, 2]), 0)
+	Chk("...gradnodes 0", stzenginegradnodes(0), 0)
+	Chk("...graddump empty", stzenginegraddump(0), "")
+	Chk("...gradfree 0", stzenginegradfree(0), 0)
+end
+
+# ---- c3: minimize (10) --------------------------------------------------------------------------------------------------
+# (x - 1)^2 + (y - 2)^2 from (0, 0): f = 5, g = (-2, -4), d = (2, 4), g.d = -20. The step 1 lands on (2, 4), f = 5, too
+# high; the bracket [0, 1] is halved to 0.5: (1, 2), f = 0, g = 0, which holds the Wolfe conditions. Then the gradient
+# is 0: status 0, value 0, 1 iteration, 3 evaluations (the start, the step 1, the step 0.5), norm 0, x = (1, 2).
+
+func SceneC3
+	xG = stzenginegradcompile("(x - 1)^2 + (y - 2)^2", "x,y")
+	Chk("a quadratic from (0, 0)", Joined(stzengineminimize(xG, [0, 0], 100, 0.0000000001)), "0,0,1,3,0,1,2")
+	Chk("max iterations 0 is 500: the same answer", Joined(stzengineminimize(xG, [0, 0], 0, 0.0000000001)), "0,0,1,3,0,1,2")
+	Chk("a tolerance of 0 is 1e-8: the same answer", Joined(stzengineminimize(xG, [0, 0], 100, 0)), "0,0,1,3,0,1,2")
+	Chk("one iteration at most: status 2, after the one step", Joined(stzengineminimize(xG, [0, 0], 1, 0.0000000001)), "2,0,1,3,0,1,2")
+	Chk("a start of another length: 0", stzengineminimize(xG, [0], 100, 0), 0)
+	stzenginegradfree(xG)
+	# lbfgs.zig's own test: from (-1.2, 1) with the defaults, x and y within 1e-4 of 1 and a value below 1e-8
+	xR = stzenginegradcompile("(1 - x)^2 + 100*(y - x^2)^2", "x,y")
+	vR = stzengineminimize(xR, [-1.2, 1], 500, 0)
+	ChkNear("Rosenbrock from (-1.2, 1): a value below 1e-8", vR[2], 0, 0.00000001)
+	ChkNear("...x = 1", vR[6], 1, 0.0001)
+	ChkNear("...y = 1", vR[7], 1, 0.0001)
+	stzenginegradfree(xR)
+	xL = stzenginegradcompile("log(x)", "x")
+	vR = stzengineminimize(xL, [-1], 100, 0)
+	Chk("log at -1 is not finite: status 4, 0 iterations, 1 evaluation, x -1", String(vR[1]) + "," + String(vR[3]) + "," + String(vR[4]) + "," + String(vR[6]), "4,0,1,-1")
+	stzenginegradfree(xL)
+	Chk("the null handle 0: 0", stzengineminimize(0, [1], 100, 0), 0)
+end
+
+# ---- c4: simplex and the solver (12) ------------------------------------------------------------------------------------
+
+func SceneC4
+	# max 3x + 2y, x + y <= 4, x + 3y <= 6: the pivot on x (z -3) takes row 1 (ratio 4 < 6); z = (0, 1, 3, 0, 12): x = 4,
+	# y = 0 in 2 passes
+	Chk("simplexrun of a 2 x 2 program: x = 4, y = 0", Joined(stzenginesimplexrun([[1, 1, 1, 0, 4], [1, 3, 0, 1, 6]], [-3, -2, 0, 0, 0], [3, 4], 2, 5, 4, 2)), "0,2,4,0")
+	# -x + s = 4 with z = (-1, 0, 0): x enters, but no row has a positive entry: unbounded after 1 pass
+	Chk("an unbounded program: status 1", Joined(stzenginesimplexrun([-1, 1, 4], [-1, 0, 0], [2], 1, 3, 2, 1)), "1,1,0")
+	# an artificial (column 2, past 1) stays basic at 5: infeasible after 1 pass
+	Chk("an artificial left at 5: status 2", Joined(stzenginesimplexrun([0, 1, 5], [0, 0, 0], [2], 1, 3, 1, 1)), "2,1,0")
+	Chk("m = 0: 0", stzenginesimplexrun([1, 1, 4], [-3, 0, 0], [2], 0, 3, 2, 1), 0)
+	Chk("a tableau of another size: 0", stzenginesimplexrun([1, 1], [-3, 0, 0], [2], 1, 3, 2, 1), 0)
+	Chk("more variables than columns: 0", stzenginesimplexrun([1, 1, 4], [-3, 0, 0], [2], 1, 3, 2, 4), 0)
+	# max x, 2x <= 3, x whole: the relaxation gives 1.5 (2 passes); x <= 1 gives 1 (2 passes), an incumbent; x >= 2 is
+	# infeasible (the row 2x <= -1 turns into -2x >= 1 with an artificial left at 1, 1 pass): 3 nodes, 5 passes, x = 1
+	Chk("a branch and bound: x = 1 in 3 nodes", Joined(stzengineoptimsolve([1], 1, [0], [0], [0], [1], [2], [-1], [3], 1, 1, 0)), "0,1,3,5,1,1")
+	Chk("...with a node limit of 1: status 4, nothing found", Joined(stzengineoptimsolve([1], 1, [0], [0], [0], [1], [2], [-1], [3], 1, 1, 1)), "4,0,1,2,1,0")
+	# x >= 5 with x <= 3: the bound's row pivots first, the artificial of x >= 5 is left at 2: infeasible in 2 passes
+	Chk("an infeasible program: status 2", Joined(stzengineoptimsolve([1], 1, [0], [3], [1], [0], [1], [1], [5], 1, 1, 0)), "2,0,1,2,0,0")
+	xI = Pow(10, 400)
+	Chk("a lower bound of minus infinity: status 5", Joined(stzengineoptimsolve([1], 1, [-xI], [0], [0], [0], [1], [-1], [3], 1, 1, 0)), "5,0,1,0,0,0")
+	Chk("n = 0: 0", stzengineoptimsolve([1], 1, [0], [4], [1], [0], [1], [-1], [3], 0, 1, 0), 0)
+	Chk("a matrix of another size: 0", stzengineoptimsolve([1], 1, [0], [4], [1], [0], [1, 1], [-1], [3], 1, 1, 0), 0)
+end
+
+# ---- c5: logistic regression (7) ----------------------------------------------------------------------------------------
+
+func SceneC5
+	# x = 1, y = 1, rate 2: p = 0.5, c = 2 * 0.5 = 1; w = 1 * 1, b = 1
+	Chk("one example, rate 2: w 1, bias 1", Joined(stzenginelogistictrain([1], [1], 1, 1, 2, 1)), "1,1")
+	Chk("rate 0: every weight and the bias stay 0", Joined(stzenginelogistictrain([[1, 2], [3, 4]], [1, 0], 2, 2, 0, 5)), "0,0,0")
+	Chk("a score past 35 saturates to 1", Joined(stzenginelogisticpredict([100], 1, 1, [1], 0)), "1")
+	Chk("a score below -35 saturates to 0", Joined(stzenginelogisticpredict([-100], 1, 1, [1], 0)), "0")
+	Chk("two rows: 0.5 and 1", Joined(stzenginelogisticpredict([[0], [100]], 2, 1, [1], 0)), "0.5,1")
+	Chk("x of another size than n * d: 0", stzenginelogistictrain([1, 2, 3], [1, 0], 2, 1, 1, 1), 0)
+	Chk("weights of another size than d: 0", stzenginelogisticpredict([1, 2], 1, 2, [1], 0), 0)
+end
+
+# ---- c6: the network (9) ------------------------------------------------------------------------------------------------
+
+func SceneC6
+	# epoch 2 of the seam's linear unit: w = b = 1, out = 2 = the target, loss 0, nothing moves
+	Chk("a linear unit, two epochs: losses 4 and 0", Joined(stzenginenntrain([1, 1, 1, 3], [0, 0], [1], [2], 1, 0.5, 2)), "4,0,1,1")
+	# a sigmoid unit at 0: out 0.5, target 1, error -0.5, loss 0.25, delta -0.5; b gains 0.5, w gains 0.5 * 0
+	Chk("a sigmoid unit: loss 0.25, w 0, b 0.5", Joined(stzenginenntrain([1, 1, 1, 1], [0, 0], [0], [1], 1, 1, 1)), "0.25,0,0.5")
+	# softmax of (0, 0) is (0.5, 0.5); target (1, 0): loss -ln 0.5, deltas (-0.5, 0.5); W and b move by -rate * delta
+	vR = stzenginenntrain([1, 1, 2, 4], [0, 0, 0, 0], [1], [1, 0], 1, 1, 1)
+	ChkNear("a softmax pair: loss ln 2", vR[1], 0.6931471805599453, 0.000000000001)
+	Chk("...weights 0.5, -0.5, biases 0.5, -0.5", Joined([vR[2], vR[3], vR[4], vR[5]]), "0.5,-0.5,0.5,-0.5")
+	# relu (w 1, b 0) then linear (w 1, b 0), input 2, target 5: out 2, error -3, loss 9; the hidden delta is 1 * -3 * 1;
+	# each w falls by 0.5 * -3 * 2 = -3 to 4, each b by 0.5 * -3 to 1.5
+	Chk("a hidden relu layer: loss 9, weights 4, 1.5, 4, 1.5", Joined(stzenginenntrain([1, 2, 1, 0, 1, 3], [1, 0, 1, 0], [2], [5], 1, 0.5, 1)), "9,4,1.5,4,1.5")
+	Chk("a shape too short: 0", stzenginenntrain([1, 1], [0, 0], [1], [2], 1, 0.5, 1), 0)
+	Chk("an activation code of 5: 0", stzenginenntrain([1, 1, 1, 5], [0, 0], [1], [2], 1, 0.5, 1), 0)
+	Chk("weights of another count: 0", stzenginenntrain([1, 1, 1, 3], [0, 0, 0], [1], [2], 1, 0.5, 1), 0)
+	Chk("0 epochs: 0", stzenginenntrain([1, 1, 1, 3], [0, 0], [1], [2], 1, 0.5, 0), 0)
+end
+
+# ---- c7: ID3 (5) --------------------------------------------------------------------------------------------------------
+
+func SceneC7
+	# rows (f0, f1, label): (0,0,0) (1,0,0) (0,1,1) (1,1,1). Entropy 1; feature 0 leaves 1 (gain 0), feature 1 leaves 0
+	# (gain 1): the root splits on feature 1, default 0 (the first of a tie), into the pure leaves 0 and 1
+	Chk("the feature of the most gain is chosen", Joined(stzenginetreeid3([0, 0, 1, 0, 0, 1, 1, 1], [0, 0, 1, 1], 4, 2, 2, 2)), "3,1,1,0,2,0,2,1,3,0,0,0,1")
+	# one feature of one value, labels 0, 1, 1: the split leaves no feature, so the child is the majority, 1
+	Chk("no feature left: the majority's leaf", Joined(stzenginetreeid3([0, 0, 0], [0, 1, 1], 3, 1, 2, 1)), "2,1,0,1,1,0,2,0,1")
+	Chk("n = 0: 0", stzenginetreeid3([0, 1], [0, 1], 0, 1, 2, 2), 0)
+	Chk("features of another size than n * d: 0", stzenginetreeid3([0, 1, 1], [0, 1], 2, 1, 2, 2), 0)
+	Chk("no label: 0", stzenginetreeid3([0, 1], [0, 1], 2, 1, 0, 2), 0)
+end
+
+# ---- c8: apriori (4) ----------------------------------------------------------------------------------------------------
+
+func SceneC8
+	# {3, 1, 2} sorts to {1, 2, 3}: {1} {1,2} {1,2,3} {1,3} {2} {2,3} {3}; then {2, 3}: {2} {2,3} {3} again
+	Chk("two transactions, counted in first-counted order", Joined(stzengineaprioricount([3, 1, 2, 2, 3], [0, 3, 5], 2)),
+		"1,1,-1,-1,1,2,1,2,-1,1,3,1,2,3,1,2,1,3,-1,1,1,2,-1,-1,2,2,2,3,-1,2,1,3,-1,-1,2")
+	Chk("an empty transaction counts nothing", Joined(stzengineaprioricount([5], [0, 0, 1], 2)), "1,5,-1,-1,1")
+	Chk("0 transactions: 0", stzengineaprioricount([1], [0, 1], 0), 0)
+	Chk("offsets of another count than transactions + 1: 0", stzengineaprioricount([1, 2], [0, 2], 2), 0)
+end
+
+# ---- c9: naive Bayes (21) -----------------------------------------------------------------------------------------------
+# "Good movie" -> pos, "bad movie" -> neg: 2 documents, the vocabulary good, movie, bad (3). For "good":
+# pos = ln(1/2) + ln((1 + 1) / (2 + 3)) = ln 0.2; neg = ln(1/2) + ln((0 + 1) / (2 + 3)) = ln 0.1
+
+func SceneC9
+	xB = stzenginebayesnew()
+	Chk("an untrained model scores nothing: 0", stzenginebayesscores(xB, "good"), 0)
+	stzenginebayestrain(xB, "Good movie", "pos")
+	stzenginebayestrain(xB, "bad movie", "neg")
+	vS = stzenginebayesscores(xB, "good")
+	ChkNear("pos scores ln 0.2", vS[1], -1.6094379124341003, 0.000000000001)
+	ChkNear("neg scores ln 0.1", vS[2], -2.3025850929940455, 0.000000000001)
+	Chk("labels in first-seen order", Joined(stzenginebayeslabels(xB)), "pos,neg")
+	Chk("2 documents, 3 words", Joined(stzenginebayesstats(xB)), "2,3")
+	stzenginebayesfree(xB)
+	Chk("the null handle 0: scores 0", stzenginebayesscores(0, "x"), 0)
+	Chk("...labels 0", stzenginebayeslabels(0), 0)
+	Chk("...stats 0", stzenginebayesstats(0), 0)
+	Chk("...train 0", stzenginebayestrain(0, "x", "y"), 0)
+	Chk("three words", VocabC("the cat sat"), 3)
+	Chk("case does not count: Hello hello HELLO is one word", VocabC("Hello hello HELLO"), 1)
+	Chk("an apostrophe between letters joins: don't don't is one word", VocabC("don't don't"), 1)
+	Chk("3.14 and 3,14 are each one word", VocabC("3.14 3,14"), 2)
+	Chk("word2vec is one word", VocabC("word2vec word2vec"), 1)
+	Chk("an underscore joins: a_b is one word", VocabC("a_b"), 1)
+	Chk("a hyphen separates: e-mail is two", VocabC("e-mail"), 2)
+	Chk("punctuation alone makes no word", VocabC("...!!!"), 0)
+	# U+65E5 U+672C U+8A9E: each ideograph is a word
+	Chk("three ideographs are three words", VocabC(BytesC([230, 151, 165, 230, 156, 172, 232, 170, 158])), 3)
+	# U+30AB U+30BF U+30AB U+30CA: katakana stays one run
+	Chk("a run of katakana is one word", VocabC(BytesC([227, 130, 171, 227, 130, 191, 227, 130, 171, 227, 131, 138])), 1)
+	# U+00C9 COLE and U+00E9 cole: the full lowercase of E-acute is e-acute
+	Chk("a capital E-acute lowercases: one word", VocabC(BytesC([195, 137]) + "COLE " + BytesC([195, 169]) + "cole"), 1)
+	# U+0130 lowercases to i and U+0307, which is not plain i
+	Chk("a capital dotted I lowercases to i and a dot: two words", VocabC(BytesC([196, 176]) + "stanbul istanbul"), 2)
+end
+
+# ---- c10: the input rule (15) -------------------------------------------------------------------------------------------
+# The cases are written in stats_refusal_c.haro; each is named here by its word.
+
+func SceneC10
+	ChkRefused("c", "gradcompile(42, x): a number where the expression is wanted", "compilenumber")
+	ChkRefused("c", "gradat(tape, 5): a number where a list is wanted", "atnumber")
+	ChkRefused("c", "gradat(tape, [1, " + $tQ + "a" + $tQ + "]): a text in the point", "attext")
+	ChkRefused("c", "minimize with -1 iterations", "minimizenegative")
+	ChkRefused("c", "minimize with 1.5 iterations", "minimizefraction")
+	ChkRefused("c", "treeid3 with a feature code of 0.5", "treefraction")
+	ChkRefused("c", "treeid3 with a label past the labels (5 of 2)", "treelabel")
+	ChkRefused("c", "aprioricount with an offset past the items", "aprioripast")
+	ChkRefused("c", "aprioricount with an offset of -1", "apriorinegative")
+	ChkRefused("c", "nntrain with an activation code of 300", "nncode")
+	ChkRefused("c", "optimsolve with a sense of 2.5", "sensefraction")
+	ChkRefused("c", "logistictrain with n = 1e20", "logisticbig")
+	ChkRefused("c", "bayestrain(model, 42, x): a number where the text is wanted", "bayesnumber")
+	ChkRefused("c", "gradvalueat with an argument too many", "valueextra")
+	ChkAnswer("c", "after a refused gradat the tape still answers: x*y at (2, 3) = 6", "after", "6")
+end
+
+# ---- c11: handles after a free, and of another kind (8) -----------------------------------------------------------------
+
+func SceneC11
+	ChkAnswer("c", "a second gradfree of the same handle releases nothing: 0", "gradfreetwice", "0")
+	ChkRefused("c", "gradnodes on a freed tape's handle", "gradstale")
+	ChkRefused("c", "gradat on a freed tape's handle", "gradatstale")
+	ChkAnswer("c", "a second bayesfree of the same handle releases nothing: 0", "bayesfreetwice", "0")
+	ChkRefused("c", "bayesstats on a freed model's handle", "bayesstale")
+	ChkRefused("c", "gradnodes on a model's handle: another kind", "gradkind")
+	ChkRefused("c", "bayesstats on a tape's handle: another kind", "bayeskind")
+	ChkRefused("c", "gradnodes(12345): a number that is no handle", "nohandle")
+end

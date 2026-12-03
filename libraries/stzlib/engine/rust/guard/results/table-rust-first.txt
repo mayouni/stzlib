@@ -1,0 +1,357 @@
+table guard -- library: <rust-target>/release/stz_table.dll
+  value library: <rust-target>/release/stz_value.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetablefill answers 1
+  ok   stzenginetablecontent answers one column
+  ok   stzenginetablenew answers a handle
+  ok   stzenginetablefree answers nothing
+  ok   stzenginetablenumcols answers 2
+  ok   stzenginetablenumrows answers 3
+  ok   stzenginetableaddcol answers the first index, 0
+  ok   stzenginetableremovecol answers: one column left
+  ok   stzenginetablefindcol answers 1 for B
+  ok   stzenginetablecolname answers b
+  ok   stzenginetablerenamecol answers: the name is z
+  ok   stzenginetableaddrow answers the first index, 0
+  ok   stzenginetableremoverow answers: one row left
+  ok   stzenginetablesetcellint answers: the cell reads 7
+  ok   stzenginetablesetcellfloat answers: the cell reads 2.5
+  ok   stzenginetablesetcellstring answers: the cell reads z
+  ok   stzenginetablegetcellint answers 42
+  ok   stzenginetablegetcellfloat answers 1.5
+  ok   stzenginetablegetcellstring answers hi
+  ok   stzenginetablegetcelltype answers 4 for a text
+  ok   stzenginetablesorton answers: 1,2
+  ok   stzenginetableswaprows answers: 2,1
+  ok   stzenginetablereverserows answers: 3,2,1
+  ok   stzenginetablesumcol answers 3
+  ok   stzenginetablesumcolrange answers 3
+  ok   stzenginetableavgcol answers 2
+  ok   stzenginetablemincol answers 2
+  ok   stzenginetablemaxcol answers 5
+  ok   stzenginetableproductcol answers 6
+  ok   stzenginetablecountnonnull answers 1
+  ok   stzenginetablecountincol answers 0 for no value
+  ok   stzenginetablecontainsincol answers 0 for no value
+  ok   stzenginetablefillint answers: the cell reads 9
+  ok   stzenginetablefillfloat answers: the cell reads 0.5
+  ok   stzenginetableclone answers a handle
+  ok   stzenginetablegroupby answers a handle
+  ok   stzenginetablefilterrows answers 0 for no value
+  ok   stzenginetablefindcellstringcs answers one cell
+  ok   stzenginetablefindincolstringcs answers one row
+  ok   stzenginepivotgroupby1 answers a handle
+  ok   stzenginepivotgroupby2 answers a handle
+  ok   stzenginepivotgroupby3 answers a handle
+  ok   stzenginepivotcrosstab1 answers a handle
+  ok   stzenginepivotcrosstab2 answers a handle
+  (scene wall time: 0 ms)
+
+-- Scene 1. columns: add, find with case ignored, name, rename, remove --
+  ok   add_col name answers 0
+  ok   add_col age answers 1
+  ok   add_col city answers 2
+  ok   3 columns and 0 rows
+  ok   find_col age = 1
+  ok   find_col xyz = -1
+  ok   find_col AGE = 1 (case ignored)
+  ok   col_name(0) = name
+  ok   col_name(3) and col_name(-1) are empty
+  ok   rename_col(1, years): the names
+  ok     find_col age = -1 after it
+  ok   rename_col past the end and at -1 change nothing; remove_col(0) leaves years,city
+  ok   remove_col(-1) and remove_col(5) change nothing
+  ok   find_col of the Greek name in capitals = 0 (Unicode case folding)
+  ok   find_col STRASSE = 1 (the sharp s folds to ss)
+  ok   find_col onoma = -1 (folding is not transliteration)
+  ok   add_col after two rows answers 1
+  ok     its cells are null
+  ok   find_col of the empty name, of the Kelvin sign (k) and of e + U+0301 (not U+00E9)
+  (scene wall time: 0 ms)
+
+-- Scene 2. rows and cells: add, set, get, types, remove --
+  ok   3 rows
+  ok   get_cell_int(1, 0) = 35
+  ok   get_cell_int(1, 2) = 42
+  ok   get_cell_string(0, 1) = Dania
+  ok   types of a text and an int: 4, 2
+  ok   type past the last row, past the last column, at a negative row: -1, -1, -1
+  ok   get_cell_int of a text = 0
+  ok   get_cell_float of an int = 35
+  ok   get_cell_float of a text = 0
+  ok   get_cell_string of an int, and past the end: empty
+  ok   add_row answers its index, 3
+  ok     its cells are null
+  ok     get_cell_int of a null = 0
+  ok   set_cell_float(2.75): type 3, read back 2.75
+  ok     get_cell_int reads its integer part, 2
+  ok   get_cell_int of -2.75 = -2 (toward zero)
+  ok   a text written over a float: type 4
+  ok   an int past 2^53 is kept and answered exactly
+  ok   a write outside the table changes nothing: 3 columns, 4 rows
+  ok   remove_row(1): 3 rows, the second is Han
+  ok   remove_row(-1) and remove_row(9) change nothing
+  ok   remove_row(1) of 10,20,30: 2 rows
+  ok     get_cell_int(0, 1) = 30
+  ok     remove_col(0): 1 column, named y
+  ok   add_row on a table with no column answers 0
+  ok     the rows are counted: 2
+  ok     a column added then holds two nulls
+  (scene wall time: 0 ms)
+
+-- Scene 3. the null handle: no table, the neutral answer --
+  ok   num_cols(0) = 0
+  ok   num_rows(0) = 0
+  ok   num_rows of Haro's empty value = 0
+  ok   add_col(0, a) = -1
+  ok   find_col(0, a) = -1
+  ok   col_name(0, 0) is empty
+  ok   add_row(0) = -1
+  ok   get_cell_int(0, 0, 0) = 0
+  ok   get_cell_float(0, 0, 0) = 0
+  ok   get_cell_string(0, 0, 0) is empty
+  ok   get_cell_type(0, 0, 0) = -1
+  ok   sum_col(0, 0) = 0
+  ok   avg_col(0, 0) = 0
+  ok   product_col(0, 0) = 0
+  ok   count_non_null(0, 0) = 0
+  ok   clone(0): no table, 0
+  ok   group_by(0, ..): 0
+  ok   fill(0, ..) = 0
+  ok   content(0): an empty list
+  ok   find_cell(0, ..): an empty list
+  ok   find_in_col(0, ..): an empty list
+  ok   pivot group by of 0: 0
+  ok   cross tab of 0: 0
+  ok   remove_col, sort_on and fill_int of 0 answer nothing
+  (scene wall time: 0 ms)
+
+-- Scene 4. sort, swap, reverse --
+  ok   sort ascending on name: scores 92,78,85
+  ok     names Alice,Bob,Charlie
+  ok   sort descending on score: 92,85,78
+  ok     the names follow: Alice,Charlie,Bob
+  ok   sort on a column past the end or at -1 changes nothing
+  ok   an int and a float by their numbers
+  ok   texts byte by byte, the shorter first
+  ok   kinds: null, then numbers, then texts
+  ok     descending: s,5,2.5,null
+  ok   equal keys keep their order, ascending: b,d,a,c
+  ok     and descending: a,c,b,d
+  ok   100 distinct keys sorted ascending, the rows moving whole: 100 of 100
+  ok     and descending: 100 of 100
+  ok   300 rows of 7 keys: in order, each row whole, none lost
+  ok   swap_rows(0, 2): 3,2,1
+  ok   reverse_rows: 1,2,3
+  ok   a swap past the end, with itself or at -1 changes nothing; four rows reversed: 4,3,2,1
+  (scene wall time: 1 ms)
+
+-- Scene 5. the aggregates of a column --
+  ok   sum_col(qty) = 35
+  ok   sum_col(price) = 6.75
+  ok   avg_col(qty) = 35 / 3, one rounding: 11.666666666666666
+  ok   avg_col(price) = 2.25
+  ok   min_col(qty) = 5
+  ok   max_col(qty) = 20
+  ok   min_col(price) = 1.25
+  ok   product_col(qty) = 1000
+  ok   product_col(price) = 9.375
+  ok   sum_col of the text column = 0
+  ok   sum_col_range(qty, 1, 3) = 25 (from row 1 to before row 3)
+  ok   sum_col_range(qty, 0, 2) = 15
+  ok   sum_col_range(qty, 2, 2), (3, 1), (-1, 2): 0, 0, 0
+  ok   sum_col_range(qty, 1, 99) = 25 (the end stops at the last row)
+  ok   count_non_null(qty) = 3
+  ok   sum_col past the end, min_col at -1: 0, 0
+  ok   min, max of -1.5, 2, -3: -3, 2
+  ok     sum -2.5, product 9
+  ok     avg -2.5 / 3, one rounding: -0.8333333333333334
+  ok   with nulls and a text: count_non_null 2
+  ok     sum 1, avg over all 4 rows 0.25
+  ok     min 0, max 1, product 0 (a null and a text read as 0)
+  ok   a table with no row: sum, avg, min, max 0
+  ok     product 0, not 1
+  ok     count_non_null 0
+  (scene wall time: 0 ms)
+
+-- Scene 6. the bulk fill and the bulk read --
+  ok   fill answers 1
+  ok     2 columns, 2 rows
+  ok     named name,age
+  ok     35, a whole number, is an int; 28.5 a float: types 2,3
+  ok     the cells
+  ok   content: 2 columns
+  ok     the first column's name
+  ok     its cells
+  ok     the second's
+  ok   a list item leaves its cell null; a text, the empty one too, is a text: types 2,0,4,4
+  ok   a name that is no text names the column empty
+  ok   the row count is the first column's: 4
+  ok   a shorter column leaves the rest null
+  ok   content gives a null cell as the empty text
+  ok   a later column is cut at the first column's rows: 1 row; 3.0 is an int
+  ok   a pair that is no list adds no column, and the rows are the first pair's: 1 column, 0 rows
+  ok   fill with an empty content answers 0
+  ok     and adds nothing
+  ok   content of a table with no column: an empty list
+  (scene wall time: 0 ms)
+
+-- Scene 7. fill_int, fill_float, clone, group_by --
+  ok   fill_int: every cell 42
+  ok     an int: type 2
+  ok   fill_float: every cell 0.5
+  ok     a float: type 3
+  ok   clone: 3 columns, 2 rows
+  ok     named a,b,c
+  ok     cell (1, 1) = 5
+  ok     a change of the clone leaves the original: 5
+  ok     freeing the clone leaves the original: 3 columns, 2 rows
+  ok   group_by sum: 2 columns, 2 groups
+  ok     named dept,result
+  ok     in the order first met: IT, HR
+  ok     sums 105000, 93000
+  ok     the result a float, the key the first row's text: types 3, 4
+  ok   avg: 52500, 46500
+  ok   min: 50000, 45000
+  ok   max: 55000, 48000
+  ok   count: 2, 2
+  ok   product: 2750000000, 2160000000
+  ok   function 6 or -1: no table, 0 and 0
+  ok   a group or value column past the end: 0 and 0
+  ok   the int 1, the text 1 and the float 1.0 key as 1: sums 7, 8
+  ok     the key is the first row's cell, the int 1: type 2
+  (scene wall time: 0 ms)
+
+-- Scene 8. find a text, with case counted and ignored --
+  ok   find_cell of the Greek capitals with case ignored: [1, 1]
+  ok     with case counted: none
+  ok   find_in_col(0) of the capitals, case ignored and counted: [1] and []
+  ok   find_in_col(0, apple) with case counted: row 2
+  ok     with case ignored: rows 1, 2, 3
+  ok   find_cell apple with case ignored, column by column
+  ok   find_cell with a dial of 5 counts case (any dial but 0)
+  ok   an int cell never equals a text: find_in_col(1, 5) finds none
+  ok   find_in_col past the last column or at -1: none and none
+  ok   find_cell of the sharp s with case ignored finds STRASSE
+  ok   the empty text finds the empty-text cell, never the null one
+  ok   folding is not normalisation: U+00E9 does not find e + U+0301
+  (scene wall time: 0 ms)
+
+-- Scene 9. the pivot: group by one to three columns, cross tab --
+  ok   group by dept and role: 3 columns, 3 groups
+  ok     named dept,role,result
+  ok     keys IT/Dev, IT/QA, HR/Mgr
+  ok     sums 105000, 45000, 122000
+  ok   group by category: named category,result, 2 groups
+  ok     sum: A 90, B 60
+  ok     the result is a float: type 3
+  ok   count: 3, 2
+  ok   avg: 30, 30
+  ok   min: 10, 20
+  ok   max: 50, 40
+  ok   product: 15000, 800
+  ok   stdev of a sample: 20 and the square root of 200, 14.142135623730951
+  ok   variance of a sample: 400, 200
+  ok   median: 30, 30
+  ok   a code above 8 is the median: 30, 30
+  ok   10, 20, 30, 40, 50: variance 250
+  ok     stdev the square root of 250, 15.811388300841896
+  ok     median 30, product 12000000, count 5, avg 30
+  ok   10, 20, 30, 40: median 25
+  ok   one value, 42: stdev 0, variance 0, median 42
+  ok   -10, -20, -30: sum, avg, min, max, median
+  ok   0, 5, 10: product 0
+  ok   group by three columns: named a,b,c,result; sums 3, 4
+  ok   a value column past the end, a negative group column: no table, 0 and 0
+  ok   cross tab with both totals: 4 columns, 3 rows
+  ok     named region,A,B,TOTAL
+  ok     labels North, South, TOTAL
+  ok     A: 220, 150, 370
+  ok     B: 200, 250, 450
+  ok     TOTAL: 420, 400, 820
+  ok   without totals: 3 columns, 2 rows (pivot.zig's test without totals)
+  ok   a row total only, a column total only: 4,2 and 3,3
+  ok   code 9 is the median: A 110, 150
+  ok   avg cross tab: named dept,Q1,Q2
+  ok     Q1: 150, 150; Q2: 300 and an empty cell, 0
+  ok     the empty cell is the float 0: type 3
+  ok   the totals carry the caller's word: the last column and the last row's label
+  ok   an empty cell is the caller's text: Gabes 2023 is n/a, type 4
+  ok     and without it the float 0
+  ok     a row total adds only the cells that hold values: 15, 3
+  ok   the caller's order first: city,2024,2023; the cells move with their column
+  ok   a listed value that does not occur, and an empty piece, are skipped
+  ok   without an order, the order first met: city,2023,2024
+  ok   with an order, the totals: 2024 8, 2023 10, all 18
+  ok   two row columns: named r,s,p,q,TOTAL
+  ok     r: a,a,b,TOTAL; s: x,y,x and a null in the totals row
+  ok     p: 1,2,8,11; q: 4,0,0,4; TOTAL: 5,2,8,15
+  ok   number values name their columns: r,2023,2.5
+  ok   a value column past the end, a negative column column: no table, 0 and 0
+  (scene wall time: 1 ms)
+
+-- Scene 10. values stz_value makes: count, contains, filter --
+  ok   count_in_col of the int 5 = 2
+  ok   contains_in_col of the int 5 = 1
+  ok   count of the text 5 = 1 (an int is no text)
+  ok   count of the float 5.0 = 0 (an int is no float)
+  ok   count of the float 2.5 = 1
+  ok   count of a null value = 1, the null cell
+  ok   contains_in_col of the int 7 = 0
+  ok   count_in_col past the last column = 0
+  ok   filter_rows by the int 5: 2 columns, 2 rows, the rows a and d
+  ok   filter_rows by the int 7: a table, with no row
+  ok   filter_rows past the last column: no table, 0
+  (scene wall time: 1 ms)
+
+-- Scene 11. past every fixed buffer of the bridge --
+  ok   fill of 65,537 rows answers 1
+  ok   find_in_col answers every one of 65,537 rows (the Zig bridge keeps 65,536)
+  ok     the last is row 65,537
+  ok   find_cell answers every one of 65,537 cells (the Zig bridge keeps 16,384)
+  ok     the last is [1, 65537]
+  ok   content gives back 65,537 cells
+  ok   group_by keeps two keys of 1,100 bytes apart: 2 groups, sums 5, 2 (the Zig keys each as the empty text)
+  ok     the first key read back whole: 1,100 bytes
+  ok   a pivot group by on a 3,000-byte and a 1,100-byte key: 2 groups (the Zig's 4,096-byte key drops the second)
+  ok   a cross tab's column for a 1,100-byte value is named by it whole
+  ok     and holds its sum, 1; the other column 2
+  (scene wall time: 24 ms)
+
+-- Scene 12. handles and the input rule --
+  ok   free answers nothing
+  ok   a second free of the same handle releases nothing and answers nothing
+  ok   num_rows of a freed table's handle -- REFUSED stzenginetablenumrows: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   add_row on a freed table's handle -- REFUSED stzenginetableaddrow: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   clone of a freed table's handle -- REFUSED stzenginetableclone: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   num_rows(12345): a number that is no handle -- REFUSED stzenginetablenumrows: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   num_rows("t"): a text where a handle is wanted -- REFUSED stzenginetablenumrows: argument 1 is a text where a handle is wanted
+  ok   count_in_col(t, 0, t): a table where a value is wanted -- REFUSED stzenginetablecountincol: argument 3 is a handle to another kind of object
+  ok   num_rows of a value stz_value made: a value where a table is wanted -- REFUSED stzenginetablenumrows: argument 1 is a handle to another kind of object
+  ok   get_cell_int(t, 0.5, 0): a fraction is no index -- REFUSED stzenginetablegetcellint: argument 2 is 0.5, which is no whole number
+  ok   get_cell_int(t, NaN, 0) -- REFUSED stzenginetablegetcellint: argument 2 is NaN, outside the range of a 64-bit integer
+  ok   get_cell_int(t, infinity, 0) -- REFUSED stzenginetablegetcellint: argument 2 is inf, outside the range of a 64-bit integer
+  ok   get_cell_int(t, 10000000000000000000.0f, 0): past the largest i64 -- REFUSED stzenginetablegetcellint: argument 2 is 10000000000000000000, outside the range of a 64-bit integer
+  ok   sort_on(t, 0, 3000000000): past the largest i32 -- REFUSED stzenginetablesorton: argument 3 is 3000000000, outside the range of a 32-bit integer
+  ok   add_col(t, 5): a number where a text is wanted -- REFUSED stzenginetableaddcol: argument 2 is a number where a text is wanted
+  ok   set_cell_int(t, 0, 0, "7"): a text where a number is wanted -- REFUSED stzenginetablesetcellint: argument 4 is a text where a number is wanted
+  ok   set_cell_float(t, 0, 0, 2^60 + 1): an integer no double holds -- REFUSED stzenginetablesetcellfloat: argument 4 is 1152921504606846977, which a double cannot hold exactly
+  ok   num_rows(t, 1): one argument too many -- REFUSED stzenginetablenumrows: takes 1 argument, and 2 were given
+  ok   add_col(t): one argument missing -- REFUSED stzenginetableaddcol: takes 2 arguments, and 1 was given
+  ok   get_cell_int of a float cell of 1e21: no i64 holds its integer part -- REFUSED stzenginetablegetcellint: the cell holds the float 1000000000000000000000, whose integer part no 64-bit integer holds
+  ok   get_cell_int of a NaN cell -- REFUSED stzenginetablegetcellint: the cell holds the float -nan, whose integer part no 64-bit integer holds
+  ok   fill(t, 5): the content is no list -- REFUSED stzenginetablefill: argument 2 is no list: the content is a list of [name, cells] lists
+  ok   fill with a cell of 1e21: no i64 holds its integer part -- REFUSED stzenginetablefill: argument 2, pair 1, cell 2, is the number 1000000000000000000000, whose integer part no 64-bit integer holds: the table is left as it was
+  ok     the refused fill left the table as it was: 0 columns
+  ok   fill with a NaN cell -- REFUSED stzenginetablefill: argument 2, pair 1, cell 1, is the number NaN, whose integer part no 64-bit integer holds: the table is left as it was
+  ok   pivot group by with the function -1 -- REFUSED stzenginepivotgroupby1: the aggregate function -1 is negative
+  ok   cross tab with the function 256 -- REFUSED stzenginepivotcrosstab1: the aggregate function 256 is outside 0 to 255
+  ok   cross tab with the function -1 -- REFUSED stzenginepivotcrosstab1: the aggregate function -1 is outside 0 to 255
+  ok   find_cell(t, 5, 1): a number where a text is wanted -- REFUSED stzenginetablefindcellstringcs: argument 2 is a number where a text is wanted
+  ok   cross tab with a number where the totals' label is wanted -- REFUSED stzenginepivotcrosstab1: argument 8 is a number where a text is wanted
+  ok   after a refusal the library answers the next call: num_rows = 2
+  (scene wall time: 755 ms)
+
+table guard: 313 passed, 0 failed, 0 not run, of 313 assertions
+ALL GREEN: 313 of 313

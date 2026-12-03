@@ -1,0 +1,63 @@
+# stz_logic -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_logic.zig's Reg table.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the table rpp_init registers.
+# Every native is written by hand in native.rs: twelve read a Haro list or answer one, which the seam has no type for,
+# and the bridge answers a neutral value on the null handle 0 (-1, 0, an empty text, an empty list or nothing), which
+# no generated answer form writes.
+#
+# name                                   native
+stzenginelogicnew                        native::logic_new!
+stzenginelogicfree                       native::logic_free!
+stzenginelogicload                       native::logic_load!
+stzenginelogiccheck                      native::logic_check!
+stzenginelogicaddfacts                   native::logic_add_facts!
+stzenginelogicsetbudget                  native::logic_set_budget!
+stzenginelogicsetprovenance              native::logic_set_provenance!
+stzenginelogicrun                        native::logic_run!
+stzenginelogicerror                      native::logic_error!
+stzenginelogiccodename                   native::logic_code_name!
+stzenginelogicfacts                      native::logic_facts!
+stzenginelogiccount                      native::logic_count!
+stzenginelogichas                        native::logic_has!
+stzenginelogicproof                      native::logic_proof!
+stzenginelogicstat                       native::logic_stat!
+stzenginelogicresetpeak                  native::logic_reset_peak!
+stzenginelogicpredicates                 native::logic_predicates!
+stzenginelogicrules                      native::logic_rules!
+stzenginelogicdefaultbudget              native::logic_default_budget!
+stzenginelogicsatnew                     native::sat_new!
+stzenginelogicsatfree                    native::sat_free!
+stzenginelogicsataddclause               native::sat_add_clause!
+stzenginelogicsataddclauses              native::sat_add_clauses!
+stzenginelogicsatsolve                   native::sat_solve!
+stzenginelogicsatvalue                   native::sat_value!
+stzenginelogicsatmodel                   native::sat_model!
+stzenginelogicsatstat                    native::sat_stat!
+stzenginelogicsaterror                   native::sat_error!
+stzenginelogicsatcodename                native::sat_code_name!
+stzenginelogicsatversion                 native::sat_version!
+stzenginelogicqnew                       native::q_new!
+stzenginelogicqfree                      native::q_free!
+stzenginelogicqload                      native::q_load!
+stzenginelogicqcheck                     native::q_check!
+stzenginelogicqsetsteps                  native::q_set_steps!
+stzenginelogicqsetdepth                  native::q_set_depth!
+stzenginelogicqask                       native::q_ask!
+stzenginelogicqerror                     native::q_error!
+stzenginelogicqcodename                  native::q_code_name!
+stzenginelogicqunknowns                  native::q_unknowns!
+stzenginelogicqanswers                   native::q_answers!
+stzenginelogicqstat                      native::q_stat!
+stzenginelogicfdnew                      native::fd_new!
+stzenginelogicfdfree                     native::fd_free!
+stzenginelogicfdvar                      native::fd_var!
+stzenginelogicfdvarvalues                native::fd_var_values!
+stzenginelogicfdlinear                   native::fd_linear!
+stzenginelogicfdalldifferent             native::fd_all_different!
+stzenginelogicfdsolve                    native::fd_solve!
+stzenginelogicfdcount                    native::fd_count!
+stzenginelogicfdvalue                    native::fd_value!
+stzenginelogicfdsolution                 native::fd_solution!
+stzenginelogicfdstat                     native::fd_stat!
+stzenginelogicfderror                    native::fd_error!
+stzenginelogicfdcodename                 native::fd_code_name!

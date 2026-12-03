@@ -1,0 +1,58 @@
+# string_refusal_b.haro -- one child case of part B of the string guard, run as a child process
+#
+# FROZEN with string_guard.haro once part B's cases are written (stzlib-rust batch 5, 2026-12-03). It loads the library
+# STZ_STRING_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro string_refusal_b.haro <case>
+
+LoadLib(SysGet("STZ_STRING_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = stzenginestring("abc")
+	if tCase = "numneedle"
+		xA = stzenginestringfindfirst(xH, 42)
+	elseif tCase = "negstart"
+		xA = stzenginestringfindfirstfrom(xH, "a", -1)
+	elseif tCase = "fracstart"
+		xA = stzenginestringfindfirstfrom(xH, "a", 1.5)
+	elseif tCase = "bignth"
+		xA = stzenginestringfindnth(xH, "a", 2147483648)
+	elseif tCase = "bigbyte"
+		xA = stzenginestringbytetocp(xH, 2147483648)
+	elseif tCase = "negcp"
+		xA = stzenginestringcountchar(xH, -1)
+	elseif tCase = "bigcp"
+		xA = stzenginestringfindchar(xH, 4294967296)
+	elseif tCase = "fracsection"
+		xA = stzenginestringssectioncp(xH, 1.5, 2)
+	elseif tCase = "textindex"
+		xA = stzenginestringchartypeat(xH, "1")
+	elseif tCase = "missing"
+		xA = stzenginestringfindcs(xH, "a")
+	elseif tCase = "extra"
+		xA = stzenginestringcountletters(xH, 1)
+	elseif tCase = "stale"
+		stzenginestringfree(xH)
+		xA = stzenginestringcontains(xH, "a")
+	elseif tCase = "after"
+		try
+			xA = stzenginestringfindfirst(xH, 42)
+		catch e
+			xA = 0
+		end
+		xA = stzenginestringfindfirst(stzenginestring("abc"), "c")
+	else
+		Raise("string_refusal_b: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

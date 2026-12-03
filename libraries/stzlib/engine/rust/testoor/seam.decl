@@ -1,0 +1,22 @@
+# stz_testoor -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_testoor.zig's Reg table (stzlib 9f08c4dec). All 14 from unit T1 (TESTOOR-SPLIT-01): a
+# name whose unit is not yet ported refuses with "<name>: not ported until unit T<n>".
+#
+# A request, an operation and an id are read as bytes (gs/gss); world's two numbers as the doubles the bridge reads
+# (getnumber). nodehit and nodehitid take one argument or two, and are written by hand (native.rs).
+#
+# name                              function                                         answer
+stzenginetestoorworld               testoor::world(bytes, bytes, f64, f64)           -> bytes?
+stzenginetestoornodeslot            testoor::node_slot(bytes)                        -> u32
+stzenginetestoornodehit             native::node_hit!
+stzenginetestoornodehitid           native::node_hit_id!
+stzenginetestoornodes               testoor::nodes(bytes, bytes)                     -> bytes?
+stzenginetestoorimpact              testoor::impact(bytes)                           -> bytes?
+stzenginetestoorproperty            testoor::property(bytes)                         -> bytes?
+stzenginetestoorroutes              testoor::routes(bytes)                           -> bytes?
+stzenginetestoorroutesprose         testoor::routes_prose(bytes)                     -> bytes?
+stzenginetestoorverdict             testoor::verdict(bytes)                          -> bytes?
+stzenginetestoorrunjson             testoor::run_json(bytes)                         -> bytes?
+stzenginetestoorrunprose            testoor::run_prose(bytes)                        -> bytes?
+stzenginetestoorrunexit             testoor::run_exit(bytes)                         -> i64?
+stzenginetestoortourprose           testoor::tour_prose(bytes)                       -> bytes?

@@ -1,0 +1,375 @@
+# neural_guard_a0.haro -- part A0 of the neural guard (NEURAL-SPLIT-01): the names, the run record and the shut list,
+# model digests; loaded by neural_guard.haro, which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# The contract as ring_bridge_neural.zig and model_digest.zig write it at stzlib 9f08c4dec:
+#   * the library registers the 202 names of the Reg table, in its order; scene 0 reads them from the VM's own list of
+#     natives (RingVMCFunctionsList, captured by the frame at LoadLib), so no name is CALLED to find it -- a part not
+#     ported yet registers its names all the same;
+#   * stzengineneuralrefusal() answers the sentence of the last refusal of a shut model, "" when none was refused, and
+#     stzengineneuralrunrecords() answers [ runs asked, records written, records missed, runs refused, shut checks that
+#     could not reach the list ]: in a process that ran no model, "" and five zeros (the runs themselves are the other
+#     parts' to assert);
+#   * stzenginemodeldigest(cPath) answers the file's SHA-256 as 64 lowercase hex characters, "" when it cannot be read
+#     (a missing file, a folder); stzenginemodelexpect(cPath, cHex) answers 1 when cHex is 64 hex characters (either
+#     case), else 0. The digests asserted are FIPS 180-2's own examples ("abc", the empty text, the 56-byte two-block
+#     text, one million a's). The files are written in a fresh folder under the system's temp folder.
+# The input rule (scene 3) runs in child cases of neural_refusal_a0.haro.
+#
+# THE LAW. Frozen with neural_guard.haro (stzlib-rust batch 6, 2026-12-03), before either library ran under it; never
+# edited to pass.
+#
+# ASSERTION COUNT: 35 -- 13 for the names, 2 for the record, 12 for the digests, 8 for the input rule.
+
+func PartA0Count
+	return 35
+end
+
+func PartA0
+	Scene("A0.0 the 202 names of the Reg table, registered in its order", "a0", 0)
+	Scene("A0.1 the run record and the shut list, in a process that ran no model", "a0", 1)
+	Scene("A0.2 model digests", "a0", 2)
+	Scene("A0.3 the input rule", "a0", 3)
+end
+
+func SceneA0(nWhich)
+	if nWhich = 0
+		SceneA0Names()
+	elseif nWhich = 1
+		SceneA0Record()
+	elseif nWhich = 2
+		SceneA0Digests()
+	else
+		SceneA0Input()
+	end
+end
+
+# the Reg table of ring_bridge_neural.zig at stzlib 9f08c4dec, in order: [ name, part ]
+func NeuralRegTable
+	vReg = []
+	vReg + ["stzengineneuralslotload", "e"]
+	vReg + ["stzengineneuralslotselect", "e"]
+	vReg + ["stzengineneuralslotfree", "e"]
+	vReg + ["stzengineneuralslotsetbudget", "e"]
+	vReg + ["stzengineneuralslotbudget", "e"]
+	vReg + ["stzengineneuralslotheldbytes", "e"]
+	vReg + ["stzengineneuralslotbytes", "e"]
+	vReg + ["stzengineneuralslotresident", "e"]
+	vReg + ["stzengineneuralslotcount", "e"]
+	vReg + ["stzengineneuralslotnameat", "e"]
+	vReg + ["stzengineneuralslotinplace", "e"]
+	vReg + ["stzengineneuralslotstatus", "e"]
+	vReg + ["stzengineneuralslotstat", "e"]
+	vReg + ["stzengineneuralocrgraphinfo", "f1"]
+	vReg + ["stzengineneuralocrgraphparity", "f1"]
+	vReg + ["stzengineneuralocrgrapherror", "f1"]
+	vReg + ["stzengineneuralvisionclassify", "g"]
+	vReg + ["stzengineneuralvisionfaces", "g"]
+	vReg + ["stzengineneuralvisionobjects", "g"]
+	vReg + ["stzengineneuralvisionms", "g"]
+	vReg + ["stzengineneuralclipids", "g"]
+	vReg + ["stzengineneuralclipembed", "g"]
+	vReg + ["stzengineneuralowlfind", "g"]
+	vReg + ["stzengineneuralowlscores", "g"]
+	vReg + ["stzengineneuralowlpixels", "g"]
+	vReg + ["stzengineneuraltensornames", "f1"]
+	vReg + ["stzengineneuraltensorinfo", "f1"]
+	vReg + ["stzengineneuraltensorslice", "f1"]
+	vReg + ["stzengineneuraltensordigest", "f1"]
+	vReg + ["stzengineneuralpatchremovedirection", "f1"]
+	vReg + ["stzengineneuralowlheads", "g"]
+	vReg + ["stzengineneuralvisionembedimage", "g"]
+	vReg + ["stzengineneuralvisionembedtext", "g"]
+	vReg + ["stzengineneuralvisiontokens", "g"]
+	vReg + ["stzengineneuralvisionsaliency", "g"]
+	vReg + ["stzengineneuralvisiondepth", "g"]
+	vReg + ["stzengineneuralvisionsamembed", "g"]
+	vReg + ["stzengineneuralvisionsammask", "g"]
+	vReg + ["stzengineneuralvisionsamlast", "g"]
+	vReg + ["stzengineneuralvisionsamfree", "g"]
+	vReg + ["stzengineneuralvlmembed", "h"]
+	vReg + ["stzengineneuralvlmembedinput", "h"]
+	vReg + ["stzengineneuralvlmstart", "h"]
+	vReg + ["stzengineneuralvlmtop", "h"]
+	vReg + ["stzengineneuralvlmlastms", "h"]
+	vReg + ["stzengineneuralvlmfeed", "h"]
+	vReg + ["stzengineneuralvlmdescribe", "h"]
+	vReg + ["stzengineneuralwhispertranscribe", "h"]
+	vReg + ["stzengineneuralwhispertranscribeprompted", "h"]
+	vReg + ["stzengineneuralwhisperlanguage", "h"]
+	vReg + ["stzengineneuralwhisperstats", "h"]
+	vReg + ["stzengineneuralwhisperdump", "h"]
+	vReg + ["stzengineneuralvisiongpu", "i"]
+	vReg + ["stzengineneuralvisiongpustats", "i"]
+	vReg + ["stzengineneuralvisiongpumessage", "i"]
+	vReg + ["stzengineneuralvisiongpuskip", "i"]
+	vReg + ["stzengineneuralvlmgrid", "h"]
+	vReg + ["stzengineneuralvlmpageviews", "h"]
+	vReg + ["stzengineneuralvlmpage", "h"]
+	vReg + ["stzengineneuralvlmstats", "h"]
+	vReg + ["stzengineneuralf32compare", "f1"]
+	vReg + ["stzengineneuralocrread", "f2"]
+	vReg + ["stzengineneuralocrreadwith", "f2"]
+	vReg + ["stzengineneuralocrstats", "f2"]
+	vReg + ["stzengineneuralocrmarks", "f2"]
+	vReg + ["stzengineneuralocrdeskew", "f2"]
+	vReg + ["stzengineneuralocrprepare", "f2"]
+	vReg + ["stzengineneuralocrdarkbands", "f2"]
+	vReg + ["stzengineneuralocrfigures", "f2"]
+	vReg + ["stzengineneuralocrwipedrawn", "f2"]
+	vReg + ["stzengineneuralocrregion", "f2"]
+	vReg + ["stzengineneuralocrplatformread", "f2"]
+	vReg + ["stzenginegbnfbegin", "b"]
+	vReg + ["stzenginegbnffield", "b"]
+	vReg + ["stzenginegbnfcompile", "b"]
+	vReg + ["stzenginegbnftext", "b"]
+	vReg + ["stzenginegbnflastrefusal", "b"]
+	vReg + ["stzenginegbnfunenforced", "b"]
+	vReg + ["stzenginegbnfdecodingsupported", "b"]
+	vReg + ["stzenginegbnfdecodingstatus", "b"]
+	vReg + ["stzenginegrammarset", "b"]
+	vReg + ["stzenginegrammarreset", "b"]
+	vReg + ["stzenginegrammaraccept", "b"]
+	vReg + ["stzenginegrammarcanaccept", "b"]
+	vReg + ["stzenginegrammarcanend", "b"]
+	vReg + ["stzenginegrammarlive", "b"]
+	vReg + ["stzenginegrammarrefusal", "b"]
+	vReg + ["stzengineneuralsetgrammar", "d"]
+	vReg + ["stzengineneuralcleargrammar", "d"]
+	vReg + ["stzengineneuralgrammaractive", "d"]
+	vReg + ["stzengineneuralgrammarmasked", "d"]
+	vReg + ["stzengineneuralgrammarjudged", "d"]
+	vReg + ["stzengineneuralgrammarsteps", "d"]
+	vReg + ["stzengineneuralgrammarstalled", "d"]
+	vReg + ["stzengineneuralgrammarcomplete", "d"]
+	vReg + ["stzengineneuralgrammarrefusal", "d"]
+	vReg + ["stzengineneuralbackboneembed", "i"]
+	vReg + ["stzengineneuralbackbonesupported", "i"]
+	vReg + ["stzengineneuralbackbonesetmintokens", "i"]
+	vReg + ["stzengineneuralbackbonesetweightsf16", "i"]
+	vReg + ["stzengineneuralbackbonedispatches", "i"]
+	vReg + ["stzengineneuralbackbonephasems", "i"]
+	vReg + ["stzengineneuralbackbonesetmergeqkv", "i"]
+	vReg + ["stzengineneuralbackbonemergeqkv", "i"]
+	vReg + ["stzengineneuralbackboneweightsf16", "i"]
+	vReg + ["stzengineneuralbackbonef16available", "i"]
+	vReg + ["stzengineneuralbackboneweightbytes", "i"]
+	vReg + ["stzengineneuralbackbonemintokens", "i"]
+	vReg + ["stzengineneuralbackboneroutecount", "i"]
+	vReg + ["stzengineneuralbackboneroutereset", "i"]
+	vReg + ["stzengineneuralattentionfoundry", "i"]
+	vReg + ["stzengineneuralattentionfoundryresult", "i"]
+	vReg + ["stzengineneuralattentionvariantname", "i"]
+	vReg + ["stzengineneuralattentionvariantused", "i"]
+	vReg + ["stzengineneuralvariantset", "i"]
+	vReg + ["stzengineneuralvariantget", "i"]
+	vReg + ["stzengineneuralvariantclear", "i"]
+	vReg + ["stzengineneuralgpuruntimepath", "i"]
+	vReg + ["stzengineneuralgpusetthreshold", "i"]
+	vReg + ["stzengineneuralgputhreshold", "i"]
+	vReg + ["stzengineneuralgpustate", "i"]
+	vReg + ["stzengineneuralgpucounter", "i"]
+	vReg + ["stzengineneuralgpucountersreset", "i"]
+	vReg + ["stzengineneuralvocabtoken", "c"]
+	vReg + ["stzengineneuralmodeltensorname", "c"]
+	vReg + ["stzengineneuraltokenize", "c"]
+	vReg + ["stzengineneuraltokenat", "c"]
+	vReg + ["stzengineneuralembed", "c"]
+	vReg + ["stzengineneuralrunrecords", "a0"]
+	vReg + ["stzengineneuralrefusal", "a0"]
+	vReg + ["stzengineneuralembedat", "c"]
+	vReg + ["stzengineneuralembedtokens", "c"]
+	vReg + ["stzengineneuraltokendim", "c"]
+	vReg + ["stzengineneuraltokenvalue", "c"]
+	vReg + ["stzengineneuralmodelhasner", "c"]
+	vReg + ["stzengineneuralner", "c"]
+	vReg + ["stzengineneuralnertext", "c"]
+	vReg + ["stzengineneuralnertype", "c"]
+	vReg + ["stzengineneuralmodelhasreranker", "c"]
+	vReg + ["stzengineneuralrerank", "c"]
+	vReg + ["stzengineneuralsmoke", "a1"]
+	vReg + ["stzengineneuralcomputesmoke", "a1"]
+	vReg + ["stzengineneuralversion", "a1"]
+	vReg + ["stzengineneuralmodelload", "c"]
+	vReg + ["stzengineneuralmodelloadstatus", "c"]
+	vReg + ["stzenginemodeldigest", "a0"]
+	vReg + ["stzenginemodelexpect", "a0"]
+	vReg + ["stzengineneuralmodelfree", "c"]
+	vReg + ["stzengineneuralmodelloaded", "c"]
+	vReg + ["stzengineneuralmodelarch", "c"]
+	vReg + ["stzengineneuralmodelnembd", "c"]
+	vReg + ["stzengineneuralmodelnlayers", "c"]
+	vReg + ["stzengineneuralmodelnheads", "c"]
+	vReg + ["stzengineneuralmodelnctx", "c"]
+	vReg + ["stzengineneuralmodelnvocab", "c"]
+	vReg + ["stzengineneuralmodelntensors", "c"]
+	vReg + ["stzengineneuralmodelkvcount", "c"]
+	vReg + ["stzengineneuralmodelkey", "c"]
+	vReg + ["stzengineneuralmodelkeytype", "c"]
+	vReg + ["stzengineneuralhasgenerator", "d"]
+	vReg + ["stzengineneuralgenerate", "d"]
+	vReg + ["stzengineneuraldraftload", "e"]
+	vReg + ["stzengineneuraldraftfree", "e"]
+	vReg + ["stzengineneuralgeneratespec", "e"]
+	vReg + ["stzengineneuralgeneratelookup", "e"]
+	vReg + ["stzengineneuralspecstatus", "e"]
+	vReg + ["stzengineneuralgensetprefixreuse", "e"]
+	vReg + ["stzengineneuralgenreusedtokens", "e"]
+	vReg + ["stzengineneuralgenlogitshash", "e"]
+	vReg + ["stzengineneuralgenprefixsave", "e"]
+	vReg + ["stzengineneuralgenprefixload", "e"]
+	vReg + ["stzengineneuralgenprefixstatus", "e"]
+	vReg + ["stzengineneuralgensetthreads", "d"]
+	vReg + ["stzengineneuralspecstats", "e"]
+	vReg + ["stzengineneuralgentokenize", "d"]
+	vReg + ["stzengineneuralgentokenat", "d"]
+	vReg + ["stzengineneuralgenprobetext", "d"]
+	vReg + ["stzengineneuralgeneratext", "d"]
+	vReg + ["stzengineneuralgenstart", "e"]
+	vReg + ["stzengineneuralgennext", "e"]
+	vReg + ["stzengineneuralgenchunk", "e"]
+	vReg + ["stzengineneuralgenactive", "e"]
+	vReg + ["stzengineneuralgeneratecont", "e"]
+	vReg + ["stzengineneuralgencached", "e"]
+	vReg + ["stzengineneuralgencontextwindow", "d"]
+	vReg + ["stzengineneuralgensetcontextlimit", "d"]
+	vReg + ["stzengineneuralgenlasterror", "d"]
+	vReg + ["stzengineneuralgentruncated", "d"]
+	vReg + ["stzengineneuralgenprompttokens", "d"]
+	vReg + ["stzengineneuralgenlastpool", "d"]
+	vReg + ["stzengineneuralgenstepphases", "d"]
+	vReg + ["stzengineneuralsettermination", "d"]
+	vReg + ["stzengineneuralcleartermination", "d"]
+	vReg + ["stzengineneuralstoppedonrepeat", "d"]
+	vReg + ["stzengineneuralprefilllogits", "d"]
+	vReg + ["stzengineneurallogitat", "d"]
+	vReg + ["stzengineneurallogitlse", "d"]
+	vReg + ["stzengineneuralggufbegin", "a1"]
+	vReg + ["stzengineneuralggufaddtensor", "a1"]
+	vReg + ["stzengineneuralggufwrite", "a1"]
+	vReg + ["stzengineneuralggufinspect", "a1"]
+	vReg + ["stzengineneuralggufinspectarch", "a1"]
+	return vReg
+end
+
+# ---- scene A0.0: the names (13) ---------------------------------------------------------------------------------------------
+
+func SceneA0Names
+	vReg = NeuralRegTable()
+	nReg = Len(vReg)
+	Chk("the library registers 202 names", Len($vNames), 202)
+	nOut = 0
+	nGot = Len($vNames)
+	for i = 1 to nReg
+		if i > nGot
+			nOut = nOut + 1
+		elseif $vNames[i] != vReg[i][1]
+			nOut = nOut + 1
+		end
+	end
+	Chk("each in the place the Reg table gives it", nOut, 0)
+	vParts = ["a0", "a1", "b", "c", "d", "e", "f1", "f2", "g", "h", "i"]
+	vSizes = [4, 8, 15, 29, 29, 31, 9, 11, 19, 16, 31]
+	nParts = Len(vParts)
+	for k = 1 to nParts
+		nIn = 0
+		for i = 1 to nReg
+			if vReg[i][2] = vParts[k]
+				nIn = nIn + NameRegistered(vReg[i][1])
+			end
+		end
+		Chk("part " + Upper(vParts[k]) + ": its " + String(vSizes[k]) + " names are registered", nIn, vSizes[k])
+	end
+end
+
+# 1 when the library registered the name, wherever in its list, else 0
+func NameRegistered(tName)
+	nN = Len($vNames)
+	for i = 1 to nN
+		if $vNames[i] = tName
+			return 1
+		end
+	end
+	return 0
+end
+
+# ---- scene A0.1: the run record and the shut list (2) ------------------------------------------------------------------------
+
+func SceneA0Record
+	Chk("refusal() = empty: no model was refused", stzengineneuralrefusal(), "")
+	vR = stzengineneuralrunrecords()
+	tR = String(Len(vR))
+	nR = Len(vR)
+	for i = 1 to nR
+		tR = tR + " " + String(vR[i])
+	end
+	Chk("runrecords() = five zeros: no run asked, written, missed or refused, no shut check", tR, "5 0 0 0 0 0")
+end
+
+# ---- scene A0.2: model digests (12) -------------------------------------------------------------------------------------------
+
+func SceneA0Digests
+	tTemp = SysGet("TEMP")
+	if tTemp = ""
+		tTemp = SysGet("TMPDIR")
+	end
+	if tTemp = ""
+		tTemp = "/tmp"
+	end
+	tWork = ""
+	for k = 1 to 20
+		tTry = tTemp + "/stzneural_guard_" + String(Random(999999999))
+		if tWork = "" and not DirExists(tTry)
+			tWork = tTry
+		end
+	end
+	MakeDir(tWork)
+	tAbc = tWork + "/m.gguf"
+	tEmpty = tWork + "/empty.gguf"
+	tTwo = tWork + "/two.gguf"
+	tMillion = tWork + "/million.gguf"
+	Write(tAbc, "abc")
+	Write(tEmpty, "")
+	Write(tTwo, "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+	Write(tMillion, Copy("a", 1000000))
+	# the files go whatever the library does: a call that raises ends the assertions, not the clean-up
+	try
+		SceneA0DigestChecks(tWork, tAbc, tEmpty, tTwo, tMillion)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	Remove(tAbc)
+	Remove(tEmpty)
+	Remove(tTwo)
+	Remove(tMillion)
+end
+
+func SceneA0DigestChecks(tWork, tAbc, tEmpty, tTwo, tMillion)
+	Chk("digest of a file holding abc (FIPS 180-2)", stzenginemodeldigest(tAbc), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+	Chk("digest of an empty file", stzenginemodeldigest(tEmpty), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+	Chk("digest of the 56-byte two-block text", stzenginemodeldigest(tTwo), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+	Chk("digest of one million a's", stzenginemodeldigest(tMillion), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
+	Chk("digest of a file that does not exist = empty", stzenginemodeldigest(tWork + "/absent.gguf"), "")
+	Chk("digest of a folder = empty", stzenginemodeldigest(tWork), "")
+	Write(tAbc, "")
+	Chk("the file rewritten empty: its new digest, not the one cached", stzenginemodeldigest(tAbc), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+	Chk("expect(path, 64 lowercase hex) = 1", stzenginemodelexpect(tAbc, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), 1)
+	Chk("expect(path, 64 uppercase hex) = 1", stzenginemodelexpect(tAbc, "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"), 1)
+	Chk("expect(path, abc) = 0: not 64 characters", stzenginemodelexpect(tAbc, "abc"), 0)
+	Chk("expect(path, 64 g's) = 0: not hex", stzenginemodelexpect(tAbc, Copy("g", 64)), 0)
+	Chk("expect(path, 65 hex) = 0", stzenginemodelexpect(tAbc, Copy("a", 65)), 0)
+end
+
+# ---- scene A0.3: the input rule (8) ---------------------------------------------------------------------------------------------
+# The cases are written in neural_refusal_a0.haro; each is named here by its word.
+
+func SceneA0Input
+	ChkRefused("modeldigest(5): a number is no path", "a0", "digestnumber")
+	ChkRefused("modeldigest(): the path missing", "a0", "digestmissing")
+	ChkRefused("modeldigest(a, b): one argument too many", "a0", "digestextra")
+	ChkRefused("modelexpect(a): the digest missing", "a0", "expectmissing")
+	ChkRefused("modelexpect(a, 5): a number is no digest", "a0", "expectnumber")
+	ChkRefused("refusal(1): one argument too many", "a0", "refusalextra")
+	ChkRefused("runrecords(1): one argument too many", "a0", "recordsextra")
+	ChkAnswer("after a refusal the library answers the next call: modelexpect = 1", "a0", "after", "1")
+end

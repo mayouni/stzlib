@@ -1,0 +1,290 @@
+# z3_guard.haro -- the frozen host guard of the z3 group, on haro.exe
+#
+# WHAT THIS IS. The two names a stz_z3 library registers with Haro, called as stzSmtSolver.haro calls them, and compared
+# with values fixed BEFORE either library ran: read from engine/src/z3.zig and ring_bridge_z3.zig at stzlib 9f08c4dec,
+# from SMT-LIB 2 as Z3 prints it, and worked out by hand (the scripts are those of logic_z3_narrated.haro, sections 1
+# and 2, kept where the answer is unique, and small ones like them).
+#
+# The contract as z3.zig and its bridge write it: eval(script, ms, mb) answers [ status, text, ms ] -- status 0 (Z3
+# read the whole script; the text is what Z3 printed, one answer per line), 1 (the time budget ran out; the check that
+# was running answered unknown), 2 (LOGIC-SMT-ERROR: Z3 reported an error; the text is its output, then its message),
+# 3 (refused before Z3 saw the script; the text names the refusal and ms is 0). Refusals, in the answer: a script that
+# is no text (LOGIC-SMT-EMPTY: the script is not text), milliseconds or megabytes that are no whole number in range
+# (LOGIC-SMT-BUDGET-UNREADABLE), an empty or blank script (LOGIC-SMT-EMPTY), one past 16 MB (LOGIC-SMT-TOO-LARGE), one
+# holding a zero byte (LOGIC-SMT-SYNTAX). 0 milliseconds or megabytes is no limit. An error never ends the process.
+#
+# Z3's answers are compared with its line ends made one space each ("sat ((x 3))"); only scripts whose answer is
+# unique are asserted by value. Time is a range: the budget's stop, never a duration's value.
+#
+#   3  THE INPUT RULE (SUBSTRATE-INPUT-01), each case in a child process (z3_refusal.haro, on the same haro): a missing
+#      or an extra argument is refused with an error naming the native. A value of the wrong kind is answered as the
+#      bridge answers it, in the answer (scene 2), since stzSmtSolver.haro reads that answer.
+#
+# THE LAW. This file and z3_refusal.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03), made before
+# either library ran under them. They run unchanged against the Zig library and against the Rust library, and the
+# result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_Z3_DLL=<absolute path of the library> haro z3_guard.haro
+# The exit code is the number of assertions that failed or did not run (255 when that passes 255).
+#
+# ASSERTION COUNT: 55 -- 2 for the seam, 53 in scenes 1 to 3 (5 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 55
+$tDll = SysGet("STZ_Z3_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_Z3_DLL is not set (the absolute path of the library under test)"
+	Shutdown(255)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown(255)
+end
+LoadLib($tDll)
+? "z3 guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tBudgetMs = "LOGIC-SMT-BUDGET-UNREADABLE: the milliseconds are not a whole number from 0 to 86,400,000"
+$tBudgetMb = "LOGIC-SMT-BUDGET-UNREADABLE: the megabytes are not a whole number from 0 to 1,000,000"
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 3, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. answers worked out by hand", 1)
+Scene("2. the budgets, the refusals in the answer, Z3's errors", 2)
+Scene("3. the input rule: a missing or an extra argument is refused", 3)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "z3 guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+nExit = $nFail + nNotRun
+if nExit > 255
+	nExit = 255
+end
+Shutdown(nExit)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneByHand()
+		elseif nWhich = 2
+			SceneBudgets()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "z3_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginez3") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# Z3's output with each line end made one space, the carriage returns and the last line end dropped
+func Flat(tText)
+	tOut = ""
+	nT = Len(tText)
+	for i = 1 to nT
+		tC = tText[i]
+		if tC = Char(13)
+			tC = ""
+		elseif tC = Char(10)
+			if i < nT
+				tC = " "
+			else
+				tC = ""
+			end
+		end
+		tOut = tOut + tC
+	end
+	return tOut
+end
+
+# the first line of a text
+func FirstLine(tText)
+	nNl = SubStr(tText, Char(10))
+	if nNl > 0
+		tText = Left(tText, nNl - 1)
+	end
+	if Right(tText, 1) = Char(13)
+		tText = Left(tText, Len(tText) - 1)
+	end
+	return tText
+end
+
+# eval within 10 s and 2048 MB: "<status> <the output, flat>", or what came back when it is no answer
+func Run(tScript)
+	xR = stzenginez3eval(tScript, 10000, 2048)
+	if not IsList(xR) or Len(xR) != 3
+		return "not an answer: " + String(xR)
+	end
+	return String(xR[1]) + " " + Flat(xR[2])
+end
+
+# the answer of eval as one text: "<status> | <text> | <ms>"
+func Whole(xR)
+	if not IsList(xR) or Len(xR) != 3
+		return "not an answer: " + String(xR)
+	end
+	return String(xR[1]) + " | " + xR[2] + " | " + String(xR[3])
+end
+
+# ---- scene 0: the seam (2) --------------------------------------------------------------------------------------------
+
+func SceneSeam
+	try
+		Chk("stzenginez3version answers 5.3.3", stzenginez3version(), "5.3.3")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginez3version raised: " + e
+	end
+	try
+		Chk("stzenginez3eval of (check-sat) answers 0 and sat", Run("(check-sat)"), "0 sat")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginez3eval raised: " + e
+	end
+end
+
+# ---- scene 1: answers worked out by hand (21) --------------------------------------------------------------------------
+# Each is "<status> <Z3's output, flat>"; status 0: Z3 read the whole script.
+
+func SceneByHand
+	Chk("x > 2 and x < 4 over the integers: x = 3",             Run("(declare-const x Int) (assert (> x 2)) (assert (< x 4)) (check-sat) (get-value (x))"), "0 sat ((x 3))")
+	Chk("p and not p: unsat",                                   Run("(declare-const p Bool) (assert (and p (not p))) (check-sat)"), "0 unsat")
+	Chk("a negative square of an integer: unsat",               Run("(declare-const x Int) (assert (< (* x x) 0)) (check-sat)"), "0 unsat")
+	Chk("x * x = 2 over the integers: unsat",                   Run("(declare-const x Int) (assert (= (* x x) 2)) (check-sat)"), "0 unsat")
+	Chk("x * x = 2 over the reals: sat",                        Run("(declare-const x Real) (assert (= (* x x) 2.0)) (check-sat)"), "0 sat")
+	Chk("x > 2 and x < 3 over the integers: unsat",             Run("(declare-const x Int) (assert (> x 2)) (assert (< x 3)) (check-sat)"), "0 unsat")
+	Chk("2x = 5 over the reals: x = 5/2",                       Run("(declare-const x Real) (assert (= (* 2.0 x) 5.0)) (check-sat) (get-value (x))"), "0 sat ((x (/ 5.0 2.0)))")
+	Chk("8-bit addition can wrap: a + b < a for some a, b",     Run("(declare-const a (_ BitVec 8)) (declare-const b (_ BitVec 8)) (assert (bvult (bvadd a b) a)) (check-sat)"), "0 sat")
+	Chk("a + 0 = a for every 8-bit a: its negation is unsat",   Run("(declare-const a (_ BitVec 8)) (assert (not (= (bvadd a #x00) a))) (check-sat)"), "0 unsat")
+	Chk("3a = 1 modulo 256: a = 171, #xab",                     Run("(declare-const a (_ BitVec 8)) (assert (= (bvmul a #x03) #x01)) (check-sat) (get-value (a))"), "0 sat ((a #xab))")
+	Chk("s + ab = xyab: s = xy",                                Run("(declare-const s String) (assert (= (str.++ s " + $tQ + "ab" + $tQ + ") " + $tQ + "xyab" + $tQ + ")) (check-sat) (get-value (s))"), "0 sat ((s " + $tQ + "xy" + $tQ + "))")
+	Chk("no string shorter than 2 contains abc: unsat",         Run("(declare-const s String) (assert (< (str.len s) 2)) (assert (str.contains s " + $tQ + "abc" + $tQ + ")) (check-sat)"), "0 unsat")
+	Chk("x = y gives f(x) = f(y): its negation is unsat",       Run("(declare-fun f (Int) Int) (declare-const x Int) (declare-const y Int) (assert (= x y)) (assert (not (= (f x) (f y)))) (check-sat)"), "0 unsat")
+	Chk("f(x) > x for every x contradicts f(0) = 0: unsat",     Run("(declare-fun f (Int) Int) (assert (forall ((x Int)) (> (f x) x))) (assert (= (f 0) 0)) (check-sat)"), "0 unsat")
+	Chk("after a[1] := 5, a[1] is 5: its negation is unsat",    Run("(declare-const a (Array Int Int)) (assert (not (= (select (store a 1 5) 1) 5))) (check-sat)"), "0 unsat")
+	Chk("two checks in one script: sat, then unsat",            Run("(declare-const p Bool) (assert p) (check-sat) (assert (not p)) (check-sat)"), "0 sat unsat")
+	Chk("push and pop: unsat inside, sat after",                Run("(declare-const x Int) (push) (assert (> x 0)) (assert (< x 0)) (check-sat) (pop) (check-sat)"), "0 unsat sat")
+	Chk("echo prints its text",                                 Run("(echo " + $tQ + "hello" + $tQ + ")"), "0 hello")
+	Chk("declarations alone print nothing",                     Run("(declare-const x Int)"), "0 ")
+	xR = stzenginez3eval("(check-sat)", 10000, 2048)
+	Chk("the milliseconds of an answer: 0 or more",             xR[3] >= 0, true)
+	Chk("  and below 10 s for (check-sat)",                     xR[3] < 10000, true)
+end
+
+# ---- scene 2: the budgets, the refusals in the answer, Z3's errors (27) ------------------------------------------------
+# logic_z3_narrated.haro's section 2, and every refusal z3.zig and its bridge name, with their exact texts.
+
+func SceneBudgets
+	tHard = "(declare-const a (_ BitVec 64)) (declare-const b (_ BitVec 64)) (assert (= (bvmul a b) #x3ffffff600000013)) (assert (bvugt a #x0000000000000001)) (assert (bvugt b #x0000000000000001)) (assert (bvult a #x0000000100000000)) (assert (bvult b #x0000000100000000)) (check-sat)"
+	xR = stzenginez3eval(tHard, 300, 2048)
+	Chk("factoring a 62-bit number within 300 ms: status 1, stopped", xR[1], 1)
+	Chk("  the check answers unknown",                          FirstLine(xR[2]), "unknown")
+	Chk("  it ran at least the 300 ms",                         xR[3] >= 300, true)
+	Chk("  and stopped within 5 s",                             xR[3] < 5000, true)
+
+	Chk("a blank script: refused, LOGIC-SMT-EMPTY",             Whole(stzenginez3eval("   ", 1000, 100)), "3 | LOGIC-SMT-EMPTY: the script is empty | 0")
+	Chk("the empty script: refused, LOGIC-SMT-EMPTY",           Whole(stzenginez3eval("", 1000, 100)), "3 | LOGIC-SMT-EMPTY: the script is empty | 0")
+	Chk("a script that is a number: LOGIC-SMT-EMPTY, not text", Whole(stzenginez3eval(42, 1000, 100)), "3 | LOGIC-SMT-EMPTY: the script is not text | 0")
+	Chk("milliseconds -1: LOGIC-SMT-BUDGET-UNREADABLE",         Whole(stzenginez3eval("(check-sat)", -1, 100)), "3 | " + $tBudgetMs + " | 0")
+	Chk("milliseconds 2.5",                                     Whole(stzenginez3eval("(check-sat)", 2.5, 100)), "3 | " + $tBudgetMs + " | 0")
+	Chk("milliseconds 86,400,001: past a day",                  Whole(stzenginez3eval("(check-sat)", 86400001, 100)), "3 | " + $tBudgetMs + " | 0")
+	Chk("milliseconds given as a text",                         Whole(stzenginez3eval("(check-sat)", "1000", 100)), "3 | " + $tBudgetMs + " | 0")
+	Chk("megabytes 2.5",                                        Whole(stzenginez3eval("(check-sat)", 1000, 2.5)), "3 | " + $tBudgetMb + " | 0")
+	Chk("megabytes 1,000,001",                                  Whole(stzenginez3eval("(check-sat)", 1000, 1000001)), "3 | " + $tBudgetMb + " | 0")
+	Chk("megabytes -3",                                         Whole(stzenginez3eval("(check-sat)", 1000, -3)), "3 | " + $tBudgetMb + " | 0")
+	Chk("the budget is read before the script: blank, ms -1",   Whole(stzenginez3eval("   ", -1, 100)), "3 | " + $tBudgetMs + " | 0")
+	Chk("a zero byte: LOGIC-SMT-SYNTAX",                        Whole(stzenginez3eval("(check-sat)" + Char(0), 1000, 100)), "3 | LOGIC-SMT-SYNTAX: the script holds a zero byte | 0")
+	Chk("16 MB and one byte: LOGIC-SMT-TOO-LARGE",              Whole(stzenginez3eval(Copy("a", 16777217), 1000, 100)), "3 | LOGIC-SMT-TOO-LARGE: the script is 16777217 bytes; the most is 16777216 | 0")
+	Chk("milliseconds 86,400,000, a day, is read: sat",         stzenginez3eval("(check-sat)", 86400000, 100)[1], 0)
+	Chk("milliseconds 0, no limit: sat",                        stzenginez3eval("(check-sat)", 0, 100)[1], 0)
+	Chk("megabytes 0, no limit: sat",                           stzenginez3eval("(check-sat)", 1000, 0)[1], 0)
+	Chk("megabytes 1,000,000 is read: sat",                     stzenginez3eval("(check-sat)", 1000, 1000000)[1], 0)
+
+	xR = stzenginez3eval("(declare-const x Int) (assert (> y 1)) (check-sat)", 1000, 100)
+	Chk("an unknown constant: status 2",                        xR[1], 2)
+	Chk("  named LOGIC-SMT-ERROR",                              Left(xR[2], 16), "LOGIC-SMT-ERROR:")
+	Chk("  Z3's own message names it",                          SubStr(xR[2], "unknown constant y") > 0, true)
+	Chk("a sort error, an Int asserted: status 2",              stzenginez3eval("(declare-const x Int) (assert (+ x 1)) (check-sat)", 1000, 100)[1], 2)
+	Chk("an unclosed parenthesis: status 2",                    stzenginez3eval("(assert (> 1", 1000, 100)[1], 2)
+	Chk("the next script is answered as before: sat",           Run("(declare-const p Bool) (assert p) (check-sat)"), "0 sat")
+end
+
+# ---- scene 3: the input rule (5) ---------------------------------------------------------------------------------------
+# The cases are written in z3_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("eval(script, ms): one argument missing", "missing")
+	ChkRefused("eval(script, ms, mb, 1): one argument too many", "extra")
+	ChkRefused("eval(): every argument missing", "none")
+	ChkRefused("version(1): an argument where none is taken", "versionextra")
+	ChkAnswer("after a refusal the library answers: status 0", "after", "0")
+end

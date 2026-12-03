@@ -1,0 +1,666 @@
+# string_guard_e.haro -- part E of the string guard (STRING-SPLIT-01): inspect, compare, transform; loaded by
+# string_guard.haro, which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, DataOf)
+#
+# WHAT THIS IS. Part E's 94 names -- the 52 predicates of inspect.zig, the 21 of compare.zig and the 21 transforms of
+# transform.zig -- compared with values read from engine/src/string/inspect.zig, compare.zig, transform.zig, core.zig,
+# unicode.zig and ring_bridge_string.zig at stzlib 9f08c4dec and worked out by hand. A string answer is a new string
+# handle, read through part A's stzenginestringdata.
+#
+# UNITS. No function of part E takes or answers a position. What each one counts or compares:
+#   every predicate (is*, has*, contains*) answers 1 or 0
+#   CODEPOINTS (decoded from UTF-8): isalpha, isalnum, isalphanumeric, isdigit, isuppercase, islowercase, iswhitespace,
+#     isblank, isidentifier, istitlecase, isword, isnumericstring, ispalindrome, ischarssorted*, isonlytype,
+#     ispunctuation, issymbol, ismark, iscontrol, has*, hasmixedcase, containsarabic, containsanyof*, containsallof*,
+#     containsonly*, isanagram*, compare* (order by codepoint number), commonprefix* and commonsuffix* (whole
+#     codepoints), dotless, swapcase, the camel / snake / kebab / Pascal / capitalizewords conversions, toupper /
+#     tolower / totitle / foldcase (utf8proc with SpecialCasing: ß becomes SS, İ becomes i and a combining dot)
+#   containschar(h, cp): cp is a CODEPOINT number (233 for e-acute), never a byte
+#   isonlytype(h, type): 0 letter, 1 digit, 2 space, 3 upper, 4 lower, 5 punctuation, 6 symbol, 7 mark, 8 control,
+#     9 number; any other type matches nothing
+#   groupinsert(h, sep, step, backward): sep every step CODEPOINTS, counted from the left for backward 0 and from the
+#     right otherwise; a step of 0 or an empty sep leaves the text as it is
+#   BYTES: isnumeric (ASCII digits), ishexstring / isbinarystring / isoctalstring (an optional 0x 0b 0o, either
+#     case), isfloat, iscamelcase, issnakecase, iskebabcase, isemaillike, isurllike, ispangram (the 26 ASCII letters;
+#     fewer than 26 bytes answers 0), isisogram (ASCII letters), containslatin (an ASCII letter or a lead byte C3 to
+#     C5), ispalindromewords (words split at the space byte alone), prefixcount* / suffixcount* (whole repetitions of
+#     the text, matched byte for byte, or through the case fold for case 0), longestcommonprefix /
+#     longestcommonsuffix with case 1 (they can cut a codepoint), commonchars with case 1 (ASCII bytes only),
+#     diffchars and commonality with case 1, hammingweight (the 1 bits), capitalizefirst / decapitalizefirst (an ASCII
+#     first letter), tosentencecase, toalternatingcase, tospongebobcase, totitlecasestrict, todotcase, topathcase,
+#     toconstantcase (ASCII letters)
+#   case argument (the *cs names): 0 compares without case (the Unicode case fold for compare, prefixes and suffixes;
+#     the lower case of each codepoint for the character sets), any other value as written
+# Handles: the null handle 0 and Haro's empty text are no string and answer Zig's value for null -- 1 for isempty,
+# isascii, isblank, containsonly, isbalanced; -2 for compare; an empty string from toupper, tolower, totitle,
+# foldcase, tocamelcase, tosnakecase, tokebabcase; the null handle 0 from every other string answer; 0 otherwise. A
+# stale or foreign handle is REFUSED.
+#
+# WHERE THIS GUARD AND THE ZIG LIBRARY DIFFER, asserted as right (STRING-SPLIT-01, part E's report):
+#   isbalanced of brackets nested 1025 deep answers 1 (Zig keeps a stack of 1024 and answers 0 past it)
+#   ispalindromewords judges every word (Zig keeps the first 256 words: a b ... a b with a 257th word answers 1 there)
+#   ispalindrome of the bytes E2 61 62, and groupinsert backward of the bytes 80 80, are REFUSED (Zig indexes past
+#     the end, and subtracts below zero, which stops the host)
+#
+# THE LAW. Frozen with string_guard.haro once part E's scenes are written (stzlib-rust batch 5, 2026-12-03), before
+# any library runs under them; never edited to pass.
+#
+# ASSERTION COUNT: 368 -- E0 94, E1 112, E2 44, E3 51, E4 49, E5 18 (children in string_refusal_e.haro).
+
+func PartECount
+	return 368
+end
+
+func PartE
+	Scene("E0. the seam: each of part E's 94 names answers a call", "e", 0)
+	Scene("E1. inspect: classes, shapes, sets", "e", 1)
+	Scene("E2. compare: order, prefixes, suffixes, common characters", "e", 2)
+	Scene("E3. transform: cases, named cases, dotless, groups", "e", 3)
+	Scene("E4. the null handle 0 is no string", "e", 4)
+	Scene("E5. the input rule", "e", 5)
+end
+
+func SceneE(nWhich)
+	if nWhich = 0
+		SceneE0()
+	elseif nWhich = 1
+		SceneE1()
+	elseif nWhich = 2
+		SceneE2()
+	elseif nWhich = 3
+		SceneE3()
+	elseif nWhich = 4
+		SceneE4()
+	else
+		SceneE5()
+	end
+end
+
+func EStr(tText)
+	return stzenginestring(tText)
+end
+
+# ---- E0: the seam (94) ----------------------------------------------------------------------------------------------------
+# In seam.decl's order, which is the Zig Reg table's.
+
+func SceneE0
+	vSeam = [
+		["stzenginestringtoupper: abc gives ABC", "ABC"], ["stzenginestringtolower: ABC gives abc", "abc"],
+		["stzenginestringdotless: i gives dotless i", Char(196) + Char(177)], ["stzenginestringgroupinsert: 1234567 by 3 from the right", "1,234,567"],
+		["stzenginestringtotitle: hello world gives Hello World", "Hello World"], ["stzenginestringfoldcase: ABC gives abc", "abc"],
+		["stzenginestringisempty: the empty string, 1", 1], ["stzenginestringisnumeric: 123, 1", 1],
+		["stzenginestringisalpha: abc, 1", 1], ["stzenginestringispalindrome: racecar, 1", 1],
+		["stzenginestringisascii: abc, 1", 1], ["stzenginestringisuppercase: ABC, 1", 1],
+		["stzenginestringislowercase: abc, 1", 1], ["stzenginestringiswhitespace: two spaces, 1", 1],
+		["stzenginestringisonlytype: 123 all digits (type 1), 1", 1], ["stzenginestringswapcase: aB gives Ab", "Ab"],
+		["stzenginestringisalphaonly: abc, 1", 1], ["stzenginestringisalnum: a1, 1", 1],
+		["stzenginestringcontainschar: b (98) in abc, 1", 1], ["stzenginestringistitlecase: Hello World, 1", 1],
+		["stzenginestringisword: well-known, 1", 1], ["stzenginestringisnumericstring: -42, 1", 1],
+		["stzenginestringishexstring: 0xFF, 1", 1], ["stzenginestringisbinarystring: 0b101, 1", 1],
+		["stzenginestringisoctalstring: 0o17, 1", 1], ["stzenginestringprefixcount: ab twice at the start of ababx", 2],
+		["stzenginestringsuffixcount: ab twice at the end of xabab", 2], ["stzenginestringcommonprefix: hello world, hello there", "hello "],
+		["stzenginestringcommonsuffix: running, jumping", "ing"], ["stzenginestringcompare: abc before abd, -1", -1],
+		["stzenginestringischarssortedasc: abc, 1", 1], ["stzenginestringischarssorteddesc: cba, 1", 1],
+		["stzenginestringcapitalizefirst: hello gives Hello", "Hello"], ["stzenginestringdecapitalizefirst: Hello gives hello", "hello"],
+		["stzenginestringcontainsanyof: x or o in hello, 1", 1], ["stzenginestringcontainsallof: h and o in hello, 1", 1],
+		["stzenginestringispunctuation: .,! all punctuation, 1", 1], ["stzenginestringissymbol: plus, equals, dollar all symbols, 1", 1],
+		["stzenginestringismark: a combining acute, 1", 1], ["stzenginestringiscontrol: a tab, 1", 1],
+		["stzenginestringhaspunctuation: a,b, 1", 1], ["stzenginestringhassymbol: a+b, 1", 1],
+		["stzenginestringhasmark: e and a combining acute, 1", 1], ["stzenginestringisalphanumeric: abc123, 1", 1],
+		["stzenginestringtocamelcase: hello world gives helloWorld", "helloWorld"], ["stzenginestringtosnakecase: helloWorld gives hello_world", "hello_world"],
+		["stzenginestringtokebabcase: helloWorld gives hello-world", "hello-world"], ["stzenginestringisdigit: 123, 1", 1],
+		["stzenginestringisblank: a space, 1", 1], ["stzenginestringtopascalcase: hello world gives HelloWorld", "HelloWorld"],
+		["stzenginestringisidentifier: _a1, 1", 1], ["stzenginestringcontainsonly: abba of a and b, 1", 1],
+		["stzenginestringcapitalizewords: hello world gives Hello World", "Hello World"], ["stzenginestringisanagram: listen, silent, 1", 1],
+		["stzenginestringispangram: the quick brown fox..., 1", 1], ["stzenginestringtosentencecase: hELLO WORLD gives Hello world", "Hello world"],
+		["stzenginestringisbalanced: (a[b]{c}), 1", 1], ["stzenginestringisemaillike: user@example.com, 1", 1],
+		["stzenginestringisurllike: https://x.org, 1", 1], ["stzenginestringisfloat: 3.14, 1", 1],
+		["stzenginestringtoalternatingcase: hello gives hElLo", "hElLo"], ["stzenginestringiscamelcase: camelCase, 1", 1],
+		["stzenginestringcommonchars: hello, world gives lo", "lo"], ["stzenginestringissnakecase: snake_case, 1", 1],
+		["stzenginestringiskebabcase: kebab-case, 1", 1], ["stzenginestringlongestcommonprefix: interview, internet", "inter"],
+		["stzenginestringlongestcommonsuffix: walking, talking", "alking"], ["stzenginestringtotitlecasestrict: hELLO wORLD gives Hello World", "Hello World"],
+		["stzenginestringhammingweight: A (0x41) has 2 bits set", 2], ["stzenginestringispalindromewords: dog cat dog, 1", 1],
+		["stzenginestringtospongebobcase: hello gives HeLlO", "HeLlO"], ["stzenginestringtodotcase: helloWorld gives hello.world", "hello.world"],
+		["stzenginestringtopathcase: helloWorld gives hello/world", "hello/world"], ["stzenginestringtoconstantcase: helloWorld gives HELLO_WORLD", "HELLO_WORLD"],
+		["stzenginestringcommonality: abc, bcd share 2", 2], ["stzenginestringdiffchars: abc less bcd gives a", "a"],
+		["stzenginestringisisogram: abc, 1", 1], ["stzenginestringcontainslatin: abc, 1", 1],
+		["stzenginestringcontainsarabic: beh, 1", 1], ["stzenginestringhasmixedcase: Ab, 1", 1],
+		["stzenginestringcomparecs: ABC = abc without case, 0", 0], ["stzenginestringprefixcountcs: ab twice in AbAbx without case", 2],
+		["stzenginestringsuffixcountcs: ab twice in xAbAb without case", 2], ["stzenginestringcommonprefixcs: HELLO there, hello world without case", "HELLO "],
+		["stzenginestringcommonsuffixcs: RUNNING, jumping without case", "ING"], ["stzenginestringcommoncharscs: HELLO, world without case gives LO", "LO"],
+		["stzenginestringlongestcommonprefixcs: ab, ac with case gives a", "a"], ["stzenginestringlongestcommonsuffixcs: xb, yb with case gives b", "b"],
+		["stzenginestringcommonalitycs: ABC, bcd share 2 without case", 2], ["stzenginestringdiffcharscs: ABC less bcd without case gives A", "A"],
+		["stzenginestringcontainsanyofcs: x or o in HELLO without case, 1", 1], ["stzenginestringcontainsallofcs: h and o in HELLO without case, 1", 1],
+		["stzenginestringcontainsonlycs: ABBA of a and b without case, 1", 1], ["stzenginestringisanagramcs: Listen, Silent without case, 1", 1]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], E0Call(i), vSeam[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vSeam[i][1] + " raised: " + e
+		end
+	end
+end
+
+func E0Call(nI)
+	tAcute = Char(204) + Char(129)
+	tBeh = Char(216) + Char(168)
+	if nI = 1
+		return DataOf(stzenginestringtoupper(EStr("abc")))
+	elseif nI = 2
+		return DataOf(stzenginestringtolower(EStr("ABC")))
+	elseif nI = 3
+		return DataOf(stzenginestringdotless(EStr("i")))
+	elseif nI = 4
+		return DataOf(stzenginestringgroupinsert(EStr("1234567"), ",", 3, 1))
+	elseif nI = 5
+		return DataOf(stzenginestringtotitle(EStr("hello world")))
+	elseif nI = 6
+		return DataOf(stzenginestringfoldcase(EStr("ABC")))
+	elseif nI = 7
+		return stzenginestringisempty(EStr(""))
+	elseif nI = 8
+		return stzenginestringisnumeric(EStr("123"))
+	elseif nI = 9
+		return stzenginestringisalpha(EStr("abc"))
+	elseif nI = 10
+		return stzenginestringispalindrome(EStr("racecar"))
+	elseif nI = 11
+		return stzenginestringisascii(EStr("abc"))
+	elseif nI = 12
+		return stzenginestringisuppercase(EStr("ABC"))
+	elseif nI = 13
+		return stzenginestringislowercase(EStr("abc"))
+	elseif nI = 14
+		return stzenginestringiswhitespace(EStr("  "))
+	elseif nI = 15
+		return stzenginestringisonlytype(EStr("123"), 1)
+	elseif nI = 16
+		return DataOf(stzenginestringswapcase(EStr("aB")))
+	elseif nI = 17
+		return stzenginestringisalphaonly(EStr("abc"))
+	elseif nI = 18
+		return stzenginestringisalnum(EStr("a1"))
+	elseif nI = 19
+		return stzenginestringcontainschar(EStr("abc"), 98)
+	elseif nI = 20
+		return stzenginestringistitlecase(EStr("Hello World"))
+	elseif nI = 21
+		return stzenginestringisword(EStr("well-known"))
+	elseif nI = 22
+		return stzenginestringisnumericstring(EStr("-42"))
+	elseif nI = 23
+		return stzenginestringishexstring(EStr("0xFF"))
+	elseif nI = 24
+		return stzenginestringisbinarystring(EStr("0b101"))
+	elseif nI = 25
+		return stzenginestringisoctalstring(EStr("0o17"))
+	elseif nI = 26
+		return stzenginestringprefixcount(EStr("ababx"), "ab")
+	elseif nI = 27
+		return stzenginestringsuffixcount(EStr("xabab"), "ab")
+	elseif nI = 28
+		return DataOf(stzenginestringcommonprefix(EStr("hello world"), EStr("hello there")))
+	elseif nI = 29
+		return DataOf(stzenginestringcommonsuffix(EStr("running"), EStr("jumping")))
+	elseif nI = 30
+		return stzenginestringcompare(EStr("abc"), EStr("abd"))
+	elseif nI = 31
+		return stzenginestringischarssortedasc(EStr("abc"))
+	elseif nI = 32
+		return stzenginestringischarssorteddesc(EStr("cba"))
+	elseif nI = 33
+		return DataOf(stzenginestringcapitalizefirst(EStr("hello")))
+	elseif nI = 34
+		return DataOf(stzenginestringdecapitalizefirst(EStr("Hello")))
+	elseif nI = 35
+		return stzenginestringcontainsanyof(EStr("hello"), "xo")
+	elseif nI = 36
+		return stzenginestringcontainsallof(EStr("hello"), "ho")
+	elseif nI = 37
+		return stzenginestringispunctuation(EStr(".,!"))
+	elseif nI = 38
+		return stzenginestringissymbol(EStr("+=" + Char(36)))
+	elseif nI = 39
+		return stzenginestringismark(EStr(tAcute))
+	elseif nI = 40
+		return stzenginestringiscontrol(EStr(Char(9)))
+	elseif nI = 41
+		return stzenginestringhaspunctuation(EStr("a,b"))
+	elseif nI = 42
+		return stzenginestringhassymbol(EStr("a+b"))
+	elseif nI = 43
+		return stzenginestringhasmark(EStr("e" + tAcute))
+	elseif nI = 44
+		return stzenginestringisalphanumeric(EStr("abc123"))
+	elseif nI = 45
+		return DataOf(stzenginestringtocamelcase(EStr("hello world")))
+	elseif nI = 46
+		return DataOf(stzenginestringtosnakecase(EStr("helloWorld")))
+	elseif nI = 47
+		return DataOf(stzenginestringtokebabcase(EStr("helloWorld")))
+	elseif nI = 48
+		return stzenginestringisdigit(EStr("123"))
+	elseif nI = 49
+		return stzenginestringisblank(EStr(" "))
+	elseif nI = 50
+		return DataOf(stzenginestringtopascalcase(EStr("hello world")))
+	elseif nI = 51
+		return stzenginestringisidentifier(EStr("_a1"))
+	elseif nI = 52
+		return stzenginestringcontainsonly(EStr("abba"), "ab")
+	elseif nI = 53
+		return DataOf(stzenginestringcapitalizewords(EStr("hello world")))
+	elseif nI = 54
+		return stzenginestringisanagram(EStr("listen"), EStr("silent"))
+	elseif nI = 55
+		return stzenginestringispangram(EStr("the quick brown fox jumps over the lazy dog"))
+	elseif nI = 56
+		return DataOf(stzenginestringtosentencecase(EStr("hELLO WORLD")))
+	elseif nI = 57
+		return stzenginestringisbalanced(EStr("(a[b]{c})"))
+	elseif nI = 58
+		return stzenginestringisemaillike(EStr("user@example.com"))
+	elseif nI = 59
+		return stzenginestringisurllike(EStr("https://x.org"))
+	elseif nI = 60
+		return stzenginestringisfloat(EStr("3.14"))
+	elseif nI = 61
+		return DataOf(stzenginestringtoalternatingcase(EStr("hello")))
+	elseif nI = 62
+		return stzenginestringiscamelcase(EStr("camelCase"))
+	elseif nI = 63
+		return DataOf(stzenginestringcommonchars(EStr("hello"), EStr("world")))
+	elseif nI = 64
+		return stzenginestringissnakecase(EStr("snake_case"))
+	elseif nI = 65
+		return stzenginestringiskebabcase(EStr("kebab-case"))
+	elseif nI = 66
+		return DataOf(stzenginestringlongestcommonprefix(EStr("interview"), EStr("internet")))
+	elseif nI = 67
+		return DataOf(stzenginestringlongestcommonsuffix(EStr("walking"), EStr("talking")))
+	elseif nI = 68
+		return DataOf(stzenginestringtotitlecasestrict(EStr("hELLO wORLD")))
+	elseif nI = 69
+		return stzenginestringhammingweight(EStr("A"))
+	elseif nI = 70
+		return stzenginestringispalindromewords(EStr("dog cat dog"))
+	elseif nI = 71
+		return DataOf(stzenginestringtospongebobcase(EStr("hello")))
+	elseif nI = 72
+		return DataOf(stzenginestringtodotcase(EStr("helloWorld")))
+	elseif nI = 73
+		return DataOf(stzenginestringtopathcase(EStr("helloWorld")))
+	elseif nI = 74
+		return DataOf(stzenginestringtoconstantcase(EStr("helloWorld")))
+	elseif nI = 75
+		return stzenginestringcommonality(EStr("abc"), EStr("bcd"))
+	elseif nI = 76
+		return DataOf(stzenginestringdiffchars(EStr("abc"), EStr("bcd")))
+	elseif nI = 77
+		return stzenginestringisisogram(EStr("abc"))
+	elseif nI = 78
+		return stzenginestringcontainslatin(EStr("abc"))
+	elseif nI = 79
+		return stzenginestringcontainsarabic(EStr(tBeh))
+	elseif nI = 80
+		return stzenginestringhasmixedcase(EStr("Ab"))
+	elseif nI = 81
+		return stzenginestringcomparecs(EStr("ABC"), EStr("abc"), 0)
+	elseif nI = 82
+		return stzenginestringprefixcountcs(EStr("AbAbx"), "ab", 0)
+	elseif nI = 83
+		return stzenginestringsuffixcountcs(EStr("xAbAb"), "ab", 0)
+	elseif nI = 84
+		return DataOf(stzenginestringcommonprefixcs(EStr("HELLO there"), EStr("hello world"), 0))
+	elseif nI = 85
+		return DataOf(stzenginestringcommonsuffixcs(EStr("RUNNING"), EStr("jumping"), 0))
+	elseif nI = 86
+		return DataOf(stzenginestringcommoncharscs(EStr("HELLO"), EStr("world"), 0))
+	elseif nI = 87
+		return DataOf(stzenginestringlongestcommonprefixcs(EStr("ab"), EStr("ac"), 1))
+	elseif nI = 88
+		return DataOf(stzenginestringlongestcommonsuffixcs(EStr("xb"), EStr("yb"), 1))
+	elseif nI = 89
+		return stzenginestringcommonalitycs(EStr("ABC"), EStr("bcd"), 0)
+	elseif nI = 90
+		return DataOf(stzenginestringdiffcharscs(EStr("ABC"), EStr("bcd"), 0))
+	elseif nI = 91
+		return stzenginestringcontainsanyofcs(EStr("HELLO"), "xo", 0)
+	elseif nI = 92
+		return stzenginestringcontainsallofcs(EStr("HELLO"), "ho", 0)
+	elseif nI = 93
+		return stzenginestringcontainsonlycs(EStr("ABBA"), "ab", 0)
+	else
+		return stzenginestringisanagramcs(EStr("Listen"), EStr("Silent"), 0)
+	end
+end
+
+# ---- E1: inspect (112) ----------------------------------------------------------------------------------------------------
+# e-acute is C3 A9 (U+00E9, a lower case letter), E-acute C3 89 (U+00C9); the Arabic-Indic three D9 A3 is a digit (Nd);
+# beh D8 A8 a letter (Lo); fatha D9 8E a harakah (Mn); tatweel D9 80 (Lm); the combining acute CC 81 a mark (Mn); the
+# copyright sign C2 A9 a symbol (So); alpha CE B1 a Greek letter.
+
+func SceneE1
+	tE = Char(195) + Char(169)
+	tEc = Char(195) + Char(137)
+	tThree = Char(217) + Char(163)
+	tBeh = Char(216) + Char(168)
+	tFatha = Char(217) + Char(142)
+	tTatweel = Char(217) + Char(128)
+	tAcute = Char(204) + Char(129)
+	tCopy = Char(194) + Char(169)
+	tAlpha = Char(206) + Char(177)
+	Chk("isempty(a) = 0",                                                  stzenginestringisempty(EStr("a")), 0)
+	Chk("isnumeric(12a) = 0",                                              stzenginestringisnumeric(EStr("12a")), 0)
+	Chk("isnumeric of the empty string = 0",                               stzenginestringisnumeric(EStr("")), 0)
+	Chk("isnumeric(Arabic-Indic three) = 0: ASCII digits only",            stzenginestringisnumeric(EStr(tThree)), 0)
+	Chk("isdigit(1, Arabic-Indic three) = 1: any Nd codepoint",            stzenginestringisdigit(EStr("1" + tThree)), 1)
+	Chk("isalpha(h e-acute llo) = 1",                                      stzenginestringisalpha(EStr("h" + tE + "llo")), 1)
+	Chk("isalpha(ab1) = 0",                                                stzenginestringisalpha(EStr("ab1")), 0)
+	Chk("ispalindrome(a e-acute a) = 1",                                   stzenginestringispalindrome(EStr("a" + tE + "a")), 1)
+	Chk("ispalindrome(e-acute a e-acute) = 1: codepoints, not bytes",      stzenginestringispalindrome(EStr(tE + "a" + tE)), 1)
+	Chk("ispalindrome(ab e-acute) = 0",                                    stzenginestringispalindrome(EStr("ab" + tE)), 0)
+	Chk("isascii(e-acute) = 0",                                            stzenginestringisascii(EStr(tE)), 0)
+	Chk("isuppercase(ABC 123) = 1: what is not a letter is skipped",       stzenginestringisuppercase(EStr("ABC 123")), 1)
+	Chk("isuppercase(123) = 0: no letter",                                 stzenginestringisuppercase(EStr("123")), 0)
+	Chk("islowercase(e-acute t e-acute) = 1",                              stzenginestringislowercase(EStr(tE + "t" + tE)), 1)
+	Chk("iswhitespace(tab, line feed, space) = 1",                         stzenginestringiswhitespace(EStr(Char(9) + Char(10) + " ")), 1)
+	Chk("iswhitespace of the empty string = 0",                            stzenginestringiswhitespace(EStr("")), 0)
+	Chk("isonlytype(ABC, 3 upper) = 1",                                    stzenginestringisonlytype(EStr("ABC"), 3), 1)
+	Chk("isonlytype(AbC, 3 upper) = 0",                                    stzenginestringisonlytype(EStr("AbC"), 3), 0)
+	Chk("isonlytype(abc, 42) = 0: no such type",                           stzenginestringisonlytype(EStr("abc"), 42), 0)
+	Chk("isonlytype(Arabic-Indic three, 1; 9 number) = 1",                 stzenginestringisonlytype(EStr(tThree + "1"), 9), 1)
+	Chk("istitlecase(Hello world) = 0",                                    stzenginestringistitlecase(EStr("Hello world")), 0)
+	Chk("istitlecase(Hello-World) = 0: only a space starts a word",        stzenginestringistitlecase(EStr("Hello-World")), 0)
+	Chk("istitlecase(123) = 0: no letter",                                 stzenginestringistitlecase(EStr("123")), 0)
+	Chk("containschar(h e-acute, 233) = 1: a codepoint number",            stzenginestringcontainschar(EStr("h" + tE), 233), 1)
+	Chk("containschar(h e-acute, 195) = 0: a lead byte is no codepoint",   stzenginestringcontainschar(EStr("h" + tE), 195), 0)
+	Chk("isword(12345) = 0: digits alone",                                 stzenginestringisword(EStr("12345")), 0)
+	Chk("isword(hello world) = 0",                                         stzenginestringisword(EStr("hello world")), 0)
+	Chk("isword(beh, fatha, tatweel) = 1",                                 stzenginestringisword(EStr(tBeh + tFatha + tTatweel)), 1)
+	Chk("isnumericstring(+) = 0: a sign alone",                            stzenginestringisnumericstring(EStr("+")), 0)
+	Chk("isnumericstring(-, Arabic-Indic three, 2) = 1",                   stzenginestringisnumericstring(EStr("-" + tThree + "2")), 1)
+	Chk("isnumericstring(1.5) = 0",                                        stzenginestringisnumericstring(EStr("1.5")), 0)
+	Chk("ishexstring(0x) = 0: a prefix alone",                             stzenginestringishexstring(EStr("0x")), 0)
+	Chk("ishexstring(cafe) = 1",                                           stzenginestringishexstring(EStr("cafe")), 1)
+	Chk("ishexstring(0xG1) = 0",                                           stzenginestringishexstring(EStr("0xG1")), 0)
+	Chk("isbinarystring(102) = 0",                                         stzenginestringisbinarystring(EStr("102")), 0)
+	Chk("isoctalstring(0O78) = 0",                                         stzenginestringisoctalstring(EStr("0O78")), 0)
+	Chk("ischarssortedasc(aab e-acute) = 1: 97 97 98 233",                 stzenginestringischarssortedasc(EStr("aab" + tE)), 1)
+	Chk("ischarssortedasc of the empty string = 1",                        stzenginestringischarssortedasc(EStr("")), 1)
+	Chk("ischarssorteddesc(abc) = 0",                                      stzenginestringischarssorteddesc(EStr("abc")), 0)
+	Chk("containsanyof(abc, the empty text) = 0",                          stzenginestringcontainsanyof(EStr("abc"), ""), 0)
+	Chk("containsallof(abc, the empty text) = 1",                          stzenginestringcontainsallof(EStr("abc"), ""), 1)
+	Chk("containsallof(abc, ad) = 0",                                      stzenginestringcontainsallof(EStr("abc"), "ad"), 0)
+	Chk("containsanyof(ABC, a) = 0: with case",                            stzenginestringcontainsanyof(EStr("ABC"), "a"), 0)
+	Chk("containsanyofcs(ABC, a, 0) = 1: without case",                    stzenginestringcontainsanyofcs(EStr("ABC"), "a", 0), 1)
+	Chk("containsanyofcs(caf E-acute, e-acute, 0) = 1",                    stzenginestringcontainsanyofcs(EStr("caf" + tEc), tE, 0), 1)
+	Chk("containsanyofcs(caf E-acute, e-acute, 1) = 0",                    stzenginestringcontainsanyofcs(EStr("caf" + tEc), tE, 1), 0)
+	Chk("containsonly(abc, ab) = 0",                                       stzenginestringcontainsonly(EStr("abc"), "ab"), 0)
+	Chk("containsonly(the empty string, the empty text) = 1",              stzenginestringcontainsonly(EStr(""), ""), 1)
+	Chk("containsonly(a, the empty text) = 0",                             stzenginestringcontainsonly(EStr("a"), ""), 0)
+	Chk("containsonlycs(AbA, ab, 0) = 1",                                  stzenginestringcontainsonlycs(EStr("AbA"), "ab", 0), 1)
+	Chk("containsonly(e-acute a, a e-acute) = 1: whole codepoints",        stzenginestringcontainsonly(EStr(tE + "a"), "a" + tE), 1)
+	Chk("isalphanumeric(abc-1) = 0",                                       stzenginestringisalphanumeric(EStr("abc-1")), 0)
+	Chk("isblank of the empty string = 1",                                 stzenginestringisblank(EStr("")), 1)
+	Chk("isblank( a ) = 0",                                                stzenginestringisblank(EStr(" a ")), 0)
+	Chk("isidentifier(1abc) = 0",                                          stzenginestringisidentifier(EStr("1abc")), 0)
+	Chk("isidentifier(e-acute t e-acute _2) = 1: Unicode letters",         stzenginestringisidentifier(EStr(tE + "t" + tE + "_2")), 1)
+	Chk("isanagram(ab, abb) = 0",                                          stzenginestringisanagram(EStr("ab"), EStr("abb")), 0)
+	Chk("isanagram of two empty strings = 1",                              stzenginestringisanagram(EStr(""), EStr("")), 1)
+	Chk("isanagram(Listen, Silent) = 0: with case",                        stzenginestringisanagram(EStr("Listen"), EStr("Silent")), 0)
+	Chk("ispangram(a to y) = 0: 25 bytes",                                 stzenginestringispangram(EStr("abcdefghijklmnopqrstuvwxy")), 0)
+	Chk("ispangram(A to Z) = 1",                                           stzenginestringispangram(EStr("ABCDEFGHIJKLMNOPQRSTUVWXYZ")), 1)
+	Chk("isbalanced((]) = 0",                                              stzenginestringisbalanced(EStr("(]")), 0)
+	Chk("isbalanced()() = 0",                                              stzenginestringisbalanced(EStr(")(")), 0)
+	Chk("isbalanced(() = 0",                                               stzenginestringisbalanced(EStr("((")), 0)
+	Chk("isbalanced of the empty string = 1",                              stzenginestringisbalanced(EStr("")), 1)
+	Chk("isbalanced of 1025 ( then 1025 ) = 1: any depth",                 stzenginestringisbalanced(EStr(Copy("(", 1025) + Copy(")", 1025))), 1)
+	Chk("isemaillike(a@b.c) = 1",                                          stzenginestringisemaillike(EStr("a@b.c")), 1)
+	Chk("isemaillike(a@@b.c) = 0",                                         stzenginestringisemaillike(EStr("a@@b.c")), 0)
+	Chk("isemaillike(@ab.c) = 0",                                          stzenginestringisemaillike(EStr("@ab.c")), 0)
+	Chk("isemaillike(ab@.c) = 0",                                          stzenginestringisemaillike(EStr("ab@.c")), 0)
+	Chk("isemaillike(ab@c.) = 0",                                          stzenginestringisemaillike(EStr("ab@c.")), 0)
+	Chk("isemaillike(ab@cd) = 0",                                          stzenginestringisemaillike(EStr("ab@cd")), 0)
+	Chk("isurllike(http://a) = 1",                                         stzenginestringisurllike(EStr("http://a")), 1)
+	Chk("isurllike(ftp://a) = 0",                                          stzenginestringisurllike(EStr("ftp://a")), 0)
+	Chk("isurllike(HTTP://a) = 0",                                         stzenginestringisurllike(EStr("HTTP://a")), 0)
+	Chk("isfloat(.5) = 1",                                                 stzenginestringisfloat(EStr(".5")), 1)
+	Chk("isfloat(5.) = 1",                                                 stzenginestringisfloat(EStr("5.")), 1)
+	Chk("isfloat(.) = 0",                                                  stzenginestringisfloat(EStr(".")), 0)
+	Chk("isfloat(1.2.3) = 0",                                              stzenginestringisfloat(EStr("1.2.3")), 0)
+	Chk("isfloat(-0.5) = 1",                                               stzenginestringisfloat(EStr("-0.5")), 1)
+	Chk("isfloat(12) = 0: no dot",                                         stzenginestringisfloat(EStr("12")), 0)
+	Chk("iscamelcase(Camel) = 0",                                          stzenginestringiscamelcase(EStr("Camel")), 0)
+	Chk("iscamelcase(camel) = 0: no upper case letter",                    stzenginestringiscamelcase(EStr("camel")), 0)
+	Chk("iscamelcase(camel_Case) = 0",                                     stzenginestringiscamelcase(EStr("camel_Case")), 0)
+	Chk("issnakecase(a1_b2) = 1",                                          stzenginestringissnakecase(EStr("a1_b2")), 1)
+	Chk("issnakecase(snake__case) = 0",                                    stzenginestringissnakecase(EStr("snake__case")), 0)
+	Chk("issnakecase(snake_) = 0",                                         stzenginestringissnakecase(EStr("snake_")), 0)
+	Chk("issnakecase(snake) = 0: one word",                                stzenginestringissnakecase(EStr("snake")), 0)
+	Chk("issnakecase(Snake_case) = 0",                                     stzenginestringissnakecase(EStr("Snake_case")), 0)
+	Chk("iskebabcase(a-b-c) = 1",                                          stzenginestringiskebabcase(EStr("a-b-c")), 1)
+	Chk("iskebabcase(a--b) = 0",                                           stzenginestringiskebabcase(EStr("a--b")), 0)
+	Chk("ispalindromewords(a b a) = 1",                                    stzenginestringispalindromewords(EStr("a b a")), 1)
+	Chk("ispalindromewords(a b c) = 0",                                    stzenginestringispalindromewords(EStr("a b c")), 0)
+	Chk("ispalindromewords(  dog   cat  dog ) = 1: runs of spaces",        stzenginestringispalindromewords(EStr("  dog   cat  dog ")), 1)
+	Chk("ispalindromewords of the empty string = 1",                       stzenginestringispalindromewords(EStr("")), 1)
+	Chk("ispalindromewords(256 words a, then b) = 0: every word judged",   stzenginestringispalindromewords(EStr(Copy("a ", 256) + "b")), 0)
+	Chk("isisogram(Alpha) = 0: A and a",                                   stzenginestringisisogram(EStr("Alpha")), 0)
+	Chk("isisogram(abc-d) = 1",                                            stzenginestringisisogram(EStr("abc-d")), 1)
+	Chk("containslatin(e-acute) = 1: lead byte C3",                        stzenginestringcontainslatin(EStr(tE)), 1)
+	Chk("containslatin(beh) = 0",                                          stzenginestringcontainslatin(EStr(tBeh)), 0)
+	Chk("containslatin(alpha) = 0",                                        stzenginestringcontainslatin(EStr(tAlpha)), 0)
+	Chk("containsarabic(a beh) = 1",                                       stzenginestringcontainsarabic(EStr("a" + tBeh)), 1)
+	Chk("containsarabic(abc) = 0",                                         stzenginestringcontainsarabic(EStr("abc")), 0)
+	Chk("hasmixedcase(ab) = 0",                                            stzenginestringhasmixedcase(EStr("ab")), 0)
+	Chk("hasmixedcase(e-acute A) = 1",                                     stzenginestringhasmixedcase(EStr(tE + "A")), 1)
+	Chk("ispunctuation(a.) = 0",                                           stzenginestringispunctuation(EStr("a.")), 0)
+	Chk("issymbol(the copyright sign) = 1",                                stzenginestringissymbol(EStr(tCopy)), 1)
+	Chk("ismark(e, a combining acute) = 0: e is no mark",                  stzenginestringismark(EStr("e" + tAcute)), 0)
+	Chk("iscontrol(tab, a) = 0",                                           stzenginestringiscontrol(EStr(Char(9) + "a")), 0)
+	Chk("haspunctuation(abc) = 0",                                         stzenginestringhaspunctuation(EStr("abc")), 0)
+	Chk("hassymbol(abc) = 0",                                              stzenginestringhassymbol(EStr("abc")), 0)
+	Chk("hasmark(abc) = 0",                                                stzenginestringhasmark(EStr("abc")), 0)
+end
+
+# ---- E2: compare (44) -----------------------------------------------------------------------------------------------------
+
+func SceneE2
+	tE = Char(195) + Char(169)
+	tEc = Char(195) + Char(137)
+	tSz = Char(195) + Char(159)
+	tCopy = Char(194) + Char(169)
+	xSame = EStr("same")
+	Chk("compare(abc, abc) = 0",                                           stzenginestringcompare(EStr("abc"), EStr("abc")), 0)
+	Chk("compare(abd, abc) = 1",                                           stzenginestringcompare(EStr("abd"), EStr("abc")), 1)
+	Chk("compare(ab, abc) = -1: a prefix comes first",                     stzenginestringcompare(EStr("ab"), EStr("abc")), -1)
+	Chk("compare(abc, ab) = 1",                                            stzenginestringcompare(EStr("abc"), EStr("ab")), 1)
+	Chk("compare of two empty strings = 0",                                stzenginestringcompare(EStr(""), EStr("")), 0)
+	Chk("compare(z, e-acute) = -1: 122 before 233",                        stzenginestringcompare(EStr("z"), EStr(tE)), -1)
+	Chk("compare(e-acute, f) = 1",                                         stzenginestringcompare(EStr(tE), EStr("f")), 1)
+	Chk("compare of one string with itself = 0",                           stzenginestringcompare(xSame, xSame), 0)
+	Chk("comparecs(ABC, abd, 0) = -1: without case",                       stzenginestringcomparecs(EStr("ABC"), EStr("abd"), 0), -1)
+	Chk("comparecs(ABC, abc, 1) = -1: A (65) before a (97)",               stzenginestringcomparecs(EStr("ABC"), EStr("abc"), 1), -1)
+	Chk("comparecs(STRASSE, strasse with sharp s, 0) = 0: the case fold",  stzenginestringcomparecs(EStr("STRASSE"), EStr("stra" + tSz + "e"), 0), 0)
+	Chk("prefixcount(abababx, ab) = 3",                                    stzenginestringprefixcount(EStr("abababx"), "ab"), 3)
+	Chk("prefixcount(ab, ab) = 1",                                         stzenginestringprefixcount(EStr("ab"), "ab"), 1)
+	Chk("prefixcount(aaa, aa) = 1: repetitions do not overlap",            stzenginestringprefixcount(EStr("aaa"), "aa"), 1)
+	Chk("prefixcount(abc, the empty text) = 0",                            stzenginestringprefixcount(EStr("abc"), ""), 0)
+	Chk("prefixcount(x, ab) = 0",                                          stzenginestringprefixcount(EStr("x"), "ab"), 0)
+	Chk("suffixcount(xababab, ab) = 3",                                    stzenginestringsuffixcount(EStr("xababab"), "ab"), 3)
+	Chk("suffixcount(e-acute e-acute, e-acute) = 2",                       stzenginestringsuffixcount(EStr(tE + tE), tE), 2)
+	Chk("prefixcountcs(ABABx, ab, 0) = 2",                                 stzenginestringprefixcountcs(EStr("ABABx"), "ab", 0), 2)
+	Chk("suffixcountcs(xABab, Ab, 0) = 2",                                 stzenginestringsuffixcountcs(EStr("xABab"), "Ab", 0), 2)
+	Chk("commonprefix(h e-acute llo, h e-acute lp) = h e-acute l",         DataOf(stzenginestringcommonprefix(EStr("h" + tE + "llo"), EStr("h" + tE + "lp"))), "h" + tE + "l")
+	Chk("commonprefix(abc, xyz) = the empty text",                         DataOf(stzenginestringcommonprefix(EStr("abc"), EStr("xyz"))), "")
+	Chk("commonprefix(e-acute, E-acute) = empty: whole codepoints",        DataOf(stzenginestringcommonprefix(EStr(tE), EStr(tEc))), "")
+	Chk("longestcommonprefix(e-acute, E-acute) = the byte C3: bytes",      DataOf(stzenginestringlongestcommonprefix(EStr(tE), EStr(tEc))), Char(195))
+	Chk("commonsuffix(caf e-acute, th e-acute) = e-acute",                 DataOf(stzenginestringcommonsuffix(EStr("caf" + tE), EStr("th" + tE))), tE)
+	Chk("commonsuffix(e-acute, copyright) = empty: they share only A9",    DataOf(stzenginestringcommonsuffix(EStr(tE), EStr(tCopy))), "")
+	Chk("longestcommonsuffix(e-acute, copyright) = the byte A9",           DataOf(stzenginestringlongestcommonsuffix(EStr(tE), EStr(tCopy))), Char(169))
+	Chk("commonsuffix(the empty string, a) = the empty text",              DataOf(stzenginestringcommonsuffix(EStr(""), EStr("a"))), "")
+	Chk("commonprefixcs(Stra sharp-s e, STRASSE, 0) = all of the first",   DataOf(stzenginestringcommonprefixcs(EStr("Stra" + tSz + "e"), EStr("STRASSE"), 0)), "Stra" + tSz + "e")
+	Chk("commonsuffixcs(WALKING, talking, 0) = ALKING",                    DataOf(stzenginestringcommonsuffixcs(EStr("WALKING"), EStr("talking"), 0)), "ALKING")
+	Chk("commonchars(a e-acute b, e-acute b a) = ab: ASCII bytes",         DataOf(stzenginestringcommonchars(EStr("a" + tE + "b"), EStr(tE + "ba"))), "ab")
+	Chk("commoncharscs(a e-acute b, E-acute B, 0) = e-acute b",            DataOf(stzenginestringcommoncharscs(EStr("a" + tE + "b"), EStr(tEc + "B"), 0)), tE + "b")
+	Chk("commonchars(aab, ba) = ab: each once",                            DataOf(stzenginestringcommonchars(EStr("aab"), EStr("ba"))), "ab")
+	Chk("diffchars(hello, world) = he",                                    DataOf(stzenginestringdiffchars(EStr("hello"), EStr("world"))), "he")
+	Chk("diffchars(e-acute a, E-acute) = the byte A9, a: bytes",           DataOf(stzenginestringdiffchars(EStr(tE + "a"), EStr(tEc))), Char(169) + "a")
+	Chk("diffcharscs(e-acute a, E-acute, 0) = a",                          DataOf(stzenginestringdiffcharscs(EStr(tE + "a"), EStr(tEc), 0)), "a")
+	Chk("commonality(aabbc, cab) = 3",                                     stzenginestringcommonality(EStr("aabbc"), EStr("cab")), 3)
+	Chk("commonality(e-acute, E-acute) = 1: the lead byte C3",             stzenginestringcommonality(EStr(tE), EStr(tEc)), 1)
+	Chk("commonalitycs(e-acute, E-acute, 0) = 1",                          stzenginestringcommonalitycs(EStr(tE), EStr(tEc), 0), 1)
+	Chk("hammingweight(e-acute) = 8: C3 and A9 have 4 bits each",          stzenginestringhammingweight(EStr(tE)), 8)
+	Chk("hammingweight of the empty string = 0",                           stzenginestringhammingweight(EStr("")), 0)
+	Chk("longestcommonprefixcs(ABc, abd, 0) = AB",                         DataOf(stzenginestringlongestcommonprefixcs(EStr("ABc"), EStr("abd"), 0)), "AB")
+	Chk("longestcommonsuffixcs(xBC, ybc, 0) = BC",                         DataOf(stzenginestringlongestcommonsuffixcs(EStr("xBC"), EStr("ybc"), 0)), "BC")
+	Chk("longestcommonsuffix(ab, the empty string) = the empty text",      DataOf(stzenginestringlongestcommonsuffix(EStr("ab"), EStr(""))), "")
+end
+
+# ---- E3: transform (51) ---------------------------------------------------------------------------------------------------
+# I-dot (U+0130) is C4 B0 and lowers to i and the combining dot above (CC 87); sharp s (U+00DF) is C3 9F; noon D9 86;
+# the dotless i C4 B1, dotless j C8 B7, dotless beh D9 AE (U+066E), noon ghunna DA BA (U+06BA).
+
+func SceneE3
+	tE = Char(195) + Char(169)
+	tEc = Char(195) + Char(137)
+	tSz = Char(195) + Char(159)
+	tIdot = Char(196) + Char(176)
+	tNoon = Char(217) + Char(134)
+	tBeh = Char(216) + Char(168)
+	tTooth = Char(217) + Char(174)
+	tGhunna = Char(218) + Char(186)
+	tLf = Char(10)
+	Chk("toupper(h e-acute llo) = H E-acute LLO",                          DataOf(stzenginestringtoupper(EStr("h" + tE + "llo"))), "H" + tEc + "LLO")
+	Chk("toupper(stra sharp-s e) = STRASSE",                               DataOf(stzenginestringtoupper(EStr("stra" + tSz + "e"))), "STRASSE")
+	Chk("toupper of the empty string = the empty text",                    DataOf(stzenginestringtoupper(EStr(""))), "")
+	Chk("tolower(ABC E-acute) = abc e-acute",                              DataOf(stzenginestringtolower(EStr("ABC" + tEc))), "abc" + tE)
+	Chk("tolower(I-dot) = i and a combining dot above",                    DataOf(stzenginestringtolower(EStr(tIdot))), "i" + Char(204) + Char(135))
+	Chk("totitle(hELLO wORLD) = Hello World",                              DataOf(stzenginestringtotitle(EStr("hELLO wORLD"))), "Hello World")
+	Chk("totitle(x1y z) = X1y Z: a digit continues a word",                DataOf(stzenginestringtotitle(EStr("x1y z"))), "X1y Z")
+	Chk("foldcase(Stra sharp-s e) = strasse",                              DataOf(stzenginestringfoldcase(EStr("Stra" + tSz + "e"))), "strasse")
+	Chk("foldcase of the empty string = the empty text",                   DataOf(stzenginestringfoldcase(EStr(""))), "")
+	Chk("swapcase(h e-acute LLO) = H E-acute llo",                         DataOf(stzenginestringswapcase(EStr("h" + tE + "LLO"))), "H" + tEc + "llo")
+	Chk("swapcase(a1 B) = A1 b",                                           DataOf(stzenginestringswapcase(EStr("a1 B"))), "A1 b")
+	Chk("swapcase(sharp s) = SS",                                          DataOf(stzenginestringswapcase(EStr(tSz))), "SS")
+	Chk("capitalizefirst(e-acute t e-acute) = as it is: ASCII only",       DataOf(stzenginestringcapitalizefirst(EStr(tE + "t" + tE))), tE + "t" + tE)
+	Chk("capitalizefirst of the empty string = the empty text",            DataOf(stzenginestringcapitalizefirst(EStr(""))), "")
+	Chk("decapitalizefirst(ABC) = aBC",                                    DataOf(stzenginestringdecapitalizefirst(EStr("ABC"))), "aBC")
+	Chk("tocamelcase(Hello World) = helloWorld",                           DataOf(stzenginestringtocamelcase(EStr("Hello World"))), "helloWorld")
+	Chk("tocamelcase(my_var-name) = myVarName",                            DataOf(stzenginestringtocamelcase(EStr("my_var-name"))), "myVarName")
+	Chk("tocamelcase(ABC) = aBC: the first lowered, the rest as written",  DataOf(stzenginestringtocamelcase(EStr("ABC"))), "aBC")
+	Chk("tosnakecase(Hello World) = hello_world",                          DataOf(stzenginestringtosnakecase(EStr("Hello World"))), "hello_world")
+	Chk("tosnakecase(HTTPServer) = httpserver: no lower-to-upper step",    DataOf(stzenginestringtosnakecase(EStr("HTTPServer"))), "httpserver")
+	Chk("tosnakecase(a-b c) = a_b_c",                                      DataOf(stzenginestringtosnakecase(EStr("a-b c"))), "a_b_c")
+	Chk("tokebabcase(my_var Name) = my-var-name",                          DataOf(stzenginestringtokebabcase(EStr("my_var Name"))), "my-var-name")
+	Chk("topascalcase(hello_world-foo bar) = HelloWorldFooBar",            DataOf(stzenginestringtopascalcase(EStr("hello_world-foo bar"))), "HelloWorldFooBar")
+	Chk("topascalcase(helloWorld) = HelloWorld",                           DataOf(stzenginestringtopascalcase(EStr("helloWorld"))), "HelloWorld")
+	Chk("topascalcase(HELLO) = Hello",                                     DataOf(stzenginestringtopascalcase(EStr("HELLO"))), "Hello")
+	Chk("topascalcase of the empty string = the empty text",               DataOf(stzenginestringtopascalcase(EStr(""))), "")
+	Chk("capitalizewords(hello  wORLD) = Hello  WORLD: the rest as written", DataOf(stzenginestringcapitalizewords(EStr("hello  wORLD"))), "Hello  WORLD")
+	Chk("capitalizewords(e-acute t e-acute x) = E-acute t e-acute X",      DataOf(stzenginestringcapitalizewords(EStr(tE + "t" + tE + " x"))), tEc + "t" + tE + " X")
+	Chk("tosentencecase(123 abc DEF) = 123 Abc def",                       DataOf(stzenginestringtosentencecase(EStr("123 abc DEF"))), "123 Abc def")
+	Chk("tosentencecase(e-acute COLE) = e-acute cole",                     DataOf(stzenginestringtosentencecase(EStr(tE + "COLE"))), tE + "cole")
+	Chk("toalternatingcase(hello world) = hElLo WoRlD: letters in turn",   DataOf(stzenginestringtoalternatingcase(EStr("hello world"))), "hElLo WoRlD")
+	Chk("tospongebobcase(hello world) = HeLlO wOrLd",                      DataOf(stzenginestringtospongebobcase(EStr("hello world"))), "HeLlO wOrLd")
+	Chk("totitlecasestrict(the CAT, line feed, sat) = The Cat, Sat",       DataOf(stzenginestringtotitlecasestrict(EStr("the CAT" + tLf + "sat"))), "The Cat" + tLf + "Sat")
+	Chk("totitlecasestrict(x-ray y) = X-ray Y",                            DataOf(stzenginestringtotitlecasestrict(EStr("x-ray y"))), "X-ray Y")
+	Chk("todotcase(HelloWorld) = hello.world",                             DataOf(stzenginestringtodotcase(EStr("HelloWorld"))), "hello.world")
+	Chk("todotcase(a__b) = a.b",                                           DataOf(stzenginestringtodotcase(EStr("a__b"))), "a.b")
+	Chk("topathcase(my-file name) = my/file/name",                         DataOf(stzenginestringtopathcase(EStr("my-file name"))), "my/file/name")
+	Chk("toconstantcase(hello world-x) = HELLO_WORLD_X",                   DataOf(stzenginestringtoconstantcase(EStr("hello world-x"))), "HELLO_WORLD_X")
+	Chk("toconstantcase(HTTPServer) = HTTPSERVER",                         DataOf(stzenginestringtoconstantcase(EStr("HTTPServer"))), "HTTPSERVER")
+	Chk("toconstantcase(  a) = A",                                         DataOf(stzenginestringtoconstantcase(EStr("  a"))), "A")
+	Chk("dotless(i j e-acute) = dotless i, dotless j, e",                  DataOf(stzenginestringdotless(EStr("ij" + tE))), Char(196) + Char(177) + Char(200) + Char(183) + "e")
+	Chk("dotless(noon beh) = dotless beh twice: noon joins forward",       DataOf(stzenginestringdotless(EStr(tNoon + tBeh))), tTooth + tTooth)
+	Chk("dotless(noon) = noon ghunna: a final noon",                       DataOf(stzenginestringdotless(EStr(tNoon))), tGhunna)
+	Chk("dotless(noon, space) = noon ghunna, space",                       DataOf(stzenginestringdotless(EStr(tNoon + " "))), tGhunna + " ")
+	Chk("dotless(abc) = abc",                                              DataOf(stzenginestringdotless(EStr("abc"))), "abc")
+	Chk("groupinsert(1234567, comma, 3, 0) = 123,456,7: from the left",    DataOf(stzenginestringgroupinsert(EStr("1234567"), ",", 3, 0)), "123,456,7")
+	Chk("groupinsert(123456, space, 3, 1) = 123 456",                      DataOf(stzenginestringgroupinsert(EStr("123456"), " ", 3, 1)), "123 456")
+	Chk("groupinsert(abc, comma, 0, 0) = abc: a step of 0",                DataOf(stzenginestringgroupinsert(EStr("abc"), ",", 0, 0)), "abc")
+	Chk("groupinsert(abc, the empty text, 1, 0) = abc",                    DataOf(stzenginestringgroupinsert(EStr("abc"), "", 1, 0)), "abc")
+	Chk("groupinsert(4 e-acute, -, 2, 0): codepoints, not bytes",          DataOf(stzenginestringgroupinsert(EStr(tE + tE + tE + tE), "-", 2, 0)), tE + tE + "-" + tE + tE)
+	Chk("groupinsert(ab, --, 1, 0) = a--b",                                DataOf(stzenginestringgroupinsert(EStr("ab"), "--", 1, 0)), "a--b")
+end
+
+# ---- E4: the null handle (49) ---------------------------------------------------------------------------------------------
+
+func SceneE4
+	Chk("toupper(0) = an empty string",                                    DataOf(stzenginestringtoupper(0)), "")
+	Chk("tolower(0) = an empty string",                                    DataOf(stzenginestringtolower(0)), "")
+	Chk("totitle(0) = an empty string",                                    DataOf(stzenginestringtotitle(0)), "")
+	Chk("foldcase(0) = an empty string",                                   DataOf(stzenginestringfoldcase(0)), "")
+	Chk("tocamelcase(0) = an empty string",                                DataOf(stzenginestringtocamelcase(0)), "")
+	Chk("tosnakecase(0) = an empty string",                                DataOf(stzenginestringtosnakecase(0)), "")
+	Chk("tokebabcase(0) = an empty string",                                DataOf(stzenginestringtokebabcase(0)), "")
+	Chk("swapcase(0) = 0",                                                 stzenginestringswapcase(0), 0)
+	Chk("dotless(0) = 0",                                                  stzenginestringdotless(0), 0)
+	Chk("groupinsert(0, comma, 3, 0) = 0",                                 stzenginestringgroupinsert(0, ",", 3, 0), 0)
+	Chk("capitalizefirst(0) = 0",                                          stzenginestringcapitalizefirst(0), 0)
+	Chk("decapitalizefirst(0) = 0",                                        stzenginestringdecapitalizefirst(0), 0)
+	Chk("topascalcase(0) = 0",                                             stzenginestringtopascalcase(0), 0)
+	Chk("capitalizewords(0) = 0",                                          stzenginestringcapitalizewords(0), 0)
+	Chk("tosentencecase(0) = 0",                                           stzenginestringtosentencecase(0), 0)
+	Chk("toalternatingcase(0) = 0",                                        stzenginestringtoalternatingcase(0), 0)
+	Chk("totitlecasestrict(0) = 0",                                        stzenginestringtotitlecasestrict(0), 0)
+	Chk("tospongebobcase(0) = 0",                                          stzenginestringtospongebobcase(0), 0)
+	Chk("todotcase(0) = 0",                                                stzenginestringtodotcase(0), 0)
+	Chk("topathcase(0) = 0",                                               stzenginestringtopathcase(0), 0)
+	Chk("toconstantcase(0) = 0",                                           stzenginestringtoconstantcase(0), 0)
+	Chk("commonprefix(0, a) = 0",                                          stzenginestringcommonprefix(0, EStr("a")), 0)
+	Chk("commonsuffix(a, 0) = 0",                                          stzenginestringcommonsuffix(EStr("a"), 0), 0)
+	Chk("commonchars(0, a) = 0",                                           stzenginestringcommonchars(0, EStr("a")), 0)
+	Chk("longestcommonprefix(0, a) = 0",                                   stzenginestringlongestcommonprefix(0, EStr("a")), 0)
+	Chk("longestcommonsuffixcs(a, 0, 1) = 0",                              stzenginestringlongestcommonsuffixcs(EStr("a"), 0, 1), 0)
+	Chk("diffchars(0, a) = 0",                                             stzenginestringdiffchars(0, EStr("a")), 0)
+	Chk("compare(0, a) = -2",                                              stzenginestringcompare(0, EStr("a")), -2)
+	Chk("compare(a, 0) = -2",                                              stzenginestringcompare(EStr("a"), 0), -2)
+	Chk("comparecs(0, 0, 0) = -2",                                         stzenginestringcomparecs(0, 0, 0), -2)
+	Chk("prefixcount(0, a) = 0",                                           stzenginestringprefixcount(0, "a"), 0)
+	Chk("commonality(0, a) = 0",                                           stzenginestringcommonality(0, EStr("a")), 0)
+	Chk("hammingweight(0) = 0",                                            stzenginestringhammingweight(0), 0)
+	Chk("isanagram(0, a) = 0",                                             stzenginestringisanagram(0, EStr("a")), 0)
+	Chk("isempty(0) = 1",                                                  stzenginestringisempty(0), 1)
+	Chk("isascii(0) = 1",                                                  stzenginestringisascii(0), 1)
+	Chk("isblank(0) = 1",                                                  stzenginestringisblank(0), 1)
+	Chk("containsonly(0, a) = 1",                                          stzenginestringcontainsonly(0, "a"), 1)
+	Chk("isbalanced(0) = 1",                                               stzenginestringisbalanced(0), 1)
+	Chk("isnumeric(0) = 0",                                                stzenginestringisnumeric(0), 0)
+	Chk("ispalindrome(0) = 0",                                             stzenginestringispalindrome(0), 0)
+	Chk("ischarssortedasc(0) = 0",                                         stzenginestringischarssortedasc(0), 0)
+	Chk("ispalindromewords(0) = 0",                                        stzenginestringispalindromewords(0), 0)
+	Chk("isisogram(0) = 0",                                                stzenginestringisisogram(0), 0)
+	Chk("containsallof(0, the empty text) = 0",                            stzenginestringcontainsallof(0, ""), 0)
+	Chk("isempty(the empty text) = 1: no string",                          stzenginestringisempty(""), 1)
+	Chk("compare(the empty text, the empty text) = -2: no strings",        stzenginestringcompare("", ""), -2)
+	Chk("toupper(the empty text) = an empty string",                       DataOf(stzenginestringtoupper("")), "")
+	Chk("swapcase(the empty text) = 0",                                    stzenginestringswapcase(""), 0)
+end
+
+# ---- E5: the input rule (18) ----------------------------------------------------------------------------------------------
+# The cases are written in string_refusal_e.haro; each is named here by its word.
+
+func SceneE5
+	ChkRefused("isonlytype(h, 1.5): a fraction of a type", "e", "fractype")
+	ChkRefused("isonlytype(h, 2147483648): past the largest i32", "e", "bigtype")
+	ChkRefused("containschar(h, 2147483648): a codepoint past the largest i32", "e", "bigcp")
+	ChkRefused("groupinsert(h, comma, -1, 0): a negative step", "e", "negstep")
+	ChkRefused("groupinsert(h, comma, 2.5, 0): a fraction of a step", "e", "fracstep")
+	ChkRefused("groupinsert(h, comma, 2, 2147483648): backward past the largest i32", "e", "bigback")
+	ChkRefused("groupinsert(h, 42, 2, 0): a number where the separator text is wanted", "e", "numsep")
+	ChkRefused("prefixcount(h, 42): a number where a text is wanted", "e", "numprefix")
+	ChkRefused("comparecs(h, h, " + $tQ + "0" + $tQ + "): a text where the case number is wanted", "e", "textcase")
+	ChkRefused("toupper(): the argument missing", "e", "missing")
+	ChkRefused("compare(h): the second argument missing", "e", "missingsecond")
+	ChkRefused("isempty(h, 1): one argument too many", "e", "extra")
+	ChkRefused("isempty on a freed string's handle", "e", "stale")
+	ChkRefused("isempty(12345): a number that is no handle", "e", "nohandle")
+	ChkRefused("compare(h, a find result's handle): a handle to another kind of object", "e", "foreign")
+	ChkRefused("ispalindrome of the bytes E2 61 62: Zig indexes past the end and stops the host", "e", "palcut")
+	ChkRefused("groupinsert backward of the bytes 80 80: Zig's count goes below zero and stops the host", "e", "groupcut")
+	ChkAnswer("after a refusal the library answers the next call: data(toupper(ok)) = OK", "e", "after", "OK")
+end

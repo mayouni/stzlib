@@ -1,0 +1,744 @@
+# string_guard_c.haro -- part C of the string guard (STRING-SPLIT-01): replace, trim; loaded by string_guard.haro, which
+# holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, DataOf)
+#
+# WHAT THIS IS. Part C's 73 names -- the 51 of replace.zig and the 22 of trim.zig -- compared with values read from
+# engine/src/string/replace.zig, trim.zig and ring_bridge_string.zig at stzlib 9f08c4dec and worked out by hand. A
+# string answer is read through part A's accessor stzenginestringdata.
+#
+# UNITS, as replace.zig and trim.zig count them:
+#   needles, replacements, pad texts and char sets are BYTES; a char set (stripchars, keepchars, replaceanychar,
+#     trimchars) is read codepoint by codepoint
+#   replacerange(h, start, count, s), removerange(h, start, count), removecharat(h, i): CODEPOINTS, start counted
+#     from 1 (0 reads as 1); a start past the end reaches the end
+#   replacecharat(h, i, s), replaceat(h, pos, count, s), insertcp(h, pos, s): CODEPOINTS counted from 1
+#   replacesubstring(h, from, to, s): CODEPOINTS from to to, counted from 1, both included; it answers the null handle
+#     0 for a position below 1, reversed positions or a start past the end
+#   replacenth, replacenthcs: n counts from 1, each occurrence one BYTE after the last (they may overlap)
+#   removenth: n counts from 0, each occurrence one BYTE after the last
+#   replacenthbetween, removenthbetween: nth counts from 0; every *between* function replaces the whole span, the two
+#     delimiters included; an open delimiter with no close after it leaves the rest as it is
+#   removenthword, insertwordat: a word is a run between spaces, counted from 1 (insertwordat puts a word below 1 first
+#     and past the last at the end); the words answered are joined by one space; removeduplicatewords splits at
+#     spaces and tabs
+#   padleft, padright, center, centerpad, ljust, rjust, zfill: widths in CODEPOINTS; padleft and padright repeat the
+#     pad text once per missing codepoint (one space for the empty pad), center pads with a codepoint
+#   leftpad, rightpad: a width in BYTES, padded with ONE byte, the first of the pad text read as a C string (NUL for
+#     the empty text)
+#   indent: spaces after each line feed; tabexpand(h, n): n spaces a tab (the text as it is below 1); expandtabs:
+#     4 below 1
+#   a case argument of 0 compares without case (a case-folded comparison); replacemanycs takes its olds and news as
+#     texts separated by NUL, a missing new being the empty text
+# replace, replacecs and insertcp change the string in place and answer nothing; every other name answers a new
+# string.
+# Handles: the null handle 0 is no string; each name answers what Zig answers for it (the null handle, or an empty
+# string of its own -- told apart by appending to it); a stale handle is refused.
+# Divergences from the Zig column, each asserted here as the Rust library answers: removenthword and insertwordat keep
+# every word (Zig reads the first 256 words and drops the rest of the text), removeduplicatewords remembers every word
+# (Zig remembers the first 256, so a later repeat stays), and center with a pad past 2^21 is refused (Zig's cast to u21
+# stops the host).
+#
+# THE LAW. Frozen with string_guard.haro once part C's scenes are written (stzlib-rust batch 5, 2026-12-03), before
+# any library runs under them; never edited to pass.
+#
+# ASSERTION COUNT: 325 -- C0 73, C1 55, C2 64, C3 49, C4 73, C5 11 (children in string_refusal_c.haro).
+
+func PartCCount
+	return 325
+end
+
+func PartC
+	Scene("C0. the seam: each of part C's 73 names answers a call", "c", 0)
+	Scene("C1. replace: codepoints, cases, spans", "c", 1)
+	Scene("C2. remove and insert: types, words, lines", "c", 2)
+	Scene("C3. trim, pad and spaces", "c", 3)
+	Scene("C4. the null handle 0 is no string", "c", 4)
+	Scene("C5. the input rule", "c", 5)
+end
+
+func SceneC(nWhich)
+	if nWhich = 0
+		SceneC0()
+	elseif nWhich = 1
+		SceneC1()
+	elseif nWhich = 2
+		SceneC2()
+	elseif nWhich = 3
+		SceneC3()
+	elseif nWhich = 4
+		SceneC4()
+	else
+		SceneC5()
+	end
+end
+
+func CStr(tText)
+	return stzenginestring(tText)
+end
+
+# the text of a string answer after "!" is appended to it: "!" for an empty string of its own, "" for the null handle
+func COwn(xH)
+	stzenginestringappend(xH, "!")
+	return DataOf(xH)
+end
+
+# the words w<nFrom> to w<nTo>, joined by one space
+func CWords(nFrom, nTo)
+	tW = ""
+	for i = nFrom to nTo
+		if i > nFrom
+			tW = tW + " "
+		end
+		tW = tW + "w" + String(i)
+	end
+	return tW
+end
+
+# ---- C0: the seam (73) ----------------------------------------------------------------------------------------------------
+# S1 is "Hello World 123": H1 e2 l3 l4 o5 _6 W7 o8 r9 l10 d11 _12 1(13) 2(14) 3(15), all ASCII.
+
+func SceneC0
+	tNl = Char(10)
+	vSeam = [
+		["stzenginestringreplacemanycs: l to L and o to 0", "HeLL0 W0rLd 123"], ["stzenginestringreplace: World to There, in place", "Hello There 123"],
+		["stzenginestringreplacerange: codepoints 7 to 11 to There", "Hello There 123"], ["stzenginestringpadleft: 42 to 5 with 0", "00042"],
+		["stzenginestringpadright: hi to 5 with .", "hi..."], ["stzenginestringremoverange: 6 codepoints from 6", "Hello 123"],
+		["stzenginestringtrimleft: the leading spaces of  ab  ", "ab  "], ["stzenginestringtrimright: the trailing spaces of  ab  ", "  ab"],
+		["stzenginestringreplacefirst: the first l to L", "HeLlo World 123"], ["stzenginestringreplacelast: the last l to L", "Hello WorLd 123"],
+		["stzenginestringreplacenth: the second l to L", "HelLo World 123"], ["stzenginestringinsertcp: a comma at codepoint 6, in place", "Hello, World 123"],
+		["stzenginestringremove: every l", "Heo Word 123"], ["stzenginestringremovecharat: codepoint 1", "ello World 123"],
+		["stzenginestringremovecharsoftype: the digits (1)", "Hello World "], ["stzenginestringtrim:  ab  ", "ab"],
+		["stzenginestringreplacecharat: codepoint 1 to J", "Jello World 123"], ["stzenginestringsimplify:  a   b  ", "a b"],
+		["stzenginestringcenter: ab in 6 with *", "**ab**"], ["stzenginestringremoveconsecutiveduplicates: aabbbc", "abc"],
+		["stzenginestringreplacesubstring: codepoints 7 to 11 to There", "Hello There 123"], ["stzenginestringreplacechar: every l (108) to L (76)", "HeLLo WorLd 123"],
+		["stzenginestringremovefirst: the first l", "Helo World 123"], ["stzenginestringremovelast: the last l", "Hello Word 123"],
+		["stzenginestringremoventh: occurrence 1 counted from 0, the second l", "Helo World 123"], ["stzenginestringinsertbeforeeach: < before each -", "a<-b<-c"],
+		["stzenginestringinsertaftereach: > after each -", "a->b->c"], ["stzenginestringinsertbeforeeachcs: - before each x without case", "a-Xb-x"],
+		["stzenginestringinsertaftereachcs: - after each x without case", "aX-bx-"], ["stzenginestringremoveprefix: Hello ", "World 123"],
+		["stzenginestringremovesuffix:  123", "Hello World"], ["stzenginestringsqueezechar: the runs of - (45)", "a-b"],
+		["stzenginestringzfill: 7 to 3", "007"], ["stzenginestringtabexpand: a tab to 2 spaces", "a  b"],
+		["stzenginestringreplaceat: 5 codepoints from 1 to Howdy", "Howdy World 123"], ["stzenginestringcenterpad: x in 4 with -", "-x--"],
+		["stzenginestringremovewhitespace: the two spaces", "HelloWorld123"], ["stzenginestringljust: hi to 4 with .", "hi.."],
+		["stzenginestringrjust: hi to 4 with .", "..hi"], ["stzenginestringindent: two lines by 2", "  a" + tNl + "  b"],
+		["stzenginestringdedent: two lines indented by 2", "a" + tNl + "b"], ["stzenginestringsqueeze: aabbcc", "abc"],
+		["stzenginestringstripchars: l and o", "He Wrd 123"], ["stzenginestringkeepchars: l and o", "llool"],
+		["stzenginestringreplace2: Hello to Bye and 123 to 456", "Bye World 456"], ["stzenginestringreplaceanychar: l and o to *", "He*** W*r*d 123"],
+		["stzenginestringremovebetween: every [ ] span", "abc"], ["stzenginestringremovebetweenall: every [ ] span", "abc"],
+		["stzenginestringreplacebetween: every [ ] span to !", "a!b!c"], ["stzenginestringreplacebetweenall: every [ ] span to !", "a!b!c"],
+		["stzenginestringcollapsespaces:  a   b  ", "a b"], ["stzenginestringremovevowels", "Hll Wrld 123"],
+		["stzenginestringtrimchars: x from both ends of xxabxx", "ab"], ["stzenginestringremoveduplicatewords: a b a c b", "a b c"],
+		["stzenginestringremovepunctuation: a,b.c!", "abc"], ["stzenginestringremoventhword: word 2 of one two three", "one three"],
+		["stzenginestringinsertwordat: two as word 2", "one two three"], ["stzenginestringreplacefirstbetween: the first [ ] span to !", "a!b[y]c"],
+		["stzenginestringreplacenthbetween: span 1 counted from 0 to !", "a[x]b!c"], ["stzenginestringreplacelastbetween: the last [ ] span to !", "a[x]b[y]c!d"],
+		["stzenginestringremovefirstbetween: the first [ ] span", "ab[y]c"], ["stzenginestringremoventhbetween: span 1 counted from 0", "a[x]bc"],
+		["stzenginestringremovelastbetween: the last [ ] span", "a[x]b[y]cd"], ["stzenginestringleftpad: 42 to 5 bytes with 0", "00042"],
+		["stzenginestringrightpad: hi to 5 bytes with .", "hi..."], ["stzenginestringnormalizespaces: spaces and tabs", "a b"],
+		["stzenginestringremoveblanklines: a, spaces, b", "a" + tNl + "b"], ["stzenginestringexpandtabs: a tab to 2 spaces", "x  y"],
+		["stzenginestringreplacecs: WORLD to There without case, in place", "Hello There 123"], ["stzenginestringremovecs: every L without case", "Heo Word 123"],
+		["stzenginestringreplacefirstcs: the first L without case to _", "He_lo World 123"], ["stzenginestringreplacelastcs: the last L without case to _", "Hello Wor_d 123"],
+		["stzenginestringreplacenthcs: the second L without case to _", "Hel_o World 123"]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], C0Call(i), vSeam[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vSeam[i][1] + " raised: " + e
+		end
+	end
+end
+
+func C0Call(nI)
+	tS1 = "Hello World 123"
+	tNl = Char(10)
+	tTab = Char(9)
+	tZ = Char(0)
+	if nI = 1
+		return DataOf(stzenginestringreplacemanycs(CStr(tS1), "l" + tZ + "o", "L" + tZ + "0", 1))
+	elseif nI = 2
+		xS = CStr(tS1)
+		stzenginestringreplace(xS, "World", "There")
+		return DataOf(xS)
+	elseif nI = 3
+		return DataOf(stzenginestringreplacerange(CStr(tS1), 7, 5, "There"))
+	elseif nI = 4
+		return DataOf(stzenginestringpadleft(CStr("42"), 5, "0"))
+	elseif nI = 5
+		return DataOf(stzenginestringpadright(CStr("hi"), 5, "."))
+	elseif nI = 6
+		return DataOf(stzenginestringremoverange(CStr(tS1), 6, 6))
+	elseif nI = 7
+		return DataOf(stzenginestringtrimleft(CStr("  ab  ")))
+	elseif nI = 8
+		return DataOf(stzenginestringtrimright(CStr("  ab  ")))
+	elseif nI = 9
+		return DataOf(stzenginestringreplacefirst(CStr(tS1), "l", "L"))
+	elseif nI = 10
+		return DataOf(stzenginestringreplacelast(CStr(tS1), "l", "L"))
+	elseif nI = 11
+		return DataOf(stzenginestringreplacenth(CStr(tS1), "l", "L", 2))
+	elseif nI = 12
+		xS = CStr(tS1)
+		stzenginestringinsertcp(xS, 6, ",")
+		return DataOf(xS)
+	elseif nI = 13
+		return DataOf(stzenginestringremove(CStr(tS1), "l"))
+	elseif nI = 14
+		return DataOf(stzenginestringremovecharat(CStr(tS1), 1))
+	elseif nI = 15
+		return DataOf(stzenginestringremovecharsoftype(CStr(tS1), 1))
+	elseif nI = 16
+		return DataOf(stzenginestringtrim(CStr("  ab  ")))
+	elseif nI = 17
+		return DataOf(stzenginestringreplacecharat(CStr(tS1), 1, "J"))
+	elseif nI = 18
+		return DataOf(stzenginestringsimplify(CStr("  a   b  ")))
+	elseif nI = 19
+		return DataOf(stzenginestringcenter(CStr("ab"), 6, 42))
+	elseif nI = 20
+		return DataOf(stzenginestringremoveconsecutiveduplicates(CStr("aabbbc")))
+	elseif nI = 21
+		return DataOf(stzenginestringreplacesubstring(CStr(tS1), 7, 11, "There"))
+	elseif nI = 22
+		return DataOf(stzenginestringreplacechar(CStr(tS1), 108, 76))
+	elseif nI = 23
+		return DataOf(stzenginestringremovefirst(CStr(tS1), "l"))
+	elseif nI = 24
+		return DataOf(stzenginestringremovelast(CStr(tS1), "l"))
+	elseif nI = 25
+		return DataOf(stzenginestringremoventh(CStr(tS1), "l", 1))
+	elseif nI = 26
+		return DataOf(stzenginestringinsertbeforeeach(CStr("a-b-c"), "-", "<"))
+	elseif nI = 27
+		return DataOf(stzenginestringinsertaftereach(CStr("a-b-c"), "-", ">"))
+	elseif nI = 28
+		return DataOf(stzenginestringinsertbeforeeachcs(CStr("aXbx"), "x", "-", 0))
+	elseif nI = 29
+		return DataOf(stzenginestringinsertaftereachcs(CStr("aXbx"), "x", "-", 0))
+	elseif nI = 30
+		return DataOf(stzenginestringremoveprefix(CStr(tS1), "Hello "))
+	elseif nI = 31
+		return DataOf(stzenginestringremovesuffix(CStr(tS1), " 123"))
+	elseif nI = 32
+		return DataOf(stzenginestringsqueezechar(CStr("a---b"), 45))
+	elseif nI = 33
+		return DataOf(stzenginestringzfill(CStr("7"), 3))
+	elseif nI = 34
+		return DataOf(stzenginestringtabexpand(CStr("a" + tTab + "b"), 2))
+	elseif nI = 35
+		return DataOf(stzenginestringreplaceat(CStr(tS1), 1, 5, "Howdy"))
+	elseif nI = 36
+		return DataOf(stzenginestringcenterpad(CStr("x"), 4, "-"))
+	elseif nI = 37
+		return DataOf(stzenginestringremovewhitespace(CStr(tS1)))
+	elseif nI = 38
+		return DataOf(stzenginestringljust(CStr("hi"), 4, "."))
+	elseif nI = 39
+		return DataOf(stzenginestringrjust(CStr("hi"), 4, "."))
+	elseif nI = 40
+		return DataOf(stzenginestringindent(CStr("a" + tNl + "b"), 2))
+	elseif nI = 41
+		return DataOf(stzenginestringdedent(CStr("  a" + tNl + "  b")))
+	elseif nI = 42
+		return DataOf(stzenginestringsqueeze(CStr("aabbcc")))
+	elseif nI = 43
+		return DataOf(stzenginestringstripchars(CStr(tS1), "lo"))
+	elseif nI = 44
+		return DataOf(stzenginestringkeepchars(CStr(tS1), "lo"))
+	elseif nI = 45
+		return DataOf(stzenginestringreplace2(CStr(tS1), "Hello", "Bye", "123", "456"))
+	elseif nI = 46
+		return DataOf(stzenginestringreplaceanychar(CStr(tS1), "lo", "*"))
+	elseif nI = 47
+		return DataOf(stzenginestringremovebetween(CStr("a[x]b[y]c"), "[", "]"))
+	elseif nI = 48
+		return DataOf(stzenginestringremovebetweenall(CStr("a[x]b[y]c"), "[", "]"))
+	elseif nI = 49
+		return DataOf(stzenginestringreplacebetween(CStr("a[x]b[y]c"), "[", "]", "!"))
+	elseif nI = 50
+		return DataOf(stzenginestringreplacebetweenall(CStr("a[x]b[y]c"), "[", "]", "!"))
+	elseif nI = 51
+		return DataOf(stzenginestringcollapsespaces(CStr("  a   b  ")))
+	elseif nI = 52
+		return DataOf(stzenginestringremovevowels(CStr(tS1)))
+	elseif nI = 53
+		return DataOf(stzenginestringtrimchars(CStr("xxabxx"), "x"))
+	elseif nI = 54
+		return DataOf(stzenginestringremoveduplicatewords(CStr("a b a c b")))
+	elseif nI = 55
+		return DataOf(stzenginestringremovepunctuation(CStr("a,b.c!")))
+	elseif nI = 56
+		return DataOf(stzenginestringremoventhword(CStr("one two three"), 2))
+	elseif nI = 57
+		return DataOf(stzenginestringinsertwordat(CStr("one three"), 2, "two"))
+	elseif nI = 58
+		return DataOf(stzenginestringreplacefirstbetween(CStr("a[x]b[y]c"), "[", "]", "!"))
+	elseif nI = 59
+		return DataOf(stzenginestringreplacenthbetween(CStr("a[x]b[y]c"), "[", "]", "!", 1))
+	elseif nI = 60
+		return DataOf(stzenginestringreplacelastbetween(CStr("a[x]b[y]c[z]d"), "[", "]", "!"))
+	elseif nI = 61
+		return DataOf(stzenginestringremovefirstbetween(CStr("a[x]b[y]c"), "[", "]"))
+	elseif nI = 62
+		return DataOf(stzenginestringremoventhbetween(CStr("a[x]b[y]c"), "[", "]", 1))
+	elseif nI = 63
+		return DataOf(stzenginestringremovelastbetween(CStr("a[x]b[y]c[z]d"), "[", "]"))
+	elseif nI = 64
+		return DataOf(stzenginestringleftpad(CStr("42"), 5, "0"))
+	elseif nI = 65
+		return DataOf(stzenginestringrightpad(CStr("hi"), 5, "."))
+	elseif nI = 66
+		return DataOf(stzenginestringnormalizespaces(CStr("  a" + tTab + tTab + "b  ")))
+	elseif nI = 67
+		return DataOf(stzenginestringremoveblanklines(CStr("a" + tNl + "  " + tNl + "b")))
+	elseif nI = 68
+		return DataOf(stzenginestringexpandtabs(CStr("x" + tTab + "y"), 2))
+	elseif nI = 69
+		xS = CStr(tS1)
+		stzenginestringreplacecs(xS, "WORLD", "There", 0)
+		return DataOf(xS)
+	elseif nI = 70
+		return DataOf(stzenginestringremovecs(CStr(tS1), "L", 0))
+	elseif nI = 71
+		return DataOf(stzenginestringreplacefirstcs(CStr(tS1), "L", "_", 0))
+	elseif nI = 72
+		return DataOf(stzenginestringreplacelastcs(CStr(tS1), "L", "_", 0))
+	else
+		return DataOf(stzenginestringreplacenthcs(CStr(tS1), "L", "_", 2, 0))
+	end
+end
+
+# ---- C1: replace (55) -----------------------------------------------------------------------------------------------------
+# S is a, e-acute, b, e-acute, c: 5 codepoints in 7 bytes (a 1, e-acute 2-3, b 4, e-acute 5-6, c 7).
+
+func SceneC1
+	tE = Char(195) + Char(169)
+	tEU = Char(195) + Char(137)
+	tZ = Char(0)
+	tS = "a" + tE + "b" + tE + "c"
+	Chk("replacerange(S, 2, 3, -) = a-c: codepoints",            DataOf(stzenginestringreplacerange(CStr(tS), 2, 3, "-")), "a-c")
+	Chk("replacerange(S, 5, 9, !): a count past the end stops at it", DataOf(stzenginestringreplacerange(CStr(tS), 5, 9, "!")), "a" + tE + "b" + tE + "!")
+	Chk("replacerange(S, 0, 1, <): a start of 0 reads as 1",     DataOf(stzenginestringreplacerange(CStr(tS), 0, 1, "<")), "<" + tE + "b" + tE + "c")
+	Chk("replacerange(S, 9, 1, !): a start past the end appends", DataOf(stzenginestringreplacerange(CStr(tS), 9, 1, "!")), tS + "!")
+	Chk("replacerange(the empty string, 1, 1, x) = the empty text", DataOf(stzenginestringreplacerange(CStr(""), 1, 1, "x")), "")
+	xT = CStr("aaa")
+	Chk("replace answers nothing",                               stzenginestringreplace(xT, "a", "bb"), "")
+	Chk("after replace(aaa, a, bb): bbbbbb",                     DataOf(xT), "bbbbbb")
+	xT = CStr("abc")
+	stzenginestringreplace(xT, "", "x")
+	Chk("replace(abc, the empty text, x) changes nothing",       DataOf(xT), "abc")
+	xT = CStr(tEU + "cole " + tE + "cole")
+	Chk("replacecs answers nothing",                             stzenginestringreplacecs(xT, tE + "COLE", "x", 0), "")
+	Chk("after replacecs(E-acute cole e-acute cole, e-acute COLE, x, 0): x x", DataOf(xT), "x x")
+	xT = CStr("aBb")
+	stzenginestringreplacecs(xT, "B", "-", 1)
+	Chk("replacecs(aBb, B, -, 1) = a-b: with case",              DataOf(xT), "a-b")
+	Chk("replacefirst(S, e-acute, e)",                           DataOf(stzenginestringreplacefirst(CStr(tS), tE, "e")), "ae" + "b" + tE + "c")
+	Chk("replacelast(S, e-acute, e)",                            DataOf(stzenginestringreplacelast(CStr(tS), tE, "e")), "a" + tE + "bec")
+	Chk("replacenth(S, e-acute, e, 3): no third, S",             DataOf(stzenginestringreplacenth(CStr(tS), tE, "e", 3)), tS)
+	Chk("replacenth(S, e-acute, e, 0): n below 1, S",            DataOf(stzenginestringreplacenth(CStr(tS), tE, "e", 0)), tS)
+	Chk("replacefirst(S, the empty text, <): found at the start", DataOf(stzenginestringreplacefirst(CStr(tS), "", "<")), "<" + tS)
+	Chk("replacefirstcs(S, E-acute, E, 0): folded",              DataOf(stzenginestringreplacefirstcs(CStr(tS), tEU, "E", 0)), "aEb" + tE + "c")
+	Chk("replacelastcs(S, E-acute, E, 0): folded",               DataOf(stzenginestringreplacelastcs(CStr(tS), tEU, "E", 0)), "a" + tE + "bEc")
+	Chk("replacenthcs(aAaA, a, -, 3, 0) = aA-A",                 DataOf(stzenginestringreplacenthcs(CStr("aAaA"), "a", "-", 3, 0)), "aA-A")
+	Chk("replacefirstcs(S, the empty text, <, 0): S",            DataOf(stzenginestringreplacefirstcs(CStr(tS), "", "<", 0)), tS)
+	Chk("replacelast(aaa, aa, b) = ab: occurrences overlap",     DataOf(stzenginestringreplacelast(CStr("aaa"), "aa", "b")), "ab")
+	Chk("replacenth(aaa, aa, b, 2) = ab",                        DataOf(stzenginestringreplacenth(CStr("aaa"), "aa", "b", 2)), "ab")
+	Chk("replacecharat(S, 2, E): codepoint 2",                   DataOf(stzenginestringreplacecharat(CStr(tS), 2, "E")), "aEb" + tE + "c")
+	Chk("replacecharat(S, 0, x): below 1, S",                    DataOf(stzenginestringreplacecharat(CStr(tS), 0, "x")), tS)
+	Chk("replacecharat(S, 9, x): past the end, S",               DataOf(stzenginestringreplacecharat(CStr(tS), 9, "x")), tS)
+	Chk("replacecharat(S, 3, the empty text) removes b",         DataOf(stzenginestringreplacecharat(CStr(tS), 3, "")), "a" + tE + tE + "c")
+	Chk("replacesubstring(S, 2, 4, -) = a-c: both included",     DataOf(stzenginestringreplacesubstring(CStr(tS), 2, 4, "-")), "a-c")
+	Chk("replacesubstring(S, 4, 9, !): an end past the end",     DataOf(stzenginestringreplacesubstring(CStr(tS), 4, 9, "!")), "a" + tE + "b!")
+	Chk("replacesubstring(S, 6, 7, !): a start past the end, the null handle 0", stzenginestringreplacesubstring(CStr(tS), 6, 7, "!"), 0)
+	Chk("replacesubstring(S, 0, 2, x): below 1, the null handle 0", stzenginestringreplacesubstring(CStr(tS), 0, 2, "x"), 0)
+	Chk("replacesubstring(S, 3, 2, x): reversed, the null handle 0", stzenginestringreplacesubstring(CStr(tS), 3, 2, "x"), 0)
+	Chk("replacechar(S, 233, 101): e-acute to e",                DataOf(stzenginestringreplacechar(CStr(tS), 233, 101)), "aebec")
+	Chk("replacechar(abc, 98, 55296): a surrogate, the null handle 0", stzenginestringreplacechar(CStr("abc"), 98, 55296), 0)
+	Chk("replacechar(abc, 98, 1114112): past U+10FFFF, the null handle 0", stzenginestringreplacechar(CStr("abc"), 98, 1114112), 0)
+	Chk("replaceat(S, 2, 3, -) = a-c",                           DataOf(stzenginestringreplaceat(CStr(tS), 2, 3, "-")), "a-c")
+	Chk("replaceat(S, 4, 9, !): a count past the end",           DataOf(stzenginestringreplaceat(CStr(tS), 4, 9, "!")), "a" + tE + "b!")
+	Chk("replaceat(S, 6, 1, !): a start past the end, S",        DataOf(stzenginestringreplaceat(CStr(tS), 6, 1, "!")), tS)
+	Chk("replaceat(S, 2, 0, x): a count of 0, S",                DataOf(stzenginestringreplaceat(CStr(tS), 2, 0, "x")), tS)
+	Chk("replace2(ab, a, b, b, a) = ba: one pass",               DataOf(stzenginestringreplace2(CStr("ab"), "a", "b", "b", "a")), "ba")
+	Chk("replace2(the empty string, a, b, c, d) = the empty text", DataOf(stzenginestringreplace2(CStr(""), "a", "b", "c", "d")), "")
+	Chk("replaceanychar(S, e-acute c, *) = a*b**",               DataOf(stzenginestringreplaceanychar(CStr(tS), tE + "c", "*")), "a*b**")
+	Chk("replaceanychar(S, the empty set, *): S",                DataOf(stzenginestringreplaceanychar(CStr(tS), "", "*")), tS)
+	Chk("replacemanycs(abc, a|ab, 1|2, 1) = 1bc: the first in the list wins", DataOf(stzenginestringreplacemanycs(CStr("abc"), "a" + tZ + "ab", "1" + tZ + "2", 1)), "1bc")
+	Chk("replacemanycs(aXb, x, no news, 0) = ab: without case",  DataOf(stzenginestringreplacemanycs(CStr("aXb"), "x", "", 0)), "ab")
+	Chk("replacemanycs(abc, no olds, z, 1): abc",                DataOf(stzenginestringreplacemanycs(CStr("abc"), "", "z", 1)), "abc")
+	Chk("replacemanycs(a-b, - NUL, + NUL, 1) = a+b: a last NUL ends the list", DataOf(stzenginestringreplacemanycs(CStr("a-b"), "-" + tZ, "+" + tZ, 1)), "a+b")
+	Chk("replacemanycs(ab, a|b, x, 1) = x: b has no new",        DataOf(stzenginestringreplacemanycs(CStr("ab"), "a" + tZ + "b", "x", 1)), "x")
+	Chk("replacebetween(a[x]b[y, [, ], !) = a!b[y: an open span stays", DataOf(stzenginestringreplacebetween(CStr("a[x]b[y"), "[", "]", "!")), "a!b[y")
+	Chk("replacebetween(a[x]b, the empty text, ], !): unchanged", DataOf(stzenginestringreplacebetween(CStr("a[x]b"), "", "]", "!")), "a[x]b")
+	Chk("replacebetween(<<a>>, <<, >>, -) = -",                  DataOf(stzenginestringreplacebetween(CStr("<<a>>"), "<<", ">>", "-")), "-")
+	Chk("replacefirstbetween(a]b[x], [, ], !) = a]b!",           DataOf(stzenginestringreplacefirstbetween(CStr("a]b[x]"), "[", "]", "!")), "a]b!")
+	Chk("replacenthbetween(a[x]b[y]c, [, ], !, 5): no span 5",   DataOf(stzenginestringreplacenthbetween(CStr("a[x]b[y]c"), "[", "]", "!", 5)), "a[x]b[y]c")
+	Chk("replacenthbetween(a[x]b[y]c, [, ], !, -1): unchanged",  DataOf(stzenginestringreplacenthbetween(CStr("a[x]b[y]c"), "[", "]", "!", -1)), "a[x]b[y]c")
+	Chk("replacelastbetween(abc, [, ], !): no span",             DataOf(stzenginestringreplacelastbetween(CStr("abc"), "[", "]", "!")), "abc")
+	Chk("replacelastbetween(a[x]b[y, [, ], !) = a!b[y: the last closed span", DataOf(stzenginestringreplacelastbetween(CStr("a[x]b[y"), "[", "]", "!")), "a!b[y")
+end
+
+# ---- C2: remove and insert (64) -------------------------------------------------------------------------------------------
+
+func SceneC2
+	tE = Char(195) + Char(169)
+	tEU = Char(195) + Char(137)
+	tEm = Char(226) + Char(128) + Char(131)
+	tNl = Char(10)
+	tTab = Char(9)
+	tCr = Char(13)
+	tS = "a" + tE + "b" + tE + "c"
+	Chk("remove(S, e-acute) = abc",                              DataOf(stzenginestringremove(CStr(tS), tE)), "abc")
+	Chk("remove(S, the empty text): S",                          DataOf(stzenginestringremove(CStr(tS), "")), tS)
+	Chk("remove(aaaa, aa) = the empty text",                     DataOf(stzenginestringremove(CStr("aaaa"), "aa")), "")
+	Chk("removecs(aAbB, A, 0) = bB",                             DataOf(stzenginestringremovecs(CStr("aAbB"), "A", 0)), "bB")
+	Chk("removecs(aAbB, A, 1) = abB",                            DataOf(stzenginestringremovecs(CStr("aAbB"), "A", 1)), "abB")
+	Chk("removecs(S, E-acute, 0) = abc: folded",                 DataOf(stzenginestringremovecs(CStr(tS), tEU, 0)), "abc")
+	Chk("removerange(S, 2, 3) = ac: codepoints",                 DataOf(stzenginestringremoverange(CStr(tS), 2, 3)), "ac")
+	Chk("removerange(S, 4, 0): a count of 0, S",                 DataOf(stzenginestringremoverange(CStr(tS), 4, 0)), tS)
+	Chk("removerange(S, 4, 5): a count past the end",            DataOf(stzenginestringremoverange(CStr(tS), 4, 5)), "a" + tE + "b")
+	Chk("removerange(S, 9, 2): a start past the end, S",         DataOf(stzenginestringremoverange(CStr(tS), 9, 2)), tS)
+	Chk("removecharat(S, 2)",                                    DataOf(stzenginestringremovecharat(CStr(tS), 2)), "ab" + tE + "c")
+	Chk("removecharat(S, 0): 0 reads as 1",                      DataOf(stzenginestringremovecharat(CStr(tS), 0)), tE + "b" + tE + "c")
+	Chk("removecharsoftype(aB1 ,, 0): letters",                  DataOf(stzenginestringremovecharsoftype(CStr("aB1 ,"), 0)), "1 ,")
+	Chk("removecharsoftype(aB1 ,, 2): spaces",                   DataOf(stzenginestringremovecharsoftype(CStr("aB1 ,"), 2)), "aB1,")
+	Chk("removecharsoftype(aB1 ,, 3): upper",                    DataOf(stzenginestringremovecharsoftype(CStr("aB1 ,"), 3)), "a1 ,")
+	Chk("removecharsoftype(aB1 ,, 4): lower",                    DataOf(stzenginestringremovecharsoftype(CStr("aB1 ,"), 4)), "B1 ,")
+	Chk("removecharsoftype(aB1 ,, 5): neither letter, digit nor space", DataOf(stzenginestringremovecharsoftype(CStr("aB1 ,"), 5)), "aB1 ")
+	Chk("removecharsoftype(aB1 ,, 9): no such type",             DataOf(stzenginestringremovecharsoftype(CStr("aB1 ,"), 9)), "aB1 ,")
+	Chk("removecharsoftype(S, 0): e-acute is a letter",          DataOf(stzenginestringremovecharsoftype(CStr(tS), 0)), "")
+	Chk("removeconsecutiveduplicates(a e-acute e-acute a)",      DataOf(stzenginestringremoveconsecutiveduplicates(CStr("a" + tE + tE + "a"))), "a" + tE + "a")
+	Chk("removefirst(abab, ab) = ab",                            DataOf(stzenginestringremovefirst(CStr("abab"), "ab")), "ab")
+	Chk("removelast(abcab, ab) = abc",                           DataOf(stzenginestringremovelast(CStr("abcab"), "ab")), "abc")
+	Chk("removenth(ababab, ab, 0) = abab: counted from 0",       DataOf(stzenginestringremoventh(CStr("ababab"), "ab", 0)), "abab")
+	Chk("removenth(ababab, ab, 3): no occurrence 3",             DataOf(stzenginestringremoventh(CStr("ababab"), "ab", 3)), "ababab")
+	Chk("removenth(aaa, aa, 1) = a: occurrences overlap",        DataOf(stzenginestringremoventh(CStr("aaa"), "aa", 1)), "a")
+	Chk("removeprefix(abc, abcd): longer, abc",                  DataOf(stzenginestringremoveprefix(CStr("abc"), "abcd")), "abc")
+	Chk("removesuffix(abc, b): not a suffix, abc",               DataOf(stzenginestringremovesuffix(CStr("abc"), "b")), "abc")
+	Chk("removewhitespace(a b tab c line feed) = abc",           DataOf(stzenginestringremovewhitespace(CStr("a b" + tTab + "c" + tNl))), "abc")
+	Chk("removewhitespace(a em-space b) = ab: Unicode spaces",    DataOf(stzenginestringremovewhitespace(CStr("a" + tEm + "b"))), "ab")
+	Chk("removevowels(Ab e-acute cE): ASCII vowels only",        DataOf(stzenginestringremovevowels(CStr("Ab" + tE + "cE"))), "b" + tE + "c")
+	Chk("removeduplicatewords(a  b tab a b) = a b",              DataOf(stzenginestringremoveduplicatewords(CStr("a  b" + tTab + "a b"))), "a b")
+	Chk("removeduplicatewords(the empty string) = the empty text", DataOf(stzenginestringremoveduplicatewords(CStr(""))), "")
+	Chk("removepunctuation(a-b_c~ e-acute): ASCII punctuation",  DataOf(stzenginestringremovepunctuation(CStr("a-b_c~" + tE))), "abc" + tE)
+	Chk("removenthword(one two three, 4): no word 4",            DataOf(stzenginestringremoventhword(CStr("one two three"), 4)), "one two three")
+	Chk("removenthword(one two three, 0): below 1",              DataOf(stzenginestringremoventhword(CStr("one two three"), 0)), "one two three")
+	Chk("removenthword(  one   two  , 1) = two",                 DataOf(stzenginestringremoventhword(CStr("  one   two  "), 1)), "two")
+	Chk("removenthword(300 words, 1) keeps the other 299",       DataOf(stzenginestringremoventhword(CStr(CWords(1, 300)), 1)), CWords(2, 300))
+	Chk("insertwordat(a b, 0, z) = z a b",                       DataOf(stzenginestringinsertwordat(CStr("a b"), 0, "z")), "z a b")
+	Chk("insertwordat(a b, 9, z) = a b z",                       DataOf(stzenginestringinsertwordat(CStr("a b"), 9, "z")), "a b z")
+	Chk("insertwordat(the empty string, 1, z) = z",              DataOf(stzenginestringinsertwordat(CStr(""), 1, "z")), "z")
+	Chk("insertwordat(a  b, 2, the empty text) = a  b",          DataOf(stzenginestringinsertwordat(CStr("a  b"), 2, "")), "a  b")
+	Chk("insertwordat(300 words, 301, z) keeps every word",      DataOf(stzenginestringinsertwordat(CStr(CWords(1, 300)), 301, "z")), CWords(1, 300) + " z")
+	Chk("removeduplicatewords(300 words, then w300) drops the repeat", DataOf(stzenginestringremoveduplicatewords(CStr(CWords(1, 300) + " w300"))), CWords(1, 300))
+	Chk("removeblanklines(lf a lf lf b lf) = a lf b",            DataOf(stzenginestringremoveblanklines(CStr(tNl + "a" + tNl + tNl + "b" + tNl))), "a" + tNl + "b")
+	Chk("removeblanklines(a cr lf b): unchanged",                DataOf(stzenginestringremoveblanklines(CStr("a" + tCr + tNl + "b"))), "a" + tCr + tNl + "b")
+	xT = CStr("abc")
+	Chk("insertcp answers nothing",                              stzenginestringinsertcp(xT, 1, "<"), "")
+	Chk("after insertcp(abc, 1, <): <abc",                       DataOf(xT), "<abc")
+	stzenginestringinsertcp(xT, 5, ">")
+	Chk("insertcp(<abc, 5, >): just past the end appends",       DataOf(xT), "<abc>")
+	stzenginestringinsertcp(xT, 9, "!")
+	Chk("insertcp(<abc>, 9, !): further, nothing",               DataOf(xT), "<abc>")
+	stzenginestringinsertcp(xT, 0, "^")
+	Chk("insertcp(<abc>, 0, ^): 0 reads as 1",                   DataOf(xT), "^<abc>")
+	xT = CStr(tS)
+	stzenginestringinsertcp(xT, 3, "-")
+	Chk("insertcp(S, 3, -): codepoint 3, after e-acute",         DataOf(xT), "a" + tE + "-b" + tE + "c")
+	stzenginestringinsertcp(xT, 1, "")
+	Chk("insertcp(.., 1, the empty text): nothing",              DataOf(xT), "a" + tE + "-b" + tE + "c")
+	Chk("insertbeforeeach(abc, the empty text, -): abc",         DataOf(stzenginestringinsertbeforeeach(CStr("abc"), "", "-")), "abc")
+	Chk("insertaftereach(aaa, aa, -) = aa-a: no overlap",        DataOf(stzenginestringinsertaftereach(CStr("aaa"), "aa", "-")), "aa-a")
+	Chk("insertbeforeeachcs(S, E-acute, <, 0): folded",          DataOf(stzenginestringinsertbeforeeachcs(CStr(tS), tEU, "<", 0)), "a<" + tE + "b<" + tE + "c")
+	Chk("insertaftereachcs(S, E-acute, >, 1): with case, S",     DataOf(stzenginestringinsertaftereachcs(CStr(tS), tEU, ">", 1)), tS)
+	Chk("insertbeforeeachcs(aXbx, x, -, 1) = aXb-x",             DataOf(stzenginestringinsertbeforeeachcs(CStr("aXbx"), "x", "-", 1)), "aXb-x")
+	Chk("insertaftereach(a-b, -, the empty text) = a-b",         DataOf(stzenginestringinsertaftereach(CStr("a-b"), "-", "")), "a-b")
+	Chk("stripchars(S, e-acute) = abc",                          DataOf(stzenginestringstripchars(CStr(tS), tE)), "abc")
+	Chk("stripchars(S, the empty set): S",                       DataOf(stzenginestringstripchars(CStr(tS), "")), tS)
+	Chk("keepchars(S, e-acute b)",                               DataOf(stzenginestringkeepchars(CStr(tS), tE + "b")), tE + "b" + tE)
+	Chk("keepchars(S, the empty set) = the empty text",          DataOf(stzenginestringkeepchars(CStr(tS), "")), "")
+	Chk("removeprefix(S, a e-acute)",                            DataOf(stzenginestringremoveprefix(CStr(tS), "a" + tE)), "b" + tE + "c")
+	Chk("removesuffix(S, e-acute c)",                            DataOf(stzenginestringremovesuffix(CStr(tS), tE + "c")), "a" + tE + "b")
+end
+
+# ---- C3: trim, pad and spaces (49) ----------------------------------------------------------------------------------------
+
+func SceneC3
+	tE = Char(195) + Char(169)
+	tEm = Char(226) + Char(128) + Char(131)
+	tNl = Char(10)
+	tTab = Char(9)
+	tZ = Char(0)
+	tS = "a" + tE + "b" + tE + "c"
+	Chk("trim(tab  a b  lf) = a b",                              DataOf(stzenginestringtrim(CStr(tTab + " a b " + tNl))), "a b")
+	Chk("trim(three spaces) = the empty text",                   DataOf(stzenginestringtrim(CStr("   "))), "")
+	Chk("trimleft( a ) = a ",                                    DataOf(stzenginestringtrimleft(CStr(" a "))), "a ")
+	Chk("trimright( a ) =  a",                                   DataOf(stzenginestringtrimright(CStr(" a "))), " a")
+	Chk("trim(em-space a em-space) = a: Unicode spaces",         DataOf(stzenginestringtrim(CStr(tEm + "a" + tEm))), "a")
+	Chk("trimchars(xyaxy, yx) = a",                              DataOf(stzenginestringtrimchars(CStr("xyaxy"), "yx")), "a")
+	Chk("trimchars(e-acute a e-acute, e-acute) = a",             DataOf(stzenginestringtrimchars(CStr(tE + "a" + tE), tE)), "a")
+	Chk("trimchars(xx, x) = the empty text",                     DataOf(stzenginestringtrimchars(CStr("xx"), "x")), "")
+	Chk("simplify( a  tab lf  b ) = a b",                        DataOf(stzenginestringsimplify(CStr(" a " + tTab + tNl + " b "))), "a b")
+	Chk("simplify(a em em b) = a b",                             DataOf(stzenginestringsimplify(CStr("a" + tEm + tEm + "b"))), "a b")
+	Chk("simplify(em a em) = a and one space: the end trims ASCII only", DataOf(stzenginestringsimplify(CStr(tEm + "a" + tEm))), "a ")
+	Chk("padleft(S, 7, -): codepoints",                          DataOf(stzenginestringpadleft(CStr(tS), 7, "-")), "--" + tS)
+	Chk("padleft(ab, 4, the empty pad): spaces",                 DataOf(stzenginestringpadleft(CStr("ab"), 4, "")), "  ab")
+	Chk("padleft(ab, 4, xy): the pad text once per codepoint",   DataOf(stzenginestringpadleft(CStr("ab"), 4, "xy")), "xyxyab")
+	Chk("padright(ab, -3, -): ab",                               DataOf(stzenginestringpadright(CStr("ab"), -3, "-")), "ab")
+	Chk("padright(S, 6, e-acute)",                               DataOf(stzenginestringpadright(CStr(tS), 6, tE)), tS + tE)
+	Chk("center(ab, 5, 46) = .ab..: the odd one on the right",   DataOf(stzenginestringcenter(CStr("ab"), 5, 46)), ".ab..")
+	Chk("center(abc, 2, 46) = abc",                              DataOf(stzenginestringcenter(CStr("abc"), 2, 46)), "abc")
+	Chk("center(ab, -1, 46): the null handle 0",                 stzenginestringcenter(CStr("ab"), -1, 46), 0)
+	Chk("center(a, 3, 233): e-acute a e-acute",                  DataOf(stzenginestringcenter(CStr("a"), 3, 233)), tE + "a" + tE)
+	Chk("center(ab, 4, 55296): a surrogate, the null handle 0",  stzenginestringcenter(CStr("ab"), 4, 55296), 0)
+	Chk("centerpad(ab, 5, the empty pad) = ab",                  DataOf(stzenginestringcenterpad(CStr("ab"), 5, "")), "ab")
+	Chk("centerpad(a, 4, xy) = xyaxyxy",                         DataOf(stzenginestringcenterpad(CStr("a"), 4, "xy")), "xyaxyxy")
+	Chk("zfill(S, 7): codepoints",                               DataOf(stzenginestringzfill(CStr(tS), 7)), "00" + tS)
+	Chk("zfill(-5, 4) = 00-5: no sign",                          DataOf(stzenginestringzfill(CStr("-5"), 4)), "00-5")
+	Chk("zfill(5, 0) = 5",                                       DataOf(stzenginestringzfill(CStr("5"), 0)), "5")
+	Chk("ljust(S, 6, *): codepoints",                            DataOf(stzenginestringljust(CStr(tS), 6, "*")), tS + "*")
+	Chk("rjust(ab, 3, the empty pad) = ab",                      DataOf(stzenginestringrjust(CStr("ab"), 3, "")), "ab")
+	Chk("ljust(ab, 0, *) = ab",                                  DataOf(stzenginestringljust(CStr("ab"), 0, "*")), "ab")
+	Chk("leftpad(S, 9, *): BYTES, S holds 7",                    DataOf(stzenginestringleftpad(CStr(tS), 9, "*")), "**" + tS)
+	Chk("leftpad(ab, 4, xyz): the first byte",                   DataOf(stzenginestringleftpad(CStr("ab"), 4, "xyz")), "xxab")
+	Chk("rightpad(ab, 4, the empty text): NUL",                  DataOf(stzenginestringrightpad(CStr("ab"), 4, "")), "ab" + tZ + tZ)
+	Chk("rightpad(abc, 2, *) = abc",                             DataOf(stzenginestringrightpad(CStr("abc"), 2, "*")), "abc")
+	Chk("indent(a lf lf b, 1)",                                  DataOf(stzenginestringindent(CStr("a" + tNl + tNl + "b"), 1)), " a" + tNl + " " + tNl + " b")
+	Chk("indent(ab, 0) = ab",                                    DataOf(stzenginestringindent(CStr("ab"), 0)), "ab")
+	Chk("dedent(  a lf lf     b): the empty line skipped",       DataOf(stzenginestringdedent(CStr("  a" + tNl + tNl + "    b"))), "a" + tNl + tNl + "  b")
+	Chk("dedent(  a lf space): a blank line no longer than the indent empties", DataOf(stzenginestringdedent(CStr("  a" + tNl + " "))), "a" + tNl)
+	Chk("dedent(a lf   b): no common indent, unchanged",         DataOf(stzenginestringdedent(CStr("a" + tNl + "  b"))), "a" + tNl + "  b")
+	Chk("tabexpand(tab a, 0): unchanged",                        DataOf(stzenginestringtabexpand(CStr(tTab + "a"), 0)), tTab + "a")
+	Chk("expandtabs(tab a, 0): 4 spaces",                        DataOf(stzenginestringexpandtabs(CStr(tTab + "a"), 0)), "    a")
+	Chk("collapsespaces( a tab lf b ) = a b",                    DataOf(stzenginestringcollapsespaces(CStr(" a" + tTab + tNl + "b "))), "a b")
+	Chk("collapsespaces(the empty string) = the empty text",     DataOf(stzenginestringcollapsespaces(CStr(""))), "")
+	Chk("normalizespaces( a lf  b): spaces and tabs only",       DataOf(stzenginestringnormalizespaces(CStr(" a" + tNl + " b"))), "a" + tNl + " b")
+	Chk("squeeze(aab e-acute e-acute b)",                        DataOf(stzenginestringsqueeze(CStr("aab" + tE + tE + "b"))), "ab" + tE + "b")
+	Chk("squeeze(the empty string) = the empty text",            DataOf(stzenginestringsqueeze(CStr(""))), "")
+	Chk("squeezechar(e-acute e-acute a e-acute, 233)",           DataOf(stzenginestringsqueezechar(CStr(tE + tE + "a" + tE), 233)), tE + "a" + tE)
+	Chk("squeezechar(aa, 98) = aa",                              DataOf(stzenginestringsqueezechar(CStr("aa"), 98)), "aa")
+	Chk("trimleft(e-acute) = e-acute: not a space",              DataOf(stzenginestringtrimleft(CStr(tE))), tE)
+	Chk("center(the empty string, 2, 45) = --",                  DataOf(stzenginestringcenter(CStr(""), 2, 45)), "--")
+end
+
+# ---- C4: the null handle (73) ---------------------------------------------------------------------------------------------
+# A name answers the null handle 0, an empty string of its own (read as "!" once "!" is appended), or nothing.
+
+func SceneC4
+	vNull = [
+		["replacemanycs(0, a, b, 1): an empty string", "!"], ["replace(0, a, b): nothing", ""],
+		["replacerange(0, 1, 1, x): the null handle 0", 0], ["padleft(0, 3, x): an empty string", "!"],
+		["padright(0, 3, x): an empty string", "!"], ["removerange(0, 1, 1): an empty string", "!"],
+		["trimleft(0): an empty string", "!"], ["trimright(0): an empty string", "!"],
+		["replacefirst(0, a, b): the null handle 0", 0], ["replacelast(0, a, b): the null handle 0", 0],
+		["replacenth(0, a, b, 1): the null handle 0", 0], ["insertcp(0, 1, x): nothing", ""],
+		["remove(0, a): the null handle 0", 0], ["removecharat(0, 1): an empty string", "!"],
+		["removecharsoftype(0, 0): the null handle 0", 0], ["trim(0): the null handle 0", 0],
+		["replacecharat(0, 1, x): the null handle 0", 0], ["simplify(0): the null handle 0", 0],
+		["center(0, 3, 42): the null handle 0", 0], ["removeconsecutiveduplicates(0): the null handle 0", 0],
+		["replacesubstring(0, 1, 1, x): the null handle 0", 0], ["replacechar(0, 97, 98): the null handle 0", 0],
+		["removefirst(0, a): the null handle 0", 0], ["removelast(0, a): the null handle 0", 0],
+		["removenth(0, a, 0): the null handle 0", 0], ["insertbeforeeach(0, a, x): the null handle 0", 0],
+		["insertaftereach(0, a, x): the null handle 0", 0], ["insertbeforeeachcs(0, a, x, 0): the null handle 0", 0],
+		["insertaftereachcs(0, a, x, 1): the null handle 0", 0], ["removeprefix(0, a): the null handle 0", 0],
+		["removesuffix(0, a): the null handle 0", 0], ["squeezechar(0, 97): the null handle 0", 0],
+		["zfill(0, 3): the null handle 0", 0], ["tabexpand(0, 2): the null handle 0", 0],
+		["replaceat(0, 1, 1, x): the null handle 0", 0], ["centerpad(0, 3, x): an empty string", "!"],
+		["removewhitespace(0): an empty string", "!"], ["ljust(0, 3, x): an empty string", "!"],
+		["rjust(0, 3, x): an empty string", "!"], ["indent(0, 2): an empty string", "!"],
+		["dedent(0): an empty string", "!"], ["squeeze(0): an empty string", "!"],
+		["stripchars(0, a): an empty string", "!"], ["keepchars(0, a): an empty string", "!"],
+		["replace2(0, a, b, c, d): an empty string", "!"], ["replaceanychar(0, a, x): an empty string", "!"],
+		["removebetween(0, [, ]): the null handle 0", 0], ["removebetweenall(0, [, ]): the null handle 0", 0],
+		["replacebetween(0, [, ], x): the null handle 0", 0], ["replacebetweenall(0, [, ], x): the null handle 0", 0],
+		["collapsespaces(0): the null handle 0", 0], ["removevowels(0): the null handle 0", 0],
+		["trimchars(0, x): the null handle 0", 0], ["removeduplicatewords(0): the null handle 0", 0],
+		["removepunctuation(0): the null handle 0", 0], ["removenthword(0, 1): the null handle 0", 0],
+		["insertwordat(0, 1, w): the null handle 0", 0], ["replacefirstbetween(0, [, ], x): the null handle 0", 0],
+		["replacenthbetween(0, [, ], x, 0): the null handle 0", 0], ["replacelastbetween(0, [, ], x): the null handle 0", 0],
+		["removefirstbetween(0, [, ]): the null handle 0", 0], ["removenthbetween(0, [, ], 0): the null handle 0", 0],
+		["removelastbetween(0, [, ]): the null handle 0", 0], ["leftpad(0, 3, x): the null handle 0", 0],
+		["rightpad(0, 3, x): the null handle 0", 0], ["normalizespaces(0): the null handle 0", 0],
+		["removeblanklines(0): the null handle 0", 0], ["expandtabs(0, 2): the null handle 0", 0],
+		["replacecs(0, a, b, 0): nothing", ""], ["removecs(0, a, 0): the null handle 0", 0],
+		["replacefirstcs(0, a, b, 0): the null handle 0", 0], ["replacelastcs(0, a, b, 0): the null handle 0", 0],
+		["replacenthcs(0, a, b, 1, 0): the null handle 0", 0]
+	]
+	nNull = Len(vNull)
+	for i = 1 to nNull
+		try
+			Chk(vNull[i][1], C4Call(i), vNull[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vNull[i][1] + " raised: " + e
+		end
+	end
+end
+
+func C4Call(nI)
+	if nI = 1
+		return COwn(stzenginestringreplacemanycs(0, "a", "b", 1))
+	elseif nI = 2
+		return stzenginestringreplace(0, "a", "b")
+	elseif nI = 3
+		return stzenginestringreplacerange(0, 1, 1, "x")
+	elseif nI = 4
+		return COwn(stzenginestringpadleft(0, 3, "x"))
+	elseif nI = 5
+		return COwn(stzenginestringpadright(0, 3, "x"))
+	elseif nI = 6
+		return COwn(stzenginestringremoverange(0, 1, 1))
+	elseif nI = 7
+		return COwn(stzenginestringtrimleft(0))
+	elseif nI = 8
+		return COwn(stzenginestringtrimright(0))
+	elseif nI = 9
+		return stzenginestringreplacefirst(0, "a", "b")
+	elseif nI = 10
+		return stzenginestringreplacelast(0, "a", "b")
+	elseif nI = 11
+		return stzenginestringreplacenth(0, "a", "b", 1)
+	elseif nI = 12
+		return stzenginestringinsertcp(0, 1, "x")
+	elseif nI = 13
+		return stzenginestringremove(0, "a")
+	elseif nI = 14
+		return COwn(stzenginestringremovecharat(0, 1))
+	elseif nI = 15
+		return stzenginestringremovecharsoftype(0, 0)
+	elseif nI = 16
+		return stzenginestringtrim(0)
+	elseif nI = 17
+		return stzenginestringreplacecharat(0, 1, "x")
+	elseif nI = 18
+		return stzenginestringsimplify(0)
+	elseif nI = 19
+		return stzenginestringcenter(0, 3, 42)
+	elseif nI = 20
+		return stzenginestringremoveconsecutiveduplicates(0)
+	elseif nI = 21
+		return stzenginestringreplacesubstring(0, 1, 1, "x")
+	elseif nI = 22
+		return stzenginestringreplacechar(0, 97, 98)
+	elseif nI = 23
+		return stzenginestringremovefirst(0, "a")
+	elseif nI = 24
+		return stzenginestringremovelast(0, "a")
+	elseif nI = 25
+		return stzenginestringremoventh(0, "a", 0)
+	elseif nI = 26
+		return stzenginestringinsertbeforeeach(0, "a", "x")
+	elseif nI = 27
+		return stzenginestringinsertaftereach(0, "a", "x")
+	elseif nI = 28
+		return stzenginestringinsertbeforeeachcs(0, "a", "x", 0)
+	elseif nI = 29
+		return stzenginestringinsertaftereachcs(0, "a", "x", 1)
+	elseif nI = 30
+		return stzenginestringremoveprefix(0, "a")
+	elseif nI = 31
+		return stzenginestringremovesuffix(0, "a")
+	elseif nI = 32
+		return stzenginestringsqueezechar(0, 97)
+	elseif nI = 33
+		return stzenginestringzfill(0, 3)
+	elseif nI = 34
+		return stzenginestringtabexpand(0, 2)
+	elseif nI = 35
+		return stzenginestringreplaceat(0, 1, 1, "x")
+	elseif nI = 36
+		return COwn(stzenginestringcenterpad(0, 3, "x"))
+	elseif nI = 37
+		return COwn(stzenginestringremovewhitespace(0))
+	elseif nI = 38
+		return COwn(stzenginestringljust(0, 3, "x"))
+	elseif nI = 39
+		return COwn(stzenginestringrjust(0, 3, "x"))
+	elseif nI = 40
+		return COwn(stzenginestringindent(0, 2))
+	elseif nI = 41
+		return COwn(stzenginestringdedent(0))
+	elseif nI = 42
+		return COwn(stzenginestringsqueeze(0))
+	elseif nI = 43
+		return COwn(stzenginestringstripchars(0, "a"))
+	elseif nI = 44
+		return COwn(stzenginestringkeepchars(0, "a"))
+	elseif nI = 45
+		return COwn(stzenginestringreplace2(0, "a", "b", "c", "d"))
+	elseif nI = 46
+		return COwn(stzenginestringreplaceanychar(0, "a", "x"))
+	elseif nI = 47
+		return stzenginestringremovebetween(0, "[", "]")
+	elseif nI = 48
+		return stzenginestringremovebetweenall(0, "[", "]")
+	elseif nI = 49
+		return stzenginestringreplacebetween(0, "[", "]", "x")
+	elseif nI = 50
+		return stzenginestringreplacebetweenall(0, "[", "]", "x")
+	elseif nI = 51
+		return stzenginestringcollapsespaces(0)
+	elseif nI = 52
+		return stzenginestringremovevowels(0)
+	elseif nI = 53
+		return stzenginestringtrimchars(0, "x")
+	elseif nI = 54
+		return stzenginestringremoveduplicatewords(0)
+	elseif nI = 55
+		return stzenginestringremovepunctuation(0)
+	elseif nI = 56
+		return stzenginestringremoventhword(0, 1)
+	elseif nI = 57
+		return stzenginestringinsertwordat(0, 1, "w")
+	elseif nI = 58
+		return stzenginestringreplacefirstbetween(0, "[", "]", "x")
+	elseif nI = 59
+		return stzenginestringreplacenthbetween(0, "[", "]", "x", 0)
+	elseif nI = 60
+		return stzenginestringreplacelastbetween(0, "[", "]", "x")
+	elseif nI = 61
+		return stzenginestringremovefirstbetween(0, "[", "]")
+	elseif nI = 62
+		return stzenginestringremoventhbetween(0, "[", "]", 0)
+	elseif nI = 63
+		return stzenginestringremovelastbetween(0, "[", "]")
+	elseif nI = 64
+		return stzenginestringleftpad(0, 3, "x")
+	elseif nI = 65
+		return stzenginestringrightpad(0, 3, "x")
+	elseif nI = 66
+		return stzenginestringnormalizespaces(0)
+	elseif nI = 67
+		return stzenginestringremoveblanklines(0)
+	elseif nI = 68
+		return stzenginestringexpandtabs(0, 2)
+	elseif nI = 69
+		return stzenginestringreplacecs(0, "a", "b", 0)
+	elseif nI = 70
+		return stzenginestringremovecs(0, "a", 0)
+	elseif nI = 71
+		return stzenginestringreplacefirstcs(0, "a", "b", 0)
+	elseif nI = 72
+		return stzenginestringreplacelastcs(0, "a", "b", 0)
+	else
+		return stzenginestringreplacenthcs(0, "a", "b", 1, 0)
+	end
+end
+
+# ---- C5: the input rule (11) ----------------------------------------------------------------------------------------------
+# The cases are written in string_refusal_c.haro; each is named here by its word.
+
+func SceneC5
+	ChkRefused("replace(h, 42, x): a number where a text is wanted", "c", "numold")
+	ChkRefused("replacerange(h, -1, 1, x): a negative start", "c", "negrange")
+	ChkRefused("removerange(h, 1.5, 1): a fraction of a codepoint", "c", "fracrange")
+	ChkRefused("padleft(h, 2147483648, x): past the largest i32", "c", "bigwidth")
+	ChkRefused("replacechar(h, 97, -1): a negative codepoint", "c", "negcp")
+	ChkRefused("center(h, 9, 2097152): a pad past 2^21", "c", "bigpad")
+	ChkRefused("zfill(h, " + $tQ + "5" + $tQ + "): a text where a number is wanted", "c", "textwidth")
+	ChkRefused("replacecs(h, a, b): one argument missing", "c", "missing")
+	ChkRefused("trim(h, 1): one argument too many", "c", "extra")
+	ChkRefused("replace on a freed string's handle", "c", "stale")
+	ChkAnswer("after a refusal the library answers the next call: replacefirst(abc, a, x) = xbc", "c", "after", "xbc")
+end

@@ -1,0 +1,265 @@
+# gpu_guard.haro -- the frozen host guard of the GPU group, on haro.exe: the frame of its eleven parts
+#
+# WHAT THIS IS. The 258 entries a stz_gpu library registers with Haro -- the Reg table of ring_bridge_gpu.zig at stzlib
+# 9f08c4dec -- called as a Haro program calls them, and compared with values fixed BEFORE either library ran. The group
+# is ported in eleven parts (GPU-SPLIT-01), and so is this guard: this file holds the scaffolding and runs the parts;
+# each part's scenes are in its own file,
+#   gpu_guard_a.haro   the lifecycle layer, gpu.zig (part A)    gpu_guard_e.haro  the op library, the foundry
+#   gpu_guard_b.haro   colour, host contract, 3D math, meshes,  gpu_guard_f.haro  scan, compact, sort, segmented
+#                      the PNG codec                                               scan, FFT, SpMV
+#   gpu_guard_c.haro   shaped text, the glyph atlas             gpu_guard_g.haro  the checker
+#   gpu_guard_d1.haro  the WGSL transpiler                      gpu_guard_h.haro  the fuzzer
+#   gpu_guard_d2.haro  the WGSL interpreter, fragments, specs   gpu_guard_i.haro  render passes, surfaces, 3D scene
+#                                                               gpu_guard_j.haro  the 2D scene
+# and each part's child cases in its own gpu_refusal_<part>.haro, and its device scene, when it has one, in its own
+# gpu_device_<part>.haro, so no two parts share a file. A part file defines Part<X>Count() (its assertion count, its
+# device scene's included) and Scene<X>(n) (its scenes, numbered from 0), and calls Scene() below for each; every part
+# file states, in its header, the UNIT of every size, count and position its functions take or answer.
+#
+# TWO KINDS OF SCENE. A CPU scene runs in this process and opens NO device: the library here is only ever asked to
+# load wgpu from a path where it cannot (a missing file, a DLL that is not wgpu-native), so nothing in this process
+# touches a GPU. A DEVICE scene runs in ONE child process (gpu_device_<part>.haro), which opens the device under the
+# GPU lease (RADAR-GPU-OWNER-01: the lock file stz_gpu_lease_<vendor>_<device>.lock in TEMP, byte 0, the same for
+# the Zig and the Rust library), works on tiny sizes, and closes it; the child prints one "  ok   " or "  FAIL "
+# line per assertion, and this file counts them. A child that stops leaves its remaining assertions NOT RUN.
+#
+# THE LAW. This file and the part files are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03), made
+# before either library ran under them -- part A's scenes then, parts B to J as each part's helper fills its files,
+# all frozen before any library runs. They run unchanged against the Zig library and the Rust one; they are never
+# edited to pass: an assertion found wrong is reported, with its evidence.
+#
+# RUN, from this folder (the same guard for either library):
+#   STZ_GPU_DLL=<absolute path of stz_gpu.dll> STZ_WGPU_DLL=<absolute path of wgpu_native.dll> haro gpu_guard.haro
+# STZ_WGPU_DLL is needed by the device scenes only (wgpu-native v29.0.1.1, the file the library loads at run time:
+# engine/zig-out/bin/wgpu_native.dll, SHA-256 5e26249c40dcdac43f5adca3195fcf40e4ec6c67472b38510165f411fcc198e7).
+# STZ_GPU_GUARD_SCENES chooses what runs: unset or "all" every scene, "cpu" the CPU scenes only (no GPU is touched),
+# "device" the device scenes only. A scene left out is named when it is skipped, and its assertions count as not
+# run. The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: the sum of the parts' own counts, PartACount() + ... + PartJCount(), printed at the start.
+
+load "doors.haro"
+load "gpu_guard_a.haro"
+load "gpu_guard_b.haro"
+load "gpu_guard_c.haro"
+load "gpu_guard_d1.haro"
+load "gpu_guard_d2.haro"
+load "gpu_guard_e.haro"
+load "gpu_guard_f.haro"
+load "gpu_guard_g.haro"
+load "gpu_guard_h.haro"
+load "gpu_guard_i.haro"
+load "gpu_guard_j.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = PartACount() + PartBCount() + PartCCount() + PartD1Count() + PartD2Count() + PartECount() + PartFCount() + PartGCount() + PartHCount() + PartICount() + PartJCount()
+$tDll = SysGet("STZ_GPU_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_GPU_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+$tScenes = Lower(SysGet("STZ_GPU_GUARD_SCENES"))
+if $tScenes = ""
+	$tScenes = "all"
+end
+if $tScenes != "all" and $tScenes != "cpu" and $tScenes != "device"
+	? "GUARD CANNOT RUN: STZ_GPU_GUARD_SCENES is " + $tScenes + "; it is all, cpu or device"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "gpu guard -- library: " + $tDll + " -- " + String($nExpected) + " assertions in 11 parts -- scenes: " + $tScenes
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one child case, or the device scene, of a part of the gpu guard" + $tQ)
+
+PartA()
+PartB()
+PartC()
+PartD1()
+PartD2()
+PartE()
+PartF()
+PartG()
+PartH()
+PartI()
+PartJ()
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "gpu guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding, shared by the eleven parts ------------------------------------------------------------------------
+
+# one CPU scene of a part: tPart is "a", "b", "c", "d1", "d2", "e" to "j", nWhich the part's own scene number
+func Scene(tTitle, tPart, nWhich)
+	? ""
+	if $tScenes = "device"
+		? "-- Scene " + tTitle + " -- SKIPPED: a CPU scene, and STZ_GPU_GUARD_SCENES is device"
+		return
+	end
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if tPart = "a"
+			SceneA(nWhich)
+		elseif tPart = "b"
+			SceneB(nWhich)
+		elseif tPart = "c"
+			SceneC(nWhich)
+		elseif tPart = "d1"
+			SceneD1(nWhich)
+		elseif tPart = "d2"
+			SceneD2(nWhich)
+		elseif tPart = "e"
+			SceneE(nWhich)
+		elseif tPart = "f"
+			SceneF(nWhich)
+		elseif tPart = "g"
+			SceneG(nWhich)
+		elseif tPart = "h"
+			SceneH(nWhich)
+		elseif tPart = "i"
+			SceneI(nWhich)
+		else
+			SceneJ(nWhich)
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# the device scene of part tPart: gpu_device_<part>.haro in ONE child process, nCount assertions; its "  ok   " and
+# "  FAIL " lines are counted here, and printed
+func DeviceScene(tTitle, tPart, nCount)
+	? ""
+	if $tScenes = "cpu"
+		? "-- Scene " + tTitle + " -- SKIPPED: a device scene, and STZ_GPU_GUARD_SCENES is cpu (" + String(nCount) + " assertions not run)"
+		return
+	end
+	if SysGet("STZ_WGPU_DLL") = ""
+		? "-- Scene " + tTitle + " -- NOT RUN: STZ_WGPU_DLL is not set (" + String(nCount) + " assertions not run)"
+		return
+	end
+	? "-- Scene " + tTitle + " (one child process, under the GPU lease) --"
+	nT0 = Clock()
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "gpu_device_" + tPart + ".haro"), "device"]).Run()
+	vLines = Str2List(rRun.tOutput)
+	nLines = Len(vLines)
+	nOk = 0
+	nBad = 0
+	for k = 1 to nLines
+		tLine = vLines[k]
+		if Right(tLine, 1) = Char(13)
+			tLine = Left(tLine, Len(tLine) - 1)
+		end
+		if Left(tLine, 7) = "  ok   "
+			nOk = nOk + 1
+		elseif Left(tLine, 7) = "  FAIL "
+			nBad = nBad + 1
+		end
+		? tLine
+	end
+	if nOk + nBad > nCount
+		? "  FAIL the child printed " + String(nOk + nBad) + " assertion lines where the scene has " + String(nCount)
+		nBad = nBad + 1
+	end
+	if nOk + nBad < nCount
+		? "  the child ended with code " + String(rRun.iCode) + " after " + String(nOk + nBad) + " of " + String(nCount) + " assertions: the rest did not run"
+	end
+	$nPass = $nPass + nOk
+	$nFail = $nFail + nBad
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a call that raised where an answer was wanted: one failed assertion, and the scene goes on
+func SeamFail(tName, tErr)
+	$nFail = $nFail + 1
+	? "  FAIL " + tName + " raised: " + tErr
+end
+
+# a list's items joined by commas, to compare a whole list at once; "no list" for anything else
+func ListText(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+# one case of part tPart in a child process: its first output line, or how the child ended when it wrote none
+func Child(tPart, tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "gpu_refusal_" + tPart + ".haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native (every name of the group begins stzengine), and it is not
+# Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tPart, tCase)
+	tGot = Child(tPart, tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tPart, tCase, tWant)
+	tGot = Child(tPart, tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end

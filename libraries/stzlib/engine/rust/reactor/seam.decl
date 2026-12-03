@@ -1,0 +1,58 @@
+# stz_reactor -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_reactor.zig's Reg table. A reactor crosses as a handle; the bridge reads it with
+# getHandleOrRaise, so the null handle 0 (or Haro's empty value) is "no reactor" -- nullable here, answering the Zig
+# function's value for a null reactor -- and a stale handle is refused. Destroy releases it, and answers 0 as the
+# bridge's rn(p, 0). ring_bridge_reactor.zig converts each number with @intFromFloat, which stops the host on a value
+# its type cannot hold; here such a value is refused (the input rule). Job, server and connection ids are u64.
+#
+# name                                  function                                                           answer
+stzenginereactorversion                 reactor::version()                                                 -> text
+stzenginereactorselftest                reactor::selftest()                                                -> i32
+stzenginereactorcreate                  reactor::create()                                                  -> optional<reactor::Reactor>
+stzenginereactorsubmittimer             reactor::submit_timer(nullable<reactor::Reactor>, u64)             -> i64
+stzenginereactorpoll                    reactor::poll(nullable<reactor::Reactor>, u64)                     -> i32
+stzenginereactorjobstate                reactor::job_state(nullable<reactor::Reactor>, u64)                -> i32
+stzenginereactorawait                   reactor::await_job(nullable<reactor::Reactor>, u64, u64)           -> i32
+stzenginereactorpending                 reactor::pending(nullable<reactor::Reactor>)                       -> i32
+stzenginereactorsubmittcp               reactor::submit_tcp(nullable<reactor::Reactor>, bytes, u16, bytes) -> i64
+stzenginereactortcpawait                reactor::tcp_await(nullable<reactor::Reactor>, u64, u64)           -> bytes
+stzenginereactortcppoll                 reactor::tcp_poll(nullable<reactor::Reactor>, u64)                 -> bytes
+stzenginereactortcplaststatus           reactor::tcp_last_status()                                         -> i32
+stzenginereactordestroy                 reactor::destroy(release<reactor::Reactor>)                        -> zero
+stzenginereactorlisten                  server::listen(nullable<reactor::Reactor>, bytes, u16, i32)        -> i64
+stzenginereactorlistentls               tls::listen_tls(nullable<reactor::Reactor>, bytes, u16, i32, bytes, bytes, bytes, i32) -> i64
+stzenginereactortlsrequest              tls::tls_request(bytes, u16, bytes, bytes, bytes, bytes, i32)      -> bytes
+stzenginereactortlsclientstatus         tls::tls_client_status()                                           -> i32
+stzenginereactorserverport              server::port(nullable<reactor::Reactor>, u64)                      -> i32
+stzenginereactorserverconns             server::conns(nullable<reactor::Reactor>, u64)                     -> i32
+stzenginereactorserverpoll              server::poll(nullable<reactor::Reactor>, u64)                      -> i32
+stzenginereactorserverawait             server::await_event(nullable<reactor::Reactor>, u64, u64)          -> i32
+stzenginereactorserverlastconn          server::last_conn()                                                -> u64
+stzenginereactorserverlastdata          server::last_data()                                                -> bytes
+stzenginereactorserverwrite             server::write(nullable<reactor::Reactor>, u64, u64, bytes, i32)    -> i32
+stzenginereactorserversetinbox          server::set_inbox(nullable<reactor::Reactor>, u64, u64, i32)       -> i32
+stzenginereactorserveroverflow          server::overflow(nullable<reactor::Reactor>, u64)                  -> i64
+stzenginereactorserverpendingdata       server::pending_data(nullable<reactor::Reactor>, u64)              -> i64
+stzenginereactorservercloseconn         server::close_conn(nullable<reactor::Reactor>, u64, u64)           -> i32
+stzenginereactorserverstop              server::stop(nullable<reactor::Reactor>, u64)                      -> i32
+stzenginereactorsubmitspawn             reactor::submit_spawn(nullable<reactor::Reactor>, bytes)           -> i64
+stzenginereactorspawnawait              reactor::spawn_await(nullable<reactor::Reactor>, u64, u64)         -> bytes
+stzenginereactorspawnpoll               reactor::spawn_poll(nullable<reactor::Reactor>, u64)               -> bytes
+stzenginereactorspawnlaststatus         reactor::spawn_last_status()                                       -> i32
+stzenginereactorspawnkill               reactor::spawn_kill(nullable<reactor::Reactor>, u64, i32)          -> i32
+stzenginereactorconnect                 server::connect(nullable<reactor::Reactor>, bytes, u16, i32)       -> i64
+stzenginereactorconnecttls              tls::connect_tls(nullable<reactor::Reactor>, bytes, u16, i32, bytes, bytes, bytes, i32) -> i64
+# pack reads a value of any kind (a number, a text or a list) and unpack answers one: written by hand
+stzenginestzmpack                       native::pack!
+stzenginestzmunpack                     native::unpack!
+stzenginestzmframelen                   stzm::frame_len_or_zero(bytes)                                     -> usize
+stzenginestzmlaststatus                 stzm::last_status()                                                -> i32
+# a correlation id is a u64; past i64's range it answers as a double, as the Zig bridge's f64 does: written by hand
+stzenginestzmlastcorrelation            native::last_correlation!
+stzenginestzmlastflags                  stzm::last_flags()                                                 -> u32
+# answers a list of three numbers: written by hand
+stzenginestzmnetdefaults                native::net_defaults!
+stzenginereactorsubmitcurl              reactor::submit_curl(nullable<reactor::Reactor>, i32, bytes, bytes) -> i64
+stzenginereactorcurlawait               reactor::curl_await(nullable<reactor::Reactor>, u64, u64)          -> bytes
+stzenginereactorcurlpoll                reactor::curl_poll(nullable<reactor::Reactor>, u64)                -> bytes
+stzenginereactorcurllaststatus          reactor::curl_last_status()                                        -> i32

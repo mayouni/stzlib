@@ -1,0 +1,67 @@
+# gpu_refusal_a.haro -- one case of scene A8 of the gpu guard (part A), run as a child process
+#
+# FROZEN with gpu_guard.haro (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_GPU_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case opens a device: every one is refused, or answered, before gpu.zig would need one.
+#
+#   haro gpu_refusal_a.haro <case>
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "missing"
+		xA = stzenginegpubuffersize()
+	elseif tCase = "extra"
+		xA = stzenginegpubuffersize(1, 2)
+	elseif tCase = "textid"
+		xA = stzenginegpubufferfree("abc")
+	elseif tCase = "fracid"
+		xA = stzenginegpubufferfree(1.5)
+	elseif tCase = "infbudget"
+		xA = stzenginegpusetvrambudget(Pow(10, 400))
+	elseif tCase = "inftile"
+		xA = stzenginegpusettilelimit(Pow(10, 400))
+	elseif tCase = "bigu32"
+		xA = stzenginegpubufferuploadlistu32(1, [4294967296])
+	elseif tCase = "negu32"
+		xA = stzenginegpubufferuploadlistu32(1, [-1])
+	elseif tCase = "fracu32"
+		xA = stzenginegpubufferuploadlistu32(1, [2.7])
+	elseif tCase = "textitem"
+		xA = stzenginegpubufferuploadlist(1, [1, "x"])
+	elseif tCase = "textids"
+		xA = stzenginegpudispatch(1, ["x"], 1, 1)
+	elseif tCase = "negcount"
+		xA = stzenginegpubufferdownloadlist(1, -1)
+	elseif tCase = "bigindex"
+		xA = stzenginegpuadaptername(2147483648)
+	elseif tCase = "infwx"
+		xA = stzenginegpudispatch(1, [1], Pow(10, 400), 1)
+	elseif tCase = "infkind"
+		xA = stzenginegputexturenew(2, 2, Pow(10, 400))
+	elseif tCase = "fracnelems"
+		xA = stzenginegpudispatchparams(1, 2.5, [], [1], 1)
+	elseif tCase = "negnelems"
+		xA = stzenginegpudispatchparams(1, -1, [], [1], 1)
+	elseif tCase = "after"
+		try
+			xA = stzenginegpusetvrambudget(Pow(10, 400))
+		catch e
+			xA = 0
+		end
+		xA = stzenginegpuvrambudget()
+	else
+		Raise("gpu_refusal_a: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

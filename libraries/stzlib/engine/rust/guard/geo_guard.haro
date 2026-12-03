@@ -1,0 +1,1489 @@
+# geo_guard.haro -- the frozen host guard of the geo group, on haro.exe
+#
+# WHAT THIS IS. The 105 names a stz_geo library registers with Haro, called as stzGeoProjection.ring, stzGeoPoints.ring,
+# stzGeoField.ring, stzGeoSamples.ring, stzGeoEllipsoid.ring, stzGeoProcess.ring and stzGeoMap.ring call them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/geo*.zig and ring_bridge_geo.zig at stzlib
+# 9f08c4dec (their test blocks among them), and computed by hand from those formulas.
+#
+# FLOATS. Haro refuses `=` on two floats, so a float is compared two ways:
+#   * EXACTLY, as text, where the answer is exact: every operand and partial result is a whole number or a dyadic
+#     fraction (2.375, 0.25, 1.6666666666666667 = 1.25 / 0.75), or the answer is one IEEE operation on the same
+#     constants in both libraries (deg2rad(180) is 180 times the same pi/180, so it is pi to the last bit; the WGS84
+#     flattening is one division of the same literal). Each such line says why it is exact.
+#   * WITHIN A BOUND otherwise: the sine, the arctangent and the rest come from Zig's own math in one library and from
+#     the C runtime in the other, which may differ in the last bit. The bound is 1e-9 of a degree, a kilometre or a
+#     pixel unless the line says otherwise. A reference value that is no hand arithmetic is named where it is used
+#     (the WGS84 quarter meridian from its series in the third flattening; JFK to LHR from GeographicLib's own example,
+#     checked against an independent Vincenty solution: both agree with 5551759.4003 m to 0.05 mm).
+#   * SEEDED DRAWS exactly: the processes draw from Zig 0.15.2's std.Random.DefaultPrng (Xoshiro256++ through
+#     SplitMix64) and its float(f64); the Poisson counts and the thinned pattern below were computed by an independent
+#     Python reimplementation of those, checked against Xoshiro256.zig's own test vector, never against a library.
+#
+# THE CONTRACT THE BRIDGE WRITES: a projection crosses as eleven numbers [kind, rotation x3 in degrees, two standard
+# parallels in degrees, scale, tx, ty, clip angle in degrees, precision]; a grid as six [lon0, lat0, dlon, dlat, nx,
+# ny], row 0 south; a field's unknown value as "" both ways; a window as its rings and its box; an empty answer is []
+# (or "" or 0 where the bridge answers a text or a number). The bridge has no fixed text buffer; its caps are clamps of
+# the contract (a circle of at most 3600 points, a geodesic line of at most 100000, a kriging of at most 1200
+# samples), and scene 12 passes them.
+#
+#   11  THE INPUT RULE (SUBSTRATE-INPUT-01), each case in a child process (geo_refusal.haro): a list argument that is
+#       no list, a list holding a text or a list, a text where a number is wanted, a missing and an extra argument, a
+#       fraction, NaN or infinity where a whole number is wanted, an integer past the type's range or past what a
+#       double holds, a kind or a model that is no whole number, a grid whose node count overflows, a value that would
+#       stop the Zig host (a hexagon bin of a coordinate past 2^63, an SSI process that places more points than its
+#       cap): refused, never converted. 27 cases, and 1 check that the library still answers after a refusal.
+#   12  SIZE: answers longer than every clamp: a circle asked for 5000 points (3601), a geodesic line asked for 150000
+#       (100000 points, 200000 numbers), nearest neighbours of 3000 places, a density on a 200 x 200 grid, a graticule
+#       of 521 lines.
+#
+# THE LAW. This file and geo_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_GEO_DLL=<absolute path of the library> haro geo_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 370 -- 105 for the seam, 231 in scenes 1 to 10, 28 in scene 11, 6 in scene 12 (each scene's count is in
+# its heading below; every assertion line runs once, a loop's tally being asserted after the loop).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 370
+$tDll = SysGet("STZ_GEO_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_GEO_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "geo guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 11, in a child process" + $tQ)
+
+# shared values: the equirectangular projection at d3's defaults, a 2 x 2 degree window on the equator, the WGS84 pair,
+# the sphere this plane used before GE8, and a uniform eastward wind on an 11 x 11 grid
+$vPE = [0, 0, 0, 0, 0, 0, 150, 480, 250, 0, 0.7]
+$vRW = [[0, 0, 2, 0, 2, 2, 0, 2]]
+$vBW = [0, 0, 2, 2]
+$fWA = 6378137.0f
+$fWF = 1.0f / 298.257223563f
+$fRS = 6371008.8f
+$vGU = [0, 0, 1, 1, 11, 11]
+$vU = Filled(121, 1)
+$vV = Filled(121, 0)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. geo.zig: distances, bearings and conversions on a 6371 km sphere", 1)
+Scene("2. projections: names, claims, forward values, the round trip of all 44, rings on the sphere", 2)
+Scene("3. lines and rings on paper: pieces, seams, fills, holes, the graticule, fits, hexagons, circles", 3)
+Scene("4. point patterns: neighbours, Clark-Evans, K, G, F, centres, the ellipse, seeded patterns", 4)
+Scene("5. fields: the grid, the mask, kernel density, sampling, contours, the raster, the ESRI ASCII grid", 5)
+Scene("6. interpolation: IDW, the variogram and its fit, kriging, cross-validation", 6)
+Scene("7. the ellipsoid: the table, geodesics, rhumb lines, the meridian, ECEF and ENU, the area", 7)
+Scene("8. point processes: counts, expectations, generation, thinning, the envelope", 8)
+Scene("9. distortion: Tissot from the Jacobian, the gallery's claims, the summary, UTM", 9)
+Scene("10. furniture and flow: the Julian day, the sun, the scale bar, streamlines, arrows", 10)
+Scene("11. the input rule: a value the type cannot hold is refused, never converted", 11)
+Scene("12. size: answers past every clamp of the bridge", 12)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "geo guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneScalar()
+		elseif nWhich = 2
+			SceneProjections()
+		elseif nWhich = 3
+			ScenePaper()
+		elseif nWhich = 4
+			ScenePatterns()
+		elseif nWhich = 5
+			SceneFields()
+		elseif nWhich = 6
+			SceneInterp()
+		elseif nWhich = 7
+			SceneEllipsoid()
+		elseif nWhich = 8
+			SceneProcesses()
+		elseif nWhich = 9
+			SceneDistortion()
+		elseif nWhich = 10
+			SceneFurniture()
+		elseif nWhich = 11
+			SceneInputRule()
+		else
+			SceneSize()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# "within" when xGot is a number within fTol of fWant (both read as floats), else what was got; a text is no number,
+# the empty one included (Float("") would read it as 0)
+func Within(xGot, fWant, fTol)
+	if not IsNumber(xGot)
+		return "no number"
+	end
+	tOut = "no number"
+	try
+		if Abs(Float(xGot) - fWant) <= fTol
+			tOut = "within"
+		else
+			tOut = "off: got " + String(xGot) + ", wanted " + String(fWant) + " within " + String(fTol)
+		end
+	catch e
+		tOut = "no number: " + e
+	end
+	return tOut
+end
+
+# "within" when xL is a list as long as vWant, each item within fTol of its counterpart
+func ListWithin(xL, vWant, fTol)
+	if not IsList(xL)
+		return "no list"
+	end
+	if Len(xL) != Len(vWant)
+		return "a list of " + String(Len(xL)) + " where " + String(Len(vWant)) + " were wanted"
+	end
+	nN = Len(vWant)
+	for k = 1 to nN
+		tOne = Within(xL[k], Float(vWant[k]), fTol)
+		if tOne != "within"
+			return "item " + String(k) + ": " + tOne
+		end
+	end
+	return "within"
+end
+
+# a list's items joined by commas, to compare a whole list at once; "no list" for anything else
+func Joined(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+# items nFrom to nTo of a list, joined; "no list" when the list is shorter
+func JoinedPart(xL, nFrom, nTo)
+	if not IsList(xL)
+		return "no list"
+	end
+	if Len(xL) < nTo
+		return "a list of " + String(Len(xL))
+	end
+	tOut = ""
+	for k = nFrom to nTo
+		if k > nFrom
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+# the length of a list, or -1 for anything else
+func LenOf(xL)
+	if IsList(xL)
+		return Len(xL)
+	end
+	return -1
+end
+
+# item nAt of a list, or "none"
+func At(xL, nAt)
+	if IsList(xL)
+		if nAt >= 1 and nAt <= Len(xL)
+			return xL[nAt]
+		end
+	end
+	return "none"
+end
+
+# a list of nN copies of xV
+func Filled(nN, xV)
+	vL = []
+	for k = 1 to nN
+		Add(vL, xV)
+	end
+	return vL
+end
+
+# a projection of kind nKind at the Zig test's scale 200 and translation (400, 300), with the kind's own standard
+# parallels and clip angle (fromKind's defaults, in degrees)
+func Proj(nKind)
+	nP0 = 0
+	nP1 = 0
+	nClip = 0
+	if nKind = 7 or nKind = 8 or nKind = 9
+		nP0 = 30
+		nP1 = 30
+	elseif nKind = 20 or nKind = 37
+		nP0 = 45
+	elseif nKind = 21
+		nP0 = 30
+	elseif nKind = 22
+		nP0 = 37.5
+	elseif nKind = 31
+		nP0 = 50.46
+	end
+	if nKind = 10
+		nClip = 90
+	elseif nKind = 11
+		nClip = 142
+	elseif nKind = 12
+		nClip = 60
+	elseif nKind = 13 or nKind = 14
+		nClip = 179.999
+	end
+	return [nKind, 0, 0, 0, nP0, nP1, 200, 400, 300, nClip, 0.7]
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "geo_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginegeo") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+func SeamFail(tName, tErr)
+	$nFail = $nFail + 1
+	? "  FAIL " + tName + " raised: " + tErr
+end
+
+# ---- scene 0: the seam (105) ---------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginegeohaversine of a place to itself: 0", stzenginegeohaversine(0, 0, 0, 0), 0)
+	catch e
+		SeamFail("stzenginegeohaversine", e)
+	end
+	try
+		Chk("stzenginegeohaversinemiles of a place to itself: 0", stzenginegeohaversinemiles(0, 0, 0, 0), 0)
+	catch e
+		SeamFail("stzenginegeohaversinemiles", e)
+	end
+	try
+		Chk("stzenginegeobearing due north: 0 (atan2(0, sin 10 deg) is 0)", stzenginegeobearing(0, 0, 10, 0), 0)
+	catch e
+		SeamFail("stzenginegeobearing", e)
+	end
+	try
+		Chk("stzenginegeomidpointlat on the equator: 0", stzenginegeomidpointlat(0, 0, 0, 10), 0)
+	catch e
+		SeamFail("stzenginegeomidpointlat", e)
+	end
+	try
+		Chk("stzenginegeomidpointlon of a place and itself at 0: 0", stzenginegeomidpointlon(0, 0, 0, 0), 0)
+	catch e
+		SeamFail("stzenginegeomidpointlon", e)
+	end
+	try
+		Chk("stzenginegeodestinationlat going nowhere: 0", stzenginegeodestinationlat(0, 0, 0, 0), 0)
+	catch e
+		SeamFail("stzenginegeodestinationlat", e)
+	end
+	try
+		Chk("stzenginegeodestinationlon going nowhere: 0", stzenginegeodestinationlon(0, 0, 0, 0), 0)
+	catch e
+		SeamFail("stzenginegeodestinationlon", e)
+	end
+	try
+		Chk("stzenginegeoisvalidlat(45): 1", stzenginegeoisvalidlat(45), 1)
+	catch e
+		SeamFail("stzenginegeoisvalidlat", e)
+	end
+	try
+		Chk("stzenginegeoisvalidlon(-180): 1", stzenginegeoisvalidlon(-180), 1)
+	catch e
+		SeamFail("stzenginegeoisvalidlon", e)
+	end
+	try
+		Chk("stzenginegeoisvalidcoord(13.5117, 2.1251): 1", stzenginegeoisvalidcoord(13.5117, 2.1251), 1)
+	catch e
+		SeamFail("stzenginegeoisvalidcoord", e)
+	end
+	try
+		Chk("stzenginegeokm2miles(0): 0", stzenginegeokm2miles(0), 0)
+	catch e
+		SeamFail("stzenginegeokm2miles", e)
+	end
+	try
+		Chk("stzenginegeomiles2km(0): 0", stzenginegeomiles2km(0), 0)
+	catch e
+		SeamFail("stzenginegeomiles2km", e)
+	end
+	try
+		Chk("stzenginegeorad2deg(0): 0", stzenginegeorad2deg(0), 0)
+	catch e
+		SeamFail("stzenginegeorad2deg", e)
+	end
+	try
+		Chk("stzenginegeodeg2rad(0): 0", stzenginegeodeg2rad(0), 0)
+	catch e
+		SeamFail("stzenginegeodeg2rad", e)
+	end
+	try
+		Chk("stzenginegeoproject (0, 0) on the equirectangular: [480, 250]", Joined(stzenginegeoproject($vPE, 0, 0)), "480,250")
+	catch e
+		SeamFail("stzenginegeoproject", e)
+	end
+	try
+		Chk("stzenginegeoinvert (480, 250): [0, 0]", Joined(stzenginegeoinvert($vPE, 480, 250)), "0,0")
+	catch e
+		SeamFail("stzenginegeoinvert", e)
+	end
+	try
+		Chk("stzenginegeoprojectline of a short line: one piece", LenOf(stzenginegeoprojectline($vPE, [0, 0, 10, 0])), 1)
+	catch e
+		SeamFail("stzenginegeoprojectline", e)
+	end
+	try
+		Chk("stzenginegeoprojectring of a triangle: one piece", LenOf(stzenginegeoprojectring($vPE, [0, 0, 10, 0, 10, 10])), 1)
+	catch e
+		SeamFail("stzenginegeoprojectring", e)
+	end
+	try
+		Chk("stzenginegeoprojectringfilled of a triangle: one polygon", LenOf(stzenginegeoprojectringfilled($vPE, [0, 0, 10, 0, 10, 10])), 1)
+	catch e
+		SeamFail("stzenginegeoprojectringfilled", e)
+	end
+	try
+		Chk("stzenginegeoprojectpolygonfilled of one ring: one polygon", LenOf(stzenginegeoprojectpolygonfilled($vPE, [[0, 0, 10, 0, 10, 10, 0, 10]])), 1)
+	catch e
+		SeamFail("stzenginegeoprojectpolygonfilled", e)
+	end
+	try
+		Chk("stzenginegeoholesdropped after a polygon of one ring: 0", stzenginegeoholesdropped(), 0)
+	catch e
+		SeamFail("stzenginegeoholesdropped", e)
+	end
+	try
+		Chk("stzenginegeoringcontains the centre of a box: 1", stzenginegeoringcontains([-10, -10, 10, -10, 10, 10, -10, 10], 0, 0), 1)
+	catch e
+		SeamFail("stzenginegeoringcontains", e)
+	end
+	try
+		Chk("stzenginegeograticule every 30 degrees: 12 meridians and 6 parallels", LenOf(stzenginegeograticule($vPE, 30)), 18)
+	catch e
+		SeamFail("stzenginegeograticule", e)
+	end
+	try
+		Chk("stzenginegeooutline: one piece", LenOf(stzenginegeooutline($vPE)), 1)
+	catch e
+		SeamFail("stzenginegeooutline", e)
+	end
+	try
+		Chk("stzenginegeocircle of 8 points, closed: 9 pairs", LenOf(stzenginegeocircle(0, 0, 10, 8)), 18)
+	catch e
+		SeamFail("stzenginegeocircle", e)
+	end
+	try
+		Chk("stzenginegeohexbin of one point: [[0, 0, 1]]", Joined(At(stzenginegeohexbin([0, 0], 1), 1)), "0,0,1")
+	catch e
+		SeamFail("stzenginegeohexbin", e)
+	end
+	try
+		Chk("stzenginegeohexagon: six corners, 12 numbers", LenOf(stzenginegeohexagon(0, 0, 1)), 12)
+	catch e
+		SeamFail("stzenginegeohexagon", e)
+	end
+	try
+		Chk("stzenginegeofitpoints: [scale, tx, ty]", LenOf(stzenginegeofitpoints($vPE, [0, 0, 10, 10], 0, 0, 100, 100, 0)), 3)
+	catch e
+		SeamFail("stzenginegeofitpoints", e)
+	end
+	try
+		Chk("stzenginegeofitsphere: [scale, tx, ty]", LenOf(stzenginegeofitsphere($vPE, 0, 0, 960, 500, 0)), 3)
+	catch e
+		SeamFail("stzenginegeofitsphere", e)
+	end
+	try
+		Chk("stzenginegeointerpolate between a place and itself: the place", Joined(stzenginegeointerpolate(0, 0, 0, 0, 0.5)), "0,0")
+	catch e
+		SeamFail("stzenginegeointerpolate", e)
+	end
+	try
+		Chk("stzenginegeoringarea of two points: 0", stzenginegeoringarea([0, 0, 1, 0]), 0)
+	catch e
+		SeamFail("stzenginegeoringarea", e)
+	end
+	try
+		Chk("stzenginegeokindcount: 44", stzenginegeokindcount(), 44)
+	catch e
+		SeamFail("stzenginegeokindcount", e)
+	end
+	try
+		Chk("stzenginegeokindname(0): Equirectangular", stzenginegeokindname(0), "Equirectangular")
+	catch e
+		SeamFail("stzenginegeokindname", e)
+	end
+	try
+		Chk("stzenginegeokindtraits(10), the orthographic: [0, 0, 1, 90]", Joined(stzenginegeokindtraits(10)), "0,0,1,90")
+	catch e
+		SeamFail("stzenginegeokindtraits", e)
+	end
+	try
+		Chk("stzenginegeonearestneighbour of two places: two distances", LenOf(stzenginegeonearestneighbour([0, 0, 0, 1])), 2)
+	catch e
+		SeamFail("stzenginegeonearestneighbour", e)
+	end
+	try
+		Chk("stzenginegeoclarkevans of one place: [0, 0, 0, 0]", Joined(stzenginegeoclarkevans([0, 0], 100, 0)), "0,0,0,0")
+	catch e
+		SeamFail("stzenginegeoclarkevans", e)
+	end
+	try
+		Chk("stzenginegeoringlength of one point: 0", stzenginegeoringlength([0, 0]), 0)
+	catch e
+		SeamFail("stzenginegeoringlength", e)
+	end
+	try
+		Chk("stzenginegeoripleyk of two places 111 km apart, radii 50 and 200, area 100: [0, 100]", Joined(stzenginegeoripleyk([0, 0, 0, 1], 100, [50, 200])), "0,100")
+	catch e
+		SeamFail("stzenginegeoripleyk", e)
+	end
+	try
+		Chk("stzenginegeogfunction of the same at 50 and 200: [0, 1]", Joined(stzenginegeogfunction([0, 0, 0, 1], [50, 200])), "0,1")
+	catch e
+		SeamFail("stzenginegeogfunction", e)
+	end
+	try
+		Chk("stzenginegeoffunction at 10000 km, all of the window: [1]", Joined(stzenginegeoffunction([0, 0], $vRW, $vBW, 10, 1, [10000])), "1")
+	catch e
+		SeamFail("stzenginegeoffunction", e)
+	end
+	try
+		Chk("stzenginegeokenvelope at one radius: [lo, hi, mean]", LenOf(stzenginegeokenvelope($vRW, $vBW, 5, 100, [1000], 2, 1)), 3)
+	catch e
+		SeamFail("stzenginegeokenvelope", e)
+	end
+	try
+		Chk("stzenginegeosampleinside 5 places: 10 numbers", LenOf(stzenginegeosampleinside($vRW, $vBW, 5, 1)), 10)
+	catch e
+		SeamFail("stzenginegeosampleinside", e)
+	end
+	try
+		nN = LenOf(stzenginegeomaterncluster($vRW, $vBW, 2, 3, 10, 1))
+		Chk("stzenginegeomaterncluster of 2 parents and 3 children: at most 6 places", nN >= 0 and nN <= 12, true)
+	catch e
+		SeamFail("stzenginegeomaterncluster", e)
+	end
+	try
+		Chk("stzenginegeohardcore 5 places 1 km apart: 10 numbers", LenOf(stzenginegeohardcore($vRW, $vBW, 5, 1, 1)), 10)
+	catch e
+		SeamFail("stzenginegeohardcore", e)
+	end
+	try
+		Chk("stzenginegeomeancentre of (10, 0) and (-10, 0): [0, 0] (the sines cancel exactly)", Joined(stzenginegeomeancentre([10, 0, -10, 0])), "0,0")
+	catch e
+		SeamFail("stzenginegeomeancentre", e)
+	end
+	try
+		Chk("stzenginegeospatialmedian of (10, 0) and (-10, 0): [0, 0]", Joined(stzenginegeospatialmedian([10, 0, -10, 0])), "0,0")
+	catch e
+		SeamFail("stzenginegeospatialmedian", e)
+	end
+	try
+		Chk("stzenginegeoellipse of one place: its place and zeros", Joined(stzenginegeoellipse([0, 0])), "0,0,0,0,0,0")
+	catch e
+		SeamFail("stzenginegeoellipse", e)
+	end
+	try
+		Chk("stzenginegeoellipsering of 4 points: 8 numbers", LenOf(stzenginegeoellipsering(0, 0, 100, 50, 0, 4)), 8)
+	catch e
+		SeamFail("stzenginegeoellipsering", e)
+	end
+	try
+		Chk("stzenginegeogridover: six numbers", LenOf(stzenginegeogridover([0, 0, 1, 1], 20)), 6)
+	catch e
+		SeamFail("stzenginegeogridover", e)
+	end
+	try
+		Chk("stzenginegeogridmask of a 3 x 3 grid: 9 numbers", LenOf(stzenginegeogridmask([0.5, 0.5, 1, 1, 3, 3], $vRW, $vBW)), 9)
+	catch e
+		SeamFail("stzenginegeogridmask", e)
+	end
+	try
+		Chk("stzenginegeokerneldensity on a 5 x 5 grid: 25 values", LenOf(stzenginegeokerneldensity([0, 0], [-0.2, -0.2, 0.1, 0.1, 5, 5], 10, 0, [], [], 0)), 25)
+	catch e
+		SeamFail("stzenginegeokerneldensity", e)
+	end
+	try
+		Chk("stzenginegeofieldstats of [1, unknown, 3, 2]: [1, 3, 3, 1]", Joined(stzenginegeofieldstats([1, "", 3, 2])), "1,3,3,1")
+	catch e
+		SeamFail("stzenginegeofieldstats", e)
+	end
+	try
+		Chk("stzenginegeofieldat the middle of [0, 1, 2, 3]: 1.5 (four weights of 0.25)", stzenginegeofieldat([0, 1, 2, 3], [0, 0, 1, 1, 2, 2], 0.5, 0.5), 1.5)
+	catch e
+		SeamFail("stzenginegeofieldat", e)
+	end
+	try
+		Chk("stzenginegeocontour round a peak: one line", LenOf(stzenginegeocontour([0, 0, 0, 0, 2, 0, 0, 0, 0], [0, 0, 1, 1, 3, 3], 1)), 1)
+	catch e
+		SeamFail("stzenginegeocontour", e)
+	end
+	try
+		Chk("stzenginegeofieldimage of 2 x 2 pixels: 16 bytes", Len(stzenginegeofieldimage($vPE, [5, 5, 5, 5], [-10, -10, 20, 20, 2, 2], 479, 249, 2, 2, [0, 10], [10, 20, 30], 200, [])), 16)
+	catch e
+		SeamFail("stzenginegeofieldimage", e)
+	end
+	try
+		Chk("stzenginegeoreadasciigrid: [grid, values]", LenOf(stzenginegeoreadasciigrid(AsciiGrid("xllcorner", "1 2", "3 -9999"))), 2)
+	catch e
+		SeamFail("stzenginegeoreadasciigrid", e)
+	end
+	try
+		Chk("stzenginegeoidwfield on a 2 x 2 grid: 4 values", LenOf(stzenginegeoidwfield([0, 0, 10, 1, 0, 20], [0, 0, 1, 1, 2, 2], 2, [], [])), 4)
+	catch e
+		SeamFail("stzenginegeoidwfield", e)
+	end
+	try
+		Chk("stzenginegeovariogram of three samples, 2 lags to 300 km: 2 bins", LenOf(stzenginegeovariogram([0, 0, 0, 1, 0, 1, 2, 0, 3], 2, 300)), 2)
+	catch e
+		SeamFail("stzenginegeovariogram", e)
+	end
+	try
+		Chk("stzenginegeofitvariogram: five numbers", LenOf(stzenginegeofitvariogram(Bins(), 0)), 5)
+	catch e
+		SeamFail("stzenginegeofitvariogram", e)
+	end
+	try
+		Chk("stzenginegeovariogramat spherical at half the range: 1 + 2 (0.75 - 0.0625) = 2.375", stzenginegeovariogramat([0, 1, 2, 100], 50), 2.375)
+	catch e
+		SeamFail("stzenginegeovariogramat", e)
+	end
+	try
+		Chk("stzenginegeokrigefield: [estimate, variance]", LenOf(stzenginegeokrigefield(Samples3(), [0, 0, 1, 500], [0, 0, 1, 1, 2, 2], [], [])), 2)
+	catch e
+		SeamFail("stzenginegeokrigefield", e)
+	end
+	try
+		Chk("stzenginegeokrigeat: [estimate, variance]", LenOf(stzenginegeokrigeat(Samples3(), [0, 0, 1, 500], 0.5, 0.5)), 2)
+	catch e
+		SeamFail("stzenginegeokrigeat", e)
+	end
+	try
+		Chk("stzenginegeocrossvalidate: [mean error, rmse]", LenOf(stzenginegeocrossvalidate([0, 0, 5, 1, 0, 5, 0, 1, 5, 1, 1, 5], [0, 0, 1, 500])), 2)
+	catch e
+		SeamFail("stzenginegeocrossvalidate", e)
+	end
+	try
+		Chk("stzenginegeoellipsoidcount: 15", stzenginegeoellipsoidcount(), 15)
+	catch e
+		SeamFail("stzenginegeoellipsoidcount", e)
+	end
+	try
+		Chk("stzenginegeoellipsoidname(1): WGS84", stzenginegeoellipsoidname(1), "WGS84")
+	catch e
+		SeamFail("stzenginegeoellipsoidname", e)
+	end
+	try
+		Chk("stzenginegeoellipsoidat(1): nine numbers", LenOf(stzenginegeoellipsoidat(1)), 9)
+	catch e
+		SeamFail("stzenginegeoellipsoidat", e)
+	end
+	try
+		Chk("stzenginegeogeodesicinverse: six numbers", LenOf(stzenginegeogeodesicinverse($fRS, 0, 0, 0, 0, 90)), 6)
+	catch e
+		SeamFail("stzenginegeogeodesicinverse", e)
+	end
+	try
+		Chk("stzenginegeogeodesicdirect: five numbers", LenOf(stzenginegeogeodesicdirect($fRS, 0, 0, 0, 90, 1000)), 5)
+	catch e
+		SeamFail("stzenginegeogeodesicdirect", e)
+	end
+	try
+		Chk("stzenginegeogeodesicline of 5 points: 10 numbers", LenOf(stzenginegeogeodesicline($fWA, $fWF, 0, 0, 1, 1, 5)), 10)
+	catch e
+		SeamFail("stzenginegeogeodesicline", e)
+	end
+	try
+		Chk("stzenginegeorhumbinverse: [s12, azimuth]", LenOf(stzenginegeorhumbinverse($fWA, $fWF, 0, 0, 0, 10)), 2)
+	catch e
+		SeamFail("stzenginegeorhumbinverse", e)
+	end
+	try
+		Chk("stzenginegeorhumbdirect: [lat, lon]", LenOf(stzenginegeorhumbdirect($fWA, $fWF, 0, 0, 90, 1000)), 2)
+	catch e
+		SeamFail("stzenginegeorhumbdirect", e)
+	end
+	try
+		Chk("stzenginegeorhumbline of 5 points: 10 numbers", LenOf(stzenginegeorhumbline($fWA, $fWF, 0, 0, 1, 1, 5)), 10)
+	catch e
+		SeamFail("stzenginegeorhumbline", e)
+	end
+	try
+		Chk("stzenginegeomeridianarc to the equator: 0", stzenginegeomeridianarc($fWA, $fWF, 0), 0)
+	catch e
+		SeamFail("stzenginegeomeridianarc", e)
+	end
+	try
+		Chk("stzenginegeolatitudeatarc of 0 m: 0", stzenginegeolatitudeatarc($fWA, $fWF, 0), 0)
+	catch e
+		SeamFail("stzenginegeolatitudeatarc", e)
+	end
+	try
+		# exact: N = a / sqrt(1 - 0) is a, and cos 0 is 1, so the answer is (2 pi) a, the product written here
+		Chk("stzenginegeoparallellength of the sphere's equator: 2 pi R", stzenginegeoparallellength($fRS, 0, 0), 2.0f * 3.141592653589793f * 6371008.8f)
+	catch e
+		SeamFail("stzenginegeoparallellength", e)
+	end
+	try
+		Chk("stzenginegeotoecef of (0, 0, 0): [a, 0, 0]", Joined(stzenginegeotoecef($fWA, $fWF, 0, 0, 0)), "6378137,0,0")
+	catch e
+		SeamFail("stzenginegeotoecef", e)
+	end
+	try
+		Chk("stzenginegeofromecef of (a, 0, 0): [0, 0, 0]", Joined(stzenginegeofromecef($fWA, $fWF, 6378137, 0, 0)), "0,0,0")
+	catch e
+		SeamFail("stzenginegeofromecef", e)
+	end
+	try
+		Chk("stzenginegeotoenu of the origin itself: [0, 0, 0]", Joined(stzenginegeotoenu($fWA, $fWF, 0, 0, 0, 0, 0, 0)), "0,0,0")
+	catch e
+		SeamFail("stzenginegeotoenu", e)
+	end
+	try
+		Chk("stzenginegeofromenu of no offset: the origin [0, 0, 0]", Joined(stzenginegeofromenu($fWA, $fWF, 0, 0, 0, 0, 0, 0)), "0,0,0")
+	catch e
+		SeamFail("stzenginegeofromenu", e)
+	end
+	try
+		Chk("stzenginegeogeodesicarea of two points: [0, 0]", Joined(stzenginegeogeodesicarea($fWA, $fWF, [0, 0, 1, 0])), "0,0")
+	catch e
+		SeamFail("stzenginegeogeodesicarea", e)
+	end
+	try
+		Chk("stzenginegeoprocesscount: 7", stzenginegeoprocesscount(), 7)
+	catch e
+		SeamFail("stzenginegeoprocesscount", e)
+	end
+	try
+		Chk("stzenginegeoprocessname(1): Poisson", stzenginegeoprocessname(1), "Poisson")
+	catch e
+		SeamFail("stzenginegeoprocessname", e)
+	end
+	try
+		Chk("stzenginegeoprocessgenerate of a binomial 5: 10 numbers", LenOf(stzenginegeoprocessgenerate(1, 5, 0, 0, $vRW, $vBW, 100, 100, [], [], 1, 100)), 10)
+	catch e
+		SeamFail("stzenginegeoprocessgenerate", e)
+	end
+	try
+		Chk("stzenginegeoprocessexpected of a Poisson 0.5 per km2 over 100 km2: 50", stzenginegeoprocessexpected(0, 0.5, 0, 0, [], 100, 100), 50)
+	catch e
+		SeamFail("stzenginegeoprocessexpected", e)
+	end
+	try
+		Chk("stzenginegeoprocessenvelope at one radius: [lo, hi, mean]", LenOf(stzenginegeoprocessenvelope(1, 5, 0, 0, $vRW, $vBW, 100, 100, [], [], [1000], 2, 1, 0)), 3)
+	catch e
+		SeamFail("stzenginegeoprocessenvelope", e)
+	end
+	try
+		Chk("stzenginegeoprocessthin keeping all (p = 1): the same points", Joined(stzenginegeoprocessthin([0, 0, 1, 1], 1, 3)), "0,0,1,1")
+	catch e
+		SeamFail("stzenginegeoprocessthin", e)
+	end
+	try
+		Chk("stzenginegeoprocessescapes of 1 in [0, 2]: [0]", Joined(stzenginegeoprocessescapes([1], [0, 2, 1])), "0")
+	catch e
+		SeamFail("stzenginegeoprocessescapes", e)
+	end
+	try
+		Chk("stzenginegeopoissoncount at rate 0: 0", stzenginegeopoissoncount(0, 1), 0)
+	catch e
+		SeamFail("stzenginegeopoissoncount", e)
+	end
+	try
+		Chk("stzenginegeomaterniiceiling at radius 0: the proposal, 10", stzenginegeomaterniiceiling(10, 0), 10)
+	catch e
+		SeamFail("stzenginegeomaterniiceiling", e)
+	end
+	try
+		Chk("stzenginegeodistortionat: seven numbers", LenOf(stzenginegeodistortionat($vPE, 0, 0)), 7)
+	catch e
+		SeamFail("stzenginegeodistortionat", e)
+	end
+	try
+		Chk("stzenginegeodistortionsummary: six numbers", LenOf(stzenginegeodistortionsummary($vPE, 4, 4)), 6)
+	catch e
+		SeamFail("stzenginegeodistortionsummary", e)
+	end
+	try
+		Chk("stzenginegeoindicatrix of 16 points: 32 numbers", LenOf(stzenginegeoindicatrix($vPE, 0, 0, 5, 16)), 32)
+	catch e
+		SeamFail("stzenginegeoindicatrix", e)
+	end
+	try
+		Chk("stzenginegeoutmzone of Paris: zone 31 north, meridian 3, band U", Joined(stzenginegeoutmzone(2.35, 48.85)), "31,1,3,85,500000,0")
+	catch e
+		SeamFail("stzenginegeoutmzone", e)
+	end
+	try
+		Chk("stzenginegeoutmprojection: eleven numbers", LenOf(stzenginegeoutmprojection(31)), 11)
+	catch e
+		SeamFail("stzenginegeoutmprojection", e)
+	end
+	try
+		Chk("stzenginegeokindclaims(1), the equirectangular: [0, 0, 1, 0]", Joined(stzenginegeokindclaims(1)), "0,0,1,0")
+	catch e
+		SeamFail("stzenginegeokindclaims", e)
+	end
+	try
+		Chk("stzenginegeojulianday of 2000-01-01 12:00: 2451545 (whole numbers and halves only)", stzenginegeojulianday(2000, 1, 1, 12), 2451545)
+	catch e
+		SeamFail("stzenginegeojulianday", e)
+	end
+	try
+		Chk("stzenginegeosunat: four numbers", LenOf(stzenginegeosunat(2451545)), 4)
+	catch e
+		SeamFail("stzenginegeosunat", e)
+	end
+	try
+		Chk("stzenginegeoterminator of 8 points: 16 numbers", LenOf(stzenginegeoterminator(0, 0, 90, 8)), 16)
+	catch e
+		SeamFail("stzenginegeoterminator", e)
+	end
+	try
+		Chk("stzenginegeonightcap of 8 points: 16 numbers", LenOf(stzenginegeonightcap(0, 0, 0, 8)), 16)
+	catch e
+		SeamFail("stzenginegeonightcap", e)
+	end
+	try
+		Chk("stzenginegeosolarelevation under the sun: 90 (acos 1 is 0)", stzenginegeosolarelevation(0, 0, 0, 0), 90)
+	catch e
+		SeamFail("stzenginegeosolarelevation", e)
+	end
+	try
+		Chk("stzenginegeoscalebar: four numbers", LenOf(stzenginegeoscalebar($vPE, 100, 0, 0, 0, 0, 960, 500)), 4)
+	catch e
+		SeamFail("stzenginegeoscalebar", e)
+	end
+	try
+		Chk("stzenginegeostreamline east across a uniform wind: 18 points", LenOf(stzenginegeostreamline($vGU, $vU, $vV, 1, 5, 0.5, 100)), 36)
+	catch e
+		SeamFail("stzenginegeostreamline", e)
+	end
+	try
+		Chk("stzenginegeovectorfield every 5th node of 11 x 11: 9 arrows of 5 numbers", LenOf(stzenginegeovectorfield($vGU, $vU, $vV, 5)), 45)
+	catch e
+		SeamFail("stzenginegeovectorfield", e)
+	end
+	try
+		Chk("stzenginegeoevenstreamlines answers a list", LenOf(stzenginegeoevenstreamlines($vGU, $vU, $vV, 0, 0, 10, 10, 2, 0.5, 100, 10)) > 0, true)
+	catch e
+		SeamFail("stzenginegeoevenstreamlines", e)
+	end
+	try
+		Chk("stzenginegeospeedat a node of a uniform wind of 1: 1", stzenginegeospeedat($vGU, $vU, $vV, 5, 5), 1)
+	catch e
+		SeamFail("stzenginegeospeedat", e)
+	end
+end
+
+# the shared inputs of several scenes
+
+# an ESRI ASCII grid of 2 x 2 with the given corner key and two data rows, north first
+func AsciiGrid(tKey, tRow1, tRow2)
+	tNl = Char(10)
+	return "ncols 2" + tNl + "nrows 2" + tNl + tKey + " 0" + tNl + "yllcorner 0" + tNl + "cellsize 1" + tNl + "NODATA_value -9999" + tNl + tRow1 + tNl + tRow2 + tNl
+end
+
+# three samples, value 10, 20, 30
+func Samples3
+	return [0, 0, 10, 1, 0, 20, 0, 1, 30]
+end
+
+# seven variogram bins of an exact spherical model: nugget 0.5, partial sill 2, range 100 km, 10 pairs each
+func Bins
+	return [[10, 0.799, 10], [20, 1.092, 10], [30, 1.373, 10], [40, 1.636, 10], [60, 2.084, 10], [80, 2.388, 10], [150, 2.5, 10]]
+end
+
+# ---- scene 1: geo.zig (19) -----------------------------------------------------------------------------------------------
+
+func SceneScalar
+	xKm = stzenginegeohaversine(51.5074, -0.1278, 48.8566, 2.3522)
+	Chk("London to Paris is between 340 and 345 km (geo.zig's test)", Float(xKm) > 340.0f and Float(xKm) < 345.0f, true)
+	Chk("a place to itself is 0 km (a = 0, atan2(0, 1) = 0)", stzenginegeohaversine(13.5117, 2.1251, 13.5117, 2.1251), 0)
+	Chk("London to Paris in miles is the km times 0.621371 (one product, the same)", Within(stzenginegeohaversinemiles(51.5074, -0.1278, 48.8566, 2.3522), Float(xKm) * 0.621371f, 0.000000001f), "within")
+	xB = stzenginegeobearing(51.5074, -0.1278, 48.8566, 2.3522)
+	Chk("London to Paris bears between 140 and 160 degrees (geo.zig's test)", Float(xB) > 140.0f and Float(xB) < 160.0f, true)
+	Chk("the midpoint of (0, 0) and (0, 10) is on the equator: 0", stzenginegeomidpointlat(0, 0, 0, 10), 0)
+	Chk("...at longitude 5", Within(stzenginegeomidpointlon(0, 0, 0, 10), 5.0f, 0.000000001f), "within")
+	Chk("latitude 91 is not valid", stzenginegeoisvalidlat(91), 0)
+	Chk("longitude 181 is not valid", stzenginegeoisvalidlon(181), 0)
+	Chk("latitude -90 is valid (the bound is closed)", stzenginegeoisvalidlat(-90), 1)
+	Chk("(0, 200) is no valid coordinate", stzenginegeoisvalidcoord(0, 200), 0)
+	Chk("km2miles(miles2km(1)) is 1", Within(stzenginegeokm2miles(stzenginegeomiles2km(1)), 1.0f, 0.000000000001f), "within")
+	Chk("deg2rad(180) is pi (180 times the same pi/180, one product)", stzenginegeodeg2rad(180), 3.141592653589793f)
+	Chk("rad2deg(pi) is 180 (pi times the same 180/pi, one product)", stzenginegeorad2deg(3.141592653589793f), 180)
+	Chk("km2miles(1) is 0.621371 (1 times the constant)", stzenginegeokm2miles(1), 0.621371)
+	Chk("(0, 0) to (0, 90) is a quarter of the 6371 km circle: 10007.543398010288", Within(stzenginegeohaversine(0, 0, 0, 90), 10007.543398010288f, 0.000000001f), "within")
+	Chk("(0, 0) bears due east to (0, 90): 90", Within(stzenginegeobearing(0, 0, 0, 90), 90.0f, 0.000000001f), "within")
+	Chk("1000 km north of (0, 0) is latitude 1000 / 6371 rad: 8.993216059187306", Within(stzenginegeodestinationlat(0, 0, 0, 1000), 8.993216059187306f, 0.000000001f), "within")
+	xLat = stzenginegeodestinationlat(13.5117, 2.1251, 0, 100)
+	Chk("100 km north of Niamey is north of it and south of 15 (geo.zig's test)", Float(xLat) > 13.5117f and Float(xLat) < 15.0f, true)
+	Chk("1000 km due east along the equator is longitude 8.993216059187306", Within(stzenginegeodestinationlon(0, 0, 90, 1000), 8.993216059187306f, 0.000000001f), "within")
+end
+
+# ---- scene 2: projections (43) -------------------------------------------------------------------------------------------
+
+func SceneProjections
+	Chk("kind 15 is EqualEarth", stzenginegeokindname(15), "EqualEarth")
+	Chk("kind 43 is SinuMollweide, the last", stzenginegeokindname(43), "SinuMollweide")
+	Chk("kind 44 has no name: the table's own length bounds it", stzenginegeokindname(44), "")
+	Chk("kind -1 has no name", stzenginegeokindname(-1), "")
+	Chk("the azimuthal equal-area: equal-area, azimuthal, clipped at 180 - 0.001", Joined(stzenginegeokindtraits(13)), "1,0,1,179.999")
+	Chk("the Mercator: conformal, not clipped", Joined(stzenginegeokindtraits(1)), "0,1,0,0")
+	Chk("kind 44 has no traits", LenOf(stzenginegeokindtraits(44)), 0)
+	Chk("the Bonne (38th, counted from 1) claims equal area and no symmetry about the equator", Joined(stzenginegeokindclaims(38)), "1,0,0,0")
+	Chk("there is no 45th kind to claim anything", LenOf(stzenginegeokindclaims(45)), 0)
+	Chk("claims are counted from 1: there is no 0th", LenOf(stzenginegeokindclaims(0)), 0)
+
+	# forward values at (12.5, 41.9), scale 200, origin (400, 300), computed by hand from each formula of
+	# geo_projection.zig; bounded to 1e-9 px since every one passes through a sine or a logarithm
+	Chk("Mollweide (Newton on 2t + sin 2t)", ListWithin(stzenginegeoproject(Proj(5), 12.5, 41.9), [432.69407821550465f, 143.19412823092998f], 0.000000001f), "within")
+	Chk("Equal Earth (its four coefficients)", ListWithin(stzenginegeoproject(Proj(15), 12.5, 41.9), [432.91356970759284f, 138.47633588788713f], 0.000000001f), "within")
+	Chk("Natural Earth (its polynomial)", ListWithin(stzenginegeoproject(Proj(4), 12.5, 41.9), [434.74569825056227f, 152.1919670599874f], 0.000000001f), "within")
+	Chk("Winkel tripel (Aitoff and equirectangular, averaged)", ListWithin(stzenginegeoproject(Proj(34), 12.5, 41.9), [431.66483847176676f, 153.61863664472338f], 0.000000001f), "within")
+	Chk("Hammer", ListWithin(stzenginegeoproject(Proj(33), 12.5, 41.9), [434.7508077404499f, 156.79704427318592f], 0.000000001f), "within")
+	Chk("orthographic", ListWithin(stzenginegeoproject(Proj(10), 12.5, 41.9), [432.2197007431887f, 166.43348890579068f], 0.000000001f), "within")
+	Chk("azimuthal equidistant", ListWithin(stzenginegeoproject(Proj(14), 12.5, 41.9), [435.5190206763881f, 152.75618457656958f], 0.000000001f), "within")
+	Chk("sinusoidal", ListWithin(stzenginegeoproject(Proj(6), 12.5, 41.9), [432.4767178558591f, 153.74140868287517f], 0.000000001f), "within")
+	Chk("Mercator", ListWithin(stzenginegeoproject(Proj(1), 12.5, 41.9), [443.63323129985827f, 138.63590012937055f], 0.000000001f), "within")
+	Chk("Eckert IV (Newton on its auxiliary angle)", ListWithin(stzenginegeoproject(Proj(26), 12.5, 41.9), [432.9214641703978f, 136.29404183854894f], 0.000000001f), "within")
+	Chk("conformal conic, parallels 30 and 30", ListWithin(stzenginegeoproject(Proj(8), 12.5, 41.9), [433.1564364294521f, 146.84784847693305f], 0.000000001f), "within")
+	Chk("Bonne, parallel 45", ListWithin(stzenginegeoproject(Proj(37), 12.5, 41.9), [432.34841925767944f, 308.32448548512326f], 0.000000001f), "within")
+
+	# geo_projection.zig's test: every projection inverts its own forward at a plain point, to 1e-6 degree
+	nOk = 0
+	tBad = ""
+	for k = 0 to 43
+		vP = Proj(k)
+		vQ = stzenginegeoproject(vP, 12.5, 41.9)
+		bOne = false
+		if LenOf(vQ) = 2
+			vB = stzenginegeoinvert(vP, vQ[1], vQ[2])
+			if LenOf(vB) = 2
+				bOne = Within(vB[1], 12.5f, 0.000001f) = "within" and Within(vB[2], 41.9f, 0.000001f) = "within"
+			end
+		end
+		if bOne
+			nOk = nOk + 1
+		else
+			tBad = tBad + " " + String(k)
+		end
+	end
+	Chk("all 44 projections invert their own forward at (12.5, 41.9) to 1e-6 degree" + tBad, nOk, 44)
+
+	vPO = [10, 0, 0, 0, 0, 0, 200, 400, 300, 90, 0.7]
+	Chk("the far side of the globe is not drawn: (170, 0) on the orthographic", LenOf(stzenginegeoproject(vPO, 170, 0)), 0)
+	Chk("the near side is: (10, 0)", LenOf(stzenginegeoproject(vPO, 10, 0)), 2)
+	vPR = [10, -30, -40, 10, 0, 0, 200, 400, 300, 90, 0.7]
+	vQR = stzenginegeoproject(vPR, 2.35, 48.85)
+	Chk("a rotated orthographic inverts its forward too (geo_projection.zig's test)", ListWithin(stzenginegeoinvert(vPR, At(vQR, 1), At(vQR, 2)), [2.35f, 48.85f], 0.000001f), "within")
+	Chk("the Mercator has no image past 85.05 degrees", LenOf(stzenginegeoproject(Proj(1), 0, 86)), 0)
+	Chk("a click outside the orthographic disc inverts to nothing (the answer is checked)", LenOf(stzenginegeoinvert(vPO, 700, 300)), 0)
+
+	vBox = [-10, -10, 10, -10, 10, 10, -10, 10]
+	Chk("a box contains its centre (geo_projection.zig's test)", stzenginegeoringcontains(vBox, 0, 0), 1)
+	Chk("...not (20, 0)", stzenginegeoringcontains(vBox, 20, 0), 0)
+	Chk("...not (0, 20)", stzenginegeoringcontains(vBox, 0, 20), 0)
+	vSq = [0, 0, 4, 0, 4, 4, 0, 4, 0, 0]
+	Chk("on a square's western meridian north of it: outside", stzenginegeoringcontains(vSq, 0, 6), 0)
+	Chk("...south of it: outside", stzenginegeoringcontains(vSq, 0, -2), 0)
+	Chk("on its eastern meridian north of it: outside", stzenginegeoringcontains(vSq, 4, 6), 0)
+	Chk("its middle: inside", stzenginegeoringcontains(vSq, 2, 2), 1)
+	vTri = [0, 2, 4, 0, 4, 4, 0, 2]
+	Chk("a triangle's western vertex meridian above it: outside", stzenginegeoringcontains(vTri, 0, 3.5), 0)
+	Chk("the triangle holds (3, 2)", stzenginegeoringcontains(vTri, 3, 2), 1)
+	vCap = []
+	for k = 0 to 47
+		Add(vCap, -180.0f + 360.0f * Float(k) / 48.0f)
+		Add(vCap, -60)
+	end
+	Chk("the cap south of 60S holds the south pole (it wraps the antimeridian)", stzenginegeoringcontains(vCap, 0, -85), 1)
+	Chk("...and not the north pole", stzenginegeoringcontains(vCap, 0, 85), 0)
+	Chk("the area of an octant is an eighth of the sphere: pi / 2 sr", Within(stzenginegeoringarea([0, 0, 90, 0, 0, 90, 0, 0]), 1.5707963267948966f, 0.000000000001f), "within")
+	Chk("a triangle (0,0) (10,0) (0,10), anticlockwise: its spherical excess 0.015308233537242411 sr", Within(stzenginegeoringarea([0, 0, 10, 0, 0, 10]), 0.015308233537242411f, 0.000000000000001f), "within")
+	Chk("...clockwise: the same, negative", Within(stzenginegeoringarea([0, 0, 0, 10, 10, 0]), -0.015308233537242411f, 0.000000000000001f), "within")
+	Chk("halfway from (0, 0) to (90, 0) on the great circle: (45, 0)", ListWithin(stzenginegeointerpolate(0, 0, 90, 0, 0.5), [45.0f, 0.0f], 0.000000001f), "within")
+end
+
+# ---- scene 3: lines and rings on paper (18) ------------------------------------------------------------------------------
+
+func ScenePaper
+	vL = stzenginegeoprojectline($vPE, [0, 0, 10, 0])
+	vP1 = At(vL, 1)
+	Chk("a line along the equator is one piece of two points, from (480, 250)", LenOf(vL) = 1 and LenOf(vP1) = 4 and JoinedPart(vP1, 1, 2) = "480,250" and String(At(vP1, 4)) = "250", true)
+	Chk("...to 480 + 150 (10 pi / 180)", Within(At(vP1, 3), 506.17993877991494f, 0.000000001f), "within")
+	Chk("a line across the seam is cut in two", LenOf(stzenginegeoprojectline($vPE, [170, 0, -170, 0])), 2)
+	vR = At(stzenginegeoprojectring($vPE, [0, 0, 10, 0, 10, 10]), 1)
+	nR = LenOf(vR)
+	Chk("a ring is closed on the paper: its last point is its first (the same rotated point placed again)", JoinedPart(vR, nR - 1, nR), "480,250")
+	Chk("a small square fills as one polygon", LenOf(stzenginegeoprojectringfilled($vPE, [0, 0, 5, 0, 5, 5, 0, 5])), 1)
+	Chk("a square with a hole fills as one polygon, the hole bridged in", LenOf(stzenginegeoprojectpolygonfilled($vPE, [[0, 0, 10, 0, 10, 10, 0, 10], [4, 4, 6, 4, 6, 6, 4, 6]])), 1)
+	Chk("...and no hole was dropped", stzenginegeoholesdropped(), 0)
+	Chk("an outer ring across the antimeridian is cut in two", LenOf(stzenginegeoprojectpolygonfilled($vPE, [[170, -10, -170, -10, -170, 10, 170, 10], [175, -1, 176, -1, 176, 1, 175, 1]])), 2)
+	Chk("...and its one hole is counted as dropped", stzenginegeoholesdropped(), 1)
+	Chk("a graticule step of 0 or less means 10: 36 meridians and 17 parallels", LenOf(stzenginegeograticule($vPE, 0)), 53)
+	Chk("the whole sphere fitted into 960 x 500", ListWithin(stzenginegeofitsphere($vPE, 0, 0, 960, 500, 0), [152.7887502316365f, 480.0f, 250.0f], 0.000000001f), "within")
+	Chk("two places fitted into a 100 px square", ListWithin(stzenginegeofitpoints($vPE, [0, 0, 10, 10], 0, 0, 100, 100, 0), [572.9577951308232f, 0.0f, 100.0f], 0.000000001f), "within")
+	Chk("nothing on the visible side: no fit", LenOf(stzenginegeofitpoints([10, 0, 0, 0, 0, 0, 150, 480, 250, 90, 0.7], [180, 0], 0, 0, 100, 100, 0)), 0)
+	vH = stzenginegeohexbin([0, 0, 0.1, 0.1, 6, 6], 1)
+	Chk("hexagonal bins: (0,0) and (0.1,0.1) share a cell; (6,6) is the cell at (3 sqrt 3, 6) (square roots and products only)", Joined(At(vH, 1)) + ";" + Joined(At(vH, 2)) + ";" + String(LenOf(vH)), "0,0,2;5.196152422706632,6,1;2")
+	Chk("a hexagon's first corner is at 30 degrees: (cos 30, sin 30)", ListWithin(JoinedNums(stzenginegeohexagon(0, 0, 1), 1, 2), [0.8660254037844387f, 0.49999999999999994f], 0.000000000001f), "within")
+	vC = stzenginegeocircle(0, 0, 10, 8)
+	Chk("a circle is closed: its last point is computed as its first", JoinedPart(vC, 17, 18), JoinedPart(vC, 1, 2))
+	Chk("...and starts due north, at (0, 10)", String(At(vC, 1)) + " " + Within(At(vC, 2), 10.0f, 0.000000001f), "0 within")
+	Chk("a circle of fewer than 8 points is made of 8", LenOf(stzenginegeocircle(0, 0, 10, 2)), 18)
+end
+
+# items nFrom to nTo of a list as a list, or "no list"
+func JoinedNums(xL, nFrom, nTo)
+	if LenOf(xL) < nTo
+		return "no list"
+	end
+	vOut = []
+	for k = nFrom to nTo
+		Add(vOut, xL[k])
+	end
+	return vOut
+end
+
+# ---- scene 4: point patterns (19) ----------------------------------------------------------------------------------------
+
+func ScenePatterns
+	Chk("nearest neighbours along a meridian, 1 and 2 degrees on the 6371.0088 km sphere", ListWithin(stzenginegeonearestneighbour([0, 0, 0, 1, 0, 3]), [111.1950802335329f, 111.1950802335329f, 222.39016046706584f], 0.000000001f), "within")
+	Chk("the length of a ring, closed", Within(stzenginegeoringlength([0, 0, 0, 1, 1, 1]), 379.6228229619808f, 0.000000001f), "within")
+	Chk("Clark-Evans of a 1-degree square of 4 places in 10000 km2, no perimeter", ListWithin(stzenginegeoclarkevans([0, 0, 1, 0, 0, 1, 1, 1], 10000, 0), [4.447464489758812f, 13.030190990897136f, 111.1866122439703f, 25.0f], 0.000000001f), "within")
+	Chk("Clark-Evans with no area: zeros", Joined(stzenginegeoclarkevans([0, 0, 0, 1], 0, 0)), "0,0,0,0")
+	Chk("Ripley's K of 3 places at 150 and 250 km, area 600: pair counts 2 and 4 times 100", Joined(stzenginegeoripleyk([0, 0, 0, 1, 0, 3], 600, [150, 250])), "200,400")
+	Chk("G of the same: 2 of 3 within 150 km, all within 250 (2/3 is one division)", Joined(stzenginegeogfunction([0, 0, 0, 1, 0, 3], [150, 250])), "0.6666666666666666,1")
+	Chk("the mean centre of two places either side of the pole is the pole", Within(At(stzenginegeomeancentre([0, 89, 180, 89]), 2), 90.0f, 0.000001f), "within")
+	Chk("the ellipse of a cross 2 by 4 degrees: centre, standard distance, axes, bearing 0", ListWithin(stzenginegeoellipse([-1, 0, 1, 0, 0, -2, 0, 2]), [0.0f, 0.0f, 175.81485907156582f, 222.3901604670658f, 111.1950802335329f, 0.0f], 0.000000001f), "within")
+	vER = stzenginegeoellipsering(0, 0, 100, 50, 90, 4)
+	Chk("an ellipse ring with its major axis east starts 100 km east, on the equator", Within(At(vER, 1), 0.899320363724538f, 0.000000001f) + " " + String(At(vER, 2)), "within 0")
+	Chk("an ellipse ring of fewer than 3 points is made of 3", LenOf(stzenginegeoellipsering(0, 0, 100, 50, 90, 2)), 6)
+	vS1 = stzenginegeosampleinside($vRW, $vBW, 20, 7)
+	vS2 = stzenginegeosampleinside($vRW, $vBW, 20, 7)
+	Chk("20 places sampled inside the window: 40 numbers", LenOf(vS1), 40)
+	Chk("the same seed samples the same places", Joined(vS1) = Joined(vS2), true)
+	Chk("another seed samples others", Joined(vS1) = Joined(stzenginegeosampleinside($vRW, $vBW, 20, 8)), false)
+	Chk("every sampled place is inside the window's box", OutsideBox(vS1, 0.0f, 0.0f, 2.0f, 2.0f), 0)
+	vHc = stzenginegeohardcore($vRW, $vBW, 20, 20, 3)
+	Chk("a hard core of 20 places 20 km apart: no pair closer (haversine on 6371 km, so 19.99)", CloserThan(vHc, 19.99f), 0)
+	vMc = stzenginegeomaterncluster($vRW, $vBW, 4, 5, 15, 2)
+	Chk("a Matern cluster keeps only places inside the window, at most 20", OutsideBox(vMc, 0.0f, 0.0f, 2.0f, 2.0f) = 0 and LenOf(vMc) <= 40, true)
+	vEnv = stzenginegeokenvelope($vRW, $vBW, 15, 49000, [20, 60, 120], 5, 11)
+	Chk("the K envelope: three numbers a radius, lo <= mean <= hi at each", LenOf(vEnv) = 9 and BandsOrdered(vEnv), true)
+	vF = stzenginegeoffunction([1, 1, 0.5, 0.5], $vRW, $vBW, 50, 3, [10, 50, 100, 400])
+	Chk("F rises from 0 to 1 and never falls", Rising01(vF), true)
+	Chk("F reaches 1 past the window's diagonal", String(At(vF, 4)), "1")
+end
+
+# how many places of a flat lon/lat list lie outside the box
+func OutsideBox(xL, fLon0, fLat0, fLon1, fLat1)
+	if not IsList(xL)
+		return -1
+	end
+	nOut = 0
+	nN = Len(xL) / 2
+	for k = 1 to nN
+		fLon = Float(xL[k * 2 - 1])
+		fLat = Float(xL[k * 2])
+		if fLon < fLon0 or fLon > fLon1 or fLat < fLat0 or fLat > fLat1
+			nOut = nOut + 1
+		end
+	end
+	return nOut
+end
+
+# how many pairs of a flat lon/lat list are closer than fKm by the haversine
+func CloserThan(xL, fKm)
+	if not IsList(xL)
+		return -1
+	end
+	nBad = 0
+	nN = Len(xL) / 2
+	for i = 1 to nN
+		for j = i + 1 to nN
+			xD = stzenginegeohaversine(xL[i * 2], xL[i * 2 - 1], xL[j * 2], xL[j * 2 - 1])
+			if Float(xD) < fKm
+				nBad = nBad + 1
+			end
+		end
+	end
+	return nBad
+end
+
+# [lo, hi, mean] triples, each lo <= mean <= hi
+func BandsOrdered(xL)
+	if not IsList(xL)
+		return false
+	end
+	nN = Len(xL) / 3
+	for k = 1 to nN
+		fLo = Float(xL[k * 3 - 2])
+		fHi = Float(xL[k * 3 - 1])
+		fMean = Float(xL[k * 3])
+		if fLo > fMean + 0.000000001f or fMean > fHi + 0.000000001f
+			return false
+		end
+	end
+	return true
+end
+
+# values in [0, 1] that never fall
+func Rising01(xL)
+	if not IsList(xL)
+		return false
+	end
+	fPrev = 0.0f
+	nN = Len(xL)
+	for k = 1 to nN
+		fV = Float(xL[k])
+		if fV < fPrev or fV > 1.0f
+			return false
+		end
+		fPrev = fV
+	end
+	return true
+end
+
+# ---- scene 5: fields (26) ------------------------------------------------------------------------------------------------
+
+func SceneFields
+	vG = stzenginegeogridover([0, 0, 1, 1], 20)
+	Chk("a grid of 20 km cells over a 1-degree box starts at its corner, 6 x 6 nodes", JoinedPart(vG, 1, 2) + "," + JoinedPart(vG, 5, 6), "0,0,6,6")
+	Chk("...its latitude step is 20 km: (20 / 6371.0088) / (pi / 180)", Within(At(vG, 4), 0.1798640727449076f, 0.000000000001f), "within")
+	Chk("a box of fewer than four numbers has no grid", LenOf(stzenginegeogridover([0, 0, 1], 20)), 0)
+	Chk("the mask of a 3 x 3 grid over a 2-degree square: the four nodes inside", Joined(stzenginegeogridmask([0.5, 0.5, 1, 1, 3, 3], [[0, 0, 2, 0, 2, 2, 0, 2]], [0, 0, 2, 2])), "1,1,0,1,1,0,0,0,0")
+	vK = stzenginegeokerneldensity([0, 0], [-0.2, -0.2, 0.1, 0.1, 5, 5], 10, 0, [], [], 0)
+	# exact: the node is the point itself (-0.2 + 2 x 0.1 is 0 exactly), so d = 0 and the value is (1/100)(3/pi)
+	Chk("quartic density at the point itself: 3 / (pi 10^2) per km2", At(vK, 13), 0.00954929658551372f)
+	Chk("0.1 degree south and 0.1 degree west are the same distance: the same value", String(At(vK, 8)), String(At(vK, 12)))
+	vKw = stzenginegeokerneldensity([0, 0], [-0.2, -0.2, 0.1, 0.1, 5, 5], 10, 0, [[-0.15, -0.15, 0.15, -0.15, 0.15, 0.15, -0.15, 0.15]], [-0.15, -0.15, 0.15, 0.15], 0)
+	Chk("clipped to a window: 9 nodes inside known, 16 outside unknown", CountUnknown(vKw), 16)
+	Chk("a bandwidth of 0 gives 0 everywhere", Joined(stzenginegeokerneldensity([0, 0], [0, 0, 1, 1, 2, 2], 0, 0, [], [], 0)), "0,0,0,0")
+	Chk("statistics of an all-unknown field: [0, 0, 0, 2]", Joined(stzenginegeofieldstats(["", ""])), "0,0,0,2")
+	Chk("a quarter of the way along the bottom row: 0.25 (weights 0.75 and 0.25)", stzenginegeofieldat([0, 1, 2, 3], [0, 0, 1, 1, 2, 2], 0.25, 0), 0.25)
+	Chk("past the grid's eastern node: unknown", stzenginegeofieldat([0, 1, 2, 3], [0, 0, 1, 1, 2, 2], 2, 0), "")
+	Chk("west of the grid: unknown", stzenginegeofieldat([0, 1, 2, 3], [0, 0, 1, 1, 2, 2], -0.1, 0), "")
+	Chk("one corner unknown: the known three renormalised, 1.25 / 0.75 (dyadic weights)", stzenginegeofieldat([0, "", 2, 3], [0, 0, 1, 1, 2, 2], 0.5, 0.5), 1.6666666666666667f)
+	vC = At(stzenginegeocontour([0, 0, 0, 0, 2, 0, 0, 0, 0], [0, 0, 1, 1, 3, 3], 1), 1)
+	nC = LenOf(vC)
+	Chk("the contour round a peak is closed: five points, the last the first", String(nC) + " " + JoinedPart(vC, 1, 2), "10 " + JoinedPart(vC, nC - 1, nC))
+	Chk("...every crossing halfway between nodes: coordinates in {0.5, 1, 1.5}", OnHalves(vC), true)
+	Chk("a cell with an unknown corner draws no contour", LenOf(stzenginegeocontour(["", 2, 2, 2], [0, 0, 1, 1, 2, 2], 1)), 0)
+	tPix = Char(10) + Char(20) + Char(30) + Char(200)
+	Chk("a 2 x 2 raster of a field of 5 in class [0, 10]: four pixels of the palette at alpha 200", stzenginegeofieldimage($vPE, [5, 5, 5, 5], [-10, -10, 20, 20, 2, 2], 479, 249, 2, 2, [0, 10], [10, 20, 30], 200, []) = Copy(tPix, 4), true)
+	Chk("a raster of width 0 is the empty text", stzenginegeofieldimage($vPE, [5, 5, 5, 5], [-10, -10, 20, 20, 2, 2], 479, 249, 0, 2, [0, 10], [10, 20, 30], 200, []), "")
+	Chk("a palette shorter than its classes: the empty text", stzenginegeofieldimage($vPE, [5, 5, 5, 5], [-10, -10, 20, 20, 2, 2], 479, 249, 2, 2, [0, 10, 20], [10, 20, 30], 200, []), "")
+	vA = stzenginegeoreadasciigrid(AsciiGrid("xllcorner", "1 2", "3 -9999"))
+	Chk("an ASCII grid by its corner: nodes half a cell in", Joined(At(vA, 1)), "0.5,0.5,1,1,2,2")
+	Chk("...its rows flipped south first, NODATA unknown", Joined(At(vA, 2)), "3,,1,2")
+	Chk("by its centre: nodes where it says", JoinedPart(At(stzenginegeoreadasciigrid(AsciiGrid("xllcenter", "1 2", "3 4")), 1), 1, 2), "0,0")
+	Chk("Zig's number forms: 1_000, 0x1p-1, +2 and .5", Joined(At(stzenginegeoreadasciigrid(AsciiGrid("xllcorner", "1_000 0x1p-1", "+2 .5")), 2)), "2,0.5,1000,0.5")
+	Chk("a header key it does not know: no grid", LenOf(stzenginegeoreadasciigrid("ncols 2" + Char(10) + "colour 3" + Char(10) + "1 2 3 4")), 0)
+	Chk("data shorter than the header says: no grid", LenOf(stzenginegeoreadasciigrid(AsciiGrid("xllcorner", "1 2", "3"))), 0)
+	Chk("a value that is no number: no grid", LenOf(stzenginegeoreadasciigrid(AsciiGrid("xllcorner", "1 2", "3 1e"))), 0)
+end
+
+# how many items of a list are texts (a field's unknown values)
+func CountUnknown(xL)
+	if not IsList(xL)
+		return -1
+	end
+	nU = 0
+	nN = Len(xL)
+	for k = 1 to nN
+		if IsString(xL[k])
+			nU = nU + 1
+		end
+	end
+	return nU
+end
+
+# every number of a list is 0.5, 1 or 1.5
+func OnHalves(xL)
+	if not IsList(xL)
+		return false
+	end
+	nN = Len(xL)
+	if nN = 0
+		return false
+	end
+	for k = 1 to nN
+		tV = String(xL[k])
+		if tV != "0.5" and tV != "1" and tV != "1.5"
+			return false
+		end
+	end
+	return true
+end
+
+# ---- scene 6: interpolation (17) -----------------------------------------------------------------------------------------
+
+func SceneInterp
+	Chk("gamma at 0 is 0 whatever the nugget", stzenginegeovariogramat([0, 1, 2, 100], 0), 0)
+	Chk("spherical past the range: the whole sill, 3", stzenginegeovariogramat([0, 1, 2, 100], 200), 3)
+	Chk("exponential at its practical range: 1 - e^-3", Within(stzenginegeovariogramat([1, 0, 1, 100], 100), 0.950212931632136f, 0.000000000001f), "within")
+	Chk("gaussian at its practical range: 1 - e^-3", Within(stzenginegeovariogramat([2, 0, 1, 100], 100), 0.950212931632136f, 0.000000000001f), "within")
+	Chk("a model past the three: 0", stzenginegeovariogramat([3, 0, 1, 10], 5), 0)
+	vI = stzenginegeoidwfield([0, 0, 10, 1, 0, 20], [0, 0, 1, 1, 2, 2], 2, [], [])
+	Chk("IDW is the measurement at a sample: 10 and 20", JoinedPart(vI, 1, 2), "10,20")
+	Chk("...and weighs 1/d^2 between: (0, 1)", Within(At(vI, 3), 13.333446163001263f, 0.000000001f), "within")
+	Chk("a node outside the window is unknown", String(At(stzenginegeoidwfield([0, 0, 10, 1, 0, 20], [0, 0, 1, 1, 2, 2], 2, [[-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5]], [-0.5, -0.5, 0.5, 0.5]), 4)), "")
+	vEv = stzenginegeovariogram([0, 0, 0, 1, 0, 1, 2, 0, 3], 2, 300)
+	Chk("the empirical variogram: (1 + 4) / (2 x 2) from 2 pairs, 9 / 2 from 1", JoinedPart(At(vEv, 1), 2, 3) + ";" + JoinedPart(At(vEv, 2), 2, 3), "1.25,2;4.5,1")
+	Chk("...at their mean distances", ListWithin([At(At(vEv, 1), 1), At(At(vEv, 2), 1)], [111.1950802335329f, 222.3901604670658f], 0.000000001f), "within")
+	vFit = stzenginegeofitvariogram(Bins(), 0)
+	Chk("the spherical fit of an exact spherical: range 100 +- 1, nugget 0.5 and sill 2 +- 0.05", String(At(vFit, 1)) + Within(At(vFit, 4), 100.0f, 1.0f) + Within(At(vFit, 2), 0.5f, 0.05f) + Within(At(vFit, 3), 2.0f, 0.05f), "0withinwithinwithin")
+	Chk("the best of the three is the spherical", String(At(stzenginegeofitvariogram(Bins(), -1), 1)), "0")
+	Chk("a model past the three fits nothing", LenOf(stzenginegeofitvariogram(Bins(), 3)), 0)
+	Chk("kriging honours a sample: 10 there, with variance 0", ListWithin(stzenginegeokrigeat(Samples3(), [0, 0, 1, 500], 0, 0), [10.0f, 0.0f], 0.000000001f), "within")
+	vKf = stzenginegeokrigefield(Samples3(), [0, 0, 1, 500], [0, 0, 1, 1, 2, 2], [], [])
+	Chk("the kriged field at the three sampled nodes: 10, 20, 30, variance 0", ListWithin(JoinedNums(At(vKf, 1), 1, 3), [10.0f, 20.0f, 30.0f], 0.000000001f) + ListWithin(JoinedNums(At(vKf, 2), 1, 3), [0.0f, 0.0f, 0.0f], 0.000000001f), "withinwithin")
+	Chk("one sample is too few to krige", LenOf(stzenginegeokrigeat([0, 0, 10], [0, 0, 1, 500], 0, 0)), 0)
+	Chk("cross-validating a constant field: no error at all", ListWithin(stzenginegeocrossvalidate([0, 0, 5, 1, 0, 5, 0, 1, 5, 1, 1, 5], [0, 0, 1, 500]), [0.0f, 0.0f], 0.000000001f), "within")
+end
+
+# ---- scene 7: the ellipsoid (28) -----------------------------------------------------------------------------------------
+
+func SceneEllipsoid
+	Chk("the 15th ellipsoid is the old sphere", stzenginegeoellipsoidname(15), "Sphere")
+	Chk("there is no 16th", stzenginegeoellipsoidname(16), "")
+	Chk("nor a 0th", stzenginegeoellipsoidname(0), "")
+	Chk("the 7th is Bessel 1841", stzenginegeoellipsoidname(7), "Bessel1841")
+	vE = stzenginegeoellipsoidat(1)
+	# exact: a; f = 1 / 298.257223563 is one division; b, e2, e'2 and n are one or two operations on those, the same
+	Chk("WGS84: a, f, b, e2, e'2 and the third flattening", JoinedPart(vE, 1, 6), "6378137,0.0033528106647474805,6356752.314245179,0.0066943799901413165,0.006739496742276434,0.0016792203863837047")
+	Chk("...its surface, 2 pi (a^2 + b^2 atanh(e) / e), to 1 m2", Within(At(vE, 7), 510065621724088.56f, 1.0f), "within")
+	Chk("...its authalic radius, to 1e-6 m", Within(At(vE, 8), 6371007.180918475f, 0.000001f), "within")
+	Chk("...its quarter meridian, 10001965.729 m (the series in n), to 1 mm", Within(At(vE, 9), 10001965.729312723f, 0.001f), "within")
+	Chk("there is no 16th ellipsoid's data", LenOf(stzenginegeoellipsoidat(16)), 0)
+	vS = stzenginegeoellipsoidat(15)
+	Chk("the sphere: f, e2, e'2 and n are 0 exactly, b is a", JoinedPart(vS, 1, 6), "6371008.8,0,6371008.8,0,0,0")
+	# exact: f = 0 takes the closed form 4 pi a a, the product written here
+	Chk("...its surface is 4 pi R^2", At(vS, 7), 4.0f * 3.141592653589793f * 6371008.8f * 6371008.8f)
+	Chk("...its quarter meridian pi R / 2, to 1e-6 m", Within(At(vS, 9), 10007557.221017962f, 0.000001f), "within")
+	vI = stzenginegeogeodesicinverse($fRS, 0, 0, 0, 0, 90)
+	Chk("on the sphere, a quarter of the equator: pi R / 2 m, due east, closed form (0 iterations)", Within(At(vI, 1), 10007557.221017962f, 0.000001f) + Within(At(vI, 2), 90.0f, 0.000000001f) + String(At(vI, 6)), "withinwithin0")
+	Chk("WGS84 equator to pole along a meridian: the quarter meridian, to 1 mm", Within(At(stzenginegeogeodesicinverse($fWA, $fWF, 0, 0, 90, 0), 1), 10001965.729312723f, 0.001f), "within")
+	Chk("WGS84 a quarter of the equator: a pi / 2", Within(At(stzenginegeogeodesicinverse($fWA, $fWF, 0, 0, 0, 90), 1), 10018754.171394622f, 0.000001f), "within")
+	vJ = stzenginegeogeodesicinverse($fWA, $fWF, 40.6, -73.8, 51.6, -0.5)
+	Chk("JFK to LHR: 5551759.4003 m to 1 mm, leaving at 51.1988828456 degrees", Within(At(vJ, 1), 5551759.4003f, 0.001f) + Within(At(vJ, 2), 51.1988828456f, 0.0000001f), "withinwithin")
+	Chk("(0, 0) to (1, 1) on WGS84: 156899.5683 m to 1 mm", Within(At(stzenginegeogeodesicinverse($fWA, $fWF, 0, 0, 1, 1), 1), 156899.5683f, 0.001f), "within")
+	Chk("the direct problem from JFK along that azimuth and distance arrives at LHR", ListWithin(JoinedNums(stzenginegeogeodesicdirect($fWA, $fWF, 40.6, -73.8, At(vJ, 2), At(vJ, 1)), 1, 2), [51.6f, -0.5f], 0.00000001f), "within")
+	vGl = stzenginegeogeodesicline($fWA, $fWF, 0, 0, 1, 1, 5)
+	Chk("a geodesic line ends exactly where it was asked to", JoinedPart(vGl, 1, 2) + ";" + JoinedPart(vGl, 9, 10), "0,0;1,1")
+	Chk("a line of fewer than 2 points is made of 2", LenOf(stzenginegeogeodesicline($fWA, $fWF, 0, 0, 1, 1, 1)), 4)
+	vRh = stzenginegeorhumbinverse($fWA, $fWF, 0, 0, 0, 10)
+	Chk("a rhumb due east along the equator: 10 degrees of a, bearing 90", Within(At(vRh, 1), 1113194.9079327357f, 0.000001f) + Within(At(vRh, 2), 90.0f, 0.000000001f), "withinwithin")
+	vRd = stzenginegeorhumbdirect($fWA, $fWF, 0, 0, 0, 1000000)
+	Chk("1000 km due north: longitude 0, and the meridian arc to the latitude reached is 1000 km", String(At(vRd, 2)) + Within(stzenginegeomeridianarc($fWA, $fWF, At(vRd, 1)), 1000000.0f, 0.000001f), "0within")
+	Chk("the latitude at the meridian arc of 45 degrees is 45", Within(stzenginegeolatitudeatarc($fWA, $fWF, stzenginegeomeridianarc($fWA, $fWF, 45)), 45.0f, 0.000000001f), "within")
+	Chk("the parallel at 60N on WGS84: 2 pi N cos 60", Within(stzenginegeoparallellength($fWA, $fWF, 60), 20088000.56607701f, 0.000001f), "within")
+	Chk("ECEF of a height over the north pole and back: (90, 0, h)", Joined(stzenginegeofromecef($fWA, $fWF, 0, 0, 6356752.314245179f)), "90,0,0")
+	vX = stzenginegeotoecef($fWA, $fWF, 45, 45, 100)
+	Chk("(45, 45, 100 m) to ECEF and back", ListWithin(stzenginegeofromecef($fWA, $fWF, At(vX, 1), At(vX, 2), At(vX, 3)), [45.0f, 45.0f, 100.0f], 0.000001f), "within")
+	vN = stzenginegeotoenu($fWA, $fWF, 30, 10, 0, 30.5, 10.5, 200)
+	Chk("a place to ENU about another and back", ListWithin(stzenginegeofromenu($fWA, $fWF, 30, 10, 0, At(vN, 1), At(vN, 2), At(vN, 3)), [30.5f, 10.5f, 200.0f], 0.000001f), "within")
+	vAr = stzenginegeogeodesicarea($fRS, 0, [0, 0, 10, 0, 0, 10])
+	Chk("on the sphere, a triangle's area is its excess R^2 (to 1000 m2) and its perimeter the sum of its arcs", Within(At(vAr, 1), 621357420128.1183f, 1000.0f) + Within(At(vAr, 2), 3792424.3280021017f, 0.000001f), "withinwithin")
+end
+
+# ---- scene 8: point processes (26) ---------------------------------------------------------------------------------------
+
+func SceneProcesses
+	Chk("the 7th process is SSI", stzenginegeoprocessname(7), "SSI")
+	Chk("there is no 8th", stzenginegeoprocessname(8), "")
+	Chk("nor a 0th", stzenginegeoprocessname(0), "")
+	Chk("a Poisson count at rate 10, seed 7: 9", stzenginegeopoissoncount(10, 7), 9)
+	Chk("at rate 3.5, seed 1: 2", stzenginegeopoissoncount(3.5, 1), 2)
+	Chk("at rate 1000, seed 42 (two draws of 500): 1028", stzenginegeopoissoncount(1000, 42), 1028)
+	Chk("at rate 0.5, seed 99: 0", stzenginegeopoissoncount(0.5, 99), 0)
+	Chk("at a negative rate: 0", stzenginegeopoissoncount(-3, 1), 0)
+	Chk("Matern II's ceiling at a proposal of 0: 0", stzenginegeomaterniiceiling(0, 5), 0)
+	Chk("...at an enormous proposal: 1 / (pi r^2)", Within(stzenginegeomaterniiceiling(1000000000, 1), 0.3183098861837907f, 0.000000000001f), "within")
+	Chk("expected count of a binomial 30: 30", stzenginegeoprocessexpected(1, 30, 0, 0, [], 100, 100), 30)
+	Chk("of an inhomogeneous surface [1, unknown, 3] over 3 km2: the mean 4/3 times 3 (the unknown read as 0)", stzenginegeoprocessexpected(2, 0, 0, 0, [1, "", 3], 3, 3), 4)
+	Chk("of a Matern cluster 0.01 x 200 x 10 x (100 / 200): 10", stzenginegeoprocessexpected(3, 0.01, 10, 5, [], 100, 200), 10)
+	Chk("of a Matern II with no radius: its proposal times the area, 100", stzenginegeoprocessexpected(5, 1, 0, 0, [], 100, 100), 100)
+	Chk("a kind past the seven is Poisson: 2 x 5", stzenginegeoprocessexpected(9, 2, 0, 0, [], 5, 5), 10)
+	vB1 = stzenginegeoprocessgenerate(1, 20, 0, 0, $vRW, $vBW, 49000, 49000, [], [], 5, 1000)
+	Chk("a binomial pattern of 20 in the window: 40 numbers, all inside", String(LenOf(vB1)) + " " + String(OutsideBox(vB1, 0.0f, 0.0f, 2.0f, 2.0f)), "40 0")
+	Chk("the same seed draws the same pattern", Joined(vB1) = Joined(stzenginegeoprocessgenerate(1, 20, 0, 0, $vRW, $vBW, 49000, 49000, [], [], 5, 1000)), true)
+	Chk("a cap of 5 keeps 5", LenOf(stzenginegeoprocessgenerate(1, 20, 0, 0, $vRW, $vBW, 49000, 49000, [], [], 5, 5)), 10)
+	Chk("a Poisson at intensity 0 draws nothing", LenOf(stzenginegeoprocessgenerate(0, 0, 0, 0, $vRW, $vBW, 49000, 49000, [], [], 5, 1000)), 0)
+	Chk("an inhomogeneous process over a zero surface draws nothing", LenOf(stzenginegeoprocessgenerate(2, 0, 0, 0, $vRW, $vBW, 49000, 49000, [0, 0, 1, 1, 3, 3], Filled(9, 0), 5, 1000)), 0)
+	vSs = stzenginegeoprocessgenerate(6, 12, 0, 25, $vRW, $vBW, 49000, 49000, [], [], 5, 1000)
+	Chk("an SSI of 12 places 25 km apart: no pair closer (haversine on 6371 km, so 24.99)", CloserThan(vSs, 24.99f), 0)
+	Chk("thinning 10 places at p 0.5, seed 5: places 1, 2, 3, 7, 8 (counted from 0)", Joined(stzenginegeoprocessthin([0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0], 0.5, 5)), "1,0,2,0,3,0,7,0,8,0")
+	Chk("thinning at p 0 keeps nothing", LenOf(stzenginegeoprocessthin([0, 0, 1, 1], 0, 5)), 0)
+	Chk("escapes: below the band, above it, inside it", Joined(stzenginegeoprocessescapes([-1, 5, 10], [0, 2, 1, 0, 2, 1, 0, 20, 10])), "-1,1,0")
+	Chk("an envelope shorter than three a radius: nothing", LenOf(stzenginegeoprocessescapes([1, 2], [0, 2, 1])), 0)
+	vEnv = stzenginegeoprocessenvelope(1, 15, 0, 0, $vRW, $vBW, 49000, 49000, [], [], [20, 60, 120], 5, 9, 2)
+	Chk("the G envelope of a binomial: three numbers a radius, ordered, all in [0, 1]", String(LenOf(vEnv)) + " " + String(BandsOrdered(vEnv)) + " " + String(Rising01([At(vEnv, 1), At(vEnv, 2)])), "9 true true")
+end
+
+# ---- scene 9: distortion and UTM (16) ------------------------------------------------------------------------------------
+
+func SceneDistortion
+	Chk("the equirectangular at (0, 0): h, k and the areal scale 1, no angular deformation", ListWithin(JoinedNums(stzenginegeodistortionat($vPE, 0, 0), 1, 6), [1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f], 0.000001f), "within")
+	Chk("...at (0, 60): k = 1 / cos 60 = 2", Within(At(stzenginegeodistortionat($vPE, 0, 60), 2), 2.0f, 0.000001f), "within")
+	nBad = 0
+	tBad = ""
+	for k = 0 to 43
+		vC = stzenginegeokindclaims(k + 1)
+		if String(At(vC, 1)) = "1"
+			vP = Proj(k)
+			if Within(At(stzenginegeodistortionat(vP, 20, 30), 5), 1.0f, 0.000001f) != "within" or Within(At(stzenginegeodistortionat(vP, -100, -50), 5), 1.0f, 0.000001f) != "within"
+				nBad = nBad + 1
+				tBad = tBad + " " + String(k)
+			end
+		end
+	end
+	Chk("every projection that claims equal area has areal scale 1 at (20, 30) and (-100, -50)" + tBad, nBad, 0)
+	nBad = 0
+	tBad = ""
+	for k = 0 to 43
+		vC = stzenginegeokindclaims(k + 1)
+		if String(At(vC, 2)) = "1"
+			vP = Proj(k)
+			if Within(At(stzenginegeodistortionat(vP, 20, 30), 6), 0.0f, 0.00001f) != "within" or Within(At(stzenginegeodistortionat(vP, -40, -50), 6), 0.0f, 0.00001f) != "within"
+				nBad = nBad + 1
+				tBad = tBad + " " + String(k)
+			end
+		end
+	end
+	Chk("every projection that claims conformality deforms no angle at (20, 30) and (-40, -50)" + tBad, nBad, 0)
+	Chk("at the pole a parallel has no length: no distortion answered", LenOf(stzenginegeodistortionat($vPE, 0, 90)), 0)
+	vSum = stzenginegeodistortionsummary($vPE, 36, 18)
+	Chk("the equirectangular summary samples all 648 places and its areal scale is never below 1", String(At(vSum, 6)) + " " + String(Float(At(vSum, 1)) >= 0.999999999f), "648 true")
+	Chk("a summary of fewer than 2 x 2 samples 2 x 2", String(At(stzenginegeodistortionsummary($vPE, 1, 1), 6)), "4")
+	Chk("an indicatrix behind the globe has no point on the paper", LenOf(stzenginegeoindicatrix([10, 0, 0, 0, 0, 0, 200, 400, 300, 90, 0.7], 170, 0, 5, 16)), 0)
+	Chk("Norway's exception: (5, 60) is zone 32", String(At(stzenginegeoutmzone(5, 60), 1)), "32")
+	Chk("Svalbard's: (10, 78) is zone 33", String(At(stzenginegeoutmzone(10, 78), 1)), "33")
+	Chk("Buenos Aires: zone 21 south, meridian -57, band H, northing 10000000", Joined(stzenginegeoutmzone(-58.4, -34.6)), "21,0,-57,72,500000,10000000")
+	Chk("past 84 N: band Z", String(At(stzenginegeoutmzone(0, 85), 4)), "90")
+	vU31 = stzenginegeoutmprojection(31)
+	Chk("UTM zone 31: transverse Mercator, scale 0.9996, the rest 0 but the rotation and the precision", JoinedPart(vU31, 3, 11) + ";" + String(At(vU31, 1)), "0,0,0,0,0.9996,0,0,0,0.7;2")
+	Chk("...rotated to its meridian, 3 E", Within(At(vU31, 2), -3.0f, 0.000000001f), "within")
+	Chk("a zone below 1 is zone 1: meridian 177 W", Within(At(stzenginegeoutmprojection(0), 2), 177.0f, 0.000000001f), "within")
+	Chk("the orthographic and Equal Earth claim what they are", Joined(stzenginegeokindclaims(11)) + ";" + Joined(stzenginegeokindclaims(16)), "0,0,1,1;1,0,1,0")
+end
+
+# ---- scene 10: furniture and flow (19) -----------------------------------------------------------------------------------
+
+func SceneFurniture
+	Chk("1999-12-31 00:00 is Julian day 2451543.5 (floors, whole numbers and halves)", stzenginegeojulianday(1999, 12, 31, 0), 2451543.5)
+	Chk("2000-02-29 06:00 is 2451603.75", stzenginegeojulianday(2000, 2, 29, 6), 2451603.75)
+	Chk("the sun at J2000.0: declination, subsolar longitude, equation of time", ListWithin(stzenginegeosunat(2451545), [-23.033428611270647f, 0.825221469785447f, -23.033428611270647f, -3.303359359141723f], 0.000000001f), "within")
+	Chk("the antisolar point sees the sun at -90", Within(stzenginegeosolarelevation(0, 0, 180, 0), -90.0f, 0.000000001f), "within")
+	Chk("a quarter turn away the sun is on the horizon", Within(stzenginegeosolarelevation(0, 0, 90, 0), 0.0f, 0.000000001f), "within")
+	vT = stzenginegeoterminator(0, 0, 90, 8)
+	Chk("the terminator of a sun over (0, 0) passes the pole: its first point (0, 90)", String(At(vT, 1)) + " " + Within(At(vT, 2), 90.0f, 0.000000001f), "0 within")
+	vT45 = stzenginegeoterminator(0, 0, 45, 8)
+	Chk("a circle 45 degrees round the sun closes on itself: its last point is its first, (0, 45)", Within(At(vT45, 15), 0.0f, 0.000000001f) + Within(At(vT45, 16), 45.0f, 0.000000001f) + String(At(vT45, 1)), "withinwithin0")
+	Chk("a night cap of fewer than 8 points is made of 8", LenOf(stzenginegeonightcap(0, 0, 6, 3)), 16)
+	vSb = stzenginegeoscalebar($vPE, 100, 0, 0, 0, 0, 960, 500)
+	Chk("a 100 px scale bar at the equator: 5000 km (a nice number, 5 x 10^3), the map's scale varying", String(At(vSb, 1)) + " " + String(Float(At(vSb, 4)) >= 1.0f), "5000 true")
+	Chk("...drawn 5000 km long in pixels: 5000 x (0.1 degree on the paper) / (0.1 degree of the equator)", Within(At(vSb, 2), 117.58919571654049f, 0.000001f), "within")
+	Chk("a streamline east across a uniform wind: half a degree a step, exactly", Joined(stzenginegeostreamline($vGU, $vU, $vV, 1, 5, 0.5, 100)), "1,5,1.5,5,2,5,2.5,5,3,5,3.5,5,4,5,4.5,5,5,5,5.5,5,6,5,6.5,5,7,5,7.5,5,8,5,8.5,5,9,5,9.5,5")
+	Chk("a streamline seeded off the grid is its seed alone", Joined(stzenginegeostreamline($vGU, $vU, $vV, -5, 5, 0.5, 100)), "-5,5")
+	Chk("the speed between nodes of a uniform wind of 1", Within(stzenginegeospeedat($vGU, $vU, $vV, 2.3, 4.7), 1.0f, 0.000000000001f), "within")
+	Chk("the speed off the grid: 0", stzenginegeospeedat($vGU, $vU, $vV, 20, 20), 0)
+	Chk("the first arrow: at (0, 0), (1, 0), speed 1", JoinedPart(stzenginegeovectorfield($vGU, $vU, $vV, 5), 1, 5), "0,0,1,0,1")
+	Chk("every node when every is 0: 121 arrows", LenOf(stzenginegeovectorfield($vGU, $vU, $vV, 0)), 605)
+	vEs = stzenginegeoevenstreamlines($vGU, $vU, $vV, 0, 0, 10, 10, 2, 0.5, 100, 10)
+	Chk("evenly spaced streamlines: [n, ends, points], ends rising, the length they add up to", EvenShape(vEs), "ok")
+	Chk("...the first along the seed's latitude, 5", FirstLat(vEs), "5")
+	Chk("a separation of 0 draws no streamline", LenOf(stzenginegeoevenstreamlines($vGU, $vU, $vV, 0, 0, 10, 10, 0, 0.5, 100, 10)), 0)
+end
+
+# the latitude of the first point of [n, ends, lon, lat, ...], as text
+func FirstLat(xL)
+	if LenOf(xL) < 2
+		return "no list"
+	end
+	nN = xL[1]
+	if Len(xL) < nN + 3
+		return "too short"
+	end
+	return String(xL[nN + 3])
+end
+
+# "ok" when a list is [n, end1 .. endn, lon, lat, ...] with ends rising and 2 x endn points after them
+func EvenShape(xL)
+	if LenOf(xL) < 2
+		return "no list"
+	end
+	nN = xL[1]
+	if nN < 1
+		return "no line"
+	end
+	nPrev = 0
+	for k = 1 to nN
+		nE = xL[1 + k]
+		if nE <= nPrev
+			return "ends do not rise at " + String(k)
+		end
+		nPrev = nE
+	end
+	if Len(xL) != 1 + nN + 2 * nPrev
+		return "length " + String(Len(xL)) + " for " + String(nN) + " lines ending at " + String(nPrev)
+	end
+	return "ok"
+end
+
+# ---- scene 11: the input rule (28) ---------------------------------------------------------------------------------------
+# The cases are written in geo_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("ringarea(5): a number where a list is wanted", "notalist")
+	ChkRefused("ringarea([0, " + $tQ + "a" + $tQ + ", ...]): a text in a list of numbers", "textitem")
+	ChkRefused("ringarea([0, [1], ...]): a list in a list of numbers", "listitem")
+	ChkRefused("project(P, " + $tQ + "a" + $tQ + ", 0): a text where a number is wanted", "textnumber")
+	ChkRefused("haversine(0, 0, 0): a missing argument", "missing")
+	ChkRefused("haversine(0, 0, 0, 0, 0): an extra argument", "extra")
+	ChkRefused("project with the kind 2.5: no whole number", "kindfraction")
+	ChkRefused("project with the kind 1e20: past a 64-bit integer (the Zig stops)", "kindhuge")
+	ChkRefused("sampleinside of 2.5 places", "countfraction")
+	ChkRefused("sampleinside of NaN places (the Zig stops)", "countnan")
+	ChkRefused("sampleinside of infinity places (the Zig stops)", "countinf")
+	ChkRefused("circle of 8.5 points", "circlefraction")
+	ChkRefused("a grid of 2.5 nodes a row", "gridfraction")
+	ChkRefused("a grid of 2^40 x 2^40 nodes: the count overflows (the Zig stops)", "gridoverflow")
+	ChkRefused("julianday of the year 2000.5", "yearfraction")
+	ChkRefused("julianday of the year 3000000000: past a 32-bit integer (the Zig stops)", "yearpast32")
+	ChkRefused("kindname(1e20): past a 64-bit integer (the Zig stops)", "kindnamehuge")
+	ChkRefused("utmzone at longitude NaN (the Zig stops)", "utmnan")
+	ChkRefused("readasciigrid(5): a number where a text is wanted", "asciinottext")
+	ChkRefused("fitvariogram with the model NaN (the Zig stops)", "fitmodelnan")
+	ChkRefused("variogramat with the model 0.5", "modelfraction")
+	ChkRefused("hexbin of a place at 1e300: its cell is past a 64-bit integer (the Zig stops)", "hexbinhuge")
+	ChkRefused("an SSI of 50 places with a cap of 5: more than its buffer holds (the Zig writes past it and stops)", "ssicap")
+	ChkRefused("geodesicline of NaN points (the Zig stops)", "geodesiclinenan")
+	ChkRefused("ellipsoidname(1.5)", "ellipsoidnamefraction")
+	ChkRefused("an intensity surface holding the text " + $tQ + "x" + $tQ + " (only the unknown " + $tQ + $tQ + " is read, as 0)", "lambdatext")
+	ChkRefused("haversine of 2^53 + 1: an integer no double holds", "integerpast53")
+	ChkAnswer("after a refusal the library still answers", "after", "0")
+end
+
+# ---- scene 12: size (6) --------------------------------------------------------------------------------------------------
+
+func SceneSize
+	Chk("a circle asked for 5000 points is clamped to 3600, closed: 7202 numbers", LenOf(stzenginegeocircle(0, 0, 10, 5000)), 7202)
+	vGl = stzenginegeogeodesicline($fWA, $fWF, 0, 0, 1, 1, 150000)
+	Chk("a geodesic line asked for 150000 points is clamped to 100000: 200000 numbers", LenOf(vGl), 200000)
+	Chk("...and still ends exactly where it was asked to", JoinedPart(vGl, 1, 2) + ";" + JoinedPart(vGl, 199999, 200000), "0,0;1,1")
+	vPts = []
+	for j = 0 to 49
+		for i = 0 to 59
+			Add(vPts, Float(i) / 10.0f)
+			Add(vPts, Float(j) / 10.0f)
+		end
+	end
+	vNn = stzenginegeonearestneighbour(vPts)
+	Chk("nearest neighbours of 3000 places 0.1 degree apart: 3000 distances, each about 11.1 km", String(LenOf(vNn)) + " " + String(AllBetween(vNn, 11.0f, 11.2f)), "3000 true")
+	Chk("a density on a 200 x 200 grid: 40000 values", LenOf(stzenginegeokerneldensity([0, 0], [-1, -1, 0.01, 0.01, 200, 200], 10, 0, [], [], 0)), 40000)
+	Chk("a graticule every degree: 360 meridians and 161 parallels", LenOf(stzenginegeograticule($vPE, 1)), 521)
+end
+
+# every item of a list between fLo and fHi
+func AllBetween(xL, fLo, fHi)
+	if not IsList(xL)
+		return false
+	end
+	nN = Len(xL)
+	for k = 1 to nN
+		fV = Float(xL[k])
+		if fV < fLo or fV > fHi
+			return false
+		end
+	end
+	return true
+end

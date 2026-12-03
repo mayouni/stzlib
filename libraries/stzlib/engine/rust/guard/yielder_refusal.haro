@@ -1,7 +1,8 @@
-# yielder_refusal.haro -- one case of scenes 8 to 10 of yielder_guard.haro, run as a child process
+# yielder_refusal.haro -- one case of scenes 8 to 11 of yielder_guard.haro, run as a child process
 #
-# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_YIELDER_DLL names, runs the one case
-# its argument names, and writes ONE line:
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03; revision 2 adds the two cases of scene 11, which also load the
+# list library STZ_LIST_DLL names). It loads the library STZ_YIELDER_DLL names, runs the one case its argument names,
+# and writes ONE line:
 #   ANSWER <value>     the last call answered
 #   REFUSED <message>  a call raised an error Haro caught
 # and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
@@ -53,6 +54,16 @@ try
 		xA = stzengineyieldermapdirect([Pow(10, 100)], 6)
 	elseif tCase = "nanitem"
 		xA = stzengineyieldermapdirect([xI - xI], 0)[1]
+	elseif tCase = "valuehandle"
+		LoadLib(SysGet("STZ_LIST_DLL"))
+		xL = stzenginelistmarshalfromringlist(["a", "b"])
+		xA = stzengineyieldermap(stzenginelistget(xL, 1), 1)
+	elseif tCase = "stalelist"
+		LoadLib(SysGet("STZ_LIST_DLL"))
+		xL = stzenginelistnew()
+		stzenginelistappendint(xL, 1)
+		stzenginelistfree(xL)
+		xA = stzengineyieldermap(xL, 1)
 	else
 		Raise("yielder_refusal: no case named " + tCase)
 	end

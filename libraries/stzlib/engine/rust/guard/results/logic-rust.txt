@@ -1,0 +1,431 @@
+logic guard -- library: <rust-target>/release/stz_logic.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginelogicnew answers a handle above 0
+  ok   stzenginelogicfree(0) answers nothing
+  ok   stzenginelogicload(0, ...) answers -1
+  ok   stzenginelogiccheck(0, ...) answers -1
+  ok   stzenginelogicaddfacts(0, ...) answers -1
+  ok   stzenginelogicsetbudget(0, 5) answers -1
+  ok   stzenginelogicsetprovenance(0, 1) answers nothing
+  ok   stzenginelogicrun(0) answers -1
+  ok   stzenginelogicerror(0) answers an empty text
+  ok   stzenginelogiccodename(1) answers LOGIC-SYNTAX
+  ok   stzenginelogicfacts(0, ...) answers an empty list
+  ok   stzenginelogiccount(0, ...) answers 0
+  ok   stzenginelogichas(0, ...) answers 0
+  ok   stzenginelogicproof(0, ...) answers an empty list
+  ok   stzenginelogicstat(0, ...) answers -1
+  ok   stzenginelogicresetpeak(0) answers nothing
+  ok   stzenginelogicpredicates(0) answers an empty list
+  ok   stzenginelogicrules(0) answers an empty list
+  ok   stzenginelogicdefaultbudget answers 1000000
+  ok   stzenginelogicsatnew answers a handle above 0
+  ok   stzenginelogicsatfree(0) answers nothing
+  ok   stzenginelogicsataddclause(0, ...) answers -1
+  ok   stzenginelogicsataddclauses(0, ...) answers -1
+  ok   stzenginelogicsatsolve(0, 0, 0) answers -1
+  ok   stzenginelogicsatvalue(0, 1) answers 0
+  ok   stzenginelogicsatmodel(0) answers an empty list
+  ok   stzenginelogicsatstat(0, ...) answers -1
+  ok   stzenginelogicsaterror(0) answers an empty text
+  ok   stzenginelogicsatcodename(1) answers LOGIC-SAT-LITERAL
+  ok   stzenginelogicsatversion answers 4.0.4
+  ok   stzenginelogicqnew answers a handle above 0
+  ok   stzenginelogicqfree(0) answers nothing
+  ok   stzenginelogicqload(0, ...) answers -1
+  ok   stzenginelogicqcheck(0, ...) answers -1
+  ok   stzenginelogicqsetsteps(0, 10) answers -1
+  ok   stzenginelogicqsetdepth(0, 10) answers -1
+  ok   stzenginelogicqask(0, ...) answers -1
+  ok   stzenginelogicqerror(0) answers an empty text
+  ok   stzenginelogicqcodename(9) answers LOGIC-FLOUNDER
+  ok   stzenginelogicqunknowns(0) answers an empty list
+  ok   stzenginelogicqanswers(0) answers an empty list
+  ok   stzenginelogicqstat(0, ...) answers -1
+  ok   stzenginelogicfdnew answers a handle above 0
+  ok   stzenginelogicfdfree(0) answers nothing
+  ok   stzenginelogicfdvar(0, 1, 3) answers 0
+  ok   stzenginelogicfdvarvalues(0, ...) answers 0
+  ok   stzenginelogicfdlinear(0, ...) answers -1
+  ok   stzenginelogicfdalldifferent(0, ...) answers -1
+  ok   stzenginelogicfdsolve(0, 0, 0, 0) answers -1
+  ok   stzenginelogicfdcount(0, 2, 0, 0) answers -1
+  ok   stzenginelogicfdvalue(0, 1) answers 0
+  ok   stzenginelogicfdsolution(0) answers an empty list
+  ok   stzenginelogicfdstat(0, ...) answers -1
+  ok   stzenginelogicfderror(0) answers an empty text
+  ok   stzenginelogicfdcodename(4) answers LOGIC-FD-NOT-ENCODABLE
+  (scene wall time: 2 ms)
+
+-- Scene 1. tier 1: one program, run and read back --
+  ok   load the closure program: 0
+  ok   an accepted load leaves no error text
+  ok   given facts before the run: 2
+  ok   count of edge before the run: 0 (facts exist from the run)
+  ok   ran before the run: 0
+  ok   run: 0, the fixed point
+  ok   ran after the run: 1
+  ok   derived: 3
+  ok   facts: 5
+  ok   rules: 2
+  ok   the edge facts, in the order given
+  ok   the path facts, sorted
+  ok   count of path: 3
+  ok   has path(a, c): 1
+  ok   has path(c, a): 0
+  ok   has path(a), one argument short: 0
+  ok   has path(a, zz), a symbol never met: 0
+  ok   the proof of path(a, c), as logic.zig's test block writes it
+  ok   the proof of a fact not held: an empty list
+  ok   predicates in order of first use: name, arity, count, rules
+  ok   rules as written, in order
+  ok   budget: the default, 1000000
+  ok   budgetdeclared: 0
+  ok   provenance: 1 by default
+  ok   rounds: above 0
+  ok   strata: above 0
+  ok   firings: above 0
+  ok   runns: 0 or more
+  ok   a name of no figure: -1
+  ok   names in any case: DERIVED is derived
+  ok   bytes held: above 0, and the peak at least that
+  ok   after resetpeak the peak is the bytes held
+  (scene wall time: 0 ms)
+
+-- Scene 2. tier 1: negation, facts in bulk, the budget, provenance, the court --
+  ok   negation program: load 0
+  ok   negation program: run 0
+  ok   lonely: c
+  ok   higher, sorted: 10 > 2 compares as numbers
+  ok   nosucc, sorted
+  ok   add par facts in bulk: 0
+  ok   given after the bulk add: 4
+  ok   same generation rules: load 0
+  ok   same generation: run 0
+  ok   has sg(d, e): 1
+  ok   has sg(b, c): 1
+  ok   has sg(b, d): 0
+  ok   par added with 3 arguments: LOGIC-ARITY (6)
+  ok   its text
+  ok   a predicate name in capitals: LOGIC-SYNTAX (1)
+  ok   its text
+  ok   3 values at arity 2: LOGIC-SYNTAX (1)
+  ok   its text
+  ok   arity 33: LOGIC-ARITY-LIMIT (7)
+  ok   its text
+  ok   arity 1001, past the bridge's 1000: 7
+  ok   arity -1: 7
+  ok   values that are no list: LOGIC-SYNTAX (1)
+  ok   add n(7) and n(2.5): 0
+  ok   add the fact flag, arity 0: 0
+  ok   run: 0
+  ok   the n facts in the order given
+  ok   has n(7), the number given as a number: 1
+  ok   count of flag: 1
+  ok   setbudget(0.5): LOGIC-BUDGET-UNREADABLE (8)
+  ok   its text
+  ok   setbudget of a text: 8
+  ok   setbudget(2): 0
+  ok   budget: 2
+  ok   budgetdeclared: 1
+  ok   adding 3 facts past a budget of 2: LOGIC-BUDGET-EXCEEDED (9)
+  ok   its text
+  ok   #budget 25 and 21 distinct facts: load 0
+  ok   run: 0
+  ok   facts: 21
+  ok   budget declared by the program: 25
+  ok   #budget 8 over a chain of 4: load 0
+  ok   run past the budget: LOGIC-BUDGET-EXCEEDED (9)
+  ok   what it had is kept: at most 8 facts
+  ok   setprovenance(0): provenance 0
+  ok   setprovenance marks the program as not run
+  ok   the proof without provenance: one line
+  ok   the court: p(X).
+  ok   the court: p(X) :- q(Y).
+  ok   the court: p(X) :- q(X), not r(Y).
+  ok   the court: p(X) :- q(X), X < Y.
+  ok   the court: p(X) :- q(X), not p(X).
+  ok   the court: p(X) :- q(X), not r(X). r(X) :- p(X).
+  ok   the court: p(a). p(a, b).
+  ok   the court: #budget lots.
+  ok   the court: #budget 0.
+  ok   the court: p(a) :- .
+  ok   the court: p(X) :- q(X), _ < X.
+  ok   the court: p(_) :- q(a).
+  ok   text: a fact with a variable
+  ok   text: a head variable no premise binds
+  ok   text: _ in a head
+  ok   text: recursion through negation
+  ok   text: an unreadable #budget
+  ok   check alone: 0, and nothing is kept
+  ok   given after a check: 0
+  ok   codename(0): empty
+  ok   codename(10): LOGIC-NO-MEMORY
+  ok   codename(11): empty, no such code
+  ok   codename(-1): empty
+  ok   codename(2.5): the code 2, LOGIC-UNSAFE-HEAD
+  ok   the proof of f("a|b"): two whole rows
+  (scene wall time: 1 ms)
+
+-- Scene 3. SAT: models, unsatisfiable problems, the budgets, refusals --
+  ok   version: 4.0.4
+  ok   three clauses added: 0 0 0
+  ok   solve: 10, satisfiable
+  ok   value of 1: 1
+  ok   value of 2: 1
+  ok   model: 1, 2
+  ok   variables: 2
+  ok   clauses: 3
+  ok   literals: 6
+  ok   status: 10
+  ok   checked: 1
+  ok   ns: 0 or more
+  ok   a name of no figure: -1
+  ok   names in any case: VARIABLES
+  ok   value of 0: 0
+  ok   value of 3, past the variables: 0
+  ok   value of 10^13, past the bridge's 10^12: 0
+  ok   value of 1.5 reads variable 1: 1
+  ok   a clause after the solve: LOGIC-SAT-SOLVED-ONCE (3)
+  ok   its text
+  ok   a second solve: -1
+  ok   clauses in DIMACS order [1, 2, 0, -1, 0]: 0
+  ok   solve: 10
+  ok   model: -1, 2
+  ok   clauses: 2
+  ok   literals: 3
+  ok   [1, 0, -1], the last clause with no closing 0: 0
+  ok   x1 and not x1: 20, unsatisfiable
+  ok   no model: an empty list
+  ok   value with no model: 0
+  ok   checked: 0
+  ok   the empty clause: 0
+  ok   solve: 20
+  ok   [1, 0, 0]: a clause, then the empty clause: 0
+  ok   solve: 20
+  ok   5 pigeons, 4 holes: 20
+  ok   variables: 20
+  ok   clauses: 45
+  ok   11 pigeons, 10 holes, 100 conflicts: 0, stopped
+  ok   status: 0
+  ok   12 pigeons, 11 holes, 200 ms: 0, stopped by the time budget
+  ok   a literal 0 inside a clause: LOGIC-SAT-LITERAL (1)
+  ok   its text
+  ok   2^28, past the largest variable: 1
+  ok   its text
+  ok   -2^28: 1
+  ok   2.5, no integer: 1
+  ok   its text: it reads as the largest i64
+  ok   literals that are no list: 1
+  ok   refused clauses are not kept: clauses 0
+  ok   [1, 0, 2^28, 0, 2, 0]: the second clause refused, 1
+  ok   the first clause was kept: clauses 1
+  ok   a new problem has no error text
+  ok   codename(0): empty
+  ok   codename(5): LOGIC-NO-MEMORY
+  ok   codename(6): empty
+  ok   codename(-1): empty
+  ok   codename(2.5): LOGIC-SAT-BUDGET
+  ok   codename(4): LOGIC-SAT-MODEL-WRONG
+  (scene wall time: 222 ms)
+
+-- Scene 4. tier 2: questions with unknowns, tabled --
+  ok   load the left-recursive program: 0
+  ok   clauses: 6
+  ok   ask path(a, X): 0
+  ok   unknowns: X
+  ok   answers, sorted: a b c d
+  ok   answers figure: 4
+  ok   steps: above 0
+  ok   tables: above 0
+  ok   depth: 3
+  ok   ns: 0 or more
+  ok   peakbytes: above 0
+  ok   stepbudget: the default, 1000000
+  ok   depthlimit: the default, 2000
+  ok   stepsdeclared: 0
+  ok   depthdeclared: 0
+  ok   a name of no figure: -1
+  ok   ask path(X, d): 0
+  ok   answers, sorted: a b c
+  ok   a question with no unknown that holds: one empty answer
+  ok   its unknowns: none
+  ok   a question with no unknown that fails: no answer
+  ok   unification in a question: X = f(Y), Y = a
+  ok   load append: 0
+  ok   ask append(X, Y, [a, b]): 0
+  ok   unknowns: X, Y
+  ok   every split of [a, b], sorted
+  ok   load the negation program: 0
+  ok   alone(X): b c
+  ok   older(X, Y): b a
+  ok   sink(X): b c
+  ok   bad(X): LOGIC-FLOUNDER (9)
+  ok   its text
+  ok   cmp(X): LOGIC-UNBOUND-COMPARISON (10)
+  ok   its text
+  ok   age(X, A), A > 35: b 40, compared as numbers
+  ok   node(X), X != a: b c
+  ok   load nat under #steps 5000 and #depth 50: 0
+  ok   stepsdeclared: 1
+  ok   depthlimit: 50
+  ok   nat(X): LOGIC-DEPTH-LIMIT (8)
+  ok   its text
+  ok   nat(X) under #steps 100: LOGIC-STEP-BUDGET-EXCEEDED (7)
+  ok   its text
+  ok   setsteps(0.5): LOGIC-STEPS-UNREADABLE (5)
+  ok   its text
+  ok   setsteps of a text: 5
+  ok   setdepth(10001): LOGIC-DEPTH-UNREADABLE (6)
+  ok   its text
+  ok   setdepth of a text: 6
+  ok   setsteps(300): 0
+  ok   stepbudget: 300
+  ok   stepsdeclared: 1
+  ok   setdepth(7): 0
+  ok   depthlimit: 7
+  ok   depthdeclared: 1
+  ok   p(a). p(a, b).: LOGIC-ARITY (2)
+  ok   its text
+  ok   p(X) :- q(X), not p(X).: LOGIC-NEGATION-CYCLE (4)
+  ok   its text
+  ok   #steps lots.: LOGIC-STEPS-UNREADABLE (5)
+  ok   its text
+  ok   #depth 0.: LOGIC-DEPTH-UNREADABLE (6)
+  ok   p(a) :- .: LOGIC-SYNTAX (1)
+  ok   its text: line and column
+  ok   p([a, b).: LOGIC-SYNTAX (1)
+  ok   its text
+  ok   a term of 33 arguments: the load answers LOGIC-SYNTAX (1)
+  ok   and its text names LOGIC-ARITY-LIMIT
+  ok   nothing refused was kept: clauses 0
+  ok   check alone: 0
+  ok   and nothing is kept: clauses 0
+  ok   codename(0): empty
+  ok   codename(7): LOGIC-STEP-BUDGET-EXCEEDED
+  ok   codename(11): LOGIC-NO-MEMORY
+  ok   codename(12): empty
+  (scene wall time: 5 ms)
+
+-- Scene 5. tier 3: finite domains by search and by SAT --
+  ok   8 queens: variables 8
+  ok   8 queens: constraints 57
+  ok   count by search, node budget 10^6: 92
+  ok   solutions: 92
+  ok   status: 10
+  ok   method: 1, search
+  ok   checked: 1
+  ok   the first solution is a placement of 8 queens
+  ok   nodes: above 0
+  ok   propagations: above 0
+  ok   ns: 0 or more
+  ok   8 queens by SAT: 10
+  ok   method: 2
+  ok   satvariables: 64
+  ok   satclauses: 736
+  ok   checked: 1
+  ok   the SAT solution is a placement of 8 queens
+  ok   solutions: 1
+  ok   3 queens by search: 20, no solution
+  ok   no solution: an empty list
+  ok   3 queens by SAT: 20
+  ok   the sum as one linear constraint: 0
+  ok   SAT asked for a sum over 8 variables: -1
+  ok   its text
+  ok   auto takes search, node budget 10^6: 10
+  ok   method: 1
+  ok   the solution: 9 5 6 7 1 0 8 2
+  ok   value of S: 9
+  ok   value of Y: 2
+  ok   value of variable 9, none: 0
+  ok   value of 1.5 reads variable 1: 9
+  ok   8 queens within 5 nodes: 0, stopped
+  ok   nodes: 5
+  ok   no solution: an empty list
+  ok   value with no solution: 0
+  ok   the variables are numbered 1 and 2
+  ok   count x + y = 12: 7
+  ok   count with a limit of 1 counts to 2, the bridge's least
+  ok   x + y = 12, x - y = 2 by search: 10
+  ok   the solution: 7 5
+  ok   the same by SAT: 10
+  ok   the solution: 7 5
+  ok   satvariables: 20
+  ok   satclauses: 277
+  ok   a variable of the values 3 7 5: 1
+  ok   x > 4: 0
+  ok   solve by search: 10
+  ok   the solution: 5
+  ok   201 variables of 10 values, auto: 10
+  ok   method: 2, SAT
+  ok   satvariables: 2010
+  ok   satclauses: 201 * (1 + 45) = 9246
+  ok   checked: 1
+  ok   200 variables of 10 values, auto: 10
+  ok   method: 1, search
+  ok   the domain 5 .. 4: 0
+  ok   its text
+  ok   the domain 0 .. 100000: 0
+  ok   its text
+  ok   a bound of 1.5: 0
+  ok   its text
+  ok   the domain 0 .. 3: variable 1
+  ok   all different over variables 1 and 7: LOGIC-FD-VARIABLE (2)
+  ok   its text
+  ok   all different over 1 and 0.5: LOGIC-FD-CONSTRAINT (3)
+  ok   its text
+  ok   2 coefficients, 1 variable: 3
+  ok   its text
+  ok   no coefficient, no variable: 3
+  ok   its text
+  ok   the operator =<: 3
+  ok   its text
+  ok   a constant of 0.5: 3
+  ok   its text
+  ok   a coefficient of 2 * 10^9: 3
+  ok   its text
+  ok   a variable of no value: 0
+  ok   its text
+  ok   a value of 2.5: 0
+  ok   its text
+  ok   values that are no list: 0
+  ok   variables: 1, nothing refused was kept
+  ok   constraints: 0
+  ok   solve by search: 10
+  ok   the solution: 0, the lowest value
+  ok   a constraint after the solve: LOGIC-FD-SOLVED-ONCE (5)
+  ok   its text
+  ok   a variable after the solve: 0
+  ok   a second solve: -1
+  ok   a count after the solve: -1
+  ok   a name of no figure: -1
+  ok   names in any case: VARIABLES
+  ok   codename(0): empty
+  ok   codename(3): LOGIC-FD-CONSTRAINT
+  ok   codename(7): LOGIC-NO-MEMORY
+  ok   codename(8): empty
+  (scene wall time: 9 ms)
+
+-- Scene 6. handles, the input rule, and values the Zig stops the host on --
+  ok   load into a freed program's handle is refused -- REFUSED stzenginelogicload: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   a second free of one program releases nothing and answers nothing
+  ok   a second free of one SAT problem is refused (the bridge resolves it first) -- REFUSED stzenginelogicsatfree: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   a question to a freed question handle is refused -- REFUSED stzenginelogicqask: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   a solve of a freed constraint problem is refused -- REFUSED stzenginelogicfdsolve: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   run(12345): a number that is no handle -- REFUSED stzenginelogicrun: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   run of a SAT problem's handle: a handle of another kind -- REFUSED stzenginelogicrun: argument 1 is a handle to another kind of object
+  ok   setprovenance(h, NaN): no 32-bit integer holds it -- REFUSED stzenginelogicsetprovenance: argument 2 is NaN, outside the range of a 32-bit integer
+  ok   setprovenance(h, 2^40): no 32-bit integer holds it -- REFUSED stzenginelogicsetprovenance: argument 2 is 1099511627776, outside the range of a 32-bit integer
+  ok   satvalue(h, "1"): a text where a number is wanted -- REFUSED stzenginelogicsatvalue: argument 2 is a text where a number is wanted
+  ok   run(): one argument missing -- REFUSED stzenginelogicrun: takes 1 argument, and 0 were given
+  ok   run(h, 1): one argument too many -- REFUSED stzenginelogicrun: takes 1 argument, and 2 were given
+  ok   after a refusal the library answers the next call: run = 0
+  ok   a program that opens with an unclosed text: LOGIC-SYNTAX (1)
+  ok   tier 2: a clause, then an unclosed text: LOGIC-SYNTAX (1)
+  ok   a rule of 65 premises runs: big(a) is derived, count 1
+  ok   an all-different over no variable holds: solve 10
+  (scene wall time: 323 ms)
+
+logic guard: 406 passed, 0 failed, 0 not run, of 406 assertions
+ALL GREEN: 406 of 406
