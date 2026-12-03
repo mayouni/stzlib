@@ -71,21 +71,25 @@ class stzSoftanzuter
 	#  what is known   #
 	#------------------#
 
-	# Writes a fact that is known before the call: a seed. Seeds stay from one Think to the next.
+	# Writes a fact that is known before the call; seeds stay from one Think to the next.
 	#
-	#   pxSubject, pxPredicate, pxObject   the fact, texts or numbers
-	#   returns    the seed's id; the id of the fact already held when it was known
-	#   see        SeedXT, ClearSeeds
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   pxObject      the fact's object, a text, a number or a list
+	#   returns       the seed's id; the id of the fact already held when it was known
+	#   see           SeedXT, ClearSeeds
 	def Seed(pxSubject, pxPredicate, pxObject)
 		return this.SeedXT(pxSubject, pxPredicate, pxObject, "")
 	end
 
 	# Writes a seed with where it comes from, such as a file and its line.
 	#
-	#   ptSource   where the fact comes from, as the caller writes it: "prices.txt:3"
-	#   returns    the seed's id
-	#   warning    seeds are written before the first Think; a seed written after a call starts the state afresh
-	#   see        Seed
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   pxObject      the fact's object, a text, a number or a list
+	#   ptSource      where the fact comes from, as the caller writes it: prices.txt:3
+	#   returns       the seed's id; a seed written after a call starts the state afresh from the seeds
+	#   see           Seed
 	def SeedXT(pxSubject, pxPredicate, pxObject, ptSource)
 		if Len(@vThoughts) > @nSeeds
 			this.DropCall()
@@ -95,18 +99,29 @@ class stzSoftanzuter
 		return nId
 	end
 
-	# Forgets every seed and every thought.
+	# Forgets every seed and every thought, leaving the readers and the rules in place.
+	#
+	#   returns   nothing
+	#   see       Seed
 	def ClearSeeds
 		@nSeeds = 0
 		this.DropCall()
 	end
 
-	# The subject under which readers write what they find in the input: "line" unless set.
+	# Sets the subject under which readers write what they find in the input; it is line unless set.
+	#
+	#   ptName    the subject's name
+	#   returns   nothing
+	#   see       Think
 	def SetInputName(ptName)
 		@tInputName = ptName
 	end
 
-	# The most rounds of thinking one call may take: 8 unless set.
+	# Sets the most rounds of thinking one call may take; it is 8 unless set.
+	#
+	#   pnRounds   the bound, a whole number
+	#   returns    nothing
+	#   see        Rounds, Settled
 	def SetRounds(pnRounds)
 		@nMaxRounds = pnRounds
 	end
@@ -115,26 +130,24 @@ class stzSoftanzuter
 	#  faculties   #
 	#--------------#
 
-	# Adds a reader that is an Xuter: each of its matches is written as [ input, trigger's name, value ].
+	# Adds a reader that is an Xuter: each of its matches is written as a fact about the input.
 	#
-	#   ptName     the faculty's name, as Thoughts will show it
-	#   poXuter    an object that answers Process, Triggers, Results and Positions (and, when it has them, Matches,
-	#              Lasts and Failures): the library's Xuters do
-	#   note       the mind keeps its own copy of the Xuter, so add its triggers and codes before giving it
-	#   see        AddReaderF
+	#   ptName    the faculty's name, as Thoughts will show it
+	#   poXuter   an object that answers Process, Triggers, Results and Positions, and when it has them Matches, Lasts and Failures
+	#   returns   nothing; the mind keeps its own copy of the Xuter, so add its triggers and codes before giving it
+	#   see       AddReaderF
 	def AddReader(ptName, poXuter)
 		@vReaderNames + ptName
 		@vReaderKinds + "xuter"
 		@vReaderItems + poXuter
 	end
 
-	# Adds a reader that is a function of the input.
+	# Adds a reader that is a function of the input and returns its readings.
 	#
-	#   ptName     the faculty's name
-	#   pxCode     a function, or a function's name; it takes the input and returns a list of readings, each
-	#              [ what, value, first, last, read ]: the predicate, the value, the first and last character read and
-	#              the words read
-	#   see        AddReader
+	#   ptName    the faculty's name
+	#   pxCode    a function or its name; it takes the input and returns a list of readings [ what, value, first, last, read ]
+	#   returns   nothing
+	#   see       AddReader
 	def AddReaderF(ptName, pxCode)
 		@vReaderNames + ptName
 		@vReaderKinds + "function"
@@ -143,12 +156,11 @@ class stzSoftanzuter
 
 	# Adds a rule: when its patterns are all found, joined by their variables, its facts are written.
 	#
-	#   ptName     the rule's name
-	#   pvWhen     a list of patterns [ subject, predicate, object ]; a text that starts with ? is a variable, the same
-	#              in every pattern that names it; [ :no, subject, predicate, object ] asks that no such fact exist
-	#   pvThen     a list of facts to write, with the variables of the patterns in them
-	#   warning    a variable of pvThen must stand in a pattern that looks for a presence, else the rule is refused here
-	#   see        AddRuleF, AddFaculty
+	#   ptName    the rule's name
+	#   pvWhen    a list of patterns [ subject, predicate, object ]; a text that starts with ? is a variable; [ :no, s, p, o ] asks that no such fact exist
+	#   pvThen    a list of facts to write, with the variables of the patterns in them
+	#   returns   nothing; a rule that writes a variable no presence pattern finds raises an error here
+	#   see       AddRuleF, AddFaculty
 	def AddRule(ptName, pvWhen, pvThen)
 		this.CheckWhen(ptName, pvWhen)
 		vBound = this.VariablesOf(pvWhen)
@@ -166,14 +178,13 @@ class stzSoftanzuter
 		this.KeepRule(ptName, pvWhen, pvThen, "")
 	end
 
-	# Adds a rule whose conclusion is computed: a function of what the patterns found returns the facts to write.
+	# Adds a rule whose conclusion is computed by a function of what its patterns found.
 	#
-	#   ptName     the rule's name
-	#   pvWhen     the patterns, as for AddRule
-	#   pxCode     a function, or its name; it takes the findings as a list of [ name, value ] pairs, the names
-	#              without their ?, and returns a list of facts [ subject, predicate, object ]
-	#   note       the function must depend on its findings alone: no clock, no random draw
-	#   see        AddRule
+	#   ptName    the rule's name
+	#   pvWhen    the patterns, as for AddRule
+	#   pxCode    a function or its name; it takes the findings as [ name, value ] pairs, the names without their ?, and returns a list of facts
+	#   returns   nothing; the function must depend on its findings alone, with no clock and no random draw
+	#   see       AddRule
 	def AddRuleF(ptName, pvWhen, pxCode)
 		this.CheckWhen(ptName, pvWhen)
 		this.KeepRule(ptName, pvWhen, [], pxCode)
@@ -181,25 +192,23 @@ class stzSoftanzuter
 
 	# Adds a faculty written as code: each round it is handed this mind, reads it and concludes through it.
 	#
-	#   ptName     the faculty's name
-	#   pxCode     a function, or its name; it takes the mind, reads it with Ask, Has, Values, Facts or Thoughts, and
-	#              writes with Conclude
-	#   note       it is called every round, so it must write the same facts when it sees the same state; a fact
-	#              already held is not written twice
-	#   see        Conclude, AddRuleF
+	#   ptName    the faculty's name
+	#   pxCode    a function or its name; it takes the mind, reads it with Ask, Has, Values or Thoughts, and writes with Conclude
+	#   returns   nothing; the function is called every round and must write the same facts when it sees the same state
+	#   see       Conclude, AddRuleF
 	def AddFaculty(ptName, pxCode)
 		@vFacultyNames + ptName
 		@vFacultyCodes + pxCode
 	end
 
-	# Writes a fact from a faculty written as code.
+	# Writes a fact from a faculty written as code, with the thoughts it rests on.
 	#
-	#   ptFaculty  the faculty's name
-	#   pvFact     the fact [ subject, predicate, object ]
-	#   pvFrom     the ids of the thoughts it rests on
-	#   ptSource   where it comes from ("" when it comes from the thoughts alone)
-	#   returns    the new thought's id; the id of the fact when it was already held; 0 when it was refused
-	#   see        AddFaculty
+	#   ptFaculty   the faculty's name
+	#   pvFact      the fact [ subject, predicate, object ]
+	#   pvFrom      the ids of the thoughts it rests on
+	#   ptSource    where it comes from; empty when it comes from the thoughts alone
+	#   returns     the new thought's id; the id of the fact when it was already held; 0 when it was refused
+	#   see         AddFaculty
 	def Conclude(ptFaculty, pvFact, pvFrom, ptSource)
 		return this.WriteFact("derived", ptFaculty, ptFaculty, "", 0, 0, pvFact, pvFrom, @nRoundsRun + 1, ptSource)
 	end
@@ -208,13 +217,11 @@ class stzSoftanzuter
 	#  think   #
 	#----------#
 
-	# Thinks one input through: the readers read it, then the rules and faculties run until a round writes nothing.
+	# Thinks one input through: the readers read it, then the rules run until a round writes nothing.
 	#
-	#   pxInput    what comes in: a person's line, or whatever the readers read
-	#   returns    the number of thoughts of this call
-	#   note       each call starts from the seeds: what an earlier call read or concluded is not kept unless it is
-	#              seeded again
-	#   see        Thoughts, Settled, WhyXT
+	#   pxInput   what comes in: a person's line, or whatever the readers read
+	#   returns   the number of thoughts of this call; each call starts from the seeds
+	#   see       Thoughts, Settled, WhyXT
 	def Think(pxInput)
 		this.DropCall()
 		@nRoundsRun = 0
@@ -257,12 +264,18 @@ class stzSoftanzuter
 		return Len(@vThoughts) - @nSeeds
 	end
 
-	# TRUE when the last call ended because a round wrote nothing; FALSE when the bound of rounds stopped it.
+	# TRUE if the last call ended because a round wrote nothing, FALSE if the bound of rounds stopped it.
+	#
+	#   returns   TRUE or FALSE
+	#   see       Rounds, Refusals
 	def Settled
 		return @bSettled
 	end
 
-	# The rounds of thinking the last call took.
+	# Returns the number of rounds of thinking the last call took.
+	#
+	#   returns   a number
+	#   see       SetRounds, Settled
 	def Rounds
 		return @nRoundsRun
 	end
@@ -271,12 +284,10 @@ class stzSoftanzuter
 	#  reading the state    #
 	#-----------------------#
 
-	# The thoughts of the last call, in their order, each as plain data.
+	# Returns the thoughts of the last call, in their order, each as plain data.
 	#
-	#   returns    a list of records with :id, :kind, :faculty, :rule, :read, :first, :last, :wrote, :from, :round,
-	#              :source and :reason
-	#   note       the seeds are not in it: AllThoughts gives them too
-	#   see        AllThoughts, WhyXT
+	#   returns   a list of records with :id, :kind, :faculty, :rule, :read, :first, :last, :wrote, :from, :round, :source, :reason and :wanted; the seeds are not in it
+	#   see       AllThoughts, WhyXT
 	def Thoughts
 		vOut = []
 		nAll = Len(@vThoughts)
@@ -286,12 +297,19 @@ class stzSoftanzuter
 		return vOut
 	end
 
-	# Every thought held: the seeds, then the thoughts of the last call.
+	# Returns every thought held: the seeds, then the thoughts of the last call.
+	#
+	#   returns   a list of records, as Thoughts gives them
+	#   see       Thoughts
 	def AllThoughts
 		return @vThoughts
 	end
 
-	# One thought by its id; [ ] for an unknown id.
+	# Returns one thought by its id, as plain data.
+	#
+	#   pnId      a thought's id
+	#   returns   a record, as Thoughts gives it; [ ] for an unknown id
+	#   see       Thoughts, IdOfFact
 	def Thought(pnId)
 		if pnId < 1 or pnId > Len(@vThoughts)
 			return []
@@ -299,7 +317,10 @@ class stzSoftanzuter
 		return @vThoughts[pnId]
 	end
 
-	# The facts held, seeds included, each [ subject, predicate, object ].
+	# Returns the facts held, seeds included, each as subject, predicate and object.
+	#
+	#   returns   a list of facts [ subject, predicate, object ]
+	#   see       Has, Values, Ask
 	def Facts
 		vOut = []
 		nAll = Len(@vThoughts)
@@ -311,7 +332,10 @@ class stzSoftanzuter
 		return vOut
 	end
 
-	# The number of facts held, seeds included.
+	# Returns how many facts are held, seeds included.
+	#
+	#   returns   a number
+	#   see       Facts
 	def NumberOfFacts
 		nFacts = 0
 		nAll = Len(@vThoughts)
@@ -323,17 +347,34 @@ class stzSoftanzuter
 		return nFacts
 	end
 
-	# TRUE when the fact is held.
+	# TRUE if the fact is held, among the seeds or the thoughts of the last call.
+	#
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   pxObject      the fact's object, a text, a number or a list
+	#   returns       TRUE or FALSE
+	#   see           IdOfFact, Values
 	def Has(pxSubject, pxPredicate, pxObject)
 		return this.IdOfFact(pxSubject, pxPredicate, pxObject) > 0
 	end
 
-	# The id of the thought that wrote a fact; 0 when the fact is not held.
+	# Returns the id of the thought that wrote a fact, to ask its Why.
+	#
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   pxObject      the fact's object, a text, a number or a list
+	#   returns       an id; 0 when the fact is not held
+	#   see           WhyXT, Has
 	def IdOfFact(pxSubject, pxPredicate, pxObject)
 		return @mIdOfKey[this.KeyOfFact(pxSubject, pxPredicate, pxObject)] else 0
 	end
 
-	# Every object held for a subject and a predicate, in the order written.
+	# Returns every object held for a subject and a predicate, in the order written.
+	#
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   returns       a list of values; [ ] when none is held
+	#   see           Has, Ask
 	def Values(pxSubject, pxPredicate)
 		vOut = []
 		vFound = this.FindAll([ [ pxSubject, pxPredicate, "?softanzutervalue" ] ], Len(@vThoughts))
@@ -344,12 +385,11 @@ class stzSoftanzuter
 		return vOut
 	end
 
-	# Answers a list of patterns joined by their variables: one list of [ name, value ] pairs for each way they hold.
+	# Answers patterns joined by their variables: one list of findings for each way they hold.
 	#
-	#   pvPatterns  one pattern [ subject, predicate, object ] or a list of them; variables start with ?
-	#   returns     a list of findings, each a list of [ name, value ] pairs, the names without their ?; [ ] when
-	#               the patterns do not hold; a list holding one empty list when they hold and name no variable
-	#   see         AskXT, Has
+	#   pvPatterns   one pattern [ subject, predicate, object ] or a list of them; a text that starts with ? is a variable
+	#   returns      a list of findings, each a list of [ name, value ] pairs, the names without their ?; [ ] when the patterns do not hold
+	#   see          AskXT, Has
 	def Ask(pvPatterns)
 		vOut = []
 		vFound = this.AskXT(pvPatterns)
@@ -360,7 +400,11 @@ class stzSoftanzuter
 		return vOut
 	end
 
-	# As Ask, and each finding comes with the ids of the thoughts it rests on: [ pairs, ids ].
+	# Answers patterns as Ask does, each finding with the ids of the thoughts it rests on.
+	#
+	#   pvPatterns   one pattern or a list of them, as for Ask
+	#   returns      a list of [ pairs, ids ]
+	#   see          Ask, Conclude
 	def AskXT(pvPatterns)
 		vPatterns = pvPatterns
 		if Len(pvPatterns) > 0
@@ -382,11 +426,11 @@ class stzSoftanzuter
 		return vOut
 	end
 
-	# A thought with everything it rests on, each once, the thought first: the steps a person can be shown.
+	# Returns a thought with everything it rests on, each once: the steps a person can be shown.
 	#
-	#   pnId       a thought's id
-	#   returns    a list of thoughts, as Thoughts gives them; [ ] for an unknown id
-	#   see        Why, Thoughts
+	#   pnId      a thought's id
+	#   returns   a list of thoughts, the thought first, as Thoughts gives them; [ ] for an unknown id
+	#   see       Why, Thoughts
 	def WhyXT(pnId)
 		vOut = []
 		vQueue = [ pnId ]
@@ -412,7 +456,11 @@ class stzSoftanzuter
 		return vOut
 	end
 
-	# The same steps as WhyXT, one plain line each, for a quick look; a program shows WhyXT in its own words.
+	# Returns the steps of WhyXT as plain lines, for a quick look; a program shows WhyXT in its own words.
+	#
+	#   pnId      a thought's id
+	#   returns   a list of texts, one a step
+	#   see       WhyXT
 	def Why(pnId)
 		vLines = []
 		vSteps = this.WhyXT(pnId)
@@ -447,19 +495,26 @@ class stzSoftanzuter
 		return vLines
 	end
 
-	# The thoughts of the last call that are failures: a reader or a rule whose code raised.
+	# Returns the thoughts of the last call that are failures: a reader or a rule whose code raised.
+	#
+	#   returns   a list of thoughts of kind failed, each with its reason
+	#   see       Refusals, Thoughts
 	def Failures
 		return this.ThoughtsOfKind("failed")
 	end
 
-	# The thoughts of the last call that are refusals: the bound of rounds reached, a fact against an absence relied on.
+	# Returns the thoughts of the last call that are refusals: the bound reached, a fact against an absence.
+	#
+	#   returns   a list of thoughts of kind refused, each with its reason and the fact it refused in :wanted
+	#   see       Failures, Settled
 	def Refusals
 		return this.ThoughtsOfKind("refused")
 	end
 
-	# The stretches of the input the readers read, merged and in order: a list of [ first, last ] pairs.
+	# Returns the stretches of the input the readers read, merged and in order.
 	#
-	#   note       what lies between two stretches was read by no faculty
+	#   returns   a list of [ first, last ] pairs; what lies between two stretches was read by no faculty
+	#   see       Thoughts
 	def Covered
 		vSpans = []
 		nAll = Len(@vThoughts)
@@ -504,6 +559,10 @@ class stzSoftanzuter
 	#  the machinery (called by the methods above)   #
 	#------------------------------------------------#
 
+	# Forgets what the last call read and concluded, and rebuilds the indexes from the seeds.
+	#
+	#   returns   nothing
+	#   see       Think, ClearSeeds
 	def DropCall
 		vKept = []
 		for nAt = 1 to @nSeeds
@@ -525,6 +584,11 @@ class stzSoftanzuter
 		end
 	end
 
+	# Returns the thoughts of the last call that are of one kind.
+	#
+	#   ptKind    a kind: read, derived, failed or refused
+	#   returns   a list of thoughts
+	#   see       Failures, Refusals
 	def ThoughtsOfKind(ptKind)
 		vOut = []
 		nAll = Len(@vThoughts)
@@ -536,6 +600,10 @@ class stzSoftanzuter
 		return vOut
 	end
 
+	# TRUE if one rule at least looks for an absence, so a second layer of rounds is owed.
+	#
+	#   returns   TRUE or FALSE
+	#   see       AddRule
 	def HasAbsenceRules
 		nRules = Len(@vRuleNames)
 		for nAt = 1 to nRules
@@ -546,6 +614,14 @@ class stzSoftanzuter
 		return false
 	end
 
+	# Stores a rule that passed its checks, noting whether it looks for an absence.
+	#
+	#   ptName    the rule's name
+	#   pvWhen    its patterns
+	#   pvThen    its facts to write, or [ ] when the conclusion is computed
+	#   pxCode    the function that computes the conclusion, or an empty text
+	#   returns   nothing
+	#   see       AddRule, AddRuleF
 	def KeepRule(ptName, pvWhen, pvThen, pxCode)
 		bAbsent = false
 		nWhen = Len(pvWhen)
@@ -561,6 +637,12 @@ class stzSoftanzuter
 		@vRuleAbsent + bAbsent
 	end
 
+	# Raises an error when a rule's patterns are ill-formed or none looks for a presence.
+	#
+	#   ptName    the rule's name, for the error
+	#   pvWhen    its patterns
+	#   returns   nothing
+	#   see       AddRule
 	def CheckWhen(ptName, pvWhen)
 		nPresent = 0
 		nWhen = Len(pvWhen)
@@ -581,7 +663,11 @@ class stzSoftanzuter
 		end
 	end
 
-	# the variables that the presence patterns of a rule bind
+	# Returns the variables that the presence patterns of a rule bind.
+	#
+	#   pvWhen    a rule's patterns
+	#   returns   a list of variable names, each with its ?
+	#   see       AddRule
 	def VariablesOf(pvWhen)
 		vNames = []
 		nWhen = Len(pvWhen)
@@ -600,6 +686,11 @@ class stzSoftanzuter
 		return vNames
 	end
 
+	# TRUE if a pattern asks that no such fact exist: four terms, the first of them no.
+	#
+	#   pvPattern   a pattern
+	#   returns     TRUE or FALSE
+	#   see         AddRule
 	def IsAbsence(pvPattern)
 		if Len(pvPattern) = 4
 			if IsString(pvPattern[1])
@@ -609,6 +700,11 @@ class stzSoftanzuter
 		return false
 	end
 
+	# TRUE if a term of a pattern is a variable: a text of two characters or more that starts with ?.
+	#
+	#   pxTerm    a term of a pattern
+	#   returns   TRUE or FALSE
+	#   see       Ask
 	def IsVariable(pxTerm)
 		if IsString(pxTerm)
 			if Len(pxTerm) > 1
@@ -618,11 +714,20 @@ class stzSoftanzuter
 		return false
 	end
 
+	# Returns a variable's name without its leading question mark.
+	#
+	#   ptVariable   a variable, such as ?price
+	#   returns      a text
+	#   see          Ask
 	def BareName(ptVariable)
 		return Right(ptVariable, Len(ptVariable) - 1)
 	end
 
-	# a value as a key: a text and a number that read alike stay apart
+	# Returns a value as a key, so that a text and a number that read alike stay apart.
+	#
+	#   pxValue   a text, a number or a list of them
+	#   returns   a text
+	#   see       KeyOfFact
 	def KeyOf(pxValue)
 		if IsString(pxValue)
 			return "t" + pxValue
@@ -641,10 +746,22 @@ class stzSoftanzuter
 		return "o"
 	end
 
+	# Returns the key under which a fact is indexed, made of the keys of its three terms.
+	#
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   pxObject      the fact's object, a text, a number or a list
+	#   returns       a text
+	#   see           KeyOf, Has
 	def KeyOfFact(pxSubject, pxPredicate, pxObject)
 		return this.KeyOf(pxSubject) + Char(31) + this.KeyOf(pxPredicate) + Char(31) + this.KeyOf(pxObject)
 	end
 
+	# Returns a value as a person reads it: a text as it is, a number in figures, a list in brackets.
+	#
+	#   pxValue   a text, a number or a list
+	#   returns   a text
+	#   see       Why
 	def Shown(pxValue)
 		if IsString(pxValue)
 			return pxValue
@@ -666,6 +783,12 @@ class stzSoftanzuter
 		return "(an object)"
 	end
 
+	# Records, under a fact's predicate, the id of the thought that wrote it.
+	#
+	#   pxPredicate   the predicate
+	#   pnId          the thought's id
+	#   returns       nothing
+	#   see           IdsOfPredicate
 	def IndexPredicate(pxPredicate, pnId)
 		tKey = this.KeyOf(pxPredicate)
 		nAt = Find(@vPredKeys, tKey)
@@ -677,7 +800,12 @@ class stzSoftanzuter
 		end
 	end
 
-	# the ids of the facts that carry a predicate, among the first pnUpto thoughts
+	# Returns the ids of the facts that carry a predicate, among the first thoughts only.
+	#
+	#   pxPredicate   the predicate
+	#   pnUpto        the id of the last thought to look at
+	#   returns       a list of ids, in order
+	#   see           FindAll
 	def IdsOfPredicate(pxPredicate, pnUpto)
 		vOut = []
 		nAt = Find(@vPredKeys, this.KeyOf(pxPredicate))
@@ -694,7 +822,18 @@ class stzSoftanzuter
 		return vOut
 	end
 
-	# writes a thought that carries no fact: a failure or a refusal
+	# Writes a thought that carries no fact, a failure or a refusal, once for the same cause.
+	#
+	#   ptKind      failed or refused
+	#   ptFaculty   the faculty it concerns
+	#   ptRule      the rule or trigger it concerns
+	#   pvWrote     the fact that was refused, or [ ]
+	#   pvFrom      the ids it rests on
+	#   pnRound     the round
+	#   ptCode      a short code: raised, rounds or absence
+	#   ptReason    what happened
+	#   returns     the new thought's id; 0 when the same note was already written
+	#   see         Failures, Refusals
 	def WriteNote(ptKind, ptFaculty, ptRule, pvWrote, pvFrom, pnRound, ptCode, ptReason)
 		tOnce = ptKind + Char(31) + ptFaculty + Char(31) + ptRule + Char(31) + ptCode + Char(31) + this.KeyOf(pvWrote)
 		if Find(@vRefusedKeys, tOnce) > 0
@@ -708,7 +847,20 @@ class stzSoftanzuter
 		return nId
 	end
 
-	# writes a fact as a thought, unless it is held already or goes against an absence relied on
+	# Writes a fact as a thought, unless it is held already or goes against an absence relied on.
+	#
+	#   ptKind      seeded, read or derived
+	#   ptFaculty   the faculty that writes
+	#   ptRule      the rule or trigger
+	#   ptRead      the words read, for a reader
+	#   pnFirst     the first character read, or 0
+	#   pnLast      the last character read, or 0
+	#   pvFact      the fact [ subject, predicate, object ]
+	#   pvFrom      the ids it rests on
+	#   pnRound     the round
+	#   ptSource    where it comes from
+	#   returns     the thought's id; the id of the fact already held; 0 when it was refused
+	#   see         Conclude, Seed
 	def WriteFact(ptKind, ptFaculty, ptRule, ptRead, pnFirst, pnLast, pvFact, pvFrom, pnRound, ptSource)
 		if not IsList(pvFact)
 			return 0
@@ -739,7 +891,12 @@ class stzSoftanzuter
 		return nId
 	end
 
-	# TRUE when a term of an absence relied on covers a value: a variable covers anything
+	# TRUE if a term of an absence relied on covers a value; a variable covers anything.
+	#
+	#   pxTerm    a term, which may be a variable
+	#   pxValue   a value
+	#   returns   TRUE or FALSE
+	#   see       WriteFact
 	def Fits(pxTerm, pxValue)
 		if this.IsVariable(pxTerm)
 			return true
@@ -747,6 +904,12 @@ class stzSoftanzuter
 		return this.KeyOf(pxTerm) = this.KeyOf(pxValue)
 	end
 
+	# Runs one reader that is an Xuter over the input and writes its matches and failures.
+	#
+	#   pnReader   the reader's rank
+	#   pxInput    the input
+	#   returns    nothing
+	#   see        AddReader
 	def ReadWithXuter(pnReader, pxInput)
 		tName = @vReaderNames[pnReader]
 		try
@@ -790,6 +953,12 @@ class stzSoftanzuter
 		end
 	end
 
+	# Runs one reader that is a function over the input and writes its readings.
+	#
+	#   pnReader   the reader's rank
+	#   pxInput    the input
+	#   returns    nothing
+	#   see        AddReaderF
 	def ReadWithFunction(pnReader, pxInput)
 		tName = @vReaderNames[pnReader]
 		xCode = @vReaderItems[pnReader]
@@ -814,7 +983,12 @@ class stzSoftanzuter
 		end
 	end
 
-	# one round: every rule and faculty sees the facts as they stood when the round began
+	# Runs one round: every rule looks at the facts as they stood, then their facts are written.
+	#
+	#   pnRound     the round's number, written into its thoughts
+	#   pbAbsence   TRUE when the rules that look for an absence take part
+	#   returns     nothing; the faculties written as code run after the rules
+	#   see         Think
 	def RunRound(pnRound, pbAbsence)
 		nUpto = Len(@vThoughts)
 		vWrites = []	# [ rule's name, fact, ids it rests on ]
@@ -882,7 +1056,14 @@ class stzSoftanzuter
 		end
 	end
 
-	# records the absences a rule's firing relied on, with what its presence patterns found filled in
+	# Records the absences a rule's firing relied on, with what its patterns found filled in.
+	#
+	#   pvWhen     the rule's patterns
+	#   pvNames    the variables found
+	#   pvValues   their values
+	#   pvFrom     the ids the firing rests on
+	#   returns    nothing
+	#   see        WriteFact
 	def RelyOnAbsences(pvWhen, pvNames, pvValues, pvFrom)
 		nWhen = Len(pvWhen)
 		for nAt = 1 to nWhen
@@ -903,7 +1084,13 @@ class stzSoftanzuter
 		end
 	end
 
-	# a term with its variable replaced by what was found; a variable nothing found stays a variable
+	# Returns a term with its variable replaced by what was found; an unfound variable stays.
+	#
+	#   pxTerm     a term of a pattern or of a fact to write
+	#   pvNames    the variables found
+	#   pvValues   their values
+	#   returns    the value found, or the term itself
+	#   see        FindAll
 	def Filled(pxTerm, pvNames, pvValues)
 		if this.IsVariable(pxTerm)
 			nAt = Find(pvNames, pxTerm)
@@ -914,7 +1101,12 @@ class stzSoftanzuter
 		return pxTerm
 	end
 
-	# every way a list of patterns holds among the first pnUpto thoughts: [ names, values, ids ] each
+	# Returns every way a list of patterns holds among the first thoughts, absences checked last.
+	#
+	#   pvPatterns   a list of patterns
+	#   pnUpto       the id of the last thought to look at
+	#   returns      a list of [ names, values, ids ]: the variables found, their values, and the ids of the facts used
+	#   see          Ask, RunRound
 	def FindAll(pvPatterns, pnUpto)
 		vWays = [ [ [], [], [] ] ]
 		nPatterns = Len(pvPatterns)

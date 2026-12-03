@@ -316,7 +316,11 @@ class stzRegexuter from stzObject
 	def Why(pnId)
 		return StzThoughtsWhy(this.Thoughts(), pnId)
 	end
-	# The same as Why, as plain data: the thought and every thought it was made from.
+	# Returns the steps of Why as plain data: the thought and every thought it was made from.
+	#
+	#   pnId       a thought's id, its rank in Thoughts
+	#   returns    a list of thoughts, as Thoughts gives them; [ ] for an unknown id
+	#   see        Why, StzThoughtsWhyXT
 	def WhyXT(pnId)
 		return StzThoughtsWhyXT(this.Thoughts(), pnId)
 	end
