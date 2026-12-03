@@ -1,0 +1,5 @@
+#define VERSION "4.0.4"
+#define COMPILER "zig cc 0.15.2 -O2 -DNDEBUG -DQUIET -DNPROOFS -mno-ms-bitfields"
+#define ID "rel-4.0.4"
+#define BUILD "stzlib engine (stz_logic)"
+#define DIR ""
