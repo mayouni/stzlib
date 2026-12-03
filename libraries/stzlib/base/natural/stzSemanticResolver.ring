@@ -699,7 +699,7 @@ func StzTeachSynonym(pcLang, pcWord, pcMeaning)
 	_nT_ = len(_aTok_)
 	for _i_ = 1 to _nT_
 		_t_ = trim(_aTok_[_i_])
-		if _t_ != "" and ring_find($aStzStopwords, _t_) = 0
+		if _t_ != "" and ring_find($vStzStopwords, _t_) = 0
 			_cJoin_ += _t_
 			_aClean_ + _t_
 		ok

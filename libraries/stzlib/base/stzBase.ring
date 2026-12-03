@@ -216,7 +216,7 @@ ok
     # Reflection: self-describing objects -- harvest a class's methods + docs from
     # source, then Ask()/ExplainMethod() via the neural tier (near-natural
     # programming, no heavy LLM). Loaded after neural (uses its globals at runtime).
-    load "reflect/stzReflectFuncs.ring"
+    load "reflect/stzReflectFuncs.haro"
 
     # meta/ -- the library's knowledge of ITSELF as a domain (R2):
     # self-doc (promoted from reflect/, which keeps the parsing
