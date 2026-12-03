@@ -1,0 +1,25 @@
+[package]
+name = "stz_wasm"
+version = "0.1.0"
+description = "The Rust twin of stz.wasm, the engine's web edge: the differential engine subset as a wasm32 module (RUSTPORT-WASM-01)"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_wasm"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+# The engine groups compiled in, in place of build.zig's `-Dwasm-groups=<comma list>` (the plan's per-part subset,
+# which stzBuilder.ring asks for); the default is every group, as `zig build wasm` with no option.
+[features]
+default = ["solver", "aggregation", "numtheory", "pattern", "graph", "gpu", "sound"]
+solver = []
+aggregation = []
+numtheory = []
+pattern = []
+graph = []
+gpu = []
+sound = []

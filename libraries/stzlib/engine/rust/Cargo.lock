@@ -720,6 +720,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_wasm"
+version = "0.1.0"
+
+[[package]]
 name = "stz_watch"
 version = "0.1.0"
 dependencies = [

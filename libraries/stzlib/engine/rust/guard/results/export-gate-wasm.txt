@@ -1,0 +1,3 @@
+A: D:/GitHub/_rust-engine/zig-out/bin/stz.wasm -- 123 exports
+B: <rust-target>/wasm32-unknown-unknown/release/stz_wasm.wasm -- 123 exports
+export gate: PASS on the names -- 123 exports, the same names and kinds; the ORDER differs from position 1 (A: stz_alloc, B: stz_abi_version): the linker's order, which no caller sees

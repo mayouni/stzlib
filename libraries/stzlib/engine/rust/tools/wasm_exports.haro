@@ -1,0 +1,150 @@
+# wasm_exports.haro -- the export gate of stz.wasm: the exports of a WebAssembly module, and two modules compared
+#
+#   haro wasm_exports.haro <a.wasm>                 lists a's exports, in their order
+#   haro wasm_exports.haro <zig.wasm> <rust.wasm>   compares the two: the names, their kinds, their order
+#
+# stz.wasm registers no name with Haro: its seam is its exports, the functions the browser's stz.js calls by name. So
+# this is its seam gate (RUSTPORT-WASM-01): the Rust module must export what the Zig one exports, under the same names.
+#
+# HOW IT READS A MODULE (the WebAssembly binary format, core specification 1.0, section 5): the magic "\0asm" and a
+# version of 4 bytes, then sections, each an id (1 byte), a size (an unsigned LEB128) and that many bytes. The export
+# section is id 7: a count, then for each export a name (a LEB128 length and its bytes), a kind (0 a function, 1 a
+# table, 2 a memory, 3 a global) and an index. Every other section is skipped by its size, so the file is read once.
+#
+# The verdict, and the exit code: 0 the same exports in the same order; 1 the same exports (names and kinds) in
+# another order -- the linker's, which no caller sees, since a caller finds an export by its name; 2 the names or the
+# kinds differ (each difference printed); 3 a file that cannot be read as a module.
+
+nA = Len(sysargv)
+if nA < 3
+	? "wasm_exports: give one or two .wasm files"
+	Shutdown(3)
+end
+
+$vKinds = ["function", "table", "memory", "global"]
+
+# an unsigned LEB128 at position nPos (1-based) of tB: [its value, the position after it]
+func Leb(tB, nPos)
+	nV = 0
+	nMul = 1
+	nP = nPos
+	while nP <= Len(tB)
+		nByte = Ascii(tB[nP])
+		nP = nP + 1
+		nV = nV + (nByte % 128) * nMul
+		if nByte < 128
+			return [nV, nP]
+		end
+		nMul = nMul * 128
+	end
+	Raise("a number runs past the end of the file")
+end
+
+# the exports of the module at tPath: a list of [name, kind], in the module's order
+func Exports(tPath)
+	if not FExists(tPath)
+		Raise("no file at " + tPath)
+	end
+	tB = Read(tPath)
+	if Len(tB) < 8 or Left(tB, 4) != Char(0) + "asm"
+		Raise(tPath + " is no WebAssembly module (no \0asm magic)")
+	end
+	vOut = []
+	nP = 9
+	while nP <= Len(tB)
+		nId = Ascii(tB[nP])
+		vL = Leb(tB, nP + 1)
+		nSize = vL[1]
+		nBody = vL[2]
+		if nId = 7
+			vC = Leb(tB, nBody)
+			nCount = vC[1]
+			nQ = vC[2]
+			for k = 1 to nCount
+				vN = Leb(tB, nQ)
+				nLen = vN[1]
+				tName = SubStr(tB, vN[2], nLen)
+				nQ = vN[2] + nLen
+				nKind = Ascii(tB[nQ])
+				vI = Leb(tB, nQ + 1)
+				nQ = vI[2]
+				tKind = "kind " + String(nKind)
+				if nKind >= 0 and nKind <= 3
+					tKind = $vKinds[nKind + 1]
+				end
+				vOut + [tName, tKind]
+			end
+			return vOut
+		end
+		nP = nBody + nSize
+	end
+	return vOut
+end
+
+func Has(vList, tName)
+	for i = 1 to Len(vList)
+		if vList[i][1] = tName
+			return i
+		end
+	end
+	return 0
+end
+
+try
+	vA = Exports(sysargv[3])
+catch e
+	? "wasm_exports: " + e
+	Shutdown(3)
+end
+
+if nA < 4
+	? sysargv[3] + ": " + String(Len(vA)) + " exports"
+	for i = 1 to Len(vA)
+		? "  " + String(i) + "  " + vA[i][2] + "  " + vA[i][1]
+	end
+	Shutdown(0)
+end
+
+try
+	vB = Exports(sysargv[4])
+catch e
+	? "wasm_exports: " + e
+	Shutdown(3)
+end
+? "A: " + sysargv[3] + " -- " + String(Len(vA)) + " exports"
+? "B: " + sysargv[4] + " -- " + String(Len(vB)) + " exports"
+
+nDiff = 0
+for i = 1 to Len(vA)
+	nJ = Has(vB, vA[i][1])
+	if nJ = 0
+		? "  only in A: " + vA[i][2] + " " + vA[i][1]
+		nDiff = nDiff + 1
+	elseif vB[nJ][2] != vA[i][2]
+		? "  " + vA[i][1] + ": a " + vA[i][2] + " in A, a " + vB[nJ][2] + " in B"
+		nDiff = nDiff + 1
+	end
+end
+for i = 1 to Len(vB)
+	if Has(vA, vB[i][1]) = 0
+		? "  only in B: " + vB[i][2] + " " + vB[i][1]
+		nDiff = nDiff + 1
+	end
+end
+if nDiff > 0
+	? "export gate: FAIL -- " + String(nDiff) + " differences in the names or kinds"
+	Shutdown(2)
+end
+
+nFirst = 0
+for i = 1 to Len(vA)
+	if nFirst = 0 and vA[i][1] != vB[i][1]
+		nFirst = i
+	end
+end
+if nFirst = 0
+	? "export gate: PASS -- " + String(Len(vA)) + " exports, the same names, kinds and order"
+	Shutdown(0)
+end
+? "export gate: PASS on the names -- " + String(Len(vA)) + " exports, the same names and kinds; the ORDER differs from position " + String(nFirst) + " (A: " + vA[nFirst][1] + ", B: " + vB[nFirst][1] + "): the linker's order, which no caller sees"
+Shutdown(1)
