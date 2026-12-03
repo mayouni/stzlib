@@ -1,0 +1,562 @@
+# stats guard, REVISION 2, parts (a) and (b), FINAL RERUN on the build that parts (c), (d) and (e) ran on: 505 assertions
+# (210 + 295). Run from a scratch copy of the guard folder holding the frozen stats_guard.haro, stats_guard_a.haro,
+# stats_guard_b.haro, stats_refusal_a.haro and stats_refusal_b.haro byte for byte as 8f4b2127c holds them (SHA-256
+# checked), and the other parts' files as EMPTY FRAMES (Count 0). TEMP and TMP were a fresh empty folder for this run,
+# removed after it (HARO-TEMPNAME-01); STZ_WGPU_DLL unset. Rust library: the one release build of 2026-12-03 18:18
+# (windows-gnu, -j2), SHA-256 5216f8fd5db80715af8ea87733d16ae5997f2df9bdfdf5159d3df155d4460651, after ZMATH (which also
+# fixed part (b)'s gamma and lgamma below 2^-54) and the consolidation.
+# Reading a part (b) child: "REFUSED Bad parameter type!" means the library ANSWERED a list where a refusal was wanted (a
+# child cannot write String() of a list); the assertion fails as it should.
+stats guard -- library: <shared-engine>/zig-out/bin/stz_stats.dll
+
+-- Scene a0. the seam: the 54 names of part (a) answer a call --
+  ok   stzenginestatscreate answers a handle above 0
+  ok   stzenginestatscount: 8
+  ok   stzenginestatsmean: 5
+  ok   stzenginestatssum: 40
+  ok   stzenginestatsmin: 2
+  ok   stzenginestatsmax: 9
+  ok   stzenginestatsrange: 7
+  ok   stzenginestatsmedian: (4 + 5) / 2 = 4.5
+  ok   stzenginestatsvariance, the sample one: 32/7
+  ok   stzenginestatsstddev: the square root of 32/7
+  ok   stzenginestatsvariancesample: 32/7
+  ok   stzenginestatsvariancepopulation: 32/8 = 4
+  ok   stzenginestatsstddevsample: the square root of 32/7
+  ok   stzenginestatsstddevpopulation: 2
+  ok   stzenginestatscoeffofvariation: sqrt(32/7) / 5 * 100
+  ok   stzenginestatspercentile 75: 5 * 0.75 + 7 * 0.25 = 5.5
+  ok   stzenginestatsq1: 4
+  ok   stzenginestatsq2: 4.5
+  ok   stzenginestatsq3: 5.5
+  ok   stzenginestatsiqr: 1.5
+  ok   stzenginestatsskewness: (8/42) * 42 / (32/7)^1.5
+  ok   stzenginestatskurtosis: (72/210) * 356 * 49 / 1024 - 147/30 = 0.940625
+  ok   stzenginestatsgeometricmean: 201600^(1/8)
+  ok   stzenginestatsharmonicmean: 10080/2399
+  ok   stzenginestatscontainsoutliers: 9 is past q3 + 1.5 * iqr = 7.75: 1
+  ok   stzenginestatstrimmedmean 25: [4, 4, 5, 5], 4.5
+  ok   stzenginestatscorrelation of the data set with itself: 1
+  ok   stzenginestatscovariance with itself: the sample variance, 32/7
+  ok   stzenginestatsrankcorrelation with itself: 1
+  ok   stzenginestatsregression on itself: 1,0
+  ok   stzenginestatsweightedmean of [1, 2, 3] by [1, 1, 2]: 9/4 = 2.25
+  ok   stzenginestatsfree answers nothing
+  ok   stzenginenumbufnew answers a handle above 0
+  ok   stzenginenumbuffromlist answers a handle above 0
+  ok   stzenginenumbuftolist answers 1, 2, 3
+  ok   stzenginenumbuflen: 5
+  ok   stzenginenumbufclone answers a handle above 0
+  ok   stzenginenumbufget element 2: 2
+  ok   stzenginenumbufset element 1 to 7: 1
+  ok   stzenginenumbuffill with 3: 1
+  ok   stzenginenumbufrange from 1 by 1: 1
+  ok   stzenginenumbufaddscalar 1: 1
+  ok   stzenginenumbufscale 2: 1 (the buffer is now 4, 6, 8, 10, 12)
+  ok   stzenginenumbufadd [1, 2, 3] + its clone: 1
+  ok   stzenginenumbufsub its clone back: 1
+  ok   stzenginenumbufmul by its clone: 1 (now 1, 4, 9)
+  ok   stzenginenumbufsum of 4, 6, 8, 10, 12: 40
+  ok   stzenginenumbufmean: 8
+  ok   stzenginenumbufmin: 4
+  ok   stzenginenumbufmax: 12
+  ok   stzenginenumbufdot of 1, 4, 9 and 1, 2, 3: 36
+  ok   stzenginenumbufvariance, kind 0 (population) of 4, 6, 8, 10, 12: 40/5 = 8
+  ok   stzenginenumbufstddev, kind 1 (sample): the square root of 10
+  ok   stzenginenumbuffree: 1
+  (scene wall time: 0 ms)
+
+-- Scene a1. one data set --
+  ok   [1..5]: count 5
+  ok     sum 15
+  ok     mean 3
+  ok     median 3
+  ok     min 1
+  ok     max 5
+  ok     range 4
+  ok     sample variance 10/4 = 2.5
+  ok     population variance 10/5 = 2
+  ok     sample standard deviation: sqrt(2.5)
+  ok     population standard deviation: sqrt(2)
+  ok     q1: rank 1, 2
+  ok     q3: rank 3, 4
+  ok     iqr 2
+  ok     percentile 0: the least, 1
+  ok     percentile 100: the greatest, 5
+  ok     percentile 62.5: rank 2.5, 3.5
+  ok     percentile 30: rank 1.2, 2.2
+  ok     skewness 0: the deviations cancel
+  ok     kurtosis: (30/24) * 34/6.25 - 8 = -1.2
+  ok     coefficient of variation: sqrt(2.5) / 3 * 100
+  ok     geometric mean: 120^(1/5)
+  ok     harmonic mean: 300/137
+  ok     no value outside the fences: 0
+  ok   [1, 2, 3, 4, 100], trimmed 20: floor(1) off each end, [2, 3, 4], 3
+  ok     trimmed 0: the mean, 22
+  ok     trimmed 60: floor(3) off each end leaves none, the mean, 22
+  ok     100 is past q3 + 1.5 * iqr = 7: an outlier, 1
+  ok   one value [7]: count 1
+  ok     mean 7
+  ok     sample variance 0 (it needs two values)
+  ok     population variance 0
+  ok     skewness 0 (it needs three)
+  ok   rows [[1, 2], [3, 4]], walked row by row: count 4
+  ok     sum 10
+  ok     median 2.5
+  ok   [5, 1, 4, 2, 3], given unsorted: median 3
+  ok     min 1
+  ok     max 5
+  ok   [-3, -1, 0, 1, 3]: mean 0
+  ok     median 0
+  ok     coefficient of variation 0 (the mean is 0)
+  ok     geometric mean 0 (a value is 0 or below)
+  ok     harmonic mean 0 (a value is 0)
+  ok   1e16 then a thousand ones: the compensated sum, 10000000000001000
+  (scene wall time: 0 ms)
+
+-- Scene a2. two data sets: correlation, covariance, regression, rank correlation --
+  ok   x = [1..5], y = 2x: correlation 1
+  ok     covariance 20/4 = 5
+  ok     regression 2,0
+  ok     rank correlation 1
+  ok   y = 12 - 2x: correlation -1
+  ok     covariance -5
+  ok     regression -2,12
+  ok     rank correlation 1 - 6 * 40 / 120 = -1
+  ok   y = [3, 2, 2, 3, 5]: regression 5/10 and 3 - 1.5: 0.5,1.5
+  ok     correlation 5 / sqrt(10 * 6)
+  ok     covariance 5/4 = 1.25
+  ok   rank correlation with a tie (ranks 1, 2.5, 2.5, 4): 1 - 6 * 0.5 / 60 = 0.95
+  ok   lengths 5 and 3, paired over 3: regression 2,0
+  ok     covariance 4/2 = 2
+  ok   one pair: correlation 0
+  ok     covariance 0
+  ok     regression: an empty text
+  ok   x with no spread: regression, an empty text
+  ok     correlation 0
+  FAIL a slope near 1e200: the text, over 128 bytes, is answered whole -- got [false], wanted [true]
+  ok   the null handle 0 and a data set: correlation 0
+  ok     regression: an empty text
+  (scene wall time: 0 ms)
+
+-- Scene a3. the weighted mean --
+  ok   [1, 2, 3] by [1, 1]: over the shorter, 3/2 = 1.5
+  ok   weights that sum to 0: 0
+  ok   an empty list: 0
+  ok   rows [[1, 2], [3, 4]] by four ones: 10/4 = 2.5
+  ok   [2, 4] by [0.5, 0.5]: 3/1 = 3
+  (scene wall time: 0 ms)
+
+-- Scene a4. the number buffer --
+  ok   a new buffer of 5: length 5
+  ok     element 1 is 0
+  ok     element 5 is 0
+  ok   range from 1 by 1: element 1 is 1
+  ok     element 5 is 5
+  ok     element 0, before the first: 0
+  ok     element 6, past the last: 0
+  ok   set element 3 to 99: 1
+  ok     element 3 is 99
+  ok     set element 6: 0
+  ok     set element 0: 0
+  ok     the buffer: 1, 2, 99, 4, 5
+  ok     sum 111
+  ok     mean 111/5
+  ok     min 1
+  ok     max 99
+  ok   1..4 scaled by 2, plus 1: element 1 is 3
+  ok     element 4 is 9
+  ok     sum 24
+  ok   plus a buffer of four ones: 1
+  ok     sum 28
+  ok   plus a buffer of 2: refused, 0
+  ok     and nothing was added: sum 28
+  ok   minus the ones: 1
+  ok     the buffer: 3, 5, 7, 9
+  ok   times itself, the same buffer twice: 1
+  ok     the buffer: 9, 25, 49, 81
+  ok   plus itself: 18, 50, 98, 162
+  ok   1e16 then a thousand ones: the compensated sum, 10000000000001000
+  ok   [2, 4, 4, 4, 5, 5, 7, 9]: variance kind 0 (population) 4
+  ok     kind 1 (sample) 32/7
+  ok     standard deviation kind 0: 2
+  ok     kind 7 is the sample one too
+  ok   dot of 1, 2, 3 and 4, 5, 6: 32
+  ok     min 1
+  ok     max 3
+  ok     mean 2
+  ok   dot of two lengths: 0
+  ok   a clone changed: the original's element 1 is still 1
+  ok     the clone's is 100
+  ok   from rows [[1, 2], [3, 4]]: length 4
+  ok     sum 10
+  ok   from an empty list: the null handle 0
+  ok   a new buffer of 0: a handle above 0
+  ok     length 0
+  ok     sum 0
+  ok     mean 0
+  ok     min 0
+  ok   the null handle 0: length 0
+  ok     sum 0
+  ok     element 1: 0
+  ok     as a list: the number 0, as the bridge answers it
+  ok   1 to 4194304: the sum N(N+1)/2 = 8796095119360, exact
+  ok     population variance (N^2 - 1)/12, within 1000
+  ok     sample variance N(N+1)/12, within 1000
+  (scene wall time: 20 ms)
+
+-- Scene a5. handles and the input rule --
+  ok   statscreate of an empty list: the null handle 0
+  ok   statscreate of ragged rows: the null handle 0
+  ok   statscount of the null handle 0: 0
+  ok   statscount of Haro's empty value: 0
+  ok   a second statsfree of the same data set answers nothing
+  FAIL a second numbuffree of the same buffer answers 1, and frees nothing -- got [STOPPED: the child wrote nothing and ended with code 116], wanted [ANSWER 1]
+  FAIL statstrimmedmean of 1e300 percent: past half, the mean, 5 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 5]
+  ok   after a refusal the library answers the next call: statscount of [1, 2, 3] is 3
+  FAIL statscount of a freed data set's handle is refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL numbuflen of a freed buffer's handle is refused -- got ANSWER 3, wanted a refusal naming the function
+  FAIL numbuflen of a data set's handle, another kind, is refused -- got ANSWER 3, wanted a refusal naming the function
+  FAIL statscount of 12345, a number that is no handle, is refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL statscreate("abc"): a text where a list is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL statscreate of a list holding a text -- got ANSWER 1, wanted a refusal naming the function
+  FAIL statscreate of a list holding NaN -- got ANSWER 1, wanted a refusal naming the function
+  FAIL statspercentile 101 -- got REFUSED percentile: the percent must be a number from 0 to 100, wanted a refusal naming the function
+  FAIL statspercentile NaN -- got REFUSED percentile: the percent must be a number from 0 to 100, wanted a refusal naming the function
+  FAIL statspercentile of a text -- got REFUSED percentile: the percent must be a number from 0 to 100, wanted a refusal naming the function
+  FAIL statstrimmedmean -10 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL statstrimmedmean NaN -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL numbufnew(-1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL numbufnew(2.5) -- got ANSWER 1, wanted a refusal naming the function
+  FAIL numbufget(b, -1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL numbufget(b, 1.5) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL numbufvariance(b, 0.5): a fraction is no kind -- got ANSWER 0.6666666666666666, wanted a refusal naming the function
+  FAIL numbufset(b, 1, "x"): a text where a number is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL statscount(): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL statscount(h, 1): one argument too many -- got ANSWER 3, wanted a refusal naming the function
+  FAIL statsweightedmean([1], 5): the weights are no list -- got ANSWER 0, wanted a refusal naming the function
+  (scene wall time: 1193 ms)
+
+-- Scene b0. the seam: the 42 names of part (b) answer a call --
+  ok   stzenginetukeyfourths of 1, 2, 3, 4: depths 1.5 and 3.5 -> 1.5, 3.5
+  ok   stzenginetukeyquartiles of 1, 2, 3, 4: ranks 0.75 and 2.25 -> 1.75, 3.25
+  ok   stzenginetukeyfences of 1, 2, 3, 4 at 1.5, by the fourths: 1.5 - 3, 3.5 + 3
+  ok   stzenginetukeylettervalues of 1..9 at 3 levels: M, F, E
+  ok   stzenginetukeymad of 1, 2, 3, 4, 100: |x - 3| = 2 1 0 1 97 -> 1
+  ok   stzenginetukeybiweight of 1, 2, 3, 4, 100 at c 9: 5 num / den^2 by hand
+  ok   stzenginetukeytrimean of 1..5: (2 + 2*3 + 4) / 4 = 3
+  ok   stzenginetukeypolish of [[1, 2], [3, 4]]: the common value 2.5
+  ok   stzenginetukeyline of y = 2x on 1..6, no extra pass: slope 2, intercept 0, pass 0
+  ok   stzenginetukeyspreadlevel of spreads equal to medians 2, 8: slope 1, power 0
+  ok   stzenginetukeyladder of [[1, 2], [3, 4]] at power 1: an additive table, slope 0, scale 0
+  ok   stzenginetukeynonadditivity of [[1, 2], [3, 4]]: residuals 0, slope 0, power 1
+  ok   stzenginetukeythreshold: eda.RECOMMEND_THRESHOLD, 0.5
+  ok   stzenginetukeysmooth of 1, 5, 2, 8, 3 by 3, ends copied: 1, 2, 5, 3, 3
+  ok   stzenginetukeyhanning of 0, 4, 0, 4: 0, 2, 2, 4
+  ok   stzenginetukeywindowmedians of 1, 3, 2, 5 by 2: 2, 2.5, 3.5
+  ok   stzenginetukeysmooth4253h of one spike of 10 in zeros: all zeros
+  ok   stzengineerf of 0: 0
+  ok   stzengineerfc of 0: Q(1/2, 0) = 1
+  ok   stzenginelgamma of 1: log 0! = 0
+  ok   stzenginegammafn of 5: 4! = 24
+  ok   stzenginegammap of 1 at 0: 0
+  ok   stzenginebinomialuppertail of k 0: P(X >= 0) = 1
+  ok   stzenginegammaq of 1 at 0: 1
+  ok   stzenginebetai of 2, 3 at 1: 1
+  ok   stzenginenormalcdf of 0: 0.5
+  ok   stzenginenormalquantile of 0: -inf
+  ok   stzenginetcdf of 0 at df 5: 0.5
+  ok   stzenginetquantile of 1 at df 4: inf
+  ok   stzenginechi2cdf of 0 at df 3: 0
+  ok   stzenginechi2quantile of 0 at df 3: -inf
+  ok   stzenginefcdf of 0 at 3, 10: 0
+  ok   stzenginefquantile of 1 at 3, 10: inf
+  ok   stzenginecriticalvalue of 95 at df 0: the normal 1.959963984540054 (special.zig)
+  ok   stzenginetonesample of 1..5 against 3: t 0, df 4, p 1, effect 0, n 5, ok
+  ok   stzenginetwelch of 1..5 against 2..6: t = -1 / sqrt(0.5 + 0.5) = -1
+  ok   stzenginetstudent of 1..5 against 2..6: t = -1 / sqrt(2.5 * 0.4) = -1
+  ok   stzenginetpaired of 1, 2, 3 against 0, 0, 0: df 2
+  ok   stzenginechi2gof of 10, 20, 30 against 20 each: 100/20 + 0 + 100/20 = 10
+  ok   stzenginechi2independence of [[10, 20], [30, 40]]: n 100
+  ok   stzengineanova of 1, 2, 3 | 4, 5, 6: F = 13.5 / (4/4) = 13.5
+  ok   stzenginecorrelationtest of y = 2x: r 1, statistic inf, p 0
+  (scene wall time: 1 ms)
+
+-- Scene b1. special functions and distributions --
+  ok   erf(1) = 0.8427007929497149 (special.zig)
+  ok   erf(-1) = -0.8427007929497149, odd
+  ok   erf(2) = 0.9953222650189527 (special.zig)
+  ok   erf(0.5) = 0.5204998778130465 (special.zig)
+  ok   erf(NaN) is NaN
+  ok   erfc(1) = 0.15729920705028513 (special.zig)
+  ok   erfc(2) = 0.004677734981047266 (special.zig)
+  ok   erfc(6) = 2.1519736712498913e-17, kept from cancellation (read times 1e17)
+  ok   erfc(-1) = 1 + erf(1)
+  ok   gamma(1) = 0! = 1
+  ok   gamma(0) = 1/0 = inf
+  ok   gamma(-2): a pole, NaN
+  ok   gamma(200): past 172, inf
+  ok   gamma(-201.5): below -184, (-201.5 mod 2) = 0.5 -> +0
+  ok   gamma(0.5) = sqrt(pi) = 1.7724538509055159
+  ok   gamma(-0.5) = -2 sqrt(pi) = -3.5449077018110318
+  ok   gamma(4.5) = 105/16 sqrt(pi) = 11.631728396567448
+  ok   lgamma(0.5) = log sqrt(pi) = 0.5723649429247
+  ok   lgamma(3) = log 2! = 0.6931471805599453
+  ok   lgamma(-0.5) = log |gamma(-0.5)| = log(2 sqrt(pi))
+  ok   lgamma(200) = log 199! = 857.9336698258575, Lanczos in logs
+  ok   lgamma(0) = inf
+  ok   lgamma(-3) = inf
+  ok   P(1, 2.5) = 1 - e^-2.5 = 0.9179150013761012
+  ok   Q(1, 2.5) = e^-2.5 = 0.0820849986238988
+  ok   P(0.5, 1) = erf(1)
+  ok   P(3, 0) = 0
+  ok   Q(3, 0) = 1
+  ok   P(-1, 1): a not above 0, NaN
+  ok   P(0, 1): a not above 0, NaN
+  ok   Q(1, -1): x below 0, NaN
+  ok   I_0.4(2, 3) = 0.5248
+  ok   I_0.6(3, 2) = 1 - I_0.4(2, 3) = 0.4752
+  ok   I_0.37(1, 1) = 0.37 (special.zig)
+  ok   I_0(2, 3) = 0
+  ok   I_-1(2, 3) = 0
+  ok   I_2(2, 3) = 1
+  ok   I_0.5(0, 1): a not above 0, NaN
+  ok   binomial upper tail k 1, n 2, q 1/2: 1 - 1/4 = 0.75
+  ok   binomial upper tail k 3, n 3, q 1/2: 1/8
+  ok   binomial upper tail k 2, n 4, q 1/2: 11/16
+  ok   binomial upper tail k -1: 1
+  ok   binomial upper tail k 6 above n 5: 0
+  ok   normalcdf(1.96) = 0.9750021048517795 (special.zig)
+  ok   normalcdf(1) = 0.8413447460685429 (special.zig)
+  ok   normalcdf(-1) = 0.15865525393145705 (special.zig)
+  ok   normalquantile(0.975) = 1.959963984540054 (special.zig)
+  ok   normalquantile(0.95) = 1.6448536269514722 (special.zig)
+  ok   normalquantile(0.995) = 2.5758293035489004 (special.zig)
+  ok   normalquantile(0.5) = 0
+  ok   normalquantile(1) = inf
+  ok   normalquantile(1.5): outside 0..1, NaN
+  ok   tcdf(1, 2) = 1/2 + 1/(2 sqrt 3)
+  ok   tcdf(-1, 2) = 1/2 - 1/(2 sqrt 3)
+  ok   tcdf(2.7764451051977987, 4) = 0.975 (special.zig)
+  ok   tcdf at df 0: NaN
+  ok   tquantile(0.975, 4) = 2.7764451051977987 (special.zig)
+  ok   tquantile(0.975, 1) = 12.706204736432095 (special.zig)
+  ok   tquantile(0.975, 9) = 2.2621571627409915 (special.zig)
+  ok   tquantile(0.975, 30) = 2.0422724563012373 (special.zig)
+  ok   tquantile(0.75, 2) = sqrt(2/3)
+  ok   tquantile at df -1: NaN (special.zig)
+  ok   tquantile(0, 4) = -inf
+  ok   chi2cdf(2, 2) = P(1, 1) = 1 - e^-1
+  ok   chi2cdf(3.841458820694124, 1) = 0.95 (special.zig)
+  ok   chi2cdf(-1, 3) = 0
+  ok   chi2cdf at df 0: NaN
+  ok   chi2quantile(0.95, 1) = 3.841458820694124 (special.zig)
+  ok   chi2quantile(0.95, 2) = 5.991464547107979 (special.zig)
+  ok   chi2quantile(0.95, 9) = 16.918977604620448 (special.zig)
+  ok   chi2quantile(0.5, 2) = 2 log 2
+  ok   chi2quantile(1, 3) = inf
+  ok   fcdf(1, 2, 2) = I_0.5(1, 1) = 1/2
+  ok   fcdf(3.708264819046839, 3, 10) = 0.95 (special.zig)
+  ok   fcdf(-1, 3, 10) = 0
+  ok   fcdf at d1 0: NaN
+  ok   fquantile(0.95, 3, 10) = 3.708264819046839 (special.zig)
+  ok   fquantile(0.5, 2, 2) = 1
+  ok   fquantile at d2 -1: NaN
+  ok   criticalvalue(95, 4) = t 2.7764451051977987 (special.zig)
+  ok   criticalvalue(90, 0) = 1.6448536269514722 (special.zig)
+  ok   criticalvalue(99, 0) = 2.5758293035489004 (special.zig)
+  ok   criticalvalue(97, 0) = 2.1700903775845606 (special.zig)
+  (scene wall time: 0 ms)
+
+-- Scene b2. hypothesis tests --
+  ok   one sample [1, 2, 6] against 0: t = sqrt(27/7)
+  ok     df 2, n 3, ok
+  ok     p = 2 (1 - F_2(t))
+  ok     effect 3 / sqrt 7
+  ok   one sample 1..5 against 1: t = 2 / sqrt(2.5 / 5) = 2 sqrt 2
+  ok     df 4, n 5, ok
+  ok     p by the 4-df closed form
+  ok     effect 2 / sqrt 2.5
+  ok   one sample of three equal values: no variation, not run
+  ok   one sample of one value: not run
+  ok   one sample of an empty list: not run
+  ok   Student 1..5 against 2..6: t -1, df 8, n 10, ok
+  ok     p = 2 (1 - F_8(1))
+  ok     effect -1 / sqrt 2.5
+  ok   Welch on equal variances and sizes: t -1, df 1 / 0.125 = 8, n 10
+  ok     p as Student's
+  ok     effect by the pooled deviation, -1 / sqrt 2.5
+  ok   Student 1..5 against 1, 3: pooled variance 12/5, t = 1 / sqrt 1.68
+  ok     df 5, n 7, ok
+  ok     p on 5 df (scipy)
+  ok     effect 1 / sqrt 2.4
+  ok   Welch 1..5 against 1, 3: t = 1 / sqrt(0.5 + 1)
+  ok     df = 1.5^2 / (0.25/4 + 1/1) = 36/17
+  ok     p on 36/17 df (scipy)
+  ok     effect by the pooled deviation, 1 / sqrt 2.4
+  ok     n 7, ok
+  ok   Student with a group of one: not run
+  ok   Student of two constant groups: pooled variance 0, not run
+  ok   Welch of two constant groups: not run
+  ok   paired 1, 2, 3 against zeros: t = 2 / (1 / sqrt 3) = 2 sqrt 3
+  ok     p = 1 - sqrt(6/7)
+  ok     df 2, effect 2 / 1 = 2, n 3, ok
+  ok   paired lists of two lengths: not run
+  ok   goodness of fit: chi2 10, df 2, n 60, ok
+  ok     p = 1 - P(1, 5) = e^-5
+  ok     effect sqrt(10/60)
+  ok   goodness of fit with an expected 0: not run
+  ok   goodness of fit of two lengths: not run
+  ok   goodness of fit of no observations: not run
+  ok   independence of [[10, 20], [30, 40]]: chi2 = 1/3 + 2/9 + 1/7 + 2/21 = 50/63
+  ok     df 1, n 100, ok
+  ok     p = erfc(sqrt(25/63))
+  ok     effect sqrt(50/63 / 100)
+  ok   independence of the same table given as rows: df 1, n 100
+  ok   independence where rows x cols is not the length: not run
+  ok   independence of one row: not run
+  ok   independence of a negative count: not run
+  ok   independence with an empty row: not run
+  ok   anova 1, 2, 3 | 4, 5, 6: F 13.5, df 1, n 6, ok
+  ok     p = P(|t_4| > sqrt 13.5)
+  ok     effect 13.5 / 17.5
+  ok   anova of one group: not run
+  ok   anova with a group of size 0: not run
+  ok   anova whose sizes pass the values: not run
+  ok   anova of constant groups: no variation within, not run
+  ok   anova of one value per group: not run
+  ok   correlation of y = 3 - x: r -1, statistic inf, p 0
+  ok   correlation of 1..4 with 1, 3, 2, 4: r = 4 / sqrt(5 * 5) = 0.8
+  ok     t = 0.8 sqrt(2 / 0.36) = 4 sqrt 2 / 3
+  ok     p = 1 - r = 0.2 on 2 df
+  ok     df 2, n 4, ok
+  ok   correlation of two points: not run
+  ok   correlation with a constant list: not run
+  ok   correlation of two lengths: not run
+  (scene wall time: 1 ms)
+
+-- Scene b3. Tukey: fourths, quartiles, fences, letter values, mad, biweight, trimean --
+  ok   fourths of 1..5: depths 2 and 4
+  ok   fourths of 1..6: depths 2 and 5
+  ok   fourths of 1..7: depths 2.5 and 5.5
+  ok   fourths of the box-plot sample: 4 and 10.5 (eda.zig)
+  ok   fourths of 9, 1, 5, 3, 7, sorted first: 3 and 7
+  ok   fourths of an empty list: the empty text
+  ok   fourths of ragged rows: the empty text
+  ok   quartiles of the box-plot sample: 4 and 9.75 (eda.zig)
+  ok   quartiles of one value: that value twice
+  ok   fences of the box-plot sample by the fourths: 4 - 1.5 * 6.5, 10.5 + 9.75
+  ok   fences by the percentile quartiles: 4 - 1.5 * 5.75, 9.75 + 8.625
+  ok   fences at convention 0.5: the percentile quartiles
+  ok   fences of an empty list: the empty text
+  ok   letter values of 1..9 shuffled, 3 levels: three rows
+  ok     M at depth 5: 5, 5, mid 5, spread 0
+  ok     F at depth 3: 3 and 7, mid 5, spread 4
+  ok     E at depth 2: 2 and 8, mid 5, spread 6
+  ok   letter values at 10 levels: they stop at depth 1, five rows
+  ok     depth 1.5: 1.5 and 8.5
+  ok     depth 1: the extremes 1 and 9
+  ok   letter values at 0 levels: clamped to 1, one row
+  ok   letter values of an empty list: the empty text
+  ok   mad of 1..9: |x - 5| sorted 0 1 1 2 2 3 3 4 4 -> 2 (eda.zig)
+  ok   mad with 1e9 in place of 9: still 2 (eda.zig)
+  ok   mad of an empty list: 0
+  ok   biweight of a constant list: mad 0, so 0
+  ok   biweight of an empty list: 0
+  ok   trimean of 1, 2, 3, 4: (1.5 + 2 * 2.5 + 3.5) / 4 = 2.5
+  ok   trimean of an empty list: 0
+  (scene wall time: 0 ms)
+
+-- Scene b4. Tukey: median polish, the resistant line, spread-level, the ladder, non-additivity --
+  ok   polish of R's deaths: overall 8
+  ok     rows 6, -1, 0, 2, -8
+  ok     columns 0, -1, 0
+  ok     residuals as R's
+  ok     2 sweeps, converged
+  ok   the deaths polished one sweep at most: overall 8, 1 sweep, not converged
+  ok   polish of [[1, 2], [3, 4]], eps 0 read as 0.01: 2.5, 1 sweep, converged
+  ok     rows -1, 1
+  ok     columns -0.5, 0.5
+  ok     residuals 0
+  ok   polish of a flat list: the empty text
+  ok   polish of an empty list: the empty text
+  ok   polish of ragged rows: the empty text
+  ok   line of y = 3x + 2 on 1..9: slope 3, intercept 2, done at pass 1 (eda.zig)
+  ok   the same with y(5) = 1e6: slope 3, intercept 2, resisted (eda.zig)
+  ok   line of y = 2x with 99 passes asked: clamped to 50, done at pass 1
+  ok   line of two lengths: the empty text
+  ok   line of two points: the empty text
+  ok   spread-level of medians 1, 2, 4 with equal spreads: slope 1 by the line
+  ok   spread-level with a median 0: no slope
+  ok   spread-level of two equal medians: no slope
+  ok   spread-level of three equal medians: the line and least squares both fail
+  ok   spread-level of two lengths: the empty text
+  ok   ladder of [[1, 2], [3, 4]] at powers 1 and 2: two rungs
+  ok     power 1: slope 0, scale 0, ok
+  ok     power 2: the squares, residual fourth-spread 2, ok
+  ok     power 2: non-additivity slope 7.5 / 12.5 = 0.6
+  ok   ladder of a table holding 0 at power 0: log refused, the rung not ok
+  ok     at power -1: the same
+  ok   ladder of a flat list: the empty text
+  ok   non-additivity of the squares: slope 0.6
+  ok     power 1 - 0.6 = 0.4
+  ok     intercept 0, ok
+  ok   non-additivity of a table whose overall is 0: no slope
+  ok   non-additivity of a flat list: the empty text
+  (scene wall time: 0 ms)
+
+-- Scene b5. Tukey: the smoothers --
+  ok   smooth 3 with Tukey's end rule: 1, 2, 5, 3, 3
+  ok   smooth 3R, ends copied: 1, 2, 3, 3, 3
+  ok   smooth S of 1..5: no flat pair to split, unchanged
+  ok   smooth 3RSS: 1, 2, 3, 3, 3
+  ok   smooth 3RS3R: 1, 2, 3, 3, 3
+  ok   smooth 3RSR: 1, 2, 3, 3, 3
+  ok   smooth 3 twiced: 1, 2, 5, 3, 3 plus 0, 0, 3, 0, 0
+  ok   smooth of kind 6: the empty text
+  ok   smooth with end rule 3: the empty text
+  ok   smooth of three values: the empty text
+  ok   hanning of two values: copied
+  ok   hanning of an empty list: the empty text
+  ok   window medians of 1, 3, 2, 5 by 3: 2, 3
+  ok   window medians by 5 of four values: the empty text
+  ok   window medians by 0: the empty text
+  ok   4253H of 5, 0, 0, 0, 0, 0, 5: 5, 1.25, 0, 0, 0, 1.25, 5
+  ok   4253H twiced: the rough smooths to 0, the same
+  ok   4253H of six values: the empty text
+  (scene wall time: 0 ms)
+
+-- Scene b6. the input rule, and NaN at @max and @min --
+  FAIL tukeyfourths of a list holding NaN: refused, NaN has no place in an order -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tukeyfourths of a list holding a text: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tukeymad of a text where a list is wanted: refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL tukeyline of xs holding NaN: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tukeyladder of a table holding infinity: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tukeysmooth of kind 1.5: refused, no whole number -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tukeysmooth of kind NaN: refused -- got ANSWER , wanted a refusal naming the function
+  FAIL tukeywindowmedians of a window of 1e300: refused -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL tukeypolish of 1e300 sweeps: refused -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL chi2independence of -1 rows: refused -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL chi2independence of 2.5 rows: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL anova of a group size 2.5: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL anova of a group size NaN: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tonesample of a list holding a text: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tonesample of a list holding NaN: refused, no test runs on it -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tonesample against a mu of NaN: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL twelch of a list holding infinity: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL erf of a text: refused -- got ANSWER 0, wanted a refusal naming the function
+  ok   tukeypolish of R's deaths at NaN sweeps: @max(1, NaN) is 1, one sweep of the two it needs
+  ok   tukeylettervalues of NaN levels: @min(NaN, 32) is 32, five rows of 1..9
+  ok   tukeyline of NaN passes: @min(NaN, 50) is 50, done at pass 1
+  ok   tukeysmooth of a list holding NaN: compared, not sorted, five values
+  ok   tukeypolish of a table holding NaN: selected, not sorted, six items
+  ok   tukeywindowmedians of a list holding NaN: selected, two medians
+  (scene wall time: 508 ms)
+
+-- part (c): optimisation and models -- no scene written yet --
+
+-- part (d): linear algebra and signal -- no scene written yet --
+
+-- part (e): neighbours and embeddings -- no scene written yet --
+
+stats guard: 463 passed, 42 failed, 0 not run, of 505 assertions

@@ -1,0 +1,158 @@
+# stats guard, master and part (a) frozen at 74bc903c5. Parts (b) to (e) are empty frames (Count 0), so this run is
+# part (a) only: 210 assertions.
+# GUARD DEFECT, found by this run: ChkNear in stats_guard.haro line 103 writes `bOk = (Near(xGot, xWant, xTol) = 1)`;
+# Haro's Near answers a BOOLEAN, so `= 1` raises TYPE_MISMATCH (boolean = integer). Every ChkNear raises: the 11 in
+# scene a0 each fail inside their own try, and scenes a1, a2 and a4 stop at their first ChkNear (88 assertions not
+# run). The same in both libraries; no library is at fault. The one-line repair, `bOk = Near(xGot, xWant, xTol)`, was
+# run on a copy, never on the frozen file: stats-a-nearfix-evidence-zig.txt and stats-a-nearfix-evidence-rust.txt.
+stats guard -- library: <shared-engine>/zig-out/bin/stz_stats.dll
+
+-- Scene a0. the seam: the 54 names of part (a) answer a call --
+  ok   stzenginestatscreate answers a handle above 0
+  ok   stzenginestatscount: 8
+  ok   stzenginestatsmean: 5
+  ok   stzenginestatssum: 40
+  ok   stzenginestatsmin: 2
+  ok   stzenginestatsmax: 9
+  ok   stzenginestatsrange: 7
+  ok   stzenginestatsmedian: (4 + 5) / 2 = 4.5
+  FAIL stzenginestatsvariance raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  FAIL stzenginestatsstddev raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  FAIL stzenginestatsvariancesample raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  ok   stzenginestatsvariancepopulation: 32/8 = 4
+  FAIL stzenginestatsstddevsample raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  ok   stzenginestatsstddevpopulation: 2
+  FAIL stzenginestatscoeffofvariation raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  ok   stzenginestatspercentile 75: 5 * 0.75 + 7 * 0.25 = 5.5
+  ok   stzenginestatsq1: 4
+  ok   stzenginestatsq2: 4.5
+  ok   stzenginestatsq3: 5.5
+  ok   stzenginestatsiqr: 1.5
+  FAIL stzenginestatsskewness raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  FAIL stzenginestatskurtosis raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  FAIL stzenginestatsgeometricmean raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  FAIL stzenginestatsharmonicmean raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  ok   stzenginestatscontainsoutliers: 9 is past q3 + 1.5 * iqr = 7.75: 1
+  ok   stzenginestatstrimmedmean 25: [4, 4, 5, 5], 4.5
+  ok   stzenginestatscorrelation of the data set with itself: 1
+  FAIL stzenginestatscovariance raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  ok   stzenginestatsrankcorrelation with itself: 1
+  ok   stzenginestatsregression on itself: 1,0
+  ok   stzenginestatsweightedmean of [1, 2, 3] by [1, 1, 2]: 9/4 = 2.25
+  ok   stzenginestatsfree answers nothing
+  ok   stzenginenumbufnew answers a handle above 0
+  ok   stzenginenumbuffromlist answers a handle above 0
+  ok   stzenginenumbuftolist answers 1, 2, 3
+  ok   stzenginenumbuflen: 5
+  ok   stzenginenumbufclone answers a handle above 0
+  ok   stzenginenumbufget element 2: 2
+  ok   stzenginenumbufset element 1 to 7: 1
+  ok   stzenginenumbuffill with 3: 1
+  ok   stzenginenumbufrange from 1 by 1: 1
+  ok   stzenginenumbufaddscalar 1: 1
+  ok   stzenginenumbufscale 2: 1 (the buffer is now 4, 6, 8, 10, 12)
+  ok   stzenginenumbufadd [1, 2, 3] + its clone: 1
+  ok   stzenginenumbufsub its clone back: 1
+  ok   stzenginenumbufmul by its clone: 1 (now 1, 4, 9)
+  ok   stzenginenumbufsum of 4, 6, 8, 10, 12: 40
+  ok   stzenginenumbufmean: 8
+  ok   stzenginenumbufmin: 4
+  ok   stzenginenumbufmax: 12
+  ok   stzenginenumbufdot of 1, 4, 9 and 1, 2, 3: 36
+  ok   stzenginenumbufvariance, kind 0 (population) of 4, 6, 8, 10, 12: 40/5 = 8
+  FAIL stzenginenumbufstddev raised: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  ok   stzenginenumbuffree: 1
+  (scene wall time: 3 ms)
+
+-- Scene a1. one data set --
+  ok   [1..5]: count 5
+  ok     sum 15
+  ok     mean 3
+  ok     median 3
+  ok     min 1
+  ok     max 5
+  ok     range 4
+  ok     sample variance 10/4 = 2.5
+  ok     population variance 10/5 = 2
+  FAIL scene raised and stopped: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  (scene wall time: 0 ms)
+
+-- Scene a2. two data sets: correlation, covariance, regression, rank correlation --
+  ok   x = [1..5], y = 2x: correlation 1
+  ok     covariance 20/4 = 5
+  ok     regression 2,0
+  ok     rank correlation 1
+  ok   y = 12 - 2x: correlation -1
+  ok     covariance -5
+  ok     regression -2,12
+  ok     rank correlation 1 - 6 * 40 / 120 = -1
+  ok   y = [3, 2, 2, 3, 5]: regression 5/10 and 3 - 1.5: 0.5,1.5
+  FAIL scene raised and stopped: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  (scene wall time: 0 ms)
+
+-- Scene a3. the weighted mean --
+  ok   [1, 2, 3] by [1, 1]: over the shorter, 3/2 = 1.5
+  ok   weights that sum to 0: 0
+  ok   an empty list: 0
+  ok   rows [[1, 2], [3, 4]] by four ones: 10/4 = 2.5
+  ok   [2, 4] by [0.5, 0.5]: 3/1 = 3
+  (scene wall time: 0 ms)
+
+-- Scene a4. the number buffer --
+  ok   a new buffer of 5: length 5
+  ok     element 1 is 0
+  ok     element 5 is 0
+  ok   range from 1 by 1: element 1 is 1
+  ok     element 5 is 5
+  ok     element 0, before the first: 0
+  ok     element 6, past the last: 0
+  ok   set element 3 to 99: 1
+  ok     element 3 is 99
+  ok     set element 6: 0
+  ok     set element 0: 0
+  ok     the buffer: 1, 2, 99, 4, 5
+  ok     sum 111
+  FAIL scene raised and stopped: Error (TYPE_MISMATCH) : boolean = integer -- = compares two values of one type
+  (scene wall time: 0 ms)
+
+-- Scene a5. handles and the input rule --
+  ok   statscreate of an empty list: the null handle 0
+  ok   statscreate of ragged rows: the null handle 0
+  ok   statscount of the null handle 0: 0
+  ok   statscount of Haro's empty value: 0
+  ok   a second statsfree of the same data set answers nothing
+  FAIL a second numbuffree of the same buffer answers 1, and frees nothing -- got [STOPPED: the child wrote nothing and ended with code 116], wanted [ANSWER 1]
+  FAIL statstrimmedmean of 1e300 percent: past half, the mean, 5 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 5]
+  ok   after a refusal the library answers the next call: statscount of [1, 2, 3] is 3
+  FAIL statscount of a freed data set's handle is refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL numbuflen of a freed buffer's handle is refused -- got ANSWER 3, wanted a refusal naming the function
+  FAIL numbuflen of a data set's handle, another kind, is refused -- got ANSWER 3, wanted a refusal naming the function
+  FAIL statscount of 12345, a number that is no handle, is refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL statscreate("abc"): a text where a list is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL statscreate of a list holding a text -- got ANSWER 1, wanted a refusal naming the function
+  FAIL statscreate of a list holding NaN -- got ANSWER 1, wanted a refusal naming the function
+  FAIL statspercentile 101 -- got REFUSED percentile: the percent must be a number from 0 to 100, wanted a refusal naming the function
+  FAIL statspercentile NaN -- got REFUSED percentile: the percent must be a number from 0 to 100, wanted a refusal naming the function
+  FAIL statspercentile of a text -- got REFUSED percentile: the percent must be a number from 0 to 100, wanted a refusal naming the function
+  FAIL statstrimmedmean -10 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL statstrimmedmean NaN -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL numbufnew(-1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL numbufnew(2.5) -- got ANSWER 1, wanted a refusal naming the function
+  FAIL numbufget(b, -1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL numbufget(b, 1.5) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL numbufvariance(b, 0.5): a fraction is no kind -- got ANSWER 0.6666666666666666, wanted a refusal naming the function
+  FAIL numbufset(b, 1, "x"): a text where a number is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL statscount(): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL statscount(h, 1): one argument too many -- got ANSWER 3, wanted a refusal naming the function
+  FAIL statsweightedmean([1], 5): the weights are no list -- got ANSWER 0, wanted a refusal naming the function
+  (scene wall time: 1041 ms)
+
+-- part (b): special functions, hypothesis tests, Tukey -- no scene written yet --
+
+-- part (c): optimisation and models -- no scene written yet --
+
+-- part (d): linear algebra and signal -- no scene written yet --
+
+-- part (e): neighbours and embeddings -- no scene written yet --
+
+stats guard: 85 passed, 37 failed, 88 not run, of 210 assertions

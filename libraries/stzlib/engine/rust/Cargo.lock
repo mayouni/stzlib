@@ -605,6 +605,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_stats"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_gpucore",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_stream"
 version = "0.1.0"
 dependencies = [

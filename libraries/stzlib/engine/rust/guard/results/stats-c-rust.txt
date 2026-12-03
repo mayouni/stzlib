@@ -1,0 +1,234 @@
+# stats guard, PART (c) only, phase 2: stats_guard_c.haro and stats_refusal_c.haro frozen at 9f835dbfe, the master at
+# revision 2 (8f4b2127c): 178 assertions. Run from a scratch copy of the guard folder holding those three files byte for
+# byte as their commits hold them (each compared with the commit and with the disk), and the other parts' files as EMPTY
+# FRAMES (Count 0), so the master runs part (c) alone. TEMP and TMP were a fresh empty folder for this run, removed after
+# it (HARO-TEMPNAME-01); STZ_WGPU_DLL unset. Rust library: the one release build of 2026-12-03 18:18 (windows-gnu, -j2),
+# SHA-256 5216f8fd5db80715af8ea87733d16ae5997f2df9bdfdf5159d3df155d4460651, after ZMATH and the consolidation.
+# Reading a child: "REFUSED Bad parameter type!" means the library ANSWERED a list where a refusal was wanted (a child
+# cannot write String() of a list); the assertion fails as it should.
+stats guard -- library: <rust-target>/release/stz_stats.dll
+
+-- part (a): an empty frame for a run of another part -- no scene written yet --
+
+-- part (b): an empty frame for a run of another part -- no scene written yet --
+
+-- Scene c0. the seam: the 24 names of part (c) answer a call --
+  ok   stzenginetreeid3 answers the tree
+  ok   stzengineaprioricount answers the counts
+  ok   stzenginegradcompile answers a handle above 0
+  ok   stzengineminimize answers at a start that is already the minimum
+  ok   stzenginenntrain answers the loss then the weights
+  ok   stzenginegradwhy answers nothing after a success
+  ok   stzenginegradnodes: x, y and their product, 3
+  ok   stzenginegradcompilext answers a handle above 0
+  ok   stzenginegraddump writes the tape
+  ok   stzenginegradat at (3, 4): x*y = 12, d/dx = 4, d/dy = 3
+  ok   stzenginegradtangentat along (1, 0): 12, 4
+  ok   stzenginegradforwardat: 12, 4, 3
+  ok   stzenginegradvalueat: 12
+  ok   stzenginegradfree answers 1
+  ok   stzenginebayesnew answers a handle above 0
+  ok   stzenginebayestrain answers 1
+  ok   stzenginebayesscores: log 0.5 for cat
+  ok   stzenginebayeslabels: pets
+  ok   stzenginebayesstats: 1 document, 2 words
+  ok   stzenginebayesfree answers 1
+  ok   stzenginelogistictrain: w 0, bias 0.5
+  ok   stzenginelogisticpredict: sigmoid(0) = 0.5
+  ok   stzenginesimplexrun: optimal in 2 passes, x = 4
+  ok   stzengineoptimsolve: x = 3
+  (scene wall time: 0 ms)
+
+-- Scene c1. compiling a tape: sharing, names, constants, numbers, the dump, the failures and their words --
+  ok   x + x, shared: 2 nodes
+  ok   x + x, not shared: 3 nodes
+  ok   x*x + x*x, shared: 3 nodes
+  ok   x*x + x*x, not shared: 7 nodes
+  ok   ...and the same gradient: at 3, 18 and 12
+  ok   x*y + y*x: 5 nodes, the order of operands kept
+  ok   names are matched without regard to case: X*Y with x, y at (3, 4)
+  ok   names are trimmed of spaces and tabs
+  ok   pi is the constant: pi + x*0 at 0
+  ok   e is the constant: E + x*0 at 0
+  ok   a number with an exponent: 1.5e2 + x at 0 = 150
+  ok   a number from its point: .5 + x at 0 = 0.5
+  ok   ^ is right associative: 2^3^2 + x at 0 = 2^9 = 512
+  ok   a minus binds looser than ^: -x^2 at 3 = -9
+  ok   an exponent may be negative: x^-2 at 2 = 0.25
+  ok   ln is log: ln(x) at 1 = 0
+  ok   graddump of 2*x + 1: root 4, the constant, the variable, *, the constant, +
+  ok   an unknown name: 0
+  ok   why
+  ok   an unknown function: 0
+  ok   why
+  ok   a parenthesis not closed: 0
+  ok   why
+  ok   sin of two arguments: 0
+  ok   why
+  ok   min of one argument: 0, the same reason
+  ok   a character the grammar has not: x # 1, 0
+  ok   why
+  ok   an expression that stops: x +, 0
+  ok   why
+  ok   257 variables: 0
+  ok   why
+  ok   256 variables compile: v256 is one node
+  ok   why is empty again after a success
+  (scene wall time: 0 ms)
+
+-- Scene c2. gradients: reverse, forward, along a direction; every operation; a tie goes left --
+  ok   x*y + x at (3, 4): 15, d/dx = y + 1 = 5, d/dy = 3
+  ok   ...by forward passes: the same
+  ok   ...along (1, 1): 5 + 3 = 8
+  ok   ...along (2, 0): 2 * 5 = 10
+  ok   x/y at (1, 2): 0.5, 1/y = 0.5, -x/y^2 = -0.25
+  ok   ...forward: the same
+  ok   x^3 at 2: 8, 3 * 2^2 = 12
+  ok   x^y at (-2, 2): 4, 2 * (-2)^1 = -4, and no d/dy for a base below 0
+  ok   2^x at 3: d/dx = 8 ln 2
+  ok   abs(x) at -3: 3, -1
+  ok   abs(x) at 0: 0, 1 (a sign of 0 counts as positive)
+  ok   min(x, y) at a tie (2, 2): the gradient goes left
+  ok   ...forward: left too
+  ok   max(x, y) at (1, 2): to y
+  ok   max(x, y) at a tie (2, 2): left
+  ok   sqrt(x) at 4: 2, 1/(2*2) = 0.25
+  ok   exp(x) at 0: 1, 1
+  ok   log(x) at 1: 0, 1
+  ok   sin(x) at 0: 0, cos 0 = 1
+  ok   cos(x) at 0: 1, -sin 0 = 0
+  ok   tan(x) at 0: 0, 1/cos^2 0 = 1
+  ok   tanh(x) at 0: 0, 1 - 0 = 1
+  ok   pow(x, 2) is x^2: at 3, 9 and 6
+  ok   a point of another length than the variables: 0
+  ok   an empty point: 0
+  ok   the null handle 0: gradat answers 0
+  ok   ...gradnodes 0
+  ok   ...graddump empty
+  ok   ...gradfree 0
+  (scene wall time: 0 ms)
+
+-- Scene c3. minimize: a quadratic by hand, Rosenbrock, the iteration limit, a start that is not finite --
+  ok   a quadratic from (0, 0)
+  ok   max iterations 0 is 500: the same answer
+  ok   a tolerance of 0 is 1e-8: the same answer
+  ok   one iteration at most: status 2, after the one step
+  ok   a start of another length: 0
+  ok   Rosenbrock from (-1.2, 1): a value below 1e-8
+  ok   ...x = 1
+  ok   ...y = 1
+  ok   log at -1 is not finite: status 4, 0 iterations, 1 evaluation, x -1
+  ok   the null handle 0: 0
+  (scene wall time: 0 ms)
+
+-- Scene c4. the simplex and the solver: optimal, unbounded, infeasible, a branch and bound, a node limit --
+  ok   simplexrun of a 2 x 2 program: x = 4, y = 0
+  ok   an unbounded program: status 1
+  ok   an artificial left at 5: status 2
+  ok   m = 0: 0
+  ok   a tableau of another size: 0
+  ok   more variables than columns: 0
+  ok   a branch and bound: x = 1 in 3 nodes
+  ok   ...with a node limit of 1: status 4, nothing found
+  ok   an infeasible program: status 2
+  ok   a lower bound of minus infinity: status 5
+  ok   n = 0: 0
+  ok   a matrix of another size: 0
+  (scene wall time: 0 ms)
+
+-- Scene c5. logistic regression --
+  ok   one example, rate 2: w 1, bias 1
+  ok   rate 0: every weight and the bias stay 0
+  ok   a score past 35 saturates to 1
+  ok   a score below -35 saturates to 0
+  ok   two rows: 0.5 and 1
+  ok   x of another size than n * d: 0
+  ok   weights of another size than d: 0
+  (scene wall time: 0 ms)
+
+-- Scene c6. the network: linear, sigmoid, softmax, a hidden relu layer --
+  ok   a linear unit, two epochs: losses 4 and 0
+  ok   a sigmoid unit: loss 0.25, w 0, b 0.5
+  ok   a softmax pair: loss ln 2
+  ok   ...weights 0.5, -0.5, biases 0.5, -0.5
+  ok   a hidden relu layer: loss 9, weights 4, 1.5, 4, 1.5
+  ok   a shape too short: 0
+  ok   an activation code of 5: 0
+  ok   weights of another count: 0
+  ok   0 epochs: 0
+  (scene wall time: 0 ms)
+
+-- Scene c7. ID3 --
+  ok   the feature of the most gain is chosen
+  ok   no feature left: the majority's leaf
+  ok   n = 0: 0
+  ok   features of another size than n * d: 0
+  ok   no label: 0
+  (scene wall time: 1 ms)
+
+-- Scene c8. apriori --
+  ok   two transactions, counted in first-counted order
+  ok   an empty transaction counts nothing
+  ok   0 transactions: 0
+  ok   offsets of another count than transactions + 1: 0
+  (scene wall time: 0 ms)
+
+-- Scene c9. naive Bayes: scores, labels, and the words the tokenizer makes --
+  ok   an untrained model scores nothing: 0
+  ok   pos scores ln 0.2
+  ok   neg scores ln 0.1
+  ok   labels in first-seen order
+  ok   2 documents, 3 words
+  ok   the null handle 0: scores 0
+  ok   ...labels 0
+  ok   ...stats 0
+  ok   ...train 0
+  ok   three words
+  ok   case does not count: Hello hello HELLO is one word
+  ok   an apostrophe between letters joins: don't don't is one word
+  ok   3.14 and 3,14 are each one word
+  ok   word2vec is one word
+  ok   an underscore joins: a_b is one word
+  ok   a hyphen separates: e-mail is two
+  ok   punctuation alone makes no word
+  ok   three ideographs are three words
+  ok   a run of katakana is one word
+  ok   a capital E-acute lowercases: one word
+  ok   a capital dotted I lowercases to i and a dot: two words
+  (scene wall time: 0 ms)
+
+-- Scene c10. the input rule --
+  ok   gradcompile(42, x): a number where the expression is wanted -- REFUSED stzenginegradcompile: argument 1 is a number where a text is wanted
+  ok   gradat(tape, 5): a number where a list is wanted -- REFUSED stzenginegradat: argument 2 is a number where a list of numbers is wanted
+  ok   gradat(tape, [1, "a"]): a text in the point -- REFUSED stzenginegradat: argument 2 holds a text where a number is wanted
+  ok   minimize with -1 iterations -- REFUSED stzengineminimize: argument 3 is -1, outside the range of an unsigned 64-bit integer
+  ok   minimize with 1.5 iterations -- REFUSED stzengineminimize: argument 3 is 1.5, which is no whole number
+  ok   treeid3 with a feature code of 0.5 -- REFUSED stzenginetreeid3: argument 1 holds 0.5, which is no whole number of i32
+  ok   treeid3 with a label past the labels (5 of 2) -- REFUSED stzenginetreeid3: the engine could not compute this call: index out of bounds: the len is 2 but the index is 5
+  ok   aprioricount with an offset past the items -- REFUSED stzengineaprioricount: the engine could not compute this call: range end index 5 out of range for slice of length 2
+  ok   aprioricount with an offset of -1 -- REFUSED stzengineaprioricount: argument 2 holds -1, which is no whole number of u32
+  ok   nntrain with an activation code of 300 -- REFUSED stzenginenntrain: argument 1 holds 300, which is no whole number of u8
+  ok   optimsolve with a sense of 2.5 -- REFUSED stzengineoptimsolve: argument 8 holds 2.5, which is no whole number of i8
+  ok   logistictrain with n = 1e20 -- REFUSED stzenginelogistictrain: argument 3 is 100000000000000000000, outside the range of an unsigned 64-bit integer
+  ok   bayestrain(model, 42, x): a number where the text is wanted -- REFUSED stzenginebayestrain: argument 2 is a number where a text is wanted
+  ok   gradvalueat with an argument too many -- REFUSED stzenginegradvalueat: takes 2 arguments, and 3 were given
+  ok   after a refused gradat the tape still answers: x*y at (2, 3) = 6
+  (scene wall time: 266 ms)
+
+-- Scene c11. handles after a free, and of another kind --
+  ok   a second gradfree of the same handle releases nothing: 0
+  ok   gradnodes on a freed tape's handle -- REFUSED stzenginegradnodes: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   gradat on a freed tape's handle -- REFUSED stzenginegradat: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   a second bayesfree of the same handle releases nothing: 0
+  ok   bayesstats on a freed model's handle -- REFUSED stzenginebayesstats: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   gradnodes on a model's handle: another kind -- REFUSED stzenginegradnodes: argument 1 is a handle to another kind of object
+  ok   bayesstats on a tape's handle: another kind -- REFUSED stzenginebayesstats: argument 1 is a handle to another kind of object
+  ok   gradnodes(12345): a number that is no handle -- REFUSED stzenginegradnodes: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  (scene wall time: 131 ms)
+
+-- part (d): linear algebra and signal -- no scene written yet --
+
+-- part (e): neighbours and embeddings -- no scene written yet --
+
+stats guard: 178 passed, 0 failed, 0 not run, of 178 assertions
+ALL GREEN: 178 of 178
