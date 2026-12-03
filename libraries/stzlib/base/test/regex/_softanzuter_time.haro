@@ -1,0 +1,119 @@
+load "../../stzBase.ring"
+
+# The time one line takes (SOFTANZUTER-REVIVAL-01; the Aicha desk's bound: one line within 300 ms on a computer for a
+# folder of 100 facts and 500 triggers).
+#
+#     haro _softanzuter_time.haro        (from base/test/regex, STZ_ENGINE_DIR set)
+#
+# Three figures, each the median of 20 calls, in milliseconds:
+#   A  the cascade alone: 100 seeded facts, 20 rules, three readers that are plain functions
+#   B  the text Xuter alone: 500 triggers over one line (added in one call, timed apart)
+#   C  both: the text Xuter with its 500 triggers as the mind's reader, the same 100 facts and 20 rules
+# It asserts nothing: a time depends on the machine and on what else runs beside it.
+
+func Costs(tMatch)
+	return "costs"
+end
+func Ultrasound(tMatch)
+	return "item7"
+end
+func Two(tMatch)
+	return 2
+end
+func Total(vFound)
+	return [ [ "answer", "total", vFound[:n] * vFound[:p] ] ]
+end
+func ReadWords(tLine)
+	return [ [ "asks", "costs", 1, 8, "How much" ], [ "names", "item7", 18, 27, "ultrasound" ] ]
+end
+func ReadNumbers(tLine)
+	return [ [ "count", 2, 14, 16, "two" ] ]
+end
+func ReadDays(tLine)
+	return [ [ "day", "monday", 33, 38, "Monday" ] ]
+end
+
+func Ms(nSince)
+	return Floor((Clock() - nSince) * 1000 / ClocksPerSecond())
+end
+
+func Median(vIn)
+	vS = vIn
+	nLen = Len(vS)
+	for nPass = 2 to nLen
+		nKeep = vS[nPass]
+		nBack = nPass - 1
+		while nBack >= 1
+			if vS[nBack] > nKeep
+				vS[nBack + 1] = vS[nBack]
+				nBack = nBack - 1
+			else
+				exit
+			end
+		end
+		vS[nBack + 1] = nKeep
+	end
+	return vS[Floor((nLen + 1) / 2)]
+end
+
+# 100 facts of a folder and 20 rules, three of which fire on the line
+func Folder(oMind)
+	for nAt = 1 to 99
+		oMind.SeedXT("item" + String(nAt), "costs", 1000 + nAt, "prices.txt:" + String(nAt))
+	end
+	oMind.SeedXT("shop", "closed-on", "sunday", "hours.txt:1")
+	oMind.AddRule("price", [ [ "line", "names", "?x" ], [ "line", "asks", "costs" ], [ "?x", "costs", "?p" ] ], [ [ "line", "unit-price", "?p" ] ])
+	oMind.AddRuleF("total", [ [ "line", "unit-price", "?p" ], [ "line", "count", "?n" ] ], "Total")
+	oMind.AddRule("open", [ [ "line", "day", "?d" ], [ :no, "shop", "closed-on", "?d" ] ], [ [ "answer", "open-on", "?d" ] ])
+	for nAt = 1 to 17
+		oMind.AddRule("other " + String(nAt), [ [ "line", "asks", "thing" + String(nAt) ], [ "?x", "costs", "?p" ] ], [ [ "answer", "thing", "?p" ] ])
+	end
+end
+
+tLine = "How much for two ultrasounds on Monday?"
+
+# A
+oAlone = StzSoftanzuterQ()
+Folder(oAlone)
+oAlone.AddReaderF("words", "ReadWords")
+oAlone.AddReaderF("numbers", "ReadNumbers")
+oAlone.AddReaderF("days", "ReadDays")
+vMs = []
+for nCall = 1 to 20
+	nT0 = Clock()
+	oAlone.Think(tLine)
+	vMs + Ms(nT0)
+end
+? "A  the cascade alone, 100 facts and 20 rules: " + String(Median(vMs)) + " ms a line (" + String(oAlone.Rounds()) + " rounds, total " + String(oAlone.Values("answer", "total")[1]) + ")"
+
+# B
+vTriggers = [ [ "asks", "How much" ], [ "count", "two" ], [ "names", "ultrasound" ], [ "day", "Monday" ] ]
+for nAt = 1 to 496
+	vTriggers + [ "word" + String(nAt), "term" + String(nAt) + "x" ]
+end
+oRx = StzRxuter()
+nT0 = Clock()
+oRx.AddTriggers(vTriggers)
+nAdd = Ms(nT0)
+oRx.AddCode("asks", "Costs")
+oRx.AddCode("count", "Two")
+oRx.AddCode("names", "Ultrasound")
+vMs = []
+for nCall = 1 to 20
+	nT0 = Clock()
+	oRx.Process(tLine)
+	vMs + Ms(nT0)
+end
+? "B  the text Xuter, 500 triggers: " + String(nAdd) + " ms to add them, " + String(Median(vMs)) + " ms a line (" + String(Len(oRx.Matches())) + " matches)"
+
+# C
+oBoth = StzSoftanzuterQ()
+Folder(oBoth)
+oBoth.AddReader("text", oRx)
+vMs = []
+for nCall = 1 to 20
+	nT0 = Clock()
+	oBoth.Think(tLine)
+	vMs + Ms(nT0)
+end
+? "C  both, 100 facts, 20 rules, 500 triggers: " + String(Median(vMs)) + " ms a line (total " + String(oBoth.Values("answer", "total")[1]) + ")"

@@ -1,0 +1,534 @@
+# stzXuter -- the contract every Xuter shares, and the Xuters for numbers, dates and graphs (Softanzuter rung S1)
+#
+# An Xuter ties patterns over one medium to code (base/doc/design/SOFTANZA_SOFTANZUTER.md). This file writes the shape
+# once, in stzXuter, and three Xuters on it, each a thin layer over a pattern language of base/regex:
+#
+#   stzNumbrexuter   numbers, matched by stzNumbrex ({@Property(Prime)}, {@Digit3}, ...)
+#   stzTimexuter     dates and durations, matched by stzTimex (@Instant -> @Instant, ...)
+#   stzGraphexuter   graphs, matched by stzGraphex ({@Node(a) -> @Edge(x) -> @Node(b)})
+#
+# The text and list Xuters, stzRegexuter and stzListexuter, keep their own classes and answer the same calls.
+
+func StzNbxuter
+	return new stzNumbrexuter
+end
+func StzTmxuter
+	return new stzTimexuter
+end
+func StzGxuter
+	return new stzGraphexuter
+end
+
+# The lines that say why a thought of a log exists: its own line, then those of the thoughts it was made from, each
+# once. Every Xuter's Why answers with it, so a person reads one form whatever the medium.
+#
+#   pvThoughts   a log of thoughts, each a list of [ key, value ] pairs (:trigger, :pattern, :value, :computed,
+#                :position, :dependson, :medium)
+#   pnId         the id of the thought asked about (its rank in the log)
+#   returns      a list of texts; [ ] for an unknown id
+func StzThoughtsWhy(pvThoughts, pnId)
+	vLines = []
+	vQueue = [ pnId ]
+	vSeen = []
+	nAt = 1
+	while nAt <= Len(vQueue)
+		nThis = vQueue[nAt]
+		nAt = nAt + 1
+		if nThis < 1 or nThis > Len(pvThoughts) or Find(vSeen, nThis) > 0
+			loop
+		end
+		vSeen + nThis
+		vT = pvThoughts[nThis]
+		vLines + ("trigger " + vT[:trigger] + " (pattern " + vT[:pattern] + ") matched " + StzThoughtShown(vT[:value], vT[:medium]) +
+		          " at " + String(vT[:position]) + " and made it " + StzThoughtShown(vT[:computed], vT[:medium]))
+		vFrom = vT[:dependson]
+		nFrom = Len(vFrom)
+		for nF = 1 to nFrom
+			if IsNumber(vFrom[nF])
+				vQueue + vFrom[nF]
+			end
+		end
+	end
+	return vLines
+end
+
+# A thought of a log with every thought it was made from, each once, the thought first: Why as plain data, for a
+# program that writes its own sentences.
+#
+#   pvThoughts   a log of thoughts, as Thoughts gives it
+#   pnId         the id of the thought asked about
+#   returns      a list of thoughts; [ ] for an unknown id
+func StzThoughtsWhyXT(pvThoughts, pnId)
+	vOut = []
+	vQueue = [ pnId ]
+	vSeen = []
+	nAt = 1
+	while nAt <= Len(vQueue)
+		nThis = vQueue[nAt]
+		nAt = nAt + 1
+		if nThis < 1 or nThis > Len(pvThoughts) or Find(vSeen, nThis) > 0
+			loop
+		end
+		vSeen + nThis
+		vOut + pvThoughts[nThis]
+		vFrom = pvThoughts[nThis][:dependson]
+		nFrom = Len(vFrom)
+		for nF = 1 to nFrom
+			if IsNumber(vFrom[nF])
+				vQueue + vFrom[nF]
+			end
+		end
+	end
+	return vOut
+end
+
+# A value as a person reads it in a Why line: a text as it is, a number in figures, a graph as "the graph".
+func StzThoughtShown(pxValue, ptMedium)
+	if IsString(pxValue)
+		return pxValue
+	end
+	if IsNumber(pxValue)
+		return String(pxValue)
+	end
+	if IsObject(pxValue)
+		return "the " + ptMedium
+	end
+	return @@(pxValue)
+end
+
+# Ties patterns over one medium to code, runs them over an input and keeps a log of thoughts: what matched, what it became, and why.
+#
+# Register triggers (a name and a pattern), attach code to a trigger (a function of the matched value, or its name),
+# then Process an input. Every code attached to a trigger runs, in the order attached, each on the value the one
+# before returned; a code that raises leaves the value as it was and is recorded in Failures. Matches, Triggers,
+# Positions and Results describe the last run. Thoughts is the log: one entry for each match whose value the codes
+# changed, with :id, :xuter, :trigger, :pattern, :medium, :value, :computed, :position, :dependson and :round. Why
+# answers, for a thought's id, the lines a person can be shown.
+#
+# stzXuter itself matches nothing: each medium's class says how its patterns find matches (FindMatchesZ).
+#
+#   receiver   o1 = StzNbxuter()
+#   example    func Doubled(nValue)  return nValue * 2  end
+#              o1.AddTrigger([ "prime", "{@Property(Prime)}" ])
+#              o1.AddCode("prime", "Doubled")
+#              o1.Process([ 4, 7, 9, 11 ])
+#              ? @@( o1.Matches() )
+#              #--> [ 7, 11 ]
+#              ? @@( o1.Results() )
+#              #--> [ 14, 22 ]
+#   see        stzRegexuter, stzListexuter
+class stzXuter from stzObject
+
+	@tMedium = "none"
+	@vTriggers = []		# [ name, pattern ]
+	@vCodesPerTrigger = []	# [ name, function or function name ]
+	@vThoughts = []
+	@vFailures = []
+	@vLastTriggers = []
+	@vLastMatches = []
+	@vLastPositions = []
+	@vLastResults = []
+
+	# Creates an empty Xuter: no trigger, no code, no thought.
+	#
+	#   returns    nothing; the object is built
+	#   see        AddTrigger, Process
+	def init
+	end
+
+	# Returns the medium this Xuter reads: number, time or graph.
+	#
+	#   returns    a text
+	#   see        Process
+	def Medium
+		return @tMedium
+	end
+
+	# Registers a trigger: a name paired with a pattern of this Xuter's medium.
+	#
+	#   pxTrigger  a pair [ name, pattern ]
+	#   returns    nothing; the trigger is added
+	#   warning    a name already registered, compared with case, raises an error
+	#   see        AddCode, Process
+	def AddTrigger(pxTrigger)
+		if not (IsList(pxTrigger) and Len(pxTrigger) = 2 and IsString(pxTrigger[1]) and IsString(pxTrigger[2]))
+			StzRaise("Incorrect param! A trigger is a pair [ name, pattern ] of texts.")
+		end
+		if this.TriggerNameExists(pxTrigger[1])
+			StzRaise("Can't proceed! Trigger name already exists: " + pxTrigger[1])
+		end
+		@vTriggers + pxTrigger
+	end
+
+	# Registers a list of triggers, each a pair [ name, pattern ], in their order.
+	#
+	#   pvTriggers  a list of pairs
+	#   returns     nothing; the triggers are added
+	#   see         AddTrigger
+	def AddTriggers(pvTriggers)
+		nNew = Len(pvTriggers)
+		for nAt = 1 to nNew
+			this.AddTrigger(pvTriggers[nAt])
+		end
+	end
+
+	# TRUE if a trigger of that name is registered.
+	#
+	#   pxName     the trigger name
+	#   returns    TRUE or FALSE
+	#   see        AddTrigger
+	def TriggerNameExists(pxName)
+		nTriggers = Len(@vTriggers)
+		for nAt = 1 to nTriggers
+			if @vTriggers[nAt][1] = pxName
+				return true
+			end
+		end
+		return false
+	end
+
+	# Attaches code to a trigger: a function of the matched value, or its name, returning the value to keep.
+	#
+	#   pxTriggerName    the name of a registered trigger
+	#   pxCode           a function, or a function's name
+	#   returns          nothing; the code is stored
+	#   note             every code attached to a trigger runs, in the order attached
+	#   warning          an unknown trigger and a code that is not a function raise an error
+	#   see              AddTrigger, Process
+	def AddCode(pxTriggerName, pxCode)
+		if not this.TriggerNameExists(pxTriggerName)
+			StzRaise("Can't proceed! Trigger does not exist: " + pxTriggerName)
+		end
+		StzRequireFunction(pxCode, "AddCode")
+		@vCodesPerTrigger + [ pxTriggerName, pxCode ]
+	end
+
+	# Runs every trigger over an input, runs the attached codes on each match and logs what changed.
+	#
+	#   pxInput    the input of this Xuter's medium
+	#   returns    nothing; read the outcome with Matches, Positions, Results, Thoughts and Failures
+	#   note       matches come trigger by trigger; the log keeps growing across calls until ResetState
+	#   see        Matches, Thoughts, Why
+	def Process(pxInput)
+		@vLastTriggers = []
+		@vLastMatches = []
+		@vLastPositions = []
+		@vLastResults = []
+		@vFailures = []
+
+		nTriggers = Len(@vTriggers)
+		for nT = 1 to nTriggers
+			tName = @vTriggers[nT][1]
+			tPattern = @vTriggers[nT][2]
+			vFound = this.FindMatchesZ(pxInput, tPattern)
+			nFound = Len(vFound)
+			for nM = 1 to nFound
+				xMatch = vFound[nM][1]
+				nPos = vFound[nM][2]
+				@vLastTriggers + tName
+				@vLastMatches + xMatch
+				@vLastPositions + nPos
+				xComputed = this.RunCodes(tName, xMatch)
+				@vLastResults + xComputed
+				if this.ValueChanged(xComputed, xMatch)
+					this.AddThought(tName, tPattern, xMatch, xComputed, nPos, [], 0)
+				end
+			end
+		end
+	end
+
+	# Finds the matches of one pattern in an input: a list of pairs [ match, position ].
+	#
+	#   pxInput    the input
+	#   ptPattern  the pattern
+	#   returns    a list of [ match, position ] pairs
+	#   note       each medium's class gives its own; stzXuter finds nothing
+	#   see        Process
+	def FindMatchesZ(pxInput, ptPattern)
+		return []
+	end
+
+	# Runs every code attached to a trigger, in order, on a value, and returns the value they leave.
+	#
+	#   pxTriggerName  the trigger
+	#   pxValue        the matched value
+	#   returns        the value after the codes; the value itself when the trigger has no code
+	#   note           a code that raises is recorded in Failures and the value passes on as it was
+	#   see            AddCode, Failures
+	def RunCodes(pxTriggerName, pxValue)
+		xValue = pxValue
+		nCodes = Len(@vCodesPerTrigger)
+		for nAt = 1 to nCodes
+			xPair = @vCodesPerTrigger[nAt]
+			if xPair[1] = pxTriggerName and StzIsTrue(StzIsFunctionValue(xPair[2]))
+				xCode = xPair[2]
+				try
+					xValue = call xCode(xValue)
+				catch oErr
+					@vFailures + [ [ :trigger, pxTriggerName ], [ :value, xValue ], [ :error, Trim(oErr.Message()) ] ]
+				end
+			end
+		end
+		return xValue
+	end
+
+	# TRUE if a computed value differs from the match: another type, or another value.
+	#
+	#   pxComputed   the value the codes produced
+	#   pxMatched    the matched value
+	#   returns      TRUE or FALSE
+	#   see          Process
+	def ValueChanged(pxComputed, pxMatched)
+		if IsString(pxComputed) and IsString(pxMatched)
+			return pxComputed != pxMatched
+		end
+		if IsNumber(pxComputed) and IsNumber(pxMatched)
+			return pxComputed != pxMatched
+		end
+		if IsObject(pxComputed) and IsObject(pxMatched)
+			return false
+		end
+		if IsObject(pxComputed) or IsObject(pxMatched)
+			return true
+		end
+		return @@(pxComputed) != @@(pxMatched)
+	end
+
+	# Appends a thought to the log and returns its id.
+	#
+	#   ptTrigger    the trigger that matched
+	#   ptPattern    its pattern
+	#   pxValue      the matched value
+	#   pxComputed   what the codes made of it
+	#   pnPosition   where the match stands in the input
+	#   pvDependsOn  the ids of the thoughts it was made from ([ ] for a match in the input itself)
+	#   pnRound      the round of the cascade that wrote it (0 for a single Xuter)
+	#   returns      the new thought's id, its rank in the log
+	#   see          Thoughts, Why
+	def AddThought(ptTrigger, ptPattern, pxValue, pxComputed, pnPosition, pvDependsOn, pnRound)
+		nId = Len(@vThoughts) + 1
+		@vThoughts + [ [ :id, nId ], [ :xuter, @tMedium ], [ :trigger, ptTrigger ], [ :pattern, ptPattern ],
+		               [ :medium, @tMedium ], [ :value, pxValue ], [ :computed, pxComputed ], [ :position, pnPosition ],
+		               [ :dependson, pvDependsOn ], [ :round, pnRound ] ]
+		return nId
+	end
+
+	# Returns the log of thoughts, one entry for each match whose value the codes changed.
+	#
+	#   returns    a list of entries, each a list of [ key, value ] pairs
+	#   note       State is the same call
+	#   see        Why, ResetState
+	def Thoughts
+		return @vThoughts
+	end
+	# Returns the log of thoughts, the same call as Thoughts.
+	#
+	#   returns    a list of entries, each a list of [ key, value ] pairs
+	#   see        Thoughts, Why
+	def State
+		return @vThoughts
+	end
+
+	# Returns the lines that say why a thought exists: its own line, then those of the thoughts it was made from.
+	#
+	#   pnId       a thought's id
+	#   returns    a list of texts, the thought first; [ ] for an unknown id
+	#   note       a thought made from the input reads: trigger prime (pattern {@Property(Prime)}) matched 7 at 2
+	#              and made it 14
+	#   see        Thoughts, StzThoughtsWhy
+	def Why(pnId)
+		return StzThoughtsWhy(@vThoughts, pnId)
+	end
+
+	# The same as Why, as plain data: the thought and every thought it was made from.
+	#
+	#   pnId       a thought's id
+	#   returns    a list of thoughts, as Thoughts gives them
+	#   see        Why, StzThoughtsWhyXT
+	def WhyXT(pnId)
+		return StzThoughtsWhyXT(@vThoughts, pnId)
+	end
+
+	# Returns the codes that raised during the last run, one record each.
+	#
+	#   returns    a list of records [ :trigger, :value, :error ]; [ ] when no code raised
+	#   see        RunCodes, Process
+	def Failures
+		return @vFailures
+	end
+
+	# Empties the log of thoughts and the failures.
+	def ResetState
+		@vThoughts = []
+		@vFailures = []
+	end
+
+	# Returns the trigger that matched, for each match of the last run.
+	#
+	#   returns    a list of trigger names, in the order of Matches
+	#   see        Matches, Process
+	def Triggers
+		return @vLastTriggers
+	end
+	# Returns the matched values of the last run, trigger by trigger.
+	#
+	#   returns    a list of values, in the order found
+	#   see        Positions, Results
+	def Matches
+		return @vLastMatches
+	end
+	# Returns the position of each match of the last run in its input.
+	#
+	#   returns    a list of numbers, in the order of Matches
+	#   see        Matches
+	def Positions
+		return @vLastPositions
+	end
+	# Returns where each match of the last run ends; for these media a match is one item, so it ends where it starts.
+	#
+	#   returns    a list of numbers, in the order of Matches
+	#   see        Positions
+	def Lasts
+		return @vLastPositions
+	end
+	# Returns what the codes made of each match of the last run.
+	#
+	#   returns    a list of values, in the order of Matches
+	#   see        Matches, Failures
+	def Results
+		return @vLastResults
+	end
+end
+
+# The Xuter of numbers: triggers are stzNumbrex patterns, the input a number or a list of numbers.
+#
+# Each number of the input is tested against each trigger; a match is the number, its position its rank in the list
+# (1 for a single number). Items that are not numbers are left out.
+#
+#   receiver   o1 = StzNbxuter()
+#   example    o1.AddTrigger([ "three digits", "{@Digit3}" ])
+#              o1.Process([ 7, 120, 4500, 999 ])
+#              ? @@( o1.Matches() )
+#              #--> [ 120, 999 ]
+#              ? @@( o1.Positions() )
+#              #--> [ 2, 4 ]
+#   see        stzNumbrex, stzXuter
+class stzNumbrexuter from stzXuter
+
+	@tMedium = "number"
+
+	# Finds the numbers of an input that a stzNumbrex pattern matches, each paired with its rank.
+	#
+	#   pxInput    the input
+	#   ptPattern  the pattern, in the language of this Xuter's medium
+	#   returns    a list of [ match, position ] pairs; [ ] when the input is no number and no list
+	#   see        stzNumbrex, Process
+	def FindMatchesZ(pxInput, ptPattern)
+		vFound = []
+		vInput = []
+		if IsNumber(pxInput)
+			vInput + pxInput
+		elseif IsList(pxInput)
+			vInput = pxInput
+		else
+			return vFound
+		end
+		oNbx = new stzNumbrex(ptPattern)
+		nItems = Len(vInput)
+		for nAt = 1 to nItems
+			if IsNumber(vInput[nAt])
+				if StzIsTrue(oNbx.Match(vInput[nAt]))
+					vFound + [ vInput[nAt], nAt ]
+				end
+			end
+		end
+		return vFound
+	end
+end
+
+# The Xuter of dates and durations: triggers are stzTimex patterns, the input a list of dates or a timeline.
+#
+# A trigger matches where its pattern is found in the input (stzTimex's MatchPartial); the match is the list of the
+# dates and durations it consumed (stzTimex's MatchedParts, as [ type, label, data ] records), its position the rank
+# in the input list of the first date it consumed.
+#
+#   receiver   o1 = StzTmxuter()
+#   example    o1.AddTrigger([ "two dates", "@Instant -> @Instant" ])
+#              o1.Process([ "2026-12-03", "2026-12-10" ])
+#              ? Len( o1.Matches() )
+#              #--> 1
+#   see        stzTimex, stzXuter
+class stzTimexuter from stzXuter
+
+	@tMedium = "time"
+
+	# Finds the dates and durations of an input that a stzTimex pattern matches.
+	#
+	#   pxInput    the input
+	#   ptPattern  the pattern, in the language of this Xuter's medium
+	#   returns    a list of [ match, position ] pairs; [ ] when nothing matches
+	#   see        stzTimex, Process
+	def FindMatchesZ(pxInput, ptPattern)
+		vFound = []
+		oTmx = new stzTimex(ptPattern)
+		if not StzIsTrue(oTmx.MatchPartial(pxInput))
+			return vFound
+		end
+		vParts = oTmx.MatchedParts()
+		nPos = 1
+		if IsList(pxInput) and Len(vParts) > 0
+			nItems = Len(pxInput)
+			nParts = Len(vParts)
+			bFound = false
+			for nP = 1 to nParts
+				xData = vParts[nP][3]
+				for nAt = 1 to nItems
+					if IsString(pxInput[nAt]) and StzFindFirst(pxInput[nAt], @@(xData)) > 0
+						nPos = nAt
+						bFound = true
+						exit
+					end
+				end
+				if bFound
+					exit
+				end
+			end
+		end
+		vFound + [ vParts, nPos ]
+		return vFound
+	end
+end
+
+# The Xuter of graphs: triggers are stzGraphex patterns, the input a stzGraph.
+#
+# stzGraphex answers whether its pattern is found along a path of the graph; a match is the graph itself, at
+# position 1. The code receives the graph and returns what to keep.
+#
+#   receiver   o1 = StzGxuter()
+#   example    o1.AddTrigger([ "approved", "{@Node(start) -> @Edge(flows) -> @Node(done)}" ])
+#              o1.Process(oGraph)
+#              ? Len( o1.Matches() )
+#              #--> 1
+#   see        stzGraphex, stzXuter
+class stzGraphexuter from stzXuter
+
+	@tMedium = "graph"
+
+	# Finds the paths of a graph that a stzGraphex pattern matches.
+	#
+	#   pxInput    the input
+	#   ptPattern  the pattern, in the language of this Xuter's medium
+	#   returns    a list of [ match, position ] pairs; [ ] when the input is no stzGraph
+	#   see        stzGraphex, Process
+	def FindMatchesZ(pxInput, ptPattern)
+		vFound = []
+		if not StzIsTrue(@IsStzGraph(pxInput))
+			return vFound
+		end
+		oGx = new stzGraphex(ptPattern, pxInput)
+		if StzIsTrue(oGx.Match(pxInput))
+			vFound + [ pxInput, 1 ]
+		end
+		return vFound
+	end
+end

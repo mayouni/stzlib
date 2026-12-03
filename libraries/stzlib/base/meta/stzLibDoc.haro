@@ -62,7 +62,7 @@ class stzLibDoc from stzObject
 
 	# Reads the methods and doc blocks of several classes, with those they inherit, into one searchable index, and adds the intent recipes.
 	#
-	#   paClasses   a list of class names
+	#   pxClasses   a list of class names
 	#   returns     nothing; the object is built
 	#   note        each method is filed under the class that defines it, so a question can tell
 	#               which class has it
@@ -123,7 +123,7 @@ class stzLibDoc from stzObject
 	end
 	# Adds the verified calls of the given test topics to the index, so a question can surface a call that is known to run.
 	#
-	#   paTopics   a list of test topic names, such as agentic
+	#   pxTopics   a list of test topic names, such as agentic
 	#   returns    nothing; use AddTestSamplesQ to chain
 	#   note       a topic that does not exist adds nothing; the index is rebuilt at the next
 	#              question
@@ -164,7 +164,7 @@ class stzLibDoc from stzObject
 	end
 	# Returns the five entries that best match a plain-English question across all the classes, best first.
 	#
-	#   pcQuestion   the question in plain English
+	#   ptQuestion   the question in plain English
 	#   returns      a list of [ class, method, score, description ] rows; the class is (recipe),
 	#                (example) or (world) for those kinds of entry
 	#   note         a question with no content word, or no shared word, gives an empty list
@@ -175,8 +175,8 @@ class stzLibDoc from stzObject
 	end
 	# Returns the entries that best match a question across all the classes, up to a number asked for, best first.
 	#
-	#   pcQuestion   the question in plain English
-	#   n            how many entries to return, 5 when below 1
+	#   ptQuestion   the question in plain English
+	#   pxN          how many entries to return, 5 when below 1
 	#   returns      a list of [ class, method, score, description ] rows
 	#   note         a question about an entity of the world, such as what is X, puts a (world) row
 	#                first; a loaded embedding or reranker model is used when present, and otherwise
@@ -252,7 +252,7 @@ class stzLibDoc from stzObject
 	end
 	# Returns the single best match for a question as class.method.
 	#
-	#   pcQuestion   the question in plain English
+	#   ptQuestion   the question in plain English
 	#   returns      a text such as stzAgentMemory.Fact; empty when nothing matches
 	#   note         a recipe or a sample can come first, and then the text is its class kind and
 	#                its title

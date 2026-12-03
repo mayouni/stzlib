@@ -56,7 +56,7 @@ class stzPredicateSet from stzObject
 
 	# Builds an empty named set of governance predicates: code rules and agent-graph invariants.
 	#
-	#   pcName     the set's name, written into a saved file
+	#   ptName     the set's name, written into a saved file
 	#   returns    nothing; the object is built
 	#   see        AddRule, AddInvariant, Save
 	def init(ptName)
@@ -64,7 +64,7 @@ class stzPredicateSet from stzObject
 	end
 	# Changes the name under which the set is saved, replacing the one it was built with.
 	#
-	#   pcName     the new name
+	#   ptName     the new name
 	#   returns    the set itself, so calls chain
 	#   note       LoadFrom also replaces the name with the one in the file
 	#   see        Name_
@@ -81,7 +81,7 @@ class stzPredicateSet from stzObject
 	end
 	# Adds a code rule to the set by name; adding one already held changes nothing.
 	#
-	#   pcRule     the name of a house code rule, in any case, as StzCodeRuleNames lists them
+	#   ptRule     the name of a house code rule, in any case, as StzCodeRuleNames lists them
 	#   returns    nothing; use AddRuleQ to chain
 	#   note       names are stored in lower case
 	#   warning    raises an error naming StzCodeRuleNames for a rule it does not know
@@ -101,7 +101,7 @@ class stzPredicateSet from stzObject
 		end
 	# Adds an agent-graph invariant to the set by name; adding one already held changes nothing.
 	#
-	#   pcInv      the name of a governance invariant, in any case, as StzGovernanceInvariantNames
+	#   ptInv      the name of a governance invariant, in any case, as StzGovernanceInvariantNames
 	#              lists them
 	#   returns    nothing; use AddInvariantQ to chain
 	#   note       names are stored in lower case
@@ -161,7 +161,7 @@ class stzPredicateSet from stzObject
 	end
 	# Reads a saved .zrlz file into this set: the name, the rules, the invariants and the seal recorded in it.
 	#
-	#   pcFile     the full path of the file, extension included
+	#   ptFile     the full path of the file, extension included
 	#   returns    the set itself, so calls chain
 	#   note       rules and invariants are added to those already held, not substituted for them
 	#   warning    raises the file error when the file is missing, and the unknown-rule error when
@@ -200,7 +200,7 @@ class stzPredicateSet from stzObject
 	end
 	# Writes the set to a .zrlz file as readable lines ending with its seal, adding the extension when it is missing.
 	#
-	#   pcFile     the path of the file to write
+	#   ptFile     the path of the file to write
 	#   returns    a text, the path written
 	#   note       LoadFrom does not add the extension, so pass it the returned path
 	#   see        LoadFrom, Seal
@@ -227,7 +227,7 @@ class stzPredicateSet from stzObject
 	end
 	# Runs the house code checks on a source text and keeps only the findings of this set's rules.
 	#
-	#   pcSource   the Ring source text to check
+	#   ptSource   the Ring source text to check
 	#   returns    a list of hash lists [ :rule, :line, :severity, :message ]; empty when the set
 	#              holds no rules
 	#   note       a source that breaks a rule the set does not hold gives no finding

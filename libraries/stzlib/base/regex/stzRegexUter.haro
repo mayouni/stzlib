@@ -20,13 +20,14 @@ end
 # run, trigger by trigger, and State is a log of the matches whose computed value differs, with
 # timestamp, order, pattern, position, dependson and affects. Build one with StzRxuter(), rxuter()
 # or StzRxu(). Positions count characters and the Hebrew class [א-ת] and emoji patterns work.
-# GetDependencyChain returns the triggers a trigger depends on, without itself. Found today:
-# Positions gives the first occurrence for every copy of a repeated match; only the first code
-# attached to a trigger runs; and a code that raises is silently ignored.
+# GetDependencyChain returns the triggers a trigger depends on, without itself. Every code
+# attached to a trigger runs, in the order attached; a code that raises leaves the value as it was
+# and is recorded in Failures. Each match has its own position, counted in characters.
 #
 #   receiver   o1 = StzRxuter()
-#   example    o1.AddTrigger([ "num", "[0-9]+" ])
-#              o1.AddCode("num", "@value = @value * 2")
+#   example    func Double(tMatch)  return Number(tMatch) * 2  end
+#              o1.AddTrigger([ "num", "[0-9]+" ])
+#              o1.AddCode("num", "Double")
 #              o1.Process("abc 12 de 5")
 #              ? @@( o1.Matches() )
 #              #--> [ "12", "5" ]
@@ -58,6 +59,7 @@ class stzRegexuter from stzObject
 	@vLastPositions = []
 	@vLastResults = []
 	@vLastTextualOrder = []
+	@vFailures = []			# the codes that raised in the last run: [ :trigger, :value, :error ]
 
 	# Performance tracking
 
@@ -137,15 +139,13 @@ class stzRegexuter from stzObject
 	# Attaches a piece of Ring code to a trigger, to compute a new value from each match held in @value.
 	#
 	#   pxTriggerName    the name of a registered trigger, or a pair [ :when, name ]
-	#   pxCode           a function of the matched text, or a pair [ :do, function ], that returns the value to
-	#                    keep (Haro runs no text as code); only the first one attached to a trigger runs
+	#   pxCode           a function of the matched text, or its name, or a pair [ :do, function ], that
+	#                    returns the value to keep (Haro runs no text as code)
 	#   returns          nothing; the code is stored
-	#   note             AddComputation and @C are the same call; @value = @value * 2 doubles each
-	#                    number matched
-	#   warning          only the FIRST code attached to a trigger runs; a second AddCode for the
-	#                    same trigger is stored and never used; an unknown trigger, a code without
-	#                    @value and a code that is not text raise an error; a code that raises when
-	#                    it runs leaves the match unchanged and silent
+	#   note             AddComputation and @C are the same call; every code attached to a trigger runs,
+	#                    in the order attached, each on the value the one before produced
+	#   warning          an unknown trigger and a code that is not a function raise an error; a code that
+	#                    raises when it runs leaves the value as it was and is recorded in Failures
 	#   see              AddTrigger, Process
 	def AddCode(pxTriggerName, pxCode)
 		if IsList(pxTriggerName) and IsWhenOrIfOrForNamedParamList(pxTriggerName)
@@ -198,8 +198,7 @@ class stzRegexuter from stzObject
 	#              matches 12, 5, abc, de
 	#   warning    the matches come trigger by trigger, not in text order; a blank text clears the
 	#              state log but not the last matches; the log keeps growing across calls until
-	#              ResetState; the position of a match repeated in the text is always that of its
-	#              first occurrence
+	#              ResetState
 	#   see        Matches, Results, State
 	def Process(pxText)
 		if not IsString(pxText)
@@ -215,8 +214,9 @@ class stzRegexuter from stzObject
 		@vLastMatches = []
 		@vLastResults = []
 		@vLastTriggers = []
-		@vLastPositions = []  # NEW: Reset positions
+		@vLastPositions = []
 		@vActiveComputations = []
+		@vFailures = []
 
 		nTriggers1Len = Len(@vTriggers)
 		for iLoopTriggers1 = 1 to nTriggers1Len
@@ -224,31 +224,29 @@ class stzRegexuter from stzObject
 			tTriggerName = xTrigger[1]
 			tPattern = xTrigger[2]
 			
-			# Use AllMatches() instead of regex_getmatches()
+			# each match with the byte where it starts (MatchesZ), turned into a position in characters
 			oRegex = new stzRegex(tPattern)
-			oStzStr = new stzString(pxText)
+			oRegex.Match(pxText)
+			vFound = oRegex.MatchesZ()
 
-			xMatches = AllMatches(pxText, tPattern)
-			
-			if Len(xMatches) > 0
+			if Len(vFound) > 0
 				@vActiveComputations + tTriggerName
 
-				nMatchesLen = Len(xMatches)
+				nMatchesLen = Len(vFound)
 				for i = 1 to nMatchesLen
-					xMatch = xMatches[i]
-					# Get position using MatchAt()
-					nPos = oStzStr.FindFirst(xMatch)
+					xMatch = vFound[i][1]
+					nPos = StzLen(Left(pxText, vFound[i][2] - 1)) + 1
 
 					@vLastMatches + xMatch
 					@vLastTriggers + tTriggerName
-					@vLastPositions + nPos  # NEW: Store position
+					@vLastPositions + nPos
 
 					# Execute computation and track result
 					xComputedValue = executeComputation(xMatch, tTriggerName)
 					@vLastResults + xComputedValue
 
 					# Record state change if value was modified
-					if xComputedValue != xMatch
+					if ValueChanged(xComputedValue, xMatch)
 						AddStateEntry(tTriggerName, tPattern, xMatch, 
 						            xComputedValue, nPos)
 					end
@@ -281,6 +279,99 @@ class stzRegexuter from stzObject
 	def ResetState
 		@vState = []
 		@vActiveComputations = []
+		@vFailures = []
+	end
+
+	# Returns the medium this Xuter reads: the text.
+	#
+	#   returns    the text "text"
+	#   see        Process
+	def Medium
+		return "text"
+	end
+	# Returns the state log in the shape every Xuter shares, one thought for each entry.
+	#
+	# An entry carries :id, :xuter, :trigger, :pattern, :medium, :value, :computed, :position, :dependson and :round.
+	#
+	#   returns    a list of entries, each a list of [ key, value ] pairs
+	#   note       State keeps its own shape for its callers; :dependson is [ ] here, since a thought of one Xuter is
+	#              made from the input itself
+	#   see        State, Why
+	def Thoughts
+		vOut = []
+		nEntries = Len(@vState)
+		for nAt = 1 to nEntries
+			vE = @vState[nAt]
+			vOut + [ [ :id, nAt ], [ :xuter, "text" ], [ :trigger, vE[:triggername] ], [ :pattern, vE[:pattern] ],
+			         [ :medium, "text" ], [ :value, vE[:matchedvalue] ], [ :computed, vE[:computedvalue] ],
+			         [ :position, vE[:position] ], [ :dependson, [] ], [ :round, 0 ] ]
+		end
+		return vOut
+	end
+	# Returns the lines that say why a thought exists, as every Xuter says them.
+	#
+	#   pnId       a thought's id, its rank in Thoughts
+	#   returns    a list of texts; [ ] for an unknown id
+	#   see        Thoughts, StzThoughtsWhy
+	def Why(pnId)
+		return StzThoughtsWhy(this.Thoughts(), pnId)
+	end
+	# Returns the steps of Why as plain data: the thought and every thought it was made from.
+	#
+	#   pnId       a thought's id, its rank in Thoughts
+	#   returns    a list of thoughts, as Thoughts gives them; [ ] for an unknown id
+	#   see        Why, StzThoughtsWhyXT
+	def WhyXT(pnId)
+		return StzThoughtsWhyXT(this.Thoughts(), pnId)
+	end
+	# Registers a list of triggers, each a pair [ name, regular expression ], in their order.
+	#
+	#   pvTriggers  a list of pairs
+	#   returns     nothing; the triggers are added
+	#   see         AddTrigger
+	def AddTriggers(pvTriggers)
+		nNew = Len(pvTriggers)
+		for nAt = 1 to nNew
+			this.AddTrigger(pvTriggers[nAt])
+		end
+	end
+	# Returns the position of the last character of each match of the last run.
+	#
+	#   returns    a list of numbers, parallel to Matches and Positions
+	#   note       counted in characters: a match of four letters at 17 ends at 20
+	#   see        Positions, Matches
+	def Lasts
+		vOut = []
+		nFound = Len(@vLastMatches)
+		for nAt = 1 to nFound
+			vOut + (@vLastPositions[nAt] + StzLen(@vLastMatches[nAt]) - 1)
+		end
+		return vOut
+	end
+	# Returns the codes that raised during the last run, one record each.
+	#
+	#   returns    a list of records [ :trigger, :value, :error ]: the trigger whose code raised, the
+	#              value the code was given, and the error's text; [ ] when no code raised
+	#   note       a code that raises leaves the value as it was; the codes after it still run
+	#   see        AddCode, Process
+	def Failures
+		return @vFailures
+	end
+	# TRUE if a computed value differs from the match: another type, or another value.
+	#
+	#   pxComputed    the value the codes produced
+	#   pxMatched     the text matched
+	#   returns       TRUE or FALSE
+	#   note          a number computed from a text always counts as a change: 12 doubled is 24
+	#   see           Process
+	def ValueChanged(pxComputed, pxMatched)
+		if IsString(pxComputed) and IsString(pxMatched)
+			return pxComputed != pxMatched
+		end
+		if IsNumber(pxComputed) and IsNumber(pxMatched)
+			return pxComputed != pxMatched
+		end
+		return @@(pxComputed) != @@(pxMatched)
 	end
 	# Appends one entry to the state log, recording that a match was turned into a computed value.
 	#
@@ -456,11 +547,8 @@ class stzRegexuter from stzObject
 	# Returns the 1-based position of each match of the last run, counted in characters.
 	#
 	#   returns    a list of numbers, parallel to Matches
-	#   note       works across scripts: in the text שלום 12 مرحبا 😀😀 עולם the Hebrew words are at 1
-	#              and 18, the Arabic one at 9 and the emoji run at 15
-	#   warning    the position is that of the FIRST occurrence of the matched text, so a text
-	#              matched three times reports the same position three times (7 in a 7 b 7 c 7 gives
-	#              3, 3, 3)
+	#   note       each match has its own position, counted in characters across scripts: in a 7 b 7 c 7
+	#              the three sevens are at 3, 7 and 11; in שלום 12 שלום the two words are at 1 and 9
 	#   see        Matches
 	def Positions
 		return @vLastPositions
@@ -515,9 +603,10 @@ class stzRegexuter from stzObject
 	#
 	#   pxMatchedValue   the matched text
 	#   pxTriggerName    the trigger whose code is run
-	#   returns          the value of @value after the code; the match itself when the trigger has
-	#                    no code or the code raises
-	#   note             it is called by Process for every match
+	#   returns          the value after every code attached to the trigger, in the order attached; the
+	#                    match itself when the trigger has no code
+	#   note             it is called by Process for every match; a code that raises is recorded in
+	#                    Failures and the value passes on as it was
 	#   warning          private: calling it from outside raises R26
 	#   see              Process, AddCode
 	def executeComputation(pxMatchedValue, pxTriggerName)
@@ -525,27 +614,21 @@ class stzRegexuter from stzObject
 			return pxMatchedValue
 		end
 
-		# Find computation code for this trigger
-		tCode = ""
+		# every code attached to this trigger, in the order attached, each on the value the one
+		# before produced (Haro runs no text as code: each is a function of the value)
+		xValue = pxMatchedValue
 		nCodesPerTrigger1Len = Len(@vCodesPerTrigger)
 		for iLoopCodesPerTrigger1 = 1 to nCodesPerTrigger1Len
 			xPair = @vCodesPerTrigger[iLoopCodesPerTrigger1]
-			if xPair[1] = pxTriggerName
-				tCode = xPair[2]
-				exit
+			if xPair[1] = pxTriggerName and StzIsTrue(StzIsFunctionValue(xPair[2]))
+				xCode = xPair[2]
+				try
+					xValue = call xCode(xValue)
+				catch oErr
+					@vFailures + [ [ :trigger, pxTriggerName ], [ :value, xValue ], [ :error, Trim(oErr.Message()) ] ]
+				end
 			end
 		end
-
-		if not StzIsTrue(StzIsFunctionValue(tCode))
-			return pxMatchedValue
-		end
-
-		# the computation is a function of the matched value (Haro runs no
-		# text as code)
-		try
-			return call tCode(pxMatchedValue)
-		catch
-			return pxMatchedValue
-		end
+		return xValue
 	end
 end

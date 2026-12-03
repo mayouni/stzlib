@@ -61,7 +61,7 @@ class stzCodeGraph from stzObject
 
 	# Builds an empty code graph for a root folder; this base class does not scan the folder, and the language subclasses do.
 	#
-	#   pcRootPath   the folder of the source, kept for Stats and for the subclasses' scans
+	#   ptRootPath   the folder of the source, kept for Stats and for the subclasses' scans
 	#   returns      nothing; the object is built
 	#   warning      stzCodeGraph itself cannot parse: Language raises, so build one of its language
 	#                subclasses (stzRingCodeGraph, stzPyCodeGraph, stzJsCodeGraph) or a function
@@ -79,7 +79,7 @@ class stzCodeGraph from stzObject
 	end
 	# Sets the root folder that Stats reports and that directory scans start from.
 	#
-	#   pcPath     the folder of the source
+	#   ptPath     the folder of the source
 	#   returns    nothing
 	#   see        init, Stats
 	def SetRoot(ptPath)
@@ -103,8 +103,8 @@ class stzCodeGraph from stzObject
 	end
 	# Parses one source text with the language's tree-sitter grammar and adds its classes, methods, functions, imports and calls.
 	#
-	#   pcSource   the source code as text
-	#   pcFile     the name to record for it, such as f1.py
+	#   ptSource   the source code as text
+	#   ptFile     the name to record for it, such as f1.py
 	#   returns    nothing
 	#   note       a source with syntax errors was tested and did not raise
 	#   warning    raises an error when the tree-sitter engine is not loaded; call BuildGraph
@@ -251,7 +251,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns the names of the methods a class defines itself, without the inherited ones.
 	#
-	#   pcClass    the class name, matched without regard to case
+	#   ptClass    the class name, matched without regard to case
 	#   returns    a list of text; empty for an unknown class
 	#   see        OwnersOf, MethodsWithLines
 	def MethodsOf(ptClass)
@@ -312,7 +312,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns the classes that define a method themselves, each once.
 	#
-	#   pcMethod   the method name, matched without regard to case
+	#   ptMethod   the method name, matched without regard to case
 	#   returns    a list of text; empty when none
 	#   see        MethodsOf, ImpactOf
 	#@ aka  every class that DEFINES this method
@@ -331,7 +331,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns the base classes a class declares, in order.
 	#
-	#   pcClass    the class name, matched without regard to case
+	#   ptClass    the class name, matched without regard to case
 	#   returns    a list of text; empty for a root class or an unknown class
 	#   see        ParentOf, SubclassesOf
 	def ParentsOf(ptClass)
@@ -346,7 +346,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns the first base class of a class.
 	#
-	#   pcClass    the class name, matched without regard to case
+	#   ptClass    the class name, matched without regard to case
 	#   returns    a text; empty when it has none
 	#   see        ParentsOf, AncestryOf
 	#@ aka  convenience: the FIRST parent (single-inheritance languages, or the MRO spine of a multiple-inheritance one), "" if none.
@@ -359,7 +359,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns the file in which a class was scanned.
 	#
-	#   pcClass    the class name, matched without regard to case
+	#   ptClass    the class name, matched without regard to case
 	#   returns    a text; empty for an unknown class
 	#   see        Classes
 	def FileOf(ptClass)
@@ -374,7 +374,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns the modules a file imports.
 	#
-	#   pcFile     the file name exactly as given at scan time, with case
+	#   ptFile     the file name exactly as given at scan time, with case
 	#   returns    a list of text; empty when none
 	#   see        NumberOfImports
 	def ImportsOf(ptFile)
@@ -396,7 +396,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns a class followed by its first parent, then that parent's first parent, up to a root.
 	#
-	#   pcClass    the class name
+	#   ptClass    the class name
 	#   returns    a list of text starting with the class itself; only the class itself for an
 	#              unknown class
 	#   note       the walk is cut after 40 steps and stops on a loop
@@ -421,7 +421,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns the classes that name this class as a base, one level down.
 	#
-	#   pcClass    the class name, matched without regard to case
+	#   ptClass    the class name, matched without regard to case
 	#   returns    a list of text; empty when none
 	#   see        DescendantsOf, ParentsOf
 	def SubclassesOf(ptClass)
@@ -441,7 +441,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns every class below a class, level by level, each once.
 	#
-	#   pcClass    the class name
+	#   ptClass    the class name
 	#   returns    a list of text; empty when none
 	#   see        SubclassesOf, Cascade
 	def DescendantsOf(ptClass)
@@ -468,7 +468,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns the classes that define a method and the descendants that inherit it without redefining it.
 	#
-	#   pcMethod   the method name
+	#   ptMethod   the method name
 	#   returns    a hashlist with the keys owners and inheritedBy
 	#   note       the keys are lower case when listed
 	#   see        OwnersOf, Cascade
@@ -493,7 +493,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns how far a change to a class reaches: its method count, its descendants and how many they are.
 	#
-	#   pcClass    the class name
+	#   ptClass    the class name
 	#   returns    a hashlist with the keys class, methodsTouched, descendants and blastRadius
 	#   note       the keys are lower case when listed
 	#   see        DescendantsOf, ImpactOf
@@ -524,7 +524,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns the functions and methods that call a name, each once.
 	#
-	#   pcCallee   the called name, matched without regard to case
+	#   ptCallee   the called name, matched without regard to case
 	#   returns    a list of text; empty when none
 	#   note       the Ring subclass answers hashlists with the class and the method
 	#   see        CalleesOf, DeadCode
@@ -543,7 +543,7 @@ class stzCodeGraph from stzObject
 	end
 	# Returns the names that a function or method calls, each once.
 	#
-	#   pcCaller   the calling name, matched without regard to case
+	#   ptCaller   the calling name, matched without regard to case
 	#   returns    a list of text; empty when none
 	#   warning    the Ring subclass takes a second argument, so a call with one argument raises
 	#              error R19 there

@@ -1,0 +1,99 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# THE SOFTANZUTER, RUNG S2 -- the library's Xuters as its readers (SOFTANZUTER-REVIVAL-01 (a); SOFTANZA_SOFTANZUTER.md)
+#
+# softanzuter_s2_alone_narrated.haro holds the cascade itself, on Haro alone. This guard holds what a computer adds:
+# the library's Xuters plugged in as readers, so a person's line is read by the regular-expression engine, with each
+# reading's first and last character counted in characters, whatever the script.
+#
+#   1  a French line read by the text Xuter: three faculties' worth of triggers, the total computed, the places right
+#   2  what the Aicha desk asked of the Xuters: a list of triggers in one call, a function value as code, the last
+#      character of a match, Why as plain data
+#   3  a code of the Xuter that raises reaches the mind as a failure, and the other readings stand
+#
+# Run from base/test/regex on haro.exe with STZ_ENGINE_DIR set.
+
+func Costs(tMatch)
+	return "costs"
+end
+func Ultrasound(tMatch)
+	return "ultrasound"
+end
+func Monday(tMatch)
+	return "monday"
+end
+func Fails(tMatch)
+	StzRaise("this reaction cannot run")
+	return tMatch
+end
+func Total(vFound)
+	return [ [ "answer", "total", vFound[:n] * vFound[:p] ] ]
+end
+
+# the text Xuter that reads a French line: what is asked, how many, of what, on which day
+func FrenchReader
+	oRx = StzRxuter()
+	oRx.AddTriggers([ [ "asks", "Combien" ], [ "count", "deux" ], [ "names", "échographie" ], [ "day", "lundi" ] ])
+	oRx.AddCode("asks", "Costs")
+	oRx.AddCode("count", func tMatch { return 2 })
+	oRx.AddCode("names", "Ultrasound")
+	oRx.AddCode("day", "Monday")
+	return oRx
+end
+
+func FrenchClinic(oReader)
+	oMind = StzSoftanzuterQ()
+	oMind.SeedXT("ultrasound", "costs", 15000, "prix.txt:3")
+	oMind.SeedXT("sahel-clinic", "closed-on", "sunday", "horaires.txt:2")
+	oMind.AddReader("text", oReader)
+	oMind.AddRule("price", [ [ "line", "names", "?x" ], [ "line", "asks", "costs" ], [ "?x", "costs", "?p" ] ], [ [ "line", "unit-price", "?p" ] ])
+	oMind.AddRuleF("total", [ [ "line", "unit-price", "?p" ], [ "line", "count", "?n" ] ], "Total")
+	oMind.AddRule("open", [ [ "line", "day", "?d" ], [ :no, "sahel-clinic", "closed-on", "?d" ] ], [ [ "answer", "open-on", "?d" ] ])
+	return oMind
+end
+
+Scenario("1. a French line, read by the text Xuter")
+	oMind = FrenchClinic(FrenchReader())
+	oMind.Think("Combien coûtent deux échographies lundi ?")
+	Then("the Xuter's four triggers became four facts about the line", Len(oMind.Values("line", "asks")) + Len(oMind.Values("line", "count")) + Len(oMind.Values("line", "names")) + Len(oMind.Values("line", "day")), 4)
+	Then("the total is computed from the folder's price: 30000", oMind.Values("answer", "total")[1], 30000)
+	Then("and the clinic is open on that day", oMind.Has("answer", "open-on", "monday"), true)
+	vCount = oMind.Thought(oMind.IdOfFact("line", "count", 2))
+	Then("the word deux was read at characters 17 to 20, after an accented word", @@([ vCount[:read], vCount[:first], vCount[:last] ]), '[ "deux", 17, 20 ]')
+	Then("the faculty and the trigger are named", vCount[:faculty] + " / " + vCount[:rule], "text / count")
+	Then("the stretches read: 1-7, 17-20, 22-32, 35-39", @@(oMind.Covered()), "[ [ 1, 7 ], [ 17, 20 ], [ 22, 32 ], [ 35, 39 ] ]")
+	Then("the total's steps name the file and line of the price", StzFindFirst("prix.txt:3", @@(oMind.WhyXT(oMind.IdOfFact("answer", "total", 30000)))) > 0, true)
+EndScenario()
+
+Scenario("2. what was asked of the Xuters")
+	oRx = FrenchReader()
+	oRx.Process("Combien coûtent deux échographies lundi ?")
+	Then("four triggers were added in one call", @@(oRx.Triggers()), '[ "asks", "count", "names", "day" ]')
+	Then("a function value is a code: deux became the number 2", oRx.Results()[2], 2)
+	Then("each match has its last character: 7, 20, 32, 39", @@(oRx.Lasts()), "[ 7, 20, 32, 39 ]")
+	vWhy = oRx.WhyXT(2)
+	Then("Why comes as plain data too: the thought's trigger, value and place", @@([ vWhy[1][:trigger], vWhy[1][:value], vWhy[1][:computed], vWhy[1][:position] ]), '[ "count", "deux", 2, 17 ]')
+	oLx = StzLxuter()
+	oLx.AddTriggers([ [ "pair", "[@N, @S]" ] ])
+	oLx.Process([ 1, "a", 2, "b" ])
+	Then("the list Xuter's matches end at 2 and 4", @@(oLx.Lasts()), "[ 2, 4 ]")
+	oNx = StzNbxuter()
+	oNx.AddTriggers([ [ "prime", "{@Property(Prime)}" ] ])
+	oNx.Process([ 4, 7 ])
+	Then("a number is one item: it ends where it starts", @@(oNx.Lasts()), "[ 2 ]")
+EndScenario()
+
+Scenario("3. a code of the Xuter that raises")
+	oRx = FrenchReader()
+	oRx.AddTrigger([ "hour", "coûtent" ])
+	oRx.AddCode("hour", "Fails")
+	oMind = FrenchClinic(oRx)
+	oMind.Think("Combien coûtent deux échographies lundi ?")
+	Then("the failure reaches the mind, naming the faculty and the trigger", oMind.Failures()[1][:faculty] + " / " + oMind.Failures()[1][:rule], "text / hour")
+	Then("...with what went wrong", StzFindFirst("cannot run", oMind.Failures()[1][:reason]) > 0, true)
+	Then("the other readings stand: the total is still 30000", oMind.Values("answer", "total")[1], 30000)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

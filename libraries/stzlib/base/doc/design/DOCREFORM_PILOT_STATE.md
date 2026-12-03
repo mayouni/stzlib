@@ -697,3 +697,11 @@ Module 12 (4e9be3fdc) moved nine faculty files to .haro. The role pass renamed 5
 The logic desk's rungs R4 to R7 added four classes without doc blocks (stzLogicQuery, stzLogicAnswerSets, stzLogicConstraints, stzSatProblem): 66 errors and 8 warnings on the gate. Every method has a brief, a role for each parameter and a returns line now; the free functions of stzLinearSolver and stzSmtSolver needed nothing. The blocks were written as a list with one section for each method and inserted above its def by doc/tools/wave/doc_apply.py (run it as `python doc_apply.py <file> <blocks.txt>`; its header says the format), which is the quick way to document a whole class.
 
 Under haro.exe with no time cap: gate 0 errors and 0 warnings, register 0 defects, guards 67, 20, 21 and 15, role pass 0 renames and 0 unresolved on 167 files.
+
+## 2026-12-03: modules 13 and 14 landed; the doc machinery itself is .haro now
+
+Module 13 (base/reflect, one file) needed nothing. Module 14 moved base/meta to .haro (b27a1b674), the doc export, the gate and the doc record among its 14 files, so the doc plane's own tools run as .haro now: the reference export takes 13 seconds where it took 106. The role pass renamed 60 role lines the move left behind (stzCodeRule, stzLibDoc, stzPredicateSet, stzPyCodeGraph, stzRingCodeGraph, stzSelfDoc, stzTwinCoverage, and one more file), all by stem. It lists two more methods as unresolved, `_StzUnderADebugFlag` and `StzCheckPlanOfRecord` in stzCodeRules: both stand under a free paragraph of prose, not a doc block, where an indented word looks like a role line. They carry no doc block and the gate does not read them; nothing is to be done.
+
+The Softanzuter's rung S1 (950a3b866, 8ad1acdbb) landed stzXuter and its three subclasses without enough doc: 22 gate errors. Eleven briefs began with a noun phrase and are reworded to begin with a verb; "TRUE when" is not an opening the gate reads, "TRUE if" is. Nine methods carried no block (init, State, Triggers, Matches, Positions, Results and the FindMatchesZ of the number, time and graph Xuters) and have one now. The FindAllMatches brief of stzListexuter ran to 165 characters: one sentence of at most 140, then the detail after a blank comment line.
+
+Under haro.exe with no time cap: gate 0 errors and 0 warnings, register 0, guards 67, 20, 21 and 15.

@@ -306,6 +306,8 @@ ok
 
     load "regex/stzListexUter.haro"
     load "regex/stzRegexUter.haro"
+    load "regex/stzXuter.haro"
+    load "regex/stzSoftanzuter.haro"
 
 # Loading files related to the LIST module
 

@@ -39,7 +39,7 @@
 # Returns the twin-coverage findings of a document, producing the three projections itself.
 #
 #   poDoc          a clean stzUiDocument
-#   paExceptions   a list of [ name, reason ] pairs, possibly empty
+#   pvExceptions   a list of [ name, reason ] pairs, possibly empty
 #   returns        a list of findings in the unified shape
 #   see            StzTwinCoverageXT, StzTwinCoverageReportQ
 func StzTwinCoverage(poDoc, pvExceptions)
@@ -49,10 +49,10 @@ end
 # Returns the twin-coverage findings of a document over three projections given explicitly.
 #
 #   poDoc          the stzUiDocument the projections came from
-#   pcHtml         its HTML projection
-#   pcText         its text projection
-#   pcJson         its accessibility JSON
-#   paExceptions   a list of [ name, reason ] pairs, possibly empty
+#   ptHtml         its HTML projection
+#   ptText         its text projection
+#   ptJson         its accessibility JSON
+#   pvExceptions   a list of [ name, reason ] pairs, possibly empty
 #   returns        a list of findings; the exceptions list and the document are not changed
 #   note           giving the projections is what lets a guard show a twin that drops a box
 #   see            StzTwinCoverage
@@ -169,7 +169,7 @@ end
 # Returns a stzRuleReport named twin-coverage holding the findings of a document.
 #
 #   poDoc          a clean stzUiDocument
-#   paExceptions   a list of [ name, reason ] pairs, possibly empty
+#   pvExceptions   a list of [ name, reason ] pairs, possibly empty
 #   returns        a stzRuleReport; Report() prints it, IsSound() answers
 #   see            StzTwinCoverage
 func StzTwinCoverageReportQ(poDoc, pvExceptions)
