@@ -1,0 +1,177 @@
+# gpu_device_a.haro -- the device scene of part A of the gpu guard (scene A9), run as ONE child process
+#
+# FROZEN with gpu_guard.haro (stzlib-rust batch 6, 2026-12-03), before either library ran under it; never edited to
+# pass. It loads the library STZ_GPU_DLL names, opens a device with the wgpu-native STZ_WGPU_DLL names -- under the
+# GPU lease, as every opening is -- and works on tiny sizes (buffers of 16 and 64 bytes, textures of 2 x 2 pixels,
+# kernels of one or four workgroups of 4). It prints one "  ok   " or "  FAIL " line per assertion, which the guard
+# counts, and closes the device (Shutdown releases the lease; so does the end of the process).
+#
+# UNITS: as gpu_guard_a.haro states them -- sizes in BYTES, lists of f32s or i32s (4 bytes an item), workgroups,
+# texture sides in PIXELS (RGBA8, 4 bytes a pixel). Every value is exact: each f32 written is one an f32 holds.
+#
+# ASSERTION COUNT: 71, every one a Chk line below, each run once (no loop).
+#
+#   haro gpu_device_a.haro device
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+
+# a kernel of the layer's contract: @binding(0) the tile uniform, @binding(1) the buffer; each item doubled
+$tDouble = "@group(0) @binding(0) var<uniform> tile: vec4<u32>; @group(0) @binding(1) var<storage, read_write> a: array<f32>; " +
+	"@compute @workgroup_size(4) fn main(@builtin(global_invocation_id) g: vec3<u32>) { let i = g.x + tile.x * 4u; if (i < arrayLength(&a)) { a[i] = a[i] * 2.0; } }"
+# the ops-family contract: @binding(1) the params uniform (u32 n, u32 0, then f32 scalars), the buffer at 2
+$tParams = "struct P { n: u32, pad: u32, s: f32 } @group(0) @binding(0) var<uniform> tile: vec4<u32>; @group(0) @binding(1) var<uniform> p: P; " +
+	"@group(0) @binding(2) var<storage, read_write> a: array<f32>; " +
+	"@compute @workgroup_size(4) fn main(@builtin(global_invocation_id) g: vec3<u32>) { let i = g.x + tile.x * 4u; if (i < p.n) { a[i] = a[i] + p.s; } }"
+
+nInit = stzenginegpuinit(SysGet("STZ_WGPU_DLL"))
+Chk("init(wgpu-native) = 1: a device is open", nInit, 1)
+if nInit != 1
+	? "  (the device did not open: lasterror = " + stzenginegpulasterror() + "; the rest of the scene does not run)"
+	FFlush(stdout)
+	Shutdown(0)
+end
+Chk("isavailable() = 1", stzenginegpuisavailable(), 1)
+nAdapters = stzenginegpuadaptercount()
+Chk("adaptercount() >= 1", nAdapters >= 1, true)
+nSel = stzenginegpuselectedadapter()
+Chk("selectedadapter() is one of them", nSel >= 0 and nSel < nAdapters, true)
+Chk("adaptername(selected) names the device", Len(stzenginegpuadaptername(nSel)) > 0, true)
+tLease = String(stzenginegpulease(0))
+Chk("lease(0) = 1 taken, 2 taken after a wait, or 4 off", tLease = "1" or tLease = "2" or tLease = "4", true)
+tHeld = "1"
+if tLease = "4"
+	tHeld = "0"
+end
+Chk("lease(3): held unless the lease is off", stzenginegpulease(3), tHeld)
+Chk("vraminuse() = 0", stzenginegpuvraminuse(), 0)
+
+# buffers: 16 bytes are four f32s
+nB = stzenginegpubuffernew(16)
+Chk("buffernew(16) answers an id above 0", nB > 0, true)
+Chk("buffersize = 16 bytes", stzenginegpubuffersize(nB), 16)
+Chk("vraminuse() = 16", stzenginegpuvraminuse(), 16)
+Chk("counter(8) = 1 live buffer", stzenginegpucounter(8), 1)
+Chk("uploadlist(b, [1, 2.5, -3, 4]) = 0", stzenginegpubufferuploadlist(nB, [1, 2.5, -3, 4]), 0)
+Chk("downloadlist(b, 4) reads them back", ListText(stzenginegpubufferdownloadlist(nB, 4)), "1,2.5,-3,4")
+Chk("counter(2) = 32 bytes moved: 16 up, 16 down", stzenginegpucounter(2), 32)
+Chk("uploadlist(b, two rows of 2) = 0", stzenginegpubufferuploadlist(nB, [[1, 2], [3, 4]]), 0)
+Chk("the rows land row-major", ListText(stzenginegpubufferdownloadlist(nB, 4)), "1,2,3,4")
+Chk("uploadlist of 5 numbers (20 bytes) into 16 = 3", stzenginegpubufferuploadlist(nB, [1, 2, 3, 4, 5]), 3)
+Chk("downloadlist(b, 5) = the empty list: 20 bytes past 16", ListText(stzenginegpubufferdownloadlist(nB, 5)), "")
+Chk("downloadlist(b, 2) reads the first 8 bytes", ListText(stzenginegpubufferdownloadlist(nB, 2)), "1,2")
+nC = stzenginegpubuffernew(16)
+Chk("uploadlistu32(c, [1, 2, 3, 4294967295]) = 0", stzenginegpubufferuploadlistu32(nC, [1, 2, 3, 4294967295]), 0)
+Chk("read as i32s: 4294967295 is -1", ListText(stzenginegpubufferdownloadi32list(nC, 4)), "1,2,3,-1")
+Chk("filli32(c, -7, 4) = 0", stzenginegpubufferfilli32(nC, -7, 4), 0)
+Chk("downloadi32list(c, 4) = four -7", ListText(stzenginegpubufferdownloadi32list(nC, 4)), "-7,-7,-7,-7")
+Chk("filli32(c, 1, 5): 20 bytes into 16 = 3", stzenginegpubufferfilli32(nC, 1, 5), 3)
+
+# kernels and dispatch
+nK = stzenginegpukernelcompile($tDouble)
+Chk("kernelcompile(the doubling kernel) answers an id >= 1", nK >= 1, true)
+Chk("the same text again answers the same id, from the cache", stzenginegpukernelcompile($tDouble), nK)
+Chk("counter(4) = 1 compile, counter(5) = 1 hit", String(stzenginegpucounter(4)) + "," + String(stzenginegpucounter(5)), "1,1")
+stzenginegpubufferuploadlist(nB, [1, 2.5, -3, 4])
+Chk("dispatch(k, [b], 1, 1) = 0, sync() = 0", String(stzenginegpudispatch(nK, [nB], 1, 1)) + "," + String(stzenginegpusync()), "0,0")
+Chk("each item doubled", ListText(stzenginegpubufferdownloadlist(nB, 4)), "2,5,-6,8")
+Chk("dispatch with no buffer = 3", stzenginegpudispatch(nK, [], 1, 1), 3)
+Chk("dispatch of a kernel id past the last = 3", stzenginegpudispatch(nK + 99, [nB], 1, 1), 3)
+Chk("dispatch of 0 workgroups = 3", stzenginegpudispatch(nK, [nB], 0, 1), 3)
+Chk("dispatch over an id that is no live buffer = 2 (STALE)", stzenginegpudispatch(nK, [nB + 1000000], 1, 1), 2)
+Chk("kernelcompile(WGSL that does not parse) = 0", stzenginegpukernelcompile("fn main( {"), 0)
+Chk("and firsterror() names the cause", Len(stzenginegpufirsterror()) > 0, true)
+nK2 = stzenginegpukernelcompile($tParams)
+Chk("the params kernel is the next id: a refused compile keeps none", nK2, nK + 1)
+stzenginegpubufferuploadlist(nB, [1, 2, 3, 4])
+Chk("dispatchparams(k2, 3, [10], [b], 1) = 0", stzenginegpudispatchparams(nK2, 3, [10], [nB], 1), 0)
+Chk("items 1 to 3 got 10, item 4 none: nElems is 3", ListText(stzenginegpubufferdownloadlist(nB, 4)), "11,12,13,4")
+
+# a batch: two dispatches, one pass, one submit
+stzenginegpubufferuploadlist(nB, [1, 2, 3, 4])
+Chk("batchbegin() = 0, batchactive() = 1", String(stzenginegpubatchbegin()) + "," + String(stzenginegpubatchactive()), "0,1")
+Chk("two dispatches inside the batch = 0, 0", String(stzenginegpudispatch(nK, [nB], 1, 1)) + "," + String(stzenginegpudispatch(nK, [nB], 1, 1)), "0,0")
+Chk("batchend() = 0, batchactive() = 0", String(stzenginegpubatchend()) + "," + String(stzenginegpubatchactive()), "0,0")
+Chk("both ran: each item times 4", ListText(stzenginegpubufferdownloadlist(nB, 4)), "4,8,12,16")
+Chk("batchend() again = 3", stzenginegpubatchend(), 3)
+
+# a frame: the dispatch rides the frame's encoder, frameend submits
+Chk("framebegin() = 0, again = 0 (idempotent), frameactive() = 1", String(stzenginegpuframebegin()) + "," + String(stzenginegpuframebegin()) + "," + String(stzenginegpuframeactive()), "0,0,1")
+Chk("a dispatch in the frame = 0, frameend() = 0", String(stzenginegpudispatch(nK, [nB], 1, 1)) + "," + String(stzenginegpuframeend()), "0,0")
+Chk("frameactive() = 0, frameend() again = 3", String(stzenginegpuframeactive()) + "," + String(stzenginegpuframeend()), "0,3")
+Chk("the frame's dispatch ran", ListText(stzenginegpubufferdownloadlist(nB, 4)), "8,16,24,32")
+
+# tiles: a tile limit of 1 workgroup splits a dispatch of 4 into 4 submits, each told its x offset
+stzenginegpusettilelimit(1)
+nD = stzenginegpubuffernew(64)
+stzenginegpubufferuploadlist(nD, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16])
+Chk("dispatch(k, [d], 4, 1) in 4 tiles = 0", stzenginegpudispatch(nK, [nD], 4, 1), 0)
+Chk("all 16 items doubled, each tile at its offset", ListText(stzenginegpubufferdownloadlist(nD, 16)), "2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32")
+stzenginegpusettilelimit(32768)
+
+# textures: 2 x 2 pixels are 16 bytes
+nT = stzenginegputexturenew(2, 2, 1)
+Chk("texturenew(2, 2, nearest) answers an id above 0", nT > 0, true)
+Chk("texturewidth, textureheight = 2, 2", String(stzenginegputexturewidth(nT)) + "," + String(stzenginegputextureheight(nT)), "2,2")
+Chk("vraminuse() = 112: buffers 16 + 16 + 64, texture 16", stzenginegpuvraminuse(), 112)
+Chk("texturewrite(t, 16 bytes) = 0", stzenginegputexturewrite(nT, Copy("abcd", 4)), 0)
+Chk("texturewrite(t, 15 bytes) = 3", stzenginegputexturewrite(nT, Copy("x", 15)), 3)
+nTT = stzenginegputexturenew(2, 2, 0)
+Chk("a render target takes no write = 3", stzenginegputexturewrite(nTT, Copy("abcd", 4)), 3)
+Chk("texturefree(target) = 0, again = 2, its width = -1", String(stzenginegputexturefree(nTT)) + "," + String(stzenginegputexturefree(nTT)) + "," + String(stzenginegputexturewidth(nTT)), "0,2,-1")
+Chk("texturenew(0, 2, 1), (2, 2, 5), (16385, 1, 1) = 0, 0, 0", String(stzenginegputexturenew(0, 2, 1)) + "," + String(stzenginegputexturenew(2, 2, 5)) + "," + String(stzenginegputexturenew(16385, 1, 1)), "0,0,0")
+Chk("texturefree(t) = 0, counter(13) = 0 live textures", String(stzenginegputexturefree(nT)) + "," + String(stzenginegpucounter(13)), "0,0")
+
+# freeing, then eviction under a budget of 32 bytes: the oldest goes first, and its id goes STALE
+Chk("bufferfree(b) = 0, again = 2, buffersize(b) = -1", String(stzenginegpubufferfree(nB)) + "," + String(stzenginegpubufferfree(nB)) + "," + String(stzenginegpubuffersize(nB)), "0,2,-1")
+stzenginegpubufferfree(nC)
+stzenginegpubufferfree(nD)
+Chk("vraminuse() = 0, counter(8) = 0", String(stzenginegpuvraminuse()) + "," + String(stzenginegpucounter(8)), "0,0")
+stzenginegpusetvrambudget(32)
+nE1 = stzenginegpubuffernew(16)
+nE2 = stzenginegpubuffernew(16)
+nE3 = stzenginegpubuffernew(16)
+Chk("the third 16 evicts the first: buffersize(e1) = -1, buffersize(e3) = 16", String(stzenginegpubuffersize(nE1)) + "," + String(stzenginegpubuffersize(nE3)), "-1,16")
+Chk("counter(7) = 1 eviction, vraminuse() = 32", String(stzenginegpucounter(7)) + "," + String(stzenginegpuvraminuse()), "1,32")
+Chk("buffernew(64) past the whole budget = 0", stzenginegpubuffernew(64), 0)
+stzenginegpubufferfree(nE2)
+stzenginegpubufferfree(nE3)
+stzenginegpusetvrambudget(1073741824)
+
+# shutdown, a second opening, a device lost and recovered
+Chk("shutdown() = 1, isavailable() = 0, lease(3) = 0", String(stzenginegpushutdown()) + "," + String(stzenginegpuisavailable()) + "," + String(stzenginegpulease(3)), "1,0,0")
+Chk("buffernew(16) = 0 with no device, selectedadapter() = -1", String(stzenginegpubuffernew(16)) + "," + String(stzenginegpuselectedadapter()), "0,-1")
+Chk("the adapters are kept", stzenginegpuadaptercount(), nAdapters)
+Chk("init() again = 1", stzenginegpuinit(SysGet("STZ_WGPU_DLL")), 1)
+Chk("simulatedeviceloss() = 1: the loss is noticed, isavailable() = 0", String(stzenginegpusimulatedeviceloss()) + "," + String(stzenginegpuisavailable()), "1,0")
+Chk("init() after the loss = 1: a new device", stzenginegpuinit(SysGet("STZ_WGPU_DLL")), 1)
+Chk("shutdown() = 1", stzenginegpushutdown(), 1)
+FFlush(stdout)
+Shutdown(0)
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		? "  ok   " + tWhat
+	else
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+	FFlush(stdout)
+end
+
+func ListText(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end

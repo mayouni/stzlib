@@ -1,0 +1,535 @@
+# testoor_t2_guard.haro -- the frozen host guard of unit T2 of the testoor group, on haro.exe
+#
+# WHAT THIS IS. The testoor group is ported in five units (TESTOOR-SPLIT-01); a stz_testoor library registers all 14
+# names from unit T1. This guard judges T2's one name, stzenginetestoorproperty, and the three operations it answers:
+# the canonical line of a property record ("line"), the inputs of a domain ("inputs": every value in order when there
+# are no more than the tries, else the origin and seeded draws), and the candidates simpler than a failing input
+# ("shrink"). Expected values were fixed BEFORE either library ran: read from engine/src/testoor_property.zig,
+# testoor_domain.zig, testoor_text.zig, testoor_json.zig, testoor_api.zig and ring_bridge_testoor.zig at stzlib
+# 9f08c4dec (their test blocks first) and computed by hand; the seeded draws of scene 3 were computed by a second
+# implementation of testoor_domain.zig's Rng and draw, as T1's seed 9 was.
+#
+# STATE. None: property keeps nothing between calls. Run it with TESTOOR_SCHEDULE unset all the same.
+#
+# A request is written with ' for each double quote and ~ for each backslash; Js() turns them into " and \ first.
+# A byte outside ASCII is written Char(n).
+#
+#   0    the seam: property answers
+#   1    the record's line: the key order, what is kept and dropped, numbers as Ring prints them, the five escapes
+#   2    every value of a domain, in order: each kind, the bounds of the size
+#   3    origins, and seeded draws
+#   4    shrinking: each kind, two lists together, the alphabets' order; an input read back, and refused
+#   5    reading a domain: what is accepted, and what is refused
+#   6    THE REQUEST RULE: a wrong argument, a request that is no JSON or lacks a field, the order the fields are read
+#        in; and, each in a child process (testoor_t2_refusal.haro, on the same haro), two decimal bounds past i64, a
+#        domain nested 200,000 levels deep (refused) and a counterexample nested 200,000 levels deep (written whole):
+#        the Zig adds and subtracts without a check, and recurses once per level, on the host's stack
+#
+# THE LAW. This file and testoor_t2_refusal.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03),
+# made before either library ran under them. They run unchanged against the Zig library (built at 9f08c4dec) and
+# against the Rust library, and the result files sit in results/. They are never edited to pass.
+#
+# RUN, from this folder:
+#   STZ_TESTOOR_DLL=<absolute path of the library> haro testoor_t2_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 174 -- 1 for the seam; 45, 14, 12, 38, 40 and 24 in scenes 1 to 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 174
+$tDll = SysGet("STZ_TESTOOR_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_TESTOOR_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "testoor T2 guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tBs = Char(92)
+$tLF = Char(10)
+$tEacute = Char(195) + Char(169)                                   # U+00E9
+$tAlpha = Char(206) + Char(177)                                    # U+03B1, the first letter of greek
+$tAlef = Char(215) + Char(144)                                     # U+05D0, the first letter of hebrew
+$kDomain = "the domain cannot be read, or the input is not one of its values"
+$kRequest = "the request is missing a field the core reads"
+$kJson = "the request is not a JSON document"
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+
+Scene("0. the seam: property answers", 0)
+Scene("1. the record's line", 1)
+Scene("2. every value of a domain, in order", 2)
+Scene("3. origins, and seeded draws", 3)
+Scene("4. shrinking", 4)
+Scene("5. reading a domain", 5)
+Scene("6. the request rule, and deep requests", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "testoor T2 guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneLine()
+		elseif nWhich = 2
+			SceneEvery()
+		elseif nWhich = 3
+			SceneDraws()
+		elseif nWhich = 4
+			SceneShrink()
+		elseif nWhich = 5
+			SceneDomains()
+		else
+			SceneRequestRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a request written with ' for " and ~ for a backslash
+func Js(tText)
+	return SubStr(SubStr(tText, "'", $tQ), "~", $tBs)
+end
+
+# the property call on a request written with ' and ~
+func P(tReq)
+	return stzenginetestoorproperty(Js(tReq))
+end
+
+# the answer to a request, compared with what is wanted; a refusal fails the assertion
+func ChkP(tWhat, tReq, tWant)
+	try
+		Chk(tWhat, P(tReq), tWant)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- raised: " + e
+	end
+end
+
+# a refusal: the library's own (it names the group, and it is not Haro's R3), saying tKind when tKind is not ""
+func Judge(tWhat, tGot, tKind)
+	nKind = 1
+	if tKind = ""
+		nKind = 1
+	else
+		nKind = SubStr(tGot, tKind)
+	end
+	if Left(tGot, 8) = "REFUSED " and nKind > 0 and SubStr(Lower(tGot), "testoor") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + Left(tGot, 300) + ", wanted a refusal naming the group and saying: " + tKind
+	end
+end
+
+func ChkBad(tWhat, tReq, tKind)
+	tGot = ""
+	try
+		tGot = "ANSWER " + String(P(tReq))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge(tWhat, tGot, tKind)
+end
+
+# a domain refused, asked for its inputs
+func BadDomain(tWhat, tDomain)
+	ChkBad(tWhat, "{'op':'inputs','domain':'" + tDomain + "','tries':1}", $kDomain)
+end
+
+# a text as the core's buffer writes it: quotes, and the five escapes (backslash, quote, TAB, LF, CR)
+func Esc(tText)
+	tE = SubStr(tText, $tBs, $tBs + $tBs)
+	tE = SubStr(tE, $tQ, $tBs + $tQ)
+	tE = SubStr(tE, Char(9), $tBs + "t")
+	tE = SubStr(tE, $tLF, $tBs + "n")
+	tE = SubStr(tE, Char(13), $tBs + "r")
+	return $tQ + tE + $tQ
+end
+
+func CommaJoin(vList)
+	tOut = ""
+	nCount = Len(vList)
+	for i = 1 to nCount
+		if i > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + vList[i]
+	end
+	return tOut
+end
+
+func JsAll(vList)
+	vOut = []
+	nCount = Len(vList)
+	for i = 1 to nCount
+		Add(vOut, Js(vList[i]))
+	end
+	return vOut
+end
+
+func EscAll(vList)
+	vOut = []
+	nCount = Len(vList)
+	for i = 1 to nCount
+		Add(vOut, Esc(vList[i]))
+	end
+	return vOut
+end
+
+# an inputs answer: its head ({"exhaustive":..,"of":..), then the inputs, then each input's text; the inputs are
+# JSON texts already (InsRaw), or written with ' and ~ (Ins)
+func InsRaw(tHead, vJson)
+	return Js(tHead) + Js(",'inputs':[") + CommaJoin(vJson) + Js("],'texts':[") + CommaJoin(EscAll(vJson)) + "]}"
+end
+
+func Ins(tHead, vIns)
+	return InsRaw(tHead, JsAll(vIns))
+end
+
+# a shrink answer: the candidates, then each candidate's text
+func CandsRaw(vJson)
+	return Js("{'candidates':[") + CommaJoin(vJson) + Js("],'texts':[") + CommaJoin(EscAll(vJson)) + "]}"
+end
+
+func Cands(vIns)
+	return CandsRaw(JsAll(vIns))
+end
+
+# the times tNeedle occurs in tHay
+func Count(tHay, tNeedle)
+	return Floor((Len(tHay) - Len(SubStr(tHay, tNeedle, ""))) / Len(tNeedle))
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "testoor_t2_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkChildRefused(tWhat, tCase, tKind)
+	Judge(tWhat, Child(tCase), tKind)
+end
+
+func ChkChildAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + Left(tGot, 300) + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (1) --------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	try
+		Chk("stzenginetestoorproperty answers: a record's line", P("{'op':'line','record':{'held':true,'id':'P','tried':2}}"), Js("[testoor property {'id':'P','tried':2,'exhaustive':false,'held':true}]"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetestoorproperty raised: " + e
+	end
+end
+
+# ---- scene 1: the record's line (45) ------------------------------------------------------------------------------------
+# {"op":"line","record":{..}} -> [testoor property {..}]: id, nodes, domain, seed, tried, of, exhaustive, held, and when
+# the property did not hold its counterexample and shrinks, each only when it has something to say.
+
+func Seed(tSeed, tWant)
+	ChkP("a seed of " + tSeed + " is written " + tWant, "{'op':'line','record':{'id':'S','seed':" + tSeed + ",'tried':1,'held':true}}", Js("[testoor property {'id':'S','seed':" + tWant + ",'tried':1,'exhaustive':false,'held':true}]"))
+end
+
+func SceneLine
+	ChkP("the Zig's own case: the keys in the core's order", "{'op':'line','record':{'held':true,'id':'P','tried':2,'of':2,'exhaustive':true,'domain':'a one x|y'}}", Js("[testoor property {'id':'P','domain':'a one x|y','tried':2,'of':2,'exhaustive':true,'held':true}]"))
+	ChkP("a property that did not hold: its seed, counterexample and shrinks", "{'op':'line','record':{'held':false,'tried':3,'id':'SQ','counterexample':{'n':8},'shrinks':5,'seed':7}}", Js("[testoor property {'id':'SQ','seed':7,'tried':3,'exhaustive':false,'held':false,'counterexample':{'n':8},'shrinks':5}]"))
+	ChkP("a property that held: its counterexample and shrinks are dropped", "{'op':'line','record':{'id':'H','tried':2,'held':true,'counterexample':{'n':1},'shrinks':4}}", Js("[testoor property {'id':'H','tried':2,'exhaustive':false,'held':true}]"))
+	ChkP("every key; a node that is no text is dropped", "{'op':'line','record':{'id':'SQUARE-UNDER-50','nodes':['stzMath.Square',5,'b'],'domain':'n int 0..100','seed':7,'tried':3,'of':101,'exhaustive':false,'held':false,'counterexample':{'n':8},'shrinks':5}}", Js("[testoor property {'id':'SQUARE-UNDER-50','nodes':['stzMath.Square','b'],'domain':'n int 0..100','seed':7,'tried':3,'of':101,'exhaustive':false,'held':false,'counterexample':{'n':8},'shrinks':5}]"))
+	ChkP("nodes that are no list are an empty list; a domain that is no text and a seed that is no number are dropped", "{'op':'line','record':{'id':'N','nodes':5,'domain':7,'seed':'7','tried':0,'held':true}}", Js("[testoor property {'id':'N','nodes':[],'tried':0,'exhaustive':false,'held':true}]"))
+	ChkP("an of of 1.5 and shrinks of -1 are dropped", "{'op':'line','record':{'id':'O','tried':1,'of':1.5,'held':false,'shrinks':-1}}", Js("[testoor property {'id':'O','tried':1,'exhaustive':false,'held':false}]"))
+	ChkP("an of of 0 and shrinks of 0 are kept", "{'op':'line','record':{'id':'Z','tried':0,'of':0,'held':false,'shrinks':0}}", Js("[testoor property {'id':'Z','tried':0,'of':0,'exhaustive':false,'held':false,'shrinks':0}]"))
+	ChkP("exhaustive is any number but 0: 2.5 is true", "{'op':'line','record':{'id':'E','tried':1,'held':true,'exhaustive':2.5}}", Js("[testoor property {'id':'E','tried':1,'exhaustive':true,'held':true}]"))
+	ChkP("exhaustive written as a text is false", "{'op':'line','record':{'id':'E','tried':1,'held':true,'exhaustive':'yes'}}", Js("[testoor property {'id':'E','tried':1,'exhaustive':false,'held':true}]"))
+	ChkP("tried may be 8999999999999999, the last whole number below 9e15", "{'op':'line','record':{'id':'T','tried':8999999999999999,'held':true}}", Js("[testoor property {'id':'T','tried':8999999999999999,'exhaustive':false,'held':true}]"))
+	ChkP("tried of -0 is 0", "{'op':'line','record':{'id':'T','tried':-0,'held':true}}", Js("[testoor property {'id':'T','tried':0,'exhaustive':false,'held':true}]"))
+	ChkP("a counterexample written back: 1.5 with two decimals, -0 as 0, an overflowing number as inf, members in order, a member twice twice", "{'op':'line','record':{'id':'C','tried':1,'held':false,'counterexample':{'n':1.5,'m':-0,'k':1e999,'j':[1,2.25,true,false,null,'x'],'o':{},'a':1,'a':2}}}", Js("[testoor property {'id':'C','tried':1,'exhaustive':false,'held':false,'counterexample':{'n':1.50,'m':0,'k':inf,'j':[1,2.25,true,false,null,'x'],'o':{},'a':1,'a':2}}]"))
+	ChkP("a counterexample of null is written null", "{'op':'line','record':{'id':'C','tried':1,'held':false,'counterexample':null}}", Js("[testoor property {'id':'C','tried':1,'exhaustive':false,'held':false,'counterexample':null}]"))
+	ChkP("a text counterexample: the five escapes, every other byte raw (a backspace, a slash, an e acute)", "{'op':'line','record':{'id':'X','tried':1,'held':false,'counterexample':'q~'b~~c~td~ne~rf~bg~/h~u00e9'}}", Js("[testoor property {'id':'X','tried':1,'exhaustive':false,'held':false,'counterexample':'q~'b~~c~td~ne~rf") + Char(8) + "g/h" + $tEacute + Js("'}]"))
+	ChkP("an id of bytes above 32 is kept as it is: an e acute and the byte 127", "{'op':'line','record':{'id':'A" + $tEacute + Char(127) + "','tried':1,'held':true}}", Js("[testoor property {'id':'A" + $tEacute + Char(127) + "','tried':1,'exhaustive':false,'held':true}]"))
+	ChkP("a member written twice: the first is read", "{'op':'line','record':{'id':'A','id':'B','tried':1,'tried':2,'held':true}}", Js("[testoor property {'id':'A','tried':1,'exhaustive':false,'held':true}]"))
+	ChkP("a record's members are named with their case: ID is not id", "{'op':'line','record':{'ID':'A','id':'B','tried':1,'held':true}}", Js("[testoor property {'id':'B','tried':1,'exhaustive':false,'held':true}]"))
+	# a number as Ring prints it: whole below 9e18 as an integer, else two decimals rounded on the exact binary value
+	Seed("0.5", "0.50")
+	Seed("2.675", "2.67")
+	Seed("0.125", "0.12")
+	Seed("0.375", "0.38")
+	Seed("-1.5", "-1.50")
+	Seed("1e20", "100000000000000000000.00")
+	Seed("9e18", "9000000000000000000.00")
+	Seed("8999999999999998976", "8999999999999998976")
+	Seed("-1e-300", "-0.00")
+	Seed("0.005", "0.01")
+	Seed("-0", "0")
+	Seed("1e999", "inf")
+	Seed("-1e999", "-inf")
+	Seed("5192296858534827628530496329220096", "5192296858534827628530496329220096.00")
+	# 2^113: the Zig shifts a whole value by at most 2^60, so it prints 2^112 (TESTOOR-FMTNUMBIG-01, kept as the Zig is)
+	Seed("10384593717069655257060992658440192", "5192296858534827628530496329220096.00")
+	ChkBad("no record", "{'op':'line'}", $kRequest)
+	ChkBad("a record that is no object", "{'op':'line','record':[1]}", $kRequest)
+	ChkBad("an id with a space", "{'op':'line','record':{'id':'a b','tried':1,'held':true}}", $kRequest)
+	ChkBad("an empty id", "{'op':'line','record':{'id':'','tried':1,'held':true}}", $kRequest)
+	ChkBad("an id with a TAB", "{'op':'line','record':{'id':'a~tb','tried':1,'held':true}}", $kRequest)
+	ChkBad("an id that is a number", "{'op':'line','record':{'id':5,'tried':1,'held':true}}", $kRequest)
+	ChkBad("held that is a number", "{'op':'line','record':{'id':'A','tried':1,'held':1}}", $kRequest)
+	ChkBad("no held", "{'op':'line','record':{'id':'A','tried':1}}", $kRequest)
+	ChkBad("tried of 1.5", "{'op':'line','record':{'id':'A','tried':1.5,'held':true}}", $kRequest)
+	ChkBad("tried of -1", "{'op':'line','record':{'id':'A','tried':-1,'held':true}}", $kRequest)
+	ChkBad("tried of 9e15, not below 9e15", "{'op':'line','record':{'id':'A','tried':9e15,'held':true}}", $kRequest)
+	ChkBad("tried written as a text", "{'op':'line','record':{'id':'A','tried':'3','held':true}}", $kRequest)
+	ChkBad("tried of true", "{'op':'line','record':{'id':'A','tried':true,'held':true}}", $kRequest)
+end
+
+# ---- scene 2: every value of a domain, in order (14) ------------------------------------------------------------------------
+# {"op":"inputs",..} when the domain has no more values than the tries: every one, the last dimension changing fastest.
+
+func SceneEvery
+	ChkP("the Zig's own case: a choice of two, both", "{'op':'inputs','domain':'a one x|y','seed':1,'tries':5}", Js("{'exhaustive':true,'of':2,'inputs':[{'a':'x'},{'a':'y'}],'texts':['{~'a~':~'x~'}','{~'a~':~'y~'}']}"))
+	ChkP("two dimensions, the last changing fastest", "{'op':'inputs','domain':'a int 0..2; b one x|y','tries':6}", Ins("{'exhaustive':true,'of':6", ["{'a':0,'b':'x'}", "{'a':0,'b':'y'}", "{'a':1,'b':'x'}", "{'a':1,'b':'y'}", "{'a':2,'b':'x'}", "{'a':2,'b':'y'}"]))
+	vDec = []
+	for i = 0 to 25
+		tTwo = String(i)
+		if i < 10
+			tTwo = "0" + tTwo
+		end
+		Add(vDec, "{'rate':'0." + tTwo + "'}")
+	end
+	ChkP("a dec is exact: 26 hundredths from 0.00 to 0.25, each a text", "{'op':'inputs','domain':'rate dec 0..0.25 step 0.01','seed':42,'tries':100}", Ins("{'exhaustive':true,'of':26", vDec))
+	ChkP("a list by length, then element by element, the last fastest", "{'op':'inputs','domain':'xs list 0..2 of int 0..1','seed':1,'tries':10}", Ins("{'exhaustive':true,'of':7", ["{'xs':[]}", "{'xs':[0]}", "{'xs':[1]}", "{'xs':[0,0]}", "{'xs':[0,1]}", "{'xs':[1,0]}", "{'xs':[1,1]}"]))
+	ChkP("an either: the first alternative's values, then the second's", "{'op':'inputs','domain':'x either int 0..2 or text 0..1 of ~'ab~'','tries':6}", Ins("{'exhaustive':true,'of':6", ["{'x':0}", "{'x':1}", "{'x':2}", "{'x':''}", "{'x':'a'}", "{'x':'b'}"]))
+	ChkP("a dec below zero: the grid from A, stopping at the last value not above B", "{'op':'inputs','domain':'r dec -0.3..0.25 step 0.1','tries':6}", Ins("{'exhaustive':true,'of':6", ["{'r':'-0.30'}", "{'r':'-0.20'}", "{'r':'-0.10'}", "{'r':'0.00'}", "{'r':'0.10'}", "{'r':'0.20'}"]))
+	ChkP("a dec with no decimals is written without a point, as a text", "{'op':'inputs','domain':'r dec 1..10 step 3','tries':4}", Ins("{'exhaustive':true,'of':4", ["{'r':'1'}", "{'r':'4'}", "{'r':'7'}", "{'r':'10'}"]))
+	ChkP("options holding a quote and a backslash: escaped once in an input, twice in its text", "{'op':'inputs','domain':'q one a~'b|c~~d','tries':2}", Ins("{'exhaustive':true,'of':2", ["{'q':'a~'b'}", "{'q':'c~~d'}"]))
+	ChkP("an alphabet written in quotes, of one letter outside ASCII", "{'op':'inputs','domain':'s text 0..1 of ~'" + $tEacute + "~'','tries':2}", Ins("{'exhaustive':true,'of':2", ["{'s':''}", "{'s':'" + $tEacute + "'}"]))
+	ChkP("as many tries as values: every value", "{'op':'inputs','domain':'n int 1..3','tries':3}", Ins("{'exhaustive':true,'of':3", ["{'n':1}", "{'n':2}", "{'n':3}"]))
+	ChkP("2^26 by 2^27 values: of is 2^53, and one try is the origin", "{'op':'inputs','domain':'a int 1..67108864; b int 1..134217728','tries':1}", Ins("{'exhaustive':false,'of':9007199254740992", ["{'a':1,'b':1}"]))
+	ChkP("2^53 + 1 values: no of", "{'op':'inputs','domain':'a int 0..9007199254740992','tries':1}", Ins("{'exhaustive':false", ["{'a':0}"]))
+	ChkP("texts of up to 12 mixed letters: no of; the origin is the empty text", "{'op':'inputs','domain':'s text 0..12 of mixed','tries':1}", Ins("{'exhaustive':false", ["{'s':''}"]))
+	ChkP("a million tries on two values: the two", "{'op':'inputs','domain':'a one x|y','tries':1000000}", Js("{'exhaustive':true,'of':2,'inputs':[{'a':'x'},{'a':'y'}],'texts':['{~'a~':~'x~'}','{~'a~':~'y~'}']}"))
+end
+
+# ---- scene 3: origins, and seeded draws (12) ----------------------------------------------------------------------------
+# More values than tries: the origin first (each dimension's simplest value), then tries - 1 draws, dimension k of
+# draw j from the stream j * 1024 + k of the seed's 64 bits.
+
+func SceneDraws
+	tOrigin = "{'n':3,'r':'0.03','s':'" + $tAlpha + $tAlpha + "','xs':[5,5],'x':'" + $tAlef + "','m':-3,'ls':[['p','p']]}"
+	ChkP("the origin of each kind: the int nearest 0, the dec nearest 0, the shortest text and list of the first letter and element, an either's first alternative", "{'op':'inputs','domain':'n int 3..9; r dec -0.27..0.3 step 0.1; s text 2..5 of greek; xs list 2..3 of int 5..9; x either text 1..2 of hebrew or int 0..3; m int -9..-3; ls list 1..2 of list 2..2 of one p|q','tries':1}", Ins("{'exhaustive':false,'of':6818830200000000", [tOrigin]))
+	ChkP("a dec's origin: -0.05 and 0.05 are as near 0, and the lower is taken", "{'op':'inputs','domain':'r dec -0.25..0.3 step 0.1','tries':1}", Ins("{'exhaustive':false,'of':6", ["{'r':'-0.05'}"]))
+	ChkP("a dec wholly below 0: its origin is its last value", "{'op':'inputs','domain':'r dec -1..-0.5 step 0.25','tries':1}", Ins("{'exhaustive':false,'of':3", ["{'r':'-0.50'}"]))
+	ChkP("seed 7: the origin and three draws of one int", "{'op':'inputs','domain':'n int 0..1000000','seed':7,'tries':4}", Js("{'exhaustive':false,'of':1000001,'inputs':[{'n':0},{'n':33774},{'n':77376},{'n':554350}],'texts':['{~'n~':0}','{~'n~':33774}','{~'n~':77376}','{~'n~':554350}']}"))
+	ChkP("seed 42: greek texts and lists of ints, a length drawn before its letters", "{'op':'inputs','domain':'s text 0..4 of greek; xs list 0..3 of int -5..5','seed':42,'tries':3}", Js("{'exhaustive':false,'of':595703064,'inputs':[{'s':'','xs':[]},{'s':'") + Char(206) + Char(191) + Char(206) + Char(191) + Char(206) + Char(187) + Char(207) + Char(132) + Js("','xs':[]},{'s':'") + Char(207) + Char(134) + Char(207) + Char(131) + Char(207) + Char(130) + Char(206) + Char(189) + Js("','xs':[-4,0]}],'texts':['{~'s~':~'~',~'xs~':[]}','{~'s~':~'") + Char(206) + Char(191) + Char(206) + Char(191) + Char(206) + Char(187) + Char(207) + Char(132) + Js("~',~'xs~':[]}','{~'s~':~'") + Char(207) + Char(134) + Char(207) + Char(131) + Char(207) + Char(130) + Char(206) + Char(189) + Js("~',~'xs~':[-4,0]}']}"))
+	ChkP("seed 0.5: an either, a choice and a dec", "{'op':'inputs','domain':'x either int 0..9 or text 1..2 of ascii; a one p|q|r; r dec 0..1 step 0.25','seed':0.5,'tries':4}", Js("{'exhaustive':false,'of':136950,'inputs':[{'x':0,'a':'p','r':'0.00'},{'x':8,'a':'r','r':'0.25'},{'x':'C','a':'q','r':'0.75'},{'x':5,'a':'p','r':'0.25'}],'texts':['{~'x~':0,~'a~':~'p~',~'r~':~'0.00~'}','{~'x~':8,~'a~':~'r~',~'r~':~'0.25~'}','{~'x~':~'C~',~'a~':~'q~',~'r~':~'0.75~'}','{~'x~':5,~'a~':~'p~',~'r~':~'0.25~'}']}"))
+	ChkP("no seed is seed 0", "{'op':'inputs','domain':'n int 0..1000000','tries':2}", Js("{'exhaustive':false,'of':1000001,'inputs':[{'n':0},{'n':490040}],'texts':['{~'n~':0}','{~'n~':490040}']}"))
+	ChkP("seed -0 is not seed 0: its bits differ", "{'op':'inputs','domain':'n int 0..1000000','seed':-0,'tries':2}", Js("{'exhaustive':false,'of':1000001,'inputs':[{'n':0},{'n':876296}],'texts':['{~'n~':0}','{~'n~':876296}']}"))
+	ChkP("seed 1", "{'op':'inputs','domain':'n int 0..1000000','seed':1,'tries':2}", Js("{'exhaustive':false,'of':1000001,'inputs':[{'n':0},{'n':577889}],'texts':['{~'n~':0}','{~'n~':577889}']}"))
+	ChkP("seed true is read as 1", "{'op':'inputs','domain':'n int 0..1000000','seed':true,'tries':2}", Js("{'exhaustive':false,'of':1000001,'inputs':[{'n':0},{'n':577889}],'texts':['{~'n~':0}','{~'n~':577889}']}"))
+	ChkP("the whole i64 range: a draw is the generator's 64 bits, from the least i64", "{'op':'inputs','domain':'a int -9223372036854775808..9223372036854775807','seed':1,'tries':2}", Js("{'exhaustive':false,'inputs':[{'a':0},{'a':-8304644949650029441}],'texts':['{~'a~':0}','{~'a~':-8304644949650029441}']}"))
+	ChkP("seed 1: lists of mixed items, ints and hebrew texts", "{'op':'inputs','domain':'xs list 0..4 of either int 0..9 or text 0..2 of hebrew','seed':1,'tries':3}", Js("{'exhaustive':false,'of':346535754241,'inputs':[{'xs':[]},{'xs':[8,'") + Char(215) + Char(157) + Char(215) + Char(168) + Js("']},{'xs':['") + Char(215) + Char(147) + Js("',3,7]}],'texts':['{~'xs~':[]}','{~'xs~':[8,~'") + Char(215) + Char(157) + Char(215) + Char(168) + Js("~']}','{~'xs~':[~'") + Char(215) + Char(147) + Js("~',3,7]}']}"))
+end
+
+# ---- scene 4: shrinking (38) ------------------------------------------------------------------------------------------------
+# {"op":"shrink","domain":..,"input":{..}} -> the candidates simpler than the input, simplest first.
+
+func SceneShrink
+	ChkP("the Zig's own case: 4 toward 0 by halving the distance", "{'op':'shrink','domain':'n int 0..4','input':{'n':4}}", Js("{'candidates':[{'n':0},{'n':2},{'n':3}],'texts':['{~'n~':0}','{~'n~':2}','{~'n~':3}']}"))
+	ChkP("100 toward 0", "{'op':'shrink','domain':'n int 0..100','input':{'n':100}}", Cands(["{'n':0}", "{'n':50}", "{'n':75}", "{'n':88}", "{'n':94}", "{'n':97}", "{'n':99}"]))
+	ChkP("-4 toward 0", "{'op':'shrink','domain':'n int -5..5','input':{'n':-4}}", Cands(["{'n':0}", "{'n':-2}", "{'n':-3}"]))
+	ChkP("9 toward 3, the bound nearest 0", "{'op':'shrink','domain':'n int 3..9','input':{'n':9}}", Cands(["{'n':3}", "{'n':6}", "{'n':8}"]))
+	ChkP("a choice shrinks to the options before it; a key is read without its case", "{'op':'shrink','domain':'algo one quick|merge|heap','input':{'ALGO':'heap'}}", Cands(["{'algo':'quick'}", "{'algo':'merge'}"]))
+	ChkP("a text: shorter first, then earlier letters", "{'op':'shrink','domain':'s text 0..5 of ascii','input':{'s':'ab'}}", Cands(["{'s':''}", "{'s':'a'}", "{'s':'b'}", "{'s':'aa'}"]))
+	ChkP("a list: shorter first, then each element by its own kind", "{'op':'shrink','domain':'xs list 0..5 of int 0..9','input':{'xs':[3,1]}}", Cands(["{'xs':[]}", "{'xs':[3]}", "{'xs':[1]}", "{'xs':[0,1]}", "{'xs':[2,1]}", "{'xs':[3,0]}"]))
+	ChkP("a list of lists", "{'op':'shrink','domain':'ls list 0..2 of list 0..1 of int 0..1','input':{'ls':[[1]]}}", Cands(["{'ls':[]}", "{'ls':[[]]}", "{'ls':[[0]]}"]))
+	ChkP("an either: an earlier alternative's origin first, then within its own kind", "{'op':'shrink','domain':'x either int 0..2 or text 0..1 of ~'ab~'','input':{'x':'b'}}", Cands(["{'x':0}", "{'x':''}", "{'x':'a'}"]))
+	ChkP("two lists: each alone, then an element out of both, the same position first", "{'op':'shrink','domain':'x list 0..3 of int 0..1; y list 0..3 of int 0..1','input':{'x':[1,0],'y':[0,1]}}", Cands(["{'x':[],'y':[0,1]}", "{'x':[1],'y':[0,1]}", "{'x':[0],'y':[0,1]}", "{'x':[0,0],'y':[0,1]}", "{'x':[1,0],'y':[]}", "{'x':[1,0],'y':[0]}", "{'x':[1,0],'y':[1]}", "{'x':[1,0],'y':[0,0]}", "{'x':[0],'y':[1]}", "{'x':[1],'y':[0]}", "{'x':[0],'y':[0]}", "{'x':[1],'y':[1]}"]))
+	tZeros = "[" + Copy("0,", 24) + "0]"
+	try
+		tGot = P("{'op':'shrink','domain':'x list 0..30 of int 0..0; y list 0..30 of int 0..0','input':{'x':" + tZeros + ",'y':" + tZeros + "}}")
+		Chk("two lists of 25: 3 candidates each alone, then 400 together and no more", Count(tGot, Js("{'x':")), 406)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL two lists of 25 -- raised: " + e
+	end
+	ChkP("the mixed alphabet: every ASCII letter before the first accented one (a grave is its 96th)", "{'op':'shrink','domain':'s text 1..1 of mixed','input':{'s':'" + Char(195) + Char(160) + "'}}", CandsRaw([Js("{'s':'a'}"), Js("{'s':'W'}"), Js("{'s':'*'}"), Js("{'s':'@'}"), Js("{'s':'`'}"), Js("{'s':'}'}"), Js("{'s':'") + Char(126) + Js("'}")]))
+	ChkP("the ascii alphabet: letters, digits, the space, then the other printable bytes; a quote escaped", "{'op':'shrink','domain':'s text 1..1 of ascii','input':{'s':'#'}}", Cands(["{'s':'a'}", "{'s':'H'}", "{'s':'X'}", "{'s':'5'}", "{'s':'9'}", "{'s':'!'}", "{'s':'~''}"]))
+	ChkP("an int sent back as a numeric text: spaces trimmed, 0x20 is 32", "{'op':'shrink','domain':'n int 0..40','input':{'n':' 0x20 '}}", Cands(["{'n':0}", "{'n':16}", "{'n':24}", "{'n':28}", "{'n':30}", "{'n':31}"]))
+	ChkP("an int sent back as the empty text is 0: nothing is simpler", "{'op':'shrink','domain':'n int 0..4','input':{'n':''}}", Cands([]))
+	ChkP("a dec sent back as a number: 0.07 is 7 hundredths", "{'op':'shrink','domain':'rate dec 0..0.25 step 0.01','input':{'rate':0.07}}", Cands(["{'rate':'0.00'}", "{'rate':'0.04'}", "{'rate':'0.06'}"]))
+	ChkP("a dec sent back as -0 is 0: nothing is simpler", "{'op':'shrink','domain':'rate dec 0..0.25 step 0.01','input':{'rate':-0}}", Cands([]))
+	ChkP("a letter outside the alphabet is read, and kept as it is", "{'op':'shrink','domain':'s text 0..5 of ascii','input':{'s':'" + $tEacute + "'}}", Cands(["{'s':''}"]))
+	ChkP("two keys equal without case: the first is read", "{'op':'shrink','domain':'n int 0..4','input':{'n':1,'N':3}}", Cands(["{'n':0}"]))
+	ChkP("a whole number written with a point", "{'op':'shrink','domain':'n int 0..4','input':{'n':4.0}}", Cands(["{'n':0}", "{'n':2}", "{'n':3}"]))
+	ChkBad("an int outside its bounds", "{'op':'shrink','domain':'n int 0..4','input':{'n':9}}", $kDomain)
+	ChkBad("a dec off the grid", "{'op':'shrink','domain':'rate dec 0..0.25 step 0.01','input':{'rate':'0.005'}}", $kDomain)
+	ChkBad("a dec past the end", "{'op':'shrink','domain':'rate dec 0..0.25 step 0.01','input':{'rate':'0.26'}}", $kDomain)
+	ChkBad("a dec written with more decimals than its domain's, 0.070", "{'op':'shrink','domain':'rate dec 0..0.25 step 0.01','input':{'rate':'0.070'}}", $kDomain)
+	ChkBad("a list's element outside its kind", "{'op':'shrink','domain':'xs list 0..5 of int 0..9','input':{'xs':[3,10]}}", $kDomain)
+	ChkBad("a list too long", "{'op':'shrink','domain':'xs list 0..5 of int 0..9','input':{'xs':[1,1,1,1,1,1]}}", $kDomain)
+	ChkBad("a number for a list", "{'op':'shrink','domain':'xs list 0..5 of int 0..9','input':{'xs':3}}", $kDomain)
+	ChkBad("a dimension missing from the input", "{'op':'shrink','domain':'n int 0..4','input':{'m':1}}", $kDomain)
+	ChkBad("an input that is no object", "{'op':'shrink','domain':'n int 0..4','input':[4]}", $kDomain)
+	ChkBad("an int sent back as 4.5", "{'op':'shrink','domain':'n int 0..4','input':{'n':'4.5'}}", $kDomain)
+	ChkBad("an int sent back as an overflowing number", "{'op':'shrink','domain':'n int 0..4','input':{'n':1e999}}", $kDomain)
+	ChkBad("an int sent back as true", "{'op':'shrink','domain':'n int 0..4','input':{'n':true}}", $kDomain)
+	ChkBad("a choice sent back as a number", "{'op':'shrink','domain':'algo one quick|merge|heap','input':{'algo':5}}", $kDomain)
+	ChkBad("a text sent back as a number", "{'op':'shrink','domain':'s text 0..5 of ascii','input':{'s':5}}", $kDomain)
+	ChkBad("a text that is no UTF-8 (the byte 255)", "{'op':'shrink','domain':'s text 0..5 of ascii','input':{'s':'" + Char(255) + "'}}", $kDomain)
+	ChkBad("a text holding a lone surrogate", "{'op':'shrink','domain':'s text 0..5 of ascii','input':{'s':'~ud800'}}", $kDomain)
+	ChkBad("a text too long in letters, not bytes: two e acutes where one is the most", "{'op':'shrink','domain':'s text 0..1 of latin','input':{'s':'" + $tEacute + $tEacute + "'}}", $kDomain)
+	ChkBad("no input", "{'op':'shrink','domain':'n int 0..4'}", $kRequest)
+end
+
+# ---- scene 5: reading a domain (40) -----------------------------------------------------------------------------------------
+
+func SceneDomains
+	ChkP("spaces around every part, and an empty dimension, are read", "{'op':'inputs','domain':'  n   int   0..3  ;  ; b one  x | y  ','tries':1}", Ins("{'exhaustive':false,'of':8", ["{'n':0,'b':'x'}"]))
+	ChkP("an int bound with a plus and an underscore, as Zig reads an integer", "{'op':'inputs','domain':'n int +1..1_000','tries':1}", Ins("{'exhaustive':false,'of':1000", ["{'n':1}"]))
+	ChkP("one value: -0..0", "{'op':'inputs','domain':'n int -0..0','tries':1}", Ins("{'exhaustive':true,'of':1", ["{'n':0}"]))
+	ChkP("spaces around the two points", "{'op':'inputs','domain':'n int 3 .. 5','tries':3}", Ins("{'exhaustive':true,'of':3", ["{'n':3}", "{'n':4}", "{'n':5}"]))
+	ChkP("0...5 is 0 to .5; a step of .5", "{'op':'inputs','domain':'r dec 0...5 step .5','tries':2}", Ins("{'exhaustive':true,'of':2", ["{'r':'0.0'}", "{'r':'0.5'}"]))
+	ChkP("a step that does not reach B: the grid stops below it", "{'op':'inputs','domain':'r dec 0..1 step 0.3','tries':4}", Ins("{'exhaustive':true,'of':4", ["{'r':'0.0'}", "{'r':'0.3'}", "{'r':'0.6'}", "{'r':'0.9'}"]))
+	ChkP("a name beginning with an underscore", "{'op':'inputs','domain':'_a int 0..1','tries':2}", Ins("{'exhaustive':true,'of':2", ["{'_a':0}", "{'_a':1}"]))
+	ChkP("an either of three kinds", "{'op':'inputs','domain':'x either int 0..1 or one a|b or text 0..0 of ascii','tries':5}", Ins("{'exhaustive':true,'of':5", ["{'x':0}", "{'x':1}", "{'x':'a'}", "{'x':'b'}", "{'x':''}"]))
+	ChkP("a list of lists: 1 + 3 + 9 values", "{'op':'inputs','domain':'ls list 0..2 of list 0..1 of int 0..1','tries':1}", Ins("{'exhaustive':false,'of':13", ["{'ls':[]}"]))
+	ChkP("a list of unbounded texts: no of", "{'op':'inputs','domain':'ws list 0..3 of text 0..9 of mixed','tries':1}", Ins("{'exhaustive':false", ["{'ws':[]}"]))
+	ChkP("the mixed alphabet has 460 letters, a first", "{'op':'inputs','domain':'s text 1..1 of mixed','tries':1}", Ins("{'exhaustive':false,'of':460", ["{'s':'a'}"]))
+	ChkP("a dec from 0 to the largest i64", "{'op':'inputs','domain':'x dec 0..9223372036854775807 step 1','tries':1}", Ins("{'exhaustive':false", ["{'x':'0'}"]))
+	ChkP("1,000 nested lists are read", "{'op':'shrink','domain':'x " + Copy("list 0..1 of ", 1000) + "int 0..1','input':{'x':[]}}", Cands([]))
+	BadDomain("an alphabet nobody knows", "s text 0..3 of klingon")
+	BadDomain("bounds the wrong way round", "n int 5..1")
+	BadDomain("two names equal without case", "n int 0..1; N one a|b")
+	BadDomain("a name beginning with a digit", "9n int 0..1")
+	BadDomain("a list with no element kind", "xs list 0..3 of")
+	BadDomain("an either inside an either", "x either int 0..1 or either int 0..1 or int 2..3")
+	BadDomain("an either of one alternative", "x either int 0..1")
+	BadDomain("an empty domain", "")
+	BadDomain("a domain of empty dimensions", " ; ; ")
+	BadDomain("a name alone", "n")
+	BadDomain("a kind nobody knows", "n float 0..1")
+	BadDomain("a bound that is no integer", "n int 0..1x")
+	BadDomain("a step of 0", "r dec 0..1 step 0")
+	BadDomain("ten decimals", "r dec 0..1 step 0.0000000001")
+	BadDomain("a dec the wrong way round", "r dec 1..0 step 0.1")
+	BadDomain("an empty option", "a one x||y")
+	BadDomain("an option twice", "a one x|x")
+	BadDomain("texts longer than 10000", "s text 0..10001 of ascii")
+	BadDomain("a list shorter than 0", "xs list -1..2 of int 0..1")
+	BadDomain("an alphabet of no letter", "s text 0..2 of ~'~'")
+	BadDomain("an alphabet with a letter twice", "s text 0..2 of ~'aa~'")
+	BadDomain("a name with a minus", "n-x int 0..1")
+	BadDomain("an int bound past i64", "n int 0..9223372036854775808")
+	BadDomain("a dec bound past i64 once in tenths", "x dec 0..922337203685477581 step 0.1")
+	BadDomain("a kind in capitals", "n INT 0..1")
+	ChkBad("a domain that is no text", "{'op':'inputs','domain':5,'tries':1}", $kDomain)
+	# this port's bound: a dimension holds at most 1,000 kinds nested in its own (the Zig has no bound but its stack)
+	ChkBad("1,001 nested lists are refused", "{'op':'shrink','domain':'x " + Copy("list 0..1 of ", 1001) + "int 0..1','input':{'x':[]}}", $kDomain)
+end
+
+# ---- scene 6: the request rule, and deep requests (24) ------------------------------------------------------------------
+
+func SceneRequestRule
+	tGot = ""
+	try
+		tGot = "ANSWER " + String(stzenginetestoorproperty(5))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("property(5): a number is no request", tGot, "")
+	try
+		tGot = "ANSWER " + String(stzenginetestoorproperty())
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("property(): the request missing", tGot, "")
+	try
+		tGot = "ANSWER " + String(stzenginetestoorproperty("{}", "{}"))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("property({}, {}): two arguments", tGot, "")
+	ChkBad("a request that is no JSON", "{bad", $kJson)
+	ChkBad("a request that is an array", "[1]", $kRequest)
+	ChkBad("an empty request", "{}", $kRequest)
+	ChkBad("no op", "{'domain':'n int 0..1'}", $kRequest)
+	ChkBad("the Zig's own case: an operation nobody knows", "{'op':'guess','domain':'n int 0..4'}", $kRequest)
+	ChkBad("an operation nobody knows, on an empty domain: the domain is read first", "{'op':'guess','domain':''}", $kDomain)
+	ChkBad("an operation nobody knows, and no domain", "{'op':'guess'}", $kRequest)
+	ChkBad("an op that is a number", "{'op':5,'domain':'n int 0..4'}", $kRequest)
+	ChkBad("inputs without tries", "{'op':'inputs','domain':'n int 0..4'}", $kRequest)
+	ChkBad("inputs without tries, on a domain the wrong way round: the domain is read first", "{'op':'inputs','domain':'n int 9..1'}", $kDomain)
+	ChkBad("tries of 0", "{'op':'inputs','domain':'n int 0..4','tries':0}", $kRequest)
+	ChkBad("tries of 1000001", "{'op':'inputs','domain':'n int 0..4','tries':1000001}", $kRequest)
+	ChkBad("tries of 1.5", "{'op':'inputs','domain':'n int 0..4','tries':1.5}", $kRequest)
+	ChkBad("tries written as a text", "{'op':'inputs','domain':'n int 0..4','tries':'5'}", $kRequest)
+	ChkBad("inputs without a domain", "{'op':'inputs','tries':1}", $kRequest)
+	ChkBad("shrink without a domain", "{'op':'shrink','input':{'n':1}}", $kRequest)
+	ChkChildRefused("a dec bound of 2^63, one past i64 (child)", "decbig", $kDomain)
+	ChkChildRefused("a dec whose span, 10^19, passes i64 (child)", "decspan", $kDomain)
+	ChkChildRefused("a domain nested 200,000 lists deep (child)", "deepdomain", $kDomain)
+	ChkChildAnswer("a counterexample nested 200,000 arrays deep, written back whole (child)", "deepce", "400089 same")
+	try
+		P("{bad")
+	catch e
+		tGot = ""
+	end
+	ChkP("after a refusal the library answers the next call", "{'op':'inputs','domain':'a one x|y','tries':5}", Js("{'exhaustive':true,'of':2,'inputs':[{'a':'x'},{'a':'y'}],'texts':['{~'a~':~'x~'}','{~'a~':~'y~'}']}"))
+end

@@ -1,0 +1,76 @@
+# string_refusal_e.haro -- one child case of part E of the string guard, run as a child process
+#
+# FROZEN with string_guard.haro once part E's cases are written (stzlib-rust batch 5, 2026-12-03). It loads the library
+# STZ_STRING_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro string_refusal_e.haro <case>
+#
+# palcut and groupcut make a string that is not UTF-8 with part A's stzenginestringinsert, which writes its bytes as
+# they are: E2 61 62 (a lead byte announcing three bytes, then two ASCII letters) and 80 80 (two continuation bytes).
+
+LoadLib(SysGet("STZ_STRING_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = stzenginestring("abc")
+	if tCase = "fractype"
+		xA = stzenginestringisonlytype(xH, 1.5)
+	elseif tCase = "bigtype"
+		xA = stzenginestringisonlytype(xH, 2147483648)
+	elseif tCase = "bigcp"
+		xA = stzenginestringcontainschar(xH, 2147483648)
+	elseif tCase = "negstep"
+		xA = stzenginestringgroupinsert(xH, ",", -1, 0)
+	elseif tCase = "fracstep"
+		xA = stzenginestringgroupinsert(xH, ",", 2.5, 0)
+	elseif tCase = "bigback"
+		xA = stzenginestringgroupinsert(xH, ",", 2, 2147483648)
+	elseif tCase = "numsep"
+		xA = stzenginestringgroupinsert(xH, 42, 2, 0)
+	elseif tCase = "numprefix"
+		xA = stzenginestringprefixcount(xH, 42)
+	elseif tCase = "textcase"
+		xA = stzenginestringcomparecs(xH, xH, "0")
+	elseif tCase = "missing"
+		xA = stzenginestringtoupper()
+	elseif tCase = "missingsecond"
+		xA = stzenginestringcompare(xH)
+	elseif tCase = "extra"
+		xA = stzenginestringisempty(xH, 1)
+	elseif tCase = "stale"
+		stzenginestringfree(xH)
+		xA = stzenginestringisempty(xH)
+	elseif tCase = "nohandle"
+		xA = stzenginestringisempty(12345)
+	elseif tCase = "foreign"
+		xF = stzenginestringfindcs(xH, "a", 1)
+		xA = stzenginestringcompare(xH, xF)
+	elseif tCase = "palcut"
+		xB = stzenginestringnew()
+		stzenginestringinsert(xB, 0, Char(226) + "ab")
+		xA = stzenginestringispalindrome(xB)
+	elseif tCase = "groupcut"
+		xB = stzenginestringnew()
+		stzenginestringinsert(xB, 0, Char(128) + Char(128))
+		xA = stzenginestringgroupinsert(xB, ",", 1, 1)
+	elseif tCase = "after"
+		try
+			xA = stzenginestringprefixcount(xH, 42)
+		catch e
+			xA = 0
+		end
+		xA = stzenginestringdata(stzenginestringtoupper(stzenginestring("ok")))
+	else
+		Raise("string_refusal_e: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
