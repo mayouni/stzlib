@@ -2,7 +2,7 @@
 //!
 //! The group is ported in five units (TESTOOR-SPLIT-01). Every name is registered from unit T1, in the Reg table's
 //! order; a name whose unit is not yet ported refuses with "<name>: not ported until unit T<n>". Ported in T1: world,
-//! nodeslot, nodehit, nodehitid, nodes, routes, routesprose; in T2: property. To come: impact (T3), verdict (T4),
+//! nodeslot, nodehit, nodehitid, nodes, routes, routesprose; in T2: property; in T3: impact. To come: verdict (T4),
 //! runjson, runprose, runexit and tourprose (T5).
 //!
 //! The world of one tour and the node counters are kept per thread, as the Zig keeps them (`threadlocal`): Haro keeps
@@ -74,11 +74,14 @@ pub fn property(request: &[u8]) -> Result<Vec<u8>, String> {
     api::property_json(request).map_err(|e| e.message())
 }
 
-// ---- T3 to T5, not yet ported ----------------------------------------------------------------------------------------
+// ---- T3 ------------------------------------------------------------------------------------------------------------
 
-pub fn impact(_request: &[u8]) -> Result<Vec<u8>, String> {
-    Err(not_ported("T3"))
+/// impact(request): which tours a change obliges to walk again, over the program's own graph
+pub fn impact(request: &[u8]) -> Result<Vec<u8>, String> {
+    api::impact_json(request).map_err(|e| e.message())
 }
+
+// ---- T4 and T5, not yet ported ---------------------------------------------------------------------------------------
 
 pub fn verdict(_request: &[u8]) -> Result<Vec<u8>, String> {
     Err(not_ported("T4"))

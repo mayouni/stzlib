@@ -1,0 +1,26 @@
+testoor-t2-zig-stops-evidence.txt -- the Zig library's answers to the four child cases of testoor_t2_guard.haro (scene 6)
+stzlib-rust batch 6, unit T2, phase 2, 2026-12-03. Guard frozen at 8256a125a. Zig library: <desk-engine>/zig-out/bin/stz_testoor.dll
+(built at stzlib 9f08c4dec, ReleaseSafe). Runtime: haro.exe built from haro main (vm/zig-out/bin). TESTOOR_SCHEDULE unset, and
+TEMP and TMP a fresh empty folder (<temp>) for every run.
+
+1. In the guard (testoor-t2-zig-9f08c4dec-releasesafe.txt, scene 6), each child wrote nothing and the host stopped:
+     decbig      a dec bound of 2^63, one past i64                     STOPPED, code 3
+     decspan     a dec whose span, 10^19, passes i64                   STOPPED, code 3
+     deepdomain  a domain nested 200,000 lists deep                    STOPPED, code 5
+     deepce      a counterexample nested 200,000 arrays deep           STOPPED, code 5
+
+2. Each child alone, from the guard folder (haro testoor_t2_refusal.haro <case>); standard output was empty every time,
+   and the exit code was 3 on this run (it moves between 3 and 5 from one run to the next, as T1's deep case did):
+     decbig      standard error: "thread <n> panic: integer overflow", then frames in stz_testoor.dll (no symbols) under
+                 haro's native call (main.zig runFrom)
+     decspan     standard error: "thread <n> panic: integer overflow", the same frames
+     deepdomain  standard error: "Stack Overflow" / "aborting due to recursive panic"
+     deepce      standard error: "Stack Overflow" / "aborting due to recursive panic"
+
+READING.
+  - decbig: testoor_domain.zig parseDec multiplies by 10 with a check (std.math.mul) but adds the digit with `units += ch - '0'`,
+    unchecked; 922337203685477580 * 10 + 8 passes i64, and ReleaseSafe panics. A panic is no error Haro can catch: the host stops.
+  - decspan: both bounds are i64s; parseKind's `lo + @divFloor(hi - lo, step) * step` subtracts unchecked, and 10^19 passes i64.
+  - deepdomain: parseKind calls itself once per nested kind, on the host's stack (16 MiB); 200,000 levels run it out.
+  - deepce: the request is read by testoor_json.zig's recursive reader (TESTOOR-DEEPJSON-01); writeValue would recurse too.
+  The Rust library refuses the first three as a domain that cannot be read and answers the fourth whole (testoor-t2-rust-first.txt).

@@ -7,12 +7,16 @@
 //!
 //! The modules follow the Zig files: `text` (testoor_text.zig), `json` (testoor_json.zig), `clock`
 //! (testoor_clock.zig), `counters` (testoor_counters.zig), `routes` (testoor_routes.zig), `api` (testoor_api.zig);
-//! from unit T2, `domain` (testoor_domain.zig) and `property` (testoor_property.zig).
+//! from unit T2, `domain` (testoor_domain.zig) and `property` (testoor_property.zig); from unit T3, `graph`
+//! (testoor_graph.zig), `diff` (testoor_diff.zig) and `harograph` (testoor_harograph.zig, the parts impact reads).
 
 pub mod api;
 pub mod clock;
 pub mod counters;
+pub mod diff;
 pub mod domain;
+pub mod graph;
+pub mod harograph;
 pub mod json;
 pub mod native;
 pub mod property;

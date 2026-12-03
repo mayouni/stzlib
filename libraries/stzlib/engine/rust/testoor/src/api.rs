@@ -1,7 +1,9 @@
 //! The text-in, text-out surface, ported from `engine/src/testoor_api.zig` at stzlib 9f08c4dec: a request is a JSON
 //! document, an answer is the bytes the reference would have written. Unit T1 carries the route join's two calls, unit
-//! T2 the property's operations.
+//! T2 the property's operations, unit T3 the impact record.
 
+use crate::diff;
+use crate::graph::{self, TourNames};
 use crate::json::{self, Value};
 use crate::property;
 use crate::routes::{self, Finding, Item, Map, Untouched, Walk};
@@ -103,6 +105,89 @@ pub fn property_json(request: &[u8]) -> Result<Vec<u8>, Error> {
         property::OpError::BadDomain => Error::BadDomain,
         property::OpError::OutOfMemory => Error::OutOfMemory,
     })
+}
+
+/// the texts of an array, each as `str_` reads it ("" for one that is no text); none for a missing key or no array
+fn strings<'a>(v: Option<Value<'a>>) -> Vec<&'a [u8]> {
+    v.map_or_else(Vec::new, |x| x.items().into_iter().map(|s| s.str_()).collect())
+}
+
+fn text_or_empty<'a>(v: Value<'a>, key: &[u8]) -> &'a [u8] {
+    v.get(key).map_or(&b""[..], |x| x.str_())
+}
+
+/// The impact record (protocol 2 section 5) for a change: {"graph":<graph record>,"changed":[ids],
+/// "tours":[{"file":..,"names":[..]}]}. A graph that is not complete selects every tour. With "diff" (and "root",
+/// "repo", "texts", and each tour's "at"), the ids the diff's lines fall in join those named; with "protocol" 3 or more,
+/// the reach is widened by the open nodes and the nodes they cap are listed.
+pub fn impact_json(request: &[u8]) -> Result<Vec<u8>, Error> {
+    let doc = json::parse(request)?;
+    let req = doc.root();
+    let g = graph::from_value(field(req, b"graph")?);
+    let mut changed: Vec<Vec<u8>> = strings(req.get(b"changed")).into_iter().map(<[u8]>::to_vec).collect();
+    let mut tours: Vec<TourNames> = Vec::new();
+    let mut tours_at: Vec<diff::Tour> = Vec::new();
+    if let Some(tv) = req.get(b"tours") {
+        for t in tv.items() {
+            let file = text_or_empty(t, b"file");
+            tours.push(TourNames { file, names: strings(t.get(b"names")) });
+            if let Some(x) = t.get(b"at") {
+                tours_at.push(diff::Tour { file, at: x.str_() });
+            }
+        }
+    }
+    // a change read from a diff: the ids its lines fall in join those named
+    let mut mapping: Option<diff::Mapping> = None;
+    if let Some(dv) = req.get(b"diff") {
+        let root = text_or_empty(req, b"root");
+        let repo = text_or_empty(req, b"repo");
+        // the files' texts after the change, where the caller gave them: which changed lines hold code
+        let texts: Vec<diff::Text> = req.get(b"texts").map_or_else(Vec::new, |xv| {
+            xv.items().into_iter().map(|x| diff::Text { path: text_or_empty(x, b"path"), text: text_or_empty(x, b"text") }).collect()
+        });
+        let m = diff::map(&g, &diff::parse(dv.str_()), root, repo, &tours_at, &texts);
+        diff::join_changed(&g, &mut changed, &m.changed);
+        mapping = Some(m);
+    }
+    let mut im = graph::impact(&g, changed.clone(), &tours);
+    // protocol 3 (V4): the reach as ids, widened by the open nodes, and the nodes they cap
+    if req.get(b"protocol").is_some_and(|pv| pv.int_() >= 3) {
+        im.v3 = Some(graph::widened_reach(&g, &changed));
+    }
+    if let Some(m) = mapping {
+        if !m.why.is_empty() {
+            im.complete = false;
+            let mut why = m.why.clone();
+            if !im.why.is_empty() {
+                why.extend_from_slice(b"; ");
+                why.extend_from_slice(&im.why);
+            }
+            im.why = why;
+        }
+        // in the tours' order: a tour is selected when the reach's names select it, when its own file changed, or when
+        // the record is not complete
+        let mut selected = Vec::new();
+        let mut skipped = Vec::new();
+        for t in &tours {
+            let hit = !im.complete
+                || im.selected.iter().any(|x| x.as_slice() == t.file)
+                || m.summary.touched.iter().any(|x| x.as_slice() == t.file);
+            if hit {
+                selected.push(t.file.to_vec());
+            } else {
+                skipped.push(t.file.to_vec());
+            }
+        }
+        im.selected = selected;
+        im.skipped = skipped;
+        im.diff = Some(m.summary);
+    }
+    let mut b = Buf::new();
+    graph::impact_json(&mut b, &im);
+    if b.len() > property::ANSWER_MAX {
+        return Err(Error::OutOfMemory);
+    }
+    Ok(b.done())
 }
 
 pub fn routes_prose(request: &[u8]) -> Result<Vec<u8>, Error> {
