@@ -67,7 +67,9 @@ asked through Central.
    *Needs:* the form of a fixtures file.
 2. **A fixture is a test, and a refusal's name is its expected result.** For a declared language, a test is a
    sentence with the verdict its court must give: admitted, or refused under a name. Testoor's five verdicts stay as
-   they are.
+   they are. *Next (decided 2026-12-03, when the Testoor book's chapter 39 named it):* each case's expected refusal
+   checked, before any run, against the codes that the language's declaration names (`CODE` on a kind, a constraint, a
+   menu or a refusal), so a case that expects a name the language cannot give is named as such, not run and failed.
 3. **The declaration is the domain.** Sentences made from the forged grammar, and near-misses made from them by one
    change each, judged by the court; inside a bound on length this is grade four of the ladder for a whole language.
    Haro's own design proposes exactly this and names the grade (`PROOF.md` 5.5). *Needs:* the grammar as data.

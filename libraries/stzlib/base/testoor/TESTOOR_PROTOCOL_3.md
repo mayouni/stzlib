@@ -1075,6 +1075,16 @@ tested by sentences, each with the verdict its court must give. Haro keeps them 
 judged from the court's machine form, never from the words of its message: a court that changes its wording keeps its
 claims, and one that changes the refusal fails them.
 
+**Designed: one verdict across systems** (decided 2026-12-03, when the Testoor book's chapter 40 named it). The same case
+files walked on Haro's builds for two operating systems, Windows and Linux, each with its checked build, and the two
+records compared claim by claim: a case whose verdict differs from one system to the other is a finding, as a case whose
+two builds print different bytes is one now.
+
+**Under a claim that failed** (2026-12-03, for the Testoor book's chapter 39): `testoor cases` prints what was expected
+and what the court gave, as the `expected:` and `got:` lines the judge keeps on the claim and `--values` shows (6.20): for a
+refusal by its name, the code and cites of the court's first diagnostic, `got:      RATIONALE, citing article:1`, or `no
+diagnostic`; for a first line, the line; for a count, the count given. A claim that holds prints nothing more.
+
 **A case runs as Haro's guard runs it**: from the folder that holds the courts, with `HARO_NOCACHE=1`, standard output
 only; `meta` is `haro haro.haro ARGS`; `refine` and `audit` work on a copy of the sentence in a fresh folder, shared by the
 steps of a `sequence`, its path written `<copy>` in the output; every other verb is `haro COURT VERB ARGS`. **Testoor

@@ -895,4 +895,37 @@ SHA-256 of the artefact (c64e9d694), and chapters 35 and 36 say so. The words "r
 **Owed for Part VIII, and the Principal's word decides each:** stzlib's main brought level with c64e9d694 and this entry;
 from the Haro desk, `Sin()` of a float giving a float (TESTOOR-HARO-SINZERO-01); and his own listening, if he wishes it,
 to the two tones the book writes (chapter 36's `sound/tone_right.wav` and `tone_wrong.wav`), which the book leaves to
-its reader.
+its reader. *(Main brought level with Part VIII's commits, c27a9e26d, under TESTOOR-D20.)*
+
+**Part IX, drafted 2026-12-03** (testoor-book, on the Principal's "go next"). Chapters 37 to 40 run 9 commands of
+their own (136 in the book, all as printed; the book run by Testoor, 41 tours, exit 0), on Haro's own files at the pin
+854f02b and on v0.82's two builds (testoor-book PIN-02). Chapter 37 reads the ledger's declaration, 88 lines, and runs
+its court: `check` on a sentence accepted (the court's eight lines in full) and on one refused, `diagnose` for the
+refusal's machine form, and the five things that a test of a language can state. Chapter 38 runs `testoor cases` on
+the ledger's file of cases (26 claims) and `testoor walk --cases` on Haro's ten files named `court_cases.json`, nine
+languages: 144 steps, 134 cases, 349 claims kept, 339 stated by the cases and 10 of Testoor's own; a file of another
+shape, `v12/forms_cases.json`, is named as such, exit 2. Chapter 39 saves four cases, one expecting the wrong name
+on purpose: `expected: ONE_LIMIT`, `got: RATIONALE, citing article:1`. Chapter 40 adds `--twin`: 36 claims on the
+ledger, 483 on the ten files, every claim of the two builds kept.
+
+**One addition to Testoor**, found by chapter 39's first reader, who could not tell which name the court had given:
+under a claim that failed, `testoor cases` prints the result expected and the result the court gave (756f13669, core
+195 of 195; chapter 9 builds it). Two decisions of the plan for Testoor on Haro were written for these pages
+(ffd5abccf): rung 2's next part, each case's expected refusal checked against the declaration's codes, and protocol 3
+section 6.18's designed part, one verdict across systems.
+
+**What the readers found**, in two fact-checks (37: wrong 1, unsupported 2, overclaim 2; 38: 1, 0, 4; 39: 1, 1, 1; 40:
+1, 3, 5), four newcomers, then a voice reading and four newcomers again. Three findings reach beyond the pages. **The
+programs moved and the files did not**: the runs used v0.82's fast and checked builds while Haro's files stay at
+854f02b, whose ten files of cases are byte-identical to 31ffd05's; PIN-02 records it, and the whole book ran again.
+**Chapter 9's reader cannot get v0.82 from a release**: Haro's page of releases offers v0.51 as its latest, while the
+book runs v0.82 built from Haro's main (6152918), so step 1 of chapter 9 gives a reader an older haro than the book's
+(TESTOOR-BOOK-HARORELEASE-01, routed to the Haro desk through Central). **The plan's numbered parts are called phases
+in the book**, so that "step" names only a step of a tour; the plan's own word, rung, stays in the plan and in the
+pages' sources.
+
+**Owed for Part IX, and the Principal's word decides each:** stzlib's main brought level with this entry; a Haro
+release at v0.82 or later, for chapter 9 (TESTOOR-BOOK-HARORELEASE-01); the declaration as data, for rung 3
+(HARO-DECLARATION-DATA-01, routed 2026-12-02); and, on this desk, Haro's files of cases of other shapes read by
+`testoor cases` (protocol 3 section 6.18) and rung 2's check of expected codes against the declaration, the next
+lines of chapters 38 and 39.
