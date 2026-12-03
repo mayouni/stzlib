@@ -899,6 +899,11 @@ Goldens: `haro/judge/H5_a_person_settles_a_claim` (one claim the run kept, and t
 yet), `haro/judge/H6_unperceived_is_no_failure` (a kept claim and an unperceived one: the tour is unperceived) and
 `haro/reader/R3_perceived` (the reader takes a literal `ThenPerceived` as a claim and leaves a built one to the judge).
 
+**The next step** (decided 2026-12-03, when the Testoor book's chapter 35 named it): a verdict kept with the SHA-256 of the
+artefact the person perceived, written by `testoor perceive` when the artefact is a file, and the judge reading a `yes` or
+a `no` whose file has changed since as `unperceived`: a person heard those bytes, not the new ones, as grade 5 keeps a proof
+with the exact bytes it proves (TESTOOR_EVIDENCE_LADDER.md V5).
+
 ### 6.14 What a platform inherits: `testoor inherit` and `testoor inherited` (roadmap P5, TR8)
 
     testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]

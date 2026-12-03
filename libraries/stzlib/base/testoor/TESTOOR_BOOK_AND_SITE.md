@@ -360,6 +360,10 @@ each block is read from the build's record, never typed (C1, C11). Chapter 34 pr
 do this with its own subject, and it answers, on the page, the question a reader of a book on testing asks first: were
 these examples run?
 
+**Decided 2026-12-03, with Part VIII**: the book keeps a registry of perceptions of its own, `data/perceptions.json`, for
+the claims its pages make that only a person can settle (chapter 36's two tones first), and its run walks with it, so the
+record of chapter 34 counts them unperceived until a person has listened, by name, with their words.
+
 ### 4.4 What is owed before some chapters can be written
 
 These stay in this document, not in the book (PRINCIPAL-AFFIRM-01, clause 4). Each was found by reading the contents'
