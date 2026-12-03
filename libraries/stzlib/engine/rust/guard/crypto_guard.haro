@@ -1,0 +1,1058 @@
+# crypto_guard.haro -- the frozen host guard of the crypto group, on haro.exe
+#
+# WHAT THIS IS. The 58 names a stz_crypto library registers (digests, keys from passwords, one-time codes, sealing,
+# JWS signatures, WebAuthn, XML and SAML, X.509 certificates, RSA keys, and the secret cells), called as a Haro
+# program calls them, and compared with values fixed BEFORE either library ran. The contract is read from
+# engine/src/crypto.zig, webauthn.zig, xml.zig, xmldsig.zig, x509.zig, secret_cell.zig and ring_bridge_crypto.zig at
+# stzlib 9f08c4dec. The expected values come from three places, and from no library under test:
+#   - published vectors, each named where it is used: FIPS 180-2 and RFC 1321 digests, RFC 4231 HMAC, RFC 7914
+#     PBKDF2-HMAC-SHA256, RFC 6238 one-time codes, RFC 7515 A.3 (an ES256 JWS), the Argon2 reference vectors of
+#     phc-winner-argon2 (src/test.c, version 0x13), draft-irtf-cfrg-xchacha-03 A.3.1 (XChaCha20-Poly1305), the FNV
+#     and CRC-32 check values, and three public CA certificates (ISRG Root X1 and X2, Amazon Root CA 3, whose SHA-256
+#     fingerprints are published);
+#   - the Zig sources' own test vectors (an OpenSSL-signed ES256 and RS256 JWS, a SAML assertion canonicalised by
+#     libxml2 and signed by OpenSSL, the XML query examples);
+#   - values computed by hand with Python's hashlib and hmac and integer arithmetic (Python 3.13, run with -I): the
+#     deterministic ES256 keys and signatures of the Zig standard library's algorithm (ecdsa.zig deterministicScalar),
+#     the virtual authenticator's credentials and assertions, an ES256-signed SAML assertion (the exclusive
+#     canonicalization of xml.zig, ported line by line), and a pretty print. Every published vector above was
+#     recomputed the same way and agreed.
+# A random output (a salt, a nonce, a key drawn without a seed, an RSA key) is asserted by its length, its shape and
+# its difference from a second one, never by its value. No real secret is in this file.
+#
+#   13  the input rule and the library's own refusals, each case in a child process (crypto_refusal.haro): a value a
+#       parameter's type cannot hold, a released secret's handle, a number that is no handle, and the refusals the
+#       Zig bridge raises by design (a bad sealing key, an altered sealed blob, malformed hex, a random size outside
+#       1..1024, an unreadable file)
+#
+# Files: scenes 0 and 12 write one small file in a fresh folder under the system's temp folder, and remove the file.
+#
+# THE LAW. This file and crypto_refusal.haro are FROZEN at their first commit (stzlib-rust batch 2, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_CRYPTO_DLL=<library under test> haro crypto_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 309 -- 58 for the seam, 251 in scenes 1 to 13.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 309
+$tDll = SysGet("STZ_CRYPTO_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "crypto guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 4 and 13, in a child process" + $tQ)
+
+# ---- the values the scenes share ------------------------------------------------------------------------------------------
+
+# a seed of crypto.zig's own tests, and a second one
+$tSeed = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+$tSeed2 = "0102030405060708091011121314151617181920212223242526272829303132"
+# keypair(seed) = "d|x|y", computed by hand (ecdsa.zig generateDeterministic, P-256 in Python integers)
+$tKp = "Ch9CnKSX1s-E2VG1JenuRplZydyfjuQ1Abl9boIMFtY|Y367HlxHp2XVSEVjq3Fq8cdPgx5nGDrJoXr7zqZYNNw|Mwpcu0pWkiGhAHs58-nE9vRIJPe_SzKd6E4QyE22IlY"
+$tKp2 = "EH_XTZiQbHh2DARCX82bKx1gD51uk5-KsCgXxOoGYUQ|EURaRJ7okRY8L1GgMgVCeVDzhgkYVnvMAQmvQTREiC0|9ft5kiEetqW75abK0xJDAiH22999WaiAz3ngryUYGb4"
+$tMsg = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJkYW5hIn0"
+# the deterministic ES256 signature of $tMsg under keypair(seed)'s d (ecdsa.zig sign with no noise), by hand
+$tSigMsg = "PhHrf36JaH5KgsxR9sd8K3FvpdiiCoxU7OlyXzQrmPW9vXLa-DlvgTWOTi7LxInjQy5aDmWr1kMoOIK0LFJLPw"
+
+# RFC 7515 appendix A.3: an ES256 JWS signing input, its signature and the JWK's x and y
+$tA3Input = "eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ"
+$tA3Sig = "DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q"
+$tA3X = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU"
+$tA3Y = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
+
+# crypto.zig's OpenSSL-signed vectors
+$tEsMsg = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJkYW5hIiwiaXNzIjoic29mdGFuemEifQ"
+$tEsBad = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJldmlsIiwiaXNzIjoic29mdGFuemEifQ"
+$tEsSig = "iPuEkgC3Fj-U6UnrG_Iaapk203dCa6xr0L0e5CfkacUVBrN6lSHSZBO70qI-VmAIJkbEi4guG40bOm3_-sOOsg"
+$tEsWrong = "AAuEkgC3Fj-U6UnrG_Iaapk203dCa6xr0L0e5CfkacUVBrN6lSHSZBO70qI-VmAIJkbEi4guG40bOm3_-sOOsg"
+$tEsX = "Fuy532v_Q2jW82IZFXUZByCKHCHqExgJcRC75ZX7zus"
+$tEsY = "inrBEmyylWkf8GUu-RV0OBAyEKQIuz8QkqKhoSdTluI"
+$tRsMsg = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJkYW5hIiwiaXNzIjoic29mdGFuemEifQ"
+$tRsBad = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJldmlsIiwiaXNzIjoic29mdGFuemEifQ"
+$tRsN = "8s7R1YHtcMoRL3r6kV7gRHluosq_Z6I5Pf-zbBODgkCkSKDcML4JPGgimkEmI_rVc2S03KMD57X6Iicj09rDZzSxSRv1Mowuwh0z_m2Hr8VIUuERHyLYl8CNjuu02GNpfKURC0iGWj50iYVT9WU0LOG8CVuZJlxZMZ-VHE2BDKH1Oua6QbnMxe2eDSn-3G0ozXwdbK9xZ4EoNGpJ7x3_izBwevCjuwQ6o2j7Rrffwyw8jX-0UW17OodV91nL8gDopBGexwdrgdFveHJqkm58PG9C54PzlO3HZxjRvM3q9vXR52Q7Pmy4zNP7E-eLkkoxAhpZsY44fnGCaTLBNH-ONQ"
+$tRsSig = "Yx4wqGMqTP2Oi2ahEdw-avE2vcdPUMo53fhwG7BmJxQQTQ6-FUAmUFzXfD_h9k2_2StN2ARDdkJE3QoBZBxQO-f4AJVJ4GDpbfin1ASRize2GIHD7ml6szq71y8lcm5vSZuBlt46qkzsVfgIE7iO8wkMiswcFOZFSYIQfHmJhEpnK_zPGpp95zCKFJayHAMu6bM1UuUntcYoIqsSr4YpwBR0nno6gvyGU7DzKVqZvq37miZZHLtIRolW7rNj7jVcKt_MLgEDasmrNjgGW39XmPsmeqUO8M1MVUYTgsWW_-wHXaCgxztFhqxyonEuRUII6-laG3X3nde-u382w0jFww"
+
+# the virtual authenticator for "example.com" and the seed, by hand (webauthn.zig makeCredential / makeAssertion)
+$tWaCred = "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YViUo3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUdFAAAAAAAAAAAAAAAAAAAAAAAAAAAAEKW2RB6CSd9HcX49EQITRtKlAQIDJiABIVggY367HlxHp2XVSEVjq3Fq8cdPgx5nGDrJoXr7zqZYNNwiWCAzCly7SlaSIaEAeznz6cT29Egk979LMp3oThDITbYiVg|Ch9CnKSX1s-E2VG1JenuRplZydyfjuQ1Abl9boIMFtY|pbZEHoJJ30dxfj0RAhNG0g"
+$tWaParsed = "pbZEHoJJ30dxfj0RAhNG0g|EC|Y367HlxHp2XVSEVjq3Fq8cdPgx5nGDrJoXr7zqZYNNw|Mwpcu0pWkiGhAHs58-nE9vRIJPe_SzKd6E4QyE22IlY|0|69"
+# base64url of {"type":"webauthn.get","challenge":"abc","origin":"https://example.com"}, and with challenge XXX
+$tWaCdata = "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWJjIiwib3JpZ2luIjoiaHR0cHM6Ly9leGFtcGxlLmNvbSJ9"
+$tWaCdataOther = "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWFhYIiwib3JpZ2luIjoiaHR0cHM6Ly9leGFtcGxlLmNvbSJ9"
+$tWaAssertion = "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAABw|u02VwNvo0uNcQa7tn2WTScB0wNqTR-8fP5JqiGiy2imxYD2PSgsJbrkW6oPX--iod_bnphn6c5onVlsOZEFOzw"
+# the same signature as ASN.1 DER, what a hardware key emits
+$tWaSigDer = "MEYCIQC7TZXA2-jS41xBru2fZZNJwHTA2pNH7x8_kmqIaLLaKQIhALFgPY9KCwluuRbqg9f76Kh39uemGfpzmidWWw5kQU7P"
+# an attestation object carrying an RSA COSE key {1:3, 3:-257, -1:n, -2:e}, sign count 3, flags 0x41, built by hand
+$tWaRsaAtt = "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVkBV6N5pvbur7mlXjeMEYA04nUeaC-rny0wqxPSElWGzhlHQQAAAAMAAAAAAAAAAAAAAAAAAAAAABByc2EtY3JlZGVudGlhbC0xpAEDAzkBACBZAQDyztHVge1wyhEvevqRXuBEeW6iyr9nojk9_7NsE4OCQKRIoNwwvgk8aCKaQSYj-tVzZLTcowPntfoiJyPT2sNnNLFJG_UyjC7CHTP-bYevxUhS4REfItiXwI2O67TYY2l8pRELSIZaPnSJhVP1ZTQs4bwJW5kmXFkxn5UcTYEMofU65rpBuczF7Z4NKf7cbSjNfB1sr3FngSg0aknvHf-LMHB68KO7BDqjaPtGt9_DLDyNf7RRbXs6h1X3WcvyAOikEZ7HB2uB0W94cmqSbnw8b0Lng_OU7cdnGNG8zer29dHnZDs-bLjM0_sT54uSSjECGlmxjjh-cYJpMsE0f441IUMBAAE"
+
+# the Argon2 reference vectors (phc-winner-argon2 src/test.c): password "password", salt "somesalt", m=256, t=2, p=1
+$tArgonId = "$argon2id$v=19$m=256,t=2,p=1$c29tZXNhbHQ$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4"
+$tArgonI = "$argon2i$v=19$m=256,t=2,p=1$c29tZXNhbHQ$iekCn0Y3spW+sCcFanM2xBT63UP2sghkUoHLIUpWRS8"
+$tArgonD = "$argon2d$v=19$m=256,t=2,p=1$c29tZXNhbHQ$JcTui6RIBUtJ78gE5Hi52CO+H5vS6Z9R1uxAB6OhUB8"
+
+# draft-irtf-cfrg-xchacha-03 A.3.1 as a sealed blob: nonce 40..57, the ciphertext, the tag; key 80..9f; aad 50515253c0..c7
+$tXKey = "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+$tXBlob = "404142434445464748494a4b4c4d4e4f5051525354555657bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cbb731c7f1b0b4aa6440bf3a82f4eda7e39ae64c6708c54c216cb96b72e1213b4522f8c9ba40db5d945b11b69b982c1bb9e3f3fac2bc369488f76b2383565d3fff921f9664c97637da9768812f615c68b13b52ec0875924c1c7987947deafd8780acf49"
+$tXAad = "PQRS" + Char(192) + Char(193) + Char(194) + Char(195) + Char(196) + Char(197) + Char(198) + Char(199)
+$tXPlain = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
+$tSealKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+
+# xml.zig's SAMPLE document
+$tSample = '<library xmlns="urn:lib" name="City"><book isbn="1"><title>Dune</title><year>1965</year></book><book isbn="2"><title>Ubik</title><year>1969</year></book></library>'
+
+# xmldsig.zig's vectors: an assertion canonicalised by lxml (libxml2) and signed by OpenSSL, its key, the same with one
+# NameID altered, and the signature-wrapping attack
+$tSignedAssertion = '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_a1" IssueInstant="2026-07-24T10:00:00Z" Version="2.0"><saml:Issuer>https://idp.acme.com</saml:Issuer><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/><ds:Reference URI="#_a1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>0/28W7qK+tntkD2Eq2AcU58NlD/GHI1xIgAmmg5tlek=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>MdoXSYTJbpZfW9TCPXNolSECe096YhXWyiBrHAK7oW2SKqqEYaJDtYoSnfwPA0LHR3ZczIpGUUk73pX0LnhS73jIF5qV2EUqmxfT8vVsJATUFi3UbC0X7INPP9MX2QwwS7f0GHA1e/LNUL+vWddHKfYWOvwm17GlB33t/8sJ/t+J/7bIX2Cd5Kgmk24dEmx+5UQK/7A2l9z40JDiwoiDXtfmqzQ2YJXUwDjcOfxfUv+qkslGT1CEpX/ZcbHNHuR3vdd132iglsCp5Qx7so+u1yTq+wQZJYcFcXDDLChR+GjCMKavV+nhjN96GHuZrMFtjCh/8lFhVVku5sg1urXHBQ==</ds:SignatureValue></ds:Signature><saml:Subject><saml:NameID>dana@acme.com</saml:NameID></saml:Subject><saml:Conditions NotBefore="2026-07-24T09:59:00Z" NotOnOrAfter="2026-07-24T10:05:00Z"><saml:AudienceRestriction><saml:Audience>https://sp.example.com</saml:Audience></saml:AudienceRestriction></saml:Conditions><saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>dana@acme.com</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion>'
+$tTamperedAssertion = '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_a1" IssueInstant="2026-07-24T10:00:00Z" Version="2.0"><saml:Issuer>https://idp.acme.com</saml:Issuer><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/><ds:Reference URI="#_a1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>0/28W7qK+tntkD2Eq2AcU58NlD/GHI1xIgAmmg5tlek=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>MdoXSYTJbpZfW9TCPXNolSECe096YhXWyiBrHAK7oW2SKqqEYaJDtYoSnfwPA0LHR3ZczIpGUUk73pX0LnhS73jIF5qV2EUqmxfT8vVsJATUFi3UbC0X7INPP9MX2QwwS7f0GHA1e/LNUL+vWddHKfYWOvwm17GlB33t/8sJ/t+J/7bIX2Cd5Kgmk24dEmx+5UQK/7A2l9z40JDiwoiDXtfmqzQ2YJXUwDjcOfxfUv+qkslGT1CEpX/ZcbHNHuR3vdd132iglsCp5Qx7so+u1yTq+wQZJYcFcXDDLChR+GjCMKavV+nhjN96GHuZrMFtjCh/8lFhVVku5sg1urXHBQ==</ds:SignatureValue></ds:Signature><saml:Subject><saml:NameID>admin@acme.com</saml:NameID></saml:Subject><saml:Conditions NotBefore="2026-07-24T09:59:00Z" NotOnOrAfter="2026-07-24T10:05:00Z"><saml:AudienceRestriction><saml:Audience>https://sp.example.com</saml:Audience></saml:AudienceRestriction></saml:Conditions><saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>dana@acme.com</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion>'
+$tWrappedResponse = '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"><saml:Assertion ID="_evil" Version="2.0" IssueInstant="2026-07-24T10:00:00Z"><saml:Issuer>https://idp.acme.com</saml:Issuer><saml:Subject><saml:NameID>attacker@evil.com</saml:NameID></saml:Subject></saml:Assertion><saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_a1" IssueInstant="2026-07-24T10:00:00Z" Version="2.0"><saml:Issuer>https://idp.acme.com</saml:Issuer><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/><ds:Reference URI="#_a1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>0/28W7qK+tntkD2Eq2AcU58NlD/GHI1xIgAmmg5tlek=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>MdoXSYTJbpZfW9TCPXNolSECe096YhXWyiBrHAK7oW2SKqqEYaJDtYoSnfwPA0LHR3ZczIpGUUk73pX0LnhS73jIF5qV2EUqmxfT8vVsJATUFi3UbC0X7INPP9MX2QwwS7f0GHA1e/LNUL+vWddHKfYWOvwm17GlB33t/8sJ/t+J/7bIX2Cd5Kgmk24dEmx+5UQK/7A2l9z40JDiwoiDXtfmqzQ2YJXUwDjcOfxfUv+qkslGT1CEpX/ZcbHNHuR3vdd132iglsCp5Qx7so+u1yTq+wQZJYcFcXDDLChR+GjCMKavV+nhjN96GHuZrMFtjCh/8lFhVVku5sg1urXHBQ==</ds:SignatureValue></ds:Signature><saml:Subject><saml:NameID>dana@acme.com</saml:NameID></saml:Subject><saml:Conditions NotBefore="2026-07-24T09:59:00Z" NotOnOrAfter="2026-07-24T10:05:00Z"><saml:AudienceRestriction><saml:Audience>https://sp.example.com</saml:Audience></saml:AudienceRestriction></saml:Conditions><saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>dana@acme.com</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion></samlp:Response>'
+$tSamlN = 'uPoMB1ET3gL65ZpGaujIg1rtsTkKlIwoiLiW1VN9cyrgE7rgAWcSxl-2J-OCAky4AoS5Nn_wJCCSNbs1Jn_Z6GglGdeqhrvUxiBtA5-HL1wwXkRH7CYCsUXypyHI1BzoSxUvhmiLLHU9JRy_2lGN3nuPvYOxXaCnmU-ebHtl4s_1t3V5YiCoUAAVWv93pDg-q10sGBStvqYNwLZYXIt-Rt24LK92oCxAepzL86PJ0J3O0iQAYSWfQuCMX2SSL2jPGoo1Y5ldCilOpIT05rKvkr3JNxllhz9-CPa2dnt66oahmzFasXrMYuwXTq-ZJbi08IkdX4ztT0XlVN-Ae9bhDQ'
+$tSignedClaims = "1||https://idp.acme.com|dana@acme.com|https://sp.example.com|2026-07-24T09:59:00Z|2026-07-24T10:05:00Z|"
+
+# xmldsig.zig's unsigned assertion, and what saml_sign makes of it under keypair(seed)'s d, by hand (xml.zig's exclusive
+# canonicalization ported to Python, the SignedInfo of xmldsig.zig, the deterministic ES256 signature)
+$tUnsigned = '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_x1" Version="2.0"><saml:Issuer>https://idp.local</saml:Issuer><saml:Subject><saml:NameID>bob@corp.com</saml:NameID></saml:Subject><saml:Conditions NotBefore="2026-01-01T00:00:00Z" NotOnOrAfter="2030-01-01T00:00:00Z"><saml:AudienceRestriction><saml:Audience>https://sp.local</saml:Audience></saml:AudienceRestriction></saml:Conditions></saml:Assertion>'
+$tSignedEs256 = '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_x1" Version="2.0"><saml:Issuer>https://idp.local</saml:Issuer><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256"/><ds:Reference URI="#_x1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>WZsKEpdz3hToy3SlZLtxAkQ77n8b57uTIe1TY+60gHg=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>YVC08w04kdOx5BozDNeHJ7GuT+QosOk6ukv3Uo9TzRpwBITjCZCbaqptVvld6naTPcsJCUN7EDiR866NeYV+Xw==</ds:SignatureValue></ds:Signature><saml:Subject><saml:NameID>bob@corp.com</saml:NameID></saml:Subject><saml:Conditions NotBefore="2026-01-01T00:00:00Z" NotOnOrAfter="2030-01-01T00:00:00Z"><saml:AudienceRestriction><saml:Audience>https://sp.local</saml:Audience></saml:AudienceRestriction></saml:Conditions></saml:Assertion>'
+$tLocalClaims = "1||https://idp.local|bob@corp.com|https://sp.local|2026-01-01T00:00:00Z|2030-01-01T00:00:00Z|"
+
+# an IdP's metadata: an encryption certificate first, then the signing one, wrapped; a POST endpoint, then a Redirect one
+$tMeta = '<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" entityID="https://idp.example.org"><md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"><md:KeyDescriptor use="encryption"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>ENCRYPTIONCERT</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor><md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>' + Char(10) + '  MIIB SIGN' + Char(10) + '  CERT==' + Char(10) + '</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor><md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://idp.example.org/sso/post"/><md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://idp.example.org/sso/redirect"/></md:IDPSSODescriptor></md:EntityDescriptor>'
+
+# public CA certificates (bare base64 DER), from the machine's CA bundle
+$tIsrgX1 = 'MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAwTzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2VhcmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4WhcNMzUwNjA0MTEwNDM4WjBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJuZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBYMTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBAK3oJHP0FDfzm54rVygch77ct984kIxuPOZXoHj3dcKi/vVqbvYATyjb3miGbESTtrFj/RQSa78f0uoxmyF+0TM8ukj13Xnfs7j/EvEhmkvBioZxaUpmZmyPfjxwv60pIgbz5MDmgK7iS4+3mX6UA5/TR5d8mUgjU+g4rk8Kb4Mu0UlXjIB0ttov0DiNewNwIRt18jA8+o+u3dpjq+sWT8KOEUt+zwvo/7V3LvSye0rgTBIlDHCNAymg4VMk7BPZ7hm/ELNKjD+Jo2FR3qyHB5T0Y3HsLuJvW5iB4YlcNHlsdu87kGJ55tukmi8mxdAQ4Q7e2RCOFvu396j3x+UCB5iPNgiV5+I3lg02dZ77DnKxHZu8A/lJBdiB3QW0KtZB6awBdpUKD9jf1b0SHzUvKBds0pjBqAlkd25HN7rOrFleaJ1/ctaJxQZBKT5ZPt0m9STJEadao0xAH0ahmbWnOlFuhjuefXKnEgV4We0+UXgVCwOPjdAvBbI+e0ocS3MFEvzG6uBQE3xDk3SzynTnjh8BCNAw1FtxNrQHusEwMFxIt4I7mKZ9YIqioymCzLq9gwQbooMDQaHWBfEbwrbwqHyGO0aoSCqI3Haadr8faqU9GY/rOPNk3sgrDQoo//fb4hVC1CLQJ13hef4Y53CIrU7m2Ys6xt0nUW7/vGT1M0NPAgMBAAGjQjBAMA4GA1UdDwEB/wQEAwIBBjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBR5tFnme7bl5AFzgAiIyBpY9umbbjANBgkqhkiG9w0BAQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+ILlaS/V9lZLubhzEFnTIZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY+EgPbk6ZGQ3BebYhtF8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qkSsisRcOj/KKNFtY2PwByVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHIInNzktHCgKQ5ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzqvHu7UrTkXWStAmzOVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW0wdeRlN8NwdCjNPElpzVmbUq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWhscdCb+ZAJzVcoyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4rF2LN9d11TPAmRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57demyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc='
+$tIsrgX1Key = "RSA|regkc_QUN_ObnitXKByHvty33ziQjG485legePd1wqL-9Wpu9gBPKNveaIZsRJO2sWP9FBJrvx_S6jGbIX7RMzy6SPXded-zuP8S8SGaS8GKhnFpSmZmbI9-PHC_rSkiBvPkwOaAruJLj7eZfpQDn9NHl3yZSCNT6DiuTwpvgy7RSVeMgHS22i_QOI17A3AhG3XyMDz6j67d2mOr6xZPwo4RS37PC-j_tXcu9LJ7SuBMEiUMcI0DKaDhUyTsE9nuGb8Qs0qMP4mjYVHerIcHlPRjcewu4m9bmIHhiVw0eWx27zuQYnnm26SaLybF0BDhDt7ZEI4W-7f3qPfH5QIHmI82CJXn4jeWDTZ1nvsOcrEdm7wD-UkF2IHdBbQq1kHprAF2lQoP2N_VvRIfNS8oF2zSmMGoCWR3bkc3us6sWV5onX9y1onFBkEpPlk-3Sb1JMkRp1qjTEAfRqGZtac6UW6GO559cqcSBXhZ7T5ReBULA4-N0C8Fsj57ShxLcwUS_Mbq4FATfEOTdLPKdOeOHwEI0DDUW3E2tAe6wTAwXEi3gjuYpn1giqKjKYLMur2DBBuigwNBodYF8RvCtvCofIY7RqhIKojcdpp2vx9qpT0Zj-s482TeyCsNCij_99viFULUItAnXeF5_hjncIitTubZizrG3SdRbv-8ZPUzQ08|AQAB"
+$tIsrgX1Fp = "96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6"
+$tIsrgX1About = "C=US, O=Internet Security Research Group, CN=ISRG Root X1|2015-06-04T11:04:38Z|2035-06-04T11:04:38Z"
+$tIsrgX2 = 'MIICGzCCAaGgAwIBAgIQQdKd0XLq7qeAwSxs6S+HUjAKBggqhkjOPQQDAzBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJuZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBYMjAeFw0yMDA5MDQwMDAwMDBaFw00MDA5MTcxNjAwMDBaME8xCzAJBgNVBAYTAlVTMSkwJwYDVQQKEyBJbnRlcm5ldCBTZWN1cml0eSBSZXNlYXJjaCBHcm91cDEVMBMGA1UEAxMMSVNSRyBSb290IFgyMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEzZvVn4CDCuwJSvMWSj5cz3es3mcFDR0HttwW+1qLFNvicWDEukWVEYmO6gbf9yoWHKS5xcUy4APgHoIYOIvXRdgKam7mAHf7AlF9ItgKbppbd9/w+kHsOdx1ymgHDB/qo0IwQDAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUfEKWrt5LSDv6kviejM9ti6lyN5UwCgYIKoZIzj0EAwMDaAAwZQIwe3lORlCEwkSHRhtFcP9Ymd70/aTSVaYgLXTWNLxBo1BfASdWtL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1/q4AaOeMSQ+2b1tbFfLn'
+$tAmazonCa3 = 'MIIBtjCCAVugAwIBAgITBmyf1XSXNmY/Owua2eiedgPySjAKBggqhkjOPQQDAjA5MQswCQYDVQQGEwJVUzEPMA0GA1UEChMGQW1hem9uMRkwFwYDVQQDExBBbWF6b24gUm9vdCBDQSAzMB4XDTE1MDUyNjAwMDAwMFoXDTQwMDUyNjAwMDAwMFowOTELMAkGA1UEBhMCVVMxDzANBgNVBAoTBkFtYXpvbjEZMBcGA1UEAxMQQW1hem9uIFJvb3QgQ0EgMzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABCmXp8ZBf8ANm+gBG1bG8lKlui2yEujSLtf6ycXYqm0fc4E7O5hrOXwzpcVOho6AF2hiRVd9RFgdszflZwjrZt6jQjBAMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgGGMB0GA1UdDgQWBBSrttvXBp43rDCGB5Fwx5zEGbF4wDAKBggqhkjOPQQDAgNJADBGAiEA4IWSoxe3jfkrBqWTrBqYaGFy+uGh0PsceGCmQ5nFuMQCIQCcAu/xlJyzlvnrxir4tiz+OpAUFteMYyRIHN8wfdVoOw=='
+
+# the RSA key scene 0 makes, kept for scene 11; the temp folder of scenes 0 and 12
+$tRsaRec = ""
+$tTmpDir = SysGet("TEMP") + Char(92) + "stz_crypto_guard_" + String(Random(1000000000))
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. digests, checksums, constant-time equality, hex", 1)
+Scene("2. keys from passwords: PBKDF2 and Argon2", 2)
+Scene("3. one-time codes (HOTP/TOTP)", 3)
+Scene("4. sealing with XChaCha20-Poly1305", 4)
+Scene("5. random hex", 5)
+Scene("6. JWS: ES256 and RS256 verification, base64url, ES256 keys and signatures", 6)
+Scene("7. WebAuthn: the virtual authenticator, attestation, assertion", 7)
+Scene("8. XML: well-formedness, paths, namespaces, decoding, pretty print", 8)
+Scene("9. SAML: verifying, signing, wrapping, metadata", 9)
+Scene("10. X.509 certificates: key, fingerprint, description", 10)
+Scene("11. RSA keys and RS256 signing", 11)
+Scene("12. secret cells", 12)
+Scene("13. the input rule and the library's own refusals", 13)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "crypto guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneDigests()
+		elseif nWhich = 2
+			ScenePasswords()
+		elseif nWhich = 3
+			SceneTotp()
+		elseif nWhich = 4
+			SceneSeal()
+		elseif nWhich = 5
+			SceneRandom()
+		elseif nWhich = 6
+			SceneJws()
+		elseif nWhich = 7
+			SceneWebAuthn()
+		elseif nWhich = 8
+			SceneXml()
+		elseif nWhich = 9
+			SceneSaml()
+		elseif nWhich = 10
+			SceneCertificates()
+		elseif nWhich = 11
+			SceneRsa()
+		elseif nWhich = 12
+			SceneSecrets()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		tG = String(xGot)
+		tW = String(xWant)
+		if Len(tG) > 300
+			tG = Left(tG, 300) + "... (" + String(Len(tG)) + " bytes)"
+		end
+		if Len(tW) > 300
+			tW = Left(tW, 300) + "... (" + String(Len(tW)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tG + "], wanted [" + tW + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "crypto_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function's family (tWord, lowercase), and it is not Haro's error for a
+# name nobody registered (R3)
+func ChkRefused(tWhat, tCase, tWord)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), tWord) > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming " + tWord
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# field nWhich (from 1) of a record whose fields are separated by |
+func Part(tRec, nWhich)
+	tRest = tRec
+	for k = 1 to nWhich - 1
+		nAt = SubStr(tRest, "|")
+		if nAt = 0
+			return ""
+		end
+		tRest = SubStr(tRest, nAt + 1, Len(tRest) - nAt)
+	end
+	nAt = SubStr(tRest, "|")
+	if nAt = 0
+		return tRest
+	end
+	return Left(tRest, nAt - 1)
+end
+
+# true when the text is lowercase hex: its decoding encodes back to it
+func IsLowerHex(tText)
+	try
+		return stzenginecryptohexencode(stzenginecryptohexdecode(tText)) = tText
+	catch e
+		return false
+	end
+end
+
+# true when a number answered is above 0 (an integer or a double)
+func Positive(xNum)
+	tN = String(xNum)
+	return tN != "0" and Left(tN, 1) != "-" and tN != ""
+end
+
+# the temp file of scenes 0 and 12: "  from a file" and a line end, in a fresh folder under the system's temp folder
+func TempFile
+	tPath = $tTmpDir + Char(92) + "secret.txt"
+	if not FExists(tPath)
+		MakeDir($tTmpDir)
+		Write(tPath, "  from a file" + Char(13) + Char(10))
+	end
+	return tPath
+end
+
+# ---- scene 0: the seam (58) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xH = 0
+	xH2 = 0
+	xH3 = 0
+	xH4 = 0
+	xH5 = 0
+	try
+		xH = stzenginesecrethold("invented-value")
+	catch e
+		? "  (the first cell could not be held: " + e + ")"
+	end
+	try
+		Chk("stzenginesecretcompareratio answers a ratio above 0", Positive(stzenginesecretcompareratio(xH, "abc", "abd", 3, 10000, 0)), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretcompareratio raised: " + e
+	end
+	try
+		xH2 = stzenginesecrethold("second")
+		Chk("stzenginesecrethold answers a handle above 0", xH2 > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecrethold raised: " + e
+	end
+	try
+		xH3 = stzenginesecretholdenv("STZ_CRYPTO_GUARD_NO_SUCH_VARIABLE")
+		Chk("stzenginesecretholdenv answers a handle above 0", xH3 > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretholdenv raised: " + e
+	end
+	try
+		xH4 = stzenginesecretholdfile(TempFile())
+		Chk("stzenginesecretholdfile answers a handle above 0", xH4 > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretholdfile raised: " + e
+	end
+	try
+		xH5 = stzenginesecretholdrandomhex(16)
+		Chk("stzenginesecretholdrandomhex answers a handle above 0", xH5 > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretholdrandomhex raised: " + e
+	end
+	try
+		Chk("stzenginesecretreveal answers invented-value", stzenginesecretreveal(xH), "invented-value")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretreveal raised: " + e
+	end
+	try
+		Chk("stzenginesecretsize answers 14", stzenginesecretsize(xH), 14)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretsize raised: " + e
+	end
+	try
+		Chk("stzenginesecretequals answers 1 for the same value", stzenginesecretequals(xH, "invented-value"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretequals raised: " + e
+	end
+	try
+		Chk("stzenginesecureequals answers 1 for equal texts", stzenginesecureequals("abc", "abc"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecureequals raised: " + e
+	end
+	try
+		Chk("stzenginesecretislocked answers 1: the cell is locked in RAM", stzenginesecretislocked(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretislocked raised: " + e
+	end
+	try
+		Chk("stzenginesecretrelease answers 0: nothing non-zero after the wipe", stzenginesecretrelease(xH), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretrelease raised: " + e
+	end
+	try
+		Chk("stzenginesecretlastresiduebefore answers 14", stzenginesecretlastresiduebefore(), 14)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretlastresiduebefore raised: " + e
+	end
+	try
+		Chk("stzenginesecretlastresidueafter answers 0", stzenginesecretlastresidueafter(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretlastresidueafter raised: " + e
+	end
+	try
+		Chk("stzenginesecretlive answers 4: four cells held", stzenginesecretlive(), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesecretlive raised: " + e
+	end
+	try
+		stzenginesecretrelease(xH2)
+		stzenginesecretrelease(xH3)
+		stzenginesecretrelease(xH4)
+		stzenginesecretrelease(xH5)
+	catch e
+		? "  (the cells could not all be released: " + e + ")"
+	end
+	try
+		Chk("stzenginecryptosha256 answers SHA-256(abc) (FIPS 180-2)", stzenginecryptosha256("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptosha256 raised: " + e
+	end
+	try
+		Chk("stzenginecryptohmacsha256 answers RFC 4231 case 2", stzenginecryptohmacsha256("Jefe", "what do ya want for nothing?"), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptohmacsha256 raised: " + e
+	end
+	try
+		Chk("stzenginecryptomd5 answers MD5(abc) (RFC 1321)", stzenginecryptomd5("abc"), "900150983cd24fb0d6963f7d28e17f72")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptomd5 raised: " + e
+	end
+	try
+		Chk("stzenginecryptocrc32 answers the check value of 123456789: 0xCBF43926", stzenginecryptocrc32("123456789"), 3421780262)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptocrc32 raised: " + e
+	end
+	try
+		Chk("stzenginecryptofnv32 answers FNV-1a(a) = 0xe40c292c", stzenginecryptofnv32("a"), 3826002220)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptofnv32 raised: " + e
+	end
+	try
+		Chk("stzenginecryptofnv64 answers the FNV-1a 64 offset basis for an empty text, as a double", stzenginecryptofnv64(""), 14695981039346656037.0f)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptofnv64 raised: " + e
+	end
+	try
+		Chk("stzenginecryptoconstequal answers 1 for equal texts", stzenginecryptoconstequal("abc", "abc"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptoconstequal raised: " + e
+	end
+	try
+		Chk("stzenginecryptopbkdf2 answers the first 16 bytes of RFC 7914's first vector", stzenginecryptopbkdf2("passwd", "salt", 1, 16), "55ac046e56e3089fec1691c22544b605")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptopbkdf2 raised: " + e
+	end
+	try
+		Chk("stzenginecryptoargon2idhash answers a PHC string with OWASP's parameters", Left(stzenginecryptoargon2idhash("correct horse"), 31), "$argon2id$v=19$m=19456,t=2,p=1$")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptoargon2idhash raised: " + e
+	end
+	try
+		Chk("stzenginecryptoargon2idverify answers 1 for the reference vector", stzenginecryptoargon2idverify($tArgonId, "password"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptoargon2idverify raised: " + e
+	end
+	try
+		Chk("stzenginecryptoseal answers a blob of (14 + 40) * 2 hex characters", Len(stzenginecryptoseal($tSealKey, "attack at dawn", "store:a")), 108)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptoseal raised: " + e
+	end
+	try
+		Chk("stzenginecryptohexencode answers 6869 for hi", stzenginecryptohexencode("hi"), "6869")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptohexencode raised: " + e
+	end
+	try
+		Chk("stzenginecryptohexdecode answers hi for 6869", stzenginecryptohexdecode("6869"), "hi")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptohexdecode raised: " + e
+	end
+	try
+		Chk("stzenginecryptoopen opens the XChaCha20-Poly1305 draft vector", stzenginecryptoopen($tXKey, $tXBlob, $tXAad), $tXPlain)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptoopen raised: " + e
+	end
+	try
+		Chk("stzenginecryptorandomhex answers 32 hex characters for 16 bytes", Len(stzenginecryptorandomhex(16)), 32)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptorandomhex raised: " + e
+	end
+	try
+		Chk("stzenginecryptototp answers RFC 6238's SHA-1 code at T=59: 94287082", stzenginecryptototp("3132333435363738393031323334353637383930", 1, 8, 1), "94287082")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptototp raised: " + e
+	end
+	try
+		Chk("stzenginecryptoverifyes256 answers 1 for RFC 7515 A.3", stzenginecryptoverifyes256($tA3Input, $tA3Sig, $tA3X, $tA3Y), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptoverifyes256 raised: " + e
+	end
+	try
+		Chk("stzenginecryptoverifyrs256 answers 1 for crypto.zig's OpenSSL vector", stzenginecryptoverifyrs256($tRsMsg, $tRsSig, $tRsN, "AQAB"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptoverifyrs256 raised: " + e
+	end
+	try
+		Chk("stzenginecryptob64urldecode reads a JWT payload", stzenginecryptob64urldecode("eyJzdWIiOiJkYW5hIn0"), '{"sub":"dana"}')
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptob64urldecode raised: " + e
+	end
+	try
+		Chk("stzenginecryptoes256keypair answers keypair(seed)", stzenginecryptoes256keypair($tSeed), $tKp)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptoes256keypair raised: " + e
+	end
+	try
+		Chk("stzenginecryptosignes256 answers the deterministic signature", stzenginecryptosignes256($tMsg, Part($tKp, 1)), $tSigMsg)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecryptosignes256 raised: " + e
+	end
+	try
+		Chk("stzenginewebauthnparseattestation reads the virtual credential", stzenginewebauthnparseattestation(Part($tWaCred, 1)), $tWaParsed)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewebauthnparseattestation raised: " + e
+	end
+	try
+		Chk("stzenginewebauthnverify answers 1 for the virtual assertion", stzenginewebauthnverify(Part($tWaAssertion, 1), $tWaCdata, Part($tWaAssertion, 2), "EC", Part($tKp, 2), Part($tKp, 3)), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewebauthnverify raised: " + e
+	end
+	try
+		Chk("stzenginewebauthnparseauthdata answers flags|count = 5|7", stzenginewebauthnparseauthdata(Part($tWaAssertion, 1)), "5|7")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewebauthnparseauthdata raised: " + e
+	end
+	try
+		Chk("stzenginewebauthnmakecredential answers the credential of the seed", stzenginewebauthnmakecredential("example.com", $tSeed), $tWaCred)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewebauthnmakecredential raised: " + e
+	end
+	try
+		Chk("stzenginewebauthnmakeassertion answers the assertion with count 7", stzenginewebauthnmakeassertion("example.com", $tWaCdata, Part($tKp, 1), 7), $tWaAssertion)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginewebauthnmakeassertion raised: " + e
+	end
+	try
+		Chk("stzenginesamlverify reads the claims of xmldsig.zig's signed assertion", stzenginesamlverify($tSignedAssertion, "RSA", $tSamlN, "AQAB"), $tSignedClaims)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesamlverify raised: " + e
+	end
+	try
+		Chk("stzenginesamlsign answers the ES256-signed assertion", stzenginesamlsign($tUnsigned, Part($tKp, 1)), $tSignedEs256)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesamlsign raised: " + e
+	end
+	try
+		Chk("stzenginecertificatekey answers ISRG Root X1's RSA key", stzenginecertificatekey($tIsrgX1), $tIsrgX1Key)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecertificatekey raised: " + e
+	end
+	try
+		Chk("stzenginecertificatefingerprint answers ISRG Root X1's published fingerprint", stzenginecertificatefingerprint($tIsrgX1), $tIsrgX1Fp)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecertificatefingerprint raised: " + e
+	end
+	try
+		Chk("stzenginecertificatedescribe answers ISRG Root X1's subject and validity", stzenginecertificatedescribe($tIsrgX1), $tIsrgX1About)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecertificatedescribe raised: " + e
+	end
+	try
+		Chk("stzenginesamlmetadata answers entityID|redirect endpoint|signing certificate", stzenginesamlmetadata($tMeta), "https://idp.example.org|https://idp.example.org/sso/redirect|MIIBSIGNCERT==")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesamlmetadata raised: " + e
+	end
+	try
+		$tRsaRec = stzenginersakeypair(2048)
+		Chk("stzenginersakeypair answers a record that begins with a PEM", Left($tRsaRec, 10), "-----BEGIN")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginersakeypair raised: " + e
+	end
+	try
+		Chk("stzenginersapublickey answers the record's n|e", stzenginersapublickey(Part($tRsaRec, 1)), Part($tRsaRec, 2) + "|" + Part($tRsaRec, 3))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginersapublickey raised: " + e
+	end
+	try
+		Chk("stzenginersasign answers a 2048-bit signature: 342 base64url characters", Len(stzenginersasign("header.payload", Part($tRsaRec, 1))), 342)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginersasign raised: " + e
+	end
+	try
+		Chk("stzenginesamlsignrsa answers an assertion signed rsa-sha256", SubStr(stzenginesamlsignrsa($tUnsigned, Part($tRsaRec, 1)), "xmldsig-more#rsa-sha256") > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesamlsignrsa raised: " + e
+	end
+	try
+		Chk("stzenginexmlvalid answers 1 for xml.zig's SAMPLE", stzenginexmlvalid($tSample), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginexmlvalid raised: " + e
+	end
+	try
+		Chk("stzenginexmlroot answers library", stzenginexmlroot($tSample), "library")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginexmlroot raised: " + e
+	end
+	try
+		Chk("stzenginexmltext answers Dune for library/book/title", stzenginexmltext($tSample, "library/book/title"), "Dune")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginexmltext raised: " + e
+	end
+	try
+		Chk("stzenginexmlattr answers 2 for the second book's isbn", stzenginexmlattr($tSample, "library/book[2]", "isbn"), "2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginexmlattr raised: " + e
+	end
+	try
+		Chk("stzenginexmlnamespace answers urn:lib", stzenginexmlnamespace($tSample, "library/book[2]"), "urn:lib")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginexmlnamespace raised: " + e
+	end
+	try
+		Chk("stzenginexmlcount answers 2 books", stzenginexmlcount($tSample, "library/book"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginexmlcount raised: " + e
+	end
+	try
+		Chk("stzenginexmlchildren answers title and year, one per line", stzenginexmlchildren($tSample, "library/book"), "title" + $tLF + "year")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginexmlchildren raised: " + e
+	end
+	try
+		tPretty = '<library xmlns="urn:lib" name="City">' + $tLF + '  <book isbn="1">' + $tLF + '    <title>Dune</title>' + $tLF + '    <year>1965</year>' + $tLF + '  </book>' + $tLF +
+			'  <book isbn="2">' + $tLF + '    <title>Ubik</title>' + $tLF + '    <year>1969</year>' + $tLF + '  </book>' + $tLF + '</library>' + $tLF
+		Chk("stzenginexmlpretty answers the indented tree", stzenginexmlpretty($tSample), tPretty)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginexmlpretty raised: " + e
+	end
+end
+
+# ---- scene 1: digests, checksums, constant-time equality, hex (21) ---------------------------------------------------------
+
+func SceneDigests
+	Chk("sha256 of the empty text (FIPS 180-2)",      stzenginecryptosha256(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+	Chk("sha256 of the 448-bit message (FIPS 180-2)", stzenginecryptosha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+	Chk("sha256 of hello (crypto.zig's test)",        stzenginecryptosha256("hello"), "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
+	Chk("md5 of the empty text (RFC 1321)",           stzenginecryptomd5(""), "d41d8cd98f00b204e9800998ecf8427e")
+	Chk("md5 of message digest (RFC 1321)",           stzenginecryptomd5("message digest"), "f96b697d7cb7938d525a2f31aaf161d0")
+	Chk("md5 of hello (crypto.zig's test)",           stzenginecryptomd5("hello"), "5d41402abc4b2a76b9719d911017c592")
+	Chk("hmac-sha256, RFC 4231 case 1 (key 20 x 0b)", stzenginecryptohmacsha256(Copy(Char(11), 20), "Hi There"), "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+	Chk("hmac-sha256 of an empty message under an empty key", stzenginecryptohmacsha256("", ""), "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad")
+	Chk("crc32 of the empty text = 0",                stzenginecryptocrc32(""), 0)
+	Chk("crc32 of hello = 0x3610a686 (crypto.zig's test)", stzenginecryptocrc32("hello"), 907060870)
+	Chk("fnv32 of the empty text = the offset basis 0x811c9dc5", stzenginecryptofnv32(""), 2166136261)
+	Chk("fnv32 of foobar = 0xbf9cf968",               stzenginecryptofnv32("foobar"), 3214735720)
+	Chk("fnv64 of a = 0xaf63dc4c8601ec8c, as a double", stzenginecryptofnv64("a"), 12638187200555641996.0f)
+	Chk("fnv64 of foobar = 0x85944171f73967e8, as a double", stzenginecryptofnv64("foobar"), 9625390261332436968.0f)
+	Chk("constequal(abc, abd) = 0",                   stzenginecryptoconstequal("abc", "abd"), 0)
+	Chk("constequal(abc, abcd) = 0: lengths differ",  stzenginecryptoconstequal("abc", "abcd"), 0)
+	Chk("constequal of two empty texts = 1",          stzenginecryptoconstequal("", ""), 1)
+	Chk("hexencode of h i NUL 0xFF = 686900ff",       stzenginecryptohexencode("hi" + Char(0) + Char(255)), "686900ff")
+	Chk("hexencode of the empty text is empty",       stzenginecryptohexencode(""), "")
+	Chk("hexdecode reads upper case: 686900FF round-trips to 686900ff", stzenginecryptohexencode(stzenginecryptohexdecode("686900FF")), "686900ff")
+	Chk("hexdecode of the empty text is empty",       stzenginecryptohexdecode(""), "")
+end
+
+# ---- scene 2: keys from passwords (19) --------------------------------------------------------------------------------------
+
+func ScenePasswords
+	Chk("pbkdf2(passwd, salt, 1, 64): RFC 7914 section 11, first vector", stzenginecryptopbkdf2("passwd", "salt", 1, 64), "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783")
+	Chk("pbkdf2(Password, NaCl, 80000, 64): RFC 7914 section 11, second vector", stzenginecryptopbkdf2("Password", "NaCl", 80000, 64), "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d")
+	Chk("pbkdf2 of 0 bytes answers an empty text",    stzenginecryptopbkdf2("p", "s", 1, 0), "")
+	Chk("pbkdf2 of 65 bytes answers an empty text (64 at most)", stzenginecryptopbkdf2("p", "s", 1, 65), "")
+	Chk("pbkdf2 of 0 rounds answers an empty text",   stzenginecryptopbkdf2("p", "s", 0, 32), "")
+	tH1 = stzenginecryptoargon2idhash("correct horse")
+	tH2 = stzenginecryptoargon2idhash("correct horse")
+	Chk("argon2id hash: $argon2id$v=19$m=19456,t=2,p=1$ then salt and hash", Left(tH1, 31), "$argon2id$v=19$m=19456,t=2,p=1$")
+	Chk("argon2id hash: 118 characters (a 32-byte salt and a 32-byte hash, base64 unpadded)", Len(tH1), 118)
+	Chk("argon2id hash verifies with its password",   stzenginecryptoargon2idverify(tH1, "correct horse"), 1)
+	Chk("argon2id hash does not verify another password", stzenginecryptoargon2idverify(tH1, "wrong horse"), 0)
+	Chk("two hashes of one password differ (random salts)", tH1 != tH2, true)
+	Chk("argon2id reference vector verifies",         stzenginecryptoargon2idverify($tArgonId, "password"), 1)
+	Chk("argon2i reference vector verifies (the variant the string names)", stzenginecryptoargon2idverify($tArgonI, "password"), 1)
+	Chk("argon2d reference vector verifies",          stzenginecryptoargon2idverify($tArgonD, "password"), 1)
+	Chk("argon2id reference vector, another password: 0", stzenginecryptoargon2idverify($tArgonId, "passwore"), 0)
+	Chk("a variant Argon2 does not have, argon2x: 0 (strVerify fails the verification)", stzenginecryptoargon2idverify("$argon2x$v=19$m=256,t=2,p=1$c29tZXNhbHQ$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", "password"), 0)
+	Chk("salt:hash is not a PHC string: -1",          stzenginecryptoargon2idverify("salt:hash", "x"), -1)
+	Chk("version 16 is not Argon2 version 0x13: -1",  stzenginecryptoargon2idverify("$argon2id$v=16$m=256,t=2,p=1$c29tZXNhbHQ$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", "password"), -1)
+	Chk("a salt of 4 bytes is too short: -1",         stzenginecryptoargon2idverify("$argon2id$v=19$m=256,t=2,p=1$c2FsdA$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", "password"), -1)
+	Chk("a string with no hash: -1",                  stzenginecryptoargon2idverify("$argon2id$v=19$m=256,t=2,p=1$c29tZXNhbHQ", "password"), -1)
+end
+
+# ---- scene 3: one-time codes (18) -------------------------------------------------------------------------------------------
+# RFC 6238 appendix B: the SHA-1 seed 12345678901234567890 and the SHA-256 seed 12345678901234567890123456789012, as
+# hex; the counter is T / 30.
+
+func SceneTotp
+	tK1 = "3132333435363738393031323334353637383930"
+	tK2 = "3132333435363738393031323334353637383930313233343536373839303132"
+	Chk("SHA-1,   T=59:          94287082", stzenginecryptototp(tK1, 1, 8, 1), "94287082")
+	Chk("SHA-256, T=59:          46119246", stzenginecryptototp(tK2, 1, 8, 2), "46119246")
+	Chk("SHA-1,   T=1111111109:  07081804", stzenginecryptototp(tK1, 37037036, 8, 1), "07081804")
+	Chk("SHA-256, T=1111111109:  68084774", stzenginecryptototp(tK2, 37037036, 8, 2), "68084774")
+	Chk("SHA-1,   T=1111111111:  14050471", stzenginecryptototp(tK1, 37037037, 8, 1), "14050471")
+	Chk("SHA-256, T=1111111111:  67062674", stzenginecryptototp(tK2, 37037037, 8, 2), "67062674")
+	Chk("SHA-1,   T=1234567890:  89005924", stzenginecryptototp(tK1, 41152263, 8, 1), "89005924")
+	Chk("SHA-256, T=1234567890:  91819424", stzenginecryptototp(tK2, 41152263, 8, 2), "91819424")
+	Chk("SHA-1,   T=2000000000:  69279037", stzenginecryptototp(tK1, 66666666, 8, 1), "69279037")
+	Chk("SHA-256, T=2000000000:  90698825", stzenginecryptototp(tK2, 66666666, 8, 2), "90698825")
+	Chk("SHA-1,   T=20000000000: 65353130", stzenginecryptototp(tK1, 666666666, 8, 1), "65353130")
+	Chk("SHA-256, T=20000000000: 77737706", stzenginecryptototp(tK2, 666666666, 8, 2), "77737706")
+	Chk("SHA-1, T=59, 6 digits (the authenticator default): 287082", stzenginecryptototp(tK1, 1, 6, 1), "287082")
+	Chk("an odd-length key answers an empty text",    stzenginecryptototp("abc", 1, 6, 1), "")
+	Chk("a key that is not hex answers an empty text", stzenginecryptototp("zz", 1, 6, 1), "")
+	Chk("0 digits answers an empty text",             stzenginecryptototp(tK1, 1, 0, 1), "")
+	Chk("10 digits answers an empty text (9 at most)", stzenginecryptototp(tK1, 1, 10, 1), "")
+	Chk("a key of 258 hex characters answers an empty text (256 at most)", stzenginecryptototp(Copy("ab", 129), 1, 6, 1), "")
+end
+
+# ---- scene 4: sealing (15) --------------------------------------------------------------------------------------------------
+
+func SceneSeal
+	Chk("open: draft-irtf-cfrg-xchacha-03 A.3.1",     stzenginecryptoopen($tXKey, $tXBlob, $tXAad), $tXPlain)
+	Chk("open reads a blob in upper-case hex",        stzenginecryptoopen($tXKey, Upper($tXBlob), $tXAad), $tXPlain)
+	tB1 = stzenginecryptoseal($tSealKey, "attack at dawn", "store:a")
+	tB2 = stzenginecryptoseal($tSealKey, "attack at dawn", "store:a")
+	Chk("seal: nonce(24) + 14 bytes + tag(16), as hex: 108 characters", Len(tB1), 108)
+	Chk("the sealed blob opens to the plaintext",     stzenginecryptoopen($tSealKey, tB1, "store:a"), "attack at dawn")
+	Chk("two seals of one plaintext differ (random nonces)", tB1 != tB2, true)
+	tB3 = stzenginecryptoseal($tSealKey, "", "")
+	Chk("seal of an empty text: 80 characters",       Len(tB3), 80)
+	Chk("and it opens to the empty text",             stzenginecryptoopen($tSealKey, tB3, ""), "")
+	ChkRefused("open under another key is refused", "openotherkey", "open")
+	ChkRefused("open with another aad is refused", "openotheraad", "open")
+	ChkRefused("open of a blob with one byte altered is refused", "openaltered", "open")
+	ChkRefused("open with a key of 5 characters is refused", "openshortkey", "open")
+	ChkRefused("open of zz, too short to be a blob, is refused", "opentooshort", "open")
+	ChkRefused("open of a blob of odd length is refused", "openodd", "open")
+	ChkRefused("open of 80 characters that are not hex is refused", "opennothex", "open")
+	ChkRefused("seal with a key of 5 characters is refused", "sealshortkey", "seal")
+end
+
+# ---- scene 5: random hex (6) ------------------------------------------------------------------------------------------------
+
+func SceneRandom
+	tR1 = stzenginecryptorandomhex(16)
+	tR2 = stzenginecryptorandomhex(16)
+	Chk("16 random bytes are 32 hex characters",      Len(tR1), 32)
+	Chk("they are lowercase hex",                     IsLowerHex(tR1), true)
+	Chk("two draws differ",                           tR1 != tR2, true)
+	Chk("64 random bytes are 128 hex characters",     Len(stzenginecryptorandomhex(64)), 128)
+	Chk("0 bytes answers an empty text",              stzenginecryptorandomhex(0), "")
+	Chk("65 bytes answers an empty text (64 at most)", stzenginecryptorandomhex(65), "")
+end
+
+# ---- scene 6: JWS (27) ------------------------------------------------------------------------------------------------------
+
+func SceneJws
+	Chk("ES256, RFC 7515 A.3: 1",                     stzenginecryptoverifyes256($tA3Input, $tA3Sig, $tA3X, $tA3Y), 1)
+	Chk("ES256, RFC 7515 A.3 with the signing input's last character altered: 0", stzenginecryptoverifyes256(Left($tA3Input, Len($tA3Input) - 1) + "8", $tA3Sig, $tA3X, $tA3Y), 0)
+	Chk("ES256, crypto.zig's OpenSSL vector: 1",      stzenginecryptoverifyes256($tEsMsg, $tEsSig, $tEsX, $tEsY), 1)
+	Chk("ES256, its payload altered: 0",              stzenginecryptoverifyes256($tEsBad, $tEsSig, $tEsX, $tEsY), 0)
+	Chk("ES256, a signature of the right shape but wrong: 0", stzenginecryptoverifyes256($tEsMsg, $tEsWrong, $tEsX, $tEsY), 0)
+	Chk("ES256, a signature that is not base64url: -1", stzenginecryptoverifyes256("a.b", "!!!", $tEsX, $tEsY), -1)
+	Chk("ES256, coordinates of 3 bytes: -1",          stzenginecryptoverifyes256("a.b", "AAAA", "AAAA", "AAAA"), -1)
+	Chk("ES256, a signature of 63 bytes: 0",          stzenginecryptoverifyes256($tA3Input, Left($tA3Sig, 84), $tA3X, $tA3Y), 0)
+	Chk("ES256, x and y swapped, a point off the curve: -1", stzenginecryptoverifyes256($tA3Input, $tA3Sig, $tA3Y, $tA3X), -1)
+	Chk("RS256, crypto.zig's OpenSSL vector (2048 bits): 1", stzenginecryptoverifyrs256($tRsMsg, $tRsSig, $tRsN, "AQAB"), 1)
+	Chk("RS256, its payload altered: 0",              stzenginecryptoverifyrs256($tRsBad, $tRsSig, $tRsN, "AQAB"), 0)
+	Chk("RS256, a signature of 255 bytes for a modulus of 256: 0", stzenginecryptoverifyrs256($tRsMsg, Left($tRsSig, 340), $tRsN, "AQAB"), 0)
+	Chk("RS256, an even exponent (AAAA, 0): -1",      stzenginecryptoverifyrs256($tRsMsg, $tRsSig, $tRsN, "AAAA"), -1)
+	Chk("b64urldecode of a JWT payload",              stzenginecryptob64urldecode("eyJzdWIiOiJkYW5hIn0"), '{"sub":"dana"}')
+	Chk("b64urldecode tolerates trailing =",          stzenginecryptob64urldecode("eyJzdWIiOiJkYW5hIn0="), '{"sub":"dana"}')
+	Chk("b64urldecode of the empty text is empty",    stzenginecryptob64urldecode(""), "")
+	Chk("b64urldecode of !! answers an empty text",   stzenginecryptob64urldecode("!!"), "")
+	Chk("es256keypair(seed) = d|x|y, by hand",        stzenginecryptoes256keypair($tSeed), $tKp)
+	Chk("es256keypair(seed) again: the same key",     stzenginecryptoes256keypair($tSeed), $tKp)
+	Chk("es256keypair(seed2) = d|x|y, by hand",       stzenginecryptoes256keypair($tSeed2), $tKp2)
+	tR1 = stzenginecryptoes256keypair("")
+	tR2 = stzenginecryptoes256keypair("")
+	Chk("es256keypair of no seed: d|x|y, three fields of 43 characters", String(Len(Part(tR1, 1))) + "," + String(Len(Part(tR1, 2))) + "," + String(Len(Part(tR1, 3))), "43,43,43")
+	Chk("two keys of no seed differ",                 tR1 != tR2, true)
+	Chk("es256keypair of a seed that is not 64 hex characters: empty", stzenginecryptoes256keypair("xyz"), "")
+	Chk("signes256(msg, d): the deterministic signature, by hand", stzenginecryptosignes256($tMsg, Part($tKp, 1)), $tSigMsg)
+	Chk("that signature verifies against x and y",    stzenginecryptoverifyes256($tMsg, $tSigMsg, Part($tKp, 2), Part($tKp, 3)), 1)
+	Chk("signes256 with a d of 3 bytes: empty",       stzenginecryptosignes256($tMsg, "AAAA"), "")
+	Chk("signes256 with d = n, the order of P-256: empty", stzenginecryptosignes256($tMsg, "_____wAAAAD__________7zm-q2nF56E87nKwvxjJVE"), "")
+end
+
+# ---- scene 7: WebAuthn (15) -------------------------------------------------------------------------------------------------
+
+func SceneWebAuthn
+	tAuth = Part($tWaAssertion, 1)
+	tSig = Part($tWaAssertion, 2)
+	tX = Part($tKp, 2)
+	tY = Part($tKp, 3)
+	Chk("makecredential(example.com, seed) = attObj|d|credId, by hand", stzenginewebauthnmakecredential("example.com", $tSeed), $tWaCred)
+	Chk("parseattestation = credId|EC|x|y|0|69 (flags UP, UV, AT)", stzenginewebauthnparseattestation(Part($tWaCred, 1)), $tWaParsed)
+	Chk("the credential's key is keypair(seed)'s",    Part($tWaParsed, 3) + "|" + Part($tWaParsed, 4), tX + "|" + tY)
+	Chk("makeassertion(example.com, clientData, d, 7) = authData|sig, by hand", stzenginewebauthnmakeassertion("example.com", $tWaCdata, Part($tKp, 1), 7), $tWaAssertion)
+	Chk("parseauthdata = 5|7 (UP, UV; the count asked for)", stzenginewebauthnparseauthdata(tAuth), "5|7")
+	Chk("verify the assertion: 1",                    stzenginewebauthnverify(tAuth, $tWaCdata, tSig, "EC", tX, tY), 1)
+	Chk("verify with another clientData (challenge XXX): 0", stzenginewebauthnverify(tAuth, $tWaCdataOther, tSig, "EC", tX, tY), 0)
+	Chk("verify with the signature as DER, as a hardware key emits it: 1", stzenginewebauthnverify(tAuth, $tWaCdata, $tWaSigDer, "EC", tX, tY), 1)
+	Chk("verify against another key (seed2's): 0",    stzenginewebauthnverify(tAuth, $tWaCdata, tSig, "EC", Part($tKp2, 2), Part($tKp2, 3)), 0)
+	Chk("verify with the key type OKP: -1",           stzenginewebauthnverify(tAuth, $tWaCdata, tSig, "OKP", tX, tY), -1)
+	Chk("parseattestation of an RSA COSE key = credId|RSA|n|e|3|65", stzenginewebauthnparseattestation($tWaRsaAtt), "cnNhLWNyZWRlbnRpYWwtMQ|RSA|" + $tRsN + "|AQAB|3|65")
+	tC = stzenginewebauthnmakecredential("example.com", "")
+	Chk("makecredential with no seed: its attestation parses, an EC key", Part(stzenginewebauthnparseattestation(Part(tC, 1)), 2), "EC")
+	Chk("parseattestation of !!! answers an empty text", stzenginewebauthnparseattestation("!!!"), "")
+	Chk("parseauthdata of 3 bytes answers an empty text", stzenginewebauthnparseauthdata("AAAA"), "")
+	Chk("makeassertion with a d of 3 bytes answers an empty text", stzenginewebauthnmakeassertion("example.com", $tWaCdata, "AAAA", 1), "")
+end
+
+# ---- scene 8: XML (32) ------------------------------------------------------------------------------------------------------
+
+func SceneXml
+	tNs = '<a:Root xmlns:a="urn:A" xmlns="urn:D" id="1"><a:Kid k="v">hello</a:Kid><Plain/></a:Root>'
+	tEsc = '<r a="x &amp; y"><t>Tom &amp; Jerry &lt;fun&gt;</t></r>'
+	Chk("valid(SAMPLE) = 1",                          stzenginexmlvalid($tSample), 1)
+	Chk("valid(<broken>) = 0",                        stzenginexmlvalid("<broken>"), 0)
+	Chk("a DOCTYPE is refused: valid = 0",            stzenginexmlvalid("<!DOCTYPE x><x/>"), 0)
+	Chk("an ENTITY declaration is refused: valid = 0", stzenginexmlvalid('<!ENTITY xxe SYSTEM "file:///etc/passwd"><x/>'), 0)
+	Chk("root(SAMPLE) = library",                     stzenginexmlroot($tSample), "library")
+	Chk("root of a broken document is empty",         stzenginexmlroot("<broken>"), "")
+	Chk("text library/book/title = Dune",             stzenginexmltext($tSample, "library/book/title"), "Dune")
+	Chk("text library/book[2]/title = Ubik",          stzenginexmltext($tSample, "library/book[2]/title"), "Ubik")
+	Chk("text //year = 1965",                         stzenginexmltext($tSample, "//year"), "1965")
+	Chk("text //year[2] = 1969",                      stzenginexmltext($tSample, "//year[2]"), "1969")
+	Chk("text of a missing path is empty",            stzenginexmltext($tSample, "library/nope/title"), "")
+	Chk("attr isbn of library/book[2] = 2",           stzenginexmlattr($tSample, "library/book[2]", "isbn"), "2")
+	Chk("attr name of library = City",                stzenginexmlattr($tSample, "library", "name"), "City")
+	Chk("a missing attribute is empty",               stzenginexmlattr($tSample, "library/book[2]", "nope"), "")
+	Chk("namespace of library/book[2] = urn:lib",     stzenginexmlnamespace($tSample, "library/book[2]"), "urn:lib")
+	Chk("count library/book = 2",                     stzenginexmlcount($tSample, "library/book"), 2)
+	Chk("count //book = 2",                           stzenginexmlcount($tSample, "//book"), 2)
+	Chk("count library/book[2] = 1: an index asks about one element", stzenginexmlcount($tSample, "library/book[2]"), 1)
+	Chk("count library/book[9] = 0",                  stzenginexmlcount($tSample, "library/book[9]"), 0)
+	Chk("count //title[9] = 0",                       stzenginexmlcount($tSample, "//title[9]"), 0)
+	Chk("count library/nope = 0",                     stzenginexmlcount($tSample, "library/nope"), 0)
+	Chk("count library = 1",                          stzenginexmlcount($tSample, "library"), 1)
+	Chk("count in a broken document = -1",            stzenginexmlcount("<broken>", "x"), -1)
+	Chk("children of library/book: title, year",      stzenginexmlchildren($tSample, "library/book"), "title" + $tLF + "year")
+	Chk("children of the empty path (the root): book, book", stzenginexmlchildren($tSample, ""), "book" + $tLF + "book")
+	Chk("text comes back decoded: Tom & Jerry <fun>", stzenginexmltext(tEsc, "r/t"), "Tom & Jerry <fun>")
+	Chk("an attribute comes back decoded: x & y",     stzenginexmlattr(tEsc, "r", "a"), "x & y")
+	Chk("a numeric reference &#233; decodes to e-acute in UTF-8", stzenginexmltext("<r>caf&#233;</r>", "r"), "caf" + Char(195) + Char(169))
+	Chk("pretty(SAMPLE): the indented tree",          stzenginexmlpretty($tSample), '<library xmlns="urn:lib" name="City">' + $tLF + '  <book isbn="1">' + $tLF + '    <title>Dune</title>' + $tLF + '    <year>1965</year>' + $tLF + '  </book>' + $tLF + '  <book isbn="2">' + $tLF + '    <title>Ubik</title>' + $tLF + '    <year>1969</year>' + $tLF + '  </book>' + $tLF + '</library>' + $tLF)
+	Chk("a prefixed root's namespace: urn:A",         stzenginexmlnamespace(tNs, "Root"), "urn:A")
+	Chk("an unprefixed child takes the default namespace: urn:D", stzenginexmlnamespace(tNs, "Root/Plain"), "urn:D")
+	Chk("paths match local names: Root/Kid = hello",  stzenginexmltext(tNs, "Root/Kid"), "hello")
+end
+
+# ---- scene 9: SAML (16) -----------------------------------------------------------------------------------------------------
+
+func SceneSaml
+	tX = Part($tKp, 2)
+	tY = Part($tKp, 3)
+	Chk("verify xmldsig.zig's signed assertion: the claims", stzenginesamlverify($tSignedAssertion, "RSA", $tSamlN, "AQAB"), $tSignedClaims)
+	Chk("verify it with one NameID altered: the digest does not match", stzenginesamlverify($tTamperedAssertion, "RSA", $tSamlN, "AQAB"), "0|the digest does not match -- the signed content was altered")
+	tW = stzenginesamlverify($tWrappedResponse, "RSA", $tSamlN, "AQAB")
+	Chk("verify the wrapping attack: the claims of the signed assertion only", tW, $tSignedClaims)
+	Chk("  and the attacker's identity is nowhere in the answer", SubStr(tW, "attacker@evil.com"), 0)
+	Chk("verify with the key type OKP: unsupported key type", stzenginesamlverify($tSignedAssertion, "OKP", $tSamlN, "AQAB"), "0|unsupported key type")
+	Chk("verify against another RSA key: the signature does not verify", stzenginesamlverify($tSignedAssertion, "RSA", $tRsN, "AQAB"), "0|the signature does not verify against the key")
+	Chk("verify <a>: not well-formed", stzenginesamlverify("<a>", "RSA", $tSamlN, "AQAB"), "0|the document is not well-formed XML (or declares a DOCTYPE/ENTITY, which is refused)")
+	Chk("verify a document with no signature", stzenginesamlverify("<a/>", "RSA", $tSamlN, "AQAB"), "0|expected exactly one Signature")
+	tS = stzenginesamlsign($tUnsigned, Part($tKp, 1))
+	Chk("sign the unsigned assertion with keypair(seed)'s d: by hand", tS, $tSignedEs256)
+	Chk("our own verification reads its claims", stzenginesamlverify(tS, "EC", tX, tY), $tLocalClaims)
+	nAt = SubStr(tS, "bob@corp.com")
+	tEve = Left(tS, nAt - 1) + "eve" + SubStr(tS, nAt + 3, Len(tS) - nAt - 2)
+	Chk("bob promoted to eve after signing: the digest does not match", stzenginesamlverify(tEve, "EC", tX, tY), "0|the digest does not match -- the signed content was altered")
+	Chk("sign a document that is not an Assertion: empty", stzenginesamlsign('<x ID="a"><Issuer>i</Issuer></x>', Part($tKp, 1)), "")
+	Chk("sign with a d of 3 bytes: empty", stzenginesamlsign($tUnsigned, "AAAA"), "")
+	Chk("metadata: entityID|the redirect endpoint|the signing certificate, unwrapped", stzenginesamlmetadata($tMeta), "https://idp.example.org|https://idp.example.org/sso/redirect|MIIBSIGNCERT==")
+	Chk("metadata with no entityID: empty", stzenginesamlmetadata('<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"><ds:X509Certificate>X</ds:X509Certificate></md:EntityDescriptor>'), "")
+	Chk("metadata that is not XML: empty", stzenginesamlmetadata("<a>"), "")
+end
+
+# ---- scene 10: certificates (13) --------------------------------------------------------------------------------------------
+
+func SceneCertificates
+	tPem = "-----BEGIN CERTIFICATE-----" + $tLF + $tIsrgX1 + $tLF + "-----END CERTIFICATE-----" + $tLF
+	Chk("ISRG Root X1: RSA|n|e",                      stzenginecertificatekey($tIsrgX1), $tIsrgX1Key)
+	Chk("ISRG Root X1: the published SHA-256 fingerprint", stzenginecertificatefingerprint($tIsrgX1), $tIsrgX1Fp)
+	Chk("ISRG Root X1: subject|notBefore|notAfter",   stzenginecertificatedescribe($tIsrgX1), $tIsrgX1About)
+	Chk("ISRG Root X1 as PEM: the same fingerprint",  stzenginecertificatefingerprint(tPem), $tIsrgX1Fp)
+	Chk("Amazon Root CA 3 (P-256): EC|x|y",           stzenginecertificatekey($tAmazonCa3), "EC|KZenxkF_wA2b6AEbVsbyUqW6LbIS6NIu1_rJxdiqbR8|c4E7O5hrOXwzpcVOho6AF2hiRVd9RFgdszflZwjrZt4")
+	Chk("Amazon Root CA 3: subject|notBefore|notAfter", stzenginecertificatedescribe($tAmazonCa3), "C=US, O=Amazon, CN=Amazon Root CA 3|2015-05-26T00:00:00Z|2040-05-26T00:00:00Z")
+	Chk("Amazon Root CA 3: its SHA-256 fingerprint",  stzenginecertificatefingerprint($tAmazonCa3), "18ce6cfe7bf14e60b2e347b8dfe868cb31d02ebb3ada271569f50343b46db3a4")
+	Chk("ISRG Root X2 is P-384, which ES256 does not read: key empty", stzenginecertificatekey($tIsrgX2), "")
+	Chk("ISRG Root X2: subject|notBefore|notAfter",   stzenginecertificatedescribe($tIsrgX2), "C=US, O=Internet Security Research Group, CN=ISRG Root X2|2020-09-04T00:00:00Z|2040-09-17T16:00:00Z")
+	Chk("abc is no certificate: key empty",           stzenginecertificatekey("abc"), "")
+	Chk("abc: fingerprint empty",                     stzenginecertificatefingerprint("abc"), "")
+	Chk("abc: description empty",                     stzenginecertificatedescribe("abc"), "")
+	Chk("AAAA decodes but is no certificate: key empty", stzenginecertificatekey("AAAA"), "")
+end
+
+# ---- scene 11: RSA keys (13) ------------------------------------------------------------------------------------------------
+
+func SceneRsa
+	if $tRsaRec = ""
+		$tRsaRec = stzenginersakeypair(2048)
+	end
+	tPem = Part($tRsaRec, 1)
+	tN = Part($tRsaRec, 2)
+	tE = Part($tRsaRec, 3)
+	Chk("the record begins with a PEM",               Left(tPem, 10), "-----BEGIN")
+	Chk("e is 65537: AQAB",                           tE, "AQAB")
+	Chk("n is 256 bytes (2048 bits)",                 Len(stzenginecryptob64urldecode(tN)), 256)
+	Chk("rsapublickey(pem) = n|e",                    stzenginersapublickey(tPem), tN + "|" + tE)
+	tSig = stzenginersasign("header.payload", tPem)
+	Chk("rsasign: 342 base64url characters",          Len(tSig), 342)
+	Chk("our RS256 verifier accepts it",              stzenginecryptoverifyrs256("header.payload", tSig, tN, tE), 1)
+	Chk("and refuses it for another message",         stzenginecryptoverifyrs256("header.payloaD", tSig, tN, tE), 0)
+	Chk("RSASSA-PKCS1-v1_5 is deterministic: a second signature is the same", stzenginersasign("header.payload", tPem), tSig)
+	Chk("samlsignrsa, then our own verification reads the claims", stzenginesamlverify(stzenginesamlsignrsa($tUnsigned, tPem), "RSA", tN, tE), $tLocalClaims)
+	Chk("rsakeypair(1024): empty (2048 to 4096 bits)", stzenginersakeypair(1024), "")
+	Chk("rsakeypair(8192): empty",                    stzenginersakeypair(8192), "")
+	Chk("rsasign with a text that is not a PEM: empty", stzenginersasign("x", "not a pem"), "")
+	Chk("rsapublickey of nope: empty",                stzenginersapublickey("nope"), "")
+end
+
+# ---- scene 12: secret cells (30) --------------------------------------------------------------------------------------------
+
+func SceneSecrets
+	nLive0 = stzenginesecretlive()
+	xH = stzenginesecrethold("invented-value")
+	Chk("hold: one more live cell",                   stzenginesecretlive(), nLive0 + 1)
+	Chk("reveal = invented-value",                    stzenginesecretreveal(xH), "invented-value")
+	Chk("size = 14",                                  stzenginesecretsize(xH), 14)
+	Chk("equals the same value: 1",                   stzenginesecretequals(xH, "invented-value"), 1)
+	Chk("equals one byte changed: 0",                 stzenginesecretequals(xH, "invented-valuE"), 0)
+	Chk("equals a longer text: 0",                    stzenginesecretequals(xH, "invented-value-longer"), 0)
+	Chk("equals a shorter text: 0",                   stzenginesecretequals(xH, "invented"), 0)
+	Chk("the cell is locked in RAM: 1",               stzenginesecretislocked(xH), 1)
+	Chk("release: 0 bytes non-zero after the wipe",   stzenginesecretrelease(xH), 0)
+	Chk("  and 14 before it",                         stzenginesecretlastresiduebefore(), 14)
+	Chk("  and 0 after it",                           stzenginesecretlastresidueafter(), 0)
+	Chk("  and one live cell fewer",                  stzenginesecretlive(), nLive0)
+	Chk("a released secret is not locked: 0",         stzenginesecretislocked(xH), 0)
+	xR1 = stzenginesecretholdrandomhex(32)
+	xR2 = stzenginesecretholdrandomhex(32)
+	tV1 = stzenginesecretreveal(xR1)
+	Chk("holdrandomhex(32): 64 characters",           Len(tV1), 64)
+	Chk("  lowercase hex",                            IsLowerHex(tV1), true)
+	Chk("  and two such cells differ",                tV1 != stzenginesecretreveal(xR2), true)
+	stzenginesecretrelease(xR1)
+	stzenginesecretrelease(xR2)
+	SysSet("STZ_CRYPTO_GUARD_VALUE", "from-the-environment")
+	xE = stzenginesecretholdenv("STZ_CRYPTO_GUARD_VALUE")
+	Chk("holdenv holds the variable's value",         stzenginesecretreveal(xE), "from-the-environment")
+	stzenginesecretrelease(xE)
+	xU = stzenginesecretholdenv("STZ_CRYPTO_GUARD_NO_SUCH_VARIABLE")
+	Chk("holdenv of an unset variable holds the empty text: size 0", stzenginesecretsize(xU), 0)
+	stzenginesecretrelease(xU)
+	tPath = TempFile()
+	xF = stzenginesecretholdfile(tPath)
+	Chk("holdfile holds the file, spaces and the line end trimmed", stzenginesecretreveal(xF), "from a file")
+	stzenginesecretrelease(xF)
+	Remove(tPath)
+	Chk("secureequals(a, a) = 1",                     stzenginesecureequals("a", "a"), 1)
+	Chk("secureequals(a, b) = 0",                     stzenginesecureequals("a", "b"), 0)
+	Chk("secureequals(a, aa) = 0",                    stzenginesecureequals("a", "aa"), 0)
+	xC = stzenginesecrethold("abc")
+	Chk("compareratio over 5 rounds of 10,000: a ratio above 0", Positive(stzenginesecretcompareratio(xC, "abc", "xbc", 5, 10000, 0)), true)
+	Chk("compareratio of 0 rounds: 0",                stzenginesecretcompareratio(xC, "abc", "xbc", 0, 10000, 0), 0)
+	stzenginesecretrelease(xC)
+	Chk("compareratio of the null handle 0: 0",       stzenginesecretcompareratio(0, "abc", "xbc", 5, 10000, 0), 0)
+	Chk("reveal of the null handle 0: empty",         stzenginesecretreveal(0), "")
+	Chk("size of the null handle 0: 0",               stzenginesecretsize(0), 0)
+	Chk("equals of the null handle 0: 0",             stzenginesecretequals(0, "x"), 0)
+	Chk("islocked of the null handle 0: 0",           stzenginesecretislocked(0), 0)
+	Chk("release of the null handle 0: 0",            stzenginesecretrelease(0), 0)
+end
+
+# ---- scene 13: the input rule and the library's own refusals (26) ---------------------------------------------------------
+# The cases are written in crypto_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("reveal of a released secret", "stalereveal", "secret")
+	ChkRefused("size of 12345, a number that is no handle", "nohandle", "secret")
+	ChkRefused("reveal of abc, a text where a handle is wanted", "texthandle", "secret")
+	ChkAnswer("a second release of a released secret answers 0", "releasetwice", "0")
+	ChkAnswer("islocked of a released secret answers 0", "lockedreleased", "0")
+	ChkRefused("holdrandomhex(0): 1 to 1024 bytes", "random0", "secret")
+	ChkRefused("holdrandomhex(2000)", "random2000", "secret")
+	ChkRefused("holdrandomhex(2.5): a fraction", "randomfrac", "secret")
+	ChkRefused("holdfile of a file that does not exist", "nofile", "secret")
+	ChkRefused("compareratio with NaN for its flag", "rationan", "secret")
+	ChkRefused("pbkdf2 with 1.5 rounds", "roundsfrac", "crypto")
+	ChkRefused("pbkdf2 of -1 bytes", "dkneg", "crypto")
+	ChkRefused("pbkdf2 with 5000000000 rounds: past the largest u32", "roundsbig", "crypto")
+	ChkRefused("randomhex(2.5)", "hexfrac", "crypto")
+	ChkRefused("totp at counter -1", "counterneg", "crypto")
+	ChkRefused("totp of 6.5 digits", "digitsfrac", "crypto")
+	ChkRefused("rsakeypair(2048.5)", "bitsfrac", "rsa")
+	ChkRefused("makeassertion with count -1", "countneg", "webauthn")
+	ChkRefused("sha256(42): a number where a text is wanted", "shanumber", "crypto")
+	ChkRefused("sha256(): one argument missing", "shamissing", "crypto")
+	ChkRefused("sha256(a, b): one argument too many", "shaextra", "crypto")
+	ChkRefused("xmlcount(42, x): a number where a text is wanted", "xmlnumber", "xml")
+	ChkRefused("samlverify(1, 2, 3, 4)", "samlnumbers", "saml")
+	ChkRefused("hexdecode(abc): an odd length", "hexodd", "hex")
+	ChkRefused("hexdecode(zz): not hexadecimal", "hexnot", "hex")
+	ChkAnswer("after a refusal the library answers the next call: sha256(abc)", "after", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+end

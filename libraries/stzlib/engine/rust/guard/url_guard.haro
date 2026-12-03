@@ -1,0 +1,421 @@
+# url_guard.haro -- the frozen host guard of the url group, on haro.exe
+#
+# WHAT THIS IS. The 12 names a stz_url library registers, called as stzUrl.ring calls them, and compared with values
+# fixed BEFORE either library ran: read from engine/src/url.zig and ring_bridge_url.zig at stzlib 9f08c4dec (its ten
+# test blocks among them), from Zig 0.15.2's std.fmt.parseInt, which reads the port, and computed by hand.
+#
+# The contract as url.zig writes it: parse answers a handle, or the null handle 0 for an empty text. The parts are read
+# in this order -- the fragment after the first #, the query after the first ?, the scheme before the first ://, a user
+# and a password before the first @ (split at its first :), a path from the first / -- and what is left is the host,
+# with a port after its last :, read as parseInt(i32, _, 10) reads it (a sign, digits, _ between digits) and -1 when
+# there is none or it does not read. is_valid is 1 when the scheme and the host are both there. reconstruct writes the
+# parts back: the port left out when it is not above 0, or is 80 or 443; a password left out when there is no user.
+# Every part is bytes, as given.
+#
+#   7  handles and the input rule, each case in a child process (url_refusal.haro): the null handle 0, and Haro's empty
+#      value, are "no URL" -- stzUrl.ring passes both after a parse of an empty text -- while a freed URL's handle, a
+#      number that is no handle, and a value no parameter can hold are refused
+#   6  a part, or a URL written back, longer than 4,096 bytes is answered whole (the Zig bridge's buffer is 4,096 bytes)
+#
+# THE LAW. This file and url_refusal.haro are FROZEN at their first commit (stzlib-rust batch 2, 2026-12-03), made before
+# either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_URL_DLL=<library under test> haro url_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 120 -- 12 for the seam, 108 in scenes 1 to 7.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 120
+$tDll = SysGet("STZ_URL_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_URL_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "url guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the test blocks of url.zig", 1)
+Scene("2. the order of the reading: fragment, query, scheme, user, path, host", 2)
+Scene("3. the port, read as parseInt(i32, _, 10) reads it", 3)
+Scene("4. reconstruct", 4)
+Scene("5. bytes cross as they are", 5)
+Scene("6. parts longer than 4,096 bytes", 6)
+Scene("7. handles and the input rule", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "url guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneZigTests()
+		elseif nWhich = 2
+			SceneOrder()
+		elseif nWhich = 3
+			ScenePort()
+		elseif nWhich = 4
+			SceneRebuilt()
+		elseif nWhich = 5
+			SceneBytes()
+		elseif nWhich = 6
+			SceneLong()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "url_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "url") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# one part of a URL: parsed, read, freed
+func Part(tUrl, tPart)
+	xH = stzengineurlparse(tUrl)
+	xA = ""
+	if tPart = "scheme"
+		xA = stzengineurlscheme(xH)
+	elseif tPart = "user"
+		xA = stzengineurluser(xH)
+	elseif tPart = "password"
+		xA = stzengineurlpassword(xH)
+	elseif tPart = "host"
+		xA = stzengineurlhost(xH)
+	elseif tPart = "port"
+		xA = stzengineurlport(xH)
+	elseif tPart = "path"
+		xA = stzengineurlpath(xH)
+	elseif tPart = "query"
+		xA = stzengineurlquery(xH)
+	elseif tPart = "fragment"
+		xA = stzengineurlfragment(xH)
+	elseif tPart = "valid"
+		xA = stzengineurlisvalid(xH)
+	elseif tPart = "rebuilt"
+		xA = stzengineurlreconstruct(xH)
+	else
+		Raise("Part: no part named " + tPart)
+	end
+	stzengineurlfree(xH)
+	return xA
+end
+
+# ---- scene 0: the seam (12) ------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xH = 0
+	try
+		xH = stzengineurlparse("https://user:pass" + Char(64) + "example.com:8080/path?q=1#frag")
+		bLive = xH > 0
+		Chk("stzengineurlparse answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlparse raised: " + e
+	end
+	try
+		Chk("stzengineurlisvalid answers 1", stzengineurlisvalid(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlisvalid raised: " + e
+	end
+	try
+		Chk("stzengineurlscheme answers https", stzengineurlscheme(xH), "https")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlscheme raised: " + e
+	end
+	try
+		Chk("stzengineurlhost answers example.com", stzengineurlhost(xH), "example.com")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlhost raised: " + e
+	end
+	try
+		Chk("stzengineurlport answers 8080", stzengineurlport(xH), 8080)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlport raised: " + e
+	end
+	try
+		Chk("stzengineurlpath answers /path", stzengineurlpath(xH), "/path")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlpath raised: " + e
+	end
+	try
+		Chk("stzengineurlquery answers q=1", stzengineurlquery(xH), "q=1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlquery raised: " + e
+	end
+	try
+		Chk("stzengineurlfragment answers frag", stzengineurlfragment(xH), "frag")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlfragment raised: " + e
+	end
+	try
+		Chk("stzengineurluser answers user", stzengineurluser(xH), "user")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurluser raised: " + e
+	end
+	try
+		Chk("stzengineurlpassword answers pass", stzengineurlpassword(xH), "pass")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlpassword raised: " + e
+	end
+	try
+		Chk("stzengineurlreconstruct answers the URL as it was given", stzengineurlreconstruct(xH), "https://user:pass" + Char(64) + "example.com:8080/path?q=1#frag")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlreconstruct raised: " + e
+	end
+	try
+		Chk("stzengineurlfree answers nothing", stzengineurlfree(xH), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineurlfree raised: " + e
+	end
+end
+
+# ---- scene 1: the test blocks of url.zig (22) ------------------------------------------------------------------------------
+
+func SceneZigTests
+	tU = "http://example.com/page"
+	Chk("http://example.com/page: path /page",          Part(tU, "path"), "/page")
+	Chk("  port -1 (none given)",                       Part(tU, "port"), -1)
+	Chk("  scheme http",                                Part(tU, "scheme"), "http")
+	Chk("  host example.com",                           Part(tU, "host"), "example.com")
+	Chk("  is_valid 1",                                 Part(tU, "valid"), 1)
+	Chk("  query empty",                                Part(tU, "query"), "")
+	Chk("  fragment empty",                             Part(tU, "fragment"), "")
+	tU = "https://example.com#section"
+	Chk("https://example.com#section: fragment section", Part(tU, "fragment"), "section")
+	Chk("  path empty",                                 Part(tU, "path"), "")
+	Chk("  host example.com",                           Part(tU, "host"), "example.com")
+	tU = "http://site.com/p?a=1&b=2#top"
+	Chk("http://site.com/p?a=1&b=2#top: query a=1&b=2", Part(tU, "query"), "a=1&b=2")
+	Chk("  fragment top",                               Part(tU, "fragment"), "top")
+	Chk("  path /p",                                    Part(tU, "path"), "/p")
+	tU = "ftp://admin:secret" + Char(64) + "files.com/data"
+	Chk("ftp://admin:secret" + Char(64) + "files.com/data: user admin", Part(tU, "user"), "admin")
+	Chk("  password secret",                            Part(tU, "password"), "secret")
+	Chk("  host files.com",                             Part(tU, "host"), "files.com")
+	Chk("  path /data",                                 Part(tU, "path"), "/data")
+	tU = "ssh://git@github.com/repo"
+	Chk("ssh://git@github.com/repo: user git",          Part(tU, "user"), "git")
+	Chk("  password empty",                             Part(tU, "password"), "")
+	Chk("  host github.com",                            Part(tU, "host"), "github.com")
+	tU = "https://example.com:9090/api?v=2"
+	Chk("https://example.com:9090/api?v=2 written back as it was", Part(tU, "rebuilt"), tU)
+	Chk("  port 9090",                                  Part(tU, "port"), 9090)
+end
+
+# ---- scene 2: the order of the reading (28) --------------------------------------------------------------------------------
+
+func SceneOrder
+	tU = "http://example.com/a?b#c?d"
+	Chk("http://example.com/a?b#c?d: fragment c?d (the first # first)", Part(tU, "fragment"), "c?d")
+	Chk("  query b",                                    Part(tU, "query"), "b")
+	Chk("  path /a",                                    Part(tU, "path"), "/a")
+	tU = "http://example.com/a#b?c"
+	Chk("http://example.com/a#b?c: fragment b?c",       Part(tU, "fragment"), "b?c")
+	Chk("  query empty (the ? is the fragment's)",      Part(tU, "query"), "")
+	tU = "http://example.com?x=1"
+	Chk("http://example.com?x=1: path empty",           Part(tU, "path"), "")
+	Chk("  query x=1",                                  Part(tU, "query"), "x=1")
+	Chk("  host example.com",                           Part(tU, "host"), "example.com")
+	tU = "http://host.com:8080"
+	Chk("http://host.com:8080: host host.com",          Part(tU, "host"), "host.com")
+	Chk("  port 8080",                                  Part(tU, "port"), 8080)
+	Chk("  path empty",                                 Part(tU, "path"), "")
+	tU = "/a/b?q=1"
+	Chk("/a/b?q=1, a relative reference: is_valid 0",   Part(tU, "valid"), 0)
+	Chk("  path /a/b",                                  Part(tU, "path"), "/a/b")
+	Chk("  query q=1",                                  Part(tU, "query"), "q=1")
+	Chk("  host empty",                                 Part(tU, "host"), "")
+	Chk("  scheme empty",                               Part(tU, "scheme"), "")
+	tU = "d.html"
+	Chk("d.html: is_valid 0",                           Part(tU, "valid"), 0)
+	Chk("  a text with no / is all host: d.html",       Part(tU, "host"), "d.html")
+	tU = "file:///home/user/document.txt"
+	Chk("file:///home/user/document.txt: scheme file",  Part(tU, "scheme"), "file")
+	Chk("  host empty",                                 Part(tU, "host"), "")
+	Chk("  path /home/user/document.txt",               Part(tU, "path"), "/home/user/document.txt")
+	Chk("  is_valid 0 (no host)",                       Part(tU, "valid"), 0)
+	Chk("  written back as it was",                     Part(tU, "rebuilt"), tU)
+	tU = "mailto:someone@example.com"
+	Chk("mailto:someone@example.com: no :// so no scheme", Part(tU, "scheme"), "")
+	Chk("  is_valid 0",                                 Part(tU, "valid"), 0)
+	tU = "http://:8080/x"
+	Chk("http://:8080/x: host empty",                   Part(tU, "host"), "")
+	Chk("  port 8080",                                  Part(tU, "port"), 8080)
+	Chk("  is_valid 0",                                 Part(tU, "valid"), 0)
+end
+
+# ---- scene 3: the port (15) ------------------------------------------------------------------------------------------------
+
+func ScenePort
+	Chk(":abc does not read: -1",                       Part("http://a.com:abc/", "port"), -1)
+	Chk("  and the host still stops at the last colon: a.com", Part("http://a.com:abc/", "host"), "a.com")
+	Chk(": with nothing after it: -1",                  Part("http://a.com:/x", "port"), -1)
+	Chk(":0 reads 0",                                   Part("http://a.com:0/", "port"), 0)
+	Chk(":65536 reads 65536 (no range is checked)",     Part("http://a.com:65536/", "port"), 65536)
+	Chk(":2147483647 reads the largest i32",            Part("http://a.com:2147483647/", "port"), 2147483647)
+	Chk(":2147483648 passes the largest i32: -1",       Part("http://a.com:2147483648/", "port"), -1)
+	Chk(":-5 reads -5",                                 Part("http://a.com:-5/", "port"), -5)
+	Chk(":-2147483648 reads the smallest i32",          Part("http://a.com:-2147483648/", "port"), -2147483648)
+	Chk(":+81 reads 81",                                Part("http://a.com:+81/", "port"), 81)
+	Chk(":8_080 reads 8080 (a _ between digits)",       Part("http://a.com:8_080/", "port"), 8080)
+	Chk(":_80 does not read: -1 (a _ first)",           Part("http://a.com:_80/", "port"), -1)
+	Chk(":80_ does not read: -1 (a _ last)",            Part("http://a.com:80_/", "port"), -1)
+	tU = "http://a.com:8080:9090/"
+	Chk("a.com:8080:9090: the port after the last colon, 9090", Part(tU, "port"), 9090)
+	Chk("  and the host before it: a.com:8080",         Part(tU, "host"), "a.com:8080")
+end
+
+# ---- scene 4: reconstruct (15) ---------------------------------------------------------------------------------------------
+
+func SceneRebuilt
+	Chk("port 80 is left out",                          Part("http://example.com:80/x", "rebuilt"), "http://example.com/x")
+	Chk("port 443 is left out",                         Part("https://example.com:443", "rebuilt"), "https://example.com")
+	Chk("port 443 is left out whatever the scheme",     Part("http://example.com:443/x", "rebuilt"), "http://example.com/x")
+	Chk("port 0 is left out",                           Part("http://example.com:0/x", "rebuilt"), "http://example.com/x")
+	Chk("port -5 is left out",                          Part("http://example.com:-5/x", "rebuilt"), "http://example.com/x")
+	Chk("a port that does not read is left out",        Part("http://example.com:abc/x", "rebuilt"), "http://example.com/x")
+	Chk("port 8_080 is written 8080",                   Part("http://example.com:8_080/x", "rebuilt"), "http://example.com:8080/x")
+	Chk("a password with no user is left out",          Part("http://:pw@host.com/x", "rebuilt"), "http://host.com/x")
+	Chk("a user with no password",                      Part("http://bob@host.com/", "rebuilt"), "http://bob@host.com/")
+	Chk("a user with an empty password: no colon",      Part("http://bob:@host.com/", "rebuilt"), "http://bob@host.com/")
+	Chk("an empty query and an empty fragment are left out", Part("http://example.com/?#", "rebuilt"), "http://example.com/")
+	Chk("a relative reference written back as it was",  Part("/a/b?q=1#f", "rebuilt"), "/a/b?q=1#f")
+	Chk("d.html written back as it was",                Part("d.html", "rebuilt"), "d.html")
+	Chk("? alone: every part empty, written back empty", Part("?", "rebuilt"), "")
+	Chk("mailto:someone@example.com written back as it was (a user, a password, a host)", Part("mailto:someone@example.com", "rebuilt"), "mailto:someone@example.com")
+end
+
+# ---- scene 5: bytes (3) ----------------------------------------------------------------------------------------------------
+
+func SceneBytes
+	tE = Char(195) + Char(169)
+	Chk("the host of http://caf<e-acute>.fr/ is its UTF-8 bytes", Part("http://caf" + tE + ".fr/", "host"), "caf" + tE + ".fr")
+	tB = Char(255) + Char(254)
+	Chk("bytes that are no UTF-8 cross as they are: the path", Part("http://a.com/" + tB, "path"), "/" + tB)
+	Chk("  and the URL written back",                   Part("http://a.com/" + tB, "rebuilt"), "http://a.com/" + tB)
+end
+
+# ---- scene 6: parts longer than 4,096 bytes (5) ----------------------------------------------------------------------------
+
+func SceneLong
+	Chk("a path of 5,000 bytes is answered whole",      Len(Part("http://a.com/" + Copy("p", 4999), "path")), 5000)
+	Chk("a query of 5,000 bytes is answered whole",     Len(Part("http://a.com/?" + Copy("q", 5000), "query")), 5000)
+	tU = "http://a.com/" + Copy("p", 5000)
+	tR = Part(tU, "rebuilt")
+	Chk("a URL of 5,013 bytes written back: 5,013 bytes", Len(tR), 5013)
+	bSame = (tR = tU)
+	Chk("  and the same bytes",                         bSame, true)
+	Chk("a path of exactly 4,096 bytes is answered",    Len(Part("http://a.com/" + Copy("p", 4095), "path")), 4096)
+end
+
+# ---- scene 7: handles and the input rule (20) ------------------------------------------------------------------------------
+# The cases are written in url_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkAnswer("parse of an empty text answers the null handle 0", "emptyparse", "0")
+	ChkAnswer("is_valid of the null handle 0 answers 0", "nullvalid", "0")
+	ChkAnswer("port of the null handle 0 answers -1", "nullport", "-1")
+	ChkAnswer("host of the null handle 0 answers an empty text", "nullhost", "")
+	ChkAnswer("reconstruct of the null handle 0 answers an empty text", "nullrebuilt", "")
+	ChkAnswer("is_valid of Haro's empty value answers 0, as stzUrl.ring passes it", "emptyvalid", "0")
+	ChkAnswer("free of the null handle 0 answers nothing", "nullfree", "")
+	ChkAnswer("a second free of the same handle answers nothing", "freetwice", "")
+	ChkRefused("host of a freed URL's handle is refused", "stalehost")
+	ChkRefused("port of a freed URL's handle is refused", "staleport")
+	ChkRefused("is_valid of 12345, a number that is no handle, is refused", "nohandle")
+	ChkRefused("is_valid(1.5): a fraction is no handle", "frachandle")
+	ChkRefused("is_valid(-1): a negative number is no handle", "neghandle")
+	ChkRefused("is_valid(" + $tQ + "abc" + $tQ + "): a text is no handle", "texthandle")
+	ChkRefused("parse(42): a number where a text is wanted", "parsenumber")
+	ChkRefused("parse(): one argument missing", "parsemissing")
+	ChkRefused("parse(url, 1): one argument too many", "parseextra")
+	ChkRefused("port(h, 1): one argument too many", "portextra")
+	ChkRefused("host(): one argument missing", "hostmissing")
+	ChkAnswer("after a refusal the library answers the next call: the port of http://a.com:81 is 81", "after", "81")
+end

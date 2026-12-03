@@ -1,0 +1,60 @@
+# relations_refusal.haro -- one case of scene 7 of relations_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_RELATIONS_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro relations_refusal.haro <case>
+
+LoadLib(SysGet("STZ_RELATIONS_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "subjectnumber"
+		xA = stzenginereladd(42, "r", "o", 1)
+	elseif tCase = "typenumber"
+		xA = stzenginereladd("s", 42, "o", 1)
+	elseif tCase = "objectnumber"
+		xA = stzenginereladd("s", "r", 42, 1)
+	elseif tCase = "weighttext"
+		xA = stzenginereladd("s", "r", "o", "1")
+	elseif tCase = "weightnan"
+		xI = Pow(10, 400)
+		xA = stzenginereladd("s", "r", "o", xI - xI)
+	elseif tCase = "weightinfinity"
+		xA = stzenginereladd("s", "r", "o", Pow(10, 400))
+	elseif tCase = "fraction"
+		xA = stzenginereladd("s", "r", "o", 1)
+		xA = stzenginerelsubject(1.5)
+	elseif tCase = "abovei32"
+		xA = stzenginerelsubject(3000000000)
+	elseif tCase = "positiontext"
+		xA = stzenginereladd("s", "r", "o", 1)
+		xA = stzenginerelweight("0")
+	elseif tCase = "removenan"
+		xI = Pow(10, 400)
+		xA = stzenginerelremove(xI - xI)
+	elseif tCase = "missing"
+		xA = stzenginereladd("s", "r", "o")
+	elseif tCase = "countextra"
+		xA = stzenginerelcount(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginereladd(42, "r", "o", 1)
+		catch e
+			xA = 0
+		end
+		xA = stzenginerelcount()
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

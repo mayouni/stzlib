@@ -1,0 +1,291 @@
+# polyglot_guard.haro -- the frozen host guard of the polyglot group, on haro.exe
+#
+# WHAT THIS IS. The 2 names a stz_polyglot library registers with Haro, called as stzCodeGraph calls them, and
+# compared with answers fixed BEFORE either library ran: read from engine/src/tree_sitter.zig and
+# ring_bridge_treesitter.zig at stzlib 9f08c4dec (the walk, node type by node type) and from the node types and fields
+# of the vendored tree-sitter grammars (python/ and javascript/, runtime ABI 15), and written out by hand.
+#
+# THE ANSWER is the line protocol tree_sitter.zig writes, one record per line, each line ended by LF:
+#   CLASS|<name>|<bases, joined by commas>|<line>     METHOD|<class>|<name>|<line>     FUNC|<name>|<line>
+#   IMPORT|<module>                                  CALL|<caller, empty at module level>|<callee>
+# A line is counted from 1 (tree-sitter's row + 1); a name is the source's own BYTES between the node's start and end
+# byte, so a name in UTF-8 comes back as the same bytes; Len() counts BYTES. An unknown language answers one record,
+# "ERROR|unsupported language: <the name>", with no LF.
+#
+#   0    the seam: both names answer one call
+#   1-2  Python and JavaScript: imports, classes and bases, methods, functions, calls and their callers, line numbers
+#   3    the language names, matched exactly
+#   4    UTF-8 subjects: names in Latin with accents, Arabic and Japanese; bytes after a 4-byte character
+#   5    an answer longer than 1 MiB is answered whole: the Zig writes into a 1 MiB buffer and cuts what passes it
+#   6    THE INPUT RULE, each case in a child process (polyglot_refusal.haro, on the same haro): a number where a text
+#        is wanted, a missing and an extra argument are refused; and a source nested 200,000 levels deep is answered
+#        (the Zig walk recurses once per tree level, on the host's stack)
+#
+# THE LAW. This file and polyglot_refusal.haro are FROZEN at their first commit (stzlib-rust batch 2, 2026-12-03),
+# made before either library ran under them. They run unchanged against the Zig library and against the Rust library,
+# and the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_POLYGLOT_DLL=<absolute path of the library> haro polyglot_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 50 -- 2 for the seam; 16, 13, 5, 3 and 2 in scenes 1 to 5; 9 in scene 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 50
+$tDll = SysGet("STZ_POLYGLOT_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_POLYGLOT_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "polyglot guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. Python", 1)
+Scene("2. JavaScript", 2)
+Scene("3. the language names", 3)
+Scene("4. UTF-8 subjects: names are the source's own bytes", 4)
+Scene("5. an answer longer than 1 MiB is answered whole", 5)
+Scene("6. the input rule, and a deeply nested source", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "polyglot guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			ScenePython()
+		elseif nWhich = 2
+			SceneJavaScript()
+		elseif nWhich = 3
+			SceneLanguages()
+		elseif nWhich = 4
+			SceneUtf8()
+		elseif nWhich = 5
+			SceneLong()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# 1 when two texts are the same bytes, 0 otherwise: for long texts, so a failure does not print a megabyte
+func Same(tA, tB)
+	if tA = tB
+		return 1
+	end
+	return 0
+end
+
+# the records, each followed by LF: the answer as tree_sitter.zig writes it
+func Lines(vRecords)
+	tOut = ""
+	nCount = Len(vRecords)
+	for i = 1 to nCount
+		tOut = tOut + vRecords[i] + $tLF
+	end
+	return tOut
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "polyglot_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "polyglot") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (2) --------------------------------------------------------------------------------------------
+
+func SceneSeam
+	try
+		Chk("stzenginepolyglotparse answers", stzenginepolyglotparse("python", "x()"), Lines(["CALL||x"]))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepolyglotparse raised: " + e
+	end
+	try
+		Chk("stzenginepolyglotparsepython answers", stzenginepolyglotparsepython("x()"), Lines(["CALL||x"]))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepolyglotparsepython raised: " + e
+	end
+end
+
+# ---- scene 1: Python (16) ---------------------------------------------------------------------------------------------
+# class_definition -> CLASS (superclasses' named children but keyword arguments); function_definition -> METHOD when
+# its owner is a class and it is not inside a function, FUNC at module level, nothing inside a function (its calls are
+# its own); import_statement -> one IMPORT per name (an alias's name, not the alias); import_from_statement -> IMPORT of
+# the module; call -> CALL with the callee an identifier, or an attribute's last name (other callees: no record), then
+# the arguments are walked too.
+
+func ScenePython
+	tP2 = "class Animal(Base, metaclass=Meta):" + $tLF + "    def speak(self):" + $tLF + "        emit(" + $tQ + "hi" + $tQ + ")" + $tLF + "        self.helper()" + $tLF
+	tW2 = Lines(["CLASS|Animal|Base|1", "METHOD|Animal|speak|2", "CALL|speak|emit", "CALL|speak|helper"])
+	Chk("import os, sys as system / from a.b import c", stzenginepolyglotparse("python", "import os, sys as system" + $tLF + "from a.b import c" + $tLF), Lines(["IMPORT|os", "IMPORT|sys", "IMPORT|a.b"]))
+	Chk("a class with a base and a metaclass, a method, two calls", stzenginepolyglotparse("python", tP2), tW2)
+	Chk("a function inside a function: no FUNC record, its calls are its own", stzenginepolyglotparse("python", "def outer():" + $tLF + "    def inner():" + $tLF + "        go()" + $tLF + "    inner()" + $tLF), Lines(["FUNC|outer|1", "CALL|inner|go", "CALL|outer|inner"]))
+	Chk("a class without bases", stzenginepolyglotparse("python", "class Plain:" + $tLF + "    pass" + $tLF), Lines(["CLASS|Plain||1"]))
+	Chk("a class with empty parentheses", stzenginepolyglotparse("python", "class Empty():" + $tLF + "    pass" + $tLF), Lines(["CLASS|Empty||1"]))
+	Chk("dotted bases, an async method, a chained call (outer call first)", stzenginepolyglotparse("python", "class Model(models.Model, Mixin):" + $tLF + "    async def save(self):" + $tLF + "        a.b().c()" + $tLF), Lines(["CLASS|Model|models.Model,Mixin|1", "METHOD|Model|save|2", "CALL|save|c", "CALL|save|b"]))
+	Chk("a decorator's call, the decorated function on line 2, a module-level call", stzenginepolyglotparse("python", "@app.route(" + $tQ + "/" + $tQ + ")" + $tLF + "def index():" + $tLF + "    return 1" + $tLF + "main()" + $tLF), Lines(["CALL||route", "FUNC|index|2", "CALL||main"]))
+	Chk("a call in a class body has no caller", stzenginepolyglotparse("python", "class K:" + $tLF + "    x = make()" + $tLF), Lines(["CLASS|K||1", "CALL||make"]))
+	Chk("a call through a subscript has no callee name: no record", stzenginepolyglotparse("python", "fns[0]()" + $tLF), "")
+	Chk("a call in a call's arguments", stzenginepolyglotparse("python", "emit(size(x))" + $tLF), Lines(["CALL||emit", "CALL||size"]))
+	Chk("a call written inside a string is text, not a call", stzenginepolyglotparse("python", "emit(" + $tQ + "f(x)" + $tQ + ")" + $tLF), Lines(["CALL||emit"]))
+	Chk("a program of seven lines", stzenginepolyglotparse("python", "import os" + $tLF + "class Animal(Base):" + $tLF + "    def speak(self):" + $tLF + "        emit(" + $tQ + "hi" + $tQ + ")" + $tLF + "def main():" + $tLF + "    Animal().speak()" + $tLF + "main()" + $tLF), Lines(["IMPORT|os", "CLASS|Animal|Base|2", "METHOD|Animal|speak|3", "CALL|speak|emit", "FUNC|main|5", "CALL|main|speak", "CALL|main|Animal", "CALL||main"]))
+	Chk("an empty source: empty", stzenginepolyglotparse("python", ""), "")
+	Chk("a comment only: empty", stzenginepolyglotparse("python", "# note" + $tLF), "")
+	Chk("parse_python answers as parse(python, ...)", stzenginepolyglotparsepython(tP2), tW2)
+	Chk("py names Python too", stzenginepolyglotparse("py", "go()" + $tLF), Lines(["CALL||go"]))
+end
+
+# ---- scene 2: JavaScript (13) -----------------------------------------------------------------------------------------
+# class_declaration, or a NAMED class expression -> CLASS (bases: the named children of class_heritage);
+# method_definition -> METHOD when it has an owner class; function_declaration, function_expression and
+# generator_function_declaration -> FUNC outside a function; a variable declared with an arrow function or a function
+# expression -> FUNC under the variable's name; import_statement -> IMPORT of the source without its quotes;
+# call_expression -> CALL with the callee an identifier or a member expression's property (super and others: no record).
+
+func SceneJavaScript
+	Chk("two imports, double and single quotes", stzenginepolyglotparse("javascript", "import { readFile } from " + $tQ + "fs" + $tQ + ";" + $tLF + "import 'side-effect';" + $tLF), Lines(["IMPORT|fs", "IMPORT|side-effect"]))
+	Chk("a class with a base, a constructor calling super (no record), a method with two calls", stzenginepolyglotparse("javascript", "class Dog extends Animal {" + $tLF + "  constructor() { super(); }" + $tLF + "  bark() {" + $tLF + "    console.log(" + $tQ + "woof" + $tQ + ");" + $tLF + "    this.wag();" + $tLF + "  }" + $tLF + "}" + $tLF), Lines(["CLASS|Dog|Animal|1", "METHOD|Dog|constructor|2", "METHOD|Dog|bark|3", "CALL|bark|log", "CALL|bark|wag"]))
+	Chk("a function; new is no call", stzenginepolyglotparse("javascript", "function main() {" + $tLF + "  const d = new Dog();" + $tLF + "  d.bark();" + $tLF + "}" + $tLF), Lines(["FUNC|main|1", "CALL|main|bark"]))
+	Chk("an arrow function under its variable's name", stzenginepolyglotparse("javascript", "const helper = () => { run(); };" + $tLF), Lines(["FUNC|helper|1", "CALL|helper|run"]))
+	Chk("an exported generator function", stzenginepolyglotparse("javascript", "export function* gen() { yield step(); }" + $tLF), Lines(["FUNC|gen|1", "CALL|gen|step"]))
+	Chk("an object's method: no owner class, no METHOD record", stzenginepolyglotparse("javascript", "const o = { m() { go(); } };" + $tLF), Lines(["CALL|m|go"]))
+	Chk("a module-level call", stzenginepolyglotparse("javascript", "main();" + $tLF), Lines(["CALL||main"]))
+	Chk("a named class expression", stzenginepolyglotparse("javascript", "const K = class Named extends Base {};" + $tLF), Lines(["CLASS|Named|Base|1"]))
+	Chk("a call through a subscript: no record", stzenginepolyglotparse("javascript", "fns[0]();" + $tLF), "")
+	Chk("a function inside a function: no FUNC record", stzenginepolyglotparse("javascript", "function outer() {" + $tLF + "  function inner() { go(); }" + $tLF + "  inner();" + $tLF + "}" + $tLF), Lines(["FUNC|outer|1", "CALL|inner|go", "CALL|outer|inner"]))
+	Chk("a program of twelve lines", stzenginepolyglotparse("javascript", "import { readFile } from " + $tQ + "fs" + $tQ + ";" + $tLF + "class Dog extends Animal {" + $tLF + "  bark() {" + $tLF + "    console.log(" + $tQ + "woof" + $tQ + ");" + $tLF + "  }" + $tLF + "}" + $tLF + "function main() {" + $tLF + "  const d = new Dog();" + $tLF + "  d.bark();" + $tLF + "}" + $tLF + "const helper = () => { run(); };" + $tLF + "main();" + $tLF), Lines(["IMPORT|fs", "CLASS|Dog|Animal|2", "METHOD|Dog|bark|3", "CALL|bark|log", "FUNC|main|7", "CALL|main|bark", "FUNC|helper|11", "CALL|helper|run", "CALL||main"]))
+	Chk("js names JavaScript too", stzenginepolyglotparse("js", "go();" + $tLF), Lines(["CALL||go"]))
+	Chk("an empty source: empty", stzenginepolyglotparse("javascript", ""), "")
+end
+
+# ---- scene 3: language names (5) --------------------------------------------------------------------------------------
+
+func SceneLanguages
+	Chk("ruby: unsupported", stzenginepolyglotparse("ruby", "x"), "ERROR|unsupported language: ruby")
+	Chk("the empty name: unsupported", stzenginepolyglotparse("", "x"), "ERROR|unsupported language: ")
+	Chk("Python with a capital: unsupported, names are matched exactly", stzenginepolyglotparse("Python", "x()"), "ERROR|unsupported language: Python")
+	Chk("an Arabic name (U+0644 063A 0629) comes back as its bytes", stzenginepolyglotparse(Char(217) + Char(132) + Char(216) + Char(186) + Char(216) + Char(169), "x"), "ERROR|unsupported language: " + Char(217) + Char(132) + Char(216) + Char(186) + Char(216) + Char(169))
+	Chk("parse_python of the empty source: empty", stzenginepolyglotparsepython(""), "")
+end
+
+# ---- scene 4: UTF-8 subjects (3) --------------------------------------------------------------------------------------
+
+func SceneUtf8
+	tCafe = "caf" + Char(195) + Char(169)                                       # cafe with U+00E9
+	tNaive = "na" + Char(195) + Char(175) + "ve"                                # naive with U+00EF
+	tSalam = Char(216) + Char(179) + Char(217) + Char(132) + Char(216) + Char(167) + Char(217) + Char(133)   # U+0633 0644 0627 0645
+	tKitab = Char(217) + Char(131) + Char(216) + Char(170) + Char(216) + Char(167) + Char(216) + Char(168)   # U+0643 062A 0627 0628
+	tNamae = Char(229) + Char(144) + Char(141) + Char(229) + Char(137) + Char(141)   # U+540D 524D
+	tYobu = Char(229) + Char(145) + Char(188) + Char(227) + Char(129) + Char(182)    # U+547C 3076
+	tUnit = Char(195) + Char(156) + "nit"                                       # U+00DC + nit
+	tBase = "B" + Char(195) + Char(161) + "s" + Char(195) + Char(171)           # B, U+00E1, s, U+00EB
+	tGrin = Char(240) + Char(159) + Char(152) + Char(128)                       # U+1F600
+	Chk("Python: Latin names with accents, an Arabic string, an Arabic class on line 4", stzenginepolyglotparse("python", "def " + tCafe + "():" + $tLF + "    " + tNaive + "()" + $tLF + "    log(" + $tQ + tSalam + $tQ + ")" + $tLF + "class " + tKitab + ":" + $tLF + "    pass" + $tLF), Lines(["FUNC|" + tCafe + "|1", "CALL|" + tCafe + "|" + tNaive, "CALL|" + tCafe + "|log", "CLASS|" + tKitab + "||4"]))
+	Chk("JavaScript: Japanese names, Latin names with accents", stzenginepolyglotparse("javascript", "function " + tNamae + "() { " + tYobu + "(); }" + $tLF + "class " + tUnit + " extends " + tBase + " {}" + $tLF), Lines(["FUNC|" + tNamae + "|1", "CALL|" + tNamae + "|" + tYobu, "CLASS|" + tUnit + "|" + tBase + "|2"]))
+	Chk("Python: a call after a 4-byte character on the same line", stzenginepolyglotparse("python", "emit(" + $tQ + tGrin + $tQ + "); go()" + $tLF), Lines(["CALL||emit", "CALL||go"]))
+end
+
+# ---- scene 5: an answer past 1 MiB (2) --------------------------------------------------------------------------------
+# A function named by 400,000 letters that calls itself: FUNC|<name>|1 (400,008 bytes with its LF) and
+# CALL|<name>|<name> (800,007 bytes): 1,200,015 bytes, where the Zig buffer holds 1,048,575.
+
+func SceneLong
+	tName = Copy("a", 400000)
+	tGot = stzenginepolyglotparse("python", "def " + tName + "():" + $tLF + "    " + tName + "()" + $tLF)
+	Chk("the answer is 1,200,015 bytes", Len(tGot), 1200015)
+	Chk("  and it is the two records", Same(tGot, Lines(["FUNC|" + tName + "|1", "CALL|" + tName + "|" + tName])), 1)
+end
+
+# ---- scene 6: the input rule, and a deep source (9) -------------------------------------------------------------------
+# The cases are written in polyglot_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("parse(1, " + $tQ + "x()" + $tQ + "): a number is no language name", "numlang")
+	ChkRefused("parse(python, 5): a number is no source", "numsource")
+	ChkRefused("parse(python): the source missing", "missing")
+	ChkRefused("parse(python, x(), 1): one argument too many", "extra")
+	ChkRefused("parse_python(5): a number is no source", "pynum")
+	ChkRefused("parse_python(): the source missing", "pymissing")
+	ChkRefused("parse_python(x(), 1): one argument too many", "pyextra")
+	ChkAnswer("x = 200,000 parentheses around g(): the answer CALL||g and its LF, 8 bytes", "deep", "8")
+	ChkAnswer("after a refusal the library answers the next call: CALL||x", "after", "CALL||x")
+end

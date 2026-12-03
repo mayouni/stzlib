@@ -1,0 +1,133 @@
+constraint guard -- library: <rust-target>/release/stz_constraint.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_constraint_clear answers nothing
+  ok   stzengine_constraint_add_range answers
+  ok   stzengine_constraint_add_not_empty answers
+  ok   stzengine_constraint_add_min_len answers
+  ok   stzengine_constraint_add_max_len answers
+  ok   stzengine_constraint_check_range answers
+  ok   stzengine_constraint_check_not_empty answers
+  ok   stzengine_constraint_check_min_len answers
+  ok   stzengine_constraint_check_max_len answers
+  ok   stzengine_constraint_last_violation answers
+  ok   stzengine_constraint_name answers
+  ok   stzengine_constraint_count answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. range: the bounds are inclusive, and a failing check sets the last violation --
+  ok   after clear: count = 0
+  ok   after clear: the last violation is empty
+  ok   add_range(age, 0, 120) = index 0
+  ok   check 25 = 1
+  ok   check 0 = 1 (the lower bound passes)
+  ok   check 120 = 1 (the upper bound passes)
+  ok   no check failed yet: the violation is empty
+  ok   check 150 = 0
+  ok     the last violation = value out of range
+  ok   check 120.5 = 0
+  ok   check -0.5 = 0
+  ok   check NaN = 0
+  ok   add_range(temperature, -40, 60) = index 1
+  ok   name(1) = temperature
+  ok   check -40 = 1
+  ok   check -40.25 = 0
+  ok   check 59.75 = 1
+  ok   add_range(ratio, 0.25, 0.75) = index 2
+  ok   check 0.5 = 1
+  ok   check 0.2 = 0
+  ok   name(0) = age, and count = 3
+  (scene wall time: 0 ms)
+
+-- Scene 2. not empty, minimum length, maximum length --
+  ok   add_not_empty(name) = index 0
+  ok   check length 5 = 1
+  ok   check length 1 = 1
+  ok   check length 0 = 0
+  ok     the last violation = value must not be empty
+  ok   add_min_len(password, 8) = index 1
+  ok   check length 10 = 1
+  ok   check length 8 = 1 (the minimum passes)
+  ok   check length 7 = 0
+  ok     the last violation = value too short
+  ok   add_max_len(username, 20) = index 2
+  ok   check length 15 = 1
+  ok   check length 20 = 1 (the maximum passes)
+  ok   check length 21 = 0
+  ok     the last violation = value too long
+  ok   add_min_len(pin, 0) = index 3
+  ok     check length 0 = 1
+  ok   add_max_len(blank, 0) = index 4
+  ok     check length 0 = 1
+  ok     check length 1 = 0
+  ok   name(2) = username, and count = 5
+  (scene wall time: 0 ms)
+
+-- Scene 3. a check of another kind or outside the table answers -1 and leaves the violation --
+  ok   add_range(r, 0, 1) = 0
+  ok   add_not_empty(e) = 1
+  ok   add_min_len(mn, 2) = 2
+  ok   add_max_len(mx, 3) = 3
+  ok   check_range on a not-empty constraint = -1
+  ok   check_not_empty on a range = -1
+  ok   check_min_len on a max-length = -1
+  ok   check_max_len on a min-length = -1
+  ok   check_range(4): past the table = -1
+  ok   check_not_empty(99): past the table = -1
+  ok   name(4): past the table = empty
+  ok   a -1 answer sets no violation
+  ok   check_range(0, 2) = 0
+  ok   check_not_empty(1, 3) = 1
+  ok   check_min_len(0, 1) = -1
+  ok   a pass and a -1 keep the last violation
+  ok   clear: count = 0
+  ok   clear: the last violation is empty
+  ok   clear: index 0 names nothing (name empty, check -1)
+  (scene wall time: 0 ms)
+
+-- Scene 4. the table holds 128 constraints --
+  ok   128 adds answer the indexes 0 to 127
+  ok   the 129th add_range = -1
+  ok   the 129th add_not_empty = -1
+  ok   the 129th add_min_len = -1
+  ok   the 129th add_max_len = -1
+  ok   count = 128
+  ok   name(127) = c128
+  ok   after clear the first add is index 0 again
+  (scene wall time: 0 ms)
+
+-- Scene 5. a name comes back whole --
+  ok   a name of 64 bytes: index 0
+  ok     name(0) is the 64 bytes
+  ok   a name of 70 bytes: index 1
+  ok     name(1) is the 70 bytes, whole
+  ok   an empty name is a name: index 2, name empty
+  (scene wall time: 0 ms)
+
+-- Scene 6. the input rule: a value the type cannot hold is refused, never converted --
+  ok   add_range(12, 0, 10): a number where a name is wanted -- REFUSED stzengine_constraint_add_range: argument 1 is a number where a text is wanted
+  ok   add_range(a, "0", 10): a text where a number is wanted -- REFUSED stzengine_constraint_add_range: argument 2 is a text where a number is wanted
+  ok   add_range(a, 2^53 + 1, 10): an integer no double holds exactly -- REFUSED stzengine_constraint_add_range: argument 2 is 9007199254740993, which a double cannot hold exactly
+  ok   add_min_len(p, 8.5): a fraction is no i32 -- REFUSED stzengine_constraint_add_min_len: argument 2 is 8.5, which is no whole number
+  ok   add_max_len(p, 3000000000): past the largest i32 -- REFUSED stzengine_constraint_add_max_len: argument 2 is 3000000000, outside the range of a 32-bit integer
+  ok   check_range(2147483648, 1): an index past the largest i32 -- REFUSED stzengine_constraint_check_range: argument 1 is 2147483648, outside the range of a 32-bit integer
+  ok   name(NaN) -- REFUSED stzengine_constraint_name: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   check_not_empty(0, -1): a length below 0 -- REFUSED stzengine_constraint_check_not_empty: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   check_min_len(0, 2.5): a fraction is no length -- REFUSED stzengine_constraint_check_min_len: argument 2 is 2.5, which is no whole number
+  ok   check_max_len(0, "3"): a text where a length is wanted -- REFUSED stzengine_constraint_check_max_len: argument 2 is a text where a number is wanted
+  ok   check_range(0): one argument missing -- REFUSED stzengine_constraint_check_range: takes 2 arguments, and 1 was given
+  ok   count(1): one argument too many -- REFUSED stzengine_constraint_count: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: add_not_empty(n) = 0
+  (scene wall time: 303 ms)
+
+-- Scene 7. a negative index or bound: an answer, never a stop --
+  ok   check_range(-1, 5) = -1, as an index past the table
+  ok   check_not_empty(-1, 0) = -1
+  ok   name(-1) is empty
+  ok   a minimum length of -1: length 0 passes = 1
+  ok   a maximum length of -1: length 0 fails = 0
+  ok     and its violation = value too long
+  (scene wall time: 133 ms)
+
+constraint guard: 105 passed, 0 failed, 0 not run, of 105 assertions
+ALL GREEN: 105 of 105

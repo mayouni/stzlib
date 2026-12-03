@@ -1,0 +1,375 @@
+number guard -- library: <rust-target>/release/stz_number.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginebigintfromint answers a handle above 0
+  ok   stzenginebigintfromstring answers a handle above 0
+  ok   stzenginebigintadd answers a handle above 0
+  ok   stzenginebigintsub answers a handle above 0
+  ok   stzenginebigintmul answers a handle above 0
+  ok   stzenginebigintdiv answers a handle above 0
+  ok   stzenginebigintmod answers a handle above 0
+  ok   stzenginebigintgcd answers a handle above 0
+  ok   stzenginebigintnegate answers a handle above 0
+  ok   stzenginebigintabs answers a handle above 0
+  ok   stzenginebigintpow answers a handle above 0
+  ok   stzenginebigintcompare answers
+  ok   stzenginebigintequals answers
+  ok   stzenginebigintiszero answers
+  ok   stzenginebigintisnegative answers
+  ok   stzenginebigintoint answers
+  ok   stzenginebiginttostring answers
+  ok   stzenginebigintostringbase answers
+  ok   stzenginebigintclone answers a handle above 0
+  ok   stzenginebigintbitcount answers
+  ok   stzenginenumbergcd answers
+  ok   stzenginenumberlcm answers
+  ok   stzenginenumberisprime answers
+  ok   stzenginenumberfactorial answers a handle above 0
+  ok   stzenginenumberfibonacci answers a handle above 0
+  ok   stzenginenumberisperfect answers
+  ok   stzenginenumberdigitcount answers
+  ok   stzenginenumberdigitsum answers
+  ok   stzenginenumberreversedigits answers
+  ok   stzenginenumberispalindrome answers
+  ok   stzenginebigintfromstringbase answers a handle above 0
+  ok   stzenginenumbertobase answers
+  ok   stzenginenumberfrombase answers
+  ok   stzenginenumberbitwiseand answers
+  ok   stzenginenumberbitwiseor answers
+  ok   stzenginenumberbitwisexor answers
+  ok   stzenginenumberbitwisenot answers
+  ok   stzenginenumberbitwiselshift answers
+  ok   stzenginenumberbitwisershift answers
+  ok   stzenginenumbertoscientific answers
+  ok   stzenginenumberplainshortest answers
+  ok   stzenginenumberfromscientific answers
+  ok   stzenginenumberiseven answers
+  ok   stzenginenumberisodd answers
+  ok   stzenginenumberisarmstrong answers
+  ok   stzenginenumberisabundant answers
+  ok   stzenginenumberisdeficient answers
+  ok   stzenginebigintfree answers nothing
+  (scene wall time: 1 ms)
+
+-- Scene 1. the test blocks of number.zig --
+  ok   from_int(12345): to_int = 12345
+  ok   from_string(99999999999999999999) reads back
+  ok   100 + 200 = 300
+  ok   500 - 200 = 300
+  ok   123 * 456 = 56088
+  ok   100 / 7 = 14
+  ok   100 mod 7 = 2
+  ok   negate(42) = -42
+  ok   abs(-99) = 99
+  ok   compare(10, 20) = -1
+  ok   compare(20, 10) = 1
+  ok   equals(10, 10) = 1
+  ok   is_zero(0) = 1
+  ok   is_zero(5) = 0
+  ok   is_negative(5) = 0
+  ok   is_negative(-5) = 1
+  ok   pow(2, 10) = 1024
+  ok   123456789012345678901234567890 + 1
+  ok   to_string_base(255, 16) = ff
+  ok   to_string_base(10, 2) = 1010
+  ok   clone(777) equals 777
+  ok   bit_count(255) = 8
+  ok   gcd(12, 18) = 6
+  ok   gcd(7, 13) = 1
+  ok   gcd(0, 5) = 5
+  ok   lcm(12, 18) = 36
+  ok   lcm(7, 13) = 91
+  ok   lcm(0, 5) = 0
+  ok   is_prime(2) = 1
+  ok   is_prime(17) = 1
+  ok   is_prime(4) = 0
+  ok   is_prime(1) = 0
+  ok   is_prime(97) = 1
+  ok   factorial(5) = 120
+  ok   factorial(20) = 2432902008176640000
+  ok   fibonacci(0) = 0
+  ok   fibonacci(10) = 55
+  ok   fibonacci(50) = 12586269025
+  ok   is_perfect(6) = 1
+  ok   is_perfect(28) = 1
+  ok   is_perfect(12) = 0
+  ok   digit_count(0) = 1
+  ok   digit_count(123) = 3
+  ok   digit_count(-12345) = 5
+  ok   digit_sum(123) = 6
+  ok   digit_sum(12345) = 15
+  ok   digit_sum(-123) = 6
+  ok   reverse_digits(123) = 321
+  ok   reverse_digits(-123) = -321
+  ok   is_palindrome(121) = 1
+  ok   is_palindrome(12321) = 1
+  ok   is_palindrome(123) = 0
+  ok   is_palindrome(-121) = 0
+  ok   from_string_base(1010, 2) = 10
+  ok   from_string_base(ff, 16) = 255
+  ok   from_string_base(77, 8) = 63
+  ok   to_base(255, 2) = 11111111
+  ok   to_base(255, 16) = ff
+  ok   to_base(255, 8) = 377
+  ok   from_base(1010, 2) = 10
+  ok   from_base(ff, 16) = 255
+  ok   from_base(77, 8) = 63
+  ok   and(1010b, 1100b) = 1000b
+  ok   or(1010b, 1100b) = 1110b
+  ok   xor(1010b, 1100b) = 0110b
+  ok   not(10) = -11
+  ok   lshift(10, 2) = 40
+  ok   rshift(10, 2) = 2
+  ok   to_scientific(12345), number.zig's own digits
+  ok   from_scientific(1.5e+03) = 1500
+  ok   from_scientific(2.5e+02) = 250
+  ok   is_even(4) = 1
+  ok   is_even(3) = 0
+  ok   is_even(0) = 1
+  ok   is_odd(3) = 1
+  ok   is_odd(4) = 0
+  ok   is_armstrong(153) = 1
+  ok   is_armstrong(370) = 1
+  ok   is_armstrong(10) = 0
+  ok   is_abundant(12) = 1
+  ok   is_abundant(6) = 0
+  ok   is_deficient(8) = 1
+  ok   is_deficient(6) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. big integers past i64 --
+  ok   2^64
+  ok   2^100
+  ok   2^64 * 2^64 = 2^128
+  ok   2^128 - 1
+  ok   (2^128 - 1) / (2^64 - 1) = 2^64 + 1
+  ok   (2^128 - 1) mod 2^64 = 2^64 - 1
+  ok   10^30
+  ok   10^30 / 7
+  ok   10^30 mod 7 = 1
+  ok   -7 / 2 = -3: toward 0
+  ok   -7 mod 2 = -1: the dividend's sign
+  ok   7 / -2 = -3
+  ok   7 mod -2 = 1
+  ok   -7 / -2 = 3
+  ok   -7 mod -2 = -1
+  ok   3 / 7 = 0
+  ok   -3 mod 7 = -3
+  ok   a negative big integer reads back
+  ok     is_negative = 1
+  ok     abs
+  ok     negate
+  ok   from_string(1_000_000): _ is skipped
+  ok   from_string(-0): 0, is_zero 1, is_negative 0
+  ok   from_string(+5) = 0: no + is read
+  ok   from_string(12a) = 0
+  ok   from_string of an empty text = 0
+  ok   from_string( 5) = 0: no space is read
+  ok   -3 * 4 = -12
+  ok   -3 * -4 = 12
+  ok   0 * -5 = 0, not negative
+  ok   compare(-5, 3) = -1
+  ok   compare(2^128, 2^64) = 1
+  ok   compare(-0, 0) = 0
+  ok   equals(2^64, the text 18446744073709551616) = 1
+  ok   gcd(12, 18) = 6
+  ok   gcd(-4, 6) = 2: on magnitudes
+  ok   gcd(0, 5) = 5
+  ok   gcd(5, 0) = 5
+  ok   gcd(0, 0) = 0
+  ok   gcd(10^30, 2^100) = 2^30
+  ok   pow(-2, 3) = -8
+  ok   pow(-2, 4) = 16
+  ok   pow(0, 0) = 1
+  ok   pow(0, 5) = 0
+  ok   pow(1, 1000) = 1
+  ok   pow(-1, 7) = -1
+  ok   pow(7, 1) = 7
+  ok   bit_count(0) = 0
+  ok   bit_count(2^64) = 65
+  ok   bit_count(-255) = 8: of the magnitude
+  ok   to_string_base(-255, 16) = -ff
+  ok   to_string_base(2^64, 36) = 3w5e11264sgsg
+  ok   to_string_base(255, 1) = 0: no base 1
+  ok   to_string_base(255, 37) = 0: no base 37
+  ok   to_string_base(0, 2) = 0
+  ok   from_string_base(FF, 16) = 255: either case
+  ok   from_string_base(zz, 36) = 1295
+  ok   from_string_base(-ff, 16) = -255
+  ok   from_string_base(twenty f, 16) = 2^80 - 1
+  ok   from_string_base(12, 2) = 0: 2 is no binary digit
+  ok   from_string_base(ff, 1) = 0
+  ok   from_string_base(ff, 37) = 0
+  ok   to_int(2^63 - 1) exactly
+  ok   to_int(-2^63) exactly
+  (scene wall time: 0 ms)
+
+-- Scene 3. the null handle 0 is no big integer --
+  ok   add(0, 6) = 0
+  ok   sub(6, 0) = 0
+  ok   mul(0, 0) = 0
+  ok   div(0, 6) = 0
+  ok   mod(6, 0) = 0: no divisor, not a division by zero
+  ok   gcd(0, 6) = 0
+  ok   negate(0) = 0
+  ok   abs(0) = 0
+  ok   pow(0, 2) = 0
+  ok   clone(0) = 0
+  ok   compare(0, 6) = 0
+  ok   equals(0, 6) = 1, as compare answers 0
+  ok   is_zero(0) = 1
+  ok   is_negative(0) = 0
+  ok   to_int(0) = 0
+  ok   to_string(0) = 0
+  ok   to_string_base(0, 16) = 0
+  ok   bit_count(0) = 0
+  ok   free(0) answers nothing
+  ok   to_string of Haro's empty value = 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. the i64 utilities past their test blocks --
+  ok   gcd(-12, 8) = 4
+  ok   gcd(0, 0) = 0
+  ok   lcm(-4, 6) = 12
+  ok   is_prime(-7) = 0
+  ok   is_prime(2147483647) = 1
+  ok   is_prime(1000000007) = 1
+  ok   factorial(0) = 1
+  ok   factorial(1) = 1
+  ok   factorial(25) = 15511210043330985984000000
+  ok   fibonacci(1) = 1
+  ok   fibonacci(2) = 1
+  ok   fibonacci(3) = 2
+  ok   fibonacci(100) = 354224848179261915075
+  ok   is_perfect(1) = 0
+  ok   is_perfect(-6) = 0
+  ok   is_perfect(496) = 1
+  ok   is_perfect(8128) = 1
+  ok   digit_count(2^63 - 1) = 19
+  ok   digit_sum(0) = 0
+  ok   digit_sum(2^63 - 1) = 88
+  ok   reverse_digits(120) = 21
+  ok   reverse_digits(-120) = -21
+  ok   reverse_digits(0) = 0
+  ok   is_palindrome(0) = 1
+  ok   is_palindrome(10) = 0
+  ok   to_base(-255, 16) = -ff
+  ok   to_base(0, 2) = 0
+  ok   to_base(35, 36) = z
+  ok   to_base(255, 1) = 0: no base 1
+  ok   to_base(255, 37) = 0: no base 37
+  ok   to_base(-2^63, 16) = -8000000000000000
+  ok   from_base of an empty text = 0
+  ok   from_base(12, 2) = 0: 2 is no binary digit
+  ok   from_base(ff, 37) = 0
+  ok   from_base(-ff, 16) = -255
+  ok   from_base(1_0, 2) = 2: _ is skipped
+  ok   from_base(7fffffffffffffff, 16) = 2^63 - 1
+  ok   from_base(-8000000000000000, 16) = -2^63
+  ok   rshift(-1, 1) = 2^63 - 1: a logical shift
+  ok   lshift(1, 64) = 0
+  ok   rshift(8, 64) = 0
+  ok   lshift(5, 0) = 5
+  ok   not(-1) = 0
+  ok   and(-1, 255) = 255
+  ok   xor(-1, 0) = -1
+  ok   is_even(-2) = 1
+  ok   is_even(-3) = 0
+  ok   is_odd(-3) = 1
+  ok   is_armstrong(0) = 1
+  ok   is_armstrong(9474) = 1
+  ok   is_armstrong(154) = 0
+  ok   is_armstrong(-153) = 0
+  ok   is_abundant(945) = 1: 975 above 945
+  ok   is_abundant(1) = 0
+  ok   is_deficient(7) = 1
+  ok   is_deficient(1) = 0
+  ok   is_deficient(28) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 5. scientific notation and the shortest plain decimal --
+  ok   to_scientific(1500) = 1.5e+03
+  ok   to_scientific(-1500) = -1.5e+03
+  ok   to_scientific(250) = 2.5e+02
+  ok   to_scientific(0) = 0e+00
+  ok   to_scientific(7) = 7e+00
+  ok   to_scientific(9.75) = 9.75e+00
+  ok   to_scientific(0.25) = 2.5e-01
+  ok   to_scientific(0.0025) = 2.5e-03
+  ok   to_scientific(-0.0625) = -6.25e-02
+  ok   to_scientific(123.456) = 1.23456e+02
+  ok   to_scientific(6.02214076e23) = 6.02214076e+23
+  ok   to_scientific(2^400): a 3-digit exponent
+  ok   from_scientific(-2.5e-01) = -0.25
+  ok   from_scientific(1.5E3) = 1500
+  ok   from_scientific(12.5e1) = 125
+  ok   from_scientific(1500) = 0: no e
+  ok   from_scientific of an empty text = 0
+  ok   from_scientific(e5) = 0
+  ok   from_scientific(1.5e400) = inf
+  ok   plain_shortest(0.5) = 0.5
+  ok   plain_shortest(0.1) = 0.1
+  ok   plain_shortest(123.456) = 123.456
+  ok   plain_shortest(2) = 2
+  ok   plain_shortest(-0.5) = -0.5
+  ok   plain_shortest(1e-20), never 1e-20
+  ok   plain_shortest(1e21) = 1 and 21 zeros
+  ok   plain_shortest(NaN) is empty
+  ok   plain_shortest(infinity) is empty
+  (scene wall time: 0 ms)
+
+-- Scene 6. texts past 4096 characters come back whole --
+  ok   10^5000 has 5001 digits
+  ok     and begins 10
+  ok   2^20000 in base 2 has 20001 digits
+  ok   1000! has 2568 digits
+  ok     and begins 40238
+  (scene wall time: 4 ms)
+
+-- Scene 7. a freed, unknown or text handle is refused --
+  ok   to_string of a freed big integer's handle is refused -- REFUSED stzenginebiginttostring: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   a second free of one handle releases nothing
+  ok   to_string(12345): a number that is no handle -- REFUSED stzenginebiginttostring: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   to_string("abc"): a text where a handle is wanted -- REFUSED stzenginebiginttostring: argument 1 is a text where a handle is wanted
+  (scene wall time: 105 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  ok   from_int(1.5): a fraction is no i64 -- REFUSED stzenginebigintfromint: argument 1 is 1.5, which is no whole number
+  ok   from_int("1"): a text where a number is wanted -- REFUSED stzenginebigintfromint: argument 1 is a text where a number is wanted
+  ok   from_int(9300000000000000000.0f): past the largest i64 -- REFUSED stzenginebigintfromint: argument 1 is 9300000000000000000, outside the range of a 64-bit integer
+  ok   from_string(5): a number where a text is wanted -- REFUSED stzenginebigintfromstring: argument 1 is a number where a text is wanted
+  ok   pow(h, -1): no u32 exponent is -1 -- REFUSED stzenginebigintpow: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   pow(h, 4294967296): past the largest u32 -- REFUSED stzenginebigintpow: argument 2 is 4294967296, outside the range of an unsigned 32-bit integer
+  ok   to_string_base(h, 256): past the largest u8 -- REFUSED stzenginebigintostringbase: argument 2 is 256, outside the range of an unsigned 8-bit integer
+  ok   to_string_base(h, -1) -- REFUSED stzenginebigintostringbase: argument 2 is -1, outside the range of an unsigned 16-bit integer
+  ok   factorial(-1): no u32 is -1 -- REFUSED stzenginenumberfactorial: argument 1 is -1, outside the range of an unsigned 32-bit integer
+  ok   fibonacci(1.5) -- REFUSED stzenginenumberfibonacci: argument 1 is 1.5, which is no whole number
+  ok   gcd(NaN, 1) -- REFUSED stzenginenumbergcd: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   lshift(1, 256): past the largest u8 -- REFUSED stzenginenumberbitwiselshift: argument 2 is 256, outside the range of an unsigned 8-bit integer
+  ok   to_base(255, 300): past the largest u8 -- REFUSED stzenginenumbertobase: argument 2 is 300, outside the range of an unsigned 8-bit integer
+  ok   from_base(ff, 256): past the largest u8 -- REFUSED stzenginenumberfrombase: argument 2 is 256, outside the range of an unsigned 8-bit integer
+  ok   to_scientific(NaN): no notation means anything -- REFUSED stzenginenumbertoscientific: argument 1 is NaN, and a finite number is wanted
+  ok   to_scientific(infinity) -- REFUSED stzenginenumbertoscientific: argument 1 is inf, and a finite number is wanted
+  ok   from_scientific(5): a number where a text is wanted -- REFUSED stzenginenumberfromscientific: argument 1 is a number where a text is wanted
+  ok   add(h): one argument missing -- REFUSED stzenginebigintadd: takes 2 arguments, and 1 was given
+  ok   is_zero(h, 1): one argument too many -- REFUSED stzenginebigintiszero: takes 1 argument, and 2 were given
+  ok   after a refusal the library answers the next call: from_int(7) = 7
+  (scene wall time: 467 ms)
+
+-- Scene 9. an answer the type cannot hold, or none, is refused --
+  ok   to_int(2^64): past the largest i64 -- REFUSED stzenginebigintoint: the big integer is outside the range of a 64-bit integer
+  ok   to_int(-2^63 - 1): below the smallest i64 -- REFUSED stzenginebigintoint: the big integer is outside the range of a 64-bit integer
+  ok   from_base(twenty f, 16) = 2^80 - 1: past the largest i64 -- REFUSED stzenginenumberfrombase: the number is outside the range of a 64-bit integer
+  ok   div(5, 0): a division by zero -- REFUSED stzenginebigintdiv: a division by zero
+  ok   mod(5, 0): a remainder by zero -- REFUSED stzenginebigintmod: a remainder by zero
+  ok   gcd(-2^63, 0): its magnitude passes i64 -- REFUSED stzenginenumbergcd: the engine could not compute this call: attempt to negate with overflow
+  ok   lcm(2^62, 3): passes i64 -- REFUSED stzenginenumberlcm: the engine could not compute this call: attempt to multiply with overflow
+  ok   digit_count(-2^63): its magnitude passes i64 -- REFUSED stzenginenumberdigitcount: the engine could not compute this call: attempt to negate with overflow
+  ok   digit_sum(-2^63) -- REFUSED stzenginenumberdigitsum: the engine could not compute this call: attempt to negate with overflow
+  ok   reverse_digits(1999999999999999999): the reverse passes i64 -- REFUSED stzenginenumberreversedigits: the engine could not compute this call: the reverse of 1999999999999999999 passes the range of a 64-bit integer
+  ok   is_palindrome(1999999999999999999) = 0: its reverse passes i64, so it is no palindrome
+  ok   lshift(1, 63) = -2^63
+  (scene wall time: 258 ms)
+
+number guard: 341 passed, 0 failed, 0 not run, of 341 assertions
+ALL GREEN: 341 of 341

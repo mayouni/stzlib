@@ -1,0 +1,39 @@
+polyglot-zig-deep-evidence.txt -- the Zig library's answer to the "deep" case of polyglot_guard.haro (scene 6)
+stzlib-rust batch 2, phase 2, 2026-12-03. Guard frozen at c37bb8240. Zig library: <shared-engine>/zig-out/bin/stz_polyglot.dll
+(the shared engine's build aa2898dda, ReleaseSafe). Rust library: <rust-target>/release/stz_polyglot.dll. Runtime: haro.exe
+built from haro main (vm/zig-out/bin), whose PE header reserves a 16 MiB stack (SizeOfStackReserve 16777216) for its main thread.
+
+THE CASE. parse("python", "x = " + 200,000 "(" + "g()" + 200,000 ")"). The right answer is the one record CALL||g and its LF,
+8 bytes. Each parenthesis is one level of the syntax tree, and tree_sitter.zig's walk() calls itself once per level.
+
+1. In the guard (polyglot-zig-aa2898dda-releasesafe.txt, line 70):
+     FAIL x = 200,000 parentheses around g(): the answer CALL||g and its LF, 8 bytes -- got STOPPED: the child wrote nothing
+     and ended with code 3, wanted ANSWER 8
+
+2. The child alone, from the guard folder:
+     STZ_POLYGLOT_DLL=<shared-engine>/zig-out/bin/stz_polyglot.dll haro polyglot_refusal.haro deep
+   standard output: nothing
+   standard error:
+     Stack Overflow
+     aborting due to recursive panic
+   the shell: "Segmentation fault", exit 139
+
+3. The same source at other depths (a scratch program calling stzenginepolyglotparse once and printing the answer's length;
+   the exit code is 3 or 139 from one run to the next when the host stops, with the same two lines on standard error):
+     depth     Zig                                                 Rust
+     1,000     answered 8 bytes                                    --
+     10,000    answered 8 bytes                                    --
+     20,000    answered 8 bytes                                    --
+     25,000    Stack Overflow, aborting due to recursive panic     --
+     30,000    Stack Overflow, aborting due to recursive panic     --
+     35,000    Stack Overflow, aborting due to recursive panic     --
+     40,000    Stack Overflow, aborting due to recursive panic     answered 8 bytes
+     60,000    Stack Overflow, aborting due to recursive panic     --
+     80,000    Stack Overflow, aborting due to recursive panic     --
+     100,000   Stack Overflow, aborting due to recursive panic     --
+     200,000   Stack Overflow, aborting due to recursive panic     answered 8 bytes
+
+READING. The Zig walk runs out of the host's 16 MiB stack between 20,000 and 25,000 levels: about 670 to 840 bytes of
+stack per level. The host process stops; Haro's try cannot catch it. The Rust walk (polyglot.rs) keeps its own stack on the
+heap and answers at every depth measured; tree-sitter itself parsed the 200,000-level source in both libraries (the Zig
+stops in the walk that follows the parse). Finding POLYGLOT-DEEPWALK-01.

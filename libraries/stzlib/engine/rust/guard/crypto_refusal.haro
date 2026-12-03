@@ -1,0 +1,124 @@
+# crypto_refusal.haro -- one case of scenes 4 and 13 of crypto_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 2, 2026-12-03). It loads the library STZ_CRYPTO_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case touches a file but "nofile", which asks for one that does not exist in this folder.
+#
+#   haro crypto_refusal.haro <case>
+
+LoadLib(SysGet("STZ_CRYPTO_DLL"))
+
+tKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+tKey2 = "ff112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+tK1 = "3132333435363738393031323334353637383930"
+tCdata = "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWJjIiwib3JpZ2luIjoiaHR0cHM6Ly9leGFtcGxlLmNvbSJ9"
+tD = "Ch9CnKSX1s-E2VG1JenuRplZydyfjuQ1Abl9boIMFtY"
+
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "openotherkey"
+		tB = stzenginecryptoseal(tKey, "attack at dawn", "store:a")
+		xA = stzenginecryptoopen(tKey2, tB, "store:a")
+	elseif tCase = "openotheraad"
+		tB = stzenginecryptoseal(tKey, "attack at dawn", "store:a")
+		xA = stzenginecryptoopen(tKey, tB, "store:b")
+	elseif tCase = "openaltered"
+		tB = stzenginecryptoseal(tKey, "attack at dawn", "store:a")
+		tC = "a"
+		if SubStr(tB, 61, 1) = "a"
+			tC = "b"
+		end
+		tB = Left(tB, 60) + tC + SubStr(tB, 62, Len(tB) - 61)
+		xA = stzenginecryptoopen(tKey, tB, "store:a")
+	elseif tCase = "openshortkey"
+		tB = stzenginecryptoseal(tKey, "attack at dawn", "store:a")
+		xA = stzenginecryptoopen("short", tB, "store:a")
+	elseif tCase = "opentooshort"
+		xA = stzenginecryptoopen(tKey, "zz", "")
+	elseif tCase = "openodd"
+		tB = stzenginecryptoseal(tKey, "attack at dawn", "store:a")
+		xA = stzenginecryptoopen(tKey, Left(tB, Len(tB) - 1), "store:a")
+	elseif tCase = "opennothex"
+		xA = stzenginecryptoopen(tKey, Copy("zz", 40), "")
+	elseif tCase = "sealshortkey"
+		xA = stzenginecryptoseal("short", "x", "")
+	elseif tCase = "stalereveal"
+		xH = stzenginesecrethold("x")
+		stzenginesecretrelease(xH)
+		xA = stzenginesecretreveal(xH)
+	elseif tCase = "nohandle"
+		xA = stzenginesecretsize(12345)
+	elseif tCase = "texthandle"
+		xA = stzenginesecretreveal("abc")
+	elseif tCase = "releasetwice"
+		xH = stzenginesecrethold("x")
+		stzenginesecretrelease(xH)
+		xA = stzenginesecretrelease(xH)
+	elseif tCase = "lockedreleased"
+		xH = stzenginesecrethold("x")
+		stzenginesecretrelease(xH)
+		xA = stzenginesecretislocked(xH)
+	elseif tCase = "random0"
+		xA = stzenginesecretholdrandomhex(0)
+	elseif tCase = "random2000"
+		xA = stzenginesecretholdrandomhex(2000)
+	elseif tCase = "randomfrac"
+		xA = stzenginesecretholdrandomhex(2.5)
+	elseif tCase = "nofile"
+		xA = stzenginesecretholdfile("no_such_file_for_the_crypto_guard.txt")
+	elseif tCase = "rationan"
+		xH = stzenginesecrethold("x")
+		xI = Pow(10, 400)
+		xA = stzenginesecretcompareratio(xH, "a", "b", 3, 10, xI - xI)
+	elseif tCase = "roundsfrac"
+		xA = stzenginecryptopbkdf2("p", "s", 1.5, 32)
+	elseif tCase = "dkneg"
+		xA = stzenginecryptopbkdf2("p", "s", 1, -1)
+	elseif tCase = "roundsbig"
+		xA = stzenginecryptopbkdf2("p", "s", 5000000000, 32)
+	elseif tCase = "hexfrac"
+		xA = stzenginecryptorandomhex(2.5)
+	elseif tCase = "counterneg"
+		xA = stzenginecryptototp(tK1, -1, 6, 1)
+	elseif tCase = "digitsfrac"
+		xA = stzenginecryptototp(tK1, 1, 6.5, 1)
+	elseif tCase = "bitsfrac"
+		xA = stzenginersakeypair(2048.5)
+	elseif tCase = "countneg"
+		xA = stzenginewebauthnmakeassertion("example.com", tCdata, tD, -1)
+	elseif tCase = "shanumber"
+		xA = stzenginecryptosha256(42)
+	elseif tCase = "shamissing"
+		xA = stzenginecryptosha256()
+	elseif tCase = "shaextra"
+		xA = stzenginecryptosha256("a", "b")
+	elseif tCase = "xmlnumber"
+		xA = stzenginexmlcount(42, "x")
+	elseif tCase = "samlnumbers"
+		xA = stzenginesamlverify(1, 2, 3, 4)
+	elseif tCase = "hexodd"
+		xA = stzenginecryptohexdecode("abc")
+	elseif tCase = "hexnot"
+		xA = stzenginecryptohexdecode("zz")
+	elseif tCase = "after"
+		try
+			xA = stzenginecryptopbkdf2("p", "s", 1.5, 32)
+		catch e
+			xA = 0
+		end
+		xA = stzenginecryptosha256("abc")
+	else
+		Raise("crypto_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

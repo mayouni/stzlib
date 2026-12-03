@@ -1,0 +1,40 @@
+# Evidence for the stop of the Zig timeline run (timeline-zig-aa2898dda-releasesafe.txt): events_sorted on an EMPTY store
+# stops the host. timeline.zig stz_tl_events_sorted runs 'for (1..n)' over the active events; with n = 0 the range's
+# length 0 - 1 overflows usize, a panic in ReleaseSafe. The probe, tl_emptysort.haro, is at the end of this file; run as
+#   STZ_TIMELINE_DLL=<library> haro tl_emptysort.haro <one|empty>
+
+== library <shared-engine>/zig-out/bin/stz_timeline.dll, case one
+one event: events_sorted = 1
+exit code: 0
+
+== library <shared-engine>/zig-out/bin/stz_timeline.dll, case empty
+empty store: calling events_sorted
+thread 30768 panic: integer overflow
+???:?:?: 0x7ffb3af1259f in ??? (stz_timeline.dll)
+???:?:?: 0x7ffb3af12211 in ??? (stz_timeline.dll)
+exit code: 3
+
+== library <rust-target>/release/stz_timeline.dll, case one
+one event: events_sorted = 1
+exit code: 0
+
+== library <rust-target>/release/stz_timeline.dll, case empty
+empty store: calling events_sorted
+empty store: events_sorted = 0
+exit code: 0
+
+== the probe, tl_emptysort.haro
+# evidence probe: events_sorted on an empty timeline store, then on a store of one event
+LoadLib(SysGet("STZ_TIMELINE_DLL"))
+tCase = sysargv[3]
+if tCase = "one"
+	stzenginetimelineclear()
+	stzenginetimelineaddevent("a", 100)
+	? "one event: events_sorted = " + String(stzenginetimelineeventssorted())
+else
+	stzenginetimelineclear()
+	? "empty store: calling events_sorted"
+	FFlush(stdout)
+	? "empty store: events_sorted = " + String(stzenginetimelineeventssorted())
+end
+FFlush(stdout)

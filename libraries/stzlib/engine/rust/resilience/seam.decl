@@ -1,0 +1,20 @@
+# stz_resilience -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_resilience.zig's Reg table. A rate limiter and a circuit breaker cross as handles in
+# Haro's one table. The bridge reads them through getHandleOrRaise: the null handle 0 (or Haro's empty value) is "no
+# object" and answers the neutral value -- nullable here -- and a stale handle is refused. A destroy releases.
+# Numbers are read as Zig reads them (@intFromFloat into u32 or u64). The actions answer nothing, as their bridges do.
+#
+# name                              function                                                                  answer
+stzengineretrydelayms               resilience::retry_delay_ms(u32, u64, u64, u64)                            -> u64
+stzengineratecreate                 resilience::rate_create(u32, u32)                                         -> handle<resilience::RateLimiter>
+stzengineratetrytake                resilience::rate_try_take(nullable<resilience::RateLimiter>, u32)         -> i32
+stzengineratewaitfor                resilience::rate_wait_for(nullable<resilience::RateLimiter>, u32)         -> u64?
+stzenginerateavailable              resilience::rate_available(nullable<resilience::RateLimiter>)             -> f64
+stzengineratedestroy                resilience::rate_destroy(release<resilience::RateLimiter>)                -> none
+stzenginecircuitcreate              resilience::circuit_create(u32, u64)                                      -> handle<resilience::CircuitBreaker>
+stzenginecircuitcanpass             resilience::circuit_can_pass(nullable<resilience::CircuitBreaker>)        -> i32
+stzenginecircuitrecordsuccess       resilience::circuit_record_success(nullable<resilience::CircuitBreaker>)  -> none
+stzenginecircuitrecordfailure       resilience::circuit_record_failure(nullable<resilience::CircuitBreaker>)  -> none
+stzenginecircuitstate               resilience::circuit_state(nullable<resilience::CircuitBreaker>)           -> i32
+stzenginecircuitreset               resilience::circuit_reset(nullable<resilience::CircuitBreaker>)           -> none
+stzenginecircuitdestroy             resilience::circuit_destroy(release<resilience::CircuitBreaker>)          -> none

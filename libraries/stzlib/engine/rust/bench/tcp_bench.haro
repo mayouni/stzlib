@@ -1,0 +1,90 @@
+# tcp_bench.haro -- the tcp group's bench on the loopback, one library per process
+#
+# S0 is a loop that calls no library: the control. S1 a one-byte round trip, S2 a connection made, accepted and
+# closed, S3 60,000 bytes sent and read back, S4 the cheapest call (the last error), which measures the seam. Each
+# section prints its wall time and a check value, which must be the same for both libraries.
+#
+#   STZ_BENCH_DLL=<path> haro tcp_bench.haro           (run_bench.haro runs it for two libraries, alternating)
+
+LoadLib(SysGet("STZ_BENCH_DLL"))
+
+func Ms(nT0)
+	return Floor((Clock() - nT0) * 1000 / ClocksPerSecond())
+end
+
+func Line(tName, nN, nT0, nCheck)
+	? tName + " n=" + String(nN) + " ms=" + String(Ms(nT0)) + " check=" + String(nCheck)
+	FFlush(stdout)
+end
+
+func Listener
+	for k = 1 to 30
+		nPort = 40000 + Random(20000)
+		xS = stzenginetcplisten("127.0.0.1", nPort)
+		if String(xS) != "0"
+			return [nPort, xS]
+		end
+	end
+	return [0, 0]
+end
+
+vL = Listener()
+xC = stzenginetcpconnect("127.0.0.1", vL[1])
+xA = stzenginetcpaccept(vL[2], 2000)
+tBig = Copy("x", 60000)
+
+nT = Clock()
+nN = 3000000
+nAcc = 0
+for i = 1 to nN
+	nAcc = nAcc + (i * 7) % 13
+end
+Line("S0 control-loop", nN, nT, nAcc)
+
+nT = Clock()
+nN = 20000
+nAcc = 0
+for i = 1 to nN
+	stzenginetcpsend(xC, "p")
+	nAcc = nAcc + Len(stzenginetcprecv(xA, 10))
+	stzenginetcpsend(xA, "q")
+	nAcc = nAcc + Len(stzenginetcprecv(xC, 10))
+end
+Line("S1 one-byte-round-trip", nN, nT, nAcc)
+
+nT = Clock()
+nN = 200
+nAcc = 0
+for i = 1 to nN
+	xC2 = stzenginetcpconnect("127.0.0.1", vL[1])
+	xA2 = stzenginetcpaccept(vL[2], 2000)
+	nAcc = nAcc + 1
+	stzenginetcpclose(xC2)
+	stzenginetcpclose(xA2)
+end
+Line("S2 connect-accept-close", nN, nT, nAcc)
+
+nT = Clock()
+nN = 3000
+nAcc = 0
+for i = 1 to nN
+	stzenginetcpsend(xC, tBig)
+	nGot = 0
+	while nGot < 60000
+		nGot = nGot + Len(stzenginetcprecv(xA, 65536))
+	end
+	nAcc = nAcc + nGot
+end
+Line("S3 60kb-transfer", nN, nT, nAcc)
+
+nT = Clock()
+nN = 2000000
+nAcc = 0
+for i = 1 to nN
+	nAcc = nAcc + Len(stzenginetcplasterror())
+end
+Line("S4 last-error-call", nN, nT, nAcc)
+
+stzenginetcpclose(xC)
+stzenginetcpclose(xA)
+stzenginetcpserverclose(vL[2])

@@ -1,0 +1,106 @@
+# instruments, the same for the Zig run and the Rust run, so only stz_testsrv changes between them:
+#   STZ_TCP_DLL=<shared-engine>/zig-out/bin/stz_tcp.dll (the HTTP client)  STZ_SECLOG_DLL=<shared-engine>/zig-out/bin/stz_seclog.dll (scene 5)
+#   every connection is to 127.0.0.1
+testsrv guard -- library: <rust-target>/release/stz_testsrv.dll
+  HTTP client on: <shared-engine>/zig-out/bin/stz_tcp.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetestsrvdoorprobe answers 1 or 0
+  ok   stzenginetestsrvdoormissed answers a count from 0
+  ok   stzenginetestserverstart(0) answers a port from 1 to 65535
+  ok   stzenginetestserverstop answers 0
+  (scene wall time: 2 ms)
+
+-- Scene 1. start and stop --
+  ok   start(0) answers the port it bound, from 1 to 65535
+  ok   start(0) again while it runs = -1: one server per process
+  ok   start on its own port while it runs = -1
+  ok   it answers on that port: GET / = 200 ok
+  ok   stop = 0
+  ok   after the stop nobody listens there: connect answers 0
+  ok   stop with no server running = 0
+  ok   start(0) after a stop answers a port again
+  ok   ...and it answers: GET / = 200 ok
+  ok   start on a port another listener holds = -1
+  ok   start on a free port it is given answers that port
+  (scene wall time: 2041 ms)
+
+-- Scene 2. the routes, each answer compared whole --
+  ok   GET / = 200 ok
+  ok   any other path = 200 ok: /anything/else
+  ok   the query is part of the path: /headers?x=1 = 200 ok
+  ok   /status/404 = status 404
+  ok   /status/201 = status 201
+  ok   /status/abc, no number: status 200
+  ok   /status/ with nothing after it: status 200
+  ok   /status/+204: a sign is taken, status 204
+  ok   /headers = 200 headers, X-Test-Header: softanza
+  ok   POST /echo of hello world: the body back, X-Method: POST
+  ok   PUT /echo of nothing: an empty body, X-Method: PUT
+  ok   /big/10 = 10 x
+  ok   /big/0 = an empty body
+  ok   /big/1_000: _ between digits is taken, 1000 x
+  ok   /big/100000 = 100,000 x, written in pieces of 64 KB
+  ok   /redirect/3 = 302 to /redirect/2
+  ok   /redirect/0 = 200 redirected
+  ok   /redirect/x, no number, read as 0 = 200 redirected
+  ok   /auth with no Authorization = 401 and its challenge
+  ok   /auth with Authorization = 200 authed
+  ok   a header's name in any case: aUtHoRiZaTiOn = 200 authed
+  ok   /setcookie = 200 set, Set-Cookie: sid=abc123
+  ok   /checkcookie with Cookie: sid=abc123 = that value
+  ok   a header's value is trimmed of spaces and tabs
+  ok   /checkcookie with no Cookie = none
+  ok   /reqheaders: the request's header block back, X-Seen-Key: its X-Key
+  ok   /reqheaders with no X-Key: X-Seen-Key: none
+  ok   /reqheaders with two X-Key: the first is read
+  ok   /slow/100 = 200 slow
+  ok   ...after at least 80 ms
+  ok   a request whose header block does not end within 64 KB gets no answer
+  ok   while /slow/400 waits on one connection, GET / on another is answered
+  ok   ...in less than 300 ms: one thread per connection
+  ok   then /slow/400 answers 200 slow
+  (scene wall time: 516 ms)
+
+-- Scene 3. what a fixed buffer must not lose --
+  ok   POST /echo of 100,000 bytes: all 100,000 back
+  ok   a method of 60 bytes on /echo: X-Method carries all 60
+  ok   an X-Key of 600 bytes on /reqheaders: answered, X-Seen-Key whole
+  ok   an X-Key of 10,000 bytes on /reqheaders: answered, X-Seen-Key whole
+  (scene wall time: 3 ms)
+
+-- Scene 4. the door in this process: an answer of 0 is counted as missed --
+  ok   a probe answers 1 (written) or 0 (missed)
+  ok   missed grows by 1 - the answer
+  ok   20 more probes answer as the first: the door is looked for once
+  ok   ...and missed grows by 20 times (1 - the answer)
+  (scene wall time: 0 ms)
+
+-- Scene 5. the door with stz_seclog in the process --
+  ok   stz_seclog loaded before the library: written, 1 record, 0 missed
+  ok   stz_seclog loaded after the library, before the first probe: written, 1 record, 0 missed
+  ok   50 probes: 50 written, 50 records, 0 missed
+  (scene wall time: 74 ms)
+
+-- Scene 6. two requests that must not stop the host --
+  ok   GET /status/70000, a status no u16 holds: the server lives on, GET / answers ok
+  ok   a Content-Length of 18446744073709551615: the server lives on, GET / answers ok
+  (scene wall time: 673 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  ok   start(70000): past the largest u16 -- REFUSED stzenginetestserverstart: argument 1 is 70000, outside the range of an unsigned 16-bit integer
+  ok   start(-1): below the smallest u16 -- REFUSED stzenginetestserverstart: argument 1 is -1, outside the range of an unsigned 16-bit integer
+  ok   start(8080.5): a fraction is no port -- REFUSED stzenginetestserverstart: argument 1 is 8080.5, which is no whole number
+  ok   start("0"): a text is no number -- REFUSED stzenginetestserverstart: argument 1 is a text where a number is wanted
+  ok   start(): one argument missing -- REFUSED stzenginetestserverstart: takes 1 argument, and 0 were given
+  ok   start(0, 1): one argument too many -- REFUSED stzenginetestserverstart: takes 1 argument, and 2 were given
+  ok   stop(1): one argument too many -- REFUSED stzenginetestserverstop: takes 0 arguments, and 1 was given
+  ok   doorprobe(42, "x"): a number where a text is wanted -- REFUSED stzenginetestsrvdoorprobe: argument 1 is a number where a text is wanted
+  ok   doorprobe("x", 42): a number where a text is wanted -- REFUSED stzenginetestsrvdoorprobe: argument 2 is a number where a text is wanted
+  ok   doorprobe("x"): one argument missing -- REFUSED stzenginetestsrvdoorprobe: takes 2 arguments, and 1 was given
+  ok   doormissed(1): one argument too many -- REFUSED stzenginetestsrvdoormissed: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: start(0) answers a port
+  (scene wall time: 169 ms)
+
+testsrv guard: 74 passed, 0 failed, 0 not run, of 74 assertions
+ALL GREEN: 74 of 74

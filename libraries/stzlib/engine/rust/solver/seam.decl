@@ -1,0 +1,14 @@
+# stz_solver -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_solver.zig's Reg table. Every argument is a double as Zig reads it, NaN and the
+# infinities included (NaN is also an answer: "no root"). The last name is registered with a doubled s, as the Zig
+# Reg table writes it.
+#
+# name                                    function                                                   answer
+stzenginesolverlinear                     solver::linear(f64, f64)                                   -> f64
+stzenginesolverquadraticdiscriminant      solver::quadratic_discriminant(f64, f64, f64)              -> f64
+stzenginesolverquadraticroot1             solver::quadratic_root1(f64, f64, f64)                     -> f64
+stzenginesolverquadraticroot2             solver::quadratic_root2(f64, f64, f64)                     -> f64
+stzenginesolverlerp                       solver::lerp(f64, f64, f64)                                -> f64
+stzenginesolverinverselerp                solver::inverse_lerp(f64, f64, f64)                        -> f64
+stzenginesolverclamp                      solver::clamp(f64, f64, f64)                               -> f64
+stzenginessolvermaprange                  solver::map_range(f64, f64, f64, f64, f64)                 -> f64

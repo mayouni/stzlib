@@ -1,0 +1,59 @@
+# splitter_refusal.haro -- one case of scene 10 of splitter_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_SPLITTER_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro splitter_refusal.haro <case>
+
+LoadLib(SysGet("STZ_SPLITTER_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xN = 0
+	if tCase = "negindex"
+		xN = stzengine_splitter_words("a b")
+		xA = stzengine_splitter_part_at(-1)
+	elseif tCase = "neglen"
+		xN = stzengine_splitter_words("a b")
+		xA = stzengine_splitter_part_len(-1)
+	elseif tCase = "widthfrac"
+		xA = stzengine_splitter_by_width("abc", 1.5)
+	elseif tCase = "widthabove"
+		xA = stzengine_splitter_by_width("abc", 3000000000)
+	elseif tCase = "widthnan"
+		xI = Pow(10, 400)
+		xA = stzengine_splitter_by_width("abc", xI - xI)
+	elseif tCase = "limittext"
+		xA = stzengine_splitter_limit("a,b", ",", "2")
+	elseif tCase = "numbersrc"
+		xA = stzengine_splitter_words(42)
+	elseif tCase = "numberdelim"
+		xA = stzengine_splitter_by_str("a,b", 44)
+	elseif tCase = "missing"
+		xA = stzengine_splitter_by_str("a,b")
+	elseif tCase = "extra"
+		xA = stzengine_splitter_words("a", "b")
+	elseif tCase = "indexfrac"
+		xN = stzengine_splitter_words("a b")
+		xA = stzengine_splitter_part_at(0.5)
+	elseif tCase = "after"
+		try
+			xA = stzengine_splitter_words(42)
+		catch e
+			xA = 0
+		end
+		xA = stzengine_splitter_words("a b")
+	else
+		Raise("splitter_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

@@ -1,0 +1,16 @@
+# stz_validator -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_validator.zig's Reg table. A rule is named by its name (bytes, compared exactly) or by
+# its slot in the one table of the process (an i32, as the Zig bridge reads it). add_rule's `?`: a negative kind is
+# refused (validator.zig casts it to u8, which stops the host).
+#
+# name                              function                                                    answer
+stzenginevaladdrule                 validator::add_rule(bytes, i32, i64, bytes)                 -> i32?
+stzenginevalcheckint                validator::check_int(bytes, i64)                            -> i32
+stzenginevalchecklen                validator::check_len(bytes, i64)                            -> i32
+stzenginevalmessage                 validator::message(i32)                                     -> bytes
+stzenginevalrulecount               validator::rule_count()                                     -> i32
+stzenginevaladdviolation            validator::add_violation(i32)                               -> i32
+stzenginevalviolationcount          validator::violation_count()                                -> i32
+stzenginevalvalid                   validator::is_valid()                                       -> i32
+stzenginevalclearviolations         validator::clear_violations()                               -> none
+stzenginevalclear                   validator::clear()                                          -> none

@@ -1,0 +1,388 @@
+# namedvars_guard.haro -- the frozen host guard of the namedvars group, on haro.exe
+#
+# WHAT THIS IS. The twelve names a stz_namedvars library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/namedvars.zig and
+# ring_bridge_namedvars.zig at stzlib 9f08c4dec (its six test blocks first) and computed by hand. stz_namedvars had no
+# host guard in stzlib, and nothing in the library calls it (PORT-MAP.md); this is its first.
+#
+# The contract as namedvars.zig writes it: one store of the process holds up to 256 named variables. A name is 1 to 64
+# bytes, compared byte for byte (so with case); a text value is at most 256 bytes. A set answers the variable's slot --
+# the slot of the name when it is there, else the first free one -- or -1 for a name outside 1 to 64 bytes, -3 for a
+# text past 256 bytes, -2 when no slot is free. The type is 1 int, 2 float, 3 string, 4 bool, 0 for a name not there.
+# Every number is kept as a double: get_int answers it rounded toward zero, get_float as it is; a bool is kept as 1 or
+# 0. A read of a name not there answers 0 or an empty text; remove answers 0, -2 for a name not there, -1 for an empty
+# name.
+#
+# Scenes 5 and 6 run each case in a child process (namedvars_refusal.haro, on the same haro), so a library that STOPS
+# the host on such a value is seen as an exit code, and the guard goes on:
+#   5  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a number where a name or a text is
+#      wanted, a text where a number is, a fraction, a number past the range, NaN where an integer is wanted, an
+#      integer no double holds exactly, a missing or an extra argument -- is refused with an error Haro can catch,
+#      never converted. 11 cases, and 1 check that the library still answers after a refusal.
+#   6  A VALUE THE STORE HOLDS THAT NO INTEGER DOES. get_int of infinity, NaN, 9.3e18, and of 2^63 - 1 (kept as the
+#      double 2^63): refused, since the answer cannot be returned. namedvars.zig's @intFromFloat stops the host. 4 cases.
+#
+# THE LAW. This file and namedvars_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_NAMEDVARS_DLL=<absolute path of the library> haro namedvars_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 114 -- 12 for the seam, 86 in scenes 1 to 4, 12 in scene 5, 4 in scene 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 114
+$tDll = SysGet("STZ_NAMEDVARS_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_NAMEDVARS_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "namedvars guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 5 and 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. each type, set and read back", 1)
+Scene("2. a number read as another type", 2)
+Scene("3. overwrite, has, remove, count", 3)
+Scene("4. the bounds: 64-byte names, 256-byte texts, 256 variables", 4)
+Scene("5. the input rule: a value the type cannot hold is refused, never converted", 5)
+Scene("6. a value the store holds that no integer does: get_int is refused", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "namedvars guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneTypes()
+		elseif nWhich = 2
+			SceneAcross()
+		elseif nWhich = 3
+			SceneStore()
+		elseif nWhich = 4
+			SceneBounds()
+		elseif nWhich = 5
+			SceneInputRule()
+		else
+			SceneAnswerRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "namedvars_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine_nv_") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (12) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. clear answers
+# nothing, which Haro reads as an empty text.
+
+func SceneSeam
+	try
+		Chk("stzengine_nv_clear answers nothing", stzengine_nv_clear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_clear raised: " + e
+	end
+	try
+		Chk("stzengine_nv_set_int answers", stzengine_nv_set_int("a", 1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_set_int raised: " + e
+	end
+	try
+		Chk("stzengine_nv_set_float answers", stzengine_nv_set_float("b", 0.5), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_set_float raised: " + e
+	end
+	try
+		Chk("stzengine_nv_set_string answers", stzengine_nv_set_string("c", "x"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_set_string raised: " + e
+	end
+	try
+		Chk("stzengine_nv_set_bool answers", stzengine_nv_set_bool("d", 1), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_set_bool raised: " + e
+	end
+	try
+		Chk("stzengine_nv_get_type answers", stzengine_nv_get_type("c"), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_get_type raised: " + e
+	end
+	try
+		Chk("stzengine_nv_get_int answers", stzengine_nv_get_int("a"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_get_int raised: " + e
+	end
+	try
+		Chk("stzengine_nv_get_float answers", stzengine_nv_get_float("b"), 0.5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_get_float raised: " + e
+	end
+	try
+		Chk("stzengine_nv_get_string answers", stzengine_nv_get_string("c"), "x")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_get_string raised: " + e
+	end
+	try
+		Chk("stzengine_nv_has answers", stzengine_nv_has("d"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_has raised: " + e
+	end
+	try
+		Chk("stzengine_nv_remove answers", stzengine_nv_remove("d"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_remove raised: " + e
+	end
+	try
+		Chk("stzengine_nv_count answers", stzengine_nv_count(), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_nv_count raised: " + e
+	end
+end
+
+# ---- scene 1: each type, set and read back (25) -----------------------------------------------------------------------
+# -2^63 and 2^53 are doubles exactly, so the store gives them back whole.
+
+func SceneTypes
+	stzengine_nv_clear()
+	Chk("after clear: count = 0",                     stzengine_nv_count(), 0)
+	Chk("set_int(count, 42) = slot 0",                stzengine_nv_set_int("count", 42), 0)
+	Chk("  get_int = 42",                             stzengine_nv_get_int("count"), 42)
+	Chk("  get_type = 1 (int)",                       stzengine_nv_get_type("count"), 1)
+	Chk("set_string(name, Alice) = slot 1",           stzengine_nv_set_string("name", "Alice"), 1)
+	Chk("  get_string = Alice",                       stzengine_nv_get_string("name"), "Alice")
+	Chk("  get_type = 3 (string)",                    stzengine_nv_get_type("name"), 3)
+	Chk("set_float(ratio, 2.25) = slot 2",            stzengine_nv_set_float("ratio", 2.25), 2)
+	Chk("  get_float = 2.25",                         stzengine_nv_get_float("ratio"), 2.25)
+	Chk("  get_type = 2 (float)",                     stzengine_nv_get_type("ratio"), 2)
+	Chk("set_bool(flag, 5) = slot 3",                 stzengine_nv_set_bool("flag", 5), 3)
+	Chk("  get_type = 4 (bool)",                      stzengine_nv_get_type("flag"), 4)
+	Chk("  get_int = 1 (a bool not 0 is kept as 1)",  stzengine_nv_get_int("flag"), 1)
+	Chk("set_bool(flag, 0) = slot 3 again",           stzengine_nv_set_bool("flag", 0), 3)
+	Chk("  get_int = 0",                              stzengine_nv_get_int("flag"), 0)
+	Chk("set_int(neg, -7) = slot 4",                  stzengine_nv_set_int("neg", -7), 4)
+	Chk("  get_int = -7",                             stzengine_nv_get_int("neg"), -7)
+	Chk("  get_float = -7",                           stzengine_nv_get_float("neg"), -7)
+	Chk("set_int(big, 2^53) = slot 5",                stzengine_nv_set_int("big", 9007199254740992), 5)
+	Chk("  get_int = 9007199254740992",               stzengine_nv_get_int("big"), "9007199254740992")
+	Chk("set_int(min, -2^63) = slot 6",               stzengine_nv_set_int("min", -9223372036854775807 - 1), 6)
+	Chk("  get_int = -9223372036854775808",           stzengine_nv_get_int("min"), "-9223372036854775808")
+	Chk("set_string(empty, an empty text) = slot 7",  stzengine_nv_set_string("empty", ""), 7)
+	Chk("  get_type 3, get_string empty",             String(stzengine_nv_get_type("empty")) + "[" + stzengine_nv_get_string("empty") + "]", "3[]")
+	Chk("count = 8",                                  stzengine_nv_count(), 8)
+end
+
+# ---- scene 2: a number read as another type (6) -----------------------------------------------------------------------
+# get_int rounds the double toward zero (@intFromFloat); get_float answers an int's double.
+
+func SceneAcross
+	stzengine_nv_clear()
+	stzengine_nv_set_float("pos", 3.75)
+	stzengine_nv_set_float("neg", -3.75)
+	stzengine_nv_set_float("tiny", -0.5)
+	stzengine_nv_set_int("seven", 7)
+	stzengine_nv_set_bool("yes", 1)
+	Chk("get_int of 3.75 = 3",                        stzengine_nv_get_int("pos"), 3)
+	Chk("get_int of -3.75 = -3 (toward zero)",        stzengine_nv_get_int("neg"), -3)
+	Chk("get_int of -0.5 = 0",                        stzengine_nv_get_int("tiny"), 0)
+	Chk("get_float of the int 7 = 7",                 stzengine_nv_get_float("seven"), 7)
+	Chk("get_float of the bool 1 = 1",                stzengine_nv_get_float("yes"), 1)
+	Chk("get_string of an int never set as a text is empty", stzengine_nv_get_string("seven"), "")
+end
+
+# ---- scene 3: overwrite, has, remove, count (30) ----------------------------------------------------------------------
+
+func SceneStore
+	stzengine_nv_clear()
+	Chk("set_int(x, 10) = slot 0",                    stzengine_nv_set_int("x", 10), 0)
+	Chk("set_int(x, 20) = slot 0: the same name",     stzengine_nv_set_int("x", 20), 0)
+	Chk("  get_int = 20",                             stzengine_nv_get_int("x"), 20)
+	Chk("  count = 1",                                stzengine_nv_count(), 1)
+	Chk("set_string(x, now a text) = slot 0",         stzengine_nv_set_string("x", "now a text"), 0)
+	Chk("  get_type = 3",                             stzengine_nv_get_type("x"), 3)
+	Chk("  get_string = now a text",                  stzengine_nv_get_string("x"), "now a text")
+	Chk("  count = 1",                                stzengine_nv_count(), 1)
+	Chk("has(x) = 1",                                 stzengine_nv_has("x"), 1)
+	Chk("has(X) = 0: names keep their case",          stzengine_nv_has("X"), 0)
+	Chk("has(y) = 0",                                 stzengine_nv_has("y"), 0)
+	Chk("has of an empty name = 0",                   stzengine_nv_has(""), 0)
+	Chk("set_int(y, 1) = slot 1",                     stzengine_nv_set_int("y", 1), 1)
+	Chk("set_int(z, 2) = slot 2",                     stzengine_nv_set_int("z", 2), 2)
+	Chk("remove(y) = 0",                              stzengine_nv_remove("y"), 0)
+	Chk("  has(y) = 0",                               stzengine_nv_has("y"), 0)
+	Chk("  count = 2",                                stzengine_nv_count(), 2)
+	Chk("  get_type(y) = 0",                          stzengine_nv_get_type("y"), 0)
+	Chk("  get_int(y) = 0",                           stzengine_nv_get_int("y"), 0)
+	Chk("  get_string(y) is empty",                   stzengine_nv_get_string("y"), "")
+	Chk("remove(y) again = -2: not there",            stzengine_nv_remove("y"), -2)
+	Chk("remove of an empty name = -1",               stzengine_nv_remove(""), -1)
+	Chk("set_int(w, 3) = slot 1: the first free slot", stzengine_nv_set_int("w", 3), 1)
+	Chk("count = 3",                                  stzengine_nv_count(), 3)
+	Chk("get_type(nope) = 0",                         stzengine_nv_get_type("nope"), 0)
+	Chk("get_int(nope) = 0",                          stzengine_nv_get_int("nope"), 0)
+	Chk("get_float(nope) = 0",                        stzengine_nv_get_float("nope"), 0)
+	Chk("get_string(nope) is empty",                  stzengine_nv_get_string("nope"), "")
+	Chk("get_type of an empty name = 0",              stzengine_nv_get_type(""), 0)
+	stzengine_nv_clear()
+	Chk("clear: count 0, has(x) 0",                   String(stzengine_nv_count()) + " " + String(stzengine_nv_has("x")), "0 0")
+end
+
+# ---- scene 4: the bounds (25) -----------------------------------------------------------------------------------------
+
+func SceneBounds
+	stzengine_nv_clear()
+	tName64 = Copy("n", 64)
+	tName65 = Copy("n", 65)
+	tVal256 = Copy("v", 256)
+	tVal257 = Copy("v", 257)
+	Chk("a name of 64 bytes: set_int = slot 0",       stzengine_nv_set_int(tName64, 1), 0)
+	Chk("  get_int = 1",                              stzengine_nv_get_int(tName64), 1)
+	Chk("a name of 65 bytes: set_int = -1",           stzengine_nv_set_int(tName65, 1), -1)
+	Chk("  set_float = -1",                           stzengine_nv_set_float(tName65, 0.5), -1)
+	Chk("  set_string = -1",                          stzengine_nv_set_string(tName65, "v"), -1)
+	Chk("  set_bool = -1",                            stzengine_nv_set_bool(tName65, 1), -1)
+	Chk("  has = 0",                                  stzengine_nv_has(tName65), 0)
+	Chk("an empty name: set_int = -1",                stzengine_nv_set_int("", 1), -1)
+	Chk("a text of 256 bytes: set_string = slot 1",   stzengine_nv_set_string("long", tVal256), 1)
+	Chk("  get_string is the 256 bytes",              stzengine_nv_get_string("long"), tVal256)
+	Chk("a text of 257 bytes: set_string = -3",       stzengine_nv_set_string("longer", tVal257), -3)
+	Chk("  has(longer) = 0",                          stzengine_nv_has("longer"), 0)
+	Chk("an empty name and a long text = -1: the name is checked first", stzengine_nv_set_string("", tVal257), -1)
+	Chk("a 65-byte name and a long text = -1",        stzengine_nv_set_string(tName65, tVal257), -1)
+	stzengine_nv_clear()
+	nBad = 0
+	for i = 1 to 256
+		if String(stzengine_nv_set_int("v" + String(i), i)) != String(i - 1)
+			nBad = nBad + 1
+		end
+	end
+	Chk("256 names answer the slots 0 to 255",        nBad, 0)
+	Chk("a 257th name: set_int = -2",                 stzengine_nv_set_int("one more", 1), -2)
+	Chk("  set_float = -2",                           stzengine_nv_set_float("one more", 0.5), -2)
+	Chk("  set_string = -2",                          stzengine_nv_set_string("one more", "x"), -2)
+	Chk("  set_bool = -2",                            stzengine_nv_set_bool("one more", 1), -2)
+	Chk("a name already there is still set: v256 = slot 255", stzengine_nv_set_int("v256", 9), 255)
+	Chk("  get_int(v256) = 9",                        stzengine_nv_get_int("v256"), 9)
+	Chk("count = 256",                                stzengine_nv_count(), 256)
+	Chk("remove(v1) = 0",                             stzengine_nv_remove("v1"), 0)
+	Chk("  the freed slot 0 takes a new name",        stzengine_nv_set_int("one more", 1), 0)
+	stzengine_nv_clear()
+	Chk("clear: count = 0",                           stzengine_nv_count(), 0)
+end
+
+# ---- scene 5: the input rule (12) -------------------------------------------------------------------------------------
+# The cases are written in namedvars_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("set_int(5, 1): a number where a name is wanted", "nametext")
+	ChkRefused("set_int(x, " + $tQ + "1" + $tQ + "): a text where a number is wanted", "valuetext")
+	ChkRefused("set_int(x, 1.5): a fraction is no i64", "fraction")
+	ChkRefused("set_int(x, 9300000000000000000.0f): past the largest i64", "abovei64")
+	ChkRefused("set_int(x, NaN)", "nanint")
+	ChkRefused("set_bool(x, 3000000000): past the largest i32", "booli32")
+	ChkRefused("set_float(x, " + $tQ + "0.5" + $tQ + "): a text where a number is wanted", "floattext")
+	ChkRefused("set_float(x, 2^53 + 1): an integer no double holds exactly", "bigfloat")
+	ChkRefused("set_string(x, 5): a number where a text is wanted", "stringnumber")
+	ChkRefused("get_int(): one argument missing", "missing")
+	ChkRefused("count(1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: set_int(x, 1) = 0", "after", "0")
+end
+
+# ---- scene 6: a value no integer holds (4) ----------------------------------------------------------------------------
+
+func SceneAnswerRule
+	ChkRefused("get_int of infinity", "intinf")
+	ChkRefused("get_int of NaN", "intnan")
+	ChkRefused("get_int of 9.3e18: past the largest i64", "intbig")
+	ChkRefused("get_int after set_int(2^63 - 1): the double kept is 2^63, past the largest i64", "intmax")
+end

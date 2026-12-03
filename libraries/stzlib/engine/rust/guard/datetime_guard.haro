@@ -1,0 +1,845 @@
+# datetime_guard.haro -- the frozen host guard of the datetime group, on haro.exe
+#
+# WHAT THIS IS. The 50 names a datetime library registers, called as stzDate, stzTime and stzDateTime call them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/datetime.zig and
+# ring_bridge_datetime.zig at stzlib 9f08c4dec and computed by hand (Julian day numbers, days since 1970-01-01, the
+# day of the week from the Julian day number, where day 0 is a Monday). The file's 15 test blocks are carried into
+# scenes 1 to 7. build.zig builds this bridge twice, as stz_datetime and stk_datetime; both register these 50 names,
+# and this one guard runs against both.
+#
+# The contract as datetime.zig writes it: a proleptic Gregorian calendar with any year of an i32; a time of day to the
+# millisecond, wrapping at midnight; Unix seconds in UTC, a negative timestamp answering no object; a date, a time and
+# a date-time cross as handles. A date, time or date-time that does not exist answers the null handle 0, and every
+# reader answers its neutral value for 0 (0, an empty text, the null handle), as stzDate.ring relies on. Clocks are read
+# in UTC; for "now" this guard asserts shapes and ranges, never a value.
+#
+#   9  HANDLES: a second free releases nothing; the null handle 0 answers the neutral value; a freed object's handle,
+#      a number that was never a handle, a text, and an object of another kind are refused
+#  10  THE INPUT RULE: a fraction, a number past an i32, a u8 (month, day, hour, minute, second) or a u16 (ms), NaN,
+#      infinity, a text where a number is wanted and a number where a text is wanted, a missing and an extra argument
+#      are refused, never converted
+#  11  ANSWERS PAST WHAT A TYPE HOLDS: a date whose year passes an i32 is refused; a date-time from Unix seconds in the
+#      year 65536 is answered (Zig's std.time.epoch counts years in a u16); an overflow of the seconds is refused; the
+#      year -2147483648, whose absolute value Zig takes, is refused when written
+# Scenes 9 to 11 run each case in a child process (datetime_refusal.haro, on the same haro), so a library that STOPS
+# the host is seen as an exit code, and the guard goes on.
+#
+# THE LAW. This file and datetime_refusal.haro are FROZEN at their first commit (stzlib-rust batch 3, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig libraries and against the Rust libraries,
+# and the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_DATETIME_DLL=<absolute path of stz_datetime or stk_datetime> haro datetime_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 232 -- 50 for the seam, 150 in scenes 1 to 8, 32 in scenes 9 to 11.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 232
+$tDll = SysGet("STZ_DATETIME_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_DATETIME_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "datetime guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tNull = "the null handle 0"
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 9 to 11, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. dates: what exists, leap years, the days of a month and a year", 1)
+Scene("2. the day of the week, the day of the year, the names", 2)
+Scene("3. adding days, the difference in days, comparing", 3)
+Scene("4. a date as text", 4)
+Scene("5. times: what exists, the 12-hour clock, text, comparing", 5)
+Scene("6. adding seconds and milliseconds to a time", 6)
+Scene("7. date-times: components, Unix seconds, arithmetic, comparing", 7)
+Scene("8. now: shapes and ranges", 8)
+Scene("9. handles: a freed object, a foreign object, the null handle", 9)
+Scene("10. the input rule: a value the type cannot hold is refused, never converted", 10)
+Scene("11. answers past what a type holds", 11)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "datetime guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneDates()
+		elseif nWhich = 2
+			SceneWeekAndNames()
+		elseif nWhich = 3
+			SceneDateArithmetic()
+		elseif nWhich = 4
+			SceneDateText()
+		elseif nWhich = 5
+			SceneTimes()
+		elseif nWhich = 6
+			SceneTimeArithmetic()
+		elseif nWhich = 7
+			SceneDateTimes()
+		elseif nWhich = 8
+			SceneNow()
+		elseif nWhich = 9
+			SceneHandles()
+		elseif nWhich = 10
+			SceneInputRule()
+		else
+			SceneAnswerRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "datetime_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function (stzengine...), and it is not Haro's error for an
+# unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a number answered by either library (an integer, or a double), as an integer
+func AsNumber(xV)
+	return Number(String(xV))
+end
+
+# "a handle" for a handle above 0, or the null handle 0
+func Live(xH)
+	if AsNumber(xH) > 0
+		return "a handle"
+	end
+	return "the null handle " + String(xH)
+end
+
+func InRange(xV, nLo, nHi)
+	nV = AsNumber(xV)
+	if nV >= nLo and nV <= nHi
+		return "in range"
+	end
+	return String(xV) + ", outside " + String(nLo) + ".." + String(nHi)
+end
+
+# ---- helpers: one object made, asked one thing, freed ----------------------------------------------------------------------
+
+func DateNewWord(nY, nM, nD)
+	xH = stzenginedatenew(nY, nM, nD)
+	tW = Live(xH)
+	stzenginedatefree(xH)
+	return tW
+end
+
+func DateAsk(tWhat, nY, nM, nD)
+	xH = stzenginedatenew(nY, nM, nD)
+	xR = "no question named " + tWhat
+	if tWhat = "leap"
+		xR = stzenginedateisleapyear(xH)
+	elseif tWhat = "daysinyear"
+		xR = stzenginedatedaysinyear(xH)
+	elseif tWhat = "daysinmonth"
+		xR = stzenginedatedaysinmonth(xH)
+	elseif tWhat = "dow"
+		xR = stzenginedatedayofweek(xH)
+	elseif tWhat = "doy"
+		xR = stzenginedatedayofyear(xH)
+	elseif tWhat = "dayname"
+		xR = stzenginedatedayname(xH)
+	elseif tWhat = "monthname"
+		xR = stzenginedatemonthname(xH)
+	elseif tWhat = "string"
+		xR = stzenginedatetostring(xH)
+	elseif tWhat = "iso"
+		xR = stzenginedatetoiso(xH)
+	end
+	stzenginedatefree(xH)
+	return xR
+end
+
+func DateFormatOf(nY, nM, nD, tFormat)
+	xH = stzenginedatenew(nY, nM, nD)
+	tR = stzenginedateformat(xH, tFormat)
+	stzenginedatefree(xH)
+	return tR
+end
+
+func AddDays(nY, nM, nD, nN)
+	xH = stzenginedatenew(nY, nM, nD)
+	xR = stzenginedateadddays(xH, nN)
+	tR = stzenginedatetostring(xR)
+	stzenginedatefree(xR)
+	stzenginedatefree(xH)
+	return tR
+end
+
+func DiffDays(nY1, nM1, nD1, nY2, nM2, nD2)
+	xA = stzenginedatenew(nY1, nM1, nD1)
+	xB = stzenginedatenew(nY2, nM2, nD2)
+	xR = stzenginedatediffdays(xA, xB)
+	stzenginedatefree(xA)
+	stzenginedatefree(xB)
+	return xR
+end
+
+func CompareDates(nY1, nM1, nD1, nY2, nM2, nD2)
+	xA = stzenginedatenew(nY1, nM1, nD1)
+	xB = stzenginedatenew(nY2, nM2, nD2)
+	xR = stzenginedatecompare(xA, xB)
+	stzenginedatefree(xA)
+	stzenginedatefree(xB)
+	return xR
+end
+
+func TimeNewWord(nH, nM, nS, nMs)
+	xH = stzenginetimenewms(nH, nM, nS, nMs)
+	tW = Live(xH)
+	stzenginetimefree(xH)
+	return tW
+end
+
+func TimeAsk(tWhat, nH, nM, nS, nMs)
+	xH = stzenginetimenewms(nH, nM, nS, nMs)
+	xR = "no question named " + tWhat
+	if tWhat = "ms"
+		xR = stzenginetimemillisecond(xH)
+	elseif tWhat = "hour12"
+		xR = stzenginetimehour12(xH)
+	elseif tWhat = "pm"
+		xR = stzenginetimeispm(xH)
+	elseif tWhat = "string"
+		xR = stzenginetimetostring(xH)
+	elseif tWhat = "12h"
+		xR = stzenginetimetostring12h(xH)
+	end
+	stzenginetimefree(xH)
+	return xR
+end
+
+func CompareTimes(nH1, nM1, nS1, nMs1, nH2, nM2, nS2, nMs2)
+	xA = stzenginetimenewms(nH1, nM1, nS1, nMs1)
+	xB = stzenginetimenewms(nH2, nM2, nS2, nMs2)
+	xR = stzenginetimecompare(xA, xB)
+	stzenginetimefree(xA)
+	stzenginetimefree(xB)
+	return xR
+end
+
+# tAdd is "seconds" or "ms"; tWhat is "string" or "ms", read from the time the addition answers
+func TimeAdd(tAdd, tWhat, nH, nM, nS, nMs, nN)
+	xH = stzenginetimenewms(nH, nM, nS, nMs)
+	if tAdd = "seconds"
+		xR = stzenginetimeaddseconds(xH, nN)
+	else
+		xR = stzenginetimeaddms(xH, nN)
+	end
+	if tWhat = "ms"
+		xA = stzenginetimemillisecond(xR)
+	else
+		xA = stzenginetimetostring(xR)
+	end
+	stzenginetimefree(xR)
+	stzenginetimefree(xH)
+	return xA
+end
+
+func DTNewWord(nY, nMo, nD, nH, nMi, nS)
+	xH = stzenginedatetimenew(nY, nMo, nD, nH, nMi, nS)
+	tW = Live(xH)
+	stzenginedatetimefree(xH)
+	return tW
+end
+
+func DTAsk(tWhat, nY, nMo, nD, nH, nMi, nS)
+	xH = stzenginedatetimenew(nY, nMo, nD, nH, nMi, nS)
+	xR = "no question named " + tWhat
+	if tWhat = "unix"
+		xR = stzenginedatetimetounix(xH)
+	elseif tWhat = "iso"
+		xR = stzenginedatetimetoiso(xH)
+	end
+	stzenginedatetimefree(xH)
+	return xR
+end
+
+func FromUnixIso(nT)
+	xH = stzenginedatetimefromunix(nT)
+	tR = stzenginedatetimetoiso(xH)
+	stzenginedatetimefree(xH)
+	return tR
+end
+
+# tAdd is "days" or "seconds"; answers the ISO text of the result
+func DTAdd(tAdd, nY, nMo, nD, nH, nMi, nS, nN)
+	xH = stzenginedatetimenew(nY, nMo, nD, nH, nMi, nS)
+	if tAdd = "days"
+		xR = stzenginedatetimeadddays(xH, nN)
+	else
+		xR = stzenginedatetimeaddseconds(xH, nN)
+	end
+	tR = stzenginedatetimetoiso(xR)
+	stzenginedatetimefree(xR)
+	stzenginedatetimefree(xH)
+	return tR
+end
+
+# ---- scene 0: the seam (50) ------------------------------------------------------------------------------------------------
+# Each name once, inside its own try, so one missing registration reads as ONE failure and the scene goes on. The
+# objects asked: the date 2026-05-13 (a Wednesday, the 133rd day), the time 14:30:45, and the two together.
+
+func SceneSeam
+	xD = 0
+	xT = 0
+	xDT = 0
+	try
+		xD = stzenginedatenew(2026, 5, 13)
+		xT = stzenginetimenew(14, 30, 45)
+		xDT = stzenginedatetimenew(2026, 5, 13, 14, 30, 45)
+	catch e
+		? "  (an object of the seam scene could not be made: " + e + ")"
+	end
+	vCalls = [
+		["stzenginedatenew", "a handle"], ["stzenginedatetoday", "a handle"], ["stzenginedatefree", ""],
+		["stzenginedateyear", 2026], ["stzenginedatemonth", 5], ["stzenginedateday", 13],
+		["stzenginedatedayofweek", 3], ["stzenginedatedayofyear", 133], ["stzenginedatedaysinmonth", 31],
+		["stzenginedatedaysinyear", 365], ["stzenginedateisleapyear", 0], ["stzenginedateadddays", "a handle"],
+		["stzenginedatediffdays", 0], ["stzenginedatetostring", "2026-05-13"], ["stzenginedatetoiso", "2026-05-13"],
+		["stzenginedateformat", "2026-05-13"], ["stzenginedatecompare", 0], ["stzenginedatedayname", "Wednesday"],
+		["stzenginedatemonthname", "May"], ["stzenginetimenew", "a handle"], ["stzenginetimenewms", "a handle"],
+		["stzenginetimenow", "a handle"], ["stzenginetimefree", ""], ["stzenginetimehour", 14],
+		["stzenginetimeminute", 30], ["stzenginetimesecond", 45], ["stzenginetimemillisecond", 0],
+		["stzenginetimehour12", 2], ["stzenginetimeispm", 1], ["stzenginetimeaddseconds", "a handle"],
+		["stzenginetimeaddms", "a handle"], ["stzenginetimetostring", "14:30:45"], ["stzenginetimetostring12h", "02:30:45 PM"],
+		["stzenginetimecompare", 0], ["stzenginedatetimenew", "a handle"], ["stzenginedatetimenow", "a handle"],
+		["stzenginedatetimefromunix", "a handle"], ["stzenginedatetimefree", ""], ["stzenginedatetimeyear", 2026],
+		["stzenginedatetimemonth", 5], ["stzenginedatetimeday", 13], ["stzenginedatetimehour", 14],
+		["stzenginedatetimeminute", 30], ["stzenginedatetimesecond", 45], ["stzenginedatetimeadddays", "a handle"],
+		["stzenginedatetimeaddseconds", "a handle"], ["stzenginedatetimetounix", 1778682645],
+		["stzenginedatetimetoiso", "2026-05-13T14:30:45"], ["stzenginedatetimecompare", 0], ["stzenginedatetimeisbetween", 1]
+	]
+	nCalls = Len(vCalls)
+	for i = 1 to nCalls
+		tName = vCalls[i][1]
+		try
+			Chk(tName + " answers", SeamCall(tName, xD, xT, xDT), vCalls[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + tName + " raised: " + e
+		end
+	end
+	try
+		stzenginedatefree(xD)
+		stzenginetimefree(xT)
+		stzenginedatetimefree(xDT)
+	catch e
+		? "  (an object of the seam scene could not be freed: " + e + ")"
+	end
+end
+
+# each native once; a native that makes an object answers "a handle" and the object is freed
+func SeamCall(tName, xD, xT, xDT)
+	if tName = "stzenginedatenew"
+		xH = stzenginedatenew(2000, 1, 1)
+		tW = Live(xH)
+		stzenginedatefree(xH)
+		return tW
+	elseif tName = "stzenginedatetoday"
+		xH = stzenginedatetoday()
+		tW = Live(xH)
+		stzenginedatefree(xH)
+		return tW
+	elseif tName = "stzenginedatefree"
+		return stzenginedatefree(stzenginedatenew(2000, 1, 1))
+	elseif tName = "stzenginedateyear"
+		return stzenginedateyear(xD)
+	elseif tName = "stzenginedatemonth"
+		return stzenginedatemonth(xD)
+	elseif tName = "stzenginedateday"
+		return stzenginedateday(xD)
+	elseif tName = "stzenginedatedayofweek"
+		return stzenginedatedayofweek(xD)
+	elseif tName = "stzenginedatedayofyear"
+		return stzenginedatedayofyear(xD)
+	elseif tName = "stzenginedatedaysinmonth"
+		return stzenginedatedaysinmonth(xD)
+	elseif tName = "stzenginedatedaysinyear"
+		return stzenginedatedaysinyear(xD)
+	elseif tName = "stzenginedateisleapyear"
+		return stzenginedateisleapyear(xD)
+	elseif tName = "stzenginedateadddays"
+		xH = stzenginedateadddays(xD, 20)
+		tW = Live(xH)
+		stzenginedatefree(xH)
+		return tW
+	elseif tName = "stzenginedatediffdays"
+		return stzenginedatediffdays(xD, xD)
+	elseif tName = "stzenginedatetostring"
+		return stzenginedatetostring(xD)
+	elseif tName = "stzenginedatetoiso"
+		return stzenginedatetoiso(xD)
+	elseif tName = "stzenginedateformat"
+		return stzenginedateformat(xD, "yyyy-MM-dd")
+	elseif tName = "stzenginedatecompare"
+		return stzenginedatecompare(xD, xD)
+	elseif tName = "stzenginedatedayname"
+		return stzenginedatedayname(xD)
+	elseif tName = "stzenginedatemonthname"
+		return stzenginedatemonthname(xD)
+	elseif tName = "stzenginetimenew"
+		xH = stzenginetimenew(1, 2, 3)
+		tW = Live(xH)
+		stzenginetimefree(xH)
+		return tW
+	elseif tName = "stzenginetimenewms"
+		xH = stzenginetimenewms(1, 2, 3, 4)
+		tW = Live(xH)
+		stzenginetimefree(xH)
+		return tW
+	elseif tName = "stzenginetimenow"
+		xH = stzenginetimenow()
+		tW = Live(xH)
+		stzenginetimefree(xH)
+		return tW
+	elseif tName = "stzenginetimefree"
+		return stzenginetimefree(stzenginetimenew(1, 2, 3))
+	elseif tName = "stzenginetimehour"
+		return stzenginetimehour(xT)
+	elseif tName = "stzenginetimeminute"
+		return stzenginetimeminute(xT)
+	elseif tName = "stzenginetimesecond"
+		return stzenginetimesecond(xT)
+	elseif tName = "stzenginetimemillisecond"
+		return stzenginetimemillisecond(xT)
+	elseif tName = "stzenginetimehour12"
+		return stzenginetimehour12(xT)
+	elseif tName = "stzenginetimeispm"
+		return stzenginetimeispm(xT)
+	elseif tName = "stzenginetimeaddseconds"
+		xH = stzenginetimeaddseconds(xT, 15)
+		tW = Live(xH)
+		stzenginetimefree(xH)
+		return tW
+	elseif tName = "stzenginetimeaddms"
+		xH = stzenginetimeaddms(xT, 500)
+		tW = Live(xH)
+		stzenginetimefree(xH)
+		return tW
+	elseif tName = "stzenginetimetostring"
+		return stzenginetimetostring(xT)
+	elseif tName = "stzenginetimetostring12h"
+		return stzenginetimetostring12h(xT)
+	elseif tName = "stzenginetimecompare"
+		return stzenginetimecompare(xT, xT)
+	elseif tName = "stzenginedatetimenew"
+		xH = stzenginedatetimenew(2000, 1, 1, 0, 0, 0)
+		tW = Live(xH)
+		stzenginedatetimefree(xH)
+		return tW
+	elseif tName = "stzenginedatetimenow"
+		xH = stzenginedatetimenow()
+		tW = Live(xH)
+		stzenginedatetimefree(xH)
+		return tW
+	elseif tName = "stzenginedatetimefromunix"
+		xH = stzenginedatetimefromunix(0)
+		tW = Live(xH)
+		stzenginedatetimefree(xH)
+		return tW
+	elseif tName = "stzenginedatetimefree"
+		return stzenginedatetimefree(stzenginedatetimenew(2000, 1, 1, 0, 0, 0))
+	elseif tName = "stzenginedatetimeyear"
+		return stzenginedatetimeyear(xDT)
+	elseif tName = "stzenginedatetimemonth"
+		return stzenginedatetimemonth(xDT)
+	elseif tName = "stzenginedatetimeday"
+		return stzenginedatetimeday(xDT)
+	elseif tName = "stzenginedatetimehour"
+		return stzenginedatetimehour(xDT)
+	elseif tName = "stzenginedatetimeminute"
+		return stzenginedatetimeminute(xDT)
+	elseif tName = "stzenginedatetimesecond"
+		return stzenginedatetimesecond(xDT)
+	elseif tName = "stzenginedatetimeadddays"
+		xH = stzenginedatetimeadddays(xDT, 1)
+		tW = Live(xH)
+		stzenginedatetimefree(xH)
+		return tW
+	elseif tName = "stzenginedatetimeaddseconds"
+		xH = stzenginedatetimeaddseconds(xDT, 1)
+		tW = Live(xH)
+		stzenginedatetimefree(xH)
+		return tW
+	elseif tName = "stzenginedatetimetounix"
+		return stzenginedatetimetounix(xDT)
+	elseif tName = "stzenginedatetimetoiso"
+		return stzenginedatetimetoiso(xDT)
+	elseif tName = "stzenginedatetimecompare"
+		return stzenginedatetimecompare(xDT, xDT)
+	end
+	return stzenginedatetimeisbetween(xDT, xDT, xDT)
+end
+
+# ---- scene 1: dates (20) ---------------------------------------------------------------------------------------------------
+
+func SceneDates
+	xD = stzenginedatenew(2026, 5, 13)
+	Chk("2026-05-13: year 2026",                 stzenginedateyear(xD), 2026)
+	Chk("  month 5",                             stzenginedatemonth(xD), 5)
+	Chk("  day 13",                              stzenginedateday(xD), 13)
+	stzenginedatefree(xD)
+	Chk("month 13 is no date: " + $tNull,        DateNewWord(2026, 13, 1), $tNull)
+	Chk("February 30 is no date",                DateNewWord(2026, 2, 30), $tNull)
+	Chk("month 0 is no date",                    DateNewWord(2026, 0, 1), $tNull)
+	Chk("April 31 is no date",                   DateNewWord(2026, 4, 31), $tNull)
+	Chk("day 0 is no date",                      DateNewWord(2026, 1, 0), $tNull)
+	Chk("2024-02-29 is a date of a leap year: 1", DateAsk("leap", 2024, 2, 29), 1)
+	Chk("2023-02-29 is no date",                 DateNewWord(2023, 2, 29), $tNull)
+	Chk("1900-02-29 is no date: a century is no leap year", DateNewWord(1900, 2, 29), $tNull)
+	Chk("2000-02-29 is a date: every 400th year is a leap year", DateAsk("leap", 2000, 2, 29), 1)
+	Chk("the year 0 is a leap year",             DateAsk("leap", 0, 1, 1), 1)
+	Chk("2024 has 366 days",                     DateAsk("daysinyear", 2024, 1, 1), 366)
+	Chk("1900 has 365 days",                     DateAsk("daysinyear", 1900, 6, 1), 365)
+	Chk("February 2024 has 29 days",             DateAsk("daysinmonth", 2024, 2, 1), 29)
+	Chk("February 2023 has 28 days",             DateAsk("daysinmonth", 2023, 2, 1), 28)
+	Chk("February 1900 has 28 days",             DateAsk("daysinmonth", 1900, 2, 1), 28)
+	Chk("December has 31 days",                  DateAsk("daysinmonth", 2026, 12, 1), 31)
+	Chk("November has 30 days",                  DateAsk("daysinmonth", 2026, 11, 1), 30)
+end
+
+# ---- scene 2: the week, the year, the names (15) ---------------------------------------------------------------------------
+# Julian day numbers: 2026-05-13 is 2461174, and 2461174 mod 7 = 2, so day 3, Wednesday; 2000-01-01 is 2451545 (mod 7
+# = 5, Saturday); 1970-01-01 is 2440588 (mod 7 = 3, Thursday).
+
+func SceneWeekAndNames
+	Chk("2026-05-13 is day 3 of the week",       DateAsk("dow", 2026, 5, 13), 3)
+	Chk("  Wednesday",                           DateAsk("dayname", 2026, 5, 13), "Wednesday")
+	Chk("  in May",                              DateAsk("monthname", 2026, 5, 13), "May")
+	Chk("2000-01-01 is day 6",                   DateAsk("dow", 2000, 1, 1), 6)
+	Chk("  Saturday",                            DateAsk("dayname", 2000, 1, 1), "Saturday")
+	Chk("1970-01-01 is a Thursday",              DateAsk("dayname", 1970, 1, 1), "Thursday")
+	vNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+	nRight = 0
+	for i = 1 to 7
+		if String(DateAsk("dow", 2026, 5, 10 + i)) = String(i) and DateAsk("dayname", 2026, 5, 10 + i) = vNames[i]
+			nRight = nRight + 1
+		end
+	end
+	Chk("2026-05-11 to 2026-05-17 are days 1 to 7, Monday to Sunday", nRight, 7)
+	Chk("2026-05-13 is day 133 of the year",     DateAsk("doy", 2026, 5, 13), 133)
+	Chk("2026-01-01 is day 1",                   DateAsk("doy", 2026, 1, 1), 1)
+	Chk("2026-12-31 is day 365",                 DateAsk("doy", 2026, 12, 31), 365)
+	Chk("2024-12-31 is day 366",                 DateAsk("doy", 2024, 12, 31), 366)
+	Chk("2024-03-01 is day 61",                  DateAsk("doy", 2024, 3, 1), 61)
+	Chk("January",                               DateAsk("monthname", 2026, 1, 1), "January")
+	Chk("December",                              DateAsk("monthname", 2026, 12, 31), "December")
+	Chk("February",                              DateAsk("monthname", 2024, 2, 29), "February")
+end
+
+# ---- scene 3: date arithmetic (16) -----------------------------------------------------------------------------------------
+
+func SceneDateArithmetic
+	Chk("2026-05-13 + 20 days = 2026-06-02",     AddDays(2026, 5, 13, 20), "2026-06-02")
+	Chk("2026-05-13 - 13 days = 2026-04-30",     AddDays(2026, 5, 13, -13), "2026-04-30")
+	Chk("2026-12-31 + 1 = 2027-01-01",           AddDays(2026, 12, 31, 1), "2027-01-01")
+	Chk("2024-02-28 + 1 = 2024-02-29",           AddDays(2024, 2, 28, 1), "2024-02-29")
+	Chk("2023-02-28 + 1 = 2023-03-01",           AddDays(2023, 2, 28, 1), "2023-03-01")
+	xA = stzenginedatenew(2026, 5, 13)
+	xB = stzenginedateadddays(xA, 0)
+	Chk("adding 0 days answers a new date, another handle", String(xA) = String(xB), false)
+	stzenginedatefree(xB)
+	Chk("2000-01-01 + 146097 days (400 years) = 2400-01-01", AddDays(2000, 1, 1, 146097), "2400-01-01")
+	Chk("1970-01-01 + 20586 days = 2026-05-13",  AddDays(1970, 1, 1, 20586), "2026-05-13")
+	xC = stzenginedateadddays(xA, 20)
+	Chk("the date added to is unchanged",        stzenginedatetostring(xA), "2026-05-13")
+	stzenginedatefree(xC)
+	stzenginedatefree(xA)
+	Chk("diff(2026-01-01, 2026-01-31) = -30",    DiffDays(2026, 1, 1, 2026, 1, 31), -30)
+	Chk("diff(2026-01-31, 2026-01-01) = 30",     DiffDays(2026, 1, 31, 2026, 1, 1), 30)
+	Chk("diff(2026-05-13, 1970-01-01) = 20586",  DiffDays(2026, 5, 13, 1970, 1, 1), 20586)
+	Chk("diff(2025-01-01, 2024-01-01) = 366",    DiffDays(2025, 1, 1, 2024, 1, 1), 366)
+	Chk("compare(2026-01-01, 2026-01-31) = -1",  CompareDates(2026, 1, 1, 2026, 1, 31), -1)
+	Chk("compare(2026-01-31, 2026-01-01) = 1",   CompareDates(2026, 1, 31, 2026, 1, 1), 1)
+	Chk("compare of one date in two objects = 0", CompareDates(2026, 1, 1, 2026, 1, 1), 0)
+end
+
+# ---- scene 4: a date as text (8) -------------------------------------------------------------------------------------------
+
+func SceneDateText
+	Chk("to_string: 2026-05-13",                 DateAsk("string", 2026, 5, 13), "2026-05-13")
+	Chk("to_iso: 2026-05-13",                    DateAsk("iso", 2026, 5, 13), "2026-05-13")
+	Chk("format does not read its format: yyyy-MM-dd", DateFormatOf(2026, 5, 13, "dd/MM/yyyy"), "2026-05-13")
+	Chk("format with an empty format answers empty", DateFormatOf(2026, 5, 13, ""), "")
+	Chk("the year 5 is written with four digits: 0005-01-01", DateAsk("string", 5, 1, 1), "0005-01-01")
+	Chk("the year 12345: 12345-06-07",           DateAsk("string", 12345, 6, 7), "12345-06-07")
+	Chk("the year 100000, 12 bytes, is answered whole", DateAsk("string", 100000, 1, 1), "100000-01-01")
+	Chk("to_string of the null handle 0 answers empty", stzenginedatetostring(0), "")
+end
+
+# ---- scene 5: times (26) ---------------------------------------------------------------------------------------------------
+
+func SceneTimes
+	xT = stzenginetimenew(14, 30, 45)
+	Chk("14:30:45: hour 14",                     stzenginetimehour(xT), 14)
+	Chk("  minute 30",                           stzenginetimeminute(xT), 30)
+	Chk("  second 45",                           stzenginetimesecond(xT), 45)
+	Chk("  millisecond 0",                       stzenginetimemillisecond(xT), 0)
+	stzenginetimefree(xT)
+	Chk("01:02:03.456: millisecond 456",         TimeAsk("ms", 1, 2, 3, 456), 456)
+	Chk("hour 24 is no time: " + $tNull,         TimeNewWord(24, 0, 0, 0), $tNull)
+	Chk("minute 60 is no time",                  TimeNewWord(0, 60, 0, 0), $tNull)
+	Chk("second 60 is no time",                  TimeNewWord(0, 0, 60, 0), $tNull)
+	Chk("millisecond 1000 is no time",           TimeNewWord(0, 0, 0, 1000), $tNull)
+	Chk("23:59:59 is a time",                    TimeAsk("string", 23, 59, 59, 0), "23:59:59")
+	Chk("14:30 is 2 on the 12-hour clock",       TimeAsk("hour12", 14, 30, 0, 0), 2)
+	Chk("  and PM: 1",                           TimeAsk("pm", 14, 30, 0, 0), 1)
+	Chk("00:00 is 12",                           TimeAsk("hour12", 0, 0, 0, 0), 12)
+	Chk("  and AM: 0",                           TimeAsk("pm", 0, 0, 0, 0), 0)
+	Chk("12:00 is 12",                           TimeAsk("hour12", 12, 0, 0, 0), 12)
+	Chk("  and PM: 1",                           TimeAsk("pm", 12, 0, 0, 0), 1)
+	Chk("11:59 is 11",                           TimeAsk("hour12", 11, 59, 0, 0), 11)
+	Chk("  and AM: 0",                           TimeAsk("pm", 11, 59, 0, 0), 0)
+	Chk("to_string: 14:05:09",                   TimeAsk("string", 14, 5, 9, 0), "14:05:09")
+	Chk("12-hour text: 02:05:09 PM",             TimeAsk("12h", 14, 5, 9, 0), "02:05:09 PM")
+	Chk("midnight: 12:00:00 AM",                 TimeAsk("12h", 0, 0, 0, 0), "12:00:00 AM")
+	Chk("half past noon: 12:30:00 PM",           TimeAsk("12h", 12, 30, 0, 0), "12:30:00 PM")
+	Chk("compare(14:30:45, 14:30:46) = -1",      CompareTimes(14, 30, 45, 0, 14, 30, 46, 0), -1)
+	Chk("compare(14:30:46, 14:30:45) = 1",       CompareTimes(14, 30, 46, 0, 14, 30, 45, 0), 1)
+	Chk("milliseconds count: compare(01:02:03.004, 01:02:03.005) = -1", CompareTimes(1, 2, 3, 4, 1, 2, 3, 5), -1)
+	Chk("compare of one time in two objects = 0", CompareTimes(14, 30, 45, 0, 14, 30, 45, 0), 0)
+end
+
+# ---- scene 6: time arithmetic (14) -----------------------------------------------------------------------------------------
+# 90061001 ms is one day and 1 h 1 min 1 s 1 ms; -259245 s is three days and 45 s back.
+
+func SceneTimeArithmetic
+	Chk("23:59:59 + 1 s wraps to 00:00:00",      TimeAdd("seconds", "string", 23, 59, 59, 0, 1), "00:00:00")
+	Chk("00:00:00 - 1 s = 23:59:59",             TimeAdd("seconds", "string", 0, 0, 0, 0, -1), "23:59:59")
+	Chk("14:30:45 + 3600 s = 15:30:45",          TimeAdd("seconds", "string", 14, 30, 45, 0, 3600), "15:30:45")
+	Chk("14:30:45 + one day = 14:30:45",         TimeAdd("seconds", "string", 14, 30, 45, 0, 86400), "14:30:45")
+	Chk("14:30:45 - 259245 s = 14:30:00",        TimeAdd("seconds", "string", 14, 30, 45, 0, -259245), "14:30:00")
+	Chk("adding seconds keeps the milliseconds: 456", TimeAdd("seconds", "ms", 1, 2, 3, 456, 1), 456)
+	Chk("00:00:00.999 + 1 ms = 00:00:01",        TimeAdd("ms", "string", 0, 0, 0, 999, 1), "00:00:01")
+	Chk("  millisecond 0",                       TimeAdd("ms", "ms", 0, 0, 0, 999, 1), 0)
+	Chk("00:00:00 - 1 ms = 23:59:59",            TimeAdd("ms", "string", 0, 0, 0, 0, -1), "23:59:59")
+	Chk("  millisecond 999",                     TimeAdd("ms", "ms", 0, 0, 0, 0, -1), 999)
+	Chk("10:00:00 + 90061001 ms = 11:01:01",     TimeAdd("ms", "string", 10, 0, 0, 0, 90061001), "11:01:01")
+	Chk("  millisecond 1",                       TimeAdd("ms", "ms", 10, 0, 0, 0, 90061001), 1)
+	xT = stzenginetimenew(14, 30, 45)
+	xR = stzenginetimeaddseconds(xT, 60)
+	Chk("the time added to is unchanged",        stzenginetimetostring(xT), "14:30:45")
+	stzenginetimefree(xR)
+	stzenginetimefree(xT)
+	Chk("adding to the null handle 0 answers " + $tNull, Live(stzenginetimeaddseconds(0, 5)), $tNull)
+end
+
+# ---- scene 7: date-times (36) ----------------------------------------------------------------------------------------------
+# 2026-05-13 14:30:45 UTC is 20586 days after 1970-01-01 and 52245 s into its day: 1778682645. 2000-01-01 is 10957 days
+# after it: 946684800. 951868799 is 2000-02-29 23:59:59.
+
+func SceneDateTimes
+	xDT = stzenginedatetimenew(2026, 5, 13, 14, 30, 45)
+	Chk("2026-05-13 14:30:45: year 2026",        stzenginedatetimeyear(xDT), 2026)
+	Chk("  month 5",                             stzenginedatetimemonth(xDT), 5)
+	Chk("  day 13",                              stzenginedatetimeday(xDT), 13)
+	Chk("  hour 14",                             stzenginedatetimehour(xDT), 14)
+	Chk("  minute 30",                           stzenginedatetimeminute(xDT), 30)
+	Chk("  second 45",                           stzenginedatetimesecond(xDT), 45)
+	Chk("  ISO: 2026-05-13T14:30:45",            stzenginedatetimetoiso(xDT), "2026-05-13T14:30:45")
+	Chk("February 30 is no date-time",           DTNewWord(2026, 2, 30, 0, 0, 0), $tNull)
+	Chk("hour 24 is no date-time",               DTNewWord(2026, 1, 1, 24, 0, 0), $tNull)
+	Chk("minute 60 is no date-time",             DTNewWord(2026, 1, 1, 0, 60, 0), $tNull)
+	Chk("second 60 is no date-time",             DTNewWord(2026, 1, 1, 0, 0, 60), $tNull)
+	Chk("2026-05-13 14:30:45 is 1778682645 Unix seconds", stzenginedatetimetounix(xDT), 1778682645)
+	Chk("1970-01-01 00:00:00 is 0",              DTAsk("unix", 1970, 1, 1, 0, 0, 0), 0)
+	Chk("1969-12-31 23:59:59 is -1",             DTAsk("unix", 1969, 12, 31, 23, 59, 59), -1)
+	Chk("2000-01-01 00:00:00 is 946684800",      DTAsk("unix", 2000, 1, 1, 0, 0, 0), 946684800)
+	Chk("from Unix 0: 1970-01-01T00:00:00",      FromUnixIso(0), "1970-01-01T00:00:00")
+	Chk("from Unix 1778682645: 2026-05-13T14:30:45", FromUnixIso(1778682645), "2026-05-13T14:30:45")
+	Chk("from Unix 951868799: 2000-02-29T23:59:59", FromUnixIso(951868799), "2000-02-29T23:59:59")
+	Chk("from Unix -1: " + $tNull + ", no time before 1970", Live(stzenginedatetimefromunix(-1)), $tNull)
+	xA = stzenginedatetimenew(2026, 1, 1, 0, 0, 0)
+	xB = stzenginedatetimefromunix(stzenginedatetimetounix(xA))
+	Chk("2026-01-01 to Unix seconds and back: year 2026", stzenginedatetimeyear(xB), 2026)
+	Chk("  month 1",                             stzenginedatetimemonth(xB), 1)
+	Chk("  day 1",                               stzenginedatetimeday(xB), 1)
+	stzenginedatetimefree(xB)
+	stzenginedatetimefree(xA)
+	Chk("2026-05-13T14:30:45 + 20 days = 2026-06-02T14:30:45", DTAdd("days", 2026, 5, 13, 14, 30, 45, 20), "2026-06-02T14:30:45")
+	Chk("2026-12-31T23:59:59 + 1 s = 2027-01-01T00:00:00", DTAdd("seconds", 2026, 12, 31, 23, 59, 59, 1), "2027-01-01T00:00:00")
+	Chk("2026-01-01T00:00:00 - 1 s = 2025-12-31T23:59:59", DTAdd("seconds", 2026, 1, 1, 0, 0, 0, -1), "2025-12-31T23:59:59")
+	Chk("2026-05-13T14:30:45 + 365 days of seconds = 2027-05-13T14:30:45", DTAdd("seconds", 2026, 5, 13, 14, 30, 45, 31536000), "2027-05-13T14:30:45")
+	xD1 = stzenginedatetimenew(2026, 1, 1, 0, 0, 0)
+	xD2 = stzenginedatetimenew(2026, 6, 15, 12, 0, 0)
+	xD3 = stzenginedatetimenew(2026, 12, 31, 23, 59, 59)
+	xD4 = stzenginedatetimenew(2026, 1, 1, 0, 0, 0)
+	xD5 = stzenginedatetimenew(2026, 1, 1, 0, 0, 1)
+	Chk("compare(Jan 1, Jun 15) = -1",           stzenginedatetimecompare(xD1, xD2), -1)
+	Chk("compare(Dec 31, Jun 15) = 1",           stzenginedatetimecompare(xD3, xD2), 1)
+	Chk("Jun 15 is between Jan 1 and Dec 31: 1", stzenginedatetimeisbetween(xD2, xD1, xD3), 1)
+	Chk("Jan 1 is not between Jun 15 and Dec 31: 0", stzenginedatetimeisbetween(xD1, xD2, xD3), 0)
+	Chk("a bound is between: Jan 1 in Jan 1 .. Dec 31: 1", stzenginedatetimeisbetween(xD1, xD1, xD3), 1)
+	Chk("compare of one moment in two objects = 0", stzenginedatetimecompare(xD1, xD4), 0)
+	Chk("one second apart: compare = -1",        stzenginedatetimecompare(xD4, xD5), -1)
+	stzenginedatetimefree(xD1)
+	stzenginedatetimefree(xD2)
+	stzenginedatetimefree(xD3)
+	stzenginedatetimefree(xD4)
+	stzenginedatetimefree(xD5)
+	stzenginedatetimefree(xDT)
+	Chk("to_iso of the null handle 0 answers empty", stzenginedatetimetoiso(0), "")
+	Chk("year of the null handle 0 answers 0",   stzenginedatetimeyear(0), 0)
+	Chk("the year 123456, 21 bytes of ISO text, is answered whole", DTAsk("iso", 123456, 7, 8, 9, 10, 11), "123456-07-08T09:10:11")
+end
+
+# ---- scene 8: now (15) -----------------------------------------------------------------------------------------------------
+
+func SceneNow
+	xD = stzenginedatetoday()
+	Chk("today's year is from 2026 to 9999",     InRange(stzenginedateyear(xD), 2026, 9999), "in range")
+	Chk("today's month is from 1 to 12",         InRange(stzenginedatemonth(xD), 1, 12), "in range")
+	Chk("today's day is in its month",           InRange(stzenginedateday(xD), 1, AsNumber(stzenginedatedaysinmonth(xD))), "in range")
+	xT = stzenginetimenow()
+	Chk("now's hour is from 0 to 23",            InRange(stzenginetimehour(xT), 0, 23), "in range")
+	Chk("now's minute is from 0 to 59",          InRange(stzenginetimeminute(xT), 0, 59), "in range")
+	Chk("now's second is from 0 to 59",          InRange(stzenginetimesecond(xT), 0, 59), "in range")
+	Chk("now's millisecond is 0, the clock read to the second", stzenginetimemillisecond(xT), 0)
+	stzenginetimefree(xT)
+	xN = stzenginedatetimenow()
+	Chk("the date-time now: year from 2026 to 9999", InRange(stzenginedatetimeyear(xN), 2026, 9999), "in range")
+	Chk("  month from 1 to 12",                  InRange(stzenginedatetimemonth(xN), 1, 12), "in range")
+	Chk("  day from 1 to 31",                    InRange(stzenginedatetimeday(xN), 1, 31), "in range")
+	tClock = InRange(stzenginedatetimehour(xN), 0, 23) + " " + InRange(stzenginedatetimeminute(xN), 0, 59) + " " + InRange(stzenginedatetimesecond(xN), 0, 59)
+	Chk("  hour, minute and second in their ranges", tClock, "in range in range in range")
+	xF = stzenginedatetimenew(2026, 12, 1, 0, 0, 0)
+	Chk("  it comes after 2026-12-01T00:00:00",  stzenginedatetimecompare(xN, xF), 1)
+	stzenginedatetimefree(xF)
+	xNd = stzenginedatenew(stzenginedatetimeyear(xN), stzenginedatetimemonth(xN), stzenginedatetimeday(xN))
+	Chk("  its date is today's, or the day after when midnight passed between the two reads", InRange(stzenginedatediffdays(xNd, xD), 0, 1), "in range")
+	stzenginedatefree(xNd)
+	tIso = stzenginedatetimetoiso(xN)
+	Chk("  its ISO text has 19 bytes, a T after the date", String(Len(tIso)) + " " + Right(Left(tIso, 11), 1), "19 T")
+	xBack = stzenginedatetimefromunix(stzenginedatetimetounix(xN))
+	Chk("  to Unix seconds and back gives the same ISO text", stzenginedatetimetoiso(xBack), tIso)
+	stzenginedatetimefree(xBack)
+	stzenginedatetimefree(xN)
+	stzenginedatefree(xD)
+end
+
+# ---- scene 9: handles (12) -------------------------------------------------------------------------------------------------
+# The cases are written in datetime_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkAnswer("a second free of the same date releases nothing and answers nothing", "freetwice", "")
+	ChkRefused("year of a freed date's handle is refused", "staleyear")
+	ChkRefused("year(12345), a number that was never a handle, is refused", "nohandle")
+	ChkRefused("year(" + $tQ + "x" + $tQ + "), a text where a handle is wanted, is refused", "texthandle")
+	ChkRefused("date year of a time's handle is refused: another kind of object", "wrongkind")
+	ChkRefused("date-time year of a date's handle is refused", "dtwrongkind")
+	ChkRefused("date free of a time's handle is refused, and releases nothing", "freewrongkind")
+	ChkAnswer("year of the null handle 0 answers 0", "nullyear", "0")
+	ChkAnswer("to_string of the null handle 0 answers empty", "nullstring", "")
+	ChkAnswer("free of the null handle 0 answers nothing", "nullfree", "")
+	ChkAnswer("add_days to the null handle 0 answers the null handle 0", "nulladd", "0")
+	ChkAnswer("compare of two null handles answers 0", "nullcompare", "0")
+end
+
+# ---- scene 10: the input rule (14) -----------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("date_new(2026, 5.5, 13): a fraction", "monthfrac")
+	ChkRefused("date_new(2026, 300, 1): past the largest u8", "month300")
+	ChkRefused("date_new(2026, -1, 1): below the smallest u8", "monthneg")
+	ChkRefused("date_new(3000000000, 1, 1): past the largest i32", "yearbig")
+	ChkRefused("date_new(" + $tQ + "2026" + $tQ + ", 5, 13): a text where a number is wanted", "textyear")
+	ChkRefused("date_new(2026, 5): one argument missing", "missing")
+	ChkRefused("date_new(2026, 5, 13, 1): one argument too many", "extra")
+	ChkRefused("time_new_ms(1, 2, 3, 70000): past the largest u16", "msbig")
+	ChkRefused("time_new(NaN, 0, 0)", "hournan")
+	ChkRefused("date_add_days(d, 3000000000): past the largest i32", "addbig")
+	ChkRefused("time_add_seconds(t, 1.5): a fraction", "addfrac")
+	ChkRefused("datetime_from_unix(infinity)", "unixinf")
+	ChkRefused("date_format(d, 42): a number where a text is wanted", "formatnumber")
+	ChkAnswer("after a refusal the library answers the next call: the year of 2026-05-13", "after", "2026")
+end
+
+# ---- scene 11: answers past what a type holds (6) --------------------------------------------------------------------------
+# 2005949145600 s is 23217004 days after 1970-01-01: 65536-01-01T00:00:00. 9000000000000000000 s is some 285 billion
+# years, past the range of an i32.
+
+func SceneAnswerRule
+	ChkRefused("2147483647-12-31 + 1 day: the year passes the largest i32", "addpastyear")
+	ChkAnswer("from Unix 2005949145600: the year 65536", "unix65536", "65536")
+	ChkRefused("from Unix 9000000000000000000: the year passes the largest i32", "unixhuge")
+	ChkRefused("a time + 9000000000000000000 s: the milliseconds pass the largest i64", "timeaddover")
+	ChkRefused("a date-time + 9000000000000000000 s: the year passes the largest i32", "dtaddover")
+	ChkRefused("the year -2147483648 written as text: its absolute value passes the largest i32", "minyear")
+end

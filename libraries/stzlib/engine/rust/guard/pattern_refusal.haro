@@ -1,0 +1,46 @@
+# pattern_refusal.haro -- one case of scene 7 of pattern_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_PATTERN_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro pattern_refusal.haro <case>
+
+LoadLib(SysGet("STZ_PATTERN_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "numtext"
+		xA = stzengine_pattern_is_palindrome(121)
+	elseif tCase = "numpattern"
+		xA = stzengine_pattern_has_prefix("abc", 1)
+	elseif tCase = "numfirst"
+		xA = stzengine_pattern_lcp(12, "12")
+	elseif tCase = "numextract"
+		xA = stzengine_pattern_extract_repeat(42)
+	elseif tCase = "missing"
+		xA = stzengine_pattern_count_occ("abc")
+	elseif tCase = "noargs"
+		xA = stzengine_pattern_repeat_len()
+	elseif tCase = "extra"
+		xA = stzengine_pattern_lcs("a", "b", "c")
+	elseif tCase = "after"
+		try
+			xA = stzengine_pattern_is_palindrome(121)
+		catch e
+			xA = 0
+		end
+		xA = stzengine_pattern_is_palindrome("aba")
+	else
+		Raise("pattern_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

@@ -1,0 +1,640 @@
+# unidata_guard.haro -- the frozen host guard of the unidata group, on haro.exe
+#
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1 (frozen
+# at c37bb8240) asserted the counts of the data SOURCES: 102 words, 51 invertible characters, 191 Latin diacritics, and
+# no row 103. Both libraries answered 204, 102, 382 and "apple" there, and the shipped data agrees with them: read
+# with sqlite3 opened read-only, chardata.db holds invertible_chars as 102 rows (51 distinct) and diacritics_latin as
+# 382 (191 distinct), and words.db holds words as 204 rows. gen_refdata.zig opens an existing .db without deleting it
+# and these tables have no key, so a second generator run (64e57994c) added a second copy: UNIDATA-DUPROWS-01, a data
+# defect for the engine's owner. This guard tests a library against the data it ships with, so revision 2 asserts
+# the shipped counts; those 7 assertions change and nothing else. Revision 1's runs are kept as results/unidata-r1-*.
+#
+# WHAT THIS IS. The 34 names a stz_unidata library registers -- 8 over the Unicode database, 26 over the reference
+# tables -- called as stzUnicodeData.haro, stzCountry.ring and stzLanguage.ring call them, and compared with values
+# fixed BEFORE either library ran. They are read from engine/src/unicode_data.zig, ref_data.zig and their two
+# bridges at stzlib 9f08c4dec, and from the SOURCES of the data the library reads:
+#   unicode.db  is UnicodeData.txt, one row per line (engine/tools/gen_unicode_db.zig, 14 columns): the text is
+#               engine/src/unicodedata.txt as it stood before stzlib 12f10a149, which deleted it when it built the
+#               database -- 34,939 lines, no line twice
+#   the six reference databases are engine/tools/gen_refdata.zig over engine/tools/data/*.zig at 9f08c4dec
+# Counts, rows and listings were counted and written out from those texts by hand and by line-counting tools that
+# load neither library.
+#
+# THE DATA. Both libraries read the engine's data folder. The Zig finds it two folders above its own file (a library
+# at <engine>/zig-out/bin/ reads <engine>/data/); the Rust reads the same place, and when nothing is there -- cargo
+# builds it outside the engine's tree -- it reads $STZ_ENGINE_DIR/data/. So this guard needs STZ_ENGINE_DIR naming
+# the engine folder whose data/ the Zig library reads, and checks the seven files there have the sizes they have at
+# stzlib 9f08c4dec (engine/data/*.db): every expected value below is a value of those files.
+#
+#   10  the input rule, each case in a child process (unidata_refusal.haro): a value a parameter's type cannot hold
+#       is refused with the library's own error, never converted
+#
+# Scenes 8 and 9 assert what the Rust answers where the Zig does otherwise: a field is named by its column and never
+# written into the SQL statement (the Zig answers "FRFRA" for the field "alpha2||alpha3" of France), and a listing is
+# answered whole (the Zig's buffers keep 65,536 bytes of a 1.1 MB range, and empty a search pattern of 511 bytes).
+#
+# THE NAMES are the Zig's, spelling included: "rescmd" for the system commands, and "rref" in stzenginerreflanguage-
+# count, -field and -fieldbyabbr (the library calls StzEngineRefLanguage..., which neither library registers).
+#
+# THE LAW. This file and unidata_refusal.haro are FROZEN at their first commit (stzlib-rust batch 2, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:
+#   STZ_UNIDATA_DLL=<library under test> STZ_ENGINE_DIR=<engine folder, e.g. C:/haro-engine> haro unidata_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 184 -- 34 for the seam, 136 in scenes 1 to 9, 14 in scene 10.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 184
+$tDll = SysGet("STZ_UNIDATA_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_UNIDATA_DLL does not name a library"
+	Shutdown($nExpected)
+end
+$tEngine = SysGet("STZ_ENGINE_DIR")
+if $tEngine = ""
+	? "GUARD CANNOT RUN: STZ_ENGINE_DIR is not set (the engine folder whose data/ the library reads)"
+	Shutdown($nExpected)
+end
+$tData = DataProblem($tEngine + "/data")
+if $tData != ""
+	? "GUARD CANNOT RUN: " + $tData
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "unidata guard -- library: " + $tDll
+? "data: " + $tEngine + "/data (the seven files of stzlib 9f08c4dec, by size)"
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 10, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. names and categories by code point", 1)
+Scene("2. the whole row of a code point", 2)
+Scene("3. count, and a code point by its name", 3)
+Scene("4. search by name, and a range of code points", 4)
+Scene("5. chardata.db: scripts, directions, categories, invertible and diacritized characters", 5)
+Scene("6. regex.db, words.db, boxdraw.db, syscmd.db", 6)
+Scene("7. i18n.db: countries and languages", 7)
+Scene("8. a field is named by its column, never written into the statement", 8)
+Scene("9. a listing is answered whole", 9)
+Scene("10. the input rule", 10)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "unidata guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+# "" when the folder holds the seven files of stzlib 9f08c4dec's engine/data/ (by size), else what is wrong
+func DataProblem(tFolder)
+	vFiles = [["unicode.db", 3502080], ["chardata.db", 90112], ["regex.db", 49152], ["words.db", 16384], ["boxdraw.db", 12288], ["syscmd.db", 12288], ["i18n.db", 86016]]
+	for i = 1 to 7
+		tFile = tFolder + "/" + vFiles[i][1]
+		if not FExists(tFile)
+			return "no file at " + tFile + " (STZ_ENGINE_DIR names the engine folder whose data/ the library reads)"
+		end
+		nSize = Len(Read(tFile))
+		if nSize != vFiles[i][2]
+			return tFile + " is " + String(nSize) + " bytes; at stzlib 9f08c4dec it is " + String(vFiles[i][2])
+		end
+	end
+	return ""
+end
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneNames()
+		elseif nWhich = 2
+			SceneInfo()
+		elseif nWhich = 3
+			SceneByName()
+		elseif nWhich = 4
+			SceneListings()
+		elseif nWhich = 5
+			SceneCharData()
+		elseif nWhich = 6
+			SceneTables()
+		elseif nWhich = 7
+			SceneI18n()
+		elseif nWhich = 8
+			SceneColumns()
+		elseif nWhich = 9
+			SceneWhole()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "unidata_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function (every registered name begins "stzengine"), and it is not
+# Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# the number of line feeds in a text
+func LineCount(tS)
+	nN = 0
+	nAt = Len(tS)
+	for i = 1 to nAt
+		if tS[i] = Char(10)
+			nN = nN + 1
+		end
+	end
+	return nN
+end
+
+# ---- scene 0: the seam (34) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzengineunidatacharname answers", stzengineunidatacharname(65), "LATIN CAPITAL LETTER A")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunidatacharname raised: " + e
+	end
+	try
+		Chk("stzengineunidatacharcategory answers", stzengineunidatacharcategory(65), "Lu")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunidatacharcategory raised: " + e
+	end
+	try
+		Chk("stzengineunidatafindbyname answers", stzengineunidatafindbyname("EURO-CURRENCY"), "20A0;EURO-CURRENCY SIGN" + $tLF)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunidatafindbyname raised: " + e
+	end
+	try
+		Chk("stzengineunidatacharsinrange answers", stzengineunidatacharsinrange(65, 65), "41;LATIN CAPITAL LETTER A" + $tLF)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunidatacharsinrange raised: " + e
+	end
+	try
+		Chk("stzengineunidatacount answers", stzengineunidatacount(), 34939)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunidatacount raised: " + e
+	end
+	try
+		Chk("stzengineunidatacharinfo answers", stzengineunidatacharinfo(65), "65;LATIN CAPITAL LETTER A;Lu;0;L;;;;;0;;0;97;0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunidatacharinfo raised: " + e
+	end
+	try
+		Chk("stzengineunidatacodepointbyname answers", stzengineunidatacodepointbyname("EURO SIGN"), 8364)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunidatacodepointbyname raised: " + e
+	end
+	try
+		Chk("stzengineunidatacontainsname answers", stzengineunidatacontainsname("EURO SIGN"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineunidatacontainsname raised: " + e
+	end
+	try
+		Chk("stzenginerefscriptcount answers", stzenginerefscriptcount(), 157)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefscriptcount raised: " + e
+	end
+	try
+		Chk("stzenginerefscriptname answers", stzenginerefscriptname(3), "Latin")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefscriptname raised: " + e
+	end
+	try
+		Chk("stzenginerefdirectioncount answers", stzenginerefdirectioncount(), 19)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefdirectioncount raised: " + e
+	end
+	try
+		Chk("stzenginerefdirectionname answers", stzenginerefdirectionname(0), "LeftToRight")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefdirectionname raised: " + e
+	end
+	try
+		Chk("stzenginerefcategorycount answers", stzenginerefcategorycount(), 30)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefcategorycount raised: " + e
+	end
+	try
+		Chk("stzenginerefcategoryname answers", stzenginerefcategoryname(1), "Letter_Uppercase")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefcategoryname raised: " + e
+	end
+	try
+		Chk("stzenginerefregexcount answers", stzenginerefregexcount(), 382)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefregexcount raised: " + e
+	end
+	try
+		Chk("stzenginerefregexpattern answers", stzenginerefregexpattern("email"), "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefregexpattern raised: " + e
+	end
+	try
+		Chk("stzenginerefwordcount answers", stzenginerefwordcount(), 204)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefwordcount raised: " + e
+	end
+	try
+		Chk("stzenginerefwordat answers", stzenginerefwordat(1, 0), "apple")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefwordat raised: " + e
+	end
+	try
+		Chk("stzenginerefboxdrawcharcount answers", stzenginerefboxdrawcharcount(), 101)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefboxdrawcharcount raised: " + e
+	end
+	try
+		Chk("stzenginerefboxdrawchar answers", stzenginerefboxdrawchar("LightH"), Hex2Str("e29480"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefboxdrawchar raised: " + e
+	end
+	try
+		Chk("stzenginerefinvertiblecharcount answers", stzenginerefinvertiblecharcount(), 102)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefinvertiblecharcount raised: " + e
+	end
+	try
+		Chk("stzenginerefinvertedof answers", stzenginerefinvertedof("A"), Hex2Str("c990"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefinvertedof raised: " + e
+	end
+	try
+		Chk("stzenginereflatindiacriticcount answers", stzenginereflatindiacriticcount(), 382)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereflatindiacriticcount raised: " + e
+	end
+	try
+		Chk("stzenginereflatindiacriticbase answers", stzenginereflatindiacriticbase(Hex2Str("c380")), "A")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginereflatindiacriticbase raised: " + e
+	end
+	try
+		Chk("stzenginerefrescmdcount answers", stzenginerefrescmdcount(), 12)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefrescmdcount raised: " + e
+	end
+	try
+		Chk("stzenginerefrescmd answers", stzenginerefrescmd("ListFiles", 1), "ls -1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefrescmd raised: " + e
+	end
+	try
+		Chk("stzenginerefcountrycount answers", stzenginerefcountrycount(), 261)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefcountrycount raised: " + e
+	end
+	try
+		Chk("stzenginerreflanguagecount answers", stzenginerreflanguagecount(), 323)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerreflanguagecount raised: " + e
+	end
+	try
+		Chk("stzenginerefcountryname answers", stzenginerefcountryname(74), "France")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefcountryname raised: " + e
+	end
+	try
+		Chk("stzenginerefcountryfield answers", stzenginerefcountryfield("France", "alpha2"), "FR")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefcountryfield raised: " + e
+	end
+	try
+		Chk("stzenginerefcountryfieldbyalpha2 answers", stzenginerefcountryfieldbyalpha2("US", "currency"), "United_States_dollar")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefcountryfieldbyalpha2 raised: " + e
+	end
+	try
+		Chk("stzenginerefcountryintfield answers", stzenginerefcountryintfield("France", "id"), 74)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerefcountryintfield raised: " + e
+	end
+	try
+		Chk("stzenginerreflanguagefield answers", stzenginerreflanguagefield("english", "short_abbr"), "en")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerreflanguagefield raised: " + e
+	end
+	try
+		Chk("stzenginerreflanguagefieldbyabbr answers", stzenginerreflanguagefieldbyabbr("en", "name"), "english")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerreflanguagefieldbyabbr raised: " + e
+	end
+end
+
+# ---- scene 1: names and categories (15) -------------------------------------------------------------------------------
+# A range has rows for its first and last code points only (UnicodeData.txt's "<..., First>" and "<..., Last>").
+
+func SceneNames
+	Chk("char_name(65) = LATIN CAPITAL LETTER A",          stzengineunidatacharname(65), "LATIN CAPITAL LETTER A")
+	Chk("char_name(97) = LATIN SMALL LETTER A",            stzengineunidatacharname(97), "LATIN SMALL LETTER A")
+	Chk("char_name(8364) = EURO SIGN",                     stzengineunidatacharname(8364), "EURO SIGN")
+	Chk("char_name(0) = <control>",                        stzengineunidatacharname(0), "<control>")
+	Chk("char_name(19968) = <CJK Ideograph, First>",       stzengineunidatacharname(19968), "<CJK Ideograph, First>")
+	Chk("char_name(19969) is empty: inside a range, no row", stzengineunidatacharname(19969), "")
+	Chk("char_name(1114109) = <Plane 16 Private Use, Last>", stzengineunidatacharname(1114109), "<Plane 16 Private Use, Last>")
+	Chk("char_name(-1) is empty",                          stzengineunidatacharname(-1), "")
+	Chk("char_name(1114112) is empty: past the last code point", stzengineunidatacharname(1114112), "")
+	Chk("char_category(65) = Lu",                          stzengineunidatacharcategory(65), "Lu")
+	Chk("char_category(48) = Nd",                          stzengineunidatacharcategory(48), "Nd")
+	Chk("char_category(8364) = Sc",                        stzengineunidatacharcategory(8364), "Sc")
+	Chk("char_category(768) = Mn",                         stzengineunidatacharcategory(768), "Mn")
+	Chk("char_category(0) = Cc",                           stzengineunidatacharcategory(0), "Cc")
+	Chk("char_category(19969) is empty",                   stzengineunidatacharcategory(19969), "")
+end
+
+# ---- scene 2: the whole row (9) ---------------------------------------------------------------------------------------
+# The 14 columns of gen_unicode_db.zig: codepoint, name, category, combining, bidi, decomposition, decimal, digit,
+# numeric, mirrored (Y as 1), old name, upper, lower, title (code points as decimal numbers, 0 for none).
+
+func SceneInfo
+	Chk("char_info(65)",    stzengineunidatacharinfo(65), "65;LATIN CAPITAL LETTER A;Lu;0;L;;;;;0;;0;97;0")
+	Chk("char_info(97)",    stzengineunidatacharinfo(97), "97;LATIN SMALL LETTER A;Ll;0;L;;;;;0;;65;0;65")
+	Chk("char_info(40): mirrored, an old name", stzengineunidatacharinfo(40), "40;LEFT PARENTHESIS;Ps;0;ON;;;;;1;OPENING PARENTHESIS;0;0;0")
+	Chk("char_info(49): decimal, digit, numeric", stzengineunidatacharinfo(49), "49;DIGIT ONE;Nd;0;EN;;1;1;1;0;;0;0;0")
+	Chk("char_info(192): a decomposition", stzengineunidatacharinfo(192), "192;LATIN CAPITAL LETTER A WITH GRAVE;Lu;0;L;0041 0300;;;;0;LATIN CAPITAL LETTER A GRAVE;0;224;0")
+	Chk("char_info(768): combining class 230", stzengineunidatacharinfo(768), "768;COMBINING GRAVE ACCENT;Mn;230;NSM;;;;;0;NON-SPACING GRAVE;0;0;0")
+	Chk("char_info(8364)",  stzengineunidatacharinfo(8364), "8364;EURO SIGN;Sc;0;ET;;;;;0;;0;0;0")
+	Chk("char_info(0)",     stzengineunidatacharinfo(0), "0;<control>;Cc;0;BN;;;;;0;_NULL_;0;0;0")
+	Chk("char_info(19969) is empty", stzengineunidatacharinfo(19969), "")
+end
+
+# ---- scene 3: count and names (11) ------------------------------------------------------------------------------------
+
+func SceneByName
+	Chk("count() = 34939",                                  stzengineunidatacount(), 34939)
+	Chk("codepoint_by_name(EURO SIGN) = 8364",              stzengineunidatacodepointbyname("EURO SIGN"), 8364)
+	Chk("codepoint_by_name(euro sign) = 8364 (any case)",   stzengineunidatacodepointbyname("euro sign"), 8364)
+	Chk("codepoint_by_name(Latin Capital Letter A) = 65",   stzengineunidatacodepointbyname("Latin Capital Letter A"), 65)
+	Chk("codepoint_by_name(NO SUCH CHARACTER) = -1",        stzengineunidatacodepointbyname("NO SUCH CHARACTER"), -1)
+	Chk("codepoint_by_name of an empty name = -1",          stzengineunidatacodepointbyname(""), -1)
+	Chk("codepoint_by_name(EURO) = -1 (a whole name only)", stzengineunidatacodepointbyname("EURO"), -1)
+	Chk("contains_name(EURO SIGN) = 1",                     stzengineunidatacontainsname("EURO SIGN"), 1)
+	Chk("contains_name(euro sign) = 1",                     stzengineunidatacontainsname("euro sign"), 1)
+	Chk("contains_name(NO SUCH CHARACTER) = 0",             stzengineunidatacontainsname("NO SUCH CHARACTER"), 0)
+	Chk("contains_name of an empty name = 0",               stzengineunidatacontainsname(""), 0)
+end
+
+# ---- scene 4: listings (10) -------------------------------------------------------------------------------------------
+# One line per row: the code point in upper-case hex, ";", the name, a line feed. A search is SQL LIKE '%pattern%'
+# (ASCII letters in either case), by code point, at most 1,000 rows.
+
+func SceneListings
+	tEuro = "20A0;EURO-CURRENCY SIGN" + $tLF + "20AC;EURO SIGN" + $tLF + "10877;PALMYRENE LEFT-POINTING FLEURON" + $tLF +
+		"10878;PALMYRENE RIGHT-POINTING FLEURON" + $tLF + "10AF1;MANICHAEAN PUNCTUATION FLEURON" + $tLF +
+		"1F30D;EARTH GLOBE EUROPE-AFRICA" + $tLF + "1F3E4;EUROPEAN POST OFFICE" + $tLF + "1F3F0;EUROPEAN CASTLE" + $tLF +
+		"1F4B6;BANKNOTE WITH EURO SIGN" + $tLF
+	Chk("find_by_name(EURO): nine rows",                 stzengineunidatafindbyname("EURO"), tEuro)
+	Chk("find_by_name(euro): the same nine",             stzengineunidatafindbyname("euro"), tEuro)
+	Chk("find_by_name(FLEURON): three rows",             stzengineunidatafindbyname("FLEURON"),
+		"10877;PALMYRENE LEFT-POINTING FLEURON" + $tLF + "10878;PALMYRENE RIGHT-POINTING FLEURON" + $tLF + "10AF1;MANICHAEAN PUNCTUATION FLEURON" + $tLF)
+	Chk("find_by_name(NO SUCH NAME AT ALL) is empty",    stzengineunidatafindbyname("NO SUCH NAME AT ALL"), "")
+	Chk("find_by_name(LETTER): 1,000 of its 10,862 rows", LineCount(stzengineunidatafindbyname("LETTER")), 1000)
+	Chk("chars_in_range(65, 70): A to F",                stzengineunidatacharsinrange(65, 70),
+		"41;LATIN CAPITAL LETTER A" + $tLF + "42;LATIN CAPITAL LETTER B" + $tLF + "43;LATIN CAPITAL LETTER C" + $tLF +
+		"44;LATIN CAPITAL LETTER D" + $tLF + "45;LATIN CAPITAL LETTER E" + $tLF + "46;LATIN CAPITAL LETTER F" + $tLF)
+	Chk("chars_in_range(70, 65) is empty",               stzengineunidatacharsinrange(70, 65), "")
+	Chk("chars_in_range(0, 0): 0 in hex is 0",           stzengineunidatacharsinrange(0, 0), "0;<control>" + $tLF)
+	Chk("chars_in_range(19968, 19970): one row",         stzengineunidatacharsinrange(19968, 19970), "4E00;<CJK Ideograph, First>" + $tLF)
+	Chk("chars_in_range(-5, -1) is empty",               stzengineunidatacharsinrange(-5, -1), "")
+end
+
+# ---- scene 5: chardata.db (24) ----------------------------------------------------------------------------------------
+
+func SceneCharData
+	Chk("script_count() = 157",                  stzenginerefscriptcount(), 157)
+	Chk("script_name(3) = Latin",                stzenginerefscriptname(3), "Latin")
+	Chk("script_name(0) = Unknown",              stzenginerefscriptname(0), "Unknown")
+	Chk("script_name(8) = Arabic",               stzenginerefscriptname(8), "Arabic")
+	Chk("script_name(156) = Yezidi",             stzenginerefscriptname(156), "Yezidi")
+	Chk("script_name(157) is empty",             stzenginerefscriptname(157), "")
+	Chk("script_name(-1) is empty",              stzenginerefscriptname(-1), "")
+	Chk("direction_count() = 19",                stzenginerefdirectioncount(), 19)
+	Chk("direction_name(0) = LeftToRight",       stzenginerefdirectionname(0), "LeftToRight")
+	Chk("direction_name(13) = RightToLeftArabic", stzenginerefdirectionname(13), "RightToLeftArabic")
+	Chk("direction_name(18) = BoundaryNeutral",  stzenginerefdirectionname(18), "BoundaryNeutral")
+	Chk("direction_name(19) is empty",           stzenginerefdirectionname(19), "")
+	Chk("category_count() = 30",                 stzenginerefcategorycount(), 30)
+	Chk("category_name(1) = Letter_Uppercase",   stzenginerefcategoryname(1), "Letter_Uppercase")
+	Chk("category_name(29) = Other_PrivateUse",  stzenginerefcategoryname(29), "Other_PrivateUse")
+	Chk("category_name(30) is empty",            stzenginerefcategoryname(30), "")
+	Chk("invertible_char_count() = 102",          stzenginerefinvertiblecharcount(), 102)
+	Chk("inverted_of(A) = U+0250",               stzenginerefinvertedof("A"), Hex2Str("c990"))
+	Chk("inverted_of(E) = U+018E",               stzenginerefinvertedof("E"), Hex2Str("c68e"))
+	Chk("inverted_of(U+03B4) = U+018D",          stzenginerefinvertedof(Hex2Str("ceb4")), Hex2Str("c68d"))
+	Chk("inverted_of(B) is empty",               stzenginerefinvertedof("B"), "")
+	Chk("latin_diacritic_count() = 382",         stzenginereflatindiacriticcount(), 382)
+	Chk("latin_diacritic_base(U+00C0) = A",      stzenginereflatindiacriticbase(Hex2Str("c380")), "A")
+	Chk("latin_diacritic_base(A) is empty",      stzenginereflatindiacriticbase("A"), "")
+end
+
+# ---- scene 6: regex.db, words.db, boxdraw.db, syscmd.db (24) ---------------------------------------------------------
+
+func SceneTables
+	Chk("regex_count() = 382",                   stzenginerefregexcount(), 382)
+	Chk("regex_pattern(email)",                  stzenginerefregexpattern("email"), "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
+	Chk("regex_pattern(no_such_pattern) is empty", stzenginerefregexpattern("no_such_pattern"), "")
+	Chk("word_count() = 204",                    stzenginerefwordcount(), 204)
+	Chk("word_at(1, 0) = apple",                 stzenginerefwordat(1, 0), "apple")
+	Chk("word_at(1, 1) = pomme",                 stzenginerefwordat(1, 1), "pomme")
+	Chk("word_at(1, 2) = the Arabic word, 10 bytes", stzenginerefwordat(1, 2), Hex2Str("d8aad981d8a7d8add8a9"))
+	Chk("word_at(2, 0) = book",                  stzenginerefwordat(2, 0), "book")
+	Chk("word_at(102, 0) = book (the last row repeats the second)", stzenginerefwordat(102, 0), "book")
+	Chk("word_at(101, 1) = son",                 stzenginerefwordat(101, 1), "son")
+	Chk("word_at(103, 0) = apple (row 1 again)",  stzenginerefwordat(103, 0), "apple")
+	Chk("word_at(1, 3) is empty: no language 3", stzenginerefwordat(1, 3), "")
+	Chk("word_at(0, 0) is empty: rows count from 1", stzenginerefwordat(0, 0), "")
+	Chk("box_draw_char_count() = 101",           stzenginerefboxdrawcharcount(), 101)
+	Chk("box_draw_char(LightH) = U+2500",        stzenginerefboxdrawchar("LightH"), Hex2Str("e29480"))
+	Chk("box_draw_char(HeavyV) = U+2503",        stzenginerefboxdrawchar("HeavyV"), Hex2Str("e29483"))
+	Chk("box_draw_char(lighth) is empty: names match by case", stzenginerefboxdrawchar("lighth"), "")
+	Chk("box_draw_char(NoSuch) is empty",        stzenginerefboxdrawchar("NoSuch"), "")
+	Chk("rescmd_count() = 12",                   stzenginerefrescmdcount(), 12)
+	Chk("rescmd(ListFiles, 0): Windows",         stzenginerefrescmd("ListFiles", 0), "cmd.exe /c dir /B")
+	Chk("rescmd(ListFiles, 1): Unix",            stzenginerefrescmd("ListFiles", 1), "ls -1")
+	Chk("rescmd(ListFiles, 2): any platform but 0 is Unix", stzenginerefrescmd("ListFiles", 2), "ls -1")
+	Chk("rescmd(CountLines, 0): two quotes kept", stzenginerefrescmd("CountLines", 0), "cmd.exe /c find /C /V " + $tQ + $tQ + " {file}")
+	Chk("rescmd(NoSuch, 0) is empty",            stzenginerefrescmd("NoSuch", 0), "")
+end
+
+# ---- scene 7: i18n.db (33) --------------------------------------------------------------------------------------------
+# A country is found by its name or its alpha2 code, a language by its name or short code, in either ASCII case.
+
+func SceneI18n
+	Chk("country_count() = 261",                           stzenginerefcountrycount(), 261)
+	Chk("language_count() = 323",                          stzenginerreflanguagecount(), 323)
+	Chk("country_name(74) = France",                       stzenginerefcountryname(74), "France")
+	Chk("country_name(225) = United_States",               stzenginerefcountryname(225), "United_States")
+	Chk("country_name(0) is empty",                        stzenginerefcountryname(0), "")
+	Chk("country_name(264) is empty",                      stzenginerefcountryname(264), "")
+	Chk("country_field(France, alpha2) = FR",              stzenginerefcountryfield("France", "alpha2"), "FR")
+	Chk("country_field(france, currency) = Euro",          stzenginerefcountryfield("france", "currency"), "Euro")
+	Chk("country_field(FRANCE, alpha3) = FRA",             stzenginerefcountryfield("FRANCE", "alpha3"), "FRA")
+	Chk("country_field(Japan, phone_code) = +81",          stzenginerefcountryfield("Japan", "phone_code"), "+81")
+	Chk("country_field(France, id) = 74, as text",         stzenginerefcountryfield("France", "id"), "74")
+	Chk("country_field(France, currency_base) = 100",      stzenginerefcountryfield("France", "currency_base"), "100")
+	Chk("country_field(France, no_such_field) is empty",   stzenginerefcountryfield("France", "no_such_field"), "")
+	Chk("country_field(Atlantis, alpha2) is empty",        stzenginerefcountryfield("Atlantis", "alpha2"), "")
+	Chk("country_field_by_alpha2(US, currency)",           stzenginerefcountryfieldbyalpha2("US", "currency"), "United_States_dollar")
+	Chk("country_field_by_alpha2(fr, name) = France",      stzenginerefcountryfieldbyalpha2("fr", "name"), "France")
+	Chk("country_field_by_alpha2(MA, alpha3) = MAR",       stzenginerefcountryfieldbyalpha2("MA", "alpha3"), "MAR")
+	Chk("country_field_by_alpha2(ZZ, name) is empty",      stzenginerefcountryfieldbyalpha2("ZZ", "name"), "")
+	Chk("country_int_field(France, id) = 74",              stzenginerefcountryintfield("France", "id"), 74)
+	Chk("country_int_field(France, currency_base) = 100",  stzenginerefcountryintfield("France", "currency_base"), 100)
+	Chk("country_int_field(Morocco, phone_code) = 212 (+212 read as a number)", stzenginerefcountryintfield("Morocco", "phone_code"), 212)
+	Chk("country_int_field(France, name) = 0",             stzenginerefcountryintfield("France", "name"), 0)
+	Chk("country_int_field(Atlantis, id) = 0",             stzenginerefcountryintfield("Atlantis", "id"), 0)
+	Chk("country_int_field(France, no_such_field) = 0",    stzenginerefcountryintfield("France", "no_such_field"), 0)
+	Chk("language_field(english, short_abbr) = en",        stzenginerreflanguagefield("english", "short_abbr"), "en")
+	Chk("language_field(French, long_abbr) = fra",         stzenginerreflanguagefield("French", "long_abbr"), "fra")
+	Chk("language_field(arabic, default_country) = egypt", stzenginerreflanguagefield("arabic", "default_country"), "egypt")
+	Chk("language_field(english, no_such_field) is empty", stzenginerreflanguagefield("english", "no_such_field"), "")
+	Chk("language_field(klingon, short_abbr) is empty",    stzenginerreflanguagefield("klingon", "short_abbr"), "")
+	Chk("language_field_by_abbr(en, name) = english",      stzenginerreflanguagefieldbyabbr("en", "name"), "english")
+	Chk("language_field_by_abbr(FR, native_name) = French", stzenginerreflanguagefieldbyabbr("FR", "native_name"), "French")
+	Chk("language_field_by_abbr(ar, long_abbr) = ara",     stzenginerreflanguagefieldbyabbr("ar", "long_abbr"), "ara")
+	Chk("language_field_by_abbr(qq, name) is empty",       stzenginerreflanguagefieldbyabbr("qq", "name"), "")
+end
+
+# ---- scene 8: a field is a column's name (7) --------------------------------------------------------------------------
+# stzCountry.ring documents the answer for a field outside the table's columns: an empty text (0 for a number).
+
+func SceneColumns
+	Chk("country_field(France, alpha2||alpha3) is empty, not FRFRA", stzenginerefcountryfield("France", "alpha2||alpha3"), "")
+	Chk("country_field(France, phone_code AS x) is empty", stzenginerefcountryfield("France", "phone_code AS x"), "")
+	Chk("country_int_field(France, id+1) = 0, not 75",     stzenginerefcountryintfield("France", "id+1"), 0)
+	Chk("language_field(english, upper(name)) is empty",   stzenginerreflanguagefield("english", "upper(name)"), "")
+	Chk("country_field_by_alpha2(FR, a sub-query) is empty", stzenginerefcountryfieldbyalpha2("FR", "(SELECT count(*) FROM countries)"), "")
+	Chk("language_field_by_abbr(en, name||'x') is empty",  stzenginerreflanguagefieldbyabbr("en", "name||'x'"), "")
+	Chk("country_field(France, an empty field) is empty",  stzenginerefcountryfield("France", ""), "")
+end
+
+# ---- scene 9: whole listings (3) ---------------------------------------------------------------------------------------
+
+func SceneWhole
+	tAll = stzengineunidatacharsinrange(0, 1114111)
+	Chk("chars_in_range(0, 1114111): every row, 1,126,338 bytes", Len(tAll), 1126338)
+	Chk("  its last line is U+10FFFD's",                Right(tAll, 36), "10FFFD;<Plane 16 Private Use, Last>" + $tLF)
+	Chk("find_by_name of 600 % then EURO SIGN: two rows", stzengineunidatafindbyname(Copy("%", 600) + "EURO SIGN"),
+		"20AC;EURO SIGN" + $tLF + "1F4B6;BANKNOTE WITH EURO SIGN" + $tLF)
+end
+
+# ---- scene 10: the input rule (14) ------------------------------------------------------------------------------------
+# The cases are written in unidata_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("char_name(65.5): a fraction is no i32", "fraction")
+	ChkRefused("char_name(3000000000): past the largest i32", "abovei32")
+	ChkRefused("char_name(-3000000000): below the smallest i32", "belowi32")
+	ChkRefused("char_name(" + $tQ + "65" + $tQ + "): a text is no number", "text")
+	ChkRefused("char_name(NaN)", "nan")
+	ChkRefused("find_by_name(65): a number is no text", "numberforname")
+	ChkRefused("char_name(): one argument missing", "missing")
+	ChkRefused("char_name(65, 1): one argument too many", "extra")
+	ChkRefused("chars_in_range(65): one argument missing", "rangemissing")
+	ChkRefused("word_at(1.5, 0): a fraction is no row number", "wordfraction")
+	ChkRefused("rescmd(ListFiles, 0.5): a fraction is no platform", "platformfraction")
+	ChkRefused("country_field(France): the field missing", "fieldmissing")
+	ChkRefused("country_int_field(74, id): a number is no country name", "numberforcountry")
+	ChkAnswer("after a refusal the library answers the next call: char_name(65)", "after", "LATIN CAPITAL LETTER A")
+end

@@ -1,0 +1,132 @@
+pattern guard -- library: <shared-engine>/zig-out/bin/stz_pattern.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_pattern_is_palindrome answers 1 for abcba
+  ok   stzengine_pattern_repeat_len answers 2 for abababab
+  ok   stzengine_pattern_repeat_count answers 4 for abababab
+  ok   stzengine_pattern_extract_repeat answers abc for abcabc
+  ok   stzengine_pattern_has_prefix answers 1
+  ok   stzengine_pattern_has_suffix answers 1
+  ok   stzengine_pattern_count_occ answers 3
+  ok   stzengine_pattern_lcp answers 4
+  ok   stzengine_pattern_lcs answers 3
+  (scene wall time: 1 ms)
+
+-- Scene 1. palindromes --
+  ok   abcba = 1
+  ok   abcde = 0
+  ok   a = 1: one byte
+  ok   the empty text = 1
+  ok   abba = 1: an even length
+  ok   ab = 0
+  ok   aa = 1
+  ok   racecar = 1
+  ok   Racecar = 0: case counts
+  ok   a b a = 1: spaces are bytes too
+  ok   12321 = 1
+  ok   123 = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. periods: repeat_len, repeat_count, extract_repeat --
+  ok   repeat_len(abababab) = 2
+  ok   repeat_count(abababab) = 4
+  ok   repeat_len(aaaa) = 1
+  ok   repeat_count(aaaa) = 4
+  ok   repeat_len(hello) = 5: no shorter period
+  ok   repeat_count(hello) = 1
+  ok   repeat_len(the empty text) = 0
+  ok   repeat_count(the empty text) = 0
+  ok   repeat_len(a) = 1
+  ok   repeat_count(a) = 1
+  ok   repeat_len(ab) = 2
+  ok   repeat_count(ab) = 1
+  ok   repeat_len(abcabc) = 3
+  ok   repeat_count(abcabc) = 2
+  ok   repeat_len(abcab) = 5: a period is tried up to half the length
+  ok   repeat_count(abcab) = 1
+  ok   repeat_len(abababa) = 2: no whole number of periods is needed
+  ok   repeat_count(abababa) = 3: 7 / 2 rounded down
+  ok   repeat_len(abcabcab) = 3
+  ok   repeat_count(abcabcab) = 2: 8 / 3 rounded down
+  ok   repeat_len(aab) = 3
+  ok   extract_repeat(abcabc) = abc
+  ok   extract_repeat(aaaa) = a
+  ok   extract_repeat(hello) = hello
+  ok   extract_repeat(the empty text) = the empty text
+  ok   extract_repeat(abababa) = ab
+  (scene wall time: 0 ms)
+
+-- Scene 3. prefix and suffix --
+  ok   has_prefix(hello world, hello) = 1
+  ok   has_prefix(hello world, world) = 0
+  ok   has_suffix(hello world, world) = 1
+  ok   has_suffix(hello world, hello) = 0
+  ok   has_prefix(abc, the empty text) = 0: an empty pattern answers 0
+  ok   has_suffix(abc, the empty text) = 0
+  ok   has_prefix(ab, abc) = 0: the pattern is longer than the text
+  ok   has_suffix(ab, abc) = 0
+  ok   has_prefix(abc, abc) = 1: the whole text
+  ok   has_suffix(abc, abc) = 1
+  ok   has_prefix(the empty text, the empty text) = 0
+  ok   has_prefix(Hello, hello) = 0: case counts
+  ok   has_suffix(x.txt, .txt) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 4. occurrences that do not overlap --
+  ok   count_occ(abcabcabc, abc) = 3
+  ok   count_occ(hello, xyz) = 0
+  ok   count_occ(aaaa, aa) = 2: occurrences do not overlap
+  ok   count_occ(aaa, aa) = 1
+  ok   count_occ(abc, the empty text) = 0
+  ok   count_occ(ab, abc) = 0
+  ok   count_occ(abc, abc) = 1
+  ok   count_occ(a,b,,c, comma) = 3
+  ok   count_occ(banana, ana) = 1: found from the left
+  ok   count_occ(banana, na) = 2
+  (scene wall time: 0 ms)
+
+-- Scene 5. the longest common prefix and suffix --
+  ok   lcp(abcdef, abcdxy) = 4
+  ok   lcs(abcxyz, defxyz) = 3
+  ok   lcp(abc, abc) = 3
+  ok   lcp(abc, abcdef) = 3: the shorter text whole
+  ok   lcp(abcdef, abc) = 3
+  ok   lcp(abc, xyz) = 0
+  ok   lcp(the empty text, abc) = 0
+  ok   lcp(the empty text, the empty text) = 0
+  ok   lcp(Abc, abc) = 0: case counts
+  ok   lcs(abc, abc) = 3
+  ok   lcs(xbc, abc) = 2
+  ok   lcs(c, abc) = 1
+  ok   lcs(abc, the empty text) = 0
+  ok   lcs(abc, abd) = 0
+  ok   lcs(report.txt, notes.txt) = 4
+  (scene wall time: 0 ms)
+
+-- Scene 6. long texts, answered whole --
+  ok   repeat_len(a unit of 1,100 bytes twice) = 1100
+  ok   repeat_count of it = 2
+  FAIL extract_repeat of it is 1,100 bytes long: answered whole -- got [1024], wanted [1100]
+  FAIL extract_repeat of it = the unit -- got [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa], wanted [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab]
+  ok   repeat_len(1,501 bytes with no period) = 1501
+  ok   repeat_count of it = 1
+  FAIL extract_repeat of it is 1,501 bytes long: answered whole -- got [1024], wanted [1501]
+  FAIL extract_repeat of it = the whole text -- got [abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab], wanted [ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababc]
+  ok   is_palindrome(ab 1,000 times then ba 1,000 times) = 1
+  ok   count_occ(ab 1,000 times, ab) = 1000
+  ok   lcp(5,000 x, 5,000 x) = 5000
+  ok   lcs(3,000 y, 4,000 y) = 3000
+  (scene wall time: 13 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL is_palindrome(121): a number is no text -- got ANSWER 1, wanted a refusal naming the function
+  FAIL has_prefix(abc, 1): a number is no pattern -- got ANSWER 0, wanted a refusal naming the function
+  FAIL lcp(12, "12"): a number is no text -- got ANSWER 0, wanted a refusal naming the function
+  FAIL extract_repeat(42) -- got ANSWER , wanted a refusal naming the function
+  FAIL count_occ(abc): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL repeat_len(): no argument -- got ANSWER 0, wanted a refusal naming the function
+  FAIL lcs(a, b, c): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: is_palindrome(aba) = 1
+  (scene wall time: 177 ms)
+
+pattern guard: 94 passed, 11 failed, 0 not run, of 105 assertions

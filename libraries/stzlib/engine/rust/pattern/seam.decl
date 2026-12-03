@@ -1,0 +1,13 @@
+# stz_pattern -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_pattern.zig's Reg table. Every text is read as bytes (gs/gss), as pattern.zig counts it.
+#
+# name                                  function                                                answer
+stzengine_pattern_is_palindrome         pattern::is_palindrome(bytes)                           -> i32
+stzengine_pattern_repeat_len            pattern::find_repeat_len(bytes)                         -> i32
+stzengine_pattern_repeat_count          pattern::count_repeats(bytes)                           -> i32
+stzengine_pattern_extract_repeat        pattern::extract_repeat(bytes)                          -> bytes
+stzengine_pattern_has_prefix            pattern::has_prefix_pattern(bytes, bytes)               -> i32
+stzengine_pattern_has_suffix            pattern::has_suffix_pattern(bytes, bytes)               -> i32
+stzengine_pattern_count_occ             pattern::count_pattern_occurrences(bytes, bytes)        -> i32
+stzengine_pattern_lcp                   pattern::longest_common_prefix(bytes, bytes)            -> i32
+stzengine_pattern_lcs                   pattern::longest_common_suffix(bytes, bytes)            -> i32

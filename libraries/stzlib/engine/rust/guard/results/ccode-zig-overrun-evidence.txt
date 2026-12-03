@@ -1,0 +1,30 @@
+# ccode, Zig library: the five long-answer cases of scene 7 run alone, standard output and standard error together
+# library: <shared-engine>/zig-out/bin/stz_ccode.dll (shared engine, aa2898dda, ReleaseSafe); runtime haro 6152918
+
+== case longinclude
+Illegal instruction at address 0x7ffb4463e124
+aborting due to recursive panic
+== exit code 3
+
+== case longdefine
+Illegal instruction at address 0x7ffb4463e124
+???:?:?: 0x7ffb445d1f2c in ??? (stz_ccode.dll)
+???:?:?: 0x4e4e4e4e4e4e4e4d in ??? (???)
+???:?:?: 0x4e4e4e4e4e4e4e4d in ??? (???)
+???:?:?: 0x4e4e4e4e4e4e4e4d in ??? (???)
+???:?:?: 0xaaaaaaaaaaaa311f in ??? (???)
+== exit code 3
+
+== case hugedefine
+ANSWER length 0
+== exit code 0
+
+== case longtypedef
+Illegal instruction at address 0x7ffb4463e124
+aborting due to recursive panic
+== exit code 3
+
+== case longfield
+Illegal instruction at address 0x7ffb4463e124
+aborting due to recursive panic
+== exit code 3

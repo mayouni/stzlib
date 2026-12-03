@@ -1,0 +1,129 @@
+gridnav guard -- library: <rust-target>/release/stz_gridnav.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginegridcreate answers 0
+  ok   stzenginegridsetpos answers nothing
+  ok   stzenginegridgetrow answers 1
+  ok   stzenginegridgetcol answers 2
+  ok   stzenginegridmove answers 0: right, to (1, 3)
+  ok   stzenginegridneighborcount answers 4 at (1, 3) of 5 x 5
+  ok   stzenginegridisvalid answers 1 for (4, 4)
+  ok   stzenginegriddistance answers 7 from (1, 2) to (4, 6)
+  ok   stzenginegridreset answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 1. create: the sides, the position it sets, a refused create --
+  ok   create(5, 5) answers 0
+  ok   the position starts at row 0
+  ok   and column 0
+  ok   create(0, 5): -1
+  ok   create(5, 0): -1
+  ok   create(-1, 5): -1
+  ok   a refused create keeps the grid: (4, 4) is still in it
+  ok   and the position: row 2
+  ok   create(4, 6) answers 0
+  ok   a new grid puts the position back at row 0
+  ok   and column 0
+  ok   create(1, 1), the smallest grid, answers 0
+  ok   create(2147483647, 2147483647), the largest, answers 0
+  ok   its last cell is in it
+  (scene wall time: 0 ms)
+
+-- Scene 2. set_pos keeps any position --
+  ok   set_pos(3, 7) answers nothing
+  ok   row = 3
+  ok   col = 7
+  ok   set_pos keeps a position outside the grid: row 20
+  ok   col -4
+  ok   which is_valid answers 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. move: four directions, the edges, from outside the grid --
+  ok   move 1, right: 0
+  ok   col = 3
+  ok   move 2, down: 0
+  ok   row = 3
+  ok   move 0, up: 0
+  ok   row = 2
+  ok   move 3, left: 0
+  ok   col = 2
+  ok   move 4, no direction: -1
+  ok   move -1, no direction: -1
+  ok   the position did not change: row 2
+  ok   col 2
+  ok   from (0, 0), up: -1, off the grid
+  ok   left: -1
+  ok   still at row 0
+  ok   col 0
+  ok   right: 0
+  ok   right again: 0
+  ok   a third right, from the last column: -1
+  ok   col = 2
+  ok   from the last cell, down: -1
+  ok   from outside the grid, a step that stays outside: -1
+  ok   from the row below the grid, up into it: 0
+  ok   row = 2
+  (scene wall time: 0 ms)
+
+-- Scene 4. neighbor_count --
+  ok   a corner of 5 x 5 has 2
+  ok   an edge has 3
+  ok   the middle has 4
+  ok   the opposite corner has 2
+  ok   a position far outside has 0
+  ok   the row below the grid has 1, the cell (4, 2) above it
+  ok   the one cell of 1 x 1 has 0
+  ok   the middle of 1 x 3 has 2
+  (scene wall time: 0 ms)
+
+-- Scene 5. is_valid --
+  ok   (0, 0) of 4 x 6 is in it
+  ok   (3, 5) is in it
+  ok   (4, 0) is past the rows
+  ok   (0, 6) is past the columns
+  ok   (-1, 0) is not
+  ok   (0, -1) is not
+  (scene wall time: 0 ms)
+
+-- Scene 6. distance --
+  ok   from (1, 2) to (4, 6): 3 + 4 = 7
+  ok   from (3, 3) to itself: 0
+  ok   from (4, 6) back to (1, 2): 7
+  ok   from (-3, -4) to (2, 5): 5 + 9 = 14
+  ok   distance needs no grid: from (0, 0) to (3, 4) = 7
+  ok   from (-2147483648, 0) to (-1, 0): 2147483647, the largest i32
+  ok   from (0, 0) to (2147483647, 0): 2147483647
+  (scene wall time: 0 ms)
+
+-- Scene 7. reset --
+  ok   reset answers nothing
+  ok   the position is back at row 0
+  ok   and column 0
+  ok   no grid: (0, 0) is not in it
+  ok   no step is possible
+  ok   no neighbour
+  ok   create after reset answers 0
+  (scene wall time: 0 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  ok   create(2.5, 3): a fraction is no i32 -- REFUSED stzenginegridcreate: argument 1 is 2.5, which is no whole number
+  ok   create(3000000000, 3): past the largest i32 -- REFUSED stzenginegridcreate: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   create(-2147483649, 3): below the smallest i32 -- REFUSED stzenginegridcreate: argument 1 is -2147483649, outside the range of a 32-bit integer
+  ok   create("3", 3): a text where a number is wanted -- REFUSED stzenginegridcreate: argument 1 is a text where a number is wanted
+  ok   create(NaN, 3) -- REFUSED stzenginegridcreate: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   move(infinity) -- REFUSED stzenginegridmove: argument 1 is inf, outside the range of a 64-bit integer
+  ok   set_pos(1): one argument missing -- REFUSED stzenginegridsetpos: takes 2 arguments, and 1 was given
+  ok   create(3, 3, 3): one argument too many -- REFUSED stzenginegridcreate: takes 2 arguments, and 3 were given
+  ok   get_row(1): an argument where none is taken -- REFUSED stzenginegridgetrow: takes 0 arguments, and 1 was given
+  ok   a refused set_pos moves nothing: col = 2
+  (scene wall time: 234 ms)
+
+-- Scene 9. an answer or a step past i32 is refused, never wrapped --
+  ok   distance(-2147483648, 0, 2147483647, 0): the answer, 2^32 - 1, passes the largest i32 -- REFUSED stzenginegriddistance: the engine could not compute this call: attempt to subtract with overflow
+  ok   distance(0, 0, 2147483647, 2147483647): the sum of the two sides passes the largest i32 -- REFUSED stzenginegriddistance: the engine could not compute this call: attempt to add with overflow
+  ok   move up from row -2147483648: the row above is no i32 -- REFUSED stzenginegridmove: the engine could not compute this call: attempt to subtract with overflow
+  ok   neighbor_count at row 2147483647: the row below is no i32 -- REFUSED stzenginegridneighborcount: the engine could not compute this call: attempt to add with overflow
+  (scene wall time: 67 ms)
+
+gridnav guard: 95 passed, 0 failed, 0 not run, of 95 assertions
+ALL GREEN: 95 of 95

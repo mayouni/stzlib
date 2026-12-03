@@ -1,0 +1,72 @@
+# stream_refusal.haro -- one case of scene 9 of stream_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_STREAM_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro stream_refusal.haro <case>
+
+LoadLib(SysGet("STZ_STREAM_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "frac"
+		xA = stzenginestreamopen(1.5)
+	elseif tCase = "neg"
+		xA = stzenginestreamopen(-1)
+	elseif tCase = "aboveu32"
+		xA = stzenginestreamopen(4294967296)
+	elseif tCase = "infinity"
+		xA = stzenginestreamopen(Pow(10, 400))
+	elseif tCase = "nan"
+		xI = Pow(10, 400)
+		xA = stzenginestreamopen(xI - xI)
+	elseif tCase = "textid"
+		xA = stzenginestreamopen("1")
+	elseif tCase = "numdata"
+		stzenginestreamopen(0)
+		xA = stzenginestreamwrite(0, 42)
+	elseif tCase = "negmax"
+		stzenginestreamopen(0)
+		stzenginestreamwrite(0, "abc")
+		xA = stzenginestreamread(0, -1)
+	elseif tCase = "fracmax"
+		stzenginestreamopen(0)
+		stzenginestreamwrite(0, "abc")
+		xA = stzenginestreamread(0, 2.5)
+	elseif tCase = "negpos"
+		stzenginestreamopen(0)
+		stzenginestreamwrite(0, "abc")
+		xA = stzenginestreamseek(0, -1)
+	elseif tCase = "posabove"
+		stzenginestreamopen(0)
+		stzenginestreamwrite(0, "abc")
+		xA = stzenginestreamseek(0, 4294967296)
+	elseif tCase = "missing"
+		stzenginestreamopen(0)
+		xA = stzenginestreamwrite(0)
+	elseif tCase = "extra"
+		stzenginestreamopen(0)
+		xA = stzenginestreamsize(0, 1)
+	elseif tCase = "after"
+		stzenginestreamopen(0)
+		stzenginestreamwrite(0, "abc")
+		try
+			xA = stzenginestreamwrite(0, 42)
+		catch e
+			xA = 0
+		end
+		xA = stzenginestreamsize(0)
+	else
+		Raise("stream_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

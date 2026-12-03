@@ -1,0 +1,160 @@
+smallfn guard -- library: <shared-engine>/zig-out/bin/stz_smallfn.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginesmallmin answers
+  ok   stzenginesmallmax answers
+  ok   stzenginesmallabs answers
+  ok   stzenginesmallsign answers
+  ok   stzenginesmallclamp answers
+  ok   stzenginesmalllerp answers
+  ok   stzenginesmallmaprange answers
+  ok   stzenginesmallisnan answers
+  ok   stzenginesmallisinf answers
+  ok   stzenginesmallisfinite answers
+  ok   stzenginesmallceil answers
+  ok   stzenginesmallfloor answers
+  ok   stzenginesmallround answers
+  ok   stzenginesmalltrunc answers
+  ok   stzenginesmallfmod answers
+  ok   stzenginesmallpow answers
+  ok   stzenginesmallsqrt answers
+  ok   stzenginesmallloge answers
+  ok   stzenginesmalllog10 answers
+  (scene wall time: 2 ms)
+
+-- Scene 1. min, max, abs, sign --
+  ok   min(2, 5) = 2
+  ok   max(2, 5) = 5
+  ok   min(-1.5, 0.5) = -1.5
+  ok   max(-1.5, 0.5) = 0.5
+  ok   min(NaN, 4) = 4: @min answers the operand that is not NaN
+  ok   max(4, NaN) = 4
+  ok   min(-infinity, 0) = -infinity
+  ok   abs(-3) = 3
+  ok   abs(2.5) = 2.5
+  ok   abs(0) = 0
+  ok   abs(-infinity) = infinity
+  ok   sign(-5) = -1
+  ok   sign(5) = 1
+  ok   sign(0) = 0
+  ok   sign(-0.0) = 0
+  ok   sign(NaN) = 0: neither above nor below 0
+  ok   sign(-infinity) = -1
+  ok   sign(0.001) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 2. clamp, lerp, map_range --
+  ok   clamp(10, 0, 5) = 5
+  ok   clamp(-1, 0, 5) = 0
+  ok   clamp(3, 0, 5) = 3
+  ok   clamp(2.5, 0, 5) = 2.5
+  ok   clamp(NaN, 0, 5) = 5: @min(NaN, 5) answers 5
+  ok   clamp(3, 5, 0) = 5: lo above hi, the @max taken last wins
+  ok   lerp(0, 10, 0.5) = 5
+  ok   lerp(0, 10, 0) = 0
+  ok   lerp(0, 10, 1) = 10
+  ok   lerp(10, 20, 0.25) = 12.5
+  ok   lerp(2, 4, 2) = 6: t past 1 goes on
+  ok   lerp(5, 5, 0.3) = 5
+  ok   map_range(5, 0, 10, 0, 100) = 50
+  ok   map_range(0, 0, 10, 0, 100) = 0
+  ok   map_range(10, 0, 10, 0, 100) = 100
+  ok   map_range(5, 0, 10, 100, 0) = 50
+  ok   map_range(2, 0, 10, 100, 0) = 80: a reversed output range
+  ok   map_range(7, 3, 3, 1, 9) = 1: an empty input range answers out_lo
+  ok   map_range(15, 0, 10, 0, 100) = 150: not clamped
+  ok   map_range(1, 0, 4, 0, 1) = 0.25
+  ok   map_range(-5, -10, 0, 0, 1) = 0.5
+  (scene wall time: 0 ms)
+
+-- Scene 3. is_nan, is_inf, is_finite --
+  ok   is_nan(NaN) = 1
+  ok   is_nan(1) = 0
+  ok   is_nan(infinity) = 0
+  ok   is_inf(infinity) = 1
+  ok   is_inf(-infinity) = 1
+  ok   is_inf(NaN) = 0
+  ok   is_inf(1.5) = 0
+  ok   is_finite(42) = 1
+  ok   is_finite(0) = 1
+  ok   is_finite(infinity) = 0
+  ok   is_finite(-infinity) = 0
+  ok   is_finite(NaN) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. ceil, floor, round, trunc --
+  ok   ceil(3.2) = 4
+  ok   floor(3.9) = 3
+  ok   round(3.5) = 4
+  ok   trunc(3.9) = 3
+  ok   ceil(-3.2) = -3
+  ok   floor(-3.2) = -4
+  ok   round(2.5) = 3: a half goes away from zero
+  ok   round(-2.5) = -3
+  ok   round(2.4) = 2
+  ok   round(-0.4) = 0
+  ok   round(0.5) = 1
+  ok   trunc(-3.9) = -3
+  ok   ceil(5) = 5
+  ok   floor(infinity) = infinity
+  (scene wall time: 0 ms)
+
+-- Scene 5. fmod, pow, sqrt, log_e, log10 --
+  ok   fmod(7, 3) = 1
+  ok   fmod(-7, 3) = 2: @mod has the divisor's sign
+  ok   fmod(7.5, 2) = 1.5
+  ok   fmod(5, 0) = 0: a divisor of 0 answers 0
+  ok   fmod(6, 3) = 0
+  FAIL fmod(7, -3) = -2: the divisor's sign, as @mod's identity says -- got 1, wanted -2
+  ok   fmod(-7, -3) = -1
+  ok   pow(2, 3) = 8
+  ok   pow(2, 10) = 1024
+  ok   pow(10, 3) = 1000
+  ok   pow(2, -1) = 0.5
+  ok   pow(10, -2) = 0.01
+  ok   pow(1.5, 2) = 2.25
+  ok   pow(-2, 3) = -8
+  ok   pow(-2, 2) = 4
+  ok   pow(9, 0.5) = 3: the square root
+  ok   pow(2, 0.5) = 1.4142135623730951
+  ok   pow(4, -0.5) = 0.5
+  ok   pow(5, 0) = 1
+  ok   pow(1, NaN) = 1: pow(1, y) is 1 for every y
+  ok   pow(NaN, 0) = 1
+  ok   pow(-8, 1.5) is NaN: a negative base, a fractional exponent
+  ok   pow(0, -1) = infinity
+  ok   pow(0, 3) = 0
+  ok   pow(2, infinity) = infinity
+  ok   pow(0.5, infinity) = 0
+  ok   pow(-1, infinity) = 1
+  ok   pow(-infinity, 3) = -infinity
+  ok   sqrt(9) = 3
+  ok   sqrt(2) = 1.4142135623730951
+  ok   sqrt(-4) = 0: a negative answers 0
+  ok   sqrt(0.25) = 0.5
+  ok   sqrt(0) = 0
+  ok   log_e(1) = 0
+  ok   log_e(2) = 0.6931471805599453
+  ok   log_e(0) = 0: 0 answers 0
+  ok   log_e(-1) = 0: a negative answers 0
+  ok   log10(1000) = 3
+  ok   log10(10) = 1
+  ok   log10(1) = 0
+  ok   log10(0) = 0
+  ok   log10(-10) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 6. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL min("2", 5): a text is no number -- got ANSWER 0, wanted a refusal naming the function
+  FAIL pow(2, "3"): a text is no number -- got ANSWER 1, wanted a refusal naming the function
+  FAIL abs([1, 2]): a list is no number -- got ANSWER 0, wanted a refusal naming the function
+  FAIL min(2): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL abs(1, 2): one argument too many -- got ANSWER 1, wanted a refusal naming the function
+  FAIL sqrt(): the argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL map_range(1, 2, 3, 4): the fifth argument missing -- got ANSWER 8, wanted a refusal naming the function
+  FAIL abs(2^53 + 1): no double holds it exactly -- got ANSWER 9007199254740992, wanted a refusal naming the function
+  FAIL sign(-(2^53 + 1)): no double holds it exactly -- got ANSWER -1, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: abs(-3) = 3
+  (scene wall time: 202 ms)
+
+smallfn guard: 126 passed, 10 failed, 0 not run, of 136 assertions

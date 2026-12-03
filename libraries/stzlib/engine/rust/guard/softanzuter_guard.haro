@@ -1,0 +1,831 @@
+# softanzuter_guard.haro -- the frozen host guard of the softanzuter group, on haro.exe
+#
+# WHAT THIS IS. The 31 names a stz_softanzuter library registers -- 11 for the agent slots, 20 for the tick loop that
+# schedules them, one library as stz_softanzuter_entry.zig makes it -- called as stzAgentHost.ring and
+# agentloop_engine_narrated.ring call them, and compared with values fixed BEFORE either library ran: read from
+# engine/src/softanzuter.zig, agentloop.zig and their two bridges at stzlib 9f08c4dec (the test blocks of both files
+# among them), and computed by hand.
+#
+# The contract. SLOTS: 64 agents; create takes the first free slot, -1 when 64 live; a state is 0 to 3; a mailbox is a
+# queue of 8, a send into a full one answers -2 and is counted; recv pops the oldest; a slot holding no agent answers
+# -1, or an empty text. THE LOOP: registration refuses, in this order, a slot outside 0..63 (-1), a slot holding no
+# agent (-2), a slot registered already (-3), no coverage statement (-4), no reversibility class 1..3 (-5), an llm
+# actor holding effectful (-6), a timer with an interval below 1 ms (-8); each refusal leaves a diagnostic whose words
+# agentloop.zig fixes. tick queues the due agents in a total order -- priority descending, registration order
+# ascending -- timers by interval from the due time, one visit per new event, mailboxes while their inbox is not
+# empty; a queue of 256 drops the rest and counts them; a new generation is a new channel.
+#
+# The slots and the loop are process-wide, so every scene begins with both clears and asks only what its own calls
+# made.
+#   3, 2, 6  a name of 200 bytes, a message of 1,000 and a coverage statement of 300 are answered whole (softanzuter.zig
+#            keeps 128, 512 and 256 bytes, MAX_NAME, MAX_MSG and MAX_COVERAGE)
+#   14 the input rule: a number where a text is wanted and a text where a number is, a fraction, a number past i32 or
+#      i64, NaN, infinity, a missing and an extra argument are refused, never converted
+#   15 an answer or a step past the type is refused, and a refused call keeps nothing
+#   Each case of scenes 14 and 15 runs in a child process (softanzuter_refusal.haro), so a library that stops the host
+#   is read as an exit code.
+#
+# THE LAW. This file and softanzuter_refusal.haro are FROZEN at their first commit (stzlib-rust batch 3, 2026-12-03),
+# made before either library ran under them. They run unchanged against the Zig library and against the Rust library,
+# and the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_SOFTANZUTER_DLL=<absolute path of the library> haro softanzuter_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 248 -- 31 for the seam, 217 in scenes 1 to 15 (17 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 248
+$tDll = SysGet("STZ_SOFTANZUTER_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_SOFTANZUTER_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "softanzuter guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tCov = "covers the kitchen orders queue"
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 14 and 15, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. agents: create, count, name, find, state", 1)
+Scene("2. the mailbox is a queue of 8", 2)
+Scene("3. a name longer than 128 bytes", 3)
+Scene("4. a full table of 64 agents", 4)
+Scene("5. registration: the gate and its diagnostics", 5)
+Scene("6. a registration read back, and what answers for a slot not registered", 6)
+Scene("7. timers", 7)
+Scene("8. events: catch-up, and a new generation", 8)
+Scene("9. mailbox agents", 9)
+Scene("10. the order of a pass, and the same order twice", 10)
+Scene("11. pause and nudge", 11)
+Scene("12. an over-full queue drops and counts", 12)
+Scene("13. the loop's coverage statement, and the two clears", 13)
+Scene("14. the input rule: a value the type cannot hold is refused, never converted", 14)
+Scene("15. an answer or a step past the type is refused, and keeps nothing", 15)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "softanzuter guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneAgents()
+		elseif nWhich = 2
+			SceneMailbox()
+		elseif nWhich = 3
+			SceneLongName()
+		elseif nWhich = 4
+			SceneFullTable()
+		elseif nWhich = 5
+			SceneGate()
+		elseif nWhich = 6
+			SceneReadBack()
+		elseif nWhich = 7
+			SceneTimers()
+		elseif nWhich = 8
+			SceneEvents()
+		elseif nWhich = 9
+			SceneMailboxAgents()
+		elseif nWhich = 10
+			SceneOrder()
+		elseif nWhich = 11
+			ScenePause()
+		elseif nWhich = 12
+			SceneOverfull()
+		elseif nWhich = 13
+			SceneStatement()
+		elseif nWhich = 14
+			SceneInputRule()
+		else
+			ScenePastType()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "softanzuter_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function (every name begins stzenginezuter or stzengineagentloop),
+	# and it is not Haro's error for a name nobody registered (R3)
+	tLow = Lower(tGot)
+	bNamed = SubStr(tLow, "stzenginezuter") > 0 or SubStr(tLow, "stzengineagentloop") > 0
+	if Left(tGot, 8) = "REFUSED " and bNamed and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# both clears: the slots' and the loop's
+func ClearAll
+	stzengineagentloopclear()
+	stzenginezuterclear()
+end
+
+# creates an agent and registers it, plain, reversible, not effectful, with the guard's coverage statement
+func AddAgent(tName, nTrigger, nPriority, nInterval)
+	nSlot = stzenginezutercreate(tName)
+	stzengineagentloopregister(nSlot, 0, 1, nTrigger, 0, nPriority, nInterval, $tCov)
+	return nSlot
+end
+
+# drains the queue: the slots of the visits in the order popped, joined by commas (at most 1,000)
+func Drained
+	tSeq = ""
+	nSeen = 0
+	while nSeen < 1000 and String(stzengineagentloopnext()) = "1"
+		if nSeen > 0
+			tSeq = tSeq + ","
+		end
+		tSeq = tSeq + String(stzengineagentloopcurrentslot())
+		nSeen = nSeen + 1
+	end
+	return tSeq
+end
+
+# ---- scene 0: the seam (31) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. The calls build
+# on each other: one agent, one message, one manual registration, one nudge.
+
+func SceneSeam
+	try
+		Chk("stzengineagentloopclear answers nothing", stzengineagentloopclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopclear raised: " + e
+	end
+	try
+		Chk("stzenginezuterclear answers nothing", stzenginezuterclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezuterclear raised: " + e
+	end
+	try
+		Chk("stzenginezutercreate answers the first slot, 0", stzenginezutercreate("seam"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezutercreate raised: " + e
+	end
+	try
+		Chk("stzenginezutersetstate answers 0", stzenginezutersetstate(0, 1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezutersetstate raised: " + e
+	end
+	try
+		Chk("stzenginezutergetstate answers 1", stzenginezutergetstate(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezutergetstate raised: " + e
+	end
+	try
+		Chk("stzenginezutersendmsg answers 0", stzenginezutersendmsg(0, 0, "hi"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezutersendmsg raised: " + e
+	end
+	try
+		Chk("stzenginezuterinboxcount answers 1", stzenginezuterinboxcount(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezuterinboxcount raised: " + e
+	end
+	try
+		Chk("stzenginezuterrecvmsg answers hi", stzenginezuterrecvmsg(0), "hi")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezuterrecvmsg raised: " + e
+	end
+	try
+		Chk("stzenginezutercount answers 1", stzenginezutercount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezutercount raised: " + e
+	end
+	try
+		Chk("stzenginezutername answers seam", stzenginezutername(0), "seam")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezutername raised: " + e
+	end
+	try
+		Chk("stzenginezuterfind answers 0", stzenginezuterfind("seam"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezuterfind raised: " + e
+	end
+	try
+		Chk("stzenginezuterrefusedsends answers 0", stzenginezuterrefusedsends(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginezuterrefusedsends raised: " + e
+	end
+	try
+		Chk("stzengineagentloopregister answers 0", stzengineagentloopregister(0, 0, 1, 3, 0, 5, 0, "covers the seam"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopregister raised: " + e
+	end
+	try
+		Chk("stzengineagentlooplastrefusal answers nothing after a registration", stzengineagentlooplastrefusal(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentlooplastrefusal raised: " + e
+	end
+	try
+		Chk("stzengineagentloopcount answers 1", stzengineagentloopcount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopcount raised: " + e
+	end
+	try
+		Chk("stzengineagentloopisregistered answers 1", stzengineagentloopisregistered(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopisregistered raised: " + e
+	end
+	try
+		Chk("stzengineagentloopcoverage answers the statement", stzengineagentloopcoverage(0), "covers the seam")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopcoverage raised: " + e
+	end
+	try
+		Chk("stzengineagentloopreversibility answers 1", stzengineagentloopreversibility(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopreversibility raised: " + e
+	end
+	try
+		Chk("stzengineagentlooppriority answers 5", stzengineagentlooppriority(0), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentlooppriority raised: " + e
+	end
+	try
+		Chk("stzengineagentloopticks answers 0", stzengineagentloopticks(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopticks raised: " + e
+	end
+	try
+		Chk("stzengineagentlooppause answers 0", stzengineagentlooppause(0, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentlooppause raised: " + e
+	end
+	try
+		Chk("stzengineagentloopnoteevents answers 0 pending", stzengineagentloopnoteevents(0, 0, 1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopnoteevents raised: " + e
+	end
+	try
+		Chk("stzengineagentlooptick answers 0: a manual agent is never due", stzengineagentlooptick(1000), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentlooptick raised: " + e
+	end
+	try
+		Chk("stzengineagentloopnudge answers 1", stzengineagentloopnudge(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopnudge raised: " + e
+	end
+	try
+		Chk("stzengineagentlooppending answers 1", stzengineagentlooppending(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentlooppending raised: " + e
+	end
+	try
+		Chk("stzengineagentloopnext answers 1", stzengineagentloopnext(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopnext raised: " + e
+	end
+	try
+		Chk("stzengineagentloopcurrentslot answers 0", stzengineagentloopcurrentslot(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopcurrentslot raised: " + e
+	end
+	try
+		Chk("stzengineagentloopcurrentreason answers 4, manual", stzengineagentloopcurrentreason(), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopcurrentreason raised: " + e
+	end
+	try
+		Chk("stzengineagentloopdropped answers 0", stzengineagentloopdropped(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopdropped raised: " + e
+	end
+	try
+		Chk("stzengineagentloopderegister answers 0", stzengineagentloopderegister(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopderegister raised: " + e
+	end
+	try
+		Chk("stzengineagentloopcoveragestatement begins SCHEDULES:", Left(stzengineagentloopcoveragestatement(), 10), "SCHEDULES:")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineagentloopcoveragestatement raised: " + e
+	end
+end
+
+# ---- scene 1: agents (33) -----------------------------------------------------------------------------------------------
+
+func SceneAgents
+	ClearAll()
+	Chk("after clear no agent lives: count = 0",                  stzenginezutercount(), 0)
+	Chk("create worker: slot 0",                                  stzenginezutercreate("worker"), 0)
+	Chk("create parser: slot 1",                                  stzenginezutercreate("parser"), 1)
+	Chk("count = 2",                                              stzenginezutercount(), 2)
+	Chk("name(1) = parser",                                       stzenginezutername(1), "parser")
+	Chk("find parser: slot 1",                                    stzenginezuterfind("parser"), 1)
+	Chk("find gamma: -1",                                         stzenginezuterfind("gamma"), -1)
+	Chk("a new agent is idle: get_state(0) = 0",                  stzenginezutergetstate(0), 0)
+	Chk("set_state(0, 1) answers 0",                              stzenginezutersetstate(0, 1), 0)
+	Chk("get_state(0) = 1, active",                               stzenginezutergetstate(0), 1)
+	Chk("set_state(0, 3) answers 0",                              stzenginezutersetstate(0, 3), 0)
+	Chk("get_state(0) = 3, error",                                stzenginezutergetstate(0), 3)
+	Chk("set_state(0, 4): -1, no such state",                     stzenginezutersetstate(0, 4), -1)
+	Chk("set_state(0, -1): -1",                                   stzenginezutersetstate(0, -1), -1)
+	Chk("the state did not change: 3",                            stzenginezutergetstate(0), 3)
+	Chk("set_state(-1, 0): -1",                                   stzenginezutersetstate(-1, 0), -1)
+	Chk("get_state(999): -1",                                     stzenginezutergetstate(999), -1)
+	Chk("get_state(64): -1, past the last slot",                  stzenginezutergetstate(64), -1)
+	Chk("set_state(5, 1) on a slot holding no agent: -1",         stzenginezutersetstate(5, 1), -1)
+	Chk("get_state(5): -1",                                       stzenginezutergetstate(5), -1)
+	Chk("name(5) is empty",                                       stzenginezutername(5), "")
+	Chk("name(-1) is empty",                                      stzenginezutername(-1), "")
+	Chk("an empty name is a name: create answers slot 2",         stzenginezutercreate(""), 2)
+	Chk("find of the empty name: slot 2",                         stzenginezuterfind(""), 2)
+	Chk("a name may be taken twice: worker again, slot 3",        stzenginezutercreate("worker"), 3)
+	Chk("find answers the first: slot 0",                         stzenginezuterfind("worker"), 0)
+	Chk("count = 4",                                              stzenginezutercount(), 4)
+	Chk("clear answers nothing",                                  stzenginezuterclear(), "")
+	Chk("count = 0",                                              stzenginezutercount(), 0)
+	Chk("a cleared agent is not found",                           stzenginezuterfind("worker"), -1)
+	Chk("its name reads empty",                                   stzenginezutername(0), "")
+	Chk("its state: -1",                                          stzenginezutergetstate(0), -1)
+	Chk("the next create takes slot 0",                           stzenginezutercreate("again"), 0)
+end
+
+# ---- scene 2: the mailbox (39) ------------------------------------------------------------------------------------------
+
+func SceneMailbox
+	ClearAll()
+	stzenginezutercreate("s")
+	stzenginezutercreate("r")
+	Chk("send one from s to r: 0",                                stzenginezutersendmsg(0, 1, "one"), 0)
+	Chk("send two: 0",                                            stzenginezutersendmsg(0, 1, "two"), 0)
+	Chk("send three: 0",                                          stzenginezutersendmsg(0, 1, "three"), 0)
+	Chk("three wait",                                             stzenginezuterinboxcount(1), 3)
+	Chk("the oldest comes first: one",                            stzenginezuterrecvmsg(1), "one")
+	Chk("then two",                                               stzenginezuterrecvmsg(1), "two")
+	Chk("then three",                                             stzenginezuterrecvmsg(1), "three")
+	Chk("none waits",                                             stzenginezuterinboxcount(1), 0)
+	Chk("recv of an empty mailbox is empty",                      stzenginezuterrecvmsg(1), "")
+
+	nRight = 0
+	for i = 1 to 8
+		if String(stzenginezutersendmsg(0, 1, "x")) = "0"
+			nRight = nRight + 1
+		end
+	end
+	Chk("eight sends fill the mailbox, each answering 0",         nRight, 8)
+	Chk("a ninth: -2, refused",                                   stzenginezutersendmsg(0, 1, "overflow"), -2)
+	Chk("and counted: refused_sends = 1",                         stzenginezuterrefusedsends(), 1)
+	Chk("the mailbox holds 8, none overwritten",                  stzenginezuterinboxcount(1), 8)
+	for i = 1 to 4
+		stzenginezuterrecvmsg(1)
+	end
+	Chk("4 taken, then new1 is queued: 0",                        stzenginezutersendmsg(0, 1, "new1"), 0)
+	Chk("new2: 0",                                                stzenginezutersendmsg(0, 1, "new2"), 0)
+	nRight = 0
+	for i = 1 to 4
+		if stzenginezuterrecvmsg(1) = "x"
+			nRight = nRight + 1
+		end
+	end
+	Chk("past the end of the ring, the 4 older messages come first", nRight, 4)
+	Chk("then new1",                                              stzenginezuterrecvmsg(1), "new1")
+	Chk("then new2",                                              stzenginezuterrecvmsg(1), "new2")
+
+	Chk("send to slot 5, which holds no agent: -1",               stzenginezutersendmsg(0, 5, "z"), -1)
+	Chk("send to -1: -1",                                         stzenginezutersendmsg(0, -1, "z"), -1)
+	Chk("send to 64: -1",                                         stzenginezutersendmsg(0, 64, "z"), -1)
+	Chk("inbox_count(5): -1",                                     stzenginezuterinboxcount(5), -1)
+	Chk("inbox_count(-1): -1",                                    stzenginezuterinboxcount(-1), -1)
+	Chk("recv(5) is empty",                                       stzenginezuterrecvmsg(5), "")
+	Chk("recv(-3) is empty",                                      stzenginezuterrecvmsg(-3), "")
+	Chk("the sender is not read: from 999 is queued, 0",          stzenginezutersendmsg(999, 1, "z"), 0)
+	Chk("and received",                                           stzenginezuterrecvmsg(1), "z")
+	Chk("an empty message is a message: 0",                       stzenginezutersendmsg(0, 1, ""), 0)
+	Chk("one waits",                                              stzenginezuterinboxcount(1), 1)
+	Chk("it reads empty",                                         stzenginezuterrecvmsg(1), "")
+	Chk("and is taken: none waits",                               stzenginezuterinboxcount(1), 0)
+
+	tLong = Copy("m", 1000)
+	stzenginezutersendmsg(0, 1, tLong)
+	tGot = stzenginezuterrecvmsg(1)
+	Chk("a message of 1,000 bytes comes back whole: 1,000 bytes", Len(tGot), 1000)
+	Chk("and they are the bytes sent",                            tGot = tLong, true)
+	tBytes = Char(255) + "z" + Char(195) + Char(169)
+	stzenginezutersendmsg(0, 1, tBytes)
+	Chk("bytes that are no UTF-8 come back as sent",              stzenginezuterrecvmsg(1) = tBytes, true)
+	Chk("a mailbox is its own agent's: s has none",               stzenginezuterinboxcount(0), 0)
+	Chk("refused_sends is still 1",                               stzenginezuterrefusedsends(), 1)
+	stzenginezuterclear()
+	Chk("clear zeroes refused_sends",                             stzenginezuterrefusedsends(), 0)
+	stzenginezutercreate("s")
+	stzenginezutercreate("r")
+	stzenginezutersendmsg(0, 1, "left")
+	stzenginezuterclear()
+	stzenginezutercreate("s")
+	stzenginezutercreate("r")
+	Chk("clear empties the mailboxes: a remade r has none",       stzenginezuterinboxcount(1), 0)
+	Chk("and recv answers empty",                                 stzenginezuterrecvmsg(1), "")
+end
+
+# ---- scene 3: a name longer than 128 bytes (5) --------------------------------------------------------------------------
+
+func SceneLongName
+	ClearAll()
+	tN = Copy("n", 200)
+	Chk("an agent named by 200 bytes: slot 0",                    stzenginezutercreate(tN), 0)
+	Chk("its name comes back whole: 200 bytes",                   Len(stzenginezutername(0)), 200)
+	Chk("find by the whole name: slot 0",                         stzenginezuterfind(tN), 0)
+	Chk("find by its first 128 bytes: -1, another name",          stzenginezuterfind(Copy("n", 128)), -1)
+	stzenginezutercreate(Copy("n", 128))
+	Chk("an agent named by those 128 bytes is another: find answers slot 1", stzenginezuterfind(Copy("n", 128)), 1)
+end
+
+# ---- scene 4: a full table (3) ------------------------------------------------------------------------------------------
+
+func SceneFullTable
+	ClearAll()
+	nRight = 0
+	for i = 1 to 64
+		if String(stzenginezutercreate("a" + String(i))) = String(i - 1)
+			nRight = nRight + 1
+		end
+	end
+	Chk("64 agents take the slots 0 to 63",                       nRight, 64)
+	Chk("a 65th: -1",                                             stzenginezutercreate("late"), -1)
+	Chk("count = 64",                                             stzenginezutercount(), 64)
+	ClearAll()
+end
+
+# ---- scene 5: registration, the gate (28) -------------------------------------------------------------------------------
+# The diagnostics are agentloop.zig's texts, word for word.
+
+func SceneGate
+	ClearAll()
+	stzenginezutercreate("nameless")
+	Chk("no coverage statement: -4",                              stzengineagentloopregister(0, 0, 1, 0, 0, 0, 10, ""), -4)
+	Chk("its diagnostic names the code, the agent and what to do", stzengineagentlooplastrefusal(),
+		"AGENTLOOP-R4: agent 'nameless' (slot 0) declares no coverage statement. Registration refuses it. Say what this agent covers, in one sentence, before the loop will run it. Law 18: nothing schedules what nobody has stated the reach of.")
+	Chk("nothing registered: count = 0",                          stzengineagentloopcount(), 0)
+	stzenginezutercreate("unstated")
+	Chk("no reversibility class, 0: -5",                          stzengineagentloopregister(1, 0, 0, 0, 0, 0, 10, $tCov), -5)
+	Chk("its diagnostic",                                         stzengineagentlooplastrefusal(),
+		"AGENTLOOP-R5: agent 'unstated' (slot 1) declares no reversibility class. Registration refuses it. Declare one of: reversible | compensable | irreversible. Law 18: an agent whose reversal nobody stated cannot be scheduled by something that cannot undo it.")
+	Chk("a class of 4: -5",                                       stzengineagentloopregister(1, 0, 4, 0, 0, 0, 10, $tCov), -5)
+	Chk("a class of -1: -5",                                      stzengineagentloopregister(1, 0, -1, 0, 0, 0, 10, $tCov), -5)
+	Chk("the coverage is asked before the class: neither given, -4", stzengineagentloopregister(1, 0, 0, 0, 0, 0, 10, ""), -4)
+	stzenginezutercreate("summarizer")
+	Chk("an llm actor holding effectful: -6",                     stzengineagentloopregister(2, 1, 1, 0, 1, 0, 10, $tCov), -6)
+	Chk("its diagnostic, in the Ring layer's words",              stzengineagentlooplastrefusal(),
+		"AGENTLOOP-R6: agent 'summarizer' (slot 2) breaks the rule no-llm-effectful -- llm actor holds 'effectful' -- an LLM proposes, only a pi-gate commits. Registration refuses it. Drop the effectful capability, or register it as a pi-gated composition rather than an llm actor.")
+	Chk("an llm actor without effectful registers: 0",            stzengineagentloopregister(2, 1, 1, 0, 0, 0, 10, $tCov), 0)
+	Chk("a registration that passes leaves no diagnostic",        stzengineagentlooplastrefusal(), "")
+	Chk("the same slot again: -3",                                stzengineagentloopregister(2, 1, 1, 0, 0, 0, 10, $tCov), -3)
+	Chk("its diagnostic",                                         stzengineagentlooplastrefusal(),
+		"AGENTLOOP-R3: agent 'summarizer' (slot 2) is already registered with the loop. Registration refuses it. Deregister it first, or change it in place.")
+	Chk("slot 64: -1",                                            stzengineagentloopregister(64, 0, 1, 0, 0, 0, 10, $tCov), -1)
+	Chk("its diagnostic",                                         stzengineagentlooplastrefusal(),
+		"AGENTLOOP-R1: slot 64 is not a slot (0..63). Registration refuses it.")
+	Chk("slot -1: -1",                                            stzengineagentloopregister(-1, 0, 1, 0, 0, 0, 10, $tCov), -1)
+	Chk("its diagnostic",                                         stzengineagentlooplastrefusal(),
+		"AGENTLOOP-R1: slot -1 is not a slot (0..63). Registration refuses it.")
+	Chk("slot 10, which holds no agent: -2",                      stzengineagentloopregister(10, 0, 1, 0, 0, 0, 10, $tCov), -2)
+	Chk("its diagnostic",                                         stzengineagentlooplastrefusal(),
+		"AGENTLOOP-R1: slot 10 holds no live agent. Create the agent before registering it with the loop.")
+	stzenginezutercreate("t0")
+	Chk("a timer with an interval of 0: -8",                      stzengineagentloopregister(3, 0, 1, 0, 0, 0, 0, $tCov), -8)
+	Chk("its diagnostic",                                         stzengineagentlooplastrefusal(),
+		"AGENTLOOP-R8: agent 't0' (slot 3) is timer-triggered with an interval below 1ms. Registration refuses it. Give it an interval of at least 1ms, or register it as event / mailbox / manual triggered.")
+	Chk("as an event agent it needs no interval: 0",              stzengineagentloopregister(3, 0, 1, 1, 0, 0, 0, $tCov), 0)
+	stzenginezutercreate("t7")
+	Chk("a trigger of 7 is read as a timer: an interval of 0 is refused, -8", stzengineagentloopregister(4, 0, 1, 7, 0, 0, 0, $tCov), -8)
+	Chk("count = 2",                                              stzengineagentloopcount(), 2)
+	Chk("the loop's clear answers nothing",                       stzengineagentloopclear(), "")
+	Chk("and empties it: count = 0",                              stzengineagentloopcount(), 0)
+	Chk("and its diagnostic",                                     stzengineagentlooplastrefusal(), "")
+end
+
+# ---- scene 6: read back (31) --------------------------------------------------------------------------------------------
+
+func SceneReadBack
+	ClearAll()
+	stzenginezutercreate("kitchen")
+	Chk("kitchen registers: class 2, priority 5, a timer of 10 ms", stzengineagentloopregister(0, 0, 2, 0, 0, 5, 10, $tCov), 0)
+	Chk("is_registered(0) = 1",                                   stzengineagentloopisregistered(0), 1)
+	Chk("reversibility(0) = 2",                                   stzengineagentloopreversibility(0), 2)
+	Chk("priority(0) = 5",                                        stzengineagentlooppriority(0), 5)
+	Chk("coverage(0) is the statement given",                     stzengineagentloopcoverage(0), $tCov)
+	Chk("ticks(0) = 0",                                           stzengineagentloopticks(0), 0)
+	stzenginezutercreate("idle")
+	Chk("a slot not registered: is_registered(1) = 0",            stzengineagentloopisregistered(1), 0)
+	Chk("reversibility(1) = -1",                                  stzengineagentloopreversibility(1), -1)
+	Chk("priority(1) = 0",                                        stzengineagentlooppriority(1), 0)
+	Chk("ticks(1) = -1",                                          stzengineagentloopticks(1), -1)
+	Chk("coverage(1) is empty",                                   stzengineagentloopcoverage(1), "")
+	Chk("pause(1, 1) = -1",                                       stzengineagentlooppause(1, 1), -1)
+	Chk("nudge(1) = -1",                                          stzengineagentloopnudge(1), -1)
+	Chk("note_events(1, 3, 1) = -1",                              stzengineagentloopnoteevents(1, 3, 1), -1)
+	Chk("deregister(1) = -1",                                     stzengineagentloopderegister(1), -1)
+	Chk("outside 0..63: is_registered(64) = 0",                   stzengineagentloopisregistered(64), 0)
+	Chk("reversibility(-1) = -1",                                 stzengineagentloopreversibility(-1), -1)
+	Chk("priority(64) = 0",                                       stzengineagentlooppriority(64), 0)
+	Chk("ticks(64) = -1",                                         stzengineagentloopticks(64), -1)
+	Chk("coverage(-1) is empty",                                  stzengineagentloopcoverage(-1), "")
+	Chk("pause(64, 0) = -1",                                      stzengineagentlooppause(64, 0), -1)
+	Chk("deregister(-1) = -1",                                    stzengineagentloopderegister(-1), -1)
+	Chk("note_events(64, 1, 1) = -1",                             stzengineagentloopnoteevents(64, 1, 1), -1)
+	Chk("nudge(-1) = -1",                                         stzengineagentloopnudge(-1), -1)
+	Chk("deregister(0) answers 0",                                stzengineagentloopderegister(0), 0)
+	Chk("then it is not registered",                              stzengineagentloopisregistered(0), 0)
+	Chk("count = 0",                                              stzengineagentloopcount(), 0)
+	Chk("it may register again, as a mailbox agent of class 3 and priority -4: 0", stzengineagentloopregister(0, 0, 3, 2, 0, -4, 0, $tCov), 0)
+	Chk("with its new class, 3",                                  stzengineagentloopreversibility(0), 3)
+	Chk("and its new priority, -4",                               stzengineagentlooppriority(0), -4)
+	stzengineagentloopregister(1, 0, 1, 3, 0, 0, 0, Copy("c", 300))
+	Chk("a coverage statement of 300 bytes comes back whole: 300 bytes", Len(stzengineagentloopcoverage(1)), 300)
+end
+
+# ---- scene 7: timers (15) -----------------------------------------------------------------------------------------------
+
+func SceneTimers
+	ClearAll()
+	AddAgent("t", 0, 0, 100)
+	Chk("the first pass arms the timer and fires it: tick(1000) = 1", stzengineagentlooptick(1000), 1)
+	Chk("next answers 1",                                         stzengineagentloopnext(), 1)
+	Chk("the visit is slot 0",                                    stzengineagentloopcurrentslot(), 0)
+	Chk("for its timer: reason 1",                                stzengineagentloopcurrentreason(), 1)
+	Chk("tick(1050): 0, too soon",                                stzengineagentlooptick(1050), 0)
+	Chk("tick(1100): 1, due",                                     stzengineagentlooptick(1100), 1)
+	Chk("ticks(0) = 2",                                           stzengineagentloopticks(0), 2)
+	Chk("pending = 1: the visit is not drained yet",              stzengineagentlooppending(), 1)
+	stzengineagentloopnext()
+	Chk("an empty queue: next answers 0",                         stzengineagentloopnext(), 0)
+	Chk("and no visit is current: slot -1",                       stzengineagentloopcurrentslot(), -1)
+	Chk("reason 0",                                               stzengineagentloopcurrentreason(), 0)
+
+	# a late pass: due at 1100, run at 1350; the next due time is a whole interval after the pass, 1450
+	ClearAll()
+	AddAgent("t", 0, 0, 100)
+	stzengineagentlooptick(1000)
+	stzengineagentloopnext()
+	Chk("a pass 250 ms late still fires: tick(1350) = 1",         stzengineagentlooptick(1350), 1)
+	stzengineagentloopnext()
+	Chk("and the next is not due at 1449",                        stzengineagentlooptick(1449), 0)
+	Chk("but at 1450",                                            stzengineagentlooptick(1450), 1)
+	Chk("pending = 1",                                            stzengineagentlooppending(), 1)
+end
+
+# ---- scene 8: events (13) -----------------------------------------------------------------------------------------------
+
+func SceneEvents
+	ClearAll()
+	AddAgent("e", 1, 0, 0)
+	Chk("note_events(0, 3, 7): 3 pending",                        stzengineagentloopnoteevents(0, 3, 7), 3)
+	Chk("a burst of three is three visits: tick = 3",             stzengineagentlooptick(1000), 3)
+	Chk("pending = 3",                                            stzengineagentlooppending(), 3)
+	nRight = 0
+	for i = 1 to 3
+		stzengineagentloopnext()
+		if String(stzengineagentloopcurrentslot()) = "0" and String(stzengineagentloopcurrentreason()) = "2"
+			nRight = nRight + 1
+		end
+	end
+	Chk("each visit is slot 0, for an event (reason 2)",          nRight, 3)
+	Chk("the queue is drained: next answers 0",                   stzengineagentloopnext(), 0)
+	Chk("nothing new: tick = 0",                                  stzengineagentlooptick(1001), 0)
+	Chk("the count grew to 5 on the same channel: 2 pending",     stzengineagentloopnoteevents(0, 5, 7), 2)
+	Chk("tick = 2",                                               stzengineagentlooptick(1002), 2)
+	Drained()
+	Chk("the channel made again (generation 8) counts from its own 3: 3 pending", stzengineagentloopnoteevents(0, 3, 8), 3)
+	Chk("tick = 3, the agent is not deaf",                        stzengineagentlooptick(1003), 3)
+	Drained()
+	Chk("a count that went back on the same generation is a reset: 1 pending", stzengineagentloopnoteevents(0, 1, 8), 1)
+	Chk("tick = 1",                                               stzengineagentlooptick(1004), 1)
+	Chk("ticks(0) = 3 + 2 + 3 + 1 = 9",                           stzengineagentloopticks(0), 9)
+end
+
+# ---- scene 9: mailbox agents (6) ----------------------------------------------------------------------------------------
+
+func SceneMailboxAgents
+	ClearAll()
+	AddAgent("m", 2, 0, 0)
+	Chk("an empty inbox is not due: tick = 0",                    stzengineagentlooptick(1000), 0)
+	stzenginezutersendmsg(0, 0, "work")
+	Chk("a message waits: tick = 1",                              stzengineagentlooptick(1001), 1)
+	stzengineagentloopnext()
+	Chk("the visit is for the mailbox: reason 3",                 stzengineagentloopcurrentreason(), 3)
+	Chk("the loop does not take the message: tick = 1 again",     stzengineagentlooptick(1002), 1)
+	Chk("the agent takes it",                                     stzenginezuterrecvmsg(0), "work")
+	Chk("then the inbox is empty: tick = 0",                      stzengineagentlooptick(1003), 0)
+end
+
+# ---- scene 10: the order (4) --------------------------------------------------------------------------------------------
+# Registered low first on purpose, so an order that followed registration alone would fail.
+
+func SceneOrder
+	ClearAll()
+	AddAgent("low", 0, 1, 10)
+	AddAgent("high", 0, 9, 10)
+	AddAgent("mid-a", 0, 5, 10)
+	AddAgent("mid-b", 0, 5, 10)
+	Chk("four timers, all due: tick = 4",                         stzengineagentlooptick(1000), 4)
+	Chk("priority first, then registration order: slots 1, 2, 3, 0", Drained(), "1,2,3,0")
+	tFirst = Script()
+	tSecond = Script()
+	Chk("agentloop.zig's script of three passes visits 1,1,3,0,2 then 1,3,0,2 then 0,3,0,2", tFirst, "1,1,3,0,2,1,3,0,2,0,3,0,2")
+	Chk("a second run over the same sequence visits in the same order", tSecond, tFirst)
+end
+
+# agentloop.zig's determinism test: alpha (timer, priority 3), beta (event, 9), gamma (mailbox, 3), delta (timer, 7)
+func Script
+	ClearAll()
+	AddAgent("alpha", 0, 3, 10)
+	AddAgent("beta", 1, 9, 0)
+	AddAgent("gamma", 2, 3, 0)
+	AddAgent("delta", 0, 7, 10)
+	# pass 1: everything is due at once
+	stzengineagentloopnoteevents(1, 2, 1)
+	stzenginezutersendmsg(2, 2, "m")
+	stzengineagentlooptick(1000)
+	tOne = Drained()
+	# pass 2: the timers, one event, and gamma's message still waiting
+	stzengineagentloopnoteevents(1, 3, 1)
+	stzengineagentlooptick(1010)
+	tTwo = Drained()
+	# pass 3: a nudge, then the timers and the mailbox
+	stzenginezutersendmsg(2, 2, "m")
+	stzengineagentloopnudge(0)
+	stzengineagentlooptick(1020)
+	tThree = Drained()
+	return tOne + "," + tTwo + "," + tThree
+end
+
+# ---- scene 11: pause and nudge (11) -------------------------------------------------------------------------------------
+
+func ScenePause
+	ClearAll()
+	AddAgent("p", 0, 0, 10)
+	Chk("pause answers 0",                                        stzengineagentlooppause(0, 1), 0)
+	Chk("a paused agent is not scheduled: tick = 0",              stzengineagentlooptick(1000), 0)
+	Chk("nor nudged: nudge answers 0",                            stzengineagentloopnudge(0), 0)
+	Chk("and nothing is queued",                                  stzengineagentlooppending(), 0)
+	Chk("pause(0, 0) answers 0",                                  stzengineagentlooppause(0, 0), 0)
+	Chk("it runs again: tick = 1",                                stzengineagentlooptick(1001), 1)
+	Chk("nudge answers 1",                                        stzengineagentloopnudge(0), 1)
+	Chk("two visits wait",                                        stzengineagentlooppending(), 2)
+	stzengineagentloopnext()
+	Chk("the timer's first: reason 1",                            stzengineagentloopcurrentreason(), 1)
+	stzengineagentloopnext()
+	Chk("then the nudge's: reason 4",                             stzengineagentloopcurrentreason(), 4)
+	Chk("a nudge counts as a tick: ticks(0) = 2",                 stzengineagentloopticks(0), 2)
+end
+
+# ---- scene 12: an over-full queue (10) ----------------------------------------------------------------------------------
+
+func SceneOverfull
+	ClearAll()
+	AddAgent("flood", 1, 0, 0)
+	Chk("266 events: 266 pending",                                stzengineagentloopnoteevents(0, 266, 1), 266)
+	Chk("tick answers 266: every visit decided",                  stzengineagentlooptick(1000), 266)
+	Chk("the queue holds 256",                                    stzengineagentlooppending(), 256)
+	Chk("10 dropped, and counted",                                stzengineagentloopdropped(), 10)
+	Chk("ticks(0) = 266",                                         stzengineagentloopticks(0), 266)
+	Chk("the loop's clear answers nothing",                       stzengineagentloopclear(), "")
+	Chk("and empties the queue",                                  stzengineagentlooppending(), 0)
+	Chk("and zeroes the dropped count",                           stzengineagentloopdropped(), 0)
+	Chk("and the registrations",                                  stzengineagentloopcount(), 0)
+	Chk("the loop's clear frees no agent: 1 lives",               stzenginezutercount(), 1)
+end
+
+# ---- scene 13: the coverage statement, and the two clears (2) -----------------------------------------------------------
+
+func SceneStatement
+	Chk("the loop's own coverage statement, as agentloop.zig writes it", stzengineagentloopcoveragestatement(),
+		"SCHEDULES: timer agents by elapsed interval against a clock handed in; event agents once per new event on a channel whose count is handed in, with catch-up; mailbox agents once per pass while their inbox is non-empty; and the order of all of them -- priority first, registration order breaking every tie. CANNOT SEE: what happens inside a callback once Ring is running it; wall-time starvation under load (over-full queues DROP visits, counted never silent); the clock, which is a parameter; the event bus itself, which lives in another DLL and reports in; and whether any coverage statement it enforces is TRUE -- it checks only that one exists.")
+	ClearAll()
+	AddAgent("x", 2, 0, 0)
+	stzenginezuterclear()
+	Chk("the agents' clear does not reach the loop: is_registered(0) = 1", stzengineagentloopisregistered(0), 1)
+	ClearAll()
+end
+
+# ---- scene 14: the input rule (14) --------------------------------------------------------------------------------------
+# The cases are written in softanzuter_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("create(42): a number where a name is wanted", "createnumber")
+	ChkRefused("set_state(1.5, 0): a fraction is no slot", "fraction")
+	ChkRefused("set_state(0, 3000000000): past the largest i32", "abovei32")
+	ChkRefused("send_msg(0, 0, 42): a number where the message is wanted", "msgnumber")
+	ChkRefused("send_msg(0, 0): the message missing", "msgmissing")
+	ChkRefused("register with 7 arguments: the coverage statement missing", "regmissing")
+	ChkRefused("register(0, 0, 1, 0, 0, 0, 1.5, cov): an interval that is no whole number", "regfraction")
+	ChkRefused("register(0, 0, 1, 0, 0, 0, 9300000000000000000.0f, cov): past the largest i64", "regabovei64")
+	ChkRefused("tick(NaN)", "ticknan")
+	ChkRefused("tick(infinity)", "tickinf")
+	ChkRefused("tick(" + $tQ + "1000" + $tQ + "): a text where a clock is wanted", "ticktext")
+	ChkRefused("note_events(0, 1, 2, 3): one argument too many", "noteextra")
+	ChkRefused("count(1): an argument where none is taken", "countextra")
+	ChkAnswer("a refused create makes no agent: count = 0", "after", "0")
+end
+
+# ---- scene 15: past the type (3) ----------------------------------------------------------------------------------------
+
+func ScenePastType
+	ChkRefused("note_events(0, 3000000000, 1): the events pending pass the largest i32", "pendingover")
+	ChkAnswer("and the refused call kept nothing: tick finds nothing pending, 0", "pendingkept", "0")
+	ChkRefused("tick, with a timer whose next due time passes the largest i64", "tickover")
+end

@@ -1,0 +1,459 @@
+# bits_guard.haro -- the frozen host guard of the bits group, on haro.exe
+#
+# WHAT THIS IS. The twenty names a stz_bits library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran. Scenes 0 to 5 are the 124 assertions of the October 2026 proof
+# of concept (substrate-poc, guard/bits_guard.ring, frozen 2026-10-29), carried to .haro unchanged in what they ask:
+# the eleven test blocks of bits.zig and values computed apart from either library. The Zig Reg table spells two names
+# with a typo (stzenginebitspopccount, stzenginebitssclear); the seam is what a library registers, so they are kept.
+#
+# HOW A 64-BIT WORD CROSSES. Haro's integers are signed and of 64 bits. So a word up to 2^63 - 1 is asked as an
+# integer, exactly; a word from 2^63 is written as the double that holds it exactly (9223372036854775808.0f), since no
+# integer of Haro holds it, and a library answers it as that double. The Zig bridge answers every word as a double:
+# past 2^53 Haro keeps that double as a float, whose text is rounded (2^56 reads 72057594037927940), so an assertion
+# whose answer lies from 2^53 to 2^63 - 1 asks for the integer, and a library that answers a double fails it.
+#
+# Scenes 6 to 8 are new:
+#   6  THE EXACT CROSSING. An integer from 2^53 to 2^63 - 1 arrives exactly and is answered exactly. 6 cases.
+#   7  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a negative where a word or a bit
+#      position is wanted, a fraction, a number past 2^64 or 2^32, infinity, NaN, a text where a number is wanted, a
+#      number where a text is wanted, a missing or an extra argument -- is refused with an error Haro can catch, never
+#      converted. 16 cases, and 1 check that the library still answers after a refusal.
+#   8  ANSWERS NO HARO NUMBER HOLDS. A word from 2^63 that no double holds exactly (2^63 + 1, 2^64 - 1) is refused,
+#      never answered as the nearest double. 4 cases.
+#   Each case of scenes 7 and 8 runs in a child process (bits_refusal.haro, on the same haro), so a library that STOPS
+#   the host on such a value is seen as an exit code, and the guard goes on.
+#
+# THE LAW. This file and bits_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_BITS_DLL=<absolute path of the library> haro bits_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 151 -- 124 carried (scenes 0 to 5), 6 in scene 6, 17 in scene 7, 4 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 151
+$tDll = SysGet("STZ_BITS_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_BITS_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "bits guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 and 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. queries: popcount, leading/trailing zeros, parity, test, highest/lowest set", 1)
+Scene("2. manipulation: set, clear, toggle, rotate, reverse, byte swap", 2)
+Scene("3. extract and deposit", 3)
+Scene("4. texts in: popcount of bytes, hamming distance", 4)
+Scene("5. texts out and back: to and from a binary string", 5)
+Scene("6. a word from 2^53 to 2^63 - 1 arrives and is answered exactly", 6)
+Scene("7. the input rule: a value the type cannot hold is refused, never converted", 7)
+Scene("8. a word no Haro number holds exactly is refused", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "bits guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneQueries()
+		elseif nWhich = 2
+			SceneManipulation()
+		elseif nWhich = 3
+			SceneExtract()
+		elseif nWhich = 4
+			SceneBytes()
+		elseif nWhich = 5
+			SceneBinaryStrings()
+		elseif nWhich = 6
+			SceneExactWords()
+		elseif nWhich = 7
+			SceneInputRule()
+		else
+			SceneAnswerRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "bits_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "bits") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (20) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginebitspopccount answers", stzenginebitspopccount(255), 8)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitspopccount raised: " + e
+	end
+	try
+		Chk("stzenginebitsleadingzeros answers", stzenginebitsleadingzeros(1), 63)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitsleadingzeros raised: " + e
+	end
+	try
+		Chk("stzenginebitstrailingzeros answers", stzenginebitstrailingzeros(8), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitstrailingzeros raised: " + e
+	end
+	try
+		Chk("stzenginebitsparity answers", stzenginebitsparity(7), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitsparity raised: " + e
+	end
+	try
+		Chk("stzenginebitstest answers", stzenginebitstest(10, 1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitstest raised: " + e
+	end
+	try
+		Chk("stzenginebitshighestset answers", stzenginebitshighestset(10), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitshighestset raised: " + e
+	end
+	try
+		Chk("stzenginebitslowestset answers", stzenginebitslowestset(10), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitslowestset raised: " + e
+	end
+	try
+		Chk("stzenginebitsset answers", stzenginebitsset(9, 1), 11)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitsset raised: " + e
+	end
+	try
+		Chk("stzenginebitssclear answers", stzenginebitssclear(10, 1), 8)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitssclear raised: " + e
+	end
+	try
+		Chk("stzenginebitstoggle answers", stzenginebitstoggle(10, 1), 8)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitstoggle raised: " + e
+	end
+	try
+		Chk("stzenginebitsrotateleft answers", stzenginebitsrotateleft(1, 2), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitsrotateleft raised: " + e
+	end
+	try
+		Chk("stzenginebitsrotateright answers", stzenginebitsrotateright(4, 2), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitsrotateright raised: " + e
+	end
+	try
+		Chk("stzenginebitsreverse answers", stzenginebitsreverse(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitsreverse raised: " + e
+	end
+	try
+		Chk("stzenginebitsbyteswap answers", stzenginebitsbyteswap(72057594037927936), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitsbyteswap raised: " + e
+	end
+	try
+		Chk("stzenginebitsextract answers", stzenginebitsextract(20, 2, 3), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitsextract raised: " + e
+	end
+	try
+		Chk("stzenginebitsdeposit answers", stzenginebitsdeposit(0, 7, 2, 3), 28)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitsdeposit raised: " + e
+	end
+	try
+		Chk("stzenginebitspopcountbytes answers", stzenginebitspopcountbytes("A"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitspopcountbytes raised: " + e
+	end
+	try
+		Chk("stzenginebitshammingdistance answers", stzenginebitshammingdistance("a", "b"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitshammingdistance raised: " + e
+	end
+	try
+		Chk("stzenginebitstobinarystring answers", Len(stzenginebitstobinarystring(42)), 64)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitstobinarystring raised: " + e
+	end
+	try
+		Chk("stzenginebitsfrombinarystring answers", stzenginebitsfrombinarystring("101010"), 42)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebitsfrombinarystring raised: " + e
+	end
+end
+
+# ---- scene 1: queries (33) --------------------------------------------------------------------------------------------
+
+func SceneQueries
+	Chk("popcount(0) = 0",                          stzenginebitspopccount(0), 0)
+	Chk("popcount(1) = 1",                          stzenginebitspopccount(1), 1)
+	Chk("popcount(0b1011) = 3",                     stzenginebitspopccount(11), 3)
+	Chk("popcount(2^53 - 1) = 53",                  stzenginebitspopccount(9007199254740991), 53)
+	Chk("popcount(2^64 - 2^11) = 53 (the largest double below 2^64)", stzenginebitspopccount(18446744073709549568.0f), 53)
+	Chk("leading_zeros(0) = 64",                    stzenginebitsleadingzeros(0), 64)
+	Chk("leading_zeros(1) = 63",                    stzenginebitsleadingzeros(1), 63)
+	Chk("leading_zeros(2^52) = 11",                 stzenginebitsleadingzeros(4503599627370496), 11)
+	Chk("leading_zeros(2^63) = 0",                  stzenginebitsleadingzeros(9223372036854775808.0f), 0)
+	Chk("trailing_zeros(1) = 0",                    stzenginebitstrailingzeros(1), 0)
+	Chk("trailing_zeros(8) = 3",                    stzenginebitstrailingzeros(8), 3)
+	Chk("trailing_zeros(0) = 64",                   stzenginebitstrailingzeros(0), 64)
+	Chk("trailing_zeros(2^52) = 52",                stzenginebitstrailingzeros(4503599627370496), 52)
+	Chk("trailing_zeros(2^63) = 63",                stzenginebitstrailingzeros(9223372036854775808.0f), 63)
+	Chk("parity(0) = 0",                            stzenginebitsparity(0), 0)
+	Chk("parity(1) = 1",                            stzenginebitsparity(1), 1)
+	Chk("parity(3) = 0",                            stzenginebitsparity(3), 0)
+	Chk("parity(7) = 1",                            stzenginebitsparity(7), 1)
+	Chk("test(0b1010, 1) = 1",                      stzenginebitstest(10, 1), 1)
+	Chk("test(0b1010, 0) = 0",                      stzenginebitstest(10, 0), 0)
+	Chk("test(0, 64) = -1 (no bit 64)",             stzenginebitstest(0, 64), -1)
+	Chk("test(5, 100) = -1",                        stzenginebitstest(5, 100), -1)
+	Chk("test(2^52, 52) = 1",                       stzenginebitstest(4503599627370496, 52), 1)
+	Chk("test(2^63, 63) = 1",                       stzenginebitstest(9223372036854775808.0f, 63), 1)
+	Chk("highest_set(0b1010) = 3",                  stzenginebitshighestset(10), 3)
+	Chk("highest_set(0) = -1",                      stzenginebitshighestset(0), -1)
+	Chk("highest_set(1) = 0",                       stzenginebitshighestset(1), 0)
+	Chk("highest_set(2^52) = 52",                   stzenginebitshighestset(4503599627370496), 52)
+	Chk("highest_set(2^63) = 63",                   stzenginebitshighestset(9223372036854775808.0f), 63)
+	Chk("lowest_set(0b1010) = 1",                   stzenginebitslowestset(10), 1)
+	Chk("lowest_set(0) = -1",                       stzenginebitslowestset(0), -1)
+	Chk("lowest_set(12) = 2",                       stzenginebitslowestset(12), 2)
+	Chk("lowest_set(2^52) = 52",                    stzenginebitslowestset(4503599627370496), 52)
+end
+
+# ---- scene 2: manipulation (30) ---------------------------------------------------------------------------------------
+
+func SceneManipulation
+	Chk("set(0b1001, 1) = 0b1011",                  stzenginebitsset(9, 1), 11)
+	Chk("set(0, 63) = 2^63",                        stzenginebitsset(0, 63), 9223372036854775808.0f)
+	Chk("set(5, 64) = 5 (no bit 64)",               stzenginebitsset(5, 64), 5)
+	Chk("set(8, 3) = 8 (already set)",              stzenginebitsset(8, 3), 8)
+	Chk("clear(0b1010, 1) = 0b1000",                stzenginebitssclear(10, 1), 8)
+	Chk("clear(15, 64) = 15",                       stzenginebitssclear(15, 64), 15)
+	Chk("clear(2^63, 63) = 0",                      stzenginebitssclear(9223372036854775808.0f, 63), 0)
+	Chk("clear(15, 0) = 14",                        stzenginebitssclear(15, 0), 14)
+	Chk("toggle(0b1010, 1) = 0b1000",               stzenginebitstoggle(10, 1), 8)
+	Chk("toggle(0b1001, 1) = 0b1011",               stzenginebitstoggle(9, 1), 11)
+	Chk("toggle(0, 63) = 2^63",                     stzenginebitstoggle(0, 63), 9223372036854775808.0f)
+	Chk("toggle(7, 64) = 7",                        stzenginebitstoggle(7, 64), 7)
+	Chk("rotate_left(1, 2) = 4",                    stzenginebitsrotateleft(1, 2), 4)
+	Chk("rotate_left(1, 64) = 1 (amount mod 64)",   stzenginebitsrotateleft(1, 64), 1)
+	Chk("rotate_left(1, 66) = 4",                   stzenginebitsrotateleft(1, 66), 4)
+	Chk("rotate_left(1, 63) = 2^63",                stzenginebitsrotateleft(1, 63), 9223372036854775808.0f)
+	Chk("rotate_left(2^63, 1) = 1 (wraps)",         stzenginebitsrotateleft(9223372036854775808.0f, 1), 1)
+	Chk("rotate_left(3, 62) = 3 * 2^62",            stzenginebitsrotateleft(3, 62), 13835058055282163712.0f)
+	Chk("rotate_right(4, 2) = 1",                   stzenginebitsrotateright(4, 2), 1)
+	Chk("rotate_right(1, 1) = 2^63 (wraps)",        stzenginebitsrotateright(1, 1), 9223372036854775808.0f)
+	Chk("rotate_right(1, 64) = 1",                  stzenginebitsrotateright(1, 64), 1)
+	Chk("rotate_right(6, 1) = 3",                   stzenginebitsrotateright(6, 1), 3)
+	Chk("reverse(1) = 2^63",                        stzenginebitsreverse(1), 9223372036854775808.0f)
+	Chk("reverse(2^63) = 1",                        stzenginebitsreverse(9223372036854775808.0f), 1)
+	Chk("reverse(3) = 3 * 2^62",                    stzenginebitsreverse(3), 13835058055282163712.0f)
+	Chk("reverse(0) = 0",                           stzenginebitsreverse(0), 0)
+	Chk("byte_swap(1) = 2^56, an integer",          stzenginebitsbyteswap(1), 72057594037927936)
+	Chk("byte_swap(2^56) = 1",                      stzenginebitsbyteswap(72057594037927936), 1)
+	Chk("byte_swap(0x0102) = 0x0201 << 48, an integer", stzenginebitsbyteswap(258), 144396663052566528)
+	Chk("byte_swap(0xFF) = 0xFF << 56",             stzenginebitsbyteswap(255), 18374686479671623680.0f)
+end
+
+# ---- scene 3: extract and deposit (15) --------------------------------------------------------------------------------
+
+func SceneExtract
+	Chk("extract(0b10100, 2, 3) = 0b101",           stzenginebitsextract(20, 2, 3), 5)
+	Chk("extract(0xFF, 64, 1) = 0 (start past the end)", stzenginebitsextract(255, 64, 1), 0)
+	Chk("extract(0xFF, 4, 4) = 15",                 stzenginebitsextract(255, 4, 4), 15)
+	Chk("extract(0xFF, 4, 100) = 15 (count clamped)", stzenginebitsextract(255, 4, 100), 15)
+	Chk("extract(2^63, 63, 1) = 1",                 stzenginebitsextract(9223372036854775808.0f, 63, 1), 1)
+	Chk("extract(0xFF, 0, 0) = 0 (no bits)",        stzenginebitsextract(255, 0, 0), 0)
+	Chk("extract(2^53 - 1, 0, 64) = 2^53 - 1 (full mask)", stzenginebitsextract(9007199254740991, 0, 64), 9007199254740991)
+	Chk("extract(2^53 - 1, 60, 10) = 0",            stzenginebitsextract(9007199254740991, 60, 10), 0)
+	Chk("deposit(0, 0b111, 2, 3) = 0b11100",        stzenginebitsdeposit(0, 7, 2, 3), 28)
+	Chk("deposit(0xFF, 0, 0, 8) = 0",               stzenginebitsdeposit(255, 0, 0, 8), 0)
+	Chk("deposit(0, 1, 63, 1) = 2^63",              stzenginebitsdeposit(0, 1, 63, 1), 9223372036854775808.0f)
+	Chk("deposit(5, 7, 64, 3) = 5 (start past the end)", stzenginebitsdeposit(5, 7, 64, 3), 5)
+	Chk("deposit(0, 0xFF, 60, 8) = 0xF << 60 (count clamped)", stzenginebitsdeposit(0, 255, 60, 8), 17293822569102704640.0f)
+	Chk("deposit(0xFF, 0, 4, 0) = 0xFF (no bits)",  stzenginebitsdeposit(255, 0, 4, 0), 255)
+	Chk("deposit(0, 5, 0, 64) = 5 (full mask)",     stzenginebitsdeposit(0, 5, 0, 64), 5)
+end
+
+# ---- scene 4: texts in (12) -------------------------------------------------------------------------------------------
+
+func SceneBytes
+	Chk("popcount_bytes(FF 00 0F) = 12",            stzenginebitspopcountbytes(Char(255) + Char(0) + Char(15)), 12)
+	Chk("popcount_bytes(empty) = 0",                stzenginebitspopcountbytes(""), 0)
+	Chk("popcount_bytes(A) = 2",                    stzenginebitspopcountbytes("A"), 2)
+	Chk("popcount_bytes(ab) = 6",                   stzenginebitspopcountbytes("ab"), 6)
+	Chk("popcount_bytes(eight FF bytes) = 64",      stzenginebitspopcountbytes(Copy(Char(255), 8)), 64)
+	Chk("popcount_bytes(one 00 byte) = 0",          stzenginebitspopcountbytes(Char(0)), 0)
+	Chk("hamming(FF 00, 00 FF) = 16",               stzenginebitshammingdistance(Char(255) + Char(0), Char(0) + Char(255)), 16)
+	Chk("hamming(FF 00, FF) = -1 (lengths differ)", stzenginebitshammingdistance(Char(255) + Char(0), Char(255)), -1)
+	Chk("hamming(ab, a) = -1",                      stzenginebitshammingdistance("ab", "a"), -1)
+	Chk("hamming(abc, abc) = 0",                    stzenginebitshammingdistance("abc", "abc"), 0)
+	Chk("hamming(a, b) = 2",                        stzenginebitshammingdistance("a", "b"), 2)
+	Chk("hamming(empty, empty) = 0",                stzenginebitshammingdistance("", ""), 0)
+end
+
+# ---- scene 5: texts out and back (14) ---------------------------------------------------------------------------------
+
+func SceneBinaryStrings
+	Chk("to_binary_string(42) has 64 characters",   Len(stzenginebitstobinarystring(42)), 64)
+	Chk("to_binary_string(42) = 58 zeros + 101010", stzenginebitstobinarystring(42), Copy("0", 58) + "101010")
+	Chk("to_binary_string(0) = 64 zeros",           stzenginebitstobinarystring(0), Copy("0", 64))
+	Chk("to_binary_string(2^63) = 1 + 63 zeros",    stzenginebitstobinarystring(9223372036854775808.0f), "1" + Copy("0", 63))
+	Chk("from_binary_string(101010) = 42",          stzenginebitsfrombinarystring("101010"), 42)
+	Chk("from_binary_string(empty) = 0",            stzenginebitsfrombinarystring(""), 0)
+	Chk("from_binary_string(111) = 7",              stzenginebitsfrombinarystring("111"), 7)
+	Chk("from_binary_string(0001) = 1",             stzenginebitsfrombinarystring("0001"), 1)
+	Chk("from_binary_string(abc) = 0 (only 1 counts)", stzenginebitsfrombinarystring("abc"), 0)
+	Chk("from_binary_string(1 + 63 zeros) = 2^63",  stzenginebitsfrombinarystring("1" + Copy("0", 63)), 9223372036854775808.0f)
+	Chk("from_binary_string(1 + 64 zeros) = 2^63 (first 64 characters)", stzenginebitsfrombinarystring("1" + Copy("0", 64)), 9223372036854775808.0f)
+	Chk("round trip 42",                            stzenginebitsfrombinarystring(stzenginebitstobinarystring(42)), 42)
+	Chk("round trip 2^63",                          stzenginebitsfrombinarystring(stzenginebitstobinarystring(9223372036854775808.0f)), 9223372036854775808.0f)
+	Chk("round trip 2^53 - 1",                      stzenginebitsfrombinarystring(stzenginebitstobinarystring(9007199254740991)), 9007199254740991)
+end
+
+# ---- scene 6: a word from 2^53 to 2^63 - 1, exactly (6) ----------------------------------------------------------------
+# A Haro integer crosses as itself. A bridge that reads it as a double rounds it (2^63 - 1 becomes 2^63), and one that
+# answers a double rounds the answer.
+
+func SceneExactWords
+	Chk("set(2^53, 0) = 2^53 + 1, an integer exactly", stzenginebitsset(9007199254740992, 0), 9007199254740993)
+	Chk("popcount(2^63 - 1) = 63: the integer arrives exactly", stzenginebitspopccount(9223372036854775807), 63)
+	Chk("extract(2^63 - 1, 0, 64) = 2^63 - 1, an integer exactly", stzenginebitsextract(9223372036854775807, 0, 64), 9223372036854775807)
+	Chk("to_binary_string(2^63 - 1) = 0 + 63 ones", stzenginebitstobinarystring(9223372036854775807), "0" + Copy("1", 63))
+	Chk("from_binary_string(0 + 63 ones) = 2^63 - 1, an integer exactly", stzenginebitsfrombinarystring("0" + Copy("1", 63)), 9223372036854775807)
+	Chk("reverse(2^53 - 1) = 2^64 - 2^11, which a double holds exactly", stzenginebitsreverse(9007199254740991), 18446744073709549568.0f)
+end
+
+# ---- scene 7: the input rule (17) --------------------------------------------------------------------------------------
+# The cases are written in bits_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("popcount(-1): a negative is no unsigned word", "negative")
+	ChkRefused("popcount(1.5): a fraction is no word", "fraction")
+	ChkRefused("popcount(2^64): past the largest word", "past64")
+	ChkRefused("popcount(infinity)", "infinity")
+	ChkRefused("popcount(NaN)", "nan")
+	ChkRefused("test(5, -1): a negative is no bit position", "negbit")
+	ChkRefused("test(5, 2^32): past the largest u32", "bitpast32")
+	ChkRefused("rotate_left(1, -1): a negative is no amount", "negamount")
+	ChkRefused("extract(255, -1, 4): a negative is no start", "negstart")
+	ChkRefused("popcount(" + $tQ + "5" + $tQ + "): a text is no number", "text")
+	ChkRefused("popcount_bytes(5): a number is no text", "number")
+	ChkRefused("hamming(" + $tQ + "a" + $tQ + ", 5): a number is no text", "hamnumber")
+	ChkRefused("popcount(): the argument missing", "missing")
+	ChkRefused("popcount(1, 2): one argument too many", "extra")
+	ChkRefused("deposit(0, 7, 2): one argument missing", "depositmissing")
+	ChkRefused("set(1, 2, 3): one argument too many", "setextra")
+	ChkAnswer("after a refusal the library answers the next call: popcount(255) = 8", "after", "8")
+end
+
+# ---- scene 8: words no Haro number holds exactly (4) -------------------------------------------------------------------
+
+func SceneAnswerRule
+	ChkRefused("toggle(2^63, 0) = 2^63 + 1: no integer of Haro and no double holds it", "toggleodd")
+	ChkRefused("set(2^63 - 1, 63) = 2^64 - 1: refused, never answered as 2^64", "allones")
+	ChkRefused("from_binary_string(64 ones) = 2^64 - 1: refused", "fromones")
+	ChkRefused("rotate_left(2^62 + 1, 1) = 2^63 + 2: refused", "rotateodd")
+end

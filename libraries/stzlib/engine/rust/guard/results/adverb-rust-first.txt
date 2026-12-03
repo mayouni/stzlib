@@ -1,0 +1,124 @@
+adverb guard -- library: <rust-target>/release/stz_adverb.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_adverb_clear answers nothing
+  ok   stzengine_adverb_define answers 0, the first place
+  ok   stzengine_adverb_flags answers 1
+  ok   stzengine_adverb_has_flag answers 1
+  ok   stzengine_adverb_compose answers 1
+  ok   stzengine_adverb_count answers 1
+  ok   stzengine_adverb_init_defaults answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 1. define, flags, has_flag, compose --
+  ok   define(CS, 1) = 0: the first place
+  ok   flags(CS) = 1
+  ok   has_flag(CS, 1) = 1
+  ok   has_flag(CS, 2) = 0
+  ok   define(Z, 2) = 1: the next place
+  ok   compose(CS, Z) = 3
+  ok   define(CS, 2) = 0: redefined in its own place
+  ok   flags(CS) = 2: the new flags replace the old
+  ok   count = 2
+  ok   flags(UNKNOWN) = 0: not defined
+  ok   has_flag(UNKNOWN, 1) = 0
+  ok   compose(A, B) = 0: neither is defined
+  ok   compose(CS, UNKNOWN) = 2
+  ok   flags(cs) = 0: names are bytes, case counts
+  (scene wall time: 0 ms)
+
+-- Scene 2. a name of 1 to 32 bytes --
+  ok   define(the empty text, 1) = -1
+  ok   flags(the empty text) = 0
+  ok   define(a name of 32 bytes, 4) = 0
+  ok   flags(that name) = 4
+  ok   define(a name of 33 bytes, 4) = -1
+  ok   flags(the name of 33 bytes) = 0
+  ok   count = 1: the refused names were not defined
+  ok   define(e-acute, 8) = 1: a name of two bytes
+  ok   flags(e-acute) = 8
+  (scene wall time: 0 ms)
+
+-- Scene 3. flags are 32 bits that compose --
+  ok   define(CSXT, 1 + 64) = 0
+  ok   has_flag(CSXT, 1) = 1
+  ok   has_flag(CSXT, 64) = 1
+  ok   has_flag(CSXT, 32) = 0
+  ok   has_flag(CSXT, 65) = 1
+  ok   has_flag(CSXT, 96) = 1: 96 = 64 + 32, and any bit asked is enough
+  ok   has_flag(CSXT, 0) = 0: no bit asked
+  ok   define(NONE, 0) = 1: an adverb with no flags
+  ok   flags(NONE) = 0
+  ok   count = 2: it counts
+  ok   compose(NONE, CSXT) = 65
+  ok   define(ALL, 4294967295) = 2: all 32 bits
+  ok   flags(ALL) = 4294967295
+  ok   has_flag(ALL, 2147483648) = 1: the top bit
+  ok   compose(ALL, CSXT) = 4294967295
+  (scene wall time: 0 ms)
+
+-- Scene 4. clear, then define again --
+  ok   clear answers nothing
+  ok   count = 0 after clear
+  ok   flags(A) = 0 after clear
+  ok   define(A, 2) = 0: the first place again
+  ok   flags(A) = 2
+  ok   count = 1
+  ok   compose(A, A) = 0 after clear
+  ok   has_flag(A, 2) = 0 after clear
+  (scene wall time: 0 ms)
+
+-- Scene 5. the ten defaults --
+  ok   count = 10 after init_defaults
+  ok   flags(CS) = 1
+  ok   flags(XT) = 64
+  ok   flags(Q) = 32
+  ok   flags(IB) = 128
+  ok   flags(Z) = 2
+  ok   flags(ZZ) = 258
+  ok   flags(W) = 512
+  ok   flags(U) = 4
+  ok   flags(S) = 8
+  ok   flags(B) = 16
+  ok   has_flag(Q, 32) = 1: fluent
+  ok   has_flag(ZZ, 256) = 1: deep
+  ok   has_flag(ZZ, 2) = 1: reversed
+  ok   compose(CS, ZZ) = 259
+  ok   compose(Q, IB) = 160
+  ok   compose(XT, W) = 576
+  ok   define(CS, 1) = 0: CS is the first default
+  ok   define(B, 16) = 9: B is the tenth
+  ok   define(EXTRA, 1) = 10
+  ok   count = 11
+  ok   count = 10: init_defaults empties the table first
+  ok   flags(EXTRA) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 6. 64 adverbs --
+  ok   each of 64 defines answers its place, 0 to 63
+  ok   count = 64
+  ok   define(A65, 1) = -2: the table is full
+  ok   flags(A65) = 0
+  ok   define(A1, 7) = 0: a name that is there is redefined when full
+  ok   flags(A1) = 7
+  ok   flags(A64) = 64
+  ok   count = 64
+  (scene wall time: 0 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  ok   define(X, 1.5): a fraction is no flags -- REFUSED stzengine_adverb_define: argument 2 is 1.5, which is no whole number
+  ok   define(X, -1): a negative number is no u32 -- REFUSED stzengine_adverb_define: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   define(X, 4294967296): past the largest u32 -- REFUSED stzengine_adverb_define: argument 2 is 4294967296, outside the range of an unsigned 32-bit integer
+  ok   define(X, NaN) -- REFUSED stzengine_adverb_define: argument 2 is NaN, outside the range of a 64-bit integer
+  ok   define(7, 1): a number is no name -- REFUSED stzengine_adverb_define: argument 1 is a number where a text is wanted
+  ok   define(X, "1"): a text is no number -- REFUSED stzengine_adverb_define: argument 2 is a text where a number is wanted
+  ok   has_flag(CS, -1): a negative flag -- REFUSED stzengine_adverb_has_flag: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   compose(CS, 2): a number is no name -- REFUSED stzengine_adverb_compose: argument 2 is a number where a text is wanted
+  ok   define(X): one argument missing -- REFUSED stzengine_adverb_define: takes 2 arguments, and 1 was given
+  ok   count(1): one argument too many -- REFUSED stzengine_adverb_count: takes 0 arguments, and 1 was given
+  ok   a refused define defines nothing: count = 0
+  ok   after a refusal the library answers the next call: define(X, 1) = 0
+  (scene wall time: 300 ms)
+
+adverb guard: 96 passed, 0 failed, 0 not run, of 96 assertions
+ALL GREEN: 96 of 96

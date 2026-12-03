@@ -1,0 +1,17 @@
+# stz_url -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_url.zig's Reg table. A parsed URL crosses as a handle; the null handle 0 is "no URL" (what
+# parse answers for an empty text), which stzUrl.ring passes on, so the natives take it as Zig does.
+#
+# name                        function                                       answer
+stzengineurlparse             url::parse(bytes)                              -> optional<url::Url>
+stzengineurlfree              url::free(release<url::Url>)                   -> none
+stzengineurlisvalid           url::is_valid(nullable<url::Url>)              -> i32
+stzengineurlscheme            url::scheme(nullable<url::Url>)                -> bytes
+stzengineurlhost              url::host(nullable<url::Url>)                  -> bytes
+stzengineurlport              url::port(nullable<url::Url>)                  -> i32
+stzengineurlpath              url::path(nullable<url::Url>)                  -> bytes
+stzengineurlquery             url::query(nullable<url::Url>)                 -> bytes
+stzengineurlfragment          url::fragment(nullable<url::Url>)              -> bytes
+stzengineurluser              url::user(nullable<url::Url>)                  -> bytes
+stzengineurlpassword          url::password(nullable<url::Url>)              -> bytes
+stzengineurlreconstruct       url::reconstruct(nullable<url::Url>)           -> bytes

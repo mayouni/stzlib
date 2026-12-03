@@ -1,0 +1,36 @@
+crypto-zig-entityoverflow-evidence.txt -- an input on which the Zig crypto library stops the host (stzlib-rust batch 2, phase 2)
+
+CASE: stzenginexmltext("<r>a&#9999999999;b</r>", "r"): a decimal character reference of ten digits. xml.zig decodeEntity computes cp = cp * 10 + d in a u32 and overflows.
+
+RUN: STZ_CRYPTO_DLL=<library> haro crypto_probe.haro entityoverflow   (crypto_probe.haro: one call, ANSWER or REFUSED on one line, exit 0;
+     a library that stops the host writes no line and the process ends with the stop's code)
+
+== library: <shared-engine>/zig-out/bin/stz_crypto.dll
+== exit code: 3
+thread 19440 panic: integer overflow
+???:?:?: 0x7ffb2cf0c07f in ??? (stz_crypto.dll)
+???:?:?: 0x7ffb2ceed52d in ??? (stz_crypto.dll)
+???:?:?: 0x7ffb2cebd1c6 in ??? (stz_crypto.dll)
+???:?:?: 0x7ffb2cebfcfa in ??? (stz_crypto.dll)
+<haro>\vm\src\main.zig:7303:22: 0x7ff63ba35b99 in runFrom (haro_zcu.obj)
+                if (f(&buf, n_args, &out) != 0) {
+                     ^
+<haro>\vm\src\haro.zig:4618:29: 0x7ff63b9c6a31 in main (haro_zcu.obj)
+                try runImage(parts, argv[2]);
+                            ^
+<zig>\lib\std\start.zig:602:28: 0x7ff63b9eb93e in main (haro_zcu.obj)
+    return callMainWithArgs(@as(usize, @intCast(c_argc)), @as([*][*:0]u8, @ptrCast(c_argv)), envp);
+                           ^
+<zig>\lib\libc\mingw\crt\crtexe.c:259:0: 0x7ff63bb9000b in __tmainCRTStartup (crt2.obj)
+    mainret = _tmain (argc, argv, envp);
+
+<zig>\lib\libc\mingw\crt\crtexe.c:179:0: 0x7ff63bb9006b in mainCRTStartup (crt2.obj)
+  ret = __tmainCRTStartup ();
+
+???:?:?: 0x7ffb9115dda6 in ??? (KERNEL32.DLL)
+???:?:?: 0x7ffb92e79c5b in ??? (ntdll.dll)
+
+== library: <rust-target>/release/stz_crypto.dll
+== exit code: 0
+ANSWER a&#9999999999;b
+

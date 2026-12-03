@@ -1,0 +1,19 @@
+[package]
+name = "stz_tracectx"
+version = "0.1.0"
+description = "The Rust twin of the engine's tracectx group, behind Haro's seam: stz_tracectx.dll"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_tracectx"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+stz_seam = { path = "../seam" }
+
+[build-dependencies]
+stz_bridgegen = { path = "../bridgegen" }

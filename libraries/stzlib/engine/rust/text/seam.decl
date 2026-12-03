@@ -1,0 +1,17 @@
+# stz_text -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_text.zig's Reg table. Every text crosses as bytes: text.zig counts and cuts BYTES and
+# never needs UTF-8. The two readability scores answer a double (the bridge divides text.zig's hundredths by 100),
+# refused when the score times 100 passes a 32-bit integer, where Zig's @intFromFloat stops the host.
+#
+# name                               function                                answer
+stzenginetextparagraphcount          text::paragraph_count(bytes)            -> i32
+stzenginetextsplitparagraphs         text::split_paragraphs(bytes)           -> bytes
+stzenginetextsentencecount           text::sentence_count(bytes)             -> i32
+stzenginetextsplitsentences          text::split_sentences(bytes)            -> bytes
+stzenginetextwordcount               text::word_count(bytes)                 -> i32
+stzenginetextcharcount               text::char_count(bytes)                 -> i32
+stzenginetextlinecount               text::line_count(bytes)                 -> i32
+stzenginetextsyllablecount           text::syllable_count(bytes)             -> i32
+stzenginetextfleschreadingease       text::flesch_reading_ease(bytes)        -> f64?
+stzenginetextfleschkincaidgrade      text::flesch_kincaid_grade(bytes)       -> f64?
+stzenginetexttruncate                text::truncate(bytes, i32)              -> bytes

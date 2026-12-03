@@ -1,0 +1,97 @@
+# pool_refusal.haro -- one case of scenes 7 and 8 of pool_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 3, 2026-12-03). It loads the library STZ_POOL_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case here submits a job that touches the network.
+#
+#   haro pool_refusal.haro <case>
+
+LoadLib(SysGet("STZ_POOL_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xP = 0
+	xT = 0
+	if tCase = "destroytwice"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepooldestroy(xP)
+		xA = stzenginepooldestroy(xP)
+	elseif tCase = "stalepending"
+		xP = stzenginepoolcreate(1)
+		stzenginepooldestroy(xP)
+		xA = stzenginepoolpending(xP)
+	elseif tCase = "canceltwice"
+		xT = stzenginecancelcreate()
+		xA = stzenginecanceldestroy(xT)
+		xA = stzenginecanceldestroy(xT)
+	elseif tCase = "stalecancel"
+		xT = stzenginecancelcreate()
+		stzenginecanceldestroy(xT)
+		xA = stzenginecanceliscancelled(xT)
+	elseif tCase = "nohandle"
+		xA = stzenginepoolpending(12345)
+	elseif tCase = "foreign"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginecanceliscancelled(xP)
+	elseif tCase = "foreigntoken"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepoolsubmitwithcancel(xP, 7, "x", xP)
+	elseif tCase = "texthandle"
+		xA = stzenginepoolpending("p")
+	elseif tCase = "fracworkers"
+		xA = stzenginepoolcreate(1.5)
+	elseif tCase = "negworkers"
+		xA = stzenginepoolcreate(-1)
+	elseif tCase = "aboveu32"
+		xA = stzenginepoolcreate(4294967296)
+	elseif tCase = "negqueue"
+		xA = stzenginepoolcreatext(1, -1)
+	elseif tCase = "negkind"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepoolsubmit(xP, -1, "x")
+	elseif tCase = "numarg"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepoolsubmit(xP, 0, 42)
+	elseif tCase = "negid"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepoolpoll(xP, -1)
+	elseif tCase = "fracid"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepoolpoll(xP, 1.5)
+	elseif tCase = "negdeadline"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepoolpollwithdeadline(xP, 1, -5)
+	elseif tCase = "negtimeout"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepooldrain(xP, -1)
+	elseif tCase = "textid"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepoolpoll(xP, "1")
+	elseif tCase = "missing"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepoolsubmit(xP, 0)
+	elseif tCase = "extra"
+		xP = stzenginepoolcreate(1)
+		xA = stzenginepoolpending(xP, 1)
+	elseif tCase = "after"
+		xP = stzenginepoolcreate(1)
+		try
+			xA = stzenginepoolsubmit(xP, -1, "x")
+		catch e
+			xA = 0
+		end
+		xA = stzenginepoolsubmit(xP, 7, "x")
+	else
+		Raise("pool_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

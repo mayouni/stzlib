@@ -1,0 +1,102 @@
+# bytes_refusal.haro -- one case of scenes 6 to 8 of bytes_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 3, 2026-12-03). It loads the library STZ_BYTES_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro bytes_refusal.haro <case>
+
+LoadLib(SysGet("STZ_BYTES_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	xI = Pow(10, 400)
+	if tCase = "stale"
+		xH = stzenginebytesfrom("x")
+		stzenginebytesfree(xH)
+		xA = stzenginebytessize(xH)
+	elseif tCase = "freetwice"
+		xH = stzenginebytesfrom("x")
+		stzenginebytesfree(xH)
+		xA = "[" + stzenginebytesfree(xH) + "]"
+	elseif tCase = "nohandle"
+		xA = stzenginebytessize(12345)
+	elseif tCase = "texthandle"
+		xA = stzenginebytessize("abc")
+	elseif tCase = "fromnumber"
+		xA = stzenginebytesfrom(5)
+	elseif tCase = "attext"
+		xH = stzenginebytesfrom("ab")
+		xA = stzenginebytesat(xH, "1")
+	elseif tCase = "atfraction"
+		xH = stzenginebytesfrom("ab")
+		xA = stzenginebytesat(xH, 1.5)
+	elseif tCase = "atabovei32"
+		xH = stzenginebytesfrom("ab")
+		xA = stzenginebytesat(xH, 2147483648)
+	elseif tCase = "insertnumber"
+		xH = stzenginebytesfrom("ab")
+		xA = stzenginebytesinsert(xH, 1, 5)
+	elseif tCase = "fillabove255"
+		xH = stzenginebytesfrom("ab")
+		xA = stzenginebytesfill(xH, 256, 1)
+	elseif tCase = "fillnegbyte"
+		xH = stzenginebytesfrom("ab")
+		xA = stzenginebytesfill(xH, -1, 1)
+	elseif tCase = "fillnan"
+		xH = stzenginebytesfrom("ab")
+		xA = stzenginebytesfill(xH, xI - xI, 1)
+	elseif tCase = "missing"
+		xH = stzenginebytesfrom("ab")
+		xA = stzenginebytesat(xH)
+	elseif tCase = "extra"
+		xH = stzenginebytesfrom("ab")
+		xA = stzenginebytessize(xH, 1)
+	elseif tCase = "newextra"
+		xA = stzenginebytesnew(1)
+	elseif tCase = "after"
+		xH = stzenginebytesfrom("ab")
+		try
+			xA = stzenginebytesat(xH, 1.5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginebytesat(xH, 1)
+	elseif tCase = "removeneg"
+		xH = stzenginebytesfrom("abc")
+		xA = stzenginebytesremove(xH, 1, -1)
+	elseif tCase = "replaceneg"
+		xH = stzenginebytesfrom("abc")
+		xA = stzenginebytesreplace(xH, 1, -1, "x")
+	elseif tCase = "resizeneg"
+		xH = stzenginebytesfrom("abc")
+		xA = stzenginebytesresize(xH, -1)
+	elseif tCase = "fillneg"
+		xH = stzenginebytesfrom("abc")
+		xA = stzenginebytesfill(xH, 65, -1)
+	elseif tCase = "fillnegkeeps"
+		xH = stzenginebytesfrom("abc")
+		try
+			stzenginebytesfill(xH, 65, -1)
+		catch e
+			xA = 0
+		end
+		xA = stzenginebytesdata(xH)
+	elseif tCase = "removenegpos0"
+		xH = stzenginebytesfrom("abc")
+		stzenginebytesremove(xH, 0, -1)
+		xA = stzenginebytesdata(xH)
+	else
+		Raise("bytes_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

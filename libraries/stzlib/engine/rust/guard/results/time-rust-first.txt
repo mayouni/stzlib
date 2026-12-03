@@ -1,0 +1,54 @@
+time guard -- library: <rust-target>/release/stz_time.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetimenowms answers a time after 2020-01-01
+  ok   stzenginetimenowus answers a time after 2020-01-01
+  ok   stzenginetimenowns answers a time after 2020-01-01
+  ok   stzenginetimewallms answers a time after 2020-01-01
+  ok   stzenginetimesleepms(1) answers nothing
+  ok   stzenginetimeresolutionns answers 1, the resolution time.zig claims
+  (scene wall time: 2 ms)
+
+-- Scene 1. the wall clock, read as nowms, wallms and nowus --
+  ok   nowms lies between 2020-01-01 and 2100-01-01
+  ok   wallms lies between 2020-01-01 and 2100-01-01
+  ok   wallms, read between two nowms reads, lies between them: one clock
+  ok   nowus / 1000, read between two nowms reads, lies between them: one clock
+  ok   200 successive nowms reads never step back
+  (scene wall time: 0 ms)
+
+-- Scene 2. nowns: an integer of nanoseconds since 1970 --
+  ok   nowns has 19 digits, as a nanosecond count of 2001 to 2286 has
+  ok   nowns / 1000000, read between two nowms reads, lies between them: an integer, one clock
+  ok   across sleepms(20), nowns advances by at least 10,000,000 ns
+  ok   ...and by less than 10 s
+  (scene wall time: 20 ms)
+
+-- Scene 3. sleepms: it answers nothing, and the clock moves by what it slept --
+  ok   sleepms(50) answers nothing
+  ok   ...and nowms advanced by at least 40 ms
+  ok   ...and by less than 10 s
+  ok   across sleepms(30), nowus advances by at least 20,000 us
+  ok   sleepms(0) answers nothing
+  ok   ...and returns within a second
+  (scene wall time: 81 ms)
+
+-- Scene 4. the input rule: a value the type cannot hold is refused, never converted --
+  ok   sleepms(-1): below the smallest unsigned 64-bit integer -- REFUSED stzenginetimesleepms: argument 1 is -1, outside the range of an unsigned 64-bit integer
+  ok   sleepms(2.5): a fraction is no whole number of ms -- REFUSED stzenginetimesleepms: argument 1 is 2.5, which is no whole number
+  ok   sleepms(NaN) -- REFUSED stzenginetimesleepms: argument 1 is NaN, outside the range of an unsigned 64-bit integer
+  ok   sleepms(infinity) -- REFUSED stzenginetimesleepms: argument 1 is inf, outside the range of an unsigned 64-bit integer
+  ok   sleepms("10"): a text is no number -- REFUSED stzenginetimesleepms: argument 1 is a text where a number is wanted
+  ok   sleepms(20000000000000): its nanoseconds pass the largest unsigned 64-bit integer -- REFUSED stzenginetimesleepms: the engine could not compute this call: attempt to multiply with overflow
+  ok   sleepms(): one argument missing -- REFUSED stzenginetimesleepms: takes 1 argument, and 0 were given
+  ok   sleepms(1, 2): one argument too many -- REFUSED stzenginetimesleepms: takes 1 argument, and 2 were given
+  ok   nowms(1): one argument too many -- REFUSED stzenginetimenowms: takes 0 arguments, and 1 was given
+  ok   nowus(1): one argument too many -- REFUSED stzenginetimenowus: takes 0 arguments, and 1 was given
+  ok   nowns(1): one argument too many -- REFUSED stzenginetimenowns: takes 0 arguments, and 1 was given
+  ok   wallms(1): one argument too many -- REFUSED stzenginetimewallms: takes 0 arguments, and 1 was given
+  ok   resolutionns(1): one argument too many -- REFUSED stzenginetimeresolutionns: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: nowms after 2020-01-01
+  (scene wall time: 253 ms)
+
+time guard: 35 passed, 0 failed, 0 not run, of 35 assertions
+ALL GREEN: 35 of 35

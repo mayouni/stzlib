@@ -1,0 +1,13 @@
+# stz_ccode -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_ccode.zig's Reg table. A type id is an i32 (the bridge's @intFromFloat); a name or a
+# text is taken as bytes, as the Zig functions copy them.
+#
+# name                               function                                  answer
+stzengine_ccode_type_name            ccode::type_name(i32)                     -> text
+stzengine_ccode_sizeof               ccode::sizeof(i32)                        -> i32
+stzengine_ccode_is_keyword           ccode::is_keyword(bytes)                  -> i32
+stzengine_ccode_include              ccode::include(bytes, i32)                -> bytes
+stzengine_ccode_define               ccode::define(bytes, bytes)               -> bytes
+stzengine_ccode_typedef              ccode::typedef(i32, bytes)                -> bytes
+stzengine_ccode_struct_field         ccode::struct_field(i32, bytes)           -> bytes
+stzengine_ccode_escape_string        ccode::escape_string(bytes)               -> bytes

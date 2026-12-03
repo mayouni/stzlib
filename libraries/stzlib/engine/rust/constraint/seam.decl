@@ -1,0 +1,17 @@
+# stz_constraint -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the natives and the table
+# rpp_init registers. The order is the Reg table's of ring_bridge_constraint.zig.
+#
+# name                                    function                                     answer
+stzengine_constraint_add_range            constraint::add_range(bytes, f64, f64)       -> i32
+stzengine_constraint_add_not_empty        constraint::add_not_empty(bytes)             -> i32
+stzengine_constraint_add_min_len          constraint::add_min_len(bytes, i32)          -> i32
+stzengine_constraint_add_max_len          constraint::add_max_len(bytes, i32)          -> i32
+stzengine_constraint_check_range          constraint::check_range(i32, f64)            -> i32
+stzengine_constraint_check_not_empty      constraint::check_not_empty(i32, usize)      -> i32
+stzengine_constraint_check_min_len        constraint::check_min_len(i32, usize)        -> i32
+stzengine_constraint_check_max_len        constraint::check_max_len(i32, usize)        -> i32
+stzengine_constraint_last_violation       constraint::last_violation()                 -> bytes
+stzengine_constraint_name                 constraint::name(i32)                        -> bytes
+stzengine_constraint_count                constraint::count()                          -> i32
+stzengine_constraint_clear                constraint::clear()                          -> none

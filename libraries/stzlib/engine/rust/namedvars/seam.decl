@@ -1,0 +1,17 @@
+# stz_namedvars -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the natives and the table
+# rpp_init registers. The order is the Reg table's of ring_bridge_namedvars.zig.
+#
+# name                       function                                  answer
+stzengine_nv_set_int         namedvars::nv_set_int(bytes, i64)         -> i32
+stzengine_nv_set_float       namedvars::nv_set_float(bytes, f64)       -> i32
+stzengine_nv_set_string      namedvars::nv_set_string(bytes, bytes)    -> i32
+stzengine_nv_set_bool        namedvars::nv_set_bool(bytes, i32)        -> i32
+stzengine_nv_get_type        namedvars::nv_get_type(bytes)             -> i32
+stzengine_nv_get_int         namedvars::nv_get_int(bytes)              -> i64?
+stzengine_nv_get_float       namedvars::nv_get_float(bytes)            -> f64
+stzengine_nv_get_string      namedvars::nv_get_string(bytes)           -> bytes
+stzengine_nv_has             namedvars::nv_has(bytes)                  -> i32
+stzengine_nv_remove          namedvars::nv_remove(bytes)               -> i32
+stzengine_nv_count           namedvars::nv_count()                     -> i32
+stzengine_nv_clear           namedvars::nv_clear()                     -> none

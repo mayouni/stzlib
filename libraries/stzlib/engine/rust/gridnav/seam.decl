@@ -1,0 +1,14 @@
+# stz_gridnav -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_gridnav.zig's Reg table. Every number is an i32 (the bridge's @intFromFloat into the
+# gridnav functions' i32); set_pos and reset answer nothing, as their bridges.
+#
+# name                          function                                    answer
+stzenginegridcreate             gridnav::create(i32, i32)                   -> i32
+stzenginegridsetpos             gridnav::set_pos(i32, i32)                  -> none
+stzenginegridgetrow             gridnav::get_row()                          -> i32
+stzenginegridgetcol             gridnav::get_col()                          -> i32
+stzenginegridmove               gridnav::move_dir(i32)                      -> i32
+stzenginegridneighborcount      gridnav::neighbor_count()                   -> i32
+stzenginegridisvalid            gridnav::is_valid(i32, i32)                 -> i32
+stzenginegriddistance           gridnav::distance(i32, i32, i32, i32)       -> i32
+stzenginegridreset              gridnav::reset()                            -> none

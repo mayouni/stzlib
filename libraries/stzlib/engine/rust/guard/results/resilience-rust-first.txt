@@ -1,0 +1,151 @@
+resilience guard -- library: <rust-target>/release/stz_resilience.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineretrydelayms answers 82 for (0, 100, 5000, seed 42)
+  ok   stzengineratecreate answers a handle above 0
+  ok   stzengineratetrytake answers 1
+  ok   stzengineratewaitfor answers 0: the tokens are there
+  ok   stzenginerateavailable answers 1
+  ok   stzengineratedestroy answers nothing
+  ok   stzenginecircuitcreate answers a handle above 0
+  ok   stzenginecircuitcanpass answers 1
+  ok   stzenginecircuitrecordsuccess answers nothing
+  ok   stzenginecircuitrecordfailure answers nothing
+  ok   stzenginecircuitstate answers 1: one failure opened it
+  ok   stzenginecircuitreset answers nothing
+  ok   stzenginecircuitdestroy answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 1. retry_delay_ms with a seed: the Zig draw, exactly --
+  ok   (0, 0, 1000, 1) = 0: a base of 0
+  ok   (5, 0, 1000, 1) = 0
+  ok   (3, 100, 0, 7) = 0: a max of 0 leaves no window
+  ok   (0, 100, 5000, 42) = 82: window 100
+  ok   (3, 100, 5000, 42) = 652: window 800
+  ok   (20, 100, 5000, 42) = 4072: window cut to 5000
+  ok   (4294967295, 100, 5000, 42) = 4072: the largest attempt, the same window
+  ok   (1, 1, 1000, 1) = 2: window 2
+  ok   (0, 1, 1000, 123) = 1: window 1
+  ok   (0, 7000, 5000, 9) = 2995: a base past the max is cut to it
+  ok   (2, 250, 100000, 2026) = 427: window 1000
+  ok   (10, 100, 5000, 7) = 276: window 5000
+  ok   (0, 1000, 1000, 99) = 173: window 1000, at the max
+  ok   (5, 3, 1000, 2^63 - 1) = 61: window 96, the largest seed
+  ok   (3, 100, 5000, 42) again = 652: a seed answers the same delay
+  ok   (62, 1, 2^63 - 1, 5) = 1346717793744191239: window 2^62, answered exactly
+  (scene wall time: 0 ms)
+
+-- Scene 2. retry_delay_ms with the seed 0: a draw inside the window --
+  ok   50 draws with the seed 0 and a window of 800 all fall in 0 to 800
+  ok   50 draws with the seed 0 and a window of 1 are each 0 or 1
+  ok   51 draws with the seed 0 and a window of 1,000,000 are not all one value
+  ok   (0, 0, 1000, 0) = 0: a base of 0 draws nothing
+  (scene wall time: 0 ms)
+
+-- Scene 3. a rate limiter that refills nothing: exact tokens --
+  ok   a new bucket of 5 holds 5
+  ok   try_take(2) = 1
+  ok   available = 3
+  ok   try_take(4) = 0: more than the bucket holds now
+  ok   available = 3: a denied take takes nothing
+  ok   try_take(3) = 1
+  ok   available = 0
+  ok   try_take(0) = 1: no token is always there
+  ok   try_take(1) = 0
+  ok   wait_for(2) = 0: the tokens are there, no wait
+  ok   available = 3 after wait_for took 2
+  ok   a bucket of 0 holds 0
+  ok   try_take(1) from it = 0
+  ok   wait_for(0) from it = 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. a rate limiter that refills --
+  ok   bucket of 3 refilling 1 a second: take 1 = 1
+  ok   take 1 = 1
+  ok   take 1 = 1
+  ok   a fourth take 1 = 0: no whole token has come back
+  ok   bucket of 2 refilling 1,000 a second: take 2 = 1
+  ok   after 50 ms it is full again, cut at its capacity: available = 2
+  ok   take 2 = 1
+  ok   wait_for(1) on the empty bucket waits from 1 to 1,000 ms
+  (scene wall time: 56 ms)
+
+-- Scene 5. a circuit breaker: closed, open, reset, success --
+  ok   a new breaker is closed: state 0
+  ok   can_pass = 1
+  ok   state 0 after 2 failures of 3
+  ok   can_pass = 1
+  ok   state 1 after the third: open
+  ok   can_pass = 0: 1,000 ms have not passed
+  ok   state 1: a failure while open changes nothing
+  ok   state 0 after reset
+  ok   can_pass = 1 after reset
+  ok   2 failures then a success: state 0
+  ok   2 more failures: state 0, the success forgot the earlier ones
+  ok   the third in a row: state 1
+  ok   a success closes even an open breaker: state 0
+  ok   threshold 0 means 5: state 0 after 4 failures
+  ok   state 1 after the fifth
+  ok   reset 0 means 5,000 ms: can_pass = 0
+  ok   threshold 1 opens on the first failure: state 1
+  (scene wall time: 0 ms)
+
+-- Scene 6. a circuit breaker: half-open after its reset time --
+  ok   2 failures of 2: state 1
+  ok   can_pass = 0 at once
+  ok   after 150 ms of a 100 ms reset: can_pass = 1
+  ok   state 2: half-open
+  ok   can_pass = 1 again: half-open lets calls through
+  ok   a failure while half-open opens it again: state 1
+  ok   can_pass = 0: its 100 ms start again
+  ok   after 150 ms more: can_pass = 1
+  ok   state 2
+  ok   a success while half-open closes it: state 0
+  ok   can_pass = 1
+  (scene wall time: 320 ms)
+
+-- Scene 7. the null handle 0 is no object --
+  ok   try_take(0, 1) = 0
+  ok   wait_for(0, 1) = 0
+  ok   available(0) = 0
+  ok   ratedestroy(0) answers nothing
+  ok   can_pass(0) = 0
+  ok   state(0) = -1
+  ok   record_success(0) answers nothing
+  ok   record_failure(0) answers nothing
+  ok   circuitreset(0) answers nothing
+  ok   circuitdestroy(0) answers nothing
+  ok   available(the empty text) = 0: no object either
+  ok   state(the empty text) = -1
+  (scene wall time: 0 ms)
+
+-- Scene 8. handles: destroyed, foreign, not a handle --
+  ok   a second ratedestroy of the same handle releases nothing and answers nothing
+  ok   try_take on a destroyed limiter's handle -- REFUSED stzengineratetrytake: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   a second circuitdestroy of the same handle releases nothing and answers nothing
+  ok   state on a destroyed breaker's handle -- REFUSED stzenginecircuitstate: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   try_take(12345, 1): a number that is no handle -- REFUSED stzengineratetrytake: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   ratedestroy(a circuit breaker's handle): a handle to another kind of object, refused before anything is released -- REFUSED stzengineratedestroy: argument 1 is a handle to another kind of object
+  ok   try_take("h", 1): a text where a handle is wanted -- REFUSED stzengineratetrytake: argument 1 is a text where a handle is wanted
+  (scene wall time: 168 ms)
+
+-- Scene 9. the input rule: a value the type cannot hold is refused, never converted --
+  ok   retry(1.5, 100, 5000, 1): a fraction of an attempt -- REFUSED stzengineretrydelayms: argument 1 is 1.5, which is no whole number
+  ok   retry(-1, 100, 5000, 1): a negative attempt -- REFUSED stzengineretrydelayms: argument 1 is -1, outside the range of an unsigned 32-bit integer
+  ok   retry(4294967296, 100, 5000, 1): past the largest u32 -- REFUSED stzengineretrydelayms: argument 1 is 4294967296, outside the range of an unsigned 32-bit integer
+  ok   retry(0, -100, 5000, 1): a negative base -- REFUSED stzengineretrydelayms: argument 2 is -100, outside the range of an unsigned 64-bit integer
+  ok   retry(0, 100, 5000, NaN): a NaN seed -- REFUSED stzengineretrydelayms: argument 4 is NaN, outside the range of an unsigned 64-bit integer
+  ok   retry(0, 100, 5000, 2^64): past the largest u64 -- REFUSED stzengineretrydelayms: argument 4 is 18446744073709552000, outside the range of an unsigned 64-bit integer
+  ok   retry(0, "100", 5000, 1): a text is no number -- REFUSED stzengineretrydelayms: argument 2 is a text where a number is wanted
+  ok   ratecreate(-1, 0): a negative capacity -- REFUSED stzengineratecreate: argument 1 is -1, outside the range of an unsigned 32-bit integer
+  ok   try_take(h, -1): a negative count -- REFUSED stzengineratetrytake: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   try_take(h, 2.5): a fraction of a token -- REFUSED stzengineratetrytake: argument 2 is 2.5, which is no whole number
+  ok   circuitcreate(3, -1): a negative reset time -- REFUSED stzenginecircuitcreate: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   ratecreate(3): one argument missing -- REFUSED stzengineratecreate: takes 2 arguments, and 1 was given
+  ok   circuitstate(h, 1): one argument too many -- REFUSED stzenginecircuitstate: takes 1 argument, and 2 were given
+  ok   wait_for(1) on a bucket that refills nothing and is empty: never, so refused -- REFUSED stzengineratewaitfor: the bucket refills no tokens, so 1 can never be taken
+  ok   a refused take takes nothing, and the library answers the next call: try_take(h, 1) = 1
+  (scene wall time: 410 ms)
+
+resilience guard: 117 passed, 0 failed, 0 not run, of 117 assertions
+ALL GREEN: 117 of 117

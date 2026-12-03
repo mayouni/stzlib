@@ -1,0 +1,355 @@
+# display_guard.haro -- the frozen host guard of the display group, on haro.exe
+#
+# WHAT THIS IS. The 8 names a stz_display library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/display.zig and ring_bridge_display.zig
+# at stzlib 9f08c4dec, from display.zig's own test blocks, from Zig 0.15.2's std/fmt/float.zig (which display.zig's
+# "{d:.[1]}" calls), and computed by hand.
+#
+# The contract as those files write it:
+#   - format_number writes a double with 0 to 15 decimals (a count below 0 is 0, above 15 is 15) the way Zig 0.15.2
+#     does: it takes the SHORTEST decimal digits that read back as the double (ryu), then rounds them half UP at the
+#     last decimal asked -- so 0.125 gives 0.13 and 2.675 gives 2.68, and 1e23 gives 1 and 23 zeros; infinity is inf;
+#   - format_int_grouped puts a separator byte (passed as its code: 44 is the comma) every group_size digits from the
+#     right; format_percent is format_number of the value times 100, then %; format_bytes divides by 1024 up to PB,
+#     with no decimal for bytes and one for the others;
+#   - bar_chart fills width * value / max places (cut, not rounded) with one byte and the rest with another; a value
+#     below 0 is 0 and above max is max; progress_bar is [, # and -, ] in width bytes;
+#   - tree_prefix and ruler answer UTF-8 box-drawing characters of 3 BYTES each (Char(226), Char(148) and one more),
+#     so their lengths in bytes are three times their lengths in characters.
+#
+# Scene 7 asks for answers longer than the bridge's buffers (256 bytes for tree_prefix, 4,096 for the others), which
+# the Zig bridge writes past: each runs in a child process (display_refusal.haro) and is answered whole. Scene 8, in
+# children too: a value a parameter's type cannot hold is refused, never converted; the smallest i64 is refused
+# (its negation overflows, where Zig stops the host), the largest is answered (an integer crosses exactly; Zig reads
+# it as the double 2^63 and stops); a NaN ratio is refused; the library answers after a refusal. Scene 1's last-but-one
+# check asks for 67 bytes, which Zig's 64-byte buffer answers as "".
+#
+# THE LAW. This file and display_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03),
+# made before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_DISPLAY_DLL=<library under test> haro display_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 116 -- 8 for the seam, 22 + 12 + 6 + 12 + 20 + 17 in scenes 1 to 6, 4 in scene 7, 15 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 116
+$tDll = SysGet("STZ_DISPLAY_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_DISPLAY_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "display guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$xInf = Pow(10, 400)
+# the five box-drawing characters display.zig writes, 3 bytes each
+$tPipe = Char(226) + Char(148) + Char(130)
+$tTee = Char(226) + Char(148) + Char(156)
+$tElbow = Char(226) + Char(148) + Char(148)
+$tDash = Char(226) + Char(148) + Char(128)
+$tCross = Char(226) + Char(148) + Char(188)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 and 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. format_number, rounded as Zig 0.15.2 rounds", 1)
+Scene("2. format_int_grouped", 2)
+Scene("3. format_percent", 3)
+Scene("4. format_bytes", 4)
+Scene("5. bar_chart and progress_bar", 5)
+Scene("6. tree_prefix and ruler, 3 bytes a character", 6)
+Scene("7. answers past the bridge's buffers, whole", 7)
+Scene("8. the input rule, and the ends of i64", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "display guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneNumber()
+		elseif nWhich = 2
+			SceneGrouped()
+		elseif nWhich = 3
+			ScenePercent()
+		elseif nWhich = 4
+			SceneBytes()
+		elseif nWhich = 5
+			SceneBars()
+		elseif nWhich = 6
+			SceneTree()
+		elseif nWhich = 7
+			SceneLong()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "display_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine_display") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (8) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	vCalls = [
+		["stzengine_display_format_number", "3.14"], ["stzengine_display_format_int_grouped", "1,234,567"],
+		["stzengine_display_format_percent", "50.0%"], ["stzengine_display_format_bytes", "1.5 KB"],
+		["stzengine_display_bar_chart", "####...."], ["stzengine_display_progress_bar", "[#####-----]"],
+		["stzengine_display_tree_prefix", $tElbow + $tDash + $tDash + " "], ["stzengine_display_ruler", $tPipe + $tPipe + $tPipe]
+	]
+	nCalls = Len(vCalls)
+	for i = 1 to nCalls
+		tName = vCalls[i][1]
+		try
+			xGot = SeamCall(tName)
+			Chk(tName + " answers", xGot, vCalls[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + tName + " raised: " + e
+		end
+	end
+end
+
+func SeamCall(tName)
+	if tName = "stzengine_display_format_number"
+		return stzengine_display_format_number(3.14159f, 2)
+	elseif tName = "stzengine_display_format_int_grouped"
+		return stzengine_display_format_int_grouped(1234567, 44, 3)
+	elseif tName = "stzengine_display_format_percent"
+		return stzengine_display_format_percent(0.5f, 1)
+	elseif tName = "stzengine_display_format_bytes"
+		return stzengine_display_format_bytes(1536)
+	elseif tName = "stzengine_display_bar_chart"
+		return stzengine_display_bar_chart(5, 10, 8, 35, 46)
+	elseif tName = "stzengine_display_progress_bar"
+		return stzengine_display_progress_bar(5, 10, 12)
+	elseif tName = "stzengine_display_tree_prefix"
+		return stzengine_display_tree_prefix(1, 1)
+	end
+	return stzengine_display_ruler(3, 1)
+end
+
+# ---- scene 1: format_number (22) -------------------------------------------------------------------------------------------
+# Each line names the shortest digits Zig rounds, and the digit after the last decimal asked that decides it.
+
+func SceneNumber
+	Chk("3.14159 to 2 (display.zig's test): 3.14", stzengine_display_format_number(3.14159f, 2), "3.14")
+	Chk("42.789 to 0 (display.zig's test): 43", stzengine_display_format_number(42.789f, 0), "43")
+	Chk("3.14 to -5: decimals below 0 are 0, so 3", stzengine_display_format_number(3.14f, -5), "3")
+	Chk("1.0 to 100: decimals above 15 are 15", stzengine_display_format_number(1.0f, 100), "1.000000000000000")
+	Chk("0.125 to 2: digits 125, the 5 rounds up: 0.13", stzengine_display_format_number(0.125f, 2), "0.13")
+	Chk("2.5 to 0: 3", stzengine_display_format_number(2.5f, 0), "3")
+	Chk("-2.5 to 0: -3", stzengine_display_format_number(-2.5f, 0), "-3")
+	Chk("1.005 to 2: digits 1005 (the double is a little below), 1.01", stzengine_display_format_number(1.005f, 2), "1.01")
+	Chk("2.675 to 2: digits 2675, 2.68", stzengine_display_format_number(2.675f, 2), "2.68")
+	Chk("1234.5678 to 2: 1234.57", stzengine_display_format_number(1234.5678f, 2), "1234.57")
+	Chk("0.0 to 2: 0.00", stzengine_display_format_number(0.0f, 2), "0.00")
+	Chk("-0.001 to 2: the sign stays, -0.00", stzengine_display_format_number(-0.001f, 2), "-0.00")
+	Chk("0.0006 to 2: 0.00", stzengine_display_format_number(0.0006f, 2), "0.00")
+	Chk("0.006 to 2: 0.01", stzengine_display_format_number(0.006f, 2), "0.01")
+	Chk("9.995 to 2: digits 9995, 10.00", stzengine_display_format_number(9.995f, 2), "10.00")
+	Chk("100.0 to 1: 100.0", stzengine_display_format_number(100.0f, 1), "100.0")
+	Chk("1e23 to 0: its shortest digits are 1, so 1 and 23 zeros", stzengine_display_format_number(100000000000000000000000.0f, 0), "1" + Copy("0", 23))
+	Chk("0.1 to 15: 0.100000000000000", stzengine_display_format_number(0.1f, 15), "0.100000000000000")
+	Chk("infinity: inf", stzengine_display_format_number($xInf, 2), "inf")
+	Chk("minus infinity: -inf", stzengine_display_format_number(-$xInf, 2), "-inf")
+	Chk("1e50 to 15: 67 bytes, whole (Zig's 64-byte buffer answers empty)", stzengine_display_format_number(100000000000000000000000000000000000000000000000000.0f, 15), "1" + Copy("0", 50) + "." + Copy("0", 15))
+	Chk("the integer 7 to 1: 7.0", stzengine_display_format_number(7, 1), "7.0")
+end
+
+# ---- scene 2: format_int_grouped (12) --------------------------------------------------------------------------------------
+# codes: 32 space, 44 comma, 46 point, 95 underscore
+
+func SceneGrouped
+	Chk("1234567 by 3 with , (display.zig's test)", stzengine_display_format_int_grouped(1234567, 44, 3), "1,234,567")
+	Chk("-1234567 (display.zig's test)", stzengine_display_format_int_grouped(-1234567, 44, 3), "-1,234,567")
+	Chk("0 (display.zig's test)", stzengine_display_format_int_grouped(0, 44, 3), "0")
+	Chk("a group of 0 (display.zig's test): empty", stzengine_display_format_int_grouped(1234, 44, 0), "")
+	Chk("a group of -1 (display.zig's test): empty", stzengine_display_format_int_grouped(1234, 44, -1), "")
+	Chk("999: no separator", stzengine_display_format_int_grouped(999, 44, 3), "999")
+	Chk("1000: 1,000", stzengine_display_format_int_grouped(1000, 44, 3), "1,000")
+	Chk("12345678 by 4 with _", stzengine_display_format_int_grouped(12345678, 95, 4), "1234_5678")
+	Chk("123456 by 2 with a space", stzengine_display_format_int_grouped(123456, 32, 2), "12 34 56")
+	Chk("12 by 1 with .", stzengine_display_format_int_grouped(12, 46, 1), "1.2")
+	Chk("2^53 + 1, exactly: 9,007,199,254,740,993", stzengine_display_format_int_grouped(9007199254740993, 44, 3), "9,007,199,254,740,993")
+	Chk("5 by 100: 5", stzengine_display_format_int_grouped(5, 44, 100), "5")
+end
+
+# ---- scene 3: format_percent (6) -------------------------------------------------------------------------------------------
+
+func ScenePercent
+	Chk("0.856 to 1 (display.zig's test): 85.6%", stzengine_display_format_percent(0.856f, 1), "85.6%")
+	Chk("0.0 to 1 (display.zig's test): 0.0%", stzengine_display_format_percent(0.0f, 1), "0.0%")
+	Chk("1.0 to 0 (display.zig's test): 100%", stzengine_display_format_percent(1.0f, 0), "100%")
+	Chk("0.5 to 1: 50.0%", stzengine_display_format_percent(0.5f, 1), "50.0%")
+	Chk("-0.125 to 2: -12.50%", stzengine_display_format_percent(-0.125f, 2), "-12.50%")
+	Chk("infinity: inf%", stzengine_display_format_percent($xInf, 1), "inf%")
+end
+
+# ---- scene 4: format_bytes (12) --------------------------------------------------------------------------------------------
+
+func SceneBytes
+	Chk("1536 (display.zig's test): 1.5 KB", stzengine_display_format_bytes(1536), "1.5 KB")
+	Chk("0 (display.zig's test): 0 B", stzengine_display_format_bytes(0), "0 B")
+	Chk("1 (display.zig's test): 1 B", stzengine_display_format_bytes(1), "1 B")
+	Chk("1024 (display.zig's test): 1.0 KB", stzengine_display_format_bytes(1024), "1.0 KB")
+	Chk("-1536 (display.zig's test): -1.5 KB", stzengine_display_format_bytes(-1536), "-1.5 KB")
+	Chk("1023: 1023 B", stzengine_display_format_bytes(1023), "1023 B")
+	Chk("1280, 1.25 KB: digits 125, 1.3 KB", stzengine_display_format_bytes(1280), "1.3 KB")
+	Chk("2^20: 1.0 MB", stzengine_display_format_bytes(1048576), "1.0 MB")
+	Chk("1.5 * 2^30: 1.5 GB", stzengine_display_format_bytes(1610612736), "1.5 GB")
+	Chk("2^40: 1.0 TB", stzengine_display_format_bytes(1099511627776), "1.0 TB")
+	Chk("2^50: 1.0 PB", stzengine_display_format_bytes(1125899906842624), "1.0 PB")
+	Chk("2^60: 1024.0 PB, no unit past PB", stzengine_display_format_bytes(1152921504606846976), "1024.0 PB")
+end
+
+# ---- scene 5: bar_chart and progress_bar (20) ------------------------------------------------------------------------------
+# codes: 32 space, 35 #, 46 ., 61 =
+
+func SceneBars
+	Chk("bar 7 of 10 in 10 (display.zig's test)", stzengine_display_bar_chart(7.0f, 10.0f, 10, 35, 46), "#######...")
+	Chk("bar 5 of 10 in 8", stzengine_display_bar_chart(5, 10, 8, 35, 46), "####....")
+	Chk("bar 1 of 4 in 10: 2.5 places, cut to 2", stzengine_display_bar_chart(1, 4, 10, 61, 32), "==        ")
+	Chk("bar -5 of 10 in 5 (display.zig's test): none filled", stzengine_display_bar_chart(-5, 10, 5, 35, 46), ".....")
+	Chk("bar 15 of 10 in 5 (display.zig's test): all filled", stzengine_display_bar_chart(15, 10, 5, 35, 46), "#####")
+	Chk("bar in width 0 (display.zig's test): empty", stzengine_display_bar_chart(5, 10, 0, 35, 46), "")
+	Chk("bar of max 0 (display.zig's test): empty", stzengine_display_bar_chart(5, 0, 10, 35, 46), "")
+	Chk("bar of max -1: empty", stzengine_display_bar_chart(5, -1, 10, 35, 46), "")
+	Chk("bar infinity of 10 in 4: all filled", stzengine_display_bar_chart($xInf, 10, 4, 35, 46), "####")
+	Chk("bar 5 of infinity in 4: none filled", stzengine_display_bar_chart(5, $xInf, 4, 35, 46), "....")
+	Chk("progress 5 of 10 in 12 (display.zig's test)", stzengine_display_progress_bar(5, 10, 12), "[#####-----]")
+	Chk("progress 10 of 10 (display.zig's test)", stzengine_display_progress_bar(10, 10, 12), "[##########]")
+	Chk("progress 0 of 10 (display.zig's test)", stzengine_display_progress_bar(0, 10, 12), "[----------]")
+	Chk("progress in width 1 (display.zig's test): empty", stzengine_display_progress_bar(5, 10, 1), "")
+	Chk("progress in width 2 (display.zig's test): empty", stzengine_display_progress_bar(5, 10, 2), "")
+	Chk("progress of total 0 (display.zig's test): empty", stzengine_display_progress_bar(5, 0, 10), "")
+	Chk("progress 1 of 3 in 12: 3.33 places, cut to 3", stzengine_display_progress_bar(1, 3, 12), "[###-------]")
+	Chk("progress -4 of 10 in 7: none", stzengine_display_progress_bar(-4, 10, 7), "[-----]")
+	Chk("progress 20 of 10 in 7: all", stzengine_display_progress_bar(20, 10, 7), "[#####]")
+	Chk("progress 1 of 2 in 3: half a place, cut to 0", stzengine_display_progress_bar(1, 2, 3), "[-]")
+end
+
+# ---- scene 6: tree_prefix and ruler (17) -----------------------------------------------------------------------------------
+
+func SceneTree
+	Chk("tree_prefix(2, 0) (display.zig's test): pipe, 3 spaces, tee, 2 dashes, a space", stzengine_display_tree_prefix(2, 0), $tPipe + "   " + $tTee + $tDash + $tDash + " ")
+	Chk("tree_prefix(1, 1) (display.zig's test): elbow, 2 dashes, a space", stzengine_display_tree_prefix(1, 1), $tElbow + $tDash + $tDash + " ")
+	Chk("tree_prefix(3, 1)", stzengine_display_tree_prefix(3, 1), $tPipe + "   " + $tPipe + "   " + $tElbow + $tDash + $tDash + " ")
+	Chk("tree_prefix(1, 7): any is_last but 0 is last", stzengine_display_tree_prefix(1, 7), $tElbow + $tDash + $tDash + " ")
+	Chk("tree_prefix(1, -1): last too", stzengine_display_tree_prefix(1, -1), $tElbow + $tDash + $tDash + " ")
+	Chk("tree_prefix(0, 0) (display.zig's test): empty", stzengine_display_tree_prefix(0, 0), "")
+	Chk("tree_prefix(-2, 1): empty", stzengine_display_tree_prefix(-2, 1), "")
+	Chk("tree_prefix(2, 0) is 16 BYTES (8 characters)", Len(stzengine_display_tree_prefix(2, 0)), 16)
+	Chk("ruler(10, 5): major at 0 and 5, mid at the even places", stzengine_display_ruler(10, 5), $tPipe + $tDash + $tCross + $tDash + $tCross + $tPipe + $tCross + $tDash + $tCross + $tDash)
+	Chk("ruler(10, 5) is 30 BYTES (display.zig's test)", Len(stzengine_display_ruler(10, 5)), 30)
+	Chk("ruler(5, -1): a major of 0 or less is 10 (display.zig's test: 15 bytes)", stzengine_display_ruler(5, -1), $tPipe + $tDash + $tDash + $tDash + $tDash)
+	Chk("ruler(10, 0): major 10, mid at 5", stzengine_display_ruler(10, 0), $tPipe + $tDash + $tDash + $tDash + $tDash + $tCross + $tDash + $tDash + $tDash + $tDash)
+	Chk("ruler(3, 1): every place major", stzengine_display_ruler(3, 1), $tPipe + $tPipe + $tPipe)
+	Chk("ruler(4, 2): no mid below a major of 4", stzengine_display_ruler(4, 2), $tPipe + $tDash + $tPipe + $tDash)
+	Chk("ruler(4, 3)", stzengine_display_ruler(4, 3), $tPipe + $tDash + $tDash + $tPipe)
+	Chk("ruler(0, 5) (display.zig's test): empty", stzengine_display_ruler(0, 5), "")
+	Chk("ruler(1, 4): one major", stzengine_display_ruler(1, 4), $tPipe)
+end
+
+# ---- scene 7: answers past the bridge's buffers, in children (4) -----------------------------------------------------------
+# Each child answers the LENGTH in bytes of the text it got. The cases are written in display_refusal.haro.
+
+func SceneLong
+	ChkAnswer("tree_prefix(50, 1): 49 * 6 + 10 = 304 bytes (the bridge's buffer is 256)", "treedeep", "304")
+	ChkAnswer("ruler(2000, 10): 6,000 bytes", "rulerwide", "6000")
+	ChkAnswer("bar_chart(1, 2, 5000, #, .): 5,000 bytes", "barwide", "5000")
+	ChkAnswer("progress_bar(1, 2, 5000): 5,000 bytes", "progresswide", "5000")
+end
+
+# ---- scene 8: the input rule and the ends of i64, in children (15) ---------------------------------------------------------
+
+func SceneRefusals
+	ChkRefused("format_int_grouped(-2^63, , , 3): its negation passes the largest i64", "groupedmin")
+	ChkRefused("format_bytes(-2^63): its negation passes the largest i64", "bytesmin")
+	ChkAnswer("format_bytes(2^63 - 1): the double 2^63, 8192.0 PB", "bytesmax", "8192.0 PB")
+	ChkAnswer("format_int_grouped(2^63 - 1, , , 3), exactly", "groupedmax", "9,223,372,036,854,775,807")
+	ChkRefused("bar_chart(NaN, 10, 4, #, .): the ratio is NaN", "barnan")
+	ChkRefused("bar_chart(infinity, infinity, 4, #, .): infinity over infinity is NaN", "barinfinf")
+	ChkRefused("format_int_grouped(1, 256, 3): no byte has the code 256", "sep256")
+	ChkRefused("bar_chart(1, 2, 4, -1, .): no byte has the code -1", "fillneg")
+	ChkRefused("format_number(1.5, 0.5): a fraction is no i32", "decfrac")
+	ChkRefused("format_number(1.5, NaN)", "decnan")
+	ChkRefused("format_number(" + $tQ + "1.5" + $tQ + ", 2): a text where a number is wanted", "textnum")
+	ChkRefused("ruler(3000000000, 5): past the largest i32", "widthabove")
+	ChkRefused("format_number(1.5): one argument missing", "missing")
+	ChkRefused("tree_prefix(1, 1, 1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: format_int_grouped(1000, , , 3) = 1,000", "after", "1,000")
+end

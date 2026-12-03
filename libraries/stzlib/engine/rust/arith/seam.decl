@@ -1,0 +1,10 @@
+# stz_arith -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_arith.zig's Reg table.
+#
+# The expression crosses as bytes (gs, gss); the default as a double (gn), NaN and the infinities included, since the
+# group only hands it back. Both answer a double: the value, or 0 (eval) or the default (evald) when the expression
+# has none.
+#
+# name                        function                                answer
+stzenginearitheval            arith::eval(bytes)                      -> f64
+stzenginearithevald           arith::eval_default(bytes, f64)         -> f64

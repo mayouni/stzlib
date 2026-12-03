@@ -1,0 +1,14 @@
+# stz_embed -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_embed.zig's Reg table. The feature table is the process's, as the Zig file's `var`.
+#
+# name                              function                                 answer
+stzengineembedversionmajor          embed::version_major()                   -> u32
+stzengineembedversionminor          embed::version_minor()                   -> u32
+stzengineembedversionpatch          embed::version_patch()                   -> u32
+stzengineembedversionstring         embed::version_string()                  -> text
+stzengineembedbuildos               embed::build_os()                        -> text
+stzengineembedbuildarch             embed::build_arch()                      -> text
+stzengineembedregisterfeature       embed::register_feature(bytes, i32)      -> i32
+stzengineembedhasfeature            embed::has_feature(bytes)                -> i32
+stzengineembedfeaturecount          embed::feature_count()                   -> u32
+stzengineembedclearfeatures         embed::clear_features()                  -> none

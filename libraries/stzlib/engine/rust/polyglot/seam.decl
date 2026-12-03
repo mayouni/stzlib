@@ -1,0 +1,8 @@
+# stz_polyglot -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_treesitter.zig's Reg table (stzlib 9f08c4dec; the entry file stz_polyglot_entry.zig
+# imports that bridge). A language and a source are read as bytes, as the bridge reads them (gs/gss): tree-sitter
+# reads any bytes, and the records carry the source's own bytes. The answer is the line protocol, whole.
+#
+# name                             function                                   answer
+stzenginepolyglotparse             polyglot::parse(bytes, bytes)              -> bytes?
+stzenginepolyglotparsepython       polyglot::parse_python(bytes)              -> bytes?

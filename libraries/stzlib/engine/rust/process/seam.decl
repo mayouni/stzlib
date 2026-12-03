@@ -1,0 +1,45 @@
+# stz_process -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_process.zig's Reg table. A grant is the number boundary.zig hands out, 1 to 16 (the
+# bridge's id helper: @intFromFloat into an i64), not an object in Haro's handle table. A name, a path, a command line
+# and a file are texts read as bytes (its str helper). A count, a size in MB, a wait in ms and a limit are i64 (its
+# @intFromFloat of num); the processor seconds and the two flags it tests against 0 are finite numbers (its num). A
+# yes or no is answered 1 or 0 (its retBool).
+#
+# name                              function                                        answer
+stzengineboundarynew                boundary::new(bytes)                            -> i64
+stzengineboundaryread               boundary::add_read(i64, bytes)                  -> i32
+stzengineboundarywrite              boundary::add_write(i64, bytes)                 -> i32
+stzengineboundarynetwork            boundary::set_network(i64, finite)              -> i32
+stzengineboundarycapability         boundary::add_capability(i64, bytes)            -> i32
+stzengineboundarychildren           boundary::set_children(i64, i64)                -> i32
+stzengineboundarymemory             boundary::set_memory(i64, i64)                  -> i32
+stzengineboundaryprocessor          boundary::set_processor(i64, finite)            -> i32
+stzengineboundaryoutput             boundary::set_output(i64, bytes, bytes)         -> i32
+stzengineboundaryenvkeep            boundary::keep_env(i64, bytes)                  -> i32
+stzengineboundarystart              boundary::start(i64, bytes)                     -> i64
+stzengineboundarywait               boundary::wait(i64, i64)                        -> i64
+stzengineboundaryend                boundary::end(i64)                              -> i64
+stzengineboundaryfree               boundary::free(i64)                             -> i32
+stzengineboundarypid                boundary::pid(i64)                              -> i64
+stzengineboundaryexitcode           boundary::exit_code(i64)                        -> f64
+stzengineboundarypeakmb             boundary::peak_mb(i64)                          -> f64
+stzengineboundarywallms             boundary::wall_ms(i64)                          -> f64
+stzengineboundarygrantms            boundary::grant_ms(i64)                         -> f64
+stzengineboundarygranted            boundary::granted(i64)                          -> i64
+stzengineboundarymessages           boundary::messages(i64)                         -> bytes
+stzengineboundaryerror              boundary::error_text(i64)                       -> bytes
+stzengineboundaryhasrule            boundary::has_rule(bytes, bytes)                -> i64
+stzengineboundaryrevoke             boundary::revoke(bytes, bytes)                  -> i64
+stzengineboundarydeleteprofile      boundary::delete_profile(bytes)                 -> i64
+stzengineboundaryprofile            boundary::ensure_profile(bytes)                 -> i64
+stzengineboundarygrantpath          boundary::grant_path(bytes, bytes, finite)      -> i64
+stzengineboundaryrulesleft          boundary::rules_left(bytes, bytes, i64)         -> i64
+stzengineboundarywalked             boundary::walked_count()                        -> i64
+stzengineprocesspid                 process::pid()                                  -> i64
+stzengineprocessuptimens            process::uptime_ns()                            -> f64
+stzengineprocessuptimems            process::uptime_ms()                            -> f64
+stzengineprocessuptimes             process::uptime_s()                             -> f64
+stzengineprocessarch                process::arch()                                 -> bytes
+stzengineprocessos                  process::os()                                   -> bytes
+stzengineprocessendian              process::endian()                               -> i32
+stzengineprocessptrsize             process::ptr_size()                             -> i32

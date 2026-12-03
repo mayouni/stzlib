@@ -1,0 +1,92 @@
+SUPPLEMENTARY RUN, NOT THE OFFICIAL FIGURE: a scratch copy of the testsrv guard frozen at c37bb8240 with only scene 1's call removed,
+because on the Zig library scene 1 hangs (a second listener shares the port through SO_REUSEADDR, and stop never returns;
+TESTSRV-REUSEADDR-HANG-01). The official Zig run is testsrv-zig-aa2898dda-releasesafe.txt. Run 2026-12-03 by a helper of the desk.
+
+testsrv guard -- library: <shared-engine>/zig-out/bin/stz_testsrv.dll
+  HTTP client on: <shared-engine>/zig-out/bin/stz_tcp.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetestsrvdoorprobe answers 1 or 0
+  ok   stzenginetestsrvdoormissed answers a count from 0
+  ok   stzenginetestserverstart(0) answers a port from 1 to 65535
+  ok   stzenginetestserverstop answers 0
+  (scene wall time: 3 ms)
+
+-- Scene 2. the routes, each answer compared whole --
+  ok   GET / = 200 ok
+  ok   any other path = 200 ok: /anything/else
+  ok   the query is part of the path: /headers?x=1 = 200 ok
+  ok   /status/404 = status 404
+  ok   /status/201 = status 201
+  ok   /status/abc, no number: status 200
+  ok   /status/ with nothing after it: status 200
+  ok   /status/+204: a sign is taken, status 204
+  ok   /headers = 200 headers, X-Test-Header: softanza
+  ok   POST /echo of hello world: the body back, X-Method: POST
+  ok   PUT /echo of nothing: an empty body, X-Method: PUT
+  ok   /big/10 = 10 x
+  ok   /big/0 = an empty body
+  ok   /big/1_000: _ between digits is taken, 1000 x
+  ok   /big/100000 = 100,000 x, written in pieces of 64 KB
+  ok   /redirect/3 = 302 to /redirect/2
+  ok   /redirect/0 = 200 redirected
+  ok   /redirect/x, no number, read as 0 = 200 redirected
+  ok   /auth with no Authorization = 401 and its challenge
+  ok   /auth with Authorization = 200 authed
+  ok   a header's name in any case: aUtHoRiZaTiOn = 200 authed
+  ok   /setcookie = 200 set, Set-Cookie: sid=abc123
+  ok   /checkcookie with Cookie: sid=abc123 = that value
+  ok   a header's value is trimmed of spaces and tabs
+  ok   /checkcookie with no Cookie = none
+  ok   /reqheaders: the request's header block back, X-Seen-Key: its X-Key
+  ok   /reqheaders with no X-Key: X-Seen-Key: none
+  ok   /reqheaders with two X-Key: the first is read
+  ok   /slow/100 = 200 slow
+  ok   ...after at least 80 ms
+  ok   a request whose header block does not end within 64 KB gets no answer
+  ok   while /slow/400 waits on one connection, GET / on another is answered
+  ok   ...in less than 300 ms: one thread per connection
+  ok   then /slow/400 answers 200 slow
+  (scene wall time: 540 ms)
+
+-- Scene 3. what a fixed buffer must not lose --
+  FAIL POST /echo of 100,000 bytes: all 100,000 back -- got [HTTP/1.1 200 OK\r\nContent-Length: 65472\r\nConnection: close\r\nX-Method: POST\r\n\r\n], wanted [HTTP/1.1 200 OK\r\nContent-Length: 100000\r\nConnection: close\r\nX-Method: POST\r\n\r\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb... (100078 bytes)]
+  FAIL a method of 60 bytes on /echo: X-Method carries all 60 -- got [HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n], wanted [HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\nX-Method: MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM\r\n\r\n]
+  FAIL an X-Key of 600 bytes on /reqheaders: answered, X-Seen-Key whole -- got [], wanted [HTTP/1.1 200 OK\r\nContent-Length: 654\r\nConnection: close\r\nX-Seen-Key: kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk... (1327 bytes)]
+  FAIL an X-Key of 10,000 bytes on /reqheaders: answered, X-Seen-Key whole -- got [HTTP/1.1 200 OK\r\nContent-Length: 10054\r\nConnection: close\r\n\r\nGET /reqheaders HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Key: kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk... (10115 bytes)], wanted [HTTP/1.1 200 OK\r\nContent-Length: 10054\r\nConnection: close\r\nX-Seen-Key: kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk... (20129 bytes)]
+  (scene wall time: 5 ms)
+
+-- Scene 4. the door in this process: an answer of 0 is counted as missed --
+  ok   a probe answers 1 (written) or 0 (missed)
+  ok   missed grows by 1 - the answer
+  ok   20 more probes answer as the first: the door is looked for once
+  ok   ...and missed grows by 20 times (1 - the answer)
+  (scene wall time: 0 ms)
+
+-- Scene 5. the door with stz_seclog in the process --
+  ok   stz_seclog loaded before the library: written, 1 record, 0 missed
+  ok   stz_seclog loaded after the library, before the first probe: written, 1 record, 0 missed
+  ok   50 probes: 50 written, 50 records, 0 missed
+  (scene wall time: 54 ms)
+
+-- Scene 6. two requests that must not stop the host --
+  FAIL GET /status/70000, a status no u16 holds: the server lives on, GET / answers ok -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER ok]
+  FAIL a Content-Length of 18446744073709551615: the server lives on, GET / answers ok -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER ok]
+  (scene wall time: 56 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL start(70000): past the largest u16 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL start(-1): below the smallest u16 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL start(8080.5): a fraction is no port -- got ANSWER 8080, wanted a refusal naming the function
+  FAIL start("0"): a text is no number -- got ANSWER 60308, wanted a refusal naming the function
+  FAIL start(): one argument missing -- got ANSWER 60309, wanted a refusal naming the function
+  FAIL start(0, 1): one argument too many -- got ANSWER 60310, wanted a refusal naming the function
+  FAIL stop(1): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  FAIL doorprobe(42, "x"): a number where a text is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL doorprobe("x", 42): a number where a text is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL doorprobe("x"): one argument missing -- got ANSWER 1, wanted a refusal naming the function
+  FAIL doormissed(1): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  FAIL after a refusal the library answers the next call: start(0) answers a port -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1]
+  (scene wall time: 341 ms)
+
+testsrv guard: 45 passed, 18 failed, 11 not run, of 74 assertions

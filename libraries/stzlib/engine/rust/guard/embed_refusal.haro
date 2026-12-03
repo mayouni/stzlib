@@ -1,0 +1,51 @@
+# embed_refusal.haro -- one case of scene 6 of embed_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_EMBED_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro embed_refusal.haro <case>
+
+LoadLib(SysGet("STZ_EMBED_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "fraction"
+		xA = stzengineembedregisterfeature("x", 1.5)
+	elseif tCase = "abovei32"
+		xA = stzengineembedregisterfeature("x", 3000000000)
+	elseif tCase = "nan"
+		xI = Pow(10, 400)
+		xA = stzengineembedregisterfeature("x", xI - xI)
+	elseif tCase = "infinity"
+		xA = stzengineembedregisterfeature("x", Pow(10, 400))
+	elseif tCase = "numbername"
+		xA = stzengineembedregisterfeature(42, 1)
+	elseif tCase = "textflag"
+		xA = stzengineembedregisterfeature("x", "1")
+	elseif tCase = "missing"
+		xA = stzengineembedregisterfeature("x")
+	elseif tCase = "extra"
+		xA = stzengineembedhasfeature("x", 1)
+	elseif tCase = "extranone"
+		xA = stzengineembedversionmajor(1)
+	elseif tCase = "after"
+		try
+			xA = stzengineembedregisterfeature("x", 1.5)
+		catch e
+			xA = 0
+		end
+		xA = stzengineembedfeaturecount()
+	else
+		Raise("embed_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

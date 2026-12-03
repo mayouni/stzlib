@@ -1,0 +1,116 @@
+uuid guard -- library: <shared-engine>/zig-out/bin/stz_uuid.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineuuidv4 answers a text of 36 bytes
+  ok   stzengineuuidv4compact answers a text of 32 bytes
+  ok   stzengineuuidisvalid answers 1 for 550e8400-e29b-41d4-a716-446655440000
+  ok   stzengineuuidversion answers 4 for 550e8400-e29b-41d4-a716-446655440000
+  ok   stzengineuuidnil answers the nil UUID
+  ok   stzengineuuidcompare answers 0 for a UUID and itself
+  (scene wall time: 1 ms)
+
+-- Scene 1. one v4: its shape and its relations --
+  ok   36 bytes
+  ok   dashes at bytes 9, 14, 19 and 24
+  ok   the version digit at byte 15 is 4
+  ok   the variant digit at byte 20 is 8, 9, a or b
+  ok   the other 32 bytes are lowercase hex digits
+  ok   is_valid answers 1 for it
+  ok   version answers 4 for it
+  ok   compare answers 0 for it and itself
+  ok   compare answers 0 for it and its upper case
+  ok   is_valid answers 1 for its upper case
+  (scene wall time: 0 ms)
+
+-- Scene 2. one compact v4: its shape --
+  ok   32 bytes
+  ok   no dash
+  ok   the version digit at byte 13 is 4
+  ok   the variant digit at byte 17 is 8, 9, a or b
+  ok   all 32 bytes are lowercase hex digits
+  (scene wall time: 0 ms)
+
+-- Scene 3. 200 draws of each form --
+  ok   200 v4 answers, each of v4's shape
+  ok   no two of the 200 v4 answers are equal
+  ok   all four variant digits 8, 9, a, b are seen among the 200
+  ok   the first digit takes more than 8 of its 16 values among the 200
+  ok   200 compact answers, each of the compact shape
+  ok   no two of the 200 compact answers are equal
+  (scene wall time: 4 ms)
+
+-- Scene 4. is_valid: a version-4 UUID of 36 bytes, either case --
+  ok   is_valid(550e8400-e29b-41d4-a716-446655440000) = 1
+  ok   is_valid of its upper case = 1
+  ok   is_valid(nil) = 0: its version digit is 0
+  ok   is_valid(not-a-uuid-at-all-definitely-not-36) = 0 (uuid.zig's test)
+  ok   35 bytes = 0
+  ok   37 bytes = 0
+  ok   an empty text = 0
+  ok   x where the first dash stands = 0
+  ok   a dash where a digit stands = 0
+  ok   g, no hex digit, at the end = 0
+  ok   version digit 1 = 0
+  ok   variant digit c = 0
+  ok   variant digit 7 = 0
+  ok   variant digit 8 = 1
+  ok   variant digit 9 = 1
+  ok   variant digit B, upper case = 1
+  ok   upper and lower case mixed = 1
+  ok   36 dashes = 0
+  ok   36 bytes ending in a two-byte letter = 0
+  (scene wall time: 0 ms)
+
+-- Scene 5. version: the digit at byte 15 of any text of 15 bytes or more --
+  ok   version(550e8400-e29b-41d4-a716-446655440000) = 4
+  ok   version digit 1 = 1
+  ok   version digit 7 = 7
+  ok   version(nil) = 0
+  ok   15 bytes ending in 5 = 5
+  ok   18 bytes, no UUID, digit 9 at byte 15 = 9
+  ok   14 bytes = -1
+  ok   an empty text = -1
+  ok   x at byte 15 = -1
+  ok   A at byte 15, a hex digit but no decimal one = -1
+  (scene wall time: 0 ms)
+
+-- Scene 6. compare: 36 bytes each, A to F read as a to f, -2 for any other length --
+  ok   a UUID and itself = 0 (uuid.zig's test)
+  ok   a UUID and its upper case = 0 (uuid.zig's test)
+  ok   ...000 before ...001 = -1
+  ok   ...001 after ...000 = 1
+  ok   the first differing byte decides: 650e...000 after 550e...000 = 1
+  ok   nil before any other = -1
+  ok   F read as f, after e = 1
+  ok   G is not folded: G (71) before g (103) = -1
+  ok   any two texts of 36 bytes: 36 z after 36 y = 1
+  ok   35 bytes and 36 = -2
+  ok   36 bytes and 37 = -2
+  ok   36 bytes and an empty text = -2
+  ok   two empty texts = -2
+  (scene wall time: 0 ms)
+
+-- Scene 7. nil --
+  ok   nil = 00000000-0000-0000-0000-000000000000 (uuid.zig's test)
+  ok   nil is 36 bytes
+  ok   is_valid(nil) = 0
+  ok   version(nil) = 0
+  ok   a second nil compares 0 with the first
+  (scene wall time: 0 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL is_valid(42): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL version(42): a number where a text is wanted -- got ANSWER -1, wanted a refusal naming the function
+  FAIL compare(550e8400-e29b-41d4-a716-446655440000, 42): a number where a text is wanted -- got ANSWER -2, wanted a refusal naming the function
+  FAIL compare(42, 550e8400-e29b-41d4-a716-446655440000): a number where a text is wanted -- got ANSWER -2, wanted a refusal naming the function
+  FAIL is_valid([1, 2]): a list where a text is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL is_valid(): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL compare(550e8400-e29b-41d4-a716-446655440000): one argument missing -- got ANSWER -2, wanted a refusal naming the function
+  FAIL is_valid(550e8400-e29b-41d4-a716-446655440000, 550e8400-e29b-41d4-a716-446655440000): one argument too many -- got ANSWER 1, wanted a refusal naming the function
+  FAIL v4(1): one argument too many -- got ANSWER be25bca7-bdfe-444a-9989-040c1d31eeab, wanted a refusal naming the function
+  FAIL v4compact(1): one argument too many -- got ANSWER e11939d900f64aeaa7924b58d47961b9, wanted a refusal naming the function
+  FAIL nil(1): one argument too many -- got ANSWER 00000000-0000-0000-0000-000000000000, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: is_valid = 1
+  (scene wall time: 222 ms)
+
+uuid guard: 75 passed, 11 failed, 0 not run, of 86 assertions

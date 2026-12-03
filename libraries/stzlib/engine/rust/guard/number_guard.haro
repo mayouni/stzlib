@@ -1,0 +1,852 @@
+# number_guard.haro -- the frozen host guard of the number group, on haro.exe
+#
+# WHAT THIS IS. The 48 names a stz_number library registers with Haro, called as stzNumber, stkSciNumber and the
+# binary, octal and hex number classes call them, and compared with values fixed BEFORE either library ran: read from
+# engine/src/number.zig and ring_bridge_number.zig at stzlib 9f08c4dec (its 53 test blocks first) and computed by hand,
+# with a calculator for the big integers and for number.zig's own floating-point steps in to_scientific (its
+# std.math.pow by repeated squaring, its digit loop).
+#
+# The contract as number.zig and its bridge write it: a big integer is an engine object that crosses as a HANDLE in
+# Haro's one table, and every arithmetic call answers a new one (or 0 when there is none: an operand that is no big
+# integer, a text that is no number). Division truncates toward 0 and the remainder takes the dividend's sign; gcd is
+# on magnitudes; pow(a, 0) is 1. A number text is read with an optional leading -, _ between digits skipped, and the
+# digits of its base in either case; written in lower case. The null handle 0 is "no big integer": arithmetic answers
+# 0, compare answers 0 (so equals answers 1), is_zero 1, to_string "0". Two names are registered with a letter fewer
+# than the operation (stzenginebigintoint, stzenginebigintostringbase), and the guard calls them as registered.
+#
+# Scenes 7 to 9 run each case in a child process (number_refusal.haro, on the same haro), so a library that STOPS the
+# host on such a value is seen as an exit code, and the guard goes on:
+#   7  HANDLES. A freed big integer's handle, a number that is no handle and a text are refused, never read as "no big
+#      integer"; a second free releases nothing. 4 cases.
+#   8  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a fraction, a text where a number
+#      is wanted and the reverse, a number past the range (an i64, a u32 exponent, a u8 base or shift), NaN, infinity
+#      where a scientific notation is asked, a missing or an extra argument -- is refused with an error Haro can catch,
+#      never converted. 19 cases, and 1 check that the library still answers after a refusal.
+#   9  AN ANSWER THE TYPE CANNOT HOLD, OR NONE. to_int and from_base past the i64 range are refused (number.zig answers
+#      0); a division or remainder by 0 is refused; gcd, lcm, digit_count, digit_sum and reverse_digits whose arithmetic
+#      passes i64 are refused (number.zig stops the host); is_palindrome of a number whose reverse passes i64 answers 0;
+#      lshift(1, 63) answers -2^63. 12 cases.
+# Scene 6 asks for texts of 5001 and 20001 characters whole: the bridge writes them into a buffer of 4096.
+#
+# THE LAW. This file and number_refusal.haro are FROZEN at their first commit (stzlib-rust batch 3, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_NUMBER_DLL=<absolute path of the library> haro number_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 341 -- 48 for the seam, 257 in scenes 1 to 6, 4 in scene 7, 20 in scene 8, 12 in scene 9.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 341
+$tDll = SysGet("STZ_NUMBER_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_NUMBER_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "number guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 to 9, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the test blocks of number.zig", 1)
+Scene("2. big integers past i64", 2)
+Scene("3. the null handle 0 is no big integer", 3)
+Scene("4. the i64 utilities past their test blocks", 4)
+Scene("5. scientific notation and the shortest plain decimal", 5)
+Scene("6. texts past 4096 characters come back whole", 6)
+Scene("7. a freed, unknown or text handle is refused", 7)
+Scene("8. the input rule: a value the type cannot hold is refused, never converted", 8)
+Scene("9. an answer the type cannot hold, or none, is refused", 9)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "number guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneTests()
+		elseif nWhich = 2
+			SceneBig()
+		elseif nWhich = 3
+			SceneNull()
+		elseif nWhich = 4
+			SceneUtilities()
+		elseif nWhich = 5
+			SceneScientific()
+		elseif nWhich = 6
+			SceneWhole()
+		elseif nWhich = 7
+			SceneHandles()
+		elseif nWhich = 8
+			SceneInputRule()
+		else
+			SceneAnswerRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# a big integer's handle read back as its decimal text
+func Txt(xH)
+	return stzenginebiginttostring(xH)
+end
+
+# a big integer from an i64
+func Big(nValue)
+	return stzenginebigintfromint(nValue)
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "number_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	tLow = Lower(tGot)
+	bNamed = SubStr(tLow, "stzenginebigint") > 0 or SubStr(tLow, "stzenginenumber") > 0
+	if Left(tGot, 8) = "REFUSED " and bNamed and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (48) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. A name that
+# answers a big integer is asked for a handle above 0, so this scene does not lean on to_string.
+
+func SceneSeam
+	xA = 0
+	xB = 0
+	xT = 0
+	try
+		xA = stzenginebigintfromint(100)
+		bLive = xA > 0
+		Chk("stzenginebigintfromint answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintfromint raised: " + e
+	end
+	try
+		xB = stzenginebigintfromstring("200")
+		bLive = xB > 0
+		Chk("stzenginebigintfromstring answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintfromstring raised: " + e
+	end
+	try
+		bLive = stzenginebigintadd(xA, xB) > 0
+		Chk("stzenginebigintadd answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintadd raised: " + e
+	end
+	try
+		bLive = stzenginebigintsub(xA, xB) > 0
+		Chk("stzenginebigintsub answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintsub raised: " + e
+	end
+	try
+		bLive = stzenginebigintmul(xA, xB) > 0
+		Chk("stzenginebigintmul answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintmul raised: " + e
+	end
+	try
+		bLive = stzenginebigintdiv(xB, xA) > 0
+		Chk("stzenginebigintdiv answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintdiv raised: " + e
+	end
+	try
+		bLive = stzenginebigintmod(xB, xA) > 0
+		Chk("stzenginebigintmod answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintmod raised: " + e
+	end
+	try
+		bLive = stzenginebigintgcd(xA, xB) > 0
+		Chk("stzenginebigintgcd answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintgcd raised: " + e
+	end
+	try
+		bLive = stzenginebigintnegate(xA) > 0
+		Chk("stzenginebigintnegate answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintnegate raised: " + e
+	end
+	try
+		bLive = stzenginebigintabs(xA) > 0
+		Chk("stzenginebigintabs answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintabs raised: " + e
+	end
+	try
+		bLive = stzenginebigintpow(xA, 2) > 0
+		Chk("stzenginebigintpow answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintpow raised: " + e
+	end
+	try
+		Chk("stzenginebigintcompare answers", stzenginebigintcompare(xA, xB), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintcompare raised: " + e
+	end
+	try
+		Chk("stzenginebigintequals answers", stzenginebigintequals(xA, xA), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintequals raised: " + e
+	end
+	try
+		Chk("stzenginebigintiszero answers", stzenginebigintiszero(xA), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintiszero raised: " + e
+	end
+	try
+		Chk("stzenginebigintisnegative answers", stzenginebigintisnegative(xA), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintisnegative raised: " + e
+	end
+	try
+		Chk("stzenginebigintoint answers", stzenginebigintoint(xA), 100)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintoint raised: " + e
+	end
+	try
+		Chk("stzenginebiginttostring answers", stzenginebiginttostring(xB), "200")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebiginttostring raised: " + e
+	end
+	try
+		Chk("stzenginebigintostringbase answers", stzenginebigintostringbase(xA, 16), "64")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintostringbase raised: " + e
+	end
+	try
+		bLive = stzenginebigintclone(xA) > 0
+		Chk("stzenginebigintclone answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintclone raised: " + e
+	end
+	try
+		Chk("stzenginebigintbitcount answers", stzenginebigintbitcount(xA), 7)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintbitcount raised: " + e
+	end
+	try
+		Chk("stzenginenumbergcd answers", stzenginenumbergcd(12, 18), 6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbergcd raised: " + e
+	end
+	try
+		Chk("stzenginenumberlcm answers", stzenginenumberlcm(4, 6), 12)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberlcm raised: " + e
+	end
+	try
+		Chk("stzenginenumberisprime answers", stzenginenumberisprime(7), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberisprime raised: " + e
+	end
+	try
+		bLive = stzenginenumberfactorial(5) > 0
+		Chk("stzenginenumberfactorial answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberfactorial raised: " + e
+	end
+	try
+		bLive = stzenginenumberfibonacci(10) > 0
+		Chk("stzenginenumberfibonacci answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberfibonacci raised: " + e
+	end
+	try
+		Chk("stzenginenumberisperfect answers", stzenginenumberisperfect(28), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberisperfect raised: " + e
+	end
+	try
+		Chk("stzenginenumberdigitcount answers", stzenginenumberdigitcount(12345), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberdigitcount raised: " + e
+	end
+	try
+		Chk("stzenginenumberdigitsum answers", stzenginenumberdigitsum(123), 6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberdigitsum raised: " + e
+	end
+	try
+		Chk("stzenginenumberreversedigits answers", stzenginenumberreversedigits(123), 321)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberreversedigits raised: " + e
+	end
+	try
+		Chk("stzenginenumberispalindrome answers", stzenginenumberispalindrome(121), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberispalindrome raised: " + e
+	end
+	try
+		bLive = stzenginebigintfromstringbase("ff", 16) > 0
+		Chk("stzenginebigintfromstringbase answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintfromstringbase raised: " + e
+	end
+	try
+		Chk("stzenginenumbertobase answers", stzenginenumbertobase(255, 16), "ff")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbertobase raised: " + e
+	end
+	try
+		Chk("stzenginenumberfrombase answers", stzenginenumberfrombase("ff", 16), 255)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberfrombase raised: " + e
+	end
+	try
+		Chk("stzenginenumberbitwiseand answers", stzenginenumberbitwiseand(12, 10), 8)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberbitwiseand raised: " + e
+	end
+	try
+		Chk("stzenginenumberbitwiseor answers", stzenginenumberbitwiseor(12, 10), 14)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberbitwiseor raised: " + e
+	end
+	try
+		Chk("stzenginenumberbitwisexor answers", stzenginenumberbitwisexor(12, 10), 6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberbitwisexor raised: " + e
+	end
+	try
+		Chk("stzenginenumberbitwisenot answers", stzenginenumberbitwisenot(0), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberbitwisenot raised: " + e
+	end
+	try
+		Chk("stzenginenumberbitwiselshift answers", stzenginenumberbitwiselshift(1, 4), 16)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberbitwiselshift raised: " + e
+	end
+	try
+		Chk("stzenginenumberbitwisershift answers", stzenginenumberbitwisershift(16, 4), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberbitwisershift raised: " + e
+	end
+	try
+		Chk("stzenginenumbertoscientific answers", stzenginenumbertoscientific(1500), "1.5e+03")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumbertoscientific raised: " + e
+	end
+	try
+		Chk("stzenginenumberplainshortest answers", stzenginenumberplainshortest(0.5), "0.5")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberplainshortest raised: " + e
+	end
+	try
+		Chk("stzenginenumberfromscientific answers", stzenginenumberfromscientific("1.5e+03"), 1500)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberfromscientific raised: " + e
+	end
+	try
+		Chk("stzenginenumberiseven answers", stzenginenumberiseven(4), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberiseven raised: " + e
+	end
+	try
+		Chk("stzenginenumberisodd answers", stzenginenumberisodd(3), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberisodd raised: " + e
+	end
+	try
+		Chk("stzenginenumberisarmstrong answers", stzenginenumberisarmstrong(153), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberisarmstrong raised: " + e
+	end
+	try
+		Chk("stzenginenumberisabundant answers", stzenginenumberisabundant(12), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberisabundant raised: " + e
+	end
+	try
+		Chk("stzenginenumberisdeficient answers", stzenginenumberisdeficient(8), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginenumberisdeficient raised: " + e
+	end
+	try
+		xT = stzenginebigintfromint(1)
+		Chk("stzenginebigintfree answers nothing", stzenginebigintfree(xT), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginebigintfree raised: " + e
+	end
+end
+
+# ---- scene 1: the test blocks of number.zig (83) -------------------------------------------------------------------------
+
+func SceneTests
+	Chk("from_int(12345): to_int = 12345",            stzenginebigintoint(Big(12345)), 12345)
+	Chk("from_string(99999999999999999999) reads back", Txt(stzenginebigintfromstring("99999999999999999999")), "99999999999999999999")
+	Chk("100 + 200 = 300",                            Txt(stzenginebigintadd(Big(100), Big(200))), "300")
+	Chk("500 - 200 = 300",                            Txt(stzenginebigintsub(Big(500), Big(200))), "300")
+	Chk("123 * 456 = 56088",                          Txt(stzenginebigintmul(Big(123), Big(456))), "56088")
+	Chk("100 / 7 = 14",                               Txt(stzenginebigintdiv(Big(100), Big(7))), "14")
+	Chk("100 mod 7 = 2",                              Txt(stzenginebigintmod(Big(100), Big(7))), "2")
+	Chk("negate(42) = -42",                           Txt(stzenginebigintnegate(Big(42))), "-42")
+	Chk("abs(-99) = 99",                              Txt(stzenginebigintabs(Big(-99))), "99")
+	xTen = Big(10)
+	xTwenty = Big(20)
+	Chk("compare(10, 20) = -1",                       stzenginebigintcompare(xTen, xTwenty), -1)
+	Chk("compare(20, 10) = 1",                        stzenginebigintcompare(xTwenty, xTen), 1)
+	Chk("equals(10, 10) = 1",                         stzenginebigintequals(xTen, xTen), 1)
+	Chk("is_zero(0) = 1",                             stzenginebigintiszero(Big(0)), 1)
+	Chk("is_zero(5) = 0",                             stzenginebigintiszero(Big(5)), 0)
+	Chk("is_negative(5) = 0",                         stzenginebigintisnegative(Big(5)), 0)
+	Chk("is_negative(-5) = 1",                        stzenginebigintisnegative(Big(-5)), 1)
+	Chk("pow(2, 10) = 1024",                          Txt(stzenginebigintpow(Big(2), 10)), "1024")
+	Chk("123456789012345678901234567890 + 1",         Txt(stzenginebigintadd(stzenginebigintfromstring("123456789012345678901234567890"), Big(1))), "123456789012345678901234567891")
+	Chk("to_string_base(255, 16) = ff",               stzenginebigintostringbase(Big(255), 16), "ff")
+	Chk("to_string_base(10, 2) = 1010",               stzenginebigintostringbase(Big(10), 2), "1010")
+	xSeven = Big(777)
+	Chk("clone(777) equals 777",                      stzenginebigintequals(xSeven, stzenginebigintclone(xSeven)), 1)
+	Chk("bit_count(255) = 8",                         stzenginebigintbitcount(Big(255)), 8)
+	Chk("gcd(12, 18) = 6",                            stzenginenumbergcd(12, 18), 6)
+	Chk("gcd(7, 13) = 1",                             stzenginenumbergcd(7, 13), 1)
+	Chk("gcd(0, 5) = 5",                              stzenginenumbergcd(0, 5), 5)
+	Chk("lcm(12, 18) = 36",                           stzenginenumberlcm(12, 18), 36)
+	Chk("lcm(7, 13) = 91",                            stzenginenumberlcm(7, 13), 91)
+	Chk("lcm(0, 5) = 0",                              stzenginenumberlcm(0, 5), 0)
+	Chk("is_prime(2) = 1",                            stzenginenumberisprime(2), 1)
+	Chk("is_prime(17) = 1",                           stzenginenumberisprime(17), 1)
+	Chk("is_prime(4) = 0",                            stzenginenumberisprime(4), 0)
+	Chk("is_prime(1) = 0",                            stzenginenumberisprime(1), 0)
+	Chk("is_prime(97) = 1",                           stzenginenumberisprime(97), 1)
+	Chk("factorial(5) = 120",                         Txt(stzenginenumberfactorial(5)), "120")
+	Chk("factorial(20) = 2432902008176640000",        Txt(stzenginenumberfactorial(20)), "2432902008176640000")
+	Chk("fibonacci(0) = 0",                           Txt(stzenginenumberfibonacci(0)), "0")
+	Chk("fibonacci(10) = 55",                         Txt(stzenginenumberfibonacci(10)), "55")
+	Chk("fibonacci(50) = 12586269025",                Txt(stzenginenumberfibonacci(50)), "12586269025")
+	Chk("is_perfect(6) = 1",                          stzenginenumberisperfect(6), 1)
+	Chk("is_perfect(28) = 1",                         stzenginenumberisperfect(28), 1)
+	Chk("is_perfect(12) = 0",                         stzenginenumberisperfect(12), 0)
+	Chk("digit_count(0) = 1",                         stzenginenumberdigitcount(0), 1)
+	Chk("digit_count(123) = 3",                       stzenginenumberdigitcount(123), 3)
+	Chk("digit_count(-12345) = 5",                    stzenginenumberdigitcount(-12345), 5)
+	Chk("digit_sum(123) = 6",                         stzenginenumberdigitsum(123), 6)
+	Chk("digit_sum(12345) = 15",                      stzenginenumberdigitsum(12345), 15)
+	Chk("digit_sum(-123) = 6",                        stzenginenumberdigitsum(-123), 6)
+	Chk("reverse_digits(123) = 321",                  stzenginenumberreversedigits(123), 321)
+	Chk("reverse_digits(-123) = -321",                stzenginenumberreversedigits(-123), -321)
+	Chk("is_palindrome(121) = 1",                     stzenginenumberispalindrome(121), 1)
+	Chk("is_palindrome(12321) = 1",                   stzenginenumberispalindrome(12321), 1)
+	Chk("is_palindrome(123) = 0",                     stzenginenumberispalindrome(123), 0)
+	Chk("is_palindrome(-121) = 0",                    stzenginenumberispalindrome(-121), 0)
+	Chk("from_string_base(1010, 2) = 10",             Txt(stzenginebigintfromstringbase("1010", 2)), "10")
+	Chk("from_string_base(ff, 16) = 255",             Txt(stzenginebigintfromstringbase("ff", 16)), "255")
+	Chk("from_string_base(77, 8) = 63",               Txt(stzenginebigintfromstringbase("77", 8)), "63")
+	Chk("to_base(255, 2) = 11111111",                 stzenginenumbertobase(255, 2), "11111111")
+	Chk("to_base(255, 16) = ff",                      stzenginenumbertobase(255, 16), "ff")
+	Chk("to_base(255, 8) = 377",                      stzenginenumbertobase(255, 8), "377")
+	Chk("from_base(1010, 2) = 10",                    stzenginenumberfrombase("1010", 2), 10)
+	Chk("from_base(ff, 16) = 255",                    stzenginenumberfrombase("ff", 16), 255)
+	Chk("from_base(77, 8) = 63",                      stzenginenumberfrombase("77", 8), 63)
+	Chk("and(1010b, 1100b) = 1000b",                  stzenginenumberbitwiseand(10, 12), 8)
+	Chk("or(1010b, 1100b) = 1110b",                   stzenginenumberbitwiseor(10, 12), 14)
+	Chk("xor(1010b, 1100b) = 0110b",                  stzenginenumberbitwisexor(10, 12), 6)
+	Chk("not(10) = -11",                              stzenginenumberbitwisenot(10), -11)
+	Chk("lshift(10, 2) = 40",                         stzenginenumberbitwiselshift(10, 2), 40)
+	Chk("rshift(10, 2) = 2",                          stzenginenumberbitwisershift(10, 2), 2)
+	Chk("to_scientific(12345), number.zig's own digits", stzenginenumbertoscientific(12345), "1.234499999999999e+04")
+	Chk("from_scientific(1.5e+03) = 1500",            stzenginenumberfromscientific("1.5e+03"), 1500)
+	Chk("from_scientific(2.5e+02) = 250",             stzenginenumberfromscientific("2.5e+02"), 250)
+	Chk("is_even(4) = 1",                             stzenginenumberiseven(4), 1)
+	Chk("is_even(3) = 0",                             stzenginenumberiseven(3), 0)
+	Chk("is_even(0) = 1",                             stzenginenumberiseven(0), 1)
+	Chk("is_odd(3) = 1",                              stzenginenumberisodd(3), 1)
+	Chk("is_odd(4) = 0",                              stzenginenumberisodd(4), 0)
+	Chk("is_armstrong(153) = 1",                      stzenginenumberisarmstrong(153), 1)
+	Chk("is_armstrong(370) = 1",                      stzenginenumberisarmstrong(370), 1)
+	Chk("is_armstrong(10) = 0",                       stzenginenumberisarmstrong(10), 0)
+	Chk("is_abundant(12) = 1",                        stzenginenumberisabundant(12), 1)
+	Chk("is_abundant(6) = 0",                         stzenginenumberisabundant(6), 0)
+	Chk("is_deficient(8) = 1",                        stzenginenumberisdeficient(8), 1)
+	Chk("is_deficient(6) = 0",                        stzenginenumberisdeficient(6), 0)
+end
+
+# ---- scene 2: big integers past i64 (64) ----------------------------------------------------------------------------------
+# 2^128 - 1 = (2^64 - 1)(2^64 + 1); 10^30 = 7 * 142857142857142857142857142857 + 1; gcd(10^30, 2^100) = 2^30.
+
+func SceneBig
+	xP64 = stzenginebigintpow(Big(2), 64)
+	Chk("2^64",                                       Txt(xP64), "18446744073709551616")
+	Chk("2^100",                                      Txt(stzenginebigintpow(Big(2), 100)), "1267650600228229401496703205376")
+	xP128 = stzenginebigintmul(xP64, xP64)
+	Chk("2^64 * 2^64 = 2^128",                        Txt(xP128), "340282366920938463463374607431768211456")
+	xM = stzenginebigintsub(xP128, Big(1))
+	Chk("2^128 - 1",                                  Txt(xM), "340282366920938463463374607431768211455")
+	Chk("(2^128 - 1) / (2^64 - 1) = 2^64 + 1",        Txt(stzenginebigintdiv(xM, stzenginebigintsub(xP64, Big(1)))), "18446744073709551617")
+	Chk("(2^128 - 1) mod 2^64 = 2^64 - 1",            Txt(stzenginebigintmod(xM, xP64)), "18446744073709551615")
+	xT30 = stzenginebigintpow(Big(10), 30)
+	Chk("10^30",                                      Txt(xT30), "1000000000000000000000000000000")
+	Chk("10^30 / 7",                                  Txt(stzenginebigintdiv(xT30, Big(7))), "142857142857142857142857142857")
+	Chk("10^30 mod 7 = 1",                            Txt(stzenginebigintmod(xT30, Big(7))), "1")
+	Chk("-7 / 2 = -3: toward 0",                      Txt(stzenginebigintdiv(Big(-7), Big(2))), "-3")
+	Chk("-7 mod 2 = -1: the dividend's sign",         Txt(stzenginebigintmod(Big(-7), Big(2))), "-1")
+	Chk("7 / -2 = -3",                                Txt(stzenginebigintdiv(Big(7), Big(-2))), "-3")
+	Chk("7 mod -2 = 1",                               Txt(stzenginebigintmod(Big(7), Big(-2))), "1")
+	Chk("-7 / -2 = 3",                                Txt(stzenginebigintdiv(Big(-7), Big(-2))), "3")
+	Chk("-7 mod -2 = -1",                             Txt(stzenginebigintmod(Big(-7), Big(-2))), "-1")
+	Chk("3 / 7 = 0",                                  Txt(stzenginebigintdiv(Big(3), Big(7))), "0")
+	Chk("-3 mod 7 = -3",                              Txt(stzenginebigintmod(Big(-3), Big(7))), "-3")
+	xN = stzenginebigintfromstring("-123456789012345678901234567890")
+	Chk("a negative big integer reads back",          Txt(xN), "-123456789012345678901234567890")
+	Chk("  is_negative = 1",                          stzenginebigintisnegative(xN), 1)
+	Chk("  abs",                                      Txt(stzenginebigintabs(xN)), "123456789012345678901234567890")
+	Chk("  negate",                                   Txt(stzenginebigintnegate(xN)), "123456789012345678901234567890")
+	Chk("from_string(1_000_000): _ is skipped",       Txt(stzenginebigintfromstring("1_000_000")), "1000000")
+	xZ = stzenginebigintfromstring("-0")
+	Chk("from_string(-0): 0, is_zero 1, is_negative 0", Txt(xZ) + " " + String(stzenginebigintiszero(xZ)) + " " + String(stzenginebigintisnegative(xZ)), "0 1 0")
+	Chk("from_string(+5) = 0: no + is read",          stzenginebigintfromstring("+5"), 0)
+	Chk("from_string(12a) = 0",                       stzenginebigintfromstring("12a"), 0)
+	Chk("from_string of an empty text = 0",           stzenginebigintfromstring(""), 0)
+	Chk("from_string( 5) = 0: no space is read",      stzenginebigintfromstring(" 5"), 0)
+	Chk("-3 * 4 = -12",                               Txt(stzenginebigintmul(Big(-3), Big(4))), "-12")
+	Chk("-3 * -4 = 12",                               Txt(stzenginebigintmul(Big(-3), Big(-4))), "12")
+	xZeroNeg = stzenginebigintmul(Big(0), Big(-5))
+	Chk("0 * -5 = 0, not negative",                   Txt(xZeroNeg) + " " + String(stzenginebigintisnegative(xZeroNeg)), "0 0")
+	Chk("compare(-5, 3) = -1",                        stzenginebigintcompare(Big(-5), Big(3)), -1)
+	Chk("compare(2^128, 2^64) = 1",                   stzenginebigintcompare(xP128, xP64), 1)
+	Chk("compare(-0, 0) = 0",                         stzenginebigintcompare(xZ, Big(0)), 0)
+	Chk("equals(2^64, the text 18446744073709551616) = 1", stzenginebigintequals(xP64, stzenginebigintfromstring("18446744073709551616")), 1)
+	Chk("gcd(12, 18) = 6",                            Txt(stzenginebigintgcd(Big(12), Big(18))), "6")
+	Chk("gcd(-4, 6) = 2: on magnitudes",              Txt(stzenginebigintgcd(Big(-4), Big(6))), "2")
+	Chk("gcd(0, 5) = 5",                              Txt(stzenginebigintgcd(Big(0), Big(5))), "5")
+	Chk("gcd(5, 0) = 5",                              Txt(stzenginebigintgcd(Big(5), Big(0))), "5")
+	Chk("gcd(0, 0) = 0",                              Txt(stzenginebigintgcd(Big(0), Big(0))), "0")
+	Chk("gcd(10^30, 2^100) = 2^30",                   Txt(stzenginebigintgcd(xT30, stzenginebigintpow(Big(2), 100))), "1073741824")
+	Chk("pow(-2, 3) = -8",                            Txt(stzenginebigintpow(Big(-2), 3)), "-8")
+	Chk("pow(-2, 4) = 16",                            Txt(stzenginebigintpow(Big(-2), 4)), "16")
+	Chk("pow(0, 0) = 1",                              Txt(stzenginebigintpow(Big(0), 0)), "1")
+	Chk("pow(0, 5) = 0",                              Txt(stzenginebigintpow(Big(0), 5)), "0")
+	Chk("pow(1, 1000) = 1",                           Txt(stzenginebigintpow(Big(1), 1000)), "1")
+	Chk("pow(-1, 7) = -1",                            Txt(stzenginebigintpow(Big(-1), 7)), "-1")
+	Chk("pow(7, 1) = 7",                              Txt(stzenginebigintpow(Big(7), 1)), "7")
+	Chk("bit_count(0) = 0",                           stzenginebigintbitcount(Big(0)), 0)
+	Chk("bit_count(2^64) = 65",                       stzenginebigintbitcount(xP64), 65)
+	Chk("bit_count(-255) = 8: of the magnitude",      stzenginebigintbitcount(Big(-255)), 8)
+	Chk("to_string_base(-255, 16) = -ff",             stzenginebigintostringbase(Big(-255), 16), "-ff")
+	Chk("to_string_base(2^64, 36) = 3w5e11264sgsg",   stzenginebigintostringbase(xP64, 36), "3w5e11264sgsg")
+	Chk("to_string_base(255, 1) = 0: no base 1",      stzenginebigintostringbase(Big(255), 1), "0")
+	Chk("to_string_base(255, 37) = 0: no base 37",    stzenginebigintostringbase(Big(255), 37), "0")
+	Chk("to_string_base(0, 2) = 0",                   stzenginebigintostringbase(Big(0), 2), "0")
+	Chk("from_string_base(FF, 16) = 255: either case", Txt(stzenginebigintfromstringbase("FF", 16)), "255")
+	Chk("from_string_base(zz, 36) = 1295",            Txt(stzenginebigintfromstringbase("zz", 36)), "1295")
+	Chk("from_string_base(-ff, 16) = -255",           Txt(stzenginebigintfromstringbase("-ff", 16)), "-255")
+	Chk("from_string_base(twenty f, 16) = 2^80 - 1",  Txt(stzenginebigintfromstringbase("ffffffffffffffffffff", 16)), "1208925819614629174706175")
+	Chk("from_string_base(12, 2) = 0: 2 is no binary digit", stzenginebigintfromstringbase("12", 2), 0)
+	Chk("from_string_base(ff, 1) = 0",                stzenginebigintfromstringbase("ff", 1), 0)
+	Chk("from_string_base(ff, 37) = 0",               stzenginebigintfromstringbase("ff", 37), 0)
+	Chk("to_int(2^63 - 1) exactly",                   stzenginebigintoint(stzenginebigintfromstring("9223372036854775807")), "9223372036854775807")
+	Chk("to_int(-2^63) exactly",                      stzenginebigintoint(stzenginebigintfromstring("-9223372036854775808")), "-9223372036854775808")
+end
+
+# ---- scene 3: the null handle 0 (20) -------------------------------------------------------------------------------------
+# number.zig answers no big integer for each arithmetic call on no big integer, and its neutral value for each read.
+
+func SceneNull
+	xA = Big(6)
+	Chk("add(0, 6) = 0",                              stzenginebigintadd(0, xA), 0)
+	Chk("sub(6, 0) = 0",                              stzenginebigintsub(xA, 0), 0)
+	Chk("mul(0, 0) = 0",                              stzenginebigintmul(0, 0), 0)
+	Chk("div(0, 6) = 0",                              stzenginebigintdiv(0, xA), 0)
+	Chk("mod(6, 0) = 0: no divisor, not a division by zero", stzenginebigintmod(xA, 0), 0)
+	Chk("gcd(0, 6) = 0",                              stzenginebigintgcd(0, xA), 0)
+	Chk("negate(0) = 0",                              stzenginebigintnegate(0), 0)
+	Chk("abs(0) = 0",                                 stzenginebigintabs(0), 0)
+	Chk("pow(0, 2) = 0",                              stzenginebigintpow(0, 2), 0)
+	Chk("clone(0) = 0",                               stzenginebigintclone(0), 0)
+	Chk("compare(0, 6) = 0",                          stzenginebigintcompare(0, xA), 0)
+	Chk("equals(0, 6) = 1, as compare answers 0",     stzenginebigintequals(0, xA), 1)
+	Chk("is_zero(0) = 1",                             stzenginebigintiszero(0), 1)
+	Chk("is_negative(0) = 0",                         stzenginebigintisnegative(0), 0)
+	Chk("to_int(0) = 0",                              stzenginebigintoint(0), 0)
+	Chk("to_string(0) = 0",                           stzenginebiginttostring(0), "0")
+	Chk("to_string_base(0, 16) = 0",                  stzenginebigintostringbase(0, 16), "0")
+	Chk("bit_count(0) = 0",                           stzenginebigintbitcount(0), 0)
+	Chk("free(0) answers nothing",                    stzenginebigintfree(0), "")
+	Chk("to_string of Haro's empty value = 0",        stzenginebiginttostring(""), "0")
+end
+
+# ---- scene 4: the i64 utilities past their test blocks (57) --------------------------------------------------------------
+
+func SceneUtilities
+	Chk("gcd(-12, 8) = 4",                            stzenginenumbergcd(-12, 8), 4)
+	Chk("gcd(0, 0) = 0",                              stzenginenumbergcd(0, 0), 0)
+	Chk("lcm(-4, 6) = 12",                            stzenginenumberlcm(-4, 6), 12)
+	Chk("is_prime(-7) = 0",                           stzenginenumberisprime(-7), 0)
+	Chk("is_prime(2147483647) = 1",                   stzenginenumberisprime(2147483647), 1)
+	Chk("is_prime(1000000007) = 1",                   stzenginenumberisprime(1000000007), 1)
+	Chk("factorial(0) = 1",                           Txt(stzenginenumberfactorial(0)), "1")
+	Chk("factorial(1) = 1",                           Txt(stzenginenumberfactorial(1)), "1")
+	Chk("factorial(25) = 15511210043330985984000000", Txt(stzenginenumberfactorial(25)), "15511210043330985984000000")
+	Chk("fibonacci(1) = 1",                           Txt(stzenginenumberfibonacci(1)), "1")
+	Chk("fibonacci(2) = 1",                           Txt(stzenginenumberfibonacci(2)), "1")
+	Chk("fibonacci(3) = 2",                           Txt(stzenginenumberfibonacci(3)), "2")
+	Chk("fibonacci(100) = 354224848179261915075",     Txt(stzenginenumberfibonacci(100)), "354224848179261915075")
+	Chk("is_perfect(1) = 0",                          stzenginenumberisperfect(1), 0)
+	Chk("is_perfect(-6) = 0",                         stzenginenumberisperfect(-6), 0)
+	Chk("is_perfect(496) = 1",                        stzenginenumberisperfect(496), 1)
+	Chk("is_perfect(8128) = 1",                       stzenginenumberisperfect(8128), 1)
+	Chk("digit_count(2^63 - 1) = 19",                 stzenginenumberdigitcount(9223372036854775807), 19)
+	Chk("digit_sum(0) = 0",                           stzenginenumberdigitsum(0), 0)
+	Chk("digit_sum(2^63 - 1) = 88",                   stzenginenumberdigitsum(9223372036854775807), 88)
+	Chk("reverse_digits(120) = 21",                   stzenginenumberreversedigits(120), 21)
+	Chk("reverse_digits(-120) = -21",                 stzenginenumberreversedigits(-120), -21)
+	Chk("reverse_digits(0) = 0",                      stzenginenumberreversedigits(0), 0)
+	Chk("is_palindrome(0) = 1",                       stzenginenumberispalindrome(0), 1)
+	Chk("is_palindrome(10) = 0",                      stzenginenumberispalindrome(10), 0)
+	Chk("to_base(-255, 16) = -ff",                    stzenginenumbertobase(-255, 16), "-ff")
+	Chk("to_base(0, 2) = 0",                          stzenginenumbertobase(0, 2), "0")
+	Chk("to_base(35, 36) = z",                        stzenginenumbertobase(35, 36), "z")
+	Chk("to_base(255, 1) = 0: no base 1",             stzenginenumbertobase(255, 1), "0")
+	Chk("to_base(255, 37) = 0: no base 37",           stzenginenumbertobase(255, 37), "0")
+	Chk("to_base(-2^63, 16) = -8000000000000000",     stzenginenumbertobase(-9223372036854775807 - 1, 16), "-8000000000000000")
+	Chk("from_base of an empty text = 0",             stzenginenumberfrombase("", 10), 0)
+	Chk("from_base(12, 2) = 0: 2 is no binary digit", stzenginenumberfrombase("12", 2), 0)
+	Chk("from_base(ff, 37) = 0",                      stzenginenumberfrombase("ff", 37), 0)
+	Chk("from_base(-ff, 16) = -255",                  stzenginenumberfrombase("-ff", 16), -255)
+	Chk("from_base(1_0, 2) = 2: _ is skipped",        stzenginenumberfrombase("1_0", 2), 2)
+	Chk("from_base(7fffffffffffffff, 16) = 2^63 - 1", stzenginenumberfrombase("7fffffffffffffff", 16), "9223372036854775807")
+	Chk("from_base(-8000000000000000, 16) = -2^63",   stzenginenumberfrombase("-8000000000000000", 16), "-9223372036854775808")
+	Chk("rshift(-1, 1) = 2^63 - 1: a logical shift",  stzenginenumberbitwisershift(-1, 1), "9223372036854775807")
+	Chk("lshift(1, 64) = 0",                          stzenginenumberbitwiselshift(1, 64), 0)
+	Chk("rshift(8, 64) = 0",                          stzenginenumberbitwisershift(8, 64), 0)
+	Chk("lshift(5, 0) = 5",                           stzenginenumberbitwiselshift(5, 0), 5)
+	Chk("not(-1) = 0",                                stzenginenumberbitwisenot(-1), 0)
+	Chk("and(-1, 255) = 255",                         stzenginenumberbitwiseand(-1, 255), 255)
+	Chk("xor(-1, 0) = -1",                            stzenginenumberbitwisexor(-1, 0), -1)
+	Chk("is_even(-2) = 1",                            stzenginenumberiseven(-2), 1)
+	Chk("is_even(-3) = 0",                            stzenginenumberiseven(-3), 0)
+	Chk("is_odd(-3) = 1",                             stzenginenumberisodd(-3), 1)
+	Chk("is_armstrong(0) = 1",                        stzenginenumberisarmstrong(0), 1)
+	Chk("is_armstrong(9474) = 1",                     stzenginenumberisarmstrong(9474), 1)
+	Chk("is_armstrong(154) = 0",                      stzenginenumberisarmstrong(154), 0)
+	Chk("is_armstrong(-153) = 0",                     stzenginenumberisarmstrong(-153), 0)
+	Chk("is_abundant(945) = 1: 975 above 945",        stzenginenumberisabundant(945), 1)
+	Chk("is_abundant(1) = 0",                         stzenginenumberisabundant(1), 0)
+	Chk("is_deficient(7) = 1",                        stzenginenumberisdeficient(7), 1)
+	Chk("is_deficient(1) = 0",                        stzenginenumberisdeficient(1), 0)
+	Chk("is_deficient(28) = 0",                       stzenginenumberisdeficient(28), 0)
+end
+
+# ---- scene 5: scientific notation and the shortest plain decimal (28) ----------------------------------------------------
+# to_scientific divides by number.zig's std.math.pow(10, floor(log10 |n|)) -- 0.1 for -1, 10^120 as 1.0000000000000003e120
+# by its repeated squaring -- and writes at most 15 digits after the point, then drops the trailing zeros.
+
+func SceneScientific
+	xI = Pow(10, 400)
+	Chk("to_scientific(1500) = 1.5e+03",              stzenginenumbertoscientific(1500), "1.5e+03")
+	Chk("to_scientific(-1500) = -1.5e+03",            stzenginenumbertoscientific(-1500), "-1.5e+03")
+	Chk("to_scientific(250) = 2.5e+02",               stzenginenumbertoscientific(250), "2.5e+02")
+	Chk("to_scientific(0) = 0e+00",                   stzenginenumbertoscientific(0), "0e+00")
+	Chk("to_scientific(7) = 7e+00",                   stzenginenumbertoscientific(7), "7e+00")
+	Chk("to_scientific(9.75) = 9.75e+00",             stzenginenumbertoscientific(9.75), "9.75e+00")
+	Chk("to_scientific(0.25) = 2.5e-01",              stzenginenumbertoscientific(0.25), "2.5e-01")
+	Chk("to_scientific(0.0025) = 2.5e-03",            stzenginenumbertoscientific(0.0025), "2.5e-03")
+	Chk("to_scientific(-0.0625) = -6.25e-02",         stzenginenumbertoscientific(-0.0625), "-6.25e-02")
+	Chk("to_scientific(123.456) = 1.23456e+02",       stzenginenumbertoscientific(123.456), "1.23456e+02")
+	Chk("to_scientific(6.02214076e23) = 6.02214076e+23", stzenginenumbertoscientific(602214076000000000000000.0f), "6.02214076e+23")
+	Chk("to_scientific(2^400): a 3-digit exponent",   stzenginenumbertoscientific(Pow(2, 400)), "2.582249878086908e+120")
+	Chk("from_scientific(-2.5e-01) = -0.25",          stzenginenumberfromscientific("-2.5e-01"), -0.25)
+	Chk("from_scientific(1.5E3) = 1500",              stzenginenumberfromscientific("1.5E3"), 1500)
+	Chk("from_scientific(12.5e1) = 125",              stzenginenumberfromscientific("12.5e1"), 125)
+	Chk("from_scientific(1500) = 0: no e",            stzenginenumberfromscientific("1500"), 0)
+	Chk("from_scientific of an empty text = 0",       stzenginenumberfromscientific(""), 0)
+	Chk("from_scientific(e5) = 0",                    stzenginenumberfromscientific("e5"), 0)
+	Chk("from_scientific(1.5e400) = inf",             stzenginenumberfromscientific("1.5e400"), xI)
+	Chk("plain_shortest(0.5) = 0.5",                  stzenginenumberplainshortest(0.5), "0.5")
+	Chk("plain_shortest(0.1) = 0.1",                  stzenginenumberplainshortest(0.1), "0.1")
+	Chk("plain_shortest(123.456) = 123.456",          stzenginenumberplainshortest(123.456), "123.456")
+	Chk("plain_shortest(2) = 2",                      stzenginenumberplainshortest(2), "2")
+	Chk("plain_shortest(-0.5) = -0.5",                stzenginenumberplainshortest(-0.5), "-0.5")
+	Chk("plain_shortest(1e-20), never 1e-20",         stzenginenumberplainshortest(1.0f / 100000000000000000000.0f), "0.00000000000000000001")
+	Chk("plain_shortest(1e21) = 1 and 21 zeros",      stzenginenumberplainshortest(1000000000000000000000.0f), "1000000000000000000000")
+	Chk("plain_shortest(NaN) is empty",               stzenginenumberplainshortest(xI - xI), "")
+	Chk("plain_shortest(infinity) is empty",          stzenginenumberplainshortest(xI), "")
+end
+
+# ---- scene 6: texts past 4096 characters come back whole (5) -----------------------------------------------------------
+
+func SceneWhole
+	tTen = Txt(stzenginebigintpow(Big(10), 5000))
+	Chk("10^5000 has 5001 digits",                    Len(tTen), 5001)
+	Chk("  and begins 10",                            Left(tTen, 2), "10")
+	Chk("2^20000 in base 2 has 20001 digits",         Len(stzenginebigintostringbase(stzenginebigintpow(Big(2), 20000), 2)), 20001)
+	tFact = Txt(stzenginenumberfactorial(1000))
+	Chk("1000! has 2568 digits",                      Len(tFact), 2568)
+	Chk("  and begins 40238",                         Left(tFact, 5), "40238")
+end
+
+# ---- scene 7: handles (4) -----------------------------------------------------------------------------------------------
+# The cases are written in number_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkRefused("to_string of a freed big integer's handle is refused", "stale")
+	ChkAnswer("a second free of one handle releases nothing", "freetwice", "[]")
+	ChkRefused("to_string(12345): a number that is no handle", "nohandle")
+	ChkRefused("to_string(" + $tQ + "abc" + $tQ + "): a text where a handle is wanted", "texthandle")
+end
+
+# ---- scene 8: the input rule (20) ---------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("from_int(1.5): a fraction is no i64", "fromintfraction")
+	ChkRefused("from_int(" + $tQ + "1" + $tQ + "): a text where a number is wanted", "frominttext")
+	ChkRefused("from_int(9300000000000000000.0f): past the largest i64", "fromintabove")
+	ChkRefused("from_string(5): a number where a text is wanted", "fromstringnumber")
+	ChkRefused("pow(h, -1): no u32 exponent is -1", "pownegative")
+	ChkRefused("pow(h, 4294967296): past the largest u32", "powabove")
+	ChkRefused("to_string_base(h, 256): past the largest u8", "basebyte")
+	ChkRefused("to_string_base(h, -1)", "basenegative")
+	ChkRefused("factorial(-1): no u32 is -1", "factorialneg")
+	ChkRefused("fibonacci(1.5)", "fibfraction")
+	ChkRefused("gcd(NaN, 1)", "gcdnan")
+	ChkRefused("lshift(1, 256): past the largest u8", "shiftbyte")
+	ChkRefused("to_base(255, 300): past the largest u8", "tobasebyte")
+	ChkRefused("from_base(ff, 256): past the largest u8", "frombasebyte")
+	ChkRefused("to_scientific(NaN): no notation means anything", "scinan")
+	ChkRefused("to_scientific(infinity)", "sciinf")
+	ChkRefused("from_scientific(5): a number where a text is wanted", "fromscinumber")
+	ChkRefused("add(h): one argument missing", "missing")
+	ChkRefused("is_zero(h, 1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: from_int(7) = 7", "after", "7")
+end
+
+# ---- scene 9: an answer the type cannot hold, or none (12) --------------------------------------------------------------
+
+func SceneAnswerRule
+	ChkRefused("to_int(2^64): past the largest i64", "tointbig")
+	ChkRefused("to_int(-2^63 - 1): below the smallest i64", "tointneg")
+	ChkRefused("from_base(twenty f, 16) = 2^80 - 1: past the largest i64", "frombasebig")
+	ChkRefused("div(5, 0): a division by zero", "divzero")
+	ChkRefused("mod(5, 0): a remainder by zero", "modzero")
+	ChkRefused("gcd(-2^63, 0): its magnitude passes i64", "gcdmin")
+	ChkRefused("lcm(2^62, 3): passes i64", "lcmover")
+	ChkRefused("digit_count(-2^63): its magnitude passes i64", "digitcountmin")
+	ChkRefused("digit_sum(-2^63)", "digitsummin")
+	ChkRefused("reverse_digits(1999999999999999999): the reverse passes i64", "reverseover")
+	ChkAnswer("is_palindrome(1999999999999999999) = 0: its reverse passes i64, so it is no palindrome", "palindromeover", "0")
+	ChkAnswer("lshift(1, 63) = -2^63", "lshift63", "-9223372036854775808")
+end

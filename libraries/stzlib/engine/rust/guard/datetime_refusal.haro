@@ -1,0 +1,110 @@
+# datetime_refusal.haro -- one case of scenes 9 to 11 of datetime_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 3, 2026-12-03). It loads the library STZ_DATETIME_DLL names (stz_datetime
+# or stk_datetime), runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro datetime_refusal.haro <case>
+
+LoadLib(SysGet("STZ_DATETIME_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "freetwice"
+		xH = stzenginedatenew(2026, 5, 13)
+		xA = stzenginedatefree(xH)
+		xA = stzenginedatefree(xH)
+	elseif tCase = "staleyear"
+		xH = stzenginedatenew(2026, 5, 13)
+		stzenginedatefree(xH)
+		xA = stzenginedateyear(xH)
+	elseif tCase = "nohandle"
+		xA = stzenginedateyear(12345)
+	elseif tCase = "texthandle"
+		xA = stzenginedateyear("x")
+	elseif tCase = "wrongkind"
+		xH = stzenginetimenew(1, 2, 3)
+		xA = stzenginedateyear(xH)
+	elseif tCase = "dtwrongkind"
+		xH = stzenginedatenew(2026, 5, 13)
+		xA = stzenginedatetimeyear(xH)
+	elseif tCase = "freewrongkind"
+		xH = stzenginetimenew(1, 2, 3)
+		xA = stzenginedatefree(xH)
+	elseif tCase = "nullyear"
+		xA = stzenginedateyear(0)
+	elseif tCase = "nullstring"
+		xA = stzenginedatetostring(0)
+	elseif tCase = "nullfree"
+		xA = stzenginedatefree(0)
+	elseif tCase = "nulladd"
+		xA = stzenginedateadddays(0, 1)
+	elseif tCase = "nullcompare"
+		xA = stzenginedatecompare(0, 0)
+	elseif tCase = "monthfrac"
+		xA = stzenginedatenew(2026, 5.5, 13)
+	elseif tCase = "month300"
+		xA = stzenginedatenew(2026, 300, 1)
+	elseif tCase = "monthneg"
+		xA = stzenginedatenew(2026, -1, 1)
+	elseif tCase = "yearbig"
+		xA = stzenginedatenew(3000000000, 1, 1)
+	elseif tCase = "textyear"
+		xA = stzenginedatenew("2026", 5, 13)
+	elseif tCase = "missing"
+		xA = stzenginedatenew(2026, 5)
+	elseif tCase = "extra"
+		xA = stzenginedatenew(2026, 5, 13, 1)
+	elseif tCase = "msbig"
+		xA = stzenginetimenewms(1, 2, 3, 70000)
+	elseif tCase = "hournan"
+		xI = Pow(10, 400)
+		xA = stzenginetimenew(xI - xI, 0, 0)
+	elseif tCase = "addbig"
+		xH = stzenginedatenew(2026, 5, 13)
+		xA = stzenginedateadddays(xH, 3000000000)
+	elseif tCase = "addfrac"
+		xH = stzenginetimenew(1, 2, 3)
+		xA = stzenginetimeaddseconds(xH, 1.5)
+	elseif tCase = "unixinf"
+		xA = stzenginedatetimefromunix(Pow(10, 400))
+	elseif tCase = "formatnumber"
+		xH = stzenginedatenew(2026, 5, 13)
+		xA = stzenginedateformat(xH, 42)
+	elseif tCase = "after"
+		try
+			xA = stzenginedatenew(2026, 300, 1)
+		catch e
+			xA = 0
+		end
+		xA = stzenginedateyear(stzenginedatenew(2026, 5, 13))
+	elseif tCase = "addpastyear"
+		xH = stzenginedatenew(2147483647, 12, 31)
+		xA = stzenginedateadddays(xH, 1)
+	elseif tCase = "unix65536"
+		xH = stzenginedatetimefromunix(2005949145600)
+		xA = stzenginedatetimeyear(xH)
+	elseif tCase = "unixhuge"
+		xA = stzenginedatetimefromunix(9000000000000000000)
+	elseif tCase = "timeaddover"
+		xH = stzenginetimenew(0, 0, 0)
+		xA = stzenginetimeaddseconds(xH, 9000000000000000000)
+	elseif tCase = "dtaddover"
+		xH = stzenginedatetimenew(2026, 1, 1, 0, 0, 0)
+		xA = stzenginedatetimeaddseconds(xH, 9000000000000000000)
+	elseif tCase = "minyear"
+		xH = stzenginedatenew(-2147483648, 1, 1)
+		xA = stzenginedatetostring(xH)
+	else
+		Raise("datetime_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

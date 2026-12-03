@@ -1,0 +1,19 @@
+[package]
+name = "stz_softanzuter"
+version = "0.1.0"
+description = "The Rust twin of the engine's softanzuter group, behind Haro's seam: stz_softanzuter.dll"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_softanzuter"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+stz_seam = { path = "../seam" }
+
+[build-dependencies]
+stz_bridgegen = { path = "../bridgegen" }

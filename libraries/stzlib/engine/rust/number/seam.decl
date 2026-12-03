@@ -1,0 +1,59 @@
+# stz_number -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the natives and the table
+# rpp_init registers. The order is the Reg table's of ring_bridge_number.zig (stz_bigint_new is not in it), and two
+# names keep the registered spelling, a letter short: stzenginebigintoint and stzenginebigintostringbase.
+#
+# A big integer crosses as a handle in Haro's one table. The bridge reads an operand with getHandle, so the null handle
+# 0 (and Haro's empty value) is "no big integer", answered as number.zig answers a null pointer; a stale or foreign
+# handle is refused. An answer that is a big integer or none crosses as optional (none is the null handle 0). The
+# bridge reads a base and a shift count into a u8: here a u16, and number.rs refuses one past 255.
+#
+# name                               function                                                        answer
+stzenginebigintfromint               number::from_int(i64)                                           -> handle<number::BigInt>
+stzenginebigintfromstring            number::from_string(bytes)                                      -> optional<number::BigInt>
+stzenginebigintfree                  number::free(release<number::BigInt>)                           -> none
+stzenginebigintadd                   number::add(nullable<number::BigInt>, nullable<number::BigInt>) -> optional<number::BigInt>
+stzenginebigintsub                   number::sub(nullable<number::BigInt>, nullable<number::BigInt>) -> optional<number::BigInt>
+stzenginebigintmul                   number::mul(nullable<number::BigInt>, nullable<number::BigInt>) -> optional<number::BigInt>
+stzenginebigintdiv                   number::div(nullable<number::BigInt>, nullable<number::BigInt>) -> optional<number::BigInt>?
+stzenginebigintmod                   number::modulo(nullable<number::BigInt>, nullable<number::BigInt>) -> optional<number::BigInt>?
+stzenginebigintgcd                   number::gcd(nullable<number::BigInt>, nullable<number::BigInt>) -> optional<number::BigInt>
+stzenginebigintnegate                number::negate(nullable<number::BigInt>)                        -> optional<number::BigInt>
+stzenginebigintabs                   number::abs(nullable<number::BigInt>)                           -> optional<number::BigInt>
+stzenginebigintpow                   number::pow(nullable<number::BigInt>, u32)                      -> optional<number::BigInt>
+stzenginebigintcompare               number::compare(nullable<number::BigInt>, nullable<number::BigInt>) -> i32
+stzenginebigintequals                number::equals(nullable<number::BigInt>, nullable<number::BigInt>) -> i32
+stzenginebigintiszero                number::is_zero(nullable<number::BigInt>)                       -> i32
+stzenginebigintisnegative            number::is_negative(nullable<number::BigInt>)                   -> i32
+stzenginebigintoint                  number::to_int(nullable<number::BigInt>)                        -> i64?
+stzenginebiginttostring              number::to_string(nullable<number::BigInt>)                     -> bytes
+stzenginebigintostringbase           number::to_string_base(nullable<number::BigInt>, u16)           -> bytes?
+stzenginebigintclone                 number::clone(nullable<number::BigInt>)                         -> optional<number::BigInt>
+stzenginebigintbitcount              number::bit_count(nullable<number::BigInt>)                     -> usize
+stzenginenumbergcd                   number::number_gcd(i64, i64)                                    -> i64
+stzenginenumberlcm                   number::number_lcm(i64, i64)                                    -> i64
+stzenginenumberisprime               number::is_prime(i64)                                           -> i32
+stzenginenumberfactorial             number::factorial(u32)                                          -> handle<number::BigInt>
+stzenginenumberfibonacci             number::fibonacci(u32)                                          -> handle<number::BigInt>
+stzenginenumberisperfect             number::is_perfect(i64)                                         -> i32
+stzenginenumberdigitcount            number::digit_count(i64)                                        -> i32
+stzenginenumberdigitsum              number::digit_sum(i64)                                          -> i64
+stzenginenumberreversedigits         number::reverse_digits(i64)                                     -> i64
+stzenginenumberispalindrome          number::is_palindrome(i64)                                      -> i32
+stzenginebigintfromstringbase        number::from_string_base(bytes, u16)                            -> optional<number::BigInt>?
+stzenginenumbertobase                number::to_base(i64, u16)                                       -> bytes?
+stzenginenumberfrombase              number::from_base(bytes, u16)                                   -> i64?
+stzenginenumberbitwiseand            number::bitwise_and(i64, i64)                                   -> i64
+stzenginenumberbitwiseor             number::bitwise_or(i64, i64)                                    -> i64
+stzenginenumberbitwisexor            number::bitwise_xor(i64, i64)                                   -> i64
+stzenginenumberbitwisenot            number::bitwise_not(i64)                                        -> i64
+stzenginenumberbitwiselshift         number::bitwise_lshift(i64, u16)                                -> i64?
+stzenginenumberbitwisershift         number::bitwise_rshift(i64, u16)                                -> i64?
+stzenginenumbertoscientific          number::to_scientific(finite)                                   -> bytes?
+stzenginenumberplainshortest         number::plain_shortest(f64)                                     -> bytes
+stzenginenumberfromscientific        number::from_scientific(bytes)                                  -> f64?
+stzenginenumberiseven                number::is_even(i64)                                            -> i32
+stzenginenumberisodd                 number::is_odd(i64)                                             -> i32
+stzenginenumberisarmstrong           number::is_armstrong(i64)                                       -> i32
+stzenginenumberisabundant            number::is_abundant(i64)                                        -> i32
+stzenginenumberisdeficient           number::is_deficient(i64)                                       -> i32

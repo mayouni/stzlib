@@ -1,0 +1,15 @@
+# stz_stream -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_stream.zig's Reg table. A stream is named by a number from 0 to 31 the caller chooses,
+# read as Zig reads it (@intFromFloat into u32); a count of bytes is a usize, a seek position a u32.
+#
+# name                          function                                answer
+stzenginestreamopen             stream::open(u32)                       -> i32
+stzenginestreamclose            stream::close(u32)                      -> i32
+stzenginestreamwrite            stream::write(u32, bytes)               -> i32
+stzenginestreamread             stream::read(u32, usize)                -> bytes
+stzenginestreamavailable        stream::available(u32)                  -> i32
+stzenginestreamreset            stream::reset(u32)                      -> i32
+stzenginestreamseek             stream::seek(u32, u32)                  -> i32
+stzenginestreamsize             stream::size(u32)                       -> i32
+stzenginestreamisopen           stream::is_open(u32)                    -> i32
+stzenginestreampeek             stream::peek(u32, usize)                -> bytes

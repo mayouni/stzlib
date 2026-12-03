@@ -1,0 +1,36 @@
+# reaxis, Zig library: the two cases of scene 7 run alone, standard output and standard error together
+# library: <shared-engine>/zig-out/bin/stz_reaxis.dll (shared engine, aa2898dda, ReleaseSafe); runtime haro 6152918
+# each case: haro reaxis_refusal.haro <case>, in a new process, so the rule table starts empty
+#
+# What the cases do: add 127 (fire127) or 128 (fire128) rules, each with an empty pattern and a 128-byte action, then
+# emit one event, which fires every rule. ring_bridge_reaxis.zig hands stz_rx_emit a 16,384-byte stack buffer and no
+# length; stz_rx_emit writes each fired action and a line feed into it unchecked. 127 rules write 127 x 129 = 16,383
+# bytes, which fit; 128 rules write 16,512 bytes, 128 past the end of the buffer. fire128 was run three times.
+
+== case fire127
+ANSWER 127
+== exit code 0
+
+== case fire128
+Segmentation fault at address 0xffffffffffffffff
+aborting due to recursive panic
+== exit code 3
+
+== case fire128
+Segmentation fault at address 0xffffffffffffffff
+aborting due to recursive panic
+== exit code 3
+
+== case fire128
+Segmentation fault at address 0xffffffffffffffff
+aborting due to recursive panic
+== exit code 3
+
+# For comparison, the Rust library on the same two cases (<rust-target>/release/stz_reaxis.dll):
+== case fire127
+ANSWER 127
+== exit code 0
+
+== case fire128
+ANSWER 128
+== exit code 0

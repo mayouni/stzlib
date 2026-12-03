@@ -1,0 +1,157 @@
+validator guard -- library: <shared-engine>/zig-out/bin/stz_validator.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginevalclear answers nothing
+  ok   stzenginevaladdrule answers the first slot, 0
+  ok   stzenginevalcheckint answers 1
+  ok   stzenginevalchecklen answers 1
+  ok   stzenginevalmessage answers the rule's message
+  ok   stzenginevalrulecount answers 1
+  ok   stzenginevaladdviolation answers 1
+  ok   stzenginevalviolationcount answers 1
+  ok   stzenginevalvalid answers 0
+  ok   stzenginevalclearviolations answers nothing
+  (scene wall time: 1 ms)
+
+-- Scene 1. rules and check_int --
+  ok   add_rule(min_age, kind 1 min value, 18) = 0
+  ok     check_int(min_age, 25) = 1
+  ok     check_int(min_age, 15) = 0
+  ok     check_int(min_age, 18) = 1: the threshold passes
+  ok     check_int(min_age, -18) = 0
+  ok   add_rule(max_score, kind 2 max value, 100) = 1
+  ok     check_int(max_score, 100) = 1
+  ok     check_int(max_score, 101) = 0
+  ok     check_int(max_score, -5) = 1
+  ok   add_rule(req, kind 0 required) = 2
+  ok     check_int(req, 0) = 1: required passes any value
+  ok     check_int(req, -999) = 1
+  ok   add_rule(min_len, kind 3 min length, 2) = 3
+  ok     check_int on a length rule = 1: it does not apply
+  ok   check_int(unknown, 5) = -1: no rule has that name
+  ok   check_int of an empty name = -1
+  ok   check_int(MIN_AGE, 25) = -1: names are compared by case
+  ok   add_rule(min_age, kind 1, 30) a second time = 4
+  ok     check_int(min_age, 25) = 1: the first rule of a name answers
+  ok   check_int(min_age, the smallest i64) = 0
+  ok   check_int(max_score, 2^62) = 0
+  ok   add_rule(above, kind 1, -10) = 5: a negative threshold
+  ok     check_int(above, -10) = 1
+  ok     check_int(above, -11) = 0
+  (scene wall time: 1 ms)
+
+-- Scene 2. check_len, and the kinds past 4 --
+  ok   add_rule(min_name, kind 3 min length, 2) = 0
+  ok     check_len(min_name, 5) = 1
+  ok     check_len(min_name, 1) = 0
+  ok     check_len(min_name, 2) = 1: the threshold passes
+  ok   add_rule(max_name, kind 4 max length, 10) = 1
+  ok     check_len(max_name, 10) = 1
+  ok     check_len(max_name, 11) = 0
+  ok     check_len(max_name, 0) = 1
+  ok     check_int on a length rule = 1: it does not apply
+  ok   add_rule(age, kind 1 min value, 18) = 2
+  ok     check_len on a value rule = 1: it does not apply
+  ok   check_len(nope, 3) = -1: no rule has that name
+  ok   add_rule(pat, kind 5 pattern) = 3
+  ok     check_int(pat, -1) = 1
+  ok     check_len(pat, -1) = 1
+  ok   add_rule(cust, kind 6 custom, 50) = 4
+  ok     check_int(cust, 0) = 1
+  ok     check_len(cust, 99) = 1
+  ok   add_rule(seven, kind 7, 50) = 5: a kind past 6 is kept
+  ok     check_int(seven, 0) = 1: custom, not min value
+  ok     check_len(seven, 99) = 1: custom, not max length
+  ok   add_rule(top, the largest i32 as kind, 5) = 6
+  ok     check_int(top, 0) = 1
+  ok     check_len(top, 99) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 3. messages --
+  ok   add_rule(test, kind 2, 100, Max is 100) = 0
+  ok     message(0) = Max is 100
+  ok   message(1) = empty: no rule there
+  ok   message(-1) = empty
+  ok   message(63) = empty
+  ok   message(64) = empty: past the table
+  ok   add_rule with an empty message = 1
+  ok     message(1) = empty
+  ok   add_rule with a UTF-8 message = 2
+  ok     message(2) answers its bytes
+  ok   message(0) is still Max is 100
+  (scene wall time: 0 ms)
+
+-- Scene 4. violations, counts, clear_violations and clear --
+  ok   rule_count = 0 after clear
+  ok   valid = 1 with no violation
+  ok   violation_count = 0
+  ok   add_rule(r1, required) = 0
+  ok     rule_count = 1
+  ok     valid = 1: a rule is no violation
+  ok   add_violation(0) = 1
+  ok     valid = 0
+  ok     violation_count = 1
+  ok   add_violation(5) = 1: an index of the table, with a rule or not
+  ok     violation_count = 2
+  ok   add_violation(-1) = 0
+  ok   add_violation(64) = 0: past the table
+  ok     violation_count = 2
+  ok   clear_violations answers nothing
+  ok     violation_count = 0
+  ok     valid = 1
+  ok     rule_count = 1: the rules stay
+  ok     check_int(r1, 3) = 1: and still answer
+  ok   clear answers nothing
+  ok     rule_count = 0
+  ok     violation_count = 0: clear empties the violations too
+  ok     valid = 1
+  ok     check_int(r1, 3) = -1: the rule is gone
+  ok     message(0) = empty
+  ok   add_rule after clear takes slot 0 again
+  (scene wall time: 0 ms)
+
+-- Scene 5. the table's sizes: 64 rules, 128 violations --
+  ok   64 rules take slots 0 to 63
+  ok     a 65th answers -1
+  ok     rule_count = 64
+  ok     check_int(r64, 0) = 1: the last one kept answers
+  ok     check_int(r65, 0) = -1: the refused one was not kept
+  ok   128 violations are kept
+  ok     a 129th answers 0
+  ok     violation_count = 128
+  (scene wall time: 0 ms)
+
+-- Scene 6. names and messages kept whole, integers exact --
+  ok   add_rule with a name of 100 bytes = 0
+  FAIL   check_int finds it by its whole name: 3 is below 5 -- got [-1], wanted [0]
+  FAIL   check_int by its first 64 bytes = -1: another name -- got [0], wanted [-1]
+  ok   add_rule with a message of 300 bytes = 1
+  FAIL   message(1) answers it whole: 300 bytes -- got [256], wanted [300]
+  ok   add_rule(exact, kind 1, 2^53 + 1) = 2
+  FAIL   check_int(exact, 2^53) = 0: one below -- got [1], wanted [0]
+  ok     check_int(exact, 2^53 + 1) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL add_rule(42, 1, 18, m): a number where a name is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL add_rule(r, 1.5, 18, m): a fraction is no i32 -- got ANSWER 0, wanted a refusal naming the native
+  FAIL add_rule(r, 3000000000, 18, m): a kind past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL add_rule(r, 1, 18.5, m): a fraction is no i64 -- got ANSWER 0, wanted a refusal naming the native
+  FAIL add_rule(r, 1, 9300000000000000000.0f, m): past the largest i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL add_rule(r, 1, 18, 7): a number where a message is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL check_int(r, NaN) -- got ANSWER 0, wanted a refusal naming the native
+  FAIL check_int(r, infinity) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL check_int(r, "5"): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL check_int(r, 9300000000000000000.0f): past the largest i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL check_len(r, 2.5): a fraction is no length -- got ANSWER 1, wanted a refusal naming the native
+  FAIL message(-2147483649): below the smallest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL add_violation("0"): a text where an index is wanted -- got ANSWER 1, wanted a refusal naming the native
+  FAIL check_int(r): one argument missing -- got ANSWER 0, wanted a refusal naming the native
+  FAIL rule_count(1): an argument where none is taken -- got ANSWER 0, wanted a refusal naming the native
+  ok   after a refusal the library answers: check_int(r, 20) = 1
+  FAIL add_rule(r, -1, 18, m): a negative kind is no rule kind -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL   the refused add_rule added nothing: rule_count = 0 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 0
+  FAIL check_int(r, the largest i64) = 0 against a max of 100 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 0
+  (scene wall time: 739 ms)
+
+validator guard: 108 passed, 22 failed, 0 not run, of 130 assertions

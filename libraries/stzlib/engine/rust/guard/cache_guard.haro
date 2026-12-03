@@ -1,0 +1,368 @@
+# cache_guard.haro -- the frozen host guard of the cache group, on haro.exe
+#
+# WHAT THIS IS. The nine names a stz_cache library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/cache.zig and ring_bridge_cache.zig at
+# stzlib 9f08c4dec (its five test blocks first) and computed by hand. stz_cache had no host guard in stzlib, and no
+# library code calls it at that ref; this is its first guard.
+#
+# The contract as cache.zig writes it: one cache for the process; keys and values are texts, compared as BYTES; 256
+# entries; a key of up to 128 bytes and a value of up to 4,096 (put answers -1 past either, and keeps nothing); put
+# answers -2 when the 256 entries are taken and its key is not one of them; a put on a key that is there replaces its
+# value; a time to live in milliseconds, 0 for none -- an entry past it is dropped when a lookup finds it; get counts
+# a hit or a miss, has and remove count nothing; clear drops every entry and sets both counts to 0; the hit rate is
+# hits / (hits + misses), 0 before any get. get on a key with no entry answers the empty text.
+#
+#   7  a time to live: an entry of 1 ms is gone after a sleep of 50 ms; one of 600,000 ms is not.
+#   8  THE INPUT RULE (SUBSTRATE-INPUT-01): a value a parameter cannot hold -- a number where a text is wanted, a
+#      negative, fractional, NaN or too large time to live, a text where a number is wanted, a missing or an extra
+#      argument -- is refused, never converted. Each case runs in a child process (cache_refusal.haro), so a library
+#      that STOPS the host on it is read as an exit code.
+#
+# THE LAW. This file and cache_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library; they
+# are never edited to pass: an assertion found wrong is reported, with its evidence.
+#
+# RUN, from this folder:
+#   STZ_CACHE_DLL=<absolute path of the library under test> haro cache_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 97 -- 9 for the seam, 76 in scenes 1 to 7, 12 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 97
+$tDll = SysGet("STZ_CACHE_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_CACHE_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "cache guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tE = Char(195) + Char(169)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. put and get", 1)
+Scene("2. has and remove", 2)
+Scene("3. size and clear", 3)
+Scene("4. hits and misses", 4)
+Scene("5. a key of 128 bytes, a value of 4,096", 5)
+Scene("6. 256 entries", 6)
+Scene("7. a time to live", 7)
+Scene("8. the input rule: a value the type cannot hold is refused, never converted", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "cache guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			ScenePutGet()
+		elseif nWhich = 2
+			SceneHasRemove()
+		elseif nWhich = 3
+			SceneSizeClear()
+		elseif nWhich = 4
+			SceneStats()
+		elseif nWhich = 5
+			SceneLengths()
+		elseif nWhich = 6
+			SceneFull()
+		elseif nWhich = 7
+			SceneTtl()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "cache_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "cache") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (9) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginecacheclear answers nothing", stzenginecacheclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecacheclear raised: " + e
+	end
+	try
+		Chk("stzenginecacheput answers 0", stzenginecacheput("k", "v", 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecacheput raised: " + e
+	end
+	try
+		Chk("stzenginecacheget answers v", stzenginecacheget("k"), "v")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecacheget raised: " + e
+	end
+	try
+		Chk("stzenginecachehas answers 1", stzenginecachehas("k"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecachehas raised: " + e
+	end
+	try
+		Chk("stzenginecachesize answers 1", stzenginecachesize(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecachesize raised: " + e
+	end
+	try
+		Chk("stzenginecachehitcount answers 1", stzenginecachehitcount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecachehitcount raised: " + e
+	end
+	try
+		Chk("stzenginecachemisscount answers 0", stzenginecachemisscount(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecachemisscount raised: " + e
+	end
+	try
+		Chk("stzenginecachehitrate answers 1", stzenginecachehitrate(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecachehitrate raised: " + e
+	end
+	try
+		Chk("stzenginecacheremove answers 0", stzenginecacheremove("k"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginecacheremove raised: " + e
+	end
+end
+
+# ---- scene 1: put and get (16) ---------------------------------------------------------------------------------------------
+
+func ScenePutGet
+	stzenginecacheclear()
+	Chk("put(mykey, myvalue, 0) = 0",                        stzenginecacheput("mykey", "myvalue", 0), 0)
+	Chk("get(mykey) = myvalue",                              stzenginecacheget("mykey"), "myvalue")
+	Chk("size = 1",                                          stzenginecachesize(), 1)
+	Chk("put(k, old, 0) = 0",                                stzenginecacheput("k", "old", 0), 0)
+	Chk("put(k, new, 0) = 0: a key that is there is replaced", stzenginecacheput("k", "new", 0), 0)
+	Chk("get(k) = new",                                      stzenginecacheget("k"), "new")
+	Chk("size = 2: the replaced key is one entry",           stzenginecachesize(), 2)
+	Chk("put(e, the empty text, 0) = 0: an empty value",     stzenginecacheput("e", "", 0), 0)
+	Chk("has(e) = 1",                                        stzenginecachehas("e"), 1)
+	Chk("get(e) = the empty text",                           stzenginecacheget("e"), "")
+	Chk("put(the empty text, nothing, 0) = 0: the empty key is a key", stzenginecacheput("", "nothing", 0), 0)
+	Chk("get(the empty key) = nothing",                      stzenginecacheget(""), "nothing")
+	Chk("get(MYKEY) = the empty text: keys are bytes, case counts", stzenginecacheget("MYKEY"), "")
+	Chk("has(MYKEY) = 0",                                    stzenginecachehas("MYKEY"), 0)
+	Chk("put(e-acute, accent, 0) = 0: a key of two bytes",   stzenginecacheput($tE, "accent", 0), 0)
+	Chk("get(e-acute) = accent",                             stzenginecacheget($tE), "accent")
+end
+
+# ---- scene 2: has and remove (7) -------------------------------------------------------------------------------------------
+
+func SceneHasRemove
+	stzenginecacheclear()
+	stzenginecacheput("testkey", "testval", 0)
+	Chk("has(testkey) = 1",                                  stzenginecachehas("testkey"), 1)
+	Chk("remove(testkey) = 0",                               stzenginecacheremove("testkey"), 0)
+	Chk("has(testkey) = 0 once removed",                     stzenginecachehas("testkey"), 0)
+	Chk("remove(testkey) again = -1: no such key",           stzenginecacheremove("testkey"), -1)
+	Chk("get(testkey) = the empty text",                     stzenginecacheget("testkey"), "")
+	Chk("size = 0",                                          stzenginecachesize(), 0)
+	Chk("remove(never) = -1",                                stzenginecacheremove("never"), -1)
+end
+
+# ---- scene 3: size and clear (5) -------------------------------------------------------------------------------------------
+
+func SceneSizeClear
+	stzenginecacheclear()
+	stzenginecacheput("a", "1", 0)
+	stzenginecacheput("b", "2", 0)
+	Chk("size = 2",                                          stzenginecachesize(), 2)
+	Chk("clear answers nothing",                             stzenginecacheclear(), "")
+	Chk("size = 0 after clear",                              stzenginecachesize(), 0)
+	Chk("has(a) = 0 after clear",                            stzenginecachehas("a"), 0)
+	Chk("get(b) = the empty text after clear",               stzenginecacheget("b"), "")
+end
+
+# ---- scene 4: hits and misses (17) -----------------------------------------------------------------------------------------
+
+func SceneStats
+	stzenginecacheclear()
+	Chk("hit_count = 0 after clear",                         stzenginecachehitcount(), 0)
+	Chk("miss_count = 0 after clear",                        stzenginecachemisscount(), 0)
+	Chk("hit_rate = 0 before any get",                       stzenginecachehitrate(), 0)
+	stzenginecacheput("k", "v", 0)
+	Chk("get(k) = v: a hit",                                 stzenginecacheget("k"), "v")
+	Chk("get(x) = the empty text: a miss",                   stzenginecacheget("x"), "")
+	Chk("hit_count = 1",                                     stzenginecachehitcount(), 1)
+	Chk("miss_count = 1",                                    stzenginecachemisscount(), 1)
+	Chk("hit_rate = 0.5",                                    stzenginecachehitrate(), 0.5)
+	stzenginecacheget("k")
+	stzenginecacheget("k")
+	Chk("hit_count = 3 after two more hits",                 stzenginecachehitcount(), 3)
+	Chk("hit_rate = 0.75",                                   stzenginecachehitrate(), 0.75)
+	Chk("has(x) = 0",                                        stzenginecachehas("x"), 0)
+	Chk("miss_count = 1 still: has counts nothing",          stzenginecachemisscount(), 1)
+	stzenginecacheput("e", "", 0)
+	stzenginecacheget("e")
+	Chk("a get of an empty value is a hit: hit_count = 4",   stzenginecachehitcount(), 4)
+	stzenginecacheclear()
+	Chk("clear sets hit_count to 0",                         stzenginecachehitcount(), 0)
+	Chk("and miss_count to 0",                               stzenginecachemisscount(), 0)
+	stzenginecacheget("k")
+	Chk("a get after clear misses: miss_count = 1",          stzenginecachemisscount(), 1)
+	Chk("hit_rate = 0 with misses only",                     stzenginecachehitrate(), 0)
+end
+
+# ---- scene 5: a key of 128 bytes, a value of 4,096 (10) --------------------------------------------------------------------
+
+func SceneLengths
+	stzenginecacheclear()
+	Chk("put(a key of 128 bytes) = 0",                       stzenginecacheput(Copy("k", 128), "v", 0), 0)
+	Chk("get(that key) = v",                                 stzenginecacheget(Copy("k", 128)), "v")
+	Chk("put(a key of 129 bytes) = -1",                      stzenginecacheput(Copy("k", 129), "v", 0), -1)
+	Chk("has(the key of 129 bytes) = 0: nothing was kept",   stzenginecachehas(Copy("k", 129)), 0)
+	Chk("put(big, a value of 4,096 bytes) = 0",              stzenginecacheput("big", Copy("v", 4096), 0), 0)
+	Chk("get(big) answers the 4,096 bytes whole",            stzenginecacheget("big"), Copy("v", 4096))
+	Chk("put(big2, a value of 4,097 bytes) = -1",            stzenginecacheput("big2", Copy("v", 4097), 0), -1)
+	Chk("has(big2) = 0",                                     stzenginecachehas("big2"), 0)
+	Chk("put(big, a value of 4,097 bytes) = -1",             stzenginecacheput("big", Copy("w", 4097), 0), -1)
+	Chk("get(big) = its 4,096 bytes still: a refused put changes nothing", stzenginecacheget("big"), Copy("v", 4096))
+end
+
+# ---- scene 6: 256 entries (10) ---------------------------------------------------------------------------------------------
+
+func SceneFull
+	stzenginecacheclear()
+	nZeros = 0
+	for i = 1 to 256
+		if String(stzenginecacheput("key" + String(i), String(i), 0)) = "0"
+			nZeros = nZeros + 1
+		end
+	end
+	Chk("each of 256 puts of a new key answers 0",           nZeros, 256)
+	Chk("size = 256",                                        stzenginecachesize(), 256)
+	Chk("put(one more) = -2: the cache is full",             stzenginecacheput("one more", "x", 0), -2)
+	Chk("has(one more) = 0",                                 stzenginecachehas("one more"), 0)
+	Chk("put(key1, again) = 0: a key that is there is replaced when full", stzenginecacheput("key1", "again", 0), 0)
+	Chk("get(key1) = again",                                 stzenginecacheget("key1"), "again")
+	Chk("remove(key2) = 0",                                  stzenginecacheremove("key2"), 0)
+	Chk("put(one more) = 0: the freed entry is taken",       stzenginecacheput("one more", "x", 0), 0)
+	Chk("size = 256",                                        stzenginecachesize(), 256)
+	Chk("get(key256) = 256",                                 stzenginecacheget("key256"), "256")
+end
+
+# ---- scene 7: a time to live (11) ------------------------------------------------------------------------------------------
+
+func SceneTtl
+	stzenginecacheclear()
+	Chk("put(short, s, 1 ms) = 0",                           stzenginecacheput("short", "s", 1), 0)
+	Chk("put(long, l, 600,000 ms) = 0",                      stzenginecacheput("long", "l", 600000), 0)
+	Chk("put(none, n, 0) = 0",                               stzenginecacheput("none", "n", 0), 0)
+	SysSleep(50)
+	Chk("has(short) = 0 after 50 ms: it lived 1 ms",         stzenginecachehas("short"), 0)
+	Chk("size = 2: the expired entry, once looked up, is dropped", stzenginecachesize(), 2)
+	Chk("get(short) = the empty text",                       stzenginecacheget("short"), "")
+	Chk("has(long) = 1",                                     stzenginecachehas("long"), 1)
+	Chk("get(long) = l",                                     stzenginecacheget("long"), "l")
+	Chk("has(none) = 1: a time to live of 0 never ends",     stzenginecachehas("none"), 1)
+	Chk("put(short, s2, 0) = 0 again",                       stzenginecacheput("short", "s2", 0), 0)
+	Chk("get(short) = s2",                                   stzenginecacheget("short"), "s2")
+end
+
+# ---- scene 8: the input rule (12) ------------------------------------------------------------------------------------------
+# The cases are written in cache_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("put(42, v, 0): a number is no key", "numkey")
+	ChkRefused("put(k, 42, 0): a number is no value", "numvalue")
+	ChkRefused("put(k, v, -1): a negative time to live", "negttl")
+	ChkRefused("put(k, v, 1.5): a fraction of a millisecond", "fracttl")
+	ChkRefused("put(k, v, NaN)", "nanttl")
+	ChkRefused("put(k, v, 2^64): past the largest u64", "aboveu64")
+	ChkRefused("put(k, v, " + $tQ + "0" + $tQ + "): a text is no number", "textttl")
+	ChkRefused("get(42): a number is no key", "numget")
+	ChkRefused("put(k, v): one argument missing", "missing")
+	ChkRefused("size(1): one argument too many", "extra")
+	ChkAnswer("a refused put keeps nothing: has(k) = 0", "after", "0")
+	ChkAnswer("after a refusal the library answers the next call: get(k) = v", "next", "v")
+end

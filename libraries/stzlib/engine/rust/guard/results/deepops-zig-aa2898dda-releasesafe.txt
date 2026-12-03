@@ -1,0 +1,89 @@
+deepops guard -- library: <shared-engine>/zig-out/bin/stz_deepops.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginedeepclear answers nothing
+  ok   stzenginedeepsetnesting answers nothing
+  ok   stzenginedeeptotalelements answers
+  ok   stzenginedeepelementatflat answers
+  ok   stzenginedeepdepth answers
+  ok   stzenginedeepflatten answers
+  ok   stzenginedeepfind answers
+  (scene wall time: 1 ms)
+
+-- Scene 1. a nesting of 3, 2 and 4, read back --
+  ok   after clear: depth = 0
+  ok   after clear: total = 0
+  ok   after clear: flatten = 0
+  ok   after clear: element_at_flat(0) = -1
+  ok   set_nesting(3, 3,2,4) answers nothing
+  ok   depth = 3
+  ok   total = 9
+  ok   flatten = 9
+  ok   element_at_flat(0) = 0
+  ok   element_at_flat(2) = 2
+  ok   element_at_flat(3) = 100
+  ok   element_at_flat(4) = 101
+  ok   element_at_flat(5) = 200
+  ok   element_at_flat(8) = 203
+  ok   element_at_flat(9) = -1: past the end
+  ok   element_at_flat(-1) = -1
+  ok   find(0) = 1
+  ok   find(101) = 1
+  ok   find(203) = 1
+  ok   find(204) = 0: level 2 holds 4
+  ok   find(3) = 0: level 0 holds 3
+  ok   find(300) = 0: there is no level 3
+  ok   find(-1) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. how the sizes text and the bounds are read --
+  ok   set_nesting(2, 3,2,4): the depth bounds the levels -> 2 5
+  ok   set_nesting(5, 3,2): the sizes bound the levels -> 2 5
+  ok   set_nesting(3,  1, x2 ,-3): only digits are read -> 3 6
+  ok     element_at_flat(3) = 200
+  ok   set_nesting(3, 2,,2): an empty size is 0 -> 3 4
+  ok     element_at_flat(2) = 200
+  ok   set_nesting(2, 3,): a comma at the end adds no level -> 1 3
+  ok   set_nesting(2, ,3): a comma first is a size 0 -> 2 3
+  ok     element_at_flat(0) = 100
+  ok   set_nesting(2, an empty text) -> 0 0
+  ok   set_nesting(0, 5) -> 0 0
+  ok   set_nesting(1, 100): a level holds at most 64 -> 1 64
+  ok     element_at_flat(63) = 63
+  ok     element_at_flat(64) = -1
+  ok   set_nesting(1, 2147483647): the largest i32 -> 1 64
+  ok   set_nesting(20, sixteen 1s): at most 16 levels -> 16 16
+  ok     element_at_flat(15) = 1500
+  ok     find(1500) = 1
+  ok   set_nesting(16, sixteen 64s) -> 16 1024
+  ok     flatten = 1024
+  ok     element_at_flat(1023) = 1563
+  ok   set_nesting(2, 1,1) after it -> 2 2
+  ok     element_at_flat(1) = 100
+  ok   clear -> 0 0
+  ok     element_at_flat(0) = -1
+  ok     find(0) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL set_nesting("3", 3,2): a text where the depth is wanted -- got ANSWER , wanted a refusal naming the function
+  FAIL set_nesting(3, 5): a number where the sizes text is wanted -- got ANSWER , wanted a refusal naming the function
+  FAIL set_nesting(2.5, 1): a fraction is no i32 -- got ANSWER , wanted a refusal naming the function
+  FAIL set_nesting(3000000000, 1): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL element_at_flat(NaN) -- got ANSWER -1, wanted a refusal naming the function
+  FAIL element_at_flat(2147483648): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL find("1"): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL find(0.5): a fraction is no i32 -- got ANSWER 0, wanted a refusal naming the function
+  FAIL set_nesting(3): one argument missing -- got ANSWER , wanted a refusal naming the function
+  FAIL depth(1): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: set_nesting(2, 3,4), total = 7
+  (scene wall time: 430 ms)
+
+-- Scene 4. a negative depth, a size past i32, seventeen sizes --
+  FAIL set_nesting(-1, 3): a negative depth -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL set_nesting(1, 3000000000): a size past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL a refused set_nesting leaves the nesting as it was -> 2 7 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 2 7
+  FAIL set_nesting(20, seventeen 1s) -> 16 levels: 16 16 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 16 16
+  (scene wall time: 302 ms)
+
+deepops guard: 57 passed, 14 failed, 0 not run, of 71 assertions

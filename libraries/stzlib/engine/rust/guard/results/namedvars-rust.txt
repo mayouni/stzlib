@@ -1,0 +1,139 @@
+namedvars guard -- library: <rust-target>/release/stz_namedvars.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_nv_clear answers nothing
+  ok   stzengine_nv_set_int answers
+  ok   stzengine_nv_set_float answers
+  ok   stzengine_nv_set_string answers
+  ok   stzengine_nv_set_bool answers
+  ok   stzengine_nv_get_type answers
+  ok   stzengine_nv_get_int answers
+  ok   stzengine_nv_get_float answers
+  ok   stzengine_nv_get_string answers
+  ok   stzengine_nv_has answers
+  ok   stzengine_nv_remove answers
+  ok   stzengine_nv_count answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. each type, set and read back --
+  ok   after clear: count = 0
+  ok   set_int(count, 42) = slot 0
+  ok     get_int = 42
+  ok     get_type = 1 (int)
+  ok   set_string(name, Alice) = slot 1
+  ok     get_string = Alice
+  ok     get_type = 3 (string)
+  ok   set_float(ratio, 2.25) = slot 2
+  ok     get_float = 2.25
+  ok     get_type = 2 (float)
+  ok   set_bool(flag, 5) = slot 3
+  ok     get_type = 4 (bool)
+  ok     get_int = 1 (a bool not 0 is kept as 1)
+  ok   set_bool(flag, 0) = slot 3 again
+  ok     get_int = 0
+  ok   set_int(neg, -7) = slot 4
+  ok     get_int = -7
+  ok     get_float = -7
+  ok   set_int(big, 2^53) = slot 5
+  ok     get_int = 9007199254740992
+  ok   set_int(min, -2^63) = slot 6
+  ok     get_int = -9223372036854775808
+  ok   set_string(empty, an empty text) = slot 7
+  ok     get_type 3, get_string empty
+  ok   count = 8
+  (scene wall time: 0 ms)
+
+-- Scene 2. a number read as another type --
+  ok   get_int of 3.75 = 3
+  ok   get_int of -3.75 = -3 (toward zero)
+  ok   get_int of -0.5 = 0
+  ok   get_float of the int 7 = 7
+  ok   get_float of the bool 1 = 1
+  ok   get_string of an int never set as a text is empty
+  (scene wall time: 0 ms)
+
+-- Scene 3. overwrite, has, remove, count --
+  ok   set_int(x, 10) = slot 0
+  ok   set_int(x, 20) = slot 0: the same name
+  ok     get_int = 20
+  ok     count = 1
+  ok   set_string(x, now a text) = slot 0
+  ok     get_type = 3
+  ok     get_string = now a text
+  ok     count = 1
+  ok   has(x) = 1
+  ok   has(X) = 0: names keep their case
+  ok   has(y) = 0
+  ok   has of an empty name = 0
+  ok   set_int(y, 1) = slot 1
+  ok   set_int(z, 2) = slot 2
+  ok   remove(y) = 0
+  ok     has(y) = 0
+  ok     count = 2
+  ok     get_type(y) = 0
+  ok     get_int(y) = 0
+  ok     get_string(y) is empty
+  ok   remove(y) again = -2: not there
+  ok   remove of an empty name = -1
+  ok   set_int(w, 3) = slot 1: the first free slot
+  ok   count = 3
+  ok   get_type(nope) = 0
+  ok   get_int(nope) = 0
+  ok   get_float(nope) = 0
+  ok   get_string(nope) is empty
+  ok   get_type of an empty name = 0
+  ok   clear: count 0, has(x) 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. the bounds: 64-byte names, 256-byte texts, 256 variables --
+  ok   a name of 64 bytes: set_int = slot 0
+  ok     get_int = 1
+  ok   a name of 65 bytes: set_int = -1
+  ok     set_float = -1
+  ok     set_string = -1
+  ok     set_bool = -1
+  ok     has = 0
+  ok   an empty name: set_int = -1
+  ok   a text of 256 bytes: set_string = slot 1
+  ok     get_string is the 256 bytes
+  ok   a text of 257 bytes: set_string = -3
+  ok     has(longer) = 0
+  ok   an empty name and a long text = -1: the name is checked first
+  ok   a 65-byte name and a long text = -1
+  ok   256 names answer the slots 0 to 255
+  ok   a 257th name: set_int = -2
+  ok     set_float = -2
+  ok     set_string = -2
+  ok     set_bool = -2
+  ok   a name already there is still set: v256 = slot 255
+  ok     get_int(v256) = 9
+  ok   count = 256
+  ok   remove(v1) = 0
+  ok     the freed slot 0 takes a new name
+  ok   clear: count = 0
+  (scene wall time: 0 ms)
+
+-- Scene 5. the input rule: a value the type cannot hold is refused, never converted --
+  ok   set_int(5, 1): a number where a name is wanted -- REFUSED stzengine_nv_set_int: argument 1 is a number where a text is wanted
+  ok   set_int(x, "1"): a text where a number is wanted -- REFUSED stzengine_nv_set_int: argument 2 is a text where a number is wanted
+  ok   set_int(x, 1.5): a fraction is no i64 -- REFUSED stzengine_nv_set_int: argument 2 is 1.5, which is no whole number
+  ok   set_int(x, 9300000000000000000.0f): past the largest i64 -- REFUSED stzengine_nv_set_int: argument 2 is 9300000000000000000, outside the range of a 64-bit integer
+  ok   set_int(x, NaN) -- REFUSED stzengine_nv_set_int: argument 2 is NaN, outside the range of a 64-bit integer
+  ok   set_bool(x, 3000000000): past the largest i32 -- REFUSED stzengine_nv_set_bool: argument 2 is 3000000000, outside the range of a 32-bit integer
+  ok   set_float(x, "0.5"): a text where a number is wanted -- REFUSED stzengine_nv_set_float: argument 2 is a text where a number is wanted
+  ok   set_float(x, 2^53 + 1): an integer no double holds exactly -- REFUSED stzengine_nv_set_float: argument 2 is 9007199254740993, which a double cannot hold exactly
+  ok   set_string(x, 5): a number where a text is wanted -- REFUSED stzengine_nv_set_string: argument 2 is a number where a text is wanted
+  ok   get_int(): one argument missing -- REFUSED stzengine_nv_get_int: takes 1 argument, and 0 were given
+  ok   count(1): one argument too many -- REFUSED stzengine_nv_count: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: set_int(x, 1) = 0
+  (scene wall time: 258 ms)
+
+-- Scene 6. a value the store holds that no integer does: get_int is refused --
+  ok   get_int of infinity -- REFUSED stzengine_nv_get_int: the variable's value inf is outside the range of a 64-bit integer
+  ok   get_int of NaN -- REFUSED stzengine_nv_get_int: the variable's value NaN is outside the range of a 64-bit integer
+  ok   get_int of 9.3e18: past the largest i64 -- REFUSED stzengine_nv_get_int: the variable's value 9300000000000000000 is outside the range of a 64-bit integer
+  ok   get_int after set_int(2^63 - 1): the double kept is 2^63, past the largest i64 -- REFUSED stzengine_nv_get_int: the variable's value 9223372036854776000 is outside the range of a 64-bit integer
+  (scene wall time: 81 ms)
+
+namedvars guard: 114 passed, 0 failed, 0 not run, of 114 assertions
+ALL GREEN: 114 of 114

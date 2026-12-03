@@ -1,0 +1,51 @@
+time guard -- library: <shared-engine>/zig-out/bin/stz_time.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetimenowms answers a time after 2020-01-01
+  ok   stzenginetimenowus answers a time after 2020-01-01
+  FAIL stzenginetimenowns raised: Error (NUMBER_MIX) : float > integer -- an integer and a float do not mix; convert one: Float(i)
+  ok   stzenginetimewallms answers a time after 2020-01-01
+  ok   stzenginetimesleepms(1) answers nothing
+  ok   stzenginetimeresolutionns answers 1, the resolution time.zig claims
+  (scene wall time: 4 ms)
+
+-- Scene 1. the wall clock, read as nowms, wallms and nowus --
+  ok   nowms lies between 2020-01-01 and 2100-01-01
+  ok   wallms lies between 2020-01-01 and 2100-01-01
+  ok   wallms, read between two nowms reads, lies between them: one clock
+  ok   nowus / 1000, read between two nowms reads, lies between them: one clock
+  ok   200 successive nowms reads never step back
+  (scene wall time: 0 ms)
+
+-- Scene 2. nowns: an integer of nanoseconds since 1970 --
+  ok   nowns has 19 digits, as a nanosecond count of 2001 to 2286 has
+  FAIL scene raised and stopped: Error (NUMBER_MIX) : float / integer -- an integer and a float do not mix; convert one: Float(i)
+  (scene wall time: 0 ms)
+
+-- Scene 3. sleepms: it answers nothing, and the clock moves by what it slept --
+  ok   sleepms(50) answers nothing
+  ok   ...and nowms advanced by at least 40 ms
+  ok   ...and by less than 10 s
+  ok   across sleepms(30), nowus advances by at least 20,000 us
+  ok   sleepms(0) answers nothing
+  ok   ...and returns within a second
+  (scene wall time: 96 ms)
+
+-- Scene 4. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL sleepms(-1): below the smallest unsigned 64-bit integer -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL sleepms(2.5): a fraction is no whole number of ms -- got ANSWER , wanted a refusal naming the function
+  FAIL sleepms(NaN) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL sleepms(infinity) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL sleepms("10"): a text is no number -- got ANSWER , wanted a refusal naming the function
+  FAIL sleepms(20000000000000): its nanoseconds pass the largest unsigned 64-bit integer -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL sleepms(): one argument missing -- got ANSWER , wanted a refusal naming the function
+  FAIL sleepms(1, 2): one argument too many -- got ANSWER , wanted a refusal naming the function
+  FAIL nowms(1): one argument too many -- got ANSWER 1796290059400, wanted a refusal naming the function
+  FAIL nowus(1): one argument too many -- got ANSWER 1796290059415911, wanted a refusal naming the function
+  FAIL nowns(1): one argument too many -- got ANSWER 1796290059436100000, wanted a refusal naming the function
+  FAIL wallms(1): one argument too many -- got ANSWER 1796290059450, wanted a refusal naming the function
+  FAIL resolutionns(1): one argument too many -- got ANSWER 1, wanted a refusal naming the function
+  FAIL after a refusal the library answers the next call: nowms after 2020-01-01 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1]
+  (scene wall time: 451 ms)
+
+time guard: 17 passed, 16 failed, 2 not run, of 35 assertions

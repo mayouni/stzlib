@@ -1,0 +1,73 @@
+# bits_refusal.haro -- one case of scenes 7 and 8 of bits_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_BITS_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro bits_refusal.haro <case>
+
+LoadLib(SysGet("STZ_BITS_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "negative"
+		xA = stzenginebitspopccount(-1)
+	elseif tCase = "fraction"
+		xA = stzenginebitspopccount(1.5f)
+	elseif tCase = "past64"
+		xA = stzenginebitspopccount(18446744073709551616.0f)
+	elseif tCase = "infinity"
+		xA = stzenginebitspopccount(Pow(10, 400))
+	elseif tCase = "nan"
+		xI = Pow(10, 400)
+		xA = stzenginebitspopccount(xI - xI)
+	elseif tCase = "negbit"
+		xA = stzenginebitstest(5, -1)
+	elseif tCase = "bitpast32"
+		xA = stzenginebitstest(5, 4294967296)
+	elseif tCase = "negamount"
+		xA = stzenginebitsrotateleft(1, -1)
+	elseif tCase = "negstart"
+		xA = stzenginebitsextract(255, -1, 4)
+	elseif tCase = "text"
+		xA = stzenginebitspopccount("5")
+	elseif tCase = "number"
+		xA = stzenginebitspopcountbytes(5)
+	elseif tCase = "hamnumber"
+		xA = stzenginebitshammingdistance("a", 5)
+	elseif tCase = "missing"
+		xA = stzenginebitspopccount()
+	elseif tCase = "extra"
+		xA = stzenginebitspopccount(1, 2)
+	elseif tCase = "depositmissing"
+		xA = stzenginebitsdeposit(0, 7, 2)
+	elseif tCase = "setextra"
+		xA = stzenginebitsset(1, 2, 3)
+	elseif tCase = "after"
+		try
+			xA = stzenginebitspopccount(-1)
+		catch e
+			xA = 0
+		end
+		xA = stzenginebitspopccount(255)
+	elseif tCase = "toggleodd"
+		xA = stzenginebitstoggle(9223372036854775808.0f, 0)
+	elseif tCase = "allones"
+		xA = stzenginebitsset(9223372036854775807, 63)
+	elseif tCase = "fromones"
+		xA = stzenginebitsfrombinarystring(Copy("1", 64))
+	elseif tCase = "rotateodd"
+		xA = stzenginebitsrotateleft(4611686018427387905, 1)
+	else
+		Raise("bits_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

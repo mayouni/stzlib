@@ -1,0 +1,12 @@
+# stz_deepops -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the natives and the table
+# rpp_init registers. The order is the Reg table's of ring_bridge_deepops.zig.
+#
+# name                          function                              answer
+stzenginedeepsetnesting         deepops::set_nesting(i32, bytes)      -> none?
+stzenginedeeptotalelements      deepops::total_elements()             -> i32
+stzenginedeepelementatflat      deepops::element_at_flat(i32)         -> i32
+stzenginedeepdepth              deepops::depth()                      -> i32
+stzenginedeepflatten            deepops::flatten()                    -> i32
+stzenginedeepfind               deepops::find(i32)                    -> i32
+stzenginedeepclear              deepops::clear()                      -> none

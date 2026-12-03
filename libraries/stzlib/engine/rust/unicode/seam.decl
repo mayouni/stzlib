@@ -1,0 +1,49 @@
+# stz_unicode -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_unicode.zig's Reg table (stzlib 9f08c4dec).
+#
+# A code point is an i32, as the bridge reads it (@intFromFloat into i32). A text the function reads code points from
+# is `text` (UTF-8, refused when it is not); a text read byte by byte from a byte offset is `bytes`. An offset for
+# iterate and cp_byte_len is a usize counted from 0 (@intFromFloat into usize); an index for cp_to_byte and byte_to_cp
+# an i32 counted from 1 (@intFromFloat into c_int).
+#
+# name                             function                                   answer
+stzengineunicodecategory           unicode::category(i32)                     -> i32
+stzengineunicodecategorystring     unicode::category_string(i32)              -> text
+stzengineunicodeisletter           unicode::is_letter(i32)                    -> i32
+stzengineunicodeisdigit            unicode::is_digit(i32)                     -> i32
+stzengineunicodeisnumber           unicode::is_number(i32)                    -> i32
+stzengineunicodenumericvalue       unicode::numeric_value(i32)                -> i64
+stzengineunicodeisupper            unicode::is_upper(i32)                     -> i32
+stzengineunicodeislower            unicode::is_lower(i32)                     -> i32
+stzengineunicodeisspace            unicode::is_space(i32)                     -> i32
+stzengineunicodeispunctuation      unicode::is_punctuation(i32)               -> i32
+stzengineunicodeissymbol           unicode::is_symbol(i32)                    -> i32
+stzengineunicodeismark             unicode::is_mark(i32)                      -> i32
+stzengineunicodeiscontrol          unicode::is_control(i32)                   -> i32
+stzengineunicodeisvalid            unicode::is_valid(i32)                     -> i32
+stzengineunicodebidiclass          unicode::bidi_class(i32)                   -> i32
+stzengineunicodecharwidth          unicode::charwidth(i32)                    -> i32
+stzengineunicodetolower            unicode::to_lower(i32)                     -> i32
+stzengineunicodetoupper            unicode::to_upper(i32)                     -> i32
+stzengineunicodetotitle            unicode::to_title(i32)                     -> i32
+stzengineunicodetolowerstr         unicode::to_lower_str(text)                -> bytes
+stzengineunicodetoupperstr         unicode::to_upper_str(text)                -> bytes
+stzengineunicodetotitlestr         unicode::to_title_str(text)                -> bytes
+stzengineunicodenormalize          unicode::normalize(text, i32)              -> bytes?
+stzengineunicodecasefold           unicode::casefold(text)                    -> bytes?
+stzengineunicodestripmarks         unicode::strip_marks(text)                 -> bytes?
+stzengineunicodegraphemecount      unicode::grapheme_count(text)              -> i32
+stzengineunicodegraphemebreak      unicode::grapheme_break(i32, i32)          -> i32
+stzengineunicodeiterate            unicode::iterate(bytes, usize)             -> i32
+stzengineunicodecpbytelen          unicode::cp_byte_len(bytes, usize)         -> i32
+stzengineunicodeencode             unicode::encode(i32)                       -> bytes
+stzengineunicodecptobyte           unicode::cp_to_byte(bytes, i32)            -> i32?
+stzengineunicodebytetocp           unicode::byte_to_cp(bytes, i32)            -> i32?
+stzengineunicodeisarabic           unicode::is_arabic(i32)                    -> i32
+stzengineunicodeislatin            unicode::is_latin(i32)                     -> i32
+stzengineunicodeisgreek            unicode::is_greek(i32)                     -> i32
+stzengineunicodeiscyrillic         unicode::is_cyrillic(i32)                  -> i32
+stzengineunicodeishebrew           unicode::is_hebrew(i32)                    -> i32
+stzengineunicodeiscjk              unicode::is_cjk(i32)                       -> i32
+stzengineunicodeisdevanagari       unicode::is_devanagari(i32)                -> i32
+stzengineunicodeisthai             unicode::is_thai(i32)                      -> i32

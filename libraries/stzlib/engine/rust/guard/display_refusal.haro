@@ -1,0 +1,69 @@
+# display_refusal.haro -- one case of scenes 7 and 8 of display_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_DISPLAY_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered (for the cases of scene 7, the length in bytes of the text it answered)
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro display_refusal.haro <case>
+
+LoadLib(SysGet("STZ_DISPLAY_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xI = Pow(10, 400)
+	if tCase = "treedeep"
+		xA = Len(stzengine_display_tree_prefix(50, 1))
+	elseif tCase = "rulerwide"
+		xA = Len(stzengine_display_ruler(2000, 10))
+	elseif tCase = "barwide"
+		xA = Len(stzengine_display_bar_chart(1, 2, 5000, 35, 46))
+	elseif tCase = "progresswide"
+		xA = Len(stzengine_display_progress_bar(1, 2, 5000))
+	elseif tCase = "groupedmin"
+		xA = stzengine_display_format_int_grouped(-9223372036854775807 - 1, 44, 3)
+	elseif tCase = "bytesmin"
+		xA = stzengine_display_format_bytes(-9223372036854775807 - 1)
+	elseif tCase = "bytesmax"
+		xA = stzengine_display_format_bytes(9223372036854775807)
+	elseif tCase = "groupedmax"
+		xA = stzengine_display_format_int_grouped(9223372036854775807, 44, 3)
+	elseif tCase = "barnan"
+		xA = stzengine_display_bar_chart(xI - xI, 10, 4, 35, 46)
+	elseif tCase = "barinfinf"
+		xA = stzengine_display_bar_chart(xI, xI, 4, 35, 46)
+	elseif tCase = "sep256"
+		xA = stzengine_display_format_int_grouped(1, 256, 3)
+	elseif tCase = "fillneg"
+		xA = stzengine_display_bar_chart(1, 2, 4, -1, 46)
+	elseif tCase = "decfrac"
+		xA = stzengine_display_format_number(1.5f, 0.5)
+	elseif tCase = "decnan"
+		xA = stzengine_display_format_number(1.5f, xI - xI)
+	elseif tCase = "textnum"
+		xA = stzengine_display_format_number("1.5", 2)
+	elseif tCase = "widthabove"
+		xA = stzengine_display_ruler(3000000000, 5)
+	elseif tCase = "missing"
+		xA = stzengine_display_format_number(1.5f)
+	elseif tCase = "extra"
+		xA = stzengine_display_tree_prefix(1, 1, 1)
+	elseif tCase = "after"
+		try
+			xA = stzengine_display_format_int_grouped(1, 256, 3)
+		catch e
+			xA = 0
+		end
+		xA = stzengine_display_format_int_grouped(1000, 44, 3)
+	else
+		Raise("display_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

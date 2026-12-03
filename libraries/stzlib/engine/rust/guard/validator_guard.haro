@@ -1,0 +1,406 @@
+# validator_guard.haro -- the frozen host guard of the validator group, on haro.exe
+#
+# WHAT THIS IS. The ten names a stz_validator library registers with Haro, called as stzValidator.haro calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/validator.zig and
+# ring_bridge_validator.zig at stzlib 9f08c4dec (its four test blocks among them) and worked out by hand.
+#
+# The contract as validator.zig writes it: one table of 64 named rules and one list of 128 violations for the process;
+# add_rule answers the slot taken (from 0) or -1 when the table is full; a rule's kind is 0 required, 1 min value,
+# 2 max value, 3 min length, 4 max length, 5 pattern, 6 custom, and a kind past 6 is custom; check_int tests kinds 1
+# and 2 (both ends included) and answers 1 for every other kind, check_len tests kinds 3 and 4 and answers 1 for every
+# other; both answer -1 for a name no rule has, and the FIRST rule of a name answers; names are bytes, compared
+# exactly; add_violation takes any index from 0 to 63 and answers 1, or 0; valid is 1 when no violation is held;
+# clear_violations keeps the rules, clear empties both.
+#
+#   6  NAMES AND MESSAGES ARE KEPT WHOLE, AND INTEGERS EXACT. validator.zig keeps the first 64 bytes of a name, so a
+#      longer name is added but never found again, and the first 256 bytes of a message. The guard asserts the whole.
+#      A threshold of 2^53 + 1 is compared exactly.
+#   7  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a fraction, a number past the
+#      range, infinity, NaN, a text where a number is wanted, a number where a text is wanted, a missing or an extra
+#      argument -- is refused with an error naming the native, never converted; and a NEGATIVE kind, which the i32
+#      holds and no rule kind is, is refused (validator.zig casts it to u8, which stops the host). Each case runs in a
+#      child process (validator_refusal.haro, on the same haro), so a library that STOPS the host is seen as an exit
+#      code, and the guard goes on.
+#
+# THE LAW. This file and validator_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03),
+# made before either library ran under them. They run unchanged against the Zig library and against the Rust library,
+# and the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_VALIDATOR_DLL=<absolute path of the library> haro validator_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 130 -- 10 for the seam, 120 in scenes 1 to 7 (19 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 130
+$tDll = SysGet("STZ_VALIDATOR_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_VALIDATOR_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "validator guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. rules and check_int", 1)
+Scene("2. check_len, and the kinds past 4", 2)
+Scene("3. messages", 3)
+Scene("4. violations, counts, clear_violations and clear", 4)
+Scene("5. the table's sizes: 64 rules, 128 violations", 5)
+Scene("6. names and messages kept whole, integers exact", 6)
+Scene("7. the input rule: a value the type cannot hold is refused, never converted", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "validator guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneCheckInt()
+		elseif nWhich = 2
+			SceneCheckLen()
+		elseif nWhich = 3
+			SceneMessages()
+		elseif nWhich = 4
+			SceneViolations()
+		elseif nWhich = 5
+			SceneSizes()
+		elseif nWhich = 6
+			SceneWhole()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "validator_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengineval") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (10) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginevalclear answers nothing", stzenginevalclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalclear raised: " + e
+	end
+	try
+		Chk("stzenginevaladdrule answers the first slot, 0", stzenginevaladdrule("seam", 1, 18, "Must be 18+"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaladdrule raised: " + e
+	end
+	try
+		Chk("stzenginevalcheckint answers 1", stzenginevalcheckint("seam", 25), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalcheckint raised: " + e
+	end
+	try
+		Chk("stzenginevalchecklen answers 1", stzenginevalchecklen("seam", 5), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalchecklen raised: " + e
+	end
+	try
+		Chk("stzenginevalmessage answers the rule's message", stzenginevalmessage(0), "Must be 18+")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalmessage raised: " + e
+	end
+	try
+		Chk("stzenginevalrulecount answers 1", stzenginevalrulecount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalrulecount raised: " + e
+	end
+	try
+		Chk("stzenginevaladdviolation answers 1", stzenginevaladdviolation(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevaladdviolation raised: " + e
+	end
+	try
+		Chk("stzenginevalviolationcount answers 1", stzenginevalviolationcount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalviolationcount raised: " + e
+	end
+	try
+		Chk("stzenginevalvalid answers 0", stzenginevalvalid(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalvalid raised: " + e
+	end
+	try
+		Chk("stzenginevalclearviolations answers nothing", stzenginevalclearviolations(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevalclearviolations raised: " + e
+	end
+end
+
+# ---- scene 1: rules and check_int (24) --------------------------------------------------------------------------------
+# The Zig test "add rule and check int", then the other kinds, unknown names, a repeated name, the ends of i64.
+
+func SceneCheckInt
+	stzenginevalclear()
+	Chk("add_rule(min_age, kind 1 min value, 18) = 0",          stzenginevaladdrule("min_age", 1, 18, "Must be 18+"), 0)
+	Chk("  check_int(min_age, 25) = 1",                         stzenginevalcheckint("min_age", 25), 1)
+	Chk("  check_int(min_age, 15) = 0",                         stzenginevalcheckint("min_age", 15), 0)
+	Chk("  check_int(min_age, 18) = 1: the threshold passes",   stzenginevalcheckint("min_age", 18), 1)
+	Chk("  check_int(min_age, -18) = 0",                        stzenginevalcheckint("min_age", -18), 0)
+	Chk("add_rule(max_score, kind 2 max value, 100) = 1",       stzenginevaladdrule("max_score", 2, 100, "Max is 100"), 1)
+	Chk("  check_int(max_score, 100) = 1",                      stzenginevalcheckint("max_score", 100), 1)
+	Chk("  check_int(max_score, 101) = 0",                      stzenginevalcheckint("max_score", 101), 0)
+	Chk("  check_int(max_score, -5) = 1",                       stzenginevalcheckint("max_score", -5), 1)
+	Chk("add_rule(req, kind 0 required) = 2",                   stzenginevaladdrule("req", 0, 0, "required"), 2)
+	Chk("  check_int(req, 0) = 1: required passes any value",   stzenginevalcheckint("req", 0), 1)
+	Chk("  check_int(req, -999) = 1",                           stzenginevalcheckint("req", -999), 1)
+	Chk("add_rule(min_len, kind 3 min length, 2) = 3",          stzenginevaladdrule("min_len", 3, 2, "Too short"), 3)
+	Chk("  check_int on a length rule = 1: it does not apply",  stzenginevalcheckint("min_len", 0), 1)
+	Chk("check_int(unknown, 5) = -1: no rule has that name",    stzenginevalcheckint("unknown", 5), -1)
+	Chk("check_int of an empty name = -1",                      stzenginevalcheckint("", 5), -1)
+	Chk("check_int(MIN_AGE, 25) = -1: names are compared by case", stzenginevalcheckint("MIN_AGE", 25), -1)
+	Chk("add_rule(min_age, kind 1, 30) a second time = 4",      stzenginevaladdrule("min_age", 1, 30, "Must be 30+"), 4)
+	Chk("  check_int(min_age, 25) = 1: the first rule of a name answers", stzenginevalcheckint("min_age", 25), 1)
+	Chk("check_int(min_age, the smallest i64) = 0",             stzenginevalcheckint("min_age", -9223372036854775807 - 1), 0)
+	Chk("check_int(max_score, 2^62) = 0",                       stzenginevalcheckint("max_score", 4611686018427387904), 0)
+	Chk("add_rule(above, kind 1, -10) = 5: a negative threshold", stzenginevaladdrule("above", 1, -10, "m"), 5)
+	Chk("  check_int(above, -10) = 1",                          stzenginevalcheckint("above", -10), 1)
+	Chk("  check_int(above, -11) = 0",                          stzenginevalcheckint("above", -11), 0)
+end
+
+# ---- scene 2: check_len, and the kinds past 4 (24) --------------------------------------------------------------------
+# The Zig test "check length"; then kinds 5 and 6, and kinds past 6, which are custom.
+
+func SceneCheckLen
+	stzenginevalclear()
+	Chk("add_rule(min_name, kind 3 min length, 2) = 0",         stzenginevaladdrule("min_name", 3, 2, "Too short"), 0)
+	Chk("  check_len(min_name, 5) = 1",                         stzenginevalchecklen("min_name", 5), 1)
+	Chk("  check_len(min_name, 1) = 0",                         stzenginevalchecklen("min_name", 1), 0)
+	Chk("  check_len(min_name, 2) = 1: the threshold passes",   stzenginevalchecklen("min_name", 2), 1)
+	Chk("add_rule(max_name, kind 4 max length, 10) = 1",        stzenginevaladdrule("max_name", 4, 10, "Too long"), 1)
+	Chk("  check_len(max_name, 10) = 1",                        stzenginevalchecklen("max_name", 10), 1)
+	Chk("  check_len(max_name, 11) = 0",                        stzenginevalchecklen("max_name", 11), 0)
+	Chk("  check_len(max_name, 0) = 1",                         stzenginevalchecklen("max_name", 0), 1)
+	Chk("  check_int on a length rule = 1: it does not apply",  stzenginevalcheckint("max_name", 99), 1)
+	Chk("add_rule(age, kind 1 min value, 18) = 2",              stzenginevaladdrule("age", 1, 18, "x"), 2)
+	Chk("  check_len on a value rule = 1: it does not apply",   stzenginevalchecklen("age", 0), 1)
+	Chk("check_len(nope, 3) = -1: no rule has that name",       stzenginevalchecklen("nope", 3), -1)
+	Chk("add_rule(pat, kind 5 pattern) = 3",                    stzenginevaladdrule("pat", 5, 0, "p"), 3)
+	Chk("  check_int(pat, -1) = 1",                             stzenginevalcheckint("pat", -1), 1)
+	Chk("  check_len(pat, -1) = 1",                             stzenginevalchecklen("pat", -1), 1)
+	Chk("add_rule(cust, kind 6 custom, 50) = 4",                stzenginevaladdrule("cust", 6, 50, "c"), 4)
+	Chk("  check_int(cust, 0) = 1",                             stzenginevalcheckint("cust", 0), 1)
+	Chk("  check_len(cust, 99) = 1",                            stzenginevalchecklen("cust", 99), 1)
+	Chk("add_rule(seven, kind 7, 50) = 5: a kind past 6 is kept", stzenginevaladdrule("seven", 7, 50, "c"), 5)
+	Chk("  check_int(seven, 0) = 1: custom, not min value",     stzenginevalcheckint("seven", 0), 1)
+	Chk("  check_len(seven, 99) = 1: custom, not max length",   stzenginevalchecklen("seven", 99), 1)
+	Chk("add_rule(top, the largest i32 as kind, 5) = 6",        stzenginevaladdrule("top", 2147483647, 5, "c"), 6)
+	Chk("  check_int(top, 0) = 1",                              stzenginevalcheckint("top", 0), 1)
+	Chk("  check_len(top, 99) = 1",                             stzenginevalchecklen("top", 99), 1)
+end
+
+# ---- scene 3: messages (11) -------------------------------------------------------------------------------------------
+# The Zig test "rule message", then indexes with no rule, an empty message and a UTF-8 one.
+
+func SceneMessages
+	stzenginevalclear()
+	tE = Char(195) + Char(169)
+	tMsg = "Le nom est requis: " + tE + "t" + tE
+	Chk("add_rule(test, kind 2, 100, Max is 100) = 0",          stzenginevaladdrule("test", 2, 100, "Max is 100"), 0)
+	Chk("  message(0) = Max is 100",                            stzenginevalmessage(0), "Max is 100")
+	Chk("message(1) = empty: no rule there",                    stzenginevalmessage(1), "")
+	Chk("message(-1) = empty",                                  stzenginevalmessage(-1), "")
+	Chk("message(63) = empty",                                  stzenginevalmessage(63), "")
+	Chk("message(64) = empty: past the table",                  stzenginevalmessage(64), "")
+	Chk("add_rule with an empty message = 1",                   stzenginevaladdrule("quiet", 0, 0, ""), 1)
+	Chk("  message(1) = empty",                                 stzenginevalmessage(1), "")
+	Chk("add_rule with a UTF-8 message = 2",                     stzenginevaladdrule("utf", 0, 0, tMsg), 2)
+	Chk("  message(2) answers its bytes",                       stzenginevalmessage(2), tMsg)
+	Chk("message(0) is still Max is 100",                       stzenginevalmessage(0), "Max is 100")
+end
+
+# ---- scene 4: violations, counts, clear_violations, clear (26) ---------------------------------------------------------
+# The Zig test "violations", then indexes outside the table and what each clear keeps.
+
+func SceneViolations
+	stzenginevalclear()
+	Chk("rule_count = 0 after clear",                           stzenginevalrulecount(), 0)
+	Chk("valid = 1 with no violation",                          stzenginevalvalid(), 1)
+	Chk("violation_count = 0",                                  stzenginevalviolationcount(), 0)
+	Chk("add_rule(r1, required) = 0",                           stzenginevaladdrule("r1", 0, 0, "required"), 0)
+	Chk("  rule_count = 1",                                     stzenginevalrulecount(), 1)
+	Chk("  valid = 1: a rule is no violation",                  stzenginevalvalid(), 1)
+	Chk("add_violation(0) = 1",                                 stzenginevaladdviolation(0), 1)
+	Chk("  valid = 0",                                          stzenginevalvalid(), 0)
+	Chk("  violation_count = 1",                                stzenginevalviolationcount(), 1)
+	Chk("add_violation(5) = 1: an index of the table, with a rule or not", stzenginevaladdviolation(5), 1)
+	Chk("  violation_count = 2",                                stzenginevalviolationcount(), 2)
+	Chk("add_violation(-1) = 0",                                stzenginevaladdviolation(-1), 0)
+	Chk("add_violation(64) = 0: past the table",                stzenginevaladdviolation(64), 0)
+	Chk("  violation_count = 2",                                stzenginevalviolationcount(), 2)
+	Chk("clear_violations answers nothing",                     stzenginevalclearviolations(), "")
+	Chk("  violation_count = 0",                                stzenginevalviolationcount(), 0)
+	Chk("  valid = 1",                                          stzenginevalvalid(), 1)
+	Chk("  rule_count = 1: the rules stay",                     stzenginevalrulecount(), 1)
+	Chk("  check_int(r1, 3) = 1: and still answer",             stzenginevalcheckint("r1", 3), 1)
+	stzenginevaladdviolation(0)
+	Chk("clear answers nothing",                                stzenginevalclear(), "")
+	Chk("  rule_count = 0",                                     stzenginevalrulecount(), 0)
+	Chk("  violation_count = 0: clear empties the violations too", stzenginevalviolationcount(), 0)
+	Chk("  valid = 1",                                          stzenginevalvalid(), 1)
+	Chk("  check_int(r1, 3) = -1: the rule is gone",            stzenginevalcheckint("r1", 3), -1)
+	Chk("  message(0) = empty",                                 stzenginevalmessage(0), "")
+	Chk("add_rule after clear takes slot 0 again",              stzenginevaladdrule("r2", 0, 0, "x"), 0)
+end
+
+# ---- scene 5: the table's sizes (8) -----------------------------------------------------------------------------------
+# Each loop's answers are counted, and the count is ONE assertion.
+
+func SceneSizes
+	stzenginevalclear()
+	nOk = 0
+	for i = 1 to 64
+		if stzenginevaladdrule("r" + String(i), 0, 0, "m") = i - 1
+			nOk = nOk + 1
+		end
+	end
+	Chk("64 rules take slots 0 to 63",                          nOk, 64)
+	Chk("  a 65th answers -1",                                  stzenginevaladdrule("r65", 0, 0, "m"), -1)
+	Chk("  rule_count = 64",                                    stzenginevalrulecount(), 64)
+	Chk("  check_int(r64, 0) = 1: the last one kept answers",   stzenginevalcheckint("r64", 0), 1)
+	Chk("  check_int(r65, 0) = -1: the refused one was not kept", stzenginevalcheckint("r65", 0), -1)
+	nOk = 0
+	for i = 1 to 128
+		if stzenginevaladdviolation(0) = 1
+			nOk = nOk + 1
+		end
+	end
+	Chk("128 violations are kept",                              nOk, 128)
+	Chk("  a 129th answers 0",                                  stzenginevaladdviolation(0), 0)
+	Chk("  violation_count = 128",                              stzenginevalviolationcount(), 128)
+	stzenginevalclear()
+end
+
+# ---- scene 6: names and messages kept whole, integers exact (8) ------------------------------------------------------
+
+func SceneWhole
+	stzenginevalclear()
+	tName = Copy("n", 100)
+	Chk("add_rule with a name of 100 bytes = 0",                stzenginevaladdrule(tName, 1, 5, "x"), 0)
+	Chk("  check_int finds it by its whole name: 3 is below 5", stzenginevalcheckint(tName, 3), 0)
+	Chk("  check_int by its first 64 bytes = -1: another name", stzenginevalcheckint(Copy("n", 64), 3), -1)
+	Chk("add_rule with a message of 300 bytes = 1",             stzenginevaladdrule("long", 0, 0, Copy("m", 300)), 1)
+	Chk("  message(1) answers it whole: 300 bytes",             Len(stzenginevalmessage(1)), 300)
+	Chk("add_rule(exact, kind 1, 2^53 + 1) = 2",                stzenginevaladdrule("exact", 1, 9007199254740993, "m"), 2)
+	Chk("  check_int(exact, 2^53) = 0: one below",              stzenginevalcheckint("exact", 9007199254740992), 0)
+	Chk("  check_int(exact, 2^53 + 1) = 1",                     stzenginevalcheckint("exact", 9007199254740993), 1)
+	stzenginevalclear()
+end
+
+# ---- scene 7: the input rule (19) -------------------------------------------------------------------------------------
+# The cases are written in validator_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("add_rule(42, 1, 18, m): a number where a name is wanted", "namenumber")
+	ChkRefused("add_rule(r, 1.5, 18, m): a fraction is no i32", "fractionkind")
+	ChkRefused("add_rule(r, 3000000000, 18, m): a kind past the largest i32", "abovei32")
+	ChkRefused("add_rule(r, 1, 18.5, m): a fraction is no i64", "fractionthreshold")
+	ChkRefused("add_rule(r, 1, 9300000000000000000.0f, m): past the largest i64", "abovei64")
+	ChkRefused("add_rule(r, 1, 18, 7): a number where a message is wanted", "messagenumber")
+	ChkRefused("check_int(r, NaN)", "nan")
+	ChkRefused("check_int(r, infinity)", "infinity")
+	ChkRefused("check_int(r, " + $tQ + "5" + $tQ + "): a text where a number is wanted", "textvalue")
+	ChkRefused("check_int(r, 9300000000000000000.0f): past the largest i64", "abovei64value")
+	ChkRefused("check_len(r, 2.5): a fraction is no length", "fractionlength")
+	ChkRefused("message(-2147483649): below the smallest i32", "belowi32")
+	ChkRefused("add_violation(" + $tQ + "0" + $tQ + "): a text where an index is wanted", "textindex")
+	ChkRefused("check_int(r): one argument missing", "missing")
+	ChkRefused("rule_count(1): an argument where none is taken", "extra")
+	ChkAnswer("after a refusal the library answers: check_int(r, 20) = 1", "after", "1")
+	ChkRefused("add_rule(r, -1, 18, m): a negative kind is no rule kind", "negkind")
+	ChkAnswer("  the refused add_rule added nothing: rule_count = 0", "negkindcount", "0")
+	ChkAnswer("check_int(r, the largest i64) = 0 against a max of 100", "maxvalue", "0")
+end

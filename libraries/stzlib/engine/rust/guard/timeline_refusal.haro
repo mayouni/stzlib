@@ -1,0 +1,87 @@
+# timeline_refusal.haro -- one case of scene 6 of timeline_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_TIMELINE_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# The child starts with the library's store empty: a fresh process holds no event.
+#
+#   haro timeline_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TIMELINE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "labelnumber"
+		xA = stzenginetimelineaddevent(42, 1)
+	elseif tCase = "fraction"
+		xA = stzenginetimelineaddevent("a", 2.5)
+	elseif tCase = "abovei64"
+		xA = stzenginetimelineaddevent("a", 9300000000000000000.0f)
+	elseif tCase = "nan"
+		xI = Pow(10, 400)
+		xA = stzenginetimelineaddevent("a", xI - xI)
+	elseif tCase = "infinity"
+		xA = stzenginetimelineaddevent("a", Pow(10, 400))
+	elseif tCase = "texttime"
+		xA = stzenginetimelineaddevent("a", "100")
+	elseif tCase = "abovei32"
+		xA = stzenginetimelineeventlabel(3000000000)
+	elseif tCase = "fractionindex"
+		xA = stzenginetimelineeventtime(1.5)
+	elseif tCase = "belowi32"
+		xA = stzenginetimelineduration(0, -2147483649)
+	elseif tCase = "removelabel"
+		xA = stzenginetimelineaddevent("a", 1)
+		xA = stzenginetimelineremove("a")
+	elseif tCase = "removelabelkeeps"
+		xA = stzenginetimelineaddevent("a", 1)
+		try
+			xA = stzenginetimelineremove("a")
+		catch e
+			xA = 0
+		end
+		xA = stzenginetimelineeventcount()
+	elseif tCase = "missing"
+		xA = stzenginetimelineaddevent("a")
+	elseif tCase = "extra"
+		xA = stzenginetimelineaddevent("a", 1, 2)
+	elseif tCase = "after"
+		xA = stzenginetimelineaddevent("a", 5)
+		try
+			xA = stzenginetimelineaddevent("b", 2.5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginetimelineeventcount()
+	elseif tCase = "maxtime"
+		xA = stzenginetimelineaddevent("last", 9223372036854775807)
+		xA = stzenginetimelineeventtime(0)
+	elseif tCase = "fullrange"
+		xA = stzenginetimelineaddevent("first", -9223372036854775807 - 1)
+		xA = stzenginetimelineaddevent("last", 9223372036854775807)
+		xA = stzenginetimelineeventsbetween(-9223372036854775807 - 1, 9223372036854775807)
+	elseif tCase = "durmax"
+		xA = stzenginetimelineaddevent("a", -9223372036854775807)
+		xA = stzenginetimelineaddevent("b", 0)
+		xA = stzenginetimelineduration(0, 1)
+	elseif tCase = "durover"
+		xA = stzenginetimelineaddevent("a", -9223372036854775807 - 1)
+		xA = stzenginetimelineaddevent("b", 9223372036854775807)
+		xA = stzenginetimelineduration(0, 1)
+	elseif tCase = "durmin"
+		xA = stzenginetimelineaddevent("a", 0)
+		xA = stzenginetimelineaddevent("b", -9223372036854775807 - 1)
+		xA = stzenginetimelineduration(0, 1)
+	else
+		Raise("timeline_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

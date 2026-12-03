@@ -1,0 +1,312 @@
+# deepops_guard.haro -- the frozen host guard of the deepops group, on haro.exe
+#
+# WHAT THIS IS. The seven names a stz_deepops library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/deepops.zig and ring_bridge_deepops.zig at
+# stzlib 9f08c4dec (its five test blocks first) and computed by hand. stz_deepops had no host guard in stzlib, and
+# nothing in the library calls it (PORT-MAP.md); this is its first.
+#
+# The contract as deepops.zig and its bridge write it: one nesting of the process, of at most 16 levels of at most 64
+# elements. set_nesting(depth, sizes) takes the sizes as a text of comma-separated numbers, of which only the digits are
+# read (an empty one is 0; a comma at the end adds no level); the nesting has min(depth, number of sizes, 16) levels,
+# and level i holds min(size i, 64) elements whose values are i * 100 + j. element_at_flat answers the element at a
+# position counted from 0 across the levels, or -1; flatten answers the number of elements; find answers how many
+# elements equal a value. set_nesting and clear answer nothing.
+#
+# Scenes 3 and 4 run each case in a child process (deepops_refusal.haro, on the same haro), so a library that STOPS
+# the host on such a value is seen as an exit code, and the guard goes on:
+#   3  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a text where a number is wanted,
+#      a number where the sizes text is, a fraction, a number past the range, NaN, a missing or an extra argument -- is
+#      refused with an error Haro can catch, never converted. 10 cases, and 1 check that the library still answers
+#      after a refusal.
+#   4  INPUTS THE TYPE HOLDS THAT THE ZIG CANNOT TAKE. A negative depth and a size past the largest i32 are refused,
+#      and leave the nesting as it was; seventeen sizes make a nesting of 16 levels, as the depth's bound of 16 reads
+#      them. deepops.zig stops the host on each: a negative depth cast to usize, an i32 overflow in reading the size,
+#      the bridge's array of 16 sizes indexed at 17. 4 cases.
+#
+# THE LAW. This file and deepops_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_DEEPOPS_DLL=<absolute path of the library> haro deepops_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 71 -- 7 for the seam, 49 in scenes 1 and 2, 11 in scene 3, 4 in scene 4.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 71
+$tDll = SysGet("STZ_DEEPOPS_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_DEEPOPS_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "deepops guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 3 and 4, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. a nesting of 3, 2 and 4, read back", 1)
+Scene("2. how the sizes text and the bounds are read", 2)
+Scene("3. the input rule: a value the type cannot hold is refused, never converted", 3)
+Scene("4. a negative depth, a size past i32, seventeen sizes", 4)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "deepops guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneNesting()
+		elseif nWhich = 2
+			SceneSizes()
+		elseif nWhich = 3
+			SceneInputRule()
+		else
+			SceneDomain()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "deepops_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginedeep") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# the nesting in one text: its depth, a space, its number of elements
+func Shape
+	return String(stzenginedeepdepth()) + " " + String(stzenginedeeptotalelements())
+end
+
+# nCount copies of tSize, joined by commas
+func Sizes(nCount, tSize)
+	tOut = tSize
+	for i = 2 to nCount
+		tOut = tOut + "," + tSize
+	end
+	return tOut
+end
+
+# ---- scene 0: the seam (7) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. clear and
+# set_nesting answer nothing, which Haro reads as an empty text.
+
+func SceneSeam
+	try
+		Chk("stzenginedeepclear answers nothing", stzenginedeepclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedeepclear raised: " + e
+	end
+	try
+		Chk("stzenginedeepsetnesting answers nothing", stzenginedeepsetnesting(2, "2,3"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedeepsetnesting raised: " + e
+	end
+	try
+		Chk("stzenginedeeptotalelements answers", stzenginedeeptotalelements(), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedeeptotalelements raised: " + e
+	end
+	try
+		Chk("stzenginedeepelementatflat answers", stzenginedeepelementatflat(2), 100)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedeepelementatflat raised: " + e
+	end
+	try
+		Chk("stzenginedeepdepth answers", stzenginedeepdepth(), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedeepdepth raised: " + e
+	end
+	try
+		Chk("stzenginedeepflatten answers", stzenginedeepflatten(), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedeepflatten raised: " + e
+	end
+	try
+		Chk("stzenginedeepfind answers", stzenginedeepfind(101), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedeepfind raised: " + e
+	end
+end
+
+# ---- scene 1: a nesting of 3, 2 and 4 (23) ----------------------------------------------------------------------------
+# Level 0 holds 0 1 2, level 1 holds 100 101, level 2 holds 200 201 202 203: positions 0 to 8.
+
+func SceneNesting
+	stzenginedeepclear()
+	Chk("after clear: depth = 0",                     stzenginedeepdepth(), 0)
+	Chk("after clear: total = 0",                     stzenginedeeptotalelements(), 0)
+	Chk("after clear: flatten = 0",                   stzenginedeepflatten(), 0)
+	Chk("after clear: element_at_flat(0) = -1",       stzenginedeepelementatflat(0), -1)
+	Chk("set_nesting(3, 3,2,4) answers nothing",      stzenginedeepsetnesting(3, "3,2,4"), "")
+	Chk("depth = 3",                                  stzenginedeepdepth(), 3)
+	Chk("total = 9",                                  stzenginedeeptotalelements(), 9)
+	Chk("flatten = 9",                                stzenginedeepflatten(), 9)
+	Chk("element_at_flat(0) = 0",                     stzenginedeepelementatflat(0), 0)
+	Chk("element_at_flat(2) = 2",                     stzenginedeepelementatflat(2), 2)
+	Chk("element_at_flat(3) = 100",                   stzenginedeepelementatflat(3), 100)
+	Chk("element_at_flat(4) = 101",                   stzenginedeepelementatflat(4), 101)
+	Chk("element_at_flat(5) = 200",                   stzenginedeepelementatflat(5), 200)
+	Chk("element_at_flat(8) = 203",                   stzenginedeepelementatflat(8), 203)
+	Chk("element_at_flat(9) = -1: past the end",      stzenginedeepelementatflat(9), -1)
+	Chk("element_at_flat(-1) = -1",                   stzenginedeepelementatflat(-1), -1)
+	Chk("find(0) = 1",                                stzenginedeepfind(0), 1)
+	Chk("find(101) = 1",                              stzenginedeepfind(101), 1)
+	Chk("find(203) = 1",                              stzenginedeepfind(203), 1)
+	Chk("find(204) = 0: level 2 holds 4",             stzenginedeepfind(204), 0)
+	Chk("find(3) = 0: level 0 holds 3",               stzenginedeepfind(3), 0)
+	Chk("find(300) = 0: there is no level 3",         stzenginedeepfind(300), 0)
+	Chk("find(-1) = 0",                               stzenginedeepfind(-1), 0)
+end
+
+# ---- scene 2: the sizes text and the bounds (26) ----------------------------------------------------------------------
+# Each case reads the nesting back as "depth total".
+
+func SceneSizes
+	stzenginedeepsetnesting(2, "3,2,4")
+	Chk("set_nesting(2, 3,2,4): the depth bounds the levels -> 2 5", Shape(), "2 5")
+	stzenginedeepsetnesting(5, "3,2")
+	Chk("set_nesting(5, 3,2): the sizes bound the levels -> 2 5", Shape(), "2 5")
+	stzenginedeepsetnesting(3, " 1, x2 ,-3")
+	Chk("set_nesting(3,  1, x2 ,-3): only digits are read -> 3 6", Shape(), "3 6")
+	Chk("  element_at_flat(3) = 200",                 stzenginedeepelementatflat(3), 200)
+	stzenginedeepsetnesting(3, "2,,2")
+	Chk("set_nesting(3, 2,,2): an empty size is 0 -> 3 4", Shape(), "3 4")
+	Chk("  element_at_flat(2) = 200",                 stzenginedeepelementatflat(2), 200)
+	stzenginedeepsetnesting(2, "3,")
+	Chk("set_nesting(2, 3,): a comma at the end adds no level -> 1 3", Shape(), "1 3")
+	stzenginedeepsetnesting(2, ",3")
+	Chk("set_nesting(2, ,3): a comma first is a size 0 -> 2 3", Shape(), "2 3")
+	Chk("  element_at_flat(0) = 100",                 stzenginedeepelementatflat(0), 100)
+	stzenginedeepsetnesting(2, "")
+	Chk("set_nesting(2, an empty text) -> 0 0",       Shape(), "0 0")
+	stzenginedeepsetnesting(0, "5")
+	Chk("set_nesting(0, 5) -> 0 0",                   Shape(), "0 0")
+	stzenginedeepsetnesting(1, "100")
+	Chk("set_nesting(1, 100): a level holds at most 64 -> 1 64", Shape(), "1 64")
+	Chk("  element_at_flat(63) = 63",                 stzenginedeepelementatflat(63), 63)
+	Chk("  element_at_flat(64) = -1",                 stzenginedeepelementatflat(64), -1)
+	stzenginedeepsetnesting(1, "2147483647")
+	Chk("set_nesting(1, 2147483647): the largest i32 -> 1 64", Shape(), "1 64")
+	stzenginedeepsetnesting(20, Sizes(16, "1"))
+	Chk("set_nesting(20, sixteen 1s): at most 16 levels -> 16 16", Shape(), "16 16")
+	Chk("  element_at_flat(15) = 1500",               stzenginedeepelementatflat(15), 1500)
+	Chk("  find(1500) = 1",                           stzenginedeepfind(1500), 1)
+	stzenginedeepsetnesting(16, Sizes(16, "64"))
+	Chk("set_nesting(16, sixteen 64s) -> 16 1024",    Shape(), "16 1024")
+	Chk("  flatten = 1024",                           stzenginedeepflatten(), 1024)
+	Chk("  element_at_flat(1023) = 1563",             stzenginedeepelementatflat(1023), 1563)
+	stzenginedeepsetnesting(2, "1,1")
+	Chk("set_nesting(2, 1,1) after it -> 2 2",        Shape(), "2 2")
+	Chk("  element_at_flat(1) = 100",                 stzenginedeepelementatflat(1), 100)
+	stzenginedeepclear()
+	Chk("clear -> 0 0",                               Shape(), "0 0")
+	Chk("  element_at_flat(0) = -1",                  stzenginedeepelementatflat(0), -1)
+	Chk("  find(0) = 0",                              stzenginedeepfind(0), 0)
+end
+
+# ---- scene 3: the input rule (11) -------------------------------------------------------------------------------------
+# The cases are written in deepops_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("set_nesting(" + $tQ + "3" + $tQ + ", 3,2): a text where the depth is wanted", "depthtext")
+	ChkRefused("set_nesting(3, 5): a number where the sizes text is wanted", "sizesnumber")
+	ChkRefused("set_nesting(2.5, 1): a fraction is no i32", "fraction")
+	ChkRefused("set_nesting(3000000000, 1): past the largest i32", "abovei32")
+	ChkRefused("element_at_flat(NaN)", "indexnan")
+	ChkRefused("element_at_flat(2147483648): past the largest i32", "indexabovei32")
+	ChkRefused("find(" + $tQ + "1" + $tQ + "): a text where a number is wanted", "findtext")
+	ChkRefused("find(0.5): a fraction is no i32", "findfraction")
+	ChkRefused("set_nesting(3): one argument missing", "missing")
+	ChkRefused("depth(1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: set_nesting(2, 3,4), total = 7", "after", "7")
+end
+
+# ---- scene 4: a negative depth, a size past i32, seventeen sizes (4) --------------------------------------------------
+
+func SceneDomain
+	ChkRefused("set_nesting(-1, 3): a negative depth", "negdepth")
+	ChkRefused("set_nesting(1, 3000000000): a size past the largest i32", "sizeover")
+	ChkAnswer("a refused set_nesting leaves the nesting as it was -> 2 7", "keptstate", "2 7")
+	ChkAnswer("set_nesting(20, seventeen 1s) -> 16 levels: 16 16", "seventeen", "16 16")
+end

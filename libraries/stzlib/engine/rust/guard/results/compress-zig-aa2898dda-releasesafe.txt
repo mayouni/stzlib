@@ -1,0 +1,140 @@
+compress guard -- library: <shared-engine>/zig-out/bin/stz_compress.dll
+folder: <temp>\ringtemp56c950d6
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginezipwrite answers
+  ok   stzenginezipnames answers
+  ok   stzenginezipread answers
+  ok   stzenginezipcrc answers
+  ok   stzenginezipextractall answers
+  ok   stzengineziplasterror answers
+  ok   stzenginecompresscrc32 answers
+  ok   stzenginecompressadler32 answers
+  ok   stzenginecompressrleencode answers
+  ok   stzenginecompressrledecode answers
+  ok   stzenginecompresssimple answers
+  ok   stzenginecompresssimpledecompress answers
+  (scene wall time: 27 ms)
+
+-- Scene 1. crc32 and adler32 --
+  ok   crc32 of no bytes = 0
+  ok   crc32(a) = E8B7BE43
+  ok   crc32(abc) = 352441C2
+  ok   crc32(hello) = 3610A686 (zip_archive.zig's test)
+  ok   crc32(123456789) = CBF43926, the check value
+  ok   crc32(The quick brown fox ...) = 414FA339
+  ok   crc32 of one zero byte = D202EF8D
+  ok   adler32 of no bytes = 1
+  ok   adler32(a) = 0x00620062
+  ok   adler32(abc) = 0x024D0127
+  ok   adler32(Wikipedia) = 11E60398
+  ok   adler32 of 70,000 x: a = 13313, b = 11304, both past the modulus
+  (scene wall time: 1 ms)
+
+-- Scene 2. RLE --
+  ok   rle_encode(AAABBBCCDDDDDD) = 03 A 03 B 02 C 06 D
+  ok   rle_encode(ABC) = six bytes (compressor.zig's test)
+  ok   rle_encode of no bytes is empty
+  ok   rle_encode of 300 A: a run stops at 255
+  ok   rle_encode of two zero bytes
+  ok   rle_decode(03 A) = AAA
+  ok   rle_decode(rle_encode(x)) = x
+  ok   rle_decode of an odd length is empty
+  ok   rle_decode(00 A): a count of 0 gives nothing
+  ok   rle_decode of no bytes is empty
+  (scene wall time: 0 ms)
+
+-- Scene 3. the simple back-reference codec --
+  ok   simple(ABCDE): five literals
+  ok   simple(ABCABC...DEF): two 9-byte references 3 back
+  ok   simple of 10 A: a reference that overlaps itself
+  ok   simple of no bytes is empty
+  ok   simple_decompress(simple(ABCDE))
+  ok   simple_decompress(simple(ABCABC...DEF))
+  ok   simple_decompress(simple(10 A))
+  ok   simple_decompress of one byte is empty
+  ok   simple_decompress(01 02 FF): a reference before the start
+  ok   simple_decompress(01 02 03): no FF marker
+  ok   simple_decompress(00 41 05): cut short
+  (scene wall time: 0 ms)
+
+-- Scene 4. the codecs answer whole --
+  FAIL rle_encode of 40,000 alternating bytes: 80,000 bytes -- got [0], wanted [80000]
+  FAIL   beginning 01 A 01 B -- got [], wanted [01410142]
+  FAIL rle_decode of 1,100 runs of 255 Z: 280,500 bytes -- got [0], wanted [280500]
+  FAIL   all of them Z -- got [false], wanted [true]
+  FAIL simple of 160 times the 256 bytes: no reference reaches 256 back, 81,920 bytes -- got [0], wanted [81920]
+  FAIL   and simple_decompress gives the 40,960 bytes back -- got [false], wanted [true]
+  FAIL simple_decompress of a literal and 1,176 references of 255: 299,881 A -- got [false], wanted [true]
+  (scene wall time: 11 ms)
+
+-- Scene 5. an archive written, read, appended to and extracted --
+  ok   write a.txt (5 bytes) and sub/b.txt (65 bytes)
+  ok     the last error is empty after it
+  ok     names
+  ok     read a.txt
+  ok     read sub/b.txt
+  ok     crc a.txt = 3610A686
+  ok     crc sub/b.txt = crc32 of its bytes
+  ok   append a.txt (2 bytes) and c.txt (0 bytes)
+  ok     names: the old kept first, a.txt replaced
+  ok     read a.txt = hi
+  ok     read c.txt is empty, and no error
+  ok   extract_all writes 3 files
+  ok     sub/b.txt on disk
+  ok     a.txt on disk
+  ok     c.txt on disk
+  ok   write a folder entry, dir/
+  ok     extract_all makes it and counts no file
+  ok     the folder is there
+  (scene wall time: 49 ms)
+
+-- Scene 6. a stored entry, byte for byte where the clock does not write --
+  ok   write a.txt = hello
+  ok     113 bytes
+  ok     a local header first
+  ok     version 2.0, UTF-8 names, stored
+  ok     CRC, then both sizes 5
+  ok     the end record: 1 entry, 51 bytes of directory at 40
+  (scene wall time: 11 ms)
+
+-- Scene 7. the reasons a zip call keeps --
+  ok   names of no file
+  ok   names of a text
+  ok   names of 2 bytes
+  ok   read of no such entry
+  ok   crc of no such entry
+  ok   write two names, one size
+  ok   write a size that is no number
+  ok   write a size past the data
+  ok   write sizes short of the data
+  ok   write an empty name
+  ok     and none of those wrote a file
+  ok   read an entry whose first byte was changed
+  ok   read an entry whose method reads 99
+  ok   read an entry whose flags say encrypted
+  ok   extract_all of no file
+  (scene wall time: 55 ms)
+
+-- Scene 8. a long reason kept whole; an entry that climbs out of the folder --
+  FAIL the reason for a path of 600 letters is kept whole -- got [ | ], wanted [ | cannot read the archive: <temp>\ringtemp56c950d6/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.zip]
+  ok   write an entry named ../escape.txt
+  FAIL   extract_all refuses the archive: -1 -- got [1], wanted [-1]
+  FAIL   and nothing was written beside the folder -- got [true], wanted [false]
+  (scene wall time: 13 ms)
+
+-- Scene 9. the input rule --
+  FAIL crc32(5): a number is no text -- got ANSWER 0, wanted a refusal naming the function
+  FAIL crc32(): the argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL crc32(a, b): one argument too many -- got ANSWER 3904355907, wanted a refusal naming the function
+  FAIL zip_write(..., 0.5): a fraction is no flag -- got ANSWER 1, wanted a refusal naming the function
+  FAIL zip_write(..., "1"): a text is no flag -- got ANSWER 1, wanted a refusal naming the function
+  FAIL zip_write without its flag -- got ANSWER 1, wanted a refusal naming the function
+  FAIL zip_crc(5, a): a number is no path -- got ANSWER -1, wanted a refusal naming the function
+  FAIL simple_decompress(7): a number is no text -- got ANSWER , wanted a refusal naming the function
+  FAIL zip_names(): the path missing -- got ANSWER , wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: crc32(abc)
+  FAIL sizes 1 and 2^64 - 1: they run past the data, and the call answers -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 0 | the sizes run past the data
+  (scene wall time: 321 ms)
+
+compress guard: 86 passed, 20 failed, 0 not run, of 106 assertions

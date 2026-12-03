@@ -1,0 +1,355 @@
+# tracectx_guard.haro -- the frozen host guard of the tracectx group, on haro.exe
+#
+# WHAT THIS IS. The six names a stz_tracectx library registers with Haro, called as stzTraceContext.haro calls them,
+# and compared with values fixed BEFORE either library ran: read from engine/src/tracectx.zig and
+# ring_bridge_tracectx.zig at stzlib 9f08c4dec (its four test blocks among them), from the W3C Trace Context
+# example header, and worked out by hand.
+#
+# The contract as tracectx.zig writes it: a traceparent header is four fields joined by hyphens -- a version of 2
+# characters (any but ff), a trace id of 32 hex digits, a span id of 16, flags of 2 -- whose ids are not all zeros;
+# hex digits are read in either case and written in lower case; new answers a sampled header (flags 01) with a random
+# trace id and span id, version 00; child keeps the parent's trace id and flags and draws a new span id, version 00;
+# trace_id and span_id answer the ids in lower case; sampled answers bit 0 of the flags; for a text that is no header,
+# is_valid answers 0, sampled -1, and child, trace_id and span_id an empty text.
+#
+# NEW AND CHILD DRAW RANDOM IDS, so the guard asserts their SHAPE and their RELATIONS, never their values: 55 bytes,
+# the fixed parts, lower-case hex, valid, sampled; the parts trace_id and span_id answer; two headers differing; 200
+# headers with 200 different ids; a child sharing its parent's trace id and not its span id.
+#
+#   5  THE INPUT RULE (SUBSTRATE-INPUT-01). A number or a list where a text is wanted, a missing or an extra argument,
+#      is refused with an error naming the native, never converted. Each case runs in a child process
+#      (tracectx_refusal.haro, on the same haro), so a library that STOPS the host is seen as an exit code.
+#
+# THE LAW. This file and tracectx_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_TRACECTX_DLL=<absolute path of the library> haro tracectx_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 89 -- 6 for the seam, 83 in scenes 1 to 5 (8 of them in child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 89
+$tDll = SysGet("STZ_TRACECTX_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_TRACECTX_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "tracectx guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 5, in a child process" + $tQ)
+
+# the W3C Trace Context example, and its parts
+$tTid = "0af7651916cd43dd8448eb211c80319c"
+$tSid = "b7ad6b7169203331"
+$tKnown = "00-" + $tTid + "-" + $tSid + "-01"
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. a header read: the W3C example, its flags, versions, upper-case digits", 1)
+Scene("2. a text that is no header", 2)
+Scene("3. new: the shape of a fresh header, and that fresh headers differ", 3)
+Scene("4. child: the parent's trace id and flags, a new span id", 4)
+Scene("5. the input rule: a value the type cannot hold is refused, never converted", 5)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "tracectx guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneKnown()
+		elseif nWhich = 2
+			SceneMalformed()
+		elseif nWhich = 3
+			SceneNew()
+		elseif nWhich = 4
+			SceneChild()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "tracectx_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginetrace") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# a text of hex digits in lower case, and of the length wanted
+func IsLowerHex(tText, nLen)
+	return Len(tText) = nLen and IsXDigit(tText) and Lower(tText) = tText
+end
+
+# how many different texts a list holds
+func CountDistinct(vTexts)
+	vSorted = Sort(vTexts)
+	nCount = Len(vSorted)
+	if nCount = 0
+		return 0
+	end
+	nDistinct = 1
+	for i = 2 to nCount
+		if vSorted[i] != vSorted[i - 1]
+			nDistinct = nDistinct + 1
+		end
+	end
+	return nDistinct
+end
+
+# ---- scene 0: the seam (6) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginetracenew answers a header of 55 bytes", Len(stzenginetracenew()), 55)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetracenew raised: " + e
+	end
+	try
+		Chk("stzenginetracechild answers a header of 55 bytes", Len(stzenginetracechild($tKnown)), 55)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetracechild raised: " + e
+	end
+	try
+		Chk("stzenginetraceisvalid answers 1", stzenginetraceisvalid($tKnown), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetraceisvalid raised: " + e
+	end
+	try
+		Chk("stzenginetraceid answers the trace id", stzenginetraceid($tKnown), $tTid)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetraceid raised: " + e
+	end
+	try
+		Chk("stzenginetracespanid answers the span id", stzenginetracespanid($tKnown), $tSid)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetracespanid raised: " + e
+	end
+	try
+		Chk("stzenginetracesampled answers 1", stzenginetracesampled($tKnown), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetracesampled raised: " + e
+	end
+end
+
+# ---- scene 1: a header read (18) ----------------------------------------------------------------------------------------
+# The Zig test "a known-good W3C example parses", then the flags, the version and the case of the digits.
+
+func SceneKnown
+	tHead = "-" + $tTid + "-" + $tSid + "-"
+	tUp = "00-0AF7651916CD43DD8448EB211C80319C-B7AD6B7169203331-01"
+	tLow = "00-00000000000000000000000000000001-0000000000000001-01"
+	Chk("the W3C example is valid",                             stzenginetraceisvalid($tKnown), 1)
+	Chk("  trace_id = 0af7651916cd43dd8448eb211c80319c",         stzenginetraceid($tKnown), $tTid)
+	Chk("  span_id = b7ad6b7169203331",                         stzenginetracespanid($tKnown), $tSid)
+	Chk("  flags 01: sampled = 1",                              stzenginetracesampled($tKnown), 1)
+	Chk("flags 00: valid",                                      stzenginetraceisvalid("00" + tHead + "00"), 1)
+	Chk("  sampled = 0",                                        stzenginetracesampled("00" + tHead + "00"), 0)
+	Chk("flags 02: sampled = 0, bit 0 alone counts",            stzenginetracesampled("00" + tHead + "02"), 0)
+	Chk("flags 03: sampled = 1",                                stzenginetracesampled("00" + tHead + "03"), 1)
+	Chk("flags ff: sampled = 1",                                stzenginetracesampled("00" + tHead + "ff"), 1)
+	Chk("version 01: valid, any version but ff is read",        stzenginetraceisvalid("01" + tHead + "01"), 1)
+	Chk("  its trace_id",                                       stzenginetraceid("01" + tHead + "01"), $tTid)
+	Chk("upper-case hex digits are read: valid",                stzenginetraceisvalid(tUp), 1)
+	Chk("  trace_id is answered in lower case",                 stzenginetraceid(tUp), $tTid)
+	Chk("  span_id too",                                        stzenginetracespanid(tUp), $tSid)
+	Chk("  sampled = 1",                                        stzenginetracesampled(tUp), 1)
+	Chk("ids with one byte that is not zero are valid",         stzenginetraceisvalid(tLow), 1)
+	Chk("  trace_id = 31 zeros and a 1",                        stzenginetraceid(tLow), "00000000000000000000000000000001")
+	Chk("  span_id = 15 zeros and a 1",                         stzenginetracespanid(tLow), "0000000000000001")
+end
+
+# ---- scene 2: a text that is no header (22) -----------------------------------------------------------------------------
+# The Zig test "malformed headers are rejected", then the other ways a text fails to be a header, and what the four
+# other names answer for one.
+
+func SceneMalformed
+	tTail = "-" + $tSid + "-01"
+	Chk("garbage: valid = 0",                                   stzenginetraceisvalid("garbage"), 0)
+	Chk("an empty text: valid = 0",                             stzenginetraceisvalid(""), 0)
+	Chk("a trace id of 3 characters: valid = 0",                stzenginetraceisvalid("00-xyz-1111111111111111-01"), 0)
+	Chk("a trace id of zeros: valid = 0",                       stzenginetraceisvalid("00-00000000000000000000000000000000-1111111111111111-01"), 0)
+	Chk("a short trace id: valid = 0",                          stzenginetraceisvalid("00-abcdef-1111111111111111-01"), 0)
+	Chk("version ff: valid = 0",                                stzenginetraceisvalid("ff-" + $tTid + tTail), 0)
+	Chk("a span id of zeros: valid = 0",                        stzenginetraceisvalid("00-" + $tTid + "-0000000000000000-01"), 0)
+	Chk("a g in the trace id: valid = 0",                       stzenginetraceisvalid("00-0af7651916cd43dd8448eb211c80319g" + tTail), 0)
+	Chk("a g in the span id: valid = 0",                        stzenginetraceisvalid("00-" + $tTid + "-b7ad6b716920333g-01"), 0)
+	Chk("flags 0g: valid = 0",                                  stzenginetraceisvalid("00-" + $tTid + "-" + $tSid + "-0g"), 0)
+	Chk("flags of one digit: valid = 0",                        stzenginetraceisvalid("00-" + $tTid + "-" + $tSid + "-1"), 0)
+	Chk("a fifth field: valid = 0",                             stzenginetraceisvalid($tKnown + "-00"), 0)
+	Chk("three fields: valid = 0",                              stzenginetraceisvalid("00-" + $tTid + "-" + $tSid), 0)
+	Chk("a space before it: valid = 0",                         stzenginetraceisvalid(" " + $tKnown), 0)
+	Chk("a line feed after it: valid = 0",                      stzenginetraceisvalid($tKnown + Char(10)), 0)
+	Chk("a text of 100,000 bytes: valid = 0",                   stzenginetraceisvalid(Copy("a", 100000)), 0)
+	Chk("trace_id(garbage) = empty",                            stzenginetraceid("garbage"), "")
+	Chk("span_id(garbage) = empty",                             stzenginetracespanid("garbage"), "")
+	Chk("sampled(garbage) = -1",                                stzenginetracesampled("garbage"), -1)
+	Chk("child(garbage) = empty",                               stzenginetracechild("garbage"), "")
+	Chk("child of an empty text = empty",                       stzenginetracechild(""), "")
+	Chk("trace_id of a header whose span id is zeros = empty",  stzenginetraceid("00-" + $tTid + "-0000000000000000-01"), "")
+end
+
+# ---- scene 3: new (17) --------------------------------------------------------------------------------------------------
+# The Zig test "new is valid + well-formed + sampled". Shapes and relations only: the ids are random.
+
+func SceneNew
+	tFirst = stzenginetracenew()
+	tSecond = stzenginetracenew()
+	tTid1 = SubStr(tFirst, 4, 32)
+	tSid1 = SubStr(tFirst, 37, 16)
+	Chk("new answers 55 bytes",                                 Len(tFirst), 55)
+	Chk("  it begins with version 00",                          Left(tFirst, 3), "00-")
+	Chk("  a hyphen after the trace id, byte 36",               SubStr(tFirst, 36, 1), "-")
+	Chk("  a hyphen after the span id, byte 53",                SubStr(tFirst, 53, 1), "-")
+	Chk("  it ends with flags 01, sampled",                     Right(tFirst, 3), "-01")
+	Chk("  bytes 4 to 35 are 32 lower-case hex digits",         IsLowerHex(tTid1, 32), true)
+	Chk("  bytes 37 to 52 are 16 lower-case hex digits",        IsLowerHex(tSid1, 16), true)
+	Chk("  it is valid",                                        stzenginetraceisvalid(tFirst), 1)
+	Chk("  it is sampled",                                      stzenginetracesampled(tFirst), 1)
+	Chk("  trace_id answers bytes 4 to 35",                     stzenginetraceid(tFirst), tTid1)
+	Chk("  span_id answers bytes 37 to 52",                     stzenginetracespanid(tFirst), tSid1)
+	Chk("two headers from new differ",                          tFirst != tSecond, true)
+	Chk("  in their trace ids",                                 stzenginetraceid(tFirst) != stzenginetraceid(tSecond), true)
+	Chk("  and in their span ids",                              stzenginetracespanid(tFirst) != stzenginetracespanid(tSecond), true)
+	vTids = []
+	vSids = []
+	nGood = 0
+	for i = 1 to 200
+		tH = stzenginetracenew()
+		if Len(tH) = 55 and stzenginetraceisvalid(tH) = 1 and Right(tH, 3) = "-01"
+			nGood = nGood + 1
+		end
+		Add(vTids, stzenginetraceid(tH))
+		Add(vSids, stzenginetracespanid(tH))
+	end
+	Chk("200 headers from new: 200 valid and sampled",          nGood, 200)
+	Chk("  200 different trace ids",                            CountDistinct(vTids), 200)
+	Chk("  200 different span ids",                             CountDistinct(vSids), 200)
+end
+
+# ---- scene 4: child (18) ------------------------------------------------------------------------------------------------
+# The Zig test "child keeps trace-id, changes span-id", then the flags, the version, the case and a second generation.
+
+func SceneChild
+	tHead = "-" + $tTid + "-" + $tSid + "-"
+	tUp = "00-0AF7651916CD43DD8448EB211C80319C-B7AD6B7169203331-01"
+	tC = stzenginetracechild($tKnown)
+	tC2 = stzenginetracechild($tKnown)
+	Chk("child of the W3C example: 55 bytes",                   Len(tC), 55)
+	Chk("  it is valid",                                        stzenginetraceisvalid(tC), 1)
+	Chk("  the parent's trace id",                              stzenginetraceid(tC), $tTid)
+	Chk("  a span id of its own",                               stzenginetracespanid(tC) != $tSid, true)
+	Chk("  16 lower-case hex digits",                           IsLowerHex(stzenginetracespanid(tC), 16), true)
+	Chk("  version 00",                                         Left(tC, 3), "00-")
+	Chk("  the parent's flags, 01",                             Right(tC, 3), "-01")
+	Chk("  sampled = 1",                                        stzenginetracesampled(tC), 1)
+	Chk("two children of one parent share its trace id",        stzenginetraceid(tC2), stzenginetraceid(tC))
+	Chk("  and differ in their span ids",                       stzenginetracespanid(tC2) != stzenginetracespanid(tC), true)
+	Chk("child of a header with flags 00 keeps them",           Right(stzenginetracechild("00" + tHead + "00"), 3), "-00")
+	Chk("  and is not sampled",                                 stzenginetracesampled(stzenginetracechild("00" + tHead + "00")), 0)
+	Chk("child of a header with flags ff keeps them",           Right(stzenginetracechild("00" + tHead + "ff"), 3), "-ff")
+	Chk("child of a version 01 header is written as version 00", Left(stzenginetracechild("01" + tHead + "01"), 3), "00-")
+	tCu = stzenginetracechild(tUp)
+	Chk("child of an upper-case header is written in lower case", Lower(tCu) = tCu, true)
+	Chk("  with the parent's trace id",                         stzenginetraceid(tCu), $tTid)
+	tFirst = stzenginetracenew()
+	tG = stzenginetracechild(stzenginetracechild(tFirst))
+	Chk("a grandchild keeps the trace id of new's header",      stzenginetraceid(tG), stzenginetraceid(tFirst))
+	Chk("  with a span id of its own",                          stzenginetracespanid(tG) != stzenginetracespanid(tFirst), true)
+end
+
+# ---- scene 5: the input rule (8) ----------------------------------------------------------------------------------------
+# The cases are written in tracectx_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("is_valid(42): a number where a text is wanted", "validnumber")
+	ChkRefused("trace_id(42)", "idnumber")
+	ChkRefused("child(42)", "childnumber")
+	ChkRefused("sampled of a list, where a text is wanted", "sampledlist")
+	ChkRefused("is_valid(): one argument missing", "missing")
+	ChkRefused("child(header, 1): one argument too many", "extra")
+	ChkRefused("new(1): an argument where none is taken", "newextra")
+	ChkAnswer("after a refusal the library answers: is_valid(the W3C example) = 1", "after", "1")
+end

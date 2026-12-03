@@ -13,6 +13,7 @@ path = "src/lib.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
+stz_histcore = { path = "../histcore" }
 stz_seam = { path = "../seam" }
 
 [build-dependencies]

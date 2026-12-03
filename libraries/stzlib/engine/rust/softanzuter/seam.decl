@@ -1,0 +1,38 @@
+# stz_softanzuter -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The order is the Zig library's: ring_bridge_softanzuter.zig's Reg table, then ring_bridge_agentloop.zig's
+# (stz_softanzuter_entry.zig registers the two in that order). A slot, a state, a kind, a class, a trigger, a flag and a
+# priority are i32 (the bridges' @intFromFloat into i32, and agentloop's num helper); an interval, a count, a
+# generation and a clock are i64 (its num64 helper); a name, a message and a coverage statement are texts read as bytes.
+#
+# name                                  function                                                        answer
+stzenginezutercreate                    softanzuter::create(bytes)                                      -> i32
+stzenginezutersetstate                  softanzuter::set_state(i32, i32)                                -> i32
+stzenginezutergetstate                  softanzuter::get_state(i32)                                     -> i32
+stzenginezutersendmsg                   softanzuter::send_msg(i32, i32, bytes)                          -> i32
+stzenginezuterrecvmsg                   softanzuter::recv_msg(i32)                                      -> bytes
+stzenginezutercount                     softanzuter::count()                                            -> i32
+stzenginezutername                      softanzuter::name(i32)                                          -> bytes
+stzenginezuterclear                     softanzuter::clear()                                            -> none
+stzenginezuterinboxcount                softanzuter::inbox_count(i32)                                   -> i32
+stzenginezuterfind                      softanzuter::find(bytes)                                        -> i32
+stzenginezuterrefusedsends              softanzuter::refused_sends()                                    -> i64
+stzengineagentloopregister              agentloop::register(i32, i32, i32, i32, i32, i32, i64, bytes)   -> i32
+stzengineagentlooplastrefusal           agentloop::last_refusal()                                       -> bytes
+stzengineagentloopderegister            agentloop::deregister(i32)                                      -> i32
+stzengineagentloopcount                 agentloop::count()                                              -> i32
+stzengineagentloopisregistered          agentloop::is_registered(i32)                                   -> i32
+stzengineagentloopcoverage              agentloop::coverage(i32)                                        -> bytes
+stzengineagentloopreversibility         agentloop::reversibility(i32)                                   -> i32
+stzengineagentlooppriority              agentloop::priority(i32)                                        -> i32
+stzengineagentloopticks                 agentloop::ticks(i32)                                           -> i64
+stzengineagentlooppause                 agentloop::pause(i32, i32)                                      -> i32
+stzengineagentloopnoteevents            agentloop::note_events(i32, i64, i64)                           -> i32
+stzengineagentlooptick                  agentloop::tick(i64)                                            -> i32
+stzengineagentloopnudge                 agentloop::nudge(i32)                                           -> i32
+stzengineagentlooppending               agentloop::pending()                                            -> i32
+stzengineagentloopnext                  agentloop::next()                                               -> i32
+stzengineagentloopcurrentslot           agentloop::current_slot()                                       -> i32
+stzengineagentloopcurrentreason         agentloop::current_reason()                                     -> i32
+stzengineagentloopdropped               agentloop::dropped()                                            -> i64
+stzengineagentloopclear                 agentloop::clear()                                              -> none
+stzengineagentloopcoveragestatement     agentloop::coverage_statement()                                 -> bytes

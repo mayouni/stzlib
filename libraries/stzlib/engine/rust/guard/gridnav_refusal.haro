@@ -1,0 +1,66 @@
+# gridnav_refusal.haro -- one case of scenes 8 and 9 of gridnav_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_GRIDNAV_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro gridnav_refusal.haro <case>
+
+LoadLib(SysGet("STZ_GRIDNAV_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "fraction"
+		xA = stzenginegridcreate(2.5, 3)
+	elseif tCase = "abovei32"
+		xA = stzenginegridcreate(3000000000, 3)
+	elseif tCase = "belowi32"
+		xA = stzenginegridcreate(-2147483649, 3)
+	elseif tCase = "text"
+		xA = stzenginegridcreate("3", 3)
+	elseif tCase = "nan"
+		xI = Pow(10, 400)
+		xA = stzenginegridcreate(xI - xI, 3)
+	elseif tCase = "infinity"
+		xA = stzenginegridcreate(3, 3)
+		xA = stzenginegridmove(Pow(10, 400))
+	elseif tCase = "missing"
+		xA = stzenginegridsetpos(1)
+	elseif tCase = "extra"
+		xA = stzenginegridcreate(3, 3, 3)
+	elseif tCase = "rowextra"
+		xA = stzenginegridgetrow(1)
+	elseif tCase = "after"
+		xA = stzenginegridcreate(3, 3)
+		stzenginegridsetpos(1, 2)
+		try
+			stzenginegridsetpos(0, 1.5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginegridgetcol()
+	elseif tCase = "distanceover"
+		xA = stzenginegriddistance(-2147483648, 0, 2147483647, 0)
+	elseif tCase = "sumover"
+		xA = stzenginegriddistance(0, 0, 2147483647, 2147483647)
+	elseif tCase = "moveover"
+		xA = stzenginegridcreate(5, 5)
+		stzenginegridsetpos(-2147483648, 0)
+		xA = stzenginegridmove(0)
+	elseif tCase = "neighborover"
+		xA = stzenginegridcreate(5, 5)
+		stzenginegridsetpos(2147483647, 0)
+		xA = stzenginegridneighborcount()
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

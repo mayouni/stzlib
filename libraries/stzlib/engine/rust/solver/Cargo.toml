@@ -1,0 +1,19 @@
+[package]
+name = "stz_solver"
+version = "0.1.0"
+description = "The Rust twin of the engine's solver group, behind Haro's seam: stz_solver.dll"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_solver"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+stz_seam = { path = "../seam" }
+
+[build-dependencies]
+stz_bridgegen = { path = "../bridgegen" }

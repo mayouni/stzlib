@@ -1,0 +1,15 @@
+# stz_timeline -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_timeline.zig's Reg table. An event is named by its slot in the one store of the process
+# (an i32, as the Zig bridge reads it); a timestamp is an i64, exact. duration's `?`: an answer past the largest i64
+# is refused (timeline.zig overflows there, which stops the host).
+#
+# name                              function                                                    answer
+stzenginetimelineaddevent           timeline::add_event(bytes, i64)                             -> i32
+stzenginetimelineeventcount         timeline::event_count()                                     -> i32
+stzenginetimelineeventlabel         timeline::event_label(i32)                                  -> bytes
+stzenginetimelineeventtime          timeline::event_time(i32)                                   -> i64
+stzenginetimelineeventsbetween      timeline::events_between(i64, i64)                          -> i32
+stzenginetimelineeventssorted       timeline::events_sorted()                                   -> i32
+stzenginetimelineduration           timeline::duration(i32, i32)                                -> i64?
+stzenginetimelineremove             timeline::remove(i32)                                       -> none
+stzenginetimelineclear              timeline::clear()                                           -> none

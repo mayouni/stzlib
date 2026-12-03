@@ -1,0 +1,98 @@
+codec guard -- library: <rust-target>/release/stz_codec.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginecodecbase64encode answers SGVsbG8sIFdvcmxkIQ==
+  ok   stzenginecodecbase64decode answers Softanza Engine
+  ok   stzenginecodechexencode answers 4142
+  ok   stzenginecodechexdecode answers Test
+  ok   stzenginecodecurlencode answers a%20b
+  ok   stzenginecodecurldecode answers a b
+  ok   stzenginecodecrot13 answers Uryyb
+  (scene wall time: 0 ms)
+
+-- Scene 1. Base64 encoding --
+  ok   the empty text: empty
+  ok   A: QQ==
+  ok   AB: QUI=
+  ok   ABC: QUJD
+  ok   Softanza Engine: U29mdGFuemEgRW5naW5l
+  ok   bytes 251 and 255: +/8=
+  ok   three bytes 255: ////
+  (scene wall time: 0 ms)
+
+-- Scene 2. Base64 decoding, and what it refuses --
+  ok   SGVsbG8sIFdvcmxkIQ== decodes to Hello, World!
+  ok     13 bytes: the two = stand for no byte
+  ok   QQ==: A, one byte
+  ok   QUI=: AB
+  ok   QUJD: ABC
+  ok   +/8=: bytes 251 and 255
+  ok   the empty text: empty
+  ok   QUI, a length that is no multiple of 4: empty
+  ok   Q!==, a character outside the alphabet: empty
+  ok   QR==, a bit set past the last byte: empty
+  ok   QU=D, a = before the end: empty
+  ok   QUJ and a space: empty
+  ok   the 256 bytes, encoded then decoded, come back
+  (scene wall time: 0 ms)
+
+-- Scene 3. hexadecimal --
+  ok   AB: 4142
+  ok   Test: 54657374
+  ok   bytes 0, 255, 16: 00ff10, lower case
+  ok   the empty text: empty
+  ok   4142: AB
+  ok   4a4B: JK, either case
+  ok   00ff10: bytes 0, 255, 16
+  ok   414, an odd length: empty
+  ok   4G, no hexadecimal digit: empty
+  ok   the empty text: empty
+  ok   the 256 bytes, encoded then decoded, come back
+  (scene wall time: 0 ms)
+
+-- Scene 4. URL encoding and decoding --
+  ok   hello world&foo=bar: hello%20world%26foo%3Dbar
+  ok   a-b_c.d~e is kept
+  ok   AZaz09 is kept
+  ok   e-acute: %C3%A9, its two bytes
+  ok   /?+: %2F%3F%2B
+  ok   the empty text: empty
+  ok   hello%20world%26foo%3Dbar decodes back
+  ok   a+b: a b
+  ok   %41%42: AB
+  ok   %c3%a9, lower case: e-acute
+  ok   100%: a % at the end is kept
+  ok   %4: a % with one character after it is kept
+  ok   %zz: no hexadecimal digits: empty
+  ok   name=Ada&city=Paris, encoded then decoded, comes back
+  (scene wall time: 0 ms)
+
+-- Scene 5. ROT13 --
+  ok   Hello: Uryyb
+  ok   Uryyb: Hello, twice is the identity
+  ok   Softanza: Fbsgnamn
+  ok   abc-XYZ 123: nop-KLM 123
+  ok   e-acute is kept
+  ok   the empty text: empty
+  (scene wall time: 0 ms)
+
+-- Scene 6. answers longer than 65,536 bytes are answered whole --
+  ok   ROT13 of 70,000 bytes: 70,000 bytes
+  ok   Base64 of 60,000 bytes: 80,000 characters
+  ok   Base64 of 100,000 characters decodes to 75,000 bytes
+  ok   hexadecimal of 40,000 bytes: 80,000 characters
+  ok   140,000 hexadecimal digits decode to 70,000 bytes
+  ok   URL encoding of 30,000 spaces: 90,000 characters
+  ok   URL decoding of 70,000 bytes: 70,000 bytes
+  (scene wall time: 2 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  ok   base64encode(42): a number where a text is wanted -- REFUSED stzenginecodecbase64encode: argument 1 is a number where a text is wanted
+  ok   hexencode([1]): a list where a text is wanted -- REFUSED stzenginecodechexencode: argument 1 is a list where a text is wanted
+  ok   urldecode(): the argument missing -- REFUSED stzenginecodecurldecode: takes 1 argument, and 0 were given
+  ok   rot13("a", "b"): one argument too many -- REFUSED stzenginecodecrot13: takes 1 argument, and 2 were given
+  ok   after a refusal the library answers the next call: base64encode(Hello) = SGVsbG8=
+  (scene wall time: 88 ms)
+
+codec guard: 70 passed, 0 failed, 0 not run, of 70 assertions
+ALL GREEN: 70 of 70

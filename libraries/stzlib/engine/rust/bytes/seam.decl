@@ -1,0 +1,32 @@
+# stz_bytes -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the natives and the table
+# rpp_init registers. The order is the Reg table's of ring_bridge_bytes.zig. A byte buffer crosses as a handle in
+# Haro's one table; the bridge reads its argument with getHandle, so the null handle 0 (and Haro's empty value) is "no
+# buffer", answered with each call's neutral value as bytes.zig answers it, and a stale or foreign handle is refused.
+#
+# name                          function                                                      answer
+stzenginebytesnew               bytes::new()                                                  -> handle<bytes::Bytes>
+stzenginebytesfrom              bytes::from(bytes)                                            -> handle<bytes::Bytes>
+stzenginebytesfree              bytes::free(release<bytes::Bytes>)                            -> none
+stzenginebytesdata              bytes::data(nullable<bytes::Bytes>)                           -> bytes
+stzenginebytessize              bytes::size(nullable<bytes::Bytes>)                           -> usize
+stzenginebytesisempty           bytes::is_empty(nullable<bytes::Bytes>)                       -> i32
+stzenginebytesclear             bytes::clear(nullable<bytes::Bytes>)                          -> none
+stzenginebytesappend            bytes::append(nullable<bytes::Bytes>, bytes)                  -> none
+stzenginebytesat                bytes::at(nullable<bytes::Bytes>, i32)                        -> i32
+stzenginebytesinsert            bytes::insert(nullable<bytes::Bytes>, i32, bytes)             -> none
+stzenginebytesremove            bytes::remove(nullable<bytes::Bytes>, i32, i32)               -> none?
+stzenginebytesleft              bytes::left(nullable<bytes::Bytes>, i32)                      -> bytes
+stzenginebytesright             bytes::right(nullable<bytes::Bytes>, i32)                     -> bytes
+stzenginebytesmid               bytes::mid(nullable<bytes::Bytes>, i32, i32)                  -> bytes
+stzenginebytesfill              bytes::fill(nullable<bytes::Bytes>, u16, i32)                 -> none?
+stzenginebytesreplace           bytes::replace(nullable<bytes::Bytes>, i32, i32, bytes)       -> none?
+stzenginebytesresize            bytes::resize(nullable<bytes::Bytes>, i32)                    -> none?
+stzenginebytestolower           bytes::to_lower(nullable<bytes::Bytes>)                       -> bytes
+stzenginebytestoupper           bytes::to_upper(nullable<bytes::Bytes>)                       -> bytes
+stzenginebytestobase64          bytes::to_base64(nullable<bytes::Bytes>)                      -> bytes
+stzenginebytesfrombase64        bytes::from_base64(nullable<bytes::Bytes>, bytes)             -> i32
+stzenginebytestohex             bytes::to_hex(nullable<bytes::Bytes>)                         -> bytes
+stzenginebytesfromhex           bytes::from_hex(nullable<bytes::Bytes>, bytes)                -> i32
+stzenginebytestopercent         bytes::to_percent(nullable<bytes::Bytes>)                     -> bytes
+stzenginebytesfrompercent       bytes::from_percent(nullable<bytes::Bytes>, bytes)            -> i32

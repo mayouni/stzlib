@@ -1,0 +1,370 @@
+# splitter_guard.haro -- the frozen host guard of the splitter group, on haro.exe
+#
+# WHAT THIS IS. The 9 names a stz_splitter library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/splitter.zig and ring_bridge_splitter.zig
+# at stzlib 9f08c4dec, from splitter.zig's own test blocks, and computed by hand.
+#
+# The contract as splitter.zig writes it: every split empties the ONE table of parts of the process and fills it;
+# the split answers how many parts it stored; part_at(i) and part_len(i) read part i of that table, counting from 0,
+# and answer "" and 0 past its end. Every width, length and delimiter is in BYTES: a width can cut e-acute (two
+# bytes, Char(195) + Char(169)) in two, and by_any_char takes its delimiters one byte at a time.
+#   by_str      text between delimiters; as split_by_str is written, a delimiter met where a part would start stores
+#               an empty part and ends the split (a,,b -> a and ""; ,a -> ""): asserted as the Zig answers it
+#   by_width    pieces of the width, the last one shorter
+#   by_any_char text between any of the delimiter bytes, empty parts left out
+#   keep_delim  parts and each delimiter as a part of its own
+#   limit       at most max_parts parts, the last holding the rest
+#   lines       text between LFs, a CR before an LF dropped
+#   words       runs of bytes that are not space, tab, CR or LF
+#
+# Scene 9 asks for more than splitter.zig's fixed table holds (256 parts of 4,096 bytes each): the parts are answered
+# whole and all of them. Scene 10 runs each case in a child process (splitter_refusal.haro): an index before the
+# table answers "" and 0 as one past its end (Zig's @intCast stops the host on it); a value a parameter's type
+# cannot hold is refused, never converted; the library answers after a refusal.
+#
+# THE LAW. This file and splitter_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03),
+# made before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_SPLITTER_DLL=<library under test> haro splitter_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 120 -- 9 for the seam, 18 + 12 + 12 + 10 + 13 + 12 + 8 in scenes 1 to 7, 7 in scene 8, 7 in
+# scene 9, 12 in scene 10.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 120
+$tDll = SysGet("STZ_SPLITTER_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_SPLITTER_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "splitter guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$tCR = Char(13)
+$tTab = Char(9)
+$tE = Char(195) + Char(169)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 10, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. by_str", 1)
+Scene("2. by_width, in bytes", 2)
+Scene("3. by_any_char, one byte at a time", 3)
+Scene("4. keep_delim", 4)
+Scene("5. limit", 5)
+Scene("6. lines", 6)
+Scene("7. words", 7)
+Scene("8. the table holds the last split only", 8)
+Scene("9. more than the Zig table holds: every part, whole", 9)
+Scene("10. an index before the table, and the input rule", 10)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "splitter guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneByStr()
+		elseif nWhich = 2
+			SceneByWidth()
+		elseif nWhich = 3
+			SceneByAnyChar()
+		elseif nWhich = 4
+			SceneKeepDelim()
+		elseif nWhich = 5
+			SceneLimit()
+		elseif nWhich = 6
+			SceneLines()
+		elseif nWhich = 7
+			SceneWords()
+		elseif nWhich = 8
+			SceneTable()
+		elseif nWhich = 9
+			SceneWhole()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "splitter_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine_splitter") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (9) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. part_at and
+# part_len read the table words("a b") left.
+
+func SceneSeam
+	vCalls = [
+		["stzengine_splitter_by_str", 2], ["stzengine_splitter_by_width", 2], ["stzengine_splitter_by_any_char", 2],
+		["stzengine_splitter_keep_delim", 3], ["stzengine_splitter_limit", 2], ["stzengine_splitter_lines", 2],
+		["stzengine_splitter_words", 2], ["stzengine_splitter_part_at", "a"], ["stzengine_splitter_part_len", 1]
+	]
+	nCalls = Len(vCalls)
+	for i = 1 to nCalls
+		tName = vCalls[i][1]
+		try
+			xGot = SeamCall(tName)
+			Chk(tName + " answers", xGot, vCalls[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + tName + " raised: " + e
+		end
+	end
+end
+
+func SeamCall(tName)
+	if tName = "stzengine_splitter_by_str"
+		return stzengine_splitter_by_str("a,b", ",")
+	elseif tName = "stzengine_splitter_by_width"
+		return stzengine_splitter_by_width("abcd", 2)
+	elseif tName = "stzengine_splitter_by_any_char"
+		return stzengine_splitter_by_any_char("a;b", ";")
+	elseif tName = "stzengine_splitter_keep_delim"
+		return stzengine_splitter_keep_delim("a,b", ",")
+	elseif tName = "stzengine_splitter_limit"
+		return stzengine_splitter_limit("a,b,c", ",", 2)
+	elseif tName = "stzengine_splitter_lines"
+		return stzengine_splitter_lines("a" + $tLF + "b")
+	elseif tName = "stzengine_splitter_words"
+		return stzengine_splitter_words("a b")
+	elseif tName = "stzengine_splitter_part_at"
+		return stzengine_splitter_part_at(0)
+	end
+	return stzengine_splitter_part_len(1)
+end
+
+# ---- scene 1: by_str (18) --------------------------------------------------------------------------------------------------
+
+func SceneByStr
+	Chk("a,b,c by , : 3 parts", stzengine_splitter_by_str("a,b,c", ","), 3)
+	Chk("  part 0: a", stzengine_splitter_part_at(0), "a")
+	Chk("  part 1: b", stzengine_splitter_part_at(1), "b")
+	Chk("  part 2: c", stzengine_splitter_part_at(2), "c")
+	Chk("  part_len(2): 1", stzengine_splitter_part_len(2), 1)
+	Chk("key=>value=>x by => : 3 parts", stzengine_splitter_by_str("key=>value=>x", "=>"), 3)
+	Chk("  part 1: value", stzengine_splitter_part_at(1), "value")
+	Chk("abc by , (no delimiter in it): 1 part", stzengine_splitter_by_str("abc", ","), 1)
+	Chk("abc by an empty delimiter: 1 part", stzengine_splitter_by_str("abc", ""), 1)
+	Chk("  part 0: abc", stzengine_splitter_part_at(0), "abc")
+	Chk("an empty text: 0 parts", stzengine_splitter_by_str("", ","), 0)
+	Chk("a, by , : 2 parts, the last empty", stzengine_splitter_by_str("a,", ","), 2)
+	Chk("  part_len(1): 0", stzengine_splitter_part_len(1), 0)
+	Chk("a,,b by , : 2 parts -- the empty field stores an empty part and ends the split, as split_by_str is written", stzengine_splitter_by_str("a,,b", ","), 2)
+	Chk("  part 1: empty", stzengine_splitter_part_at(1), "")
+	Chk(",a by , : 1 part, empty, for the same reason", stzengine_splitter_by_str(",a", ","), 1)
+	Chk("a, e-acute, b, e-acute, c by e-acute (a delimiter of 2 bytes): 3 parts", stzengine_splitter_by_str("a" + $tE + "b" + $tE + "c", $tE), 3)
+	Chk("  part 2: c", stzengine_splitter_part_at(2), "c")
+end
+
+# ---- scene 2: by_width (12) ------------------------------------------------------------------------------------------------
+
+func SceneByWidth
+	Chk("HelloWorld!! by 5 (splitter.zig's test): 3 parts", stzengine_splitter_by_width("HelloWorld!!", 5), 3)
+	Chk("  part 0: Hello", stzengine_splitter_part_at(0), "Hello")
+	Chk("  part 1: World", stzengine_splitter_part_at(1), "World")
+	Chk("  part 2: !!", stzengine_splitter_part_at(2), "!!")
+	Chk("width 0: 0 parts", stzengine_splitter_by_width("abc", 0), 0)
+	Chk("width -2: 0 parts", stzengine_splitter_by_width("abc", -2), 0)
+	Chk("an empty text: 0 parts", stzengine_splitter_by_width("", 3), 0)
+	Chk("a width past the text: 1 part", stzengine_splitter_by_width("abc", 10), 1)
+	Chk("cafe-acute (5 bytes) by 2: 3 parts -- the width counts bytes", stzengine_splitter_by_width("caf" + $tE, 2), 3)
+	Chk("  part_len(1): 2 bytes", stzengine_splitter_part_len(1), 2)
+	Chk("  part 1: f and the first byte of e-acute", stzengine_splitter_part_at(1), "f" + Char(195))
+	Chk("  part 2: the second byte of e-acute", stzengine_splitter_part_at(2), Char(169))
+end
+
+# ---- scene 3: by_any_char (12) ---------------------------------------------------------------------------------------------
+
+func SceneByAnyChar
+	Chk("a,b;c.d by any of ,;. (splitter.zig's test): 4 parts", stzengine_splitter_by_any_char("a,b;c.d", ",;."), 4)
+	Chk("  part 0: a", stzengine_splitter_part_at(0), "a")
+	Chk("  part 3: d", stzengine_splitter_part_at(3), "d")
+	Chk("a,,b by , : 2 parts, the empty one left out", stzengine_splitter_by_any_char("a,,b", ","), 2)
+	Chk("  part 1: b", stzengine_splitter_part_at(1), "b")
+	Chk(",a, by , : 1 part", stzengine_splitter_by_any_char(",a,", ","), 1)
+	Chk("abc by no delimiter: 1 part", stzengine_splitter_by_any_char("abc", ""), 1)
+	Chk("an empty text: 0 parts", stzengine_splitter_by_any_char("", ","), 0)
+	Chk(",,, by , : 0 parts", stzengine_splitter_by_any_char(",,,", ","), 0)
+	Chk("x, e-acute, y by e-acute: 2 parts (both of its bytes are delimiters)", stzengine_splitter_by_any_char("x" + $tE + "y", $tE), 2)
+	Chk("e-acute, e-grave by e-acute: 1 part -- the shared first byte splits e-grave", stzengine_splitter_by_any_char($tE + Char(195) + Char(168), $tE), 1)
+	Chk("  part 0: the second byte of e-grave", stzengine_splitter_part_at(0), Char(168))
+end
+
+# ---- scene 4: keep_delim (10) ----------------------------------------------------------------------------------------------
+
+func SceneKeepDelim
+	Chk("a::b::c by :: (splitter.zig's test): 5 parts", stzengine_splitter_keep_delim("a::b::c", "::"), 5)
+	Chk("  part 0: a", stzengine_splitter_part_at(0), "a")
+	Chk("  part 1: ::", stzengine_splitter_part_at(1), "::")
+	Chk("  part 4: c", stzengine_splitter_part_at(4), "c")
+	Chk("::a by :: : 2 parts", stzengine_splitter_keep_delim("::a", "::"), 2)
+	Chk("  part 0: ::", stzengine_splitter_part_at(0), "::")
+	Chk("a:: by :: : 2 parts", stzengine_splitter_keep_delim("a::", "::"), 2)
+	Chk("abc by an empty delimiter: 1 part", stzengine_splitter_keep_delim("abc", ""), 1)
+	Chk("an empty text: 0 parts", stzengine_splitter_keep_delim("", ","), 0)
+	Chk("a,,b by , : a , , b -- 4 parts", stzengine_splitter_keep_delim("a,,b", ","), 4)
+end
+
+# ---- scene 5: limit (13) ---------------------------------------------------------------------------------------------------
+
+func SceneLimit
+	Chk("a,b,c,d,e by , at most 3 (splitter.zig's test): 3 parts", stzengine_splitter_limit("a,b,c,d,e", ",", 3), 3)
+	Chk("  part 2: the rest, c,d,e", stzengine_splitter_part_at(2), "c,d,e")
+	Chk("at most 1: 1 part", stzengine_splitter_limit("a,b,c", ",", 1), 1)
+	Chk("  part 0: a,b,c", stzengine_splitter_part_at(0), "a,b,c")
+	Chk("at most 0: 0 parts", stzengine_splitter_limit("a,b,c", ",", 0), 0)
+	Chk("at most -1: 0 parts", stzengine_splitter_limit("a,b,c", ",", -1), 0)
+	Chk("at most 10 of 3: 3 parts", stzengine_splitter_limit("a,b,c", ",", 10), 3)
+	Chk("a,b, at most 5: 3 parts, the last empty", stzengine_splitter_limit("a,b,", ",", 5), 3)
+	Chk("  part_len(2): 0", stzengine_splitter_part_len(2), 0)
+	Chk("an empty delimiter: 1 part", stzengine_splitter_limit("abc", "", 2), 1)
+	Chk("a,,b at most 5: 3 parts (limit keeps an empty field)", stzengine_splitter_limit("a,,b", ",", 5), 3)
+	Chk("  part 1: empty", stzengine_splitter_part_at(1), "")
+	Chk("  part 2: b", stzengine_splitter_part_at(2), "b")
+end
+
+# ---- scene 6: lines (12) ---------------------------------------------------------------------------------------------------
+
+func SceneLines
+	Chk("line1 LF line2 CR LF line3 (splitter.zig's test): 3", stzengine_splitter_lines("line1" + $tLF + "line2" + $tCR + $tLF + "line3"), 3)
+	Chk("  part 1: line2, its CR dropped", stzengine_splitter_part_at(1), "line2")
+	Chk("a LF LF b: 3, an empty line kept", stzengine_splitter_lines("a" + $tLF + $tLF + "b"), 3)
+	Chk("  part 1: empty", stzengine_splitter_part_at(1), "")
+	Chk("a LF: 1 (no part after the last LF)", stzengine_splitter_lines("a" + $tLF), 1)
+	Chk("LF alone: 1", stzengine_splitter_lines($tLF), 1)
+	Chk("  part_len(0): 0", stzengine_splitter_part_len(0), 0)
+	Chk("an empty text: 0", stzengine_splitter_lines(""), 0)
+	Chk("CR LF: 1", stzengine_splitter_lines($tCR + $tLF), 1)
+	Chk("  part_len(0): 0, the CR dropped", stzengine_splitter_part_len(0), 0)
+	Chk("a CR b: 1, a lone CR is no line end", stzengine_splitter_lines("a" + $tCR + "b"), 1)
+	Chk("  part_len(0): 3", stzengine_splitter_part_len(0), 3)
+end
+
+# ---- scene 7: words (8) ----------------------------------------------------------------------------------------------------
+
+func SceneWords
+	Chk("two words among blanks (splitter.zig's test): 2", stzengine_splitter_words("  hello   world  "), 2)
+	Chk("  part 0: hello", stzengine_splitter_part_at(0), "hello")
+	Chk("  part 1: world", stzengine_splitter_part_at(1), "world")
+	Chk("an empty text: 0", stzengine_splitter_words(""), 0)
+	Chk("a blank text: 0", stzengine_splitter_words("   "), 0)
+	Chk("a TAB b LF c CR LF d: 4", stzengine_splitter_words("a" + $tTab + "b" + $tLF + "c" + $tCR + $tLF + "d"), 4)
+	Chk("cafe-acute au lait: 3", stzengine_splitter_words("caf" + $tE + " au lait"), 3)
+	Chk("  part_len(0): 5 BYTES (4 characters)", stzengine_splitter_part_len(0), 5)
+end
+
+# ---- scene 8: one table, the last split's (7) ------------------------------------------------------------------------------
+
+func SceneTable
+	Chk("words(a b c): 3", stzengine_splitter_words("a b c"), 3)
+	Chk("then by_width(xy, 1): 2", stzengine_splitter_by_width("xy", 1), 2)
+	Chk("  part 0: x", stzengine_splitter_part_at(0), "x")
+	Chk("  part 2: empty -- the third part of the earlier split is gone", stzengine_splitter_part_at(2), "")
+	Chk("then words of an empty text: 0", stzengine_splitter_words(""), 0)
+	Chk("  part 0: empty", stzengine_splitter_part_at(0), "")
+	Chk("  part_len(0): 0", stzengine_splitter_part_len(0), 0)
+end
+
+# ---- scene 9: every part, whole (7) ----------------------------------------------------------------------------------------
+# splitter.zig keeps at most 256 parts and cuts each at 4,096 bytes.
+
+func SceneWhole
+	Chk("300 words: 300 parts", stzengine_splitter_words(Copy("w ", 300)), 300)
+	Chk("  part 299: w", stzengine_splitter_part_at(299), "w")
+	Chk("one word of 5,000 bytes: 1 part", stzengine_splitter_words(Copy("a", 5000)), 1)
+	Chk("  part_len(0): 5000", stzengine_splitter_part_len(0), 5000)
+	Chk("  part 0 is 5,000 bytes long", Len(stzengine_splitter_part_at(0)), 5000)
+	Chk("5,000 bytes, a comma, y by , : 2 parts", stzengine_splitter_by_str(Copy("x", 5000) + ",y", ","), 2)
+	Chk("  part_len(0): 5000", stzengine_splitter_part_len(0), 5000)
+end
+
+# ---- scene 10: in children (12) --------------------------------------------------------------------------------------------
+# The cases are written in splitter_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkAnswer("part_at(-1): empty, as one past the end", "negindex", "")
+	ChkAnswer("part_len(-1): 0, as one past the end", "neglen", "0")
+	ChkRefused("by_width(" + $tQ + "abc" + $tQ + ", 1.5): a fraction is no i32", "widthfrac")
+	ChkRefused("by_width(" + $tQ + "abc" + $tQ + ", 3000000000): past the largest i32", "widthabove")
+	ChkRefused("by_width(" + $tQ + "abc" + $tQ + ", NaN)", "widthnan")
+	ChkRefused("limit(" + $tQ + "a,b" + $tQ + ", " + $tQ + "," + $tQ + ", " + $tQ + "2" + $tQ + "): a text where a number is wanted", "limittext")
+	ChkRefused("words(42): a number where a text is wanted", "numbersrc")
+	ChkRefused("by_str(" + $tQ + "a,b" + $tQ + ", 44): a number where the delimiter is wanted", "numberdelim")
+	ChkRefused("by_str(" + $tQ + "a,b" + $tQ + "): one argument missing", "missing")
+	ChkRefused("words(" + $tQ + "a" + $tQ + ", " + $tQ + "b" + $tQ + "): one argument too many", "extra")
+	ChkRefused("part_at(0.5): a fraction is no index", "indexfrac")
+	ChkAnswer("after a refusal the library answers the next call: words(a b) = 2", "after", "2")
+end

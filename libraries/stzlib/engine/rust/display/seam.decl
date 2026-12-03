@@ -1,0 +1,15 @@
+# stz_display -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_display.zig's Reg table. Every answer is a text, crossed as bytes. A separator, fill or
+# empty character is one byte, which the bridge reads with @intFromFloat into a u8; the seam has no u8 reader, so it
+# is read as a u16 and the group refuses a code past 255 (Zig stops the host there). A value the bridge keeps as a
+# double is an f64 (infinity and NaN included, which format_number writes); one it converts to i64 or i32 is that.
+#
+# name                                   function                                            answer
+stzengine_display_format_number          display::format_number(f64, i32)                    -> bytes
+stzengine_display_format_int_grouped     display::format_int_grouped(i64, u16, i32)          -> bytes?
+stzengine_display_format_percent         display::format_percent(f64, i32)                   -> bytes
+stzengine_display_format_bytes           display::format_bytes(i64)                          -> bytes?
+stzengine_display_bar_chart              display::bar_chart(f64, f64, i32, u16, u16)         -> bytes?
+stzengine_display_progress_bar           display::progress_bar(i64, i64, i32)                -> bytes
+stzengine_display_tree_prefix            display::tree_prefix(i32, i32)                      -> bytes?
+stzengine_display_ruler                  display::ruler(i32, i32)                            -> bytes?

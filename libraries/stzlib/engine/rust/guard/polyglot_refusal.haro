@@ -1,0 +1,49 @@
+# polyglot_refusal.haro -- one case of scene 6 of polyglot_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 2, 2026-12-03). It loads the library STZ_POLYGLOT_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered (for "deep", the answer's length in bytes)
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro polyglot_refusal.haro <case>
+
+LoadLib(SysGet("STZ_POLYGLOT_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "numlang"
+		xA = stzenginepolyglotparse(1, "x()")
+	elseif tCase = "numsource"
+		xA = stzenginepolyglotparse("python", 5)
+	elseif tCase = "missing"
+		xA = stzenginepolyglotparse("python")
+	elseif tCase = "extra"
+		xA = stzenginepolyglotparse("python", "x()", 1)
+	elseif tCase = "pynum"
+		xA = stzenginepolyglotparsepython(5)
+	elseif tCase = "pymissing"
+		xA = stzenginepolyglotparsepython()
+	elseif tCase = "pyextra"
+		xA = stzenginepolyglotparsepython("x()", 1)
+	elseif tCase = "deep"
+		# x = ((( ... g() ... ))): 200,000 levels, one tree level each
+		xA = Len(stzenginepolyglotparse("python", "x = " + Copy("(", 200000) + "g()" + Copy(")", 200000)))
+	elseif tCase = "after"
+		try
+			xA = stzenginepolyglotparse(1, "x()")
+		catch e
+			xA = 0
+		end
+		xA = stzenginepolyglotparse("python", "x()")
+	else
+		Raise("polyglot_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

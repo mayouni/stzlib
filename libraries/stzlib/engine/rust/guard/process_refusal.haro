@@ -1,0 +1,70 @@
+# process_refusal.haro -- one case of scenes 6 and 7 of process_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 3, 2026-12-03). It loads the library STZ_PROCESS_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case starts a process or writes a file; "relativewalk" reads the access list of this folder and nothing more.
+#
+#   haro process_refusal.haro <case>
+
+LoadLib(SysGet("STZ_PROCESS_DLL"))
+tCase = sysargv[3]
+tX = "C:" + Char(92) + "x"
+tOut = ""
+try
+	xA = 0
+	if tCase = "newnumber"
+		xA = stzengineboundarynew(42)
+	elseif tCase = "idtext"
+		xA = stzengineboundarynew("stz.c")
+		xA = stzengineboundaryread("1", tX)
+	elseif tCase = "idfraction"
+		xA = stzengineboundarynew("stz.c")
+		xA = stzengineboundaryread(1.5, tX)
+	elseif tCase = "idabove"
+		xA = stzengineboundaryread(100000000000000000000.0f, tX)
+	elseif tCase = "pathnumber"
+		xA = stzengineboundarynew("stz.c")
+		xA = stzengineboundaryread(1, 42)
+	elseif tCase = "waitnan"
+		xA = stzengineboundarynew("stz.c")
+		xI = Pow(10, 400)
+		xA = stzengineboundarywait(1, xI - xI)
+	elseif tCase = "childrenfraction"
+		xA = stzengineboundarynew("stz.c")
+		xA = stzengineboundarychildren(1, 1.5)
+	elseif tCase = "processorinf"
+		xA = stzengineboundarynew("stz.c")
+		xA = stzengineboundaryprocessor(1, Pow(10, 400))
+	elseif tCase = "networknan"
+		xA = stzengineboundarynew("stz.c")
+		xI = Pow(10, 400)
+		xA = stzengineboundarynetwork(1, xI - xI)
+	elseif tCase = "startmissing"
+		xA = stzengineboundarynew("stz.c")
+		xA = stzengineboundarystart(1)
+	elseif tCase = "pidextra"
+		xA = stzengineboundarypid(1, 2)
+	elseif tCase = "processpidextra"
+		xA = stzengineprocesspid(1)
+	elseif tCase = "after"
+		try
+			xA = stzengineboundarynew(42)
+		catch e
+			xA = 0
+		end
+		xA = stzengineboundarynew("stz.c")
+	elseif tCase = "relativewalk"
+		xA = stzengineboundaryrulesleft("stz.rust.guard", ".", 0)
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

@@ -1,0 +1,12 @@
+# stz_codec -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_codec.zig's Reg table. Every argument and every answer is a text taken as bytes; an
+# input a decoder cannot read answers an empty text, as the Zig bridge answers it.
+#
+# name                              function                         answer
+stzenginecodecbase64encode          codec::base64_encode(bytes)      -> bytes
+stzenginecodecbase64decode          codec::base64_decode(bytes)      -> bytes
+stzenginecodechexencode             codec::hex_encode(bytes)         -> bytes
+stzenginecodechexdecode             codec::hex_decode(bytes)         -> bytes
+stzenginecodecurlencode             codec::url_encode(bytes)         -> bytes
+stzenginecodecurldecode             codec::url_decode(bytes)         -> bytes
+stzenginecodecrot13                 codec::rot13(bytes)              -> bytes

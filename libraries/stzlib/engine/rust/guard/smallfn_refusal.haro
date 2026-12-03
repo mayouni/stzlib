@@ -1,0 +1,50 @@
+# smallfn_refusal.haro -- one case of scene 6 of smallfn_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_SMALLFN_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the call answered
+#   REFUSED <message>  the call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro smallfn_refusal.haro <case>
+
+LoadLib(SysGet("STZ_SMALLFN_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "text"
+		xA = stzenginesmallmin("2", 5)
+	elseif tCase = "texttwo"
+		xA = stzenginesmallpow(2, "3")
+	elseif tCase = "list"
+		xA = stzenginesmallabs([1, 2])
+	elseif tCase = "missing"
+		xA = stzenginesmallmin(2)
+	elseif tCase = "extra"
+		xA = stzenginesmallabs(1, 2)
+	elseif tCase = "none"
+		xA = stzenginesmallsqrt()
+	elseif tCase = "mapmissing"
+		xA = stzenginesmallmaprange(1, 2, 3, 4)
+	elseif tCase = "bigint"
+		xA = stzenginesmallabs(9007199254740993)
+	elseif tCase = "bignegint"
+		xA = stzenginesmallsign(-9007199254740993)
+	elseif tCase = "after"
+		try
+			xA = stzenginesmallabs("x")
+		catch e
+			xA = 0
+		end
+		xA = stzenginesmallabs(-3)
+	else
+		Raise("smallfn_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

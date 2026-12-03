@@ -1,0 +1,110 @@
+relations guard -- library: <shared-engine>/zig-out/bin/stz_relations.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginereladd answers the first position, 0
+  ok   stzenginerelcount answers 1
+  ok   stzenginerelsubject answers seam
+  ok   stzenginerelobject answers o
+  ok   stzenginereltype answers r
+  ok   stzenginerelweight answers 1
+  ok   stzenginerelremove answers 1
+  ok   stzenginerelclear answers nothing
+  (scene wall time: 1 ms)
+
+-- Scene 1. add, and read every field back --
+  ok   after clear: count = 0
+  ok   add alice knows bob 0.8: position 0
+  ok   subject(0) = alice
+  ok   type(0) = knows
+  ok   object(0) = bob
+  ok   weight(0) = 0.8
+  ok   add cat is_a animal 1: position 1
+  ok   add dog is_a animal -2.5: position 2
+  ok   count = 3
+  ok   weight(1) = 1
+  ok   weight(2) = -2.5
+  ok   type(1) = is_a
+  ok   object(2) = animal
+  ok   subject(1) = cat
+  ok   three empty texts and a weight of 0: position 3
+  ok   its subject is empty
+  ok   its weight is 0
+  ok   count = 4
+  ok   the same triple again is another relation: position 4
+  ok   count = 5
+  (scene wall time: 0 ms)
+
+-- Scene 2. positions that hold nothing --
+  ok   subject(-1) is empty
+  ok   object(256), past the table, is empty
+  ok   type(1000) is empty
+  ok   weight(-1) = 0
+  ok   weight(256) = 0
+  ok   subject(200), a position never used, is empty
+  ok   weight(200) = 0
+  ok   subject(-2147483648), the smallest i32, is empty
+  ok   weight(2147483647), the largest i32, = 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. remove: the others keep their positions --
+  ok   remove(1) answers 1
+  ok   count = 2
+  ok   the removed position reads empty
+  ok   and weighs 0
+  ok   the others keep their positions: subject(2) = c
+  ok   remove(1) again answers 1
+  ok   and removes nothing: count = 2
+  ok   remove(-1) answers 1
+  ok   remove(256) answers 1
+  ok   count = 2
+  ok   the next add takes the freed position 1
+  ok   count = 3
+  (scene wall time: 0 ms)
+
+-- Scene 4. clear --
+  ok   clear answers nothing
+  ok   count = 0
+  ok   subject(0) is empty
+  ok   weight(0) = 0
+  ok   the next add takes position 0
+  ok   count = 1
+  (scene wall time: 0 ms)
+
+-- Scene 5. texts longer than 64 bytes --
+  FAIL a subject of 100 bytes comes back whole: 100 bytes -- got 64, wanted 100
+  FAIL and they are the bytes added -- got false, wanted true
+  FAIL a type of 80 bytes comes back whole -- got false, wanted true
+  FAIL an object of 65 bytes comes back whole -- got false, wanted true
+  ok   a subject of 64 bytes comes back whole
+  ok   UTF-8 comes back as added
+  ok   bytes that are no UTF-8 too
+  (scene wall time: 0 ms)
+
+-- Scene 6. a full table of 256 relations --
+  ok   256 relations take the positions 0 to 255
+  ok   a 257th: -1, the table is full
+  ok   count = 256
+  ok   weight(255) = 256
+  ok   subject(255) = s256
+  ok   after a remove, the next add takes the freed position 100
+  ok   count = 256
+  ok   clear empties a full table: count = 0
+  (scene wall time: 0 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL add(42, r, o, 1): a number where the subject's text is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add(s, 42, o, 1): a number where the type's text is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add(s, r, 42, 1): a number where the object's text is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add(s, r, o, "1"): a text where the weight is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add(s, r, o, NaN): a weight is a finite number -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add(s, r, o, infinity) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL subject(1.5): a fraction is no position -- got ANSWER , wanted a refusal naming the function
+  FAIL subject(3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL weight("0"): a text where a position is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL remove(NaN) -- got ANSWER 1, wanted a refusal naming the function
+  FAIL add(s, r, o): the weight missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL count(1): an argument where none is taken -- got ANSWER 0, wanted a refusal naming the function
+  FAIL a refused add adds nothing: count = 0 -- got ANSWER 1, wanted ANSWER 0
+  (scene wall time: 359 ms)
+
+relations guard: 66 passed, 17 failed, 0 not run, of 83 assertions

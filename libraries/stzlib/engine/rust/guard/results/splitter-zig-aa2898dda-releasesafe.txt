@@ -1,0 +1,156 @@
+splitter guard -- library: <shared-engine>/zig-out/bin/stz_splitter.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_splitter_by_str answers
+  ok   stzengine_splitter_by_width answers
+  ok   stzengine_splitter_by_any_char answers
+  ok   stzengine_splitter_keep_delim answers
+  ok   stzengine_splitter_limit answers
+  ok   stzengine_splitter_lines answers
+  ok   stzengine_splitter_words answers
+  ok   stzengine_splitter_part_at answers
+  ok   stzengine_splitter_part_len answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. by_str --
+  ok   a,b,c by , : 3 parts
+  ok     part 0: a
+  ok     part 1: b
+  ok     part 2: c
+  ok     part_len(2): 1
+  ok   key=>value=>x by => : 3 parts
+  ok     part 1: value
+  ok   abc by , (no delimiter in it): 1 part
+  ok   abc by an empty delimiter: 1 part
+  ok     part 0: abc
+  ok   an empty text: 0 parts
+  ok   a, by , : 2 parts, the last empty
+  ok     part_len(1): 0
+  ok   a,,b by , : 2 parts -- the empty field stores an empty part and ends the split, as split_by_str is written
+  ok     part 1: empty
+  ok   ,a by , : 1 part, empty, for the same reason
+  ok   a, e-acute, b, e-acute, c by e-acute (a delimiter of 2 bytes): 3 parts
+  ok     part 2: c
+  (scene wall time: 0 ms)
+
+-- Scene 2. by_width, in bytes --
+  ok   HelloWorld!! by 5 (splitter.zig's test): 3 parts
+  ok     part 0: Hello
+  ok     part 1: World
+  ok     part 2: !!
+  ok   width 0: 0 parts
+  ok   width -2: 0 parts
+  ok   an empty text: 0 parts
+  ok   a width past the text: 1 part
+  ok   cafe-acute (5 bytes) by 2: 3 parts -- the width counts bytes
+  ok     part_len(1): 2 bytes
+  ok     part 1: f and the first byte of e-acute
+  ok     part 2: the second byte of e-acute
+  (scene wall time: 0 ms)
+
+-- Scene 3. by_any_char, one byte at a time --
+  ok   a,b;c.d by any of ,;. (splitter.zig's test): 4 parts
+  ok     part 0: a
+  ok     part 3: d
+  ok   a,,b by , : 2 parts, the empty one left out
+  ok     part 1: b
+  ok   ,a, by , : 1 part
+  ok   abc by no delimiter: 1 part
+  ok   an empty text: 0 parts
+  ok   ,,, by , : 0 parts
+  ok   x, e-acute, y by e-acute: 2 parts (both of its bytes are delimiters)
+  ok   e-acute, e-grave by e-acute: 1 part -- the shared first byte splits e-grave
+  ok     part 0: the second byte of e-grave
+  (scene wall time: 0 ms)
+
+-- Scene 4. keep_delim --
+  ok   a::b::c by :: (splitter.zig's test): 5 parts
+  ok     part 0: a
+  ok     part 1: ::
+  ok     part 4: c
+  ok   ::a by :: : 2 parts
+  ok     part 0: ::
+  ok   a:: by :: : 2 parts
+  ok   abc by an empty delimiter: 1 part
+  ok   an empty text: 0 parts
+  ok   a,,b by , : a , , b -- 4 parts
+  (scene wall time: 0 ms)
+
+-- Scene 5. limit --
+  ok   a,b,c,d,e by , at most 3 (splitter.zig's test): 3 parts
+  ok     part 2: the rest, c,d,e
+  ok   at most 1: 1 part
+  ok     part 0: a,b,c
+  ok   at most 0: 0 parts
+  ok   at most -1: 0 parts
+  ok   at most 10 of 3: 3 parts
+  ok   a,b, at most 5: 3 parts, the last empty
+  ok     part_len(2): 0
+  ok   an empty delimiter: 1 part
+  ok   a,,b at most 5: 3 parts (limit keeps an empty field)
+  ok     part 1: empty
+  ok     part 2: b
+  (scene wall time: 0 ms)
+
+-- Scene 6. lines --
+  ok   line1 LF line2 CR LF line3 (splitter.zig's test): 3
+  ok     part 1: line2, its CR dropped
+  ok   a LF LF b: 3, an empty line kept
+  ok     part 1: empty
+  ok   a LF: 1 (no part after the last LF)
+  ok   LF alone: 1
+  ok     part_len(0): 0
+  ok   an empty text: 0
+  ok   CR LF: 1
+  ok     part_len(0): 0, the CR dropped
+  ok   a CR b: 1, a lone CR is no line end
+  ok     part_len(0): 3
+  (scene wall time: 0 ms)
+
+-- Scene 7. words --
+  ok   two words among blanks (splitter.zig's test): 2
+  ok     part 0: hello
+  ok     part 1: world
+  ok   an empty text: 0
+  ok   a blank text: 0
+  ok   a TAB b LF c CR LF d: 4
+  ok   cafe-acute au lait: 3
+  ok     part_len(0): 5 BYTES (4 characters)
+  (scene wall time: 0 ms)
+
+-- Scene 8. the table holds the last split only --
+  ok   words(a b c): 3
+  ok   then by_width(xy, 1): 2
+  ok     part 0: x
+  ok     part 2: empty -- the third part of the earlier split is gone
+  ok   then words of an empty text: 0
+  ok     part 0: empty
+  ok     part_len(0): 0
+  (scene wall time: 0 ms)
+
+-- Scene 9. more than the Zig table holds: every part, whole --
+  FAIL 300 words: 300 parts -- got [256], wanted [300]
+  FAIL   part 299: w -- got [], wanted [w]
+  ok   one word of 5,000 bytes: 1 part
+  FAIL   part_len(0): 5000 -- got [4096], wanted [5000]
+  FAIL   part 0 is 5,000 bytes long -- got [4096], wanted [5000]
+  ok   5,000 bytes, a comma, y by , : 2 parts
+  FAIL   part_len(0): 5000 -- got [4096], wanted [5000]
+  (scene wall time: 1 ms)
+
+-- Scene 10. an index before the table, and the input rule --
+  FAIL part_at(-1): empty, as one past the end -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER ]
+  FAIL part_len(-1): 0, as one past the end -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
+  FAIL by_width("abc", 1.5): a fraction is no i32 -- got ANSWER 3, wanted a refusal naming the native
+  FAIL by_width("abc", 3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL by_width("abc", NaN) -- got ANSWER 0, wanted a refusal naming the native
+  FAIL limit("a,b", ",", "2"): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL words(42): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL by_str("a,b", 44): a number where the delimiter is wanted -- got ANSWER 1, wanted a refusal naming the native
+  FAIL by_str("a,b"): one argument missing -- got ANSWER 1, wanted a refusal naming the native
+  FAIL words("a", "b"): one argument too many -- got ANSWER 1, wanted a refusal naming the native
+  FAIL part_at(0.5): a fraction is no index -- got ANSWER a, wanted a refusal naming the native
+  ok   after a refusal the library answers the next call: words(a b) = 2
+  (scene wall time: 485 ms)
+
+splitter guard: 104 passed, 16 failed, 0 not run, of 120 assertions

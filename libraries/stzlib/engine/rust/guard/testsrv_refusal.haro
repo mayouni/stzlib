@@ -1,0 +1,125 @@
+# testsrv_refusal.haro -- one case of scenes 5 to 7 of testsrv_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_TESTSRV_DLL names (and, for the
+# cases that need them, the stz_seclog library STZ_SECLOG_DLL names and the tcp library STZ_TCP_DLL names, the HTTP
+# client), runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# Every connection is to 127.0.0.1.
+#
+#   haro testsrv_refusal.haro <case>
+
+tCase = sysargv[3]
+$nPort = 0
+tCrlf = Char(13) + Char(10)
+# scene 5: stz_seclog in the process -- before the library for door and doorfifty, after it for doorlate
+if tCase = "door" or tCase = "doorfifty"
+	LoadLib(SysGet("STZ_SECLOG_DLL"))
+end
+LoadLib(SysGet("STZ_TESTSRV_DLL"))
+if tCase = "doorlate"
+	LoadLib(SysGet("STZ_SECLOG_DLL"))
+end
+if tCase = "statusbig" or tCase = "clenhuge"
+	LoadLib(SysGet("STZ_TCP_DLL"))
+end
+tOut = ""
+try
+	xA = 0
+	if tCase = "door" or tCase = "doorlate"
+		nRec0 = stzengineseclogdoorrecords()
+		nR = stzenginetestsrvdoorprobe("llama", "generate: 12 tokens")
+		nRec1 = stzengineseclogdoorrecords()
+		xA = String(nR) + " " + String(nRec1 - nRec0) + " " + String(stzenginetestsrvdoormissed())
+	elseif tCase = "doorfifty"
+		nRec0 = stzengineseclogdoorrecords()
+		nSum = 0
+		for k = 1 to 50
+			nSum = nSum + stzenginetestsrvdoorprobe("llama", "call " + String(k))
+		end
+		nRec1 = stzengineseclogdoorrecords()
+		xA = String(nSum) + " " + String(nRec1 - nRec0) + " " + String(stzenginetestsrvdoormissed())
+	elseif tCase = "statusbig"
+		$nPort = stzenginetestserverstart(0)
+		tFirst = Http("GET /status/70000 HTTP/1.1" + tCrlf + "Host: 127.0.0.1" + tCrlf + tCrlf)
+		SysSleep(300)
+		tSecond = Http("GET / HTTP/1.1" + tCrlf + "Host: 127.0.0.1" + tCrlf + tCrlf)
+		stzenginetestserverstop()
+		xA = Right(tSecond, 2)
+	elseif tCase = "clenhuge"
+		$nPort = stzenginetestserverstart(0)
+		xC = stzenginetcpconnect("127.0.0.1", $nPort)
+		stzenginetcpsend(xC, "POST /echo HTTP/1.1" + tCrlf + "Host: 127.0.0.1" + tCrlf + "Content-Length: 18446744073709551615" + tCrlf + tCrlf + "hi")
+		stzenginetcpclose(xC)
+		SysSleep(300)
+		tSecond = Http("GET / HTTP/1.1" + tCrlf + "Host: 127.0.0.1" + tCrlf + tCrlf)
+		stzenginetestserverstop()
+		xA = Right(tSecond, 2)
+	elseif tCase = "startabove"
+		xA = stzenginetestserverstart(70000)
+	elseif tCase = "startnegative"
+		xA = stzenginetestserverstart(-1)
+	elseif tCase = "startfraction"
+		xA = stzenginetestserverstart(8080.5)
+	elseif tCase = "starttext"
+		xA = stzenginetestserverstart("0")
+	elseif tCase = "startmissing"
+		xA = stzenginetestserverstart()
+	elseif tCase = "startextra"
+		xA = stzenginetestserverstart(0, 1)
+	elseif tCase = "stopextra"
+		xA = stzenginetestserverstop(1)
+	elseif tCase = "probenumber"
+		xA = stzenginetestsrvdoorprobe(42, "x")
+	elseif tCase = "probenumbersecond"
+		xA = stzenginetestsrvdoorprobe("x", 42)
+	elseif tCase = "probemissing"
+		xA = stzenginetestsrvdoorprobe("x")
+	elseif tCase = "missedextra"
+		xA = stzenginetestsrvdoormissed(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginetestserverstart(70000)
+		catch e
+			xA = 0
+		end
+		nP = stzenginetestserverstart(0)
+		if nP > 0
+			xA = 1
+		else
+			xA = 0
+		end
+		stzenginetestserverstop()
+	else
+		Raise("testsrv_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
+
+# one request to the server on $nPort, and the whole answer; an empty text when nothing answers
+func Http(tReq)
+	if $nPort <= 0
+		return ""
+	end
+	xC = stzenginetcpconnect("127.0.0.1", $nPort)
+	if String(xC) = "0"
+		return ""
+	end
+	stzenginetcpsend(xC, tReq)
+	tAll = ""
+	for k = 1 to 100000
+		tPart = stzenginetcprecv(xC, 65536)
+		if tPart = ""
+			exit
+		end
+		tAll = tAll + tPart
+	end
+	stzenginetcpclose(xC)
+	return tAll
+end

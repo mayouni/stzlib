@@ -1,0 +1,61 @@
+# stz_datetime -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_datetime.zig's Reg table. stk_datetime generates its seam from this same file, as
+# build.zig builds both libraries from that one bridge.
+#
+# A date, a time and a date-time cross as handles in Haro's one table. The null handle 0 is "no object" (a `new` of an
+# invalid date answers it, and library code passes it on): every reader answers its neutral value for it, as the Zig
+# bridge's getD/getT/getDT read it; a free of 0 releases nothing. A stale handle, a number that was never a handle and
+# an object of another kind are refused. A parameter Zig reads as a u8 is an i64 here, refused by the function
+# outside 0..=255 (the seam has no u8 reader).
+#
+# name                             function                                                                   answer
+stzenginedatenew                   datetime::date_new(i32, i64, i64)                                          -> optional<datetime::Date>?
+stzenginedatetoday                 datetime::date_today()                                                     -> handle<datetime::Date>?
+stzenginedatefree                  datetime::date_free(release<datetime::Date>)                               -> none
+stzenginedateyear                  datetime::date_year(nullable<datetime::Date>)                              -> i32
+stzenginedatemonth                 datetime::date_month(nullable<datetime::Date>)                             -> u32
+stzenginedateday                   datetime::date_day(nullable<datetime::Date>)                               -> u32
+stzenginedatedayofweek             datetime::date_day_of_week(nullable<datetime::Date>)                       -> u32
+stzenginedatedayofyear             datetime::date_day_of_year(nullable<datetime::Date>)                       -> u32
+stzenginedatedaysinmonth           datetime::date_days_in_month(nullable<datetime::Date>)                     -> u32
+stzenginedatedaysinyear            datetime::date_days_in_year(nullable<datetime::Date>)                      -> u32
+stzenginedateisleapyear            datetime::date_is_leap_year(nullable<datetime::Date>)                      -> i32
+stzenginedateadddays               datetime::date_add_days(nullable<datetime::Date>, i32)                     -> optional<datetime::Date>?
+stzenginedatediffdays              datetime::date_diff_days(nullable<datetime::Date>, nullable<datetime::Date>) -> i64
+stzenginedatetostring              datetime::date_to_string(nullable<datetime::Date>)                         -> text
+stzenginedatetoiso                 datetime::date_to_iso(nullable<datetime::Date>)                            -> text
+stzenginedateformat                datetime::date_format(nullable<datetime::Date>, bytes)                     -> text
+stzenginedatecompare               datetime::date_compare(nullable<datetime::Date>, nullable<datetime::Date>) -> i32
+stzenginedatedayname               datetime::date_day_name(nullable<datetime::Date>)                          -> text
+stzenginedatemonthname             datetime::date_month_name(nullable<datetime::Date>)                        -> text
+stzenginetimenew                   datetime::time_new(i64, i64, i64)                                          -> optional<datetime::Time>?
+stzenginetimenewms                 datetime::time_new_ms(i64, i64, i64, u16)                                  -> optional<datetime::Time>?
+stzenginetimenow                   datetime::time_now()                                                       -> handle<datetime::Time>?
+stzenginetimefree                  datetime::time_free(release<datetime::Time>)                               -> none
+stzenginetimehour                  datetime::time_hour(nullable<datetime::Time>)                              -> u32
+stzenginetimeminute                datetime::time_minute(nullable<datetime::Time>)                            -> u32
+stzenginetimesecond                datetime::time_second(nullable<datetime::Time>)                            -> u32
+stzenginetimemillisecond           datetime::time_millisecond(nullable<datetime::Time>)                       -> u32
+stzenginetimehour12                datetime::time_hour12(nullable<datetime::Time>)                            -> u32
+stzenginetimeispm                  datetime::time_is_pm(nullable<datetime::Time>)                             -> i32
+stzenginetimeaddseconds            datetime::time_add_seconds(nullable<datetime::Time>, i64)                  -> optional<datetime::Time>
+stzenginetimeaddms                 datetime::time_add_ms(nullable<datetime::Time>, i64)                       -> optional<datetime::Time>
+stzenginetimetostring              datetime::time_to_string(nullable<datetime::Time>)                         -> text
+stzenginetimetostring12h           datetime::time_to_string_12h(nullable<datetime::Time>)                     -> text
+stzenginetimecompare               datetime::time_compare(nullable<datetime::Time>, nullable<datetime::Time>) -> i32
+stzenginedatetimenew               datetime::datetime_new(i32, i64, i64, i64, i64, i64)                       -> optional<datetime::DateTime>?
+stzenginedatetimenow               datetime::datetime_now()                                                   -> handle<datetime::DateTime>?
+stzenginedatetimefromunix          datetime::datetime_from_unix(i64)                                          -> optional<datetime::DateTime>?
+stzenginedatetimefree              datetime::datetime_free(release<datetime::DateTime>)                       -> none
+stzenginedatetimeyear              datetime::datetime_year(nullable<datetime::DateTime>)                      -> i32
+stzenginedatetimemonth             datetime::datetime_month(nullable<datetime::DateTime>)                     -> u32
+stzenginedatetimeday               datetime::datetime_day(nullable<datetime::DateTime>)                       -> u32
+stzenginedatetimehour              datetime::datetime_hour(nullable<datetime::DateTime>)                      -> u32
+stzenginedatetimeminute            datetime::datetime_minute(nullable<datetime::DateTime>)                    -> u32
+stzenginedatetimesecond            datetime::datetime_second(nullable<datetime::DateTime>)                    -> u32
+stzenginedatetimeadddays           datetime::datetime_add_days(nullable<datetime::DateTime>, i32)             -> optional<datetime::DateTime>?
+stzenginedatetimeaddseconds        datetime::datetime_add_seconds(nullable<datetime::DateTime>, i64)          -> optional<datetime::DateTime>?
+stzenginedatetimetounix            datetime::datetime_to_unix(nullable<datetime::DateTime>)                   -> i64
+stzenginedatetimetoiso             datetime::datetime_to_iso(nullable<datetime::DateTime>)                    -> text
+stzenginedatetimecompare           datetime::datetime_compare(nullable<datetime::DateTime>, nullable<datetime::DateTime>) -> i32
+stzenginedatetimeisbetween         datetime::datetime_is_between(nullable<datetime::DateTime>, nullable<datetime::DateTime>, nullable<datetime::DateTime>) -> i32

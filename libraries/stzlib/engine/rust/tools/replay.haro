@@ -1,0 +1,195 @@
+# replay.haro -- real calls of an application, replayed through a group's Zig and Rust libraries, answers compared
+#
+# The switch rule of the move: before a group switches, a recording of real calls is replayed through both libraries
+# and the answers compared. haro.exe records every native call when HARO_TRACE_NATIVE is set, on its standard error:
+#     NCALL <name>(<arg>, <arg>, ...)      numbers as they are, texts in double quotes, anything else as <tag>
+# This tool keeps the calls of one group's names, writes them into one replay program, runs that program once per
+# library, and compares the two answers call by call.
+#
+# WHAT IT CANNOT REPLAY, named in its report: a call with an argument that is not a number or a text (a list, an
+# object); a text holding a double quote or a line break (the trace cannot say where it ends); and every call of a
+# group that passes handles, since the trace prints no answer and a recorded handle names nothing in a new process.
+#
+#   haro replay.haro
+#     STZ_TRACE     the standard error of a run made with HARO_TRACE_NATIVE=1
+#     STZ_NAMES     the group's seam.decl (its first word on each line is a registered name)
+#     STZ_DLL_A     the Zig library        STZ_DLL_B   the Rust library
+#     STZ_WORK      a folder for the replay program and its two outputs
+#
+# Exit code: the number of calls whose answers differ (a refusal by both counts as the same answer).
+
+load "doors.haro"
+
+$tQ = Char(34)
+$tNL = Char(10)
+
+func Strip(tLine)
+	tL = tLine
+	if Len(tL) > 0
+		if tL[Len(tL)] = Char(13)
+			tL = Left(tL, Len(tL) - 1)
+		end
+	end
+	return tL
+end
+
+# the registered names of a seam.decl, lower case
+func NamesOf(tPath)
+	mN = [:]
+	vL = Str2List(Read(tPath))
+	for i = 1 to Len(vL)
+		tL = Trim(Strip(vL[i]))
+		if tL = "" or Left(tL, 1) = "#"
+			loop
+		end
+		nSp = SubStr(tL, " ")
+		if nSp > 0
+			mN[Lower(Left(tL, nSp - 1))] = true
+		end
+	end
+	return mN
+end
+
+# the arguments of one call, written as Haro source; "" when one of them cannot be replayed
+func ArgsSource(tArgs)
+	tOut = ""
+	nI = 1
+	nN = Len(tArgs)
+	while nI <= nN
+		if tArgs[nI] = " " or tArgs[nI] = ","
+			nI = nI + 1
+			loop
+		end
+		if tOut != ""
+			tOut += ", "
+		end
+		if tArgs[nI] = $tQ
+			# a text runs to the quote that is followed by ", " or by the end
+			nJ = nI + 1
+			nEnd = 0
+			while nJ <= nN
+				if tArgs[nJ] = $tQ
+					if nJ = nN
+						nEnd = nJ
+						exit
+					end
+					if SubStr(tArgs, nJ + 1, 2) = ", "
+						nEnd = nJ
+						exit
+					end
+					return ""
+				end
+				nJ = nJ + 1
+			end
+			if nEnd = 0
+				return ""
+			end
+			tOut += SubStr(tArgs, nI, nEnd - nI + 1)
+			nI = nEnd + 1
+		elseif tArgs[nI] = "<"
+			return ""
+		else
+			nJ = nI
+			tNum = ""
+			while nJ <= nN
+				if tArgs[nJ] = ","
+					exit
+				end
+				tNum += tArgs[nJ]
+				nJ = nJ + 1
+			end
+			tNum = Trim(tNum)
+			# a number the trace printed with an exponent, or not a number, cannot be written back exactly
+			if SubStr(Lower(tNum), "e") > 0 or SubStr(Lower(tNum), "n") > 0 or tNum = ""
+				return ""
+			end
+			tOut += tNum
+			nI = nJ
+		end
+	end
+	return tOut
+end
+
+tTrace = SysGet("STZ_TRACE")
+tWork = SysGet("STZ_WORK")
+mNames = NamesOf(SysGet("STZ_NAMES"))
+vDll = [SysGet("STZ_DLL_A"), SysGet("STZ_DLL_B")]
+
+vLines = Str2List(Read(tTrace))
+tProg = "LoadLib(SysGet(" + $tQ + "STZ_REPLAY_DLL" + $tQ + "))" + $tNL
+nKept = 0
+nSkipped = 0
+nOther = 0
+for i = 1 to Len(vLines)
+	tL = Strip(vLines[i])
+	if Left(tL, 6) != "NCALL "
+		loop
+	end
+	nP = SubStr(tL, "(")
+	if nP = 0 or Right(tL, 1) != ")"
+		nSkipped = nSkipped + 1
+		loop
+	end
+	tName = SubStr(tL, 7, nP - 7)
+	bMine = mNames[Lower(tName)] else false
+	if not bMine
+		nOther = nOther + 1
+		loop
+	end
+	tArgs = SubStr(tL, nP + 1, Len(tL) - nP - 1)
+	tSrc = ""
+	if Trim(tArgs) != ""
+		tSrc = ArgsSource(tArgs)
+		if tSrc = ""
+			nSkipped = nSkipped + 1
+			loop
+		end
+	end
+	nKept = nKept + 1
+	tProg += "try" + $tNL + "	xA = " + tName + "(" + tSrc + ")" + $tNL
+	tProg += "	? " + $tQ + "R " + String(nKept) + " " + $tQ + " + String(xA)" + $tNL
+	tProg += "catch e" + $tNL + "	? " + $tQ + "E " + String(nKept) + $tQ + $tNL + "end" + $tNL
+end
+Write(tWork + "/replay_program.haro", tProg)
+? "calls of the group kept " + String(nKept) + ", skipped " + String(nSkipped) + " (not replayable), other groups' calls " + String(nOther)
+FFlush(stdout)
+
+sDoors = doors.Judge("DEFINE ROOT work AS (AT " + $tQ + tWork + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "the replay's folder" + $tQ +
+	" DEFINE COMMAND replay AS (ITSELF yes, TAKES [place], QUIET yes) RATIONALE " + $tQ + "the replay program, one library" + $tQ)
+vOut = []
+for k = 1 to 2
+	SysSet("STZ_REPLAY_DLL", vDll[k])
+	vOut + Str2List(sDoors.Invocation("replay", [sDoors.Place("work", "replay_program.haro")]).Run().tOutput)
+end
+
+nSame = 0
+nDiff = 0
+nShown = 0
+nMax = Len(vOut[1])
+if Len(vOut[2]) > nMax
+	nMax = Len(vOut[2])
+end
+for i = 1 to nMax
+	tA = ""
+	tB = ""
+	if i <= Len(vOut[1])
+		tA = Strip(vOut[1][i])
+	end
+	if i <= Len(vOut[2])
+		tB = Strip(vOut[2][i])
+	end
+	if tA = "" and tB = ""
+		loop
+	end
+	if tA = tB
+		nSame = nSame + 1
+	else
+		nDiff = nDiff + 1
+		if nShown < 20
+			? "  differs: Zig [" + tA + "]  Rust [" + tB + "]"
+			nShown = nShown + 1
+		end
+	end
+end
+? "answers the same " + String(nSame) + ", different " + String(nDiff) + " (A = " + vDll[1] + ", B = " + vDll[2] + ")"
+Shutdown(nDiff)

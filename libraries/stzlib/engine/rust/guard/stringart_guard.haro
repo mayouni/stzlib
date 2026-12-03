@@ -1,0 +1,307 @@
+# stringart_guard.haro -- the frozen host guard of the stringart group, on haro.exe
+#
+# WHAT THIS IS. The 9 names a stz_stringart library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/stringart.zig and
+# ring_bridge_stringart.zig at stzlib 9f08c4dec, from stringart.zig's own test blocks, and computed by hand.
+#
+# The contract as stringart.zig writes it: every width and length is in BYTES, so e-acute (two bytes, Char(195) +
+# Char(169)) takes two places, a cut can fall inside it, and visible_len answers bytes; a pad, border, corner or
+# line character is ONE byte, passed as its code (46 is the point, 124 the bar); a width of 0 or less answers "";
+# a text already as wide as the width is answered whole.
+#
+# Scene 2 asks repeat for 6,000 bytes (stringart.zig cuts it at 4,096). Scene 7 asks for answers longer than the
+# bridge's 4,096-byte buffer, which the Zig bridge writes past: each runs in a child process (stringart_refusal.haro)
+# and is answered whole. Scene 8, in children too: a value a parameter's type cannot hold is refused, never converted
+# -- a pad code past 255 or below 0 included, where Zig's @intFromFloat stops the host; the library answers after a
+# refusal.
+#
+# THE LAW. This file and stringart_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03),
+# made before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_STRINGART_DLL=<library under test> haro stringart_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 82 -- 9 for the seam, 15 + 7 + 11 + 6 + 12 + 4 in scenes 1 to 6, 7 in scene 7, 11 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 82
+$tDll = SysGet("STZ_STRINGART_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_STRINGART_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "stringart guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tE = Char(195) + Char(169)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 7 and 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. pad_left, pad_right, center: widths in bytes", 1)
+Scene("2. repeat", 2)
+Scene("3. box_top and box_line", 3)
+Scene("4. indent", 4)
+Scene("5. truncate: widths in bytes", 5)
+Scene("6. visible_len: bytes", 6)
+Scene("7. answers past 4,096 bytes, whole", 7)
+Scene("8. the input rule", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "stringart guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			ScenePad()
+		elseif nWhich = 2
+			SceneRepeat()
+		elseif nWhich = 3
+			SceneBox()
+		elseif nWhich = 4
+			SceneIndent()
+		elseif nWhich = 5
+			SceneTruncate()
+		elseif nWhich = 6
+			SceneVisibleLen()
+		elseif nWhich = 7
+			SceneLong()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "stringart_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine_stringart") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (9) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	vCalls = [
+		["stzengine_stringart_pad_left", "..hi"], ["stzengine_stringart_pad_right", "hi.."],
+		["stzengine_stringart_center", "*hi*"], ["stzengine_stringart_repeat", "abab"],
+		["stzengine_stringart_box_line", "|hi  |"], ["stzengine_stringart_box_top", "+---+"],
+		["stzengine_stringart_indent", "  x"], ["stzengine_stringart_truncate", "hello..."],
+		["stzengine_stringart_visible_len", 3]
+	]
+	nCalls = Len(vCalls)
+	for i = 1 to nCalls
+		tName = vCalls[i][1]
+		try
+			xGot = SeamCall(tName)
+			Chk(tName + " answers", xGot, vCalls[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + tName + " raised: " + e
+		end
+	end
+end
+
+func SeamCall(tName)
+	if tName = "stzengine_stringart_pad_left"
+		return stzengine_stringart_pad_left("hi", 4, 46)
+	elseif tName = "stzengine_stringart_pad_right"
+		return stzengine_stringart_pad_right("hi", 4, 46)
+	elseif tName = "stzengine_stringart_center"
+		return stzengine_stringart_center("hi", 4, 42)
+	elseif tName = "stzengine_stringart_repeat"
+		return stzengine_stringart_repeat("ab", 2)
+	elseif tName = "stzengine_stringart_box_line"
+		return stzengine_stringart_box_line("hi", 6, 124)
+	elseif tName = "stzengine_stringart_box_top"
+		return stzengine_stringart_box_top(5, 43, 45)
+	elseif tName = "stzengine_stringart_indent"
+		return stzengine_stringart_indent("x", 2)
+	elseif tName = "stzengine_stringart_truncate"
+		return stzengine_stringart_truncate("hello world", 8)
+	end
+	return stzengine_stringart_visible_len("abc")
+end
+
+# ---- scene 1: pad and center (15) ------------------------------------------------------------------------------------------
+# codes: 32 space, 42 *, 45 -, 46 .
+
+func ScenePad
+	Chk("pad_left(hi, 6, space) (stringart.zig's test)", stzengine_stringart_pad_left("hi", 6, 32), "    hi")
+	Chk("pad_right(hi, 6, .) (stringart.zig's test)", stzengine_stringart_pad_right("hi", 6, 46), "hi....")
+	Chk("center(hi, 8, space) (stringart.zig's test)", stzengine_stringart_center("hi", 8, 32), "   hi   ")
+	Chk("center(hi, 7, *): the odd place goes right", stzengine_stringart_center("hi", 7, 42), "**hi***")
+	Chk("center(abc, 4, -): one place, on the right", stzengine_stringart_center("abc", 4, 45), "abc-")
+	Chk("pad_left(hello, 3, .): wider than the width, whole", stzengine_stringart_pad_left("hello", 3, 46), "hello")
+	Chk("pad_right(hello, 5, .): as wide as the width, whole", stzengine_stringart_pad_right("hello", 5, 46), "hello")
+	Chk("pad_left(hi, 0, .): empty", stzengine_stringart_pad_left("hi", 0, 46), "")
+	Chk("pad_left(hi, -4, .): empty", stzengine_stringart_pad_left("hi", -4, 46), "")
+	Chk("pad_left of an empty text to 3: ...", stzengine_stringart_pad_left("", 3, 46), "...")
+	Chk("center of an empty text to 0: empty", stzengine_stringart_center("", 0, 46), "")
+	Chk("center(x, 1, .): x", stzengine_stringart_center("x", 1, 46), "x")
+	Chk("pad_left(cafe-acute, 6, .): 5 bytes, so ONE point", stzengine_stringart_pad_left("caf" + $tE, 6, 46), ".caf" + $tE)
+	Chk("pad_right(e-acute, 3, .): 2 bytes, so one point", stzengine_stringart_pad_right($tE, 3, 46), $tE + ".")
+	Chk("center(e-acute, 4, *): two places, one each side", stzengine_stringart_center($tE, 4, 42), "*" + $tE + "*")
+end
+
+# ---- scene 2: repeat (7) ---------------------------------------------------------------------------------------------------
+
+func SceneRepeat
+	Chk("repeat(ab, 3) (stringart.zig's test)", stzengine_stringart_repeat("ab", 3), "ababab")
+	Chk("repeat(ab, 0): empty", stzengine_stringart_repeat("ab", 0), "")
+	Chk("repeat(ab, -1): empty", stzengine_stringart_repeat("ab", -1), "")
+	Chk("repeat of an empty text: empty", stzengine_stringart_repeat("", 5), "")
+	Chk("repeat(x, 1): x", stzengine_stringart_repeat("x", 1), "x")
+	Chk("repeat(e-acute, 3): 6 bytes", stzengine_stringart_repeat($tE, 3), $tE + $tE + $tE)
+	Chk("repeat(ab, 3000): 6,000 bytes, whole", Len(stzengine_stringart_repeat("ab", 3000)), 6000)
+end
+
+# ---- scene 3: box (11) -----------------------------------------------------------------------------------------------------
+# codes: 35 #, 43 +, 45 -, 124 |
+
+func SceneBox
+	Chk("box_top(10, +, -) (stringart.zig's test)", stzengine_stringart_box_top(10, 43, 45), "+--------+")
+	Chk("box_top(3, +, -)", stzengine_stringart_box_top(3, 43, 45), "+-+")
+	Chk("box_top(2, +, -): empty (a width of 2 or less)", stzengine_stringart_box_top(2, 43, 45), "")
+	Chk("box_top(0, +, -): empty", stzengine_stringart_box_top(0, 43, 45), "")
+	Chk("box_line(hi, 10, |) (stringart.zig's test)", stzengine_stringart_box_line("hi", 10, 124), "|hi      |")
+	Chk("box_line(hello, 5, |): the text cut to the 3 inner places", stzengine_stringart_box_line("hello", 5, 124), "|hel|")
+	Chk("box_line(abc, 5, |): exactly the inner width", stzengine_stringart_box_line("abc", 5, 124), "|abc|")
+	Chk("box_line of an empty text, 4, #", stzengine_stringart_box_line("", 4, 35), "#  #")
+	Chk("box_line(hi, 2, |): empty", stzengine_stringart_box_line("hi", 2, 124), "")
+	Chk("box_line(cafe-acute, 6, |): 4 inner bytes, the cut inside e-acute", stzengine_stringart_box_line("caf" + $tE, 6, 124), "|caf" + Char(195) + "|")
+	Chk("box_line(cafe-acute, 7, |): 5 inner bytes, whole", stzengine_stringart_box_line("caf" + $tE, 7, 124), "|caf" + $tE + "|")
+end
+
+# ---- scene 4: indent (6) ---------------------------------------------------------------------------------------------------
+
+func SceneIndent
+	Chk("indent(hello, 4) (stringart.zig's test)", stzengine_stringart_indent("hello", 4), "    hello")
+	Chk("indent(hello, 0): hello", stzengine_stringart_indent("hello", 0), "hello")
+	Chk("indent(hello, -3): hello", stzengine_stringart_indent("hello", -3), "hello")
+	Chk("indent of an empty text by 2: two spaces", stzengine_stringart_indent("", 2), "  ")
+	Chk("indent of an empty text by 0: empty", stzengine_stringart_indent("", 0), "")
+	Chk("indent(e-acute, 1)", stzengine_stringart_indent($tE, 1), " " + $tE)
+end
+
+# ---- scene 5: truncate (12) ------------------------------------------------------------------------------------------------
+
+func SceneTruncate
+	Chk("truncate(hello world, 8) (stringart.zig's test)", stzengine_stringart_truncate("hello world", 8), "hello...")
+	Chk("truncate(hi, 8) (stringart.zig's test)", stzengine_stringart_truncate("hi", 8), "hi")
+	Chk("truncate(hello, 5): as wide, whole", stzengine_stringart_truncate("hello", 5), "hello")
+	Chk("truncate(hello, 4): h...", stzengine_stringart_truncate("hello", 4), "h...")
+	Chk("truncate(hello, 3): ...", stzengine_stringart_truncate("hello", 3), "...")
+	Chk("truncate(hello, 2): ..", stzengine_stringart_truncate("hello", 2), "..")
+	Chk("truncate(hello, 1): .", stzengine_stringart_truncate("hello", 1), ".")
+	Chk("truncate(hello, 0): empty", stzengine_stringart_truncate("hello", 0), "")
+	Chk("truncate(hello, -1): empty", stzengine_stringart_truncate("hello", -1), "")
+	Chk("truncate(cafe-acute au lait, 7): 4 bytes kept, the cut inside e-acute", stzengine_stringart_truncate("caf" + $tE + " au lait", 7), "caf" + Char(195) + "...")
+	Chk("truncate(cafe-acute, 5): 5 bytes, whole", stzengine_stringart_truncate("caf" + $tE, 5), "caf" + $tE)
+	Chk("truncate(cafe-acute, 4): c...", stzengine_stringart_truncate("caf" + $tE, 4), "c...")
+end
+
+# ---- scene 6: visible_len (4) ----------------------------------------------------------------------------------------------
+
+func SceneVisibleLen
+	Chk("visible_len(hello): 5", stzengine_stringart_visible_len("hello"), 5)
+	Chk("visible_len of an empty text: 0", stzengine_stringart_visible_len(""), 0)
+	Chk("visible_len(cafe-acute): 5 BYTES (4 characters)", stzengine_stringart_visible_len("caf" + $tE), 5)
+	Chk("visible_len of one box-drawing line character: 3 bytes", stzengine_stringart_visible_len(Char(226) + Char(148) + Char(128)), 3)
+end
+
+# ---- scene 7: answers past 4,096 bytes, in children (7) --------------------------------------------------------------------
+# Each child answers the LENGTH in bytes of the text it got. The cases are written in stringart_refusal.haro.
+
+func SceneLong
+	ChkAnswer("pad_left(x, 5000, .): 5,000 bytes", "padlong", "5000")
+	ChkAnswer("center(x, 4097, *): 4,097 bytes", "centerlong", "4097")
+	ChkAnswer("pad_right of a 5,000-byte text to 10: whole, 5,000 bytes", "textlong", "5000")
+	ChkAnswer("indent of a 5,000-byte text by 2: 5,002 bytes", "indentlong", "5002")
+	ChkAnswer("box_top(5000, +, -): 5,000 bytes", "boxtoplong", "5000")
+	ChkAnswer("box_line(hi, 5000, |): 5,000 bytes", "boxlinelong", "5000")
+	ChkAnswer("truncate of a 6,000-byte text to 5000: 5,000 bytes", "truncatelong", "5000")
+end
+
+# ---- scene 8: the input rule, in children (11) -----------------------------------------------------------------------------
+
+func SceneRefusals
+	ChkRefused("pad_left(a, 3, 256): no byte has the code 256", "padchar256")
+	ChkRefused("pad_left(a, 3, -1): no byte has the code -1", "padcharneg")
+	ChkRefused("pad_left(a, 3, 46.5): a fraction is no code", "padcharfrac")
+	ChkRefused("pad_left(a, 3, " + $tQ + "." + $tQ + "): a text where a code is wanted", "padchartext")
+	ChkRefused("box_top(5, 300, 45): a corner code past 255", "corner300")
+	ChkRefused("center(a, 3000000000, .): past the largest i32", "widthabove")
+	ChkRefused("repeat(a, NaN)", "repeatnan")
+	ChkRefused("visible_len(5): a number where a text is wanted", "numbersrc")
+	ChkRefused("pad_left(a, 3): one argument missing", "missing")
+	ChkRefused("visible_len(" + $tQ + "a" + $tQ + ", " + $tQ + "b" + $tQ + "): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: visible_len(abc) = 3", "after", "3")
+end

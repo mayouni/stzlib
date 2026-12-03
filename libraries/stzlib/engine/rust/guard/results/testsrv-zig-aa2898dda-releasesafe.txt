@@ -1,0 +1,23 @@
+# instruments, the same for the Zig run and the Rust run, so only stz_testsrv changes between them:
+#   STZ_TCP_DLL=<shared-engine>/zig-out/bin/stz_tcp.dll (the HTTP client)  STZ_SECLOG_DLL=<shared-engine>/zig-out/bin/stz_seclog.dll (scene 5)
+#   every connection is to 127.0.0.1
+testsrv guard -- library: <shared-engine>/zig-out/bin/stz_testsrv.dll
+  HTTP client on: <shared-engine>/zig-out/bin/stz_tcp.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetestsrvdoorprobe answers 1 or 0
+  ok   stzenginetestsrvdoormissed answers a count from 0
+  ok   stzenginetestserverstart(0) answers a port from 1 to 65535
+  ok   stzenginetestserverstop answers 0
+  (scene wall time: 5 ms)
+
+# RUN STOPPED IN SCENE 1 -- note added by the batch-1 helper, 2026-12-03, after the run.
+# The run hung in scene 1 and wrote nothing more; it was stopped after more than 3 minutes. The lines it had
+# printed after scene 0 were still in haro's output buffer, so they were lost when the process was stopped.
+# Where it hangs, found by a separate probe that writes and flushes each step of scene 1 against this same library
+# and tcp library: steps 1 to 9 answer as the guard expects. Then a tcp listener holds port 50418, and
+# stzenginetestserverstart(50418) answers 50418 (the guard wants -1: SO_REUSEADDR lets the second socket bind the
+# port). The stzenginetestserverstop() that follows never returns: its connection to itself, made to wake its own
+# accept, can be taken by the other listener on the shared port, so the accept thread never returns and the join
+# waits for ever.
+# Recorded: 4 passed (scene 0), 0 failed, 70 not run, of 74 assertions -- the run hung in scene 1, at its assertion 10.

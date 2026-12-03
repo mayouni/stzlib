@@ -1,0 +1,74 @@
+# ccode_refusal.haro -- one case of scenes 7 and 8 of ccode_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_CCODE_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered (for a long answer: "whole" when it is exactly the text wanted, or
+#                      "length N" when it is not)
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro ccode_refusal.haro <case>
+
+LoadLib(SysGet("STZ_CCODE_DLL"))
+
+# "whole" when tGot is tWant, or its length
+func Whole(tGot, tWant)
+	if tGot = tWant
+		return "whole"
+	end
+	return "length " + String(Len(tGot))
+end
+
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "longinclude"
+		tH = Copy("h", 600)
+		xA = Whole(stzengine_ccode_include(tH, 1), "#include <" + tH + ">")
+	elseif tCase = "longdefine"
+		tN = Copy("N", 600)
+		xA = Whole(stzengine_ccode_define(tN, "1"), "#define " + tN + " 1")
+	elseif tCase = "hugedefine"
+		tN = Copy("N", 5000)
+		xA = Whole(stzengine_ccode_define(tN, "1"), "#define " + tN + " 1")
+	elseif tCase = "longtypedef"
+		tN = Copy("t", 300)
+		xA = Whole(stzengine_ccode_typedef(1, tN), "typedef int " + tN + ";")
+	elseif tCase = "longfield"
+		tN = Copy("f", 300)
+		xA = Whole(stzengine_ccode_struct_field(1, tN), "    int " + tN + ";")
+	elseif tCase = "fraction"
+		xA = stzengine_ccode_type_name(1.5)
+	elseif tCase = "abovei32"
+		xA = stzengine_ccode_type_name(3000000000)
+	elseif tCase = "nan"
+		xI = Pow(10, 400)
+		xA = stzengine_ccode_sizeof(xI - xI)
+	elseif tCase = "textflag"
+		xA = stzengine_ccode_include("stdio.h", "1")
+	elseif tCase = "numberheader"
+		xA = stzengine_ccode_include(42, 1)
+	elseif tCase = "list"
+		xA = stzengine_ccode_escape_string([1])
+	elseif tCase = "missing"
+		xA = stzengine_ccode_is_keyword()
+	elseif tCase = "extra"
+		xA = stzengine_ccode_typedef(1, "x", 2)
+	elseif tCase = "after"
+		try
+			xA = stzengine_ccode_type_name(1.5)
+		catch e
+			xA = ""
+		end
+		xA = stzengine_ccode_type_name(1)
+	else
+		Raise("ccode_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

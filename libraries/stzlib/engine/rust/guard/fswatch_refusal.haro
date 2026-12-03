@@ -1,0 +1,70 @@
+# fswatch_refusal.haro -- one case of scene 8 of fswatch_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 2, 2026-12-03). It loads the library STZ_FSWATCH_DLL names, runs the one case
+# its first argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code. A watcher it
+# starts watches <work folder>/none, a folder that does not exist: no case reads or changes a file.
+#
+#   haro fswatch_refusal.haro <case> <work folder>
+
+LoadLib(SysGet("STZ_FSWATCH_DLL"))
+tCase = sysargv[3]
+tNone = sysargv[4] + "/none"
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	if tCase = "nullpoll"
+		xA = stzenginefswatchpoll(0)
+	elseif tCase = "emptypoll"
+		xA = stzenginefswatchpoll("")
+	elseif tCase = "nullstop"
+		xA = stzenginefswatchstop(0)
+	elseif tCase = "stoptwice"
+		xH = stzenginefswatchstart(tNone)
+		xA = stzenginefswatchstop(xH)
+		xA = stzenginefswatchstop(xH)
+	elseif tCase = "stalepoll"
+		xH = stzenginefswatchstart(tNone)
+		stzenginefswatchstop(xH)
+		xA = stzenginefswatchpoll(xH)
+	elseif tCase = "nohandle"
+		xA = stzenginefswatchpoll(12345)
+	elseif tCase = "frachandle"
+		xA = stzenginefswatchpoll(1.5)
+	elseif tCase = "neghandle"
+		xA = stzenginefswatchpoll(-1)
+	elseif tCase = "texthandle"
+		xA = stzenginefswatchpoll("abc")
+	elseif tCase = "startnumber"
+		xA = stzenginefswatchstart(42)
+	elseif tCase = "startmissing"
+		xA = stzenginefswatchstart()
+	elseif tCase = "startextra"
+		xA = stzenginefswatchstart(tNone, 1)
+	elseif tCase = "pollextra"
+		xH = stzenginefswatchstart(tNone)
+		xA = stzenginefswatchpoll(xH, 1)
+	elseif tCase = "errorextra"
+		xA = stzenginefswatchlasterror(1)
+	elseif tCase = "stopmissing"
+		xA = stzenginefswatchstop()
+	elseif tCase = "after"
+		try
+			xA = stzenginefswatchstart(42)
+		catch e
+			xA = 0
+		end
+		xA = stzenginefswatchstart("")
+	else
+		Raise("fswatch_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
