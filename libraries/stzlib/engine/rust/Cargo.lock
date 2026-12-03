@@ -198,6 +198,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_ggml"
+version = "0.1.0"
+
+[[package]]
 name = "stz_graph"
 version = "0.1.0"
 dependencies = [
@@ -326,6 +330,7 @@ name = "stz_matrix"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_ggml",
  "stz_seam",
 ]
 

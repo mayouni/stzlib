@@ -1,8 +1,8 @@
 # stz_matrix -- the names the library registers with Haro, the Rust function that answers each, and their types,
 # in the order of ring_bridge_matrix.zig's Reg table (88 names). Two are written by hand in src/native.rs: SvdFull
-# answers a list and NewFromList takes one, and the seam has no list type yet. The three names that reach ggml
-# (MulGgml, MulGgmlStats, MulGgmlStatsReset) are registered in their place and refuse every call, written by hand in
-# src/ggml.rs: "not ported yet (ggml waits for stz_ggml)", the desk's ruling of stzlib-rust batch 5.
+# answers a list and NewFromList takes one, and the seam has no list type yet. The three names that reach ggml are
+# ported over the shared crate stz_ggml (src/ggml.rs): MulGgml takes three matrices by handle and answers 1 or 0, as
+# the Zig answers; MulGgmlStats answers a list of four counters, written by hand; MulGgmlStatsReset answers 1.
 #
 # A matrix or a sparse matrix crosses by handle: nullable<> where the Zig bridge reads a handle with getMC/getM/getS
 # (the null handle 0 is "no matrix", answered as the Zig answers a null pointer), release<> where it frees one,
@@ -37,9 +37,9 @@ stzenginematrixupdateregion          matrix::update_region(nullable<matrix::Matr
 stzenginematrixaddmatrix             matrix::add_matrix(nullable<matrix::Matrix>, nullable<matrix::Matrix>)    -> i32
 stzenginematrixmultiply              matrix::multiply(nullable<matrix::Matrix>, nullable<matrix::Matrix>)      -> optional<matrix::Matrix>
 stzenginematrixtranspose             matrix::transpose(nullable<matrix::Matrix>)                               -> optional<matrix::Matrix>
-stzenginematrixmulggml               ggml::mul_ggml!
+stzenginematrixmulggml               ggml::mul_ggml(nullable<matrix::Matrix>, nullable<matrix::Matrix>, nullable<matrix::Matrix>) -> i32
 stzenginematrixmulggmlstats          ggml::mul_ggml_stats!
-stzenginematrixmulggmlstatsreset     ggml::mul_ggml_stats_reset!
+stzenginematrixmulggmlstatsreset     ggml::stats_reset()                                                       -> i32
 stzenginematrixdeterminant           matrix::determinant(nullable<matrix::Matrix>)                             -> f64
 stzenginematrixinverse               matrix::inverse(nullable<matrix::Matrix>)                                 -> optional<matrix::Matrix>
 stzenginematrixsolve                 matrix::solve(nullable<matrix::Matrix>, nullable<matrix::Matrix>)         -> optional<matrix::Matrix>

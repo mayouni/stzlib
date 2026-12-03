@@ -2,9 +2,12 @@
 //! `ring_bridge_matrix.zig`, and the files they import: matrix.zig, linalg.zig, eigen_general.zig, sparse.zig,
 //! neural_matmul.zig, calib.zig), behind the seam Haro loads the Zig library through.
 //!
-//! The 88 names are registered from `seam.decl` by stz_bridgegen: 83 generated, two written by hand in `native.rs`
-//! (SvdFull answers a list, NewFromList takes one), and the three names that reach ggml written by hand in
-//! `ggml.rs`, where they refuse every call until the shared crate stz_ggml exists.
+//! The 88 names are registered from `seam.decl` by stz_bridgegen: 85 generated, two written by hand in `native.rs`
+//! (SvdFull answers a list, NewFromList takes one), and MulGgmlStats, which answers a list, in `ggml.rs`. The three
+//! names that reach ggml (`ggml.rs`) call the shared crate stz_ggml, the vendored ggml built as build.zig builds it.
+//!
+//! Since ggml is C++, this crate builds for x86_64-pc-windows-gnullvm, linked by zig (engine/rust/CPP-TARGET.md,
+//! RUSTPORT-CPP-01); stz_ggml's build script refuses any other target before a compiler runs.
 
 pub mod eigen;
 pub mod ggml;
