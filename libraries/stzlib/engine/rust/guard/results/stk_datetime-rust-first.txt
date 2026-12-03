@@ -1,0 +1,272 @@
+datetime guard -- library: <rust-target>/release/stk_datetime.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginedatenew answers
+  ok   stzenginedatetoday answers
+  ok   stzenginedatefree answers
+  ok   stzenginedateyear answers
+  ok   stzenginedatemonth answers
+  ok   stzenginedateday answers
+  ok   stzenginedatedayofweek answers
+  ok   stzenginedatedayofyear answers
+  ok   stzenginedatedaysinmonth answers
+  ok   stzenginedatedaysinyear answers
+  ok   stzenginedateisleapyear answers
+  ok   stzenginedateadddays answers
+  ok   stzenginedatediffdays answers
+  ok   stzenginedatetostring answers
+  ok   stzenginedatetoiso answers
+  ok   stzenginedateformat answers
+  ok   stzenginedatecompare answers
+  ok   stzenginedatedayname answers
+  ok   stzenginedatemonthname answers
+  ok   stzenginetimenew answers
+  ok   stzenginetimenewms answers
+  ok   stzenginetimenow answers
+  ok   stzenginetimefree answers
+  ok   stzenginetimehour answers
+  ok   stzenginetimeminute answers
+  ok   stzenginetimesecond answers
+  ok   stzenginetimemillisecond answers
+  ok   stzenginetimehour12 answers
+  ok   stzenginetimeispm answers
+  ok   stzenginetimeaddseconds answers
+  ok   stzenginetimeaddms answers
+  ok   stzenginetimetostring answers
+  ok   stzenginetimetostring12h answers
+  ok   stzenginetimecompare answers
+  ok   stzenginedatetimenew answers
+  ok   stzenginedatetimenow answers
+  ok   stzenginedatetimefromunix answers
+  ok   stzenginedatetimefree answers
+  ok   stzenginedatetimeyear answers
+  ok   stzenginedatetimemonth answers
+  ok   stzenginedatetimeday answers
+  ok   stzenginedatetimehour answers
+  ok   stzenginedatetimeminute answers
+  ok   stzenginedatetimesecond answers
+  ok   stzenginedatetimeadddays answers
+  ok   stzenginedatetimeaddseconds answers
+  ok   stzenginedatetimetounix answers
+  ok   stzenginedatetimetoiso answers
+  ok   stzenginedatetimecompare answers
+  ok   stzenginedatetimeisbetween answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. dates: what exists, leap years, the days of a month and a year --
+  ok   2026-05-13: year 2026
+  ok     month 5
+  ok     day 13
+  ok   month 13 is no date: the null handle 0
+  ok   February 30 is no date
+  ok   month 0 is no date
+  ok   April 31 is no date
+  ok   day 0 is no date
+  ok   2024-02-29 is a date of a leap year: 1
+  ok   2023-02-29 is no date
+  ok   1900-02-29 is no date: a century is no leap year
+  ok   2000-02-29 is a date: every 400th year is a leap year
+  ok   the year 0 is a leap year
+  ok   2024 has 366 days
+  ok   1900 has 365 days
+  ok   February 2024 has 29 days
+  ok   February 2023 has 28 days
+  ok   February 1900 has 28 days
+  ok   December has 31 days
+  ok   November has 30 days
+  (scene wall time: 0 ms)
+
+-- Scene 2. the day of the week, the day of the year, the names --
+  ok   2026-05-13 is day 3 of the week
+  ok     Wednesday
+  ok     in May
+  ok   2000-01-01 is day 6
+  ok     Saturday
+  ok   1970-01-01 is a Thursday
+  ok   2026-05-11 to 2026-05-17 are days 1 to 7, Monday to Sunday
+  ok   2026-05-13 is day 133 of the year
+  ok   2026-01-01 is day 1
+  ok   2026-12-31 is day 365
+  ok   2024-12-31 is day 366
+  ok   2024-03-01 is day 61
+  ok   January
+  ok   December
+  ok   February
+  (scene wall time: 0 ms)
+
+-- Scene 3. adding days, the difference in days, comparing --
+  ok   2026-05-13 + 20 days = 2026-06-02
+  ok   2026-05-13 - 13 days = 2026-04-30
+  ok   2026-12-31 + 1 = 2027-01-01
+  ok   2024-02-28 + 1 = 2024-02-29
+  ok   2023-02-28 + 1 = 2023-03-01
+  ok   adding 0 days answers a new date, another handle
+  ok   2000-01-01 + 146097 days (400 years) = 2400-01-01
+  ok   1970-01-01 + 20586 days = 2026-05-13
+  ok   the date added to is unchanged
+  ok   diff(2026-01-01, 2026-01-31) = -30
+  ok   diff(2026-01-31, 2026-01-01) = 30
+  ok   diff(2026-05-13, 1970-01-01) = 20586
+  ok   diff(2025-01-01, 2024-01-01) = 366
+  ok   compare(2026-01-01, 2026-01-31) = -1
+  ok   compare(2026-01-31, 2026-01-01) = 1
+  ok   compare of one date in two objects = 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. a date as text --
+  ok   to_string: 2026-05-13
+  ok   to_iso: 2026-05-13
+  ok   format does not read its format: yyyy-MM-dd
+  ok   format with an empty format answers empty
+  ok   the year 5 is written with four digits: 0005-01-01
+  ok   the year 12345: 12345-06-07
+  ok   the year 100000, 12 bytes, is answered whole
+  ok   to_string of the null handle 0 answers empty
+  (scene wall time: 0 ms)
+
+-- Scene 5. times: what exists, the 12-hour clock, text, comparing --
+  ok   14:30:45: hour 14
+  ok     minute 30
+  ok     second 45
+  ok     millisecond 0
+  ok   01:02:03.456: millisecond 456
+  ok   hour 24 is no time: the null handle 0
+  ok   minute 60 is no time
+  ok   second 60 is no time
+  ok   millisecond 1000 is no time
+  ok   23:59:59 is a time
+  ok   14:30 is 2 on the 12-hour clock
+  ok     and PM: 1
+  ok   00:00 is 12
+  ok     and AM: 0
+  ok   12:00 is 12
+  ok     and PM: 1
+  ok   11:59 is 11
+  ok     and AM: 0
+  ok   to_string: 14:05:09
+  ok   12-hour text: 02:05:09 PM
+  ok   midnight: 12:00:00 AM
+  ok   half past noon: 12:30:00 PM
+  ok   compare(14:30:45, 14:30:46) = -1
+  ok   compare(14:30:46, 14:30:45) = 1
+  ok   milliseconds count: compare(01:02:03.004, 01:02:03.005) = -1
+  ok   compare of one time in two objects = 0
+  (scene wall time: 0 ms)
+
+-- Scene 6. adding seconds and milliseconds to a time --
+  ok   23:59:59 + 1 s wraps to 00:00:00
+  ok   00:00:00 - 1 s = 23:59:59
+  ok   14:30:45 + 3600 s = 15:30:45
+  ok   14:30:45 + one day = 14:30:45
+  ok   14:30:45 - 259245 s = 14:30:00
+  ok   adding seconds keeps the milliseconds: 456
+  ok   00:00:00.999 + 1 ms = 00:00:01
+  ok     millisecond 0
+  ok   00:00:00 - 1 ms = 23:59:59
+  ok     millisecond 999
+  ok   10:00:00 + 90061001 ms = 11:01:01
+  ok     millisecond 1
+  ok   the time added to is unchanged
+  ok   adding to the null handle 0 answers the null handle 0
+  (scene wall time: 0 ms)
+
+-- Scene 7. date-times: components, Unix seconds, arithmetic, comparing --
+  ok   2026-05-13 14:30:45: year 2026
+  ok     month 5
+  ok     day 13
+  ok     hour 14
+  ok     minute 30
+  ok     second 45
+  ok     ISO: 2026-05-13T14:30:45
+  ok   February 30 is no date-time
+  ok   hour 24 is no date-time
+  ok   minute 60 is no date-time
+  ok   second 60 is no date-time
+  ok   2026-05-13 14:30:45 is 1778682645 Unix seconds
+  ok   1970-01-01 00:00:00 is 0
+  ok   1969-12-31 23:59:59 is -1
+  ok   2000-01-01 00:00:00 is 946684800
+  ok   from Unix 0: 1970-01-01T00:00:00
+  ok   from Unix 1778682645: 2026-05-13T14:30:45
+  ok   from Unix 951868799: 2000-02-29T23:59:59
+  ok   from Unix -1: the null handle 0, no time before 1970
+  ok   2026-01-01 to Unix seconds and back: year 2026
+  ok     month 1
+  ok     day 1
+  ok   2026-05-13T14:30:45 + 20 days = 2026-06-02T14:30:45
+  ok   2026-12-31T23:59:59 + 1 s = 2027-01-01T00:00:00
+  ok   2026-01-01T00:00:00 - 1 s = 2025-12-31T23:59:59
+  ok   2026-05-13T14:30:45 + 365 days of seconds = 2027-05-13T14:30:45
+  ok   compare(Jan 1, Jun 15) = -1
+  ok   compare(Dec 31, Jun 15) = 1
+  ok   Jun 15 is between Jan 1 and Dec 31: 1
+  ok   Jan 1 is not between Jun 15 and Dec 31: 0
+  ok   a bound is between: Jan 1 in Jan 1 .. Dec 31: 1
+  ok   compare of one moment in two objects = 0
+  ok   one second apart: compare = -1
+  ok   to_iso of the null handle 0 answers empty
+  ok   year of the null handle 0 answers 0
+  ok   the year 123456, 21 bytes of ISO text, is answered whole
+  (scene wall time: 0 ms)
+
+-- Scene 8. now: shapes and ranges --
+  ok   today's year is from 2026 to 9999
+  ok   today's month is from 1 to 12
+  ok   today's day is in its month
+  ok   now's hour is from 0 to 23
+  ok   now's minute is from 0 to 59
+  ok   now's second is from 0 to 59
+  ok   now's millisecond is 0, the clock read to the second
+  ok   the date-time now: year from 2026 to 9999
+  ok     month from 1 to 12
+  ok     day from 1 to 31
+  ok     hour, minute and second in their ranges
+  ok     it comes after 2026-12-01T00:00:00
+  ok     its date is today's, or the day after when midnight passed between the two reads
+  ok     its ISO text has 19 bytes, a T after the date
+  ok     to Unix seconds and back gives the same ISO text
+  (scene wall time: 0 ms)
+
+-- Scene 9. handles: a freed object, a foreign object, the null handle --
+  ok   a second free of the same date releases nothing and answers nothing
+  ok   year of a freed date's handle is refused -- REFUSED stzenginedateyear: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   year(12345), a number that was never a handle, is refused -- REFUSED stzenginedateyear: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   year("x"), a text where a handle is wanted, is refused -- REFUSED stzenginedateyear: argument 1 is a text where a handle is wanted
+  ok   date year of a time's handle is refused: another kind of object -- REFUSED stzenginedateyear: argument 1 is a handle to another kind of object
+  ok   date-time year of a date's handle is refused -- REFUSED stzenginedatetimeyear: argument 1 is a handle to another kind of object
+  ok   date free of a time's handle is refused, and releases nothing -- REFUSED stzenginedatefree: argument 1 is a handle to another kind of object
+  ok   year of the null handle 0 answers 0
+  ok   to_string of the null handle 0 answers empty
+  ok   free of the null handle 0 answers nothing
+  ok   add_days to the null handle 0 answers the null handle 0
+  ok   compare of two null handles answers 0
+  (scene wall time: 300 ms)
+
+-- Scene 10. the input rule: a value the type cannot hold is refused, never converted --
+  ok   date_new(2026, 5.5, 13): a fraction -- REFUSED stzenginedatenew: argument 2 is 5.5, which is no whole number
+  ok   date_new(2026, 300, 1): past the largest u8 -- REFUSED stzenginedatenew: argument 2 is 300, outside the range of an unsigned 8-bit integer
+  ok   date_new(2026, -1, 1): below the smallest u8 -- REFUSED stzenginedatenew: argument 2 is -1, outside the range of an unsigned 8-bit integer
+  ok   date_new(3000000000, 1, 1): past the largest i32 -- REFUSED stzenginedatenew: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   date_new("2026", 5, 13): a text where a number is wanted -- REFUSED stzenginedatenew: argument 1 is a text where a number is wanted
+  ok   date_new(2026, 5): one argument missing -- REFUSED stzenginedatenew: takes 3 arguments, and 2 were given
+  ok   date_new(2026, 5, 13, 1): one argument too many -- REFUSED stzenginedatenew: takes 3 arguments, and 4 were given
+  ok   time_new_ms(1, 2, 3, 70000): past the largest u16 -- REFUSED stzenginetimenewms: argument 4 is 70000, outside the range of an unsigned 16-bit integer
+  ok   time_new(NaN, 0, 0) -- REFUSED stzenginetimenew: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   date_add_days(d, 3000000000): past the largest i32 -- REFUSED stzenginedateadddays: argument 2 is 3000000000, outside the range of a 32-bit integer
+  ok   time_add_seconds(t, 1.5): a fraction -- REFUSED stzenginetimeaddseconds: argument 2 is 1.5, which is no whole number
+  ok   datetime_from_unix(infinity) -- REFUSED stzenginedatetimefromunix: argument 1 is inf, outside the range of a 64-bit integer
+  ok   date_format(d, 42): a number where a text is wanted -- REFUSED stzenginedateformat: argument 2 is a number where a text is wanted
+  ok   after a refusal the library answers the next call: the year of 2026-05-13
+  (scene wall time: 291 ms)
+
+-- Scene 11. answers past what a type holds --
+  ok   2147483647-12-31 + 1 day: the year passes the largest i32 -- REFUSED stzenginedateadddays: the date falls in the year 2147483648, past the range of a 32-bit integer
+  ok   from Unix 2005949145600: the year 65536
+  ok   from Unix 9000000000000000000: the year passes the largest i32 -- REFUSED stzenginedatetimefromunix: the date falls in the year 285198648531, past the range of a 32-bit integer
+  ok   a time + 9000000000000000000 s: the milliseconds pass the largest i64 -- REFUSED stzenginetimeaddseconds: the engine could not compute this call: attempt to multiply with overflow
+  ok   a date-time + 9000000000000000000 s: the year passes the largest i32 -- REFUSED stzenginedatetimeaddseconds: the date falls in the year 285198648587, past the range of a 32-bit integer
+  ok   the year -2147483648 written as text: its absolute value passes the largest i32 -- REFUSED stzenginedatetostring: the engine could not compute this call: attempt to negate with overflow
+  (scene wall time: 131 ms)
+
+datetime guard: 232 passed, 0 failed, 0 not run, of 232 assertions
+ALL GREEN: 232 of 232

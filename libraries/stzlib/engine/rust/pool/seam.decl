@@ -1,0 +1,24 @@
+# stz_pool -- the names the library registers with Haro, the Rust function that answers each, and their types, in
+# the order of ring_bridge_pool.zig's Reg table. A pool and a cancel token cross as handles in Haro's one table. The
+# bridge reads them through getHandleOrRaise: the null handle 0 (or Haro's empty value) is "no object" -- nullable
+# here, answering the neutral value -- and a stale handle is refused. A destroy releases. Numbers are read as Zig reads
+# them (@intFromFloat into u32 or u64); a job's argument is a text read as bytes. pool_destroy answers nothing, as its
+# bridge does; cancel_signal and cancel_destroy answer 0.
+#
+# name                              function                                                                       answer
+stzenginepoolcreate                 pool::pool_create(u32)                                                         -> handle<pool::Pool>
+stzenginepoolcreatext               pool::pool_create_xt(u32, u32)                                                 -> handle<pool::Pool>
+stzenginepoolsubmit                 pool::pool_submit(nullable<pool::Pool>, u32, bytes)                            -> i64
+stzenginepoolpoll                   pool::pool_poll(nullable<pool::Pool>, u64)                                     -> bytes
+stzenginepoolpollwithdeadline       pool::pool_poll_with_deadline(nullable<pool::Pool>, u64, u64)                  -> bytes
+stzenginepoollaststatus             pool::pool_last_status()                                                       -> i32
+stzenginepooldrain                  pool::pool_drain(nullable<pool::Pool>, u64)                                    -> i32
+stzenginepooldestroy                pool::pool_destroy(release<pool::Pool>)                                        -> none
+stzenginepoollasterror              pool::pool_last_error()                                                        -> bytes
+stzenginepoolpending                pool::pool_pending(nullable<pool::Pool>)                                       -> i32
+stzenginepoolinflight               pool::pool_inflight(nullable<pool::Pool>)                                      -> i32
+stzenginepoolsubmitwithcancel       pool::pool_submit_with_cancel(nullable<pool::Pool>, u32, bytes, nullable<pool::CancelToken>) -> i64
+stzenginecancelcreate               pool::cancel_create()                                                          -> handle<pool::CancelToken>
+stzenginecancelsignal               pool::cancel_signal(nullable<pool::CancelToken>)                               -> zero
+stzenginecanceliscancelled          pool::cancel_is_cancelled(nullable<pool::CancelToken>)                         -> i32
+stzenginecanceldestroy              pool::cancel_destroy(release<pool::CancelToken>)                               -> zero

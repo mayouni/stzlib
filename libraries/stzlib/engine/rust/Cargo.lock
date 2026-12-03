@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "stk_datetime"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_adverb"
 version = "0.1.0"
 dependencies = [
@@ -60,6 +68,14 @@ dependencies = [
 
 [[package]]
 name = "stz_constraint"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_datetime"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -136,6 +152,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_pool"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_reactive"
 version = "0.1.0"
 dependencies = [
@@ -162,6 +186,14 @@ dependencies = [
 
 [[package]]
 name = "stz_relations"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_resilience"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
