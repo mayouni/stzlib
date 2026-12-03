@@ -1,0 +1,327 @@
+# sectmerge_guard.haro -- the frozen host guard of the sectmerge group, on haro.exe
+#
+# WHAT THIS IS. The seven names a stz_sectmerge library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/sectmerge.zig and
+# ring_bridge_sectmerge.zig at stzlib 9f08c4dec (its six test blocks first) and computed by hand. stz_sectmerge had no
+# host guard in stzlib, and nothing in the library calls it (PORT-MAP.md); this is its first.
+#
+# The contract as sectmerge.zig writes it: one store of the process holds up to 256 sections, each a start and an end
+# (both included); add answers the section's slot, or -1 when the store is full. merge sorts the sections by start and
+# joins each one whose start is at or before the end of the range before it, and answers the number of ranges; the
+# store keeps its sections. total_span is the sum of end - start over the merged ranges; contains answers 1 when some
+# section holds the point; overlap_count counts the pairs of sections that share a point. clear answers nothing.
+#
+# Scenes 4 and 5 run each case in a child process (sectmerge_refusal.haro, on the same haro), so a library that STOPS
+# the host on such a value is seen as an exit code, and the guard goes on:
+#   4  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a fraction, a text, a number past
+#      the range of an i64, NaN, infinity, a missing or an extra argument -- is refused with an error Haro can catch,
+#      never converted. 9 cases, and 1 check that the library still answers after a refusal.
+#   5  AN ANSWER THE TYPE CANNOT HOLD. A total span past the largest i64 -- one range of 2^63, one of 2^64 - 1, two
+#      whose sum passes it -- is refused, since the answer cannot be returned; the store answers after it. 4 cases.
+# Scene 3 asks for i64 answers past 2^53 exactly: the Zig engine answers a double.
+#
+# THE LAW. This file and sectmerge_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03),
+# made before either library ran under them. They run unchanged against the Zig library and against the Rust library,
+# and the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_SECTMERGE_DLL=<absolute path of the library> haro sectmerge_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 79 -- 7 for the seam, 58 in scenes 1 to 3, 10 in scene 4, 4 in scene 5.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 79
+$tDll = SysGet("STZ_SECTMERGE_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_SECTMERGE_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "sectmerge guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 4 and 5, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. three sections: add, count, merge, span, overlaps, contains", 1)
+Scene("2. merging: order, touching, nesting, neighbours, a point", 2)
+Scene("3. the bounds: 256 sections, and spans past 2^53", 3)
+Scene("4. the input rule: a value the type cannot hold is refused, never converted", 4)
+Scene("5. a total span past the largest i64 is refused", 5)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "sectmerge guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneThree()
+		elseif nWhich = 2
+			SceneMerging()
+		elseif nWhich = 3
+			SceneBounds()
+		elseif nWhich = 4
+			SceneInputRule()
+		else
+			SceneAnswerRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "sectmerge_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginesmp") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (7) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. clear answers
+# nothing, which Haro reads as an empty text.
+
+func SceneSeam
+	try
+		Chk("stzenginesmpclear answers nothing", stzenginesmpclear(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmpclear raised: " + e
+	end
+	try
+		Chk("stzenginesmpadd answers", stzenginesmpadd(0, 10), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmpadd raised: " + e
+	end
+	try
+		Chk("stzenginesmpcount answers", stzenginesmpcount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmpcount raised: " + e
+	end
+	try
+		Chk("stzenginesmpmerge answers", stzenginesmpmerge(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmpmerge raised: " + e
+	end
+	try
+		Chk("stzenginesmpcontains answers", stzenginesmpcontains(5), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmpcontains raised: " + e
+	end
+	try
+		Chk("stzenginesmptotalspan answers", stzenginesmptotalspan(), 10)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmptotalspan raised: " + e
+	end
+	try
+		Chk("stzenginesmpoverlapcount answers", stzenginesmpoverlapcount(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesmpoverlapcount raised: " + e
+	end
+end
+
+# ---- scene 1: three sections (19) -------------------------------------------------------------------------------------
+# [0, 10] and [5, 15] merge into [0, 15]; [20, 30] stays apart: 2 ranges, a span of 15 + 10 = 25, 1 overlapping pair.
+
+func SceneThree
+	stzenginesmpclear()
+	Chk("after clear: count = 0",                     stzenginesmpcount(), 0)
+	Chk("after clear: merge = 0",                     stzenginesmpmerge(), 0)
+	Chk("after clear: total_span = 0",                stzenginesmptotalspan(), 0)
+	Chk("after clear: overlap_count = 0",             stzenginesmpoverlapcount(), 0)
+	Chk("after clear: contains(0) = 0",               stzenginesmpcontains(0), 0)
+	Chk("add(0, 10) = slot 0",                        stzenginesmpadd(0, 10), 0)
+	Chk("add(5, 15) = slot 1",                        stzenginesmpadd(5, 15), 1)
+	Chk("add(20, 30) = slot 2",                       stzenginesmpadd(20, 30), 2)
+	Chk("count = 3",                                  stzenginesmpcount(), 3)
+	Chk("merge = 2",                                  stzenginesmpmerge(), 2)
+	Chk("total_span = 25",                            stzenginesmptotalspan(), 25)
+	Chk("overlap_count = 1",                          stzenginesmpoverlapcount(), 1)
+	Chk("contains(15) = 1",                           stzenginesmpcontains(15), 1)
+	Chk("contains(17) = 0: between the ranges",       stzenginesmpcontains(17), 0)
+	Chk("contains(20) = 1: a start is included",      stzenginesmpcontains(20), 1)
+	Chk("contains(30) = 1: an end is included",       stzenginesmpcontains(30), 1)
+	Chk("contains(31) = 0",                           stzenginesmpcontains(31), 0)
+	Chk("contains(-1) = 0",                           stzenginesmpcontains(-1), 0)
+	Chk("contains(0) = 1",                            stzenginesmpcontains(0), 1)
+end
+
+# ---- scene 2: merging (24) --------------------------------------------------------------------------------------------
+
+func SceneMerging
+	stzenginesmpclear()
+	stzenginesmpadd(0, 10)
+	stzenginesmpadd(5, 15)
+	stzenginesmpadd(20, 30)
+	Chk("add(15, 20) = slot 3",                       stzenginesmpadd(15, 20), 3)
+	Chk("  [15, 20] joins [0, 15] and [20, 30]: merge = 1", stzenginesmpmerge(), 1)
+	Chk("  total_span = 30",                          stzenginesmptotalspan(), 30)
+	Chk("  overlap_count = 3",                        stzenginesmpoverlapcount(), 3)
+	stzenginesmpclear()
+	Chk("add(50, 60) = slot 0",                       stzenginesmpadd(50, 60), 0)
+	stzenginesmpadd(10, 20)
+	stzenginesmpadd(30, 40)
+	Chk("add(15, 35) = slot 3",                       stzenginesmpadd(15, 35), 3)
+	Chk("  sorted by start: [10, 40] and [50, 60]: merge = 2", stzenginesmpmerge(), 2)
+	Chk("  total_span = 40",                          stzenginesmptotalspan(), 40)
+	Chk("  overlap_count = 2",                        stzenginesmpoverlapcount(), 2)
+	Chk("  merge keeps the sections: count = 4",      stzenginesmpcount(), 4)
+	Chk("  contains(45) = 0",                         stzenginesmpcontains(45), 0)
+	stzenginesmpclear()
+	stzenginesmpadd(0, 100)
+	stzenginesmpadd(10, 20)
+	Chk("a section inside another: merge = 1",        stzenginesmpmerge(), 1)
+	Chk("  total_span = 100",                         stzenginesmptotalspan(), 100)
+	Chk("  overlap_count = 1",                        stzenginesmpoverlapcount(), 1)
+	stzenginesmpclear()
+	stzenginesmpadd(-10, -5)
+	stzenginesmpadd(-5, 0)
+	Chk("sections that touch at -5 merge: merge = 1", stzenginesmpmerge(), 1)
+	Chk("  total_span = 10",                          stzenginesmptotalspan(), 10)
+	Chk("  contains(-7) = 1",                         stzenginesmpcontains(-7), 1)
+	stzenginesmpclear()
+	stzenginesmpadd(1, 2)
+	stzenginesmpadd(3, 4)
+	Chk("neighbours that share no point stay two: merge = 2", stzenginesmpmerge(), 2)
+	Chk("  total_span = 2",                           stzenginesmptotalspan(), 2)
+	Chk("  overlap_count = 0",                        stzenginesmpoverlapcount(), 0)
+	stzenginesmpclear()
+	stzenginesmpadd(5, 5)
+	Chk("a section of one point: merge = 1",          stzenginesmpmerge(), 1)
+	Chk("  total_span = 0",                           stzenginesmptotalspan(), 0)
+	Chk("  contains(5) = 1",                          stzenginesmpcontains(5), 1)
+	Chk("  contains(4) = 0",                          stzenginesmpcontains(4), 0)
+end
+
+# ---- scene 3: the bounds (15) -----------------------------------------------------------------------------------------
+# Section i is [10 i, 10 i + 5]: 256 apart, a span of 256 * 5 = 1280. Then i64 answers past 2^53, exactly.
+
+func SceneBounds
+	stzenginesmpclear()
+	nBad = 0
+	for i = 1 to 256
+		if String(stzenginesmpadd(i * 10, i * 10 + 5)) != String(i - 1)
+			nBad = nBad + 1
+		end
+	end
+	Chk("256 adds answer the slots 0 to 255",         nBad, 0)
+	Chk("a 257th add = -1",                           stzenginesmpadd(0, 1), -1)
+	Chk("count = 256",                                stzenginesmpcount(), 256)
+	Chk("merge = 256",                                stzenginesmpmerge(), 256)
+	Chk("total_span = 1280",                          stzenginesmptotalspan(), 1280)
+	Chk("overlap_count = 0",                          stzenginesmpoverlapcount(), 0)
+	Chk("contains(2563) = 1: the last section",       stzenginesmpcontains(2563), 1)
+	Chk("contains(2557) = 0",                         stzenginesmpcontains(2557), 0)
+	stzenginesmpclear()
+	Chk("clear: count = 0",                           stzenginesmpcount(), 0)
+	Chk("the slots are free again: add(0, 1) = 0",    stzenginesmpadd(0, 1), 0)
+	stzenginesmpclear()
+	stzenginesmpadd(0, 9007199254740993)
+	Chk("[0, 2^53 + 1]: total_span = 9007199254740993", stzenginesmptotalspan(), "9007199254740993")
+	Chk("  contains(2^53 + 1) = 1",                   stzenginesmpcontains(9007199254740993), 1)
+	Chk("  contains(2^53 + 2) = 0",                   stzenginesmpcontains(9007199254740994), 0)
+	stzenginesmpclear()
+	stzenginesmpadd(-9223372036854775807 - 1, -1)
+	Chk("[-2^63, -1]: total_span = 2^63 - 1, the largest i64", stzenginesmptotalspan(), "9223372036854775807")
+	Chk("  contains(-2^63) = 1",                      stzenginesmpcontains(-9223372036854775807 - 1), 1)
+end
+
+# ---- scene 4: the input rule (10) -------------------------------------------------------------------------------------
+# The cases are written in sectmerge_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("add(1.5, 2): a fraction is no i64", "fraction")
+	ChkRefused("add(" + $tQ + "1" + $tQ + ", 2): a text where a number is wanted", "text")
+	ChkRefused("add(9300000000000000000.0f, 1): past the largest i64", "abovei64")
+	ChkRefused("add(1, -9300000000000000000.0f): below the smallest i64", "belowi64")
+	ChkRefused("add(NaN, 1)", "nan")
+	ChkRefused("contains(infinity)", "infinity")
+	ChkRefused("contains(" + $tQ + "5" + $tQ + "): a text where a number is wanted", "containstext")
+	ChkRefused("add(1): one argument missing", "missing")
+	ChkRefused("count(1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: add(1, 2) = 0", "after", "0")
+end
+
+# ---- scene 5: a total span past the largest i64 (4) -------------------------------------------------------------------
+
+func SceneAnswerRule
+	ChkRefused("[-2^62, 0] and [0, 2^62] merge into a span of 2^63", "spanover")
+	ChkRefused("[-2^63, 2^63 - 1]: a span of 2^64 - 1", "spanwide")
+	ChkRefused("[-2^63, -2] and [0, 5]: 2^63 - 2 + 5", "spansum")
+	ChkAnswer("after a refused total_span the store answers: count 2, merge 1", "afterspan", "2 1")
+end

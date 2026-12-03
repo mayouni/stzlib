@@ -1,0 +1,72 @@
+# sectmerge_refusal.haro -- one case of scenes 4 and 5 of sectmerge_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_SECTMERGE_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro sectmerge_refusal.haro <case>
+
+LoadLib(SysGet("STZ_SECTMERGE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xN = 0
+	xI = Pow(10, 400)
+	if tCase = "fraction"
+		xA = stzenginesmpadd(1.5, 2)
+	elseif tCase = "text"
+		xA = stzenginesmpadd("1", 2)
+	elseif tCase = "abovei64"
+		xA = stzenginesmpadd(9300000000000000000.0f, 1)
+	elseif tCase = "belowi64"
+		xA = stzenginesmpadd(1, -9300000000000000000.0f)
+	elseif tCase = "nan"
+		xA = stzenginesmpadd(xI - xI, 1)
+	elseif tCase = "infinity"
+		xA = stzenginesmpcontains(xI)
+	elseif tCase = "containstext"
+		xA = stzenginesmpcontains("5")
+	elseif tCase = "missing"
+		xA = stzenginesmpadd(1)
+	elseif tCase = "extra"
+		xA = stzenginesmpcount(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginesmpadd(1.5, 2)
+		catch e
+			xA = 0
+		end
+		xA = stzenginesmpadd(1, 2)
+	elseif tCase = "spanover"
+		xN = stzenginesmpadd(-4611686018427387904, 0)
+		xN = stzenginesmpadd(0, 4611686018427387904)
+		xA = stzenginesmptotalspan()
+	elseif tCase = "spanwide"
+		xN = stzenginesmpadd(-9223372036854775807 - 1, 9223372036854775807)
+		xA = stzenginesmptotalspan()
+	elseif tCase = "spansum"
+		xN = stzenginesmpadd(-9223372036854775807 - 1, -2)
+		xN = stzenginesmpadd(0, 5)
+		xA = stzenginesmptotalspan()
+	elseif tCase = "afterspan"
+		xN = stzenginesmpadd(-9223372036854775807 - 1, 9223372036854775807)
+		xN = stzenginesmpadd(0, 1)
+		try
+			xA = stzenginesmptotalspan()
+		catch e
+			xA = 0
+		end
+		xA = String(stzenginesmpcount()) + " " + String(stzenginesmpmerge())
+	else
+		Raise("sectmerge_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
