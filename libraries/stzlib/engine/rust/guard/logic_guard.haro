@@ -1,0 +1,1210 @@
+# logic_guard.haro -- the frozen host guard of the logic group, on haro.exe
+#
+# WHAT THIS IS. The 55 names a stz_logic library registers with Haro, called as the library's logic layer calls them,
+# and compared with values fixed BEFORE either library ran: read from engine/src/logic.zig, sat.zig, query.zig, fd.zig
+# and ring_bridge_logic.zig at stzlib 9f08c4dec (their test blocks first) and worked out by hand from that source.
+#
+# The contract as the group writes it. Tier 1 (logic.zig): a program handle loads facts and rules (Datalog), refuses a
+# program by a named reason before anything runs, and a run derives every fact to a fixed point; the facts exist from
+# the run on (load keeps the given facts apart; count, facts, has and proof read the last run). Tier 2 (query.zig):
+# a question handle loads clauses whose terms may be compound and answers a question top-down, every call tabled,
+# within a step budget and a depth limit. SAT (sat.zig): the vendored Kissat 4.0.4 solves clauses over numbered
+# variables once, within a conflict budget and a time budget, and every model is checked before it is answered.
+# Tier 3 (fd.zig): variables over finite domains, linear and all-different constraints, solved by search or by SAT.
+# Every refusal is a number (0 accepted) and a text "CODE[ line N]: why"; each tier names its numbers. The null
+# handle 0 is "no object": the bridge answers -1, 0, an empty text, an empty list or nothing, function by function.
+#
+# How answers are compared. A list of rows is compared as one text, each row's items joined, the rows in their order;
+# where the order of finding is not the contract's (a fixed point of several rounds, the answers of a tabled
+# question), the rows are sorted first. Figures of time and of bytes are ranges: the bytes are each library's own
+# count of what a program holds, and only their relations are the contract (the peak is at least the bytes held, and a
+# reset peak equals them). Every search is bounded: small instances, and a conflict, node, step or time budget.
+#
+# Scenes:
+#   0  THE SEAM: each of the 55 names answers a call (with the null handle 0 where one takes a handle). 55 assertions.
+#   1  TIER 1, ONE PROGRAM READ BACK: load, run, facts, count, has, the proof of logic.zig's test block, predicates,
+#      rules, the figures by name. 32 assertions.
+#   2  TIER 1, THE REST: stratified negation and comparisons, facts added in bulk and their refusals, the fact budget,
+#      provenance off, the court (logic.zig's twelve cases, one assertion run 12 times), code names, and a proof of a
+#      symbol holding '|'. 72.
+#   3  SAT: models checked by hand, DIMACS order, unsatisfiable problems (pigeonholes), the conflict and time budgets,
+#      the refusals and code names. 59.
+#   4  TIER 2: the left recursion, append and negation programs of query.zig's test blocks, the step and depth budgets
+#      and their texts, the court, the term past 32 arguments, yes-or-no questions and unification. 75.
+#   5  TIER 3: 8 queens counted by search (92) and solved by SAT (736 clauses), SEND + MORE = MONEY, a node budget,
+#      counting, the choice of method, the refusals and code names. 96.
+#   6  HANDLES, THE INPUT RULE, AND FOUR VALUES THE ZIG STOPS THE HOST ON, each case in a child process
+#      (logic_refusal.haro, on the same haro), so a library that stops the host is seen as an exit code: a freed or
+#      foreign handle is refused, a value no parameter can hold is refused, never converted; and a program opening
+#      with an unclosed text (tiers 1 and 2), a rule of 65 premises, and an all-different over no variable are
+#      answered (the Zig subtracts past zero, overruns a fixed buffer of 64 steps, and computes minInt - maxInt). 17.
+#
+# THE LAW. This file and logic_refusal.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_LOGIC_DLL=<absolute path of the library> haro logic_guard.haro
+# The exit code is the number of assertions that failed or did not run (255 when that passes 255).
+#
+# ASSERTION COUNT: 406 -- 55 for the seam, 334 in scenes 1 to 5, 17 in scene 6 (child processes).
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 406
+$tDll = SysGet("STZ_LOGIC_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_LOGIC_DLL is not set (the absolute path of the library under test)"
+	Shutdown(255)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown(255)
+end
+LoadLib($tDll)
+? "logic guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. tier 1: one program, run and read back", 1)
+Scene("2. tier 1: negation, facts in bulk, the budget, provenance, the court", 2)
+Scene("3. SAT: models, unsatisfiable problems, the budgets, refusals", 3)
+Scene("4. tier 2: questions with unknowns, tabled", 4)
+Scene("5. tier 3: finite domains by search and by SAT", 5)
+Scene("6. handles, the input rule, and values the Zig stops the host on", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "logic guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+nExit = $nFail + nNotRun
+if nExit > 255
+	nExit = 255
+end
+Shutdown(nExit)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneTierOne()
+		elseif nWhich = 2
+			SceneTierOneMore()
+		elseif nWhich = 3
+			SceneSat()
+		elseif nWhich = 4
+			SceneQuestions()
+		elseif nWhich = 5
+			SceneDomains()
+		else
+			SceneHandles()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# a name that raised in scene 0
+func SeamFail(tName, tErr)
+	$nFail = $nFail + 1
+	? "  FAIL " + tName + " raised: " + tErr
+end
+
+# a list's items joined by tSep in their order; a value that is no list answers itself as text
+func Joined(xL, tSep)
+	if not IsList(xL)
+		return String(xL)
+	end
+	tOut = ""
+	nK = Len(xL)
+	for i = 1 to nK
+		if i > 1
+			tOut = tOut + tSep
+		end
+		tOut = tOut + String(xL[i])
+	end
+	return tOut
+end
+
+# rows as one text: each row's items joined by tSep, the rows joined by ";" in their order
+func Rows(xRows, tSep)
+	if not IsList(xRows)
+		return "not a list: " + String(xRows)
+	end
+	vK = []
+	nR = Len(xRows)
+	for i = 1 to nR
+		Add(vK, Joined(xRows[i], tSep))
+	end
+	return Joined(vK, ";")
+end
+
+# rows as one text, the rows sorted: for answers whose order of finding is not the contract's
+func SortedRows(xRows, tSep)
+	if not IsList(xRows)
+		return "not a list: " + String(xRows)
+	end
+	vK = []
+	nR = Len(xRows)
+	for i = 1 to nR
+		Add(vK, Joined(xRows[i], tSep))
+	end
+	return Joined(Sort(vK), ";")
+end
+
+# a list's length, or -1 when the answer is no list
+func Count(xL)
+	if not IsList(xL)
+		return -1
+	end
+	return Len(xL)
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "logic_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal Haro caught -- the library's, never Haro's error for a name nobody registered (R3). The Zig bridge's handle
+# refusals ("This logic program was destroyed: ...") name the object, not the function, so the function is not asked.
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# true when a number answer is above 0 (Float: an answer may be a float or an integer)
+func Above(xV, fMin)
+	return Float(xV) > fMin
+end
+
+# the pigeonhole problem: nHoles + 1 pigeons, nHoles holes; pigeon i in hole j is variable (i - 1) * nHoles + j
+func Pigeons(xS, nHoles)
+	nPigeons = nHoles + 1
+	for i = 1 to nPigeons
+		vC = []
+		for j = 1 to nHoles
+			Add(vC, (i - 1) * nHoles + j)
+		end
+		stzenginelogicsataddclause(xS, vC)
+	end
+	for j = 1 to nHoles
+		for i = 1 to nPigeons
+			for k = i + 1 to nPigeons
+				stzenginelogicsataddclause(xS, [0 - ((i - 1) * nHoles + j), 0 - ((k - 1) * nHoles + j)])
+			end
+		end
+	end
+end
+
+# n queens: one variable per column, its row from 1 to n; all different; |qi - qj| != j - i, as fd.zig's test writes it
+func Queens(xF, nN)
+	vQ = []
+	for i = 1 to nN
+		Add(vQ, stzenginelogicfdvar(xF, 1, nN))
+	end
+	stzenginelogicfdalldifferent(xF, vQ)
+	for i = 1 to nN
+		for j = i + 1 to nN
+			stzenginelogicfdlinear(xF, [1, -1], [vQ[i], vQ[j]], "!=", j - i)
+			stzenginelogicfdlinear(xF, [1, -1], [vQ[i], vQ[j]], "!=", i - j)
+		end
+	end
+end
+
+# a solution of n queens, checked here: n rows from 1 to n, no two equal, no two on one diagonal
+func QueensOk(xS, nN)
+	if not IsList(xS)
+		return false
+	end
+	if Len(xS) != nN
+		return false
+	end
+	for i = 1 to nN
+		if Float(xS[i]) < 1.0f or Float(xS[i]) > Float(nN)
+			return false
+		end
+		for j = i + 1 to nN
+			fD = Float(xS[i]) - Float(xS[j])
+			fG = Float(j - i)
+			if not (fD < 0.0f or fD > 0.0f)
+				return false
+			end
+			if not (fD < fG or fD > fG)
+				return false
+			end
+			if not (fD < 0.0f - fG or fD > 0.0f - fG)
+				return false
+			end
+		end
+	end
+	return true
+end
+
+# ---- scene 0: the seam (55) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. A name that
+# takes a handle is called with the null handle 0, and answers what the bridge answers for it.
+
+func SceneSeam
+	xP = 0
+	xS = 0
+	xD = 0
+	xF = 0
+	try
+		xP = stzenginelogicnew()
+		Chk("stzenginelogicnew answers a handle above 0", Above(xP, 0.0f), true)
+	catch e
+		SeamFail("stzenginelogicnew", e)
+	end
+	try
+		Chk("stzenginelogicfree(0) answers nothing", stzenginelogicfree(0), "")
+	catch e
+		SeamFail("stzenginelogicfree", e)
+	end
+	try
+		Chk("stzenginelogicload(0, ...) answers -1", stzenginelogicload(0, "p(a)."), -1)
+	catch e
+		SeamFail("stzenginelogicload", e)
+	end
+	try
+		Chk("stzenginelogiccheck(0, ...) answers -1", stzenginelogiccheck(0, "p(a)."), -1)
+	catch e
+		SeamFail("stzenginelogiccheck", e)
+	end
+	try
+		Chk("stzenginelogicaddfacts(0, ...) answers -1", stzenginelogicaddfacts(0, "p", 1, ["a"]), -1)
+	catch e
+		SeamFail("stzenginelogicaddfacts", e)
+	end
+	try
+		Chk("stzenginelogicsetbudget(0, 5) answers -1", stzenginelogicsetbudget(0, 5), -1)
+	catch e
+		SeamFail("stzenginelogicsetbudget", e)
+	end
+	try
+		Chk("stzenginelogicsetprovenance(0, 1) answers nothing", stzenginelogicsetprovenance(0, 1), "")
+	catch e
+		SeamFail("stzenginelogicsetprovenance", e)
+	end
+	try
+		Chk("stzenginelogicrun(0) answers -1", stzenginelogicrun(0), -1)
+	catch e
+		SeamFail("stzenginelogicrun", e)
+	end
+	try
+		Chk("stzenginelogicerror(0) answers an empty text", stzenginelogicerror(0), "")
+	catch e
+		SeamFail("stzenginelogicerror", e)
+	end
+	try
+		Chk("stzenginelogiccodename(1) answers LOGIC-SYNTAX", stzenginelogiccodename(1), "LOGIC-SYNTAX")
+	catch e
+		SeamFail("stzenginelogiccodename", e)
+	end
+	try
+		Chk("stzenginelogicfacts(0, ...) answers an empty list", Count(stzenginelogicfacts(0, "p")), 0)
+	catch e
+		SeamFail("stzenginelogicfacts", e)
+	end
+	try
+		Chk("stzenginelogiccount(0, ...) answers 0", stzenginelogiccount(0, "p"), 0)
+	catch e
+		SeamFail("stzenginelogiccount", e)
+	end
+	try
+		Chk("stzenginelogichas(0, ...) answers 0", stzenginelogichas(0, "p", ["a"]), 0)
+	catch e
+		SeamFail("stzenginelogichas", e)
+	end
+	try
+		Chk("stzenginelogicproof(0, ...) answers an empty list", Count(stzenginelogicproof(0, "p", ["a"])), 0)
+	catch e
+		SeamFail("stzenginelogicproof", e)
+	end
+	try
+		Chk("stzenginelogicstat(0, ...) answers -1", stzenginelogicstat(0, "rounds"), -1)
+	catch e
+		SeamFail("stzenginelogicstat", e)
+	end
+	try
+		Chk("stzenginelogicresetpeak(0) answers nothing", stzenginelogicresetpeak(0), "")
+	catch e
+		SeamFail("stzenginelogicresetpeak", e)
+	end
+	try
+		Chk("stzenginelogicpredicates(0) answers an empty list", Count(stzenginelogicpredicates(0)), 0)
+	catch e
+		SeamFail("stzenginelogicpredicates", e)
+	end
+	try
+		Chk("stzenginelogicrules(0) answers an empty list", Count(stzenginelogicrules(0)), 0)
+	catch e
+		SeamFail("stzenginelogicrules", e)
+	end
+	try
+		Chk("stzenginelogicdefaultbudget answers 1000000", stzenginelogicdefaultbudget(), 1000000)
+	catch e
+		SeamFail("stzenginelogicdefaultbudget", e)
+	end
+	try
+		xS = stzenginelogicsatnew()
+		Chk("stzenginelogicsatnew answers a handle above 0", Above(xS, 0.0f), true)
+	catch e
+		SeamFail("stzenginelogicsatnew", e)
+	end
+	try
+		Chk("stzenginelogicsatfree(0) answers nothing", stzenginelogicsatfree(0), "")
+	catch e
+		SeamFail("stzenginelogicsatfree", e)
+	end
+	try
+		Chk("stzenginelogicsataddclause(0, ...) answers -1", stzenginelogicsataddclause(0, [1]), -1)
+	catch e
+		SeamFail("stzenginelogicsataddclause", e)
+	end
+	try
+		Chk("stzenginelogicsataddclauses(0, ...) answers -1", stzenginelogicsataddclauses(0, [1, 0]), -1)
+	catch e
+		SeamFail("stzenginelogicsataddclauses", e)
+	end
+	try
+		Chk("stzenginelogicsatsolve(0, 0, 0) answers -1", stzenginelogicsatsolve(0, 0, 0), -1)
+	catch e
+		SeamFail("stzenginelogicsatsolve", e)
+	end
+	try
+		Chk("stzenginelogicsatvalue(0, 1) answers 0", stzenginelogicsatvalue(0, 1), 0)
+	catch e
+		SeamFail("stzenginelogicsatvalue", e)
+	end
+	try
+		Chk("stzenginelogicsatmodel(0) answers an empty list", Count(stzenginelogicsatmodel(0)), 0)
+	catch e
+		SeamFail("stzenginelogicsatmodel", e)
+	end
+	try
+		Chk("stzenginelogicsatstat(0, ...) answers -1", stzenginelogicsatstat(0, "variables"), -1)
+	catch e
+		SeamFail("stzenginelogicsatstat", e)
+	end
+	try
+		Chk("stzenginelogicsaterror(0) answers an empty text", stzenginelogicsaterror(0), "")
+	catch e
+		SeamFail("stzenginelogicsaterror", e)
+	end
+	try
+		Chk("stzenginelogicsatcodename(1) answers LOGIC-SAT-LITERAL", stzenginelogicsatcodename(1), "LOGIC-SAT-LITERAL")
+	catch e
+		SeamFail("stzenginelogicsatcodename", e)
+	end
+	try
+		Chk("stzenginelogicsatversion answers 4.0.4", stzenginelogicsatversion(), "4.0.4")
+	catch e
+		SeamFail("stzenginelogicsatversion", e)
+	end
+	try
+		xD = stzenginelogicqnew()
+		Chk("stzenginelogicqnew answers a handle above 0", Above(xD, 0.0f), true)
+	catch e
+		SeamFail("stzenginelogicqnew", e)
+	end
+	try
+		Chk("stzenginelogicqfree(0) answers nothing", stzenginelogicqfree(0), "")
+	catch e
+		SeamFail("stzenginelogicqfree", e)
+	end
+	try
+		Chk("stzenginelogicqload(0, ...) answers -1", stzenginelogicqload(0, "p(a)."), -1)
+	catch e
+		SeamFail("stzenginelogicqload", e)
+	end
+	try
+		Chk("stzenginelogicqcheck(0, ...) answers -1", stzenginelogicqcheck(0, "p(a)."), -1)
+	catch e
+		SeamFail("stzenginelogicqcheck", e)
+	end
+	try
+		Chk("stzenginelogicqsetsteps(0, 10) answers -1", stzenginelogicqsetsteps(0, 10), -1)
+	catch e
+		SeamFail("stzenginelogicqsetsteps", e)
+	end
+	try
+		Chk("stzenginelogicqsetdepth(0, 10) answers -1", stzenginelogicqsetdepth(0, 10), -1)
+	catch e
+		SeamFail("stzenginelogicqsetdepth", e)
+	end
+	try
+		Chk("stzenginelogicqask(0, ...) answers -1", stzenginelogicqask(0, "p(X)"), -1)
+	catch e
+		SeamFail("stzenginelogicqask", e)
+	end
+	try
+		Chk("stzenginelogicqerror(0) answers an empty text", stzenginelogicqerror(0), "")
+	catch e
+		SeamFail("stzenginelogicqerror", e)
+	end
+	try
+		Chk("stzenginelogicqcodename(9) answers LOGIC-FLOUNDER", stzenginelogicqcodename(9), "LOGIC-FLOUNDER")
+	catch e
+		SeamFail("stzenginelogicqcodename", e)
+	end
+	try
+		Chk("stzenginelogicqunknowns(0) answers an empty list", Count(stzenginelogicqunknowns(0)), 0)
+	catch e
+		SeamFail("stzenginelogicqunknowns", e)
+	end
+	try
+		Chk("stzenginelogicqanswers(0) answers an empty list", Count(stzenginelogicqanswers(0)), 0)
+	catch e
+		SeamFail("stzenginelogicqanswers", e)
+	end
+	try
+		Chk("stzenginelogicqstat(0, ...) answers -1", stzenginelogicqstat(0, "answers"), -1)
+	catch e
+		SeamFail("stzenginelogicqstat", e)
+	end
+	try
+		xF = stzenginelogicfdnew()
+		Chk("stzenginelogicfdnew answers a handle above 0", Above(xF, 0.0f), true)
+	catch e
+		SeamFail("stzenginelogicfdnew", e)
+	end
+	try
+		Chk("stzenginelogicfdfree(0) answers nothing", stzenginelogicfdfree(0), "")
+	catch e
+		SeamFail("stzenginelogicfdfree", e)
+	end
+	try
+		Chk("stzenginelogicfdvar(0, 1, 3) answers 0", stzenginelogicfdvar(0, 1, 3), 0)
+	catch e
+		SeamFail("stzenginelogicfdvar", e)
+	end
+	try
+		Chk("stzenginelogicfdvarvalues(0, ...) answers 0", stzenginelogicfdvarvalues(0, [1, 2]), 0)
+	catch e
+		SeamFail("stzenginelogicfdvarvalues", e)
+	end
+	try
+		Chk("stzenginelogicfdlinear(0, ...) answers -1", stzenginelogicfdlinear(0, [1], [1], "=", 1), -1)
+	catch e
+		SeamFail("stzenginelogicfdlinear", e)
+	end
+	try
+		Chk("stzenginelogicfdalldifferent(0, ...) answers -1", stzenginelogicfdalldifferent(0, [1]), -1)
+	catch e
+		SeamFail("stzenginelogicfdalldifferent", e)
+	end
+	try
+		Chk("stzenginelogicfdsolve(0, 0, 0, 0) answers -1", stzenginelogicfdsolve(0, 0, 0, 0), -1)
+	catch e
+		SeamFail("stzenginelogicfdsolve", e)
+	end
+	try
+		Chk("stzenginelogicfdcount(0, 2, 0, 0) answers -1", stzenginelogicfdcount(0, 2, 0, 0), -1)
+	catch e
+		SeamFail("stzenginelogicfdcount", e)
+	end
+	try
+		Chk("stzenginelogicfdvalue(0, 1) answers 0", stzenginelogicfdvalue(0, 1), 0)
+	catch e
+		SeamFail("stzenginelogicfdvalue", e)
+	end
+	try
+		Chk("stzenginelogicfdsolution(0) answers an empty list", Count(stzenginelogicfdsolution(0)), 0)
+	catch e
+		SeamFail("stzenginelogicfdsolution", e)
+	end
+	try
+		Chk("stzenginelogicfdstat(0, ...) answers -1", stzenginelogicfdstat(0, "variables"), -1)
+	catch e
+		SeamFail("stzenginelogicfdstat", e)
+	end
+	try
+		Chk("stzenginelogicfderror(0) answers an empty text", stzenginelogicfderror(0), "")
+	catch e
+		SeamFail("stzenginelogicfderror", e)
+	end
+	try
+		Chk("stzenginelogicfdcodename(4) answers LOGIC-FD-NOT-ENCODABLE", stzenginelogicfdcodename(4), "LOGIC-FD-NOT-ENCODABLE")
+	catch e
+		SeamFail("stzenginelogicfdcodename", e)
+	end
+	try
+		stzenginelogicfree(xP)
+		stzenginelogicsatfree(xS)
+		stzenginelogicqfree(xD)
+		stzenginelogicfdfree(xF)
+	catch e
+		? "  note: freeing the four handles raised: " + e
+	end
+end
+
+# ---- scene 1: tier 1, one program read back (32) ---------------------------------------------------------------------
+# The program of logic.zig's test block "proof of a derived fact": two edges and the transitive closure. Hand-worked:
+# path(a, b) and path(b, c) by rule 1, path(a, c) by rule 2 from path(a, b) and edge(b, c); 3 derived, 5 facts.
+
+func SceneTierOne
+	tProg = "edge(a, b). edge(b, c)." + Char(10) + "path(X, Y) :- edge(X, Y)." + Char(10) + "path(X, Z) :- path(X, Y), edge(Y, Z)."
+	xP = stzenginelogicnew()
+	Chk("load the closure program: 0", stzenginelogicload(xP, tProg), 0)
+	Chk("an accepted load leaves no error text", stzenginelogicerror(xP), "")
+	Chk("given facts before the run: 2", stzenginelogicstat(xP, "given"), 2)
+	Chk("count of edge before the run: 0 (facts exist from the run)", stzenginelogiccount(xP, "edge"), 0)
+	Chk("ran before the run: 0", stzenginelogicstat(xP, "ran"), 0)
+	Chk("run: 0, the fixed point", stzenginelogicrun(xP), 0)
+	Chk("ran after the run: 1", stzenginelogicstat(xP, "ran"), 1)
+	Chk("derived: 3", stzenginelogicstat(xP, "derived"), 3)
+	Chk("facts: 5", stzenginelogicstat(xP, "facts"), 5)
+	Chk("rules: 2", stzenginelogicstat(xP, "rules"), 2)
+	Chk("the edge facts, in the order given", Rows(stzenginelogicfacts(xP, "edge"), ","), "a,b;b,c")
+	Chk("the path facts, sorted", SortedRows(stzenginelogicfacts(xP, "path"), ","), "a,b;a,c;b,c")
+	Chk("count of path: 3", stzenginelogiccount(xP, "path"), 3)
+	Chk("has path(a, c): 1", stzenginelogichas(xP, "path", ["a", "c"]), 1)
+	Chk("has path(c, a): 0", stzenginelogichas(xP, "path", ["c", "a"]), 0)
+	Chk("has path(a), one argument short: 0", stzenginelogichas(xP, "path", ["a"]), 0)
+	Chk("has path(a, zz), a symbol never met: 0", stzenginelogichas(xP, "path", ["a", "zz"]), 0)
+	tWant = "0|path(a, c)|rule 2: path(X, Z) :- path(X, Y), edge(Y, Z).;1|path(a, b)|rule 1: path(X, Y) :- edge(X, Y).;2|edge(a, b)|given;1|edge(b, c)|given"
+	Chk("the proof of path(a, c), as logic.zig's test block writes it", Rows(stzenginelogicproof(xP, "path", ["a", "c"]), "|"), tWant)
+	Chk("the proof of a fact not held: an empty list", Count(stzenginelogicproof(xP, "path", ["c", "a"])), 0)
+	Chk("predicates in order of first use: name, arity, count, rules", Rows(stzenginelogicpredicates(xP), ","), "edge,2,2,0;path,2,3,2")
+	Chk("rules as written, in order", Joined(stzenginelogicrules(xP), ";"), "path(X, Y) :- edge(X, Y).;path(X, Z) :- path(X, Y), edge(Y, Z).")
+	Chk("budget: the default, 1000000", stzenginelogicstat(xP, "budget"), 1000000)
+	Chk("budgetdeclared: 0", stzenginelogicstat(xP, "budgetdeclared"), 0)
+	Chk("provenance: 1 by default", stzenginelogicstat(xP, "provenance"), 1)
+	Chk("rounds: above 0", Above(stzenginelogicstat(xP, "rounds"), 0.0f), true)
+	Chk("strata: above 0", Above(stzenginelogicstat(xP, "strata"), 0.0f), true)
+	Chk("firings: above 0", Above(stzenginelogicstat(xP, "firings"), 0.0f), true)
+	Chk("runns: 0 or more", Above(stzenginelogicstat(xP, "runns"), -1.0f), true)
+	Chk("a name of no figure: -1", stzenginelogicstat(xP, "nothing"), -1)
+	Chk("names in any case: DERIVED is derived", stzenginelogicstat(xP, "DERIVED"), 3)
+	nBytes = stzenginelogicstat(xP, "bytes")
+	nPeak = stzenginelogicstat(xP, "peakbytes")
+	Chk("bytes held: above 0, and the peak at least that", Above(nBytes, 0.0f) and not (Float(nPeak) < Float(nBytes)), true)
+	stzenginelogicresetpeak(xP)
+	Chk("after resetpeak the peak is the bytes held", stzenginelogicstat(xP, "peakbytes"), stzenginelogicstat(xP, "bytes"))
+	stzenginelogicfree(xP)
+end
+
+# ---- scene 2: tier 1, the rest (72) -----------------------------------------------------------------------------------
+
+func SceneTierOneMore
+	# stratified negation and comparisons: logic.zig's test block
+	tProg = "node(a). node(b). node(c). edge(a, b). rank(a, 1). rank(b, 2). rank(c, 10)." + Char(10) +
+		"linked(X) :- edge(X, _)." + Char(10) + "linked(Y) :- edge(_, Y)." + Char(10) +
+		"lonely(X) :- node(X), not linked(X)." + Char(10) + "higher(X, Y) :- rank(X, A), rank(Y, B), A > B." + Char(10) +
+		"nosucc(X) :- node(X), not edge(X, _)."
+	xP = stzenginelogicnew()
+	Chk("negation program: load 0", stzenginelogicload(xP, tProg), 0)
+	Chk("negation program: run 0", stzenginelogicrun(xP), 0)
+	Chk("lonely: c", SortedRows(stzenginelogicfacts(xP, "lonely"), ","), "c")
+	Chk("higher, sorted: 10 > 2 compares as numbers", SortedRows(stzenginelogicfacts(xP, "higher"), ","), "b,a;c,a;c,b")
+	Chk("nosucc, sorted", SortedRows(stzenginelogicfacts(xP, "nosucc"), ","), "b;c")
+	stzenginelogicfree(xP)
+
+	# facts in bulk: logic.zig's same-generation test block
+	xP = stzenginelogicnew()
+	Chk("add par facts in bulk: 0", stzenginelogicaddfacts(xP, "par", 2, ["b", "a", "c", "a", "d", "b", "e", "c"]), 0)
+	Chk("given after the bulk add: 4", stzenginelogicstat(xP, "given"), 4)
+	tSg = "sg(X, X) :- par(X, _)." + Char(10) + "sg(X, X) :- par(_, X)." + Char(10) + "sg(X, Y) :- par(X, XP), sg(XP, YP), par(Y, YP)."
+	Chk("same generation rules: load 0", stzenginelogicload(xP, tSg), 0)
+	Chk("same generation: run 0", stzenginelogicrun(xP), 0)
+	Chk("has sg(d, e): 1", stzenginelogichas(xP, "sg", ["d", "e"]), 1)
+	Chk("has sg(b, c): 1", stzenginelogichas(xP, "sg", ["b", "c"]), 1)
+	Chk("has sg(b, d): 0", stzenginelogichas(xP, "sg", ["b", "d"]), 0)
+	Chk("par added with 3 arguments: LOGIC-ARITY (6)", stzenginelogicaddfacts(xP, "par", 3, ["a", "b", "c"]), 6)
+	Chk("its text", stzenginelogicerror(xP), "LOGIC-ARITY: par is used with 2 arguments (line 0) and with 3 (added facts)")
+	Chk("a predicate name in capitals: LOGIC-SYNTAX (1)", stzenginelogicaddfacts(xP, "Bad", 1, ["a"]), 1)
+	Chk("its text", stzenginelogicerror(xP), "LOGIC-SYNTAX: 'Bad' is not a predicate name (a lowercase letter, then letters, digits or _)")
+	Chk("3 values at arity 2: LOGIC-SYNTAX (1)", stzenginelogicaddfacts(xP, "q", 2, ["a", "b", "c"]), 1)
+	Chk("its text", stzenginelogicerror(xP), "LOGIC-SYNTAX: 3 values do not make whole facts of arity 2")
+	Chk("arity 33: LOGIC-ARITY-LIMIT (7)", stzenginelogicaddfacts(xP, "q", 33, []), 7)
+	Chk("its text", stzenginelogicerror(xP), "LOGIC-ARITY-LIMIT: q has 33 arguments; the limit is 32")
+	Chk("arity 1001, past the bridge's 1000: 7", stzenginelogicaddfacts(xP, "q", 1001, []), 7)
+	Chk("arity -1: 7", stzenginelogicaddfacts(xP, "q", -1, []), 7)
+	Chk("values that are no list: LOGIC-SYNTAX (1)", stzenginelogicaddfacts(xP, "q", 1, "a"), 1)
+	stzenginelogicfree(xP)
+
+	# numbers added as facts are written as text: a whole number as an integer, 2.5 as 2.5; arity 0 is one fact
+	xP = stzenginelogicnew()
+	Chk("add n(7) and n(2.5): 0", stzenginelogicaddfacts(xP, "n", 1, [7, 2.5]), 0)
+	Chk("add the fact flag, arity 0: 0", stzenginelogicaddfacts(xP, "flag", 0, []), 0)
+	Chk("run: 0", stzenginelogicrun(xP), 0)
+	Chk("the n facts in the order given", Rows(stzenginelogicfacts(xP, "n"), ","), "7;2.5")
+	Chk("has n(7), the number given as a number: 1", stzenginelogichas(xP, "n", [7]), 1)
+	Chk("count of flag: 1", stzenginelogiccount(xP, "flag"), 1)
+	stzenginelogicfree(xP)
+
+	# the fact budget
+	xP = stzenginelogicnew()
+	Chk("setbudget(0.5): LOGIC-BUDGET-UNREADABLE (8)", stzenginelogicsetbudget(xP, 0.5), 8)
+	Chk("its text", stzenginelogicerror(xP), "LOGIC-BUDGET-UNREADABLE: the fact budget must be a whole number from 1 to 1000000000")
+	Chk("setbudget of a text: 8", stzenginelogicsetbudget(xP, "lots"), 8)
+	Chk("setbudget(2): 0", stzenginelogicsetbudget(xP, 2), 0)
+	Chk("budget: 2", stzenginelogicstat(xP, "budget"), 2)
+	Chk("budgetdeclared: 1", stzenginelogicstat(xP, "budgetdeclared"), 1)
+	Chk("adding 3 facts past a budget of 2: LOGIC-BUDGET-EXCEEDED (9)", stzenginelogicaddfacts(xP, "e", 1, ["a", "b", "c"]), 9)
+	Chk("its text", stzenginelogicerror(xP), "LOGIC-BUDGET-EXCEEDED: adding 3 facts would pass the fact budget of 2")
+	stzenginelogicfree(xP)
+	# logic.zig's test block: 20 given and one fact derived 20 times in a pass are 21 facts, within 25
+	tE = "#budget 25." + Char(10) + "e(a, 1). e(a, 2). e(a, 3). e(a, 4). e(a, 5). e(a, 6). e(a, 7). e(a, 8). e(a, 9). e(a, 10)." + Char(10) +
+		"e(b, 1). e(b, 2). e(b, 3). e(b, 4). e(b, 5). e(b, 6). e(b, 7). e(b, 8). e(b, 9). e(b, 10)." + Char(10) + "any :- e(X, Y)."
+	xP = stzenginelogicnew()
+	Chk("#budget 25 and 21 distinct facts: load 0", stzenginelogicload(xP, tE), 0)
+	Chk("run: 0", stzenginelogicrun(xP), 0)
+	Chk("facts: 21", stzenginelogicstat(xP, "facts"), 21)
+	Chk("budget declared by the program: 25", stzenginelogicstat(xP, "budget"), 25)
+	stzenginelogicfree(xP)
+	# logic.zig's test block: #budget 8 over the closure of a chain of 4 edges
+	tC = "#budget 8." + Char(10) + "edge(a, b). edge(b, c). edge(c, d). edge(d, e)." + Char(10) + "path(X, Y) :- edge(X, Y)." + Char(10) + "path(X, Z) :- path(X, Y), edge(Y, Z)."
+	xP = stzenginelogicnew()
+	Chk("#budget 8 over a chain of 4: load 0", stzenginelogicload(xP, tC), 0)
+	Chk("run past the budget: LOGIC-BUDGET-EXCEEDED (9)", stzenginelogicrun(xP), 9)
+	Chk("what it had is kept: at most 8 facts", not (Float(stzenginelogicstat(xP, "facts")) > 8.0f), true)
+	stzenginelogicfree(xP)
+
+	# provenance off: the run keeps no derivation, and the proof says so
+	tProg = "edge(a, b). edge(b, c)." + Char(10) + "path(X, Y) :- edge(X, Y)." + Char(10) + "path(X, Z) :- path(X, Y), edge(Y, Z)."
+	xP = stzenginelogicnew()
+	stzenginelogicload(xP, tProg)
+	stzenginelogicrun(xP)
+	stzenginelogicsetprovenance(xP, 0)
+	Chk("setprovenance(0): provenance 0", stzenginelogicstat(xP, "provenance"), 0)
+	Chk("setprovenance marks the program as not run", stzenginelogicstat(xP, "ran"), 0)
+	stzenginelogicrun(xP)
+	Chk("the proof without provenance: one line", Rows(stzenginelogicproof(xP, "path", ["a", "c"]), "|"), "0|path(a, c)|no provenance kept")
+	stzenginelogicfree(xP)
+
+	# the court: logic.zig's twelve cases, each in a program of its own
+	vCases = []
+	Add(vCases, ["p(X).", 2])
+	Add(vCases, ["p(X) :- q(Y).", 2])
+	Add(vCases, ["p(X) :- q(X), not r(Y).", 3])
+	Add(vCases, ["p(X) :- q(X), X < Y.", 4])
+	Add(vCases, ["p(X) :- q(X), not p(X).", 5])
+	Add(vCases, ["p(X) :- q(X), not r(X). r(X) :- p(X).", 5])
+	Add(vCases, ["p(a). p(a, b).", 6])
+	Add(vCases, ["#budget lots.", 8])
+	Add(vCases, ["#budget 0.", 8])
+	Add(vCases, ["p(a) :- .", 1])
+	Add(vCases, ["p(X) :- q(X), _ < X.", 4])
+	Add(vCases, ["p(_) :- q(a).", 2])
+	nC = Len(vCases)
+	for i = 1 to nC
+		xP = stzenginelogicnew()
+		Chk("the court: " + vCases[i][1], stzenginelogicload(xP, vCases[i][1]), vCases[i][2])
+		stzenginelogicfree(xP)
+	end
+	xP = stzenginelogicnew()
+	stzenginelogicload(xP, "p(X).")
+	Chk("text: a fact with a variable", stzenginelogicerror(xP), "LOGIC-UNSAFE-HEAD line 1: the fact 'p(X).' holds a variable, X; a fact names constants only")
+	stzenginelogicload(xP, "p(X) :- q(Y).")
+	Chk("text: a head variable no premise binds", stzenginelogicerror(xP), "LOGIC-UNSAFE-HEAD line 1: X in the head of 'p(X) :- q(Y).' is bound by no positive premise")
+	stzenginelogicload(xP, "p(_) :- q(a).")
+	Chk("text: _ in a head", stzenginelogicerror(xP), "LOGIC-UNSAFE-HEAD line 1: '_' in the head of 'p(_) :- q(a).' names no value")
+	stzenginelogicload(xP, "p(X) :- q(X), not p(X).")
+	Chk("text: recursion through negation", stzenginelogicerror(xP), "LOGIC-NEGATION-CYCLE line 1: p depends on 'not p', itself: recursion through negation has no layering")
+	stzenginelogicload(xP, "#budget 0.")
+	Chk("text: an unreadable #budget", stzenginelogicerror(xP), "LOGIC-BUDGET-UNREADABLE line 1: #budget must be followed by a whole number from 1 to 1000000000")
+	Chk("check alone: 0, and nothing is kept", stzenginelogiccheck(xP, "q(a)."), 0)
+	Chk("given after a check: 0", stzenginelogicstat(xP, "given"), 0)
+	stzenginelogicfree(xP)
+
+	# code names
+	Chk("codename(0): empty", stzenginelogiccodename(0), "")
+	Chk("codename(10): LOGIC-NO-MEMORY", stzenginelogiccodename(10), "LOGIC-NO-MEMORY")
+	Chk("codename(11): empty, no such code", stzenginelogiccodename(11), "")
+	Chk("codename(-1): empty", stzenginelogiccodename(-1), "")
+	Chk("codename(2.5): the code 2, LOGIC-UNSAFE-HEAD", stzenginelogiccodename(2.5), "LOGIC-UNSAFE-HEAD")
+
+	# a symbol holding '|': the proof answers whole rows (the bridge splits its proof text at '|')
+	xP = stzenginelogicnew()
+	stzenginelogicaddfacts(xP, "e", 1, ["a|b"])
+	stzenginelogicload(xP, "f(X) :- e(X).")
+	stzenginelogicrun(xP)
+	vProof = stzenginelogicproof(xP, "f", ["a|b"])
+	tWant = "0~f(" + $tQ + "a|b" + $tQ + ")~rule 1: f(X) :- e(X).;1~e(" + $tQ + "a|b" + $tQ + ")~given"
+	Chk("the proof of f(" + $tQ + "a|b" + $tQ + "): two whole rows", Rows(vProof, "~"), tWant)
+	stzenginelogicfree(xP)
+end
+
+# ---- scene 3: SAT (59) -------------------------------------------------------------------------------------------------
+# Kissat solves each problem once. (x1 or x2), (not x1 or x2), (x1 or not x2) has the one model x1 = x2 = true;
+# (x1 or x2), (not x1) has x1 false, x2 true. A pigeonhole of n + 1 pigeons in n holes has no solution: n = 4 is
+# 20 variables and 5 + 4 * 10 = 45 clauses; n = 10 needs far more than 100 conflicts (sat.zig's test block); n = 11
+# far more than 200 ms.
+
+func SceneSat
+	Chk("version: 4.0.4", stzenginelogicsatversion(), "4.0.4")
+	xS = stzenginelogicsatnew()
+	tCodes = String(stzenginelogicsataddclause(xS, [1, 2])) + String(stzenginelogicsataddclause(xS, [-1, 2])) + String(stzenginelogicsataddclause(xS, [1, -2]))
+	Chk("three clauses added: 0 0 0", tCodes, "000")
+	Chk("solve: 10, satisfiable", stzenginelogicsatsolve(xS, 1000, 10000), 10)
+	Chk("value of 1: 1", stzenginelogicsatvalue(xS, 1), 1)
+	Chk("value of 2: 1", stzenginelogicsatvalue(xS, 2), 1)
+	Chk("model: 1, 2", Joined(stzenginelogicsatmodel(xS), ","), "1,2")
+	Chk("variables: 2", stzenginelogicsatstat(xS, "variables"), 2)
+	Chk("clauses: 3", stzenginelogicsatstat(xS, "clauses"), 3)
+	Chk("literals: 6", stzenginelogicsatstat(xS, "literals"), 6)
+	Chk("status: 10", stzenginelogicsatstat(xS, "status"), 10)
+	Chk("checked: 1", stzenginelogicsatstat(xS, "checked"), 1)
+	Chk("ns: 0 or more", Above(stzenginelogicsatstat(xS, "ns"), -1.0f), true)
+	Chk("a name of no figure: -1", stzenginelogicsatstat(xS, "nothing"), -1)
+	Chk("names in any case: VARIABLES", stzenginelogicsatstat(xS, "VARIABLES"), 2)
+	Chk("value of 0: 0", stzenginelogicsatvalue(xS, 0), 0)
+	Chk("value of 3, past the variables: 0", stzenginelogicsatvalue(xS, 3), 0)
+	Chk("value of 10^13, past the bridge's 10^12: 0", stzenginelogicsatvalue(xS, 10000000000000), 0)
+	Chk("value of 1.5 reads variable 1: 1", stzenginelogicsatvalue(xS, 1.5), 1)
+	Chk("a clause after the solve: LOGIC-SAT-SOLVED-ONCE (3)", stzenginelogicsataddclause(xS, [3]), 3)
+	Chk("its text", stzenginelogicsaterror(xS), "LOGIC-SAT-SOLVED-ONCE: the problem was solved; Kissat solves a problem once -- make a new one")
+	Chk("a second solve: -1", stzenginelogicsatsolve(xS, 0, 0), -1)
+	stzenginelogicsatfree(xS)
+
+	xS = stzenginelogicsatnew()
+	Chk("clauses in DIMACS order [1, 2, 0, -1, 0]: 0", stzenginelogicsataddclauses(xS, [1, 2, 0, -1, 0]), 0)
+	Chk("solve: 10", stzenginelogicsatsolve(xS, 1000, 10000), 10)
+	Chk("model: -1, 2", Joined(stzenginelogicsatmodel(xS), ","), "-1,2")
+	Chk("clauses: 2", stzenginelogicsatstat(xS, "clauses"), 2)
+	Chk("literals: 3", stzenginelogicsatstat(xS, "literals"), 3)
+	stzenginelogicsatfree(xS)
+
+	xS = stzenginelogicsatnew()
+	Chk("[1, 0, -1], the last clause with no closing 0: 0", stzenginelogicsataddclauses(xS, [1, 0, -1]), 0)
+	Chk("x1 and not x1: 20, unsatisfiable", stzenginelogicsatsolve(xS, 1000, 10000), 20)
+	Chk("no model: an empty list", Count(stzenginelogicsatmodel(xS)), 0)
+	Chk("value with no model: 0", stzenginelogicsatvalue(xS, 1), 0)
+	Chk("checked: 0", stzenginelogicsatstat(xS, "checked"), 0)
+	stzenginelogicsatfree(xS)
+
+	xS = stzenginelogicsatnew()
+	Chk("the empty clause: 0", stzenginelogicsataddclause(xS, []), 0)
+	Chk("solve: 20", stzenginelogicsatsolve(xS, 1000, 10000), 20)
+	stzenginelogicsatfree(xS)
+
+	xS = stzenginelogicsatnew()
+	Chk("[1, 0, 0]: a clause, then the empty clause: 0", stzenginelogicsataddclauses(xS, [1, 0, 0]), 0)
+	Chk("solve: 20", stzenginelogicsatsolve(xS, 1000, 10000), 20)
+	stzenginelogicsatfree(xS)
+
+	xS = stzenginelogicsatnew()
+	Pigeons(xS, 4)
+	Chk("5 pigeons, 4 holes: 20", stzenginelogicsatsolve(xS, 100000, 10000), 20)
+	Chk("variables: 20", stzenginelogicsatstat(xS, "variables"), 20)
+	Chk("clauses: 45", stzenginelogicsatstat(xS, "clauses"), 45)
+	stzenginelogicsatfree(xS)
+
+	xS = stzenginelogicsatnew()
+	Pigeons(xS, 10)
+	Chk("11 pigeons, 10 holes, 100 conflicts: 0, stopped", stzenginelogicsatsolve(xS, 100, 0), 0)
+	Chk("status: 0", stzenginelogicsatstat(xS, "status"), 0)
+	stzenginelogicsatfree(xS)
+
+	xS = stzenginelogicsatnew()
+	Pigeons(xS, 11)
+	Chk("12 pigeons, 11 holes, 200 ms: 0, stopped by the time budget", stzenginelogicsatsolve(xS, 0, 200), 0)
+	stzenginelogicsatfree(xS)
+
+	xS = stzenginelogicsatnew()
+	Chk("a literal 0 inside a clause: LOGIC-SAT-LITERAL (1)", stzenginelogicsataddclause(xS, [1, 0, 2]), 1)
+	Chk("its text", stzenginelogicsaterror(xS), "LOGIC-SAT-LITERAL: literal 2 of the clause is 0; 0 ends a clause and is no literal")
+	Chk("2^28, past the largest variable: 1", stzenginelogicsataddclause(xS, [268435456]), 1)
+	Chk("its text", stzenginelogicsaterror(xS), "LOGIC-SAT-LITERAL: literal 1 of the clause, 268435456, is past the largest variable, 268435455")
+	Chk("-2^28: 1", stzenginelogicsataddclause(xS, [-268435456]), 1)
+	Chk("2.5, no integer: 1", stzenginelogicsataddclause(xS, [2.5]), 1)
+	Chk("its text: it reads as the largest i64", stzenginelogicsaterror(xS), "LOGIC-SAT-LITERAL: literal 1 of the clause, 9223372036854775807, is past the largest variable, 268435455")
+	Chk("literals that are no list: 1", stzenginelogicsataddclause(xS, "1"), 1)
+	Chk("refused clauses are not kept: clauses 0", stzenginelogicsatstat(xS, "clauses"), 0)
+	Chk("[1, 0, 2^28, 0, 2, 0]: the second clause refused, 1", stzenginelogicsataddclauses(xS, [1, 0, 268435456, 0, 2, 0]), 1)
+	Chk("the first clause was kept: clauses 1", stzenginelogicsatstat(xS, "clauses"), 1)
+	stzenginelogicsatfree(xS)
+
+	xS = stzenginelogicsatnew()
+	Chk("a new problem has no error text", stzenginelogicsaterror(xS), "")
+	stzenginelogicsatfree(xS)
+	Chk("codename(0): empty", stzenginelogicsatcodename(0), "")
+	Chk("codename(5): LOGIC-NO-MEMORY", stzenginelogicsatcodename(5), "LOGIC-NO-MEMORY")
+	Chk("codename(6): empty", stzenginelogicsatcodename(6), "")
+	Chk("codename(-1): empty", stzenginelogicsatcodename(-1), "")
+	Chk("codename(2.5): LOGIC-SAT-BUDGET", stzenginelogicsatcodename(2.5), "LOGIC-SAT-BUDGET")
+	Chk("codename(4): LOGIC-SAT-MODEL-WRONG", stzenginelogicsatcodename(4), "LOGIC-SAT-MODEL-WRONG")
+end
+
+# ---- scene 4: tier 2, questions (75) ----------------------------------------------------------------------------------
+# The programs of query.zig's test blocks; answers sorted, as the test blocks sort them. path(a, X) is solved with the
+# question at depth 1, its call at depth 2, the calls of a rule's body at depth 3: the deepest is 3. nat(X) under
+# #depth 50 keeps s(...(z)) up to 50 deep, and the 51st answer is refused (LOGIC-DEPTH-LIMIT) long before 5000 steps;
+# under #steps 100 alone, each answer read is a step, and the 101st step is refused at a depth near 100.
+
+func SceneQuestions
+	tPath = "edge(a, b). edge(b, c). edge(c, a). edge(c, d)." + Char(10) + "path(X, Y) :- edge(X, Y)." + Char(10) + "path(X, Z) :- path(X, Y), edge(Y, Z)."
+	xD = stzenginelogicqnew()
+	Chk("load the left-recursive program: 0", stzenginelogicqload(xD, tPath), 0)
+	Chk("clauses: 6", stzenginelogicqstat(xD, "clauses"), 6)
+	Chk("ask path(a, X): 0", stzenginelogicqask(xD, "path(a, X)"), 0)
+	Chk("unknowns: X", Joined(stzenginelogicqunknowns(xD), ","), "X")
+	Chk("answers, sorted: a b c d", SortedRows(stzenginelogicqanswers(xD), " "), "a;b;c;d")
+	Chk("answers figure: 4", stzenginelogicqstat(xD, "answers"), 4)
+	Chk("steps: above 0", Above(stzenginelogicqstat(xD, "steps"), 0.0f), true)
+	Chk("tables: above 0", Above(stzenginelogicqstat(xD, "tables"), 0.0f), true)
+	Chk("depth: 3", stzenginelogicqstat(xD, "depth"), 3)
+	Chk("ns: 0 or more", Above(stzenginelogicqstat(xD, "ns"), -1.0f), true)
+	Chk("peakbytes: above 0", Above(stzenginelogicqstat(xD, "peakbytes"), 0.0f), true)
+	Chk("stepbudget: the default, 1000000", stzenginelogicqstat(xD, "stepbudget"), 1000000)
+	Chk("depthlimit: the default, 2000", stzenginelogicqstat(xD, "depthlimit"), 2000)
+	Chk("stepsdeclared: 0", stzenginelogicqstat(xD, "stepsdeclared"), 0)
+	Chk("depthdeclared: 0", stzenginelogicqstat(xD, "depthdeclared"), 0)
+	Chk("a name of no figure: -1", stzenginelogicqstat(xD, "nothing"), -1)
+	Chk("ask path(X, d): 0", stzenginelogicqask(xD, "path(X, d)"), 0)
+	Chk("answers, sorted: a b c", SortedRows(stzenginelogicqanswers(xD), " "), "a;b;c")
+	Chk("a question with no unknown that holds: one empty answer", Count(stzenginelogicqanswers(Asked(xD, "edge(a, b)"))), 1)
+	Chk("its unknowns: none", Count(stzenginelogicqunknowns(xD)), 0)
+	Chk("a question with no unknown that fails: no answer", Count(stzenginelogicqanswers(Asked(xD, "edge(a, d)"))), 0)
+	Chk("unification in a question: X = f(Y), Y = a", Rows(stzenginelogicqanswers(Asked(xD, "X = f(Y), Y = a")), " "), "f(a) a")
+	stzenginelogicqfree(xD)
+
+	xD = stzenginelogicqnew()
+	Chk("load append: 0", stzenginelogicqload(xD, "append([], L, L)." + Char(10) + "append([H | T], L, [H | R]) :- append(T, L, R)."), 0)
+	Chk("ask append(X, Y, [a, b]): 0", stzenginelogicqask(xD, "append(X, Y, [a, b])"), 0)
+	Chk("unknowns: X, Y", Joined(stzenginelogicqunknowns(xD), ","), "X,Y")
+	Chk("every split of [a, b], sorted", SortedRows(stzenginelogicqanswers(xD), " "), "[] [a, b];[a, b] [];[a] [b]")
+	stzenginelogicqfree(xD)
+
+	tNeg = "node(a). node(b). node(c). edge(a, b). age(a, 30). age(b, 40)." + Char(10) + "linked(X) :- edge(X, _)." + Char(10) +
+		"alone(X) :- node(X), not linked(X)." + Char(10) + "older(X, Y) :- age(X, A), age(Y, B), A > B." + Char(10) +
+		"bad(X) :- not linked(X), node(X)." + Char(10) + "sink(X) :- node(X), not edge(X, _)." + Char(10) + "cmp(X) :- X < 3, node(X)."
+	xD = stzenginelogicqnew()
+	Chk("load the negation program: 0", stzenginelogicqload(xD, tNeg), 0)
+	Chk("alone(X): b c", SortedRows(stzenginelogicqanswers(Asked(xD, "alone(X)")), " "), "b;c")
+	Chk("older(X, Y): b a", SortedRows(stzenginelogicqanswers(Asked(xD, "older(X, Y)")), " "), "b a")
+	Chk("sink(X): b c", SortedRows(stzenginelogicqanswers(Asked(xD, "sink(X)")), " "), "b;c")
+	Chk("bad(X): LOGIC-FLOUNDER (9)", stzenginelogicqask(xD, "bad(X)"), 9)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-FLOUNDER: 'not linked(_G0)' is asked while it holds an unknown; a goal under not is asked with constants, and _ for any value")
+	Chk("cmp(X): LOGIC-UNBOUND-COMPARISON (10)", stzenginelogicqask(xD, "cmp(X)"), 10)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-UNBOUND-COMPARISON: an ordering compares terms that are not both constants")
+	Chk("age(X, A), A > 35: b 40, compared as numbers", SortedRows(stzenginelogicqanswers(Asked(xD, "age(X, A), A > 35")), " "), "b 40")
+	Chk("node(X), X != a: b c", SortedRows(stzenginelogicqanswers(Asked(xD, "node(X), X != a")), " "), "b;c")
+	stzenginelogicqfree(xD)
+
+	xD = stzenginelogicqnew()
+	Chk("load nat under #steps 5000 and #depth 50: 0", stzenginelogicqload(xD, "#steps 5000. #depth 50." + Char(10) + "nat(z)." + Char(10) + "nat(s(X)) :- nat(X)."), 0)
+	Chk("stepsdeclared: 1", stzenginelogicqstat(xD, "stepsdeclared"), 1)
+	Chk("depthlimit: 50", stzenginelogicqstat(xD, "depthlimit"), 50)
+	Chk("nat(X): LOGIC-DEPTH-LIMIT (8)", stzenginelogicqask(xD, "nat(X)"), 8)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-DEPTH-LIMIT: an answer holds a term nested deeper than the depth limit, 50")
+	stzenginelogicqfree(xD)
+
+	xD = stzenginelogicqnew()
+	stzenginelogicqload(xD, "#steps 100." + Char(10) + "nat(z)." + Char(10) + "nat(s(X)) :- nat(X).")
+	Chk("nat(X) under #steps 100: LOGIC-STEP-BUDGET-EXCEEDED (7)", stzenginelogicqask(xD, "nat(X)"), 7)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-STEP-BUDGET-EXCEEDED: the search reached its step budget of 100 (declared)")
+	stzenginelogicqfree(xD)
+
+	xD = stzenginelogicqnew()
+	Chk("setsteps(0.5): LOGIC-STEPS-UNREADABLE (5)", stzenginelogicqsetsteps(xD, 0.5), 5)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-STEPS-UNREADABLE: the step budget must be a whole number from 1 to 1000000000")
+	Chk("setsteps of a text: 5", stzenginelogicqsetsteps(xD, "lots"), 5)
+	Chk("setdepth(10001): LOGIC-DEPTH-UNREADABLE (6)", stzenginelogicqsetdepth(xD, 10001), 6)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-DEPTH-UNREADABLE: the depth limit must be a whole number from 1 to 10000")
+	Chk("setdepth of a text: 6", stzenginelogicqsetdepth(xD, "deep"), 6)
+	Chk("setsteps(300): 0", stzenginelogicqsetsteps(xD, 300), 0)
+	Chk("stepbudget: 300", stzenginelogicqstat(xD, "stepbudget"), 300)
+	Chk("stepsdeclared: 1", stzenginelogicqstat(xD, "stepsdeclared"), 1)
+	Chk("setdepth(7): 0", stzenginelogicqsetdepth(xD, 7), 0)
+	Chk("depthlimit: 7", stzenginelogicqstat(xD, "depthlimit"), 7)
+	Chk("depthdeclared: 1", stzenginelogicqstat(xD, "depthdeclared"), 1)
+	stzenginelogicqfree(xD)
+
+	# the court: query.zig's six cases, and their texts
+	xD = stzenginelogicqnew()
+	Chk("p(a). p(a, b).: LOGIC-ARITY (2)", stzenginelogicqload(xD, "p(a). p(a, b)."), 2)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-ARITY line 1: p is used with 1 argument at line 1, and with 2 here")
+	Chk("p(X) :- q(X), not p(X).: LOGIC-NEGATION-CYCLE (4)", stzenginelogicqload(xD, "p(X) :- q(X), not p(X)."), 4)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-NEGATION-CYCLE line 1: p depends on 'not p', itself: recursion through negation has no layering")
+	Chk("#steps lots.: LOGIC-STEPS-UNREADABLE (5)", stzenginelogicqload(xD, "#steps lots."), 5)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-STEPS-UNREADABLE line 1: #steps must be followed by a whole number from 1 to 1000000000")
+	Chk("#depth 0.: LOGIC-DEPTH-UNREADABLE (6)", stzenginelogicqload(xD, "#depth 0."), 6)
+	Chk("p(a) :- .: LOGIC-SYNTAX (1)", stzenginelogicqload(xD, "p(a) :- ."), 1)
+	Chk("its text: line and column", stzenginelogicqerror(xD), "LOGIC-SYNTAX line 1 column 9: expected a goal, found '.'")
+	Chk("p([a, b).: LOGIC-SYNTAX (1)", stzenginelogicqload(xD, "p([a, b)."), 1)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-SYNTAX line 1 column 8: a list ends with ']', found ')'")
+	tArgs = "a"
+	for i = 2 to 33
+		tArgs = tArgs + ", a"
+	end
+	Chk("a term of 33 arguments: the load answers LOGIC-SYNTAX (1)", stzenginelogicqload(xD, "p(f(" + tArgs + "))."), 1)
+	Chk("and its text names LOGIC-ARITY-LIMIT", stzenginelogicqerror(xD), "LOGIC-ARITY-LIMIT line 1: a term has 33 arguments; the limit is 32")
+	Chk("nothing refused was kept: clauses 0", stzenginelogicqstat(xD, "clauses"), 0)
+	Chk("check alone: 0", stzenginelogicqcheck(xD, "r(a)."), 0)
+	Chk("and nothing is kept: clauses 0", stzenginelogicqstat(xD, "clauses"), 0)
+	stzenginelogicqfree(xD)
+
+	Chk("codename(0): empty", stzenginelogicqcodename(0), "")
+	Chk("codename(7): LOGIC-STEP-BUDGET-EXCEEDED", stzenginelogicqcodename(7), "LOGIC-STEP-BUDGET-EXCEEDED")
+	Chk("codename(11): LOGIC-NO-MEMORY", stzenginelogicqcodename(11), "LOGIC-NO-MEMORY")
+	Chk("codename(12): empty", stzenginelogicqcodename(12), "")
+end
+
+# asks a question and answers the handle, so its answers can be read in one expression
+func Asked(xD, tQuestion)
+	stzenginelogicqask(xD, tQuestion)
+	return xD
+end
+
+# ---- scene 5: tier 3, finite domains (96) -----------------------------------------------------------------------------
+# 8 queens has 92 solutions (fd.zig's test block). Its direct encoding, worked out from fd.zig's solveSat: each of 8
+# variables takes one of 8 values, 1 + 28 clauses each (232); all-different forbids each of 8 values to each of 28
+# pairs (224); the 56 constraints qi - qj != d and != -d, d = j - i, forbid (8 - d) pairs of values each, twice:
+# 2 * (49 + 36 + 25 + 16 + 9 + 4 + 1) = 280; 736 clauses over 64 variables. x + y = 12 over 0 .. 9 has the 7 solutions
+# x = 3 .. 9; with x - y = 2 the one solution 7, 5, encoded in 2 * 46 + 93 + 92 = 277 clauses over 20 variables.
+
+func SceneDomains
+	xF = stzenginelogicfdnew()
+	Queens(xF, 8)
+	Chk("8 queens: variables 8", stzenginelogicfdstat(xF, "variables"), 8)
+	Chk("8 queens: constraints 57", stzenginelogicfdstat(xF, "constraints"), 57)
+	Chk("count by search, node budget 10^6: 92", stzenginelogicfdcount(xF, 1000, 1000000, 0), 92)
+	Chk("solutions: 92", stzenginelogicfdstat(xF, "solutions"), 92)
+	Chk("status: 10", stzenginelogicfdstat(xF, "status"), 10)
+	Chk("method: 1, search", stzenginelogicfdstat(xF, "method"), 1)
+	Chk("checked: 1", stzenginelogicfdstat(xF, "checked"), 1)
+	Chk("the first solution is a placement of 8 queens", QueensOk(stzenginelogicfdsolution(xF), 8), true)
+	Chk("nodes: above 0", Above(stzenginelogicfdstat(xF, "nodes"), 0.0f), true)
+	Chk("propagations: above 0", Above(stzenginelogicfdstat(xF, "propagations"), 0.0f), true)
+	Chk("ns: 0 or more", Above(stzenginelogicfdstat(xF, "ns"), -1.0f), true)
+	stzenginelogicfdfree(xF)
+
+	xF = stzenginelogicfdnew()
+	Queens(xF, 8)
+	Chk("8 queens by SAT: 10", stzenginelogicfdsolve(xF, 2, 0, 10000), 10)
+	Chk("method: 2", stzenginelogicfdstat(xF, "method"), 2)
+	Chk("satvariables: 64", stzenginelogicfdstat(xF, "satvariables"), 64)
+	Chk("satclauses: 736", stzenginelogicfdstat(xF, "satclauses"), 736)
+	Chk("checked: 1", stzenginelogicfdstat(xF, "checked"), 1)
+	Chk("the SAT solution is a placement of 8 queens", QueensOk(stzenginelogicfdsolution(xF), 8), true)
+	Chk("solutions: 1", stzenginelogicfdstat(xF, "solutions"), 1)
+	stzenginelogicfdfree(xF)
+
+	xF = stzenginelogicfdnew()
+	Queens(xF, 3)
+	Chk("3 queens by search: 20, no solution", stzenginelogicfdsolve(xF, 1, 1000000, 0), 20)
+	Chk("no solution: an empty list", Count(stzenginelogicfdsolution(xF)), 0)
+	stzenginelogicfdfree(xF)
+	xF = stzenginelogicfdnew()
+	Queens(xF, 3)
+	Chk("3 queens by SAT: 20", stzenginelogicfdsolve(xF, 2, 0, 10000), 20)
+	stzenginelogicfdfree(xF)
+
+	# SEND + MORE = MONEY: S E N D M O R Y, fd.zig's test block
+	xF = stzenginelogicfdnew()
+	vV = []
+	for i = 1 to 8
+		Add(vV, stzenginelogicfdvar(xF, 0, 9))
+	end
+	stzenginelogicfdalldifferent(xF, vV)
+	Chk("the sum as one linear constraint: 0", stzenginelogicfdlinear(xF, [1000, 91, -90, 1, -9000, -900, 10, -1], vV, "=", 0), 0)
+	stzenginelogicfdlinear(xF, [1], [vV[1]], "!=", 0)
+	stzenginelogicfdlinear(xF, [1], [vV[5]], "!=", 0)
+	Chk("SAT asked for a sum over 8 variables: -1", stzenginelogicfdsolve(xF, 2, 0, 0), -1)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-NOT-ENCODABLE: a linear constraint over more than two variables has no clauses in the direct encoding; solve it with search")
+	Chk("auto takes search, node budget 10^6: 10", stzenginelogicfdsolve(xF, 0, 1000000, 0), 10)
+	Chk("method: 1", stzenginelogicfdstat(xF, "method"), 1)
+	Chk("the solution: 9 5 6 7 1 0 8 2", Joined(stzenginelogicfdsolution(xF), ","), "9,5,6,7,1,0,8,2")
+	Chk("value of S: 9", stzenginelogicfdvalue(xF, 1), 9)
+	Chk("value of Y: 2", stzenginelogicfdvalue(xF, 8), 2)
+	Chk("value of variable 9, none: 0", stzenginelogicfdvalue(xF, 9), 0)
+	Chk("value of 1.5 reads variable 1: 9", stzenginelogicfdvalue(xF, 1.5), 9)
+	stzenginelogicfdfree(xF)
+
+	# a node budget stops a search: fd.zig's test block (8 queens, 5 nodes)
+	xF = stzenginelogicfdnew()
+	Queens(xF, 8)
+	Chk("8 queens within 5 nodes: 0, stopped", stzenginelogicfdsolve(xF, 1, 5, 0), 0)
+	Chk("nodes: 5", stzenginelogicfdstat(xF, "nodes"), 5)
+	Chk("no solution: an empty list", Count(stzenginelogicfdsolution(xF)), 0)
+	Chk("value with no solution: 0", stzenginelogicfdvalue(xF, 1), 0)
+	stzenginelogicfdfree(xF)
+
+	# x + y = 12 over 0 .. 9
+	xF = stzenginelogicfdnew()
+	nX = stzenginelogicfdvar(xF, 0, 9)
+	nY = stzenginelogicfdvar(xF, 0, 9)
+	Chk("the variables are numbered 1 and 2", String(nX) + "," + String(nY), "1,2")
+	stzenginelogicfdlinear(xF, [1, 1], [nX, nY], "=", 12)
+	Chk("count x + y = 12: 7", stzenginelogicfdcount(xF, 1000, 0, 0), 7)
+	stzenginelogicfdfree(xF)
+	xF = stzenginelogicfdnew()
+	nX = stzenginelogicfdvar(xF, 0, 9)
+	nY = stzenginelogicfdvar(xF, 0, 9)
+	stzenginelogicfdlinear(xF, [1, 1], [nX, nY], "=", 12)
+	Chk("count with a limit of 1 counts to 2, the bridge's least", stzenginelogicfdcount(xF, 1, 0, 0), 2)
+	stzenginelogicfdfree(xF)
+	xF = stzenginelogicfdnew()
+	nX = stzenginelogicfdvar(xF, 0, 9)
+	nY = stzenginelogicfdvar(xF, 0, 9)
+	stzenginelogicfdlinear(xF, [1, 1], [nX, nY], "=", 12)
+	stzenginelogicfdlinear(xF, [1, -1], [nX, nY], "=", 2)
+	Chk("x + y = 12, x - y = 2 by search: 10", stzenginelogicfdsolve(xF, 1, 1000000, 0), 10)
+	Chk("the solution: 7 5", Joined(stzenginelogicfdsolution(xF), ","), "7,5")
+	stzenginelogicfdfree(xF)
+	xF = stzenginelogicfdnew()
+	nX = stzenginelogicfdvar(xF, 0, 9)
+	nY = stzenginelogicfdvar(xF, 0, 9)
+	stzenginelogicfdlinear(xF, [1, 1], [nX, nY], "=", 12)
+	stzenginelogicfdlinear(xF, [1, -1], [nX, nY], "=", 2)
+	Chk("the same by SAT: 10", stzenginelogicfdsolve(xF, 2, 0, 10000), 10)
+	Chk("the solution: 7 5", Joined(stzenginelogicfdsolution(xF), ","), "7,5")
+	Chk("satvariables: 20", stzenginelogicfdstat(xF, "satvariables"), 20)
+	Chk("satclauses: 277", stzenginelogicfdstat(xF, "satclauses"), 277)
+	stzenginelogicfdfree(xF)
+
+	# a domain of listed values: 3, 7, 5; x > 4 leaves 5 and 7, and search tries the lowest first
+	xF = stzenginelogicfdnew()
+	Chk("a variable of the values 3 7 5: 1", stzenginelogicfdvarvalues(xF, [3, 7, 5]), 1)
+	Chk("x > 4: 0", stzenginelogicfdlinear(xF, [1], [1], ">", 4), 0)
+	Chk("solve by search: 10", stzenginelogicfdsolve(xF, 1, 1000, 0), 10)
+	Chk("the solution: 5", Joined(stzenginelogicfdsolution(xF), ","), "5")
+	stzenginelogicfdfree(xF)
+
+	# auto: SAT when every constraint encodes and the domains hold more than 2000 values; search at 2000
+	xF = stzenginelogicfdnew()
+	for i = 1 to 201
+		stzenginelogicfdvar(xF, 0, 9)
+	end
+	Chk("201 variables of 10 values, auto: 10", stzenginelogicfdsolve(xF, 0, 0, 10000), 10)
+	Chk("method: 2, SAT", stzenginelogicfdstat(xF, "method"), 2)
+	Chk("satvariables: 2010", stzenginelogicfdstat(xF, "satvariables"), 2010)
+	Chk("satclauses: 201 * (1 + 45) = 9246", stzenginelogicfdstat(xF, "satclauses"), 9246)
+	Chk("checked: 1", stzenginelogicfdstat(xF, "checked"), 1)
+	stzenginelogicfdfree(xF)
+	xF = stzenginelogicfdnew()
+	for i = 1 to 200
+		stzenginelogicfdvar(xF, 0, 9)
+	end
+	Chk("200 variables of 10 values, auto: 10", stzenginelogicfdsolve(xF, 0, 1000000, 0), 10)
+	Chk("method: 1, search", stzenginelogicfdstat(xF, "method"), 1)
+	stzenginelogicfdfree(xF)
+
+	# refusals, in one problem
+	xF = stzenginelogicfdnew()
+	Chk("the domain 5 .. 4: 0", stzenginelogicfdvar(xF, 5, 4), 0)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-DOMAIN: the domain 5 .. 4 is empty")
+	Chk("the domain 0 .. 100000: 0", stzenginelogicfdvar(xF, 0, 100000), 0)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-DOMAIN: the domain 0 .. 100000 holds 100001 values; a domain spans at most 65536")
+	Chk("a bound of 1.5: 0", stzenginelogicfdvar(xF, 1.5, 3), 0)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-DOMAIN: a bound of the domain is not a whole number")
+	Chk("the domain 0 .. 3: variable 1", stzenginelogicfdvar(xF, 0, 3), 1)
+	Chk("all different over variables 1 and 7: LOGIC-FD-VARIABLE (2)", stzenginelogicfdalldifferent(xF, [1, 7]), 2)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-VARIABLE: variable 2 of the constraint, 7, does not exist (there are 1)")
+	Chk("all different over 1 and 0.5: LOGIC-FD-CONSTRAINT (3)", stzenginelogicfdalldifferent(xF, [1, 0.5]), 3)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-CONSTRAINT: the variables are a list of whole numbers")
+	Chk("2 coefficients, 1 variable: 3", stzenginelogicfdlinear(xF, [1, 2], [1], "=", 0), 3)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-CONSTRAINT: 2 coefficients and 1 variables do not pair up")
+	Chk("no coefficient, no variable: 3", stzenginelogicfdlinear(xF, [], [], "=", 0), 3)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-CONSTRAINT: 0 coefficients and 0 variables do not pair up")
+	Chk("the operator =<: 3", stzenginelogicfdlinear(xF, [1], [1], "=<", 0), 3)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-CONSTRAINT: '=<' is not an operator; the operators are = != <= >= < >")
+	Chk("a constant of 0.5: 3", stzenginelogicfdlinear(xF, [1], [1], "=", 0.5), 3)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-CONSTRAINT: the constant is not a whole number")
+	Chk("a coefficient of 2 * 10^9: 3", stzenginelogicfdlinear(xF, [2000000000], [1], "=", 0), 3)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-CONSTRAINT: a coefficient, 2000000000, is past 10^9")
+	Chk("a variable of no value: 0", stzenginelogicfdvarvalues(xF, []), 0)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-DOMAIN: a variable with no value has an empty domain")
+	Chk("a value of 2.5: 0", stzenginelogicfdvarvalues(xF, [1, 2.5]), 0)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-DOMAIN: the values of a domain are whole numbers")
+	Chk("values that are no list: 0", stzenginelogicfdvarvalues(xF, "1"), 0)
+	Chk("variables: 1, nothing refused was kept", stzenginelogicfdstat(xF, "variables"), 1)
+	Chk("constraints: 0", stzenginelogicfdstat(xF, "constraints"), 0)
+	Chk("solve by search: 10", stzenginelogicfdsolve(xF, 1, 1000, 0), 10)
+	Chk("the solution: 0, the lowest value", Joined(stzenginelogicfdsolution(xF), ","), "0")
+	Chk("a constraint after the solve: LOGIC-FD-SOLVED-ONCE (5)", stzenginelogicfdalldifferent(xF, [1]), 5)
+	Chk("its text", stzenginelogicfderror(xF), "LOGIC-FD-SOLVED-ONCE: the problem was solved; make a new one")
+	Chk("a variable after the solve: 0", stzenginelogicfdvar(xF, 1, 2), 0)
+	Chk("a second solve: -1", stzenginelogicfdsolve(xF, 1, 1000, 0), -1)
+	Chk("a count after the solve: -1", stzenginelogicfdcount(xF, 5, 1000, 0), -1)
+	Chk("a name of no figure: -1", stzenginelogicfdstat(xF, "nothing"), -1)
+	Chk("names in any case: VARIABLES", stzenginelogicfdstat(xF, "VARIABLES"), 1)
+	stzenginelogicfdfree(xF)
+
+	Chk("codename(0): empty", stzenginelogicfdcodename(0), "")
+	Chk("codename(3): LOGIC-FD-CONSTRAINT", stzenginelogicfdcodename(3), "LOGIC-FD-CONSTRAINT")
+	Chk("codename(7): LOGIC-NO-MEMORY", stzenginelogicfdcodename(7), "LOGIC-NO-MEMORY")
+	Chk("codename(8): empty", stzenginelogicfdcodename(8), "")
+end
+
+# ---- scene 6: handles, the input rule, values the Zig stops the host on (17) ------------------------------------------
+# The cases are written in logic_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkRefused("load into a freed program's handle is refused", "stale")
+	ChkAnswer("a second free of one program releases nothing and answers nothing", "freetwice", "")
+	ChkRefused("a second free of one SAT problem is refused (the bridge resolves it first)", "satfreetwice")
+	ChkRefused("a question to a freed question handle is refused", "qstale")
+	ChkRefused("a solve of a freed constraint problem is refused", "fdstale")
+	ChkRefused("run(12345): a number that is no handle", "nohandle")
+	ChkRefused("run of a SAT problem's handle: a handle of another kind", "foreign")
+	ChkRefused("setprovenance(h, NaN): no 32-bit integer holds it", "provenancenan")
+	ChkRefused("setprovenance(h, 2^40): no 32-bit integer holds it", "provenancebig")
+	ChkRefused("satvalue(h, " + $tQ + "1" + $tQ + "): a text where a number is wanted", "satvaluetext")
+	ChkRefused("run(): one argument missing", "missing")
+	ChkRefused("run(h, 1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: run = 0", "after", "0")
+	ChkAnswer("a program that opens with an unclosed text: LOGIC-SYNTAX (1)", "unclosedtext", "1")
+	ChkAnswer("tier 2: a clause, then an unclosed text: LOGIC-SYNTAX (1)", "qunclosedtext", "1")
+	ChkAnswer("a rule of 65 premises runs: big(a) is derived, count 1", "bigrule", "1")
+	ChkAnswer("an all-different over no variable holds: solve 10", "emptyalldiff", "10")
+end

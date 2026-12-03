@@ -1,0 +1,95 @@
+# logic_refusal.haro -- one case of scene 6 of logic_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_LOGIC_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro logic_refusal.haro <case>
+
+LoadLib(SysGet("STZ_LOGIC_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xI = Pow(10, 400)
+	if tCase = "stale"
+		xP = stzenginelogicnew()
+		stzenginelogicfree(xP)
+		xA = stzenginelogicload(xP, "p(a).")
+	elseif tCase = "freetwice"
+		xP = stzenginelogicnew()
+		stzenginelogicfree(xP)
+		xA = stzenginelogicfree(xP)
+	elseif tCase = "satfreetwice"
+		xS = stzenginelogicsatnew()
+		stzenginelogicsatfree(xS)
+		xA = stzenginelogicsatfree(xS)
+	elseif tCase = "qstale"
+		xD = stzenginelogicqnew()
+		stzenginelogicqfree(xD)
+		xA = stzenginelogicqask(xD, "p(X)")
+	elseif tCase = "fdstale"
+		xF = stzenginelogicfdnew()
+		stzenginelogicfdfree(xF)
+		xA = stzenginelogicfdsolve(xF, 1, 0, 0)
+	elseif tCase = "nohandle"
+		xA = stzenginelogicrun(12345)
+	elseif tCase = "foreign"
+		xS = stzenginelogicsatnew()
+		xA = stzenginelogicrun(xS)
+	elseif tCase = "provenancenan"
+		xP = stzenginelogicnew()
+		xA = stzenginelogicsetprovenance(xP, xI - xI)
+	elseif tCase = "provenancebig"
+		xP = stzenginelogicnew()
+		xA = stzenginelogicsetprovenance(xP, 1099511627776)
+	elseif tCase = "satvaluetext"
+		xS = stzenginelogicsatnew()
+		xA = stzenginelogicsatvalue(xS, "1")
+	elseif tCase = "missing"
+		xA = stzenginelogicrun()
+	elseif tCase = "extra"
+		xP = stzenginelogicnew()
+		stzenginelogicload(xP, "p(a).")
+		xA = stzenginelogicrun(xP, 1)
+	elseif tCase = "after"
+		try
+			xA = stzenginelogicrun(12345)
+		catch e
+			xA = 0
+		end
+		xP = stzenginelogicnew()
+		stzenginelogicload(xP, "p(a).")
+		xA = stzenginelogicrun(xP)
+	elseif tCase = "unclosedtext"
+		xP = stzenginelogicnew()
+		xA = stzenginelogicload(xP, Char(34) + "ab")
+	elseif tCase = "qunclosedtext"
+		xD = stzenginelogicqnew()
+		xA = stzenginelogicqload(xD, "p. " + Char(34) + "ab")
+	elseif tCase = "bigrule"
+		tBody = "q(X)"
+		for i = 2 to 65
+			tBody = tBody + ", q(X)"
+		end
+		xP = stzenginelogicnew()
+		stzenginelogicload(xP, "q(a)." + Char(10) + "big(X) :- " + tBody + ".")
+		stzenginelogicrun(xP)
+		xA = stzenginelogiccount(xP, "big")
+	elseif tCase = "emptyalldiff"
+		xF = stzenginelogicfdnew()
+		stzenginelogicfdvar(xF, 1, 2)
+		stzenginelogicfdalldifferent(xF, [])
+		xA = stzenginelogicfdsolve(xF, 1, 1000, 0)
+	else
+		Raise("logic_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
