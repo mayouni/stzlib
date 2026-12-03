@@ -1,0 +1,38 @@
+# testoor_t5_refusal.haro -- one case of scene 4 of testoor_t5_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_TESTOOR_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro testoor_t5_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TESTOOR_DLL"))
+tCase = sysargv[3]
+tQ = Char(34)
+tOut = ""
+tTour = "{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}"
+try
+	xA = 0
+	if tCase = "sumover"
+		# two tours that kept 8 * 10^18 claims each: the run's count of kept claims, 1.6 * 10^19, passes i64
+		tBig = SubStr(tTour, "'kept':1,", "'kept':8000000000000000000,")
+		tReq = "{'run':{},'tours':[" + tBig + "," + SubStr(tBig, "a.ring", "b.ring") + "]}"
+		xA = stzenginetestoorrunjson(SubStr(tReq, "'", tQ))
+	elseif tCase = "deeprun"
+		# the member x holds 200,000 nested arrays; a run reads only run and tours
+		xA = stzenginetestoorrunjson(SubStr("{'run':{},'tours':[],'x':", "'", tQ) + Copy("[", 200000) + Copy("]", 200000) + "}")
+	elseif tCase = "deeptour"
+		# a tour holding 200,000 nested arrays in a member the tour's prose does not read
+		xA = stzenginetestoortourprose(SubStr(Left(tTour, Len(tTour) - 1) + ",'x':", "'", tQ) + Copy("[", 200000) + Copy("]", 200000) + "}")
+	else
+		Raise("testoor_t5_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
