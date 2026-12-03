@@ -222,19 +222,19 @@ ok
     # self-doc (promoted from reflect/, which keeps the parsing
     # primitives), structure (stzCodeGraph), runnable house rules
     # (stzCodeRules), governance checks + signable predicate sets.
-    load "meta/stzSelfDoc.ring"
-    load "meta/stzLibDoc.ring"
-    load "meta/stzDocRecord.ring"
-    load "meta/stzDocExport.ring"
-    load "meta/stzDocGate.ring"
-    load "meta/stzCodeGraph.ring"
-    load "meta/stzRingCodeGraph.ring"
-    load "meta/stzPyCodeGraph.ring"
-    load "meta/stzJsCodeGraph.ring"
-    load "meta/stzCodeRules.ring"
-    load "meta/stzTwinCoverage.ring"   # RX2: the twin-coverage rule over a .panel's three projections
-    load "meta/stzGovernanceChecks.ring"
-    load "meta/stzPredicateSet.ring"
+    load "meta/stzSelfDoc.haro"
+    load "meta/stzLibDoc.haro"
+    load "meta/stzDocRecord.haro"
+    load "meta/stzDocExport.haro"
+    load "meta/stzDocGate.haro"
+    load "meta/stzCodeGraph.haro"
+    load "meta/stzRingCodeGraph.haro"
+    load "meta/stzPyCodeGraph.haro"
+    load "meta/stzJsCodeGraph.haro"
+    load "meta/stzCodeRules.haro"
+    load "meta/stzTwinCoverage.haro"   # RX2: the twin-coverage rule over a .panel's three projections
+    load "meta/stzGovernanceChecks.haro"
+    load "meta/stzPredicateSet.haro"
 
     # testoor/ -- the testing framework that fits the tests the library
     # already has (TR0, base/testoor/SOFTANZA_TESTOOR_PLAN.md): a test file
@@ -405,7 +405,7 @@ ok
     load "graph/stzPlasticRule.ring"
     load "graph/stzPlasticGovernance.ring"
     load "graph/stzPlasticRules.ring"
-    load "meta/stzCodeRule.ring"
+    load "meta/stzCodeRule.haro"
 
     load "graph/stzGraphQuery.ring"
     load "graph/stzGraphView.ring"

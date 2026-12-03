@@ -9,19 +9,19 @@
 #   oJG = StzJsCodeGraphTS("path/to/pkg")         # a directory of .js
 #   ? oJG.OwnersOf("run")  ? oJG.AncestryOf("Worker")  ? oJG.CyclicCalls()
 
-func StzJsCodeGraphFromSourceTS(pcSource)
+func StzJsCodeGraphFromSourceTS(ptSource)
 	oG = new stzJsCodeGraph("")
-	oG.ScanSourceViaTreeSitter(pcSource, "<source>")
+	oG.ScanSourceViaTreeSitter(ptSource, "<source>")
 	oG.BuildGraph()
 	return oG
-
-func StzJsCodeGraphTS(pcRootPath)
+end
+func StzJsCodeGraphTS(ptRootPath)
 	oG = new stzJsCodeGraph("")
-	oG.SetRoot(pcRootPath)
-	oG._ScanViaTreeSitter(pcRootPath)
+	oG.SetRoot(ptRootPath)
+	oG._ScanViaTreeSitter(ptRootPath)
 	oG.BuildGraph()
 	return oG
-
+end
 
 # Holds JavaScript source as a code graph, parsed by the tree-sitter grammar in the engine with no Node runtime.
 #
@@ -46,12 +46,14 @@ class stzJsCodeGraph from stzCodeGraph
 	#
 	#   returns    the text javascript
 	#   see        FileExtension
-	def Language()
+	def Language
 		return "javascript"
-
+	end
 	# Returns the file extension of the source files it scans, with the dot.
 	#
 	#   returns    the text .js
 	#   see        Language
-	def FileExtension()
+	def FileExtension
 		return ".js"
+	end
+end

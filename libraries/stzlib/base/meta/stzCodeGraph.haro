@@ -16,9 +16,9 @@
 # under another; the shared query surface lives here, once.
 
 # Is the vendored tree-sitter engine grammar loaded (stz_polyglot.dll)?
-func StzTreeSitterAvailable()
-	return $hStzPolyglotHandle != ""
-
+func StzTreeSitterAvailable
+	return not IsString($hStzPolyglotHandle)
+end
 # Turns source code into a graph of classes, methods, functions, imports and calls, and answers questions about inheritance and impact.
 #
 # This is the shared head of the code graph family: it holds the model and every query, and each
@@ -51,13 +51,13 @@ func StzTreeSitterAvailable()
 class stzCodeGraph from stzObject
 
 	@oGraph = ""       # class nodes + :inherits edges (stzGraph)
-	@aMethods = []       # [ class, method, file, line ]
-	@acClasses = []      # [ class, [parents], file ]   (multiple inheritance)
-	@aFunctions = []     # [ function, file, line ]     (module-level)
-	@aImports = []       # [ file, module ]
-	@aCalls = []         # [ callerFunc, callee ]        (real-parse backends)
-	@bHasCalls = 0   # TRUE once real CALL edges are ingested
-	@cRoot = ""
+	@xMethods = []       # [ class, method, file, line ]
+	@vClasses = []      # [ class, [parents], file ]   (multiple inheritance)
+	@vFunctions = []     # [ function, file, line ]     (module-level)
+	@vImports = []       # [ file, module ]
+	@vCalls = []         # [ callerFunc, callee ]        (real-parse backends)
+	@bHasCalls = false   # TRUE once real CALL edges are ingested
+	@tRoot = ""
 
 	# Builds an empty code graph for a root folder; this base class does not scan the folder, and the language subclasses do.
 	#
@@ -67,40 +67,40 @@ class stzCodeGraph from stzObject
 	#                subclasses (stzRingCodeGraph, stzPyCodeGraph, stzJsCodeGraph) or a function
 	#                such as StzPyCodeGraphFromSource
 	#   see          SetRoot, ScanSourceViaTreeSitter, BuildGraph
-	def init(pcRootPath)
-		@cRoot = pcRootPath
+	def init(ptRootPath)
+		@tRoot = ptRootPath
 		@oGraph = new stzGraph("codegraph")
-		@aMethods = []
-		@acClasses = []
-		@aFunctions = []
-		@aImports = []
-		@aCalls = []
-		@bHasCalls = 0
-
+		@xMethods = []
+		@vClasses = []
+		@vFunctions = []
+		@vImports = []
+		@vCalls = []
+		@bHasCalls = false
+	end
 	# Sets the root folder that Stats reports and that directory scans start from.
 	#
 	#   pcPath     the folder of the source
 	#   returns    nothing
 	#   see        init, Stats
-	def SetRoot(pcPath)
-		@cRoot = pcPath
-
+	def SetRoot(ptPath)
+		@tRoot = ptPath
+	end
 	# Returns the grammar name of the language, such as ring or python; the base class raises an error because only a subclass knows it.
 	#
 	#   returns    a text in a subclass; raises an error on stzCodeGraph itself
 	#   warning    stzCodeGraph itself raises stzCodeGraph is abstract for parsing
 	#   see        FileExtension, Stats
 	#@ aka  -- language identity (subclasses override) ---------------------------
-	def Language()
-		stzraise("stzCodeGraph is abstract for parsing -- use a language subclass (stzRingCodeGraph / stzPyCodeGraph / stzJsCodeGraph) that defines Language().")
-
+	def Language
+		StzRaise("stzCodeGraph is abstract for parsing -- use a language subclass (stzRingCodeGraph / stzPyCodeGraph / stzJsCodeGraph) that defines Language().")
+	end
 	# Returns the extension of the language's source files, such as .py, which a directory scan uses; empty in the base class.
 	#
 	#   returns    a text such as .py; empty text in the base class
 	#   see        Language
-	def FileExtension()
+	def FileExtension
 		return ""
-
+	end
 	# Parses one source text with the language's tree-sitter grammar and adds its classes, methods, functions, imports and calls.
 	#
 	#   pcSource   the source code as text
@@ -111,160 +111,160 @@ class stzCodeGraph from stzObject
 	#              afterwards so the inheritance edges exist
 	#   see        BuildGraph, DeadCode, FileOf
 	#@ aka  -- tree-sitter scanning (real parse in the engine, no runtime) --------
-	def ScanSourceViaTreeSitter(pcSource, pcFile)
-		if $hStzPolyglotHandle = ""
-			stzraise("The tree-sitter engine (stz_polyglot.dll) is not loaded. Build the engine with: zig build -Dring=D:/ring127.")
-		ok
-		This._IngestAstLines(StzEnginePolyglotParse(This.Language(), "" + pcSource), pcFile)
-
-	def _ScanViaTreeSitter(pcPath)
-		_cExt_ = This.FileExtension()
-		_nE_ = len(_cExt_)
-		_aEntries_ = dir(pcPath)
-		_nLen_ = len(_aEntries_)
-		for _i_ = 1 to _nLen_
-			_cName_ = _aEntries_[_i_][1]
-			if _aEntries_[_i_][2]
-				if _cName_ != "." and _cName_ != ".."
-					This._ScanViaTreeSitter(pcPath + "/" + _cName_)
-				ok
+	def ScanSourceViaTreeSitter(ptSource, ptFile)
+		if IsString($hStzPolyglotHandle)
+			StzRaise("The tree-sitter engine (stz_polyglot.dll) is not loaded. Build the engine with: zig build -Dring=D:/ring127.")
+		end
+		this._IngestAstLines(StzEnginePolyglotParse(this.Language(), String(ptSource)), ptFile)
+	end
+	def _ScanViaTreeSitter(ptPath)
+		tExt = this.FileExtension()
+		nE = Len(tExt)
+		xEntries = Dir(ptPath)
+		nLen = Len(xEntries)
+		for i = 1 to nLen
+			tName = xEntries[i][1]
+			if xEntries[i][2]
+				if tName != "." and tName != ".."
+					this._ScanViaTreeSitter(ptPath + "/" + tName)
+				end
 			else
-				if _nE_ > 0 and StzLower(StzRight(_cName_, _nE_)) = _cExt_
-					This.ScanSourceViaTreeSitter(read(pcPath + "/" + _cName_),
-						pcPath + "/" + _cName_)
-				ok
-			ok
-		next
-
+				if nE > 0 and StzLower(StzRight(tName, nE)) = tExt
+					this.ScanSourceViaTreeSitter(Read(ptPath + "/" + tName),
+						ptPath + "/" + tName)
+				end
+			end
+		end
+	end
 	#-- ingestion of the shared line protocol -----------------------------
 
-	def _IngestAstLines(pcOut, pcFile)
-		_acLines_ = StzSplit(StzReplace("" + pcOut, char(13), ""), char(10))
-		_nLen_ = len(_acLines_)
-		for _i_ = 1 to _nLen_
-			_cL_ = ring_trim(_acLines_[_i_])
-			if _cL_ = ""
+	def _IngestAstLines(ptOut, ptFile)
+		vtLines = StzSplit(StzReplace(String(ptOut), Char(13), ""), Char(10))
+		nLen = Len(vtLines)
+		for i = 1 to nLen
+			tL = ring_trim(vtLines[i])
+			if tL = ""
 				loop
-			ok
-			_aP_ = StzSplit(_cL_, "|")
-			_cKind_ = _aP_[1]
-			if _cKind_ = "CLASS"
-				_aBases_ = []
-				if len(_aP_) >= 3 and _aP_[3] != ""
-					_aBases_ = StzSplit(_aP_[3], ",")
-				ok
-				@acClasses + [ _aP_[2], _aBases_, pcFile ]
-			but _cKind_ = "METHOD"
-				@aMethods + [ _aP_[2], _aP_[3], pcFile, number(_aP_[4]) ]
-			but _cKind_ = "FUNC"
-				@aFunctions + [ _aP_[2], pcFile, number(_aP_[3]) ]
-			but _cKind_ = "IMPORT"
-				@aImports + [ pcFile, _aP_[2] ]
-			but _cKind_ = "CALL"
-				@aCalls + [ _aP_[2], _aP_[3] ]
-				@bHasCalls = 1
-			but _cKind_ = "ERROR"
-				stzraise("The source could not be parsed: " + _aP_[2])
-			ok
-		next
-
+			end
+			xP = StzSplit(tL, "|")
+			tKind = xP[1]
+			if tKind = "CLASS"
+				xBases = []
+				if Len(xP) >= 3 and xP[3] != ""
+					xBases = StzSplit(xP[3], ",")
+				end
+				@vClasses + [ xP[2], xBases, ptFile ]
+			elseif tKind = "METHOD"
+				@xMethods + [ xP[2], xP[3], ptFile, Number(xP[4]) ]
+			elseif tKind = "FUNC"
+				@vFunctions + [ xP[2], ptFile, Number(xP[3]) ]
+			elseif tKind = "IMPORT"
+				@vImports + [ ptFile, xP[2] ]
+			elseif tKind = "CALL"
+				@vCalls + [ xP[2], xP[3] ]
+				@bHasCalls = true
+			elseif tKind = "ERROR"
+				StzRaise("The source could not be parsed: " + xP[2])
+			end
+		end
+	end
 	# Builds the inheritance graph from the classes scanned: one node per class, and one edge from each class to each of its parents.
 	#
 	#   returns    nothing
 	#   note       a parent that was never scanned still gets a node
 	#   see        GraphQ, ScanSourceViaTreeSitter
-	def BuildGraph()
-		_nLen_ = len(@acClasses)
-		for _i_ = 1 to _nLen_
-			if NOT @oGraph.NodeExists(@acClasses[_i_][1])
-				@oGraph.AddNode(@acClasses[_i_][1])
-			ok
-		next
-		for _i_ = 1 to _nLen_
-			_aParents_ = @acClasses[_i_][2]
-			_nP_ = len(_aParents_)
-			for _p_ = 1 to _nP_
-				_cParent_ = _aParents_[_p_]
-				if NOT @oGraph.NodeExists(_cParent_)
-					@oGraph.AddNode(_cParent_)
-				ok
-				if NOT @oGraph.EdgeExists(@acClasses[_i_][1], _cParent_)
-					@oGraph.AddEdgeXTT(@acClasses[_i_][1], _cParent_,
-						"inherits", [ :type = "inherits" ])
-				ok
-			next
-		next
-
+	def BuildGraph
+		nLen = Len(@vClasses)
+		for i = 1 to nLen
+			if not @oGraph.NodeExists(@vClasses[i][1])
+				@oGraph.AddNode(@vClasses[i][1])
+			end
+		end
+		for i = 1 to nLen
+			xParents = @vClasses[i][2]
+			nP = Len(xParents)
+			for p = 1 to nP
+				tParent = xParents[p]
+				if not @oGraph.NodeExists(tParent)
+					@oGraph.AddNode(tParent)
+				end
+				if not @oGraph.EdgeExists(@vClasses[i][1], tParent)
+					@oGraph.AddEdgeXTT(@vClasses[i][1], tParent,
+						"inherits", [ [:type, "inherits"] ])
+				end
+			end
+		end
+	end
 	# Returns the stzGraph that holds the classes as nodes and the inheritance as edges.
 	#
 	#   returns    a stzGraph
 	#   note       it stays empty until BuildGraph runs
 	#   see        BuildGraph, Stats
 	#@ aka  -- structure queries -------------------------------------------------
-	def GraphQ()
+	def GraphQ
 		return @oGraph
-
+	end
 	# Returns the names of the scanned classes, in scan order.
 	#
 	#   returns    a list of text
 	#   see        NumberOfClasses, MethodsOf
-	def Classes()
-		_acOut_ = []
-		_nLen_ = len(@acClasses)
-		for _i_ = 1 to _nLen_
-			_acOut_ + @acClasses[_i_][1]
-		next
-		return _acOut_
-
+	def Classes
+		vtOut = []
+		nLen = Len(@vClasses)
+		for i = 1 to nLen
+			vtOut + @vClasses[i][1]
+		end
+		return vtOut
+	end
 	# Returns how many classes were scanned.
 	#
 	#   returns    a number
 	#   see        Classes
-	def NumberOfClasses()
-		return len(@acClasses)
-
+	def NumberOfClasses
+		return Len(@vClasses)
+	end
 	# Returns how many methods were scanned, over all the classes.
 	#
 	#   returns    a number
 	#   see        MethodsOf, NumberOfFunctions
-	def NumberOfMethods()
-		return len(@aMethods)
-
+	def NumberOfMethods
+		return Len(@xMethods)
+	end
 	# Returns the names of the scanned module-level functions, in scan order.
 	#
 	#   returns    a list of text
 	#   see        NumberOfFunctions, FunctionsWithLines
-	def Functions()
-		_acOut_ = []
-		_nLen_ = len(@aFunctions)
-		for _i_ = 1 to _nLen_
-			_acOut_ + @aFunctions[_i_][1]
-		next
-		return _acOut_
-
+	def Functions
+		vtOut = []
+		nLen = Len(@vFunctions)
+		for i = 1 to nLen
+			vtOut + @vFunctions[i][1]
+		end
+		return vtOut
+	end
 	# Returns how many module-level functions were scanned.
 	#
 	#   returns    a number
 	#   see        Functions
-	def NumberOfFunctions()
-		return len(@aFunctions)
-
+	def NumberOfFunctions
+		return Len(@vFunctions)
+	end
 	# Returns the names of the methods a class defines itself, without the inherited ones.
 	#
 	#   pcClass    the class name, matched without regard to case
 	#   returns    a list of text; empty for an unknown class
 	#   see        OwnersOf, MethodsWithLines
-	def MethodsOf(pcClass)
-		_cC_ = StzLower("" + pcClass)
-		_acOut_ = []
-		_nLen_ = len(@aMethods)
-		for _i_ = 1 to _nLen_
-			if StzLower(@aMethods[_i_][1]) = _cC_
-				_acOut_ + @aMethods[_i_][2]
-			ok
-		next
-		return _acOut_
-
+	def MethodsOf(ptClass)
+		tC = StzLower(String(ptClass))
+		vtOut = []
+		nLen = Len(@xMethods)
+		for i = 1 to nLen
+			if StzLower(@xMethods[i][1]) = tC
+				vtOut + @xMethods[i][2]
+			end
+		end
+		return vtOut
+	end
 	# Checks the whole graph against the code rule set and returns the findings in the common rule shape.
 	#
 	#   returns    a list of findings; empty when none
@@ -273,127 +273,127 @@ class stzCodeGraph from stzObject
 	#              without definition: rawcallentries
 	#   see        RulesAreSound, MethodsWithLines
 	#@ aka  Every method as [ class, method, line ] -- the locus a code RULE needs (MethodsOf gives names only). @aMethods is [ class, method, file, line ]. The uniform graph-owned verb: the code graph checks ITSELF against the code rule set, in the unified finding shape -- so an stzRuleReport can Collect it like any other graph. (StzCheckCode remains the per-line adapter for source snippets; this is the whol
-	def CheckRules()
-		return StzCodeRuleSetQ().Check(This)
-
+	def CheckRules
+		return StzCodeRuleSetQ().Check(this)
+	end
 	# TRUE if the code rule set finds nothing wrong in the graph.
 	#
 	#   returns    1 or 0
 	#   warning    works on a Ring graph only: on a Python graph it raises error R14 Calling Method
 	#              without definition: rawcallentries
 	#   see        CheckRules
-	def RulesAreSound()
-		return StzCodeRuleSetQ().IsSound(This)
-
+	def RulesAreSound
+		return StzCodeRuleSetQ().IsSound(this)
+	end
 	# Returns every method with the class that defines it and its line.
 	#
 	#   returns    a list of [ class, method, line ] triples
 	#   see        MethodsOf, FunctionsWithLines
-	def MethodsWithLines()
-		_aOut_ = []
-		_nLen_ = len(@aMethods)
-		for _i_ = 1 to _nLen_
-			_aOut_ + [ @aMethods[_i_][1], @aMethods[_i_][2], @aMethods[_i_][4] ]
-		next
-		return _aOut_
-
+	def MethodsWithLines
+		vOut = []
+		nLen = Len(@xMethods)
+		for i = 1 to nLen
+			vOut + [ @xMethods[i][1], @xMethods[i][2], @xMethods[i][4] ]
+		end
+		return vOut
+	end
 	# Returns every module-level function with its line.
 	#
 	#   returns    a list of [ function, line ] pairs
 	#   see        Functions, MethodsWithLines
 	#@ aka  Every module-level function as [ function, line ].
-	def FunctionsWithLines()
-		_aOut_ = []
-		_nLen_ = len(@aFunctions)
-		for _i_ = 1 to _nLen_
-			_aOut_ + [ @aFunctions[_i_][1], @aFunctions[_i_][3] ]
-		next
-		return _aOut_
-
+	def FunctionsWithLines
+		vOut = []
+		nLen = Len(@vFunctions)
+		for i = 1 to nLen
+			vOut + [ @vFunctions[i][1], @vFunctions[i][3] ]
+		end
+		return vOut
+	end
 	# Returns the classes that define a method themselves, each once.
 	#
 	#   pcMethod   the method name, matched without regard to case
 	#   returns    a list of text; empty when none
 	#   see        MethodsOf, ImpactOf
 	#@ aka  every class that DEFINES this method
-	def OwnersOf(pcMethod)
-		_cM_ = StzLower("" + pcMethod)
-		_acOut_ = []
-		_nLen_ = len(@aMethods)
-		for _i_ = 1 to _nLen_
-			if StzLower(@aMethods[_i_][2]) = _cM_
-				if ring_find(_acOut_, @aMethods[_i_][1]) = 0
-					_acOut_ + @aMethods[_i_][1]
-				ok
-			ok
-		next
-		return _acOut_
-
+	def OwnersOf(ptMethod)
+		tM = StzLower(String(ptMethod))
+		vtOut = []
+		nLen = Len(@xMethods)
+		for i = 1 to nLen
+			if StzLower(@xMethods[i][2]) = tM
+				if ring_find(vtOut, @xMethods[i][1]) = 0
+					vtOut + @xMethods[i][1]
+				end
+			end
+		end
+		return vtOut
+	end
 	# Returns the base classes a class declares, in order.
 	#
 	#   pcClass    the class name, matched without regard to case
 	#   returns    a list of text; empty for a root class or an unknown class
 	#   see        ParentOf, SubclassesOf
-	def ParentsOf(pcClass)
-		_cC_ = StzLower("" + pcClass)
-		_nLen_ = len(@acClasses)
-		for _i_ = 1 to _nLen_
-			if StzLower(@acClasses[_i_][1]) = _cC_
-				return @acClasses[_i_][2]
-			ok
-		next
+	def ParentsOf(ptClass)
+		tC = StzLower(String(ptClass))
+		nLen = Len(@vClasses)
+		for i = 1 to nLen
+			if StzLower(@vClasses[i][1]) = tC
+				return @vClasses[i][2]
+			end
+		end
 		return []
-
+	end
 	# Returns the first base class of a class.
 	#
 	#   pcClass    the class name, matched without regard to case
 	#   returns    a text; empty when it has none
 	#   see        ParentsOf, AncestryOf
 	#@ aka  convenience: the FIRST parent (single-inheritance languages, or the MRO spine of a multiple-inheritance one), "" if none.
-	def ParentOf(pcClass)
-		_aP_ = This.ParentsOf(pcClass)
-		if len(_aP_) > 0
-			return _aP_[1]
-		ok
+	def ParentOf(ptClass)
+		xP = this.ParentsOf(ptClass)
+		if Len(xP) > 0
+			return xP[1]
+		end
 		return ""
-
+	end
 	# Returns the file in which a class was scanned.
 	#
 	#   pcClass    the class name, matched without regard to case
 	#   returns    a text; empty for an unknown class
 	#   see        Classes
-	def FileOf(pcClass)
-		_cC_ = StzLower("" + pcClass)
-		_nLen_ = len(@acClasses)
-		for _i_ = 1 to _nLen_
-			if StzLower(@acClasses[_i_][1]) = _cC_
-				return @acClasses[_i_][3]
-			ok
-		next
+	def FileOf(ptClass)
+		tC = StzLower(String(ptClass))
+		nLen = Len(@vClasses)
+		for i = 1 to nLen
+			if StzLower(@vClasses[i][1]) = tC
+				return @vClasses[i][3]
+			end
+		end
 		return ""
-
+	end
 	# Returns the modules a file imports.
 	#
 	#   pcFile     the file name exactly as given at scan time, with case
 	#   returns    a list of text; empty when none
 	#   see        NumberOfImports
-	def ImportsOf(pcFile)
-		_acOut_ = []
-		_nLen_ = len(@aImports)
-		for _i_ = 1 to _nLen_
-			if @aImports[_i_][1] = pcFile
-				_acOut_ + @aImports[_i_][2]
-			ok
-		next
-		return _acOut_
-
+	def ImportsOf(ptFile)
+		vtOut = []
+		nLen = Len(@vImports)
+		for i = 1 to nLen
+			if @vImports[i][1] = ptFile
+				vtOut + @vImports[i][2]
+			end
+		end
+		return vtOut
+	end
 	# Returns how many imports were scanned, over all the files.
 	#
 	#   returns    a number
 	#   see        ImportsOf
-	def NumberOfImports()
-		return len(@aImports)
-
+	def NumberOfImports
+		return Len(@vImports)
+	end
 	# Returns a class followed by its first parent, then that parent's first parent, up to a root.
 	#
 	#   pcClass    the class name
@@ -404,68 +404,68 @@ class stzCodeGraph from stzObject
 	#              chain
 	#   see        ParentOf, DescendantsOf
 	#@ aka  the inheritance chain up to a root, following the FIRST base (the MRO spine); multiple bases are visited by DescendantsOf/ImpactOf.
-	def AncestryOf(pcClass)
-		_acChain_ = [ "" + pcClass ]
-		_cCur_ = "" + pcClass
-		_nGuard_ = 0
-		while _nGuard_ < 40
-			_nGuard_++
-			_aP_ = This.ParentsOf(_cCur_)
-			if len(_aP_) = 0  exit  ok
-			_cUp_ = _aP_[1]
-			if _cUp_ = "" or ring_find(_acChain_, _cUp_) > 0  exit  ok
-			_acChain_ + _cUp_
-			_cCur_ = _cUp_
+	def AncestryOf(ptClass)
+		vtChain = [ String(ptClass) ]
+		tCur = String(ptClass)
+		nGuard = 0
+		while nGuard < 40
+			nGuard++
+			xP = this.ParentsOf(tCur)
+			if Len(xP) = 0  exit  end
+			tUp = xP[1]
+			if tUp = "" or ring_find(vtChain, tUp) > 0  exit  end
+			vtChain + tUp
+			tCur = tUp
 		end
-		return _acChain_
-
+		return vtChain
+	end
 	# Returns the classes that name this class as a base, one level down.
 	#
 	#   pcClass    the class name, matched without regard to case
 	#   returns    a list of text; empty when none
 	#   see        DescendantsOf, ParentsOf
-	def SubclassesOf(pcClass)
-		_cC_ = StzLower("" + pcClass)
-		_acOut_ = []
-		_nLen_ = len(@acClasses)
-		for _i_ = 1 to _nLen_
-			_aP_ = @acClasses[_i_][2]
-			_nP_ = len(_aP_)
-			for _p_ = 1 to _nP_
-				if StzLower(_aP_[_p_]) = _cC_
-					_acOut_ + @acClasses[_i_][1]
-				ok
-			next
-		next
-		return _acOut_
-
+	def SubclassesOf(ptClass)
+		tC = StzLower(String(ptClass))
+		vtOut = []
+		nLen = Len(@vClasses)
+		for i = 1 to nLen
+			xP = @vClasses[i][2]
+			nP = Len(xP)
+			for p = 1 to nP
+				if StzLower(xP[p]) = tC
+					vtOut + @vClasses[i][1]
+				end
+			end
+		end
+		return vtOut
+	end
 	# Returns every class below a class, level by level, each once.
 	#
 	#   pcClass    the class name
 	#   returns    a list of text; empty when none
 	#   see        SubclassesOf, Cascade
-	def DescendantsOf(pcClass)
-		_acOut_ = []
-		_acFront_ = [ "" + pcClass ]
-		_nGuard_ = 0
-		while len(_acFront_) > 0 and _nGuard_ < 40
-			_nGuard_++
-			_acNext_ = []
-			_nF_ = len(_acFront_)
-			for _f_ = 1 to _nF_
-				_acSubs_ = This.SubclassesOf(_acFront_[_f_])
-				_nS_ = len(_acSubs_)
-				for _s_ = 1 to _nS_
-					if ring_find(_acOut_, _acSubs_[_s_]) = 0
-						_acOut_ + _acSubs_[_s_]
-						_acNext_ + _acSubs_[_s_]
-					ok
-				next
-			next
-			_acFront_ = _acNext_
+	def DescendantsOf(ptClass)
+		vtOut = []
+		vtFront = [ String(ptClass) ]
+		nGuard = 0
+		while Len(vtFront) > 0 and nGuard < 40
+			nGuard++
+			vtNext = []
+			nF = Len(vtFront)
+			for f = 1 to nF
+				vtSubs = this.SubclassesOf(vtFront[f])
+				nS = Len(vtSubs)
+				for s = 1 to nS
+					if ring_find(vtOut, vtSubs[s]) = 0
+						vtOut + vtSubs[s]
+						vtNext + vtSubs[s]
+					end
+				end
+			end
+			vtFront = vtNext
 		end
-		return _acOut_
-
+		return vtOut
+	end
 	# Returns the classes that define a method and the descendants that inherit it without redefining it.
 	#
 	#   pcMethod   the method name
@@ -473,74 +473,74 @@ class stzCodeGraph from stzObject
 	#   note       the keys are lower case when listed
 	#   see        OwnersOf, Cascade
 	#@ aka  IMPACT: classes defining the method + every descendant that INHERITS it (does not redefine).
-	def ImpactOf(pcMethod)
-		_acOwners_ = This.OwnersOf(pcMethod)
-		_acInherited_ = []
-		_nO_ = len(_acOwners_)
-		for _i_ = 1 to _nO_
-			_acDesc_ = This.DescendantsOf(_acOwners_[_i_])
-			_nD_ = len(_acDesc_)
-			for _j_ = 1 to _nD_
-				if ring_find(_acOwners_, _acDesc_[_j_]) = 0 and
-				   ring_find(_acInherited_, _acDesc_[_j_]) = 0
-					if ring_find(This.MethodsOf(_acDesc_[_j_]), pcMethod) = 0
-						_acInherited_ + _acDesc_[_j_]
-					ok
-				ok
-			next
-		next
-		return [ :owners = _acOwners_, :inheritedBy = _acInherited_ ]
-
+	def ImpactOf(ptMethod)
+		vtOwners = this.OwnersOf(ptMethod)
+		vtInherited = []
+		nO = Len(vtOwners)
+		for i = 1 to nO
+			vtDesc = this.DescendantsOf(vtOwners[i])
+			nD = Len(vtDesc)
+			for j = 1 to nD
+				if ring_find(vtOwners, vtDesc[j]) = 0 and
+				   ring_find(vtInherited, vtDesc[j]) = 0
+					if ring_find(this.MethodsOf(vtDesc[j]), ptMethod) = 0
+						vtInherited + vtDesc[j]
+					end
+				end
+			end
+		end
+		return [ [:owners, vtOwners], [:inheritedBy, vtInherited] ]
+	end
 	# Returns how far a change to a class reaches: its method count, its descendants and how many they are.
 	#
 	#   pcClass    the class name
 	#   returns    a hashlist with the keys class, methodsTouched, descendants and blastRadius
 	#   note       the keys are lower case when listed
 	#   see        DescendantsOf, ImpactOf
-	def Cascade(pcClass)
-		_acDesc_ = This.DescendantsOf(pcClass)
+	def Cascade(ptClass)
+		vtDesc = this.DescendantsOf(ptClass)
 		return [
-			:class = "" + pcClass,
-			:methodsTouched = len(This.MethodsOf(pcClass)),
-			:descendants = _acDesc_,
-			:blastRadius = len(_acDesc_)
+			[:class, String(ptClass)],
+			[:methodsTouched, Len(this.MethodsOf(ptClass))],
+			[:descendants, vtDesc],
+			[:blastRadius, Len(vtDesc)]
 		]
-
+	end
 	# TRUE if calls were scanned, which only a real parse such as tree-sitter provides.
 	#
 	#   returns    1 or 0
 	#   see        CallEdges, DeadCode
 	#@ aka  -- CALL edges (present only with a real-parse backend) ---------------
-	def HasCallEdges()
+	def HasCallEdges
 		return @bHasCalls
-
+	end
 	# Returns every recorded call as a pair of caller and callee.
 	#
 	#   returns    a list of [ caller, callee ] pairs
 	#   note       the Ring subclass answers triples of class, method and callee
 	#   see        CallersOf, CalleesOf
-	def CallEdges()
-		return @aCalls
-
+	def CallEdges
+		return @vCalls
+	end
 	# Returns the functions and methods that call a name, each once.
 	#
 	#   pcCallee   the called name, matched without regard to case
 	#   returns    a list of text; empty when none
 	#   note       the Ring subclass answers hashlists with the class and the method
 	#   see        CalleesOf, DeadCode
-	def CallersOf(pcCallee)
-		_cC_ = StzLower("" + pcCallee)
-		_ac_ = []
-		_n_ = len(@aCalls)
-		for _i_ = 1 to _n_
-			if StzLower(@aCalls[_i_][2]) = _cC_
-				if @aCalls[_i_][1] != "" and ring_find(_ac_, @aCalls[_i_][1]) = 0
-					_ac_ + @aCalls[_i_][1]
-				ok
-			ok
-		next
-		return _ac_
-
+	def CallersOf(ptCallee)
+		tC = StzLower(String(ptCallee))
+		vAc = []
+		nN = Len(@vCalls)
+		for i = 1 to nN
+			if StzLower(@vCalls[i][2]) = tC
+				if @vCalls[i][1] != "" and ring_find(vAc, @vCalls[i][1]) = 0
+					vAc + @vCalls[i][1]
+				end
+			end
+		end
+		return vAc
+	end
 	# Returns the names that a function or method calls, each once.
 	#
 	#   pcCaller   the calling name, matched without regard to case
@@ -548,35 +548,35 @@ class stzCodeGraph from stzObject
 	#   warning    the Ring subclass takes a second argument, so a call with one argument raises
 	#              error R19 there
 	#   see        CallersOf, CyclicCalls
-	def CalleesOf(pcCaller)
-		_cC_ = StzLower("" + pcCaller)
-		_ac_ = []
-		_n_ = len(@aCalls)
-		for _i_ = 1 to _n_
-			if StzLower(@aCalls[_i_][1]) = _cC_
-				if ring_find(_ac_, @aCalls[_i_][2]) = 0
-					_ac_ + @aCalls[_i_][2]
-				ok
-			ok
-		next
-		return _ac_
-
-	def _AllDefinedNames()
-		_ac_ = []
-		_n_ = len(@aFunctions)
-		for _i_ = 1 to _n_
-			if ring_find(_ac_, @aFunctions[_i_][1]) = 0
-				_ac_ + @aFunctions[_i_][1]
-			ok
-		next
-		_n_ = len(@aMethods)
-		for _i_ = 1 to _n_
-			if ring_find(_ac_, @aMethods[_i_][2]) = 0
-				_ac_ + @aMethods[_i_][2]
-			ok
-		next
-		return _ac_
-
+	def CalleesOf(ptCaller)
+		tC = StzLower(String(ptCaller))
+		vAc = []
+		nN = Len(@vCalls)
+		for i = 1 to nN
+			if StzLower(@vCalls[i][1]) = tC
+				if ring_find(vAc, @vCalls[i][2]) = 0
+					vAc + @vCalls[i][2]
+				end
+			end
+		end
+		return vAc
+	end
+	def _AllDefinedNames
+		vAc = []
+		nN = Len(@vFunctions)
+		for i = 1 to nN
+			if ring_find(vAc, @vFunctions[i][1]) = 0
+				vAc + @vFunctions[i][1]
+			end
+		end
+		nN = Len(@xMethods)
+		for i = 1 to nN
+			if ring_find(vAc, @xMethods[i][2]) = 0
+				vAc + @xMethods[i][2]
+			end
+		end
+		return vAc
+	end
 	# Returns the defined functions and methods that no recorded call reaches, except the double-underscore ones.
 	#
 	#   returns    a list of text
@@ -584,74 +584,74 @@ class stzCodeGraph from stzObject
 	#   warning    raises an error when no call edges were scanned, rather than guess
 	#   see        CallersOf, CyclicCalls
 	#@ aka  every DEFINED function/method that NO recorded call reaches (a dead-code candidate). dunder methods are runtime entry points, never dead. Name- based over the call edges -- honest about dynamic dispatch (a call through a variable can't be seen), so it names candidates, not proof.
-	def DeadCode()
-		if NOT @bHasCalls
-			stzraise("DeadCode() needs CALL edges -- use a real-parse backend (tree-sitter / ...FromSourceTS). A declaration-only graph has no call edges; refusing rather than guessing (LAW 3).")
-		ok
-		_aDefs_ = This._AllDefinedNames()
-		_acDead_ = []
-		_nD_ = len(_aDefs_)
-		for _i_ = 1 to _nD_
-			_cName_ = _aDefs_[_i_]
-			if StzLeft(_cName_, 2) = "__"
+	def DeadCode
+		if not @bHasCalls
+			StzRaise("DeadCode() needs CALL edges -- use a real-parse backend (tree-sitter / ...FromSourceTS). A declaration-only graph has no call edges; refusing rather than guessing (LAW 3).")
+		end
+		xDefs = this._AllDefinedNames()
+		vtDead = []
+		nD = Len(xDefs)
+		for i = 1 to nD
+			tName = xDefs[i]
+			if StzLeft(tName, 2) = "__"
 				loop
-			ok
-			if len(This.CallersOf(_cName_)) = 0
-				if ring_find(_acDead_, _cName_) = 0
-					_acDead_ + _cName_
-				ok
-			ok
-		next
-		return _acDead_
-
+			end
+			if Len(this.CallersOf(tName)) = 0
+				if ring_find(vtDead, tName) = 0
+					vtDead + tName
+				end
+			end
+		end
+		return vtDead
+	end
 	# Returns the defined functions and methods that can reach themselves through calls, directly or through others.
 	#
 	#   returns    a list of text
 	#   warning    raises an error when no call edges were scanned, rather than guess
 	#   see        DeadCode, CallEdges
 	#@ aka  every DEFINED function/method that can reach ITSELF through >=1 call (i.e. participates in a call cycle, direct or indirect recursion).
-	def CyclicCalls()
-		if NOT @bHasCalls
-			stzraise("CyclicCalls() needs CALL edges -- use a real-parse backend (tree-sitter / ...FromSourceTS). Refusing rather than guessing (LAW 3).")
-		ok
-		_aDefs_ = This._AllDefinedNames()
-		_acCyclic_ = []
-		_nD_ = len(_aDefs_)
-		for _i_ = 1 to _nD_
-			if This._Reaches(_aDefs_[_i_], _aDefs_[_i_])
-				_acCyclic_ + _aDefs_[_i_]
-			ok
-		next
-		return _acCyclic_
-
-	# can pcFrom reach pcTarget through >= 1 call edge? (BFS over callees)
-	def _Reaches(pcFrom, pcTarget)
-		_cTgt_ = StzLower("" + pcTarget)
-		_acSeen_ = []
-		_acFront_ = This.CalleesOf(pcFrom)
-		_nGuard_ = 0
-		while len(_acFront_) > 0 and _nGuard_ < 2000
-			_nGuard_++
-			_acNext_ = []
-			_nF_ = len(_acFront_)
-			for _f_ = 1 to _nF_
-				_cN_ = _acFront_[_f_]
-				if StzLower(_cN_) = _cTgt_
-					return 1
-				ok
-				if ring_find(_acSeen_, _cN_) = 0
-					_acSeen_ + _cN_
-					_acCallees_ = This.CalleesOf(_cN_)
-					_nC_ = len(_acCallees_)
-					for _c_ = 1 to _nC_
-						_acNext_ + _acCallees_[_c_]
-					next
-				ok
-			next
-			_acFront_ = _acNext_
+	def CyclicCalls
+		if not @bHasCalls
+			StzRaise("CyclicCalls() needs CALL edges -- use a real-parse backend (tree-sitter / ...FromSourceTS). Refusing rather than guessing (LAW 3).")
 		end
-		return 0
-
+		xDefs = this._AllDefinedNames()
+		vtCyclic = []
+		nD = Len(xDefs)
+		for i = 1 to nD
+			if this._Reaches(xDefs[i], xDefs[i])
+				vtCyclic + xDefs[i]
+			end
+		end
+		return vtCyclic
+	end
+	# can pcFrom reach pcTarget through >= 1 call edge? (BFS over callees)
+	def _Reaches(ptFrom, ptTarget)
+		tTgt = StzLower(String(ptTarget))
+		vtSeen = []
+		vtFront = this.CalleesOf(ptFrom)
+		nGuard = 0
+		while Len(vtFront) > 0 and nGuard < 2000
+			nGuard++
+			vtNext = []
+			nF = Len(vtFront)
+			for f = 1 to nF
+				tN = vtFront[f]
+				if StzLower(tN) = tTgt
+					return true
+				end
+				if ring_find(vtSeen, tN) = 0
+					vtSeen + tN
+					vtCallees = this.CalleesOf(tN)
+					nC = Len(vtCallees)
+					for c = 1 to nC
+						vtNext + vtCallees[c]
+					end
+				end
+			end
+			vtFront = vtNext
+		end
+		return false
+	end
 	# Returns the root, the language and the counts of classes, methods, functions, imports and inheritance edges.
 	#
 	#   returns    a hashlist with the keys root, language, classes, methods, functions, imports and
@@ -659,19 +659,21 @@ class stzCodeGraph from stzObject
 	#   note       the keys are lower case when listed; the Ring subclass reports calledges as well
 	#   warning    raises the abstract error on stzCodeGraph itself, because it asks the language
 	#   see        Language, GraphQ
-	def Stats()
+	def Stats
 		return [
-			:root = @cRoot,
-			:language = This.Language(),
-			:classes = len(@acClasses),
-			:methods = len(@aMethods),
-			:functions = len(@aFunctions),
-			:imports = len(@aImports),
-			:inheritsEdges = @oGraph.EdgeCount()
+			[:root, @tRoot],
+			[:language, this.Language()],
+			[:classes, Len(@vClasses)],
+			[:methods, Len(@xMethods)],
+			[:functions, Len(@vFunctions)],
+			[:imports, Len(@vImports)],
+			[:inheritsEdges, @oGraph.EdgeCount()]
 		]
-
+	end
 	#-- internals ---------------------------------------------------------
 
-	def _Slice(pcS, nA, nB)
-		if nB < nA  return ""  ok
-		return StzMid(pcS, nA, nB - nA + 1)
+	def _Slice(ptS, pxA, pxB)
+		if pxB < pxA  return ""  end
+		return StzMid(ptS, pxA, pxB - pxA + 1)
+	end
+end

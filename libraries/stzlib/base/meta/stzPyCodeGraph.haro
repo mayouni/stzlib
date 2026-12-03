@@ -1,0 +1,371 @@
+# stzPyCodeGraph -- PYTHON as a code graph (a peer language on the tree-sitter
+# substrate). Inherits the whole query surface (classes, methods, multiple-
+# inheritance chains, impact, cascade, call edges, DeadCode, CyclicCalls)
+# from stzCodeGraph; adds only Python's OWN identity:
+#   Language()/FileExtension()  -- "python" / ".py"
+#   the INDENTATION FLOOR       -- a self-contained, no-dependency structural
+#                                  scan (declaration graph only), the default
+#                                  for `new stzPyCodeGraph(path/source)`
+#   the PYTHON-ast backend      -- shells to a system Python via async spawn
+#                                  (a fallback where the engine grammar isn't
+#                                  built; same real parse + call edges)
+# The PREFERRED real parse is tree-sitter in the engine (no runtime):
+#   StzPyCodeGraphFromSourceTS / StzPyCodeGraphTS (inherited scan).
+#
+#   oPG = new stzPyCodeGraph("path/to/pkg")     # a dir (indentation floor)
+#   oPG = StzPyCodeGraphFromSource(cPySource)   # a source string (floor)
+#   oPG = StzPyCodeGraphFromSourceTS(cSource)   # tree-sitter (real parse)
+#   ? oPG.OwnersOf("speak")  ? oPG.AncestryOf("Puppy")  ? oPG.Cascade("Animal")
+
+$tStzPyExe = "python"     # override if the interpreter is named differently
+
+func StzPyCodeGraphQ(ptRootPath)
+	return new stzPyCodeGraph(ptRootPath)
+end
+func StzPyCodeGraphFromSource(ptSource)
+	oG = new stzPyCodeGraph("")
+	oG.ScanSource(ptSource, "<source>")
+	oG.BuildGraph()
+	return oG
+end
+func StzPyCodeGraphFromSourceTS(ptSource)
+	oG = new stzPyCodeGraph("")
+	oG.ScanSourceViaTreeSitter(ptSource, "<source>")
+	oG.BuildGraph()
+	return oG
+end
+func StzPyCodeGraphTS(ptRootPath)
+	oG = new stzPyCodeGraph("")
+	oG.SetRoot(ptRootPath)
+	oG._ScanViaTreeSitter(ptRootPath)
+	oG.BuildGraph()
+	return oG
+end
+# --- the Python-ast backend (needs Python on PATH) ---------------------
+
+func StzPyExe
+	return $tStzPyExe
+end
+# Is a usable Python interpreter reachable? (spawn `python --version`.)
+func StzPyAstAvailable
+	oRct = new stzReactor()
+	oRct.Spawn([ StzPyExe(), "--version" ], 5000)
+	return oRct.SpawnLastStatus() = 0
+end
+func StzPyCodeGraphFromSourceAst(ptSource)
+	oG = new stzPyCodeGraph("")
+	oG.ScanSourceViaAst(ptSource, "<source>")
+	oG.BuildGraph()
+	return oG
+end
+func StzPyCodeGraphAst(ptRootPath)
+	oG = new stzPyCodeGraph("")
+	oG.SetRoot(ptRootPath)
+	oG._ScanViaAst(ptRootPath)
+	oG.BuildGraph()
+	return oG
+end
+
+# Holds Python source as a code graph: its classes, methods with multiple inheritance, functions and imports.
+#
+# A sibling of stzJsCodeGraph under stzCodeGraph, which gives it the whole query surface (owners,
+# ancestry, impact, cascade, call edges, dead code, cyclic calls). It adds Python's own identity and
+# three ways to read source: the indentation floor, a structural scan with no dependency that finds
+# declarations only; tree-sitter in the engine, through StzPyCodeGraphFromSourceTS, which is the
+# preferred real parse with call edges; and Python's own ast, through a spawned interpreter, as a
+# fallback where the grammar is not built.
+#
+#   receiver   o1 = StzPyCodeGraphFromSource("class Animal:" + nl + "    def speak(self):" + nl + "
+#              return 1" + nl + "class Puppy(Animal):" + nl + "    def fetch(self):" + nl + "
+#              return 2" + nl)
+#   example    ? o1.Language()
+#              #--> python
+#              ? @@( o1.Classes() )
+#              #--> [ "Animal", "Puppy" ]
+#              ? @@( o1.AncestryOf("Puppy") )
+#              #--> [ "Puppy", "Animal" ]
+#              ? @@( o1.OwnersOf("fetch") )
+#              #--> [ "Puppy" ]
+#   see        stzCodeGraph, stzJsCodeGraph, stzRingCodeGraph
+class stzPyCodeGraph from stzCodeGraph
+
+	# Builds a Python code graph, scanning a folder of .py files with the indentation floor when a path is given.
+	#
+	#   pcRootPath   the folder to scan, or an empty text for an empty graph to fill with ScanSource
+	#   returns      nothing; the object is built
+	#   note         a path that is not a folder raises the file-system error of dir
+	#   warning      the floor is a structural scan with no dependency and no call edges; use
+	#                StzPyCodeGraphFromSourceTS for a real parse with call edges
+	#   see          ScanSource, Language
+	#@ aka  the indentation floor is the default backend for a path/source ctor
+	def init(ptRootPath)
+		super.init(ptRootPath)
+		if ptRootPath != ""
+			this._Scan(ptRootPath)
+			this.BuildGraph()
+		end
+	end
+	# Returns the name of the language this graph models.
+	#
+	#   returns    the text python
+	#   see        FileExtension
+	def Language
+		return "python"
+	end
+	# Returns the file extension of the source files it scans, with the dot.
+	#
+	#   returns    the text .py
+	#   see        Language
+	def FileExtension
+		return ".py"
+	end
+	# Parses a Python source text with Python's own ast, through a spawned interpreter, and adds what it finds, calls included.
+	#
+	#   pcSource   the Python source text
+	#   pcFile     the file name recorded for what it finds
+	#   returns    nothing; call BuildGraph afterwards
+	#   note       not run when this was documented: it spawns a system interpreter; the backend is
+	#              read from the code
+	#   warning    raises an error naming the exit status when no Python interpreter is reachable on
+	#              the path, and never falls back to the indentation floor
+	#   see        ScanSource, init
+	#@ aka  -- the PYTHON-ast backend (real parse + call edges, via async spawn) --
+	def ScanSourceViaAst(ptSource, ptFile)
+		tDrv = TempName()
+		tSrc = TempName()
+		Write(tDrv, this._AstDriver())
+		Write(tSrc, String(ptSource))
+		oReactor = new stzReactor()
+		tOut = oReactor.Spawn([ StzPyExe(), tDrv, tSrc ], 15000)
+		nStat = oReactor.SpawnLastStatus()
+		Remove(tDrv)
+		Remove(tSrc)
+		if nStat != 0
+			StzRaise("Python AST backend failed (exit " + String(nStat) + "). Is '" +
+				StzPyExe() + "' on PATH? Use tree-sitter (StzPyCodeGraphFromSourceTS) " +
+				"or the indentation floor (new stzPyCodeGraph).")
+		end
+		this._IngestAstLines(tOut, ptFile)
+	end
+	def _ScanViaAst(ptPath)
+		xEntries = Dir(ptPath)
+		nLen = Len(xEntries)
+		for i = 1 to nLen
+			tName = xEntries[i][1]
+			if xEntries[i][2]
+				if tName != "." and tName != ".."
+					this._ScanViaAst(ptPath + "/" + tName)
+				end
+			else
+				if StzLower(StzRight(tName, 3)) = ".py"
+					this.ScanSourceViaAst(Read(ptPath + "/" + tName),
+						ptPath + "/" + tName)
+				end
+			end
+		end
+	end
+	# The Python driver, emitted to a temp file and run by the interpreter.
+	# Built as an nl-joined list of one-line literals (Ring has no reliable
+	# multi-line string); chr(10) inside Python keeps every line quote-safe.
+	# Python is indentation-sensitive, so the leading spaces are load-bearing.
+	def _AstDriver
+		vA = []
+		vA + 'import ast, sys'
+		vA + 'src = open(sys.argv[1], "r", encoding="utf-8").read()'
+		vA + 'try:'
+		vA + '    tree = ast.parse(src)'
+		vA + 'except SyntaxError as e:'
+		vA + '    sys.stdout.write("ERROR|" + str(e).replace("|", " ") + chr(10)); sys.exit(0)'
+		vA + 'def bn(b):'
+		vA + '    if isinstance(b, ast.Name): return b.id'
+		vA + '    if isinstance(b, ast.Attribute):'
+		vA + '        p = []; c = b'
+		vA + '        while isinstance(c, ast.Attribute): p.append(c.attr); c = c.value'
+		vA + '        if isinstance(c, ast.Name): p.append(c.id)'
+		vA + '        return ".".join(reversed(p))'
+		vA + '    return None'
+		vA + 'def cn(n):'
+		vA + '    f = n.func'
+		vA + '    if isinstance(f, ast.Name): return f.id'
+		vA + '    if isinstance(f, ast.Attribute): return f.attr'
+		vA + '    return None'
+		vA + 'out = []'
+		vA + 'class V(ast.NodeVisitor):'
+		vA + '    def __init__(s): s.cls = []; s.fn = []'
+		vA + '    def visit_ClassDef(s, n):'
+		vA + '        bs = [x for x in (bn(b) for b in n.bases) if x]'
+		vA + '        out.append("CLASS|" + n.name + "|" + ",".join(bs) + "|" + str(n.lineno))'
+		vA + '        s.cls.append(n.name); s.generic_visit(n); s.cls.pop()'
+		vA + '    def _f(s, n):'
+		vA + '        c = s.cls[-1] if s.cls else ""'
+		vA + '        if c: out.append("METHOD|" + c + "|" + n.name + "|" + str(n.lineno))'
+		vA + '        elif not s.fn: out.append("FUNC|" + n.name + "|" + str(n.lineno))'
+		vA + '        s.fn.append(n.name); sv = s.cls; s.cls = []'
+		vA + '        s.generic_visit(n); s.cls = sv; s.fn.pop()'
+		vA + '    def visit_FunctionDef(s, n): s._f(n)'
+		vA + '    def visit_AsyncFunctionDef(s, n): s._f(n)'
+		vA + '    def visit_Import(s, n):'
+		vA + '        for a in n.names: out.append("IMPORT|" + a.name)'
+		vA + '    def visit_ImportFrom(s, n):'
+		vA + '        if n.module: out.append("IMPORT|" + n.module)'
+		vA + '        s.generic_visit(n)'
+		vA + '    def visit_Call(s, n):'
+		vA + '        c = cn(n)'
+		vA + '        if c: out.append("CALL|" + (s.fn[-1] if s.fn else "") + "|" + c)'
+		vA + '        s.generic_visit(n)'
+		vA + 'V().visit(tree)'
+		vA + 'sys.stdout.write(chr(10).join(out) + chr(10))'
+		return JoinXT(vA, Char(10))
+	end
+	#-- the INDENTATION FLOOR (self-contained, no dependency) --------------
+	# 'class Name(Bases):' opens a scope, 'def'/'async def' lines more
+	# indented than the class header are its methods, defs at column 0 are
+	# module functions, 'import'/'from x import' are dependency edges.
+	# Handles MULTIPLE INHERITANCE. Declaration graph only (no call edges).
+
+	def _Scan(ptPath)
+		xEntries = Dir(ptPath)
+		nLen = Len(xEntries)
+		for i = 1 to nLen
+			tName = xEntries[i][1]
+			if xEntries[i][2]    # a folder
+				if tName != "." and tName != ".."
+					this._Scan(ptPath + "/" + tName)
+				end
+			else
+				if StzLower(StzRight(tName, 3)) = ".py"
+					this.ScanSource(Read(ptPath + "/" + tName), ptPath + "/" + tName)
+				end
+			end
+		end
+	end
+	# Scans one Python source text with the indentation floor and adds its classes, methods, functions and imports to the graph.
+	#
+	#   pcSource   the Python source text
+	#   pcFile     the file name recorded for what it finds
+	#   returns    nothing; call BuildGraph afterwards
+	#   note       reads class headers with several bases, def and async def, and import and from
+	#              lines; it records no call edges
+	#   see        ScanSourceViaAst, init
+	def ScanSource(ptSource, ptFile)
+		vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+		nLen = Len(vtLines)
+		tCurClass = ""
+		nClassIndent = -1
+		for i = 1 to nLen
+			tRaw = StzReplace(vtLines[i], Char(9), "    ")   # tab -> 4 sp
+			tL = ring_trim(tRaw)
+			if tL = "" or StzLeft(tL, 1) = "#"
+				loop   # blank / comment: does not close a class scope
+			end
+			nIndent = this._IndentOf(tRaw)
+
+			# a line at or below the class header indent closes the scope
+			if tCurClass != "" and nIndent <= nClassIndent
+				tCurClass = ""
+				nClassIndent = -1
+			end
+
+			if StzLower(StzLeft(tL, 6)) = "class "
+				xCls = this._ParseClassHeader(tL)
+				if xCls[1] != ""
+					@vClasses + [ xCls[1], xCls[2], ptFile ]
+					tCurClass = xCls[1]
+					nClassIndent = nIndent
+				end
+			elseif this._IsDef(tL)
+				tM = this._DefName(tL)
+				if tM != ""
+					if tCurClass != "" and nIndent > nClassIndent
+						@xMethods + [ tCurClass, tM, ptFile, i ]
+					elseif nIndent = 0
+						@vFunctions + [ tM, ptFile, i ]
+					end
+				end
+			elseif StzLower(StzLeft(tL, 7)) = "import "
+				this._RecordImports(StzMidToEnd(tL, 8), ptFile)
+			elseif StzLower(StzLeft(tL, 5)) = "from "
+				vImp = StzFind(" import ", tL)
+				if Len(vImp) > 0
+					tMod = ring_trim(this._Slice(tL, 6, vImp[1] - 1))
+					@vImports + [ ptFile, tMod ]
+				end
+			end
+		end
+	end
+	def _IndentOf(ptRaw)
+		nN = 0
+		nLen = Len(ptRaw)
+		for k = 1 to nLen
+			if ptRaw[k] = " "
+				nN++
+			else
+				exit
+			end
+		end
+		return nN
+	end
+	def _IsDef(ptTrimmed)
+		if StzLower(StzLeft(ptTrimmed, 4)) = "def "
+			return true
+		end
+		if StzLower(StzLeft(ptTrimmed, 10)) = "async def "
+			return true
+		end
+		return false
+	end
+	def _DefName(ptTrimmed)
+		tD = ptTrimmed
+		if StzLower(StzLeft(tD, 6)) = "async "
+			tD = ring_trim(StzMidToEnd(tD, 7))
+		end
+		tD = ring_trim(StzMidToEnd(tD, 5))   # after "def "
+		vP = StzFind("(", tD)
+		if Len(vP) = 0
+			return ""
+		end
+		return ring_trim(this._Slice(tD, 1, vP[1] - 1))
+	end
+	# 'class Name(A, B):' -> [ "Name", [ "A", "B" ] ]; 'class Name:' -> [Name,[]]
+	def _ParseClassHeader(ptTrimmed)
+		tRest = ring_trim(StzMidToEnd(ptTrimmed, 7))   # after "class "
+		tName = ""
+		vBases = []
+		vP = StzFind("(", tRest)
+		if Len(vP) > 0
+			tName = ring_trim(this._Slice(tRest, 1, vP[1] - 1))
+			vC = StzFind(")", tRest)
+			if Len(vC) > 0
+				tInside = this._Slice(tRest, vP[1] + 1, vC[1] - 1)
+				vtB = StzSplit(tInside, ",")
+				nB = Len(vtB)
+				for b = 1 to nB
+					tB = ring_trim(vtB[b])
+					# skip keyword bases like metaclass=... and empty
+					if tB != "" and Len(StzFind("=", tB)) = 0
+						vBases + tB
+					end
+				end
+			end
+		else
+			# 'class Name:' -- strip a trailing colon
+			tName = ring_trim(StzReplace(tRest, ":", ""))
+		end
+		return [ tName, vBases ]
+	end
+	def _RecordImports(ptRest, ptFile)
+		# 'import a, b.c as x' -> modules a and b.c
+		vtP = StzSplit(ptRest, ",")
+		nLen = Len(vtP)
+		for p = 1 to nLen
+			tItem = ring_trim(vtP[p])
+			vAs = StzFind(" as ", tItem)
+			if Len(vAs) > 0
+				tItem = ring_trim(this._Slice(tItem, 1, vAs[1] - 1))
+			end
+			if tItem != ""
+				@vImports + [ ptFile, tItem ]
+			end
+		end
+	end
+end

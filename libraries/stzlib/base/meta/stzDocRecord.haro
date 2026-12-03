@@ -1,0 +1,860 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZDOCRECORD                   #
+#   An accelerative library for Ring applications, and more!    #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : stzDocRecord -- the library's REFERENCE      #
+#                  RECORD. It reads the doc-block above every    #
+#                  `def` and every `class` (DOCREFORM, see       #
+#                  base/doc/design/DOCREFORM_PROPOSAL.md), derives #
+#                  what the code and the grammar of names can     #
+#                  say, scores it, and exports the whole library  #
+#                  as ONE versioned, deterministic JSON file.     #
+#                  No model: a method's text is what its author   #
+#                  wrote, or what the code derives, and the       #
+#                  record says WHICH, field by field.             #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)        #
+#                                                              #
+#--------------------------------------------------------------#
+
+# THE BLOCK -- a comment run immediately above `def` (or `class`):
+#
+#     # Returns the positions of every occurrence of pcSubStr, as a list.   <- BRIEF
+#     #                                                                      <- bare # = end of brief
+#     # Optional detail paragraph.
+#     #
+#     #   pcSubStr   the text to look for        <- a field: '#', 2+ spaces, KEY, 2+ spaces, text
+#     #   returns    a list of numbers; [ ] when pcSubStr is absent
+#     #   note       case-sensitive; FindCS takes the flag
+#     #   see        FindFirst, FindNth, Contains
+#     #   example    ? Q("banana").Find("an")
+#     #              #--> [ 2, 4 ]
+#     def Find(pcSubStr)
+#
+# KEY is a parameter name of that very def, or one of: returns note warning
+# see example since status detour forms (a class block also takes receiver).
+# A line indented to the value column or deeper continues the field above.
+# Nothing else is syntax: an old one-line comment is a valid brief.
+
+# The export's working state. Ring only lets a function assign a `$` global
+# that already exists at file level, so they are born here.
+$xStzDocCls = []         # [ name, file, parent, firstLine, lastLine ] per class
+$vStzDocClsLow = []      # the lowercase class names
+$xStzDocOwnLow = []      # per class: the lowercase names of its own defs
+$xStzDocExt = []         # the extension table
+$vStzDocGlossName = []   # the parameter glossary: names ...
+$vStzDocGlossRole = []   # ... and roles
+$vStzDocRecCache = []    # [ classLower, records ] -- StzDocRecordOf
+$vStzDocFails = []       # the roots that failed checks 1-4 in the last export: [ key, c1, c2, c3, c4 ] -- the doc gate reads it
+
+# --- the closed list of keys ---------------------------------------------
+func _StzDocKeys
+	return [ "returns", "note", "warning", "see", "example", "since",
+	         "status", "detour", "forms", "receiver" ]
+end
+# The extensions of a method name, library-owned data (the grammar of names:
+# base/doc/narrations/stz-functions-as-linguistic-expressions.md). Longest
+# first, so QRT is read before Q. [ code, spelling as written, what it adds ].
+func _StzDocExtensions
+	return [
+		[ "QQQ",    "QQQ",    "chains on the most specific type of object (the Q ladder)" ],
+		[ "QRT",    "QRT",    "returns the result as an object of the requested type" ],
+		[ "XTT",    "XTT",    "a further extended form, after XT" ],
+		[ "EXCEPT", "Except", "takes exceptions, what to leave out" ],
+		[ "MANY",   "Many",   "works on a collection of items instead of one" ],
+		[ "QQ",     "QQ",     "chains on the next, more specific type of object (the Q ladder)" ],
+		[ "QC",     "QC",     "chains on a copy, so the original object stays unchanged" ],
+		[ "CS",     "CS",     "takes a case-sensitivity flag" ],
+		[ "ST",     "ST",     "takes the position to start from" ],
+		[ "IB",     "IB",     "takes bounds that are included" ],
+		[ "XT",     "XT",     "the extended form: more parameters than the base method" ],
+		[ "ZZ",     "ZZ",     "returns positions as sections, [start, end]" ],
+		[ "WF",     "WF",     "selects by a condition, with the expressive keywords (@NextItem, @PreviousItem)" ],
+		[ "Q",      "Q",      "does what the method does, then returns the object, so the call can be chained" ],
+		[ "Z",      "Z",      "includes the position in what it returns" ],
+		[ "W",      "W",      "selects by a condition" ],
+		[ "D",      "D",      "takes a direction, forward or backward" ],
+		[ "F",      "F",      "takes a function (the condition or the update is given as a function)" ],
+		[ "U",      "U",      "returns the result without duplication" ]
+	]
+end
+# --- small text helpers --------------------------------------------------
+# Number of leading blanks of a comment text (a tab counts as 4).
+func _StzDocIndent(ptText)
+	nN = 0
+	nL = Len(ptText)
+	for i = 1 to nL
+		if ptText[i] = " "
+			nN++
+		elseif ptText[i] = Char(9)
+			nN += 4
+		else
+			exit
+		end
+	end
+	return nN
+end
+# Cut a text at column pnCol (the first pnCol blanks of width), keeping the rest.
+func _StzDocFromCol(ptText, pnCol)
+	nN = 0
+	nL = Len(ptText)
+	for i = 1 to nL
+		if nN >= pnCol
+			return Right(ptText, nL - i + 1)
+		end
+		if ptText[i] = " "
+			nN++
+		elseif ptText[i] = Char(9)
+			nN += 4
+		else
+			exit
+		end
+	end
+	return ring_trim(ptText)
+end
+# [ key, valueText, valueColumn ] when pcText (a comment text, '#' removed)
+# opens a field, else [ ].
+func _StzDocFieldStart(ptText, pvtParams)
+	nInd = _StzDocIndent(ptText)
+	if nInd < 2
+		return []
+	end
+	tB = ring_trim(ptText)
+	if tB = ""
+		return []
+	end
+	nL = Len(tB)
+	tTok = ""
+	for i = 1 to nL
+		if tB[i] = " " or tB[i] = Char(9)
+			exit
+		end
+		tTok += tB[i]
+	end
+	tKey = Lower(tTok)
+	bOk = (ring_find(_StzDocKeys(), tKey) > 0)
+	if not bOk
+		nP = Len(pvtParams)
+		for i = 1 to nP
+			if Lower(pvtParams[i]) = tKey
+				bOk = true
+				exit
+			end
+		end
+	end
+	if not bOk
+		return []
+	end
+	# the separator after the key: end of line, or 2+ blanks / a tab
+	nT = Len(tTok)
+	if nT = nL
+		return [ tTok, "", nInd + nT + 2 ]
+	end
+	nGap = 0
+	for i = nT + 1 to nL
+		if tB[i] = " "
+			nGap++
+		elseif tB[i] = Char(9)
+			nGap += 4
+		else
+			exit
+		end
+	end
+	if nGap < 2
+		return []
+	end
+	return [ tTok, ring_trim(Right(tB, nL - nT)), nInd + nT + nGap ]
+end
+# Parse a comment run (list of comment texts, '#' removed, blank comments kept
+# as "") into [ brief, paragraph, fields, legacy ], where fields is
+# [ [ kind, name, text ], ... ] and kind is "param" or the key.
+func _StzDocParseRun(pvtRun, pvtParams)
+	tBrief = ""
+	tPara = ""
+	vFields = []
+	tMode = "brief"
+	nValCol = 0
+	bLegacy = true
+	nR = Len(pvtRun)
+	for i = 1 to nR
+		tT = pvtRun[i]
+		tB = ring_trim(tT)
+		if tMode = "fields"
+			if tB = ""
+				loop
+			end
+			xFs = []
+			if _StzDocIndent(tT) < nValCol
+				xFs = _StzDocFieldStart(tT, pvtParams)
+			end
+			if Len(xFs) > 0
+				_StzDocAddField(vFields, xFs, pvtParams)
+				nValCol = xFs[3]
+			else
+				nF = Len(vFields)
+				if nF > 0
+					tCont = tB
+					if vFields[nF][1] = "example"
+						tCont = _StzDocFromCol(tT, nValCol)
+					end
+					if vFields[nF][3] != ""
+						if vFields[nF][1] = "example"
+							vFields[nF][3] += Char(10) + tCont
+						else
+							vFields[nF][3] += " " + tCont
+						end
+					else
+						vFields[nF][3] = tCont
+					end
+				end
+			end
+		else
+			xFs = _StzDocFieldStart(tT, pvtParams)
+			if Len(xFs) > 0
+				tMode = "fields"
+				bLegacy = false
+				_StzDocAddField(vFields, xFs, pvtParams)
+				nValCol = xFs[3]
+			elseif tB = ""
+				if tMode = "brief" and tBrief != ""
+					tMode = "para"
+					bLegacy = false
+				end
+			elseif tMode = "brief"
+				if tBrief != ""
+					tBrief += " "
+				end
+				tBrief += tB
+			else
+				if tPara != ""
+					tPara += " "
+				end
+				tPara += tB
+			end
+		end
+	end
+	# A legacy run (no separator, no field) that is longer than a brief may be:
+	# its first sentence is the brief, the rest the detail.
+	if bLegacy and StzLen(tBrief) > 140
+		nEnd = _StzDocSentenceEnd(tBrief)
+		if nEnd > 0 and nEnd < Len(tBrief)
+			tPara = ring_trim(Right(tBrief, Len(tBrief) - nEnd))
+			tBrief = ring_trim(Left(tBrief, nEnd))
+		end
+	end
+	return [ _StzDocCleanBrief(tBrief), tPara, vFields, bLegacy ]
+end
+func _StzDocAddField(pvFields, pvStart, pvtParams)
+	tKey = Lower(pvStart[1])
+	tKind = tKey
+	tName = ""
+	if ring_find(_StzDocKeys(), tKey) = 0
+		tKind = "param"
+		tName = pvStart[1]
+	end
+	pvFields + [ tKind, tName, pvStart[2] ]
+end
+# The position of the end of the first sentence ('.' followed by a blank and an
+# uppercase letter, or the last '.'), 0 if none.
+func _StzDocSentenceEnd(ptText)
+	nL = Len(ptText)
+	for i = 1 to nL - 2
+		if ptText[i] = "." and ptText[i + 1] = " "
+			xC = ptText[i + 2]
+			if xC != Lower(xC)
+				return i
+			end
+		end
+	end
+	return 0
+end
+# The brief as shown: the polish the harvest already applies (dash artefacts,
+# maintainer chatter), nothing else.
+func _StzDocCleanBrief(ptText)
+	return _StzPolishDesc(ring_trim(ptText))
+end
+# What a parsed run adds to a method's RETRIEVAL text (never to its description):
+# the detail paragraph, the parameter roles, the returns, the notes, the see-also.
+func _StzDocRetrievalExtra(pxRun)
+	# The detail paragraph is NOT folded in either: old multi-paragraph comments carry
+	# maintainer talk ("we make them stubs so the R3 misses resolve") whose words made an
+	# unrelated method win 'make it lower case'. The old harvest dropped everything before a
+	# lone # by accident; dropping it on purpose keeps Ask where it was.
+	tC = ""
+	# A brief is written in the third person (Removes ...), a question in the
+	# imperative (remove ...): the lexical retrieval matches whole words, so the
+	# base form of the opening verb is folded in here -- retrieval only, never shown.
+	# (Folding the two-word spelling of a compound, lowercase -> lower case, was tried and
+	# made Ask worse: it lifts every method that mentions the word.)
+	# The fields (returns, notes, see, parameters) are NOT folded in: they are read by
+	# a person, and their words dilute the score of the method they describe.
+	tC += " " + _StzDocImperative(pxRun[1])
+	return ring_trim(tC)
+end
+# --- reading a source file -----------------------------------------------
+func _StzDocLines(ptFile)
+	tSrc = Read(ptFile)
+	tSrc = StzReplace(tSrc, Char(13), "")
+	return Str2List(tSrc)
+end
+# TRUE for `class X` / `Class X` (not a comment, not inside a block comment)
+func _StzDocIsClassLine(ptTrim)
+	return Len(ptTrim) > 6 and Lower(Left(ptTrim, 6)) = "class " and
+	       SubStr(ptTrim, "{") = 0
+end
+func _StzDocIsPackageLine(ptTrim)
+	return Len(ptTrim) > 8 and Lower(Left(ptTrim, 8)) = "package "
+end
+# TRUE for a method-opening line: `def Name` or `func Name` (a function literal
+# `func c {` is not one).
+func _StzDocIsDefLine(ptTrim)
+	if SubStr(ptTrim, "{") > 0
+		return false
+	end
+	if Len(ptTrim) > 4 and Lower(Left(ptTrim, 4)) = "def "
+		return true
+	end
+	if Len(ptTrim) > 5 and Lower(Left(ptTrim, 5)) = "func "
+		return true
+	end
+	return false
+end
+# The parameter names of a def line, as written.
+func _StzDocParamsOf(ptTrim)
+	vOut = []
+	# a trailing comment may hold parentheses of its own (def IsFardi() # odd() and even())
+	nCm = SubStr(ptTrim, "#")
+	if nCm > 1
+		ptTrim = Left(ptTrim, nCm - 1)
+	end
+	nO = SubStr(ptTrim, "(")
+	if nO = 0
+		return vOut
+	end
+	# the parameter list ends at the parenthesis that closes the first one (balanced), not at the LAST one on the
+	# line: `def Width()   return @oStyle.Width()` is a one-line method whose body also holds parentheses
+	nC = 0
+	nL = Len(ptTrim)
+	nDepth = 0
+	for i = nO to nL
+		if ptTrim[i] = "("
+			nDepth++
+		elseif ptTrim[i] = ")"
+			nDepth--
+			if nDepth = 0
+				nC = i
+				exit
+			end
+		end
+	end
+	if nC = 0
+		# unbalanced (a default value with a stray parenthesis): keep the old reading, the last one on the line
+		for i = nL to nO + 1 step -1
+			if ptTrim[i] = ")"
+				nC = i
+				exit
+			end
+		end
+	end
+	if nC <= nO + 1
+		return vOut
+	end
+	tIn = SubStr(ptTrim, nO + 1, nC - nO - 1)
+	tCur = ""
+	nI = Len(tIn)
+	# a comma inside brackets or quotes belongs to a default value (`pa = [ 1, 2 ]`), not to the list of parameters;
+	# the NAME of a parameter is what stands before its `=` (`pcImage = ""` is the parameter pcImage)
+	nDepth = 0
+	tQuote = ""
+	for i = 1 to nI
+		xC = tIn[i]
+		if tQuote != ""
+			if xC = tQuote
+				tQuote = ""
+			end
+			tCur += xC
+			loop
+		end
+		if xC = Char(34) or xC = "'"
+			tQuote = xC
+			tCur += xC
+			loop
+		end
+		if xC = "(" or xC = "[" or xC = "{"
+			nDepth++
+		elseif xC = ")" or xC = "]" or xC = "}"
+			nDepth--
+		end
+		if xC = "," and nDepth <= 0
+			tCur = _StzDocParamName(tCur)
+			if tCur != ""
+				vOut + tCur
+			end
+			tCur = ""
+		else
+			tCur += xC
+		end
+	end
+	tCur = _StzDocParamName(tCur)
+	if tCur != ""
+		vOut + tCur
+	end
+	return vOut
+end
+# `pcImage = ""` -> pcImage ; `pa` -> pa
+func _StzDocParamName(ptParam)
+	xC = ring_trim(ptParam)
+	nEq = SubStr(xC, "=")
+	if nEq > 1
+		xC = ring_trim(Left(xC, nEq - 1))
+	end
+	return xC
+end
+# `return This.Name(args)` -> [ Name, [ args ] ], else [ ]. Any argument text is
+# accepted; the caller decides whether the call is a PURE forward.
+func _StzDocFwdParse(ptTrim)
+	tL = Lower(ptTrim)
+	if Left(tL, 12) != "return this."
+		return []
+	end
+	tRest = Right(ptTrim, Len(ptTrim) - 12)
+	nO = SubStr(tRest, "(")
+	if nO < 2
+		return []
+	end
+	tNm = ring_trim(Left(tRest, nO - 1))
+	nN = Len(tNm)
+	if nN = 0
+		return []
+	end
+	for i = 1 to nN
+		if not (IsAlnum(tNm[i]) or tNm[i] = "_")
+			return []
+		end
+	end
+	nR = Len(tRest)
+	nC = 0
+	for i = nR to nO + 1 step -1
+		if tRest[i] = ")"
+			nC = i
+			exit
+		end
+	end
+	if nC = 0
+		return []
+	end
+	if ring_trim(Right(tRest, nR - nC)) != ""
+		return []
+	end
+	vArgs = []
+	if nC > nO + 1
+		tIn = SubStr(tRest, nO + 1, nC - nO - 1)
+		tCur = ""
+		nI = Len(tIn)
+		for i = 1 to nI
+			if tIn[i] = ","
+				vArgs + ring_trim(tCur)
+				tCur = ""
+			else
+				tCur += tIn[i]
+			end
+		end
+		vArgs + ring_trim(tCur)
+	end
+	return [ tNm, vArgs ]
+end
+# One method record. Hashlist, every key present.
+func _StzDocNewMethod(ptName, pnLine)
+	return [ [:name, ptName], [:line, pnLine], [:params, []], [:section, ""],
+	         [:brief, ""], [:para, ""], [:fields, []], [:aka, ""], [:legacy, 1],
+	         [:adjacent, 1], [:fwd, ""], [:fwdpure, 0], [:hasreturn, 0], [:fwdargs, []] ]
+end
+# Scan lines [pnStart, pnEnd] of a class body into method records (public AND
+# private: the private names are needed to judge a forward). The doc run is the
+# comment lines above a def (blank lines do not break it, code does -- the same
+# tolerance the harvest has always had; `adjacent` records whether a blank
+# line separated them, the gate asks for none).
+func _StzDocScanRange(pvtLines, pnStart, pnEnd)
+	vOut = []
+	vtRun = []
+	tAka = ""
+	tSection = ""
+	bBlock = false
+	bGap = false
+	# the body of the method being read, gathered line by line (one pass)
+	nCur = 0
+	nCode = 0
+	tFirst = ""
+	bRet = false
+	nLen = Len(pvtLines)
+	if pnEnd > nLen
+		pnEnd = nLen
+	end
+	for i = pnStart to pnEnd
+		tT = ring_trim(pvtLines[i])
+		if bBlock
+			if SubStr(tT, "*/") > 0
+				bBlock = false
+			end
+			loop
+		end
+		if Left(tT, 2) = "/*"
+			if SubStr(tT, "*/") = 0
+				bBlock = true
+			end
+			vtRun = []
+			tAka = ""
+			loop
+		end
+		if tT = ""
+			if Len(vtRun) > 0
+				bGap = true
+			end
+			loop
+		end
+		if Left(tT, 1) = "#"
+			tL8 = Lower(Left(tT, 8))
+			if Left(tL8, 5) = "#todo" or Left(tL8, 8) = "#warning" or
+			   Left(tT, 2) = "#<" or Left(tT, 2) = "#>"
+				loop
+			end
+			if Left(tT, 2) = "#@"
+				tAka += _StzInfoTagText(tT)
+				loop
+			end
+			# a boxed line (a border or a section title) is at least two marks long;
+			# a lone # is an empty comment line, the separator inside a doc block
+			if Len(tT) >= 2 and Right(tT, 1) = "#"
+				tIn = ""
+				if Len(tT) >= 3
+					tIn = ring_trim(SubStr(tT, 2, Len(tT) - 2))
+				end
+				tTitle = _StzSectionTitle(tIn)
+				if tTitle != ""
+					tSection = tTitle
+				end
+				vtRun = []
+				bGap = false
+				loop
+			end
+			if Left(ring_trim(Right(tT, Len(tT) - 1)), 3) = "---"
+				loop
+			end
+			# the raw line keeps its blanks (indentation carries the field syntax)
+			tRaw = pvtLines[i]
+			nHash = SubStr(tRaw, "#")
+			vtRun + Right(tRaw, Len(tRaw) - nHash)
+			bGap = false
+			loop
+		end
+		bDef = _StzDocIsDefLine(tT)
+		if bDef or _StzDocIsClassLine(tT)
+			# the method being read ends here
+			if nCur > 0
+				vOut[nCur] = _StzDocFinishBody(vOut[nCur], nCode, tFirst, bRet)
+				nCur = 0
+			end
+		end
+		if bDef
+			tDefLine = tT
+			bFunc = (Lower(Left(tT, 5)) = "func ")
+			if bFunc
+				tDefLine = "def " + Right(tT, Len(tT) - 5)
+			end
+			tName = _StzDefName(tDefLine)
+			# a `func StzXxx` after a class is a global that landed in the class
+			# body by position, not a method
+			bKeep = (tName != "")
+			if bFunc and Left(tName, 3) = "Stz"
+				bKeep = false
+			end
+			if bKeep
+				xRec = _StzDocNewMethod(tName, i)
+				xPar = _StzDocParamsOf(tT)
+				xRec[:params] = xPar
+				xRec[:section] = tSection
+				xRec[:aka] = ring_trim(tAka)
+				xRec[:adjacent] = 1
+				if bGap
+					xRec[:adjacent] = 0
+				end
+				xP = _StzDocParseRun(vtRun, xPar)
+				xRec[:brief] = xP[1]
+				xRec[:para] = xP[2]
+				xRec[:fields] = xP[3]
+				xRec[:legacy] = xP[4]
+				if Len(vtRun) = 0
+					xRec[:legacy] = 0
+				end
+				vOut + xRec
+				nCur = Len(vOut)
+				nCode = 0
+				tFirst = ""
+				bRet = false
+			end
+			vtRun = []
+			tAka = ""
+			bGap = false
+			loop
+		end
+		# a code line of the method body (the `end` that closes a Haro block is not one: a body of one
+		# forwarding statement is that statement and its `end`)
+		if nCur > 0 and Lower(tT) != "end"
+			nCode++
+			if nCode = 1
+				tFirst = tT
+			end
+			if Len(tT) > 7 and Lower(Left(tT, 7)) = "return "
+				bRet = true
+			end
+		end
+		# any code line breaks the comment run
+		vtRun = []
+		tAka = ""
+		bGap = false
+	end
+	if nCur > 0
+		vOut[nCur] = _StzDocFinishBody(vOut[nCur], nCode, tFirst, bRet)
+	end
+	return vOut
+end
+# What the body of a method says: whether it returns a value, and whether it is
+# one forwarding statement (`return This.X(...)`), pure when the arguments are
+# its own parameters, unchanged and in order.
+func _StzDocFinishBody(pxRec, pnCode, ptFirst, pbRet)
+	# the record keeps 1 or 0, as it always has
+	pxRec[:hasreturn] = 0
+	if pbRet
+		pxRec[:hasreturn] = 1
+	end
+	if pnCode = 1
+		xF = _StzDocFwdParse(ptFirst)
+		if Len(xF) = 2 and Lower(xF[1]) != Lower(pxRec[:name])
+			pxRec[:fwd] = xF[1]
+			pxRec[:fwdargs] = xF[2]
+			xPar = pxRec[:params]
+			bPure = (Len(xF[2]) = Len(xPar))
+			if bPure
+				nQ = Len(xPar)
+				for q = 1 to nQ
+					if Lower(xF[2][q]) != Lower(xPar[q])
+						bPure = false
+						exit
+					end
+				end
+			end
+			pxRec[:fwdpure] = 0
+			if bPure
+				pxRec[:fwdpure] = 1
+			end
+		end
+	end
+	return pxRec
+end
+# --- the library: classes, parents, extents ------------------------------
+# [ [ name, file (relative to base), parent, firstLine, lastLine ], ... ].
+# A class runs from its `class` line to the next `class` or `package` line:
+# a `func` inside it is a METHOD, not a boundary (Ring's own rule -- and the
+# reason stzTable and stzObject lost 6,000 methods to the old harvest).
+func _StzDocScanLibrary(ptBase)
+	vOut = []
+	vtFiles = []
+	_StzDocListRing(ptBase, "", vtFiles)
+	nF = Len(vtFiles)
+	for f = 1 to nF
+		xLines = _StzDocLines(ptBase + "/" + vtFiles[f])
+		nL = Len(xLines)
+		bBlock = false
+		nOpen = 0
+		vCur = []
+		for i = 1 to nL
+			tT = ring_trim(xLines[i])
+			if bBlock
+				if SubStr(tT, "*/") > 0
+					bBlock = false
+				end
+				loop
+			end
+			if Left(tT, 2) = "/*"
+				if SubStr(tT, "*/") = 0
+					bBlock = true
+				end
+				loop
+			end
+			if Left(tT, 1) = "#"
+				loop
+			end
+			bCls = _StzDocIsClassLine(tT)
+			if bCls or _StzDocIsPackageLine(tT)
+				if Len(vCur) > 0
+					vCur[5] = i - 1
+					vOut + vCur
+					vCur = []
+				end
+				if bCls
+					xW = _StzWords(tT)
+					tNm = xW[2]
+					tPar = ""
+					if Len(xW) >= 4 and Lower(xW[3]) = "from"
+						tPar = xW[4]
+					end
+					vCur = [ tNm, vtFiles[f], tPar, i, nL ]
+				end
+			end
+		end
+		if Len(vCur) > 0
+			vOut + vCur
+		end
+	end
+	return vOut
+end
+# Every .ring and .haro file under pcBase (relative paths), skipping archive/, test/,
+# doc/ and the temporary folders: the live library, not its history.
+func _StzDocListRing(ptBase, ptRel, pvtOut)
+	tDir = ptBase
+	if ptRel != ""
+		tDir = ptBase + "/" + ptRel
+	end
+	xE = Dir(tDir)
+	nN = Len(xE)
+	for i = 1 to nN
+		tN = xE[i][1]
+		if tN = "." or tN = ".."
+			loop
+		end
+		tRel = tN
+		if ptRel != ""
+			tRel = ptRel + "/" + tN
+		end
+		if xE[i][2] = 1
+			tLow = Lower(tN)
+			if tLow = "archive" or tLow = "test" or tLow = "doc" or
+			   tLow = "_tmp" or tLow = "recovered" or tLow = "plugin"
+				loop
+			end
+			_StzDocListRing(ptBase, tRel, pvtOut)
+		else
+			if Right(Lower(tN), 5) = ".ring" or Right(Lower(tN), 5) = ".haro"
+				pvtOut + tRel
+			end
+		end
+	end
+end
+# The doc run directly above a `class` line (no blank line, stops at a boxed
+# banner): [ brief, paragraph, fields, legacy ].
+func _StzDocClassBlock(pvtLines, pnClassLine)
+	vtRun = []
+	xI = pnClassLine - 1
+	while xI >= 1
+		tT = ring_trim(pvtLines[xI])
+		if Left(tT, 1) != "#" or (Len(tT) >= 2 and Right(tT, 1) = "#") or Left(tT, 2) = "#@"
+			exit
+		end
+		tRaw = pvtLines[xI]
+		nH = SubStr(tRaw, "#")
+		vtRun + Right(tRaw, Len(tRaw) - nH)
+		xI--
+	end
+	vtRev = []
+	nR = Len(vtRun)
+	for k = nR to 1 step -1
+		vtRev + vtRun[k]
+	end
+	return _StzDocParseRun(vtRev, [])
+end
+# --- one method's written record, for Explain ----------------------------
+# StzDocRecordOf(cClass, cMethod) -> a hashlist of what the author WROTE
+# above the def (brief, params, returns, notes, see, example, since, status),
+# or [ ] when the method or its source is unknown. Cached per class.
+func StzDocRecordOf(ptClass, ptMethod)
+	return StzDocRecordOfIn(ptClass, ptMethod, "")
+end
+# The same, reading the class from pcSource (a file path) instead of resolving
+# its name, for a class opened by path.
+func StzDocRecordOfIn(ptClass, ptMethod, ptSource)
+	tKey = Lower(ptClass)
+	xRecs = []
+	nC = Len($vStzDocRecCache)
+	bFound = false
+	for i = 1 to nC
+		if $vStzDocRecCache[i][1] = tKey
+			xRecs = $vStzDocRecCache[i][2]
+			bFound = true
+			exit
+		end
+	end
+	if not bFound
+		tSrc = ptSource
+		if tSrc = ""
+			tSrc = _StzResolveSource(ptClass)
+		end
+		if tSrc != "" and FExists(tSrc)
+			xLines = _StzDocLines(tSrc)
+			nL = Len(xLines)
+			for i = 1 to nL
+				if _StzIsClassLineNamed(ring_trim(xLines[i]), tKey)
+					nEnd = nL
+					for j = i + 1 to nL
+						tT = ring_trim(xLines[j])
+						if _StzDocIsClassLine(tT) or _StzDocIsPackageLine(tT)
+							nEnd = j - 1
+							exit
+						end
+					end
+					xRecs = _StzDocScanRange(xLines, i + 1, nEnd)
+					exit
+				end
+			end
+		end
+		$vStzDocRecCache + [ tKey, xRecs ]
+	end
+	tM = Lower(ptMethod)
+	nR = Len(xRecs)
+	for i = 1 to nR
+		if Lower(xRecs[i][:name]) = tM
+			xF = xRecs[i][:fields]
+			return [ [:name, xRecs[i][:name]], [:brief, xRecs[i][:brief]],
+			         [:params, xRecs[i][:params]], [:fields, xF],
+			         [:returns, _StzDocFieldText(xF, "returns")],
+			         [:notes, _StzDocFieldList(xF, "note")],
+			         [:see, _StzDocFieldText(xF, "see")],
+			         [:example, _StzDocFieldText2(xF, "example")],
+			         [:since, _StzDocFieldText(xF, "since")],
+			         [:status, _StzDocFieldText(xF, "status")] ]
+		end
+	end
+	return []
+end
+# the role of a parameter as WRITTEN above the def, "" if none
+func _StzDocWrittenRole(pxRec, ptParam)
+	xF = pxRec[:fields]
+	nN = Len(xF)
+	for i = 1 to nN
+		if xF[i][1] = "param" and Lower(xF[i][2]) = Lower(ptParam)
+			return xF[i][3]
+		end
+	end
+	return ""
+end
+# "Removes the whitespace ..." -> "remove": the base form of the first word of a brief
+func _StzDocImperative(ptBrief)
+	xW = _StzWords(ptBrief)
+	if Len(xW) = 0
+		return ""
+	end
+	tW = Lower(xW[1])
+	while Len(tW) > 1 and ring_find([ ",", ";", ":", "." ], Right(tW, 1)) > 0
+		tW = Left(tW, Len(tW) - 1)
+	end
+	nN = Len(tW)
+	if nN < 4 or Right(tW, 1) != "s" or Right(tW, 2) = "ss"
+		return ""
+	end
+	if Right(tW, 3) = "ies"
+		return Left(tW, nN - 3) + "y"
+	end
+	if Right(tW, 4) = "sses" or Right(tW, 4) = "shes" or Right(tW, 4) = "ches" or Right(tW, 3) = "xes"
+		return Left(tW, nN - 2)
+	end
+	return Left(tW, nN - 1)
+end
