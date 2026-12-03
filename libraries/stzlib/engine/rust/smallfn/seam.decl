@@ -1,0 +1,27 @@
+# stz_smallfn -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_smallfn.zig's Reg table.
+#
+# Every argument is a double, as the bridge reads each (gn): NaN and the infinities included, since the group tests
+# for them and answers IEEE results on them. The four tests and the sign answer an integer, as the bridge answers
+# them (@floatFromInt of an i32).
+#
+# name                        function                                          answer
+stzenginesmallmin             smallfn::min(f64, f64)                            -> f64
+stzenginesmallmax             smallfn::max(f64, f64)                            -> f64
+stzenginesmallabs             smallfn::abs(f64)                                 -> f64
+stzenginesmallsign            smallfn::sign(f64)                                -> i32
+stzenginesmallclamp           smallfn::clamp(f64, f64, f64)                     -> f64
+stzenginesmalllerp            smallfn::lerp(f64, f64, f64)                      -> f64
+stzenginesmallmaprange        smallfn::map_range(f64, f64, f64, f64, f64)       -> f64
+stzenginesmallisnan           smallfn::is_nan(f64)                              -> i32
+stzenginesmallisinf           smallfn::is_inf(f64)                              -> i32
+stzenginesmallisfinite        smallfn::is_finite(f64)                           -> i32
+stzenginesmallceil            smallfn::ceil(f64)                                -> f64
+stzenginesmallfloor           smallfn::floor(f64)                               -> f64
+stzenginesmallround           smallfn::round(f64)                               -> f64
+stzenginesmalltrunc           smallfn::trunc(f64)                               -> f64
+stzenginesmallfmod            smallfn::fmod(f64, f64)                           -> f64
+stzenginesmallpow             smallfn::pow(f64, f64)                            -> f64
+stzenginesmallsqrt            smallfn::sqrt(f64)                                -> f64
+stzenginesmallloge            smallfn::log_e(f64)                               -> f64
+stzenginesmalllog10           smallfn::log10(f64)                               -> f64

@@ -1,0 +1,148 @@
+url guard -- library: <rust-target>/release/stz_url.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineurlparse answers a handle above 0
+  ok   stzengineurlisvalid answers 1
+  ok   stzengineurlscheme answers https
+  ok   stzengineurlhost answers example.com
+  ok   stzengineurlport answers 8080
+  ok   stzengineurlpath answers /path
+  ok   stzengineurlquery answers q=1
+  ok   stzengineurlfragment answers frag
+  ok   stzengineurluser answers user
+  ok   stzengineurlpassword answers pass
+  ok   stzengineurlreconstruct answers the URL as it was given
+  ok   stzengineurlfree answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 1. the test blocks of url.zig --
+  ok   http://example.com/page: path /page
+  ok     port -1 (none given)
+  ok     scheme http
+  ok     host example.com
+  ok     is_valid 1
+  ok     query empty
+  ok     fragment empty
+  ok   https://example.com#section: fragment section
+  ok     path empty
+  ok     host example.com
+  ok   http://site.com/p?a=1&b=2#top: query a=1&b=2
+  ok     fragment top
+  ok     path /p
+  ok   ftp://admin:secret<at>files.com/data: user admin
+  ok     password secret
+  ok     host files.com
+  ok     path /data
+  ok   ssh://git@github.com/repo: user git
+  ok     password empty
+  ok     host github.com
+  ok   https://example.com:9090/api?v=2 written back as it was
+  ok     port 9090
+  (scene wall time: 0 ms)
+
+-- Scene 2. the order of the reading: fragment, query, scheme, user, path, host --
+  ok   http://example.com/a?b#c?d: fragment c?d (the first # first)
+  ok     query b
+  ok     path /a
+  ok   http://example.com/a#b?c: fragment b?c
+  ok     query empty (the ? is the fragment's)
+  ok   http://example.com?x=1: path empty
+  ok     query x=1
+  ok     host example.com
+  ok   http://host.com:8080: host host.com
+  ok     port 8080
+  ok     path empty
+  ok   /a/b?q=1, a relative reference: is_valid 0
+  ok     path /a/b
+  ok     query q=1
+  ok     host empty
+  ok     scheme empty
+  ok   d.html: is_valid 0
+  ok     a text with no / is all host: d.html
+  ok   file:///home/user/document.txt: scheme file
+  ok     host empty
+  ok     path /home/user/document.txt
+  ok     is_valid 0 (no host)
+  ok     written back as it was
+  ok   mailto:someone@example.com: no :// so no scheme
+  ok     is_valid 0
+  ok   http://:8080/x: host empty
+  ok     port 8080
+  ok     is_valid 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. the port, read as parseInt(i32, _, 10) reads it --
+  ok   :abc does not read: -1
+  ok     and the host still stops at the last colon: a.com
+  ok   : with nothing after it: -1
+  ok   :0 reads 0
+  ok   :65536 reads 65536 (no range is checked)
+  ok   :2147483647 reads the largest i32
+  ok   :2147483648 passes the largest i32: -1
+  ok   :-5 reads -5
+  ok   :-2147483648 reads the smallest i32
+  ok   :+81 reads 81
+  ok   :8_080 reads 8080 (a _ between digits)
+  ok   :_80 does not read: -1 (a _ first)
+  ok   :80_ does not read: -1 (a _ last)
+  ok   a.com:8080:9090: the port after the last colon, 9090
+  ok     and the host before it: a.com:8080
+  (scene wall time: 0 ms)
+
+-- Scene 4. reconstruct --
+  ok   port 80 is left out
+  ok   port 443 is left out
+  ok   port 443 is left out whatever the scheme
+  ok   port 0 is left out
+  ok   port -5 is left out
+  ok   a port that does not read is left out
+  ok   port 8_080 is written 8080
+  ok   a password with no user is left out
+  ok   a user with no password
+  ok   a user with an empty password: no colon
+  ok   an empty query and an empty fragment are left out
+  ok   a relative reference written back as it was
+  ok   d.html written back as it was
+  ok   ? alone: every part empty, written back empty
+  ok   mailto:someone@example.com written back as it was (a user, a password, a host)
+  (scene wall time: 0 ms)
+
+-- Scene 5. bytes cross as they are --
+  ok   the host of http://caf<e-acute>.fr/ is its UTF-8 bytes
+  ok   bytes that are no UTF-8 cross as they are: the path
+  ok     and the URL written back
+  (scene wall time: 0 ms)
+
+-- Scene 6. parts longer than 4,096 bytes --
+  ok   a path of 5,000 bytes is answered whole
+  ok   a query of 5,000 bytes is answered whole
+  ok   a URL of 5,013 bytes written back: 5,013 bytes
+  ok     and the same bytes
+  ok   a path of exactly 4,096 bytes is answered
+  (scene wall time: 0 ms)
+
+-- Scene 7. handles and the input rule --
+  ok   parse of an empty text answers the null handle 0
+  ok   is_valid of the null handle 0 answers 0
+  ok   port of the null handle 0 answers -1
+  ok   host of the null handle 0 answers an empty text
+  ok   reconstruct of the null handle 0 answers an empty text
+  ok   is_valid of Haro's empty value answers 0, as stzUrl.ring passes it
+  ok   free of the null handle 0 answers nothing
+  ok   a second free of the same handle answers nothing
+  ok   host of a freed URL's handle is refused -- REFUSED stzengineurlhost: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   port of a freed URL's handle is refused -- REFUSED stzengineurlport: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   is_valid of 12345, a number that is no handle, is refused -- REFUSED stzengineurlisvalid: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   is_valid(1.5): a fraction is no handle -- REFUSED stzengineurlisvalid: argument 1 is no handle: a handle is a whole number from 1
+  ok   is_valid(-1): a negative number is no handle -- REFUSED stzengineurlisvalid: argument 1 is no handle: a handle is a whole number from 1
+  ok   is_valid("abc"): a text is no handle -- REFUSED stzengineurlisvalid: argument 1 is a text where a handle is wanted
+  ok   parse(42): a number where a text is wanted -- REFUSED stzengineurlparse: argument 1 is a number where a text is wanted
+  ok   parse(): one argument missing -- REFUSED stzengineurlparse: takes 1 argument, and 0 were given
+  ok   parse(url, 1): one argument too many -- REFUSED stzengineurlparse: takes 1 argument, and 2 were given
+  ok   port(h, 1): one argument too many -- REFUSED stzengineurlport: takes 1 argument, and 2 were given
+  ok   host(): one argument missing -- REFUSED stzengineurlhost: takes 1 argument, and 0 were given
+  ok   after a refusal the library answers the next call: the port of http://a.com:81 is 81
+  (scene wall time: 374 ms)
+
+url guard: 120 passed, 0 failed, 0 not run, of 120 assertions
+ALL GREEN: 120 of 120

@@ -1,0 +1,77 @@
+fswatch guard -- library: <rust-target>/release/stz_fswatch.dll
+work folder: <temp>/stzfswatch_guard_19416
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginefswatchstart answers a watcher's handle above 0
+  ok   stzenginefswatchlasterror answers an empty text after a start
+  ok   stzenginefswatchpoll answers an empty text when nothing changed
+  ok   stzenginefswatchstop answers nothing
+  (scene wall time: 1 ms)
+
+-- Scene 1. ADD, MOD and DEL --
+  ok   a file that arrives is reported once: ADD, a tab, b.txt, a newline
+  ok   the file written again, longer, is reported modified: MOD b.txt
+  ok   a rename inside the folder, seen by one scan: ADD c.txt, then DEL b.txt
+  ok   a file removed is reported once: DEL c.txt
+  (scene wall time: 3341 ms)
+
+-- Scene 2. files present at the start, unchanged --
+  ok   two files present at the start, unchanged: nothing is reported in a second
+  ok     nor in the next 700 ms
+  ok   both removed: one DEL each, in either order
+  (scene wall time: 2597 ms)
+
+-- Scene 3. several files at once --
+  ok   three files arrive: f1.txt is reported added
+  ok     f2.txt too
+  ok     f3.txt too
+  ok     and nothing else: 33 bytes of events, three of 11
+  (scene wall time: 1056 ms)
+
+-- Scene 4. two watchers of one folder --
+  ok   two watchers of one folder: the first reports the file
+  ok     and the second, polled after the first was drained, reports it too
+  (scene wall time: 307 ms)
+
+-- Scene 5. a name that is not ASCII --
+  ok   cafe-acute.txt is reported in its UTF-8 bytes
+  (scene wall time: 999 ms)
+
+-- Scene 6. a folder that does not exist, an empty path, the last error --
+  ok   a folder that does not exist: start still answers a watcher
+  ok     and the last error is empty
+  ok     and the watcher reports nothing
+  ok   start of an empty path answers the null handle 0
+  ok     and the last error is: empty path
+  ok   a poll leaves the last error as it was
+  ok   a start that succeeds empties the last error
+  (scene wall time: 707 ms)
+
+-- Scene 7. more than 64 KB of events in one poll --
+  ok   700 files arrive: one poll answers more than 65,536 bytes of events
+  ok     and every event arrives: 700 ADD lines of 105 bytes, 73,500 bytes
+  (scene wall time: 3411 ms)
+
+-- Scene 8. handles and the input rule --
+  ok   poll of the null handle 0 answers an empty text
+  ok   poll of Haro's empty value answers an empty text
+  ok   stop of the null handle 0 answers nothing
+  ok   a second stop of the same watcher answers nothing
+  ok   poll of a stopped watcher's handle is refused -- REFUSED stzenginefswatchpoll: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   poll of 12345, a number that is no handle, is refused -- REFUSED stzenginefswatchpoll: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   poll(1.5): a fraction is no handle -- REFUSED stzenginefswatchpoll: argument 1 is no handle: a handle is a whole number from 1
+  ok   poll(-1): a negative number is no handle -- REFUSED stzenginefswatchpoll: argument 1 is no handle: a handle is a whole number from 1
+  ok   poll("abc"): a text is no handle -- REFUSED stzenginefswatchpoll: argument 1 is a text where a handle is wanted
+  ok   start(42): a number where a text is wanted -- REFUSED stzenginefswatchstart: argument 1 is a number where a text is wanted
+  ok   start(): one argument missing -- REFUSED stzenginefswatchstart: takes 1 argument, and 0 were given
+  ok   start(path, 1): one argument too many -- REFUSED stzenginefswatchstart: takes 1 argument, and 2 were given
+  ok   poll(watcher, 1): one argument too many -- REFUSED stzenginefswatchpoll: takes 1 argument, and 2 were given
+  ok   lasterror(1): one argument too many -- REFUSED stzenginefswatchlasterror: takes 0 arguments, and 1 was given
+  ok   stop(): one argument missing -- REFUSED stzenginefswatchstop: takes 1 argument, and 0 were given
+  ok   after a refusal the library answers the next call: start of an empty path answers 0
+  (scene wall time: 434 ms)
+
+the work folder is removed
+
+fswatch guard: 43 passed, 0 failed, 0 not run, of 43 assertions
+ALL GREEN: 43 of 43

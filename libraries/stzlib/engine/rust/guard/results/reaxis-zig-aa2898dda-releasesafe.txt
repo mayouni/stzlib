@@ -1,0 +1,102 @@
+reaxis guard -- library: <shared-engine>/zig-out/bin/stz_reaxis.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginereaxisclear answers nothing
+  ok   stzenginereaxisaddrule answers index 0
+  ok   stzenginereaxisrulecount answers 1
+  ok   stzenginereaxisemit answers 1
+  ok   stzenginereaxismatchcount answers 1
+  ok   stzenginereaxisremoverule answers nothing
+  (scene wall time: 18 ms)
+
+-- Scene 1. add and count --
+  ok   add(error, alert) = 0
+  ok   rule_count = 1
+  ok   add(warn, log) = 1
+  ok   rule_count = 2
+  ok   add(error, alert) again = 2: a rule may repeat
+  ok   rule_count = 3
+  ok   after clear, rule_count = 0
+  ok   after clear, the first add is index 0 again
+  (scene wall time: 0 ms)
+
+-- Scene 2. emit: an event fires the rules whose pattern it contains --
+  ok   emit(system error occurred) = 1
+  ok   emit(all good) = 0
+  ok   emit(error and warn) = 2
+  ok   emit(error) = 1: the event is the pattern
+  ok   emit(err) = 0: shorter than the pattern
+  ok   emit(ERROR) = 0: bytes compared as they are
+  ok   emit(empty) = 0
+  ok   emit(warnerror) = 2
+  ok   emit(errorerror) = 1: a rule fires once per event
+  ok   an empty pattern is in every event: emit(anything) = 1
+  ok   even in the empty event: emit(empty) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 3. match_count: the rules whose pattern equals the one given --
+  ok   match_count(error) = 2
+  ok   match_count(warn) = 1
+  ok   match_count(err) = 0: equal patterns only
+  ok   match_count(errors) = 0
+  ok   match_count(empty) = 0
+  ok   match_count(ERROR) = 0
+  ok   with an empty pattern added, match_count(empty) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 4. remove, and the slot it frees --
+  ok   add(test, action) = 0
+  ok   remove(0) answers nothing
+  ok   rule_count after the remove = 0
+  ok   a second remove(0) removes nothing: rule_count = 0
+  ok   a removed rule does not fire: emit(test) = 0
+  ok   remove(1) of three: rule_count = 2
+  ok   the next add takes the first free slot: 1
+  ok   rule_count = 3
+  ok   remove(-1), before the table, removes nothing: 3
+  ok   remove(128), past the table, removes nothing: 3
+  ok   remove(127), an empty slot, removes nothing: 3
+  ok   b is gone, d took its slot: match_count(b) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 5. the table holds 128 --
+  ok   128 adds answer the indexes 0 to 127
+  ok   the 129th add = -1: the table is full
+  ok   rule_count = 128
+  ok   after remove(5), the next add = 5
+  ok   rule_count = 128 again
+  ok   emit(p12) = 2: p1 and p12 are in it
+  (scene wall time: 0 ms)
+
+-- Scene 6. a pattern past 128 bytes is kept whole --
+  ok   add(the 132-byte pattern, a) = 0
+  ok   emit(the pattern) = 1
+  ok   emit(zz + the pattern + zz) = 1
+  FAIL emit(its first 128 bytes) = 0: they are not the pattern -- got 1, wanted 0
+  FAIL match_count(the pattern) = 1 -- got 0, wanted 1
+  FAIL match_count(its first 128 bytes) = 0 -- got 1, wanted 0
+  (scene wall time: 0 ms)
+
+-- Scene 7. every rule fires with a long action --
+  ok   127 rules of 128-byte actions, one event fires all: 127
+  FAIL 128 rules of 128-byte actions, one event fires all: 128 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 128
+  (scene wall time: 38 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL add(5, "a"): a number is no pattern -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add("a", 5): a number is no action -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add("a"): the action missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add(a, b, c): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  FAIL emit(5): a number is no event -- got ANSWER 0, wanted a refusal naming the function
+  FAIL emit(): the event missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL match_count([1]): a list is no pattern -- got ANSWER 0, wanted a refusal naming the function
+  FAIL rule_count(1): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  FAIL clear(1): one argument too many -- got ANSWER , wanted a refusal naming the function
+  FAIL remove(1.5): a fraction is no index -- got ANSWER , wanted a refusal naming the function
+  FAIL remove(3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL remove("1"): a text is no index -- got ANSWER , wanted a refusal naming the function
+  FAIL remove(): the index missing -- got ANSWER , wanted a refusal naming the function
+  FAIL after a refused add, the next add is index 0: nothing was added -- got ANSWER 1, wanted ANSWER 0
+  (scene wall time: 288 ms)
+
+reaxis guard: 54 passed, 18 failed, 0 not run, of 72 assertions

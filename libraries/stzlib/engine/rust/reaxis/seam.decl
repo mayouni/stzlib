@@ -1,0 +1,13 @@
+# stz_reaxis -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_reaxis.zig's Reg table (ring_funcs).
+#
+# Patterns, actions and events cross as bytes (gs, gl) and are compared byte for byte; an index as an i32, as the
+# bridge's @intFromFloat reads it. remove and clear answer nothing, as their bridges set no answer.
+#
+# name                          function                                  answer
+stzenginereaxisaddrule          reaxis::add_rule(bytes, bytes)            -> i32
+stzenginereaxisemit             reaxis::emit(bytes)                       -> i32
+stzenginereaxisrulecount        reaxis::rule_count()                      -> i32
+stzenginereaxismatchcount       reaxis::match_count(bytes)                -> i32
+stzenginereaxisremoverule       reaxis::remove_rule(i32)                  -> none
+stzenginereaxisclear            reaxis::clear()                           -> none

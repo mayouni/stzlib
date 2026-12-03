@@ -1,0 +1,67 @@
+fswatch guard -- library: <shared-engine>/zig-out/bin/stz_fswatch.dll
+work folder: <temp>/stzfswatch_guard_22856
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginefswatchstart answers a watcher's handle above 0
+  ok   stzenginefswatchlasterror answers an empty text after a start
+  ok   stzenginefswatchpoll answers an empty text when nothing changed
+  ok   stzenginefswatchstop answers nothing
+  (scene wall time: 2 ms)
+
+-- Scene 1. ADD, MOD and DEL --
+  ok   a file that arrives is reported once: ADD, a tab, b.txt, a newline
+  ok   the file written again, longer, is reported modified: MOD b.txt
+  ok   a rename inside the folder, seen by one scan: ADD c.txt, then DEL b.txt
+  ok   a file removed is reported once: DEL c.txt
+  (scene wall time: 3389 ms)
+
+-- Scene 2. files present at the start, unchanged --
+  FAIL two files present at the start, unchanged: nothing is reported in a second -- got [DEL	x.txt
+ADD	x.txt
+DEL	x.txt
+ADD	x.txt
+DEL	x.txt
+], wanted []
+  FAIL   nor in the next 700 ms -- got [ADD	x.txt
+DEL	x.txt
+ADD	x.txt
+DEL	x.txt
+ADD	x.txt
+DEL	x.txt
+], wanted []
+  FAIL both removed: one DEL each, in either order -- got [DEL	y.txt
+], wanted [DEL	x.txt
+DEL	y.txt
+]
+  (scene wall time: 8510 ms)
+
+-- Scene 3. several files at once --
+  ok   three files arrive: f1.txt is reported added
+  ok     f2.txt too
+  ok     f3.txt too
+  FAIL   and nothing else: 33 bytes of events, three of 11 -- got [187], wanted [33]
+  (scene wall time: 1283 ms)
+
+-- Scene 4. two watchers of one folder --
+  ok   two watchers of one folder: the first reports the file
+  ok     and the second, polled after the first was drained, reports it too
+  (scene wall time: 516 ms)
+
+-- Scene 5. a name that is not ASCII --
+  ok   cafe-acute.txt is reported in its UTF-8 bytes
+  (scene wall time: 1020 ms)
+
+-- Scene 6. a folder that does not exist, an empty path, the last error --
+  ok   a folder that does not exist: start still answers a watcher
+  ok     and the last error is empty
+  ok     and the watcher reports nothing
+  ok   start of an empty path answers the null handle 0
+  ok     and the last error is: empty path
+  ok   a poll leaves the last error as it was
+  ok   a start that succeeds empties the last error
+  (scene wall time: 769 ms)
+thread 30856 panic: reached unreachable code
+???:?:?: 0x7ffb4547e7f1 in ??? (stz_fswatch.dll)
+???:?:?: 0x7ffb4546da7f in ??? (stz_fswatch.dll)
+???:?:?: 0x7ffb9115dda6 in ??? (KERNEL32.DLL)
+???:?:?: 0x7ffb92e79c5b in ??? (ntdll.dll)

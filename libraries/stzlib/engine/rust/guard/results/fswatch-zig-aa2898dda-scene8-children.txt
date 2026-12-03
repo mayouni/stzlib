@@ -1,0 +1,18 @@
+# fswatch scene 8 against the Zig library, case by case: the guard stopped in scene 7 (the host process ended) and never reached scene 8.
+# Each line: <case> -> the frozen child's first line (fswatch_refusal.haro at 8d2d01894), and its exit code. The child watches <a folder that does not exist>/none.
+nullpoll -> [ANSWER ] exit 0
+emptypoll -> [ANSWER ] exit 0
+nullstop -> [ANSWER ] exit 0
+stoptwice -> [REFUSED This folder watcher was destroyed: a copy of it holds a handle that is no longer valid.] exit 0
+stalepoll -> [REFUSED This folder watcher was destroyed: a copy of it holds a handle that is no longer valid.] exit 0
+nohandle -> [REFUSED This folder watcher was destroyed: a copy of it holds a handle that is no longer valid.] exit 0
+frachandle -> [REFUSED This folder watcher was destroyed: a copy of it holds a handle that is no longer valid.] exit 0
+neghandle -> [REFUSED This folder watcher was destroyed: a copy of it holds a handle that is no longer valid.] exit 0
+texthandle -> [ANSWER ] exit 0
+startnumber -> [ANSWER 0] exit 0
+startmissing -> [ANSWER 0] exit 0
+startextra -> [ANSWER 1] exit 0
+pollextra -> [ANSWER ] exit 0
+errorextra -> [ANSWER ] exit 0
+stopmissing -> [ANSWER ] exit 0
+after -> [ANSWER 0] exit 0

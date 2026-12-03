@@ -1,0 +1,52 @@
+# fswatch, Zig library: what the name-buffer defect looks like, read from fswatch-zig-aa2898dda-releasesafe.txt
+# library: <shared-engine>/zig-out/bin/stz_fswatch.dll (shared engine, aa2898dda, ReleaseSafe); runtime haro 6152918;
+# guard fswatch_guard.haro frozen at 8d2d01894; Windows 11, NTFS. A tab is written <TAB> here; each event ends a line.
+
+== the cause, in the Zig source
+fswatch.zig diffAndEmit puts each listed name in a set, `seen.put(gpa, entry.name, {})`, without copying it. On Windows
+the name is a slice of the directory iterator's ONE buffer, `name_data` (Zig 0.15.2 lib/std/fs/Dir.zig, lines 486-487),
+which every next() overwrites. When the listing ends, every key of `seen` reads the bytes of the LAST name listed. So a
+file that is not the last one listed is not found in `seen`: it is reported deleted and dropped from the snapshot, then
+reported added at the next scan, and deleted again at its end -- a DEL and an ADD every 250 ms, for as long as the folder
+holds two files or more.
+
+== scene 2: x.txt and y.txt present at the start, nothing changed (the guard wanted an empty text both times)
+first poll, one second after the start:
+DEL<TAB>x.txt
+ADD<TAB>x.txt
+DEL<TAB>x.txt
+ADD<TAB>x.txt
+DEL<TAB>x.txt
+next poll, 700 ms later:
+ADD<TAB>x.txt
+DEL<TAB>x.txt
+ADD<TAB>x.txt
+DEL<TAB>x.txt
+ADD<TAB>x.txt
+DEL<TAB>x.txt
+y.txt, the last name the folder lists, is never reported; x.txt, listed before it, is "deleted" at the end of every
+scan and "added" at the start of the next. When both files were then really removed, x.txt stood "deleted" in the
+snapshot, so the watcher answered DEL<TAB>y.txt alone (wanted: a DEL of each).
+
+== scene 3: f1.txt, f2.txt, f3.txt brought in at once
+the three ADD events arrived, then 154 bytes more in the next 700 ms (187 in all, wanted 33): fourteen events of 11
+bytes. The guard prints the length here, not the text; by the cause above they are DEL and ADD events of f1.txt and
+f2.txt, the names listed before f3.txt.
+
+== scene 7: 700 files of 100-byte names brought in -- THE HOST STOPS
+The watcher's thread panicked while the files were being moved in, and the process ended (exit code 3) before the
+scene's first assertion; scenes 7 and 8 (18 assertions) did not run, and the guard's own removal of its folder did not
+run either (514 of the 700 files had been moved into the watched folder, 186 were still staged; the folder was removed
+by hand after the run). Its standard error:
+thread 30856 panic: reached unreachable code
+???:?:?: 0x7ffb4547e7f1 in ??? (stz_fswatch.dll)
+???:?:?: 0x7ffb4546da7f in ??? (stz_fswatch.dll)
+???:?:?: 0x7ffb9115dda6 in ??? (KERNEL32.DLL)
+???:?:?: 0x7ffb92e79c5b in ??? (ntdll.dll)
+The same defect, read in the source: `seen` is made with 8 places and room for 6 keys (minimal_capacity 8, load 80 per
+cent, lib/std/hash_map.zig lines 540 and 1294), so the seventh name listed makes it grow, and the growth moves every key
+into the bigger table with putAssumeCapacityNoClobberContext (line 1449), which asserts the key is not already there
+(line 873). The keys all read the bytes of the name listed last, so two of the first six names that have one length
+are now the same key, the assert fails, and in ReleaseSafe a failed assert is "reached unreachable code": a panic in the
+watcher's thread, which ends the host process. On Windows, then, a watched folder that lists seven files or more, two of
+its first six names of one length, stops the program that watches it at the watcher's next scan.

@@ -1,0 +1,9 @@
+# stz_fswatch -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_fswatch.zig's Reg table. A watcher crosses as a handle; the null handle 0 is "no watcher"
+# (what start answers for an empty path), which the natives take as Zig does.
+#
+# name                          function                                          answer
+stzenginefswatchstart           fswatch::start(bytes)                             -> optional<fswatch::Watcher>
+stzenginefswatchpoll            fswatch::poll(nullable<fswatch::Watcher>)         -> bytes
+stzenginefswatchstop            fswatch::stop(release<fswatch::Watcher>)          -> none
+stzenginefswatchlasterror       fswatch::last_error()                             -> bytes

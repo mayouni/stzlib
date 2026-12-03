@@ -11,6 +11,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_arith"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_bits"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_bridgegen"
 version = "0.1.0"
 
@@ -60,6 +76,14 @@ dependencies = [
 
 [[package]]
 name = "stz_embed"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_fswatch"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -120,6 +144,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_reaxis"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_regex"
 version = "0.1.0"
 dependencies = [
@@ -142,6 +174,14 @@ version = "0.1.0"
 
 [[package]]
 name = "stz_sectmerge"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_smallfn"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -190,6 +230,14 @@ dependencies = [
 
 [[package]]
 name = "stz_tracectx"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_url"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",

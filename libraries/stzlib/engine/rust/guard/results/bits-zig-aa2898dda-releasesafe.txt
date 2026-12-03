@@ -1,0 +1,181 @@
+bits guard -- library: <shared-engine>/zig-out/bin/stz_bits.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginebitspopccount answers
+  ok   stzenginebitsleadingzeros answers
+  ok   stzenginebitstrailingzeros answers
+  ok   stzenginebitsparity answers
+  ok   stzenginebitstest answers
+  ok   stzenginebitshighestset answers
+  ok   stzenginebitslowestset answers
+  ok   stzenginebitsset answers
+  ok   stzenginebitssclear answers
+  ok   stzenginebitstoggle answers
+  ok   stzenginebitsrotateleft answers
+  ok   stzenginebitsrotateright answers
+  ok   stzenginebitsreverse answers
+  ok   stzenginebitsbyteswap answers
+  ok   stzenginebitsextract answers
+  ok   stzenginebitsdeposit answers
+  ok   stzenginebitspopcountbytes answers
+  ok   stzenginebitshammingdistance answers
+  ok   stzenginebitstobinarystring answers
+  ok   stzenginebitsfrombinarystring answers
+  (scene wall time: 2 ms)
+
+-- Scene 1. queries: popcount, leading/trailing zeros, parity, test, highest/lowest set --
+  ok   popcount(0) = 0
+  ok   popcount(1) = 1
+  ok   popcount(0b1011) = 3
+  ok   popcount(2^53 - 1) = 53
+  ok   popcount(2^64 - 2^11) = 53 (the largest double below 2^64)
+  ok   leading_zeros(0) = 64
+  ok   leading_zeros(1) = 63
+  ok   leading_zeros(2^52) = 11
+  ok   leading_zeros(2^63) = 0
+  ok   trailing_zeros(1) = 0
+  ok   trailing_zeros(8) = 3
+  ok   trailing_zeros(0) = 64
+  ok   trailing_zeros(2^52) = 52
+  ok   trailing_zeros(2^63) = 63
+  ok   parity(0) = 0
+  ok   parity(1) = 1
+  ok   parity(3) = 0
+  ok   parity(7) = 1
+  ok   test(0b1010, 1) = 1
+  ok   test(0b1010, 0) = 0
+  ok   test(0, 64) = -1 (no bit 64)
+  ok   test(5, 100) = -1
+  ok   test(2^52, 52) = 1
+  ok   test(2^63, 63) = 1
+  ok   highest_set(0b1010) = 3
+  ok   highest_set(0) = -1
+  ok   highest_set(1) = 0
+  ok   highest_set(2^52) = 52
+  ok   highest_set(2^63) = 63
+  ok   lowest_set(0b1010) = 1
+  ok   lowest_set(0) = -1
+  ok   lowest_set(12) = 2
+  ok   lowest_set(2^52) = 52
+  (scene wall time: 0 ms)
+
+-- Scene 2. manipulation: set, clear, toggle, rotate, reverse, byte swap --
+  ok   set(0b1001, 1) = 0b1011
+  ok   set(0, 63) = 2^63
+  ok   set(5, 64) = 5 (no bit 64)
+  ok   set(8, 3) = 8 (already set)
+  ok   clear(0b1010, 1) = 0b1000
+  ok   clear(15, 64) = 15
+  ok   clear(2^63, 63) = 0
+  ok   clear(15, 0) = 14
+  ok   toggle(0b1010, 1) = 0b1000
+  ok   toggle(0b1001, 1) = 0b1011
+  ok   toggle(0, 63) = 2^63
+  ok   toggle(7, 64) = 7
+  ok   rotate_left(1, 2) = 4
+  ok   rotate_left(1, 64) = 1 (amount mod 64)
+  ok   rotate_left(1, 66) = 4
+  ok   rotate_left(1, 63) = 2^63
+  ok   rotate_left(2^63, 1) = 1 (wraps)
+  ok   rotate_left(3, 62) = 3 * 2^62
+  ok   rotate_right(4, 2) = 1
+  ok   rotate_right(1, 1) = 2^63 (wraps)
+  ok   rotate_right(1, 64) = 1
+  ok   rotate_right(6, 1) = 3
+  ok   reverse(1) = 2^63
+  ok   reverse(2^63) = 1
+  ok   reverse(3) = 3 * 2^62
+  ok   reverse(0) = 0
+  FAIL byte_swap(1) = 2^56, an integer -- got 72057594037927940, wanted 72057594037927936
+  ok   byte_swap(2^56) = 1
+  FAIL byte_swap(0x0102) = 0x0201 << 48, an integer -- got 144396663052566530, wanted 144396663052566528
+  ok   byte_swap(0xFF) = 0xFF << 56
+  (scene wall time: 0 ms)
+
+-- Scene 3. extract and deposit --
+  ok   extract(0b10100, 2, 3) = 0b101
+  ok   extract(0xFF, 64, 1) = 0 (start past the end)
+  ok   extract(0xFF, 4, 4) = 15
+  ok   extract(0xFF, 4, 100) = 15 (count clamped)
+  ok   extract(2^63, 63, 1) = 1
+  ok   extract(0xFF, 0, 0) = 0 (no bits)
+  ok   extract(2^53 - 1, 0, 64) = 2^53 - 1 (full mask)
+  ok   extract(2^53 - 1, 60, 10) = 0
+  ok   deposit(0, 0b111, 2, 3) = 0b11100
+  ok   deposit(0xFF, 0, 0, 8) = 0
+  ok   deposit(0, 1, 63, 1) = 2^63
+  ok   deposit(5, 7, 64, 3) = 5 (start past the end)
+  ok   deposit(0, 0xFF, 60, 8) = 0xF << 60 (count clamped)
+  ok   deposit(0xFF, 0, 4, 0) = 0xFF (no bits)
+  ok   deposit(0, 5, 0, 64) = 5 (full mask)
+  (scene wall time: 0 ms)
+
+-- Scene 4. texts in: popcount of bytes, hamming distance --
+  ok   popcount_bytes(FF 00 0F) = 12
+  ok   popcount_bytes(empty) = 0
+  ok   popcount_bytes(A) = 2
+  ok   popcount_bytes(ab) = 6
+  ok   popcount_bytes(eight FF bytes) = 64
+  ok   popcount_bytes(one 00 byte) = 0
+  ok   hamming(FF 00, 00 FF) = 16
+  ok   hamming(FF 00, FF) = -1 (lengths differ)
+  ok   hamming(ab, a) = -1
+  ok   hamming(abc, abc) = 0
+  ok   hamming(a, b) = 2
+  ok   hamming(empty, empty) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 5. texts out and back: to and from a binary string --
+  ok   to_binary_string(42) has 64 characters
+  ok   to_binary_string(42) = 58 zeros + 101010
+  ok   to_binary_string(0) = 64 zeros
+  ok   to_binary_string(2^63) = 1 + 63 zeros
+  ok   from_binary_string(101010) = 42
+  ok   from_binary_string(empty) = 0
+  ok   from_binary_string(111) = 7
+  ok   from_binary_string(0001) = 1
+  ok   from_binary_string(abc) = 0 (only 1 counts)
+  ok   from_binary_string(1 + 63 zeros) = 2^63
+  ok   from_binary_string(1 + 64 zeros) = 2^63 (first 64 characters)
+  ok   round trip 42
+  ok   round trip 2^63
+  ok   round trip 2^53 - 1
+  (scene wall time: 0 ms)
+
+-- Scene 6. a word from 2^53 to 2^63 - 1 arrives and is answered exactly --
+  FAIL set(2^53, 0) = 2^53 + 1, an integer exactly -- got 9007199254740992, wanted 9007199254740993
+  FAIL popcount(2^63 - 1) = 63: the integer arrives exactly -- got 1, wanted 63
+  FAIL extract(2^63 - 1, 0, 64) = 2^63 - 1, an integer exactly -- got 9223372036854776000, wanted 9223372036854775807
+  FAIL to_binary_string(2^63 - 1) = 0 + 63 ones -- got 1000000000000000000000000000000000000000000000000000000000000000, wanted 0111111111111111111111111111111111111111111111111111111111111111
+  FAIL from_binary_string(0 + 63 ones) = 2^63 - 1, an integer exactly -- got 9223372036854776000, wanted 9223372036854775807
+  ok   reverse(2^53 - 1) = 2^64 - 2^11, which a double holds exactly
+  (scene wall time: 0 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL popcount(-1): a negative is no unsigned word -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL popcount(1.5): a fraction is no word -- got ANSWER 1, wanted a refusal naming the function
+  FAIL popcount(2^64): past the largest word -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL popcount(infinity) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL popcount(NaN) -- got ANSWER 1, wanted a refusal naming the function
+  FAIL test(5, -1): a negative is no bit position -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL test(5, 2^32): past the largest u32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL rotate_left(1, -1): a negative is no amount -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL extract(255, -1, 4): a negative is no start -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL popcount("5"): a text is no number -- got ANSWER 0, wanted a refusal naming the function
+  FAIL popcount_bytes(5): a number is no text -- got ANSWER 0, wanted a refusal naming the function
+  FAIL hamming("a", 5): a number is no text -- got ANSWER -1, wanted a refusal naming the function
+  FAIL popcount(): the argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL popcount(1, 2): one argument too many -- got ANSWER 1, wanted a refusal naming the function
+  FAIL deposit(0, 7, 2): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL set(1, 2, 3): one argument too many -- got ANSWER 5, wanted a refusal naming the function
+  FAIL after a refusal the library answers the next call: popcount(255) = 8 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 8
+  (scene wall time: 698 ms)
+
+-- Scene 8. a word no Haro number holds exactly is refused --
+  FAIL toggle(2^63, 0) = 2^63 + 1: no integer of Haro and no double holds it -- got ANSWER 9223372036854776000, wanted a refusal naming the function
+  FAIL set(2^63 - 1, 63) = 2^64 - 1: refused, never answered as 2^64 -- got ANSWER 9223372036854776000, wanted a refusal naming the function
+  FAIL from_binary_string(64 ones) = 2^64 - 1: refused -- got ANSWER 18446744073709552000, wanted a refusal naming the function
+  FAIL rotate_left(2^62 + 1, 1) = 2^63 + 2: refused -- got ANSWER 9223372036854776000, wanted a refusal naming the function
+  (scene wall time: 81 ms)
+
+bits guard: 123 passed, 28 failed, 0 not run, of 151 assertions

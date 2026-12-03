@@ -1,0 +1,29 @@
+# stz_bits -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_bits.zig's Reg table. Two names are spelled as that table spells them, typos kept letter
+# for letter (stzenginebitspopccount, stzenginebitssclear): the seam is what the library registers.
+#
+# A value crosses as an unsigned word (u64) or a bit position, an amount, a start or a count (u32), as the bridge's
+# @intFromFloat reads each. The ten natives that answer a 64-bit word are written by hand (src/native.rs): a word from
+# 2^63 is answered as the double that holds it exactly, which the generator's u64 answer would refuse.
+#
+# name                            function                                      answer
+stzenginebitspopccount            bits::popcount(u64)                           -> u32
+stzenginebitsleadingzeros         bits::leading_zeros(u64)                      -> u32
+stzenginebitstrailingzeros        bits::trailing_zeros(u64)                     -> u32
+stzenginebitsparity               bits::parity(u64)                             -> u32
+stzenginebitstest                 bits::test(u64, u32)                          -> i32
+stzenginebitshighestset           bits::highest_set(u64)                        -> i32
+stzenginebitslowestset            bits::lowest_set(u64)                         -> i32
+stzenginebitsset                  native::set!
+stzenginebitssclear               native::clear!
+stzenginebitstoggle               native::toggle!
+stzenginebitsrotateleft           native::rotate_left!
+stzenginebitsrotateright          native::rotate_right!
+stzenginebitsreverse              native::reverse!
+stzenginebitsbyteswap             native::byte_swap!
+stzenginebitsextract              native::extract!
+stzenginebitsdeposit              native::deposit!
+stzenginebitspopcountbytes        bits::count_ones_in_bytes(bytes)              -> u32
+stzenginebitshammingdistance      bits::hamming_distance(bytes, bytes)          -> i32
+stzenginebitstobinarystring       bits::to_binary_string(u64)                   -> text
+stzenginebitsfrombinarystring     native::from_binary_string!
